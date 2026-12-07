@@ -932,3 +932,15 @@ expired, form validation, success. Each screen says what is happening in plain w
 screen means, a wait that shows progress (never a frozen spinner), what went wrong and how to fix it,
 a way back from a denied page, work saved before a session ends, the mistake flagged where it is made,
 and after a success, what to do next. Audit: owner item 116.
+
+## 30. MOCKUP FIRST: NO REDESIGN IS BUILT WITHOUT AN APPROVED DESIGN (SET 2026-12-08)
+
+> *"U made this redesign without my approval and artifact proposal."* (owner, 2026-12-08, on the Arena redesign)
+
+Any redesign, restyle or new screen starts as a design mockup PM publishes as an Artifact. The owner says
+yes, or asks for changes, on that mockup. Only then does Dev build it, to match the approved mockup.
+
+- The owner picking a target ("redesign the Arena next") is NOT approval of a design.
+- A mockup keeps today's information on screen unless the owner asks for less. The avoid list (rule 29)
+  changes how things look, it is not a reason to hide content behind a button.
+- Built without an approved mockup: it is reverted, not shipped.
