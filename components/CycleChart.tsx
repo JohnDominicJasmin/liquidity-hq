@@ -153,7 +153,7 @@ export default function CycleChart() {
       {/* SVG chart */}
       {data && (
         <div style={{ padding: '8px 14px 4px' }}>
-          <svg role="img" aria-label={t('CYCLE_CHART_TITLE')} viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', display: 'block' }}>
+          <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', display: 'block' }}>
             {/* Y grid lines + labels */}
             {Y_TICKS.map(({ ratio, label }) => {
               const y = toY(ratio);

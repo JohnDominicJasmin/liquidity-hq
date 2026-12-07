@@ -62,9 +62,9 @@ export default function LandingTicker({ mobile, dir, words }: { mobile: boolean;
           <div key={id} className="lpt-tk-cell" style={{
             display: 'flex', alignItems: 'center', gap: mobile ? 6 : 8,
             padding: mobile ? '0 12px' : '0 16px',
-            flexShrink: 0,
+            borderRight: '1px solid var(--bdr3)', flexShrink: 0,
           }}>
-            <span style={{ fontSize: mobile ? 10 : 11, fontWeight: 600, color: 'var(--txt2)' }}>
+            <span style={{ fontSize: mobile ? 10 : 11, fontWeight: 600, letterSpacing: '.06em', color: 'var(--txt2)' }}>
               {/* coinLabel, not id.toUpperCase() - `spx` is SPX6900 and this page was the most
                   public of the 26 surfaces that rendered the raw id. */}
               {coinLabel(id)}

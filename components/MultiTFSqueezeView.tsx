@@ -201,7 +201,7 @@ export default function MultiTFSqueezeView() {
       {/* Search bar - visible only when expanded */}
       {expanded && (
         <div style={{ borderBottom: '0.5px solid rgba(255,255,255,0.06)', padding: '0 12px', display: 'flex', alignItems: 'center', gap: 6 }}>
-          <svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12" fill="none" style={{ flexShrink: 0, opacity: 0.35 }}>
+          <svg width="11" height="11" viewBox="0 0 12 12" fill="none" style={{ flexShrink: 0, opacity: 0.35 }}>
             <circle cx="5" cy="5" r="3.5" stroke="currentColor" strokeWidth="1.3"/>
             <line x1="8" y1="8" x2="11" y2="11" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round"/>
           </svg>

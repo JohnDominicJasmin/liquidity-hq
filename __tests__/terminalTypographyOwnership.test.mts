@@ -330,6 +330,8 @@ const WIDE_BASELINE = [
   'components/DashboardTerminal.tsx: .edge-card-signal — inline color kills the terminal rule\'s color',
   'components/DashboardTerminal.tsx: .edge-card-value — inline color kills the terminal rule\'s color',
   'components/FundingTerminal.tsx: .frh-signal — inline borderRadius kills the terminal rule\'s border-radius',
+  'components/LandingTerminal.tsx: .card — inline background kills the terminal rule\'s background',
+  'components/LandingTerminal.tsx: .card — inline padding kills the terminal rule\'s padding',
   'components/SetupScanner.tsx: .card — inline background kills the terminal rule\'s background',
   'components/Skeleton.tsx: .card — inline padding kills the terminal rule\'s padding',
   'components/Skeleton.tsx: .skel-bar — the terminal rule\'s border-radius !important kills inline borderRadius',

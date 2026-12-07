@@ -166,7 +166,7 @@ function Step5Visual() {
           </div>
         </div>
 
-        <svg aria-hidden="true" width="100%" viewBox="0 0 264 96" style={{ display: 'block', overflow: 'visible' }}>
+        <svg width="100%" viewBox="0 0 264 96" style={{ display: 'block', overflow: 'visible' }}>
           {/* Subtle grid */}
           {[22, 44, 66].map(y => (
             <line key={y} x1="0" y1={y} x2="264" y2={y} stroke={GRID} strokeWidth="0.5" />
@@ -385,6 +385,7 @@ export default function SpotlightTour({ onDone }: { onDone: () => void }) {
             height: '100%',
             width: `${((step + 1) / STEPS.length) * 100}%`,
             background: ACCENT,
+            transition: 'width 0.4s cubic-bezier(0.16,1,0.3,1)',
           }} />
         </div>
 

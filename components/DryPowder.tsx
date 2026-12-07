@@ -65,7 +65,7 @@ function Sparkline({ series }: { series: number[] }) {
   const rising = series[series.length - 1] >= series[0];
   const col    = rising ? 'var(--green-2)' : 'var(--red)';
   return (
-    <svg aria-hidden="true" width={W} height={H} style={{ display: 'block', flexShrink: 0 }}>
+    <svg width={W} height={H} style={{ display: 'block', flexShrink: 0 }}>
       <polyline points={pts} fill="none" stroke={col} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" opacity="0.85" />
     </svg>
   );
