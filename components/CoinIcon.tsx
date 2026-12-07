@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import type { CoinId } from '@/lib/marketStore';
 import { withAlpha } from '@/lib/color';
 import { COIN_ICON_IDS } from '@/lib/coinIconSet';
@@ -18,7 +18,7 @@ import { COIN_ICON_IDS } from '@/lib/coinIconSet';
  * rail marks round, so this is not "squares everywhere". */
 /* decorative: the icon sits next to the coin's own name (e.g. inside a button
    labelled "BTC"), so alt="" keeps the accessible name from reading "btc BTC". */
-export default function CoinIcon({ coin, size = 22, color, bg, square = false, decorative = false }: { coin: CoinId; size?: number; color?: string; bg?: string; square?: boolean; decorative?: boolean }) {
+function CoinIcon({ coin, size = 22, color, bg, square = false, decorative = false }: { coin: CoinId; size?: number; color?: string; bg?: string; square?: boolean; decorative?: boolean }) {
   /* #703: a CLASS, not just the inline radius. The inline value cannot win -
      terminal's shells carry blanket `.<page>-root * { border-radius: 0
      !important }` rules, and no inline declaration beats !important. Removing
@@ -71,3 +71,6 @@ export default function CoinIcon({ coin, size = 22, color, bg, square = false, d
     />
   );
 }
+
+/* Memoised (#2902 item 10): the lists redraw on every price tick, and an icon changes only when its own props do. All are plain values. */
+export default memo(CoinIcon);
