@@ -224,7 +224,7 @@ export default function CoinHeatmap() {
               border: `0.5px solid ${cat === c ? 'rgba(255,255,255,0.2)' : 'rgba(255,255,255,0.07)'}`,
               background: cat === c ? 'rgba(255,255,255,0.1)' : 'transparent',
               color: cat === c ? 'var(--txt)' : 'var(--txt-dim)',
-              transition: 'all .15s',
+              transition: 'background-color .15s, border-color .15s, color .15s, opacity .15s, transform .15s',
             }}
           >
             {CAT_LABELS[c]}
