@@ -102,6 +102,8 @@ const securityHeaders = [
 const release = process.env.RENDER_GIT_COMMIT ?? '';
 
 const nextConfig: NextConfig = {
+  /* Analytics paths under /ingest end in a slash and must not be redirected. proxy.ts redirects every other trailing slash itself. */
+  skipTrailingSlashRedirect: true,
   /* EXPERIMENTAL, and the only thing it enables is app/global-not-found.tsx (#1740 item 2).
    *
    * This app has two root layouts, so there is no single layout left to compose a global 404 from

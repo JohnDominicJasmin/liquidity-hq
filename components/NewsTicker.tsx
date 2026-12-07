@@ -23,6 +23,8 @@ export default function NewsTicker() {
   const { t } = useLabels();
   const { alerts } = useNews();
   const spanRef = useRef<HTMLSpanElement>(null);
+  /* Headlines that fit the bar are shown once and stand still: looping them put the same two side by side, over and over (owner item #126). */
+  const [fits, setFits] = useState(false);
   const [duration, setDuration] = useState(60);
   const [dismissedTs, setDismissedTs] = useState(0);
   // Visible pause control (WCAG 2.2.2): hover/focus pause alone does not help a touch or switch user.
@@ -93,11 +95,14 @@ export default function NewsTicker() {
     const measure = () => {
       if (!spanRef.current) return;
       const w = spanRef.current.offsetWidth;
+      const room = spanRef.current.parentElement?.parentElement?.clientWidth ?? 0;
+      setFits(w > 0 && room > 0 && w <= room);
       if (w > 0) setDuration(Math.max(20, Math.round(w / 80)));
       else raf = requestAnimationFrame(measure); // layout not ready yet, retry
     };
     raf = requestAnimationFrame(measure);
-    return () => cancelAnimationFrame(raf);
+    window.addEventListener('resize', measure);
+    return () => { cancelAnimationFrame(raf); window.removeEventListener('resize', measure); };
   }, [text]);
 
   // Newest timestamp in the current batch; the ticker is hidden once dismissed
@@ -119,7 +124,7 @@ export default function NewsTicker() {
   };
 
   return (
-    <div className={`news-ticker ticker-${topType}${paused ? ' ticker-paused' : ''}`}>
+    <div className={`news-ticker ticker-${topType}${paused ? ' ticker-paused' : ''}${fits ? ' ticker-static' : ''}`}>
       <div className="ticker-badge">{label}</div>
       <div className="ticker-sep" />
       <div className="ticker-track">
