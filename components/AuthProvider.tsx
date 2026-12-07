@@ -431,7 +431,8 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
         // a real defect (#1089), so it goes the moment there is no user.
         if (userIdRef.current) clearPlanBadgeCache(userIdRef.current);
       }
-      if (u) touchActivity();
+      /* Idle sign-out: check before refreshing the activity stamp (#136). This callback can run before the load-time check above reads it. */
+      if (u && !isSessionExpired(u.last_sign_in_at)) touchActivity();
       // Identify / reset in PostHog so all events are tied to this user.
       // distinct_id is the account's own uuid (u.id), never the email, and NO
       // email is sent as a person property: PostHog must not hold PII (#1398,

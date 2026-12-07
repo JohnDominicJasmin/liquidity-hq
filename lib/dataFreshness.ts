@@ -1,0 +1,61 @@
+// SERVER ONLY. How old the scheduled jobs' newest data is, for /api/health (owner item #120).
+//
+// The jobs are run by an outside scheduler. When it stopped, the site kept answering and nobody knew for a week, so the age of what
+// the jobs write is reported. AGES ONLY, in whole seconds. A read that fails, or finds no row, is UNKNOWN (null), never 0.
+
+import { getSupabaseAdmin } from './supabase-admin.ts';
+import { T } from './tables.ts';
+
+export type DataAges = { news_s: number | null; econ_s: number | null; market_s: number | null };
+
+/** One set of reads per minute, whoever calls: /api/health is public. */
+const CACHE_MS = 60_000;
+const READ_TIMEOUT_MS = 3000;
+
+type Stamps = { news: number | null; econ: number | null; market: number | null };
+
+let cached: { at: number; stamps: Stamps } | null = null;
+let reading: Promise<Stamps> | null = null;
+
+/** The newest timestamp in `column`, or null. `ath` is left out of the market table: page requests write that row, so it stays new
+ *  when the scheduled job is dead. */
+async function newest(table: string, column: 'created_at' | 'updated_at', skipKey?: string): Promise<number | null> {
+  const ac = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = new Promise<null>((resolve) => { timer = setTimeout(() => { ac.abort(); resolve(null); }, READ_TIMEOUT_MS); });
+  try {
+    let query = getSupabaseAdmin().from(table).select(column);
+    if (skipKey) query = query.neq('key', skipKey);
+    const result = await Promise.race([query.order(column, { ascending: false }).limit(1).retry(false).abortSignal(ac.signal), timedOut]);
+    if (!result || result.error) return null;
+    const row = (result.data as Record<string, unknown>[] | null)?.[0];
+    const at = Date.parse(String(row?.[column] ?? ''));
+    return Number.isFinite(at) ? at : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function readStamps(): Promise<Stamps> {
+  const [news, econ, market] = await Promise.all([
+    newest(T.news, 'created_at'),
+    newest(T.econ_snapshot, 'updated_at'),
+    newest(T.market_snapshot, 'updated_at', 'ath'),
+  ]);
+  return { news, econ, market };
+}
+
+export async function dataAges(now: number = Date.now()): Promise<DataAges> {
+  let stamps = cached && now - cached.at < CACHE_MS ? cached.stamps : null;
+  if (!stamps) {
+    reading ??= readStamps()
+      .then((s) => { cached = { at: Date.now(), stamps: s }; return s; })
+      .finally(() => { reading = null; });
+    stamps = await reading;
+  }
+  /* Ages are worked out per request from the stored times, so a cached read still counts up. */
+  const age = (at: number | null): number | null => (at === null ? null : Math.max(0, Math.round((Date.now() - at) / 1000)));
+  return { news_s: age(stamps.news), econ_s: age(stamps.econ), market_s: age(stamps.market) };
+}

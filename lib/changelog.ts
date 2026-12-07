@@ -150,6 +150,19 @@ export interface ChangelogEntry {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    /* DRAFT, the release after v2026.11.28 (Dev 2026-12-08, PM). DATE AND TAG ARE PLACEHOLDERS: PM sets both at release (the date is the
+       tagged commit's %cs, rule 22). Tied to, in line order: #2886; #2881; #2889 + #2890. Only what a visitor notices.
+       Not listed: health and data-age checks, library updates, search indexing of the Arena, analytics routing, security hardening. The
+       visual changes of this cycle were reverted (#2894 and the tour and 404 revert), so they have no line. */
+    date: '2026-12-08',
+    tag: 'v2026.12.08',
+    items: [
+      "Sign-in no longer keeps spinning on a stalled connection.",
+      "Korean, Chinese and Russian home pages show one footer.",
+      "Liquidation and news pages jump less while loading.",
+    ],
+  },
+  {
     /* DRAFT, the release after v2026.11.27 (Dev 2026-11-25, PM). Date set by PM: it must be the tagged commit's %cs (rule 22).
        Tied to, in line order: #2798 + #2812; #2797; #2805; #2804; #2808; #2821; #2818 + #2819 + #2840; #2823; #2825 + #2826; #2839.
        At most 10 lines a trader notices (PM). A line whose PR misses the tag is removed. Plain words, 12 words or fewer per line; facts only (QA checks each line). */

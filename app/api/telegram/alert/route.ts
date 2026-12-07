@@ -32,7 +32,7 @@ import { planKindOfRow } from '@/lib/paidPeriod';
 import { FREE_SIGNAL_COINS } from '@/lib/signalCoinGate';
 import { wilderRsi } from '@/lib/rsi';
 import { exchangeFetch } from '@/lib/exchangeGuard';
-import { validPushEndpoint } from '@/lib/pushEndpoint';
+import { validPushEndpoint, PUSH_SEND_TIMEOUT_MS } from '@/lib/pushEndpoint';
 import { afterSend, dueForRetry, holdExpired, type PendingDelivery, type SendResult } from '@/lib/priceAlertDelivery';
 import { TF_MS } from '@/lib/candles';
 import { activeTypeMuteKeys, isTypeMuteRuleKey, typeMuteKeyboard } from '@/lib/alertTypeMute';
@@ -2229,7 +2229,8 @@ async function dispatchPush(queue: SignalEntry[], mutedByUser: Map<string, Set<s
         try {
           await webpush.sendNotification(
             { endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
-            payload
+            payload,
+            { timeout: PUSH_SEND_TIMEOUT_MS }
           );
           pushSent++;
         } catch (err: unknown) {

@@ -1,0 +1,110 @@
+# Data freshness watch (owner item #120).
+#
+# The news, economic calendar and market jobs are run by an outside scheduler. After the 2026-11-30 suspension they stayed off and the
+# site kept answering, so nothing said so for a week. This reads the ages /api/health reports and keeps ONE labelled issue.
+#
+#   OK       the issue is closed
+#   STALE    news older than 2 h, or the calendar older than 3 h
+#   UNKNOWN  no answer, or an age that could not be read: never closes the issue
+#
+# The market snapshot's age is shown and not alarmed on. GitHub runs a schedule from the default branch only, so this starts once it
+# is on main. Free while the repository is public; if it ever goes private this schedule bills minutes.
+
+name: Data freshness watch
+
+on:
+  # A change to this file runs the probe on its PR, so it is tried on a real runner. The issue step is skipped there.
+  pull_request:
+    paths:
+      - '.github/workflows/data-freshness.yml'
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+    inputs:
+      url:
+        description: 'Health endpoint to probe.'
+        required: false
+        default: 'https://liquidity-hq.com/api/health'
+      dry_run:
+        description: 'Classify and print, but do not touch the issue.'
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: data-freshness
+  cancel-in-progress: false
+
+permissions:
+  issues: write
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Probe and classify
+        id: probe
+        env:
+          URL: ${{ github.event.inputs.url || 'https://liquidity-hq.com/api/health' }}
+        run: |
+          set -uo pipefail
+          command -v jq >/dev/null 2>&1 || { echo "::error::jq is not available on this runner"; exit 1; }
+
+          # Three reads a minute apart before anything is reported: one slow answer or a deploy is not an incident.
+          for attempt in 1 2 3; do
+            STATE=OK; STALE=""; UNKNOWN=""
+            curl -s -o /tmp/health.json --max-time 45 "$URL" || true
+            if ! jq -e '.data_age' /tmp/health.json >/dev/null 2>&1; then
+              STATE=UNKNOWN; UNKNOWN="health"
+              NEWS=""; ECON=""; MARKET=""
+            else
+              NEWS=$(jq -r '.data_age.news_s // empty' /tmp/health.json)
+              ECON=$(jq -r '.data_age.econ_s // empty' /tmp/health.json)
+              MARKET=$(jq -r '.data_age.market_s // empty' /tmp/health.json)
+              if [ -z "$NEWS" ]; then UNKNOWN="news"; elif [ "$NEWS" -gt 7200 ]; then STALE="news"; fi
+              if [ -z "$ECON" ]; then UNKNOWN="$UNKNOWN calendar"; elif [ "$ECON" -gt 10800 ]; then STALE="$STALE calendar"; fi
+              if [ -n "$STALE" ]; then STATE=STALE; elif [ -n "$UNKNOWN" ]; then STATE=UNKNOWN; fi
+            fi
+            [ "$STATE" = "OK" ] && break
+            [ "$attempt" -lt 3 ] && sleep 60
+          done
+
+          mins() { if [ -n "$1" ]; then echo "$(( $1 / 60 )) min"; else echo "unknown"; fi; }
+          AGES="news $(mins "$NEWS"), calendar $(mins "$ECON"), market $(mins "$MARKET")"
+          WHAT=$(echo "$STALE $UNKNOWN" | xargs)
+          echo "state=$STATE" >> "$GITHUB_OUTPUT"
+          echo "what=$WHAT"   >> "$GITHUB_OUTPUT"
+          echo "ages=$AGES"   >> "$GITHUB_OUTPUT"
+          echo "::notice::data freshness: $STATE ${WHAT} ($AGES)"
+
+      - name: Open, update or close the issue
+        if: ${{ github.event_name != 'pull_request' && github.event.inputs.dry_run != 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          STATE: ${{ steps.probe.outputs.state }}
+          WHAT: ${{ steps.probe.outputs.what }}
+          AGES: ${{ steps.probe.outputs.ages }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -uo pipefail
+          gh label create data-freshness --repo "$REPO" --color B60205 --description "A scheduled job's data is old, or its age could not be read" 2>/dev/null || echo "label data-freshness already present"
+          OPEN=$(gh issue list --repo "$REPO" --label data-freshness --state open --json number --jq '.[0].number // empty') || exit 1
+          NOW=$(date -u '+%Y-%m-%d %H:%M UTC')
+
+          if [ "$STATE" = "OK" ]; then
+            if [ -n "$OPEN" ]; then gh issue close "$OPEN" --repo "$REPO" --comment "Fresh again on $NOW: $AGES. $RUN_URL"; fi
+            exit 0
+          fi
+
+          # The first line is the state. A comment (which notifies) is written only when it changes; every run refreshes the body.
+          KEY="$STATE: $WHAT"
+          printf '%s\n\n%s\nAges: %s\n\nCheck the scheduled jobs (docs/INFRASTRUCTURE.md). Run: %s\n' "$KEY" "$NOW" "$AGES" "$RUN_URL" > /tmp/body.md
+          if [ -z "$OPEN" ]; then
+            gh issue create --repo "$REPO" --label data-freshness --title "Production data is not being refreshed" --body-file /tmp/body.md
+          else
+            WAS=$(gh issue view "$OPEN" --repo "$REPO" --json body --jq '.body | split("\n")[0]' | tr -d '\r')
+            gh issue edit "$OPEN" --repo "$REPO" --body-file /tmp/body.md
+            if [ "$WAS" != "$KEY" ]; then gh issue comment "$OPEN" --repo "$REPO" --body "Now $KEY on $NOW. Ages: $AGES. $RUN_URL"; fi
+          fi
