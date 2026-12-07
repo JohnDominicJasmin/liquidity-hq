@@ -20,14 +20,15 @@
     "labels:critical": "node scripts/gen-critical-labels.mjs"
   },
   "overrides": {
-    "dompurify": "3.4.17",
+    "dompurify": "3.5.1",
     "@capacitor/cli": {
       "rimraf": {
         "glob": "^14.0.6"
-      }
+      },
+      "tar": "^8.1.4"
     },
     "@typescript-eslint/typescript-estree": {
-      "minimatch": "^11.0.8"
+      "minimatch": "^11.0.10"
     }
   },
   "dependencies": {
