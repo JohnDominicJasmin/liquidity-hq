@@ -405,7 +405,7 @@ export default function BriefingTerminal() {
   const jpyMinutesAgo = jpyUpdated ? Math.round((nowMs - jpyUpdated.getTime()) / 60_000) : null;
 
   return (
-    <div>
+    <div className="mb-page">
 
       {/* ── Header ── */}
       <div className="mb-header">
@@ -504,7 +504,6 @@ export default function BriefingTerminal() {
                     </span>
                     <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', fontWeight: 500 }}>/100</span>
                   </div>
-                  <span style={{ fontSize: '0.6875rem', color: 'var(--txt3)' }}>→</span>
                 </div>
               </Link>
             );
@@ -645,7 +644,7 @@ export default function BriefingTerminal() {
           {jpyStatus && (
             <span style={{
               fontSize: 'var(--fs-caption)', fontWeight: 700, padding: '2px 9px', borderRadius: 0,
-              color: jpyStatus.color, background: jpyStatus.bg, border: `0.5px solid ${jpyStatus.border}`,
+              color: jpyStatus.color,
             }}>{jpyStatus.label}</span>
           )}
         </div>
@@ -686,7 +685,7 @@ export default function BriefingTerminal() {
               <span style={{
                 position: 'absolute', bottom: 0, left: `${warn158Pct}%`, transform: 'translateX(-50%)',
                 fontSize: 'var(--fs-caption)', color: 'var(--amber)', fontWeight: 600,
-              }}>158<Warn size={9} style={{ verticalAlign: '-1px', marginLeft: 1 }} /></span>
+              }}>158</span>
               <span style={{
                 position: 'absolute', bottom: 0, left: `${danger160Pct}%`, transform: 'translateX(-50%)',
                 fontSize: 'var(--fs-caption)', color: 'var(--red)', fontWeight: 600,

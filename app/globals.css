@@ -9664,3 +9664,8 @@ html .fng-delta-pill {
 }
 /* the dot before the session name said nothing the name does not */
 html .session-pill-dot { display: none !important; }
+
+/* BRIEFING polish (#2875 PR 7): headings that read as headings; no boxes inside the Macro pulse box. */
+html .mb-macro-item { background: none; border: 0; padding: 0; }
+html .mb-macro-row { gap: 16px; }
+html .mb-page .lbl { font-family: var(--font-sans); font-size: var(--fs-label); color: var(--txt2); }
