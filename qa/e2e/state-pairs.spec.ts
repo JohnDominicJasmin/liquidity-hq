@@ -12,7 +12,7 @@ const size = (width: number) => ({ width, height: width === 390 ? 844 : 800 });
 const json = { 'content-type': 'application/json', 'access-control-allow-origin': '*' };
 
 async function prepare(page: Page) {
-  await page.addInitScript(() => { try { localStorage.setItem('theme', 'light'); localStorage.setItem('lhq_lang_v1', 'en'); localStorage.setItem('lhq_analytics_consent_v1', 'denied'); if (navigator.serviceWorker) navigator.serviceWorker.register = () => Promise.reject(new Error('blocked')); } catch { /* private */ } });
+  await page.addInitScript(() => { try { localStorage.setItem('lhq_lang_v1', 'en'); localStorage.setItem('lhq_analytics_consent_v1', 'denied'); if (navigator.serviceWorker) navigator.serviceWorker.register = () => Promise.reject(new Error('blocked')); } catch { /* private */ } });
   await page.route(/\/(rest\/v1|auth\/v1|api)\//, async (route) => { if (['GET', 'HEAD', 'OPTIONS'].includes(route.request().method())) return route.fallback(); if (/\/auth\/v1\//.test(route.request().url())) return route.fallback(); return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } }); });
   await installPaidAiFence(page);
 }
@@ -67,9 +67,10 @@ for (const width of [1280, 390] as const) {
     } finally { await ctx.close().catch(() => {}); }
   });
 
-  test(`idle notice, signed in, build only ${width}`, async ({ browser }) => {
+  for (const theme of ['light', 'dark'] as const) test(`idle notice, signed in, build only ${width} ${theme}`, async ({ browser }) => {
     test.skip(which !== 'idle' || !AUTH_READY, 'idle draft only');
     const { ctx, page } = await signedOut(browser, width, 'after');
+    await page.emulateMedia({ colorScheme: theme }); await page.addInitScript((t) => { try { localStorage.setItem('theme', t); } catch { /* private */ } }, theme);
     try {
       const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, { method: 'POST', headers: { apikey: SUPABASE_ANON, 'content-type': 'application/json' }, body: JSON.stringify({ email: FIXTURES.bEmail, password: FIXTURES.bPassword }) });
       if (!res.ok) throw new Error(`test sign-in answered ${res.status}`);
@@ -78,7 +79,7 @@ for (const width of [1280, 390] as const) {
       await page.evaluate(([ref, s]) => { const v = JSON.parse(s) as { expires_in: number; user: { last_sign_in_at: string } }; v.user.last_sign_in_at = new Date(Date.now() - 9 * 86_400_000).toISOString(); localStorage.setItem(`sb-${ref}-auth-token`, JSON.stringify({ ...v, expires_at: Math.floor(Date.now() / 1000) + v.expires_in, token_type: 'bearer' })); localStorage.setItem('lhq_last_active', String(Date.now() - 8 * 86_400_000)); }, [new URL(SUPABASE_URL).hostname.split('.')[0], JSON.stringify(session)] as const);
       await page.goto('/dashboard', { waitUntil: 'domcontentloaded', timeout: 150_000 }); await page.waitForTimeout(15_000);
       console.log(`[ST] idle notice shown: ${await page.getByTestId('idle-signout-notice').count()}`);
-      await shot(page, `idle-notice-${width}-after`);
+      await shot(page, `idle-notice-${width}-${theme}-after`);
     } finally { await ctx.close().catch(() => {}); }
   });
 }
