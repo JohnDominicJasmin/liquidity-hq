@@ -4076,6 +4076,8 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
         <div
           ref={containerRef}
           className="klc-canvas"
+          role="img"
+          aria-label={`${coin.toUpperCase()}/USDT ${tf}`}
           style={chartHeight != null && !fullscreen ? { height: chartHeight } : undefined}
         />
         {/* Screenshot crossfade - holds old chart image while new data loads, then fades out */}

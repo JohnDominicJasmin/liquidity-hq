@@ -24,7 +24,7 @@ function StatBlock({ label, used, limit }: { label: string; used: number; limit:
         <span style={{ color, fontVariantNumeric: 'tabular-nums' }}>{used}/{limit}</span>
       </div>
       <div style={{ height: 3, borderRadius: 2, background: 'var(--bdr2)', overflow: 'hidden' }}>
-        <div style={{ height: '100%', width: `${pct}%`, background: color, transition: 'width 0.3s' }} />
+        <div style={{ height: '100%', width: `${pct}%`, background: color }} />
       </div>
     </div>
   );
