@@ -11,6 +11,7 @@ import {
   resolveSubscriptionWrite,
   type StoredSubscription,
 } from '@/lib/lemonsqueezy';
+import { readCappedText, MAX_API_BODY_BYTES } from '@/lib/requestBody';
 
 const SECRET = process.env.LEMONSQUEEZY_WEBHOOK_SECRET ?? '';
 
@@ -24,7 +25,8 @@ async function forgetAndFail(sb: ReturnType<typeof getSupabaseAdmin>, payloadHas
 
 export async function POST(req: NextRequest) {
   const signature = req.headers.get('x-signature') ?? '';
-  const payload = await req.text();
+  const payload = await readCappedText(req, MAX_API_BODY_BYTES);
+  if (payload === null) return NextResponse.json({ error: 'Request too large' }, { status: 413 });
 
   if (!verifyWebhookSignature(payload, signature, SECRET)) {
     return NextResponse.json({ error: 'Invalid signature' }, { status: 401 });

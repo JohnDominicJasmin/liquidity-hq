@@ -40,6 +40,7 @@ import {
 } from '@/lib/drawStructure';
 import type { StructureCandle } from '@/lib/chartStructures';
 import { bearerToken } from '@/lib/bearerToken';
+import { readJsonCapped, MAX_API_BODY_BYTES } from '@/lib/requestBody';
 
 const GROK_KEY = process.env.GROK_API_KEY ?? '';
 
@@ -224,7 +225,7 @@ export async function POST(req: NextRequest) {
 
   if (!GROK_KEY) return NextResponse.json({ error: 'AI service not configured' }, { status: 503 });
 
-  const body = await req.json().catch(() => ({})) as { coin?: string; tf?: string; candles?: unknown };
+  const body = ((await readJsonCapped(req, MAX_API_BODY_BYTES)).value ?? {}) as { coin?: string; tf?: string; candles?: unknown };
   const coin = String(body.coin ?? '').toLowerCase().trim() as CoinId;
   const tf = String(body.tf ?? '').trim();
 

@@ -10,6 +10,7 @@ import { apiError } from '@/lib/apiError';
 import { getUserCompatForBilledCall } from '@/lib/authUser';
 import { userClient } from '@/lib/supabase-user';
 import { bearerToken } from '@/lib/bearerToken';
+import { readJsonCapped, MAX_API_BODY_BYTES } from '@/lib/requestBody';
 
 export const dynamic = 'force-dynamic';
 
@@ -65,7 +66,7 @@ export async function POST(req: NextRequest) {
 
   let context: string;
   try {
-    ({ context } = await req.json() as { context: string });
+    ({ context } = (await readJsonCapped(req, MAX_API_BODY_BYTES)).value as { context: string });
     if (!context?.trim()) throw new Error('empty');
   } catch {
     return NextResponse.json({ error: 'context required' }, { status: 400 });
