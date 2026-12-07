@@ -14,6 +14,8 @@ const PUSH_HOST_SUFFIXES = [
 
 export const MAX_ENDPOINT_LENGTH = 2048;
 export const MAX_KEY_LENGTH = 256;
+/** How long one push send may take. The sending library waits without limit by default. */
+export const PUSH_SEND_TIMEOUT_MS = 10_000;
 const BASE64URL = /^[A-Za-z0-9_\-+/=]+$/;
 
 export function isPushHost(hostname: string): boolean {
