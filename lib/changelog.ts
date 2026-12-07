@@ -150,6 +150,23 @@ export interface ChangelogEntry {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    /* DRAFT, the release after v2026.11.28 (Dev 2026-12-07, PM). DATE AND TAG ARE PLACEHOLDERS: PM sets both at release (the date is the
+       tagged commit's %cs, rule 22). Tied to, in line order: #2879; #2877 (twice); #2881; #2854; #2853; #2858. A line whose PR misses the
+       tag is removed. Not listed: health and data-age checks (#2869, #2872), library updates (#2873), search indexing of the Arena (#2880).
+       #2876 (scanner rows on a phone) and #2878 (news cards, ticker) were not merged when this was written: add a line if they ship. */
+    date: '2026-12-07',
+    tag: 'v2026.12.07',
+    items: [
+      "A page that fails to load now offers a retry.",
+      "Screen readers can now name the price and funding charts.",
+      "Disabled controls are easier to tell apart from active ones.",
+      "Korean, Chinese and Russian home pages show one footer.",
+      "The page-not-found screen follows your light or dark theme.",
+      "The tour's example alert is written in plain words.",
+      "The tour's cards now fit narrow phone screens.",
+    ],
+  },
+  {
     /* DRAFT, the release after v2026.11.27 (Dev 2026-11-25, PM). Date set by PM: it must be the tagged commit's %cs (rule 22).
        Tied to, in line order: #2798 + #2812; #2797; #2805; #2804; #2808; #2821; #2818 + #2819 + #2840; #2823; #2825 + #2826; #2839.
        At most 10 lines a trader notices (PM). A line whose PR misses the tag is removed. Plain words, 12 words or fewer per line; facts only (QA checks each line). */
