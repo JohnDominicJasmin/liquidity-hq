@@ -42,7 +42,6 @@ export function dirForLocale(locale: string): 'ltr' | 'rtl' {
 export interface LandingDict {
   nav: { signIn: string; getStarted: string; learn: string };
   hero: {
-    badge: string;
     h1Line1: string;
     h1Line2: string;
     sub: string;
@@ -50,22 +49,18 @@ export interface LandingDict {
     ctaGhost: string;
     /** One line under the hero buttons pointing a beginner at the glossary (/learn). */
     newToTrading: string;
-    stats: { coins: string; ai: string; telegram: string };
   };
   features: {
-    label: string;
     h2: string;
     sub: string;
     openLabel: string;
-    cards: Array<{ title: string; desc: string; pills: string[] }>;
+    cards: Array<{ title: string; desc: string }>;
   };
   howItWorks: {
     label: string;
-    h2: string;
     steps: Array<{ title: string; desc: string }>;
   };
   pricing: {
-    label: string;
     h2: string;
     /* #1152: `features` is keyed by the shared FREE_PLAN_FEATURES row id (not an
        array), and carries ONLY the localized text - the row set, order and
@@ -73,7 +68,7 @@ export interface LandingDict {
        and /upgrade can't drift. Numeric rows are templates ({quick}/{deep}/
        {chat}), interpolated at render with the real caps from lib/limits. */
     free: { name: string; sub: string; features: Record<string, string>; cta: string };
-    pro: { badge: string; name: string; sub: string; features: Record<string, string>; cta: string };
+    pro: { name: string; sub: string; otherPeriods: string; features: Record<string, string>; cta: string };
   };
   /* The top price ticker's words for a missing quote (#1263). In the dictionary and NOT the label table, because the landing page does not read the label table (#1889). */
   ticker: { loading: string; unavailable: string; failedNote: string; noneNote: string; region: string };
@@ -112,10 +107,10 @@ export interface LandingDict {
 export const en: LandingDict = {
   ticker: { loading: 'Loading', unavailable: 'Unavailable', failedNote: 'The exchange did not answer. Retrying.', noneNote: 'No price for this instrument from our sources.', region: 'Live prices' },
   liveRead: {
-    start: 'START', title: 'Live read', conf: 'CONF',
+    start: 'Start', title: 'Live read', conf: 'Confidence',
     rows: { vwap: 'VWAP', oiTrend: 'OI trend', funding: 'Funding', cbPrem: 'CB prem', oi1h: 'OI 1h', setup: 'Setup' },
     notes: { above: 'Above', below: 'Below', nOf3: '{n} of 3 signals' },
-    verdict: { bullish: 'BULLISH', bearish: 'BEARISH', noRead: 'NO SETUP YET' },
+    verdict: { bullish: 'Bullish', bearish: 'Bearish', noRead: 'No setup yet' },
     levels: { entry: 'Entry', stop: 'Stop', target: 'Target' },
     oiTrend: { strong_up: 'Strong up', strong_down: 'Strong down', weak_up: 'Weak up', weak_down: 'Weak down' },
     funding: { heavyPos: 'Heavily positive', mildPos: 'Mildly positive', neutral: 'Neutral', mildNeg: 'Mildly negative', heavyNeg: 'Heavily negative' },
@@ -124,32 +119,28 @@ export const en: LandingDict = {
   },
   nav: { signIn: 'Sign In', getStarted: 'Get Started Free', learn: 'Learn' },
   hero: {
-    badge: '50 markets · Signals + alerts',
-    h1Line1: 'Read the map.',
-    h1Line2: 'See where liquidity sits.',
-    sub: 'Professional-grade crypto intelligence for retail traders. Squeeze scores, whale alerts, AI analysis, and macro events - all in one dashboard.',
-    ctaPrimary: 'Start for free →',
+    h1Line1: 'Read the map',
+    h1Line2: 'See where liquidity sits',
+    sub: 'Squeeze scores, whale alerts and AI analysis for crypto traders.',
+    ctaPrimary: 'Start for free',
     ctaGhost: 'See live briefing',
-    newToTrading: 'New to trading? Start with the glossary →',
-    stats: { coins: 'Markets tracked', ai: 'AI analysis', telegram: 'Telegram alerts' },
+    newToTrading: 'New to trading? Start with the glossary',
   },
   features: {
-    label: 'What you get',
     h2: 'Everything a serious trader needs',
     sub: 'Live signals, alerts, and analysis - each tool built to answer one specific question.',
     openLabel: 'Open',
     cards: [
-      { title: 'AI Arena', desc: 'Live chart and AI read for the coin you pick, its signals side by side.', pills: ['AI', 'Multi-signal', '50 markets'] },
-      { title: 'Telegram Alerts', desc: 'A Telegram message when traders crowd one side, a whale trades, or news breaks.', pills: ['Squeeze alerts', 'Whale trades', 'Breaking news'] },
-      { title: 'Morning Briefing', desc: "A daily look at the wider market: Bitcoin's share, the dollar, stocks, ETF flows.", pills: ['Macro events', 'ETF flows', 'Hot setups'] },
-      { title: 'News Feed', desc: 'BBC, Al Jazeera, Fox News, Politico, CoinDesk, CoinTelegraph and more - all classified and scored. Breaking geo-political news that moves crypto.', pills: ['12+ sources', 'Auto-classify', '~1 min lag'] },
-      { title: 'Whale Tracker', desc: 'Live large-trade feed across Binance and Bybit (7 coins), plus Telegram alerts checked on a timer. Thresholds are fixed, not user-configurable.', pills: ['Binance + Bybit', '7 coins live', 'Telegram alerts'] },
-      { title: 'Squeeze Scanner', desc: 'A 0-100 score for all 50 markets. Higher means traders are crowded on one side.', pills: ['Score 0–100', 'All coins', '4h cooldown'] },
+      { title: 'AI Arena', desc: 'Live chart and AI read for the coin you pick, its signals side by side.' },
+      { title: 'Telegram Alerts', desc: 'A Telegram message when traders crowd one side, a whale trades, or news breaks.' },
+      { title: 'Morning Briefing', desc: "A daily look at the wider market: Bitcoin's share, the dollar, stocks, ETF flows." },
+      { title: 'News Feed', desc: 'BBC, Al Jazeera, Fox News, Politico, CoinDesk, CoinTelegraph and more, all classified and scored.' },
+      { title: 'Whale Tracker', desc: 'Live large-trade feed across Binance and Bybit (7 coins), plus Telegram alerts checked on a timer.' },
+      { title: 'Squeeze Scanner', desc: 'A 0-100 score for all 50 markets. Higher means traders are crowded on one side.' },
     ],
   },
   howItWorks: {
     label: 'How it works',
-    h2: 'From raw data to a clear read',
     steps: [
       { title: 'Connect Telegram', desc: 'Link Telegram on the Alerts page. Alerts then arrive on their own.' },
       { title: 'Pick your coins', desc: 'Choose from 50 markets across majors, alts, meme, gold, and the S&P 500. The Squeeze Scanner watches all of them live, 24/7.' },
@@ -163,8 +154,7 @@ export const en: LandingDict = {
   // keyed by the shared row id and holds ONLY the localized text. `name`/`sub`/
   // `cta` stay local (landing-specific copy, not entitlement facts).
   pricing: {
-    label: 'Pricing',
-    h2: 'Start free. Upgrade when ready.',
+    h2: 'Start free, upgrade when ready',
     free: {
       name: 'Free', sub: 'Always free, no card needed',
       // Keyed by FREE_PLAN_FEATURES id. English text MUST match labelDefaults.en
@@ -185,7 +175,7 @@ export const en: LandingDict = {
       cta: 'Get started free',
     },
     pro: {
-      badge: 'Recommended', name: 'Pro', sub: 'Every feature unlocked, generous daily limits',
+      name: 'Pro', sub: 'Every feature unlocked, generous daily limits', otherPeriods: '$20 every 2 weeks, or $490 a year.',
       // Keyed by PRO_PLAN_FEATURES id. English text MUST match labelDefaults.en
       // for the matching UPGRADE_PRO_* key (QA guard test pins this equal).
       features: {
@@ -240,32 +230,28 @@ export const ko: LandingDict = {
   },
   nav: { signIn: '로그인', getStarted: '무료로 시작하기', learn: '배우기' },
   hero: {
-    badge: '50개 마켓 · 신호 + 알림',
-    h1Line1: '지도를 읽으세요.',
-    h1Line2: '유동성이 어디에 있는지 확인하세요.',
-    sub: '리테일 트레이더를 위한 전문가급 암호화폐 인텔리전스. 스퀴즈 점수, 고래 알림, AI 분석, 매크로 이벤트까지 하나의 대시보드에서 확인하세요.',
-    ctaPrimary: '무료로 시작하기 →',
+    h1Line1: '지도를 읽으세요',
+    h1Line2: '유동성이 어디에 있는지 확인하세요',
+    sub: '암호화폐 트레이더를 위한 스퀴즈 점수, 고래 알림, AI 분석.',
+    ctaPrimary: '무료로 시작하기',
     ctaGhost: '실시간 브리핑 보기',
-    newToTrading: '트레이딩이 처음이신가요? 용어집부터 시작하세요 →',
-    stats: { coins: '추적 마켓', ai: 'AI 분석', telegram: '텔레그램 알림' },
+    newToTrading: '트레이딩이 처음이신가요? 용어집부터 시작하세요',
   },
   features: {
-    label: '제공 기능',
     h2: '진지한 트레이더에게 필요한 모든 것',
     sub: '신호, 알림, 분석까지 - 각 도구는 하나의 질문에 답하도록 만들어졌습니다.',
     openLabel: '열기',
     cards: [
-      { title: 'AI 아레나', desc: '선택한 코인의 실시간 차트와 AI 분석, 시장 신호를 한눈에.', pills: ['AI', '멀티 신호', '50개 마켓'] },
-      { title: '텔레그램 알림', desc: '트레이더가 한쪽에 몰리거나, 고래가 거래하거나, 뉴스가 나오면 텔레그램으로 알림.', pills: ['스퀴즈 알림', '고래 거래', '속보'] },
-      { title: '모닝 브리핑', desc: '시장 전체를 매일 한눈에: 비트코인 비중, 달러, 주식, ETF 자금 흐름.', pills: ['매크로 이벤트', 'ETF 자금 흐름', '핫 셋업'] },
-      { title: '뉴스 피드', desc: 'BBC, 알자지라, 폭스뉴스, 폴리티코, 코인데스크, 코인텔레그래프 등 - 모두 분류되고 점수화됩니다. 암호화폐를 움직이는 지정학적 속보까지.', pills: ['12개 이상 소스', '자동 분류', '약 1분 지연'] },
-      { title: '고래 트래커', desc: '바이낸스와 바이빗 전반의 대형 거래를 실시간으로 감지합니다(7개 코인). 텔레그램 알림도 주기적으로 확인됩니다. 임계값은 고정되어 있으며 사용자가 설정할 수 없습니다.', pills: ['Binance + Bybit', '7개 코인 실시간', '텔레그램 알림'] },
-      { title: '스퀴즈 스캐너', desc: '50개 마켓 전체의 0~100점 점수. 높을수록 트레이더가 한쪽에 몰려 있습니다.', pills: ['0~100점', '전체 마켓', '4시간 쿨다운'] },
+      { title: 'AI 아레나', desc: '선택한 코인의 실시간 차트와 AI 분석, 시장 신호를 한눈에.' },
+      { title: '텔레그램 알림', desc: '트레이더가 한쪽에 몰리거나, 고래가 거래하거나, 뉴스가 나오면 텔레그램으로 알림.' },
+      { title: '모닝 브리핑', desc: '시장 전체를 매일 한눈에: 비트코인 비중, 달러, 주식, ETF 자금 흐름.' },
+      { title: '뉴스 피드', desc: 'BBC, 알자지라, 폭스뉴스, 폴리티코, 코인데스크, 코인텔레그래프 등, 모두 분류되고 점수화됩니다.' },
+      { title: '고래 트래커', desc: '바이낸스와 바이빗 전반의 대형 거래를 실시간으로 감지합니다(7개 코인). 텔레그램 알림도 주기적으로 확인됩니다.' },
+      { title: '스퀴즈 스캐너', desc: '50개 마켓 전체의 0~100점 점수. 높을수록 트레이더가 한쪽에 몰려 있습니다.' },
     ],
   },
   howItWorks: {
     label: '이용 방법',
-    h2: '원시 데이터에서 명확한 해석까지',
     steps: [
       { title: '텔레그램 연결', desc: '알림 페이지에서 텔레그램을 연결하세요. 이후 알림이 자동으로 도착합니다.' },
       { title: '마켓 선택', desc: '메이저, 알트, 밈, 금, S&P 500까지 50개 마켓 중에서 선택하세요. 스퀴즈 스캐너가 24시간 실시간으로 모두 감시합니다.' },
@@ -273,8 +259,7 @@ export const ko: LandingDict = {
     ],
   },
   pricing: {
-    label: '요금제',
-    h2: '무료로 시작하고, 준비되면 업그레이드하세요.',
+    h2: '무료로 시작하고, 준비되면 업그레이드',
     free: {
       name: '무료', sub: '항상 무료, 카드 필요 없음',
       features: {
@@ -293,7 +278,7 @@ export const ko: LandingDict = {
       cta: '무료로 시작하기',
     },
     pro: {
-      badge: '추천', name: 'Pro', sub: '모든 기능 잠금 해제, 넉넉한 일일 한도',
+      name: 'Pro', sub: '모든 기능 잠금 해제, 넉넉한 일일 한도', otherPeriods: '2주마다 $20, 또는 연 $490.',
       features: {
         everythingFree: '무료 플랜의 모든 기능',
         fastTimeframes: '1분, 5분, 15분 차트 시그널',
@@ -346,32 +331,28 @@ export const zh: LandingDict = {
   },
   nav: { signIn: '登录', getStarted: '免费开始使用', learn: '学习' },
   hero: {
-    badge: '50个市场 · 信号 + 提醒',
-    h1Line1: '读懂地图。',
-    h1Line2: '看清流动性所在。',
-    sub: '为散户交易者打造的专业级加密货币情报系统。挤压评分、巨鲸警报、AI分析和宏观事件--尽在一个仪表盘。',
-    ctaPrimary: '免费开始 →',
+    h1Line1: '读懂地图',
+    h1Line2: '看清流动性所在',
+    sub: '面向加密货币交易者的挤压评分、巨鲸警报和AI分析。',
+    ctaPrimary: '免费开始',
     ctaGhost: '查看实时简报',
-    newToTrading: '刚接触交易？从术语表开始 →',
-    stats: { coins: '追踪市场', ai: 'AI分析', telegram: 'Telegram提醒' },
+    newToTrading: '刚接触交易？从术语表开始',
   },
   features: {
-    label: '您将获得',
     h2: '专业交易者所需的一切',
     sub: '信号、提醒与分析--每个工具只为回答一个特定问题而生。',
     openLabel: '打开',
     cards: [
-      { title: 'AI Arena', desc: '所选币种的实时图表与AI解读,各项信号一目了然。', pills: ['AI', '多信号', '50个市场'] },
-      { title: 'Telegram提醒', desc: '当交易者扎堆一边、巨鲸成交或新闻发布时,通过Telegram通知你。', pills: ['挤压提醒', '巨鲸交易', '突发新闻'] },
-      { title: '晨间简报', desc: '每日市场全景:比特币占比、美元、股市、ETF资金流向。', pills: ['宏观事件', 'ETF资金流', '热门形态'] },
-      { title: '新闻资讯', desc: 'BBC、半岛电视台、福克斯新闻、Politico、CoinDesk、CoinTelegraph等--全部经过分类与评分。影响加密市场的地缘政治突发新闻。', pills: ['12+信息源', '自动分类', '约1分钟延迟'] },
-      { title: '巨鲸追踪', desc: '实时侦测币安与Bybit上的大额交易(7种币)。Telegram提醒也会定期检查。阈值固定,用户无法自定义。', pills: ['Binance + Bybit', '7种币实时', 'Telegram提醒'] },
-      { title: '挤压扫描器', desc: '为全部50个市场给出0-100分。分数越高,交易者越集中在一边。', pills: ['0-100分', '所有市场', '4小时冷却'] },
+      { title: 'AI Arena', desc: '所选币种的实时图表与AI解读,各项信号一目了然。' },
+      { title: 'Telegram提醒', desc: '当交易者扎堆一边、巨鲸成交或新闻发布时,通过Telegram通知你。' },
+      { title: '晨间简报', desc: '每日市场全景:比特币占比、美元、股市、ETF资金流向。' },
+      { title: '新闻资讯', desc: 'BBC、半岛电视台、福克斯新闻、Politico、CoinDesk、CoinTelegraph等,全部经过分类与评分。' },
+      { title: '巨鲸追踪', desc: '实时侦测币安与Bybit上的大额交易(7种币)。Telegram提醒也会定期检查。' },
+      { title: '挤压扫描器', desc: '为全部50个市场给出0-100分。分数越高,交易者越集中在一边。' },
     ],
   },
   howItWorks: {
     label: '使用方法',
-    h2: '从原始数据到清晰解读',
     steps: [
       { title: '连接Telegram', desc: '在提醒页面连接Telegram。之后提醒会自动送达。' },
       { title: '选择市场', desc: '从主流币、山寨币、meme币到黄金、标普500,共50个市场可供选择。挤压扫描器24/7实时监控全部市场。' },
@@ -379,8 +360,7 @@ export const zh: LandingDict = {
     ],
   },
   pricing: {
-    label: '定价',
-    h2: '免费开始,准备好后再升级。',
+    h2: '免费开始,准备好后再升级',
     free: {
       name: '免费版', sub: '永久免费,无需信用卡',
       features: {
@@ -399,7 +379,7 @@ export const zh: LandingDict = {
       cta: '免费开始使用',
     },
     pro: {
-      badge: '推荐', name: 'Pro', sub: '解锁全部功能,每日额度充裕',
+      name: 'Pro', sub: '解锁全部功能,每日额度充裕', otherPeriods: '也可每2周 $20,或每年 $490。',
       features: {
         everythingFree: '免费版全部功能',
         fastTimeframes: '1 分钟、5 分钟、15 分钟图表信号',
@@ -452,32 +432,28 @@ export const ar: LandingDict = {
   },
   nav: { signIn: 'تسجيل الدخول', getStarted: 'ابدأ مجانًا', learn: 'تعلّم' },
   hero: {
-    badge: 'مباشر · 50 عملة · إشارات لحظية',
-    h1Line1: 'اقرأ الخريطة.',
-    h1Line2: 'اصطد نقاط وقف الخسارة.',
-    sub: 'معلومات احترافية عن العملات الرقمية لصالح المتداولين الأفراد. درجات الانضغاط، تنبيهات الحيتان، تحليل الذكاء الاصطناعي، والأحداث الاقتصادية الكلية - كل ذلك في لوحة تحكم واحدة.',
-    ctaPrimary: 'ابدأ مجانًا ←',
+    h1Line1: 'اقرأ الخريطة',
+    h1Line2: 'اصطد نقاط وقف الخسارة',
+    sub: 'درجات الانضغاط وتنبيهات الحيتان وتحليل الذكاء الاصطناعي لمتداولي العملات الرقمية.',
+    ctaPrimary: 'ابدأ مجانًا',
     ctaGhost: 'شاهد الموجز المباشر',
-    newToTrading: 'جديد في التداول؟ ابدأ بالقاموس ←',
-    stats: { coins: 'عملات متتبعة', ai: 'تحليل الذكاء الاصطناعي', telegram: 'تنبيهات تيليجرام' },
+    newToTrading: 'جديد في التداول؟ ابدأ بالقاموس',
   },
   features: {
-    label: 'ما ستحصل عليه',
     h2: 'كل ما يحتاجه المتداول الجاد',
     sub: 'إشارات وتنبيهات وتحليلات مباشرة - كل أداة مصمّمة للإجابة عن سؤال محدد بدقة تفوق أي بديل آخر. كل ذلك متاح مجانًا.',
     openLabel: 'افتح',
     cards: [
-      { title: 'AI Arena', desc: 'مخطط مباشر وقراءة AI للعملة التي تختارها، مع إشاراتها جنبًا إلى جنب.', pills: ['AI', '35 إشارة', '50 عملة'] },
-      { title: 'تنبيهات تيليجرام', desc: 'رسالة على تيليجرام عندما يتكدس المتداولون في جهة، أو يتداول حوت، أو يصدر خبر.', pills: ['تنبيهات الانضغاط', 'صفقات الحيتان', 'أخبار عاجلة'] },
-      { title: 'الموجز الصباحي', desc: 'نظرة يومية على السوق: حصة البيتكوين، الدولار، الأسهم، تدفقات صناديق ETF.', pills: ['أحداث اقتصادية كلية', 'تدفقات ETF', 'إعدادات رائجة'] },
-      { title: 'خلاصة الأخبار', desc: 'رويترز، أسوشيتد برس، الجزيرة، فوكس نيوز، بوليتيكو، تروث سوشال، كوين ديسك، والمزيد - مصنّفة ومقيّمة بالكامل. أخبار جيوسياسية عاجلة تحرك سوق العملات الرقمية.', pills: ['+12 مصدر', 'تصنيف تلقائي', 'تأخير ~دقيقة واحدة'] },
-      { title: 'متتبع الحيتان', desc: 'كشف لحظي للصفقات الكبيرة عبر Binance وBybit. اعرف متى تتحرك المؤسسات بكميات كبيرة. حدود قابلة للتخصيص لكل عملة.', pills: ['لحظي', 'Binance + Bybit', 'جميع العملات الـ50'] },
-      { title: 'ماسح الانضغاط', desc: 'درجة من 0 إلى 100 لكل الأسواق الـ50. كلما ارتفعت، زاد تكدس المتداولين في جهة واحدة.', pills: ['درجة 0-100', 'جميع العملات', 'فترة انتظار 4 ساعات'] },
+      { title: 'AI Arena', desc: 'مخطط مباشر وقراءة AI للعملة التي تختارها، مع إشاراتها جنبًا إلى جنب.' },
+      { title: 'تنبيهات تيليجرام', desc: 'رسالة على تيليجرام عندما يتكدس المتداولون في جهة، أو يتداول حوت، أو يصدر خبر.' },
+      { title: 'الموجز الصباحي', desc: 'نظرة يومية على السوق: حصة البيتكوين، الدولار، الأسهم، تدفقات صناديق ETF.' },
+      { title: 'خلاصة الأخبار', desc: 'رويترز، أسوشيتد برس، الجزيرة، فوكس نيوز، بوليتيكو، تروث سوشال، كوين ديسك، والمزيد - مصنّفة ومقيّمة بالكامل. أخبار جيوسياسية عاجلة تحرك سوق العملات الرقمية.' },
+      { title: 'متتبع الحيتان', desc: 'كشف لحظي للصفقات الكبيرة عبر Binance وBybit. اعرف متى تتحرك المؤسسات بكميات كبيرة. حدود قابلة للتخصيص لكل عملة.' },
+      { title: 'ماسح الانضغاط', desc: 'درجة من 0 إلى 100 لكل الأسواق الـ50. كلما ارتفعت، زاد تكدس المتداولين في جهة واحدة.' },
     ],
   },
   howItWorks: {
     label: 'كيف يعمل',
-    h2: 'من الإشارة إلى الصفقة في ثوانٍ',
     steps: [
       { title: 'اربط تيليجرام', desc: 'اربط تيليجرام من صفحة التنبيهات. بعدها تصل التنبيهات تلقائيًا.' },
       { title: 'اختر عملاتك', desc: 'اختر من بين 50 عملة تشمل العملات الرئيسية والبديلة وعملات الميم. يراقب ماسح الانضغاط جميعها مباشرة على مدار الساعة.' },
@@ -485,8 +461,7 @@ export const ar: LandingDict = {
     ],
   },
   pricing: {
-    label: 'الأسعار',
-    h2: 'ابدأ مجانًا. قم بالترقية عندما تكون جاهزًا.',
+    h2: 'ابدأ مجانًا، وقم بالترقية عندما تكون جاهزًا',
     free: {
       name: 'مجاني', sub: 'مجاني دائمًا، بدون الحاجة لبطاقة',
       features: {
@@ -505,7 +480,7 @@ export const ar: LandingDict = {
       cta: 'ابدأ مجانًا',
     },
     pro: {
-      badge: 'الأكثر شيوعًا', name: 'Pro', sub: 'كل الميزات مفتوحة، بحدود يومية سخية',
+      name: 'Pro', sub: 'كل الميزات مفتوحة، بحدود يومية سخية', otherPeriods: '20$ كل أسبوعين، أو 490$ سنويًا.',
       features: {
         everythingFree: 'كل ما في الخطة المجانية',
         fastTimeframes: 'إشارات على الرسوم البيانية لدقيقة و5 دقائق و15 دقيقة',
@@ -578,10 +553,10 @@ export const ar: LandingDict = {
 export const ru: LandingDict = {
   ticker: { loading: 'Загрузка', unavailable: 'Недоступно', failedNote: 'Биржа не ответила. Повторяем попытку.', noneNote: 'В наших источниках нет цены для этого инструмента.', region: 'Цены в реальном времени' },
   liveRead: {
-    start: 'СТАРТ', title: 'Живой обзор', conf: 'УВЕР.',
+    start: 'Старт', title: 'Живой обзор', conf: 'Увер.',
     rows: { vwap: 'VWAP', oiTrend: 'Тренд OI', funding: 'Фандинг', cbPrem: 'Премия CB', oi1h: 'OI 1ч', setup: 'Сетап' },
     notes: { above: 'Выше', below: 'Ниже', nOf3: '{n} из 3 сигналов' },
-    verdict: { bullish: 'БЫЧИЙ', bearish: 'МЕДВЕЖИЙ', noRead: 'ПОКА НЕТ СЕТАПА' },
+    verdict: { bullish: 'Бычий', bearish: 'Медвежий', noRead: 'Пока нет сетапа' },
     levels: { entry: 'Вход', stop: 'Стоп', target: 'Цель' },
     oiTrend: { strong_up: 'Сильный рост', strong_down: 'Сильное падение', weak_up: 'Слабый рост', weak_down: 'Слабое падение' },
     funding: { heavyPos: 'Сильно положительный', mildPos: 'Слабо положительный', neutral: 'Нейтральный', mildNeg: 'Слабо отрицательный', heavyNeg: 'Сильно отрицательный' },
@@ -590,32 +565,28 @@ export const ru: LandingDict = {
   },
   nav: { signIn: 'Войти', getStarted: 'Начать бесплатно', learn: 'Обучение' },
   hero: {
-    badge: '50 рынков · Сигналы + оповещения',
-    h1Line1: 'Читайте карту.',
-    h1Line2: 'Смотрите, где сосредоточена ликвидность.',
-    sub: 'Профессиональная крипто-аналитика для частных трейдеров. Оценки сквиза, оповещения о китах, AI-анализ и макрособытия - всё в одной панели.',
-    ctaPrimary: 'Начать бесплатно →',
+    h1Line1: 'Читайте карту',
+    h1Line2: 'Смотрите, где сосредоточена ликвидность',
+    sub: 'Оценки сквиза, оповещения о китах и AI-анализ для крипто-трейдеров.',
+    ctaPrimary: 'Начать бесплатно',
     ctaGhost: 'Посмотреть брифинг',
-    newToTrading: 'Впервые в трейдинге? Начните со словаря →',
-    stats: { coins: 'Отслеживаемых рынков', ai: 'AI-анализ', telegram: 'Оповещения в Telegram' },
+    newToTrading: 'Впервые в трейдинге? Начните со словаря',
   },
   features: {
-    label: 'Что вы получаете',
     h2: 'Всё, что нужно серьёзному трейдеру',
     sub: 'Сигналы, оповещения и анализ в реальном времени - каждый инструмент отвечает на один конкретный вопрос.',
     openLabel: 'Открыть',
     cards: [
-      { title: 'AI Арена', desc: 'Живой график и AI-разбор выбранной монеты, сигналы рядом друг с другом.', pills: ['AI', 'Мультисигнал', '50 рынков'] },
-      { title: 'Оповещения в Telegram', desc: 'Сообщение в Telegram, когда трейдеры скапливаются на одной стороне, кит торгует или выходит новость.', pills: ['Оповещения о сквизе', 'Сделки китов', 'Срочные новости'] },
-      { title: 'Утренний брифинг', desc: 'Ежедневный обзор рынка: доля биткоина, доллар, акции, потоки ETF.', pills: ['Макрособытия', 'Потоки ETF', 'Горячие сетапы'] },
-      { title: 'Лента новостей', desc: 'BBC, Al Jazeera, Fox News, Politico, CoinDesk, CoinTelegraph и другие - всё классифицировано и оценено. Срочные геополитические новости, которые двигают крипторынок.', pills: ['12+ источников', 'Автоклассификация', 'Задержка ~1 мин'] },
-      { title: 'Трекер китов', desc: 'Живая лента крупных сделок на Binance и Bybit (7 монет) плюс оповещения в Telegram по таймеру. Пороги фиксированные, пользователь их не настраивает.', pills: ['Binance + Bybit', '7 монет онлайн', 'Оповещения в Telegram'] },
-      { title: 'Сканер сквиза', desc: 'Оценка 0–100 для всех 50 рынков. Чем выше, тем сильнее трейдеры на одной стороне.', pills: ['Оценка 0–100', 'Все монеты', 'Пауза 4ч'] },
+      { title: 'AI Арена', desc: 'Живой график и AI-разбор выбранной монеты, сигналы рядом друг с другом.' },
+      { title: 'Оповещения в Telegram', desc: 'Сообщение в Telegram, когда трейдеры скапливаются на одной стороне, кит торгует или выходит новость.' },
+      { title: 'Утренний брифинг', desc: 'Ежедневный обзор рынка: доля биткоина, доллар, акции, потоки ETF.' },
+      { title: 'Лента новостей', desc: 'BBC, Al Jazeera, Fox News, Politico, CoinDesk, CoinTelegraph и другие: всё классифицировано и оценено.' },
+      { title: 'Трекер китов', desc: 'Живая лента крупных сделок на Binance и Bybit (7 монет) плюс оповещения в Telegram по таймеру.' },
+      { title: 'Сканер сквиза', desc: 'Оценка 0–100 для всех 50 рынков. Чем выше, тем сильнее трейдеры на одной стороне.' },
     ],
   },
   howItWorks: {
     label: 'Как это работает',
-    h2: 'От сырых данных к ясной картине',
     steps: [
       { title: 'Подключите Telegram', desc: 'Привяжите Telegram на странице оповещений. Дальше оповещения приходят сами.' },
       { title: 'Выберите монеты', desc: 'Выберите из 50 рынков: мейджоры, альты, мемкоины, золото и S&P 500. Сканер сквиза следит за всеми ними в реальном времени, 24/7.' },
@@ -623,8 +594,7 @@ export const ru: LandingDict = {
     ],
   },
   pricing: {
-    label: 'Тарифы',
-    h2: 'Начните бесплатно. Перейдите на Pro, когда будете готовы.',
+    h2: 'Начните бесплатно, перейдите на Pro позже',
     free: {
       name: 'Бесплатный', sub: 'Всегда бесплатно, без банковской карты',
       features: {
@@ -643,7 +613,7 @@ export const ru: LandingDict = {
       cta: 'Начать бесплатно',
     },
     pro: {
-      badge: 'Рекомендуем', name: 'Pro', sub: 'Все функции открыты, щедрые дневные лимиты',
+      name: 'Pro', sub: 'Все функции открыты, щедрые дневные лимиты', otherPeriods: '$20 каждые 2 недели или $490 в год.',
       features: {
         everythingFree: 'Всё, что входит в бесплатный тариф',
         fastTimeframes: 'Сигналы на графиках 1, 5 и 15 минут',

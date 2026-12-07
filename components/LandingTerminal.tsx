@@ -1,33 +1,13 @@
 'use client';
-/* Terminal-mode landing page (#413 canvas mirror, design-handoff-dir/specs/landing.md).
- * Build target: `Landing 7a.dc.html`. Dark-only per the spec's own "Out of
- * scope: Light theme" - not a decision made here, a decision already made
- * in the spec.
+/* The landing page (`/`, `/ko`, `/zh`, `/ru`). Redesigned with Hallmark (owner request, 2026-12-07); styles are in ./landing.css, all scoped to .lpt-root.
  *
- * TWO ITEMS THE SPEC AUTHOR FLAGGED AS NEEDING THE OWNER'S EXPLICIT YES,
- * NOT BUILT HERE PENDING THAT ANSWER (see #588):
- *   - BeamsBackground / .lp-hero-glow are NOT removed - both still render,
- *     unchanged from current design. C10 (no [class*="beams"]/[class*=
- *     "hero-glow"]) will fail; that is the correct state until the owner
- *     rules, not a bug.
- *   - The light/dark theme toggle is untouched. This route has never had
- *     one, so it does not apply here regardless of how that question
- *     resolves elsewhere.
- *
- * Live-read panel data: BTC at the default read, reusing the same
- * deterministic signal computations dashboard's terminal mode already
- * shows (computeSqueezeScore for verdict+confidence, classifyFunding for
- * the funding row, computePerpSpot is NOT used - unrelated metric). Entry/
- * Stop/Target render as em dashes - spec's own explicit fallback state,
- * not a gap: no local computation produces them (same finding as
- * dashboard's Best Setup Today, #587) and the spec designs for their
- * absence rather than assuming they exist. */
-import { Fragment, useState, useEffect, useSyncExternalStore, type ReactNode } from 'react';
+ * Live-read panel data: BTC at the default read, reusing the same deterministic signal computations the dashboard shows
+ * (computeSqueezeScore for verdict and confidence, classifyFunding for the funding row). */
+import { Fragment, useState, useEffect, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { useMarket, COIN_DEC, fmtPrice, classifyFunding, computeSqueezeScore } from '@/lib/marketStore';
 import { useOI1h, oi1hSignal } from '@/lib/useOI1h';
 import { oiTrend1h } from '@/lib/oiTrend1h';
-import { BeamsBackground } from '@/components/BeamsBackground';
 import BrandMark from '@/components/BrandMark';
 import LanguageSwitcher from '@/components/LanguageSwitcher';
 import LandingTicker from '@/components/LandingTicker';
@@ -35,6 +15,7 @@ import type { LandingDict, Locale } from '@/lib/i18n/dictionaries';
 import { FREE_PLAN_FEATURES, PRO_PLAN_FEATURES } from '@/lib/planFeatures';
 import { interpolate } from '@/lib/labels';
 import { SUPPORT_EMAIL, SUPPORT_MAILTO } from '@/lib/supportContact';
+import './landing.css';
 
 interface Props {
   dict: LandingDict;
@@ -61,43 +42,29 @@ function useIsDesktop() {
   return useSyncExternalStore(subscribeViewport, getViewportSnapshot, getServerViewportSnapshot);
 }
 
-/* The hero is the one section with a fixed-width child - the 472px LIVE READ panel, flexShrink:0 -
- * so between 768 and 1100 its two columns don't fit: the panel clips at the right edge (STOP/TARGET,
- * the clock, the Setup/OI notes all hidden) and the CTAs wrap (#1185). It therefore stacks one
- * breakpoint later than the rest of the page - below 1100 it renders the same single-column tree 390
- * already does, each CTA full-width on one line. Same useSyncExternalStore-over-matchMedia contract
- * as useIsDesktop (landing.md's Layout section), so it stays one tree read synchronously on the
- * client; the SSR snapshot is shared (assume wide, corrected before paint). */
-function subscribeHeroWide(cb: () => void) {
-  const mql = window.matchMedia('(min-width: 1100px)');
-  mql.addEventListener('change', cb);
-  return () => mql.removeEventListener('change', cb);
-}
-function getHeroWideSnapshot() { return window.matchMedia('(min-width: 1100px)').matches; }
-function useHeroWide() {
-  return useSyncExternalStore(subscribeHeroWide, getHeroWideSnapshot, getServerViewportSnapshot);
-}
-
 const LIVE_READ_COIN = 'btc' as const;
 
 function EmptyValue() { return <span style={{ color: 'var(--txt2)' }}>-</span>; }
 
-/* ── Same FEATURE_META as current design's LandingContent.tsx - structural
-   icon+route data, not translated copy, so it is shared rather than
-   duplicated per-design. Kept local rather than importing from
-   LandingContent.tsx (a component should not import another component's
-   internals); if a third design needs it, that is when it moves to lib/. */
 const FEATURE_ROUTES = ['/arena', '/settings', '/briefing', '/news', '/dashboard', '/scanner'];
-const FEATURE_ICONS: ReactNode[] = [
-  <path key="a" d="M3 12h3l2-7 4 14 2-7h7" />,
-  <path key="b" d="M12 4a5 5 0 0 0-5 5v3.2c0 .5-.2 1-.5 1.4L5 16h14l-1.5-2.4c-.3-.4-.5-.9-.5-1.4V9a5 5 0 0 0-5-5Zm-2.5 14a2.5 2.5 0 0 0 5 0" />,
-  <g key="c"><path d="M12 3v4M4.9 8.9l1.4 1.4M19.1 8.9l-1.4 1.4M3 15h18" /><path d="M6 15a6 6 0 0 1 12 0" /></g>,
-  <g key="d"><path d="M5 4h11a2 2 0 0 1 2 2v13a1 1 0 0 1-1.7.7L15 18H6a2 2 0 0 1-2-2V4Z" /><path d="M8 8h6M8 11.5h6M8 15h3" /></g>,
-  <path key="e" d="M3 13c3-4 6-5 9-5s6 3 9 5c-3 4-6 5-9 5s-6-1-9-5Zm5 0h.01M15 9c1 1.5 1 3 0 4" />,
-  <g key="f"><circle cx="12" cy="12" r="7" /><circle cx="12" cy="12" r="2.5" /><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21" /></g>,
-];
 
-function LiveReadPanel({ mobile, dict }: { mobile: boolean; dict: LandingDict }) {
+/* A real screen of the product, one file per theme and width (public/landing). CSS shows the theme in use; a hidden lazy image is not fetched. */
+function Shot({ page, caption }: { page: 'arena' | 'scanner' | 'dashboard'; caption: string }) {
+  return (
+    <figure className={`lp-shot lp-shot-${page}`}>
+      {(['dark', 'light'] as const).map(theme => (
+        <picture key={theme} className={`lp-shot-${theme}`}>
+          <source media="(max-width: 599px)" srcSet={`/landing/${page}-390-${theme}.png`} width={390} height={844} />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={`/landing/${page}-1280-${theme}.png`} alt={caption} width={1280} height={800} loading="lazy" decoding="async" />
+        </picture>
+      ))}
+      <figcaption>{caption}</figcaption>
+    </figure>
+  );
+}
+
+function LiveReadPanel({ dict }: { dict: LandingDict }) {
   const { store } = useMarket();
   const d = store.coins[LIVE_READ_COIN];
   const oi1h = useOI1h(LIVE_READ_COIN);
@@ -213,53 +180,48 @@ function LiveReadPanel({ mobile, dict }: { mobile: boolean; dict: LandingDict })
   ];
 
   return (
-    <div className="lp-read-panel" style={{
-      width: mobile ? '100%' : 472, flexShrink: 0, background: 'var(--bg1)', border: '1px solid var(--bdr)',
-    }}>
-      <div style={{ height: 34, display: 'flex', alignItems: 'center', padding: '0 14px', gap: 9, borderBottom: '1px solid var(--bdr)' }}>
-        <span style={{ width: 5, height: 5, borderRadius: '50%', background: 'var(--green)', flexShrink: 0 }} />
-        <span style={{ fontSize: 10, fontFamily: 'var(--font-mono), monospace', letterSpacing: '.16em', textTransform: 'uppercase', color: 'var(--txt2)' }}>
-          {dict.liveRead.title} · {LIVE_READ_COIN.toUpperCase()}
-        </span>
-        <span style={{ marginLeft: 'auto', fontSize: 10, fontFamily: 'var(--font-mono), monospace', color: 'var(--txt3)' }}>
+    <div className="lp-read-panel">
+      <div className="lp-read-head">
+        <span>{dict.liveRead.title}</span>
+        <span className="lp-read-coin">{LIVE_READ_COIN.toUpperCase()}</span>
+        <span className="lp-read-clock">
           {clockMs !== null && !store.pricesFailed ? new Date(clockMs).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : ''}
         </span>
       </div>
 
-      <div style={{ padding: mobile ? 18 : 20 }}>
+      <div className="lp-read-body">
         {/* The verdict line shows only once all three inputs are in. Before that it is left empty (height kept, so nothing shifts) instead of "NO SETUP YET" over a feed that may never answer (failure-text audit C21). */}
-        <div style={{ fontSize: mobile ? 26 : 32, minHeight: mobile ? 26 : 32, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, lineHeight: 1, color: verdictCol }} suppressHydrationWarning>
+        <div className="lp-read-verdict" style={{ color: verdictCol }} suppressHydrationWarning>
           {setupComplete ? verdictText : ''}
         </div>
 
         {hasConfidence && (
-          <div style={{ marginTop: 14 }}>
-            <div style={{ height: 3, background: 'var(--bdr)' }}>
-              <div style={{ width: `${sq.score}%`, height: 3, background: verdictCol }} />
+          <div className="lp-read-conf">
+            <div className="lp-read-track">
+              <div className="lp-read-fill" style={{ transform: `scaleX(${sq.score / 100})`, background: verdictCol }} />
             </div>
-            <div style={{ marginTop: 6, display: 'flex', justifyContent: 'flex-end', alignItems: 'baseline', gap: 6 }}>
-              <span style={{ fontSize: 13, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)' }}>{sq.score}</span>
-              <span style={{ fontSize: 9.5, fontFamily: 'var(--font-mono), monospace', letterSpacing: '.12em', color: 'var(--txt3)' }}>{dict.liveRead.conf}</span>
+            <div className="lp-read-score">
+              <b>{sq.score}</b>
+              <span>{dict.liveRead.conf}</span>
             </div>
           </div>
         )}
 
         {/* THE ENTRY / STOP / TARGET ROW IS GONE (PM audit 2026-11-17): it was three dashes under a "No read" headline, with no read behind it to show. */}
 
-        <div style={{ marginTop: 4 }}>
+        <div className="lp-read-rows">
           {/* A ROW WHOSE READ FAILED IS LEFT OUT (owner sweep 2026-11-18): the public hero printed "Unavailable" in a row when one feed
               missed. A reading that is still coming keeps its row (with the loading mark); one that failed is not shown at all. */}
           {evidence.filter(row => row.state !== 'unavailable' && !(row.value == null && row.note === dict.ticker.unavailable)).map(row => (
-            <div key={row.label} title={row.title} style={{ display: 'flex', alignItems: 'center', gap: 11, padding: '10px 14px', borderBottom: '1px solid var(--bdr2)' }}>
-              <span style={{ width: 2, height: 18, flexShrink: 0, background: row.value == null ? 'var(--mark-idle)' : row.col }} />
-              <span style={{ minWidth: 76, flexShrink: 0, fontSize: 9.5, fontFamily: 'var(--font-mono), monospace', letterSpacing: '.1em', color: 'var(--txt3)' }}>{row.label}</span>
-              <span style={{ fontSize: 12.5, fontFamily: 'var(--font-mono), monospace', fontWeight: 600, fontVariantNumeric: 'tabular-nums', color: row.value == null ? 'var(--txt2)' : row.col }}>
+            <div key={row.label} title={row.title} className="lp-read-row">
+              <span className="lp-read-label">{row.label}</span>
+              <span className="lp-read-value" style={{ color: row.value == null ? 'var(--txt2)' : row.col }}>
                 {row.value != null ? row.value
                   : row.state === 'loading' ? <span role="img" aria-label={dict.ticker.loading} title={dict.ticker.loading}>{'\u2026'}</span>
-                  : row.state === 'unavailable' ? <span style={{ color: 'var(--txt2)' }}>{dict.ticker.unavailable}</span>
+                  : row.state === 'unavailable' ? <span>{dict.ticker.unavailable}</span>
                   : <EmptyValue />}
               </span>
-              {row.note && <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--txt3)' }}>{row.note}</span>}
+              {row.note && <span className="lp-read-note">{row.note}</span>}
             </div>
           ))}
         </div>
@@ -270,8 +232,6 @@ function LiveReadPanel({ mobile, dict }: { mobile: boolean; dict: LandingDict })
 
 export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: Props) {
   const isDesktop = useIsDesktop();
-  const heroWide = useHeroWide();
-  const stepArrow = dir === 'rtl' ? '←' : '→';
 
   useEffect(() => {
     document.body.classList.add('landing');
@@ -289,376 +249,155 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
   }, [locale, dir]);
 
   return (
-    <div className="lpt-root" data-layout={isDesktop ? 'desktop' : 'mobile'} dir={dir} style={{
-      background: 'var(--bg0)', color: 'var(--txt)', minHeight: '100vh',
-    }}>
+    <div className="lpt-root" data-layout={isDesktop ? 'desktop' : 'mobile'} dir={dir}>
 
-      {/* ── NAV ── */}
-      <nav className="lt-top-bar" style={{
-        height: isDesktop ? 56 : 52, display: 'flex', alignItems: 'center',
-        padding: isDesktop ? '0 40px' : '0 16px', gap: isDesktop ? 12 : 6,
-        borderBottom: '1px solid var(--bdr)',
-      }}>
-        <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+      <nav className="lt-top-bar">
+        <span className="lp-brand">
           <BrandMark size={isDesktop ? 26 : 22} tone="dark" radiusPct={0} className="lt-brand-mark" />
-          <span className="lt-brand-text" style={{
-            fontFamily: 'var(--font-mono), monospace', fontWeight: 700, letterSpacing: '.16em',
-            fontSize: isDesktop ? 14 : 11.5, color: 'var(--txt)', whiteSpace: 'nowrap',
-            overflow: 'hidden', textOverflow: 'ellipsis',
-          }}>
-            LIQUIDITYHQ
-          </span>
+          <span className="lt-brand-text">LIQUIDITYHQ</span>
         </span>
-        <span style={{ flex: 1, minWidth: isDesktop ? undefined : 4 }} />
         <LanguageSwitcher locale={locale} />
         {/* Desktop only, by CSS (display:none below 768 px), NOT by isDesktop: that value is false on the server, so a JS gate made the link appear after hydration and push the header sideways. At 320-360 px the bar is already full; phones reach /learn from the hero line and the footer. */}
-        <Link href="/learn" className="lt-nav-learn">
-          {dict.nav.learn}
-        </Link>
-        <Link href="/login" className="lt-signin-btn" style={{
-          fontFamily: 'var(--font-mono), monospace', fontSize: 11.5, letterSpacing: '.12em',
-          color: 'var(--txt2)', border: '1px solid var(--border-input)',
-          padding: isDesktop ? '9px 16px' : '9px 10px',
-          textDecoration: 'none', textTransform: 'uppercase', whiteSpace: 'nowrap', flexShrink: 0,
-        }}>
-          {isDesktop ? dict.nav.signIn : dict.nav.signIn}
-        </Link>
-        <Link href="/login?signup=1" className="lt-start-btn" style={{
-          fontFamily: 'var(--font-mono), monospace', fontSize: 11.5, fontWeight: 700, letterSpacing: '.12em',
-          color: 'var(--bg0)', background: 'var(--accent)',
-          padding: isDesktop ? '10px 18px' : '10px 12px',
-          textDecoration: 'none', textTransform: 'uppercase', whiteSpace: 'nowrap', flexShrink: 0,
-        }}>
+        <Link href="/learn" className="lt-nav-learn">{dict.nav.learn}</Link>
+        <Link href="/login" className="lp-btn lp-btn-ghost lt-signin-btn">{dict.nav.signIn}</Link>
+        <Link href="/login?signup=1" className="lp-btn lp-btn-primary lt-start-btn">
           {/* Both words are in the markup and CSS picks one at the same 768 px line as isDesktop, so the button is the right width on the first paint instead of changing it when the page hydrates (QA: Get started 166 px wide, then START 66 px, +0.125 CLS at 390). */}
           <span className="lt-lbl-wide">{dict.nav.getStarted}</span><span className="lt-lbl-narrow">{dict.liveRead.start}</span>
         </Link>
       </nav>
 
-      {/* ── TICKER ── */}
       <LandingTicker mobile={!isDesktop} dir={dir} words={dict.ticker} />
 
-      {/* ── HERO — glow/beams intentionally kept, see file header ── */}
-      <section className="lp-hero-sec" style={{ position: 'relative', padding: heroWide ? '76px 40px 64px' : '34px 18px 30px' }}>
-        <BeamsBackground intensity="medium" />
-        <div className="lp-hero-glow" />
-        <div className="lp-hero-wrap" style={{
-          position: 'relative', zIndex: 2, display: 'flex',
-          flexDirection: heroWide ? 'row' : 'column', gap: heroWide ? 56 : 30,
-        }}>
-          <div className="lp-hero-col" style={{ flex: heroWide ? 1 : undefined }}>
-            <div style={{
-              display: 'inline-flex', alignItems: 'center', gap: 8, border: '1px solid var(--bdr)',
-              background: 'var(--bg1)', padding: '7px 13px',
-            }}>
-              <span style={{ width: heroWide ? 6 : 5, height: heroWide ? 6 : 5, borderRadius: '50%', background: 'var(--green)', flexShrink: 0 }} />
-              <span style={{ fontSize: heroWide ? 10.5 : 9.5, fontFamily: 'var(--font-mono), monospace', letterSpacing: heroWide ? '.16em' : '.14em', textTransform: 'uppercase', color: 'var(--txt2)' }}>
-                {dict.hero.badge}
-              </span>
-            </div>
-            {/* lp-hero-h1: balanced line breaks (globals.css). "See where liquidity
-                sits." left "sits." alone on a third line at 1280 and 390. */}
-            <h1 className="lp-hero-h1" style={{
-              fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)',
-              fontSize: heroWide ? 54 : 32, lineHeight: heroWide ? 1.06 : 1.1,
-              letterSpacing: '-.015em', marginTop: heroWide ? 26 : 18, margin: 0, marginBlockStart: heroWide ? 26 : 18,
-            }}>
+      <section className="lp-hero-sec">
+        <div className="lp-wrap lp-hero-wrap">
+          <div className="lp-hero-col">
+            {/* lp-hero-h1: balanced line breaks (globals.css). "See where liquidity sits." left "sits." alone on a third line at 1280 and 390. */}
+            <h1 className="lp-hero-h1">
               {dict.hero.h1Line1}<br />
-              <span style={{ color: 'var(--accent)' }}>{dict.hero.h1Line2}</span>
+              <span>{dict.hero.h1Line2}</span>
             </h1>
-            <p className="lp-hero-sub" style={{
-              fontSize: heroWide ? 17 : 14.5, lineHeight: 1.6, color: 'var(--txt2)',
-              marginTop: heroWide ? 22 : 14, maxWidth: heroWide ? 600 : undefined,
-            }}>
-              {dict.hero.sub}
-            </p>
-            <div className="lp-hero-cta" style={{ display: 'flex', flexDirection: heroWide ? 'row' : 'column', gap: heroWide ? 12 : 9, marginTop: heroWide ? 30 : 22 }}>
-              <Link href="/login?signup=1" className="lp-hero-btn lp-hero-btn-a" style={{
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                height: heroWide ? 50 : 48, padding: heroWide ? '0 30px' : undefined,
-                background: 'var(--accent)', color: 'var(--bg0)', fontFamily: 'var(--font-mono), monospace',
-                fontSize: 13, fontWeight: 700, letterSpacing: '.12em', textDecoration: 'none',
-                textTransform: 'uppercase',
-              }}>
-                {dict.hero.ctaPrimary}
-              </Link>
-              <Link href="/briefing" className="lp-hero-btn lp-hero-btn-b" style={{
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                height: heroWide ? 50 : 46, padding: heroWide ? '0 26px' : undefined,
-                border: '1px solid var(--border-input)', color: 'var(--txt2)', fontFamily: 'var(--font-mono), monospace',
-                fontSize: 13, letterSpacing: '.12em', textDecoration: 'none', textTransform: 'uppercase',
-              }}>
-                {dict.hero.ctaGhost}
-              </Link>
+            <p className="lp-hero-sub">{dict.hero.sub}</p>
+            <div className="lp-hero-cta">
+              <Link href="/login?signup=1" className="lp-btn lp-btn-primary lp-hero-btn lp-hero-btn-a">{dict.hero.ctaPrimary}</Link>
+              <Link href="/briefing" className="lp-btn lp-btn-ghost lp-hero-btn lp-hero-btn-b">{dict.hero.ctaGhost}</Link>
             </div>
-            <p className="lt-hero-learn" style={{ marginTop: heroWide ? 16 : 14, fontSize: heroWide ? 14 : 13 }}>
+            <p className="lp-hero-terms">{dict.pricing.free.sub}</p>
+            <p className="lt-hero-learn">
               <Link href="/learn" className="lt-inline-hit">{dict.hero.newToTrading}</Link>
             </p>
-
-            {heroWide ? (
-              <div className="lp-hero-stats-wide" style={{ display: 'flex', marginTop: 40, borderTop: '1px solid var(--bdr)', paddingTop: 24 }}>
-                {[dict.hero.stats.coins, dict.hero.stats.ai, dict.hero.stats.telegram].map((label, i) => (
-                  <div key={label} className="lp-hero-stat" style={{ paddingRight: 38, marginRight: 38, borderRight: i < 2 ? '1px solid var(--bdr)' : undefined }}>
-                    <div style={{ fontSize: 26, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)', lineHeight: 1 }}>
-                      {['50', 'AI', 'Auto'][i]}
-                    </div>
-                    <div style={{ fontSize: 9.5, fontFamily: 'var(--font-mono), monospace', letterSpacing: '.16em', textTransform: 'uppercase', color: 'var(--txt3)', marginTop: 8 }}>{label}</div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 1, background: 'var(--bdr)', marginTop: 40 }}>
-                {[dict.hero.stats.coins, dict.hero.stats.ai, dict.hero.stats.telegram].map((label, i) => (
-                  <div key={label} style={{ background: 'var(--bg0)', padding: '13px 14px' }}>
-                    <div style={{ fontSize: 20, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)', lineHeight: 1 }}>
-                      {['50', 'AI', 'Auto'][i]}
-                    </div>
-                    <div style={{ fontSize: 8.5, fontFamily: 'var(--font-mono), monospace', letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--txt3)', marginTop: 8 }}>{label}</div>
-                  </div>
-                ))}
-              </div>
-            )}
           </div>
 
-          <LiveReadPanel mobile={!heroWide} dict={dict} />
+          <LiveReadPanel dict={dict} />
         </div>
       </section>
 
-      {/* ── FEATURES ── */}
-      <section style={{ padding: isDesktop ? '64px 40px' : '30px 18px' }}>
-        <div style={{ fontSize: 10, fontFamily: 'var(--font-mono), monospace', letterSpacing: '.2em', textTransform: 'uppercase', color: 'var(--accent)' }}>
-          {dict.features.label}
-        </div>
-        <h2 style={{ fontSize: isDesktop ? 34 : 24, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)', marginTop: 14, lineHeight: isDesktop ? undefined : 1.15 }}>
-          {dict.features.h2}
-        </h2>
-        <p style={{ fontSize: 15.5, lineHeight: 1.6, color: 'var(--txt2)', marginTop: 12, maxWidth: 660 }}>{dict.features.sub}</p>
-
-        <div style={{
-          display: 'grid', gridTemplateColumns: isDesktop ? 'repeat(3, 1fr)' : '1fr',
-          gap: 1, background: 'var(--bdr)', border: '1px solid var(--bdr)', marginTop: 34,
-        }}>
-          {dict.features.cards.map((card, i) => (
-            <Link key={i} href={FEATURE_ROUTES[i]} className="lpt-feature-card" style={{
-              background: 'var(--bg0)', padding: isDesktop ? '24px 22px' : 16,
-              display: 'flex', flexDirection: 'column', textDecoration: 'none', color: 'inherit',
-            }}>
-              <svg width={isDesktop ? 24 : 19} height={isDesktop ? 24 : 19} viewBox="0 0 24 24" fill="none" stroke="var(--accent)" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
-                {FEATURE_ICONS[i]}
-              </svg>
-              <h3 style={{
-                fontSize: isDesktop ? 15 : 13.5, fontFamily: 'var(--font-mono), monospace', fontWeight: 700,
-                letterSpacing: '.06em', color: 'var(--txt)', marginTop: isDesktop ? 16 : 0, marginBottom: 0,
-                display: isDesktop ? 'block' : 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8,
-              }}>
-                {card.title}
-                {!isDesktop && <span style={{ color: 'var(--accent)', fontSize: 10 }}>{stepArrow}</span>}
-              </h3>
-              <p style={{ fontSize: 13.5, lineHeight: 1.6, color: 'var(--txt2)', marginTop: 10, minHeight: 66 }}>{card.desc}</p>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 14 }}>
-                {card.pills.map((p, j) => (
-                  <span key={j} style={{
-                    fontSize: isDesktop ? 9.5 : 9, fontFamily: 'var(--font-mono), monospace', letterSpacing: '.1em',
-                    textTransform: 'uppercase', color: 'var(--txt2)', border: '1px solid var(--bdr)',
-                    padding: isDesktop ? '4px 8px' : '3px 7px',
-                  }}>
-                    {p}
-                  </span>
-                ))}
-              </div>
-              {isDesktop && (
-                <div style={{
-                  marginTop: 'auto', paddingTop: 14, borderTop: '1px solid var(--bdr2)',
-                  display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-                }}>
-                  <span style={{ fontSize: 10.5, fontFamily: 'var(--font-mono), monospace', letterSpacing: '.12em', color: 'var(--accent)', textTransform: 'uppercase' }}>
-                    {dict.features.openLabel} {stepArrow}
-                  </span>
-                  {/* --txt3, not --txt4 (#775 cause 2, OWNER RULING).
-                      The design's accessibility section exempted this by name:
-                      "--txt4 is used only for the excluded-feature ✕ and the
-                      route string in card footers. Both are non-essential
-                      decoration paired with a text label, so they are exempt
-                      from 4.5:1 - but if either ever becomes the only carrier
-                      of meaning, it must be re-tokened."
-
-                      That clause is not being ignored, it is being overridden,
-                      and by the person whose screen this is: shown the 1.88:1
-                      figure they chose to fix it rather than keep the
-                      exemption. Recorded rather than deleted, so the next
-                      reader can see the exemption existed and who set it
-                      aside - #593 checked it against the design project and
-                      that check was correct at the time.
-
-                      Re-derived rather than trusted: --txt4 is 1.88 terminal
-                      dark and 2.14 terminal light on --bg0; --txt3 is 5.14 and
-                      5.68. The relayed figure was ~4.6, which was conservative
-                      by half a point - it predated #790 giving --bg0 a light
-                      value at all. --txt4 is a terminal-only token, so this
-                      element does not exist in the current design. */}
-                  <span style={{ fontSize: 10, fontFamily: 'var(--font-mono), monospace', color: 'var(--txt3)' }}>{FEATURE_ROUTES[i]}</span>
-                </div>
-              )}
-            </Link>
-          ))}
-        </div>
-      </section>
-
-      {/* ── HOW IT WORKS ── */}
-      <section style={{ background: 'var(--bg1)', padding: isDesktop ? '60px 40px' : '30px 18px' }}>
-        <div style={{ fontSize: 10, fontFamily: 'var(--font-mono), monospace', letterSpacing: '.2em', textTransform: 'uppercase', color: 'var(--accent)' }}>
-          {dict.howItWorks.label}
-        </div>
-        <h2 style={{ fontSize: isDesktop ? 34 : 24, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)', marginTop: 14 }}>
-          {dict.howItWorks.h2}
-        </h2>
-        <div style={{ display: 'flex', flexDirection: isDesktop ? 'row' : 'column', gap: isDesktop ? 14 : 16, marginTop: 34 }}>
-          {dict.howItWorks.steps.map((step, i) => (
-            <div key={i} style={{ flex: isDesktop ? 1 : undefined, paddingRight: isDesktop ? 22 : undefined }}>
-              <div style={{
-                width: isDesktop ? 34 : 30, height: isDesktop ? 34 : 30, border: '1px solid var(--accent)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                fontFamily: 'var(--font-mono), monospace', fontSize: isDesktop ? 14 : 13, fontWeight: 700, color: 'var(--accent)',
-              }}>
-                {i + 1}
-              </div>
-              <h3 style={{ fontSize: isDesktop ? 14 : 13, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, letterSpacing: '.04em', color: 'var(--txt)', marginTop: 14 }}>{step.title}</h3>
-              <p style={{ fontSize: isDesktop ? 13.5 : 13, lineHeight: 1.6, color: 'var(--txt2)', marginTop: isDesktop ? 9 : 6 }}>{step.desc}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* ── PRICING ── */}
-      <section id="pricing" style={{ padding: isDesktop ? '64px 40px' : '30px 18px' }}>
-        <div style={{ fontSize: 10, fontFamily: 'var(--font-mono), monospace', letterSpacing: '.2em', textTransform: 'uppercase', color: 'var(--accent)' }}>
-          {dict.pricing.label}
-        </div>
-        <h2 style={{ fontSize: isDesktop ? 34 : 24, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)', marginTop: 14 }}>
-          {dict.pricing.h2}
-        </h2>
-
-        <div style={{
-          display: 'flex', flexDirection: isDesktop ? 'row' : 'column', gap: 1, background: 'var(--bdr)',
-          border: '1px solid var(--bdr)', marginTop: 32,
-        }}>
-          <div style={{ flex: isDesktop ? 1 : undefined, background: 'var(--bg0)', padding: isDesktop ? '30px 28px' : '20px 18px' }}>
-            <div style={{ fontSize: 12, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, letterSpacing: '.18em', textTransform: 'uppercase', color: 'var(--txt2)' }}>{dict.pricing.free.name}</div>
-            <div style={{ fontSize: isDesktop ? 46 : 36, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)', lineHeight: 1, marginTop: 4 }}>
-              $0<span style={{ fontSize: 14, fontFamily: 'var(--font-mono), monospace', color: 'var(--txt3)' }}>/mo</span>
-            </div>
-            <div style={{ fontSize: 13.5, color: 'var(--txt2)', marginTop: 12 }}>{dict.pricing.free.sub}</div>
-            <ul style={{ listStyle: 'none', margin: '22px 0 0', padding: 0 }}>
-              {/* #1152: the ROW SET, order, included/excluded flags and the
-                  AI-limit numbers all come from the shared FREE_PLAN_FEATURES
-                  (lib/planFeatures.ts), the same source /upgrade renders - so
-                  the two surfaces can't drift again. Only the TEXT is still
-                  local: dict.pricing.free.features[id] is the URL-locale-correct
-                  string for this row (see planFeatures.ts for why label text
-                  can't be used on the logged-out landing page), interpolated
-                  with the row's numbers so the caps track lib/limits. */}
-              {FREE_PLAN_FEATURES.map((row) => (
-                <li key={row.id} style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '9px 0', borderBottom: '1px solid var(--bdr2)' }}>
-                  <span style={{ width: 12, fontSize: 12, fontFamily: 'var(--font-mono), monospace', /* --txt3, not --txt4 (#639, owner ruled). landing.md:506 exempts
-                       this ✕ from 4.5:1 as "non-essential decoration paired
-                       with a text label" - but the clause revokes itself if
-                       the glyph "ever becomes the only carrier of meaning",
-                       and it has: the text below names the FEATURE and never
-                       its inclusion, so the ✕ plus a colour shift are the
-                       only signals, and colour alone is not a carrier. The
-                       exemption's own condition, not an override of it.
-                       The route strings in the card footers keep --txt4 -
-                       same clause, and their pairing genuinely holds. */
-                    color: row.included ? 'var(--green)' : 'var(--txt3)' }}>{row.included ? '✓' : '✕'}</span>
-                  <span style={{ fontSize: 13.5, color: row.included ? 'var(--txt)' : 'var(--txt3)' }}>{interpolate(dict.pricing.free.features[row.id] ?? '', row.vars)}</span>
-                </li>
-              ))}
-            </ul>
-            <Link href="/login?signup=1" style={{
-              display: 'flex', alignItems: 'center', justifyContent: 'center', marginTop: 22,
-              height: isDesktop ? 46 : 44, border: '1px solid var(--border-input)', color: 'var(--txt2)',
-              fontFamily: 'var(--font-mono), monospace', fontSize: 12, letterSpacing: '.12em', textDecoration: 'none', textTransform: 'uppercase',
-            }}>
-              {dict.pricing.free.cta}
-            </Link>
+      <section className="lp-sec lp-product">
+        <div className="lp-wrap">
+          <div className="lp-head">
+            <h2>{dict.features.h2}</h2>
+            <p>{dict.features.sub}</p>
           </div>
 
-          <div style={{
-            flex: isDesktop ? 1 : undefined, background: 'var(--bg1)', borderTop: '2px solid var(--accent)',
-            padding: isDesktop ? '30px 28px' : '20px 18px', marginTop: isDesktop ? 0 : 14,
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <div style={{ fontSize: 12, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, letterSpacing: '.18em', textTransform: 'uppercase', color: 'var(--txt)' }}>{dict.pricing.pro.name}</div>
-              <span style={{ fontSize: 9.5, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, letterSpacing: '.14em', color: 'var(--bg0)', background: 'var(--accent)', padding: '3px 8px' }}>
-                {dict.pricing.pro.badge}
-              </span>
+          <div className="lp-shots">
+            <Shot page="arena" caption={dict.features.cards[0].title} />
+            <Shot page="scanner" caption={dict.features.cards[5].title} />
+            <Shot page="dashboard" caption={dict.footer.links.dashboard} />
+          </div>
+
+          <div className="lp-tools">
+            {dict.features.cards.map((card, i) => (
+              <Link key={i} href={FEATURE_ROUTES[i]} className="lpt-feature-card">
+                <h3>{card.title}</h3>
+                <p>{card.desc}</p>
+                <span className="lp-tool-open">{dict.features.openLabel}</span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="lp-sec lp-how">
+        <div className="lp-wrap">
+          <div className="lp-head">
+            <h2>{dict.howItWorks.label}</h2>
+          </div>
+          <ol className="lp-steps">
+            {dict.howItWorks.steps.map((step, i) => (
+              <li key={i}>
+                <h3>{step.title}</h3>
+                <p>{step.desc}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      <section id="pricing" className="lp-sec lp-pricing-sec">
+        <div className="lp-wrap">
+          <div className="lp-head">
+            <h2>{dict.pricing.h2}</h2>
+          </div>
+
+          <div className="lp-plans">
+            <div className="lp-tier">
+              <h3>{dict.pricing.free.name}</h3>
+              <div className="lp-price">$0<span>/mo</span></div>
+              <p className="lp-tier-sub">{dict.pricing.free.sub}</p>
+              {/* #1152: the ROW SET, order, included/excluded flags and the AI-limit numbers all come from the shared FREE_PLAN_FEATURES (lib/planFeatures.ts), the same source /upgrade renders. Only the TEXT is local: dict.pricing.free.features[id], interpolated with the row's numbers. */}
+              <ul>
+                {FREE_PLAN_FEATURES.map((row) => (
+                  <li key={row.id} data-included={row.included}>
+                    <span className="lp-mark">{row.included ? '✓' : '✕'}</span>
+                    <span>{interpolate(dict.pricing.free.features[row.id] ?? '', row.vars)}</span>
+                  </li>
+                ))}
+              </ul>
+              <Link href="/login?signup=1" className="lp-btn lp-btn-ghost">{dict.pricing.free.cta}</Link>
             </div>
-            <div style={{ fontSize: isDesktop ? 46 : 36, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)', lineHeight: 1, marginTop: 4 }}>
+
+            <div className="lp-tier lp-tier-pro">
+              <h3>{dict.pricing.pro.name}</h3>
               {/* #1400: the monthly price is the headline; /upgrade shows all three plans. OWNER copy. */}
-              $49<span style={{ fontSize: 14, fontFamily: 'var(--font-mono), monospace', color: 'var(--txt3)' }}>/mo</span>
+              <div className="lp-price">$49<span>/mo</span></div>
+              <p className="lp-tier-sub">{dict.pricing.pro.otherPeriods}</p>
+              <p className="lp-tier-sub">{dict.pricing.pro.sub}</p>
+              <ul>
+                {PRO_PLAN_FEATURES.map((row) => (
+                  <li key={row.id} data-included="true">
+                    <span className="lp-mark">✓</span>
+                    <span>{interpolate(dict.pricing.pro.features[row.id] ?? '', row.vars)}</span>
+                  </li>
+                ))}
+              </ul>
+              <Link href="/upgrade" className="lp-btn lp-btn-primary">{dict.pricing.pro.cta}</Link>
             </div>
-            <div style={{ fontSize: 13.5, color: 'var(--txt2)', marginTop: 12 }}>{dict.pricing.pro.sub}</div>
-            <ul style={{ listStyle: 'none', margin: '22px 0 0', padding: 0 }}>
-              {/* #1152: Pro rows/order/numbers from the shared PRO_PLAN_FEATURES,
-                  same source /upgrade renders; text stays local per-locale. Pro
-                  has no excluded rows, so every one is a ✓. */}
-              {PRO_PLAN_FEATURES.map((row) => (
-                <li key={row.id} style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '9px 0', borderBottom: '1px solid var(--bdr2)' }}>
-                  <span style={{ width: 12, fontSize: 12, fontFamily: 'var(--font-mono), monospace', color: 'var(--green)' }}>✓</span>
-                  <span style={{ fontSize: 13.5, color: 'var(--txt)' }}>{interpolate(dict.pricing.pro.features[row.id] ?? '', row.vars)}</span>
-                </li>
-              ))}
-            </ul>
-            <Link href="/upgrade" style={{
-              display: 'flex', alignItems: 'center', justifyContent: 'center', marginTop: 22,
-              height: 46, background: 'var(--accent)', color: 'var(--bg0)',
-              fontFamily: 'var(--font-mono), monospace', fontSize: 12, fontWeight: 700, letterSpacing: '.12em', textDecoration: 'none', textTransform: 'uppercase',
-            }}>
-              {dict.pricing.pro.cta}
-            </Link>
           </div>
         </div>
       </section>
 
-      {/* ── FINAL CTA ── */}
-      <section style={{
-        background: 'var(--bg1)', padding: isDesktop ? '64px 40px' : '30px 18px',
-        display: 'flex', flexDirection: isDesktop ? 'row' : 'column', gap: isDesktop ? 40 : undefined, alignItems: isDesktop ? 'center' : undefined,
-      }}>
-        <div>
-          <h2 style={{ fontSize: isDesktop ? 36 : 22, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, lineHeight: isDesktop ? 1.15 : 1.2, color: 'var(--txt)', margin: 0 }}>
-            {dict.finalCta.h2}
-          </h2>
-          <p style={{ fontSize: isDesktop ? 15.5 : 13.5, lineHeight: 1.6, color: 'var(--txt2)', marginTop: 14, maxWidth: isDesktop ? 620 : undefined }}>
-            {dict.finalCta.sub}
-          </p>
+      <section className="lp-final">
+        <div className="lp-wrap">
+          <div>
+            <h2>{dict.finalCta.h2}</h2>
+            <p>{dict.finalCta.sub}</p>
+          </div>
+          <Link href="/login?signup=1" className="lp-btn lp-btn-primary">{dict.finalCta.cta}</Link>
         </div>
-        <Link href="/login?signup=1" style={{
-          display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-          height: isDesktop ? 54 : 48, padding: isDesktop ? '0 34px' : undefined, width: isDesktop ? undefined : '100%',
-          marginTop: isDesktop ? 0 : 16, background: 'var(--accent)', color: 'var(--bg0)',
-          fontFamily: 'var(--font-mono), monospace', fontSize: 13.5, fontWeight: 700, letterSpacing: '.12em',
-          textDecoration: 'none', textTransform: 'uppercase',
-        }}>
-          {dict.finalCta.cta}
-        </Link>
       </section>
 
-      {/* ── FOOTER ── */}
-      <footer style={{ padding: isDesktop ? '52px 40px 0' : '28px 18px 0' }}>
-        <div style={{ display: 'flex', flexDirection: isDesktop ? 'row' : 'column', gap: isDesktop ? 0 : 24 }}>
-          <div style={{ width: isDesktop ? 290 : undefined, flexShrink: 0 }}>
-            <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <BrandMark size={30} tone="dark" radiusPct={0} />
-              <span style={{ fontFamily: 'var(--font-mono), monospace', fontWeight: 700, letterSpacing: '.16em', fontSize: 13, color: 'var(--txt)' }}>LIQUIDITYHQ</span>
-            </span>
-            <p style={{ fontSize: 13, lineHeight: 1.6, color: 'var(--txt3)', marginTop: 14 }}>{dict.footer.brandDesc}</p>
-          </div>
+      <footer className="lp-foot">
+        <div className="lp-wrap">
+          <div className="lp-foot-top">
+            <div className="lp-foot-brand">
+              <span className="lp-brand">
+                <BrandMark size={30} tone="dark" radiusPct={0} />
+                <span className="lt-brand-text">LIQUIDITYHQ</span>
+              </span>
+              <p>{dict.footer.brandDesc}</p>
+            </div>
 
-          <div style={{
-            display: 'grid', gridTemplateColumns: isDesktop ? 'repeat(4, 1fr)' : 'repeat(2, 1fr)',
-            gap: isDesktop ? 0 : 22, flex: 1,
-          }}>
-            {[
+            <div className="lp-foot-cols">
+              {[
               { title: dict.footer.columns.product, links: [
                 ['/dashboard', dict.footer.links.dashboard], ['/arena', dict.footer.links.arena],
                 ['/briefing', dict.footer.links.briefing], ['/news', dict.footer.links.news],
@@ -679,69 +418,57 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
                 ['/privacy', dict.footer.links.privacy],
                 ['/contact', dict.footer.links.contact],
               ] },
-            ].map(col => (
-              <div key={col.title}>
-                <div style={{ fontSize: isDesktop ? 9.5 : 9, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, letterSpacing: '.18em', textTransform: 'uppercase', color: 'var(--txt2)' }}>
-                  {col.title}
+              ].map(col => (
+                <div key={col.title}>
+                  <p className="lp-foot-title">{col.title}</p>
+                  <div className="lp-foot-links">
+                    {col.links.map(([href, label]) => (
+                      /* lt-foot-link carries the 24px hit area (#641). These are column links in a flex stack, not prose - SC 2.5.8's Inline exception does NOT cover them. */
+                      <Link key={href} href={href} className="lt-foot-link">{label}</Link>
+                    ))}
+                  </div>
                 </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: isDesktop ? 9 : 7, marginTop: 14 }}>
-                  {col.links.map(([href, label]) => (
-                    /* lt-foot-link carries the 24px hit area (#641). These are
-                       column links in a flex stack, not prose - SC 2.5.8's
-                       Inline exception does NOT cover them, unlike the
-                       disclaimer sentence's links further down this file. */
-                    <Link key={href} href={href} className="lt-foot-link" style={{ fontSize: isDesktop ? 13 : 12.5, color: 'var(--txt3)', textDecoration: 'none' }}>{label}</Link>
-                  ))}
-                </div>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
-        </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginTop: isDesktop ? 40 : 28 }}>
-          <span style={{ fontSize: 9.5, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, letterSpacing: '.2em', color: 'var(--txt3)', flexShrink: 0, textTransform: 'uppercase' }}>
-            {dict.footer.riskTitle}
-          </span>
-          <div style={{ flex: 1, height: 1, background: 'var(--bdr)' }} />
-        </div>
-        <div style={{
-          display: isDesktop ? 'grid' : 'flex', gridTemplateColumns: isDesktop ? 'repeat(3, 1fr)' : undefined,
-          flexDirection: isDesktop ? undefined : 'column', gap: isDesktop ? '24px 40px' : 16, marginTop: 22,
-        }}>
-          {[
+          <p className="lp-risk-title">{dict.footer.riskTitle}</p>
+          <div className="lp-risk">
+            {[
             { label: 'Educational Use', text: 'All content - signals, scores, alerts, and AI commentary - is for informational purposes only. Nothing constitutes a recommendation to buy, sell, or hold any asset.' },
             { label: 'Trading Risk', text: 'Crypto trading involves substantial risk. Prices are volatile, leverage magnifies losses, and most active traders lose money. Only trade with money you can afford to lose.' },
             { label: 'No Investment Advice', text: 'We are not a registered investment advisor, and we do not execute trades or hold customer funds. You are solely responsible for your own trading decisions. Consult a licensed professional before making any investment decision.' },
             { label: 'AI Analysis', text: aiAnalysisBody },
             { label: 'Data Sources', text: 'Price, funding, and OI data sourced from Binance and Bybit. News from Finnhub, Fear & Greed from Alternative.me. We do not guarantee accuracy, completeness, or availability of third-party feeds.' },
             { label: 'No Affiliation', text: 'LiquidityHQ is not affiliated with, endorsed by, or sponsored by any exchange or data provider referenced here. All trademarks belong to their respective owners.' },
-          ].map(item => (
-            <div key={item.label}>
-              <div style={{ fontSize: isDesktop ? 10 : 9.5, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--txt2)' }}>{item.label}</div>
-              <p style={{ fontSize: isDesktop ? 12.5 : 12, lineHeight: 1.6, color: 'var(--txt3)', marginTop: 7 }}>{item.text}</p>
-            </div>
-          ))}
-        </div>
+            ].map(item => (
+              <div key={item.label}>
+                <p className="lp-risk-label">{item.label}</p>
+                <p>{item.text}</p>
+              </div>
+            ))}
+          </div>
 
-        <div style={{ borderTop: '1px solid var(--bdr)', padding: '20px 0 24px', marginTop: 30 }}>
-          <p style={{ fontSize: isDesktop ? 12.5 : 12, lineHeight: 1.6, color: 'var(--txt3)', margin: 0 }}>
-            {dict.footer.copyright}{' '}
-            <Link href="/disclaimer" className="lt-inline-hit" style={{ color: 'var(--txt3)', textDecoration: 'underline', textUnderlineOffset: 2 }}>{dict.footer.fullDisclaimer}</Link>
-          </p>
-          <p style={{ fontSize: isDesktop ? 12.5 : 12, lineHeight: 1.6, color: 'var(--txt3)', margin: '8px 0 0' }}>
+          <div className="lp-legal">
+            <p>
+              {dict.footer.copyright}{' '}
+              <Link href="/disclaimer" className="lt-inline-hit">{dict.footer.fullDisclaimer}</Link>
+            </p>
+            <p>
             {dict.footer.ack.split(/(\{disclaimer\}|\{terms\}|\{privacy\})/).map((part, i) => {
               const slot = part === '{disclaimer}' ? ['/disclaimer', dict.footer.links.disclaimer]
                 : part === '{terms}' ? ['/terms', dict.footer.links.terms]
                 : part === '{privacy}' ? ['/privacy', dict.footer.links.privacy] : null;
               return slot
-                ? <Link key={i} href={slot[0]} className="lt-inline-hit" style={{ color: 'var(--txt3)', textDecoration: 'underline', textUnderlineOffset: 2 }}>{slot[1]}</Link>
+                ? <Link key={i} href={slot[0]} className="lt-inline-hit">{slot[1]}</Link>
                 : <Fragment key={i}>{part}</Fragment>;
             })}
-          </p>
-          <p style={{ fontSize: isDesktop ? 12.5 : 12, lineHeight: 1.6, color: 'var(--txt3)', margin: '8px 0 0' }}>
-            <Link href="/contact" className="lt-inline-hit" style={{ color: 'var(--txt3)', textDecoration: 'underline', textUnderlineOffset: 2 }}>{dict.footer.links.contact}</Link>:{' '}
-            <a href={SUPPORT_MAILTO} data-testid="landing-support-email" className="lt-inline-hit" style={{ color: 'var(--txt3)', textDecoration: 'underline', textUnderlineOffset: 2 }}>{SUPPORT_EMAIL}</a>
-          </p>
+            </p>
+            <p>
+              <Link href="/contact" className="lt-inline-hit">{dict.footer.links.contact}</Link>:{' '}
+              <a href={SUPPORT_MAILTO} data-testid="landing-support-email" className="lt-inline-hit">{SUPPORT_EMAIL}</a>
+            </p>
+          </div>
         </div>
       </footer>
     </div>
