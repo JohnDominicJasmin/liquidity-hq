@@ -343,7 +343,7 @@ function HeroCard({ a }: { a: AlertItem }) {
           </button>
           {a.link && (
             <a className="ncard-open-btn" href={a.link} target="_blank" rel="noopener noreferrer">
-              {t('NEWS_READ_ARTICLE_LINK')}
+              {t('NEWS_READ_ARTICLE_LINK').replace(/ *↗$/, '')}
             </a>
           )}
         </div>
@@ -393,7 +393,7 @@ function NewsCard({ a, hero = false }: { a: AlertItem & { geo?: { tag: string; n
           </button>
           {a.link && (
             <a className="ncard-open-btn" href={a.link} target="_blank" rel="noopener noreferrer">
-              {t('NEWS_READ_ARTICLE_LINK')}
+              {t('NEWS_READ_ARTICLE_LINK').replace(/ *↗$/, '')}
             </a>
           )}
         </div>
