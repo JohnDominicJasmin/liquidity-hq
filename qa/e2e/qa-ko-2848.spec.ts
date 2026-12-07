@@ -16,7 +16,10 @@ for (const lang of ['ko', 'zh', 'ru'] as const) {
     await ctx.route(/\/(rest\/v1|auth\/v1|api)\//, async (route) => { if (['GET', 'HEAD', 'OPTIONS'].includes(route.request().method())) return route.fallback(); return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } }); });
     const page = await ctx.newPage();
     for (const path of ['/dashboard', '/econ-calendar', '/learn', '/privacy']) {
-      await page.goto(path, { waitUntil: 'domcontentloaded', timeout: 150_000 }); await page.waitForTimeout(8_000);
+      await page.goto(path, { waitUntil: 'domcontentloaded', timeout: 150_000 });
+      /* wait for the wording itself: on the small test server a first visit took up to 13 s (run 47941225669) */
+      const waited = Date.now(); await page.waitForFunction((re) => new RegExp(re).test((document.querySelector('footer') as HTMLElement | null)?.innerText ?? ''), OWN[lang].source, { timeout: 60_000 }).catch(() => {});
+      console.log(`[K] ${lang} ${path}: language in the footer after ${((Date.now() - waited) / 1000).toFixed(1)} s`); await page.waitForTimeout(3_000);
       for (const s of await page.locator('footer summary, footer [aria-expanded="false"]').all()) await s.click({ timeout: 3_000 }).catch(() => {});
       await page.waitForTimeout(800);
       const text = await page.evaluate(() => document.body.innerText);
