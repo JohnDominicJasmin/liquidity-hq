@@ -213,7 +213,6 @@ export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
   'arena-grok-unreadable': 'CLICKS the Quick read button, which calls /api/grok - a billed xAI route - safe only while the route stub matches; signs in with a DEV-project fixture, not a production account. Same reason as arena-bad-answer-copy.',
   'tradfi-caveat-render': 'signs in with a DEV-project fixture and WRITES: A3 creates a BTC price alert and removes it again (A2 asserts a refused POST creates nothing). Not a production account.',
   'arena-bad-answer-copy': 'CLICKS the Quick read button, which calls /api/grok - a billed xAI route - so it is safe only while the route stub matches, and a missed match is a real billed call on a production account. Exactly the reason draw-structure-labels-render, checkout and arena-alert-resilience are excluded. It also signs in with a DEV-project fixture, which is not a production account, and the thing it asserts is which of two labels renders for a server flag it fabricates - a 502 that production would never send. It writes nothing and classifies clean; the exclusion is about what the click leads to.',
-  'lemonsqueezy-real-purchase': 'a real purchase',
   'arena-quick-deep-stale-selection': 'real AI credits (billed), and PATCHes settings',
   'chart-indicator-draw-failure': 'depends on a QA seam that is dead on a production build; also PATCHes settings',
   'entitlement-unknown': 'depends on a QA seam that is dead on a production build',
