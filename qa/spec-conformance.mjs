@@ -29,6 +29,7 @@
  */
 
 import { chromium } from '@playwright/test';
+import { gotoRoute } from './goto-route.mjs';
 import { readFileSync, existsSync } from 'node:fs';
 
 const arg = (n, d) => { const i = process.argv.indexOf(n); return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : d; };
@@ -226,7 +227,7 @@ for (const theme of THEMES) {
   await ctx.addInitScript(t => { try { localStorage.setItem('theme', t); localStorage.setItem('lhq-design-mode', 'terminal'); } catch {} }, theme);
   const page = await ctx.newPage();
   page.on('pageerror', () => {});
-  await page.goto(`${BASE}${ROUTE}?design=terminal`, { waitUntil: 'domcontentloaded', timeout: 90000 });
+  await gotoRoute(page, `${BASE}${ROUTE}?design=terminal`, { waitUntil: 'domcontentloaded', timeout: 90000 });
   await page.waitForFunction(() => {
     const g = [...document.querySelectorAll('.dashboard-grid')];
     return !g.length || g.filter(x => x.getBoundingClientRect().width > 0).length === 1;
