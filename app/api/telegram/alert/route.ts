@@ -1925,6 +1925,8 @@ async function checkDistribution(
            dashboard does it in components/MarketProvider.tsx. A coin Bybit does not list gets no OI trend, the way a coin Binance did not
            list got none before. */
         const bySym = BYBIT_SYMS[coin];
+        // This check reads its 5-minute candles itself (the raw rows date the OI points); they pass the same limiter, and are counted here.
+        if (bySym) runCounters.bybitKlineCalls += 1;
         const [kRes, topRes, byOiRes, byKlRes] = await Promise.allSettled([
           exchangeFetch(`https://fapi.binance.com/fapi/v1/klines?symbol=${sym}&interval=1h&limit=26`,
             { cache: 'no-store', signal: AbortSignal.timeout(8_000) }),
