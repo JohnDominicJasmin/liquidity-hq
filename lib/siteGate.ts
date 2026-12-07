@@ -9,7 +9,7 @@
  * EXEMPT, because something that is not a person with a password must reach them:
  *   - /api/version: Render's health check and our own deploy checks (it reports a commit and a branch, nothing else).
  *   - a request carrying `x-cron-secret` equal to CRON_SECRET: the scheduled routes (ingest, alerts, tracking). A WRONG secret is not exempt: it gets the login challenge like anyone else.
- *   - the payment and bot webhooks (each verifies its own signature or secret token): /api/lemonsqueezy/webhook, /api/boomfi/webhook, /api/whop/webhook, /api/telegram/webhook.
+ *   - the payment and bot webhooks (each verifies its own signature or secret token): /api/whop/webhook, /api/telegram/webhook.
  *
  * No password is written in the repo: it comes from the environment of each gated service and from a GitHub secret for the browser tests. PURE: no request or environment object here, so it is unit-testable. */
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
@@ -17,8 +17,6 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 export const SITE_GATE_REALM = 'Team only';
 export const SITE_GATE_EXEMPT_PATHS: readonly string[] = [
   '/api/version',
-  '/api/lemonsqueezy/webhook',
-  '/api/boomfi/webhook',
   '/api/whop/webhook',
   '/api/telegram/webhook',
 ];
