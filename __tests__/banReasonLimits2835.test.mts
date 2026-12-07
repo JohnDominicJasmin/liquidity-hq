@@ -54,7 +54,8 @@ test('B4. the login page asks with a fresh token', () => {
   const page = readFileSync(new URL('../app/(main)/login/page.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   assert.ok(page.includes('if (!banAsk || (TURNSTILE_SITE_KEY && !pwCaptchaToken)) return;'));
   assert.ok(page.includes("if (token) { pwTurnstileRef.current?.reset(); setPwCaptchaToken(''); }"));
-  const signIn = page.indexOf('const { error } = await sb.auth.signInWithPassword({');
+  /* #2886 put the call inside the sign-in time limit. */
+  const signIn = page.indexOf('const { error } = await withSignInLimit(sb.auth.signInWithPassword({');
   const spent = page.indexOf("setPwCaptchaToken('');", signIn), asked = page.indexOf('setBanAsk({ email: trimmed', signIn);
   assert.ok(signIn > 0 && spent > signIn && asked > spent, 'the spent sign-in token is cleared before the question is queued');
   assert.equal(page.split("fetch('/api/auth/ban-reason'").length - 1, 1);
