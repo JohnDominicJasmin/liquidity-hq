@@ -1,5 +1,4 @@
 'use client';
-import FeedDownNotice from '@/components/FeedDownNotice';
 import CoinHeatmap from '@/components/CoinHeatmap';
 import DrawdownChart from '@/components/DrawdownChart';
 import MultiTFSqueezeView from '@/components/MultiTFSqueezeView';
@@ -23,7 +22,6 @@ export default function ScannerTerminal() {
       {/* For screen readers and search engines only, same as /calc: the page needs a heading that names it,
           and the hint collapses to a chip for returning visitors so it cannot be that heading. */}
       <h1 className="sr-only">{t('SCANNER_HINT_TITLE')}</h1>
-      <FeedDownNotice />
       <AccumulationTracker />
       <DistributionTracker />
       <CoinHeatmap />

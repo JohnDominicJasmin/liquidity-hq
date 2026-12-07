@@ -175,7 +175,7 @@ export function BeamsBackground({ intensity = 'strong' }: { intensity?: 'subtle'
 
   return (
     <>
-      <canvas aria-hidden="true"
+      <canvas
         ref={canvasRef}
         style={{
           position: 'absolute',

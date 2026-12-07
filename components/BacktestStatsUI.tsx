@@ -40,7 +40,7 @@ export function EquityCurve({ data, color }: { data: number[]; color: string }) 
   }).join(' ');
   const zeroY = h - ((0 - min) / range) * h;
   return (
-    <svg role="img" aria-label={t('TRADE_JOURNAL_STATS_EQUITY_CURVE_LABEL')} viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: 90, display: 'block' }} preserveAspectRatio="none">
+    <svg viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: 90, display: 'block' }} preserveAspectRatio="none">
       <line x1={0} y1={zeroY} x2={w} y2={zeroY} stroke="rgba(255,255,255,0.15)" strokeWidth={0.5} />
       <polyline points={points} fill="none" stroke={color} strokeWidth={1.2} vectorEffect="non-scaling-stroke" />
     </svg>

@@ -1,5 +1,4 @@
 'use client';
-import FeedDownNotice from '@/components/FeedDownNotice';
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { useMarket, CoinId, COINS, BINANCE_SYMS, BYBIT_SYMS, fmtChg } from '@/lib/marketStore';
 import LiqFeed, { Bucket } from '@/components/LiqFeed';
@@ -190,8 +189,8 @@ export function RealClusters({ clusters, currentPrice, histOnly = null }: { clus
                 </div>
               </div>
               <div style={{ height: 10, borderRadius: 0, background: 'rgba(255,255,255,0.04)', overflow: 'hidden', display: 'flex' }}>
-                <div style={{ width: `${longPct}%`,  height: '100%', background: 'rgba(248,113,113,0.65)' }} />
-                <div style={{ width: `${shortPct}%`, height: '100%', background: 'rgba(52,211,153,0.65)' }} />
+                <div style={{ width: `${longPct}%`,  height: '100%', background: 'rgba(248,113,113,0.65)', transition: 'width 0.4s' }} />
+                <div style={{ width: `${shortPct}%`, height: '100%', background: 'rgba(52,211,153,0.65)',  transition: 'width 0.4s' }} />
               </div>
               <div style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: domCol, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
                 {fmtUsd(c.total)}
@@ -353,8 +352,6 @@ export default function LiqTerminal() {
           </span>
         )}
       </div>
-
-      <FeedDownNotice />
 
       {/* NO PRICE, OR NO OPEN INTEREST, IS NEVER A FAILURE SENTENCE (failure-text audit A12, A13): the skeleton while the read is still coming, and once it is not the panel is left out. It returns by itself when the data lands. */}
       {/* THE MAP'S SPACE IS HELD WHILE IT IS COMING (#2875 item 16). A one-line placeholder let the feed below sit at the top of the screen, then
