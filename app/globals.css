@@ -9679,3 +9679,9 @@ html[data-sess="1"]:not([data-strat]):not([data-strat-none]) .strat-call-host { 
   .arena-run-row > span { grid-column: 1 / -1; }
   .arena-run-row > button { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-left: 8px; padding-right: 8px; }
 }
+
+/* A news story with no photo (owner item #124) fills its grid row, so it leaves no hole beside the cards that have one. */
+.ncard-grid-text { align-self: stretch; }
+/* Headlines that fit the bar stand still and show once (owner item #126). */
+.news-ticker.ticker-static .ticker-content { animation: none; }
+.news-ticker.ticker-static .ticker-content > span[aria-hidden="true"] { display: none; }
