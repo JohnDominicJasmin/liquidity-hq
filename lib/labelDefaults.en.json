@@ -1522,6 +1522,7 @@
   "FUNDING_SHORT_HEAVY_LABEL": "Shorts paying",
   "FUNDING_NEUTRAL_LABEL": "Balanced",
   "FUNDING_SEARCH_PLACEHOLDER": "Search coins…",
+  "FUNDING_NO_MATCH": "No coin matches \"{search}\"",
   "FUNDING_CLEAR_SEARCH_ARIA": "Clear search",
   "FUNDING_TABLE_COIN_COL": "Coin",
   "FUNDING_TABLE_CURRENT_COL": "Current",
