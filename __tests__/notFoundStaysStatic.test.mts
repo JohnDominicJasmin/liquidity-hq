@@ -182,7 +182,10 @@ test('N4. proxy.ts rewrites no request header and reads no headers(); with the g
   const blocked = src.match(/new Set\(\[([^\]]*)\]\)/);
   assert.ok(blocked);
   assert.deepEqual([...blocked[1].matchAll(/'([^']+)'/g)].map((m) => m[1]), ['/backtest', '/live-tracking'], 'the blocked list changed');
-  assert.equal(/next\/headers|\bheaders\(\)|new Headers\(|request:\s*\{\s*headers|x-lhq-pathname/.test(src), false, 'proxy.ts reads headers() or tags/rewrites the REQUEST headers again (#1434: that read broke the 404s)');
+  /* #2882: the one allowed request-header rewrite is inside routeAnalytics, which answers /ingest/* only and sends to the analytics host. It tags nothing an app page can read back (#1434). */
+  const analytics = src.match(/function routeAnalytics\([\s\S]*?\n\}/)?.[0] ?? '';
+  assert.ok(analytics.includes('if (!isAnalyticsPath(url.pathname)) return null;'), 'routeAnalytics no longer stops at everything outside /ingest');
+  assert.equal(/next\/headers|\bheaders\(\)|new Headers\(|request:\s*\{\s*headers|x-lhq-pathname/.test(src.replace(analytics, '')), false, 'proxy.ts reads headers() or tags/rewrites the REQUEST headers again (#1434: that read broke the 404s)');
   assert.match(src, /return NextResponse\.redirect\(new URL\('\/dashboard', request\.url\)\);/, 'the two hidden pages no longer redirect to /dashboard');
   assert.match(src, /process\.env\.SITE_GATE_PASSWORD/, 'the gate no longer reads its switch'); assert.ok(src.indexOf('process.env.SITE_GATE_PASSWORD') < src.indexOf('siteGateDecision('), 'the gate code runs before its switch is read');
 });

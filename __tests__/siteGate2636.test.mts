@@ -64,7 +64,10 @@ test('G4. the compare is constant-time and used for both secrets; the matcher sk
   assert.ok(/timingSafeEqual\(digest\(a\), digest\(b\)\)/.test(lib), 'the compare is not constant-time'); assert.ok(/safeEqual\(req\.cronSecretHeader, env\.cronSecret\)/.test(lib) && /safeEqual\(given, env\.password\)/.test(lib), 'a secret is compared with === or not through safeEqual');
   const m = px.match(/matcher:\s*\[([^\]]*)\]/); assert.ok(m); assert.deepEqual([...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]), ['/((?!_next/static|_next/image|favicon.ico).*)'], 'the matcher changed');
   assert.deepEqual([...(px.match(/new Set\(\[([^\]]*)\]\)/)?.[1] ?? '').matchAll(/'([^']+)'/g)].map((x) => x[1]), ['/backtest', '/live-tracking'], 'the blocked pages changed');
-  assert.equal(/next\/headers|\bheaders\(\)|request:\s*\{\s*headers|new Headers\(|x-lhq-pathname/.test(px), false, 'the proxy reads headers() or rewrites request headers again (#1434)');
+  /* #2882: the one allowed request-header rewrite is inside routeAnalytics, which answers /ingest/* only and sends to the analytics host. It tags nothing an app page can read back (#1434). */
+  const analytics = px.match(/function routeAnalytics\([\s\S]*?\r?\n\}/)?.[0] ?? '';
+  assert.ok(analytics.includes('if (!isAnalyticsPath(url.pathname)) return null;'), 'routeAnalytics no longer stops at everything outside /ingest');
+  assert.equal(/next\/headers|\bheaders\(\)|request:\s*\{\s*headers|new Headers\(|x-lhq-pathname/.test(px.replace(analytics, '')), false, 'the proxy reads headers() or rewrites request headers again (#1434)');
   const walk = (dir: string, out: string[] = []): string[] => { for (const f of readdirSync(dir)) { if (f === 'node_modules' || f === '.next' || f === '.git') continue; const p = `${dir}/${f}`; const s = statSync(p); if (s.isDirectory()) walk(p, out); else if (/\.(ts|tsx|mts|mjs|js|json|yml|yaml|md)$/.test(f)) out.push(p); } return out; };
   const root = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'); const lits = walk(root).filter((f) => !/siteGate2636\.test\.mts$/.test(f)).filter((f) => /SITE_GATE_PASSWORD['"]?\s*[:=]\s*['"][^'"\s]{3,}['"]/.test(readFileSync(f, 'utf8')));
   assert.deepEqual(lits, [], `a file assigns SITE_GATE_PASSWORD a literal value: ${lits.join(', ')}`);
