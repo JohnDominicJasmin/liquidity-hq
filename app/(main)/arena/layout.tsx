@@ -2,12 +2,18 @@ import PageH1 from '@/components/PageH1';
 import LabelsSeed from '@/components/LabelsSeed';
 import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
-import { NOINDEX_APP_PAGE } from '@/lib/seo';
 import { resolveOfferedLocale } from '@/lib/locales';
 import { getLabels } from '@/lib/labelsServer';
 import DEFAULT_EN_LABELS from '@/lib/labelDefaults.en.json';
 
-export const metadata: Metadata = { title: 'AI Arena', robots: NOINDEX_APP_PAGE };
+/* INDEXABLE (owner yes, item #132): the signed-out Arena is a page a stranger can read. The canonical drops ?coin= and ?tf=, so every
+   combination counts as this one page. Title and description are the page's own English labels. */
+export const metadata: Metadata = {
+  title: DEFAULT_EN_LABELS.PAGE_H1_ARENA,
+  description: DEFAULT_EN_LABELS.ARENA_HINT_BODY,
+  robots: { index: true, follow: true },
+  alternates: { canonical: '/arena' },
+};
 
 /* How long the first byte may wait for the label table. The table is normally held in memory (lib/labelsServer: warmed at boot, stale-while-revalidate), so this is reached only on a cold
    miss; past it the page renders in English and the client swaps the language in, exactly as before this change. */
@@ -16,7 +22,7 @@ const SEED_WAIT_MS = 600;
 /* /ARENA IS SERVER-RENDERED IN THE VISITOR'S LANGUAGE (#1263, PM: GO on "d2", 2026-11-19). The `lhq_lang` cookie (lib/labels.ts saveLocaleCookie) names the visitor's language; for a non-English
    visitor the page's content renders from that locale's table on the first paint, so the labels do not re-wrap when the language arrives (QA: ru, 360 px, CLS 0.125).
    Reading the cookie makes THIS ROUTE ONLY dynamic. It is not read in a root layout, which would make every page dynamic (app/(intl)/[locale]/layout.tsx records why that was rejected). /arena is a
-   signed-in, noindex app page, so it gives up no shared edge cache. English visitors (no cookie) get the page exactly as before. */
+   live app page, so it gives up no shared edge cache. English visitors (no cookie) get the page exactly as before. */
 export default async function ArenaLayout({ children }: { children: React.ReactNode }) {
   const body = <><PageH1 labelKey="PAGE_H1_ARENA" />{children}</>;
   const locale = resolveOfferedLocale((await cookies()).get('lhq_lang')?.value);
