@@ -474,7 +474,7 @@ function useEconRouteFallback(needed: boolean): { events: EconEvent[]; answered:
 ──────────────────────────────────────────────── */
 export default function NewsPage() {
   const { t } = useLabels();
-  const { alerts, geoEvents, econEvents: providerEconEvents, econStale, eventsLoaded, whaleAlerts, alertsLoaded, alertsFailed } = useNews();
+  const { alerts, geoEvents, econEvents: providerEconEvents, econStale, eventsLoaded, whaleAlerts, alertsLoaded, alertsFailed, retryNews } = useNews();
   /* The provider's calendar is trusted only when it holds events, or read cleanly from a fresh snapshot. A failed read leaves it empty AND stale
      (unknown age counts as stale), which is not "no events". */
   const providerTrusted = providerEconEvents.length > 0 || (eventsLoaded && !econStale);
@@ -627,7 +627,10 @@ export default function NewsPage() {
           )}
           {/* A failed read ends the wait with the same line the other tabs show (OWNER-RULES 21), never a loader for ever. */}
           {!alertsLoaded && alerts.length === 0 && alertsFailed && (
-            <div style={{ fontSize: 'var(--fs-label)', color: 'var(--txt3)' }}>{t('NEWS_FEED_FAILED')}</div>
+            <div style={{ fontSize: 'var(--fs-label)', color: 'var(--txt3)' }}>
+              {t('NEWS_FEED_FAILED')}{' '}
+              <button type="button" data-testid="news-feed-retry" onClick={retryNews} style={{ minHeight: 32, padding: '0 12px', background: 'none', border: '1px solid var(--border-input)', borderRadius: 6, color: 'var(--txt)', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('COMMON_TRY_AGAIN')}</button>
+            </div>
           )}
 
           {/* THE GATING HERE IS CORRECT AND WAS NOT THE BUG (#1651). `alertsLoaded` already keeps
@@ -735,7 +738,10 @@ export default function NewsPage() {
                    there (`alertsFailed`), so it does. Gated on `!alertsLoaded` as well, because a
                    feed that succeeded once and then started failing still has real headlines to
                    show - an error over existing content would be a worse lie than stale content. */
-                <div style={{ fontSize: 'var(--fs-label)', color: 'var(--txt3)' }}>{t('NEWS_FEED_FAILED')}</div>
+                <div style={{ fontSize: 'var(--fs-label)', color: 'var(--txt3)' }}>
+              {t('NEWS_FEED_FAILED')}{' '}
+              <button type="button" data-testid="news-feed-retry" onClick={retryNews} style={{ minHeight: 32, padding: '0 12px', background: 'none', border: '1px solid var(--border-input)', borderRadius: 6, color: 'var(--txt)', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('COMMON_TRY_AGAIN')}</button>
+            </div>
               ) : !alertsLoaded ? (
                 /* STILL LOADING - the skeleton is honest here and only here. */
                 <>
