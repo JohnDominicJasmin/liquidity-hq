@@ -8,6 +8,7 @@ import { decideBoomfiEvent, extendedPeriodEnd } from '@/lib/boomfiEntitlement';
 import { extendSubscription } from '@/lib/extendSubscription';
 import { isCryptoCheckoutConfigured } from '@/lib/checkout';
 import { payerOwnsAccount } from '@/lib/lemonsqueezy';
+import { readCappedText, MAX_API_BODY_BYTES } from '@/lib/requestBody';
 
 /* BoomFi webhook (#861). Phase 1b was a shell; Phase 1c (below, after the organisation gate) acts on a verified, org-matched,
  * PAID event - but only while Pro is on sale on this host (BoomFi's own link is set: isCryptoCheckoutConfigured, NOT isProBuyable, which is the Whop switch since #1567 Phase 2), and by the rules in lib/boomfiEntitlement.ts, which
@@ -64,7 +65,8 @@ const text = (v: unknown): string | null => (typeof v === 'string' && v.length >
 export async function POST(req: NextRequest) {
   // The RAW body, read once. The signature is over these exact bytes; parsing
   // and re-serialising first would change them.
-  const rawBody = await req.text();
+  const rawBody = await readCappedText(req, MAX_API_BODY_BYTES);
+  if (rawBody === null) return NextResponse.json({ error: 'Request too large' }, { status: 413 });
 
   const verdict = verifyBoomfiWebhook({
     rawBody,

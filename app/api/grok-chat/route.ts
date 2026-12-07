@@ -31,6 +31,7 @@ import { userClient } from '@/lib/supabase-user';
 import { buildChatSystemPrompt, capChatSelection, parseChatContext, parseChatHistory, splitFollowUps } from '@/lib/chatPrompt';
 import { answerText, searchCitations, searchTools, searchWindow } from '@/lib/xaiAnswer';
 import { bearerToken } from '@/lib/bearerToken';
+import { readJsonCapped, MAX_API_BODY_BYTES } from '@/lib/requestBody';
 
 const GROK_KEY = process.env.GROK_API_KEY ?? '';
 
@@ -113,7 +114,8 @@ export async function POST(req: NextRequest) {
   /* ── Parse body ── */
   let body: Record<string, unknown>;
   try {
-    body = await req.json();
+    body = (await readJsonCapped(req, MAX_API_BODY_BYTES)).value as Record<string, unknown>;
+    if (!body) throw new Error('empty');
   } catch {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
   }
