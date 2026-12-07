@@ -1,5 +1,6 @@
 'use client';
 import { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
+import { eventName } from '@/lib/eventName';
 import { GEO_KEYWORDS, hasAnyKeyword, tickerEligible } from '@/lib/classify';
 import { useNow } from '@/lib/useNow';
 import { getSupabase } from '@/lib/supabase';
@@ -321,8 +322,8 @@ export default function NewsProvider({ children }: { children: React.ReactNode }
           continue;
         }
         const headline = h <= 0
-          ? `${e.name} - ${countdown(h, tRef.current)}`
-          : tRef.current('NEWS_UPCOMING_ALERT', { name: e.name, countdown: countdown(h, tRef.current) });
+          ? `${eventName(e.name, tRef.current)} - ${countdown(h, tRef.current)}`
+          : tRef.current('NEWS_UPCOMING_ALERT', { name: eventName(e.name, tRef.current), countdown: countdown(h, tRef.current) });
         pushAlert(headline, 'Calendar', Math.floor(Date.now() / 1000), 'amber', undefined, undefined, true, { calKey, phase: h <= 0 ? 'now' : 'soon' });
         // Already announced: keep its words true (a line the reader dismissed stays gone).
         setAlerts(prev => (prev.some(a => a.calKey === calKey && a.headline !== headline)
