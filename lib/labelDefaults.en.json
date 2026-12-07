@@ -1194,6 +1194,7 @@
   "AUTH_CALLBACK_SIGNING_IN": "Signing you in…",
   "COMMON_LOADING": "Loading…",
   "COMMON_TRY_AGAIN": "Try again",
+  "MARKET_DATA_FAILED_LINE": "Market data didn't load. Check your connection, then try again.",
   "PAGE_ERROR_BODY": "This page didn't load. Nothing you saved is lost. Try again, or check your connection.",
   "CHAT_HISTORY_MESSAGES": "{n} messages",
   "NEWS_COUNTDOWN_PASSED": "Just passed",
