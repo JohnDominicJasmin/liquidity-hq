@@ -49,6 +49,9 @@ const NON_EXCHANGE_TIMEOUT_MS = 5_000;
 export const BINANCE_WEIGHT_SOFT_LIMIT = 1200;        // half of Binance's 2,400 per minute
 export const BYBIT_WINDOW_MS = 5_000;
 export const BYBIT_WINDOW_MAX = 250;                   // under half of Bybit's 600 per 5 s per IP
+/* AND NO MORE THAN THIS IN ANY ONE SECOND. The 5-second budget alone let 250 requests leave almost at once, and Bybit answered the
+   top-of-the-hour burst with its rate limit (retCode 10006 at :00, 2026-12-07). Callers batch their requests, so a wait stays short. */
+export const BYBIT_SECOND_MAX = 40;
 /* The answers that are looked at (body read for the evidence), and the ones that OPEN the breaker. Only an answer that means "this IP is
    being rate-limited or banned" opens it: a 429, Binance's 418, or a 503 with Retry-After. A 403 (or 451) can also be an exchange's web
    firewall refusing ONE odd request - something a caller can provoke - and tripping on it would let anyone switch an exchange off for every
@@ -249,8 +252,11 @@ async function respectBudget(ex: Exchange, s: ExchangeState): Promise<void> {
     for (;;) {
       const t = Date.now();
       while (s.recent.length && t - s.recent[0] >= BYBIT_WINDOW_MS) s.recent.shift();
-      if (s.recent.length < BYBIT_WINDOW_MAX) { s.recent.push(t); return; }
-      await sleep(BYBIT_WINDOW_MS - (t - s.recent[0]) + 5);
+      /* `recent` is in time order, so the SECOND_MAX-th newest says when the last second has room again. */
+      const nth = s.recent.length - BYBIT_SECOND_MAX;
+      const secondFull = nth >= 0 && t - s.recent[nth] < 1_000;
+      if (s.recent.length < BYBIT_WINDOW_MAX && !secondFull) { s.recent.push(t); return; }
+      await sleep(secondFull ? 1_000 - (t - s.recent[nth]) + 5 : BYBIT_WINDOW_MS - (t - s.recent[0]) + 5);
     }
   }
 }
