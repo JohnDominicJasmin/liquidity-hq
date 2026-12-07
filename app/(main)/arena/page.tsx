@@ -1558,7 +1558,7 @@ function ArenaContent() {
       });
       const net = buyUsd - sellUsd;
       const f = (v: number) => v >= 1e6 ? `$${(v/1e6).toFixed(1)}M` : `$${(v/1e3).toFixed(0)}K`;
-      return `Net ${net >= 0 ? 'BUY' : 'SELL'} ${f(Math.abs(net))} - ${buyCount} buys (${f(buyUsd)}) vs ${sellCount} sells (${f(sellUsd)}), ${recentWhales.length} whale trades >$500K in last 1h`;
+      return `Net ${net >= 0 ? 'BUY' : 'SELL'} ${f(Math.abs(net))} - ${buyCount} buys (${f(buyUsd)}) vs ${sellCount} sells (${f(sellUsd)}) · ${recentWhales.length} whale trades >$500K in last 1h`;
     })();
 
     /* Cross-exchange funding */
@@ -1628,7 +1628,7 @@ function ArenaContent() {
         const cvdChip = coin?.cvdDivergence === 'bullish' ? 'CVD ↑' : coin?.cvdDivergence === 'bearish' ? 'CVD ↓' : 'CVD -';
         const tkr     = coin?.takerBuyRatio != null ? 'Tkr ' + (coin.takerBuyRatio * 100).toFixed(0) + '%' : 'Tkr -';
         const rsi     = coin?.rsi14 != null ? 'RSI ' + Math.round(coin.rsi14) : 'RSI -';
-        return `Score ${sq.score}/100, ${sq.label}, ${oiChip}, ${cvdChip}, ${tkr}, ${rsi}`;
+        return `Score ${sq.score}/100 · ${sq.label} · ${oiChip}, ${cvdChip}, ${tkr}, ${rsi}`;
       })(),
       oi1hChange: (() => {
         const { coin: stampedCoin, pct, signal } = oi1hDataRef.current;
@@ -1657,9 +1657,9 @@ function ArenaContent() {
         let s = `${ab.label} ${ab.type === 'accumulation' ? 'ACCUMULATION' : ab.type === 'distribution' ? 'DISTRIBUTION' : ''} (${ab.score}/100)`;
         if (ab.duration > 0) {
           const m = ab.durationMin;
-          s += `, ${ab.duration} candles (~${m < 60 ? m + 'm' : Math.floor(m/60) + 'h' + (m % 60 ? ' ' + m % 60 + 'm' : '')})`;
+          s += ` · ${ab.duration} candles (~${m < 60 ? m + 'm' : Math.floor(m/60) + 'h' + (m % 60 ? ' ' + m % 60 + 'm' : '')})`;
         }
-        if (ab.nearLevel) s += `, ${ab.nearLevel}`;
+        if (ab.nearLevel) s += ` · ${ab.nearLevel}`;
         if (ab.mtfConfirmed) s += ' · 1H CONFIRMED';
         return s;
       })(),
