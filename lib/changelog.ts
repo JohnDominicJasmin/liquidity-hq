@@ -157,7 +157,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026-12-09',
     tag: 'v2026.12.09',
     items: [
-      "Pages download less, so they open faster on slow connections.",
+      "Pages download less data, especially when you come back to them.",
       "The funding history is ready sooner after an update.",
       "Calendar event names now show in Korean, Chinese and Russian.",
       "The Learn glossary now reads in Korean, Chinese and Russian.",
