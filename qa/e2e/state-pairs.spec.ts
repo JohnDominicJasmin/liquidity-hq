@@ -30,10 +30,10 @@ for (const width of [1280, 390] as const) {
       const { ctx, page } = await signedOut(browser, width, side);
       try {
         if (which === 'error') {
-          /* a story whose source is not text makes the News page fail while drawing */
-          await page.route(/\/rest\/v1\/lhq_(dev_)?news\b/, (route) => route.fulfill({ status: 200, headers: json, body: JSON.stringify([{ dedup_key: 'qa-err', headline: 'Bitcoin ETF inflows jump to a monthly record', source: 12345, published_at: new Date(Date.now() - 60_000).toISOString(), severity: 'red', cat: 'crypto', link: 'https://example.test/a', image: null }]) }));
+          /* a story with a level the page does not know makes the News page fail while drawing */
+          await page.route(/\/rest\/v1\/lhq_(dev_)?news\b/, (route) => route.fulfill({ status: 200, headers: json, body: JSON.stringify([{ dedup_key: 'qa-err', headline: 'Bitcoin ETF inflows jump to a monthly record', source: 'Reuters', published_at: new Date(Date.now() - 60_000).toISOString(), severity: 'qa-unknown-level', cat: 'crypto', link: 'https://example.test/a', image: null }]) }));
           await page.goto('/news', { waitUntil: 'domcontentloaded', timeout: 150_000 }); await page.waitForTimeout(15_000);
-          await shot(page, `error-news-${width}-${side}`);
+          console.log(`[ST] error screen present: ${await page.getByRole('alert').filter({ hasText: /didn.t load/i }).count()} app error text: ${await page.getByText(/something went wrong|didn.t load/i).count()}`); await shot(page, `error-news-${width}-${side}`);
         }
         if (which === 'retry') {
           await page.route(/\/rest\/v1\/lhq_(dev_)?news\b/, (route) => route.fulfill({ status: 500, headers: json, body: '{"message":"blocked by the test"}' }));
