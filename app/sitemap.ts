@@ -1,7 +1,7 @@
 import type { MetadataRoute } from 'next';
 
 // Public, unauthenticated, SEO-relevant routes only - not the ~30 authenticated
-// app pages (dashboard, arena, journal, etc.), which Google shouldn't index
+// app pages (dashboard, journal, etc.), which Google shouldn't index
 // (they're behind sign-in and show live per-user data, not stable content).
 const BASE = 'https://liquidity-hq.com';
 
@@ -46,10 +46,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
        search for. Ordered by the word count measured on production 2026-10-24, which is also roughly the order
        of how much there is for a crawler to index.
 
-       NOT ADDED, AND THE OMISSIONS ARE THE DELIBERATE PART: /settings, /journal, /dashboard, /arena, /login,
+       NOT ADDED, AND THE OMISSIONS ARE THE DELIBERATE PART: /settings, /journal, /dashboard, /login,
        /forgot-password, /reset-password and /offline. Personal or transient - a sitemap entry for a page that
        shows per-user data or redirects to sign-in is worse than no entry, because it invites a crawl that can
        only end in a bounce. The rule is "stable content a stranger can read", not "returns 200". */
+    /* The signed-out Arena (owner yes, item #132). */
+    { url: `${BASE}/arena`,         changeFrequency: 'daily',   priority: 0.7 },
     { url: `${BASE}/playbook`,      changeFrequency: 'weekly',  priority: 0.8 },
     { url: `${BASE}/scanner`,       changeFrequency: 'daily',   priority: 0.7 },
     { url: `${BASE}/markets`,       changeFrequency: 'daily',   priority: 0.7 },

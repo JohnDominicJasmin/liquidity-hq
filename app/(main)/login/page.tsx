@@ -1,4 +1,5 @@
 'use client';
+import { withSignInLimit } from '@/lib/signInDeadline';
 import { useState, useEffect, useRef, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -95,12 +96,12 @@ function LoginInner() {
     setGoogleLoading(true);
     setError('');
     track.signIn('google');
-    const { error } = await sb.auth.signInWithOAuth({
+    const { error } = await withSignInLimit(sb.auth.signInWithOAuth({
       provider: 'google',
       options: {
         redirectTo: callbackUrl(),
       },
-    });
+    }));
     if (error) { setError(friendlyAuthError(error.message, t)); setGoogleLoading(false); }
     // On success, browser navigates away - no need to reset loading
   };
@@ -122,13 +123,13 @@ function LoginInner() {
     setEmailLoading(true);
     setError('');
     track.signIn('magic_link');
-    const { error } = await sb.auth.signInWithOtp({
+    const { error } = await withSignInLimit(sb.auth.signInWithOtp({
       email: trimmed,
       options: {
         emailRedirectTo: callbackUrl(),
         ...(captchaToken ? { captchaToken } : {}),
       },
-    });
+    }));
     setEmailLoading(false);
     // Turnstile tokens are single-use - reset regardless of outcome so a
     // retry (e.g. after a typo) gets a fresh token instead of a stale one.
@@ -162,14 +163,14 @@ function LoginInner() {
 
     if (pwMode === 'signup') {
       track.signIn('password_signup');
-      const { data, error } = await sb.auth.signUp({
+      const { data, error } = await withSignInLimit(sb.auth.signUp({
         email: trimmed,
         password,
         options: {
           emailRedirectTo: callbackUrl(),
           ...(pwCaptchaToken ? { captchaToken: pwCaptchaToken } : {}),
         },
-      });
+      }));
       setPwLoading(false);
       pwTurnstileRef.current?.reset();
       setPwCaptchaToken('');
@@ -201,11 +202,11 @@ function LoginInner() {
       setConfirmEmailSent(true);
     } else {
       track.signIn('password_signin');
-      const { error } = await sb.auth.signInWithPassword({
+      const { error } = await withSignInLimit(sb.auth.signInWithPassword({
         email: trimmed,
         password,
         ...(pwCaptchaToken ? { options: { captchaToken: pwCaptchaToken } } : {}),
-      });
+      }));
       setPwLoading(false);
       pwTurnstileRef.current?.reset();
       setPwCaptchaToken('');
@@ -454,7 +455,7 @@ function LoginInner() {
                       const sb = getSupabase();
                       if (!sb) { setResendState('failed'); return; }
                       setResendState('sending');
-                      const { error } = await sb.auth.resend({ type: 'signup', email: pwEmail.trim(), options: { emailRedirectTo: callbackUrl() } });
+                      const { error } = await withSignInLimit(sb.auth.resend({ type: 'signup', email: pwEmail.trim(), options: { emailRedirectTo: callbackUrl() } }));
                       setResendState(error ? 'failed' : 'sent');
                     }}
                   >

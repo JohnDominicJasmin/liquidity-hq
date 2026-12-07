@@ -354,14 +354,11 @@ export default function LiqTerminal() {
       </div>
 
       {/* NO PRICE, OR NO OPEN INTEREST, IS NEVER A FAILURE SENTENCE (failure-text audit A12, A13): the skeleton while the read is still coming, and once it is not the panel is left out. It returns by itself when the data lands. */}
-      {!cd?.price && !graceOver && (
-        <TPanel style={{ textAlign: 'center', padding: '2rem' }}>
-          <span className="sr-only">{t('LIQ_LOADING_SR', { coin: coin.toUpperCase() })}</span>
-          <SkeletonBar width={140} height={14} radius={4} style={{ margin: '0 auto' }} />
-        </TPanel>
-      )}
-      {cd?.price && !cd?.oi && store.snapshotStatus === 'loading' && (
-        <TPanel style={{ textAlign: 'center', padding: '2rem' }}>
+      {/* THE MAP'S SPACE IS HELD WHILE IT IS COMING (#2875 item 16). A one-line placeholder let the feed below sit at the top of the screen, then
+          the map arrived and pushed it off (layout shift 0.92 on a phone). A screen's height is reserved, so what moves is already out of view.
+          One placeholder for every kind of waiting, so there is no gap between them; after the grace period it is left out, as before. */}
+      {!(bands && cd?.price && cd?.oi) && !graceOver && (
+        <TPanel style={{ textAlign: 'center', padding: '2rem', minHeight: '100svh' }}>
           <span className="sr-only">{t('LIQ_LOADING_SR', { coin: coin.toUpperCase() })}</span>
           <SkeletonBar width={140} height={14} radius={4} style={{ margin: '0 auto' }} />
         </TPanel>
