@@ -1,4 +1,5 @@
 'use client';
+import FeedDownNotice from '@/components/FeedDownNotice';
 import { useState, useMemo, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useMarket, COINS, COIN_DEC, fmtPrice, computeCoinHealth } from '@/lib/marketStore';
@@ -274,7 +275,7 @@ export default function MarketsTerminal() {
               <SkeletonBar key={i} height={40} radius={0} style={{ opacity: 1 - i * 0.06 }} />
             ))}
           </div>
-        ) : feedDown ? null : pageRows.map(id => {
+        ) : feedDown ? <FeedDownNotice /> : pageRows.map(id => {
           const d      = store.coins[id];
           const dec    = COIN_DEC[id] ?? 2;
           /* AN UNKNOWN CHANGE IS NOT ZERO (#1651): `?? 0` drew a coin with no quote as a real +0.00%. Null stays null and the cell stays empty. */
