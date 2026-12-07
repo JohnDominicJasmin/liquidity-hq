@@ -8,6 +8,7 @@ import { useOnboarding } from '@/components/OnboardingProvider';
 import BrandMark from '@/components/BrandMark';
 import { SUPPORT_EMAIL, SUPPORT_MAILTO } from '@/lib/supportContact';
 import { useLabels } from '@/lib/labels';
+import { SUPPORTED_LOCALES } from '@/lib/i18n/dictionaries';
 import type { LabelKey } from '@/lib/labelKeys';
 
 /* The AI Analysis entry reads the legal key (labelKey) instead of carrying its own copy of the processor sentence (#1185, PM): one source, so the wording cannot drift from the disclaimer page. */
@@ -57,7 +58,8 @@ export default function PlatformFooter() {
   const { t } = useLabels();
   const { user, loading: authLoading } = useAuth();
   const { loaded: onboardingLoaded, loadError: onboardingFailed } = useOnboarding();
-  if (pathname === '/' || pathname === '/login') return null;
+  /* The translated landing pages (/ko, /zh, /ru) carry their own footer too, and showed both. */
+  if (pathname === '/' || pathname === '/login' || SUPPORTED_LOCALES.some(l => pathname === `/${l}`)) return null;
 
   /* Do not paint the page's closing chrome before the page body exists.
    *
