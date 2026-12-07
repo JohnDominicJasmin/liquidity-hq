@@ -126,7 +126,7 @@ function TMarketPulseStrip() {
     }}>
       {chips.map(chip => (
         <div key={chip.label} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', letterSpacing: '.06em', textTransform: 'uppercase', fontFamily: 'var(--font-mono), monospace' }}>
+          <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', fontFamily: 'var(--font-mono), monospace' }}>
             {chip.label}
           </div>
           <div style={{ fontSize: 'var(--fs-data)', fontWeight: 800, color: chip.color, fontFamily: 'var(--font-mono), monospace', lineHeight: 1 }}>
@@ -251,7 +251,7 @@ function TCoinSidebar() {
                 padding: '2px 4px', borderRadius: 0,
                 ...healthChipStyle(health.color, health.invert),
                 border: `1px solid var(--bdr)`,
-                letterSpacing: '.04em', flexShrink: 0,
+                flexShrink: 0,
               }}>
                 {health.grade}
               </span>
@@ -287,7 +287,7 @@ function TCoinSidebar() {
           display: 'block', width: '100%', background: 'none', border: 'none',
           borderTop: '1px solid var(--bdr)', padding: '7px 0',
           fontSize: 'var(--fs-caption)', color: 'var(--txt3)', cursor: 'pointer',
-          letterSpacing: '0.04em', textAlign: 'center', textDecoration: 'none',
+          textAlign: 'center', textDecoration: 'none',
         }}
       >
         {t('DASH_SIDEBAR_MORE_COINS', { count: COINS.length - SIDEBAR_DEFAULT })}
@@ -472,7 +472,7 @@ function TEdgeSignals() {
                 d?.fundingRate != null ? t('DASH_EDGE_SETUP_DETAIL_FUNDING', { pct: fmtSignedPct(d.fundingRate * 100) }) : null,
                 sq.dir === 'SHORT_SQ' && accountRatio(d) != null ? t('DASH_EDGE_SETUP_DETAIL_SHORT_SHARE', { pct: Math.round(accountRatio(d)!.short * 100), venue: accountRatio(d)!.venue })
                   : accountRatio(d) != null ? t('DASH_EDGE_SETUP_DETAIL_LONG_SHARE', { pct: Math.round(accountRatio(d)!.long * 100), venue: accountRatio(d)!.venue }) : null,
-              ].filter(Boolean).join(' · ')}
+              ].filter(Boolean).join(', ')}
             </div>
           )}
           </div>

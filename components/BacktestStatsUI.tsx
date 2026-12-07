@@ -62,7 +62,7 @@ export function SideCard({ title, stats, color }: { title: string; stats: Displa
   const { t } = useLabels();
   return (
     <div style={{ background: 'var(--bg2)', border: '1px solid var(--bdr)', borderRadius: 12, padding: 16, flex: 1, minWidth: 260 }}>
-      <div style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color, marginBottom: 10, letterSpacing: '0.02em' }}>{title}</div>
+      <div style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color, marginBottom: 10 }}>{title}</div>
       <EquityCurve data={stats.equityCurve} color={color} />
       <div style={{ marginTop: 10 }}>
         <StatRow label={t('BACKTEST_STATS_UI_LABEL_WIN_RATE')} tip={t('BACKTEST_STATS_UI_TIP_WIN_RATE')} value={fmtPct(stats.winRate)} color={stats.winRate >= 0.5 ? 'var(--green-2)' : 'var(--red)'} />

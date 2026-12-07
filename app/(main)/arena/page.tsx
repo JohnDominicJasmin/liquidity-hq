@@ -1558,7 +1558,7 @@ function ArenaContent() {
       });
       const net = buyUsd - sellUsd;
       const f = (v: number) => v >= 1e6 ? `$${(v/1e6).toFixed(1)}M` : `$${(v/1e3).toFixed(0)}K`;
-      return `Net ${net >= 0 ? 'BUY' : 'SELL'} ${f(Math.abs(net))} - ${buyCount} buys (${f(buyUsd)}) vs ${sellCount} sells (${f(sellUsd)}) · ${recentWhales.length} whale trades >$500K in last 1h`;
+      return `Net ${net >= 0 ? 'BUY' : 'SELL'} ${f(Math.abs(net))} - ${buyCount} buys (${f(buyUsd)}) vs ${sellCount} sells (${f(sellUsd)}), ${recentWhales.length} whale trades >$500K in last 1h`;
     })();
 
     /* Cross-exchange funding */
@@ -1628,7 +1628,7 @@ function ArenaContent() {
         const cvdChip = coin?.cvdDivergence === 'bullish' ? 'CVD ↑' : coin?.cvdDivergence === 'bearish' ? 'CVD ↓' : 'CVD -';
         const tkr     = coin?.takerBuyRatio != null ? 'Tkr ' + (coin.takerBuyRatio * 100).toFixed(0) + '%' : 'Tkr -';
         const rsi     = coin?.rsi14 != null ? 'RSI ' + Math.round(coin.rsi14) : 'RSI -';
-        return `Score ${sq.score}/100 · ${sq.label} · ${oiChip}, ${cvdChip}, ${tkr}, ${rsi}`;
+        return `Score ${sq.score}/100, ${sq.label}, ${oiChip}, ${cvdChip}, ${tkr}, ${rsi}`;
       })(),
       oi1hChange: (() => {
         const { coin: stampedCoin, pct, signal } = oi1hDataRef.current;
@@ -1657,9 +1657,9 @@ function ArenaContent() {
         let s = `${ab.label} ${ab.type === 'accumulation' ? 'ACCUMULATION' : ab.type === 'distribution' ? 'DISTRIBUTION' : ''} (${ab.score}/100)`;
         if (ab.duration > 0) {
           const m = ab.durationMin;
-          s += ` · ${ab.duration} candles (~${m < 60 ? m + 'm' : Math.floor(m/60) + 'h' + (m % 60 ? ' ' + m % 60 + 'm' : '')})`;
+          s += `, ${ab.duration} candles (~${m < 60 ? m + 'm' : Math.floor(m/60) + 'h' + (m % 60 ? ' ' + m % 60 + 'm' : '')})`;
         }
-        if (ab.nearLevel) s += ` · ${ab.nearLevel}`;
+        if (ab.nearLevel) s += `, ${ab.nearLevel}`;
         if (ab.mtfConfirmed) s += ' · 1H CONFIRMED';
         return s;
       })(),
@@ -2346,7 +2346,7 @@ function ArenaContent() {
                 fontSize: 'var(--fs-caption)', fontWeight: 800, lineHeight: 1,
                 padding: '2px 6px', borderRadius: 6, flexShrink: 0,
                 color: h.color, background: withAlpha(h.color, '22'),
-                border: `0.5px solid ${withAlpha(h.color, '55')}`, letterSpacing: '.04em',
+                border: `0.5px solid ${withAlpha(h.color, '55')}`,
               }}>
                 {h.grade}
               </span>
@@ -2467,7 +2467,7 @@ function ArenaContent() {
                 { id: 'status', key: 'ARENA_SCANNER_COL_STATUS', align: 'right' },
                 { id: 'score', key: 'ARENA_SCANNER_COL_SCORE', align: 'right' },
               ] as const).map(col => (
-                <span key={col.id} className={col.id === 'vsbtc' ? 'scanner-flyout-vsbtc' : undefined} style={{ fontSize: 'var(--fs-micro)', fontWeight: 600, letterSpacing: '.07em', textTransform: 'uppercase', color: 'var(--txt3)', textAlign: col.align }}>{t(col.key)}</span>
+                <span key={col.id} className={col.id === 'vsbtc' ? 'scanner-flyout-vsbtc' : undefined} style={{ fontSize: 'var(--fs-micro)', fontWeight: 600, color: 'var(--txt3)', textAlign: col.align }}>{t(col.key)}</span>
               ))}
             </div>
 
@@ -2555,7 +2555,7 @@ function ArenaContent() {
                             const col = b.tone === 'good' ? 'var(--green-2)' : 'var(--red)';
                             return (
                               <span key={b.key} style={{
-                                fontSize: 'var(--fs-caption)', fontWeight: 700, letterSpacing: '.04em',
+                                fontSize: 'var(--fs-caption)', fontWeight: 700,
                                 padding: '1px 4px', borderRadius: 3,
                                 color: col, background: withAlpha(col, '18'), border: `0.5px solid ${withAlpha(col, '33')}`,
                               }}>{t(b.key)}</span>
@@ -2589,7 +2589,7 @@ function ArenaContent() {
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 4 }}>
                     {isActive ? (
                       <span style={{
-                        fontSize: 'var(--fs-caption)', fontWeight: 700, letterSpacing: '.04em', padding: '1px 6px',
+                        fontSize: 'var(--fs-caption)', fontWeight: 700, padding: '1px 6px',
                         borderRadius: 4, background: withAlpha(rowSq.color, '18'),
                         border: `0.5px solid ${withAlpha(rowSq.color, '44')}`,
                         color: rowSq.color,
@@ -2632,7 +2632,7 @@ function ArenaContent() {
       {coinKind(selectedCoin) && (
         <p data-testid="tradfi-note" style={{ margin: '0 0 10px', fontSize: 'var(--fs-caption)', color: 'var(--txt3)', lineHeight: 1.45 }}>
           <span style={{ color: 'var(--txt2)', fontWeight: 600 }}>{t(KIND_LABEL_KEYS[coinKind(selectedCoin) as CoinKind])}</span>
-          {' · '}
+          {', '}
           {coinKind(selectedCoin) === 'preipo' ? t('ARENA_TRADFI_NOTE_PREIPO') : t('ARENA_TRADFI_NOTE')}
         </p>
       )}
@@ -2761,7 +2761,7 @@ function ArenaContent() {
                     key={d}
                     onClick={() => setAlertDir(d)}
                     style={{
-                      flex: 1, padding: '7px 12px', fontSize: 'var(--fs-caption)', fontWeight: 700, letterSpacing: '.02em',
+                      flex: 1, padding: '7px 12px', fontSize: 'var(--fs-caption)', fontWeight: 700,
                       border: 'none', borderRadius: 8, cursor: 'pointer', transition: 'background .15s, color .15s',
                       background: alertDir === d ? (d === 'above' ? 'var(--green-bg)' : 'var(--red-bg)') : 'transparent',
                       color: alertDir === d ? (d === 'above' ? 'var(--green)' : 'var(--red)') : 'var(--txt3)',
@@ -2774,7 +2774,7 @@ function ArenaContent() {
 
               {/* Target price - input box with coin suffix chip */}
               <div>
-                <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--txt3)', marginBottom: 6 }}>
+                <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 6 }}>
                   {t('ARENA_ALERT_TARGET_PRICE_LABEL')}
                 </div>
                 <div style={{
@@ -2791,7 +2791,7 @@ function ArenaContent() {
                     style={{ flex: 1, minWidth: 0, padding: '7px 0', fontSize: 'var(--fs-body)', fontFamily: 'var(--font-mono), monospace', border: 'none', background: 'transparent', color: 'var(--txt)' }}
                   />
                   <span style={{
-                    flexShrink: 0, fontSize: 'var(--fs-caption)', fontWeight: 700, letterSpacing: '.03em',
+                    flexShrink: 0, fontSize: 'var(--fs-caption)', fontWeight: 700,
                     color: 'var(--accent-2)', background: 'var(--accent-bg)', border: '0.5px solid var(--accent-bdr)',
                     borderRadius: 7, padding: '4px 9px',
                   }}>
@@ -2802,7 +2802,7 @@ function ArenaContent() {
 
               {/* Optional label */}
               <div>
-                <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--txt3)', marginBottom: 6 }}>
+                <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 6 }}>
                   {t('ARENA_ALERT_LABEL_FIELD')} <span style={{ textTransform: 'none', fontWeight: 400, color: 'var(--txt3)' }}>{t('ARENA_ALERT_LABEL_OPTIONAL_HINT')}</span>
                 </div>
                 <input
@@ -3032,8 +3032,7 @@ function ArenaContent() {
                   {result.waitFor}
                   {result.signal === 'FLAT' && result.bias && result.bias !== 'NEUTRAL' && (
                     <span style={{
-                      marginLeft: 6, fontSize: 'var(--fs-micro)', fontWeight: 800, letterSpacing: '.06em',
-                      textTransform: 'uppercase',
+                      marginLeft: 6, fontSize: 'var(--fs-micro)', fontWeight: 800,
                       color: result.bias === 'BEARISH' ? 'var(--red)' : 'var(--green-2)',
                     }}>
                       · {result.bias === 'BEARISH' ? t('ARENA_LEANING_BEARISH_ARROW') : t('ARENA_LEANING_BULLISH_ARROW')}
@@ -3054,7 +3053,7 @@ function ArenaContent() {
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '8px 12px 6px', borderBottom: '0.5px solid rgba(255,255,255,0.06)' }}>
                   <span style={{
-                    fontSize: 'var(--fs-caption)', fontWeight: 800, letterSpacing: '.05em',
+                    fontSize: 'var(--fs-caption)', fontWeight: 800,
                     color: result.raidSetup === 'SHORT SQUEEZE' ? 'var(--green-2)' : 'var(--red)',
                   }}>
                     {t('ARENA_RAID_HEADER', { setup: result.raidSetup })}
@@ -3063,13 +3062,13 @@ function ArenaContent() {
                 <div style={{ padding: '7px 12px 8px', display: 'flex', flexDirection: 'column', gap: 5 }}>
                   {result.raidTarget && (
                     <div style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}>
-                      <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 600, color: 'var(--txt3)', textTransform: 'uppercase', letterSpacing: '.05em', minWidth: 52, flexShrink: 0 }}>{t('ARENA_RAID_TARGET_LABEL')}</span>
+                      <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 600, color: 'var(--txt3)', minWidth: 52, flexShrink: 0 }}>{t('ARENA_RAID_TARGET_LABEL')}</span>
                       <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--txt)', fontVariantNumeric: 'tabular-nums' }}>{result.raidTarget}</span>
                     </div>
                   )}
                   {result.raidTrigger && (
                     <div style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}>
-                      <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 600, color: 'var(--txt3)', textTransform: 'uppercase', letterSpacing: '.05em', minWidth: 52, flexShrink: 0 }}>{t('ARENA_RAID_TRIGGER_LABEL')}</span>
+                      <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 600, color: 'var(--txt3)', minWidth: 52, flexShrink: 0 }}>{t('ARENA_RAID_TRIGGER_LABEL')}</span>
                       <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', lineHeight: 1.5 }}>{result.raidTrigger}</span>
                     </div>
                   )}
@@ -3346,7 +3345,7 @@ function ArenaContent() {
                 )}
               </div>
               <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', lineHeight: 1.4 }}>
-                {res.reasons.join(' · ')}
+                {res.reasons.join(', ')}
               </div>
             </div>
           </div>
@@ -3368,7 +3367,7 @@ function ArenaContent() {
       {history.length > 0 && (
         <div style={{ marginTop: 20 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-            <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 600, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--txt-dim)' }}>{t('ARENA_SESSION_HISTORY_HEADER')}</div>
+            <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 600, color: 'var(--txt-dim)' }}>{t('ARENA_SESSION_HISTORY_HEADER')}</div>
             <button
               onClick={() => { setHistory([]); setDetailIdx(null); try { sessionStorage.removeItem(ARENA_HIST_KEY); } catch {} }}
               style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt-dim)', background: 'none', border: 'none', cursor: 'pointer', padding: '2px 6px' }}
@@ -3397,7 +3396,7 @@ function ArenaContent() {
                   </span>
                   <span style={{ display: 'block' }}>
                     <span className="arena-hist-pair" style={{ display: 'block' }}>{h.coin}</span>
-                    <span className="arena-hist-time" style={{ display: 'block' }}>{h.time}{h.session ? ` · ${h.session}` : ''}</span>
+                    <span className="arena-hist-time" style={{ display: 'block' }}>{h.time}{h.session ? `, ${h.session}` : ''}</span>
                   </span>
                 </span>
                 <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -3418,7 +3417,7 @@ function ArenaContent() {
                   </div>
                   {h.entry && (
                     <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10 }}>
-                      <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', textTransform: 'uppercase', letterSpacing: '.06em', fontWeight: 600 }}>{t('ARENA_HIST_ENTRY_ZONE_LABEL')}</span>
+                      <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', fontWeight: 600 }}>{t('ARENA_HIST_ENTRY_ZONE_LABEL')}</span>
                       <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--txt)', fontFamily: 'monospace' }}>{h.entry}</span>
                     </div>
                   )}

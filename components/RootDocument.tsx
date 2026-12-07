@@ -64,6 +64,11 @@ const plexMono = localFont({
   ],
   variable: '--font-mono',
   display: 'swap',
+  /* MONOSPACE FOR FIGURES ONLY (owner-approved polish, #2875): the face is offered for digits and $ % + , . and the minus sign, so prices
+     and columns still line up; every other character falls through to the body face, wherever a style asks for var(--font-mono). */
+  declarations: [{ prop: 'unicode-range', value: 'U+0024-0025, U+002B-002C, U+002E, U+0030-0039, U+2212' }],
+  fallback: ['var(--font-sans-terminal)', 'system-ui', 'sans-serif'],
+  adjustFontFallback: false,
 });
 
 /* Shared by both root layouts. A root layout's viewport does not inherit from anywhere, so without this

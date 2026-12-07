@@ -164,13 +164,13 @@ export default function AccumulationTracker() {
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, padding: '10px 14px 2px' }}>
         <span style={{
           fontFamily: 'var(--font-mono), monospace', fontSize: 'var(--fs-micro)', fontWeight: 600,
-          color: 'var(--txt3)', textTransform: 'uppercase', letterSpacing: '0.12em',
+          color: 'var(--txt3)',
         }}>
           <Tip width={270} text={t('ACCUMULATION_TRACKER_TOOLTIP')}>
             {t('ACCUMULATION_TRACKER_TITLE')}
           </Tip>
         </span>
-        <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('ACCUMULATION_TRACKER_SUBTITLE')}{tie ? ` · ${t('ACCUMULATION_TRACKER_TIES', { n: tie.n, score: tie.score })}` : ''}</span>
+        <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('ACCUMULATION_TRACKER_SUBTITLE')}{tie ? `, ${t('ACCUMULATION_TRACKER_TIES', { n: tie.n, score: tie.score })}` : ''}</span>
       </div>
 
       {/* "Nothing found" only once something has arrived (#1185) - a cold store used to state a

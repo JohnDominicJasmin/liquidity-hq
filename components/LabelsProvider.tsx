@@ -1,4 +1,5 @@
 'use client';
+import { plainText } from '@/lib/plainText';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { use, useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { usePathname } from 'next/navigation';
@@ -210,7 +211,7 @@ export default function LabelsProvider({
   // it a correct dependency AND a cheap one, which is what lets the callers be
   // fixed rather than suppressed.
   const t = useCallback(
-    (key: LabelKey, vars?: Record<string, string | number>) => interpolate(map[key] ?? key, vars),
+    (key: LabelKey, vars?: Record<string, string | number>) => plainText(interpolate(map[key] ?? key, vars)),
     [map],
   );
 

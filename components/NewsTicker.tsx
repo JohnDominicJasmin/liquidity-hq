@@ -82,8 +82,8 @@ export default function NewsTicker() {
 
   const text = useMemo(() =>
     sorted
-      .map(a => `${decodeEntities(a.headline)}  (${a.source} · ${timeAgo(a.ts, t)})`)
-      .join('          ·          '),
+      .map(a => `${decodeEntities(a.headline)}  (${a.source}, ${timeAgo(a.ts, t)})`)
+      .join(', '),
   [sorted, t]);
 
   // Calculate animation duration based on content width for constant 80px/s speed.

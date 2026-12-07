@@ -61,7 +61,7 @@ function Step1Visual() {
           flex: '1 1 0', minWidth: 0, overflowWrap: 'anywhere', hyphens: 'auto', background: BG2, border: `1px solid ${BDR}`,
           borderRadius: 10, padding: '14px 10px', textAlign: 'center',
         }}>
-          <div style={{ fontSize: 'var(--fs-micro)', color: TXT3, fontFamily: MONO, letterSpacing: '.1em', textTransform: 'uppercase', marginBottom: 6 }}>
+          <div style={{ fontSize: 'var(--fs-micro)', color: TXT3, fontFamily: MONO, marginBottom: 6 }}>
             {t(c.labelKey)}
           </div>
           <div style={{ fontSize: 'var(--fs-data)', fontWeight: 800, color: c.color, fontFamily: MONO, letterSpacing: '-.02em' }}>
@@ -158,7 +158,7 @@ function Step5Visual() {
         </span>
         {/* Chart header */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 5 }}>
-          <span style={{ fontSize: 'var(--fs-caption)', color: TXT3, fontFamily: MONO, letterSpacing: '.08em' }}>BTCUSDT · 4H</span>
+          <span style={{ fontSize: 'var(--fs-caption)', color: TXT3, fontFamily: MONO }}>BTCUSDT · 4H</span>
           <div style={{ display: 'flex', gap: 10 }}>
             {([['EMA9', ACCENT], ['EMA20', ORANGE], ['EMA50', TXT3]] as const).map(([l, c]) => (
               <span key={l} style={{ fontSize: 'var(--fs-caption)', color: c, fontFamily: MONO }}>─ {l}</span>
@@ -236,7 +236,7 @@ function Step5Visual() {
           <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 800, color: TXT1, fontFamily: MONO }}>BTC</span>
           <span style={{
             fontSize: 'var(--fs-caption)', padding: '2px 7px', borderRadius: 100,
-            background: withAlpha(GREEN, '18'), color: GREEN, fontFamily: MONO, fontWeight: 700, letterSpacing: '.05em',
+            background: withAlpha(GREEN, '18'), color: GREEN, fontFamily: MONO, fontWeight: 700,
           }}>{t('SETUP_WORD_SQUEEZE')}</span>
           {/* The setup and the funding chip read in the app's own words (#1185), not internal codes. */}
           {['EMA ×', 'VOL 2.1×', t('SPOTLIGHT_TOUR_CHIP_SHORTS_PAYING')].map(chip => (
@@ -394,7 +394,7 @@ export default function SpotlightTour({ onDone }: { onDone: () => void }) {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}>
             <span style={{
               fontSize: 'var(--fs-caption)', fontWeight: 700, fontFamily: MONO,
-              letterSpacing: '.14em', color: ACCENT,
+              color: ACCENT,
             }}>
               {t(current.tagKey)}
             </span>
@@ -482,7 +482,6 @@ export default function SpotlightTour({ onDone }: { onDone: () => void }) {
                   padding: '10px 16px', borderRadius: 8, cursor: 'pointer',
                   background: 'transparent', border: `1px solid ${BDR}`,
                   color: TXT3, fontSize: 'var(--fs-caption)', fontWeight: 700, fontFamily: MONO,
-                  letterSpacing: '.04em',
                 }}
               >
                 {t('SPOTLIGHT_TOUR_BACK_BTN')}
@@ -494,7 +493,6 @@ export default function SpotlightTour({ onDone }: { onDone: () => void }) {
                 padding: '10px 22px', borderRadius: 8, cursor: 'pointer',
                 background: ACCENT, border: 'none',
                 color: '#fff', fontSize: 'var(--fs-caption)', fontWeight: 700, fontFamily: MONO,
-                letterSpacing: '.05em',
                 boxShadow: `0 4px 20px ${withAlpha(ACCENT, '40')}`,
               }}
             >

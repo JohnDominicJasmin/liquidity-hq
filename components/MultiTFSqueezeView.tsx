@@ -166,7 +166,7 @@ export default function MultiTFSqueezeView() {
         borderBottom: '0.5px solid var(--bdr)',
         display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap',
       }}>
-        <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', letterSpacing: '.07em', textTransform: 'uppercase', flex: 1 }}>
+        <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', flex: 1 }}>
           <Tip width={260} text={t('MULTI_TF_SQUEEZE_VIEW_TOOLTIP')}>{t('MULTI_TF_SQUEEZE_VIEW_TITLE')}</Tip>
         </span>
         {totalSqz > 0 && (
@@ -249,7 +249,6 @@ export default function MultiTFSqueezeView() {
               color: rowActive
                 ? (dominantDir === 'SQUEEZE' ? 'var(--green-2)' : 'var(--red)')
                 : 'var(--txt-dim)',
-              letterSpacing: '.03em',
             }}>
               {c.toUpperCase()}
             </span>
@@ -268,7 +267,7 @@ export default function MultiTFSqueezeView() {
                     border: sig.dir !== 'NEUTRAL' ? `0.5px solid ${cols.border}` : 'none',
                     minWidth: 36, justifyContent: 'center',
                   }}>
-                    <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: cols.text, letterSpacing: '.01em' }}>
+                    <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: cols.text }}>
                       {icon}
                     </span>
                     <span style={{
@@ -309,7 +308,7 @@ export default function MultiTFSqueezeView() {
         style={{
           width: '100%', padding: '9px 0', background: 'none', border: 'none',
           borderTop: '0.5px solid rgba(255,255,255,0.05)', cursor: 'pointer',
-          fontSize: 'var(--fs-caption)', color: 'var(--txt-dim)', fontWeight: 600, letterSpacing: '.03em',
+          fontSize: 'var(--fs-caption)', color: 'var(--txt-dim)', fontWeight: 600,
           transition: 'color 0.15s',
         }}
         onMouseEnter={e => (e.currentTarget.style.color = '#888')}
@@ -329,6 +328,6 @@ export default function MultiTFSqueezeView() {
 }
 
 const hdrStyle: React.CSSProperties = {
-  fontSize: 'var(--fs-caption)', fontWeight: 600, letterSpacing: '.07em',
-  textTransform: 'uppercase', color: 'var(--txt-dim)',
+  fontSize: 'var(--fs-caption)', fontWeight: 600,
+  color: 'var(--txt-dim)',
 };

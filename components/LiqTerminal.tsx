@@ -146,7 +146,7 @@ export function RealClusters({ clusters, currentPrice, histOnly = null }: { clus
             {t('LIQ_CLUSTERS_TITLE')}
           </span>
           <span style={{
-            fontSize: 'var(--fs-caption)', fontWeight: 700, letterSpacing: '.06em',
+            fontSize: 'var(--fs-caption)', fontWeight: 700,
             padding: '2px 7px', borderRadius: 0,
             background: 'rgba(52,211,153,0.12)', color: 'var(--green-2)',
             border: '0.5px solid rgba(52,211,153,0.25)',
@@ -162,7 +162,7 @@ export function RealClusters({ clusters, currentPrice, histOnly = null }: { clus
         gap: 8,
       }}>
         {([[t('LIQ_CLUSTERS_COL_PRICE'), 'left'], [t('LIQ_CLUSTERS_COL_VOLUME'), 'left'], [t('LIQ_CLUSTERS_COL_TOTAL'), 'right'], ['', 'right']] as [string, string][]).map(([h, a]) => (
-          <span key={h} style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', letterSpacing: '.06em', textTransform: 'uppercase', textAlign: a as 'left' | 'right' }}>{h}</span>
+          <span key={h} style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', textAlign: a as 'left' | 'right' }}>{h}</span>
         ))}
       </div>
 
@@ -318,7 +318,6 @@ export default function LiqTerminal() {
               appearance: 'none',
               WebkitAppearance: 'none',
               colorScheme: 'dark',
-              letterSpacing: '.05em',
               minWidth: 150,
             }}
           >
@@ -484,11 +483,10 @@ export default function LiqTerminal() {
                       {t('LIQ_WHALE_TITLE')}
                     </span>
                     <span style={{
-                      fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: '.06em',
+                      fontSize: 'var(--fs-micro)', fontWeight: 700,
                       padding: '2px 7px', borderRadius: 0,
                       background: withAlpha(accentW, '14'), color: accentW,
                       border: `0.5px solid ${withAlpha(accentW, '30')}`,
-                      textTransform: 'uppercase',
                     }}>
                       {whaleSide === 'long' ? t('LIQ_WHALE_BADGE_LONG') : t('LIQ_WHALE_BADGE_SHORT')}
                     </span>

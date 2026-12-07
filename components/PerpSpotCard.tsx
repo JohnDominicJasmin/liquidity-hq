@@ -80,11 +80,11 @@ export default function PerpSpotCard() {
     <div className="macro-rail-card">
     <div data-testid="perp-spot-card">
       <div style={{
-        fontSize: 'var(--fs-micro)', fontWeight: 700, textTransform: 'uppercase',
-        letterSpacing: '0.08em', color: 'var(--txt3)', marginBottom: 4,
+        fontSize: 'var(--fs-micro)', fontWeight: 700,
+        color: 'var(--txt3)', marginBottom: 4,
       }}>
         {t('PERP_SPOT_TITLE', { coin: coin.toUpperCase() })}
-        {stale && <span data-testid="perp-spot-age" style={{ textTransform: 'none', letterSpacing: 0, fontWeight: 500 }}>{' · '}{ageLabel(ageMs, t)}</span>}
+        {stale && <span data-testid="perp-spot-age" style={{ textTransform: 'none', letterSpacing: 0, fontWeight: 500 }}>{', '}{ageLabel(ageMs, t)}</span>}
       </div>
 
       {/* The verdict pill and the number share one row (#656 item 4), and that
@@ -142,7 +142,7 @@ export default function PerpSpotCard() {
            * marginal in light theme by construction (the surface drags toward
            * the text), independent of alpha. State is carried by the tint and
            * border alone now. Same shape as CorrelationTerminal's diagonal fix. */}
-          <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 800, color: 'var(--txt)', letterSpacing: '0.05em' }}>
+          <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 800, color: 'var(--txt)' }}>
             {verdict}
           </span>
         </div>
@@ -159,8 +159,8 @@ export default function PerpSpotCard() {
           flex: '1 1 0', minWidth: 0,
         }}>
           <span style={{
-            fontSize: 'var(--fs-micro)', color: 'var(--txt3)', textTransform: 'uppercase',
-            letterSpacing: '0.05em', marginBottom: 1,
+            fontSize: 'var(--fs-micro)', color: 'var(--txt3)',
+            marginBottom: 1,
           }}>
             {t('PERP_SPOT_RATIO_LABEL')}
           </span>
@@ -185,8 +185,8 @@ export default function PerpSpotCard() {
               to keep it, not cut it. Only the whitespace around it shrank. */}
           <div style={{ borderTop: '0.5px solid var(--bdr)', margin: '8px 0' }} />
           <div style={{
-            fontSize: 'var(--fs-micro)', fontWeight: 700, textTransform: 'uppercase',
-            letterSpacing: '0.08em', color: 'var(--txt3)', marginBottom: 3,
+            fontSize: 'var(--fs-micro)', fontWeight: 700,
+            color: 'var(--txt3)', marginBottom: 3,
           }}>
             {t('PERP_SPOT_ABSORPTION_TITLE')}
           </div>

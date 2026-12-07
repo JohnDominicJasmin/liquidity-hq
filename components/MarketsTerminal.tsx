@@ -184,11 +184,11 @@ export default function MarketsTerminal() {
             {t('MARKETS_BACK_BUTTON')}
           </button>
           <div>
-            <div style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--txt)', letterSpacing: '.04em', textTransform: 'uppercase' }}>
+            <div style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--txt)' }}>
               {t('MARKETS_PAGE_TITLE')}
             </div>
             {!feedDown && (
-              <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 1, letterSpacing: '.02em' }}>
+              <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 1 }}>
                 {t('MARKETS_COINS_LIVE_SUFFIX', { count: liveCount })}
               </div>
             )}
@@ -247,8 +247,8 @@ export default function MarketsTerminal() {
           display: 'grid',
           gridTemplateColumns: ROW_COLS,
           padding: '0 10px 6px',
-          fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: '.1em',
-          textTransform: 'uppercase', color: 'var(--txt3)',
+          fontSize: 'var(--fs-micro)', fontWeight: 700,
+          color: 'var(--txt3)',
           borderBottom: '0.5px solid var(--bdr)', marginBottom: 2,
         }}>
           <div>

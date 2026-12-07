@@ -76,7 +76,7 @@ export default function DistributionTracker() {
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, padding: '10px 14px 2px' }}>
         <span style={{
           fontFamily: 'var(--font-mono), monospace', fontSize: 'var(--fs-micro)', fontWeight: 600,
-          color: 'var(--txt3)', textTransform: 'uppercase', letterSpacing: '0.12em',
+          color: 'var(--txt3)',
         }}>
           <Tip width={270} text={t('DISTRIBUTION_TRACKER_TOOLTIP')}>
             {t('DISTRIBUTION_TRACKER_TITLE')}

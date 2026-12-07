@@ -453,7 +453,7 @@ export default function OnboardingFlow({ onStartTour }: Props) {
                   />
                   <div style={{
                     marginTop: 6, textAlign: 'right', fontFamily: 'var(--font-mono), monospace',
-                    fontSize: 'var(--fs-caption)', letterSpacing: '0.06em', color: 'var(--txt3)',
+                    fontSize: 'var(--fs-caption)', color: 'var(--txt3)',
                   }}>
                     {displayName.length}/32
                   </div>

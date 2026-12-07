@@ -118,7 +118,7 @@ export default function PlanBadge() {
             who can't see this span, on every page, every width - hiding
             it here removes only the second, redundant copy of that
             number. */}
-        {daysLeft != null && <span className="plan-badge-trial-days">{` · ${daysLeft}D`}</span>}
+        {daysLeft != null && <span className="plan-badge-trial-days">{`, ${daysLeft}D`}</span>}
       </Link>
     );
   }
@@ -140,7 +140,7 @@ export default function PlanBadge() {
      ::after, not by padding, so the badge keeps its size. */
   return (
     <Link href="/upgrade" className="plan-badge plan-badge-free plan-badge-link" title={t('TNAV_UPGRADE_LABEL')}>
-      FREE<span className="plan-badge-upgrade">{` · ${t('TNAV_UPGRADE_LABEL')}`}</span>
+      FREE<span className="plan-badge-upgrade">{`, ${t('TNAV_UPGRADE_LABEL')}`}</span>
     </Link>
   );
 }

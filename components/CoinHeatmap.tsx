@@ -180,7 +180,7 @@ export default function CoinHeatmap() {
         borderBottom: '0.5px solid var(--bdr)',
         display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap',
       }}>
-        <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', letterSpacing: '.07em', textTransform: 'uppercase', flex: 1 }}>
+        <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', flex: 1 }}>
           <Tip text={t('COIN_HEATMAP_TOOLTIP')}>{t('COIN_HEATMAP_TITLE')}</Tip>
         </span>
         {/* --green-fg on the TEXT, --green-2 still on the tint and border
@@ -277,7 +277,7 @@ export default function CoinHeatmap() {
                 cursor: 'default',
               }}
             >
-              <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 800, color: `var(--heat-fg, ${text})`, letterSpacing: '.04em' }}>
+              <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 800, color: `var(--heat-fg, ${text})` }}>
                 {c.toUpperCase()}
               </span>
               {/* Always rendered, even with no price yet. Conditionally

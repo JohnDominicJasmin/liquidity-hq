@@ -23,7 +23,7 @@ export default function UsageRings({ usage }: { usage: GrokUsageInfo }) {
   const rings = RINGS.filter(r => (usage[r.limit] ?? 0) > 0);
   return (
     <div>
-      <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: 12, fontWeight: 500 }}>
+      <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', marginBottom: 12, fontWeight: 500 }}>
         {t('USAGE_RINGS_HEADER')}
       </div>
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
@@ -59,7 +59,7 @@ export default function UsageRings({ usage }: { usage: GrokUsageInfo }) {
                 </div>
               </div>
               <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', textAlign: 'center' }}>
-                <div style={{ letterSpacing: '0.05em', textTransform: 'uppercase', fontWeight: 600 }}>{t(labelKey)}</div>
+                <div style={{ fontWeight: 600 }}>{t(labelKey)}</div>
               </div>
             </div>
           );

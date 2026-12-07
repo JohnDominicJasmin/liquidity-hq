@@ -410,7 +410,7 @@ export default function BriefingTerminal() {
       {/* ── Header ── */}
       <div className="mb-header">
         <h1 className="mb-title">{t('BRIEFING_PAGE_TITLE')}</h1>
-        <div className="mb-subtitle">{now ? `${dateStr} · ${timeStr}` : ' '}</div>
+        <div className="mb-subtitle">{now ? `${dateStr}, ${timeStr}` : ' '}</div>
       </div>
 
       <PageHint
@@ -480,7 +480,7 @@ export default function BriefingTerminal() {
                   </div>
                   <span style={{
                     fontSize: 'var(--fs-caption)', fontWeight: 700, padding: '3px 9px', borderRadius: 0,
-                    letterSpacing: '.03em', flexShrink: 0,
+                    flexShrink: 0,
                     color: dirColor,
                     background: isLong ? 'rgba(52,211,153,0.12)' : 'rgba(248,113,113,0.12)',
                     border: `0.5px solid ${isLong ? 'rgba(52,211,153,0.35)' : 'rgba(248,113,113,0.35)'}`,
@@ -492,7 +492,7 @@ export default function BriefingTerminal() {
                       <span key={tag} style={{
                         fontSize: 'var(--fs-caption)', fontWeight: 600, color: 'var(--txt3)',
                         background: 'var(--bg2)', borderRadius: 0,
-                        padding: '2px 6px', letterSpacing: '.02em',
+                        padding: '2px 6px',
                       }}>
                         {tag}
                       </span>
@@ -608,7 +608,7 @@ export default function BriefingTerminal() {
           <div className="mb-macro-item">
             <div className="mb-macro-label"><Tip text={t('BRIEFING_BTCDOM_TIP')}>{t('BRIEFING_BTCDOM_LABEL')}</Tip></div>
             <div className="mb-macro-val">{store.btcDom != null ? store.btcDom.toFixed(1) + '%' : <ReadingGap loading={!graceOver} />}</div>
-            <div className="mb-macro-sub" style={{ color: domTrend?.col ?? 'var(--txt3)' }}>{domTrend ? `${domTrend.txt} · ${domWindow}` : ''}</div>
+            <div className="mb-macro-sub" style={{ color: domTrend?.col ?? 'var(--txt3)' }}>{domTrend ? `${domTrend.txt}, ${domWindow}` : ''}</div>
           </div>
           )}
           {(store.dxy != null || !graceOver) && (
@@ -622,7 +622,7 @@ export default function BriefingTerminal() {
           {/* NEVER AN UNDATED FIGURE (PM 2026-11-19, #1651 L117): the ETF flow is shown only with the day it belongs to ("Latest: Nov 13" when the source lags), and goes to the AI read the same way. A figure whose date is unknown is left out, not shown as if it were today's. */}
           {etfFlow != null && etfDate != null && (
             <div className="mb-macro-item">
-              <div className="mb-macro-label"><Tip width={260} text={t('BRIEFING_ETF_TIP')}>{t('BRIEFING_ETF_LABEL')}</Tip>{etfDate ? ` · ${t('BRIEFING_ETF_LATEST', { date: fmtEtfDate(etfDate) })}` : ''}</div>
+              <div className="mb-macro-label"><Tip width={260} text={t('BRIEFING_ETF_TIP')}>{t('BRIEFING_ETF_LABEL')}</Tip>{etfDate ? `, ${t('BRIEFING_ETF_LATEST', { date: fmtEtfDate(etfDate) })}` : ''}</div>
               <div className="mb-macro-val" style={{ color: etfColor }}>
                 {signedUsd(etfFlow, 'M', 0)}
               </div>
@@ -644,7 +644,7 @@ export default function BriefingTerminal() {
           <div className="lbl" style={{ margin: 0 }}>{t('BRIEFING_YEN_WATCH_TITLE')}</div>
           {jpyStatus && (
             <span style={{
-              fontSize: 'var(--fs-caption)', fontWeight: 700, padding: '2px 9px', borderRadius: 0, letterSpacing: '.06em',
+              fontSize: 'var(--fs-caption)', fontWeight: 700, padding: '2px 9px', borderRadius: 0,
               color: jpyStatus.color, background: jpyStatus.bg, border: `0.5px solid ${jpyStatus.border}`,
             }}>{jpyStatus.label}</span>
           )}
@@ -661,7 +661,7 @@ export default function BriefingTerminal() {
         ) : (
           <>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 12 }}>
-              <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', letterSpacing: '.05em' }}>{t('BRIEFING_YEN_PAIR_LABEL')}</span>
+              <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('BRIEFING_YEN_PAIR_LABEL')}</span>
               <span style={{ fontSize: '1.75rem', fontWeight: 700, letterSpacing: '-0.5px', color: jpyStatus!.color }}>
                 {jpyUsd.toFixed(2)}
               </span>
@@ -850,7 +850,7 @@ export default function BriefingTerminal() {
               {t('BRIEFING_WHALE_PREFIX', { side: w.side })}
             </div>
             <div className="mb-event-name">
-              {w.symbol} · ${(w.usdValue / 1_000_000).toFixed(1)}M @ ${w.price.toLocaleString()}
+              {w.symbol}, ${(w.usdValue / 1_000_000).toFixed(1)}M @ ${w.price.toLocaleString()}
             </div>
             <div className="mb-event-time" style={{ color: 'var(--txt3)' }}>{tsAgo(w.ts, t)}</div>
           </div>

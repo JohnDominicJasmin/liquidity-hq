@@ -150,7 +150,7 @@ function SentimentBadge({ headline }: { headline: string }) {
       padding: '2px 7px', borderRadius: 20,
       background: cfg.bg, border: `0.5px solid ${cfg.border}`,
       fontSize: 'var(--fs-caption)', color: cfg.color, fontWeight: 700,
-      letterSpacing: '.02em', lineHeight: 1.6, whiteSpace: 'nowrap',
+      lineHeight: 1.6, whiteSpace: 'nowrap',
     }}>
       {cfg.label}
     </span>
@@ -169,7 +169,7 @@ function CoinBuzzBar({ mentions }: { mentions: { symbol: string; total: number; 
     }}>
       <span style={{
         fontSize: 'var(--fs-micro)', color: 'var(--txt3)', fontWeight: 600,
-        letterSpacing: '.05em', textTransform: 'uppercase', flexShrink: 0,
+        flexShrink: 0,
       }}>
         {t('NEWS_COIN_BUZZ_LABEL')}
       </span>
@@ -185,7 +185,7 @@ function CoinBuzzBar({ mentions }: { mentions: { symbol: string; total: number; 
             padding: '3px 8px', borderRadius: 20,
             background: withAlpha(col, '14'), border: `0.5px solid ${withAlpha(col, '44')}`,
             fontSize: 'var(--fs-caption)', color: col, fontWeight: 700,
-            letterSpacing: '.03em', whiteSpace: 'nowrap', flexShrink: 0,
+            whiteSpace: 'nowrap', flexShrink: 0,
           }}>
             {m.symbol}
             {/* Inherits the chip's own signal colour (#752). It was
@@ -275,7 +275,7 @@ function ImpactChip({ note, color }: { note: string; color: string }) {
       display: 'inline-flex', alignItems: 'center', gap: 4,
       padding: '2px 7px', borderRadius: 20,
       background: withAlpha(color, '18'), border: `0.5px solid ${withAlpha(color, '44')}`,
-      fontSize: 'var(--fs-caption)', color, fontWeight: 600, letterSpacing: '.02em',
+      fontSize: 'var(--fs-caption)', color, fontWeight: 600,
       lineHeight: 1.6, whiteSpace: 'nowrap',
       maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis',
     }}>
@@ -288,8 +288,8 @@ function ImpactChip({ note, color }: { note: string; color: string }) {
 function SourcePill({ source }: { source: string }) {
   return (
     <span style={{
-      fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: '.04em',
-      color: 'var(--txt2)', textTransform: 'uppercase',
+      fontSize: 'var(--fs-micro)', fontWeight: 700,
+      color: 'var(--txt2)',
     }}>{source}</span>
   );
 }
@@ -829,7 +829,7 @@ export default function NewsPage() {
                 </div>
                 <div style={{ overflowX: 'auto' }}>
                 {/* Column headers */}
-                <div className="ne-row" style={{ padding: '4px 8px', fontSize: 'var(--fs-caption)', color: 'var(--txt3)', fontWeight: 600, letterSpacing: '0.04em' }}>
+                <div className="ne-row" style={{ padding: '4px 8px', fontSize: 'var(--fs-caption)', color: 'var(--txt3)', fontWeight: 600 }}>
                   <span>{t('NEWS_EVENTS_COL_TIME')}</span><span>{t('NEWS_EVENTS_COL_EVENT')}</span><span className="ne-prev" style={{ textAlign: 'right' }}>{t('NEWS_EVENTS_COL_PREV')}</span><span style={{ textAlign: 'right' }}>{t('NEWS_EVENTS_COL_EST')}</span><span style={{ textAlign: 'right' }}>{t('NEWS_EVENTS_COL_ACTUAL')}</span><span className="ne-imp" style={{ textAlign: 'center' }}>{t('NEWS_EVENTS_COL_IMPACT')}</span>
                 </div>
                 {/* Rows */}
