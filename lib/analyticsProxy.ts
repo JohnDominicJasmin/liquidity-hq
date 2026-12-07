@@ -27,8 +27,10 @@ export function analyticsTarget(pathname: string, search: string, configuredHost
   return target;
 }
 
-export function analyticsHeaders(incoming: Headers): Headers {
+/** `host` names the analytics host, not ours: its edge can refuse or misroute a request addressed to another domain. */
+export function analyticsHeaders(incoming: Headers, targetHost: string): Headers {
   const headers = new Headers(incoming);
   for (const name of PRIVATE_HEADERS) headers.delete(name);
+  headers.set('host', targetHost);
   return headers;
 }

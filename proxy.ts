@@ -75,7 +75,8 @@ function route(request: NextRequest): NextResponse {
 function routeAnalytics(request: NextRequest): NextResponse | null {
   const url = new URL(request.url);
   if (!isAnalyticsPath(url.pathname)) return null;
-  return NextResponse.rewrite(analyticsTarget(url.pathname, url.search, process.env.NEXT_PUBLIC_POSTHOG_HOST), { request: { headers: analyticsHeaders(request.headers) } });
+  const target = analyticsTarget(url.pathname, url.search, process.env.NEXT_PUBLIC_POSTHOG_HOST);
+  return NextResponse.rewrite(target, { request: { headers: analyticsHeaders(request.headers, target.host) } });
 }
 
 /* Next's own trailing-slash redirect is switched off (next.config.ts skipTrailingSlashRedirect) because the analytics paths end in a
