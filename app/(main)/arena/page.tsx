@@ -2217,7 +2217,7 @@ function ArenaContent() {
   };
 
   return (
-    <div className="arena-term-wrap arena-hm">
+    <div className="arena-term-wrap">
 
       {/* ── PAGE HEADER ── */}
       {/* ONE ROW (owner, PM spec 2026-11-18): the title and the help link only. The "LIVE · web + X" badge (jargon, and true only for Deep reads) and the subtitle
