@@ -4472,6 +4472,8 @@ html[data-sess="1"] .usage-meter-host { min-height: 55px; }
 .feed-status-chip { display: inline-flex; align-items: center; gap: 4px; margin: 0 0 8px; padding: 3px 10px; border-radius: 999px;
   border: 0.5px solid var(--amber); background: linear-gradient(var(--amber-bg), var(--amber-bg)), var(--bg2); color: var(--txt);
   font-size: var(--fs-caption); }
+/* The idle sign-out notice sits in the page's flow and pushes content down, so it cannot cover anything. */
+.st-save-toast.idle-notice { position: static; transform: none; animation: none; width: auto; max-width: 100%; margin: 0 0 8px; box-shadow: none; }
 /* Error: red token, an icon as well as the colour, and real buttons - so it
    takes pointer events, unlike the passive states. */
 .st-save-toast.error    { background: rgba(248,113,113,0.12); border-color: rgba(248,113,113,0.45); color: var(--red); pointer-events: auto; }

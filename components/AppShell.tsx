@@ -196,6 +196,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                     <NewsTicker />
                     <main className="app-content">
                       <FeedStatusChip />
+                      <IdleSignOutNotice />
                       <TrialBanner />
                       <ProLockProvider key={pathname}><OnboardingGate>{children}</OnboardingGate></ProLockProvider>
                       <PlatformFooter />
@@ -206,7 +207,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                     <CookieConsent />
                     <SettingsSaveToast />
                     <OfflineNotice />
-                    <IdleSignOutNotice />
                   </GrokUsageProvider>
                 </OnboardingProvider>
               </NewsProvider>
