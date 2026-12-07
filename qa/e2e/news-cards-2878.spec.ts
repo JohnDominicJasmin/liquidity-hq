@@ -49,7 +49,8 @@ for (const [name, kinds] of Object.entries(SETS)) for (const width of [390, 1280
         const cards = Array.from(document.querySelectorAll<HTMLElement>('article.ncard-grid'));
         const box = cards.map((c) => c.getBoundingClientRect());
         const gaps = box.filter((b, i) => box.some((o, j) => j !== i && Math.abs(o.top - b.top) < 2 && o.height - b.height > 4)).length;
-        return { cards: cards.length, withPicture: cards.filter((c) => c.querySelector('.ncard-grid-img-wrap')).length, logoShown: Array.from(document.images).filter((i) => /reuters_logo/.test(i.src)).length, shorterThanRowMate: gaps, cls: (window as unknown as { __cls: number }).__cls, sideways: document.documentElement.scrollWidth - window.innerWidth };
+        const textOnly = box.filter((b, i) => { const img = cards[i].querySelector('img'); return (!img || img.offsetParent === null || img.naturalWidth === 0) && box.some((o, j) => j !== i && Math.abs(o.top - b.top) < 2 && o.height - b.height > 4); }).length;
+        return { textCardShorter: textOnly, cards: cards.length, withPicture: cards.filter((c) => c.querySelector('.ncard-grid-img-wrap')).length, logoShown: Array.from(document.images).filter((i) => /reuters_logo/.test(i.src)).length, shorterThanRowMate: gaps, cls: (window as unknown as { __cls: number }).__cls, sideways: document.documentElement.scrollWidth - window.innerWidth };
       });
       await page.screenshot({ path: `qa/.shots/news-${name}-${width}-${theme}.png` });
       console.log(`[NEWS] ${name} ${width} ${theme}: ${JSON.stringify({ ...found, cls: Number(found.cls.toFixed(3)), clsAtFirstCard: Number(before.toFixed(3)) })}`);
