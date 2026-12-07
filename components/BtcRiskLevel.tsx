@@ -110,7 +110,7 @@ export default function BtcRiskLevel() {
       {score != null && (
         <div style={{ marginBottom: 12 }}>
           <div style={{ height: 4, borderRadius: 99, background: 'rgba(255,255,255,0.06)', overflow: 'hidden' }}>
-            <div style={{ height: '100%', borderRadius: 99, width: score + '%', background: color }} />
+            <div style={{ height: '100%', borderRadius: 99, width: score + '%', background: color, transition: 'width .4s' }} />
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4 }}>
             <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--green-2)' }}>{t('BTC_RISK_LEVEL_BAR_LOW')}</span>

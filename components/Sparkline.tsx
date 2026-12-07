@@ -17,7 +17,7 @@ export default function Sparkline({ points, width = 44, height = 16 }: { points:
   }).join(' ');
 
   return (
-    <svg aria-hidden="true" width={width} height={height} viewBox={`0 0 ${width} ${height}`} style={{ flexShrink: 0, display: 'block' }}>
+    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} style={{ flexShrink: 0, display: 'block' }}>
       <polyline points={coords} fill="none" stroke={col} strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" opacity={0.9} />
     </svg>
   );

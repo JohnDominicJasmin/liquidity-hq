@@ -59,7 +59,7 @@ function ScoreBar({ value, label, weight }: { value: number; label: string; weig
         </span>
       </div>
       <div style={{ height: 4, background: 'rgba(255,255,255,0.07)', borderRadius: 2, overflow: 'hidden' }}>
-        <div style={{ height: '100%', width: `${value}%`, background: col, borderRadius: 2 }} />
+        <div style={{ height: '100%', width: `${value}%`, background: col, borderRadius: 2, transition: 'width 0.6s ease' }} />
       </div>
     </div>
   );

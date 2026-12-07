@@ -37,7 +37,7 @@ export default function UsageRings({ usage }: { usage: GrokUsageInfo }) {
           return (
             <div key={id} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
               <div style={{ position: 'relative', width: 56, height: 56 }}>
-                <svg aria-hidden="true" width="56" height="56" viewBox="0 0 56 56" style={{ display: 'block' }}>
+                <svg width="56" height="56" viewBox="0 0 56 56" style={{ display: 'block' }}>
                   <circle cx="28" cy="28" r={R} fill="none" stroke="var(--ring-track)" strokeWidth="4" />
                   <circle
                     cx="28" cy="28" r={R} fill="none"

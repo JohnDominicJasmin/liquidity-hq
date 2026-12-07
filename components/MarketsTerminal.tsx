@@ -1,5 +1,4 @@
 'use client';
-import FeedDownNotice from '@/components/FeedDownNotice';
 import { useState, useMemo, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useMarket, COINS, COIN_DEC, fmtPrice, computeCoinHealth } from '@/lib/marketStore';
@@ -275,7 +274,7 @@ export default function MarketsTerminal() {
               <SkeletonBar key={i} height={40} radius={0} style={{ opacity: 1 - i * 0.06 }} />
             ))}
           </div>
-        ) : feedDown ? <FeedDownNotice /> : pageRows.map(id => {
+        ) : feedDown ? null : pageRows.map(id => {
           const d      = store.coins[id];
           const dec    = COIN_DEC[id] ?? 2;
           /* AN UNKNOWN CHANGE IS NOT ZERO (#1651): `?? 0` drew a coin with no quote as a real +0.00%. Null stays null and the cell stays empty. */
@@ -365,7 +364,7 @@ export default function MarketsTerminal() {
               {/* Pressure bar */}
               <div className="mkt-col-pressure" style={{ paddingLeft: 16, paddingRight: 8 }}>
                 <div style={{ height: 3, background: 'rgba(255,255,255,0.06)', borderRadius: 0 }}>
-                  <div style={{ height: '100%', width: (tbp ?? 0) + '%', background: barCol, borderRadius: 0 }} />
+                  <div style={{ height: '100%', width: (tbp ?? 0) + '%', background: barCol, borderRadius: 0, transition: 'width 0.5s' }} />
                 </div>
                 <div className="mkt-mono" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 2 }}>
                   {tbp == null ? (store.scannerFeed.universe === 'pending' ? '…' : ' ') : t('MARKETS_BUY_PCT_SUFFIX', { pct: tbp })}

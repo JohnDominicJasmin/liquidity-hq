@@ -202,7 +202,6 @@ export default function AccumulationTracker() {
           {rows.map(r => (
             <div
               key={r.id}
-              className="trk-row"
               style={{
                 display: 'flex', alignItems: 'center', gap: 10, width: '100%',
                 padding: '7px 8px', borderRadius: 8, cursor: 'pointer',
@@ -215,7 +214,6 @@ export default function AccumulationTracker() {
             >
               <button
                 type="button"
-                className="trk-main"
                 onClick={() => selectCoin(r.id)}
                 style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 0, padding: 0, background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left', font: 'inherit', color: 'inherit' }}
               >
@@ -234,7 +232,7 @@ export default function AccumulationTracker() {
               <div style={{ width: 52, height: 3, borderRadius: 2, background: 'rgba(255,255,255,0.07)', flexShrink: 0 }}>
                 <div style={{ width: `${r.score}%`, height: '100%', borderRadius: 2, background: scoreCol(r.score) }} />
               </div>
-              <span className="trk-reasons" style={{ display: 'flex', gap: 4, flexWrap: 'wrap', flex: 1, minWidth: 0 }}>
+              <span style={{ display: 'flex', gap: 4, flexWrap: 'wrap', flex: 1, minWidth: 0 }}>
                 {r.reasons.slice(0, 4).map(reason => (
                   <span key={reason} style={{
                     fontSize: 'var(--fs-caption)', fontWeight: 600, color: 'var(--txt2)',
