@@ -204,6 +204,7 @@ export const PROD_READONLY_SPECS: ReadonlyArray<{ spec: string; needs: Needs; no
 /** Every other spec, and why it is kept off production. A spec must appear in exactly one
  *  of the two lists; the unit test enforces it. */
 export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
+  'qa-site-2e96': 'checks the qa site only',
   'qa-site-1207': 'checks the qa site only',
   'mail-link-rects': 'a measurement for qa; not part of the production sweep',
   'qa-2853-2854': 'signs in as a dev-project fixture; qa and staging only',
