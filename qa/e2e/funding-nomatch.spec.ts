@@ -1,0 +1,33 @@
+/* #2932 pictures (QA): the funding search with no match, then with btc. Before = production, after = this pull request's runner build. 1280 and 390, light. Signed out;
+ * typing filters in the browser only. */
+import { test, expect } from '@playwright/test';
+import { installPaidAiFence } from './_no-paid-ai';
+
+const PROD = 'https://liquidity-hq.com';
+test.describe.configure({ timeout: 300_000, retries: 0 });
+
+for (const width of [1280, 390] as const) for (const side of ['before', 'after'] as const) {
+  test(`funding search ${width} ${side}`, async ({ browser }) => {
+    const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 800 }, colorScheme: 'light', serviceWorkers: 'block', ...(side === 'before' ? { baseURL: PROD } : {}) });
+    await ctx.addInitScript(() => {
+      try { localStorage.setItem('theme', 'light'); localStorage.setItem('lhq_lang_v1', 'en'); localStorage.setItem('lhq_analytics_consent_v1', 'denied'); } catch { /* private */ }
+      const add = () => { const s = document.createElement('style'); s.textContent = '.feed-status-region{display:none !important}'; (document.head ?? document.documentElement).appendChild(s); };
+      if (document.head) add(); else document.addEventListener('DOMContentLoaded', add, { once: true });
+    });
+    await ctx.route(/\/(rest\/v1|auth\/v1|api)\//, async (route) => { if (['GET', 'HEAD', 'OPTIONS'].includes(route.request().method())) return route.fallback(); return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } }); });
+    const page = await ctx.newPage(); await installPaidAiFence(page);
+    try {
+      await page.goto('/funding', { waitUntil: 'domcontentloaded', timeout: 150_000 }); await page.waitForTimeout(12_000);
+      const box = page.locator('input.clipped-row-search').first();
+      await box.scrollIntoViewIfNeeded({ timeout: 30_000 });
+      for (const text of ['zzz', 'btc']) {
+        await box.fill(text); await page.waitForTimeout(1_500);
+        await box.scrollIntoViewIfNeeded().catch(() => {});
+        await page.screenshot({ path: `qa/.shots/funding-${text}-${width}-${side}.png` });
+        const line = await page.getByText(/no coins? match/i).count();
+        console.log(`[F] ${text} ${width} ${side}: "no match" line ${line}`);
+        if (side === 'after') expect.soft(line, `${text}: the line`).toBe(text === 'zzz' ? 1 : 0);
+      }
+    } finally { await ctx.close().catch(() => {}); }
+  });
+}
