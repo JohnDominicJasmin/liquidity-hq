@@ -12,10 +12,10 @@ test.skip(!AUTH_READY, AUTH_SKIP_REASON);
 test('G tables: a signed-in account cannot write the server tables; the public key reads only public ones', async () => {
   const token = await signIn(FIXTURES.bEmail, FIXTURES.bPassword);
   const call = async (method: string, path: string, bearer: string) => { const r = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, { method, headers: { apikey: SUPABASE_ANON, authorization: `Bearer ${bearer}`, prefer: 'return=representation' } }); return { status: r.status, text: (await r.text()).slice(0, 80) }; };
-  for (const [table, column] of [['lhq_dev_ai_call_log', 'created_at'], ['lhq_dev_alert_fires', 'fired_at'], ['lhq_dev_alert_grok_log', 'created_at'], ['lhq_dev_labels', 'updated_at'], ['lhq_dev_live_signals', 'signal_time']] as const) {
+  for (const [table, column] of [['lhq_dev_ai_call_log', 'created_at'], ['lhq_dev_alert_fires', 'fired_at'], ['lhq_dev_alert_grok_log', 'called_at'], ['lhq_dev_labels', 'updated_at'], ['lhq_dev_live_signals', 'signal_time']] as const) {
     const r = await call('DELETE', `${table}?${column}=eq.1900-01-01T00:00:00Z`, token);
     console.log(`[G] signed-in delete ${table}: ${r.status} ${r.text}`);
-    expect.soft(r.text, table).toContain('permission denied');
+    expect.soft(r.text, table).toContain('"42501"');
   }
   const control = await call('DELETE', 'lhq_dev_price_alerts?id=eq.-1', token);
   console.log(`[G] CONTROL signed-in delete on a table users do write: ${control.status} ${control.text}`);
