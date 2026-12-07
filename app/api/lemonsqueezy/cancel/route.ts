@@ -5,7 +5,6 @@ import { apiError } from '@/lib/apiError';
 import { cancelSubscription, isLsApiConfigured } from '@/lib/lemonsqueezyApi';
 import { fetchAuthUser } from '@/lib/authUser';
 import { bearerToken } from '@/lib/bearerToken';
-import { rateLimit } from '@/lib/rateLimit';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,7 +37,6 @@ async function getAuthedUserId(req: NextRequest): Promise<string | null> {
 export async function POST(req: NextRequest) {
   const userId = await getAuthedUserId(req);
   if (!userId) return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
-  if (!rateLimit(`ls-cancel:${userId}`, 5, 60_000)) return NextResponse.json({ ok: false, error: 'Too many requests' }, { status: 429 });
 
   // The feature is unavailable where the server has no LS API key (prod today).
   // 200 with a clear reason, not an error: the UI hides the button in this state,
