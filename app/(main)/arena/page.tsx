@@ -2963,7 +2963,7 @@ function ArenaContent() {
             <div className="av-head">
               <div className="av-head-eyebrow">
                 {t('ARENA_AI_READ_EYEBROW', { coin: selectedCoin.toUpperCase(), tf: result.tf })}
-                <span className="av-updated">{t('ARENA_UPDATED_FRESHNESS', { freshness })}</span>
+                <span className="av-updated">{t('ARENA_UPDATED_FRESHNESS', { freshness }).replace(/^▲ */, '')}</span>
               </div>
               <div className="av-head-row">
                 <div className="av-verdict">
