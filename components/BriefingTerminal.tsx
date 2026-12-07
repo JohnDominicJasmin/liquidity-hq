@@ -1,5 +1,6 @@
 'use client';
 import { useState, useEffect } from 'react';
+import { eventName } from '@/lib/eventName';
 import Link from 'next/link';
 import {
   useMarket, COINS, COIN_DEC, COIN_LABELS, fmtPrice, fmtChg,
@@ -812,7 +813,7 @@ export default function BriefingTerminal() {
               }}>
                 {isPast ? '✓ ' : ''}{e.type}
               </div>
-              <div className="mb-event-name">{e.name}</div>
+              <div className="mb-event-name">{eventName(e.name, t)}</div>
               <div className="mb-event-time" style={{
                 color: isPast ? 'var(--txt3)' : lh < 1 ? 'var(--red)' : lh < 6 ? 'var(--amber)' : 'var(--txt3)',
               }}>

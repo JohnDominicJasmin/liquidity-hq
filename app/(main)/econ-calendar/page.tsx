@@ -1,5 +1,6 @@
 'use client';
 import { useState, useEffect } from 'react';
+import { eventName } from '@/lib/eventName';
 import { useNow } from '@/lib/useNow';
 import LoadingState from '@/components/LoadingState';
 import { useLabels } from '@/lib/labels';
@@ -223,7 +224,7 @@ export default function EconCalendarPage() {
               <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase', color: ic.color, marginBottom: 3 }}>
                 {released ? t('ECON_CALENDAR_LATEST_RELEASE') : econImpactKey(next.impact) === 'HIGH' ? t('ECON_CALENDAR_NEXT_EVENT') : t('ECON_CALENDAR_NEXT_EVENT_ANY')}
               </div>
-              <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--txt)' }}>{next.name}</div>
+              <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--txt)' }}>{eventName(next.name, t)}</div>
               {/* The hero date is the most prominent claim on this page, so an
                   estimated one says so in words rather than only a tilde (#245). */}
               <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 2 }}>
@@ -404,7 +405,7 @@ export default function EconCalendarPage() {
                     {/* EVENT */}
                     <div>
                       <div style={{ fontSize: 'var(--fs-caption)', fontWeight: 600, color: 'var(--txt)', lineHeight: 1.3 }}>
-                        {e.name}
+                        {eventName(e.name, t)}
                       </div>
                     </div>
 
