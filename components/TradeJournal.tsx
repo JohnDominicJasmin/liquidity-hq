@@ -1519,7 +1519,6 @@ function Inner() {
                       <span style={{
                         position: 'absolute', top: 2, left: r.enabled ? 14 : 2,
                         width: 12, height: 12, borderRadius: '50%', background: '#fff',
-                        transition: 'left 0.15s',
                       }} />
                     </button>
                     <div style={{ flex: 1, minWidth: 0 }}>

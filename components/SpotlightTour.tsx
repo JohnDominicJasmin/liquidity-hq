@@ -385,7 +385,6 @@ export default function SpotlightTour({ onDone }: { onDone: () => void }) {
             height: '100%',
             width: `${((step + 1) / STEPS.length) * 100}%`,
             background: ACCENT,
-            transition: 'width 0.4s cubic-bezier(0.16,1,0.3,1)',
           }} />
         </div>
 

@@ -3131,7 +3131,7 @@ function ArenaContent() {
           style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 28, padding: 0, background: 'none', border: 'none', cursor: 'pointer', color: 'var(--txt2)', fontSize: 'var(--fs-caption)', fontFamily: 'inherit' }}
         >
           <span style={{ width: 28, height: 16, borderRadius: 8, position: 'relative', flexShrink: 0, background: antiChopEnabled ? 'var(--accent)' : 'var(--bdr2)', transition: 'background 0.2s' }}>
-            <span style={{ position: 'absolute', top: 2, left: antiChopEnabled ? 14 : 2, width: 12, height: 12, borderRadius: '50%', background: 'var(--on-accent)', transition: 'left 0.2s' }} />
+            <span style={{ position: 'absolute', top: 2, left: antiChopEnabled ? 14 : 2, width: 12, height: 12, borderRadius: '50%', background: 'var(--on-accent)' }} />
           </span>
           <span>{t('ARENA_ANTICHOP_LABEL')}</span>
         </button>

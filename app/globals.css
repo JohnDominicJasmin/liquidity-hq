@@ -9354,7 +9354,7 @@ main.app-content[data-chrome="none"] {
 /* ON: one 1px accent border and the tint. (It used to add an inset 1px ring too, which read as a thick gold border.) */
 [data-design="terminal"] .strat-ind-chip.on { border-color: var(--accent); background: var(--accent-bg); }
 [data-design="terminal"] .strat-ind-chip:focus-visible { outline: 2px solid var(--txt); outline-offset: 2px; }
-[data-design="terminal"] .strat-ind-chip:disabled { opacity: .5; pointer-events: none; color: var(--txt3); cursor: not-allowed; }
+[data-design="terminal"] .strat-ind-chip:disabled { opacity: .5; color: var(--txt3); cursor: not-allowed; }
 /* The check box: the non-colour cue. 14px, 1px border when off; accent fill + check when on. */
 [data-design="terminal"] .strat-ind-box {
   flex: none; width: 14px; height: 14px; box-sizing: border-box;
