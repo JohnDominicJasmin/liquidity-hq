@@ -5,7 +5,7 @@
 import { test } from '@playwright/test';
 import { collect } from './_nofail';
 
-const OUT_PAGES = ['/', '/about', '/faq', '/markets', '/dashboard', '/briefing', '/correlation', '/scanner', '/news', '/funding', '/liq', '/hours', '/upgrade', '/changelog', '/login', '/arena?coin=btc', '/arena?coin=hype'];
+const OUT_PAGES = ['/', '/about', '/faq', '/markets', '/dashboard', '/briefing', '/correlation', '/scanner', '/news', '/funding', '/liq', '/hours', '/upgrade', '/changelog', '/login', '/arena?coin=btc', '/arena?coin=hype', '/live-tracking'];
 for (const width of [390, 1280]) {
   for (const path of OUT_PAGES) {
     test(`NF-out ${path} ${width}`, async ({ browser }) => {

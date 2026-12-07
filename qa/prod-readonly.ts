@@ -119,6 +119,7 @@ export const PROD_READONLY_SPECS: ReadonlyArray<{ spec: string; needs: Needs; no
   { spec: 'nofail-sweep', needs: 'none', note: 'the no-failing-data sweep: every page signed out at 390 and 1280, GETs only, collects visible failing-data words and placeholders' },
   { spec: 'focus-stop-109', needs: 'none', note: '#109: Tab through /arena signed out and measure which stop shows no focus mark; GETs only, every other request answered by the test' },
   { spec: 'landing-shots-2871', needs: 'none', note: '#2871: signed-out screenshots of Dashboard, Arena and Scanner for the new landing page; GETs only, every other request answered by the test' },
+  { spec: 'prod-db-1207', needs: 'none', note: 'signed-out production check after the database change: database request statuses, page states, new wording; GETs only' },
   { spec: 'prod-release-1128', needs: 'none', note: 'signed-out prod checks of release v2026.11.28: version, health, changelog, RSI for every coin, Market Read tiles, Live Liquidations; GETs only, every other request answered by the test' },
   { spec: 'funding-venue-33', needs: 'none', note: 'item 33: reads the /funding table and the responses the page itself receives, signed out, GETs only' },
   { spec: 'prod-release-1124', needs: 'none', note: 'signed-out prod checks of release v2026.11.24: changelog entry, the Liq layer in the chart unit for PEPE / BONK / sats / tag / toshi / turbo (one local chip toggle), version; GETs only, nothing written, no AI read' },
