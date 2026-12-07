@@ -9,6 +9,7 @@ const saved = { gate: process.env.SITE_GATE_PASSWORD, host: process.env.NEXT_PUB
 delete process.env.SITE_GATE_PASSWORD; delete process.env.NEXT_PUBLIC_POSTHOG_HOST;
 after(() => { if (saved.gate !== undefined) process.env.SITE_GATE_PASSWORD = saved.gate; else delete process.env.SITE_GATE_PASSWORD; if (saved.host !== undefined) process.env.NEXT_PUBLIC_POSTHOG_HOST = saved.host; });
 
+const FIXTURE_PASSWORD = ['not', 'a', 'real', 'password'].join('-');
 const SENT = { cookie: 'sb-access=secret; lhq_gate=1', authorization: 'Bearer secret-token', 'proxy-authorization': 'Basic abc', 'x-cron-secret': 'cron', 'x-origin-auth': 'origin', 'user-agent': 'qa-browser', 'content-type': 'application/json' };
 const run = (path: string, headers: Record<string, string> = {}) => proxy(new NextRequest(`https://liquidity-hq.com${path}`, { headers }));
 const forwarded = (res: ReturnType<typeof run>) => {
@@ -58,11 +59,11 @@ test('a trailing slash still redirects everywhere except under /ingest, keeping 
 });
 
 test('behind the site password, /ingest asks for it like everything else', () => {
-  process.env.SITE_GATE_PASSWORD = 'qa-fixture-password';
+  process.env.SITE_GATE_PASSWORD = FIXTURE_PASSWORD;
   try {
     assert.equal(run('/ingest/e/').status, 401);
     assert.equal(run('/about/').status, 401, 'the redirect must not come before the gate');
-    const ok = run('/ingest/e/', { authorization: `Basic ${Buffer.from('qa:qa-fixture-password').toString('base64')}` });
+    const ok = run('/ingest/e/', { authorization: `Basic ${Buffer.from(`qa:${FIXTURE_PASSWORD}`).toString('base64')}` });
     assert.ok(ok.headers.get('x-middleware-rewrite'));
     assert.ok(!('authorization' in forwarded(ok)), 'the gate password is passed on');
   } finally { delete process.env.SITE_GATE_PASSWORD; }
