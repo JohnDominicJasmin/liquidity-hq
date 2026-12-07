@@ -52,6 +52,9 @@ export const BYBIT_WINDOW_MAX = 250;                   // under half of Bybit's 
 /* AND NO MORE THAN THIS IN ANY ONE SECOND. The 5-second budget alone let 250 requests leave almost at once, and Bybit answered the
    top-of-the-hour burst with its rate limit (retCode 10006 at :00, 2026-12-07). Callers batch their requests, so a wait stays short. */
 export const BYBIT_SECOND_MAX = 40;
+/* The per-second cap is for the running server (Next sets NEXT_RUNTIME there; the same rule as the start-up warm-ups in instrumentation.ts).
+   Many unit tests stop the clock and make far more than 40 calls, and would wait on it for ever: they hung the whole suite. */
+const serving = () => process.env.NEXT_RUNTIME === 'nodejs';
 /* The answers that are looked at (body read for the evidence), and the ones that OPEN the breaker. Only an answer that means "this IP is
    being rate-limited or banned" opens it: a 429, Binance's 418, or a 503 with Retry-After. A 403 (or 451) can also be an exchange's web
    firewall refusing ONE odd request - something a caller can provoke - and tripping on it would let anyone switch an exchange off for every
@@ -254,7 +257,7 @@ async function respectBudget(ex: Exchange, s: ExchangeState): Promise<void> {
       while (s.recent.length && t - s.recent[0] >= BYBIT_WINDOW_MS) s.recent.shift();
       /* `recent` is in time order, so the SECOND_MAX-th newest says when the last second has room again. */
       const nth = s.recent.length - BYBIT_SECOND_MAX;
-      const secondFull = nth >= 0 && t - s.recent[nth] < 1_000;
+      const secondFull = serving() && nth >= 0 && t - s.recent[nth] < 1_000;
       if (s.recent.length < BYBIT_WINDOW_MAX && !secondFull) { s.recent.push(t); return; }
       await sleep(secondFull ? 1_000 - (t - s.recent[nth]) + 5 : BYBIT_WINDOW_MS - (t - s.recent[0]) + 5);
     }
