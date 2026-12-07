@@ -6,8 +6,12 @@ import type { LabelKey } from '@/lib/labelKeys';
 type TFn = (key: LabelKey, vars?: Record<string, string | number>) => string;
 
 /* `t` is optional on purpose (#1185): called without it the English text comes back exactly as before; the pages pass their label function so ko / zh / ru / ar visitors read it in their language. */
+/** What lib/signInDeadline.ts reports when a sign-in call runs past its limit. Defined here because this is where it is worded. */
+export const SIGN_IN_TIMED_OUT = 'sign-in timed out';
+
 export function friendlyAuthError(message: string, t?: TFn): string {
   const L = (key: LabelKey, en: string) => (t ? t(key) : en);
+  if (message === SIGN_IN_TIMED_OUT) return L('AUTH_ERR_TIMED_OUT', 'Sign-in is taking too long. Check your connection, then try again.');
   /* GoTrue's raw "Email not confirmed" left a user with an expired confirmation link guessing; the sign-in screen now says what to do and offers a resend (isEmailNotConfirmed). */
   if (isEmailNotConfirmed(message)) return L('AUTH_ERR_EMAIL_NOT_CONFIRMED', 'Please confirm your email first. Check your inbox, or resend the confirmation email.');
   if (/banned/i.test(message)) {

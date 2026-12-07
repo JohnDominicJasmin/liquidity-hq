@@ -1214,6 +1214,7 @@
   "OFFLINE_PAGE_BODY": "Reconnect to resume live data feeds.",
   "FUNDING_PAGE_LOADING": "Loading funding rates…",
   "AUTH_ERR_EMAIL_NOT_CONFIRMED": "Please confirm your email first. Check your inbox, or resend the confirmation email.",
+  "AUTH_ERR_TIMED_OUT": "Sign-in is taking too long. Check your connection, then try again.",
   "AUTH_ERR_SUSPENDED": "This account has been suspended. Contact support if you believe this is a mistake.",
   "AUTH_ERR_SAME_PASSWORD": "That is already your current password.",
   "AUTH_ERR_PASSWORD_POLICY": "That password does not meet the requirements. Use at least 12 characters with an uppercase letter, a lowercase letter and a number.",
