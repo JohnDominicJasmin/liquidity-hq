@@ -582,7 +582,11 @@ export default function NewsPage() {
       </div>
 
       {/* ── Coin buzz summary ── */}
-      {tab !== 'events' && <CoinBuzzBar mentions={coinMentions} />}
+      {/* THE SPACE ABOVE AND OF THE FEED IS HELD WHILE IT LOADS (#2875 item 17): the buzz row and then the stories used to arrive and push the
+          feed and the text under it down (layout shift 0.6 to 0.7). The feed itself is held at a screen's height below (nfeed-held). */}
+      {tab !== 'events' && (!alertsLoaded && alerts.length === 0 && !alertsFailed
+        ? <div aria-hidden="true" style={{ height: 44 }} />
+        : <CoinBuzzBar mentions={coinMentions} />)}
 
       {/* ── Breaking ── */}
       {tab === 'breaking' && (
@@ -601,7 +605,8 @@ export default function NewsPage() {
 
       {/* ── For You ── */}
       {tab === 'foryou' && (
-        <div className="nfeed">
+        /* nfeed-held: at least a screen tall in every state, so the text under the feed never jumps into view when the feed settles short or empty. */
+        <div className="nfeed nfeed-held">
           {foryouFallback && (
             <div style={{
               padding: '8px 12px', borderRadius: 10, marginBottom: 8,
