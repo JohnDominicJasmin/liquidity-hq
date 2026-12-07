@@ -1,4 +1,5 @@
 'use client';
+import FeedDownNotice from '@/components/FeedDownNotice';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import {
@@ -592,6 +593,8 @@ export default function BriefingTerminal() {
 
       {/* ── Session Countdown ── */}
       <SessionCountdown />
+
+      <FeedDownNotice alsoEmpty={graceOver && !pricesLoaded && fng == null && store.btcDom == null && store.dxy == null && jpyUsd == null && !(etfFlow != null && etfDate != null)} />
 
       {/* ── Macro Pulse ── A reading that failed once the grace period is over is LEFT OUT, and a missing trend line is empty, never a dash (owner sweep 2026-11-18). */}
       <TPanel style={graceOver && fng == null && store.btcDom == null && store.dxy == null && !(etfFlow != null && etfDate != null) ? { display: 'none' } : undefined}>   {/* no reading at all: no empty card (audit B4) */}
