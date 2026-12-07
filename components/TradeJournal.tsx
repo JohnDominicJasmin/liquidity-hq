@@ -1,4 +1,5 @@
 'use client';
+import { useUserDraft } from '@/lib/userDraft';
 import { useState, useEffect, useMemo, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { COINS, CoinId } from '@/lib/marketStore';
@@ -411,7 +412,8 @@ function Inner() {
   const [tpPrice,   setTpPrice]   = useState(sp.get('tp') || '');
   const [posUSD,    setPosUSD]    = useState('');
   const [leverage,  setLeverage]  = useState(8);
-  const [notes,     setNotes]     = useState('');
+  const notesDraft = useUserDraft('journal-note', user?.id);
+  const notes = notesDraft.value;
 
   /* Auto risk_usd if coming from Position Sizer */
   const autoRiskUSD = useMemo(() => {
@@ -742,7 +744,7 @@ function Inner() {
       setSaveFailed(false);
       track.journalSaved('OPEN');
       await loadTrades();
-      setEntry(''); setStopLoss(''); setTpPrice(''); setPosUSD(''); setLeverage(8); setNotes('');
+      setEntry(''); setStopLoss(''); setTpPrice(''); setPosUSD(''); setLeverage(8); notesDraft.clear();
       setTab('history');
       router.replace('/journal');
     }
@@ -1095,7 +1097,7 @@ function Inner() {
               maxLength={TEXT_LIMITS.tradeNotes}
               placeholder={t('TRADE_JOURNAL_LOG_NOTES_PLACEHOLDER')}
               value={notes}
-              onChange={e => setNotes(e.target.value)}
+              onChange={e => notesDraft.type(e.target.value)}
             />
           </div>
 
