@@ -52,6 +52,14 @@ function saveCachedMap(locale: Locale, map: Record<string, string>) {
   try { localStorage.setItem(MAP_CACHE_PREFIX + locale, JSON.stringify(map)); } catch { /* ignore */ }
 }
 
+/** The request the page head already started for this language (components/RootDocument.tsx), handed over once. */
+function takeEarlyLabels(locale: Locale): Promise<Record<string, string>> | null {
+  const w = window as Window & { __lhqLabels?: { locale: string; reply: Promise<Record<string, string>> } };
+  const early = w.__lhqLabels;
+  delete w.__lhqLabels;
+  return early && early.locale === locale ? early.reply : null;
+}
+
 export default function LabelsProvider({
   children,
   localeFromPath = false,
@@ -86,8 +94,10 @@ export default function LabelsProvider({
     // while letting Cloudflare serve the response from an edge PoP. Keeping
     // no-store here would have opted this request out of that entirely, which
     // is the whole point of the change.
-    fetch(`/api/labels?locale=${encodeURIComponent(l)}`, { signal: deadlineSignal(20_000) })
-      .then(r => r.json())
+    const request = () => fetch(`/api/labels?locale=${encodeURIComponent(l)}`, { signal: deadlineSignal(20_000) }).then(r => r.json());
+    const early = takeEarlyLabels(l);
+    // An early request that failed is asked again here, so it can never leave the visitor worse off.
+    (early ? early.catch(request) : request())
       .then(data => {
         if (reqId.current !== id) return; // a newer locale switch has since started
 

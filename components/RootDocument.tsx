@@ -6,6 +6,7 @@ import AppShell from './AppShell';
 import StructuredData from './StructuredData';
 import { organizationGraph } from '@/lib/structuredData';
 import { SUPPORTED_LOCALES } from '@/lib/i18n/dictionaries';
+import { AVAILABLE_LOCALES } from '@/lib/locales';
 import { INACTIVITY_MS, LAST_ACTIVE_KEY } from '@/lib/authSession';
 
 /* THE ONE <html>/<body> FOR THE WHOLE APP, shared by both root layouts (#1740 item 2).
@@ -113,6 +114,10 @@ export default function RootDocument({ lang, children }: { lang: string; childre
         {/* THE CONSENT BAR IS PAINTED WITH THE PAGE (#2875 item 15): drawn only after the scripts had run, its text was the late largest paint on most slow phone pages. It is in the server HTML and hidden unless this marks that nobody has answered yet. A stored language other than English keeps the old behaviour (drawn once its words are in), so it does not re-wrap; the landing locales carry their own words. */}
         <script id="consent-hint" dangerouslySetInnerHTML={{ __html: `(function(){try{var ls=localStorage,c=ls.getItem('lhq_analytics_consent_v1');if(c==='granted'||c==='denied')return;var l=ls.getItem('lhq_lang_v1'),s=location.pathname.split('/')[1];if(!l||l==='en'||${JSON.stringify(SUPPORTED_LOCALES)}.indexOf(s)>=0)document.documentElement.setAttribute('data-consent','ask');}catch(e){}})();` }} />
         <script dangerouslySetInnerHTML={{ __html: `(function(){var q=window.__lhqEarly=[];function k(x){if(!window.__lhqEarlyDone&&q.length<10)q.push(x);}window.addEventListener('error',function(e){k(e&&(e.error||e.message));});window.addEventListener('unhandledrejection',function(e){k(e&&e.reason);});})();` }} />
+        {/* THE VISITOR'S WORDS ARE ASKED FOR AT ONCE (#1185). The label provider asks only after the scripts have loaded and run, so a first visit in
+            another language showed English for that whole wait plus the download. This starts the same request while the page is still being read;
+            components/LabelsProvider.tsx takes the reply over, so there is still one request. English visitors: nothing happens. */}
+        <script id="labels-early" dangerouslySetInnerHTML={{ __html: `(function(){try{var l=localStorage.getItem('lhq_lang_v1');if(${JSON.stringify(AVAILABLE_LOCALES.filter(x => x !== 'en'))}.indexOf(l)<0)return;var r=fetch('/api/labels?locale='+l,window.AbortSignal&&AbortSignal.timeout?{signal:AbortSignal.timeout(20000)}:undefined).then(function(x){return x.json()});r.catch(function(){});window.__lhqLabels={locale:l,reply:r};}catch(e){}})();` }} />
       </head>
       {/* No manual apple-touch-icon <link> here - app/apple-icon.png's file convention already
           generates the correct tag automatically. */}
