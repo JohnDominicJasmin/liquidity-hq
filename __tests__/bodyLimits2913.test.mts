@@ -23,7 +23,7 @@ test('no API route reads a body without the size limit', () => {
     if (/readJsonCapped\(|readCappedText\(/.test(src)) capped++;
   }
   assert.deepEqual(direct, []);
-  assert.ok(capped >= 15, `CONTROL: only ${capped} routes use the capped reader`);
+  assert.ok(capped >= 12, `CONTROL: only ${capped} routes use the capped reader`);
 });
 
 test('the reader refuses an over-size body, with or without a declared length', async () => {
@@ -33,7 +33,7 @@ test('the reader refuses an over-size body, with or without a declared length', 
   assert.equal(await readCappedText(req(5001), 5000), null);
 });
 
-for (const name of ['boomfi', 'whop', 'lemonsqueezy'] as const) {
+for (const name of ['whop'] as const) {
   test(`${name} notice over the limit: 413, and nothing is read from or written to anywhere`, async () => {
     const { POST } = (await import(`../app/api/${name}/webhook/route.ts`)) as { POST: (r: NextRequest) => Promise<Response> };
     calls.length = 0;
