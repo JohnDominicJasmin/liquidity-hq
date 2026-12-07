@@ -41,6 +41,8 @@ const RANGES: { key: TimeRange; labelKey: LabelKey; maxDist: number; hintKey: La
 
 /* The stored label is in capitals; shown in sentence case (#2875 Liq item 1). Scripts without case are unchanged. */
 const sentence = (s: string) => s.charAt(0) + s.slice(1).toLowerCase();
+/* These labels already say the direction in words, so their arrow goes here and only here (#2875 Liq item 3). */
+const wordsOnly = (s: string) => s.replace(/^[↑↓] */, '');
 
 function fmtP(price: number): string {
   if (price >= 10_000) return '$' + Math.round(price).toLocaleString('en-US');
@@ -182,7 +184,7 @@ export function RealClusters({ clusters, currentPrice, histOnly = null }: { clus
                   {c.label}
                 </div>
                 <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>
-                  {fmtDist(distUsd)} {isAbove ? t('LIQ_CLUSTERS_ABOVE') : t('LIQ_CLUSTERS_BELOW')}
+                  {fmtDist(distUsd)} {wordsOnly(isAbove ? t('LIQ_CLUSTERS_ABOVE') : t('LIQ_CLUSTERS_BELOW'))}
                 </div>
               </div>
               <div style={{ height: 10, borderRadius: 0, background: 'rgba(255,255,255,0.04)', overflow: 'hidden', display: 'flex' }}>
@@ -544,7 +546,7 @@ export default function LiqTerminal() {
 
           <div className="liq-card">
             <div className="liq-section-hdr liq-section-hdr-short" role="heading" aria-level={3}>
-              <span>{t('LIQ_HEATMAP_SHORT_HEADER')}</span>
+              <span>{wordsOnly(t('LIQ_HEATMAP_SHORT_HEADER'))}</span>
               {/* #1626 finding 9 (owner, 2026-10-22): these bands are MODELLED - computeBands() above builds them from a leverage table
                   and open interest, not from exchange data. The "LIVE" tag sits in the current-price bar between the two ladders, where
                   the price, the change and the OI really are live; this says where that stops. The owner chose labelling the ladder over
@@ -574,7 +576,7 @@ export default function LiqTerminal() {
             </div>
 
             <div className="liq-section-hdr liq-section-hdr-long" role="heading" aria-level={3}>
-              <span>{t('LIQ_HEATMAP_LONG_HEADER')}</span>
+              <span>{wordsOnly(t('LIQ_HEATMAP_LONG_HEADER'))}</span>
               <span className="liq-section-est">{t('LIQ_HEATMAP_ESTIMATED_TAG')}</span>
               <span className="liq-section-sub">{t('LIQ_HEATMAP_LONG_SUB', { range: t(rangeConf.labelKey) })}</span>
             </div>
