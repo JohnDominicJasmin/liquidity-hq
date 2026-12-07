@@ -9664,3 +9664,7 @@ html .fng-delta-pill {
 }
 /* the dot before the session name said nothing the name does not */
 html .session-pill-dot { display: none !important; }
+
+/* NEWS polish (#2875 PR 4): a text card fills its row; the tab count is plain text after the word. */
+.ncard-grid-text { align-self: stretch; }
+html .ntab-count { background: none; color: inherit; padding: 0; font-weight: 400; margin-inline-start: 4px; }

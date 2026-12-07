@@ -296,6 +296,14 @@ function SourcePill({ source }: { source: string }) {
 
 type AlertItem = ReturnType<typeof useNews>['alerts'][0];
 
+/* A PUBLISHER'S LOGO IS NOT A PHOTO (#2875 News item 1): the Reuters feed sends one logo file for every story. A story with no photo of
+   its own is a text card, known before it is drawn; a real photo that fails to load keeps its box, so nothing moves. */
+const isLogo = (url: string) => /\/logo\/|[_-]logo\.[a-z]+($|\?)/i.test(url);
+const usablePhoto = (a: AlertItem): string | null => (a.image && isSafeHttpUrl(a.image) && !isLogo(a.image) ? a.image : null);
+
+/* Category words arrive in capitals; shown in sentence case, names kept (#2875 News item 3). */
+const categoryWords = (tag: string) => tag.split(' ').map((w, i) => (['FED', 'OPEC', 'US', 'EU'].includes(w) ? w : i === 0 ? w.charAt(0) + w.slice(1).toLowerCase() : w.toLowerCase())).join(' ');
+
 /* ────────────────────────────────────────────────
    HERO CARD - first story, spans all 3 columns
 ──────────────────────────────────────────────── */
@@ -303,23 +311,18 @@ function HeroCard({ a }: { a: AlertItem }) {
   const { t } = useLabels();
   const cfg   = TYPE_CFG[a.type];
   const geo   = getGeoMeta(a.headline);
-  const label = geo ? geo.tag : t(cfg.labelKey);
+  const label = geo ? categoryWords(geo.tag) : t(cfg.labelKey);
+  const photo = usablePhoto(a);
   const title = decodeEntities(a.headline);
 
   return (
-    <article className="ncard-grid ncard-grid-hero">
-      {/* Same treatment as the grid card below (#398). The hero spans
-          `grid-column: 1 / -1`, so a missing image cannot leave a side gap -
-          but the destructive onError was NOT cosmetic here: a 404 deleted a
-          300px block after first paint, shifting the whole feed under the
-          largest card on the page. */}
-      <div className="ncard-grid-img-wrap">
-        {a.image && isSafeHttpUrl(a.image) && (
-          /* eslint-disable-next-line @next/next/no-img-element */
-          <img src={a.image} alt="" loading="lazy" className="ncard-grid-img"
-            onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }} />
-        )}
-      </div>
+    <article className={`ncard-grid ncard-grid-hero${photo ? '' : ' ncard-grid-text'}`}>
+      {photo && (
+        <div className="ncard-grid-img-wrap">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={photo} alt="" loading="lazy" className="ncard-grid-img" onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }} />
+        </div>
+      )}
       <div className="ncard-grid-body">
         <div className="ncard-grid-top">
           <div className="ncard-tags">
@@ -336,7 +339,7 @@ function HeroCard({ a }: { a: AlertItem }) {
         </h2>
         <div className="ncard-grid-actions">
           <button className="ncard-ask-btn" onClick={() => askGrok(a.headline, t)}>
-            <span className="ncard-ask-spark" aria-hidden>✦</span> {t('NEWS_ASK_AI_BUTTON')}
+            {t('NEWS_ASK_AI_BUTTON')}
           </button>
           {a.link && (
             <a className="ncard-open-btn" href={a.link} target="_blank" rel="noopener noreferrer">
@@ -358,33 +361,18 @@ function NewsCard({ a, hero = false }: { a: AlertItem & { geo?: { tag: string; n
 
   const cfg    = TYPE_CFG[a.type];
   const geo    = getGeoMeta(a.headline);
-  const label  = geo ? geo.tag : t(cfg.labelKey);
-  const hasImg = !!a.image;
+  const label  = geo ? categoryWords(geo.tag) : t(cfg.labelKey);
+  const photo  = usablePhoto(a);
   const title  = decodeEntities(a.headline);
 
   return (
-    <article className="ncard-grid">
-      {/* EVERY card gets this block, image or not (#398).
-          The grid rows size to their tallest card and `align-items: start`
-          stops the short ones stretching, so a text-only card left a 172px
-          hole beside its neighbours. A flat tile is deliberately not a stock
-          icon - the same generic image repeated down a feed reads as broken,
-          where an empty tile reads as designed. */}
-      <div className="ncard-grid-img-wrap">
-        {hasImg && isSafeHttpUrl(a.image) && (
-          /* eslint-disable-next-line @next/next/no-img-element */
-          <img src={a.image} alt="" className="ncard-grid-img"
-            onError={e => {
-              /* Hide the broken image and fall back to the tile UNDERNEATH it,
-                 rather than removing the wrapper. Deleting it turned a card
-                 into a text card after first paint, which produced the same
-                 gap the owner reported plus a layout shift as the row
-                 reflowed - and it happened to cards whose `image` URL was
-                 present, so it looked unrelated to the missing-image case. */
-              (e.target as HTMLImageElement).style.display = 'none';
-            }} />
-        )}
-      </div>
+    <article className={`ncard-grid${photo ? '' : ' ncard-grid-text'}`}>
+      {photo && (
+        <div className="ncard-grid-img-wrap">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={photo} alt="" className="ncard-grid-img" onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }} />
+        </div>
+      )}
       <div className="ncard-grid-body">
         <div className="ncard-grid-top">
           <div className="ncard-tags">
@@ -401,7 +389,7 @@ function NewsCard({ a, hero = false }: { a: AlertItem & { geo?: { tag: string; n
         </h3>
         <div className="ncard-grid-actions">
           <button className="ncard-ask-btn" onClick={() => askGrok(a.headline, t)}>
-            <span className="ncard-ask-spark" aria-hidden>✦</span> {t('NEWS_ASK_AI_BUTTON')}
+            {t('NEWS_ASK_AI_BUTTON')}
           </button>
           {a.link && (
             <a className="ncard-open-btn" href={a.link} target="_blank" rel="noopener noreferrer">
@@ -663,12 +651,7 @@ export default function NewsPage() {
             const isBuy = w.side === 'BUY';
             const col   = isBuy ? 'var(--green)' : 'var(--red)';
             return (
-              <article key={w.id} className="ncard-grid">
-                {/* Whale alerts share the .nfeed grid with article cards, so
-                    without this block they were ~172px shorter and left the
-                    same hole the owner reported (#398). They have no image by
-                    nature - the tile is the point, not a fallback. */}
-                <div className="ncard-grid-img-wrap" />
+              <article key={w.id} className="ncard-grid ncard-grid-text">
                 <div className="ncard-grid-body">
                   <div className="ncard-grid-top">
                     <span className="ncard-type-badge" style={{ color: col }}>
@@ -691,7 +674,7 @@ export default function NewsPage() {
                       window.dispatchEvent(new CustomEvent('grok-chat', {
                         detail: { coin: w.symbol.toLowerCase() as 'btc' | 'eth', prompt: t('NEWS_WHALE_ASK_PROMPT', { action: isBuy ? t('NEWS_WHALE_BOUGHT') : t('NEWS_WHALE_SOLD'), usd: fmtUSD(w.usdValue), symbol: w.symbol, price: w.price.toLocaleString() }), prefillOnly: true },
                       }))
-                    }><span className="ncard-ask-spark" aria-hidden>✦</span> {t('NEWS_ASK_AI_BUTTON')}</button>
+                    }>{t('NEWS_ASK_AI_BUTTON')}</button>
                   </div>
                 </div>
               </article>
@@ -703,13 +686,11 @@ export default function NewsPage() {
 
           {/* Extra geo events */}
           {extraGeo.map((g, i) => (
-            <article key={i} className="ncard-grid">
-              {/* Same as the whale cards above - siblings in the same grid. */}
-              <div className="ncard-grid-img-wrap" />
+            <article key={i} className="ncard-grid ncard-grid-text">
               <div className="ncard-grid-body">
                 <div className="ncard-grid-top">
                   <div className="ncard-tags">
-                    <span className="ncard-type-badge" style={{ color: 'var(--accent)' }}>{g.tag}</span>
+                    <span className="ncard-type-badge" style={{ color: 'var(--accent)' }}>{categoryWords(g.tag)}</span>
                     <SourcePill source={g.source} />
                   </div>
                   <span className="ncard-meta">{g.timeStr}</span>
@@ -717,7 +698,7 @@ export default function NewsPage() {
                 <h3 className="ncard-grid-headline">{decodeEntities(g.headline)}</h3>
                 <div className="ncard-grid-actions">
                   <ImpactChip note={g.note} color="var(--accent)" />
-                  <button className="ncard-ask-btn" onClick={() => askGrok(g.headline, t)}><span className="ncard-ask-spark" aria-hidden>✦</span> {t('NEWS_ASK_AI_BUTTON')}</button>
+                  <button className="ncard-ask-btn" onClick={() => askGrok(g.headline, t)}>{t('NEWS_ASK_AI_BUTTON')}</button>
                 </div>
               </div>
             </article>
