@@ -15,6 +15,8 @@ const root = process.cwd();
 const EN = JSON.parse(readFileSync(path.join(root, 'lib/labelDefaults.en.json'), 'utf8'));
 const cfg = JSON.parse(readFileSync(path.join(root, 'lib/labelCriticalRoutes.json'), 'utf8'));
 const TARGET = path.join(root, 'lib/labelDefaults.critical.json');
+/* Everything the small file does not hold (#2902 item 1): the browser fetches this and joins the two, so no wording is sent twice. */
+const REST = path.join(root, 'lib/labelDefaults.rest.json');
 const keys = new Set(Object.keys(EN));
 
 const entries = [...cfg.extraEntries];
@@ -62,12 +64,18 @@ const out = {};
 for (const k of Object.keys(EN)) if (used.has(k)) out[k] = EN[k];   // the English snapshot's own order: a stable diff
 const text = JSON.stringify(out, null, 2) + '\n';
 const count = Object.keys(out).length;
+const rest = {};
+for (const k of Object.keys(EN)) if (!used.has(k)) rest[k] = EN[k];
+const restText = JSON.stringify(rest, null, 2) + '\n';
 
 if (process.argv.includes('--check')) {
   const have = existsSync(TARGET) ? readFileSync(TARGET, 'utf8') : '';
   if (have.replace(/\r\n/g, '\n') !== text) { console.error(`lib/labelDefaults.critical.json is out of date (the scan finds ${count} keys). Run: npm run labels:critical`); process.exit(1); }
+  const haveRest = existsSync(REST) ? readFileSync(REST, 'utf8') : '';
+  if (haveRest.replace(/\r\n/g, '\n') !== restText) { console.error('lib/labelDefaults.rest.json is out of date. Run: npm run labels:critical'); process.exit(1); }
   console.log(`critical labels up to date: ${count} keys, ${seen.size} files scanned`);
 } else {
   writeFileSync(TARGET, text);
+  writeFileSync(REST, restText);
   console.log(`wrote ${count} of ${keys.size} keys to lib/labelDefaults.critical.json (${seen.size} files scanned, ${prefixes.size} key prefixes)`);
 }
