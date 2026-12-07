@@ -893,3 +893,42 @@ much work was left.
    silently. Severity (high / medium / low) is set by PM and changed only by the owner.
 8. **Before telling the owner "done", "finished" or "N left", PM runs the count and quotes its
    total.** If the count was not run in that turn, the sentence is not said.
+
+## 29. THE UI AVOID LIST (SET 2026-12-07)
+
+> *"Avoid this, part of UI improvements."* (owner, 2026-12-07)
+
+Every new screen, every redesign and every UI fix avoids all of these. Where an existing screen uses one,
+it goes when that screen is next touched; the landing page goes first (owner item 112).
+
+- Tags and pills
+- Excessive italicised words
+- Instrument Serif
+- Negative letter-spacing (tight kerning)
+- Over-the-top detailed UI
+- Overusing dividers
+- Many shades and opacities of one colour
+- Containers with borders as the default card
+- Overly detailed diagrams
+- Verbose or redundant text
+- Code-style breadcrumbs
+- Section numbering
+- Eyebrows (a small label above a heading)
+- Dithering
+- ASCII images
+- Squircles
+- Excessive monospace fonts
+- ALL-CAPS subtitles
+- Gradient backgrounds
+- Periods at the end of titles
+
+Numbers and prices may still use a tabular face so columns line up. Everything else on this list is
+not a matter of taste to re-argue: if a design needs one of these, ask the owner first.
+
+## The 10 UI states every screen handles (SET 2026-12-07)
+
+Empty, loading, error, no internet, slow network, no search results, permission denied, session
+expired, form validation, success. Each screen says what is happening in plain words: what the empty
+screen means, a wait that shows progress (never a frozen spinner), what went wrong and how to fix it,
+a way back from a denied page, work saved before a session ends, the mistake flagged where it is made,
+and after a success, what to do next. Audit: owner item 116.
