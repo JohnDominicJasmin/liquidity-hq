@@ -31,7 +31,7 @@ for (const who of ['out', 'pro'] as const) for (const width of [390, 768, 1280] 
       const measure = () => page.evaluate(() => ({ sideways: document.documentElement.scrollWidth - window.innerWidth, chart: !!document.querySelector('.klc-canvas canvas'), height: document.documentElement.scrollHeight, off: Array.from(document.querySelectorAll<HTMLElement>('.arena-hm button, .arena-hm a, .arena-hm select')).filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.right > window.innerWidth + 1 || r.left < -1) && !e.closest('[class*="scroll"]'); }).slice(0, 3).map((e) => (e.innerText || e.getAttribute('aria-label') || e.tagName).slice(0, 30)) }));
       const closed = await measure();
       await page.screenshot({ path: `qa/.shots/ar-${who}-${width}-${theme}.png`, fullPage: true });
-      const more = page.getByRole('button', { name: /more details/i }).first();
+      const more = page.getByTestId('arena-more-details').locator('summary').first(); /* a details/summary, not a button */
       let opened: unknown = 'no More details button';
       if (await more.isVisible().catch(() => false)) {
         await more.click(); await page.waitForTimeout(2_500);
