@@ -181,7 +181,7 @@ function analyze(
     score, label, type, duration,
     durationMin: duration * 15,
     nearLevel,
-    detail: parts.join(', ') || 'Low absorption activity',
+    detail: parts.join(' · ') || 'Low absorption activity',
     mtfConfirmed,
   };
 }
@@ -205,7 +205,7 @@ function absPart(p: string, t: (k: LabelKey, v?: Record<string, string | number>
   if (p === 'Low absorption activity') return t('ABSORPTION_DETAIL_LOW');
   return p;
 }
-function absText(s: string, t: (k: LabelKey, v?: Record<string, string | number>) => string): string { return s.split(' · ').map(p => absPart(p, t)).join(', '); }
+function absText(s: string, t: (k: LabelKey, v?: Record<string, string | number>) => string): string { return s.split(' · ').map(p => absPart(p, t)).join(' · '); }
 
 export default function AbsorptionDetector({ coin, onData }: Props) {
   const { t } = useLabels();
