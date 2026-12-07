@@ -297,7 +297,8 @@ function SourcePill({ source }: { source: string }) {
 type AlertItem = ReturnType<typeof useNews>['alerts'][0];
 
 /* A PUBLISHER'S LOGO IS NOT A PHOTO (owner item #124): the Reuters feed sends one logo file for every story, which repeated down the
-   page. A story with no photo of its own, or one that fails to load, is a plain text card. */
+   page. A story with no photo of its own is a plain text card, known before it is drawn. A photo that then fails to load keeps its box:
+   removing it after first paint moved the page under the reader (#398). */
 const isLogo = (url: string) => /\/logo\/|[_-]logo\.[a-z]+($|\?)/i.test(url);
 function usablePhoto(a: AlertItem): string | null {
   return a.image && isSafeHttpUrl(a.image) && !isLogo(a.image) ? a.image : null;
@@ -312,8 +313,7 @@ function HeroCard({ a }: { a: AlertItem }) {
   const geo   = getGeoMeta(a.headline);
   const label = geo ? geo.tag : t(cfg.labelKey);
   const title = decodeEntities(a.headline);
-  const [broken, setBroken] = useState(false);
-  const photo = broken ? null : usablePhoto(a);
+  const photo = usablePhoto(a);
 
   return (
     <article className={`ncard-grid ncard-grid-hero${photo ? '' : ' ncard-grid-text'}`}>
@@ -321,7 +321,7 @@ function HeroCard({ a }: { a: AlertItem }) {
       {photo && (
         <div className="ncard-grid-img-wrap">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={photo} alt="" loading="lazy" className="ncard-grid-img" onError={() => setBroken(true)} />
+          <img src={photo} alt="" loading="lazy" className="ncard-grid-img" onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }} />
         </div>
       )}
       <div className="ncard-grid-body">
@@ -358,9 +358,8 @@ function HeroCard({ a }: { a: AlertItem }) {
 ──────────────────────────────────────────────── */
 function NewsCard({ a, hero = false }: { a: AlertItem & { geo?: { tag: string; note: string } | null }; hero?: boolean }) {
   const { t } = useLabels();
-  const [broken, setBroken] = useState(false);
   if (hero) return <HeroCard a={a} />;
-  const photo = broken ? null : usablePhoto(a);
+  const photo = usablePhoto(a);
 
   const cfg    = TYPE_CFG[a.type];
   const geo    = getGeoMeta(a.headline);
@@ -373,7 +372,7 @@ function NewsCard({ a, hero = false }: { a: AlertItem & { geo?: { tag: string; n
       {photo && (
         <div className="ncard-grid-img-wrap">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={photo} alt="" className="ncard-grid-img" onError={() => setBroken(true)} />
+          <img src={photo} alt="" className="ncard-grid-img" onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }} />
         </div>
       )}
       <div className="ncard-grid-body">
