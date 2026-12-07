@@ -166,7 +166,7 @@ function Step5Visual() {
           </div>
         </div>
 
-        <svg width="100%" viewBox="0 0 264 96" style={{ display: 'block', overflow: 'visible' }}>
+        <svg aria-hidden="true" width="100%" viewBox="0 0 264 96" style={{ display: 'block', overflow: 'visible' }}>
           {/* Subtle grid */}
           {[22, 44, 66].map(y => (
             <line key={y} x1="0" y1={y} x2="264" y2={y} stroke={GRID} strokeWidth="0.5" />
