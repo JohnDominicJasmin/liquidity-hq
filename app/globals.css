@@ -9664,3 +9664,7 @@ html .fng-delta-pill {
 }
 /* the dot before the session name said nothing the name does not */
 html .session-pill-dot { display: none !important; }
+
+/* MARKETS polish (#2875 PR 8): the grade key spaced instead of dot-joined. */
+html .csb2-grade-legend { display: flex; flex-wrap: wrap; gap: 2px 14px; }
+html .csb2-grade-legend > span { white-space: nowrap; }
