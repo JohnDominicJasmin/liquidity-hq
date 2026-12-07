@@ -31,7 +31,7 @@ import { coinBadgeColor } from '@/lib/coinBadge';
 import { withAlpha } from '@/lib/color';
 import { healthGradeA11y, healthChipStyle } from '@/lib/healthGradeA11y';
 import Sparkline24h from '@/components/Sparkline24h';
-import CoinIcon from '@/components/CoinIcon';
+import { MemoCoinIcon as CoinIcon } from '@/components/CoinIcon';
 import { SkeletonBar } from '@/components/Skeleton';
 import { useGraceElapsed } from '@/lib/useGrace';
 import { useLabels } from '@/lib/labels';

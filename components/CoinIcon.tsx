@@ -18,7 +18,7 @@ import { COIN_ICON_IDS } from '@/lib/coinIconSet';
  * rail marks round, so this is not "squares everywhere". */
 /* decorative: the icon sits next to the coin's own name (e.g. inside a button
    labelled "BTC"), so alt="" keeps the accessible name from reading "btc BTC". */
-function CoinIcon({ coin, size = 22, color, bg, square = false, decorative = false }: { coin: CoinId; size?: number; color?: string; bg?: string; square?: boolean; decorative?: boolean }) {
+export default function CoinIcon({ coin, size = 22, color, bg, square = false, decorative = false }: { coin: CoinId; size?: number; color?: string; bg?: string; square?: boolean; decorative?: boolean }) {
   /* #703: a CLASS, not just the inline radius. The inline value cannot win -
      terminal's shells carry blanket `.<page>-root * { border-radius: 0
      !important }` rules, and no inline declaration beats !important. Removing
@@ -72,5 +72,6 @@ function CoinIcon({ coin, size = 22, color, bg, square = false, decorative = fal
   );
 }
 
-/* Memoised (#2902 item 10): the lists redraw on every price tick, and an icon changes only when its own props do. All are plain values. */
-export default memo(CoinIcon);
+/* For the Dashboard and Markets lists, which redraw on every price tick (#2902 item 10): this one redraws only when its own props, all plain
+   values, change. The default export is unchanged for every other page. */
+export const MemoCoinIcon = memo(CoinIcon);
