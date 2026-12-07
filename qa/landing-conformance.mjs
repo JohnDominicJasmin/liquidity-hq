@@ -111,8 +111,8 @@ const DESKTOP = () => {
   }
   const c6 = riskBlock ? [...riskBlock.children].filter(vis).length : -1;
 
-  /* C7 — pricing: 2 plans, $0 and $25 */
-  /* Price strings are embedded in CTA copy ("Get Pro - $25/mo"), not standalone
+  /* C7 — pricing: 2 plans, $0 and $49 (the monthly price, shown before any toggle) */
+  /* Price strings are embedded in CTA copy ("Get Pro - $49/mo"), not standalone
      nodes, so an anchored ^\$\d+$ match found nothing. Extract instead. */
   /* Scope by CONTENT, not class. `[class*="lp-plan"]` matched nothing in the
      terminal build, and the `|| document` fallback then silently widened to
@@ -124,7 +124,7 @@ const DESKTOP = () => {
      the section carrying BOTH prices, never to `document`. */
   const planRoot = document.querySelector('#pricing')
     || [...document.querySelectorAll('section')].filter(vis)
-         .find(s => /\$0\b/.test(s.textContent || '') && /\$25\b/.test(s.textContent || ''))
+         .find(s => /\$0\b/.test(s.textContent || '') && /\$49\b/.test(s.textContent || ''))
     || document;
   const prices = [...new Set((planRoot.textContent || '').match(/\$\d+/g) || [])];
   const c7 = { prices };
@@ -341,7 +341,7 @@ for (const theme of THEMES) {
   console.log(V(d.c4 === d.c3.count, `C4  each card outermost is <a> — ${d.c4}/${d.c3.count}`));
   console.log(V(d.c5 === 4, `C5  4 footer columns — ${d.c5}`));
   console.log(V(d.c6 === 6, `C6  6 risk items — ${d.c6}`));
-  console.log(V(d.c7.prices.length === 2 && d.c7.prices.includes('$0') && d.c7.prices.includes('$25'), `C7  2 plans $0/$25 — ${d.c7.prices.join(' ')}`));
+  console.log(V(d.c7.prices.length === 2 && d.c7.prices.includes('$0') && d.c7.prices.includes('$49'), `C7  2 plans $0/$49— ${d.c7.prices.join(' ')}`));
   console.log(V(d.c8.found.length === 4, `C8  hero stats 50/35/Grok/Live — found ${d.c8.found.join(' ')}`));
   console.log(V(d.c9.length === 2, `C9  2 hero CTAs — ${d.c9.join(' ')}`));
   console.log(V(d.c10 === 0, `C10 no beams/hero-glow — ${d.c10}`));
