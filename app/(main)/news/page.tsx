@@ -582,7 +582,11 @@ export default function NewsPage() {
       </div>
 
       {/* ── Coin buzz summary ── */}
-      {tab !== 'events' && <CoinBuzzBar mentions={coinMentions} />}
+      {/* THE SPACE ABOVE AND OF THE FEED IS HELD WHILE IT LOADS (#2875 item 17): the buzz row and then the stories used to arrive and push the
+          feed and the text under it down (layout shift 0.6 to 0.7). */}
+      {tab !== 'events' && (!alertsLoaded && alerts.length === 0 && !alertsFailed
+        ? <div aria-hidden="true" style={{ height: 44 }} />
+        : <CoinBuzzBar mentions={coinMentions} />)}
 
       {/* ── Breaking ── */}
       {tab === 'breaking' && (
@@ -613,7 +617,9 @@ export default function NewsPage() {
           )}
 
           {!alertsLoaded && alerts.length === 0 && !alertsFailed && (
-            <LoadingState message={t('NEWS_LOADING_FEEDS')} />
+            <div style={{ gridColumn: '1 / -1', minHeight: '100svh' }}>
+              <LoadingState message={t('NEWS_LOADING_FEEDS')} />
+            </div>
           )}
           {/* A failed read ends the wait with the same line the other tabs show (OWNER-RULES 21), never a loader for ever. */}
           {!alertsLoaded && alerts.length === 0 && alertsFailed && (
