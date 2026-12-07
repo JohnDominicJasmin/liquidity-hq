@@ -125,6 +125,7 @@ export const PROD_READONLY_SPECS: ReadonlyArray<{ spec: string; needs: Needs; no
   { spec: 'cwv-desktop-115', needs: 'none', note: '#115: page speed of every sitemap page, signed out, GETs only' },
   { spec: 'cwv-nopill-mobile-115', needs: 'none', note: '#115: layout shift pass, signed out, GETs only' },
   { spec: 'cwv-nopill-desktop-115', needs: 'none', note: '#115: layout shift pass, signed out, GETs only' },
+  { spec: 'ui-states-116', needs: 'none', note: '#116: loading, error, empty, offline and slow states of every screen, signed out; nothing reaches a write route' },
   { spec: 'prod-release-1128', needs: 'none', note: 'signed-out prod checks of release v2026.11.28: version, health, changelog, RSI for every coin, Market Read tiles, Live Liquidations; GETs only, every other request answered by the test' },
   { spec: 'funding-venue-33', needs: 'none', note: 'item 33: reads the /funding table and the responses the page itself receives, signed out, GETs only' },
   { spec: 'prod-release-1124', needs: 'none', note: 'signed-out prod checks of release v2026.11.24: changelog entry, the Liq layer in the chart unit for PEPE / BONK / sats / tag / toshi / turbo (one local chip toggle), version; GETs only, nothing written, no AI read' },
