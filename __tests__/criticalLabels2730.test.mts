@@ -10,7 +10,7 @@
  * WHAT THIS CANNOT PROVE: any of the browser behaviour, which is the sweep: hydration with the table delayed, no raw key at 390 / 1280 light and dark in en / ko / zh / ru, no change after the idle load, CLS, and the app routes with the chunk blocked. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import * as nodeModule from 'node:module';
 import { isCriticalLabelRoute } from '../lib/labelCriticalRoutes.ts';
@@ -58,12 +58,13 @@ test('C5. the provider: lazy rule, whole table awaited only on the other side, l
 
 /* a whole-table chunk that FAILS: the real lib/labelsFull.ts is run with the two chunk imports replaced by counters (the English table rejects, the critical subset resolves), `setTimeout` made instant, and a stand-in window / sessionStorage / location.reload */
 function loaderWith(opts: { failEn: number; storage: 'ok' | 'blocked'; windowDefined: boolean; flag?: boolean }) {
-  const lsrc = stripTypeScriptTypes(read('lib/labelsFull.ts')).replace(/import\('\.\/labelDefaults\.en\.json'\)/g, '__importEn()').replace(/import\('\.\/labelDefaults\.critical\.json'\)/g, '__importCrit()').replace(/export function/g, 'function');
+  const lsrc = stripTypeScriptTypes(read('lib/labelsFull.ts')).replace(/import\('\.\/labelDefaults\.rest\.json'\)/g, '__importEn()').replace(/import\('\.\/labelDefaults\.critical\.json'\)/g, '__importCrit()').replace(/export function/g, 'function');
   const calls = { en: 0, crit: 0, reload: 0 }; const store = new Map<string, string>(); if (opts.flag) store.set('lhq_labels_chunk_reload_v1', '1');
   const sessionStorage = { getItem: (k: string) => { if (opts.storage === 'blocked') throw new Error('blocked'); return store.get(k) ?? null; }, setItem: (k: string, v: string) => { if (opts.storage === 'blocked') throw new Error('blocked'); store.set(k, v); }, removeItem: (k: string) => { if (opts.storage === 'blocked') throw new Error('blocked'); store.delete(k); } };
   const window = opts.windowDefined ? { location: { reload: () => { calls.reload++; } } } : undefined;
-  const EN = { A: 'a-en', B: 'b-en' }; const CRIT = { A: 'a-crit' };
-  const __importEn = async () => { calls.en++; if (calls.en <= opts.failEn) throw new Error('chunk load failed'); return { default: EN }; }; const __importCrit = async () => { calls.crit++; return { default: CRIT }; };
+  /* #2919: the browser joins the small file (already on the page) and the rest; `calls.en` counts downloads of the rest. */
+  const CRIT = { A: 'a-crit' }; const REST = { B: 'b-en' }; const EN = { ...CRIT, ...REST };
+  const __importEn = async () => { calls.en++; if (calls.en <= opts.failEn) throw new Error('chunk load failed'); return { default: REST }; }; const __importCrit = async () => { calls.crit++; return { default: CRIT }; };
   const mod = new Function('__importEn', '__importCrit', 'sessionStorage', 'window', 'setTimeout', `${lsrc}\nreturn { loadFullEnglish, fullEnglishIfLoaded };`)(__importEn, __importCrit, sessionStorage, window, (f: () => void) => { f(); return 0; }) as { loadFullEnglish: () => Promise<Record<string, string>>; fullEnglishIfLoaded: () => Record<string, string> | null };
   return { ...mod, calls, store, EN, CRIT };
 }
@@ -78,12 +79,39 @@ test('C6a. the loader source: one cached promise that is never reset, three atte
 test('C6b. behaviour: a chunk that always fails costs 3 attempts per page, one reload per tab session, then the subset for good', async () => {
   const a = loaderWith({ failEn: 99, storage: 'ok', windowDefined: true }); const first = a.loadFullEnglish(); for (let i = 0; i < 50; i++) assert.equal(a.loadFullEnglish(), first, 'a later call must return the SAME promise'); await tick(); await tick();
   assert.equal(a.calls.en, 3, `${a.calls.en} attempts on the first page load`); assert.equal(a.calls.reload, 1, 'the page must reload exactly once'); assert.equal(await settled(first), false, 'the promise must stay pending while the page reloads (no subset flash)'); assert.equal(a.fullEnglishIfLoaded(), null);
-  const b = loaderWith({ failEn: 99, storage: 'ok', windowDefined: true, flag: true }); const p2 = b.loadFullEnglish(); for (let i = 0; i < 50; i++) b.loadFullEnglish(); const got = await Promise.race([p2, new Promise<never>((_r, rej) => setTimeout(() => rej(new Error('the promise never settled after the reload (the page would stay on its loading state)')), 2000))]); assert.deepEqual(got, b.CRIT, 'after the reload the page settles to the critical subset'); assert.equal(b.calls.en, 3, `${b.calls.en} attempts after the reload (the 72-request bug made this grow with every render)`); assert.equal(b.calls.crit, 1); assert.equal(b.calls.reload, 0, 'a second reload would be a loop'); assert.deepEqual(b.fullEnglishIfLoaded(), b.CRIT);
+  const b = loaderWith({ failEn: 99, storage: 'ok', windowDefined: true, flag: true }); const p2 = b.loadFullEnglish(); for (let i = 0; i < 50; i++) b.loadFullEnglish(); const got = await Promise.race([p2, new Promise<never>((_r, rej) => setTimeout(() => rej(new Error('the promise never settled after the reload (the page would stay on its loading state)')), 2000))]); assert.deepEqual(got, b.CRIT, 'after the reload the page settles to the critical subset'); assert.equal(b.calls.en, 3, `${b.calls.en} attempts after the reload (the 72-request bug made this grow with every render)`); assert.equal(b.calls.reload, 0, 'a second reload would be a loop'); assert.deepEqual(b.fullEnglishIfLoaded(), b.CRIT);
 });
 
 test('C6c. behaviour: one failure then success needs no reload and clears the guard; blocked storage and the server never reload', async () => {
   const c = loaderWith({ failEn: 1, storage: 'ok', windowDefined: true, flag: true }); const v = await within(c.loadFullEnglish()); assert.deepEqual(v, c.EN); assert.equal(c.calls.en, 2); assert.equal(c.calls.reload, 0); assert.equal(c.store.has('lhq_labels_chunk_reload_v1'), false, 'a successful load must clear the reload guard');
   const d = loaderWith({ failEn: 99, storage: 'blocked', windowDefined: true }); assert.deepEqual(await within(d.loadFullEnglish()), d.CRIT); assert.equal(d.calls.reload, 0, 'blocked storage must not reload (no way to stop a loop)');
   const e = loaderWith({ failEn: 99, storage: 'ok', windowDefined: false }); assert.deepEqual(await within(e.loadFullEnglish()), e.CRIT); assert.equal(e.calls.reload, 0);
-  const f = loaderWith({ failEn: 0, storage: 'ok', windowDefined: true }); assert.deepEqual(await within(f.loadFullEnglish()), f.EN); assert.equal(f.calls.en, 1); assert.equal(f.fullEnglishIfLoaded(), f.EN);
+  const f = loaderWith({ failEn: 0, storage: 'ok', windowDefined: true }); assert.deepEqual(await within(f.loadFullEnglish()), f.EN); assert.equal(f.calls.en, 1); assert.deepEqual(f.fullEnglishIfLoaded(), f.EN);
+});
+
+test('C7. #2919: the small file and the rest are the English table exactly, with no key in both', () => {
+  const rest = JSON.parse(read('lib/labelDefaults.rest.json')) as Record<string, string>;
+  const both = Object.keys(rest).filter((k) => k in CRIT); assert.deepEqual(both.slice(0, 5), [], `${both.length} keys are in both files`);
+  assert.deepEqual({ ...CRIT, ...rest }, EN);
+});
+
+test('C8. #2919: nothing that runs in the browser imports the whole English table', () => {
+  const root = new URL('..', import.meta.url);
+  const files = ['app', 'components', 'lib'].flatMap((d) => (readdirSync(new URL(`${d}/`, root), { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f)).map((f) => `${d}/${f.replace(/\\/g, '/')}`));
+  const resolve = (from: string, spec: string) => {
+    if (!spec.startsWith('@/') && !spec.startsWith('.')) return null;
+    const base = spec.startsWith('@/') ? spec.slice(2) : new URL(spec, new URL(from, root)).href.slice(root.href.length);
+    return [base, `${base}.ts`, `${base}.tsx`, `${base}/index.ts`, `${base}/index.tsx`].find((c) => /\.(tsx?|json)$/.test(c) && existsSync(new URL(c, root))) ?? null;
+  };
+  const queue = files.filter((f) => /^\s*['"]use client['"]/.test(strip(read(f)))); const seen = new Set(queue); const bad: string[] = [];
+  assert.ok(queue.length >= 100, `CONTROL: only ${queue.length} browser entry files`);
+  while (queue.length) {
+    const f = queue.shift()!;
+    for (const m of strip(read(f)).matchAll(/(?:^|\n)\s*(?:import|export)\s+(?!type\b)(?:[^'";]*?\sfrom\s+)?['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\)/g)) {
+      const to = resolve(f, m[1] ?? m[2]); if (!to) continue;
+      if (to === 'lib/labelDefaults.en.json') bad.push(f); else if (/\.tsx?$/.test(to) && !seen.has(to)) { seen.add(to); queue.push(to); }
+    }
+  }
+  assert.ok(seen.has('lib/labelsFull.ts'), 'CONTROL: the walk never reached the label loader');
+  assert.deepEqual(bad, []);
 });
