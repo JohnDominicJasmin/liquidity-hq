@@ -22,7 +22,7 @@ const CFG = JSON.parse(read('lib/labelCriticalRoutes.json')) as { routes: string
 const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 
 test('C1. the critical table is a strict subset of the English table, same values', () => {
-  const keys = Object.keys(CRIT); assert.ok(keys.length >= 1000 && keys.length <= 1400, `${keys.length} keys`); assert.ok(keys.length < Object.keys(EN).length * 0.5, 'the subset is more than half the table: the saving is gone');
+  const keys = Object.keys(CRIT); assert.ok(keys.length >= 700 && keys.length <= 1100, `${keys.length} keys`); assert.ok(keys.length < Object.keys(EN).length * 0.5, 'the subset is more than half the table: the saving is gone');
   const bad = keys.filter((k) => !(k in EN) || EN[k] !== CRIT[k]); assert.deepEqual(bad.slice(0, 5), [], `${bad.length} keys missing from or different in the English table`); assert.equal(new Set(keys).size, keys.length);
   console.log(`[C1] ${keys.length} of ${Object.keys(EN).length} keys`);
 });
@@ -34,18 +34,18 @@ test('C2. the generator agrees with the file (--check)', () => {
 
 test('C3. the route rule, run on a table', () => {
   for (const r of CFG.routes) assert.equal(isCriticalLabelRoute(r), true, `${r} should paint from the subset`);
-  for (const r of ['/about/', '/faq/', '/ko', '/zh', '/ru', '/ko/']) assert.equal(isCriticalLabelRoute(r), true, `${r}`);
-  for (const r of ['/dashboard', '/arena', '/markets', '/settings', '/upgrade', '/liq', '/funding', '/scanner', '/news', '/journal', '/ko/nope', '/ko/dashboard', '/nope', '/about/team', '/arena/x']) assert.equal(isCriticalLabelRoute(r), false, `${r} must wait for the whole table`);
+  for (const r of ['/login/', '/ko', '/zh', '/ru', '/ko/']) assert.equal(isCriticalLabelRoute(r), true, `${r}`);
+  for (const r of ['/about', '/about/', '/faq', '/terms', '/privacy', '/help', '/dashboard', '/arena', '/markets', '/settings', '/upgrade', '/liq', '/funding', '/scanner', '/news', '/journal', '/ko/nope', '/ko/dashboard', '/nope', '/about/team', '/arena/x']) assert.equal(isCriticalLabelRoute(r), false, `${r} must wait for the whole table`);
   assert.equal(isCriticalLabelRoute(null), false); assert.equal(isCriticalLabelRoute(undefined), false); assert.equal(isCriticalLabelRoute(''), false);
   for (const r of CFG.routes) { const dir = r === '/' ? 'app/(main)' : `app/(main)${r}`; const has = ['page.tsx', 'layout.tsx'].some((f) => existsSync(new URL(`../${dir}/${f}`, import.meta.url))) || existsSync(new URL(`../app/(auth)${r}/page.tsx`, import.meta.url)) || existsSync(new URL(`../app/(intl)${r}/page.tsx`, import.meta.url)); if (!has) console.log(`[C3] no page file under app/(main) for ${r} (the generator skips it)`); }
   for (const e of CFG.extraEntries) assert.ok(existsSync(new URL(`../${e}`, import.meta.url)), `extra entry ${e} does not exist`);
 });
 
 test('C4. keys written directly in the listed pages and the shell are in the subset', () => {
-  const files = [...CFG.extraEntries.filter((e) => /layout\.tsx$/.test(e)), ...CFG.routes.flatMap((r) => { const d = r === '/' ? 'app/(main)' : `app/(main)${r}`; return ['page.tsx', 'layout.tsx'].map((f) => `${d}/${f}`); })].filter((f) => existsSync(new URL(`../${f}`, import.meta.url)));
+  const files = [...CFG.extraEntries.filter((e) => /layout\.tsx$/.test(e)), ...CFG.routes.flatMap((r) => { const d = r === '/' ? 'app/(main)' : `app/(main)${r}`; return ['page.tsx', 'layout.tsx'].map((f) => `${d}/${f}`).concat(`app/(auth)${r}/page.tsx`); })].filter((f) => existsSync(new URL(`../${f}`, import.meta.url)));
   assert.ok(files.length >= 10, 'CONTROL: only ' + files.length + ' files found'); const missing: string[] = []; let seen = 0;
   for (const f of files) for (const m of strip(read(f)).matchAll(/['"`]([A-Z][A-Z0-9_]{5,})['"`]/g)) if (m[1] in EN) { seen++; if (!(m[1] in CRIT)) missing.push(`${f}: ${m[1]}`); }
-  console.log(`[C4] ${files.length} files, ${seen} direct key literals`); assert.ok(seen >= 100, 'CONTROL: ' + seen + ' literals seen'); assert.deepEqual(missing.slice(0, 8), [], `${missing.length} keys written in a public page are not in the subset (they would paint raw)`);
+  console.log(`[C4] ${files.length} files, ${seen} direct key literals`); assert.ok(seen >= 50, 'CONTROL: ' + seen + ' literals seen'); assert.deepEqual(missing.slice(0, 8), [], `${missing.length} keys written in a public page are not in the subset (they would paint raw)`);
 });
 
 test('C5. the provider: lazy rule, whole table awaited only on the other side, locale layer over the base, empty-payload guard', () => {
