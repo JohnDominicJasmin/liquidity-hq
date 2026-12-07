@@ -84,7 +84,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'Rate limit exceeded' }, { status: 429 });
   }
   // Nothing about the caller is logged: no address, no account id.
-  console.log(`[cmc] type=${req.nextUrl.searchParams.get('type')}`);
+  console.log(`[cmc] type=${String(req.nextUrl.searchParams.get('type')).replace(/[^a-z0-9_-]/gi, '').slice(0, 20)}`);
 
   if (!CMC_KEY) {
     return NextResponse.json({ error: 'CMC_API_KEY not configured' }, { status: 500 });
