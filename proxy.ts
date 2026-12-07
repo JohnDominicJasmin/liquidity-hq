@@ -31,6 +31,7 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { analyticsHeaders, analyticsTarget, isAnalyticsPath } from '@/lib/analyticsProxy';
+import { getClientIp, rateLimit } from '@/lib/rateLimit';
 import { SITE_GATE_COOKIE, SITE_GATE_COOKIE_MAX_AGE_S, SITE_GATE_REALM, SITE_GATE_ROBOTS_TAG, SITE_GATE_ROBOTS_TXT, siteGateBasicOk, siteGateCookieValue, siteGateDecision } from '@/lib/siteGate';
 
 /** Exact paths only. A future /backtest/results should be a deliberate decision,
@@ -38,9 +39,21 @@ import { SITE_GATE_COOKIE, SITE_GATE_COOKIE_MAX_AGE_S, SITE_GATE_REALM, SITE_GAT
  *  `isChromeless` and the (now removed) market-data exemption in AppShell. */
 const BLOCKED = new Set(['/backtest', '/live-tracking']);
 
+/* A CEILING FOR EVERY API ADDRESS (#2903 item 3). Routes keep their own, tighter limits; this one only means no /api/ address is without
+   a limit. It sits well above the highest of those (market klines, 1200 a minute), so ordinary use never reaches it. Counted in the memory
+   of this one server process: a restart resets it, and a second instance would count separately. */
+const API_PER_MINUTE_PER_IP = 3000;
+function routeFlood(request: NextRequest): NextResponse | null {
+  if (!new URL(request.url).pathname.startsWith('/api/')) return null;
+  if (rateLimit(`api:${getClientIp(request)}`, API_PER_MINUTE_PER_IP, 60_000)) return null;
+  return NextResponse.json({ error: 'Too many requests' }, { status: 429, headers: { 'Retry-After': '60' } });
+}
+
 /* THE TEAM-ONLY GATE (lib/siteGate.ts; owner ask 2026-11-19): when SITE_GATE_PASSWORD is set (dev, qa and staging, never production) every page and API needs HTTP Basic auth, every response carries
    `X-Robots-Tag: noindex, nofollow`, and /robots.txt says "disallow all". With the variable unset or empty this function behaves exactly as before: the gate code below is never reached. */
 export function proxy(request: NextRequest) {
+  const flood = routeFlood(request);
+  if (flood) return flood;
   const gatePassword = process.env.SITE_GATE_PASSWORD;
   if (gatePassword) {
     const decision = siteGateDecision(
