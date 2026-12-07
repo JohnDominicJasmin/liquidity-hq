@@ -68,7 +68,7 @@ export default function LiqHeatmap({ levels, currentPrice }: Props) {
           {fmtK(l.price)}
         </span>
         <div style={{ flex: 1, height: 8, borderRadius: 3, background: 'var(--bg2)', overflow: 'hidden' }}>
-          <div style={{ width: `${barW}%`, height: '100%', background: color, borderRadius: 3, transition: 'width 0.3s' }} />
+          <div style={{ width: `${barW}%`, height: '100%', background: color, borderRadius: 3 }} />
         </div>
         <span style={{ fontSize: 'var(--fs-caption)', color, fontWeight: 700, minWidth: 36, flexShrink: 0 }}>
           {fmtAmt(l.amount)}

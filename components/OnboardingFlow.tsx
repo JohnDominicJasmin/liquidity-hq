@@ -72,7 +72,7 @@ const STEP_COPY: { headlineKeys: [LabelKey, LabelKey]; descKey: LabelKey }[] = [
 /* ── Reusable check glyph for selection indicators ── */
 function CheckGlyph() {
   return (
-    <svg width="10" height="8" viewBox="0 0 10 8" fill="none">
+    <svg aria-hidden="true" width="10" height="8" viewBox="0 0 10 8" fill="none">
       <path d="M1 4L3.5 6.5L9 1" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
@@ -175,7 +175,7 @@ function CountrySelect({ value, onChange }: { value: string; onChange: (v: strin
                   <span style={{ fontSize: '1.125rem', lineHeight: 1, flexShrink: 0 }}>{c.flag}</span>
                   <span style={{ flex: 1 }}>{label(c)}</span>
                   {isActive && (
-                    <svg width="12" height="10" viewBox="0 0 12 10" fill="none" style={{ flexShrink: 0 }}>
+                    <svg aria-hidden="true" width="12" height="10" viewBox="0 0 12 10" fill="none" style={{ flexShrink: 0 }}>
                       <path d="M1 5L4.5 8.5L11 1" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
                     </svg>
                   )}
