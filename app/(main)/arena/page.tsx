@@ -1,4 +1,5 @@
 ﻿'use client';
+import { useUserDraft } from '@/lib/userDraft';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { useState, useEffect, useMemo, useRef, useCallback, useDeferredValue, Suspense } from 'react';
 import Link from 'next/link';
@@ -689,9 +690,12 @@ function ArenaContent() {
 
   /* ── Price alert mini-form ── */
   const [alertFormOpen, setAlertFormOpen] = useState(false);
-  const [alertPrice,    setAlertPrice]    = useState('');
+  /* Kept in this browser until sent, per account and per coin (lib/userDraft.ts, #2875 item 12). */
+  const alertPriceDraft = useUserDraft(`alert-price-${selectedCoin}`, user?.id);
+  const alertPrice = alertPriceDraft.value;
   const [alertDir,      setAlertDir]      = useState<'above' | 'below'>('above');
-  const [alertLabel,    setAlertLabel]    = useState('');
+  const alertLabelDraft = useUserDraft('alert-note', user?.id);
+  const alertLabel = alertLabelDraft.value;
   const [alertSaving,   setAlertSaving]   = useState(false);
   const [alertSuccess,  setAlertSuccess]  = useState(false);
   const [alertError,    setAlertError]    = useState('');
@@ -714,9 +718,9 @@ function ArenaContent() {
       return;
     }
     const price = store.coins[selectedCoin]?.price;
-    setAlertPrice(price ? String(price) : '');
+    alertPriceDraft.set(alertPriceDraft.stored() || (price ? String(price) : '')); // an unsent price comes back before the live one
     setAlertDir('above');
-    setAlertLabel('');
+    alertLabelDraft.set(alertLabelDraft.stored());
     setAlertSuccess(false);
     setAlertFormOpen(true);
   }
@@ -751,7 +755,8 @@ function ArenaContent() {
       window.dispatchEvent(new CustomEvent('onboarding:done', { detail: 'priceAlert' }));
       track.alertCreated(selectedCoin, alertDir);
       setAlertSuccess(true);
-      setAlertLabel('');
+      alertPriceDraft.clear();
+      alertLabelDraft.clear();
       setTimeout(() => { setAlertFormOpen(false); setAlertSuccess(false); }, 1500);
     } catch {
       // #1309 item 21: a fetch that REJECTS (offline, DNS, a dropped connection) skipped every branch above
@@ -2791,7 +2796,7 @@ function ArenaContent() {
                   <input
                     type="number"
                     value={alertPrice}
-                    onChange={e => setAlertPrice(e.target.value)}
+                    onChange={e => alertPriceDraft.type(e.target.value)}
                     placeholder={t('ARENA_ALERT_PRICE_PLACEHOLDER')}
                     style={{ flex: 1, minWidth: 0, padding: '7px 0', fontSize: 'var(--fs-body)', fontFamily: 'var(--font-mono), monospace', border: 'none', background: 'transparent', color: 'var(--txt)' }}
                   />
@@ -2813,7 +2818,7 @@ function ArenaContent() {
                 <input
                   type="text"
                   value={alertLabel}
-                  onChange={e => setAlertLabel(e.target.value)}
+                  onChange={e => alertLabelDraft.type(e.target.value)}
                   placeholder={t('ARENA_ALERT_LABEL_PLACEHOLDER')}
                   style={{ width: '100%', padding: '9px 12px', fontSize: 'var(--fs-label)', borderRadius: 10, border: '0.5px solid var(--bdr)', background: 'var(--bg1)', color: 'var(--txt)' }}
                 />
