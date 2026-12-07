@@ -22,12 +22,18 @@ export default function CookieConsent() {
     return key === 'CONSENT_ARIA_LABEL' ? words.aria : key === 'CONSENT_BODY' ? words.body : key === 'CONSENT_PRIVACY_LINK' ? words.privacy : key === 'CONSENT_DECLINE' ? words.decline : words.accept;
   };
   const [show, setShow] = useState(false);
+  /* Until mounted this is the server's copy of the bar (CSS hides it unless RootDocument's consent-hint says to ask). `painted` remembers
+     that it is already on screen, so it is kept there instead of being removed while the labels load and drawn again later. */
+  const [mounted, setMounted] = useState(false);
+  const [painted, setPainted] = useState(false);
   const barRef = useRef<HTMLDivElement>(null);
 
   // Read after mount, never during render: localStorage does not exist on the
   // server, so reading it during render would desync SSR from hydration.
   useEffect(() => {
     if (readConsent() === 'unknown') setShow(true);
+    setPainted(document.documentElement.getAttribute('data-consent') === 'ask');
+    setMounted(true);
     // Marks "consent state is now known", regardless of the answer. The Ask AI
     // FAB waits for this before it paints - see body.consent-pending in
     // globals.css. Without it the FAB rendered immediately, then this banner
@@ -51,7 +57,7 @@ export default function CookieConsent() {
   /* THE BAR WAITS FOR ITS WORDS (arena layout shift, #1263). Its text comes from the label table; shown on the English defaults first, it re-wrapped when the real labels arrived, its height changed by
      18 px, and because it is a large fixed element that move scored 0.18 on its own (QA run 43647909628, a first-time visitor on a phone). Held until the labels have loaded (they resolve on failure too),
      the bar is drawn once at its final size. A landing locale carries its own words and never waits. */
-  const visible = show && (!labelsLoading || !!words);
+  const visible = show && (!labelsLoading || !!words || painted);
   useEffect(() => {
     document.body.classList.toggle('consent-open', visible);
     const root = document.documentElement;
@@ -80,7 +86,7 @@ export default function CookieConsent() {
     };
   }, [visible]);
 
-  if (!visible) return null;
+  if (mounted && !visible) return null;
 
   const choose = (state: 'granted' | 'denied') => {
     writeConsent(state);
@@ -88,7 +94,7 @@ export default function CookieConsent() {
   };
 
   return (
-    <div ref={barRef} className="consent-bar" role="region" aria-label={t('CONSENT_ARIA_LABEL')}>
+    <div ref={barRef} className={mounted ? 'consent-bar' : 'consent-bar consent-early'} role="region" aria-label={t('CONSENT_ARIA_LABEL')}>
       <p className="consent-text">
         {t('CONSENT_BODY')}{' '}
         <Link href="/privacy" className="consent-link">{t('CONSENT_PRIVACY_LINK')}</Link>
