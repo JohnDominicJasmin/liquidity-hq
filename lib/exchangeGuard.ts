@@ -323,6 +323,30 @@ async function onRefusal(ex: Exchange, s: ExchangeState, r: Response): Promise<v
   void report(ex, false, detail, `[${ex}] ${detail}. Body: ${body || '(empty)'}`);
 }
 
+/* BYBIT ALSO SAYS "SLOW DOWN" INSIDE A 200: `{"retCode":10006|10018, ...}`. The status check above never saw it, so nothing backed off and
+   every caller kept asking. Only the start of a copy of the answer is read; the caller's own body is untouched. */
+const BYBIT_LIMIT_IN_200 = /^\s*\{\s*"retCode"\s*:\s*100(06|18)\b/;
+async function bybitSaysSlowDown(r: Response): Promise<boolean> {
+  try {
+    const reader = r.clone().body?.getReader();
+    if (!reader) return false;
+    const { value } = await reader.read();
+    void reader.cancel().catch(() => {});
+    return !!value && BYBIT_LIMIT_IN_200.test(new TextDecoder().decode(value.slice(0, 64)));
+  } catch { return false; }
+}
+
+/* A short stop, like a 429 that names its wait: Bybit counts over a few seconds. No strike, no escalation and nothing saved, because this
+   is a busy moment rather than a ban. Reported as healthy-with-a-note: nothing would later clear a failing row. */
+function pauseBriefly(ex: Exchange, s: ExchangeState): void {
+  const now = Date.now();
+  const alreadyOpen = now < s.openUntil;
+  s.openUntil = Math.max(s.openUntil, now + RETRY_AFTER_FLOOR_MS);
+  if (alreadyOpen) return;
+  s.trips++;
+  void report(ex, true, `rate limit inside a 200; ${ex} calls paused for ${RETRY_AFTER_FLOOR_MS / 1000} s`);
+}
+
 /* THE COOLDOWN MESSAGE HAS NO TIMESTAMP (P1, GlitchTip over its free limit): a message that carried the cool-down end time was a different issue every time, so one cool-down
    became hundreds of events. The end time is in _exchangeGuardStats and the api_health row; the error says only what happened, so repeats group into one issue. */
 /** fetch() for an exchange URL, behind the shared breaker, concurrency cap and budget above. Same arguments and Response as fetch; throws
@@ -352,6 +376,7 @@ export async function exchangeFetch(input: string | URL, init: RequestInit = {})
       if (Number.isFinite(w) && w > 0) { s.weight = w; s.weightMinute = minuteOf(Date.now()); }
     }
     if (LOOKED_AT.has(r.status)) await onRefusal(ex, s, r);
+    else if (ex === 'bybit' && r.ok && await bybitSaysSlowDown(r)) pauseBriefly(ex, s);
     else if (r.ok && s.lastTrip && Date.now() >= s.openUntil && s.strikes > 0 && Date.now() - s.lastTripAt >= STRIKE_MEMORY_MS) {
       s.strikes = 0;
       void report(ex, true, 'calls answered normally for an hour after the last stop');
