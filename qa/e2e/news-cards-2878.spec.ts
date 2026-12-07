@@ -8,7 +8,9 @@ test.describe.configure({ timeout: 180_000, retries: 0 });
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkaPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 type Kind = 'ok' | 'logo' | 'none' | 'broken';
 const image = (kind: Kind, i: number) => kind === 'ok' ? `https://img.qa.test/ok-${i}.png` : kind === 'logo' ? 'https://img.qa.test/logo/reuters_logo.jpeg' : kind === 'broken' ? `https://img.qa.test/gone-${i}.png` : null;
-const rows = (kinds: Kind[]) => kinds.map((kind, i) => ({ dedup_key: `qa-${i}`, headline: `Bitcoin ETF inflows jump as Fed signals rate cut, story number ${i + 1}`, source: 'Reuters', published_at: new Date(Date.now() - (i + 1) * 60_000).toISOString(), severity: 'red', cat: 'crypto', link: `https://example.test/${i}`, image: image(kind, i) }));
+/* Seven different stories: near-identical headlines are merged into one by the app. Each carries a market keyword, so it reaches the list. */
+const HEADLINES = ['Bitcoin ETF inflows jump to a monthly record', 'Federal Reserve signals a rate cut in March', 'SEC approves Ethereum staking for two exchanges', 'Tether mints one billion USDT on Tron', 'US inflation data comes in below forecasts', 'Binance reports a hack of a hot wallet', 'China tariffs hit semiconductor stocks and crypto miners'];
+const rows = (kinds: Kind[]) => kinds.map((kind, i) => ({ dedup_key: `qa-${i}`, headline: HEADLINES[i], source: 'Reuters', published_at: new Date(Date.now() - (i + 1) * 60_000).toISOString(), severity: 'red', cat: 'crypto', link: `https://example.test/${i}`, image: image(kind, i) }));
 
 async function open(browser: Browser, width: number, theme: string, list: ReturnType<typeof rows>) {
   const ctx = await browser.newContext({ viewport: { width, height: width < 500 ? 844 : 900 }, colorScheme: theme as 'light' | 'dark', serviceWorkers: 'block' });
