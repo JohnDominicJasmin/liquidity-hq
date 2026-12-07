@@ -9679,3 +9679,11 @@ html[data-sess="1"]:not([data-strat]):not([data-strat-none]) .strat-call-host { 
   .arena-run-row > span { grid-column: 1 / -1; }
   .arena-run-row > button { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-left: 8px; padding-right: 8px; }
 }
+
+/* Accumulation and Distribution tracker rows on a phone (owner item #130): the fixed columns left the reason tags no room, so they drew over
+   the price and the "N of 7 inputs" mark. The tags take their own line, and the mark the line after. */
+@media (max-width: 767px) {
+  .trk-row { flex-wrap: wrap; justify-content: flex-end; }
+  .trk-main { flex: 1 1 100% !important; flex-wrap: wrap; row-gap: 4px; }
+  .trk-reasons { order: 1; flex: 1 1 100% !important; }
+}
