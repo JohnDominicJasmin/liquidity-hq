@@ -530,10 +530,8 @@ export default function BriefingTerminal() {
         )}
 
         {generating && (
-          <div className="mb-brief-loading">
-            <span className="mb-brief-dot" />
-            <span className="mb-brief-dot" />
-            <span className="mb-brief-dot" />
+          <div className="mb-brief-loading" style={{ flexDirection: 'column', gap: 10 }}>
+            {['100%', '94%', '97%', '62%'].map(w => <SkeletonBar key={w} width={w} height={12} />)}
           </div>
         )}
 

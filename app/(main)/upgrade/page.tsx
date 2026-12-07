@@ -1,5 +1,6 @@
 'use client';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { SkeletonBar } from '@/components/Skeleton';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/components/AuthProvider';
@@ -384,7 +385,12 @@ export default function UpgradePage() {
           {/* While the checkout is open the floating Ask AI button is hidden: on a phone it sat over the right end of Whop's Address field (owner,
               #1606 review). Scoped to this page and this state with an inline rule, so nothing global changes. */}
           <style>{'.gchat-fab{display:none !important}'}</style>
-          <Suspense fallback={<p style={{ margin: 0, padding: '24px 0', textAlign: 'center', fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('UPGRADE_WHOP_EMBED_LOADING')}</p>}>
+          <Suspense fallback={(
+            <div role="status" style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: '12px 0' }}>
+              <span className="sr-only">{t('UPGRADE_WHOP_EMBED_LOADING')}</span>
+              {[44, 44, 44, 48].map((h, i) => <SkeletonBar key={i} height={h} />)}
+            </div>
+          )}>
             <WhopCheckoutEmbed planId={embed.planId} email={accountEmail} environment={embed.environment} returnUrl={embedReturnUrl} onFailed={() => setEmbedFailed(true)} compact={narrow} />
           </Suspense>
           {/* Near the Join button (owner, #1606): the payment is made in the element above, so it is not "finish on Whop" here. */}

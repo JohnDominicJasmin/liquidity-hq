@@ -24,7 +24,7 @@ import { Warn, Lock } from '@/components/icons';
 import KLineProChart, { ChartTf, ChartAlert } from '@/components/KLineProChart';
 import UpgradeGateModal, { LockedFeatureCard, EntitlementUnknownCard } from '@/components/UpgradeGateModal';
 import ConfluenceScore from '@/components/ConfluenceScore';
-import { SkeletonCard } from '@/components/Skeleton';
+import { SkeletonCard, SkeletonBar } from '@/components/Skeleton';
 import MultiTFAlignment from '@/components/MultiTFAlignment';
 import { useOI1h, oi1hSignal } from '@/lib/useOI1h';
 import { oiTrend1h } from '@/lib/oiTrend1h';
@@ -2847,8 +2847,10 @@ function ArenaContent() {
           5 Deep / day" notice was a redundant second Upgrade prompt - removed. */}
 
       {readLoading && (
-        <div className="arena-loading">
-          <div className="arena-loading-dots">···</div>
+        <div className="arena-loading" style={{ textAlign: 'left' }}>
+          <SkeletonBar width="40%" height={22} style={{ marginBottom: 12 }} />
+          <SkeletonBar width="90%" height={12} style={{ marginBottom: 8 }} />
+          <SkeletonBar width="70%" height={12} style={{ marginBottom: 4 }} />
           <div className="arena-loading-text">{readStep}</div>
         </div>
       )}
@@ -3453,9 +3455,27 @@ function ArenaContent() {
   );
 }
 
+/* WHAT SHOWS BEFORE THE ARENA'S OWN CODE RUNS (#2902 item 15): the same boxes, empty - title, coin bar, read buttons, chart and rail -
+   so the page is not blank and nothing jumps when it arrives. */
+function ArenaSkeleton() {
+  const { t } = useLabels();
+  return (
+    <div className="arena-term-wrap" role="status" data-testid="arena-skeleton">
+      <span className="sr-only">{t('ARENA_SCANNER_LOADING_TITLE')}</span>
+      <SkeletonBar width={90} height={22} style={{ margin: '8px 0 12px' }} />
+      <SkeletonBar height={40} style={{ marginBottom: 10 }} />
+      <SkeletonBar height={36} style={{ marginBottom: 12 }} />
+      <div className="arena-ws">
+        <div className="arena-ws-chart"><SkeletonBar height={420} /></div>
+        <aside className="arena-ws-rail"><SkeletonBar height={204} /><SkeletonBar height={204} /></aside>
+      </div>
+    </div>
+  );
+}
+
 export default function Arena() {
   return (
-    <Suspense>
+    <Suspense fallback={<ArenaSkeleton />}>
       <ArenaContent />
     </Suspense>
   );
