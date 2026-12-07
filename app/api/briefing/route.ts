@@ -27,8 +27,7 @@ Rules:
 - Plain language; state only what the data shows, and attribute readings to the data
 - Do not name a best setup, do not say what to buy, sell or avoid, and do not predict direction or price targets
 - The data has no results for data releases that just came out; do not state or guess them
-- If a reading is missing (shown as ? or N/A), say it is missing
-- A reading shown as - is missing too; never estimate a missing reading
+- A value of "-" means there is no reading: say it is missing, never estimate it
 - No bullet points, no headers
 - Max 60 words per paragraph`;
 
