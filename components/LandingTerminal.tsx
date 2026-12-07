@@ -274,7 +274,7 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
             {/* lp-hero-h1: balanced line breaks (globals.css). "See where liquidity sits." left "sits." alone on a third line at 1280 and 390. */}
             <h1 className="lp-hero-h1">
               {dict.hero.h1Line1}<br />
-              <span>{dict.hero.h1Line2}</span>
+              <span>{dict.hero.h1Line2.replace(/[.。]$/, '')}</span>
             </h1>
             <p className="lp-hero-sub">{dict.hero.sub}</p>
             <div className="lp-hero-cta">
