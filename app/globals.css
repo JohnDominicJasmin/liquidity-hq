@@ -9601,18 +9601,6 @@ html[data-sess="1"]:not([data-strat]):not([data-strat-none]) .strat-call-host { 
    paint is already right and nothing jumps when the phone layout takes over. The values are the phone values the component sets after hydration, so on hydration nothing changes. Above 1100 px nothing here applies. */
 @media (max-width: 1099px) {
   .lpt-root { overflow-x: clip; }
-  .lp-hero-sec { padding: 34px 18px 30px !important; }
-  .lp-hero-wrap { flex-direction: column !important; gap: 30px !important; }
-  .lp-hero-col { flex: none !important; min-width: 0; }
-  .lp-hero-h1 { font-size: 32px !important; line-height: 1.1 !important; margin-block-start: 18px !important; }
-  .lp-hero-sub { font-size: 14.5px !important; margin-top: 14px !important; max-width: none !important; }
-  .lp-hero-cta { flex-direction: column !important; gap: 9px !important; margin-top: 22px !important; }
-  .lp-hero-btn { padding: 0 !important; }
-  .lp-hero-btn-a { height: 48px !important; }
-  .lp-hero-btn-b { height: 46px !important; }
-  .lp-hero-stats-wide { display: grid !important; grid-template-columns: 1fr 1fr 1fr; gap: 1px; background: var(--bdr); border-top: 0 !important; padding-top: 0 !important; margin-top: 40px !important; }
-  .lp-hero-stat { padding: 13px 14px !important; margin: 0 !important; border-right: 0 !important; background: var(--bg0); min-width: 0; }
-  .lp-read-panel { width: 100% !important; max-width: 100%; }
 }
 
 /* LANDING NAV AND TICKER ON A PHONE BEFORE THE PAGE HYDRATES (QA run 44417587423, "/" at 390 px: +0.125 CLS at ~300 ms, every locale). The server HTML is the desktop tree, and the nav bar, its buttons and the ticker took their phone sizes only when
@@ -9620,11 +9608,6 @@ html[data-sess="1"]:not([data-strat]):not([data-strat-none]) .strat-call-host { 
    already the phone one and hydration changes nothing. 768 px and up: nothing here applies. */
 .lt-lbl-narrow { display: none; }
 @media (max-width: 767px) {
-  .lt-top-bar { height: 52px !important; padding: 0 16px !important; gap: 6px !important; }
-  .lt-brand-mark { width: 22px !important; height: 22px !important; }
-  .lt-brand-text { font-size: 11.5px !important; }
-  .lt-signin-btn { padding: 9px 10px !important; }
-  .lt-start-btn { padding: 10px 12px !important; }
   .lt-lbl-wide { display: none; }
   .lt-lbl-narrow { display: inline; }
   .lpt-ticker { height: 30px !important; -webkit-mask-image: linear-gradient(90deg, #000 86%, transparent); mask-image: linear-gradient(90deg, #000 86%, transparent); }

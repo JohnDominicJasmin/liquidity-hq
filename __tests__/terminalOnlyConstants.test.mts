@@ -109,7 +109,8 @@ const BASELINE: Record<string, number> = {
      room to regress into. */
   'components/DashboardTerminal.tsx': 15,
   'components/FundingTerminal.tsx': 34,
-  'components/LandingTerminal.tsx': 163,
+  /* 163 -> 0 with #2871: the landing redesign moved its styling to components/landing.css. */
+  'components/LandingTerminal.tsx': 0,
   'components/LiqTerminal.tsx': 54,
   /* 33 -> 30 with #943: the coin name became a <button> and its three
      inline typography values moved to .mkt-row-btn in globals.css.
