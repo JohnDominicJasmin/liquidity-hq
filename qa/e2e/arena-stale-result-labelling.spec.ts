@@ -185,8 +185,7 @@ test.describe('A read computed for a different selection is marked wherever it i
     }
   });
 
-  /* #125 (PR #2874): the note is said ONCE, on the read. The second one, over the reasoning block, was removed as a repeat. */
-  test('a stale read is marked on the signal card, once', async ({ browser }) => {
+  test('a stale read is marked in BOTH the signal card and the reasoning block', async ({ browser }) => {
     const { ctx, page, staleNotices, staleInCard } = await arrangeFreshRead(browser, ['MACD']);
     try {
       // Change the selection WITHOUT re-running - the read on screen is now
@@ -197,7 +196,9 @@ test.describe('A read computed for a different selection is marked wherever it i
       await expect(smaChip).toHaveAttribute('aria-pressed', 'true');
 
       await expect(staleInCard, 'place 1 (baseline): the signal card banner must mark the stale read - it did before #1365 and must still').toHaveCount(1);
-      await expect(staleNotices, 'the "settings changed" note must be drawn exactly once').toHaveCount(1);
+      await expect(staleNotices,
+        'place 2: the reasoning / chart-analysis / patterns block must carry the same stale notice as the signal card. ' +
+        'Exactly ONE notice found means only the banner exists - the block #1365 exists to fix is still unmarked.').toHaveCount(2);
     } finally {
       await ctx.close();
     }
