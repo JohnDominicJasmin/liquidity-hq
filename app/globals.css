@@ -9664,3 +9664,6 @@ html .fng-delta-pill {
 }
 /* the dot before the session name said nothing the name does not */
 html .session-pill-dot { display: none !important; }
+
+/* ARENA polish (#2875 PR 3, these four only): the "updated" pill is plain small text. */
+html .av-updated { background: none; border-color: transparent; padding-inline: 0; font-weight: 400; color: var(--txt3); }

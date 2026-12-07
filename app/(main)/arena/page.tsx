@@ -3017,7 +3017,7 @@ function ArenaContent() {
             {/* Factor chips - live signals behind the read */}
             <div className="av-factors">
               {factors.map(f => (
-                <span key={f.id} className="av-fchip"><span style={{ color: f.c }}>{f.a}</span> {f.k} <b>{f.v}</b></span>
+                <span key={f.id} className="av-fchip"><span style={{ color: f.c }}>{f.a}</span> {f.k} <b style={{ color: f.c }}>{f.v}</b></span>
               ))}
             </div>
 
@@ -3026,7 +3026,6 @@ function ArenaContent() {
             {/* Wait-for - single inline row matching the mockup's .waitfor style */}
             {result.waitFor && (
               <div className="av-waitfor">
-                <span>⏳</span>
                 <div>
                   <b>{result.signal === 'LEAN BEARISH' ? t('ARENA_CONFIRMS_TO_SHORT') : result.signal === 'LEAN BULLISH' ? t('ARENA_CONFIRMS_TO_LONG') : t('ARENA_WAIT_FOR')}</b>{' '}
                   {result.waitFor}
@@ -3035,7 +3034,7 @@ function ArenaContent() {
                       marginLeft: 6, fontSize: 'var(--fs-micro)', fontWeight: 800,
                       color: result.bias === 'BEARISH' ? 'var(--red)' : 'var(--green-2)',
                     }}>
-                      · {result.bias === 'BEARISH' ? t('ARENA_LEANING_BEARISH_ARROW') : t('ARENA_LEANING_BULLISH_ARROW')}
+                      {result.bias === 'BEARISH' ? t('ARENA_LEANING_BEARISH') : t('ARENA_LEANING_BULLISH')}
                     </span>
                   )}
                 </div>
