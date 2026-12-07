@@ -2577,6 +2577,7 @@ const ALERT_RUN_LOCK_MS = 5 * 60_000;
 let alertRunStartedAt: number | null = null;
 
 async function runAlerts(token: string): Promise<NextResponse> {
+  const runStartedAt = Date.now();
 
   // Telegram alerts are a Pro-only feature (matches the /alerts page gate and
   // the /upgrade pricing card) - resolve which connected users are actually
@@ -2771,6 +2772,16 @@ async function runAlerts(token: string): Promise<NextResponse> {
   // the result, decided per-recipient in flushSignals/dispatchPush/below.
   const signalQueue: SignalEntry[] = [];
 
+  /* WHERE A PASS SPENDS ITS TIME (#1651): its summary lands 22 to 53 s after the trigger and nothing said which part. Each check's own
+     finishing time is noted, without waiting on or changing any of them; the line is printed at the end of the pass. */
+  const checksStartedAt = Date.now();
+  const checkMs: number[] = [];
+  const timed = <P extends Promise<unknown>>(p: P, i: number): P => {
+    const note = () => { checkMs[i] = Date.now() - checksStartedAt; };
+    void p.then(note, note);
+    return p;
+  };
+
   const results = await Promise.allSettled([
     checkRSI(stamp, signalQueue, recipients, thresholdsByUser, skipCounts, prices),
     checkRapidMove(stamp, signalQueue, skipCounts, prices),
@@ -2786,7 +2797,8 @@ async function runAlerts(token: string): Promise<NextResponse> {
     checkDistribution(stamp, frMap, signalQueue, fullyMutedCoins, skipCounts),
     ...EMA_SIGNAL_TFS.map(tf => checkEMASignal(stamp, signalQueue, fullyMutedTfs, tf)),
     ...STRUCTURE_TFS.map(tf => checkStructureSignal(stamp, signalQueue, tf, unusedStructureTfs)),
-  ]);
+  ].map(timed));
+  const checksDoneAt = Date.now();
 
   // Persist dedup state so the NEXT process (post-restart or post-deploy)
   // hydrates from here instead of starting empty - see hydrateEMASignalDedup.
@@ -2938,6 +2950,11 @@ async function runAlerts(token: string): Promise<NextResponse> {
     skipped:    skipCounts,
   }));
   console.log(`[alert] bybit_kline_calls=${runCounters.bybitKlineCalls} candle_cache_hits=${runCounters.candleCacheHits}`);
+  /* The names follow the order of the list above. */
+  const checkNames = ['rsi', 'rapid_move', 'whales', 'news', 'fear_greed', 'daily_summary', 'oi_spike', 'cvd', 'price_alerts', 'sentiment', 'squeeze', 'distribution',
+    ...EMA_SIGNAL_TFS.map(tf => `ema_${tf}`), ...STRUCTURE_TFS.map(tf => `structure_${tf}`)];
+  const slowest = checkMs.map((ms, i) => [checkNames[i] ?? String(i), ms] as const).sort((a, b) => b[1] - a[1]).slice(0, 6);
+  console.log(`[alert] ms setup=${checksStartedAt - runStartedAt} checks=${checksDoneAt - checksStartedAt} after=${Date.now() - checksDoneAt} total=${Date.now() - runStartedAt} slowest ${slowest.map(([n, ms]) => `${n}=${ms}`).join(' ')}`);
 
   /* #1651: A PASS THAT SKIPPED IS NOT A QUIET MARKET, AND UNTIL NOW THEY LOOKED THE SAME.
    *
