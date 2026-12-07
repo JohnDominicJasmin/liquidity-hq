@@ -141,17 +141,13 @@ export function RealClusters({ clusters, currentPrice, histOnly = null }: { clus
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span style={{
-            width: 7, height: 7, borderRadius: '50%', flexShrink: 0,
-            background: 'var(--green-2)', boxShadow: '0 0 6px color-mix(in srgb, var(--green-2) 40%, transparent)',
-          }} />
           <span style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--txt)' }}>
             {t('LIQ_CLUSTERS_TITLE')}
           </span>
           <span style={{
             fontSize: 'var(--fs-caption)', fontWeight: 700,
             color: 'var(--green-2)',
-}}>{sentence(t('LIQ_CLUSTERS_LIVE_BADGE'))}</span>
+          }}>{sentence(t('LIQ_CLUSTERS_LIVE_BADGE'))}</span>
         </div>
         <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('LIQ_CLUSTERS_WINDOW_LABEL')}{histOnly && <>, {t('LIQ_FEED_HISTORY_ONE_VENUE', { venue: histOnly === 'BN' ? 'Binance' : 'Bybit' })}</>}</span>
       </div>
