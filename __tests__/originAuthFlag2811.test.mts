@@ -24,7 +24,7 @@ const call = async (headers: Record<string, string> = {}, query = '') => {
 };
 const authed = () => call({ 'x-cron-secret': CRON });
 const VALUE = 'qa-origin-value-7f3c9a';
-const PUBLIC_KEYS = ['checked_at', 'db_age_ms', 'db_checked_at', 'db_ms', 'db_size', 'exchanges', 'ok'];
+const PUBLIC_KEYS = ['checked_at', 'data_age', 'db_age_ms', 'db_checked_at', 'db_ms', 'db_size', 'exchanges', 'ok'];
 
 test('with the header: unset and empty read false, set reads true, and the value is never in the answer', async () => {
   delete process.env.ORIGIN_AUTH_SECRET;
