@@ -158,7 +158,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026-12-07',
     tag: 'v2026.12.07',
     items: [
-      "Pages show their content sooner and jump less while loading.",
+      "Liquidation and news pages jump less while loading.",
       "A page that fails to load now offers a retry.",
       "Failed AI reads, news and market data can be retried.",
       "Sign-in no longer keeps spinning on a stalled connection.",
