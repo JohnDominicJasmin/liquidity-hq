@@ -2492,11 +2492,7 @@ body.nav-drawer-open .gchat-fab { opacity: 0; pointer-events: none; }
   border-radius: var(--radius-card); display: flex; flex-direction: column; overflow: hidden;
   box-shadow: 0 8px 48px rgba(0,0,0,0.9), 0 0 0 0.5px rgba(26,122,255,0.12);
   transform: scale(0.92) translateY(16px); opacity: 0; pointer-events: none;
-  transition: transform 0.3s cubic-bezier(0.34,1.56,0.64,1), opacity 0.2s,
-              width 0.3s cubic-bezier(0.4,0,0.2,1), height 0.3s cubic-bezier(0.4,0,0.2,1),
-              top 0.3s cubic-bezier(0.4,0,0.2,1), bottom 0.3s cubic-bezier(0.4,0,0.2,1),
-              left 0.3s cubic-bezier(0.4,0,0.2,1), right 0.3s cubic-bezier(0.4,0,0.2,1),
-              border-radius 0.3s ease;
+  transition: transform 0.3s cubic-bezier(0.34,1.56,0.64,1), opacity 0.2s, border-radius 0.3s ease;
   transform-origin: bottom right;
 }
 .gchat-panel.gchat-open { transform: scale(1) translateY(0); opacity: 1; pointer-events: all; }
@@ -5496,7 +5492,7 @@ body.landing .app-content {
   padding: var(--banner-h) 0 0 !important;
 }
 body.landing {
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 /* THE SAME RULES FROM THE FIRST PAINT: `html[data-landing]` is set before paint by the landing-init script in components/RootDocument.tsx (the address is `/` or a one-segment locale path), while `body.landing`
    above is added by an effect after hydration, so the landing page was drawn once inside the shell's padded frame and jumped full-bleed when the effect ran (CLS 0.128 at 390 on staging, QA run on #2602).
