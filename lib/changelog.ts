@@ -150,6 +150,27 @@ export interface ChangelogEntry {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    /* DRAFT, the release after v2026.11.28 (Dev 2026-12-07, PM). DATE AND TAG ARE PLACEHOLDERS: PM sets both at release (the date is the
+       tagged commit's %cs, rule 22). Tied to, in line order: #2888 + #2889 + #2890; #2879; #2884 + #2885; #2886; #2887; #2876 + #2858;
+       #2878; #2877; #2881; #2854. At most 10 lines a trader notices; a line whose PR misses the tag is removed.
+       Not listed: health and data-age checks, library updates, search indexing of the Arena, analytics routing. The redesigned home page
+       (#2871) gets a line only after the owner approves it. */
+    date: '2026-12-07',
+    tag: 'v2026.12.07',
+    items: [
+      "Liquidation and news pages jump less while loading.",
+      "A page that fails to load now offers a retry.",
+      "Failed AI reads, news and market data can be retried.",
+      "Sign-in no longer keeps spinning on a stalled connection.",
+      "After 7 days away, the app says why you are signed out.",
+      "Scanner rows and the tour now fit narrow phone screens.",
+      "News stories without a photo show as text cards.",
+      "Screen readers can name the charts; disabled controls are clearer.",
+      "Korean, Chinese and Russian home pages show one footer.",
+      "The page-not-found screen follows your light or dark theme.",
+    ],
+  },
+  {
     /* DRAFT, the release after v2026.11.27 (Dev 2026-11-25, PM). Date set by PM: it must be the tagged commit's %cs (rule 22).
        Tied to, in line order: #2798 + #2812; #2797; #2805; #2804; #2808; #2821; #2818 + #2819 + #2840; #2823; #2825 + #2826; #2839.
        At most 10 lines a trader notices (PM). A line whose PR misses the tag is removed. Plain words, 12 words or fewer per line; facts only (QA checks each line). */
