@@ -25,6 +25,24 @@ for (const name of ['dashboard', 'arena', 'scanner'] as const) for (const width 
       });
       await expect.poll(async () => { const p = await pending(); return p.busy.length + p.words.length; }, { timeout: 60_000 }).toBe(0).catch(() => {});
       await page.waitForTimeout(12_000);
+      /* RETAKE (Dev, 2026-12-07): the first-visit intro box is closed by its own button; the data status pill stays. */
+      const close = page.locator('[data-page-hint] button[aria-label]').first();
+      if (await close.isVisible().catch(() => false)) { await close.click(); await page.waitForTimeout(800); }
+      /* Scanner on a phone only: production does not have #2876 yet, so that pull request's class names and rule are applied here. The same release ships both. */
+      let patched: unknown = 'not applied';
+      if (name === 'scanner' && width === 390) {
+        await page.addStyleTag({ content: '@media (max-width: 767px){.trk-row{flex-wrap:wrap;justify-content:flex-end}.trk-main{flex:1 1 100% !important;flex-wrap:wrap;row-gap:4px}.trk-reasons{order:1;flex:1 1 100% !important}}' });
+        patched = await page.evaluate(() => {
+          let rows = 0;
+          for (const reasons of Array.from(document.querySelectorAll<HTMLElement>('button > span'))) {
+            if (reasons.style.flexWrap !== 'wrap' || !reasons.style.flex.startsWith('1')) continue;
+            const button = reasons.parentElement!; button.classList.add('trk-main'); button.parentElement!.classList.add('trk-row'); reasons.classList.add('trk-reasons'); rows++;
+          }
+          return rows;
+        });
+        await page.waitForTimeout(800);
+        expect(patched, 'no tracker row was found to apply the fix to').toBeGreaterThan(0);
+      }
       const state = await pending();
       const seen = await page.evaluate(() => {
         const overlays = Array.from(document.querySelectorAll('[role="dialog"], [class*="tour"], [class*="consent"], [class*="cookie"], [class*="modal"]')).filter((e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && s.opacity !== '0' && r.top < window.innerHeight && r.bottom > 0 && r.left < window.innerWidth && r.right > 0; }).map((e) => String(e.className).slice(0, 40));
@@ -33,7 +51,7 @@ for (const name of ['dashboard', 'arena', 'scanner'] as const) for (const width 
       });
       const path = `qa/.shots/${name}-${width}-${theme}.png`;
       await page.screenshot({ path });
-      console.log(`[SHOT] ${name}-${width}-${theme}.png ${statSync(path).size} bytes ${JSON.stringify({ ...state, ...seen })}`);
+      console.log(`[SHOT] ${name}-${width}-${theme}.png ${statSync(path).size} bytes ${JSON.stringify({ ...state, ...seen, trackerRowsPatched: patched, introBoxOpen: await close.isVisible().catch(() => false) })}`);
     } finally { await ctx.close().catch(() => {}); }
   });
 }
