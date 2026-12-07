@@ -133,9 +133,6 @@ export async function GET(req: Request) {
 
   const body = {
     ...check.body,
-    /* Whether this host checks that a request came through Cloudflare before trusting its address headers (lib/rateLimit.ts). A yes or
-       no only, never the value. */
-    originAuthConfigured: Boolean(process.env.ORIGIN_AUTH_SECRET),
     checked_at: new Date(now).toISOString(),
     db_age_ms: dbAgeMs,
     db_size: dbSize,
@@ -145,7 +142,11 @@ export async function GET(req: Request) {
     /* headerOnly (#1649, QA's review): checkCronAuth also accepts `?secret=`, which is right for a cron scheduler configured
        once and wrong here - this endpoint is the one people paste into monitors and tickets, and a query string travels into
        access logs and Referer headers in a way a header does not. Nothing calls /api/health on a schedule with a query secret. */
-    ...(checkCronAuth(req, { headerOnly: true }) ? { exchange_detail: _exchangeGuardStats(now) } : {}),
+    /* originAuthConfigured: whether one host setting is present (a yes or no, never the value). How this server is set up is not
+       public information, so it sits with the detail. */
+    ...(checkCronAuth(req, { headerOnly: true })
+      ? { exchange_detail: _exchangeGuardStats(now), originAuthConfigured: Boolean(process.env.ORIGIN_AUTH_SECRET) }
+      : {}),
   };
 
   return NextResponse.json(body, { status: check.status, headers: { 'Cache-Control': 'no-store' } });
