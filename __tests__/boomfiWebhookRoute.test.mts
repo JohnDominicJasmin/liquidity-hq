@@ -379,8 +379,9 @@ test('R14. source (Phase 1c): grants sit behind the payments switch, only ever w
   assert.match(src, /import \{ payerOwnsAccount \} from '@\/lib\/lemonsqueezy';/, 'the route takes more than the email comparison from the Lemon Squeezy module');
   const tables = new Set([...src.matchAll(/\.from\((T\.\w+)\)/g)].map((m) => m[1]));
   assert.deepEqual([...tables].sort(), ['T.boomfi_webhook_events', 'T.user_subscriptions']);
-  assert.match(src, /const rawBody = await req\.text\(\);/, 'the body is no longer read raw, once');
-  assert.equal((src.match(/req\.(text|json|arrayBuffer|formData)\(/g) ?? []).length, 1, 'the body is read more than once, or parsed by the framework before verification');
+  /* #2913: still raw and once, through the size-capped reader; the signature is checked on that same text. */
+  assert.match(src, /const rawBody = await readCappedText\(req, MAX_API_BODY_BYTES\);/, 'the body is no longer read raw, once');
+  assert.equal((src.match(/readCappedText\(req,|req\.(text|json|arrayBuffer|formData)\(/g) ?? []).length, 1, 'the body is read more than once, or parsed by the framework before verification');
 });
 
 test('R15. only POST is exported - no GET that could be probed or cached', () => {
