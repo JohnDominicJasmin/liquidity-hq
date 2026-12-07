@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import webpush from 'web-push';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
-import { validPushEndpoint } from '@/lib/pushEndpoint';
+import { validPushEndpoint, PUSH_SEND_TIMEOUT_MS } from '@/lib/pushEndpoint';
 import { hasProFeatures } from '@/lib/entitlements';
 import { fetchAuthUser } from '@/lib/authUser';
 import { bearerToken } from '@/lib/bearerToken';
@@ -66,7 +66,8 @@ export async function POST(req: NextRequest) {
       try {
         await webpush.sendNotification(
           { endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
-          payload
+          payload,
+          { timeout: PUSH_SEND_TIMEOUT_MS }
         );
       } catch (err: unknown) {
         if ((err as { statusCode?: number }).statusCode === 410) expired.push(sub.endpoint);
