@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { SIGN_IN_LIMIT_MS, withSignInLimit } from '../lib/signInDeadline.ts';
 import { SIGN_IN_TIMED_OUT, friendlyAuthError } from '../lib/authErrors.ts';
 
-const settled = async <T>(p: Promise<T>) => { let value: T | 'pending' = 'pending'; void p.then((v) => { value = v; }); for (let i = 0; i < 10; i++) await Promise.resolve(); return value as T | 'pending'; };
+const settled = async <T,>(p: Promise<T>) => { let value: T | 'pending' = 'pending'; void p.then((v) => { value = v; }); for (let i = 0; i < 10; i++) await Promise.resolve(); return value as T | 'pending'; };
 
 /* the test's own timeout: without a limit in the code the call never answers, and the run must fail rather than hang */
 test('a call that never answers gives the timed-out error at 15 seconds, not before', { timeout: 5_000 }, async () => {
