@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { SUPPORTED_LOCALES, type Locale } from '@/lib/locales';
 import { getLabels } from '@/lib/labelsServer';
@@ -45,5 +46,12 @@ export async function GET(req: NextRequest) {
      untranslated copy for 60 s). A STALE answer is served at once while the table refreshes behind it; the edge may hold it for only 5 s, so a refreshed table reaches visitors within the TTL
      plus a few seconds instead of a whole extra edge window. Fresh and just-read answers use the normal header. */
   if (state === 'failed') return NextResponse.json(data, { headers: { 'Cache-Control': 'no-store' } });
-  return NextResponse.json(data, { headers: { 'Cache-Control': state === 'stale' ? 'public, max-age=0, s-maxage=5, stale-while-revalidate=300' : CACHE_CONTROL } });
+  const cacheControl = state === 'stale' ? 'public, max-age=0, s-maxage=5, stale-while-revalidate=300' : CACHE_CONTROL;
+  /* THE SAME TABLE IS NOT SENT TWICE (#2902 item 3). max-age=0 makes the browser ask on every page load; with a tag on the answer it can
+     say what it already holds and get an empty 304 instead of the whole table. A proxy may mark the tag weak (W/), which still matches. */
+  const body = JSON.stringify(data);
+  const etag = `"${createHash('sha1').update(body).digest('base64url')}"`;
+  const held = req.headers?.get('if-none-match')?.split(',').some(v => v.trim().replace(/^W\//, '') === etag);
+  if (held) return new NextResponse(null, { status: 304, headers: { ETag: etag, 'Cache-Control': cacheControl } });
+  return new NextResponse(body, { headers: { 'Content-Type': 'application/json', ETag: etag, 'Cache-Control': cacheControl } });
 }
