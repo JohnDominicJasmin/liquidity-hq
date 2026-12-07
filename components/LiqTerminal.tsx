@@ -39,6 +39,9 @@ const RANGES: { key: TimeRange; labelKey: LabelKey; maxDist: number; hintKey: La
   { key: '1w',  labelKey: 'LIQ_RANGE_LABEL_1W',  maxDist: 0.50,  hintKey: 'LIQ_RANGE_HINT_1W' },
 ];
 
+/* The stored label is in capitals; shown in sentence case (#2875 Liq item 1). Scripts without case are unchanged. */
+const sentence = (s: string) => s.charAt(0) + s.slice(1).toLowerCase();
+
 function fmtP(price: number): string {
   if (price >= 10_000) return '$' + Math.round(price).toLocaleString('en-US');
   if (price >= 100)    return '$' + price.toLocaleString('en-US', { maximumFractionDigits: 2 });
@@ -147,12 +150,10 @@ export function RealClusters({ clusters, currentPrice, histOnly = null }: { clus
           </span>
           <span style={{
             fontSize: 'var(--fs-caption)', fontWeight: 700,
-            padding: '2px 7px', borderRadius: 0,
-            background: 'rgba(52,211,153,0.12)', color: 'var(--green-2)',
-            border: '0.5px solid rgba(52,211,153,0.25)',
-          }}>{t('LIQ_CLUSTERS_LIVE_BADGE')}</span>
+            color: 'var(--green-2)',
+}}>{sentence(t('LIQ_CLUSTERS_LIVE_BADGE'))}</span>
         </div>
-        <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('LIQ_CLUSTERS_WINDOW_LABEL')}{histOnly && <> · {t('LIQ_FEED_HISTORY_ONE_VENUE', { venue: histOnly === 'BN' ? 'Binance' : 'Bybit' })}</>}</span>
+        <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('LIQ_CLUSTERS_WINDOW_LABEL')}{histOnly && <>, {t('LIQ_FEED_HISTORY_ONE_VENUE', { venue: histOnly === 'BN' ? 'Binance' : 'Bybit' })}</>}</span>
       </div>
 
       <div style={{
@@ -347,7 +348,7 @@ export default function LiqTerminal() {
         {t(rangeConf.hintKey)}
         {cd?.price && (
           <span style={{ color: 'var(--txt-dim)', marginLeft: 8 }}>
-            · {fmtP(cd.price * (1 - rangeConf.maxDist))} – {fmtP(cd.price * (1 + rangeConf.maxDist))}
+            {fmtP(cd.price * (1 - rangeConf.maxDist))} – {fmtP(cd.price * (1 + rangeConf.maxDist))}
           </span>
         )}
       </div>
