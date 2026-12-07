@@ -2,7 +2,8 @@
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import { getSupabase, noStoredSession } from '@/lib/supabase';
-import { forceSignOut, INACTIVITY_MS, LAST_ACTIVE_KEY } from '@/lib/authSession';
+import { forceSignOut, IDLE_SIGNOUT_EVENT, IDLE_SIGNOUT_KEY, INACTIVITY_MS, LAST_ACTIVE_KEY } from '@/lib/authSession';
+import { clearUserDrafts } from '@/lib/userDraft';
 import type { User } from '@supabase/supabase-js';
 import { posthog } from '@/lib/posthogLazy';
 import { T } from '@/lib/tables';
@@ -340,6 +341,8 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
         /* scope 'local': this device's own stale session ends; the user's other devices (one they are using right now) are not signed out with it. */
         await withTimeout(forceSignOut(sb, { scope: 'local' }));
         localStorage.removeItem(LAST_ACTIVE_KEY);
+        /* Said on the next screen (#2875 item 12). Drafts are deliberately kept: they come back when the same account signs in. */
+        try { localStorage.setItem(IDLE_SIGNOUT_KEY, '1'); window.dispatchEvent(new Event(IDLE_SIGNOUT_EVENT)); } catch { /* storage blocked */ }
         setUserStable(null);
       } else {
         if (sessionUser) touchActivity();
@@ -616,6 +619,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
   const signOut = async () => {
     const sb = getSupabase();
     localStorage.removeItem(LAST_ACTIVE_KEY);
+    clearUserDrafts(); // signing out on purpose leaves nothing typed behind
     /* The stored session is dropped locally when the server call fails - see
      * forceSignOut in lib/authSession.ts for why, and for the two other paths
      * that need the same guarantee.
