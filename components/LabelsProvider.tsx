@@ -52,6 +52,11 @@ function saveCachedMap(locale: Locale, map: Record<string, string>) {
   try { localStorage.setItem(MAP_CACHE_PREFIX + locale, JSON.stringify(map)); } catch { /* ignore */ }
 }
 
+/** The saved table as stored text, to tell whether a fetched one differs from what is already on screen. */
+function cachedText(locale: Locale): string | null {
+  try { return localStorage.getItem(MAP_CACHE_PREFIX + locale); } catch { return null; }
+}
+
 export default function LabelsProvider({
   children,
   localeFromPath = false,
@@ -77,19 +82,26 @@ export default function LabelsProvider({
   const map = useMemo<LabelTable>(() => (overrides ? { ...base, ...overrides } : base), [base, overrides]);
   const [loading, setLoading] = useState(true);
   const reqId = useRef(0);
+  /* THE TEXT OF THE TABLE NOW ON SCREEN (#2902 item 16). Every visit fetched the same table, parsed it, redrew the whole app with it and
+     wrote it back to storage. When the reply is that same text there is nothing to do. Kept here rather than re-read from storage, which
+     another tab may have changed. */
+  const shownText = useRef<string | null>(null);
 
   const fetchLabels = useCallback((l: Locale) => {
     const id = ++reqId.current;
-    setLoading(true);
+    // With a saved table already on screen nothing is waiting, and flipping this redrew every part of the app twice.
+    if (shownText.current === null) setLoading(true);
     // No `cache: 'no-store'` any more. The route now sends
     // `max-age=0, s-maxage=60`, which already forces the browser to revalidate
     // while letting Cloudflare serve the response from an edge PoP. Keeping
     // no-store here would have opted this request out of that entirely, which
     // is the whole point of the change.
     fetch(`/api/labels?locale=${encodeURIComponent(l)}`, { signal: deadlineSignal(20_000) })
-      .then(r => r.json())
-      .then(data => {
+      .then(r => r.text())
+      .then(text => {
         if (reqId.current !== id) return; // a newer locale switch has since started
+        if (text === shownText.current) return; // the table on screen is this one
+        const data = JSON.parse(text);
 
         /* Two guards, and neither is paranoia - both failure modes are live.
          *
@@ -120,6 +132,7 @@ export default function LabelsProvider({
         }
         setOverrides(data);
         saveCachedMap(l, data);
+        shownText.current = text;
       })
       .catch(() => { /* keep last-known map on transient failure */ })
       .finally(() => { if (reqId.current === id) setLoading(false); });
@@ -146,6 +159,7 @@ export default function LabelsProvider({
        by an older build, or for a locale that is only partly translated, would
        otherwise render its missing keys raw. Same reasoning as the fetch path
        above. */
+    shownText.current = cached ? cachedText(real) : null;
     if (cached) { setOverrides(cached); setLoading(false); }
     fetchLabels(real);
   }, [fetchLabels, localeFromPath]);
@@ -185,6 +199,7 @@ export default function LabelsProvider({
     setLocaleState(l);
     saveLocalLocale(l);
     const cached = loadCachedMap(l);
+    shownText.current = cached ? cachedText(l) : null;
     if (cached) setOverrides(cached);
     fetchLabels(l);
   }, [fetchLabels]);
