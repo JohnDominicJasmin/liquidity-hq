@@ -7,8 +7,10 @@ import { exchangeFetch, _resetExchangeGuard, _setExchangeBreakerStore, BYBIT_SEC
 let starts: number[] = [];
 const realFetch = globalThis.fetch;
 globalThis.fetch = (async () => { starts.push(Date.now()); return new Response('{"retCode":0}', { status: 200 }); }) as typeof fetch;
-beforeEach(() => { _setExchangeBreakerStore(null); _resetExchangeGuard(); starts = []; });
-after(() => { globalThis.fetch = realFetch; _resetExchangeGuard(); _setExchangeBreakerStore(undefined); });
+/* The cap applies to the running server only; Next sets NEXT_RUNTIME there (node_modules/next/dist/build/define-env.js). */
+const savedRuntime = process.env.NEXT_RUNTIME;
+beforeEach(() => { process.env.NEXT_RUNTIME = 'nodejs'; _setExchangeBreakerStore(null); _resetExchangeGuard(); starts = []; });
+after(() => { if (savedRuntime === undefined) delete process.env.NEXT_RUNTIME; else process.env.NEXT_RUNTIME = savedRuntime; globalThis.fetch = realFetch; _resetExchangeGuard(); _setExchangeBreakerStore(undefined); });
 
 const busiest = (times: number[], span: number) => Math.max(...times.map((t) => times.filter((u) => u >= t && u < t + span).length));
 const burst = (url: string, n: number) => Promise.all(Array.from({ length: n }, () => exchangeFetch(url).then((r) => r.text())));
@@ -29,4 +31,12 @@ test('Binance is not slowed', { timeout: 60_000 }, async () => {
   await burst('https://fapi.binance.com/fapi/v1/klines?symbol=BTCUSDT', 130);
   assert.equal(starts.length, 130);
   assert.ok(Date.now() - from < 1_500, `130 Binance requests took ${Date.now() - from} ms`);
+});
+
+test('outside the running server the per-second cap is off, so tests that stop the clock do not hang', { timeout: 60_000 }, async () => {
+  delete process.env.NEXT_RUNTIME;
+  const from = Date.now();
+  await burst('https://api.bybit.com/v5/market/kline?symbol=BTCUSDT', 130);
+  assert.equal(starts.length, 130);
+  assert.ok(Date.now() - from < 1_500, `130 requests took ${Date.now() - from} ms`);
 });
