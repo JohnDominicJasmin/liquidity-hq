@@ -31,7 +31,8 @@ export default function IdleSignOutNotice() {
   return (
     <div role="status">
       {show && !user && (
-        <div className="st-save-toast conflict" data-testid="idle-signout-notice">
+        /* .st-save-toast ignores the pointer (only its error form takes it back), and this one has a link and a close button. */
+        <div className="st-save-toast conflict" data-testid="idle-signout-notice" style={{ pointerEvents: 'auto' }}>
           <span className="st-save-toast-text">{t('SESSION_IDLE_SIGNED_OUT')}</span>
           <Link href="/login" style={{ color: 'inherit', fontWeight: 700, textDecoration: 'underline' }}>{t('NAV_SIGN_IN')}</Link>
           <button type="button" onClick={forget} aria-label={t('SETTINGS_SAVE_DISMISS_ARIA')} style={{ minWidth: 28, minHeight: 28, background: 'none', border: 'none', color: 'inherit', cursor: 'pointer' }}>✕</button>
