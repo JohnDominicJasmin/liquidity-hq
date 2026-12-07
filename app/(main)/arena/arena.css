@@ -1,0 +1,32 @@
+/* Hallmark · redesign: full · scope: app · theme: brand (the app's terminal tokens) · genre: modern-minimal · job: try · shape: the screen's own shell, recomposed · signature: the AI read above the chart */
+/* Hallmark · pre-emit critique: P4 H4 E3 S4 R4 V3 · weakest: E, nothing is rendered on this machine, so the look is judged on the test site */
+/* Everything is scoped to .arena-term-wrap, the Arena's root: the owner's avoid list (OWNER-RULES 29) without touching other pages. */
+
+.arena-term-wrap { font-variant-numeric: tabular-nums; }
+
+/* no capitals or tracking on labels, no monospace labels */
+.arena-term-wrap * { text-transform: none !important; letter-spacing: normal !important; font-family: var(--font-sans) !important; }
+
+/* no bordered boxes and no divider lines; panels part by space */
+.arena-term-wrap div, .arena-term-wrap section, .arena-term-wrap details, .arena-term-wrap li { border-color: transparent !important; }
+
+/* a menu or pop-up still needs an edge against what it covers */
+.arena-term-wrap [role="menu"], .arena-term-wrap [role="listbox"], .arena-term-wrap [role="dialog"] { border-color: var(--bdr) !important; }
+
+/* no pills, tinted boxes or gradient text */
+.arena-term-wrap .av-fchip { padding: 0; background: none !important; border: 0 !important; }
+.arena-term-wrap .av-factors { column-gap: 16px; }
+.arena-term-wrap .arena-raid-block { background: none !important; border: 0 !important; }
+.arena-term-wrap .av-verdict-word { background: none !important; -webkit-text-fill-color: currentColor; }
+
+/* the one Details control */
+.arena-term-wrap .arena-details { margin: 16px 0; }
+.arena-term-wrap .arena-details > summary { min-height: 44px; font-size: var(--fs-body); }
+.arena-term-wrap .arena-details > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.arena-term-wrap .arena-details-read { max-width: 75ch; margin-bottom: 24px; }
+.arena-term-wrap .arena-details-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; align-items: start; }
+.arena-term-wrap .arena-details-grid > div { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+@media (max-width: 900px) {
+  .arena-term-wrap .arena-details-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+}

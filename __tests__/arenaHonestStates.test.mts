@@ -123,7 +123,9 @@ test('B4. there is ONE selectionChanged on the page - the signal card\'s own cop
   anchorOnce(src, 'const selectionChanged =', `the selectionChanged declaration in ${ARENA}`);
   /* The card and the Ask-AI prompt read the page-level value. If a second declaration comes back, these
      readers silently switch to whichever is in scope. */
-  assert.ok((src.match(/\{selectionChanged && \(/g) ?? []).length >= 2, 'CONTROL: the stale banners no longer read `selectionChanged` - re-derive this test');
+  /* #125 (PR #2874): the note is said ONCE. A second banner under the chart repeated the one on the read. */
+  assert.equal((src.match(/\{selectionChanged && \(/g) ?? []).length, 1, 'the "settings changed since this read" note must be drawn exactly once, from the page-level `selectionChanged`');
+  assert.ok(src.includes('result && !selectionChanged'), 'CONTROL: the Ask-AI prompt no longer reads `selectionChanged` - re-derive this test');
 });
 
 test('B5. the seed marks the selection known in the same effect run that sets it, unconditionally, and only after settings are ready', () => {
