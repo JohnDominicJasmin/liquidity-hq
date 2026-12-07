@@ -30,6 +30,7 @@
  */
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import { analyticsHeaders, analyticsTarget, isAnalyticsPath } from '@/lib/analyticsProxy';
 import { SITE_GATE_COOKIE, SITE_GATE_COOKIE_MAX_AGE_S, SITE_GATE_REALM, SITE_GATE_ROBOTS_TAG, SITE_GATE_ROBOTS_TXT, siteGateBasicOk, siteGateCookieValue, siteGateDecision } from '@/lib/siteGate';
 
 /** Exact paths only. A future /backtest/results should be a deliberate decision,
@@ -55,7 +56,7 @@ export function proxy(request: NextRequest) {
         headers: { 'WWW-Authenticate': `Basic realm="${SITE_GATE_REALM}", charset="UTF-8"`, 'X-Robots-Tag': SITE_GATE_ROBOTS_TAG, 'Cache-Control': 'no-store' },
       });
     }
-    const res = routeBlocked(request) ?? NextResponse.next();
+    const res = route(request);
     res.headers.set('X-Robots-Tag', SITE_GATE_ROBOTS_TAG);
     /* The cookie is handed out ONLY after a correct HTTP Basic password (never on a cookie-only, cron or exempt pass), so the app's Bearer-carrying fetches get through behind the gate (lib/siteGate.ts). */
     if (siteGateBasicOk(request.headers.get('authorization'), gatePassword)) {
@@ -63,7 +64,28 @@ export function proxy(request: NextRequest) {
     }
     return res;
   }
-  return routeBlocked(request) ?? NextResponse.next();
+  return route(request);
+}
+
+function route(request: NextRequest): NextResponse {
+  return routeAnalytics(request) ?? routeTrailingSlash(request) ?? routeBlocked(request) ?? NextResponse.next();
+}
+
+/* /ingest/* is passed on to the analytics host with our cookies and credentials removed (lib/analyticsProxy.ts). */
+function routeAnalytics(request: NextRequest): NextResponse | null {
+  const url = new URL(request.url);
+  if (!isAnalyticsPath(url.pathname)) return null;
+  const target = analyticsTarget(url.pathname, url.search, process.env.NEXT_PUBLIC_POSTHOG_HOST);
+  return NextResponse.rewrite(target, { request: { headers: analyticsHeaders(request.headers, target.host) } });
+}
+
+/* Next's own trailing-slash redirect is switched off (next.config.ts skipTrailingSlashRedirect) because the analytics paths end in a
+   slash. Every other address keeps the old behaviour: /about/ goes to /about. */
+function routeTrailingSlash(request: NextRequest): NextResponse | null {
+  const url = new URL(request.url);
+  if (url.pathname === '/' || !url.pathname.endsWith('/')) return null;
+  url.pathname = url.pathname.replace(/\/+$/, '') || '/';
+  return NextResponse.redirect(url, 308);
 }
 
 function routeBlocked(request: NextRequest): NextResponse | null {

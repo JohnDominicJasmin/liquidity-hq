@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, Suspense } from 'react';
 import { readConsent, onConsentChange, type ConsentState } from '@/lib/consent';
 import { analyticsKey } from '@/lib/analytics';
 import { SESSION_RECORDING } from '@/lib/sessionRecording';
+import { ANALYTICS_PATH } from '@/lib/analyticsProxy';
 
 // analyticsKey() also returns '' on any non-production environment, so a
 // dev/qa/staging build cannot write into production's single PostHog project
@@ -25,7 +26,6 @@ const PH_KEY  = analyticsKey({
   NEXT_PUBLIC_POSTHOG_KEY: process.env.NEXT_PUBLIC_POSTHOG_KEY,
   NEXT_PUBLIC_APP_ENV:     process.env.NEXT_PUBLIC_APP_ENV,
 });
-const PH_HOST = process.env.NEXT_PUBLIC_POSTHOG_HOST ?? 'https://us.i.posthog.com';
 
 function PageViewTracker() {
   const pathname    = usePathname();
@@ -105,7 +105,8 @@ export default function PostHogProvider({ children }: { children: React.ReactNod
     if (consent === 'granted') {
       if (!inited.current) {
         posthog.init(PH_KEY, {
-          api_host:           PH_HOST,
+          /* Our own address, passed on by the server (lib/analyticsProxy.ts), so an ad blocker does not drop the visit (#122). */
+          api_host:           ANALYTICS_PATH,
           ui_host:            'https://us.posthog.com',
           capture_pageview:   false,
           capture_pageleave:  true,
