@@ -43,6 +43,9 @@ for (const name of ['dashboard', 'arena', 'scanner'] as const) for (const width 
         await page.waitForTimeout(800);
         expect(patched, 'no tracker row was found to apply the fix to').toBeGreaterThan(0);
       }
+      /* The data status pill follows the browser's own Binance socket, which is refused from this runner: a visitor whose socket connects sees none (Dev, 2026-12-07). */
+      await page.addStyleTag({ content: '.feed-status-region{display:none !important}' });
+      await page.waitForTimeout(600);
       const state = await pending();
       const seen = await page.evaluate(() => {
         const overlays = Array.from(document.querySelectorAll('[role="dialog"], [class*="tour"], [class*="consent"], [class*="cookie"], [class*="modal"]')).filter((e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && s.opacity !== '0' && r.top < window.innerHeight && r.bottom > 0 && r.left < window.innerWidth && r.right > 0; }).map((e) => String(e.className).slice(0, 40));
