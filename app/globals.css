@@ -9664,3 +9664,10 @@ html .fng-delta-pill {
 }
 /* the dot before the session name said nothing the name does not */
 html .session-pill-dot { display: none !important; }
+
+/* SCANNER polish (#2875 PR 5). Item 4: on a phone the fixed columns left the reasons no room and they drew over the inputs mark. */
+@media (max-width: 767px) {
+  .trk-row { flex-wrap: wrap; justify-content: flex-end; }
+  .trk-main { flex: 1 1 100% !important; flex-wrap: wrap; row-gap: 4px; }
+  .trk-reasons { order: 1; flex: 1 1 100% !important; }
+}
