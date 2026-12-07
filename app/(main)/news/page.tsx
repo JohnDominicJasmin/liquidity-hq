@@ -583,7 +583,7 @@ export default function NewsPage() {
 
       {/* ── Coin buzz summary ── */}
       {/* THE SPACE ABOVE AND OF THE FEED IS HELD WHILE IT LOADS (#2875 item 17): the buzz row and then the stories used to arrive and push the
-          feed and the text under it down (layout shift 0.6 to 0.7). */}
+          feed and the text under it down (layout shift 0.6 to 0.7). The feed itself is held at a screen's height below (nfeed-held). */}
       {tab !== 'events' && (!alertsLoaded && alerts.length === 0 && !alertsFailed
         ? <div aria-hidden="true" style={{ height: 44 }} />
         : <CoinBuzzBar mentions={coinMentions} />)}
@@ -605,7 +605,8 @@ export default function NewsPage() {
 
       {/* ── For You ── */}
       {tab === 'foryou' && (
-        <div className="nfeed">
+        /* nfeed-held: at least a screen tall in every state, so the text under the feed never jumps into view when the feed settles short or empty. */
+        <div className="nfeed nfeed-held">
           {foryouFallback && (
             <div style={{
               padding: '8px 12px', borderRadius: 10, marginBottom: 8,
@@ -617,9 +618,7 @@ export default function NewsPage() {
           )}
 
           {!alertsLoaded && alerts.length === 0 && !alertsFailed && (
-            <div style={{ gridColumn: '1 / -1', minHeight: '100svh' }}>
-              <LoadingState message={t('NEWS_LOADING_FEEDS')} />
-            </div>
+            <LoadingState message={t('NEWS_LOADING_FEEDS')} />
           )}
           {/* A failed read ends the wait with the same line the other tabs show (OWNER-RULES 21), never a loader for ever. */}
           {!alertsLoaded && alerts.length === 0 && alertsFailed && (
