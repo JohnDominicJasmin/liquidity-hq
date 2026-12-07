@@ -6,7 +6,7 @@ import { installPaidAiFence } from './_no-paid-ai';
 
 export const PAGES = ['/', '/ko', '/zh', '/ru', '/learn', '/about', '/contact', '/faq', '/upgrade', '/terms', '/privacy', '/refund', '/disclaimer', '/changelog', '/help', '/security', '/status', '/accessibility', '/playbook', '/scanner', '/markets', '/liq', '/funding', '/news', '/econ-calendar', '/correlation', '/hours', '/calc'];
 
-export type Profile = { name: string; width: number; height: number; mobile: boolean; latency: number; down: number; up: number; cpu: number };
+export type Profile = { hidePill?: boolean; pages?: string[]; name: string; width: number; height: number; mobile: boolean; latency: number; down: number; up: number; cpu: number };
 
 type Sample = { fcp: number; lcp: number; lcpEl: string; cls: number; clsNoPill: number; moved: string; tbt: number };
 
@@ -24,6 +24,8 @@ async function load(browser: Browser, p: Profile, path: string): Promise<Sample>
     });
     await ctx.route(/\/(rest\/v1|auth\/v1|api)\//, async (route) => { if (['GET', 'HEAD', 'OPTIONS'].includes(route.request().method())) return route.fallback(); return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } }); });
     const page = await ctx.newPage(); await installPaidAiFence(page);
+    /* CLS pass: the feed status pill is kept from drawing. It only exists here because Binance refuses the runner's socket. */
+    if (p.hidePill) await ctx.addInitScript(() => { const add = () => { const s = document.createElement('style'); s.textContent = '.feed-status-region{display:none !important}'; (document.head ?? document.documentElement).appendChild(s); }; if (document.head) add(); else new MutationObserver((_, o) => { if (document.head) { add(); o.disconnect(); } }).observe(document, { childList: true, subtree: true }); });
     const cdp = await ctx.newCDPSession(page);
     await cdp.send('Network.enable');
     await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: p.latency, downloadThroughput: p.down, uploadThroughput: p.up });
@@ -45,7 +47,7 @@ async function load(browser: Browser, p: Profile, path: string): Promise<Sample>
 export function run(p: Profile) {
   test.skip(!process.env.E2E_BASE_URL, 'dispatch-only: reads a deployed site (-f base_url=<site>)');
   test.describe.configure({ timeout: 600_000, retries: 0 });
-  for (const path of PAGES) {
+  for (const path of p.pages ?? PAGES) {
     test(`CWV ${p.name} ${path}`, async ({ browser }) => {
       const samples: Sample[] = [];
       for (let i = 0; i < 3; i++) samples.push(await load(browser, p, path));
