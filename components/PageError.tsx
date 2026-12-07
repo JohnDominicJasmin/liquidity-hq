@@ -25,7 +25,7 @@ export default function PageError({ error, retry, page }: PageErrorProps & { pag
   return (
     <div role="alert" style={{ minHeight: '50vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24, textAlign: 'center' }}>
       <h1 style={{ margin: 0, fontSize: 'var(--fs-section)', color: 'var(--txt)' }}>{t(page)}</h1>
-      <p style={{ margin: 0, fontSize: 'var(--fs-body)', color: 'var(--txt2)' }}>{t('MARKET_STRUCTURE_FAILED')}</p>
+      <p style={{ margin: 0, fontSize: 'var(--fs-body)', color: 'var(--txt2)' }}>{t('PAGE_ERROR_BODY')}</p>
       <button type="button" onClick={() => retry()} style={{ minHeight: 44, padding: '0 24px', background: 'var(--accent-solid)', color: 'var(--on-accent)', border: 'none', borderRadius: 8, cursor: 'pointer', fontSize: 'var(--fs-body)', fontFamily: 'inherit' }}>
         {t('COMMON_TRY_AGAIN')}
       </button>
