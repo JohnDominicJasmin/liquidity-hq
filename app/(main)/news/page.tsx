@@ -296,6 +296,14 @@ function SourcePill({ source }: { source: string }) {
 
 type AlertItem = ReturnType<typeof useNews>['alerts'][0];
 
+/* A PUBLISHER'S LOGO IS NOT A PHOTO (owner item #124): the Reuters feed sends one logo file for every story, which repeated down the
+   page. A story with no photo of its own is a plain text card, known before it is drawn. A photo that then fails to load keeps its box:
+   removing it after first paint moved the page under the reader (#398). */
+const isLogo = (url: string) => /\/logo\/|[_-]logo\.[a-z]+($|\?)/i.test(url);
+function usablePhoto(a: AlertItem): string | null {
+  return a.image && isSafeHttpUrl(a.image) && !isLogo(a.image) ? a.image : null;
+}
+
 /* ────────────────────────────────────────────────
    HERO CARD - first story, spans all 3 columns
 ──────────────────────────────────────────────── */
@@ -305,21 +313,17 @@ function HeroCard({ a }: { a: AlertItem }) {
   const geo   = getGeoMeta(a.headline);
   const label = geo ? geo.tag : t(cfg.labelKey);
   const title = decodeEntities(a.headline);
+  const photo = usablePhoto(a);
 
   return (
-    <article className="ncard-grid ncard-grid-hero">
-      {/* Same treatment as the grid card below (#398). The hero spans
-          `grid-column: 1 / -1`, so a missing image cannot leave a side gap -
-          but the destructive onError was NOT cosmetic here: a 404 deleted a
-          300px block after first paint, shifting the whole feed under the
-          largest card on the page. */}
-      <div className="ncard-grid-img-wrap">
-        {a.image && isSafeHttpUrl(a.image) && (
-          /* eslint-disable-next-line @next/next/no-img-element */
-          <img src={a.image} alt="" loading="lazy" className="ncard-grid-img"
-            onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }} />
-        )}
-      </div>
+    <article className={`ncard-grid ncard-grid-hero${photo ? '' : ' ncard-grid-text'}`}>
+      {/* The hero spans `grid-column: 1 / -1`, so dropping the picture cannot leave a side gap. */}
+      {photo && (
+        <div className="ncard-grid-img-wrap">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={photo} alt="" loading="lazy" className="ncard-grid-img" onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }} />
+        </div>
+      )}
       <div className="ncard-grid-body">
         <div className="ncard-grid-top">
           <div className="ncard-tags">
@@ -355,36 +359,22 @@ function HeroCard({ a }: { a: AlertItem }) {
 function NewsCard({ a, hero = false }: { a: AlertItem & { geo?: { tag: string; note: string } | null }; hero?: boolean }) {
   const { t } = useLabels();
   if (hero) return <HeroCard a={a} />;
+  const photo = usablePhoto(a);
 
   const cfg    = TYPE_CFG[a.type];
   const geo    = getGeoMeta(a.headline);
   const label  = geo ? geo.tag : t(cfg.labelKey);
-  const hasImg = !!a.image;
   const title  = decodeEntities(a.headline);
 
   return (
-    <article className="ncard-grid">
-      {/* EVERY card gets this block, image or not (#398).
-          The grid rows size to their tallest card and `align-items: start`
-          stops the short ones stretching, so a text-only card left a 172px
-          hole beside its neighbours. A flat tile is deliberately not a stock
-          icon - the same generic image repeated down a feed reads as broken,
-          where an empty tile reads as designed. */}
-      <div className="ncard-grid-img-wrap">
-        {hasImg && isSafeHttpUrl(a.image) && (
-          /* eslint-disable-next-line @next/next/no-img-element */
-          <img src={a.image} alt="" className="ncard-grid-img"
-            onError={e => {
-              /* Hide the broken image and fall back to the tile UNDERNEATH it,
-                 rather than removing the wrapper. Deleting it turned a card
-                 into a text card after first paint, which produced the same
-                 gap the owner reported plus a layout shift as the row
-                 reflowed - and it happened to cards whose `image` URL was
-                 present, so it looked unrelated to the missing-image case. */
-              (e.target as HTMLImageElement).style.display = 'none';
-            }} />
-        )}
-      </div>
+    <article className={`ncard-grid${photo ? '' : ' ncard-grid-text'}`}>
+      {/* No photo, no picture block. The text card stretches to its row's height, so it leaves no hole beside taller cards (#398). */}
+      {photo && (
+        <div className="ncard-grid-img-wrap">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={photo} alt="" className="ncard-grid-img" onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }} />
+        </div>
+      )}
       <div className="ncard-grid-body">
         <div className="ncard-grid-top">
           <div className="ncard-tags">
