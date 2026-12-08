@@ -3,6 +3,7 @@ import type { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
 import { decideWhopEvent, decideWhopMembership, extendedPeriodEnd, readWhopMembership, readWhopPayment, whopCompanyMatches } from '@/lib/whopEntitlement';
 import { payerOwnsAccount } from '@/lib/lemonsqueezy';
+import { paymentFailureOpen } from '@/lib/paymentFailed';
 import { apiError } from '@/lib/apiError';
 import { extendSubscription } from '@/lib/extendSubscription';
 
@@ -75,7 +76,7 @@ export function membershipHash(membershipId: string): string {
   return crypto.createHash('sha256').update(`whop-membership:${membershipId}`).digest('hex');
 }
 
-export interface MembershipLinkBody { account_id: string; plan?: string | null; cancel_at_period_end?: boolean; canceled_at?: string | null }
+export interface MembershipLinkBody { account_id: string; plan?: string | null; cancel_at_period_end?: boolean; canceled_at?: string | null; payment_failed_at?: string | null }
 
 /** Links a membership to the account it granted Pro to. Best effort: a failure here costs the cancel STATE, never the grant, so it is
  *  swallowed by the caller. A second payment on the same membership (a renewal) is a harmless duplicate key. */
@@ -153,7 +154,7 @@ export async function applyWhopMembershipEvent(
  *  `received_at` is written at GRANT time, so the newest link row is the membership that paid most recently - the best available
  *  signal for "the live one", since no membership carries its own period here. `payload_hash` breaks a tie deterministically, the
  *  same pair applyWhopDelivery uses to pick the earliest delivery for a payment. */
-export async function membershipStateForAccount(sb: Admin, accountId: string): Promise<{ cancelAtPeriodEnd: boolean; canceledAt: string | null } | null> {
+export async function membershipStateForAccount(sb: Admin, accountId: string): Promise<{ cancelAtPeriodEnd: boolean; canceledAt: string | null; paymentFailedAt?: string } | null> {
   const { data, error } = await sb
     .from(T.whop_webhook_events)
     .select('body')
@@ -165,7 +166,44 @@ export async function membershipStateForAccount(sb: Admin, accountId: string): P
     .maybeSingle();
   if (error || !data || typeof data.body !== 'object' || data.body === null) return null;
   const b = data.body as MembershipLinkBody;
-  return { cancelAtPeriodEnd: b.cancel_at_period_end === true, canceledAt: typeof b.canceled_at === 'string' ? b.canceled_at : null };
+  return {
+    cancelAtPeriodEnd: b.cancel_at_period_end === true,
+    canceledAt: typeof b.canceled_at === 'string' ? b.canceled_at : null,
+    ...(typeof b.payment_failed_at === 'string' ? { paymentFailedAt: b.payment_failed_at } : {}),
+  };
+}
+
+/** A `payment.failed` notice, recorded on the membership's own link row. Changes NO access: no role, no period end.
+ *
+ *  Only a membership that has granted Pro here has a row, so a first purchase that fails records nothing. `tell` is true once per
+ *  paid period: the account is told the first time, not on each of Whop's retries. */
+export async function noteWhopFailedPayment(
+  sb: Admin,
+  i: { event: Record<string, unknown> },
+  env: Record<string, string | undefined> = process.env,
+  now: Date = new Date(),
+): Promise<{ kind: 'recorded'; accountId: string; tell: boolean } | { kind: 'ignored'; reason: string } | { kind: 'error'; err: unknown }> {
+  const payment = readWhopPayment(i.event);
+  if (!payment || payment.kind !== 'payment_failed' || !payment.membershipId) return { kind: 'ignored', reason: 'no_membership' };
+  if (!whopCompanyMatches(payment, env.WHOP_COMPANY_ID)) return { kind: 'ignored', reason: 'company_does_not_match' };
+
+  const key = membershipHash(payment.membershipId);
+  const { data: link, error } = await sb.from(T.whop_webhook_events).select('body').eq('payload_hash', key).maybeSingle();
+  if (error) return { kind: 'error', err: error };
+  if (!link || typeof link.body !== 'object' || link.body === null) return { kind: 'ignored', reason: 'membership_not_linked_to_an_account' };
+  const body = link.body as MembershipLinkBody;
+
+  const { data: row, error: rowErr } = await sb.from(T.user_subscriptions).select('current_period_end').eq('user_id', body.account_id).maybeSingle();
+  if (rowErr) return { kind: 'error', err: rowErr };
+  const periodEnd = (row?.current_period_end as string | null) ?? null;
+  // A notice that arrives while the account is already paid well ahead is old news.
+  if (!paymentFailureOpen(now.toISOString(), periodEnd)) return { kind: 'ignored', reason: 'paid_ahead' };
+
+  const tell = !paymentFailureOpen(body.payment_failed_at, periodEnd);
+  const { error: writeErr } = await sb.from(T.whop_webhook_events)
+    .update({ body: { ...body, payment_failed_at: now.toISOString() } }).eq('payload_hash', key);
+  if (writeErr) return { kind: 'error', err: writeErr };
+  return { kind: 'recorded', accountId: body.account_id, tell };
 }
 
 export const WHOP_PENDING_CLAIM_EVENT = 'lhq.pending_claim';
