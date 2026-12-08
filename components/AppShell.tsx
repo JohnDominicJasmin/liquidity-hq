@@ -41,6 +41,7 @@ import PostHogProvider from './PostHogProvider';
 import SettingsProvider from './SettingsProvider';
 import SettingsSaveToast from './SettingsSaveToast';
 import OfflineNotice from './OfflineNotice';
+import IdleSignOutNotice from './IdleSignOutNotice';
 import FeedStatusChip from './FeedStatusChip';
 import OnboardingProvider from './OnboardingProvider';
 import OnboardingGate from './OnboardingGate';
@@ -195,6 +196,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                     <NewsTicker />
                     <main className="app-content">
                       <FeedStatusChip />
+                      <IdleSignOutNotice />
                       <TrialBanner />
                       <ProLockProvider key={pathname}><OnboardingGate>{children}</OnboardingGate></ProLockProvider>
                       <PlatformFooter />
