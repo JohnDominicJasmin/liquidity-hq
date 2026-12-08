@@ -33,5 +33,5 @@ export function telegramTestErrorText(t: T, status: number, error: string | unde
   if (status === 409) return t('ALERTS_TEST_NOT_CONNECTED');
   // Telegram's own words for a blocked bot: "Forbidden: bot was blocked by the user".
   if (status === 502 && /blocked/i.test(error ?? '')) return t('ALERTS_TEST_BLOCKED');
-  return t('ALERTS_TEST_FAILED');
+  return t('ALERTS_TEST_NOT_SENT');
 }

@@ -58,11 +58,11 @@ insert into lhq_labels (key, locale, value) values
 ('ALERTS_TEST_BLOCKED','ko','Telegram에서 봇이 차단되어 있습니다. Telegram에서 차단을 해제한 뒤 다시 보내 주세요.'),
 ('ALERTS_TEST_BLOCKED','ru','Telegram сообщает, что бот заблокирован. Разблокируйте его в Telegram и отправьте тест ещё раз.'),
 ('ALERTS_TEST_BLOCKED','zh','Telegram 显示该机器人已被屏蔽。请在 Telegram 中解除屏蔽后再发送测试。'),
-('ALERTS_TEST_FAILED','ar','لم تُرسل رسالة الاختبار. حاول مرة أخرى.'),
-('ALERTS_TEST_FAILED','en','The test message didn''t send. Try again.'),
-('ALERTS_TEST_FAILED','ko','테스트 메시지를 보내지 못했습니다. 다시 시도해 주세요.'),
-('ALERTS_TEST_FAILED','ru','Тестовое сообщение не отправилось. Попробуйте ещё раз.'),
-('ALERTS_TEST_FAILED','zh','测试消息未发送成功。请重试。')
+('ALERTS_TEST_NOT_SENT','ar','لم تُرسل رسالة الاختبار. حاول مرة أخرى.'),
+('ALERTS_TEST_NOT_SENT','en','The test message didn''t send. Try again.'),
+('ALERTS_TEST_NOT_SENT','ko','테스트 메시지를 보내지 못했습니다. 다시 시도해 주세요.'),
+('ALERTS_TEST_NOT_SENT','ru','Тестовое сообщение не отправилось. Попробуйте ещё раз.'),
+('ALERTS_TEST_NOT_SENT','zh','测试消息未发送成功。请重试。')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
 
 -- ===================== DEV =====================
@@ -122,9 +122,9 @@ insert into lhq_dev_labels (key, locale, value) values
 ('ALERTS_TEST_BLOCKED','ko','Telegram에서 봇이 차단되어 있습니다. Telegram에서 차단을 해제한 뒤 다시 보내 주세요.'),
 ('ALERTS_TEST_BLOCKED','ru','Telegram сообщает, что бот заблокирован. Разблокируйте его в Telegram и отправьте тест ещё раз.'),
 ('ALERTS_TEST_BLOCKED','zh','Telegram 显示该机器人已被屏蔽。请在 Telegram 中解除屏蔽后再发送测试。'),
-('ALERTS_TEST_FAILED','ar','لم تُرسل رسالة الاختبار. حاول مرة أخرى.'),
-('ALERTS_TEST_FAILED','en','The test message didn''t send. Try again.'),
-('ALERTS_TEST_FAILED','ko','테스트 메시지를 보내지 못했습니다. 다시 시도해 주세요.'),
-('ALERTS_TEST_FAILED','ru','Тестовое сообщение не отправилось. Попробуйте ещё раз.'),
-('ALERTS_TEST_FAILED','zh','测试消息未发送成功。请重试。')
+('ALERTS_TEST_NOT_SENT','ar','لم تُرسل رسالة الاختبار. حاول مرة أخرى.'),
+('ALERTS_TEST_NOT_SENT','en','The test message didn''t send. Try again.'),
+('ALERTS_TEST_NOT_SENT','ko','테스트 메시지를 보내지 못했습니다. 다시 시도해 주세요.'),
+('ALERTS_TEST_NOT_SENT','ru','Тестовое сообщение не отправилось. Попробуйте ещё раз.'),
+('ALERTS_TEST_NOT_SENT','zh','测试消息未发送成功。请重试。')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
