@@ -1731,6 +1731,7 @@
   "ALERTS_COIN_CAP_REACHED_MSG": "Limit reached ({cap}/{cap} coins) - turn one off to add another.",
   "ALERTS_ADD_ALERT_FAILED": "Failed to add alert",
   "ALERTS_ERR_SIGN_IN": "Sign in again to continue.",
+  "SIGN_IN_AGAIN_LINK": "Sign in",
   "ALERTS_ERR_LIMIT": "You can have up to {max} active price alerts. Delete one to add another.",
   "ALERTS_ERR_NOTE_TOO_LONG": "The note is too long.",
   "ALERTS_ERR_INVALID": "Check the price and the direction.",
