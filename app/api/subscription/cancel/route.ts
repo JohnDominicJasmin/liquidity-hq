@@ -6,6 +6,7 @@ import { planKindOfRow } from '@/lib/paidPeriod';
 import { rateLimit } from '@/lib/rateLimit';
 import { fetchAuthUser } from '@/lib/authUser';
 import { bearerToken } from '@/lib/bearerToken';
+import { readJsonCapped } from '@/lib/requestBody';
 import { membershipsForAccount, recordCancelState } from '@/lib/whopGrant';
 import { canCancelHere, setWhopCancelAtPeriodEnd, whopTestMode } from '@/lib/whopCancel';
 
@@ -26,8 +27,12 @@ export async function POST(req: NextRequest) {
     if (!user?.id) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     if (!rateLimit(`subscription-cancel:${user.id}`, 6, 10 * 60_000)) return NextResponse.json({ error: 'rate_limited' }, { status: 429 });
 
-    const body = (await req.json().catch(() => null)) as { resume?: unknown } | null;
-    const cancel = body?.resume !== true;
+    // An unreadable or over-size body does nothing: it must not be taken for a cancel.
+    const capped = await readJsonCapped(req, 1_024);
+    if (capped.tooLarge) return NextResponse.json({ error: 'too_large' }, { status: 413 });
+    const body = capped.value as { resume?: unknown } | null;
+    if (!body || typeof body !== 'object') return NextResponse.json({ error: 'bad_request' }, { status: 400 });
+    const cancel = body.resume !== true;
     if (!canCancelHere()) return NextResponse.json({ error: 'not_available' }, { status: 409 });
 
     const db = getSupabaseAdmin();

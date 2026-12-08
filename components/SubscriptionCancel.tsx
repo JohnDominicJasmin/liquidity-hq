@@ -82,7 +82,7 @@ export default function SubscriptionCancel({ cancelled, untilDate, testMode, onC
         <>
           <div className="smod-backdrop" onClick={close} />
           <div ref={dialogRef} tabIndex={-1} className="smod-panel" role="dialog" aria-modal="true" aria-label={t('SETTINGS_SUB_DIALOG_TITLE')}
-               data-testid="cancel-subscription-dialog" style={{ width: 'min(420px, calc(100% - 24px))' }}>
+               data-testid="settings-modal" style={{ width: 'min(420px, calc(100% - 24px))' }}>
             <div className="smod-header"><span className="smod-title">{t('SETTINGS_SUB_DIALOG_TITLE')}</span></div>
             <div className="smod-body">
               <div className="st-field-value" style={{ fontWeight: 400, lineHeight: 1.6 }}>
