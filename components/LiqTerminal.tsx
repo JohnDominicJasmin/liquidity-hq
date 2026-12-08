@@ -1,4 +1,5 @@
 'use client';
+import FeedDownNotice from '@/components/FeedDownNotice';
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { useMarket, CoinId, COINS, BINANCE_SYMS, BYBIT_SYMS, fmtChg } from '@/lib/marketStore';
 import LiqFeed, { Bucket } from '@/components/LiqFeed';
@@ -352,6 +353,8 @@ export default function LiqTerminal() {
           </span>
         )}
       </div>
+
+      <FeedDownNotice />
 
       {/* NO PRICE, OR NO OPEN INTEREST, IS NEVER A FAILURE SENTENCE (failure-text audit A12, A13): the skeleton while the read is still coming, and once it is not the panel is left out. It returns by itself when the data lands. */}
       {/* THE MAP'S SPACE IS HELD WHILE IT IS COMING (#2875 item 16). A one-line placeholder let the feed below sit at the top of the screen, then
