@@ -81,9 +81,7 @@ interface TableResult {
 }
 
 export async function GET(req: Request) {
-  /* headerOnly, like the purge route: this one reads payment and customer rows, so the secret
-     must not be allowed to travel in a query string where it lands in logs and referrers. */
-  if (!checkCronAuth(req, { headerOnly: true })) {
+  if (!checkCronAuth(req)) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   }
 

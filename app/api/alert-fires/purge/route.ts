@@ -12,7 +12,6 @@ import { purgeUnconfirmedAccounts } from '@/lib/unconfirmedAccounts';
  * history the hit-rate work needs and stops the one table that grows with users from growing without bound.
  *
  * SCHEDULING: no code in this repo schedules it; cron-job.org daily (docs/INFRASTRUCTURE.md). POST with an `x-cron-secret` header.
- * `headerOnly: true` because this route DELETES: a secret in a query string ends up in access logs.
  *
  * The same daily run also removes accounts left unconfirmed for a day (lib/unconfirmedAccounts.ts); only counts are logged.
  * UNCONFIRMED_PURGE_DRY_RUN: set to 1 to count and log only, deleting no account. Unset (or 0) is the real run; any other value is
@@ -31,7 +30,7 @@ function cutoffIso(nowMs: number): string | null {
 }
 
 export async function POST(req: Request) {
-  if (!checkCronAuth(req, { headerOnly: true })) {
+  if (!checkCronAuth(req)) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   }
 
