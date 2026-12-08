@@ -113,7 +113,7 @@
   "ARENA_READ_TIMEOUT": "The AI read took too long and was stopped. Please try again.",
   "STRAT_TF_UNAVAILABLE": "Not available on this timeframe. Use 1m-1d.",
   "DASH_SELECTED_COIN_NO_SIGNAL": "No signal",
-  "LOGIN_CAPTCHA_STUCK": "The security check did not load. Check your connection or ad blocker, then reload the page.",
+  "LOGIN_CAPTCHA_STUCK": "The security check did not load. Check your connection or ad blocker, then try again.",
   "MARKET_READ_UNAVAILABLE": "Market read unavailable",
   "MARKET_READ_UNAVAILABLE_SUB": "Fear & Greed or funding data did not load, so no read is given. It tries again on its own.",
   "CHAT_TIMEOUT": "The AI took too long to answer and was stopped. Please try again.",
