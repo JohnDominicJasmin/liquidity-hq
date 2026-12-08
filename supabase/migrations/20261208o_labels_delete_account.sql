@@ -1,5 +1,5 @@
 -- NOT YET APPLIED TO ANY DATABASE. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
--- Words for deleting your own account in Settings.
+-- Words for deleting your own account in Settings, and the Privacy page rights paragraph that now points to it.
 
 -- ===================== PROD =====================
 insert into lhq_labels (key, locale, value) values
@@ -52,7 +52,12 @@ insert into lhq_labels (key, locale, value) values
 ('ACCOUNT_DELETE_CANCEL_ERROR','en','We couldn''t cancel your subscription, so nothing was deleted. Try again.'),
 ('ACCOUNT_DELETE_CANCEL_ERROR','ko','구독을 해지하지 못해 아무것도 삭제되지 않았습니다. 다시 시도하세요.'),
 ('ACCOUNT_DELETE_CANCEL_ERROR','ru','Не удалось отменить подписку, поэтому ничего не удалено. Попробуйте ещё раз.'),
-('ACCOUNT_DELETE_CANCEL_ERROR','zh','无法取消您的订阅，因此未删除任何内容。请重试。')
+('ACCOUNT_DELETE_CANCEL_ERROR','zh','无法取消您的订阅，因此未删除任何内容。请重试。'),
+('PRIVACY_SECTION_YOUR_RIGHTS_BODY','ar','بحسب الولاية القضائية التي تقيم فيها، قد يكون لك الحق في الوصول إلى بياناتك الشخصية أو تصحيحها أو حذفها، وفي تقييد المعالجة أو الاعتراض عليها، وفي نقل البيانات. يمكنك حذف حسابك بنفسك من الإعدادات. للحقوق الأخرى، تواصل معنا على العنوان أدناه. سنرد خلال 30 يومًا.'),
+('PRIVACY_SECTION_YOUR_RIGHTS_BODY','en','Depending on your jurisdiction, you may have the right to access, correct, or delete your personal data; to restrict or object to processing; and to data portability. You can delete your account yourself in Settings. For the other rights, contact us at the address below. We will respond within 30 days.'),
+('PRIVACY_SECTION_YOUR_RIGHTS_BODY','ko','거주 지역의 법률에 따라 개인 데이터에 대한 열람, 정정, 삭제 권리, 처리의 제한 또는 이의 제기 권리, 데이터 이동권이 있을 수 있습니다. 계정은 설정에서 직접 삭제할 수 있습니다. 그 밖의 권리는 아래 주소로 문의해 주세요. 30일 이내에 답변드립니다.'),
+('PRIVACY_SECTION_YOUR_RIGHTS_BODY','ru','В зависимости от вашей юрисдикции вы можете иметь право на доступ к своим персональным данным, их исправление или удаление, на ограничение обработки или возражение против неё, а также на переносимость данных. Удалить аккаунт можно самостоятельно в настройках. По остальным правам напишите нам по адресу ниже. Мы ответим в течение 30 дней.'),
+('PRIVACY_SECTION_YOUR_RIGHTS_BODY','zh','根据您所在的司法辖区，您可能有权访问、更正或删除您的个人数据，限制或反对处理，以及数据可携带。您可以在“设置”中自行删除账户。其他权利请通过下方地址联系我们。我们将在 30 天内回复。')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
 
 -- ===================== DEV =====================
@@ -106,5 +111,10 @@ insert into lhq_dev_labels (key, locale, value) values
 ('ACCOUNT_DELETE_CANCEL_ERROR','en','We couldn''t cancel your subscription, so nothing was deleted. Try again.'),
 ('ACCOUNT_DELETE_CANCEL_ERROR','ko','구독을 해지하지 못해 아무것도 삭제되지 않았습니다. 다시 시도하세요.'),
 ('ACCOUNT_DELETE_CANCEL_ERROR','ru','Не удалось отменить подписку, поэтому ничего не удалено. Попробуйте ещё раз.'),
-('ACCOUNT_DELETE_CANCEL_ERROR','zh','无法取消您的订阅，因此未删除任何内容。请重试。')
+('ACCOUNT_DELETE_CANCEL_ERROR','zh','无法取消您的订阅，因此未删除任何内容。请重试。'),
+('PRIVACY_SECTION_YOUR_RIGHTS_BODY','ar','بحسب الولاية القضائية التي تقيم فيها، قد يكون لك الحق في الوصول إلى بياناتك الشخصية أو تصحيحها أو حذفها، وفي تقييد المعالجة أو الاعتراض عليها، وفي نقل البيانات. يمكنك حذف حسابك بنفسك من الإعدادات. للحقوق الأخرى، تواصل معنا على العنوان أدناه. سنرد خلال 30 يومًا.'),
+('PRIVACY_SECTION_YOUR_RIGHTS_BODY','en','Depending on your jurisdiction, you may have the right to access, correct, or delete your personal data; to restrict or object to processing; and to data portability. You can delete your account yourself in Settings. For the other rights, contact us at the address below. We will respond within 30 days.'),
+('PRIVACY_SECTION_YOUR_RIGHTS_BODY','ko','거주 지역의 법률에 따라 개인 데이터에 대한 열람, 정정, 삭제 권리, 처리의 제한 또는 이의 제기 권리, 데이터 이동권이 있을 수 있습니다. 계정은 설정에서 직접 삭제할 수 있습니다. 그 밖의 권리는 아래 주소로 문의해 주세요. 30일 이내에 답변드립니다.'),
+('PRIVACY_SECTION_YOUR_RIGHTS_BODY','ru','В зависимости от вашей юрисдикции вы можете иметь право на доступ к своим персональным данным, их исправление или удаление, на ограничение обработки или возражение против неё, а также на переносимость данных. Удалить аккаунт можно самостоятельно в настройках. По остальным правам напишите нам по адресу ниже. Мы ответим в течение 30 дней.'),
+('PRIVACY_SECTION_YOUR_RIGHTS_BODY','zh','根据您所在的司法辖区，您可能有权访问、更正或删除您的个人数据，限制或反对处理，以及数据可携带。您可以在“设置”中自行删除账户。其他权利请通过下方地址联系我们。我们将在 30 天内回复。')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();

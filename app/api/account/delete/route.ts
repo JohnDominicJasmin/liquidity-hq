@@ -12,6 +12,13 @@ import { canCancelHere, setWhopCancelAtPeriodEnd } from '@/lib/whopCancel';
 
 export const dynamic = 'force-dynamic';
 
+/** Every table that holds the account's id in `user_id`, children first. NOT here, on purpose: admin_audit_log (what staff did), the payment
+ *  records, trial_claims (keyed by normalised email, to stop a repeat trial) and the cost log (detached above instead). */
+const SWEEP = [
+  'hypothesis_evidence', 'hypotheses', 'price_alerts', 'muted_alerts', 'push_subscriptions', 'telegram_link_codes',
+  'trades', 'grok_usage', 'user_onboarding', 'user_settings', 'user_status', 'user_subscriptions',
+] as const;
+
 /* POST /api/account/delete { "confirm": true }: the signed-in account deletes ITSELF (OWNER-RULES 30).
  *
  * WHO: only the account named by the verified token, never an id from the request. Admin accounts are refused (they are managed in /ops).
@@ -20,9 +27,9 @@ export const dynamic = 'force-dynamic';
  * as /api/subscription/cancel) BEFORE anything is deleted, and if that cannot be done nothing is deleted: a deleted account must not go on
  * being billed. 409 `cancel_first` when this host cannot cancel at all.
  *
- * WHAT GOES: the auth user. Every table that references it deletes its rows with it (migration 20261208i and the older ones). The cost
- * log keeps its rows without the account id. WHAT STAYS: payment records (ours and Whop's) and the admin audit trail, which are records of
- * money and of what staff did. */
+ * WHAT GOES: the auth user (every table with a foreign key to it deletes its rows with it: migration 20261208i and the older ones), then a
+ * sweep of every table that holds the account id, key or no key. The cost log keeps its rows without the account id. WHAT STAYS: payment
+ * records (ours and Whop's), the admin audit trail, and the trial claim (keyed by a normalised email, so a repeat trial is not handed out). */
 export async function POST(req: NextRequest) {
   const token = bearerToken(req.headers);
   if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -64,6 +71,14 @@ export async function POST(req: NextRequest) {
     const { error: delErr } = await db.auth.admin.deleteUser(user.id);
     if (delErr) return apiError('account/delete', delErr, 502, 'Could not delete the account');
     console.log(`[account/delete] deleted account ${user.id}`);
+
+    /* 4. THE SWEEP. Tables with a foreign key to the account went with it. This clears every table that holds the account id, FK or not, so a
+       table that lost its key (or never had one) cannot keep personal data behind. Child rows first. A failure here is REPORTED with the table
+       name, because the account is already gone and the leftover rows need a person; the customer is not told it failed. */
+    for (const table of SWEEP) {
+      const { error } = await db.from(T[table]).delete().eq('user_id', user.id);
+      if (error) apiError('account/delete', new Error(`left behind: ${table} for deleted account ${user.id}: ${error.message}`));
+    }
     return NextResponse.json({ deleted: true });
   } catch (e) {
     return apiError('account/delete', e);
