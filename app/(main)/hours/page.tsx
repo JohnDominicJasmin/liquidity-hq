@@ -274,7 +274,7 @@ export default function BestHours() {
                       the fade, so the fade had to be the thing that moved. */}
                   {width > 7 && (
                     <span data-seg-label="" style={{
-                      fontSize: 'var(--fs-caption)', fontWeight: 700, letterSpacing: '.04em', whiteSpace: 'nowrap',
+                      fontSize: 'var(--fs-caption)', fontWeight: 700, whiteSpace: 'nowrap',
                       color: pick ? pick.color : 'var(--txt)',
                       visibility: legendMode ? 'hidden' : undefined,
                     }}>
@@ -332,7 +332,7 @@ export default function BestHours() {
               .map(seg => ({ ...seg, localStart: (((seg.start - now.getTimezoneOffset() / 60) % 24) + 24) % 24 }))
               .sort((a, b) => a.localStart - b.localStart)
               .map(seg => (
-                <span key={seg.labelKey} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 'var(--fs-caption)', fontWeight: 700, letterSpacing: '.04em', color: 'var(--txt2)' }}>
+                <span key={seg.labelKey} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--txt2)' }}>
                   <span aria-hidden style={{ width: 10, height: 10, borderRadius: 3, flexShrink: 0, background: `linear-gradient(${seg.bg}, ${seg.bg}), var(--bg3)` }} />
                   {t(seg.labelKey)}
                 </span>

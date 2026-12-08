@@ -92,7 +92,7 @@ export default function LiqHeatmap({ levels, currentPrice }: Props) {
       {/* Short liq clusters - above price */}
       {above.length > 0 && (
         <>
-          <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--green-2)', letterSpacing: '.06em', textTransform: 'uppercase', marginBottom: 4 }}>
+          <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--green-2)', marginBottom: 4 }}>
             {t('LIQ_HEATMAP_SHORT_SECTION_LABEL')}
           </div>
           {above.map((l, i) => <Row key={i} l={l} side="above" />)}
@@ -105,7 +105,7 @@ export default function LiqHeatmap({ levels, currentPrice }: Props) {
         margin: '8px 0', padding: '5px 0',
         borderTop: '0.5px solid var(--bdr)', borderBottom: '0.5px solid var(--bdr)',
       }}>
-        <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', letterSpacing: '.05em', textTransform: 'uppercase' }}>{t('LIQ_HEATMAP_CURRENT_LABEL')}</span>
+        <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)' }}>{t('LIQ_HEATMAP_CURRENT_LABEL')}</span>
         <span style={{ fontSize: 'var(--fs-label)', fontWeight: 800, color: 'var(--txt)', letterSpacing: '-0.3px' }}>
           {fmtK(currentPrice)}
         </span>
@@ -115,7 +115,7 @@ export default function LiqHeatmap({ levels, currentPrice }: Props) {
       {below.length > 0 && (
         <>
           {below.map((l, i) => <Row key={i} l={l} side="below" />)}
-          <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--red)', letterSpacing: '.06em', textTransform: 'uppercase', marginTop: 4 }}>
+          <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--red)', marginTop: 4 }}>
             {t('LIQ_HEATMAP_LONG_SECTION_LABEL')}
           </div>
         </>

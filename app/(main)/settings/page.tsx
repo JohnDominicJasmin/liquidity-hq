@@ -453,8 +453,8 @@ export default function SettingsPage() {
             {LOCKED.map(name => (
               <div key={name} style={{
                 padding: '9px 0', borderBottom: '0.5px solid var(--bdr)',
-                fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: '.08em',
-                textTransform: 'uppercase', color: 'var(--txt2)',
+                fontSize: 'var(--fs-micro)', fontWeight: 700,
+                color: 'var(--txt2)',
               }}>
                 {name}
               </div>

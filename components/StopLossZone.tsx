@@ -176,7 +176,7 @@ export default function StopLossZone({ coin, grokSignal }: { coin: CoinId; grokS
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', padding: '10px 14px 8px' }}>
         <span className="sms-title">{t('STOP_LOSS_ZONE_TITLE')}</span>
         <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>
-          {coin.toUpperCase()} · {t('STOP_LOSS_ZONE_INDICATOR_COUNT', { score, total })}
+          {coin.toUpperCase()}, {t('STOP_LOSS_ZONE_INDICATOR_COUNT', { score, total })}
         </span>
       </div>
 
@@ -210,7 +210,6 @@ export default function StopLossZone({ coin, grokSignal }: { coin: CoinId; grokS
             <span style={{
               fontSize: 'var(--fs-caption)', fontWeight: 700, padding: '3px 10px', borderRadius: 5,
               color: biasCol, background: withAlpha(biasCol, '18'), border: `0.5px solid ${withAlpha(biasCol, '40')}`,
-              letterSpacing: '.03em',
             }}>
               {bias === 'long' ? t('STOP_LOSS_ZONE_BULLISH') : t('STOP_LOSS_ZONE_BEARISH')}
             </span>
@@ -229,8 +228,8 @@ export default function StopLossZone({ coin, grokSignal }: { coin: CoinId; grokS
                 <div style={{ flex: 1, background: '#f87171', opacity: 0.65, borderRadius: '0 3px 3px 0' }} />
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4 }}>
-                <span style={{ fontSize: 'var(--fs-micro)', color: 'rgba(52,211,153,0.5)', letterSpacing: '.07em', textTransform: 'uppercase' }}>{t('STOP_LOSS_ZONE_REWARD')}</span>
-                <span style={{ fontSize: 'var(--fs-micro)', color: 'rgba(248,113,113,0.5)', letterSpacing: '.07em', textTransform: 'uppercase' }}>{t('STOP_LOSS_ZONE_RISK')}</span>
+                <span style={{ fontSize: 'var(--fs-micro)', color: 'rgba(52,211,153,0.5)' }}>{t('STOP_LOSS_ZONE_REWARD')}</span>
+                <span style={{ fontSize: 'var(--fs-micro)', color: 'rgba(248,113,113,0.5)' }}>{t('STOP_LOSS_ZONE_RISK')}</span>
               </div>
             </div>
           )}
@@ -253,7 +252,7 @@ export default function StopLossZone({ coin, grokSignal }: { coin: CoinId; grokS
                   {/* Left: label above price */}
                   <div>
                     <div style={{
-                      fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase',
+                      fontSize: 'var(--fs-micro)', fontWeight: 700,
                       color: isEntry ? 'var(--txt3)' : col,
                       marginBottom: 5,
                     }}>

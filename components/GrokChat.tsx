@@ -663,7 +663,7 @@ export default function GrokChat() {
             <path d="M15.6 12.6C15.8 14 16.2 14.4 17.6 14.6 16.2 14.8 15.8 15.2 15.6 16.6 15.4 15.2 15 14.8 13.6 14.6 15 14.4 15.4 14 15.6 12.6Z" fill="currentColor" opacity="0.65" />
           </svg>
         </span>
-        <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, letterSpacing: '0.05em', color: 'inherit' }}>{t('GROK_FAB_LABEL')}</span>
+        <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'inherit' }}>{t('GROK_FAB_LABEL')}</span>
       </button>
 
       {/* ── Chat panel ── */}
@@ -804,7 +804,7 @@ export default function GrokChat() {
                     <div className="gchat-hist-body">
                       <div className="gchat-hist-title">{c.title}</div>
                       <div className="gchat-hist-meta">
-                        {t('CHAT_HISTORY_MESSAGES', { n: c.messages.length })} · {relTime(c.ts, t)}
+                        {t('CHAT_HISTORY_MESSAGES', { n: c.messages.length })}, {relTime(c.ts, t)}
                       </div>
                     </div>
                     <button
@@ -1006,7 +1006,7 @@ export default function GrokChat() {
               {msgs.map((m, i) => (
                 <div key={i} className={`gchat-msg gchat-msg-${m.role}`}>
                   {m.role === 'assistant' && (
-                    <div className="gchat-grok-label">{t('CHAT_AI_LABEL')} · {m.ts}</div>
+                    <div className="gchat-grok-label">{t('CHAT_AI_LABEL')}, {m.ts}</div>
                   )}
 
                   {/* Bubble */}
@@ -1042,7 +1042,7 @@ export default function GrokChat() {
 
               {loading && (
                 <div className="gchat-msg gchat-msg-assistant">
-                  <div className="gchat-grok-label">{t('CHAT_AI_LABEL')} · {t('CHAT_THINKING')}</div>
+                  <div className="gchat-grok-label">{t('CHAT_AI_LABEL')}, {t('CHAT_THINKING')}</div>
                   <div className="gchat-bubble gchat-thinking">
                     <span className="gchat-dot" />
                     <span className="gchat-dot" />

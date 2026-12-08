@@ -221,7 +221,7 @@ export default function EconCalendarPage() {
             borderRadius: 10, padding: '12px 16px', marginBottom: 20,
           }}>
             <div>
-              <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase', color: ic.color, marginBottom: 3 }}>
+              <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: ic.color, marginBottom: 3 }}>
                 {released ? t('ECON_CALENDAR_LATEST_RELEASE') : econImpactKey(next.impact) === 'HIGH' ? t('ECON_CALENDAR_NEXT_EVENT') : t('ECON_CALENDAR_NEXT_EVENT_ANY')}
               </div>
               <div style={{ fontSize: 'var(--fs-body)', fontWeight: 700, color: 'var(--txt)' }}>{eventName(next.name, t)}</div>
@@ -232,8 +232,8 @@ export default function EconCalendarPage() {
                 {next.estimated && (
                   <span
                     title={t('ECON_ESTIMATED_TIP_HERO')}
-                    style={{ marginLeft: 6, fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: '.04em',
-                             textTransform: 'uppercase', color: 'var(--amber)' }}
+                    style={{ marginLeft: 6, fontSize: 'var(--fs-micro)', fontWeight: 700,
+                             color: 'var(--amber)' }}
                   >
                     {t('ECON_ESTIMATED')}
                   </span>
@@ -279,7 +279,7 @@ export default function EconCalendarPage() {
                 minWidth: 420,
               }}>
                 {COL_LABEL_KEYS.map(h => (
-                  <div key={h} style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, letterSpacing: '.07em', color: 'var(--txt3)' }}>
+                  <div key={h} style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--txt3)' }}>
                     {t(h)}
                   </div>
                 ))}
@@ -387,8 +387,8 @@ export default function EconCalendarPage() {
                           terminal light. A scheduled row gets nothing: silence
                           is the correct signal for the accurate case. */}
                       {e.estimated && (
-                        <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: '.04em',
-                                      textTransform: 'uppercase', color: 'var(--amber)', marginTop: 1 }}>
+                        <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700,
+                                      color: 'var(--amber)', marginTop: 1 }}>
                           {t('ECON_ESTIMATED')}
                         </div>
                       )}
@@ -414,7 +414,6 @@ export default function EconCalendarPage() {
                       <span style={{
                         display: 'inline-block',
                         fontSize: 'var(--fs-caption)', fontWeight: 700, padding: '3px 8px', borderRadius: 4,
-                        letterSpacing: '.04em',
                         color: ic.color, background: ic.bg, border: `0.5px solid ${ic.border}`,
                       }}>
                         {econImpactWordKey(e.impact) ? t(econImpactWordKey(e.impact)!) : '-'}

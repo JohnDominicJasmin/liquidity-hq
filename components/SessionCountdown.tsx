@@ -127,7 +127,7 @@ export default function SessionCountdown() {
         <div className="sc-row-next" style={{ marginTop: 4 }}>
           <span className="sc-next-label" style={{ color: 'var(--amber)' }}>{t('SESSION_COUNTDOWN_HOLIDAY')}</span>
           <span suppressHydrationWarning style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)' }}>
-            {holidays.map(h => t('SESSION_COUNTDOWN_HOLIDAY_ITEM', { region: trText(t, h.region), name: trText(t, h.name) })).join(' · ')}
+            {holidays.map(h => t('SESSION_COUNTDOWN_HOLIDAY_ITEM', { region: trText(t, h.region), name: trText(t, h.name) })).join(', ')}
           </span>
         </div>
       )}

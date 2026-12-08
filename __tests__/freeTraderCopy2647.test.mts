@@ -152,9 +152,11 @@ test('F4b. the AI yen line states the level, three bands, nothing else but the l
 /* ---- F5 ---- */
 test('F5. /markets carries the same one-line A to F legend as /dashboard', () => {
   const mk = rd('components/MarketsTerminal.tsx'); const db = rd('components/DashboardTerminal.tsx'); const css = rd('app/globals.css');
-  const grab = (s: string) => /\(\['A', 'B', 'C', 'D', 'F'\] as const\)\.map\(\(g, i\) => <span key=\{g\}>\{i > 0 \? ' · ' : ''\}<strong style=\{\{ color: 'var\(--txt2\)' \}\}>\{g\}<\/strong> \{t\(`COIN_HEALTH_GRADE_\$\{g\}` as const\)\}<\/span>\)/.exec(s);
+  const grab = (s: string) => /\(\['A', 'B', 'C', 'D', 'F'\] as const\)\.map\(g => <span key=\{g\}><strong style=\{\{ color: 'var\(--txt2\)' \}\}>\{g\}<\/strong> \{t\(`COIN_HEALTH_GRADE_\$\{g\}` as const\)\}<\/span>\)/.exec(s);
   assert.ok(grab(mk), 'MarketsTerminal legend is not the dashboard\'s legend'); assert.ok(grab(db), 'control: the dashboard legend was not found');
   assert.match(mk, /className="csb2-grade-legend" data-testid="mkt-grade-legend"/); assert.match(css, /\.csb2-grade-legend\s*\{[^}]*font-size/, 'legend style missing');
+  /* The ' · ' separators went with the polish (#2875): the entries are kept apart by the gap alone. */
+  assert.match(css, /html \.csb2-grade-legend \{[^}]*display: flex;[^}]*gap: [^;}]*14px/, 'the legend entries would run together: no gap');
   for (const g of ['A', 'B', 'C', 'D', 'F']) { const k = `COIN_HEALTH_GRADE_${g}`; assert.ok(DEF[k] && KEYS.includes(`'${k}'`), `${k} missing`); }
   assert.ok(mk.indexOf('mkt-grade-legend') < mk.indexOf('mkt-hdr-row'), 'the legend must sit above the table header');
 });

@@ -2278,6 +2278,8 @@
   "COIN_HEATMAP_CAT_MEME": "Meme",
   "COIN_HEATMAP_CAT_OTHER": "Other",
   "COIN_HEATMAP_SCALE_LABEL": "Scale:",
+  "COIN_HEATMAP_UP_COUNT": "{n} up",
+  "COIN_HEATMAP_DOWN_COUNT": "{n} down",
   "MULTI_TF_SQUEEZE_VIEW_TITLE": "Multi-Timeframe Squeeze Scanner",
   "MULTI_TF_SQUEEZE_VIEW_TOOLTIP": "RSI (adjusted by funding and long/short ratio) per timeframe per coin. Agreement across timeframes is shown.",
   "MULTI_TF_SQUEEZE_VIEW_SQUEEZE_BADGE": "↑ {count} squeeze",
