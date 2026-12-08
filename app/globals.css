@@ -9664,3 +9664,10 @@ html .fng-delta-pill {
 }
 /* the dot before the session name said nothing the name does not */
 html .session-pill-dot { display: none !important; }
+
+/* DASHBOARD polish (#2875 PR 2): no boxes inside the Market read box, grade letters without a chip, the grade key spaced instead of dot-joined. */
+html .mr-factor { border: 0; border-radius: 0; background: none; padding: 0; }
+html .mr-factors { gap: 16px; }
+html .csb2-health-badge { background: none !important; border-color: transparent !important; box-shadow: none !important; padding-inline: 0; }
+html .csb2-grade-legend { display: flex; flex-wrap: wrap; gap: 2px 14px; }
+html .csb2-grade-legend > span { white-space: nowrap; }

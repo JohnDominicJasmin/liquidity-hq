@@ -154,7 +154,7 @@ function TCoinSidebar() {
     <div className="csb2-container">
       {/* THE LETTERS HAVE WORDS (#1185, PM 2026-11-17): a trader who does not know the A to F scale could not read the chips. One muted legend line says what each letter means, in the words the chips already announce to a screen reader. */}
       <div className="csb2-grade-legend" data-testid="csb2-grade-legend">
-        {(['A', 'B', 'C', 'D', 'F'] as const).map((g, i) => <span key={g}>{i > 0 ? ' · ' : ''}<strong style={{ color: 'var(--txt2)' }}>{g}</strong> {t(`COIN_HEALTH_GRADE_${g}` as const)}</span>)}
+        {(['A', 'B', 'C', 'D', 'F'] as const).map(g => <span key={g}><strong style={{ color: 'var(--txt2)' }}>{g}</strong> {t(`COIN_HEALTH_GRADE_${g}` as const)}</span>)}
       </div>
       {visibleCoins.map(id => {
         const d      = store.coins[id];
@@ -186,7 +186,7 @@ function TCoinSidebar() {
           const isBull = /bull|higher high|engulf.*bull|hammer(?! man)|double bot/i.test(d.chartPattern);
           const isBear = /bear|lower high|engulf.*bear|shooting|double top/i.test(d.chartPattern);
           /* The window is stated (S8): the pattern is read from the last 25 closed 15-minute bars, about 6 hours. */
-          const label  = patternWord(t, d.chartPattern.split(';')[0].split('(')[0].trim()) + ' · 15m';
+          const label  = patternWord(t, d.chartPattern.split(';')[0].split('(')[0].trim()) + ', 15m';
           if (isBull)       sig = { text: label, col: 'var(--green)' };
           else if (isBear)  sig = { text: label, col: 'var(--red)' };
           else if (label)   sig = { text: label, col: 'var(--txt3)' };
@@ -546,7 +546,7 @@ function TSelectedCoinCard() {
   const oiKey = oi1hAnswered ? oiTrend1h(oi1h.pct, oi1h.pricePct) : d?.oiTrend ?? null;
   const oi = oiKey ? OI_TREND_META[oiKey] : null;
   const patternName = patternWord(t, d?.chartPattern?.split(';')[0].split('(')[0].trim());
-  const pattern = patternName ? patternName + ' · 15m' : patternName;   // the window is stated (S8)
+  const pattern = patternName ? patternName + ', 15m' : patternName;   // the window is stated (S8)
   const sigText = oi ? t(oi.txtKey) : (pattern || null);
   const sigCol  = oi?.col ?? 'var(--txt3)';
 
