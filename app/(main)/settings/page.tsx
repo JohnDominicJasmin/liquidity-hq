@@ -23,6 +23,7 @@ import { friendlyAuthError } from '@/lib/authErrors';
 import { updatePassword } from '@/lib/authSession';
 import { subscriptionPanelView, type SubPanelView } from '@/lib/subscriptionPanel';
 import { WHOP_MANAGE_URL } from '@/lib/checkout';
+import EmailPreferences from '@/components/EmailPreferences';
 import PasswordField from '@/components/PasswordField';
 import { passwordMeetsPolicy } from '@/lib/passwordPolicy';
 import { Lock } from '@/components/icons';
@@ -541,6 +542,8 @@ export default function SettingsPage() {
           {pwError && <div className="login-error" data-testid="login-error">{pwError}</div>}
           {pwSaved && <div className="login-success-desc">{t('SETTINGS_PASSWORD_SAVED')}</div>}
         </div>
+
+        <EmailPreferences />
 
         <button
           className="st-signout-btn"
