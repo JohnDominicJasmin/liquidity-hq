@@ -128,7 +128,6 @@ function RsiRow({ tf, rsi, bias, last, locked }: { tf: string; rsi: number | nul
           position: 'absolute', left: 0, top: 0, bottom: 0,
           width: `${pct}%`, borderRadius: 3,
           background: rsi == null ? 'transparent' : barFill(bias),
-          transition: 'width 0.5s ease',
         }} />
         <div style={{
           position: 'absolute', left: '50%', top: -2, bottom: -2,
