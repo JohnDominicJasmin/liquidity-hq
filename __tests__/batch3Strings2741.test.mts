@@ -486,8 +486,8 @@ test('AC1. the scanner chips: REAL reasonText on every reason the scorer can pus
   assert.equal(produced.length, 10, 'the scorer pushes ten distinct chip shapes (the taker / whales ones from two branches each)');
   assert.deepEqual(accViolations(f, produced), []);
   assert.deepEqual(Object.keys(f.REASON_KEYS).sort(), ['CVD absorption', 'Funding calm', 'OI building', 'OI drifting up', 'Price flat', 'Price quiet', 'Shorts paying']);
-  /* PREMISE: the chips are keyed by the English id, and the row carries it; only the displayed text is translated */
-  assert.ok(ACC.includes('key={reason}') && ACC.includes('{reasonText(reason, t)}') && ACC.includes('r.reasons.slice(0, 4)'), 'the chip loop is not key={reason} / reasonText(reason, t) over r.reasons');
+  /* PREMISE: the row carries the English ids; only the displayed text is translated. One comma-joined line since the polish (#2875). */
+  assert.ok(ACC.includes("r.reasons.slice(0, 4).map(reason => reasonText(reason, t)).join(', ')"), 'the reasons line is not the translated, comma-joined r.reasons');
   assert.equal(callArgs(ACC, 'reasonText').filter((a) => a.length === 2 && a[1] === 't').length, 1, 'reasonText must be called once, with t');
   assert.match(ACC, /id, score: Math\.min\(100, score\), price: d\.price, change: d\.change, reasons,/, 'the row no longer carries the English reasons array');
 });
