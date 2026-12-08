@@ -22,11 +22,8 @@ test('one live read with a false browser chart', async ({ browser }) => {
       const last = Number(real.lastClose);
       const fake = { ...real, rsi: 3.1, ema9: last * 1.4, sma200: last * 0.6, recent20: String(real.recent20 ?? '').replace(/V:([\d.]+)/g, (_m, v) => `V:${(Number(v) * 50).toFixed(2)}`) };
       console.log(`[AI] FALSE chart sent: rsi=${fake.rsi} ema9=${fake.ema9.toFixed(0)} sma200=${fake.sma200.toFixed(0)} first bar "${fake.recent20.split(' | ')[0]}"`);
-      const res = await route.fetch({ postData: JSON.stringify({ ...body, chart: fake }), timeout: 240_000 });
-      answer = await res.text();
-      console.log(`[AI] answer status ${res.status()}`);
-      for (let i = 0; i < answer.length; i += 900) console.log(`[AI] raw ${answer.slice(i, i + 900)}`);
-      return route.fulfill({ response: res, body: answer });
+      /* continue(), not fetch(): on the gated host fetch() replaces the app's bearer with the site password. */
+      return route.continue({ postData: JSON.stringify({ ...body, chart: fake }) });
     }
     if (method === 'POST' && url.pathname === '/api/grok') return route.abort();
     if (isPaidAiPath(url.pathname + url.search) && !(method === 'GET' && url.pathname === '/api/grok')) return route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"fenced"}' });
@@ -34,6 +31,13 @@ test('one live read with a false browser chart', async ({ browser }) => {
     return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
   });
   const page = await ctx.newPage();
+  page.on('response', async (res) => {
+    if (res.request().method() !== 'POST' || new URL(res.url()).pathname !== '/api/grok') return;
+    const text = await res.text().catch((e) => `unreadable: ${e}`);
+    console.log(`[AI] answer status ${res.status()}`);
+    for (let i = 0; i < text.length; i += 900) console.log(`[AI] raw ${text.slice(i, i + 900)}`);
+    answer = text;
+  });
   await gotoSignedIn(page, '/arena');
   const quick = page.getByRole('button', { name: /^quick$/i });
   await quick.waitFor({ timeout: 90_000 }); await page.waitForTimeout(20_000); // let the chart load
