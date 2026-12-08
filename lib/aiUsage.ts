@@ -199,7 +199,7 @@ export async function incrementUsageColumn(
   // this column's own per-user cap). Any increment already made was rolled
   // back in-txn before the sentinel was returned.
   if (data === -1) {
-    console.error(`[aiUsage] GLOBAL daily xAI cap hit (AI_GLOBAL_DAILY_MAX) - blocked ${column} for ${userId}`);
+    console.error(`[aiUsage] GLOBAL daily xAI cap hit (AI_GLOBAL_DAILY_MAX) - blocked ${column} for account ${userId.slice(0, 8)}`);
     noteCapTrip(tier === 'pro' ? 'global' : 'global_free');
     return { blocked: true, reason: 'global', limit };
   }

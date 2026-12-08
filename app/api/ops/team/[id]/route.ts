@@ -4,6 +4,7 @@ import { apiError } from '@/lib/apiError';
 import { withOwner } from '@/lib/admin-auth';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
+import { readJsonCapped } from '@/lib/requestBody';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,7 +19,7 @@ export const PATCH = withOwner<[Ctx]>(async (req, { user }, { params }) => {
     return NextResponse.json({ error: 'You cannot change your own admin role.' }, { status: 400 });
   }
 
-  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const body = ((await readJsonCapped(req, 16_384)).value ?? {}) as Record<string, unknown>;
   const patch: Record<string, unknown> = {};
   if (body.role !== undefined) patch.role = body.role === 'owner' ? 'owner' : 'staff';
   if (body.active !== undefined) patch.active = !!body.active;

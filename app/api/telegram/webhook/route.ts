@@ -10,6 +10,7 @@ import { T } from '@/lib/tables';
 import { isQuietHour } from '@/lib/alertQuiet';
 import { planKindOfRow } from '@/lib/paidPeriod';
 import { BOT_HELP, BOT_NOT_LINKED, BOT_PAUSED, BOT_RESUMED, BOT_RESUMED_NO_PLAN, BOT_SAVE_FAILED, BOT_READ_FAILED, botStatusText } from '@/lib/telegramBotText';
+import { readJsonCapped, MAX_API_BODY_BYTES } from '@/lib/requestBody';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,7 +42,9 @@ export async function POST(req: NextRequest) {
   }
   /* A malformed body is not a reason for a 500: Telegram redelivers on any non-2xx. */
   let update: TgUpdate;
-  try { update = await req.json() as TgUpdate; } catch { return NextResponse.json({ ok: true }); }
+  const { value } = await readJsonCapped(req, MAX_API_BODY_BYTES);
+  if (!value) return NextResponse.json({ ok: true });
+  update = value as TgUpdate;
 
   /* The limit is per chat, after the secret check: every update arrives from the same Telegram servers, so a limit per caller address was one shared bucket for all users. Kept even with a verified secret so
      one chat cannot flood the bot with /start traffic; an update with no chat falls into one shared bucket. */

@@ -6,6 +6,7 @@ import { T } from '@/lib/tables';
 import { verifyWhopWebhook } from '@/lib/whop';
 import { readWhopPayment } from '@/lib/whopEntitlement';
 import { applyWhopDelivery, applyWhopMembershipEvent, isSettingsRefusal, recordRetry, replayNeedsReprocess } from '@/lib/whopGrant';
+import { readCappedText, MAX_API_BODY_BYTES } from '@/lib/requestBody';
 
 /* Whop webhook (#1567). Phase 1 was a recording shell; Phase 3 (below the record) turns a verified, PAID payment for one of OUR plans
  * into Pro for the account whose email paid. The rules live in lib/whopEntitlement.ts (pure, tested there); this file is the wiring.
@@ -48,7 +49,8 @@ const text = (v: unknown): string | null => (typeof v === 'string' && v.length >
 
 export async function POST(req: NextRequest) {
   // The RAW body, read once. The signature is over these exact bytes; parsing and re-serialising first would change them.
-  const rawBody = await req.text();
+  const rawBody = await readCappedText(req, MAX_API_BODY_BYTES);
+  if (rawBody === null) return NextResponse.json({ error: 'Request too large' }, { status: 413 });
 
   const webhookId = req.headers.get('webhook-id');
   const verdict = verifyWhopWebhook({

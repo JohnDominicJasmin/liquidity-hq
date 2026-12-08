@@ -87,7 +87,7 @@ test('CONTROL: the classifier can fail - it catches a write, a seam and a billed
   assert.equal(classifySpec("/* this spec used to PATCH settings: method: 'PATCH' */ await page.goto('/');").clean, true, 'a mention in a comment must not count');
   assert.equal(classifySpec("// method: 'POST'\nawait page.goto('/');").clean, true);
   // And on REAL files: known writers must be caught by the same function that vouches for the allowlist.
-  for (const writer of ['bola', 'strategy-panel-preload-race', 'payments-webhook']) {
+  for (const writer of ['bola', 'strategy-panel-preload-race', 'onboarding-load-failure']) {
     assert.equal(classifySpec(read(writer)).clean, false, `${writer} writes on purpose but classified clean - the classifier is blind to it`);
   }
 });

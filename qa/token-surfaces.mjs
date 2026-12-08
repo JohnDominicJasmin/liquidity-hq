@@ -38,6 +38,7 @@
 
 import { readFileSync } from 'node:fs';
 import { chromium, devices } from '@playwright/test';
+import { gotoRoute } from './goto-route.mjs';
 
 const arg = (name, dflt) => {
   const i = process.argv.indexOf(name);
@@ -175,7 +176,7 @@ for (const theme of THEMES) {
   for (const route of ROUTES) {
     const url = `${BASE}${route}${route.includes('?') ? '&' : '?'}design=terminal`;
     try {
-      await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 90000 });
+      await gotoRoute(page, url, { waitUntil: 'domcontentloaded', timeout: 90000 });
       /* Dashboard double-mounts during the design-mode transition and the
          phantom carries placeholder values. Scope to the visible grid. */
       await page.waitForFunction(() => {

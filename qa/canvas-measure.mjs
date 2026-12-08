@@ -39,6 +39,7 @@
  */
 
 import { chromium } from '@playwright/test';
+import { gotoRoute } from './goto-route.mjs';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -125,7 +126,7 @@ const canvas = await page.evaluate(() => {
 const canvasWalk = canvas.error ? canvas : await page.evaluate(WALK, ['[data-qa-frame]']);
 
 /* ---- live ---- */
-await page.goto(`${BASE}${ROUTE}?design=terminal`, { waitUntil: 'domcontentloaded', timeout: 90000 });
+await gotoRoute(page, `${BASE}${ROUTE}?design=terminal`, { waitUntil: 'domcontentloaded', timeout: 90000 });
 await page.waitForTimeout(6000);
 await page.waitForFunction(() => {
   const n = document.querySelectorAll('body *').length;
