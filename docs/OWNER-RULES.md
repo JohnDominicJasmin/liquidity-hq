@@ -961,8 +961,7 @@ plain words what happens and when ("You keep Pro until Jan 8. You won't be charg
 safe choice as the default; a clear success state; an error that offers Try again and only then a
 fallback link.
 
-**Who checks:** Dev before opening a PR, QA in "How to test", PM before merging to `main`. A PR that
-adds a hand-off says why in Risk level, and PM puts it to the owner. Audit of the app as it stood on
+**PM OWNS THIS (owner, 2026-12-08: "as a project manager of this project you should be the one who is in charge of this").** PM runs the hand-off audit, unprompted: on every release PR before it merges, and a full pass after every production release, using the UX skills (design:ux-copy, antislop-human, senior-frontend, ui-ux-pro-max) plus a live click-through signed out, Free and Pro. Findings go on owner item 142 (#1185) the same day, and the release report to the owner says how many were found and how many remain. Dev checks before opening a PR, QA checks in "How to test", but a hand-off that reaches production is PM's miss. A PR that adds a hand-off says why in Risk level, and PM puts it to the owner. Audit of the app as it stood on
 2026-12-08: owner item 142.
 
 **Why it is written down.** The Whop link shipped and sat in Settings for weeks; nobody flagged it
