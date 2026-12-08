@@ -3,13 +3,13 @@ import { rateLimit } from '@/lib/rateLimit';
 import { fetchAuthUser } from '@/lib/authUser';
 import { bearerToken } from '@/lib/bearerToken';
 import { readJsonCapped } from '@/lib/requestBody';
-import { emailFingerprint, isOptedOut, optOutSecret, setOptedOut } from '@/lib/emailOptOut';
+import { emailFingerprint, isOptedOut, setOptedOut } from '@/lib/emailOptOut';
 import { apiError } from '@/lib/apiError';
 
 export const dynamic = 'force-dynamic';
 
 /* The signed-in account's own choice about product emails (Settings). Only the address on the verified token is ever used; the answer is
- * { available, productEmails }. `available` is false where no opt-out secret is set, and Settings then shows nothing. */
+ * { available, productEmails }. `available` is false where the opt-out key cannot be read (migration not applied), and Settings then shows nothing. */
 
 export async function GET(req: NextRequest) {
   const token = bearerToken(req.headers);
@@ -17,7 +17,7 @@ export async function GET(req: NextRequest) {
   try {
     const user = await fetchAuthUser(token);
     if (!user?.id) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    if (!optOutSecret() || !user.email) return NextResponse.json({ available: false, productEmails: true });
+    if (!user.email || !(await emailFingerprint(user.email))) return NextResponse.json({ available: false, productEmails: true });
     const out = await isOptedOut(user.email);
     if (out === null) return NextResponse.json({ error: 'unavailable' }, { status: 503 });
     return NextResponse.json({ available: true, productEmails: !out });
@@ -36,7 +36,7 @@ export async function POST(req: NextRequest) {
     const capped = await readJsonCapped(req, 1_024);
     const want = (capped.value as { productEmails?: unknown } | null)?.productEmails;
     if (capped.tooLarge || typeof want !== 'boolean') return NextResponse.json({ error: 'bad_request' }, { status: 400 });
-    const fp = user.email ? emailFingerprint(user.email) : null;
+    const fp = user.email ? await emailFingerprint(user.email) : null;
     if (!fp) return NextResponse.json({ error: 'not_available' }, { status: 409 });
     if (!(await setOptedOut(fp, !want))) return NextResponse.json({ error: 'unavailable' }, { status: 503 });
     return NextResponse.json({ available: true, productEmails: want });

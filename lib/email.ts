@@ -63,7 +63,7 @@ async function brevoFetch(init: RequestInit): Promise<Response> {
 async function brevoCustomerFetch(kind: 'product' | 'transactional', init: RequestInit): Promise<Response> {
   const body = JSON.parse(String(init.body)) as { to?: { email: string }[]; htmlContent?: string; headers?: Record<string, string> };
   const to = body.to?.[0]?.email ?? '';
-  const url = to ? unsubscribeUrl(to) : null;
+  const url = to ? await unsubscribeUrl(to) : null;
   const note = kind === 'product'
     ? `You get this because you have a ${APP_NAME} account.`
     : `This email is about your payment or account, so you get it either way.`;
