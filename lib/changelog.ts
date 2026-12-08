@@ -161,7 +161,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     tag: 'v2026.12.09',
     items: [
       "A cleaner look across the pages, with fewer boxes and badges.",
-      "Pages show a clear message and a Try again button when something fails.",
+      "The main pages show a clear message and a Try again button when something fails.",
       "Briefing, Liquidation map, Markets and Scanners say when market data is not coming through.",
       "If you are signed out after time away, you are told why, and a half-written alert or journal note is kept.",
       "The welcome tour uses plain words and fits on a phone, and Page not found follows the light theme.",
