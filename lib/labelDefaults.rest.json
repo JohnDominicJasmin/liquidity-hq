@@ -2659,7 +2659,7 @@
   "ACCOUNT_DELETE_WORKING": "Deleting…",
   "ACCOUNT_DELETE_DONE": "Your account is deleted.",
   "ACCOUNT_DELETE_ERROR": "We couldn't delete your account right now. Try again.",
-  "ACCOUNT_DELETE_CANCEL_ERROR": "We couldn't cancel your subscription, so nothing was deleted. Try again.",
+  "ACCOUNT_DELETE_CANCEL_ERROR": "Your paid plan couldn't be stopped automatically, so your account was not deleted. We've been told and will sort it out.",
   "SWITCH_YEARLY_BUTTON": "Switch to yearly",
   "SWITCH_YEARLY_TITLE": "Switch to yearly?",
   "SWITCH_YEARLY_BODY": "Your monthly plan stops renewing. Your year starts on {date}, when your paid month ends.",

@@ -8,7 +8,8 @@ import { bearerToken } from '@/lib/bearerToken';
 import { readJsonCapped } from '@/lib/requestBody';
 import { isBootstrapOwnerEmail } from '@/lib/admin-auth';
 import { membershipsForAccount, recordCancelState } from '@/lib/whopGrant';
-import { canCancelHere, setWhopCancelAtPeriodEnd } from '@/lib/whopCancel';
+import { billingWhopMembershipsByEmail, canCancelHere, setWhopCancelAtPeriodEnd, whopTestMode } from '@/lib/whopCancel';
+import { planKindOfRow } from '@/lib/paidPeriod';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,7 +26,8 @@ const SWEEP = [
  *
  * A SUBSCRIPTION IS STOPPED FIRST. If the account holds a Whop subscription it is set to cancel at the end of the paid period (the same call
  * as /api/subscription/cancel) BEFORE anything is deleted, and if that cannot be done nothing is deleted: a deleted account must not go on
- * being billed. 409 `cancel_first` when this host cannot cancel at all.
+ * being billed. A paying Whop account is also looked up at Whop by its confirmed email, and every membership still billing is stopped. 409 `cancel_first` when that search fails,
+ * nothing is found for an account with no stored link, or this host cannot cancel; 502 `cancel_failed` when a stored one is refused. All are reported, so a person follows up.
  *
  * WHAT GOES: the auth user (every table with a foreign key to it deletes its rows with it: migration 20261208i and the older ones), then a
  * sweep of every table that holds the account id, key or no key. The cost log keeps its rows without the account id. WHAT STAYS: payment
@@ -50,17 +52,35 @@ export async function POST(req: NextRequest) {
     // 1. Stop any Whop subscription. Memberships that Whop says are already over are fine.
     const memberships = await membershipsForAccount(db, user.id);
     if (!memberships) return apiError('account/delete', new Error('membership link read failed'));
-    const open = memberships.filter((m) => !m.cancelAtPeriodEnd);
-    if (open.length > 0) {
-      if (!canCancelHere()) return NextResponse.json({ error: 'cancel_first' }, { status: 409 });
-      for (const m of open) {
-        const r = await setWhopCancelAtPeriodEnd(m.membershipId, true);
-        if (!r.ok && !r.ended) {
-          console.error(`[account/delete] subscription not cancelled, nothing deleted: status=${r.status ?? 'none'} membership=${m.membershipId}`);
-          return NextResponse.json({ error: 'cancel_failed' }, { status: 502 });
-        }
-        if (r.ok && !(await recordCancelState(db, m.membershipId, true))) console.error(`[account/delete] cancel state not recorded: membership=${m.membershipId}`);
-      }
+    // The customer is told we know, so every refusal for a subscription is reported (ids only).
+    const notStopped = (why: string, code: 'cancel_first' | 'cancel_failed' = 'cancel_first') => {
+      apiError('account/delete', new Error(`PAID PLAN NOT STOPPED, account ${user.id} not deleted: ${why}`));
+      return NextResponse.json({ error: code }, { status: code === 'cancel_first' ? 409 : 502 });
+    };
+
+    /* The stored links are not the whole story: a purchase may never have been linked. A paying account's memberships are also looked up at Whop by its email, before anything
+       is changed. Test mode has no Whop to ask, so there the links stand alone (and an account without one is refused). */
+    const { data: sub, error: subErr } = await db.from(T.user_subscriptions)
+      .select('role, trial_ends_at, current_period_end, billing_provider').eq('user_id', user.id).maybeSingle();
+    if (subErr) return apiError('account/delete', subErr);
+    let found: { membershipId: string; cancelAtPeriodEnd: boolean }[] = [];
+    if (planKindOfRow(sub, Date.now()) === 'pro' && sub?.billing_provider === 'whop' && !(whopTestMode() && memberships.length > 0)) {
+      // Only a confirmed email may be used to find a subscription: an unconfirmed one could be somebody else's.
+      const search = user.email && user.email_confirmed_at ? await billingWhopMembershipsByEmail(user.email) : null;
+      if (!search) return notStopped('Whop could not be searched by email');
+      if (search.length === 0 && memberships.length === 0) return notStopped('no stored link and no membership found by email');
+      found = search;
+    }
+
+    const linked = new Set(memberships.map((m) => m.membershipId));
+    const billing = new Set(found.filter((f) => !f.cancelAtPeriodEnd).map((f) => f.membershipId));
+    const targets = new Set([...memberships.filter((m) => !m.cancelAtPeriodEnd).map((m) => m.membershipId), ...billing]);
+    if (targets.size > 0 && !canCancelHere()) return notStopped('this host cannot cancel');
+    for (const id of targets) {
+      const r = await setWhopCancelAtPeriodEnd(id, true);
+      // "Already over" excuses a stored link only: one that Whop just listed as billing must stop.
+      if (!r.ok && (billing.has(id) || !r.ended)) return notStopped(`membership ${id} refused, status ${r.status ?? 'none'}`, linked.has(id) ? 'cancel_failed' : 'cancel_first');
+      if (r.ok && linked.has(id) && !(await recordCancelState(db, id, true))) console.error(`[account/delete] cancel state not recorded: membership=${id}`);
     }
 
     // 2. The cost log keeps its rows (it is the spend record) without the account id.
