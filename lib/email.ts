@@ -427,6 +427,36 @@ export async function sendTrialEndingEmail(args: TrialEndingArgs): Promise<boole
 
 // Fires from the admin ban action (app/api/ops/users/[id]/route.ts) - no
 // login link, since the account can no longer sign in.
+/** A payment came in for an address that has no account (or an unconfirmed one): Pro is waiting and what to do. Sent once per payment (app/api/whop/webhook). */
+export async function sendProWaitingEmail(args: { to: string; why: 'no_account' | 'unconfirmed' }): Promise<boolean> {
+  const apiKey = process.env.BREVO_API_KEY;
+  const from = process.env.BREVO_SENDER_EMAIL;
+  if (!apiKey || !from) return false;
+
+  const url = appUrl('/login');
+  const step = args.why === 'no_account'
+    ? `Sign up at <a href="${url}">liquidity-hq.com</a> with this email address and it unlocks automatically.`
+    : `Confirm this email address on your LiquidityHQ account (check your inbox for our confirmation email) and it unlocks automatically.`;
+  const html = `
+    <div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5;color:#111;max-width:520px">
+      <h2 style="margin:0 0 12px;font-size:18px">Your ${APP_NAME} Pro is waiting</h2>
+      <p style="margin:0 0 12px">We received your payment. ${step}</p>
+      <p style="margin:16px 0 0;color:#666;font-size:13px">Questions - just reply to this email.</p>
+    </div>`;
+
+  try {
+    const res = await brevoFetch({
+      method: 'POST',
+      headers: { 'api-key': apiKey, 'Content-Type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({ sender: { name: APP_NAME, email: from }, to: [{ email: args.to }], subject: `Your ${APP_NAME} Pro is waiting`, htmlContent: html }),
+      signal: AbortSignal.timeout(8000),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 /** A renewal payment did not go through. Sent once per paid period (app/api/whop/webhook). */
 export async function sendPaymentFailedEmail(args: { to: string }): Promise<boolean> {
   const apiKey = process.env.BREVO_API_KEY;

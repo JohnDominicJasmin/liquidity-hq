@@ -229,7 +229,7 @@ export function pendingClaimHash(paymentId: string): string {
 
 /** Leaves a pending claim for a paid payment that could not be given to an account yet. Best effort: the delivery itself is already
  *  recorded, so a failure here is reported and swallowed, never turned into a failed webhook. */
-export async function recordPendingClaim(sb: Admin, i: { paymentId: string; deliveryHash: string; payerEmail: string; reason: string }): Promise<{ ok: boolean; error?: unknown }> {
+export async function recordPendingClaim(sb: Admin, i: { paymentId: string; deliveryHash: string; payerEmail: string; reason: string }): Promise<{ ok: boolean; error?: unknown; /** true only when THIS call made the claim (not a repeat of one already on record) */ created?: boolean }> {
   const { error } = await sb.from(T.whop_webhook_events).insert({
     payload_hash: pendingClaimHash(i.paymentId),
     webhook_id: null,
@@ -238,7 +238,7 @@ export async function recordPendingClaim(sb: Admin, i: { paymentId: string; deli
     body: { delivery_hash: i.deliveryHash, payer_email: i.payerEmail.trim().toLowerCase(), reason: i.reason },
   });
   if (error && error.code !== '23505') return { ok: false, error };
-  return { ok: true };
+  return { ok: true, created: !error };
 }
 
 /** THE CLOCK A DELAYED GRANT COUNTS FROM: when the payment was RECEIVED, not when it was finally applied. A claim at sign-up or the hourly retry used to count the period from "now", so a buyer who paid
@@ -365,7 +365,7 @@ export async function grantOnce(sb: Admin, paymentId: string, accountId: string,
 export type ApplyOutcome =
   | { kind: 'granted'; plan: string; periodEnd: Date }
   | { kind: 'ignored'; reason: string }
-  | { kind: 'review'; reason: string; paymentId: string | null; claimError?: unknown }
+  | { kind: 'review'; reason: string; paymentId: string | null; claimError?: unknown; /** The payer is to be told once that Pro is waiting (set only when this delivery made the pending claim). */ tellPayer?: { email: string; why: 'no_account' | 'unconfirmed' } }
   | { kind: 'error'; what: string; err: unknown };
 
 /** Everything after a delivery is RECORDED, in one place for the webhook and the hourly retry, so the two can never apply different rules.
@@ -411,7 +411,7 @@ export async function applyWhopDelivery(
   if (typeof accountId !== 'string' || !accountId) {
     // Paid, for one of our plans, and nobody to give it to YET: leave a pending claim (claimed at sign-up / sign-in by the same rules).
     const r = await recordPendingClaim(sb, { paymentId, deliveryHash: i.payloadHash, payerEmail: decision.payerEmail, reason: 'no_account_for_payer_email' });
-    return { kind: 'review', reason: 'no_account_for_payer_email', paymentId, claimError: r.ok ? undefined : r.error };
+    return { kind: 'review', reason: 'no_account_for_payer_email', paymentId, claimError: r.ok ? undefined : r.error, ...(r.created ? { tellPayer: { email: decision.payerEmail, why: 'no_account' as const } } : {}) };
   }
 
   const { data: acct, error: acctErr } = await sb.auth.admin.getUserById(accountId);
@@ -421,7 +421,7 @@ export async function applyWhopDelivery(
   // Only a confirmed address can receive a payment's Pro (an unconfirmed sign-up could be someone squatting the address).
   if (!acct.user.email_confirmed_at) {
     const r = await recordPendingClaim(sb, { paymentId, deliveryHash: i.payloadHash, payerEmail: decision.payerEmail, reason: 'account_email_not_confirmed' });
-    return { kind: 'review', reason: 'account_email_not_confirmed', paymentId, claimError: r.ok ? undefined : r.error };
+    return { kind: 'review', reason: 'account_email_not_confirmed', paymentId, claimError: r.ok ? undefined : r.error, ...(r.created ? { tellPayer: { email: decision.payerEmail, why: 'unconfirmed' as const } } : {}) };
   }
 
   const res = await grantOnce(sb, paymentId, accountId, decision, receivedAt === undefined ? now : paidAt(receivedAt, now, decision.add));

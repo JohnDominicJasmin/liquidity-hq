@@ -6,7 +6,7 @@ import { T } from '@/lib/tables';
 import { verifyWhopWebhook } from '@/lib/whop';
 import { readWhopPayment } from '@/lib/whopEntitlement';
 import { applyWhopDelivery, applyWhopMembershipEvent, isSettingsRefusal, recordRetry, replayNeedsReprocess, noteWhopFailedPayment } from '@/lib/whopGrant';
-import { sendPaymentFailedEmail } from '@/lib/email';
+import { sendPaymentFailedEmail, sendProWaitingEmail } from '@/lib/email';
 import { readCappedText, MAX_API_BODY_BYTES } from '@/lib/requestBody';
 
 /* Whop webhook (#1567). Phase 1 was a recording shell; Phase 3 (below the record) turns a verified, PAID payment for one of OUR plans
@@ -150,6 +150,11 @@ export async function POST(req: NextRequest) {
     if (outcome.paymentId && isSettingsRefusal(outcome.reason)) {
       const r = await recordRetry(sb, { paymentId: outcome.paymentId, deliveryHash: payloadHash, reason: outcome.reason });
       if (!r.ok) apiError('whop/webhook', new Error(`could not leave a retry row for payment ${outcome.paymentId}: ${(r.error as { message?: string })?.message ?? String(r.error)}`));
+    }
+    /* The payer paid and nobody can be given Pro yet: say so once, with the one thing to do (OWNER-RULES 30). Only the delivery that made the claim sends it. */
+    if (outcome.tellPayer && firstSeen) {
+      try { if (!(await sendProWaitingEmail({ to: outcome.tellPayer.email, why: outcome.tellPayer.why }))) console.warn('[whop/webhook] waiting-for-account email was not sent'); }
+      catch (e) { apiError('whop/webhook', e); }
     }
     return reviewResponse(eventName, outcome.paymentId, outcome.reason);
   }
