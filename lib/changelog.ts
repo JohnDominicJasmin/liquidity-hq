@@ -150,12 +150,12 @@ export interface ChangelogEntry {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
-    /* DRAFT, the release after v2026.12.08 (Dev 2026-12-08, PM). DATE AND TAG ARE PLACEHOLDERS: PM sets both at release (the date is the
+    /* The release after v2026.12.08 (release PR #2943; text by Dev, date and tag from PM). The date is the
        tagged commit's %cs, rule 22). Tied to, in line order: #2916 + #2917 + #2919; #2920; #2926; #2927. Lines 3 and 4 are true only
-       once their PROD label rows (20261208d, 20261208e) are applied. No line for the footer translations until the owner approves them,
-       and none for security work, the payment clean-up or the icon redraws. */
-    date: '2026-12-09',
-    tag: 'v2026.12.09',
+       once their PROD label rows (20261208d, 20261208e) are applied. No line for the footer: the owner keeps it in English.
+       None for security work, the payment clean-up or the icon redraws. */
+    date: '2026-12-08',
+    tag: 'v2026.12.08.2',
     items: [
       "Pages download less data, especially when you come back to them.",
       "The funding history is ready sooner after an update.",
