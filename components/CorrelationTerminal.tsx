@@ -2,7 +2,6 @@
 import { Fragment, useState, useEffect, useRef } from 'react';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import MacroStrip from '@/components/MacroStrip';
-import LoadingState from '@/components/LoadingState';
 import Tip from '@/components/Tip';
 import { COINS, BINANCE_SYMS, BYBIT_SYMS, COIN_LABELS, type CoinId } from '@/lib/marketStore';
 import { binanceKlineSource } from '@/lib/coins';
@@ -235,7 +234,8 @@ export default function CorrelationTerminal() {
         ))}
       </div>
 
-      {loading && <LoadingState message={t('CORRELATION_LOADING_MESSAGE')} />}
+      {/* The loading card that sat here took its own height and then left, moving the grid and the pair lists up. The grid below is already on screen, so the status is now spoken only (screen readers), and nothing moves. */}
+      {loading && <div className="sr-only" role="status">{t('CORRELATION_LOADING_MESSAGE')}</div>}
 
       {/* EVERY READ FAILED: nothing is drawn (no "couldn't load" sentence, no grid of blanks); the retry above brings it back by itself. */}
       {!allFailed && (

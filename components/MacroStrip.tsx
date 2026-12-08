@@ -4,12 +4,16 @@ import { useMarket } from '@/lib/marketStore';
 import { useLabels } from '@/lib/labels';
 import { macroStampDate } from '@/lib/macroStamp';
 import { onPageResume } from '@/lib/socketResume';
+import { SkeletonBar } from '@/components/Skeleton';
+import { useHoldSpace } from '@/lib/useHoldSpace';
 
 export default function MacroStrip() {
   const { store } = useMarket();
   const { t } = useLabels();
   const [jpyUsd, setJpyUsd] = useState<number | null>(null);
   const [jpyAsOf, setJpyAsOf] = useState<number | null>(null);
+  /* The strip is left out until the first quote lands and then pushed the whole page down (QA #115, /correlation CLS 0.22): its space is held for the first 10 s (lib/useHoldSpace.ts). */
+  const holdSpace = useHoldSpace(10_000);
 
   useEffect(() => {
     const load = () =>
@@ -66,7 +70,25 @@ export default function MacroStrip() {
   ];
 
   /* NOTHING TO SHOW: the strip is left out instead of a title over an empty row (failure-text audit A25). It appears when the first quote lands. */
-  if (jpyUsd == null && items.every(i => i.price == null)) return null;
+  if (jpyUsd == null && items.every(i => i.price == null)) {
+    if (!holdSpace) return null;
+    /* PLACEHOLDER OF THE SAME SIZE: the strip's own box and title, and the four cards it fills with (DXY, SPX, gold, JPY), each with the lines a real one has. */
+    return (
+      <div className="macro-strip">
+        <div className="macro-strip-title">{t('MACRO_STRIP_TITLE')}</div>
+        <div className="macro-strip-row" aria-hidden="true">
+          {[0, 1, 2, 3].map(i => (
+            <div key={i} className="macro-item">
+              <SkeletonBar width="30%" height={14} />
+              <SkeletonBar width="60%" height={20} />
+              <SkeletonBar width="45%" height={20} />
+              <SkeletonBar width="70%" height={17} />
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="macro-strip">
