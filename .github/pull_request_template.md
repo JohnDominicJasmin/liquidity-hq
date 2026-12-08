@@ -48,6 +48,8 @@
 
 ## Checklist
 
+- [ ] No hand-off to the customer (OWNER-RULES 30): nothing tells them to go to another site, email us, refresh, or copy a value to finish a task the app could do; deletes have a confirm or undo
+
 - [ ] `npm run lint` — 0 errors
 - [ ] `npx tsc --noEmit` — clean
 - [ ] `npm test` — passing
