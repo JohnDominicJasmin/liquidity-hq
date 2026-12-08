@@ -20,21 +20,27 @@ interface SpikeAlertArgs {
 
 interface WelcomeEmailArgs {
   to: string;
+  /** The account's language (lib/emailCopy.ts emailLocaleForUser); English when absent. */
+  locale?: Locale;
 }
 
 interface BanEmailArgs {
   to: string;
   reason?: string | null;
+  locale?: Locale;
 }
 
 interface TrialEndingArgs {
   to: string;
   daysLeft: number;
+  locale?: Locale;
 }
 
 import { reportHealth, healthError } from '@/lib/apiHealth';
 import { isProBuyable, WHOP_MANAGE_URL } from './checkout.ts';
 import { isOptedOut, unsubscribeUrl } from '@/lib/emailOptOut';
+import { emailCopy } from '@/lib/emailCopy';
+import type { Locale } from '@/lib/locales';
 
 /* Every sender in this file ends in `return res.ok` inside a try/catch that
    returns false - so a bounced welcome email, an expired Brevo key or a
@@ -323,18 +329,14 @@ export async function sendWelcomeEmail(args: WelcomeEmailArgs): Promise<boolean>
   if ((await isOptedOut(args.to)) !== false) return true;
 
   const arenaUrl = appUrl('/arena');
-  const subject = `Welcome to ${APP_NAME}`;
+  const c = await emailCopy(args.locale);
+  const subject = c('EMAIL_WELCOME_SUBJECT', { app: APP_NAME });
   const html = `
     <div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5;color:#111;max-width:520px">
-      <h2 style="margin:0 0 12px;font-size:18px">Welcome to ${APP_NAME}</h2>
-      <p style="margin:0 0 12px">
-        Your account is ready. You've got <b>14 days of Pro</b> - full access to every
-        signal, timeframe, and tool - before anything is gated.
-      </p>
-      <p style="margin:0 0 12px">Jump in: <a href="${arenaUrl}">${arenaUrl}</a></p>
-      <p style="margin:16px 0 0;color:#666;font-size:13px">
-        Questions or feedback - just reply to this email.
-      </p>
+      <h2 style="margin:0 0 12px;font-size:18px">${c('EMAIL_WELCOME_TITLE', { app: APP_NAME })}</h2>
+      <p style="margin:0 0 12px">${c('EMAIL_WELCOME_BODY')}</p>
+      <p style="margin:0 0 12px">${c('EMAIL_WELCOME_JUMP_IN', undefined, { link: `<a href="${arenaUrl}">${arenaUrl}</a>` })}</p>
+      <p style="margin:16px 0 0;color:#666;font-size:13px">${c('EMAIL_REPLY_FEEDBACK')}</p>
     </div>`;
 
   try {
@@ -376,8 +378,9 @@ export async function sendTrialEndingEmail(args: TrialEndingArgs): Promise<boole
   if ((await isOptedOut(args.to)) !== false) return true;
 
   const upgradeUrl = appUrl('/upgrade');
-  const when = args.daysLeft <= 1 ? 'tomorrow' : `in ${args.daysLeft} days`;
-  const subject = `Your ${APP_NAME} Pro trial ends ${when}`;
+  const c = await emailCopy(args.locale);
+  const when = args.daysLeft <= 1 ? c('EMAIL_TRIAL_TOMORROW') : c('EMAIL_TRIAL_IN_DAYS', { days: args.daysLeft });
+  const subject = c('EMAIL_TRIAL_SUBJECT', { app: APP_NAME, when });
 
   /* Only promise a purchase path when one actually exists. Until Pro is on
      sale, /upgrade renders "Pro payments launching soon" - so a plain "Keep
@@ -393,36 +396,26 @@ export async function sendTrialEndingEmail(args: TrialEndingArgs): Promise<boole
      sells through Whop. The page and the email agree again by construction. */
   const checkoutLive = isProBuyable();
   const cta = checkoutLive
-    ? `<p style="margin:0 0 12px">Keep Pro: <a href="${upgradeUrl}">${upgradeUrl}</a></p>`
-    : `<p style="margin:0 0 12px">Pro is not on sale yet, so there is nothing to buy today - the features above still lock ${when}, and we will email you as soon as there is a way to keep them.</p>`;
+    ? `<p style="margin:0 0 12px">${c('EMAIL_TRIAL_KEEP', undefined, { link: `<a href="${upgradeUrl}">${upgradeUrl}</a>` })}</p>`
+    : `<p style="margin:0 0 12px">${c('EMAIL_TRIAL_NOT_ON_SALE', { when })}</p>`;
+  /* Keep this list in step with what is actually gated. Audited against every LockedFeatureCard call site and lib/limits.ts GATED_TFS: the Confluence Score, on-chain scores,
+     macro context and Dry Powder were all Pro-gated but missing from the first version, so the email undersold the loss by four features. */
   const html = `
     <div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5;color:#111;max-width:520px">
-      <h2 style="margin:0 0 12px;font-size:18px">Your Pro trial ends ${when}</h2>
-      <p style="margin:0 0 12px">
-        Your account stays open and free after that - but these go back to locked:
-      </p>
-      <!-- Keep this list in step with what is actually gated. Audited against
-           every LockedFeatureCard call site and lib/limits.ts GATED_TFS: the
-           Confluence Score, on-chain scores, macro context and Dry Powder were
-           all Pro-gated but missing here, so the email undersold the loss by
-           four features - including the Confluence Score, which the FAQ leads
-           on as a headline Pro feature. -->
+      <h2 style="margin:0 0 12px;font-size:18px">${c('EMAIL_TRIAL_TITLE', { when })}</h2>
+      <p style="margin:0 0 12px">${c('EMAIL_TRIAL_INTRO')}</p>
       <ul style="margin:0 0 12px;padding-left:20px">
-        <li>The 11 AI analysis tools</li>
-        <li>The Confluence Score</li>
-        <li>Fast timeframes (1 minute, 5 minute, 15 minute)</li>
-        <li>Backtesting</li>
-        <li>On-chain scores, macro context, and Dry Powder</li>
-        <li>Telegram and push alerts</li>
-        <li>Price alerts</li>
+        <li>${c('EMAIL_TRIAL_LOCK_AI')}</li>
+        <li>${c('EMAIL_TRIAL_LOCK_CONFLUENCE')}</li>
+        <li>${c('EMAIL_TRIAL_LOCK_TIMEFRAMES')}</li>
+        <li>${c('EMAIL_TRIAL_LOCK_BACKTEST')}</li>
+        <li>${c('EMAIL_TRIAL_LOCK_ONCHAIN')}</li>
+        <li>${c('EMAIL_TRIAL_LOCK_ALERTS')}</li>
+        <li>${c('EMAIL_TRIAL_LOCK_PRICE_ALERTS')}</li>
       </ul>
-      <p style="margin:0 0 12px">
-        Your daily AI analysis and chat also drop back to the free allowance.
-      </p>
+      <p style="margin:0 0 12px">${c('EMAIL_TRIAL_ALLOWANCE')}</p>
       ${cta}
-      <p style="margin:16px 0 0;color:#666;font-size:13px">
-        Not for you? No action needed - nothing will be charged.
-      </p>
+      <p style="margin:16px 0 0;color:#666;font-size:13px">${c('EMAIL_TRIAL_NO_ACTION')}</p>
     </div>`;
 
   try {
@@ -450,27 +443,28 @@ export async function sendTrialEndingEmail(args: TrialEndingArgs): Promise<boole
 // Fires from the admin ban action (app/api/ops/users/[id]/route.ts) - no
 // login link, since the account can no longer sign in.
 /** A payment came in for an address that has no account (or an unconfirmed one): Pro is waiting and what to do. Sent once per payment (app/api/whop/webhook). */
-export async function sendProWaitingEmail(args: { to: string; why: 'no_account' | 'unconfirmed' }): Promise<boolean> {
+export async function sendProWaitingEmail(args: { to: string; why: 'no_account' | 'unconfirmed'; locale?: Locale }): Promise<boolean> {
   const apiKey = process.env.BREVO_API_KEY;
   const from = process.env.BREVO_SENDER_EMAIL;
   if (!apiKey || !from) return false;
 
   const url = appUrl('/login');
-  const step = args.why === 'no_account'
-    ? `Sign up at <a href="${url}">liquidity-hq.com</a> with this email address and it unlocks automatically.`
-    : `Confirm this email address on your LiquidityHQ account (check your inbox for our confirmation email) and it unlocks automatically.`;
+  const c = await emailCopy(args.locale);
+  const body = args.why === 'no_account'
+    ? c('EMAIL_WAITING_NO_ACCOUNT', undefined, { link: `<a href="${url}">liquidity-hq.com</a>` })
+    : c('EMAIL_WAITING_UNCONFIRMED', { app: APP_NAME });
   const html = `
     <div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5;color:#111;max-width:520px">
-      <h2 style="margin:0 0 12px;font-size:18px">Your ${APP_NAME} Pro is waiting</h2>
-      <p style="margin:0 0 12px">We received your payment. ${step}</p>
-      <p style="margin:16px 0 0;color:#666;font-size:13px">Questions - just reply to this email.</p>
+      <h2 style="margin:0 0 12px;font-size:18px">${c('EMAIL_WAITING_TITLE', { app: APP_NAME })}</h2>
+      <p style="margin:0 0 12px">${body}</p>
+      <p style="margin:16px 0 0;color:#666;font-size:13px">${c('EMAIL_REPLY_QUESTIONS')}</p>
     </div>`;
 
   try {
     const res = await brevoCustomerFetch('transactional', {
       method: 'POST',
       headers: { 'api-key': apiKey, 'Content-Type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify({ sender: { name: APP_NAME, email: from }, to: [{ email: args.to }], subject: `Your ${APP_NAME} Pro is waiting`, htmlContent: html }),
+      body: JSON.stringify({ sender: { name: APP_NAME, email: from }, to: [{ email: args.to }], subject: c('EMAIL_WAITING_SUBJECT', { app: APP_NAME }), htmlContent: html }),
       signal: AbortSignal.timeout(8000),
     });
     return res.ok;
@@ -480,24 +474,25 @@ export async function sendProWaitingEmail(args: { to: string; why: 'no_account' 
 }
 
 /** A renewal payment did not go through. Sent once per paid period (app/api/whop/webhook). */
-export async function sendPaymentFailedEmail(args: { to: string }): Promise<boolean> {
+export async function sendPaymentFailedEmail(args: { to: string; locale?: Locale }): Promise<boolean> {
   const apiKey = process.env.BREVO_API_KEY;
   const from = process.env.BREVO_SENDER_EMAIL;
   if (!apiKey || !from) return false;
 
+  const c = await emailCopy(args.locale);
   const html = `
     <div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5;color:#111;max-width:520px">
-      <h2 style="margin:0 0 12px;font-size:18px">Your payment didn't go through</h2>
-      <p style="margin:0 0 12px">Update your card to keep Pro. If the renewal is not paid, your account moves to the Free plan.</p>
-      <p style="margin:0 0 12px"><a href="${WHOP_MANAGE_URL}">Update your card on Whop</a></p>
-      <p style="margin:16px 0 0;color:#666;font-size:13px">Questions - just reply to this email.</p>
+      <h2 style="margin:0 0 12px;font-size:18px">${c('EMAIL_FAILED_TITLE')}</h2>
+      <p style="margin:0 0 12px">${c('EMAIL_FAILED_BODY')}</p>
+      <p style="margin:0 0 12px"><a href="${WHOP_MANAGE_URL}">${c('EMAIL_FAILED_LINK')}</a></p>
+      <p style="margin:16px 0 0;color:#666;font-size:13px">${c('EMAIL_REPLY_QUESTIONS')}</p>
     </div>`;
 
   try {
     const res = await brevoCustomerFetch('transactional', {
       method: 'POST',
       headers: { 'api-key': apiKey, 'Content-Type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify({ sender: { name: APP_NAME, email: from }, to: [{ email: args.to }], subject: `Your ${APP_NAME} payment didn't go through`, htmlContent: html }),
+      body: JSON.stringify({ sender: { name: APP_NAME, email: from }, to: [{ email: args.to }], subject: c('EMAIL_FAILED_SUBJECT', { app: APP_NAME }), htmlContent: html }),
       signal: AbortSignal.timeout(8000),
     });
     return res.ok;
@@ -511,25 +506,17 @@ export async function sendBanEmail(args: BanEmailArgs): Promise<boolean> {
   const from = process.env.BREVO_SENDER_EMAIL;
   if (!apiKey || !from) return false;
 
-  const subject = `Your ${APP_NAME} account has been suspended`;
-  // Both are interpolated into an HTML body. The reason is free text an admin
-  // types into /ops, and the address comes from the account record - neither is
-  // markup, so neither should be able to act as markup in the recipient's mail
-  // client.
-  const esc = (s: string) => s
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-  const reason = args.reason?.trim() ? esc(args.reason.trim()) : '';
-  const to = esc(args.to);
+  /* The reason is free text an admin types into /ops, and the address comes from the account record - neither is markup, so neither can act as markup in the recipient's mail
+     client: emailCopy escapes every value it is given (lib/emailCopy.ts). */
+  const c = await emailCopy(args.locale);
+  const subject = c('EMAIL_BAN_SUBJECT', { app: APP_NAME });
+  const reason = args.reason?.trim() ? c('EMAIL_BAN_REASON', { reason: args.reason.trim() }) : '';
   const html = `
     <div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5;color:#111;max-width:520px">
-      <h2 style="margin:0 0 12px;font-size:18px">Account suspended</h2>
-      <p style="margin:0 0 12px">
-        Your ${APP_NAME} account (<b>${to}</b>) has been suspended and can no
-        longer sign in.
-      </p>
-      ${reason ? `<p style="margin:0 0 12px"><b>Reason:</b> ${reason}</p>` : ''}
-      <p style="margin:0 0 12px">If you believe this is a mistake, reply to this email.</p>
+      <h2 style="margin:0 0 12px;font-size:18px">${c('EMAIL_BAN_TITLE')}</h2>
+      <p style="margin:0 0 12px">${c('EMAIL_BAN_BODY', { app: APP_NAME, email: args.to })}</p>
+      ${reason ? `<p style="margin:0 0 12px">${reason}</p>` : ''}
+      <p style="margin:0 0 12px">${c('EMAIL_BAN_MISTAKE')}</p>
     </div>`;
 
   try {
