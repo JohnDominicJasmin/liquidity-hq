@@ -41,12 +41,14 @@ export async function register() {
     // any exchange (lib/exchangeBreakerStore.ts). Not awaited; the first exchange call waits for it briefly. Never throws.
     const { hydrateExchangeBreaker } = await import('@/lib/exchangeGuard');
     void hydrateExchangeBreaker();
-    /* The market snapshot and the RSI map are cold after every deploy and restart, and the first visitors were served partial data
+    /* The market snapshot, the RSI map and the funding history are cold after every deploy and restart, and the first visitors were served partial data
        while the fan-out filled (owner sweep 2026-11-18). Started a few seconds after boot so the server is up first; never throws, and a
        failed warm simply leaves the cache cold as before. Not in tests or builds (NEXT_RUNTIME is only set by a running server). */
     setTimeout(() => {
       void import('@/lib/marketSnapshotData').then(m => m.marketSnapshotData()).catch(() => {});
       void import('@/lib/marketRsi').then(m => m.rsiGroups()).catch(() => {});
+      // 200 is the limit the /funding page asks for (components/FundingTerminal.tsx): the same cache entry.
+      void import('@/lib/fundingRateData').then(m => m.fundingRates(200)).catch(() => {});
     }, 5_000).unref?.();
   }
 }

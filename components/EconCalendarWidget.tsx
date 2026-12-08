@@ -1,5 +1,6 @@
 'use client';
 import { deadlineSignal } from '@/lib/deadlineSignal';
+import { eventName } from '@/lib/eventName';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { SkeletonBar } from '@/components/Skeleton';
@@ -180,8 +181,8 @@ export default function EconCalendarWidget() {
                 {e.estimated ? '~' : ''}{fmtTime(e.isoDate)}
               </span>
               <span style={{ width: 6, height: 6, borderRadius: '50%', background: col, flexShrink: 0 }} />
-              <span title={e.name} style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt)', fontWeight: 500, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {e.name}
+              <span title={eventName(e.name, t)} style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt)', fontWeight: 500, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {eventName(e.name, t)}
               </span>
               {/* No chip for an impact the classifier does not know, rather than a dash (#1185 D17). */}
               {econImpactWordKey(e.impact) && (

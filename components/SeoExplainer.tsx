@@ -1,6 +1,6 @@
 'use client';
 import { useLabels } from '@/lib/labels';
-import { EXPLAINERS, type ExplainerTopic } from '@/lib/seoExplainers';
+import { EXPLAINERS, type ExplainerTopic } from '@/lib/seoTopics';
 
 /* The explainer under a data page (SEO strategic item 1, PM 2026-11-20). A client component still renders on the server, with the English defaults, so the text is in the HTML a crawler reads; a visitor in another language sees the translated rows once they load. The FAQ is visible text, not collapsed, to match its FAQPage structured data (lib/seoExplainers.ts). */
 export default function SeoExplainer({ topic }: { topic: ExplainerTopic }) {

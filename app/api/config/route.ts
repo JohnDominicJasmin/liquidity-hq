@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
+import { isSafeHttpUrl } from '@/lib/safeUrl';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,6 +16,10 @@ const SAFE_DEFAULT: AppConfigPayload = {
   announcementBanner: null,
   featureFlags: { grok: true, telegram: true },
 };
+
+/* The banner link is a page of ours or a web address; anything else is shown as plain text (#2903 item 5). */
+const bannerLink = (v: unknown): string | null =>
+  typeof v === 'string' && (/^\/(?![\/\\])/.test(v) || isSafeHttpUrl(v)) ? v : null;
 
 // Public, allowlisted read of app_config - only these two keys are ever
 // exposed; the table may hold other keys later that stay server-only.
@@ -69,7 +74,7 @@ async function loadConfig(): Promise<AppConfigPayload> {
       data = {
         maintenanceMode: !!maintenance?.enabled,
         announcementBanner: banner?.text && !expired
-          ? { text: banner.text, link: banner.link ?? null, expiresAt: banner.expiresAt ?? null }
+          ? { text: banner.text, link: bannerLink(banner.link), expiresAt: banner.expiresAt ?? null }
           : null,
         featureFlags: { grok: flags?.grok ?? true, telegram: flags?.telegram ?? true },
       };

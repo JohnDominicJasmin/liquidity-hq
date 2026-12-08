@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as nodeModule from 'node:module';
 import { interpolate } from '../lib/labels.ts';
+import { eventName } from '../lib/eventName.ts';
 
 const strip = (nodeModule as unknown as { stripTypeScriptTypes: (code: string) => string }).stripTypeScriptTypes;
 const src = readFileSync(new URL('../components/NewsProvider.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
@@ -26,7 +27,7 @@ function world(startInMinutes: number) {
   const js = strip(code);
   const t = (k: string, v?: Record<string, string | number>) => interpolate(defaults[k] ?? `<<${k}>>`, v ?? {});
   const deps = {
-    Date: FakeDate, Notification: Note, window: { Notification: Note }, t, tRef: { current: t }, timeAgo: () => 'now',
+    Date: FakeDate, Notification: Note, window: { Notification: Note }, t, tRef: { current: t }, timeAgo: () => 'now', eventName,
     econEvents: [{ name: 'CPI', dt: new Date(START) }], ALERT_LIMIT: 50, SEEN_LIMIT: 500, seenRef: { current: new Set<string>() }, alertIdRef: { current: 1 },
     setAlerts: (f: (p: Alert[]) => Alert[]) => { w.alerts = f(w.alerts); }, setLatestHeadlines: () => {}, setLatestNews: () => {},
   };

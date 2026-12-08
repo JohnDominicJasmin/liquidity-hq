@@ -31,6 +31,7 @@
  */
 
 import { chromium, devices } from '@playwright/test';
+import { gotoRoute } from './goto-route.mjs';
 
 const arg = (n, d) => { const i = process.argv.indexOf(n); return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : d; };
 const BASE = arg('--base', 'https://liquidity-hq-qa.onrender.com').replace(/\/$/, '');
@@ -124,7 +125,7 @@ let scanned = 0;
 
 for (const route of ROUTES) {
   try {
-    await page.goto(`${BASE}${route}?design=terminal`, { waitUntil: 'domcontentloaded', timeout: 90000 });
+    await gotoRoute(page, `${BASE}${route}?design=terminal`, { waitUntil: 'domcontentloaded', timeout: 90000 });
     await page.waitForTimeout(5000);
     await page.waitForFunction(() => {
       const n = document.querySelectorAll('body *').length;
