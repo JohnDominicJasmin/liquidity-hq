@@ -98,9 +98,6 @@ export default function AlertsPage() {
 
   const [testState, setTestState]   = useState<'idle' | 'sending' | 'ok' | 'err'>('idle');
   const [testErr, setTestErr]       = useState('');
-  const [checkState, setCheckState] = useState<'idle' | 'checking' | 'done' | 'err'>('idle');
-  const [checkResult, setCheckResult] = useState<{ fired: string[]; note?: string } | null>(null);
-  const [checkErr, setCheckErr]       = useState('');
 
   // Connect-Telegram state. The chat ID is never typed here any more - the
   // user proves the chat is theirs by sending a one-time code to the bot.
@@ -573,44 +570,6 @@ export default function AlertsPage() {
     setDisconnecting(false);
   };
 
-  // Hits /api/alerts/preview, NOT the alert cron. This used to call
-  // /api/telegram/alert directly, which stopped working the moment the cron
-  // routes were made fail-closed - a browser has no cron secret, so every
-  // press returned 401 and the button showed nothing but its own failure
-  // state. The preview route answers for this user only, sends nothing, and
-  // mutates nothing (see the note at the top of that file for why touching the
-  // cron's dedup state would be worse than the dead button).
-  const checkNow = async () => {
-    setCheckState('checking'); setCheckResult(null); setCheckErr('');
-    try {
-      const token = await getAuthToken();
-      const res = await fetch('/api/alerts/preview', {
-        method: 'POST',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-        signal: deadlineSignal(30_000),
-      });
-      if (!res.ok) {
-        const d = await res.json().catch(() => ({}));
-        // Pro gate, not a failure. Without this the button reports the server's
-        // error code as if the request had broken - and fixing the route's
-        // label alone would have made that read "PRO_REQUIRED", which is worse
-        // than the "Pro required" it replaced. Same locked-state handling as
-        // DryPowder, HypothesisTracker and TradeJournal.
-        if (res.status === 403 && d.error === 'PRO_REQUIRED') {
-          setCheckState('idle');
-          setUpgradeGate(t('ALERTS_UPGRADE_GATE_FEATURE_LABEL'));
-          return;
-        }
-        throw new Error(d.error ?? t('ALERTS_SERVER_ERROR', { status: res.status }));
-      }
-      setCheckResult(await res.json());
-      setCheckState('done');
-    } catch (e) {
-      setCheckErr(e instanceof Error ? e.message : t('ALERTS_CHECK_REQUEST_FAILED'));
-      setCheckState('err');
-    }
-  };
-
   const botLink = botUsername ? `https://t.me/${botUsername}` : null;
   const botLabel = botUsername ? `@${botUsername}` : t('ALERTS_BOT_FALLBACK_NAME');
 
@@ -1014,38 +973,6 @@ export default function AlertsPage() {
         )}
       </AuthGate>
 
-
-      {/* ── Manual Check ─────────────────────────────────────────────────── */}
-      {isConnected && (
-        <div className="card" style={{ marginBottom: 10 }}>
-          <div className="lbl" style={{ marginBottom: 4 }}>{t('ALERTS_MANUAL_CHECK_LABEL')}</div>
-          {/* States the scope. Without it "No conditions active right now"
-              reads as a claim about every alert type, when this only covers
-              the two rules with per-coin/timeframe settings on this page. */}
-          <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginBottom: 10, lineHeight: 1.6 }}>
-            {t('ALERTS_MANUAL_CHECK_DESC')}
-          </div>
-          <button
-            className={`tg-action-btn tg-btn-secondary${checkState === 'err' ? ' tg-btn-err' : ''}`}
-            onClick={checkNow}
-            disabled={checkState === 'checking'}
-          >
-            {checkState === 'checking' ? t('ALERTS_CHECKING') : checkState === 'err' ? t('ALERTS_CHECK_FAILED_RETRY') : t('ALERTS_CHECK_NOW_BUTTON')}
-          </button>
-          {checkState === 'done' && checkResult && (
-            <div style={{ marginTop: 10, fontSize: 'var(--fs-caption)', color: 'var(--txt2)', lineHeight: 1.7 }}>
-              {checkResult.fired?.length === 0
-                ? `${t('ALERTS_NO_CONDITIONS_ACTIVE')}${checkResult.note ? ` (${checkResult.note})` : ''}`
-                : t('ALERTS_FIRED_LIST', { list: checkResult.fired.join(', ') })}
-            </div>
-          )}
-          {checkState === 'err' && (
-            <div style={{ marginTop: 8, fontSize: 'var(--fs-caption)', color: 'var(--red)' }}>
-              {checkErr || t('ALERTS_CHECK_TIMEOUT_FALLBACK')}
-            </div>
-          )}
-        </div>
-      )}
 
       {/* ── Alert Conditions ─────────────────────────────────────────────── */}
       {/* Locked state already shown once, above (Telegram card) - repeating
