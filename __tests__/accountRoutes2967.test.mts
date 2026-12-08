@@ -20,7 +20,8 @@ register('data:text/javascript,' + encodeURIComponent(`
 
 type Row = Record<string, unknown>;
 const w = {
-  user: null as { id: string; email: string } | null,
+  user: null as { id: string; email: string; email_confirmed_at: string | null } | null,
+  members: { data: [] as Row[] } as unknown, bySubscriber: {} as Record<string, unknown>,
   admin: false,
   sub: null as Row | null,
   links: [] as { resource_id: string; body: Row }[],
@@ -35,6 +36,8 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(req.url); const body = req.method === 'GET' ? '' : await req.text();
   w.calls.push({ method: req.method, host: url.host, path: url.pathname, query: decodeURIComponent(url.search), body });
   if (url.host.endsWith('whop.com')) {
+    if (req.method === 'GET' && url.pathname.endsWith('/members')) return w.members === 'down' ? json(500, {}) : json(200, w.members);
+    if (req.method === 'GET' && url.pathname.endsWith('/memberships')) return json(200, w.bySubscriber[url.searchParams.get('user_id') ?? ''] ?? { data: [] });
     if (w.whop === 'refuses') return json(500, { message: 'no' });
     const asked = (JSON.parse(body) as { cancel_at_period_end: boolean }).cancel_at_period_end;
     return json(200, { cancel_at_period_end: w.whop === 'says-opposite' ? !asked : asked });
@@ -62,7 +65,7 @@ const PRO = { role: 'pro', trial_ends_at: null, current_period_end: '2099-01-01T
 const link = (id: string, over: Row = {}) => ({ resource_id: id, body: { account_id: w.user!.id, cancel_at_period_end: false, ...over } });
 beforeEach(() => {
   n += 1; /* a new account per test: the routes rate-limit per account */
-  Object.assign(w, { user: { id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, email: `u${n}@example.test` }, admin: false, sub: { ...PRO }, links: [], whop: 'ok', deleteUserFails: false, calls: [] });
+  Object.assign(w, { user: { id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, email: `u${n}@example.test`, email_confirmed_at: '2026-01-01T00:00:00Z' }, members: { data: [] }, bySubscriber: {}, admin: false, sub: { ...PRO }, links: [], whop: 'ok', deleteUserFails: false, calls: [] });
   w.links = [link('mem_NEW')];
 });
 const call = async (fn: typeof CANCEL, body: unknown, token: string | null = 'tok') => {
@@ -155,8 +158,69 @@ test('D5. a fourth try within ten minutes is refused', async () => {
   assert.equal((await call(DELETE_ACCOUNT, { confirm: true })).status, 429);
 });
 
-test('D6. a paying Whop account with NO membership link must not be deleted while Whop goes on charging it', { todo: 'reported to Dev: the route deletes it today' }, async () => {
-  w.links = [];
+/* A paying account with NO stored membership link: its memberships are looked up at Whop by its confirmed email. */
+const mine = (over: Row = {}) => ({ id: 'user_MINE', email: w.user!.email.toUpperCase(), user: { id: 'user_MINE' }, ...over });
+const membership = (id: string, over: Row = {}) => ({ id, status: 'active', user: { id: 'user_MINE' }, cancel_at_period_end: false, ...over });
+const nothingDeleted = () => { assert.equal(deletes().length, 0, 'something was deleted'); assert.equal(w.calls.some((c) => c.method !== 'GET' && c.path.startsWith('/auth/v1/admin/')), false); };
+const cancelled = () => whopCalls().filter((c) => c.method === 'POST').map((c) => c.path.split('/').at(-2));
+const lookUp = (members: unknown, rows: unknown = { data: [] }) => { w.links = []; w.members = members; w.bySubscriber = { user_MINE: rows }; };
+
+test('D6. no link, paying: every membership Whop can still charge is cancelled, then the account is deleted', async () => {
+  lookUp({ data: [mine()] }, { data: [membership('mem_A'), membership('mem_B', { status: 'past_due' }), membership('mem_ALREADY', { cancel_at_period_end: true }), membership('mem_OVER', { status: 'canceled' })] });
   const r = await call(DELETE_ACCOUNT, { confirm: true });
-  assert.equal(r.status, 409);
+  assert.equal(r.status, 200);
+  assert.deepEqual(cancelled(), ['mem_A', 'mem_B']);
+});
+
+test('D7. no link: a member with another email, or a membership naming another user, is never cancelled', async () => {
+  lookUp({ data: [{ id: 'x', email: 'somebody.else@example.test', user: { id: 'user_OTHER' } }, mine()] }, { data: [membership('mem_A'), membership('mem_THEIRS', { user: { id: 'user_OTHER' } })] });
+  w.bySubscriber.user_OTHER = { data: [membership('mem_OTHER', { user: { id: 'user_OTHER' } })] };
+  assert.equal((await call(DELETE_ACCOUNT, { confirm: true })).status, 200);
+  assert.deepEqual(cancelled(), ['mem_A']);
+});
+
+test('D8. no link: nothing found, an ignored email filter, another page, an odd shape or a failed search -> 409 cancel_first, nothing cancelled or deleted', async () => {
+  const cases: [string, unknown, unknown][] = [
+    ['no member', { data: [] }, { data: [] }],
+    ['only other people', { data: [{ id: 'x', email: 'somebody.else@example.test', user: { id: 'user_OTHER' } }] }, { data: [] }],
+    ['no membership that can be charged', { data: [mine()] }, { data: [membership('mem_OVER', { status: 'expired' })] }],
+    ['more members on another page', { data: [mine()], page_info: { has_next_page: true } }, { data: [membership('mem_A')] }],
+    ['more memberships on another page', { data: [mine()] }, { data: [membership('mem_A')], page_info: { has_next_page: true } }],
+    ['odd shape', { members: [] }, { data: [] }],
+    ['search fails', 'down', { data: [] }],
+  ];
+  for (const [label, members, rows] of cases) {
+    w.user = { ...w.user!, id: w.user!.id.slice(0, -2) + String(Math.floor(Math.random() * 90) + 10) };
+    w.calls = []; lookUp(members, rows);
+    const r = await call(DELETE_ACCOUNT, { confirm: true });
+    assert.deepEqual([r.status, r.body.error], [409, 'cancel_first'], label);
+    assert.deepEqual(cancelled(), [], label); nothingDeleted();
+  }
+});
+
+test('D9. no link: an unconfirmed email is never used to search; a found membership that refuses keeps the account', async () => {
+  w.user!.email_confirmed_at = null; lookUp({ data: [mine()] }, { data: [membership('mem_A')] });
+  assert.equal((await call(DELETE_ACCOUNT, { confirm: true })).status, 409);
+  assert.equal(whopCalls().length, 0, 'Whop was searched with an unconfirmed address'); nothingDeleted();
+  w.user!.email_confirmed_at = '2026-01-01T00:00:00Z'; w.calls = []; w.whop = 'refuses';
+  const r = await call(DELETE_ACCOUNT, { confirm: true });
+  assert.deepEqual([r.status, r.body.error], [409, 'cancel_first']); nothingDeleted();
+});
+
+test('D10. free and trial accounts with no link are deleted as before, without asking Whop', async () => {
+  for (const sub of [{ role: 'free', trial_ends_at: null, current_period_end: null, billing_provider: null }, { role: 'free', trial_ends_at: '2099-01-01T00:00:00Z', current_period_end: null, billing_provider: null }]) {
+    w.user = { ...w.user!, id: w.user!.id.slice(0, -2) + String(Math.floor(Math.random() * 90) + 10) };
+    w.calls = []; w.links = []; w.sub = sub;
+    assert.equal((await call(DELETE_ACCOUNT, { confirm: true })).status, 200);
+    assert.equal(whopCalls().length, 0);
+  }
+});
+
+test('D11. a test site with no Whop key refuses the no-link case rather than pretend', async () => {
+  const key = process.env.WHOP_API_KEY; delete process.env.WHOP_API_KEY;
+  try {
+    lookUp({ data: [mine()] }, { data: [membership('mem_A')] });
+    assert.equal((await call(DELETE_ACCOUNT, { confirm: true })).status, 409);
+    assert.equal(whopCalls().length, 0); nothingDeleted();
+  } finally { process.env.WHOP_API_KEY = key; }
 });
