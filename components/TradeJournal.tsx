@@ -1,4 +1,5 @@
 'use client';
+import { useUndoDelete } from '@/components/UndoToast';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { useUserDraft } from '@/lib/userDraft';
 import { useState, useEffect, useMemo, Suspense } from 'react';
@@ -398,6 +399,7 @@ function Inner() {
 
   /* Rule Engine state */
   const [rules,        setRules]        = useState<TradingRule[]>([]);
+  const undo = useUndoDelete();
   const [ruleField,    setRuleField]    = useState<RuleField>('coin');
   const [ruleOp,       setRuleOp]       = useState<RuleOperator>('is');
   const [ruleValue,    setRuleValue]    = useState('');
@@ -479,7 +481,12 @@ function Inner() {
     persistRules([...rules, { ...partial, id: Date.now().toString() }]);
   };
 
-  const deleteRule = (id: string) => persistRules(rules.filter(r => r.id !== id));
+  const deleteRule = (id: string) => {
+    const before = rules;
+    const next = rules.filter(r => r.id !== id);
+    setRules(next);
+    undo.start(() => persistRules(next), () => setRules(before));
+  };
 
   const toggleRule = (id: string) =>
     persistRules(rules.map(r => r.id === id ? { ...r, enabled: !r.enabled } : r));
@@ -647,9 +654,10 @@ function Inner() {
   };
 
   const deleteThesis = (id: string) => {
+    const before = theses;
     const updated = theses.filter(th => th.id !== id);
     setTheses(updated);
-    saveTheses(updated);
+    undo.start(() => saveTheses(updated), () => setTheses(before));
   };
 
   const checkThesisHealth = async (thesis: TradeThesis) => {
@@ -933,6 +941,7 @@ function Inner() {
     // lhq-private: every rendered figure below is this user's own trading data.
     // Masked wholesale in session replay - see lib/sessionRecording.ts.
     <div className="lhq-private">
+      {undo.node}
       <ConfirmDialog
         open={confirmTradeId !== null}
         title={t('TRADE_JOURNAL_CONFIRM_DELETE_TRADE')}

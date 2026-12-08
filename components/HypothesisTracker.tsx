@@ -1,4 +1,5 @@
 'use client';
+import { useUndoDelete } from '@/components/UndoToast';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
@@ -79,6 +80,7 @@ export default function HypothesisTracker() {
   const [loading, setLoading] = useState(true);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [evidenceState, setEvidenceState] = useState<Record<string, FetchState<Evidence[]>>>({});
+  const undo = useUndoDelete();
   const [showCreate, setShowCreate] = useState(false);
   const [analyzingId, setAnalyzingId] = useState<string | null>(null);
   // Set when the server refuses the analysis with a Pro gate, so entitlement
@@ -243,15 +245,16 @@ export default function HypothesisTracker() {
     } finally { setEvSaving(false); }
   };
 
-  const deleteEvidence = async (hypothesisId: string, evidenceId: string) => {
-    const res = await apiFetch(`/api/hypotheses/${hypothesisId}/evidence?evidenceId=${evidenceId}`, { method: 'DELETE' });
-    if (res.ok) {
-      setEvidenceState(prev => {
-        const cur = prev[hypothesisId];
-        if (cur?.status !== 'ready') return prev;
-        return { ...prev, [hypothesisId]: { status: 'ready', data: cur.data.filter(e => e.id !== evidenceId) } };
-      });
-    }
+  const deleteEvidence = (hypothesisId: string, evidenceId: string) => {
+    const cur = evidenceState[hypothesisId];
+    if (cur?.status !== 'ready') return;
+    const before = cur;
+    // Off the screen now; deleted on the server when the Undo time runs out. A refused delete puts it back.
+    setEvidenceState(prev => ({ ...prev, [hypothesisId]: { status: 'ready', data: cur.data.filter(e => e.id !== evidenceId) } }));
+    undo.start(async () => {
+      const res = await apiFetch(`/api/hypotheses/${hypothesisId}/evidence?evidenceId=${evidenceId}`, { method: 'DELETE' }).catch(() => null);
+      if (!res?.ok) setEvidenceState(prev => ({ ...prev, [hypothesisId]: before }));
+    }, () => setEvidenceState(prev => ({ ...prev, [hypothesisId]: before })));
   };
 
   const runAnalysis = async (id: string) => {
@@ -288,6 +291,7 @@ export default function HypothesisTracker() {
     // lhq-private: the user's own written hypotheses - same class of content as
     // a trade's notes. Masked in session replay, see lib/sessionRecording.ts.
     <div className="lhq-private">
+      {undo.node}
       <ConfirmDialog
         open={confirmHypothesisId !== null}
         title={t('HYPOTHESIS_TRACKER_DELETE_CONFIRM')}

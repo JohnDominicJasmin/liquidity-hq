@@ -1,4 +1,5 @@
 'use client';
+import { useUndoDelete } from '@/components/UndoToast';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { renderChatMarkdown } from '@/lib/renderChatMarkdown';
@@ -177,6 +178,7 @@ export default function GrokChat() {
   const { entitlementStatus, entitlementsLoading } = useAuth();
   const { settings, settingsLoadStatus } = useSettings();
   const { t } = useLabels();
+  const undo = useUndoDelete();
 
   const [open,           setOpen]           = useState(false);
   const [expanded,       setExpanded]       = useState(false);
@@ -557,14 +559,16 @@ export default function GrokChat() {
 
   function deleteConvo(id: string, e: React.MouseEvent) {
     e.stopPropagation();
+    const before = convos;
     const updated = convos.filter(c => c.id !== id);
-    persistHistory(updated);
     setConvos(updated);
+    // Gone from the screen now; removed from storage when the Undo time runs out.
+    undo.start(() => persistHistory(updated), () => setConvos(before));
   }
 
   /* ── Misc ── */
   const handleSend   = () => { if (!input.trim() || loading) return; sendMsg(input.trim()); };
-  const clearChat    = () => { setMsgs([]); setError(''); };
+  const clearChat    = () => { const before = msgs; setMsgs([]); setError(''); undo.start(() => {}, () => setMsgs(before)); };
   const closeAll     = () => { setOpen(false); setExpanded(false); setHistView(false); setShowLoginModal(false); };
   const toggleExpand = () => setExpanded(v => !v);
   // Refs, not selector strings: __tests__/testIdParity counts the literal data-testid text in the source.
@@ -638,6 +642,7 @@ export default function GrokChat() {
 
   return (
     <>
+      {undo.node}
       {/* ── Backdrop (expanded only) ── */}
       {open && expanded && <div className="gchat-backdrop" onClick={closeAll} aria-hidden />}
 

@@ -583,6 +583,8 @@
   "ONBOARDING_FLOW_FOOTER_DISCLAIMER_LINK": "Full Disclaimer",
   "ONBOARDING_FLOW_FOOTER_COPYRIGHT": "© {year} LIQUIDITYHQ",
   "LIQ_HISTORY_PARTIAL": "24 h history incomplete",
+  "UNDO_DELETED": "Deleted.",
+  "UNDO_BUTTON": "Undo",
   "TRIAL_BANNER_LABEL": "Pro trial",
   "TRIAL_BANNER_DISMISS": "Dismiss",
   "LOGIN_RESEND_CONFIRM_BUTTON": "Resend confirmation email",
