@@ -150,15 +150,13 @@ export interface ChangelogEntry {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
-    /* DRAFT, the release after v2026.12.08.2 (Dev 2026-12-08, PM). DATE AND TAG ARE PLACEHOLDERS: PM sets both at release (the date is the
+    /* The release after v2026.12.08.2 (text by Dev, date and tag from PM). The date is the
        tagged commit's %cs, rule 22). Tied to, in line order: #2896 + #2898 to #2907; #2908 + #2909; #2910; #2911; #2922; #2930; #2932;
        #2941; #2942. The funding search and heat map words need PROD label rows 20261208b and 20261208f, the tour words 20261208c.
-       OPTIONAL, add only if that change ships in this release:
-         #2948: "After confirming your email, you choose your password."
-         #2949: "Deleting an account also removes its saved data."
+       No line for #2949 (no visitor delete button) or for sign-up work.
        None for the changelog date fix (#2945) or the two corrections to this batch (#2946). */
-    date: '2026-12-09',
-    tag: 'v2026.12.09',
+    date: '2026-12-08',
+    tag: 'v2026.12.08.3',
     items: [
       "A cleaner look across the pages, with fewer boxes and badges.",
       "The main pages show a clear message and a Try again button when something fails.",
