@@ -1,6 +1,7 @@
 'use client';
 import { useUserDraft } from '@/lib/userDraft';
 import { useSessionKept } from '@/lib/useSessionKept';
+import { useFormDraft } from '@/lib/useFormDraft';
 import { readAccountItem, writeAccountItem, THESES_NAME, RULES_NAME } from '@/lib/accountStorage';
 import { useState, useEffect, useMemo, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
@@ -416,6 +417,18 @@ function Inner() {
   const [leverage,  setLeverage]  = useState(8);
   const notesDraft = useUserDraft('journal-note', user?.id);
   const notes = notesDraft.value;
+
+  /* 142at: what is typed and not yet sent is kept (the note has its own draft above). A link from the position sizer carries its own numbers, which win. */
+  useFormDraft('journal-trade', user?.id, { coin, direction, setup, entry, stopLoss, tpPrice, posUSD, leverage }, !entry && !stopLoss && !tpPrice && !posUSD, kept => {
+    if (sp.get('entry')) return;
+    setCoin(kept.coin); setDirection(kept.direction); setSetup(kept.setup); setEntry(kept.entry); setStopLoss(kept.stopLoss); setTpPrice(kept.tpPrice); setPosUSD(kept.posUSD); setLeverage(kept.leverage);
+  });
+  useFormDraft('journal-thesis', user?.id,
+    { symbol: thesisFormSymbol, direction: thesisFormDirection, date: thesisFormDate, text: thesisFormText, assumptions: thesisFormAssumptions },
+    !thesisFormSymbol && !thesisFormText && thesisFormAssumptions.every(a => !a), kept => {
+      setThesisFormSymbol(kept.symbol); setThesisFormDirection(kept.direction); setThesisFormDate(kept.date); setThesisFormText(kept.text); setThesisFormAssumptions(kept.assumptions);
+      setShowThesisForm(true);
+    });
 
   /* Auto risk_usd if coming from Position Sizer */
   const autoRiskUSD = useMemo(() => {
