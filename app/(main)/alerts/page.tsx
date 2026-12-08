@@ -1165,7 +1165,7 @@ export default function AlertsPage() {
                     border: `0.5px solid ${off ? 'var(--bdr)' : 'var(--accent-bdr)'}`,
                     color: off ? 'var(--txt3)' : 'var(--accent-2)',
                     textDecoration: off ? 'line-through' : 'none',
-                    transition: 'all .15s',
+                    transition: 'background-color .15s, border-color .15s, color .15s, opacity .15s, transform .15s',
                   }}
                 >
                   {tf.toUpperCase()}
@@ -1207,7 +1207,7 @@ export default function AlertsPage() {
                     border: `0.5px solid ${off ? 'var(--bdr)' : 'var(--accent-bdr)'}`,
                     color: off ? 'var(--txt3)' : 'var(--accent-2)',
                     textDecoration: off ? 'line-through' : 'none',
-                    transition: 'all .15s',
+                    transition: 'background-color .15s, border-color .15s, color .15s, opacity .15s, transform .15s',
                   }}
                 >
                   {tf.toUpperCase()}
@@ -1294,7 +1294,7 @@ export default function AlertsPage() {
                     background: off ? 'var(--bg2)' : withAlpha(col, '14'),
                     border: `0.5px solid ${off ? 'var(--bdr)' : withAlpha(col, '55')}`,
                     color: off ? 'var(--txt3)' : col,
-                    transition: 'all .15s',
+                    transition: 'background-color .15s, border-color .15s, color .15s, opacity .15s, transform .15s',
                   }}
                 >
                   <span style={{ width: 6, height: 6, borderRadius: '50%', background: off ? 'var(--txt3)' : col }} />

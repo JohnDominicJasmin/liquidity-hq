@@ -222,7 +222,7 @@
   cursor: pointer;
 }
 .pagerBtn:hover:not(:disabled) { color: var(--txt); }
-.pagerBtn:disabled { opacity: .4; cursor: default; }
+.pagerBtn:disabled { opacity: .4; color: var(--txt3); cursor: not-allowed; }
 
 .backLink {
   display: inline-block;
@@ -293,7 +293,7 @@
   padding: 10px 12px;
   cursor: pointer;
 }
-.loginBtn:disabled { opacity: .6; cursor: default; }
+.loginBtn:disabled { opacity: .6; color: var(--txt3); cursor: not-allowed; }
 .loginDivider {
   text-align: center;
   font-size: var(--fs-micro);

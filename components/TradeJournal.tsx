@@ -1,4 +1,5 @@
 'use client';
+import { useUserDraft } from '@/lib/userDraft';
 import { useState, useEffect, useMemo, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { COINS, CoinId } from '@/lib/marketStore';
@@ -411,7 +412,8 @@ function Inner() {
   const [tpPrice,   setTpPrice]   = useState(sp.get('tp') || '');
   const [posUSD,    setPosUSD]    = useState('');
   const [leverage,  setLeverage]  = useState(8);
-  const [notes,     setNotes]     = useState('');
+  const notesDraft = useUserDraft('journal-note', user?.id);
+  const notes = notesDraft.value;
 
   /* Auto risk_usd if coming from Position Sizer */
   const autoRiskUSD = useMemo(() => {
@@ -742,7 +744,7 @@ function Inner() {
       setSaveFailed(false);
       track.journalSaved('OPEN');
       await loadTrades();
-      setEntry(''); setStopLoss(''); setTpPrice(''); setPosUSD(''); setLeverage(8); setNotes('');
+      setEntry(''); setStopLoss(''); setTpPrice(''); setPosUSD(''); setLeverage(8); notesDraft.clear();
       setTab('history');
       router.replace('/journal');
     }
@@ -1095,7 +1097,7 @@ function Inner() {
               maxLength={TEXT_LIMITS.tradeNotes}
               placeholder={t('TRADE_JOURNAL_LOG_NOTES_PLACEHOLDER')}
               value={notes}
-              onChange={e => setNotes(e.target.value)}
+              onChange={e => notesDraft.type(e.target.value)}
             />
           </div>
 
@@ -1519,7 +1521,6 @@ function Inner() {
                       <span style={{
                         position: 'absolute', top: 2, left: r.enabled ? 14 : 2,
                         width: 12, height: 12, borderRadius: '50%', background: '#fff',
-                        transition: 'left 0.15s',
                       }} />
                     </button>
                     <div style={{ flex: 1, minWidth: 0 }}>
@@ -2134,7 +2135,7 @@ function Inner() {
                         {lastV >= 0 ? '+' : ''}{lastV.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </span>
                     </div>
-                    <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 60, display: 'block' }}>
+                    <svg role="img" aria-label={t('TRADE_JOURNAL_STATS_EQUITY_CURVE_LABEL')} viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 60, display: 'block' }}>
                       {/* Zero baseline */}
                       <line x1={PAD} y1={zeroY} x2={W - PAD} y2={zeroY} stroke="rgba(255,255,255,0.08)" strokeWidth="1" />
                       {/* Curve fill */}

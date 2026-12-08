@@ -87,7 +87,6 @@ export default function CycleDayCounter() {
               : pastPeak
                 ? 'var(--red)'
                 : 'linear-gradient(90deg, #34d399, #34d399cc)',
-            transition: 'width .4s',
           }} />
         </div>
         {/* Peak window markers */}

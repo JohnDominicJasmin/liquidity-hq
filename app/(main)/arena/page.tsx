@@ -1,4 +1,5 @@
 ﻿'use client';
+import { useUserDraft } from '@/lib/userDraft';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { useState, useEffect, useMemo, useRef, useCallback, useDeferredValue, Suspense } from 'react';
 import Link from 'next/link';
@@ -618,6 +619,8 @@ function ArenaContent() {
   const readInFlightRef = useRef(false);
   const [readStep, setReadStep]       = useState('');
   const [readError, setReadError]     = useState('');
+  /* Only a failure that running again could fix gets a retry: a lock or an untracked coin would just fail the same way (#2875 item 11). */
+  const [readCanRetry, setReadCanRetry] = useState(false);
   // The read was refused as Pro-only (#1263): the error banner adds an Upgrade link.
   const [readProLocked, setReadProLocked] = useState(false);
   const [readMode,  setReadMode]      = useState<'quick' | 'deep'>('deep');
@@ -687,9 +690,12 @@ function ArenaContent() {
 
   /* ── Price alert mini-form ── */
   const [alertFormOpen, setAlertFormOpen] = useState(false);
-  const [alertPrice,    setAlertPrice]    = useState('');
+  /* Kept in this browser until sent, per account and per coin (lib/userDraft.ts, #2875 item 12). */
+  const alertPriceDraft = useUserDraft(`alert-price-${selectedCoin}`, user?.id);
+  const alertPrice = alertPriceDraft.value;
   const [alertDir,      setAlertDir]      = useState<'above' | 'below'>('above');
-  const [alertLabel,    setAlertLabel]    = useState('');
+  const alertLabelDraft = useUserDraft('alert-note', user?.id);
+  const alertLabel = alertLabelDraft.value;
   const [alertSaving,   setAlertSaving]   = useState(false);
   const [alertSuccess,  setAlertSuccess]  = useState(false);
   const [alertError,    setAlertError]    = useState('');
@@ -712,9 +718,9 @@ function ArenaContent() {
       return;
     }
     const price = store.coins[selectedCoin]?.price;
-    setAlertPrice(price ? String(price) : '');
+    alertPriceDraft.set(alertPriceDraft.stored() || (price ? String(price) : '')); // an unsent price comes back before the live one
     setAlertDir('above');
-    setAlertLabel('');
+    alertLabelDraft.set(alertLabelDraft.stored());
     setAlertSuccess(false);
     setAlertFormOpen(true);
   }
@@ -749,7 +755,8 @@ function ArenaContent() {
       window.dispatchEvent(new CustomEvent('onboarding:done', { detail: 'priceAlert' }));
       track.alertCreated(selectedCoin, alertDir);
       setAlertSuccess(true);
-      setAlertLabel('');
+      alertPriceDraft.clear();
+      alertLabelDraft.clear();
       setTimeout(() => { setAlertFormOpen(false); setAlertSuccess(false); }, 1500);
     } catch {
       // #1309 item 21: a fetch that REJECTS (offline, DNS, a dropped connection) skipped every branch above
@@ -1743,7 +1750,7 @@ function ArenaContent() {
          coin is served by Bybit and simply has no spot fallback, exactly as `fet` has none today. */
     const bybitSym   = venueSymbols(selectedCoin).bybit as string | undefined;
     if (!binanceSym && !bybitSym) {
-      setReadError(t('ARENA_ERROR_NO_DATA_SOURCE', { coin: selectedCoin.toUpperCase() })); setReadProLocked(false);
+      setReadError(t('ARENA_ERROR_NO_DATA_SOURCE', { coin: selectedCoin.toUpperCase() })); setReadProLocked(false); setReadCanRetry(false);
       readInFlightRef.current = false;
       return;
     }
@@ -1793,7 +1800,7 @@ function ArenaContent() {
     }
 
     setReadMode(mode);
-    setReadLoading(true); setReadError(''); setReadProLocked(false);
+    setReadLoading(true); setReadError(''); setReadProLocked(false); setReadCanRetry(false);
 
     try {
       // Step 1 - fetch candles (Binance preferred; fall back to Bybit for HYPE etc.)
@@ -1985,11 +1992,13 @@ function ArenaContent() {
          where no refund was ever attempted, and a dropped field should understate what we gave back
          rather than promise a refund that did not happen. */
       if ((e as { code?: string }).code === 'READ_TIMEOUT') {
+        setReadCanRetry(true);
         setReadError(t('ARENA_READ_TIMEOUT'));
         setReadProLocked(false);
         return;
       }
       if ((e as { code?: string }).code === 'BAD_ANSWER') {
+        setReadCanRetry(true);
         setReadError(t((e as { refunded?: boolean }).refunded === true
           ? 'ARENA_READ_BAD_ANSWER'
           : 'ARENA_READ_BAD_ANSWER_COUNTED'));
@@ -2000,6 +2009,7 @@ function ArenaContent() {
       }
       const msg = e instanceof Error ? e.message : t('ARENA_ERROR_UNKNOWN');
       setReadError(msg);
+      setReadCanRetry(true);
       // If rate limit error, update usage display so the chip reflects the limit
       const usageFromErr = (e as { usage?: GrokUsageInfo }).usage;
       if (usageFromErr) setGrokUsage(usageFromErr);
@@ -2786,7 +2796,7 @@ function ArenaContent() {
                   <input
                     type="number"
                     value={alertPrice}
-                    onChange={e => setAlertPrice(e.target.value)}
+                    onChange={e => alertPriceDraft.type(e.target.value)}
                     placeholder={t('ARENA_ALERT_PRICE_PLACEHOLDER')}
                     style={{ flex: 1, minWidth: 0, padding: '7px 0', fontSize: 'var(--fs-body)', fontFamily: 'var(--font-mono), monospace', border: 'none', background: 'transparent', color: 'var(--txt)' }}
                   />
@@ -2808,7 +2818,7 @@ function ArenaContent() {
                 <input
                   type="text"
                   value={alertLabel}
-                  onChange={e => setAlertLabel(e.target.value)}
+                  onChange={e => alertLabelDraft.type(e.target.value)}
                   placeholder={t('ARENA_ALERT_LABEL_PLACEHOLDER')}
                   style={{ width: '100%', padding: '9px 12px', fontSize: 'var(--fs-label)', borderRadius: 10, border: '0.5px solid var(--bdr)', background: 'var(--bg1)', color: 'var(--txt)' }}
                 />
@@ -2858,6 +2868,9 @@ function ArenaContent() {
           {readError}
           {readProLocked && (
             <>{' '}<Link href="/upgrade" style={{ color: 'inherit', fontWeight: 600, textDecoration: 'underline' }}>{t('TNAV_UPGRADE_LABEL')}</Link></>
+          )}
+          {readCanRetry && (
+            <>{' '}<button type="button" data-testid="arena-read-retry" onClick={() => (runGate[readMode].locked ? runGate[readMode].onLocked() : runStrategy(readMode, strategySelection))} disabled={runGate[readMode].disabled} style={{ minHeight: 28, padding: '0 10px', background: 'none', border: '1px solid currentColor', borderRadius: 6, color: 'inherit', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('COMMON_TRY_AGAIN')}</button></>
           )}
         </div>
       )}

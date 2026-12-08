@@ -217,7 +217,6 @@ export default function DrawdownChart() {
                     height: '100%', borderRadius: 99,
                     width: barPct + '%',
                     background: col,
-                    transition: 'width .5s ease',
                   }} />
                 </div>
               </div>

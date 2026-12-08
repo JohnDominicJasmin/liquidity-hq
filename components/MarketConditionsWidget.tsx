@@ -35,7 +35,7 @@ function FngGauge({ value }: { value: number | null }) {
   const arcEnd   = { x: cx + r, y: cy };
 
   return (
-    <svg width={168} height={92} viewBox="0 0 200 108" style={{ flexShrink: 0 }}>
+    <svg role={value != null ? 'img' : undefined} aria-label={value != null ? String(value) : undefined} aria-hidden={value == null ? true : undefined} width={168} height={92} viewBox="0 0 200 108" style={{ flexShrink: 0 }}>
       <defs>
         <linearGradient id="fngGaugeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
           <stop offset="0%"   stopColor="var(--red)" />
