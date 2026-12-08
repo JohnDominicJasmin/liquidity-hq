@@ -9675,3 +9675,8 @@ html .csb2-grade-legend > span { white-space: nowrap; }
 
 /* ARENA polish (#2875 PR 3, these four only): the "updated" pill is plain small text. */
 html .av-updated { background: none; border-color: transparent; padding-inline: 0; font-weight: 400; color: var(--txt3); }
+
+
+/* NEWS polish (#2875 PR 4): a text card fills its row; the tab count is plain text after the word. */
+.ncard-grid-text { align-self: stretch; }
+html .ntab-count { background: none; color: inherit; padding: 0; font-weight: 400; margin-inline-start: 4px; }
