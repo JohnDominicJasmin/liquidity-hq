@@ -58,7 +58,7 @@ export default function ChangeEmail() {
       <button type="button" className="st-save-btn" disabled={busy || !value.trim()} onClick={() => { void submit(); }} style={{ marginTop: 8 }}>
         {t('ACCOUNT_EMAIL_CHANGE_BUTTON')}
       </button>
-      {sentTo && <div className="login-success-desc" role="status" style={{ marginTop: 8 }}>{t('ACCOUNT_EMAIL_CHANGE_SENT', { email: sentTo })}</div>}
+      {sentTo && <div className="login-success-desc" role="status" style={{ marginTop: 8 }}>{t('ACCOUNT_EMAIL_CHANGE_SENT')}</div>}
       {error && <div className="login-error" role="alert" style={{ marginTop: 8 }}>{error}</div>}
     </div>
   );

@@ -14,7 +14,7 @@
   "ACCOUNT_EMAIL_CHANGE_LABEL": "Change email",
   "ACCOUNT_EMAIL_CHANGE_PLACEHOLDER": "New email address",
   "ACCOUNT_EMAIL_CHANGE_BUTTON": "Send confirmation link",
-  "ACCOUNT_EMAIL_CHANGE_SENT": "We sent a confirmation link to {email}. Your email changes when you open it.",
+  "ACCOUNT_EMAIL_CHANGE_SENT": "We sent a link to both your current and new address. Confirm both to finish.",
   "ACCOUNT_EMAIL_CHANGE_SAME": "That is already your email.",
   "ACCOUNT_EMAIL_CHANGE_INVALID": "Enter a valid email address.",
   "ACCOUNT_EMAIL_CHANGE_ERROR": "We couldn't send the link. Try again.",
