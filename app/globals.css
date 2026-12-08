@@ -1799,7 +1799,7 @@ body.ticker-on .breaking-alert { top: calc(var(--appbar-h) + var(--strip-h) + 32
 .arena-fire-btn {
   width: auto; padding: 8px 16px; border-radius: 8px;
   border: 0.5px solid var(--accent-bdr); background: var(--accent-bg);
-  color: var(--accent); font-size: var(--fs-label); font-weight: 700; cursor: pointer; margin-bottom: 0; transition: all 0.15s;
+  color: var(--accent); font-size: var(--fs-label); font-weight: 700; cursor: pointer; margin-bottom: 0; transition: color 0.15s, background-color 0.15s, border-color 0.15s, box-shadow 0.15s, opacity 0.15s, transform 0.15s;
 }
 .arena-fire-btn:disabled { opacity: 0.35; cursor: not-allowed; }
 .arena-fire-btn:not(:disabled):hover { background: rgba(26,122,255,0.12); border-color: var(--accent); }
@@ -1879,7 +1879,7 @@ body.ticker-on .breaking-alert { top: calc(var(--appbar-h) + var(--strip-h) + 32
 @media (max-width: 480px) {
 }
 .arena-conf-bar  { height: 3px; background: rgba(255,255,255,0.05); border-radius: 2px; margin-bottom: 14px; overflow: hidden; }
-.arena-conf-fill { height: 100%; border-radius: 2px; transition: width 0.6s ease; }
+.arena-conf-fill { height: 100%; border-radius: 2px; }
 
 /* ── Answer-first verdict header (big directional word + confidence) ── */
 .av-head { margin-bottom: 10px; }
@@ -1894,7 +1894,7 @@ body.ticker-on .breaking-alert { top: calc(var(--appbar-h) + var(--strip-h) + 32
 .av-conf-num span { font-size: 15px; color: var(--txt3); }
 .av-conf-lbl { font-size: var(--fs-micro); color: var(--txt3); margin-top: 3px; }
 .av-conf-bar { height: 4px; width: 120px; margin-left: auto; border-radius: 3px; background: rgba(255,255,255,0.08); margin-top: 7px; overflow: hidden; }
-.av-conf-bar > div { height: 100%; border-radius: 3px; transition: width .6s ease; }
+.av-conf-bar > div { height: 100%; border-radius: 3px; }
 .av-why { font-size: var(--fs-caption); color: var(--txt); line-height: 1.5; margin: 8px 0; }
 [data-theme="light"] .av-conf-bar { background: rgba(0,0,0,0.07); }
 /* factor chips - tokens matched 1:1 to the approved mockup (--card=bg4 / --line=bdr) */
@@ -2258,7 +2258,7 @@ body.ticker-on .breaking-alert { top: calc(var(--appbar-h) + var(--strip-h) + 32
   width: auto; padding: 8px 16px; border-radius: 10px; margin-bottom: 0;
   border: 0.5px solid var(--purple-bdr); background: var(--purple-bg);
   color: var(--purple); font-size: var(--fs-caption); font-weight: 600; cursor: pointer;
-  transition: all 0.15s;
+  transition: color 0.15s, background-color 0.15s, border-color 0.15s, box-shadow 0.15s, opacity 0.15s, transform 0.15s;
 }
 .arena-ask-grok-btn:hover { box-shadow: var(--glow-purple); }
 
@@ -2276,7 +2276,7 @@ body.ticker-on .breaking-alert { top: calc(var(--appbar-h) + var(--strip-h) + 32
 .klc-tool-btn {
   padding: 3px 8px; border-radius: 5px; font-size: var(--fs-caption); font-weight: 600;
   background: var(--bg2); border: 0.5px solid var(--bdr); color: var(--txt3);
-  cursor: pointer; white-space: nowrap; transition: all 0.12s;
+  cursor: pointer; white-space: nowrap; transition: color 0.12s, background-color 0.12s, border-color 0.12s, box-shadow 0.12s, opacity 0.12s, transform 0.12s;
 }
 /* Scale badge for PEPE/BONK - see the comment at its JSX in KLineProChart.
    Deliberately amber rather than styled like the neighbouring buttons: it is a
@@ -3658,7 +3658,7 @@ html[data-theme="light"] { background: var(--bg0); }
 .gsc-tf-btn {
   font-size: var(--fs-caption); font-weight: 700; padding: 7px 10px; border-radius: 6px;
   border: 0.5px solid var(--bdr); background: transparent; color: var(--txt3);
-  cursor: pointer; transition: all 0.12s; min-height: 36px;
+  cursor: pointer; transition: color 0.12s, background-color 0.12s, border-color 0.12s, box-shadow 0.12s, opacity 0.12s, transform 0.12s; min-height: 36px;
   display: inline-flex; align-items: center;
 }
 .gsc-tf-btn:hover { color: var(--txt2); border-color: rgba(255,255,255,0.1); }
@@ -5443,7 +5443,7 @@ body.consent-pending .gchat-fab { visibility: hidden; }
 .abs-type-badge   { font-size: var(--fs-caption); font-weight: 700; padding: 2px 8px; border-radius: 5px; flex-shrink: 0; white-space: nowrap; }
 .abs-score-row    { display: flex; align-items: center; gap: 8px; padding: 9px 14px; border-bottom: 0.5px solid var(--bdr); }
 .abs-score-track  { flex: 1; height: 5px; background: rgba(255,255,255,0.06); border-radius: 3px; overflow: hidden; }
-.abs-score-fill   { height: 100%; border-radius: 3px; transition: width 0.6s ease; }
+.abs-score-fill   { height: 100%; border-radius: 3px; }
 .abs-score-num    { font-size: var(--fs-data); font-weight: 700; font-variant-numeric: tabular-nums; min-width: 38px; text-align: right; }
 .abs-score-max    { font-size: var(--fs-data); color: var(--txt3); font-weight: 400; }
 .abs-label        { font-size: var(--fs-label); font-weight: 700; min-width: 60px; }
@@ -9317,7 +9317,7 @@ main.app-content[data-chrome="none"] {
 /* ON: one 1px accent border and the tint. (It used to add an inset 1px ring too, which read as a thick gold border.) */
 [data-design="terminal"] .strat-ind-chip.on { border-color: var(--accent); background: var(--accent-bg); }
 [data-design="terminal"] .strat-ind-chip:focus-visible { outline: 2px solid var(--txt); outline-offset: 2px; }
-[data-design="terminal"] .strat-ind-chip:disabled { opacity: .5; cursor: default; pointer-events: none; }
+[data-design="terminal"] .strat-ind-chip:disabled { opacity: .5; color: var(--txt3); cursor: not-allowed; }
 /* The check box: the non-colour cue. 14px, 1px border when off; accent fill + check when on. */
 [data-design="terminal"] .strat-ind-box {
   flex: none; width: 14px; height: 14px; box-sizing: border-box;
@@ -9388,7 +9388,7 @@ main.app-content[data-chrome="none"] {
   border: 1px solid var(--bdr); border-radius: 12px; background: var(--bg2); cursor: pointer;
 }
 [data-design="terminal"] .strat-switch.on { background: var(--accent); border-color: var(--accent); }
-[data-design="terminal"] .strat-switch:disabled { opacity: 0.4; cursor: default; }
+[data-design="terminal"] .strat-switch:disabled { opacity: 0.4; color: var(--txt3); cursor: not-allowed; }
 [data-design="terminal"] .strat-switch:focus-visible { outline: 2px solid var(--txt); outline-offset: 3px; }
 [data-design="terminal"] .strat-switch-knob {
   position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 8px;
@@ -9530,7 +9530,7 @@ html[data-theme="light"] { color-scheme: light; }
 [data-design="terminal"] .strat-layers { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: 4px; padding-right: 0; }
 .strat-layer-chip { min-height: 24px; min-width: 0; padding: 2px 6px; border-radius: 6px; border: 0.5px solid var(--bdr); background: transparent; color: var(--txt2); font: inherit; font-size: 11px; font-weight: 600; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .strat-layer-chip.on { background: var(--accent-bg); border-color: var(--accent-bdr); color: var(--accent); }
-.strat-layer-chip:disabled { opacity: 0.45; cursor: default; }
+.strat-layer-chip:disabled { opacity: 0.45; color: var(--txt3); cursor: not-allowed; }
 .strat-layer-chip:focus-visible { outline: 2px solid var(--txt); outline-offset: 2px; }
 /* Compact panel, second pass (PM review of QA run 44074697943): the settings link, chip name line height, two-across layer toggles. */
 .strat-edit-link { display: inline-flex; align-items: center; gap: 4px; min-height: 24px; margin-top: 4px; padding: 0; background: none; border: none; color: var(--accent); font-size: var(--fs-caption); font-weight: 700; cursor: pointer; font-family: inherit; }
