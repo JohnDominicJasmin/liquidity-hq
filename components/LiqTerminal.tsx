@@ -190,8 +190,8 @@ export function RealClusters({ clusters, currentPrice, histOnly = null }: { clus
                 </div>
               </div>
               <div style={{ height: 10, borderRadius: 0, background: 'rgba(255,255,255,0.04)', overflow: 'hidden', display: 'flex' }}>
-                <div style={{ width: `${longPct}%`,  height: '100%', background: 'rgba(248,113,113,0.65)', transition: 'width 0.4s' }} />
-                <div style={{ width: `${shortPct}%`, height: '100%', background: 'rgba(52,211,153,0.65)',  transition: 'width 0.4s' }} />
+                <div style={{ width: `${longPct}%`,  height: '100%', background: 'rgba(248,113,113,0.65)' }} />
+                <div style={{ width: `${shortPct}%`, height: '100%', background: 'rgba(52,211,153,0.65)' }} />
               </div>
               <div style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: domCol, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
                 {fmtUsd(c.total)}

@@ -365,7 +365,7 @@ export default function MarketsTerminal() {
               {/* Pressure bar */}
               <div className="mkt-col-pressure" style={{ paddingLeft: 16, paddingRight: 8 }}>
                 <div style={{ height: 3, background: 'rgba(255,255,255,0.06)', borderRadius: 0 }}>
-                  <div style={{ height: '100%', width: (tbp ?? 0) + '%', background: barCol, borderRadius: 0, transition: 'width 0.5s' }} />
+                  <div style={{ height: '100%', width: (tbp ?? 0) + '%', background: barCol, borderRadius: 0 }} />
                 </div>
                 <div className="mkt-mono" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 2 }}>
                   {tbp == null ? (store.scannerFeed.universe === 'pending' ? '…' : ' ') : t('MARKETS_BUY_PCT_SUFFIX', { pct: tbp })}
