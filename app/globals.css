@@ -9688,3 +9688,9 @@ html .ntab-count { background: none; color: inherit; padding: 0; font-weight: 40
   .trk-main { flex: 1 1 100% !important; flex-wrap: wrap; row-gap: 4px; }
   .trk-reasons { order: 1; flex: 1 1 100% !important; }
 }
+
+
+/* BRIEFING polish (#2875 PR 7): headings that read as headings; no boxes inside the Macro pulse box. */
+html .mb-macro-item { background: none; border: 0; padding: 0; }
+html .mb-macro-row { gap: 16px; }
+html .mb-page .lbl { font-family: var(--font-sans); font-size: var(--fs-label); color: var(--txt2); }
