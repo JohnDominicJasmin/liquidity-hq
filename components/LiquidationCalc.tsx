@@ -1,4 +1,5 @@
 'use client';
+import { deadlineSignal } from '@/lib/deadlineSignal';
 import { useState, useEffect } from 'react';
 import { useMarket, COIN_LABELS, COIN_DEC, fmtPrice, type CoinId } from '@/lib/marketStore';
 import { Warn } from '@/components/icons';
@@ -48,6 +49,20 @@ export default function LiquidationCalc({ coin }: { coin: CoinId | '' }) {
   const [margin,   setMargin]   = useState('');
   const [leverage, setLeverage] = useState('10');
   const [mmr,      setMmr]      = useState('0.5');
+  // 142w: the maintenance margin starts as Bybit's first-tier rate for the chosen coin (labelled as such), and stays 0.5 when it cannot be read or once the visitor edits it.
+  const [mmrTyped,  setMmrTyped]  = useState(false);
+  const [mmrSource, setMmrSource] = useState<string | null>(null);
+  useEffect(() => {
+    setMmrSource(null);
+    if (!coin) return;
+    let alive = true;
+    fetch(`/api/market/maintenance-margin?coin=${encodeURIComponent(coin)}`, { signal: deadlineSignal(10_000) })
+      .then(r => (r.ok ? r.json() : null))
+      .then((d: { pct?: number } | null) => { if (alive && d && typeof d.pct === 'number' && d.pct > 0) { if (!mmrTyped) setMmr(String(d.pct)); setMmrSource('bybit'); } })
+      .catch(() => { /* stays at 0.5 */ });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [coin]);
 
   const livePrice = coin ? (store.coins[coin]?.price ?? null) : null;
 
@@ -127,9 +142,10 @@ export default function LiquidationCalc({ coin }: { coin: CoinId | '' }) {
           <div className="ps-field ps-field-sm">
             <label className="ps-lbl"><Tip text={t('CALC_LIQ_MAINT_MARGIN_TIP')}>{t('CALC_LIQ_MAINT_MARGIN_LABEL')}</Tip></label>
             <div className="ps-irow">
-              <input className="ps-inp" aria-label={t('CALC_LIQ_MAINT_MARGIN_LABEL')} type="number" placeholder="0.5" step="0.01" value={mmr} onChange={e => setMmr(e.target.value)} />
+              <input className="ps-inp" aria-label={t('CALC_LIQ_MAINT_MARGIN_LABEL')} type="number" placeholder="0.5" step="0.01" value={mmr} onChange={e => { setMmrTyped(true); setMmrSource(null); setMmr(e.target.value); }} />
               <span className="ps-affix ps-suffix">%</span>
             </div>
+            {mmrSource && <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 4 }} data-testid="mmr-source">{t('CALC_LIQ_MMR_SOURCE')}</div>}
           </div>
         </div>
         <div className="ps-presets" style={{ marginTop: 10 }}>
