@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLabels } from '@/lib/labels';
+import { formatPlanDate } from '@/lib/planDate';
 import { useDialogFocusTrap } from '@/lib/useDialogFocusTrap';
 import { getAuthToken } from '@/lib/supabase';
 import { deadlineSignal } from '@/lib/deadlineSignal';
@@ -19,13 +20,13 @@ export default function SubscriptionCancel({ cancelled, untilDate, testMode, onC
   untilDate: string | null;
   onChanged: (cancelAtPeriodEnd: boolean) => void;
 }) {
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const close = () => { if (!busy) setAsking(false); };
   const dialogRef = useDialogFocusTrap<HTMLDivElement>(asking, close);
-  const date = untilDate ? new Date(untilDate).toLocaleDateString() : null;
+  const date = untilDate ? formatPlanDate(untilDate, locale) : null;
 
   const send = async (resume: boolean) => {
     setBusy(true);
