@@ -5,7 +5,8 @@ import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
 import { verifyWhopWebhook } from '@/lib/whop';
 import { readWhopPayment } from '@/lib/whopEntitlement';
-import { applyWhopDelivery, applyWhopMembershipEvent, isSettingsRefusal, recordRetry, replayNeedsReprocess } from '@/lib/whopGrant';
+import { applyWhopDelivery, applyWhopMembershipEvent, isSettingsRefusal, recordRetry, replayNeedsReprocess, noteWhopFailedPayment } from '@/lib/whopGrant';
+import { sendPaymentFailedEmail } from '@/lib/email';
 import { readCappedText, MAX_API_BODY_BYTES } from '@/lib/requestBody';
 
 /* Whop webhook (#1567). Phase 1 was a recording shell; Phase 3 (below the record) turns a verified, PAID payment for one of OUR plans
@@ -136,7 +137,11 @@ export async function POST(req: NextRequest) {
   // Every refusal is REPORTED (GlitchTip) and answered 200 with the reason, never dropped and never guessed at: a payment that will never
   // match is not helped by a Whop retry. Only a failed READ or WRITE answers 500, because that one a retry can fix.
   const outcome = await applyWhopDelivery(sb, { event, payloadHash, eventName }, process.env, new Date(), replayedReceivedAt);
-  if (outcome.kind === 'ignored') return NextResponse.json({ received: true, recorded: true, ignored: outcome.reason });
+  if (outcome.kind === 'ignored') {
+    // A failed renewal keeps paid time (that is the decision above) and the customer is told. First delivery only: a replay is old news.
+    if (firstSeen && eventName === 'payment.failed') await tellFailedPayment(sb, event);
+    return NextResponse.json({ received: true, recorded: true, ignored: outcome.reason });
+  }
   if (outcome.kind === 'error') return failAndForget(sb, payloadHash, outcome.what, outcome.err);
   if (outcome.kind === 'review') {
     if (outcome.claimError) apiError('whop/webhook', new Error(`could not leave a pending claim for payment ${outcome.paymentId}: ${(outcome.claimError as { message?: string })?.message ?? String(outcome.claimError)}`));
@@ -149,6 +154,20 @@ export async function POST(req: NextRequest) {
     return reviewResponse(eventName, outcome.paymentId, outcome.reason);
   }
   return NextResponse.json({ received: true, recorded: true, granted: outcome.plan, period_end: outcome.periodEnd.toISOString() });
+}
+
+/** Records a failed renewal and emails the account once. Best effort: it never changes the answer to Whop, and never access. */
+async function tellFailedPayment(sb: ReturnType<typeof getSupabaseAdmin>, event: Record<string, unknown>): Promise<void> {
+  try {
+    const r = await noteWhopFailedPayment(sb, { event }, process.env);
+    if (r.kind === 'error') { apiError('whop/webhook', new Error(`failed payment not recorded: ${(r.err as { message?: string })?.message ?? String(r.err)}`)); return; }
+    if (r.kind !== 'recorded' || !r.tell) return;
+    const { data } = await sb.auth.admin.getUserById(r.accountId);
+    const to = data?.user?.email;
+    if (to && !(await sendPaymentFailedEmail({ to }))) console.warn('[whop/webhook] failed-payment email was not sent');
+  } catch (e) {
+    apiError('whop/webhook', e);
+  }
 }
 
 /** A payment or event that cannot be applied safely, and needs a person. Reported with the payment id so it can be found in the
