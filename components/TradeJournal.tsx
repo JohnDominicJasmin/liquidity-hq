@@ -1,4 +1,5 @@
 'use client';
+import { useLivePrice, priceForInput } from '@/lib/useLivePrice';
 import { useUserDraft } from '@/lib/userDraft';
 import { useState, useEffect, useMemo, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
@@ -408,10 +409,14 @@ function Inner() {
   const [direction, setDirection] = useState<Direction>((sp.get('dir') as Direction) || 'LONG');
   const [setup,     setSetup]     = useState<SetupType>('Squeeze');
   const [entry,     setEntry]     = useState(sp.get('entry') || '');
+  // 142ac: the entry price starts with the chosen coin's current price and follows the coin until the trader types their own (a form that arrived pre-filled keeps its value).
+  const [entryTyped, setEntryTyped] = useState(() => !!sp.get('entry'));
   const [stopLoss,  setStopLoss]  = useState(sp.get('stop') || '');
   const [tpPrice,   setTpPrice]   = useState(sp.get('tp') || '');
   const [posUSD,    setPosUSD]    = useState('');
   const [leverage,  setLeverage]  = useState(8);
+  const entryLive = useLivePrice(coin);
+  useEffect(() => { if (entryLive != null && !entryTyped) setEntry(priceForInput(entryLive)); }, [entryLive, entryTyped]);
   const notesDraft = useUserDraft('journal-note', user?.id);
   const notes = notesDraft.value;
 
@@ -744,7 +749,7 @@ function Inner() {
       setSaveFailed(false);
       track.journalSaved('OPEN');
       await loadTrades();
-      setEntry(''); setStopLoss(''); setTpPrice(''); setPosUSD(''); setLeverage(8); notesDraft.clear();
+      setEntry(''); setEntryTyped(false); setStopLoss(''); setTpPrice(''); setPosUSD(''); setLeverage(8); notesDraft.clear();
       setTab('history');
       router.replace('/journal');
     }
@@ -967,7 +972,7 @@ function Inner() {
             {/* The search-and-pick dropdown Alerts and Settings use, in single mode (owner, 2026-10-22, #1673 item 4: "too many selections
                 put it into drop down with combination of search field and checkbox of items"). It was a wall of ~45 coin chips. */}
             <div style={{ marginBottom: 10 }}>
-              <CoinMultiSelect single value={[coin]} onChange={([c]) => { if (c) setCoin(c as CoinId); }} />
+              <CoinMultiSelect single value={[coin]} onChange={([c]) => { if (c) { setCoin(c as CoinId); setEntryTyped(false); } }} />
             </div>
             <div className="tj-dir-row">
               <button className={`tj-dir-btn${direction === 'LONG' ? ' tj-long' : ''}`} onClick={() => setDirection('LONG')}>▲ {t('TRADE_JOURNAL_LOG_DIR_LONG_BUTTON')}</button>
@@ -992,7 +997,7 @@ function Inner() {
               <div className="tj-field" data-testid="journal-field">
                 <label className="tj-lbl">{t('TRADE_JOURNAL_LOG_ENTRY_LABEL')}</label>
                 <div className="tj-irow"><span className="tj-affix">$</span>
-                  <input className="tj-inp" data-testid="journal-input" aria-label={t('TRADE_JOURNAL_LOG_ENTRY_ARIA')} type="number" placeholder="0.00" value={entry} onChange={e => setEntry(e.target.value)} />
+                  <input className="tj-inp" data-testid="journal-input" aria-label={t('TRADE_JOURNAL_LOG_ENTRY_ARIA')} type="number" placeholder="0.00" value={entry} onChange={e => { setEntryTyped(true); setEntry(e.target.value); }} />
                 </div>
               </div>
               <div className="tj-field" data-testid="journal-field">
