@@ -24,6 +24,7 @@ import { updatePassword } from '@/lib/authSession';
 import { subscriptionPanelView, type SubPanelView } from '@/lib/subscriptionPanel';
 import { WHOP_MANAGE_URL } from '@/lib/checkout';
 import DownloadMyData from '@/components/DownloadMyData';
+import ChangeEmail from '@/components/ChangeEmail';
 import PasswordField from '@/components/PasswordField';
 import { passwordMeetsPolicy } from '@/lib/passwordPolicy';
 import { Lock } from '@/components/icons';
@@ -512,6 +513,8 @@ export default function SettingsPage() {
           <div className="st-field-label">{t('SETTINGS_SIGNED_IN_AS')}</div>
           <div className="st-field-value">{user?.email}</div>
         </div>
+
+        <ChangeEmail />
 
         <div className="st-field">
           <div className="st-field-label">{t('SETTINGS_PASSWORD_LABEL')}</div>
