@@ -1,5 +1,6 @@
 'use client';
 import { useUserDraft } from '@/lib/userDraft';
+import { useFormDraft } from '@/lib/useFormDraft';
 import { readAccountItem, writeAccountItem, THESES_NAME, RULES_NAME } from '@/lib/accountStorage';
 import { useState, useEffect, useMemo, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
@@ -402,6 +403,10 @@ function Inner() {
   const [ruleValue,    setRuleValue]    = useState('');
   const [ruleName,     setRuleName]     = useState('');
   const [showRuleForm, setShowRuleForm] = useState(false);
+  // 142ay: a half-filled custom rule comes back, with its form open.
+  useFormDraft('journal-rule', user?.id, { field: ruleField, op: ruleOp, value: ruleValue, name: ruleName }, !ruleValue && !ruleName, kept => {
+    setRuleField(kept.field); setRuleOp(kept.op); setRuleValue(kept.value); setRuleName(kept.name); setShowRuleForm(true);
+  });
 
   /* Form state - pre-fill from URL params (from Position Sizer) */
   const [coin,      setCoin]      = useState<CoinId>((sp.get('coin') as CoinId) || 'btc');

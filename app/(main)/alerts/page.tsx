@@ -23,6 +23,7 @@ import PageHint from '@/components/PageHint';
 import { track } from '@/lib/analytics';
 import { SHOW_PERFORMANCE_STATS } from '@/lib/flags';
 import { alertErrorText } from '@/lib/alertErrorText';
+import { useFormDraft } from '@/lib/useFormDraft';
 
 interface PriceAlert { id: number; coin: string; target_price: number; direction: string; label: string; created_at: string }
 
@@ -151,6 +152,10 @@ export default function AlertsPage() {
   const [paPrice, setPaPrice]         = useState('');
   const [paDir, setPaDir]             = useState<'above' | 'below'>('above');
   const [paLabel, setPaLabel]         = useState('');
+  // 142ay: an unsent price alert comes back after leaving the page or a reload.
+  useFormDraft('alerts-price', user?.id, { coin: paCoin, price: paPrice, dir: paDir, label: paLabel }, !paPrice && !paLabel, kept => {
+    setPaCoin(kept.coin); setPaPrice(kept.price); setPaDir(kept.dir); setPaLabel(kept.label);
+  });
   const [paAdding, setPaAdding]       = useState(false);
   const [paError, setPaError]         = useState('');
   /* #1702: whether the LOAD failed, which is not the same question as `paError`. That one is shared with add, delete and test, so it
