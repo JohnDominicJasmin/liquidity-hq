@@ -9,6 +9,7 @@ import LoadingState from '@/components/LoadingState';
 import PasswordField from '@/components/PasswordField';
 import { passwordMeetsPolicy } from '@/lib/passwordPolicy';
 import { useLabels } from '@/lib/labels';
+import { readPasswordSetup, endPasswordSetup, type PasswordSetup } from '@/lib/passwordSetup';
 
 // Landed on directly from the password-reset email link
 // (resetPasswordForEmail's redirectTo), not routed through /auth/callback -
@@ -27,6 +28,8 @@ export default function ResetPasswordPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError]     = useState('');
   const [done, setDone]       = useState(false);
+  /** Set when the visitor came from confirming their address rather than from a reset email. */
+  const [setup, setSetup]     = useState<PasswordSetup | null>(null);
 
   useEffect(() => {
     const sb = getSupabase();
@@ -41,7 +44,17 @@ export default function ResetPasswordPage() {
     // form treat "already signed in" as "link verified" and skip the
     // invalid-link gate entirely.
     const isRecoveryRedirect = window.location.hash.includes('type=recovery');
-    if (!isRecoveryRedirect) { setInvalid(true); return; }
+    if (!isRecoveryRedirect) {
+      // The other way in: this tab has just confirmed an address, and the session is that same account's.
+      const pending = readPasswordSetup();
+      if (!pending) { setInvalid(true); return; }
+      const limit = setTimeout(() => setReady(r => { if (!r) setInvalid(true); return r; }), 4000);
+      sb.auth.getSession().then(({ data }) => {
+        if (data.session?.user.id === pending.userId) { setSetup(pending); setReady(true); }
+        else { endPasswordSetup(); setInvalid(true); }
+      });
+      return () => clearTimeout(limit);
+    }
 
     const { data: { subscription } } = sb.auth.onAuthStateChange((event) => {
       if (event === 'PASSWORD_RECOVERY') setReady(true);
@@ -84,7 +97,8 @@ export default function ResetPasswordPage() {
     if (othersError) console.error('[auth] ending other sessions after reset failed:', othersError);
     setLoading(false);
     setDone(true);
-    setTimeout(() => router.push('/dashboard'), 1500);
+    endPasswordSetup();
+    setTimeout(() => router.push(setup?.next ?? '/dashboard'), 1500);
   };
 
   if (invalid) {
@@ -108,13 +122,14 @@ export default function ResetPasswordPage() {
       <h1 className="sr-only">{t('AUTH_H1_RESET')}</h1>
       <div className="login-card">
         <div className="login-logo">Liquidity<span>HQ</span></div>
-        <p className="login-sub">{t('RESET_PASSWORD_SUBTITLE')}</p>
+        <p className="login-sub">{t(setup ? 'AUTH_CONFIRMED_CHOOSE_PASSWORD' : 'RESET_PASSWORD_SUBTITLE')}</p>
 
         {done ? (
           <div className="login-success">
             <div className="login-success-icon">✅</div>
             <div className="login-success-title">{t('RESET_PASSWORD_SUCCESS_TITLE')}</div>
-            <div className="login-success-desc">{t('RESET_PASSWORD_SUCCESS_DESC')}</div>
+            {/* It names the dashboard, so it is shown only when that is where the visitor goes. */}
+            {(!setup || setup.next === '/dashboard') && <div className="login-success-desc">{t('RESET_PASSWORD_SUCCESS_DESC')}</div>}
           </div>
         ) : (
           <>

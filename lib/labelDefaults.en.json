@@ -3033,6 +3033,7 @@
   "RESET_PASSWORD_INVALID_LINK": "This password reset link is invalid or has expired.",
   "RESET_PASSWORD_REQUEST_NEW_LINK": "Request a new link",
   "RESET_PASSWORD_SUBTITLE": "Choose a new password for your account.",
+  "AUTH_CONFIRMED_CHOOSE_PASSWORD": "Your email is confirmed. Choose your password.",
   "RESET_PASSWORD_SUCCESS_TITLE": "Password updated",
   "FAQ_EYEBROW": "SUPPORT",
   "FAQ_PAGE_TITLE": "Frequently Asked Questions",

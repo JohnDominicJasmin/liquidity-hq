@@ -90,6 +90,9 @@ function LoginInner() {
   const callbackUrl = () =>
     `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextUrl)}`;
 
+  /* A password sign-up: its confirmation link leads on to the password screen (lib/passwordSetup.ts). */
+  const passwordCallbackUrl = () => `${callbackUrl()}&pw=1`;
+
   const signInWithGoogle = async () => {
     const sb = getSupabase();
     if (!sb) { setError(t('LOGIN_ERROR_SUPABASE_NOT_CONFIGURED')); return; }
@@ -167,7 +170,7 @@ function LoginInner() {
         email: trimmed,
         password,
         options: {
-          emailRedirectTo: callbackUrl(),
+          emailRedirectTo: passwordCallbackUrl(),
           ...(pwCaptchaToken ? { captchaToken: pwCaptchaToken } : {}),
         },
       }));
@@ -455,7 +458,7 @@ function LoginInner() {
                       const sb = getSupabase();
                       if (!sb) { setResendState('failed'); return; }
                       setResendState('sending');
-                      const { error } = await withSignInLimit(sb.auth.resend({ type: 'signup', email: pwEmail.trim(), options: { emailRedirectTo: callbackUrl() } }));
+                      const { error } = await withSignInLimit(sb.auth.resend({ type: 'signup', email: pwEmail.trim(), options: { emailRedirectTo: passwordCallbackUrl() } }));
                       setResendState(error ? 'failed' : 'sent');
                     }}
                   >
