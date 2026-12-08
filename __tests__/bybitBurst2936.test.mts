@@ -20,8 +20,12 @@ test('a burst never starts more than 40 Bybit requests in one second, and all of
   const n = 130;
   await burst('https://api.bybit.com/v5/market/kline?symbol=BTCUSDT', n);
   assert.equal(starts.length, n, 'a request was dropped');
-  const peak = busiest(starts, 950); /* 50 ms of slack: the stub reads the clock a few ms after the limiter does (994 to 1000 ms measured between a request and the 40th before it) */
+  /* The stub stamps a request some time after the limiter let it go, and on a busy runner that delay differs between requests (44 seen inside 950 ms, check 147486859520).
+     So the window is 800 ms, and the whole burst must also take three seconds or more: 40, 40, 40, then 10. A delay can only make that longer. */
+  const peak = busiest(starts, 800);
   assert.ok(peak <= BYBIT_SECOND_MAX, `${peak} requests started within one second`);
+  const span = Math.max(...starts) - Math.min(...starts);
+  assert.ok(span >= 2_700, `${n} requests were all started within ${span} ms`);
   assert.ok(peak >= 30, `CONTROL: the burst only reached ${peak} a second`);
   assert.ok(busiest(starts, BYBIT_WINDOW_MS - 10) <= BYBIT_WINDOW_MAX, 'the 5-second budget broke');
 });

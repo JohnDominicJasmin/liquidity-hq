@@ -4,6 +4,7 @@ import { useEffect, useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { getSupabase } from '@/lib/supabase';
 import { friendlyAuthError } from '@/lib/authErrors';
+import { startPasswordSetup } from '@/lib/passwordSetup';
 import LoadingState from '@/components/LoadingState';
 import { useLabels } from '@/lib/labels';
 
@@ -42,6 +43,17 @@ function CallbackInner() {
         if (error) setErrMsg(friendlyAuthError(error.message, t));
         else router.push(dest);
       }).catch((e: unknown) => setErrMsg(friendlyAuthError(e instanceof Error ? e.message : String(e), t)));
+    } else if (params.get('pw') === '1') {
+      /* A confirmed password sign-up chooses its password now. getSession() waits for the link's token to be taken in; it can hang
+         (#727), so it is bounded. */
+      Promise.race([sb.auth.getSession(), new Promise<null>(resolve => setTimeout(() => resolve(null), 8000))])
+        .then(found => {
+          const userId = found?.data.session?.user.id;
+          if (!userId) { router.push(dest); return; }
+          startPasswordSetup({ userId, next: dest });
+          router.push('/reset-password');
+        })
+        .catch(() => router.push(dest));
     } else {
       // Implicit flow: Supabase picks up token from URL hash automatically
       router.push(dest);
