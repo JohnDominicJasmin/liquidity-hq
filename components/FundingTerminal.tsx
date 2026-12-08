@@ -719,7 +719,7 @@ export default function FundingTerminal() {
                     {/* A search that leaves no row says so, instead of an empty table (#2875, QA audit 116). */}
                     {frSearch && !COINS.some(id => id.toLowerCase().includes(frSearch.toLowerCase())
                       && (loading || (hasPerp(id) && (store.coins[id]?.fundingRate != null || lastDays(history[id] ?? [], rangeDays).length >= 2)))) && (
-                      <tr><td colSpan={5} role="status" style={{ padding: '18px 8px', textAlign: 'center', fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>
+                      <tr><td colSpan={5} role="status" style={{ padding: '18px 8px', textAlign: 'center', color: 'var(--txt3)' }}>
                         {t('FUNDING_NO_MATCH', { search: frSearch })}
                       </td></tr>
                     )}
