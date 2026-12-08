@@ -9680,3 +9680,11 @@ html .av-updated { background: none; border-color: transparent; padding-inline: 
 /* NEWS polish (#2875 PR 4): a text card fills its row; the tab count is plain text after the word. */
 .ncard-grid-text { align-self: stretch; }
 html .ntab-count { background: none; color: inherit; padding: 0; font-weight: 400; margin-inline-start: 4px; }
+
+
+/* SCANNER polish (#2875 PR 5). Item 4: on a phone the fixed columns left the reasons no room and they drew over the inputs mark. */
+@media (max-width: 767px) {
+  .trk-row { flex-wrap: wrap; justify-content: flex-end; }
+  .trk-main { flex: 1 1 100% !important; flex-wrap: wrap; row-gap: 4px; }
+  .trk-reasons { order: 1; flex: 1 1 100% !important; }
+}

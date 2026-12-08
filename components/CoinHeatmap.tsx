@@ -202,13 +202,13 @@ export default function CoinHeatmap() {
             comment lives inside a JSX expression container, so a stray brace
             in the prose closes it early. */}
         {positiveCount > 0 && (
-          <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, padding: '2px 7px', borderRadius: 20, color: 'var(--green-fg)', background: 'color-mix(in srgb, var(--green-2) 10%, transparent)', border: '0.5px solid color-mix(in srgb, var(--green-2) 25%, transparent)' }}>
-            ↑ {positiveCount}
+          <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--green-fg)' }}>
+            {t('COIN_HEATMAP_UP_COUNT', { n: positiveCount })}{negativeCount > 0 ? ',' : ''}
           </span>
         )}
         {negativeCount > 0 && (
-          <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, padding: '2px 7px', borderRadius: 20, color: 'var(--red)', background: 'color-mix(in srgb, var(--red) 10%, transparent)', border: '0.5px solid color-mix(in srgb, var(--red) 25%, transparent)' }}>
-            ↓ {negativeCount}
+          <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--red)' }}>
+            {t('COIN_HEATMAP_DOWN_COUNT', { n: negativeCount })}
           </span>
         )}
       </div>
