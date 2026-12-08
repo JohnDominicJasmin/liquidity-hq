@@ -59,7 +59,7 @@ export default function ChangeEmail() {
         {t('ACCOUNT_EMAIL_CHANGE_BUTTON')}
       </button>
       {sentTo && <div className="login-success-desc" role="status" style={{ marginTop: 8 }}>{t('ACCOUNT_EMAIL_CHANGE_SENT')}</div>}
-      {error && <div className="login-error" role="alert" style={{ marginTop: 8 }}>{error}</div>}
+      {error && <div className="login-error" data-testid="login-error" role="alert" style={{ marginTop: 8 }}>{error}</div>}
     </div>
   );
 }
