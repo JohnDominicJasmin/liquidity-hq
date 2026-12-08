@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLabels } from '@/lib/labels';
+import { formatPlanDate } from '@/lib/planDate';
 import { useDialogFocusTrap } from '@/lib/useDialogFocusTrap';
 import { getAuthToken } from '@/lib/supabase';
 import { deadlineSignal } from '@/lib/deadlineSignal';
@@ -22,13 +23,13 @@ export default function SubscriptionCancel({ cancelled, untilDate, testMode, pla
   untilDate: string | null;
   onChanged: (cancelAtPeriodEnd: boolean) => void;
 }) {
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const close = () => { if (!busy) setAsking(false); };
   const dialogRef = useDialogFocusTrap<HTMLDivElement>(asking, close);
-  const date = untilDate ? new Date(untilDate).toLocaleDateString() : null;
+  const date = untilDate ? formatPlanDate(untilDate, locale) : null;
   // Whop sends a buyer back to /settings with `status` after the yearly checkout; the line says only that the payment arrived.
   const [paid, setPaid] = useState(false);
   useEffect(() => { setPaid(new URLSearchParams(window.location.search).get('status') === 'succeeded'); }, []);
