@@ -263,8 +263,9 @@ test('P1. who asks Auth: telegram/status and admin-auth on auth.getUser(); the w
   assert.deepEqual(getUserCallers, ['app/api/telegram/status/route.ts']);
   assert.ok(count('lib/admin-auth.ts', /\.auth\.getUser\(/g) > 0, 'lib/admin-auth.ts no longer asks Auth');
   // #1657: welcome-email and the claim check the token locally and ask Auth only when they have work (an unsent email, a waiting claim)
-  assert.deepEqual(fetchAuthCallers, ['app/api/alert-prefs/route.ts', 'app/api/auth/welcome-email/route.ts', 'app/api/push/subscribe/route.ts',
-    'app/api/push/test/route.ts', 'app/api/telegram/link-code/route.ts', 'app/api/whop/claim/route.ts']);
+  /* #2959, #2967 and the email preferences: an account deletion, a cancel and an email switch ask Auth, like the other write handlers. */
+  assert.deepEqual(fetchAuthCallers, ['app/api/account/delete/route.ts', 'app/api/alert-prefs/route.ts', 'app/api/auth/welcome-email/route.ts', 'app/api/email/preferences/route.ts', 'app/api/push/subscribe/route.ts',
+    'app/api/push/test/route.ts', 'app/api/subscription/cancel/route.ts', 'app/api/telegram/link-code/route.ts', 'app/api/whop/claim/route.ts']);
   assert.equal(count('app/api/telegram/link-code/route.ts', /\bfetchAuthUser\(/g), 2, 'link-code create and unlink should both ask Auth');
 });
 
