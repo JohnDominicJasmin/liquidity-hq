@@ -335,6 +335,15 @@ export default function SetupScanner({ coin: coinProp }: { coin?: CoinId }) {
             : strongOnly
               ? t('SETUP_SCANNER_NO_MATCH_STRONG')
               : t('SETUP_SCANNER_NO_MATCH_FILTER')}
+          {/* 142ax: the way out is in the message, not a thing to go and find. */}
+          {!search.trim() && strongOnly && (
+            <div style={{ marginTop: 10 }}>
+              <button type="button" data-testid="scanner-show-all" onClick={() => setStrongOnly(false)}
+                style={{ minHeight: 32, padding: '0 14px', background: 'none', border: '1px solid var(--bdr)', color: 'var(--accent-2)', fontSize: 'var(--fs-caption)', cursor: 'pointer' }}>
+                {t('SETUP_SCANNER_SHOW_ALL')}
+              </button>
+            </div>
+          )}
         </div>
       )}
 
