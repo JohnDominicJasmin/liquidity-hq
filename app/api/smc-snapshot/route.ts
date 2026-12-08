@@ -10,6 +10,7 @@ import { userClient } from '@/lib/supabase-user';
 import { exchangeFetch } from '@/lib/exchangeGuard';
 import { BINANCE_SPOT_SYMS } from '@/lib/coins';
 import { bearerToken } from '@/lib/bearerToken';
+import { readJsonCapped } from '@/lib/requestBody';
 
 const GROK_KEY = process.env.GROK_API_KEY ?? '';
 // Every visitor requesting the same asset+timeframe within this window gets
@@ -139,8 +140,8 @@ export async function POST(req: NextRequest) {
 
   if (!GROK_KEY) return NextResponse.json({ error: 'AI service not configured' }, { status: 503 });
 
-  const body = await req.json().catch(() => ({})) as { asset?: string; tf?: string };
-  const asset  = (body.asset ?? 'BTC').toUpperCase().replace(/USDT$/i, '').trim();
+  const body = ((await readJsonCapped(req, 4_096)).value ?? {}) as { asset?: string; tf?: string };
+  const asset  = String(body.asset ?? 'BTC').toUpperCase().replace(/USDT$/i, '').trim();
   const tf     = body.tf ?? '1h';
 
   // Strict charset/allowlist (not just a default) - previously any string was

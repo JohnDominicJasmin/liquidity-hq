@@ -8,6 +8,7 @@ import { apiError } from '@/lib/apiError';
 import { getUserCompatForBilledCall } from '@/lib/authUser';
 import { userClient } from '@/lib/supabase-user';
 import { bearerToken } from '@/lib/bearerToken';
+import { readJsonCapped } from '@/lib/requestBody';
 
 const GROK_KEY = process.env.GROK_API_KEY ?? '';
 // Vesting schedules don't change hour to hour, and every visitor checking the
@@ -63,8 +64,8 @@ export async function POST(req: NextRequest) {
 
   if (!GROK_KEY) return NextResponse.json({ error: 'AI service not configured' }, { status: 503 });
 
-  const body = await req.json().catch(() => ({})) as { symbol?: string };
-  const symbol = (body.symbol ?? '').toUpperCase().replace(/USDT$/i, '').trim();
+  const body = ((await readJsonCapped(req, 4_096)).value ?? {}) as { symbol?: string };
+  const symbol = String(body.symbol ?? '').toUpperCase().replace(/USDT$/i, '').trim();
 
   // Strict charset (not just length) - a loose check let callers defeat the
   // cache key below by padding with punctuation/whitespace noise, forcing a

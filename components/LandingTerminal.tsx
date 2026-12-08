@@ -6,10 +6,7 @@
  *
  * TWO ITEMS THE SPEC AUTHOR FLAGGED AS NEEDING THE OWNER'S EXPLICIT YES,
  * NOT BUILT HERE PENDING THAT ANSWER (see #588):
- *   - BeamsBackground / .lp-hero-glow are NOT removed - both still render,
- *     unchanged from current design. C10 (no [class*="beams"]/[class*=
- *     "hero-glow"]) will fail; that is the correct state until the owner
- *     rules, not a bug.
+ *   - The hero beams are not drawn (#2875 landing item 2). .lp-hero-glow is still in the markup, hidden by CSS.
  *   - The light/dark theme toggle is untouched. This route has never had
  *     one, so it does not apply here regardless of how that question
  *     resolves elsewhere.
@@ -27,7 +24,6 @@ import Link from 'next/link';
 import { useMarket, COIN_DEC, fmtPrice, classifyFunding, computeSqueezeScore } from '@/lib/marketStore';
 import { useOI1h, oi1hSignal } from '@/lib/useOI1h';
 import { oiTrend1h } from '@/lib/oiTrend1h';
-import { BeamsBackground } from '@/components/BeamsBackground';
 import BrandMark from '@/components/BrandMark';
 import LanguageSwitcher from '@/components/LanguageSwitcher';
 import LandingTicker from '@/components/LandingTicker';
@@ -337,30 +333,20 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
       {/* ── TICKER ── */}
       <LandingTicker mobile={!isDesktop} dir={dir} words={dict.ticker} />
 
-      {/* ── HERO — glow/beams intentionally kept, see file header ── */}
+      {/* ── HERO: plain ground, the beams are not drawn (#2875 landing item 2) ── */}
       <section className="lp-hero-sec" style={{ position: 'relative', padding: heroWide ? '76px 40px 64px' : '34px 18px 30px' }}>
-        <BeamsBackground intensity="medium" />
         <div className="lp-hero-glow" />
         <div className="lp-hero-wrap" style={{
           position: 'relative', zIndex: 2, display: 'flex',
           flexDirection: heroWide ? 'row' : 'column', gap: heroWide ? 56 : 30,
         }}>
           <div className="lp-hero-col" style={{ flex: heroWide ? 1 : undefined }}>
-            <div style={{
-              display: 'inline-flex', alignItems: 'center', gap: 8, border: '1px solid var(--bdr)',
-              background: 'var(--bg1)', padding: '7px 13px',
-            }}>
-              <span style={{ width: heroWide ? 6 : 5, height: heroWide ? 6 : 5, borderRadius: '50%', background: 'var(--green)', flexShrink: 0 }} />
-              <span style={{ fontSize: heroWide ? 10.5 : 9.5, fontFamily: 'var(--font-mono), monospace', letterSpacing: heroWide ? '.16em' : '.14em', color: 'var(--txt2)' }}>
-                {dict.hero.badge}
-              </span>
-            </div>
             {/* lp-hero-h1: balanced line breaks (globals.css). "See where liquidity
                 sits." left "sits." alone on a third line at 1280 and 390. */}
             <h1 className="lp-hero-h1" style={{
               fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)',
               fontSize: heroWide ? 54 : 32, lineHeight: heroWide ? 1.06 : 1.1,
-              letterSpacing: '-.015em', marginTop: heroWide ? 26 : 18, margin: 0, marginBlockStart: heroWide ? 26 : 18,
+              letterSpacing: '-.015em', margin: 0,
             }}>
               {dict.hero.h1Line1}<br />
               <span style={{ color: 'var(--accent)' }}>{dict.hero.h1Line2}</span>
@@ -453,24 +439,14 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
                 {!isDesktop && <span style={{ color: 'var(--accent)', fontSize: 10 }}>{stepArrow}</span>}
               </h3>
               <p style={{ fontSize: 13.5, lineHeight: 1.6, color: 'var(--txt2)', marginTop: 10, minHeight: 66 }}>{card.desc}</p>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 14 }}>
-                {card.pills.map((p, j) => (
-                  <span key={j} style={{
-                    fontSize: isDesktop ? 9.5 : 9, fontFamily: 'var(--font-mono), monospace',
-                    color: 'var(--txt2)', border: '1px solid var(--bdr)',
-                    padding: isDesktop ? '4px 8px' : '3px 7px',
-                  }}>
-                    {p}
-                  </span>
-                ))}
-              </div>
+              <p style={{ fontSize: 12, lineHeight: 1.5, color: 'var(--txt3)', margin: 0, marginTop: 14 }}>{card.pills.join(', ')}</p>
               {isDesktop && (
                 <div style={{
                   marginTop: 'auto', paddingTop: 14, borderTop: '1px solid var(--bdr2)',
                   display: 'flex', justifyContent: 'space-between', alignItems: 'center',
                 }}>
                   <span style={{ fontSize: 10.5, fontFamily: 'var(--font-mono), monospace', color: 'var(--accent)' }}>
-                    {dict.features.openLabel} {stepArrow}
+                    {dict.features.openLabel}
                   </span>
                   {/* --txt3, not --txt4 (#775 cause 2, OWNER RULING).
                       The design's accessibility section exempted this by name:
@@ -587,7 +563,7 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <div style={{ fontSize: 12, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)' }}>{dict.pricing.pro.name}</div>
-              <span style={{ fontSize: 9.5, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--bg0)', background: 'var(--accent)', padding: '3px 8px' }}>
+              <span style={{ fontSize: 12, color: 'var(--txt2)' }}>
                 {dict.pricing.pro.badge}
               </span>
             </div>

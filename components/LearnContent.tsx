@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/components/AuthProvider';
 import { GLOSSARY, CATEGORY_TOOL } from '@/lib/glossary';
+import { CATEGORY_LABEL_KEYS, ENTRY_LABEL_KEYS } from '@/lib/glossaryLabels';
 import { useLabels } from '@/lib/labels';
 
 // Public glossary page (Tier 2 #14). Deliberately does NOT redirect signed-in
@@ -96,11 +97,20 @@ export default function LearnContent() {
     return () => { observer.disconnect(); window.removeEventListener('theme-change', read); };
   }, []);
 
+  /* In the reader's language, so the search below matches what is on screen. */
+  const glossary = GLOSSARY.map(cat => ({
+    ...cat,
+    label: CATEGORY_LABEL_KEYS[cat.key] ? t(CATEGORY_LABEL_KEYS[cat.key]) : cat.label,
+    entries: cat.entries.map(e => {
+      const k = ENTRY_LABEL_KEYS[e.slug];
+      return k ? { ...e, term: t(k.term), definition: t(k.definition) } : e;
+    }),
+  }));
   const q = query.trim().toLowerCase();
   const filtered = q
-    ? GLOSSARY.map(cat => ({ ...cat, entries: cat.entries.filter(e => e.term.toLowerCase().includes(q) || e.definition.toLowerCase().includes(q)) }))
+    ? glossary.map(cat => ({ ...cat, entries: cat.entries.filter(e => e.term.toLowerCase().includes(q) || e.definition.toLowerCase().includes(q)) }))
         .filter(cat => cat.entries.length > 0)
-    : GLOSSARY;
+    : glossary;
   const total = GLOSSARY.reduce((n, cat) => n + cat.entries.length, 0);
   const shown = filtered.reduce((n, cat) => n + cat.entries.length, 0);
 

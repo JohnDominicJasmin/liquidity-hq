@@ -185,7 +185,7 @@ export default function MarketConditionsWidget() {
             {t('MARKET_CONDITIONS_WIDGET_RSI_LABEL')}
           </span>
           <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: rsiCol }}>
-            {rsi != null ? rsi.toFixed(1) : '-'} {rsi != null && `· ${rsiLabel}`}
+            {rsi != null ? rsi.toFixed(1) : '-'}{rsi != null && `, ${rsiLabel}`}
           </span>
         </div>
         <div className="mcw-rsi-track" style={{ height: 5, background: 'var(--bg3)', position: 'relative', overflow: 'hidden' }}>

@@ -7,7 +7,7 @@ import { coinBadgeColor } from '@/lib/coinBadge';
 import { withAlpha } from '@/lib/color';
 import Sparkline24h from '@/components/Sparkline24h';
 import Tip from '@/components/Tip';
-import CoinIcon from '@/components/CoinIcon';
+import { MemoCoinIcon as CoinIcon } from '@/components/CoinIcon';
 import { SkeletonBar } from '@/components/Skeleton';
 import { useLabels } from '@/lib/labels';
 import { healthGradeA11y, healthChipStyle } from '@/lib/healthGradeA11y';
