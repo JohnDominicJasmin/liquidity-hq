@@ -1,6 +1,6 @@
 -- NOT YET APPLIED TO ANY DATABASE. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
 -- Deleting an account removes its rows in these seven tables too (the privacy page promises deletion).
--- The older migration files already say ON DELETE CASCADE; production was read on 2026-12-08 and did not have it.
+-- Production was read on 2026-12-08: these seven had no cascade. On dev, two of them had no key at all, so DEV adds it.
 -- Safe to run twice. Nothing else changes.
 
 -- ===================== PROD =====================
