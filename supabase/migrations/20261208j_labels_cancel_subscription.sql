@@ -1,5 +1,5 @@
 -- NOT YET APPLIED TO ANY DATABASE. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
--- Words for cancelling a subscription inside the app (Settings > Subscription).
+-- Words for cancelling a subscription inside the app (Settings > Subscription), and the Upgrade page sentence that now points to it.
 
 -- ===================== PROD =====================
 insert into lhq_labels (key, locale, value) values
@@ -47,7 +47,12 @@ insert into lhq_labels (key, locale, value) values
 ('SETTINGS_SUB_WHOP_LINK','en','Payment method and receipts on Whop'),
 ('SETTINGS_SUB_WHOP_LINK','ko','Whop에서 결제 수단 및 영수증'),
 ('SETTINGS_SUB_WHOP_LINK','ru','Способ оплаты и чеки на Whop'),
-('SETTINGS_SUB_WHOP_LINK','zh','在 Whop 上查看付款方式和收据')
+('SETTINGS_SUB_WHOP_LINK','zh','在 Whop 上查看付款方式和收据'),
+('UPGRADE_WHOP_EMAIL_SENTENCE','ar','ستدفع بهذا البريد {email}: يتم تفعيل Pro تلقائيًا، وتستخدم Whop هذا البريد للإيصالات. يمكنك الإلغاء في أي وقت من الإعدادات.'),
+('UPGRADE_WHOP_EMAIL_SENTENCE','en','You''ll pay as {email}: Pro unlocks automatically, and Whop uses this email for receipts. You can cancel any time in Settings.'),
+('UPGRADE_WHOP_EMAIL_SENTENCE','ko','{email}(으)로 결제됩니다. Pro는 자동으로 활성화되며, Whop은 이 이메일로 영수증을 보냅니다. 설정에서 언제든지 해지할 수 있습니다.'),
+('UPGRADE_WHOP_EMAIL_SENTENCE','ru','Вы платите как {email}: Pro включится автоматически, а Whop использует этот адрес для чеков. Отменить подписку можно в любой момент в настройках.'),
+('UPGRADE_WHOP_EMAIL_SENTENCE','zh','您将以 {email} 付款：Pro 会自动开通，Whop 使用此邮箱发送收据。您可随时在“设置”中取消。')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
 
 -- ===================== DEV =====================
@@ -96,5 +101,10 @@ insert into lhq_dev_labels (key, locale, value) values
 ('SETTINGS_SUB_WHOP_LINK','en','Payment method and receipts on Whop'),
 ('SETTINGS_SUB_WHOP_LINK','ko','Whop에서 결제 수단 및 영수증'),
 ('SETTINGS_SUB_WHOP_LINK','ru','Способ оплаты и чеки на Whop'),
-('SETTINGS_SUB_WHOP_LINK','zh','在 Whop 上查看付款方式和收据')
+('SETTINGS_SUB_WHOP_LINK','zh','在 Whop 上查看付款方式和收据'),
+('UPGRADE_WHOP_EMAIL_SENTENCE','ar','ستدفع بهذا البريد {email}: يتم تفعيل Pro تلقائيًا، وتستخدم Whop هذا البريد للإيصالات. يمكنك الإلغاء في أي وقت من الإعدادات.'),
+('UPGRADE_WHOP_EMAIL_SENTENCE','en','You''ll pay as {email}: Pro unlocks automatically, and Whop uses this email for receipts. You can cancel any time in Settings.'),
+('UPGRADE_WHOP_EMAIL_SENTENCE','ko','{email}(으)로 결제됩니다. Pro는 자동으로 활성화되며, Whop은 이 이메일로 영수증을 보냅니다. 설정에서 언제든지 해지할 수 있습니다.'),
+('UPGRADE_WHOP_EMAIL_SENTENCE','ru','Вы платите как {email}: Pro включится автоматически, а Whop использует этот адрес для чеков. Отменить подписку можно в любой момент в настройках.'),
+('UPGRADE_WHOP_EMAIL_SENTENCE','zh','您将以 {email} 付款：Pro 会自动开通，Whop 使用此邮箱发送收据。您可随时在“设置”中取消。')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
