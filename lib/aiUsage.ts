@@ -21,6 +21,7 @@ import { NextResponse } from 'next/server';
 // (an empty body or an unreadable verdict refunds; see the grok route's BAD_ANSWER paths).
 // `refund_ai_usage_impl` caps it at three refunds per user per UTC day.
 import { AI_LIMITS, type ExtraTool, type UsageTier } from '@/lib/limits';
+import { T } from '@/lib/tables';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { isFeatureEnabled } from '@/lib/featureFlags';
 import { spendCapBlock, spendCapLabelKey, type SpendReason } from '@/lib/aiSpendCap';
@@ -311,7 +312,53 @@ export async function incrementGlobalUsage(): Promise<boolean> {
  *
  * Never throws. Returns the new count when the refund landed, null otherwise.
  */
+/** A refund that did not land is asked again, so a read the customer was charged for after a failed answer comes back without them doing anything
+ *  (OWNER-RULES 30): twice more at once, then in the background after 10 s, 60 s and 5 min. A missing function is final and is not retried.
+ *  A refund that still fails after all of that is REPORTED, not left silent. Known limit: a refund whose answer was lost after it landed
+ *  could be asked twice; the refund itself is capped per user per day (migration 20261023a), which bounds it. */
+const REFUND_QUICK_RETRY_MS = [400, 1_200];
+const REFUND_LATE_RETRY_MS = [10_000, 60_000, 300_000];
+
 export async function refundUsageColumn(userId: string, column: string, reservedOn: string): Promise<number | null> {
+  let r = await refundUsageColumnOnce(userId, column, reservedOn);
+  for (const wait of REFUND_QUICK_RETRY_MS) {
+    if (r.kind !== 'failed') break;
+    await new Promise((resolve) => setTimeout(resolve, wait));
+    r = await refundUsageColumnOnce(userId, column, reservedOn);
+  }
+  // Still not landed: queue it in the database so a restart cannot lose it (app/api/ai-refunds/retry finishes it). If even the queue write fails, the in-memory tries are the fallback.
+  if (r.kind === 'failed' && !(await queuePendingRefund(userId, column, reservedOn))) scheduleLateRefunds(userId, column, reservedOn, 0);
+  return r.kind === 'done' ? r.count : null;
+}
+
+function scheduleLateRefunds(userId: string, column: string, reservedOn: string, attempt: number): void {
+  if (attempt >= REFUND_LATE_RETRY_MS.length) {
+    console.error(`[aiUsage] REFUND NEVER LANDED after all retries: column=${column} user=${userId} reservedOn=${reservedOn}`);
+    return;
+  }
+  const timer = setTimeout(() => {
+    void refundUsageColumnOnce(userId, column, reservedOn).then((r) => {
+      if (r.kind === 'failed') scheduleLateRefunds(userId, column, reservedOn, attempt + 1);
+    });
+  }, REFUND_LATE_RETRY_MS[attempt]);
+  (timer as { unref?: () => void }).unref?.();
+}
+
+export type RefundOnce = { kind: 'done'; count: number | null } | { kind: 'failed' } | { kind: 'missing' };
+
+/** A refund that has not landed, written down. true when the row is stored. */
+async function queuePendingRefund(userId: string, column: string, reservedOn: string): Promise<boolean> {
+  try {
+    const { error } = await getSupabaseAdmin().from(T.pending_refunds).insert({ user_id: userId, usage_column: column, reserved_on: reservedOn });
+    if (error) { console.warn(`[aiUsage] pending refund not queued: ${error.message}`); return false; }
+    return true;
+  } catch (e) {
+    console.warn('[aiUsage] pending refund not queued:', e instanceof Error ? e.message : e);
+    return false;
+  }
+}
+
+export async function refundUsageColumnOnce(userId: string, column: string, reservedOn: string): Promise<RefundOnce> {
   try {
     /* `reservedOn` is the date the RESERVATION was written, passed in rather than recomputed. A Deep call can outlive UTC midnight -
        they take tens of seconds - and calling todayUtc() again here would decrement the NEXT day's row, which never paid for
@@ -322,12 +369,12 @@ export async function refundUsageColumn(userId: string, column: string, reserved
     if (error) {
       const missing = error.code === 'PGRST202' || error.code === '42883';
       console.warn(`[aiUsage] refund of ${column} did not land${missing ? ' (refund_ai_usage not deployed yet - migration 20261023a)' : ''}: ${error.message}`);
-      return null;
+      return missing ? { kind: 'missing' } : { kind: 'failed' };
     }
-    return typeof data === 'number' ? data : null;
+    return { kind: 'done', count: typeof data === 'number' ? data : null };
   } catch (e) {
     console.warn('[aiUsage] refund threw:', e instanceof Error ? e.message : e);
-    return null;
+    return { kind: 'failed' };
   }
 }
 

@@ -111,6 +111,7 @@ export const EXCLUDED_TABLES: readonly BackupTable[] = [
   { table: T.grok_usage,      why: 'daily quota counters - reset is harmless and self-corrects', orderBy: ['-'] },
   { table: T.global_ai_usage, why: 'daily spend counters - same', orderBy: ['-'] },
   { table: T.telegram_link_codes, why: 'short-lived single-use codes; a stale one is worse than none', orderBy: ['-'] },
+  { table: T.pending_refunds, why: 'a queue that empties itself within hours; a restored old row would at most re-ask a refund the daily cap already bounds', orderBy: ['-'] },
 ];
 
 /** Every table the registry knows, so a new one cannot be silently in neither list. */

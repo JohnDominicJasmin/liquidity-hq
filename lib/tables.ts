@@ -31,6 +31,7 @@ export const T = {
   whop_webhook_events:   `${p}whop_webhook_events`,
   email_optouts:       `${p}email_optouts`,
   email_optout_key:    `${p}email_optout_key`,
+  pending_refunds:       `${p}pending_refunds`,
   news:                `${p}news`,
   econ_snapshot:       `${p}econ_snapshot`,
   market_snapshot:     `${p}market_snapshot`,
