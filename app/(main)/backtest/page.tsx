@@ -8,6 +8,7 @@ import { useAuth } from '@/components/AuthProvider';
 import { FullPageUpgradeGate, FullPageEntitlementUnknown } from '@/components/UpgradeGateModal';
 import LoadingState from '@/components/LoadingState';
 import { useLabels } from '@/lib/labels';
+import { aiErrorText } from '@/lib/aiErrorText';
 import type { LabelKey } from '@/lib/labelKeys';
 import AiDisclaimer from '@/components/AiDisclaimer';
 
@@ -141,7 +142,7 @@ export default function BacktestPage() {
       });
       const json = await res.json() as { analysis?: string; error?: string };
       if (!res.ok) {
-        setSrError(json.error ?? t('BACKTEST_SR_ANALYSIS_FAILED'));
+        setSrError(aiErrorText(t, res, json, 'BACKTEST_SR_ANALYSIS_FAILED'));
       } else {
         setSrResult(json.analysis ?? null);
       }
@@ -169,7 +170,7 @@ export default function BacktestPage() {
         body: JSON.stringify({ description: srPrompt, analysisText: srResult }),
       });
       const json = await res.json() as { code?: string; error?: string };
-      if (!res.ok) setPsError(json.error ?? t('BACKTEST_PINE_GENERATION_FAILED'));
+      if (!res.ok) setPsError(aiErrorText(t, res, json, 'BACKTEST_PINE_GENERATION_FAILED'));
       else         setPsResult(json.code ?? null);
     } catch {
       setPsError(t('BACKTEST_PINE_NETWORK_ERROR'));
@@ -194,7 +195,7 @@ export default function BacktestPage() {
         body: JSON.stringify({ asset: smcAsset, tf: smcTf }),
       });
       const json = await res.json() as { analysis?: string; error?: string };
-      if (!res.ok) setSmcError(json.error ?? t('BACKTEST_SMC_ANALYSIS_FAILED'));
+      if (!res.ok) setSmcError(aiErrorText(t, res, json, 'BACKTEST_SMC_ANALYSIS_FAILED'));
       else         setSmcResult(json.analysis ?? null);
     } catch {
       setSmcError(t('BACKTEST_SMC_NETWORK_ERROR'));
@@ -219,7 +220,7 @@ export default function BacktestPage() {
         body: JSON.stringify({ symbol: ulSymbol }),
       });
       const json = await res.json() as { analysis?: string; error?: string };
-      if (!res.ok) setUlError(json.error ?? t('BACKTEST_UL_ANALYSIS_FAILED'));
+      if (!res.ok) setUlError(aiErrorText(t, res, json, 'BACKTEST_UL_ANALYSIS_FAILED'));
       else         setUlResult(json.analysis ?? null);
     } catch {
       setUlError(t('BACKTEST_UL_NETWORK_ERROR'));

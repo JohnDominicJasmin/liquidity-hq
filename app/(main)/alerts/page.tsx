@@ -19,6 +19,7 @@ import CoinMultiSelect from '@/components/CoinMultiSelect';
 import TelegramQuietControls from '@/components/TelegramQuietControls';
 import { SkeletonBar } from '@/components/Skeleton';
 import { useLabels } from '@/lib/labels';
+import { telegramTestErrorText } from '@/lib/aiErrorText';
 import { STRUCTURE_TFS, structureOnKey } from '@/lib/structurePrefs';
 import PageHint from '@/components/PageHint';
 import { track } from '@/lib/analytics';
@@ -355,10 +356,12 @@ export default function AlertsPage() {
         body: JSON.stringify({ key, muted: willMute }),
       });
       const d = await res.json();
-      if (!d.ok) throw new Error(d.error ?? t('ALERTS_SAVE_FAILED'));
+      if (!d.ok) { console.warn(`[mute] ${res.status} ${d.error ?? ''}`); throw new Error(res.status === 401 ? t('ALERTS_ERR_SIGN_IN') : t('ALERTS_SAVE_FAILED')); }
     } catch (e) {
       setMuted(prev => { const n = new Set(prev); willMute ? n.delete(key) : n.add(key); return n; });
-      setMuteErr(e instanceof Error ? e.message : t('ALERTS_SAVE_FAILED'));
+      // Only the sentences written above reach the screen; a network or parser error is the plain one.
+      const said = e instanceof Error ? e.message : '';
+      setMuteErr(said === t('ALERTS_ERR_SIGN_IN') ? said : t('ALERTS_SAVE_FAILED'));
     }
   };
 
@@ -509,7 +512,7 @@ export default function AlertsPage() {
         setTimeout(() => setTestState('idle'), 3000);
         window.dispatchEvent(new CustomEvent('onboarding:done', { detail: 'telegram' }));
       } else {
-        setTestState('err'); setTestErr(d.error ?? t('ALERTS_UNKNOWN_ERROR'));
+        setTestState('err'); setTestErr(telegramTestErrorText(t, res.status, d.error));
       }
     } catch { setTestState('err'); setTestErr(t('ALERTS_NETWORK_ERROR')); }
   };
