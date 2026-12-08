@@ -1,4 +1,6 @@
 ﻿'use client';
+import { useNoticeToast } from '@/components/NoticeToast';
+import { notificationBlockedKey } from '@/lib/notificationHelp';
 import { useUserDraft } from '@/lib/userDraft';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { useState, useEffect, useMemo, useRef, useCallback, useDeferredValue, Suspense } from 'react';
@@ -1212,17 +1214,18 @@ function ArenaContent() {
     if ('Notification' in window && Notification.permission === 'granted') setNotifEnabled(true);
   }, []);
 
+  const notice = useNoticeToast();
   const enableNotifications = async () => {
     // #1042: an anti-fingerprinting extension's Notification stub passes
     // 'Notification' in window but has no requestPermission method - feature-
     // detect the method too, not just the object, same as app/settings/page.tsx.
     if (!('Notification' in window) || typeof Notification.requestPermission !== 'function') {
-      alert(t('ARENA_ALERT_NOTIFS_UNSUPPORTED')); return;
+      notice.show(t('ARENA_ALERT_NOTIFS_UNSUPPORTED')); return;
     }
     if (Notification.permission === 'granted') { setNotifEnabled(true); return; }
     const perm = await Notification.requestPermission();
     if (perm === 'granted') setNotifEnabled(true);
-    else alert(t('ARENA_ALERT_NOTIFS_DENIED'));
+    else notice.show(t(notificationBlockedKey()));
   };
 
   const fireNotif = useCallback(async (title: string, body: string) => {
@@ -2364,6 +2367,7 @@ function ArenaContent() {
           })()}
           </button>
 
+          {notice.node}
           {/* Notification bell - now a SIBLING of the trigger button, not a
               child of it. Kept as div[role=button] rather than reverted to a
               real <button> only because the surrounding markup has not changed
