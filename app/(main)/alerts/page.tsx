@@ -150,6 +150,8 @@ export default function AlertsPage() {
   const [paLoading, setPaLoading]     = useState(false);
   const [paCoin, setPaCoin]           = useState('btc');
   const [paPrice, setPaPrice]         = useState('');
+  // 142am: at the limit the error offers one step: remove the oldest alert and add this one.
+  const [paAtLimit, setPaAtLimit]       = useState(false);
   const [paDir, setPaDir]             = useState<'above' | 'below'>('above');
   const [paLabel, setPaLabel]         = useState('');
   const [paAdding, setPaAdding]       = useState(false);
@@ -456,6 +458,7 @@ export default function AlertsPage() {
     if (!paPrice || isNaN(parseFloat(paPrice))) return;
     setPaAdding(true);
     setPaError('');
+    setPaAtLimit(false);
     try {
       const token = await getAuthToken();
       const res = await fetch('/api/price-alerts', {
@@ -467,7 +470,7 @@ export default function AlertsPage() {
         body: JSON.stringify({ coin: paCoin, target_price: parseFloat(paPrice), direction: paDir, label: paLabel }),
       });
       const d = await res.json().catch(() => ({} as { error?: string }));
-      if (!res.ok) { setPaError(alertErrorText(t, res.status, d.error, 'ALERTS_ADD_ALERT_FAILED')); setPaAdding(false); return; }
+      if (!res.ok) { setPaAtLimit(d.error === 'ALERT_LIMIT'); setPaError(alertErrorText(t, res.status, d.error, 'ALERTS_ADD_ALERT_FAILED')); setPaAdding(false); return; }
       setPaPrice(''); setPaLabel('');
       window.dispatchEvent(new CustomEvent('onboarding:done', { detail: 'priceAlert' }));
       track.alertCreated(paCoin, paDir);
@@ -477,6 +480,22 @@ export default function AlertsPage() {
       setPaError(t('ALERTS_ADD_ALERT_FAILED'));
     }
     setPaAdding(false);
+  };
+
+  const oldestAlert = priceAlerts.length ? priceAlerts.reduce((a, b) => (new Date(b.created_at).getTime() < new Date(a.created_at).getTime() ? b : a)) : null;
+  const removeOldestAndAdd = async () => {
+    if (!oldestAlert) return;
+    setPaAdding(true); setPaError(''); setPaAtLimit(false);
+    try {
+      const token = await getAuthToken();
+      const res = await fetch(`/api/price-alerts?id=${oldestAlert.id}`, { method: 'DELETE', headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      if (!res.ok) { setPaError(t('ALERTS_REMOVE_ALERT_FAILED')); setPaAdding(false); return; }
+      setPriceAlerts(prev => prev.filter(a => a.id !== oldestAlert.id));
+    } catch {
+      setPaError(t('ALERTS_REMOVE_ALERT_FAILED')); setPaAdding(false); return;
+    }
+    setPaAdding(false);
+    await addPriceAlert();
   };
 
   const deletePriceAlert = async (id: number) => {
@@ -978,6 +997,11 @@ export default function AlertsPage() {
             </button>
           </div>
           {paError && <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)', marginTop: 8 }}>{paError}</div>}
+          {paAtLimit && oldestAlert && (
+            <button type="button" className="tg-action-btn tg-btn-secondary" data-testid="remove-oldest-and-add" disabled={paAdding} onClick={() => { void removeOldestAndAdd(); }} style={{ marginTop: 8 }}>
+              {t('ALERTS_REMOVE_OLDEST_AND_ADD', { alert: `${oldestAlert.coin.toUpperCase()} ${oldestAlert.direction === 'above' ? t('ALERTS_DIR_ABOVE_OPTION') : t('ALERTS_DIR_BELOW_OPTION')} ${oldestAlert.target_price}` })}
+            </button>
+          )}
           {paLoading ? (
             <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 10 }}>{t('ALERTS_LOADING')}</div>
           ) : paLoadFailed ? null : priceAlerts.length === 0 ? (
