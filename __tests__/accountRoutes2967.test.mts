@@ -1,0 +1,162 @@
+/* #2959 and #2967: POST /api/subscription/cancel and POST /api/account/delete, the REAL handlers, with the database, Auth and Whop stood in. What matters: only the signed-in
+ * account is touched (nothing in the request can name another), a cancel that Whop refuses deletes nothing and records nothing, and a refused or odd request does nothing. */
+import test, { after, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { register } from 'node:module';
+
+process.env.NEXT_PUBLIC_APP_ENV = 'dev';
+process.env.NEXT_PUBLIC_SUPABASE_URL = 'http://stand-in.invalid';
+process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon_stand_in_key';
+process.env.SUPABASE_SERVICE_ROLE_KEY = 'service_stand_in_key';
+process.env.WHOP_API_KEY = 'whop_stand_in_key';
+process.env.NEXT_PUBLIC_WHOP_CHECKOUT_MONTHLY = 'https://sandbox.whop.com/checkout/plan_standin';
+delete process.env.ADMIN_EMAILS;
+
+register('data:text/javascript,' + encodeURIComponent(`
+  export async function resolve(specifier, context, next) {
+    if (specifier === '@sentry/nextjs') return { url: 'data:text/javascript,export function captureException(){}', shortCircuit: true };
+    return next(specifier, context);
+  }`));
+
+type Row = Record<string, unknown>;
+const w = {
+  user: null as { id: string; email: string } | null,
+  admin: false,
+  sub: null as Row | null,
+  links: [] as { resource_id: string; body: Row }[],
+  whop: 'ok' as 'ok' | 'refuses' | 'says-opposite',
+  deleteUserFails: false,
+  calls: [] as { method: string; host: string; path: string; query: string; body: string }[],
+};
+const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+const realFetch = globalThis.fetch;
+globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  const req = input instanceof Request ? input : new Request(String(input), init);
+  const url = new URL(req.url); const body = req.method === 'GET' ? '' : await req.text();
+  w.calls.push({ method: req.method, host: url.host, path: url.pathname, query: decodeURIComponent(url.search), body });
+  if (url.host.endsWith('whop.com')) {
+    if (w.whop === 'refuses') return json(500, { message: 'no' });
+    const asked = (JSON.parse(body) as { cancel_at_period_end: boolean }).cancel_at_period_end;
+    return json(200, { cancel_at_period_end: w.whop === 'says-opposite' ? !asked : asked });
+  }
+  assert.equal(url.host, 'stand-in.invalid', `a request left for ${url.host}`);
+  const one = (row: unknown) => ((req.headers.get('accept') ?? '').includes('vnd.pgrst.object') ? json(200, row) : json(200, row == null ? [] : [row]));
+  if (url.pathname === '/auth/v1/user') return w.user ? json(200, w.user) : json(401, { message: 'bad token' });
+  if (url.pathname.startsWith('/auth/v1/admin/users/')) return w.deleteUserFails ? json(500, { message: 'cannot' }) : json(200, {});
+  if (url.pathname.endsWith('admin_users')) return one(w.admin ? { user_id: w.user?.id } : null);
+  if (url.pathname.endsWith('whop_webhook_events')) {
+    if (req.method === 'GET' && url.searchParams.has('payload_hash')) return one({ body: { cancel_at_period_end: false } });
+    if (req.method === 'GET') return json(200, w.links);
+    return new Response(null, { status: 204 });
+  }
+  if (url.pathname.endsWith('user_subscriptions') && req.method === 'GET') return one(w.sub);
+  return new Response(null, { status: 204 });
+}) as typeof fetch;
+after(() => { globalThis.fetch = realFetch; });
+
+const { POST: CANCEL } = await import('../app/api/subscription/cancel/route.ts');
+const { POST: DELETE_ACCOUNT } = await import('../app/api/account/delete/route.ts');
+
+let n = 0;
+const PRO = { role: 'pro', trial_ends_at: null, current_period_end: '2099-01-01T00:00:00.000Z', billing_provider: 'whop' };
+const link = (id: string, over: Row = {}) => ({ resource_id: id, body: { account_id: w.user!.id, cancel_at_period_end: false, ...over } });
+beforeEach(() => {
+  n += 1; /* a new account per test: the routes rate-limit per account */
+  Object.assign(w, { user: { id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, email: `u${n}@example.test` }, admin: false, sub: { ...PRO }, links: [], whop: 'ok', deleteUserFails: false, calls: [] });
+  w.links = [link('mem_NEW')];
+});
+const call = async (fn: typeof CANCEL, body: unknown, token: string | null = 'tok') => {
+  const res = await fn(new Request('http://localhost/x', { method: 'POST', headers: token ? { Authorization: `Bearer ${token}` } : {}, body: typeof body === 'string' ? body : JSON.stringify(body) }) as never);
+  return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+};
+const whopCalls = () => w.calls.filter((c) => c.host.endsWith('whop.com'));
+const writes = () => w.calls.filter((c) => c.host === 'stand-in.invalid' && c.method !== 'GET');
+const deletes = () => writes().filter((c) => c.method === 'DELETE');
+
+test('C1. no token, or a token Auth does not accept: 401 and nothing is touched, on both routes', async () => {
+  for (const fn of [CANCEL, DELETE_ACCOUNT]) {
+    assert.equal((await call(fn, { confirm: true }, null)).status, 401);
+    w.user = null; assert.equal((await call(fn, { confirm: true })).status, 401);
+    assert.deepEqual([whopCalls().length, writes().length], [0, 0]);
+  }
+});
+
+test('C2. cancel: the membership comes from the account\'s own link, at the end of the paid period; nothing in the request can name another', async () => {
+  const r = await call(CANCEL, { membershipId: 'mem_SOMEONEELSE', userId: 'someone-else' });
+  assert.equal(r.status, 200); assert.equal(r.body.cancelAtPeriodEnd, true);
+  assert.deepEqual(whopCalls().map((c) => [c.method, c.host, c.path, c.body]), [['POST', 'sandbox-api.whop.com', '/api/v1/memberships/mem_NEW/cancel', '{"cancel_at_period_end":true}']]);
+  const read = w.calls.find((c) => c.path.endsWith('whop_webhook_events') && c.method === 'GET')!;
+  assert.ok(read.query.includes(`body->>account_id=eq.${w.user!.id}`), 'the link was not looked up by the signed-in account');
+  assert.equal(writes().some((c) => c.path.endsWith('user_subscriptions')), false, 'cancel changed the role or the period');
+});
+
+test('C3. resume brings back the newest only; cancel covers every membership still open', async () => {
+  w.links = [link('mem_NEW', { cancel_at_period_end: true }), link('mem_OLD')];
+  await call(CANCEL, { resume: true });
+  assert.deepEqual(whopCalls().map((c) => [c.method, c.path]), [['PATCH', '/api/v1/memberships/mem_NEW']]);
+  w.calls = []; w.links = [link('mem_NEW'), link('mem_OLD')];
+  await call(CANCEL, {});
+  assert.deepEqual(whopCalls().map((c) => c.path), ['/api/v1/memberships/mem_NEW/cancel', '/api/v1/memberships/mem_OLD/cancel']);
+});
+
+test('C4. Whop refuses, or answers the opposite: 502 and no state is recorded', async () => {
+  for (const mode of ['refuses', 'says-opposite'] as const) {
+    w.calls = []; w.whop = mode;
+    const r = await call(CANCEL, {});
+    assert.equal(r.status, 502, mode); assert.equal(writes().length, 0, `${mode}: recorded as cancelled although it was not`);
+  }
+});
+
+test('C5. nothing to cancel here: a free, lapsed or non-Whop row, or no link, answers 409 without calling Whop; an unreadable body does nothing', async () => {
+  for (const sub of [{ ...PRO, role: 'free', current_period_end: null }, { ...PRO, current_period_end: '2020-01-01T00:00:00.000Z' }, { ...PRO, billing_provider: 'lemonsqueezy' }]) {
+    w.sub = sub; assert.equal((await call(CANCEL, {})).status, 409);
+  }
+  w.sub = { ...PRO }; w.links = []; assert.equal((await call(CANCEL, {})).status, 409);
+  assert.equal((await call(CANCEL, 'not json')).status, 400);
+  assert.equal(whopCalls().length, 0);
+});
+
+test('D1. delete: needs confirm:true; an admin account is refused; both delete nothing', async () => {
+  assert.equal((await call(DELETE_ACCOUNT, {})).status, 400);
+  assert.equal((await call(DELETE_ACCOUNT, { confirm: 'yes' })).status, 400);
+  w.admin = true; assert.equal((await call(DELETE_ACCOUNT, { confirm: true })).status, 409);
+  assert.deepEqual([writes().length, whopCalls().length], [0, 0]);
+});
+
+test('D2. delete: the subscription is stopped FIRST, then the account, then every table by the signed-in id only', async () => {
+  const r = await call(DELETE_ACCOUNT, { confirm: true, userId: 'someone-else', id: 'someone-else' });
+  assert.equal(r.status, 200); assert.equal(r.body.deleted, true);
+  const order = w.calls.map((c) => (c.host.endsWith('whop.com') ? 'whop' : c.method === 'DELETE' && c.path.startsWith('/auth/v1/admin/users/') ? 'account' : '')).filter(Boolean);
+  assert.deepEqual(order, ['whop', 'account']);
+  assert.ok(w.calls.some((c) => c.path === `/auth/v1/admin/users/${w.user!.id}`));
+  const swept = deletes().filter((c) => c.path.startsWith('/rest/v1/'));
+  assert.ok(swept.length >= 10, `only ${swept.length} tables were swept`);
+  for (const c of swept) assert.equal(c.query, `?user_id=eq.${w.user!.id}`, c.path);
+  assert.equal(w.calls.some((c) => (c.query + c.body + c.path).includes('someone-else')), false, 'an id from the request reached the database');
+});
+
+test('D3. delete: Whop refuses the cancel -> 502 cancel_failed and NOTHING is deleted', async () => {
+  w.whop = 'refuses';
+  const r = await call(DELETE_ACCOUNT, { confirm: true });
+  assert.deepEqual([r.status, r.body.error], [502, 'cancel_failed']);
+  assert.deepEqual([deletes().length, w.calls.some((c) => c.method !== 'GET' && c.path.startsWith('/auth/v1/admin/'))], [0, false]);
+});
+
+test('D4. delete: the account delete fails -> 502, and no table is swept', async () => {
+  w.deleteUserFails = true;
+  const r = await call(DELETE_ACCOUNT, { confirm: true });
+  assert.equal(r.status, 502);
+  assert.equal(deletes().filter((c) => c.path.startsWith('/rest/v1/')).length, 0);
+});
+
+test('D5. a fourth try within ten minutes is refused', async () => {
+  w.admin = true;
+  for (let i = 0; i < 3; i++) assert.equal((await call(DELETE_ACCOUNT, { confirm: true })).status, 409);
+  assert.equal((await call(DELETE_ACCOUNT, { confirm: true })).status, 429);
+});
+
+test('D6. a paying Whop account with NO membership link must not be deleted while Whop goes on charging it', { todo: 'reported to Dev: the route deletes it today' }, async () => {
+  w.links = [];
+  const r = await call(DELETE_ACCOUNT, { confirm: true });
+  assert.equal(r.status, 409);
+});
