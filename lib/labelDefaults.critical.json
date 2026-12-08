@@ -233,7 +233,7 @@
   "UPGRADE_PRO_FEATURE_AI_SETTINGS": "Quick and Deep reads use your strategy and indicator settings",
   "UPGRADE_PRO_FEATURE_AI_ANALYSES": "{quick} Quick + {deep} Deep AI analyses / day",
   "UPGRADE_PRO_FEATURE_AI_CHAT_SEARCH": "{chat} AI chat messages + {search} live searches / day",
-  "LOGIN_ERROR_SUPABASE_NOT_CONFIGURED": "Supabase not configured",
+  "LOGIN_ERROR_SUPABASE_NOT_CONFIGURED": "Sign-in isn't available right now. Try again in a moment.",
   "AUTH_H1_SIGN_IN": "Sign in",
   "AUTH_H1_SIGN_UP": "Create your account",
   "AUTH_H1_FORGOT": "Reset your password",
