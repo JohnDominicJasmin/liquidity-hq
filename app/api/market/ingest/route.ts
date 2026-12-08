@@ -55,7 +55,7 @@ type FeedOutcome = {
 };
 
 export async function POST(req: Request) {
-  if (!checkCronAuth(req, { headerOnly: true })) {
+  if (!checkCronAuth(req)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 

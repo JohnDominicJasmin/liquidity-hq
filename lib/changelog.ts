@@ -150,6 +150,15 @@ export interface ChangelogEntry {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    /* The release after v2026.12.08.3 (#2948). DATE AND TAG ARE PLACEHOLDERS: PM sets both at release (the date is the tagged commit's
+       %cs, rule 22). True only once 20261208g is on the production database; the screen's words need 20261208h. */
+    date: '2026-12-09',
+    tag: 'v2026.12.09',
+    items: [
+      "After confirming your email, you choose your password.",
+    ],
+  },
+  {
     /* The release after v2026.12.08.2 (text by Dev, date and tag from PM). The date is the
        tagged commit's %cs, rule 22). Tied to, in line order: #2896 + #2898 to #2907; #2908 + #2909; #2910; #2911; #2922; #2930; #2932;
        #2941; #2942. The funding search and heat map words need PROD label rows 20261208b and 20261208f, the tour words 20261208c.

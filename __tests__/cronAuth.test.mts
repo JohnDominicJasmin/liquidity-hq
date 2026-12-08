@@ -78,12 +78,10 @@ test('the matching secret is accepted from the header', () => {
   });
 });
 
-test('the matching secret is accepted from the query string', () => {
-  /* Both forms are live: cron-job.org jobs send the header, and the query
-     param exists for schedulers that cannot set one. Dropping either silently
-     stops a live job. */
+test('the matching secret in the web address is refused', () => {
+  /* One way only (#2903 item 8): an address travels into access logs and pasted links, so a secret there is not accepted. */
   withSecret(SECRET, () => {
-    assert.equal(checkCronAuth(req({ query: SECRET })), true);
+    assert.equal(checkCronAuth(req({ query: SECRET })), false);
   });
 });
 
@@ -105,9 +103,8 @@ test('a prefix of the real secret is rejected', () => {
   });
 });
 
-test('the header wins over the query string', () => {
-  /* Not a security property, a predictability one: a scheduler that sends both
-     must not depend on which the implementation happens to read first. */
+test('the header is what counts, whatever the address says', () => {
+  /* A scheduler that still carries an old value in its address keeps working on its header. */
   withSecret(SECRET, () => {
     const both = new Request(`https://example.test/x?secret=wrong`, {
       method: 'POST', headers: { 'x-cron-secret': SECRET },
@@ -123,7 +120,6 @@ test('CONTROL: the gate can return true, so the refusals above mean something', 
      notices the data stopped. */
   withSecret(SECRET, () => {
     assert.equal(checkCronAuth(req({ header: SECRET })), true);
-    assert.equal(checkCronAuth(req({ query: SECRET })), true);
   });
 });
 
