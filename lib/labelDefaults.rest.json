@@ -1237,7 +1237,7 @@
   "ALERTS_ERR_NOTE_TOO_LONG": "The note is too long.",
   "ALERTS_ERR_INVALID": "Check the price and the direction.",
   "ALERTS_REMOVE_ALERT_FAILED": "Failed to remove alert",
-  "ALERTS_UNKNOWN_ERROR": "Unknown error",
+  "ALERTS_UNKNOWN_ERROR": "We couldn't send the test message. Try again in a moment.",
   "ALERTS_NETWORK_ERROR": "Network error",
   "ALERTS_DETECT_FAILED": "Could not detect. Send /start to the bot first.",
   "ALERTS_SERVER_ERROR": "Server error {status}",
