@@ -9,6 +9,7 @@ import {
   useMarket, CoinId, COINS, computeSqueezeScore, classifyFunding, BINANCE_SYMS, BYBIT_SYMS,
 } from '@/lib/marketStore';
 import { getSessionName, plainSessionName } from '@/lib/session';
+import { readAccountItem, writeAccountItem, CHAT_HISTORY_NAME } from '@/lib/accountStorage';
 import { useLabels } from '@/lib/labels';
 import type { LabelKey } from '@/lib/labelKeys';
 import { useNews, GeoEvent } from '@/components/NewsProvider';
@@ -69,18 +70,17 @@ const MODES = [
 ] as const;
 
 /* ── localStorage helpers ──────────────────────────────────────── */
-const HIST_KEY   = 'grok-chat-history-v1';
 const MAX_CONVOS = 40;
 
 function genId(): string {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 }
-function loadHistory(): SavedConvo[] {
+function loadHistory(userId: string | undefined): SavedConvo[] {
   if (typeof localStorage === 'undefined') return [];
-  try { return JSON.parse(localStorage.getItem(HIST_KEY) ?? '[]'); } catch { return []; }
+  try { return JSON.parse(readAccountItem(CHAT_HISTORY_NAME, userId) ?? '[]'); } catch { return []; }
 }
-function persistHistory(convos: SavedConvo[]) {
-  try { localStorage.setItem(HIST_KEY, JSON.stringify(convos.slice(0, MAX_CONVOS))); } catch {}
+function persistHistory(userId: string | undefined, convos: SavedConvo[]) {
+  writeAccountItem(CHAT_HISTORY_NAME, userId, JSON.stringify(convos.slice(0, MAX_CONVOS)));
 }
 function relTime(ts: number, t: (k: LabelKey, v?: Record<string, string | number>) => string): string {
   const d = Date.now() - ts;
@@ -276,8 +276,14 @@ export default function GrokChat() {
   const msgsRef        = useRef<HTMLDivElement>(null);
   const scrollTimer    = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  /* ── Load history on mount ── */
-  useEffect(() => { setConvos(loadHistory()); }, []);
+  /* ── Load this account's history; a conversation stays with the account it was started in ── */
+  const historyOwnerRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const previous = historyOwnerRef.current;
+    historyOwnerRef.current = user?.id;
+    if (previous && previous !== user?.id) { currentIdRef.current = genId(); setMsgs([]); setError(''); }
+    setConvos(loadHistory(user?.id));
+  }, [user?.id]);
 
   /* ── Latest market-structure break for the selected coin ──
      Only runs while the panel is open: this is the one piece of chat context
@@ -368,8 +374,10 @@ export default function GrokChat() {
       messages: msgs,
       ts:       Date.now(),
     };
-    const updated = [convo, ...loadHistory().filter(c => c.id !== currentIdRef.current)];
-    persistHistory(updated);
+    // Saved for the account the history was loaded for.
+    const owner = historyOwnerRef.current;
+    const updated = [convo, ...loadHistory(owner).filter(c => c.id !== currentIdRef.current)];
+    persistHistory(owner, updated);
     setConvos(updated);
   }, [msgs, coin]);
 
@@ -563,7 +571,7 @@ export default function GrokChat() {
     const updated = convos.filter(c => c.id !== id);
     setConvos(updated);
     // Gone from the screen now; removed from storage when the Undo time runs out.
-    undo.start(() => persistHistory(updated), () => setConvos(before));
+    undo.start(() => persistHistory(user?.id, updated), () => setConvos(before));
   }
 
   /* ── Misc ── */

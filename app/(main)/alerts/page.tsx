@@ -113,7 +113,6 @@ export default function AlertsPage() {
   const [linkSecondsLeft, setLinkSecondsLeft] = useState(0);
   const [linkIssuing, setLinkIssuing]   = useState(false);
   const [linkError, setLinkError]       = useState('');
-  const [pollExhausted, setPollExhausted] = useState(false);
   const [codeCopied, setCodeCopied]     = useState(false);
   const [disconnecting, setDisconnecting]   = useState(false);
   const [disconnectError, setDisconnectError] = useState('');
@@ -312,20 +311,22 @@ export default function AlertsPage() {
   // ── Waiting for the user to finish in Telegram ──────────────────────────
   // Re-read settings on a timer while a code is outstanding: the webhook, not
   // this page, writes telegram_chat_id, so polling is the only way to notice.
+  /* 142q: it keeps checking for as long as the code can still be used (the countdown below), not for a fixed number of tries and then a "Check again"
+     button. The pace slows after LINK_POLL_MAX checks so a long wait stays cheap. When the code has run out there is nothing left to wait for, and the
+     panel says so with the New code button. */
+  const codeLive = linkSecondsLeft > 0;
   useEffect(() => {
-    if (!linkCode) return;
+    if (!linkCode || !codeLive) return;
     let attempts = 0;
-    const id = setInterval(() => {
+    let id: ReturnType<typeof setTimeout>;
+    const tick = () => {
       attempts += 1;
-      if (attempts > LINK_POLL_MAX) {
-        clearInterval(id);
-        setPollExhausted(true);
-        return;
-      }
       refreshSettings();
-    }, LINK_POLL_MS);
-    return () => clearInterval(id);
-  }, [linkCode, refreshSettings]);
+      id = setTimeout(tick, attempts > LINK_POLL_MAX ? LINK_POLL_MS * 5 : LINK_POLL_MS);
+    };
+    id = setTimeout(tick, LINK_POLL_MS);
+    return () => clearTimeout(id);
+  }, [linkCode, codeLive, refreshSettings]);
 
   // Countdown on the outstanding code, so "expired" is visible rather than a
   // silent failure the next time the user sends it.
@@ -339,7 +340,6 @@ export default function AlertsPage() {
   useEffect(() => {
     if (isConnected && linkCode) {
       setLinkCode(null);
-      setPollExhausted(false);
       setLinkSecondsLeft(0);
     }
   }, [isConnected, linkCode]);
@@ -527,7 +527,6 @@ export default function AlertsPage() {
   const requestLinkCode = async () => {
     setLinkIssuing(true);
     setLinkError('');
-    setPollExhausted(false);
     setCodeCopied(false);
     try {
       const token = await getAuthToken();
@@ -910,15 +909,10 @@ export default function AlertsPage() {
                   )}
 
                   <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', marginTop: 6, lineHeight: 1.6 }}>
-                    {pollExhausted ? t('ALERTS_CONNECT_STILL_WAITING') : t('ALERTS_CONNECT_WAITING')}
+                    {codeLive ? t('ALERTS_CONNECT_WAITING') : null}
                   </div>
 
                   <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-                    {pollExhausted && (
-                      <button className="tg-action-btn tg-btn-secondary" onClick={() => refreshSettings()}>
-                        {t('ALERTS_CONNECT_CHECK_AGAIN')}
-                      </button>
-                    )}
                     <button
                       className="tg-action-btn tg-btn-secondary"
                       onClick={requestLinkCode}

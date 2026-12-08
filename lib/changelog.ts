@@ -150,6 +150,24 @@ export interface ChangelogEntry {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    /* The second release of 2026-12-09 (text by Dev, DATE AND TAG ARE PLACEHOLDERS: PM sets both at release; the date is the tagged commit's %cs, rule 22). Tied to, in line order:
+       #2964; #2980 + #2982; #2966 + #2983 + #2986; #2969; #2979; #2987; #2993; #2957; #3002 (drop its line if it does not ride). Wording rows needed on production: the batch's
+       20261208 and 20261209 label migrations. No line for #2996 (a speed change not measured) or #2999 (layout only). */
+    date: '2026-12-09',
+    tag: 'v2026.12.09.2',
+    items: [
+      "An AI read that could not be answered is returned to your daily allowance by itself.",
+      "When something does not load, the app tries again by itself before asking you to.",
+      "Error messages are in plain words, with a Try again button where it helps.",
+      "An expired sign-in link says so and offers you a new one.",
+      "Connecting Telegram keeps checking while your code is valid.",
+      "The empty Briefing says what you will get.",
+      "The token unlock box suggests tickers as you type.",
+      "Arena buttons you cannot use now look clearly unavailable.",
+      "Journal notes and chat history stay with your own account.",
+    ],
+  },
+  {
     /* The release after v2026.12.08.3 (#2948). DATE AND TAG ARE PLACEHOLDERS: PM sets both at release (the date is the tagged commit's
        %cs, rule 22). True only once 20261208g is on the production database; the screen's words need 20261208h. */
     date: '2026-12-09',

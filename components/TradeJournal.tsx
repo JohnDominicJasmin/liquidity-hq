@@ -2,6 +2,7 @@
 import { useUndoDelete } from '@/components/UndoToast';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { useUserDraft } from '@/lib/userDraft';
+import { readAccountItem, writeAccountItem, THESES_NAME, RULES_NAME } from '@/lib/accountStorage';
 import { useState, useEffect, useMemo, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { COINS, CoinId } from '@/lib/marketStore';
@@ -299,7 +300,6 @@ interface TradeThesis {
   createdAt:     string;
 }
 
-const THESIS_KEY = 'lhq_theses';
 
 const THESIS_CHECK_SECTIONS: { key: string; labelKey: LabelKey; color?: string }[] = [
   { key: 'ASSUMPTION_CHECK', labelKey: 'TRADE_JOURNAL_THESIS_SECTION_ASSUMPTION_CHECK' },
@@ -317,13 +317,13 @@ function extractScore(feedback: string): number | undefined {
   return m ? parseInt(m[1]) : undefined;
 }
 
-function loadTheses(): TradeThesis[] {
-  try { return JSON.parse(localStorage.getItem(THESIS_KEY) ?? '[]') as TradeThesis[]; }
+function loadTheses(userId: string | undefined): TradeThesis[] {
+  try { return JSON.parse(readAccountItem(THESES_NAME, userId) ?? '[]') as TradeThesis[]; }
   catch { return []; }
 }
 
-function saveTheses(ts: TradeThesis[]) {
-  try { localStorage.setItem(THESIS_KEY, JSON.stringify(ts)); } catch { /* ignore */ }
+function saveTheses(userId: string | undefined, ts: TradeThesis[]) {
+  writeAccountItem(THESES_NAME, userId, JSON.stringify(ts));
 }
 
 /* ── inner component (needs useSearchParams) ── */
@@ -379,7 +379,7 @@ function Inner() {
   const [biasError,    setBiasError]    = useState<string | null>(null);
 
   /* Thesis Tracker state */
-  const [theses,           setTheses]           = useState<TradeThesis[]>(() => loadTheses());
+  const [theses,           setTheses]           = useState<TradeThesis[]>([]);
   const [showThesisForm,   setShowThesisForm]   = useState(false);
   const [checkingThesisId, setCheckingThesisId] = useState<string | null>(null);
   // #1168: checkThesisHealth used to fail silently on a non-403 !res.ok (a
@@ -459,17 +459,18 @@ function Inner() {
 
   useEffect(() => { loadTrades(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /* Load / save rules from localStorage */
+  /* Theses and rules are this account's own (lib/accountStorage.ts): read again whenever the account changes, and empty when signed out. */
   useEffect(() => {
+    setTheses(loadTheses(user?.id));
     try {
-      const saved = localStorage.getItem('lhq_trading_rules');
-      if (saved) setRules(JSON.parse(saved) as TradingRule[]);
-    } catch { /* ignore */ }
-  }, []);
+      const saved = readAccountItem(RULES_NAME, user?.id);
+      setRules(saved ? JSON.parse(saved) as TradingRule[] : []);
+    } catch { setRules([]); }
+  }, [user?.id]);
 
   const persistRules = (next: TradingRule[]) => {
     setRules(next);
-    try { localStorage.setItem('lhq_trading_rules', JSON.stringify(next)); } catch { /* ignore */ }
+    writeAccountItem(RULES_NAME, user?.id, JSON.stringify(next));
   };
 
   const addRule = (partial: Omit<TradingRule, 'id'>) => {
@@ -645,7 +646,7 @@ function Inner() {
     };
     const updated = [thesis, ...theses];
     setTheses(updated);
-    saveTheses(updated);
+    saveTheses(user?.id, updated);
     setShowThesisForm(false);
     setThesisFormSymbol('');
     setThesisFormText('');
@@ -657,7 +658,7 @@ function Inner() {
     const before = theses;
     const updated = theses.filter(th => th.id !== id);
     setTheses(updated);
-    undo.start(() => saveTheses(updated), () => setTheses(before));
+    undo.start(() => saveTheses(user?.id, updated), () => setTheses(before));
   };
 
   const checkThesisHealth = async (thesis: TradeThesis) => {
@@ -701,7 +702,7 @@ function Inner() {
         : th,
       );
       setTheses(updated);
-      saveTheses(updated);
+      saveTheses(user?.id, updated);
     } catch {
       setThesisError({ id: thesis.id, message: t('TRADE_JOURNAL_NETWORK_ERROR') });
     } finally {
@@ -934,6 +935,12 @@ function Inner() {
       
       <div style={{ fontWeight: 600, marginBottom: 6 }}>{t('TRADE_JOURNAL_NO_DB_TITLE')}</div>
       <div>{t('TRADE_JOURNAL_NO_DB_MESSAGE')}</div>
+      <button
+        onClick={() => { setNoDb(false); void loadTrades(); }}
+        style={{ marginTop: 12, fontSize: 'var(--fs-caption)', color: 'var(--txt3)', background: 'transparent', border: '0.5px solid var(--bdr)', borderRadius: 4, padding: '3px 8px', cursor: 'pointer' }}
+      >
+        {t('TRADE_JOURNAL_HISTORY_LOAD_RETRY')}
+      </button>
     </div>
   );
 
