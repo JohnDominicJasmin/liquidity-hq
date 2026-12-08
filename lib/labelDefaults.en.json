@@ -3548,7 +3548,7 @@
   "CHART_MARKERS_FILTERED": "Markers filtered by your selection",
   "CHART_RW_BEARISH": "Trend reversal - RSI divergence detected",
   "CHART_RW_BULLISH": "Potential bottom - RSI divergence detected",
-  "CHART_HISTORY_FAILED": "Couldn't load price history for {coin}. Try switching timeframe or reloading.",
+  "CHART_HISTORY_FAILED": "Couldn't load price history for {coin}. Trying again.",
   "CHART_COULDNT_DRAW": "Couldn't draw: {issues}",
   "CHART_BYBIT_FALLBACK": "Bybit (Binance unreachable)",
   "ARENA_ALL_NEUTRAL": "All neutral",
