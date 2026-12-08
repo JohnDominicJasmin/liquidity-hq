@@ -1044,6 +1044,7 @@
   "FUNDING_LONG_HEAVY_LABEL": "Longs paying",
   "FUNDING_SHORT_HEAVY_LABEL": "Shorts paying",
   "FUNDING_SEARCH_PLACEHOLDER": "Search coins…",
+  "FUNDING_NO_MATCH": "No coin matches \"{search}\"",
   "FUNDING_TABLE_COIN_COL": "Coin",
   "FUNDING_TABLE_CURRENT_COL": "Current",
   "FUNDING_TABLE_AVG_COL": "Avg {range}",
