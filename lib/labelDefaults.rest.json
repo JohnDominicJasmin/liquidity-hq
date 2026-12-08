@@ -1260,6 +1260,7 @@
   "REPORT_PROBLEM_FAILED": "We couldn't send it. Try again, or write to {email}.",
   "SIGN_IN_AGAIN_LINK": "Sign in",
   "ALERTS_ERR_LIMIT": "You can have up to {max} active price alerts. Delete one to add another.",
+  "ALERTS_REMOVE_OLDEST_AND_ADD": "Remove the oldest alert ({alert}) and add this one",
   "ALERTS_ERR_NOTE_TOO_LONG": "The note is too long.",
   "ALERTS_ERR_INVALID": "Check the price and the direction.",
   "ALERTS_REMOVE_ALERT_FAILED": "Failed to remove alert",
