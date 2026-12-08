@@ -25,7 +25,7 @@ const w = {
   admin: false,
   sub: null as Row | null,
   links: [] as { resource_id: string; body: Row }[],
-  whop: 'ok' as 'ok' | 'refuses' | 'says-opposite',
+  whop: 'ok' as 'ok' | 'refuses' | 'says-opposite' | 'gone',
   deleteUserFails: false,
   calls: [] as { method: string; host: string; path: string; query: string; body: string }[],
 };
@@ -39,6 +39,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     if (req.method === 'GET' && url.pathname.endsWith('/members')) return w.members === 'down' ? json(500, {}) : json(200, w.members);
     if (req.method === 'GET' && url.pathname.endsWith('/memberships')) return json(200, w.bySubscriber[url.searchParams.get('user_id') ?? ''] ?? { data: [] });
     if (w.whop === 'refuses') return json(500, { message: 'no' });
+    if (w.whop === 'gone') return json(404, { message: 'no such membership' });
     const asked = (JSON.parse(body) as { cancel_at_period_end: boolean }).cancel_at_period_end;
     return json(200, { cancel_at_period_end: w.whop === 'says-opposite' ? !asked : asked });
   }
@@ -129,8 +130,8 @@ test('D1. delete: needs confirm:true; an admin account is refused; both delete n
 test('D2. delete: the subscription is stopped FIRST, then the account, then every table by the signed-in id only', async () => {
   const r = await call(DELETE_ACCOUNT, { confirm: true, userId: 'someone-else', id: 'someone-else' });
   assert.equal(r.status, 200); assert.equal(r.body.deleted, true);
-  const order = w.calls.map((c) => (c.host.endsWith('whop.com') ? 'whop' : c.method === 'DELETE' && c.path.startsWith('/auth/v1/admin/users/') ? 'account' : '')).filter(Boolean);
-  assert.deepEqual(order, ['whop', 'account']);
+  const order = w.calls.map((c) => (c.host.endsWith('whop.com') ? (c.method === 'GET' ? 'search' : 'cancel') : c.method === 'DELETE' && c.path.startsWith('/auth/v1/admin/users/') ? 'account' : '')).filter(Boolean);
+  assert.deepEqual(order, ['search', 'cancel', 'account'], 'Whop is searched, then stopped, before anything is deleted');
   assert.ok(w.calls.some((c) => c.path === `/auth/v1/admin/users/${w.user!.id}`));
   const swept = deletes().filter((c) => c.path.startsWith('/rest/v1/'));
   assert.ok(swept.length >= 10, `only ${swept.length} tables were swept`);
@@ -190,7 +191,7 @@ test('D8. no link: nothing found, an ignored email filter, another page, an odd 
     ['search fails', 'down', { data: [] }],
   ];
   for (const [label, members, rows] of cases) {
-    w.user = { ...w.user!, id: w.user!.id.slice(0, -2) + String(Math.floor(Math.random() * 90) + 10) };
+    w.user = { ...w.user!, id: w.user!.id.slice(0, -4) + String((n += 1)).padStart(4, '0') };
     w.calls = []; lookUp(members, rows);
     const r = await call(DELETE_ACCOUNT, { confirm: true });
     assert.deepEqual([r.status, r.body.error], [409, 'cancel_first'], label);
@@ -209,7 +210,7 @@ test('D9. no link: an unconfirmed email is never used to search; a found members
 
 test('D10. free and trial accounts with no link are deleted as before, without asking Whop', async () => {
   for (const sub of [{ role: 'free', trial_ends_at: null, current_period_end: null, billing_provider: null }, { role: 'free', trial_ends_at: '2099-01-01T00:00:00Z', current_period_end: null, billing_provider: null }]) {
-    w.user = { ...w.user!, id: w.user!.id.slice(0, -2) + String(Math.floor(Math.random() * 90) + 10) };
+    w.user = { ...w.user!, id: w.user!.id.slice(0, -4) + String((n += 1)).padStart(4, '0') };
     w.calls = []; w.links = []; w.sub = sub;
     assert.equal((await call(DELETE_ACCOUNT, { confirm: true })).status, 200);
     assert.equal(whopCalls().length, 0);
@@ -222,5 +223,35 @@ test('D11. a test site with no Whop key refuses the no-link case rather than pre
     lookUp({ data: [mine()] }, { data: [membership('mem_A')] });
     assert.equal((await call(DELETE_ACCOUNT, { confirm: true })).status, 409);
     assert.equal(whopCalls().length, 0); nothingDeleted();
+  } finally { process.env.WHOP_API_KEY = key; }
+});
+
+test('D12. a linked account with a second purchase that was never linked: both are cancelled', async () => {
+  w.members = { data: [mine()] }; w.bySubscriber = { user_MINE: { data: [membership('mem_NEW'), membership('mem_EXTRA')] } };
+  assert.equal((await call(DELETE_ACCOUNT, { confirm: true })).status, 200);
+  assert.deepEqual(cancelled().sort(), ['mem_EXTRA', 'mem_NEW']);
+});
+
+test('D13. a linked account and the Whop search is down: 409 cancel_first, no cancel call, nothing deleted', async () => {
+  w.members = 'down';
+  const r = await call(DELETE_ACCOUNT, { confirm: true });
+  assert.deepEqual([r.status, r.body.error], [409, 'cancel_first']);
+  assert.deepEqual(cancelled(), []); nothingDeleted();
+});
+
+test('D14. a membership Whop lists as billing but then answers 404 for is a refusal, linked or not', async () => {
+  w.members = { data: [mine()] }; w.bySubscriber = { user_MINE: { data: [membership('mem_NEW')] } }; w.whop = 'gone';
+  const linked = await call(DELETE_ACCOUNT, { confirm: true });
+  assert.deepEqual([linked.status, linked.body.error], [502, 'cancel_failed']); nothingDeleted();
+  w.calls = []; w.links = []; w.bySubscriber = { user_MINE: { data: [membership('mem_UNLINKED')] } };
+  const unlinked = await call(DELETE_ACCOUNT, { confirm: true });
+  assert.deepEqual([unlinked.status, unlinked.body.error], [409, 'cancel_first']); nothingDeleted();
+});
+
+test('D15. a test site with no Whop key: a linked account goes through on its links alone, without calling Whop', async () => {
+  const key = process.env.WHOP_API_KEY; delete process.env.WHOP_API_KEY;
+  try {
+    assert.equal((await call(DELETE_ACCOUNT, { confirm: true })).status, 200);
+    assert.equal(whopCalls().length, 0);
   } finally { process.env.WHOP_API_KEY = key; }
 });
