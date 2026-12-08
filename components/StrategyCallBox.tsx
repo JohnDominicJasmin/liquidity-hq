@@ -39,7 +39,7 @@ export default function StrategyCallBox({ def, state }: Props) {
       <div className="strat-call-dyn" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
       {state.unavailable ? (
         <>
-          <div data-testid="strategy-call-verdict" data-verdict="wait" style={{ fontSize: 'var(--fs-label)', fontWeight: 700, letterSpacing: '0.04em', color: 'var(--txt2)' }}>{t('STRAT_VERDICT_WAIT')}</div>
+          <div data-testid="strategy-call-verdict" data-verdict="wait" style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--txt2)' }}>{t('STRAT_VERDICT_WAIT')}</div>
           <p data-testid="strategy-call-cant-run" style={{ margin: 0, fontSize: 'var(--fs-label)', color: 'var(--txt)', lineHeight: 1.4 }}>{t(state.unavailable.reasonKey, state.unavailable.vars)}</p>
         </>
       ) : state.unsupportedTf ? (
@@ -64,7 +64,7 @@ export default function StrategyCallBox({ def, state }: Props) {
         </>
       ) : (
         <>
-          <div data-testid="strategy-call-verdict" data-verdict={r.verdict} style={{ fontSize: 'var(--fs-label)', fontWeight: 700, letterSpacing: '0.04em', color: colour }}>
+          <div data-testid="strategy-call-verdict" data-verdict={r.verdict} style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: colour }}>
             {t(r.verdict === 'buy' ? 'STRAT_VERDICT_BUY' : r.verdict === 'sell' ? 'STRAT_VERDICT_SELL' : 'STRAT_VERDICT_WAIT')}
             {/* A FAILED REFRESH KEEPS THE PREVIOUS CALL WITH ITS AGE (audit A10): the call was last confirmed this long ago; the hook retries within a minute. Same line as the verdict: no height added. */}
             {state.staleSince != null && (() => {
@@ -85,7 +85,7 @@ export default function StrategyCallBox({ def, state }: Props) {
               {watched.length > 0 && (
                 <span data-testid="strategy-call-watching">
                   <span style={{ fontWeight: 600 }}>{t('STRAT_WATCHING')}: </span>
-                  {watched.map(l => `${t(l.labelKey, l.labelParams)} ${l.price}`).join(' · ')}
+                  {watched.map(l => `${t(l.labelKey, l.labelParams)} ${l.price}`).join(', ')}
                 </span>
               )}
             </p>

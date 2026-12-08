@@ -65,7 +65,7 @@ function Sparkline({ series }: { series: number[] }) {
   const rising = series[series.length - 1] >= series[0];
   const col    = rising ? 'var(--green-2)' : 'var(--red)';
   return (
-    <svg width={W} height={H} style={{ display: 'block', flexShrink: 0 }}>
+    <svg aria-hidden="true" width={W} height={H} style={{ display: 'block', flexShrink: 0 }}>
       <polyline points={pts} fill="none" stroke={col} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" opacity="0.85" />
     </svg>
   );
@@ -189,7 +189,7 @@ export default function DryPowder() {
   return (
     <div style={{ padding: '12px 14px' }}>
       {/* Header */}
-      <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--txt3)', marginBottom: 2 }}>
+      <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 2 }}>
         <Tip width={320} text={t('DRY_POWDER_TOOLTIP')}>
           {t('DRY_POWDER_TITLE')}
         </Tip>
@@ -271,7 +271,7 @@ export default function DryPowder() {
             }}>
               {/* #1200: decorative - signalKey below already carries this in words. */}
               <span aria-hidden="true" style={{ fontSize: 'var(--fs-caption)', color: sm.col }}>{sm.icon}</span>
-              <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: sm.col, letterSpacing: '0.04em' }}>
+              <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: sm.col }}>
                 {signalKey}
               </span>
             </div>}

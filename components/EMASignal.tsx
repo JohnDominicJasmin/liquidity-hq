@@ -152,7 +152,7 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
   if (aboveCeiling) {
     return (
       <div data-testid="signal-above-ceiling" style={{ background: 'var(--bg1)', border: '0.5px solid var(--bdr)', borderRadius: 10, padding: '12px 14px', marginBottom: 10 }}>
-        <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: '.07em', textTransform: 'uppercase', color: 'var(--txt3)', marginBottom: 6 }}>{t('EMA_SIGNAL_TITLE')}</div>
+        <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 6 }}>{t('EMA_SIGNAL_TITLE')}</div>
         <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', lineHeight: 1.5 }}>
           {t('EMA_SIGNAL_ABOVE_CEILING', { tf: tf.toUpperCase() })}
         </div>
@@ -173,7 +173,7 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
     ? { label: `${VERDICT_CONFIG[v].label} · WEAK EDGE`, color: 'var(--amber)', bg: 'rgba(251,191,36,0.08)', border: 'rgba(251,191,36,0.25)' }
     : VERDICT_CONFIG[v];
   const vKey = VERDICT_CONFIG[v].labelKey;
-  const shownLabel = vKey ? (weak ? `${t(vKey)} · ${t('EMA_SIGNAL_WEAK_EDGE')}` : t(vKey)) : cfg.label;
+  const shownLabel = vKey ? (weak ? `${t(vKey)}, ${t('EMA_SIGNAL_WEAK_EDGE')}` : t(vKey)) : cfg.label;
   const canExplain = coin && !signal.loading && signal.verdict !== 'LOADING' && !signal.signalLock;
   /* The phase line is built in English (the AI prompt reads that string); the card shows it in the reader's language, and falls back to the English for a sentence the map does not know. */
   const ph = phaseI18n(signal.phase);
@@ -183,7 +183,7 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
   if (signal.signalLock) {
     return (
       <div style={{ background: 'var(--bg1)', border: '0.5px solid var(--bdr)', borderRadius: 10, padding: '12px 14px', marginBottom: 10 }}>
-        <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: '.07em', textTransform: 'uppercase', color: 'var(--txt3)', marginBottom: 8 }}>{t('EMA_SIGNAL_TITLE')}</div>
+        <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 8 }}>{t('EMA_SIGNAL_TITLE')}</div>
         <LockedSignal lock={signal.signalLock} coin={coin} />
         <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginTop: 10 }}>
           <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('EMA_SIGNAL_FAST_AVG')} <b style={{ color: 'var(--amber)' }}>{currencyPrefix(coin)}{fmt(signal.ema9_4h)}</b></span>
@@ -206,7 +206,7 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
           the row ended at x = 348 on a 320 px screen and the whole page scrolled sideways; 360 px and up are unaffected because nothing wraps there). */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', marginBottom: 10, gap: 10 }}>
         <div>
-          <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: '.07em', textTransform: 'uppercase', color: 'var(--txt3)', marginBottom: 3 }}>
+          <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 3 }}>
             {t('EMA_SIGNAL_TITLE')}
           </div>
           <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt-dim)' }}>
@@ -221,7 +221,7 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
         </div>
         <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 6, maxWidth: '100%' }}>
           <span style={{
-            fontSize: 'var(--fs-caption)', fontWeight: 700, letterSpacing: '.04em',
+            fontSize: 'var(--fs-caption)', fontWeight: 700,
             padding: '4px 12px', borderRadius: 20,
             color: cfg.color, background: cfg.bg, border: `0.5px solid ${cfg.border}`,
             whiteSpace: 'nowrap',
@@ -439,11 +439,11 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
           <b style={{ color: 'var(--txt2)' }}>
             {signal.recentStats.wins} wins / {signal.recentStats.losses} losses
           </b>
-          {' · '}
+          {', '}
           <b style={{ color: signal.recentStats.netR >= 0 ? 'var(--green-2)' : 'var(--red)' }}>
             {signal.recentStats.netR >= 0 ? '+' : ''}{signal.recentStats.netR.toFixed(1)}R
           </b>
-          {signal.recentStats.open > 0 ? ` · ${signal.recentStats.open} open` : ''}
+          {signal.recentStats.open > 0 ? `, ${signal.recentStats.open} open` : ''}
         </div>
       )}
 
@@ -470,7 +470,6 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
             fontWeight: 600,
             color: 'var(--accent-2)',
             cursor: 'pointer',
-            letterSpacing: '.02em',
             transition: 'background 0.15s',
           }}
           onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.background = 'color-mix(in srgb, var(--accent-2) 12%, transparent)'; }}

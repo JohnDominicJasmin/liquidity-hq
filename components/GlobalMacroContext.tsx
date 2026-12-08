@@ -258,7 +258,7 @@ export default function GlobalMacroContext({ frame = false }: { frame?: boolean 
 
   const body = (
     <div>
-      <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--txt3)', marginBottom: 4 }}>
+      <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 4 }}>
         <Tip width={320} text={t('GLOBAL_MACRO_CONTEXT_TOOLTIP')}>
           {t('GLOBAL_MACRO_CONTEXT_TITLE')}
         </Tip>
@@ -312,7 +312,7 @@ export default function GlobalMacroContext({ frame = false }: { frame?: boolean 
 
             {/* Signal badge */}
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '3px 10px', borderRadius: 20, marginBottom: 6, background: sm.bg, border: `0.5px solid ${sm.bdr}` }}>
-              <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 800, color: sm.col, letterSpacing: '0.05em' }}>{t(sm.labelKey)}</span>
+              <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 800, color: sm.col }}>{t(sm.labelKey)}</span>
             </div>
 
             {/* Data grid */}
@@ -321,7 +321,7 @@ export default function GlobalMacroContext({ frame = false }: { frame?: boolean 
                 const stampDate = r.value != null ? macroStampDate(d.asOf?.[r.id as keyof NonNullable<MacroData['asOf']>], Date.now()) : null;
                 return (
                 <div key={r.id} style={{ display: 'flex', flexDirection: 'column' }}>
-                  <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 1 }}>{r.label}</span>
+                  <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', marginBottom: 1 }}>{r.label}</span>
                   {/* #1309 item 11: r.value is null when this feed's fetch
                       failed server-side - shown as "unavailable", never a
                       fabricated number, and its % change is skipped too
@@ -352,7 +352,7 @@ export default function GlobalMacroContext({ frame = false }: { frame?: boolean 
             {/* Crypto implications */}
             {d.implications && (
               <div style={{ borderTop: '0.5px solid var(--bdr)', paddingTop: 5, marginBottom: 5 }}>
-                <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--txt3)', marginBottom: 3 }}>{t('GLOBAL_MACRO_CONTEXT_IMPLICATIONS_TITLE')}</div>
+                <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 3 }}>{t('GLOBAL_MACRO_CONTEXT_IMPLICATIONS_TITLE')}</div>
                 <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', lineHeight: 1.55, whiteSpace: 'pre-wrap' }}>{d.implications}</div>
               </div>
             )}
@@ -369,7 +369,7 @@ export default function GlobalMacroContext({ frame = false }: { frame?: boolean 
               {t('GLOBAL_MACRO_CONTEXT_REFRESH_BUTTON')}
             </button>
             {staleTs != null && now - staleTs > SHOW_AGE_AFTER_MS && (
-              <span data-testid="macro-age" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{' · '}{ageLabel(now - staleTs, t)}</span>
+              <span data-testid="macro-age" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{', '}{ageLabel(now - staleTs, t)}</span>
             )}
           </>
         );

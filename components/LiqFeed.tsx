@@ -596,7 +596,7 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
               <div key={`${c.coin}::${c.price}`} className="liq-cluster-row">
                 <div>
                   {coinFilter === 'ALL' && (
-                    <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: '#888', letterSpacing: '.06em', display: 'block', marginBottom: 1 }}>{c.coin}</span>
+                    <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: '#888', display: 'block', marginBottom: 1 }}>{c.coin}</span>
                   )}
                   <span className="liq-cluster-price">{c.label}</span>
                 </div>

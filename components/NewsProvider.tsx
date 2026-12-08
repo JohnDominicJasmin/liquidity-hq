@@ -118,6 +118,8 @@ interface NewsCtx {
    *  for ever against a down feed. Cleared by the next read that succeeds, since the fallback timer
    *  and each SUBSCRIBED keep retrying. */
   alertsFailed: boolean;
+  /** Read the news again after a failed read (the Try again button). */
+  retryNews: () => void;
   newsActive: boolean;
   latestHeadlines: string[];
   /** #1631 A: the same headlines with their source and time (ts in SECONDS), for prompts that must date what they cite. */
@@ -194,6 +196,7 @@ export default function NewsProvider({ children }: { children: React.ReactNode }
   // read their current values - it is created once and would otherwise close
   // over whatever they were on first render.
   const alertsLoadedRef = useRef(false);
+  const retryNewsRef = useRef<() => void>(() => {});
   /* Unknown age is treated as stale: we cannot show that the set is complete,
      and claiming freshness we have not established is the failure this fixes. */
   const econStale = econStaleMs === null || econStaleMs > ECON_STALE_MS;
@@ -417,6 +420,7 @@ export default function NewsProvider({ children }: { children: React.ReactNode }
       setAlertsLoaded(true);
       setAlertsFailed(false);
     };
+    retryNewsRef.current = () => { setAlertsFailed(false); void hydrateNews(); };
 
     const hydrateEcon = async () => {
       /* `updated_at` as well as `events` (#298).
@@ -536,7 +540,7 @@ export default function NewsProvider({ children }: { children: React.ReactNode }
   const newsActive = alerts.some(a => nowMs / 1000 - a.ts < 5 * 60);
 
   return (
-    <NewsContext.Provider value={{ alerts, dismissAlert, econEvents, econRaw, econStale, econAgeMs: econStaleMs, geoEvents, eventsLoaded, alertsLoaded, alertsFailed, newsActive, latestHeadlines, latestNews, whaleAlerts }}>
+    <NewsContext.Provider value={{ alerts, dismissAlert, econEvents, econRaw, econStale, econAgeMs: econStaleMs, geoEvents, eventsLoaded, alertsLoaded, alertsFailed, retryNews: () => retryNewsRef.current(), newsActive, latestHeadlines, latestNews, whaleAlerts }}>
       {children}
     </NewsContext.Provider>
   );

@@ -31,7 +31,7 @@ test('E2. the AI briefing line: the figure only with the dated row; "-" otherwis
   assert.ok(aiText({ etfNetFlow: 0, etfFlowDays: [{ date: '2026-11-13' }] }, signedUsd).includes(signedUsd(0, 'M', 0)), 'a flow of 0 is a figure');
 });
 test('E3. a dated figure still reads "Latest: <day>" beside the label, built from the date, through BRIEFING_ETF_LATEST', () => {
-  const label = only((l) => l.includes("t('BRIEFING_ETF_LATEST'"), 'latest label line'); assert.ok(/etfDate \? ` · \$\{t\('BRIEFING_ETF_LATEST', \{ date: fmtEtfDate\(etfDate\) \}\)\}` : ''/.test(label), label);
+  const label = only((l) => l.includes("t('BRIEFING_ETF_LATEST'"), 'latest label line'); assert.ok(/etfDate \? `, \$\{t\('BRIEFING_ETF_LATEST', \{ date: fmtEtfDate\(etfDate\) \}\)\}` : ''/.test(label), label);
   const en = JSON.parse(readFileSync(new URL('../lib/labelDefaults.en.json', import.meta.url), 'utf8')) as Record<string, string>; assert.equal(en.BRIEFING_ETF_LATEST, 'Latest: {date}');
   const fmt = src.slice(src.indexOf('const fmtEtfDate'), src.indexOf('const etfColor')); assert.ok(/timeZone: 'UTC'/.test(fmt), 'the day is formatted in UTC (a day label must not shift with the reader\'s zone)');
 });

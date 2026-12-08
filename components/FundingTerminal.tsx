@@ -476,7 +476,7 @@ export default function FundingTerminal() {
 
         return (
           <TPanel style={{ padding: '12px 14px', marginBottom: 12 }}>
-            <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--txt3)', marginBottom: 8 }}>
+            <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 8 }}>
               <Tip width={250} text={t('FUNDING_REGIME_OVERVIEW_TIP')}>{t('FUNDING_REGIME_OVERVIEW_LABEL')}</Tip>
             </div>
 
@@ -612,7 +612,7 @@ export default function FundingTerminal() {
             <TPanel style={{ padding: 0, overflow: 'hidden', marginBottom: 0 }}>
               {/* Search bar */}
               <div style={{ borderBottom: '0.5px solid var(--bdr)', padding: '0 14px', display: 'flex', alignItems: 'center', gap: 6 }}>
-                <svg width="11" height="11" viewBox="0 0 12 12" fill="none" style={{ flexShrink: 0, opacity: 0.4 }}>
+                <svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12" fill="none" style={{ flexShrink: 0, opacity: 0.4 }}>
                   <circle cx="5" cy="5" r="3.5" stroke="currentColor" strokeWidth="1.3"/>
                   <line x1="8" y1="8" x2="11" y2="11" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round"/>
                 </svg>
@@ -716,6 +716,13 @@ export default function FundingTerminal() {
                         </tr>
                       );
                     })}
+                    {/* A search that leaves no row says so, instead of an empty table (#2875, QA audit 116). */}
+                    {frSearch && !COINS.some(id => id.toLowerCase().includes(frSearch.toLowerCase())
+                      && (loading || (hasPerp(id) && (store.coins[id]?.fundingRate != null || lastDays(history[id] ?? [], rangeDays).length >= 2)))) && (
+                      <tr><td colSpan={5} role="status" style={{ padding: '18px 8px', textAlign: 'center', color: 'var(--txt3)' }}>
+                        {t('FUNDING_NO_MATCH', { search: frSearch })}
+                      </td></tr>
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -764,7 +771,7 @@ export default function FundingTerminal() {
                 })()}
 
                 {(history[selected] ?? []).length >= 2 && coversDays(history[selected] ?? [], rangeDays)
-                  ? <canvas ref={fullChartRef} style={{ display: 'block', width: '100%', height: '190px' }} />
+                  ? <canvas role="img" aria-label={`${selected.toUpperCase()} ${rangeKey.toUpperCase()} ${t('FUNDING_CHART_SUFFIX')}`} ref={fullChartRef} style={{ display: 'block', width: '100%', height: '190px' }} />
                   : !hasPerp(selected)
                     ? <div style={{ height: 190, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--txt3)', fontSize: 'var(--fs-caption)' }}>
                         {t('FUNDING_NO_PERP_DATA', { coin: COIN_LABELS[selected] })}

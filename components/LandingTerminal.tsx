@@ -6,10 +6,7 @@
  *
  * TWO ITEMS THE SPEC AUTHOR FLAGGED AS NEEDING THE OWNER'S EXPLICIT YES,
  * NOT BUILT HERE PENDING THAT ANSWER (see #588):
- *   - BeamsBackground / .lp-hero-glow are NOT removed - both still render,
- *     unchanged from current design. C10 (no [class*="beams"]/[class*=
- *     "hero-glow"]) will fail; that is the correct state until the owner
- *     rules, not a bug.
+ *   - The hero beams are not drawn (#2875 landing item 2). .lp-hero-glow is still in the markup, hidden by CSS.
  *   - The light/dark theme toggle is untouched. This route has never had
  *     one, so it does not apply here regardless of how that question
  *     resolves elsewhere.
@@ -27,7 +24,6 @@ import Link from 'next/link';
 import { useMarket, COIN_DEC, fmtPrice, classifyFunding, computeSqueezeScore } from '@/lib/marketStore';
 import { useOI1h, oi1hSignal } from '@/lib/useOI1h';
 import { oiTrend1h } from '@/lib/oiTrend1h';
-import { BeamsBackground } from '@/components/BeamsBackground';
 import BrandMark from '@/components/BrandMark';
 import LanguageSwitcher from '@/components/LanguageSwitcher';
 import LandingTicker from '@/components/LandingTicker';
@@ -218,8 +214,8 @@ function LiveReadPanel({ mobile, dict }: { mobile: boolean; dict: LandingDict })
     }}>
       <div style={{ height: 34, display: 'flex', alignItems: 'center', padding: '0 14px', gap: 9, borderBottom: '1px solid var(--bdr)' }}>
         <span style={{ width: 5, height: 5, borderRadius: '50%', background: 'var(--green)', flexShrink: 0 }} />
-        <span style={{ fontSize: 10, fontFamily: 'var(--font-mono), monospace', letterSpacing: '.16em', textTransform: 'uppercase', color: 'var(--txt2)' }}>
-          {dict.liveRead.title} · {LIVE_READ_COIN.toUpperCase()}
+        <span style={{ fontSize: 10, fontFamily: 'var(--font-mono), monospace', color: 'var(--txt2)' }}>
+          {dict.liveRead.title}, {LIVE_READ_COIN.toUpperCase()}
         </span>
         <span style={{ marginLeft: 'auto', fontSize: 10, fontFamily: 'var(--font-mono), monospace', color: 'var(--txt3)' }}>
           {clockMs !== null && !store.pricesFailed ? new Date(clockMs).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : ''}
@@ -239,7 +235,7 @@ function LiveReadPanel({ mobile, dict }: { mobile: boolean; dict: LandingDict })
             </div>
             <div style={{ marginTop: 6, display: 'flex', justifyContent: 'flex-end', alignItems: 'baseline', gap: 6 }}>
               <span style={{ fontSize: 13, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)' }}>{sq.score}</span>
-              <span style={{ fontSize: 9.5, fontFamily: 'var(--font-mono), monospace', letterSpacing: '.12em', color: 'var(--txt3)' }}>{dict.liveRead.conf}</span>
+              <span style={{ fontSize: 9.5, fontFamily: 'var(--font-mono), monospace', color: 'var(--txt3)' }}>{dict.liveRead.conf}</span>
             </div>
           </div>
         )}
@@ -252,7 +248,7 @@ function LiveReadPanel({ mobile, dict }: { mobile: boolean; dict: LandingDict })
           {evidence.filter(row => row.state !== 'unavailable' && !(row.value == null && row.note === dict.ticker.unavailable)).map(row => (
             <div key={row.label} title={row.title} style={{ display: 'flex', alignItems: 'center', gap: 11, padding: '10px 14px', borderBottom: '1px solid var(--bdr2)' }}>
               <span style={{ width: 2, height: 18, flexShrink: 0, background: row.value == null ? 'var(--mark-idle)' : row.col }} />
-              <span style={{ minWidth: 76, flexShrink: 0, fontSize: 9.5, fontFamily: 'var(--font-mono), monospace', letterSpacing: '.1em', color: 'var(--txt3)' }}>{row.label}</span>
+              <span style={{ minWidth: 76, flexShrink: 0, fontSize: 9.5, fontFamily: 'var(--font-mono), monospace', color: 'var(--txt3)' }}>{row.label}</span>
               <span style={{ fontSize: 12.5, fontFamily: 'var(--font-mono), monospace', fontWeight: 600, fontVariantNumeric: 'tabular-nums', color: row.value == null ? 'var(--txt2)' : row.col }}>
                 {row.value != null ? row.value
                   : row.state === 'loading' ? <span role="img" aria-label={dict.ticker.loading} title={dict.ticker.loading}>{'\u2026'}</span>
@@ -316,18 +312,18 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
           {dict.nav.learn}
         </Link>
         <Link href="/login" className="lt-signin-btn" style={{
-          fontFamily: 'var(--font-mono), monospace', fontSize: 11.5, letterSpacing: '.12em',
+          fontFamily: 'var(--font-mono), monospace', fontSize: 11.5,
           color: 'var(--txt2)', border: '1px solid var(--border-input)',
           padding: isDesktop ? '9px 16px' : '9px 10px',
-          textDecoration: 'none', textTransform: 'uppercase', whiteSpace: 'nowrap', flexShrink: 0,
+          textDecoration: 'none', whiteSpace: 'nowrap', flexShrink: 0,
         }}>
           {isDesktop ? dict.nav.signIn : dict.nav.signIn}
         </Link>
         <Link href="/login?signup=1" className="lt-start-btn" style={{
-          fontFamily: 'var(--font-mono), monospace', fontSize: 11.5, fontWeight: 700, letterSpacing: '.12em',
+          fontFamily: 'var(--font-mono), monospace', fontSize: 11.5, fontWeight: 700,
           color: 'var(--bg0)', background: 'var(--accent)',
           padding: isDesktop ? '10px 18px' : '10px 12px',
-          textDecoration: 'none', textTransform: 'uppercase', whiteSpace: 'nowrap', flexShrink: 0,
+          textDecoration: 'none', whiteSpace: 'nowrap', flexShrink: 0,
         }}>
           {/* Both words are in the markup and CSS picks one at the same 768 px line as isDesktop, so the button is the right width on the first paint instead of changing it when the page hydrates (QA: Get started 166 px wide, then START 66 px, +0.125 CLS at 390). */}
           <span className="lt-lbl-wide">{dict.nav.getStarted}</span><span className="lt-lbl-narrow">{dict.liveRead.start}</span>
@@ -337,30 +333,20 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
       {/* ── TICKER ── */}
       <LandingTicker mobile={!isDesktop} dir={dir} words={dict.ticker} />
 
-      {/* ── HERO — glow/beams intentionally kept, see file header ── */}
+      {/* ── HERO: plain ground, the beams are not drawn (#2875 landing item 2) ── */}
       <section className="lp-hero-sec" style={{ position: 'relative', padding: heroWide ? '76px 40px 64px' : '34px 18px 30px' }}>
-        <BeamsBackground intensity="medium" />
         <div className="lp-hero-glow" />
         <div className="lp-hero-wrap" style={{
           position: 'relative', zIndex: 2, display: 'flex',
           flexDirection: heroWide ? 'row' : 'column', gap: heroWide ? 56 : 30,
         }}>
           <div className="lp-hero-col" style={{ flex: heroWide ? 1 : undefined }}>
-            <div style={{
-              display: 'inline-flex', alignItems: 'center', gap: 8, border: '1px solid var(--bdr)',
-              background: 'var(--bg1)', padding: '7px 13px',
-            }}>
-              <span style={{ width: heroWide ? 6 : 5, height: heroWide ? 6 : 5, borderRadius: '50%', background: 'var(--green)', flexShrink: 0 }} />
-              <span style={{ fontSize: heroWide ? 10.5 : 9.5, fontFamily: 'var(--font-mono), monospace', letterSpacing: heroWide ? '.16em' : '.14em', textTransform: 'uppercase', color: 'var(--txt2)' }}>
-                {dict.hero.badge}
-              </span>
-            </div>
             {/* lp-hero-h1: balanced line breaks (globals.css). "See where liquidity
                 sits." left "sits." alone on a third line at 1280 and 390. */}
             <h1 className="lp-hero-h1" style={{
               fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)',
               fontSize: heroWide ? 54 : 32, lineHeight: heroWide ? 1.06 : 1.1,
-              letterSpacing: '-.015em', marginTop: heroWide ? 26 : 18, margin: 0, marginBlockStart: heroWide ? 26 : 18,
+              letterSpacing: '-.015em', margin: 0,
             }}>
               {dict.hero.h1Line1}<br />
               <span style={{ color: 'var(--accent)' }}>{dict.hero.h1Line2}</span>
@@ -376,8 +362,7 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                 height: heroWide ? 50 : 48, padding: heroWide ? '0 30px' : undefined,
                 background: 'var(--accent)', color: 'var(--bg0)', fontFamily: 'var(--font-mono), monospace',
-                fontSize: 13, fontWeight: 700, letterSpacing: '.12em', textDecoration: 'none',
-                textTransform: 'uppercase',
+                fontSize: 13, fontWeight: 700, textDecoration: 'none',
               }}>
                 {dict.hero.ctaPrimary}
               </Link>
@@ -385,7 +370,7 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                 height: heroWide ? 50 : 46, padding: heroWide ? '0 26px' : undefined,
                 border: '1px solid var(--border-input)', color: 'var(--txt2)', fontFamily: 'var(--font-mono), monospace',
-                fontSize: 13, letterSpacing: '.12em', textDecoration: 'none', textTransform: 'uppercase',
+                fontSize: 13, textDecoration: 'none',
               }}>
                 {dict.hero.ctaGhost}
               </Link>
@@ -401,7 +386,7 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
                     <div style={{ fontSize: 26, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)', lineHeight: 1 }}>
                       {['50', 'AI', 'Auto'][i]}
                     </div>
-                    <div style={{ fontSize: 9.5, fontFamily: 'var(--font-mono), monospace', letterSpacing: '.16em', textTransform: 'uppercase', color: 'var(--txt3)', marginTop: 8 }}>{label}</div>
+                    <div style={{ fontSize: 9.5, fontFamily: 'var(--font-mono), monospace', color: 'var(--txt3)', marginTop: 8 }}>{label}</div>
                   </div>
                 ))}
               </div>
@@ -412,7 +397,7 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
                     <div style={{ fontSize: 20, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)', lineHeight: 1 }}>
                       {['50', 'AI', 'Auto'][i]}
                     </div>
-                    <div style={{ fontSize: 8.5, fontFamily: 'var(--font-mono), monospace', letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--txt3)', marginTop: 8 }}>{label}</div>
+                    <div style={{ fontSize: 8.5, fontFamily: 'var(--font-mono), monospace', color: 'var(--txt3)', marginTop: 8 }}>{label}</div>
                   </div>
                 ))}
               </div>
@@ -425,7 +410,7 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
 
       {/* ── FEATURES ── */}
       <section style={{ padding: isDesktop ? '64px 40px' : '30px 18px' }}>
-        <div style={{ fontSize: 10, fontFamily: 'var(--font-mono), monospace', letterSpacing: '.2em', textTransform: 'uppercase', color: 'var(--accent)' }}>
+        <div style={{ fontSize: 10, fontFamily: 'var(--font-mono), monospace', color: 'var(--accent)' }}>
           {dict.features.label}
         </div>
         <h2 style={{ fontSize: isDesktop ? 34 : 24, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)', marginTop: 14, lineHeight: isDesktop ? undefined : 1.15 }}>
@@ -447,31 +432,21 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
               </svg>
               <h3 style={{
                 fontSize: isDesktop ? 15 : 13.5, fontFamily: 'var(--font-mono), monospace', fontWeight: 700,
-                letterSpacing: '.06em', color: 'var(--txt)', marginTop: isDesktop ? 16 : 0, marginBottom: 0,
+                color: 'var(--txt)', marginTop: isDesktop ? 16 : 0, marginBottom: 0,
                 display: isDesktop ? 'block' : 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8,
               }}>
                 {card.title}
                 {!isDesktop && <span style={{ color: 'var(--accent)', fontSize: 10 }}>{stepArrow}</span>}
               </h3>
               <p style={{ fontSize: 13.5, lineHeight: 1.6, color: 'var(--txt2)', marginTop: 10, minHeight: 66 }}>{card.desc}</p>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 14 }}>
-                {card.pills.map((p, j) => (
-                  <span key={j} style={{
-                    fontSize: isDesktop ? 9.5 : 9, fontFamily: 'var(--font-mono), monospace', letterSpacing: '.1em',
-                    textTransform: 'uppercase', color: 'var(--txt2)', border: '1px solid var(--bdr)',
-                    padding: isDesktop ? '4px 8px' : '3px 7px',
-                  }}>
-                    {p}
-                  </span>
-                ))}
-              </div>
+              <p style={{ fontSize: 12, lineHeight: 1.5, color: 'var(--txt3)', margin: 0, marginTop: 14 }}>{card.pills.join(', ')}</p>
               {isDesktop && (
                 <div style={{
                   marginTop: 'auto', paddingTop: 14, borderTop: '1px solid var(--bdr2)',
                   display: 'flex', justifyContent: 'space-between', alignItems: 'center',
                 }}>
-                  <span style={{ fontSize: 10.5, fontFamily: 'var(--font-mono), monospace', letterSpacing: '.12em', color: 'var(--accent)', textTransform: 'uppercase' }}>
-                    {dict.features.openLabel} {stepArrow}
+                  <span style={{ fontSize: 10.5, fontFamily: 'var(--font-mono), monospace', color: 'var(--accent)' }}>
+                    {dict.features.openLabel}
                   </span>
                   {/* --txt3, not --txt4 (#775 cause 2, OWNER RULING).
                       The design's accessibility section exempted this by name:
@@ -505,7 +480,7 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
 
       {/* ── HOW IT WORKS ── */}
       <section style={{ background: 'var(--bg1)', padding: isDesktop ? '60px 40px' : '30px 18px' }}>
-        <div style={{ fontSize: 10, fontFamily: 'var(--font-mono), monospace', letterSpacing: '.2em', textTransform: 'uppercase', color: 'var(--accent)' }}>
+        <div style={{ fontSize: 10, fontFamily: 'var(--font-mono), monospace', color: 'var(--accent)' }}>
           {dict.howItWorks.label}
         </div>
         <h2 style={{ fontSize: isDesktop ? 34 : 24, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)', marginTop: 14 }}>
@@ -521,7 +496,7 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
               }}>
                 {i + 1}
               </div>
-              <h3 style={{ fontSize: isDesktop ? 14 : 13, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, letterSpacing: '.04em', color: 'var(--txt)', marginTop: 14 }}>{step.title}</h3>
+              <h3 style={{ fontSize: isDesktop ? 14 : 13, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)', marginTop: 14 }}>{step.title}</h3>
               <p style={{ fontSize: isDesktop ? 13.5 : 13, lineHeight: 1.6, color: 'var(--txt2)', marginTop: isDesktop ? 9 : 6 }}>{step.desc}</p>
             </div>
           ))}
@@ -530,7 +505,7 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
 
       {/* ── PRICING ── */}
       <section id="pricing" style={{ padding: isDesktop ? '64px 40px' : '30px 18px' }}>
-        <div style={{ fontSize: 10, fontFamily: 'var(--font-mono), monospace', letterSpacing: '.2em', textTransform: 'uppercase', color: 'var(--accent)' }}>
+        <div style={{ fontSize: 10, fontFamily: 'var(--font-mono), monospace', color: 'var(--accent)' }}>
           {dict.pricing.label}
         </div>
         <h2 style={{ fontSize: isDesktop ? 34 : 24, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)', marginTop: 14 }}>
@@ -542,7 +517,7 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
           border: '1px solid var(--bdr)', marginTop: 32,
         }}>
           <div style={{ flex: isDesktop ? 1 : undefined, background: 'var(--bg0)', padding: isDesktop ? '30px 28px' : '20px 18px' }}>
-            <div style={{ fontSize: 12, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, letterSpacing: '.18em', textTransform: 'uppercase', color: 'var(--txt2)' }}>{dict.pricing.free.name}</div>
+            <div style={{ fontSize: 12, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt2)' }}>{dict.pricing.free.name}</div>
             <div style={{ fontSize: isDesktop ? 46 : 36, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)', lineHeight: 1, marginTop: 4 }}>
               $0<span style={{ fontSize: 14, fontFamily: 'var(--font-mono), monospace', color: 'var(--txt3)' }}>/mo</span>
             </div>
@@ -576,7 +551,7 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
             <Link href="/login?signup=1" style={{
               display: 'flex', alignItems: 'center', justifyContent: 'center', marginTop: 22,
               height: isDesktop ? 46 : 44, border: '1px solid var(--border-input)', color: 'var(--txt2)',
-              fontFamily: 'var(--font-mono), monospace', fontSize: 12, letterSpacing: '.12em', textDecoration: 'none', textTransform: 'uppercase',
+              fontFamily: 'var(--font-mono), monospace', fontSize: 12, textDecoration: 'none',
             }}>
               {dict.pricing.free.cta}
             </Link>
@@ -587,8 +562,8 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
             padding: isDesktop ? '30px 28px' : '20px 18px', marginTop: isDesktop ? 0 : 14,
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <div style={{ fontSize: 12, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, letterSpacing: '.18em', textTransform: 'uppercase', color: 'var(--txt)' }}>{dict.pricing.pro.name}</div>
-              <span style={{ fontSize: 9.5, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, letterSpacing: '.14em', color: 'var(--bg0)', background: 'var(--accent)', padding: '3px 8px' }}>
+              <div style={{ fontSize: 12, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)' }}>{dict.pricing.pro.name}</div>
+              <span style={{ fontSize: 12, color: 'var(--txt2)' }}>
                 {dict.pricing.pro.badge}
               </span>
             </div>
@@ -611,7 +586,7 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
             <Link href="/upgrade" style={{
               display: 'flex', alignItems: 'center', justifyContent: 'center', marginTop: 22,
               height: 46, background: 'var(--accent)', color: 'var(--bg0)',
-              fontFamily: 'var(--font-mono), monospace', fontSize: 12, fontWeight: 700, letterSpacing: '.12em', textDecoration: 'none', textTransform: 'uppercase',
+              fontFamily: 'var(--font-mono), monospace', fontSize: 12, fontWeight: 700, textDecoration: 'none',
             }}>
               {dict.pricing.pro.cta}
             </Link>
@@ -636,8 +611,8 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
           display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
           height: isDesktop ? 54 : 48, padding: isDesktop ? '0 34px' : undefined, width: isDesktop ? undefined : '100%',
           marginTop: isDesktop ? 0 : 16, background: 'var(--accent)', color: 'var(--bg0)',
-          fontFamily: 'var(--font-mono), monospace', fontSize: 13.5, fontWeight: 700, letterSpacing: '.12em',
-          textDecoration: 'none', textTransform: 'uppercase',
+          fontFamily: 'var(--font-mono), monospace', fontSize: 13.5, fontWeight: 700,
+          textDecoration: 'none',
         }}>
           {dict.finalCta.cta}
         </Link>
@@ -681,7 +656,7 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
               ] },
             ].map(col => (
               <div key={col.title}>
-                <div style={{ fontSize: isDesktop ? 9.5 : 9, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, letterSpacing: '.18em', textTransform: 'uppercase', color: 'var(--txt2)' }}>
+                <div style={{ fontSize: isDesktop ? 9.5 : 9, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt2)' }}>
                   {col.title}
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: isDesktop ? 9 : 7, marginTop: 14 }}>
@@ -699,7 +674,7 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginTop: isDesktop ? 40 : 28 }}>
-          <span style={{ fontSize: 9.5, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, letterSpacing: '.2em', color: 'var(--txt3)', flexShrink: 0, textTransform: 'uppercase' }}>
+          <span style={{ fontSize: 9.5, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt3)', flexShrink: 0 }}>
             {dict.footer.riskTitle}
           </span>
           <div style={{ flex: 1, height: 1, background: 'var(--bdr)' }} />
@@ -717,7 +692,7 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
             { label: 'No Affiliation', text: 'LiquidityHQ is not affiliated with, endorsed by, or sponsored by any exchange or data provider referenced here. All trademarks belong to their respective owners.' },
           ].map(item => (
             <div key={item.label}>
-              <div style={{ fontSize: isDesktop ? 10 : 9.5, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--txt2)' }}>{item.label}</div>
+              <div style={{ fontSize: isDesktop ? 10 : 9.5, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt2)' }}>{item.label}</div>
               <p style={{ fontSize: isDesktop ? 12.5 : 12, lineHeight: 1.6, color: 'var(--txt3)', marginTop: 7 }}>{item.text}</p>
             </div>
           ))}
