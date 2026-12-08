@@ -1,0 +1,65 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { apiError } from '@/lib/apiError';
+import { getSupabaseAdmin } from '@/lib/supabase-admin';
+import { T } from '@/lib/tables';
+import { planKindOfRow } from '@/lib/paidPeriod';
+import { rateLimit } from '@/lib/rateLimit';
+import { fetchAuthUser } from '@/lib/authUser';
+import { bearerToken } from '@/lib/bearerToken';
+import { membershipsForAccount, recordCancelState } from '@/lib/whopGrant';
+import { setWhopCancelAtPeriodEnd, whopApiKey } from '@/lib/whopCancel';
+
+export const dynamic = 'force-dynamic';
+
+/* POST /api/subscription/cancel: the signed-in account stops its own subscription at the end of the paid period; `{ "resume": true }`
+ * undoes that. Nothing else is read from the request: the membership comes from the link written when Pro was granted (lib/whopGrant.ts).
+ *
+ * It changes no role and no period end. Whop's own `membership.updated` notice stays the record; the state written here only keeps the
+ * panel right until that notice arrives.
+ *
+ * Auth is asked (not only the token's signature), because this changes what somebody is billed. */
+export async function POST(req: NextRequest) {
+  const token = bearerToken(req.headers);
+  if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  try {
+    const user = await fetchAuthUser(token);
+    if (!user?.id) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!rateLimit(`subscription-cancel:${user.id}`, 6, 10 * 60_000)) return NextResponse.json({ error: 'rate_limited' }, { status: 429 });
+
+    const body = (await req.json().catch(() => null)) as { resume?: unknown } | null;
+    const cancel = body?.resume !== true;
+    if (!whopApiKey()) return NextResponse.json({ error: 'not_available' }, { status: 409 });
+
+    const db = getSupabaseAdmin();
+    const { data: row, error } = await db.from(T.user_subscriptions)
+      .select('role, trial_ends_at, current_period_end, billing_provider').eq('user_id', user.id).maybeSingle();
+    if (error) return apiError('subscription/cancel', error);
+    if (planKindOfRow(row, Date.now()) !== 'pro' || row?.billing_provider !== 'whop') {
+      return NextResponse.json({ error: 'not_available' }, { status: 409 });
+    }
+
+    // Newest first: the first is the subscription that paid most recently.
+    const memberships = await membershipsForAccount(db, user.id);
+    if (!memberships) return apiError('subscription/cancel', new Error('membership link read failed'));
+    if (memberships.length === 0) return NextResponse.json({ error: 'not_available' }, { status: 409 });
+
+    /* Cancel covers every membership not already cancelled, so "you won't be charged again" holds for somebody who bought twice.
+       An older one that Whop says is over is fine. Undo brings back the newest only. */
+    const targets = cancel ? memberships.filter((m, i) => i === 0 || !m.cancelAtPeriodEnd) : memberships.slice(0, 1);
+    for (const [i, m] of targets.entries()) {
+      const r = await setWhopCancelAtPeriodEnd(m.membershipId, cancel);
+      if (!r.ok) {
+        if (i > 0 && r.ended) continue;
+        console.error(`[subscription/cancel] Whop refused: status=${r.status ?? 'none'} membership=${m.membershipId} cancel=${cancel}`);
+        return NextResponse.json({ error: 'whop_failed' }, { status: 502 });
+      }
+      const wrote = await recordCancelState(db, m.membershipId, cancel);
+      // Whop has already taken the change; its notice writes the same state, so this is reported, not turned into a failure.
+      if (!wrote) console.error(`[subscription/cancel] state not recorded: membership=${m.membershipId}`);
+    }
+
+    return NextResponse.json({ cancelAtPeriodEnd: cancel, currentPeriodEnd: (row?.current_period_end as string | null) ?? null });
+  } catch (e) {
+    return apiError('subscription/cancel', e);
+  }
+}
