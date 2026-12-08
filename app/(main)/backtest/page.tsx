@@ -12,6 +12,10 @@ import { useLabels } from '@/lib/labels';
 import type { LabelKey } from '@/lib/labelKeys';
 import AiDisclaimer from '@/components/AiDisclaimer';
 
+/* Tickers offered in the token unlock box: the coins the app tracks plus the tokens whose unlocks people ask about most (the same examples the page names). */
+const UNLOCK_SUGGESTIONS = [...new Set([...COINS.map(c => c.toUpperCase()), 'ARB', 'OP', 'PYTH', 'JUP', 'STRK', 'SUI', 'W', 'ZK', 'EIGEN'])].sort();
+
+
 const OF_YEARS_BACK = 1; // shorter than EMA's lookback - 15m+1h+4h+funding fetch per coin is much heavier
 
 const TIMEFRAMES = ['30m', '1h', '4h', '1d'] as const;
@@ -770,6 +774,8 @@ export default function BacktestPage() {
           onKeyDown={e => e.key === 'Enter' && runTokenUnlock()}
           placeholder={t('BACKTEST_UL_PLACEHOLDER')}
           maxLength={10}
+          list="ul-token-suggestions"
+          autoComplete="off"
           style={{
             width: 110, padding: '8px 10px', borderRadius: 6,
             border: '0.5px solid var(--bdr)', background: 'var(--bg1)',
@@ -777,6 +783,10 @@ export default function BacktestPage() {
             fontFamily: 'var(--font-mono), monospace', fontWeight: 700,
           }}
         />
+        {/* 142x: tickers the app knows, offered as the visitor types; any other ticker can still be typed. */}
+        <datalist id="ul-token-suggestions">
+          {UNLOCK_SUGGESTIONS.map(sym => <option key={sym} value={sym} />)}
+        </datalist>
         <button
           onClick={runTokenUnlock}
           disabled={ulRunning || !ulSymbol.trim()}
