@@ -29,6 +29,8 @@ export const T = {
   ls_webhook_events:   `${p}ls_webhook_events`,
   boomfi_webhook_events: `${p}boomfi_webhook_events`,
   whop_webhook_events:   `${p}whop_webhook_events`,
+  email_optouts:       `${p}email_optouts`,
+  email_optout_key:    `${p}email_optout_key`,
   news:                `${p}news`,
   econ_snapshot:       `${p}econ_snapshot`,
   market_snapshot:     `${p}market_snapshot`,

@@ -34,6 +34,7 @@ interface TrialEndingArgs {
 
 import { reportHealth, healthError } from '@/lib/apiHealth';
 import { isProBuyable, WHOP_MANAGE_URL } from './checkout.ts';
+import { isOptedOut, unsubscribeUrl } from '@/lib/emailOptOut';
 
 /* Every sender in this file ends in `return res.ok` inside a try/catch that
    returns false - so a bounced welcome email, an expired Brevo key or a
@@ -54,6 +55,23 @@ async function brevoFetch(init: RequestInit): Promise<Response> {
     reportHealth('brevo:smtp', 'delivery', false, healthError(e));
     throw e;
   }
+}
+
+/* EVERY EMAIL TO A CUSTOMER GOES THROUGH HERE (142aj): a footer with the unsubscribe link, and the List-Unsubscribe headers mail apps use for their own
+   button. Product emails (welcome, trial) can be switched off; mail about a payment or the account is always sent, and its footer says so. Without
+   EMAIL_OPTOUT_SECRET there is no link to make, and the mail goes out as before. Admin and alert mail does not use this. */
+async function brevoCustomerFetch(kind: 'product' | 'transactional', init: RequestInit): Promise<Response> {
+  const body = JSON.parse(String(init.body)) as { to?: { email: string }[]; htmlContent?: string; headers?: Record<string, string> };
+  const to = body.to?.[0]?.email ?? '';
+  const url = to ? await unsubscribeUrl(to) : null;
+  const note = kind === 'product'
+    ? `You get this because you have a ${APP_NAME} account.`
+    : `This email is about your payment or account, so you get it either way.`;
+  const link = url ? ` <a href="${url}" style="color:#666">Unsubscribe from product emails</a>.` : '';
+  const footer = `<p style="margin:20px 0 0;color:#888;font-size:12px">${note}${link}</p>`;
+  if (typeof body.htmlContent === 'string') body.htmlContent = body.htmlContent.replace(/<\/div>\s*$/, `${footer}</div>`);
+  if (url) body.headers = { ...(body.headers ?? {}), 'List-Unsubscribe': `<${url}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' };
+  return brevoFetch({ ...init, body: JSON.stringify(body) });
 }
 
 const APP_NAME = 'LiquidityHQ';
@@ -301,6 +319,8 @@ export async function sendWelcomeEmail(args: WelcomeEmailArgs): Promise<boolean>
   const apiKey = process.env.BREVO_API_KEY;
   const from = process.env.BREVO_SENDER_EMAIL;
   if (!apiKey || !from) return false;
+  // Asked not to get product emails: skipped on purpose, which reads as handled (no retry).
+  if ((await isOptedOut(args.to)) !== false) return true;
 
   const arenaUrl = appUrl('/arena');
   const subject = `Welcome to ${APP_NAME}`;
@@ -318,7 +338,7 @@ export async function sendWelcomeEmail(args: WelcomeEmailArgs): Promise<boolean>
     </div>`;
 
   try {
-    const res = await brevoFetch({
+    const res = await brevoCustomerFetch('product', {
       method: 'POST',
       headers: {
         'api-key': apiKey,
@@ -352,6 +372,8 @@ export async function sendTrialEndingEmail(args: TrialEndingArgs): Promise<boole
   const apiKey = process.env.BREVO_API_KEY;
   const from = process.env.BREVO_SENDER_EMAIL;
   if (!apiKey || !from) return false;
+  // Asked not to get product emails: skipped on purpose, which reads as handled (no retry).
+  if ((await isOptedOut(args.to)) !== false) return true;
 
   const upgradeUrl = appUrl('/upgrade');
   const when = args.daysLeft <= 1 ? 'tomorrow' : `in ${args.daysLeft} days`;
@@ -404,7 +426,7 @@ export async function sendTrialEndingEmail(args: TrialEndingArgs): Promise<boole
     </div>`;
 
   try {
-    const res = await brevoFetch({
+    const res = await brevoCustomerFetch('product', {
       method: 'POST',
       headers: {
         'api-key': apiKey,
@@ -445,7 +467,7 @@ export async function sendProWaitingEmail(args: { to: string; why: 'no_account' 
     </div>`;
 
   try {
-    const res = await brevoFetch({
+    const res = await brevoCustomerFetch('transactional', {
       method: 'POST',
       headers: { 'api-key': apiKey, 'Content-Type': 'application/json', accept: 'application/json' },
       body: JSON.stringify({ sender: { name: APP_NAME, email: from }, to: [{ email: args.to }], subject: `Your ${APP_NAME} Pro is waiting`, htmlContent: html }),
@@ -472,7 +494,7 @@ export async function sendPaymentFailedEmail(args: { to: string }): Promise<bool
     </div>`;
 
   try {
-    const res = await brevoFetch({
+    const res = await brevoCustomerFetch('transactional', {
       method: 'POST',
       headers: { 'api-key': apiKey, 'Content-Type': 'application/json', accept: 'application/json' },
       body: JSON.stringify({ sender: { name: APP_NAME, email: from }, to: [{ email: args.to }], subject: `Your ${APP_NAME} payment didn't go through`, htmlContent: html }),
@@ -511,7 +533,7 @@ export async function sendBanEmail(args: BanEmailArgs): Promise<boolean> {
     </div>`;
 
   try {
-    const res = await brevoFetch({
+    const res = await brevoCustomerFetch('transactional', {
       method: 'POST',
       headers: {
         'api-key': apiKey,
