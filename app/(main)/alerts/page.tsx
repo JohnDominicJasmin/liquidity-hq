@@ -342,6 +342,27 @@ export default function AlertsPage() {
     return () => clearInterval(id);
   }, [linkCode]);
 
+  /* 142av: the page looks after the connect step itself. An expired code is replaced while the page is open (three times at most, then the button as before), and while the bot
+     is not answering the status is read again every 30 s so the warning goes by itself. */
+  const autoRenewals = useRef(0);
+  useEffect(() => {
+    if (!linkCode || linkSecondsLeft > 0 || isConnected || autoRenewals.current >= 3 || document.visibilityState !== 'visible') return;
+    autoRenewals.current += 1;
+    void requestLinkCode();
+    // requestLinkCode is declared below and only reads fresh state; this runs when the countdown reaches zero.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkCode, linkSecondsLeft, isConnected]);
+  useEffect(() => {
+    if (webhookOk) return;
+    const id = setInterval(() => {
+      fetch('/api/telegram/bot-info', { signal: deadlineSignal(10_000) })
+        .then(r => r.json())
+        .then((d: { webhook_ok?: boolean }) => { if (d.webhook_ok !== false) setWebhookOk(true); })
+        .catch(() => { /* asked again in 30 s */ });
+    }, 30_000);
+    return () => clearInterval(id);
+  }, [webhookOk]);
+
   // Connection landed - drop the code panel and show the connected state.
   useEffect(() => {
     if (isConnected && linkCode) {
@@ -578,7 +599,11 @@ export default function AlertsPage() {
     } catch { /* no clipboard access - the code is on screen anyway */ }
   };
 
+  /* 142au: one tap used to unlink, and reconnecting is the whole flow again. */
+  const [confirmDisconnect, setConfirmDisconnect] = useState(false);
+
   const disconnectTelegram = async () => {
+    setConfirmDisconnect(false);
     setDisconnecting(true);
     setDisconnectError('');
     try {
@@ -719,13 +744,21 @@ export default function AlertsPage() {
               <TelegramTestAlertButton />
               <button
                 className="tg-action-btn tg-btn-secondary"
-                onClick={disconnectTelegram}
+                onClick={() => setConfirmDisconnect(true)}
                 disabled={disconnecting}
+                aria-expanded={confirmDisconnect}
               >
                 {disconnecting ? t('ALERTS_DISCONNECTING') : t('ALERTS_DISCONNECT_BUTTON')}
               </button>
             </div>
             {testState === 'err' && <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)', marginTop: 8 }}>{testErr}</div>}
+            {confirmDisconnect && (
+              <div data-testid="telegram-disconnect-confirm" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 10 }}>
+                <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)' }}>{t('ALERTS_DISCONNECT_CONFIRM')}</span>
+                <button type="button" className="tg-action-btn" onClick={() => setConfirmDisconnect(false)}>{t('ALERTS_DISCONNECT_KEEP')}</button>
+                <button type="button" className="tg-action-btn tg-btn-secondary" onClick={() => { void disconnectTelegram(); }}>{t('ALERTS_DISCONNECT_BUTTON')}</button>
+              </div>
+            )}
             {disconnectError && <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)', marginTop: 8 }}>{disconnectError}</div>}
             <TelegramQuietControls />
           </div>
