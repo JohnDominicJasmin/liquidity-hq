@@ -14,6 +14,7 @@ import type { LabelKey } from '@/lib/labelKeys';
 import CRITICAL_EN_LABELS from '@/lib/labelDefaults.critical.json';
 import { loadFullEnglish, fullEnglishIfLoaded, type LabelTable } from '@/lib/labelsFull';
 import { isCriticalLabelRoute } from '@/lib/labelCriticalRoutes';
+import { loadCachedMap, saveCachedMap } from '@/lib/labelsCache';
 
 // Not user-scoped (labels are public content, same for every visitor), so
 // this mounts outside AuthProvider and doesn't wait on auth to hydrate -
@@ -35,23 +36,6 @@ import { isCriticalLabelRoute } from '@/lib/labelCriticalRoutes';
 // raw internal key. Hydration-safe: server and client run this exact same
 // static import for the initial render, so there's no mismatch - the
 // locale/live-data swap only happens in the effect, same as before.
-
-const MAP_CACHE_PREFIX = 'lhq_labels_cache_v1_';
-
-// Last-known-good label map per locale, so a repeat visit/navigation can
-// paint real text immediately instead of raw KEY_NAME fallbacks for however
-// long the network fetch takes. Never cache a fail-open {} - that would
-// poison every future load with permanent raw keys.
-function loadCachedMap(locale: Locale): Record<string, string> | null {
-  try {
-    const raw = localStorage.getItem(MAP_CACHE_PREFIX + locale);
-    return raw ? JSON.parse(raw) as Record<string, string> : null;
-  } catch { return null; }
-}
-function saveCachedMap(locale: Locale, map: Record<string, string>) {
-  if (Object.keys(map).length === 0) return;
-  try { localStorage.setItem(MAP_CACHE_PREFIX + locale, JSON.stringify(map)); } catch { /* ignore */ }
-}
 
 /** The request the page head already started for this language (components/RootDocument.tsx), handed over once. */
 function takeEarlyLabels(locale: Locale): Promise<Record<string, string>> | null {
