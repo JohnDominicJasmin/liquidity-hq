@@ -131,8 +131,10 @@ export function isOurFaultBlock(reason: UsageBlockReason): boolean {
 
 /** The answer for a blocked reservation, in one place: 503 UNAVAILABLE for our own state, 429 RATE_LIMIT for a real cap. `extra` is merged into the body (e.g. a route's usage object). */
 export function blockedResponse(reason: UsageBlockReason, message: string, extra: Record<string, unknown> = {}): NextResponse {
-  if (isOurFaultBlock(reason)) return NextResponse.json({ error: message, ...extra, code: 'UNAVAILABLE' }, { status: 503 });
-  return NextResponse.json({ error: message, ...extra, code: 'RATE_LIMIT' }, { status: 429 });
+  // Which cap, for the page to say it in the reader's language (lib/aiErrorText.ts). A header, so the body is unchanged.
+  const headers = { 'x-ai-reason': reason };
+  if (isOurFaultBlock(reason)) return NextResponse.json({ error: message, ...extra, code: 'UNAVAILABLE' }, { status: 503, headers });
+  return NextResponse.json({ error: message, ...extra, code: 'RATE_LIMIT' }, { status: 429, headers });
 }
 
 export type UsageIncrementResult =
