@@ -31,6 +31,7 @@ import { activatable } from '@/lib/activatable';
 import { PAGE_COIN_EVENT, currentPageCoin } from '@/lib/pageCoin';
 import { MARKET_DATA_NEEDED_EVENT } from '@/lib/marketDataNeeded';
 import AiDisclaimer from '@/components/AiDisclaimer';
+import { useFormDraft } from '@/lib/useFormDraft';
 import { accountRatio } from '@/lib/accountRatioVenue';
 
 // A 429 from /api/grok-chat can mean the caller's own daily cap OR the
@@ -279,9 +280,11 @@ export default function GrokChat() {
   useEffect(() => {
     const previous = historyOwnerRef.current;
     historyOwnerRef.current = user?.id;
-    if (previous && previous !== user?.id) { currentIdRef.current = genId(); setMsgs([]); setError(''); }
+    if (previous && previous !== user?.id) { currentIdRef.current = genId(); setMsgs([]); setError(''); setInput(''); }
     setConvos(loadHistory(user?.id));
   }, [user?.id]);
+  // 142az: an unsent question comes back after a reload. Declared after the account reset above, so the reset runs first.
+  useFormDraft('chat-question', user?.id, input, !input, kept => setInput(typed => typed || kept));
 
   /* ── Latest market-structure break for the selected coin ──
      Only runs while the panel is open: this is the one piece of chat context
@@ -386,7 +389,13 @@ export default function GrokChat() {
 
   /* ── Focus input when panel opens ── */
   useEffect(() => {
-    if (open && !histView) setTimeout(() => inputRef.current?.focus(), 200);
+    if (open && !histView) setTimeout(() => {
+      const el = inputRef.current;
+      if (!el) return;
+      // A question brought back from before shows at its full height, as it did while typed.
+      if (el.value) { el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 120) + 'px'; }
+      el.focus();
+    }, 200);
   }, [open, histView]);
 
   /* ── Send message ── */
