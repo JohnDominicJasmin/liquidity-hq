@@ -3258,6 +3258,7 @@
   "SETTINGS_SUB_MANAGE_ON_WHOP": "Manage or cancel on Whop",
   "SETTINGS_SUB_CANCEL_KEEPS_ACCESS": "Cancelling keeps your access until the end of the period you have paid for.",
   "SETTINGS_SUB_LOAD_FAILED": "Couldn't load your subscription.",
+  "TRIAL_ENDED_NOTICE": "Your Pro trial has ended. Your account is on the Free plan, so some features are locked again.",
   "AI_CAP_PRO_DAILY": "You've reached today's AI limit. It resets at midnight UTC.",
   "AI_CAP_PRO_MONTHLY": "You've reached this month's AI limit. It resets on the 1st.",
   "AI_CAP_FREE_DAILY": "You've reached today's free AI limit. Upgrade to Pro for more, or try again tomorrow.",
