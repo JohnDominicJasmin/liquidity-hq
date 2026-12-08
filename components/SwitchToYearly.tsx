@@ -3,6 +3,7 @@ import { lazy, Suspense, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAuth } from '@/components/AuthProvider';
 import { useLabels } from '@/lib/labels';
+import { formatPlanDate } from '@/lib/planDate';
 import { useDialogFocusTrap } from '@/lib/useDialogFocusTrap';
 import { getWhopCheckoutUrl, getWhopEmbed } from '@/lib/checkout';
 
@@ -13,7 +14,7 @@ const WhopCheckoutEmbed = lazy(() => import('@/components/WhopCheckoutEmbed'));
  * server itself once the yearly payment lands (lib/whopGrant.ts stopSupersededMemberships), and the year starts when the paid month ends. Renders nothing
  * when there is no yearly checkout on this host or the account has no email. */
 export default function SwitchToYearly({ untilDate }: { untilDate: string | null }) {
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<'confirm' | 'pay'>('confirm');
@@ -23,7 +24,7 @@ export default function SwitchToYearly({ untilDate }: { untilDate: string | null
   const embed = getWhopEmbed('annual');
   const email = user?.email ?? null;
   if (!embed || !email) return null;
-  const date = untilDate ? new Date(untilDate).toLocaleDateString() : null;
+  const date = untilDate ? formatPlanDate(untilDate, locale) : null;
   const hosted = getWhopCheckoutUrl('annual', email);
   const returnUrl = `${window.location.origin}/settings`;
 
