@@ -15,6 +15,7 @@
  */
 
 import { chromium, devices } from '@playwright/test';
+import { gotoRoute } from './goto-route.mjs';
 import { TERMINAL_ALLOWED, TERMINAL_ALLOWED_LIGHT } from '../lib/terminalTokens.ts';
 
 const arg = (name, dflt) => {
@@ -361,7 +362,7 @@ for (const vp of VIEWPORTS) {
       let rec = { route, viewport: vp, theme, design, error: null };
       badResponses = [];
       try {
-        await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 90000 });
+        await gotoRoute(page, url, { waitUntil: 'domcontentloaded', timeout: 90000 });
         /* Dashboard double-mounts during the design-mode transition; wait for a
            single visible root rather than a fixed delay. */
         await page.waitForFunction(() => {

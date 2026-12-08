@@ -29,6 +29,7 @@ import { callClaude, claudeConfigured } from '@/lib/aiProvider';
 import { extractReadInputs } from '@/lib/readSanity';
 import { getLabels } from '@/lib/labelsServer';
 import { bearerToken } from '@/lib/bearerToken';
+import { readJsonCapped, MAX_API_BODY_BYTES } from '@/lib/requestBody';
 
 // Keys / limits (limits: single source of truth in lib/limits.ts)
 const GROK_KEY = process.env.GROK_API_KEY ?? '';
@@ -174,7 +175,7 @@ export async function POST(req: NextRequest) {
   /* The flag read and the body parse are independent, so they run together; the flag is still answered first (a disabled feature is 503 whatever the body is). */
   const [featureOn, body] = await Promise.all([
     isFeatureEnabled('grok'),
-    req.json().catch(() => null) as Promise<Record<string, unknown> | null>,
+    readJsonCapped(req, MAX_API_BODY_BYTES).then(r => r.value as Record<string, unknown> | null, () => null),
   ]);
   if (!featureOn) {
     return NextResponse.json({ error: 'AI Arena is temporarily unavailable.', code: 'FEATURE_DISABLED' }, { status: 503 });

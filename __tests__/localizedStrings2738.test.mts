@@ -27,6 +27,7 @@ import { interpolate } from '../lib/labels.ts';
 import { LABEL_KEYS } from '../lib/labelKeys.ts';
 import { dictionaries, en as dEn, ko as dKo, zh as dZh, ru as dRu, ar as dAr } from '../lib/i18n/dictionaries.ts';
 import { stripSqlComments } from '../qa/sqlLabelRows.ts';
+import { eventName } from '../lib/eventName.ts';
 
 const stripTypeScriptTypes = (nodeModule as unknown as { stripTypeScriptTypes: (code: string) => string }).stripTypeScriptTypes;
 const read = (rel: string) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
@@ -414,11 +415,11 @@ ${cutBlock(s.provider, 'function countdown(')}`, 'countdown');
   const evLine = lineOf(s.briefing, "isPast ? t('ALERTS_AGO_MINUTES'").trim().replace(/^\{/, '').replace(/\}$/, '');
   const upI = s.provider.indexOf("tRef.current('NEWS_UPCOMING_ALERT'"); assert.ok(upI >= 0, 'CONTROL: the upcoming-alert call moved');
   const upX = s.provider.slice(upI, s.provider.indexOf(';', upI)); // RE-PINNED for #2831: the call is its own statement
-  const f1 = expr(brief, ['t', 'mins']); const f2 = expr(yenX, ['t', 'jpyMinutesAgo']); const f3 = expr(evLine, ['t', 'isPast', 'lh', 'hToHMt']); const f4 = expr(upX, ['tRef', 'e', 'countdown', 'h']);
+  const f1 = expr(brief, ['t', 'mins']); const f2 = expr(yenX, ['t', 'jpyMinutesAgo']); const f3 = expr(evLine, ['t', 'isPast', 'lh', 'hToHMt']); const f4 = expr(upX, ['tRef', 'e', 'countdown', 'h', 'eventName']); /* #2926: the alert draws the event name through eventName */
   return {
     tsAgo: load(cutBlock(s.briefing, 'function tsAgo('), 'tsAgo'), relTime: load(cutBlock(s.chat, 'function relTime('), 'relTime'), tickerAgo: load(cutBlock(s.ticker, 'function timeAgo('), 'timeAgo'),
     providerAgo: load(cutBlock(s.provider, 'function timeAgo('), 'timeAgo'), countdown, fmtAge: load(cutBlock(s.ms, 'function fmtAge('), 'fmtAge'), hToHM,
-    briefLabel: (t, mins) => f1(t, mins), yen: (t, m) => f2(t, m), eventRow: (t, p, lh) => f3(t, p, lh, hToHMt), upcoming: (t, e) => f4({ current: t }, e, countdown, e.h),
+    briefLabel: (t, mins) => f1(t, mins), yen: (t, m) => f2(t, m), eventRow: (t, p, lh) => f3(t, p, lh, hToHMt), upcoming: (t, e) => f4({ current: t }, e, countdown, e.h, eventName),
   };
 }
 /* label text per language: the new keys from the migration, the existing ALERTS_AGO_* / NEWS_TIME_* from the migrations that seeded them (ko, zh) and from the English defaults; ru has no repo row for those two families */

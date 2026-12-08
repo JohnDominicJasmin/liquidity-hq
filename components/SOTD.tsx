@@ -34,7 +34,7 @@ export default function SOTD() {
       <div className="sotd-label">
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
           <span className="sotd-static-badge" title={t('SOTD_STATIC_BADGE_TOOLTIP')}>
-            📖 {t('SOTD_BADGE_LABEL')}
+            {t('SOTD_BADGE_LABEL')}
           </span>
           <span suppressHydrationWarning className="sotd-num-inline">{t('SOTD_NUM_LABEL', { n: String(secret.n), total: String(SECRETS.length) })}</span>
         </span>
