@@ -5,7 +5,9 @@
  *   undo      PATCH /memberships/{id}          { cancel_at_period_end: false }
  * `cancel_at_period_end` is ALWAYS sent on cancel: leaving it out ends access immediately.
  *
- * The key is optional at runtime. Without WHOP_API_KEY nothing here is called and Settings keeps the link to Whop.
+ * The key is optional at runtime. Without WHOP_API_KEY nothing here is called and Settings keeps the link to Whop, EXCEPT in
+ * TEST MODE (below) on the test sites, where the flow runs with a stubbed answer.
+ *
  * The qa and staging links point at Whop's sandbox, so the API host follows the configured checkout link. */
 import { getWhopEmbed } from './checkout.ts';
 
@@ -16,6 +18,22 @@ type Env = Record<string, string | undefined>;
 
 export function whopApiKey(env: Env = process.env): string | null {
   return env.WHOP_API_KEY?.trim() || null;
+}
+
+const PROD_SUPABASE_REF = 'qdpwhnvmhqgzijuwopso';
+
+/** TEST MODE: no key AND a test site, so the screens and the database write can be tested without calling Whop.
+ *  It must never be on in production, where it would say "cancelled" to somebody who goes on being charged. So it needs the
+ *  environment to be EXACTLY 'dev' (unset or anything else is off) and the database not to be production's. */
+export function whopTestMode(env: Env = process.env): boolean {
+  return whopApiKey(env) === null
+    && env.NEXT_PUBLIC_APP_ENV === 'dev'
+    && !(env.NEXT_PUBLIC_SUPABASE_URL ?? '').includes(PROD_SUPABASE_REF);
+}
+
+/** Can this host offer the in-app cancel at all? */
+export function canCancelHere(env: Env = process.env): boolean {
+  return whopApiKey(env) !== null || whopTestMode(env);
 }
 
 export function whopApiBase(env: Env = process.env): string {
@@ -29,7 +47,13 @@ export type WhopCancelResult =
 
 export async function setWhopCancelAtPeriodEnd(membershipId: string, cancel: boolean, env: Env = process.env): Promise<WhopCancelResult> {
   const key = whopApiKey(env);
-  if (!key || !/^mem_[A-Za-z0-9]+$/.test(membershipId)) return { ok: false, ended: false, status: null };
+  if (!/^mem_[A-Za-z0-9]+$/.test(membershipId)) return { ok: false, ended: false, status: null };
+  if (whopTestMode(env)) {
+    // A membership id starting `mem_fail` plays a refusal, so the error screen can be seen.
+    console.warn(`[whop-cancel] TEST MODE: Whop was not called (cancel=${cancel})`);
+    return membershipId.startsWith('mem_fail') ? { ok: false, ended: false, status: 500 } : { ok: true };
+  }
+  if (!key) return { ok: false, ended: false, status: null };
   const url = `${whopApiBase(env)}/memberships/${membershipId}${cancel ? '/cancel' : ''}`;
   try {
     const res = await fetch(url, {

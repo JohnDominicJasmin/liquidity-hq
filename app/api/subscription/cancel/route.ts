@@ -7,7 +7,7 @@ import { rateLimit } from '@/lib/rateLimit';
 import { fetchAuthUser } from '@/lib/authUser';
 import { bearerToken } from '@/lib/bearerToken';
 import { membershipsForAccount, recordCancelState } from '@/lib/whopGrant';
-import { setWhopCancelAtPeriodEnd, whopApiKey } from '@/lib/whopCancel';
+import { canCancelHere, setWhopCancelAtPeriodEnd, whopTestMode } from '@/lib/whopCancel';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,7 +28,7 @@ export async function POST(req: NextRequest) {
 
     const body = (await req.json().catch(() => null)) as { resume?: unknown } | null;
     const cancel = body?.resume !== true;
-    if (!whopApiKey()) return NextResponse.json({ error: 'not_available' }, { status: 409 });
+    if (!canCancelHere()) return NextResponse.json({ error: 'not_available' }, { status: 409 });
 
     const db = getSupabaseAdmin();
     const { data: row, error } = await db.from(T.user_subscriptions)
@@ -58,7 +58,7 @@ export async function POST(req: NextRequest) {
       if (!wrote) console.error(`[subscription/cancel] state not recorded: membership=${m.membershipId}`);
     }
 
-    return NextResponse.json({ cancelAtPeriodEnd: cancel, currentPeriodEnd: (row?.current_period_end as string | null) ?? null });
+    return NextResponse.json({ cancelAtPeriodEnd: cancel, currentPeriodEnd: (row?.current_period_end as string | null) ?? null, testMode: whopTestMode() });
   } catch (e) {
     return apiError('subscription/cancel', e);
   }

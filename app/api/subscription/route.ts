@@ -3,7 +3,7 @@ import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
 import { planKindOfRow } from '@/lib/paidPeriod';
 import { membershipStateForAccount } from '@/lib/whopGrant';
-import { whopApiKey } from '@/lib/whopCancel';
+import { canCancelHere, whopTestMode } from '@/lib/whopCancel';
 import { getUserCompat } from '@/lib/authUser';
 import { bearerToken } from '@/lib/bearerToken';
 
@@ -46,8 +46,8 @@ export async function GET(req: NextRequest) {
     const lsStatus = (data?.ls_status as string) ?? null;
     const currentPeriodEnd = (data?.current_period_end as string) ?? null;
     const hasSubscription = Boolean(data?.ls_subscription_id);
-    /* In-app cancel (Whop): only with the API key on this host and a membership linked to this account; set below. Without them the
-       panel keeps the link to Whop. `canResume` is the undo of a pending cancellation. */
+    /* In-app cancel (Whop): only where this host can (the API key, or test mode on a test site) and a membership is linked to this
+       account; set below. Otherwise the panel keeps the link to Whop. `canResume` is the undo of a pending cancellation. */
     let canCancel = false;
     let canResume = false;
 
@@ -69,7 +69,7 @@ export async function GET(req: NextRequest) {
         const state = await membershipStateForAccount(db, userId);
         cancelAtPeriodEnd = state?.cancelAtPeriodEnd === true;
         canceledAt = state?.canceledAt ?? null;
-        const linked = state !== null && whopApiKey() !== null;
+        const linked = state !== null && canCancelHere();
         canCancel = linked && !cancelAtPeriodEnd;
         canResume = linked && cancelAtPeriodEnd;
       } catch (e) {
@@ -77,7 +77,7 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    return NextResponse.json({ role, lsStatus, currentPeriodEnd, hasSubscription, canCancel, canResume, provider, cancelAtPeriodEnd, canceledAt });
+    return NextResponse.json({ role, lsStatus, currentPeriodEnd, hasSubscription, canCancel, canResume, provider, cancelAtPeriodEnd, canceledAt, testMode: whopTestMode() });
   } catch (e) {
     console.error('[subscription] GET exception:', e instanceof Error ? e.message : String(e));
     return NextResponse.json({ error: 'Failed to load' }, { status: 503 });

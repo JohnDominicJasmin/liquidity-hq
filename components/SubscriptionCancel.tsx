@@ -7,9 +7,14 @@ import { getAuthToken } from '@/lib/supabase';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { WHOP_MANAGE_URL } from '@/lib/checkout';
 
+/** Test sites only, never production (lib/whopCancel.ts), so it is not a translated label. */
+const TEST_MODE_NOTE = 'Test mode: Whop is not called.';
+
 /* Settings > Subscription for a Whop subscriber this host can cancel for: cancel here, with a confirm step, and undo.
  * The dialog's safe choice comes first in the page, so it takes focus; Escape and the backdrop keep the subscription. */
-export default function SubscriptionCancel({ cancelled, untilDate, onChanged }: {
+export default function SubscriptionCancel({ cancelled, untilDate, testMode, onChanged }: {
+  /** A test site without a Whop key: the server answers without calling Whop, and the screen says so. */
+  testMode: boolean;
   cancelled: boolean;
   untilDate: string | null;
   onChanged: (cancelAtPeriodEnd: boolean) => void;
@@ -49,6 +54,7 @@ export default function SubscriptionCancel({ cancelled, untilDate, onChanged }: 
           ? (date ? t('SETTINGS_SUB_DONE', { date }) : t('SETTINGS_SUB_CANCELLED_NO_DATE'))
           : t('SETTINGS_SUB_ACTIVE')}
       </div>
+      {testMode && <div className="st-desc" style={{ marginTop: 4, marginBottom: 0 }}>{TEST_MODE_NOTE}</div>}
       {!cancelled && date && <div className="st-desc" style={{ marginTop: 4 }}>{t('SETTINGS_SUB_RENEWS_ON', { date })}</div>}
 
       {cancelled ? (

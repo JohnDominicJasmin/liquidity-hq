@@ -222,7 +222,7 @@ export default function SettingsPage() {
 
   // ── Subscription / cancel-a-plan (#1396) ──
   // `provider` and `cancelAtPeriodEnd` are #1630 Step 1: which processor the row is on, and whether it is set to stop renewing.
-  type SubState = { role: string; lsStatus: string | null; currentPeriodEnd: string | null; hasSubscription: boolean; canCancel: boolean; provider?: string | null; cancelAtPeriodEnd?: boolean; canResume?: boolean };
+  type SubState = { role: string; lsStatus: string | null; currentPeriodEnd: string | null; hasSubscription: boolean; canCancel: boolean; provider?: string | null; cancelAtPeriodEnd?: boolean; canResume?: boolean; testMode?: boolean };
   const [sub, setSub] = useState<SubState | null>(null);
 
   useEffect(() => {
@@ -580,6 +580,7 @@ export default function SettingsPage() {
               <SubscriptionCancel
                 cancelled={subView.kind === 'cancelled'}
                 untilDate={subView.untilDate}
+                testMode={sub.testMode === true}
                 onChanged={(off) => setSub((s) => (s ? { ...s, cancelAtPeriodEnd: off, canCancel: !off, canResume: off } : s))}
               />
             ) : subView.kind === 'cancelled' ? (
