@@ -56,6 +56,12 @@ export function saveLocalLocale(l: Locale) {
   saveLocaleCookie(l);
 }
 
+/** Takes the language only when the visitor has never chosen one: a stored choice, English included, is never replaced. */
+export function saveLocaleIfNoneChosen(l: Locale) {
+  try { if (localStorage.getItem(LS_KEY) !== null) return; } catch { return; }
+  saveLocalLocale(l);
+}
+
 /* THE SAME CHOICE, READABLE BY THE SERVER (#1263, "d2"). localStorage never reaches the server, so a page that wants to render the visitor's language on the first paint (app/(main)/arena/layout.tsx)
    reads this cookie instead. A layout hint only: it decides which label table the first paint uses, nothing about access. English clears it. */
 export const LOCALE_COOKIE = 'lhq_lang';

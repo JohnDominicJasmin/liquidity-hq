@@ -54,12 +54,14 @@ function Step1Visual() {
   ] as const;
   return (
     <div style={{ display: 'flex', gap: 8, width: '100%' }}>
+      {/* NO CARD LEAVES THE TOUR CARD (#1185): a flex item is otherwise never narrower than its longest word, and the Russian ones pushed
+           the third card off a phone screen. Equal shares, and a long word hyphenates or breaks inside its card. */}
       {cards.map(c => (
         <div key={c.id} style={{
-          flex: 1, background: BG2, border: `1px solid ${BDR}`,
+          flex: '1 1 0', minWidth: 0, overflowWrap: 'anywhere', hyphens: 'auto', background: BG2, border: `1px solid ${BDR}`,
           borderRadius: 10, padding: '14px 10px', textAlign: 'center',
         }}>
-          <div style={{ fontSize: 'var(--fs-micro)', color: TXT3, fontFamily: MONO, letterSpacing: '.1em', textTransform: 'uppercase', marginBottom: 6 }}>
+          <div style={{ fontSize: 'var(--fs-micro)', color: TXT3, fontFamily: MONO, marginBottom: 6 }}>
             {t(c.labelKey)}
           </div>
           <div style={{ fontSize: 'var(--fs-data)', fontWeight: 800, color: c.color, fontFamily: MONO, letterSpacing: '-.02em' }}>
@@ -146,7 +148,7 @@ function Step5Visual() {
     <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 7 }}>
       {/* Chart */}
       <div style={{ position: 'relative', background: BG0, border: `1px solid ${BDR}`, borderRadius: 10, padding: '8px 8px 4px' }}>
-        {/* Everything in this visual is fixed (BTC, 87, LONG_SQ, the alert)
+        {/* Everything in this visual is fixed (BTC, 87, the setup, the alert)
             and it sits beside copy saying the scanner is live, so it is marked
             as an illustration. Overlaid on the chart's empty top-left corner -
             the candles and EMA lines start well below it there - so it adds no
@@ -156,7 +158,7 @@ function Step5Visual() {
         </span>
         {/* Chart header */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 5 }}>
-          <span style={{ fontSize: 'var(--fs-caption)', color: TXT3, fontFamily: MONO, letterSpacing: '.08em' }}>BTCUSDT · 4H</span>
+          <span style={{ fontSize: 'var(--fs-caption)', color: TXT3, fontFamily: MONO }}>BTCUSDT · 4H</span>
           <div style={{ display: 'flex', gap: 10 }}>
             {([['EMA9', ACCENT], ['EMA20', ORANGE], ['EMA50', TXT3]] as const).map(([l, c]) => (
               <span key={l} style={{ fontSize: 'var(--fs-caption)', color: c, fontFamily: MONO }}>─ {l}</span>
@@ -164,7 +166,7 @@ function Step5Visual() {
           </div>
         </div>
 
-        <svg width="100%" viewBox="0 0 264 96" style={{ display: 'block', overflow: 'visible' }}>
+        <svg aria-hidden="true" width="100%" viewBox="0 0 264 96" style={{ display: 'block', overflow: 'visible' }}>
           {/* Subtle grid */}
           {[22, 44, 66].map(y => (
             <line key={y} x1="0" y1={y} x2="264" y2={y} stroke={GRID} strokeWidth="0.5" />
@@ -234,9 +236,10 @@ function Step5Visual() {
           <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 800, color: TXT1, fontFamily: MONO }}>BTC</span>
           <span style={{
             fontSize: 'var(--fs-caption)', padding: '2px 7px', borderRadius: 100,
-            background: withAlpha(GREEN, '18'), color: GREEN, fontFamily: MONO, fontWeight: 700, letterSpacing: '.05em',
-          }}>LONG_SQ</span>
-          {(['EMA ×', 'VOL 2.1×', 'FR+'] as const).map(chip => (
+            background: withAlpha(GREEN, '18'), color: GREEN, fontFamily: MONO, fontWeight: 700,
+          }}>{t('SETUP_WORD_SQUEEZE')}</span>
+          {/* The setup and the funding chip read in the app's own words (#1185), not internal codes. */}
+          {['EMA ×', 'VOL 2.1×', t('SPOTLIGHT_TOUR_CHIP_SHORTS_PAYING')].map(chip => (
             <span key={chip} style={{
               fontSize: 'var(--fs-caption)', padding: '2px 6px', borderRadius: 4, fontFamily: MONO, fontWeight: 600,
               background: withAlpha(ACCENT, '12'), color: ACCENT, border: `1px solid ${withAlpha(ACCENT, '22')}`,
@@ -382,7 +385,6 @@ export default function SpotlightTour({ onDone }: { onDone: () => void }) {
             height: '100%',
             width: `${((step + 1) / STEPS.length) * 100}%`,
             background: ACCENT,
-            transition: 'width 0.4s cubic-bezier(0.16,1,0.3,1)',
           }} />
         </div>
 
@@ -391,7 +393,7 @@ export default function SpotlightTour({ onDone }: { onDone: () => void }) {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}>
             <span style={{
               fontSize: 'var(--fs-caption)', fontWeight: 700, fontFamily: MONO,
-              letterSpacing: '.14em', color: ACCENT,
+              color: ACCENT,
             }}>
               {t(current.tagKey)}
             </span>
@@ -479,7 +481,6 @@ export default function SpotlightTour({ onDone }: { onDone: () => void }) {
                   padding: '10px 16px', borderRadius: 8, cursor: 'pointer',
                   background: 'transparent', border: `1px solid ${BDR}`,
                   color: TXT3, fontSize: 'var(--fs-caption)', fontWeight: 700, fontFamily: MONO,
-                  letterSpacing: '.04em',
                 }}
               >
                 {t('SPOTLIGHT_TOUR_BACK_BTN')}
@@ -491,7 +492,6 @@ export default function SpotlightTour({ onDone }: { onDone: () => void }) {
                 padding: '10px 22px', borderRadius: 8, cursor: 'pointer',
                 background: ACCENT, border: 'none',
                 color: '#fff', fontSize: 'var(--fs-caption)', fontWeight: 700, fontFamily: MONO,
-                letterSpacing: '.05em',
                 boxShadow: `0 4px 20px ${withAlpha(ACCENT, '40')}`,
               }}
             >

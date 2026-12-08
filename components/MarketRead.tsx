@@ -88,7 +88,7 @@ export default function MarketRead() {
       <div className="mr-top">
         <div className="mr-lead">
           <div suppressHydrationWarning className="mr-verdict">{trText(t, read.verdict)}</div>
-          <p suppressHydrationWarning className="mr-sub">{trText(t, read.sub)}{showingLast && last && <span data-testid="mr-age">{' · '}{ageLabel(now - last.at, t)}</span>}</p>
+          <p suppressHydrationWarning className="mr-sub">{trText(t, read.sub)}{showingLast && last && <span data-testid="mr-age">{', '}{ageLabel(now - last.at, t)}</span>}</p>
         </div>
         <div className="mr-score-block">
           <div className="mr-score-label">{t('MARKET_READ_CONDITIONS_LABEL')}</div>

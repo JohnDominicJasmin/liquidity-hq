@@ -1,4 +1,5 @@
 'use client';
+import { useUserDraft } from '@/lib/userDraft';
 import { useState, useEffect, useMemo, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { COINS, CoinId } from '@/lib/marketStore';
@@ -221,7 +222,7 @@ function ShadowAccountResult({ text }: { text: string }) {
             borderRadius: 'var(--radius-card)', padding: '12px 14px',
           }}>
             <div style={{
-              fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase',
+              fontSize: 'var(--fs-micro)', fontWeight: 700,
               color: color ?? 'var(--txt3)', marginBottom: 8,
             }}>
               {t(labelKey)}
@@ -268,7 +269,7 @@ function BiasResult({ text }: { text: string }) {
         if (!content) return null;
         return (
           <div key={key} style={{ background: 'var(--bg1)', border: '0.5px solid var(--bdr)', borderRadius: 'var(--radius-card)', padding: '12px 14px' }}>
-            <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: color ?? 'var(--txt3)', marginBottom: 8 }}>
+            <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: color ?? 'var(--txt3)', marginBottom: 8 }}>
               {t(labelKey)}
             </div>
             <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>
@@ -411,7 +412,8 @@ function Inner() {
   const [tpPrice,   setTpPrice]   = useState(sp.get('tp') || '');
   const [posUSD,    setPosUSD]    = useState('');
   const [leverage,  setLeverage]  = useState(8);
-  const [notes,     setNotes]     = useState('');
+  const notesDraft = useUserDraft('journal-note', user?.id);
+  const notes = notesDraft.value;
 
   /* Auto risk_usd if coming from Position Sizer */
   const autoRiskUSD = useMemo(() => {
@@ -742,7 +744,7 @@ function Inner() {
       setSaveFailed(false);
       track.journalSaved('OPEN');
       await loadTrades();
-      setEntry(''); setStopLoss(''); setTpPrice(''); setPosUSD(''); setLeverage(8); setNotes('');
+      setEntry(''); setStopLoss(''); setTpPrice(''); setPosUSD(''); setLeverage(8); notesDraft.clear();
       setTab('history');
       router.replace('/journal');
     }
@@ -1095,7 +1097,7 @@ function Inner() {
               maxLength={TEXT_LIMITS.tradeNotes}
               placeholder={t('TRADE_JOURNAL_LOG_NOTES_PLACEHOLDER')}
               value={notes}
-              onChange={e => setNotes(e.target.value)}
+              onChange={e => notesDraft.type(e.target.value)}
             />
           </div>
 
@@ -1230,7 +1232,7 @@ function Inner() {
                   <span className={`tj-result-badge tj-rb-${trade.result.toLowerCase()}`}>{trade.result}</span>
                   {trade.id && violatingTradeIds.has(trade.id) && (
                     <span title={t('TRADE_JOURNAL_HISTORY_RULE_VIOLATION_TITLE')} style={{
-                      fontSize: 'var(--fs-caption)', fontWeight: 700, letterSpacing: '0.05em',
+                      fontSize: 'var(--fs-caption)', fontWeight: 700,
                       background: 'rgba(248,113,113,0.12)', color: 'var(--red)',
                       border: '0.5px solid rgba(248,113,113,0.3)',
                       borderRadius: 4, padding: '2px 5px',
@@ -1470,7 +1472,7 @@ function Inner() {
 
           {/* Quick-add presets */}
           <div style={{ marginBottom: 16 }}>
-            <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--txt3)', marginBottom: 8 }}>{t('TRADE_JOURNAL_RULES_QUICK_ADD_LABEL')}</div>
+            <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 8 }}>{t('TRADE_JOURNAL_RULES_QUICK_ADD_LABEL')}</div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
               {RULE_PRESETS.map(p => {
                 const exists = rules.some(r => r.name === p.name);
@@ -1497,7 +1499,7 @@ function Inner() {
           {/* Active rules list */}
           {rules.length > 0 && (
             <div style={{ marginBottom: 16 }}>
-              <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--txt3)', marginBottom: 8 }}>
+              <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 8 }}>
                 {t('TRADE_JOURNAL_RULES_ACTIVE_RULES_LABEL', { enabled: rules.filter(r => r.enabled).length, total: rules.length })}
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -1519,7 +1521,6 @@ function Inner() {
                       <span style={{
                         position: 'absolute', top: 2, left: r.enabled ? 14 : 2,
                         width: 12, height: 12, borderRadius: '50%', background: '#fff',
-                        transition: 'left 0.15s',
                       }} />
                     </button>
                     <div style={{ flex: 1, minWidth: 0 }}>
@@ -1558,7 +1559,7 @@ function Inner() {
               background: 'var(--bg1)', border: '0.5px solid var(--bdr)',
               borderRadius: 8, padding: '12px 14px',
             }}>
-              <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--txt3)', marginBottom: 10 }}>{t('TRADE_JOURNAL_RULES_FORM_TITLE')}</div>
+              <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 10 }}>{t('TRADE_JOURNAL_RULES_FORM_TITLE')}</div>
 
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
                 {/* Field.
@@ -1845,7 +1846,7 @@ function Inner() {
           {/* New thesis form */}
           {showThesisForm && (
             <div style={{ background: 'var(--bg1)', border: '0.5px solid var(--bdr)', borderRadius: 'var(--radius-card)', padding: '14px', marginBottom: 16, marginTop: 12 }}>
-              <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 12 }}>{t('TRADE_JOURNAL_THESIS_FORM_TITLE')}</div>
+              <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 12 }}>{t('TRADE_JOURNAL_THESIS_FORM_TITLE')}</div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
                 <input
                   value={thesisFormSymbol}
@@ -1879,7 +1880,7 @@ function Inner() {
                 rows={3}
                 style={{ width: '100%', boxSizing: 'border-box', padding: '8px 10px', borderRadius: 6, border: '0.5px solid var(--bdr)', background: 'var(--bg2)', color: 'var(--txt)', fontSize: 'var(--fs-caption)', resize: 'vertical', marginBottom: 10 }}
               />
-              <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 6 }}>
+              <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 6 }}>
                 {t('TRADE_JOURNAL_THESIS_ASSUMPTIONS_LABEL')}
               </div>
               {thesisFormAssumptions.map((a, i) => (
@@ -1976,7 +1977,7 @@ function Inner() {
                   {/* Grok feedback */}
                   {thesis.lastFeedback && (
                     <div style={{ borderTop: '0.5px solid var(--bdr)', paddingTop: 10, marginBottom: 10 }}>
-                      <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 8 }}>
+                      <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', marginBottom: 8 }}>
                         {t('TRADE_JOURNAL_THESIS_LAST_CHECKED_LABEL', { date: thesis.lastScoreDate ?? '' })}
                       </div>
                       {THESIS_CHECK_SECTIONS.map(({ key, labelKey, color }) => {
@@ -1984,7 +1985,7 @@ function Inner() {
                         if (!content) return null;
                         return (
                           <div key={key} style={{ marginBottom: 8 }}>
-                            <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: color ?? 'var(--txt3)', marginBottom: 3 }}>{t(labelKey)}</div>
+                            <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: color ?? 'var(--txt3)', marginBottom: 3 }}>{t(labelKey)}</div>
                             <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', lineHeight: 1.55, whiteSpace: 'pre-wrap' }}>{content}</div>
                           </div>
                         );
@@ -2055,7 +2056,7 @@ function Inner() {
                   display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
                 }}>
                   <div>
-                    <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--txt3)', marginBottom: 2 }}>{t('TRADE_JOURNAL_STATS_RULE_COMPLIANCE_LABEL')}</div>
+                    <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 2 }}>{t('TRADE_JOURNAL_STATS_RULE_COMPLIANCE_LABEL')}</div>
                     <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('TRADE_JOURNAL_STATS_RULE_COMPLIANCE_DESC', { clean: complianceScore.clean, total: complianceScore.total })}</div>
                   </div>
                   <div style={{
@@ -2134,7 +2135,7 @@ function Inner() {
                         {lastV >= 0 ? '+' : ''}{lastV.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </span>
                     </div>
-                    <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 60, display: 'block' }}>
+                    <svg role="img" aria-label={t('TRADE_JOURNAL_STATS_EQUITY_CURVE_LABEL')} viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 60, display: 'block' }}>
                       {/* Zero baseline */}
                       <line x1={PAD} y1={zeroY} x2={W - PAD} y2={zeroY} stroke="rgba(255,255,255,0.08)" strokeWidth="1" />
                       {/* Curve fill */}

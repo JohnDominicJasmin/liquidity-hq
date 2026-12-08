@@ -47,7 +47,7 @@ export function UsageInline() {
   return (
     <span className="usage-inline" data-testid="usage-inline" style={{ marginLeft: 'auto', alignSelf: 'center', flex: '1 1 0', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', textAlign: 'right', fontSize: 'var(--fs-caption)', color: 'var(--txt3)', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
       <span style={{ color: color(usage.quick_used, usage.quick_limit) }}>{t('USAGE_METER_QUICK_LABEL')} {usage.quick_used}/{usage.quick_limit}</span>
-      {' · '}
+      {', '}
       <span style={{ color: color(usage.deep_used, usage.deep_limit) }}>{t('USAGE_METER_DEEP_LABEL')} {usage.deep_used}/{usage.deep_limit}</span>
       {resetTime != null && <> · {t('USAGE_METER_RESET_FACT', { time: resetTime })}</>}
     </span>

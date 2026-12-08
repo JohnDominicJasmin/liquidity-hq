@@ -453,8 +453,8 @@ export default function SettingsPage() {
             {LOCKED.map(name => (
               <div key={name} style={{
                 padding: '9px 0', borderBottom: '0.5px solid var(--bdr)',
-                fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: '.08em',
-                textTransform: 'uppercase', color: 'var(--txt2)',
+                fontSize: 'var(--fs-micro)', fontWeight: 700,
+                color: 'var(--txt2)',
               }}>
                 {name}
               </div>
@@ -776,7 +776,7 @@ export default function SettingsPage() {
               background: testResult === 'sent' ? 'rgba(74,222,128,0.1)' : testResult === 'error' ? 'rgba(248,113,113,0.1)' : 'rgba(26,122,255,0.08)',
               border: `0.5px solid ${testResult === 'sent' ? 'rgba(74,222,128,0.3)' : testResult === 'error' ? 'rgba(248,113,113,0.3)' : 'var(--bdr)'}`,
               color: testResult === 'sent' ? 'var(--green)' : testResult === 'error' ? 'var(--red)' : 'var(--txt2)',
-              fontSize: 'var(--fs-caption)', fontWeight: 600, cursor: 'pointer', transition: 'all 0.2s',
+              fontSize: 'var(--fs-caption)', fontWeight: 600, cursor: 'pointer', transition: 'background-color 0.2s, border-color 0.2s, color 0.2s, opacity 0.2s, transform 0.2s',
             }}
           >
             {testResult === 'sent' ? t('SETTINGS_TEST_PUSH_SENT') : testResult === 'error' ? t('SETTINGS_TEST_PUSH_FAILED') : t('SETTINGS_TEST_PUSH_BUTTON')}

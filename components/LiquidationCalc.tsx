@@ -153,7 +153,7 @@ export default function LiquidationCalc({ coin }: { coin: CoinId | '' }) {
             </div>
             <div className="ps-result">
               <div className="ps-rlbl">{t('CALC_LIQ_RESULT_DISTANCE')}</div>
-              <div className="ps-rval">{fmtUSD(result.distUSD)} · {result.distPct.toFixed(2)}%</div>
+              <div className="ps-rval">{fmtUSD(result.distUSD)}, {result.distPct.toFixed(2)}%</div>
             </div>
             <div className="ps-result">
               <div className="ps-rlbl"><Tip text={t('CALC_LIQ_NOTIONAL_TIP')}>{t('CALC_LIQ_NOTIONAL_LABEL')}</Tip></div>

@@ -147,11 +147,11 @@ export default function RiskRewardCalc({ coin }: { coin: CoinId | '' }) {
             )}
             <div className="ps-result">
               <div className="ps-rlbl">{t('CALC_RR_RESULT_SL_DISTANCE')}</div>
-              <div className="ps-rval">{fmtUSD(result.slDist)} · {result.slPct.toFixed(2)}%</div>
+              <div className="ps-rval">{fmtUSD(result.slDist)}, {result.slPct.toFixed(2)}%</div>
             </div>
             <div className="ps-result">
               <div className="ps-rlbl">{t('CALC_RR_RESULT_TP_DISTANCE')}</div>
-              <div className="ps-rval">{fmtUSD(result.tpDist)} · {result.tpPct.toFixed(2)}%</div>
+              <div className="ps-rval">{fmtUSD(result.tpDist)}, {result.tpPct.toFixed(2)}%</div>
             </div>
           </div>
           {result.tpOnWrongSide ? (

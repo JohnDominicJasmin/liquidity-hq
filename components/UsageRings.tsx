@@ -23,7 +23,7 @@ export default function UsageRings({ usage }: { usage: GrokUsageInfo }) {
   const rings = RINGS.filter(r => (usage[r.limit] ?? 0) > 0);
   return (
     <div>
-      <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: 12, fontWeight: 500 }}>
+      <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', marginBottom: 12, fontWeight: 500 }}>
         {t('USAGE_RINGS_HEADER')}
       </div>
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
@@ -37,7 +37,7 @@ export default function UsageRings({ usage }: { usage: GrokUsageInfo }) {
           return (
             <div key={id} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
               <div style={{ position: 'relative', width: 56, height: 56 }}>
-                <svg width="56" height="56" viewBox="0 0 56 56" style={{ display: 'block' }}>
+                <svg aria-hidden="true" width="56" height="56" viewBox="0 0 56 56" style={{ display: 'block' }}>
                   <circle cx="28" cy="28" r={R} fill="none" stroke="var(--ring-track)" strokeWidth="4" />
                   <circle
                     cx="28" cy="28" r={R} fill="none"
@@ -59,7 +59,7 @@ export default function UsageRings({ usage }: { usage: GrokUsageInfo }) {
                 </div>
               </div>
               <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', textAlign: 'center' }}>
-                <div style={{ letterSpacing: '0.05em', textTransform: 'uppercase', fontWeight: 600 }}>{t(labelKey)}</div>
+                <div style={{ fontWeight: 600 }}>{t(labelKey)}</div>
               </div>
             </div>
           );

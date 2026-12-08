@@ -229,7 +229,7 @@ export default function PositionSizer({ coin }: { coin: CoinId | '' }) {
             </div>
             <div className="ps-result">
               <div className="ps-rlbl">{t('CALC_SIZER_RESULT_STOP_DISTANCE')}</div>
-              <div className="ps-rval">{fmtUSD(result.stopDist)} · {result.stopPct.toFixed(2)}%</div>
+              <div className="ps-rval">{fmtUSD(result.stopDist)}, {result.stopPct.toFixed(2)}%</div>
             </div>
             {result.rrRatio != null && (
               <div className={`ps-result${result.rrRatio >= 2 ? ' ps-result-good' : result.rrRatio < 1.5 ? ' ps-result-danger' : ''}`}>

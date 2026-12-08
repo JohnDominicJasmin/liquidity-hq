@@ -338,7 +338,7 @@ export default function BacktestPage() {
 
       {!result && !srResult && !smcResult && !ulResult && !running && !srRunning && !smcRunning && !ulRunning && (
         <div style={{ border: '0.5px solid var(--bdr)', borderRadius: 10, padding: '16px 18px', marginBottom: 20 }}>
-          <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 12 }}>
+          <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 12 }}>
             {t('BACKTEST_TOOLS_INTRO')}
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10 }}>
@@ -579,7 +579,7 @@ export default function BacktestPage() {
                   borderRadius: 'var(--radius-card)', padding: '12px 14px',
                 }}>
                   <div style={{
-                    fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase',
+                    fontSize: 'var(--fs-micro)', fontWeight: 700,
                     color: color ?? 'var(--txt3)', marginBottom: 8,
                   }}>
                     {t(labelKey)}
@@ -735,7 +735,7 @@ export default function BacktestPage() {
                 borderRadius: 'var(--radius-card)', padding: '12px 14px',
               }}>
                 <div style={{
-                  fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase',
+                  fontSize: 'var(--fs-micro)', fontWeight: 700,
                   color: color ?? 'var(--txt3)', marginBottom: 8,
                 }}>
                   {t(labelKey)}
@@ -812,7 +812,7 @@ export default function BacktestPage() {
                 borderRadius: 'var(--radius-card)', padding: '12px 14px',
               }}>
                 <div style={{
-                  fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase',
+                  fontSize: 'var(--fs-micro)', fontWeight: 700,
                   color: color ?? 'var(--txt3)', marginBottom: 8,
                 }}>
                   {t(labelKey)}

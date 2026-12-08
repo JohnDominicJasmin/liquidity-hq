@@ -35,7 +35,7 @@ function FngGauge({ value }: { value: number | null }) {
   const arcEnd   = { x: cx + r, y: cy };
 
   return (
-    <svg width={168} height={92} viewBox="0 0 200 108" style={{ flexShrink: 0 }}>
+    <svg role={value != null ? 'img' : undefined} aria-label={value != null ? String(value) : undefined} aria-hidden={value == null ? true : undefined} width={168} height={92} viewBox="0 0 200 108" style={{ flexShrink: 0 }}>
       <defs>
         <linearGradient id="fngGaugeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
           <stop offset="0%"   stopColor="var(--red)" />
@@ -154,7 +154,7 @@ export default function MarketConditionsWidget() {
       </div>
 
       {/* Fear & Greed */}
-      <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: '.06em', textTransform: 'uppercase', color: 'var(--txt3)', marginBottom: 4 }}>
+      <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 4 }}>
         {t('MARKET_CONDITIONS_WIDGET_FNG_LABEL')}
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
@@ -181,11 +181,11 @@ export default function MarketConditionsWidget() {
       {/* Crypto RSI */}
       <div style={{ marginTop: 12, paddingTop: 10, borderTop: '0.5px solid var(--bdr)' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 5 }}>
-          <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: '.06em', textTransform: 'uppercase', color: 'var(--txt3)' }}>
+          <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)' }}>
             {t('MARKET_CONDITIONS_WIDGET_RSI_LABEL')}
           </span>
           <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: rsiCol }}>
-            {rsi != null ? rsi.toFixed(1) : '-'} {rsi != null && `· ${rsiLabel}`}
+            {rsi != null ? rsi.toFixed(1) : '-'}{rsi != null && `, ${rsiLabel}`}
           </span>
         </div>
         <div className="mcw-rsi-track" style={{ height: 5, background: 'var(--bg3)', position: 'relative', overflow: 'hidden' }}>
@@ -199,7 +199,7 @@ export default function MarketConditionsWidget() {
           is the owner-approved STATE_UNAVAILABLE rather than copy invented here. */}
       {/* THE WHOLE BLOCK IS LEFT OUT WHEN THE SPLIT CANNOT BE HAD (QA signed-out matrix, owner's zero-failure-text rule: it printed its label over "Unavailable"). */}
       <div style={longShort === 'unavailable' ? { display: 'none' } : { marginTop: 12, paddingTop: 10, borderTop: '0.5px solid var(--bdr)' }}>
-        <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: '.06em', textTransform: 'uppercase', color: 'var(--txt3)', marginBottom: 5 }}>
+        <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 5 }}>
           {t('MARKET_CONDITIONS_WIDGET_LONG_SHORT_LABEL')}
         </div>
         {longShort === 'unavailable' ? null : longShort ? (() => {

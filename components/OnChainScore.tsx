@@ -50,7 +50,7 @@ function ScoreBar({ value, label, weight }: { value: number; label: string; weig
   return (
     <div style={{ marginBottom: 10 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 4 }}>
-        <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 600, color: 'var(--txt)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+        <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 600, color: 'var(--txt)' }}>
           {label}
         </span>
         <span style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
@@ -59,7 +59,7 @@ function ScoreBar({ value, label, weight }: { value: number; label: string; weig
         </span>
       </div>
       <div style={{ height: 4, background: 'rgba(255,255,255,0.07)', borderRadius: 2, overflow: 'hidden' }}>
-        <div style={{ height: '100%', width: `${value}%`, background: col, borderRadius: 2, transition: 'width 0.6s ease' }} />
+        <div style={{ height: '100%', width: `${value}%`, background: col, borderRadius: 2 }} />
       </div>
     </div>
   );
@@ -253,7 +253,7 @@ export default function OnChainScore() {
               }}>
                 {data.composite_score}
               </div>
-              <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 2, letterSpacing: '0.06em' }}>/ 100</div>
+              <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 2 }}>/ 100</div>
             </div>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{
@@ -261,7 +261,6 @@ export default function OnChainScore() {
                 fontWeight: 800,
                 color: verdictCol,
                 marginBottom: 4,
-                letterSpacing: '0.04em',
               }}>
                 {data.verdict}
               </div>

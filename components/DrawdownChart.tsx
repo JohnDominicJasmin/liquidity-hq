@@ -145,7 +145,7 @@ export default function DrawdownChart() {
         padding: '12px 14px 10px', borderBottom: '0.5px solid var(--bdr)',
         display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap',
       }}>
-        <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', letterSpacing: '.07em', textTransform: 'uppercase', flex: 1 }}>
+        <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', flex: 1 }}>
           <Tip text={t('DRAWDOWN_CHART_TOOLTIP')}>{t('DRAWDOWN_CHART_TITLE')}</Tip>
         </span>
         {nearAth > 0 && (
@@ -217,7 +217,6 @@ export default function DrawdownChart() {
                     height: '100%', borderRadius: 99,
                     width: barPct + '%',
                     background: col,
-                    transition: 'width .5s ease',
                   }} />
                 </div>
               </div>

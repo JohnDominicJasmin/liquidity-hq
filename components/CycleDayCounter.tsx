@@ -53,12 +53,12 @@ export default function CycleDayCounter() {
             width: 7, height: 7, borderRadius: '50%', background: dotColor,
             boxShadow: `0 0 6px ${withAlpha(dotColor, '88')}`, flexShrink: 0,
           }} />
-          <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', letterSpacing: '.07em', textTransform: 'uppercase' }}>
+          <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)' }}>
             {t('CYCLE_DAY_COUNTER_HEADER')}
           </span>
         </div>
         <span suppressHydrationWarning style={{
-          fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: '.06em', textTransform: 'uppercase',
+          fontSize: 'var(--fs-micro)', fontWeight: 700,
           color: dotColor, background: withAlpha(dotColor, '18'), border: `0.5px solid ${withAlpha(dotColor, '44')}`,
           padding: '2px 7px', borderRadius: 20,
         }}>{label}</span>
@@ -87,7 +87,6 @@ export default function CycleDayCounter() {
               : pastPeak
                 ? 'var(--red)'
                 : 'linear-gradient(90deg, #34d399, #34d399cc)',
-            transition: 'width .4s',
           }} />
         </div>
         {/* Peak window markers */}
@@ -109,28 +108,28 @@ export default function CycleDayCounter() {
       <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', paddingTop: 6, borderTop: '0.5px solid var(--bdr)' }}>
         {prePeak && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-            <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', textTransform: 'uppercase', letterSpacing: '.06em', fontWeight: 600 }}>{t('CYCLE_DAY_COUNTER_DAYS_TO_PEAK_LABEL')}</span>
+            <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', fontWeight: 600 }}>{t('CYCLE_DAY_COUNTER_DAYS_TO_PEAK_LABEL')}</span>
             <span suppressHydrationWarning style={{ fontSize: 'var(--fs-data)', fontWeight: 700, color: 'var(--green-2)', fontVariantNumeric: 'tabular-nums' }}>{PEAK_WINDOW.start - day}</span>
           </div>
         )}
         {inPeakWindow && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-            <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', textTransform: 'uppercase', letterSpacing: '.06em', fontWeight: 600 }}>{t('CYCLE_DAY_COUNTER_DAYS_IN_PEAK_LABEL')}</span>
+            <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', fontWeight: 600 }}>{t('CYCLE_DAY_COUNTER_DAYS_IN_PEAK_LABEL')}</span>
             <span suppressHydrationWarning style={{ fontSize: 'var(--fs-data)', fontWeight: 700, color: 'var(--amber)', fontVariantNumeric: 'tabular-nums' }}>{day - PEAK_WINDOW.start}</span>
           </div>
         )}
         {pastPeak && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-            <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', textTransform: 'uppercase', letterSpacing: '.06em', fontWeight: 600 }}>{t('CYCLE_DAY_COUNTER_DAYS_PAST_PEAK_LABEL')}</span>
+            <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', fontWeight: 600 }}>{t('CYCLE_DAY_COUNTER_DAYS_PAST_PEAK_LABEL')}</span>
             <span suppressHydrationWarning style={{ fontSize: 'var(--fs-data)', fontWeight: 700, color: 'var(--red)', fontVariantNumeric: 'tabular-nums' }}>{day - PEAK_WINDOW.end}</span>
           </div>
         )}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-          <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', textTransform: 'uppercase', letterSpacing: '.06em', fontWeight: 600 }}>{t('CYCLE_DAY_COUNTER_NEXT_HALVING_LABEL')}</span>
+          <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', fontWeight: 600 }}>{t('CYCLE_DAY_COUNTER_NEXT_HALVING_LABEL')}</span>
           <span suppressHydrationWarning style={{ fontSize: 'var(--fs-data)', fontWeight: 700, color: 'var(--txt2)', fontVariantNumeric: 'tabular-nums' }}>{t('CYCLE_DAY_COUNTER_NEXT_HALVING_VALUE', { days: daysToNext })}</span>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-          <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', textTransform: 'uppercase', letterSpacing: '.06em', fontWeight: 600 }}>{t('CYCLE_DAY_COUNTER_HISTORICAL_CONTEXT_LABEL')}</span>
+          <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', fontWeight: 600 }}>{t('CYCLE_DAY_COUNTER_HISTORICAL_CONTEXT_LABEL')}</span>
           <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('CYCLE_DAY_COUNTER_HISTORICAL_CONTEXT_DESC')}</span>
         </div>
       </div>

@@ -40,7 +40,7 @@ export function EquityCurve({ data, color }: { data: number[]; color: string }) 
   }).join(' ');
   const zeroY = h - ((0 - min) / range) * h;
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: 90, display: 'block' }} preserveAspectRatio="none">
+    <svg role="img" aria-label={t('TRADE_JOURNAL_STATS_EQUITY_CURVE_LABEL')} viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: 90, display: 'block' }} preserveAspectRatio="none">
       <line x1={0} y1={zeroY} x2={w} y2={zeroY} stroke="rgba(255,255,255,0.15)" strokeWidth={0.5} />
       <polyline points={points} fill="none" stroke={color} strokeWidth={1.2} vectorEffect="non-scaling-stroke" />
     </svg>
@@ -62,7 +62,7 @@ export function SideCard({ title, stats, color }: { title: string; stats: Displa
   const { t } = useLabels();
   return (
     <div style={{ background: 'var(--bg2)', border: '1px solid var(--bdr)', borderRadius: 12, padding: 16, flex: 1, minWidth: 260 }}>
-      <div style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color, marginBottom: 10, letterSpacing: '0.02em' }}>{title}</div>
+      <div style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color, marginBottom: 10 }}>{title}</div>
       <EquityCurve data={stats.equityCurve} color={color} />
       <div style={{ marginTop: 10 }}>
         <StatRow label={t('BACKTEST_STATS_UI_LABEL_WIN_RATE')} tip={t('BACKTEST_STATS_UI_TIP_WIN_RATE')} value={fmtPct(stats.winRate)} color={stats.winRate >= 0.5 ? 'var(--green-2)' : 'var(--red)'} />

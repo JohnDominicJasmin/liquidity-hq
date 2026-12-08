@@ -1,4 +1,5 @@
 'use client';
+import { plainText } from '@/lib/plainText';
 import { use, useMemo, useState } from 'react';
 import { LabelsContext, interpolate, useLabels, type Locale } from '@/lib/labels';
 import type { LabelKey } from '@/lib/labelKeys';
@@ -20,7 +21,7 @@ export default function LabelsSeed({ locale, labels, children }: { locale: Local
   if (!outer.loading && !settled) setSettled(true);
   const seeded = useMemo(() => {
     const map: Record<string, string> = { ...DEFAULT_EN_LABELS, ...labels };
-    return { locale, setLocale: outer.setLocale, t: (key: LabelKey, vars?: Record<string, string | number>) => interpolate(map[key] ?? key, vars), loading: false };
+    return { locale, setLocale: outer.setLocale, t: (key: LabelKey, vars?: Record<string, string | number>) => plainText(interpolate(map[key] ?? key, vars)), loading: false };
   }, [DEFAULT_EN_LABELS, locale, labels, outer.setLocale]);
   return <LabelsContext.Provider value={settled || !outer.loading ? outer : seeded}>{children}</LabelsContext.Provider>;
 }
