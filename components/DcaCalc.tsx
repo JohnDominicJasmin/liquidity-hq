@@ -77,8 +77,8 @@ export default function DcaCalc({ coin }: { coin: CoinId | '' }) {
       <div className="ps-card">
         <div className="ps-card-lbl">{t('CALC_DCA_ENTRIES_LABEL')}</div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 28px', gap: '6px 8px', alignItems: 'end', marginBottom: 8 }}>
-          <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 600, color: 'var(--txt3)', letterSpacing: '.06em', textTransform: 'uppercase' }}>{t('CALC_DCA_ENTRY_PRICE_COL')}</span>
-          <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 600, color: 'var(--txt3)', letterSpacing: '.06em', textTransform: 'uppercase' }}>{t('CALC_DCA_QTY_COL')}</span>
+          <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 600, color: 'var(--txt3)' }}>{t('CALC_DCA_ENTRY_PRICE_COL')}</span>
+          <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 600, color: 'var(--txt3)' }}>{t('CALC_DCA_QTY_COL')}</span>
           <span />
           {entries.map((e, i) => (
             <div key={i} style={{ display: 'contents' }}>

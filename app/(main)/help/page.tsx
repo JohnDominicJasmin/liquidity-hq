@@ -93,8 +93,8 @@ export default function HelpPage() {
 
       <div style={{ marginBottom: 40 }}>
         <div style={{
-          fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: '0.14em',
-          textTransform: 'uppercase', color: 'var(--txt3)', marginBottom: 14,
+          fontSize: 'var(--fs-micro)', fontWeight: 700,
+          color: 'var(--txt3)', marginBottom: 14,
         }}>
           {t('HELP_EYEBROW')}
         </div>

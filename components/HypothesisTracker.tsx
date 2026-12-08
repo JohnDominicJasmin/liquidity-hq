@@ -506,7 +506,7 @@ export default function HypothesisTracker() {
                   {/* Acceptance criteria */}
                   {h.acceptance_criteria?.length > 0 && (
                     <div style={{ marginBottom: 14 }}>
-                      <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                      <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 6 }}>
                         {t('HYPOTHESIS_TRACKER_CRITERIA_HEADING')}
                       </div>
                       {h.acceptance_criteria.map((c, i) => (
@@ -531,7 +531,6 @@ export default function HypothesisTracker() {
                         <span style={{
                           fontSize: 'var(--fs-caption)', fontWeight: 800,
                           color: VERDICT_META[h.grok_verdict]?.col ?? 'var(--txt)',
-                          letterSpacing: '0.05em',
                         }}>
                           {t('HYPOTHESIS_TRACKER_AI_VERDICT_PREFIX', { verdict: h.grok_verdict })}
                         </span>
@@ -608,7 +607,7 @@ export default function HypothesisTracker() {
                       <LoadingState message={t('HYPOTHESIS_TRACKER_EVIDENCE_LOADING')} />
                     ) : (
                     <>
-                    <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                    <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 8 }}>
                       {t('HYPOTHESIS_TRACKER_EVIDENCE_HEADING', { count: evList.length })}
                     </div>
                     {isConfirmedEmpty(evState) ? (
@@ -641,7 +640,7 @@ export default function HypothesisTracker() {
                             <div style={{ flex: 1, minWidth: 0 }}>
                               <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt)', lineHeight: 1.5 }}>{ev.content}</div>
                               <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 2 }}>
-                                {fmtDate(ev.created_at)}{ev.source ? ` · ${ev.source}` : ''}
+                                {fmtDate(ev.created_at)}{ev.source ? `, ${ev.source}` : ''}
                               </div>
                             </div>
                             <button
@@ -666,7 +665,7 @@ export default function HypothesisTracker() {
                     padding: '10px 12px',
                     marginBottom: 12,
                   }}>
-                    <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                    <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 8 }}>
                       {t('HYPOTHESIS_TRACKER_ADD_EVIDENCE_HEADING')}
                     </div>
                     <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>

@@ -111,7 +111,6 @@ export default function AlertsPage() {
   const [linkSecondsLeft, setLinkSecondsLeft] = useState(0);
   const [linkIssuing, setLinkIssuing]   = useState(false);
   const [linkError, setLinkError]       = useState('');
-  const [pollExhausted, setPollExhausted] = useState(false);
   const [codeCopied, setCodeCopied]     = useState(false);
   const [disconnecting, setDisconnecting]   = useState(false);
   const [disconnectError, setDisconnectError] = useState('');
@@ -310,20 +309,22 @@ export default function AlertsPage() {
   // ── Waiting for the user to finish in Telegram ──────────────────────────
   // Re-read settings on a timer while a code is outstanding: the webhook, not
   // this page, writes telegram_chat_id, so polling is the only way to notice.
+  /* 142q: it keeps checking for as long as the code can still be used (the countdown below), not for a fixed number of tries and then a "Check again"
+     button. The pace slows after LINK_POLL_MAX checks so a long wait stays cheap. When the code has run out there is nothing left to wait for, and the
+     panel says so with the New code button. */
+  const codeLive = linkSecondsLeft > 0;
   useEffect(() => {
-    if (!linkCode) return;
+    if (!linkCode || !codeLive) return;
     let attempts = 0;
-    const id = setInterval(() => {
+    let id: ReturnType<typeof setTimeout>;
+    const tick = () => {
       attempts += 1;
-      if (attempts > LINK_POLL_MAX) {
-        clearInterval(id);
-        setPollExhausted(true);
-        return;
-      }
       refreshSettings();
-    }, LINK_POLL_MS);
-    return () => clearInterval(id);
-  }, [linkCode, refreshSettings]);
+      id = setTimeout(tick, attempts > LINK_POLL_MAX ? LINK_POLL_MS * 5 : LINK_POLL_MS);
+    };
+    id = setTimeout(tick, LINK_POLL_MS);
+    return () => clearTimeout(id);
+  }, [linkCode, codeLive, refreshSettings]);
 
   // Countdown on the outstanding code, so "expired" is visible rather than a
   // silent failure the next time the user sends it.
@@ -337,7 +338,6 @@ export default function AlertsPage() {
   useEffect(() => {
     if (isConnected && linkCode) {
       setLinkCode(null);
-      setPollExhausted(false);
       setLinkSecondsLeft(0);
     }
   }, [isConnected, linkCode]);
@@ -519,7 +519,6 @@ export default function AlertsPage() {
   const requestLinkCode = async () => {
     setLinkIssuing(true);
     setLinkError('');
-    setPollExhausted(false);
     setCodeCopied(false);
     try {
       const token = await getAuthToken();
@@ -868,7 +867,7 @@ export default function AlertsPage() {
                       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                         <code style={{
                           background: 'var(--bg2)', padding: '7px 12px', borderRadius: 6,
-                          fontSize: 'var(--fs-caption)', fontWeight: 700, letterSpacing: '.06em',
+                          fontSize: 'var(--fs-caption)', fontWeight: 700,
                           fontFamily: 'var(--font-mono), monospace', color: 'var(--txt)',
                           border: '0.5px solid var(--bdr)',
                         }}>
@@ -901,15 +900,10 @@ export default function AlertsPage() {
                   )}
 
                   <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', marginTop: 6, lineHeight: 1.6 }}>
-                    {pollExhausted ? t('ALERTS_CONNECT_STILL_WAITING') : t('ALERTS_CONNECT_WAITING')}
+                    {codeLive ? t('ALERTS_CONNECT_WAITING') : null}
                   </div>
 
                   <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-                    {pollExhausted && (
-                      <button className="tg-action-btn tg-btn-secondary" onClick={() => refreshSettings()}>
-                        {t('ALERTS_CONNECT_CHECK_AGAIN')}
-                      </button>
-                    )}
                     <button
                       className="tg-action-btn tg-btn-secondary"
                       onClick={requestLinkCode}
@@ -1078,7 +1072,7 @@ export default function AlertsPage() {
         <div style={{ marginBottom: 12, paddingBottom: 12, borderBottom: '0.5px solid var(--bdr)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 4 }}>
             <CoinStack size={15} style={{ color: 'var(--accent-2)', flexShrink: 0 }} />
-            <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: '.07em', textTransform: 'uppercase', color: 'var(--txt3)' }}>
+            <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)' }}>
               {/* Held back until prefs load - an unloaded `muted` reads as
                   "every coin on", which briefly rendered a false over-limit
                   warning. */}
@@ -1127,7 +1121,7 @@ export default function AlertsPage() {
           <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginBottom: 8, paddingLeft: 14 }}>
             {t('ALERTS_EMA_SIGNAL_DESC')}
           </div>
-          <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: '.07em', textTransform: 'uppercase', color: 'var(--txt3)', marginBottom: 4, paddingLeft: 14 }}>
+          <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 4, paddingLeft: 14 }}>
             {/* Same gate as the coin counter above: before prefs land this read
                 "8 on (limit 3 - turn some off)", which is the bug being fixed. */}
             {!mutedLoaded ? <SkeletonBar width={130} height={10} /> : (() => {
@@ -1159,7 +1153,7 @@ export default function AlertsPage() {
                   style={{
                     display: 'flex', alignItems: 'center', gap: 5,
                     padding: '4px 12px', borderRadius: 7, cursor: 'pointer',
-                    fontSize: 'var(--fs-caption)', fontWeight: 700, letterSpacing: '.03em',
+                    fontSize: 'var(--fs-caption)', fontWeight: 700,
                     fontFamily: 'var(--font-mono), monospace',
                     background: off ? 'transparent' : 'var(--accent-bg)',
                     border: `0.5px solid ${off ? 'var(--bdr)' : 'var(--accent-bdr)'}`,
@@ -1201,7 +1195,7 @@ export default function AlertsPage() {
                   style={{
                     display: 'flex', alignItems: 'center', gap: 5,
                     padding: '4px 12px', borderRadius: 7, cursor: 'pointer',
-                    fontSize: 'var(--fs-caption)', fontWeight: 700, letterSpacing: '.03em',
+                    fontSize: 'var(--fs-caption)', fontWeight: 700,
                     fontFamily: 'var(--font-mono), monospace',
                     background: off ? 'transparent' : 'var(--accent-bg)',
                     border: `0.5px solid ${off ? 'var(--bdr)' : 'var(--accent-bdr)'}`,
@@ -1220,7 +1214,7 @@ export default function AlertsPage() {
         {ALERT_GROUPS.map(group => (
           <div key={group.section} style={{ marginBottom: 6 }}>
             <div style={{
-              fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: '.07em', textTransform: 'uppercase',
+              fontSize: 'var(--fs-micro)', fontWeight: 700,
               color: 'var(--txt3)', padding: '8px 0 4px', borderBottom: '0.5px solid var(--bdr)',
             }}>
               {group.section}
@@ -1233,7 +1227,7 @@ export default function AlertsPage() {
                   <div style={{ flex: 1 }}>
                     <div style={{ fontSize: 'var(--fs-caption)', fontWeight: 600, color: 'var(--txt)' }}>
                       {c.title}
-                      {isMuted && !c.optIn && <span style={{ marginLeft: 6, fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--txt3)', letterSpacing: '.05em' }}>{t('ALERTS_MUTED_BADGE')}</span>}
+                      {isMuted && !c.optIn && <span style={{ marginLeft: 6, fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--txt3)' }}>{t('ALERTS_MUTED_BADGE')}</span>}
                     </div>
                     <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 2 }}>{c.desc}</div>
                     {/* The server sends only the mutes still running when the page loaded; the line names its end time, so a lapsed one reads correctly too. */}
@@ -1263,7 +1257,7 @@ export default function AlertsPage() {
           <span className="tg-cond-dot" style={{ background: '#818cf8' }} />
           <div style={{ flex: 1 }}>
             <div style={{ fontSize: 'var(--fs-caption)', fontWeight: 600, color: 'var(--txt)' }}>
-              {t('ALERTS_CONFLUENCE_ALERT_TITLE')} <span style={{ marginLeft: 4, fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--txt3)', letterSpacing: '.05em' }}>{t('ALERTS_ALWAYS_ON_BADGE')}</span>
+              {t('ALERTS_CONFLUENCE_ALERT_TITLE')} <span style={{ marginLeft: 4, fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--txt3)' }}>{t('ALERTS_ALWAYS_ON_BADGE')}</span>
             </div>
             <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 2 }}>
               {t('ALERTS_CONFLUENCE_ALERT_DESC')}
@@ -1272,7 +1266,7 @@ export default function AlertsPage() {
         </div>
         {/* ── Signal direction filter ── */}
         <div style={{ marginTop: 10, padding: '10px 0 0', borderTop: '0.5px solid var(--bdr)' }}>
-          <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: '.07em', textTransform: 'uppercase', color: 'var(--txt3)', marginBottom: 4 }}>
+          <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 4 }}>
             {t('ALERTS_SIGNAL_DIRECTION_LABEL')}
           </div>
           <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginBottom: 8 }}>

@@ -99,7 +99,9 @@ function constantTypographyCount(file: string): number {
 
 /** Measured 2026-09-04. These only go DOWN. */
 const BASELINE: Record<string, number> = {
-  'components/BriefingTerminal.tsx': 43,
+  /* #2896 removed tracked capitals from inline styles: Briefing 43 -> 39, Dashboard 15 -> 11, Funding 34 -> 32, Landing 163 -> 117, Liq 54 -> 48, Markets 30 -> 25. */
+  /* The page polish drafts (#2875) then took Briefing 39 -> 38 and Landing 117 -> 114. */
+  'components/BriefingTerminal.tsx': 38,
   /* 9 -> 7 with #2653: the matrix scale-hint span (fontSize + fontWeight inline) was dropped for a one-line legend. */
   'components/CorrelationTerminal.tsx': 7,
   /* 16 -> 15 with #2131: the VWAP card's value became the vwap itself, so the sub-line that
@@ -107,15 +109,14 @@ const BASELINE: Record<string, number> = {
      with that. Lowered for the same reason as MarketsTerminal below - the ratchet only holds
      if an improvement resets it, and a baseline left above the real count silently buys back
      room to regress into. */
-  'components/DashboardTerminal.tsx': 15,
-  'components/FundingTerminal.tsx': 34,
-  /* 163 -> 0 with #2871: the landing redesign moved its styling to components/landing.css. */
-  'components/LandingTerminal.tsx': 0,
-  'components/LiqTerminal.tsx': 54,
+  'components/DashboardTerminal.tsx': 11,
+  'components/FundingTerminal.tsx': 32,
+  'components/LandingTerminal.tsx': 114,
+  'components/LiqTerminal.tsx': 48,
   /* 33 -> 30 with #943: the coin name became a <button> and its three
      inline typography values moved to .mkt-row-btn in globals.css.
      Lowered because the ratchet only holds if an improvement resets it. */
-  'components/MarketsTerminal.tsx': 30,
+  'components/MarketsTerminal.tsx': 25,
   'components/ScannerTerminal.tsx': 0,
 };
 

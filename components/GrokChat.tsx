@@ -8,6 +8,7 @@ import {
   useMarket, CoinId, COINS, computeSqueezeScore, classifyFunding, BINANCE_SYMS, BYBIT_SYMS,
 } from '@/lib/marketStore';
 import { getSessionName, plainSessionName } from '@/lib/session';
+import { readAccountItem, writeAccountItem, CHAT_HISTORY_NAME } from '@/lib/accountStorage';
 import { useLabels } from '@/lib/labels';
 import type { LabelKey } from '@/lib/labelKeys';
 import { useNews, GeoEvent } from '@/components/NewsProvider';
@@ -68,18 +69,17 @@ const MODES = [
 ] as const;
 
 /* ── localStorage helpers ──────────────────────────────────────── */
-const HIST_KEY   = 'grok-chat-history-v1';
 const MAX_CONVOS = 40;
 
 function genId(): string {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 }
-function loadHistory(): SavedConvo[] {
+function loadHistory(userId: string | undefined): SavedConvo[] {
   if (typeof localStorage === 'undefined') return [];
-  try { return JSON.parse(localStorage.getItem(HIST_KEY) ?? '[]'); } catch { return []; }
+  try { return JSON.parse(readAccountItem(CHAT_HISTORY_NAME, userId) ?? '[]'); } catch { return []; }
 }
-function persistHistory(convos: SavedConvo[]) {
-  try { localStorage.setItem(HIST_KEY, JSON.stringify(convos.slice(0, MAX_CONVOS))); } catch {}
+function persistHistory(userId: string | undefined, convos: SavedConvo[]) {
+  writeAccountItem(CHAT_HISTORY_NAME, userId, JSON.stringify(convos.slice(0, MAX_CONVOS)));
 }
 function relTime(ts: number, t: (k: LabelKey, v?: Record<string, string | number>) => string): string {
   const d = Date.now() - ts;
@@ -274,8 +274,14 @@ export default function GrokChat() {
   const msgsRef        = useRef<HTMLDivElement>(null);
   const scrollTimer    = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  /* ── Load history on mount ── */
-  useEffect(() => { setConvos(loadHistory()); }, []);
+  /* ── Load this account's history; a conversation stays with the account it was started in ── */
+  const historyOwnerRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const previous = historyOwnerRef.current;
+    historyOwnerRef.current = user?.id;
+    if (previous && previous !== user?.id) { currentIdRef.current = genId(); setMsgs([]); setError(''); }
+    setConvos(loadHistory(user?.id));
+  }, [user?.id]);
 
   /* ── Latest market-structure break for the selected coin ──
      Only runs while the panel is open: this is the one piece of chat context
@@ -366,8 +372,10 @@ export default function GrokChat() {
       messages: msgs,
       ts:       Date.now(),
     };
-    const updated = [convo, ...loadHistory().filter(c => c.id !== currentIdRef.current)];
-    persistHistory(updated);
+    // Saved for the account the history was loaded for.
+    const owner = historyOwnerRef.current;
+    const updated = [convo, ...loadHistory(owner).filter(c => c.id !== currentIdRef.current)];
+    persistHistory(owner, updated);
     setConvos(updated);
   }, [msgs, coin]);
 
@@ -558,7 +566,7 @@ export default function GrokChat() {
   function deleteConvo(id: string, e: React.MouseEvent) {
     e.stopPropagation();
     const updated = convos.filter(c => c.id !== id);
-    persistHistory(updated);
+    persistHistory(user?.id, updated);
     setConvos(updated);
   }
 
@@ -663,7 +671,7 @@ export default function GrokChat() {
             <path d="M15.6 12.6C15.8 14 16.2 14.4 17.6 14.6 16.2 14.8 15.8 15.2 15.6 16.6 15.4 15.2 15 14.8 13.6 14.6 15 14.4 15.4 14 15.6 12.6Z" fill="currentColor" opacity="0.65" />
           </svg>
         </span>
-        <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, letterSpacing: '0.05em', color: 'inherit' }}>{t('GROK_FAB_LABEL')}</span>
+        <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'inherit' }}>{t('GROK_FAB_LABEL')}</span>
       </button>
 
       {/* ── Chat panel ── */}
@@ -804,7 +812,7 @@ export default function GrokChat() {
                     <div className="gchat-hist-body">
                       <div className="gchat-hist-title">{c.title}</div>
                       <div className="gchat-hist-meta">
-                        {t('CHAT_HISTORY_MESSAGES', { n: c.messages.length })} · {relTime(c.ts, t)}
+                        {t('CHAT_HISTORY_MESSAGES', { n: c.messages.length })}, {relTime(c.ts, t)}
                       </div>
                     </div>
                     <button
@@ -1006,7 +1014,7 @@ export default function GrokChat() {
               {msgs.map((m, i) => (
                 <div key={i} className={`gchat-msg gchat-msg-${m.role}`}>
                   {m.role === 'assistant' && (
-                    <div className="gchat-grok-label">{t('CHAT_AI_LABEL')} · {m.ts}</div>
+                    <div className="gchat-grok-label">{t('CHAT_AI_LABEL')}, {m.ts}</div>
                   )}
 
                   {/* Bubble */}
@@ -1042,7 +1050,7 @@ export default function GrokChat() {
 
               {loading && (
                 <div className="gchat-msg gchat-msg-assistant">
-                  <div className="gchat-grok-label">{t('CHAT_AI_LABEL')} · {t('CHAT_THINKING')}</div>
+                  <div className="gchat-grok-label">{t('CHAT_AI_LABEL')}, {t('CHAT_THINKING')}</div>
                   <div className="gchat-bubble gchat-thinking">
                     <span className="gchat-dot" />
                     <span className="gchat-dot" />

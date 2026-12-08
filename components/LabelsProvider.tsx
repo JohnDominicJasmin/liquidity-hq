@@ -1,4 +1,5 @@
 'use client';
+import { plainText } from '@/lib/plainText';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { use, useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { usePathname } from 'next/navigation';
@@ -13,6 +14,7 @@ import type { LabelKey } from '@/lib/labelKeys';
 import CRITICAL_EN_LABELS from '@/lib/labelDefaults.critical.json';
 import { loadFullEnglish, fullEnglishIfLoaded, type LabelTable } from '@/lib/labelsFull';
 import { isCriticalLabelRoute } from '@/lib/labelCriticalRoutes';
+import { loadCachedMap, saveCachedMap } from '@/lib/labelsCache';
 
 // Not user-scoped (labels are public content, same for every visitor), so
 // this mounts outside AuthProvider and doesn't wait on auth to hydrate -
@@ -35,21 +37,12 @@ import { isCriticalLabelRoute } from '@/lib/labelCriticalRoutes';
 // static import for the initial render, so there's no mismatch - the
 // locale/live-data swap only happens in the effect, same as before.
 
-const MAP_CACHE_PREFIX = 'lhq_labels_cache_v1_';
-
-// Last-known-good label map per locale, so a repeat visit/navigation can
-// paint real text immediately instead of raw KEY_NAME fallbacks for however
-// long the network fetch takes. Never cache a fail-open {} - that would
-// poison every future load with permanent raw keys.
-function loadCachedMap(locale: Locale): Record<string, string> | null {
-  try {
-    const raw = localStorage.getItem(MAP_CACHE_PREFIX + locale);
-    return raw ? JSON.parse(raw) as Record<string, string> : null;
-  } catch { return null; }
-}
-function saveCachedMap(locale: Locale, map: Record<string, string>) {
-  if (Object.keys(map).length === 0) return;
-  try { localStorage.setItem(MAP_CACHE_PREFIX + locale, JSON.stringify(map)); } catch { /* ignore */ }
+/** The request the page head already started for this language (components/RootDocument.tsx), handed over once. */
+function takeEarlyLabels(locale: Locale): Promise<Record<string, string>> | null {
+  const w = window as Window & { __lhqLabels?: { locale: string; reply: Promise<Record<string, string>> } };
+  const early = w.__lhqLabels;
+  delete w.__lhqLabels;
+  return early && early.locale === locale ? early.reply : null;
 }
 
 export default function LabelsProvider({
@@ -86,8 +79,10 @@ export default function LabelsProvider({
     // while letting Cloudflare serve the response from an edge PoP. Keeping
     // no-store here would have opted this request out of that entirely, which
     // is the whole point of the change.
-    fetch(`/api/labels?locale=${encodeURIComponent(l)}`, { signal: deadlineSignal(20_000) })
-      .then(r => r.json())
+    const request = () => fetch(`/api/labels?locale=${encodeURIComponent(l)}`, { signal: deadlineSignal(20_000) }).then(r => r.json());
+    const early = takeEarlyLabels(l);
+    // An early request that failed is asked again here, so it can never leave the visitor worse off.
+    (early ? early.catch(request) : request())
       .then(data => {
         if (reqId.current !== id) return; // a newer locale switch has since started
 
@@ -210,7 +205,7 @@ export default function LabelsProvider({
   // it a correct dependency AND a cheap one, which is what lets the callers be
   // fixed rather than suppressed.
   const t = useCallback(
-    (key: LabelKey, vars?: Record<string, string | number>) => interpolate(map[key] ?? key, vars),
+    (key: LabelKey, vars?: Record<string, string | number>) => plainText(interpolate(map[key] ?? key, vars)),
     [map],
   );
 

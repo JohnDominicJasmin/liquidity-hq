@@ -252,7 +252,6 @@ export default function ConfluenceScore(
         margin: '0 14px 12px', fontSize: 'var(--fs-caption)', fontWeight: 700, color: cfg.color,
         padding: '6px 10px', borderRadius: 8, textAlign: 'center',
         background: withAlpha(cfg.color, '10'), border: `0.5px solid ${withAlpha(cfg.color, '33')}`,
-        letterSpacing: '.03em',
       }}>
         {t(cfg.labelKey)}
       </div>

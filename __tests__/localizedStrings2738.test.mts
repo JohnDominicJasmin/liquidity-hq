@@ -2,7 +2,7 @@
  * QA: PR #2738 (#1185, PM go 2026-11-20), the hardcoded English that ko / zh / ru visitors still saw goes through labels: relative times, the offline / funding-loading / global-error screens, sign-in errors, the landing footer. Stacked on #2737.
  *
  * THE WRITTEN RULES (Dev's PR body; the literals are the PR's, not read off the code):
- *   (1) friendlyAuthError(message, t?): WITHOUT t the old English text comes back exactly, for every known message; WITH t it returns t(KEY) (the label text); an unknown message is returned unchanged and t is not called. login (5 calls), forgot-password (1), reset-password (1), settings (1) and auth/callback (3) now pass t.
+ *   (1) friendlyAuthError(message, t?): WITHOUT t the old English text comes back exactly, for every known message; WITH t it returns t(KEY) (the label text); an unknown message is returned unchanged and t is not called. login (5 calls), forgot-password (1), reset-password (1), settings (1) and auth/callback (1, its fail() helper since #2969) now pass t.
  *   (2) migration 20261128b: 23 keys x en / ko / zh / ru = 92 rows per block (PROD lhq_labels, DEV lhq_dev_labels, the same rows), additive upsert only, shaped like 20261128a; every key is in LABEL_KEYS and labelDefaults.en.json, en == the default, every ko / zh / ru value has the English {placeholder} set, none empty, none names an AI vendor, none is one of the four legal strings.
  *   (3) every locale in lib/i18n/dictionaries.ts carries footer.ack with {disclaimer} {terms} {privacy} once each, plus riskTitle and links.terms / privacy / contact; LandingTerminal splits it into three working links. The disclaimer paragraph and the six disclosure bodies stay English on purpose (PM).
  *   (4) COPY in app/global-error.tsx has en / ko / zh / ru / ar with the same keys, read from the stored language lhq_lang_v1.
@@ -27,6 +27,7 @@ import { interpolate } from '../lib/labels.ts';
 import { LABEL_KEYS } from '../lib/labelKeys.ts';
 import { dictionaries, en as dEn, ko as dKo, zh as dZh, ru as dRu, ar as dAr } from '../lib/i18n/dictionaries.ts';
 import { stripSqlComments } from '../qa/sqlLabelRows.ts';
+import { eventName } from '../lib/eventName.ts';
 
 const stripTypeScriptTypes = (nodeModule as unknown as { stripTypeScriptTypes: (code: string) => string }).stripTypeScriptTypes;
 const read = (rel: string) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
@@ -195,7 +196,7 @@ test('A1-CONTROL. a function that ignores t, always calls t, translates without 
 });
 
 const PAGES: Array<[string, number]> = [
-  ['app/(main)/login/page.tsx', 5], ['app/(main)/forgot-password/page.tsx', 1], ['app/(main)/reset-password/page.tsx', 1], ['app/(main)/settings/page.tsx', 1], ['app/(main)/auth/callback/page.tsx', 3],
+  ['app/(main)/login/page.tsx', 5], ['app/(main)/forgot-password/page.tsx', 1], ['app/(main)/reset-password/page.tsx', 1], ['app/(main)/settings/page.tsx', 1], ['app/(main)/auth/callback/page.tsx', 1],
 ];
 /** call-site violations of `name` in `src`: wrong count, a call whose last argument is not `lastArg`, or a call outside a function that declares t from useLabels */
 function siteViolations(src: string, name: string, want: number, lastArg: string, scoped: boolean): string[] {
@@ -215,7 +216,7 @@ function walk(dir: URL, out: string[] = []): string[] {
   for (const n of readdirSync(dir)) { const u = new URL(n + (statSync(new URL(n, dir)).isDirectory() ? '/' : ''), dir); if (n === 'node_modules' || n === '.next') continue; if (u.pathname.endsWith('/')) walk(u, out); else if (/\.(ts|tsx)$/.test(n)) out.push(u.pathname); }
   return out;
 }
-test('A2. login (5), forgot-password (1), reset-password (1), settings (1), auth/callback (3): every friendlyAuthError call ends with t, and t is in scope', () => {
+test('A2. login (5), forgot-password (1), reset-password (1), settings (1), auth/callback (1): every friendlyAuthError call ends with t, and t is in scope', () => {
   for (const [f, n] of PAGES) assert.deepEqual(siteViolations(read(f), 'friendlyAuthError', n, 't', true), [], f);
   /* the five are ALL the callers: a sixth page that calls it with one argument keeps English for ko / zh / ru and nothing here would see it */
   const callers = ['app', 'components', 'lib'].flatMap((d) => walk(new URL(`../${d}/`, import.meta.url))).filter((p) => /friendlyAuthError\(/.test(readFileSync(p.replace(/^\/(?=[A-Za-z]:)/, ''), 'utf8')) && !/lib\/authErrors\.ts$/.test(p)).map((p) => p.replace(/^.*\/(app|components|lib)\//, '$1/')).sort();
@@ -414,11 +415,11 @@ ${cutBlock(s.provider, 'function countdown(')}`, 'countdown');
   const evLine = lineOf(s.briefing, "isPast ? t('ALERTS_AGO_MINUTES'").trim().replace(/^\{/, '').replace(/\}$/, '');
   const upI = s.provider.indexOf("tRef.current('NEWS_UPCOMING_ALERT'"); assert.ok(upI >= 0, 'CONTROL: the upcoming-alert call moved');
   const upX = s.provider.slice(upI, s.provider.indexOf(';', upI)); // RE-PINNED for #2831: the call is its own statement
-  const f1 = expr(brief, ['t', 'mins']); const f2 = expr(yenX, ['t', 'jpyMinutesAgo']); const f3 = expr(evLine, ['t', 'isPast', 'lh', 'hToHMt']); const f4 = expr(upX, ['tRef', 'e', 'countdown', 'h']);
+  const f1 = expr(brief, ['t', 'mins']); const f2 = expr(yenX, ['t', 'jpyMinutesAgo']); const f3 = expr(evLine, ['t', 'isPast', 'lh', 'hToHMt']); const f4 = expr(upX, ['tRef', 'e', 'countdown', 'h', 'eventName']); /* #2926: the alert draws the event name through eventName */
   return {
     tsAgo: load(cutBlock(s.briefing, 'function tsAgo('), 'tsAgo'), relTime: load(cutBlock(s.chat, 'function relTime('), 'relTime'), tickerAgo: load(cutBlock(s.ticker, 'function timeAgo('), 'timeAgo'),
     providerAgo: load(cutBlock(s.provider, 'function timeAgo('), 'timeAgo'), countdown, fmtAge: load(cutBlock(s.ms, 'function fmtAge('), 'fmtAge'), hToHM,
-    briefLabel: (t, mins) => f1(t, mins), yen: (t, m) => f2(t, m), eventRow: (t, p, lh) => f3(t, p, lh, hToHMt), upcoming: (t, e) => f4({ current: t }, e, countdown, e.h),
+    briefLabel: (t, mins) => f1(t, mins), yen: (t, m) => f2(t, m), eventRow: (t, p, lh) => f3(t, p, lh, hToHMt), upcoming: (t, e) => f4({ current: t }, e, countdown, e.h, eventName),
   };
 }
 /* label text per language: the new keys from the migration, the existing ALERTS_AGO_* / NEWS_TIME_* from the migrations that seeded them (ko, zh) and from the English defaults; ru has no repo row for those two families */

@@ -80,12 +80,13 @@ broken most often, in short — the full text and the rest are in that file:
   start any type of issue, make sure to reread, review your documentation."* §18.
 - **WORLDWIDE. Nothing defaults to Manila or the Philippines.** The team clock is UTC (jobs, notes,
   issues); customers always see their own clock. No new `Asia/Manila`, `PHT`, `GMT+8`, `en-PH`. OWNER-RULES 27.
+- **THE APP DOES THE JOB (OWNER-RULES 30).** Never hand the customer a job the app can do: no "cancel on Whop", no "email us to delete your account", no "refresh the page", no copying IDs by hand, no charging them for our failure, no delete without a confirm or undo. In-app button, plain confirmation of what happens, safe default. Dev checks before the PR, QA in How to test, PM before `main`.
 - **The product UI never names the AI vendor or model.** It says "AI". Only the
   FOUR legal strings name the processor (privacy law, and the trademark non-affiliation
   notice) - OWNER-RULES §5 lists them.
 - **ONE CLEAR PENDING NUMBER (OWNER-RULES 28).** Before saying done or N left, count unticked boxes in EVERY issue body, EVERY issue comment and EVERY PR body, open and closed. Each open tracker starts with a PENDING: N list of real tasks, no duplicates, who does each. Report only that number to the owner; never raw box counts.
 - **UI AVOID LIST (OWNER-RULES 29).** No tags/pills, excessive italics, Instrument Serif, negative kerning, over-detailed UI, overused dividers, many shades/opacities, bordered containers, over-detailed diagrams, verbose text, code breadcrumbs, section numbering, eyebrows, dithering, ASCII art, squircles, excessive monospace, ALL-CAPS subtitles, gradient backgrounds, periods in titles. Every screen handles the 10 UI states.
-- **MOCKUP FIRST (OWNER-RULES 30).** No redesign, restyle or new screen is built until the owner approves an Artifact mockup of it. Picking a target is not approval.
+- **MOCKUP FIRST (OWNER-RULES 31).** No redesign, restyle or new screen is built until the owner approves an Artifact mockup of it. Picking a target is not approval.
 - **Short messages to him.** Under 80 words, bullets or a table, answer first.
   When asking him anything, give **clickable options with a recommendation**.
 

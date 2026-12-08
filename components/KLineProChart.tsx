@@ -3801,8 +3801,8 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
                   reuses the Draw menu's classes: globals.css is landing-gated and this needs
                   none of it. Tokens only, so it follows the theme. */}
               <span style={{
-                fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: '.06em',
-                textTransform: 'uppercase', color: 'var(--accent-2)',
+                fontSize: 'var(--fs-micro)', fontWeight: 700,
+                color: 'var(--accent-2)',
               }}>{tl('DRAW_STRUCTURE_PRO_TAG')}</span>
             </button>
           </div>
@@ -3924,7 +3924,7 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
             onClick={() => onShowLiqChange(!showLiq)}
             title={`${tl('CHART_LIQ_TITLE')}${liqHistOnly ? ` ${tl('CHART_LIQ_HIST_FROM', { venue: liqHistOnly === 'BN' ? 'Binance' : 'Bybit' })}` : ''}${liqHistPartial ? ` ${tl('LIQ_HISTORY_PARTIAL')}` : ''}`}
           >
-            {tl('CHART_LIQ')}{liqHistOnly ? ` · ${tl('CHART_LIQ_VENUE_ONLY', { venue: liqHistOnly === 'BN' ? 'Binance' : 'Bybit' })}` : ''}
+            {tl('CHART_LIQ')}{liqHistOnly ? `, ${tl('CHART_LIQ_VENUE_ONLY', { venue: liqHistOnly === 'BN' ? 'Binance' : 'Bybit' })}` : ''}
           </button>
         )}
 
@@ -3937,7 +3937,7 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
               fontSize: 'var(--fs-caption)', fontWeight: 700, padding: '2px 8px', borderRadius: 6,
               color: setupQuality.color, background: setupQuality.bg,
               border: `0.5px solid ${setupQuality.bdr}`,
-              letterSpacing: '0.04em', whiteSpace: 'nowrap', cursor: 'default',
+              whiteSpace: 'nowrap', cursor: 'default',
               display: 'flex', alignItems: 'center', gap: 5,
             }}>
               {setupQuality.label}
@@ -4096,7 +4096,7 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
                 key={alert.id}
                 className="klc-price-chip"
                 style={{ color: 'var(--amber)', background: 'rgba(245,158,11,0.08)', borderColor: 'rgba(245,158,11,0.2)', cursor: 'default' }}
-                title={tl('CHART_ALERT_CHIP_TITLE', { direction: String(alert.direction), price: `${currencyPrefix(coin)}${fmtPx(alert.target_price)}`, label: alert.label ? ` · ${alert.label}` : '' })}
+                title={tl('CHART_ALERT_CHIP_TITLE', { direction: String(alert.direction), price: `${currencyPrefix(coin)}${fmtPx(alert.target_price)}`, label: alert.label ? `, ${alert.label}` : '' })}
               >
                 {alert.direction === 'above' ? '↑' : '↓'} {currencyPrefix(coin)}{fmtPx(alert.target_price)}
                 {alert.label ? <>&nbsp;·&nbsp;{alert.label}</> : null}
@@ -4114,7 +4114,7 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
             style={{
               position: 'absolute', top: 10, left: '50%', transform: 'translateX(-50%)',
               padding: '3px 10px', borderRadius: 4, pointerEvents: 'none', whiteSpace: 'nowrap',
-              fontSize: 'var(--fs-caption)', fontWeight: 600, letterSpacing: '.02em',
+              fontSize: 'var(--fs-caption)', fontWeight: 600,
               color: 'var(--txt2)', background: 'var(--bg1)', border: '1px solid var(--bdr3)',
             }}
           >
@@ -4134,7 +4134,7 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
             style={{
               position: 'absolute', top: emaSignal?.markersFilteredBySelection ? 38 : 10, left: 10,
               padding: '3px 10px', borderRadius: 4, pointerEvents: 'none', whiteSpace: 'nowrap',
-              fontSize: 'var(--fs-caption)', fontWeight: 600, letterSpacing: '.02em',
+              fontSize: 'var(--fs-caption)', fontWeight: 600,
               color: 'var(--txt2)', background: 'var(--bg1)', border: '1px solid var(--bdr3)',
             }}
           >
@@ -4149,7 +4149,7 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
             style={{
               position: 'absolute', top: 10, left: 10,
               padding: '3px 10px', borderRadius: 4, pointerEvents: 'none', whiteSpace: 'nowrap',
-              fontSize: 'var(--fs-caption)', fontWeight: 600, letterSpacing: '.02em',
+              fontSize: 'var(--fs-caption)', fontWeight: 600,
               color: 'var(--txt2)', background: 'var(--bg1)', border: '1px solid var(--bdr3)',
             }}
           >
@@ -4219,7 +4219,6 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
             fontSize: 'var(--fs-caption)',
             fontFamily: 'monospace',
             color: 'var(--txt2)',
-            letterSpacing: '0.04em',
             lineHeight: 1.5,
             userSelect: 'none',
             minWidth: 54,

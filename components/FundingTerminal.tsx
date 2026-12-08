@@ -476,7 +476,7 @@ export default function FundingTerminal() {
 
         return (
           <TPanel style={{ padding: '12px 14px', marginBottom: 12 }}>
-            <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--txt3)', marginBottom: 8 }}>
+            <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 8 }}>
               <Tip width={250} text={t('FUNDING_REGIME_OVERVIEW_TIP')}>{t('FUNDING_REGIME_OVERVIEW_LABEL')}</Tip>
             </div>
 
@@ -716,6 +716,13 @@ export default function FundingTerminal() {
                         </tr>
                       );
                     })}
+                    {/* A search that leaves no row says so, instead of an empty table (#2875, QA audit 116). */}
+                    {frSearch && !COINS.some(id => id.toLowerCase().includes(frSearch.toLowerCase())
+                      && (loading || (hasPerp(id) && (store.coins[id]?.fundingRate != null || lastDays(history[id] ?? [], rangeDays).length >= 2)))) && (
+                      <tr><td colSpan={5} role="status" style={{ padding: '18px 8px', textAlign: 'center', color: 'var(--txt3)' }}>
+                        {t('FUNDING_NO_MATCH', { search: frSearch })}
+                      </td></tr>
+                    )}
                   </tbody>
                 </table>
               </div>

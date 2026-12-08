@@ -150,24 +150,76 @@ export interface ChangelogEntry {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
-    /* DRAFT, the release after v2026.11.28 (Dev 2026-12-07, PM). DATE AND TAG ARE PLACEHOLDERS: PM sets both at release (the date is the
-       tagged commit's %cs, rule 22). Tied to, in line order: #2888 + #2889 + #2890; #2879; #2884 + #2885; #2886; #2887; #2876 + #2858;
-       #2878; #2877; #2881; #2854. At most 10 lines a trader notices; a line whose PR misses the tag is removed.
-       Not listed: health and data-age checks, library updates, search indexing of the Arena, analytics routing. The redesigned home page
-       (#2871) gets a line only after the owner approves it. */
-    date: '2026-12-07',
-    tag: 'v2026.12.07',
+    /* The second release of 2026-12-09 (text by Dev, DATE AND TAG ARE PLACEHOLDERS: PM sets both at release; the date is the tagged commit's %cs, rule 22). Tied to, in line order:
+       #2964; #2980 + #2982; #2966 + #2983 + #2986; #2969; #2979; #2987; #2993; #2957; #3002 (drop its line if it does not ride). Wording rows needed on production: the batch's
+       20261208 and 20261209 label migrations. No line for #2996 (a speed change not measured) or #2999 (layout only). */
+    date: '2026-12-09',
+    tag: 'v2026.12.09.2',
     items: [
-      "Liquidation and news pages jump less while loading.",
-      "A page that fails to load now offers a retry.",
-      "Failed AI reads, news and market data can be retried.",
+      "An AI read that could not be answered is returned to your daily allowance by itself.",
+      "When something does not load, the app tries again by itself before asking you to.",
+      "Error messages are in plain words, with a Try again button where it helps.",
+      "An expired sign-in link says so and offers you a new one.",
+      "Connecting Telegram keeps checking while your code is valid.",
+      "The empty Briefing says what you will get.",
+      "The token unlock box suggests tickers as you type.",
+      "Arena buttons you cannot use now look clearly unavailable.",
+      "Journal notes and chat history stay with your own account.",
+    ],
+  },
+  {
+    /* The release after v2026.12.08.3 (#2948). DATE AND TAG ARE PLACEHOLDERS: PM sets both at release (the date is the tagged commit's
+       %cs, rule 22). True only once 20261208g is on the production database; the screen's words need 20261208h. */
+    date: '2026-12-09',
+    tag: 'v2026.12.09',
+    items: [
+      "After confirming your email, you choose your password.",
+    ],
+  },
+  {
+    /* The release after v2026.12.08.2 (text by Dev, date and tag from PM). The date is the
+       tagged commit's %cs, rule 22). Tied to, in line order: #2896 + #2898 to #2907; #2908 + #2909; #2910; #2911; #2922; #2930; #2932;
+       #2941; #2942. The funding search and heat map words need PROD label rows 20261208b and 20261208f, the tour words 20261208c.
+       No line for #2949 (no visitor delete button) or for sign-up work.
+       None for the changelog date fix (#2945) or the two corrections to this batch (#2946). */
+    date: '2026-12-08',
+    tag: 'v2026.12.08.3',
+    items: [
+      "A cleaner look across the pages, with fewer boxes and badges.",
+      "The main pages show a clear message and a Try again button when something fails.",
+      "Briefing, Liquidation map, Markets and Scanners say when market data is not coming through.",
+      "If you are signed out after time away, you are told why, and a half-written alert or journal note is kept.",
+      "The welcome tour uses plain words and fits on a phone, and Page not found follows the light theme.",
+      "Switched-off buttons look switched off.",
+      "The funding search says when no coin matches.",
+      "Visitors from the Korean, Chinese and Russian home pages keep their language, and it appears sooner.",
+    ],
+  },
+  {
+    /* The release after v2026.12.08 (release PR #2943; text by Dev, date and tag from PM). The date is the
+       tagged commit's %cs, rule 22). Tied to, in line order: #2916 + #2917 + #2919; #2920; #2926; #2927. Lines 3 and 4 are true only
+       once their PROD label rows (20261208d, 20261208e) are applied. No line for the footer: the owner keeps it in English.
+       None for security work, the payment clean-up or the icon redraws. */
+    date: '2026-12-08',
+    tag: 'v2026.12.08.2',
+    items: [
+      "Pages download less data, especially when you come back to them.",
+      "The funding history is ready sooner after an update.",
+      "Calendar event names now show in Korean, Chinese and Russian.",
+      "The Learn glossary now reads in Korean, Chinese and Russian.",
+    ],
+  },
+  {
+    /* DRAFT, the release after v2026.11.28 (Dev 2026-12-08, PM). DATE AND TAG ARE PLACEHOLDERS: PM sets both at release (the date is the
+       tagged commit's %cs, rule 22). Tied to, in line order: #2886; #2881; #2889 + #2890. Only what a visitor notices.
+       Not listed: health and data-age checks, library updates, search indexing of the Arena, analytics routing, security hardening. The
+       visual changes of this cycle were reverted (#2894 and the tour and 404 revert), so they have no line. */
+    date: '2026-12-08',
+    tag: 'v2026.12.08',
+    items: [
       "Sign-in no longer keeps spinning on a stalled connection.",
-      "After 7 days away, the app says why you are signed out.",
-      "Scanner rows and the tour now fit narrow phone screens.",
-      "News stories without a photo show as text cards.",
-      "Screen readers can name the charts; disabled controls are clearer.",
       "Korean, Chinese and Russian home pages show one footer.",
-      "The page-not-found screen follows your light or dark theme.",
+      "Liquidation and news pages jump less while loading.",
     ],
   },
   {

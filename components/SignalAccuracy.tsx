@@ -81,7 +81,7 @@ export default function SignalAccuracy() {
         padding: '12px 14px 10px', borderBottom: '0.5px solid var(--bdr)',
         display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap',
       }}>
-        <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', letterSpacing: '.07em', textTransform: 'uppercase', flex: 1 }}>
+        <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', flex: 1 }}>
           <Tip width={260} text={t('SIGNAL_ACCURACY_TOOLTIP')}>{t('SIGNAL_ACCURACY_TITLE')}</Tip>
         </span>
         {data?.candles && (
@@ -117,8 +117,8 @@ export default function SignalAccuracy() {
             {COLS.map(
               ({ labelKey, align, tipKey }) => (
                 <span key={labelKey} style={{
-                  fontSize: 'var(--fs-micro)', fontWeight: 600, letterSpacing: '.07em',
-                  textTransform: 'uppercase', color: 'var(--txt-dim)', textAlign: align,
+                  fontSize: 'var(--fs-micro)', fontWeight: 600,
+                  color: 'var(--txt-dim)', textAlign: align,
                 }}>
                   {tipKey ? <Tip width={200} text={t(tipKey)}>{t(labelKey)}</Tip> : t(labelKey)}
                 </span>

@@ -278,10 +278,10 @@ export default function MultiTFAlignment({ coin: coinProp }: { coin?: string }) 
         display: 'grid', gridTemplateColumns: '28px 1fr 34px 84px', gap: 8,
         marginTop: 12, marginBottom: 0,
       }}>
-        <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{t('MULTI_TF_ALIGNMENT_COL_TF')}</span>
-        <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{t('MULTI_TF_ALIGNMENT_COL_RSI')}</span>
-        <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', textAlign: 'right' }}>{t('MULTI_TF_ALIGNMENT_COL_VAL')}</span>
-        <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', textAlign: 'right' }}>{t('MULTI_TF_ALIGNMENT_COL_BIAS')}</span>
+        <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', fontWeight: 600 }}>{t('MULTI_TF_ALIGNMENT_COL_TF')}</span>
+        <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', fontWeight: 600 }}>{t('MULTI_TF_ALIGNMENT_COL_RSI')}</span>
+        <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', fontWeight: 600, textAlign: 'right' }}>{t('MULTI_TF_ALIGNMENT_COL_VAL')}</span>
+        <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', fontWeight: 600, textAlign: 'right' }}>{t('MULTI_TF_ALIGNMENT_COL_BIAS')}</span>
       </div>
 
       <RsiRow tf="5m"  rsi={rsi5m} bias={bias5m} locked={locked('5m')} />

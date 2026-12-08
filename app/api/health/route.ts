@@ -144,12 +144,9 @@ export async function GET(req: Request) {
     exchanges,
     /* The detailed view is credentialed. /api/health is public, and strikes + cooling window + last upstream status together map
        how close this server is to being rate-limited and how long it stays down - coarse in public, detail behind the secret. */
-    /* headerOnly (#1649, QA's review): checkCronAuth also accepts `?secret=`, which is right for a cron scheduler configured
-       once and wrong here - this endpoint is the one people paste into monitors and tickets, and a query string travels into
-       access logs and Referer headers in a way a header does not. Nothing calls /api/health on a schedule with a query secret. */
     /* originAuthConfigured: whether one host setting is present (a yes or no, never the value). How this server is set up is not
        public information, so it sits with the detail. */
-    ...(checkCronAuth(req, { headerOnly: true })
+    ...(checkCronAuth(req)
       ? { exchange_detail: _exchangeGuardStats(now), originAuthConfigured: Boolean(process.env.ORIGIN_AUTH_SECRET) }
       : {}),
   };

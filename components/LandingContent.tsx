@@ -4,6 +4,9 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/components/AuthProvider';
 import type { LandingDict, Locale } from '@/lib/i18n/dictionaries';
 import LandingTerminal from '@/components/LandingTerminal';
+import { saveLocaleIfNoneChosen } from '@/lib/labels';
+import { offeredLocaleFromPath } from '@/lib/locales';
+import { prefetchLabels } from '@/lib/labelsCache';
 
 interface Props {
   dict: LandingDict;
@@ -45,6 +48,29 @@ export default function LandingContent({ dict, locale, dir, aiAnalysisBody }: Pr
   useEffect(() => {
     if (!loading && user) router.replace('/arena');
   }, [user, loading, router]);
+
+  /* THE APP OPENS IN THE LANGUAGE OF THE HOME PAGE IT WAS ENTERED FROM (#1185). The translated pages take their words from a dictionary and
+     remembered nothing, so a visitor on /ko who pressed into the app got English. Saved on the PRESS of a link into the app, not on the
+     visit: opening a /ko link alone still changes nothing, and a language the visitor chose before is kept. */
+  /* ITEM 141: while the visitor reads this page, the browser fetches and keeps the words for their language, so the first page they press into paints its words without waiting for a
+     download (lib/labelsCache.ts). It does not choose their language; that is still saved only on the press below. */
+  useEffect(() => { prefetchLabels(locale); }, [locale]);
+
+  useEffect(() => {
+    if (locale === 'en') return;
+    const keep = (e: MouseEvent) => {
+      const href = (e.target as Element | null)?.closest?.('a[href]')?.getAttribute('href') ?? '';
+      // Only links into the app: not outside addresses, and not the other home pages the language menu points to.
+      if (!href.startsWith('/') || href === '/' || offeredLocaleFromPath(href) !== null) return;
+      saveLocaleIfNoneChosen(locale);
+    };
+    document.addEventListener('click', keep, true);
+    document.addEventListener('auxclick', keep, true);
+    return () => {
+      document.removeEventListener('click', keep, true);
+      document.removeEventListener('auxclick', keep, true);
+    };
+  }, [locale]);
 
   /* Hide the app shell nav + ticker on this page, and set lang/dir for this
      locale variant - restored on unmount since the rest of the app is English/LTR. */

@@ -1,5 +1,6 @@
 'use client';
 import { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
+import { eventName } from '@/lib/eventName';
 import { GEO_KEYWORDS, hasAnyKeyword, tickerEligible } from '@/lib/classify';
 import { useNow } from '@/lib/useNow';
 import { getSupabase } from '@/lib/supabase';
@@ -7,6 +8,7 @@ import { T } from '@/lib/tables';
 import { onPageResume } from '@/lib/socketResume';
 import { useLabels } from '@/lib/labels';
 import type { LabelKey } from '@/lib/labelKeys';
+import { isSafeHttpUrl } from '@/lib/safeUrl';
 
 // Push-based, not polled. A scheduled job (app/api/news/ingest and
 // app/api/econ-calendar/ingest, see docs/INFRASTRUCTURE.md §2) does the
@@ -183,6 +185,9 @@ export default function NewsProvider({ children }: { children: React.ReactNode }
   const [eventsLoaded, setEventsLoaded] = useState(false);
   const [alertsLoaded, setAlertsLoaded] = useState(false);
   const [alertsFailed, setAlertsFailed] = useState(false);
+  /* 142o: a failed read asks again by itself, twice (after 4 s and 12 s), before the failed line and its button are shown. `alertsFailedShown` is what the page sees. */
+  const quietRetries = useRef(0);
+  const [retriesSpent, setRetriesSpent] = useState(false);
   const [latestHeadlines, setLatestHeadlines] = useState<string[]>([]);
   const [latestNews, setLatestNews] = useState<Array<{ headline: string; source: string; ts: number }>>([]);
   const [whaleAlerts, setWhaleAlerts] = useState<WhaleAlert[]>([]);
@@ -195,6 +200,13 @@ export default function NewsProvider({ children }: { children: React.ReactNode }
   // over whatever they were on first render.
   const alertsLoadedRef = useRef(false);
   const retryNewsRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    if (!alertsFailed) return;
+    if (quietRetries.current >= 2) { setRetriesSpent(true); return; }
+    const id = setTimeout(() => { quietRetries.current += 1; retryNewsRef.current(); }, quietRetries.current === 0 ? 4_000 : 12_000);
+    return () => clearTimeout(id);
+  }, [alertsFailed]);
+  useEffect(() => { if (alertsLoaded && !alertsFailed) { quietRetries.current = 0; setRetriesSpent(false); } }, [alertsLoaded, alertsFailed]);
   /* Unknown age is treated as stale: we cannot show that the set is complete,
      and claiming freshness we have not established is the failure this fixes. */
   const econStale = econStaleMs === null || econStaleMs > ECON_STALE_MS;
@@ -282,7 +294,7 @@ export default function NewsProvider({ children }: { children: React.ReactNode }
     /* The ticker is for market-moving news (lib/classify.ts tickerEligible); a headline without a market keyword stays in the News tab only. The drop reason is logged outside production so the list can be tuned. */
     const eligible = tickerEligible(row.headline);
     if (eligible.ok) {
-      pushAlert(row.headline, row.source, ts, (row.severity as Alert['type']) ?? 'amber', row.link ?? undefined, row.image ?? undefined, notify);
+      pushAlert(row.headline, row.source, ts, (row.severity as Alert['type']) ?? 'amber', isSafeHttpUrl(row.link) ? row.link ?? undefined : undefined, row.image ?? undefined, notify);
     } else if (process.env.NODE_ENV !== 'production' || process.env.NEXT_PUBLIC_APP_ENV === 'dev') {
       console.debug(`[ticker] dropped: ${eligible.reason}: ${row.headline.slice(0, 90)}`);
     }
@@ -323,8 +335,8 @@ export default function NewsProvider({ children }: { children: React.ReactNode }
           continue;
         }
         const headline = h <= 0
-          ? `${e.name} - ${countdown(h, tRef.current)}`
-          : tRef.current('NEWS_UPCOMING_ALERT', { name: e.name, countdown: countdown(h, tRef.current) });
+          ? `${eventName(e.name, tRef.current)} - ${countdown(h, tRef.current)}`
+          : tRef.current('NEWS_UPCOMING_ALERT', { name: eventName(e.name, tRef.current), countdown: countdown(h, tRef.current) });
         pushAlert(headline, 'Calendar', Math.floor(Date.now() / 1000), 'amber', undefined, undefined, true, { calKey, phase: h <= 0 ? 'now' : 'soon' });
         // Already announced: keep its words true (a line the reader dismissed stays gone).
         setAlerts(prev => (prev.some(a => a.calKey === calKey && a.headline !== headline)
@@ -538,7 +550,7 @@ export default function NewsProvider({ children }: { children: React.ReactNode }
   const newsActive = alerts.some(a => nowMs / 1000 - a.ts < 5 * 60);
 
   return (
-    <NewsContext.Provider value={{ alerts, dismissAlert, econEvents, econRaw, econStale, econAgeMs: econStaleMs, geoEvents, eventsLoaded, alertsLoaded, alertsFailed, retryNews: () => retryNewsRef.current(), newsActive, latestHeadlines, latestNews, whaleAlerts }}>
+    <NewsContext.Provider value={{ alerts, dismissAlert, econEvents, econRaw, econStale, econAgeMs: econStaleMs, geoEvents, eventsLoaded, alertsLoaded, alertsFailed: alertsFailed && retriesSpent, retryNews: () => { quietRetries.current = 0; setRetriesSpent(false); retryNewsRef.current(); }, newsActive, latestHeadlines, latestNews, whaleAlerts }}>
       {children}
     </NewsContext.Provider>
   );

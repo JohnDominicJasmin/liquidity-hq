@@ -99,7 +99,6 @@ function HVRow({ label, state }: { label: string; state: LoadState }) {
         <span style={{
           fontSize: 'var(--fs-caption)', fontWeight: 700, padding: '2px 7px', borderRadius: 20,
           background: m.bg, color: m.col, border: `0.5px solid ${m.bdr}`,
-          letterSpacing: '0.03em',
         }}>
           {t(m.labelKey)}
         </span>
@@ -194,8 +193,8 @@ export default function VolatilityRegime() {
     <div style={{ padding: '12px 14px' }}>
       {/* Header */}
       <div style={{
-        fontSize: 'var(--fs-micro)', fontWeight: 700, textTransform: 'uppercase',
-        letterSpacing: '0.08em', color: 'var(--txt3)', marginBottom: 2,
+        fontSize: 'var(--fs-micro)', fontWeight: 700,
+        color: 'var(--txt3)', marginBottom: 2,
       }}>
         <Tip width={300} text={t('VOLATILITY_REGIME_TOOLTIP')}>
           {t('VOLATILITY_REGIME_TITLE')}

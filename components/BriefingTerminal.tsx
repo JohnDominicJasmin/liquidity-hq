@@ -1,6 +1,7 @@
 'use client';
 import FeedDownNotice from '@/components/FeedDownNotice';
 import { useState, useEffect } from 'react';
+import { eventName } from '@/lib/eventName';
 import Link from 'next/link';
 import {
   useMarket, COINS, COIN_DEC, COIN_LABELS, fmtPrice, fmtChg,
@@ -145,17 +146,18 @@ function buildBriefingContext(
   const nowUtc = new Date().toLocaleString('en-GB', {
     timeZone: 'UTC', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
   });
-  const jpyStatus = jpyUsd == null ? 'N/A'
+  const jpyStatus = jpyUsd == null ? '-'
     : jpyUsd >= 160 ? `${jpyUsd.toFixed(2)} - at or above 160`
     : jpyUsd >= 158 ? `${jpyUsd.toFixed(2)} - between 158 and 160`
     : `${jpyUsd.toFixed(2)} - below 158`;
   const lines = [
     `Time: ${nowUtc} UTC`,
-    `Fear & Greed: ${store.fng ?? '?'} - ${store.fngLabel ?? '?'}`,
-    `BTC Dominance: ${store.btcDom?.toFixed(1) ?? '?'}%`,
-    `DXY: ${store.dxy?.toFixed(2) ?? '?'} (${store.dxyChg != null ? (store.dxyChg >= 0 ? '+' : '') + store.dxyChg.toFixed(2) : '?'}% 24h)`,
+    // ONE MARK FOR "NO READING", "-", the same as the chat's (#1651); the system prompt of /api/briefing names it.
+    `Fear & Greed: ${store.fng != null ? `${store.fng} - ${store.fngLabel ?? '-'}` : '-'}`,
+    `BTC Dominance: ${store.btcDom != null ? `${store.btcDom.toFixed(1)}%` : '-'}`,
+    `DXY: ${store.dxy != null ? `${store.dxy.toFixed(2)} (${store.dxyChg != null ? (store.dxyChg >= 0 ? '+' : '') + store.dxyChg.toFixed(2) + '%' : '-'} 24h)` : '-'}`,
     `USD/JPY (Yen Watch): ${jpyStatus}`,
-    `BTC ETF Flow (latest settled US session${store.etfFlowDays?.[0]?.date ? ' ' + store.etfFlowDays[0].date : ''}): ${store.etfNetFlow != null && store.etfFlowDays?.[0]?.date ? signedUsd(store.etfNetFlow, 'M', 0) : 'N/A'}`,
+    `BTC ETF Flow (latest settled US session${store.etfFlowDays?.[0]?.date ? ' ' + store.etfFlowDays[0].date : ''}): ${store.etfNetFlow != null && store.etfFlowDays?.[0]?.date ? signedUsd(store.etfNetFlow, 'M', 0) : '-'}`,
     '',
     'COINS (24h change | FR | RSI 15m | CVD divergence | OI trend):',
   ];
@@ -164,7 +166,7 @@ function buildBriefingContext(
     const chg = c.change != null ? (c.change >= 0 ? '+' : '') + c.change.toFixed(2) + '%' : '-';
     const fr  = c.fundingRate != null ? (c.fundingRate * 100).toFixed(3) + '%' : '-';
     const rsi = c.rsi14 != null ? Math.round(c.rsi14) : '-';
-    const cvd = c.cvdDivergence ?? 'none';
+    const cvd = c.cvdDivergence ?? (c.cvd != null ? 'none' : '-');
     const oi  = c.oiTrend ?? '-';
     lines.push(`${id.toUpperCase()}: ${chg} | FR ${fr} | RSI ${rsi} | CVD ${cvd} | OI trend (60 min) ${oi}`);
   }
@@ -406,12 +408,12 @@ export default function BriefingTerminal() {
   const jpyMinutesAgo = jpyUpdated ? Math.round((nowMs - jpyUpdated.getTime()) / 60_000) : null;
 
   return (
-    <div>
+    <div className="mb-page">
 
       {/* ── Header ── */}
       <div className="mb-header">
         <h1 className="mb-title">{t('BRIEFING_PAGE_TITLE')}</h1>
-        <div className="mb-subtitle">{now ? `${dateStr} · ${timeStr}` : ' '}</div>
+        <div className="mb-subtitle">{now ? `${dateStr}, ${timeStr}` : ' '}</div>
       </div>
 
       <PageHint
@@ -481,7 +483,7 @@ export default function BriefingTerminal() {
                   </div>
                   <span style={{
                     fontSize: 'var(--fs-caption)', fontWeight: 700, padding: '3px 9px', borderRadius: 0,
-                    letterSpacing: '.03em', flexShrink: 0,
+                    flexShrink: 0,
                     color: dirColor,
                     background: isLong ? 'rgba(52,211,153,0.12)' : 'rgba(248,113,113,0.12)',
                     border: `0.5px solid ${isLong ? 'rgba(52,211,153,0.35)' : 'rgba(248,113,113,0.35)'}`,
@@ -493,7 +495,7 @@ export default function BriefingTerminal() {
                       <span key={tag} style={{
                         fontSize: 'var(--fs-caption)', fontWeight: 600, color: 'var(--txt3)',
                         background: 'var(--bg2)', borderRadius: 0,
-                        padding: '2px 6px', letterSpacing: '.02em',
+                        padding: '2px 6px',
                       }}>
                         {tag}
                       </span>
@@ -505,7 +507,6 @@ export default function BriefingTerminal() {
                     </span>
                     <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', fontWeight: 500 }}>/100</span>
                   </div>
-                  <span style={{ fontSize: '0.6875rem', color: 'var(--txt3)' }}>→</span>
                 </div>
               </Link>
             );
@@ -611,7 +612,7 @@ export default function BriefingTerminal() {
           <div className="mb-macro-item">
             <div className="mb-macro-label"><Tip text={t('BRIEFING_BTCDOM_TIP')}>{t('BRIEFING_BTCDOM_LABEL')}</Tip></div>
             <div className="mb-macro-val">{store.btcDom != null ? store.btcDom.toFixed(1) + '%' : <ReadingGap loading={!graceOver} />}</div>
-            <div className="mb-macro-sub" style={{ color: domTrend?.col ?? 'var(--txt3)' }}>{domTrend ? `${domTrend.txt} · ${domWindow}` : ''}</div>
+            <div className="mb-macro-sub" style={{ color: domTrend?.col ?? 'var(--txt3)' }}>{domTrend ? `${domTrend.txt}, ${domWindow}` : ''}</div>
           </div>
           )}
           {(store.dxy != null || !graceOver) && (
@@ -625,7 +626,7 @@ export default function BriefingTerminal() {
           {/* NEVER AN UNDATED FIGURE (PM 2026-11-19, #1651 L117): the ETF flow is shown only with the day it belongs to ("Latest: Nov 13" when the source lags), and goes to the AI read the same way. A figure whose date is unknown is left out, not shown as if it were today's. */}
           {etfFlow != null && etfDate != null && (
             <div className="mb-macro-item">
-              <div className="mb-macro-label"><Tip width={260} text={t('BRIEFING_ETF_TIP')}>{t('BRIEFING_ETF_LABEL')}</Tip>{etfDate ? ` · ${t('BRIEFING_ETF_LATEST', { date: fmtEtfDate(etfDate) })}` : ''}</div>
+              <div className="mb-macro-label"><Tip width={260} text={t('BRIEFING_ETF_TIP')}>{t('BRIEFING_ETF_LABEL')}</Tip>{etfDate ? `, ${t('BRIEFING_ETF_LATEST', { date: fmtEtfDate(etfDate) })}` : ''}</div>
               <div className="mb-macro-val" style={{ color: etfColor }}>
                 {signedUsd(etfFlow, 'M', 0)}
               </div>
@@ -647,8 +648,8 @@ export default function BriefingTerminal() {
           <div className="lbl" style={{ margin: 0 }}>{t('BRIEFING_YEN_WATCH_TITLE')}</div>
           {jpyStatus && (
             <span style={{
-              fontSize: 'var(--fs-caption)', fontWeight: 700, padding: '2px 9px', borderRadius: 0, letterSpacing: '.06em',
-              color: jpyStatus.color, background: jpyStatus.bg, border: `0.5px solid ${jpyStatus.border}`,
+              fontSize: 'var(--fs-caption)', fontWeight: 700, padding: '2px 9px', borderRadius: 0,
+              color: jpyStatus.color,
             }}>{jpyStatus.label}</span>
           )}
         </div>
@@ -664,7 +665,7 @@ export default function BriefingTerminal() {
         ) : (
           <>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 12 }}>
-              <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', letterSpacing: '.05em' }}>{t('BRIEFING_YEN_PAIR_LABEL')}</span>
+              <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('BRIEFING_YEN_PAIR_LABEL')}</span>
               <span style={{ fontSize: '1.75rem', fontWeight: 700, letterSpacing: '-0.5px', color: jpyStatus!.color }}>
                 {jpyUsd.toFixed(2)}
               </span>
@@ -689,7 +690,7 @@ export default function BriefingTerminal() {
               <span style={{
                 position: 'absolute', bottom: 0, left: `${warn158Pct}%`, transform: 'translateX(-50%)',
                 fontSize: 'var(--fs-caption)', color: 'var(--amber)', fontWeight: 600,
-              }}>158<Warn size={9} style={{ verticalAlign: '-1px', marginLeft: 1 }} /></span>
+              }}>158</span>
               <span style={{
                 position: 'absolute', bottom: 0, left: `${danger160Pct}%`, transform: 'translateX(-50%)',
                 fontSize: 'var(--fs-caption)', color: 'var(--red)', fontWeight: 600,
@@ -815,7 +816,7 @@ export default function BriefingTerminal() {
               }}>
                 {isPast ? '✓ ' : ''}{e.type}
               </div>
-              <div className="mb-event-name">{e.name}</div>
+              <div className="mb-event-name">{eventName(e.name, t)}</div>
               <div className="mb-event-time" style={{
                 color: isPast ? 'var(--txt3)' : lh < 1 ? 'var(--red)' : lh < 6 ? 'var(--amber)' : 'var(--txt3)',
               }}>
@@ -853,7 +854,7 @@ export default function BriefingTerminal() {
               {t('BRIEFING_WHALE_PREFIX', { side: w.side })}
             </div>
             <div className="mb-event-name">
-              {w.symbol} · ${(w.usdValue / 1_000_000).toFixed(1)}M @ ${w.price.toLocaleString()}
+              {w.symbol}, ${(w.usdValue / 1_000_000).toFixed(1)}M @ ${w.price.toLocaleString()}
             </div>
             <div className="mb-event-time" style={{ color: 'var(--txt3)' }}>{tsAgo(w.ts, t)}</div>
           </div>

@@ -68,5 +68,6 @@ test('V7. onchain (#2435): the request ?price= is NOT read; the BTC price in the
 });
 
 test('V8. grok: a non-JSON body is caught and answers 400 instead of a 500', () => {
-  const s = route('grok'); assert.ok(s.includes('req.json()') && /catch/.test(s.slice(s.indexOf('req.json()'), s.indexOf('req.json()') + 400)));
+  /* #2913: read through the size-capped helper, which answers null (never a throw) for a body that is not JSON. */
+  const s = route('grok'); assert.ok(s.includes('readJsonCapped(req, MAX_API_BODY_BYTES).then(r => r.value as Record<string, unknown> | null, () => null)'));
 });

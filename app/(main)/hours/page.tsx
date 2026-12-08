@@ -188,7 +188,8 @@ export default function BestHours() {
         </div>
 
         <div style={{ marginTop: 12 }}>
-          {mounted && (win ? (
+          {/* BEFORE MOUNT THE PILL'S HEIGHT IS HELD (#2902): the viewer's own window is only known once the clock has run, and the pill used to be inserted then, pushing the map and everything under it down. An invisible pill of the same class and size stands in. */}
+          {!mounted ? <div className="window-pill wp-other" aria-hidden="true" style={{ display: 'inline-block', visibility: 'hidden' }}>{t('HOURS_OUTSIDE_PRIME')}</div> : (win ? (
             <div className="window-pill" style={{ background: win.bg, color: win.color, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
               <svg width="12" height="12" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 1.5C10.4 5.2 11.8 6.6 15.5 7 11.8 7.4 10.4 8.8 10 12.5 9.6 8.8 8.2 7.4 4.5 7 8.2 6.6 9.6 5.2 10 1.5Z" fill="currentColor" /></svg>
               {t('HOURS_WINDOW_ACTIVE_NOW', { name: trText(t, win.name) })}
@@ -274,7 +275,7 @@ export default function BestHours() {
                       the fade, so the fade had to be the thing that moved. */}
                   {width > 7 && (
                     <span data-seg-label="" style={{
-                      fontSize: 'var(--fs-caption)', fontWeight: 700, letterSpacing: '.04em', whiteSpace: 'nowrap',
+                      fontSize: 'var(--fs-caption)', fontWeight: 700, whiteSpace: 'nowrap',
                       color: pick ? pick.color : 'var(--txt)',
                       visibility: legendMode ? 'hidden' : undefined,
                     }}>
@@ -332,7 +333,7 @@ export default function BestHours() {
               .map(seg => ({ ...seg, localStart: (((seg.start - now.getTimezoneOffset() / 60) % 24) + 24) % 24 }))
               .sort((a, b) => a.localStart - b.localStart)
               .map(seg => (
-                <span key={seg.labelKey} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 'var(--fs-caption)', fontWeight: 700, letterSpacing: '.04em', color: 'var(--txt2)' }}>
+                <span key={seg.labelKey} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--txt2)' }}>
                   <span aria-hidden style={{ width: 10, height: 10, borderRadius: 3, flexShrink: 0, background: `linear-gradient(${seg.bg}, ${seg.bg}), var(--bg3)` }} />
                   {t(seg.labelKey)}
                 </span>
@@ -351,7 +352,8 @@ export default function BestHours() {
       {/* Active or upcoming */}
       <div className="card" style={{ marginBottom: 14 }}>
         <div className="lbl">{t('HOURS_NEXT_WINDOWS')}</div>
-        {mounted && (win ? (
+        {/* One row's height is held until the clock has run (the active window is one row, the upcoming list up to three). */}
+        {!mounted ? <div className="nw-row" aria-hidden="true" style={{ visibility: 'hidden' }}><div><div className="nw-name">{' '}</div><div className="nw-time">{' '}</div></div></div> : (win ? (
           <div className="nw-row" style={{ marginBottom: 0 }}>
             <div>
               <div className="nw-name" style={{ color: win.color, display: 'flex', alignItems: 'center', gap: 5 }}>

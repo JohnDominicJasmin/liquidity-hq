@@ -40,6 +40,11 @@ const RANGES: { key: TimeRange; labelKey: LabelKey; maxDist: number; hintKey: La
   { key: '1w',  labelKey: 'LIQ_RANGE_LABEL_1W',  maxDist: 0.50,  hintKey: 'LIQ_RANGE_HINT_1W' },
 ];
 
+/* The stored label is in capitals; shown in sentence case (#2875 Liq item 1). Scripts without case are unchanged. */
+const sentence = (s: string) => s.charAt(0) + s.slice(1).toLowerCase();
+/* These labels already say the direction in words, so their arrow goes here and only here (#2875 Liq item 3). */
+const wordsOnly = (s: string) => s.replace(/^[↑↓] */, '');
+
 function fmtP(price: number): string {
   if (price >= 10_000) return '$' + Math.round(price).toLocaleString('en-US');
   if (price >= 100)    return '$' + price.toLocaleString('en-US', { maximumFractionDigits: 2 });
@@ -139,21 +144,15 @@ export function RealClusters({ clusters, currentPrice, histOnly = null }: { clus
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span style={{
-            width: 7, height: 7, borderRadius: '50%', flexShrink: 0,
-            background: 'var(--green-2)', boxShadow: '0 0 6px color-mix(in srgb, var(--green-2) 40%, transparent)',
-          }} />
           <span style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--txt)' }}>
             {t('LIQ_CLUSTERS_TITLE')}
           </span>
           <span style={{
-            fontSize: 'var(--fs-caption)', fontWeight: 700, letterSpacing: '.06em',
-            padding: '2px 7px', borderRadius: 0,
-            background: 'rgba(52,211,153,0.12)', color: 'var(--green-2)',
-            border: '0.5px solid rgba(52,211,153,0.25)',
-          }}>{t('LIQ_CLUSTERS_LIVE_BADGE')}</span>
+            fontSize: 'var(--fs-caption)', fontWeight: 700,
+            color: 'var(--green-2)',
+          }}>{sentence(t('LIQ_CLUSTERS_LIVE_BADGE'))}</span>
         </div>
-        <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('LIQ_CLUSTERS_WINDOW_LABEL')}{histOnly && <> · {t('LIQ_FEED_HISTORY_ONE_VENUE', { venue: histOnly === 'BN' ? 'Binance' : 'Bybit' })}</>}</span>
+        <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('LIQ_CLUSTERS_WINDOW_LABEL')}{histOnly && <>, {t('LIQ_FEED_HISTORY_ONE_VENUE', { venue: histOnly === 'BN' ? 'Binance' : 'Bybit' })}</>}</span>
       </div>
 
       <div style={{
@@ -163,7 +162,7 @@ export function RealClusters({ clusters, currentPrice, histOnly = null }: { clus
         gap: 8,
       }}>
         {([[t('LIQ_CLUSTERS_COL_PRICE'), 'left'], [t('LIQ_CLUSTERS_COL_VOLUME'), 'left'], [t('LIQ_CLUSTERS_COL_TOTAL'), 'right'], ['', 'right']] as [string, string][]).map(([h, a]) => (
-          <span key={h} style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', letterSpacing: '.06em', textTransform: 'uppercase', textAlign: a as 'left' | 'right' }}>{h}</span>
+          <span key={h} style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', textAlign: a as 'left' | 'right' }}>{h}</span>
         ))}
       </div>
 
@@ -186,7 +185,7 @@ export function RealClusters({ clusters, currentPrice, histOnly = null }: { clus
                   {c.label}
                 </div>
                 <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>
-                  {fmtDist(distUsd)} {isAbove ? t('LIQ_CLUSTERS_ABOVE') : t('LIQ_CLUSTERS_BELOW')}
+                  {fmtDist(distUsd)} {wordsOnly(isAbove ? t('LIQ_CLUSTERS_ABOVE') : t('LIQ_CLUSTERS_BELOW'))}
                 </div>
               </div>
               <div style={{ height: 10, borderRadius: 0, background: 'rgba(255,255,255,0.04)', overflow: 'hidden', display: 'flex' }}>
@@ -319,7 +318,6 @@ export default function LiqTerminal() {
               appearance: 'none',
               WebkitAppearance: 'none',
               colorScheme: 'dark',
-              letterSpacing: '.05em',
               minWidth: 150,
             }}
           >
@@ -349,7 +347,7 @@ export default function LiqTerminal() {
         {t(rangeConf.hintKey)}
         {cd?.price && (
           <span style={{ color: 'var(--txt-dim)', marginLeft: 8 }}>
-            · {fmtP(cd.price * (1 - rangeConf.maxDist))} – {fmtP(cd.price * (1 + rangeConf.maxDist))}
+            {fmtP(cd.price * (1 - rangeConf.maxDist))} – {fmtP(cd.price * (1 + rangeConf.maxDist))}
           </span>
         )}
       </div>
@@ -487,11 +485,10 @@ export default function LiqTerminal() {
                       {t('LIQ_WHALE_TITLE')}
                     </span>
                     <span style={{
-                      fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: '.06em',
+                      fontSize: 'var(--fs-micro)', fontWeight: 700,
                       padding: '2px 7px', borderRadius: 0,
                       background: withAlpha(accentW, '14'), color: accentW,
                       border: `0.5px solid ${withAlpha(accentW, '30')}`,
-                      textTransform: 'uppercase',
                     }}>
                       {whaleSide === 'long' ? t('LIQ_WHALE_BADGE_LONG') : t('LIQ_WHALE_BADGE_SHORT')}
                     </span>
@@ -552,7 +549,7 @@ export default function LiqTerminal() {
 
           <div className="liq-card">
             <div className="liq-section-hdr liq-section-hdr-short" role="heading" aria-level={3}>
-              <span>{t('LIQ_HEATMAP_SHORT_HEADER')}</span>
+              <span>{wordsOnly(t('LIQ_HEATMAP_SHORT_HEADER'))}</span>
               {/* #1626 finding 9 (owner, 2026-10-22): these bands are MODELLED - computeBands() above builds them from a leverage table
                   and open interest, not from exchange data. The "LIVE" tag sits in the current-price bar between the two ladders, where
                   the price, the change and the OI really are live; this says where that stops. The owner chose labelling the ladder over
@@ -582,7 +579,7 @@ export default function LiqTerminal() {
             </div>
 
             <div className="liq-section-hdr liq-section-hdr-long" role="heading" aria-level={3}>
-              <span>{t('LIQ_HEATMAP_LONG_HEADER')}</span>
+              <span>{wordsOnly(t('LIQ_HEATMAP_LONG_HEADER'))}</span>
               <span className="liq-section-est">{t('LIQ_HEATMAP_ESTIMATED_TAG')}</span>
               <span className="liq-section-sub">{t('LIQ_HEATMAP_LONG_SUB', { range: t(rangeConf.labelKey) })}</span>
             </div>

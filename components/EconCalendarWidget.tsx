@@ -1,5 +1,6 @@
 'use client';
 import { deadlineSignal } from '@/lib/deadlineSignal';
+import { eventName } from '@/lib/eventName';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { SkeletonBar } from '@/components/Skeleton';
@@ -134,9 +135,9 @@ export default function EconCalendarWidget() {
     <div className="av-rail-panel">
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
         <div className="av-rail-panel-h" style={{ marginBottom: 0 }}>{t('ECON_CALENDAR_WIDGET_TITLE')}</div>
-        <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', fontWeight: 600, letterSpacing: '.04em' }}>
+        <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', fontWeight: 600 }}>
           {t('ECON_CALENDAR_WIDGET_UPCOMING')}
-          {showAge && ageMs != null && <span data-testid="econ-widget-age">{' · '}{ageLabel(ageMs, t)}</span>}
+          {showAge && ageMs != null && <span data-testid="econ-widget-age">{', '}{ageLabel(ageMs, t)}</span>}
         </span>
       </div>
 
@@ -158,7 +159,7 @@ export default function EconCalendarWidget() {
           <div key={i}>
             {showDateHeader && (
               <div style={{
-                fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: '.06em', textTransform: 'uppercase',
+                fontSize: 'var(--fs-micro)', fontWeight: 700,
                 color: 'var(--txt3)', marginTop: i === 0 ? 0 : 10, marginBottom: 4,
               }}>
                 {dateKey}
@@ -180,13 +181,13 @@ export default function EconCalendarWidget() {
                 {e.estimated ? '~' : ''}{fmtTime(e.isoDate)}
               </span>
               <span style={{ width: 6, height: 6, borderRadius: '50%', background: col, flexShrink: 0 }} />
-              <span title={e.name} style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt)', fontWeight: 500, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {e.name}
+              <span title={eventName(e.name, t)} style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt)', fontWeight: 500, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {eventName(e.name, t)}
               </span>
               {/* No chip for an impact the classifier does not know, rather than a dash (#1185 D17). */}
               {econImpactWordKey(e.impact) && (
                 <span className="ecw-impact-chip" style={{
-                  fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: '.03em', padding: '2px 6px',
+                  fontSize: 'var(--fs-micro)', fontWeight: 700, padding: '2px 6px',
                   color: col, background: withAlpha(col, '22'), flexShrink: 0,
                 }}>
                   {t(econImpactWordKey(e.impact)!)}

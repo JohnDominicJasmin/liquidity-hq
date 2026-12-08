@@ -36,6 +36,9 @@ function LoginInner() {
   const [captchaToken, setCaptchaToken] = useState('');
   const [captchaErr, setCaptchaErr] = useState(false);
   const turnstileRef = useRef<TurnstileInstance>(null);
+  // 142k: "Try again" on a security check that did not load builds the widget again (a new key), instead of asking the visitor to reload the page.
+  const [captchaTry, setCaptchaTry] = useState(0);
+  const [pwCaptchaTry, setPwCaptchaTry] = useState(0);
   const { t } = useLabels();
 
   // ── Password auth - an alternative to the default magic-link flow above,
@@ -89,6 +92,9 @@ function LoginInner() {
   // can land the user where they originally wanted to go.
   const callbackUrl = () =>
     `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextUrl)}`;
+
+  /* A password sign-up: its confirmation link leads on to the password screen (lib/passwordSetup.ts). */
+  const passwordCallbackUrl = () => `${callbackUrl()}&pw=1`;
 
   const signInWithGoogle = async () => {
     const sb = getSupabase();
@@ -167,7 +173,7 @@ function LoginInner() {
         email: trimmed,
         password,
         options: {
-          emailRedirectTo: callbackUrl(),
+          emailRedirectTo: passwordCallbackUrl(),
           ...(pwCaptchaToken ? { captchaToken: pwCaptchaToken } : {}),
         },
       }));
@@ -306,9 +312,10 @@ function LoginInner() {
 
               {/* CAPTCHA - only rendered once a site key is configured, so the
                   form works unchanged until Turnstile is actually set up. */}
-              {TURNSTILE_SITE_KEY && <CaptchaStuckHint waiting={!captchaToken} widgetId="cf-turnstile-magiclink" errored={captchaErr} />}
+              {TURNSTILE_SITE_KEY && <CaptchaStuckHint waiting={!captchaToken} widgetId="cf-turnstile-magiclink" errored={captchaErr} onRetry={() => { setCaptchaErr(false); setCaptchaToken(''); setCaptchaTry(n => n + 1); }} />}
               {TURNSTILE_SITE_KEY && (
                 <Turnstile
+                  key={captchaTry}
                   id="cf-turnstile-magiclink"
                   ref={turnstileRef}
                   siteKey={TURNSTILE_SITE_KEY}
@@ -428,9 +435,10 @@ function LoginInner() {
                 </Link>
               )}
 
-              {TURNSTILE_SITE_KEY && <CaptchaStuckHint waiting={!pwCaptchaToken} widgetId="cf-turnstile-password" errored={pwCaptchaErr} />}
+              {TURNSTILE_SITE_KEY && <CaptchaStuckHint waiting={!pwCaptchaToken} widgetId="cf-turnstile-password" errored={pwCaptchaErr} onRetry={() => { setPwCaptchaErr(false); setPwCaptchaToken(''); setPwCaptchaTry(n => n + 1); }} />}
               {TURNSTILE_SITE_KEY && (
                 <Turnstile
+                  key={pwCaptchaTry}
                   id="cf-turnstile-password"
                   ref={pwTurnstileRef}
                   siteKey={TURNSTILE_SITE_KEY}
@@ -455,7 +463,7 @@ function LoginInner() {
                       const sb = getSupabase();
                       if (!sb) { setResendState('failed'); return; }
                       setResendState('sending');
-                      const { error } = await withSignInLimit(sb.auth.resend({ type: 'signup', email: pwEmail.trim(), options: { emailRedirectTo: callbackUrl() } }));
+                      const { error } = await withSignInLimit(sb.auth.resend({ type: 'signup', email: pwEmail.trim(), options: { emailRedirectTo: passwordCallbackUrl() } }));
                       setResendState(error ? 'failed' : 'sent');
                     }}
                   >

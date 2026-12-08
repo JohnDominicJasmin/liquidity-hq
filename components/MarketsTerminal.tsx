@@ -8,10 +8,10 @@ import { coinBadgeColor } from '@/lib/coinBadge';
 import { withAlpha } from '@/lib/color';
 import Sparkline24h from '@/components/Sparkline24h';
 import Tip from '@/components/Tip';
-import CoinIcon from '@/components/CoinIcon';
+import { MemoCoinIcon as CoinIcon } from '@/components/CoinIcon';
 import { SkeletonBar } from '@/components/Skeleton';
 import { useLabels } from '@/lib/labels';
-import { healthGradeA11y, healthChipStyle } from '@/lib/healthGradeA11y';
+import { healthGradeA11y } from '@/lib/healthGradeA11y';
 import type { LabelKey } from '@/lib/labelKeys';
 
 type SortKey = 'volume' | 'change' | 'grade' | 'signal' | 'name';
@@ -185,11 +185,11 @@ export default function MarketsTerminal() {
             {t('MARKETS_BACK_BUTTON')}
           </button>
           <div>
-            <div style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--txt)', letterSpacing: '.04em', textTransform: 'uppercase' }}>
+            <div style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--txt)' }}>
               {t('MARKETS_PAGE_TITLE')}
             </div>
             {!feedDown && (
-              <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 1, letterSpacing: '.02em' }}>
+              <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 1 }}>
                 {t('MARKETS_COINS_LIVE_SUFFIX', { count: liveCount })}
               </div>
             )}
@@ -223,9 +223,11 @@ export default function MarketsTerminal() {
               onClick={() => handleSort(key)}
               style={{
                 padding: '6px 12px', fontSize: 'var(--fs-caption)',
-                border: `0.5px solid ${sort === key ? 'var(--accent-bdr)' : 'var(--bdr)'}`,
+                border: 'none',
                 borderRadius: 0,
-                background: sort === key ? 'var(--accent-bg)' : 'transparent',
+                background: 'transparent',
+                textDecoration: sort === key ? 'underline' : 'none',
+                textUnderlineOffset: 4,
                 color: sort === key ? 'var(--accent-2)' : 'var(--txt3)',
                 cursor: 'pointer', textTransform: 'capitalize',
               }}
@@ -238,7 +240,7 @@ export default function MarketsTerminal() {
         {/* THE LETTERS HAVE WORDS HERE TOO (#1185, PM 2026-11-17): the same one-line legend /dashboard carries, so the Grade column is readable without the tooltip. */}
         {!feedDown && (
           <div className="csb2-grade-legend" data-testid="mkt-grade-legend">
-            {(['A', 'B', 'C', 'D', 'F'] as const).map((g, i) => <span key={g}>{i > 0 ? ' · ' : ''}<strong style={{ color: 'var(--txt2)' }}>{g}</strong> {t(`COIN_HEALTH_GRADE_${g}` as const)}</span>)}
+            {(['A', 'B', 'C', 'D', 'F'] as const).map(g => <span key={g}><strong style={{ color: 'var(--txt2)' }}>{g}</strong> {t(`COIN_HEALTH_GRADE_${g}` as const)}</span>)}
           </div>
         )}
 
@@ -248,8 +250,8 @@ export default function MarketsTerminal() {
           display: 'grid',
           gridTemplateColumns: ROW_COLS,
           padding: '0 10px 6px',
-          fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: '.1em',
-          textTransform: 'uppercase', color: 'var(--txt3)',
+          fontSize: 'var(--fs-micro)', fontWeight: 700,
+          color: 'var(--txt3)',
           borderBottom: '0.5px solid var(--bdr)', marginBottom: 2,
         }}>
           <div>
@@ -313,7 +315,7 @@ export default function MarketsTerminal() {
                   width: 22, height: 22, borderRadius: 0,
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
                   fontSize: 'var(--fs-caption)', fontWeight: 800,
-                  ...healthChipStyle(health.color, health.invert),
+                  color: health.color,
                   fontFamily: 'var(--font-mono), monospace',
                 }}>
                   {health.grade}

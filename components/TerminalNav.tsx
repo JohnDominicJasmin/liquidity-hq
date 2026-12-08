@@ -328,7 +328,7 @@ export default function TerminalNav({ onOpenDrawer }: TerminalNavProps) {
             <span className="tnav-session" title={t('TNAV_SESSION_TIP')} suppressHydrationWarning>
               <span className="tnav-session-dot" />
               {session.left != null
-                ? `${trText(t, session.name)} · ${formatRemaining(t, session.left)}`
+                ? `${trText(t, session.name)}, ${formatRemaining(t, session.left)}`
                 : trText(t, session.name)}
             </span>
           )}

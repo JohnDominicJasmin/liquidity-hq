@@ -122,7 +122,7 @@ export default function CycleChart() {
         display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap',
       }}>
         <div style={{ flex: 1 }}>
-          <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', letterSpacing: '.07em', textTransform: 'uppercase' }}>
+          <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)' }}>
             {t('CYCLE_CHART_TITLE')}
           </span>
           {currentDay > 0 && (

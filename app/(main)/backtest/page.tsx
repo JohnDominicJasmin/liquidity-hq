@@ -11,6 +11,10 @@ import { useLabels } from '@/lib/labels';
 import type { LabelKey } from '@/lib/labelKeys';
 import AiDisclaimer from '@/components/AiDisclaimer';
 
+/* Tickers offered in the token unlock box: the coins the app tracks plus the tokens whose unlocks people ask about most (the same examples the page names). */
+const UNLOCK_SUGGESTIONS = [...new Set([...COINS.map(c => c.toUpperCase()), 'ARB', 'OP', 'PYTH', 'JUP', 'STRK', 'SUI', 'W', 'ZK', 'EIGEN'])].sort();
+
+
 const OF_YEARS_BACK = 1; // shorter than EMA's lookback - 15m+1h+4h+funding fetch per coin is much heavier
 
 const TIMEFRAMES = ['30m', '1h', '4h', '1d'] as const;
@@ -338,7 +342,7 @@ export default function BacktestPage() {
 
       {!result && !srResult && !smcResult && !ulResult && !running && !srRunning && !smcRunning && !ulRunning && (
         <div style={{ border: '0.5px solid var(--bdr)', borderRadius: 10, padding: '16px 18px', marginBottom: 20 }}>
-          <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 12 }}>
+          <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 12 }}>
             {t('BACKTEST_TOOLS_INTRO')}
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10 }}>
@@ -579,7 +583,7 @@ export default function BacktestPage() {
                   borderRadius: 'var(--radius-card)', padding: '12px 14px',
                 }}>
                   <div style={{
-                    fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase',
+                    fontSize: 'var(--fs-micro)', fontWeight: 700,
                     color: color ?? 'var(--txt3)', marginBottom: 8,
                   }}>
                     {t(labelKey)}
@@ -735,7 +739,7 @@ export default function BacktestPage() {
                 borderRadius: 'var(--radius-card)', padding: '12px 14px',
               }}>
                 <div style={{
-                  fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase',
+                  fontSize: 'var(--fs-micro)', fontWeight: 700,
                   color: color ?? 'var(--txt3)', marginBottom: 8,
                 }}>
                   {t(labelKey)}
@@ -769,6 +773,8 @@ export default function BacktestPage() {
           onKeyDown={e => e.key === 'Enter' && runTokenUnlock()}
           placeholder={t('BACKTEST_UL_PLACEHOLDER')}
           maxLength={10}
+          list="ul-token-suggestions"
+          autoComplete="off"
           style={{
             width: 110, padding: '8px 10px', borderRadius: 6,
             border: '0.5px solid var(--bdr)', background: 'var(--bg1)',
@@ -776,6 +782,10 @@ export default function BacktestPage() {
             fontFamily: 'var(--font-mono), monospace', fontWeight: 700,
           }}
         />
+        {/* 142x: tickers the app knows, offered as the visitor types; any other ticker can still be typed. */}
+        <datalist id="ul-token-suggestions">
+          {UNLOCK_SUGGESTIONS.map(sym => <option key={sym} value={sym} />)}
+        </datalist>
         <button
           onClick={runTokenUnlock}
           disabled={ulRunning || !ulSymbol.trim()}
@@ -812,7 +822,7 @@ export default function BacktestPage() {
                 borderRadius: 'var(--radius-card)', padding: '12px 14px',
               }}>
                 <div style={{
-                  fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase',
+                  fontSize: 'var(--fs-micro)', fontWeight: 700,
                   color: color ?? 'var(--txt3)', marginBottom: 8,
                 }}>
                   {t(labelKey)}

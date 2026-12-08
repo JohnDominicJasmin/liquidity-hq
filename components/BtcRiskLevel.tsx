@@ -77,12 +77,12 @@ export default function BtcRiskLevel() {
     }}>
       {/* Header */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-        <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', letterSpacing: '.07em', textTransform: 'uppercase' }}>
+        <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)' }}>
           <Tip width={250} text={t('BTC_RISK_LEVEL_TOOLTIP')}>{t('BTC_RISK_LEVEL_TITLE')}</Tip>
         </span>
         {score != null && (
           <span style={{
-            fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: '.06em', textTransform: 'uppercase',
+            fontSize: 'var(--fs-micro)', fontWeight: 700,
             color, background: withAlpha(color, '18'), border: `0.5px solid ${withAlpha(color, '44')}`,
             padding: '2px 7px', borderRadius: 20,
           }}>{label}</span>

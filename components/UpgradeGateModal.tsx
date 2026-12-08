@@ -57,7 +57,7 @@ export function ProRow({ names, onOpen }: { names: string[]; onOpen: () => void 
       style={{ ...SURFACE, display: 'flex', alignItems: 'center', gap: 8, width: '100%', minHeight: 44, padding: '8px 14px', cursor: 'pointer', textAlign: 'left', font: 'inherit', fontSize: 'var(--fs-label)', fontWeight: 600, color: 'var(--txt2)' }}
     >
       <Lock size={14} aria-hidden="true" style={{ color: 'var(--txt3)', flexShrink: 0 }} />
-      <span style={{ flex: 1, minWidth: 0 }}>{t('UPGRADE_GATE_WITH_PRO')} {names.join(' · ')}</span>
+      <span style={{ flex: 1, minWidth: 0 }}>{t('UPGRADE_GATE_WITH_PRO')} {names.join(', ')}</span>
       <svg width="10" height="10" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}><path d="M3 5l4 4 4-4" /></svg>
     </button>
   );
@@ -124,8 +124,8 @@ export function EntitlementUnknownCard({ title, onRetry }: {
       <div style={{ flex: '1 1 260px', minWidth: 0 }}>
         <div style={{
           fontFamily: 'var(--font-mono, monospace)',
-          fontSize: 'var(--fs-micro)', fontWeight: 600, letterSpacing: '0.14em',
-          textTransform: 'uppercase', color: 'var(--txt3)', marginBottom: 6,
+          fontSize: 'var(--fs-micro)', fontWeight: 600,
+          color: 'var(--txt3)', marginBottom: 6,
         }}>
           {t('ENTITLEMENT_UNKNOWN_EYEBROW')}
         </div>
@@ -160,8 +160,8 @@ export function FullPageEntitlementUnknown({ title, onRetry }: { title: string; 
       }}>
         <div style={{
           fontFamily: 'var(--font-mono, monospace)',
-          fontSize: 'var(--fs-micro)', fontWeight: 600, letterSpacing: '0.14em',
-          textTransform: 'uppercase', color: 'var(--txt3)', marginBottom: 14,
+          fontSize: 'var(--fs-micro)', fontWeight: 600,
+          color: 'var(--txt3)', marginBottom: 14,
         }}>
           {t('ENTITLEMENT_UNKNOWN_EYEBROW')}
         </div>
@@ -222,8 +222,8 @@ export function FullPageUpgradeGate({ title, description }: { title: string; des
       }}>
         <div style={{
           fontFamily: 'var(--font-mono, monospace)',
-          fontSize: 'var(--fs-micro)', fontWeight: 600, letterSpacing: '0.14em',
-          textTransform: 'uppercase', color: 'var(--accent-2)', marginBottom: 14,
+          fontSize: 'var(--fs-micro)', fontWeight: 600,
+          color: 'var(--accent-2)', marginBottom: 14,
         }}>
           {t('UPGRADE_GATE_PRO_FEATURE_LABEL')}
         </div>
@@ -302,8 +302,8 @@ export default function UpgradeGateModal({ open, onClose, feature }: Props) {
         {/* Micro-label */}
         <div style={{
           fontFamily: 'var(--font-mono, monospace)',
-          fontSize: 'var(--fs-micro)', fontWeight: 600, letterSpacing: '0.14em',
-          textTransform: 'uppercase', color: 'var(--accent-2)', marginBottom: 14,
+          fontSize: 'var(--fs-micro)', fontWeight: 600,
+          color: 'var(--accent-2)', marginBottom: 14,
         }}>
           {t('UPGRADE_GATE_PRO_FEATURE_LABEL')}
         </div>

@@ -180,7 +180,7 @@ export default function CoinHeatmap() {
         borderBottom: '0.5px solid var(--bdr)',
         display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap',
       }}>
-        <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', letterSpacing: '.07em', textTransform: 'uppercase', flex: 1 }}>
+        <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', flex: 1 }}>
           <Tip text={t('COIN_HEATMAP_TOOLTIP')}>{t('COIN_HEATMAP_TITLE')}</Tip>
         </span>
         {/* --green-fg on the TEXT, --green-2 still on the tint and border
@@ -202,13 +202,13 @@ export default function CoinHeatmap() {
             comment lives inside a JSX expression container, so a stray brace
             in the prose closes it early. */}
         {positiveCount > 0 && (
-          <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, padding: '2px 7px', borderRadius: 20, color: 'var(--green-fg)', background: 'color-mix(in srgb, var(--green-2) 10%, transparent)', border: '0.5px solid color-mix(in srgb, var(--green-2) 25%, transparent)' }}>
-            ↑ {positiveCount}
+          <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--green-fg)' }}>
+            {t('COIN_HEATMAP_UP_COUNT', { n: positiveCount })}{negativeCount > 0 ? ',' : ''}
           </span>
         )}
         {negativeCount > 0 && (
-          <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, padding: '2px 7px', borderRadius: 20, color: 'var(--red)', background: 'color-mix(in srgb, var(--red) 10%, transparent)', border: '0.5px solid color-mix(in srgb, var(--red) 25%, transparent)' }}>
-            ↓ {negativeCount}
+          <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--red)' }}>
+            {t('COIN_HEATMAP_DOWN_COUNT', { n: negativeCount })}
           </span>
         )}
       </div>
@@ -277,7 +277,7 @@ export default function CoinHeatmap() {
                 cursor: 'default',
               }}
             >
-              <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 800, color: `var(--heat-fg, ${text})`, letterSpacing: '.04em' }}>
+              <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 800, color: `var(--heat-fg, ${text})` }}>
                 {c.toUpperCase()}
               </span>
               {/* Always rendered, even with no price yet. Conditionally

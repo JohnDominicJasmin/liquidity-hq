@@ -70,7 +70,6 @@ import { arenaNumberFields } from '@/lib/arenaContextFields';
 import { announcePageCoin } from '@/lib/pageCoin';
 import { ageText, utcStamp } from '@/lib/promptTime';
 import AiDisclaimer from '@/components/AiDisclaimer';
-import './arena.css';
 
 /* Slowest rate at which realized liquidation clusters are handed to the chart.
    Matches LiqFeed's own EVENTS_EMIT_MS for the same reason: the clusters
@@ -2355,7 +2354,9 @@ function ArenaContent() {
             return (
               <span title={t(h.labelKey)} {...healthGradeA11y(h.grade, h.labelKey, t)} style={{
                 fontSize: 'var(--fs-caption)', fontWeight: 800, lineHeight: 1,
-                flexShrink: 0, color: h.color,
+                padding: '2px 6px', borderRadius: 6, flexShrink: 0,
+                color: h.color, background: withAlpha(h.color, '22'),
+                border: `0.5px solid ${withAlpha(h.color, '55')}`,
               }}>
                 {h.grade}
               </span>
@@ -2476,7 +2477,7 @@ function ArenaContent() {
                 { id: 'status', key: 'ARENA_SCANNER_COL_STATUS', align: 'right' },
                 { id: 'score', key: 'ARENA_SCANNER_COL_SCORE', align: 'right' },
               ] as const).map(col => (
-                <span key={col.id} className={col.id === 'vsbtc' ? 'scanner-flyout-vsbtc' : undefined} style={{ fontSize: 'var(--fs-micro)', fontWeight: 600, letterSpacing: '.07em', textTransform: 'uppercase', color: 'var(--txt3)', textAlign: col.align }}>{t(col.key)}</span>
+                <span key={col.id} className={col.id === 'vsbtc' ? 'scanner-flyout-vsbtc' : undefined} style={{ fontSize: 'var(--fs-micro)', fontWeight: 600, color: 'var(--txt3)', textAlign: col.align }}>{t(col.key)}</span>
               ))}
             </div>
 
@@ -2564,7 +2565,9 @@ function ArenaContent() {
                             const col = b.tone === 'good' ? 'var(--green-2)' : 'var(--red)';
                             return (
                               <span key={b.key} style={{
-                                fontSize: 'var(--fs-caption)', fontWeight: 700, color: col,
+                                fontSize: 'var(--fs-caption)', fontWeight: 700,
+                                padding: '1px 4px', borderRadius: 3,
+                                color: col, background: withAlpha(col, '18'), border: `0.5px solid ${withAlpha(col, '33')}`,
                               }}>{t(b.key)}</span>
                             );
                           })}
@@ -2596,7 +2599,10 @@ function ArenaContent() {
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 4 }}>
                     {isActive ? (
                       <span style={{
-                        fontSize: 'var(--fs-caption)', fontWeight: 700, color: rowSq.color,
+                        fontSize: 'var(--fs-caption)', fontWeight: 700, padding: '1px 6px',
+                        borderRadius: 4, background: withAlpha(rowSq.color, '18'),
+                        border: `0.5px solid ${withAlpha(rowSq.color, '44')}`,
+                        color: rowSq.color,
                       }}>
                         {icon} {statusLabel}
                       </span>
@@ -2636,7 +2642,7 @@ function ArenaContent() {
       {coinKind(selectedCoin) && (
         <p data-testid="tradfi-note" style={{ margin: '0 0 10px', fontSize: 'var(--fs-caption)', color: 'var(--txt3)', lineHeight: 1.45 }}>
           <span style={{ color: 'var(--txt2)', fontWeight: 600 }}>{t(KIND_LABEL_KEYS[coinKind(selectedCoin) as CoinKind])}</span>
-          {' · '}
+          {', '}
           {coinKind(selectedCoin) === 'preipo' ? t('ARENA_TRADFI_NOTE_PREIPO') : t('ARENA_TRADFI_NOTE')}
         </p>
       )}
@@ -2765,7 +2771,7 @@ function ArenaContent() {
                     key={d}
                     onClick={() => setAlertDir(d)}
                     style={{
-                      flex: 1, padding: '7px 12px', fontSize: 'var(--fs-caption)', fontWeight: 700, letterSpacing: '.02em',
+                      flex: 1, padding: '7px 12px', fontSize: 'var(--fs-caption)', fontWeight: 700,
                       border: 'none', borderRadius: 8, cursor: 'pointer', transition: 'background .15s, color .15s',
                       background: alertDir === d ? (d === 'above' ? 'var(--green-bg)' : 'var(--red-bg)') : 'transparent',
                       color: alertDir === d ? (d === 'above' ? 'var(--green)' : 'var(--red)') : 'var(--txt3)',
@@ -2778,7 +2784,7 @@ function ArenaContent() {
 
               {/* Target price - input box with coin suffix chip */}
               <div>
-                <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--txt3)', marginBottom: 6 }}>
+                <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 6 }}>
                   {t('ARENA_ALERT_TARGET_PRICE_LABEL')}
                 </div>
                 <div style={{
@@ -2795,7 +2801,7 @@ function ArenaContent() {
                     style={{ flex: 1, minWidth: 0, padding: '7px 0', fontSize: 'var(--fs-body)', fontFamily: 'var(--font-mono), monospace', border: 'none', background: 'transparent', color: 'var(--txt)' }}
                   />
                   <span style={{
-                    flexShrink: 0, fontSize: 'var(--fs-caption)', fontWeight: 700, letterSpacing: '.03em',
+                    flexShrink: 0, fontSize: 'var(--fs-caption)', fontWeight: 700,
                     color: 'var(--accent-2)', background: 'var(--accent-bg)', border: '0.5px solid var(--accent-bdr)',
                     borderRadius: 7, padding: '4px 9px',
                   }}>
@@ -2806,7 +2812,7 @@ function ArenaContent() {
 
               {/* Optional label */}
               <div>
-                <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--txt3)', marginBottom: 6 }}>
+                <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 6 }}>
                   {t('ARENA_ALERT_LABEL_FIELD')} <span style={{ textTransform: 'none', fontWeight: 400, color: 'var(--txt3)' }}>{t('ARENA_ALERT_LABEL_OPTIONAL_HINT')}</span>
                 </div>
                 <input
@@ -2882,6 +2888,9 @@ function ArenaContent() {
       {result && !readLoading && !dismissedResults.has(selectedCoin) && nowMs - result.analyzedAt < CACHE_MAX_AGE_MS && (() => {
         const sigCol = result.signal === 'BULLISH' ? 'var(--green-2)' : result.signal === 'LEAN BULLISH' ? 'var(--green-soft)' : result.signal === 'BEARISH' ? 'var(--red)' : result.signal === 'LEAN BEARISH' ? 'var(--red-soft)' : 'var(--txt3)';
         const verdictWord = result.signal === 'BULLISH' ? t('ARENA_VERDICT_LONG') : result.signal === 'LEAN BULLISH' ? t('ARENA_VERDICT_LEAN_LONG') : result.signal === 'BEARISH' ? t('ARENA_VERDICT_SHORT') : result.signal === 'LEAN BEARISH' ? t('ARENA_VERDICT_LEAN_SHORT') : t('ARENA_VERDICT_WAIT');
+        const sigGrad = result.signal.includes('BULLISH') ? 'linear-gradient(160deg,#5ff0b0,#34d399)'
+          : result.signal.includes('BEARISH') ? 'linear-gradient(160deg,#ff9d9d,#f87171)'
+          : 'linear-gradient(160deg,#d8dee9,#9ca3af)';
         const whyLine = (result.reasoning || '').split(/(?<=[.!?])\s+/).slice(0, 2).join(' ');
         const coinD = store.coins[selectedCoin];
         const frPct = coinD?.fundingRate != null ? coinD.fundingRate * 100 : null;
@@ -2966,12 +2975,12 @@ function ArenaContent() {
             {/* Answer-first header: big verdict word + confidence */}
             <div className="av-head">
               <div className="av-head-eyebrow">
-                {selectedCoin.toUpperCase()}/USDT {result.tf}
-                <span className="av-updated">{t('ARENA_UPDATED_FRESHNESS', { freshness })}</span>
+                {t('ARENA_AI_READ_EYEBROW', { coin: selectedCoin.toUpperCase(), tf: result.tf })}
+                <span className="av-updated">{t('ARENA_UPDATED_FRESHNESS', { freshness }).replace(/^▲ */, '')}</span>
               </div>
               <div className="av-head-row">
                 <div className="av-verdict">
-                  <span className="av-verdict-word" style={{ color: sigCol }}>{verdictWord}</span>
+                  <span className="av-verdict-word" style={{ backgroundImage: sigGrad }}>{verdictWord}</span>
                   <small>{result.signal === 'FLAT' && result.bias && result.bias !== 'NEUTRAL'
                     ? (result.bias === 'BEARISH' ? t('ARENA_LEANING_BEARISH') : t('ARENA_LEANING_BULLISH'))
                     : t('ARENA_DIRECTIONAL_READ')}</small>
@@ -3021,7 +3030,7 @@ function ArenaContent() {
             {/* Factor chips - live signals behind the read */}
             <div className="av-factors">
               {factors.map(f => (
-                <span key={f.id} className="av-fchip"><span style={{ color: f.c }}>{f.a}</span> {f.k} <b>{f.v}</b></span>
+                <span key={f.id} className="av-fchip"><span style={{ color: f.c }}>{f.a}</span> {f.k} <b style={{ color: f.c }}>{f.v}</b></span>
               ))}
             </div>
 
@@ -3035,11 +3044,10 @@ function ArenaContent() {
                   {result.waitFor}
                   {result.signal === 'FLAT' && result.bias && result.bias !== 'NEUTRAL' && (
                     <span style={{
-                      marginLeft: 6, fontSize: 'var(--fs-micro)', fontWeight: 800, letterSpacing: '.06em',
-                      textTransform: 'uppercase',
+                      marginLeft: 6, fontSize: 'var(--fs-micro)', fontWeight: 800,
                       color: result.bias === 'BEARISH' ? 'var(--red)' : 'var(--green-2)',
                     }}>
-                      {result.bias === 'BEARISH' ? t('ARENA_LEANING_BEARISH_ARROW') : t('ARENA_LEANING_BULLISH_ARROW')}
+                      {result.bias === 'BEARISH' ? t('ARENA_LEANING_BEARISH') : t('ARENA_LEANING_BULLISH')}
                     </span>
                   )}
                 </div>
@@ -3057,7 +3065,7 @@ function ArenaContent() {
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '8px 12px 6px', borderBottom: '0.5px solid rgba(255,255,255,0.06)' }}>
                   <span style={{
-                    fontSize: 'var(--fs-caption)', fontWeight: 800, letterSpacing: '.05em',
+                    fontSize: 'var(--fs-caption)', fontWeight: 800,
                     color: result.raidSetup === 'SHORT SQUEEZE' ? 'var(--green-2)' : 'var(--red)',
                   }}>
                     {t('ARENA_RAID_HEADER', { setup: result.raidSetup })}
@@ -3066,13 +3074,13 @@ function ArenaContent() {
                 <div style={{ padding: '7px 12px 8px', display: 'flex', flexDirection: 'column', gap: 5 }}>
                   {result.raidTarget && (
                     <div style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}>
-                      <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 600, color: 'var(--txt3)', textTransform: 'uppercase', letterSpacing: '.05em', minWidth: 52, flexShrink: 0 }}>{t('ARENA_RAID_TARGET_LABEL')}</span>
+                      <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 600, color: 'var(--txt3)', minWidth: 52, flexShrink: 0 }}>{t('ARENA_RAID_TARGET_LABEL')}</span>
                       <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--txt)', fontVariantNumeric: 'tabular-nums' }}>{result.raidTarget}</span>
                     </div>
                   )}
                   {result.raidTrigger && (
                     <div style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}>
-                      <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 600, color: 'var(--txt3)', textTransform: 'uppercase', letterSpacing: '.05em', minWidth: 52, flexShrink: 0 }}>{t('ARENA_RAID_TRIGGER_LABEL')}</span>
+                      <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 600, color: 'var(--txt3)', minWidth: 52, flexShrink: 0 }}>{t('ARENA_RAID_TRIGGER_LABEL')}</span>
                       <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', lineHeight: 1.5 }}>{result.raidTrigger}</span>
                     </div>
                   )}
@@ -3151,9 +3159,74 @@ function ArenaContent() {
           This pushes the EMA Ribbon card down one slot. The comment there
           says it "sits directly under the chart"; that was true and is no
           longer, and the owner asked for this order explicitly. */}
-      {/* #1631: the disclaimer stays with the read, outside "More details". */}
-      {result && <AiDisclaimer />}
+      {/* AI long-form reasoning / chart read / patterns - only when a read has run */}
+      {result && (
+        <>
+          {/* #1347 item 4: the banner in the signal card (above, in a
+              different column at wider widths) marks the SAME result as
+              stale - this repeats that marker here because a reader can
+              reach the chart-analysis/patterns/reasoning text without ever
+              scrolling past the signal card, and this content was the
+              "no marker at all" half of the audit's finding. Same labels,
+              same condition, not a second wording for the same fact. */}
+          {selectionChanged && (
+            <div className="arena-override-notice" style={{ margin: '0 0 10px' }}>{t('ARENA_STALE_SETTINGS_NOTICE')}</div>
+          )}
+          {/* THE PLAIN SUMMARY LINE moved to the top of the read card (above the reasons); this block is its detail: the chart read, the patterns and the reasoning, closed behind "More details" (owner rule 22). */}
+          <details className="arena-more-details" data-testid="arena-more-details">
+            <summary>{t('ARENA_MORE_DETAILS')}</summary>
+          {result.chartAnalysis && (
+            <div className="arena-reasoning" style={{ margin: '10px 0' }}>
+              <div className="arena-reasoning-title">{t('ARENA_REASONING_CHART_TITLE')}</div>
+              <div className="arena-reasoning-text"><ReasoningText text={result.chartAnalysis} /></div>
+            </div>
+          )}
+          {result.patterns && result.patterns.length > 0 && (
+            <div style={{ margin: '10px 0' }}>
+              <div className="arena-reasoning-title" style={{ marginBottom: 8 }}>{t('ARENA_REASONING_PATTERNS_TITLE')}</div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {result.patterns.map((p, i) => {
+                  /* COLOUR FROM THE PARSED ENUM, never from the name (QA review of #2569): the name is in the reader's language, so matching
+                     English words in it coloured every ko/zh/ru/ar pill wrong. The model tags each pattern BULLISH / BEARISH / NEUTRAL and the
+                     parser reads that. Only an untagged pattern in an ENGLISH read (one from before the tag) falls back to the old word match;
+                     an untagged pattern in any other language is neutral blue. */
+                  const tag = result.patternBias?.[i] ?? null;
+                  const englishRead = entryLocale(cacheEntry) === 'en';
+                  const isBull = tag ? tag === 'BULLISH' : englishRead && /bull|higher high|engulf.*bull|hammer|morning/i.test(p);
+                  const isBear = tag ? tag === 'BEARISH' : englishRead && /bear|lower high|engulf.*bear|shooting|evening|head.*shoulder|double top/i.test(p);
+                  const col = isBull ? 'var(--green-2)' : isBear ? 'var(--red)' : '#1a7aff';
+                  const bg  = isBull ? 'color-mix(in srgb, var(--green-2) 8%, transparent)' : isBear ? 'color-mix(in srgb, var(--red) 8%, transparent)' : 'rgba(26,122,255,0.08)';
+                  const bdr = isBull ? 'color-mix(in srgb, var(--green-2) 25%, transparent)' : isBear ? 'color-mix(in srgb, var(--red) 25%, transparent)' : 'rgba(26,122,255,0.25)';
+                  return (
+                    <span key={i} style={{ fontSize: 'var(--fs-caption)', fontWeight: 600, padding: '3px 10px', borderRadius: 6, background: bg, color: col, border: `0.5px solid ${bdr}` }}>{p}</span>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+          <div className="arena-reasoning">
+            <div className="arena-reasoning-title">{t('ARENA_REASONING_TITLE')}</div>
+            <div className="arena-reasoning-text"><ReasoningText text={result.reasoning} /></div>
+          </div>
+          </details>
+          {/* #1631: last thing under the read, so the signal, the confidence and the reasoning are all above it. */}
+          <AiDisclaimer />
+        </>
+      )}
 
+      {/* EMA Ribbon Strategy card - sits directly under the chart so it reads as
+          the explanation of the chart's own Buy/Sell markers, not a stray card
+          four sections down. */}
+      <EMASignal signal={emaSignal} tf={readTf} coin={selectedCoin} aboveCeiling={aboveAnalysisCeiling} />
+      {/* Owner-directed (screenshots, "put the multi timeframe inside of it"):
+          the rail (.arena-ws-rail) runs longer than this left column - Strategy
+          panel, market snapshot, Confluence Score - and .arena-ws uses
+          align-items: start, so the columns don't stretch to match. That left
+          a large empty gap below EMASignal, beside the rail's overflow.
+          Moved here from the full-width section below (was directly after the
+          pullback warning) to fill that gap - not a redesign, the grid and the
+          rail are untouched. */}
+      <MultiTFAlignment coin={selectedCoin} />
       {/* Data collectors - run hooks for Grok context, render nothing.
           AbsorptionDetector is Pro-only: for free users it is not mounted at
           all, so its data never reaches the AI context either. */}
@@ -3180,60 +3253,11 @@ function ArenaContent() {
       <div className="arena-ws-strat">
       <StrategyPanel overlays={overlayStates({ showSR: showSRDrawn, showLiq: showLiqDrawn, showEma, showRsi, hasLiq: (chartLiqClusters?.length ?? 0) > 0, hasGex: selectedCoin === 'btc' && ((store.btcGexFlip != null && isFinite(store.btcGexFlip)) || (store.btcMaxPain != null && isFinite(store.btcMaxPain))) })} layersLocked={layersLocked} onOverlayToggle={id => ((id === 'SR' || id === 'LIQ_CLUSTERS') && layersLocked ? openLayersGate() : id === 'SR' ? setShowSR(!showSR) : id === 'EMA_RIBBON' ? setShowEma(!showEma) : id === 'RSI' ? setShowRsi(!showRsi) : setShowLiq(!showLiq))} status={settingsLoadStatus} onRetry={refreshSettings} selected={strategySelection} onSelectedChange={handleStrategySelectionChange} params={strategyParams} onParamsChange={handleStrategyParamsChange} onRun={runStrategy} runGate={runGate} strategy={arenaStrategy} onStrategyPick={handleStrategyMenuPick} coin={selectedCoin} tf={readTf} strategyState={strategyState} planChecking={planUnsettled} />
       </div>
-      {/* THE FIRST-VISIT SOUND QUESTION is the LAST thing in the rail. It appears only after settings load: above the chart it pushed the whole chart down (CLS 0.164, release run 43595134120), and directly under
-          the Strategy card it still pushed Market snapshot and the panels beneath it while they were on screen (QA gate on qa 5b9d1ad, FREE 1280). At the end of the rail there is nothing beneath it in the rail. */}
-      <ArenaSoundPrompt />
-      <ArenaSoundLockChip enabled={settingsLoadStatus === 'ready' && settings.arena_sound === true} />
-        </aside>
+      {/* ── Market snapshot - VWAP / Open Interest / Funding for the selected coin ── */}
+      <div className="av-rail-panel">
+        <div className="av-rail-panel-h">{t('ARENA_MARKET_SNAPSHOT_HEADER')}</div>
+        <CoinMarketSnapshot coin={selectedCoin} />
       </div>
-
-      {/* ── Evidence + advanced (full width, below the workspace) ── */}
-      <div className="arena-below-chart">
-      {/* ONE DETAILS CONTROL (owner request, Hallmark #128): the read and the chart lead; everything that backs them up is here. The
-          panels stay mounted while it is closed, so their data calls and their input to the AI read are unchanged. */}
-      <details className="arena-more-details arena-details" data-testid="arena-more-details">
-        <summary>{t('ARENA_MORE_DETAILS')}</summary>
-        {result && (
-          <div className="arena-details-read">
-          {result.chartAnalysis && (
-            <div className="arena-reasoning" style={{ margin: '10px 0' }}>
-              <div className="arena-reasoning-title">{t('ARENA_REASONING_CHART_TITLE')}</div>
-              <div className="arena-reasoning-text"><ReasoningText text={result.chartAnalysis} /></div>
-            </div>
-          )}
-          {result.patterns && result.patterns.length > 0 && (
-            <div style={{ margin: '10px 0' }}>
-              <div className="arena-reasoning-title" style={{ marginBottom: 8 }}>{t('ARENA_REASONING_PATTERNS_TITLE')}</div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                {result.patterns.map((p, i) => {
-                  /* COLOUR FROM THE PARSED ENUM, never from the name (QA review of #2569): the name is in the reader's language, so matching
-                     English words in it coloured every ko/zh/ru/ar pill wrong. The model tags each pattern BULLISH / BEARISH / NEUTRAL and the
-                     parser reads that. Only an untagged pattern in an ENGLISH read (one from before the tag) falls back to the old word match;
-                     an untagged pattern in any other language is neutral blue. */
-                  const tag = result.patternBias?.[i] ?? null;
-                  const englishRead = entryLocale(cacheEntry) === 'en';
-                  const isBull = tag ? tag === 'BULLISH' : englishRead && /bull|higher high|engulf.*bull|hammer|morning/i.test(p);
-                  const isBear = tag ? tag === 'BEARISH' : englishRead && /bear|lower high|engulf.*bear|shooting|evening|head.*shoulder|double top/i.test(p);
-                  const col = isBull ? 'var(--green-2)' : isBear ? 'var(--red)' : '#1a7aff';
-                  return (
-                    <span key={i} style={{ fontSize: 'var(--fs-caption)', fontWeight: 600, color: col }}>{p}</span>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-          <div className="arena-reasoning">
-            <div className="arena-reasoning-title">{t('ARENA_REASONING_TITLE')}</div>
-            <div className="arena-reasoning-text"><ReasoningText text={result.reasoning} /></div>
-          </div>
-          </div>
-        )}
-        <div className="arena-details-grid">
-          <div>
-      <EMASignal signal={emaSignal} tf={readTf} coin={selectedCoin} aboveCeiling={aboveAnalysisCeiling} />
-      <MultiTFAlignment coin={selectedCoin} />
-          </div>
-          <div>
       {/* Confluence Score - EMA Ribbon + Order Flow + Multi-TF RSI combined, plus a
           separate macro/event risk overlay (econ calendar + JPY carry-trade risk).
           Pro-only: free users get an in-place locked card so the layout holds. */}
@@ -3263,14 +3287,15 @@ function ArenaContent() {
           onUnlock={() => setUpgradeGate(t('ARENA_CONFLUENCE_GATE_FEATURE_LABEL'))}
         />
       )}
-      {/* ── Market snapshot - VWAP / Open Interest / Funding for the selected coin ── */}
-      <div className="av-rail-panel">
-        <div className="av-rail-panel-h">{t('ARENA_MARKET_SNAPSHOT_HEADER')}</div>
-        <CoinMarketSnapshot coin={selectedCoin} />
+      {/* THE FIRST-VISIT SOUND QUESTION is the LAST thing in the rail. It appears only after settings load: above the chart it pushed the whole chart down (CLS 0.164, release run 43595134120), and directly under
+          the Strategy card it still pushed Market snapshot and the panels beneath it while they were on screen (QA gate on qa 5b9d1ad, FREE 1280). At the end of the rail there is nothing beneath it in the rail. */}
+      <ArenaSoundPrompt />
+      <ArenaSoundLockChip enabled={settingsLoadStatus === 'ready' && settings.arena_sound === true} />
+        </aside>
       </div>
-          </div>
-        </div>
-      </details>
+
+      {/* ── Evidence + advanced (full width, below the workspace) ── */}
+      <div className="arena-below-chart">
       {/* The source of the chart's realized-cluster lines above (#766), running
           headless since #811 — mounted and streaming, rendering nothing.
 
@@ -3313,7 +3338,8 @@ function ArenaContent() {
         const col = distributionColor(res.score);
         return (
           <div style={{
-            marginBottom: 10, padding: '10px 0',
+            marginBottom: 10, padding: '10px 12px', borderRadius: 10,
+            background: withAlpha(col, '0f'), border: `0.5px solid ${withAlpha(col, '44')}`,
             display: 'flex', alignItems: 'flex-start', gap: 8,
           }}>
             <span style={{ color: col, lineHeight: 0, flexShrink: 0, marginTop: 1 }}><Warn size={14} /></span>
@@ -3353,7 +3379,7 @@ function ArenaContent() {
       {history.length > 0 && (
         <div style={{ marginTop: 20 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-            <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 600, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--txt-dim)' }}>{t('ARENA_SESSION_HISTORY_HEADER')}</div>
+            <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 600, color: 'var(--txt-dim)' }}>{t('ARENA_SESSION_HISTORY_HEADER')}</div>
             <button
               onClick={() => { setHistory([]); setDetailIdx(null); try { sessionStorage.removeItem(ARENA_HIST_KEY); } catch {} }}
               style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt-dim)', background: 'none', border: 'none', cursor: 'pointer', padding: '2px 6px' }}
@@ -3403,7 +3429,7 @@ function ArenaContent() {
                   </div>
                   {h.entry && (
                     <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10 }}>
-                      <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', textTransform: 'uppercase', letterSpacing: '.06em', fontWeight: 600 }}>{t('ARENA_HIST_ENTRY_ZONE_LABEL')}</span>
+                      <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', fontWeight: 600 }}>{t('ARENA_HIST_ENTRY_ZONE_LABEL')}</span>
                       <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--txt)', fontFamily: 'monospace' }}>{h.entry}</span>
                     </div>
                   )}

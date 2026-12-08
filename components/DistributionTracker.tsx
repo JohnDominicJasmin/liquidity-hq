@@ -76,7 +76,7 @@ export default function DistributionTracker() {
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, padding: '10px 14px 2px' }}>
         <span style={{
           fontFamily: 'var(--font-mono), monospace', fontSize: 'var(--fs-micro)', fontWeight: 600,
-          color: 'var(--txt3)', textTransform: 'uppercase', letterSpacing: '0.12em',
+          color: 'var(--txt3)',
         }}>
           <Tip width={270} text={t('DISTRIBUTION_TRACKER_TOOLTIP')}>
             {t('DISTRIBUTION_TRACKER_TITLE')}
@@ -139,16 +139,8 @@ export default function DistributionTracker() {
               <div style={{ width: 52, height: 3, borderRadius: 2, background: 'rgba(255,255,255,0.07)', flexShrink: 0 }}>
                 <div style={{ width: `${r.score}%`, height: '100%', borderRadius: 2, background: distributionColor(r.score) }} />
               </div>
-              <span className="trk-reasons" style={{ display: 'flex', gap: 4, flexWrap: 'wrap', flex: 1, minWidth: 0 }}>
-                {r.reasons.slice(0, 4).map(reason => (
-                  <span key={reason} style={{
-                    fontSize: 'var(--fs-caption)', fontWeight: 600, color: 'var(--txt2)',
-                    background: 'rgba(255,255,255,0.045)', border: '0.5px solid var(--bdr)',
-                    borderRadius: 5, padding: '1px 6px', whiteSpace: 'nowrap',
-                  }}>
-                    {reason}
-                  </span>
-                ))}
+              <span className="trk-reasons" style={{ flex: 1, minWidth: 0, fontSize: 'var(--fs-caption)', color: 'var(--txt2)' }}>
+                {r.reasons.slice(0, 4).join(', ')}
               </span>
               <span style={{
                 fontFamily: 'var(--font-mono), monospace', fontSize: 'var(--fs-caption)', color: 'var(--txt2)',

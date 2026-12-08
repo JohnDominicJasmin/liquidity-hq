@@ -31,7 +31,7 @@ import { coinBadgeColor } from '@/lib/coinBadge';
 import { withAlpha } from '@/lib/color';
 import { healthGradeA11y, healthChipStyle } from '@/lib/healthGradeA11y';
 import Sparkline24h from '@/components/Sparkline24h';
-import CoinIcon from '@/components/CoinIcon';
+import { MemoCoinIcon as CoinIcon } from '@/components/CoinIcon';
 import { SkeletonBar } from '@/components/Skeleton';
 import { useGraceElapsed } from '@/lib/useGrace';
 import { useLabels } from '@/lib/labels';
@@ -126,7 +126,7 @@ function TMarketPulseStrip() {
     }}>
       {chips.map(chip => (
         <div key={chip.label} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', letterSpacing: '.06em', textTransform: 'uppercase', fontFamily: 'var(--font-mono), monospace' }}>
+          <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', fontFamily: 'var(--font-mono), monospace' }}>
             {chip.label}
           </div>
           <div style={{ fontSize: 'var(--fs-data)', fontWeight: 800, color: chip.color, fontFamily: 'var(--font-mono), monospace', lineHeight: 1 }}>
@@ -154,7 +154,7 @@ function TCoinSidebar() {
     <div className="csb2-container">
       {/* THE LETTERS HAVE WORDS (#1185, PM 2026-11-17): a trader who does not know the A to F scale could not read the chips. One muted legend line says what each letter means, in the words the chips already announce to a screen reader. */}
       <div className="csb2-grade-legend" data-testid="csb2-grade-legend">
-        {(['A', 'B', 'C', 'D', 'F'] as const).map((g, i) => <span key={g}>{i > 0 ? ' · ' : ''}<strong style={{ color: 'var(--txt2)' }}>{g}</strong> {t(`COIN_HEALTH_GRADE_${g}` as const)}</span>)}
+        {(['A', 'B', 'C', 'D', 'F'] as const).map(g => <span key={g}><strong style={{ color: 'var(--txt2)' }}>{g}</strong> {t(`COIN_HEALTH_GRADE_${g}` as const)}</span>)}
       </div>
       {visibleCoins.map(id => {
         const d      = store.coins[id];
@@ -186,7 +186,7 @@ function TCoinSidebar() {
           const isBull = /bull|higher high|engulf.*bull|hammer(?! man)|double bot/i.test(d.chartPattern);
           const isBear = /bear|lower high|engulf.*bear|shooting|double top/i.test(d.chartPattern);
           /* The window is stated (S8): the pattern is read from the last 25 closed 15-minute bars, about 6 hours. */
-          const label  = patternWord(t, d.chartPattern.split(';')[0].split('(')[0].trim()) + ' · 15m';
+          const label  = patternWord(t, d.chartPattern.split(';')[0].split('(')[0].trim()) + ', 15m';
           if (isBull)       sig = { text: label, col: 'var(--green)' };
           else if (isBear)  sig = { text: label, col: 'var(--red)' };
           else if (label)   sig = { text: label, col: 'var(--txt3)' };
@@ -251,7 +251,7 @@ function TCoinSidebar() {
                 padding: '2px 4px', borderRadius: 0,
                 ...healthChipStyle(health.color, health.invert),
                 border: `1px solid var(--bdr)`,
-                letterSpacing: '.04em', flexShrink: 0,
+                flexShrink: 0,
               }}>
                 {health.grade}
               </span>
@@ -287,7 +287,7 @@ function TCoinSidebar() {
           display: 'block', width: '100%', background: 'none', border: 'none',
           borderTop: '1px solid var(--bdr)', padding: '7px 0',
           fontSize: 'var(--fs-caption)', color: 'var(--txt3)', cursor: 'pointer',
-          letterSpacing: '0.04em', textAlign: 'center', textDecoration: 'none',
+          textAlign: 'center', textDecoration: 'none',
         }}
       >
         {t('DASH_SIDEBAR_MORE_COINS', { count: COINS.length - SIDEBAR_DEFAULT })}
@@ -472,7 +472,7 @@ function TEdgeSignals() {
                 d?.fundingRate != null ? t('DASH_EDGE_SETUP_DETAIL_FUNDING', { pct: fmtSignedPct(d.fundingRate * 100) }) : null,
                 sq.dir === 'SHORT_SQ' && accountRatio(d) != null ? t('DASH_EDGE_SETUP_DETAIL_SHORT_SHARE', { pct: Math.round(accountRatio(d)!.short * 100), venue: accountRatio(d)!.venue })
                   : accountRatio(d) != null ? t('DASH_EDGE_SETUP_DETAIL_LONG_SHARE', { pct: Math.round(accountRatio(d)!.long * 100), venue: accountRatio(d)!.venue }) : null,
-              ].filter(Boolean).join(' · ')}
+              ].filter(Boolean).join(', ')}
             </div>
           )}
           </div>
@@ -546,7 +546,7 @@ function TSelectedCoinCard() {
   const oiKey = oi1hAnswered ? oiTrend1h(oi1h.pct, oi1h.pricePct) : d?.oiTrend ?? null;
   const oi = oiKey ? OI_TREND_META[oiKey] : null;
   const patternName = patternWord(t, d?.chartPattern?.split(';')[0].split('(')[0].trim());
-  const pattern = patternName ? patternName + ' · 15m' : patternName;   // the window is stated (S8)
+  const pattern = patternName ? patternName + ', 15m' : patternName;   // the window is stated (S8)
   const sigText = oi ? t(oi.txtKey) : (pattern || null);
   const sigCol  = oi?.col ?? 'var(--txt3)';
 

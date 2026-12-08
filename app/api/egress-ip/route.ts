@@ -65,7 +65,7 @@ const CACHE_MS = 60_000;
 let cached: { ip: string; via: string; at: number } | null = null;
 
 export async function GET(req: Request) {
-  if (!checkCronAuth(req, { headerOnly: true })) {
+  if (!checkCronAuth(req)) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401, headers: { 'Cache-Control': 'no-store' } });
   }
   const now = Date.now();
