@@ -14,6 +14,11 @@ import CoinIcon from '@/components/CoinIcon';
 import { useLabels } from '@/lib/labels';
 import type { LabelKey } from '@/lib/labelKeys';
 
+/** The Regime Overview's title line, the same in the panel and in the placeholder that holds its space. */
+function OverviewTitle({ children }: { children: React.ReactNode }) {
+  return <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 8 }}>{children}</div>;
+}
+
 /* ── types ── */
 /* `rate` is per 8 hours and `hours` is the interval the row covered (lib/fundingHistory.ts). */
 interface FRPoint { rate: number; ts: number; hours?: number; }
@@ -480,7 +485,7 @@ export default function FundingTerminal() {
           /* PLACEHOLDER OF THE SAME SIZE: the same panel and title, a chip line, and the 220 px list box with rows of the height a real row has (about nine fit). */
           return (
             <TPanel style={{ padding: '12px 14px', marginBottom: 12 }}>
-              <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 8 }}>{t('FUNDING_REGIME_OVERVIEW_LABEL')}</div>
+              <OverviewTitle>{t('FUNDING_REGIME_OVERVIEW_LABEL')}</OverviewTitle>
               <div aria-hidden="true" style={{ height: 22, marginBottom: 10 }}><SkeletonBar width="40%" height={22} /></div>
               <div aria-hidden="true" style={{ height: 220, overflow: 'hidden' }}>
                 {Array.from({ length: 9 }, (_, i) => (
@@ -493,9 +498,9 @@ export default function FundingTerminal() {
 
         return (
           <TPanel style={{ padding: '12px 14px', marginBottom: 12 }}>
-            <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 8 }}>
+            <OverviewTitle>
               <Tip width={250} text={t('FUNDING_REGIME_OVERVIEW_TIP')}>{t('FUNDING_REGIME_OVERVIEW_LABEL')}</Tip>
-            </div>
+            </OverviewTitle>
 
             {/* Summary chips: a regime with a count of zero is not drawn (an empty '0 / 0 / 0' block read as a dead panel, #1185) */}
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: shortSignals.length + longSignals.length + arbs.length > 0 ? 10 : 0 }}>
