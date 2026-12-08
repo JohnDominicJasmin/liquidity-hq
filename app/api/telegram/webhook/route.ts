@@ -83,6 +83,15 @@ const tgCall = (token: string, method: string, body: Record<string, unknown>) =>
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
+/** 142aw: a reply that says "open Alerts in the app" carries the way there. The button reads as the address, so it needs no translation. Telegram refuses a whole message over a bad URL,
+ *  so there is no button unless the site's address is a real https one. */
+function alertsButton(): Record<string, unknown> {
+  const base = (process.env.NEXT_PUBLIC_APP_URL ?? '').replace(/\/$/, '');
+  if (!base.startsWith('https://')) return {};
+  const url = `${base}/alerts`;
+  return { reply_markup: { inline_keyboard: [[{ text: url.slice('https://'.length), url }]] } };
+}
+
 /** "mi***@gmail.com": enough for the account's owner to recognise it, not enough to identify it to anyone else. */
 function maskEmail(email: string | null | undefined): string {
   if (!email || !email.includes('@')) return 'a LiquidityHQ account';
@@ -110,14 +119,18 @@ async function handleMessage(token: string, message: NonNullable<TgUpdate['messa
     await getSupabaseAdmin().from(T.user_settings)
       .update({ telegram_chat_id: null, updated_at: new Date().toISOString() })
       .eq('telegram_chat_id', String(chat.id));
-    await say('Disconnected. This chat will not receive LiquidityHQ alerts. Open Alerts in the app and press Connect Telegram to link it again.');
+    await say('Disconnected. This chat will not receive LiquidityHQ alerts. Open Alerts in the app and press Connect Telegram to link it again.', alertsButton());
     return;
   }
 
   /* /status, /pause, /resume, /help (owner sweep 2026-11-18). Anything else in a private chat gets the /help list instead of silence; in a group
      only a command is answered, so the bot never replies to ordinary conversation. Each acts only on the account linked to THIS chat. */
   const cmd = /^\/([a-z]+)(@\w+)?(\s|$)/i.exec(text)?.[1]?.toLowerCase() ?? null;
-  if (cmd === 'status' || cmd === 'pause' || cmd === 'resume') { await say(await chatControl(cmd, String(chat.id))); return; }
+  if (cmd === 'status' || cmd === 'pause' || cmd === 'resume') {
+    const answer = await chatControl(cmd, String(chat.id));
+    await say(answer, answer === BOT_NOT_LINKED ? alertsButton() : {});
+    return;
+  }
   if (cmd !== 'start') {
     if (cmd || chat.type === 'private' || !chat.type) await say(BOT_HELP);
     return;
