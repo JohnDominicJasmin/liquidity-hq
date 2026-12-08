@@ -1448,7 +1448,7 @@
   "BRIEFING_BTN_GENERATING": "Generating…",
   "BRIEFING_BTN_REGENERATE": "↻ Regenerate",
   "BRIEFING_BTN_GENERATE": "Generate Briefing",
-  "BRIEFING_EMPTY_STATE": "Hit Generate to get a LiquidityAI pre-session summary - market conditions, best setup, what to watch.",
+  "BRIEFING_EMPTY_STATE": "Press Generate for a short summary of the market right now: overall conditions, what stands out in the coin data, and the events and news coming up.",
   "BRIEFING_BRIEF_CACHED": "Generated {label} · expires in {mins}m",
   "BRIEFING_CVD_TITLE": "Active CVD Divergences",
   "BRIEFING_CVD_BULL": "▲ Bull",
