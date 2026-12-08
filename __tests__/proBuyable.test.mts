@@ -81,6 +81,10 @@ const calls = [];
 globalThis.fetch = async (input, init) => {
   const url = String(input && input.url ? input.url : input);
   calls.push({ url, body: init && typeof init.body === 'string' ? init.body : null });
+  const object = String(new Headers((init && init.headers) || {}).get('accept') || '').includes('vnd.pgrst.object');
+  const row = (r) => new Response(JSON.stringify(object ? r : r === null ? [] : [r]), { status: 200, headers: { 'content-type': 'application/json' } });
+  if (url.includes('email_optout_key')) return row({ key: String.fromCharCode(92) + 'x' + 'ab'.repeat(32) });
+  if (url.includes('email_optouts')) return process.env.QA_OPTOUT === 'unreadable' ? new Response('{"message":"down"}', { status: 500 }) : row(process.env.QA_OPTOUT === 'yes' ? { fingerprint: 'f' } : null);
   return new Response('{"messageId":"qa-stand-in"}', { status: 201, headers: { 'content-type': 'application/json' } });
 };
 const { sendTrialEndingEmail } = await import(${JSON.stringify(pathToFileURL(path.join(ROOT, 'lib', 'email.ts')).href)});
@@ -90,7 +94,7 @@ process.exit(0);
 `;
 
 type Sent = { ok: boolean; html: string; to: string; hosts: string[] };
-function sendTrialEmail(links: Partial<Record<keyof typeof K, string>>): Sent {
+function runChild(links: Partial<Record<keyof typeof K, string>>, optOut: 'no' | 'yes' | 'unreadable' = 'no') {
   // Typed as ProcessEnv, not a plain record: the project's typing requires NODE_ENV on it, and with a
   // plain record execFileSync's string-returning overload does not match (the hook's whole-project
   // typecheck caught this; a file-scoped check without next-env.d.ts did not).
@@ -99,12 +103,18 @@ function sendTrialEmail(links: Partial<Record<keyof typeof K, string>>): Sent {
   env.BREVO_API_KEY = 'qa-placeholder-not-a-key';
   env.BREVO_SENDER_EMAIL = 'sender@example.test';
   env.NEXT_PUBLIC_APP_URL = 'https://app.example.test';
+  env.NEXT_PUBLIC_SUPABASE_URL = 'https://db.example.test';
+  env.SUPABASE_SERVICE_ROLE_KEY = 'qa-placeholder-not-a-key';
+  env.QA_OPTOUT = optOut;
   for (const [name, value] of Object.entries(links)) env[K[name as keyof typeof K]] = value!;
   const out = execFileSync(process.execPath, ['--import', './qa/alias-register.mjs', '--input-type=module', '-e', CHILD], { cwd: ROOT, env, encoding: 'utf8', timeout: 60_000, stdio: ['ignore', 'pipe', 'pipe'] });
   const at = out.indexOf('QA_RESULT');
   assert.ok(at >= 0, `the child process printed no result: ${out.slice(0, 300)}`);
   const { ok, calls } = JSON.parse(out.slice(at + 'QA_RESULT'.length)) as { ok: boolean; calls: { url: string; body: string | null }[] };
-  const brevo = calls.filter((c) => c.url.startsWith('https://api.brevo.com/'));
+  return { ok, calls, brevo: calls.filter((c) => c.url.startsWith('https://api.brevo.com/')) };
+}
+function sendTrialEmail(links: Partial<Record<keyof typeof K, string>>): Sent {
+  const { ok, calls, brevo } = runChild(links);
   assert.equal(brevo.length, 1, `expected exactly one request to the mail provider, saw ${brevo.length}`);
   const payload = JSON.parse(brevo[0].body!) as { htmlContent: string; to: { email: string }[] };
   return { ok, html: payload.htmlContent, to: payload.to[0].email, hosts: [...new Set(calls.map((c) => new URL(c.url).host))] };
@@ -145,6 +155,13 @@ test('E4. either way the email links the app\'s own /upgrade and never a payment
 });
 
 /* ══ The two upgrade prompts: source ══ */
+
+test('E5. opted out: nothing is sent and the sender says done. The list unreadable: nothing is sent and the sender says not sent (#2972)', { timeout: 90_000 }, () => {
+  const out = runChild({ whop: WHOP }, 'yes');
+  assert.equal(out.brevo.length, 0, 'an opted-out address was mailed'); assert.equal(out.ok, true);
+  const down = runChild({ whop: WHOP }, 'unreadable');
+  assert.equal(down.brevo.length, 0, 'a mail went out without knowing whether the person opted out'); assert.equal(down.ok, false, 'counted as sent: the email is lost');
+});
 
 test('S1. UpgradeGateModal and FullPageUpgradeGate read no payment setting and always go to /upgrade', () => {
   const src = stripComments(read('components/UpgradeGateModal.tsx'));
