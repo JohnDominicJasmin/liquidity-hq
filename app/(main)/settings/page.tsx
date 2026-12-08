@@ -189,7 +189,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 
 export default function SettingsPage() {
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
   const { user, loading: authLoading, signOut, entitlementStatus: authEntitlement, entitlementsLoading } = useAuth();
   /* the plan is not known yet (#1651): the default-timeframe chips are not drawn locked, and a Pro-only saved value is not shown selected, until it is */
   const planResolving = authLoading || (!!user && entitlementsLoading);
