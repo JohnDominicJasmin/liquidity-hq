@@ -35,10 +35,6 @@ import { T } from '@/lib/tables';
  * No code in this repo schedules it; that lives on cron-job.org or n8n (docs/INFRASTRUCTURE.md §2-3).
  * Daily is enough - the window is seven days, so a missed run costs nothing but a slightly larger
  * table. POST with an `x-cron-secret` header; cron-job.org defaults to GET, which will 405.
- *
- * `headerOnly: true`, unlike the other cron routes: this one DELETES. `checkCronAuth` otherwise also
- * accepts `?secret=`, and a secret in a query string ends up in access logs and referrers. The read-only
- * jobs can live with that; a destructive one should not.
  */
 
 export const dynamic = 'force-dynamic';
@@ -60,7 +56,7 @@ function cutoffMs(nowMs: number): number | null {
 }
 
 export async function POST(req: Request) {
-  if (!checkCronAuth(req, { headerOnly: true })) {
+  if (!checkCronAuth(req)) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   }
 
