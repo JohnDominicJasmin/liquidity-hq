@@ -152,8 +152,8 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     /* The release after v2026.12.08.3 (#2948). DATE AND TAG ARE PLACEHOLDERS: PM sets both at release (the date is the tagged commit's
        %cs, rule 22). True only once 20261208g is on the production database; the screen's words need 20261208h. */
-    date: '2026-12-08',
-    tag: 'v2026.12.08.4',
+    date: '2026-12-09',
+    tag: 'v2026.12.09',
     items: [
       "After confirming your email, you choose your password.",
     ],
