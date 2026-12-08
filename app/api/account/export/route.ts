@@ -12,12 +12,12 @@ export const dynamic = 'force-dynamic';
  *
  * WHO: only the account named by the verified token. WHAT: the account's own rows from every table that holds its id, plus the account's basic details.
  * WHAT IS LEFT OUT: the browser push keys (secrets, not data about the person), payment-provider internals beyond what the subscription row says, our
- * cost log, the admin audit trail. Journal rules and theses live in the browser only, so they are not here and the file says so.
+ * cost log, the admin audit trail. Journal rules and theses are here once saved to the account (142ao, table journal_notes); until then they are in the browser only and the file says so.
  * A table that cannot be read is named in `unavailable` rather than silently missing. */
 
 const TABLES = [
   ['settings', 'user_settings'], ['subscription', 'user_subscriptions'], ['onboarding', 'user_onboarding'], ['status', 'user_status'],
-  ['price_alerts', 'price_alerts'], ['muted_alerts', 'muted_alerts'], ['journal_trades', 'trades'],
+  ['price_alerts', 'price_alerts'], ['muted_alerts', 'muted_alerts'], ['journal_trades', 'trades'], ['journal_theses_and_rules', 'journal_notes'],
   ['hypotheses', 'hypotheses'], ['hypothesis_evidence', 'hypothesis_evidence'], ['ai_usage_days', 'grok_usage'], ['push_subscriptions', 'push_subscriptions'],
 ] as const;
 const SECRET_COLUMNS = new Set(['p256dh', 'auth', 'keys', 'auth_key', 'p256dh_key']);
@@ -46,7 +46,7 @@ export async function GET(req: NextRequest) {
       data,
       unavailable,
       notes: [
-        'Journal rules and theses are stored in your browser only, so they are not in this file.',
+        'Journal rules and theses that have not been saved to your account are stored in your browser only, so they are not in this file.',
         'Payment records are held by Whop and in our payment log; the subscription entry shows the plan and period.',
         'Rows are capped at 5000 per list.',
       ],

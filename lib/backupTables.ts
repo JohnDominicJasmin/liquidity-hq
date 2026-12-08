@@ -80,6 +80,7 @@ export const BACKUP_TABLES: readonly BackupTable[] = [
   { table: T.push_subscriptions,    why: 'browser push endpoints - cannot be re-derived', orderBy: ['id'] },
   { table: T.hypotheses,            why: 'user-written research', orderBy: ['id'] },
   { table: T.hypothesis_evidence,   why: 'user-written research', orderBy: ['id'] },
+  { table: T.journal_notes,         why: 'user-written journal theses and trading rules', orderBy: ['user_id', 'kind'] },
   { table: T.labels,                why: 'live copy; rows exist that no migration inserted', orderBy: ['key', 'locale'] },
   { table: T.app_config,            why: 'feature flags and kill switches as actually set', orderBy: ['key'] },
   { table: T.admin_users,           why: 'who can reach /ops', orderBy: ['user_id'] },
