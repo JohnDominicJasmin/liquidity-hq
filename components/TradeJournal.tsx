@@ -421,9 +421,11 @@ function Inner() {
   const notes = notesDraft.value;
 
   /* 142at: what is typed and not yet sent is kept (the note has its own draft above). A link from the position sizer carries its own numbers, which win. */
-  useFormDraft('journal-trade', user?.id, { coin, direction, setup, entry, stopLoss, tpPrice, posUSD, leverage }, !entry && !stopLoss && !tpPrice && !posUSD, kept => {
+  // Only a TYPED entry price is kept (the live price the app filled in is not the customer's text), and it comes back as typed so the live price does not replace it.
+  const typedEntry = entryTyped ? entry : '';
+  useFormDraft('journal-trade', user?.id, { coin, direction, setup, entry: typedEntry, stopLoss, tpPrice, posUSD, leverage }, !typedEntry && !stopLoss && !tpPrice && !posUSD, kept => {
     if (sp.get('entry')) return;
-    setCoin(kept.coin); setDirection(kept.direction); setSetup(kept.setup); setEntry(kept.entry); setStopLoss(kept.stopLoss); setTpPrice(kept.tpPrice); setPosUSD(kept.posUSD); setLeverage(kept.leverage);
+    setCoin(kept.coin); setDirection(kept.direction); setSetup(kept.setup); if (kept.entry) { setEntry(kept.entry); setEntryTyped(true); } setStopLoss(kept.stopLoss); setTpPrice(kept.tpPrice); setPosUSD(kept.posUSD); setLeverage(kept.leverage);
   });
   useFormDraft('journal-thesis', user?.id,
     { symbol: thesisFormSymbol, direction: thesisFormDirection, date: thesisFormDate, text: thesisFormText, assumptions: thesisFormAssumptions },
