@@ -24,6 +24,7 @@ import { updatePassword } from '@/lib/authSession';
 import { subscriptionPanelView, type SubPanelView } from '@/lib/subscriptionPanel';
 import { WHOP_MANAGE_URL } from '@/lib/checkout';
 import SubscriptionCancel from '@/components/SubscriptionCancel';
+import DeleteAccount from '@/components/DeleteAccount';
 import PasswordField from '@/components/PasswordField';
 import { passwordMeetsPolicy } from '@/lib/passwordPolicy';
 import { Lock } from '@/components/icons';
@@ -568,6 +569,7 @@ export default function SettingsPage() {
         >
           {signingOut ? <span className="login-spinner" /> : t('SETTINGS_SIGN_OUT_BUTTON')}
         </button>
+        <DeleteAccount paying={sub?.role === 'pro' && sub?.provider === 'whop'} />
       </Section>
 
       {/* ── Subscription (#1396). Shown only to users who have a plan to see; free/trial users get nothing here. A Whop subscriber
