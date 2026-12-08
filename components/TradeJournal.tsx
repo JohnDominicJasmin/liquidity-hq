@@ -1,6 +1,7 @@
 'use client';
 import { useUserDraft } from '@/lib/userDraft';
-import { readAccountItem, writeAccountItem, THESES_NAME, RULES_NAME } from '@/lib/accountStorage';
+import { THESES_NAME, RULES_NAME } from '@/lib/accountStorage';
+import { useAccountNotes } from '@/lib/useAccountNotes';
 import { useState, useEffect, useMemo, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { COINS, CoinId } from '@/lib/marketStore';
@@ -315,14 +316,6 @@ function extractScore(feedback: string): number | undefined {
   return m ? parseInt(m[1]) : undefined;
 }
 
-function loadTheses(userId: string | undefined): TradeThesis[] {
-  try { return JSON.parse(readAccountItem(THESES_NAME, userId) ?? '[]') as TradeThesis[]; }
-  catch { return []; }
-}
-
-function saveTheses(userId: string | undefined, ts: TradeThesis[]) {
-  writeAccountItem(THESES_NAME, userId, JSON.stringify(ts));
-}
 
 /* ── inner component (needs useSearchParams) ── */
 function Inner() {
@@ -377,7 +370,8 @@ function Inner() {
   const [biasError,    setBiasError]    = useState<string | null>(null);
 
   /* Thesis Tracker state */
-  const [theses,           setTheses]           = useState<TradeThesis[]>([]);
+  /* Saved to the account, with the browser copy as the offline cache (lib/useAccountNotes.ts). */
+  const { notes: theses, save: saveTheses, saveFailed: thesesUnsaved, retry: retryTheses } = useAccountNotes<TradeThesis>('theses', THESES_NAME, user?.id);
   const [showThesisForm,   setShowThesisForm]   = useState(false);
   const [checkingThesisId, setCheckingThesisId] = useState<string | null>(null);
   // #1168: checkThesisHealth used to fail silently on a non-403 !res.ok (a
@@ -396,7 +390,7 @@ function Inner() {
   const [shadowError,    setShadowError]    = useState<string | null>(null);
 
   /* Rule Engine state */
-  const [rules,        setRules]        = useState<TradingRule[]>([]);
+  const { notes: rules, save: persistRules, saveFailed: rulesUnsaved, retry: retryRules } = useAccountNotes<TradingRule>('rules', RULES_NAME, user?.id);
   const [ruleField,    setRuleField]    = useState<RuleField>('coin');
   const [ruleOp,       setRuleOp]       = useState<RuleOperator>('is');
   const [ruleValue,    setRuleValue]    = useState('');
@@ -456,19 +450,6 @@ function Inner() {
 
   useEffect(() => { loadTrades(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /* Theses and rules are this account's own (lib/accountStorage.ts): read again whenever the account changes, and empty when signed out. */
-  useEffect(() => {
-    setTheses(loadTheses(user?.id));
-    try {
-      const saved = readAccountItem(RULES_NAME, user?.id);
-      setRules(saved ? JSON.parse(saved) as TradingRule[] : []);
-    } catch { setRules([]); }
-  }, [user?.id]);
-
-  const persistRules = (next: TradingRule[]) => {
-    setRules(next);
-    writeAccountItem(RULES_NAME, user?.id, JSON.stringify(next));
-  };
 
   const addRule = (partial: Omit<TradingRule, 'id'>) => {
     // Date.now() as an id source is impure by definition - that is the entire
@@ -637,8 +618,7 @@ function Inner() {
       createdAt:   new Date().toISOString(),
     };
     const updated = [thesis, ...theses];
-    setTheses(updated);
-    saveTheses(user?.id, updated);
+    saveTheses(updated);
     setShowThesisForm(false);
     setThesisFormSymbol('');
     setThesisFormText('');
@@ -648,8 +628,7 @@ function Inner() {
 
   const deleteThesis = (id: string) => {
     const updated = theses.filter(th => th.id !== id);
-    setTheses(updated);
-    saveTheses(user?.id, updated);
+    saveTheses(updated);
   };
 
   const checkThesisHealth = async (thesis: TradeThesis) => {
@@ -692,8 +671,7 @@ function Inner() {
         ? { ...th, lastFeedback: feedback, lastScore: score, lastScoreDate: new Date().toISOString().slice(0, 10) }
         : th,
       );
-      setTheses(updated);
-      saveTheses(user?.id, updated);
+      saveTheses(updated);
     } catch {
       setThesisError({ id: thesis.id, message: t('TRADE_JOURNAL_NETWORK_ERROR') });
     } finally {
@@ -935,6 +913,16 @@ function Inner() {
       <div style={{ padding: '1rem 0 0.75rem' }}>
         <h1 style={{ fontSize: 'var(--fs-section)', fontWeight: 700, color: 'var(--txt)', marginBottom: 2 }}>{t('TRADE_JOURNAL_PAGE_TITLE')}</h1>
       </div>
+
+      {(thesesUnsaved || rulesUnsaved) && (
+        <div role="alert" data-testid="journal-notes-unsaved" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 10, fontSize: 'var(--fs-caption)', color: 'var(--red)' }}>
+          {t('TRADE_JOURNAL_NOTES_NOT_SAVED')}
+          <button type="button" onClick={() => { if (thesesUnsaved) retryTheses(); if (rulesUnsaved) retryRules(); }}
+            style={{ background: 'none', border: 'none', padding: 0, minHeight: 24, color: 'var(--accent-2)', textDecoration: 'underline', cursor: 'pointer', fontSize: 'var(--fs-caption)' }}>
+            {t('COMMON_TRY_AGAIN')}
+          </button>
+        </div>
+      )}
 
       {/* Tabs */}
       <div className="tj-tabs">
