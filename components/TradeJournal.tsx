@@ -7,7 +7,6 @@ import { useSessionKept } from '@/lib/useSessionKept';
 import { THESES_NAME, RULES_NAME } from '@/lib/accountStorage';
 import { useAccountNotes, joinById } from '@/lib/useAccountNotes';
 import { useFormDraft } from '@/lib/useFormDraft';
-import { readAccountItem, writeAccountItem, THESES_NAME, RULES_NAME } from '@/lib/accountStorage';
 import { useState, useEffect, useMemo, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { COINS, CoinId } from '@/lib/marketStore';
