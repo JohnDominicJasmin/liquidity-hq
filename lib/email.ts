@@ -325,8 +325,11 @@ export async function sendWelcomeEmail(args: WelcomeEmailArgs): Promise<boolean>
   const apiKey = process.env.BREVO_API_KEY;
   const from = process.env.BREVO_SENDER_EMAIL;
   if (!apiKey || !from) return false;
-  // Asked not to get product emails: skipped on purpose, which reads as handled (no retry).
-  if ((await isOptedOut(args.to)) !== false) return true;
+  // Asked not to get product emails: skipped on purpose, which reads as handled (no retry). If the list cannot be READ, nothing is sent either (the person may have opted out), but it is
+  // NOT handled: false gives the caller's claim back, so the next run tries again. Counting it as sent lost the email for good.
+  const optedOut = await isOptedOut(args.to);
+  if (optedOut === null) return false;
+  if (optedOut) return true;
 
   const arenaUrl = appUrl('/arena');
   const c = await emailCopy(args.locale);
@@ -374,8 +377,11 @@ export async function sendTrialEndingEmail(args: TrialEndingArgs): Promise<boole
   const apiKey = process.env.BREVO_API_KEY;
   const from = process.env.BREVO_SENDER_EMAIL;
   if (!apiKey || !from) return false;
-  // Asked not to get product emails: skipped on purpose, which reads as handled (no retry).
-  if ((await isOptedOut(args.to)) !== false) return true;
+  // Asked not to get product emails: skipped on purpose, which reads as handled (no retry). If the list cannot be READ, nothing is sent either (the person may have opted out), but it is
+  // NOT handled: false gives the caller's claim back, so the next run tries again. Counting it as sent lost the email for good.
+  const optedOut = await isOptedOut(args.to);
+  if (optedOut === null) return false;
+  if (optedOut) return true;
 
   const upgradeUrl = appUrl('/upgrade');
   const c = await emailCopy(args.locale);
