@@ -1,5 +1,6 @@
 'use client';
 import { useUserDraft } from '@/lib/userDraft';
+import { useSessionKept } from '@/lib/useSessionKept';
 import { readAccountItem, writeAccountItem, THESES_NAME, RULES_NAME } from '@/lib/accountStorage';
 import { useState, useEffect, useMemo, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
@@ -374,7 +375,7 @@ function Inner() {
 
   /* Behavioral Bias state */
   const [biasLoading,  setBiasLoading]  = useState(false);
-  const [biasAnalysis, setBiasAnalysis] = useState<string | null>(null);
+  const [biasAnalysis, setBiasAnalysis] = useSessionKept<string | null>('journal-bias', user?.id, null);
   const [biasError,    setBiasError]    = useState<string | null>(null);
 
   /* Thesis Tracker state */
@@ -393,7 +394,7 @@ function Inner() {
 
   /* Shadow Account state */
   const [shadowLoading,  setShadowLoading]  = useState(false);
-  const [shadowAnalysis, setShadowAnalysis] = useState<string | null>(null);
+  const [shadowAnalysis, setShadowAnalysis] = useSessionKept<string | null>('journal-shadow', user?.id, null);
   const [shadowError,    setShadowError]    = useState<string | null>(null);
 
   /* Rule Engine state */
