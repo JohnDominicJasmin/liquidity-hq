@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import type { CoinId } from '@/lib/marketStore';
 import { withAlpha } from '@/lib/color';
 import { COIN_ICON_IDS } from '@/lib/coinIconSet';
@@ -71,3 +71,7 @@ export default function CoinIcon({ coin, size = 22, color, bg, square = false, d
     />
   );
 }
+
+/* For the Dashboard and Markets lists, which redraw on every price tick (#2902 item 10): this one redraws only when its own props, all plain
+   values, change. The default export is unchanged for every other page. */
+export const MemoCoinIcon = memo(CoinIcon);

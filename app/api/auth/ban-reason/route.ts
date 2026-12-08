@@ -4,6 +4,7 @@ import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { rateLimit, getClientIp } from '@/lib/rateLimit';
 import { T } from '@/lib/tables';
 import { anonServerClient } from '@/lib/supabase-user';
+import { readJsonCapped } from '@/lib/requestBody';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,7 +35,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ reason: null }, { status: 429 });
   }
 
-  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const body = ((await readJsonCapped(req, 16_384)).value ?? {}) as Record<string, unknown>;
   const email = typeof body.email === 'string' ? body.email.trim() : '';
   const password = typeof body.password === 'string' ? body.password : '';
   if (!email || !password) return NextResponse.json({ reason: null });

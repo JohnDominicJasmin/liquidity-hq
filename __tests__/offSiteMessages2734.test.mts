@@ -146,7 +146,7 @@ async function distBody(opts: { bySym: boolean; score?: { score: number; scoreab
   const fn = build<(stamp: string, fr: unknown, queue: unknown[], muted: Set<string>, skip: unknown) => Promise<string[]>>(ALERT, 'checkDistribution', ['runBatched', 'CD'], {
     COINS: ['btc'], BINANCE_PERP: { btc: 'BTCUSDT' }, BYBIT_SYMS: opts.bySym ? { btc: 'BTCUSDT' } : {}, LABELS: { btc: 'BTC' },
     exchangeFetch: async (url: string) => url.includes('/fapi/v1/klines') ? json(klines()) : url.includes('topLongShortPositionRatio') ? json([{ longAccount: '0.40' }]) : json({ result: { list: [] } }),
-    fetchBybitOi5m: async () => ({ result: { list: [] } }), noteSkip: () => {}, bootstrapReadings: () => [1, 2], trendBetween: () => 'weak_up',
+    fetchBybitOi5m: async () => ({ result: { list: [] } }), noteSkip: () => {}, bootstrapReadings: () => [1, 2], trendBetween: () => 'weak_up', runCounters: { bybitKlineCalls: 0, candleCacheHits: 0 }, /* #2938: the check counts its candle read */
     computeDistributionScore: opts.score ? () => ({ label: 'Distribution', inputsPresent: 8, inputsTotal: 8, ...opts.score }) : computeDistributionScore, onCooldown: () => false, markSent: () => {},
   });
   await fn(STAMP, { btc: 0.0005 }, queue, new Set(), {});

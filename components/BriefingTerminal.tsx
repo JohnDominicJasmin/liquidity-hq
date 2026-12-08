@@ -1,5 +1,6 @@
 'use client';
 import { useState, useEffect } from 'react';
+import { eventName } from '@/lib/eventName';
 import Link from 'next/link';
 import {
   useMarket, COINS, COIN_DEC, COIN_LABELS, fmtPrice, fmtChg,
@@ -144,17 +145,18 @@ function buildBriefingContext(
   const nowUtc = new Date().toLocaleString('en-GB', {
     timeZone: 'UTC', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
   });
-  const jpyStatus = jpyUsd == null ? 'N/A'
+  const jpyStatus = jpyUsd == null ? '-'
     : jpyUsd >= 160 ? `${jpyUsd.toFixed(2)} - at or above 160`
     : jpyUsd >= 158 ? `${jpyUsd.toFixed(2)} - between 158 and 160`
     : `${jpyUsd.toFixed(2)} - below 158`;
   const lines = [
     `Time: ${nowUtc} UTC`,
-    `Fear & Greed: ${store.fng ?? '?'} - ${store.fngLabel ?? '?'}`,
-    `BTC Dominance: ${store.btcDom?.toFixed(1) ?? '?'}%`,
-    `DXY: ${store.dxy?.toFixed(2) ?? '?'} (${store.dxyChg != null ? (store.dxyChg >= 0 ? '+' : '') + store.dxyChg.toFixed(2) : '?'}% 24h)`,
+    // ONE MARK FOR "NO READING", "-", the same as the chat's (#1651); the system prompt of /api/briefing names it.
+    `Fear & Greed: ${store.fng != null ? `${store.fng} - ${store.fngLabel ?? '-'}` : '-'}`,
+    `BTC Dominance: ${store.btcDom != null ? `${store.btcDom.toFixed(1)}%` : '-'}`,
+    `DXY: ${store.dxy != null ? `${store.dxy.toFixed(2)} (${store.dxyChg != null ? (store.dxyChg >= 0 ? '+' : '') + store.dxyChg.toFixed(2) + '%' : '-'} 24h)` : '-'}`,
     `USD/JPY (Yen Watch): ${jpyStatus}`,
-    `BTC ETF Flow (latest settled US session${store.etfFlowDays?.[0]?.date ? ' ' + store.etfFlowDays[0].date : ''}): ${store.etfNetFlow != null && store.etfFlowDays?.[0]?.date ? signedUsd(store.etfNetFlow, 'M', 0) : 'N/A'}`,
+    `BTC ETF Flow (latest settled US session${store.etfFlowDays?.[0]?.date ? ' ' + store.etfFlowDays[0].date : ''}): ${store.etfNetFlow != null && store.etfFlowDays?.[0]?.date ? signedUsd(store.etfNetFlow, 'M', 0) : '-'}`,
     '',
     'COINS (24h change | FR | RSI 15m | CVD divergence | OI trend):',
   ];
@@ -163,7 +165,7 @@ function buildBriefingContext(
     const chg = c.change != null ? (c.change >= 0 ? '+' : '') + c.change.toFixed(2) + '%' : '-';
     const fr  = c.fundingRate != null ? (c.fundingRate * 100).toFixed(3) + '%' : '-';
     const rsi = c.rsi14 != null ? Math.round(c.rsi14) : '-';
-    const cvd = c.cvdDivergence ?? 'none';
+    const cvd = c.cvdDivergence ?? (c.cvd != null ? 'none' : '-');
     const oi  = c.oiTrend ?? '-';
     lines.push(`${id.toUpperCase()}: ${chg} | FR ${fr} | RSI ${rsi} | CVD ${cvd} | OI trend (60 min) ${oi}`);
   }
@@ -812,7 +814,7 @@ export default function BriefingTerminal() {
               }}>
                 {isPast ? '✓ ' : ''}{e.type}
               </div>
-              <div className="mb-event-name">{e.name}</div>
+              <div className="mb-event-name">{eventName(e.name, t)}</div>
               <div className="mb-event-time" style={{
                 color: isPast ? 'var(--txt3)' : lh < 1 ? 'var(--red)' : lh < 6 ? 'var(--amber)' : 'var(--txt3)',
               }}>

@@ -9,7 +9,7 @@ import { proxy } from '../proxy.ts';
  *   - SITE_GATE_PASSWORD unset or empty = NO gate: no 401, no WWW-Authenticate, no X-Robots-Tag, /robots.txt is left to the app, /backtest and /live-tracking still redirect 307 to /dashboard, everything else passes untouched
  *   - set: every page and API needs HTTP Basic (any user name, the password may contain colons) else 401 with WWW-Authenticate: Basic realm="Team only", X-Robots-Tag: noindex, nofollow and no-store; with the password it passes AND carries noindex
  *   - /robots.txt is answered by the gate: 200, "User-agent: *" / "Disallow: /" (even without a password: a crawler must read the refusal, not a login wall)
- *   - exempt without a password: /api/version, /api/lemonsqueezy/webhook, /api/boomfi/webhook, /api/whop/webhook, /api/telegram/webhook; and a request whose x-cron-secret EQUALS CRON_SECRET; a WRONG secret, or any secret while CRON_SECRET is empty, is NOT exempt
+ *   - exempt without a password: /api/version, /api/whop/webhook, /api/telegram/webhook; and a request whose x-cron-secret EQUALS CRON_SECRET; a WRONG secret, or any secret while CRON_SECRET is empty, is NOT exempt
  *   - the password is compared without a timing difference; nothing of it is written in the repo
  *   G1 the decision table   G2 the gate OFF   G3 the gate ON   G4 the compare, the matcher and the secrets */
 const PW = 'correct horse: battery:staple', CRON = 'cron-secret-xyz';
@@ -20,12 +20,12 @@ const setEnv = (gate: string | undefined, cron: string | undefined) => { if (gat
 afterEach(() => setEnv(saved.gate, saved.cron));
 const passes = (r: Response) => r.headers.get('x-middleware-next') === '1' && r.status === 200;
 
-test('G1. siteGateDecision: robots, the five exempt paths, the password, the cron secret, and every way to be denied', () => {
+test('G1. siteGateDecision: robots, the three exempt paths, the password, the cron secret, and every way to be denied', () => {
   const env = { password: PW, cronSecret: CRON }; const d = (path: string, o: { authorization?: string | null; cronSecretHeader?: string | null } = {}, e: { password: string; cronSecret?: string | null } = env) => siteGateDecision({ pathname: path, ...o }, e);
   assert.equal(d('/robots.txt'), 'robots'); assert.equal(d('/robots.txt', { authorization: basic(PW) }), 'robots', 'robots is answered the same with the password');
-  assert.deepEqual([...SITE_GATE_EXEMPT_PATHS], ['/api/version', '/api/lemonsqueezy/webhook', '/api/boomfi/webhook', '/api/whop/webhook', '/api/telegram/webhook']);
+  assert.deepEqual([...SITE_GATE_EXEMPT_PATHS], ['/api/version', '/api/whop/webhook', '/api/telegram/webhook']);
   for (const p of SITE_GATE_EXEMPT_PATHS) assert.equal(d(p), 'allow', `${p} must pass without a password`);
-  for (const p of ['/api/version/', '/api/version/x', '/API/VERSION', '/api/telegram/alert', '/api/telegram/webhook/x', '/api/lemonsqueezy', '/arena', '/', '/api/market/ingest']) assert.equal(d(p), 'deny', `${p} must not be exempt`);
+  for (const p of ['/api/version/', '/api/version/x', '/API/VERSION', '/api/telegram/alert', '/api/telegram/webhook/x', '/api/lemonsqueezy', '/api/lemonsqueezy/webhook', '/api/boomfi/webhook', '/arena', '/', '/api/market/ingest']) assert.equal(d(p), 'deny', `${p} must not be exempt`);
   assert.equal(d('/arena', { authorization: basic(PW) }), 'allow'); assert.equal(d('/arena', { authorization: basic(PW, '') }), 'allow', 'an empty user name'); assert.equal(d('/arena', { authorization: basic(PW, 'anyone') }), 'allow', 'any user name');
   assert.equal(d('/arena', { authorization: basic('a:b:c') }, { password: 'a:b:c' }), 'allow', 'a password with colons');
   for (const bad of [null, undefined, '', 'Basic', 'Basic ', 'Basic !!!', 'Bearer abc', 'basic', basic('wrong'), basic(PW + 'x'), basic(PW.slice(0, -1)), basic(''), 'Basic ' + Buffer.from('nocolon').toString('base64'), 'Digest ' + Buffer.from(`u:${PW}`).toString('base64')]) assert.equal(d('/arena', { authorization: bad }), 'deny', `Authorization ${JSON.stringify(bad)} must be denied`);

@@ -12,39 +12,14 @@ import { SUPPORTED_LOCALES } from '@/lib/i18n/dictionaries';
 import type { LabelKey } from '@/lib/labelKeys';
 
 /* The AI Analysis entry reads the legal key (labelKey) instead of carrying its own copy of the processor sentence (#1185, PM): one source, so the wording cannot drift from the disclaimer page. */
-/* The BODIES stay English on purpose: they are legal disclosure text, and an AI-drafted translation of them is a decision for the owner or counsel, not for this file (#1185, flagged to PM). Only the headings are translated. */
-const DISCLOSURES: { label: string; headingKey: LabelKey; text: string; labelKey?: LabelKey }[] = [
-  {
-    label: 'Educational Use',
-    headingKey: 'PF_ITEM_EDUCATIONAL',
-    text: 'All content - signals, scores, alerts, and AI commentary - is for informational purposes only. Nothing constitutes a recommendation to buy, sell, or hold any asset.',
-  },
-  {
-    label: 'Trading Risk',
-    headingKey: 'PF_ITEM_TRADING_RISK',
-    text: 'Crypto trading involves substantial risk. Prices are volatile, leverage magnifies losses, and most active traders lose money. Only trade with money you can afford to lose.',
-  },
-  {
-    label: 'No Investment Advice',
-    headingKey: 'PF_ITEM_NO_ADVICE',
-    text: 'We are not a registered investment advisor. You are solely responsible for your own trading decisions. Consult a licensed professional before making any investment decision.',
-  },
-  {
-    label: 'AI Analysis',
-    headingKey: 'PF_ITEM_AI',
-    text: '',
-    labelKey: 'DISCLAIMER_SECTION_AI_ANALYSIS_BODY',
-  },
-  {
-    label: 'Data Sources',
-    headingKey: 'PF_ITEM_DATA',
-    text: 'Price, funding, and OI data sourced from Binance and Bybit. News from Finnhub, Fear & Greed from Alternative.me. We do not guarantee accuracy, completeness, or availability of third-party feeds.',
-  },
-  {
-    label: 'No Affiliation',
-    headingKey: 'PF_ITEM_NO_AFFILIATION',
-    text: 'LiquidityHQ is not affiliated with, endorsed by, or sponsored by any exchange or data provider referenced here. All trademarks belong to their respective owners.',
-  },
+/* The bodies are legal disclosure text. They are labels so they can be translated (#1185 item 74); the English is unchanged. */
+const DISCLOSURES: { headingKey: LabelKey; bodyKey: LabelKey }[] = [
+  { headingKey: 'PF_ITEM_EDUCATIONAL', bodyKey: 'PF_BODY_EDUCATIONAL' },
+  { headingKey: 'PF_ITEM_TRADING_RISK', bodyKey: 'PF_BODY_TRADING_RISK' },
+  { headingKey: 'PF_ITEM_NO_ADVICE', bodyKey: 'PF_BODY_NO_ADVICE' },
+  { headingKey: 'PF_ITEM_AI', bodyKey: 'DISCLAIMER_SECTION_AI_ANALYSIS_BODY' },
+  { headingKey: 'PF_ITEM_DATA', bodyKey: 'PF_BODY_DATA' },
+  { headingKey: 'PF_ITEM_NO_AFFILIATION', bodyKey: 'PF_BODY_NO_AFFILIATION' },
 ];
 
 export default function PlatformFooter() {
@@ -139,11 +114,7 @@ export default function PlatformFooter() {
           never gated behind the expand toggle below - only the elaborating
           6-item grid is collapsible (audit item #8: that grid repeated on
           every single page was a big scroll footprint on mobile). */}
-      <p className="pf-footer-disclaimer">
-        LiquidityHQ provides data analytics and software tools for informational purposes only.
-        This is not financial, investment, or trading advice. Past performance does not guarantee
-        future results. Trade at your own risk.
-      </p>
+      <p className="pf-footer-disclaimer">{t('PF_DISCLAIMER_TEXT')}</p>
 
       <button
         type="button"
@@ -159,9 +130,9 @@ export default function PlatformFooter() {
       {expanded && (
         <div className="pf-footer-grid">
           {DISCLOSURES.map(item => (
-            <div key={item.label} className="pf-footer-item">
+            <div key={item.headingKey} className="pf-footer-item">
               <div className="pf-footer-item-label">{t(item.headingKey)}</div>
-              <p className="pf-footer-item-text">{item.labelKey ? t(item.labelKey) : item.text}</p>
+              <p className="pf-footer-item-text">{t(item.bodyKey)}</p>
             </div>
           ))}
         </div>
