@@ -734,6 +734,8 @@
   "STRATEGY_PANEL_LAYER_UNAVAILABLE": "Not drawn on this coin's chart",
   "STRATEGY_PANEL_LIQ_MIXED_UNITS": "Liquidation levels for this coin come in mixed units; not shown.",
   "AUTH_CALLBACK_FAILED": "Sign-in failed: {message}",
+  "AUTH_CALLBACK_LINK_EXPIRED": "This sign-in link has expired or was already used. Send yourself a new one.",
+  "AUTH_CALLBACK_NEW_LINK": "Send a new link",
   "AUTH_CALLBACK_SIGNING_IN": "Signing you in…",
   "COMMON_LOADING": "Loading…",
   "COMMON_TRY_AGAIN": "Try again",

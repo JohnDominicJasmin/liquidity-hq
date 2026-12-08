@@ -368,8 +368,11 @@ test('S3. /auth/callback: failed / signing-in / loading / try-again through labe
   const src = read('app/(main)/auth/callback/page.tsx');
   assert.match(src, /import \{ useLabels \} from '@\/lib\/labels';/);
   assert.equal(src.split('const { t } = useLabels();').length - 1, 2, 'useLabels is read in CallbackInner AND in AuthCallbackPage (the Suspense fallback needs it)');
-  assert.match(src, /\{t\('AUTH_CALLBACK_FAILED', \{ message: errMsg \}\)\}/, 'the failure text must pass the sign-in error as {message}');
-  assert.match(src, /\{t\('COMMON_TRY_AGAIN'\)\}/); assert.match(src, /message=\{t\('AUTH_CALLBACK_SIGNING_IN'\)\}/); assert.match(src, /message=\{t\('COMMON_LOADING'\)\}/);
+  assert.match(src, /\{expired \? t\('AUTH_CALLBACK_LINK_EXPIRED'\) : t\('AUTH_CALLBACK_FAILED', \{ message: errMsg \}\)\}/, 'an expired link gets its own words; any other failure passes the sign-in error as {message}');
+  assert.match(src, /\{expired \? t\('AUTH_CALLBACK_NEW_LINK'\) : t\('COMMON_TRY_AGAIN'\)\}/);
+  assert.match(src, /const fail = \(raw: string\) => \{ if \(isExpiredLink\(raw\)\) setExpired\(true\); setErrMsg\(friendlyAuthError\(raw, t\)\); \};/);
+  assert.equal((src.match(/\bfail\((error|error\.message|e instanceof Error)/g) ?? []).length, 3, 'all three failure paths go through fail()');
+  assert.match(src, /message=\{t\('AUTH_CALLBACK_SIGNING_IN'\)\}/); assert.match(src, /message=\{t\('COMMON_LOADING'\)\}/);
   /* the JSX literals only: a comment may still quote "Try again" (line 65 of the page does) */
   const jsx = src.replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
   assert.doesNotMatch(jsx, /Sign-in failed|Signing you in|Try again|Loading…/, 'English text is still hardcoded in the callback');
