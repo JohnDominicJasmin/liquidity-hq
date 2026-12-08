@@ -4,6 +4,7 @@ import { T } from '@/lib/tables';
 import { decideWhopEvent, decideWhopMembership, extendedPeriodEnd, readWhopMembership, readWhopPayment, whopCompanyMatches } from '@/lib/whopEntitlement';
 import { payerOwnsAccount } from '@/lib/lemonsqueezy';
 import { paymentFailureOpen } from '@/lib/paymentFailed';
+import { setWhopCancelAtPeriodEnd } from '@/lib/whopCancel';
 import { apiError } from '@/lib/apiError';
 import { extendSubscription } from '@/lib/extendSubscription';
 
@@ -154,7 +155,7 @@ export async function applyWhopMembershipEvent(
  *  `received_at` is written at GRANT time, so the newest link row is the membership that paid most recently - the best available
  *  signal for "the live one", since no membership carries its own period here. `payload_hash` breaks a tie deterministically, the
  *  same pair applyWhopDelivery uses to pick the earliest delivery for a payment. */
-export async function membershipStateForAccount(sb: Admin, accountId: string): Promise<{ cancelAtPeriodEnd: boolean; canceledAt: string | null; paymentFailedAt?: string } | null> {
+export async function membershipStateForAccount(sb: Admin, accountId: string): Promise<{ cancelAtPeriodEnd: boolean; canceledAt: string | null; plan: string | null; paymentFailedAt?: string } | null> {
   const { data, error } = await sb
     .from(T.whop_webhook_events)
     .select('body')
@@ -169,6 +170,7 @@ export async function membershipStateForAccount(sb: Admin, accountId: string): P
   return {
     cancelAtPeriodEnd: b.cancel_at_period_end === true,
     canceledAt: typeof b.canceled_at === 'string' ? b.canceled_at : null,
+    plan: typeof b.plan === 'string' ? b.plan : null,
     ...(typeof b.payment_failed_at === 'string' ? { paymentFailedAt: b.payment_failed_at } : {}),
   };
 }
@@ -207,7 +209,7 @@ export async function noteWhopFailedPayment(
 }
 
 /** Every membership linked to an account, newest first (the same order as above). Null = the read failed. */
-export async function membershipsForAccount(sb: Admin, accountId: string): Promise<{ membershipId: string; cancelAtPeriodEnd: boolean }[] | null> {
+export async function membershipsForAccount(sb: Admin, accountId: string): Promise<{ membershipId: string; cancelAtPeriodEnd: boolean; plan: string | null }[] | null> {
   const { data, error } = await sb
     .from(T.whop_webhook_events)
     .select('resource_id, body')
@@ -219,7 +221,27 @@ export async function membershipsForAccount(sb: Admin, accountId: string): Promi
   if (error || !data) return null;
   return data
     .filter((r) => typeof r.resource_id === 'string' && r.resource_id)
-    .map((r) => ({ membershipId: r.resource_id as string, cancelAtPeriodEnd: (r.body as MembershipLinkBody | null)?.cancel_at_period_end === true }));
+    .map((r) => ({
+      membershipId: r.resource_id as string,
+      cancelAtPeriodEnd: (r.body as MembershipLinkBody | null)?.cancel_at_period_end === true,
+      plan: typeof (r.body as MembershipLinkBody | null)?.plan === 'string' ? ((r.body as MembershipLinkBody).plan as string) : null,
+    }));
+}
+
+/** SWITCH TO YEARLY (142ag): a yearly payment has just been granted, so any monthly (or two-weekly) subscription the account still has open is stopped at the
+ *  end of its paid period - the app does it, the customer does not. The year itself already starts when the paid time ends (the grant counts from the later of
+ *  now and the stored end). A subscription Whop says is over is fine; one that cannot be stopped is REPORTED, because the customer would be billed twice. */
+export async function stopSupersededMemberships(sb: Admin, accountId: string, env: Record<string, string | undefined> = process.env): Promise<void> {
+  const all = await membershipsForAccount(sb, accountId);
+  if (!all) { apiError('whop/grant', new Error(`YEARLY GRANTED BUT THE MEMBERSHIP LIST COULD NOT BE READ for account ${accountId}: the old plan may still renew`)); return; }
+  // The newest link is the yearly payment's own membership; only the older, still-renewing monthly or two-weekly ones are stopped.
+  const old = all.slice(1).filter((m) => !m.cancelAtPeriodEnd && (m.plan === 'monthly' || m.plan === 'fortnightly'));
+  for (const m of old) {
+    const r = await setWhopCancelAtPeriodEnd(m.membershipId, true, env);
+    if (r.ok) { await recordCancelState(sb, m.membershipId, true); continue; }
+    if (r.ended) continue;
+    apiError('whop/grant', new Error(`YEARLY GRANTED BUT THE OLD PLAN WAS NOT STOPPED for account ${accountId}, membership ${m.membershipId} (status ${r.status ?? 'none'}): it may bill again, cancel it by hand`));
+  }
 }
 
 /** Writes the cancel state onto a membership's link row after Whop has accepted the change; its own notice writes the same fields. */
@@ -451,7 +473,10 @@ export async function applyWhopDelivery(
   }
 
   const res = await grantOnce(sb, paymentId, accountId, decision, receivedAt === undefined ? now : paidAt(receivedAt, now, decision.add));
-  if (res.kind === 'granted') return { kind: 'granted', plan: res.plan, periodEnd: res.periodEnd };
+  if (res.kind === 'granted') {
+    if (res.plan === 'annual') await stopSupersededMemberships(sb, accountId, env).catch((e) => apiError('whop/grant', e));
+    return { kind: 'granted', plan: res.plan, periodEnd: res.periodEnd };
+  }
   if (res.kind === 'already_applied') return { kind: 'ignored', reason: 'payment_already_applied' };
   if (res.kind === 'review') return { kind: 'review', reason: res.reason, paymentId };
   return { kind: 'error', what: res.what, err: res.err };
