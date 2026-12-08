@@ -196,7 +196,7 @@ test('A1-CONTROL. a function that ignores t, always calls t, translates without 
 });
 
 const PAGES: Array<[string, number]> = [
-  ['app/(main)/login/page.tsx', 5], ['app/(main)/forgot-password/page.tsx', 1], ['app/(main)/reset-password/page.tsx', 1], ['app/(main)/settings/page.tsx', 1], ['app/(main)/auth/callback/page.tsx', 1],
+  ['app/(main)/login/page.tsx', 5], ['app/(main)/forgot-password/page.tsx', 1], ['app/(main)/reset-password/page.tsx', 1], ['app/(main)/settings/page.tsx', 1], ['app/(main)/auth/callback/page.tsx', 1], ['components/ChangeEmail.tsx', 1],
 ];
 /** call-site violations of `name` in `src`: wrong count, a call whose last argument is not `lastArg`, or a call outside a function that declares t from useLabels */
 function siteViolations(src: string, name: string, want: number, lastArg: string, scoped: boolean): string[] {
@@ -216,7 +216,7 @@ function walk(dir: URL, out: string[] = []): string[] {
   for (const n of readdirSync(dir)) { const u = new URL(n + (statSync(new URL(n, dir)).isDirectory() ? '/' : ''), dir); if (n === 'node_modules' || n === '.next') continue; if (u.pathname.endsWith('/')) walk(u, out); else if (/\.(ts|tsx)$/.test(n)) out.push(u.pathname); }
   return out;
 }
-test('A2. login (5), forgot-password (1), reset-password (1), settings (1), auth/callback (1): every friendlyAuthError call ends with t, and t is in scope', () => {
+test('A2. login (5), forgot-password (1), reset-password (1), settings (1), auth/callback (1), ChangeEmail (1): every friendlyAuthError call ends with t, and t is in scope', () => {
   for (const [f, n] of PAGES) assert.deepEqual(siteViolations(read(f), 'friendlyAuthError', n, 't', true), [], f);
   /* the five are ALL the callers: a sixth page that calls it with one argument keeps English for ko / zh / ru and nothing here would see it */
   const callers = ['app', 'components', 'lib'].flatMap((d) => walk(new URL(`../${d}/`, import.meta.url))).filter((p) => /friendlyAuthError\(/.test(readFileSync(p.replace(/^\/(?=[A-Za-z]:)/, ''), 'utf8')) && !/lib\/authErrors\.ts$/.test(p)).map((p) => p.replace(/^.*\/(app|components|lib)\//, '$1/')).sort();
@@ -390,7 +390,9 @@ test('E2. /offline and the /funding loading screen read their labels (client com
   assert.doesNotMatch(off, /You&apos;re offline|Reconnect to resume/, 'offline renders English again'); assert.doesNotMatch(fl, /Loading funding rates/, 'funding loading renders English again');
   assert.match(read('components/AppShell.tsx'), /<LabelsProvider>\s*<AuthProvider>\{children\}<\/AuthProvider>\s*<\/LabelsProvider>/, 'AppShell does not wrap the pages in LabelsProvider'); assert.match(read('components/RootDocument.tsx'), /<AppShell/, 'the (main) root does not mount AppShell');
   assert.equal(newRow(prodRows, 'OFFLINE_PAGE_TITLE', 'en'), "You're offline", 'the en row is not the apostrophe text the page showed');
-  assert.ok(read('app/(main)/settings/page.tsx').includes("alert(t('SETTINGS_PUSH_UNSUPPORTED'))") && read('app/(main)/settings/page.tsx').includes("alert(t('SETTINGS_PUSH_UNAVAILABLE'))"), 'the settings push alerts do not read their keys');
+  const settings = read('app/(main)/settings/page.tsx');
+  assert.ok(settings.includes("setPushNote('SETTINGS_PUSH_UNSUPPORTED')") && settings.includes("setPushNote('SETTINGS_PUSH_UNAVAILABLE')"), 'the settings push messages do not use their keys');
+  assert.equal(/(^|[^\w.])alert\(/m.test(settings.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')), false, 'a browser alert() box is back on Settings (142u)');
   assert.doesNotMatch(read('app/(main)/settings/page.tsx'), /VAPID key missing|alert\('Push/, 'the settings page still alerts in English / names VAPID');
   assert.equal(newRow(prodRows, 'SETTINGS_PUSH_UNAVAILABLE', 'en'), 'Push notifications are not available right now.');
 });
