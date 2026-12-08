@@ -11,7 +11,7 @@ import { useAuth } from '@/components/AuthProvider';
  * `paying` adds the sentence about the subscription. After success the session is ended and the page is reloaded onto the sign-in screen. */
 export default function DeleteAccount({ paying }: { paying: boolean }) {
   const { t } = useLabels();
-  const { signOut } = useAuth();
+  const { signOut, user } = useAuth();
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
@@ -37,7 +37,13 @@ export default function DeleteAccount({ paying }: { paying: boolean }) {
         return;
       }
       setDone(true);
+      const accountId = user?.id;
       await signOut().catch(() => {});
+      /* What this browser kept for the account goes with it: journal theses, trading rules and AI chat history, under the account's own name and the earlier one
+         (lib/accountStorage.ts names them). After signOut, which tidies the earlier names into the account's own. */
+      for (const name of ['lhq_theses', 'lhq_trading_rules', 'grok-chat-history-v1']) {
+        try { localStorage.removeItem(name); if (accountId) localStorage.removeItem(`${name}:${accountId}`); } catch { /* storage blocked */ }
+      }
       setTimeout(() => window.location.assign('/login'), 1800);
     } catch {
       setError('delete');
