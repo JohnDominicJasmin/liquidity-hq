@@ -63,7 +63,7 @@ export default function ReportProblem() {
         {t(busy ? 'REPORT_PROBLEM_SENDING' : 'REPORT_PROBLEM_SEND')}
       </button>
       {state === 'sent' && <div className="login-success-desc" role="status" style={{ marginTop: 10 }}>{t('REPORT_PROBLEM_SENT')}</div>}
-      {state === 'failed' && <div className="login-error" role="alert" style={{ marginTop: 10 }}>{t('REPORT_PROBLEM_FAILED', { email: SUPPORT_EMAIL })}</div>}
+      {state === 'failed' && <div className="login-error" data-testid="login-error" role="alert" style={{ marginTop: 10 }}>{t('REPORT_PROBLEM_FAILED', { email: SUPPORT_EMAIL })}</div>}
     </div>
   );
 }
