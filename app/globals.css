@@ -9694,3 +9694,8 @@ html .ntab-count { background: none; color: inherit; padding: 0; font-weight: 40
 html .mb-macro-item { background: none; border: 0; padding: 0; }
 html .mb-macro-row { gap: 16px; }
 html .mb-page .lbl { font-family: var(--font-sans); font-size: var(--fs-label); color: var(--txt2); }
+
+
+/* MARKETS polish (#2875 PR 8): the grade key spaced instead of dot-joined. */
+html .csb2-grade-legend { display: flex; flex-wrap: wrap; gap: 2px 14px; }
+html .csb2-grade-legend > span { white-space: nowrap; }
