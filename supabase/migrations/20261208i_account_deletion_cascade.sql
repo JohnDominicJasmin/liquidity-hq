@@ -37,6 +37,16 @@ end $$;
 --   wanted text;
 --   link record;
 -- begin
+--   -- These have no such key at all here, so it is added (a row with no account would stop the whole block).
+--   foreach wanted in array array['public.lhq_dev_hypotheses', 'public.lhq_dev_hypothesis_evidence']
+--   loop
+--     if not exists (select 1 from pg_constraint where contype = 'f' and conrelid = wanted::regclass and confrelid = 'auth.users'::regclass) then
+--       execute format('alter table %s add constraint %I foreign key (user_id) references auth.users (id) on delete cascade',
+--                      wanted::regclass, split_part(wanted, '.', 2) || '_user_id_fkey');
+--       raise notice 'added: %', wanted;
+--     end if;
+--   end loop;
+--
 --   foreach wanted in array array['public.lhq_dev_price_alerts', 'public.lhq_dev_grok_usage', 'public.lhq_dev_user_settings', 'public.lhq_dev_user_onboarding', 'public.lhq_dev_user_subscriptions', 'public.lhq_dev_hypotheses', 'public.lhq_dev_hypothesis_evidence']
 --   loop
 --     for link in
