@@ -80,6 +80,7 @@ broken most often, in short — the full text and the rest are in that file:
   start any type of issue, make sure to reread, review your documentation."* §18.
 - **WORLDWIDE. Nothing defaults to Manila or the Philippines.** The team clock is UTC (jobs, notes,
   issues); customers always see their own clock. No new `Asia/Manila`, `PHT`, `GMT+8`, `en-PH`. OWNER-RULES 27.
+- **THE APP DOES THE JOB (OWNER-RULES 30).** Never hand the customer a job the app can do: no "cancel on Whop", no "email us to delete your account", no "refresh the page", no copying IDs by hand, no charging them for our failure, no delete without a confirm or undo. In-app button, plain confirmation of what happens, safe default. Dev checks before the PR, QA in How to test, PM before `main`.
 - **The product UI never names the AI vendor or model.** It says "AI". Only the
   FOUR legal strings name the processor (privacy law, and the trademark non-affiliation
   notice) - OWNER-RULES §5 lists them.

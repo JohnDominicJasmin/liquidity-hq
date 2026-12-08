@@ -3,7 +3,7 @@ import { safeNextPath } from '@/lib/safeNext';
 import { useEffect, useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { getSupabase } from '@/lib/supabase';
-import { friendlyAuthError } from '@/lib/authErrors';
+import { friendlyAuthError, isExpiredLink } from '@/lib/authErrors';
 import { startPasswordSetup } from '@/lib/passwordSetup';
 import LoadingState from '@/components/LoadingState';
 import { useLabels } from '@/lib/labels';
@@ -13,6 +13,9 @@ function CallbackInner() {
   const router = useRouter();
   const params = useSearchParams();
   const [errMsg, setErrMsg] = useState('');
+  // The link is out of date or was used already: plain words and a way to get a new one, not the raw text.
+  const [expired, setExpired] = useState(false);
+  const fail = (raw: string) => { if (isExpiredLink(raw)) setExpired(true); setErrMsg(friendlyAuthError(raw, t)); };
 
   useEffect(() => {
     const code = params.get('code');
@@ -32,7 +35,7 @@ function CallbackInner() {
     // resolved it off-origin.
     const dest = safeNextPath(params.get('next'), '/arena');
 
-    if (error) { setErrMsg(friendlyAuthError(error, t)); return; }
+    if (error) { fail(error); return; }
 
     const sb = getSupabase();
     if (!sb) { router.push('/'); return; }
@@ -40,9 +43,9 @@ function CallbackInner() {
     if (code) {
       // PKCE flow: exchange auth code for session
       sb.auth.exchangeCodeForSession(code).then(({ error }) => {
-        if (error) setErrMsg(friendlyAuthError(error.message, t));
+        if (error) fail(error.message);
         else router.push(dest);
-      }).catch((e: unknown) => setErrMsg(friendlyAuthError(e instanceof Error ? e.message : String(e), t)));
+      }).catch((e: unknown) => fail(e instanceof Error ? e.message : String(e)));
     } else if (params.get('pw') === '1') {
       /* A confirmed password sign-up chooses its password now. getSession() waits for the link's token to be taken in; it can hang
          (#727), so it is bounded. */
@@ -66,7 +69,7 @@ function CallbackInner() {
         <div className="login-card">
           <div className="login-logo">Liquidity<span>HQ</span></div>
           <div className="login-error" data-testid="login-error" style={{ marginTop: 24, textAlign: 'left' }}>
-            {t('AUTH_CALLBACK_FAILED', { message: errMsg })}
+            {expired ? t('AUTH_CALLBACK_LINK_EXPIRED') : t('AUTH_CALLBACK_FAILED', { message: errMsg })}
           </div>
           {/*
             Deliberately a plain <a>, not next/link. This branch only renders
@@ -78,7 +81,7 @@ function CallbackInner() {
           */}
           {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
           <a href="/login" className="login-back-btn" style={{ display: 'block', textAlign: 'center', marginTop: 16 }}>
-            {t('COMMON_TRY_AGAIN')}
+            {expired ? t('AUTH_CALLBACK_NEW_LINK') : t('COMMON_TRY_AGAIN')}
           </a>
         </div>
       </div>
