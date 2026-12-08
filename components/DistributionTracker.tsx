@@ -107,6 +107,7 @@ export default function DistributionTracker() {
           {rows.map(r => (
             <div
               key={r.id}
+              className="trk-row"
               style={{
                 display: 'flex', alignItems: 'center', gap: 10, width: '100%',
                 padding: '7px 8px', borderRadius: 8, cursor: 'pointer',
@@ -119,6 +120,7 @@ export default function DistributionTracker() {
             >
               <button
                 type="button"
+                className="trk-main"
                 onClick={() => selectCoin(r.id)}
                 style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 0, padding: 0, background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left', font: 'inherit', color: 'inherit' }}
               >
@@ -137,16 +139,8 @@ export default function DistributionTracker() {
               <div style={{ width: 52, height: 3, borderRadius: 2, background: 'rgba(255,255,255,0.07)', flexShrink: 0 }}>
                 <div style={{ width: `${r.score}%`, height: '100%', borderRadius: 2, background: distributionColor(r.score) }} />
               </div>
-              <span style={{ display: 'flex', gap: 4, flexWrap: 'wrap', flex: 1, minWidth: 0 }}>
-                {r.reasons.slice(0, 4).map(reason => (
-                  <span key={reason} style={{
-                    fontSize: 'var(--fs-caption)', fontWeight: 600, color: 'var(--txt2)',
-                    background: 'rgba(255,255,255,0.045)', border: '0.5px solid var(--bdr)',
-                    borderRadius: 5, padding: '1px 6px', whiteSpace: 'nowrap',
-                  }}>
-                    {reason}
-                  </span>
-                ))}
+              <span className="trk-reasons" style={{ flex: 1, minWidth: 0, fontSize: 'var(--fs-caption)', color: 'var(--txt2)' }}>
+                {r.reasons.slice(0, 4).join(', ')}
               </span>
               <span style={{
                 fontFamily: 'var(--font-mono), monospace', fontSize: 'var(--fs-caption)', color: 'var(--txt2)',

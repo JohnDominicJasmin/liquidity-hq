@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
-import { isLsApiConfigured } from '@/lib/lemonsqueezyApi';
 import { planKindOfRow } from '@/lib/paidPeriod';
 import { membershipStateForAccount } from '@/lib/whopGrant';
 import { getUserCompat } from '@/lib/authUser';
@@ -38,9 +37,7 @@ export async function GET(req: NextRequest) {
       .select('role, trial_ends_at, ls_status, ls_subscription_id, current_period_end, billing_provider')
       .eq('user_id', userId)
       .maybeSingle();
-    // Fail closed: an unknown state must not render a Cancel button that would
-    // then hit the guarded route and fail. 503 lets the panel show a neutral
-    // "couldn't load" rather than a wrong control.
+    // Fail closed: 503 lets the panel show a neutral "couldn't load" rather than a wrong state.
     if (error) { console.error('[subscription] GET:', error.message); return NextResponse.json({ error: 'Failed to load' }, { status: 503 }); }
 
     /* #1630 GO-LIVE 1: the role the account is on NOW. A stored 'pro' whose paid period (+48 h) has lapsed is reported as free, like everywhere else. */
@@ -48,9 +45,8 @@ export async function GET(req: NextRequest) {
     const lsStatus = (data?.ls_status as string) ?? null;
     const currentPeriodEnd = (data?.current_period_end as string) ?? null;
     const hasSubscription = Boolean(data?.ls_subscription_id);
-    // Cancel is offered only for a live, LS-backed, not-already-cancelled Pro
-    // subscription, and only where the server can actually call LS.
-    const canCancel = role === 'pro' && hasSubscription && lsStatus !== 'cancelled' && isLsApiConfigured();
+    /* No cancel is offered here: the only cancel call was the removed Lemon Squeezy route. A Whop subscriber cancels on Whop. */
+    const canCancel = false;
 
     /* #1630 Step 1: which processor the row is on, and whether it is set to stop renewing.
      *
