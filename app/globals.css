@@ -4196,15 +4196,17 @@ html[data-sess="1"] .usage-meter-host { min-height: 55px; }
 .auth-gate-btn:hover { filter: brightness(0.88); }
 
 /* ── SETTINGS MODAL ──────────────────────────────────────────────────────── */
+/* A DIALOG SITS ABOVE EVERYTHING FIXED: the phone tab bar (997), the nav drawer (999) and the chat button (9995). It was 900, so on a phone the tab bar covered the buttons of the
+   bottom sheet and they could not be tapped. */
 .smod-backdrop {
-  position: fixed; inset: 0; z-index: 900;
+  position: fixed; inset: 0; z-index: 10000;
   background: rgba(0, 0, 0, 0.55);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
   animation: smod-fade-in 0.15s ease;
 }
 .smod-panel {
-  position: fixed; z-index: 901;
+  position: fixed; z-index: 10001;
   top: 50%; left: 50%;
   transform: translate(-50%, -50%);
   width: min(560px, calc(100% - 24px));
@@ -4255,6 +4257,8 @@ html[data-sess="1"] .usage-meter-host { min-height: 55px; }
     transform: none;
     width: 100%;
     max-height: 90vh;
+    max-height: 90dvh; /* the part of the screen really visible, with the browser's own bars shown */
+    padding-bottom: env(safe-area-inset-bottom);
     border-radius: 18px 18px 0 0;
     animation: smod-slide-up 0.22s ease;
   }
