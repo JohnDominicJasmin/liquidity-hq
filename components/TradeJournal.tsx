@@ -902,6 +902,12 @@ function Inner() {
       
       <div style={{ fontWeight: 600, marginBottom: 6 }}>{t('TRADE_JOURNAL_NO_DB_TITLE')}</div>
       <div>{t('TRADE_JOURNAL_NO_DB_MESSAGE')}</div>
+      <button
+        onClick={() => { setNoDb(false); void loadTrades(); }}
+        style={{ marginTop: 12, fontSize: 'var(--fs-caption)', color: 'var(--txt3)', background: 'transparent', border: '0.5px solid var(--bdr)', borderRadius: 4, padding: '3px 8px', cursor: 'pointer' }}
+      >
+        {t('TRADE_JOURNAL_HISTORY_LOAD_RETRY')}
+      </button>
     </div>
   );
 

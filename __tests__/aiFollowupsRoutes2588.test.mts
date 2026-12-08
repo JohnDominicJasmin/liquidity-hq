@@ -39,7 +39,7 @@ async function token() {
 }
 
 /* ---- the stand-in network ---- */
-type RefundMode = 'lands' | 'null' | 'http500' | 'throws';
+type RefundMode = 'lands' | 'null' | 'http500' | 'throws' | 'missing' | 'fails-once';
 let trades: Record<string, unknown>[] = [];
 const net = { xai: [] as { body: Record<string, unknown> }[], inc: [] as { column: string }[], refunds: [] as { column: string }[], stray: [] as string[] };
 let refundMode: RefundMode = 'lands'; let refundValue = 1;
@@ -59,8 +59,9 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   if (p === '/rest/v1/rpc/refund_ai_usage') {
     const b = JSON.parse(await req.text()); net.refunds.push({ column: b.p_column });
     if (refundMode === 'throws') throw new TypeError('fetch failed REFUND-SECRET');
-    if (refundMode === 'http500') return json(500, { message: 'refund exploded', code: 'XX000' });
-    return json(200, refundMode === 'lands' ? refundValue : null);
+    if (refundMode === 'http500' || (refundMode === 'fails-once' && net.refunds.length === 1)) return json(500, { message: 'refund exploded', code: 'XX000' });
+    if (refundMode === 'missing') return json(404, { message: 'no function', code: 'PGRST202' });
+    return json(200, refundMode === 'lands' || refundMode === 'fails-once' ? refundValue : null);
   }
   if (p.endsWith('trades') && req.method === 'GET') return json(200, trades);
   if (p.startsWith('/rest/v1/rpc/lhq_ai_spend_')) return json(200, 0);
@@ -70,6 +71,18 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   return new Response(null, { status: 201 });
 }) as typeof fetch;
 after(() => { globalThis.fetch = realFetch; });
+/* The refund's own waits (#2964): the two quick ones run at once and are recorded; the late ones are held here instead of firing into a later test, and run by hand. Only timers set
+   from inside lib/aiUsage.ts's refund are touched. */
+const realSetTimeout = globalThis.setTimeout;
+let quick: number[] = []; let late: { ms: number; fire: () => void }[] = [];
+globalThis.setTimeout = ((fn: () => void, ms?: number, ...args: unknown[]) => {
+  const from = new Error().stack ?? '';
+  if (from.includes('scheduleLateRefunds')) { late.push({ ms: ms ?? 0, fire: fn }); return { unref() {} }; }
+  if (from.includes('refundUsageColumn') && (ms === 400 || ms === 1_200)) { quick.push(ms); return realSetTimeout(fn, 0, ...(args as [])); }
+  return realSetTimeout(fn, ms, ...(args as []));
+}) as unknown as typeof setTimeout;
+after(() => { globalThis.setTimeout = realSetTimeout; });
+const settle = () => new Promise<void>((resolve) => realSetTimeout(resolve, 30));
 const standInFetch = globalThis.fetch;
 beforeEach(() => { assert.equal(globalThis.fetch, standInFetch, 'the fetch stand-in is not installed: this run would reach the real network'); });
 
@@ -79,7 +92,7 @@ const { POST: STRAT } = await import('../app/api/strategy-research/route.ts');
 const { POST: SHADOW } = await import('../app/api/shadow-account/route.ts');
 const { stripCodeFence } = await import('../lib/codeFence.ts');
 const { _resetApiHealthQueue } = await import('../lib/apiHealth.ts');
-beforeEach(() => { net.xai = []; net.inc = []; net.refunds = []; net.stray = []; trades = []; refundMode = 'lands'; refundValue = 1; incrementBlocked = false; xaiAnswer = () => chatOk('A fine answer.'); _resetApiHealthQueue(); });
+beforeEach(() => { quick = []; late = []; net.xai = []; net.inc = []; net.refunds = []; net.stray = []; trades = []; refundMode = 'lands'; refundValue = 1; incrementBlocked = false; xaiAnswer = () => chatOk('A fine answer.'); _resetApiHealthQueue(); });
 
 const TOK = await token();
 const call = (fn: (r: NextRequest) => Promise<Response>, path: string, body: unknown = {}) => fn(new NextRequest(`http://localhost${path}`, {
@@ -117,11 +130,42 @@ for (const r of ROUTES) {
         assert.equal(o.status, 502, o.text); assert.equal(o.b.code, 'AI_INCOMPLETE'); assert.equal(o.b.refunded, false);
         assert.equal(o.b.error, 'The AI answer was incomplete. Try again.');
         assert.doesNotMatch(o.b.error ?? '', /charge|refund|free|no cost|not billed|credit/i, 'the message talks about charging although the refund did not land: ' + o.text);
-        assert.equal(net.inc.length, 1); assert.equal(net.refunds.length, 1, 'the refund must be tried exactly once, never retried');
+        /* #2964: a refund that FAILED is asked again (at once, +400 ms, +1.2 s) and then in the background; an answer of "nothing to give back" (null) is final. */
+        const failed = mode !== 'null';
+        assert.equal(net.inc.length, 1); assert.equal(net.refunds.length, failed ? 3 : 1, 'wrong number of refund attempts');
+        assert.deepEqual(quick, failed ? [400, 1_200] : [], 'the quick waits changed'); assert.deepEqual(late.map((l) => l.ms), failed ? [10_000] : [], 'the background retry was not scheduled as expected');
+        assert.ok(net.refunds.every((x) => x.column === r.col), 'a retry gave back a different counter');
         assert.ok(!o.text.includes('REFUND-SECRET') && !o.text.includes('refund exploded') && !o.text.includes('HALF-ANSWER-DO-NOT-SHOW'), 'internal text leaked: ' + o.text);
       });
     }
   }
+
+  test(`R1c. ${r.name}: the refund fails once and lands on the second try -> refunded:true, "Nothing was charged", two attempts, nothing left scheduled`, async () => {
+    xaiAnswer = () => chatOk(''); refundMode = 'fails-once'; const o = await run(r);
+    assert.equal(o.status, 502, o.text); assert.equal(o.b.refunded, true); assert.match(o.b.error ?? '', /Nothing was charged/);
+    assert.equal(net.refunds.length, 2); assert.deepEqual(quick, [400]); assert.deepEqual(late, []);
+  });
+
+  test(`R1d. ${r.name}: the refund function is missing -> one attempt, no retry`, async () => {
+    xaiAnswer = () => chatOk(''); refundMode = 'missing'; const o = await run(r);
+    assert.equal(o.b.refunded, false); assert.equal(net.refunds.length, 1); assert.deepEqual(quick, []); assert.deepEqual(late, []);
+  });
+
+  test(`R1e. ${r.name}: still failing -> asked again after 10 s, 60 s and 5 min, then reported and left`, async () => {
+    xaiAnswer = () => chatOk(''); refundMode = 'http500'; await run(r);
+    const errors: string[] = []; const real = console.error; console.error = (...a: unknown[]) => { errors.push(a.join(' ')); };
+    try {
+      for (const [i, ms] of [10_000, 60_000, 300_000].entries()) { assert.equal(late[i]?.ms, ms, `late retry ${i + 1}`); late[i].fire(); await settle(); }
+    } finally { console.error = real; }
+    assert.equal(net.refunds.length, 6, '3 quick and 3 late attempts'); assert.equal(late.length, 3, 'a fourth late retry was scheduled');
+    assert.ok(errors.some((e) => e.includes('REFUND NEVER LANDED') && e.includes(r.col)), 'a refund that never landed was not reported');
+  });
+
+  test(`R1f. ${r.name}: a late retry that lands ends the chain`, async () => {
+    xaiAnswer = () => chatOk(''); refundMode = 'http500'; await run(r);
+    refundMode = 'lands'; late[0].fire(); await settle();
+    assert.equal(net.refunds.length, 4); assert.equal(late.length, 1);
+  });
 
   test(`R2. ${r.name}: the cap is hit (the reserve is never made) -> no AI call, no refund, no "refunded" key, no claim of non-charge`, async () => {
     incrementBlocked = true; const o = await run(r);
