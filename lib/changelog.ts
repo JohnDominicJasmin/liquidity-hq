@@ -150,6 +150,25 @@ export interface ChangelogEntry {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    /* The release after v2026.12.08.2 (text by Dev, date and tag from PM). The date is the
+       tagged commit's %cs, rule 22). Tied to, in line order: #2896 + #2898 to #2907; #2908 + #2909; #2910; #2911; #2922; #2930; #2932;
+       #2941; #2942. The funding search and heat map words need PROD label rows 20261208b and 20261208f, the tour words 20261208c.
+       No line for #2949 (no visitor delete button) or for sign-up work.
+       None for the changelog date fix (#2945) or the two corrections to this batch (#2946). */
+    date: '2026-12-08',
+    tag: 'v2026.12.08.3',
+    items: [
+      "A cleaner look across the pages, with fewer boxes and badges.",
+      "The main pages show a clear message and a Try again button when something fails.",
+      "Briefing, Liquidation map, Markets and Scanners say when market data is not coming through.",
+      "If you are signed out after time away, you are told why, and a half-written alert or journal note is kept.",
+      "The welcome tour uses plain words and fits on a phone, and Page not found follows the light theme.",
+      "Switched-off buttons look switched off.",
+      "The funding search says when no coin matches.",
+      "Visitors from the Korean, Chinese and Russian home pages keep their language, and it appears sooner.",
+    ],
+  },
+  {
     /* The release after v2026.12.08 (release PR #2943; text by Dev, date and tag from PM). The date is the
        tagged commit's %cs, rule 22). Tied to, in line order: #2916 + #2917 + #2919; #2920; #2926; #2927. Lines 3 and 4 are true only
        once their PROD label rows (20261208d, 20261208e) are applied. No line for the footer: the owner keeps it in English.
