@@ -49,6 +49,12 @@ const NON_EXCHANGE_TIMEOUT_MS = 5_000;
 export const BINANCE_WEIGHT_SOFT_LIMIT = 1200;        // half of Binance's 2,400 per minute
 export const BYBIT_WINDOW_MS = 5_000;
 export const BYBIT_WINDOW_MAX = 250;                   // under half of Bybit's 600 per 5 s per IP
+/* AND NO MORE THAN THIS IN ANY ONE SECOND. The 5-second budget alone let 250 requests leave almost at once, and Bybit answered the
+   top-of-the-hour burst with its rate limit (retCode 10006 at :00, 2026-12-07). Callers batch their requests, so a wait stays short. */
+export const BYBIT_SECOND_MAX = 40;
+/* The per-second cap is for the running server (Next sets NEXT_RUNTIME there; the same rule as the start-up warm-ups in instrumentation.ts).
+   Many unit tests stop the clock and make far more than 40 calls, and would wait on it for ever: they hung the whole suite. */
+const serving = () => process.env.NEXT_RUNTIME === 'nodejs';
 /* The answers that are looked at (body read for the evidence), and the ones that OPEN the breaker. Only an answer that means "this IP is
    being rate-limited or banned" opens it: a 429, Binance's 418, or a 503 with Retry-After. A 403 (or 451) can also be an exchange's web
    firewall refusing ONE odd request - something a caller can provoke - and tripping on it would let anyone switch an exchange off for every
@@ -249,8 +255,11 @@ async function respectBudget(ex: Exchange, s: ExchangeState): Promise<void> {
     for (;;) {
       const t = Date.now();
       while (s.recent.length && t - s.recent[0] >= BYBIT_WINDOW_MS) s.recent.shift();
-      if (s.recent.length < BYBIT_WINDOW_MAX) { s.recent.push(t); return; }
-      await sleep(BYBIT_WINDOW_MS - (t - s.recent[0]) + 5);
+      /* `recent` is in time order, so the SECOND_MAX-th newest says when the last second has room again. */
+      const nth = s.recent.length - BYBIT_SECOND_MAX;
+      const secondFull = serving() && nth >= 0 && t - s.recent[nth] < 1_000;
+      if (s.recent.length < BYBIT_WINDOW_MAX && !secondFull) { s.recent.push(t); return; }
+      await sleep(secondFull ? 1_000 - (t - s.recent[nth]) + 5 : BYBIT_WINDOW_MS - (t - s.recent[0]) + 5);
     }
   }
 }
@@ -317,6 +326,30 @@ async function onRefusal(ex: Exchange, s: ExchangeState, r: Response): Promise<v
   void report(ex, false, detail, `[${ex}] ${detail}. Body: ${body || '(empty)'}`);
 }
 
+/* BYBIT ALSO SAYS "SLOW DOWN" INSIDE A 200: `{"retCode":10006|10018, ...}`. The status check above never saw it, so nothing backed off and
+   every caller kept asking. Only the start of a copy of the answer is read; the caller's own body is untouched. */
+const BYBIT_LIMIT_IN_200 = /^\s*\{\s*"retCode"\s*:\s*100(06|18)\b/;
+async function bybitSaysSlowDown(r: Response): Promise<boolean> {
+  try {
+    const reader = r.clone().body?.getReader();
+    if (!reader) return false;
+    const { value } = await reader.read();
+    void reader.cancel().catch(() => {});
+    return !!value && BYBIT_LIMIT_IN_200.test(new TextDecoder().decode(value.slice(0, 64)));
+  } catch { return false; }
+}
+
+/* A short stop, like a 429 that names its wait: Bybit counts over a few seconds. No strike, no escalation and nothing saved, because this
+   is a busy moment rather than a ban. Reported as healthy-with-a-note: nothing would later clear a failing row. */
+function pauseBriefly(ex: Exchange, s: ExchangeState): void {
+  const now = Date.now();
+  const alreadyOpen = now < s.openUntil;
+  s.openUntil = Math.max(s.openUntil, now + RETRY_AFTER_FLOOR_MS);
+  if (alreadyOpen) return;
+  s.trips++;
+  void report(ex, true, `rate limit inside a 200; ${ex} calls paused for ${RETRY_AFTER_FLOOR_MS / 1000} s`);
+}
+
 /* THE COOLDOWN MESSAGE HAS NO TIMESTAMP (P1, GlitchTip over its free limit): a message that carried the cool-down end time was a different issue every time, so one cool-down
    became hundreds of events. The end time is in _exchangeGuardStats and the api_health row; the error says only what happened, so repeats group into one issue. */
 /** fetch() for an exchange URL, behind the shared breaker, concurrency cap and budget above. Same arguments and Response as fetch; throws
@@ -346,6 +379,7 @@ export async function exchangeFetch(input: string | URL, init: RequestInit = {})
       if (Number.isFinite(w) && w > 0) { s.weight = w; s.weightMinute = minuteOf(Date.now()); }
     }
     if (LOOKED_AT.has(r.status)) await onRefusal(ex, s, r);
+    else if (ex === 'bybit' && r.ok && await bybitSaysSlowDown(r)) pauseBriefly(ex, s);
     else if (r.ok && s.lastTrip && Date.now() >= s.openUntil && s.strikes > 0 && Date.now() - s.lastTripAt >= STRIKE_MEMORY_MS) {
       s.strikes = 0;
       void report(ex, true, 'calls answered normally for an hour after the last stop');

@@ -1,5 +1,6 @@
 'use client';
 import { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
+import { eventName } from '@/lib/eventName';
 import { GEO_KEYWORDS, hasAnyKeyword, tickerEligible } from '@/lib/classify';
 import { useNow } from '@/lib/useNow';
 import { getSupabase } from '@/lib/supabase';
@@ -7,6 +8,7 @@ import { T } from '@/lib/tables';
 import { onPageResume } from '@/lib/socketResume';
 import { useLabels } from '@/lib/labels';
 import type { LabelKey } from '@/lib/labelKeys';
+import { isSafeHttpUrl } from '@/lib/safeUrl';
 
 // Push-based, not polled. A scheduled job (app/api/news/ingest and
 // app/api/econ-calendar/ingest, see docs/INFRASTRUCTURE.md §2) does the
@@ -279,7 +281,7 @@ export default function NewsProvider({ children }: { children: React.ReactNode }
     /* The ticker is for market-moving news (lib/classify.ts tickerEligible); a headline without a market keyword stays in the News tab only. The drop reason is logged outside production so the list can be tuned. */
     const eligible = tickerEligible(row.headline);
     if (eligible.ok) {
-      pushAlert(row.headline, row.source, ts, (row.severity as Alert['type']) ?? 'amber', row.link ?? undefined, row.image ?? undefined, notify);
+      pushAlert(row.headline, row.source, ts, (row.severity as Alert['type']) ?? 'amber', isSafeHttpUrl(row.link) ? row.link ?? undefined : undefined, row.image ?? undefined, notify);
     } else if (process.env.NODE_ENV !== 'production' || process.env.NEXT_PUBLIC_APP_ENV === 'dev') {
       console.debug(`[ticker] dropped: ${eligible.reason}: ${row.headline.slice(0, 90)}`);
     }
@@ -320,8 +322,8 @@ export default function NewsProvider({ children }: { children: React.ReactNode }
           continue;
         }
         const headline = h <= 0
-          ? `${e.name} - ${countdown(h, tRef.current)}`
-          : tRef.current('NEWS_UPCOMING_ALERT', { name: e.name, countdown: countdown(h, tRef.current) });
+          ? `${eventName(e.name, tRef.current)} - ${countdown(h, tRef.current)}`
+          : tRef.current('NEWS_UPCOMING_ALERT', { name: eventName(e.name, tRef.current), countdown: countdown(h, tRef.current) });
         pushAlert(headline, 'Calendar', Math.floor(Date.now() / 1000), 'amber', undefined, undefined, true, { calKey, phase: h <= 0 ? 'now' : 'soon' });
         // Already announced: keep its words true (a line the reader dismissed stays gone).
         setAlerts(prev => (prev.some(a => a.calKey === calKey && a.headline !== headline)

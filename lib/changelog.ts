@@ -150,24 +150,30 @@ export interface ChangelogEntry {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
-    /* DRAFT, the release after v2026.11.28 (Dev 2026-12-07, PM). DATE AND TAG ARE PLACEHOLDERS: PM sets both at release (the date is the
-       tagged commit's %cs, rule 22). Tied to, in line order: #2888 + #2889 + #2890; #2879; #2884 + #2885; #2886; #2887; #2876 + #2858;
-       #2878; #2877; #2881; #2854. At most 10 lines a trader notices; a line whose PR misses the tag is removed.
-       Not listed: health and data-age checks, library updates, search indexing of the Arena, analytics routing. The redesigned home page
-       (#2871) gets a line only after the owner approves it. */
-    date: '2026-12-07',
-    tag: 'v2026.12.07',
+    /* DRAFT, the release after v2026.12.08 (Dev 2026-12-08, PM). DATE AND TAG ARE PLACEHOLDERS: PM sets both at release (the date is the
+       tagged commit's %cs, rule 22). Tied to, in line order: #2916 + #2917 + #2919; #2920; #2926; #2927. Lines 3 and 4 are true only
+       once their PROD label rows (20261208d, 20261208e) are applied. No line for the footer translations until the owner approves them,
+       and none for security work, the payment clean-up or the icon redraws. */
+    date: '2026-12-09',
+    tag: 'v2026.12.09',
     items: [
-      "Liquidation and news pages jump less while loading.",
-      "A page that fails to load now offers a retry.",
-      "Failed AI reads, news and market data can be retried.",
+      "Pages download less data, especially when you come back to them.",
+      "The funding history is ready sooner after an update.",
+      "Calendar event names now show in Korean, Chinese and Russian.",
+      "The Learn glossary now reads in Korean, Chinese and Russian.",
+    ],
+  },
+  {
+    /* DRAFT, the release after v2026.11.28 (Dev 2026-12-08, PM). DATE AND TAG ARE PLACEHOLDERS: PM sets both at release (the date is the
+       tagged commit's %cs, rule 22). Tied to, in line order: #2886; #2881; #2889 + #2890. Only what a visitor notices.
+       Not listed: health and data-age checks, library updates, search indexing of the Arena, analytics routing, security hardening. The
+       visual changes of this cycle were reverted (#2894 and the tour and 404 revert), so they have no line. */
+    date: '2026-12-08',
+    tag: 'v2026.12.08',
+    items: [
       "Sign-in no longer keeps spinning on a stalled connection.",
-      "After 7 days away, the app says why you are signed out.",
-      "Scanner rows and the tour now fit narrow phone screens.",
-      "News stories without a photo show as text cards.",
-      "Screen readers can name the charts; disabled controls are clearer.",
       "Korean, Chinese and Russian home pages show one footer.",
-      "The page-not-found screen follows your light or dark theme.",
+      "Liquidation and news pages jump less while loading.",
     ],
   },
   {

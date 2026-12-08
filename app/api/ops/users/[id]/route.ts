@@ -7,6 +7,7 @@ import { T } from '@/lib/tables';
 import { estimateRowCostUsd, revenuePerMonthUsd, recordedPlan, ALL_USAGE_COLUMNS } from '@/lib/aiCost';
 import { sendBanEmail } from '@/lib/email';
 import { planKindOfRow, paidByProvider } from '@/lib/paidPeriod';
+import { readJsonCapped } from '@/lib/requestBody';
 
 export const dynamic = 'force-dynamic';
 
@@ -128,7 +129,7 @@ const BAN_DURATION = '876000h'; // 100 years
 // audited. Self-ban is blocked so an admin can never lock themselves out.
 export const PATCH = withAdmin<[{ params: Promise<{ id: string }> }]>(async (req, { user, role }, { params }) => {
   const { id } = await params;
-  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const body = ((await readJsonCapped(req, 16_384)).value ?? {}) as Record<string, unknown>;
   const action = body.action as UserAction;
   const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 500) : '';
   if (!VALID_ACTIONS.includes(action)) {

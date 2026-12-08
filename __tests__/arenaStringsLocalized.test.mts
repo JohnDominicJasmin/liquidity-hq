@@ -36,13 +36,14 @@ test('L2. the English defaults keep the words the screens showed before', () => 
   const wrong = Object.entries(want).filter(([k, v]) => en[k] !== v).map(([k, v]) => `${k}: ${JSON.stringify(en[k])} != ${JSON.stringify(v)}`);
   assert.deepEqual(wrong, []);
 });
-test('L3. the footer legal disclosure bodies stay English: no label call inside DISCLOSURES text', () => {
+/* #2926: the bodies became labels so they can be translated. Translated legal wording still needs the owner's or counsel's yes before production; the migration that carries it says so. */
+test('L3. the footer legal disclosure bodies are labels with full English, and their translation file keeps the production warning', () => {
   const s = read('components/PlatformFooter.tsx'); const a = s.indexOf('const DISCLOSURES'); assert.ok(a > 0, 'CONTROL: DISCLOSURES not found');
-  const end = s.indexOf('];', a); const block = s.slice(a, end);
-  const bodies = [...block.matchAll(/\btext:\s*([`'"])([\s\S]*?)\1\s*,?\s*(?:\n|\})/g)].map((m) => m[2]);
-  assert.ok(bodies.length >= 3, `CONTROL: only ${bodies.length} disclosure bodies found`);
-  assert.equal(bodies.some((b) => /\btl?\(/.test(b)), false, 'a legal disclosure body is now machine-translated');
-  assert.ok(bodies.filter((b) => b.length > 40).length >= 5, 'a disclosure body is truncated (the AI-analysis one is empty by design: it reads a stored key)');
+  const keys = [...s.slice(a, s.indexOf('];', a)).matchAll(/bodyKey: '([A-Z0-9_]+)'/g)].map((m) => m[1]);
+  assert.equal(keys.length, 6, `${keys.length} disclosure bodies`);
+  const en = JSON.parse(read('lib/labelDefaults.en.json')) as Record<string, string>;
+  for (const key of keys) assert.ok((en[key] ?? '').length > 40, `${key} has no full English text`);
+  assert.match(read('supabase/migrations/20261208d_labels_footer_events_privacy.sql'), /the owner or counsel should say yes before PROD/);
 });
 test('L4. no key registered twice; no empty English default', () => {
   const dup = registered.filter((k, i) => registered.indexOf(k) !== i); assert.deepEqual([...new Set(dup)], []);

@@ -33,6 +33,7 @@
  */
 
 import { chromium } from '@playwright/test';
+import { gotoRoute } from './goto-route.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 
 const arg = (n, d) => { const i = process.argv.indexOf(n); return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : d; };
@@ -117,7 +118,7 @@ for (const j of jobs) {
   const labels = canvasLabels(j.file);
   let live = '';
   try {
-    await page.goto(`${BASE}${j.route}?design=terminal`, { waitUntil: 'domcontentloaded', timeout: 90000 });
+    await gotoRoute(page, `${BASE}${j.route}?design=terminal`, { waitUntil: 'domcontentloaded', timeout: 90000 });
     await page.waitForTimeout(6000);
     await page.waitForFunction(() => {
       const n = document.querySelectorAll('body *').length;

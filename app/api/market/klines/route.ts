@@ -56,6 +56,7 @@ import { OKX_BARS, OKX_MAX_LIMIT, okxBarToMs, okxCandlesParams, okxCandlesToBare
 import { shouldFailToBybit, canFailoverForRequest, bybitIntervalFor } from '@/lib/klinesFailover';
 import { polledCacheControl } from '@/lib/cacheHeaders';
 import { exchangeFetch } from '@/lib/exchangeGuard';
+import { HttpStatusError } from '@/lib/pool';
 
 /* `okx` added for #1651. Its dialect, its response quirks and the five silent ways it returns the
    wrong window are all in `lib/okx.ts` rather than here - this route holds the plumbing, that
@@ -438,6 +439,8 @@ export async function GET(req: NextRequest) {
       const b = body as { retCode?: unknown; result?: { list?: unknown } } | null;
       /* An EMPTY list is refused too, but only for a latest-N read (no start/end): a listed coin always has candles there, and a cached empty is the same "has 0" for the whole candle. A range read keeps an empty answer, because a backfill walking back past the listing date reads empty to learn where history ends. */
       if (!b || (b.retCode !== undefined && b.retCode !== 0) || !Array.isArray(b.result?.list) || (!isRange && b.result.list.length === 0)) {
+        /* A rate limit is an expected refusal, not a fault: raised as 429 so error tracking drops it like the others (lib/monitoring.ts). */
+        if (b?.retCode === 10006 || b?.retCode === 10018) throw new HttpStatusError(429, `bybit klines retCode ${b.retCode} (429)`);
         const err = new Error(`bybit klines retCode ${String(b?.retCode)}`);
         (err as Error & { status?: number }).status = 502;
         throw err;
