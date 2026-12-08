@@ -274,12 +274,22 @@ export default function UpgradePage() {
      same position as one returning from the embedded flow - the webhook is about to land - so they
      get the same re-read rather than being told to refresh by hand. `isPro` ends it: once the plan
      reads Pro the confirmation below switches to "You're on Pro" and there is nothing left to poll. */
+  /* OWNER-RULES 30 (142d): the page does the checking, for as long as a payment can reasonably take: every 6 s for 2 minutes, then every 30 s for 10 more.
+     Only then does it say so and name the one thing that can still be wrong (a payment made with another email address). */
+  const [checkGaveUp, setCheckGaveUp] = useState(false);
   useEffect(() => {
     if (!user || isPro) return;
     if (returnStatus !== 'succeeded' && !arrivedFromPurchase) return;
+    setCheckGaveUp(false);
     let n = 0;
-    const id = window.setInterval(() => { if (++n > 20) { window.clearInterval(id); return; } retryEntitlements(); }, 6000);
-    return () => window.clearInterval(id);
+    let id: number | undefined;
+    const tick = () => {
+      if (++n > 40) { setCheckGaveUp(true); return; }
+      retryEntitlements();
+      id = window.setTimeout(tick, n < 20 ? 6000 : 30000);
+    };
+    id = window.setTimeout(tick, 6000);
+    return () => window.clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [returnStatus, arrivedFromPurchase, isPro, user?.id]);
 
@@ -547,7 +557,7 @@ export default function UpgradePage() {
             data-state={isPro ? 'pro' : user ? 'pending' : 'signed-out'}
             style={{ maxWidth: 520, margin: '0 auto 28px', padding: '14px 18px', borderRadius: 12, border: `1px solid ${isPro ? 'var(--accent)' : 'var(--bdr3)'}`, background: isPro ? 'var(--accent-bg)' : 'var(--bg1)', color: 'var(--txt)', fontSize: 'var(--fs-label)', lineHeight: 1.5, textAlign: 'center' }}
           >
-            {isPro ? t('UPGRADE_PURCHASE_PRO') : user ? t('UPGRADE_PURCHASE_PENDING') : t('UPGRADE_PURCHASE_SIGNED_OUT')}
+            {isPro ? t('UPGRADE_PURCHASE_PRO') : user ? t(checkGaveUp ? 'UPGRADE_PURCHASE_PENDING_LATE' : 'UPGRADE_PURCHASE_PENDING') : t('UPGRADE_PURCHASE_SIGNED_OUT')}
             {isPro && (
               <div style={{ marginTop: 12 }}>
                 <Link href="/arena" className="lp-btn-primary" data-testid="upgrade-purchase-cta">
