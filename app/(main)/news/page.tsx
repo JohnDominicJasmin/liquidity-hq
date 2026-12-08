@@ -1,5 +1,6 @@
 'use client';
 import { useState, useEffect, useMemo } from 'react';
+import { eventName } from '@/lib/eventName';
 import { useNews, type CalEvent, type EconEvent } from '@/components/NewsProvider';
 import { useNow } from '@/lib/useNow';
 import { useGraceElapsed } from '@/lib/useGrace';
@@ -833,7 +834,7 @@ export default function NewsPage() {
                         {urgent ? t('NEWS_EVENTS_NOW_BADGE') : timeLocal}
                       </span>
                       <div>
-                        <div style={{ fontSize: 'var(--fs-label)', fontWeight: 600, color: 'var(--txt)', marginBottom: note ? 4 : 0 }}>{decodeEntities(e.name)}</div>
+                        <div style={{ fontSize: 'var(--fs-label)', fontWeight: 600, color: 'var(--txt)', marginBottom: note ? 4 : 0 }}>{eventName(decodeEntities(e.name), t)}</div>
                         {note && <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', lineHeight: 1.4 }}>{note.split('.')[0]}.</div>}
                       </div>
                       <span className="ne-prev" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', textAlign: 'right', paddingTop: 1 }}>{e.previous ?? '-'}</span>

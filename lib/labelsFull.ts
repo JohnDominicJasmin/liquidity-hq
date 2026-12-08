@@ -1,6 +1,6 @@
 /* THE WHOLE ENGLISH LABEL TABLE, LOADED ON DEMAND (#1185 slow-3G, option B, DRAFT).
  *
- * `import()` puts lib/labelDefaults.en.json in its own chunk, so a page that renders from the critical subset (lib/labelCriticalRoutes.ts) does not download it with its first-load JavaScript. The promise is
+ * `import()` puts lib/labelDefaults.rest.json (everything the critical subset does not hold) in its own chunk, so a page that renders from the critical subset (lib/labelCriticalRoutes.ts) does not download it with its first-load JavaScript. The promise is
  * cached for the life of the page and carries React's `status` / `value` fields once settled, so `use(loadFullEnglish())` reads it without suspending the second time. A failed chunk load (a flaky network)
  * is retried twice (0.4 s, 1.5 s later); if it still fails in the browser, the page is reloaded ONCE (a failed chunk is usually a stale deploy or a dropped connection, and a reload is the clean slate; a sessionStorage flag stops a loop) while the labels stay on their loading state; only if the reload fails too does it settle to the critical subset, because showing something beats an error screen. (QA, 2026-11-22: on a signed-in route that last resort prints every key outside the subset as its raw name, which the owner's rule forbids, so it is the LAST resort, after a retry and a reload.)
  *
@@ -15,7 +15,9 @@ async function importFull(): Promise<LabelTable> {
   let last: unknown;
   for (let i = 0; i < 3; i++) {
     try {
-      const v = (await import('./labelDefaults.en.json')).default as unknown as LabelTable;
+      /* The small file is already on the page; only the rest is downloaded. Together they are lib/labelDefaults.en.json. */
+      const [first, rest] = await Promise.all([import('./labelDefaults.critical.json'), import('./labelDefaults.rest.json')]);
+      const v = { ...first.default, ...rest.default } as unknown as LabelTable;
       try { sessionStorage.removeItem(RELOADED); } catch { /* storage blocked */ }
       return v;
     } catch (e) { last = e; if (i < 2) await new Promise(r => setTimeout(r, i === 0 ? 400 : 1500)); }

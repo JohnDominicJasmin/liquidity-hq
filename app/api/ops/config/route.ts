@@ -4,6 +4,7 @@ import { apiError } from '@/lib/apiError';
 import { withOwner } from '@/lib/admin-auth';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
+import { readJsonCapped } from '@/lib/requestBody';
 
 export const dynamic = 'force-dynamic';
 
@@ -52,7 +53,7 @@ export const GET = withOwner(async () => {
 // a few seconds of staleness is fine for maintenance mode / a banner, not
 // worth a cross-route cache-invalidation mechanism for this.
 export const PATCH = withOwner(async (req, { user }) => {
-  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const body = ((await readJsonCapped(req, 65_536)).value ?? {}) as Record<string, unknown>;
   const key = body.key as ConfigKey;
   if (!VALID_KEYS.includes(key)) {
     return NextResponse.json({ error: 'Unknown config key.' }, { status: 400 });

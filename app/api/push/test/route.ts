@@ -6,6 +6,7 @@ import { validPushEndpoint, PUSH_SEND_TIMEOUT_MS } from '@/lib/pushEndpoint';
 import { hasProFeatures } from '@/lib/entitlements';
 import { fetchAuthUser } from '@/lib/authUser';
 import { bearerToken } from '@/lib/bearerToken';
+import { rateLimit } from '@/lib/rateLimit';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,6 +24,7 @@ export async function POST(req: NextRequest) {
   const token = bearerToken(req.headers);
   const user = await getUser(req);
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!rateLimit(`push-test:${user.id}`, 5, 60_000)) return NextResponse.json({ error: 'Too many requests' }, { status: 429 });
 
   // Signal push notifications are Pro-only (see dispatchPush in the alert
   // cron). Without this, a free user could send themselves a successful test

@@ -6,6 +6,7 @@ import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
 import { sendAdminAddedEmail } from '@/lib/email';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { readJsonCapped } from '@/lib/requestBody';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,7 +38,7 @@ export const GET = withOwner(async () => {
 // existing account without touching its password. Passwords live in Supabase
 // Auth, never in our tables.
 export const POST = withOwner(async (req, { user }) => {
-  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const body = ((await readJsonCapped(req, 16_384)).value ?? {}) as Record<string, unknown>;
   const email = String(body.email ?? '').trim().toLowerCase();
   const password = String(body.password ?? '');
   const role = body.role === 'owner' ? 'owner' : 'staff';

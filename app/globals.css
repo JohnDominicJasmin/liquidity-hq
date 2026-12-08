@@ -9665,6 +9665,18 @@ html .fng-delta-pill {
 /* the dot before the session name said nothing the name does not */
 html .session-pill-dot { display: none !important; }
 
+/* DASHBOARD polish (#2875 PR 2): no boxes inside the Market read box, grade letters without a chip, the grade key spaced instead of dot-joined. */
+html .mr-factor { border: 0; border-radius: 0; background: none; padding: 0; }
+html .mr-factors { gap: 16px; }
+html .csb2-health-badge { background: none !important; border-color: transparent !important; box-shadow: none !important; padding-inline: 0; }
+html .csb2-grade-legend { display: flex; flex-wrap: wrap; gap: 2px 14px; }
+html .csb2-grade-legend > span { white-space: nowrap; }
+
+
+/* ARENA polish (#2875 PR 3, these four only): the "updated" pill is plain small text. */
+html .av-updated { background: none; border-color: transparent; padding-inline: 0; font-weight: 400; color: var(--txt3); }
+
+
 /* NEWS polish (#2875 PR 4): a text card fills its row; the tab count is plain text after the word. */
 .ncard-grid-text { align-self: stretch; }
 html .ntab-count { background: none; color: inherit; padding: 0; font-weight: 400; margin-inline-start: 4px; }

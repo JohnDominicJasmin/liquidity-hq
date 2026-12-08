@@ -17,7 +17,7 @@ const none = (src: string, words: RegExp, what: string) => assert.equal(words.te
 
 test('P1. the briefing prompt describes the data: no forecast, no instruction, no "opinionated", "best setup", "what to do"', () => {
   assert.ok(BRIEF.includes('You describe the market conditions in the data provided. You do not forecast price and you do not tell the reader what to do.'), 'the describe-only opening changed');
-  for (const need of ['Do not name a best setup, do not say what to buy, sell or avoid, and do not predict direction or price targets', 'The data has no results for data releases that just came out; do not state or guess them', 'If a reading is missing (shown as ? or N/A), say it is missing', 'if the data says the calendar is unavailable, or lists no events, say that']) assert.ok(BRIEF.includes(need), `the rule is gone: ${need}`);
+  for (const need of ['Do not name a best setup, do not say what to buy, sell or avoid, and do not predict direction or price targets', 'The data has no results for data releases that just came out; do not state or guess them', 'A value of "-" means there is no reading: say it is missing, never estimate it', 'if the data says the calendar is unavailable, or lists no events, say that']) assert.ok(BRIEF.includes(need), `the rule is gone: ${need}`);
   none(BRIEF, /opinionated|single best setup|what to do, what to avoid|solo retail|no hedging/i, 'the briefing prompt');
 });
 test('P2. a just-released event is no longer sent to the news for its result', () => {
