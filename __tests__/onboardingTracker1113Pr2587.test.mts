@@ -254,8 +254,8 @@ function submitBody(src: string): string {
 }
 async function resetRun(src: string): Promise<string[]> {
   const p: string[] = [];
-  const mod = await loadTs(`export default async function run(d: any) { const { password, confirmPassword, t, passwordMeetsPolicy, getSupabase, setLoading, setError, setDone, updatePassword, signOutOtherSessions, friendlyAuthError, router, setTimeout, console } = d; ${submitBody(src)}\n return submit(); }`);
-  const make = (upd: { message: string } | null, others: unknown) => {
+  const mod = await loadTs(`export default async function run(d: any) { const { password, confirmPassword, t, passwordMeetsPolicy, getSupabase, setLoading, setError, setDone, updatePassword, signOutOtherSessions, friendlyAuthError, router, setTimeout, console, setup, endPasswordSetup } = d; ${submitBody(src)}\n return submit(); }`);
+  const make = (upd: { message: string } | null, others: unknown, setup: { userId: string; next: string } | null = null) => {
     const log: string[] = [];
     return {
       log,
@@ -266,6 +266,7 @@ async function resetRun(src: string): Promise<string[]> {
         signOutOtherSessions: async () => { log.push('others'); if (others === 'REJECT') throw new Error('boom'); return others; },
         /* RE-PINNED 2026-11-20 for #2738: the stand-in accepts the second argument the page now passes (t) and ignores it; the text is the same. */ friendlyAuthError: (m: string, _t?: unknown) => 'friendly:' + m, router: { push: (u: string) => log.push('push:' + u) },
         setTimeout: (f: () => void) => { f(); }, console: { error: (...a: unknown[]) => log.push('console.error:' + String(a[0]).slice(0, 12)) },
+        setup, endPasswordSetup: () => log.push('end-setup'),
       },
     };
   };
@@ -282,6 +283,14 @@ async function resetRun(src: string): Promise<string[]> {
   must(m.log.includes('done:true') && m.log.includes('push:/dashboard'), 'success did not finish and route to /dashboard', p);
   must(m.log.indexOf('loading:false') > m.log.indexOf('others'), 'the spinner stopped before the other sessions were ended', p);
   must(!m.log.some((x) => x.startsWith('error:')), 'a clean success showed an error', p);
+  // came from confirming an address: the pass is used up and the visitor goes where they were headed
+  m = make(null, null, { userId: 'u1', next: '/arena' });
+  await mod.default(m.d);
+  must(m.log.includes('push:/arena') && !m.log.includes('push:/dashboard'), 'the step after confirming did not route to where the visitor was headed', p);
+  must(m.log.includes('end-setup'), 'the one-time pass was not ended after saving', p);
+  m = make({ message: 'weak' }, null, { userId: 'u1', next: '/arena' });
+  await mod.default(m.d);
+  must(!m.log.includes('end-setup'), 'a failed save used up the pass', p);
   // others-call returns an error: logged, not shown, form still finishes
   m = make(null, new Error('403'));
   await mod.default(m.d);
