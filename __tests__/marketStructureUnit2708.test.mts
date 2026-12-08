@@ -20,7 +20,7 @@ const src = readFileSync(new URL('../components/MarketStructure.tsx', import.met
 const OPEN = 'const load = useCallback(async () => {'; const CLOSE = '  }, [coin]);';
 const a = src.indexOf(OPEN), z = src.indexOf(CLOSE, a); assert.ok(a > 0 && z > a, 'CONTROL: the load body was not found in components/MarketStructure.tsx');
 const body = src.slice(a + OPEN.length, z);
-const runner = new Function('coin', 'seen', 'net', 'setLoading', 'setErr', 'setData', 'cbRef', 'BINANCE_SYMS', 'venueSymbols', 'deadlineSignal', 'binanceKlineSource', 'fetchBybitKlinesRetry', 'analyzeStructure', 'symbolDenominationFactor', 'arenaPriceUnit', 'fetch', 'Error',
+const runner = new Function('coin', 'seen', 'net', 'setLoading', 'setErr', 'setData', 'cbRef', 'BINANCE_SYMS', 'venueSymbols', 'deadlineSignal', 'binanceKlineSource', 'fetchBybitKlinesRetry', 'analyzeStructure', 'symbolDenominationFactor', 'arenaPriceUnit', 'fetch', 'Error', 'fetchQuiet',
   `return async () => {${stripTypeScriptTypes(`async function _x() {${body}}`).replace(/^async function _x\(\) \{/, '').replace(/\}\s*$/, '')}};`);
 
 type Bar = { t: number; o: number; h: number; l: number; c: number; v: number };
@@ -32,7 +32,7 @@ async function load(coin: string, o: { bybit?: number; binance?: number; bybitFa
   const stubFetch = async (url: string) => { net.push(String(url).split('?')[1]?.slice(0, 60) ?? ''); return { ok: true, json: async () => bars(o.binance ?? 1) } as unknown as Response; };
   const stubBybit = async () => (o.bybitFail ? null : { result: { list: [...bars(o.bybit ?? 1)].reverse().map((r) => r.map(String)) } });
   await runner(coin, seen, net, () => undefined, (e: string) => { seen.err = e; }, () => undefined, { current: () => undefined }, o.map ?? BINANCE_SYMS, venueSymbols, () => undefined, binanceKlineSource, stubBybit as unknown as typeof fetchBybitKlinesRetry,
-    (c: Bar[]) => { seen.candles = c; return null; }, symbolDenominationFactor, arenaPriceUnit, stubFetch, Error)();
+    (c: Bar[]) => { seen.candles = c; return null; }, symbolDenominationFactor, arenaPriceUnit, stubFetch, Error, stubFetch)(); // the last one stands in for lib/fetchQuiet (#2980)
   return { ...seen, net };
 }
 const near = (a: number, b: number) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(b));

@@ -41,6 +41,12 @@ export function friendlyAuthError(message: string, t?: TFn): string {
   return message;
 }
 
+/** GoTrue's answers for a sign-in or confirmation LINK that is out of date or was already used ("Email link is invalid or has expired", `otp_expired`,
+ *  "Token has expired or is invalid"). The callback page shows plain words and a way to get a new one instead of the raw text (OWNER-RULES 30). */
+export function isExpiredLink(message: string): boolean {
+  return /otp_expired|link is invalid or has expired|token has expired or is invalid|has expired or is invalid|invalid or expired/i.test(message);
+}
+
 /** GoTrue's answer to a password sign-in on an account whose email link was never clicked. */
 export function isEmailNotConfirmed(message: string): boolean {
   return /email not confirmed/i.test(message);
