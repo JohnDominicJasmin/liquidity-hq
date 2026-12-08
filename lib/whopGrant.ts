@@ -168,6 +168,32 @@ export async function membershipStateForAccount(sb: Admin, accountId: string): P
   return { cancelAtPeriodEnd: b.cancel_at_period_end === true, canceledAt: typeof b.canceled_at === 'string' ? b.canceled_at : null };
 }
 
+/** Every membership linked to an account, newest first (the same order as above). Null = the read failed. */
+export async function membershipsForAccount(sb: Admin, accountId: string): Promise<{ membershipId: string; cancelAtPeriodEnd: boolean }[] | null> {
+  const { data, error } = await sb
+    .from(T.whop_webhook_events)
+    .select('resource_id, body')
+    .eq('event', WHOP_MEMBERSHIP_EVENT)
+    .eq('body->>account_id', accountId)
+    .order('received_at', { ascending: false })
+    .order('payload_hash', { ascending: false })
+    .limit(10);
+  if (error || !data) return null;
+  return data
+    .filter((r) => typeof r.resource_id === 'string' && r.resource_id)
+    .map((r) => ({ membershipId: r.resource_id as string, cancelAtPeriodEnd: (r.body as MembershipLinkBody | null)?.cancel_at_period_end === true }));
+}
+
+/** Writes the cancel state onto a membership's link row after Whop has accepted the change; its own notice writes the same fields. */
+export async function recordCancelState(sb: Admin, membershipId: string, cancel: boolean, now: Date = new Date()): Promise<boolean> {
+  const key = membershipHash(membershipId);
+  const { data, error } = await sb.from(T.whop_webhook_events).select('body').eq('payload_hash', key).maybeSingle();
+  if (error || !data || typeof data.body !== 'object' || data.body === null) return false;
+  const next: MembershipLinkBody = { ...(data.body as MembershipLinkBody), cancel_at_period_end: cancel, canceled_at: cancel ? now.toISOString() : null };
+  const { error: writeErr } = await sb.from(T.whop_webhook_events).update({ body: next }).eq('payload_hash', key);
+  return !writeErr;
+}
+
 export const WHOP_PENDING_CLAIM_EVENT = 'lhq.pending_claim';
 /** A pending claim is open for WHOP_CLAIM_DAYS after the payment was received, then it expires. An open-ended claim is held against an email address for ever: a mistyped address leaves a claim nobody legitimate
  *  can use, and whoever later registers and confirms that address would receive someone else's paid Pro. After the window the delivery stays stored (findable by payment id) and support handles it. */

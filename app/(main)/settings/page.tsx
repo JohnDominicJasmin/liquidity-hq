@@ -23,6 +23,7 @@ import { friendlyAuthError } from '@/lib/authErrors';
 import { updatePassword } from '@/lib/authSession';
 import { subscriptionPanelView, type SubPanelView } from '@/lib/subscriptionPanel';
 import { WHOP_MANAGE_URL } from '@/lib/checkout';
+import SubscriptionCancel from '@/components/SubscriptionCancel';
 import PasswordField from '@/components/PasswordField';
 import { passwordMeetsPolicy } from '@/lib/passwordPolicy';
 import { Lock } from '@/components/icons';
@@ -221,7 +222,7 @@ export default function SettingsPage() {
 
   // ── Subscription / cancel-a-plan (#1396) ──
   // `provider` and `cancelAtPeriodEnd` are #1630 Step 1: which processor the row is on, and whether it is set to stop renewing.
-  type SubState = { role: string; lsStatus: string | null; currentPeriodEnd: string | null; hasSubscription: boolean; canCancel: boolean; provider?: string | null; cancelAtPeriodEnd?: boolean };
+  type SubState = { role: string; lsStatus: string | null; currentPeriodEnd: string | null; hasSubscription: boolean; canCancel: boolean; provider?: string | null; cancelAtPeriodEnd?: boolean; canResume?: boolean; testMode?: boolean };
   const [sub, setSub] = useState<SubState | null>(null);
 
   useEffect(() => {
@@ -569,13 +570,20 @@ export default function SettingsPage() {
         </button>
       </Section>
 
-      {/* ── Subscription (#1396). Shown only to users who have a plan to see; free/trial users get nothing here. There is no in-product
-             cancel: the only one called the switched-off Lemon Squeezy route, which no customer can need (#1630). ── */}
+      {/* ── Subscription (#1396). Shown only to users who have a plan to see; free/trial users get nothing here. A Whop subscriber
+             cancels here when this host can (components/SubscriptionCancel.tsx), and on Whop otherwise. ── */}
       {subView && subView.kind !== 'hidden' && (
         <Section title={t('SETTINGS_SECTION_SUBSCRIPTION')}>
           <div className="st-field">
             <div className="st-field-label">{t('SETTINGS_SUB_PLAN_PRO')}</div>
-            {subView.kind === 'cancelled' ? (
+            {sub?.provider === 'whop' && (subView.kind === 'cancellable' || (subView.kind === 'cancelled' && sub.canResume)) ? (
+              <SubscriptionCancel
+                cancelled={subView.kind === 'cancelled'}
+                untilDate={subView.untilDate}
+                testMode={sub.testMode === true}
+                onChanged={(off) => setSub((s) => (s ? { ...s, cancelAtPeriodEnd: off, canCancel: !off, canResume: off } : s))}
+              />
+            ) : subView.kind === 'cancelled' ? (
               <div className="st-field-value">
                 {subView.untilDate
                   ? t('SETTINGS_SUB_CANCELLED_UNTIL', { date: new Date(subView.untilDate).toLocaleDateString() })
@@ -583,9 +591,8 @@ export default function SettingsPage() {
               </div>
             ) : subView.kind === 'providerManaged' ? (
               /* A Whop subscriber: status, the real renewal date, and where to cancel. Before this they were shown "Managed by
-                 support" - the admin-grant branch - because they have no Lemon Squeezy id and never will. The cancel itself is on
-                 Whop's own Orders page, which keeps paid time to the period end exactly as the Terms say; an in-product button needs
-                 a Whop API key the product does not have (#1630 Step 2). */
+                 support" - the admin-grant branch. This is the view without in-app cancel (no key on this host, or no linked
+                 membership): the cancel is then on Whop's own Orders page, which keeps paid time to the period end. */
               <>
                 <div className="st-field-value">{t('SETTINGS_SUB_ACTIVE')}</div>
                 {subView.untilDate && (
