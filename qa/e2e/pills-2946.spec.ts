@@ -46,8 +46,8 @@ test('markets heads', async ({ browser }) => {
     const m = await page.evaluate(() => {
       const cells = Array.from(document.querySelector('.mkt-hdr-row')!.children).filter((e) => e.getClientRects().length) as HTMLElement[];
       const box = (e: Element) => { const parts = [e, ...Array.from(e.querySelectorAll('*'))].flatMap((n) => { const r = document.createRange(); r.selectNodeContents(n); return Array.from(r.getClientRects()); }).filter((r) => r.width > 0); return { l: Math.min(...parts.map((r) => r.left)), r: Math.max(...parts.map((r) => r.right)), t: Math.min(...parts.map((r) => r.top)), b: Math.max(...parts.map((r) => r.bottom)) }; };
-      const heads = cells.filter((e) => (e.textContent ?? '').trim()).map((e) => ({ t: (e.textContent ?? '').trim(), ...box(e) }));
-      const overlaps = heads.flatMap((a, i) => heads.slice(i + 1).filter((b) => a.l < b.r - 0.5 && b.l < a.r - 0.5 && a.t < b.b - 0.5 && b.t < a.b - 0.5).map((b) => `${a.t}/${b.t}`));
+      const heads = cells.filter((e) => (e.textContent ?? '').trim()).map((e) => ({ word: (e.textContent ?? '').trim(), ...box(e) }));
+      const overlaps = heads.flatMap((a, i) => heads.slice(i + 1).filter((b) => a.l < b.r - 0.5 && b.l < a.r - 0.5 && a.t < b.b - 0.5 && b.t < a.b - 0.5).map((b) => `${a.word}/${b.word}`));
       return { grade: Math.round(heads[0].r), coin: Math.round(heads[1].l), overlaps, sideways: document.documentElement.scrollWidth - window.innerWidth };
     });
     console.log(`[S] markets ${lang} ${width}: grade ends ${m.grade}, coin starts ${m.coin}, overlaps ${JSON.stringify(m.overlaps)}, sideways ${m.sideways}`);
