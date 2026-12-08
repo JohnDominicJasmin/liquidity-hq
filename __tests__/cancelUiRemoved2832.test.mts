@@ -1,6 +1,6 @@
 /* QA: PR #2832 (#1630 owner item 61). The switched-off payment pieces a customer could reach are gone from Settings; what a Whop subscriber sees stays.
  * Replaces cancelPanelButtons (the sizing and wording pins of the removed confirm buttons).
- *   R1 Settings has no cancel button, no confirm row and no call to the Lemon Squeezy cancel route; the styles went with it
+ *   R1 the old Lemon Squeezy cancel stays gone; the in-product cancel that came back (#2959) is the Whop one, offered only to a Whop row that can cancel or resume here
  *   R2 a Whop Pro still sees status, renewal date and "Manage on Whop"
  *   R3 every view the panel rules can answer still draws something truthful: a row the rules call "cancellable" falls to "Active" */
 import test from 'node:test';
@@ -14,8 +14,12 @@ const page = read(appPath('app/settings/page.tsx'));
 const from = page.indexOf('{subView && subView.kind !== ');
 const panel = page.slice(from, page.indexOf("t('SETTINGS_SECTION_WATCHLIST')", from));
 
-test('R1. no in-product cancel is left', () => {
-  for (const gone of ['/api/lemonsqueezy/cancel', 'SETTINGS_SUB_CANCEL_BUTTON', 'SETTINGS_SUB_CANCEL_CONFIRM', 'doCancel', 'cancelConfirm', "kind === 'cancellable'"]) assert.equal(page.includes(gone), false, gone);
+test('R1. the old cancel stays gone; the Whop cancel is offered only to a Whop row that can cancel or resume here', () => {
+  const component = read('components/SubscriptionCancel.tsx');
+  for (const gone of ['/api/lemonsqueezy/cancel', 'doCancel', 'cancelConfirm']) assert.equal(page.includes(gone) || component.includes(gone), false, gone);
+  assert.match(panel, /sub\?\.provider === 'whop' && \(subView\.kind === 'cancellable' \|\| \(subView\.kind === 'cancelled' && sub\.canResume\)\) \? \(\s*<SubscriptionCancel/);
+  assert.match(component, /fetch\('\/api\/subscription\/cancel'/);
+  assert.match(component, /body: JSON\.stringify\(resume \? \{ resume: true \} : \{\}\)/, 'the page must not name a membership or an account: the server finds it from the sign-in');
   assert.equal(read(appPath('app/globals.css')).replace(/\/\*[\s\S]*?\*\//g, '').includes('.st-confirm-btn'), false);
 });
 
