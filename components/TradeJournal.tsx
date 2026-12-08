@@ -1,4 +1,5 @@
 'use client';
+import ConfirmDialog from '@/components/ConfirmDialog';
 import { useUserDraft } from '@/lib/userDraft';
 import { readAccountItem, writeAccountItem, THESES_NAME, RULES_NAME } from '@/lib/accountStorage';
 import { useState, useEffect, useMemo, Suspense } from 'react';
@@ -794,10 +795,12 @@ function Inner() {
   const [deleteFailed, setDeleteFailed] = useState(false);
   /* J2: a failed save, close or edit used to look like it worked (the form cleared, the list reloaded, the trade silently stayed as it was). Only a write the database confirmed closes the form; a failure says so and keeps what was typed. */
   const [saveFailed, setSaveFailed] = useState(false);
-  const deleteTrade = async (id: string) => {
+  // Asked first with our own dialog (OWNER-RULES 30); the delete itself runs when it is confirmed.
+  const [confirmTradeId, setConfirmTradeId] = useState<string | null>(null);
+  const deleteTrade = (id: string) => setConfirmTradeId(id);
+  const doDeleteTrade = async (id: string) => {
     const db = getSupabase();
     if (!db) return;
-    if (!confirm(t('TRADE_JOURNAL_CONFIRM_DELETE_TRADE'))) return;
     setDeleteFailed(false);
     const { error } = await db.from(T.trades).delete().eq('id', id);
     if (error) { setDeleteFailed(true); return; }
@@ -937,6 +940,14 @@ function Inner() {
     // lhq-private: every rendered figure below is this user's own trading data.
     // Masked wholesale in session replay - see lib/sessionRecording.ts.
     <div className="lhq-private">
+      <ConfirmDialog
+        open={confirmTradeId !== null}
+        title={t('TRADE_JOURNAL_CONFIRM_DELETE_TRADE')}
+        body={t('TRADE_JOURNAL_CONFIRM_DELETE_TRADE_BODY')}
+        confirmLabel={t('CONFIRM_DELETE_BUTTON')}
+        onCancel={() => setConfirmTradeId(null)}
+        onConfirm={() => { const id = confirmTradeId; setConfirmTradeId(null); if (id) void doDeleteTrade(id); }}
+      />
       {/* Header */}
       <div style={{ padding: '1rem 0 0.75rem' }}>
         <h1 style={{ fontSize: 'var(--fs-section)', fontWeight: 700, color: 'var(--txt)', marginBottom: 2 }}>{t('TRADE_JOURNAL_PAGE_TITLE')}</h1>
