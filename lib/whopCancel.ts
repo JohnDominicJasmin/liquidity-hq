@@ -71,3 +71,48 @@ export async function setWhopCancelAtPeriodEnd(membershipId: string, cancel: boo
     return { ok: false, ended: false, status: null };
   }
 }
+
+/** Statuses in which Whop can still take money for a membership. */
+const BILLING_STATUSES = ['trialing', 'active', 'past_due', 'scheduled', 'unresolved'];
+
+/* FOR A PAYING ACCOUNT WITH NO STORED LINK: the memberships Whop holds under this email that can still be charged.
+ *   GET /members?query={email}        scopes member:basic:read, member:email:read
+ *   GET /memberships?user_id={user_}  scope member:basic:read
+ * Whop's search and filter are NOT trusted on their own: a member counts only if its email is exactly this one, and a membership only if it names that member's user. An
+ * ignored filter would otherwise hand back everybody's memberships to be cancelled. null = Whop could not be asked, or answered with more than one page or another shape. */
+export async function billingWhopMembershipsByEmail(email: string, env: Env = process.env): Promise<{ membershipId: string; cancelAtPeriodEnd: boolean }[] | null> {
+  const key = whopApiKey(env);
+  const wanted = email.trim().toLowerCase();
+  if (!key || !wanted) return null;
+  type Row = { id?: unknown; email?: unknown; status?: unknown; user_id?: unknown; user?: { id?: unknown } | null; cancel_at_period_end?: unknown };
+  const list = async (path: string): Promise<Row[] | null> => {
+    const res = await fetch(`${whopApiBase(env)}${path}`, {
+      headers: { Authorization: `Bearer ${key}`, 'Api-Version-Date': API_VERSION_DATE },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (!res.ok) return null;
+    const body = (await res.json().catch(() => null)) as { data?: unknown; page_info?: { has_next_page?: unknown } } | null;
+    return body && Array.isArray(body.data) && body.page_info?.has_next_page !== true ? (body.data as Row[]) : null;
+  };
+  try {
+    const members = await list(`/members?query=${encodeURIComponent(wanted)}&first=100`);
+    if (!members) return null;
+    const userIds = new Set<string>();
+    for (const m of members) {
+      if (typeof m.email === 'string' && m.email.toLowerCase() === wanted && typeof m.user?.id === 'string') userIds.add(m.user.id);
+    }
+    const found: { membershipId: string; cancelAtPeriodEnd: boolean }[] = [];
+    for (const userId of userIds) {
+      const rows = await list(`/memberships?user_id=${encodeURIComponent(userId)}&first=100`);
+      if (!rows) return null;
+      for (const r of rows) {
+        if ((r.user_id ?? r.user?.id) !== userId || typeof r.id !== 'string' || !BILLING_STATUSES.includes(String(r.status))) continue;
+        found.push({ membershipId: r.id, cancelAtPeriodEnd: r.cancel_at_period_end === true });
+      }
+    }
+    return found;
+  } catch {
+    return null;
+  }
+}

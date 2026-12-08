@@ -3269,7 +3269,7 @@
   "ACCOUNT_DELETE_WORKING": "Deleting…",
   "ACCOUNT_DELETE_DONE": "Your account is deleted.",
   "ACCOUNT_DELETE_ERROR": "We couldn't delete your account right now. Try again.",
-  "ACCOUNT_DELETE_CANCEL_ERROR": "We couldn't cancel your subscription, so nothing was deleted. Try again.",
+  "ACCOUNT_DELETE_CANCEL_ERROR": "Your paid plan couldn't be stopped automatically, so your account was not deleted. We've been told and will sort it out.",
   "SETTINGS_SUB_DIALOG_TITLE": "Cancel Pro?",
   "SETTINGS_SUB_DIALOG_BODY": "You keep Pro until {date}. You won't be charged again. After that, your account moves to the Free plan.",
   "SETTINGS_SUB_DIALOG_BODY_NO_DATE": "You keep Pro until the end of the period you have paid for. You won't be charged again. After that, your account moves to the Free plan.",
