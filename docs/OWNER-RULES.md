@@ -932,3 +932,39 @@ expired, form validation, success. Each screen says what is happening in plain w
 screen means, a wait that shows progress (never a frozen spinner), what went wrong and how to fix it,
 a way back from a denied page, work saved before a session ends, the mistake flagged where it is made,
 and after a success, what to do next. Audit: owner item 116.
+
+## 30. THE APP DOES THE JOB. NEVER HAND THE CUSTOMER A JOB THE APP CAN DO. (SET 2026-12-08)
+
+> *"Why don't we have just a normal cancellation UI UX? A cancel button and a confirmation dialog and
+> explain what's gonna happen to user, just like other service."*
+> *"Make sure this not gonna happen again. We are passing the responsibility to the user."*
+> (owner, 2026-12-08, on Settings saying "Manage or cancel on Whop")
+
+**The rule.** Anything a normal subscription product lets you do inside the app, ours does inside the
+app: cancel, undo a cancel, delete the account, download your data, change email, see billing state,
+connect and disconnect alerts. The customer never has to go to another site, email us, refresh the
+page, copy an ID, or retry by hand to finish something the app could finish itself.
+
+**What counts as a hand-off (each one is a defect):**
+- "Do it on Whop / Telegram / another site" as the main way to do a task.
+- "Email support" as the way to do a routine task (delete account, export data, a refund for a read
+  that failed on our side). Email is for problems, not for features.
+- "Refresh the page" or "reload" where the app could check again itself (payment landing, a check
+  that did not load).
+- Copying or typing an internal value by hand (a chat ID, a code) when the app can fill it.
+- Charging the customer for our failure (a read counted when the AI gave nothing).
+- Deleting something with no confirmation and no undo; or a browser's grey `confirm()` box instead of
+  our own dialog that says what will happen.
+
+**What a proper flow has:** one button where the customer expects it; a confirmation that says in
+plain words what happens and when ("You keep Pro until Jan 8. You won't be charged again."); the
+safe choice as the default; a clear success state; an error that offers Try again and only then a
+fallback link.
+
+**Who checks:** Dev before opening a PR, QA in "How to test", PM before merging to `main`. A PR that
+adds a hand-off says why in Risk level, and PM puts it to the owner. Audit of the app as it stood on
+2026-12-08: owner item 142.
+
+**Why it is written down.** The Whop link shipped and sat in Settings for weeks; nobody flagged it
+because it "worked". Working is not the bar. The bar is: would a customer of Claude, Netflix or
+Spotify accept this?
