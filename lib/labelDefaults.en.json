@@ -1732,6 +1732,7 @@
   "ALERTS_COIN_CAP_REACHED_MSG": "Limit reached ({cap}/{cap} coins) - turn one off to add another.",
   "ALERTS_ADD_ALERT_FAILED": "Failed to add alert",
   "ALERTS_ERR_SIGN_IN": "Sign in again to continue.",
+  "TRADE_JOURNAL_NOTES_NOT_SAVED": "Couldn't save to your account. Your changes are kept on this device.",
   "ALERTS_DISCONNECT_CONFIRM": "Stop sending alerts to Telegram?",
   "ALERTS_DISCONNECT_KEEP": "Keep connected",
   "AI_ERR_LIMIT_TOOL": "You've used today's limit for this tool. It resets at midnight UTC.",
