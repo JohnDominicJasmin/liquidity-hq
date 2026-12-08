@@ -59,7 +59,7 @@ export const dynamic = 'force-dynamic';
 export async function GET(req: Request) {
   const commit = process.env.RENDER_GIT_COMMIT ?? '';
   /* The commit and the branch are all an anonymous caller gets. The environment name and the integration flags need the cron secret header. */
-  const detailed = checkCronAuth(req, { headerOnly: true });
+  const detailed = checkCronAuth(req);
   return NextResponse.json(
     {
       commit: commit ? commit.slice(0, 7) : 'unknown',
