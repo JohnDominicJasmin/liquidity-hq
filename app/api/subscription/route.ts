@@ -50,6 +50,7 @@ export async function GET(req: NextRequest) {
        account; set below. Otherwise the panel keeps the link to Whop. `canResume` is the undo of a pending cancellation. */
     let canCancel = false;
     let canResume = false;
+    let plan: string | null = null;
 
     /* #1630 Step 1: which processor the row is on, and whether it is set to stop renewing.
      *
@@ -69,6 +70,7 @@ export async function GET(req: NextRequest) {
         const state = await membershipStateForAccount(db, userId);
         cancelAtPeriodEnd = state?.cancelAtPeriodEnd === true;
         canceledAt = state?.canceledAt ?? null;
+        plan = state?.plan ?? null;
         const linked = state !== null && canCancelHere();
         canCancel = linked && !cancelAtPeriodEnd;
         canResume = linked && cancelAtPeriodEnd;
@@ -77,7 +79,7 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    return NextResponse.json({ role, lsStatus, currentPeriodEnd, hasSubscription, canCancel, canResume, provider, cancelAtPeriodEnd, canceledAt, testMode: whopTestMode() });
+    return NextResponse.json({ role, lsStatus, currentPeriodEnd, hasSubscription, canCancel, canResume, provider, cancelAtPeriodEnd, canceledAt, plan, testMode: whopTestMode() });
   } catch (e) {
     console.error('[subscription] GET exception:', e instanceof Error ? e.message : String(e));
     return NextResponse.json({ error: 'Failed to load' }, { status: 503 });
