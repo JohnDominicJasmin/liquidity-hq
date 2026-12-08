@@ -1,4 +1,5 @@
 ﻿'use client';
+import { useUndoDelete } from '@/components/UndoToast';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import AuthGate from '@/components/AuthGate';
@@ -76,6 +77,7 @@ const LOAD_RETRY_MS = [3_000, 10_000, 30_000];
 
 export default function AlertsPage() {
   const { t } = useLabels();
+  const undo = useUndoDelete();
   const { user, entitlementStatus, entitlementsLoading, retryEntitlements, loading: authLoading } = useAuth();
   /* #1309 item 12: `entitlementStatus` reads 'not_entitled' while a signed-in user's subscription is still
      being read, so a Pro/trial account was shown "Unlock Pro" until the read settled. Nothing is claimed
@@ -479,8 +481,14 @@ export default function AlertsPage() {
     setPaAdding(false);
   };
 
-  const deletePriceAlert = async (id: number) => {
+  const deletePriceAlert = (id: number) => {
     setPaError('');
+    const before = priceAlerts;
+    // Off the screen now; deleted on the server when the Undo time runs out. A refused delete puts it back, with the reason.
+    setPriceAlerts(prev => prev.filter(a => a.id !== id));
+    undo.start(() => removePriceAlert(id, before), () => setPriceAlerts(before));
+  };
+  const removePriceAlert = async (id: number, before: PriceAlert[]) => {
     try {
       const token = await getAuthToken();
       const res = await fetch(`/api/price-alerts?id=${id}`, {
@@ -488,9 +496,9 @@ export default function AlertsPage() {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       const d = await res.json().catch(() => ({} as { error?: string }));
-      if (!res.ok) { setPaError(alertErrorText(t, res.status, d.error, 'ALERTS_REMOVE_ALERT_FAILED')); return; }
-      setPriceAlerts(prev => prev.filter(a => a.id !== id));
+      if (!res.ok) { setPriceAlerts(before); setPaError(alertErrorText(t, res.status, d.error, 'ALERTS_REMOVE_ALERT_FAILED')); return; }
     } catch {
+      setPriceAlerts(before);
       setPaError(t('ALERTS_REMOVE_ALERT_FAILED'));
     }
   };
@@ -645,6 +653,7 @@ export default function AlertsPage() {
 
   return (
     <div className="alerts-term-wrap">
+      {undo.node}
       <PageHint pageKey="alerts" title={t('ALERTS_HINT_TITLE')} body={t('ALERTS_HINT_BODY')} />
       {/* Header */}
       <div className="mb-header">
