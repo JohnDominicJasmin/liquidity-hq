@@ -2732,12 +2732,20 @@ async function runAlerts(token: string): Promise<NextResponse> {
     // `[alert]` prefix everything else in this file's logging uses, so a
     // log search for it catches this too.
     console.warn(`[alert] ABORTED: cooldown hydrate failed (${describeCooldownHydrateError(cooldownHydrateError)})`);
+    /* PRICE ALERTS DO NOT USE THE COOLDOWN LEDGER (hunt D5), so an unreadable ledger must not silence them: each is its own row, switched off after it is delivered. The run
+       skips everything that reads the ledger (the signal alerts) and still sends the price alerts, the way the "mutes or thresholds unreadable" branch below does. */
+    let priceFired: string[] = [];
+    try {
+      const skipCountsP: SkipCounts = {};
+      const [pricesP, mutedP] = await Promise.all([fetchSpotPrices(skipCountsP), fetchMutedKeysByUser()]);
+      priceFired = await checkPriceAlerts(token, stamp, pricesP, proUserIds, mutedP ?? new Map());
+    } catch { /* the price alerts are retried on the next tick, as before */ }
     // 503, not the 200 an earlier draft of this had - __tests__/telegramStatusCodes.test.mts
     // enforces exactly this convention repo-wide: `ok: false` with no status
     // answers 200, and any caller checking `res.ok` reads the failure as success.
     return NextResponse.json({
-      ok: false, fired: [],
-      note: 'cooldown state unavailable - run skipped rather than risk resending everything on cooldown',
+      ok: false, fired: priceFired,
+      note: 'cooldown state unavailable - signal alerts skipped rather than risk resending everything on cooldown; price alerts still sent',
     }, { status: 503 });
   }
 
