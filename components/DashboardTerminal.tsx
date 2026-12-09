@@ -8,6 +8,7 @@
  * handle the class-level radii (--radius-card → 0, --radius-data → 0, plus
  * targeted rules for hardcoded px values like .edge-card and .scc-card). */
 
+import { fundingBandOf } from '@/lib/fundingBands';
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useOnboarding } from '@/components/OnboardingProvider';
@@ -195,11 +196,12 @@ function TCoinSidebar() {
         if (!sig && d?.oiTrend === 'weak_down')  sig = { text: t('DASH_SIDEBAR_SIG_BUYERS_PROFIT'),   col: 'var(--txt3)' };
         if (!sig && d?.fundingRate != null && d.fundingRate !== 0) {
           const fr = d.fundingRate * 100;
-          if      (fr >= 0.05)   sig = { text: t('DASH_SIDEBAR_SIG_FUNDING_VERY_HIGH'),     col: 'var(--red)' };
-          else if (fr >= 0.01)   sig = { text: t('DASH_SIDEBAR_SIG_FUNDING_SLIGHTLY_HIGH'), col: 'var(--red)' };
-          else if (fr <= -0.03)  sig = { text: t('DASH_SIDEBAR_SIG_FUNDING_VERY_LOW'),      col: 'var(--green)' };
-          else if (fr <= -0.005) sig = { text: t('DASH_SIDEBAR_SIG_FUNDING_SLIGHTLY_LOW'),  col: 'var(--green)' };
-          else                   sig = { text: t('DASH_SIDEBAR_SIG_FUNDING_NEUTRAL'),        col: 'var(--txt3)' };
+          const fb = fundingBandOf(d.fundingRate);   // the one band set (lib/fundingBands.ts)
+          if      (fb === 'heavyPos') sig = { text: t('DASH_SIDEBAR_SIG_FUNDING_VERY_HIGH'),     col: 'var(--red)' };
+          else if (fb === 'mildPos')  sig = { text: t('DASH_SIDEBAR_SIG_FUNDING_SLIGHTLY_HIGH'), col: 'var(--red)' };
+          else if (fb === 'heavyNeg') sig = { text: t('DASH_SIDEBAR_SIG_FUNDING_VERY_LOW'),      col: 'var(--green)' };
+          else if (fb === 'mildNeg')  sig = { text: t('DASH_SIDEBAR_SIG_FUNDING_SLIGHTLY_LOW'),  col: 'var(--green)' };
+          else                        sig = { text: t('DASH_SIDEBAR_SIG_FUNDING_NEUTRAL'),        col: 'var(--txt3)' };
         }
 
         const barCol = tbp == null ? 'var(--txt3)' : tbp >= 60 ? 'var(--green)' : tbp <= 40 ? 'var(--red)' : 'var(--txt3)';
@@ -389,11 +391,10 @@ function TEdgeSignals() {
   // them. Collapsing to the base tone here - narrower than adding two more
   // governed tokens on a guess, and light theme already sets this precedent
   // ("no separate soft tier... collapse to the same audited colour").
-  const frCol  = frPct == null ? 'var(--txt3)'
-    : frPct >= 0.05   ? 'var(--red)'
-    : frPct >= 0.01   ? 'var(--red)'
-    : frPct <= -0.03  ? 'var(--green)'
-    : frPct <= -0.005 ? 'var(--green)'
+  const frBand = frPct == null ? null : fundingBandOf(frPct / 100);   // the one band set (lib/fundingBands.ts)
+  const frCol  = frBand == null ? 'var(--txt3)'
+    : frBand === 'heavyPos' || frBand === 'mildPos' ? 'var(--red)'
+    : frBand === 'heavyNeg' || frBand === 'mildNeg' ? 'var(--green)'
     : 'var(--txt2)';
 
   /* #1613: the trend text must come from the SAME hour as the % beside it, so it is derived from the 1h samples, not from the store's oiTrend (another window). */
