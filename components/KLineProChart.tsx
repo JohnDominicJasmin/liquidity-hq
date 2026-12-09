@@ -2085,7 +2085,7 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
                 const have = emaBarsRef.current;
                 const first = have.length ? have[0].timestamp : Infinity;
                 const add = bars.filter(x => x.timestamp < first).map(x => ({ timestamp: x.timestamp, close: x.close }));
-                if (add.length) { emaBarsRef.current = [...add, ...have]; syncEmaRibbon(); }
+                if (add.length) { emaBarsRef.current = [...add, ...have]; syncEmaRibbon(); setBarsTick(n => n + 1); }
               }
               callback(bars, { forward: bars.length > 0 });
             } catch {
@@ -3106,7 +3106,16 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
       if (typeof id === 'string') strategyOverlayIds.current.push(id);
     };
     ov.zones.forEach((z, zi) => add('strategyZone', [{ timestamp: z.fromTs, value: z.top * unit }, { timestamp: z.toTs, value: z.bottom * unit }], { kind: z.kind, text: tl(z.labelKey), priceText: `${px}${fmtPx(((z.top + z.bottom) / 2) * unit)}`, slot: zi }));
-    ov.lines.forEach((l, li) => add('strategyPolyline', l.points.map(p => ({ timestamp: p.ts, value: p.price * unit })), { role: l.role, text: tl(l.labelKey, l.labelParams), slot: li }));
+    /* A STRATEGY'S MOVING-AVERAGE LINE IS DRAWN OVER THE WHOLE HISTORY HELD, like the ribbon (PM, 2026-12-10: scrolled back, the EMA stack's four EMAs and the cross's 50 and 200 stopped at the
+       strategy's own recent window). Those lines are recomputed here from the chart's bar list, which scroll-back extends; every other line (a channel rail, a swing) is the strategy's own points. */
+    const fullEma = (l: { labelKey: string; labelParams?: Record<string, string | number> }): Array<{ timestamp: number; value: number }> | null => {
+      if (l.labelKey !== 'STRAT_OV_EMA') return null;
+      const n = Number(l.labelParams?.n);
+      if (!Number.isFinite(n) || n < 2) return null;
+      const series = computeEmaSeries(emaBarsRef.current, n);
+      return series.length >= 2 ? series.map(q => ({ timestamp: q.timestamp, value: q.value })) : null;
+    };
+    ov.lines.forEach((l, li) => add('strategyPolyline', fullEma(l) ?? l.points.map(p => ({ timestamp: p.ts, value: p.price * unit })), { role: l.role, text: tl(l.labelKey, l.labelParams), slot: li }));
     const byPrice = [...ov.levels].sort((a, b) => a.price - b.price);
     const prices = byPrice.map(l => l.price * unit);
     ov.levels.forEach(l => add('strategyLevelLine', [{ timestamp: l.fromTs, value: l.price * unit }], { role: l.role, prices, rank: byPrice.indexOf(l), slotBase: ov.lines.length, text: `${tl(l.labelKey, l.labelParams)} ${px}${fmtPx(l.price * unit)}` }));
