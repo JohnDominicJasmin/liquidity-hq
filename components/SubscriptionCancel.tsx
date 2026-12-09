@@ -1,9 +1,8 @@
 'use client';
 import { useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useLabels } from '@/lib/labels';
 import { formatPlanDate } from '@/lib/planDate';
-import { useDialogFocusTrap } from '@/lib/useDialogFocusTrap';
+import DialogShell from '@/components/DialogShell';
 import { getAuthToken } from '@/lib/supabase';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { WHOP_MANAGE_URL } from '@/lib/checkout';
@@ -25,7 +24,6 @@ export default function SubscriptionCancel({ cancelled, untilDate, testMode, onC
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const close = () => { if (!busy) setAsking(false); };
-  const dialogRef = useDialogFocusTrap<HTMLDivElement>(asking, close);
   const date = untilDate ? formatPlanDate(untilDate, locale) : null;
 
   const send = async (resume: boolean) => {
@@ -78,30 +76,12 @@ export default function SubscriptionCancel({ cancelled, untilDate, testMode, onC
         <a href={WHOP_MANAGE_URL} target="_blank" rel="noopener noreferrer" className="st-desc">{t('SETTINGS_SUB_WHOP_LINK')}</a>
       </div>
 
-      {/* In the document body, so no transformed ancestor can trap the fixed panel. */}
-      {asking && createPortal(
-        <>
-          <div className="smod-backdrop" onClick={close} />
-          <div ref={dialogRef} tabIndex={-1} className="smod-panel" role="dialog" aria-modal="true" aria-label={t('SETTINGS_SUB_DIALOG_TITLE')}
-               data-testid="settings-modal" style={{ width: 'min(420px, calc(100% - 24px))' }}>
-            <div className="smod-header"><span className="smod-title">{t('SETTINGS_SUB_DIALOG_TITLE')}</span></div>
-            <div className="smod-body">
-              <div className="st-field-value" style={{ fontWeight: 400, lineHeight: 1.6 }}>
-                {date ? t('SETTINGS_SUB_DIALOG_BODY', { date }) : t('SETTINGS_SUB_DIALOG_BODY_NO_DATE')}
-              </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 10, marginTop: 16 }}>
-                <button type="button" className="st-save-btn" disabled={busy} onClick={close} style={{ marginTop: 0 }}>
-                  {t('SETTINGS_SUB_CANCEL_CONFIRM_NO')}
-                </button>
-                <button type="button" className="st-signout-btn" disabled={busy} onClick={() => { void send(false); }} style={{ marginTop: 0 }}>
-                  {t(busy ? 'SETTINGS_SUB_CANCELLING' : 'SETTINGS_SUB_CANCEL_BUTTON')}
-                </button>
-              </div>
-            </div>
-          </div>
-        </>,
-        document.body,
-      )}
+      {/* Keep subscription is the safe choice (left, first focus); Cancel subscription is the danger one. Escape and the backdrop keep. */}
+      <DialogShell open={asking} title={t('SETTINGS_SUB_DIALOG_TITLE')} tone="danger" busy={busy}
+                   safeLabel={t('SETTINGS_SUB_DIALOG_BACK')} actionLabel={t(busy ? 'SETTINGS_SUB_CANCELLING' : 'SETTINGS_SUB_DIALOG_CONFIRM')}
+                   onSafe={close} onAction={() => { void send(false); }}>
+        {date ? t('SETTINGS_SUB_DIALOG_BODY', { date }) : t('SETTINGS_SUB_DIALOG_BODY_NO_DATE')}
+      </DialogShell>
     </>
   );
 }
