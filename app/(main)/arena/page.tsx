@@ -1141,13 +1141,16 @@ function ArenaContent() {
       const saved = readTabItem(ARENA_HIST_KEY, user?.id);
       // Rows stored before the #260 rename carry LONG/SHORT and would render as
       // FLAT-and-grey, turning a directional call the user made into "no view".
-      setHistory(saved ? (JSON.parse(saved) as HistItem[]).map(h => ({ ...h, signal: normalizeSignal(h.signal) })) : []);
+      // Kept as { at, rows } so a day-old history is not brought back; a copy saved as a bare list (the tab-only version) is taken as it is.
+      const kept = saved ? JSON.parse(saved) as HistItem[] | { at: number; rows: HistItem[] } : null;
+      const rows = Array.isArray(kept) ? kept : kept && Date.now() - kept.at < 24 * 3_600_000 ? kept.rows : [];
+      setHistory(rows.map(h => ({ ...h, signal: normalizeSignal(h.signal) })));
     } catch { /* ignore */ }
   }, [user?.id, authLoading]);
   useEffect(() => {
     // An empty list is never written here: it is also what the page holds before the saved one is read. Clearing removes the copy itself.
     if (!user?.id || historyOwner.current !== user.id || history.length === 0) return;
-    writeTabItem(ARENA_HIST_KEY, user.id, JSON.stringify(history));
+    writeTabItem(ARENA_HIST_KEY, user.id, JSON.stringify({ at: Date.now(), rows: history }));
   }, [history]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ── Persist results cache in localStorage - purge entries older than 4h on load ── */
