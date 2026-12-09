@@ -26,8 +26,8 @@ const TIMELINE_SEGS_UTC = [
      7.39 at worst instead of 5.33 (the table below). */
   { start: 7,    end: 10,   bg: 'rgba(176,216,255,0.70)', labelKey: 'HOURS_SEG_LONDON' as LabelKey },
   { start: 12,   end: 13.5, bg: 'rgba(148,163,184,0.45)', labelKey: 'HOURS_SEG_PRE_NY' as LabelKey },
-  { start: 13.5, end: 18,   bg: 'rgba(96,165,250,0.55)',  labelKey: 'HOURS_SEG_NY' as LabelKey },
-  { start: 18,   end: 21,   bg: 'rgba(125,224,164,0.70)', labelKey: 'HOURS_SEG_PRIME' as LabelKey },
+  { start: 13.5, end: 18,   bg: 'rgba(96,165,250,0.55)',  labelKey: 'HOURS_SEG_NY2' as LabelKey },
+  { start: 18,   end: 21,   bg: 'rgba(125,224,164,0.70)', labelKey: 'HOURS_SEG_PRIME2' as LabelKey },
   { start: 23,   end: 27,   bg: 'rgba(251,191,36,0.55)',  labelKey: 'HOURS_SEG_ASIA' as LabelKey },
 ];
 
@@ -59,8 +59,8 @@ function localSegments(offsetHours: number) {
    utc: [startHour, startMin, endHour, endMin, utcDay?] matching session.ts. */
 const WINDOWS: { cls: string; badgeKey: LabelKey; descKey: LabelKey; utc: [number, number, number, number, number?] }[] = [
   { cls: 'wp-god',    badgeKey: 'HOURS_WIN_GOD_BADGE'     as LabelKey, descKey: 'HOURS_WIN_GOD_DESC'     as LabelKey, utc: [15, 0, 19, 0, 0] },
-  { cls: 'wp-prime',  badgeKey: 'HOURS_WIN_PRIME_BADGE'   as LabelKey, descKey: 'HOURS_WIN_PRIME_DESC'   as LabelKey, utc: [18, 0, 21, 0] },
-  { cls: 'wp-prime',  badgeKey: 'HOURS_WIN_MON_EVE_BADGE' as LabelKey, descKey: 'HOURS_WIN_MON_EVE_DESC' as LabelKey, utc: [12, 0, 15, 0, 1] },
+  { cls: 'wp-prime',  badgeKey: 'HOURS_WIN_PRIME_BADGE2'  as LabelKey, descKey: 'HOURS_WIN_PRIME_DESC'   as LabelKey, utc: [18, 0, 21, 0] },
+  { cls: 'wp-prime',  badgeKey: 'HOURS_WIN_MON_EVE_BADGE' as LabelKey, descKey: 'HOURS_WIN_MON_EVE_DESC2' as LabelKey, utc: [12, 0, 15, 0, 1] },
   { cls: 'wp-london', badgeKey: 'HOURS_WIN_LONDON_BADGE'  as LabelKey, descKey: 'HOURS_WIN_LONDON_DESC'  as LabelKey, utc: [7, 0, 10, 0] },
   { cls: 'wp-dead',   badgeKey: 'HOURS_WIN_DEAD_BADGE'    as LabelKey, descKey: 'HOURS_WIN_DEAD_DESC'    as LabelKey, utc: [4, 0, 7, 0] },
 ];
@@ -189,7 +189,7 @@ export default function BestHours() {
 
         <div style={{ marginTop: 12 }}>
           {/* BEFORE MOUNT THE PILL'S HEIGHT IS HELD (#2902): the viewer's own window is only known once the clock has run, and the pill used to be inserted then, pushing the map and everything under it down. An invisible pill of the same class and size stands in. */}
-          {!mounted ? <div className="window-pill wp-other" aria-hidden="true" style={{ display: 'inline-block', visibility: 'hidden' }}>{t('HOURS_OUTSIDE_PRIME')}</div> : (win ? (
+          {!mounted ? <div className="window-pill wp-other" aria-hidden="true" style={{ display: 'inline-block', visibility: 'hidden' }}>{t('HOURS_OUTSIDE_PRIME2')}</div> : (win ? (
             <div className="window-pill" style={{ background: win.bg, color: win.color, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
               <svg width="12" height="12" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 1.5C10.4 5.2 11.8 6.6 15.5 7 11.8 7.4 10.4 8.8 10 12.5 9.6 8.8 8.2 7.4 4.5 7 8.2 6.6 9.6 5.2 10 1.5Z" fill="currentColor" /></svg>
               {t('HOURS_WINDOW_ACTIVE_NOW', { name: trText(t, win.name) })}
@@ -197,7 +197,7 @@ export default function BestHours() {
           ) : dead ? (
             <div className="window-pill wp-dead" style={{ display: 'inline-block' }}>{t('HOURS_DEAD_ZONE_MSG')}</div>
           ) : (
-            <div className="window-pill wp-other" style={{ display: 'inline-block' }}>{t('HOURS_OUTSIDE_PRIME')}</div>
+            <div className="window-pill wp-other" style={{ display: 'inline-block' }}>{t('HOURS_OUTSIDE_PRIME2')}</div>
           ))}
         </div>
       </div>
