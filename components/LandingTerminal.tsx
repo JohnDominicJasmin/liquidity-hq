@@ -83,7 +83,7 @@ function EmptyValue() { return <span style={{ color: 'var(--txt2)' }}>-</span>; 
    duplicated per-design. Kept local rather than importing from
    LandingContent.tsx (a component should not import another component's
    internals); if a third design needs it, that is when it moves to lib/. */
-const FEATURE_ROUTES = ['/arena', '/alerts', '/briefing', '/news', '/dashboard', '/scanner'];
+const FEATURE_ROUTES = ['/arena', '/settings', '/briefing', '/news', '/liq', '/scanner'];
 const FEATURE_ICONS: ReactNode[] = [
   <path key="a" d="M3 12h3l2-7 4 14 2-7h7" />,
   <path key="b" d="M12 4a5 5 0 0 0-5 5v3.2c0 .5-.2 1-.5 1.4L5 16h14l-1.5-2.4c-.3-.4-.5-.9-.5-1.4V9a5 5 0 0 0-5-5Zm-2.5 14a2.5 2.5 0 0 0 5 0" />,
