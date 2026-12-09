@@ -77,7 +77,7 @@ function LoginInner() {
     })
       .then(res => res.json())
       .then((j: { reason?: string | null }) => {
-        if (j.reason) setPwError(`${ask.message} Reason: ${j.reason}`);
+        if (j.reason) setPwError(t('LOGIN_BAN_REASON', { message: ask.message, reason: j.reason }));
       })
       .catch(() => {});
   }, [banAsk, pwCaptchaToken]);
@@ -521,7 +521,7 @@ function LoginInner() {
 
       {/* Skip link */}
       <div className="login-footer">
-        <Link href="/" className="login-skip">{t('LOGIN_SKIP_LINK')}</Link>
+        <Link href="/" className="login-skip">{t('LOGIN_SKIP_LINK2')}</Link>
       </div>
     </div>
   );

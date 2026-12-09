@@ -7,6 +7,7 @@ import { useMarket } from '@/lib/marketStore';
 import { getAuthToken } from '@/lib/supabase';
 import { SkeletonBar } from '@/components/Skeleton';
 import { useLabels } from '@/lib/labels';
+import { apiErrorSentinel, apiErrorFromSentinel } from '@/lib/apiErrorText';
 
 interface OnChainData {
   mvrv: number | null;
@@ -110,13 +111,13 @@ export default function OnChainScore() {
         // what lets this callback declare its dependencies honestly - it could
         // not include `t`, so the strings it built were stuck in whichever
         // language was active on first render.
-        throw new Error(e.error ?? 'REQUEST_FAILED');
+        throw new Error(apiErrorSentinel(res.status, undefined, e.error));
       }
       const result = await res.json() as OnChainData;
       setData(result);
       saveCache(result);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'FETCH_ERROR');
+      setError(e instanceof Error && /^HTTP_\d{3}/.test(e.message) ? e.message : 'FETCH_ERROR');
     } finally {
       setLoading(false);
     }
@@ -200,7 +201,7 @@ export default function OnChainScore() {
               anything else is a real message from the server and is shown as-is. */}
           {error === 'REQUEST_FAILED' ? t('ON_CHAIN_SCORE_REQUEST_FAILED')
             : error === 'FETCH_ERROR' ? t('ON_CHAIN_SCORE_FETCH_ERROR')
-            : error}
+            : apiErrorFromSentinel(t, error) ?? t('ON_CHAIN_SCORE_FETCH_ERROR')}
         </div>
       )}
 
