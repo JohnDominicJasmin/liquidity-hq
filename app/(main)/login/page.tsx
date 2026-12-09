@@ -566,7 +566,7 @@ function LoginInner() {
 
       {/* Skip link */}
       <div className="login-footer">
-        <Link href="/" className="login-skip">{t('LOGIN_SKIP_LINK')}</Link>
+        <Link href="/" className="login-skip">{t('LOGIN_SKIP_LINK2')}</Link>
       </div>
     </div>
   );

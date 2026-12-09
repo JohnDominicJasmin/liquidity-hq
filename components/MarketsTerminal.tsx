@@ -468,7 +468,7 @@ export default function MarketsTerminal() {
                   cursor: pageSafe >= pageCount - 1 ? 'default' : 'pointer', opacity: pageSafe >= pageCount - 1 ? 0.4 : 1,
                 }}
               >
-                {t('MARKETS_NEXT_BUTTON')}
+                {t('MARKETS_NEXT_BUTTON2')}
               </button>
             </div>
           </div>

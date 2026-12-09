@@ -1021,7 +1021,7 @@ export default function GrokChat() {
                 )}
                 {rateLimited && (
                   <Link href="/upgrade" style={{ fontSize: 'var(--fs-caption)', color: 'var(--accent-2)', textDecoration: 'underline' }}>
-                    {t('CHAT_UPGRADE_LIMITS')}
+                    {t('CHAT_UPGRADE_LIMITS2')}
                   </Link>
                 )}
               </div>
@@ -1100,7 +1100,7 @@ export default function GrokChat() {
                            it. */
                         aria-label={t('CHAT_SIGNIN_CHAT_ARIA')}
                       >
-                        {t('CHAT_SIGNIN_CHAT')}
+                        {t('CHAT_SIGNIN_CHAT2')}
                       </button>
                     </>
                   )}

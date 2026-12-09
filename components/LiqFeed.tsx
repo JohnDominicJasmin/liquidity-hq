@@ -535,7 +535,7 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
           </span>
           <div className="liq-cascade-body">
             <span className="liq-cascade-label">
-              {sentenceCase(cascade.side === 'LONG' ? t('LIQ_FEED_CASCADE_LONG') : cascade.side === 'SHORT' ? t('LIQ_FEED_CASCADE_SHORT') : t('LIQ_FEED_CASCADE_MIXED'))}
+              {cascade.side === 'LONG' ? t('LIQ_FEED_CASCADE_LONG2') : cascade.side === 'SHORT' ? t('LIQ_FEED_CASCADE_SHORT2') : t('LIQ_FEED_CASCADE_MIXED2')}
             </span>
             <span className="liq-cascade-amt">
               {' '}{t('LIQ_FEED_CASCADE_WIPED', { amount: fmtUSD(cascade.totalUsd) })}

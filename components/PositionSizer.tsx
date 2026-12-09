@@ -258,7 +258,7 @@ export default function PositionSizer({ coin }: { coin: CoinId | '' }) {
           )}
 
           <button className="ps-log-btn" onClick={logTrade}>
-            {t('CALC_SIZER_LOG_TRADE_BUTTON')}
+            {t('CALC_SIZER_LOG_TRADE_BUTTON2')}
           </button>
         </>
       ) : (

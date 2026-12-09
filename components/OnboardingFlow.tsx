@@ -529,7 +529,7 @@ export default function OnboardingFlow({ onStartTour }: Props) {
               onClick={goNext}
               disabled={!canNext() || saving}
             >
-              {saving ? t('ONBOARDING_FLOW_SAVING') : isLast ? t('ONBOARDING_FLOW_LAUNCH_DASHBOARD') : t('ONBOARDING_FLOW_CONTINUE')}
+              {saving ? t('ONBOARDING_FLOW_SAVING') : isLast ? t('ONBOARDING_FLOW_LAUNCH_DASHBOARD2') : t('ONBOARDING_FLOW_CONTINUE2')}
             </button>
           </div>
 
@@ -540,10 +540,10 @@ export default function OnboardingFlow({ onStartTour }: Props) {
             </div>
           )}
 
-          {saveError && (
-            <div ref={alertRef} tabIndex={-1} role="alert" style={{ marginTop: 'var(--space-3)', fontSize: 'var(--fs-caption)', color: 'var(--red)', textAlign: 'center' }}>
-              {saveError === 'profile' ? t('ONBOARDING_FLOW_FINISH_FAILED') : t('ONBOARDING_FLOW_SAVE_FAILED')}
-            </div>
+          {isLast && !saving && (
+            <button type="button" className="obw-skip" onClick={finish}>
+              {t('ONBOARDING_FLOW_SKIP_QUESTION2')}
+            </button>
           )}
 
         </div>
