@@ -18,6 +18,8 @@ export default function ForgotPasswordPage() {
   const [captchaToken, setCaptchaToken] = useState('');
   const [captchaErr, setCaptchaErr] = useState(false);
   const turnstileRef = useRef<TurnstileInstance>(null);
+  // 142k: "Try again" on a security check that did not load builds the widget again (a new key), instead of asking the visitor to reload the page.
+  const [captchaTry, setCaptchaTry] = useState(0);
 
   const submit = async () => {
     const trimmed = email.trim();
@@ -94,9 +96,10 @@ export default function ForgotPasswordPage() {
               </button>
             </div>
 
-            {TURNSTILE_SITE_KEY && <CaptchaStuckHint waiting={!captchaToken} widgetId="cf-turnstile-forgot-password" errored={captchaErr} />}
+            {TURNSTILE_SITE_KEY && <CaptchaStuckHint waiting={!captchaToken} widgetId="cf-turnstile-forgot-password" errored={captchaErr} onRetry={() => { setCaptchaErr(false); setCaptchaToken(''); setCaptchaTry(n => n + 1); }} />}
             {TURNSTILE_SITE_KEY && (
               <Turnstile
+                key={captchaTry}
                 id="cf-turnstile-forgot-password"
                 ref={turnstileRef}
                 siteKey={TURNSTILE_SITE_KEY}
