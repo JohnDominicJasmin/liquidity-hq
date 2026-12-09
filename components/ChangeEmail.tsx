@@ -91,7 +91,7 @@ export default function ChangeEmail() {
       {sentTo && <div className="login-success-desc" role="status" style={{ marginTop: 8 }}>{t('ACCOUNT_EMAIL_CHANGE_SENT2')}</div>}
       {!sentTo && pendingEmail && <div className="login-success-desc" data-testid="email-change-pending" role="status" style={{ marginTop: 8 }}>{t('ACCOUNT_EMAIL_CHANGE_PENDING', { email: pendingEmail })}</div>}
       {needsSignIn && (
-        <div className="login-error" role="alert" style={{ marginTop: 8 }}>
+        <div className="login-error" data-testid="login-error" role="alert" style={{ marginTop: 8 }}>
           {t('ACCOUNT_SIGN_IN_AGAIN_TO_CONTINUE')}{' '}
           {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
           <a href={`/login?reauth=1&next=${encodeURIComponent('/settings')}`} data-testid="email-sign-in-again" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, color: 'inherit', fontWeight: 700, textDecoration: 'underline' }}>{t('SIGN_IN_AGAIN_LINK')}</a>
