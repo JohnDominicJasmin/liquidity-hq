@@ -123,12 +123,72 @@ function remember(token: string, user: TokenUser): void {
 export async function fetchAuthUser(token: string) {
   const sb = userClient(token);
   const { data } = await sb.auth.getUser();
-  return data.user ?? null;
+  const user = data.user ?? null;
+  /* A BAN STOPS THE API AT ONCE (account hunt S7, PM 2026-12-10): Auth's own answer carries banned_until. An account whose ban end is in the future is not a user here, whatever the token still says. */
+  if (user && isBannedUntil((user as { banned_until?: string | null }).banned_until)) return null;
+  return user;
+}
+
+/** True when a `banned_until` timestamp is in the future. Missing, unparseable or past: not banned. */
+export function isBannedUntil(bannedUntil: string | null | undefined, nowMs: number = Date.now()): boolean {
+  if (!bannedUntil) return false;
+  const t = Date.parse(bannedUntil);
+  return Number.isFinite(t) && t > nowMs;
+}
+
+/** The claims of a token (no verification: callers verify first). */
+export function tokenClaims(token: string): Record<string, unknown> | null {
+  return b64urlJson(token.split('.')[1] ?? '');
+}
+
+/** When the person last SIGNED IN with this token's session, in ms since epoch, from the token's own `amr` claim (the time of each authentication method, which a token refresh does not move).
+ *  null when the token carries none. */
+export function authTimeMs(token: string): number | null {
+  const amr = tokenClaims(token)?.amr;
+  if (!Array.isArray(amr)) return null;
+  let best = 0;
+  for (const e of amr) {
+    const ts = (e as { timestamp?: unknown } | null)?.timestamp;
+    if (typeof ts === 'number' && ts > best) best = ts;
+  }
+  return best > 0 ? best * 1000 : null;
+}
+
+export const RECENT_SIGN_IN_MS = 10 * 60_000;
+
+/** Did the person sign in within the last `maxAgeMs` (default 10 minutes)? Checked on the SERVER (account hunt S4, PM 2026-12-10), so a stale or borrowed session cannot do the things that need the person present:
+ *  delete the account, change the sign-in email, set a first password. The sign-in time is the token's `amr` time; a token without one falls back to Auth's `last_sign_in_at`. */
+export async function signedInRecently(token: string, maxAgeMs: number = RECENT_SIGN_IN_MS, nowMs: number = Date.now()): Promise<boolean> {
+  const fromToken = authTimeMs(token);
+  if (fromToken != null) return nowMs - fromToken <= maxAgeMs;
+  const user = await fetchAuthUser(token);
+  const last = user?.last_sign_in_at ? Date.parse(user.last_sign_in_at) : NaN;
+  return Number.isFinite(last) && nowMs - last <= maxAgeMs;
 }
 
 /** The user a bearer token belongs to, or null. Verified locally and cached until the token expires; Auth is asked only for a token that
  *  cannot be verified locally (see the header). */
 export async function userFromToken(token: string | null | undefined): Promise<TokenUser | null> {
+  const u = await verifiedUserFromToken(token);
+  /* A BAN STOPS EVERY API AT ONCE (account hunt S7, PM 2026-12-10): a token that verifies locally stays valid until it expires, so the ban flag is read for the person it names. One indexed read, remembered for
+     BAN_CHECK_TTL_MS per account, so the load the local check removed (#1397) does not come back: a ban bites within that time on any route. */
+  if (u && (await bannedRecently(u.id))) return null;
+  return u;
+}
+
+const BAN_CHECK_TTL_MS = 15_000;
+const banned = new Map<string, { at: number; banned: boolean }>();
+async function bannedRecently(userId: string): Promise<boolean> {
+  const now = Date.now();
+  const hit = banned.get(userId);
+  if (hit && now - hit.at < BAN_CHECK_TTL_MS) return hit.banned;
+  const result = await isAccountBanned(userId);
+  banned.set(userId, { at: now, banned: result });
+  if (banned.size > 2000) { const oldest = banned.keys().next(); if (!oldest.done) banned.delete(oldest.value); }
+  return result;
+}
+
+async function verifiedUserFromToken(token: string | null | undefined): Promise<TokenUser | null> {
   if (!token) return null;
   const now = Date.now();
   const hit = state.verified.get(token);
