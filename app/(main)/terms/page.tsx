@@ -47,14 +47,8 @@ export default function TermsOfUse() {
     <div className="terms-term-wrap" style={{ maxWidth: 1100, margin: '0 auto', padding: '48px 24px 80px' }}>
 
       <div style={{ marginBottom: 48 }}>
-        <div style={{
-          fontSize: 'var(--fs-micro)', fontWeight: 700,
-          color: 'var(--txt3)', marginBottom: 14,
-        }}>
-          {t('TERMS_EYEBROW')}
-        </div>
-        <h1 style={{ fontSize: 'clamp(1.75rem, 7vw, 2.625rem)', fontWeight: 800, color: 'var(--txt)', margin: 0, lineHeight: 1.1 }}>
-          {t('TERMS_PAGE_TITLE')}
+        <h1 style={{ fontSize: '2.625rem', fontWeight: 800, color: 'var(--txt)', margin: 0, lineHeight: 1.1 }}>
+          {t('TERMS_PAGE_TITLE2')}
         </h1>
         <p style={{ fontSize: 'var(--fs-label)', color: 'var(--txt3)', marginTop: 16, lineHeight: 1.7 }}>
           {t('TERMS_LAST_UPDATED')}

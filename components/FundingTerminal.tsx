@@ -604,7 +604,7 @@ export default function FundingTerminal() {
             worst text on the row to dim. See .lp-footer-ack in globals.css for
             the four earlier instances of the same mistake. */}
         <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginLeft: 4, alignSelf: 'center' }}>
-          {t('FUNDING_RANGE_ROW_HINT')}
+          {t('FUNDING_RANGE_ROW_HINT2')}
         </span>
       </div>
 

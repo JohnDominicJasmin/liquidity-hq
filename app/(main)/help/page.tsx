@@ -38,7 +38,7 @@ const CATEGORIES: HelpCategory[] = [
     items: [
       { id: 'read-marker',    qKey: 'HELP_Q_READ_MARKER_Q',    aKey: 'HELP_Q_READ_MARKER_A' },
       { id: 'confluence',     qKey: 'HELP_Q_CONFLUENCE_Q',     aKey: 'HELP_Q_CONFLUENCE_A' },
-      { id: 'own-indicators', qKey: 'HELP_Q_OWN_INDICATORS_Q', aKey: 'HELP_Q_OWN_INDICATORS_A' },
+      { id: 'own-indicators', qKey: 'HELP_Q_OWN_INDICATORS_Q', aKey: 'HELP_Q_OWN_INDICATORS_A2' },
     ],
   },
   {
@@ -93,13 +93,7 @@ export default function HelpPage() {
     <div className="faq-term-wrap" style={{ maxWidth: 860, margin: '0 auto', padding: '48px 24px 80px' }}>
 
       <div style={{ marginBottom: 40 }}>
-        <div style={{
-          fontSize: 'var(--fs-micro)', fontWeight: 700,
-          color: 'var(--txt3)', marginBottom: 14,
-        }}>
-          {t('HELP_EYEBROW')}
-        </div>
-        <h1 style={{ fontSize: 'clamp(1.75rem, 7vw, 2.625rem)', fontWeight: 800, color: 'var(--txt)', margin: 0, lineHeight: 1.1 }}>
+        <h1 style={{ fontSize: '2.625rem', fontWeight: 800, color: 'var(--txt)', margin: 0, lineHeight: 1.1 }}>
           {t('HELP_PAGE_TITLE')}
         </h1>
         <p style={{ fontSize: 'var(--fs-label)', color: 'var(--txt3)', marginTop: 16, lineHeight: 1.7 }}>

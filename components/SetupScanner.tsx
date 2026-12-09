@@ -268,8 +268,8 @@ export default function SetupScanner({ coin: coinProp }: { coin?: CoinId }) {
         <div className="scan-filter-dirs">
           {([
             { key: 'all',      label: t('SETUP_SCANNER_FILTER_ALL', { count: readLanded ? rows.length : '…' }) },
-            { key: 'LONG_LIQ', label: t('SETUP_SCANNER_FILTER_LONG_LIQ', { count: readLanded ? counts.LONG_LIQ : '…' }) },
-            { key: 'SHORT_SQ', label: t('SETUP_SCANNER_FILTER_SHORT_SQ', { count: readLanded ? counts.SHORT_SQ : '…' }) },
+            { key: 'LONG_LIQ', label: t('SETUP_SCANNER_FILTER_LONG_HEAVY', { count: readLanded ? counts.LONG_LIQ : '…' }) },
+            { key: 'SHORT_SQ', label: t('SETUP_SCANNER_FILTER_SHORT_HEAVY', { count: readLanded ? counts.SHORT_SQ : '…' }) },
             { key: 'NEUTRAL',  label: t('SETUP_SCANNER_FILTER_NEUTRAL', { count: readLanded ? counts.NEUTRAL : '…' }) },
           ] as { key: FilterDir; label: string }[]).map(f => (
             <button
