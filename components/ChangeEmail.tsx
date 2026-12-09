@@ -31,6 +31,8 @@ export default function ChangeEmail() {
   const inputId = useId();   // hooks stay above the early return below (rules-of-hooks)
   const helpId = useId();
 
+  /* A change that is waiting for its link is still on the account after a reload (Auth keeps it as new_email). */
+  const pendingEmail = (user as { new_email?: string | null } | null)?.new_email ?? null;
   const providers = (user?.app_metadata as { providers?: string[]; provider?: string } | undefined);
   const usesEmail = providers?.providers ? providers.providers.includes('email') : providers?.provider === 'email';
   if (!user?.email || !usesEmail) return null;
@@ -87,6 +89,7 @@ export default function ChangeEmail() {
         {t('ACCOUNT_EMAIL_CHANGE_BUTTON')}
       </button>
       {sentTo && <div className="login-success-desc" role="status" style={{ marginTop: 8 }}>{t('ACCOUNT_EMAIL_CHANGE_SENT2')}</div>}
+      {!sentTo && pendingEmail && <div className="login-success-desc" data-testid="email-change-pending" role="status" style={{ marginTop: 8 }}>{t('ACCOUNT_EMAIL_CHANGE_PENDING', { email: pendingEmail })}</div>}
       {needsSignIn && (
         <div className="login-error" role="alert" style={{ marginTop: 8 }}>
           {t('ACCOUNT_SIGN_IN_AGAIN_TO_CONTINUE')}{' '}
