@@ -937,7 +937,7 @@ function Inner() {
 
   /* 142dl: too few closed trades is said before a button is pressed, with the way to add or close one. Five is what both analyses need. */
   const tooFewForAnalysis = !!user && !loading && !tradesError && stats.closed < 5;
-  const stepStyle = { minHeight: 32, padding: '0 12px', background: 'transparent', border: '0.5px solid var(--bdr)', borderRadius: 6, color: 'var(--txt2)', fontSize: 'var(--fs-caption)', cursor: 'pointer' } as const;
+  const stepStyle = { minHeight: 32, padding: '0 12px', background: 'var(--bg3)', border: 'none', borderRadius: 6, color: 'var(--txt2)', fontSize: 'var(--fs-caption)', cursor: 'pointer' } as const;
   const tradeSteps = (
     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center', marginTop: 8 }}>
       <button type="button" style={stepStyle} onClick={() => setTab('log')}>{t('TRADE_JOURNAL_TAB_LOG')}</button>
