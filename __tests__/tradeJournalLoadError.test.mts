@@ -100,7 +100,8 @@ test('S4. History tab: the retry button in the error block calls loadTrades, and
   const at = anchorOnce(source, '{!loading && tradesError && (', 'History error block');
   const block = source.slice(at, at + 900);
   assert.match(block, /t\('TRADE_JOURNAL_HISTORY_LOAD_FAILED'\)/, 'the failure message label is missing');
-  assert.match(block, /onClick=\{loadTrades\}/, 'the retry button does not call loadTrades');
+  /* RE-PINNED for #3121: loadTrades takes a `quiet` flag now, so the button wraps the call (a bare onClick={loadTrades} would pass the click event as `quiet`). */
+  assert.match(block, /onClick=\{\(\) => \{ void loadTrades\(\); \}\}/, 'the retry button does not call loadTrades with no argument');
   assert.match(block, /t\('TRADE_JOURNAL_HISTORY_LOAD_RETRY'\)/, 'the retry label is missing');
   assert.match(block, /<\/button>/, 'window did not reach the closing button tag - widen it');
 });
@@ -117,7 +118,7 @@ test('S6. Stats tab: its retry button also calls loadTrades and shows the failur
   const at = anchorOnce(source, 'tradesError ? (', 'Stats ternary');
   const block = source.slice(at, source.indexOf(') : stats.closed === 0', at));
   assert.match(block, /t\('TRADE_JOURNAL_HISTORY_LOAD_FAILED'\)/);
-  assert.match(block, /onClick=\{loadTrades\}/);
+  assert.match(block, /onClick=\{\(\) => \{ void loadTrades\(\); \}\}/);
   assert.match(block, /t\('TRADE_JOURNAL_HISTORY_LOAD_RETRY'\)/);
 });
 
