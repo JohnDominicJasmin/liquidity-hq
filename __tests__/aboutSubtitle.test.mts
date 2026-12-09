@@ -29,9 +29,11 @@ function anchorOnce(src: string, needle: string, label: string): number {
 }
 
 const KEY = 'ABOUT_PAGE_SUBTITLE';
-const NEW_EN = 'Liquidity Hunter HQ - crypto market analytics';
+/* #3079 (SEO read, 2026-12-09): only the NAME changed - the product is LiquidityHQ, not "Liquidity Hunter HQ"; the wording "crypto market analytics" is the owner's and stays. */
+const NEW_EN = 'LiquidityHQ - crypto market analytics';
 const LOCALES = ['en', 'ko', 'zh', 'ar', 'ru'];
-const MIGRATION = 'supabase/migrations/20261001e_labels_about_market_analytics.sql';
+const MIGRATION = 'supabase/migrations/20261210w_labels_about_subtitle_brand.sql';
+const WORDING_MIGRATION = '20261001e_labels_about_market_analytics.sql';
 const BEFORE_MIGRATION = 'supabase/migrations/20260917a_labels_audit001_pr_b_landing_claims.sql';
 
 const defaults = JSON.parse(read('lib/labelDefaults.en.json')) as Record<string, string>;
@@ -55,8 +57,11 @@ function rows(sql: string, commented: boolean): Row[] {
 const byLocale = (rs: Row[]) => Object.fromEntries(rs.filter((r) => r.key === KEY).map((r) => [r.locale, r.value]));
 
 const migrationSql = read(MIGRATION);
-const prodRows = byLocale(rows(migrationSql, false));
-const devRows = byLocale(rows(migrationSql, true));
+/* #3079: this file has both blocks written out ("apply ONE block per project"), not the dev one commented: split at the DEV marker. */
+const DEV_MARK = '-- ===================== DEV';
+const [prodSql, devSql = ''] = migrationSql.split(DEV_MARK);
+const prodRows = byLocale(rows(prodSql, false));
+const devRows = byLocale(rows(devSql, false));
 const beforeRows = byLocale(rows(read(BEFORE_MIGRATION), false));
 
 /* ══ The shipped English default ═════════════════════════════════════════════════════════════════════ */
@@ -64,6 +69,7 @@ const beforeRows = byLocale(rows(read(BEFORE_MIGRATION), false));
 test('A1. the shipped English default says "crypto market analytics" and no longer "trading intelligence" - the wording the owner set for the Polar review (#861)', () => {
   assert.equal(defaults[KEY], NEW_EN);
   assert.doesNotMatch(defaults[KEY], /trading intelligence/i, 'the default still describes the product as trading intelligence');
+  assert.doesNotMatch(defaults[KEY], /Hunter/i, 'the default names the product "Liquidity Hunter HQ" again');
 });
 
 test('A1b. CONTROL: 20260917a really holds the old "crypto trading intelligence" English row the new migration\'s header says it replaces - so A1\'s "no longer" is measured against the real before, not a remembered one', () => {
@@ -82,7 +88,7 @@ test('A3. the migration\'s English row equals the shipped default EXACTLY - a mi
   assert.equal(prodRows.en, defaults[KEY], 'migration and shipped default differ');
 });
 
-test('A4. all five locales are rewritten, each one actually differs from its 20260917a value (none carried forward unchanged), and the commented dev block is row-for-row the prod block', () => {
+test('A4. all five locales are rewritten, each one actually differs from its 20260917a value (none carried forward unchanged), and the DEV block is row-for-row the PROD block', () => {
   assert.deepEqual(Object.keys(prodRows).sort(), [...LOCALES].sort(), 'the prod insert does not cover exactly en/ko/zh/ar/ru');
   for (const loc of LOCALES) {
     assert.ok(beforeRows[loc], `CONTROL: 20260917a has no ${loc} row to compare against - the premise moved`);
@@ -92,24 +98,25 @@ test('A4. all five locales are rewritten, each one actually differs from its 202
   assert.deepEqual(devRows, prodRows, 'the lhq_dev_labels block differs from the lhq_labels block - dev/qa/staging would show different text from production');
 });
 
-test('A5. the active statement is `do update` against lhq_labels and the dev block is `do update` against lhq_dev_labels - the rows already exist (20260917a), so `do nothing` would leave every database on the old text', () => {
-  const active = migrationSql.split('\n').filter((l) => !l.trim().startsWith('--')).join('\n');
-  anchorOnce(active, 'insert into lhq_labels (key, locale, value) values', 'the active insert');
-  anchorOnce(active, 'on conflict (key, locale) do update set value = excluded.value', 'the active conflict clause');
-  assert.doesNotMatch(active, /do nothing/i);
-  assert.doesNotMatch(active, /lhq_dev_labels/, 'the dev table write is active, not commented - it is a separate, gated apply');
-  const devBlock = migrationSql.split('\n').filter((l) => l.trim().startsWith('-- ')).map((l) => l.trim().slice(3)).join('\n');
-  anchorOnce(devBlock, 'insert into lhq_dev_labels (key, locale, value) values', 'the commented dev insert');
-  anchorOnce(devBlock, 'on conflict (key, locale) do update set value = excluded.value', 'the commented dev conflict clause');
+test('A5. each block is `do update` against its own table - the rows already exist (20260917a), so `do nothing` would leave every database on the old text - and the two blocks are separate statements, one per project', () => {
+  assert.ok(migrationSql.includes(DEV_MARK), 'the DEV marker is gone, so the two blocks cannot be told apart');
+  anchorOnce(prodSql, 'insert into lhq_labels (key, locale, value) values', 'the PROD insert');
+  anchorOnce(prodSql, 'on conflict (key, locale) do update set value = excluded.value', 'the PROD conflict clause');
+  assert.doesNotMatch(prodSql, /lhq_dev_labels/, 'the dev table is written inside the PROD block');
+  anchorOnce(devSql, 'insert into lhq_dev_labels (key, locale, value) values', 'the DEV insert');
+  anchorOnce(devSql, 'on conflict (key, locale) do update set value = excluded.value', 'the DEV conflict clause');
+  assert.doesNotMatch(devSql, /insert into lhq_labels /, 'the production table is written inside the DEV block');
+  assert.doesNotMatch(migrationSql, /do nothing/i);
 });
 
-test('A6. 20261001e is the LAST migration writing the English subtitle, so nothing applied after it puts the old text back - with a positive control that the scan sees the earlier writers at all', () => {
+test('A6. 20261210w is the LAST migration writing the English subtitle, so nothing applied after it puts the old text back - with a positive control that the scan sees the earlier writers at all', () => {
   const dir = new URL('../supabase/migrations/', import.meta.url);
   const writers = readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()
     .filter((f) => rows(readFileSync(new URL(f, dir), 'utf8').split(/\r?\n/).join('\n'), false).some((r) => r.key === KEY && r.locale === 'en'));
   assert.ok(writers.includes('20260723d_labels_seed_about.sql'), 'positive control: the scan did not find the original seed - the parser is blind, not the migrations');
   assert.ok(writers.includes('20260917a_labels_audit001_pr_b_landing_claims.sql'), 'positive control: the scan did not find 20260917a');
-  assert.equal(writers.at(-1), '20261001e_labels_about_market_analytics.sql', `a later migration writes the English subtitle: ${writers.at(-1)}`);
+  assert.ok(writers.includes(WORDING_MIGRATION), 'positive control: the scan did not find 20261001e, the wording the owner set');
+  assert.equal(writers.at(-1), MIGRATION.split('/').pop(), `a later migration writes the English subtitle: ${writers.at(-1)}`);
 });
 
 /* ══ The page ════════════════════════════════════════════════════════════════════════════════════════ */
