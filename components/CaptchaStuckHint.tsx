@@ -17,7 +17,7 @@ function retryScript() {
    IT SPEAKS ONLY WHEN THE CHECK REALLY FAILED. Before, it showed after 6 s without a token even when the Cloudflare widget HAD rendered and was just waiting for the visitor (an interactive
    challenge, a slow solve), a red error on a page that was working. Now it shows when (a) the widget reported an error (`errored`), or (b) 6 s passed and no widget iframe exists inside
    the widget's container (`widgetId`: the script was blocked or never loaded). A visible widget that is simply waiting gets no red text. */
-export default function CaptchaStuckHint({ waiting, widgetId, errored = false, onRetry }: { waiting: boolean; widgetId: string; errored?: boolean; onRetry?: () => void }) {
+export default function CaptchaStuckHint({ waiting, widgetId, errored = false, onRetry, googleAbove = false }: { waiting: boolean; widgetId: string; errored?: boolean; onRetry?: () => void; googleAbove?: boolean }) {
   const { t } = useLabels();
   const over = useGraceElapsed(6_000);
   const [hasFrame, setHasFrame] = useState(false);
@@ -38,6 +38,8 @@ export default function CaptchaStuckHint({ waiting, widgetId, errored = false, o
           {t('COMMON_TRY_AGAIN')}
         </button>
       )}
+      {/* A stuck check must never let a sign-in through without it. Google sign-in does not use the check, and its button is already at the top of the card, so this points to it instead of repeating it. */}
+      {googleAbove && <div style={{ marginTop: 12, color: 'var(--txt2)' }}>{t('LOGIN_CAPTCHA_STUCK_GOOGLE')}</div>}
     </div>
   );
 }
