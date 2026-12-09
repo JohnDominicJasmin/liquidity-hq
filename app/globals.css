@@ -2469,6 +2469,8 @@ body.ticker-on .breaking-alert { top: calc(var(--appbar-h) + var(--strip-h) + 32
 .gchat-fab-open { opacity: 0; pointer-events: none; }
 /* Scroll-hide: applied by JS on mobile only (window.innerWidth check in component) */
 .gchat-fab-scrolling { opacity: 0; transform: scale(0.75) translateY(8px); pointer-events: none; }
+/* On a phone, steps aside while over a small control (components/GrokChat.tsx). Not display:none: the button stays in the layout and the tree. */
+.gchat-fab-covering { opacity: 0; transform: scale(0.75); pointer-events: none; }
 /* The FAB sits above the mobile nav drawer (z-index 9995 vs 999) and otherwise
    covers the bottom nav links, eating their taps - hide it while the drawer is open. */
 body.nav-drawer-open .gchat-fab { opacity: 0; pointer-events: none; }
