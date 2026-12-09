@@ -17,7 +17,7 @@ import { useLabels } from '@/lib/labels';
 // centred hero CTA, so the theme switch did nothing here. Now it is an ordinary app page, like /faq and /about: the app's own top bar,
 // footer and theme, a plain title, the search pinned under the top bar with jump links to the five categories, and the terms as a
 // definition list. The glossary text, the term order, every term's id (so /learn#funding-rate still lands) and the copy keys are unchanged.
-const CSS = `
+export const LEARN_CSS = `
 .gl-wrap { max-width: 980px; margin: 0 auto; padding: 32px 24px 64px; }
 .gl-sub { font-size: var(--fs-body); color: var(--txt3); line-height: 1.55; margin: 4px 0 0; max-width: 680px; }
 .gl-sticky {
@@ -57,6 +57,8 @@ const CSS = `
   scroll-margin-top: calc(var(--appbar-h) + var(--strip-h) + var(--banner-h) + 120px);
 }
 .gl-dl dd { margin: 4px 0 0; padding-bottom: 14px; font-size: var(--fs-body); color: var(--txt2); line-height: 1.6; }
+.gl-dl dt a { color: inherit; text-decoration: none; }
+.gl-dl dt a:hover, .gl-dl dt a:focus-visible { text-decoration: underline; }
 .gl-empty { color: var(--txt3); font-size: var(--fs-body); padding: 24px 0; }
 .gl-cta {
   display: flex; align-items: center; justify-content: space-between; gap: 12px 16px; flex-wrap: wrap;
@@ -116,7 +118,7 @@ export default function LearnContent() {
 
   return (
     <div className="gl-wrap" ref={wrapRef}>
-      <style>{CSS}</style>
+      <style>{LEARN_CSS}</style>
 
       {/* The app's page-heading style (as on Trade Journal), one plain string: no accent word. */}
       <h1 style={{ fontSize: 'var(--fs-section)', fontWeight: 700, color: 'var(--txt)', margin: 0 }}>
@@ -153,7 +155,7 @@ export default function LearnContent() {
           <dl className="gl-dl">
             {cat.entries.map(entry => (
               <div key={entry.slug} style={{ display: 'contents' }}>
-                <dt id={entry.slug}>{entry.term}</dt>
+                <dt id={entry.slug}><Link href={`/learn/${entry.slug}`}>{entry.term}</Link></dt>
                 <dd>{entry.definition}</dd>
               </div>
             ))}
