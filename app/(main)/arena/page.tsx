@@ -18,6 +18,7 @@ import { detectPatternsStr, Candle } from '@/lib/patterns';
 import { getSessionName, plainSessionName } from '@/lib/session';
 import { useNews } from '@/components/NewsProvider';
 import { getAuthToken } from '@/lib/supabase';
+import { ARENA_HISTORY_NAME, ARENA_RESULTS_NAME, readAccountItem, readTabItem, writeAccountItem, writeTabItem } from '@/lib/accountStorage';
 import { useAuth } from '@/components/AuthProvider';
 import { useSettings } from '@/lib/settings';
 import { track } from '@/lib/analytics';
@@ -216,7 +217,7 @@ const SCANNER_CAT_KEY = 'lhq_arena_scanner_cat';
 interface CacheEntry { result: CombinedResult; priceAtAnalysis: number; mode: 'quick' | 'deep'; selectionAtAnalysis?: readonly string[]; paramsAtAnalysis?: string; locale?: string; strategyAtAnalysis?: string | null }
 const entryLocale = (e: CacheEntry | undefined | null): string => e?.locale ?? 'en';
 const PRICE_MOVE_PCT    = 0.5;             // re-analyze when price moves >0.5%
-const ARENA_RESULTS_KEY = 'arena-results-v2';
+const ARENA_RESULTS_KEY = ARENA_RESULTS_NAME;
 const CACHE_MAX_AGE_MS  = 4 * 60 * 60 * 1000; // 4 hours - older results are discarded
 
 /* LEGACY SIGNAL VOCABULARY (#260).
@@ -257,7 +258,7 @@ interface HistItem {
   session?: string;
 }
 
-const ARENA_HIST_KEY = 'arena-session-history-v1';
+const ARENA_HIST_KEY = ARENA_HISTORY_NAME;
 /* 142m: a tab running old code is refused before the read costs anything. The app reloads itself once to the new version and runs the read again.
    STALE_RERUN_KEY holds what to run; STALE_RELOADED_KEY says a reload just happened, so a second refusal inside two minutes shows the line instead of reloading in a loop. */
 const STALE_RERUN_KEY = 'lhq_arena_stale_rerun_v1';
@@ -1136,23 +1137,35 @@ function ArenaContent() {
   }, []);
 
 
-  /* ── Persist history in sessionStorage (survives nav away + back) ── */
+  /* ── Persist history in sessionStorage (survives nav away + back), under the account that made the reads ── */
+  const historyOwner = useRef<string | null>(null);
   useEffect(() => {
+    if (authLoading) return;
+    historyOwner.current = user?.id ?? null;
     try {
-      const saved = sessionStorage.getItem(ARENA_HIST_KEY);
+      const saved = readTabItem(ARENA_HIST_KEY, user?.id);
       // Rows stored before the #260 rename carry LONG/SHORT and would render as
       // FLAT-and-grey, turning a directional call the user made into "no view".
-      if (saved) setHistory((JSON.parse(saved) as HistItem[]).map(h => ({ ...h, signal: normalizeSignal(h.signal) })));
+      // Kept as { at, rows } so a day-old history is not brought back; a copy saved as a bare list (the tab-only version) is taken as it is.
+      const kept = saved ? JSON.parse(saved) as HistItem[] | { at: number; rows: HistItem[] } : null;
+      const rows = Array.isArray(kept) ? kept : kept && Date.now() - kept.at < 24 * 3_600_000 ? kept.rows : [];
+      setHistory(rows.map(h => ({ ...h, signal: normalizeSignal(h.signal) })));
     } catch { /* ignore */ }
-  }, []);
+  }, [user?.id, authLoading]);
   useEffect(() => {
-    try { sessionStorage.setItem(ARENA_HIST_KEY, JSON.stringify(history)); } catch { /* ignore */ }
-  }, [history]);
+    // An empty list is never written here: it is also what the page holds before the saved one is read. Clearing removes the copy itself.
+    if (!user?.id || historyOwner.current !== user.id || history.length === 0) return;
+    writeTabItem(ARENA_HIST_KEY, user.id, JSON.stringify({ at: Date.now(), rows: history }));
+  }, [history]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ── Persist results cache in localStorage - purge entries older than 4h on load ── */
+  const resultsOwner = useRef<string | null>(null);
   useEffect(() => {
+    if (authLoading) return;
+    resultsOwner.current = user?.id ?? null;
     try {
-      const saved = localStorage.getItem(ARENA_RESULTS_KEY);
+      const saved = user?.id ? readAccountItem(ARENA_RESULTS_KEY, user.id) : localStorage.getItem(ARENA_RESULTS_KEY);
+      if (!saved) setResultsCache({});
       if (saved) {
         const parsed = JSON.parse(saved) as Partial<Record<CoinId, CacheEntry>>;
         const now = Date.now();
@@ -1169,10 +1182,11 @@ function ArenaContent() {
         setResultsCache(fresh);
       }
     } catch { /* ignore */ }
-  }, []);
+  }, [user?.id, authLoading]);
   useEffect(() => {
-    try { localStorage.setItem(ARENA_RESULTS_KEY, JSON.stringify(resultsCache)); } catch { /* ignore */ }
-  }, [resultsCache]);
+    if (!user?.id || resultsOwner.current !== user.id) return;
+    writeAccountItem(ARENA_RESULTS_KEY, user.id, JSON.stringify(resultsCache));
+  }, [resultsCache]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ── Cross-exchange funding data ── */
   type FundingRow = { coin: string; binance: number|null; bybit: number|null };
@@ -2427,7 +2441,7 @@ function ArenaContent() {
               fontSize: 'var(--fs-caption)', cursor: 'pointer', flexShrink: 0, lineHeight: 1,
             }}
           >
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
+            <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
               <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
               <path d="M13.73 21a2 2 0 0 1-3.46 0" />
               {!notifEnabled && <line x1="2" y1="2" x2="22" y2="22" />}
@@ -2453,7 +2467,7 @@ function ArenaContent() {
           }}>
             {/* Search bar */}
             <div style={{ borderBottom: '0.5px solid var(--bdr)', padding: '0 12px', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <svg width="11" height="11" viewBox="0 0 12 12" fill="none" style={{ flexShrink: 0, opacity: 0.3 }}>
+              <svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12" fill="none" style={{ flexShrink: 0, opacity: 0.3 }}>
                 <circle cx="5" cy="5" r="3.5" stroke="currentColor" strokeWidth="1.3"/>
                 <line x1="8" y1="8" x2="11" y2="11" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round"/>
               </svg>
@@ -3178,7 +3192,7 @@ function ArenaContent() {
           style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 28, padding: 0, background: 'none', border: 'none', cursor: 'pointer', color: 'var(--txt2)', fontSize: 'var(--fs-caption)', fontFamily: 'inherit' }}
         >
           <span style={{ width: 28, height: 16, borderRadius: 8, position: 'relative', flexShrink: 0, background: antiChopEnabled ? 'var(--accent)' : 'var(--bdr2)', transition: 'background 0.2s' }}>
-            <span style={{ position: 'absolute', top: 2, left: antiChopEnabled ? 14 : 2, width: 12, height: 12, borderRadius: '50%', background: 'var(--on-accent)', transition: 'left 0.2s' }} />
+            <span style={{ position: 'absolute', top: 2, left: antiChopEnabled ? 14 : 2, width: 12, height: 12, borderRadius: '50%', background: 'var(--on-accent)' }} />
           </span>
           <span>{t('ARENA_ANTICHOP_LABEL')}</span>
         </button>
@@ -3417,7 +3431,7 @@ function ArenaContent() {
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
             <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 600, color: 'var(--txt-dim)' }}>{t('ARENA_SESSION_HISTORY_HEADER')}</div>
             <button
-              onClick={() => { setHistory([]); setDetailIdx(null); try { sessionStorage.removeItem(ARENA_HIST_KEY); } catch {} }}
+              onClick={() => { setHistory([]); setDetailIdx(null); writeTabItem(ARENA_HIST_KEY, user?.id, null); }}
               style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt-dim)', background: 'none', border: 'none', cursor: 'pointer', padding: '2px 6px' }}
             >{t('ARENA_SESSION_HISTORY_CLEAR_BUTTON')}</button>
           </div>
