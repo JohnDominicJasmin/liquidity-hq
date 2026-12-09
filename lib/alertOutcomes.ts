@@ -20,6 +20,8 @@ export interface FireForOutcome {
   dir: 'long' | 'short';
   label: string;
   price: number;
+  /* WHEN the fire happened, as an ISO time, for a fire found by replaying an earlier candle (hunt S2): stored as `fired_at` and used as the time its two-candle dedup is measured from. Absent = now, as before. */
+  firedAt?: string;
   /* How much agreement existed for this coin in the same scan - see the
      migration 20260801a comment for why this rather than the Arena Confluence
      Score (which the cron cannot compute: its Order Flow factor needs data that
@@ -84,7 +86,8 @@ export async function persistAlertFires(fires: FireForOutcome[]): Promise<FireLo
       const stratTf = isStrategyRuleKey(f.ruleKey) ? f.ruleKey.slice(f.ruleKey.lastIndexOf('_') + 1) : null;
       const windowMs = stratTf ? 2 * (STRAT_TF_MS[stratTf] ?? 3_600_000) : (OUTCOME_DEDUP_MS[f.ruleKey] ?? 0);
       if (windowMs > 0) {
-        const cutoff = new Date(Date.now() - windowMs).toISOString();
+        const at = f.firedAt ? Date.parse(f.firedAt) : NaN;
+        const cutoff = new Date((Number.isFinite(at) ? at : Date.now()) - windowMs).toISOString();
         const { data } = await admin
           .from(T.alert_fires)
           .select('id')
@@ -98,6 +101,7 @@ export async function persistAlertFires(fires: FireForOutcome[]): Promise<FireLo
     if (toInsert.length === 0) return tally;
     const rows = toInsert.map(f => ({
       rule_key: f.ruleKey, coin: f.coin, dir: f.dir, label: f.label, price_at_fire: f.price,
+      ...(f.firedAt && Number.isFinite(Date.parse(f.firedAt)) ? { fired_at: f.firedAt } : {}),
       agree_count: f.agreeCount ?? null,
       agree_net:   f.agreeNet   ?? null,
       metric_value:   f.metricValue   ?? null,
