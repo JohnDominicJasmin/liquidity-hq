@@ -1,5 +1,5 @@
 -- NOT YET APPLIED TO ANY DATABASE. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
--- Bounty PM-B3 (#1185): the terminal bars called the dashboard Overview (top) and Desk (bottom) and the scanner Scan, while the menu and the page say Dashboard and Scanner. One name each. Same keys, rows replaced in place. Text only.
+-- Bounty PM-B3 (#1185): the terminal bars called the dashboard Overview (top) and Desk (bottom) and the scanner Scan, while the menu and the page say Dashboard and Scanner. One name each, and Best Hours is Trading Sessions everywhere (PM-B17: the page was already titled that). Same keys, rows replaced in place. Text only.
 
 -- ===================== PROD =====================
 insert into lhq_labels (key, locale, value) values
@@ -17,7 +17,22 @@ insert into lhq_labels (key, locale, value) values
 ('TNAV_SCAN_LABEL','en','Scanner'),
 ('TNAV_SCAN_LABEL','ko','스캐너'),
 ('TNAV_SCAN_LABEL','ru','Сканер'),
-('TNAV_SCAN_LABEL','zh','扫描器')
+('TNAV_SCAN_LABEL','zh','扫描器'),
+('NAV_BEST_HOURS','ar','جلسات التداول'),
+('NAV_BEST_HOURS','en','Trading Sessions'),
+('NAV_BEST_HOURS','ko','거래 세션'),
+('NAV_BEST_HOURS','ru','Торговые сессии'),
+('NAV_BEST_HOURS','zh','交易时段'),
+('TNAV_HOURS_LABEL','ar','جلسات التداول'),
+('TNAV_HOURS_LABEL','en','Trading Sessions'),
+('TNAV_HOURS_LABEL','ko','거래 세션'),
+('TNAV_HOURS_LABEL','ru','Торговые сессии'),
+('TNAV_HOURS_LABEL','zh','交易时段'),
+('ABOUT_STEP3_BOLD','ar','تحقق من جلسات التداول'),
+('ABOUT_STEP3_BOLD','en','Check Trading Sessions'),
+('ABOUT_STEP3_BOLD','ko','거래 세션 확인하기'),
+('ABOUT_STEP3_BOLD','ru','Проверьте торговые сессии'),
+('ABOUT_STEP3_BOLD','zh','查看交易时段')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
 
 -- ===================== DEV =====================
@@ -36,5 +51,20 @@ insert into lhq_dev_labels (key, locale, value) values
 ('TNAV_SCAN_LABEL','en','Scanner'),
 ('TNAV_SCAN_LABEL','ko','스캐너'),
 ('TNAV_SCAN_LABEL','ru','Сканер'),
-('TNAV_SCAN_LABEL','zh','扫描器')
+('TNAV_SCAN_LABEL','zh','扫描器'),
+('NAV_BEST_HOURS','ar','جلسات التداول'),
+('NAV_BEST_HOURS','en','Trading Sessions'),
+('NAV_BEST_HOURS','ko','거래 세션'),
+('NAV_BEST_HOURS','ru','Торговые сессии'),
+('NAV_BEST_HOURS','zh','交易时段'),
+('TNAV_HOURS_LABEL','ar','جلسات التداول'),
+('TNAV_HOURS_LABEL','en','Trading Sessions'),
+('TNAV_HOURS_LABEL','ko','거래 세션'),
+('TNAV_HOURS_LABEL','ru','Торговые сессии'),
+('TNAV_HOURS_LABEL','zh','交易时段'),
+('ABOUT_STEP3_BOLD','ar','تحقق من جلسات التداول'),
+('ABOUT_STEP3_BOLD','en','Check Trading Sessions'),
+('ABOUT_STEP3_BOLD','ko','거래 세션 확인하기'),
+('ABOUT_STEP3_BOLD','ru','Проверьте торговые сессии'),
+('ABOUT_STEP3_BOLD','zh','查看交易时段')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
