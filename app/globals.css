@@ -4309,7 +4309,7 @@ html[data-sess="1"] .usage-meter-host { min-height: 55px; }
 body:has(.dlg-backdrop) .ob-checklist, body:has(.dlg-backdrop) .gchat-fab { visibility: hidden; pointer-events: none; }
 /* THE UNDO TOAST (components/UndoToast.tsx): above the floating stack on a phone (tab bar 56 + Ask AI 76 + 64 + a gap), low and centred beside it from 641px. Under a dialog, above the chips. */
 .undo-toast {
-  position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(172px + env(safe-area-inset-bottom, 0px)); z-index: 9996;
+  position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(128px + env(safe-area-inset-bottom, 0px)); z-index: 9996;
   display: flex; align-items: center; gap: 12px; box-sizing: border-box; max-width: calc(100% - 24px);
   padding: 4px 6px 4px 16px; background: var(--bg0); border: 0.5px solid var(--bdr); border-radius: 10px; color: var(--txt);
   box-shadow: 0 8px 30px rgba(0,0,0,0.35); font-size: var(--fs-label);
