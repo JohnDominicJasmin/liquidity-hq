@@ -1498,7 +1498,7 @@ export const LABEL_KEYS = [
   'TNAV_SECURITY_LABEL', 'TNAV_ACCESSIBILITY_LABEL',
 
   // /changelog (item 1)
-  'CHANGELOG_EYEBROW', 'CHANGELOG_PAGE_TITLE', 'CHANGELOG_SUBTITLE', 'CHANGELOG_FIRST_ENTRY_NOTE',
+  'CHANGELOG_EYEBROW', 'CHANGELOG_PAGE_TITLE', 'CHANGELOG_SUBTITLE', 'CHANGELOG_RELEASE_OF_DAY', 'CHANGELOG_ENGLISH_NOTE', 'CHANGELOG_FIRST_ENTRY_NOTE',
 
   /* /status (item 2). NO UPTIME FIGURE and no key for one: nothing has ever
      measured uptime here, so a percentage would be invented. These keys cover
