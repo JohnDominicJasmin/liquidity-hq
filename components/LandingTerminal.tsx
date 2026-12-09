@@ -83,7 +83,7 @@ function EmptyValue() { return <span style={{ color: 'var(--txt2)' }}>-</span>; 
    duplicated per-design. Kept local rather than importing from
    LandingContent.tsx (a component should not import another component's
    internals); if a third design needs it, that is when it moves to lib/. */
-const FEATURE_ROUTES = ['/arena', '/settings', '/briefing', '/news', '/dashboard', '/scanner'];
+const FEATURE_ROUTES = ['/arena', '/alerts', '/briefing', '/news', '/dashboard', '/scanner'];
 const FEATURE_ICONS: ReactNode[] = [
   <path key="a" d="M3 12h3l2-7 4 14 2-7h7" />,
   <path key="b" d="M12 4a5 5 0 0 0-5 5v3.2c0 .5-.2 1-.5 1.4L5 16h14l-1.5-2.4c-.3-.4-.5-.9-.5-1.4V9a5 5 0 0 0-5-5Zm-2.5 14a2.5 2.5 0 0 0 5 0" />,
@@ -262,6 +262,19 @@ function LiveReadPanel({ mobile, dict }: { mobile: boolean; dict: LandingDict })
       </div>
     </div>
   );
+}
+
+/* 142ee: the risk notices under the footer links. The AI notice is a legal string and stays as it is in every language; the other five come from the language's own dictionary when it has them. */
+const EN_NOTICES: { label: string; text: string }[] = [
+  { label: 'Educational Use', text: 'All content - signals, scores, alerts, and AI commentary - is for informational purposes only. Nothing constitutes a recommendation to buy, sell, or hold any asset.' },
+  { label: 'Trading Risk', text: 'Crypto trading involves substantial risk. Prices are volatile, leverage magnifies losses, and most active traders lose money. Only trade with money you can afford to lose.' },
+  { label: 'No Investment Advice', text: 'We are not a registered investment advisor, and we do not execute trades or hold customer funds. You are solely responsible for your own trading decisions. Consult a licensed professional before making any investment decision.' },
+  { label: 'Data Sources', text: 'Price, funding, and OI data sourced from Binance and Bybit. News from Finnhub, Fear & Greed from Alternative.me. We do not guarantee accuracy, completeness, or availability of third-party feeds.' },
+  { label: 'No Affiliation', text: 'LiquidityHQ is not affiliated with, endorsed by, or sponsored by any exchange or data provider referenced here. All trademarks belong to their respective owners.' },
+];
+function noticesFor(own: { label: string; text: string }[] | undefined, aiAnalysisBody: string): { label: string; text: string }[] {
+  const five = own && own.length === 5 ? own : EN_NOTICES;
+  return [five[0], five[1], five[2], { label: 'AI Analysis', text: aiAnalysisBody }, five[3], five[4]];
 }
 
 export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: Props) {
@@ -683,14 +696,7 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
           display: isDesktop ? 'grid' : 'flex', gridTemplateColumns: isDesktop ? 'repeat(3, 1fr)' : undefined,
           flexDirection: isDesktop ? undefined : 'column', gap: isDesktop ? '24px 40px' : 16, marginTop: 22,
         }}>
-          {[
-            { label: 'Educational Use', text: 'All content - signals, scores, alerts, and AI commentary - is for informational purposes only. Nothing constitutes a recommendation to buy, sell, or hold any asset.' },
-            { label: 'Trading Risk', text: 'Crypto trading involves substantial risk. Prices are volatile, leverage magnifies losses, and most active traders lose money. Only trade with money you can afford to lose.' },
-            { label: 'No Investment Advice', text: 'We are not a registered investment advisor, and we do not execute trades or hold customer funds. You are solely responsible for your own trading decisions. Consult a licensed professional before making any investment decision.' },
-            { label: 'AI Analysis', text: aiAnalysisBody },
-            { label: 'Data Sources', text: 'Price, funding, and OI data sourced from Binance and Bybit. News from Finnhub, Fear & Greed from Alternative.me. We do not guarantee accuracy, completeness, or availability of third-party feeds.' },
-            { label: 'No Affiliation', text: 'LiquidityHQ is not affiliated with, endorsed by, or sponsored by any exchange or data provider referenced here. All trademarks belong to their respective owners.' },
-          ].map(item => (
+          {noticesFor(dict.footer.notices, aiAnalysisBody).map(item => (
             <div key={item.label}>
               <div style={{ fontSize: isDesktop ? 10 : 9.5, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt2)' }}>{item.label}</div>
               <p style={{ fontSize: isDesktop ? 12.5 : 12, lineHeight: 1.6, color: 'var(--txt3)', marginTop: 7 }}>{item.text}</p>

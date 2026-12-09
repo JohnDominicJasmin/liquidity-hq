@@ -105,6 +105,8 @@ export interface LandingDict {
     fullDisclaimer: string;
     /* the "Risk disclosure" divider and the one acknowledgement sentence, with {disclaimer} {terms} {privacy} marking the three link slots (#1185); the disclosure bodies under it stay English on purpose (legal text) */
     riskTitle: string;
+    /** 142ee: the five risk notices in this language, in the order Educational use, Trading risk, No advice, Data sources, No affiliation. English pages and a language without it use the component's own English. */
+    notices?: { label: string; text: string }[];
     ack: string;
   };
 }
@@ -327,6 +329,13 @@ export const ko: LandingDict = {
     copyright: '© 2026 LiquidityHQ · 교육 목적의 콘텐츠이며 투자 자문이 아닙니다 ·',
     fullDisclaimer: '전체 면책조항 보기',
     riskTitle: '위험 고지',
+    notices: [
+      { label: '교육용', text: '신호, 점수, 알림, AI 해설을 포함한 모든 콘텐츠는 정보 제공 목적일 뿐입니다. 어떤 자산의 매수, 매도, 보유를 권유하는 내용이 아닙니다.' },
+      { label: '거래 위험', text: '암호화폐 거래에는 상당한 위험이 따릅니다. 가격 변동이 크고, 레버리지는 손실을 키우며, 대부분의 적극적 트레이더는 돈을 잃습니다. 잃어도 되는 자금으로만 거래하세요.' },
+      { label: '투자 자문 아님', text: '당사는 등록된 투자자문업자가 아니며, 거래를 실행하거나 고객 자금을 보관하지 않습니다. 거래 결정에 대한 책임은 전적으로 본인에게 있습니다. 투자 결정을 내리기 전에 자격을 갖춘 전문가와 상담하세요.' },
+      { label: '데이터 출처', text: '가격, 펀딩, 미결제약정 데이터는 Binance와 Bybit에서, 뉴스는 Finnhub에서, 공포·탐욕 지수는 Alternative.me에서 가져옵니다. 제3자 피드의 정확성, 완전성, 가용성은 보장하지 않습니다.' },
+      { label: '제휴 관계 없음', text: 'LiquidityHQ는 여기에 언급된 어떤 거래소나 데이터 제공업체와도 제휴, 보증, 후원 관계가 없습니다. 모든 상표는 각 소유자에게 있습니다.' },
+    ],
     ack: 'LiquidityHQ를 이용하면 {disclaimer}, {terms} 및 {privacy}의 내용을 이해하고 동의하는 것으로 간주됩니다.',
   },
 };
@@ -433,6 +442,13 @@ export const zh: LandingDict = {
     copyright: '© 2026 LiquidityHQ · 仅供教育用途,非投资建议 ·',
     fullDisclaimer: '查看完整免责声明',
     riskTitle: '风险披露',
+    notices: [
+      { label: '教育用途', text: '所有内容（包括信号、评分、提醒和 AI 评论）仅供参考，不构成买入、卖出或持有任何资产的建议。' },
+      { label: '交易风险', text: '加密货币交易风险很大。价格波动剧烈，杠杆会放大亏损，大多数活跃交易者都会亏钱。请只用您亏得起的资金交易。' },
+      { label: '非投资建议', text: '我们不是注册投资顾问，不执行交易，也不托管客户资金。您须自行对交易决策负责。做出任何投资决定前，请咨询持牌专业人士。' },
+      { label: '数据来源', text: '价格、资金费率和未平仓合约数据来自 Binance 和 Bybit，新闻来自 Finnhub，恐惧与贪婪指数来自 Alternative.me。我们不保证第三方数据的准确性、完整性或可用性。' },
+      { label: '无关联', text: 'LiquidityHQ 与此处提到的任何交易所或数据提供商均无关联，也未获其认可或赞助。所有商标归各自所有者所有。' },
+    ],
     ack: '使用 LiquidityHQ 即表示您已理解并同意我们的{disclaimer}、{terms}和{privacy}。',
   },
 };
@@ -677,6 +693,13 @@ export const ru: LandingDict = {
     copyright: '© 2026 LiquidityHQ · Только образовательный контент, не финансовая рекомендация ·',
     fullDisclaimer: 'Полный отказ от ответственности',
     riskTitle: 'Раскрытие рисков',
+    notices: [
+      { label: 'Образовательная цель', text: 'Весь контент - сигналы, оценки, оповещения и AI-комментарии - носит только информационный характер. Ничто не является рекомендацией покупать, продавать или удерживать какой-либо актив.' },
+      { label: 'Риск торговли', text: 'Торговля криптовалютой связана со значительным риском. Цены волатильны, плечо увеличивает убытки, а большинство активных трейдеров теряют деньги. Торгуйте только теми средствами, которые можете позволить себе потерять.' },
+      { label: 'Не инвестиционный совет', text: 'Мы не являемся зарегистрированным инвестиционным советником, не совершаем сделки и не храним средства клиентов. Вы несёте полную ответственность за свои торговые решения. Перед любым инвестиционным решением проконсультируйтесь с лицензированным специалистом.' },
+      { label: 'Источники данных', text: 'Данные о ценах, фандинге и открытом интересе берутся с Binance и Bybit, новости - из Finnhub, индекс страха и жадности - из Alternative.me. Мы не гарантируем точность, полноту и доступность сторонних источников.' },
+      { label: 'Нет связи с биржами', text: 'LiquidityHQ не связан с упомянутыми здесь биржами и поставщиками данных, не одобрен и не спонсируется ими. Все товарные знаки принадлежат их владельцам.' },
+    ],
     ack: 'Используя LiquidityHQ, вы подтверждаете, что понимаете и принимаете наши {disclaimer}, {terms} и {privacy}.',
   },
 };
