@@ -1779,7 +1779,7 @@ function ArenaContent() {
     // while one call was already in flight started a second paid AI call.
     // Guarding here, not just on a button's `disabled` prop, protects every
     // caller of readMarket, not only the ones a reviewer remembers to check.
-    if (readInFlightRef.current) return;
+    if (readInFlightRef.current) { console.info('[arena] read skipped: another read is in flight'); return; }
     readInFlightRef.current = true;
     const binanceSym = BINANCE_SYMS[selectedCoin] as string | undefined;
       /* BYBIT FROM THE UNIVERSE, BINANCE LEFT ON THE EDITORIAL MAP, and the asymmetry is the point
@@ -1835,6 +1835,7 @@ function ArenaContent() {
           : 0;
         if (ageSecs < getCacheTTL() / 1000 && pricePct < PRICE_MOVE_PCT && entry.result.tf === readTf) {
           readInFlightRef.current = false;
+          console.info('[arena] read served from the cached one (fresh, price within 0.5%)');
           return; // serve cache silently - no banner, no state change
         }
       }
@@ -1953,6 +1954,7 @@ function ArenaContent() {
          from. The indicator selection goes as identifiers; the sentences that tell the model to weigh them
          are instructions and live on the server with the rest of the prompt. */
       /* The picked strategy goes as its id only; the server computes its call from its own candles (owner order 2026-11-19). */
+      console.info(`[arena] read: asking /api/grok (${mode})`);
       const { result: res, usage } = await callGrokViaProxy(ctx, chartData, mode, selection, locale, strategy);
       if (usage) setGrokUsage(usage);
       track.arenaAnalysis(mode, selectedCoin);
@@ -1974,6 +1976,7 @@ function ArenaContent() {
          timeframe. A locked feature, not a failure: a labelled line plus an Upgrade link
          (PM-approved copy), instead of the raw code. /api/grok sends PRO_REQUIRED for fast
          timeframes only, which is why the line names them. */
+      console.info('[arena] read ended with', (e as { code?: string }).code ?? (e instanceof Error ? e.message.slice(0, 80) : 'error'));
       if ((e as { code?: string }).code === 'PRO_REQUIRED') {
         setReadError(t('ARENA_READ_FAST_TF_PRO_REQUIRED'));
         setReadProLocked(true);
