@@ -72,6 +72,8 @@ export interface LandingDict {
        included/excluded flag now come from lib/planFeatures.ts so this surface
        and /upgrade can't drift. Numeric rows are templates ({quick}/{deep}/
        {chat}), interpolated at render with the real caps from lib/limits. */
+    /* the per-month unit after a price ("/mo") */
+    perMonth: string;
     free: { name: string; sub: string; features: Record<string, string>; cta: string };
     pro: { badge: string; name: string; sub: string; features: Record<string, string>; cta: string };
   };
@@ -90,6 +92,8 @@ export interface LandingDict {
     oi1h: { spikeUp: string; spikeDown: string; stable: string; rising: string; unwinding: string; newLongs: string; newShorts: string; shortCover: string; longExits: string };
   };
   finalCta: { h2: string; sub: string; cta: string };
+  /* the screen-reader line of the session-loading screen */
+  loadingSession: string;
   footer: {
     brandDesc: string;
     columns: { product: string; analysis: string; tools: string; account: string };
@@ -110,6 +114,7 @@ export interface LandingDict {
 }
 
 export const en: LandingDict = {
+  loadingSession: "Loading your session…",
   ticker: { loading: 'Loading', unavailable: 'Unavailable', failedNote: 'The exchange did not answer. Retrying.', noneNote: 'No price for this instrument from our sources.', region: 'Live prices' },
   liveRead: {
     start: 'Start', title: 'Live read', conf: 'Conf',
@@ -163,6 +168,7 @@ export const en: LandingDict = {
   // keyed by the shared row id and holds ONLY the localized text. `name`/`sub`/
   // `cta` stay local (landing-specific copy, not entitlement facts).
   pricing: {
+    perMonth: "/mo",
     label: 'Pricing',
     h2: 'Start free. Upgrade when ready.',
     free: {
@@ -226,6 +232,7 @@ export const en: LandingDict = {
 };
 
 export const ko: LandingDict = {
+  loadingSession: "세션을 불러오는 중…",
   ticker: { loading: '불러오는 중', unavailable: '이용 불가', failedNote: '거래소가 응답하지 않았습니다. 다시 시도하는 중입니다.', noneNote: '저희 데이터 소스에는 이 상품의 가격이 없습니다.', region: '실시간 가격' },
   liveRead: {
     start: '시작', title: '실시간 분석', conf: '신뢰도',
@@ -273,6 +280,7 @@ export const ko: LandingDict = {
     ],
   },
   pricing: {
+    perMonth: "/월",
     label: '요금제',
     h2: '무료로 시작하고, 준비되면 업그레이드하세요.',
     free: {
@@ -332,6 +340,7 @@ export const ko: LandingDict = {
 };
 
 export const zh: LandingDict = {
+  loadingSession: "正在加载您的会话…",
   ticker: { loading: '加载中', unavailable: '不可用', failedNote: '交易所未响应，正在重试。', noneNote: '我们的数据源没有该品种的价格。', region: '实时价格' },
   liveRead: {
     start: '开始', title: '实时解读', conf: '置信度',
@@ -379,6 +388,7 @@ export const zh: LandingDict = {
     ],
   },
   pricing: {
+    perMonth: "/月",
     label: '定价',
     h2: '免费开始,准备好后再升级。',
     free: {
@@ -438,6 +448,7 @@ export const zh: LandingDict = {
 };
 
 export const ar: LandingDict = {
+  loadingSession: "جارٍ تحميل جلستك…",
   ticker: { loading: 'جارٍ التحميل', unavailable: 'غير متاح', failedNote: 'لم تستجب البورصة. نعيد المحاولة.', noneNote: 'لا يتوفر سعر لهذه الأداة من مصادرنا.', region: 'الأسعار المباشرة' },
   liveRead: {
     start: 'ابدأ', title: 'القراءة المباشرة', conf: 'الثقة',
@@ -485,6 +496,7 @@ export const ar: LandingDict = {
     ],
   },
   pricing: {
+    perMonth: "/شهر",
     label: 'الأسعار',
     h2: 'ابدأ مجانًا. قم بالترقية عندما تكون جاهزًا.',
     free: {
@@ -576,6 +588,7 @@ export const ar: LandingDict = {
  * Latin left as-is where Russian traders use it that way and the Korean dictionary does the same:
  * LiquidityHQ, AI, Telegram, Binance, Bybit, BTC, DXY, S&P 500, ETF, GEX, CVD, RSI, EMA, FR, L/S. */
 export const ru: LandingDict = {
+  loadingSession: "Загрузка сессии…",
   ticker: { loading: 'Загрузка', unavailable: 'Недоступно', failedNote: 'Биржа не ответила. Повторяем попытку.', noneNote: 'В наших источниках нет цены для этого инструмента.', region: 'Цены в реальном времени' },
   liveRead: {
     start: 'Старт', title: 'Живой обзор', conf: 'Увер.',
@@ -623,6 +636,7 @@ export const ru: LandingDict = {
     ],
   },
   pricing: {
+    perMonth: "/мес",
     label: 'Тарифы',
     h2: 'Начните бесплатно. Перейдите на Pro, когда будете готовы.',
     free: {
