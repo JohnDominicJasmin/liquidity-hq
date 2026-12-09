@@ -583,6 +583,8 @@
   "ONBOARDING_FLOW_BACK": "← Back",
   "ONBOARDING_FLOW_SAVING": "Setting up…",
   "ONBOARDING_FLOW_SAVE_FAILED": "Couldn't save your answers. Check your connection and try again.",
+  "ONBOARDING_FLOW_FINISH_FAILED": "Your answers are saved, but setup did not finish. Try again.",
+  "ONBOARDING_FLOW_STILL_SAVING": "Still saving. Your answers are kept.",
   "ONBOARDING_FLOW_LAUNCH_DASHBOARD2": "Launch Dashboard",
   "ONBOARDING_FLOW_CONTINUE2": "Continue",
   "ONBOARDING_FLOW_SKIP_QUESTION2": "Skip this question",
