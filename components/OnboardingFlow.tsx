@@ -247,6 +247,7 @@ export default function OnboardingFlow({ onStartTour }: Props) {
   /* Which part did not save: the answers (settings), or the mark that setup is finished. The answers are kept once they are saved, so a retry sends only what is missing. */
   const [saveError,   setSaveError]  = useState<false | 'answers' | 'profile'>(false);
   const answersSavedRef = useRef(false);
+  const [stillSaving, setStillSaving] = useState(false);
   const [displayName, setDisplayName]= useState('');
   const [country,     setCountry]    = useState('');
   const [acct,        setAcct]       = useState<Acct | null>(null);
@@ -348,9 +349,9 @@ export default function OnboardingFlow({ onStartTour }: Props) {
     return true; // step 4 (source) is always optional
   }
 
-  /* A SAVE IS RETRIED FOR UP TO ABOUT 20 SECONDS (QA new-user recording, 2026-12-09: the last step failed on a fresh account). A cold or busy server answers late for a few seconds; three quick tries
-     inside one second of each other gave up before it woke. The wait between rounds grows from 1.5 s to 6 s, and each round is itself the provider's own three tries. */
-  async function withRetry(run: () => Promise<boolean>, budgetMs = 20_000): Promise<boolean> {
+  /* A SAVE IS RETRIED FOR UP TO ABOUT 45 SECONDS (QA new-user recording, 2026-12-09: the last step failed on a fresh account). A cold or busy server answers late for a few seconds; three quick tries
+     inside one second of each other gave up before it woke. QA measured the staging cold start at 28 s, so the budget is 45 s, and the page says "Still saving" after 5 s so the wait is not silent (PM, 2026-12-09). The wait between rounds grows from 1.5 s to 6 s, and each round is itself the provider's own three tries. */
+  async function withRetry(run: () => Promise<boolean>, budgetMs = 45_000): Promise<boolean> {
     const start = Date.now();
     let wait = 1500;
     for (;;) {
@@ -365,6 +366,8 @@ export default function OnboardingFlow({ onStartTour }: Props) {
     if (saving) return;
     setSaving(true);
     setSaveError(false);
+    setStillSaving(false);
+    const slowTimer = setTimeout(() => setStillSaving(true), 5_000);
     const beginner = exp === 'lt6m' || exp === '6to12m' || tradeStyle === 'learning';
     const tfMap: Record<TradeStyle, '1m' | '5m' | '15m' | '30m' | '1h' | '4h' | '1d'> = {
       scalp: '5m', swing: '4h', both: '15m', learning: '15m',
@@ -393,6 +396,7 @@ export default function OnboardingFlow({ onStartTour }: Props) {
       if (!saved) {
         console.error('[onboarding] settings save failed, profile not marked complete');
         setSaveError('answers');
+        clearTimeout(slowTimer); setStillSaving(false);
         setSaving(false);
         return;
       }
@@ -415,10 +419,12 @@ export default function OnboardingFlow({ onStartTour }: Props) {
       });
       if (!marked) {
         setSaveError('profile');
+        clearTimeout(slowTimer); setStillSaving(false);
         setSaving(false);
         return;
       }
     }
+    clearTimeout(slowTimer);
     markDone('profileComplete');
     onStartTour();
   }
@@ -573,6 +579,13 @@ export default function OnboardingFlow({ onStartTour }: Props) {
               {saving ? t('ONBOARDING_FLOW_SAVING') : isLast ? t('ONBOARDING_FLOW_LAUNCH_DASHBOARD') : t('ONBOARDING_FLOW_CONTINUE')}
             </button>
           </div>
+
+          {/* A slow server (a cold start can take about 30 s): a calm line instead of a silent wait; the answers stay in the page. */}
+          {saving && stillSaving && (
+            <div role="status" style={{ marginTop: 'var(--space-3)', fontSize: 'var(--fs-caption)', color: 'var(--txt3)', textAlign: 'center' }}>
+              {t('ONBOARDING_FLOW_STILL_SAVING')}
+            </div>
+          )}
 
           {saveError && (
             <div ref={alertRef} tabIndex={-1} role="alert" style={{ marginTop: 'var(--space-3)', fontSize: 'var(--fs-caption)', color: 'var(--red)', textAlign: 'center' }}>
