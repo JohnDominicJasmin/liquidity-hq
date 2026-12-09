@@ -180,7 +180,8 @@ function CoinBuzzBar({ mentions }: { mentions: { symbol: string; total: number; 
         const pctBear = m.total > 0 ? m.bearish / m.total : 0;
         const sentiment = pctBull >= 0.55 ? 'bull' : pctBear >= 0.55 ? 'bear' : 'mix';
         const col = sentiment === 'bull' ? 'var(--green-2)' : sentiment === 'bear' ? 'var(--red)' : 'var(--txt-dim)';
-        const arrow = sentiment === 'bull' ? ' ↗' : sentiment === 'bear' ? ' ↘' : '';
+        /* Kept: the arrow is the only mark of bullish or bearish besides colour (colour is never the only signal). */
+        const arrow = sentiment === 'bull' ? '↗' : sentiment === 'bear' ? '↘' : '';
         return (
           <span key={m.symbol} style={{
             display: 'inline-flex', alignItems: 'center', gap: 3,
@@ -207,8 +208,10 @@ function CoinBuzzBar({ mentions }: { mentions: { symbol: string; total: number; 
                 declaration, and the symbol beside it already proves that
                 colour is legible on this chip - it is the same measurement.
                 fontWeight 400 against the symbol's 700 still separates them. */}
-            <span style={{ fontWeight: 400, fontSize: '0.625rem' }}>·</span>
-            <span style={{ fontWeight: 500, fontSize: 'var(--fs-caption)' }}>{m.total}{arrow}</span>
+            <span style={{ fontWeight: 500, fontSize: 'var(--fs-caption)' }}>{m.total}</span>
+            {arrow && <span aria-hidden="true" style={{ fontSize: 'var(--fs-caption)', marginLeft: 2 }}>{arrow}</span>}
+            {/* Said to a screen reader in words (no look change): the arrow and the colour are only for the eye. */}
+            {sentiment !== 'mix' && <span className="sr-only">, {t(sentiment === 'bull' ? 'MARKET_READ_DIR_BULL' : 'MARKET_READ_DIR_BEAR')}</span>}
           </span>
         );
       })}
@@ -663,7 +666,7 @@ export default function NewsPage() {
                 <div className="ncard-grid-body">
                   <div className="ncard-grid-top">
                     <span className="ncard-type-badge" style={{ color: col }}>
-                      {t('NEWS_WHALE_BADGE', { arrow: isBuy ? '↑' : '↓', symbol: w.symbol, side: isBuy ? t('NEWS_WHALE_SIDE_BUY') : t('NEWS_WHALE_SIDE_SELL') })}
+                      {t('NEWS_WHALE_BADGE', { arrow: '', symbol: w.symbol, side: sentenceCase(isBuy ? t('NEWS_WHALE_SIDE_BUY') : t('NEWS_WHALE_SIDE_SELL')) }).trim()}
                     </span>
                     <span className="ncard-meta">{timeAgo(w.ts, t)}</span>
                   </div>
@@ -818,12 +821,12 @@ export default function NewsPage() {
                   <span style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: g.isToday ? 'var(--amber)' : 'var(--txt)' }}>
                     {g.isToday ? t('NEWS_EVENTS_TODAY_PREFIX', { date: g.dateLabel }) : g.dateLabel}
                   </span>
-                  {g.isToday && <span style={{ fontSize: 'var(--fs-caption)', padding: '1px 6px', borderRadius: 8, background: 'rgba(251,191,36,0.12)', color: 'var(--amber)', fontWeight: 600 }}>{t('NEWS_EVENTS_LIVE_BADGE')}</span>}
+                  {g.isToday && <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--amber)', fontWeight: 600 }}>{sentenceCase(t('NEWS_EVENTS_LIVE_BADGE'))}</span>}
                 </div>
                 <div style={{ overflowX: 'auto' }}>
                 {/* Column headers */}
                 <div className="ne-row" style={{ padding: '4px 8px', fontSize: 'var(--fs-caption)', color: 'var(--txt3)', fontWeight: 600 }}>
-                  <span>{t('NEWS_EVENTS_COL_TIME')}</span><span>{t('NEWS_EVENTS_COL_EVENT')}</span><span className="ne-prev" style={{ textAlign: 'right' }}>{t('NEWS_EVENTS_COL_PREV')}</span><span style={{ textAlign: 'right' }}>{t('NEWS_EVENTS_COL_EST')}</span><span style={{ textAlign: 'right' }}>{t('NEWS_EVENTS_COL_ACTUAL')}</span><span className="ne-imp" style={{ textAlign: 'center' }}>{t('NEWS_EVENTS_COL_IMPACT')}</span>
+                  <span>{sentenceCase(t('NEWS_EVENTS_COL_TIME'))}</span><span>{sentenceCase(t('NEWS_EVENTS_COL_EVENT'))}</span><span className="ne-prev" style={{ textAlign: 'right' }}>{sentenceCase(t('NEWS_EVENTS_COL_PREV'))}</span><span style={{ textAlign: 'right' }}>{sentenceCase(t('NEWS_EVENTS_COL_EST'))}</span><span style={{ textAlign: 'right' }}>{sentenceCase(t('NEWS_EVENTS_COL_ACTUAL'))}</span><span className="ne-imp" style={{ textAlign: 'center' }}>{sentenceCase(t('NEWS_EVENTS_COL_IMPACT'))}</span>
                 </div>
                 {/* Rows */}
                 {g.events.map((e, ei) => {
