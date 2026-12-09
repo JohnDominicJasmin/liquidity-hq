@@ -37,7 +37,12 @@ insert into lhq_labels (key, locale, value) values
 ('SWITCH_YEARLY_BODY_NO_DATE','en','You pay {price} now. Your monthly plan stops renewing. Your yearly plan starts when this month ends.'),
 ('SWITCH_YEARLY_BODY_NO_DATE','ko','지금 {price}를 결제합니다. 월간 플랜은 더 이상 갱신되지 않습니다. 이번 달이 끝나면 연간 플랜이 시작됩니다.'),
 ('SWITCH_YEARLY_BODY_NO_DATE','ru','Вы платите {price} сейчас. Месячный план перестанет продлеваться. Годовой план начнётся, когда закончится этот месяц.'),
-('SWITCH_YEARLY_BODY_NO_DATE','zh','您现在支付 {price}。您的月度方案将停止续订。年度方案将在本月结束时开始。')
+('SWITCH_YEARLY_BODY_NO_DATE','zh','您现在支付 {price}。您的月度方案将停止续订。年度方案将在本月结束时开始。'),
+('SWITCH_YEARLY_EMBED_FAILED','ar','تعذّر تحميل صفحة الدفع. حاول مرة أخرى أو ادفع على Whop.'),
+('SWITCH_YEARLY_EMBED_FAILED','en','Checkout couldn''t load. Try again, or pay on Whop.'),
+('SWITCH_YEARLY_EMBED_FAILED','ko','결제창을 불러오지 못했습니다. 다시 시도하거나 Whop에서 결제하세요.'),
+('SWITCH_YEARLY_EMBED_FAILED','ru','Не удалось загрузить оплату. Повторите попытку или оплатите на Whop.'),
+('SWITCH_YEARLY_EMBED_FAILED','zh','无法加载结账页面。请重试，或在 Whop 上付款。')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
 
 -- ===================== DEV =====================
@@ -76,5 +81,10 @@ insert into lhq_dev_labels (key, locale, value) values
 ('SWITCH_YEARLY_BODY_NO_DATE','en','You pay {price} now. Your monthly plan stops renewing. Your yearly plan starts when this month ends.'),
 ('SWITCH_YEARLY_BODY_NO_DATE','ko','지금 {price}를 결제합니다. 월간 플랜은 더 이상 갱신되지 않습니다. 이번 달이 끝나면 연간 플랜이 시작됩니다.'),
 ('SWITCH_YEARLY_BODY_NO_DATE','ru','Вы платите {price} сейчас. Месячный план перестанет продлеваться. Годовой план начнётся, когда закончится этот месяц.'),
-('SWITCH_YEARLY_BODY_NO_DATE','zh','您现在支付 {price}。您的月度方案将停止续订。年度方案将在本月结束时开始。')
+('SWITCH_YEARLY_BODY_NO_DATE','zh','您现在支付 {price}。您的月度方案将停止续订。年度方案将在本月结束时开始。'),
+('SWITCH_YEARLY_EMBED_FAILED','ar','تعذّر تحميل صفحة الدفع. حاول مرة أخرى أو ادفع على Whop.'),
+('SWITCH_YEARLY_EMBED_FAILED','en','Checkout couldn''t load. Try again, or pay on Whop.'),
+('SWITCH_YEARLY_EMBED_FAILED','ko','결제창을 불러오지 못했습니다. 다시 시도하거나 Whop에서 결제하세요.'),
+('SWITCH_YEARLY_EMBED_FAILED','ru','Не удалось загрузить оплату. Повторите попытку или оплатите на Whop.'),
+('SWITCH_YEARLY_EMBED_FAILED','zh','无法加载结账页面。请重试，或在 Whop 上付款。')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();

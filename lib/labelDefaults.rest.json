@@ -2730,6 +2730,7 @@
   "SWITCH_YEARLY_BODY_NO_DATE": "You pay {price} now. Your monthly plan stops renewing. Your yearly plan starts when this month ends.",
   "SWITCH_YEARLY_CONTINUE": "Continue to payment",
   "SWITCH_YEARLY_KEEP": "Keep monthly",
+  "SWITCH_YEARLY_EMBED_FAILED": "Checkout couldn't load. Try again, or pay on Whop.",
   "SWITCH_YEARLY_PAID": "Payment received. Your yearly plan is being set up.",
   "SETTINGS_SUB_DIALOG_TITLE": "Cancel your subscription?",
   "SETTINGS_SUB_DIALOG_BODY": "Pro stays on until {date}. After that you move to Free and won't be charged again.",

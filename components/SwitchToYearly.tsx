@@ -41,11 +41,11 @@ export default function SwitchToYearly({ untilDate }: { untilDate: string | null
           date ? t('SWITCH_YEARLY_BODY', { price, date }) : t('SWITCH_YEARLY_BODY_NO_DATE', { price })
         ) : embedFailed ? (
           <>
-            {t('UPGRADE_WHOP_EMBED_FALLBACK')}{' '}
-            {/* Each way on is a full-width 48px row, like the buttons of step 1, so none is a small target on a phone. */}
+            <p className="st-desc" style={{ margin: 0 }}>{t('SWITCH_YEARLY_EMBED_FAILED')}</p>
+            {/* Try again is the filled primary, Keep monthly the outline one, Open Whop a plain text link: full-width 48px rows like step 1. */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 12 }}>
-              <button type="button" className="st-save-btn" style={{ minHeight: 48, width: '100%' }} onClick={retry}>{t('COMMON_TRY_AGAIN')}</button>
-              <button type="button" className="st-save-btn" style={{ minHeight: 48, width: '100%' }} onClick={close}>{t('SWITCH_YEARLY_KEEP')}</button>
+              <button type="button" className="dlg-btn dlg-btn-primary" style={{ minHeight: 48, width: '100%' }} onClick={retry}>{t('COMMON_TRY_AGAIN')}</button>
+              <button type="button" className="dlg-btn dlg-btn-safe" style={{ minHeight: 48, width: '100%' }} onClick={close}>{t('SWITCH_YEARLY_KEEP')}</button>
               {hosted && <a href={hosted} target="_blank" rel="noopener noreferrer" className="lt-inline-hit" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 48, width: '100%', boxSizing: 'border-box' }}>{t('SETTINGS_SUB_OPEN_WHOP')}</a>}
             </div>
           </>
