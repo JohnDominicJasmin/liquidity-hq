@@ -58,7 +58,7 @@ export default function About() {
           4. <Link href="/arena" style={STEP_LINK}>{t('ABOUT_STEP4_BOLD')}</Link> - {t('ABOUT_STEP4_TEXT')}<br />
           5. <Link href="/calc" style={STEP_LINK}>{t('ABOUT_STEP5_BOLD')}</Link> - {t('ABOUT_STEP5_TEXT')}
           {/* Step 6 points at Signal Accuracy, which is hidden while SHOW_PERFORMANCE_STATS is off (owner, 2026-10-16, #1574). */}
-          {SHOW_PERFORMANCE_STATS && <><br />6. <Link href="/journal" style={STEP_LINK}>{t('ABOUT_STEP6_BOLD')}</Link> {t('ABOUT_STEP6_TEXT')}</>}
+          {SHOW_PERFORMANCE_STATS && <><br />6. <Link href="/journal" style={STEP_LINK}>{t('ABOUT_STEP6_BOLD')}</Link> - {t('ABOUT_STEP6_TEXT')}</>}
         </div>
       </div>
 
