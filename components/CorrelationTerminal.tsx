@@ -3,6 +3,7 @@ import { Fragment, useState, useEffect, useRef } from 'react';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import MacroStrip from '@/components/MacroStrip';
 import LoadingState from '@/components/LoadingState';
+import LoadFailedNotice from '@/components/LoadFailedNotice';
 import Tip from '@/components/Tip';
 import { COINS, BINANCE_SYMS, BYBIT_SYMS, COIN_LABELS, type CoinId } from '@/lib/marketStore';
 import { binanceKlineSource } from '@/lib/coins';
@@ -237,7 +238,8 @@ export default function CorrelationTerminal() {
 
       {loading && <LoadingState message={t('CORRELATION_LOADING_MESSAGE')} />}
 
-      {/* EVERY READ FAILED: nothing is drawn (no "couldn't load" sentence, no grid of blanks); the retry above brings it back by itself. */}
+      {/* EVERY READ FAILED: the panels stay out (no grid of blanks) and, because that would leave the whole page empty, one plain line and Try again take their place (#2875 item 10; 142gg). The retry above also runs by itself. */}
+      {allFailed && <LoadFailedNotice message={t('CORRELATION_LOAD_FAILED')} onRetry={() => { retryRef.current = true; setRetryTick(n => n + 1); }} />}
       {!allFailed && (
         <>
           {/* Alt season signal: only with a reading, or while one is still coming. Never "Loading…" for ever when BTC's candles failed (failure-text audit A23). */}
