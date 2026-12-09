@@ -3125,7 +3125,7 @@
   "FAQ_Q_FREE_TRIAL_Q": "Is there a free trial?",
   "FAQ_Q_FREE_TRIAL_A": "Yes. Every new account gets 14 days of Pro features automatically, no card required: the faster timeframes, the Confluence Score, on-chain and macro data, Telegram alerts, price alerts and the one-shot AI tools. Quick and Deep reads, chat and briefings have the same daily limits as the Free plan. You're moved to the Free plan when the trial ends unless you upgrade.",
   "FAQ_Q_CANCEL_PLAN_Q": "How do I cancel my plan?",
-  "FAQ_Q_CANCEL_PLAN_A": "In Settings, open your subscription and choose Cancel. You keep Pro until the end of the period you already paid for - no partial refunds, nothing else to do.",
+  "FAQ_Q_CANCEL_PLAN_A": "Cancel from the Subscription section of Settings. You keep Pro until the end of the period you already paid for - no partial refunds, nothing else to do.",
   "FAQ_Q_BUYSELL_SIGNAL_Q": "What does a BUY or SELL signal mean?",
   "FAQ_Q_BUYSELL_SIGNAL_A": "It's the EMA ribbon strategy: a 9/20 EMA cross arms a direction, then the first candle that closes past the 50 EMA confirms it and prints the marker, with an entry, stop, and target shown. The same rule runs on the chart and in every alert. Extra indicators you add to the chart (RSI, MACD, etc.) are for your own reading and don't change what triggers an alert.",
   "FAQ_Q_CONFLUENCE_SCORE_Q": "What is the Confluence Score?",
