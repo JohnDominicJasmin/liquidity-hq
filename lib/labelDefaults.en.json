@@ -3303,7 +3303,7 @@
   "REFUND_SECTION_CHARGEBACKS_TITLE": "Chargebacks",
   "REFUND_SECTION_CHARGEBACKS_BODY": "If you have a billing concern, please contact us before filing a chargeback with your bank or card provider - most issues are resolved faster that way. Unwarranted chargebacks may result in your account being suspended.",
   "REFUND_SECTION_CONTACT_TITLE": "How to Reach Us",
-  "REFUND_SECTION_CONTACT_BODY": "For billing questions, cancellations, or a suspected billing error, contact support through the email on your purchase receipt. We aim to respond within 2 business days.",
+  "REFUND_SECTION_CONTACT_BODY": "You can cancel your subscription yourself in Settings. For billing questions or a suspected billing error, email support@liquidity-hq.com. We aim to respond within 2 business days.",
   "REFUND_FOOTER_ACKNOWLEDGEMENT": "By using LiquidityHQ, you acknowledge that you have read, understood, and agree to this Refund Policy.",
   "REFUND_FOOTER_COPYRIGHT": "© {year} LiquidityHQ. All rights reserved.",
   "AUTH_GATE_BANNED_DESC": "Your account is suspended. If this is a mistake, contact support@liquidity-hq.com.",
