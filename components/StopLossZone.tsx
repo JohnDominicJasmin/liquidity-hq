@@ -45,6 +45,7 @@ export function scoreBias(
   // Negative funding = crowded shorts = bullish tilt.
   if (d.fundingRate != null) {
     const fr = d.fundingRate * 100;
+    // SCORING-ENGINE CUT-OFF (PM 2026-12-10): this detects an extreme for this model's score, a different job from the display bands the screens share (lib/fundingBands.ts); deliberately not moved to them.
     if (fr >= 0.04) bear++;
     else if (fr <= -0.02) bull++;
   }
