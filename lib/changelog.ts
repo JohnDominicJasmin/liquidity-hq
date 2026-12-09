@@ -150,13 +150,13 @@ export interface ChangelogEntry {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
-    /* THE BIG-BATCH ENTRY (text by Dev, DATE AND TAG ARE PLACEHOLDERS: PM sets both at release; the date is the tagged commit's %cs, rule 22). ONE entry for everything since v2026.12.09.5; items run in the groups a trader notices (Arena and chart; alerts and Telegram; account and payments; languages; data accuracy; speed and reliability). It replaces the held 'sixth release' entry (#3076): that entry's five lines are lines here.
-       Tied to: #3096 #3097 #3099 #3105 #3117 #3139 | #3126 #3122 #3162 #3153 #3154 #3157 | #3132 #3128 #3150 #2972 #2968 #3155 #2994 #3125 #2973 #3066 #3134 #3069 #3133 #3145 #3021 #3024 | #3065 #3064 #3092 #3091 #3163 #3161 #3160 #3164 #3093 #3079 | #3116 #3118 #3119 #3120 #3121 #3131 #3107 #3138 #3100 #3136 #3141 #3143 #3127 #3111 #3101 #3135 #3137 #3140 #3142 #3124 #3129 | #3152 #3060. Lines for a PR that does not ride are dropped.
+    /* THE BIG-BATCH ENTRY (text by Dev, DATE AND TAG ARE PLACEHOLDERS: PM sets both at release; the date is the tagged commit's %cs, rule 22). ONE entry for everything since v2026.12.09.5; items run in the groups a trader notices (Arena and chart; alerts and Telegram; account and payments; languages; data accuracy and wording; reliability and accessibility). It replaces the held 'sixth release' entry (#3076): that entry's five lines are lines here.
+       Tied to: #3096 #3097 #3099 #3105 #3117 #3139 | #3126 #3122 #3162 #3153 #3154 #3157 | #3132 #3128 #3150 #2972 #2968 #3155 #2994 #3125 #3066 #3134 #3069 #3133 #3145 #3021 #3024 | #3065 #3064 #3092 #3091 #3163 #3161 #3160 #3164 #3093 #3079 | #3116 #3118 #3119 #3120 #3121 #3131 #3107 #3138 #3100 #3136 #3141 #3143 #3127 #3111 #3101 #3135 #3137 #3140 #3142 #3124 #3129 | #3152 #3060. Lines for a PR that does not ride are dropped.
        NO LINE ON PURPOSE (nothing a customer sees): #3146 (the AI reads the server-built chart by default), #3151 backup, #3156 ops End Pro button, #3158 and #3159 ingest and purge hardening, #3114 error shape, #2960, docs and test PRs.
        ONLY IF APPROVED: these wait on the owner's yes to the pictures and are NOT rendered. PM moves a line up into items when its group lands, or deletes it:
          - Payments: cancel your subscription inside the app (#2959) with the new cancel dialog; a notice when a renewal payment fails (#2963); the Upgrade page keeps checking for the payment itself (#2965); a notice once when the trial ends (#2970); switch from monthly to yearly inside the app (#2971); Upgrade page polish and a Pro account sees only the confirmation (#3068, #3095).
          - Account: delete your own account inside the app (#2967); download your data (#2976); change the sign-in email inside the app (#2977); the Privacy rights paragraph then mentions both (needs #2976).
-         - Journal: Undo for deletes that had no confirmation (#2974); Clear all drawings can be undone (#3013); theses and trading rules are saved to the account (#3009); too few trades offers the next step (#3046).
+         - Journal: our own confirmation before deleting a trade or a hypothesis (#2973); Undo for deletes that had no confirmation (#2974); Clear all drawings can be undone (#3013); theses and trading rules are saved to the account (#3009); too few trades offers the next step (#3046).
          - Alerts: the Check Alerts Now button is removed (#2981); price boxes show the current price as a hint (#2989); price alerts say when they cannot reach you (#3027, #3028); warn before a price the market has passed (#3029); edit an alert where it is (#3030); a fired alert stays visible and can be set again (#3036); at the alert limit, remove the oldest and add the new one in one step (#2991); confirm before disconnecting Telegram (#3007).
          - Settings and help: no browser alert box for notification permission (#2984); push and install explain and repair themselves (#3033); why a timeframe is locked (#3052); edit the watchlist where it shows (#3042); Report a problem form and links (#2990, #3072); Help, FAQ and About link the pages they name (#3074).
          - Arena: an out-of-date page reloads itself and says a newer version is ready (#2978, #3075); say why a read cannot run (#3039); server refusals in your language (#3055); the EMA strategies draw on 1w and 1M (#3115); the AI chat retry (#3003).
@@ -187,11 +187,9 @@ export const CHANGELOG: ChangelogEntry[] = [
       "An older membership update from the payment provider no longer overrides a newer cancel.",
       "An AI use that failed and could not be refunded straight away is queued and refunded by an hourly job.",
       "The Refund Policy matches the Terms and says what is and is not refunded.",
-      "Deleting a trade or a hypothesis asks you first and says it cannot be undone.",
       "Sign-in: Try again on a security check that did not load asks for it again, a check that is waiting for your tick is no longer called failed, and the magic-link screen can send the link again.",
-      "Setup asks for country, account size and trading style in two steps, and the last step retries for up to 20 seconds and says which part did not save.",
+      "Setup asks for country, account size and trading style in two steps, and the last step keeps trying for up to 45 seconds and says which part did not save.",
       "The side menu says Reference and Funding history, and the AI message when AI is off says nothing was charged.",
-      "The error screen reloads the page and has a way home, and the offline screen comes back by itself.",
       "The Playbook, on its own page and as the daily play on the dashboard, is in Korean, Chinese, Russian and Arabic, and its search works in your language.",
       "The Privacy page's paragraph about international users is in Korean, Chinese, Arabic and Russian, and the footer risk sentence is in Korean, Chinese and Russian.",
       "Dates, weekdays and clocks follow the page's language, and numbers keep the 1,234.56 form in every language.",
@@ -216,6 +214,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       "Settings and Alerts copy is in sentence case, and a failed Telegram test says why.",
       "Arrows are no longer glued to buttons and links, and the cascade labels are in sentence case.",
       "Macro alerts go out five chats at a time and stop in time, and a chat that was not reached is sent on the next run.",
+      "The error screen reloads the page and has a way home, and the offline screen comes back by itself.",
       "Screen readers no longer read out decorative icons.",
     ],
   },
