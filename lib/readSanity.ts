@@ -194,3 +194,84 @@ export function levelContradictsClose(level: { price: number; type: 'support' | 
   const gap = (level.price - c) / c;
   return level.type === 'support' ? gap > 0.002 : gap < -0.002;
 }
+
+/* ── EVERY PRICE A READ NAMES MUST SIT NEAR A PRICE WE SENT (#1651 AI read hunt; PM 2026-12-10) ──────────────────────────────────────────────────────────────────────────────────────
+ *
+ * Until now a price in a read's text was compared with the data in three places only: a number written next to EMA 9 or SMA 200, a level's side against the close, and a level against the candle range.
+ * Any other price (in the reasoning, the chart read, "wait for", the raid trigger and target) was whatever the model wrote. A price is NEAR a sent one when it is within 0.5% of any price the prompt carried
+ * (the close, the averages, the levels, the clusters, the candles) or inside the candle range (the 400 closed candles' lowest low to highest high, widened by the same 0.5%). A number far from the coin's
+ * price scale (under half or over twice the close: a move of "$500", a size) is not a price claim for this coin and is left alone; amounts with a K / M / B / T or "million" after them are never prices.
+ * A sentence with an unsupported price is dropped whole, like the other guards here. Pure, no I/O. */
+
+export interface PriceSupport {
+  /** Every price the prompt carried: `$`-prefixed numbers and the O / H / L / C of the candle lines. */
+  sent: number[];
+  /** The candle range the prices may sit inside (lowest low, highest high), or null. */
+  low: number | null;
+  high: number | null;
+  /** The last close; with none, nothing can be judged and every price passes. */
+  close: number | null;
+}
+
+const NUM_SRC = String.raw`(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)`;
+const SCALE_AFTER = /^\s?(?:[KMBT]\b|thousand\b|million\b|billion\b|trillion\b)/i;
+/** Within this fraction of a sent price (or of the range's ends) is near. */
+export const PRICE_NEAR = 0.005;
+
+const toNumber = (s: string): number => Number(s.replace(/,/g, ''));
+
+/** The prices the prompt carried, and the range they may sit inside. */
+export function priceSupportFromPrompt(prompt: string, range: { low: number; high: number } | null, inputs: ReadInputs = extractReadInputs(prompt)): PriceSupport {
+  const sent: number[] = [];
+  for (const m of prompt.matchAll(new RegExp(String.raw`\$\s?${NUM_SRC}`, 'g'))) { const v = toNumber(m[1]); if (Number.isFinite(v) && v > 0) sent.push(v); }
+  for (const m of prompt.matchAll(/\b[OHLC]:\s?(\d[\d,]*(?:\.\d+)?)/g)) { const v = toNumber(m[1]); if (Number.isFinite(v) && v > 0) sent.push(v); }
+  let low = range?.low ?? null;
+  let high = range?.high ?? null;
+  const hl = /High\s*\$?([\d,]+(?:\.\d+)?)\s*\/\s*Low\s*\$?([\d,]+(?:\.\d+)?)/i.exec(prompt);
+  if (hl) {
+    const h = toNumber(hl[1]); const l = toNumber(hl[2]);
+    if (Number.isFinite(h) && Number.isFinite(l) && l > 0 && h >= l) { low = low == null ? l : Math.min(low, l); high = high == null ? h : Math.max(high, h); }
+  }
+  return { sent, low, high, close: inputs.close };
+}
+
+/** The prices a piece of text names: `$64,800`, `$0.0123`, `64,800`. Never an amount with a scale after it ($2M, 3 billion). */
+export function claimedPrices(text: string): number[] {
+  const out: number[] = [];
+  const rx = new RegExp(String.raw`\$\s?${NUM_SRC}|(?<![\d$.,])(\d{1,3}(?:,\d{3})+(?:\.\d+)?)(?![\d,])`, 'g');
+  for (const m of text.matchAll(rx)) {
+    const raw = m[1] ?? m[2];
+    if (SCALE_AFTER.test(text.slice((m.index ?? 0) + m[0].length))) continue;
+    const v = toNumber(raw);
+    if (Number.isFinite(v) && v > 0) out.push(v);
+  }
+  return out;
+}
+
+/** True when this price is near a sent one, inside the range, or not a price claim for this coin at all. */
+export function priceSupported(v: number, s: PriceSupport): boolean {
+  const c = s.close;
+  if (c == null || !(c > 0)) return true;
+  if (v < c * 0.5 || v > c * 2) return true;
+  if (s.sent.some((p) => p > 0 && Math.abs(v - p) / p <= PRICE_NEAR)) return true;
+  return s.low != null && s.high != null && v >= s.low * (1 - PRICE_NEAR) && v <= s.high * (1 + PRICE_NEAR);
+}
+
+/** The prices in `text` that no sent price supports. */
+export function unsupportedPrices(text: string, s: PriceSupport): number[] {
+  return claimedPrices(text).filter((v) => !priceSupported(v, s));
+}
+
+/** Drops every sentence that names a price no sent price supports. Language-independent (the `$` and the digits stay). */
+export function dropUnsupportedPrices(text: string, s: PriceSupport): SanityResult {
+  if (!text || s.close == null) return { text, dropped: [] };
+  const dropped: string[] = [];
+  const kept: string[] = [];
+  for (const sentence of sentences(text)) {
+    if (unsupportedPrices(sentence, s).length > 0) { dropped.push(sentence.trim()); continue; }
+    kept.push(sentence.trim());
+  }
+  if (!dropped.length) return { text, dropped };
+  const joiner = /[　-鿿가-힯]/.test(text) ? '' : ' ';
+  return { text: kept.join(joiner), dropped };
+}

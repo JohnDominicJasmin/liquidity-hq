@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { xaiFetch } from '@/lib/xai';
 import { GROK_SERVER_DEEP_MS, GROK_SERVER_QUICK_MS } from '@/lib/grokDeadlines';
 import { recordAiCall } from '@/lib/aiCallLog';
-import { GROK_CUT_SHORT_MESSAGE, GROK_MISMATCH_MESSAGE, READ_MISMATCH_CHECK, applyResultChecks, buildArenaPrompt, buildVerdictRepairPrompt, GROK_EMPTY_ANSWER_MESSAGE, GROK_UNREADABLE_ANSWER_MESSAGE, parseCombinedRead, parseVerdict, readOutputCap, resolveReadLocale, withMarketClosedNote, withReadLevels, VERDICT_RESTATED_CHECK, withReadLanguage, withStrategyRead, ENGLISH_READ_NOTES, type ChartData, type ReadLocale, type ReadNotes, type GrokContext } from '@/lib/grok';
+import { GROK_CUT_SHORT_MESSAGE, GROK_MISMATCH_MESSAGE, READ_MISMATCH_CHECK, applyPriceSupport, applyResultChecks, buildArenaPrompt, buildVerdictRepairPrompt, GROK_EMPTY_ANSWER_MESSAGE, GROK_UNREADABLE_ANSWER_MESSAGE, parseCombinedRead, parseVerdict, readOutputCap, resolveReadLocale, withMarketClosedNote, withReadLevels, VERDICT_RESTATED_CHECK, withReadLanguage, withStrategyRead, ENGLISH_READ_NOTES, type ChartData, type ReadLocale, type ReadNotes, type GrokContext } from '@/lib/grok';
 import { arenaContextCoinId, COIN_NOT_TRACKED, parseArenaChart, parseArenaContext, parseArenaStrategy, parseSelection } from '@/lib/arenaContext';
 import { serverStrategyRead } from '@/lib/arenaStrategyServer';
 import { arenaServerNumbers } from '@/lib/arenaServerNumbers';
@@ -713,7 +713,7 @@ export async function POST(req: NextRequest) {
     const refunded = await refundUsageColumn(userId, column, reservedOn);
     return NextResponse.json({ error: GROK_UNREADABLE_ANSWER_MESSAGE, code: 'BAD_ANSWER', refunded: refunded !== null, usage: usageAfterRefund(refunded) }, { status: 502 });
   }
-  const result = applyResultChecks({ ...parsed, citations }, prompt, await notesP);
+  const result = applyPriceSupport(applyResultChecks({ ...parsed, citations }, prompt, await notesP), prompt, range);
   /* EVERY SENTENCE OF THE REASONING CONTRADICTED THE MARKET DATA: the guard removed all of it, and the read is not shown (it used to put the original back). The use is handed back. */
   if (result.checks?.includes(READ_MISMATCH_CHECK)) {
     console.error(`[grok] READ_MISMATCH type=${logTag(type)} coin=${logTag(coin)} tf=${logTag(tf)} engine=${usedEngine}`);
