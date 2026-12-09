@@ -7,6 +7,8 @@
 export const THESES_NAME = 'lhq_theses';
 export const RULES_NAME = 'lhq_trading_rules';
 export const CHAT_HISTORY_NAME = 'grok-chat-history-v1';
+/** The browser cache of starred plays (lib/useAccountNotes.ts keeps the account's own list). */
+export const PLAYS_NAME = 'lhq_playbook_stars';
 
 const NAMES = [THESES_NAME, RULES_NAME, CHAT_HISTORY_NAME];
 const keyFor = (name: string, userId: string): string => `${name}:${userId}`;
