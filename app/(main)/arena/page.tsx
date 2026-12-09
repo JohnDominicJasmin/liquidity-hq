@@ -632,6 +632,12 @@ function ArenaContent() {
   const [readCanRetry, setReadCanRetry] = useState(false);
   /* 142ha: the page is older than the server, and it already reloaded once a moment ago. The line says a newer version is ready and Update now reloads and runs the read again. */
   const readStale = readError !== '' && readError === t('ARENA_READ_STALE_CLIENT');
+  /* QA CAN FORCE THIS LINE FOR A PICTURE (test builds only): set window.__LHQ_QA_FORCE_ARENA_STALE__ = true before the page loads. NEXT_PUBLIC_APP_ENV is inlined at build, so on a
+     production build the condition is false and the effect body is removed. */
+  useEffect(() => {
+    if (process.env.NEXT_PUBLIC_APP_ENV === 'prod') return;
+    if ((window as unknown as { __LHQ_QA_FORCE_ARENA_STALE__?: unknown }).__LHQ_QA_FORCE_ARENA_STALE__ === true) setReadError(t('ARENA_READ_STALE_CLIENT'));
+  }, [t]);
   const updateNow = () => {
     try {
       sessionStorage.setItem(STALE_RERUN_KEY, JSON.stringify({ kind: readMode, coin: selectedCoin, tf: readTf, at: Date.now() }));
