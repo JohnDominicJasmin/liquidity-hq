@@ -116,9 +116,17 @@ test('G2. grok-chat: the xAI call THROWS (network error / timeout) -> given back
 });
 test('G3. grok-chat: a 2xx with an EMPTY answer delivered nothing -> given back, and the usage the response reports is the refunded count', async () => {
   plan = 'pro'; xaiAnswer = (path) => (path === '/v1/responses' ? json(200, { ...RAW, output: [{ type: 'message', content: [{ type: 'output_text', text: '' }] }] }) : json(200, { ...RAW, choices: [{ message: { role: 'assistant', content: '' } }] }));
-  const r = await call(CHAT); const b = await r.json() as { _usage?: { chatUsed?: number; chat?: number } };
-  assert.equal(r.status, 200); assert.equal(net.refunds, 1, 'an empty answer kept the use');
-  assert.ok(JSON.stringify(b).includes('(no response)'), 'the caller was not told there was no answer');
+  /* RE-ASSERTED for #3179 (AI read integrity): an empty answer is no longer a 200 with the text "(no response)"; it is a 502 with the code EMPTY_ANSWER, the use handed back, and the usage in the body. */
+  const r = await call(CHAT); const b = await r.json() as { code?: string; error?: string; usage?: { chat_used?: number; chat_limit?: number } };
+  assert.equal(r.status, 502, 'an empty answer is still answered 200'); assert.equal(b.code, 'EMPTY_ANSWER'); assert.equal(net.refunds, 1, 'an empty answer kept the use');
+  assert.equal(JSON.stringify(b).includes('(no response)'), false, 'the old placeholder text is back');
+  assert.equal(typeof b.usage?.chat_used, 'number', 'the usage is not in the body'); assert.equal(typeof b.usage?.chat_limit, 'number');
+});
+test('G3b. grok-chat: a 2xx that stopped at the output limit is answered 502 CUT_SHORT, the use handed back, and the half answer is not delivered (#3179)', async () => {
+  plan = 'pro'; xaiAnswer = (path) => (path === '/v1/responses' ? json(200, { ...RAW, status: 'incomplete', output: [{ type: 'message', content: [{ type: 'output_text', text: 'XRP is holding the' }] }] }) : json(200, { ...RAW, choices: [{ finish_reason: 'length', message: { role: 'assistant', content: 'XRP is holding the' } }] }));
+  const r = await call(CHAT); const b = await r.json() as { code?: string; usage?: { chat_used?: number } };
+  assert.equal(r.status, 502, 'a cut-off answer was delivered as a 200'); assert.equal(b.code, 'CUT_SHORT'); assert.equal(net.refunds, 1, 'a cut-off answer kept the use');
+  assert.equal(JSON.stringify(b).includes('XRP is holding the'), false, 'the half answer was handed to the caller'); assert.equal(typeof b.usage?.chat_used, 'number');
 });
 test('G4. grok-chat: a good 2xx answer is NOT refunded (the tokens are billed): reserved once, refunded never', async () => {
   plan = 'pro';
