@@ -5,6 +5,7 @@ import { useLabels } from '@/lib/labels';
 import { useAuth } from '@/components/AuthProvider';
 import { useNow } from '@/lib/useNow';
 import { readPlanBadgeCache, writePlanBadgeCache } from '@/lib/planBadgeCache';
+import { trialDaysLeft } from '@/lib/trialDays';
 
 /* Persistent plan indicator, left of the avatar (#1089, owner-approved
  * design: https://claude.ai/code/artifact/646d7358-3951-4a5f-8e8b-6b9027eb033e).
@@ -99,7 +100,7 @@ export default function PlanBadge() {
 
   if (displayIsTrial) {
     const daysLeft = displayTrialEndsAt != null
-      ? Math.max(0, Math.ceil((displayTrialEndsAt - now) / 86_400_000))
+      ? trialDaysLeft(displayTrialEndsAt - now)
       : null;
     return (
       /* A link to /upgrade (owner, 2026-10-07): the badge was a dead span, so a trial user's one visible plan marker did
