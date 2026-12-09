@@ -81,11 +81,11 @@ function legendMarkupProblems(src: string): string[] {
   must(block.includes('klc-tool-btn klc-clear'), 'the "?" lost klc-clear (it would vanish at 390)', p);
   must(block.includes("width: 'min(320px, calc(100vw - 32px))'"), 'the panel width is not capped to the viewport', p);
   must(/right: 0/.test(block) && /left: 'auto'/.test(block), 'the panel is not right-anchored', p);
-  const rows = [...block.matchAll(/\['([^']+)', '(CHART_LEGEND_[A-Z_]+)'\]/g)].map((m) => `${m[1]}=${m[2]}`);
-  must(JSON.stringify(rows) === JSON.stringify(['R / S=CHART_LEGEND_SR', 'MAX PAIN=CHART_LEGEND_MAX_PAIN', 'γ FLIP=CHART_LEGEND_GEX_FLIP', 'REALIZED=CHART_LEGEND_REALIZED', 'T · E · S=CHART_LEGEND_POSITION', '↑ n=CHART_LEGEND_SQZ_UP', '↓ n=CHART_LEGEND_SQZ_DOWN', 'A–F=CHART_LEGEND_GRADE']), `chip rows are ${JSON.stringify(rows)}`, p);
+  const rows = [...block.matchAll(/\['([^']+)', '(CHART_LEGEND_[A-Z0-9_]+)'\]/g)].map((m) => `${m[1]}=${m[2]}`);
+  must(JSON.stringify(rows) === JSON.stringify(['R / S=CHART_LEGEND_SR', 'MAX PAIN=CHART_LEGEND_MAX_PAIN', 'γ FLIP=CHART_LEGEND_GEX_FLIP', 'REALIZED=CHART_LEGEND_REALIZED2', 'ESTIMATED=CHART_LEGEND_ESTIMATED', 'T · E · S=CHART_LEGEND_POSITION', '↑ n=CHART_LEGEND_SQZ_UP', '↓ n=CHART_LEGEND_SQZ_DOWN', 'A–F=CHART_LEGEND_GRADE']), `chip rows are ${JSON.stringify(rows)}`, p);
   return p;
 }
-test('G2. the "?" button and its panel: real button, expanded/controls/name, named panel, 8 chips in order, viewport-capped', () => {
+test('G2. the "?" button and its panel: real button, expanded/controls/name, named panel, 9 chips in order (REALIZED then ESTIMATED, #3105), viewport-capped', () => {
   assert.deepEqual(legendMarkupProblems(chartSrc), []);
 });
 test('G2-MUT. each markup pin goes red when its line is removed', () => {

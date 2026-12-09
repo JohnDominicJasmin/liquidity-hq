@@ -261,6 +261,8 @@ export default function GrokChat() {
   const currentIdRef                = useRef<string>(genId());
 
   const [fabVisible,    setFabVisible]    = useState(true);
+  /* On a phone the circle steps aside while it sits over a SMALL control (a show-password eye, a hint's close X): those cannot be reached around it. Checked after a scroll, a resize or a change on the page. */
+  const [fabCovering,   setFabCovering]   = useState(false);
 
   /* The string the badge should PRICE, when it is not the one in the box (#382).
    *
@@ -358,6 +360,40 @@ export default function GrokChat() {
       window.removeEventListener('scroll', onScroll);
       if (scrollTimer.current) clearTimeout(scrollTimer.current);
     };
+  }, []);
+
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 639px)');
+    let raf = 0;
+    const SMALL = 72;
+    const check = () => {
+      raf = 0;
+      if (!mq.matches || openRef.current) { setFabCovering(false); return; }
+      const el = launcherRef.current;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      if (!r.width) { setFabCovering(false); return; }
+      const pts: Array<[number, number]> = [[0.5, 0.5], [0.15, 0.15], [0.85, 0.15], [0.15, 0.85], [0.85, 0.85]];
+      let covers = false;
+      for (const [fx, fy] of pts) {
+        for (const under of document.elementsFromPoint(r.left + r.width * fx, r.top + r.height * fy)) {
+          if (el.contains(under)) continue;
+          const ctl = under.closest<HTMLElement>('a,button,input,select,textarea,[role="button"],[role="checkbox"],[role="switch"]');
+          if (!ctl || el.contains(ctl) || ctl.closest('.tnav-tabs,.tnav-mhead')) continue;
+          const cr = ctl.getBoundingClientRect();
+          if (cr.width <= SMALL && cr.height <= SMALL) { covers = true; break; }
+        }
+        if (covers) break;
+      }
+      setFabCovering(prev => (prev === covers ? prev : covers));
+    };
+    const schedule = () => { if (!raf) raf = requestAnimationFrame(check); };
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
+    const mo = new MutationObserver(schedule);
+    mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+    schedule();
+    return () => { window.removeEventListener('scroll', schedule); window.removeEventListener('resize', schedule); mo.disconnect(); if (raf) cancelAnimationFrame(raf); };
   }, []);
 
   /* Closing the panel always restores the FAB. Belt and braces alongside the
@@ -668,7 +704,7 @@ export default function GrokChat() {
       <button
         ref={launcherRef}
         data-testid="grok-launcher"
-        className={`gchat-fab${onArena ? ' gchat-fab-arena' : ''}${open ? ' gchat-fab-open' : ''}${!fabVisible ? ' gchat-fab-scrolling' : ''}`}
+        className={`gchat-fab${onArena ? ' gchat-fab-arena' : ''}${open ? ' gchat-fab-open' : ''}${!fabVisible ? ' gchat-fab-scrolling' : ''}${fabCovering ? ' gchat-fab-covering' : ''}`}
         onClick={() => { setOpen(v => !v); if (open) { setExpanded(false); setShowLoginModal(false); } }}
         title={t('GROK_FAB_LABEL')}
         aria-label={t('CHAT_OPEN_AI_CHAT')}

@@ -86,6 +86,6 @@ test('N6. the flag reaches the feed header, the chart tooltip and the AI line; a
   assert.ok(feed.includes('const historyPartial = partialBy[coinFilter] ?? partialBy.ALL ?? false;'));
   assert.ok(feed.includes("{historyPartial && <> · {t('LIQ_HISTORY_PARTIAL')}</>}"));
   assert.ok(feed.includes('onHistoryPartial?.(historyPartial);'));
-  assert.ok(page.includes('onHistoryPartial={setLiqHistPartial}') && page.includes('liqHistPartial={liqHistPartial}'));
+  assert.ok(page.includes('onHistoryPartial={setLiqHistPartial}') && page.includes('liqHistPartial={liqHistPartial || liqWin.partial}'));   /* #3105: the longer stored read can be partial too, and says so through the same flag */
   assert.ok(chart.includes("${liqHistPartial ? ` ${tl('LIQ_HISTORY_PARTIAL')}` : ''}"));
 });
