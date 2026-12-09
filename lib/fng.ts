@@ -37,6 +37,18 @@ export interface FngReading {
   label: string | null;
 }
 
+/** THE ONE FEAR & GREED VOCABULARY (PM 2026-12-10, F13): the word for a 0-100 reading, on the provider's own scale (Extreme Fear up to 25, Fear 26-46, Neutral 47-54,
+ *  Greed 55-75, Extreme Greed above). The recorded provider answers in qa/fixtures/alternative-fng.json confirm the 25/26 edge; the other edges are the provider's published scale.
+ *  The Market read uses this, so it names a reading the way the Fear & Greed widget (which shows the provider's own label) does. */
+export type FngWord = 'Extreme fear' | 'Fear' | 'Neutral' | 'Greed' | 'Extreme greed';
+export function fngWord(value: number): FngWord {
+  if (value <= 25) return 'Extreme fear';
+  if (value <= 46) return 'Fear';
+  if (value <= 54) return 'Neutral';
+  if (value <= 75) return 'Greed';
+  return 'Extreme greed';
+}
+
 export function readFng(json: { data?: FNGData[] }): FngReading | null {
   const raw = json.data?.[0]?.value;
   // Digits and nothing else. 1-3 of them, so "1234" is refused before the range check sees it.

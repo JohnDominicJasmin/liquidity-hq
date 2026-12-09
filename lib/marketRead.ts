@@ -11,6 +11,7 @@
 //    (was SmartMoneyScore)
 //  - Contrarian flag: fires only at sentiment extremes (was SentimentExtremesAlert)
 import { classifyFunding, type MarketStore } from '@/lib/marketStore';
+import { fngWord } from '@/lib/fng';
 import { isGodTier, isPrime, isMonEvening, isLondon, isDead } from '@/lib/session';
 
 export type Band = 'good' | 'mid' | 'weak';
@@ -131,15 +132,13 @@ export function computeMarketRead(store: MarketStore, manualFund: FundingSide | 
   const dayScore = [15, 14, 11, 10, 9, 4, 12][day];
   const dayLabel = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][day];
 
-  let fngScore = 12, fngLabel = 'Neutral';
-  if (fng == null)    { fngScore = 0;  fngLabel = 'Reading…'; }
-  else if (fng <= 15) { fngScore = 25; fngLabel = 'Extreme fear'; }
-  else if (fng <= 30) { fngScore = 22; fngLabel = 'Fear'; }
-  else if (fng <= 45) { fngScore = 18; fngLabel = 'Mild fear'; }
-  else if (fng <= 55) { fngScore = 12; fngLabel = 'Neutral'; }
-  else if (fng <= 70) { fngScore = 18; fngLabel = 'Greed'; }
-  else if (fng <= 85) { fngScore = 22; fngLabel = 'High greed'; }
-  else                { fngScore = 25; fngLabel = 'Extreme greed'; }
+  /* ONE FEAR & GREED VOCABULARY (F13): the five words of lib/fng.ts, the same ones the Fear & Greed widget shows. Points: an extreme reading 25, fear or greed 18 (what 31-45 and 56-70 scored before), neutral 12. */
+  let fngScore = 12, fngLabel: string = 'Neutral';
+  if (fng == null) { fngScore = 0; fngLabel = 'Reading…'; }
+  else {
+    fngLabel = fngWord(fng);
+    fngScore = fngLabel === 'Extreme fear' || fngLabel === 'Extreme greed' ? 25 : fngLabel === 'Neutral' ? 12 : 18;
+  }
 
   const fundScore = fundingSide === 'neu' ? 8 : 30;
   const fundLabel = missing.includes('funding') ? 'Reading…'
