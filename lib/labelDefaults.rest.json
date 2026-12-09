@@ -420,6 +420,7 @@
   "CALC_SIZER_WARN_TP_WRONG_SIDE": "TP is on the wrong side of entry for a {side} - not a profit target, so no R:R is shown",
   "CALC_SIZER_LOG_TRADE_BUTTON": "Log in Journal →",
   "CALC_SIZER_EMPTY_TITLE": "Enter account, entry and stop",
+  "CALC_CHECK_VALUES": "Check the values: prices and amounts must be above 0, and the stop cannot equal the entry.",
   "CALC_RR_TITLE": "Risk / Reward",
   "CALC_RR_SUBTITLE": "Entry · SL · TP · win rate → R:R, expected value, breakeven",
   "CALC_RR_TRADE_LEVELS_LABEL": "Trade Levels",

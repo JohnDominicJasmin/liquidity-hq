@@ -192,7 +192,7 @@ export default function LiquidationCalc({ coin }: { coin: CoinId | '' }) {
           )}
         </>
       ) : (
-        <EmptyState dashed title={t('CALC_LIQ_EMPTY_TITLE')} />
+        <EmptyState dashed title={t(entry && margin && leverage && mmr ? 'CALC_CHECK_VALUES' : 'CALC_LIQ_EMPTY_TITLE')} />
       )}
     </div>
   );
