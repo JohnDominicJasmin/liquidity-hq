@@ -1,4 +1,5 @@
 'use client';
+import { IconMail } from '@/components/icons';
 import { useState, useRef } from 'react';
 import Link from 'next/link';
 import CaptchaStuckHint from '@/components/CaptchaStuckHint';
@@ -55,7 +56,7 @@ export default function ForgotPasswordPage() {
 
         {sent ? (
           <div className="login-success">
-            <div className="login-success-icon">✉️</div>
+            <div className="login-success-icon"><IconMail /></div>
             <div className="login-success-title">{t('FORGOT_PASSWORD_SENT_TITLE')}</div>
             <div className="login-success-desc">
               {t('FORGOT_PASSWORD_SENT_DESC_PRE')} <strong>{email}</strong>,<br />

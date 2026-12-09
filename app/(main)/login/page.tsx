@@ -1,4 +1,5 @@
 'use client';
+import { IconMail } from '@/components/icons';
 import { withSignInLimit } from '@/lib/signInDeadline';
 import { useState, useEffect, useRef, Suspense } from 'react';
 import Link from 'next/link';
@@ -247,7 +248,7 @@ function LoginInner() {
           emailSent ? (
             /* ── Magic link sent ── */
             <div className="login-success">
-              <div className="login-success-icon">✉️</div>
+              <div className="login-success-icon"><IconMail /></div>
               <div className="login-success-title">{t('LOGIN_SUCCESS_TITLE')}</div>
               <div className="login-success-desc">
                 {t('LOGIN_SUCCESS_DESC_PRE')} <strong>{email}</strong>.<br />
@@ -355,7 +356,7 @@ function LoginInner() {
           confirmEmailSent ? (
             /* ── Sign-up confirmation email sent ── */
             <div className="login-success">
-              <div className="login-success-icon">✉️</div>
+              <div className="login-success-icon"><IconMail /></div>
               <div className="login-success-title">{t('LOGIN_CONFIRM_EMAIL_TITLE')}</div>
               <div className="login-success-desc">
                 {t('LOGIN_CONFIRM_EMAIL_DESC_PRE')} <strong>{pwEmail}</strong>.<br />
