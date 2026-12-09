@@ -967,3 +967,40 @@ fallback link.
 **Why it is written down.** The Whop link shipped and sat in Settings for weeks; nobody flagged it
 because it "worked". Working is not the bar. The bar is: would a customer of Claude, Netflix or
 Spotify accept this?
+
+## 31. MOCKUP FIRST: NO REDESIGN IS BUILT WITHOUT AN APPROVED DESIGN (SET 2026-12-08)
+
+> *"U made this redesign without my approval and artifact proposal."* (owner, 2026-12-08, on the Arena redesign)
+
+Any redesign, restyle or new screen starts as a design mockup PM publishes as an Artifact. The owner says
+yes, or asks for changes, on that mockup. Only then does Dev build it, to match the approved mockup.
+
+- The owner picking a target ("redesign the Arena next") is NOT approval of a design.
+- A mockup keeps today's information on screen unless the owner asks for less. The avoid list (rule 29)
+  changes how things look, it is not a reason to hide content behind a button.
+- Built without an approved mockup: it is reverted, not shipped.
+
+## 32. RELEASE IN BIG BATCHES, NOT A STREAM OF SMALL ONES (SET 2026-12-09)
+
+> *"To save time, stop doing the multiple small releases. Just put it on batches or groups... So
+> every release has big impact, not this kind of release where small changes then release, small
+> changes then release... It's a waste of time."* (owner, 2026-12-09)
+
+**The rule.** Fixes do not go to production one handful at a time. Merged work waits in `dev` and
+the group branches, and ships as **one batch** with a real, customer-visible impact: a whole group
+(payments, the rest group), or everything approved since the last release. One gate, one release
+PR, one deploy, one changelog entry.
+
+**Why.** On 2026-12-09 four releases went out in one day, each a few small fixes, each costing a full
+gate (~100 min), a release PR run (~2 h), a deploy, a tag and a production check. The work was
+right; the packaging wasted the team's day and made progress hard for the owner to see.
+
+**How to apply.**
+- PM decides what goes in a batch and when it is big enough. Default: ship when a group is
+  approved (pictures yes, gate green), or when enough approved work has piled up to matter to a
+  customer. Never ship a release whose changelog is two or three small lines.
+- Visual items in a batch still need the owner's picture yes first (rules 29, 31). A batch waits for
+  his answers rather than shipping a small piece early.
+- **Exceptions, the only ones:** production is broken, a security hole, a false claim live on the
+  site, or money charged wrongly. Those ship as a hotfix at once, and the release PR says which
+  exception applied.
