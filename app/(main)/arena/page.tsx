@@ -267,6 +267,8 @@ const ARENA_HIST_KEY = ARENA_HISTORY_NAME;
 const STALE_RERUN_KEY = 'lhq_arena_stale_rerun_v1';
 const STALE_RELOADED_KEY = 'lhq_arena_stale_reloaded_v1';
 const STALE_RELOAD_WINDOW_MS = 120_000;
+/** How long after the page loads a coin or timeframe that differs from the refused one may still be the page arriving (settings seeding), not a change. */
+const STALE_SETTLE_MS = 8000;
 
 // Fast timeframes are Pro-only (rule lives in lib/limits.ts so Settings and
 // onboarding enforce the same list). Free users are clamped to 30m and up;
@@ -2191,20 +2193,33 @@ function ArenaContent() {
   /* 142m, the second half: after the reload above, run the read that was refused, once, as soon as the page can (signed in, plan known, not busy). Skipped
      when the coin or timeframe is no longer the one that was asked, or the note is older than two minutes. */
   const staleRerunDone = useRef(false);
+  const staleMountedAt = useRef(Date.now());
   useEffect(() => {
     if (staleRerunDone.current || !user || planUnsettled) return;
     let pending: { kind?: string; coin?: string; tf?: string; at?: number } | null = null;
     try { pending = JSON.parse(sessionStorage.getItem(STALE_RERUN_KEY) ?? 'null'); } catch { pending = null; }
     if (!pending) return;
     const kind = pending.kind === 'quick' || pending.kind === 'deep' ? pending.kind : null;
-    if (!kind || Date.now() - (pending.at ?? 0) > STALE_RELOAD_WINDOW_MS || pending.coin !== selectedCoin || pending.tf !== readTf) {
+    if (!kind || Date.now() - (pending.at ?? 0) > STALE_RELOAD_WINDOW_MS) {
       try { sessionStorage.removeItem(STALE_RERUN_KEY); } catch { /* nothing kept */ }
       staleRerunDone.current = true;
+      return;
+    }
+    /* THE NOTE WAITS FOR THE PAGE TO SETTLE (QA diagnostic on #2978: the note was gone half a second after the reload and no second request was sent). On a fresh load the coin and timeframe start as the page's defaults
+       and are set from the saved settings a moment later, so a mismatch in the first seconds is the page still arriving, not the trader changing something: the note is kept and checked again on every render. Only a
+       mismatch that is still there after the page has settled (a different coin or timeframe chosen) drops it. */
+    if (pending.coin !== selectedCoin || pending.tf !== readTf) {
+      if (Date.now() - staleMountedAt.current > STALE_SETTLE_MS) {
+        console.info('[arena] stale re-run dropped: the coin or timeframe is no longer the one that was refused');
+        try { sessionStorage.removeItem(STALE_RERUN_KEY); } catch { /* nothing kept */ }
+        staleRerunDone.current = true;
+      }
       return;
     }
     if (runGate[kind].locked || runGate[kind].disabled) return; // try again on the next render
     staleRerunDone.current = true;
     try { sessionStorage.removeItem(STALE_RERUN_KEY); } catch { /* nothing kept */ }
+    console.info(`[arena] stale re-run: running ${kind}`);
     runStrategy(kind, strategySelection);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   });
