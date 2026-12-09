@@ -1,4 +1,5 @@
 'use client';
+import { IconDone } from '@/components/icons';
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -133,7 +134,7 @@ export default function ResetPasswordPage() {
 
         {done ? (
           <div className="login-success">
-            <div className="login-success-icon">✅</div>
+            <div className="login-success-icon"><IconDone /></div>
             <div className="login-success-title">{t('RESET_PASSWORD_SUCCESS_TITLE')}</div>
             {/* It names the dashboard, so it is shown only when that is where the visitor goes. */}
             {(!setup || setup.next === '/dashboard') && <div className="login-success-desc">{t('RESET_PASSWORD_SUCCESS_DESC')}</div>}
