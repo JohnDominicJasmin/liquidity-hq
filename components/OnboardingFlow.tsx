@@ -244,7 +244,10 @@ export default function OnboardingFlow({ onStartTour }: Props) {
   const [saving,      setSaving]     = useState(false);
   // #1309 item 21: the profile save's failure used to be ignored - the wizard closed as if
   // done, then came back on the next load because nothing had been written.
-  const [saveError,   setSaveError]  = useState(false);
+  /* Which part did not save: the answers (settings), or the mark that setup is finished. The answers are kept once they are saved, so a retry sends only what is missing. */
+  const [saveError,   setSaveError]  = useState<false | 'answers' | 'profile'>(false);
+  const answersSavedRef = useRef(false);
+  const [stillSaving, setStillSaving] = useState(false);
   const [displayName, setDisplayName]= useState('');
   const [country,     setCountry]    = useState('');
   /* 142v: the country starts as the one the browser says (its language's region, e.g. en-GB -> United Kingdom), when it is in the list; the customer can change it. Nothing is
@@ -361,10 +364,25 @@ export default function OnboardingFlow({ onStartTour }: Props) {
     return true; // step 4 (source) is always optional
   }
 
+  /* A SAVE IS RETRIED FOR UP TO ABOUT 45 SECONDS (QA new-user recording, 2026-12-09: the last step failed on a fresh account). A cold or busy server answers late for a few seconds; three quick tries
+     inside one second of each other gave up before it woke. QA measured the staging cold start at 28 s, so the budget is 45 s, and the page says "Still saving" after 5 s so the wait is not silent (PM, 2026-12-09). The wait between rounds grows from 1.5 s to 6 s, and each round is itself the provider's own three tries. */
+  async function withRetry(run: () => Promise<boolean>, budgetMs = 45_000): Promise<boolean> {
+    const start = Date.now();
+    let wait = 1500;
+    for (;;) {
+      if (await run()) return true;
+      if (Date.now() - start + wait > budgetMs) return false;
+      await new Promise(r => setTimeout(r, wait));
+      wait = Math.min(wait * 2, 6000);
+    }
+  }
+
   async function finish() {
     if (saving) return;
     setSaving(true);
     setSaveError(false);
+    setStillSaving(false);
+    const slowTimer = setTimeout(() => setStillSaving(true), 5_000);
     const beginner = exp === 'lt6m' || exp === '6to12m' || tradeStyle === 'learning';
     const tfMap: Record<TradeStyle, '1m' | '5m' | '15m' | '30m' | '1h' | '4h' | '1d'> = {
       scalp: '5m', swing: '4h', both: '15m', learning: '15m',
@@ -378,8 +396,8 @@ export default function OnboardingFlow({ onStartTour }: Props) {
        were gone, with nothing said. `saveNow` waits for the save to land. If it fails, nothing is marked complete, the wizard stays on
        this step with the "Couldn't save your answers" line, and pressing the button again re-sends the same answers. */
     const sb = getSupabase();
-    if (sb && user) {
-      const saved = await saveNow({
+    if (sb && user && !answersSavedRef.current) {
+      const saved = await withRetry(() => saveNow({
         beginner_mode:      beginner,
         display_name:       displayName || null,
         country:            country     || null,
@@ -389,30 +407,39 @@ export default function OnboardingFlow({ onStartTour }: Props) {
         how_heard:          heard       ?? null,
         ...(acct       ? { account_size: acctMap[acct]      } : {}),
         ...(tradeStyle ? { default_tf:   tfMap[tradeStyle]  } : {}),
-      });
+      }));
       if (!saved) {
         console.error('[onboarding] settings save failed, profile not marked complete');
-        setSaveError(true);
+        setSaveError('answers');
+        clearTimeout(slowTimer); setStillSaving(false);
         setSaving(false);
         return;
       }
+      answersSavedRef.current = true;
     }
     if (sb && user) {
-      try {
-        const { error } = await sb.from(T.user_onboarding).upsert(
-          { user_id: user.id, profile_complete: true, updated_at: new Date().toISOString() },
-          { onConflict: 'user_id' },
-        );
-        if (error) throw error;
-      } catch (e) {
-        // Stay on the last step, say so, and let them try again. Marking it done anyway is
-        // what made the wizard reappear later with no explanation.
-        console.error('[onboarding] profile save failed:', e);
-        setSaveError(true);
+      /* Stay on the last step, say so, and let them try again. Marking it done anyway is what made the wizard reappear later with no explanation. */
+      const marked = await withRetry(async () => {
+        try {
+          const { error } = await sb.from(T.user_onboarding).upsert(
+            { user_id: user.id, profile_complete: true, updated_at: new Date().toISOString() },
+            { onConflict: 'user_id' },
+          );
+          if (error) throw error;
+          return true;
+        } catch (e) {
+          console.error('[onboarding] profile save failed:', e);
+          return false;
+        }
+      });
+      if (!marked) {
+        setSaveError('profile');
+        clearTimeout(slowTimer); setStillSaving(false);
         setSaving(false);
         return;
       }
     }
+    clearTimeout(slowTimer);
     markDone('profileComplete');
     onStartTour();
   }
@@ -568,9 +595,16 @@ export default function OnboardingFlow({ onStartTour }: Props) {
             </button>
           </div>
 
+          {/* A slow server (a cold start can take about 30 s): a calm line instead of a silent wait; the answers stay in the page. */}
+          {saving && stillSaving && (
+            <div role="status" style={{ marginTop: 'var(--space-3)', fontSize: 'var(--fs-caption)', color: 'var(--txt3)', textAlign: 'center' }}>
+              {t('ONBOARDING_FLOW_STILL_SAVING')}
+            </div>
+          )}
+
           {saveError && (
             <div ref={alertRef} tabIndex={-1} role="alert" style={{ marginTop: 'var(--space-3)', fontSize: 'var(--fs-caption)', color: 'var(--red)', textAlign: 'center' }}>
-              {t('ONBOARDING_FLOW_SAVE_FAILED')}
+              {saveError === 'profile' ? t('ONBOARDING_FLOW_FINISH_FAILED') : t('ONBOARDING_FLOW_SAVE_FAILED')}
             </div>
           )}
 
