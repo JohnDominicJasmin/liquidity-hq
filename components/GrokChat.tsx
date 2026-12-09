@@ -33,6 +33,7 @@ import { MARKET_DATA_NEEDED_EVENT } from '@/lib/marketDataNeeded';
 import AiDisclaimer from '@/components/AiDisclaimer';
 import { useFormDraft } from '@/lib/useFormDraft';
 import { accountRatio } from '@/lib/accountRatioVenue';
+import { dateLocale } from '@/lib/dateLocale';
 
 // A 429 from /api/grok-chat can mean the caller's own daily cap OR the
 // app-wide circuit breaker (AI_GLOBAL_DAILY_MAX) - the server already words
@@ -82,7 +83,7 @@ function loadHistory(userId: string | undefined): SavedConvo[] {
 function persistHistory(userId: string | undefined, convos: SavedConvo[]) {
   writeAccountItem(CHAT_HISTORY_NAME, userId, JSON.stringify(convos.slice(0, MAX_CONVOS)));
 }
-function relTime(ts: number, t: (k: LabelKey, v?: Record<string, string | number>) => string): string {
+function relTime(ts: number, t: (k: LabelKey, v?: Record<string, string | number>) => string, loc: string | undefined): string {
   const d = Date.now() - ts;
   const m = Math.floor(d / 60000);
   const h = Math.floor(d / 3600000);
@@ -91,7 +92,7 @@ function relTime(ts: number, t: (k: LabelKey, v?: Record<string, string | number
   if (m < 60) return t('ALERTS_AGO_MINUTES', { n: m });
   if (h < 24) return t('ALERTS_AGO_HOURS', { n: h });
   if (dy < 7) return t('ALERTS_AGO_DAYS', { n: dy });
-  return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  return new Date(ts).toLocaleDateString(loc, { month: 'short', day: 'numeric' });
 }
 
 /* Follow-up chips come from the SAME answer now (#1631 E): the server asks for a FOLLOW-UPS block and splits it off
@@ -177,7 +178,7 @@ export default function GrokChat() {
   const { user, loading: authLoading } = useAuth();
   const { entitlementStatus, entitlementsLoading } = useAuth();
   const { settings, settingsLoadStatus } = useSettings();
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
 
   const [open,           setOpen]           = useState(false);
   const [expanded,       setExpanded]       = useState(false);
@@ -741,7 +742,7 @@ export default function GrokChat() {
               <>
                 {msgs.length > 0 && (
                   <button className="gchat-icon-btn" onClick={clearChat} title={t('CHAT_CLEAR')} aria-label={t('CHAT_CLEAR')}>
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
+                    <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
                       <path d="M3 6h18" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
                     </svg>
                   </button>
@@ -763,7 +764,7 @@ export default function GrokChat() {
               title={histView ? t('CHAT_BACK') : t('CHAT_HISTORY')}
               aria-label={histView ? t('CHAT_BACK') : t('CHAT_HISTORY')}
             >
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
+              <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
                 <circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" />
               </svg>
             </button>
@@ -821,7 +822,7 @@ export default function GrokChat() {
                     <div className="gchat-hist-body">
                       <div className="gchat-hist-title">{c.title}</div>
                       <div className="gchat-hist-meta">
-                        {t('CHAT_HISTORY_MESSAGES', { n: c.messages.length })}, {relTime(c.ts, t)}
+                        {t('CHAT_HISTORY_MESSAGES', { n: c.messages.length })}, {relTime(c.ts, t, dateLocale(locale))}
                       </div>
                     </div>
                     <button
@@ -830,7 +831,7 @@ export default function GrokChat() {
                       title={t('CHAT_DELETE')}
                       aria-label={t('CHAT_DELETE')}
                     >
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
+                      <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
                         <path d="M3 6h18" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
                       </svg>
                     </button>
