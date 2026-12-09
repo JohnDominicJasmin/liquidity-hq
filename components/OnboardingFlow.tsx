@@ -351,11 +351,24 @@ export default function OnboardingFlow({ onStartTour }: Props) {
 
   /* A SAVE IS RETRIED FOR UP TO ABOUT 45 SECONDS (QA new-user recording, 2026-12-09: the last step failed on a fresh account). A cold or busy server answers late for a few seconds; three quick tries
      inside one second of each other gave up before it woke. QA measured the staging cold start at 28 s, so the budget is 45 s, and the page says "Still saving" after 5 s so the wait is not silent (PM, 2026-12-09). The wait between rounds grows from 1.5 s to 6 s, and each round is itself the provider's own three tries. */
-  async function withRetry(run: () => Promise<boolean>, budgetMs = 45_000): Promise<boolean> {
+  /* EVERY TRY HAS ITS OWN TIMEOUT, AND THE BUDGET IS A HARD DEADLINE (QA, #3133). A single try had none, so a server that answered after 50 seconds kept the customer on "Still saving" for two minutes and
+     never showed the failure line. Now a try is given up after `tryMs` (or when the budget is spent, whichever is first) and counts as a failure; the answers stay in the form, and pressing the button
+     again starts a fresh run (the answers are not re-sent once they have saved: answersSavedRef). An abandoned try may still land on the server later; that is harmless, it carries the same answers.
+     `run` receives the try's signal so a request that can be cancelled is cancelled. */
+  async function withRetry(run: (signal: AbortSignal) => Promise<boolean>, budgetMs = 45_000, tryMs = 15_000): Promise<boolean> {
     const start = Date.now();
     let wait = 1500;
     for (;;) {
-      if (await run()) return true;
+      const left = budgetMs - (Date.now() - start);
+      if (left <= 0) return false;
+      const ac = new AbortController();
+      const timer = setTimeout(() => ac.abort(), Math.min(tryMs, left));
+      const ok = await Promise.race([
+        run(ac.signal).catch(() => false),
+        new Promise<boolean>(resolve => { ac.signal.addEventListener('abort', () => resolve(false)); }),
+      ]);
+      clearTimeout(timer);
+      if (ok) return true;
       if (Date.now() - start + wait > budgetMs) return false;
       await new Promise(r => setTimeout(r, wait));
       wait = Math.min(wait * 2, 6000);
@@ -401,12 +414,12 @@ export default function OnboardingFlow({ onStartTour }: Props) {
     }
     if (sb && user) {
       /* Stay on the last step, say so, and let them try again. Marking it done anyway is what made the wizard reappear later with no explanation. */
-      const marked = await withRetry(async () => {
+      const marked = await withRetry(async (signal) => {
         try {
           const { error } = await sb.from(T.user_onboarding).upsert(
             { user_id: user.id, profile_complete: true, updated_at: new Date().toISOString() },
             { onConflict: 'user_id' },
-          );
+          ).abortSignal(signal);
           if (error) throw error;
           return true;
         } catch (e) {
