@@ -28,16 +28,16 @@ insert into lhq_labels (key, locale, value) values
 ('SWITCH_YEARLY_PAID','ko','결제가 확인되었습니다. 연간 요금제를 준비하고 있습니다.'),
 ('SWITCH_YEARLY_PAID','ru','Платёж получен. Годовой план настраивается.'),
 ('SWITCH_YEARLY_PAID','zh','已收到付款。正在为您设置年付方案。'),
-('SWITCH_YEARLY_BODY','ar','تتوقف خطتك الشهرية عن التجديد. تبدأ خطتك السنوية في {date}، عند انتهاء هذا الشهر.'),
-('SWITCH_YEARLY_BODY','en','Your monthly plan stops renewing. Your yearly plan starts on {date}, when this month ends.'),
-('SWITCH_YEARLY_BODY','ko','월간 플랜은 더 이상 갱신되지 않습니다. 이번 달이 끝나는 {date}에 연간 플랜이 시작됩니다.'),
-('SWITCH_YEARLY_BODY','ru','Месячный план перестанет продлеваться. Годовой план начнётся {date}, когда закончится этот месяц.'),
-('SWITCH_YEARLY_BODY','zh','您的月度方案将停止续订。年度方案将于 {date}（本月结束时）开始。'),
-('SWITCH_YEARLY_BODY_NO_DATE','ar','تتوقف خطتك الشهرية عن التجديد. تبدأ خطتك السنوية عند انتهاء هذا الشهر.'),
-('SWITCH_YEARLY_BODY_NO_DATE','en','Your monthly plan stops renewing. Your yearly plan starts when this month ends.'),
-('SWITCH_YEARLY_BODY_NO_DATE','ko','월간 플랜은 더 이상 갱신되지 않습니다. 이번 달이 끝나면 연간 플랜이 시작됩니다.'),
-('SWITCH_YEARLY_BODY_NO_DATE','ru','Месячный план перестанет продлеваться. Годовой план начнётся, когда закончится этот месяц.'),
-('SWITCH_YEARLY_BODY_NO_DATE','zh','您的月度方案将停止续订。年度方案将在本月结束时开始。')
+('SWITCH_YEARLY_BODY','ar','تدفع {price} الآن. تتوقف خطتك الشهرية عن التجديد. تبدأ خطتك السنوية في {date}، عند انتهاء هذا الشهر.'),
+('SWITCH_YEARLY_BODY','en','You pay {price} now. Your monthly plan stops renewing. Your yearly plan starts on {date}, when this month ends.'),
+('SWITCH_YEARLY_BODY','ko','지금 {price}를 결제합니다. 월간 플랜은 더 이상 갱신되지 않습니다. 이번 달이 끝나는 {date}에 연간 플랜이 시작됩니다.'),
+('SWITCH_YEARLY_BODY','ru','Вы платите {price} сейчас. Месячный план перестанет продлеваться. Годовой план начнётся {date}, когда закончится этот месяц.'),
+('SWITCH_YEARLY_BODY','zh','您现在支付 {price}。您的月度方案将停止续订。年度方案将于 {date}（本月结束时）开始。'),
+('SWITCH_YEARLY_BODY_NO_DATE','ar','تدفع {price} الآن. تتوقف خطتك الشهرية عن التجديد. تبدأ خطتك السنوية عند انتهاء هذا الشهر.'),
+('SWITCH_YEARLY_BODY_NO_DATE','en','You pay {price} now. Your monthly plan stops renewing. Your yearly plan starts when this month ends.'),
+('SWITCH_YEARLY_BODY_NO_DATE','ko','지금 {price}를 결제합니다. 월간 플랜은 더 이상 갱신되지 않습니다. 이번 달이 끝나면 연간 플랜이 시작됩니다.'),
+('SWITCH_YEARLY_BODY_NO_DATE','ru','Вы платите {price} сейчас. Месячный план перестанет продлеваться. Годовой план начнётся, когда закончится этот месяц.'),
+('SWITCH_YEARLY_BODY_NO_DATE','zh','您现在支付 {price}。您的月度方案将停止续订。年度方案将在本月结束时开始。')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
 
 -- ===================== DEV =====================
@@ -67,14 +67,14 @@ insert into lhq_dev_labels (key, locale, value) values
 ('SWITCH_YEARLY_PAID','ko','결제가 확인되었습니다. 연간 요금제를 준비하고 있습니다.'),
 ('SWITCH_YEARLY_PAID','ru','Платёж получен. Годовой план настраивается.'),
 ('SWITCH_YEARLY_PAID','zh','已收到付款。正在为您设置年付方案。'),
-('SWITCH_YEARLY_BODY','ar','تتوقف خطتك الشهرية عن التجديد. تبدأ خطتك السنوية في {date}، عند انتهاء هذا الشهر.'),
-('SWITCH_YEARLY_BODY','en','Your monthly plan stops renewing. Your yearly plan starts on {date}, when this month ends.'),
-('SWITCH_YEARLY_BODY','ko','월간 플랜은 더 이상 갱신되지 않습니다. 이번 달이 끝나는 {date}에 연간 플랜이 시작됩니다.'),
-('SWITCH_YEARLY_BODY','ru','Месячный план перестанет продлеваться. Годовой план начнётся {date}, когда закончится этот месяц.'),
-('SWITCH_YEARLY_BODY','zh','您的月度方案将停止续订。年度方案将于 {date}（本月结束时）开始。'),
-('SWITCH_YEARLY_BODY_NO_DATE','ar','تتوقف خطتك الشهرية عن التجديد. تبدأ خطتك السنوية عند انتهاء هذا الشهر.'),
-('SWITCH_YEARLY_BODY_NO_DATE','en','Your monthly plan stops renewing. Your yearly plan starts when this month ends.'),
-('SWITCH_YEARLY_BODY_NO_DATE','ko','월간 플랜은 더 이상 갱신되지 않습니다. 이번 달이 끝나면 연간 플랜이 시작됩니다.'),
-('SWITCH_YEARLY_BODY_NO_DATE','ru','Месячный план перестанет продлеваться. Годовой план начнётся, когда закончится этот месяц.'),
-('SWITCH_YEARLY_BODY_NO_DATE','zh','您的月度方案将停止续订。年度方案将在本月结束时开始。')
+('SWITCH_YEARLY_BODY','ar','تدفع {price} الآن. تتوقف خطتك الشهرية عن التجديد. تبدأ خطتك السنوية في {date}، عند انتهاء هذا الشهر.'),
+('SWITCH_YEARLY_BODY','en','You pay {price} now. Your monthly plan stops renewing. Your yearly plan starts on {date}, when this month ends.'),
+('SWITCH_YEARLY_BODY','ko','지금 {price}를 결제합니다. 월간 플랜은 더 이상 갱신되지 않습니다. 이번 달이 끝나는 {date}에 연간 플랜이 시작됩니다.'),
+('SWITCH_YEARLY_BODY','ru','Вы платите {price} сейчас. Месячный план перестанет продлеваться. Годовой план начнётся {date}, когда закончится этот месяц.'),
+('SWITCH_YEARLY_BODY','zh','您现在支付 {price}。您的月度方案将停止续订。年度方案将于 {date}（本月结束时）开始。'),
+('SWITCH_YEARLY_BODY_NO_DATE','ar','تدفع {price} الآن. تتوقف خطتك الشهرية عن التجديد. تبدأ خطتك السنوية عند انتهاء هذا الشهر.'),
+('SWITCH_YEARLY_BODY_NO_DATE','en','You pay {price} now. Your monthly plan stops renewing. Your yearly plan starts when this month ends.'),
+('SWITCH_YEARLY_BODY_NO_DATE','ko','지금 {price}를 결제합니다. 월간 플랜은 더 이상 갱신되지 않습니다. 이번 달이 끝나면 연간 플랜이 시작됩니다.'),
+('SWITCH_YEARLY_BODY_NO_DATE','ru','Вы платите {price} сейчас. Месячный план перестанет продлеваться. Годовой план начнётся, когда закончится этот месяц.'),
+('SWITCH_YEARLY_BODY_NO_DATE','zh','您现在支付 {price}。您的月度方案将停止续订。年度方案将在本月结束时开始。')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
