@@ -2793,6 +2793,9 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
     chart.removeOverlay({ name: 'emaRibbonLine' });
     emaRibbonIds.current = EMA_PERIODS.map(() => null);
     emaBarsRef.current = [];
+    /* The price label's anchor read the old coin's last close until the first new bar (race hunt #1263 F): no price, no label, until this coin's own price arrives. */
+    lastCloseRef.current = 0;
+    setPriceLabelY(null);
     setSrLevels([]);
     /* The structure-break markers are the old coin's (race hunt #1263 E): cleared with the other overlays, so a new load that fails leaves an empty chart, not the old coin's markers. */
     setPaSignals([]);
