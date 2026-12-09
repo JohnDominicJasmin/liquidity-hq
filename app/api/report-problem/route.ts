@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { parseReportTopic } from '@/lib/reportTopics';
 import { apiError } from '@/lib/apiError';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
@@ -43,13 +44,16 @@ export async function POST(req: NextRequest) {
         plan = kind === 'pro' ? 'Pro' : row?.trial_ends_at && new Date(row.trial_ends_at as string).getTime() > Date.now() ? 'trial' : 'Free';
       }
     }
+    const topic = parseReportTopic(body.topic);
     const contact = clip(body.email, 200);
     const replyTo = accountEmail ?? (/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(contact) ? contact : null);
 
     const ok = await sendProblemReportEmail({
       replyTo,
       message,
+      topic,
       meta: {
+        ...(topic ? { 'Topic': topic } : {}),
         'Account': accountId ?? 'not signed in',
         'Plan': plan,
         'Page': clip(body.page, 300) || 'unknown',
