@@ -1289,7 +1289,7 @@ jobs:
           # Never contacted: every checkout spec intercepts the navigation. The real store urls
           # belong in Render's env for liquidity-hq-prod and nowhere else.
           NEXT_PUBLIC_WHOP_CHECKOUT_MONTHLY: https://whop.example.com/checkout/ci-fake-monthly-not-a-real-store
-          NEXT_PUBLIC_WHOP_CHECKOUT_ANNUAL: https://whop.example.com/checkout/ci-fake-annual-not-a-real-store
+          NEXT_PUBLIC_WHOP_CHECKOUT_ANNUAL: https://whop.example.com/checkout/plan_cifakeannualnotreal
 
           # `NEXT_PUBLIC_WHOP_CHECKOUT_FORTNIGHTLY` IS DELIBERATELY NOT SET HERE, and that is a
           # choice to look at rather than an omission. It leaves the E2E build in a state no real
