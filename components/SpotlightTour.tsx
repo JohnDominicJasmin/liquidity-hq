@@ -217,7 +217,7 @@ function Step5Visual() {
               <polygon points="0,-6.5 -5.5,3.5 5.5,3.5" fill={GREEN} />
               {/* BUY label */}
               <text x="9" y="2.5" fontSize="7" fill={GREEN} fontWeight="700"
-                fontFamily="var(--font-mono,'IBM Plex Mono',monospace)">BUY</text>
+                fontFamily="var(--font-mono,'IBM Plex Mono',monospace)">{t('STRAT_VERDICT_BUY')}</text>
             </g>
           )}
         </svg>

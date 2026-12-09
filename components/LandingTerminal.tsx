@@ -519,7 +519,7 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
           <div style={{ flex: isDesktop ? 1 : undefined, background: 'var(--bg0)', padding: isDesktop ? '30px 28px' : '20px 18px' }}>
             <div style={{ fontSize: 12, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt2)' }}>{dict.pricing.free.name}</div>
             <div style={{ fontSize: isDesktop ? 46 : 36, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)', lineHeight: 1, marginTop: 4 }}>
-              $0<span style={{ fontSize: 14, fontFamily: 'var(--font-mono), monospace', color: 'var(--txt3)' }}>/mo</span>
+              $0<span style={{ fontSize: 14, fontFamily: 'var(--font-mono), monospace', color: 'var(--txt3)' }}>{dict.pricing.perMonth}</span>
             </div>
             <div style={{ fontSize: 13.5, color: 'var(--txt2)', marginTop: 12 }}>{dict.pricing.free.sub}</div>
             <ul style={{ listStyle: 'none', margin: '22px 0 0', padding: 0 }}>
@@ -569,7 +569,7 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
             </div>
             <div style={{ fontSize: isDesktop ? 46 : 36, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)', lineHeight: 1, marginTop: 4 }}>
               {/* #1400: the monthly price is the headline; /upgrade shows all three plans. OWNER copy. */}
-              $49<span style={{ fontSize: 14, fontFamily: 'var(--font-mono), monospace', color: 'var(--txt3)' }}>/mo</span>
+              $49<span style={{ fontSize: 14, fontFamily: 'var(--font-mono), monospace', color: 'var(--txt3)' }}>{dict.pricing.perMonth}</span>
             </div>
             <div style={{ fontSize: 13.5, color: 'var(--txt2)', marginTop: 12 }}>{dict.pricing.pro.sub}</div>
             <ul style={{ listStyle: 'none', margin: '22px 0 0', padding: 0 }}>

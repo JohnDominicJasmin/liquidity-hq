@@ -2204,7 +2204,7 @@ function Inner() {
                       <span className="tj-breakdown-name">{s}</span>
                       <span className="tj-breakdown-sub">{t('TRADE_JOURNAL_STATS_TRADES_COUNT', { wins: d.wins, total: d.total })}</span>
                       <span className="tj-breakdown-pnl" style={{ color: (d.wins/d.total) >= 0.5 ? 'var(--green-2)' : 'var(--red)' }}>
-                        {((d.wins/d.total)*100).toFixed(0)}% WR
+                        {t('TRADE_JOURNAL_STATS_WIN_RATE', { pct: ((d.wins/d.total)*100).toFixed(0) })}
                       </span>
                     </div>
                   ))}

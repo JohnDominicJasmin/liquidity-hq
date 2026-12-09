@@ -135,7 +135,7 @@ export default function LiveTrackingPage() {
                   return (
                     <tr key={coin}>
                       <td style={{ fontWeight: 600 }}>{coin.toUpperCase()}</td>
-                      <td>{s.totalTrades} ({s.wins}W/{s.losses}L/{s.open} open)</td>
+                      <td>{t('LIVE_TRACKING_ROW_SUMMARY', { total: s.totalTrades, wins: s.wins, losses: s.losses, open: s.open })}</td>
                       <td style={{ color: s.winRate >= 0.5 ? 'var(--green-2)' : 'var(--red)' }}>{fmtPct(s.winRate)}</td>
                       <td style={{ color: s.avgR >= 0 ? 'var(--green-2)' : 'var(--red)' }}>{fmtR(s.avgR)}</td>
                       <td>{isFinite(s.profitFactor) ? s.profitFactor.toFixed(2) : '∞'}</td>
