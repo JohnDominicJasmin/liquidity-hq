@@ -31,6 +31,8 @@ function LoginInner() {
   const nextUrl      = safeNextPath(searchParams.get('next'), '/dashboard');
   const [email, setEmail]               = useState('');
   const [emailSent, setEmailSent]       = useState(false);
+  /* 142qd6: the magic-link screen can send the link again, once per send (the same rule as the sign-up resend). */
+  const [linkResend, setLinkResend]     = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle');
   const [emailLoading, setEmailLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError]               = useState('');
@@ -145,7 +147,22 @@ function LoginInner() {
     turnstileRef.current?.reset();
     setCaptchaToken('');
     if (error) setError(friendlyAuthError(error.message, t));
-    else setEmailSent(true);
+    else { setLinkResend('idle'); setEmailSent(true); }
+  };
+
+  /* Same call as the first send, from the screen that says it was sent. A fresh security check is needed each time, so that screen carries its own. */
+  const resendMagicLink = async () => {
+    const trimmed = email.trim();
+    const sb = getSupabase();
+    if (!trimmed || !sb || (TURNSTILE_SITE_KEY && !captchaToken)) { setLinkResend('failed'); return; }
+    setLinkResend('sending');
+    const { error } = await withSignInLimit(sb.auth.signInWithOtp({
+      email: trimmed,
+      options: { emailRedirectTo: callbackUrl(), ...(captchaToken ? { captchaToken } : {}) },
+    }));
+    turnstileRef.current?.reset();
+    setCaptchaToken('');
+    setLinkResend(error ? 'failed' : 'sent');
   };
 
   const submitPassword = async () => {
@@ -257,7 +274,30 @@ function LoginInner() {
                 {t('LOGIN_SUCCESS_DESC_POST')}
               </div>
               <div className="login-success-desc" data-testid="login-check-spam">{t('LOGIN_CHECK_SPAM')}</div>
-              <button className="login-back-btn" onClick={() => { setEmailSent(false); setEmail(''); }}>
+              {TURNSTILE_SITE_KEY && linkResend !== 'sent' && <CaptchaStuckHint waiting={!captchaToken} widgetId="cf-turnstile-link-resend" errored={captchaErr} onRetry={() => { setCaptchaErr(false); setCaptchaToken(''); setCaptchaTry(n => n + 1); }} />}
+              {TURNSTILE_SITE_KEY && linkResend !== 'sent' && (
+                <Turnstile
+                  key={captchaTry}
+                  id="cf-turnstile-link-resend"
+                  ref={turnstileRef}
+                  siteKey={TURNSTILE_SITE_KEY}
+                  onSuccess={t => { setCaptchaErr(false); setCaptchaToken(t); }}
+                  onExpire={() => setCaptchaToken('')}
+                  onError={() => { setCaptchaToken(''); setCaptchaErr(true); }}
+                  className="login-turnstile"
+                />
+              )}
+              <button
+                type="button"
+                className="login-back-btn"
+                data-testid="login-resend-link"
+                aria-live="polite"
+                disabled={linkResend === 'sending' || linkResend === 'sent' || (!!TURNSTILE_SITE_KEY && !captchaToken)}
+                onClick={resendMagicLink}
+              >
+                {linkResend === 'sent' ? t('LOGIN_RESEND_LINK_SENT') : linkResend === 'failed' ? t('LOGIN_RESEND_CONFIRM_FAILED') : t('LOGIN_RESEND_LINK_BUTTON')}
+              </button>
+              <button className="login-back-btn" onClick={() => { setEmailSent(false); setEmail(''); setLinkResend('idle'); }}>
                 {t('LOGIN_USE_DIFFERENT_EMAIL_BUTTON')}
               </button>
             </div>
