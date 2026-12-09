@@ -137,6 +137,7 @@ function CountrySelect({ value, onChange }: { value: string; onChange: (v: strin
           )}
         </span>
         <svg
+          aria-hidden="true"
           width="12" height="12" viewBox="0 0 12 12" fill="none"
           style={{ flexShrink: 0, opacity: 0.5, transition: 'transform 0.2s', transform: open ? 'rotate(180deg)' : 'none' }}
         >

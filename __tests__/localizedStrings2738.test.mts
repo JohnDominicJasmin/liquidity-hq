@@ -218,10 +218,14 @@ const PAGES: Array<[string, number]> = [
   ['app/(main)/login/page.tsx', 5], ['app/(main)/forgot-password/page.tsx', 1], ['app/(main)/reset-password/page.tsx', 1], ['app/(main)/settings/page.tsx', 1], ['app/(main)/auth/callback/page.tsx', 1], ['components/ChangeEmail.tsx', 1],
 ];
 /** call-site violations of `name` in `src`: wrong count, a call whose last argument is not `lastArg`, or a call outside a function that declares t from useLabels */
-function siteViolations(src: string, name: string, want: number, lastArg: string, scoped: boolean): string[] {
+function siteViolations(src: string, name: string, want: number, lastArg: string, scoped: boolean, third?: RegExp): string[] {
   const v: string[] = []; const calls = callArgs(src, name);
   if (calls.length !== want) v.push(`${calls.length} call(s) of ${name}, expected ${want}`);
-  for (const a of calls) if (a.length !== 2 || a[1] !== lastArg) v.push(`${name}(${a.join(', ').slice(0, 50)}) does not end with ${lastArg}`);
+  /* 142qe1 (#3091): a helper may take the date locale as a THIRD argument (`relTime(ts, t, dateLocale(locale))`); `t` is still the second one. */
+  for (const a of calls) {
+    if (third) { if (a.length !== 3 || a[1] !== lastArg || !third.test(a[2])) v.push(`${name}(${a.join(', ').slice(0, 60)}) is not (x, ${lastArg}, <date locale>)`); }
+    else if (a.length !== 2 || a[1] !== lastArg) v.push(`${name}(${a.join(', ').slice(0, 50)}) does not end with ${lastArg}`);
+  }
   if (scoped) {
     const re = new RegExp(`(?<![\\w.])${name}\\(`, 'g'); let m: RegExpExecArray | null;
     while ((m = re.exec(src))) {
@@ -558,8 +562,8 @@ test('T1-CONTROL. a function that sends minutes to the hours key, swaps a variab
   m('ms', "t('MARKET_STRUCTURE_AGO_H', { h })", "`~${h}h ago`", 'fmtAge reverts to English');
 });
 test('T2. every call of the time helpers passes t; the alert source id and the stable pushAlert are as written', () => {
-  const need = (src: string, name: string, n: number, last: string) => assert.deepEqual(siteViolations(src, name, n, last, false), [], name);
-  need(SRC.briefing, 'tsAgo', 2, 't'); need(SRC.chat, 'relTime', 1, 't'); need(SRC.ticker, 'timeAgo', 1, 't'); need(SRC.ms, 'fmtAge', 2, 't');
+  const need = (src: string, name: string, n: number, last: string, third?: RegExp) => assert.deepEqual(siteViolations(src, name, n, last, false, third), [], name);
+  need(SRC.briefing, 'tsAgo', 2, 't'); need(SRC.chat, 'relTime', 1, 't', /^dateLocale\(locale\)$/); need(SRC.ticker, 'timeAgo', 1, 't'); need(SRC.ms, 'fmtAge', 2, 't');
   need(SRC.provider, 'timeAgo', 1, 'tRef.current'); need(SRC.provider, 'countdown', 2, 'tRef.current'); // #2831: the upcoming line and the happening-now line
   assert.match(SRC.ticker, /\[sorted, t\]\);/, 'the ticker text memo does not depend on t: a language change would not re-render it');
   assert.ok(SRC.provider.includes("'Calendar', Math.floor(Date.now() / 1000), 'amber',"), "the upcoming alert's source id 'Calendar' changed (the code compares it)");
@@ -574,4 +578,9 @@ test('T2-CONTROL. a call without t, a wrong count and a wrong second argument ar
   assert.ok(siteViolations('a(tsAgo(e.ts), tsAgo(w.ts, t))', 'tsAgo', 2, 't', false).length, 'a one-argument call passed');
   assert.ok(siteViolations('a(tsAgo(e.ts, t))', 'tsAgo', 2, 't', false).length, 'a missing call passed');
   assert.ok(siteViolations('a(timeAgo(ts, t))', 'timeAgo', 1, 'tRef.current', false).length, 'the provider calling with a stale t passed');
+  const loc = /^dateLocale\(locale\)$/;
+  assert.deepEqual(siteViolations('a(relTime(c.ts, t, dateLocale(locale)))', 'relTime', 1, 't', false, loc), []);
+  assert.ok(siteViolations('a(relTime(c.ts, t))', 'relTime', 1, 't', false, loc).length, 'a relTime call without the date locale passed');
+  assert.ok(siteViolations('a(relTime(c.ts, t, undefined))', 'relTime', 1, 't', false, loc).length, 'a relTime call with the browser language (undefined) passed');
+  assert.ok(siteViolations('a(relTime(c.ts, x, dateLocale(locale)))', 'relTime', 1, 't', false, loc).length, 'a relTime call with a wrong second argument passed');
 });
