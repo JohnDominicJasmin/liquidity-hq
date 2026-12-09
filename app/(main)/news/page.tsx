@@ -210,6 +210,8 @@ function CoinBuzzBar({ mentions }: { mentions: { symbol: string; total: number; 
                 fontWeight 400 against the symbol's 700 still separates them. */}
             <span style={{ fontWeight: 500, fontSize: 'var(--fs-caption)' }}>{m.total}</span>
             {arrow && <span aria-hidden="true" style={{ fontSize: 'var(--fs-caption)', marginLeft: 2 }}>{arrow}</span>}
+            {/* Said to a screen reader in words (no look change): the arrow and the colour are only for the eye. */}
+            {sentiment !== 'mix' && <span className="sr-only">, {t(sentiment === 'bull' ? 'MARKET_READ_DIR_BULL' : 'MARKET_READ_DIR_BEAR')}</span>}
           </span>
         );
       })}
