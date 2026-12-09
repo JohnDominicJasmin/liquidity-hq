@@ -2022,6 +2022,16 @@ function ArenaContent() {
         setReadProLocked(false);
         return;
       }
+      {
+        const code = (e as { code?: string }).code;
+        const sentence = code === 'PLAN_UNKNOWN' || code === 'UNAVAILABLE' ? 'ARENA_READ_PLAN_UNKNOWN' : code === 'MARKET_UNAVAILABLE' ? 'ARENA_READ_MARKET_UNAVAILABLE' : code === 'COIN_REQUIRED' ? 'ARENA_READ_COIN_REQUIRED' : null;
+        if (sentence) {
+          setReadCanRetry(true);
+          setReadError(t(sentence));
+          setReadProLocked(false);
+          return;
+        }
+      }
       if ((e as { code?: string }).code === 'READ_DROPPED') {
         setReadCanRetry(true);
         setReadError(t('ARENA_READ_DROPPED'));

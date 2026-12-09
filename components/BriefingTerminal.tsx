@@ -311,12 +311,17 @@ export default function BriefingTerminal() {
       });
       const data = await res.json() as {
         briefing?: string; error?: string; code?: string;
+        usage?: { briefing_used: number; briefing_limit: number };
         _usage?: { briefing_used: number; briefing_limit: number };
       };
       if (!res.ok || data.error) {
+        /* 142fb: in the reader's language. The account's own daily count gets its own sentence; a site-wide cap keeps the server's, and an empty or slow answer is worded here. */
+        const own = !!data.usage && data.usage.briefing_used >= data.usage.briefing_limit;
         setBriefErr(
           data.code === 'RATE_LIMIT'
-            ? t('BRIEFING_RATE_LIMIT_MSG', { error: data.error ?? t('BRIEFING_RATE_LIMIT_DEFAULT'), resetTime: nextResetLocalTime() })
+            ? (own ? t('BRIEFING_LIMIT', { resetTime: nextResetLocalTime() }) : t('BRIEFING_RATE_LIMIT_MSG', { error: data.error ?? t('BRIEFING_RATE_LIMIT_DEFAULT'), resetTime: nextResetLocalTime() }))
+            : res.status === 504 ? t('BRIEFING_TOO_SLOW')
+            : res.status === 502 ? t('BRIEFING_EMPTY')
             : data.error ?? t('BRIEFING_UNKNOWN_ERROR')
         );
       } else {
