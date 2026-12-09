@@ -4,13 +4,10 @@
    is on in tsconfig, so both are happy. Without this the unit test cannot load
    the module at all, and the leak invariant goes unasserted. */
 import {
-  isCheckoutConfigured, isCheckoutConfiguredAnnual, isCheckoutConfiguredFortnightly,
-  isCryptoCheckoutConfigured, isCryptoCheckoutConfiguredAnnual, isCryptoCheckoutConfiguredFortnightly,
   isProBuyable,
   isWhopCheckoutConfigured, isWhopCheckoutConfiguredAnnual, isWhopCheckoutConfiguredFortnightly,
   getWhopEmbed,
 } from './checkout.ts';
-import { isLsApiConfigured } from './lemonsqueezyApi.ts';
 import { analyticsKey } from './analytics.ts';
 import { whopPlanTable } from './whopEntitlement.ts';
 
@@ -77,33 +74,11 @@ const set = (v: string | undefined): boolean => !!v && v.trim() !== '';
 
 export function configuredFlags(env: Record<string, string | undefined>): ConfiguredFlags {
   return {
-    /* Payments. `checkout` goes through lib/checkout.ts so it cannot disagree
-       with /upgrade, the upsell modal or the trial-ending email - all four now
-       gate on that one function. */
-    checkout:            isCheckoutConfigured(env),
-    /* The other two plans (#1400). Reported separately because each is its own
-       link, and "monthly is set" says nothing about whether the annual or the
-       two-weekly button will render. Same read /upgrade uses. */
-    checkoutAnnual:      isCheckoutConfiguredAnnual(env),
-    checkoutFortnightly: isCheckoutConfiguredFortnightly(env),
-    /* The crypto links (#861). These three, not the three above, are what
-       /upgrade gates on now - so these are the flags that say whether a plan
-       button renders on this host. Same read the page uses. */
-    /* What /upgrade goes by: is the Whop monthly link set, so Pro can be bought here at all (#1567 Phase 2; it was BoomFi's link before). A display
-       switch only: the trial-ending email and the BoomFi grant do NOT follow it. */
+    /* Payments (Whop). `proBuyable` is what /upgrade and the trial-ending email go by: the monthly link is set. */
     proBuyable:                isProBuyable(env),
-    cryptoCheckout:            isCryptoCheckoutConfigured(env),
-    cryptoCheckoutAnnual:      isCryptoCheckoutConfiguredAnnual(env),
-    cryptoCheckoutFortnightly: isCryptoCheckoutConfiguredFortnightly(env),
-    /* The Whop links (#1567 Phase 2). These are what /upgrade gates its buttons on now, and `proBuyable` above is the monthly one. The BoomFi flags
-       above are kept because the BoomFi webhook grant and the trial-ending email still gate on them (parked, unset on prod). */
     whopCheckout:              isWhopCheckoutConfigured(env),
     whopCheckoutAnnual:        isWhopCheckoutConfiguredAnnual(env),
     whopCheckoutFortnightly:   isWhopCheckoutConfiguredFortnightly(env),
-    lemonsqueezyWebhook: set(env.LEMONSQUEEZY_WEBHOOK_SECRET),
-    /* Both, because either one missing refuses every delivery: no key fails
-       the signature check, no organisation id fails the check after it. */
-    boomfiWebhook: set(env.BOOMFI_WEBHOOK_PUBLIC_KEY) && set(env.BOOMFI_ORG_ID),
     /* The Whop webhook secret (#1567, Phase 1). A boolean only, never the value. Unset refuses every delivery -
        and so does a WRONG one, which reads `true` here. See the header: presence is not correctness. */
     whopWebhook: set(env.WHOP_WEBHOOK_SECRET),
@@ -118,12 +93,6 @@ export function configuredFlags(env: Record<string, string | undefined>): Config
     whopPlanMatchesLinkMonthly:     whopLinkMatchesPlan('monthly', env),
     whopPlanMatchesLinkAnnual:      whopLinkMatchesPlan('annual', env),
     whopPlanMatchesLinkFortnightly: whopLinkMatchesPlan('fortnightly', env),
-    /* The LS REST API key the cancel route needs (#1396). Same read the route
-       and the settings panel gate on (isLsApiConfigured), so cancel-availability
-       is observable per environment - set on qa (test), unset on staging/prod
-       until payments go live. */
-    lsApi:               isLsApiConfigured(env),
-
     adminEmails: set(env.ADMIN_EMAILS),
 
     /* All three parts, because two out of three is a broken push setup that
