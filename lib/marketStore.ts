@@ -443,6 +443,8 @@ export function computeCoinHealth(coin: CoinData | undefined): {
   labelKey: HealthLabelKey;
   /** FALSE WHEN NOTHING WAS MEASURED (no price, or a price with no input at all): the grade is not drawn and the coin sorts last. */
   hasData: boolean;
+  /** TRUE WHEN THE SIGNALS THAT SCORED POINT BOTH WAYS (some bullish, some bearish): the grade is capped below A and says so. */
+  mixed: boolean;
 } {
   /* --txt2, not the bare #475569 it was: that hex adapts to neither theme nor
      design, and it is grade F, so it has to invert like the other F. The two
@@ -450,7 +452,7 @@ export function computeCoinHealth(coin: CoinData | undefined): {
      separates "no clear setup" from "no data" for the accessible name. */
   const none = {
     score: 0, grade: 'F' as const, color: 'var(--txt2)', invert: true,
-    label: 'No data', labelKey: healthLabelKey('F', false), hasData: false,
+    label: 'No data', labelKey: healthLabelKey('F', false), hasData: false, mixed: false,
   };
   if (!coin?.price) return none;
 
@@ -458,6 +460,11 @@ export function computeCoinHealth(coin: CoinData | undefined): {
 
   /* A COIN WITH A PRICE AND NOTHING ELSE IS "NO DATA", NOT AN F (#1651 scanners hunt, PM 2026-12-10): fewer than two squeeze inputs and no RSI, OI trend or CVD read means nothing was measured, and a measured F says "no clear setup, skip it". */
   if (!sq.enough && coin.rsi14 == null && coin.oiTrend == null && !coin.cvdDivergence) return none;
+
+  /* THE DIRECTION OF EVERY SIGNAL THAT SCORES (#1651 scanners hunt, PM 2026-12-10): an A means the signals point the SAME way. A short squeeze, oversold RSI, rising OI and bullish CVD are bullish; a long flush, overbought RSI,
+     falling OI and bearish CVD are bearish. Some of each is a mixed read: capped below A, and it says so. */
+  let bull = 0, bear = 0;
+  if (sq.dir === 'SHORT_SQ') bull++; else if (sq.dir === 'LONG_LIQ') bear++;
 
   // Base: squeeze score scaled to 55 pts max
   let pts = Math.round(sq.score * 0.55);
@@ -468,16 +475,20 @@ export function computeCoinHealth(coin: CoinData | undefined): {
     if (r >= 70 || r <= 30)        pts += 20;
     else if (r >= 65 || r <= 35)   pts += 12;
     else if (r >= 60 || r <= 40)   pts += 5;
+    if (r >= 60) bear++; else if (r <= 40) bull++;
   }
 
   // OI trend - 0-13 pts
   if (coin.oiTrend === 'strong_up' || coin.oiTrend === 'strong_down') pts += 13;
   else if (coin.oiTrend === 'weak_up' || coin.oiTrend === 'weak_down') pts += 5;
+  if (coin.oiTrend === 'strong_up' || coin.oiTrend === 'weak_up') bull++; else if (coin.oiTrend === 'strong_down' || coin.oiTrend === 'weak_down') bear++;
 
   // CVD divergence confirmed - 0-12 pts
-  if (coin.cvdDivergence) pts += 12;
+  if (coin.cvdDivergence) { pts += 12; if (coin.cvdDivergence === 'bullish') bull++; else bear++; }
 
-  const score = Math.min(100, pts);
+  const mixed = bull > 0 && bear > 0;
+  /* Mixed directions stay below A: the score is capped at 77, one under the A line. */
+  const score = mixed ? Math.min(77, Math.min(100, pts)) : Math.min(100, pts);
 
   const grade: 'A' | 'B' | 'C' | 'D' | 'F' =
     score >= 78 ? 'A' :
@@ -562,7 +573,9 @@ export function computeCoinHealth(coin: CoinData | undefined): {
     grade === 'D' ? 'Weak signal' :
                     'No clear setup';
 
-  return { score, grade, color, invert: grade === 'F', label, labelKey: healthLabelKey(grade, true), hasData: true };
+  /* A B-or-better score with the signals pointing both ways says "Signals point both ways", not "Clear signal". */
+  const showMixed = mixed && score >= 60;
+  return { score, grade, color, invert: grade === 'F', label: showMixed ? 'Signals point both ways' : label, labelKey: showMixed ? 'COIN_HEALTH_MIXED' : healthLabelKey(grade, true), hasData: true, mixed };
 }
 
 /* ── Fibonacci Levels ── */

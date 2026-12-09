@@ -682,6 +682,7 @@
   "PAYMENT_FAILED_LINK_LABEL": "Update card (opens Whop billing in a new tab)",
   "TRIAL_ENDED_NOTICE": "Pro trial ended. You're on Free.",
   "TRIAL_ENDED_UPGRADE": "Upgrade",
+  "COIN_HEALTH_MIXED": "Signals point both ways",
   "CHART_SETUP_PRIME_LABEL": "Prime Setup",
   "CHART_SETUP_FORMING_LABEL": "Setup Forming",
   "CHART_SETUP_PRIME_DETAIL_SUPPORT": "Support ({touches}T) + Short Squeeze · Score {score}/100",

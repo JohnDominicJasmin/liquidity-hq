@@ -1009,7 +1009,7 @@
   "MARKETS_SORT_GRADE": "Grade",
   "MARKETS_SORT_SIGNAL": "Signal",
   "MARKETS_SORT_NAME": "Name",
-  "MARKETS_GRADE_TIP": "A–F grade from squeeze score, RSI extremes, OI trend and CVD divergence. A = most signals agree.",
+  "MARKETS_GRADE_TIP": "A–F grade from squeeze score, RSI extremes, OI trend and CVD divergence. A needs the signals to point the same way; mixed directions stay below A.",
   "MARKETS_GRADE_COL_LABEL": "Grade",
   "MARKETS_COIN_COL_LABEL": "Coin",
   "MARKETS_PRICE_COL_LABEL": "Price",
