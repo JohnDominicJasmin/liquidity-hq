@@ -1107,7 +1107,7 @@ function Inner() {
                       ? t('TRADE_JOURNAL_LOG_LEV_WARN_EXTREME')
                       : leverage >= 50
                       ? t('TRADE_JOURNAL_LOG_LEV_WARN_VERY_HIGH')
-                      : t('TRADE_JOURNAL_LOG_LEV_WARN_HIGH')}
+                      : t('TRADE_JOURNAL_LOG_LEV_WARN_HIGH2')}
                   </div>
                 )}
               </div>
