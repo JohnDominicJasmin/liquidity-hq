@@ -4307,6 +4307,18 @@ html[data-sess="1"] .usage-meter-host { min-height: 55px; }
 @media (prefers-reduced-motion: reduce) { .dlg-backdrop, .dlg-sheet { animation: none; } }
 /* The floating setup card and the Ask AI button would show through a dialog's backdrop and sit beside its buttons; they step aside while one is open. */
 body:has(.dlg-backdrop) .ob-checklist, body:has(.dlg-backdrop) .gchat-fab { visibility: hidden; pointer-events: none; }
+/* THE UNDO TOAST (components/UndoToast.tsx): above the floating stack on a phone (tab bar 56 + Ask AI 76 + 64 + a gap), low and centred beside it from 641px. Under a dialog, above the chips. */
+.undo-toast {
+  position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(128px + env(safe-area-inset-bottom, 0px)); z-index: 9996;
+  display: flex; align-items: center; gap: 12px; box-sizing: border-box; max-width: calc(100% - 24px);
+  padding: 4px 6px 4px 16px; background: var(--bg0); border: 0.5px solid var(--bdr); border-radius: 10px; color: var(--txt);
+  box-shadow: 0 8px 30px rgba(0,0,0,0.35); font-size: var(--fs-label);
+}
+.undo-toast-btn { min-height: 44px; padding: 0 14px; background: transparent; border: none; color: var(--accent); font-weight: 700; font-size: inherit; cursor: pointer; }
+.undo-toast-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; }
+@media (min-width: 641px) { .undo-toast { bottom: 20px; } }
+/* On a phone the Undo is a row in the page where the deleted item was: nothing floats over a control (page 1 review, QA at 390 and 360). */
+.undo-inline { display: flex; align-items: center; justify-content: space-between; gap: 12px; box-sizing: border-box; min-height: 44px; padding: 0 6px 0 12px; margin: 6px 0; background: var(--bg2); border-radius: 8px; color: var(--txt); font-size: var(--fs-label); }
 /* A NOTICE AT THE TOP OF THE PAGE (payment failed, trial ended; page 1 review S6): ONE compact row, the same height as the trial countdown banner (its 44px link
    plus 8px above and below), body text 13px on a phone and 14px from 641px, never a taller block. The words and one link, and an x where it can be dismissed. */
 .notice-row {

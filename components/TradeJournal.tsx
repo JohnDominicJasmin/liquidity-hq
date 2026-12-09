@@ -1,4 +1,5 @@
 'use client';
+import { useUndoDelete } from '@/components/UndoToast';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { useUserDraft } from '@/lib/userDraft';
 import { useSessionKept } from '@/lib/useSessionKept';
@@ -402,6 +403,7 @@ function Inner() {
 
   /* Rule Engine state */
   const [rules,        setRules]        = useState<TradingRule[]>([]);
+  const undo = useUndoDelete();
   const [ruleField,    setRuleField]    = useState<RuleField>('coin');
   const [ruleOp,       setRuleOp]       = useState<RuleOperator>('is');
   const [ruleValue,    setRuleValue]    = useState('');
@@ -500,7 +502,12 @@ function Inner() {
     persistRules([...rules, { ...partial, id: Date.now().toString() }]);
   };
 
-  const deleteRule = (id: string) => persistRules(rules.filter(r => r.id !== id));
+  const deleteRule = (id: string) => {
+    const before = rules;
+    const next = rules.filter(r => r.id !== id);
+    setRules(next);
+    undo.start(() => persistRules(next), () => setRules(before), 'rule');
+  };
 
   const toggleRule = (id: string) =>
     persistRules(rules.map(r => r.id === id ? { ...r, enabled: !r.enabled } : r));
@@ -668,9 +675,10 @@ function Inner() {
   };
 
   const deleteThesis = (id: string) => {
+    const before = theses;
     const updated = theses.filter(th => th.id !== id);
     setTheses(updated);
-    saveTheses(user?.id, updated);
+    undo.start(() => saveTheses(user?.id, updated), () => setTheses(before), 'thesis');
   };
 
   const checkThesisHealth = async (thesis: TradeThesis) => {
@@ -960,6 +968,7 @@ function Inner() {
     // lhq-private: every rendered figure below is this user's own trading data.
     // Masked wholesale in session replay - see lib/sessionRecording.ts.
     <div className="lhq-private">
+      {undo.node}
       <ConfirmDialog
         open={confirmTradeId !== null}
         title={t('TRADE_JOURNAL_CONFIRM_DELETE_TRADE')}
@@ -1541,6 +1550,7 @@ function Inner() {
               <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 8 }}>
                 {t('TRADE_JOURNAL_RULES_ACTIVE_RULES_LABEL', { enabled: rules.filter(r => r.enabled).length, total: rules.length })}
               </div>
+              {undo.inlineFor('rule')}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {rules.map(r => (
                   <div key={r.id} style={{
@@ -1973,6 +1983,7 @@ function Inner() {
             <div className="tj-empty-state" style={{ marginTop: 16 }}>{t('TRADE_JOURNAL_THESIS_EMPTY_STATE')}</div>
           )}
 
+          {undo.inlineFor('thesis')}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 8 }}>
             {theses.map(thesis => {
               const score     = thesis.lastScore;
