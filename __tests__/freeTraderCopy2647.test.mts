@@ -123,7 +123,7 @@ test('F3a. the crowd line states positioning: 4 cases through the real function,
   assert.match(DEF.MARKET_READ_TXT_CROWD_ALL3_BEAR, /^All 3 crowd signals show heavy long positioning\.$/); assert.match(DEF.MARKET_READ_TXT_CROWD_LEAN_SHORT, /^2 of 3 crowd signals show heavy short positioning\.$/);
 });
 
-test('F3b. the weekday tile is "Weekday effect" and shows its score share out of 15, on every weekday', () => {
+test('F3b. the weekday tile is "Weekday effect" and shows its score share as "N of 15 points", on every weekday', () => {
   assert.equal(DEF.MARKET_READ_TXT_DAY, 'Weekday effect'); assert.equal(trText((k) => `TR:${k}`, 'Day'), 'TR:MARKET_READ_TXT_DAY', 'the tile label is no longer translated');
   const SHARE = [15, 14, 11, 10, 9, 4, 12];   /* Sunday..Saturday: the scoring table that was already in the code; this PR only displays it */
   for (let d = 0; d < 7; d++) {
