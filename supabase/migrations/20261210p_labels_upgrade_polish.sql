@@ -25,6 +25,15 @@ insert into lhq_labels (key, locale, value) values
 ('UPGRADE_GATE_HEADLINE_DEFAULT','zh','此功能为 PRO 专属')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
 
+-- Trial account: the Pro card says it is their plan, with the end date in their own clock.
+insert into lhq_labels (key, locale, value) values
+('UPGRADE_PRO_CARD_TRIAL','ar','خطتك الحالية، تنتهي التجربة في {date}'),
+('UPGRADE_PRO_CARD_TRIAL','en','Your plan, trial ends {date}'),
+('UPGRADE_PRO_CARD_TRIAL','ko','현재 요금제, 체험 종료 {date}'),
+('UPGRADE_PRO_CARD_TRIAL','ru','Ваш тариф, пробный период до {date}'),
+('UPGRADE_PRO_CARD_TRIAL','zh','您的方案,试用于 {date} 结束')
+on conflict (key, locale) do update set value = excluded.value, updated_at = now();
+
 -- ===================== DEV =====================
 insert into lhq_dev_labels (key, locale, value) values
 ('UPGRADE_BACK_LABEL','ar','رجوع'),
@@ -47,4 +56,12 @@ insert into lhq_dev_labels (key, locale, value) values
 ('UPGRADE_GATE_HEADLINE_DEFAULT','ko','이 기능은 프로 전용입니다'),
 ('UPGRADE_GATE_HEADLINE_DEFAULT','ru','Это входит в Pro'),
 ('UPGRADE_GATE_HEADLINE_DEFAULT','zh','此功能为 PRO 专属')
+on conflict (key, locale) do update set value = excluded.value, updated_at = now();
+
+insert into lhq_dev_labels (key, locale, value) values
+('UPGRADE_PRO_CARD_TRIAL','ar','خطتك الحالية، تنتهي التجربة في {date}'),
+('UPGRADE_PRO_CARD_TRIAL','en','Your plan, trial ends {date}'),
+('UPGRADE_PRO_CARD_TRIAL','ko','현재 요금제, 체험 종료 {date}'),
+('UPGRADE_PRO_CARD_TRIAL','ru','Ваш тариф, пробный период до {date}'),
+('UPGRADE_PRO_CARD_TRIAL','zh','您的方案,试用于 {date} 结束')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();

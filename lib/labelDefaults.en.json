@@ -460,6 +460,7 @@
   "UPGRADE_FREE_CARD_NAME": "Free",
   "UPGRADE_PRICE_SUFFIX_MONTHLY": "/mo",
   "UPGRADE_PRO_CARD_BADGE": "Recommended",
+  "UPGRADE_PRO_CARD_TRIAL": "Your plan, trial ends {date}",
   "UPGRADE_PRO_CARD_EYEBROW": "Upgrade to",
   "UPGRADE_PRO_CARD_NAME": "Pro",
   "UPGRADE_CHECKOUT_BUTTON_REDIRECTING": "Redirecting to checkout…",

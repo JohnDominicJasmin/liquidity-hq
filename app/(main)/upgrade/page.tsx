@@ -65,7 +65,7 @@ const PLAN_BUTTON_SELECTED: React.CSSProperties = { color: 'var(--txt)', backgro
 const BILLING_CHOICES_COLUMN: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 12, width: '100%', maxWidth: 440 };
 
 export default function UpgradePage() {
-  const { user, loading, isPro, entitlementsLoading, entitlementStatus, retryEntitlements } = useAuth();
+  const { user, loading, isPro, isTrial, trialEndsAt, entitlementsLoading, entitlementStatus, retryEntitlements } = useAuth();
   const router = useRouter();
   /* READ IN A MOUNT EFFECT, GUARDED - superseding the two headings below, which say the opposite and
      are kept because the race they describe is real and the guard exists to answer it. The sequence was:
@@ -187,7 +187,9 @@ export default function UpgradePage() {
      them: nothing is chosen, charged or navigated until a plan button is pressed. */
   const [plansOpen, setPlansOpen] = useState(false);
   const billingChoicesRef = useRef<HTMLDivElement | null>(null);
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
+  /* A trial account is on Pro features, not on Free: the Free card must not call Free its plan, and the Pro card says so with the end date in the visitor's own clock and language. The buy buttons stay, so they can pay before the trial ends. */
+  const trialEnds = isTrial && trialEndsAt ? new Date(trialEndsAt).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
   useEffect(() => {
     if (plansOpen) billingChoicesRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
   }, [plansOpen]);
@@ -621,7 +623,7 @@ export default function UpgradePage() {
           <div style={{ borderRadius: 16, padding: '24px 28px', background: 'var(--bg3)' }}>
             {/* #1309 item 22: "Current plan" is only true for a signed-in visitor on Free; a signed-out visitor has no plan, so the
                 caption is left empty (a non-breaking space, so the cards keep their height). */}
-            <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 6 }}>{user && !isPro ? t('UPGRADE_FREE_CARD_EYEBROW') : ' '}</div>
+            <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 6 }}>{user && !isPro && !trialEnds ? t('UPGRADE_FREE_CARD_EYEBROW') : ' '}</div>
             <div style={{ fontSize: 'var(--fs-label)', fontWeight: 800, color: 'var(--txt)', marginBottom: 2 }}>{t('UPGRADE_FREE_CARD_NAME')}</div>
             <div style={{ fontSize: '2rem', fontWeight: 900, marginBottom: 20 }}>$0<span style={{ fontSize: 'var(--fs-body)', fontWeight: 400, color: 'var(--txt3)' }}>{t('UPGRADE_PRICE_SUFFIX_MONTHLY')}</span></div>
             <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 9 }}>
@@ -663,7 +665,7 @@ export default function UpgradePage() {
 
           {/* Pro card */}
           <div style={{ borderRadius: 16, padding: '24px 28px', background: 'var(--accent-bg)', position: 'relative' }}>
-            <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--accent)', marginBottom: 6 }}>{t(isPro ? 'UPGRADE_FREE_CARD_EYEBROW' : 'UPGRADE_PRO_CARD_BADGE')}</div>
+            <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--accent)', marginBottom: 6 }}>{trialEnds ? t('UPGRADE_PRO_CARD_TRIAL', { date: trialEnds }) : t(isPro ? 'UPGRADE_FREE_CARD_EYEBROW' : 'UPGRADE_PRO_CARD_BADGE')}</div>
             <div style={{ fontSize: 'var(--fs-label)', fontWeight: 800, color: 'var(--txt)', marginBottom: 2 }}>{t('UPGRADE_PRO_CARD_NAME')}</div>
             <div style={{ fontSize: '2rem', fontWeight: 900, marginBottom: 20 }}>{t('UPGRADE_PRICE_MONTHLY')}<span style={{ fontSize: 'var(--fs-body)', fontWeight: 400, color: 'var(--txt3)' }}>{t('UPGRADE_PRICE_SUFFIX_MONTHLY')}</span></div>
             <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 9 }}>
