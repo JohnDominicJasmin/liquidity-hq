@@ -13,18 +13,13 @@ import { useFormDraft } from '@/lib/useFormDraft';
 
 interface Props { onStartTour: () => void; }
 
-type Exp        = 'lt6m' | '6to12m' | '1to3y' | '3plus';
 type TradeStyle = 'scalp' | 'swing' | 'both' | 'learning';
 type Acct       = '1k5k' | '5k25k' | '25k100k' | '100kplus';
-type Challenge  = 'read_signals' | 'entry_exit' | 'risk_management' | 'discipline';
-type Heard      = 'social' | 'youtube' | 'tiktok' | 'search' | 'word' | 'other';
 
+/* TWO STEPS (owner, 2026-12-09): country and account size, then trading style. The experience, main-challenge and how-you-found-us questions are gone: nothing read them. Their label keys stay defined and unused. */
 const STEP_META: { key: string; labelKey: LabelKey }[] = [
   { key: 'Profile',    labelKey: 'ONBOARDING_FLOW_STEP_PROFILE'    },
-  { key: 'Experience', labelKey: 'ONBOARDING_FLOW_STEP_EXPERIENCE' },
   { key: 'Style',      labelKey: 'ONBOARDING_FLOW_STEP_STYLE'      },
-  { key: 'Goals',      labelKey: 'ONBOARDING_FLOW_STEP_GOALS'      },
-  { key: 'Source',     labelKey: 'ONBOARDING_FLOW_STEP_SOURCE'     },
 ];
 
 /* The stored value stays the English name; the list shows the visitor's language through Intl.DisplayNames (standard CLDR region names), English when the runtime lacks it (#1185). */
@@ -64,10 +59,7 @@ const COUNTRIES: { flag: string; name: string; code?: string }[] = [
 
 const STEP_COPY: { headlineKeys: [LabelKey, LabelKey]; descKey: LabelKey }[] = [
   { headlineKeys: ['ONBOARDING_FLOW_HEADLINE_PROFILE_1',    'ONBOARDING_FLOW_HEADLINE_PROFILE_2'],    descKey: 'ONBOARDING_FLOW_DESC_PROFILE'    },
-  { headlineKeys: ['ONBOARDING_FLOW_HEADLINE_EXPERIENCE_1', 'ONBOARDING_FLOW_HEADLINE_EXPERIENCE_2'], descKey: 'ONBOARDING_FLOW_DESC_EXPERIENCE' },
   { headlineKeys: ['ONBOARDING_FLOW_HEADLINE_STYLE_1',      'ONBOARDING_FLOW_HEADLINE_STYLE_2'],      descKey: 'ONBOARDING_FLOW_DESC_STYLE'      },
-  { headlineKeys: ['ONBOARDING_FLOW_HEADLINE_GOALS_1',      'ONBOARDING_FLOW_HEADLINE_GOALS_2'],      descKey: 'ONBOARDING_FLOW_DESC_GOALS'      },
-  { headlineKeys: ['ONBOARDING_FLOW_HEADLINE_SOURCE_1',     'ONBOARDING_FLOW_HEADLINE_SOURCE_2'],     descKey: 'ONBOARDING_FLOW_DESC_SOURCE'     },
 ];
 
 /* ── Reusable check glyph for selection indicators ── */
@@ -250,17 +242,14 @@ export default function OnboardingFlow({ onStartTour }: Props) {
   const [displayName, setDisplayName]= useState('');
   const [country,     setCountry]    = useState('');
   const [acct,        setAcct]       = useState<Acct | null>(null);
-  const [exp,         setExp]        = useState<Exp | null>(null);
   const [tradeStyle,  setTradeStyle] = useState<TradeStyle | null>(null);
-  const [challenge,   setChallenge]  = useState<Challenge | null>(null);
-  const [heard,       setHeard]      = useState<Heard | null>(null);
 
   // 142qa1: a reload part way through comes back to the same step with the answers given. Forgotten once the profile is saved.
-  const untouched = step === 0 && !displayName && !country && !acct && !exp && !tradeStyle && !challenge && !heard;
-  useFormDraft('setup-wizard', user?.id, { step, displayName, country, acct, exp, tradeStyle, challenge, heard }, (loaded && state.profileComplete) || untouched, kept => {
+  const untouched = step === 0 && !displayName && !country && !acct && !tradeStyle;
+  useFormDraft('setup-wizard', user?.id, { step, displayName, country, acct, tradeStyle }, (loaded && state.profileComplete) || untouched, kept => {
     setStep(Math.min(Math.max(Number(kept.step) || 0, 0), STEP_META.length - 1));
-    setDisplayName(kept.displayName ?? ''); setCountry(kept.country ?? ''); setAcct(kept.acct ?? null); setExp(kept.exp ?? null);
-    setTradeStyle(kept.tradeStyle ?? null); setChallenge(kept.challenge ?? null); setHeard(kept.heard ?? null);
+    setDisplayName(kept.displayName ?? ''); setCountry(kept.country ?? ''); setAcct(kept.acct ?? null);
+    setTradeStyle(kept.tradeStyle ?? null);
   });
 
   // #1243: no universal dismiss exists here by design - the wizard is
@@ -280,9 +269,8 @@ export default function OnboardingFlow({ onStartTour }: Props) {
   // never moved in, Tab could leave, Escape did nothing. Open it when the dialog itself
   // is what is on screen.
   const dialogOpen = !!user && !state.profileComplete && loaded;
-  const dialogRef = useDialogFocusTrap<HTMLDivElement>(dialogOpen, () => {
-    if (step === STEP_META.length - 1 && !saving) finish();
-  });
+  /* No Escape shortcut any more: it finished the old OPTIONAL last step, and the last step is the required trading style (owner, 2026-12-09). */
+  const dialogRef = useDialogFocusTrap<HTMLDivElement>(dialogOpen);
   const stepRef  = useRef<HTMLDivElement>(null);
   const alertRef = useRef<HTMLDivElement>(null);
 
@@ -342,10 +330,7 @@ export default function OnboardingFlow({ onStartTour }: Props) {
 
   function canNext() {
     if (step === 0) return country !== '' && acct !== null;
-    if (step === 1) return exp !== null;
-    if (step === 2) return tradeStyle !== null;
-    if (step === 3) return challenge !== null;
-    return true; // step 4 (source) is always optional
+    return tradeStyle !== null;
   }
 
   /* A SAVE IS RETRIED FOR UP TO ABOUT 20 SECONDS (QA new-user recording, 2026-12-09: the last step failed on a fresh account). A cold or busy server answers late for a few seconds; three quick tries
@@ -365,7 +350,7 @@ export default function OnboardingFlow({ onStartTour }: Props) {
     if (saving) return;
     setSaving(true);
     setSaveError(false);
-    const beginner = exp === 'lt6m' || exp === '6to12m' || tradeStyle === 'learning';
+    const beginner = tradeStyle === 'learning';
     const tfMap: Record<TradeStyle, '1m' | '5m' | '15m' | '30m' | '1h' | '4h' | '1d'> = {
       scalp: '5m', swing: '4h', both: '15m', learning: '15m',
     };
@@ -383,10 +368,7 @@ export default function OnboardingFlow({ onStartTour }: Props) {
         beginner_mode:      beginner,
         display_name:       displayName || null,
         country:            country     || null,
-        trading_experience: exp         ?? null,
         trading_style:      tradeStyle  ?? null,
-        trading_challenge:  challenge   ?? null,
-        how_heard:          heard       ?? null,
         ...(acct       ? { account_size: acctMap[acct]      } : {}),
         ...(tradeStyle ? { default_tf:   tfMap[tradeStyle]  } : {}),
       }));
@@ -502,57 +484,13 @@ export default function OnboardingFlow({ onStartTour }: Props) {
               </>
             )}
 
-            {/* ── Step 1: Experience ── */}
+            {/* ── Step 1: Style ── */}
             {step === 1 && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
-                <OptionRow<Exp> value="lt6m"   selected={exp} label={t('ONBOARDING_FLOW_EXP_LT6M_LABEL')}   sub={t('ONBOARDING_FLOW_EXP_LT6M_SUB')}   onClick={setExp} />
-                <OptionRow<Exp> value="6to12m" selected={exp} label={t('ONBOARDING_FLOW_EXP_6TO12M_LABEL')} sub={t('ONBOARDING_FLOW_EXP_6TO12M_SUB')} onClick={setExp} />
-                <OptionRow<Exp> value="1to3y"  selected={exp} label={t('ONBOARDING_FLOW_EXP_1TO3Y_LABEL')}  sub={t('ONBOARDING_FLOW_EXP_1TO3Y_SUB')}  onClick={setExp} />
-                <OptionRow<Exp> value="3plus"  selected={exp} label={t('ONBOARDING_FLOW_EXP_3PLUS_LABEL')}  sub={t('ONBOARDING_FLOW_EXP_3PLUS_SUB')}  onClick={setExp} />
-              </div>
-            )}
-
-            {/* ── Step 2: Style ── */}
-            {step === 2 && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
                 <OptionRow<TradeStyle> value="scalp"    selected={tradeStyle} label={t('ONBOARDING_FLOW_STYLE_SCALP_LABEL')}    sub={t('ONBOARDING_FLOW_STYLE_SCALP_SUB')}    onClick={setTradeStyle} />
                 <OptionRow<TradeStyle> value="swing"    selected={tradeStyle} label={t('ONBOARDING_FLOW_STYLE_SWING_LABEL')}    sub={t('ONBOARDING_FLOW_STYLE_SWING_SUB')}    onClick={setTradeStyle} />
                 <OptionRow<TradeStyle> value="both"     selected={tradeStyle} label={t('ONBOARDING_FLOW_STYLE_BOTH_LABEL')}     sub={t('ONBOARDING_FLOW_STYLE_BOTH_SUB')}     onClick={setTradeStyle} />
                 <OptionRow<TradeStyle> value="learning" selected={tradeStyle} label={t('ONBOARDING_FLOW_STYLE_LEARNING_LABEL')} sub={t('ONBOARDING_FLOW_STYLE_LEARNING_SUB')} onClick={setTradeStyle} />
-              </div>
-            )}
-
-            {/* ── Step 3: Goals ── */}
-            {step === 3 && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
-                <OptionRow<Challenge> value="read_signals"    selected={challenge} label={t('ONBOARDING_FLOW_CHALLENGE_SIGNALS_LABEL')}    sub={t('ONBOARDING_FLOW_CHALLENGE_SIGNALS_SUB')}    onClick={setChallenge} />
-                <OptionRow<Challenge> value="entry_exit"      selected={challenge} label={t('ONBOARDING_FLOW_CHALLENGE_ENTRY_EXIT_LABEL')} sub={t('ONBOARDING_FLOW_CHALLENGE_ENTRY_EXIT_SUB')} onClick={setChallenge} />
-                <OptionRow<Challenge> value="risk_management" selected={challenge} label={t('ONBOARDING_FLOW_CHALLENGE_RISK_LABEL')}       sub={t('ONBOARDING_FLOW_CHALLENGE_RISK_SUB')}       onClick={setChallenge} />
-                <OptionRow<Challenge> value="discipline"      selected={challenge} label={t('ONBOARDING_FLOW_CHALLENGE_DISCIPLINE_LABEL')} sub={t('ONBOARDING_FLOW_CHALLENGE_DISCIPLINE_SUB')} onClick={setChallenge} />
-              </div>
-            )}
-
-            {/* ── Step 4: Source ── */}
-            {step === 4 && (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-2)' }}>
-                {([
-                  ['social',  'ONBOARDING_FLOW_SOURCE_SOCIAL'],
-                  ['youtube', 'ONBOARDING_FLOW_SOURCE_YOUTUBE'],
-                  ['tiktok',  'ONBOARDING_FLOW_SOURCE_TIKTOK'],
-                  ['search',  'ONBOARDING_FLOW_SOURCE_SEARCH'],
-                  ['word',    'ONBOARDING_FLOW_SOURCE_WORD'],
-                  ['other',   'ONBOARDING_FLOW_SOURCE_OTHER'],
-                ] as [Heard, LabelKey][]).map(([val, labelKey]) => (
-                  <button
-                    key={val}
-                    type="button"
-                    className={`obw-chip ${heard === val ? 'is-selected' : ''}`}
-                    aria-pressed={heard === val}
-                    onClick={() => setHeard(val)}
-                  >
-                    {t(labelKey)}
-                  </button>
-                ))}
               </div>
             )}
           </div>
@@ -580,11 +518,6 @@ export default function OnboardingFlow({ onStartTour }: Props) {
             </div>
           )}
 
-          {isLast && !saving && (
-            <button type="button" className="obw-skip" onClick={finish}>
-              {t('ONBOARDING_FLOW_SKIP_QUESTION')}
-            </button>
-          )}
         </div>
       </div>
 
