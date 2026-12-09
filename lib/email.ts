@@ -20,25 +20,24 @@ interface SpikeAlertArgs {
 
 interface WelcomeEmailArgs {
   to: string;
-  /** The account's language (Settings); anything else is English. */
-  locale?: EmailLocale;
+  /** The account's language (lib/emailCopy.ts emailLocaleForUser); English when absent. */
+  locale?: Locale;
 }
 
 interface BanEmailArgs {
   to: string;
   reason?: string | null;
-  locale?: EmailLocale;
+  locale?: Locale;
 }
 
 interface TrialEndingArgs {
   to: string;
   daysLeft: number;
-  locale?: EmailLocale;
+  locale?: Locale;
 }
 
 import { reportHealth, healthError } from '@/lib/apiHealth';
 import { SUPPORT_EMAIL } from './supportContact.ts';
-import { WELCOME, TRIAL, BAN, emailDir, emailLocale, type EmailLocale } from './emailCopy.ts';
 
 /* Every sender in this file ends in `return res.ok` inside a try/catch that
    returns false - so a bounced welcome email, an expired Brevo key or a
@@ -329,15 +328,19 @@ export async function sendWelcomeEmail(args: WelcomeEmailArgs): Promise<boolean>
   if (optedOut) return true;
 
   const arenaUrl = appUrl('/arena');
-  const loc = emailLocale(args.locale);
-  const copy = WELCOME[loc];
-  const subject = copy.subject.replace('{app}', APP_NAME);
+  const c = await emailCopy(args.locale);
+  const subject = c.text('EMAIL_WELCOME_SUBJECT', { app: APP_NAME });
   const html = `
-    <div dir="${emailDir(loc)}" style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5;color:#111;max-width:520px">
-      <h2 style="margin:0 0 12px;font-size:18px">${copy.title.replace('{app}', APP_NAME)}</h2>
-      <p style="margin:0 0 12px">${copy.ready}</p>
-      <p style="margin:0 0 12px">${copy.jumpIn} <a href="${arenaUrl}">${arenaUrl}</a></p>
-      <p style="margin:16px 0 0;color:#666;font-size:13px">${copy.reply}</p>
+    <div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5;color:#111;max-width:520px">
+      <h2 style="margin:0 0 12px;font-size:18px">Welcome to ${APP_NAME}</h2>
+      <p style="margin:0 0 12px">
+        Your account is ready. You've got <b>14 days of Pro</b>: every Pro signal, timeframe and tool.
+        The daily AI limits during the trial are the same as on the Free plan.
+      </p>
+      <p style="margin:0 0 12px">Jump in: <a href="${arenaUrl}">${arenaUrl}</a></p>
+      <p style="margin:16px 0 0;color:#666;font-size:13px">
+        Questions or feedback - just reply to this email.
+      </p>
     </div>`;
 
   try {
@@ -384,23 +387,29 @@ export async function sendTrialEndingEmail(args: TrialEndingArgs): Promise<boole
   if (optedOut) return true;
 
   const upgradeUrl = appUrl('/upgrade');
-  const loc = emailLocale(args.locale);
-  const copy = TRIAL[loc];
-  const when = args.daysLeft <= 1 ? copy.tomorrow : copy.inDays(args.daysLeft);
-  const subject = copy.subject(APP_NAME, when);
+  const c = await emailCopy(args.locale);
+  const when = args.daysLeft <= 1 ? c.text('EMAIL_TRIAL_TOMORROW') : c.text('EMAIL_TRIAL_IN_DAYS', { days: args.daysLeft });
+  const subject = c.text('EMAIL_TRIAL_SUBJECT', { app: APP_NAME, when });
 
-  /* Payments are live, so the email always carries the way to keep Pro (the "Pro is not on sale yet" branch was dead text: bounty PM-B40). The list is in lib/emailCopy.ts, kept in step with what is actually gated (and without Backtesting, whose page is blocked: 142be). */
-  const cta = `<p style="margin:0 0 12px">${copy.keepPro} <a href="${upgradeUrl}">${upgradeUrl}</a></p>`;
+  /* Payments are live, so the email always carries the way to keep Pro (the "Pro is not on sale yet" branch was dead text: bounty PM-B40). */
+  const cta = `<p style="margin:0 0 12px">Keep Pro: <a href="${upgradeUrl}">${upgradeUrl}</a></p>`;
   const html = `
-    <div dir="${emailDir(loc)}" style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5;color:#111;max-width:520px">
-      <h2 style="margin:0 0 12px;font-size:18px">${copy.title(when)}</h2>
-      <p style="margin:0 0 12px">${copy.intro}</p>
-      <ul style="margin:0 0 12px;padding-${loc === 'ar' ? 'right' : 'left'}:20px">
-        ${copy.items.map(item => `<li>${item}</li>`).join('\n        ')}
+    <div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5;color:#111;max-width:520px">
+      <h2 style="margin:0 0 12px;font-size:18px">${c('EMAIL_TRIAL_TITLE', { when })}</h2>
+      <p style="margin:0 0 12px">${c('EMAIL_TRIAL_INTRO')}</p>
+      <ul style="margin:0 0 12px;padding-left:20px">
+        <li>${c('EMAIL_TRIAL_LOCK_AI')}</li>
+        <li>${c('EMAIL_TRIAL_LOCK_CONFLUENCE')}</li>
+        <li>${c('EMAIL_TRIAL_LOCK_TIMEFRAMES')}</li>
+        <li>${c('EMAIL_TRIAL_LOCK_ONCHAIN')}</li>
+        <li>${c('EMAIL_TRIAL_LOCK_ALERTS')}</li>
+        <li>${c('EMAIL_TRIAL_LOCK_PRICE_ALERTS')}</li>
       </ul>
-      <p style="margin:0 0 12px">${copy.limits}</p>
+      <p style="margin:0 0 12px">
+        Your daily Quick and Deep reads, chat and briefings do not change: the trial already uses the same limits as the Free plan.
+      </p>
       ${cta}
-      <p style="margin:16px 0 0;color:#666;font-size:13px">${copy.noAction}</p>
+      <p style="margin:16px 0 0;color:#666;font-size:13px">${c('EMAIL_TRIAL_NO_ACTION')}</p>
     </div>`;
 
   try {
@@ -528,24 +537,17 @@ export async function sendBanEmail(args: BanEmailArgs): Promise<boolean> {
   const from = process.env.BREVO_SENDER_EMAIL;
   if (!apiKey || !from) return false;
 
-  const loc = emailLocale(args.locale);
-  const copy = BAN[loc];
-  const subject = copy.subject(APP_NAME);
-  // Both are interpolated into an HTML body. The reason is free text an admin
-  // types into /ops, and the address comes from the account record - neither is
-  // markup, so neither should be able to act as markup in the recipient's mail
-  // client.
-  const esc = (s: string) => s
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-  const reason = args.reason?.trim() ? esc(args.reason.trim()) : '';
-  const to = esc(args.to);
+  /* The reason is free text an admin types into /ops, and the address comes from the account record - neither is markup, so neither can act as markup in the recipient's mail
+     client: emailCopy escapes every value it is given (lib/emailCopy.ts). */
+  const c = await emailCopy(args.locale);
+  const subject = c.text('EMAIL_BAN_SUBJECT', { app: APP_NAME });
+  const reason = args.reason?.trim() ? c('EMAIL_BAN_REASON', { reason: args.reason.trim() }) : '';
   const html = `
-    <div dir="${emailDir(loc)}" style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5;color:#111;max-width:520px">
-      <h2 style="margin:0 0 12px;font-size:18px">${copy.title}</h2>
-      <p style="margin:0 0 12px">${copy.body(APP_NAME, to)}</p>
-      ${reason ? `<p style="margin:0 0 12px"><b>${copy.reason}</b> ${reason}</p>` : ''}
-      <p style="margin:0 0 12px">${copy.mistake}</p>
+    <div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5;color:#111;max-width:520px">
+      <h2 style="margin:0 0 12px;font-size:18px">${c('EMAIL_BAN_TITLE')}</h2>
+      <p style="margin:0 0 12px">${c('EMAIL_BAN_BODY', { app: APP_NAME, email: args.to })}</p>
+      ${reason ? `<p style="margin:0 0 12px">${reason}</p>` : ''}
+      <p style="margin:0 0 12px">${c('EMAIL_BAN_MISTAKE')}</p>
     </div>`;
 
   try {
