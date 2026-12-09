@@ -642,6 +642,21 @@ function ArenaContent() {
   const [readError, setReadError]     = useState('');
   /* Only a failure that running again could fix gets a retry: a lock or an untracked coin would just fail the same way (#2875 item 11). */
   const [readCanRetry, setReadCanRetry] = useState(false);
+  /* 142ha: the page is older than the server, and it already reloaded once a moment ago. The line says a newer version is ready and Update now reloads and runs the read again. */
+  const readStale = readError !== '' && readError === t('ARENA_READ_STALE_CLIENT');
+  /* QA CAN FORCE THIS LINE FOR A PICTURE (test builds only): set window.__LHQ_QA_FORCE_ARENA_STALE__ = true before the page loads. NEXT_PUBLIC_APP_ENV is inlined at build, so on a
+     production build the condition is false and the effect body is removed. */
+  useEffect(() => {
+    if (process.env.NEXT_PUBLIC_APP_ENV === 'prod') return;
+    if ((window as unknown as { __LHQ_QA_FORCE_ARENA_STALE__?: unknown }).__LHQ_QA_FORCE_ARENA_STALE__ === true) setReadError(t('ARENA_READ_STALE_CLIENT'));
+  }, [t]);
+  const updateNow = () => {
+    try {
+      sessionStorage.setItem(STALE_RERUN_KEY, JSON.stringify({ kind: readMode, coin: selectedCoin, tf: readTf, at: Date.now() }));
+      sessionStorage.setItem(STALE_RELOADED_KEY, String(Date.now()));
+    } catch { /* storage blocked: the page still reloads, the read is run by hand */ }
+    window.location.reload();
+  };
   // The read was refused as Pro-only (#1263): the error banner adds an Upgrade link.
   const [readProLocked, setReadProLocked] = useState(false);
   const [readMode,  setReadMode]      = useState<'quick' | 'deep'>('deep');
@@ -2954,7 +2969,10 @@ function ArenaContent() {
           {readProLocked && (
             <>{' '}<Link href="/upgrade" style={{ color: 'inherit', fontWeight: 600, textDecoration: 'underline' }}>{t('TNAV_UPGRADE_LABEL')}</Link></>
           )}
-          {readCanRetry && (
+          {readStale && (
+            <>{' '}<button type="button" data-testid="arena-update-now" onClick={updateNow} style={{ minHeight: 44, display: 'inline-flex', alignItems: 'center', padding: '0 12px', background: 'var(--bg3)', border: 'none', borderRadius: 6, color: 'var(--txt)', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('ARENA_UPDATE_NOW')}</button></>
+          )}
+          {readCanRetry && !readStale && (
             <>{' '}<button type="button" data-testid="arena-read-retry" onClick={() => (runGate[readMode].locked ? runGate[readMode].onLocked() : runStrategy(readMode, strategySelection))} disabled={runGate[readMode].disabled} style={{ minHeight: 28, padding: '0 10px', background: 'none', border: '1px solid currentColor', borderRadius: 6, color: 'inherit', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('COMMON_TRY_AGAIN')}</button></>
           )}
         </div>
