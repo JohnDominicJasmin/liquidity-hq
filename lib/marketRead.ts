@@ -10,7 +10,7 @@
 //  - Smart Money (-N..+N): 6-signal composite, shown as one factor
 //    (was SmartMoneyScore)
 //  - Contrarian flag: fires only at sentiment extremes (was SentimentExtremesAlert)
-import { classifyFunding, type MarketStore } from '@/lib/marketStore';
+import type { MarketStore } from '@/lib/marketStore';
 import { fngWord } from '@/lib/fng';
 import { isGodTier, isPrime, isMonEvening, isLondon, isDead } from '@/lib/session';
 
@@ -86,6 +86,15 @@ export function computeContrarian(store: MarketStore): Contrarian | null {
   };
 }
 
+/* THE FUNDING SIDE THE SCORE USES (F12b, PM 2026-12-10): +0.01% per 8 hours is the standard default rate on Binance and Bybit (the interest component), so a rate near it says nothing about
+   which side is crowded. The band from -0.005% up to +0.02% reads as neutral; at or above +0.02% longs are paying, below -0.005% shorts are. classifyFunding keeps its own words for the pages that show a rate. */
+export function readFundingSide(rate: number): FundingSide {
+  const pct = rate * 100;
+  if (pct >= 0.02) return 'pos';
+  if (pct < -0.005) return 'neg';
+  return 'neu';
+}
+
 /* ── The full read ── */
 /** `partial`: score WITHOUT a funding rate the selected coin does not have (a coin with no perpetual never gets one), taken out of the
  *  maximum as well as out of the sum. Off by default: the read then waits for funding (#1494). The dashboard turns it on once its wait is over (#1185 D1). A missing Fear & Greed
@@ -104,7 +113,7 @@ export function computeMarketRead(store: MarketStore, manualFund: FundingSide | 
   if (coin?.fundingRate == null && manualFund == null) missing.push('funding');
   const fng = store.fng;
 
-  const autoFundingSide: FundingSide = coin?.fundingRate != null ? classifyFunding(coin.fundingRate).rpm : 'neu';
+  const autoFundingSide: FundingSide = coin?.fundingRate != null ? readFundingSide(coin.fundingRate) : 'neu';
   const fundingSide = manualFund ?? autoFundingSide;
 
   // Session detection MUST come from lib/session.ts, which anchors every
