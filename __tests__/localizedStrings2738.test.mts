@@ -246,7 +246,10 @@ test('A2. login (5), forgot-password (1), reset-password (1), settings (1), auth
   assert.deepEqual(callers, PAGES.map(([f]) => f).sort(), 'the set of pages that call friendlyAuthError changed');
   /* #2835: the reason is asked for once a fresh Turnstile token exists, so the translated sentence is kept with the question and printed with the answer */
   const login = read('app/(main)/login/page.tsx');
-  assert.ok(login.includes('setBanAsk({ email: trimmed, password, message: friendlyAuthError(error.message, t) })') && login.includes('`${ask.message} Reason: ${j.reason}`'), 'the suspended "Reason:" line must go through t too');
+  /* RE-ANCHORED for #3161 (#7, #8): the "Reason:" word is no longer a template literal in the page; the whole line is the label LOGIN_BAN_REASON ({message} {reason}), so it follows the language like the rest. */
+  assert.ok(login.includes('setBanAsk({ email: trimmed, password, message: friendlyAuthError(error.message, t) })') && login.includes("t('LOGIN_BAN_REASON', { message: ask.message, reason: j.reason })"), 'the suspended "Reason:" line must go through t too');
+  assert.ok(!login.includes('Reason: ${j.reason}'), 'the English "Reason:" is hardcoded in the page again');
+  assert.match(read('lib/labelDefaults.en.json'), /"LOGIN_BAN_REASON": "\{message\} Reason: \{reason\}"/, 'the English default of LOGIN_BAN_REASON changed');
 });
 test('A2-CONTROL. a one-argument call, a missing call, and a call outside the component that holds t are flagged', () => {
   const good = '\nfunction P() {\n  const { t } = useLabels();\n  const f = () => { setError(friendlyAuthError(error.message, t)); };\n}\n';

@@ -221,7 +221,7 @@ export const en: LandingDict = {
     links: {
       dashboard: 'Dashboard', arena: 'AI Arena', briefing: 'Briefing', news: 'News',
       scanner: 'Setup Scanner', liq: 'Liquidation Map', funding: 'FR History', correlation: 'Correlation',
-      journal: 'Journal', calc: 'Position Sizer', alerts: 'Alerts', hours: 'Best Hours',
+      journal: 'Journal', calc: 'Position Sizer', alerts: 'Alerts', hours: 'Trading Sessions',
       learn: 'Learn',
       signIn: 'Sign In', createAccount: 'Create Account', pricing: 'Pricing', about: 'About', disclaimer: 'Disclaimer',
       terms: 'Terms of Use', privacy: 'Privacy Policy', contact: 'Contact',
@@ -330,7 +330,7 @@ export const ko: LandingDict = {
     links: {
       dashboard: '대시보드', arena: 'AI 아레나', briefing: '브리핑', news: '뉴스',
       scanner: '셋업 스캐너', liq: '청산 맵', funding: '펀딩비 히스토리', correlation: '상관관계',
-      journal: '매매일지', calc: '포지션 사이저', alerts: '알림', hours: '최적 시간대',
+      journal: '매매일지', calc: '포지션 사이저', alerts: '알림', hours: '거래 세션',
       learn: '배우기',
       signIn: '로그인', createAccount: '계정 만들기', pricing: '요금제', about: '소개', disclaimer: '면책조항',
       terms: '이용약관', privacy: '개인정보 처리방침', contact: '문의',
@@ -439,7 +439,7 @@ export const zh: LandingDict = {
     links: {
       dashboard: '仪表盘', arena: 'AI Arena', briefing: '简报', news: '新闻',
       scanner: '形态扫描器', liq: '清算地图', funding: '资金费率历史', correlation: '关联性',
-      journal: '交易日志', calc: '仓位计算器', alerts: '提醒', hours: '最佳时段',
+      journal: '交易日志', calc: '仓位计算器', alerts: '提醒', hours: '交易时段',
       learn: '学习',
       signIn: '登录', createAccount: '创建账户', pricing: '定价', about: '关于我们', disclaimer: '免责声明',
       terms: '使用条款', privacy: '隐私政策', contact: '联系我们',
@@ -548,7 +548,7 @@ export const ar: LandingDict = {
     links: {
       dashboard: 'لوحة التحكم', arena: 'AI Arena', briefing: 'الموجز', news: 'الأخبار',
       scanner: 'ماسح الإعدادات', liq: 'خريطة التصفية', funding: 'سجل معدل التمويل', correlation: 'الارتباط',
-      journal: 'سجل التداول', calc: 'حاسبة حجم المركز', alerts: 'التنبيهات', hours: 'أفضل الأوقات',
+      journal: 'سجل التداول', calc: 'حاسبة حجم المركز', alerts: 'التنبيهات', hours: 'جلسات التداول',
       learn: 'تعلّم',
       signIn: 'تسجيل الدخول', createAccount: 'إنشاء حساب', pricing: 'الأسعار', about: 'من نحن', disclaimer: 'إخلاء المسؤولية',
       terms: 'شروط الاستخدام', privacy: 'سياسة الخصوصية', contact: 'اتصل بنا',
@@ -689,7 +689,7 @@ export const ru: LandingDict = {
     links: {
       dashboard: 'Панель', arena: 'AI Арена', briefing: 'Брифинг', news: 'Новости',
       scanner: 'Сканер сетапов', liq: 'Карта ликвидаций', funding: 'История фандинга', correlation: 'Корреляция',
-      journal: 'Дневник сделок', calc: 'Расчёт позиции', alerts: 'Оповещения', hours: 'Лучшие часы',
+      journal: 'Дневник сделок', calc: 'Расчёт позиции', alerts: 'Оповещения', hours: 'Торговые сессии',
       learn: 'Обучение',
       signIn: 'Войти', createAccount: 'Создать аккаунт', pricing: 'Тарифы', about: 'О нас', disclaimer: 'Отказ от ответственности',
       terms: 'Условия использования', privacy: 'Политика конфиденциальности', contact: 'Контакты',

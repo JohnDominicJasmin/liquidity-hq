@@ -338,7 +338,7 @@ export function getUpcomingWindows(now: Date, count: number): { win: Window; cou
  *  #1113: one name everywhere). The internal names (getCurrentWindow().name, what the journal stores) are unchanged, so stored trades and equality checks keep working; anything shown to a reader goes through
  *  trText (lib/marketReadText.ts) or this. Any other name is returned as it is. */
 export function plainSessionName(name: string): string {
-  return name === 'God Tier' ? 'Sunday window' : name === 'Prime' ? 'US session' : name === 'Dead Zone' ? 'Quiet hours' : name;
+  return name === 'God Tier' ? 'Sunday window' : name === 'Prime' ? 'New York afternoon' : name === 'NY Session' ? 'New York morning' : name === 'Dead Zone' ? 'Quiet hours' : name;
 }
 
 export function getSessionName(d: Date): string {
