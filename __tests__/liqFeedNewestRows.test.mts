@@ -84,7 +84,7 @@ test('N6. the flag reaches the feed header, the chart tooltip and the AI line; a
   const src = (rel: string) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   const feed = src('components/LiqFeed.tsx'), page = src('app/(main)/arena/page.tsx'), chart = src('components/KLineProChart.tsx');
   assert.ok(feed.includes('const historyPartial = partialBy[coinFilter] ?? partialBy.ALL ?? false;'));
-  assert.ok(feed.includes("{historyPartial && <> · {t('LIQ_HISTORY_PARTIAL')}</>}"));
+  assert.ok(feed.includes("{historyPartial && <>, {t('LIQ_HISTORY_PARTIAL')}</>}"));
   assert.ok(feed.includes('onHistoryPartial?.(historyPartial);'));
   assert.ok(page.includes('onHistoryPartial={setLiqHistPartial}') && page.includes('liqHistPartial={liqHistPartial}'));
   assert.ok(chart.includes("${liqHistPartial ? ` ${tl('LIQ_HISTORY_PARTIAL')}` : ''}"));
