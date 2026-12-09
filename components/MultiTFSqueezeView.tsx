@@ -4,6 +4,7 @@ import { useMarket, COINS, CoinId, computeSqueezeScore } from '@/lib/marketStore
 import { withAlpha } from '@/lib/color';
 import Tip from '@/components/Tip';
 import { useLabels } from '@/lib/labels';
+import { coinMatches } from '@/lib/coinSearch';
 import { formatRsi } from '@/lib/rsi';
 
 type TFDir = 'FLUSH' | 'SQUEEZE' | 'NEUTRAL';
@@ -224,7 +225,7 @@ export default function MultiTFSqueezeView() {
       <div style={expanded ? { maxHeight: 320, overflowY: 'auto' } : {}}>
       {(() => {
         const displayRows = expanded
-          ? (search ? rows.filter(r => r.c.toLowerCase().includes(search.toLowerCase())) : rows)
+          ? (search ? rows.filter(r => coinMatches(r.c, search)) : rows)
           : rows.slice(0, 5);
         return displayRows.length > 0 ? displayRows.map(({ c, tfs, sq, flushCount, sqzCount }) => {
         const dominantDir = sqzCount >= 2 ? 'SQUEEZE' : flushCount >= 2 ? 'FLUSH' : 'NEUTRAL';

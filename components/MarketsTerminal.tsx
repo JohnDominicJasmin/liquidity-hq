@@ -11,6 +11,7 @@ import Tip from '@/components/Tip';
 import { MemoCoinIcon as CoinIcon } from '@/components/CoinIcon';
 import { SkeletonBar } from '@/components/Skeleton';
 import { useLabels } from '@/lib/labels';
+import { coinMatches } from '@/lib/coinSearch';
 import { healthGradeA11y } from '@/lib/healthGradeA11y';
 import type { LabelKey } from '@/lib/labelKeys';
 
@@ -71,7 +72,7 @@ export default function MarketsTerminal() {
   const [page, setPage] = useState(0);
 
   const rows = useMemo(() => {
-    const filtered = COINS.filter(id => id.toLowerCase().includes(query.toLowerCase()));
+    const filtered = COINS.filter(id => coinMatches(id, query));
     return filtered.sort((a, b) => {
       const da = store.coins[a];
       const db = store.coins[b];
