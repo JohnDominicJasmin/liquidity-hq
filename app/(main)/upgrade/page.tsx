@@ -524,7 +524,7 @@ export default function UpgradePage() {
       <nav style={{ position: 'sticky', top: 0, zIndex: 100, background: 'var(--bg)', padding: '0 24px', height: 52, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         {/* minHeight for WCAG 2.2 SC 2.5.8 - a standalone back link, not one
             inside a sentence, so the inline exception does not apply. Was 44x20. */}
-        <Link href="/arena" style={{ fontSize: 'var(--fs-label)', color: 'var(--txt3)', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 6, minHeight: 24 }}>
+        <Link href="/arena" style={{ fontSize: 'var(--fs-label)', color: 'var(--txt3)', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 6, minHeight: 44 }}>
           {t('UPGRADE_BACK_LABEL')}
         </Link>
         <span style={{ fontSize: 'var(--fs-card-title)', fontWeight: 800, color: 'var(--txt)' }}>
@@ -573,7 +573,7 @@ export default function UpgradePage() {
             {isPro ? t('UPGRADE_PURCHASE_PRO') : user ? t(checkGaveUp ? 'UPGRADE_PURCHASE_PENDING_LATE' : 'UPGRADE_PURCHASE_PENDING') : t('UPGRADE_PURCHASE_SIGNED_OUT')}
             {isPro && (
               <div style={{ marginTop: 12 }}>
-                <Link href="/arena" className="lp-btn-primary" data-testid="upgrade-purchase-cta">
+                <Link href="/arena" className="lp-btn-primary" data-testid="upgrade-purchase-cta" style={{ minHeight: 44 }}>
                   {t('UPGRADE_PURCHASE_PRO_CTA')}
                 </Link>
               </div>
@@ -596,6 +596,7 @@ export default function UpgradePage() {
                   href={`/login?next=${encodeURIComponent('/upgrade?purchase=whop')}`}
                   className="lp-btn-primary"
                   data-testid="upgrade-purchase-signin"
+                  style={{ minHeight: 44 }}
                 >
                   {t('UPGRADE_PURCHASE_SIGN_IN_CTA')}
                 </Link>
