@@ -1735,6 +1735,7 @@
   "ALERTS_TEST_BLOCKED": "Telegram says the bot is blocked. Unblock it in Telegram, then send the test again.",
   "ALERTS_TEST_NOT_SENT": "The test message didn't send. Try again.",
   "SIGN_IN_AGAIN_LINK": "Sign in",
+  "ACCOUNT_SIGN_IN_AGAIN_TO_CONTINUE": "Sign in again to continue",
   "EMAIL_WELCOME_SUBJECT": "Welcome to {app}",
   "EMAIL_WELCOME_TITLE": "Welcome to {app}",
   "EMAIL_WELCOME_BODY": "Your account is ready. You've got 14 days of Pro - full access to every signal, timeframe, and tool - before anything is gated.",
