@@ -379,7 +379,7 @@ export default function GrokChat() {
         for (const under of document.elementsFromPoint(r.left + r.width * fx, r.top + r.height * fy)) {
           if (el.contains(under)) continue;
           const ctl = under.closest<HTMLElement>('a,button,input,select,textarea,[role="button"],[role="checkbox"],[role="switch"]');
-          if (!ctl || ctl.closest('.tnav-tabs,.tnav-mhead,[data-testid="grok-launcher"]')) continue;
+          if (!ctl || el.contains(ctl) || ctl.closest('.tnav-tabs,.tnav-mhead')) continue;
           const cr = ctl.getBoundingClientRect();
           if (cr.width <= SMALL && cr.height <= SMALL) { covers = true; break; }
         }
