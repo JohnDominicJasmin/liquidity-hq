@@ -320,7 +320,7 @@
   "ABOUT_WHAT_THIS_IS_BODY": "A crypto dashboard built around liquidity: stop clusters, funding crowding and liquidation zones, with squeeze scanner, AI, alerts and journal. The decisions are yours.",
   "ABOUT_DATA_SOURCES_LABEL": "Data sources",
   "ABOUT_DATA_SOURCE_PRICES_LABEL": "Prices",
-  "ABOUT_DATA_SOURCE_PRICES_VALUE": "Binance WebSocket + REST - 50 markets (majors, alts, memes, gold, S&P 500)",
+  "ABOUT_DATA_SOURCE_PRICES_VALUE": "Binance and Bybit WebSocket + REST - 50 markets (majors, alts, memes, gold)",
   "ABOUT_DATA_SOURCE_ALTCOINS_LABEL": "HYPE, PEPE, BONK",
   "ABOUT_DATA_SOURCE_ALTCOINS_VALUE": "Bybit REST API",
   "ABOUT_DATA_SOURCE_FUNDING_OI_LABEL": "Funding and OI",
