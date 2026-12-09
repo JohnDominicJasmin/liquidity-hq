@@ -1,10 +1,11 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAuth } from '@/components/AuthProvider';
 import { useLabels } from '@/lib/labels';
 import { getAuthToken } from '@/lib/supabase';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { SUPPORT_EMAIL } from '@/lib/supportContact';
+import { parseReportTopic, REPORT_TOPIC_LABEL_KEYS, type ReportTopic } from '@/lib/reportTopics';
 
 /* "Report a problem" (142al): the customer writes what went wrong; the page they came from, their coin, plan and the app version go with it, so nobody has to open a mail
  * app and describe all that. The page and coin are read from where the visitor came from (the referrer, same site only) and from the address of this page. */
@@ -23,6 +24,9 @@ export default function ReportProblem() {
   const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false);
   const [state, setState] = useState<'idle' | 'sent' | 'failed'>('idle');
+  /* A link from Refund, Status, Security or Accessibility presets the topic (?topic=). Read after mount so the first render matches the server's. */
+  const [topic, setTopic] = useState<ReportTopic | ''>('');
+  useEffect(() => { setTopic(parseReportTopic(new URLSearchParams(window.location.search).get('topic'))); }, []);
 
   const send = async () => {
     if (message.trim().length < 5) return;
@@ -34,7 +38,7 @@ export default function ReportProblem() {
       const r = await fetch('/api/report-problem', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify({ message: message.trim(), email: user ? undefined : email.trim() || undefined, page, coin, locale }),
+        body: JSON.stringify({ message: message.trim(), email: user ? undefined : email.trim() || undefined, page, coin, locale, topic: topic || undefined }),
         signal: deadlineSignal(20_000),
       });
       if (!r.ok) throw new Error('report failed');
@@ -47,14 +51,16 @@ export default function ReportProblem() {
   };
 
   return (
-    <div className="card" style={{ marginTop: 16 }} data-testid="report-problem">
+    <div className="card" id="report-problem" style={{ marginTop: 16 }} data-testid="report-problem">
       <div className="lbl">{t('REPORT_PROBLEM_LABEL')}</div>
+      {topic && <div data-testid="report-problem-topic" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', marginTop: 4 }}>{t('REPORT_PROBLEM_TOPIC', { topic: t(REPORT_TOPIC_LABEL_KEYS[topic]) })}</div>}
       <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', margin: '4px 0 10px', lineHeight: 1.6 }}>{t('REPORT_PROBLEM_HINT')}</div>
       <textarea
         className="st-input" rows={5} maxLength={2000} value={message} onChange={(e) => setMessage(e.target.value)}
         aria-label={t('REPORT_PROBLEM_LABEL')} placeholder={t('REPORT_PROBLEM_PLACEHOLDER')}
         style={{ width: '100%', resize: 'vertical', minHeight: 100, boxSizing: 'border-box' }}
       />
+      {user?.email && <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 8 }}>{t('REPORT_PROBLEM_REPLY_TO', { email: user.email })}</div>}
       {!user && (
         <input className="st-input" type="email" autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)}
                aria-label={t('REPORT_PROBLEM_EMAIL')} placeholder={t('REPORT_PROBLEM_EMAIL')} style={{ width: '100%', marginTop: 8, boxSizing: 'border-box' }} />

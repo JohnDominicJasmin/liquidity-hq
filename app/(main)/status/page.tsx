@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useLabels } from '@/lib/labels';
 import EmailLinked from '@/components/EmailLinked';
+import ReportProblemLink from '@/components/ReportProblemLink';
 import type { LabelKey } from '@/lib/labelKeys';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 
@@ -239,6 +240,7 @@ export default function StatusPage() {
         <div style={{ fontSize: 'var(--fs-label)', color: 'var(--txt2)', lineHeight: 1.7 }}>
           <EmailLinked text={t('STATUS_REPORT_BODY')} />
         </div>
+        <div style={{ marginTop: 10 }}><ReportProblemLink topic="status" /></div>
       </div>
 
     </div>

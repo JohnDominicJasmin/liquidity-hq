@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useLabels } from '@/lib/labels';
 import EmailLinked from '@/components/EmailLinked';
+import ReportProblemLink from '@/components/ReportProblemLink';
 
 /* #1810 items 4, 6 and 9 on one page: the trust page, the trader identity a
    buyer is entitled to see before paying, and where customer data is kept.
@@ -116,6 +117,8 @@ export default function SecurityPage() {
           </div>
         ))}
       </div>
+
+      <div style={{ marginBottom: 40 }}><ReportProblemLink topic="security" /></div>
 
       <div style={{
         borderTop: '1px solid var(--bdr)',
