@@ -8,7 +8,7 @@ import { useEffect, useState } from 'react';
 import { getSupabase } from '@/lib/supabase';
 import { T } from '@/lib/tables';
 import { readStored, storedCoinNames } from '@/components/LiqFeed';
-import { liqPerTokenFactor } from '@/lib/liqUnits';
+import { storedPerToken } from '@/lib/liqUnits';
 import { bucketWindowRows, liqWindowPages, type LiqWindowBucket } from '@/lib/liqLayers';
 
 interface Entry { at: number; buckets: LiqWindowBucket[]; partial: boolean }
@@ -41,18 +41,17 @@ export function useLiqWindow(coin: string, days: number): { buckets: LiqWindowBu
     const paged = () => {
       let partial = false;
       readStored(sb, since, names, liqWindowPages(days), () => { partial = true; })
-        .then(rows => done(rows.map(r => ({ side: r.side, usd: r.usd, ts: r.ts, price: r.price * liqPerTokenFactor(r.coin, r.source) })), partial))
+        .then(rows => done(rows.map(r => ({ side: r.side, usd: r.usd, ts: r.ts, price: storedPerToken(r) })), partial))
         .catch(fail);
     };
-    /* One row per coin, venue and price bucket, each already summed by side (the weighted price comes back per bucket; the per-token factor of its venue applies to it, and
-       the page folds the buckets into its own price tiers). Each bucket becomes a long row and a short row at that price. */
+    /* One row per coin, venue and price bucket, each already summed by side (the weighted price comes back per bucket, and a bucket never mixes the marked and the unmarked rows: it carries `per_token`, and an unmarked one is converted by its venue's factor; the page folds the buckets into its own price tiers). Each bucket becomes a long row and a short row at that price. */
     Promise.resolve(sb.rpc(T.liq_buckets, { p_coins: names, p_since: since }))
       .then(({ data, error }: { data: unknown; error: unknown }) => {
         if (cancelled) return;
         if (error || !Array.isArray(data)) { paged(); return; }
         const rows: Array<{ side: string; usd: number; ts: number; price: number }> = [];
-        for (const r of data as Array<{ coin: string; source: string; price: number | string; long_usd: number | string; short_usd: number | string }>) {
-          const price = Number(r.price) * liqPerTokenFactor(r.coin, r.source);
+        for (const r of data as Array<{ coin: string; source: string; price: number | string; long_usd: number | string; short_usd: number | string; per_token?: boolean | null }>) {
+          const price = storedPerToken({ coin: r.coin, source: r.source, price: Number(r.price), per_token: r.per_token });
           const long = Number(r.long_usd), short = Number(r.short_usd);
           if (long > 0) rows.push({ side: 'LONG', usd: long, ts: since, price });
           if (short > 0) rows.push({ side: 'SHORT', usd: short, ts: since, price });
