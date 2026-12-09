@@ -37,6 +37,7 @@ import { afterSend, dueForRetry, holdExpired, type PendingDelivery, type SendRes
 import { TF_MS } from '@/lib/candles';
 import { activeTypeMuteKeys, isTypeMuteRuleKey, typeMuteKeyboard } from '@/lib/alertTypeMute';
 import { loadTypeMutesByUser } from '@/lib/telegramTypeMute';
+import { appButtonRows } from '@/lib/telegramButtons';
 import { localizeTelegram, localizeKeyboard, tgLocaleOf, tgDateLocale, tgKeep, type TgLocale } from '@/lib/telegramI18n';
 import { tgLabelsForAll } from '@/lib/telegramLabels';
 import { SQUEEZE_SCORE_MAX } from '@/lib/alertThresholdRanges';
@@ -378,19 +379,19 @@ let HELD_USERS = new Set<string>();
    moment on each recipient's clock, like TIME_TOKEN does for "now". It used to print "at 06:02 UTC" next to a stamp in the reader's own zone (OWNER-RULES 27). */
 const alertAtToken = (ms: number): string => `__ALERT_AT_${Math.round(ms)}__`;
 const ALERT_AT_RE = /__ALERT_AT_(\d+)__/g;
-function alertTimeIn(timeZone: string | null, at: Date = new Date()): string {
+function alertTimeIn(timeZone: string | null, atMs: number = Date.now()): string {
   // Unknown timezone (never opened the web app, or an older row) -> UTC, and
   // say so, rather than silently implying it's the reader's local time.
   if (!timeZone) {
-    return at.toLocaleString('en-GB', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit' }) + ' UTC';
+    return new Date(atMs).toLocaleString('en-GB', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit' }) + ' UTC';
   }
   try {
-    return at.toLocaleString('en-GB', {
+    return new Date(atMs).toLocaleString('en-GB', {
       timeZone, hour: '2-digit', minute: '2-digit', timeZoneName: 'short',
     });
   } catch {
     // Bad/unknown IANA name stored - never let a formatting error kill an alert.
-    return at.toLocaleString('en-GB', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit' }) + ' UTC';
+    return new Date(atMs).toLocaleString('en-GB', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit' }) + ' UTC';
   }
 }
 
@@ -507,7 +508,7 @@ async function sendWithRetry(token: string, chatId: string, body: string, replyM
 }
 
 /** Buttons under a message (lib/alertTypeMute.ts typeMuteKeyboard): only the OI / CVD / rapid-move alerts carry any. */
-type TgReplyMarkup = { inline_keyboard: { text: string; callback_data: string }[][] };
+type TgReplyMarkup = { inline_keyboard: { text: string; callback_data?: string; url?: string }[][] };
 
 async function tg(token: string, chatId: string | string[], text: string, replyMarkup?: TgReplyMarkup | null, userText?: readonly string[]): Promise<SendResult> {
   // Send-only kill switch (/ops/config) - detection/tracking above this call
@@ -547,7 +548,7 @@ async function tg(token: string, chatId: string | string[], text: string, replyM
   const deadChats = new Set<string>();
   await Promise.all([...byZone.values()].flatMap(({ tz, lang, ids: zoneIds }) => {
     const stamped = text.includes(TIME_TOKEN) ? text.replaceAll(TIME_TOKEN, alertTimeIn(tz)) : text;
-    const timed = stamped.includes('__ALERT_AT_') ? stamped.replace(ALERT_AT_RE, (_m, ms: string) => alertTimeIn(tz, new Date(Number(ms)))) : stamped;
+    const timed = stamped.includes('__ALERT_AT_') ? stamped.replace(ALERT_AT_RE, (_m, ms: string) => alertTimeIn(tz, Number(ms))) : stamped;
     // In the reader's language (#1651): fixed English fragments only; numbers, coins and HTML are untouched, and English is unchanged.
     const labels = TG_LABELS.get(lang) ?? null;
     const body = localizeTelegram(timed, lang, labels);
@@ -1557,7 +1558,8 @@ async function checkPriceAlerts(
       const hit: HeldTouch = pending ? pending.body : touch!.via === 'wick'
         ? { target: alert.target_price, direction: alert.direction, level: touch!.level, atMs: touch!.atMs }
         : { target: alert.target_price, direction: alert.direction, level: touch!.price, atMs: Date.now() };
-      const at = alertAtToken(hit.atMs);   // the recipient's own clock, filled in by tg() (hunt D4)
+      /* THE TOUCH TIME IS IN THE RECIPIENT'S OWN ZONE (bounty PM-B23, hunt D4): the body carries a token and tg() puts each recipient's own clock in, UTC only when the zone is unknown (alertTimeIn). */
+      const at = alertAtToken(hit.atMs);
       const body = `🎯 <b>${label} Price Alert Triggered</b>\n\n` +
         `${dirLabel} <b>$${fmtAlertPrice(alert.target_price)}</b>\n` +
         (pending
@@ -1571,7 +1573,7 @@ async function checkPriceAlerts(
       /* #1667: switched off only when the message actually landed in at least one chat. A failed send keeps the alert active and holds the
          message for a retry on a backoff; a send paused by the /ops kill switch consumes nothing. This used to switch the alert off after
          any send, so a user whose message failed lost the alert silently. */
-      const next = afterSend(await tg(token, recipient, body, undefined, alert.label ? [escapeHtml(alert.label)] : undefined), pending, hit, Date.now());
+      const next = afterSend(await tg(token, recipient, body, appButtonRows([`/arena?coin=${alert.coin}`, '/alerts']), alert.label ? [escapeHtml(alert.label)] : undefined), pending, hit, Date.now());
       if (next.pending) PRICE_ALERT_PENDING.set(alert.id, next.pending); else PRICE_ALERT_PENDING.delete(alert.id);
       if (!next.consume) { await release(alert.id); continue; }
 
@@ -1625,7 +1627,7 @@ async function checkFearGreed(
       await tg(token, chatId,
         `🩸 <b>Extreme Fear - Fear &amp; Greed: ${val}</b>\n\n` +
         clsLine +
-        `Signal: Market in panic - historically a contrarian accumulation zone\n\n` +
+        `Signal: Readings this low are often read as peak pessimism, not as a timing signal\n\n` +
         `<i>${stamp}</i>`);
       markSent('fng_fear'); fired.push(`Fear & Greed extreme fear (${val})`);
     }
@@ -1633,7 +1635,7 @@ async function checkFearGreed(
       await tg(token, chatId,
         `🔥 <b>Extreme Greed - Fear &amp; Greed: ${val}</b>\n\n` +
         clsLine +
-        `Signal: Market euphoria - historically a distribution zone\n\n` +
+        `Signal: Readings this high are often read as euphoria, not as a timing signal\n\n` +
         `<i>${stamp}</i>`);
       markSent('fng_greed'); fired.push(`Fear & Greed extreme greed (${val})`);
     }
@@ -1779,7 +1781,7 @@ async function checkSentimentExtremes(
     // All 3 screaming "longs are overcrowded" → dump risk is elevated
     if (fng >= 75 && frPct >= 0.04 && longPct >= 60 && !onCooldown('sentiment_bear', CD.sentiment)) {
       await tg(token, chatId,
-        `🚨 <b>Sentiment Extremes - All 3 Bearish</b>\n\n` +
+        `🚨 <b>Sentiment Extremes - Greed and Long-Heavy Positioning</b>\n\n` +
         `😱 F&amp;G: <b>${fng}</b>${fngCls}\n` +
         `💸 BTC funding: <b>+${frPct.toFixed(4)}%</b> - longs paying shorts\n` +
         `📊 L/S Ratio${ratioFromBybit ? ' (Bybit)' : ''}: <b>${longPct.toFixed(1)}% Long</b> / ${shortPct.toFixed(1)}% Short\n\n` +
@@ -1787,14 +1789,14 @@ async function checkSentimentExtremes(
         `\n\n<i>${stamp}</i>`
       );
       markSent('sentiment_bear');
-      fired.push(`Sentiment extremes - bearish (F&G ${fng}, FR +${frPct.toFixed(4)}%, Long ${longPct.toFixed(0)}%)`);
+      fired.push(`Sentiment extremes - greed, long-heavy (F&G ${fng}, FR +${frPct.toFixed(4)}%, Long ${longPct.toFixed(0)}%)`);
     }
 
     // ── BULLISH EXTREME (contrarian): F&G fearful + FR short-heavy + L/S short-heavy ──
     // All 3 screaming "shorts are overcrowded" → squeeze / reversal risk
     if (fng <= 25 && frPct <= -0.02 && longPct <= 40 && !onCooldown('sentiment_bull', CD.sentiment)) {
       await tg(token, chatId,
-        `🟢 <b>Sentiment Extremes - Contrarian BULLISH Setup</b>\n\n` +
+        `🟢 <b>Sentiment Extremes - Fear and Short-Heavy Positioning</b>\n\n` +
         `😨 F&amp;G: <b>${fng}</b>${fngCls}\n` +
         `💸 BTC FR: <b>${frPct.toFixed(4)}%</b> - Shorts paying\n` +
         `📊 L/S Ratio${ratioFromBybit ? ' (Bybit)' : ''}: <b>${longPct.toFixed(1)}% Long</b> / ${shortPct.toFixed(1)}% Short\n\n` +
@@ -1802,7 +1804,7 @@ async function checkSentimentExtremes(
         `\n\n<i>${stamp}</i>`
       );
       markSent('sentiment_bull');
-      fired.push(`Sentiment extremes - contrarian bullish (F&G ${fng}, FR ${frPct.toFixed(4)}%, Long ${longPct.toFixed(0)}%)`);
+      fired.push(`Sentiment extremes - fear, short-heavy (F&G ${fng}, FR ${frPct.toFixed(4)}%, Long ${longPct.toFixed(0)}%)`);
     }
   } catch { /* skip */ }
   return fired;
