@@ -603,7 +603,7 @@ export default function SettingsPage() {
           </button>
           {pwError && <div className="login-error" data-testid="login-error">{pwError}</div>}
           {pwNeedsSignIn && (
-            <div className="login-error" role="alert">
+            <div className="login-error" data-testid="login-error" role="alert">
               {t('ACCOUNT_SIGN_IN_AGAIN_TO_CONTINUE')}{' '}
               {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
               <a href={`/login?reauth=1&next=${encodeURIComponent('/settings')}`} data-testid="password-sign-in-again" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, color: 'inherit', fontWeight: 700, textDecoration: 'underline' }}>{t('SIGN_IN_AGAIN_LINK')}</a>
