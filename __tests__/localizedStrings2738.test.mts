@@ -412,7 +412,7 @@ test('E1-CONTROL. a COPY without ar, with a missing key, an empty value, English
 test('E2. /offline and the /funding loading screen read their labels (client components under the labels provider)', () => {
   const off = read('app/(main)/offline/page.tsx'); const fl = read('app/(main)/funding/loading.tsx');
   for (const [name, s] of [['offline', off], ['funding/loading', fl]] as const) { assert.match(s, /^'use client';/, `${name}: not a client component, useLabels would fail`); assert.match(s, /const \{ t \} = useLabels\(\);/, `${name}: no t`); }
-  assert.ok(off.includes("{t('OFFLINE_PAGE_TITLE')}") && off.includes("{t('OFFLINE_PAGE_BODY')}"), 'offline does not read its two keys');
+  assert.ok(off.includes("{t('OFFLINE_PAGE_TITLE')}") && (off.includes("{t('OFFLINE_PAGE_BODY')}") || off.includes("{t('OFFLINE_PAGE_BODY_RELOADS')}")), 'offline does not read its two keys'); /* #3024: the body line is the one that says the page reloads by itself */
   assert.ok(fl.includes("message={t('FUNDING_PAGE_LOADING')}") && fl.includes('fullPage'), 'funding loading does not read its key into the full-page state');
   assert.doesNotMatch(off, /You&apos;re offline|Reconnect to resume/, 'offline renders English again'); assert.doesNotMatch(fl, /Loading funding rates/, 'funding loading renders English again');
   assert.match(read('components/AppShell.tsx'), /<LabelsProvider>\s*<AuthProvider>\{children\}<\/AuthProvider>\s*<\/LabelsProvider>/, 'AppShell does not wrap the pages in LabelsProvider'); assert.match(read('components/RootDocument.tsx'), /<AppShell/, 'the (main) root does not mount AppShell');
