@@ -12,7 +12,7 @@ const ID = '55555555-5555-4555-8555-555555555555';
 const user = { id: ID, aud: 'authenticated', created_at: new Date(Date.now() - 3 * 86_400_000).toISOString(), app_metadata: { provider: 'email', providers: ['email'] } };
 const row = { user_id: ID, role: 'free', trial_ends_at: '2026-12-01T00:00:00+00:00', updated_at: '2026-11-17T00:00:00+00:00', plan: null };
 const writes: string[] = [], lines: string[] = [], queries: Record<string, string> = {};
-let refuse = false, inserted: unknown = null;
+let refuse = false, inserted: unknown = null, firesServed = false, failHistory = false;
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'content-type': 'application/json' } });
 const realFetch = globalThis.fetch, real = { log: console.log, error: console.error };
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -23,6 +23,9 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   if (path === 'admin/users') return json({ users: [user], aud: 'authenticated' });
   if (path === `admin/users/${ID}`) return req.method === 'DELETE' ? (refuse ? json({ code: 500, msg: 'refused' }, 500) : json({})) : json(user);
   if (req.method === 'HEAD') return new Response(null, { status: 200, headers: { 'content-range': '*/0' } });
+  /* #3159: the history purge walks forward in day slices, oldest first: it reads the oldest row older than the cut-off, deletes one slice, reads again. The stand-in holds ONE old row the first time it is asked. */
+  if (req.method === 'DELETE' && path.endsWith('alert_fires') && failHistory) return json({ message: 'boom' }, 500);
+  if (req.method === 'GET' && path.endsWith('alert_fires')) { if (firesServed) return json([]); firesServed = true; return json([{ fired_at: new Date(Date.now() - 400 * 86_400_000).toISOString() }]); }
   if (req.method === 'DELETE') return new Response(null, { status: 204, headers: { 'content-range': '*/0' } });
   if (req.method === 'POST') { writes.push(`insert ${path}`); inserted = await req.json(); return json([], 201); }
   if (path === 'lhq_user_subscriptions') return json([row]);
@@ -35,7 +38,7 @@ after(() => { globalThis.fetch = realFetch; Object.assign(console, real); delete
 const { POST } = await import('../app/api/alert-fires/purge/route') as { POST: (r: Request) => Promise<Response> };
 async function run(value: string | undefined) {
   if (value === undefined) delete process.env.UNCONFIRMED_PURGE_DRY_RUN; else process.env.UNCONFIRMED_PURGE_DRY_RUN = value;
-  writes.length = 0; lines.length = 0; inserted = null;
+  writes.length = 0; lines.length = 0; inserted = null; firesServed = false;
   const r = await POST(new Request('http://localhost/api/alert-fires/purge', { method: 'POST', headers: { 'x-cron-secret': SECRET } }));
   return { status: r.status, keys: Object.keys(await r.json() as object).sort(), writes: [...writes], log: lines.filter((l) => l.startsWith('[unconfirmed-accounts]')) };
 }
@@ -68,4 +71,15 @@ test('D3. the account delete refused: the row goes back, the claim stays', async
   assert.deepEqual(accountWrites(r.writes), ['delete lhq_user_subscriptions', `delete admin/users/${ID}`, 'insert lhq_user_subscriptions']);
   assert.deepEqual(inserted, [row]);
   assert.deepEqual(r.log, ['[unconfirmed-accounts] removed=0 failed=1']);
+});
+
+/* #3159 (hunt A1/A2): the history delete and the account purge are two independent jobs. A refused history delete makes the answer non-200 (so the scheduler's failure notice fires)
+   and the unconfirmed-accounts purge STILL ran; before, a failed history delete skipped it for the day. */
+test('D4. the history delete refused: the answer is not 200 and the accounts purge still ran', async () => {
+  failHistory = true; refuse = false;   /* D3 left the account delete refused */
+  try {
+    const r = await run(undefined);
+    assert.notEqual(r.status, 200, 'a failed history delete answered 200: the scheduler would read success');
+    assert.deepEqual(r.log, ['[unconfirmed-accounts] removed=1 failed=0'], 'the accounts purge did not run after the history delete failed');
+  } finally { failHistory = false; }
 });
