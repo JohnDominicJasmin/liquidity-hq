@@ -288,6 +288,7 @@ function LoginInner() {
                 type="button"
                 className="login-back-btn"
                 data-testid="login-resend-link"
+                aria-live="polite"
                 disabled={linkResend === 'sending' || linkResend === 'sent' || (!!TURNSTILE_SITE_KEY && !captchaToken)}
                 onClick={resendMagicLink}
               >
