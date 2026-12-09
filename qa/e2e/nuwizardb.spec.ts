@@ -17,14 +17,14 @@ test('real wizard on staging as fixture B (PM reset its onboarding at 15:46Z)', 
   const probe = await fetch(`${base}/api/version`, { headers: { authorization: `Basic ${Buffer.from(`team:${process.env.SITE_GATE_PASSWORD ?? ''}`).toString('base64')}` } }).catch(() => null);
   log(`staging /api/version ${probe?.status ?? 'none'} in ${Date.now() - t0} ms (a figure over ~10 s means the service had been asleep)`);
   const ctx = await signedInContext(browser, 'b', { viewport: { width: 390, height: 844 }, theme: 'dark' });
-  await ctx.route(//(ingest|monitoring)(/|?|$)|posthog|sentry/, (r) => r.abort());
+  await ctx.route(/\/(ingest|monitoring)(\/|\?|$)|posthog|sentry/, (r) => r.abort());
   const page = await ctx.newPage(); page.setDefaultTimeout(10_000);
   const writes: string[] = [];
   page.on('response', async (res) => {
     const u = new URL(res.url()); const m = res.request().method(); const p = u.pathname;
-    if (m === 'OPTIONS' || !/user_settings|user_onboarding|/api/settings/.test(p + u.search)) return;
+    if (m === 'OPTIONS' || !/user_settings|user_onboarding|\/api\/settings/.test(p + u.search)) return;
     let body = ''; try { body = clean(await res.text()).slice(0, 120); } catch { /* none */ }
-    const line = `${new Date().toISOString().slice(11, 23)} ${m} ${p.replace(/^/rest/v1//, 'rest:')}${u.search.slice(0, 40)} -> ${res.status()}${body ? ` ${body}` : ''}`;
+    const line = `${new Date().toISOString().slice(11, 23)} ${m} ${p.replace(/^\/rest\/v1\//, 'rest:')}${u.search.slice(0, 40)} -> ${res.status()}${body ? ` ${body}` : ''}`;
     writes.push(line); log(line);
   });
   page.on('console', (m) => { if (m.type() === 'error' && /onboarding|settings|save/i.test(m.text())) log(`console.error ${clean(m.text()).slice(0, 160)}`); });
