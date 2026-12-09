@@ -1492,7 +1492,20 @@ async function checkPriceAlerts(
 
     /* #1626: a wick between two 5-minute checks. Only coins that still have an armed alert the live price did not already hit are read, one
        1-minute kline request per coin. A failed read leaves that coin on the live-price rule, exactly as before. */
-    const rows = alertsRes.data as PriceAlert[];
+    const allRows = alertsRes.data as PriceAlert[];
+
+    /* A COIN THAT LEFT THE UNIVERSE (hunt D6). An alert is accepted only for a coin in COINS (app/api/price-alerts), so a coin later removed from it has stored alerts that get no price,
+       never fire, stay active and count toward the customer's cap, with nothing said. Each such alert is switched off here (one conditional update, so a second run does not repeat it),
+       which frees the cap, and its owner gets ONE plain note on Telegram (the switch-off is what makes it one). `triggered_at` stays empty: it did not fire. */
+    const covered = new Set<string>(COINS as string[]);
+    for (const a of allRows.filter(x => !covered.has(x.coin))) {
+      const { data: off, error: offErr } = await admin.from(T.price_alerts).update({ active: false }).eq('id', a.id).eq('active', true).select('id');
+      if (offErr || !off?.length) continue;   // another run took it, or the write failed: looked at again next run
+      const to = a.user_id ? chatIdByUser.get(a.user_id) : undefined;
+      if (!to || isMutedFor(mutedByUser, a.user_id!, 'price_alerts')) continue;
+      await tg(token, to, `ℹ️ <b>Price alert removed</b>\n\nYour alert on <b>${escapeHtml(String(a.coin).toUpperCase())}</b> at <b>$${fmtAlertPrice(a.target_price)}</b> was switched off because LiquidityHQ no longer covers this coin. Nothing else changed.`);
+    }
+    const rows = allRows.filter(a => covered.has(a.coin));
     const wickCoins = [...new Set(rows
       .filter(a => evaluatePriceAlert(a, prices[a.coin] ?? null, []) == null)
       .map(a => a.coin))];
