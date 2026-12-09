@@ -64,9 +64,11 @@ export function computeSmartMoney(store: MarketStore) {
 
   const total = s.reduce((a, b) => a + b, 0);
   const max = s.length * 2 || 12;
+  /* NO INPUT LOADED IS NOT NEUTRAL (F14, PM 2026-12-10): with none of the six readings in, the total is 0 and the label used to be "Neutral", which is what a real even market reads. */
+  if (s.length === 0) return { total, max, label: 'Not available', available: false };
   const label = total >= 5 ? 'Bullish' : total >= 2 ? 'Leaning bull'
     : total <= -5 ? 'Bearish' : total <= -2 ? 'Leaning bear' : 'Neutral';
-  return { total, max, label };
+  return { total, max, label, available: true };
 }
 
 /* ── Contrarian flag (from SentimentExtremesAlert, fires at 2/3+) ── */

@@ -40,6 +40,7 @@ const KEYS: Record<string, LabelKey> = {
   'High greed': 'MARKET_READ_TXT_FNG_HIGH_GREED',
   'Extreme greed': 'MARKET_READ_TXT_FNG_EXTREME_GREED',
   'Reading…': 'MARKET_READ_TXT_READING',
+  'Not available': 'MARKET_READ_TXT_NOT_AVAILABLE',
   'Leaning bull': 'MARKET_READ_TXT_LEANING_BULL',
   'Leaning bear': 'MARKET_READ_TXT_LEANING_BEAR',
   'Shorts overcrowded': 'MARKET_READ_TXT_SHORTS_OVERCROWDED',
