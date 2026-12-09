@@ -1,5 +1,6 @@
 ﻿'use client';
 import { useLivePrice, priceForInput } from '@/lib/useLivePrice';
+import SignInAgainLink from '@/components/SignInAgainLink';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import AuthGate from '@/components/AuthGate';
@@ -19,11 +20,13 @@ import CoinMultiSelect from '@/components/CoinMultiSelect';
 import TelegramQuietControls from '@/components/TelegramQuietControls';
 import { SkeletonBar } from '@/components/Skeleton';
 import { useLabels } from '@/lib/labels';
+import { telegramTestErrorText } from '@/lib/aiErrorText';
 import { STRUCTURE_TFS, structureOnKey } from '@/lib/structurePrefs';
 import PageHint from '@/components/PageHint';
 import { track } from '@/lib/analytics';
 import { SHOW_PERFORMANCE_STATS } from '@/lib/flags';
 import { alertErrorText } from '@/lib/alertErrorText';
+import { useFormDraft } from '@/lib/useFormDraft';
 
 interface PriceAlert { id: number; coin: string; target_price: number; direction: string; label: string; created_at: string }
 
@@ -112,7 +115,6 @@ export default function AlertsPage() {
   const [linkSecondsLeft, setLinkSecondsLeft] = useState(0);
   const [linkIssuing, setLinkIssuing]   = useState(false);
   const [linkError, setLinkError]       = useState('');
-  const [pollExhausted, setPollExhausted] = useState(false);
   const [codeCopied, setCodeCopied]     = useState(false);
   const [disconnecting, setDisconnecting]   = useState(false);
   const [disconnectError, setDisconnectError] = useState('');
@@ -151,12 +153,15 @@ export default function AlertsPage() {
   const [paLoading, setPaLoading]     = useState(false);
   const [paCoin, setPaCoin]           = useState('btc');
   const [paPrice, setPaPrice]         = useState('');
-  // 142ab: the box starts with the coin's current price and follows the coin until the visitor types their own.
-  const [paPriceTyped, setPaPriceTyped] = useState(false);
+  /* 142ab, page 2 review: the live price is the placeholder and a helper line ("BTC now $68,058"); the box itself stays EMPTY. A price filled in as the value could be added unchanged and fire at once. */
   const paLive = useLivePrice(paCoin);
-  useEffect(() => { if (paLive != null && !paPriceTyped) setPaPrice(priceForInput(paLive)); }, [paLive, paPriceTyped]);
+  const paNowText = paLive == null ? null : paLive >= 1000 ? paLive.toLocaleString(undefined, { maximumFractionDigits: 0 }) : priceForInput(paLive);
   const [paDir, setPaDir]             = useState<'above' | 'below'>('above');
   const [paLabel, setPaLabel]         = useState('');
+  // 142ay: an unsent price alert comes back after leaving the page or a reload.
+  useFormDraft('alerts-price', user?.id, { coin: paCoin, price: paPrice, dir: paDir, label: paLabel }, !paPrice && !paLabel, kept => {
+    setPaCoin(kept.coin); setPaPrice(kept.price); setPaDir(kept.dir); setPaLabel(kept.label);
+  });
   const [paAdding, setPaAdding]       = useState(false);
   const [paError, setPaError]         = useState('');
   /* #1702: whether the LOAD failed, which is not the same question as `paError`. That one is shared with add, delete and test, so it
@@ -315,20 +320,22 @@ export default function AlertsPage() {
   // ── Waiting for the user to finish in Telegram ──────────────────────────
   // Re-read settings on a timer while a code is outstanding: the webhook, not
   // this page, writes telegram_chat_id, so polling is the only way to notice.
+  /* 142q: it keeps checking for as long as the code can still be used (the countdown below), not for a fixed number of tries and then a "Check again"
+     button. The pace slows after LINK_POLL_MAX checks so a long wait stays cheap. When the code has run out there is nothing left to wait for, and the
+     panel says so with the New code button. */
+  const codeLive = linkSecondsLeft > 0;
   useEffect(() => {
-    if (!linkCode) return;
+    if (!linkCode || !codeLive) return;
     let attempts = 0;
-    const id = setInterval(() => {
+    let id: ReturnType<typeof setTimeout>;
+    const tick = () => {
       attempts += 1;
-      if (attempts > LINK_POLL_MAX) {
-        clearInterval(id);
-        setPollExhausted(true);
-        return;
-      }
       refreshSettings();
-    }, LINK_POLL_MS);
-    return () => clearInterval(id);
-  }, [linkCode, refreshSettings]);
+      id = setTimeout(tick, attempts > LINK_POLL_MAX ? LINK_POLL_MS * 5 : LINK_POLL_MS);
+    };
+    id = setTimeout(tick, LINK_POLL_MS);
+    return () => clearTimeout(id);
+  }, [linkCode, codeLive, refreshSettings]);
 
   // Countdown on the outstanding code, so "expired" is visible rather than a
   // silent failure the next time the user sends it.
@@ -342,7 +349,6 @@ export default function AlertsPage() {
   useEffect(() => {
     if (isConnected && linkCode) {
       setLinkCode(null);
-      setPollExhausted(false);
       setLinkSecondsLeft(0);
     }
   }, [isConnected, linkCode]);
@@ -359,10 +365,12 @@ export default function AlertsPage() {
         body: JSON.stringify({ key, muted: willMute }),
       });
       const d = await res.json();
-      if (!d.ok) throw new Error(d.error ?? t('ALERTS_SAVE_FAILED'));
+      if (!d.ok) { console.warn(`[mute] ${res.status} ${d.error ?? ''}`); throw new Error(res.status === 401 ? t('ALERTS_ERR_SIGN_IN') : t('ALERTS_SAVE_FAILED')); }
     } catch (e) {
       setMuted(prev => { const n = new Set(prev); willMute ? n.delete(key) : n.add(key); return n; });
-      setMuteErr(e instanceof Error ? e.message : t('ALERTS_SAVE_FAILED'));
+      // Only the sentences written above reach the screen; a network or parser error is the plain one.
+      const said = e instanceof Error ? e.message : '';
+      setMuteErr(said === t('ALERTS_ERR_SIGN_IN') ? said : t('ALERTS_SAVE_FAILED'));
     }
   };
 
@@ -473,7 +481,7 @@ export default function AlertsPage() {
       });
       const d = await res.json().catch(() => ({} as { error?: string }));
       if (!res.ok) { setPaError(alertErrorText(t, res.status, d.error, 'ALERTS_ADD_ALERT_FAILED')); setPaAdding(false); return; }
-      setPaPrice(''); setPaPriceTyped(false); setPaLabel('');
+      setPaPrice(''); setPaLabel('');
       window.dispatchEvent(new CustomEvent('onboarding:done', { detail: 'priceAlert' }));
       track.alertCreated(paCoin, paDir);
       await loadPriceAlerts();
@@ -513,7 +521,7 @@ export default function AlertsPage() {
         setTimeout(() => setTestState('idle'), 3000);
         window.dispatchEvent(new CustomEvent('onboarding:done', { detail: 'telegram' }));
       } else {
-        setTestState('err'); setTestErr(d.error ?? t('ALERTS_UNKNOWN_ERROR'));
+        setTestState('err'); setTestErr(telegramTestErrorText(t, res.status, d.error));
       }
     } catch { setTestState('err'); setTestErr(t('ALERTS_NETWORK_ERROR')); }
   };
@@ -524,7 +532,6 @@ export default function AlertsPage() {
   const requestLinkCode = async () => {
     setLinkIssuing(true);
     setLinkError('');
-    setPollExhausted(false);
     setCodeCopied(false);
     try {
       const token = await getAuthToken();
@@ -906,15 +913,10 @@ export default function AlertsPage() {
                   )}
 
                   <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', marginTop: 6, lineHeight: 1.6 }}>
-                    {pollExhausted ? t('ALERTS_CONNECT_STILL_WAITING') : t('ALERTS_CONNECT_WAITING')}
+                    {codeLive ? t('ALERTS_CONNECT_WAITING') : null}
                   </div>
 
                   <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-                    {pollExhausted && (
-                      <button className="tg-action-btn tg-btn-secondary" onClick={() => refreshSettings()}>
-                        {t('ALERTS_CONNECT_CHECK_AGAIN')}
-                      </button>
-                    )}
                     <button
                       className="tg-action-btn tg-btn-secondary"
                       onClick={requestLinkCode}
@@ -963,7 +965,7 @@ export default function AlertsPage() {
         <div className="card" style={{ marginBottom: 10 }}>
           <div className="lbl" style={{ marginBottom: 12 }}>{t('ALERTS_PRICE_ALERTS_LABEL')}</div>
           <div className="pa-form">
-            <select className="pa-select" aria-label={t('ALERTS_COIN_ARIA')} value={paCoin} onChange={e => { setPaCoin(e.target.value); setPaPriceTyped(false); }}>
+            <select className="pa-select" aria-label={t('ALERTS_COIN_ARIA')} value={paCoin} onChange={e => setPaCoin(e.target.value)}>
               {COIN_OPTIONS.map(c => <option key={c} value={c}>{COIN_LABELS[c]}</option>)}
             </select>
             <select className="pa-select" aria-label={t('ALERTS_DIRECTION_ARIA')} value={paDir} onChange={e => setPaDir(e.target.value as 'above' | 'below')}>
@@ -971,8 +973,8 @@ export default function AlertsPage() {
               <option value="below">{t('ALERTS_DIR_BELOW_OPTION')}</option>
             </select>
             <input
-              className="pa-input" aria-label={t('ALERTS_PRICE_ARIA')} type="number" placeholder={t('ALERTS_PRICE_PLACEHOLDER')}
-              value={paPrice} onChange={e => { setPaPriceTyped(true); setPaPrice(e.target.value); }}
+              className="pa-input" aria-label={t('ALERTS_PRICE_ARIA')} type="number" placeholder={paNowText ?? t('ALERTS_PRICE_PLACEHOLDER')} aria-describedby={paNowText ? 'pa-price-now' : undefined}
+              value={paPrice} onChange={e => setPaPrice(e.target.value)}
             />
             <input
               className="pa-input pa-input-label" aria-label={t('ALERTS_NOTE_ARIA')} type="text" placeholder={t('ALERTS_NOTE_PLACEHOLDER')}
@@ -982,7 +984,8 @@ export default function AlertsPage() {
               {paAdding ? t('ALERTS_ADDING') : t('ALERTS_ADD_ALERT_BUTTON')}
             </button>
           </div>
-          {paError && <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)', marginTop: 8 }}>{paError}</div>}
+          {paNowText && <div id="pa-price-now" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 6 }}>{t('ALERTS_PRICE_NOW', { coin: COIN_LABELS[paCoin] ?? paCoin.toUpperCase(), price: paNowText })}</div>}
+          {paError && <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)', marginTop: 8 }}>{paError}{paError === t('ALERTS_ERR_SIGN_IN') && <SignInAgainLink />}</div>}
           {paLoading ? (
             <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 10 }}>{t('ALERTS_LOADING')}</div>
           ) : paLoadFailed ? null : priceAlerts.length === 0 ? (

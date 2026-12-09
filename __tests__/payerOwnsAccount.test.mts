@@ -1,7 +1,7 @@
 /* The payer must own the account (#243). Whop's grant uses this check (lib/whopGrant.ts). The signature and route tests that sat here went with the Lemon Squeezy webhook (#2921). */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { payerOwnsAccount } from '../lib/lemonsqueezy.ts';
+import { payerOwnsAccount } from '../lib/payerOwnsAccount.ts';
 
 test('the payer must own the account the checkout named', () => {
   /* The signature proves LemonSqueezy sent the event. It never proves the payer
