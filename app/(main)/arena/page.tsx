@@ -1239,11 +1239,11 @@ function ArenaContent() {
     if (!notifEnabled) return;
     try {
       const reg = await navigator.serviceWorker.ready;
-      reg.showNotification(title, { body, icon: '/icons/icon-192.png' });
+      reg.showNotification(title, { body, icon: '/icons/icon-192.png', data: { url: `/arena?coin=${selectedCoin}` } });
     } catch {
-      try { new Notification(title, { body }); } catch { /* */ }
+      try { new Notification(title, { body }).onclick = () => window.focus(); } catch { /* */ }
     }
-  }, [notifEnabled]);
+  }, [notifEnabled, selectedCoin]);
 
   useEffect(() => {
     if (!notifEnabled) return;
