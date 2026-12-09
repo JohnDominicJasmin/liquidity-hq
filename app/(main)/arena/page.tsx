@@ -231,6 +231,8 @@ const SCANNER_CAT_KEY = 'lhq_arena_scanner_cat';
 interface CacheEntry { result: CombinedResult; priceAtAnalysis: number; mode: 'quick' | 'deep'; selectionAtAnalysis?: readonly string[]; paramsAtAnalysis?: string; locale?: string; strategyAtAnalysis?: string | null }
 const entryLocale = (e: CacheEntry | undefined | null): string => e?.locale ?? 'en';
 const PRICE_MOVE_PCT    = 0.5;             // re-analyze when price moves >0.5%
+/** An old read says so on its card once the price has moved this far from where it was when the read was asked for (#1651 AI read hunt, PM 2026-12-10). */
+const PRICE_MOVED_NOTICE_PCT = 1;
 const ARENA_RESULTS_KEY = ARENA_RESULTS_NAME;
 const CACHE_MAX_AGE_MS  = 4 * 60 * 60 * 1000; // 4 hours - older results are discarded
 
@@ -1903,7 +1905,9 @@ function ArenaContent() {
       }
     }
 
-    setReadMode(mode); setReadErrorCoin(selectedCoin);
+    /* THE PRICE THE READ WAS ASKED AT, not where it ended: a Deep read takes up to 200 s, and counting its own move as zero hid exactly the move the card should report (#1651 AI read hunt). */
+    const priceAtStart = store.coins[selectedCoin]?.price ?? 0;
+    setReadMode(mode);
     setReadLoading(true); setReadError(''); setReadProLocked(false); setReadCanRetry(false);
 
     try {
@@ -2023,7 +2027,7 @@ function ArenaContent() {
 
       // Cache result per coin (with price snapshot for stale-check)
       const priceNow = store.coins[selectedCoin]?.price ?? 0;
-      setResultsCache(prev => ({ ...prev, [selectedCoin]: { result: res, priceAtAnalysis: priceNow, mode, selectionAtAnalysis: selection, paramsAtAnalysis: settingsSig, locale, strategyAtAnalysis: strategy } }));
+      setResultsCache(prev => ({ ...prev, [selectedCoin]: { result: res, priceAtAnalysis: priceAtStart > 0 ? priceAtStart : priceNow, mode, selectionAtAnalysis: selection, paramsAtAnalysis: settingsSig, locale, strategyAtAnalysis: strategy } }));
       // Track Quick signals separately so Deep can show an override notice when they disagree
       if (mode === 'quick') setQuickSignals(prev => ({ ...prev, [selectedCoin]: res.signal }));
       setDetailIdx(null);
@@ -3192,6 +3196,15 @@ function ArenaContent() {
                 </div>
               </div>
             </div>
+
+            {/* AN OLD READ SAYS SO (#1651 AI read hunt, PM 2026-12-10): once the price is 1% or more from where it was when the read was asked for, the card says by how much, so a stale verdict is not read as current. */}
+            {(() => {
+              const p0 = cacheEntry?.priceAtAnalysis ?? 0;
+              const move = p0 > 0 && currentPrice != null && currentPrice > 0 ? (Math.abs(currentPrice - p0) / p0) * 100 : 0;
+              return move >= PRICE_MOVED_NOTICE_PCT
+                ? <div className="arena-override-notice" role="status" data-testid="read-price-moved">{t('ARENA_READ_PRICE_MOVED', { pct: move.toFixed(1) })}</div>
+                : null;
+            })()}
 
             {/* Deep override notice */}
             {showOverride && (
