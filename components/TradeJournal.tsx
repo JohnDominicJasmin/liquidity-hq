@@ -2056,6 +2056,7 @@ function Inner() {
                   <div className="tj-stat-val" style={{ color: stats.totalPnL >= 0 ? 'var(--green-2)' : 'var(--red)' }}>
                     {fmtUSD(stats.totalPnL)}
                   </div>
+                  {stats.noSize > 0 && <div data-testid="journal-no-size-note" style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', marginTop: 2 }}>{t('TRADE_JOURNAL_STATS_NO_SIZE_NOTE', { n: stats.noSize })}</div>}
                 </div>
                 <div className="tj-stat">
                   <div className="tj-stat-lbl"><Tip width={230} text={t('TRADE_JOURNAL_STATS_AVG_R_TOOLTIP')}>{t('TRADE_JOURNAL_STATS_AVG_R_LABEL')}</Tip></div>
