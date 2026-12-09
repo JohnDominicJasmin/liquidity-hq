@@ -594,7 +594,7 @@ export const LABEL_KEYS = [
   'STRATEGY_BLURB_BOLL',
   // The 1W/1M analysis-ceiling messages (#2157): the EMA card's explanation and the disabled-button tooltip.
   'EMA_SIGNAL_ABOVE_CEILING',
-  'ARENA_ANALYSIS_CEILING_TITLE', 'ARENA_READ_LIMIT',
+  'ARENA_ANALYSIS_CEILING_TITLE', 'ARENA_READ_LIMIT', 'ARENA_READ_DROPPED',
 
   // Markets
   'MARKETS_SIGNAL_LONGS_OVERCROWDED', 'MARKETS_SIGNAL_SHORTS_SQUEEZED',

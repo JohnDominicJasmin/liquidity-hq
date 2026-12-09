@@ -2022,6 +2022,12 @@ function ArenaContent() {
         setReadProLocked(false);
         return;
       }
+      if ((e as { code?: string }).code === 'READ_DROPPED') {
+        setReadCanRetry(true);
+        setReadError(t('ARENA_READ_DROPPED'));
+        setReadProLocked(false);
+        return;
+      }
       if ((e as { code?: string }).code === 'BAD_ANSWER') {
         setReadCanRetry(true);
         setReadError(t((e as { refunded?: boolean }).refunded === true

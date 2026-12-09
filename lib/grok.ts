@@ -70,6 +70,8 @@ export async function callGrokViaProxy(
     });
   } catch (e) {
     if (e instanceof DOMException && e.name === 'TimeoutError') throw Object.assign(new Error('READ_TIMEOUT'), { code: 'READ_TIMEOUT' });
+    // 142qc1: a connection that dropped is a TypeError whose text ("Failed to fetch") is the browser's own. Passed on as a code so the page says it in words.
+    if (e instanceof TypeError) throw Object.assign(new Error('READ_DROPPED'), { code: 'READ_DROPPED' });
     throw e;
   }
 
