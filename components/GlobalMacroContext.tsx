@@ -12,6 +12,7 @@ import type { LabelKey } from '@/lib/labelKeys';
 import { macroStampDate } from '@/lib/macroStamp';
 import { useNow } from '@/lib/useNow';
 import { ageLabel } from '@/lib/ageLabel';
+import { dateLocale } from '@/lib/dateLocale';
 
 interface MacroData {
   // #1309 item 11: null (not a fallback number) means that feed's fetch
@@ -82,7 +83,7 @@ function chgStr(chg: number) {
 }
 
 export default function GlobalMacroContext({ frame = false }: { frame?: boolean } = {}) {
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
   const router = useRouter();
   const { user, loading: authLoading, entitlementStatus, entitlementsLoading } = useAuth();
   const [state,  setState]  = useState<LoadState>('loading');
@@ -332,7 +333,7 @@ export default function GlobalMacroContext({ frame = false }: { frame?: boolean 
                       {r.chg !== 0 && (
                         <span style={{ fontSize: 'var(--fs-caption)', color: chgColor(r.chg, r.invertBullish), fontFamily: 'var(--font-mono), monospace' }}>{chgStr(r.chg)}</span>
                       )}
-                      {stampDate && <span data-testid="macro-stamp" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('MACRO_STRIP_CLOSE_STAMP', { day: stampDate.toLocaleDateString(undefined, { weekday: 'short' }) })}</span>}
+                      {stampDate && <span data-testid="macro-stamp" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('MACRO_STRIP_CLOSE_STAMP', { day: stampDate.toLocaleDateString(dateLocale(locale), { weekday: 'short' }) })}</span>}
                     </>
                   ) : (
                     <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--txt3)', fontStyle: 'italic' }}>{t('GLOBAL_MACRO_CONTEXT_ROW_UNAVAILABLE')}</span>
