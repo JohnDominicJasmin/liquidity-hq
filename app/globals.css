@@ -4437,9 +4437,9 @@ body:has(.dlg-backdrop) .ob-checklist, body:has(.dlg-backdrop) .gchat-fab { visi
 }
 .st-toggle.on .st-toggle-thumb { left: 20px; background: #fff; }
 
-/* Password save */
+/* Password save. min-height 44px with the other Settings buttons below (QA page-1 re-shoot: the Download my data button was 36px). */
 .st-save-btn {
-  padding: 8px 16px; border-radius: 8px;
+  min-height: 44px; padding: 8px 16px; border-radius: 8px;
   background: var(--purple-bg); border: 0.5px solid var(--purple);
   color: var(--accent-2); font-size: var(--fs-caption); font-weight: 600; cursor: pointer;
 }
@@ -4452,7 +4452,7 @@ body:has(.dlg-backdrop) .ob-checklist, body:has(.dlg-backdrop) .gchat-fab { visi
 
 /* Sign out */
 .st-signout-btn {
-  margin-top: 10px; padding: 8px 16px; border-radius: 8px;
+  min-height: 44px; margin-top: 10px; padding: 8px 16px; border-radius: 8px;
   background: rgba(248,113,113,0.1); border: 0.5px solid rgba(248,113,113,0.3);
   color: var(--red); font-size: var(--fs-caption); font-weight: 600; cursor: pointer;
 }
@@ -4464,7 +4464,7 @@ body:has(.dlg-backdrop) .ob-checklist, body:has(.dlg-backdrop) .gchat-fab { visi
 
 /* Link button */
 .st-link-btn {
-  display: inline-block; margin-top: 10px; padding: 7px 14px;
+  display: inline-flex; align-items: center; min-height: 44px; margin-top: 10px; padding: 7px 14px;
   border-radius: 8px; background: var(--bg2); border: 0.5px solid var(--bdr);
   color: var(--txt2); font-size: var(--fs-caption); font-weight: 600; text-decoration: none;
 }
