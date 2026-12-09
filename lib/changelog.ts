@@ -150,6 +150,16 @@ export interface ChangelogEntry {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    /* The fourth release of 2026-12-09 (text by Dev, DATE AND TAG ARE PLACEHOLDERS: PM sets both at release; the date is the tagged commit's %cs, rule 22). Tied to, in line order:
+       #3026; #3038. No wording rows or database changes. */
+    date: '2026-12-09',
+    tag: 'v2026.12.09.4',
+    items: [
+      "Your setup answers are kept if you reload part way through.",
+      "Arena results and the briefing stay with your own account.",
+    ],
+  },
+  {
     /* The third release of 2026-12-09 (text by Dev, DATE AND TAG ARE PLACEHOLDERS: PM sets both at release; the date is the tagged commit's %cs, rule 22). Tied to, in line order:
        #2988; #3004; #3005; #3006; #3012 + #3015. Wording rows needed on production: 20261209g, 20261209m. No line mentions the Backtest page, which is not reachable. */
     date: '2026-12-09',
