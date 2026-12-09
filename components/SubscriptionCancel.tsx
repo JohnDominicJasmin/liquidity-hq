@@ -68,8 +68,7 @@ export default function SubscriptionCancel({ cancelled, untilDate, testMode, onC
 
       {failed && (
         <div className="st-desc" role="alert" style={{ marginTop: 8 }}>
-          {t(cancelled ? 'SETTINGS_SUB_RESUME_ERROR' : 'SETTINGS_SUB_ERROR')}{' '}
-          <a href={WHOP_MANAGE_URL} target="_blank" rel="noopener noreferrer" className="lt-inline-hit">{t('SETTINGS_SUB_OPEN_WHOP')}</a>
+          {t(cancelled ? 'SETTINGS_SUB_RESUME_ERROR2' : 'SETTINGS_SUB_ERROR2')}
         </div>
       )}
       <div style={{ marginTop: 10 }}>
