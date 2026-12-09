@@ -199,8 +199,9 @@ function testWhyMs(res: Response | null): number { return res?.ok ? 3000 : 8000;
 const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? '';
 
 export default function SettingsPage() {
-  const { t, locale } = useLabels();
-  const { user, loading: authLoading, signOut, entitlementStatus: authEntitlement, entitlementsLoading } = useAuth();
+  const { t } = useLabels();
+  const { user, loading: authLoading, signOut, signOutAllDevices, entitlementStatus: authEntitlement, entitlementsLoading } = useAuth();
+  const [confirmAll, setConfirmAll] = useState(false);
   /* the plan is not known yet (#1651): the default-timeframe chips are not drawn locked, and a Pro-only saved value is not shown selected, until it is */
   const planResolving = authLoading || (!!user && entitlementsLoading);
   /* the status as this page reads it: 'loading' while the plan resolves, so the saved-timeframe expression below (pinned by arenaSoundPrefs F2) shows no chip selected until the plan is known */
@@ -670,6 +671,36 @@ export default function SettingsPage() {
         >
           {signingOut ? <span className="login-spinner" /> : t('SETTINGS_SIGN_OUT_BUTTON2')}
         </button>
+
+        <div style={{ marginTop: 12 }}>
+          {!confirmAll ? (
+            <button type="button" className="st-signout-btn" data-testid="sign-out-all" disabled={signingOut} style={{ minHeight: 44 }} onClick={() => setConfirmAll(true)}>
+              {t('SETTINGS_SIGN_OUT_ALL_BUTTON')}
+            </button>
+          ) : (
+            <div role="group" aria-label={t('SETTINGS_SIGN_OUT_ALL_BUTTON')} data-testid="sign-out-all-confirm">
+              <div className="st-desc" style={{ marginBottom: 8 }}>{t('SETTINGS_SIGN_OUT_ALL_CONFIRM')}</div>
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                <button type="button" className="st-save-btn" disabled={signingOut} onClick={() => setConfirmAll(false)}>{t('SETTINGS_SIGN_OUT_ALL_CANCEL')}</button>
+                <button
+                  type="button"
+                  className="st-signout-btn"
+                  disabled={signingOut}
+                  style={{ minHeight: 44 }}
+                  onClick={async () => {
+                    if (signingOut) return;
+                    setSigningOut(true);
+                    track.signOut();
+                    await signOutAllDevices();
+                    window.location.assign('/login');   // a hard load, as for Sign out (#304)
+                  }}
+                >
+                  {t('SETTINGS_SIGN_OUT_ALL_YES')}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
       </Section>
 
       {/* ── Subscription (#1396). Shown only to users who have a plan to see; free/trial users get nothing here. A Whop subscriber
