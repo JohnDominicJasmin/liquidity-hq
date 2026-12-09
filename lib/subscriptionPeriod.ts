@@ -1,5 +1,4 @@
-/* PAID-PERIOD ARITHMETIC, used by the Whop unlock (lib/whopEntitlement.ts). The file keeps its old name: it was written for the BoomFi
-   notice handler, which was removed with the other switched-off payment routes. */
+/* PAID-PERIOD ARITHMETIC, used by the Whop unlock (lib/whopEntitlement.ts). */
 
 /**
  * `from` plus whole months, then plus days. UTC.
