@@ -945,6 +945,16 @@ function Inner() {
     return { winRate, totalPnL, avgR, total: trades.length, closed: closed.length, wins, losses, byCoin, bySetup, streak, cumPnL };
   }, [trades]);
 
+  /* 142dl: too few closed trades is said before a button is pressed, with the way to add or close one. Five is what both analyses need. */
+  const tooFewForAnalysis = !!user && !loading && !tradesError && stats.closed < 5;
+  const stepStyle = { minHeight: 32, padding: '0 12px', background: 'var(--bg3)', border: 'none', borderRadius: 6, color: 'var(--txt2)', fontSize: 'var(--fs-caption)', cursor: 'pointer' } as const;
+  const tradeSteps = (
+    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center', marginTop: 8 }}>
+      <button type="button" style={stepStyle} onClick={() => setTab('log')}>{t('TRADE_JOURNAL_TAB_LOG')}</button>
+      {trades.length > 0 && <button type="button" style={stepStyle} onClick={() => setTab('history')}>{t('TRADE_JOURNAL_TAB_HISTORY', { count: trades.length })}</button>}
+    </div>
+  );
+
   /* No Supabase */
   if (noDb) return (
     <div style={{ padding: '2rem 0', textAlign: 'center', color: 'var(--txt3)', fontSize: 'var(--fs-label)' }}>
@@ -1775,7 +1785,7 @@ function Inner() {
             {!shadowAnalysis && (
               <button
                 onClick={runShadowAccount}
-                disabled={shadowLoading}
+                disabled={shadowLoading || tooFewForAnalysis}
                 style={{
                   background: shadowLoading ? 'rgba(255,255,255,0.06)' : 'rgba(26,122,255,0.12)',
                   color: shadowLoading ? 'var(--txt3)' : 'var(--accent)',
@@ -1803,6 +1813,9 @@ function Inner() {
             )}
             {shadowError && (
               <div style={{ color: 'var(--red)', fontSize: 'var(--fs-caption)', marginTop: 8 }}>{shadowError}</div>
+            )}
+            {tooFewForAnalysis && !shadowAnalysis && (
+              <div style={{ color: 'var(--txt2)', fontSize: 'var(--fs-caption)', marginTop: 8 }}>{t('TRADE_JOURNAL_SHADOW_NEED_MORE_TRADES', { count: stats.closed })}{tradeSteps}</div>
             )}
           </div>
 
@@ -1835,7 +1848,7 @@ function Inner() {
             {!biasAnalysis && (
               <button
                 onClick={runBiasAnalysis}
-                disabled={biasLoading}
+                disabled={biasLoading || tooFewForAnalysis}
                 style={{
                   background: biasLoading ? 'rgba(255,255,255,0.06)' : 'rgba(26,122,255,0.12)',
                   color: biasLoading ? 'var(--txt3)' : 'var(--accent)',
@@ -1858,6 +1871,9 @@ function Inner() {
             )}
             {biasError && (
               <div style={{ color: 'var(--red)', fontSize: 'var(--fs-caption)', marginTop: 8 }}>{biasError}</div>
+            )}
+            {tooFewForAnalysis && !biasAnalysis && (
+              <div style={{ color: 'var(--txt2)', fontSize: 'var(--fs-caption)', marginTop: 8 }}>{t('TRADE_JOURNAL_BIAS_NEED_MORE_TRADES', { count: stats.closed })}{tradeSteps}</div>
             )}
           </div>
           {biasAnalysis && <BiasResult text={biasAnalysis} />}
@@ -2104,7 +2120,7 @@ function Inner() {
               </button>
             </div>
           ) : stats.closed === 0 ? (
-            <div className="tj-empty-state">{t('TRADE_JOURNAL_STATS_EMPTY_STATE')}</div>
+            <div className="tj-empty-state">{t('TRADE_JOURNAL_STATS_EMPTY_STATE')}{tradeSteps}</div>
           ) : (
             <>
               {complianceScore && (
