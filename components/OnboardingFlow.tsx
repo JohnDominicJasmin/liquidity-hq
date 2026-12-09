@@ -244,7 +244,9 @@ export default function OnboardingFlow({ onStartTour }: Props) {
   const [saving,      setSaving]     = useState(false);
   // #1309 item 21: the profile save's failure used to be ignored - the wizard closed as if
   // done, then came back on the next load because nothing had been written.
-  const [saveError,   setSaveError]  = useState(false);
+  /* Which part did not save: the answers (settings), or the mark that setup is finished. The answers are kept once they are saved, so a retry sends only what is missing. */
+  const [saveError,   setSaveError]  = useState<false | 'answers' | 'profile'>(false);
+  const answersSavedRef = useRef(false);
   const [displayName, setDisplayName]= useState('');
   const [country,     setCountry]    = useState('');
   const [acct,        setAcct]       = useState<Acct | null>(null);
@@ -346,6 +348,19 @@ export default function OnboardingFlow({ onStartTour }: Props) {
     return true; // step 4 (source) is always optional
   }
 
+  /* A SAVE IS RETRIED FOR UP TO ABOUT 20 SECONDS (QA new-user recording, 2026-12-09: the last step failed on a fresh account). A cold or busy server answers late for a few seconds; three quick tries
+     inside one second of each other gave up before it woke. The wait between rounds grows from 1.5 s to 6 s, and each round is itself the provider's own three tries. */
+  async function withRetry(run: () => Promise<boolean>, budgetMs = 20_000): Promise<boolean> {
+    const start = Date.now();
+    let wait = 1500;
+    for (;;) {
+      if (await run()) return true;
+      if (Date.now() - start + wait > budgetMs) return false;
+      await new Promise(r => setTimeout(r, wait));
+      wait = Math.min(wait * 2, 6000);
+    }
+  }
+
   async function finish() {
     if (saving) return;
     setSaving(true);
@@ -363,8 +378,8 @@ export default function OnboardingFlow({ onStartTour }: Props) {
        were gone, with nothing said. `saveNow` waits for the save to land. If it fails, nothing is marked complete, the wizard stays on
        this step with the "Couldn't save your answers" line, and pressing the button again re-sends the same answers. */
     const sb = getSupabase();
-    if (sb && user) {
-      const saved = await saveNow({
+    if (sb && user && !answersSavedRef.current) {
+      const saved = await withRetry(() => saveNow({
         beginner_mode:      beginner,
         display_name:       displayName || null,
         country:            country     || null,
@@ -374,26 +389,32 @@ export default function OnboardingFlow({ onStartTour }: Props) {
         how_heard:          heard       ?? null,
         ...(acct       ? { account_size: acctMap[acct]      } : {}),
         ...(tradeStyle ? { default_tf:   tfMap[tradeStyle]  } : {}),
-      });
+      }));
       if (!saved) {
         console.error('[onboarding] settings save failed, profile not marked complete');
-        setSaveError(true);
+        setSaveError('answers');
         setSaving(false);
         return;
       }
+      answersSavedRef.current = true;
     }
     if (sb && user) {
-      try {
-        const { error } = await sb.from(T.user_onboarding).upsert(
-          { user_id: user.id, profile_complete: true, updated_at: new Date().toISOString() },
-          { onConflict: 'user_id' },
-        );
-        if (error) throw error;
-      } catch (e) {
-        // Stay on the last step, say so, and let them try again. Marking it done anyway is
-        // what made the wizard reappear later with no explanation.
-        console.error('[onboarding] profile save failed:', e);
-        setSaveError(true);
+      /* Stay on the last step, say so, and let them try again. Marking it done anyway is what made the wizard reappear later with no explanation. */
+      const marked = await withRetry(async () => {
+        try {
+          const { error } = await sb.from(T.user_onboarding).upsert(
+            { user_id: user.id, profile_complete: true, updated_at: new Date().toISOString() },
+            { onConflict: 'user_id' },
+          );
+          if (error) throw error;
+          return true;
+        } catch (e) {
+          console.error('[onboarding] profile save failed:', e);
+          return false;
+        }
+      });
+      if (!marked) {
+        setSaveError('profile');
         setSaving(false);
         return;
       }
@@ -555,7 +576,7 @@ export default function OnboardingFlow({ onStartTour }: Props) {
 
           {saveError && (
             <div ref={alertRef} tabIndex={-1} role="alert" style={{ marginTop: 'var(--space-3)', fontSize: 'var(--fs-caption)', color: 'var(--red)', textAlign: 'center' }}>
-              {t('ONBOARDING_FLOW_SAVE_FAILED')}
+              {saveError === 'profile' ? t('ONBOARDING_FLOW_FINISH_FAILED') : t('ONBOARDING_FLOW_SAVE_FAILED')}
             </div>
           )}
 
