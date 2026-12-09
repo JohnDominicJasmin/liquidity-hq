@@ -17,10 +17,10 @@ import { useLabels } from '@/lib/labels';
 import { playPing, unlockAudio, previewSound, SOUND_IDS, type SoundId } from '@/lib/arenaSound';
 import { normaliseSoundPrefs, type ArenaSoundPrefs } from '@/lib/arenaSoundPrefs';
 import type { LabelKey } from '@/lib/labelKeys';
-import { getSupabase, getAuthToken } from '@/lib/supabase';
+import { getAuthToken } from '@/lib/supabase';
 import { deadlineSignal } from '@/lib/deadlineSignal';
-import { friendlyAuthError } from '@/lib/authErrors';
-import { updatePassword } from '@/lib/authSession';
+import { Turnstile, type TurnstileInstance } from '@marsidev/react-turnstile';
+import CaptchaStuckHint from '@/components/CaptchaStuckHint';
 import { subscriptionPanelView, type SubPanelView } from '@/lib/subscriptionPanel';
 import { WHOP_MANAGE_URL } from '@/lib/checkout';
 import PasswordField from '@/components/PasswordField';
@@ -189,6 +189,8 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 /** How long the failed-test state stays: the reason is a sentence, so it stays longer than the plain result. */
 function testWhyMs(res: Response | null): number { return res?.ok ? 3000 : 8000; }
 
+const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? '';
+
 export default function SettingsPage() {
   const { t } = useLabels();
   const { user, loading: authLoading, signOut, entitlementStatus: authEntitlement, entitlementsLoading } = useAuth();
@@ -262,6 +264,12 @@ export default function SettingsPage() {
   // generic "set/update" action rather than trying to branch copy on
   // account type. updateUser() works identically either way. ──
   const [pwNew, setPwNew]           = useState('');
+  const [pwCurrent, setPwCurrent]   = useState('');
+  const [pwNeedsSignIn, setPwNeedsSignIn] = useState(false);
+  const [pwCaptcha, setPwCaptcha]     = useState('');
+  const [pwCaptchaErr, setPwCaptchaErr] = useState(false);
+  const [pwCaptchaTry, setPwCaptchaTry] = useState(0);
+  const pwTurnstileRef = useRef<TurnstileInstance>(null);
   const [pwConfirm, setPwConfirm]   = useState('');
   const [pwLoading, setPwLoading]   = useState(false);
   const [pwError, setPwError]       = useState('');
@@ -327,20 +335,43 @@ export default function SettingsPage() {
   }, []);
 
   async function savePassword() {
-    if (!pwNew) return;
+    if (!pwNew || pwLoading) return;   // Enter on the confirm field is not the button: no second request while one runs
     if (pwNew !== pwConfirm) { setPwError(t('SETTINGS_PASSWORD_MISMATCH')); return; }
     if (!passwordMeetsPolicy(pwNew)) { setPwError(t('LOGIN_PASSWORD_POLICY_ERROR')); return; }
-    const sb = getSupabase();
-    if (!sb) return;
+    if (pwCurrent && TURNSTILE_SITE_KEY && !pwCaptcha) { setPwError(t('LOGIN_ERROR_COMPLETE_VERIFICATION')); return; }
     setPwLoading(true);
     setPwError('');
+    setPwNeedsSignIn(false);
     setPwSaved(false);
-    // Bounded (#1173): a stale session whose refresh never answers left this
-    // button spinning forever.
-    const { error } = await updatePassword(sb, pwNew);
+    /* THROUGH THE SERVER (account hunt S3): it checks the current password with Auth (or a sign-in within 10 minutes when none was set), changes the password and ends every other session. Bounded. */
+    try {
+      const token = await getAuthToken();
+      const r = await fetch('/api/account/password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify({ newPassword: pwNew, ...(pwCurrent ? { currentPassword: pwCurrent } : {}), ...(pwCaptcha ? { captchaToken: pwCaptcha } : {}) }),
+        signal: deadlineSignal(30_000),
+      });
+      if (pwCurrent && TURNSTILE_SITE_KEY) { pwTurnstileRef.current?.reset(); setPwCaptcha(''); }   // a check token is single-use
+      if (!r.ok) {
+        const code = ((await r.json().catch(() => null)) as { error?: string } | null)?.error;
+        if (code === 'recent_signin_required') setPwNeedsSignIn(true);
+        else if (code === 'wrong_current_password') setPwError(t('SETTINGS_PASSWORD_WRONG_CURRENT'));
+        else if (code === 'same_password') setPwError(t('AUTH_ERR_SAME_PASSWORD'));
+        else if (code === 'weak_password') setPwError(t('LOGIN_PASSWORD_POLICY_ERROR'));
+        else if (code === 'captcha_failed') setPwError(t('LOGIN_ERROR_COMPLETE_VERIFICATION'));
+        else if (code === 'rate_limited') setPwError(t('AUTH_ERR_RATE_LIMIT'));
+        else setPwError(t('AUTH_ERR_NETWORK'));
+        setPwLoading(false);
+        return;
+      }
+    } catch {
+      setPwError(t('AUTH_ERR_NETWORK'));
+      setPwLoading(false);
+      return;
+    }
     setPwLoading(false);
-    if (error) { setPwError(friendlyAuthError(error.message, t)); return; }
-    setPwNew(''); setPwConfirm('');
+    setPwNew(''); setPwConfirm(''); setPwCurrent('');
     setPwSaved(true);
     setTimeout(() => setPwSaved(false), 3000);
   }
@@ -526,6 +557,28 @@ export default function SettingsPage() {
           <div className="st-field-label">{t('SETTINGS_PASSWORD_LABEL')}</div>
           <div className="st-desc">{t('SETTINGS_PASSWORD_DESC')}</div>
           <PasswordField
+            label={t('SETTINGS_PASSWORD_CURRENT_LABEL')}
+            value={pwCurrent}
+            onChange={setPwCurrent}
+            autoComplete="current-password"
+          />
+          <div className="st-desc" style={{ marginTop: 4, marginBottom: 8 }}>{t('SETTINGS_PASSWORD_CURRENT_HINT')}</div>
+          {TURNSTILE_SITE_KEY && !!pwCurrent && (
+            <>
+              <CaptchaStuckHint waiting={!pwCaptcha} widgetId="cf-turnstile-settings-password" errored={pwCaptchaErr} onRetry={() => { setPwCaptchaErr(false); setPwCaptcha(''); setPwCaptchaTry(n => n + 1); }} />
+              <Turnstile
+                key={pwCaptchaTry}
+                id="cf-turnstile-settings-password"
+                ref={pwTurnstileRef}
+                siteKey={TURNSTILE_SITE_KEY}
+                onSuccess={tok => { setPwCaptchaErr(false); setPwCaptcha(tok); }}
+                onExpire={() => setPwCaptcha('')}
+                onError={() => { setPwCaptcha(''); setPwCaptchaErr(true); }}
+                className="login-turnstile"
+              />
+            </>
+          )}
+          <PasswordField
             label={t('LOGIN_PASSWORD_NEW_PLACEHOLDER')}
             value={pwNew}
             onChange={setPwNew}
@@ -549,6 +602,13 @@ export default function SettingsPage() {
             {pwLoading ? <span className="login-spinner" /> : t('SETTINGS_PASSWORD_SAVE_BUTTON')}
           </button>
           {pwError && <div className="login-error" data-testid="login-error">{pwError}</div>}
+          {pwNeedsSignIn && (
+            <div className="login-error" role="alert">
+              {t('ACCOUNT_SIGN_IN_AGAIN_TO_CONTINUE')}{' '}
+              {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+              <a href={`/login?reauth=1&next=${encodeURIComponent('/settings')}`} data-testid="password-sign-in-again" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, color: 'inherit', fontWeight: 700, textDecoration: 'underline' }}>{t('SIGN_IN_AGAIN_LINK')}</a>
+            </div>
+          )}
           {pwSaved && <div className="login-success-desc">{t('SETTINGS_PASSWORD_SAVED')}</div>}
         </div>
 

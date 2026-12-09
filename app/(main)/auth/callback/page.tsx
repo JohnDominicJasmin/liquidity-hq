@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { getSupabase } from '@/lib/supabase';
 import { friendlyAuthError, isExpiredLink } from '@/lib/authErrors';
 import { startPasswordSetup } from '@/lib/passwordSetup';
+import { wipeAuthFragment } from '@/lib/urlTokens';
 import LoadingState from '@/components/LoadingState';
 import { useLabels } from '@/lib/labels';
 
@@ -51,15 +52,19 @@ function CallbackInner() {
          (#727), so it is bounded. */
       Promise.race([sb.auth.getSession(), new Promise<null>(resolve => setTimeout(() => resolve(null), 8000))])
         .then(found => {
+          wipeAuthFragment();
           const userId = found?.data.session?.user.id;
-          if (!userId) { router.push(dest); return; }
+          if (!userId) { router.replace(dest); return; }
           startPasswordSetup({ userId, next: dest });
-          router.push('/reset-password');
+          router.replace('/reset-password');
         })
-        .catch(() => router.push(dest));
+        .catch(() => { wipeAuthFragment(); router.replace(dest); });
     } else {
-      // Implicit flow: Supabase picks up token from URL hash automatically
-      router.push(dest);
+      /* Implicit flow: Supabase picks the token up from the URL hash. The client takes the session out of the fragment first; only then is the address cleaned and the page left, so the callback
+         address with the session in it is not kept in history (account hunt S2, PM 2026-12-10). */
+      Promise.race([sb.auth.getSession(), new Promise<null>(resolve => setTimeout(() => resolve(null), 8000))])
+        .then(() => { wipeAuthFragment(); router.replace(dest); })
+        .catch(() => { wipeAuthFragment(); router.replace(dest); });
     }
   }, []);  // eslint-disable-line react-hooks/exhaustive-deps
 
