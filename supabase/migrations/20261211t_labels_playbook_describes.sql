@@ -3,6 +3,21 @@
 
 -- ===================== PROD =====================
 insert into lhq_labels (key, locale, value) values
+('PLAYBOOK_PLAY_25_NAME','ar','أول حركة بعد الأخبار غالبًا زائفة'),
+('PLAYBOOK_PLAY_25_NAME','en','The first move after news is often a fake'),
+('PLAYBOOK_PLAY_25_NAME','ko','뉴스 직후의 첫 움직임은 가짜인 경우가 많다'),
+('PLAYBOOK_PLAY_25_NAME','ru','Первое движение после новостей часто ложное'),
+('PLAYBOOK_PLAY_25_NAME','zh','消息后的第一波走势常是假动作'),
+('PLAYBOOK_PLAY_44_NAME','ar','ثلاث مرات متتالية أمر نادر'),
+('PLAYBOOK_PLAY_44_NAME','en','Three in a row is rare'),
+('PLAYBOOK_PLAY_44_NAME','ko','세 번 연속은 드물다'),
+('PLAYBOOK_PLAY_44_NAME','ru','Три подряд — редкость'),
+('PLAYBOOK_PLAY_44_NAME','zh','连续三次很少见'),
+('PLAYBOOK_PLAY_55_NAME','ar','التأكيد الذهبي: الثلاثة متوافقة'),
+('PLAYBOOK_PLAY_55_NAME','en','The golden confirmation: all 3 aligned'),
+('PLAYBOOK_PLAY_55_NAME','ko','황금 확인: 3가지가 모두 맞을 때'),
+('PLAYBOOK_PLAY_55_NAME','ru','Золотое подтверждение: все 3 совпали'),
+('PLAYBOOK_PLAY_55_NAME','zh','黄金确认：三者同时对齐'),
 ('PLAYBOOK_PLAY_35_NAME','ar','إجماع الجمهور علامة تحذير'),
 ('PLAYBOOK_PLAY_35_NAME','en','Crowd consensus is a warning sign'),
 ('PLAYBOOK_PLAY_35_NAME','ko','군중의 합의는 경고 신호'),
@@ -92,6 +107,21 @@ on conflict (key, locale) do update set value = excluded.value, updated_at = now
 
 -- ===================== DEV =====================
 insert into lhq_dev_labels (key, locale, value) values
+('PLAYBOOK_PLAY_25_NAME','ar','أول حركة بعد الأخبار غالبًا زائفة'),
+('PLAYBOOK_PLAY_25_NAME','en','The first move after news is often a fake'),
+('PLAYBOOK_PLAY_25_NAME','ko','뉴스 직후의 첫 움직임은 가짜인 경우가 많다'),
+('PLAYBOOK_PLAY_25_NAME','ru','Первое движение после новостей часто ложное'),
+('PLAYBOOK_PLAY_25_NAME','zh','消息后的第一波走势常是假动作'),
+('PLAYBOOK_PLAY_44_NAME','ar','ثلاث مرات متتالية أمر نادر'),
+('PLAYBOOK_PLAY_44_NAME','en','Three in a row is rare'),
+('PLAYBOOK_PLAY_44_NAME','ko','세 번 연속은 드물다'),
+('PLAYBOOK_PLAY_44_NAME','ru','Три подряд — редкость'),
+('PLAYBOOK_PLAY_44_NAME','zh','连续三次很少见'),
+('PLAYBOOK_PLAY_55_NAME','ar','التأكيد الذهبي: الثلاثة متوافقة'),
+('PLAYBOOK_PLAY_55_NAME','en','The golden confirmation: all 3 aligned'),
+('PLAYBOOK_PLAY_55_NAME','ko','황금 확인: 3가지가 모두 맞을 때'),
+('PLAYBOOK_PLAY_55_NAME','ru','Золотое подтверждение: все 3 совпали'),
+('PLAYBOOK_PLAY_55_NAME','zh','黄金确认：三者同时对齐'),
 ('PLAYBOOK_PLAY_35_NAME','ar','إجماع الجمهور علامة تحذير'),
 ('PLAYBOOK_PLAY_35_NAME','en','Crowd consensus is a warning sign'),
 ('PLAYBOOK_PLAY_35_NAME','ko','군중의 합의는 경고 신호'),
