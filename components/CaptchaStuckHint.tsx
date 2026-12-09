@@ -34,7 +34,7 @@ export default function CaptchaStuckHint({ waiting, widgetId, errored = false, o
       {t('LOGIN_CAPTCHA_STUCK')}
       {onRetry && (
         <button type="button" data-testid="captcha-retry" onClick={() => { retryScript(); onRetry(); }}
-                style={{ display: 'block', marginTop: 8, minHeight: 36, padding: '0 12px', background: 'none', border: '1px solid currentColor', borderRadius: 6, color: 'inherit', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>
+                style={{ display: 'block', marginTop: 8, minHeight: 44, padding: '0 12px', background: 'none', border: '1px solid currentColor', borderRadius: 6, color: 'inherit', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>
           {t('COMMON_TRY_AGAIN')}
         </button>
       )}
