@@ -136,9 +136,11 @@ interface PersistedOverlay {
   lock?: boolean;
 }
 
-function saveDrawings(chart: KChart, coin: CoinId) {
+/* WHAT THE STORE HOLDS AFTER A REMOVAL (math/race hunt #1263 A, PM 2026-12-10): the library calls an overlay's `onRemoved` BEFORE it takes the overlay out of its list, so a save made from
+   `onRemoved` still saw the drawing that was being removed: a deleted drawing stayed in storage (and came back on reload), and Clear all left the last one behind. `exceptId` leaves it out. */
+function saveDrawings(chart: KChart, coin: CoinId, exceptId?: string) {
   try {
-    const overlays = chart.getOverlays({ groupId: DRAWING_GROUP });
+    const overlays = chart.getOverlays({ groupId: DRAWING_GROUP }).filter(o => o.id !== exceptId);
     const persisted: PersistedOverlay[] = overlays.map(o => ({
       name: o.name,
       points: o.points.map(p => ({ timestamp: p.timestamp, value: p.value })),
@@ -751,6 +753,8 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
   /* ONE OLDER-PAGE REQUEST AT A TIME (scroll-back). Reset in the `finally` of that branch, so a
      failed or superseded page cannot wedge it closed. */
   const olderInFlightRef = useRef(false);
+  /** True while the restore effect swaps the drawings for another coin's: the removals and creations it makes are not edits and must not be saved (race hunt #1263 A). */
+  const drawingsSwapRef = useRef(false);
 
   // Screenshot the live canvas → show it as a frozen image while new data loads → crossfade out
   const startFade = () => {
@@ -3439,10 +3443,31 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
     const chart = chartRef.current;
     if (!chart || !chartReady) return;
 
-    userDrawOverlayIds.current.forEach(id => chart.removeOverlay({ id }));
-    userDrawOverlayIds.current = [];
+    /* SWAPPING THE COIN'S DRAWINGS IS NOT THE TRADER EDITING THEM (race hunt #1263 A): removing the old coin's drawings here fired their `onRemoved`, which saved under `coinRef.current`, already the NEW
+       coin. The new coin's own saved drawings were overwritten with the old coin's, and it was left holding the old coin's last drawing. While the swap runs nothing is saved, and a drawing saves under
+       the coin it was created for. */
+    drawingsSwapRef.current = true;
+    try {
+      userDrawOverlayIds.current.forEach(id => chart.removeOverlay({ id }));
+      userDrawOverlayIds.current = [];
 
-    userDrawOverlayIds.current = drawSaved(chart, loadDrawings(coin), () => coinRef.current);
+      const owner = coin;
+      for (const p of loadDrawings(coin)) {
+        const id = chart.createOverlay({
+          name: p.name,
+          groupId: DRAWING_GROUP,
+          points: p.points,
+          styles: p.styles,
+          lock: p.lock ?? false,
+          onDrawEnd: () => { if (!drawingsSwapRef.current) saveDrawings(chart, owner); },
+          onRemoved: ({ overlay }: { overlay?: { id?: string } }) => { if (!drawingsSwapRef.current) saveDrawings(chart, owner, overlay?.id); },
+          onPressedMoveEnd: () => { if (!drawingsSwapRef.current) saveDrawings(chart, owner); },
+        } as OverlayCreate);
+        if (typeof id === 'string') userDrawOverlayIds.current.push(id);
+      }
+    } finally {
+      drawingsSwapRef.current = false;
+    }
   }, [coin, chartReady]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Draw Structure (#1818 option D) ──────────────────────────────────
@@ -3695,12 +3720,13 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
       chart.removeOverlay({ name: toolId });
       setActiveTool(null);
     } else {
+      const owner = coinRef.current;   // the drawing belongs to the coin it was started on, whatever the chart shows when it ends
       const id = chart.createOverlay({
         name: toolId,
         groupId: DRAWING_GROUP,
-        onDrawEnd: () => saveDrawings(chart, coinRef.current),
-        onRemoved: () => saveDrawings(chart, coinRef.current),
-        onPressedMoveEnd: () => saveDrawings(chart, coinRef.current),
+        onDrawEnd: () => { if (!drawingsSwapRef.current) saveDrawings(chart, owner); },
+        onRemoved: ({ overlay }: { overlay?: { id?: string } }) => { if (!drawingsSwapRef.current) saveDrawings(chart, owner, overlay?.id); },
+        onPressedMoveEnd: () => { if (!drawingsSwapRef.current) saveDrawings(chart, owner); },
       } as OverlayCreate);
       if (typeof id === 'string') userDrawOverlayIds.current.push(id);
       setActiveTool(toolId);
