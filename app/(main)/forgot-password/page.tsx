@@ -96,6 +96,7 @@ export default function ForgotPasswordPage() {
               type="button"
               className="login-back-btn"
               data-testid="forgot-resend-link"
+              aria-live="polite"
               disabled={resend === 'sending' || resend === 'sent' || (!!TURNSTILE_SITE_KEY && !captchaToken)}
               onClick={resendLink}
             >
