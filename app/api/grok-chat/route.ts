@@ -29,7 +29,7 @@ import { clampMaxTokens } from '@/lib/grokTokenClamp';
 import { getUserCompat, getUserCompatForBilledCall } from '@/lib/authUser';
 import { userClient } from '@/lib/supabase-user';
 import { buildChatSystemPrompt, capChatSelection, parseChatContext, parseChatHistory, splitFollowUps } from '@/lib/chatPrompt';
-import { answerText, searchCitations, searchTools, searchWindow } from '@/lib/xaiAnswer';
+import { answerText, answerWasCutOff, searchCitations, searchTools, searchWindow } from '@/lib/xaiAnswer';
 import { bearerToken } from '@/lib/bearerToken';
 import { readJsonCapped, MAX_API_BODY_BYTES } from '@/lib/requestBody';
 
@@ -200,11 +200,24 @@ export async function POST(req: NextRequest) {
          (reasoning_content, model name, system_fingerprint, cost ticks). */
       const { text, followUps } = splitFollowUps(answerText(data, isSearch));
       /* An EMPTY answer delivered nothing: the use goes back (the grok route treats an empty answer the same way). */
-      if (!text) { const refunded = await giveBack(); if (refunded !== null) reservedCount = refunded; }
+      /* AN EMPTY ANSWER IS AN ERROR, NOT A 200 (#1651 AI read hunt): the page turns the code into a translated line; the use goes back. A CUT-OFF ANSWER WITH TEXT IS SHOWN, with a line saying so (PM 2026-12-10): the
+         customer got content, so it counts as a use. Cut-offs are logged so the rate is known. */
+      const cutOff = answerWasCutOff(data);
+      if (cutOff) console.error(`[grok-chat] CUT_SHORT mode=${isSearch ? 'search' : 'chat'} chars=${text.length}`);
+      if (!text) {
+        const refunded = await giveBack();
+        if (refunded !== null) reservedCount = refunded;
+        return NextResponse.json({
+          error: cutOff ? 'This answer was cut short.' : 'The AI sent no answer.',
+          code: cutOff ? 'CUT_SHORT' : 'EMPTY_ANSWER',
+          usage: { chat_used: isSearch ? chatUsed : reservedCount, chat_limit: chatLimit, search_used: isSearch ? reservedCount : searchUsed, search_limit: searchLimit },
+        }, { status: 502 });
+      }
       const newChat   = isSearch ? chatUsed   : reservedCount;
       const newSearch = isSearch ? reservedCount : searchUsed;
       return NextResponse.json({
-        text: text || '(no response)',
+        text,
+        ...(cutOff ? { cutShort: true } : {}),
         followUps,
         citations: isSearch ? searchCitations(data, xWindow) : [],
         _usage: { chat_used: newChat, chat_limit: chatLimit, search_used: newSearch, search_limit: searchLimit },

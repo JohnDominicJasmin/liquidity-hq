@@ -156,13 +156,40 @@ export const GROK_UNREADABLE_ANSWER_MESSAGE = 'The AI answer did not give a clea
 /* Re-exported from lib/verdictChecks.ts, which must stay import-free: the Deep canary runs with no
  * `npm ci`, and importing a VALUE from this file drags in lib/supabase.ts and @supabase/supabase-js.
  * That broke the canary's selfcheck job in CI while passing locally. Importers here are unaffected. */
-export { VERDICT_RESTATED_CHECK } from './verdictChecks.ts';
+export { VERDICT_RESTATED_CHECK, READ_MISMATCH_CHECK } from './verdictChecks.ts';
+import { READ_MISMATCH_CHECK } from './verdictChecks.ts';
+
+/** Shown when the answer was stopped at the output limit: a read that ends mid-thought is never shown as a finished one. The use is given back. */
+export const GROK_CUT_SHORT_MESSAGE = 'This read was cut short, so it is not shown. Try again in a moment.';
+
+/** Shown when the read's own sentences all contradicted the market data it was given. The use is given back. */
+export const GROK_MISMATCH_MESSAGE = "This read didn't match the market data, so it isn't shown. Try again in a moment.";
 
 /** The SIGNAL and CONFIDENCE lines, shared by parseVerdict and parseCombinedResponse so the two can never read an answer differently.
  *  `\*{0,2}` after the colon: "**SIGNAL:** BEARISH" (bold label, value outside it) left "**" between the colon and the value after the
  *  line-edge strip, missed the match and was read as FLAT at 0% (#1651 item 3, found by its probe). */
-const SIGNAL_LINE = /SIGNAL:\s*(LEAN BULLISH|LEAN BEARISH|BULLISH|BEARISH|FLAT)/i;
-const CONFIDENCE_LINE = /CONFIDENCE:\s*(\d+)/i;
+/* ANCHORED (#1651 AI read hunt): the label starts a line (after a bullet or a number) or follows a separator, and the value ends at a word boundary, so "SIGNAL: FLATTENING" is not FLAT and a label inside a sentence is not a verdict. */
+const LABEL_START = String.raw`(?:^|[|;])[ \t]*(?:[-*>#]+[ \t]*)?(?:\d+[.)][ \t]*)?`;
+const SIGNAL_LINE = new RegExp(`${LABEL_START}SIGNAL:\\s*(LEAN BULLISH|LEAN BEARISH|BULLISH|BEARISH|FLAT)\\b`, 'im');
+const CONFIDENCE_LINE = new RegExp(`${LABEL_START}CONFIDENCE:[ \\t]*([^\\n|;]*)`, 'im');
+
+/** THE CONFIDENCE AS A WHOLE NUMBER 0-100, OR NULL (#1651 AI read hunt). The scales a model uses are read for what they say: "72", "72%", "0.8" (a share, so 80), "8/10" (80), "85/100". A range ("85-90"), anything
+ *  else after the number, a value outside 0-100 or no number is NOT turned into a number: the caller treats it as unreadable (one restate, then refusal and refund). A wrong number is worse than none. */
+export function parseConfidenceText(raw: string | undefined | null): number | null {
+  if (raw == null) return null;
+  const m = /^\s*(\d+(?:\.\d+)?)\s*(%|\/\s*(\d+(?:\.\d+)?))?\s*(.*)$/.exec(raw);
+  if (!m) return null;
+  if (m[4] && !/^[.)\]]*$/.test(m[4].trim()) && /^(?:-|\u2013|\u2014|~|to\b)\s*\d/i.test(m[4].trim())) return null;   // a range
+  const n = Number(m[1]);
+  let v: number;
+  let scaled = false;   // a share or a ratio turned into a percentage is rounded; a number the model wrote as a percentage keeps its whole part (90.7 reads as 90, as it always did)
+  if (m[3] !== undefined) { const d = Number(m[3]); if (!(d > 0)) return null; v = (n / d) * 100; scaled = true; }
+  else if (m[2] === '%') v = n;
+  else if (m[1].includes('.') && n <= 1) { v = n * 100; scaled = true; }
+  else v = n;
+  if (!Number.isFinite(v) || v < 0 || v > 100) return null;
+  return scaled ? Math.round(v) : Math.floor(v);
+}
 
 /* #1721: markdown is STRIPPED before matching rather than tolerated inside the pattern. `\*{0,2}` used to sit between the colon and
    the whitespace, so "**SIGNAL:** BULLISH" matched and "SIGNAL: **BULLISH**" did not - and bolding the VALUE is the single most
@@ -179,10 +206,9 @@ const stripMarkdown = (line: string) => line.replace(/[*_`]/g, '');
 export function parseVerdict(text: string): { signal: CombinedResult['signal']; confidence: number } | null {
   const clean = normalizeHeaders(text).split('\n').map(stripMarkdown).join('\n');
   const signal = clean.match(SIGNAL_LINE)?.[1]?.toUpperCase();
-  const conf = clean.match(CONFIDENCE_LINE)?.[1];
-  if (!signal || conf == null) return null;
-  const confidence = parseInt(conf, 10);
-  return confidence <= 100 ? { signal: signal as CombinedResult['signal'], confidence } : null;
+  const confidence = parseConfidenceText(clean.match(CONFIDENCE_LINE)?.[1]);
+  if (!signal || confidence === null) return null;
+  return { signal: signal as CombinedResult['signal'], confidence };
 }
 
 /** #1651 item 3: the one retry. It asks the model to restate the verdict its OWN answer reached - not to analyse again, so it needs no
@@ -1070,7 +1096,7 @@ function parseCombinedResponse(rawText: string, tf: string, session: string, now
     : signal === 'LEAN BEARISH' ? 'BEARISH'
     : (biasRaw === 'BULLISH' || biasRaw === 'BEARISH' || biasRaw === 'NEUTRAL') ? biasRaw as CombinedResult['bias']
     : null;
-  const confidence = parseInt(verdictText.match(CONFIDENCE_LINE)?.[1] ?? '0');
+  const confidence = parseConfidenceText(verdictText.match(CONFIDENCE_LINE)?.[1]) ?? 0;
 
   const levels: CombinedResult['levels'] = [];
   const levSect = clean.match(/LEVELS:\s*\n([\s\S]*?)(?=CATALYSTS:|CHART_ANALYSIS:|REASONING:|$)/i)?.[1] ?? '';
@@ -1346,7 +1372,8 @@ export function applyResultChecks(result: CombinedResult, prompt: string, notes:
       if (typeof cur !== 'string' || !cur) continue;
       const { text, dropped } = dropContradictingClauses(cur, inputs);
       if (dropped.length) {
-        (r as unknown as Record<string, string | null>)[field] = text.trim() ? text : (field === 'reasoning' || field === 'chartAnalysis' ? cur : null);
+        (r as unknown as Record<string, string | null>)[field] = text.trim() ? text : (field === 'chartAnalysis' ? '' : null);
+        if (!text.trim() && field === 'reasoning') { r.reasoning = ''; if (!r.checks.includes(READ_MISMATCH_CHECK)) r.checks.push(READ_MISMATCH_CHECK); }
         note2(field, dropped);
       }
     }
@@ -1380,7 +1407,8 @@ export function applyResultChecks(result: CombinedResult, prompt: string, notes:
       if (typeof cur !== 'string' || !cur) continue;
       const { text, dropped } = dropStructuredContradictions(cur, inputs, misread);
       if (dropped.length) {
-        (r as unknown as Record<string, string | null>)[field] = text.trim() ? text : (field === 'reasoning' || field === 'chartAnalysis' ? cur : null);
+        (r as unknown as Record<string, string | null>)[field] = text.trim() ? text : (field === 'chartAnalysis' ? '' : null);
+        if (!text.trim() && field === 'reasoning') { r.reasoning = ''; if (!r.checks.includes(READ_MISMATCH_CHECK)) r.checks.push(READ_MISMATCH_CHECK); }
         note2(field, dropped);
       }
     }

@@ -2107,6 +2107,17 @@ function ArenaContent() {
          deliberately: the only other BAD_ANSWER thrower is lib/grok.ts's own malformed-200 guard,
          where no refund was ever attempted, and a dropped field should understate what we gave back
          rather than promise a refund that did not happen. */
+      /* A READ THAT WAS CUT OFF, OR WHOSE EVERY SENTENCE CONTRADICTED THE MARKET DATA, IS NOT SHOWN (#1651 AI read hunt): a labelled line, the use handed back (the sentence follows what the server says it did), and Try again. */
+      if ((e as { code?: string }).code === 'CUT_SHORT' || (e as { code?: string }).code === 'READ_MISMATCH') {
+        const cut = (e as { code?: string }).code === 'CUT_SHORT';
+        const back = (e as { refunded?: boolean }).refunded === true;
+        setReadCanRetry(true);
+        setReadError(t(cut ? (back ? 'ARENA_READ_CUT_SHORT' : 'ARENA_READ_CUT_SHORT_COUNTED') : (back ? 'ARENA_READ_MISMATCH' : 'ARENA_READ_MISMATCH_COUNTED')));
+        setReadProLocked(false);
+        const corrected = (e as { usage?: GrokUsageInfo }).usage;
+        if (corrected) setGrokUsage(corrected);
+        return;
+      }
       if ((e as { code?: string }).code === 'READ_TIMEOUT') {
         setReadCanRetry(true);
         setReadError(t('ARENA_READ_TIMEOUT'));
