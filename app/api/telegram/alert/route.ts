@@ -505,7 +505,7 @@ async function sendWithRetry(token: string, chatId: string, body: string, replyM
 /** Buttons under a message (lib/alertTypeMute.ts typeMuteKeyboard): only the OI / CVD / rapid-move alerts carry any. */
 type TgReplyMarkup = { inline_keyboard: { text: string; callback_data: string }[][] };
 
-async function tg(token: string, chatId: string | string[], text: string, replyMarkup?: TgReplyMarkup | null): Promise<SendResult> {
+async function tg(token: string, chatId: string | string[], text: string, replyMarkup?: TgReplyMarkup | null, userText?: readonly string[]): Promise<SendResult> {
   // Send-only kill switch (/ops/config) - detection/tracking above this call
   // keeps running either way, only the actual outbound message stops.
   if (!(await isFeatureEnabled('telegram'))) { sendTally.paused = true; return { sent: 0, failed: 0, paused: true }; }
@@ -531,7 +531,11 @@ async function tg(token: string, chatId: string | string[], text: string, replyM
   /* A MESSAGE WITH A BROKEN NUMBER IS NOT SENT (owner sweep 2026-11-18): a malformed exchange row printed "NaN%" to users. A body carrying
      NaN, Infinity, undefined, a null in a number position ($null, null%, ": null") or [object ...] is held back, counted as failed with its reason,
      and (for a signal) retried next run. A plain word "null" is allowed: a news headline can say "declared null and void" (QA review of #2560). */
-  if (/\bNaN\b|\bInfinity\b|\bundefined\b|\$null\b|\bnull%|:\s*null\b|\[object /.test(text)) {
+  /* THE GUARD READS OUR TEXT, NOT THE CUSTOMER'S (hunt D2): a price alert carries the customer's own note, and a note of `null`, `undefined` or `NaN` (the body reads "Note: null")
+     matched the guard and held the alert back for ever, failing every run. `userText` lists the pieces a person typed; they are taken out before the scan. */
+  let scanned = text;
+  for (const u of userText ?? []) if (u) scanned = scanned.split(u).join('');
+  if (/\bNaN\b|\bInfinity\b|\bundefined\b|\$null\b|\bnull%|:\s*null\b|\[object /.test(scanned)) {
     sendTally.failed += ids.length; result.failed += ids.length;
     sendTally.reasons.add('malformed message held back (NaN/undefined)');
     return result;
@@ -1525,7 +1529,7 @@ async function checkPriceAlerts(
       /* #1667: switched off only when the message actually landed in at least one chat. A failed send keeps the alert active and holds the
          message for a retry on a backoff; a send paused by the /ops kill switch consumes nothing. This used to switch the alert off after
          any send, so a user whose message failed lost the alert silently. */
-      const next = afterSend(await tg(token, recipient, body), pending, hit, Date.now());
+      const next = afterSend(await tg(token, recipient, body, undefined, alert.label ? [escapeHtml(alert.label)] : undefined), pending, hit, Date.now());
       if (next.pending) PRICE_ALERT_PENDING.set(alert.id, next.pending); else PRICE_ALERT_PENDING.delete(alert.id);
       if (!next.consume) continue;
 
