@@ -18,7 +18,12 @@ insert into lhq_labels (key, locale, value) values
 ('CALC_PNL_LIQUIDATED','en','Liquidated before this price'),
 ('CALC_PNL_LIQUIDATED','ko','이 가격에 도달하기 전에 청산됩니다'),
 ('CALC_PNL_LIQUIDATED','ru','Ликвидация наступит раньше этой цены'),
-('CALC_PNL_LIQUIDATED','zh','在此价格之前已被强平')
+('CALC_PNL_LIQUIDATED','zh','在此价格之前已被强平'),
+('CALC_FUNDING_BREAKEVEN_TIP','ar','الربح بالدولار اللازم لتغطية التمويل الذي تدفعه خلال هذه المدة.'),
+('CALC_FUNDING_BREAKEVEN_TIP','en','The profit in dollars needed to cover the funding you pay over this hold.'),
+('CALC_FUNDING_BREAKEVEN_TIP','ko','이 보유 기간에 지불하는 펀딩비를 메우는 데 필요한 수익(달러)입니다.'),
+('CALC_FUNDING_BREAKEVEN_TIP','ru','Прибыль в долларах, нужная, чтобы покрыть фандинг, который вы платите за это время.'),
+('CALC_FUNDING_BREAKEVEN_TIP','zh','要抵消本次持仓期间所付资金费所需的盈利（美元）。')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
 
 -- ===================== DEV =====================
@@ -37,5 +42,10 @@ insert into lhq_dev_labels (key, locale, value) values
 ('CALC_PNL_LIQUIDATED','en','Liquidated before this price'),
 ('CALC_PNL_LIQUIDATED','ko','이 가격에 도달하기 전에 청산됩니다'),
 ('CALC_PNL_LIQUIDATED','ru','Ликвидация наступит раньше этой цены'),
-('CALC_PNL_LIQUIDATED','zh','在此价格之前已被强平')
+('CALC_PNL_LIQUIDATED','zh','在此价格之前已被强平'),
+('CALC_FUNDING_BREAKEVEN_TIP','ar','الربح بالدولار اللازم لتغطية التمويل الذي تدفعه خلال هذه المدة.'),
+('CALC_FUNDING_BREAKEVEN_TIP','en','The profit in dollars needed to cover the funding you pay over this hold.'),
+('CALC_FUNDING_BREAKEVEN_TIP','ko','이 보유 기간에 지불하는 펀딩비를 메우는 데 필요한 수익(달러)입니다.'),
+('CALC_FUNDING_BREAKEVEN_TIP','ru','Прибыль в долларах, нужная, чтобы покрыть фандинг, который вы платите за это время.'),
+('CALC_FUNDING_BREAKEVEN_TIP','zh','要抵消本次持仓期间所付资金费所需的盈利（美元）。')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
