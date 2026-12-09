@@ -108,6 +108,10 @@ export async function callGrokViaProxy(
       const code = typeof err.code === 'string' && /^[A-Z_]{1,32}$/.test(err.code) ? err.code : 'none';
       console.error(`[read] POST /api/grok ${res.status} ${type} ${code}`);
     }
+    /* 142fa: refusals the page words itself. The server's English line (one of them asked for a reload) is never shown. */
+    if (err.code === 'PLAN_UNKNOWN' || err.code === 'UNAVAILABLE' || err.code === 'MARKET_UNAVAILABLE' || err.code === 'COIN_REQUIRED') {
+      throw Object.assign(new Error(err.code), { code: err.code, usage: err.usage });
+    }
     const msg = err.code === 'RATE_LIMIT'
       ? `${err.error ?? 'Rate limit reached.'} Resets at ${nextResetLocalTime()}.`
       : err.error ?? 'The AI read failed. Try again.';  // never the vendor name (product UI says "AI" only)
