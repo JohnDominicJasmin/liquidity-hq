@@ -162,7 +162,7 @@ function TCoinSidebar() {
       {/* 142df: the watchlist is changed where it shows. Not offered until the saved list is read, so an edit cannot replace it with an empty one. */}
       {user && settingsLoadStatus === 'ready' && (
         <div data-testid="csb2-watchlist-edit" style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '4px 0 8px' }}>
-          <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', flexShrink: 0 }}>{t('SETTINGS_SECTION_WATCHLIST')}</span>
+          <span className="csb2-grade-legend" style={{ flexShrink: 0 }}>{t('SETTINGS_SECTION_WATCHLIST')}</span>
           <CoinMultiSelect label={t('SETTINGS_SECTION_WATCHLIST')} value={watchlist} onChange={next => update({ watchlist: next })} />
         </div>
       )}
