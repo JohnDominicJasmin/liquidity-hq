@@ -1,5 +1,7 @@
 'use client';
 import { useUserDraft } from '@/lib/userDraft';
+import { useSessionKept } from '@/lib/useSessionKept';
+import { useFormDraft } from '@/lib/useFormDraft';
 import { readAccountItem, writeAccountItem, THESES_NAME, RULES_NAME } from '@/lib/accountStorage';
 import { useState, useEffect, useMemo, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
@@ -19,6 +21,7 @@ import { T } from '@/lib/tables';
 import { coinBadgeColor } from '@/lib/coinBadge';
 import LoadingState from '@/components/LoadingState';
 import { useLabels } from '@/lib/labels';
+import { aiErrorText } from '@/lib/aiErrorText';
 import type { LabelKey } from '@/lib/labelKeys';
 import { TEXT_LIMITS } from '@/lib/ownRowLimits';
 import AiDisclaimer from '@/components/AiDisclaimer';
@@ -373,7 +376,7 @@ function Inner() {
 
   /* Behavioral Bias state */
   const [biasLoading,  setBiasLoading]  = useState(false);
-  const [biasAnalysis, setBiasAnalysis] = useState<string | null>(null);
+  const [biasAnalysis, setBiasAnalysis] = useSessionKept<string | null>('journal-bias', user?.id, null);
   const [biasError,    setBiasError]    = useState<string | null>(null);
 
   /* Thesis Tracker state */
@@ -392,7 +395,7 @@ function Inner() {
 
   /* Shadow Account state */
   const [shadowLoading,  setShadowLoading]  = useState(false);
-  const [shadowAnalysis, setShadowAnalysis] = useState<string | null>(null);
+  const [shadowAnalysis, setShadowAnalysis] = useSessionKept<string | null>('journal-shadow', user?.id, null);
   const [shadowError,    setShadowError]    = useState<string | null>(null);
 
   /* Rule Engine state */
@@ -402,6 +405,10 @@ function Inner() {
   const [ruleValue,    setRuleValue]    = useState('');
   const [ruleName,     setRuleName]     = useState('');
   const [showRuleForm, setShowRuleForm] = useState(false);
+  // 142ay: a half-filled custom rule comes back, with its form open.
+  useFormDraft('journal-rule', user?.id, { field: ruleField, op: ruleOp, value: ruleValue, name: ruleName }, !ruleValue && !ruleName, kept => {
+    setRuleField(kept.field); setRuleOp(kept.op); setRuleValue(kept.value); setRuleName(kept.name); setShowRuleForm(true);
+  });
 
   /* Form state - pre-fill from URL params (from Position Sizer) */
   const [coin,      setCoin]      = useState<CoinId>((sp.get('coin') as CoinId) || 'btc');
@@ -414,6 +421,18 @@ function Inner() {
   const [leverage,  setLeverage]  = useState(8);
   const notesDraft = useUserDraft('journal-note', user?.id);
   const notes = notesDraft.value;
+
+  /* 142at: what is typed and not yet sent is kept (the note has its own draft above). A link from the position sizer carries its own numbers, which win. */
+  useFormDraft('journal-trade', user?.id, { coin, direction, setup, entry, stopLoss, tpPrice, posUSD, leverage }, !entry && !stopLoss && !tpPrice && !posUSD, kept => {
+    if (sp.get('entry')) return;
+    setCoin(kept.coin); setDirection(kept.direction); setSetup(kept.setup); setEntry(kept.entry); setStopLoss(kept.stopLoss); setTpPrice(kept.tpPrice); setPosUSD(kept.posUSD); setLeverage(kept.leverage);
+  });
+  useFormDraft('journal-thesis', user?.id,
+    { symbol: thesisFormSymbol, direction: thesisFormDirection, date: thesisFormDate, text: thesisFormText, assumptions: thesisFormAssumptions },
+    !thesisFormSymbol && !thesisFormText && thesisFormAssumptions.every(a => !a), kept => {
+      setThesisFormSymbol(kept.symbol); setThesisFormDirection(kept.direction); setThesisFormDate(kept.date); setThesisFormText(kept.text); setThesisFormAssumptions(kept.assumptions);
+      setShowThesisForm(true);
+    });
 
   /* Auto risk_usd if coming from Position Sizer */
   const autoRiskUSD = useMemo(() => {
@@ -571,7 +590,7 @@ function Inner() {
         } else if (json.error === 'NEED_MORE_TRADES') {
           setShadowError(t('TRADE_JOURNAL_SHADOW_NEED_MORE_TRADES', { count: json.count ?? 0 }));
         } else {
-          setShadowError(json.error ?? t('TRADE_JOURNAL_ANALYSIS_FAILED'));
+          setShadowError(aiErrorText(t, res, json, 'TRADE_JOURNAL_ANALYSIS_FAILED'));
         }
       } else {
         setShadowAnalysis(json.analysis ?? null);
@@ -610,7 +629,7 @@ function Inner() {
         } else if (json.error === 'NEED_MORE_TRADES') {
           setBiasError(t('TRADE_JOURNAL_BIAS_NEED_MORE_TRADES', { count: json.count ?? 0 }));
         } else {
-          setBiasError(json.error ?? t('TRADE_JOURNAL_ANALYSIS_FAILED'));
+          setBiasError(aiErrorText(t, res, json, 'TRADE_JOURNAL_ANALYSIS_FAILED'));
         }
       } else {
         setBiasAnalysis(json.analysis ?? null);
@@ -683,7 +702,7 @@ function Inner() {
         // #1168: used to `return` here silently - same defect family as
         // loadPriceAlerts/#1107's Binance work, a non-OK response falling
         // through with no visible signal instead of its own branch.
-        setThesisError({ id: thesis.id, message: json.error ?? t('TRADE_JOURNAL_ANALYSIS_FAILED') });
+        setThesisError({ id: thesis.id, message: aiErrorText(t, res, json, 'TRADE_JOURNAL_ANALYSIS_FAILED') });
         return;
       }
       const feedback = json.analysis ?? '';

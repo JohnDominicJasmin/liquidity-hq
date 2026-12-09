@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import type { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
 import { decideWhopEvent, decideWhopMembership, extendedPeriodEnd, readWhopMembership, readWhopPayment, whopCompanyMatches } from '@/lib/whopEntitlement';
-import { payerOwnsAccount } from '@/lib/lemonsqueezy';
+import { payerOwnsAccount } from '@/lib/payerOwnsAccount';
 import { paymentFailureOpen } from '@/lib/paymentFailed';
 import { apiError } from '@/lib/apiError';
 import { extendSubscription } from '@/lib/extendSubscription';

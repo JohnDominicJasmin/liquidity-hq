@@ -4,7 +4,7 @@ import { createContext, useContext, useState, useEffect, useRef, useCallback } f
 import { getSupabase, noStoredSession } from '@/lib/supabase';
 import { forceSignOut, IDLE_SIGNOUT_EVENT, IDLE_SIGNOUT_KEY, INACTIVITY_MS, LAST_ACTIVE_KEY } from '@/lib/authSession';
 import { clearUserDrafts } from '@/lib/userDraft';
-import { adoptDeviceCopies, removeDeviceCopies } from '@/lib/accountStorage';
+import { adoptDeviceCopies, clearReadCopies, removeDeviceCopies } from '@/lib/accountStorage';
 import type { User } from '@supabase/supabase-js';
 import { posthog } from '@/lib/posthogLazy';
 import { T } from '@/lib/tables';
@@ -626,6 +626,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
     clearUserDrafts(); // signing out on purpose leaves nothing typed behind
     if (user) adoptDeviceCopies(user.id);
     removeDeviceCopies();
+    if (user) clearReadCopies(user.id); // a deliberate sign-out leaves no reads or briefing behind
     /* The stored session is dropped locally when the server call fails - see
      * forceSignOut in lib/authSession.ts for why, and for the two other paths
      * that need the same guarantee.

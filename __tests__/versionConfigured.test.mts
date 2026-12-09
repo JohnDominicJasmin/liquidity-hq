@@ -20,12 +20,12 @@ import { configuredFlags } from '../lib/configured.ts';
  *
  * WHAT THIS CANNOT PROVE: that a flag matches what the FEATURE does. A flag
  * derived from a parallel read would still be a boolean and still pass. That is
- * why the module derives from the app's own reads (isCheckoutConfigured,
+ * why the module derives from the app's own reads (isProBuyable,
  * analyticsKey) - a property of the code, not of this test.
  */
 
 const SENTINELS: Record<string, string> = {
-  LEMONSQUEEZY_WEBHOOK_SECRET:  'SENTINELlswh1111111111',
+  WHOP_WEBHOOK_SECRET:          'SENTINELwhwh1111111111',
   ADMIN_EMAILS:                 'SENTINELadmin@example.com',
   VAPID_PRIVATE_KEY:            'SENTINELvapidpriv2222222222',
   NEXT_PUBLIC_VAPID_PUBLIC_KEY: 'SENTINELvapidpub3333333333',
@@ -41,7 +41,7 @@ const SENTINELS: Record<string, string> = {
   FINNHUB_KEY:                  'SENTINELfh1010101010',
   CMC_API_KEY:                  'SENTINELcmc1212121212',
   CRON_SECRET:                  'SENTINELcron1313131313',
-  NEXT_PUBLIC_LEMONSQUEEZY_CHECKOUT_URL: 'https://SENTINELstore.example.com/checkout/buy/abc',
+  NEXT_PUBLIC_WHOP_CHECKOUT_MONTHLY: 'https://SENTINELstore.example.com/checkout/plan_abc',
   NEXT_PUBLIC_POSTHOG_KEY:      'phc_SENTINEL1414141414',
 };
 
@@ -143,8 +143,8 @@ test('posthog follows analyticsKey, not the raw variable', () => {
 test('checkout treats the "#" placeholder as unset', () => {
   const saved = { ...process.env };
   try {
-    process.env.NEXT_PUBLIC_LEMONSQUEEZY_CHECKOUT_URL = '#';
-    assert.equal(flags().checkout, false,
+    process.env.NEXT_PUBLIC_WHOP_CHECKOUT_MONTHLY = '#';
+    assert.equal(flags().whopCheckout, false,
       '"#" is the not-live-yet placeholder and must not count as a store');
   } finally {
     Object.assign(process.env, saved);
