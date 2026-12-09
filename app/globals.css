@@ -3549,9 +3549,9 @@ html[data-theme="light"] { background: var(--bg0); }
 .ps-risk-line { font-size: var(--fs-caption); color: var(--txt3); margin-top: 8px; }
 /* Direction is a computed status, not a control - render it as a compact pill
    inside the results grid (not a full-width bar that reads as a button). */
-.ps-dir-pill  { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 6px; font-size: var(--fs-caption); font-weight: 700; }
-.ps-dir-long  { background: var(--green-bg); color: var(--green); border: 0.5px solid var(--green-bdr); }
-.ps-dir-short { background: var(--red-bg);   color: var(--red);   border: 0.5px solid var(--red-bdr); }
+.ps-dir-pill  { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-caption); font-weight: 700; }
+.ps-dir-long  { color: var(--green); }
+.ps-dir-short { color: var(--red); }
 
 /* Optional coin selector - auto-fills entry with the live price */
 .ps-coin-row    { margin-bottom: 12px; }
@@ -4056,7 +4056,7 @@ button.mb-brief-btn:disabled:not(.loading) { opacity: 1; background: var(--bg3);
 .frh-current-badge  { font-size: var(--fs-caption); font-weight: 700; font-variant-numeric: tabular-nums; }
 .frh-legend         { font-size: var(--fs-caption); color: var(--txt3); padding: 8px 0 0; border-top: 0.5px solid var(--bdr); margin-top: 8px; line-height: 1.7; }
 
-.frh-sig-chip    { display: inline-flex; flex-direction: column; gap: 1px; padding: 4px 9px; border-radius: 7px; border: 0.5px solid; white-space: nowrap; }
+.frh-sig-chip    { display: inline-flex; flex-direction: column; gap: 1px; white-space: nowrap; }
 .frh-sig-crowd   { font-size: var(--fs-caption); font-weight: 700; line-height: 1.3; }
 .frh-sig-hint    { font-size: var(--fs-caption); font-weight: 500; color: rgba(255,255,255,0.6); line-height: 1.3; }
 [data-theme="light"] .frh-sig-hint { color: var(--txt2); }

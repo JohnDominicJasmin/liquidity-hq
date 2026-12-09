@@ -176,7 +176,7 @@ export default function BestHours() {
             correcting it - so the build time showed until the first tick, and the
             build DATE until the day changed. A dashed placeholder holds the same
             line until mount. */}
-        <div suppressHydrationWarning style={{ fontSize: '2.25rem', fontWeight: 700, fontFamily: 'monospace', color: 'var(--txt)', letterSpacing: -1 }}>
+        <div suppressHydrationWarning style={{ fontSize: '2.25rem', fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: 'var(--txt)' }}>
           {mounted ? <>{locale === 'en' ? pad(h12) : pad(h)}:{pad(m)}:{pad(s)}</> : '--:--:--'}
           {/* The clock has always shown the VIEWER'S own time (getLocalNow() is
               just new Date()), but the label named a single fixed zone - so a trader in
@@ -304,13 +304,6 @@ export default function BestHours() {
                   zIndex: 10,
                   pointerEvents: 'none',
                 }} />
-                <div style={{
-                  position: 'absolute', top: -16,
-                  left: `${pct}%`,
-                  transform: 'translateX(-50%)',
-                  fontSize: '0.625rem', color: 'var(--accent)', lineHeight: 1,
-                  pointerEvents: 'none',
-                }}>▼</div>
               </>
             );
           })()}

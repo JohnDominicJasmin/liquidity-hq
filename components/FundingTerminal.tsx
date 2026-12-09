@@ -729,9 +729,9 @@ export default function FundingTerminal() {
                               ? (() => {
                                   const sig = frSignal(current);
                                   return (
-                                    <span className="frh-sig-chip" style={{ borderColor: withAlpha(sig.color, '44'), background: sig.bg }}>
+                                    <span className="frh-sig-chip">
                                       <span className="frh-sig-crowd" style={{ color: sig.color }}>{t(sig.crowdKey)}</span>
-                                      <span className="frh-sig-hint">→ {t(sig.hintKey)}</span>
+                                      <span className="frh-sig-hint">{t(sig.hintKey)}</span>
                                     </span>
                                   );
                                 })()
@@ -796,7 +796,7 @@ export default function FundingTerminal() {
                       <div style={{ flex: 1 }}>
                         <div className="frh-signal-top">
                           <span className="frh-signal-label" style={{ color: sig.color }}>{t(sig.labelKey)}</span>
-                          <span className="frh-signal-action" style={{ color: sig.color }}>→ {t(sig.actionKey)}</span>
+                          <span className="frh-signal-action" style={{ color: sig.color }}>{t(sig.actionKey)}</span>
                         </div>
                         <div className="frh-signal-desc">{t(sig.descKey)}</div>
                       </div>

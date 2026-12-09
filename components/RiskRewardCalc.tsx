@@ -1,7 +1,7 @@
 'use client';
 import { useState, useEffect } from 'react';
 import { useMarket, COIN_LABELS, COIN_DEC, fmtPrice, type CoinId } from '@/lib/marketStore';
-import { Warn } from '@/components/icons';
+import { Warn, IconCheck, IconCross } from '@/components/icons';
 import EmptyState from '@/components/EmptyState';
 import Tip from '@/components/Tip';
 import { useLabels } from '@/lib/labels';
@@ -132,7 +132,7 @@ export default function RiskRewardCalc({ coin }: { coin: CoinId | '' }) {
                 <div className={`ps-result ${result.rr >= 2 ? 'ps-result-profit' : result.rr < 1.5 ? 'ps-result-danger' : ''}`}>
                   <div className="ps-rlbl"><Tip text={t('CALC_RR_RATIO_TIP')}>{t('CALC_RR_RATIO_LABEL')}</Tip></div>
                   <div className="ps-rval">
-                    {result.rr.toFixed(2)}R&nbsp;{result.rr >= 2 ? '✓' : result.rr < 1.5 ? '✗' : ''}
+                    {result.rr.toFixed(2)}R&nbsp;{result.rr >= 2 ? <IconCheck style={{ verticalAlign: '-2px' }} /> : result.rr < 1.5 ? <IconCross style={{ verticalAlign: '-2px' }} /> : null}
                   </div>
                 </div>
                 <div className={`ps-result ${result.ev > 0 ? 'ps-result-profit' : 'ps-result-danger'}`}>
