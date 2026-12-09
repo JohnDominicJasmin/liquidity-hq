@@ -185,6 +185,9 @@ export default function NewsProvider({ children }: { children: React.ReactNode }
   const [eventsLoaded, setEventsLoaded] = useState(false);
   const [alertsLoaded, setAlertsLoaded] = useState(false);
   const [alertsFailed, setAlertsFailed] = useState(false);
+  /* 142o: a failed read asks again by itself, twice (after 4 s and 12 s), before the failed line and its button are shown. `alertsFailedShown` is what the page sees. */
+  const quietRetries = useRef(0);
+  const [retriesSpent, setRetriesSpent] = useState(false);
   const [latestHeadlines, setLatestHeadlines] = useState<string[]>([]);
   const [latestNews, setLatestNews] = useState<Array<{ headline: string; source: string; ts: number }>>([]);
   const [whaleAlerts, setWhaleAlerts] = useState<WhaleAlert[]>([]);
@@ -197,6 +200,13 @@ export default function NewsProvider({ children }: { children: React.ReactNode }
   // over whatever they were on first render.
   const alertsLoadedRef = useRef(false);
   const retryNewsRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    if (!alertsFailed) return;
+    if (quietRetries.current >= 2) { setRetriesSpent(true); return; }
+    const id = setTimeout(() => { quietRetries.current += 1; retryNewsRef.current(); }, quietRetries.current === 0 ? 4_000 : 12_000);
+    return () => clearTimeout(id);
+  }, [alertsFailed]);
+  useEffect(() => { if (alertsLoaded && !alertsFailed) { quietRetries.current = 0; setRetriesSpent(false); } }, [alertsLoaded, alertsFailed]);
   /* Unknown age is treated as stale: we cannot show that the set is complete,
      and claiming freshness we have not established is the failure this fixes. */
   const econStale = econStaleMs === null || econStaleMs > ECON_STALE_MS;
@@ -540,7 +550,7 @@ export default function NewsProvider({ children }: { children: React.ReactNode }
   const newsActive = alerts.some(a => nowMs / 1000 - a.ts < 5 * 60);
 
   return (
-    <NewsContext.Provider value={{ alerts, dismissAlert, econEvents, econRaw, econStale, econAgeMs: econStaleMs, geoEvents, eventsLoaded, alertsLoaded, alertsFailed, retryNews: () => retryNewsRef.current(), newsActive, latestHeadlines, latestNews, whaleAlerts }}>
+    <NewsContext.Provider value={{ alerts, dismissAlert, econEvents, econRaw, econStale, econAgeMs: econStaleMs, geoEvents, eventsLoaded, alertsLoaded, alertsFailed: alertsFailed && retriesSpent, retryNews: () => { quietRetries.current = 0; setRetriesSpent(false); retryNewsRef.current(); }, newsActive, latestHeadlines, latestNews, whaleAlerts }}>
       {children}
     </NewsContext.Provider>
   );
