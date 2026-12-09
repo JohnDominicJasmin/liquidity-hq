@@ -2294,6 +2294,8 @@
   "LEARN_CONTENT_CTA_BUTTON": "Get Started Free",
   "LEARN_CONTENT_RESULTS_COUNT": "{count} of {total} terms",
   "LEARN_CONTENT_CATEGORY_TOOL_LINK": "Open the {tool}",
+  "LEARN_TERM_WHERE": "Where you see it:",
+  "LEARN_TERM_RELATED": "Related:",
   "ONBOARDING_FLOW_LOADING": "Loading…",
   "SPOTLIGHT_TOUR_CARD1_LABEL": "Funding Rate",
   "SPOTLIGHT_TOUR_CARD1_SUB": "3× more shorts",
