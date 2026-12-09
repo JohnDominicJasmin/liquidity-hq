@@ -281,6 +281,8 @@ const ARENA_HIST_KEY = ARENA_HISTORY_NAME;
 const STALE_RERUN_KEY = 'lhq_arena_stale_rerun_v1';
 const STALE_RELOADED_KEY = 'lhq_arena_stale_reloaded_v1';
 const STALE_RELOAD_WINDOW_MS = 120_000;
+/** How long after the page loads a coin or timeframe that differs from the refused one may still be the page arriving (settings seeding), not a change. */
+const STALE_SETTLE_MS = 8000;
 
 
 // Fast timeframes are Pro-only (rule lives in lib/limits.ts so Settings and
