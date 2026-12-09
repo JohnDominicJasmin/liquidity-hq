@@ -1467,6 +1467,24 @@ async function checkPriceAlerts(
       return !error;
     };
 
+    /* CLAIM THEN SEND (hunt D3). The switch-off came after the send, so two runs that overlapped (a deploy where the old and the new instance both answered the cron, a restart that
+       emptied PRICE_ALERT_OFF_PENDING) both read the alert as active and both sent it. Now the run stamps `triggered_at` on the still-active row in ONE conditional update and sends only if
+       that update matched a row: a second run's update matches nothing and skips. A stamp older than CLAIM_STALE_MS is an abandoned claim (the process died after it) and can be taken again,
+       so a crash costs one retry, never the alert. A failed send releases the stamp; a delivered one switches the alert off as before. No schema change: `triggered_at` is null on an active row otherwise. */
+    const CLAIM_STALE_MS = 2 * 60_000;
+    const claim = async (id: number): Promise<boolean> => {
+      const staleIso = new Date(Date.now() - CLAIM_STALE_MS).toISOString();
+      const { data, error } = await admin.from(T.price_alerts)
+        .update({ triggered_at: new Date().toISOString() })
+        .eq('id', id).eq('active', true)
+        .or(`triggered_at.is.null,triggered_at.lt.${staleIso}`)
+        .select('id');
+      return !error && (data?.length ?? 0) > 0;
+    };
+    const release = async (id: number): Promise<void> => {
+      await admin.from(T.price_alerts).update({ triggered_at: null }).eq('id', id).eq('active', true);
+    };
+
     /* #1626: a wick between two 5-minute checks. Only coins that still have an armed alert the live price did not already hit are read, one
        1-minute kline request per coin. A failed read leaves that coin on the live-price rule, exactly as before. */
     const rows = alertsRes.data as PriceAlert[];
@@ -1507,6 +1525,9 @@ async function checkPriceAlerts(
          2026-11-18). Off: the alert is not sent and stays active, so it fires once the switch is back on. */
       if (isMutedFor(mutedByUser, alert.user_id!, 'price_alerts')) continue;
 
+      /* Another run holds this alert (or it was switched off since the read): nothing to send from here. */
+      if (!(await claim(alert.id))) continue;
+
       const label    = LABELS[alert.coin] ?? alert.coin.toUpperCase();
       const dirLabel = alert.direction === 'above' ? '📈 Crossed Above' : '📉 Crossed Below';
 
@@ -1531,7 +1552,7 @@ async function checkPriceAlerts(
          any send, so a user whose message failed lost the alert silently. */
       const next = afterSend(await tg(token, recipient, body, undefined, alert.label ? [escapeHtml(alert.label)] : undefined), pending, hit, Date.now());
       if (next.pending) PRICE_ALERT_PENDING.set(alert.id, next.pending); else PRICE_ALERT_PENDING.delete(alert.id);
-      if (!next.consume) continue;
+      if (!next.consume) { await release(alert.id); continue; }
 
       if (!(await switchOff(alert.id))) {
         PRICE_ALERT_OFF_PENDING.add(alert.id);
