@@ -109,7 +109,6 @@
   "STRAT_LINES_ONLY_MISSING": "On {tf} only the lines are drawn, with no buy or sell call. Not drawn yet: {missing}. {need} {tf} candles are needed; {have} loaded.",
   "STRAT_LINES_ONLY_OK": "On {tf} only the lines are drawn, with no buy or sell call.",
   "DASH_SELECTED_COIN_NO_SIGNAL": "No signal",
-  "LOGIN_CAPTCHA_STUCK_GOOGLE": "You can also use Continue with Google above. It does not need this check.",
   "MARKET_READ_UNAVAILABLE": "Market read unavailable",
   "MARKET_READ_UNAVAILABLE_SUB": "Fear & Greed or funding data did not load, so no read is given. It tries again on its own.",
   "STRAT_UNAVAILABLE": "Read unavailable.",
@@ -3613,7 +3612,6 @@
   "TG_HELP_STOP": "/stop - disconnect this chat",
   "TG_HELP_HELP": "/help - this list",
   "TG_PLAN_ENDED_PLAN": "Your Pro plan has ended, so Telegram alerts are paused.",
-
   "TG_TEST_CONNECTED": "✅ <b>LiquidityHQ connected!</b>",
   "TG_TEST_WORKING": "Telegram alerts are working. You'll receive push alerts for:",
   "TG_TEST_ITEM_FUNDING": "• Funding rate extremes (longs / shorts overcrowded)",

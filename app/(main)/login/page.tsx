@@ -276,7 +276,7 @@ function LoginInner() {
                 {t('LOGIN_SUCCESS_DESC_POST')}
               </div>
               <div className="login-success-desc" data-testid="login-check-spam">{t('LOGIN_CHECK_SPAM')}</div>
-              {TURNSTILE_SITE_KEY && linkResend !== 'sent' && <CaptchaStuckHint waiting={!captchaToken} widgetId="cf-turnstile-link-resend" errored={captchaErr} onRetry={() => { setCaptchaErr(false); setCaptchaToken(''); setCaptchaTry(n => n + 1); }} />}
+              {TURNSTILE_SITE_KEY && linkResend !== 'sent' && <CaptchaStuckHint waiting={!captchaToken} widgetId="cf-turnstile-link-resend" errored={captchaErr} onRetry={() => { setCaptchaErr(false); setCaptchaToken(''); setCaptchaTry(n => n + 1); }} googleAbove />}
               {TURNSTILE_SITE_KEY && linkResend !== 'sent' && (
                 <Turnstile
                   key={captchaTry}
@@ -359,7 +359,7 @@ function LoginInner() {
 
               {/* CAPTCHA - only rendered once a site key is configured, so the
                   form works unchanged until Turnstile is actually set up. */}
-              {TURNSTILE_SITE_KEY && <CaptchaStuckHint waiting={!captchaToken} widgetId="cf-turnstile-magiclink" errored={captchaErr} rendered={magicCap.rendered} interactive={magicCap.interactive} onRetry={() => { setCaptchaErr(false); setCaptchaToken(''); magicCap.reset(); setCaptchaTry(n => n + 1); }} />}
+              {TURNSTILE_SITE_KEY && <CaptchaStuckHint waiting={!captchaToken} widgetId="cf-turnstile-magiclink" errored={captchaErr} rendered={magicCap.rendered} interactive={magicCap.interactive} onRetry={() => { setCaptchaErr(false); setCaptchaToken(''); magicCap.reset(); setCaptchaTry(n => n + 1); }} googleAbove />}
               {TURNSTILE_SITE_KEY && (
                 <Turnstile
                   key={captchaTry}
@@ -500,7 +500,7 @@ function LoginInner() {
                 </Link>
               )}
 
-              {TURNSTILE_SITE_KEY && <CaptchaStuckHint waiting={!pwCaptchaToken} widgetId="cf-turnstile-password" errored={pwCaptchaErr} rendered={pwCap.rendered} interactive={pwCap.interactive} onRetry={() => { setPwCaptchaErr(false); setPwCaptchaToken(''); pwCap.reset(); setPwCaptchaTry(n => n + 1); }} />}
+              {TURNSTILE_SITE_KEY && <CaptchaStuckHint waiting={!pwCaptchaToken} widgetId="cf-turnstile-password" errored={pwCaptchaErr} rendered={pwCap.rendered} interactive={pwCap.interactive} onRetry={() => { setPwCaptchaErr(false); setPwCaptchaToken(''); pwCap.reset(); setPwCaptchaTry(n => n + 1); }} googleAbove />}
               {TURNSTILE_SITE_KEY && (
                 <Turnstile
                   key={pwCaptchaTry}
