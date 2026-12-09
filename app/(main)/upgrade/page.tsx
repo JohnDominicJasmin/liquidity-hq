@@ -571,7 +571,7 @@ export default function UpgradePage() {
             {isPro ? t('UPGRADE_PURCHASE_PRO') : user ? t(checkGaveUp ? 'UPGRADE_PURCHASE_PENDING_LATE' : 'UPGRADE_PURCHASE_PENDING') : t('UPGRADE_PURCHASE_SIGNED_OUT')}
             {isPro && (
               <div style={{ marginTop: 12 }}>
-                <Link href="/arena" className="lp-btn-primary" data-testid="upgrade-purchase-cta">
+                <Link href="/arena" className="lp-btn-primary" data-testid="upgrade-purchase-cta" style={{ minHeight: 44 }}>
                   {t('UPGRADE_PURCHASE_PRO_CTA')}
                 </Link>
               </div>
@@ -594,6 +594,7 @@ export default function UpgradePage() {
                   href={`/login?next=${encodeURIComponent('/upgrade?purchase=whop')}`}
                   className="lp-btn-primary"
                   data-testid="upgrade-purchase-signin"
+                  style={{ minHeight: 44 }}
                 >
                   {t('UPGRADE_PURCHASE_SIGN_IN_CTA')}
                 </Link>
