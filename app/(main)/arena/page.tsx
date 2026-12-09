@@ -19,6 +19,7 @@ import { detectPatternsStr, Candle } from '@/lib/patterns';
 import { getSessionName, plainSessionName } from '@/lib/session';
 import { useNews } from '@/components/NewsProvider';
 import { getAuthToken } from '@/lib/supabase';
+import { ARENA_HISTORY_NAME, ARENA_RESULTS_NAME, readAccountItem, readTabItem, writeAccountItem, writeTabItem } from '@/lib/accountStorage';
 import { useAuth } from '@/components/AuthProvider';
 import { useSettings } from '@/lib/settings';
 import { track } from '@/lib/analytics';
@@ -217,7 +218,7 @@ const SCANNER_CAT_KEY = 'lhq_arena_scanner_cat';
 interface CacheEntry { result: CombinedResult; priceAtAnalysis: number; mode: 'quick' | 'deep'; selectionAtAnalysis?: readonly string[]; paramsAtAnalysis?: string; locale?: string; strategyAtAnalysis?: string | null }
 const entryLocale = (e: CacheEntry | undefined | null): string => e?.locale ?? 'en';
 const PRICE_MOVE_PCT    = 0.5;             // re-analyze when price moves >0.5%
-const ARENA_RESULTS_KEY = 'arena-results-v2';
+const ARENA_RESULTS_KEY = ARENA_RESULTS_NAME;
 const CACHE_MAX_AGE_MS  = 4 * 60 * 60 * 1000; // 4 hours - older results are discarded
 
 /* LEGACY SIGNAL VOCABULARY (#260).
@@ -258,7 +259,7 @@ interface HistItem {
   session?: string;
 }
 
-const ARENA_HIST_KEY = 'arena-session-history-v1';
+const ARENA_HIST_KEY = ARENA_HISTORY_NAME;
 
 // Fast timeframes are Pro-only (rule lives in lib/limits.ts so Settings and
 // onboarding enforce the same list). Free users are clamped to 30m and up;
@@ -1133,23 +1134,35 @@ function ArenaContent() {
   }, []);
 
 
-  /* ── Persist history in sessionStorage (survives nav away + back) ── */
+  /* ── Persist history in sessionStorage (survives nav away + back), under the account that made the reads ── */
+  const historyOwner = useRef<string | null>(null);
   useEffect(() => {
+    if (authLoading) return;
+    historyOwner.current = user?.id ?? null;
     try {
-      const saved = sessionStorage.getItem(ARENA_HIST_KEY);
+      const saved = readTabItem(ARENA_HIST_KEY, user?.id);
       // Rows stored before the #260 rename carry LONG/SHORT and would render as
       // FLAT-and-grey, turning a directional call the user made into "no view".
-      if (saved) setHistory((JSON.parse(saved) as HistItem[]).map(h => ({ ...h, signal: normalizeSignal(h.signal) })));
+      // Kept as { at, rows } so a day-old history is not brought back; a copy saved as a bare list (the tab-only version) is taken as it is.
+      const kept = saved ? JSON.parse(saved) as HistItem[] | { at: number; rows: HistItem[] } : null;
+      const rows = Array.isArray(kept) ? kept : kept && Date.now() - kept.at < 24 * 3_600_000 ? kept.rows : [];
+      setHistory(rows.map(h => ({ ...h, signal: normalizeSignal(h.signal) })));
     } catch { /* ignore */ }
-  }, []);
+  }, [user?.id, authLoading]);
   useEffect(() => {
-    try { sessionStorage.setItem(ARENA_HIST_KEY, JSON.stringify(history)); } catch { /* ignore */ }
-  }, [history]);
+    // An empty list is never written here: it is also what the page holds before the saved one is read. Clearing removes the copy itself.
+    if (!user?.id || historyOwner.current !== user.id || history.length === 0) return;
+    writeTabItem(ARENA_HIST_KEY, user.id, JSON.stringify({ at: Date.now(), rows: history }));
+  }, [history]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ── Persist results cache in localStorage - purge entries older than 4h on load ── */
+  const resultsOwner = useRef<string | null>(null);
   useEffect(() => {
+    if (authLoading) return;
+    resultsOwner.current = user?.id ?? null;
     try {
-      const saved = localStorage.getItem(ARENA_RESULTS_KEY);
+      const saved = user?.id ? readAccountItem(ARENA_RESULTS_KEY, user.id) : localStorage.getItem(ARENA_RESULTS_KEY);
+      if (!saved) setResultsCache({});
       if (saved) {
         const parsed = JSON.parse(saved) as Partial<Record<CoinId, CacheEntry>>;
         const now = Date.now();
@@ -1166,10 +1179,11 @@ function ArenaContent() {
         setResultsCache(fresh);
       }
     } catch { /* ignore */ }
-  }, []);
+  }, [user?.id, authLoading]);
   useEffect(() => {
-    try { localStorage.setItem(ARENA_RESULTS_KEY, JSON.stringify(resultsCache)); } catch { /* ignore */ }
-  }, [resultsCache]);
+    if (!user?.id || resultsOwner.current !== user.id) return;
+    writeAccountItem(ARENA_RESULTS_KEY, user.id, JSON.stringify(resultsCache));
+  }, [resultsCache]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ── Cross-exchange funding data ── */
   type FundingRow = { coin: string; binance: number|null; bybit: number|null };
@@ -3386,8 +3400,8 @@ function ArenaContent() {
               onClick={() => {
                 const before = history;
                 setHistory([]); setDetailIdx(null);
-                // Off the screen now; removed from storage when the Undo time runs out.
-                undo.start(() => { try { sessionStorage.removeItem(ARENA_HIST_KEY); } catch {} }, () => setHistory(before));
+                // Off the screen now; removed from this tab's storage when the Undo time runs out.
+                undo.start(() => { writeTabItem(ARENA_HIST_KEY, user?.id, null); }, () => setHistory(before));
               }}
               style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt-dim)', background: 'none', border: 'none', cursor: 'pointer', padding: '2px 6px' }}
             >{t('ARENA_SESSION_HISTORY_CLEAR_BUTTON')}</button>

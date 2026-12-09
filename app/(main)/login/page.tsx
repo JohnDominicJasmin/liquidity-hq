@@ -205,6 +205,7 @@ function LoginInner() {
       // Confirm-email is on - Supabase created the user but withheld a
       // session until the emailed link is clicked. Show the same "check your
       // inbox" pattern the magic-link flow already uses.
+      setResendState('idle');
       setConfirmEmailSent(true);
     } else {
       track.signIn('password_signin');
@@ -252,6 +253,7 @@ function LoginInner() {
                 {t('LOGIN_SUCCESS_DESC_PRE')} <strong>{email}</strong>.<br />
                 {t('LOGIN_SUCCESS_DESC_POST')}
               </div>
+              <div className="login-success-desc" data-testid="login-check-spam">{t('LOGIN_CHECK_SPAM')}</div>
               <button className="login-back-btn" onClick={() => { setEmailSent(false); setEmail(''); }}>
                 {t('LOGIN_USE_DIFFERENT_EMAIL_BUTTON')}
               </button>
@@ -359,6 +361,23 @@ function LoginInner() {
                 {t('LOGIN_CONFIRM_EMAIL_DESC_PRE')} <strong>{pwEmail}</strong>.<br />
                 {t('LOGIN_CONFIRM_EMAIL_DESC_POST')}
               </div>
+              <div className="login-success-desc" data-testid="login-check-spam">{t('LOGIN_CHECK_SPAM')}</div>
+              {/* 142qd6: the confirmation can be sent again from here (the same call as the resend under a refused sign-in). */}
+              <button
+                type="button"
+                className="login-back-btn"
+                data-testid="login-resend-confirmation"
+                disabled={resendState === 'sending' || resendState === 'sent'}
+                onClick={async () => {
+                  const sb = getSupabase();
+                  if (!sb) { setResendState('failed'); return; }
+                  setResendState('sending');
+                  const { error } = await withSignInLimit(sb.auth.resend({ type: 'signup', email: pwEmail.trim(), options: { emailRedirectTo: passwordCallbackUrl() } }));
+                  setResendState(error ? 'failed' : 'sent');
+                }}
+              >
+                {resendState === 'sent' ? t('LOGIN_RESEND_CONFIRM_SENT') : resendState === 'failed' ? t('LOGIN_RESEND_CONFIRM_FAILED') : t('LOGIN_RESEND_CONFIRM_BUTTON')}
+              </button>
               <button className="login-back-btn" onClick={() => { setConfirmEmailSent(false); setPwEmail(''); setPassword(''); setConfirmPassword(''); }}>
                 {t('LOGIN_USE_DIFFERENT_EMAIL_BUTTON')}
               </button>

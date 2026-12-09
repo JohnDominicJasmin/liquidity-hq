@@ -4,6 +4,7 @@ import ConfirmDialog from '@/components/ConfirmDialog';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from './AuthProvider';
+import { useFormDraft } from '@/lib/useFormDraft';
 import { LockedFeatureCard, EntitlementUnknownCard } from './UpgradeGateModal';
 import { getAuthToken } from '@/lib/supabase';
 import { fetchStateFromResult, isConfirmedEmpty, type FetchState } from '@/lib/fetchState';
@@ -14,6 +15,7 @@ import { useLabels } from '@/lib/labels';
 import type { LabelKey } from '@/lib/labelKeys';
 import { TEXT_LIMITS } from '@/lib/ownRowLimits';
 import AiDisclaimer from '@/components/AiDisclaimer';
+import { dateLocale } from '@/lib/dateLocale';
 
 interface Hypothesis {
   id: string;
@@ -59,8 +61,8 @@ const EV_META: Record<string, { icon: string; col: string; labelKey: LabelKey }>
   neutral:    { icon: '→', col: 'var(--txt-dim)', labelKey: 'HYPOTHESIS_TRACKER_EV_NEUTRAL' },
 };
 
-function fmtDate(iso: string) {
-  return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: '2-digit' });
+function fmtDate(iso: string, loc: string | undefined) {
+  return new Date(iso).toLocaleDateString(loc, { month: 'short', day: 'numeric', year: '2-digit' });
 }
 
 async function apiFetch(path: string, opts?: RequestInit) {
@@ -74,7 +76,7 @@ async function apiFetch(path: string, opts?: RequestInit) {
 
 export default function HypothesisTracker() {
   const { user, entitlementStatus, entitlementsLoading, retryEntitlements, loading: authLoading } = useAuth();
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
   const router = useRouter();
   const [hypotheses, setHypotheses] = useState<Hypothesis[]>([]);
   const [loading, setLoading] = useState(true);
@@ -100,6 +102,12 @@ export default function HypothesisTracker() {
   const [cfHypothesis, setCfHypothesis] = useState('');
   const [cfCriteria, setCfCriteria] = useState(['', '', '']);
   const [cfTargetDate, setCfTargetDate] = useState('');
+  /* 142at: an unsent hypothesis is kept across leaving the page. */
+  useFormDraft('hypothesis-new', user?.id, { title: cfTitle, hypothesis: cfHypothesis, criteria: cfCriteria, targetDate: cfTargetDate },
+    !cfTitle && !cfHypothesis && !cfTargetDate && cfCriteria.every(c => !c), kept => {
+      setCfTitle(kept.title); setCfHypothesis(kept.hypothesis); setCfCriteria(kept.criteria); setCfTargetDate(kept.targetDate);
+      setShowCreate(true);
+    });
   const [cfSaving, setCfSaving] = useState(false);
   const [cfError, setCfError] = useState('');
   const [hypError, setHypError] = useState('');
@@ -497,9 +505,9 @@ export default function HypothesisTracker() {
                     {h.hypothesis.length > 120 ? h.hypothesis.slice(0, 120) + '…' : h.hypothesis}
                   </span>
                   <span style={{ display: 'flex', gap: 10, marginTop: 5, fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>
-                    <span>{fmtDate(h.created_at)}</span>
+                    <span>{fmtDate(h.created_at, dateLocale(locale))}</span>
                     {h.target_date && <span>{t('HYPOTHESIS_TRACKER_TARGET_DATE_DISPLAY', { date: h.target_date })}</span>}
-                    {h.grok_last_run && <span>{t('HYPOTHESIS_TRACKER_LAST_ANALYSIS', { date: fmtDate(h.grok_last_run) })}</span>}
+                    {h.grok_last_run && <span>{t('HYPOTHESIS_TRACKER_LAST_ANALYSIS', { date: fmtDate(h.grok_last_run, dateLocale(locale)) })}</span>}
                   </span>
                 </span>
                 {/* aria-hidden: aria-expanded on the button already says open or
@@ -654,7 +662,7 @@ export default function HypothesisTracker() {
                             <div style={{ flex: 1, minWidth: 0 }}>
                               <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt)', lineHeight: 1.5 }}>{ev.content}</div>
                               <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 2 }}>
-                                {fmtDate(ev.created_at)}{ev.source ? `, ${ev.source}` : ''}
+                                {fmtDate(ev.created_at, dateLocale(locale))}{ev.source ? `, ${ev.source}` : ''}
                               </div>
                             </div>
                             <button
