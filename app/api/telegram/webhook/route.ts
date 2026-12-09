@@ -128,7 +128,7 @@ async function handleMessage(token: string, message: NonNullable<TgUpdate['messa
   const cmd = /^\/([a-z]+)(@\w+)?(\s|$)/i.exec(text)?.[1]?.toLowerCase() ?? null;
   if (cmd === 'status' || cmd === 'pause' || cmd === 'resume') {
     const answer = await chatControl(cmd, String(chat.id), lang);
-    await say(answer, answer === BOT_NOT_LINKED ? alertsButton() : answer === BOT_RESUMED_NO_PLAN ? upgradeButton() : {});
+    await say(answer, answer === BOT_NOT_LINKED ? pageButton('/alerts') : answer === BOT_RESUMED_NO_PLAN ? pageButton('/upgrade') : {});
     return;
   }
   if (cmd !== 'start') {

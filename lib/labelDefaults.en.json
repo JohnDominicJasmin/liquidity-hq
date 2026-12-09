@@ -159,8 +159,6 @@
   "STRAT_LINES_ONLY_OK": "On {tf} only the lines are drawn, with no buy or sell call.",
   "DASH_SELECTED_COIN_NO_SIGNAL": "No signal",
   "LOGIN_CAPTCHA_STUCK": "The security check did not load. Check your connection or ad blocker, then try again.",
-
-
   "LOGIN_CAPTCHA_STUCK_GOOGLE": "You can also use Continue with Google above. It does not need this check.",
   "LOGIN_CAPTCHA_TICK": "Tick the box to continue.",
   "MARKET_READ_UNAVAILABLE": "Market read unavailable",
@@ -1186,9 +1184,8 @@
   "ARENA_OVERRIDE_NOTICE_POST": ". See Catalysts below.",
   "ARENA_STALE_SELECTION_PRE": "This read was computed for a different selection - you're now watching",
   "ARENA_STALE_SELECTION_POST": ". Run Quick or Deep again to refresh it.",
-  "ARENA_STALE_SETTINGS_NOTICE": "Settings changed since this read.",
-  "ARENA_STALE_RUN_AGAIN": "Run again",
   "ARENA_STALE_SETTINGS_NOTICE": "Settings changed since this read. Run again.",
+  "ARENA_STALE_RUN_AGAIN": "Run again",
   "ARENA_READ_PRICE_MOVED": "Price has moved {pct}% since this read.",
   "ARENA_MORE_DETAILS": "More details",
   "ARENA_STALE_SELECTION_CLEARED": "This read was computed with indicators selected - your selection is now cleared. Run Quick or Deep again to refresh it.",
@@ -1646,7 +1643,6 @@
   "FUNDING_CONTRARIAN_SHORT_TIP": "Coins where longs are paying to hold: funding of +0.02% or more per 8 hours.",
   "FUNDING_CONTRARIAN_SHORT_COUNT": "Longs paying: {count}",
   "FUNDING_CONTRARIAN_SHORT_COUNT2": "Longs paying 0.02% or more: {count}",
-  "FUNDING_CONTRARIAN_LONG_TIP": "Coins where shorts are paying to hold: funding of -0.01% or lower per 8 hours.",
   "FUNDING_CONTRARIAN_LONG_TIP": "Coins where shorts are paying to hold: funding below -0.005% per 8 hours.",
   "FUNDING_CONTRARIAN_LONG_COUNT": "Shorts paying: {count}",
   "FUNDING_CONTRARIAN_LONG_COUNT2": "Shorts paying 0.01% or more: {count}",
@@ -1890,7 +1886,6 @@
   "LOGIN_BAN_REASON": "{message} Reason: {reason}",
   "ALERTS_ERR_SIGN_IN": "Sign in again to continue.",
   "TRADE_JOURNAL_NOTES_NOT_SAVED": "Couldn't save to your account. Your changes are kept on this device.",
-
   "ALERTS_DISCONNECT_CONFIRM": "Stop sending alerts to Telegram?",
   "ALERTS_DISCONNECT_KEEP": "Keep connected",
   "AI_ERR_LIMIT_TOOL": "You've used today's limit for this tool. It resets at midnight UTC.",
@@ -1955,16 +1950,12 @@
   "EMAIL_FOOTER_PRODUCT": "You get this because you have a {app} account.",
   "EMAIL_FOOTER_ACCOUNT": "This email is about your payment or account, so you get it either way.",
   "EMAIL_FOOTER_UNSUBSCRIBE": "Unsubscribe from product emails",
-
-
   "REPORT_PROBLEM_TOPIC": "Topic: {topic}",
   "REPORT_PROBLEM_TOPIC_BILLING": "Billing",
   "REPORT_PROBLEM_TOPIC_SECURITY": "Security",
   "REPORT_PROBLEM_TOPIC_ACCESSIBILITY": "Accessibility",
   "REPORT_PROBLEM_TOPIC_STATUS": "Status",
   "REPORT_PROBLEM_REPLY_TO": "We will reply to {email}.",
-  "ACCOUNT_SIGN_IN_AGAIN_TO_CONTINUE": "Sign in again to continue",
-
   "ALERTS_ERR_LIMIT": "You can have up to {max} active price alerts. Delete one to add another.",
   "ALERTS_REMOVE_OLDEST_AND_ADD": "Remove the oldest alert ({alert}) and add this one",
   "ALERTS_REPLACE_OLDEST_BUTTON": "Replace oldest alert",
@@ -3810,36 +3801,30 @@
   "SETTINGS_SUB_MANAGE_ON_WHOP": "Manage or cancel on Whop",
   "SETTINGS_SUB_CANCEL_KEEPS_ACCESS": "Cancelling keeps your access until the end of the period you have paid for.",
   "SETTINGS_SUB_LOAD_FAILED": "Couldn't load your subscription.",
-
   "ACCOUNT_DELETE_HINT": "Permanently deletes your account and the data in it.",
   "ACCOUNT_DELETE_BUTTON": "Delete my account",
   "ACCOUNT_DELETE_TITLE": "Delete your account?",
   "ACCOUNT_DELETE_BODY": "Deletes your account and everything in it: settings, watchlist, alerts and journal. This can't be undone.",
   "ACCOUNT_DELETE_BODY_PRO": "Your subscription ends now and you won't be charged again.",
   "ACCOUNT_DELETE_SECTION": "Delete account",
-
   "ACCOUNT_DELETE_KEEP": "Keep my account",
   "ACCOUNT_DELETE_WORKING": "Deleting…",
   "ACCOUNT_DELETE_DONE": "Your account is deleted.",
   "ACCOUNT_DELETE_ERROR": "We couldn't delete your account right now. Try again.",
   "ACCOUNT_DELETE_CANCEL_ERROR": "Your paid plan couldn't be stopped automatically, so your account was not deleted. We've been told and will sort it out.",
-
   "SWITCH_YEARLY_BUTTON": "Switch to yearly",
   "SWITCH_YEARLY_TITLE": "Switch to yearly?",
-  "SWITCH_YEARLY_BODY": "You pay {price} now. Your monthly plan stops renewing. Your yearly plan starts on {date}, when this month ends.",
-  "SWITCH_YEARLY_BODY_NO_DATE": "You pay {price} now. Your monthly plan stops renewing. Your yearly plan starts when this month ends.",
+  "SWITCH_YEARLY_BODY": "Your monthly plan stops renewing. Your yearly plan starts on {date}, when this month ends.",
+  "SWITCH_YEARLY_BODY_NO_DATE": "Your monthly plan stops renewing. Your yearly plan starts when this month ends.",
   "SWITCH_YEARLY_CONTINUE": "Continue to payment",
   "SWITCH_YEARLY_KEEP": "Keep monthly",
   "SWITCH_YEARLY_EMBED_FAILED": "Checkout couldn't load. Try again, or pay on Whop.",
   "SWITCH_YEARLY_PAID": "Payment received. Your yearly plan is being set up.",
-
   "SETTINGS_SUB_DIALOG_TITLE": "Cancel your subscription?",
   "SETTINGS_SUB_DIALOG_BODY": "Pro stays on until {date}. After that you move to Free and won't be charged again.",
   "SETTINGS_SUB_DIALOG_BODY_NO_DATE": "Pro stays on until the end of the period you have paid for. After that you move to Free and won't be charged again.",
   "SETTINGS_SUB_DIALOG_BACK": "Keep subscription",
   "SETTINGS_SUB_DIALOG_CONFIRM": "Cancel subscription",
-  "SWITCH_YEARLY_BODY": "Your monthly plan stops renewing. Your yearly plan starts on {date}, when this month ends.",
-  "SWITCH_YEARLY_BODY_NO_DATE": "Your monthly plan stops renewing. Your yearly plan starts when this month ends.",
   "SETTINGS_SUB_DONE": "Cancelled. Pro until {date}.",
   "SETTINGS_SUB_RESUME": "Keep my subscription",
   "SETTINGS_SUB_ERROR": "We couldn't cancel right now. Try again, or cancel on Whop.",
@@ -3860,10 +3845,6 @@
   "PAYMENT_FAILED_LINK_LABEL": "Update card (opens Whop billing in a new tab)",
   "TRIAL_ENDED_NOTICE": "Pro trial ended. You're on Free.",
   "TRIAL_ENDED_UPGRADE": "Upgrade",
-
-
-
-
   "AI_CAP_PRO_DAILY": "You've reached today's AI limit. It resets at midnight UTC.",
   "AI_CAP_PRO_DAILY2": "You've reached today's AI limit. It resets at {time}.",
   "AI_CAP_PRO_MONTHLY": "You've reached this month's AI limit. It resets on the 1st.",
@@ -4462,7 +4443,6 @@
   "TG_HELP_STOP": "/stop - disconnect this chat",
   "TG_HELP_HELP": "/help - this list",
   "TG_PLAN_ENDED_PLAN": "Your Pro plan has ended, so Telegram alerts are paused.",
-
   "TG_TEST_CONNECTED": "✅ <b>LiquidityHQ connected!</b>",
   "TG_TEST_WORKING": "Telegram alerts are working. You'll receive push alerts for:",
   "TG_TEST_ITEM_FUNDING": "• Funding rate extremes (longs / shorts overcrowded)",
@@ -4638,10 +4618,5 @@
   "OI_1H_SIGNAL_SPIKE_DOWN": "OI spike - unwinding",
   "OI_1H_SIGNAL_STABLE": "Stable",
   "OI_1H_SIGNAL_RISING": "Rising",
-  "OI_1H_SIGNAL_UNWINDING": "Unwinding",
-  "SETTINGS_SUB_DIALOG_BACK": "Keep subscription",
-  "SETTINGS_SUB_DIALOG_CONFIRM": "Cancel subscription",
-  "PAYMENT_FAILED_LINK_LABEL": "Update card (opens Whop billing in a new tab)",
-  "ACCOUNT_DELETE_SECTION": "Delete account"
-  "TRIAL_ENDED_UPGRADE": "Upgrade"
+  "OI_1H_SIGNAL_UNWINDING": "Unwinding"
 }

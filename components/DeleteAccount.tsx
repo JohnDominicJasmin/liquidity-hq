@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLabels } from '@/lib/labels';
-import DialogShell from '@/components/DialogShell';
+import { useDialogFocusTrap } from '@/lib/useDialogFocusTrap';
 import { getAuthToken } from '@/lib/supabase';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { useAuth } from '@/components/AuthProvider';
@@ -26,6 +26,7 @@ export default function DeleteAccount({ paying }: { paying: boolean }) {
     } catch { /* storage blocked */ }
   }, [user?.last_sign_in_at]);
   const close = () => { if (!busy && !done) setAsking(false); };
+  const dialogRef = useDialogFocusTrap<HTMLDivElement>(asking, close);
 
   const remove = async () => {
     setBusy(true);

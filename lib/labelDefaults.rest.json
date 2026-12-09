@@ -747,9 +747,8 @@
   "ARENA_OVERRIDE_NOTICE_POST": ". See Catalysts below.",
   "ARENA_STALE_SELECTION_PRE": "This read was computed for a different selection - you're now watching",
   "ARENA_STALE_SELECTION_POST": ". Run Quick or Deep again to refresh it.",
-  "ARENA_STALE_SETTINGS_NOTICE": "Settings changed since this read.",
-  "ARENA_STALE_RUN_AGAIN": "Run again",
   "ARENA_STALE_SETTINGS_NOTICE": "Settings changed since this read. Run again.",
+  "ARENA_STALE_RUN_AGAIN": "Run again",
   "ARENA_READ_PRICE_MOVED": "Price has moved {pct}% since this read.",
   "ARENA_MORE_DETAILS": "More details",
   "ARENA_STALE_SELECTION_CLEARED": "This read was computed with indicators selected - your selection is now cleared. Run Quick or Deep again to refresh it.",
@@ -1145,7 +1144,6 @@
   "FUNDING_CONTRARIAN_SHORT_TIP": "Coins where longs are paying to hold: funding of +0.02% or more per 8 hours.",
   "FUNDING_CONTRARIAN_SHORT_COUNT": "Longs paying: {count}",
   "FUNDING_CONTRARIAN_SHORT_COUNT2": "Longs paying 0.02% or more: {count}",
-  "FUNDING_CONTRARIAN_LONG_TIP": "Coins where shorts are paying to hold: funding of -0.01% or lower per 8 hours.",
   "FUNDING_CONTRARIAN_LONG_TIP": "Coins where shorts are paying to hold: funding below -0.005% per 8 hours.",
   "FUNDING_CONTRARIAN_LONG_COUNT": "Shorts paying: {count}",
   "FUNDING_CONTRARIAN_LONG_COUNT2": "Shorts paying 0.01% or more: {count}",
@@ -1381,6 +1379,7 @@
   "AI_ERR_LIMIT_TOOL2": "You've used today's limit for this tool. It resets at {time}.",
   "AI_ERR_BUSY": "AI is paused for today because of high demand. It resets at midnight UTC.",
   "AI_ERR_BUSY2": "AI is paused for today because of high demand. It resets at {time}.",
+  "AI_ERR_UNAVAILABLE": "AI is unavailable right now. Nothing was charged. Try again later.",
   "AI_ERR_INCOMPLETE_NOT_CHARGED": "The AI answer was incomplete. Nothing was charged. Try again.",
   "AI_ERR_INCOMPLETE": "The AI answer was incomplete. Try again.",
   "AI_ERR_INPUT": "Something you entered can't be used. Check it, shorten it if it is long, and try again.",
@@ -1399,7 +1398,6 @@
   "REPORT_PROBLEM_SENT": "Thanks. We have it and will look into it.",
   "REPORT_PROBLEM_FAILED": "We couldn't send it. Try again, or write to {email}.",
   "SIGN_IN_AGAIN_LINK": "Sign in",
-  "ACCOUNT_SIGN_IN_AGAIN_TO_CONTINUE": "Sign in again to continue",
   "EMAIL_WELCOME_SUBJECT": "Welcome to {app}",
   "EMAIL_WELCOME_TITLE": "Welcome to {app}",
   "EMAIL_WELCOME_BODY": "Your account is ready. You've got 14 days of Pro - full access to every signal, timeframe, and tool - before anything is gated.",
@@ -1444,7 +1442,6 @@
   "REPORT_PROBLEM_TOPIC_ACCESSIBILITY": "Accessibility",
   "REPORT_PROBLEM_TOPIC_STATUS": "Status",
   "REPORT_PROBLEM_REPLY_TO": "We will reply to {email}.",
-
   "ALERTS_ERR_LIMIT": "You can have up to {max} active price alerts. Delete one to add another.",
   "ALERTS_REMOVE_OLDEST_AND_ADD": "Remove the oldest alert ({alert}) and add this one",
   "ALERTS_REPLACE_OLDEST_BUTTON": "Replace oldest alert",
@@ -2609,7 +2606,6 @@
   "LEARN_CONTENT_CATEGORY_TOOL_LINK": "Open the {tool}",
   "LEARN_TERM_WHERE": "Where you see it:",
   "LEARN_TERM_RELATED": "Related:",
-
   "ONBOARDING_FLOW_STEP_EXPERIENCE": "Experience",
   "ONBOARDING_FLOW_STEP_GOALS": "Goals",
   "ONBOARDING_FLOW_STEP_SOURCE": "Source",
@@ -2644,9 +2640,6 @@
   "ONBOARDING_FLOW_SOURCE_SEARCH": "Search",
   "ONBOARDING_FLOW_SOURCE_WORD": "Word of mouth",
   "ONBOARDING_FLOW_SOURCE_OTHER": "Other",
-  "ONBOARDING_FLOW_SAVE_FAILED": "Couldn't save your answers. Check your connection and try again.",
-  "ONBOARDING_FLOW_FINISH_FAILED": "Your answers are saved, but setup did not finish. Try again.",
-
   "ONBOARDING_FLOW_LAUNCH_DASHBOARD": "Launch Dashboard →",
   "ONBOARDING_FLOW_CONTINUE": "Continue →",
   "ONBOARDING_FLOW_SKIP_QUESTION": "Skip this question →",
@@ -3141,7 +3134,6 @@
   "ACCOUNT_DELETE_BODY": "Deletes your account and everything in it: settings, watchlist, alerts and journal. This can't be undone.",
   "ACCOUNT_DELETE_BODY_PRO": "Your subscription ends now and you won't be charged again.",
   "ACCOUNT_DELETE_SECTION": "Delete account",
-
   "ACCOUNT_DELETE_KEEP": "Keep my account",
   "ACCOUNT_DELETE_WORKING": "Deleting…",
   "ACCOUNT_DELETE_DONE": "Your account is deleted.",
@@ -3149,8 +3141,6 @@
   "ACCOUNT_DELETE_CANCEL_ERROR": "Your paid plan couldn't be stopped automatically, so your account was not deleted. We've been told and will sort it out.",
   "SWITCH_YEARLY_BUTTON": "Switch to yearly",
   "SWITCH_YEARLY_TITLE": "Switch to yearly?",
-  "SWITCH_YEARLY_BODY": "You pay {price} now. Your monthly plan stops renewing. Your yearly plan starts on {date}, when this month ends.",
-  "SWITCH_YEARLY_BODY_NO_DATE": "You pay {price} now. Your monthly plan stops renewing. Your yearly plan starts when this month ends.",
   "SWITCH_YEARLY_BODY": "Your monthly plan stops renewing. Your yearly plan starts on {date}, when this month ends.",
   "SWITCH_YEARLY_BODY_NO_DATE": "Your monthly plan stops renewing. Your yearly plan starts when this month ends.",
   "SWITCH_YEARLY_CONTINUE": "Continue to payment",
@@ -3162,9 +3152,6 @@
   "SETTINGS_SUB_DIALOG_BODY_NO_DATE": "Pro stays on until the end of the period you have paid for. After that you move to Free and won't be charged again.",
   "SETTINGS_SUB_DIALOG_BACK": "Keep subscription",
   "SETTINGS_SUB_DIALOG_CONFIRM": "Cancel subscription",
-
-
-
   "SETTINGS_SUB_DONE": "Cancelled. Pro until {date}.",
   "SETTINGS_SUB_RESUME": "Keep my subscription",
   "SETTINGS_SUB_ERROR": "We couldn't cancel right now. Try again, or cancel on Whop.",
@@ -3716,10 +3703,4 @@
   "PERP_SPOT_ABSORB_NORMAL": "Spot and perps moving together - {sp}% taker-buy on spot, {pp}% on perps.",
   "PWA_INSTALL_APPLE_HELP": "Tap Share, then Add to Home Screen.",
   "UPGRADE_LINK_SECURITY_DATA": "Security & data"
-  "UPGRADE_LINK_SECURITY_DATA": "Security & data",
-  "SETTINGS_SUB_DIALOG_BACK": "Keep subscription",
-  "SETTINGS_SUB_DIALOG_CONFIRM": "Cancel subscription",
-  "PAYMENT_FAILED_LINK_LABEL": "Update card (opens Whop billing in a new tab)",
-  "ACCOUNT_DELETE_SECTION": "Delete account"
-  "TRIAL_ENDED_UPGRADE": "Upgrade"
 }

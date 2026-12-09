@@ -1,4 +1,5 @@
 'use client';
+import SkipToContent from '@/components/SkipToContent';
 import { IconDone } from '@/components/icons';
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';

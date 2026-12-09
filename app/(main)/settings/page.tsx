@@ -1,4 +1,5 @@
 'use client';
+import InstallAppRow from '@/components/InstallAppRow';
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/components/AuthProvider';
@@ -199,7 +200,7 @@ function testWhyMs(res: Response | null): number { return res?.ok ? 3000 : 8000;
 const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? '';
 
 export default function SettingsPage() {
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
   const { user, loading: authLoading, signOut, signOutAllDevices, entitlementStatus: authEntitlement, entitlementsLoading } = useAuth();
   const [confirmAll, setConfirmAll] = useState(false);
   /* the plan is not known yet (#1651): the default-timeframe chips are not drawn locked, and a Pro-only saved value is not shown selected, until it is */
