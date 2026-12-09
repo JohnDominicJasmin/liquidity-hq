@@ -3,6 +3,7 @@
 
 -- ===================== PROD =====================
 insert into lhq_labels (key, locale, value) values
+
 ('SETTINGS_SUB_DONE','ar','تم الإلغاء. Pro حتى {date}.'),
 ('SETTINGS_SUB_DONE','en','Cancelled. Pro until {date}.'),
 ('SETTINGS_SUB_DONE','ko','해지되었습니다. {date}까지 Pro.'),
@@ -67,6 +68,7 @@ on conflict (key, locale) do update set value = excluded.value, updated_at = now
 
 -- ===================== DEV =====================
 insert into lhq_dev_labels (key, locale, value) values
+
 ('SETTINGS_SUB_DONE','ar','تم الإلغاء. Pro حتى {date}.'),
 ('SETTINGS_SUB_DONE','en','Cancelled. Pro until {date}.'),
 ('SETTINGS_SUB_DONE','ko','해지되었습니다. {date}까지 Pro.'),

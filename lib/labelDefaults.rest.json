@@ -3139,6 +3139,7 @@
   "SETTINGS_SUB_DIALOG_BACK": "Keep subscription",
   "SETTINGS_SUB_DIALOG_CONFIRM": "Cancel subscription",
 
+
   "SETTINGS_SUB_DONE": "Cancelled. Pro until {date}.",
   "SETTINGS_SUB_RESUME": "Keep my subscription",
   "SETTINGS_SUB_ERROR": "We couldn't cancel right now. Try again, or cancel on Whop.",
