@@ -666,7 +666,7 @@
   "COIN_HEALTH_GRADE_D": "Weak signal",
   "COIN_HEALTH_GRADE_F": "No clear setup",
   "COIN_HEALTH_NO_DATA": "No data",
-  "PAYMENT_FAILED_BANNER": "Payment failed. Update your card.",
+  "PAYMENT_FAILED_BANNER": "Payment failed.",
   "PAYMENT_FAILED_LINK": "Update card",
   "PAYMENT_FAILED_LINK_LABEL": "Update card (opens Whop billing in a new tab)",
   "CHART_SETUP_PRIME_LONG_TIP": "Squeeze plus support: price on a tested support while shorts are squeezed out. Separate from the chart's Buy/Sell signal.",

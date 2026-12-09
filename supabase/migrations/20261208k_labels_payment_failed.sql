@@ -13,11 +13,11 @@ insert into lhq_labels (key, locale, value) values
 ('PAYMENT_FAILED_LINK_LABEL','ko','카드 업데이트 (Whop 결제 페이지가 새 탭에서 열립니다)'),
 ('PAYMENT_FAILED_LINK_LABEL','ru','Обновить карту (страница оплаты Whop откроется в новой вкладке)'),
 ('PAYMENT_FAILED_LINK_LABEL','zh','更新银行卡（在新标签页打开 Whop 账单页）'),
-('PAYMENT_FAILED_BANNER','ar','فشل الدفع. حدّث بطاقتك.'),
-('PAYMENT_FAILED_BANNER','en','Payment failed. Update your card.'),
-('PAYMENT_FAILED_BANNER','ko','결제에 실패했습니다. 카드를 업데이트하세요.'),
-('PAYMENT_FAILED_BANNER','ru','Платёж не прошёл. Обновите карту.'),
-('PAYMENT_FAILED_BANNER','zh','付款失败。请更新您的银行卡。')
+('PAYMENT_FAILED_BANNER','ar','فشل الدفع.'),
+('PAYMENT_FAILED_BANNER','en','Payment failed.'),
+('PAYMENT_FAILED_BANNER','ko','결제에 실패했습니다.'),
+('PAYMENT_FAILED_BANNER','ru','Платёж не прошёл.'),
+('PAYMENT_FAILED_BANNER','zh','付款失败。')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
 
 -- ===================== DEV =====================
@@ -32,9 +32,9 @@ insert into lhq_dev_labels (key, locale, value) values
 ('PAYMENT_FAILED_LINK_LABEL','ko','카드 업데이트 (Whop 결제 페이지가 새 탭에서 열립니다)'),
 ('PAYMENT_FAILED_LINK_LABEL','ru','Обновить карту (страница оплаты Whop откроется в новой вкладке)'),
 ('PAYMENT_FAILED_LINK_LABEL','zh','更新银行卡（在新标签页打开 Whop 账单页）'),
-('PAYMENT_FAILED_BANNER','ar','فشل الدفع. حدّث بطاقتك.'),
-('PAYMENT_FAILED_BANNER','en','Payment failed. Update your card.'),
-('PAYMENT_FAILED_BANNER','ko','결제에 실패했습니다. 카드를 업데이트하세요.'),
-('PAYMENT_FAILED_BANNER','ru','Платёж не прошёл. Обновите карту.'),
-('PAYMENT_FAILED_BANNER','zh','付款失败。请更新您的银行卡。')
+('PAYMENT_FAILED_BANNER','ar','فشل الدفع.'),
+('PAYMENT_FAILED_BANNER','en','Payment failed.'),
+('PAYMENT_FAILED_BANNER','ko','결제에 실패했습니다.'),
+('PAYMENT_FAILED_BANNER','ru','Платёж не прошёл.'),
+('PAYMENT_FAILED_BANNER','zh','付款失败。')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();

@@ -3391,7 +3391,7 @@
   "SETTINGS_SUB_MANAGE_ON_WHOP": "Manage or cancel on Whop",
   "SETTINGS_SUB_CANCEL_KEEPS_ACCESS": "Cancelling keeps your access until the end of the period you have paid for.",
   "SETTINGS_SUB_LOAD_FAILED": "Couldn't load your subscription.",
-  "PAYMENT_FAILED_BANNER": "Payment failed. Update your card.",
+  "PAYMENT_FAILED_BANNER": "Payment failed.",
   "PAYMENT_FAILED_LINK": "Update card",
   "PAYMENT_FAILED_LINK_LABEL": "Update card (opens Whop billing in a new tab)",
   "AI_CAP_PRO_DAILY": "You've reached today's AI limit. It resets at midnight UTC.",
