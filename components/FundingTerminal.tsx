@@ -572,8 +572,9 @@ export default function FundingTerminal() {
         COINS.forEach(id => {
           const fr = store.coins[id]?.fundingRate;
           if (fr == null) return;
-          if (fr * 100 > 0.003) longCnt++;
-          else if (fr * 100 < -0.003) shortCnt++;
+          const fb = fundingBandOf(fr);   // the one band set (lib/fundingBands.ts): the lean counts follow the same bands as the rows
+          if (fb === 'heavyPos' || fb === 'mildPos') longCnt++;
+          else if (fb === 'heavyNeg' || fb === 'mildNeg') shortCnt++;
           else neutralCnt++;
         });
         return (
