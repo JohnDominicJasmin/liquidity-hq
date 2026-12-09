@@ -24,6 +24,8 @@ import { latestStructureSignal, describeStructureSignal } from '@/lib/priceActio
 import { needsLiveSearch } from '@/lib/searchTriggers';
 import { describeSelection, selectionForPlan } from '@/lib/strategyRegistry';
 import { describeIndicatorSettings } from '@/lib/indicatorSettingsText';
+import { currentArenaChatState } from '@/lib/arenaChatState';
+import type { ChatArena } from '@/lib/chatPrompt';
 import { binanceKlineSource } from '@/lib/coins';
 import { fetchBybitKlinesRetry } from '@/lib/bybitKlines';
 import CoinMultiSelect from './CoinMultiSelect';
@@ -33,6 +35,7 @@ import { MARKET_DATA_NEEDED_EVENT } from '@/lib/marketDataNeeded';
 import AiDisclaimer from '@/components/AiDisclaimer';
 import { useFormDraft } from '@/lib/useFormDraft';
 import { accountRatio } from '@/lib/accountRatioVenue';
+import { dateLocale } from '@/lib/dateLocale';
 
 // A 429 from /api/grok-chat can mean the caller's own daily cap OR the
 // app-wide circuit breaker (AI_GLOBAL_DAILY_MAX) - the server already words
@@ -82,7 +85,7 @@ function loadHistory(userId: string | undefined): SavedConvo[] {
 function persistHistory(userId: string | undefined, convos: SavedConvo[]) {
   writeAccountItem(CHAT_HISTORY_NAME, userId, JSON.stringify(convos.slice(0, MAX_CONVOS)));
 }
-function relTime(ts: number, t: (k: LabelKey, v?: Record<string, string | number>) => string): string {
+function relTime(ts: number, t: (k: LabelKey, v?: Record<string, string | number>) => string, loc: string | undefined): string {
   const d = Date.now() - ts;
   const m = Math.floor(d / 60000);
   const h = Math.floor(d / 3600000);
@@ -91,7 +94,7 @@ function relTime(ts: number, t: (k: LabelKey, v?: Record<string, string | number
   if (m < 60) return t('ALERTS_AGO_MINUTES', { n: m });
   if (h < 24) return t('ALERTS_AGO_HOURS', { n: h });
   if (dy < 7) return t('ALERTS_AGO_DAYS', { n: dy });
-  return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  return new Date(ts).toLocaleDateString(loc, { month: 'short', day: 'numeric' });
 }
 
 /* Follow-up chips come from the SAME answer now (#1631 E): the server asks for a FOLLOW-UPS block and splits it off
@@ -128,6 +131,13 @@ const QUICK = [
 /* ── Chat context: DATA only (#1631 E) ─────────────────────────────
    The system prompt is written on the server (lib/chatPrompt.ts) from these values; the browser no longer sends instructions. Labels that
    our own code derives (squeeze, funding class, sector rotation, structure, session) travel as short strings; the server bounds every field. */
+/** The Arena page's current facts when the chat is about the SAME coin the Arena shows; otherwise nothing (a read of another coin must never be passed off as this one's). */
+function arenaFactsFor(coin: string): ChatArena | undefined {
+  const st = currentArenaChatState();
+  if (!st || st.coin !== coin) return undefined;
+  return { tf: st.tf, ...(st.read ? { read: st.read } : {}), ...(st.strategyCall ? { strategyCall: st.strategyCall } : {}), ...(st.marker ? { marker: st.marker } : {}) };
+}
+
 function buildChatContext(
   store: ReturnType<typeof useMarket>['store'],
   coin: CoinId,
@@ -136,6 +146,8 @@ function buildChatContext(
   structureLine: string,
   selection: string | null,
   indicatorSettings: string | undefined,
+  strategy: string | null,
+  arena: ChatArena | undefined,
 ) {
   const c  = store.coins[coin];
   const sq = computeSqueezeScore(c);
@@ -165,6 +177,10 @@ function buildChatContext(
     geo: geoEvents.slice(0, 5).map(g => `[${g.tag}] ${g.headline} (${g.timeStr})`),
     selection: selection || undefined,
     indicatorSettings,
+    /* The Arena strategy picked right now, by id; the server maps it to its name and drops anything unknown. */
+    strategy: strategy || undefined,
+    /* What the Arena shows for this coin right now (timeframe, latest read, the strategy's call, the latest marker); read at send time, never seeded once. */
+    arena,
   };
 }
 
@@ -177,7 +193,7 @@ export default function GrokChat() {
   const { user, loading: authLoading } = useAuth();
   const { entitlementStatus, entitlementsLoading } = useAuth();
   const { settings, settingsLoadStatus } = useSettings();
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
 
   const [open,           setOpen]           = useState(false);
   const [expanded,       setExpanded]       = useState(false);
@@ -440,7 +456,7 @@ export default function GrokChat() {
       /* #1631 E: the browser sends DATA (the context below) and the conversation; /api/grok-chat writes the system prompt
          (lib/chatPrompt.ts). An educational question with no search gets the short prompt (minimal), as before. #985 gap 2: the
          selection is read fresh on every turn. */
-      const context = buildChatContext(store, activeCoin, latestHeadlines, geoEvents, structureLine, describeSelection(selectionForPlan(chatSelection, !authLoading && !entitlementsLoading && entitlementStatus === 'not_entitled')), describeIndicatorSettings(settings.strategy_params));
+      const context = buildChatContext(store, activeCoin, latestHeadlines, geoEvents, structureLine, describeSelection(selectionForPlan(chatSelection, !authLoading && !entitlementsLoading && entitlementStatus === 'not_entitled')), describeIndicatorSettings(settings.strategy_params), settings.arena_strategy ?? null, arenaFactsFor(activeCoin));
       // Cap at last 8 messages (4 pairs) - prevents token cost growing unbounded
       const apiMsgs = history.slice(-8).map(m => ({ role: m.role, content: m.content }));
 
@@ -486,7 +502,7 @@ export default function GrokChat() {
       setLoading(false);
       setPendingText(null);
     }
-  }, [msgs, coin, liveActive, store, latestHeadlines, geoEvents, user, authLoading, usage, setUsage, chatSelection, entitlementStatus, entitlementsLoading, settings.strategy_params]);
+  }, [msgs, coin, liveActive, store, latestHeadlines, geoEvents, user, authLoading, usage, setUsage, chatSelection, entitlementStatus, entitlementsLoading, settings.strategy_params, settings.arena_strategy]);
 
   /* ── Open-with-prompt event from Arena ── */
   useEffect(() => {
@@ -821,7 +837,7 @@ export default function GrokChat() {
                     <div className="gchat-hist-body">
                       <div className="gchat-hist-title">{c.title}</div>
                       <div className="gchat-hist-meta">
-                        {t('CHAT_HISTORY_MESSAGES', { n: c.messages.length })}, {relTime(c.ts, t)}
+                        {t('CHAT_HISTORY_MESSAGES', { n: c.messages.length })}, {relTime(c.ts, t, dateLocale(locale))}
                       </div>
                     </div>
                     <button
@@ -928,13 +944,20 @@ export default function GrokChat() {
               />
             </div>
 
+            {/* THE CHAT AND THE CHART CAN BE ABOUT DIFFERENT COINS (owner chart <-> chat sweep): picking a coin here does not move the Arena chart, so when they differ the panel says so instead of leaving a silent mismatch. */}
+            {pageCoin && pageCoin !== coin && (
+              <div className="gchat-coin-note" role="status" style={{ padding: '6px 14px', fontSize: 'var(--fs-caption)', color: 'var(--txt2)' }}>
+                {t('CHAT_COIN_DIFFERS', { chat: coin.toUpperCase(), chart: pageCoin.toUpperCase() })}
+              </div>
+            )}
+
             {/* Rate-limit / error status bar - sits between coins and messages, not in chat stream */}
             {error && (
               <div style={{ padding: '6px 14px', borderBottom: '1px solid rgba(255,255,255,0.06)', background: 'rgba(255,154,146,0.06)', lineHeight: 1.6 }}>
                 <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--red-soft)', display: 'flex', alignItems: 'center', gap: 5 }}><Warn size={12} /> {error}</div>
                 {rateLimited && (
                   <Link href="/upgrade" style={{ fontSize: 'var(--fs-caption)', color: 'var(--accent-2)', textDecoration: 'underline' }}>
-                    {t('CHAT_UPGRADE_LIMITS')}
+                    {t('CHAT_UPGRADE_LIMITS2')}
                   </Link>
                 )}
               </div>
@@ -1013,7 +1036,7 @@ export default function GrokChat() {
                            it. */
                         aria-label={t('CHAT_SIGNIN_CHAT_ARIA')}
                       >
-                        {t('CHAT_SIGNIN_CHAT')}
+                        {t('CHAT_SIGNIN_CHAT2')}
                       </button>
                     </>
                   )}

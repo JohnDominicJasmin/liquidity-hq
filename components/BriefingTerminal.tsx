@@ -33,6 +33,7 @@ import AiDisclaimer from '@/components/AiDisclaimer';
 import { onPageResume } from '@/lib/socketResume';
 import { useSettings } from '@/lib/settings';
 import { describeIndicatorSettings, INDICATOR_SETTINGS_RULE } from '@/lib/indicatorSettingsText';
+import { dateLocale } from '@/lib/dateLocale';
 
 /* ── helpers (identical to briefing/page.tsx) ── */
 
@@ -218,7 +219,7 @@ export default function BriefingTerminal() {
   const { user, loading: authLoading }         = useAuth();
   const { settings }                           = useSettings();
   const { usage, setUsage }                    = useGrokUsage();
-  const { t }                                  = useLabels();
+  const { t, locale }                          = useLabels();
   const graceOver                              = useGraceElapsed();
 
   const [now, setNow]           = useState<Date | null>(null);
@@ -346,9 +347,10 @@ export default function BriefingTerminal() {
      exists in the store; its newest date is shown. */
   const etfDate  = store.etfFlowDays?.[0]?.date ?? null;
   /* "2026-11-13" -> "Nov 13" in the reader's language; a value that is not a date is shown as it came. */
+  const dl = dateLocale(locale);
   const fmtEtfDate = (d: string): string => {
     const dt = new Date(`${d}T00:00:00Z`);
-    return Number.isFinite(dt.getTime()) ? dt.toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' }) : d;
+    return Number.isFinite(dt.getTime()) ? dt.toLocaleDateString(dl, { month: 'short', day: 'numeric', timeZone: 'UTC' }) : d;
   };
   const etfColor = etfFlow == null || etfFlow === 0 ? 'var(--txt3)' : etfFlow > 0 ? 'var(--green-2)' : 'var(--red)';
 
@@ -414,15 +416,15 @@ export default function BriefingTerminal() {
       <PageHint
         pageKey="briefing"
         title={t('BRIEFING_HINT_TITLE')}
-        body={t('BRIEFING_HINT_BODY')}
+        body={t('BRIEFING_HINT_BODY2')}
       />
 
       {/* ── Top 3 Setups ── (hidden when no coin has a price once the wait is over: audit B2) */}
       <TPanel style={!pricesLoaded && graceOver ? { display: 'none' } : undefined}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-          <div className="lbl" style={{ margin: 0 }}>{t('BRIEFING_TOP3_TITLE')} {t('BRIEFING_TOP_SETUPS_QUALIFY', { n: top3Setups.length })}</div>
+          <div className="lbl" style={{ margin: 0 }}>{t('BRIEFING_TOP3_TITLE2')} {t('BRIEFING_TOP_SETUPS_QUALIFY', { n: top3Setups.length })}</div>
           <Link href="/arena" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', minHeight: 24 }}>
-            {t('BRIEFING_SEE_ALL_ARENA')}
+            {t('BRIEFING_SEE_ALL_ARENA2')}
           </Link>
         </div>
 
@@ -436,7 +438,7 @@ export default function BriefingTerminal() {
           </div>
         ) : top3Setups.length === 0 ? (
           <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', padding: '4px 0' }}>
-            {t('BRIEFING_NO_SETUPS')}
+            {t('BRIEFING_NO_SETUPS2')}
           </div>
         ) : (
           top3Setups.map(({ id, c, sq }, i) => {
@@ -463,7 +465,7 @@ export default function BriefingTerminal() {
                The washes are left alone deliberately: tokenising them would
                move the ground these numbers were measured against. */
             const dirColor = isLong ? 'var(--green-2)' : 'var(--red-fg)';
-            const dirLabel = isLong ? t('BRIEFING_DIR_LONG') : t('BRIEFING_DIR_SHORT');
+            const dirLabel = isLong ? t('BRIEFING_DIR_LONG2') : t('BRIEFING_DIR_SHORT2');
             const tags     = c ? getSignalTags(c, sq.dir as 'LONG_LIQ' | 'SHORT_SQ', t) : [];
             const isLast   = i === top3Setups.length - 1;
             return (
@@ -616,7 +618,7 @@ export default function BriefingTerminal() {
             <div className="mb-macro-label"><Tip width={260} text={t('BRIEFING_DXY_TIP')}>{t('BRIEFING_DXY_LABEL')}</Tip></div>
             <div className="mb-macro-val">{store.dxy != null ? store.dxy.toFixed(2) : <ReadingGap loading={!graceOver} />}</div>
             <div className="mb-macro-sub" style={{ color: dxyColor }}>{store.dxy != null ? dxySig : ''}</div>
-            {dxyStampDate && store.dxy != null && <div className="mb-macro-sub" data-testid="macro-stamp" style={{ color: 'var(--txt3)' }}>{t('MACRO_STRIP_CLOSE_STAMP', { day: dxyStampDate.toLocaleDateString(undefined, { weekday: 'short' }) })}</div>}
+            {dxyStampDate && store.dxy != null && <div className="mb-macro-sub" data-testid="macro-stamp" style={{ color: 'var(--txt3)' }}>{t('MACRO_STRIP_CLOSE_STAMP', { day: dxyStampDate.toLocaleDateString(dl, { weekday: 'short' }) })}</div>}
           </div>
           )}
           {/* NEVER AN UNDATED FIGURE (PM 2026-11-19, #1651 L117): the ETF flow is shown only with the day it belongs to ("Latest: Nov 13" when the source lags), and goes to the AI read the same way. A figure whose date is unknown is left out, not shown as if it were today's. */}
@@ -741,7 +743,7 @@ export default function BriefingTerminal() {
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: shown.length > 0 ? 10 : 0 }}>
               <div className="lbl" style={{ margin: 0 }}>{t('BRIEFING_NOTABLE_SIGNALS_TITLE')}</div>
               <Link href="/scanner" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', minHeight: 24 }}>
-                {t('BRIEFING_FULL_SCANNER_LINK')}
+                {t('BRIEFING_FULL_SCANNER_LINK2')}
               </Link>
             </div>
             {!pricesLoaded ? (
@@ -779,7 +781,7 @@ export default function BriefingTerminal() {
                 {extra > 0 && (
                   <Link href="/scanner" style={{ textDecoration: 'none', display: 'block', paddingTop: 8, borderTop: '0.5px solid var(--bdr)', marginTop: 2 }}>
                     <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', textAlign: 'center' }}>
-                      {t('BRIEFING_MORE_SIGNALS', { count: extra })}
+                      {t('BRIEFING_MORE_SIGNALS2', { count: extra })}
                     </div>
                   </Link>
                 )}

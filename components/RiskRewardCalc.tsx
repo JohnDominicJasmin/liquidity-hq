@@ -45,7 +45,7 @@ export default function RiskRewardCalc({ coin }: { coin: CoinId | '' }) {
     parseFloat(entry)   || 0,
     parseFloat(sl)      || 0,
     parseFloat(tp)      || 0,
-    parseFloat(winRate) || 50,
+    Number.isFinite(parseFloat(winRate)) ? parseFloat(winRate) : 50,   /* a typed 0 is 0, not the 50 default (owner sweep) */
   );
 
   return (
@@ -162,11 +162,11 @@ export default function RiskRewardCalc({ coin }: { coin: CoinId | '' }) {
                 <div className="ps-warn"><Warn /> {t('CALC_RR_WARN_LOW_RR')}</div>
               )}
               {result.ev < 0 && (
-                <div className="ps-warn"><Warn /> {t('CALC_RR_WARN_NEGATIVE_EV', { winRate })}</div>
+                <div className="ps-warn"><Warn /> {t('CALC_RR_WARN_NEGATIVE_EV2', { winRate })}</div>
               )}
               {result.rr >= 2 && result.ev > 0 && (
                 <div style={{ background: 'var(--green-bg)', border: '0.5px solid var(--green-bdr)', borderRadius: 8, padding: '8px 12px', fontSize: 'var(--fs-caption)', color: 'var(--green)', marginBottom: 8 }}>
-                  {t('CALC_RR_POSITIVE_EV_BANNER', { rr: result.rr.toFixed(2) })}
+                  {t('CALC_RR_POSITIVE_EV_BANNER2', { rr: result.rr.toFixed(2) })}
                 </div>
               )}
             </>

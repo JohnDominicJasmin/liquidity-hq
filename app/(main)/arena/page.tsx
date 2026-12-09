@@ -16,6 +16,7 @@ import { GrokContext, CombinedResult, ChartData, calcEMA, calcSMA, calcRSI, call
 import { useGrokUsage } from '@/components/GrokUsageProvider';
 import { detectPatternsStr, Candle } from '@/lib/patterns';
 import { getSessionName, plainSessionName } from '@/lib/session';
+import { aiErrorText } from '@/lib/aiErrorText';
 import { useNews } from '@/components/NewsProvider';
 import { getAuthToken } from '@/lib/supabase';
 import { ARENA_HISTORY_NAME, ARENA_RESULTS_NAME, readAccountItem, readTabItem, writeAccountItem, writeTabItem } from '@/lib/accountStorage';
@@ -51,6 +52,8 @@ import { PageHintBox, PageHintLink } from '@/components/PageHint';
 import StrategyPanel, { type RunKind } from '@/components/StrategyPanel';
 import { useStrategySignal } from '@/lib/useStrategySignal';
 import { findStrategy } from '@/lib/strategies';
+import { strategyReasonText } from '@/lib/strategies/reason';
+import { publishArenaChatState } from '@/lib/arenaChatState';
 import { AUTO_SET_ID, CUSTOM_SET_ID } from '@/lib/strategyRegistry';
 import { describeSelection, overlayStates, selectableIds, selectionForPlan } from '@/lib/strategyRegistry';
 import { coinLockedForUnpaid, gateSignal, signalPlanFor } from '@/lib/signalCoinGate';
@@ -605,9 +608,15 @@ function ArenaContent() {
       : gatedEmaSignal),
     [gatedEmaSignal, aboveAnalysisCeiling],
   );
+  /* THE SIGNAL THE ARENA ANSWERS TO (owner sweep, 2026-12-10): when a strategy is picked its verdict is the call on screen, so the sound ping and the higher-timeframe badge follow IT; with none picked they follow the EMA
+     ribbon signal as before. Before this the ping ignored the picked strategy. */
+  const signalStrategyId = findStrategy(arenaStrategy)?.id ?? null;
+  const activeSignal = useMemo(() => (signalStrategyId
+    ? { loading: strategyState.loading, error: strategyState.error, signalTimestamp: strategyState.result?.signalTimestamp ?? null, signalDir: strategyState.result?.signalDir ?? null }
+    : emaSignal), [signalStrategyId, strategyState, emaSignal]);
   /* ARENA SOUND ALERTS (owner, 2026-11-14): on only after the visitor said yes (settings.arena_sound === true, saved with the account). The hook pings a NEW buy or sell from the strategy panel's own signal (`emaSignal`) and, once per candle, a big move with big volume from the chart's live bars. */
   const soundPrefs = useMemo(() => normaliseSoundPrefs(settings.arena_sound_prefs), [settings.arena_sound_prefs]);
-  const { onLiveBars } = useArenaSounds({ enabled: settingsLoadStatus === 'ready' && settings.arena_sound === true, coin: selectedCoin, tf: readTf, signal: emaSignal, prefs: soundPrefs });
+  const { onLiveBars } = useArenaSounds({ enabled: settingsLoadStatus === 'ready' && settings.arena_sound === true, coin: selectedCoin, tf: readTf, signal: activeSignal, strategyId: signalStrategyId, prefs: soundPrefs });
   /* #1613's feedGraceOver moved above the useEMAStrategy call (#1651) - a hook call reading it has to come after its declaration. */
   const [readLoading, setReadLoading] = useState(false);
   // #1309 item 24: state, not a ref, updates asynchronously - two clicks
@@ -979,6 +988,23 @@ function ArenaContent() {
     if (cacheEntry.strategyAtAnalysis !== undefined && cacheEntry.strategyAtAnalysis !== pickedStrategyId) return true;
     return cacheEntry.paramsAtAnalysis !== undefined && cacheEntry.paramsAtAnalysis !== settingsSig;
   })();
+  /* THE CHAT KNOWS WHAT THIS PAGE SHOWS (owner chart <-> chat sweep, 2026-12-10): the timeframe, the latest AI read for THIS coin and timeframe (dropped when the strategy, indicators or settings changed since), the picked strategy's own
+     call as the panel words it, and the latest Buy/Sell marker. Republished on every change; the chat reads it when a message is sent (lib/arenaChatState.ts). */
+  useEffect(() => {
+    const def = findStrategy(pickedStrategyId);
+    const sr = pickedStrategyId ? strategyState.result : null;
+    const marker = pickedStrategyId
+      ? (sr && sr.signalTimestamp != null && sr.signalDir ? { dir: sr.signalDir, ts: sr.signalTimestamp, source: 'strategy' as const } : null)
+      : (!emaSignal.loading && emaSignal.signalTimestamp != null && emaSignal.signalDir ? { dir: emaSignal.signalDir, ts: emaSignal.signalTimestamp, source: 'ema' as const } : null);
+    publishArenaChatState({
+      coin: selectedCoin, tf: readTf, strategyId: pickedStrategyId,
+      read: result && !selectionChanged && result.tf === readTf
+        ? { signal: result.signal, confidence: result.confidence, reasoning: result.reasoning, analyzedAt: result.analyzedAt, tf: result.tf } : null,
+      strategyCall: def && sr && !strategyState.loading && !strategyState.error ? { verdict: sr.verdict, reason: strategyReasonText(def, sr, t) } : null,
+      marker,
+    });
+  }, [selectedCoin, readTf, pickedStrategyId, result, selectionChanged, strategyState, emaSignal, t]);
+  useEffect(() => () => publishArenaChatState(null), []);
   const notifCooldown = useRef<Set<string>>(new Set());
 
   /* ── Seed coin + TF from settings once settings are loaded ── */
@@ -2021,6 +2047,16 @@ function ArenaContent() {
         if (corrected) setGrokUsage(corrected);
         return;
       }
+      /* THE DAILY LIMIT IS A LIMIT, NOT A FAILURE (PM-B65): a plain sentence in the customer's language and clock (the same one every other AI surface shows), no Try again (trying again cannot help), and an Upgrade link when the account is not Pro. */
+      if ((e as { code?: string }).code === 'RATE_LIMIT') {
+        const reason = (e as { reason?: string }).reason ?? '';
+        setReadError(aiErrorText(t, { status: 429, headers: { get: () => reason } }, {}, 'ARENA_ERROR_UNKNOWN'));
+        setReadCanRetry(false);
+        setReadProLocked(!isPro);
+        const limitUsage = (e as { usage?: GrokUsageInfo }).usage;
+        if (limitUsage) setGrokUsage(limitUsage);
+        return;
+      }
       const msg = e instanceof Error ? e.message : t('ARENA_ERROR_UNKNOWN');
       setReadError(msg);
       setReadCanRetry(true);
@@ -2056,7 +2092,7 @@ function ArenaContent() {
        #814 exists to fix, reproduced silently and indistinguishable from a
        browser that has genuinely watched no liquidations. It changes at most
        once per LIQ_CLUSTER_REFRESH_MS, so the identity churn is bounded. */
-  }, [selectedCoin, readTf, store, latestNews, econEvents, eventsLoaded, alertsLoaded, econStale, fundingData, fundingStaleAt, resultsCache, arenaLiqClusters, liqHistPartial, locale]);
+  }, [selectedCoin, readTf, store, latestNews, econEvents, eventsLoaded, alertsLoaded, econStale, fundingData, fundingStaleAt, resultsCache, arenaLiqClusters, liqHistPartial, locale, emaSignal, settingsSig]);
 
   /* #996: the one place QUICK/DEEP/ASK AI run from, so the toolbar buttons
      below and StrategyPanel's own copies of the same three buttons cannot
@@ -2774,7 +2810,7 @@ function ArenaContent() {
           {alertSuccess ? (
             <div style={{ fontSize: 'var(--fs-label)', fontWeight: 600, textAlign: 'center', padding: '4px 0', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 14 }}>
               <span style={{ color: 'var(--accent-2)' }}>{t('ARENA_ALERT_SET_SUCCESS', { coin: selectedCoin.toUpperCase() })}</span>
-              <Link href="/alerts" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', textDecoration: 'underline' }}>{t('ARENA_VIEW_ALL_ALERTS_LINK')}</Link>
+              <Link href="/alerts" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', textDecoration: 'underline' }}>{t('ARENA_VIEW_ALL_ALERTS_LINK2')}</Link>
             </div>
           ) : (
             <>
@@ -3142,7 +3178,7 @@ function ArenaContent() {
       {!user && !authLoading && (
         <div className="usage-auth-notice">
           {t('ARENA_AUTH_NOTICE')}{' '}
-          <Link href="/login" className="usage-auth-link">{t('ARENA_AUTH_SIGN_IN_LINK')}</Link>
+          <Link href="/login" className="usage-auth-link">{t('ARENA_AUTH_SIGN_IN_LINK2')}</Link>
         </div>
       )}
       {/* THE EMA RIBBON'S STRICTER-SIGNALS SWITCH (owner, 2026-11-17): one compact line directly under the chart (so before the Strategy panel on a phone and before the EMA ribbon card on a desktop), no longer a card with a description line. It only
@@ -3388,7 +3424,7 @@ function ArenaContent() {
       {/* Informational only (not a filter - see component header for why): flags when
           the 4h has already moved a lot, so a same-direction lower-TF signal doesn't
           look more trustworthy than it is. Only shows on 1m/5m/15m/30m. */}
-      <HigherTfMoveBadge coin={selectedCoin} tf={readTf} signalDir={emaSignal.signalDir} />
+      <HigherTfMoveBadge coin={selectedCoin} tf={readTf} signalDir={activeSignal.signalDir} />
       {/* ── SESSION HISTORY ── */}
       {history.length > 0 && (
         <div style={{ marginTop: 20 }}>

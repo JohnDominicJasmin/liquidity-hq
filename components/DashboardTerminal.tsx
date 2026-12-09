@@ -312,12 +312,12 @@ function TCascadeAlertBanner() {
   const usdStr = alert.totalUsd >= 1e6
     ? `$${(alert.totalUsd / 1e6).toFixed(1)}M`
     : `$${(alert.totalUsd / 1e3).toFixed(0)}K`;
-  const label = alert.side === 'LONG' ? t('DASH_CASCADE_LABEL_LONG')
-              : alert.side === 'SHORT' ? t('DASH_CASCADE_LABEL_SHORT')
-              : t('DASH_CASCADE_LABEL_NEUTRAL');
-  const hint = alert.side === 'LONG'  ? t('DASH_CASCADE_HINT_LONG')
-             : alert.side === 'SHORT' ? t('DASH_CASCADE_HINT_SHORT')
-             : t('DASH_CASCADE_HINT_NEUTRAL');
+  const label = alert.side === 'LONG' ? t('DASH_CASCADE_LABEL_LONG2')
+              : alert.side === 'SHORT' ? t('DASH_CASCADE_LABEL_SHORT2')
+              : t('DASH_CASCADE_LABEL_NEUTRAL2');
+  const hint = alert.side === 'LONG'  ? t('DASH_CASCADE_HINT_LONG2')
+             : alert.side === 'SHORT' ? t('DASH_CASCADE_HINT_SHORT2')
+             : t('DASH_CASCADE_HINT_NEUTRAL2');
   const col = alert.side === 'LONG' ? 'var(--red)'
             : alert.side === 'SHORT' ? 'var(--green)'
             : 'var(--amber)';
@@ -332,7 +332,7 @@ function TCascadeAlertBanner() {
         <div className="cascade-title" style={{ color: col }}>
           {t('DASH_CASCADE_TITLE', { coin: alert.coin, label })}
         </div>
-        <div className="cascade-sub">{t('DASH_CASCADE_SUB', { usd: usdStr, hint })}</div>
+        <div className="cascade-sub">{t('DASH_CASCADE_SUB2', { usd: usdStr, hint })}</div>
       </div>
       <button
         className="cascade-dismiss"

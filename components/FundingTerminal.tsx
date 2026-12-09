@@ -12,6 +12,7 @@ import Tip from '@/components/Tip';
 import CoinIcon from '@/components/CoinIcon';
 import { useLabels } from '@/lib/labels';
 import type { LabelKey } from '@/lib/labelKeys';
+import { useRefetchOnResume } from '@/lib/useRefetchOnResume';
 
 /* ── types ── */
 /* `rate` is per 8 hours and `hours` is the interval the row covered (lib/fundingHistory.ts). */
@@ -359,6 +360,15 @@ export default function FundingTerminal() {
 
   const rangeDays = RANGES.find(r => r.key === rangeKey)!.days;
 
+  /* THE FUNDING HISTORY IS READ AGAIN (bounty hunt, PM 2026-12-10): it was read once per visit, so the averages, sparklines and the detail chart kept their old window for as long as the page stayed
+     open or the device slept. A new funding point lands every 8 hours; it is re-read every 30 minutes while the tab is visible and on coming back after 5 minutes away. */
+  const [histTick, setHistTick] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => { if (!document.hidden) setHistTick(n => n + 1); }, 30 * 60_000);
+    return () => clearInterval(id);
+  }, []);
+  useRefetchOnResume(() => setHistTick(n => n + 1), 5 * 60_000);
+
   useEffect(() => {
     let cancelled = false;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -403,7 +413,7 @@ export default function FundingTerminal() {
     };
     void run(0);
     return () => { cancelled = true; if (retryTimer) clearTimeout(retryTimer); };
-  }, []);
+  }, [histTick]);
 
   useEffect(() => {
     if (!Object.keys(history).length) return;

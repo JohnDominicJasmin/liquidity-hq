@@ -495,7 +495,7 @@ export default function SpotlightTour({ onDone }: { onDone: () => void }) {
                 boxShadow: `0 4px 20px ${withAlpha(ACCENT, '40')}`,
               }}
             >
-              {isLast ? t('SPOTLIGHT_TOUR_OPEN_ARENA_BTN') : t('SPOTLIGHT_TOUR_NEXT_BTN')}
+              {isLast ? t('SPOTLIGHT_TOUR_OPEN_ARENA_BTN2') : t('SPOTLIGHT_TOUR_NEXT_BTN2')}
             </button>
           </div>
         </div>

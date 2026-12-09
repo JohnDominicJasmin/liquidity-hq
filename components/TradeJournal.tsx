@@ -3,7 +3,7 @@ import { useUserDraft } from '@/lib/userDraft';
 import { useSessionKept } from '@/lib/useSessionKept';
 import { useFormDraft } from '@/lib/useFormDraft';
 import { readAccountItem, writeAccountItem, THESES_NAME, RULES_NAME } from '@/lib/accountStorage';
-import { useState, useEffect, useMemo, Suspense } from 'react';
+import { useState, useEffect, useMemo, useRef, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { COINS, CoinId } from '@/lib/marketStore';
 import { getLocalNow, getSessionName } from '@/lib/session';
@@ -26,6 +26,8 @@ import type { LabelKey } from '@/lib/labelKeys';
 import { TEXT_LIMITS } from '@/lib/ownRowLimits';
 import AiDisclaimer from '@/components/AiDisclaimer';
 import { shadowPickMade } from '@/lib/shadowStrategy';
+import { dateLocale } from '@/lib/dateLocale';
+import { useRefetchOnResume } from '@/lib/useRefetchOnResume';
 
 type Direction = 'LONG' | 'SHORT';
 type TradeResult = 'OPEN' | 'WIN' | 'LOSS' | 'BE';
@@ -189,13 +191,13 @@ function tradeR(tr: Trade): number | null {
   return ((tr.exit_price - tr.entry_price) * dir) / stopDist;
 }
 
-function fmtDate(s: string) {
+function fmtDate(s: string, loc: string | undefined) {
   const d = new Date(s);
   // undefined locale = follow the viewer's own formatting conventions. The
   // instant was always right here (no timeZone override), but a hard-coded
   // locale forced one fixed date/time format on every user.
-  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
-    + ' ' + d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleDateString(loc, { month: 'short', day: 'numeric' })
+    + ' ' + d.toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' });
 }
 
 /* ── Shadow Account result renderer ── */
@@ -331,7 +333,7 @@ function saveTheses(userId: string | undefined, ts: TradeThesis[]) {
 function Inner() {
   const sp     = useSearchParams();
   const router = useRouter();
-  const { t }  = useLabels();
+  const { t, locale }  = useLabels();
   const { user, entitlementStatus, entitlementsLoading, retryEntitlements, loading: authLoading } = useAuth();
 
   /* Shadow Account, Bias Diagnostics and Thesis Check all run on Pro-only
@@ -456,10 +458,10 @@ function Inner() {
   const riskUsd = riskFromLevels ?? autoRiskUSD;
 
   /* Load trades */
-  const loadTrades = async () => {
+  const loadTrades = async (quiet = false) => {
     const db = getSupabase();
     if (!db) { setNoDb(true); return; }
-    setLoading(true);
+    if (!quiet) setLoading(true);   // a re-read on resume is quiet: the trades on screen stay until the new ones replace them
     setTradesError(false);
     const { data, error } = await readTradesWithRetry(db);
     // #1342: an error (a failed read, a 401 before the token is ready) must NOT
@@ -473,7 +475,17 @@ function Inner() {
     setLoading(false);
   };
 
-  useEffect(() => { loadTrades(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  /* THE TRADES ARE READ AGAIN (bounty hunt, PM 2026-12-10): they were read once at mount, so the stats, the compliance score and the list kept what was loaded before a sleep or an edit on another device,
+     and a different account signing in on the same page kept the previous account's trades. They are read again when the account changes and on coming back after a minute away (a failed re-read keeps
+     the loaded trades, see loadTrades). */
+  /* A DIFFERENT ACCOUNT NEVER SEES THE PREVIOUS ONE'S TRADES (QA, #3121): when the account id changes the list is cleared first, so a failed first read for the new account shows the error state, not the old account's trades. */
+  const tradesOwnerRef = useRef<string | undefined | null>(null);
+  useEffect(() => {
+    if (tradesOwnerRef.current !== null && tradesOwnerRef.current !== user?.id) setTrades([]);
+    tradesOwnerRef.current = user?.id;
+    loadTrades();
+  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useRefetchOnResume(() => { void loadTrades(true); }, 60_000);
 
   /* Theses and rules are this account's own (lib/accountStorage.ts): read again whenever the account changes, and empty when signed out. */
   useEffect(() => {
@@ -1106,7 +1118,7 @@ function Inner() {
                       ? t('TRADE_JOURNAL_LOG_LEV_WARN_EXTREME')
                       : leverage >= 50
                       ? t('TRADE_JOURNAL_LOG_LEV_WARN_VERY_HIGH')
-                      : t('TRADE_JOURNAL_LOG_LEV_WARN_HIGH')}
+                      : t('TRADE_JOURNAL_LOG_LEV_WARN_HIGH2')}
                   </div>
                 )}
               </div>
@@ -1193,7 +1205,7 @@ function Inner() {
                 {t('TRADE_JOURNAL_HISTORY_LOAD_FAILED')}
               </div>
               <button
-                onClick={loadTrades}
+                onClick={() => { void loadTrades(); }}
                 style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', background: 'transparent', border: '0.5px solid var(--bdr)', borderRadius: 4, padding: '3px 8px', cursor: 'pointer' }}
               >
                 {t('TRADE_JOURNAL_HISTORY_LOAD_RETRY')}
@@ -1303,7 +1315,7 @@ function Inner() {
               {trade.notes && <div className="tj-trade-notes">{trade.notes}</div>}
 
               <div className="tj-trade-meta">
-                {trade.created_at && <span>{fmtDate(trade.created_at)}</span>}
+                {trade.created_at && <span>{fmtDate(trade.created_at, dateLocale(locale))}</span>}
                 {trade.session && <span> · {trText(t, trade.session)}</span>}
               </div>
 
@@ -2064,7 +2076,7 @@ function Inner() {
             <div className="tj-empty-state">
               {t('TRADE_JOURNAL_HISTORY_LOAD_FAILED')}{' '}
               <button
-                onClick={loadTrades}
+                onClick={() => { void loadTrades(); }}
                 style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', background: 'transparent', border: '0.5px solid var(--bdr)', borderRadius: 4, padding: '3px 8px', cursor: 'pointer' }}
               >
                 {t('TRADE_JOURNAL_HISTORY_LOAD_RETRY')}

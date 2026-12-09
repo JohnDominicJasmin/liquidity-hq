@@ -4,10 +4,11 @@ import { useMarket } from '@/lib/marketStore';
 import { useLabels } from '@/lib/labels';
 import { macroStampDate } from '@/lib/macroStamp';
 import { onPageResume } from '@/lib/socketResume';
+import { dateLocale } from '@/lib/dateLocale';
 
 export default function MacroStrip() {
   const { store } = useMarket();
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
   const [jpyUsd, setJpyUsd] = useState<number | null>(null);
   const [jpyAsOf, setJpyAsOf] = useState<number | null>(null);
 
@@ -78,7 +79,7 @@ export default function MacroStrip() {
           const sig = chg != null ? signal(chg) : null;
           /* A value whose own time is old (a weekend, the night) says so: "Fri close", never Friday's number shown as if it were now (#1651). */
           const stampDate = price != null ? macroStampDate(asOf, Date.now()) : null;
-          const stamp = stampDate ? t('MACRO_STRIP_CLOSE_STAMP', { day: stampDate.toLocaleDateString(undefined, { weekday: 'short' }) }) : null;
+          const stamp = stampDate ? t('MACRO_STRIP_CLOSE_STAMP', { day: stampDate.toLocaleDateString(dateLocale(locale), { weekday: 'short' }) }) : null;
           return (
             <div key={label} className="macro-item">
               <div className="macro-item-label">{label}</div>
