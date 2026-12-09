@@ -78,6 +78,7 @@ export const EMA_STACK: StrategyDef = {
   reasonWaitKey: 'STRAT_EMASTACK_WAIT',
   minCandles: MIN_CANDLES,
   chips: [],
+  lineOnlyPeriods: [20, 50, 100, 200],
   logTfs: ['15m', '1h', '4h'],
   detect: detectEmaStack,
 };

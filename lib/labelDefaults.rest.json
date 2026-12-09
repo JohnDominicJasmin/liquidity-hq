@@ -84,6 +84,8 @@
   "STRAT_VERDICT_WAIT": "WAIT",
   "ARENA_READ_TIMEOUT": "The AI read took too long and was stopped. Please try again.",
   "STRAT_TF_UNAVAILABLE": "Not available on this timeframe. Use 1m-1d.",
+  "STRAT_LINES_ONLY_MISSING": "On {tf} only the lines are drawn, with no buy or sell call. Not drawn yet: {missing}. {need} {tf} candles are needed; {have} loaded.",
+  "STRAT_LINES_ONLY_OK": "On {tf} only the lines are drawn, with no buy or sell call.",
   "DASH_SELECTED_COIN_NO_SIGNAL": "No signal",
   "MARKET_READ_UNAVAILABLE": "Market read unavailable",
   "MARKET_READ_UNAVAILABLE_SUB": "Fear & Greed or funding data did not load, so no read is given. It tries again on its own.",
