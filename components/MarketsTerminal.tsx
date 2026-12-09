@@ -2,6 +2,7 @@
 import FeedDownNotice from '@/components/FeedDownNotice';
 import { useState, useMemo, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { fundingBandOf } from '@/lib/fundingBands';
 import { useMarket, COINS, COIN_DEC, fmtPrice, computeCoinHealth } from '@/lib/marketStore';
 import type { CoinId } from '@/lib/marketStore';
 import { coinBadgeColor } from '@/lib/coinBadge';
@@ -30,10 +31,11 @@ function topSignal(d: ReturnType<typeof useMarket>['store']['coins'][CoinId]): {
   if (!d) return { key: null, col: 'var(--txt-dim)' };
   if (d.fundingRate != null) {
     const fr = d.fundingRate * 100;
-    // The same funding bands as classifyFunding, the scanner and the dashboard sidebar (S9): +0.05% / -0.03%.
+    // The one funding band set (lib/fundingBands.ts): only the heavy bands, +0.05% / -0.03%, are a signal here.
     const pct = (fr >= 0 ? '+' : '−') + Math.abs(fr).toFixed(2) + '%';
-    if (fr >= 0.05) return { key: 'MARKETS_SIGNAL_LONGS_OVERCROWDED', col: 'var(--red)', pct };
-    if (fr <= -0.03) return { key: 'MARKETS_SIGNAL_SHORTS_SQUEEZED', col: 'var(--green-2)', pct };
+    const fb = fundingBandOf(d.fundingRate);
+    if (fb === 'heavyPos') return { key: 'MARKETS_SIGNAL_LONGS_OVERCROWDED', col: 'var(--red)', pct };
+    if (fb === 'heavyNeg') return { key: 'MARKETS_SIGNAL_SHORTS_SQUEEZED', col: 'var(--green-2)', pct };
   }
   if (d.cvdDivergence === 'bullish') return { key: 'MARKETS_SIGNAL_SMART_BUYERS', col: 'var(--green-2)' };
   if (d.cvdDivergence === 'bearish') return { key: 'MARKETS_SIGNAL_SMART_SELLERS', col: 'var(--red)' };
@@ -87,7 +89,7 @@ export default function MarketsTerminal() {
       if (sort === 'name')   cmp = a.localeCompare(b);
       if (sort === 'grade') {
         /* NO DATA SORTS LAST IN BOTH DIRECTIONS (S5). A coin with no price is graded F (label 'No data'), so reversed it came FIRST among the F's, ahead of coins that were actually graded. Unknown is decided before the direction is applied, like volume and change above. */
-        const unknownA = !da?.price, unknownB = !db?.price;
+        const unknownA = !computeCoinHealth(da).hasData, unknownB = !computeCoinHealth(db).hasData;
         if (unknownA || unknownB) return unknownA === unknownB ? 0 : unknownA ? 1 : -1;
         const ga = computeCoinHealth(da).grade;
         const gb = computeCoinHealth(db).grade;
@@ -310,7 +312,7 @@ export default function MarketsTerminal() {
             >
               {/* Grade */}
               {/* A COIN WITH NO PRICE HAS NO GRADE: the chip is left out instead of drawing the worst letter, F, for "not measured" (failure-text audit A2). */}
-              {d?.price ? (
+              {health.hasData ? (
                 <div {...healthGradeA11y(health.grade, health.labelKey, t)} style={{
                   width: 22, height: 22, borderRadius: 0,
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
