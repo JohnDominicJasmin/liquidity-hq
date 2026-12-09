@@ -20,20 +20,25 @@ interface SpikeAlertArgs {
 
 interface WelcomeEmailArgs {
   to: string;
+  /** The account's language (Settings); anything else is English. */
+  locale?: EmailLocale;
 }
 
 interface BanEmailArgs {
   to: string;
   reason?: string | null;
+  locale?: EmailLocale;
 }
 
 interface TrialEndingArgs {
   to: string;
   daysLeft: number;
+  locale?: EmailLocale;
 }
 
 import { reportHealth, healthError } from '@/lib/apiHealth';
 import { SUPPORT_EMAIL } from './supportContact.ts';
+import { WELCOME, TRIAL, BAN, emailDir, emailLocale, type EmailLocale } from './emailCopy.ts';
 
 /* Every sender in this file ends in `return res.ok` inside a try/catch that
    returns false - so a bounced welcome email, an expired Brevo key or a
@@ -303,18 +308,15 @@ export async function sendWelcomeEmail(args: WelcomeEmailArgs): Promise<boolean>
   if (!apiKey || !from) return false;
 
   const arenaUrl = appUrl('/arena');
-  const subject = `Welcome to ${APP_NAME}`;
+  const loc = emailLocale(args.locale);
+  const copy = WELCOME[loc];
+  const subject = copy.subject.replace('{app}', APP_NAME);
   const html = `
-    <div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5;color:#111;max-width:520px">
-      <h2 style="margin:0 0 12px;font-size:18px">Welcome to ${APP_NAME}</h2>
-      <p style="margin:0 0 12px">
-        Your account is ready. You've got <b>14 days of Pro</b>: every Pro signal, timeframe and tool.
-        The daily AI limits during the trial are the same as on the Free plan.
-      </p>
-      <p style="margin:0 0 12px">Jump in: <a href="${arenaUrl}">${arenaUrl}</a></p>
-      <p style="margin:16px 0 0;color:#666;font-size:13px">
-        Questions or feedback - just reply to this email.
-      </p>
+    <div dir="${emailDir(loc)}" style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5;color:#111;max-width:520px">
+      <h2 style="margin:0 0 12px;font-size:18px">${copy.title.replace('{app}', APP_NAME)}</h2>
+      <p style="margin:0 0 12px">${copy.ready}</p>
+      <p style="margin:0 0 12px">${copy.jumpIn} <a href="${arenaUrl}">${arenaUrl}</a></p>
+      <p style="margin:16px 0 0;color:#666;font-size:13px">${copy.reply}</p>
     </div>`;
 
   try {
@@ -356,39 +358,23 @@ export async function sendTrialEndingEmail(args: TrialEndingArgs): Promise<boole
   if (!apiKey || !from) return false;
 
   const upgradeUrl = appUrl('/upgrade');
-  const when = args.daysLeft <= 1 ? 'tomorrow' : `in ${args.daysLeft} days`;
-  const subject = `Your ${APP_NAME} Pro trial ends ${when}`;
+  const loc = emailLocale(args.locale);
+  const copy = TRIAL[loc];
+  const when = args.daysLeft <= 1 ? copy.tomorrow : copy.inDays(args.daysLeft);
+  const subject = copy.subject(APP_NAME, when);
 
-  /* Payments are live, so the email always carries the way to keep Pro (the "Pro is not on sale yet" branch was dead text: bounty PM-B40). */
-  const cta = `<p style="margin:0 0 12px">Keep Pro: <a href="${upgradeUrl}">${upgradeUrl}</a></p>`;
+  /* Payments are live, so the email always carries the way to keep Pro (the "Pro is not on sale yet" branch was dead text: bounty PM-B40). The list is in lib/emailCopy.ts, kept in step with what is actually gated (and without Backtesting, whose page is blocked: 142be). */
+  const cta = `<p style="margin:0 0 12px">${copy.keepPro} <a href="${upgradeUrl}">${upgradeUrl}</a></p>`;
   const html = `
-    <div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5;color:#111;max-width:520px">
-      <h2 style="margin:0 0 12px;font-size:18px">Your Pro trial ends ${when}</h2>
-      <p style="margin:0 0 12px">
-        Your account stays open and free after that - but these go back to locked:
-      </p>
-      <!-- Keep this list in step with what is actually gated. Audited against
-           every LockedFeatureCard call site and lib/limits.ts GATED_TFS: the
-           Confluence Score, on-chain scores, macro context and Dry Powder were
-           all Pro-gated but missing here, so the email undersold the loss by
-           four features - including the Confluence Score, which the FAQ leads
-           on as a headline Pro feature. -->
-      <ul style="margin:0 0 12px;padding-left:20px">
-        <li>The 11 AI analysis tools</li>
-        <li>The Confluence Score</li>
-        <li>Fast timeframes (1 minute, 5 minute, 15 minute)</li>
-        <li>Backtesting</li>
-        <li>On-chain scores, macro context, and Dry Powder</li>
-        <li>Telegram and push alerts</li>
-        <li>Price alerts</li>
+    <div dir="${emailDir(loc)}" style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5;color:#111;max-width:520px">
+      <h2 style="margin:0 0 12px;font-size:18px">${copy.title(when)}</h2>
+      <p style="margin:0 0 12px">${copy.intro}</p>
+      <ul style="margin:0 0 12px;padding-${loc === 'ar' ? 'right' : 'left'}:20px">
+        ${copy.items.map(item => `<li>${item}</li>`).join('\n        ')}
       </ul>
-      <p style="margin:0 0 12px">
-        Your daily Quick and Deep reads, chat and briefings do not change: the trial already uses the same limits as the Free plan.
-      </p>
+      <p style="margin:0 0 12px">${copy.limits}</p>
       ${cta}
-      <p style="margin:16px 0 0;color:#666;font-size:13px">
-        Not for you? No action needed - nothing will be charged.
-      </p>
+      <p style="margin:16px 0 0;color:#666;font-size:13px">${copy.noAction}</p>
     </div>`;
 
   try {
@@ -422,7 +408,9 @@ export async function sendBanEmail(args: BanEmailArgs): Promise<boolean> {
   const from = process.env.BREVO_SENDER_EMAIL;
   if (!apiKey || !from) return false;
 
-  const subject = `Your ${APP_NAME} account has been suspended`;
+  const loc = emailLocale(args.locale);
+  const copy = BAN[loc];
+  const subject = copy.subject(APP_NAME);
   // Both are interpolated into an HTML body. The reason is free text an admin
   // types into /ops, and the address comes from the account record - neither is
   // markup, so neither should be able to act as markup in the recipient's mail
@@ -433,14 +421,11 @@ export async function sendBanEmail(args: BanEmailArgs): Promise<boolean> {
   const reason = args.reason?.trim() ? esc(args.reason.trim()) : '';
   const to = esc(args.to);
   const html = `
-    <div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5;color:#111;max-width:520px">
-      <h2 style="margin:0 0 12px;font-size:18px">Account suspended</h2>
-      <p style="margin:0 0 12px">
-        Your ${APP_NAME} account (<b>${to}</b>) has been suspended and can no
-        longer sign in.
-      </p>
-      ${reason ? `<p style="margin:0 0 12px"><b>Reason:</b> ${reason}</p>` : ''}
-      <p style="margin:0 0 12px">If you believe this is a mistake, reply to this email.</p>
+    <div dir="${emailDir(loc)}" style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5;color:#111;max-width:520px">
+      <h2 style="margin:0 0 12px;font-size:18px">${copy.title}</h2>
+      <p style="margin:0 0 12px">${copy.body(APP_NAME, to)}</p>
+      ${reason ? `<p style="margin:0 0 12px"><b>${copy.reason}</b> ${reason}</p>` : ''}
+      <p style="margin:0 0 12px">${copy.mistake}</p>
     </div>`;
 
   try {
