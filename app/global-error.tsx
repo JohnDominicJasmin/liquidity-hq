@@ -1,6 +1,18 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import localFont from 'next/font/local';
+import './globals.css';
+import BrandMark from '@/components/BrandMark';
+
+/* THE APP'S OWN FONT AND LOOK (page 3 review, #3021): this screen used to be a bare document in Figtree-or-system with no logo and a hand-styled button, so it
+   looked like another site. It now loads the same stylesheet, the same body face as the app (IBM Plex Sans, the terminal design's face), the brand mark and the app's
+   primary button class. The theme is still chosen here before first paint, as global-not-found.tsx does. */
+const plexSans = localFont({
+  src: [{ path: './fonts/plex-sans-latin-var.woff2', weight: '400 700', style: 'normal' }],
+  variable: '--font-sans-terminal',
+  display: 'swap',
+});
 
 /* This screen renders when the root layout has already failed, so there is no label provider: four lines, in the visitor's stored language (#1185). English when nothing is stored. */
 const COPY: Record<string, { title: string; body: string; again: string; home: string; dir?: 'rtl' }> = {
@@ -22,48 +34,29 @@ export default function GlobalError({
     try { const l = localStorage.getItem('lhq_lang_v1'); if (l && Object.hasOwn(COPY, l)) setLang(l); } catch { /* storage blocked: English */ }
   }, []);
   const c = COPY[lang];
-  // This screen has its own document, so it chooses the theme itself, the way the app does before first paint: the saved choice, else the device's.
-  const [light, setLight] = useState(false);
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem('theme');
-      setLight(saved === 'light' || (saved !== 'dark' && window.matchMedia('(prefers-color-scheme: light)').matches));
-    } catch { /* storage blocked: dark */ }
-  }, []);
-  const ink = light ? { ground: '#f7f6f3', text: '#111827', quiet: '#4b5563' } : { ground: '#0d0d0d', text: '#e5e7eb', quiet: '#9ca3af' };
-
   useEffect(() => {
     /* Imported only when an error actually reaches this screen: a static import put the whole SDK in every page's first-load JavaScript (#2505, QA early-load fail). */
     import('@sentry/nextjs').then(S => S.captureException(error)).catch(() => { /* monitoring unavailable */ });
   }, [error]);
 
   return (
-    <html lang={lang} dir={c.dir}>
-      <body style={{ margin: 0, background: ink.ground, color: ink.text, fontFamily: 'Figtree, system-ui, sans-serif', display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh' }}>
-        <div style={{ textAlign: 'center', padding: '2rem' }}>
-          <h2 style={{ fontSize: 'var(--fs-section)', marginBottom: '0.5rem' }}>{c.title}</h2>
-          <p style={{ color: ink.quiet, marginBottom: '1.5rem' }}>{c.body}</p>
-          {/* #fff STAYS HERE, and it is the one exemption from #775.
-              This screen renders when the root layout has already failed, so
-              no stylesheet is guaranteed. If the tokens are missing,
-              `var(--accent-solid)` resolves to nothing and the button falls
-              back to transparent - on this file's own #0d0d0d body, where
-              white text is the readable answer and var(--on-accent) would
-              resolve to nothing at all, leaving the inherited colour.
-              Everywhere else the token is strictly better; here the fallback
-              behaviour is the whole point, which is also why eslint.config.mjs
-              already allow-lists this file. Exempted by name in
-              __tests__/onAccent.test.mts rather than silently skipped. */}
-          {/* A real reload (142bh): `reset` only redrew what had just failed, so the words had to ask the visitor to reload. */}
-          <button
-            onClick={() => window.location.reload()}
-            style={{ padding: '0.5rem 1.5rem', background: 'var(--accent-solid, #1d4ed8)', color: '#fff', border: 'none', borderRadius: '0.5rem', cursor: 'pointer', fontSize: 'var(--fs-card-title)' }}
-          >
+    <html lang={lang} dir={c.dir} data-theme="dark" data-design="terminal" className={plexSans.variable} suppressHydrationWarning>
+      <head>
+        {/* Keep identical to theme-init in components/RootDocument.tsx and app/global-not-found.tsx. */}
+        <script id="theme-init" dangerouslySetInnerHTML={{ __html: `(function(){try{var t=localStorage.getItem('theme');if(t!=='light'&&t!=='dark'){t=window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';}document.documentElement.setAttribute('data-theme',t);}catch(e){}})();` }} />
+      </head>
+      <body style={{ margin: 0, background: 'var(--bg0)', color: 'var(--txt)', display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100dvh' }}>
+        <div style={{ textAlign: 'center', padding: '2rem', maxWidth: 420 }}>
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 20 }}><BrandMark size={48} /></div>
+          <h1 style={{ fontSize: 'var(--fs-section)', fontWeight: 700, margin: '0 0 8px' }}>{c.title}</h1>
+          <p style={{ color: 'var(--txt2)', margin: '0 0 24px', lineHeight: 1.5 }}>{c.body}</p>
+          {/* A real reload (142bh): `reset` only redrew what had just failed. The app's primary button class (.login-email-btn), full width up to 280px. */}
+          <button type="button" className="login-email-btn" onClick={() => window.location.reload()} style={{ width: '100%', maxWidth: 280, margin: '0 auto', minHeight: 48 }}>
             {c.again}
           </button>
           {/* A plain link on purpose: a full load starts the app afresh, which the router that just failed cannot promise. */}
           {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-          <a href="/" style={{ display: 'block', marginTop: '0.75rem', padding: '0.75rem 0', color: ink.quiet, textDecoration: 'underline' }}>{c.home}</a>
+          <a href="/" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, marginTop: 8, color: 'var(--txt2)', textDecoration: 'underline' }}>{c.home}</a>
         </div>
       </body>
     </html>
