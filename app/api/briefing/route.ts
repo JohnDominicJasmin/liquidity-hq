@@ -1,3 +1,4 @@
+import { answerWasCutOff } from '@/lib/xaiAnswer';
 import { NextRequest, NextResponse } from 'next/server';
 import { xaiFetch } from '@/lib/xai';
 import { recordAiCall } from '@/lib/aiCallLog';
@@ -137,6 +138,12 @@ export async function POST(req: NextRequest) {
     const data = await res.json();
     billed = true;   // 2xx: the tokens are billed from here
     await recordAiCall({ userId, callType: 'briefing', model: data.model ?? 'grok-4.3', usage: data.usage });
+    /* A BRIEFING STOPPED AT THE OUTPUT LIMIT IS NOT SHOWN AS A FINISHED ONE (#1651 AI read hunt): the use goes back and the page says so. */
+    if (answerWasCutOff(data)) {
+      console.error('[briefing] CUT_SHORT');
+      await refundUsageColumn(userId, 'briefing_count', reservedOn);
+      return NextResponse.json({ error: 'The briefing was cut short.', code: 'CUT_SHORT' }, { status: 502 });
+    }
     const briefing = (data.choices?.[0]?.message?.content ?? '').trim();
     /* AN EMPTY REPLY IS A FAILED ANSWER, not a blank card: the quota is handed back as the Arena does. */
     if (!briefing) {
