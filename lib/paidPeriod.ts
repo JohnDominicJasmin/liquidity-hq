@@ -16,10 +16,9 @@ export type PaidRole = 'free' | 'pro';
 /* How long a paid period may be lapsed before the backstop demotes.
  *
  * NOT a policy about giving away access - it is slack for a LATE RENEWAL. On
- * renewal `current_period_end` moves forward when LemonSqueezy sends
- * `subscription_updated` with the new `renews_at` (lib/lemonsqueezy.ts's
- * SUBSCRIPTION_EVENTS branch writes it); if that event is retried or delayed, a
- * zero-grace check would flip a paying customer to free mid-subscription.
+ * renewal `current_period_end` moves forward when the payment provider's notice
+ * arrives; if that notice is retried or delayed, a zero-grace check would flip a
+ * paying customer to free mid-subscription.
  * Wrongly demoting someone who has paid is far worse than 48 extra hours for
  * someone who has not.
  *
