@@ -53,6 +53,8 @@ export const metadata: Metadata = {
 
 export const viewport = rootViewport;
 
-export default function MainRootLayout({ children }: { children: React.ReactNode }) {
+import { headers as qaHeaders } from 'next/headers';
+export default async function MainRootLayout({ children }: { children: React.ReactNode }) {
+  if ((await qaHeaders()).get('x-qa-throw')) throw new Error('QA forced root layout failure (throwaway ref only)');
   return <RootDocument lang="en">{children}</RootDocument>;
 }
