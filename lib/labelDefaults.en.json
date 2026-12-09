@@ -1803,6 +1803,7 @@
   "ALERTS_TEST_BLOCKED": "Telegram says the bot is blocked. Unblock it in Telegram, then send the test again.",
   "ALERTS_TEST_NOT_SENT": "The test message didn't send. Try again.",
   "SIGN_IN_AGAIN_LINK": "Sign in",
+  "ACCOUNT_SIGN_IN_AGAIN_TO_CONTINUE": "Sign in again to continue",
   "ALERTS_ERR_LIMIT": "You can have up to {max} active price alerts. Delete one to add another.",
   "ALERTS_ERR_NOTE_TOO_LONG": "The note is too long.",
   "ALERTS_ERR_INVALID": "Check the price and the direction.",

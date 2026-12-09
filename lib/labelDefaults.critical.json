@@ -490,6 +490,7 @@
   "STRATEGY_BLURB_BOLL": "Volatility bands",
   "FUNDING_NEUTRAL_LABEL": "Balanced",
   "FUNDING_CLEAR_SEARCH_ARIA": "Clear search",
+  "ACCOUNT_SIGN_IN_AGAIN_TO_CONTINUE": "Sign in again to continue",
   "ALERTS_AGO_JUST_NOW": "just now",
   "ALERTS_AGO_MINUTES": "{n}m ago",
   "ALERTS_AGO_HOURS": "{n}h ago",
