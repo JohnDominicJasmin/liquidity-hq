@@ -44,6 +44,7 @@
   "NAV_VIEW_USAGE": "LiquidityAI - view usage",
   "LOGIN_CAPTCHA_STUCK": "The security check did not load. Check your connection or ad blocker, then try again.",
   "CHAT_TIMEOUT": "The AI took too long to answer and was stopped. Please try again.",
+  "CHAT_COIN_DIFFERS": "This chat is about {chat}; the chart shows {chart}.",
   "STRAT_OV_SWING_HIGH": "Swing high",
   "STRAT_OV_SWING_LOW": "Swing low",
   "STRAT_OV_SWEPT_HIGH": "Swept high",

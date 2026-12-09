@@ -117,6 +117,7 @@
   "MARKET_READ_UNAVAILABLE": "Market read unavailable",
   "MARKET_READ_UNAVAILABLE_SUB": "Fear & Greed or funding data did not load, so no read is given. It tries again on its own.",
   "CHAT_TIMEOUT": "The AI took too long to answer and was stopped. Please try again.",
+  "CHAT_COIN_DIFFERS": "This chat is about {chat}; the chart shows {chart}.",
   "STRAT_UNAVAILABLE": "Read unavailable.",
   "STRAT_UNAVAILABLE_DETAIL": "Price data did not load.",
   "STRAT_LOADING": "Reading closed candles…",
