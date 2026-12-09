@@ -345,7 +345,7 @@ export default function CorrelationTerminal() {
               </div>
             </div>
             </div>
-            <div className="corr-scroll-hint">{t('CORRELATION_SCROLL_HINT')}</div>
+            <div className="corr-scroll-hint">{t('CORRELATION_SCROLL_HINT2')}</div>
             <div className="corr-legend">
               <span style={{ color: 'var(--green-2)' }}>{t('CORRELATION_LEGEND_GREEN_LABEL')}</span> = {t('CORRELATION_LEGEND_GREEN_DESC')} &nbsp;·&nbsp;
               <span style={{ color: 'var(--red)' }}>{t('CORRELATION_LEGEND_RED_LABEL')}</span> = {t('CORRELATION_LEGEND_RED_DESC')} &nbsp;·&nbsp;
