@@ -504,6 +504,7 @@
   "API_ERR_STALE": "This page is out of date. Reload and try again.",
   "API_ERR_EMPTY_ANSWER": "The AI sent no answer. Your use was given back. Try again in a moment.",
   "API_ERR_CUT_SHORT": "This answer was cut short, so it isn't shown. Your use was given back. Try again in a moment.",
+  "CHAT_ANSWER_CUT_SHORT": "This answer was cut short. Ask a follow-up to continue.",
   "LOGIN_BAN_REASON": "{message} Reason: {reason}",
   "ALERTS_ERR_SIGN_IN": "Sign in again to continue.",
   "ALERTS_AGO_JUST_NOW": "just now",
