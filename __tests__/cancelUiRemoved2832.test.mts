@@ -12,7 +12,7 @@ import { appPath } from './_appPath.mts';
 const read = (rel: string) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').split(/\r?\n/).join('\n');
 const page = read(appPath('app/settings/page.tsx'));
 const from = page.indexOf('{subView && subView.kind !== ');
-const panel = page.slice(from, page.indexOf("t('SETTINGS_SECTION_WATCHLIST')", from));
+const panel = page.slice(from, page.indexOf("t('SETTINGS_SECTION_WATCHLIST2')", from));
 
 test('R1. the old cancel stays gone; the Whop cancel is offered only to a Whop row that can cancel or resume here', () => {
   const component = read('components/SubscriptionCancel.tsx');
