@@ -1,5 +1,5 @@
 -- NOT YET APPLIED TO ANY DATABASE. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
--- Bounty PM-B29, B30, B32 (#1185): the Alerts descriptions are plain sentences (no middle dots, arrows or jargon, the cooldown said as 'at most once every N hours'); success lines do not shout; the forecast and advice lines describe what the data shows (OI 'big move building', 'vol spike imminent', 'sell pressure incoming', 'ensure your stop loss is tight', 'skip this trade', 'good setup'). New keys (suffix 2); the old ones stay defined and unused. Text only.
+-- Bounty PM-B29, B30, B32 (#1185): the Alerts descriptions are plain sentences (no middle dots, arrows or jargon, the cooldown said as 'at most once every N hours'); success lines do not shout; the forecast and advice lines describe what the data shows (OI 'big move building', 'vol spike imminent', 'sell pressure incoming', 'ensure your stop loss is tight', 'skip this trade', 'good setup'). B31: the manual check retries itself once, so its timeout text no longer asks the customer to wait and retry. New keys (suffix 2); the old ones stay defined and unused. Text only.
 
 -- ===================== PROD =====================
 insert into lhq_labels (key, locale, value) values
@@ -112,7 +112,12 @@ insert into lhq_labels (key, locale, value) values
 ('CALC_RR_POSITIVE_EV_BANNER2','en','Positive expected value with {rr}R'),
 ('CALC_RR_POSITIVE_EV_BANNER2','ko','{rr}R에서 기대값이 양수입니다'),
 ('CALC_RR_POSITIVE_EV_BANNER2','ru','Положительное математическое ожидание при {rr}R'),
-('CALC_RR_POSITIVE_EV_BANNER2','zh','{rr}R 时期望值为正')
+('CALC_RR_POSITIVE_EV_BANNER2','zh','{rr}R 时期望值为正'),
+('ALERTS_CHECK_TIMEOUT_FALLBACK2','ar','لم يكتمل الفحص حتى بعد إعادة المحاولة. اضغط على الفحص مرة أخرى بعد قليل.'),
+('ALERTS_CHECK_TIMEOUT_FALLBACK2','en','The check did not finish, even after trying again. Press Check again in a moment.'),
+('ALERTS_CHECK_TIMEOUT_FALLBACK2','ko','다시 시도했지만 확인이 끝나지 않았습니다. 잠시 후 확인을 다시 누르세요.'),
+('ALERTS_CHECK_TIMEOUT_FALLBACK2','ru','Проверка не завершилась даже после повторной попытки. Нажмите «Проверить» ещё раз чуть позже.'),
+('ALERTS_CHECK_TIMEOUT_FALLBACK2','zh','重试后检查仍未完成。请稍后再点一次检查。')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
 
 -- ===================== DEV =====================
@@ -226,5 +231,10 @@ insert into lhq_dev_labels (key, locale, value) values
 ('CALC_RR_POSITIVE_EV_BANNER2','en','Positive expected value with {rr}R'),
 ('CALC_RR_POSITIVE_EV_BANNER2','ko','{rr}R에서 기대값이 양수입니다'),
 ('CALC_RR_POSITIVE_EV_BANNER2','ru','Положительное математическое ожидание при {rr}R'),
-('CALC_RR_POSITIVE_EV_BANNER2','zh','{rr}R 时期望值为正')
+('CALC_RR_POSITIVE_EV_BANNER2','zh','{rr}R 时期望值为正'),
+('ALERTS_CHECK_TIMEOUT_FALLBACK2','ar','لم يكتمل الفحص حتى بعد إعادة المحاولة. اضغط على الفحص مرة أخرى بعد قليل.'),
+('ALERTS_CHECK_TIMEOUT_FALLBACK2','en','The check did not finish, even after trying again. Press Check again in a moment.'),
+('ALERTS_CHECK_TIMEOUT_FALLBACK2','ko','다시 시도했지만 확인이 끝나지 않았습니다. 잠시 후 확인을 다시 누르세요.'),
+('ALERTS_CHECK_TIMEOUT_FALLBACK2','ru','Проверка не завершилась даже после повторной попытки. Нажмите «Проверить» ещё раз чуть позже.'),
+('ALERTS_CHECK_TIMEOUT_FALLBACK2','zh','重试后检查仍未完成。请稍后再点一次检查。')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();

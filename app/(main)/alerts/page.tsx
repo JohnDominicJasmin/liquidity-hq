@@ -583,32 +583,38 @@ export default function AlertsPage() {
   // cron's dedup state would be worse than the dead button).
   const checkNow = async () => {
     setCheckState('checking'); setCheckResult(null); setCheckErr('');
-    try {
-      const token = await getAuthToken();
-      const res = await fetch('/api/alerts/preview', {
-        method: 'POST',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-        signal: deadlineSignal(30_000),
-      });
-      if (!res.ok) {
-        const d = await res.json().catch(() => ({}));
-        // Pro gate, not a failure. Without this the button reports the server's
-        // error code as if the request had broken - and fixing the route's
-        // label alone would have made that read "PRO_REQUIRED", which is worse
-        // than the "Pro required" it replaced. Same locked-state handling as
-        // DryPowder, HypothesisTracker and TradeJournal.
-        if (res.status === 403 && d.error === 'PRO_REQUIRED') {
-          setCheckState('idle');
-          setUpgradeGate(t('ALERTS_UPGRADE_GATE_FEATURE_LABEL'));
-          return;
+    /* THE CHECK TRIES AGAIN BY ITSELF (bounty PM-B31): a request that timed out or hit a server error is sent once more before anything is said, so the customer is not asked to wait and retry. */
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const token = await getAuthToken();
+        const res = await fetch('/api/alerts/preview', {
+          method: 'POST',
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          signal: deadlineSignal(30_000),
+        });
+        if (!res.ok) {
+          const d = await res.json().catch(() => ({}));
+          // Pro gate, not a failure. Without this the button reports the server's
+          // error code as if the request had broken - and fixing the route's
+          // label alone would have made that read "PRO_REQUIRED", which is worse
+          // than the "Pro required" it replaced. Same locked-state handling as
+          // DryPowder, HypothesisTracker and TradeJournal.
+          if (res.status === 403 && d.error === 'PRO_REQUIRED') {
+            setCheckState('idle');
+            setUpgradeGate(t('ALERTS_UPGRADE_GATE_FEATURE_LABEL'));
+            return;
+          }
+          if (res.status >= 500 && attempt === 0) continue;   // a server error: once more before saying so
+          throw new Error(d.error ?? t('ALERTS_SERVER_ERROR', { status: res.status }));
         }
-        throw new Error(d.error ?? t('ALERTS_SERVER_ERROR', { status: res.status }));
+        setCheckResult(await res.json());
+        setCheckState('done');
+        return;
+      } catch (e) {
+        if (attempt === 0) continue;   // a timeout or a dropped connection: once more before saying so
+        setCheckErr(e instanceof Error ? e.message : t('ALERTS_CHECK_REQUEST_FAILED'));
+        setCheckState('err');
       }
-      setCheckResult(await res.json());
-      setCheckState('done');
-    } catch (e) {
-      setCheckErr(e instanceof Error ? e.message : t('ALERTS_CHECK_REQUEST_FAILED'));
-      setCheckState('err');
     }
   };
 
@@ -1041,7 +1047,7 @@ export default function AlertsPage() {
           )}
           {checkState === 'err' && (
             <div style={{ marginTop: 8, fontSize: 'var(--fs-caption)', color: 'var(--red)' }}>
-              {checkErr || t('ALERTS_CHECK_TIMEOUT_FALLBACK')}
+              {checkErr || t('ALERTS_CHECK_TIMEOUT_FALLBACK2')}
             </div>
           )}
         </div>

@@ -1428,6 +1428,7 @@
   "HOURS_SEG_LONDON": "LONDON",
   "ALERTS_PRICE_ALERT_FOOTER": "Fires once when price crosses your target, then deactivates automatically.",
   "ALERTS_CHECK_TIMEOUT_FALLBACK": "Request timed out. Try again in 30s.",
+  "ALERTS_CHECK_TIMEOUT_FALLBACK2": "The check did not finish, even after trying again. Press Check again in a moment.",
   "HOURS_SUBTITLE": "Live local clock + session window detector",
   "HOURS_SESSION_MAP_SUBTITLE": "Your local time · typical weekday",
   "HOURS_SEG_PRE_NY": "PRE-NY",
