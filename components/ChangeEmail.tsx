@@ -17,6 +17,9 @@ export default function ChangeEmail() {
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const inputId = useId();   // hooks stay above the early return below (rules-of-hooks)
+  const helpId = useId();
+
   const providers = (user?.app_metadata as { providers?: string[]; provider?: string } | undefined);
   const usesEmail = providers?.providers ? providers.providers.includes('email') : providers?.provider === 'email';
   if (!user?.email || !usesEmail) return null;
@@ -40,8 +43,6 @@ export default function ChangeEmail() {
     setBusy(false);
   };
 
-  const inputId = useId();
-  const helpId = useId();
   return (
     <div className="st-field" data-testid="change-email">
       <label className="st-field-label" htmlFor={inputId}>{t('ACCOUNT_EMAIL_CHANGE_LABEL')}</label>
