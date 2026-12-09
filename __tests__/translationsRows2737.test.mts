@@ -297,7 +297,7 @@ test('H8. additive only: the statements are the two inserts with do update; the 
   assert.deepEqual(verbs("-- delete from lhq_labels;\ninsert into lhq_labels (key, locale, value) values ('K','ko','x');"), ['insert into lhq_labels'], 'a verb inside a comment is not a statement');
 });
 
-test('H9. the en rows are the 8 new keys and equal the shipped defaults; what is overwritten in the earlier migrations is only English, apart from three named ko rows', () => {
+test('H9. the en rows are the 8 new keys and equal the shipped defaults; what is overwritten in the earlier migrations is only English, apart from five named ko rows', () => {
   for (const r of prod.filter((x) => x.locale === 'en')) assert.equal(r.value, DEF[r.key], `${r.key}: the en row differs from labelDefaults.en.json (a stored en row would override the shipped default)`);
   assert.equal(prod.filter((r) => r.locale === 'en').length, 8);
   const overwritten = prod.filter((r) => NON_ENGLISH.includes(r.locale) && prior.has(`${r.key}|${r.locale}`));
@@ -305,9 +305,12 @@ test('H9. the en rows are the 8 new keys and equal the shipped defaults; what is
   assert.deepEqual(notEnglish, [
     'BACKTEST_SMC_SECTION_FAIR_VALUE_GAPS/ko: "Fair Value Gap" -> "공정가치 갭(FVG)"',
     'BACKTEST_SMC_SECTION_ORDER_BLOCKS/ko: "Order Block" -> "오더 블록"',
+    /* RE-ANCHORED for #3077: two more Korean rows are replaced, both English words the migration localises (the hours-bar session names). */
+    'HOURS_SEG_ASIA/ko: "ASIA" -> "아시아"',
+    'HOURS_SEG_LONDON/ko: "LONDON" -> "런던"',
     'UPGRADE_GATE_BULLET_2/ko: "Absorption Detector, Order Flow, Confluence Score" -> "흡수 감지기, 오더 플로우, 컨플루언스 점수"',
-  ], 'a row that held a real earlier translation is replaced: the three are English terms of art that the migration localises (Dev chose it; PM may want to look)');
-  assert.equal(overwritten.length, 31, '28 rows whose earlier value was the English text + the three above');
+  ], 'a row that held a real earlier translation is replaced: the five are English terms of art that the migration localises (Dev chose it; PM may want to look)');
+  assert.equal(overwritten.length, 31, '26 rows whose earlier value was the English text + the five above');
   assert.ok(overwritten.every((r) => prior.get(`${r.key}|${r.locale}`) !== r.value), 'no row is a no-op rewrite of the same text');
 });
 
