@@ -7,6 +7,7 @@ import { verifyWhopWebhook } from '@/lib/whop';
 import { readWhopPayment } from '@/lib/whopEntitlement';
 import { applyWhopDelivery, applyWhopMembershipEvent, isSettingsRefusal, recordRetry, replayNeedsReprocess, noteWhopFailedPayment } from '@/lib/whopGrant';
 import { sendPaymentFailedEmail, sendProWaitingEmail } from '@/lib/email';
+import { emailLocaleForUser } from '@/lib/emailCopy';
 import { readCappedText, MAX_API_BODY_BYTES } from '@/lib/requestBody';
 
 /* Whop webhook (#1567). Phase 1 was a recording shell; Phase 3 (below the record) turns a verified, PAID payment for one of OUR plans
@@ -169,7 +170,7 @@ async function tellFailedPayment(sb: ReturnType<typeof getSupabaseAdmin>, event:
     if (r.kind !== 'recorded' || !r.tell) return;
     const { data } = await sb.auth.admin.getUserById(r.accountId);
     const to = data?.user?.email;
-    if (to && !(await sendPaymentFailedEmail({ to }))) console.warn('[whop/webhook] failed-payment email was not sent');
+    if (to && !(await sendPaymentFailedEmail({ to, locale: await emailLocaleForUser(r.accountId) }))) console.warn('[whop/webhook] failed-payment email was not sent');
   } catch (e) {
     apiError('whop/webhook', e);
   }
