@@ -2794,6 +2794,8 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
     emaRibbonIds.current = EMA_PERIODS.map(() => null);
     emaBarsRef.current = [];
     setSrLevels([]);
+    /* The structure-break markers are the old coin's (race hunt #1263 E): cleared with the other overlays, so a new load that fails leaves an empty chart, not the old coin's markers. */
+    setPaSignals([]);
     setActiveTool(null);
 
     // klinecharts' setSymbol AND setPeriod each call resetData() -> getBars().
