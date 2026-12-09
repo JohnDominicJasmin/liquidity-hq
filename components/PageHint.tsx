@@ -57,7 +57,7 @@ export default function PageHint({ pageKey, title, body }: Props) {
         onClick={reopen}
         style={{
           display: 'inline-flex', alignItems: 'center', gap: 6,
-          background: 'var(--accent-bg)', border: '0.5px solid var(--accent-bdr)',
+          background: 'var(--accent-bg)',
           borderRadius: 8, padding: '4px 10px', marginBottom: 14, cursor: 'pointer',
           color: 'var(--accent)', fontSize: 'var(--fs-caption)', fontWeight: 700,
           minHeight: 24,
@@ -83,7 +83,6 @@ export default function PageHint({ pageKey, title, body }: Props) {
       alignItems: 'flex-start',
       gap: 10,
       background: 'var(--accent-bg)',
-      border: '0.5px solid var(--accent-bdr)',
       borderRadius: 10,
       padding: '10px 12px',
       marginBottom: 14,
@@ -140,7 +139,7 @@ export function PageHintLink({ pageKey, onClick, open }: { pageKey: string; onCl
 export function PageHintBox({ title, body, onClose }: { title: string; body: string; onClose: () => void }) {
   const { t } = useLabels();
   return (
-    <div role="note" style={{ display: 'flex', alignItems: 'flex-start', gap: 10, background: 'var(--accent-bg)', border: '0.5px solid var(--accent-bdr)', borderRadius: 10, padding: '10px 12px', marginBottom: 10 }}>
+    <div role="note" style={{ display: 'flex', alignItems: 'flex-start', gap: 10, background: 'var(--accent-bg)', borderRadius: 10, padding: '10px 12px', marginBottom: 10 }}>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--accent)', marginBottom: 3 }}>{title}</div>
         <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', lineHeight: 1.55 }}>{body}</div>
