@@ -1943,6 +1943,7 @@
   "REPORT_PROBLEM_TOPIC_ACCESSIBILITY": "Accessibility",
   "REPORT_PROBLEM_TOPIC_STATUS": "Status",
   "REPORT_PROBLEM_REPLY_TO": "We will reply to {email}.",
+  "ACCOUNT_SIGN_IN_AGAIN_TO_CONTINUE": "Sign in again to continue",
   "ALERTS_ERR_LIMIT": "You can have up to {max} active price alerts. Delete one to add another.",
   "ALERTS_REMOVE_OLDEST_AND_ADD": "Remove the oldest alert ({alert}) and add this one",
   "ALERTS_REPLACE_OLDEST_BUTTON": "Replace oldest alert",
