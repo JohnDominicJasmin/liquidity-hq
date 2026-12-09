@@ -2,6 +2,8 @@
 import { useState } from 'react';
 import { useLabels } from '@/lib/labels';
 import type { LabelKey } from '@/lib/labelKeys';
+import AnswerLinks from '@/components/AnswerLinks';
+import { FAQ_ANSWER_LINKS } from '@/lib/answerLinks';
 
 interface FaqItem { id: string; qKey: LabelKey; aKey: LabelKey }
 interface FaqCategory { titleKey: LabelKey; items: FaqItem[] }
@@ -109,12 +111,15 @@ export default function FaqPage() {
                     </span>
                   </button>
                   {open && (
-                    <p style={{
-                      margin: 0, padding: '0 20px 18px', fontSize: 'var(--fs-label)',
-                      color: 'var(--txt2)', lineHeight: 1.75,
-                    }}>
-                      {t(item.aKey)}
-                    </p>
+                    <>
+                      <p style={{
+                        margin: 0, padding: '0 20px 18px', fontSize: 'var(--fs-label)',
+                        color: 'var(--txt2)', lineHeight: 1.75,
+                      }}>
+                        {t(item.aKey)}
+                      </p>
+                      <AnswerLinks links={FAQ_ANSWER_LINKS[item.id]} />
+                    </>
                   )}
                 </div>
               );
