@@ -505,7 +505,7 @@ function Inner() {
     const before = rules;
     const next = rules.filter(r => r.id !== id);
     setRules(next);
-    undo.start(() => persistRules(next), () => setRules(before));
+    undo.start(() => persistRules(next), () => setRules(before), 'rule');
   };
 
   const toggleRule = (id: string) =>
@@ -677,7 +677,7 @@ function Inner() {
     const before = theses;
     const updated = theses.filter(th => th.id !== id);
     setTheses(updated);
-    undo.start(() => saveTheses(user?.id, updated), () => setTheses(before));
+    undo.start(() => saveTheses(user?.id, updated), () => setTheses(before), 'thesis');
   };
 
   const checkThesisHealth = async (thesis: TradeThesis) => {

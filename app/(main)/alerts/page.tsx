@@ -495,7 +495,7 @@ export default function AlertsPage() {
     const before = priceAlerts;
     // Off the screen now; deleted on the server when the Undo time runs out. A refused delete puts it back, with the reason.
     setPriceAlerts(prev => prev.filter(a => a.id !== id));
-    undo.start(() => removePriceAlert(id, before), () => setPriceAlerts(before));
+    undo.start(() => removePriceAlert(id, before), () => setPriceAlerts(before), 'alert');
   };
   const removePriceAlert = async (id: number, before: PriceAlert[]) => {
     try {

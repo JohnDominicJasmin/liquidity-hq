@@ -261,7 +261,7 @@ export default function HypothesisTracker() {
     undo.start(async () => {
       const res = await apiFetch(`/api/hypotheses/${hypothesisId}/evidence?evidenceId=${evidenceId}`, { method: 'DELETE' }).catch(() => null);
       if (!res?.ok) setEvidenceState(prev => ({ ...prev, [hypothesisId]: before }));
-    }, () => setEvidenceState(prev => ({ ...prev, [hypothesisId]: before })));
+    }, () => setEvidenceState(prev => ({ ...prev, [hypothesisId]: before })), 'evidence');
   };
 
   const runAnalysis = async (id: string) => {

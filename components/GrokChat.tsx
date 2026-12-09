@@ -580,12 +580,12 @@ export default function GrokChat() {
     const updated = convos.filter(c => c.id !== id);
     setConvos(updated);
     // Gone from the screen now; removed from storage when the Undo time runs out.
-    undo.start(() => persistHistory(user?.id, updated), () => setConvos(before));
+    undo.start(() => persistHistory(user?.id, updated), () => setConvos(before), 'conversation');
   }
 
   /* ── Misc ── */
   const handleSend   = () => { if (!input.trim() || loading) return; sendMsg(input.trim()); };
-  const clearChat    = () => { const before = msgs; setMsgs([]); setError(''); undo.start(() => {}, () => setMsgs(before)); };
+  const clearChat    = () => { const before = msgs; setMsgs([]); setError(''); undo.start(() => {}, () => setMsgs(before), 'chat'); };
   const closeAll     = () => { setOpen(false); setExpanded(false); setHistView(false); setShowLoginModal(false); };
   const toggleExpand = () => setExpanded(v => !v);
   // Refs, not selector strings: __tests__/testIdParity counts the literal data-testid text in the source.
