@@ -42,7 +42,7 @@
  *
  * Anything refused is { kind: 'review', reason } so the route can report it for a human. Never silently dropped, never guessed. */
 
-import { extendedPeriodEnd } from './boomfiEntitlement.ts';
+import { extendedPeriodEnd } from './subscriptionPeriod.ts';
 
 export { extendedPeriodEnd };
 

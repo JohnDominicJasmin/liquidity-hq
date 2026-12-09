@@ -36,6 +36,9 @@ function LoginInner() {
   const [captchaToken, setCaptchaToken] = useState('');
   const [captchaErr, setCaptchaErr] = useState(false);
   const turnstileRef = useRef<TurnstileInstance>(null);
+  // 142k: "Try again" on a security check that did not load builds the widget again (a new key), instead of asking the visitor to reload the page.
+  const [captchaTry, setCaptchaTry] = useState(0);
+  const [pwCaptchaTry, setPwCaptchaTry] = useState(0);
   const { t } = useLabels();
 
   // ── Password auth - an alternative to the default magic-link flow above,
@@ -202,6 +205,7 @@ function LoginInner() {
       // Confirm-email is on - Supabase created the user but withheld a
       // session until the emailed link is clicked. Show the same "check your
       // inbox" pattern the magic-link flow already uses.
+      setResendState('idle');
       setConfirmEmailSent(true);
     } else {
       track.signIn('password_signin');
@@ -249,6 +253,7 @@ function LoginInner() {
                 {t('LOGIN_SUCCESS_DESC_PRE')} <strong>{email}</strong>.<br />
                 {t('LOGIN_SUCCESS_DESC_POST')}
               </div>
+              <div className="login-success-desc" data-testid="login-check-spam">{t('LOGIN_CHECK_SPAM')}</div>
               <button className="login-back-btn" onClick={() => { setEmailSent(false); setEmail(''); }}>
                 {t('LOGIN_USE_DIFFERENT_EMAIL_BUTTON')}
               </button>
@@ -309,9 +314,10 @@ function LoginInner() {
 
               {/* CAPTCHA - only rendered once a site key is configured, so the
                   form works unchanged until Turnstile is actually set up. */}
-              {TURNSTILE_SITE_KEY && <CaptchaStuckHint waiting={!captchaToken} widgetId="cf-turnstile-magiclink" errored={captchaErr} />}
+              {TURNSTILE_SITE_KEY && <CaptchaStuckHint waiting={!captchaToken} widgetId="cf-turnstile-magiclink" errored={captchaErr} onRetry={() => { setCaptchaErr(false); setCaptchaToken(''); setCaptchaTry(n => n + 1); }} />}
               {TURNSTILE_SITE_KEY && (
                 <Turnstile
+                  key={captchaTry}
                   id="cf-turnstile-magiclink"
                   ref={turnstileRef}
                   siteKey={TURNSTILE_SITE_KEY}
@@ -355,6 +361,23 @@ function LoginInner() {
                 {t('LOGIN_CONFIRM_EMAIL_DESC_PRE')} <strong>{pwEmail}</strong>.<br />
                 {t('LOGIN_CONFIRM_EMAIL_DESC_POST')}
               </div>
+              <div className="login-success-desc" data-testid="login-check-spam">{t('LOGIN_CHECK_SPAM')}</div>
+              {/* 142qd6: the confirmation can be sent again from here (the same call as the resend under a refused sign-in). */}
+              <button
+                type="button"
+                className="login-back-btn"
+                data-testid="login-resend-confirmation"
+                disabled={resendState === 'sending' || resendState === 'sent'}
+                onClick={async () => {
+                  const sb = getSupabase();
+                  if (!sb) { setResendState('failed'); return; }
+                  setResendState('sending');
+                  const { error } = await withSignInLimit(sb.auth.resend({ type: 'signup', email: pwEmail.trim(), options: { emailRedirectTo: passwordCallbackUrl() } }));
+                  setResendState(error ? 'failed' : 'sent');
+                }}
+              >
+                {resendState === 'sent' ? t('LOGIN_RESEND_CONFIRM_SENT') : resendState === 'failed' ? t('LOGIN_RESEND_CONFIRM_FAILED') : t('LOGIN_RESEND_CONFIRM_BUTTON')}
+              </button>
               <button className="login-back-btn" onClick={() => { setConfirmEmailSent(false); setPwEmail(''); setPassword(''); setConfirmPassword(''); }}>
                 {t('LOGIN_USE_DIFFERENT_EMAIL_BUTTON')}
               </button>
@@ -431,9 +454,10 @@ function LoginInner() {
                 </Link>
               )}
 
-              {TURNSTILE_SITE_KEY && <CaptchaStuckHint waiting={!pwCaptchaToken} widgetId="cf-turnstile-password" errored={pwCaptchaErr} />}
+              {TURNSTILE_SITE_KEY && <CaptchaStuckHint waiting={!pwCaptchaToken} widgetId="cf-turnstile-password" errored={pwCaptchaErr} onRetry={() => { setPwCaptchaErr(false); setPwCaptchaToken(''); setPwCaptchaTry(n => n + 1); }} />}
               {TURNSTILE_SITE_KEY && (
                 <Turnstile
+                  key={pwCaptchaTry}
                   id="cf-turnstile-password"
                   ref={pwTurnstileRef}
                   siteKey={TURNSTILE_SITE_KEY}
