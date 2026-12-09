@@ -568,7 +568,6 @@ function Inner() {
     if (confirmedNotEntitled) { setProLocked(true); return; }
     setShadowLoading(true);
     setShadowError(null);
-    setShadowAnalysis(null);
     try {
       // getAuthToken(), not a raw getSession() - #1168.
       const token = await getAuthToken();
@@ -607,7 +606,6 @@ function Inner() {
     if (confirmedNotEntitled) { setProLocked(true); return; }
     setBiasLoading(true);
     setBiasError(null);
-    setBiasAnalysis(null);
     try {
       // getAuthToken(), not a raw getSession() - #1168.
       const token = await getAuthToken();
@@ -1777,14 +1775,16 @@ function Inner() {
             )}
             {shadowAnalysis && (
               <button
-                onClick={() => { setShadowAnalysis(null); setShadowError(null); }}
+                // 142dk: it runs. It used to only erase the answer on screen.
+                onClick={runShadowAccount}
+                disabled={shadowLoading}
                 style={{
                   background: 'transparent', color: 'var(--txt3)',
                   border: '0.5px solid var(--bdr)', borderRadius: 6,
                   padding: '6px 12px', fontSize: 'var(--fs-caption)', cursor: 'pointer', marginBottom: 16,
                 }}
               >
-                {t('TRADE_JOURNAL_SHADOW_RERUN_BUTTON')}
+                {shadowLoading ? t('TRADE_JOURNAL_SHADOW_ANALYZING_BUTTON') : t('TRADE_JOURNAL_SHADOW_RERUN_BUTTON')}
               </button>
             )}
             {shadowError && (
@@ -1835,10 +1835,11 @@ function Inner() {
             )}
             {biasAnalysis && (
               <button
-                onClick={() => { setBiasAnalysis(null); setBiasError(null); }}
+                onClick={runBiasAnalysis}
+                disabled={biasLoading}
                 style={{ background: 'transparent', color: 'var(--txt3)', border: '0.5px solid var(--bdr)', borderRadius: 6, padding: '6px 12px', fontSize: 'var(--fs-caption)', cursor: 'pointer', marginBottom: 16 }}
               >
-                {t('TRADE_JOURNAL_BIAS_RERUN_BUTTON')}
+                {biasLoading ? t('TRADE_JOURNAL_BIAS_ANALYZING_BUTTON') : t('TRADE_JOURNAL_BIAS_RERUN_BUTTON')}
               </button>
             )}
             {biasError && (
