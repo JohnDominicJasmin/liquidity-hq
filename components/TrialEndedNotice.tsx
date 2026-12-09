@@ -7,8 +7,8 @@ import { useNow } from '@/lib/useNow';
 import { isProBuyable } from '@/lib/checkout';
 import CloseIcon from '@/components/CloseIcon';
 
-/* The trial is over and the app says so once (OWNER-RULES 30, 142ah): on the first visit after it ended, a line at the top with what changed and
- * "Keep Pro". Dismissed for good on this device (keyed on the trial's end, so a later trial would show its own). Shown for 14 days after the end,
+/* The trial is over and the app says so once (OWNER-RULES 30, 142ah): on the first visit after it ended, one compact row at the top (what changed and an Upgrade link, the
+ * same height and text size as the trial countdown). Dismissed for good on this device (keyed on the trial's end, so a later trial would show its own). Shown for 14 days after the end,
  * only to a signed-in account on the Free plan, and the button only when Pro can be bought here. */
 const WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
 const keyFor = (trialEndsAt: number) => `lhq_trial_ended_seen_${trialEndsAt}`;
@@ -34,17 +34,10 @@ export default function TrialEndedNotice() {
     setSeen(true);
   };
   return (
-    <div role="status" data-testid="trial-ended-notice"
-         style={{ position: 'relative', display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', columnGap: 14, padding: '10px 56px 10px 18px',
-                  borderBottom: '2px solid var(--bdr3)', color: 'var(--txt)', lineHeight: 1.45 }}>
-      <span>{t('TRIAL_ENDED_NOTICE')}</span>
-      {isProBuyable() && (
-        <Link href="/upgrade" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, color: 'var(--txt)', textDecoration: 'underline', fontWeight: 700 }}>
-          {t('TRIAL_BANNER_CTA')}
-        </Link>
-      )}
-      <button type="button" onClick={dismiss} aria-label={t('TRIAL_BANNER_DISMISS')} title={t('TRIAL_BANNER_DISMISS')}
-              style={{ position: 'absolute', insetInlineEnd: 6, top: '50%', transform: 'translateY(-50%)', width: 44, height: 44, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: 0, border: 'none', background: 'transparent', color: 'var(--txt3)', borderRadius: 8, cursor: 'pointer' }}>
+    <div role="status" data-testid="trial-ended-notice" className="notice-row notice-row-dismissable">
+      <span className="notice-row-text">{t('TRIAL_ENDED_NOTICE')}</span>
+      {isProBuyable() && <Link href="/upgrade" className="notice-row-link">{t('TRIAL_ENDED_UPGRADE')}</Link>}
+      <button type="button" onClick={dismiss} aria-label={t('TRIAL_BANNER_DISMISS')} title={t('TRIAL_BANNER_DISMISS')} className="notice-row-x">
         <CloseIcon />
       </button>
     </div>

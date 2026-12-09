@@ -659,6 +659,8 @@
   "PAYMENT_FAILED_BANNER": "Payment failed.",
   "PAYMENT_FAILED_LINK": "Update card",
   "PAYMENT_FAILED_LINK_LABEL": "Update card (opens Whop billing in a new tab)",
+  "TRIAL_ENDED_NOTICE": "Pro trial ended. You're on Free.",
+  "TRIAL_ENDED_UPGRADE": "Upgrade",
   "CHART_SETUP_PRIME_LONG_TIP": "Squeeze plus support: price on a tested support while shorts are squeezed out. Separate from the chart's Buy/Sell signal.",
   "CHART_SETUP_PRIME_SHORT_TIP": "Squeeze plus resistance: price at tested resistance while longs are flushed. Separate from the chart's Buy/Sell signal.",
   "TNAV_CHANGELOG_LABEL": "Changelog",
