@@ -170,8 +170,8 @@ export function computeMarketRead(store: MarketStore, manualFund: FundingSide | 
 
   const factors: Factor[] = [];
   factors.push({ key: 'fng', label: 'Fear & Greed', value: fngLabel, sub: fng == null ? undefined : String(fng) });
-  /* The sub says how much the weekday adds to the score (out of 15), so the tile states why it is there (#1185). */
-  factors.push({ key: 'day', label: 'Day', value: dayLabel, sub: `${dayScore}/15` });
+  /* The sub says how much the weekday adds to the score (out of 15 points), in words, so the tile states what the number is (#1185, PM-B55: a bare 10/15 did not say). */
+  factors.push({ key: 'day', label: 'Day', value: dayLabel, sub: `${dayScore} of 15 points` });
   if (!fundingLeftOut) factors.push({ key: 'fund', label: 'Funding', value: fundLabel });
   /* A WORD ONLY, no "+1/10" (#1185, PM audit 2026-11-17): the denominator changed from one read to the next and nothing said what was counted. */
   factors.push({ key: 'sm', label: 'Smart money', value: sm.label });
