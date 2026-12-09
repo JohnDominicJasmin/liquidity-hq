@@ -1,4 +1,5 @@
 'use client';
+import { fundingBandOf } from '@/lib/fundingBands';
 import SignInAgainLink from '@/components/SignInAgainLink';
 import FeedDownNotice from '@/components/FeedDownNotice';
 import { useState, useEffect } from 'react';
@@ -105,12 +106,13 @@ function getSignalTags(
   const tags: string[] = [];
   if (coin.fundingRate != null) {
     const fr = coin.fundingRate * 100;
+    const fb = fundingBandOf(coin.fundingRate);   // the one band set (lib/fundingBands.ts)
     if (dir === 'LONG_LIQ') {
-      if (fr >= 0.05)        tags.push(t('BRIEFING_TAG_FR_POS', { value: fr.toFixed(2) }));
-      else if (fr >= 0.01)   tags.push(t('BRIEFING_TAG_FR_ELEVATED'));
+      if (fb === 'heavyPos')      tags.push(t('BRIEFING_TAG_FR_POS', { value: fr.toFixed(2) }));
+      else if (fb === 'mildPos')  tags.push(t('BRIEFING_TAG_FR_ELEVATED'));
     } else {
-      if (fr <= -0.03)       tags.push(t('BRIEFING_TAG_FR_NEG_VALUE', { value: fr.toFixed(2) }));
-      else if (fr <= -0.005) tags.push(t('BRIEFING_TAG_FR_NEG'));
+      if (fb === 'heavyNeg')      tags.push(t('BRIEFING_TAG_FR_NEG_VALUE', { value: fr.toFixed(2) }));
+      else if (fb === 'mildNeg')  tags.push(t('BRIEFING_TAG_FR_NEG'));
     }
   }
   const ar = accountRatio(coin);

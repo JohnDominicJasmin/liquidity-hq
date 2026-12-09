@@ -1,4 +1,5 @@
 'use client';
+import { fundingBandOf } from './fundingBands.ts';
 import { createContext, useContext } from 'react';
 import type { CoinId } from './coins.ts';
 import type { RealYield } from './realYield.ts';
@@ -138,11 +139,12 @@ export interface FundingClass {
 }
 
 export function classifyFunding(rate: number): FundingClass {
-  const r = rate * 100;
-  if (r >= 0.05) return { label: 'Heavily positive', cls: 'fund-pos', rpm: 'pos', band: 'heavyPos', note: 'Longs are paying shorts at a high rate.' };
-  if (r >= 0.01) return { label: 'Mildly positive', cls: 'fund-pos', rpm: 'pos', band: 'mildPos', note: 'Longs are paying shorts.' };
-  if (r <= -0.03) return { label: 'Heavily negative', cls: 'fund-neg', rpm: 'neg', band: 'heavyNeg', note: 'Shorts are paying longs at a high rate.' };
-  if (r <= -0.005) return { label: 'Mildly negative', cls: 'fund-neg', rpm: 'neg', band: 'mildNeg', note: 'Shorts are paying longs.' };
+  /* THE ONE BAND SET (lib/fundingBands.ts): mildly positive starts at +0.02% (it was +0.01%, the exchanges' default rate), mildly negative below -0.005%. */
+  const b = fundingBandOf(rate);
+  if (b === 'heavyPos') return { label: 'Heavily positive', cls: 'fund-pos', rpm: 'pos', band: 'heavyPos', note: 'Longs are paying shorts at a high rate.' };
+  if (b === 'mildPos') return { label: 'Mildly positive', cls: 'fund-pos', rpm: 'pos', band: 'mildPos', note: 'Longs are paying shorts.' };
+  if (b === 'heavyNeg') return { label: 'Heavily negative', cls: 'fund-neg', rpm: 'neg', band: 'heavyNeg', note: 'Shorts are paying longs at a high rate.' };
+  if (b === 'mildNeg') return { label: 'Mildly negative', cls: 'fund-neg', rpm: 'neg', band: 'mildNeg', note: 'Shorts are paying longs.' };
   return { label: 'Neutral', cls: 'fund-neu', rpm: 'neu', band: 'neutral', note: 'Funding is near zero: neither side is paying a premium.' };
 }
 
@@ -350,13 +352,14 @@ export function computeSqueezeScore(coin: CoinData | undefined): {
 
   // ── Signal 1: Funding rate (max 40 pts) ──────────────────────────────────
   if (coin.fundingRate != null) {
-    const fr = coin.fundingRate * 100;
-    if (fr >= 0.05)    { longRisk += 40; longSignals++; }
-    else if (fr >= 0.02) { longRisk += 22; longSignals++; }
+    /* THE ONE BAND SET (lib/fundingBands.ts): longs from +0.02% (22) and +0.05% (40), shorts below -0.005% (22) and from -0.03% (40). The neutral band, -0.005% to +0.02%, is no signal either way. */
+    const fb = fundingBandOf(coin.fundingRate);
+    if (fb === 'heavyPos')    { longRisk += 40; longSignals++; }
+    else if (fb === 'mildPos') { longRisk += 22; longSignals++; }
     /* The 0.01% and -0.005% rungs are gone (S3): +0.01% per 8 h is the exchanges' BASELINE rate, which classifyFunding itself calls only mildly positive, so counting it as a signal made nearly every coin a 'signal'. Funding counts
        from the 0.02% rung (22 pts) and the 0.05% rung (40 pts), and negative from -0.015% / -0.03%. */
-    else if (fr <= -0.03)  { shortRisk += 40; shortSignals++; }
-    else if (fr <= -0.015) { shortRisk += 22; shortSignals++; }
+    else if (fb === 'heavyNeg') { shortRisk += 40; shortSignals++; }
+    else if (fb === 'mildNeg')  { shortRisk += 22; shortSignals++; }
   }
 
   // ── Signal 2: L/S ratio (max 40 pts) ─────────────────────────────────────
@@ -438,6 +441,8 @@ export function computeCoinHealth(coin: CoinData | undefined): {
      is translated or reworded, which is the class of coupling this file has
      had to unpick twice. */
   labelKey: HealthLabelKey;
+  /** FALSE WHEN NOTHING WAS MEASURED (no price, or a price with no input at all): the grade is not drawn and the coin sorts last. */
+  hasData: boolean;
 } {
   /* --txt2, not the bare #475569 it was: that hex adapts to neither theme nor
      design, and it is grade F, so it has to invert like the other F. The two
@@ -445,11 +450,14 @@ export function computeCoinHealth(coin: CoinData | undefined): {
      separates "no clear setup" from "no data" for the accessible name. */
   const none = {
     score: 0, grade: 'F' as const, color: 'var(--txt2)', invert: true,
-    label: 'No data', labelKey: healthLabelKey('F', false),
+    label: 'No data', labelKey: healthLabelKey('F', false), hasData: false,
   };
   if (!coin?.price) return none;
 
   const sq = computeSqueezeScore(coin);
+
+  /* A COIN WITH A PRICE AND NOTHING ELSE IS "NO DATA", NOT AN F (#1651 scanners hunt, PM 2026-12-10): fewer than two squeeze inputs and no RSI, OI trend or CVD read means nothing was measured, and a measured F says "no clear setup, skip it". */
+  if (!sq.enough && coin.rsi14 == null && coin.oiTrend == null && !coin.cvdDivergence) return none;
 
   // Base: squeeze score scaled to 55 pts max
   let pts = Math.round(sq.score * 0.55);
@@ -554,7 +562,7 @@ export function computeCoinHealth(coin: CoinData | undefined): {
     grade === 'D' ? 'Weak signal' :
                     'No clear setup';
 
-  return { score, grade, color, invert: grade === 'F', label, labelKey: healthLabelKey(grade, true) };
+  return { score, grade, color, invert: grade === 'F', label, labelKey: healthLabelKey(grade, true), hasData: true };
 }
 
 /* ── Fibonacci Levels ── */
