@@ -20,6 +20,7 @@ import TelegramQuietControls from '@/components/TelegramQuietControls';
 import { SkeletonBar } from '@/components/Skeleton';
 import { useLabels } from '@/lib/labels';
 import { telegramTestErrorText } from '@/lib/aiErrorText';
+import { apiErrorText, LocalizedError } from '@/lib/apiErrorText';
 import { STRUCTURE_TFS, structureOnKey } from '@/lib/structurePrefs';
 import PageHint from '@/components/PageHint';
 import { track } from '@/lib/analytics';
@@ -602,12 +603,12 @@ export default function AlertsPage() {
           setUpgradeGate(t('ALERTS_UPGRADE_GATE_FEATURE_LABEL'));
           return;
         }
-        throw new Error(d.error ?? t('ALERTS_SERVER_ERROR', { status: res.status }));
+        throw new LocalizedError(apiErrorText(t, res.status, undefined, d.error));
       }
       setCheckResult(await res.json());
       setCheckState('done');
     } catch (e) {
-      setCheckErr(e instanceof Error ? e.message : t('ALERTS_CHECK_REQUEST_FAILED'));
+      setCheckErr(e instanceof LocalizedError ? e.message : t('ALERTS_CHECK_REQUEST_FAILED'));
       setCheckState('err');
     }
   };

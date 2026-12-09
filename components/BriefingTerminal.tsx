@@ -22,6 +22,7 @@ import PageHint from '@/components/PageHint';
 import Tip from '@/components/Tip';
 import { SkeletonBar } from '@/components/Skeleton';
 import { useLabels } from '@/lib/labels';
+import { apiErrorText } from '@/lib/apiErrorText';
 import { fngWord } from '@/lib/shortWords';
 import type { LabelKey } from '@/lib/labelKeys';
 import { macroStampDate } from '@/lib/macroStamp';
@@ -309,10 +310,11 @@ export default function BriefingTerminal() {
         _usage?: { briefing_used: number; briefing_limit: number };
       };
       if (!res.ok || data.error) {
+        /* The server's own sentence is never shown (English sweep #1185): the code and the status pick the words. */
         setBriefErr(
           data.code === 'RATE_LIMIT'
-            ? t('BRIEFING_RATE_LIMIT_MSG', { error: data.error ?? t('BRIEFING_RATE_LIMIT_DEFAULT'), resetTime: nextResetLocalTime() })
-            : data.error ?? t('BRIEFING_UNKNOWN_ERROR')
+            ? t('BRIEFING_RATE_LIMIT_MSG', { error: t('BRIEFING_RATE_LIMIT_DEFAULT'), resetTime: nextResetLocalTime() })
+            : apiErrorText(t, res.status, data.code, data.error, 'BRIEFING_UNKNOWN_ERROR')
         );
       } else {
         setBrief(data.briefing ?? '');
