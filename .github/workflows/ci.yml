@@ -1196,7 +1196,7 @@ jobs:
           # has to flow through Supabase's captchaToken option this way - the
           # empty-key path would stop the suite from ever exercising that code at
           # all, not just avoid the interactive challenge.
-          NEXT_PUBLIC_TURNSTILE_SITE_KEY: '1x00000000000000000000AA'
+          NEXT_PUBLIC_TURNSTILE_SITE_KEY: '3x00000000000000000000FF'
 
           # Selects the lhq_dev_ table prefix. NOT optional, and not a nicety:
           # lib/tables.ts reads
