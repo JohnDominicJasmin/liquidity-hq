@@ -1446,6 +1446,7 @@
   "ALERTS_PA_USE_ABOVE": "Alert when it rises to this instead",
   "ALERTS_PA_FIRED_TITLE": "Recently fired",
   "ALERTS_PA_SET_AGAIN": "Set again",
+  "ALERTS_PA_PRICE_ABOVE_ZERO": "Enter a price above 0.",
   "ALERTS_CHECK_TIMEOUT_FALLBACK": "Request timed out. Try again in 30s.",
   "HOURS_SUBTITLE": "Live local clock + session window detector",
   "HOURS_SESSION_MAP_SUBTITLE": "Your local time · typical weekday",

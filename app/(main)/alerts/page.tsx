@@ -515,7 +515,8 @@ export default function AlertsPage() {
   }, [paFailTick, loadPriceAlerts]);
 
   const addPriceAlert = async () => {
-    if (!paPrice || isNaN(parseFloat(paPrice))) return;
+    // 142qb2: 0 or a price that is not a number says what is wrong and sends nothing; everything typed stays.
+    if (!(parseFloat(paPrice) > 0)) { setPaAtLimit(false); setPaError(t('ALERTS_PA_PRICE_ABOVE_ZERO')); return; }
     setPaAdding(true);
     setPaError('');
     setPaAtLimit(false);
@@ -573,7 +574,7 @@ export default function AlertsPage() {
     if (!paEdit || paEdit.saving) return;
     const before = priceAlerts.find(a => a.id === paEdit.id);
     const price = parseFloat(paEdit.price);
-    if (!before || !(price > 0)) { setPaError(t('ALERTS_ERR_INVALID')); return; }
+    if (!before || !(price > 0)) { setPaError(t('ALERTS_PA_PRICE_ABOVE_ZERO')); return; }
     const change: { target_price?: number; direction?: 'above' | 'below'; label?: string } = {};
     if (price !== Number(before.target_price)) change.target_price = price;
     if (paEdit.dir !== before.direction) change.direction = paEdit.dir;
