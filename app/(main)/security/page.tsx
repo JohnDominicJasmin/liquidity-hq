@@ -125,13 +125,13 @@ export default function SecurityPage() {
         flexWrap: 'wrap',
       }}>
         <Link href="/privacy" style={{ color: 'var(--txt3)', textDecoration: 'underline', display: 'inline-flex', alignItems: 'center', minHeight: 24 }}>
-          Privacy Policy
+          {t('PF_LINK_PRIVACY')}
         </Link>
         <Link href="/terms" style={{ color: 'var(--txt3)', textDecoration: 'underline', display: 'inline-flex', alignItems: 'center', minHeight: 24 }}>
-          Terms of Use
+          {t('PF_LINK_TERMS')}
         </Link>
         <Link href="/refund" style={{ color: 'var(--txt3)', textDecoration: 'underline', display: 'inline-flex', alignItems: 'center', minHeight: 24 }}>
-          Refund Policy
+          {t('PF_LINK_REFUND')}
         </Link>
       </div>
 

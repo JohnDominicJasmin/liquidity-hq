@@ -131,13 +131,13 @@ function CoinCard({ row, rank, rsiAnswered }: { row: ScanRow; rank: number; rsiA
         </div>}
         {accountRatio(cd)?.long != null && <div className="scan-stat">
           <span className="scan-stat-lbl">{t('SETUP_SCANNER_STAT_LONG_PCT')}</span>
-          <span className="scan-stat-val" title={accountRatio(cd) ? `${accountRatio(cd)!.venue}, accounts, 1h` : undefined} style={{ color: (accountRatio(cd)?.long ?? 0) >= 0.6 ? 'var(--red)' : 'var(--txt-dim)' }}>
+          <span className="scan-stat-val" title={accountRatio(cd) ? t('SETUP_SCANNER_ACCOUNT_RATIO_TITLE', { venue: accountRatio(cd)!.venue }) : undefined} style={{ color: (accountRatio(cd)?.long ?? 0) >= 0.6 ? 'var(--red)' : 'var(--txt-dim)' }}>
             {fmtRatio(accountRatio(cd)?.long ?? null)}
           </span>
         </div>}
         {accountRatio(cd)?.short != null && <div className="scan-stat">
           <span className="scan-stat-lbl">{t('SETUP_SCANNER_STAT_SHORT_PCT')}</span>
-          <span className="scan-stat-val" title={accountRatio(cd) ? `${accountRatio(cd)!.venue}, accounts, 1h` : undefined} style={{ color: (accountRatio(cd)?.short ?? 0) >= 0.6 ? 'var(--green-2)' : 'var(--txt-dim)' }}>
+          <span className="scan-stat-val" title={accountRatio(cd) ? t('SETUP_SCANNER_ACCOUNT_RATIO_TITLE', { venue: accountRatio(cd)!.venue }) : undefined} style={{ color: (accountRatio(cd)?.short ?? 0) >= 0.6 ? 'var(--green-2)' : 'var(--txt-dim)' }}>
             {fmtRatio(accountRatio(cd)?.short ?? null)}
           </span>
         </div>}

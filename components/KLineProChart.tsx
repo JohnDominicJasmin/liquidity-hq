@@ -3749,19 +3749,17 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
     // it. The copy below says so explicitly (past confusion: "signals
     // aren't aligned yet" read as if it meant the Buy/Sell signal itself).
     if (sq.score >= 65 && aligned) return {
-      label: 'Prime Setup',
-      detail: nearSR.type === 'support'
-        ? `Support (${nearSR.touches}T) + Short Squeeze · Score ${sq.score}/100`
-        : `Resistance (${nearSR.touches}T) + Long Flush · Score ${sq.score}/100`,
+      label: tl('CHART_SETUP_PRIME_LABEL'),
+      detail: tl(nearSR.type === 'support' ? 'CHART_SETUP_PRIME_DETAIL_SUPPORT' : 'CHART_SETUP_PRIME_DETAIL_RESISTANCE', { touches: nearSR.touches, score: sq.score }),
       explanation: nearSR.type === 'support'
         ? tl('CHART_SETUP_PRIME_LONG_TIP')
         : tl('CHART_SETUP_PRIME_SHORT_TIP'),
       color: 'var(--amber)', bg: 'rgba(251,191,36,0.10)', bdr: 'rgba(251,191,36,0.28)',
     };
     return {
-      label: 'Setup Forming',
-      detail: `Near ${nearSR.type} (${nearSR.touches} touches) · Squeeze ${sq.score}/100`,
-      explanation: `Squeeze + ${nearSR.type} confluence (separate from the chart's own Buy/Sell signal) - the squeeze and the ${nearSR.type} level aren't lined up yet. Watch for direction confirmation - don't jump in early.`,
+      label: tl('CHART_SETUP_FORMING_LABEL'),
+      detail: tl(nearSR.type === 'support' ? 'CHART_SETUP_FORMING_DETAIL_SUPPORT' : 'CHART_SETUP_FORMING_DETAIL_RESISTANCE', { touches: nearSR.touches, score: sq.score }),
+      explanation: tl(nearSR.type === 'support' ? 'CHART_SETUP_FORMING_TIP_SUPPORT' : 'CHART_SETUP_FORMING_TIP_RESISTANCE'),
       color: 'var(--accent)', bg: 'rgba(26,122,255,0.10)', bdr: 'rgba(26,122,255,0.28)',
     };
   })();
