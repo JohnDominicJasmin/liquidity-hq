@@ -32,7 +32,17 @@ insert into lhq_labels (key, locale, value) values
 ('FUNDING_BADGE_LONG_LABEL2','en','Shorts paying'),
 ('FUNDING_BADGE_LONG_LABEL2','ko','숏 지불'),
 ('FUNDING_BADGE_LONG_LABEL2','ru','Шорты платят'),
-('FUNDING_BADGE_LONG_LABEL2','zh','空头付费')
+('FUNDING_BADGE_LONG_LABEL2','zh','空头付费'),
+('FUNDING_CONTRARIAN_SHORT_COUNT2','ar','الشراء يدفع 0.02% أو أكثر: {count}'),
+('FUNDING_CONTRARIAN_SHORT_COUNT2','en','Longs paying 0.02% or more: {count}'),
+('FUNDING_CONTRARIAN_SHORT_COUNT2','ko','롱이 0.02% 이상 지불: {count}'),
+('FUNDING_CONTRARIAN_SHORT_COUNT2','ru','Лонги платят 0.02% и больше: {count}'),
+('FUNDING_CONTRARIAN_SHORT_COUNT2','zh','多头支付 0.02% 以上：{count}'),
+('FUNDING_CONTRARIAN_LONG_COUNT2','ar','البيع يدفع 0.01% أو أكثر: {count}'),
+('FUNDING_CONTRARIAN_LONG_COUNT2','en','Shorts paying 0.01% or more: {count}'),
+('FUNDING_CONTRARIAN_LONG_COUNT2','ko','숏이 0.01% 이상 지불: {count}'),
+('FUNDING_CONTRARIAN_LONG_COUNT2','ru','Шорты платят 0.01% и больше: {count}'),
+('FUNDING_CONTRARIAN_LONG_COUNT2','zh','空头支付 0.01% 以上：{count}')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
 
 -- ===================== DEV =====================
@@ -66,5 +76,15 @@ insert into lhq_dev_labels (key, locale, value) values
 ('FUNDING_BADGE_LONG_LABEL2','en','Shorts paying'),
 ('FUNDING_BADGE_LONG_LABEL2','ko','숏 지불'),
 ('FUNDING_BADGE_LONG_LABEL2','ru','Шорты платят'),
-('FUNDING_BADGE_LONG_LABEL2','zh','空头付费')
+('FUNDING_BADGE_LONG_LABEL2','zh','空头付费'),
+('FUNDING_CONTRARIAN_SHORT_COUNT2','ar','الشراء يدفع 0.02% أو أكثر: {count}'),
+('FUNDING_CONTRARIAN_SHORT_COUNT2','en','Longs paying 0.02% or more: {count}'),
+('FUNDING_CONTRARIAN_SHORT_COUNT2','ko','롱이 0.02% 이상 지불: {count}'),
+('FUNDING_CONTRARIAN_SHORT_COUNT2','ru','Лонги платят 0.02% и больше: {count}'),
+('FUNDING_CONTRARIAN_SHORT_COUNT2','zh','多头支付 0.02% 以上：{count}'),
+('FUNDING_CONTRARIAN_LONG_COUNT2','ar','البيع يدفع 0.01% أو أكثر: {count}'),
+('FUNDING_CONTRARIAN_LONG_COUNT2','en','Shorts paying 0.01% or more: {count}'),
+('FUNDING_CONTRARIAN_LONG_COUNT2','ko','숏이 0.01% 이상 지불: {count}'),
+('FUNDING_CONTRARIAN_LONG_COUNT2','ru','Шорты платят 0.01% и больше: {count}'),
+('FUNDING_CONTRARIAN_LONG_COUNT2','zh','空头支付 0.01% 以上：{count}')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
