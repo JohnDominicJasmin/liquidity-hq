@@ -35,6 +35,15 @@ export default function GlobalError({
   }, []);
   const c = COPY[lang];
   useEffect(() => {
+    /* THE THEME IS CHOSEN HERE, AFTER THE SCREEN IS UP, TOO (page 3 review, #3021: it showed DARK in light mode). When an error reaches this screen after the app has loaded, React draws it on the client,
+       and a <script> drawn by React is never run, so the theme-init script below only works for an error on the server-rendered first load. Same rule as that script: the stored choice, else the system's. */
+    try {
+      let th = localStorage.getItem('theme');
+      if (th !== 'light' && th !== 'dark') th = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', th);
+    } catch { /* storage or matchMedia blocked: the dark default stays */ }
+  }, []);
+  useEffect(() => {
     /* Imported only when an error actually reaches this screen: a static import put the whole SDK in every page's first-load JavaScript (#2505, QA early-load fail). */
     import('@sentry/nextjs').then(S => S.captureException(error)).catch(() => { /* monitoring unavailable */ });
   }, [error]);
