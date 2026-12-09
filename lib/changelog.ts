@@ -151,7 +151,7 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     /* The fifth release of 2026-12-09 (text by Dev, DATE AND TAG ARE PLACEHOLDERS: PM sets both at release; the date is the tagged commit's %cs, rule 22). Tied to, in line order:
-       #3049; #3051; #3050; #3048. Wording rows needed on production: 20261210f, 20261210g, 20261210h (20261210e is already on production). */
+       #3049; #3051; #3050; #3048; #3057. Wording rows needed on production: 20261210f, 20261210g, 20261210h (20261210e is already on production). */
     date: '2026-12-09',
     tag: 'v2026.12.09.5',
     items: [
@@ -159,6 +159,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       "After signing up, the check-your-inbox screen can send the confirmation email again and mentions the spam folder.",
       "The FAQ and Refund pages agree on what the 14-day trial includes, and the FAQ says where to cancel.",
       "The About page and the home page no longer list the S&P 500 among the 50 markets.",
+      "Arena results and the briefing stay after you close the tab, on your own account only.",
     ],
   },
   {
