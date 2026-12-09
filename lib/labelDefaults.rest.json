@@ -400,6 +400,7 @@
   "CALC_PNL_NOTIONAL_LABEL": "Notional Value",
   "CALC_PNL_RESULT_QUANTITY": "Quantity",
   "CALC_PNL_EMPTY_TITLE": "Enter entry, exit, margin, leverage",
+  "CALC_PNL_LIQUIDATED": "Liquidated before this price",
   "CALC_SIZER_TITLE": "Position Sizer",
   "CALC_SIZER_SUBTITLE": "Account · risk % · entry · stop → size, leverage & R:R",
   "CALC_SIZER_ACCOUNT_RISK_LABEL": "Account & Risk",
