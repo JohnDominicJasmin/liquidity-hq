@@ -9,7 +9,7 @@ import { isPaidAiPath } from './_no-paid-ai';
 import { installSyntheticSocket } from './_fixtures';
 
 const PROD = 'https://liquidity-hq.com';
-const PART = '1';   /* 1 = signed-out pages + prices out; 2 = Free pages + journey + prices Free; 3 = Pro pages + forced states */
+const PART: string = '1';   /* 1 = signed-out pages + prices out; 2 = Free pages + journey + prices Free; 3 = Pro pages + forced states */
 test.describe.configure({ timeout: 6_000_000, retries: 0, mode: 'parallel' });
 const MAN = 'qa/.shots/manifest.csv';
 try { mkdirSync('qa/.shots', { recursive: true }); if (!existsSync(MAN)) writeFileSync(MAN, 'seq,part,page,account,width,theme,lang,kind,file,note\n'); } catch { /* ignore */ }
