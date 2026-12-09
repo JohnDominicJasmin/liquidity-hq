@@ -1,7 +1,7 @@
 /* The Fear & Greed index, read from alternative.me's response shape - or null.
  *
  * In lib/ rather than beside its caller so it can be unit-tested directly, the same split as
- * lib/labelOverrides.ts and lib/lemonsqueezy.ts: the interesting decision should not need a
+ * lib/labelOverrides.ts and lib/payerOwnsAccount.ts: the interesting decision should not need a
  * route, a fetch stand-in or credentials to exercise. (It also cannot be exported from a
  * route.ts: Next's generated route validator rejects exports that are not handlers.)
  *
