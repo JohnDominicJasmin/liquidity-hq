@@ -440,6 +440,7 @@ function ArenaContent() {
       : null;
     return buildLiqLevels(realized, selectedCoin, market, liqProf);
   }, [liqWin.buckets, arenaLiqClusters, selectedCoin, selLiqCoin?.price, selLiqCoin?.oi, selLiqCoin?.longRatio, selLiqCoin?.shortRatio, liqProf]);
+  useEffect(() => { (window as unknown as { __qaLiq?: unknown }).__qaLiq = { coin: selectedCoin, storePrice: selLiqCoin?.price ?? null, storeOi: selLiqCoin?.oi ?? null, unit: arenaPriceUnit(selectedCoin), winBuckets: liqWin.buckets ? liqWin.buckets.length : null, winFirst: liqWin.buckets?.[0] ?? null, winPartial: liqWin.partial, winLoading: liqWin.loading, clusters24h: arenaLiqClusters?.length ?? null, levels: liqLevels.length, days: liqProf.days }; });
   /* THE SETUP CARD CLEARS THE RAIL AT ITS REAL WIDTH (PM, 2026-11-20, QA: between 981 and 1099 px the rail is ~486 px wide, not 320, so a fixed offset left the card on it): the page measures the rail and publishes the distance from its left edge to the right edge of the viewport as --arena-rail-clear on <html>;
      app/globals.css positions the Setup pill and card with it (and falls back to its own calc() until the first measurement). Only from 981 px up (below that the rail is a full-width section); removed when the page unmounts. */
   useEffect(() => {
