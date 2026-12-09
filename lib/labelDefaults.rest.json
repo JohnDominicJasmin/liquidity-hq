@@ -2463,6 +2463,7 @@
   "UPGRADE_WHOP_EMBED_LOADING": "Loading checkout…",
   "UPGRADE_WHOP_EMBED_FALLBACK": "Checkout could not load here. Continue on Whop instead:",
   "UPGRADE_RETURN_PENDING": "Payment received. Pro unlocks within a minute.",
+  "UPGRADE_RETURN_SIGNED_OUT": "Payment received. Sign in or create an account with the email you paid with; Pro unlocks automatically.",
   "UPGRADE_PURCHASE_PRO": "You're on Pro. Thanks.",
   "UPGRADE_PURCHASE_PRO_CTA": "Open the app",
   "UPGRADE_PURCHASE_PENDING": "Checking for your payment. Pro switches on by itself, usually within a few minutes.",
