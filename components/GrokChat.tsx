@@ -8,6 +8,7 @@ import {
   useMarket, CoinId, COINS, computeSqueezeScore, classifyFunding, BINANCE_SYMS, BYBIT_SYMS,
 } from '@/lib/marketStore';
 import { getSessionName, plainSessionName } from '@/lib/session';
+import { readAccountItem, writeAccountItem, CHAT_HISTORY_NAME } from '@/lib/accountStorage';
 import { useLabels } from '@/lib/labels';
 import type { LabelKey } from '@/lib/labelKeys';
 import { useNews, GeoEvent } from '@/components/NewsProvider';
@@ -30,6 +31,7 @@ import { activatable } from '@/lib/activatable';
 import { PAGE_COIN_EVENT, currentPageCoin } from '@/lib/pageCoin';
 import { MARKET_DATA_NEEDED_EVENT } from '@/lib/marketDataNeeded';
 import AiDisclaimer from '@/components/AiDisclaimer';
+import { useFormDraft } from '@/lib/useFormDraft';
 import { accountRatio } from '@/lib/accountRatioVenue';
 
 // A 429 from /api/grok-chat can mean the caller's own daily cap OR the
@@ -68,18 +70,17 @@ const MODES = [
 ] as const;
 
 /* ── localStorage helpers ──────────────────────────────────────── */
-const HIST_KEY   = 'grok-chat-history-v1';
 const MAX_CONVOS = 40;
 
 function genId(): string {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 }
-function loadHistory(): SavedConvo[] {
+function loadHistory(userId: string | undefined): SavedConvo[] {
   if (typeof localStorage === 'undefined') return [];
-  try { return JSON.parse(localStorage.getItem(HIST_KEY) ?? '[]'); } catch { return []; }
+  try { return JSON.parse(readAccountItem(CHAT_HISTORY_NAME, userId) ?? '[]'); } catch { return []; }
 }
-function persistHistory(convos: SavedConvo[]) {
-  try { localStorage.setItem(HIST_KEY, JSON.stringify(convos.slice(0, MAX_CONVOS))); } catch {}
+function persistHistory(userId: string | undefined, convos: SavedConvo[]) {
+  writeAccountItem(CHAT_HISTORY_NAME, userId, JSON.stringify(convos.slice(0, MAX_CONVOS)));
 }
 function relTime(ts: number, t: (k: LabelKey, v?: Record<string, string | number>) => string): string {
   const d = Date.now() - ts;
@@ -274,8 +275,16 @@ export default function GrokChat() {
   const msgsRef        = useRef<HTMLDivElement>(null);
   const scrollTimer    = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  /* ── Load history on mount ── */
-  useEffect(() => { setConvos(loadHistory()); }, []);
+  /* ── Load this account's history; a conversation stays with the account it was started in ── */
+  const historyOwnerRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const previous = historyOwnerRef.current;
+    historyOwnerRef.current = user?.id;
+    if (previous && previous !== user?.id) { currentIdRef.current = genId(); setMsgs([]); setError(''); setInput(''); }
+    setConvos(loadHistory(user?.id));
+  }, [user?.id]);
+  // 142az: an unsent question comes back after a reload. Declared after the account reset above, so the reset runs first.
+  useFormDraft('chat-question', user?.id, input, !input, kept => setInput(typed => typed || kept));
 
   /* ── Latest market-structure break for the selected coin ──
      Only runs while the panel is open: this is the one piece of chat context
@@ -366,8 +375,10 @@ export default function GrokChat() {
       messages: msgs,
       ts:       Date.now(),
     };
-    const updated = [convo, ...loadHistory().filter(c => c.id !== currentIdRef.current)];
-    persistHistory(updated);
+    // Saved for the account the history was loaded for.
+    const owner = historyOwnerRef.current;
+    const updated = [convo, ...loadHistory(owner).filter(c => c.id !== currentIdRef.current)];
+    persistHistory(owner, updated);
     setConvos(updated);
   }, [msgs, coin]);
 
@@ -378,7 +389,13 @@ export default function GrokChat() {
 
   /* ── Focus input when panel opens ── */
   useEffect(() => {
-    if (open && !histView) setTimeout(() => inputRef.current?.focus(), 200);
+    if (open && !histView) setTimeout(() => {
+      const el = inputRef.current;
+      if (!el) return;
+      // A question brought back from before shows at its full height, as it did while typed.
+      if (el.value) { el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 120) + 'px'; }
+      el.focus();
+    }, 200);
   }, [open, histView]);
 
   /* ── Send message ── */
@@ -558,7 +575,7 @@ export default function GrokChat() {
   function deleteConvo(id: string, e: React.MouseEvent) {
     e.stopPropagation();
     const updated = convos.filter(c => c.id !== id);
-    persistHistory(updated);
+    persistHistory(user?.id, updated);
     setConvos(updated);
   }
 
@@ -724,7 +741,7 @@ export default function GrokChat() {
               <>
                 {msgs.length > 0 && (
                   <button className="gchat-icon-btn" onClick={clearChat} title={t('CHAT_CLEAR')} aria-label={t('CHAT_CLEAR')}>
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
+                    <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
                       <path d="M3 6h18" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
                     </svg>
                   </button>
@@ -746,7 +763,7 @@ export default function GrokChat() {
               title={histView ? t('CHAT_BACK') : t('CHAT_HISTORY')}
               aria-label={histView ? t('CHAT_BACK') : t('CHAT_HISTORY')}
             >
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
+              <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
                 <circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" />
               </svg>
             </button>
@@ -813,7 +830,7 @@ export default function GrokChat() {
                       title={t('CHAT_DELETE')}
                       aria-label={t('CHAT_DELETE')}
                     >
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
+                      <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
                         <path d="M3 6h18" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
                       </svg>
                     </button>

@@ -1,5 +1,5 @@
 'use client';
-import { deadlineSignal } from '@/lib/deadlineSignal';
+import { fetchQuiet } from '@/lib/fetchQuiet';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { CoinId, BINANCE_SYMS, BYBIT_SYMS, venueSymbols } from '@/lib/marketStore';
 import { currencyPrefix } from '@/lib/coins';
@@ -150,7 +150,7 @@ export default function MarketStructure({ coin, onData }: Props) {
       let candles: Candle[];
 
       if (binSym) {
-        const r = await fetch(`/api/market/klines?source=${binanceKlineSource(coin)}&symbol=${binSym}&interval=4h&limit=100`, { signal: deadlineSignal(20_000) });
+        const r = await fetchQuiet(`/api/market/klines?source=${binanceKlineSource(coin)}&symbol=${binSym}&interval=4h&limit=100`);
         if (!r.ok) throw new Error('Binance 4H fetch failed');
         const raw = await r.json() as (string | number)[][];
         /* IN THE ARENA'S PRICE UNIT (PM, 2026-11-20, QA on #2706: the card and the AI context quoted per-token swings beside a per-1000 price): per-token first (the symbol's own denomination), then the coin's Arena unit (arenaPriceUnit, lib/coins.ts). 1 for ordinary coins. */
