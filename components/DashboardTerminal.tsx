@@ -20,6 +20,8 @@ import { accountRatio } from '@/lib/accountRatioVenue';
 import { useOI1h, oi1hSignal } from '@/lib/useOI1h';
 import { oiTrend1h } from '@/lib/oiTrend1h';
 import { useSettings } from '@/lib/settings';
+import CoinMultiSelect from '@/components/CoinMultiSelect';
+import { useAuth } from '@/components/AuthProvider';
 import SOTD from '@/components/SOTD';
 import MarketRead from '@/components/MarketRead';
 import GlobalMacroContext from '@/components/GlobalMacroContext';
@@ -144,7 +146,8 @@ function TMarketPulseStrip() {
 function TCoinSidebar() {
   const { store, selectCoin } = useMarket();
   const { t } = useLabels();
-  const { settings } = useSettings();
+  const { settings, update, settingsLoadStatus } = useSettings();
+  const { user } = useAuth();
   const watchlist = settings.watchlist ?? [];
   const pinned = watchlist.filter((id): id is CoinId => (COINS as string[]).includes(id));
   const rest    = COINS.filter(id => !watchlist.includes(id));
@@ -156,6 +159,13 @@ function TCoinSidebar() {
       <div className="csb2-grade-legend" data-testid="csb2-grade-legend">
         {(['A', 'B', 'C', 'D', 'F'] as const).map(g => <span key={g}><strong style={{ color: 'var(--txt2)' }}>{g}</strong> {t(`COIN_HEALTH_GRADE_${g}` as const)}</span>)}
       </div>
+      {/* 142df: the watchlist is changed where it shows. Not offered until the saved list is read, so an edit cannot replace it with an empty one. */}
+      {user && settingsLoadStatus === 'ready' && (
+        <div data-testid="csb2-watchlist-edit" style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '4px 0 8px' }}>
+          <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', flexShrink: 0 }}>{t('SETTINGS_SECTION_WATCHLIST')}</span>
+          <CoinMultiSelect label={t('SETTINGS_SECTION_WATCHLIST')} value={watchlist} onChange={next => update({ watchlist: next })} />
+        </div>
+      )}
       {visibleCoins.map(id => {
         const d      = store.coins[id];
         const dec    = COIN_DEC[id];

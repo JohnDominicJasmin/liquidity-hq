@@ -7,6 +7,7 @@ import { useState, useRef, useCallback, useEffect, useId } from 'react';
 import { createPortal } from 'react-dom';
 import { CoinId, COINS } from '@/lib/marketStore';
 import { useLabels } from '@/lib/labels';
+import { coinMatches } from '@/lib/coinSearch';
 
 interface Props {
   value: string[];
@@ -130,7 +131,7 @@ export default function CoinMultiSelect({ value, onChange, previewCount = 3, sin
     onChange(value.includes(c) ? value.filter(x => x !== c) : [...value, c]);
   };
 
-  const filtered = orderRef.current.filter(c => c.toUpperCase().includes(search.toUpperCase()));
+  const filtered = orderRef.current.filter(c => coinMatches(c, search));
 
   const summary = single
     ? (value[0]?.toUpperCase() ?? t('COIN_SELECT_PLACEHOLDER'))
