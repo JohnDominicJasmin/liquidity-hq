@@ -736,6 +736,9 @@ function ArenaContent() {
   const [alertSaving,   setAlertSaving]   = useState(false);
   const [alertSuccess,  setAlertSuccess]  = useState(false);
   const [alertError,    setAlertError]    = useState('');
+  // 142ca: while the alert could not be delivered, the form stays open with the warning instead of closing on "Alert set".
+  const alertUnreachable = useRef(false);
+  const noteAlertReach = useCallback((has: boolean) => { alertUnreachable.current = has; }, []);
   const [chartAlerts,   setChartAlerts]   = useState<ChartAlert[]>([]);
   /* #1347 item 11 (`if (!res.ok || cancelled) return;`): which coin the alert lines above belong to. A
      ChartAlert carries no coin, so when the coin changed and the fetch for the new one failed, the previous
@@ -794,7 +797,7 @@ function ArenaContent() {
       setAlertSuccess(true);
       alertPriceDraft.clear();
       alertLabelDraft.clear();
-      setTimeout(() => { setAlertFormOpen(false); setAlertSuccess(false); }, 1500);
+      setTimeout(() => { if (alertUnreachable.current) return; setAlertFormOpen(false); setAlertSuccess(false); }, 1500);
     } catch {
       // #1309 item 21: a fetch that REJECTS (offline, DNS, a dropped connection) skipped every branch above
       // and left the form looking as if nothing had happened. Same message the token/non-OK paths use.
@@ -2857,6 +2860,7 @@ function ArenaContent() {
           border: '0.5px solid var(--bdr)', background: 'var(--bg2)',
           display: 'flex', flexDirection: 'column', gap: 12,
         }}>
+          <PriceAlertReachNote onProblem={noteAlertReach} />
           {alertSuccess ? (
             <div style={{ fontSize: 'var(--fs-label)', fontWeight: 600, textAlign: 'center', padding: '4px 0', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 14 }}>
               <span style={{ color: 'var(--accent-2)' }}>{t('ARENA_ALERT_SET_SUCCESS', { coin: selectedCoin.toUpperCase() })}</span>
