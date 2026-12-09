@@ -154,8 +154,7 @@ export default function AlertsPage() {
   const [paLoading, setPaLoading]     = useState(false);
   const [paCoin, setPaCoin]           = useState('btc');
   const [paPrice, setPaPrice]         = useState('');
-  // 142ab: the box starts with the coin's current price and follows the coin until the visitor types their own.
-  const [paPriceTyped, setPaPriceTyped] = useState(false);
+  /* 142ab, page 2 review: the live price is the placeholder and a helper line ("BTC now $68,058"); the box itself stays EMPTY. A price filled in as the value could be added unchanged and fire at once. */
   const paLive = useLivePrice(paCoin);
   useEffect(() => { if (paLive != null && !paPriceTyped) setPaPrice(priceForInput(paLive)); }, [paLive, paPriceTyped]);
   // 142am: at the limit the error offers one step: remove the oldest alert and add this one.
@@ -1082,8 +1081,8 @@ export default function AlertsPage() {
               <option value="below">{t('ALERTS_DIR_BELOW_OPTION')}</option>
             </select>
             <input
-              className="pa-input" aria-label={t('ALERTS_PRICE_ARIA')} type="number" placeholder={t('ALERTS_PRICE_PLACEHOLDER')}
-              value={paPrice} onChange={e => { setPaPriceTyped(true); setPaPrice(e.target.value); }}
+              className="pa-input" aria-label={t('ALERTS_PRICE_ARIA')} type="number" placeholder={paNowText ?? t('ALERTS_PRICE_PLACEHOLDER')} aria-describedby={paNowText ? 'pa-price-now' : undefined}
+              value={paPrice} onChange={e => setPaPrice(e.target.value)}
             />
             <input
               className="pa-input pa-input-label" aria-label={t('ALERTS_NOTE_ARIA')} type="text" maxLength={TEXT_LIMITS.alertLabel} placeholder={t('ALERTS_NOTE_PLACEHOLDER')}
