@@ -8,6 +8,7 @@ import { createPortal } from 'react-dom';
 import { CoinId, COINS } from '@/lib/marketStore';
 import { useLabels } from '@/lib/labels';
 import { coinMatches } from '@/lib/coinSearch';
+import { useUndoDelete } from '@/components/UndoToast';
 
 interface Props {
   value: string[];
@@ -34,6 +35,7 @@ interface Props {
 
 export default function CoinMultiSelect({ value, onChange, previewCount = 3, single = false, label }: Props) {
   const { t } = useLabels();
+  const undo = useUndoDelete();
   const [open, setOpen]     = useState(false);
   const [search, setSearch] = useState('');
   const [coords, setCoords] = useState({ top: 0, left: 0, width: 0 });
@@ -133,6 +135,14 @@ export default function CoinMultiSelect({ value, onChange, previewCount = 3, sin
 
   const filtered = orderRef.current.filter(c => coinMatches(c, search));
 
+  // 142qc3: clearing the whole list can be taken back for a few seconds.
+  const clearAll = () => {
+    const before = value;
+    if (before.length === 0) return;
+    onChange([]);
+    undo.start(() => { /* already saved */ }, () => onChange(before));
+  };
+
   const summary = single
     ? (value[0]?.toUpperCase() ?? t('COIN_SELECT_PLACEHOLDER'))
     : value.length === 0
@@ -166,6 +176,7 @@ export default function CoinMultiSelect({ value, onChange, previewCount = 3, sin
         </span>
       </button>
 
+      {undo.node}
       {open && typeof document !== 'undefined' && createPortal(
         // Portalled to document.body - NOT rendered inline. Same reasoning as
         // Tip.tsx: `position: fixed` is only viewport-relative if every
@@ -239,7 +250,7 @@ export default function CoinMultiSelect({ value, onChange, previewCount = 3, sin
             })}
           </div>
           {!single && value.length > 0 && (
-            <button type="button" className="cms-clear" onClick={() => onChange([])}>
+            <button type="button" className="cms-clear" onClick={clearAll}>
               {t('COIN_SELECT_CLEAR_ALL', { count: value.length })}
             </button>
           )}
