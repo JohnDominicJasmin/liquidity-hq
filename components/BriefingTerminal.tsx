@@ -416,13 +416,13 @@ export default function BriefingTerminal() {
       <PageHint
         pageKey="briefing"
         title={t('BRIEFING_HINT_TITLE')}
-        body={t('BRIEFING_HINT_BODY')}
+        body={t('BRIEFING_HINT_BODY2')}
       />
 
       {/* ── Top 3 Setups ── (hidden when no coin has a price once the wait is over: audit B2) */}
       <TPanel style={!pricesLoaded && graceOver ? { display: 'none' } : undefined}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-          <div className="lbl" style={{ margin: 0 }}>{t('BRIEFING_TOP3_TITLE')} {t('BRIEFING_TOP_SETUPS_QUALIFY', { n: top3Setups.length })}</div>
+          <div className="lbl" style={{ margin: 0 }}>{t('BRIEFING_TOP3_TITLE2')} {t('BRIEFING_TOP_SETUPS_QUALIFY', { n: top3Setups.length })}</div>
           <Link href="/arena" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', minHeight: 24 }}>
             {t('BRIEFING_SEE_ALL_ARENA2')}
           </Link>
@@ -438,7 +438,7 @@ export default function BriefingTerminal() {
           </div>
         ) : top3Setups.length === 0 ? (
           <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', padding: '4px 0' }}>
-            {t('BRIEFING_NO_SETUPS')}
+            {t('BRIEFING_NO_SETUPS2')}
           </div>
         ) : (
           top3Setups.map(({ id, c, sq }, i) => {
@@ -465,7 +465,7 @@ export default function BriefingTerminal() {
                The washes are left alone deliberately: tokenising them would
                move the ground these numbers were measured against. */
             const dirColor = isLong ? 'var(--green-2)' : 'var(--red-fg)';
-            const dirLabel = isLong ? t('BRIEFING_DIR_LONG') : t('BRIEFING_DIR_SHORT');
+            const dirLabel = isLong ? t('BRIEFING_DIR_LONG2') : t('BRIEFING_DIR_SHORT2');
             const tags     = c ? getSignalTags(c, sq.dir as 'LONG_LIQ' | 'SHORT_SQ', t) : [];
             const isLast   = i === top3Setups.length - 1;
             return (
