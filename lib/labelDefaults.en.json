@@ -16,6 +16,8 @@
   "ACCOUNT_EMAIL_CHANGE_HELP": "We'll send a link to the new address. Your email changes when you click it.",
   "ACCOUNT_EMAIL_CHANGE_BUTTON": "Send confirmation link",
   "ACCOUNT_EMAIL_CHANGE_SENT": "We sent a link to both your current and new address. Confirm both to finish.",
+  "ACCOUNT_EMAIL_CHANGE_SENT2": "If that address can be used, we sent a link to it and to your current address. Open them to finish.",
+  "ACCOUNT_EMAIL_CHANGE_PENDING": "Waiting for you to confirm {email}. Open the link we sent.",
   "ACCOUNT_EMAIL_CHANGE_SAME": "That is already your email.",
   "ACCOUNT_EMAIL_CHANGE_INVALID": "Enter a valid email address.",
   "ACCOUNT_EMAIL_CHANGE_ERROR": "We couldn't send the link. Try again.",
@@ -1945,6 +1947,7 @@
   "REPORT_PROBLEM_TOPIC_STATUS": "Status",
   "REPORT_PROBLEM_REPLY_TO": "We will reply to {email}.",
   "ACCOUNT_SIGN_IN_AGAIN_TO_CONTINUE": "Sign in again to continue",
+
   "ALERTS_ERR_LIMIT": "You can have up to {max} active price alerts. Delete one to add another.",
   "ALERTS_REMOVE_OLDEST_AND_ADD": "Remove the oldest alert ({alert}) and add this one",
   "ALERTS_REPLACE_OLDEST_BUTTON": "Replace oldest alert",
