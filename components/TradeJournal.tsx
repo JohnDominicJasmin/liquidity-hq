@@ -26,6 +26,7 @@ import type { LabelKey } from '@/lib/labelKeys';
 import { TEXT_LIMITS } from '@/lib/ownRowLimits';
 import AiDisclaimer from '@/components/AiDisclaimer';
 import { shadowPickMade } from '@/lib/shadowStrategy';
+import { dateLocale } from '@/lib/dateLocale';
 
 type Direction = 'LONG' | 'SHORT';
 type TradeResult = 'OPEN' | 'WIN' | 'LOSS' | 'BE';
@@ -189,13 +190,13 @@ function tradeR(tr: Trade): number | null {
   return ((tr.exit_price - tr.entry_price) * dir) / stopDist;
 }
 
-function fmtDate(s: string) {
+function fmtDate(s: string, loc: string | undefined) {
   const d = new Date(s);
   // undefined locale = follow the viewer's own formatting conventions. The
   // instant was always right here (no timeZone override), but a hard-coded
   // locale forced one fixed date/time format on every user.
-  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
-    + ' ' + d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleDateString(loc, { month: 'short', day: 'numeric' })
+    + ' ' + d.toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' });
 }
 
 /* ── Shadow Account result renderer ── */
@@ -331,7 +332,7 @@ function saveTheses(userId: string | undefined, ts: TradeThesis[]) {
 function Inner() {
   const sp     = useSearchParams();
   const router = useRouter();
-  const { t }  = useLabels();
+  const { t, locale }  = useLabels();
   const { user, entitlementStatus, entitlementsLoading, retryEntitlements, loading: authLoading } = useAuth();
 
   /* Shadow Account, Bias Diagnostics and Thesis Check all run on Pro-only
@@ -1303,7 +1304,7 @@ function Inner() {
               {trade.notes && <div className="tj-trade-notes">{trade.notes}</div>}
 
               <div className="tj-trade-meta">
-                {trade.created_at && <span>{fmtDate(trade.created_at)}</span>}
+                {trade.created_at && <span>{fmtDate(trade.created_at, dateLocale(locale))}</span>}
                 {trade.session && <span> · {trText(t, trade.session)}</span>}
               </div>
 
