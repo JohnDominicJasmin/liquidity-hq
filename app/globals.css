@@ -4462,6 +4462,8 @@ html[data-sess="1"] .usage-meter-host { min-height: 55px; }
 /* The offline notice stays up, so it needs an opaque base under the translucent amber (the page showed through the text), (its placement over the Arena chart toolbar is PM's visual call: the owner rejected a bottom/right corner for toasts). */
 .offline-notice-region .st-save-toast { background: linear-gradient(var(--amber-bg), var(--amber-bg)), var(--bg2); }
 /* The price feed chip (#1651): in the page's flow, only while prices are not live. Empty, the region takes no room. */
+/* The backup-feed note: plain muted text at the foot of the page, in the page's flow; empty, the region takes no room (PM-B50). */
+.feed-note { margin: 12px 0 0; font-size: var(--fs-caption); color: var(--txt3); }
 .feed-status-chip { display: inline-flex; align-items: center; gap: 4px; margin: 0 0 8px; padding: 3px 10px; border-radius: 999px;
   border: 0.5px solid var(--amber); background: linear-gradient(var(--amber-bg), var(--amber-bg)), var(--bg2); color: var(--txt);
   font-size: var(--fs-caption); }
