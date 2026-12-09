@@ -523,6 +523,7 @@ export default function GrokChat() {
           setLoading(false);
           return;
         }
+        if (res.status === 503) throw new Error(t('AI_ERR_UNAVAILABLE'));   // the service is off: say so in the customer's words, never "AI is not configured"
         /* The server's own sentence, or the translated fallback: never a bare status code like "502 - ..." (owner sweep 2026-11-18). */
         throw new Error(typeof j?.error === 'string' && j.error.trim() && !/grok|x\.ai|xai/i.test(j.error) ? j.error : t('CHAT_UNKNOWN_ERROR'));
       }
