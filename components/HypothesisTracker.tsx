@@ -302,7 +302,8 @@ export default function HypothesisTracker() {
       <ConfirmDialog
         open={confirmHypothesisId !== null}
         title={t('HYPOTHESIS_TRACKER_DELETE_CONFIRM')}
-        confirmLabel={t('CONFIRM_DELETE_BUTTON')}
+        keepLabel={t('HYPOTHESIS_TRACKER_CONFIRM_KEEP_BUTTON')}
+        confirmLabel={t('HYPOTHESIS_TRACKER_CONFIRM_DELETE_BUTTON')}
         onCancel={() => setConfirmHypothesisId(null)}
         onConfirm={() => { const id = confirmHypothesisId; setConfirmHypothesisId(null); if (id) void doDeleteHypothesis(id); }}
       />

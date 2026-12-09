@@ -972,7 +972,8 @@ function Inner() {
         open={confirmTradeId !== null}
         title={t('TRADE_JOURNAL_CONFIRM_DELETE_TRADE')}
         body={t('TRADE_JOURNAL_CONFIRM_DELETE_TRADE_BODY')}
-        confirmLabel={t('CONFIRM_DELETE_BUTTON')}
+        keepLabel={t('TRADE_JOURNAL_KEEP_TRADE_BUTTON')}
+        confirmLabel={t('TRADE_JOURNAL_DELETE_TRADE_BUTTON')}
         onCancel={() => setConfirmTradeId(null)}
         onConfirm={() => { const id = confirmTradeId; setConfirmTradeId(null); if (id) void doDeleteTrade(id); }}
       />
