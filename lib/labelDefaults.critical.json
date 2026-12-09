@@ -401,6 +401,7 @@
   "MARKET_READ_TXT_WAITING": "Waiting for {items} data before giving a read.",
   "MARKET_READ_TXT_AND": "and",
   "MARKET_READ_TXT_DAY": "Weekday effect",
+  "MARKET_READ_TXT_DAY_POINTS": "{n} of 15 points",
   "MARKET_READ_TXT_SMART_MONEY": "Smart money",
   "MARKET_READ_TXT_FNG_EXTREME_FEAR": "Extreme fear",
   "MARKET_READ_TXT_FNG_FEAR": "Fear",

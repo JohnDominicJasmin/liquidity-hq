@@ -146,7 +146,7 @@ export default function MarketRead() {
           style={{ color: manualFund ? 'var(--amber)' : 'var(--txt3)' }}>
           {manualFund
             ? t('MARKET_READ_OVERRIDE_ACTIVE', { value: manualFund === 'pos' ? t('MARKET_READ_FUND_LONG_LC') : manualFund === 'neg' ? t('MARKET_READ_FUND_SHORT_LC') : t('MARKET_READ_FUND_NEUTRAL_LC') })
-            : t('MARKET_READ_OVERRIDE_DEFAULT')}
+            : t('MARKET_READ_OVERRIDE_DEFAULT2')}
           {/* aria-hidden (#939 second sweep): aria-expanded on the button
               already says open or closed. Missed by the first sweep because
               the literal carries a LEADING SPACE - ' ▼' - and the search
