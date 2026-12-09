@@ -2,18 +2,17 @@
 
 import { useEffect, useState } from 'react';
 
-/* This screen renders when the root layout has already failed, so there is no label provider: three lines, in the visitor's stored language (#1185). English when nothing is stored. */
-const COPY: Record<string, { title: string; body: string; again: string; dir?: 'rtl' }> = {
-  en: { title: 'Something went wrong', body: 'Try reloading the page. If this keeps happening, please try again in a few minutes.', again: 'Try again' },
-  ko: { title: '문제가 발생했습니다', body: '페이지를 새로고침해 보세요. 계속 문제가 생기면 몇 분 후 다시 시도해 주세요.', again: '다시 시도' },
-  zh: { title: '出了点问题', body: '请尝试重新加载页面。如果问题持续出现，请几分钟后再试。', again: '重试' },
-  ru: { title: 'Что-то пошло не так', body: 'Попробуйте перезагрузить страницу. Если ошибка повторяется, повторите попытку через несколько минут.', again: 'Попробовать снова' },
-  ar: { title: 'حدث خطأ ما', body: 'جرّب إعادة تحميل الصفحة. إذا استمر ذلك، فحاول مرة أخرى بعد بضع دقائق.', again: 'حاول مرة أخرى', dir: 'rtl' },
+/* This screen renders when the root layout has already failed, so there is no label provider: four lines, in the visitor's stored language (#1185). English when nothing is stored. */
+const COPY: Record<string, { title: string; body: string; again: string; home: string; dir?: 'rtl' }> = {
+  en: { title: 'Something went wrong', body: "This page didn't load.", again: 'Try again', home: 'Go to the home page' },
+  ko: { title: '문제가 발생했습니다', body: '페이지를 불러오지 못했습니다.', again: '다시 시도', home: '홈으로 가기' },
+  zh: { title: '出了点问题', body: '页面未能加载。', again: '重试', home: '返回首页' },
+  ru: { title: 'Что-то пошло не так', body: 'Страница не загрузилась.', again: 'Попробовать снова', home: 'На главную' },
+  ar: { title: 'حدث خطأ ما', body: 'تعذّر تحميل الصفحة.', again: 'حاول مرة أخرى', home: 'الصفحة الرئيسية', dir: 'rtl' },
 };
 
 export default function GlobalError({
   error,
-  reset,
 }: {
   error: Error & { digest?: string };
   reset: () => void;
@@ -46,12 +45,16 @@ export default function GlobalError({
               behaviour is the whole point, which is also why eslint.config.mjs
               already allow-lists this file. Exempted by name in
               __tests__/onAccent.test.mts rather than silently skipped. */}
+          {/* A real reload (142bh): `reset` only redrew what had just failed, so the words had to ask the visitor to reload. */}
           <button
-            onClick={reset}
+            onClick={() => window.location.reload()}
             style={{ padding: '0.5rem 1.5rem', background: 'var(--accent-solid)', color: '#fff', border: 'none', borderRadius: '0.5rem', cursor: 'pointer', fontSize: 'var(--fs-card-title)' }}
           >
             {c.again}
           </button>
+          {/* A plain link on purpose: a full load starts the app afresh, which the router that just failed cannot promise. */}
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+          <a href="/" style={{ display: 'block', marginTop: '0.75rem', padding: '0.75rem 0', color: '#9ca3af', textDecoration: 'underline' }}>{c.home}</a>
         </div>
       </body>
     </html>
