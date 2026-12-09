@@ -149,6 +149,7 @@ export default function LiquidationCalc({ coin }: { coin: CoinId | '' }) {
               <div className="ps-rval">{fmtUSD(result.maintMargin)}</div>
             </div>
           </div>
+          <div className="ps-note" data-testid="liq-estimate-note" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 8 }}>{t('CALC_LIQ_ESTIMATE_NOTE')}</div>
           {result.distPct < 5 && (
             <div className="ps-warn"><Warn /> {t('CALC_LIQ_WARN_5PCT')}</div>
           )}

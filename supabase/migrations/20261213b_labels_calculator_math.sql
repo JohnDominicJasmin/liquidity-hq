@@ -8,7 +8,12 @@ insert into lhq_labels (key, locale, value) values
 ('CALC_LIQ_OVER_MAX_LEV','en','Above the maximum leverage for this margin rate'),
 ('CALC_LIQ_OVER_MAX_LEV','ko','이 유지 증거금률의 최대 레버리지를 초과했습니다'),
 ('CALC_LIQ_OVER_MAX_LEV','ru','Выше максимального плеча для этой ставки маржи'),
-('CALC_LIQ_OVER_MAX_LEV','zh','超过该维持保证金率的最大杠杆')
+('CALC_LIQ_OVER_MAX_LEV','zh','超过该维持保证金率的最大杠杆'),
+('CALC_LIQ_ESTIMATE_NOTE','ar','تقدير؛ قد يختلف السعر الدقيق في منصتك قليلًا.'),
+('CALC_LIQ_ESTIMATE_NOTE','en','Estimate; your exchange''s exact price can differ slightly.'),
+('CALC_LIQ_ESTIMATE_NOTE','ko','추정치입니다. 거래소의 정확한 가격은 약간 다를 수 있습니다.'),
+('CALC_LIQ_ESTIMATE_NOTE','ru','Оценка; точная цена на вашей бирже может немного отличаться.'),
+('CALC_LIQ_ESTIMATE_NOTE','zh','为估算值；交易所的确切价格可能略有不同。')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
 
 -- ===================== DEV =====================
@@ -17,5 +22,10 @@ insert into lhq_dev_labels (key, locale, value) values
 ('CALC_LIQ_OVER_MAX_LEV','en','Above the maximum leverage for this margin rate'),
 ('CALC_LIQ_OVER_MAX_LEV','ko','이 유지 증거금률의 최대 레버리지를 초과했습니다'),
 ('CALC_LIQ_OVER_MAX_LEV','ru','Выше максимального плеча для этой ставки маржи'),
-('CALC_LIQ_OVER_MAX_LEV','zh','超过该维持保证金率的最大杠杆')
+('CALC_LIQ_OVER_MAX_LEV','zh','超过该维持保证金率的最大杠杆'),
+('CALC_LIQ_ESTIMATE_NOTE','ar','تقدير؛ قد يختلف السعر الدقيق في منصتك قليلًا.'),
+('CALC_LIQ_ESTIMATE_NOTE','en','Estimate; your exchange''s exact price can differ slightly.'),
+('CALC_LIQ_ESTIMATE_NOTE','ko','추정치입니다. 거래소의 정확한 가격은 약간 다를 수 있습니다.'),
+('CALC_LIQ_ESTIMATE_NOTE','ru','Оценка; точная цена на вашей бирже может немного отличаться.'),
+('CALC_LIQ_ESTIMATE_NOTE','zh','为估算值；交易所的确切价格可能略有不同。')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
