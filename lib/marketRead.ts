@@ -35,6 +35,8 @@ export interface MarketRead {
   fundingSide: FundingSide;    // effective side used (after any manual override)
   autoFundingSide: FundingSide; // what the data alone says
   contrarian: Contrarian | null;
+  /** The score's two directional inputs (Fear & Greed and funding) lean opposite ways (F12, PM 2026-12-10). The headline then says the signals are mixed, never that most agree. */
+  mixed: boolean;
 }
 
 /* ── Smart Money composite (from SmartMoneyScore, 6 signals ±2 each) ── */
@@ -161,7 +163,13 @@ export function computeMarketRead(store: MarketStore, manualFund: FundingSide | 
   const maxTotal = 30 + 15 + 25 + (fundingLeftOut ? 0 : 30);
   const score = pending ? null : Math.min(100, Math.round((raw / maxTotal) * 100));
 
-  const band: Band | null = score == null ? null : score >= 70 ? 'good' : score >= 45 ? 'mid' : 'weak';
+  /* THE HEADLINE REFLECTS DIRECTION (F12, PM 2026-12-10): the score says how strong conditions are, not which way. When the two directional inputs it holds lean opposite ways
+     (Fear & Greed says fear while funding says longs are paying, or the reverse) a strong score reads "Signals are mixed", never "Most signals agree". A neutral input leans neither way. */
+  const fngLean = fng == null ? 0 : fng <= 46 ? -1 : fng >= 55 ? 1 : 0;
+  const fundLean = fundingLeftOut ? 0 : fundingSide === 'pos' ? 1 : fundingSide === 'neg' ? -1 : 0;
+  const mixed = fngLean * fundLean === -1;
+  const rawBand: Band | null = score == null ? null : score >= 70 ? 'good' : score >= 45 ? 'mid' : 'weak';
+  const band: Band | null = rawBand === 'good' && mixed ? 'mid' : rawBand;
   const verdict = band == null ? 'Reading the market…'
     : band === 'good' ? 'Most signals agree'
     : band === 'mid' ? 'Signals are mixed'
@@ -184,5 +192,5 @@ export function computeMarketRead(store: MarketStore, manualFund: FundingSide | 
   /* A WORD ONLY, no "+1/10" (#1185, PM audit 2026-11-17): the denominator changed from one read to the next and nothing said what was counted. */
   factors.push({ key: 'sm', label: 'Smart money', value: sm.label });
 
-  return { pending, missing: waiting, score, band, verdict, sub, factors, fundingSide, autoFundingSide, contrarian: computeContrarian(store) };
+  return { pending, missing: waiting, score, band, verdict, sub, factors, fundingSide, autoFundingSide, contrarian: computeContrarian(store), mixed };
 }
