@@ -8,6 +8,7 @@ import { T } from '@/lib/tables';
 import { useLabels } from '@/lib/labels';
 import type { LabelKey } from '@/lib/labelKeys';
 import { useDialogFocusTrap } from '@/lib/useDialogFocusTrap';
+import { useFormDraft } from '@/lib/useFormDraft';
 
 
 interface Props { onStartTour: () => void; }
@@ -265,6 +266,14 @@ export default function OnboardingFlow({ onStartTour }: Props) {
   const [tradeStyle,  setTradeStyle] = useState<TradeStyle | null>(null);
   const [challenge,   setChallenge]  = useState<Challenge | null>(null);
   const [heard,       setHeard]      = useState<Heard | null>(null);
+
+  // 142qa1: a reload part way through comes back to the same step with the answers given. Forgotten once the profile is saved.
+  const untouched = step === 0 && !displayName && !country && !acct && !exp && !tradeStyle && !challenge && !heard;
+  useFormDraft('setup-wizard', user?.id, { step, displayName, country, acct, exp, tradeStyle, challenge, heard }, (loaded && state.profileComplete) || untouched, kept => {
+    setStep(Math.min(Math.max(Number(kept.step) || 0, 0), STEP_META.length - 1));
+    setDisplayName(kept.displayName ?? ''); setCountry(kept.country ?? ''); setAcct(kept.acct ?? null); setExp(kept.exp ?? null);
+    setTradeStyle(kept.tradeStyle ?? null); setChallenge(kept.challenge ?? null); setHeard(kept.heard ?? null);
+  });
 
   // #1243: no universal dismiss exists here by design - the wizard is
   // required except for its final, optional step, which already has its own

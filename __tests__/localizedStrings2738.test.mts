@@ -149,6 +149,8 @@ function migViolations(raw: string, defs: Record<string, string>, labelKeys: rea
 }
 
 /* ═════════════════════════ A. friendlyAuthError ═════════════════════════ */
+/* the sign-in answer rows: the earlier ones plus 20261210f (#3049, 142qd2) */
+const authRows = [...prodRows, ...(blocksOf(read('supabase/migrations/20261210f_labels_sign_in_errors.sql')).find((b) => b.table === 'lhq_labels')?.rows ?? [])];
 const KNOWN: Array<[string, string, string]> = [
   ['Email not confirmed', 'AUTH_ERR_EMAIL_NOT_CONFIRMED', 'Please confirm your email first. Check your inbox, or resend the confirmation email.'],
   ['AuthApiError: email not confirmed', 'AUTH_ERR_EMAIL_NOT_CONFIRMED', 'Please confirm your email first. Check your inbox, or resend the confirmation email.'],
@@ -157,10 +159,18 @@ const KNOWN: Array<[string, string, string]> = [
   ['New password should be different from the old password.', 'AUTH_ERR_SAME_PASSWORD', 'That is already your current password.'],
   ['Password should contain at least one character of each: abcdefghijklmnopqrstuvwxyz, ABCDEFGHIJKLMNOPQRSTUVWXYZ, 0123456789.', 'AUTH_ERR_PASSWORD_POLICY', 'That password does not meet the requirements. Use at least 12 characters with an uppercase letter, a lowercase letter and a number.'],
   ['Password should be at least 12 characters.', 'AUTH_ERR_PASSWORD_POLICY', 'That password does not meet the requirements. Use at least 12 characters with an uppercase letter, a lowercase letter and a number.'],
+  /* 142qd2 (#3049): the answers a visitor meets on the sign-in screens are mapped too. */
+  ['Invalid login credentials', 'AUTH_ERR_BAD_CREDENTIALS', 'That email or password is not right.'],
+  ['Request rate limit reached', 'AUTH_ERR_RATE_LIMIT', 'Too many tries. Wait a few minutes, then try again.'],
+  ['Failed to fetch', 'AUTH_ERR_NETWORK', 'We could not reach the server. Check your connection and try again.'],
+  ['Network request failed', 'AUTH_ERR_NETWORK', 'We could not reach the server. Check your connection and try again.'],
+  ['Database error saving new user', 'AUTH_ERR_SIGNUP_FAILED', 'We could not create your account just now. Try again in a moment.'],
+  ['Signups not allowed for this instance', 'AUTH_ERR_SIGNUPS_CLOSED', 'New accounts cannot be created right now. Try again later.'],
+  ['Unable to validate email address: invalid format', 'AUTH_ERR_BAD_EMAIL', 'That email address does not look right.'],
 ];
-const UNKNOWN = ['Invalid login credentials', 'Network request failed', 'Signups not allowed for this instance', ''];
+const UNKNOWN = [''];
 type AuthFn = (m: string, t?: (k: string, v?: Record<string, string | number>) => string) => string;
-function rowsT(lang: Lang) { return (k: string) => { const v = newRow(prodRows, k, lang); if (v === undefined) throw new Error(`no ${lang} row for ${k}`); return v; }; }
+function rowsT(lang: Lang) { return (k: string) => { const v = newRow(authRows, k, lang); if (v === undefined) throw new Error(`no ${lang} row for ${k}`); return v; }; }
 
 /** violations of rule (1) by `fn`; [] when it behaves as written */
 function authViolations(fn: AuthFn): string[] {
@@ -169,7 +179,7 @@ function authViolations(fn: AuthFn): string[] {
     const bare = fn(msg); if (bare !== english) v.push(`no t: "${msg.slice(0, 30)}" -> "${bare}"`);
     const calls: string[] = []; const rec = (k: string) => { calls.push(k); return `<${k}>`; };
     const withT = fn(msg, rec); if (withT !== `<${key}>` || calls.join() !== key) v.push(`t stub: "${msg.slice(0, 30)}" -> ${withT} calls ${calls}`);
-    for (const l of LANGS) { const lt = fn(msg, rowsT(l)); if (lt !== newRow(prodRows, key, l)) v.push(`${l}: "${msg.slice(0, 30)}" -> "${lt}"`); }
+    for (const l of LANGS) { const lt = fn(msg, rowsT(l)); if (lt !== newRow(authRows, key, l)) v.push(`${l}: "${msg.slice(0, 30)}" -> "${lt}"`); }
   }
   for (const msg of UNKNOWN) {
     let called = 0; const rec = (k: string) => { called++; return `<${k}>`; };
@@ -181,7 +191,15 @@ function authViolations(fn: AuthFn): string[] {
 test('A1. friendlyAuthError: without t the old English exactly; with t the label text, in en / ko / zh / ru; unknown messages untouched', () => {
   assert.deepEqual(authViolations(friendlyAuthError as AuthFn), []);
   /* the English literals above are the PR's; the migration's en rows say the same text, so the two sources agree */
-  for (const [, key, english] of KNOWN) assert.equal(newRow(prodRows, key, 'en'), english, `${key}: the en row and the old English text differ`);
+  for (const [, key, english] of KNOWN) assert.equal(newRow(authRows, key, 'en'), english, `${key}: the en row and the old English text differ`);
+});
+test('A1b. the "wait N seconds" answer carries the number, bare and through t', () => {
+  const msg = 'For security purposes, you can only request this after 47 seconds.';
+  assert.equal(friendlyAuthError(msg), 'Please wait 47 seconds, then try again.');
+  const seen: Array<[string, unknown]> = []; const out = friendlyAuthError(msg, (k: string, v?: Record<string, string | number>) => { seen.push([k, v]); return `<${k}:${v?.seconds}>`; });
+  assert.equal(out, '<AUTH_ERR_WAIT_SECONDS:47>'); assert.equal(seen.length, 1);
+  assert.equal(friendlyAuthError('you can only request this after 1 second.'), 'Please wait 1 seconds, then try again.');
+  for (const l of LANGS) assert.match(newRow(authRows, 'AUTH_ERR_WAIT_SECONDS', l) ?? '', /{seconds}/, `${l}: the wait row lost its number`);
 });
 test('A1-CONTROL. a function that ignores t, always calls t, translates without t, or rewrites an unknown message is flagged', () => {
   const src = read('lib/authErrors.ts');
