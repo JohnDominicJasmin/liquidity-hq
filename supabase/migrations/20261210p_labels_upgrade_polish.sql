@@ -15,14 +15,14 @@ insert into lhq_labels (key, locale, value) values
 ('UPGRADE_CHECKOUT_BUTTON_CTA','zh','获取 Pro,$49/月'),
 ('UPGRADE_GATE_HEADLINE_FEATURE','ar','{feature} ضمن خطة Pro'),
 ('UPGRADE_GATE_HEADLINE_FEATURE','en','{feature} is part of Pro'),
-('UPGRADE_GATE_HEADLINE_FEATURE','ko','{feature}은(는) 프로 전용 기능입니다'),
+('UPGRADE_GATE_HEADLINE_FEATURE','ko','{feature}은(는) Pro 전용 기능입니다'),
 ('UPGRADE_GATE_HEADLINE_FEATURE','ru','{feature} входит в Pro'),
-('UPGRADE_GATE_HEADLINE_FEATURE','zh','{feature} 为 PRO 专属功能'),
+('UPGRADE_GATE_HEADLINE_FEATURE','zh','{feature} 为 Pro 专属功能'),
 ('UPGRADE_GATE_HEADLINE_DEFAULT','ar','هذه الميزة ضمن خطة Pro'),
 ('UPGRADE_GATE_HEADLINE_DEFAULT','en','This is part of Pro'),
-('UPGRADE_GATE_HEADLINE_DEFAULT','ko','이 기능은 프로 전용입니다'),
+('UPGRADE_GATE_HEADLINE_DEFAULT','ko','이 기능은 Pro 전용입니다'),
 ('UPGRADE_GATE_HEADLINE_DEFAULT','ru','Это входит в Pro'),
-('UPGRADE_GATE_HEADLINE_DEFAULT','zh','此功能为 PRO 专属')
+('UPGRADE_GATE_HEADLINE_DEFAULT','zh','此功能为 Pro 专属')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
 
 -- Trial account: the Pro card says it is their plan, with the end date in their own clock.
@@ -48,14 +48,14 @@ insert into lhq_dev_labels (key, locale, value) values
 ('UPGRADE_CHECKOUT_BUTTON_CTA','zh','获取 Pro,$49/月'),
 ('UPGRADE_GATE_HEADLINE_FEATURE','ar','{feature} ضمن خطة Pro'),
 ('UPGRADE_GATE_HEADLINE_FEATURE','en','{feature} is part of Pro'),
-('UPGRADE_GATE_HEADLINE_FEATURE','ko','{feature}은(는) 프로 전용 기능입니다'),
+('UPGRADE_GATE_HEADLINE_FEATURE','ko','{feature}은(는) Pro 전용 기능입니다'),
 ('UPGRADE_GATE_HEADLINE_FEATURE','ru','{feature} входит в Pro'),
-('UPGRADE_GATE_HEADLINE_FEATURE','zh','{feature} 为 PRO 专属功能'),
+('UPGRADE_GATE_HEADLINE_FEATURE','zh','{feature} 为 Pro 专属功能'),
 ('UPGRADE_GATE_HEADLINE_DEFAULT','ar','هذه الميزة ضمن خطة Pro'),
 ('UPGRADE_GATE_HEADLINE_DEFAULT','en','This is part of Pro'),
-('UPGRADE_GATE_HEADLINE_DEFAULT','ko','이 기능은 프로 전용입니다'),
+('UPGRADE_GATE_HEADLINE_DEFAULT','ko','이 기능은 Pro 전용입니다'),
 ('UPGRADE_GATE_HEADLINE_DEFAULT','ru','Это входит в Pro'),
-('UPGRADE_GATE_HEADLINE_DEFAULT','zh','此功能为 PRO 专属')
+('UPGRADE_GATE_HEADLINE_DEFAULT','zh','此功能为 Pro 专属')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
 
 insert into lhq_dev_labels (key, locale, value) values
