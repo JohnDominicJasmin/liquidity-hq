@@ -3324,8 +3324,8 @@
   "ACCOUNT_DELETE_HINT": "Permanently deletes your account and the data in it.",
   "ACCOUNT_DELETE_BUTTON": "Delete my account",
   "ACCOUNT_DELETE_TITLE": "Delete your account?",
-  "ACCOUNT_DELETE_BODY": "This permanently deletes your account and the data in it: settings, watchlist, alerts, journal and notes. It cannot be undone.",
-  "ACCOUNT_DELETE_BODY_PRO": "Your subscription will be cancelled and you won't be charged again. You lose Pro now.",
+  "ACCOUNT_DELETE_BODY": "Deletes your account and everything in it: settings, watchlist, alerts and journal. This can't be undone.",
+  "ACCOUNT_DELETE_BODY_PRO": "Your subscription ends now and you won't be charged again.",
   "ACCOUNT_DELETE_KEEP": "Keep my account",
   "ACCOUNT_DELETE_WORKING": "Deleting…",
   "ACCOUNT_DELETE_DONE": "Your account is deleted.",
@@ -3333,8 +3333,8 @@
   "ACCOUNT_DELETE_CANCEL_ERROR": "Your paid plan couldn't be stopped automatically, so your account was not deleted. We've been told and will sort it out.",
   "SWITCH_YEARLY_BUTTON": "Switch to yearly",
   "SWITCH_YEARLY_TITLE": "Switch to yearly?",
-  "SWITCH_YEARLY_BODY": "Your monthly plan stops renewing. Your year starts on {date}, when your paid month ends.",
-  "SWITCH_YEARLY_BODY_NO_DATE": "Your monthly plan stops renewing. Your year starts when your paid month ends.",
+  "SWITCH_YEARLY_BODY": "Your monthly plan stops renewing. Your yearly plan starts on {date}, when this month ends.",
+  "SWITCH_YEARLY_BODY_NO_DATE": "Your monthly plan stops renewing. Your yearly plan starts when this month ends.",
   "SWITCH_YEARLY_CONTINUE": "Continue to payment",
   "SWITCH_YEARLY_KEEP": "Keep monthly",
   "SWITCH_YEARLY_PAID": "Payment received. Your yearly plan is being set up.",
@@ -4058,5 +4058,9 @@
   "OI_1H_SIGNAL_SPIKE_DOWN": "OI spike - unwinding",
   "OI_1H_SIGNAL_STABLE": "Stable",
   "OI_1H_SIGNAL_RISING": "Rising",
-  "OI_1H_SIGNAL_UNWINDING": "Unwinding"
+  "OI_1H_SIGNAL_UNWINDING": "Unwinding",
+  "SETTINGS_SUB_DIALOG_BACK": "Keep subscription",
+  "SETTINGS_SUB_DIALOG_CONFIRM": "Cancel subscription",
+  "PAYMENT_FAILED_LINK_LABEL": "Update card (opens Whop billing in a new tab)",
+  "ACCOUNT_DELETE_SECTION": "Delete account"
 }
