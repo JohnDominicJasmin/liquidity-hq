@@ -4441,7 +4441,7 @@ body:has(.dlg-backdrop) .ob-checklist, body:has(.dlg-backdrop) .gchat-fab { visi
 
 /* Password save */
 .st-save-btn {
-  padding: 8px 16px; border-radius: 8px;
+  padding: 8px 16px; border-radius: 8px; min-height: 44px;   /* a tap target of at least 44 px (QA page 2: Send confirmation link, Save password, Send report were 36) */
   background: var(--purple-bg); border: 0.5px solid var(--purple);
   color: var(--accent-2); font-size: var(--fs-caption); font-weight: 600; cursor: pointer;
 }
