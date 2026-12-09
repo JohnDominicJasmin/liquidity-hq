@@ -1192,7 +1192,7 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
         } catch { /* the pane is not ready; the next sync draws them */ }
       }
     }
-  }, [showRsi, chartReady, rsiLen, rsiOb, rsiOs]);
+  }, [showRsi, chartReady, rsiLen, rsiOb, rsiOs, themeInk]);   // themeInk: the dashed levels' colour is read when they are created, so a theme switch has to draw them again
 
   // Upsert one live-updating bar into the EMA history: replace the last entry
   // if it's the same (still-forming) candle, append if it's a genuinely new
