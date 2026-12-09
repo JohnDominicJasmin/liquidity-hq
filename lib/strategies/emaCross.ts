@@ -41,6 +41,7 @@ export const EMA_CROSS: StrategyDef = {
   minCandles: MIN_CANDLES,
   candleLimit: CANDLE_LIMIT,
   chips: [],
+  lineOnlyPeriods: [50, 200],
   logTfs: ['1h', '4h'],
   detect: detectEmaCross,
 };
