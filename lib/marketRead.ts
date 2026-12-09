@@ -11,7 +11,7 @@
 //    (was SmartMoneyScore)
 //  - Contrarian flag: fires only at sentiment extremes (was SentimentExtremesAlert)
 import type { MarketStore } from '@/lib/marketStore';
-import { fngWord } from '@/lib/fng';
+import { fngWordFrom } from '@/lib/fng';
 import { isGodTier, isPrime, isMonEvening, isLondon, isDead } from '@/lib/session';
 
 export type Band = 'good' | 'mid' | 'weak';
@@ -149,7 +149,7 @@ export function computeMarketRead(store: MarketStore, manualFund: FundingSide | 
   let fngScore = 12, fngLabel: string = 'Neutral';
   if (fng == null) { fngScore = 0; fngLabel = 'Reading…'; }
   else {
-    fngLabel = fngWord(fng);
+    fngLabel = fngWordFrom(fng, store.fngLabel);
     fngScore = fngLabel === 'Extreme fear' || fngLabel === 'Extreme greed' ? 25 : fngLabel === 'Neutral' ? 12 : 18;
   }
 
@@ -167,7 +167,7 @@ export function computeMarketRead(store: MarketStore, manualFund: FundingSide | 
 
   /* THE HEADLINE REFLECTS DIRECTION (F12, PM 2026-12-10): the score says how strong conditions are, not which way. When the two directional inputs it holds lean opposite ways
      (Fear & Greed says fear while funding says longs are paying, or the reverse) a strong score reads "Signals are mixed", never "Most signals agree". A neutral input leans neither way. */
-  const fngLean = fng == null ? 0 : fng <= 46 ? -1 : fng >= 55 ? 1 : 0;
+  const fngLean = fng == null ? 0 : fngLabel === 'Extreme fear' || fngLabel === 'Fear' ? -1 : fngLabel === 'Greed' || fngLabel === 'Extreme greed' ? 1 : 0;
   const fundLean = fundingLeftOut ? 0 : fundingSide === 'pos' ? 1 : fundingSide === 'neg' ? -1 : 0;
   const mixed = fngLean * fundLean === -1;
   const rawBand: Band | null = score == null ? null : score >= 70 ? 'good' : score >= 45 ? 'mid' : 'weak';
