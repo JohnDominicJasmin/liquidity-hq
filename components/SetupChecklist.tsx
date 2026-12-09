@@ -60,6 +60,7 @@ export default function SetupChecklist() {
           type="button"
           onClick={expand}
           aria-expanded={false}
+          aria-label={t('SETUP_CL_MINI', { done: doneCount })}
           style={{
             display: 'flex', alignItems: 'center', gap: 10,
             background: 'none', border: 'none', padding: 0, margin: 0,
@@ -67,6 +68,8 @@ export default function SetupChecklist() {
           }}
         >
           <span className="ob-cl-mini-text">{t('SETUP_CL_MINI', { done: doneCount })}</span>
+          {/* On a phone the pill is a 44px round button showing only the count; the words stay in the accessible name (page 1 review). */}
+          <span className="ob-cl-mini-num" aria-hidden="true">{doneCount}/{ITEMS.length}</span>
           <span className="ob-cl-mini-track">
             <span className="ob-cl-mini-fill" style={{ display: 'block', width: `${(doneCount / 4) * 100}%` }} />
           </span>
