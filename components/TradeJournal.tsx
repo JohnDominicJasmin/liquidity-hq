@@ -1,5 +1,8 @@
 'use client';
 import { useUserDraft } from '@/lib/userDraft';
+import { useSessionKept } from '@/lib/useSessionKept';
+import { useFormDraft } from '@/lib/useFormDraft';
+import { readAccountItem, writeAccountItem, THESES_NAME, RULES_NAME } from '@/lib/accountStorage';
 import { useState, useEffect, useMemo, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { COINS, CoinId } from '@/lib/marketStore';
@@ -18,10 +21,12 @@ import { T } from '@/lib/tables';
 import { coinBadgeColor } from '@/lib/coinBadge';
 import LoadingState from '@/components/LoadingState';
 import { useLabels } from '@/lib/labels';
+import { aiErrorText } from '@/lib/aiErrorText';
 import type { LabelKey } from '@/lib/labelKeys';
 import { TEXT_LIMITS } from '@/lib/ownRowLimits';
 import AiDisclaimer from '@/components/AiDisclaimer';
 import { shadowPickMade } from '@/lib/shadowStrategy';
+import { dateLocale } from '@/lib/dateLocale';
 
 type Direction = 'LONG' | 'SHORT';
 type TradeResult = 'OPEN' | 'WIN' | 'LOSS' | 'BE';
@@ -185,13 +190,13 @@ function tradeR(tr: Trade): number | null {
   return ((tr.exit_price - tr.entry_price) * dir) / stopDist;
 }
 
-function fmtDate(s: string) {
+function fmtDate(s: string, loc: string | undefined) {
   const d = new Date(s);
   // undefined locale = follow the viewer's own formatting conventions. The
   // instant was always right here (no timeZone override), but a hard-coded
   // locale forced one fixed date/time format on every user.
-  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
-    + ' ' + d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleDateString(loc, { month: 'short', day: 'numeric' })
+    + ' ' + d.toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' });
 }
 
 /* ── Shadow Account result renderer ── */
@@ -297,7 +302,6 @@ interface TradeThesis {
   createdAt:     string;
 }
 
-const THESIS_KEY = 'lhq_theses';
 
 const THESIS_CHECK_SECTIONS: { key: string; labelKey: LabelKey; color?: string }[] = [
   { key: 'ASSUMPTION_CHECK', labelKey: 'TRADE_JOURNAL_THESIS_SECTION_ASSUMPTION_CHECK' },
@@ -315,20 +319,20 @@ function extractScore(feedback: string): number | undefined {
   return m ? parseInt(m[1]) : undefined;
 }
 
-function loadTheses(): TradeThesis[] {
-  try { return JSON.parse(localStorage.getItem(THESIS_KEY) ?? '[]') as TradeThesis[]; }
+function loadTheses(userId: string | undefined): TradeThesis[] {
+  try { return JSON.parse(readAccountItem(THESES_NAME, userId) ?? '[]') as TradeThesis[]; }
   catch { return []; }
 }
 
-function saveTheses(ts: TradeThesis[]) {
-  try { localStorage.setItem(THESIS_KEY, JSON.stringify(ts)); } catch { /* ignore */ }
+function saveTheses(userId: string | undefined, ts: TradeThesis[]) {
+  writeAccountItem(THESES_NAME, userId, JSON.stringify(ts));
 }
 
 /* ── inner component (needs useSearchParams) ── */
 function Inner() {
   const sp     = useSearchParams();
   const router = useRouter();
-  const { t }  = useLabels();
+  const { t, locale }  = useLabels();
   const { user, entitlementStatus, entitlementsLoading, retryEntitlements, loading: authLoading } = useAuth();
 
   /* Shadow Account, Bias Diagnostics and Thesis Check all run on Pro-only
@@ -373,11 +377,11 @@ function Inner() {
 
   /* Behavioral Bias state */
   const [biasLoading,  setBiasLoading]  = useState(false);
-  const [biasAnalysis, setBiasAnalysis] = useState<string | null>(null);
+  const [biasAnalysis, setBiasAnalysis] = useSessionKept<string | null>('journal-bias', user?.id, null);
   const [biasError,    setBiasError]    = useState<string | null>(null);
 
   /* Thesis Tracker state */
-  const [theses,           setTheses]           = useState<TradeThesis[]>(() => loadTheses());
+  const [theses,           setTheses]           = useState<TradeThesis[]>([]);
   const [showThesisForm,   setShowThesisForm]   = useState(false);
   const [checkingThesisId, setCheckingThesisId] = useState<string | null>(null);
   // #1168: checkThesisHealth used to fail silently on a non-403 !res.ok (a
@@ -392,7 +396,7 @@ function Inner() {
 
   /* Shadow Account state */
   const [shadowLoading,  setShadowLoading]  = useState(false);
-  const [shadowAnalysis, setShadowAnalysis] = useState<string | null>(null);
+  const [shadowAnalysis, setShadowAnalysis] = useSessionKept<string | null>('journal-shadow', user?.id, null);
   const [shadowError,    setShadowError]    = useState<string | null>(null);
 
   /* Rule Engine state */
@@ -402,6 +406,10 @@ function Inner() {
   const [ruleValue,    setRuleValue]    = useState('');
   const [ruleName,     setRuleName]     = useState('');
   const [showRuleForm, setShowRuleForm] = useState(false);
+  // 142ay: a half-filled custom rule comes back, with its form open.
+  useFormDraft('journal-rule', user?.id, { field: ruleField, op: ruleOp, value: ruleValue, name: ruleName }, !ruleValue && !ruleName, kept => {
+    setRuleField(kept.field); setRuleOp(kept.op); setRuleValue(kept.value); setRuleName(kept.name); setShowRuleForm(true);
+  });
 
   /* Form state - pre-fill from URL params (from Position Sizer) */
   const [coin,      setCoin]      = useState<CoinId>((sp.get('coin') as CoinId) || 'btc');
@@ -414,6 +422,18 @@ function Inner() {
   const [leverage,  setLeverage]  = useState(8);
   const notesDraft = useUserDraft('journal-note', user?.id);
   const notes = notesDraft.value;
+
+  /* 142at: what is typed and not yet sent is kept (the note has its own draft above). A link from the position sizer carries its own numbers, which win. */
+  useFormDraft('journal-trade', user?.id, { coin, direction, setup, entry, stopLoss, tpPrice, posUSD, leverage }, !entry && !stopLoss && !tpPrice && !posUSD, kept => {
+    if (sp.get('entry')) return;
+    setCoin(kept.coin); setDirection(kept.direction); setSetup(kept.setup); setEntry(kept.entry); setStopLoss(kept.stopLoss); setTpPrice(kept.tpPrice); setPosUSD(kept.posUSD); setLeverage(kept.leverage);
+  });
+  useFormDraft('journal-thesis', user?.id,
+    { symbol: thesisFormSymbol, direction: thesisFormDirection, date: thesisFormDate, text: thesisFormText, assumptions: thesisFormAssumptions },
+    !thesisFormSymbol && !thesisFormText && thesisFormAssumptions.every(a => !a), kept => {
+      setThesisFormSymbol(kept.symbol); setThesisFormDirection(kept.direction); setThesisFormDate(kept.date); setThesisFormText(kept.text); setThesisFormAssumptions(kept.assumptions);
+      setShowThesisForm(true);
+    });
 
   /* Auto risk_usd if coming from Position Sizer */
   const autoRiskUSD = useMemo(() => {
@@ -456,17 +476,18 @@ function Inner() {
 
   useEffect(() => { loadTrades(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /* Load / save rules from localStorage */
+  /* Theses and rules are this account's own (lib/accountStorage.ts): read again whenever the account changes, and empty when signed out. */
   useEffect(() => {
+    setTheses(loadTheses(user?.id));
     try {
-      const saved = localStorage.getItem('lhq_trading_rules');
-      if (saved) setRules(JSON.parse(saved) as TradingRule[]);
-    } catch { /* ignore */ }
-  }, []);
+      const saved = readAccountItem(RULES_NAME, user?.id);
+      setRules(saved ? JSON.parse(saved) as TradingRule[] : []);
+    } catch { setRules([]); }
+  }, [user?.id]);
 
   const persistRules = (next: TradingRule[]) => {
     setRules(next);
-    try { localStorage.setItem('lhq_trading_rules', JSON.stringify(next)); } catch { /* ignore */ }
+    writeAccountItem(RULES_NAME, user?.id, JSON.stringify(next));
   };
 
   const addRule = (partial: Omit<TradingRule, 'id'>) => {
@@ -570,7 +591,7 @@ function Inner() {
         } else if (json.error === 'NEED_MORE_TRADES') {
           setShadowError(t('TRADE_JOURNAL_SHADOW_NEED_MORE_TRADES', { count: json.count ?? 0 }));
         } else {
-          setShadowError(json.error ?? t('TRADE_JOURNAL_ANALYSIS_FAILED'));
+          setShadowError(aiErrorText(t, res, json, 'TRADE_JOURNAL_ANALYSIS_FAILED'));
         }
       } else {
         setShadowAnalysis(json.analysis ?? null);
@@ -609,7 +630,7 @@ function Inner() {
         } else if (json.error === 'NEED_MORE_TRADES') {
           setBiasError(t('TRADE_JOURNAL_BIAS_NEED_MORE_TRADES', { count: json.count ?? 0 }));
         } else {
-          setBiasError(json.error ?? t('TRADE_JOURNAL_ANALYSIS_FAILED'));
+          setBiasError(aiErrorText(t, res, json, 'TRADE_JOURNAL_ANALYSIS_FAILED'));
         }
       } else {
         setBiasAnalysis(json.analysis ?? null);
@@ -637,7 +658,7 @@ function Inner() {
     };
     const updated = [thesis, ...theses];
     setTheses(updated);
-    saveTheses(updated);
+    saveTheses(user?.id, updated);
     setShowThesisForm(false);
     setThesisFormSymbol('');
     setThesisFormText('');
@@ -648,7 +669,7 @@ function Inner() {
   const deleteThesis = (id: string) => {
     const updated = theses.filter(th => th.id !== id);
     setTheses(updated);
-    saveTheses(updated);
+    saveTheses(user?.id, updated);
   };
 
   const checkThesisHealth = async (thesis: TradeThesis) => {
@@ -682,7 +703,7 @@ function Inner() {
         // #1168: used to `return` here silently - same defect family as
         // loadPriceAlerts/#1107's Binance work, a non-OK response falling
         // through with no visible signal instead of its own branch.
-        setThesisError({ id: thesis.id, message: json.error ?? t('TRADE_JOURNAL_ANALYSIS_FAILED') });
+        setThesisError({ id: thesis.id, message: aiErrorText(t, res, json, 'TRADE_JOURNAL_ANALYSIS_FAILED') });
         return;
       }
       const feedback = json.analysis ?? '';
@@ -692,7 +713,7 @@ function Inner() {
         : th,
       );
       setTheses(updated);
-      saveTheses(updated);
+      saveTheses(user?.id, updated);
     } catch {
       setThesisError({ id: thesis.id, message: t('TRADE_JOURNAL_NETWORK_ERROR') });
     } finally {
@@ -923,6 +944,12 @@ function Inner() {
       
       <div style={{ fontWeight: 600, marginBottom: 6 }}>{t('TRADE_JOURNAL_NO_DB_TITLE')}</div>
       <div>{t('TRADE_JOURNAL_NO_DB_MESSAGE')}</div>
+      <button
+        onClick={() => { setNoDb(false); void loadTrades(); }}
+        style={{ marginTop: 12, fontSize: 'var(--fs-caption)', color: 'var(--txt3)', background: 'transparent', border: '0.5px solid var(--bdr)', borderRadius: 4, padding: '3px 8px', cursor: 'pointer' }}
+      >
+        {t('TRADE_JOURNAL_HISTORY_LOAD_RETRY')}
+      </button>
     </div>
   );
 
@@ -1277,7 +1304,7 @@ function Inner() {
               {trade.notes && <div className="tj-trade-notes">{trade.notes}</div>}
 
               <div className="tj-trade-meta">
-                {trade.created_at && <span>{fmtDate(trade.created_at)}</span>}
+                {trade.created_at && <span>{fmtDate(trade.created_at, dateLocale(locale))}</span>}
                 {trade.session && <span> · {trText(t, trade.session)}</span>}
               </div>
 
