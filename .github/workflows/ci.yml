@@ -1274,39 +1274,6 @@ jobs:
           # does not own.
           E2E_B_PRICE_ALERT_ID: ${{ vars.E2E_B_PRICE_ALERT_ID }}
 
-          # NOT a real credential, and it must never be one. The webhook spec
-          # signs its own payloads with HMAC-SHA256 and the server verifies with
-          # the same value, so the two only have to MATCH - any string works.
-          #
-          # Written literally rather than stored as a secret, deliberately:
-          #   - it protects nothing. No LemonSqueezy store knows this value, so
-          #     leaking it grants nobody anything.
-          #   - as a secret it would be redacted from logs, and a signature
-          #     mismatch is diagnosed by reading them.
-          #   - the reader needs to know at a glance that it is fake. A masked
-          #     value invites someone to "fix" it by pasting the real one in.
-          #
-          # The production secret lives only in Render's environment for
-          # `liquidity-hq-prod`. Copying it here would let anyone who can read
-          # this repository forge a webhook that grants Pro.
-          LEMONSQUEEZY_WEBHOOK_SECRET: ci-fake-not-a-real-lemonsqueezy-secret
-
-          # Same reasoning as the secret above, and the same deliberate fakeness.
-          # `qa/e2e/checkout.spec.ts` needs a checkout URL to exist so it can
-          # assert the button hands off the signed-in user's OWN id - the value
-          # the webhook then refuses to trust. It INTERCEPTS and ABORTS the
-          # navigation, so this host is never contacted.
-          #
-          # NEXT_PUBLIC_*, so it is inlined at BUILD time - it has to be on this
-          # step because playwright.config.ts's webServer runs `npm run build`
-          # as a child of it. Absent, getCheckoutUrl returns the signup fallback
-          # and the spec fails loudly rather than asserting the unconfigured path
-          # while claiming to test checkout.
-          #
-          # The real store URL belongs in Render's env for liquidity-hq-prod and
-          # nowhere else.
-          NEXT_PUBLIC_LEMONSQUEEZY_CHECKOUT_URL: https://example.lemonsqueezy.com/checkout/buy/ci-fake-not-a-real-store
-
           # ── WHOP FAKES, because their ABSENCE was being read as a product defect ──
           #
           # `isProBuyable()` is `isWhopCheckoutConfigured()` (lib/checkout.ts:214), i.e. "the Whop
@@ -1317,7 +1284,7 @@ jobs:
           # https ON PURPOSE, NOT COSMETICALLY. lib/checkout.ts: "only an https URL counts as set".
           # An http fake, or a bare hostname, leaves isProBuyable false and this whole block reads
           # like a fix while changing nothing - the failure mode most likely to be copied from the
-          # LemonSqueezy line above without noticing why that one is https too.
+          # a real-looking line without noticing why the scheme matters.
           #
           # Never contacted: every checkout spec intercepts the navigation. The real store urls
           # belong in Render's env for liquidity-hq-prod and nowhere else.
