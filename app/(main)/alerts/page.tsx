@@ -715,30 +715,74 @@ export default function AlertsPage() {
     setDisconnecting(false);
   };
 
+  // Hits /api/alerts/preview, NOT the alert cron. This used to call
+  // /api/telegram/alert directly, which stopped working the moment the cron
+  // routes were made fail-closed - a browser has no cron secret, so every
+  // press returned 401 and the button showed nothing but its own failure
+  // state. The preview route answers for this user only, sends nothing, and
+  // mutates nothing (see the note at the top of that file for why touching the
+  // cron's dedup state would be worse than the dead button).
+  const checkNow = async () => {
+    setCheckState('checking'); setCheckResult(null); setCheckErr('');
+    /* THE CHECK TRIES AGAIN BY ITSELF (bounty PM-B31): a request that timed out or hit a server error is sent once more before anything is said, so the customer is not asked to wait and retry. */
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const token = await getAuthToken();
+        const res = await fetch('/api/alerts/preview', {
+          method: 'POST',
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          signal: deadlineSignal(30_000),
+        });
+        if (!res.ok) {
+          const d = await res.json().catch(() => ({}));
+          // Pro gate, not a failure. Without this the button reports the server's
+          // error code as if the request had broken - and fixing the route's
+          // label alone would have made that read "PRO_REQUIRED", which is worse
+          // than the "Pro required" it replaced. Same locked-state handling as
+          // DryPowder, HypothesisTracker and TradeJournal.
+          if (res.status === 403 && d.error === 'PRO_REQUIRED') {
+            setCheckState('idle');
+            setUpgradeGate(t('ALERTS_UPGRADE_GATE_FEATURE_LABEL'));
+            return;
+          }
+          if (res.status >= 500 && attempt === 0) continue;   // a server error: once more before saying so
+          throw new Error(d.error ?? t('ALERTS_SERVER_ERROR', { status: res.status }));
+        }
+        setCheckResult(await res.json());
+        setCheckState('done');
+        return;
+      } catch (e) {
+        if (attempt === 0) continue;   // a timeout or a dropped connection: once more before saying so
+        setCheckErr(e instanceof Error ? e.message : t('ALERTS_CHECK_REQUEST_FAILED'));
+        setCheckState('err');
+      }
+    }
+  };
+
   const botLink = botUsername ? `https://t.me/${botUsername}` : null;
   const botLabel = botUsername ? `@${botUsername}` : t('ALERTS_BOT_FALLBACK_NAME');
 
   // optIn: the row's PRESENCE means on (lib/structurePrefs.ts model); every other item is opt-out (a row means muted).
   const ALERT_GROUPS: { section: string; items: { key: string; dot: string; title: string; desc: string; optIn?: boolean }[] }[] = [
     { section: t('ALERTS_SECTION_MOMENTUM'), items: [
-      { key: 'rsi',        dot: 'var(--amber)', title: t('ALERTS_RSI_TITLE'), desc: t('ALERTS_RSI_DESC') },
-      { key: 'rapid_move', dot: 'var(--orange)', title: t('ALERTS_RAPID_MOVES_TITLE'),     desc: t('ALERTS_RAPID_MOVES_DESC') },
+      { key: 'rsi',        dot: 'var(--amber)', title: t('ALERTS_RSI_TITLE'), desc: t('ALERTS_RSI_DESC2') },
+      { key: 'rapid_move', dot: 'var(--orange)', title: t('ALERTS_RAPID_MOVES_TITLE'),     desc: t('ALERTS_RAPID_MOVES_DESC2') },
     ]},
     { section: t('ALERTS_SECTION_FLOW'), items: [
-      { key: 'whales',   dot: '#1a7aff', title: t('ALERTS_WHALES_TITLE'),        desc: t('ALERTS_WHALES_DESC') },
-      { key: 'oi_spike', dot: 'var(--amber)', title: t('ALERTS_OI_SPIKE_TITLE'), desc: t('ALERTS_OI_SPIKE_DESC') },
-      { key: 'cvd',      dot: 'var(--green-2)', title: t('ALERTS_CVD_TITLE'),      desc: t('ALERTS_CVD_DESC') },
-      { key: 'squeeze',  dot: '#f43f5e', title: t('ALERTS_SQUEEZE_TITLE'), desc: t('ALERTS_SQUEEZE_DESC') },
-      { key: 'distribution', dot: '#f97316', title: t('ALERTS_DISTRIBUTION_TITLE'), desc: t('ALERTS_DISTRIBUTION_DESC') },
+      { key: 'whales',   dot: '#1a7aff', title: t('ALERTS_WHALES_TITLE'),        desc: t('ALERTS_WHALES_DESC2') },
+      { key: 'oi_spike', dot: 'var(--amber)', title: t('ALERTS_OI_SPIKE_TITLE'), desc: t('ALERTS_OI_SPIKE_DESC2') },
+      { key: 'cvd',      dot: 'var(--green-2)', title: t('ALERTS_CVD_TITLE'),      desc: t('ALERTS_CVD_DESC2') },
+      { key: 'squeeze',  dot: '#f43f5e', title: t('ALERTS_SQUEEZE_TITLE'), desc: t('ALERTS_SQUEEZE_DESC2') },
+      { key: 'distribution', dot: '#f97316', title: t('ALERTS_DISTRIBUTION_TITLE'), desc: t('ALERTS_DISTRIBUTION_DESC2') },
     ]},
     { section: t('ALERTS_SECTION_NEWS_SENTIMENT'), items: [
-      { key: 'news',               dot: 'var(--red)', title: t('ALERTS_NEWS_TITLE'),         desc: t('ALERTS_NEWS_DESC') },
+      { key: 'news',               dot: 'var(--red)', title: t('ALERTS_NEWS_TITLE'),         desc: t('ALERTS_NEWS_DESC2') },
       { key: 'macro_news',         dot: '#9ba4ff', title: t('ALERTS_MACRO_NEWS_TITLE'),  desc: t('ALERTS_MACRO_NEWS_DESC') },
-      { key: 'fear_greed',         dot: '#f97316', title: t('ALERTS_FEAR_GREED_TITLE'), desc: t('ALERTS_FEAR_GREED_DESC') },
-      { key: 'sentiment_extremes', dot: '#f43f5e', title: t('ALERTS_SENTIMENT_EXTREMES_TITLE'),    desc: t('ALERTS_SENTIMENT_EXTREMES_DESC') },
+      { key: 'fear_greed',         dot: '#f97316', title: t('ALERTS_FEAR_GREED_TITLE'), desc: t('ALERTS_FEAR_GREED_DESC2') },
+      { key: 'sentiment_extremes', dot: '#f43f5e', title: t('ALERTS_SENTIMENT_EXTREMES_TITLE'),    desc: t('ALERTS_SENTIMENT_EXTREMES_DESC2') },
     ]},
     { section: t('ALERTS_SECTION_PRICE_SUMMARY'), items: [
-      { key: 'price_alerts',  dot: '#9ba4ff', title: t('ALERTS_PRICE_LEVEL_TITLE'), desc: t('ALERTS_PRICE_LEVEL_DESC') },
+      { key: 'price_alerts',  dot: '#9ba4ff', title: t('ALERTS_PRICE_LEVEL_TITLE'), desc: t('ALERTS_PRICE_LEVEL_DESC2') },
       { key: DAILY_SUMMARY_ON_KEY, optIn: true, dot: 'var(--amber)', title: t('ALERTS_DAILY_SUMMARY_TITLE', { time: dailySummaryLocalTime }), desc: t('ALERTS_DAILY_SUMMARY_DESC', { time: dailySummaryLocalTime }) },
     ]},
   ];
@@ -831,7 +875,7 @@ export default function AlertsPage() {
                 onClick={sendTest}
                 disabled={testState === 'sending'}
               >
-                {testState === 'sending' ? t('ALERTS_TEST_SENDING') : testState === 'ok' ? t('ALERTS_TEST_SENT_OK') : testState === 'err' ? t('ALERTS_TEST_FAILED') : t('ALERTS_SEND_TEST_BUTTON')}
+                {testState === 'sending' ? t('ALERTS_TEST_SENDING') : testState === 'ok' ? t('ALERTS_TEST_SENT_OK2') : testState === 'err' ? t('ALERTS_TEST_FAILED') : t('ALERTS_SEND_TEST_BUTTON')}
               </button>
               <TelegramTestAlertButton />
               {/* While the question is open the confirm row below IS the Disconnect control; a second Disconnect above it would read as two (page 2 review). */}
@@ -975,7 +1019,7 @@ export default function AlertsPage() {
                             textDecoration: 'underline',
                           }}
                         >
-                          {t('ALERTS_OPEN_BOT_BUTTON', { bot: botLabel })}
+                          {t('ALERTS_OPEN_BOT_BUTTON2', { bot: botLabel })}
                         </a>
                       ) : (
                         <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>
@@ -1202,6 +1246,38 @@ export default function AlertsPage() {
         )}
       </AuthGate>
 
+
+      {/* ── Manual Check ─────────────────────────────────────────────────── */}
+      {isConnected && (
+        <div className="card" style={{ marginBottom: 10 }}>
+          <div className="lbl" style={{ marginBottom: 4 }}>{t('ALERTS_MANUAL_CHECK_LABEL')}</div>
+          {/* States the scope. Without it "No conditions active right now"
+              reads as a claim about every alert type, when this only covers
+              the two rules with per-coin/timeframe settings on this page. */}
+          <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginBottom: 10, lineHeight: 1.6 }}>
+            {t('ALERTS_MANUAL_CHECK_DESC')}
+          </div>
+          <button
+            className={`tg-action-btn tg-btn-secondary${checkState === 'err' ? ' tg-btn-err' : ''}`}
+            onClick={checkNow}
+            disabled={checkState === 'checking'}
+          >
+            {checkState === 'checking' ? t('ALERTS_CHECKING') : checkState === 'err' ? t('ALERTS_CHECK_FAILED_RETRY') : t('ALERTS_CHECK_NOW_BUTTON')}
+          </button>
+          {checkState === 'done' && checkResult && (
+            <div style={{ marginTop: 10, fontSize: 'var(--fs-caption)', color: 'var(--txt2)', lineHeight: 1.7 }}>
+              {checkResult.fired?.length === 0
+                ? `${t('ALERTS_NO_CONDITIONS_ACTIVE2')}${checkResult.note ? ` (${checkResult.note})` : ''}`
+                : t('ALERTS_FIRED_LIST', { list: checkResult.fired.join(', ') })}
+            </div>
+          )}
+          {checkState === 'err' && (
+            <div style={{ marginTop: 8, fontSize: 'var(--fs-caption)', color: 'var(--red)' }}>
+              {checkErr || t('ALERTS_CHECK_TIMEOUT_FALLBACK2')}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* ── Alert Conditions ─────────────────────────────────────────────── */}
       {/* Locked state already shown once, above (Telegram card) - repeating
@@ -1430,7 +1506,7 @@ export default function AlertsPage() {
               {t('ALERTS_CONFLUENCE_ALERT_TITLE')} <span style={{ marginLeft: 4, fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--txt3)' }}>{t('ALERTS_ALWAYS_ON_BADGE')}</span>
             </div>
             <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 2 }}>
-              {t('ALERTS_CONFLUENCE_ALERT_DESC')}
+              {t('ALERTS_CONFLUENCE_ALERT_DESC2')}
             </div>
           </div>
         </div>

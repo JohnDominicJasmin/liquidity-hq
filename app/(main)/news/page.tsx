@@ -678,7 +678,7 @@ export default function NewsPage() {
                   </h3>
                   <div className="ncard-grid-actions">
                     <ImpactChip
-                      note={isBuy ? t('NEWS_WHALE_NOTE_BUY') : t('NEWS_WHALE_NOTE_SELL')}
+                      note={isBuy ? t('NEWS_WHALE_NOTE_BUY2') : t('NEWS_WHALE_NOTE_SELL2')}
                       color={col}
                     />
                     <button className="ncard-ask-btn" onClick={() =>

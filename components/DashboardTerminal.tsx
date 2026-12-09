@@ -329,7 +329,7 @@ function TCascadeAlertBanner() {
               : t('DASH_CASCADE_LABEL_NEUTRAL'));
   const hint = alert.side === 'LONG'  ? t('DASH_CASCADE_HINT_LONG')
              : alert.side === 'SHORT' ? t('DASH_CASCADE_HINT_SHORT')
-             : t('DASH_CASCADE_HINT_NEUTRAL');
+             : t('DASH_CASCADE_HINT_NEUTRAL2');
   const col = alert.side === 'LONG' ? 'var(--red)'
             : alert.side === 'SHORT' ? 'var(--green)'
             : 'var(--amber)';
