@@ -127,7 +127,7 @@ function CalcPageContent() {
       {opened.includes('liquidation') && <div hidden={tab !== 'liquidation'}><LiquidationCalc coin={coin} /></div>}
       {opened.includes('pnl')         && <div hidden={tab !== 'pnl'}><PnLCalc coin={coin} /></div>}
       {opened.includes('rr')          && <div hidden={tab !== 'rr'}><RiskRewardCalc coin={coin} /></div>}
-      {opened.includes('funding')     && <div hidden={tab !== 'funding'}><FundingCostCalc /></div>}
+      {opened.includes('funding')     && <div hidden={tab !== 'funding'}><FundingCostCalc coin={coin} /></div>}
       {opened.includes('dca')         && <div hidden={tab !== 'dca'}><DcaCalc coin={coin} /></div>}
     </>
   );

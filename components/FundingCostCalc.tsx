@@ -1,5 +1,7 @@
 'use client';
 import { useState } from 'react';
+import { useMarket } from '@/lib/marketStore';
+import type { CoinId } from '@/lib/marketStore';
 import { Warn } from '@/components/icons';
 import EmptyState from '@/components/EmptyState';
 import Tip from '@/components/Tip';
@@ -18,12 +20,21 @@ const DURATION_PRESETS = [
   { label: '30d',  hours: 720  },
 ];
 
-export default function FundingCostCalc() {
+export default function FundingCostCalc({ coin = '' }: { coin?: CoinId | '' }) {
   const { t } = useLabels();
+  const { store } = useMarket();
   const [posSize,     setPosSize]     = useState('');
   const [fundingRate, setFundingRate] = useState('0.01');
   const [hours,       setHours]       = useState('24');
   const [side,        setSide]        = useState<'long' | 'short'>('long');
+
+  // 142di: the picked coin's current funding rate is filled in, once per pick (set during render, like the price fields of the other calculators). A later reading does not write over what was typed.
+  const [seededCoin, setSeededCoin] = useState<CoinId | ''>('');
+  const live = coin ? (store.coins[coin]?.fundingRate ?? null) : null;
+  if (coin && coin !== seededCoin && live != null) {
+    setSeededCoin(coin);
+    setFundingRate(String(Number((live * 100).toFixed(4))));
+  }
 
   const result = calcFundingCost(
     parseFloat(posSize)     || 0,
