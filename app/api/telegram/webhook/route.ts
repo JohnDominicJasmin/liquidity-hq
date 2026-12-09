@@ -1,7 +1,7 @@
 import { timingSafeEqual } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { isTypeMuteCallback, parseTypeMuteCallback, typeMuteConfirmation } from '@/lib/alertTypeMute';
-import { localizeTelegram, tgText, typeMuteConfirmationIn, type TgLocale } from '@/lib/telegramI18n';
+import { localizeTelegram, tgText, tgDateLocale, typeMuteConfirmationIn, type TgLocale } from '@/lib/telegramI18n';
 import { chatLocale, userLocale, tgLabelsFor } from '@/lib/telegramLabels';
 import { applyTypeMuteTap } from '@/lib/telegramTypeMute';
 import { rateLimit } from '@/lib/rateLimit';
@@ -127,12 +127,8 @@ async function handleMessage(token: string, message: NonNullable<TgUpdate['messa
      only a command is answered, so the bot never replies to ordinary conversation. Each acts only on the account linked to THIS chat. */
   const cmd = /^\/([a-z]+)(@\w+)?(\s|$)/i.exec(text)?.[1]?.toLowerCase() ?? null;
   if (cmd === 'status' || cmd === 'pause' || cmd === 'resume') {
-    const answer = await chatControl(cmd, String(chat.id));
-    // A failed command is put under the reply, where Telegram makes it a tap: nothing to retype (142bl). A Free account gets the plan page (142bj).
-    const failed = answer === BOT_SAVE_FAILED || answer === BOT_READ_FAILED;
-    const needsPro = answer === BOT_RESUMED_NO_PLAN || answer.endsWith(BOT_PLAN_FREE);
-    await say(failed ? `${answer}
-/${cmd}` : answer, answer === BOT_NOT_LINKED ? pageButton('/alerts') : needsPro ? pageButton('/upgrade') : {});
+    const answer = await chatControl(cmd, String(chat.id), lang);
+    await say(answer, answer === BOT_NOT_LINKED ? alertsButton() : {});
     return;
   }
   if (cmd !== 'start') {
@@ -186,7 +182,7 @@ async function handleMessage(token: string, message: NonNullable<TgUpdate['messa
 }
 
 /** The reply to /status, /pause or /resume for the account linked to `chatId`. The bot is English-only for now (lib/telegramBotText.ts). */
-async function chatControl(cmd: 'status' | 'pause' | 'resume', chatId: string): Promise<string> {
+async function chatControl(cmd: 'status' | 'pause' | 'resume', chatId: string, lang: TgLocale = 'en'): Promise<string> {
   const admin = getSupabaseAdmin();
   if (cmd === 'pause' || cmd === 'resume') {
     // /resume turns everything back on, the 1 h / 4 h mutes from an alert's buttons included: it was the one thing nothing could undo (142bk).
@@ -225,7 +221,7 @@ async function chatControl(cmd: 'status' | 'pause' | 'resume', chatId: string): 
   const snoozed = Number.isFinite(until) && now < until;
   let snoozeUntil: string | null = null;
   if (snoozed) {
-    try { snoozeUntil = `${new Date(until).toLocaleString('en-GB', { timeZone: zone, weekday: 'short', hour: '2-digit', minute: '2-digit' })} (${zone})`; }
+    try { snoozeUntil = `${new Date(until).toLocaleString(tgDateLocale(lang), { timeZone: zone, weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} (${zone})`; }
     catch { snoozeUntil = `${new Date(until).toISOString().slice(0, 16).replace('T', ' ')} UTC`; }
   }
   const start = s.alert_quiet_start, end = s.alert_quiet_end;
