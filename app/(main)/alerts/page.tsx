@@ -1,4 +1,5 @@
 ﻿'use client';
+import SignInAgainLink from '@/components/SignInAgainLink';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import AuthGate from '@/components/AuthGate';
@@ -18,11 +19,13 @@ import CoinMultiSelect from '@/components/CoinMultiSelect';
 import TelegramQuietControls from '@/components/TelegramQuietControls';
 import { SkeletonBar } from '@/components/Skeleton';
 import { useLabels } from '@/lib/labels';
+import { telegramTestErrorText } from '@/lib/aiErrorText';
 import { STRUCTURE_TFS, structureOnKey } from '@/lib/structurePrefs';
 import PageHint from '@/components/PageHint';
 import { track } from '@/lib/analytics';
 import { SHOW_PERFORMANCE_STATS } from '@/lib/flags';
 import { alertErrorText } from '@/lib/alertErrorText';
+import { useFormDraft } from '@/lib/useFormDraft';
 
 interface PriceAlert { id: number; coin: string; target_price: number; direction: string; label: string; created_at: string }
 
@@ -151,6 +154,10 @@ export default function AlertsPage() {
   const [paPrice, setPaPrice]         = useState('');
   const [paDir, setPaDir]             = useState<'above' | 'below'>('above');
   const [paLabel, setPaLabel]         = useState('');
+  // 142ay: an unsent price alert comes back after leaving the page or a reload.
+  useFormDraft('alerts-price', user?.id, { coin: paCoin, price: paPrice, dir: paDir, label: paLabel }, !paPrice && !paLabel, kept => {
+    setPaCoin(kept.coin); setPaPrice(kept.price); setPaDir(kept.dir); setPaLabel(kept.label);
+  });
   const [paAdding, setPaAdding]       = useState(false);
   const [paError, setPaError]         = useState('');
   /* #1702: whether the LOAD failed, which is not the same question as `paError`. That one is shared with add, delete and test, so it
@@ -354,10 +361,12 @@ export default function AlertsPage() {
         body: JSON.stringify({ key, muted: willMute }),
       });
       const d = await res.json();
-      if (!d.ok) throw new Error(d.error ?? t('ALERTS_SAVE_FAILED'));
+      if (!d.ok) { console.warn(`[mute] ${res.status} ${d.error ?? ''}`); throw new Error(res.status === 401 ? t('ALERTS_ERR_SIGN_IN') : t('ALERTS_SAVE_FAILED')); }
     } catch (e) {
       setMuted(prev => { const n = new Set(prev); willMute ? n.delete(key) : n.add(key); return n; });
-      setMuteErr(e instanceof Error ? e.message : t('ALERTS_SAVE_FAILED'));
+      // Only the sentences written above reach the screen; a network or parser error is the plain one.
+      const said = e instanceof Error ? e.message : '';
+      setMuteErr(said === t('ALERTS_ERR_SIGN_IN') ? said : t('ALERTS_SAVE_FAILED'));
     }
   };
 
@@ -508,7 +517,7 @@ export default function AlertsPage() {
         setTimeout(() => setTestState('idle'), 3000);
         window.dispatchEvent(new CustomEvent('onboarding:done', { detail: 'telegram' }));
       } else {
-        setTestState('err'); setTestErr(d.error ?? t('ALERTS_UNKNOWN_ERROR'));
+        setTestState('err'); setTestErr(telegramTestErrorText(t, res.status, d.error));
       }
     } catch { setTestState('err'); setTestErr(t('ALERTS_NETWORK_ERROR')); }
   };
@@ -971,7 +980,7 @@ export default function AlertsPage() {
               {paAdding ? t('ALERTS_ADDING') : t('ALERTS_ADD_ALERT_BUTTON')}
             </button>
           </div>
-          {paError && <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)', marginTop: 8 }}>{paError}</div>}
+          {paError && <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)', marginTop: 8 }}>{paError}{paError === t('ALERTS_ERR_SIGN_IN') && <SignInAgainLink />}</div>}
           {paLoading ? (
             <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 10 }}>{t('ALERTS_LOADING')}</div>
           ) : paLoadFailed ? null : priceAlerts.length === 0 ? (
