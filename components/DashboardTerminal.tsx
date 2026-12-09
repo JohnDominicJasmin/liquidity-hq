@@ -49,6 +49,7 @@ import { coinRow } from '@/lib/coins';
 import type { LabelKey } from '@/lib/labelKeys';
 import PageHint from '@/components/PageHint';
 import PerpSpotCard from '@/components/PerpSpotCard';
+import SetupProgressRow from '@/components/SetupProgressRow';
 
 const SPARK_W = 36;
 
@@ -615,6 +616,7 @@ export default function DashboardTerminal() {
           the flat monochrome aesthetic. */}
 
       <div className="dash-main">
+        <SetupProgressRow />
         <MarketRead />
 
         <TPanel id="tour-best-setup">

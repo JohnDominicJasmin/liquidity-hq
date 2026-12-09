@@ -2,6 +2,7 @@
 import type { Metadata } from 'next';
 import LandingContent from '@/components/LandingContent';
 import { getDictionary, dirForLocale, isSupportedLocale, SUPPORTED_LOCALES } from '@/lib/i18n/dictionaries';
+import { LANDING_SEO } from '@/lib/i18n/landingSeo';
 import { OG_IMAGES } from '@/lib/seo';
 import { AI_ANALYSIS_BODY } from '@/lib/legalDefaults';
 
@@ -54,19 +55,21 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
    * English title ("Crypto Liquidity, Funding, Squeeze Analytics") would be exactly that.
    *
    * Twitter was absent entirely, so those two pages fell back to the root's English card. */
-  /* UNDER 60 CHARACTERS (SEO audit, PM 2026-11-20): the Russian headline plus the brand was 69 and a search result truncates near 60, so a title that would run over drops the brand suffix. The other three locales are 28-53 and keep it. */
-  const fullTitle = `${dict.hero.h1Line1} ${dict.hero.h1Line2} - LiquidityHQ`;
-  const localisedTitle = fullTitle.length < 60 ? fullTitle : `${dict.hero.h1Line1} ${dict.hero.h1Line2}`;
+  /* THE SEARCH TITLE AND DESCRIPTION ARE WRITTEN FOR SEARCH (lib/i18n/landingSeo.ts), no longer composed from the headline: a headline slogan ("Read the map") carries none of the words a trader types, so the three
+     translated pages could not match a local search for a liquidation map or a funding rate (SEO read, 2026-12-09). Each title is under 60 characters with the brand. The headline copy on the page is unchanged. */
+  const seo = LANDING_SEO[locale];
+  const localisedTitle = seo?.title ?? `${dict.hero.h1Line1} ${dict.hero.h1Line2} - LiquidityHQ`;
+  const localisedDescription = seo?.description ?? dict.hero.sub;
   return {
     title: localisedTitle,
-    description: dict.hero.sub,
+    description: localisedDescription,
     /* #1740 item 3: `images` was missing here for the same reason it was missing on /learn - a local openGraph object REPLACES the
        root layout's rather than merging with it, so naming a title and description dropped the root's picture. The Korean and
        Chinese landing pages are the two most likely to be shared into a chat app, and they were the two with no preview image. */
-    openGraph: { title: localisedTitle, description: dict.hero.sub, images: OG_IMAGES },
+    openGraph: { title: localisedTitle, description: localisedDescription, images: OG_IMAGES },
     /* Twitter's card REPLACES rather than merges too, same as openGraph - so with no entry here
        these two pages advertised themselves in English. `summary_large_image`, matching the root (the share image is 1200x630). */
-    twitter: { card: 'summary_large_image', title: localisedTitle, description: dict.hero.sub, images: OG_IMAGES },
+    twitter: { card: 'summary_large_image', title: localisedTitle, description: localisedDescription, images: OG_IMAGES },
     /* #1740: SELF-referencing - `/ko` canonicalises to `/ko`, not to `/`.
      *
      * Pointing a translation at the English page is the obvious-looking move and it is the wrong one: a
