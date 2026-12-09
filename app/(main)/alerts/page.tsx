@@ -607,13 +607,14 @@ export default function AlertsPage() {
           if (res.status >= 500 && attempt === 0) continue;   // a server error: once more before saying so
           throw new Error(d.error ?? t('ALERTS_SERVER_ERROR', { status: res.status }));
         }
-        throw new Error(d.error ?? t('ALERTS_SERVER_ERROR', { status: res.status }));
+        setCheckResult(await res.json());
+        setCheckState('done');
+        return;
+      } catch (e) {
+        if (attempt === 0) continue;   // a timeout or a dropped connection: once more before saying so
+        setCheckErr(e instanceof Error ? e.message : t('ALERTS_CHECK_REQUEST_FAILED'));
+        setCheckState('err');
       }
-      setCheckResult(await res.json());
-      setCheckState('done');
-    } catch (e) {
-      setCheckErr(e instanceof Error ? e.message : t('ALERTS_CHECK_REQUEST_FAILED'));
-      setCheckState('err');
     }
   };
 
