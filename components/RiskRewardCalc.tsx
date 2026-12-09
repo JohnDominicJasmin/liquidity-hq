@@ -45,7 +45,7 @@ export default function RiskRewardCalc({ coin }: { coin: CoinId | '' }) {
     parseFloat(entry)   || 0,
     parseFloat(sl)      || 0,
     parseFloat(tp)      || 0,
-    parseFloat(winRate) || 50,
+    Number.isFinite(parseFloat(winRate)) ? parseFloat(winRate) : 50,   /* a typed 0 is 0, not the 50 default (owner sweep) */
   );
 
   return (
