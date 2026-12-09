@@ -6,6 +6,7 @@ import { Turnstile, type TurnstileInstance } from '@marsidev/react-turnstile';
 import { getSupabase } from '@/lib/supabase';
 import { friendlyAuthError } from '@/lib/authErrors';
 import { useLabels } from '@/lib/labels';
+import SkipToContent from '@/components/SkipToContent';
 
 const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? '';
 
@@ -48,8 +49,9 @@ export default function ForgotPasswordPage() {
 
   return (
     <div className="login-wrap login-term-wrap">
+      <SkipToContent />
       <h1 className="sr-only">{t('AUTH_H1_FORGOT')}</h1>
-      <div className="login-card">
+      <div className="login-card" id="main-content" tabIndex={-1}>
         <div className="login-logo">Liquidity<span>HQ</span></div>
         <p className="login-sub">{t('FORGOT_PASSWORD_SUBTITLE')}</p>
 

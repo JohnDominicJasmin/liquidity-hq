@@ -7,6 +7,7 @@ import { friendlyAuthError, isExpiredLink } from '@/lib/authErrors';
 import { startPasswordSetup } from '@/lib/passwordSetup';
 import LoadingState from '@/components/LoadingState';
 import { useLabels } from '@/lib/labels';
+import SkipToContent from '@/components/SkipToContent';
 
 function CallbackInner() {
   const { t } = useLabels();
@@ -66,7 +67,8 @@ function CallbackInner() {
   if (errMsg) {
     return (
       <div className="login-wrap">
-        <div className="login-card">
+      <SkipToContent />
+        <div className="login-card" id="main-content" tabIndex={-1}>
           <div className="login-logo">Liquidity<span>HQ</span></div>
           <div className="login-error" data-testid="login-error" style={{ marginTop: 24, textAlign: 'left' }}>
             {expired ? t('AUTH_CALLBACK_LINK_EXPIRED') : t('AUTH_CALLBACK_FAILED', { message: errMsg })}

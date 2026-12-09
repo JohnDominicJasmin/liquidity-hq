@@ -14,6 +14,7 @@ import LoadingState from '@/components/LoadingState';
 import PasswordField from '@/components/PasswordField';
 import { passwordMeetsPolicy } from '@/lib/passwordPolicy';
 import { useLabels } from '@/lib/labels';
+import SkipToContent from '@/components/SkipToContent';
 
 // Only rendered once NEXT_PUBLIC_TURNSTILE_SITE_KEY is set - until then the
 // magic-link form works exactly as before (no widget, no token required).
@@ -236,8 +237,9 @@ function LoginInner() {
 
   return (
     <div className="login-wrap login-term-wrap">
+      <SkipToContent />
       <h1 className="sr-only">{isSignup ? t('AUTH_H1_SIGN_UP') : t('AUTH_H1_SIGN_IN')}</h1>
-      <div className="login-card">
+      <div className="login-card" id="main-content" tabIndex={-1}>
 
         {/* Logo */}
         <div className="login-logo">Liquidity<span>HQ</span></div>
