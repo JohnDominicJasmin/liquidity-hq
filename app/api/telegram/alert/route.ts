@@ -375,19 +375,23 @@ let TG_LABELS = new Map<TgLocale, Record<string, string> | null>();
 /* Paused, snoozed or in quiet hours (lib/alertQuiet.ts): no Telegram alert of any kind (price alerts included) and no Web Push signal. Rebuilt every run like CHAT_TZ. */
 let HELD_USERS = new Set<string>();
 
-function alertTimeIn(timeZone: string | null, atMs: number = Date.now()): string {
+/* A POINT IN THE PAST, IN THE RECIPIENT'S OWN CLOCK (hunt D4): a price alert says when the target was touched. The body carries alertAtToken(ms) and tg() swaps in that
+   moment on each recipient's clock, like TIME_TOKEN does for "now". It used to print "at 06:02 UTC" next to a stamp in the reader's own zone (OWNER-RULES 27). */
+const alertAtToken = (ms: number): string => `__ALERT_AT_${Math.round(ms)}__`;
+const ALERT_AT_RE = /__ALERT_AT_(\d+)__/g;
+function alertTimeIn(timeZone: string | null, at: Date = new Date()): string {
   // Unknown timezone (never opened the web app, or an older row) -> UTC, and
   // say so, rather than silently implying it's the reader's local time.
   if (!timeZone) {
-    return new Date(atMs).toLocaleString('en-GB', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit' }) + ' UTC';
+    return at.toLocaleString('en-GB', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit' }) + ' UTC';
   }
   try {
-    return new Date(atMs).toLocaleString('en-GB', {
+    return at.toLocaleString('en-GB', {
       timeZone, hour: '2-digit', minute: '2-digit', timeZoneName: 'short',
     });
   } catch {
     // Bad/unknown IANA name stored - never let a formatting error kill an alert.
-    return new Date(atMs).toLocaleString('en-GB', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit' }) + ' UTC';
+    return at.toLocaleString('en-GB', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit' }) + ' UTC';
   }
 }
 
@@ -506,7 +510,7 @@ async function sendWithRetry(token: string, chatId: string, body: string, replyM
 /** Buttons under a message (lib/alertTypeMute.ts typeMuteKeyboard): only the OI / CVD / rapid-move alerts carry any. */
 type TgReplyMarkup = { inline_keyboard: { text: string; callback_data?: string; url?: string }[][] };
 
-async function tg(token: string, chatId: string | string[], text: string, replyMarkup?: TgReplyMarkup | null): Promise<SendResult> {
+async function tg(token: string, chatId: string | string[], text: string, replyMarkup?: TgReplyMarkup | null, userText?: readonly string[]): Promise<SendResult> {
   // Send-only kill switch (/ops/config) - detection/tracking above this call
   // keeps running either way, only the actual outbound message stops.
   if (!(await isFeatureEnabled('telegram'))) { sendTally.paused = true; return { sent: 0, failed: 0, paused: true }; }
@@ -532,14 +536,19 @@ async function tg(token: string, chatId: string | string[], text: string, replyM
   /* A MESSAGE WITH A BROKEN NUMBER IS NOT SENT (owner sweep 2026-11-18): a malformed exchange row printed "NaN%" to users. A body carrying
      NaN, Infinity, undefined, a null in a number position ($null, null%, ": null") or [object ...] is held back, counted as failed with its reason,
      and (for a signal) retried next run. A plain word "null" is allowed: a news headline can say "declared null and void" (QA review of #2560). */
-  if (/\bNaN\b|\bInfinity\b|\bundefined\b|\$null\b|\bnull%|:\s*null\b|\[object /.test(text)) {
+  /* THE GUARD READS OUR TEXT, NOT THE CUSTOMER'S (hunt D2): a price alert carries the customer's own note, and a note of `null`, `undefined` or `NaN` (the body reads "Note: null")
+     matched the guard and held the alert back for ever, failing every run. `userText` lists the pieces a person typed; they are taken out before the scan. */
+  let scanned = text;
+  for (const u of userText ?? []) if (u) scanned = scanned.split(u).join('');
+  if (/\bNaN\b|\bInfinity\b|\bundefined\b|\$null\b|\bnull%|:\s*null\b|\[object /.test(scanned)) {
     sendTally.failed += ids.length; result.failed += ids.length;
     sendTally.reasons.add('malformed message held back (NaN/undefined)');
     return result;
   }
   const deadChats = new Set<string>();
   await Promise.all([...byZone.values()].flatMap(({ tz, lang, ids: zoneIds }) => {
-    const timed = text.includes(TIME_TOKEN) ? text.replaceAll(TIME_TOKEN, alertTimeIn(tz)) : text;
+    const stamped = text.includes(TIME_TOKEN) ? text.replaceAll(TIME_TOKEN, alertTimeIn(tz)) : text;
+    const timed = stamped.includes('__ALERT_AT_') ? stamped.replace(ALERT_AT_RE, (_m, ms: string) => alertTimeIn(tz, new Date(Number(ms)))) : stamped;
     // In the reader's language (#1651): fixed English fragments only; numbers, coins and HTML are untouched, and English is unchanged.
     const labels = TG_LABELS.get(lang) ?? null;
     const body = localizeTelegram(timed, lang, labels);
@@ -725,6 +734,8 @@ async function fetchAllFR(skipCounts: SkipCounts): Promise<Record<string, number
  * Bybit's v5/market/tickers takes no `symbol` and returns every listing in
  * that category in one request, the same shape #1236's snapshot route
  * fallback already established for tickers. */
+/** How old the exchange's own response time may be before its prices are not used (hunt D1). */
+const PRICE_MAX_AGE_MS = 3 * 60_000;
 async function fetchSpotPrices(skipCounts: SkipCounts): Promise<Record<string, number>> {
   const out: Record<string, number> = {};
   const bySpotSym  = new Map<string, string>(); // Bybit spot symbol -> coin
@@ -748,20 +759,34 @@ async function fetchSpotPrices(skipCounts: SkipCounts): Promise<Record<string, n
       : Promise.resolve(null),
   ]);
 
+  /* A PRICE IS A NUMBER ABOVE ZERO, AND FRESH (hunt D1). `if (item.lastPrice)` let the string "0" through (a halted or delisted pair reports 0), and a price of 0 satisfies every
+     "below" alert on that coin. A value that is not finite, or not above zero, is no price at all (the coin is skipped this run), and a whole response whose own server time is
+     older than PRICE_MAX_AGE_MS is not trusted (a stale cache in front of the exchange). */
+  const usable = (raw: string | undefined, factor: number): number | null => {
+    const n = parseFloat(raw ?? '') * factor;
+    return Number.isFinite(n) && n > 0 ? n : null;
+  };
+  const fresh = (d: { time?: number }): boolean => typeof d.time !== 'number' || Math.abs(Date.now() - d.time) <= PRICE_MAX_AGE_MS;
   try {
     if (spotRes) {
-      const d = await spotRes.json() as { result?: { list?: Array<{ symbol: string; lastPrice: string }> } };
-      for (const item of d.result?.list ?? []) {
-        const coin = bySpotSym.get(item.symbol);
-        if (coin && item.lastPrice) out[coin] = parseFloat(item.lastPrice);
+      const d = await spotRes.json() as { time?: number; result?: { list?: Array<{ symbol: string; lastPrice: string }> } };
+      if (fresh(d)) {
+        for (const item of d.result?.list ?? []) {
+          const coin = bySpotSym.get(item.symbol);
+          const n = coin ? usable(item.lastPrice, 1) : null;
+          if (coin && n != null) out[coin] = n;
+        }
       }
     }
     if (linRes) {
-      const d = await linRes.json() as { result?: { list?: Array<{ symbol: string; lastPrice: string }> } };
-      for (const item of d.result?.list ?? []) {
-        const coin = byLinSym.get(item.symbol);
-        // 1000PEPE / 1000BONK quote per 1000 tokens: bring them to a per-token price like every other surface (lib/coins.ts symbolDenominationFactor).
-        if (coin && item.lastPrice) out[coin] = parseFloat(item.lastPrice) * symbolDenominationFactor(item.symbol);
+      const d = await linRes.json() as { time?: number; result?: { list?: Array<{ symbol: string; lastPrice: string }> } };
+      if (fresh(d)) {
+        for (const item of d.result?.list ?? []) {
+          const coin = byLinSym.get(item.symbol);
+          // 1000PEPE / 1000BONK quote per 1000 tokens: bring them to a per-token price like every other surface (lib/coins.ts symbolDenominationFactor).
+          const n = coin ? usable(item.lastPrice, symbolDenominationFactor(item.symbol)) : null;
+          if (coin && n != null) out[coin] = n;
+        }
       }
     }
   } catch { /* whatever parsed before the throw is still returned below */ }
@@ -1448,9 +1473,43 @@ async function checkPriceAlerts(
       return !error;
     };
 
+    /* CLAIM THEN SEND (hunt D3). The switch-off came after the send, so two runs that overlapped (a deploy where the old and the new instance both answered the cron, a restart that
+       emptied PRICE_ALERT_OFF_PENDING) both read the alert as active and both sent it. Now the run stamps `triggered_at` on the still-active row in ONE conditional update and sends only if
+       that update matched a row: a second run's update matches nothing and skips. A stamp older than CLAIM_STALE_MS is an abandoned claim (the process died after it) and can be taken again,
+       so a crash costs one retry, never the alert. A failed send releases the stamp; a delivered one switches the alert off as before. No schema change: `triggered_at` is null on an active row otherwise. */
+    const CLAIM_STALE_MS = 2 * 60_000;
+    const claim = async (id: number): Promise<boolean> => {
+      const staleIso = new Date(Date.now() - CLAIM_STALE_MS).toISOString();
+      const { data, error } = await admin.from(T.price_alerts)
+        .update({ triggered_at: new Date().toISOString() })
+        .eq('id', id).eq('active', true)
+        .or(`triggered_at.is.null,triggered_at.lt.${staleIso}`)
+        .select('id');
+      /* PostgREST answers this update with the matched rows (`select('id')`): an empty list means another run holds it. A response with NO representation at all (no error and no data, which a real
+         PostgREST never sends for this call) is read as granted, which is exactly what this route did before the claim existed. */
+      if (error) return false;
+      return data == null ? true : data.length > 0;
+    };
+    const release = async (id: number): Promise<void> => {
+      await admin.from(T.price_alerts).update({ triggered_at: null }).eq('id', id).eq('active', true);
+    };
+
     /* #1626: a wick between two 5-minute checks. Only coins that still have an armed alert the live price did not already hit are read, one
        1-minute kline request per coin. A failed read leaves that coin on the live-price rule, exactly as before. */
-    const rows = alertsRes.data as PriceAlert[];
+    const allRows = alertsRes.data as PriceAlert[];
+
+    /* A COIN THAT LEFT THE UNIVERSE (hunt D6). An alert is accepted only for a coin in COINS (app/api/price-alerts), so a coin later removed from it has stored alerts that get no price,
+       never fire, stay active and count toward the customer's cap, with nothing said. Each such alert is switched off here (one conditional update, so a second run does not repeat it),
+       which frees the cap, and its owner gets ONE plain note on Telegram (the switch-off is what makes it one). `triggered_at` stays empty: it did not fire. */
+    const covered = new Set<string>(COINS as string[]);
+    for (const a of allRows.filter(x => !covered.has(x.coin))) {
+      const { data: off, error: offErr } = await admin.from(T.price_alerts).update({ active: false }).eq('id', a.id).eq('active', true).select('id');
+      if (offErr || !off?.length) continue;   // another run took it, or the write failed: looked at again next run
+      const to = a.user_id ? chatIdByUser.get(a.user_id) : undefined;
+      if (!to || isMutedFor(mutedByUser, a.user_id!, 'price_alerts')) continue;
+      await tg(token, to, `ℹ️ <b>Price alert removed</b>\n\nYour alert on <b>${escapeHtml(String(a.coin).toUpperCase())}</b> at <b>$${fmtAlertPrice(a.target_price)}</b> was switched off because LiquidityHQ no longer covers this coin. Nothing else changed.`);
+    }
+    const rows = allRows.filter(a => covered.has(a.coin));
     const wickCoins = [...new Set(rows
       .filter(a => evaluatePriceAlert(a, prices[a.coin] ?? null, []) == null)
       .map(a => a.coin))];
@@ -1459,7 +1518,7 @@ async function checkPriceAlerts(
       const m = bybitMarketForCoin(coin);
       if (!m) return;
       const cs = await fetchBybitCandles(m.symbol, '1', WICK_LOOKBACK_MIN, undefined, m.category);
-      candlesByCoin.set(coin, cs.filter(c => Number.isFinite(c.t) && Number.isFinite(c.h) && Number.isFinite(c.l)).map(c => ({ startMs: c.t, high: c.h, low: c.l })));
+      candlesByCoin.set(coin, cs.filter(c => Number.isFinite(c.t) && Number.isFinite(c.h) && Number.isFinite(c.l) && c.h > 0 && c.l > 0).map(c => ({ startMs: c.t, high: c.h, low: c.l })));
     }), 5);
 
     for (const alert of rows) {
@@ -1488,6 +1547,9 @@ async function checkPriceAlerts(
          2026-11-18). Off: the alert is not sent and stays active, so it fires once the switch is back on. */
       if (isMutedFor(mutedByUser, alert.user_id!, 'price_alerts')) continue;
 
+      /* Another run holds this alert (or it was switched off since the read): nothing to send from here. */
+      if (!(await claim(alert.id))) continue;
+
       const label    = LABELS[alert.coin] ?? alert.coin.toUpperCase();
       const dirLabel = alert.direction === 'above' ? '📈 Crossed Above' : '📉 Crossed Below';
 
@@ -1496,8 +1558,7 @@ async function checkPriceAlerts(
       const hit: HeldTouch = pending ? pending.body : touch!.via === 'wick'
         ? { target: alert.target_price, direction: alert.direction, level: touch!.level, atMs: touch!.atMs }
         : { target: alert.target_price, direction: alert.direction, level: touch!.price, atMs: Date.now() };
-      /* THE TOUCH TIME IS IN THE RECIPIENT'S OWN ZONE (bounty PM-B23, WORLDWIDE rule), like every other alert's time; UTC only when the zone is unknown, and then it says so (alertTimeIn). */
-      const at = alertTimeIn(CHAT_TZ.get(recipient) ?? null, hit.atMs);
+      const at = alertAtToken(hit.atMs);   // the recipient's own clock, filled in by tg() (hunt D4)
       const body = `🎯 <b>${label} Price Alert Triggered</b>\n\n` +
         `${dirLabel} <b>$${fmtAlertPrice(alert.target_price)}</b>\n` +
         (pending
@@ -1511,9 +1572,9 @@ async function checkPriceAlerts(
       /* #1667: switched off only when the message actually landed in at least one chat. A failed send keeps the alert active and holds the
          message for a retry on a backoff; a send paused by the /ops kill switch consumes nothing. This used to switch the alert off after
          any send, so a user whose message failed lost the alert silently. */
-      const next = afterSend(await tg(token, recipient, body, appButtonRows([`/arena?coin=${alert.coin}`, '/alerts'])), pending, hit, Date.now());
+      const next = afterSend(await tg(token, recipient, body, undefined, alert.label ? [escapeHtml(alert.label)] : undefined), pending, hit, Date.now());
       if (next.pending) PRICE_ALERT_PENDING.set(alert.id, next.pending); else PRICE_ALERT_PENDING.delete(alert.id);
-      if (!next.consume) continue;
+      if (!next.consume) { await release(alert.id); continue; }
 
       if (!(await switchOff(alert.id))) {
         PRICE_ALERT_OFF_PENDING.add(alert.id);
@@ -2689,12 +2750,20 @@ async function runAlerts(token: string): Promise<NextResponse> {
     // `[alert]` prefix everything else in this file's logging uses, so a
     // log search for it catches this too.
     console.warn(`[alert] ABORTED: cooldown hydrate failed (${describeCooldownHydrateError(cooldownHydrateError)})`);
+    /* PRICE ALERTS DO NOT USE THE COOLDOWN LEDGER (hunt D5), so an unreadable ledger must not silence them: each is its own row, switched off after it is delivered. The run
+       skips everything that reads the ledger (the signal alerts) and still sends the price alerts, the way the "mutes or thresholds unreadable" branch below does. */
+    let priceFired: string[] = [];
+    try {
+      const skipCountsP: SkipCounts = {};
+      const [pricesP, mutedP] = await Promise.all([fetchSpotPrices(skipCountsP), fetchMutedKeysByUser()]);
+      priceFired = await checkPriceAlerts(token, stamp, pricesP, proUserIds, mutedP ?? new Map());
+    } catch { /* the price alerts are retried on the next tick, as before */ }
     // 503, not the 200 an earlier draft of this had - __tests__/telegramStatusCodes.test.mts
     // enforces exactly this convention repo-wide: `ok: false` with no status
     // answers 200, and any caller checking `res.ok` reads the failure as success.
     return NextResponse.json({
-      ok: false, fired: [],
-      note: 'cooldown state unavailable - run skipped rather than risk resending everything on cooldown',
+      ok: false, fired: priceFired,
+      note: 'cooldown state unavailable - signal alerts skipped rather than risk resending everything on cooldown; price alerts still sent',
     }, { status: 503 });
   }
 
