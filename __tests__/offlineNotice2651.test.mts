@@ -29,11 +29,18 @@ function texts(node: unknown): string[] {
 
 function harness(onLine: boolean) {
   const listeners = new Map<string, Set<(e: unknown) => void>>();
+  const location = { href: 'https://app.test/dashboard', pathname: '/dashboard', search: '', origin: 'https://app.test', assigned: [] as string[], assign(u: string) { this.assigned.push(u); } };
+  const timers = new Map<number, () => void>(); let nextTimer = 1;
   const win = {
     addEventListener(t: string, f: (e: unknown) => void) { if (!listeners.has(t)) listeners.set(t, new Set()); listeners.get(t)!.add(f); },
     removeEventListener(t: string, f: (e: unknown) => void) { listeners.get(t)?.delete(f); },
+    location,
+    setTimeout(f: () => void) { timers.set(nextTimer, f); return nextTimer++; },
+    clearTimeout(id?: number) { if (id !== undefined) timers.delete(id); },
   };
-  const nav = { onLine };
+  const nav = { onLine, serviceWorker: { controller: {} as object | null } };
+  class FakeElement { closest(_: string): unknown { return this; } }
+  class FakeAnchor extends FakeElement { target = ''; origin = 'https://app.test'; pathname = '/markets'; search = ''; href = 'https://app.test/markets'; hasAttribute(_: string) { return false; } }
   const state: unknown[] = [];
   const ran: boolean[] = [];
   const cleanups: Array<(() => void) | void> = [];
@@ -64,7 +71,7 @@ function harness(onLine: boolean) {
   }).outputText;
   const mod: { exports: { default?: () => unknown } } = { exports: {} };
   const req = (name: string) => { assert.ok(name in shims, 'OfflineNotice imports an unexpected module: ' + name); return shims[name]; };
-  new Function('require', 'module', 'exports', 'window', 'navigator', js)(req, mod, mod.exports, win, nav);
+  new Function('require', 'module', 'exports', 'window', 'navigator', 'Element', 'HTMLAnchorElement', 'setTimeout', 'clearTimeout', js)(req, mod, mod.exports, win, nav, FakeElement, FakeAnchor, win.setTimeout, win.clearTimeout);
   const Comp = mod.exports.default;
   assert.equal(typeof Comp, 'function', 'OfflineNotice has a default export');
 
@@ -80,6 +87,9 @@ function harness(onLine: boolean) {
     fire(type: 'online' | 'offline') { [...(listeners.get(type) ?? [])].forEach(f => f({ type })); },
     count: (type: string) => listeners.get(type)?.size ?? 0,
     unmount() { cleanups.forEach(c => { if (typeof c === 'function') c(); }); },
+    location, FakeAnchor, clickListeners: () => listeners.get('click')?.size ?? 0,
+    click(link: object, over: Record<string, unknown> = {}) { [...(listeners.get('click') ?? [])].forEach(f => f({ target: link, button: 0, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, ...over })); },
+    runTimers() { const all = [...timers.values()]; timers.clear(); all.forEach(f => f()); },
   };
 }
 
@@ -346,4 +356,31 @@ test('amber notice text reaches 4.5:1 on its tint over every base surface, in al
     }
   }
   assert.deepEqual(bad, []);
+});
+
+/* 142qa3 (#3024): offline, a link to a page not already loaded did nothing. If the address has not moved after a moment, the browser loads it and the service worker answers. */
+const offlineWith = () => { const h = harness(false); h.mount(); return h; };
+test('offline, a tap on another page that goes nowhere loads it after a moment', () => {
+  const h = offlineWith(); h.click(new h.FakeAnchor());
+  assert.deepEqual(h.location.assigned, [], 'it must give the app a moment first');
+  h.runTimers(); assert.deepEqual(h.location.assigned, ['https://app.test/markets']);
+});
+
+test('nothing is forced when the app moved by itself, when online, without a service worker, or for a click that is not a plain same-site page', () => {
+  const moved = offlineWith(); moved.click(new moved.FakeAnchor()); moved.location.href = 'https://app.test/markets'; moved.runTimers(); assert.deepEqual(moved.location.assigned, []);
+  const cases: [string, (h: ReturnType<typeof harness>) => void][] = [
+    ['online', (h) => { h.nav.onLine = true; h.click(new h.FakeAnchor()); }],
+    ['no service worker', (h) => { h.nav.serviceWorker.controller = null; h.click(new h.FakeAnchor()); }],
+    ['modified click', (h) => h.click(new h.FakeAnchor(), { ctrlKey: true })],
+    ['middle button', (h) => h.click(new h.FakeAnchor(), { button: 1 })],
+    ['new tab', (h) => { const a = new h.FakeAnchor(); a.target = '_blank'; h.click(a); }],
+    ['other site', (h) => { const a = new h.FakeAnchor(); a.origin = 'https://elsewhere.test'; h.click(a); }],
+    ['same page', (h) => { const a = new h.FakeAnchor(); a.pathname = '/dashboard'; h.click(a); }],
+    ['not a link', (h) => h.click({})],
+  ];
+  for (const [label, act] of cases) { const h = offlineWith(); act(h); h.runTimers(); assert.deepEqual(h.location.assigned, [], label); }
+});
+
+test('the click listener is removed with the component', () => {
+  const h = offlineWith(); assert.equal(h.clickListeners(), 1); h.unmount(); assert.equal(h.clickListeners(), 0);
 });
