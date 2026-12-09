@@ -9,7 +9,7 @@
  * TEST MODE (below) on the test sites, where the flow runs with a stubbed answer.
  *
  * The qa and staging links point at Whop's sandbox, so the API host follows the configured checkout link. */
-import { getWhopEmbed } from './checkout.ts';
+import { whopCheckoutBase } from './checkout.ts';
 
 const API_VERSION_DATE = '2026-12-08-1';
 const TIMEOUT_MS = 15_000;
@@ -36,8 +36,13 @@ export function canCancelHere(env: Env = process.env): boolean {
   return whopApiKey(env) !== null || whopTestMode(env);
 }
 
+/** The API host follows the checkout link's host: a link on sandbox.whop.com means the sandbox API. Read from the link's HOST alone, so a link without a plan id in its path
+ *  (which getWhopEmbed needs) still picks the right host. */
 export function whopApiBase(env: Env = process.env): string {
-  return getWhopEmbed('monthly', env)?.environment === 'sandbox' ? 'https://sandbox-api.whop.com/api/v1' : 'https://api.whop.com/api/v1';
+  const link = whopCheckoutBase('monthly', env) ?? whopCheckoutBase('annual', env) ?? whopCheckoutBase('fortnightly', env);
+  let host = '';
+  try { host = link ? new URL(link).hostname : ''; } catch { host = ''; }
+  return host === 'sandbox.whop.com' ? 'https://sandbox-api.whop.com/api/v1' : 'https://api.whop.com/api/v1';
 }
 
 export type WhopCancelResult =

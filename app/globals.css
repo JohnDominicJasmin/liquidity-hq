@@ -4271,6 +4271,43 @@ html[data-sess="1"] .usage-meter-host { min-height: 55px; }
 [data-theme="light"] .smod-panel { background: #f5f5f5; }
 [data-theme="light"] .smod-close { background: #e8e8e8; }
 
+/* ── DIALOG SHELL (components/DialogShell.tsx, page 1 design review 2026-12-10) ─────────────────────────────────────────────────
+   One confirmation dialog: a bottom sheet on a phone (full width, top corners rounded, clear of the home indicator), a centred modal from 640px.
+   Title 16px, body 14px at 1.5, no divider. Two equal 48px buttons with a 12px gap: the safe choice on the left, the action on the right.
+   It sits above the tab bar, the chat button and the setup card, and those two hide while it is open. */
+.dlg-backdrop { position: fixed; inset: 0; z-index: 10000; background: rgba(0, 0, 0, 0.55); animation: smod-fade-in 0.15s ease; }
+.dlg-sheet {
+  position: fixed; z-index: 10001; left: 0; right: 0; bottom: 0; box-sizing: border-box; width: 100%;
+  max-height: 90vh; max-height: 90dvh; overflow-y: auto;
+  background: var(--bg0); border-top: 0.5px solid var(--bdr); border-radius: 16px 16px 0 0;
+  padding: 20px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  animation: dlg-up 0.22s ease;
+}
+.dlg-title { margin: 0 0 8px; font-size: 1rem; font-weight: 600; line-height: 1.3; color: var(--txt); }
+.dlg-body { font-size: 0.875rem; line-height: 1.5; color: var(--txt2); }
+.dlg-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 20px; }
+.dlg-btn { min-height: 48px; padding: 0 12px; border-radius: 10px; font-size: 0.875rem; font-weight: 600; line-height: 1.2; cursor: pointer; }
+.dlg-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.dlg-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.dlg-btn-safe { background: none; border: 0.5px solid var(--bdr2); color: var(--txt); }
+.dlg-btn-safe:hover:not(:disabled) { background: var(--bg2); }
+.dlg-btn-danger { background: rgba(248,113,113,0.1); border: 0.5px solid rgba(248,113,113,0.3); color: var(--red); }
+.dlg-btn-danger:hover:not(:disabled) { background: rgba(248,113,113,0.18); }
+.dlg-btn-primary { background: var(--accent-solid); border: 0; color: var(--on-accent); }
+.dlg-btn-primary:hover:not(:disabled) { filter: brightness(1.08); }
+@media (min-width: 640px) {
+  .dlg-sheet {
+    left: 50%; right: auto; bottom: auto; top: 50%; transform: translate(-50%, -50%);
+    width: min(440px, calc(100% - 48px)); border: 0.5px solid var(--bdr); border-radius: 16px; padding: 24px;
+    animation: dlg-pop 0.18s ease;
+  }
+}
+@keyframes dlg-up  { from { transform: translateY(40px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+@keyframes dlg-pop { from { opacity: 0; transform: translate(-50%, calc(-50% + 12px)); } to { opacity: 1; transform: translate(-50%, -50%); } }
+@media (prefers-reduced-motion: reduce) { .dlg-backdrop, .dlg-sheet { animation: none; } }
+/* The floating setup card and the Ask AI button would show through a dialog's backdrop and sit beside its buttons; they step aside while one is open. */
+body:has(.dlg-backdrop) .ob-checklist, body:has(.dlg-backdrop) .gchat-fab { visibility: hidden; pointer-events: none; }
+
 /* ── SETTINGS PAGE ───────────────────────────────────────────────────────── */
 .st-page { max-width: 720px; margin: 0 auto; padding-bottom: 60px; }
 .st-header {
@@ -6557,7 +6594,9 @@ body.nav-drawer-open .mobile-tab-bar { display: none !important; }
      env(safe-area-inset-bottom) on top, because on a phone with a home
      indicator the bar's own 56px starts above the inset. Falls back to 0px
      everywhere else, so it costs nothing on Android or in a desktop viewport. */
-  .app-content { padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px) + 1rem); }
+  /* PAGE 1 REVIEW: the floating stack (Ask AI at bottom 76 + 64, the setup card beside it) reaches 140px up from the bottom, so the reserve is the tab bar AND that stack: the last control of a page
+     (Delete my account, Download my data, a Subscription heading) is never under either. */
+  .app-content { padding-bottom: calc(156px + env(safe-area-inset-bottom, 0px)); }
   [data-theme="light"] .mobile-tab-bar { background: #ffffff; border-top-color: rgba(0,0,0,0.10); }
   /* On phones the bottom bar owns navigation; the top hamburger would just be
      a redundant second opener for the same drawer, so hide it here. Tablet
