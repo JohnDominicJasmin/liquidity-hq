@@ -151,9 +151,9 @@ export const en: LandingDict = {
     label: 'How it works',
     h2: 'From raw data to a clear read',
     steps: [
-      { title: 'Connect Telegram', desc: 'Link Telegram on the Alerts page. Alerts then arrive on their own.' },
       { title: 'Pick your coins', desc: 'Choose from 50 markets across majors, alts, meme and gold. The Squeeze Scanner watches all of them live, 24/7.' },
       { title: 'Run AI analysis', desc: 'Open AI Arena, select a coin, hit Quick or Deep. The AI reads dozens of live signals and gives you a plain-language read of where the market is leaning.' },
+      { title: 'Connect Telegram', desc: 'With Pro, link Telegram on the Alerts page. Alerts then arrive on their own.' },
     ],
   },
   // #1152: the Free AND Pro feature rows now come from lib/planFeatures.ts, the
@@ -267,9 +267,9 @@ export const ko: LandingDict = {
     label: '이용 방법',
     h2: '원시 데이터에서 명확한 해석까지',
     steps: [
-      { title: '텔레그램 연결', desc: '알림 페이지에서 텔레그램을 연결하세요. 이후 알림이 자동으로 도착합니다.' },
       { title: '마켓 선택', desc: '메이저, 알트, 밈, 금까지 50개 마켓 중에서 선택하세요. 스퀴즈 스캐너가 24시간 실시간으로 모두 감시합니다.' },
       { title: 'AI 분석 실행', desc: 'AI 아레나를 열고 마켓을 선택한 뒤 퀵 또는 딥을 누르세요. AI가 수십 개의 신호를 읽고 시장이 어느 쪽으로 기울어 있는지 쉬운 말로 설명합니다.' },
+      { title: '텔레그램 연결', desc: 'Pro에서는 알림 페이지에서 텔레그램을 연결하세요. 이후 알림이 자동으로 도착합니다.' },
     ],
   },
   pricing: {
@@ -373,9 +373,9 @@ export const zh: LandingDict = {
     label: '使用方法',
     h2: '从原始数据到清晰解读',
     steps: [
-      { title: '连接Telegram', desc: '在提醒页面连接Telegram。之后提醒会自动送达。' },
       { title: '选择市场', desc: '从主流币、山寨币、meme币到黄金,共50个市场可供选择。挤压扫描器24/7实时监控全部市场。' },
       { title: '运行AI分析', desc: '打开AI Arena,选择市场,点击快速或深度分析。AI读取数十个信号,用通俗的语言说明市场目前的倾向。' },
+      { title: '连接Telegram', desc: 'Pro 版可在提醒页面连接Telegram。之后提醒会自动送达。' },
     ],
   },
   pricing: {
@@ -479,9 +479,9 @@ export const ar: LandingDict = {
     label: 'كيف يعمل',
     h2: 'من الإشارة إلى الصفقة في ثوانٍ',
     steps: [
-      { title: 'اربط تيليجرام', desc: 'اربط تيليجرام من صفحة التنبيهات. بعدها تصل التنبيهات تلقائيًا.' },
       { title: 'اختر عملاتك', desc: 'اختر من بين 50 عملة تشمل العملات الرئيسية والبديلة وعملات الميم. يراقب ماسح الانضغاط جميعها مباشرة على مدار الساعة.' },
-      { title: 'شغّل تحليل الذكاء الاصطناعي', desc: 'افتح AI Arena، اختر عملة، واضغط تحليل. يقرأ الذكاء الاصطناعي 35 إشارة مباشرة ويمنحك اتجاه تداول واضحًا وقابلاً للتنفيذ.' },
+      { title: 'شغّل تحليل الذكاء الاصطناعي', desc: 'افتح AI Arena، اختر عملة، واضغط سريع أو عميق. يقرأ الذكاء الاصطناعي عشرات الإشارات المباشرة ويقدّم لك قراءة بلغة بسيطة لاتجاه ميل السوق.' },
+      { title: 'اربط تيليجرام', desc: 'مع Pro، اربط تيليجرام من صفحة التنبيهات. بعدها تصل التنبيهات تلقائيًا.' },
     ],
   },
   pricing: {
@@ -617,9 +617,9 @@ export const ru: LandingDict = {
     label: 'Как это работает',
     h2: 'От сырых данных к ясной картине',
     steps: [
-      { title: 'Подключите Telegram', desc: 'Привяжите Telegram на странице оповещений. Дальше оповещения приходят сами.' },
       { title: 'Выберите монеты', desc: 'Выберите из 50 рынков: мейджоры, альты, мемкоины и золото. Сканер сквиза следит за всеми ними в реальном времени, 24/7.' },
       { title: 'Запустите AI-анализ', desc: 'Откройте AI Арену, выберите монету, нажмите Quick или Deep. AI читает десятки живых сигналов и даёт понятную картину того, куда склоняется рынок.' },
+      { title: 'Подключите Telegram', desc: 'В Pro привяжите Telegram на странице оповещений. Дальше оповещения приходят сами.' },
     ],
   },
   pricing: {
