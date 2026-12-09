@@ -684,12 +684,12 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
           flexDirection: isDesktop ? undefined : 'column', gap: isDesktop ? '24px 40px' : 16, marginTop: 22,
         }}>
           {[
-            { label: 'Educational Use', text: 'All content - signals, scores, alerts, and AI commentary - is for informational purposes only. Nothing constitutes a recommendation to buy, sell, or hold any asset.' },
-            { label: 'Trading Risk', text: 'Crypto trading involves substantial risk. Prices are volatile, leverage magnifies losses, and most active traders lose money. Only trade with money you can afford to lose.' },
-            { label: 'No Investment Advice', text: 'We are not a registered investment advisor, and we do not execute trades or hold customer funds. You are solely responsible for your own trading decisions. Consult a licensed professional before making any investment decision.' },
-            { label: 'AI Analysis', text: aiAnalysisBody },
-            { label: 'Data Sources', text: 'Price, funding, and OI data sourced from Binance and Bybit. News from Finnhub, Fear & Greed from Alternative.me. We do not guarantee accuracy, completeness, or availability of third-party feeds.' },
-            { label: 'No Affiliation', text: 'LiquidityHQ is not affiliated with, endorsed by, or sponsored by any exchange or data provider referenced here. All trademarks belong to their respective owners.' },
+            { label: dict.footer.disclosureHeads.educational, text: 'All content - signals, scores, alerts, and AI commentary - is for informational purposes only. Nothing constitutes a recommendation to buy, sell, or hold any asset.' },
+            { label: dict.footer.disclosureHeads.risk, text: 'Crypto trading involves substantial risk. Prices are volatile, leverage magnifies losses, and most active traders lose money. Only trade with money you can afford to lose.' },
+            { label: dict.footer.disclosureHeads.advice, text: 'We are not a registered investment advisor, and we do not execute trades or hold customer funds. You are solely responsible for your own trading decisions. Consult a licensed professional before making any investment decision.' },
+            { label: dict.footer.disclosureHeads.ai, text: aiAnalysisBody },
+            { label: dict.footer.disclosureHeads.sources, text: 'Price, funding, and OI data sourced from Binance and Bybit. News from Finnhub, Fear & Greed from Alternative.me. We do not guarantee accuracy, completeness, or availability of third-party feeds.' },
+            { label: dict.footer.disclosureHeads.affiliation, text: 'LiquidityHQ is not affiliated with, endorsed by, or sponsored by any exchange or data provider referenced here. All trademarks belong to their respective owners.' },
           ].map(item => (
             <div key={item.label}>
               <div style={{ fontSize: isDesktop ? 10 : 9.5, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt2)' }}>{item.label}</div>
