@@ -314,7 +314,7 @@ function LoginInner() {
 
               {/* CAPTCHA - only rendered once a site key is configured, so the
                   form works unchanged until Turnstile is actually set up. */}
-              {TURNSTILE_SITE_KEY && <CaptchaStuckHint waiting={!captchaToken} widgetId="cf-turnstile-magiclink" errored={captchaErr} onRetry={() => { setCaptchaErr(false); setCaptchaToken(''); setCaptchaTry(n => n + 1); }} onGoogle={signInWithGoogle} googleBusy={googleLoading} />}
+              {TURNSTILE_SITE_KEY && <CaptchaStuckHint waiting={!captchaToken} widgetId="cf-turnstile-magiclink" errored={captchaErr} onRetry={() => { setCaptchaErr(false); setCaptchaToken(''); setCaptchaTry(n => n + 1); }} googleAbove />}
               {TURNSTILE_SITE_KEY && (
                 <Turnstile
                   key={captchaTry}
@@ -454,7 +454,7 @@ function LoginInner() {
                 </Link>
               )}
 
-              {TURNSTILE_SITE_KEY && <CaptchaStuckHint waiting={!pwCaptchaToken} widgetId="cf-turnstile-password" errored={pwCaptchaErr} onRetry={() => { setPwCaptchaErr(false); setPwCaptchaToken(''); setPwCaptchaTry(n => n + 1); }} onGoogle={signInWithGoogle} googleBusy={googleLoading} />}
+              {TURNSTILE_SITE_KEY && <CaptchaStuckHint waiting={!pwCaptchaToken} widgetId="cf-turnstile-password" errored={pwCaptchaErr} onRetry={() => { setPwCaptchaErr(false); setPwCaptchaToken(''); setPwCaptchaTry(n => n + 1); }} googleAbove />}
               {TURNSTILE_SITE_KEY && (
                 <Turnstile
                   key={pwCaptchaTry}
