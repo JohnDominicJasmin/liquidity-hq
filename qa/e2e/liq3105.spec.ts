@@ -12,8 +12,12 @@ async function setup(browser: import('@playwright/test').Browser, width: number,
   test.skip(!AUTH_READY, 'no fixtures');
   const ctx = await signedInContext(browser, 'a', { viewport: { width, height: width < 500 ? 844 : 900 }, theme });
   await ctx.addInitScript(() => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); localStorage.setItem('lhq_lang_v1', 'en'); } catch { /* private */ } });
-  await ctx.route(/whop.com|posthog|sentry|/(ingest|monitoring)(/|?|$)/, (r) => r.abort());
-  await ctx.route(//(rest/v1|api)(/|?|$)/, async (route) => { const m = route.request().method(); if (['GET', 'HEAD', 'OPTIONS'].includes(m) || //rpc//.test(route.request().url())) return route.fallback(); return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } }); });
+  await ctx.route(/whop\.com|posthog|sentry|\/(ingest|monitoring)(\/|\?|$)/, (r) => r.abort());
+  await ctx.route(/\/(rest\/v1|api)(\/|\?|$)/, async (route) => {
+    const m = route.request().method();
+    if (['GET', 'HEAD', 'OPTIONS'].includes(m) || /\/rpc\//.test(route.request().url())) return route.fallback();
+    return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
+  });
   const page = await ctx.newPage(); page.setDefaultTimeout(8_000); await installSyntheticSocket(page);
   return { ctx, page };
 }
