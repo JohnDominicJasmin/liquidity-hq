@@ -122,11 +122,17 @@ test('G3. grok-chat: a 2xx with an EMPTY answer delivered nothing -> given back,
   assert.equal(JSON.stringify(b).includes('(no response)'), false, 'the old placeholder text is back');
   assert.equal(typeof b.usage?.chat_used, 'number', 'the usage is not in the body'); assert.equal(typeof b.usage?.chat_limit, 'number');
 });
-test('G3b. grok-chat: a 2xx that stopped at the output limit is answered 502 CUT_SHORT, the use handed back, and the half answer is not delivered (#3179)', async () => {
+/* CHANGED by PM 2026-12-10 (Dev 1ec0c823): a chat answer that stopped at the output limit but HAS text is shown, with cutShort: true; the customer got content, so it counts as a use. An empty one is still 502 and refunds (G3). Quick and Deep stay refused and handed back. */
+test('G3b. grok-chat: a 2xx that stopped at the output limit WITH text is delivered as a 200 with cutShort: true and counts as a use (no refund); an empty cut-off answer is still a 502 (CUT_SHORT) and given back (#3179)', async () => {
   plan = 'pro'; xaiAnswer = (path) => (path === '/v1/responses' ? json(200, { ...RAW, status: 'incomplete', output: [{ type: 'message', content: [{ type: 'output_text', text: 'XRP is holding the' }] }] }) : json(200, { ...RAW, choices: [{ finish_reason: 'length', message: { role: 'assistant', content: 'XRP is holding the' } }] }));
-  const r = await call(CHAT); const b = await r.json() as { code?: string; usage?: { chat_used?: number } };
-  assert.equal(r.status, 502, 'a cut-off answer was delivered as a 200'); assert.equal(b.code, 'CUT_SHORT'); assert.equal(net.refunds, 1, 'a cut-off answer kept the use');
-  assert.equal(JSON.stringify(b).includes('XRP is holding the'), false, 'the half answer was handed to the caller'); assert.equal(typeof b.usage?.chat_used, 'number');
+  const r = await call(CHAT); const b = await r.json() as { text?: string; cutShort?: boolean; code?: string; _usage?: { chat_used?: number } };
+  assert.equal(r.status, 200, 'a cut-off answer with text was refused'); assert.equal(b.cutShort, true, 'the page is not told the answer was cut short');
+  assert.equal(b.text, 'XRP is holding the'); assert.equal(net.usageRpc, 1); assert.equal(net.refunds, 0, 'a delivered half answer was refunded: free AI'); assert.equal(typeof b._usage?.chat_used, 'number');
+  const ok = await (async () => { net.usageRpc = 0; net.refunds = 0; xaiAnswer = (path) => (path === '/v1/responses' ? json(200, { ...RAW, output: [{ type: 'message', content: [{ type: 'output_text', text: 'XRP is holding the $2.35 level.' }] }] }) : json(200, { ...RAW, choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: 'XRP is holding the $2.35 level.' } }] })); const rr = await call(CHAT); return { s: rr.status, b: await rr.json() as { cutShort?: boolean } }; })();
+  assert.equal(ok.s, 200); assert.equal(ok.b.cutShort, undefined, 'control: a finished answer carries cutShort');
+  net.usageRpc = 0; net.refunds = 0; xaiAnswer = (path) => (path === '/v1/responses' ? json(200, { ...RAW, status: 'incomplete', output: [{ type: 'message', content: [{ type: 'output_text', text: '' }] }] }) : json(200, { ...RAW, choices: [{ finish_reason: 'length', message: { role: 'assistant', content: '' } }] }));
+  const e = await call(CHAT); const eb = await e.json() as { code?: string };
+  assert.equal(e.status, 502); assert.equal(eb.code, 'CUT_SHORT', 'an empty cut-off answer is an error with the cut-off code'); assert.equal(net.refunds, 1);
 });
 test('G4. grok-chat: a good 2xx answer is NOT refunded (the tokens are billed): reserved once, refunded never', async () => {
   plan = 'pro';
