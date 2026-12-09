@@ -3117,6 +3117,7 @@
   "ACCOUNT_DELETE_BODY": "Deletes your account and everything in it: settings, watchlist, alerts and journal. This can't be undone.",
   "ACCOUNT_DELETE_BODY_PRO": "Your subscription ends now and you won't be charged again.",
   "ACCOUNT_DELETE_SECTION": "Delete account",
+
   "ACCOUNT_DELETE_KEEP": "Keep my account",
   "ACCOUNT_DELETE_WORKING": "Deleting…",
   "ACCOUNT_DELETE_DONE": "Your account is deleted.",
@@ -3126,6 +3127,8 @@
   "SWITCH_YEARLY_TITLE": "Switch to yearly?",
   "SWITCH_YEARLY_BODY": "You pay {price} now. Your monthly plan stops renewing. Your yearly plan starts on {date}, when this month ends.",
   "SWITCH_YEARLY_BODY_NO_DATE": "You pay {price} now. Your monthly plan stops renewing. Your yearly plan starts when this month ends.",
+  "SWITCH_YEARLY_BODY": "Your monthly plan stops renewing. Your yearly plan starts on {date}, when this month ends.",
+  "SWITCH_YEARLY_BODY_NO_DATE": "Your monthly plan stops renewing. Your yearly plan starts when this month ends.",
   "SWITCH_YEARLY_CONTINUE": "Continue to payment",
   "SWITCH_YEARLY_KEEP": "Keep monthly",
   "SWITCH_YEARLY_PAID": "Payment received. Your yearly plan is being set up.",
@@ -3134,6 +3137,7 @@
   "SETTINGS_SUB_DIALOG_BODY_NO_DATE": "Pro stays on until the end of the period you have paid for. After that you move to Free and won't be charged again.",
   "SETTINGS_SUB_DIALOG_BACK": "Keep subscription",
   "SETTINGS_SUB_DIALOG_CONFIRM": "Cancel subscription",
+
   "SETTINGS_SUB_DONE": "Cancelled. Pro until {date}.",
   "SETTINGS_SUB_RESUME": "Keep my subscription",
   "SETTINGS_SUB_ERROR": "We couldn't cancel right now. Try again, or cancel on Whop.",
@@ -3685,4 +3689,9 @@
   "PERP_SPOT_ABSORB_NORMAL": "Spot and perps moving together - {sp}% taker-buy on spot, {pp}% on perps.",
   "PWA_INSTALL_APPLE_HELP": "Tap Share, then Add to Home Screen.",
   "UPGRADE_LINK_SECURITY_DATA": "Security & data"
+  "UPGRADE_LINK_SECURITY_DATA": "Security & data",
+  "SETTINGS_SUB_DIALOG_BACK": "Keep subscription",
+  "SETTINGS_SUB_DIALOG_CONFIRM": "Cancel subscription",
+  "PAYMENT_FAILED_LINK_LABEL": "Update card (opens Whop billing in a new tab)",
+  "ACCOUNT_DELETE_SECTION": "Delete account"
 }

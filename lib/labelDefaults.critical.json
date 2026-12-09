@@ -683,6 +683,7 @@
   "PLAN_BADGE_PRO_TEXT": "PRO",
   "PLAN_BADGE_FREE_TEXT": "FREE",
   "PLAN_BADGE_PRO_TITLE": "Pro",
+
   "CHART_SETUP_PRIME_LONG_TIP": "Squeeze plus support: price on a tested support while shorts are squeezed out. Separate from the chart's Buy/Sell signal.",
   "CHART_SETUP_PRIME_SHORT_TIP": "Squeeze plus resistance: price at tested resistance while longs are flushed. Separate from the chart's Buy/Sell signal.",
   "TNAV_CHANGELOG_LABEL": "Changelog",
