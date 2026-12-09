@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { apiError } from '@/lib/apiError';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { sendWelcomeEmail } from '@/lib/email';
-import { emailLocaleForUser } from '@/lib/emailCopy';
+import { accountEmailLocale } from '@/lib/accountLocale';
 import { T } from '@/lib/tables';
 import { classifyWelcomeClaim, missingRowReport } from '@/lib/signupIntegrity';
 import { fetchAuthUser, getUserCompat } from '@/lib/authUser';
@@ -85,7 +85,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, sent: false, outcome });
     }
 
-    const sent = await sendWelcomeEmail({ to: user.email, locale: await emailLocaleForUser(user.id) });
+    const sent = await sendWelcomeEmail({ to: user.email, locale: await accountEmailLocale(admin, user.id) });
     /* The claim goes back when the send fails (#5), so the next sign-in tries again; it used to stay, and one failed send meant this account never got its welcome email. */
     if (!sent) await admin.from(T.user_subscriptions).update({ welcome_email_sent_at: null }).eq('user_id', user.id);
     return NextResponse.json({ ok: true, sent });

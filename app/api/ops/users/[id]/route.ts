@@ -6,7 +6,7 @@ import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
 import { estimateRowCostUsd, revenuePerMonthUsd, recordedPlan, ALL_USAGE_COLUMNS } from '@/lib/aiCost';
 import { sendBanEmail } from '@/lib/email';
-import { emailLocaleForUser } from '@/lib/emailCopy';
+import { accountEmailLocale } from '@/lib/accountLocale';
 import { planKindOfRow, paidByProvider } from '@/lib/paidPeriod';
 import { readJsonCapped } from '@/lib/requestBody';
 
@@ -205,7 +205,7 @@ export const PATCH = withAdmin<[{ params: Promise<{ id: string }> }]>(async (req
       // No unban email - the account can just sign back in, nothing to notify.
       if (action === 'ban') {
         const { data: target } = await admin.auth.admin.getUserById(id);
-        if (target?.user?.email) emailSent = await sendBanEmail({ to: target.user.email, reason, locale: await emailLocaleForUser(id) });
+        if (target?.user?.email) emailSent = await sendBanEmail({ to: target.user.email, reason, locale: await accountEmailLocale(admin, id) });
       }
       break;
     }
