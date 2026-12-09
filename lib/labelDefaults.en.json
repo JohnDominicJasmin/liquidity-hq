@@ -514,6 +514,7 @@
   "LOGIN_SUCCESS_DESC_PRE": "Magic link sent to",
   "LOGIN_SUCCESS_DESC_POST": "Click the link in your email to sign in.",
   "LOGIN_USE_DIFFERENT_EMAIL_BUTTON": "Change email",
+  "LOGIN_CHECK_SPAM": "Not there? Check your spam folder.",
   "LOGIN_GOOGLE_SIGNING_IN": "Signing in…",
   "LOGIN_GOOGLE_CONTINUE_BUTTON": "Continue with Google",
   "LOGIN_DIVIDER_OR": "or",
