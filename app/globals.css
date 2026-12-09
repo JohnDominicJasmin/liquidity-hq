@@ -9781,18 +9781,7 @@ html .mb-page .lbl { font-family: var(--font-sans); font-size: var(--fs-label); 
 html .csb2-grade-legend { display: flex; flex-wrap: wrap; gap: 2px 14px; }
 html .csb2-grade-legend > span { white-space: nowrap; }
 
-/* ON A PHONE NOTHING FLOATS OVER THE PAGE'S CONTROLS (PM decision, 2026-12-10, QA at 390 and 360: the Setup card sat over Replace oldest alert and Sign out, Ask AI over a hint's close x and over the Journal's Entry
-   and Stop Loss fields). Under 641px: (1) the floating Setup card is gone; its progress is one row at the top of the Dashboard (components/SetupProgressRow.tsx); (2) Ask AI is a 44px circle at the bottom right,
-   and it steps aside while a field is focused (the keyboard is open); (3) every page keeps bottom padding for the tab bar and that circle (.app-content above). From 641px up nothing changes. */
-.setup-row { display: none; }
-@media (max-width: 640px) {
-  .ob-checklist, [data-design="terminal"] .ob-checklist { display: none !important; }
-  .setup-row { display: flex; align-items: center; gap: 8px; box-sizing: border-box; min-height: 44px; margin: 0 0 10px; padding: 0 4px 0 12px; background: var(--bg2); border-radius: 8px; font-size: var(--fs-label); }
-  .setup-row-link { display: flex; align-items: center; flex: 1; min-width: 0; gap: 10px; min-height: 44px; color: var(--txt); text-decoration: none; }
-  .setup-row-count { font-weight: 700; white-space: nowrap; }
-  .setup-row-next { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--txt2); }
-  .setup-row-x { flex: none; width: 44px; height: 44px; background: transparent; border: none; color: var(--txt3); font-size: 1.25rem; cursor: pointer; }
-  .setup-row-link:focus-visible, .setup-row-x:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
-  .gchat-fab { width: 44px !important; height: 44px !important; right: 16px !important; bottom: calc(68px + env(safe-area-inset-bottom, 0px)) !important; }
-  body:has(input:focus, textarea:focus, select:focus) .gchat-fab { visibility: hidden; pointer-events: none; }
-}
+/* THE SKIP LINK (components/SkipToContent.tsx): out of sight until a keyboard focuses it, then top left above everything. */
+.skip-link { position: fixed; left: 8px; top: -80px; z-index: 100000; padding: 10px 14px; background: var(--bg0); color: var(--txt); border: 1px solid var(--accent); border-radius: 6px; font-size: var(--fs-label); font-weight: 600; text-decoration: none; }
+.skip-link:focus { top: 8px; }
+#main-content:focus { outline: none; }

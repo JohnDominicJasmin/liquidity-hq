@@ -859,6 +859,7 @@
   "FEED_STATUS_DELAYED": "Delayed",
   "FEED_STATUS_AS_OF": "as of {time}",
   "A11Y_DISMISS_ANNOUNCEMENT": "Dismiss announcement",
+  "SKIP_TO_CONTENT": "Skip to content",
   "A11Y_CHANGE_LANGUAGE": "Change language",
   "A11Y_TICKER_HIDE": "Hide news until a newer alert",
   "A11Y_TICKER_PAUSE": "Pause scrolling headlines",
