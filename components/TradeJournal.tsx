@@ -457,11 +457,6 @@ function Inner() {
   }, [entry, stopLoss, posUSD]);
   const riskUsd = riskFromLevels ?? autoRiskUSD;
 
-  /* HOW MANY TRADES ARE ON SCREEN RIGHT NOW (QA, #3121): loadTrades is called from an effect in the same tick that clears the list, so the `trades` it closes over is still the OLD account's list;
-     a failed first read then looked like it had trades to keep and showed "no trades yet" instead of the error. The count is kept here and zeroed at the moment of the clear. */
-  const tradesShownRef = useRef(0);
-  useEffect(() => { tradesShownRef.current = trades.length; }, [trades]);
-
   /* Load trades */
   const loadTrades = async (quiet = false) => {
     const db = getSupabase();
@@ -475,7 +470,7 @@ function Inner() {
     // the tabs can show an error + retry instead, the way the sibling GETs in
     // this file already do (#1168).
     /* A FAILED RE-READ KEEPS THE LOADED TRADES (failing-text sweep 2, owner's rule: last good value, not a failure line): the error state is for a first read with nothing on screen. */
-    if (error) { if (tradesShownRef.current === 0) setTradesError(true); setLoading(false); return; }
+    if (error) { if (trades.length === 0) setTradesError(true); setLoading(false); return; }
     setTrades((data ?? []) as Trade[]);
     setLoading(false);
   };
@@ -485,11 +480,20 @@ function Inner() {
      the loaded trades, see loadTrades). */
   /* A DIFFERENT ACCOUNT NEVER SEES THE PREVIOUS ONE'S TRADES (QA, #3121): when the account id changes the list is cleared first, so a failed first read for the new account shows the error state, not the old account's trades. */
   const tradesOwnerRef = useRef<string | undefined | null>(null);
+  const [accountReadTick, setAccountReadTick] = useState(0);
   useEffect(() => {
-    if (tradesOwnerRef.current !== null && tradesOwnerRef.current !== user?.id) { tradesShownRef.current = 0; setTrades([]); }
+    if (tradesOwnerRef.current !== null && tradesOwnerRef.current !== user?.id) {
+      /* CLEAR FIRST, READ IN THE NEXT RENDER (QA, #3121): loadTrades decides from `trades` whether anything is on screen to keep. Called here, in the same tick as the clear, it would still see the OLD account's
+         list, and a failed first read for the new account would show "no trades yet" instead of the error. The tick makes the read start after the cleared list has rendered. */
+      tradesOwnerRef.current = user?.id;
+      setTrades([]);
+      setAccountReadTick(n => n + 1);
+      return;
+    }
     tradesOwnerRef.current = user?.id;
     loadTrades();
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (accountReadTick > 0) loadTrades(); }, [accountReadTick]); // eslint-disable-line react-hooks/exhaustive-deps
   useRefetchOnResume(() => { void loadTrades(true); }, 60_000);
 
   /* Theses and rules are this account's own (lib/accountStorage.ts): read again whenever the account changes, and empty when signed out. */
