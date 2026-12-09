@@ -3,6 +3,8 @@
 export type TgPhraseKind = 'phrase' | 'start' | 'end' | 'line' | 'key';
 export const TG_PHRASES: ReadonlyArray<readonly [string, TgPhraseKind]> = [
   /* English sweep #1185, PR-C: fragments the table lacked. */
+  ['TG_STRUCT_BREAK_UP', 'phrase'],
+  ['TG_STRUCT_BREAK_DOWN', 'phrase'],
   ['TG_OI_WORD', 'phrase'],
   ['TG_OI_CHANGED_FROM', 'phrase'],
   ['TG_K_TO', 'phrase'],

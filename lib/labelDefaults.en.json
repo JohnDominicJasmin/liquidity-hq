@@ -3967,6 +3967,8 @@
   "TG_TEST_ITEM_RSI": "• RSI overbought / oversold (1H)",
   "TG_TEST_ITEM_WHALES": "• Whale trades, open interest spikes, rapid moves",
   "TG_TEST_ITEM_PRICE": "• Price level alerts, and a daily summary at your chosen hour if you turn it on",
+  "TG_STRUCT_BREAK_UP": " - price closed above the prior swing high at <b>$",
+  "TG_STRUCT_BREAK_DOWN": " - price closed below the prior swing low at <b>$",
   "TG_BOT_NOT_LINKED": "This chat is not connected. Open Alerts in the app and press Connect Telegram.",
   "TG_BOT_PAUSED": "Alerts paused. Send /resume to turn them back on.",
   "TG_BOT_RESUMED": "Alerts are on. Quiet hours, if set, still apply.",
