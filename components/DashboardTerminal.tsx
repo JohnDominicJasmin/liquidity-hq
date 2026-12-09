@@ -49,6 +49,7 @@ import { coinRow } from '@/lib/coins';
 import type { LabelKey } from '@/lib/labelKeys';
 import PageHint from '@/components/PageHint';
 import PerpSpotCard from '@/components/PerpSpotCard';
+import { sentenceCase } from '@/lib/sentenceCase';
 
 const SPARK_W = 36;
 
@@ -263,7 +264,7 @@ function TCoinSidebar() {
             <div className="csb2-bottom" style={{ '--csb2-spark-w': `${SPARK_W}px` } as React.CSSProperties}>
               {chg != null && (
                 <span className={`csb2-chg ${up ? 'chg-up' : 'chg-dn'}`}>
-                  <span aria-hidden="true">{up ? '▲' : '▼'}</span> {fmtChg(chg)}
+                  {fmtChg(chg)}
                 </span>
               )}
               <Sparkline24h coin={id} width={SPARK_W} height={14} />
@@ -312,9 +313,10 @@ function TCascadeAlertBanner() {
   const usdStr = alert.totalUsd >= 1e6
     ? `$${(alert.totalUsd / 1e6).toFixed(1)}M`
     : `$${(alert.totalUsd / 1e3).toFixed(0)}K`;
-  const label = alert.side === 'LONG' ? t('DASH_CASCADE_LABEL_LONG')
+  /* The stored labels are in capitals ("LONG LIQ CASCADE"); shown in sentence case, "Long liq cascade" (#2875 M6). */
+  const label = sentenceCase(alert.side === 'LONG' ? t('DASH_CASCADE_LABEL_LONG')
               : alert.side === 'SHORT' ? t('DASH_CASCADE_LABEL_SHORT')
-              : t('DASH_CASCADE_LABEL_NEUTRAL');
+              : t('DASH_CASCADE_LABEL_NEUTRAL'));
   const hint = alert.side === 'LONG'  ? t('DASH_CASCADE_HINT_LONG')
              : alert.side === 'SHORT' ? t('DASH_CASCADE_HINT_SHORT')
              : t('DASH_CASCADE_HINT_NEUTRAL');
@@ -563,7 +565,7 @@ function TSelectedCoinCard() {
         {d?.price ? <StalePriceAge coin={id} /> : null}
       </div>
       <div className="scc-meta">
-        {chg != null && <span className={`scc-chg ${up ? 'scc-up' : 'scc-dn'}`}><span aria-hidden="true">{up ? '▲' : '▼'}</span> {fmtChg(chg)}</span>}
+        {chg != null && <span className={`scc-chg ${up ? 'scc-up' : 'scc-dn'}`}>{fmtChg(chg)}</span>}
         <span className="scc-sig" title={sigText || undefined} style={{ color: sigCol }}>{sigText || (d?.price ? t('DASH_SELECTED_COIN_NO_SIGNAL') : <SkeletonBar width={80} height={11} radius={4} />)}</span>
       </div>
       <span className="scc-arrow" aria-hidden="true">›</span>
