@@ -2,6 +2,8 @@
 import { useState } from 'react';
 import { useLabels } from '@/lib/labels';
 import type { LabelKey } from '@/lib/labelKeys';
+import AnswerLinks from '@/components/AnswerLinks';
+import { FAQ_ANSWER_LINKS } from '@/lib/answerLinks';
 
 interface FaqItem { id: string; qKey: LabelKey; aKey: LabelKey }
 interface FaqCategory { titleKey: LabelKey; items: FaqItem[] }
