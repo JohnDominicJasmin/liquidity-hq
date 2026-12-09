@@ -633,6 +633,7 @@
   "CALC_LIQ_WARN_5PCT": "Less than 5% from liquidation - dangerously close",
   "CALC_LIQ_WARN_10PCT": "Less than 10% from liquidation - high risk",
   "CALC_LIQ_EMPTY_TITLE": "Enter entry, margin and leverage",
+  "CALC_LIQ_OVER_MAX_LEV": "Above the maximum leverage for this margin rate",
   "CALC_PNL_TITLE": "PnL Calculator",
   "CALC_PNL_SUBTITLE": "Entry · exit · margin · leverage → PnL, PnL%, ROE%",
   "CALC_PNL_DIRECTION_LABEL": "Direction",

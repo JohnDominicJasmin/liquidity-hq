@@ -1,0 +1,21 @@
+-- NOT YET APPLIED TO ANY DATABASE. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
+-- PM 2026-12-10 (math hunt #1651, F1-F4): the calculators say when a leverage is above the maximum for the margin rate, that the liquidation price is an estimate, that a loss past liquidation is capped, and what the funding breakeven is in dollars.
+-- New keys: CALC_LIQ_OVER_MAX_LEV, CALC_LIQ_ESTIMATE_NOTE, CALC_PNL_LIQUIDATED. Row replaced in place: CALC_FUNDING_BREAKEVEN_TIP.
+
+-- ===================== PROD =====================
+insert into lhq_labels (key, locale, value) values
+('CALC_LIQ_OVER_MAX_LEV','ar','أعلى من الحد الأقصى للرافعة لنسبة الهامش هذه'),
+('CALC_LIQ_OVER_MAX_LEV','en','Above the maximum leverage for this margin rate'),
+('CALC_LIQ_OVER_MAX_LEV','ko','이 유지 증거금률의 최대 레버리지를 초과했습니다'),
+('CALC_LIQ_OVER_MAX_LEV','ru','Выше максимального плеча для этой ставки маржи'),
+('CALC_LIQ_OVER_MAX_LEV','zh','超过该维持保证金率的最大杠杆')
+on conflict (key, locale) do update set value = excluded.value, updated_at = now();
+
+-- ===================== DEV =====================
+insert into lhq_dev_labels (key, locale, value) values
+('CALC_LIQ_OVER_MAX_LEV','ar','أعلى من الحد الأقصى للرافعة لنسبة الهامش هذه'),
+('CALC_LIQ_OVER_MAX_LEV','en','Above the maximum leverage for this margin rate'),
+('CALC_LIQ_OVER_MAX_LEV','ko','이 유지 증거금률의 최대 레버리지를 초과했습니다'),
+('CALC_LIQ_OVER_MAX_LEV','ru','Выше максимального плеча для этой ставки маржи'),
+('CALC_LIQ_OVER_MAX_LEV','zh','超过该维持保证金率的最大杠杆')
+on conflict (key, locale) do update set value = excluded.value, updated_at = now();
