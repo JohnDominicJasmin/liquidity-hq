@@ -363,7 +363,6 @@ export default function GrokChat() {
   }, []);
 
   useEffect(() => {
-    const mq = window.matchMedia('(max-width: 639px)');
     let raf = 0;
     const SMALL = 72;
     /* THE CIRCLE STEPS ASIDE FROM ANY CONTROL IT HIDES (page 2 round 2, PM 2026-12-10): it used to look under five points and only count a control that was small (72 px or less on both sides), so a footer link
@@ -372,7 +371,7 @@ export default function GrokChat() {
     const CONTROLS = 'a,button,input,select,textarea,[role="button"],[role="checkbox"],[role="switch"],[role="tab"],summary';
     const check = () => {
       raf = 0;
-      if (!mq.matches || openRef.current) { setFabCovering(false); return; }
+      if (openRef.current) { setFabCovering(false); return; }   // AT EVERY WIDTH: on a desktop the circle used to cover footer links and a list's "Delete alert" (PM 2026-12-10, QA page 2/3)
       const el = launcherRef.current;
       if (!el) return;
       const r = el.getBoundingClientRect();
