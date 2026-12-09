@@ -553,10 +553,10 @@ export default function OnboardingFlow({ onStartTour }: Props) {
             </div>
           )}
 
-          {isLast && !saving && (
-            <button type="button" className="obw-skip" onClick={finish}>
-              {t('ONBOARDING_FLOW_SKIP_QUESTION2')}
-            </button>
+          {saveError && (
+            <div ref={alertRef} tabIndex={-1} role="alert" style={{ marginTop: 'var(--space-3)', fontSize: 'var(--fs-caption)', color: 'var(--red)', textAlign: 'center' }}>
+              {saveError === 'profile' ? t('ONBOARDING_FLOW_FINISH_FAILED') : t('ONBOARDING_FLOW_SAVE_FAILED')}
+            </div>
           )}
 
         </div>

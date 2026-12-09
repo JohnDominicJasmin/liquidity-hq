@@ -2594,6 +2594,7 @@
   "LEARN_CONTENT_CATEGORY_TOOL_LINK": "Open the {tool}",
   "LEARN_TERM_WHERE": "Where you see it:",
   "LEARN_TERM_RELATED": "Related:",
+
   "ONBOARDING_FLOW_STEP_EXPERIENCE": "Experience",
   "ONBOARDING_FLOW_STEP_GOALS": "Goals",
   "ONBOARDING_FLOW_STEP_SOURCE": "Source",
@@ -2630,9 +2631,11 @@
   "ONBOARDING_FLOW_SOURCE_OTHER": "Other",
   "ONBOARDING_FLOW_SAVE_FAILED": "Couldn't save your answers. Check your connection and try again.",
   "ONBOARDING_FLOW_FINISH_FAILED": "Your answers are saved, but setup did not finish. Try again.",
+
   "ONBOARDING_FLOW_LAUNCH_DASHBOARD": "Launch Dashboard →",
   "ONBOARDING_FLOW_CONTINUE": "Continue →",
   "ONBOARDING_FLOW_SKIP_QUESTION": "Skip this question →",
+  "ONBOARDING_FLOW_SKIP_QUESTION2": "Skip this question",
   "ONBOARDING_FLOW_LOADING": "Loading…",
   "SPOTLIGHT_TOUR_CARD1_LABEL": "Funding Rate",
   "SPOTLIGHT_TOUR_CARD1_SUB": "3× more shorts",
