@@ -37,7 +37,11 @@ interface TrialEndingArgs {
 }
 
 import { reportHealth, healthError } from '@/lib/apiHealth';
+import { isProBuyable, WHOP_MANAGE_URL } from './checkout.ts';
 import { SUPPORT_EMAIL } from './supportContact.ts';
+import { isOptedOut, unsubscribeUrl } from '@/lib/emailOptOut';
+import { emailCopy, type EmailCopy } from '@/lib/emailCopy';
+import type { Locale } from '@/lib/locales';
 
 /* Every sender in this file ends in `return res.ok` inside a try/catch that
    returns false - so a bounced welcome email, an expired Brevo key or a
@@ -332,15 +336,10 @@ export async function sendWelcomeEmail(args: WelcomeEmailArgs): Promise<boolean>
   const subject = c.text('EMAIL_WELCOME_SUBJECT', { app: APP_NAME });
   const html = `
     <div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5;color:#111;max-width:520px">
-      <h2 style="margin:0 0 12px;font-size:18px">Welcome to ${APP_NAME}</h2>
-      <p style="margin:0 0 12px">
-        Your account is ready. You've got <b>14 days of Pro</b>: every Pro signal, timeframe and tool.
-        The daily AI limits during the trial are the same as on the Free plan.
-      </p>
-      <p style="margin:0 0 12px">Jump in: <a href="${arenaUrl}">${arenaUrl}</a></p>
-      <p style="margin:16px 0 0;color:#666;font-size:13px">
-        Questions or feedback - just reply to this email.
-      </p>
+      <h2 style="margin:0 0 12px;font-size:18px">${c('EMAIL_WELCOME_TITLE', { app: APP_NAME })}</h2>
+      <p style="margin:0 0 12px">${c('EMAIL_WELCOME_BODY')}</p>
+      <p style="margin:0 0 12px">${c('EMAIL_WELCOME_JUMP_IN', undefined, { link: `<a href="${arenaUrl}">${arenaUrl}</a>` })}</p>
+      <p style="margin:16px 0 0;color:#666;font-size:13px">${c('EMAIL_REPLY_FEEDBACK')}</p>
     </div>`;
 
   try {
@@ -353,8 +352,6 @@ export async function sendWelcomeEmail(args: WelcomeEmailArgs): Promise<boolean>
       },
       body: JSON.stringify({
         sender: { name: APP_NAME, email: from },
-        /* Replies go to the support mailbox, not the sending address (bounty PM-B39): the email says "just reply". */
-        replyTo: { email: SUPPORT_EMAIL, name: `${APP_NAME} support` },
         to: [{ email: args.to }],
         subject,
         htmlContent: html,
@@ -391,8 +388,24 @@ export async function sendTrialEndingEmail(args: TrialEndingArgs): Promise<boole
   const when = args.daysLeft <= 1 ? c.text('EMAIL_TRIAL_TOMORROW') : c.text('EMAIL_TRIAL_IN_DAYS', { days: args.daysLeft });
   const subject = c.text('EMAIL_TRIAL_SUBJECT', { app: APP_NAME, when });
 
-  /* Payments are live, so the email always carries the way to keep Pro (the "Pro is not on sale yet" branch was dead text: bounty PM-B40). */
-  const cta = `<p style="margin:0 0 12px">Keep Pro: <a href="${upgradeUrl}">${upgradeUrl}</a></p>`;
+  /* Only promise a purchase path when one actually exists. Until Pro is on
+     sale, /upgrade renders "Pro payments launching soon" - so a plain "Keep
+     Pro" link would send the most interested user we have, on the day they are
+     most willing to pay, to a page that cannot take their money. isCryptoCheckoutConfigured (BoomFi's link, parked and unset on prod) is
+     the same answer /upgrade renders from, so the email and the page agree by
+     construction (#861: this read the Lemon Squeezy link after /upgrade had
+     moved to BoomFi, and would have said "not on sale yet" while the page was
+     selling). The rest of the email still sends either way: its real job is
+     warning that features are about to lock, which is true regardless. */
+  /* #1630 GO-LIVE 5: isProBuyable, the same switch /upgrade renders from (the Whop monthly link). Until #1599 the Whop unlock did not exist, so this
+     read BoomFi's (parked) link on purpose; with the unlock shipped, reading BoomFi made the email say "Pro is not on sale yet" on the day /upgrade
+     sells through Whop. The page and the email agree again by construction. */
+  const checkoutLive = isProBuyable();
+  const cta = checkoutLive
+    ? `<p style="margin:0 0 12px">${c('EMAIL_TRIAL_KEEP', undefined, { link: `<a href="${upgradeUrl}">${upgradeUrl}</a>` })}</p>`
+    : `<p style="margin:0 0 12px">${c('EMAIL_TRIAL_NOT_ON_SALE', { when })}</p>`;
+  /* Keep this list in step with what is actually gated. Audited against every LockedFeatureCard call site and lib/limits.ts GATED_TFS: the Confluence Score, on-chain scores,
+     macro context and Dry Powder were all Pro-gated but missing from the first version, so the email undersold the loss by four features. */
   const html = `
     <div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5;color:#111;max-width:520px">
       <h2 style="margin:0 0 12px;font-size:18px">${c('EMAIL_TRIAL_TITLE', { when })}</h2>
@@ -405,9 +418,7 @@ export async function sendTrialEndingEmail(args: TrialEndingArgs): Promise<boole
         <li>${c('EMAIL_TRIAL_LOCK_ALERTS')}</li>
         <li>${c('EMAIL_TRIAL_LOCK_PRICE_ALERTS')}</li>
       </ul>
-      <p style="margin:0 0 12px">
-        Your daily Quick and Deep reads, chat and briefings do not change: the trial already uses the same limits as the Free plan.
-      </p>
+      <p style="margin:0 0 12px">${c('EMAIL_TRIAL_ALLOWANCE')}</p>
       ${cta}
       <p style="margin:16px 0 0;color:#666;font-size:13px">${c('EMAIL_TRIAL_NO_ACTION')}</p>
     </div>`;
@@ -422,8 +433,6 @@ export async function sendTrialEndingEmail(args: TrialEndingArgs): Promise<boole
       },
       body: JSON.stringify({
         sender: { name: APP_NAME, email: from },
-        /* Replies go to the support mailbox, not the sending address (bounty PM-B39): the email says "just reply". */
-        replyTo: { email: SUPPORT_EMAIL, name: `${APP_NAME} support` },
         to: [{ email: args.to }],
         subject,
         htmlContent: html,
@@ -499,8 +508,6 @@ export async function sendPaymentFailedEmail(args: { to: string; locale?: Locale
 }
 
 /** A customer's problem report to support (app/api/report-problem): their words and what support would otherwise ask for. Everything is escaped; the reply address is the sender's. */
-
-/** A customer's problem report to support (app/api/report-problem): their words and what support would otherwise ask for. Everything is escaped; the reply address is the sender's. */
 export async function sendProblemReportEmail(args: { replyTo: string | null; message: string; topic?: string; meta: Record<string, string> }): Promise<boolean> {
   const apiKey = process.env.BREVO_API_KEY;
   const from = process.env.BREVO_SENDER_EMAIL;
@@ -560,8 +567,6 @@ export async function sendBanEmail(args: BanEmailArgs): Promise<boolean> {
       },
       body: JSON.stringify({
         sender: { name: APP_NAME, email: from },
-        /* Replies go to the support mailbox, not the sending address (bounty PM-B39): the email says "just reply". */
-        replyTo: { email: SUPPORT_EMAIL, name: `${APP_NAME} support` },
         to: [{ email: args.to }],
         subject,
         htmlContent: html,

@@ -128,7 +128,11 @@ async function handleMessage(token: string, message: NonNullable<TgUpdate['messa
   const cmd = /^\/([a-z]+)(@\w+)?(\s|$)/i.exec(text)?.[1]?.toLowerCase() ?? null;
   if (cmd === 'status' || cmd === 'pause' || cmd === 'resume') {
     const answer = await chatControl(cmd, String(chat.id), lang);
-    await say(answer, answer === BOT_NOT_LINKED ? alertsButton() : {});
+    // A failed command is put under the reply, where Telegram makes it a tap: nothing to retype (142bl). A Free account gets the plan page (142bj).
+    const failed = answer === BOT_SAVE_FAILED || answer === BOT_READ_FAILED;
+    const needsPro = answer === BOT_RESUMED_NO_PLAN || answer.endsWith(BOT_PLAN_FREE);
+    await say(failed ? `${answer}
+/${cmd}` : answer, answer === BOT_NOT_LINKED ? pageButton('/alerts') : needsPro ? pageButton('/upgrade') : {});
     return;
   }
   if (cmd !== 'start') {

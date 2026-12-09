@@ -15,6 +15,7 @@ import { useLabels } from '@/lib/labels';
 import type { LabelKey } from '@/lib/labelKeys';
 import PageHint from '@/components/PageHint';
 import { dateLocale } from '@/lib/dateLocale';
+import { sentenceCase } from '@/lib/sentenceCase';
 
 type Tab = 'foryou' | 'breaking' | 'all' | 'geo' | 'crypto' | 'events';
 

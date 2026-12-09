@@ -80,6 +80,8 @@ import { announcePageCoin } from '@/lib/pageCoin';
 import { ageText, utcStamp } from '@/lib/promptTime';
 import AiDisclaimer from '@/components/AiDisclaimer';
 import { sentenceCase } from '@/lib/sentenceCase';
+import { coinMatches } from '@/lib/coinSearch';
+import PriceAlertReachNote from '@/components/PriceAlertReachNote';
 
 /* The history badge labels are stored as "▲ BULLISH", "↗ LEAN BULLISH", "- FLAT": the glyph and the capitals are dropped where they are shown, the colour of the badge carries the direction (M6 items 1 and 3). */
 const histBadgeText = (s: string): string => sentenceCase(s.replace(/^[\s▲▼↗↘\-–]+/, ''));
