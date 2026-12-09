@@ -11,7 +11,7 @@ import PasswordField from '@/components/PasswordField';
 import { passwordMeetsPolicy } from '@/lib/passwordPolicy';
 import { useLabels } from '@/lib/labels';
 import { readPasswordSetup, endPasswordSetup, type PasswordSetup } from '@/lib/passwordSetup';
-import SkipToContent from '@/components/SkipToContent';
+import { wipeAuthFragment } from '@/lib/urlTokens';
 
 // Landed on directly from the password-reset email link
 // (resetPasswordForEmail's redirectTo), not routed through /auth/callback -
@@ -77,6 +77,9 @@ export default function ResetPasswordPage() {
 
     return () => { subscription.unsubscribe(); clearTimeout(timeout); };
   }, []);
+
+  /* The link's session is in the client now: take it out of the address (account hunt S2). */
+  useEffect(() => { if (ready) wipeAuthFragment(); }, [ready]);
 
   const submit = async () => {
     if (!password) return;

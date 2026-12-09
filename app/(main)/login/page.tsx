@@ -216,18 +216,8 @@ function LoginInner() {
         // redirect effect above fires once `user` updates.
         return;
       }
-      // Supabase deliberately returns the same 200 shape for a brand-new
-      // signup and a repeat signup against an already-confirmed email (so
-      // the response can't be used to enumerate registered addresses) - the
-      // only client-visible difference is `identities: []` on the repeat
-      // case. Without this check every repeat signup fell into the
-      // "check your inbox" branch below even though GoTrue sends no email
-      // at all, leaving the user staring at an inbox that will never get it.
-      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
-        setPwMode('signin');
-        setPwError(t('LOGIN_EMAIL_ALREADY_REGISTERED'));
-        return;
-      }
+      /* THE SAME SCREEN FOR AN ADDRESS THAT ALREADY HAS AN ACCOUNT (account hunt S1, PM 2026-12-10): Auth answers a repeat sign-up in the same shape on purpose, and this page used to read `identities: []` and say
+         "already registered", which let anyone find out who has an account. The confirmation screen below is now the answer for every address, worded so it is true for both. */
       // Confirm-email is on - Supabase created the user but withheld a
       // session until the emailed link is clicked. Show the same "check your
       // inbox" pattern the magic-link flow already uses.
@@ -408,9 +398,11 @@ function LoginInner() {
             <div className="login-success">
               <div className="login-success-icon"><IconMail /></div>
               <div className="login-success-title">{t('LOGIN_CONFIRM_EMAIL_TITLE')}</div>
-              <div className="login-success-desc">
-                {t('LOGIN_CONFIRM_EMAIL_DESC_PRE')} <strong>{pwEmail}</strong>.<br />
-                {t('LOGIN_CONFIRM_EMAIL_DESC_POST')}
+              <div className="login-success-desc" data-testid="signup-neutral">
+                {t('AUTH_SIGNUP_NEUTRAL_SENT')}<br />
+                {t('AUTH_SIGNUP_NEUTRAL_HAVE_ACCOUNT')}{' '}
+                <button type="button" className="login-back-btn" style={{ display: 'inline', minHeight: 44, padding: '0 6px' }} onClick={() => { setConfirmEmailSent(false); setPwMode('signin'); setPassword(''); setConfirmPassword(''); }}>{t('LOGIN_TAB_SIGNIN')}</button>
+                {' '}<Link href="/forgot-password" className="login-back-btn" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '0 6px' }}>{t('AUTH_SIGNUP_NEUTRAL_RESET')}</Link>
               </div>
               <div className="login-success-desc" data-testid="login-check-spam">{t('LOGIN_CHECK_SPAM')}</div>
               {/* 142qd6: the confirmation can be sent again from here (the same call as the resend under a refused sign-in). */}
