@@ -5,9 +5,11 @@ import { runBacktest, BacktestRunResult, runOrderFlowBacktest, OrderFlowBacktest
 import { SideCard, fmtPct, fmtR } from '@/components/BacktestStatsUI';
 import { getAuthToken } from '@/lib/supabase';
 import { useAuth } from '@/components/AuthProvider';
+import { useSessionKept } from '@/lib/useSessionKept';
 import { FullPageUpgradeGate, FullPageEntitlementUnknown } from '@/components/UpgradeGateModal';
 import LoadingState from '@/components/LoadingState';
 import { useLabels } from '@/lib/labels';
+import { aiErrorText } from '@/lib/aiErrorText';
 import type { LabelKey } from '@/lib/labelKeys';
 import AiDisclaimer from '@/components/AiDisclaimer';
 
@@ -84,7 +86,7 @@ function parseSection(text: string, key: string): string {
 
 export default function BacktestPage() {
   const { t } = useLabels();
-  const { entitlementStatus, retryEntitlements, loading: authLoading } = useAuth();
+  const { user, entitlementStatus, retryEntitlements, loading: authLoading } = useAuth();
   const [tf, setTf]               = useState<TF>('1h');
   const [coinScope, setCoinScope] = useState<'majors' | 'all'>('majors');
   const [running, setRunning]     = useState(false);
@@ -98,27 +100,27 @@ export default function BacktestPage() {
   const [ofError, setOfError]     = useState<string | null>(null);
 
   /* Strategy Research state */
-  const [srPrompt,   setSrPrompt]   = useState('');
+  const [srPrompt,   setSrPrompt]   = useSessionKept('sr-prompt', user?.id, '');
   const [srRunning,  setSrRunning]  = useState(false);
-  const [srResult,   setSrResult]   = useState<string | null>(null);
+  const [srResult,   setSrResult]   = useSessionKept<string | null>('sr-result', user?.id, null);
   const [srError,    setSrError]    = useState<string | null>(null);
 
   /* SMC Snapshot state */
-  const [smcAsset,   setSmcAsset]   = useState('BTC');
-  const [smcTf,      setSmcTf]      = useState<SMCTF>('1h');
+  const [smcAsset,   setSmcAsset]   = useSessionKept('smc-asset', user?.id, 'BTC');
+  const [smcTf,      setSmcTf]      = useSessionKept<SMCTF>('smc-tf', user?.id, '1h');
   const [smcRunning, setSmcRunning] = useState(false);
-  const [smcResult,  setSmcResult]  = useState<string | null>(null);
+  const [smcResult,  setSmcResult]  = useSessionKept<string | null>('smc-result', user?.id, null);
   const [smcError,   setSmcError]   = useState<string | null>(null);
 
   /* Token Unlock state */
-  const [ulSymbol,   setUlSymbol]   = useState('');
+  const [ulSymbol,   setUlSymbol]   = useSessionKept('unlock-symbol', user?.id, '');
   const [ulRunning,  setUlRunning]  = useState(false);
-  const [ulResult,   setUlResult]   = useState<string | null>(null);
+  const [ulResult,   setUlResult]   = useSessionKept<string | null>('unlock-result', user?.id, null);
   const [ulError,    setUlError]    = useState<string | null>(null);
 
   /* Pine Script Export state */
   const [psRunning,  setPsRunning]  = useState(false);
-  const [psResult,   setPsResult]   = useState<string | null>(null);
+  const [psResult,   setPsResult]   = useSessionKept<string | null>('pine-result', user?.id, null);
   const [psError,    setPsError]    = useState<string | null>(null);
   const [psCopied,   setPsCopied]   = useState(false);
 
@@ -141,7 +143,7 @@ export default function BacktestPage() {
       });
       const json = await res.json() as { analysis?: string; error?: string };
       if (!res.ok) {
-        setSrError(json.error ?? t('BACKTEST_SR_ANALYSIS_FAILED'));
+        setSrError(aiErrorText(t, res, json, 'BACKTEST_SR_ANALYSIS_FAILED'));
       } else {
         setSrResult(json.analysis ?? null);
       }
@@ -169,7 +171,7 @@ export default function BacktestPage() {
         body: JSON.stringify({ description: srPrompt, analysisText: srResult }),
       });
       const json = await res.json() as { code?: string; error?: string };
-      if (!res.ok) setPsError(json.error ?? t('BACKTEST_PINE_GENERATION_FAILED'));
+      if (!res.ok) setPsError(aiErrorText(t, res, json, 'BACKTEST_PINE_GENERATION_FAILED'));
       else         setPsResult(json.code ?? null);
     } catch {
       setPsError(t('BACKTEST_PINE_NETWORK_ERROR'));
@@ -194,7 +196,7 @@ export default function BacktestPage() {
         body: JSON.stringify({ asset: smcAsset, tf: smcTf }),
       });
       const json = await res.json() as { analysis?: string; error?: string };
-      if (!res.ok) setSmcError(json.error ?? t('BACKTEST_SMC_ANALYSIS_FAILED'));
+      if (!res.ok) setSmcError(aiErrorText(t, res, json, 'BACKTEST_SMC_ANALYSIS_FAILED'));
       else         setSmcResult(json.analysis ?? null);
     } catch {
       setSmcError(t('BACKTEST_SMC_NETWORK_ERROR'));
@@ -219,7 +221,7 @@ export default function BacktestPage() {
         body: JSON.stringify({ symbol: ulSymbol }),
       });
       const json = await res.json() as { analysis?: string; error?: string };
-      if (!res.ok) setUlError(json.error ?? t('BACKTEST_UL_ANALYSIS_FAILED'));
+      if (!res.ok) setUlError(aiErrorText(t, res, json, 'BACKTEST_UL_ANALYSIS_FAILED'));
       else         setUlResult(json.analysis ?? null);
     } catch {
       setUlError(t('BACKTEST_UL_NETWORK_ERROR'));
