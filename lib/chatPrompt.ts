@@ -40,7 +40,17 @@ export interface ChatContext {
   headlines?: string[]; geo?: string[];
   selection?: string;                            // describeSelection() of the trader's indicators
   indicatorSettings?: string;                    // lib/indicatorSettingsText describeIndicatorSettings(): the trader's RSI / EMA settings that differ from the defaults
+  /** The Arena strategy the trader has picked, by id (one of CHAT_STRATEGY_NAMES); anything else is dropped. */
+  strategy?: string;
 }
+
+/** THE ARENA STRATEGIES THE CHAT MAY NAME, by id (owner rule, kept by the 2026-12-10 sweep: the chat follows the CURRENTLY picked strategy and indicators). The browser sends the id only; the name the model reads is this table's, in English, never the browser's text. Keep in step with STRAT_*_NAME in lib/labelDefaults.en.json. */
+export const CHAT_STRATEGY_NAMES: Readonly<Record<string, string>> = {
+  liq_sweep_mss: 'Liquidity sweep + structure shift', ny_open_breakout: 'New York open breakout', ema_stack: 'EMA 20/50/100/200 stack', supply_demand: 'Supply / demand zone retest',
+  bb_squeeze: 'Bollinger squeeze breakout', vwap_reclaim: 'VWAP reclaim', rsi_divergence: 'RSI divergence', channel: 'Channel breakout', ema_cross: 'Golden / death cross (EMA 50/200)',
+  sr_flip: 'Support / resistance flip', range_bounce: 'Range bounce', fvg: 'Fair value gap', bos_fvg: 'Break of structure + FVG', session_sweep: 'Asia / London session sweep',
+  funding_oi_squeeze: 'Funding + OI squeeze', cvd_absorption: 'CVD absorption',
+};
 
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
 const str = (v: unknown, max: number): string | undefined => {
@@ -81,6 +91,7 @@ export function parseChatContext(raw: unknown): ChatContext | null {
     headlines: strs(r.headlines, 8, 240), geo: strs(r.geo, 5, 240),
     selection: str(r.selection, 400),
     indicatorSettings: shapedSettings(str(r.indicatorSettings, 200)),
+    strategy: typeof r.strategy === 'string' && Object.hasOwn(CHAT_STRATEGY_NAMES, r.strategy) ? r.strategy : undefined,
   };
 }
 
@@ -131,6 +142,9 @@ export function buildChatSystemPrompt(ctx: ChatContext, opts: { search: boolean;
   const watching = [
     ...(ctx.selection
       ? ['', `The trader is currently weighing these indicators: ${ctx.selection}. Give them more weight in your answer, and say plainly if they disagree with what the rest of the data shows.`]
+      : []),
+    ...(ctx.strategy && CHAT_STRATEGY_NAMES[ctx.strategy]
+      ? ['', `The trader has picked the Arena strategy "${CHAT_STRATEGY_NAMES[ctx.strategy]}". When they ask about their strategy or setup, answer in its terms, and say plainly if the data disagrees with it.`]
       : []),
     // The trader's own RSI / EMA settings (#1651): the Arena read already gets them; the chat did not.
     ...(ctx.indicatorSettings ? ['', `The trader's chart settings: ${ctx.indicatorSettings}.`, INDICATOR_SETTINGS_RULE] : []),

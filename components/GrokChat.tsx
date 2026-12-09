@@ -137,6 +137,7 @@ function buildChatContext(
   structureLine: string,
   selection: string | null,
   indicatorSettings: string | undefined,
+  strategy: string | null,
 ) {
   const c  = store.coins[coin];
   const sq = computeSqueezeScore(c);
@@ -166,6 +167,8 @@ function buildChatContext(
     geo: geoEvents.slice(0, 5).map(g => `[${g.tag}] ${g.headline} (${g.timeStr})`),
     selection: selection || undefined,
     indicatorSettings,
+    /* The Arena strategy picked right now, by id; the server maps it to its name and drops anything unknown. */
+    strategy: strategy || undefined,
   };
 }
 
@@ -441,7 +444,7 @@ export default function GrokChat() {
       /* #1631 E: the browser sends DATA (the context below) and the conversation; /api/grok-chat writes the system prompt
          (lib/chatPrompt.ts). An educational question with no search gets the short prompt (minimal), as before. #985 gap 2: the
          selection is read fresh on every turn. */
-      const context = buildChatContext(store, activeCoin, latestHeadlines, geoEvents, structureLine, describeSelection(selectionForPlan(chatSelection, !authLoading && !entitlementsLoading && entitlementStatus === 'not_entitled')), describeIndicatorSettings(settings.strategy_params));
+      const context = buildChatContext(store, activeCoin, latestHeadlines, geoEvents, structureLine, describeSelection(selectionForPlan(chatSelection, !authLoading && !entitlementsLoading && entitlementStatus === 'not_entitled')), describeIndicatorSettings(settings.strategy_params), settings.arena_strategy ?? null);
       // Cap at last 8 messages (4 pairs) - prevents token cost growing unbounded
       const apiMsgs = history.slice(-8).map(m => ({ role: m.role, content: m.content }));
 
@@ -487,7 +490,7 @@ export default function GrokChat() {
       setLoading(false);
       setPendingText(null);
     }
-  }, [msgs, coin, liveActive, store, latestHeadlines, geoEvents, user, authLoading, usage, setUsage, chatSelection, entitlementStatus, entitlementsLoading, settings.strategy_params]);
+  }, [msgs, coin, liveActive, store, latestHeadlines, geoEvents, user, authLoading, usage, setUsage, chatSelection, entitlementStatus, entitlementsLoading, settings.strategy_params, settings.arena_strategy]);
 
   /* ── Open-with-prompt event from Arena ── */
   useEffect(() => {
