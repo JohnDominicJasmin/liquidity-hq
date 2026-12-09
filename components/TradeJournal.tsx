@@ -2153,7 +2153,7 @@ function Inner() {
                       <span className="tj-breakdown-name">{s}</span>
                       <span className="tj-breakdown-sub">{t('TRADE_JOURNAL_STATS_TRADES_COUNT', { wins: d.wins, total: d.wins + d.losses })}</span>
                       <span className="tj-breakdown-pnl" style={{ color: (decidedWinRate(d.wins, d.losses) ?? 0) >= 50 ? 'var(--green-2)' : 'var(--red)' }}>
-                        {decidedWinRate(d.wins, d.losses) == null ? '-' : decidedWinRate(d.wins, d.losses)!.toFixed(0) + '% WR'}
+                        {decidedWinRate(d.wins, d.losses) == null ? '-' : t('TRADE_JOURNAL_STATS_WIN_RATE', { pct: decidedWinRate(d.wins, d.losses)!.toFixed(0) })}
                       </span>
                     </div>
                   ))}

@@ -72,6 +72,8 @@ export interface LandingDict {
        included/excluded flag now come from lib/planFeatures.ts so this surface
        and /upgrade can't drift. Numeric rows are templates ({quick}/{deep}/
        {chat}), interpolated at render with the real caps from lib/limits. */
+    /* the per-month unit after a price ("/mo") */
+    perMonth: string;
     free: { name: string; sub: string; features: Record<string, string>; cta: string };
     pro: { badge: string; name: string; sub: string; features: Record<string, string>; cta: string };
   };
@@ -90,6 +92,8 @@ export interface LandingDict {
     oi1h: { spikeUp: string; spikeDown: string; stable: string; rising: string; unwinding: string; newLongs: string; newShorts: string; shortCover: string; longExits: string };
   };
   finalCta: { h2: string; sub: string; cta: string };
+  /* the screen-reader line of the session-loading screen */
+  loadingSession: string;
   footer: {
     brandDesc: string;
     columns: { product: string; analysis: string; tools: string; account: string };
@@ -105,11 +109,14 @@ export interface LandingDict {
     fullDisclaimer: string;
     /* the "Risk disclosure" divider and the one acknowledgement sentence, with {disclaimer} {terms} {privacy} marking the three link slots (#1185); the disclosure bodies under it stay English on purpose (legal text) */
     riskTitle: string;
+    /* the six headings of the disclosure cards; the bodies under them stay English on purpose (legal text) */
+    disclosureHeads: { educational: string; risk: string; advice: string; ai: string; sources: string; affiliation: string };
     ack: string;
   };
 }
 
 export const en: LandingDict = {
+  loadingSession: "Loading your session…",
   ticker: { loading: 'Loading', unavailable: 'Unavailable', failedNote: 'The exchange did not answer. Retrying.', noneNote: 'No price for this instrument from our sources.', region: 'Live prices' },
   liveRead: {
     start: 'Start', title: 'Live read', conf: 'Conf',
@@ -163,6 +170,7 @@ export const en: LandingDict = {
   // keyed by the shared row id and holds ONLY the localized text. `name`/`sub`/
   // `cta` stay local (landing-specific copy, not entitlement facts).
   pricing: {
+    perMonth: "/mo",
     label: 'Pricing',
     h2: 'Start free. Upgrade when ready.',
     free: {
@@ -221,11 +229,13 @@ export const en: LandingDict = {
     copyright: '© 2026 LiquidityHQ · Educational content only, not financial advice ·',
     fullDisclaimer: 'Full disclaimer',
     riskTitle: 'Risk disclosure',
+    disclosureHeads: { educational: "Educational Use", risk: "Trading Risk", advice: "No Investment Advice", ai: "AI Analysis", sources: "Data Sources", affiliation: "No Affiliation" },
     ack: 'By using LiquidityHQ, you acknowledge that you understand and agree to our {disclaimer}, {terms}, and {privacy}.',
   },
 };
 
 export const ko: LandingDict = {
+  loadingSession: "세션을 불러오는 중…",
   ticker: { loading: '불러오는 중', unavailable: '이용 불가', failedNote: '거래소가 응답하지 않았습니다. 다시 시도하는 중입니다.', noneNote: '저희 데이터 소스에는 이 상품의 가격이 없습니다.', region: '실시간 가격' },
   liveRead: {
     start: '시작', title: '실시간 분석', conf: '신뢰도',
@@ -273,6 +283,7 @@ export const ko: LandingDict = {
     ],
   },
   pricing: {
+    perMonth: "/월",
     label: '요금제',
     h2: '무료로 시작하고, 준비되면 업그레이드하세요.',
     free: {
@@ -327,11 +338,13 @@ export const ko: LandingDict = {
     copyright: '© 2026 LiquidityHQ · 교육 목적의 콘텐츠이며 투자 자문이 아닙니다 ·',
     fullDisclaimer: '전체 면책조항 보기',
     riskTitle: '위험 고지',
+    disclosureHeads: { educational: "교육 목적", risk: "거래 위험", advice: "투자 자문 아님", ai: "AI 분석", sources: "데이터 출처", affiliation: "제휴 관계 없음" },
     ack: 'LiquidityHQ를 이용하면 {disclaimer}, {terms} 및 {privacy}의 내용을 이해하고 동의하는 것으로 간주됩니다.',
   },
 };
 
 export const zh: LandingDict = {
+  loadingSession: "正在加载您的会话…",
   ticker: { loading: '加载中', unavailable: '不可用', failedNote: '交易所未响应，正在重试。', noneNote: '我们的数据源没有该品种的价格。', region: '实时价格' },
   liveRead: {
     start: '开始', title: '实时解读', conf: '置信度',
@@ -379,6 +392,7 @@ export const zh: LandingDict = {
     ],
   },
   pricing: {
+    perMonth: "/月",
     label: '定价',
     h2: '免费开始,准备好后再升级。',
     free: {
@@ -433,11 +447,13 @@ export const zh: LandingDict = {
     copyright: '© 2026 LiquidityHQ · 仅供教育用途,非投资建议 ·',
     fullDisclaimer: '查看完整免责声明',
     riskTitle: '风险披露',
+    disclosureHeads: { educational: "教育用途", risk: "交易风险", advice: "非投资建议", ai: "AI 分析", sources: "数据来源", affiliation: "无关联关系" },
     ack: '使用 LiquidityHQ 即表示您已理解并同意我们的{disclaimer}、{terms}和{privacy}。',
   },
 };
 
 export const ar: LandingDict = {
+  loadingSession: "جارٍ تحميل جلستك…",
   ticker: { loading: 'جارٍ التحميل', unavailable: 'غير متاح', failedNote: 'لم تستجب البورصة. نعيد المحاولة.', noneNote: 'لا يتوفر سعر لهذه الأداة من مصادرنا.', region: 'الأسعار المباشرة' },
   liveRead: {
     start: 'ابدأ', title: 'القراءة المباشرة', conf: 'الثقة',
@@ -485,6 +501,7 @@ export const ar: LandingDict = {
     ],
   },
   pricing: {
+    perMonth: "/شهر",
     label: 'الأسعار',
     h2: 'ابدأ مجانًا. قم بالترقية عندما تكون جاهزًا.',
     free: {
@@ -539,6 +556,7 @@ export const ar: LandingDict = {
     copyright: '© 2026 LiquidityHQ · محتوى تعليمي فقط، وليس نصيحة مالية ·',
     fullDisclaimer: 'إخلاء المسؤولية الكامل',
     riskTitle: 'الإفصاح عن المخاطر',
+    disclosureHeads: { educational: "للأغراض التعليمية", risk: "مخاطر التداول", advice: "ليست نصيحة استثمارية", ai: "تحليل الذكاء الاصطناعي", sources: "مصادر البيانات", affiliation: "لا ارتباط" },
     ack: 'باستخدامك LiquidityHQ، فإنك تقرّ بأنك تفهم وتوافق على {disclaimer} و{terms} و{privacy} الخاصة بنا.',
   },
 };
@@ -576,6 +594,7 @@ export const ar: LandingDict = {
  * Latin left as-is where Russian traders use it that way and the Korean dictionary does the same:
  * LiquidityHQ, AI, Telegram, Binance, Bybit, BTC, DXY, S&P 500, ETF, GEX, CVD, RSI, EMA, FR, L/S. */
 export const ru: LandingDict = {
+  loadingSession: "Загрузка сессии…",
   ticker: { loading: 'Загрузка', unavailable: 'Недоступно', failedNote: 'Биржа не ответила. Повторяем попытку.', noneNote: 'В наших источниках нет цены для этого инструмента.', region: 'Цены в реальном времени' },
   liveRead: {
     start: 'Старт', title: 'Живой обзор', conf: 'Увер.',
@@ -623,6 +642,7 @@ export const ru: LandingDict = {
     ],
   },
   pricing: {
+    perMonth: "/мес",
     label: 'Тарифы',
     h2: 'Начните бесплатно. Перейдите на Pro, когда будете готовы.',
     free: {
@@ -677,6 +697,7 @@ export const ru: LandingDict = {
     copyright: '© 2026 LiquidityHQ · Только образовательный контент, не финансовая рекомендация ·',
     fullDisclaimer: 'Полный отказ от ответственности',
     riskTitle: 'Раскрытие рисков',
+    disclosureHeads: { educational: "Образовательная цель", risk: "Торговые риски", advice: "Не инвестиционная рекомендация", ai: "Анализ ИИ", sources: "Источники данных", affiliation: "Отсутствие аффилированности" },
     ack: 'Используя LiquidityHQ, вы подтверждаете, что понимаете и принимаете наши {disclaimer}, {terms} и {privacy}.',
   },
 };
