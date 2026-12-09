@@ -1,6 +1,7 @@
 'use client';
 import { useState, useEffect } from 'react';
 import { SECRETS, Secret } from '@/lib/secrets';
+import { SECRET_LABEL_KEYS } from '@/lib/secretsLabels';
 import { useLabels } from '@/lib/labels';
 import type { LabelKey } from '@/lib/labelKeys';
 import PageHint from '@/components/PageHint';
@@ -30,9 +31,14 @@ export default function LiquidityPlaybook() {
     });
   };
 
+  // The name and text a visitor reads are the translated ones, and so is what the search looks through.
+  const nameOf = (s: Secret) => { const k = SECRET_LABEL_KEYS[s.n]; return k ? t(k.name) : s.name; };
+  const textOf = (s: Secret) => { const k = SECRET_LABEL_KEYS[s.n]; return k ? t(k.text) : s.text; };
+
   const filtered = SECRETS.filter(s => {
     const mc = cat === 'all' || (cat === 'fav' ? favs.includes(s.n) : s.cat === cat);
-    const mq = !query || s.name.toLowerCase().includes(query.toLowerCase()) || s.text.toLowerCase().includes(query.toLowerCase()) || String(s.n).includes(query);
+    const q = query.toLowerCase();
+    const mq = !query || nameOf(s).toLowerCase().includes(q) || textOf(s).toLowerCase().includes(q) || String(s.n).includes(query);
     return mc && mq;
   });
 
@@ -90,8 +96,8 @@ export default function LiquidityPlaybook() {
                   >★</button>
                 </span>
               </div>
-              <div className="s-name">{s.name}</div>
-              <div className="s-text">{s.text}</div>
+              <div className="s-name">{nameOf(s)}</div>
+              <div className="s-text">{textOf(s)}</div>
             </div>
           );
         })

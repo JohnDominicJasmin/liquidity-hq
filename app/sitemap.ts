@@ -1,5 +1,6 @@
 import type { MetadataRoute } from 'next';
 import { GLOSSARY_FLAT } from '@/lib/glossary';
+import { CHANGELOG } from '@/lib/changelog';
 
 // Public, unauthenticated, SEO-relevant routes only - not the ~30 authenticated
 // app pages (dashboard, journal, etc.), which Google shouldn't index
@@ -38,7 +39,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
        it changes is four state words, and the page itself is stable content, so
        it is listed monthly rather than daily - a crawler has no reason to come
        back for it hourly. */
-    { url: `${BASE}/changelog`,     changeFrequency: 'weekly',  priority: 0.6 },
+    /* The one page whose last change is known without guessing: the date of its newest entry. A made-up lastmod on the others would teach a crawler to ignore it, so they carry none. */
+    { url: `${BASE}/changelog`,     changeFrequency: 'weekly',  priority: 0.6, ...(CHANGELOG[0]?.date ? { lastModified: CHANGELOG[0].date } : {}) },
     { url: `${BASE}/help`,          changeFrequency: 'monthly', priority: 0.6 },
     { url: `${BASE}/security`,      changeFrequency: 'yearly',  priority: 0.4 },
     { url: `${BASE}/status`,        changeFrequency: 'monthly', priority: 0.3 },

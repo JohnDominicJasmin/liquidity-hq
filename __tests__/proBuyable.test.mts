@@ -29,7 +29,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
-import { isProBuyable, isCryptoCheckoutConfigured } from '../lib/checkout.ts';
+import { isProBuyable } from '../lib/checkout.ts';
 import { configuredFlags } from '../lib/configured.ts';
 import { appPath } from './_appPath.mts';
 
@@ -62,16 +62,14 @@ test('P1. Pro is buyable exactly when the MONTHLY plan has an https Whop link - 
   for (const v of ['#', '', undefined, 'http://whop.example.test/x', 'javascript:alert(1)', 'not a url']) assert.equal(isProBuyable({ [K.whop]: v }), false, `monthly Whop link ${JSON.stringify(v)} must be unset`);
 });
 
-test('P2. /api/version reports proBuyable from the same read; the Whop flags are booleans; the BoomFi flag does not follow Whop', () => {
+test('P2. /api/version reports proBuyable from the same read; the Whop flags are booleans; no flag of a removed provider is reported', () => {
   for (const env of [{ [K.whop]: WHOP }, { [K.crypto]: CRYPTO }, { [K.ls]: LS }, { [K.whop]: '#' }, { [K.whopAnnual]: WHOP }, {}, { [K.whop]: WHOP, [K.crypto]: CRYPTO }]) {
     const flags = configuredFlags(env) as Record<string, unknown>;
     for (const k of ['proBuyable', 'whopCheckout', 'whopCheckoutAnnual', 'whopCheckoutFortnightly']) assert.equal(typeof flags[k], 'boolean', `configured.${k} is missing or not a boolean`);
     assert.equal(flags.proBuyable, isProBuyable(env), `flag and predicate disagree for ${JSON.stringify(env)}`);
     assert.equal(flags.proBuyable, flags.whopCheckout, 'proBuyable is no longer the Whop monthly link being set');
-    assert.equal(flags.cryptoCheckout, isCryptoCheckoutConfigured(env), 'the BoomFi flag changed meaning');
+    for (const k of ['checkout', 'checkoutAnnual', 'checkoutFortnightly', 'cryptoCheckout', 'cryptoCheckoutAnnual', 'cryptoCheckoutFortnightly', 'lemonsqueezyWebhook', 'boomfiWebhook', 'lsApi']) assert.equal(k in flags, false, `configured.${k} is still reported`);
   }
-  assert.equal((configuredFlags({ [K.whop]: WHOP }) as Record<string, unknown>).cryptoCheckout, false, 'setting the Whop link switched the BoomFi flag on');
-  assert.equal((configuredFlags({ [K.ls]: LS }) as Record<string, unknown>).checkout, true, 'CONTROL: the Lemon Squeezy flag still reports its own link');
 });
 
 /* ══ The trial-ending email, run for real in a child process per environment ══ */
@@ -159,10 +157,10 @@ test('S2. /upgrade and the trial-ending email both ask isProBuyable() (Whop)', (
   assert.match(stripComments(read(appPath('app/upgrade/page.tsx'))), /const CHECKOUT_CONFIGURED = isProBuyable\(\);/);
   const email = stripComments(read('lib/email.ts'));
   assert.match(email, /const checkoutLive = isProBuyable\(\);/, 'the email no longer follows the same switch as /upgrade (#1630 GO-LIVE 5)');
-  assert.equal(/isCryptoCheckoutConfigured/.test(email), false, 'the email reads BoomFi\'s parked link again - it would say "not on sale" while /upgrade sells through Whop');
-  assert.equal(/isCheckoutConfigured|NEXT_PUBLIC_LEMONSQUEEZY/.test(email), false, 'the email reads the Lemon Squeezy link again');});
+  assert.equal(/isCheckoutConfigured|isCryptoCheckout|NEXT_PUBLIC_(LEMONSQUEEZY|BOOMFI)/.test(email), false, 'the email reads a removed provider\'s link again');
+});
 
-test('S3. SWEEP: no file under app/, components/ or lib/ reads a Lemon Squeezy checkout link, except lib/checkout.ts and lib/configured.ts', () => {
+test('S3. SWEEP: no file under app/, components/ or lib/ reads a setting or a reader of the removed providers', () => {
   const files: string[] = [];
   const walk = (dir: string) => {
     for (const e of readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
@@ -172,11 +170,11 @@ test('S3. SWEEP: no file under app/, components/ or lib/ reads a Lemon Squeezy c
     }
   };
   for (const d of ['app', 'components', 'lib']) walk(d);
-  const NEEDLE = /\b(?:isCheckoutConfigured|getCheckoutUrl|checkoutBase)(?:Annual|Fortnightly)?\b|NEXT_PUBLIC_LEMONSQUEEZY_CHECKOUT_URL/;
-  const hits = files.filter((f) => NEEDLE.test(stripComments(read(f)))).sort();
+  const NEEDLE = /\b(?:isCheckoutConfigured|getCheckoutUrl|checkoutBase|isCryptoCheckoutConfigured|getCryptoCheckoutUrl|isLsApiConfigured)(?:Annual|Fortnightly)?\b|(?:NEXT_PUBLIC_)?(?:LEMONSQUEEZY|BOOMFI)_[A-Z_]+|lib\/(?:lemonsqueezyApi|boomfiEntitlement)/;
   // Positive controls first: a sweep that scanned nothing, or whose pattern matches nothing, would "pass".
+  assert.ok(NEEDLE.test('process.env.NEXT_PUBLIC_LEMONSQUEEZY_CHECKOUT_URL') && NEEDLE.test('isCheckoutConfiguredAnnual(env)') && NEEDLE.test('env.BOOMFI_ORG_ID'), 'CONTROL: the pattern does not match what it looks for');
   assert.ok(files.length > 150, `only ${files.length} files were scanned - the walk is not seeing the tree`);
   assert.ok(files.includes(appPath('app/arena/page.tsx')) && files.includes('components/UpgradeGateModal.tsx'), 'expected files are missing from the walk');
-  assert.ok(hits.includes('lib/checkout.ts'), 'CONTROL: the pattern does not even match the file that defines these readers');
-  assert.deepEqual(hits, ['lib/checkout.ts', 'lib/configured.ts'], `a Lemon Squeezy checkout link is read outside the two allowed files: ${hits.join(', ')}`);
+  const hits = files.filter((f) => NEEDLE.test(stripComments(read(f)))).sort();
+  assert.deepEqual(hits, [], `a removed payment provider is read again: ${hits.join(', ')}`);
 });

@@ -57,8 +57,9 @@ export const LEARN_CSS = `
   scroll-margin-top: calc(var(--appbar-h) + var(--strip-h) + var(--banner-h) + 120px);
 }
 .gl-dl dd { margin: 4px 0 0; padding-bottom: 14px; font-size: var(--fs-body); color: var(--txt2); line-height: 1.6; }
-.gl-dl dt a { color: inherit; text-decoration: none; }
-.gl-dl dt a:hover, .gl-dl dt a:focus-visible { text-decoration: underline; }
+/* A term is a link to its own page: a quiet underline always (a link that looks like plain text is invisible to touch and to anyone who cannot see colour, WCAG 1.4.1), full-strength on hover and focus. */
+.gl-dl dt a { color: inherit; text-decoration: underline; text-decoration-color: var(--bdr2); text-underline-offset: 4px; }
+.gl-dl dt a:hover, .gl-dl dt a:focus-visible { text-decoration-color: currentColor; }
 .gl-empty { color: var(--txt3); font-size: var(--fs-body); padding: 24px 0; }
 .gl-cta {
   display: flex; align-items: center; justify-content: space-between; gap: 12px 16px; flex-wrap: wrap;
