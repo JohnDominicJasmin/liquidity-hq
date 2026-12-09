@@ -427,7 +427,7 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
               background: 'var(--bg0)', padding: isDesktop ? '24px 22px' : 16,
               display: 'flex', flexDirection: 'column', textDecoration: 'none', color: 'inherit',
             }}>
-              <svg width={isDesktop ? 24 : 19} height={isDesktop ? 24 : 19} viewBox="0 0 24 24" fill="none" stroke="var(--accent)" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
+              <svg aria-hidden="true" width={isDesktop ? 24 : 19} height={isDesktop ? 24 : 19} viewBox="0 0 24 24" fill="none" stroke="var(--accent)" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
                 {FEATURE_ICONS[i]}
               </svg>
               <h3 style={{
