@@ -1,40 +1,21 @@
--- NOT YET APPLIED TO ANY DATABASE. STRUCTURAL: apply the PROD block on qdpwhnvmhqgzijuwopso and the DEV block on wdtjhrilakoitfcezxpx BEFORE the deploy that needs nothing from it (no app code reads these objects).
+-- NOT YET APPLIED TO ANY DATABASE. STRUCTURAL: apply the PROD block on qdpwhnvmhqgzijuwopso and the DEV block on wdtjhrilakoitfcezxpx (no app code reads these objects).
+-- DEPENDS ON 20261208p_trial_fingerprints.sql (lhq_trial_fingerprint, lhq_trial_fingerprint_key): apply 20261208p first, on both projects.
+-- Earlier migrations that define hook_restrict_signup_velocity (the body below replaces the latest, 20260807e): 20260725p, 20260729, 20260807c, 20260807e.
 -- Account hunt S6 (PM 2026-12-10): a suspended account's address is kept as a ONE-WAY fingerprint so the sign-up check can refuse that address again.
---   * the fingerprint is an HMAC-SHA256 of the normalized address (lhq_normalize_trial_email, the same normalization the trial claims use) with a random key that lives in the database (lhq_ban_email_key, one row, readable only
---     with the service role), so it cannot be turned back into an address and cannot be guessed by hashing known addresses;
+--   * the fingerprint is lhq_trial_fingerprint(email) from 20261208p: the same keyed one-way HMAC of the normalized address the trial claims use, with the key held in the database, so it cannot be turned back into an address
+--     and cannot be guessed by hashing known addresses;
 --   * a database trigger on lhq_user_status stores it when a suspension starts and removes it when the suspension is lifted; the rows survive deleting the account (there is no foreign key on purpose);
 --   * the existing before-user-created hook (hook_restrict_signup_velocity) refuses a fingerprinted address with the SAME neutral line the page already maps for "signups not allowed" (AUTH_ERR_SIGNUPS_CLOSED),
 --     so the refusal says nothing about why.
 -- The hook body below is the latest one (20260807e) plus one block. Idempotent: safe to run twice.
 
 -- ===================== PROD =====================
-create extension if not exists pgcrypto with schema extensions;
-
-create table if not exists public.lhq_ban_email_key (
-  id     int primary key default 1 check (id = 1),
-  secret bytea not null default extensions.gen_random_bytes(32)
-);
-insert into public.lhq_ban_email_key (id) values (1) on conflict (id) do nothing;
-alter table public.lhq_ban_email_key enable row level security;
-revoke all on table public.lhq_ban_email_key from anon, authenticated, public;
-
 create table if not exists public.lhq_banned_emails (
   fingerprint text primary key,
   banned_at   timestamptz not null default now()
 );
 alter table public.lhq_banned_emails enable row level security;
 revoke all on table public.lhq_banned_emails from anon, authenticated, public;
-
-create or replace function public.lhq_ban_fingerprint(p_email text)
-returns text
-language sql
-stable
-security definer
-set search_path = public
-as $$
-  select encode(extensions.hmac(lhq_normalize_trial_email(p_email), (select secret from public.lhq_ban_email_key where id = 1), 'sha256'), 'hex');
-$$;
-revoke execute on function public.lhq_ban_fingerprint(text) from anon, authenticated, public;
 
 create or replace function public.lhq_record_banned_email()
 returns trigger
@@ -48,9 +29,9 @@ begin
   select email into addr from auth.users where id = new.user_id;
   if addr is null then return new; end if;
   if new.banned then
-    insert into public.lhq_banned_emails (fingerprint) values (public.lhq_ban_fingerprint(addr)) on conflict (fingerprint) do nothing;
+    insert into public.lhq_banned_emails (fingerprint) values (public.lhq_trial_fingerprint(addr)) on conflict (fingerprint) do nothing;
   else
-    delete from public.lhq_banned_emails where fingerprint = public.lhq_ban_fingerprint(addr);
+    delete from public.lhq_banned_emails where fingerprint = public.lhq_trial_fingerprint(addr);
   end if;
   return new;
 end;
@@ -65,7 +46,7 @@ create trigger lhq_user_status_ban_fingerprint
 
 -- Accounts that are suspended now.
 insert into public.lhq_banned_emails (fingerprint)
-  select public.lhq_ban_fingerprint(u.email)
+  select public.lhq_trial_fingerprint(u.email)
   from public.lhq_user_status s join auth.users u on u.id = s.user_id
   where s.banned and u.email is not null
   on conflict (fingerprint) do nothing;
@@ -98,7 +79,7 @@ begin
   -- A fingerprinted address (account hunt S6): the same neutral refusal as a closed sign-up, saying nothing about why. A failed lookup never blocks a sign-up.
   begin
     if (event->'user'->>'email') is not null
-       and exists (select 1 from public.lhq_banned_emails where fingerprint = public.lhq_ban_fingerprint(event->'user'->>'email')) then
+       and exists (select 1 from public.lhq_banned_emails where fingerprint = public.lhq_trial_fingerprint(event->'user'->>'email')) then
       return jsonb_build_object('error', jsonb_build_object(
         'http_code', 403,
         'message', 'Signups not allowed for this address.'));
