@@ -136,36 +136,6 @@ export function isBannedUntil(bannedUntil: string | null | undefined, nowMs: num
   return Number.isFinite(t) && t > nowMs;
 }
 
-/** The claims of a token (no verification: callers verify first). */
-export function tokenClaims(token: string): Record<string, unknown> | null {
-  return b64urlJson(token.split('.')[1] ?? '');
-}
-
-/** When the person last SIGNED IN with this token's session, in ms since epoch, from the token's own `amr` claim (the time of each authentication method, which a token refresh does not move).
- *  null when the token carries none. */
-export function authTimeMs(token: string): number | null {
-  const amr = tokenClaims(token)?.amr;
-  if (!Array.isArray(amr)) return null;
-  let best = 0;
-  for (const e of amr) {
-    const ts = (e as { timestamp?: unknown } | null)?.timestamp;
-    if (typeof ts === 'number' && ts > best) best = ts;
-  }
-  return best > 0 ? best * 1000 : null;
-}
-
-export const RECENT_SIGN_IN_MS = 10 * 60_000;
-
-/** Did the person sign in within the last `maxAgeMs` (default 10 minutes)? Checked on the SERVER (account hunt S4, PM 2026-12-10), so a stale or borrowed session cannot do the things that need the person present:
- *  delete the account, change the sign-in email, set a first password. The sign-in time is the token's `amr` time; a token without one falls back to Auth's `last_sign_in_at`. */
-export async function signedInRecently(token: string, maxAgeMs: number = RECENT_SIGN_IN_MS, nowMs: number = Date.now()): Promise<boolean> {
-  const fromToken = authTimeMs(token);
-  if (fromToken != null) return nowMs - fromToken <= maxAgeMs;
-  const user = await fetchAuthUser(token);
-  const last = user?.last_sign_in_at ? Date.parse(user.last_sign_in_at) : NaN;
-  return Number.isFinite(last) && nowMs - last <= maxAgeMs;
-}
-
 /** The user a bearer token belongs to, or null. Verified locally and cached until the token expires; Auth is asked only for a token that
  *  cannot be verified locally (see the header). */
 export async function userFromToken(token: string | null | undefined): Promise<TokenUser | null> {
