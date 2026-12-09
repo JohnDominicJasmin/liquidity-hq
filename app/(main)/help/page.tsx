@@ -37,7 +37,7 @@ const CATEGORIES: HelpCategory[] = [
     items: [
       { id: 'read-marker',    qKey: 'HELP_Q_READ_MARKER_Q',    aKey: 'HELP_Q_READ_MARKER_A' },
       { id: 'confluence',     qKey: 'HELP_Q_CONFLUENCE_Q',     aKey: 'HELP_Q_CONFLUENCE_A' },
-      { id: 'own-indicators', qKey: 'HELP_Q_OWN_INDICATORS_Q', aKey: 'HELP_Q_OWN_INDICATORS_A' },
+      { id: 'own-indicators', qKey: 'HELP_Q_OWN_INDICATORS_Q', aKey: 'HELP_Q_OWN_INDICATORS_A2' },
     ],
   },
   {

@@ -19,7 +19,7 @@ const CATEGORIES: FaqCategory[] = [
   {
     titleKey: 'FAQ_CAT_SIGNALS',
     items: [
-      { id: 'buysell-signal',   qKey: 'FAQ_Q_BUYSELL_SIGNAL_Q',   aKey: 'FAQ_Q_BUYSELL_SIGNAL_A' },
+      { id: 'buysell-signal',   qKey: 'FAQ_Q_BUYSELL_SIGNAL_Q',   aKey: 'FAQ_Q_BUYSELL_SIGNAL_A2' },
       { id: 'confluence-score', qKey: 'FAQ_Q_CONFLUENCE_SCORE_Q', aKey: 'FAQ_Q_CONFLUENCE_SCORE_A' },
       { id: 'financial-advice', qKey: 'FAQ_Q_FINANCIAL_ADVICE_Q', aKey: 'FAQ_Q_FINANCIAL_ADVICE_A' },
       { id: 'ai-disagree',      qKey: 'FAQ_Q_AI_DISAGREE_Q',      aKey: 'FAQ_Q_AI_DISAGREE_A' },
@@ -29,7 +29,7 @@ const CATEGORIES: FaqCategory[] = [
     titleKey: 'FAQ_CAT_ALERTS',
     items: [
       { id: 'telegram-setup', qKey: 'FAQ_Q_TELEGRAM_SETUP_Q', aKey: 'FAQ_Q_TELEGRAM_SETUP_A' },
-      { id: 'alert-mismatch', qKey: 'FAQ_Q_ALERT_MISMATCH_Q', aKey: 'FAQ_Q_ALERT_MISMATCH_A' },
+      { id: 'alert-mismatch', qKey: 'FAQ_Q_ALERT_MISMATCH_Q', aKey: 'FAQ_Q_ALERT_MISMATCH_A2' },
       { id: 'mute-alerts',    qKey: 'FAQ_Q_MUTE_ALERTS_Q',    aKey: 'FAQ_Q_MUTE_ALERTS_A' },
       { id: 'alert-tf-cap',   qKey: 'FAQ_Q_ALERT_TF_CAP_Q',   aKey: 'FAQ_Q_ALERT_TF_CAP_A' },
     ],
