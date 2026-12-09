@@ -185,11 +185,13 @@ export async function membershipsForAccount(sb: Admin, accountId: string): Promi
 }
 
 /** Writes the cancel state onto a membership's link row after Whop has accepted the change; its own notice writes the same fields. */
-export async function recordCancelState(sb: Admin, membershipId: string, cancel: boolean, now: Date = new Date()): Promise<boolean> {
+export async function recordCancelState(sb: Admin, membershipId: string, cancel: boolean, now: Date = new Date(), stateAt: Date = now): Promise<boolean> {
   const key = membershipHash(membershipId);
   const { data, error } = await sb.from(T.whop_webhook_events).select('body').eq('payload_hash', key).maybeSingle();
   if (error || !data || typeof data.body !== 'object' || data.body === null) return false;
-  const next: MembershipLinkBody = { ...(data.body as MembershipLinkBody), cancel_at_period_end: cancel, canceled_at: cancel ? now.toISOString() : null };
+  /* `state_at` is when the customer's request STARTED (before Whop was called): a late webhook older than it is ignored (applyWhopMembershipEvent), while Whop's own echo of this change, which
+     happens after the request began, is applied and says the same thing. Hunt P1. */
+  const next = { ...(data.body as MembershipLinkBody), cancel_at_period_end: cancel, canceled_at: cancel ? now.toISOString() : null, state_at: stateAt.toISOString() };
   const { error: writeErr } = await sb.from(T.whop_webhook_events).update({ body: next }).eq('payload_hash', key);
   return !writeErr;
 }

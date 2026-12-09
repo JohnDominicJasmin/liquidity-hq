@@ -21,6 +21,7 @@ export const dynamic = 'force-dynamic';
  *
  * Auth is asked (not only the token's signature), because this changes what somebody is billed. */
 export async function POST(req: NextRequest) {
+  const startedAt = new Date();   // the state recorded below is dated from here, before Whop is called (hunt P1)
   const token = bearerToken(req.headers);
   if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   try {
@@ -59,7 +60,7 @@ export async function POST(req: NextRequest) {
         /* REPORTED TO THE TEAM, NOT ONLY LOGGED (OWNER-RULES 30): the page tells the customer "we're told and will cancel it for you", so this has to reach the error tracker (apiError logs and captures). The body stays { error: 'whop_failed' }. */
         return apiError('subscription/cancel', new Error(`Whop refused: status=${r.status ?? 'none'} membership=${m.membershipId} cancel=${cancel}`), 502, 'whop_failed');
       }
-      const wrote = await recordCancelState(db, m.membershipId, cancel);
+      const wrote = await recordCancelState(db, m.membershipId, cancel, new Date(), startedAt);
       // Whop has already taken the change; its notice writes the same state, so this is reported, not turned into a failure.
       if (!wrote) {
         console.error(`[subscription/cancel] state not recorded: membership=${m.membershipId}`);
