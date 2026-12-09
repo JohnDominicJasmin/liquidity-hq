@@ -386,7 +386,7 @@ test('E1. global-error COPY (cut from the real file): en / ko / zh / ru / ar, th
   const pick = (stored: string | null | 'THROW') => { let lang = 'en'; const localStorage = { getItem: () => { if (stored === 'THROW') throw new Error('blocked'); return stored; } }; new Function('localStorage', 'COPY', 'setLang', line![0])(localStorage, copy, (l: string) => { lang = l; }); return lang; };
   assert.deepEqual(['ko', 'zh', 'ru', 'ar', 'en'].map((l) => pick(l)), ['ko', 'zh', 'ru', 'ar', 'en']);
   for (const other of [null, '', 'vi', 'pt-BR', 'tr', 'es', 'id', 'THROW', 'constructor', '__proto__', 'toString', 'hasOwnProperty'] as const) assert.equal(pick(other), 'en', `stored ${other} must read English`);
-  assert.ok(geSrc.includes('<html lang={lang} dir={c.dir}>') && geSrc.includes('{c.title}') && geSrc.includes('{c.body}') && geSrc.includes('{c.again}') && geSrc.includes('{c.home}'), 'the screen does not render the chosen entry');
+  assert.ok(geSrc.includes('<html lang={lang} dir={c.dir} data-theme=') /* the tag goes on with the theme and design attributes (#3021, owner page 2) */ && geSrc.includes('{c.title}') && geSrc.includes('{c.body}') && geSrc.includes('{c.again}') && geSrc.includes('{c.home}'), 'the screen does not render the chosen entry');
   /* #3021: the button really reloads (reset only redrew what had failed) and there is a way out that does not need the router. */
   assert.ok(geSrc.includes('onClick={() => window.location.reload()}'), 'Try again no longer reloads the page');
   assert.match(geSrc, /<a href="\/"[^>]*>\{c\.home\}<\/a>/, 'the home link is gone');
