@@ -602,6 +602,9 @@ export default function UpgradePage() {
           </div>
         )}
 
+        {/* A Pro account sees the confirmation above and nothing to buy: no hero, plan cards or prices (page 3 review, #3020). */}
+        {!isPro && (
+          <>
         {/* Header */}
         <div style={{ textAlign: 'center', marginBottom: 48 }}>
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--accent)', background: 'var(--accent-bg)', border: '0.5px solid var(--accent-bdr)', borderRadius: 20, padding: '4px 14px', marginBottom: 20 }}>
@@ -823,6 +826,8 @@ export default function UpgradePage() {
           )}
         </div>
 
+          </>
+        )}
       </div>
     </div>
   );
