@@ -18,11 +18,16 @@ export default function SwitchToYearly({ untilDate }: { untilDate: string | null
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<'confirm' | 'pay'>('confirm');
   const [embedFailed, setEmbedFailed] = useState(false);
+  const [embedKey, setEmbedKey] = useState(0);
   const close = () => { setOpen(false); setStep('confirm'); setEmbedFailed(false); };
+  /* The failed checkout offers a way on: Try again loads the embed anew, Keep monthly closes the sheet, and the hosted link stays. */
+  const retry = () => { setEmbedFailed(false); setEmbedKey(k => k + 1); };
   const embed = getWhopEmbed('annual');
   const email = user?.email ?? null;
   if (!embed || !email) return null;
   const date = untilDate ? formatPlanDate(untilDate, locale) : null;
+  /* The money is stated from the label /upgrade shows for the yearly plan, so the two cannot disagree. The yearly payment is taken at this checkout. */
+  const price = t('UPGRADE_PRICE_ANNUAL');
   const hosted = getWhopCheckoutUrl('annual', email);
   const returnUrl = `${window.location.origin}/settings`;
 
@@ -33,15 +38,20 @@ export default function SwitchToYearly({ untilDate }: { untilDate: string | null
       <DialogShell open={open} title={t('SWITCH_YEARLY_TITLE')} tone="primary" hideActions={step === 'pay'}
                    safeLabel={t('SWITCH_YEARLY_KEEP')} actionLabel={t('SWITCH_YEARLY_CONTINUE')} onSafe={close} onAction={() => setStep('pay')}>
         {step === 'confirm' ? (
-          date ? t('SWITCH_YEARLY_BODY', { date }) : t('SWITCH_YEARLY_BODY_NO_DATE')
+          date ? t('SWITCH_YEARLY_BODY', { price, date }) : t('SWITCH_YEARLY_BODY_NO_DATE', { price })
         ) : embedFailed ? (
           <>
             {t('UPGRADE_WHOP_EMBED_FALLBACK')}{' '}
-            {hosted && <a href={hosted} target="_blank" rel="noopener noreferrer" className="lt-inline-hit">{t('SETTINGS_SUB_OPEN_WHOP')}</a>}
+            {/* Each way on is a full-width 48px row, like the buttons of step 1, so none is a small target on a phone. */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 12 }}>
+              <button type="button" className="st-save-btn" style={{ minHeight: 48, width: '100%' }} onClick={retry}>{t('COMMON_TRY_AGAIN')}</button>
+              <button type="button" className="st-save-btn" style={{ minHeight: 48, width: '100%' }} onClick={close}>{t('SWITCH_YEARLY_KEEP')}</button>
+              {hosted && <a href={hosted} target="_blank" rel="noopener noreferrer" className="lt-inline-hit" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 48, width: '100%', boxSizing: 'border-box' }}>{t('SETTINGS_SUB_OPEN_WHOP')}</a>}
+            </div>
           </>
         ) : (
           <Suspense fallback={<p className="st-desc">{t('UPGRADE_WHOP_EMBED_LOADING')}</p>}>
-            <WhopCheckoutEmbed planId={embed.planId} email={email} environment={embed.environment} returnUrl={returnUrl} onFailed={() => setEmbedFailed(true)} />
+            <WhopCheckoutEmbed key={embedKey} planId={embed.planId} email={email} environment={embed.environment} returnUrl={returnUrl} onFailed={() => setEmbedFailed(true)} />
           </Suspense>
         )}
       </DialogShell>
