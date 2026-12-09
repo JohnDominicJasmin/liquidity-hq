@@ -40,6 +40,7 @@
   "SETTINGS_FIELD_RSI_OS": "RSI 1h oversold",
   "SETTINGS_FIELD_SQUEEZE_SCORE": "Squeeze/Flush alert score",
   "SETTINGS_NOTIF_NOTE": "RSI and Squeeze/Flush thresholds apply to push and Telegram; the others to push only.",
+  "SETTINGS_NOTIF_SCOPE_NOTE": "Push only: Funding rate trigger. Telegram only: Squeeze/Flush score. Push and Telegram: RSI and Fear & Greed.",
   "SETTINGS_FIELD_THEME": "Theme",
   "SETTINGS_FIELD_STATUS": "Status",
   "SETTINGS_TG_CHECKING": "Checking…",

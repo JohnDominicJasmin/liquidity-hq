@@ -890,7 +890,7 @@ export default function SettingsPage() {
         </div>
 
         <div className="st-note">
-          {t('SETTINGS_NOTIF_NOTE')}
+          {t('SETTINGS_NOTIF_SCOPE_NOTE')}
         </div>
       </Section>
 
