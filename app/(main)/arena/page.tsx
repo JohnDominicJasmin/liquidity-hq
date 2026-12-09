@@ -605,9 +605,15 @@ function ArenaContent() {
       : gatedEmaSignal),
     [gatedEmaSignal, aboveAnalysisCeiling],
   );
+  /* THE SIGNAL THE ARENA ANSWERS TO (owner sweep, 2026-12-10): when a strategy is picked its verdict is the call on screen, so the sound ping and the higher-timeframe badge follow IT; with none picked they follow the EMA
+     ribbon signal as before. Before this the ping ignored the picked strategy. */
+  const signalStrategyId = findStrategy(arenaStrategy)?.id ?? null;
+  const activeSignal = useMemo(() => (signalStrategyId
+    ? { loading: strategyState.loading, error: strategyState.error, signalTimestamp: strategyState.result?.signalTimestamp ?? null, signalDir: strategyState.result?.signalDir ?? null }
+    : emaSignal), [signalStrategyId, strategyState, emaSignal]);
   /* ARENA SOUND ALERTS (owner, 2026-11-14): on only after the visitor said yes (settings.arena_sound === true, saved with the account). The hook pings a NEW buy or sell from the strategy panel's own signal (`emaSignal`) and, once per candle, a big move with big volume from the chart's live bars. */
   const soundPrefs = useMemo(() => normaliseSoundPrefs(settings.arena_sound_prefs), [settings.arena_sound_prefs]);
-  const { onLiveBars } = useArenaSounds({ enabled: settingsLoadStatus === 'ready' && settings.arena_sound === true, coin: selectedCoin, tf: readTf, signal: emaSignal, prefs: soundPrefs });
+  const { onLiveBars } = useArenaSounds({ enabled: settingsLoadStatus === 'ready' && settings.arena_sound === true, coin: selectedCoin, tf: readTf, signal: activeSignal, strategyId: signalStrategyId, prefs: soundPrefs });
   /* #1613's feedGraceOver moved above the useEMAStrategy call (#1651) - a hook call reading it has to come after its declaration. */
   const [readLoading, setReadLoading] = useState(false);
   // #1309 item 24: state, not a ref, updates asynchronously - two clicks
@@ -3388,7 +3394,7 @@ function ArenaContent() {
       {/* Informational only (not a filter - see component header for why): flags when
           the 4h has already moved a lot, so a same-direction lower-TF signal doesn't
           look more trustworthy than it is. Only shows on 1m/5m/15m/30m. */}
-      <HigherTfMoveBadge coin={selectedCoin} tf={readTf} signalDir={emaSignal.signalDir} />
+      <HigherTfMoveBadge coin={selectedCoin} tf={readTf} signalDir={activeSignal.signalDir} />
       {/* ── SESSION HISTORY ── */}
       {history.length > 0 && (
         <div style={{ marginTop: 20 }}>
