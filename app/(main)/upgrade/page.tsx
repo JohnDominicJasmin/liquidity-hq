@@ -322,6 +322,9 @@ export default function UpgradePage() {
      Undecided reads as NOT ready, deliberately. A crawler missing a button costs nothing; a subscriber being
      offered a purchase they already made costs a refund and a support thread. */
   const purchaseReady = !loading && !(user && entitlementsLoading);
+  /* 142bb: no plan is offered to an account that has Pro, or while a payment it just made is still being recorded. If the wait ends without Pro the buttons come back under
+     the line that says what to do, so nobody is stuck. Signed out nothing is being checked, so nothing is hidden. */
+  const nothingToSell = isPro || (returnStatus === 'succeeded' && !!user && !checkGaveUp);
 
 
   /* One button per plan, styled like the monthly one. Shown wherever its link is
@@ -673,8 +676,7 @@ export default function UpgradePage() {
                 something to buy: in the "launching soon" state this is not rendered, so that page keeps
                 zero buttons. It reveals, it does not navigate or charge. */}
             {/* NO CHECKOUT CONTROL UNTIL THE PLAN IS KNOWN (#1185 B3, QA run 43570726437): while auth or the entitlement read is outstanding this slot is a quiet placeholder, not a disabled "Upgrade to Pro" button, so a Pro account never sees an offer it already holds before the redirect fires. Signed-out visitors get the button as soon as auth settles. */}
-            {/* 142bb: nothing is sold to an account that already has Pro. */}
-            {!isPro && <>
+            {!nothingToSell && <>
             {CHECKOUT_CONFIGURED && !purchaseReady && (
               <div data-testid="upgrade-plans-pending" role="status" aria-busy="true" style={{ width: '100%', minHeight: 48, marginTop: 20, borderRadius: 12, background: 'var(--bg3)', opacity: 0.5 }}>
                 <span className="sr-only">{t('UPGRADE_LOADING')}</span>
@@ -707,7 +709,7 @@ export default function UpgradePage() {
         <div style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}>
           {CHECKOUT_CONFIGURED && CHECKOUT_ANNUAL_CONFIGURED ? (
             /* State 1: both plans available — show monthly + annual side by side */
-            !isPro && plansOpen && <>
+            !nothingToSell && plansOpen && <>
               <div id="billing-choices" ref={billingChoicesRef} style={BILLING_CHOICES_COLUMN}>
                 {fortnightlyButton}
                 <button
@@ -754,7 +756,7 @@ export default function UpgradePage() {
             </>
           ) : CHECKOUT_CONFIGURED ? (
             /* State 2: monthly only — pixel-identical to today unless the two-weekly link is also set */
-            !isPro && plansOpen && <>
+            !nothingToSell && plansOpen && <>
               <div id="billing-choices" ref={billingChoicesRef} style={BILLING_CHOICES_COLUMN}>
               {fortnightlyButton}
               <button
