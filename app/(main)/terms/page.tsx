@@ -26,7 +26,7 @@ const SECTIONS = [
   { titleKey: 'TERMS_SECTION_REFUNDS_TITLE', bodyKey: 'TERMS_SECTION_REFUNDS_BODY' },
   { titleKey: 'TERMS_SECTION_PROHIBITED_USES_TITLE', bodyKey: 'TERMS_SECTION_PROHIBITED_USES_BODY' },
   { titleKey: 'TERMS_SECTION_IP_TITLE', bodyKey: 'TERMS_SECTION_IP_BODY' },
-  { titleKey: 'TERMS_SECTION_THIRD_PARTY_DATA_TITLE', bodyKey: 'TERMS_SECTION_THIRD_PARTY_DATA_BODY' },
+  { titleKey: 'TERMS_SECTION_THIRD_PARTY_DATA_TITLE', bodyKey: 'TERMS_SECTION_THIRD_PARTY_DATA_BODY2' },
   // Sits immediately before Limitation of Liability on purpose: the warranty
   // disclaimer says what is not promised, the liability cap says what is not
   // owed when it goes wrong. /disclaimer already covers this in substance
@@ -57,7 +57,7 @@ export default function TermsOfUse() {
           {t('TERMS_PAGE_TITLE')}
         </h1>
         <p style={{ fontSize: 'var(--fs-label)', color: 'var(--txt3)', marginTop: 16, lineHeight: 1.7 }}>
-          {t('TERMS_LAST_UPDATED')}
+          {t('TERMS_LAST_UPDATED2')}
         </p>
       </div>
 

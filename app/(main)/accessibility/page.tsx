@@ -36,8 +36,8 @@ import EmailLinked from '@/components/EmailLinked';
 const SECTIONS = [
   { titleKey: 'A11Y_SECTION_SCOPE_TITLE', bodyKey: 'A11Y_SECTION_SCOPE_BODY' },
   { titleKey: 'A11Y_SECTION_AIM_TITLE', bodyKey: 'A11Y_SECTION_AIM_BODY' },
-  { titleKey: 'A11Y_SECTION_DONE_TITLE', bodyKey: 'A11Y_SECTION_DONE_BODY' },
-  { titleKey: 'A11Y_SECTION_LIMITS_TITLE', bodyKey: 'A11Y_SECTION_LIMITS_BODY' },
+  { titleKey: 'A11Y_SECTION_DONE_TITLE', bodyKey: 'A11Y_SECTION_DONE_BODY2' },
+  { titleKey: 'A11Y_SECTION_LIMITS_TITLE', bodyKey: 'A11Y_SECTION_LIMITS_BODY2' },
   { titleKey: 'A11Y_SECTION_HELP_TITLE', bodyKey: 'A11Y_SECTION_HELP_BODY' },
 ] as const;
 
@@ -58,7 +58,7 @@ export default function AccessibilityPage() {
           {t('A11Y_PAGE_TITLE')}
         </h1>
         <p style={{ fontSize: 'var(--fs-label)', color: 'var(--txt3)', marginTop: 16, lineHeight: 1.7 }}>
-          {t('A11Y_LAST_UPDATED')}
+          {t('A11Y_LAST_UPDATED2')}
         </p>
       </div>
 
