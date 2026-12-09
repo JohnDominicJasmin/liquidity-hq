@@ -990,6 +990,7 @@ export default function AlertsPage() {
             </button>
           </div>
           {paError && <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)', marginTop: 8 }}>{paError}{paError === t('ALERTS_ERR_SIGN_IN') && <SignInAgainLink />}</div>}
+          {undo.inlineFor('alert')}
           {paLoading ? (
             <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 10 }}>{t('ALERTS_LOADING')}</div>
           ) : paLoadFailed ? null : priceAlerts.length === 0 ? (

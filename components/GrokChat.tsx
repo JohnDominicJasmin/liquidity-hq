@@ -785,6 +785,8 @@ export default function GrokChat() {
         </div>
 
         {/* ════ HISTORY VIEW ════ */}
+        {undo.inlineFor('conversation')}
+        {undo.inlineFor('chat')}
         {histView ? (
           <div className="gchat-hist-view">
             {convos.length === 0 ? (

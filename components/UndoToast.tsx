@@ -19,9 +19,26 @@ const THING_KEY: Record<UndoThing, LabelKey> = {
 
 interface Pending { id: number; commit: () => void | Promise<void>; restore: () => void; timer: number | null; left: number; since: number; thing?: UndoThing }
 
-export function useUndoDelete(): { start: (commit: () => void | Promise<void>, restore: () => void, thing?: UndoThing) => void; node: ReactNode } {
+/** Things whose list has an inline row on a phone (the caller renders inlineFor(thing) beside the list). Anything else keeps the toast on a phone too. */
+const INLINE_ON_PHONE: UndoThing[] = ['alert', 'history', 'conversation', 'chat', 'rule', 'thesis'];
+
+/** True at 640px and under: there the Undo is a row inside the page beside the list, never an overlay that can cover a control (page 1 review, QA 390/360). */
+function usePhone(): boolean {
+  const [phone, setPhone] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 640px)');
+    const on = () => setPhone(mq.matches);
+    on();
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  return phone;
+}
+
+export function useUndoDelete(): { start: (commit: () => void | Promise<void>, restore: () => void, thing?: UndoThing) => void; node: ReactNode; inlineFor: (thing: UndoThing) => ReactNode } {
   const { t } = useLabels();
   const [shown, setShown] = useState<UndoThing | 'plain' | null>(null);
+  const phone = usePhone();
   const ref = useRef<Pending | null>(null);
   const seq = useRef(0);
 
@@ -75,14 +92,19 @@ export function useUndoDelete(): { start: (commit: () => void | Promise<void>, r
     return () => { window.removeEventListener('pagehide', onHide); flush(); };
   }, [flush]);
 
-  const node = shown ? createPortal(
-    <div role="status" data-testid="undo-toast" className="undo-toast"
+  const line = shown ? (shown === 'plain' ? t('UNDO_DELETED') : t('UNDO_DELETED_THING', { thing: t(THING_KEY[shown]) })) : '';
+  const body = (cls: string, portal: boolean) => (
+    <div role="status" data-testid={portal ? 'undo-toast' : 'undo-inline'} className={cls}
          onMouseEnter={pause} onMouseLeave={resume} onFocus={pause} onBlur={resume}>
-      <span>{shown === 'plain' ? t('UNDO_DELETED') : t('UNDO_DELETED_THING', { thing: t(THING_KEY[shown]) })}</span>
+      <span>{line}</span>
       <button type="button" className="undo-toast-btn" onClick={undo}>{t('UNDO_BUTTON')}</button>
-    </div>,
-    document.body,
-  ) : null;
+    </div>
+  );
+  /* The overlay toast: everywhere on a wide screen; on a phone only for a thing whose list has no inline row. */
+  const showToast = shown != null && (!phone || shown === 'plain' || !INLINE_ON_PHONE.includes(shown));
+  const node = showToast ? createPortal(body('undo-toast', true), document.body) : null;
+  /* The inline row, in the page where the deleted row was (phone only). */
+  const inlineFor = (thing: UndoThing): ReactNode => (shown === thing && phone && INLINE_ON_PHONE.includes(thing) ? body('undo-inline', false) : null);
 
-  return { start, node };
+  return { start, node, inlineFor };
 }

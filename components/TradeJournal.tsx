@@ -1549,6 +1549,7 @@ function Inner() {
               <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 8 }}>
                 {t('TRADE_JOURNAL_RULES_ACTIVE_RULES_LABEL', { enabled: rules.filter(r => r.enabled).length, total: rules.length })}
               </div>
+              {undo.inlineFor('rule')}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {rules.map(r => (
                   <div key={r.id} style={{
@@ -1981,6 +1982,7 @@ function Inner() {
             <div className="tj-empty-state" style={{ marginTop: 16 }}>{t('TRADE_JOURNAL_THESIS_EMPTY_STATE')}</div>
           )}
 
+          {undo.inlineFor('thesis')}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 8 }}>
             {theses.map(thesis => {
               const score     = thesis.lastScore;

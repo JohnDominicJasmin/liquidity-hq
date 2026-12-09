@@ -3407,6 +3407,7 @@ function ArenaContent() {
             >{t('ARENA_SESSION_HISTORY_CLEAR_BUTTON')}</button>
             {undo.node}
           </div>
+          {undo.inlineFor('history')}
 
           {history.map((h, i) => (
             <div key={i}>
