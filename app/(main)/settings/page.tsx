@@ -186,6 +186,9 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 
+/** How long the failed-test state stays: the reason is a sentence, so it stays longer than the plain result. */
+function testWhyMs(res: Response | null): number { return res?.ok ? 3000 : 8000; }
+
 export default function SettingsPage() {
   const { t } = useLabels();
   const { user, loading: authLoading, signOut, entitlementStatus: authEntitlement, entitlementsLoading } = useAuth();
@@ -214,6 +217,8 @@ export default function SettingsPage() {
   const [pushEnabled,  setPushEnabled]  = useState(false);
   const [pushWorking,  setPushWorking]  = useState(false);
   const [testResult,   setTestResult]   = useState<'idle' | 'sent' | 'error'>('idle');
+  /* WHY the test notification did not go (bounty PM-B28): the reason the server gave, in words, so "Test failed" never stands alone. */
+  const [testWhy,      setTestWhy]      = useState<'rate' | 'nosub' | 'down' | 'other' | null>(null);
   // #1149: signOut()'s network call can be slow, not just fail - without
   // this the button gave no indication anything was happening, same shape
   // as pwLoading below.
@@ -406,21 +411,26 @@ export default function SettingsPage() {
 
   async function handleTestPush() {
     setTestResult('idle');
+    setTestWhy(null);
     const token = await getAuthToken();
-    const res = await fetch('/api/push/test', {
-      method: 'POST',
-      headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-    });
-    setTestResult(res.ok ? 'sent' : 'error');
-    setTimeout(() => setTestResult('idle'), 3000);
+    let res: Response | null = null;
+    try {
+      res = await fetch('/api/push/test', {
+        method: 'POST',
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      });
+    } catch { /* offline or blocked: reported below as "other" */ }
+    setTestResult(res?.ok ? 'sent' : 'error');
+    setTestWhy(res?.ok ? null : !res ? 'other' : res.status === 429 ? 'rate' : res.status === 404 ? 'nosub' : res.status === 503 ? 'down' : 'other');
+    setTimeout(() => { setTestResult('idle'); setTestWhy(null); }, testWhyMs(res));
   }
 
   // Show limited page (Appearance only) when not signed in
   if (!authLoading && !user) {
     const LOCKED = [
-      t('SETTINGS_SECTION_ACCOUNT'), t('SETTINGS_SECTION_WATCHLIST'), t('SETTINGS_SECTION_TRADING_PROFILE'),
-      t('SETTINGS_SECTION_ARENA_DEFAULTS'), t('SETTINGS_SECTION_NOTIFICATIONS'), t('SETTINGS_SECTION_DASHBOARD_SECTIONS'),
-      t('SETTINGS_SECTION_TELEGRAM'),
+      t('SETTINGS_SECTION_ACCOUNT'), t('SETTINGS_SECTION_WATCHLIST2'), t('SETTINGS_SECTION_TRADING_PROFILE2'),
+      t('SETTINGS_SECTION_ARENA_DEFAULTS2'), t('SETTINGS_SECTION_NOTIFICATIONS2'), t('SETTINGS_SECTION_DASHBOARD_SECTIONS2'),
+      t('SETTINGS_SECTION_TELEGRAM2'),
     ];
     return (
       <div className="st-page settings-term-wrap" data-testid="settings-page">
@@ -565,7 +575,7 @@ export default function SettingsPage() {
             window.location.assign('/login');
           }}
         >
-          {signingOut ? <span className="login-spinner" /> : t('SETTINGS_SIGN_OUT_BUTTON')}
+          {signingOut ? <span className="login-spinner" /> : t('SETTINGS_SIGN_OUT_BUTTON2')}
         </button>
       </Section>
 
@@ -578,8 +588,8 @@ export default function SettingsPage() {
             {subView.kind === 'cancelled' ? (
               <div className="st-field-value">
                 {subView.untilDate
-                  ? t('SETTINGS_SUB_CANCELLED_UNTIL', { date: new Date(subView.untilDate).toLocaleDateString() })
-                  : t('SETTINGS_SUB_CANCELLED_NO_DATE')}
+                  ? t('SETTINGS_SUB_CANCELLED_UNTIL2', { date: new Date(subView.untilDate).toLocaleDateString() })
+                  : t('SETTINGS_SUB_CANCELLED_NO_DATE2')}
               </div>
             ) : subView.kind === 'providerManaged' ? (
               /* A Whop subscriber: status, the real renewal date, and where to cancel. Before this they were shown "Managed by
@@ -599,7 +609,7 @@ export default function SettingsPage() {
                 <div className="st-desc" style={{ marginTop: 6 }}>{t('SETTINGS_SUB_CANCEL_KEEPS_ACCESS')}</div>
               </>
             ) : subView.kind === 'managed' ? (
-              <div className="st-field-value">{t('SETTINGS_SUB_MANAGED')}</div>
+              <div className="st-field-value">{t('SETTINGS_SUB_MANAGED2')}</div>
             ) : (
               <div className="st-field-value">{t('SETTINGS_SUB_ACTIVE')}</div>
             )}
@@ -608,25 +618,25 @@ export default function SettingsPage() {
       )}
 
       {/* ── 2. Watchlist ── */}
-      <Section title={t('SETTINGS_SECTION_WATCHLIST')}>
+      <Section title={t('SETTINGS_SECTION_WATCHLIST2')}>
         <div className="st-desc">{t('SETTINGS_WATCHLIST_DESC')}</div>
         <CoinMultiSelect
-          label={t('SETTINGS_SECTION_WATCHLIST')}
+          label={t('SETTINGS_SECTION_WATCHLIST2')}
           value={settings.watchlist ?? []}
           onChange={next => update({ watchlist: next })}
         />
       </Section>
 
       {/* ── 3. Trading Profile ── */}
-      <Section title={t('SETTINGS_SECTION_TRADING_PROFILE')}>
+      <Section title={t('SETTINGS_SECTION_TRADING_PROFILE2')}>
         <div className="st-row">
           <div className="st-field st-field-half">
-            <label className="st-field-label">{t('SETTINGS_FIELD_ACCOUNT_SIZE')}</label>
+            <label className="st-field-label">{t('SETTINGS_FIELD_ACCOUNT_SIZE2')}</label>
             <div className="st-input-wrap">
               <span className="st-affix">$</span>
               <input
                 className="st-input"
-                aria-label={t('SETTINGS_FIELD_ACCOUNT_SIZE')}
+                aria-label={t('SETTINGS_FIELD_ACCOUNT_SIZE2')}
                 type="number"
                 min="0"
                 placeholder="1000"
@@ -636,11 +646,11 @@ export default function SettingsPage() {
             </div>
           </div>
           <div className="st-field st-field-half">
-            <label className="st-field-label">{t('SETTINGS_FIELD_RISK_PER_TRADE')}</label>
+            <label className="st-field-label">{t('SETTINGS_FIELD_RISK_PER_TRADE2')}</label>
             <div className="st-input-wrap">
               <input
                 className="st-input"
-                aria-label={t('SETTINGS_FIELD_RISK_PER_TRADE')}
+                aria-label={t('SETTINGS_FIELD_RISK_PER_TRADE2')}
                 type="number"
                 min="0.1"
                 max="10"
@@ -680,12 +690,12 @@ export default function SettingsPage() {
       </Section>
 
       {/* ── 3. AI Arena Defaults ── */}
-      <Section title={t('SETTINGS_SECTION_ARENA_DEFAULTS')}>
+      <Section title={t('SETTINGS_SECTION_ARENA_DEFAULTS2')}>
         <div className="st-field">
-          <label className="st-field-label">{t('SETTINGS_FIELD_DEFAULT_COIN')}</label>
+          <label className="st-field-label">{t('SETTINGS_FIELD_DEFAULT_COIN2')}</label>
           <select
             className="st-input"
-            aria-label={t('SETTINGS_FIELD_DEFAULT_COIN')}
+            aria-label={t('SETTINGS_FIELD_DEFAULT_COIN2')}
             value={settings.default_coin}
             onChange={e => update({ default_coin: e.target.value as typeof settings.default_coin })}
           >
@@ -695,7 +705,7 @@ export default function SettingsPage() {
           </select>
         </div>
         <div className="st-field">
-          <label className="st-field-label">{t('SETTINGS_FIELD_DEFAULT_TF')}</label>
+          <label className="st-field-label">{t('SETTINGS_FIELD_DEFAULT_TF2')}</label>
           <div className="st-chip-row">
             {/* A Free account holding a saved Pro-only timeframe (a lapsed Pro) sees the nearest Free one selected, the one the Arena opens on,
                 never a disabled chip selected (PM 2026-11-18). */}
@@ -730,14 +740,14 @@ export default function SettingsPage() {
       </Section>
 
       {/* ── 4. Notification Thresholds ── */}
-      <Section title={t('SETTINGS_SECTION_NOTIFICATIONS')}>
+      <Section title={t('SETTINGS_SECTION_NOTIFICATIONS2')}>
         <div className="st-desc">{t('SETTINGS_NOTIF_DESC')}</div>
 
         {/* Push enable/disable toggle */}
         <div className="st-field" style={{ marginBottom: 4 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
             <div>
-              <div className="st-field-label" style={{ marginBottom: 2 }}>{t('SETTINGS_FIELD_PUSH_NOTIFICATIONS')}</div>
+              <div className="st-field-label" style={{ marginBottom: 2 }}>{t('SETTINGS_FIELD_PUSH_NOTIFICATIONS2')}</div>
               <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>
                 {pushError
                   ? <span role="alert" style={{ color: 'var(--red)' }}>{t('SETTINGS_PUSH_ENABLE_FAILED')}</span>
@@ -756,7 +766,7 @@ export default function SettingsPage() {
               className={`st-toggle${pushEnabled ? ' on' : ''}`}
               role="switch"
               aria-checked={pushEnabled}
-              aria-label={t('SETTINGS_FIELD_PUSH_NOTIFICATIONS')}
+              aria-label={t('SETTINGS_FIELD_PUSH_NOTIFICATIONS2')}
               /* Pro only: a Free account cannot turn it on (it can still turn an old one off). */
               disabled={pushWorking || (!pushEnabled && entitlementStatus === 'not_entitled')}
               onClick={handlePushToggle}
@@ -779,19 +789,24 @@ export default function SettingsPage() {
               fontSize: 'var(--fs-caption)', fontWeight: 600, cursor: 'pointer', transition: 'background-color 0.2s, border-color 0.2s, color 0.2s, opacity 0.2s, transform 0.2s',
             }}
           >
-            {testResult === 'sent' ? t('SETTINGS_TEST_PUSH_SENT') : testResult === 'error' ? t('SETTINGS_TEST_PUSH_FAILED') : t('SETTINGS_TEST_PUSH_BUTTON')}
+            {testResult === 'sent' ? t('SETTINGS_TEST_PUSH_SENT') : testResult === 'error' ? t('SETTINGS_TEST_PUSH_FAILED2') : t('SETTINGS_TEST_PUSH_BUTTON')}
           </button>
+        )}
+        {pushEnabled && testResult === 'error' && testWhy && (
+          <div role="status" style={{ marginTop: -8, marginBottom: 16, fontSize: 'var(--fs-caption)', color: 'var(--txt2)' }}>
+            {t(testWhy === 'rate' ? 'SETTINGS_TEST_PUSH_WHY_RATE' : testWhy === 'nosub' ? 'SETTINGS_TEST_PUSH_WHY_NOSUB' : testWhy === 'down' ? 'SETTINGS_TEST_PUSH_WHY_DOWN' : 'SETTINGS_TEST_PUSH_WHY_OTHER')}
+          </div>
         )}
 
         <div style={{ height: 1, background: 'var(--bdr)', margin: '4px 0 16px' }} />
 
         <div className="st-row">
           <div className="st-field st-field-half">
-            <label className="st-field-label">{t('SETTINGS_FIELD_FUNDING_TRIGGER')}</label>
+            <label className="st-field-label">{t('SETTINGS_FIELD_FUNDING_TRIGGER2')}</label>
             <div className="st-input-wrap">
               <input
                 className="st-input"
-                aria-label={t('SETTINGS_FIELD_FUNDING_TRIGGER')}
+                aria-label={t('SETTINGS_FIELD_FUNDING_TRIGGER2')}
                 type="number"
                 min={THRESHOLD_RANGES.fr_threshold.min}
                 max={THRESHOLD_RANGES.fr_threshold.max}
@@ -807,11 +822,11 @@ export default function SettingsPage() {
 
         <div className="st-row">
           <div className="st-field st-field-half">
-            <label className="st-field-label">{t('SETTINGS_FIELD_FEAR_BELOW')}</label>
+            <label className="st-field-label">{t('SETTINGS_FIELD_FEAR_BELOW2')}</label>
             <div className="st-input-wrap">
               <input
                 className="st-input"
-                aria-label={t('SETTINGS_FIELD_FEAR_BELOW')}
+                aria-label={t('SETTINGS_FIELD_FEAR_BELOW2')}
                 type="number"
                 min={THRESHOLD_RANGES.fng_fear.min}
                 max={THRESHOLD_RANGES.fng_fear.max}
@@ -822,11 +837,11 @@ export default function SettingsPage() {
             </div>
           </div>
           <div className="st-field st-field-half">
-            <label className="st-field-label">{t('SETTINGS_FIELD_GREED_ABOVE')}</label>
+            <label className="st-field-label">{t('SETTINGS_FIELD_GREED_ABOVE2')}</label>
             <div className="st-input-wrap">
               <input
                 className="st-input"
-                aria-label={t('SETTINGS_FIELD_GREED_ABOVE')}
+                aria-label={t('SETTINGS_FIELD_GREED_ABOVE2')}
                 type="number"
                 min={THRESHOLD_RANGES.fng_greed.min}
                 max={THRESHOLD_RANGES.fng_greed.max}
@@ -909,7 +924,7 @@ export default function SettingsPage() {
       </Section>
 
       {/* ── 7. Telegram Alerts ── */}
-      <Section title={t('SETTINGS_SECTION_TELEGRAM')}>
+      <Section title={t('SETTINGS_SECTION_TELEGRAM2')}>
         <div className="st-field">
           <div className="st-field-label">{t('SETTINGS_FIELD_STATUS')}</div>
           <div className="st-tg-status">
@@ -922,7 +937,7 @@ export default function SettingsPage() {
               : tgStatus === 'configured'
               ? t('SETTINGS_TG_CONFIGURED')
               : tgStatus === 'paused'
-              ? t('SETTINGS_TG_PAUSED_PRO')
+              ? t('SETTINGS_TG_PAUSED_PRO2')
               : tgStatus === 'error'
               ? <>
                   {t('SETTINGS_TG_STATUS_ERROR')}
@@ -942,7 +957,7 @@ export default function SettingsPage() {
             check failed that it needs setting up, which is the claim it couldn't make. */}
         {tgStatus !== 'error' && (
           <Link ref={tgLinkRef} href="/alerts" className="st-link-btn">
-            {tgStatus === 'configured' || tgStatus === 'paused' ? t('SETTINGS_TG_MANAGE_LINK') : t('SETTINGS_TG_SETUP_LINK')}
+            {tgStatus === 'configured' || tgStatus === 'paused' ? t('SETTINGS_TG_MANAGE_LINK2') : t('SETTINGS_TG_SETUP_LINK2')}
           </Link>
         )}
       </Section>

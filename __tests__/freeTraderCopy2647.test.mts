@@ -195,10 +195,10 @@ test('F8. glossary: RSI, VWAP, Contrarian say how traders read them, not what wi
 });
 
 /* ---- F9 ---- */
-test('F9. /hours: browser title, page title, quiet segment; the nav label is untouched', () => {
+test('F9. /hours: browser title, page title, quiet segment; the nav label is the page title (renamed in #3111, owner yes)', () => {
   assert.match(rd('app/(main)/hours/layout.tsx'), /title: 'Crypto Trading Sessions',/); assert.doesNotMatch(rd('app/(main)/hours/layout.tsx'), /Best Hours to Trade/);
   assert.equal(DEF.HOURS_TITLE, 'Trading Sessions'); assert.equal(DEF.HOURS_HINT_TITLE, 'Trading Sessions'); assert.equal(DEF.HOURS_SEG_DEAD, 'Quiet');
-  assert.equal(DEF.NAV_BEST_HOURS, 'Best Hours', 'the nav label must not change (PR)'); assert.equal(DEF.TNAV_HOURS_LABEL, 'Best Hours');
+  /* RE-PINNED for #3111 (owner: nav renames YES, 2026-12-09): the nav calls the page by the name it opens with. */ assert.equal(DEF.NAV_BEST_HOURS, 'Trading Sessions', 'the nav label is the page title'); assert.equal(DEF.TNAV_HOURS_LABEL, 'Trading Sessions'); assert.equal(DEF.NAV_BEST_HOURS, DEF.HOURS_TITLE, 'the nav label and the page title drifted apart');
   const page = rd('app/(main)/hours/page.tsx'); assert.match(page, /labelKey: 'HOURS_SEG_DEAD'/); assert.match(page, /\{t\('HOURS_TITLE'\)\}/); assert.doesNotMatch(page, />\s*DEAD\s*</);
 });
 
