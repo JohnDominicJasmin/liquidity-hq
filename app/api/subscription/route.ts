@@ -4,6 +4,7 @@ import { T } from '@/lib/tables';
 import { planKindOfRow } from '@/lib/paidPeriod';
 import { membershipStateForAccount } from '@/lib/whopGrant';
 import { canCancelHere, whopTestMode } from '@/lib/whopCancel';
+import { paymentFailureOpen } from '@/lib/paymentFailed';
 import { getUserCompat } from '@/lib/authUser';
 import { bearerToken } from '@/lib/bearerToken';
 
@@ -50,6 +51,7 @@ export async function GET(req: NextRequest) {
        account; set below. Otherwise the panel keeps the link to Whop. `canResume` is the undo of a pending cancellation. */
     let canCancel = false;
     let canResume = false;
+    let plan: string | null = null;
 
     /* #1630 Step 1: which processor the row is on, and whether it is set to stop renewing.
      *
@@ -59,6 +61,7 @@ export async function GET(req: NextRequest) {
     const provider = (data?.billing_provider as string) ?? null;
     let cancelAtPeriodEnd = false;
     let canceledAt: string | null = null;
+    let paymentFailed = false;
     if (role === 'pro' && provider === 'whop') {
       /* FAILS TO "NOT CANCELLED", NEVER TO A FAILED PANEL. This is a second table, so it is a second thing that can be down - and the
        * subscription panel must not disappear because the cancel STATE could not be read. The reader already turns a returned error
@@ -69,15 +72,17 @@ export async function GET(req: NextRequest) {
         const state = await membershipStateForAccount(db, userId);
         cancelAtPeriodEnd = state?.cancelAtPeriodEnd === true;
         canceledAt = state?.canceledAt ?? null;
+        plan = state?.plan ?? null;
         const linked = state !== null && canCancelHere();
         canCancel = linked && !cancelAtPeriodEnd;
         canResume = linked && cancelAtPeriodEnd;
+        paymentFailed = !cancelAtPeriodEnd && paymentFailureOpen(state?.paymentFailedAt, currentPeriodEnd);
       } catch (e) {
         console.error('[subscription] cancel state:', e instanceof Error ? e.message : String(e));
       }
     }
 
-    return NextResponse.json({ role, lsStatus, currentPeriodEnd, hasSubscription, canCancel, canResume, provider, cancelAtPeriodEnd, canceledAt, testMode: whopTestMode() });
+    return NextResponse.json({ role, lsStatus, currentPeriodEnd, hasSubscription, canCancel, canResume, provider, cancelAtPeriodEnd, canceledAt, plan, testMode: whopTestMode(), paymentFailed });
   } catch (e) {
     console.error('[subscription] GET exception:', e instanceof Error ? e.message : String(e));
     return NextResponse.json({ error: 'Failed to load' }, { status: 503 });

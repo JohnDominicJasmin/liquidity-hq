@@ -25,6 +25,8 @@ import { updatePassword } from '@/lib/authSession';
 import { subscriptionPanelView, type SubPanelView } from '@/lib/subscriptionPanel';
 import { WHOP_MANAGE_URL } from '@/lib/checkout';
 import SubscriptionCancel from '@/components/SubscriptionCancel';
+import DeleteAccount from '@/components/DeleteAccount';
+import EmailPreferences from '@/components/EmailPreferences';
 import PasswordField from '@/components/PasswordField';
 import { passwordMeetsPolicy } from '@/lib/passwordPolicy';
 import { Lock } from '@/components/icons';
@@ -223,7 +225,7 @@ export default function SettingsPage() {
 
   // ── Subscription / cancel-a-plan (#1396) ──
   // `provider` and `cancelAtPeriodEnd` are #1630 Step 1: which processor the row is on, and whether it is set to stop renewing.
-  type SubState = { role: string; lsStatus: string | null; currentPeriodEnd: string | null; hasSubscription: boolean; canCancel: boolean; provider?: string | null; cancelAtPeriodEnd?: boolean; canResume?: boolean; testMode?: boolean };
+  type SubState = { role: string; lsStatus: string | null; currentPeriodEnd: string | null; hasSubscription: boolean; canCancel: boolean; provider?: string | null; cancelAtPeriodEnd?: boolean; canResume?: boolean; testMode?: boolean; plan?: string | null };
   const [sub, setSub] = useState<SubState | null>(null);
 
   useEffect(() => {
@@ -544,6 +546,8 @@ export default function SettingsPage() {
           {pwSaved && <div className="login-success-desc">{t('SETTINGS_PASSWORD_SAVED')}</div>}
         </div>
 
+        <EmailPreferences />
+
         <button
           className="st-signout-btn"
           disabled={signingOut}
@@ -569,6 +573,7 @@ export default function SettingsPage() {
         >
           {signingOut ? <span className="login-spinner" /> : t('SETTINGS_SIGN_OUT_BUTTON')}
         </button>
+        <DeleteAccount paying={sub?.role === 'pro' && sub?.provider === 'whop'} />
       </Section>
 
       {/* ── Subscription (#1396). Shown only to users who have a plan to see; free/trial users get nothing here. A Whop subscriber
@@ -582,6 +587,7 @@ export default function SettingsPage() {
                 cancelled={subView.kind === 'cancelled'}
                 untilDate={subView.untilDate}
                 testMode={sub.testMode === true}
+                plan={sub.plan ?? null}
                 onChanged={(off) => setSub((s) => (s ? { ...s, cancelAtPeriodEnd: off, canCancel: !off, canResume: off } : s))}
               />
             ) : subView.kind === 'cancelled' ? (

@@ -3,6 +3,8 @@ import type { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
 import { decideWhopEvent, decideWhopMembership, extendedPeriodEnd, readWhopMembership, readWhopPayment, whopCompanyMatches } from '@/lib/whopEntitlement';
 import { payerOwnsAccount } from '@/lib/payerOwnsAccount';
+import { paymentFailureOpen } from '@/lib/paymentFailed';
+import { setWhopCancelAtPeriodEnd } from '@/lib/whopCancel';
 import { apiError } from '@/lib/apiError';
 import { extendSubscription } from '@/lib/extendSubscription';
 
@@ -75,7 +77,7 @@ export function membershipHash(membershipId: string): string {
   return crypto.createHash('sha256').update(`whop-membership:${membershipId}`).digest('hex');
 }
 
-export interface MembershipLinkBody { account_id: string; plan?: string | null; cancel_at_period_end?: boolean; canceled_at?: string | null; /** when the recorded cancel state was true: the event's own time (hunt P1) */ state_at?: string | null }
+export interface MembershipLinkBody { account_id: string; plan?: string | null; cancel_at_period_end?: boolean; canceled_at?: string | null; payment_failed_at?: string | null; /** when the recorded cancel state was true: the event's own time (hunt P1) */ state_at?: string | null }
 
 /** Links a membership to the account it granted Pro to. Best effort: a failure here costs the cancel STATE, never the grant, so it is
  *  swallowed by the caller. A second payment on the same membership (a renewal) is a harmless duplicate key. */
@@ -161,7 +163,7 @@ export async function applyWhopMembershipEvent(
  *  `received_at` is written at GRANT time, so the newest link row is the membership that paid most recently - the best available
  *  signal for "the live one", since no membership carries its own period here. `payload_hash` breaks a tie deterministically, the
  *  same pair applyWhopDelivery uses to pick the earliest delivery for a payment. */
-export async function membershipStateForAccount(sb: Admin, accountId: string): Promise<{ cancelAtPeriodEnd: boolean; canceledAt: string | null } | null> {
+export async function membershipStateForAccount(sb: Admin, accountId: string): Promise<{ cancelAtPeriodEnd: boolean; canceledAt: string | null; plan: string | null; paymentFailedAt?: string } | null> {
   const { data, error } = await sb
     .from(T.whop_webhook_events)
     .select('body')
@@ -173,11 +175,49 @@ export async function membershipStateForAccount(sb: Admin, accountId: string): P
     .maybeSingle();
   if (error || !data || typeof data.body !== 'object' || data.body === null) return null;
   const b = data.body as MembershipLinkBody;
-  return { cancelAtPeriodEnd: b.cancel_at_period_end === true, canceledAt: typeof b.canceled_at === 'string' ? b.canceled_at : null };
+  return {
+    cancelAtPeriodEnd: b.cancel_at_period_end === true,
+    canceledAt: typeof b.canceled_at === 'string' ? b.canceled_at : null,
+    plan: typeof b.plan === 'string' ? b.plan : null,
+    ...(typeof b.payment_failed_at === 'string' ? { paymentFailedAt: b.payment_failed_at } : {}),
+  };
+}
+
+/** A `payment.failed` notice, recorded on the membership's own link row. Changes NO access: no role, no period end.
+ *
+ *  Only a membership that has granted Pro here has a row, so a first purchase that fails records nothing. `tell` is true once per
+ *  paid period: the account is told the first time, not on each of Whop's retries. */
+export async function noteWhopFailedPayment(
+  sb: Admin,
+  i: { event: Record<string, unknown> },
+  env: Record<string, string | undefined> = process.env,
+  now: Date = new Date(),
+): Promise<{ kind: 'recorded'; accountId: string; tell: boolean } | { kind: 'ignored'; reason: string } | { kind: 'error'; err: unknown }> {
+  const payment = readWhopPayment(i.event);
+  if (!payment || payment.kind !== 'payment_failed' || !payment.membershipId) return { kind: 'ignored', reason: 'no_membership' };
+  if (!whopCompanyMatches(payment, env.WHOP_COMPANY_ID)) return { kind: 'ignored', reason: 'company_does_not_match' };
+
+  const key = membershipHash(payment.membershipId);
+  const { data: link, error } = await sb.from(T.whop_webhook_events).select('body').eq('payload_hash', key).maybeSingle();
+  if (error) return { kind: 'error', err: error };
+  if (!link || typeof link.body !== 'object' || link.body === null) return { kind: 'ignored', reason: 'membership_not_linked_to_an_account' };
+  const body = link.body as MembershipLinkBody;
+
+  const { data: row, error: rowErr } = await sb.from(T.user_subscriptions).select('current_period_end').eq('user_id', body.account_id).maybeSingle();
+  if (rowErr) return { kind: 'error', err: rowErr };
+  const periodEnd = (row?.current_period_end as string | null) ?? null;
+  // A notice that arrives while the account is already paid well ahead is old news.
+  if (!paymentFailureOpen(now.toISOString(), periodEnd)) return { kind: 'ignored', reason: 'paid_ahead' };
+
+  const tell = !paymentFailureOpen(body.payment_failed_at, periodEnd);
+  const { error: writeErr } = await sb.from(T.whop_webhook_events)
+    .update({ body: { ...body, payment_failed_at: now.toISOString() } }).eq('payload_hash', key);
+  if (writeErr) return { kind: 'error', err: writeErr };
+  return { kind: 'recorded', accountId: body.account_id, tell };
 }
 
 /** Every membership linked to an account, newest first (the same order as above). Null = the read failed. */
-export async function membershipsForAccount(sb: Admin, accountId: string): Promise<{ membershipId: string; cancelAtPeriodEnd: boolean }[] | null> {
+export async function membershipsForAccount(sb: Admin, accountId: string): Promise<{ membershipId: string; cancelAtPeriodEnd: boolean; plan: string | null }[] | null> {
   const { data, error } = await sb
     .from(T.whop_webhook_events)
     .select('resource_id, body')
@@ -189,7 +229,27 @@ export async function membershipsForAccount(sb: Admin, accountId: string): Promi
   if (error || !data) return null;
   return data
     .filter((r) => typeof r.resource_id === 'string' && r.resource_id)
-    .map((r) => ({ membershipId: r.resource_id as string, cancelAtPeriodEnd: (r.body as MembershipLinkBody | null)?.cancel_at_period_end === true }));
+    .map((r) => ({
+      membershipId: r.resource_id as string,
+      cancelAtPeriodEnd: (r.body as MembershipLinkBody | null)?.cancel_at_period_end === true,
+      plan: typeof (r.body as MembershipLinkBody | null)?.plan === 'string' ? ((r.body as MembershipLinkBody).plan as string) : null,
+    }));
+}
+
+/** SWITCH TO YEARLY (142ag): a yearly payment has just been granted, so any monthly (or two-weekly) subscription the account still has open is stopped at the
+ *  end of its paid period - the app does it, the customer does not. The year itself already starts when the paid time ends (the grant counts from the later of
+ *  now and the stored end). A subscription Whop says is over is fine; one that cannot be stopped is REPORTED, because the customer would be billed twice. */
+export async function stopSupersededMemberships(sb: Admin, accountId: string, env: Record<string, string | undefined> = process.env): Promise<void> {
+  const all = await membershipsForAccount(sb, accountId);
+  if (!all) { apiError('whop/grant', new Error(`YEARLY GRANTED BUT THE MEMBERSHIP LIST COULD NOT BE READ for account ${accountId}: the old plan may still renew`)); return; }
+  // The newest link is the yearly payment's own membership; only the older, still-renewing monthly or two-weekly ones are stopped.
+  const old = all.slice(1).filter((m) => !m.cancelAtPeriodEnd && (m.plan === 'monthly' || m.plan === 'fortnightly'));
+  for (const m of old) {
+    const r = await setWhopCancelAtPeriodEnd(m.membershipId, true, env);
+    if (r.ok) { await recordCancelState(sb, m.membershipId, true); continue; }
+    if (r.ended) continue;
+    apiError('whop/grant', new Error(`YEARLY GRANTED BUT THE OLD PLAN WAS NOT STOPPED for account ${accountId}, membership ${m.membershipId} (status ${r.status ?? 'none'}): it may bill again, cancel it by hand`));
+  }
 }
 
 /** Writes the cancel state onto a membership's link row after Whop has accepted the change; its own notice writes the same fields. */
@@ -227,7 +287,7 @@ export function pendingClaimHash(paymentId: string): string {
 
 /** Leaves a pending claim for a paid payment that could not be given to an account yet. Best effort: the delivery itself is already
  *  recorded, so a failure here is reported and swallowed, never turned into a failed webhook. */
-export async function recordPendingClaim(sb: Admin, i: { paymentId: string; deliveryHash: string; payerEmail: string; reason: string }): Promise<{ ok: boolean; error?: unknown }> {
+export async function recordPendingClaim(sb: Admin, i: { paymentId: string; deliveryHash: string; payerEmail: string; reason: string }): Promise<{ ok: boolean; error?: unknown; /** true only when THIS call made the claim (not a repeat of one already on record) */ created?: boolean }> {
   const { error } = await sb.from(T.whop_webhook_events).insert({
     payload_hash: pendingClaimHash(i.paymentId),
     webhook_id: null,
@@ -236,7 +296,7 @@ export async function recordPendingClaim(sb: Admin, i: { paymentId: string; deli
     body: { delivery_hash: i.deliveryHash, payer_email: i.payerEmail.trim().toLowerCase(), reason: i.reason },
   });
   if (error && error.code !== '23505') return { ok: false, error };
-  return { ok: true };
+  return { ok: true, created: !error };
 }
 
 /** THE CLOCK A DELAYED GRANT COUNTS FROM: when the payment was RECEIVED, not when it was finally applied. A claim at sign-up or the hourly retry used to count the period from "now", so a buyer who paid
@@ -363,7 +423,7 @@ export async function grantOnce(sb: Admin, paymentId: string, accountId: string,
 export type ApplyOutcome =
   | { kind: 'granted'; plan: string; periodEnd: Date }
   | { kind: 'ignored'; reason: string }
-  | { kind: 'review'; reason: string; paymentId: string | null; claimError?: unknown }
+  | { kind: 'review'; reason: string; paymentId: string | null; claimError?: unknown; /** The payer is to be told once that Pro is waiting (set only when this delivery made the pending claim). */ tellPayer?: { email: string; why: 'no_account' | 'unconfirmed' } }
   | { kind: 'error'; what: string; err: unknown };
 
 /** Everything after a delivery is RECORDED, in one place for the webhook and the hourly retry, so the two can never apply different rules.
@@ -409,7 +469,7 @@ export async function applyWhopDelivery(
   if (typeof accountId !== 'string' || !accountId) {
     // Paid, for one of our plans, and nobody to give it to YET: leave a pending claim (claimed at sign-up / sign-in by the same rules).
     const r = await recordPendingClaim(sb, { paymentId, deliveryHash: i.payloadHash, payerEmail: decision.payerEmail, reason: 'no_account_for_payer_email' });
-    return { kind: 'review', reason: 'no_account_for_payer_email', paymentId, claimError: r.ok ? undefined : r.error };
+    return { kind: 'review', reason: 'no_account_for_payer_email', paymentId, claimError: r.ok ? undefined : r.error, ...(r.created ? { tellPayer: { email: decision.payerEmail, why: 'no_account' as const } } : {}) };
   }
 
   const { data: acct, error: acctErr } = await sb.auth.admin.getUserById(accountId);
@@ -419,11 +479,14 @@ export async function applyWhopDelivery(
   // Only a confirmed address can receive a payment's Pro (an unconfirmed sign-up could be someone squatting the address).
   if (!acct.user.email_confirmed_at) {
     const r = await recordPendingClaim(sb, { paymentId, deliveryHash: i.payloadHash, payerEmail: decision.payerEmail, reason: 'account_email_not_confirmed' });
-    return { kind: 'review', reason: 'account_email_not_confirmed', paymentId, claimError: r.ok ? undefined : r.error };
+    return { kind: 'review', reason: 'account_email_not_confirmed', paymentId, claimError: r.ok ? undefined : r.error, ...(r.created ? { tellPayer: { email: decision.payerEmail, why: 'unconfirmed' as const } } : {}) };
   }
 
   const res = await grantOnce(sb, paymentId, accountId, decision, receivedAt === undefined ? now : paidAt(receivedAt, now, decision.add));
-  if (res.kind === 'granted') return { kind: 'granted', plan: res.plan, periodEnd: res.periodEnd };
+  if (res.kind === 'granted') {
+    if (res.plan === 'annual') await stopSupersededMemberships(sb, accountId, env).catch((e) => apiError('whop/grant', e));
+    return { kind: 'granted', plan: res.plan, periodEnd: res.periodEnd };
+  }
   if (res.kind === 'already_applied') return { kind: 'ignored', reason: 'payment_already_applied' };
   if (res.kind === 'review') return { kind: 'review', reason: res.reason, paymentId };
   return { kind: 'error', what: res.what, err: res.err };
