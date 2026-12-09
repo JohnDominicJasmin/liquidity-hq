@@ -3997,6 +3997,7 @@
   "PWA_INSTALL_DESC": "Install LiquidityHQ for instant access",
   "PWA_INSTALL_BUTTON": "Install",
   "PWA_INSTALL_DISMISS": "Dismiss",
+  "PWA_INSTALL_APPLE_HELP": "Tap Share, then Add to Home Screen.",
   "SETUP_CL_TELEGRAM": "Connect Telegram alerts",
   "SETUP_CL_PRICE_ALERT": "Set a price alert",
   "SETUP_CL_AI": "Get an AI market analysis",

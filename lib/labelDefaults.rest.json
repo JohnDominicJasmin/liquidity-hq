@@ -3137,5 +3137,6 @@
   "PERP_SPOT_ABSORB_SPOT": "Spot buying absorbing futures selling - {sp}% taker-buy on spot against {pp}% on perps. Someone is taking the other side of the forced sales.",
   "PERP_SPOT_ABSORB_PERP": "Futures buyers leading spot - {pp}% taker-buy on perps against {sp}% on spot.",
   "PERP_SPOT_ABSORB_NORMAL": "Spot and perps moving together - {sp}% taker-buy on spot, {pp}% on perps.",
+  "PWA_INSTALL_APPLE_HELP": "Tap Share, then Add to Home Screen.",
   "UPGRADE_LINK_SECURITY_DATA": "Security & data"
 }
