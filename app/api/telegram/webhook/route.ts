@@ -185,7 +185,8 @@ async function handleMessage(token: string, message: NonNullable<TgUpdate['messa
 async function chatControl(cmd: 'status' | 'pause' | 'resume', chatId: string): Promise<string> {
   const admin = getSupabaseAdmin();
   if (cmd === 'pause' || cmd === 'resume') {
-    const patch = cmd === 'pause' ? { alert_paused: true } : { alert_paused: false, alert_snooze_until: null };
+    // /resume turns everything back on, the 1 h / 4 h mutes from an alert's buttons included: it was the one thing nothing could undo (142bk).
+    const patch = cmd === 'pause' ? { alert_paused: true } : { alert_paused: false, alert_snooze_until: null, alert_type_mutes: null };
     const { data, error } = await admin.from(T.user_settings)
       .update({ ...patch, updated_at: new Date().toISOString() })
       .eq('telegram_chat_id', chatId)

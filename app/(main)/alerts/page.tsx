@@ -397,6 +397,26 @@ export default function AlertsPage() {
     }
   };
 
+  /* 142bk: ends a mute set from a Telegram alert's buttons before its time. */
+  const clearTypeMute = async (key: string) => {
+    const until = typeMutes[key];
+    setTypeMutes(prev => { const n = { ...prev }; delete n[key]; return n; });
+    setMuteErr('');
+    try {
+      const token = await getAuthToken();
+      const res = await fetch('/api/alert-prefs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify({ key, clearTypeMute: true }),
+      });
+      const d = await res.json();
+      if (!d.ok) { console.warn(`[mute] ${res.status} ${d.error ?? ''}`); throw new Error(String(res.status)); }
+    } catch (e) {
+      setTypeMutes(prev => ({ ...prev, [key]: until }));
+      setMuteErr(e instanceof Error && e.message === '401' ? t('ALERTS_ERR_SIGN_IN') : t('ALERTS_SAVE_FAILED'));
+    }
+  };
+
   const toggleCoin = (c: string) => {
     const key = `coin:${c}`;
     const isOff = muted.has(key);
@@ -1241,6 +1261,11 @@ export default function AlertsPage() {
                     {!isMuted && typeMutes[c.key] && (
                       <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', marginTop: 2 }}>
                         {t('ALERTS_TYPE_MUTED_UNTIL', { time: new Date(typeMutes[c.key]).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) })}
+                        {' '}
+                        <button type="button" data-testid={`type-unmute-${c.key}`} onClick={() => clearTypeMute(c.key)} aria-label={`${t('ALERTS_UNMUTE_VERB')} ${c.title}`}
+                          style={{ background: 'none', border: 'none', padding: '4px 0', minHeight: 24, cursor: 'pointer', color: 'var(--accent)', textDecoration: 'underline', font: 'inherit' }}>
+                          {t('ALERTS_UNMUTE_VERB')}
+                        </button>
                       </div>
                     )}
                     {c.optIn && !isMuted && <DailySummaryHourPicker />}
