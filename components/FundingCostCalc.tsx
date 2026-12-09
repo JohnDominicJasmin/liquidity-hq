@@ -144,7 +144,7 @@ export default function FundingCostCalc({ coin = '' }: { coin?: CoinId | '' }) {
           )}
         </>
       ) : (
-        <EmptyState dashed title={t('CALC_FUNDING_EMPTY_TITLE')} />
+        <EmptyState dashed title={t(posSize && fundingRate && hours ? 'CALC_CHECK_VALUES' : 'CALC_FUNDING_EMPTY_TITLE')} />
       )}
     </div>
   );

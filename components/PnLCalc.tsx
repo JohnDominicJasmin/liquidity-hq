@@ -168,7 +168,7 @@ export default function PnLCalc({ coin }: { coin: CoinId | '' }) {
           </div>
         </>
       ) : (
-        <EmptyState dashed title={t('CALC_PNL_EMPTY_TITLE')} />
+        <EmptyState dashed title={t(entry && exit && margin && leverage ? 'CALC_CHECK_VALUES' : 'CALC_PNL_EMPTY_TITLE')} />
       )}
     </div>
   );
