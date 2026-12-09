@@ -136,7 +136,7 @@ export default function MarketRead() {
       {c && (
         <div suppressHydrationWarning className={`mr-flag mr-flag-${c.dir}`}>
           <span className="mr-flag-tag">{c.dir === 'bull' ? t('MARKET_READ_FLAG_BULLISH') : t('MARKET_READ_FLAG_CAUTION')}</span>
-          <span className="mr-flag-body"><b>{trText(t, c.label)}</b> · {c.count}/3 · {trText(t, c.desc)}</span>
+          <span className="mr-flag-body"><b>{trText(t, c.label)}</b>, {c.count}/3, {trText(t, c.desc)}</span>
         </div>
       )}
 
@@ -151,7 +151,6 @@ export default function MarketRead() {
               already says open or closed. Missed by the first sweep because
               the literal carries a LEADING SPACE - ' ▼' - and the search
               string was an exact quote rather than the pattern. */}
-          <span aria-hidden="true">{showOverride ? ' ▲' : ' ▼'}</span>
         </button>
         {showOverride && (
           <div className="mr-override-opts">
