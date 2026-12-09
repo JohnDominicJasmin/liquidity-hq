@@ -486,11 +486,14 @@ export default function GrokChat() {
           setLoading(false);
           return;
         }
+        if (j?.usage && usage) setUsage({ ...usage, ...j.usage });   // a refused-and-handed-back answer carries the corrected counts
         /* The server's own sentence, or the translated fallback: never a bare status code like "502 - ..." (owner sweep 2026-11-18). */
         throw new LocalizedError(apiErrorText(t, res.status, j?.code, j?.error, 'CHAT_UNKNOWN_ERROR'));
       }
       if (j._usage && usage) setUsage({ ...usage, ...j._usage });
-      const reply: string = typeof j.text === 'string' && j.text ? j.text : '(no response)';
+      /* The server answers an empty or cut-off reply with an error (and hands the use back), so a 200 without text is not shown as an answer. */
+      if (typeof j.text !== 'string' || !j.text) throw new LocalizedError(t('API_ERR_EMPTY_ANSWER'));
+      const reply: string = j.text;
       const replyTs = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       /* Follow-up chips come with the answer (no second call, #1631 E), and as before only on a substantial answer, not a one-liner. */
       const followUps: string[] = reply.length > 150 && Array.isArray(j.followUps)
