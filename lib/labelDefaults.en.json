@@ -3831,6 +3831,7 @@
   "TRIAL_ENDED_NOTICE": "Pro trial ended. You're on Free.",
   "TRIAL_ENDED_UPGRADE": "Upgrade",
 
+
   "AI_CAP_PRO_DAILY": "You've reached today's AI limit. It resets at midnight UTC.",
   "AI_CAP_PRO_DAILY2": "You've reached today's AI limit. It resets at {time}.",
   "AI_CAP_PRO_MONTHLY": "You've reached this month's AI limit. It resets on the 1st.",
