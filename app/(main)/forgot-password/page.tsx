@@ -15,6 +15,8 @@ export default function ForgotPasswordPage() {
   const [loading, setLoading]     = useState(false);
   const [error, setError]         = useState('');
   const [sent, setSent]           = useState(false);
+  /* 142ga: the reset screen can send the link again, once per send, like the magic-link screen (#3069). */
+  const [resend, setResend]       = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle');
   const [captchaToken, setCaptchaToken] = useState('');
   const [captchaErr, setCaptchaErr] = useState(false);
   const turnstileRef = useRef<TurnstileInstance>(null);
@@ -43,7 +45,22 @@ export default function ForgotPasswordPage() {
     // doesn't leak that, and neither should this page (don't let the UI
     // become an account-enumeration oracle).
     if (error) setError(friendlyAuthError(error.message, t));
-    else setSent(true);
+    else { setResend('idle'); setSent(true); }
+  };
+
+  /* The same call as the first send, from the screen that says it was sent. A fresh security check is needed each time, so that screen carries its own. */
+  const resendLink = async () => {
+    const trimmed = email.trim();
+    const sb = getSupabase();
+    if (!trimmed || !sb || (TURNSTILE_SITE_KEY && !captchaToken)) { setResend('failed'); return; }
+    setResend('sending');
+    const { error } = await sb.auth.resetPasswordForEmail(trimmed, {
+      redirectTo: `${window.location.origin}/reset-password`,
+      ...(captchaToken ? { captchaToken } : {}),
+    });
+    turnstileRef.current?.reset();
+    setCaptchaToken('');
+    setResend(error ? 'failed' : 'sent');
   };
 
   return (
@@ -61,6 +78,32 @@ export default function ForgotPasswordPage() {
               {t('FORGOT_PASSWORD_SENT_DESC_PRE')} <strong>{email}</strong>,<br />
               {t('FORGOT_PASSWORD_SENT_DESC_POST')}
             </div>
+            <div className="login-success-desc" data-testid="login-check-spam">{t('LOGIN_CHECK_SPAM')}</div>
+            {TURNSTILE_SITE_KEY && resend !== 'sent' && <CaptchaStuckHint waiting={!captchaToken} widgetId="cf-turnstile-forgot-resend" errored={captchaErr} onRetry={() => { setCaptchaErr(false); setCaptchaToken(''); setCaptchaTry(n => n + 1); }} />}
+            {TURNSTILE_SITE_KEY && resend !== 'sent' && (
+              <Turnstile
+                key={captchaTry}
+                id="cf-turnstile-forgot-resend"
+                ref={turnstileRef}
+                siteKey={TURNSTILE_SITE_KEY}
+                onSuccess={t => { setCaptchaErr(false); setCaptchaToken(t); }}
+                onExpire={() => setCaptchaToken('')}
+                onError={() => { setCaptchaToken(''); setCaptchaErr(true); }}
+                className="login-turnstile"
+              />
+            )}
+            <button
+              type="button"
+              className="login-back-btn"
+              data-testid="forgot-resend-link"
+              disabled={resend === 'sending' || resend === 'sent' || (!!TURNSTILE_SITE_KEY && !captchaToken)}
+              onClick={resendLink}
+            >
+              {resend === 'sent' ? t('LOGIN_RESEND_LINK_SENT') : resend === 'failed' ? t('LOGIN_RESEND_CONFIRM_FAILED') : t('LOGIN_RESEND_LINK_BUTTON')}
+            </button>
+            <button type="button" className="login-back-btn" onClick={() => { setSent(false); setEmail(''); setResend('idle'); }}>
+              {t('LOGIN_USE_DIFFERENT_EMAIL_BUTTON')}
+            </button>
             <Link href="/login" className="login-back-btn">{t('FORGOT_PASSWORD_BACK_TO_LOGIN')}</Link>
           </div>
         ) : (
