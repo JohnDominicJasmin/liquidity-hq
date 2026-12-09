@@ -2974,10 +2974,11 @@
   "ACCOUNT_DELETE_DONE": "Your account is deleted.",
   "ACCOUNT_DELETE_ERROR": "We couldn't delete your account right now. Try again.",
   "ACCOUNT_DELETE_CANCEL_ERROR": "Your paid plan couldn't be stopped automatically, so your account was not deleted. We've been told and will sort it out.",
+
   "SWITCH_YEARLY_BUTTON": "Switch to yearly",
   "SWITCH_YEARLY_TITLE": "Switch to yearly?",
-  "SWITCH_YEARLY_BODY": "Your monthly plan stops renewing. Your year starts on {date}, when your paid month ends.",
-  "SWITCH_YEARLY_BODY_NO_DATE": "Your monthly plan stops renewing. Your year starts when your paid month ends.",
+  "SWITCH_YEARLY_BODY": "Your monthly plan stops renewing. Your yearly plan starts on {date}, when this month ends.",
+  "SWITCH_YEARLY_BODY_NO_DATE": "Your monthly plan stops renewing. Your yearly plan starts when this month ends.",
   "SWITCH_YEARLY_CONTINUE": "Continue to payment",
   "SWITCH_YEARLY_KEEP": "Keep monthly",
   "SWITCH_YEARLY_PAID": "Payment received. Your yearly plan is being set up.",
