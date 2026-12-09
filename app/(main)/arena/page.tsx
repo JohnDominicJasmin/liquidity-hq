@@ -1841,6 +1841,7 @@ function ArenaContent() {
       }
     }
 
+    console.info(`[arena] read: started (${mode})`);
     setReadMode(mode);
     setReadLoading(true); setReadError(''); setReadProLocked(false); setReadCanRetry(false);
 
@@ -1895,6 +1896,7 @@ function ArenaContent() {
         detectedPatterns: detectedPatterns || undefined,
       };
 
+      console.info(`[arena] read: chart candles in (${candles.length})`);
       // Step 1.5 - fetch daily RSI (parallel, silent fail)
       let rsiDailyStr = '-';
       try {
@@ -1923,6 +1925,7 @@ function ArenaContent() {
         }
       } catch { /* silent */ }
 
+      console.info('[arena] read: daily RSI step done');
       // Step 2 - gather 34 market signals
       setReadStep(t('ARENA_STEP_READING_MARKET'));
       const ctx = { ...gatherContext(emaLoading), rsiDaily: rsiDailyStr, structureBreak };
