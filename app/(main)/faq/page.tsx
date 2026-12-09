@@ -10,7 +10,7 @@ const CATEGORIES: FaqCategory[] = [
   {
     titleKey: 'FAQ_CAT_ACCOUNT_BILLING',
     items: [
-      { id: 'free-vs-pro', qKey: 'FAQ_Q_FREE_VS_PRO_Q', aKey: 'FAQ_Q_FREE_VS_PRO_A' },
+      { id: 'free-vs-pro', qKey: 'FAQ_Q_FREE_VS_PRO_Q', aKey: 'FAQ_Q_FREE_VS_PRO_A2' },
       { id: 'pro-price',   qKey: 'FAQ_Q_PRO_PRICE_Q',   aKey: 'FAQ_Q_PRO_PRICE_A' },
       { id: 'free-trial',  qKey: 'FAQ_Q_FREE_TRIAL_Q',  aKey: 'FAQ_Q_FREE_TRIAL_A' },
       { id: 'cancel-plan', qKey: 'FAQ_Q_CANCEL_PLAN_Q', aKey: 'FAQ_Q_CANCEL_PLAN_A' },
@@ -53,12 +53,6 @@ export default function FaqPage() {
     <div className="faq-term-wrap" style={{ maxWidth: 860, margin: '0 auto', padding: '48px 24px 80px' }}>
 
       <div style={{ marginBottom: 40 }}>
-        <div style={{
-          fontSize: 'var(--fs-micro)', fontWeight: 700,
-          color: 'var(--txt3)', marginBottom: 14,
-        }}>
-          {t('FAQ_EYEBROW')}
-        </div>
         <h1 style={{ fontSize: '2.625rem', fontWeight: 800, color: 'var(--txt)', margin: 0, lineHeight: 1.1 }}>
           {t('FAQ_PAGE_TITLE')}
         </h1>
