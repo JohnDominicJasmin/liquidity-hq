@@ -469,11 +469,20 @@ function Inner() {
      the loaded trades, see loadTrades). */
   /* A DIFFERENT ACCOUNT NEVER SEES THE PREVIOUS ONE'S TRADES (QA, #3121): when the account id changes the list is cleared first, so a failed first read for the new account shows the error state, not the old account's trades. */
   const tradesOwnerRef = useRef<string | undefined | null>(null);
+  const [accountReadTick, setAccountReadTick] = useState(0);
   useEffect(() => {
-    if (tradesOwnerRef.current !== null && tradesOwnerRef.current !== user?.id) setTrades([]);
+    if (tradesOwnerRef.current !== null && tradesOwnerRef.current !== user?.id) {
+      /* CLEAR FIRST, READ IN THE NEXT RENDER (QA, #3121): loadTrades decides from `trades` whether anything is on screen to keep. Called here, in the same tick as the clear, it would still see the OLD account's
+         list, and a failed first read for the new account would show "no trades yet" instead of the error. The tick makes the read start after the cleared list has rendered. */
+      tradesOwnerRef.current = user?.id;
+      setTrades([]);
+      setAccountReadTick(n => n + 1);
+      return;
+    }
     tradesOwnerRef.current = user?.id;
     loadTrades();
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (accountReadTick > 0) loadTrades(); }, [accountReadTick]); // eslint-disable-line react-hooks/exhaustive-deps
   useRefetchOnResume(() => { void loadTrades(true); }, 60_000);
 
 
