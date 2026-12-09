@@ -2063,6 +2063,7 @@
   "MARKET_READ_FLAG_BULLISH": "Contrarian bullish",
   "MARKET_READ_FLAG_CAUTION": "Caution",
   "MARKET_READ_OVERRIDE_DEFAULT": "Use a different funding source",
+  "MARKET_READ_OVERRIDE_DEFAULT2": "Set the funding reading yourself",
   "MARKET_READ_OVERRIDE_ACTIVE": "funding overridden: {value}",
   "MARKET_READ_FUND_LONG_LC": "long-heavy",
   "MARKET_READ_FUND_SHORT_LC": "short-heavy",

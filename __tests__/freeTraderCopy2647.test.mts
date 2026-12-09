@@ -123,14 +123,14 @@ test('F3a. the crowd line states positioning: 4 cases through the real function,
   assert.match(DEF.MARKET_READ_TXT_CROWD_ALL3_BEAR, /^All 3 crowd signals show heavy long positioning\.$/); assert.match(DEF.MARKET_READ_TXT_CROWD_LEAN_SHORT, /^2 of 3 crowd signals show heavy short positioning\.$/);
 });
 
-test('F3b. the weekday tile is "Weekday effect" and shows its score share out of 15, on every weekday', () => {
+test('F3b. the weekday tile is "Weekday effect" and shows its score share as "N of 15 points", on every weekday', () => {
   assert.equal(DEF.MARKET_READ_TXT_DAY, 'Weekday effect'); assert.equal(trText((k) => `TR:${k}`, 'Day'), 'TR:MARKET_READ_TXT_DAY', 'the tile label is no longer translated');
   const SHARE = [15, 14, 11, 10, 9, 4, 12];   /* Sunday..Saturday: the scoring table that was already in the code; this PR only displays it */
   for (let d = 0; d < 7; d++) {
     mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 10, 15 + d, 12, 0, 0) });   /* 2026-11-15 is a Sunday */
     try {
       const day = new Date().getUTCDay(); const r = computeMarketRead(fakeStore({ fng: 50, fr: 0, lr: 50 }));
-      const f = r.factors.find((x) => x.key === 'day')!; assert.equal(f.sub, `${SHARE[day]}/15`, `weekday ${day}`); assert.equal(f.label, 'Day');
+      const f = r.factors.find((x) => x.key === 'day')!; assert.equal(f.sub, `${SHARE[day]} of 15 points`, `weekday ${day}`);   /* RE-PINNED for #3137 (PM-B55): in words, a bare 10/15 did not say what it was */ assert.equal(f.label, 'Day');
     } finally { mock.timers.reset(); }
   }
 });
