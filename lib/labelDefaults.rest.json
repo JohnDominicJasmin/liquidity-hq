@@ -2620,6 +2620,8 @@
   "AI_CAP_FUSE": "AI is paused for free accounts today. Please try again tomorrow, or upgrade to Pro.",
   "CHANGELOG_EYEBROW": "Product",
   "CHANGELOG_SUBTITLE": "Every release, newest first.",
+  "CHANGELOG_RELEASE_OF_DAY": "Release {n}",
+  "CHANGELOG_ENGLISH_NOTE": "The release notes are written in English.",
   "CHANGELOG_FIRST_ENTRY_NOTE": "Entries start 5 September 2026; earlier releases had no description.",
   "STATUS_EYEBROW": "Platform",
   "STATUS_SUBTITLE": "Checked live, each time you open this page.",

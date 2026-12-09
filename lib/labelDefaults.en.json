@@ -3287,6 +3287,8 @@
   "CHANGELOG_EYEBROW": "Product",
   "CHANGELOG_PAGE_TITLE": "What's new.",
   "CHANGELOG_SUBTITLE": "Every release, newest first.",
+  "CHANGELOG_RELEASE_OF_DAY": "Release {n}",
+  "CHANGELOG_ENGLISH_NOTE": "The release notes are written in English.",
   "CHANGELOG_FIRST_ENTRY_NOTE": "Entries start 5 September 2026; earlier releases had no description.",
   "STATUS_EYEBROW": "Platform",
   "STATUS_PAGE_TITLE": "Status.",

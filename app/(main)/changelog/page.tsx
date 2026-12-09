@@ -22,7 +22,7 @@ function formatDate(iso: string): string {
 }
 
 export default function Changelog() {
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
 
   return (
     <div className="refund-term-wrap" style={{ maxWidth: 860, margin: '0 auto', padding: '48px 24px 80px' }}>
@@ -40,10 +40,18 @@ export default function Changelog() {
         <p style={{ fontSize: 'var(--fs-label)', color: 'var(--txt3)', marginTop: 16, lineHeight: 1.7 }}>
           {t('CHANGELOG_SUBTITLE')}
         </p>
+        {/* 142ed: the entries are English in every language (lib/changelog.ts); the page says so instead of leaving the reader to wonder. */}
+        {locale !== 'en' && (
+          <p data-testid="changelog-english-note" style={{ fontSize: 'var(--fs-label)', color: 'var(--txt3)', marginTop: 8, lineHeight: 1.7 }}>{t('CHANGELOG_ENGLISH_NOTE')}</p>
+        )}
       </div>
 
       <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 28 }}>
-        {CHANGELOG.map(entry => (
+        {CHANGELOG.map((entry, i) => {
+          /* 142ec: releases on one day share a heading, so each says which one of the day it is (the oldest is 1). The tag stays unshown. */
+          const sameDay = CHANGELOG.filter(e => e.date === entry.date);
+          const ofDay = sameDay.length > 1 ? sameDay.length - sameDay.indexOf(entry) : null;
+          return (
           <li
             key={entry.tag}
             style={{
@@ -53,7 +61,7 @@ export default function Changelog() {
           >
             {/* <time>, so the date is machine-readable as well as legible. */}
             <h2 style={{ fontSize: 'var(--fs-card-title)', fontWeight: 700, color: 'var(--txt)', margin: '0 0 12px', lineHeight: 1.3 }}>
-              <time dateTime={entry.date}>{formatDate(entry.date)}</time>
+              <time dateTime={entry.date}>{formatDate(entry.date)}</time>{ofDay !== null && <>{', '}{t('CHANGELOG_RELEASE_OF_DAY', { n: ofDay })}</>}
             </h2>
             <ul style={{ margin: 0, paddingLeft: '1.1em', display: 'flex', flexDirection: 'column', gap: 7 }}>
               {entry.items.map(item => (
@@ -63,7 +71,8 @@ export default function Changelog() {
               ))}
             </ul>
           </li>
-        ))}
+          );
+        })}
       </ol>
 
       <p style={{
