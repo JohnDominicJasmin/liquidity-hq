@@ -150,6 +150,19 @@ export interface ChangelogEntry {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    /* The sixth release of 2026-12-09 (text by Dev, DATE AND TAG ARE PLACEHOLDERS: PM sets both at release; the date is the tagged commit's %cs, rule 22). HELD until release 6's gate is green. Tied to, in line order:
+       #3065; #3064; #3079; #3066; #3060. Wording rows needed on production: 20261210n (Playbook), 20261210m (privacy paragraph), 20261210w (About subtitle). #3069 (Send again on the magic-link screen) is NOT in release 6 yet: its line is left out until it merges. #2960 (switched-off payment code removed) has nothing a customer sees, so it has no line. */
+    date: '2026-12-09',
+    tag: 'v2026.12.09.6',
+    items: [
+      "The Playbook, on its own page and as the daily play on the dashboard, is now in Korean, Chinese, Russian and Arabic, and its search works in your language.",
+      "The Privacy page's paragraph about international users is now in Korean, Chinese, Arabic and Russian.",
+      "The About page subtitle now says LiquidityHQ, not Liquidity Hunter HQ.",
+      "On the sign-in page, Try again on a security check that did not load now asks for it again.",
+      "Screen readers no longer read out the decorative icons.",
+    ],
+  },
+  {
     /* The fifth release of 2026-12-09 (text by Dev, DATE AND TAG ARE PLACEHOLDERS: PM sets both at release; the date is the tagged commit's %cs, rule 22). Tied to, in line order:
        #3049; #3051; #3050; #3048; #3057. Wording rows needed on production: 20261210f, 20261210g, 20261210h (20261210e is already on production). */
     date: '2026-12-09',
