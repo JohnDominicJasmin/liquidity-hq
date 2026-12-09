@@ -51,6 +51,8 @@ import { PageHintBox, PageHintLink } from '@/components/PageHint';
 import StrategyPanel, { type RunKind } from '@/components/StrategyPanel';
 import { useStrategySignal } from '@/lib/useStrategySignal';
 import { findStrategy } from '@/lib/strategies';
+import { strategyReasonText } from '@/lib/strategies/reason';
+import { publishArenaChatState } from '@/lib/arenaChatState';
 import { AUTO_SET_ID, CUSTOM_SET_ID } from '@/lib/strategyRegistry';
 import { describeSelection, overlayStates, selectableIds, selectionForPlan } from '@/lib/strategyRegistry';
 import { coinLockedForUnpaid, gateSignal, signalPlanFor } from '@/lib/signalCoinGate';
@@ -979,6 +981,23 @@ function ArenaContent() {
     if (cacheEntry.strategyAtAnalysis !== undefined && cacheEntry.strategyAtAnalysis !== pickedStrategyId) return true;
     return cacheEntry.paramsAtAnalysis !== undefined && cacheEntry.paramsAtAnalysis !== settingsSig;
   })();
+  /* THE CHAT KNOWS WHAT THIS PAGE SHOWS (owner chart <-> chat sweep, 2026-12-10): the timeframe, the latest AI read for THIS coin and timeframe (dropped when the strategy, indicators or settings changed since), the picked strategy's own
+     call as the panel words it, and the latest Buy/Sell marker. Republished on every change; the chat reads it when a message is sent (lib/arenaChatState.ts). */
+  useEffect(() => {
+    const def = findStrategy(pickedStrategyId);
+    const sr = pickedStrategyId ? strategyState.result : null;
+    const marker = pickedStrategyId
+      ? (sr && sr.signalTimestamp != null && sr.signalDir ? { dir: sr.signalDir, ts: sr.signalTimestamp, source: 'strategy' as const } : null)
+      : (!emaSignal.loading && emaSignal.signalTimestamp != null && emaSignal.signalDir ? { dir: emaSignal.signalDir, ts: emaSignal.signalTimestamp, source: 'ema' as const } : null);
+    publishArenaChatState({
+      coin: selectedCoin, tf: readTf, strategyId: pickedStrategyId,
+      read: result && !selectionChanged && result.tf === readTf
+        ? { signal: result.signal, confidence: result.confidence, reasoning: result.reasoning, analyzedAt: result.analyzedAt, tf: result.tf } : null,
+      strategyCall: def && sr && !strategyState.loading && !strategyState.error ? { verdict: sr.verdict, reason: strategyReasonText(def, sr, t) } : null,
+      marker,
+    });
+  }, [selectedCoin, readTf, pickedStrategyId, result, selectionChanged, strategyState, emaSignal, t]);
+  useEffect(() => () => publishArenaChatState(null), []);
   const notifCooldown = useRef<Set<string>>(new Set());
 
   /* ── Seed coin + TF from settings once settings are loaded ── */
