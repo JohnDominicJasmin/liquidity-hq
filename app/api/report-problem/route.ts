@@ -1,0 +1,67 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { apiError } from '@/lib/apiError';
+import { getSupabaseAdmin } from '@/lib/supabase-admin';
+import { T } from '@/lib/tables';
+import { planKindOfRow } from '@/lib/paidPeriod';
+import { rateLimit, getClientIp } from '@/lib/rateLimit';
+import { fetchAuthUser } from '@/lib/authUser';
+import { bearerToken } from '@/lib/bearerToken';
+import { readJsonCapped } from '@/lib/requestBody';
+import { sendProblemReportEmail } from '@/lib/email';
+
+export const dynamic = 'force-dynamic';
+
+/* POST /api/report-problem (OWNER-RULES 30, 142al): "Report a problem" sends the customer's words to support WITH what support would otherwise have to ask for: the page and coin
+ * they were on, their plan, the app version and the browser. Signed in or not. Goes out through our own mail path (lib/email.ts), no new setting.
+ *
+ * Nothing a visitor sends is trusted as an identity: the account, email and plan come from the verified token when there is one; a signed-out visitor may give a contact address,
+ * which is only used as the reply address. Every field is length-limited and goes into the mail as plain text. */
+
+const clip = (v: unknown, n: number): string => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, n) : '');
+
+export async function POST(req: NextRequest) {
+  try {
+    if (!rateLimit(`report-problem:ip:${getClientIp(req)}`, 5, 60 * 60_000)) return NextResponse.json({ error: 'rate_limited' }, { status: 429 });
+    const capped = await readJsonCapped(req, 8_192);
+    if (capped.tooLarge) return NextResponse.json({ error: 'too_large' }, { status: 413 });
+    const body = (capped.value ?? {}) as Record<string, unknown>;
+    const message = typeof body.message === 'string' ? body.message.replace(/\u0000/g, '').trim().slice(0, 2_000) : '';
+    if (message.length < 5) return NextResponse.json({ error: 'message_required' }, { status: 400 });
+
+    let accountId: string | null = null;
+    let accountEmail: string | null = null;
+    let plan = 'signed out';
+    const token = bearerToken(req.headers);
+    if (token) {
+      const user = await fetchAuthUser(token);
+      if (user?.id) {
+        accountId = user.id;
+        accountEmail = user.email ?? null;
+        if (!rateLimit(`report-problem:user:${user.id}`, 10, 60 * 60_000)) return NextResponse.json({ error: 'rate_limited' }, { status: 429 });
+        const { data: row } = await getSupabaseAdmin().from(T.user_subscriptions).select('role, trial_ends_at, current_period_end, billing_provider').eq('user_id', user.id).maybeSingle();
+        const kind = planKindOfRow(row, Date.now());
+        plan = kind === 'pro' ? 'Pro' : row?.trial_ends_at && new Date(row.trial_ends_at as string).getTime() > Date.now() ? 'trial' : 'Free';
+      }
+    }
+    const contact = clip(body.email, 200);
+    const replyTo = accountEmail ?? (/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(contact) ? contact : null);
+
+    const ok = await sendProblemReportEmail({
+      replyTo,
+      message,
+      meta: {
+        'Account': accountId ?? 'not signed in',
+        'Plan': plan,
+        'Page': clip(body.page, 300) || 'unknown',
+        'Coin': clip(body.coin, 40) || 'none',
+        'Language': clip(body.locale, 10) || 'unknown',
+        'App version': (process.env.RENDER_GIT_COMMIT ?? 'unknown').slice(0, 7),
+        'Browser': clip(req.headers.get('user-agent'), 300) || 'unknown',
+      },
+    });
+    if (!ok) return NextResponse.json({ error: 'not_sent' }, { status: 502 });
+    return NextResponse.json({ sent: true });
+  } catch (e) {
+    return apiError('report-problem', e);
+  }
+}

@@ -34,6 +34,7 @@ interface TrialEndingArgs {
 
 import { reportHealth, healthError } from '@/lib/apiHealth';
 import { isProBuyable } from './checkout.ts';
+import { SUPPORT_EMAIL } from './supportContact.ts';
 
 /* Every sender in this file ends in `return res.ok` inside a try/catch that
    returns false - so a bounced welcome email, an expired Brevo key or a
@@ -419,6 +420,38 @@ export async function sendTrialEndingEmail(args: TrialEndingArgs): Promise<boole
 
 // Fires from the admin ban action (app/api/ops/users/[id]/route.ts) - no
 // login link, since the account can no longer sign in.
+/** A customer's problem report to support (app/api/report-problem): their words and what support would otherwise ask for. Everything is escaped; the reply address is the sender's. */
+export async function sendProblemReportEmail(args: { replyTo: string | null; message: string; meta: Record<string, string> }): Promise<boolean> {
+  const apiKey = process.env.BREVO_API_KEY;
+  const from = process.env.BREVO_SENDER_EMAIL;
+  if (!apiKey || !from) return false;
+  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const rows = Object.entries(args.meta).map(([k, v]) => `<tr><td style="padding:2px 12px 2px 0;color:#666">${esc(k)}</td><td style="padding:2px 0">${esc(v)}</td></tr>`).join('');
+  const html = `
+    <div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5;color:#111;max-width:640px">
+      <h2 style="margin:0 0 12px;font-size:18px">Problem report</h2>
+      <p style="margin:0 0 16px;white-space:pre-wrap">${esc(args.message)}</p>
+      <table style="font-size:13px;border-collapse:collapse">${rows}</table>
+    </div>`;
+  try {
+    const res = await brevoFetch({
+      method: 'POST',
+      headers: { 'api-key': apiKey, 'Content-Type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({
+        sender: { name: APP_NAME, email: from },
+        to: [{ email: SUPPORT_EMAIL }],
+        ...(args.replyTo ? { replyTo: { email: args.replyTo } } : {}),
+        subject: `Problem report: ${args.message.replace(/\s+/g, ' ').slice(0, 60)}`,
+        htmlContent: html,
+      }),
+      signal: AbortSignal.timeout(8000),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 export async function sendBanEmail(args: BanEmailArgs): Promise<boolean> {
   const apiKey = process.env.BREVO_API_KEY;
   const from = process.env.BREVO_SENDER_EMAIL;
