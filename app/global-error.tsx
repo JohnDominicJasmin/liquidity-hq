@@ -22,6 +22,15 @@ export default function GlobalError({
     try { const l = localStorage.getItem('lhq_lang_v1'); if (l && Object.hasOwn(COPY, l)) setLang(l); } catch { /* storage blocked: English */ }
   }, []);
   const c = COPY[lang];
+  // This screen has its own document, so it chooses the theme itself, the way the app does before first paint: the saved choice, else the device's.
+  const [light, setLight] = useState(false);
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('theme');
+      setLight(saved === 'light' || (saved !== 'dark' && window.matchMedia('(prefers-color-scheme: light)').matches));
+    } catch { /* storage blocked: dark */ }
+  }, []);
+  const ink = light ? { ground: '#f7f6f3', text: '#111827', quiet: '#4b5563' } : { ground: '#0d0d0d', text: '#e5e7eb', quiet: '#9ca3af' };
 
   useEffect(() => {
     /* Imported only when an error actually reaches this screen: a static import put the whole SDK in every page's first-load JavaScript (#2505, QA early-load fail). */
@@ -30,10 +39,10 @@ export default function GlobalError({
 
   return (
     <html lang={lang} dir={c.dir}>
-      <body style={{ margin: 0, background: '#0d0d0d', color: '#e5e7eb', fontFamily: 'Figtree, system-ui, sans-serif', display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh' }}>
+      <body style={{ margin: 0, background: ink.ground, color: ink.text, fontFamily: 'Figtree, system-ui, sans-serif', display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh' }}>
         <div style={{ textAlign: 'center', padding: '2rem' }}>
           <h2 style={{ fontSize: 'var(--fs-section)', marginBottom: '0.5rem' }}>{c.title}</h2>
-          <p style={{ color: '#9ca3af', marginBottom: '1.5rem' }}>{c.body}</p>
+          <p style={{ color: ink.quiet, marginBottom: '1.5rem' }}>{c.body}</p>
           {/* #fff STAYS HERE, and it is the one exemption from #775.
               This screen renders when the root layout has already failed, so
               no stylesheet is guaranteed. If the tokens are missing,
@@ -48,13 +57,13 @@ export default function GlobalError({
           {/* A real reload (142bh): `reset` only redrew what had just failed, so the words had to ask the visitor to reload. */}
           <button
             onClick={() => window.location.reload()}
-            style={{ padding: '0.5rem 1.5rem', background: 'var(--accent-solid)', color: '#fff', border: 'none', borderRadius: '0.5rem', cursor: 'pointer', fontSize: 'var(--fs-card-title)' }}
+            style={{ padding: '0.5rem 1.5rem', background: 'var(--accent-solid, #1d4ed8)', color: '#fff', border: 'none', borderRadius: '0.5rem', cursor: 'pointer', fontSize: 'var(--fs-card-title)' }}
           >
             {c.again}
           </button>
           {/* A plain link on purpose: a full load starts the app afresh, which the router that just failed cannot promise. */}
           {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-          <a href="/" style={{ display: 'block', marginTop: '0.75rem', padding: '0.75rem 0', color: '#9ca3af', textDecoration: 'underline' }}>{c.home}</a>
+          <a href="/" style={{ display: 'block', marginTop: '0.75rem', padding: '0.75rem 0', color: ink.quiet, textDecoration: 'underline' }}>{c.home}</a>
         </div>
       </body>
     </html>
