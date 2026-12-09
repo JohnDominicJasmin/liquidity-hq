@@ -2078,6 +2078,15 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
                  anywhere, so both are dropped before the prepend. An empty result is how a venue
                  says it has no more history, and `forward: false` stops the chart asking again. */
               const bars = older.filter(b => Number.isFinite(b.timestamp) && b.timestamp < timestamp);
+              /* THE RIBBON'S OWN BAR LIST GETS THE OLDER PAGE TOO (owner bug, 2026-12-10: scrolled back, the EMA ribbon drew only at the far right while the SMA, which klinecharts
+                 computes from its own list, covered the whole history). The ribbon is an overlay computed from `emaBarsRef`, which only the first load and the live ticks fed. The page
+                 is prepended in order, and the four lines are recomputed from the longest history now held, so each starts as soon as it has `period` candles and not before. */
+              if (bars.length) {
+                const have = emaBarsRef.current;
+                const first = have.length ? have[0].timestamp : Infinity;
+                const add = bars.filter(x => x.timestamp < first).map(x => ({ timestamp: x.timestamp, close: x.close }));
+                if (add.length) { emaBarsRef.current = [...add, ...have]; syncEmaRibbon(); }
+              }
               callback(bars, { forward: bars.length > 0 });
             } catch {
               /* A failed page is not the end of the history, so the door stays open: the next scroll
@@ -4088,22 +4097,6 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
           opacity: 0,
           pointerEvents: 'none',
         }} />
-        {/* PRICE-ALERT CHIPS, AN OVERLAY (not toolbar content). Absolutely positioned at the chart's top-left, below the corner badges (rows at top 8 to 30 px); the container takes no pointer events and the chips are display-only, so the chart stays draggable beneath them. It cannot move anything when it appears, whatever the toolbar's width. Kept to the left of the price scale and the S/R tags, which are on the right. */}
-        {chartAlerts && chartAlerts.length > 0 && (
-          <div className="klc-legend klc-legend-overlay" data-testid="chart-alert-chips">
-            {chartAlerts.map(alert => (
-              <span
-                key={alert.id}
-                className="klc-price-chip"
-                style={{ color: 'var(--amber)', background: 'rgba(245,158,11,0.08)', borderColor: 'rgba(245,158,11,0.2)', cursor: 'default' }}
-                title={tl('CHART_ALERT_CHIP_TITLE', { direction: String(alert.direction), price: `${currencyPrefix(coin)}${fmtPx(alert.target_price)}`, label: alert.label ? `, ${alert.label}` : '' })}
-              >
-                {alert.direction === 'above' ? '↑' : '↓'} {currencyPrefix(coin)}{fmtPx(alert.target_price)}
-                {alert.label ? <>&nbsp;·&nbsp;{alert.label}</> : null}
-              </span>
-            ))}
-          </div>
-        )}
         {/* While a new timeframe loads the chart still holds the previous one's candles (klinecharts keeps the list until the load calls back),
             so say which timeframe is loading. Text only, theme tokens, no layout change; gone the moment the load lands or fails (#1572). */}
         {loadingTf && (
@@ -4121,18 +4114,42 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
             {tl('CHART_LOADING_TF', { tf: loadingTf.toUpperCase() })}
           </div>
         )}
-        {/* THE CHART SAYS THE MARKERS ARE FILTERED (#1263/#985, owner 2026-11-12). When a selected
-            indicator is removing buy/sell markers, a reader must be told - a marker that silently
-            vanishes reads as "no signal here" rather than "your selection hid it". Hidden while a
-            timeframe loads so it never stacks with the loading label; top-left, clear of the
-            centre loading label and the price-anchored countdown. Reads the flag the EMA hook
-            sets, so it can never disagree with whether the markers were actually filtered. */}
+        {/* THE TOP-LEFT NOTICES ARE ONE COLUMN (owner bug, 2026-12-10: the "Bybit (Binance unreachable)" badge printed on top of the "Markers filtered by your selection" chip). Each used to be
+            positioned on its own at nearly the same corner. They now stack, whichever are showing, with the price-alert chips last; nothing here takes the pointer. */}
+        <div className="klc-topleft" data-testid="chart-topleft" style={{ position: 'absolute', top: 8, left: 8, zIndex: 3, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4, pointerEvents: 'none', maxWidth: 'calc(100% - 96px)' }}>
+        {/* #1077: the rare double-fallback case (Bybit AND Binance-spot both
+            failed for this chart, and the server's own Binance-futures
+            attempt also got refused by Binance and silently retried against
+            Bybit) - honest label so Bybit-sourced candles are never shown
+            under an implied Binance source. Same treatment
+            components/WhaleTradesFeed.tsx got in #1228.
+
+            Contrast (#1185): this badge and the "Couldn't draw" one below were
+            .65 white on a .72 pill - 3.87:1 over a white chart ground, 4.16:1
+            over the light theme's --bg1, under the 4.5:1 floor. They now use
+            the .80-on-.88 pair the history-failed notice above already uses,
+            which is 8.06:1 on white (the worst case: the ground behind a
+            translucent pill is whatever the chart drew there, so the lightest
+            ground is the one that has to pass) and 8.34:1 on --bg1. */}
+        {historyViaServerBybitFallback && (
+          <div>
+            <div style={{
+              fontSize: 'var(--fs-caption)',
+              color: 'rgba(255,255,255,0.80)',
+              background: 'rgba(30,30,30,0.88)',
+              border: '1px solid rgba(255,255,255,0.10)',
+              borderRadius: 4,
+              padding: '3px 8px',
+            }}>
+              {tl('CHART_BYBIT_FALLBACK')}
+            </div>
+          </div>
+        )}
         {strategyNoSetup && !loadingTf && (
           <div
             role="status"
             data-testid="chart-strategy-no-setup"
             style={{
-              position: 'absolute', top: emaSignal?.markersFilteredBySelection ? 38 : 10, left: 10,
               padding: '3px 10px', borderRadius: 4, pointerEvents: 'none', whiteSpace: 'nowrap',
               fontSize: 'var(--fs-caption)', fontWeight: 600,
               color: 'var(--txt2)', background: 'var(--bg1)', border: '1px solid var(--bdr3)',
@@ -4147,7 +4164,6 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
             aria-live="polite"
             data-testid="chart-markers-filtered"
             style={{
-              position: 'absolute', top: 10, left: 10,
               padding: '3px 10px', borderRadius: 4, pointerEvents: 'none', whiteSpace: 'nowrap',
               fontSize: 'var(--fs-caption)', fontWeight: 600,
               color: 'var(--txt2)', background: 'var(--bg1)', border: '1px solid var(--bdr3)',
@@ -4156,6 +4172,29 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
             {tl('CHART_MARKERS_FILTERED')}
           </div>
         )}
+        {/* PRICE-ALERT CHIPS, AN OVERLAY (not toolbar content). Absolutely positioned at the chart's top-left, below the corner badges (rows at top 8 to 30 px); the container takes no pointer events and the chips are display-only, so the chart stays draggable beneath them. It cannot move anything when it appears, whatever the toolbar's width. Kept to the left of the price scale and the S/R tags, which are on the right. */}
+        {chartAlerts && chartAlerts.length > 0 && (
+          <div className="klc-legend klc-legend-overlay" data-testid="chart-alert-chips">
+            {chartAlerts.map(alert => (
+              <span
+                key={alert.id}
+                className="klc-price-chip"
+                style={{ color: 'var(--amber)', background: 'rgba(245,158,11,0.08)', borderColor: 'rgba(245,158,11,0.2)', cursor: 'default' }}
+                title={tl('CHART_ALERT_CHIP_TITLE', { direction: String(alert.direction), price: `${currencyPrefix(coin)}${fmtPx(alert.target_price)}`, label: alert.label ? `, ${alert.label}` : '' })}
+              >
+                {alert.direction === 'above' ? '↑' : '↓'} {currencyPrefix(coin)}{fmtPx(alert.target_price)}
+                {alert.label ? <>&nbsp;·&nbsp;{alert.label}</> : null}
+              </span>
+            ))}
+          </div>
+        )}
+        </div>
+        {/* THE CHART SAYS THE MARKERS ARE FILTERED (#1263/#985, owner 2026-11-12). When a selected
+            indicator is removing buy/sell markers, a reader must be told - a marker that silently
+            vanishes reads as "no signal here" rather than "your selection hid it". Hidden while a
+            timeframe loads so it never stacks with the loading label; top-left, clear of the
+            centre loading label and the price-anchored countdown. Reads the flag the EMA hook
+            sets, so it can never disagree with whether the markers were actually filtered. */}
         {/* Drag-to-resize handle - grab and drag to set chart height (Bybit-style),
             persisted. Hidden in fullscreen (height is fixed to the viewport there). */}
         {!fullscreen && (
@@ -4260,34 +4299,6 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
           </div>
         )}
 
-        {/* #1077: the rare double-fallback case (Bybit AND Binance-spot both
-            failed for this chart, and the server's own Binance-futures
-            attempt also got refused by Binance and silently retried against
-            Bybit) - honest label so Bybit-sourced candles are never shown
-            under an implied Binance source. Same treatment
-            components/WhaleTradesFeed.tsx got in #1228.
-
-            Contrast (#1185): this badge and the "Couldn't draw" one below were
-            .65 white on a .72 pill - 3.87:1 over a white chart ground, 4.16:1
-            over the light theme's --bg1, under the 4.5:1 floor. They now use
-            the .80-on-.88 pair the history-failed notice above already uses,
-            which is 8.06:1 on white (the worst case: the ground behind a
-            translucent pill is whatever the chart drew there, so the lightest
-            ground is the one that has to pass) and 8.34:1 on --bg1. */}
-        {historyViaServerBybitFallback && (
-          <div style={{ position: 'absolute', top: 8, left: 8, pointerEvents: 'none' }}>
-            <div style={{
-              fontSize: 'var(--fs-caption)',
-              color: 'rgba(255,255,255,0.80)',
-              background: 'rgba(30,30,30,0.88)',
-              border: '1px solid rgba(255,255,255,0.10)',
-              borderRadius: 4,
-              padding: '3px 8px',
-            }}>
-              {tl('CHART_BYBIT_FALLBACK')}
-            </div>
-          </div>
-        )}
 
         {/* #1347 item 11: an indicator the chip list still shows as selected
             that failed to draw or failed to pick up a param edit, surfaced
