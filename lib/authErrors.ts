@@ -38,7 +38,23 @@ export function friendlyAuthError(message: string, t?: TFn): string {
   if (/password should (be|contain)/i.test(message)) {
     return L('AUTH_ERR_PASSWORD_POLICY', 'That password does not meet the requirements. Use at least 12 characters with an uppercase letter, a lowercase letter and a number.');
   }
+  /* THE PROVIDER'S OWN ENGLISH IS NOT SHOWN FOR THE ANSWERS A VISITOR MEETS (142qd2): wrong password, too many tries, a lost connection, a failed sign-up. Anything not listed here comes
+     back as it came. */
+  if (/invalid login credentials/i.test(message)) return L('AUTH_ERR_BAD_CREDENTIALS', 'That email or password is not right.');
+  const wait = /you can only request this after (\d+) seconds?/i.exec(message);
+  if (wait) return t ? t('AUTH_ERR_WAIT_SECONDS', { seconds: wait[1] }) : `Please wait ${wait[1]} seconds, then try again.`;
+  if (/rate limit|too many requests/i.test(message)) return L('AUTH_ERR_RATE_LIMIT', 'Too many tries. Wait a few minutes, then try again.');
+  if (/failed to fetch|network request failed|networkerror|load failed/i.test(message)) return L('AUTH_ERR_NETWORK', 'We could not reach the server. Check your connection and try again.');
+  if (/database error saving new user/i.test(message)) return L('AUTH_ERR_SIGNUP_FAILED', 'We could not create your account just now. Try again in a moment.');
+  if (/signups? not allowed/i.test(message)) return L('AUTH_ERR_SIGNUPS_CLOSED', 'New accounts cannot be created right now. Try again later.');
+  if (/unable to validate email address|email address .* is invalid/i.test(message)) return L('AUTH_ERR_BAD_EMAIL', 'That email address does not look right.');
   return message;
+}
+
+/** GoTrue's answers for a sign-in or confirmation LINK that is out of date or was already used ("Email link is invalid or has expired", `otp_expired`,
+ *  "Token has expired or is invalid"). The callback page shows plain words and a way to get a new one instead of the raw text (OWNER-RULES 30). */
+export function isExpiredLink(message: string): boolean {
+  return /otp_expired|link is invalid or has expired|token has expired or is invalid|has expired or is invalid|invalid or expired/i.test(message);
 }
 
 /** GoTrue's answer to a password sign-in on an account whose email link was never clicked. */

@@ -26,7 +26,7 @@ export function isMissingFunction(err: { code?: string | null; message?: string 
 
 export async function extendSubscription(
   sb: Admin,
-  a: { userId: string; add: { months?: number; days?: number }; plan: string | null; provider: 'whop' | 'boomfi'; now: Date },
+  a: { userId: string; add: { months?: number; days?: number }; plan: string | null; provider: 'whop'; now: Date },
 ): Promise<ExtendResult> {
   const { data, error } = await sb.rpc(FN, {
     p_user_id: a.userId,

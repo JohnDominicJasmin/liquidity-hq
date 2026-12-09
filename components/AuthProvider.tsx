@@ -4,6 +4,7 @@ import { createContext, useContext, useState, useEffect, useRef, useCallback } f
 import { getSupabase, noStoredSession } from '@/lib/supabase';
 import { forceSignOut, IDLE_SIGNOUT_EVENT, IDLE_SIGNOUT_KEY, INACTIVITY_MS, LAST_ACTIVE_KEY } from '@/lib/authSession';
 import { clearUserDrafts } from '@/lib/userDraft';
+import { adoptDeviceCopies, clearReadCopies, removeDeviceCopies } from '@/lib/accountStorage';
 import type { User } from '@supabase/supabase-js';
 import { posthog } from '@/lib/posthogLazy';
 import { T } from '@/lib/tables';
@@ -270,6 +271,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
   const authMountedAtRef = useRef(Date.now());
   const firstEntitlementsRef = useRef(true);
   useEffect(() => { userIdRef.current = user?.id ?? null; }, [user]);
+  useEffect(() => { if (user?.id) adoptDeviceCopies(user.id); }, [user?.id]);
 
   useEffect(() => {
     const sb = getSupabase();
@@ -328,6 +330,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
       const data = res?.data;
       const sessionUser = data?.session?.user ?? null;
       if (sessionUser && isSessionExpired(sessionUser.last_sign_in_at)) {
+        adoptDeviceCopies(sessionUser.id); // whose they are is known here, before the session ends
         /* Bounded for the same reason as the read above: signOut() is a network
            call and this branch awaits it, so a hang here would keep `loading`
            true just as effectively. forceSignOut itself is now also
@@ -621,6 +624,9 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
     const sb = getSupabase();
     localStorage.removeItem(LAST_ACTIVE_KEY);
     clearUserDrafts(); // signing out on purpose leaves nothing typed behind
+    if (user) adoptDeviceCopies(user.id);
+    removeDeviceCopies();
+    if (user) clearReadCopies(user.id); // a deliberate sign-out leaves no reads or briefing behind
     /* The stored session is dropped locally when the server call fails - see
      * forceSignOut in lib/authSession.ts for why, and for the two other paths
      * that need the same guarantee.

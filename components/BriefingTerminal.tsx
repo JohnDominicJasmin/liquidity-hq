@@ -1,4 +1,5 @@
 'use client';
+import SignInAgainLink from '@/components/SignInAgainLink';
 import FeedDownNotice from '@/components/FeedDownNotice';
 import { useState, useEffect } from 'react';
 import { eventName } from '@/lib/eventName';
@@ -11,6 +12,7 @@ import { useNews } from '@/components/NewsProvider';
 import { Warn } from '@/components/icons';
 import SessionCountdown from '@/components/SessionCountdown';
 import { useAuth } from '@/components/AuthProvider';
+import { BRIEF_AT_NAME, BRIEF_NAME, readTabItem, writeTabItem } from '@/lib/accountStorage';
 import { useGrokUsage } from '@/components/GrokUsageProvider';
 import { withAlpha } from '@/lib/color';
 import { accountRatio } from '@/lib/accountRatioVenue';
@@ -31,6 +33,7 @@ import AiDisclaimer from '@/components/AiDisclaimer';
 import { onPageResume } from '@/lib/socketResume';
 import { useSettings } from '@/lib/settings';
 import { describeIndicatorSettings, INDICATOR_SETTINGS_RULE } from '@/lib/indicatorSettingsText';
+import { dateLocale } from '@/lib/dateLocale';
 
 /* ── helpers (identical to briefing/page.tsx) ── */
 
@@ -213,10 +216,10 @@ function TPanel({ children, style }: { children: React.ReactNode; style?: React.
 export default function BriefingTerminal() {
   const { store }                              = useMarket();
   const { econEvents, geoEvents, whaleAlerts, econStale, eventsLoaded } = useNews();
-  const { user }                               = useAuth();
+  const { user, loading: authLoading }         = useAuth();
   const { settings }                           = useSettings();
   const { usage, setUsage }                    = useGrokUsage();
-  const { t }                                  = useLabels();
+  const { t, locale }                          = useLabels();
   const graceOver                              = useGraceElapsed();
 
   const [now, setNow]           = useState<Date | null>(null);
@@ -227,26 +230,19 @@ export default function BriefingTerminal() {
   const [jpyUpdated, setJpyUpdated] = useState<Date | null>(null);
 
   const [brief, setBriefState] = useState('');
+  // The kept briefing belongs to the account that generated it.
   useEffect(() => {
-    try {
-      const saved = sessionStorage.getItem('lhq_brief');
-      const ts    = sessionStorage.getItem('lhq_brief_ts');
-      if (saved && ts && Date.now() - parseInt(ts) < 4 * 3_600_000) setBriefState(saved);
-    } catch { /* incognito */ }
-  }, []);
+    if (authLoading) return;
+    const saved = readTabItem(BRIEF_NAME, user?.id);
+    const ts    = readTabItem(BRIEF_AT_NAME, user?.id);
+    setBriefState(saved && ts && Date.now() - parseInt(ts) < 4 * 3_600_000 ? saved : '');
+  }, [user?.id, authLoading]);
 
   function setBrief(text: string) {
     setBriefState(text);
-    try {
-      if (text) {
-        sessionStorage.setItem('lhq_brief', text);
-        // eslint-disable-next-line react-hooks/purity
-        sessionStorage.setItem('lhq_brief_ts', String(Date.now()));
-      } else {
-        sessionStorage.removeItem('lhq_brief');
-        sessionStorage.removeItem('lhq_brief_ts');
-      }
-    } catch { /* */ }
+    writeTabItem(BRIEF_NAME, user?.id, text || null);
+    // eslint-disable-next-line react-hooks/purity
+    writeTabItem(BRIEF_AT_NAME, user?.id, text ? String(Date.now()) : null);
   }
 
   // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -351,9 +347,10 @@ export default function BriefingTerminal() {
      exists in the store; its newest date is shown. */
   const etfDate  = store.etfFlowDays?.[0]?.date ?? null;
   /* "2026-11-13" -> "Nov 13" in the reader's language; a value that is not a date is shown as it came. */
+  const dl = dateLocale(locale);
   const fmtEtfDate = (d: string): string => {
     const dt = new Date(`${d}T00:00:00Z`);
-    return Number.isFinite(dt.getTime()) ? dt.toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' }) : d;
+    return Number.isFinite(dt.getTime()) ? dt.toLocaleDateString(dl, { month: 'short', day: 'numeric', timeZone: 'UTC' }) : d;
   };
   const etfColor = etfFlow == null || etfFlow === 0 ? 'var(--txt3)' : etfFlow > 0 ? 'var(--green-2)' : 'var(--red)';
 
@@ -542,6 +539,7 @@ export default function BriefingTerminal() {
         {briefErr && (
           <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)', marginTop: 8, display: 'flex', alignItems: 'center', gap: 5 }}>
             <Warn /> {briefErr}
+            {briefErr === t('BRIEFING_SESSION_EXPIRED') && <SignInAgainLink />}
           </div>
         )}
 
@@ -552,7 +550,7 @@ export default function BriefingTerminal() {
             ))}
             {(() => {
               try {
-                const ts = sessionStorage.getItem('lhq_brief_ts');
+                const ts = readTabItem(BRIEF_AT_NAME, user?.id);
                 if (!ts) return null;
                 const mins = Math.round((nowMs - parseInt(ts)) / 60_000);
                 const label = mins < 1 ? t('ALERTS_AGO_JUST_NOW') : mins < 60 ? t('ALERTS_AGO_MINUTES', { n: mins }) : t('ALERTS_AGO_HOURS', { n: Math.floor(mins / 60) });
@@ -620,7 +618,7 @@ export default function BriefingTerminal() {
             <div className="mb-macro-label"><Tip width={260} text={t('BRIEFING_DXY_TIP')}>{t('BRIEFING_DXY_LABEL')}</Tip></div>
             <div className="mb-macro-val">{store.dxy != null ? store.dxy.toFixed(2) : <ReadingGap loading={!graceOver} />}</div>
             <div className="mb-macro-sub" style={{ color: dxyColor }}>{store.dxy != null ? dxySig : ''}</div>
-            {dxyStampDate && store.dxy != null && <div className="mb-macro-sub" data-testid="macro-stamp" style={{ color: 'var(--txt3)' }}>{t('MACRO_STRIP_CLOSE_STAMP', { day: dxyStampDate.toLocaleDateString(undefined, { weekday: 'short' }) })}</div>}
+            {dxyStampDate && store.dxy != null && <div className="mb-macro-sub" data-testid="macro-stamp" style={{ color: 'var(--txt3)' }}>{t('MACRO_STRIP_CLOSE_STAMP', { day: dxyStampDate.toLocaleDateString(dl, { weekday: 'short' }) })}</div>}
           </div>
           )}
           {/* NEVER AN UNDATED FIGURE (PM 2026-11-19, #1651 L117): the ETF flow is shown only with the day it belongs to ("Latest: Nov 13" when the source lags), and goes to the AI read the same way. A figure whose date is unknown is left out, not shown as if it were today's. */}
