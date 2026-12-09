@@ -9703,3 +9703,7 @@ html .mb-page .lbl { font-family: var(--font-sans); font-size: var(--fs-label); 
 /* MARKETS polish (#2875 PR 8): the grade key spaced instead of dot-joined. */
 html .csb2-grade-legend { display: flex; flex-wrap: wrap; gap: 2px 14px; }
 html .csb2-grade-legend > span { white-space: nowrap; }
+
+/* THE OFFLINE SCREEN IS JUST THE MESSAGE AND ITS BUTTON (page 3 review, #3024): no full footer, and the floating chat and setup buttons step aside so nothing covers Try again. */
+body:has([data-offline-page]) .pf-footer { display: none; }
+body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-checklist { visibility: hidden; pointer-events: none; }

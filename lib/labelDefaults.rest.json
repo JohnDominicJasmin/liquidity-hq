@@ -748,6 +748,7 @@
   "MARKET_STRUCTURE_AGO_DH": "~{d}d {r}h ago",
   "MARKET_STRUCTURE_AGO_D": "~{d}d ago",
   "OFFLINE_PAGE_BODY": "Reconnect to resume live data feeds.",
+  "OFFLINE_PAGE_BODY_RELOADS": "This page reloads by itself when you're back.",
   "FUNDING_PAGE_LOADING": "Loading funding rates…",
   "SETTINGS_PUSH_UNSUPPORTED": "Push notifications are not supported in this browser.",
   "SETTINGS_PUSH_UNAVAILABLE": "Push notifications are not available right now.",
