@@ -374,19 +374,23 @@ let TG_LABELS = new Map<TgLocale, Record<string, string> | null>();
 /* Paused, snoozed or in quiet hours (lib/alertQuiet.ts): no Telegram alert of any kind (price alerts included) and no Web Push signal. Rebuilt every run like CHAT_TZ. */
 let HELD_USERS = new Set<string>();
 
-function alertTimeIn(timeZone: string | null): string {
+/* A POINT IN THE PAST, IN THE RECIPIENT'S OWN CLOCK (hunt D4): a price alert says when the target was touched. The body carries alertAtToken(ms) and tg() swaps in that
+   moment on each recipient's clock, like TIME_TOKEN does for "now". It used to print "at 06:02 UTC" next to a stamp in the reader's own zone (OWNER-RULES 27). */
+const alertAtToken = (ms: number): string => `__ALERT_AT_${Math.round(ms)}__`;
+const ALERT_AT_RE = /__ALERT_AT_(\d+)__/g;
+function alertTimeIn(timeZone: string | null, at: Date = new Date()): string {
   // Unknown timezone (never opened the web app, or an older row) -> UTC, and
   // say so, rather than silently implying it's the reader's local time.
   if (!timeZone) {
-    return new Date().toLocaleString('en-GB', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit' }) + ' UTC';
+    return at.toLocaleString('en-GB', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit' }) + ' UTC';
   }
   try {
-    return new Date().toLocaleString('en-GB', {
+    return at.toLocaleString('en-GB', {
       timeZone, hour: '2-digit', minute: '2-digit', timeZoneName: 'short',
     });
   } catch {
     // Bad/unknown IANA name stored - never let a formatting error kill an alert.
-    return new Date().toLocaleString('en-GB', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit' }) + ' UTC';
+    return at.toLocaleString('en-GB', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit' }) + ' UTC';
   }
 }
 
@@ -542,7 +546,8 @@ async function tg(token: string, chatId: string | string[], text: string, replyM
   }
   const deadChats = new Set<string>();
   await Promise.all([...byZone.values()].flatMap(({ tz, lang, ids: zoneIds }) => {
-    const timed = text.includes(TIME_TOKEN) ? text.replaceAll(TIME_TOKEN, alertTimeIn(tz)) : text;
+    const stamped = text.includes(TIME_TOKEN) ? text.replaceAll(TIME_TOKEN, alertTimeIn(tz)) : text;
+    const timed = stamped.includes('__ALERT_AT_') ? stamped.replace(ALERT_AT_RE, (_m, ms: string) => alertTimeIn(tz, new Date(Number(ms)))) : stamped;
     // In the reader's language (#1651): fixed English fragments only; numbers, coins and HTML are untouched, and English is unchanged.
     const labels = TG_LABELS.get(lang) ?? null;
     const body = localizeTelegram(timed, lang, labels);
@@ -1536,13 +1541,13 @@ async function checkPriceAlerts(
       const hit: HeldTouch = pending ? pending.body : touch!.via === 'wick'
         ? { target: alert.target_price, direction: alert.direction, level: touch!.level, atMs: touch!.atMs }
         : { target: alert.target_price, direction: alert.direction, level: touch!.price, atMs: Date.now() };
-      const at = new Date(hit.atMs).toISOString().slice(11, 16);
+      const at = alertAtToken(hit.atMs);   // the recipient's own clock, filled in by tg() (hunt D4)
       const body = `🎯 <b>${label} Price Alert Triggered</b>\n\n` +
         `${dirLabel} <b>$${fmtAlertPrice(alert.target_price)}</b>\n` +
         (pending
-          ? `Reached: $${fmtAlertPrice(hit.level)} at ${at} UTC` + (price != null ? `\nCurrent: $${fmtAlertPrice(price)}` : '')
+          ? `Reached: $${fmtAlertPrice(hit.level)} at ${at}` + (price != null ? `\nCurrent: $${fmtAlertPrice(price)}` : '')
           : touch!.via === 'wick'
-            ? `Reached: $${fmtAlertPrice(touch!.level)} (1-minute ${alert.direction === 'above' ? 'high' : 'low'} at ${at} UTC)` + (price != null ? `\nCurrent: $${fmtAlertPrice(price)}` : '')
+            ? `Reached: $${fmtAlertPrice(touch!.level)} (1-minute ${alert.direction === 'above' ? 'high' : 'low'} at ${at})` + (price != null ? `\nCurrent: $${fmtAlertPrice(price)}` : '')
             : `Current: $${fmtAlertPrice(touch!.price)}`) +
         (alert.label ? `\nNote: ${escapeHtml(alert.label)}` : '') +
         `\n\n<i>${stamp}</i>`;
