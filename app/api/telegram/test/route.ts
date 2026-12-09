@@ -5,7 +5,7 @@ import { rateLimit } from '@/lib/rateLimit';
 import { getUserCompat } from '@/lib/authUser';
 import { userClient } from '@/lib/supabase-user';
 import { bearerToken } from '@/lib/bearerToken';
-import { localizeTelegram, tgLocaleOf } from '@/lib/telegramI18n';
+import { localizeTelegram, tgLocaleOf, tgDateLocale } from '@/lib/telegramI18n';
 import { tgLabelsFor } from '@/lib/telegramLabels';
 
 export const dynamic = 'force-dynamic';
@@ -85,8 +85,8 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  const now = new Date().toLocaleString('en-GB', {
-    timeZone: 'UTC', hour: '2-digit', minute: '2-digit',
+  const now = new Date().toLocaleString(tgDateLocale(lang), {
+    timeZone: 'UTC', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
     day: 'numeric', month: 'short',
   });
 
