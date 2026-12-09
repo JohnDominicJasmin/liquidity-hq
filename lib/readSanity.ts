@@ -141,7 +141,8 @@ export function misreadSides(sides: Partial<Record<Target, 'above' | 'below'>> |
 
 /** Sentence split that also knows the CJK and Arabic full stops; the end mark stays with its sentence. */
 function sentences(text: string): string[] {
-  return text.split(/(?<=[.!?。！？؟])\s*/).filter((s) => s.trim().length > 0);
+  /* A Latin stop ends a sentence only before a space: "$2.30" and "64,120.50" are one number, not two sentences (the old split cut them in the middle and put a space into the rejoined text). The CJK and Arabic marks need no space. */
+  return text.split(/(?<=[.!?])\s+|(?<=[。！？؟])\s*/).filter((s) => s.trim().length > 0);
 }
 
 /* A price written straight after an indicator name: "EMA9 ($63,980)", "EMA 9 на уровне 63 980", "VWAP 위 64,100". The gap may not contain
@@ -209,8 +210,10 @@ export interface PriceSupport {
   /** The candle range the prices may sit inside (lowest low, highest high), or null. */
   low: number | null;
   high: number | null;
-  /** The last close; with none, nothing can be judged and every price passes. */
+  /** The last close; with none, nothing can be judged and every price passes (unless `anyScale`). */
   close: number | null;
+  /** For text about several coins (the briefing): no scale band; a price of 10 or more must sit near ANY number sent. */
+  anyScale?: boolean;
 }
 
 const NUM_SRC = String.raw`(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)`;
@@ -250,6 +253,7 @@ export function claimedPrices(text: string): number[] {
 
 /** True when this price is near a sent one, inside the range, or not a price claim for this coin at all. */
 export function priceSupported(v: number, s: PriceSupport): boolean {
+  if (s.anyScale) { if (v < 10) return true; return s.sent.some((p) => p > 0 && Math.abs(v - p) / p <= PRICE_NEAR); }
   const c = s.close;
   if (c == null || !(c > 0)) return true;
   if (v < c * 0.5 || v > c * 2) return true;
@@ -264,7 +268,7 @@ export function unsupportedPrices(text: string, s: PriceSupport): number[] {
 
 /** Drops every sentence that names a price no sent price supports. Language-independent (the `$` and the digits stay). */
 export function dropUnsupportedPrices(text: string, s: PriceSupport): SanityResult {
-  if (!text || s.close == null) return { text, dropped: [] };
+  if (!text || (s.close == null && !s.anyScale)) return { text, dropped: [] };
   const dropped: string[] = [];
   const kept: string[] = [];
   for (const sentence of sentences(text)) {
@@ -274,4 +278,25 @@ export function dropUnsupportedPrices(text: string, s: PriceSupport): SanityResu
   if (!dropped.length) return { text, dropped };
   const joiner = /[　-鿿가-힯]/.test(text) ? '' : ' ';
   return { text: kept.join(joiner), dropped };
+}
+
+/** The same rule line by line, for answers that carry bullets and paragraphs (the chat, the briefing): a line is cleaned on its own and the line breaks stay; a line left empty goes. */
+export function dropUnsupportedPricesByLine(text: string, s: PriceSupport): SanityResult {
+  if (!text || (s.close == null && !s.anyScale)) return { text, dropped: [] };
+  const dropped: string[] = [];
+  const out: string[] = [];
+  for (const line of text.split('\n')) {
+    if (!line.trim()) { out.push(line); continue; }
+    const r = dropUnsupportedPrices(line, s);
+    dropped.push(...r.dropped);
+    if (r.text.trim()) out.push(r.text);
+  }
+  return { text: dropped.length ? out.join('\n').replace(/\n{3,}/g, '\n\n').trim() : text, dropped };
+}
+
+/** For a text about several coins: every number the context carried, at any scale. */
+export function priceSupportAnyNumber(context: string): PriceSupport {
+  const sent: number[] = [];
+  for (const m of context.matchAll(/\d[\d,]*(?:\.\d+)?/g)) { const v = toNumber(m[0]); if (Number.isFinite(v) && v > 0) sent.push(v); }
+  return { sent, low: null, high: null, close: null, anyScale: true };
 }
