@@ -23,6 +23,7 @@ import TelegramQuietControls from '@/components/TelegramQuietControls';
 import { SkeletonBar } from '@/components/Skeleton';
 import { useLabels } from '@/lib/labels';
 import { telegramTestErrorText } from '@/lib/aiErrorText';
+import { apiErrorText, LocalizedError } from '@/lib/apiErrorText';
 import { STRUCTURE_TFS, structureOnKey } from '@/lib/structurePrefs';
 import PageHint from '@/components/PageHint';
 import { track } from '@/lib/analytics';
@@ -748,14 +749,13 @@ export default function AlertsPage() {
           if (res.status >= 500 && attempt === 0) continue;   // a server error: once more before saying so
           throw new Error(d.error ?? t('ALERTS_SERVER_ERROR', { status: res.status }));
         }
-        setCheckResult(await res.json());
-        setCheckState('done');
-        return;
-      } catch (e) {
-        if (attempt === 0) continue;   // a timeout or a dropped connection: once more before saying so
-        setCheckErr(e instanceof Error ? e.message : t('ALERTS_CHECK_REQUEST_FAILED'));
-        setCheckState('err');
+        throw new LocalizedError(apiErrorText(t, res.status, undefined, d.error));
       }
+      setCheckResult(await res.json());
+      setCheckState('done');
+    } catch (e) {
+      setCheckErr(e instanceof LocalizedError ? e.message : t('ALERTS_CHECK_REQUEST_FAILED'));
+      setCheckState('err');
     }
   };
 

@@ -72,7 +72,7 @@ export default function LiveTrackingPage() {
       /* 42501: this visitor may not read the table at all (signed out, since anon lost SELECT on it). That is an empty list, as it was
          when row level security simply returned no rows, not a failure to show. */
       if (err?.code === '42501') setRows([]);
-      else if (err) setError({ kind: 'query', message: err.message });
+      else if (err) setError({ kind: 'query', message: String(err.code ?? 'db') });   // the code only: the database's own English text is never shown
       else setRows(data as LiveSignalRow[]);
       setLoading(false);
     })();
@@ -101,10 +101,13 @@ export default function LiveTrackingPage() {
 
       {loading && <LoadingState message={t('LIVE_TRACKING_LOADING')} />}
       {error && (
-        <LoadFailedNotice
-          message={error.kind === 'not-configured' ? t('LIVE_TRACKING_ERROR_SUPABASE_NOT_CONFIGURED') : t('LIVE_TRACKING_ERROR_PLAIN')}
-          onRetry={() => { setError(null); setLoading(true); setAttempt(n => n + 1); }}
-        />
+        <div style={{ color: 'var(--red)', fontSize: 'var(--fs-caption)' }}>
+          {t('LIVE_TRACKING_ERROR', {
+            message: error.kind === 'not-configured'
+              ? t('LIVE_TRACKING_ERROR_SUPABASE_NOT_CONFIGURED')
+              : t('API_ERR_GENERIC', { code: error.message }),
+          })}
+        </div>
       )}
 
       {!loading && !error && rows && rows.length === 0 && (

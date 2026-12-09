@@ -1371,6 +1371,7 @@
 
   "ALERTS_DISCONNECT_CONFIRM": "Stop sending alerts to Telegram?",
   "ALERTS_DISCONNECT_KEEP": "Keep connected",
+
   "AI_ERR_LIMIT_TOOL": "You've used today's limit for this tool. It resets at midnight UTC.",
   "AI_ERR_LIMIT_TOOL2": "You've used today's limit for this tool. It resets at {time}.",
   "AI_ERR_BUSY": "AI is paused for today because of high demand. It resets at midnight UTC.",

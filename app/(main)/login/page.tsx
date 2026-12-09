@@ -82,7 +82,7 @@ function LoginInner() {
     })
       .then(res => res.json())
       .then((j: { reason?: string | null }) => {
-        if (j.reason) setPwError(`${ask.message} Reason: ${j.reason}`);
+        if (j.reason) setPwError(t('LOGIN_BAN_REASON', { message: ask.message, reason: j.reason }));
       })
       .catch(() => {});
   }, [banAsk, pwCaptchaToken]);
