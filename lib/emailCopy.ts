@@ -18,21 +18,28 @@ const esc = (s: string): string => s
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
-export type EmailCopy = (key: string, vars?: Record<string, string | number>, html?: Record<string, string>) => string;
+export type EmailCopy = ((key: string, vars?: Record<string, string | number>, html?: Record<string, string>) => string) & {
+  /** The same sentence as PLAIN TEXT, for a subject line: nothing is escaped (an apostrophe stays an apostrophe, not `&#39;`), and line breaks are removed so a value cannot add a header. */
+  text: (key: string, vars?: Record<string, string | number>) => string;
+};
 
 /** The text function for one language. Never throws: a table that cannot be read answers in English. */
 export async function emailCopy(locale?: Locale | null): Promise<EmailCopy> {
   const loc = resolveOfferedLocale(locale ?? 'en');
   let table: Record<string, string> = {};
   try { table = (await getLabels(loc)).data; } catch { /* English defaults below */ }
-  return (key, vars, html) => {
+  const copy = ((key, vars, html) => {
     const template = esc(table[key] ?? EN[key] ?? key);
     return template.replace(/\{(\w+)\}/g, (whole, name: string) => {
       if (html && name in html) return html[name];
       if (vars && name in vars) return esc(String(vars[name]));
       return whole;
     });
-  };
+  }) as EmailCopy;
+  copy.text = (key, vars) => (table[key] ?? EN[key] ?? key)
+    .replace(/\{(\w+)\}/g, (whole, name: string) => (vars && name in vars ? String(vars[name]) : whole))
+    .replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
+  return copy;
 }
 
 /** The language an account chose in Settings, as one the app offers. English when it has none, or when the read fails: an email must still go out. */
