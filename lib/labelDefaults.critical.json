@@ -43,7 +43,7 @@
   "NAV_NO_MATCHES": "No pages match \"{query}\"",
   "NAV_VIEW_USAGE": "LiquidityAI - view usage",
   "LOGIN_CAPTCHA_STUCK": "The security check did not load. Check your connection or ad blocker, then try again.",
-  "LOGIN_CAPTCHA_STUCK_GOOGLE": "Continue with Google above does not use this security check.",
+  "LOGIN_CAPTCHA_STUCK_GOOGLE": "You can also use Continue with Google above. It does not need this check.",
   "CHAT_TIMEOUT": "The AI took too long to answer and was stopped. Please try again.",
   "STRAT_OV_SWING_HIGH": "Swing high",
   "STRAT_OV_SWING_LOW": "Swing low",
