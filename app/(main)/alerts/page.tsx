@@ -28,6 +28,7 @@ import { track } from '@/lib/analytics';
 import { SHOW_PERFORMANCE_STATS } from '@/lib/flags';
 import { alertErrorText } from '@/lib/alertErrorText';
 import { useFormDraft } from '@/lib/useFormDraft';
+import { TEXT_LIMITS } from '@/lib/ownRowLimits';
 
 interface PriceAlert { id: number; coin: string; target_price: number; direction: string; label: string; created_at: string }
 
@@ -566,6 +567,37 @@ export default function AlertsPage() {
     await addPriceAlert();
   };
 
+  /* 142cc: a saved alert is changed where it is, not deleted and typed again. Only what was changed is sent, so a new note alone does not re-arm it. */
+  const [paEdit, setPaEdit] = useState<{ id: number; price: string; dir: 'above' | 'below'; label: string; saving: boolean } | null>(null);
+  const savePriceAlertEdit = async () => {
+    if (!paEdit || paEdit.saving) return;
+    const before = priceAlerts.find(a => a.id === paEdit.id);
+    const price = parseFloat(paEdit.price);
+    if (!before || !(price > 0)) { setPaError(t('ALERTS_ERR_INVALID')); return; }
+    const change: { target_price?: number; direction?: 'above' | 'below'; label?: string } = {};
+    if (price !== Number(before.target_price)) change.target_price = price;
+    if (paEdit.dir !== before.direction) change.direction = paEdit.dir;
+    if (paEdit.label !== (before.label ?? '')) change.label = paEdit.label;
+    if (Object.keys(change).length === 0) { setPaEdit(null); return; }
+    setPaError('');
+    setPaEdit({ ...paEdit, saving: true });
+    try {
+      const token = await getAuthToken();
+      const res = await fetch(`/api/price-alerts?id=${paEdit.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify(change),
+      });
+      const d = await res.json().catch(() => ({} as { error?: string }));
+      if (!res.ok) { setPaError(alertErrorText(t, res.status, d.error, 'ALERTS_SAVE_FAILED')); setPaEdit({ ...paEdit, saving: false }); return; }
+      setPriceAlerts(prev => prev.map(a => (a.id === before.id ? { ...a, ...change } : a)));
+      setPaEdit(null);
+    } catch {
+      setPaError(t('ALERTS_SAVE_FAILED'));
+      setPaEdit({ ...paEdit, saving: false });
+    }
+  };
+
   const deletePriceAlert = (id: number) => {
     setPaError('');
     const before = priceAlerts;
@@ -1032,7 +1064,7 @@ export default function AlertsPage() {
               value={paPrice} onChange={e => { setPaPriceTyped(true); setPaPrice(e.target.value); }}
             />
             <input
-              className="pa-input pa-input-label" aria-label={t('ALERTS_NOTE_ARIA')} type="text" placeholder={t('ALERTS_NOTE_PLACEHOLDER')}
+              className="pa-input pa-input-label" aria-label={t('ALERTS_NOTE_ARIA')} type="text" maxLength={TEXT_LIMITS.alertLabel} placeholder={t('ALERTS_NOTE_PLACEHOLDER')}
               value={paLabel} onChange={e => setPaLabel(e.target.value)}
             />
             <button className="tg-action-btn" onClick={addPriceAlert} disabled={paAdding || !paPrice}>
@@ -1086,7 +1118,19 @@ export default function AlertsPage() {
             </div>
           ) : (
             <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
-              {priceAlerts.map(alert => (
+              {priceAlerts.map(alert => paEdit?.id === alert.id ? (
+                <div key={alert.id} className="pa-row" data-testid="price-alert-edit" style={{ flexWrap: 'wrap' }}>
+                  <span className="pa-coin">{COIN_LABELS[alert.coin] ?? alert.coin.toUpperCase()}</span>
+                  <select className="pa-select" aria-label={t('ALERTS_DIRECTION_ARIA')} value={paEdit.dir} onChange={e => setPaEdit({ ...paEdit, dir: e.target.value as 'above' | 'below' })}>
+                    <option value="above">{t('ALERTS_DIR_ABOVE_OPTION')}</option>
+                    <option value="below">{t('ALERTS_DIR_BELOW_OPTION')}</option>
+                  </select>
+                  <input className="pa-input" type="number" aria-label={t('ALERTS_PRICE_ARIA')} value={paEdit.price} onChange={e => setPaEdit({ ...paEdit, price: e.target.value })} autoFocus />
+                  <input className="pa-input pa-input-label" type="text" maxLength={TEXT_LIMITS.alertLabel} aria-label={t('ALERTS_NOTE_ARIA')} placeholder={t('ALERTS_NOTE_PLACEHOLDER')} value={paEdit.label} onChange={e => setPaEdit({ ...paEdit, label: e.target.value })} />
+                  <button type="button" className="tg-action-btn" disabled={paEdit.saving} onClick={() => { void savePriceAlertEdit(); }}>{t('TRADE_JOURNAL_HISTORY_SAVE_BUTTON')}</button>
+                  <button type="button" className="tg-action-btn tg-btn-secondary" disabled={paEdit.saving} onClick={() => { setPaEdit(null); setPaError(''); }}>{t('TRADE_JOURNAL_HISTORY_CANCEL_BUTTON')}</button>
+                </div>
+              ) : (
                 <div key={alert.id} className="pa-row">
                   <span className="pa-coin">{COIN_LABELS[alert.coin] ?? alert.coin.toUpperCase()}</span>
                   <span className="pa-dir">
@@ -1095,7 +1139,8 @@ export default function AlertsPage() {
                   </span>
                   <span className="pa-price">${parseFloat(String(alert.target_price)).toLocaleString()}</span>
                   {alert.label && <span className="pa-note">{alert.label}</span>}
-                  <button className="pa-del" aria-label={t('ALERTS_DELETE_ARIA')} onClick={() => deletePriceAlert(alert.id)}>✕</button>
+                  <button type="button" className="pa-del" data-testid="price-alert-edit-open" onClick={() => { setPaError(''); setPaEdit({ id: alert.id, price: String(alert.target_price), dir: alert.direction === 'below' ? 'below' : 'above', label: alert.label ?? '', saving: false }); }}>{t('TRADE_JOURNAL_HISTORY_EDIT_TITLE')}</button>
+                  <button className="pa-del" style={{ marginLeft: 0 }} aria-label={t('ALERTS_DELETE_ARIA')} onClick={() => deletePriceAlert(alert.id)}>✕</button>
                 </div>
               ))}
             </div>
