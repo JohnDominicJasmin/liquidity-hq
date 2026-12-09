@@ -1897,6 +1897,7 @@
   "NEWS_PAGE_TITLE": "News",
   "NEWS_SOURCE_LIST": "BBC · Al Jazeera · CoinDesk · CoinTelegraph · Decrypt · The Block · Bitcoin Magazine · Finnhub",
   "NEWS_ALERT_COUNT": "{count} alert{s}",
+  "NEWS_ALERT_COUNT2": "Stories loaded: {count}",
   "NEWS_BREAKING_EMPTY_TITLE": "No breaking news",
   "NEWS_BREAKING_EMPTY_BODY": "War · blockades · sanctions · crashes will appear here",
   "NEWS_FORYOU_FALLBACK_BANNER": "No breaking catalysts right now - showing latest crypto news",
