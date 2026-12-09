@@ -180,6 +180,8 @@ function CoinBuzzBar({ mentions }: { mentions: { symbol: string; total: number; 
         const pctBear = m.total > 0 ? m.bearish / m.total : 0;
         const sentiment = pctBull >= 0.55 ? 'bull' : pctBear >= 0.55 ? 'bear' : 'mix';
         const col = sentiment === 'bull' ? 'var(--green-2)' : sentiment === 'bear' ? 'var(--red)' : 'var(--txt-dim)';
+        /* Kept: the arrow is the only mark of bullish or bearish besides colour (colour is never the only signal). */
+        const arrow = sentiment === 'bull' ? '↗' : sentiment === 'bear' ? '↘' : '';
         return (
           <span key={m.symbol} style={{
             display: 'inline-flex', alignItems: 'center', gap: 3,
@@ -207,6 +209,7 @@ function CoinBuzzBar({ mentions }: { mentions: { symbol: string; total: number; 
                 colour is legible on this chip - it is the same measurement.
                 fontWeight 400 against the symbol's 700 still separates them. */}
             <span style={{ fontWeight: 500, fontSize: 'var(--fs-caption)' }}>{m.total}</span>
+            {arrow && <span aria-hidden="true" style={{ fontSize: 'var(--fs-caption)', marginLeft: 2 }}>{arrow}</span>}
           </span>
         );
       })}
