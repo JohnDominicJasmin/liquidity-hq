@@ -130,7 +130,7 @@ test('F3b. the weekday tile is "Weekday effect" and shows its score share as "N 
     mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 10, 15 + d, 12, 0, 0) });   /* 2026-11-15 is a Sunday */
     try {
       const day = new Date().getUTCDay(); const r = computeMarketRead(fakeStore({ fng: 50, fr: 0, lr: 50 }));
-      const f = r.factors.find((x) => x.key === 'day')!; assert.equal(f.sub, `${SHARE[day]}/15`, `weekday ${day}`); assert.equal(f.label, 'Day');
+      const f = r.factors.find((x) => x.key === 'day')!; assert.equal(f.sub, `${SHARE[day]} of 15 points`, `weekday ${day}`);   /* RE-PINNED for #3137 (PM-B55): in words, a bare 10/15 did not say what it was */ assert.equal(f.label, 'Day');
     } finally { mock.timers.reset(); }
   }
 });
