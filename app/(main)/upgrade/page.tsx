@@ -653,7 +653,7 @@ export default function UpgradePage() {
     noticing. */
                     <IconCheck style={{ color: 'var(--green)', marginTop: 3 }} />
                   ) : (
-                    <IconCross style={{ color: 'var(--txt4)', marginTop: 3 }} />
+                    <IconCross style={{ color: 'var(--txt4)', marginTop: 3 }} label={t('UPGRADE_FEATURE_NOT_INCLUDED')} />
                   )}
                   {/* The ✗ is aria-hidden, so a screen reader heard an excluded row as if it were included (PM UI audit, #1185): the exclusion is said in words, visually hidden. */}
                   {!included && <span className="sr-only">{t('UPGRADE_FREE_NOT_INCLUDED_SR')}{' '}</span>}

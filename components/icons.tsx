@@ -273,10 +273,10 @@ export function IconCheck({ size = 14, style }: IconProps) {
   );
 }
 
-/** A cross, single line, in the colour of its text. Decorative. */
-export function IconCross({ size = 14, style }: IconProps) {
+/** A cross, single line, in the colour of its text. Decorative unless it is given a `label` (then it is an image with that name, for "Not included"). */
+export function IconCross({ size = 14, style, label }: IconProps & { label?: string }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true" focusable="false" style={{ display: 'inline-block', flexShrink: 0, ...style }}>
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })} focusable="false" style={{ display: 'inline-block', flexShrink: 0, ...style }}>
       <path d="m4.5 4.5 7 7m0-7-7 7" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
     </svg>
   );
