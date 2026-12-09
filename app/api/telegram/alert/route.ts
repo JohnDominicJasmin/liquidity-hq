@@ -1484,7 +1484,10 @@ async function checkPriceAlerts(
         .eq('id', id).eq('active', true)
         .or(`triggered_at.is.null,triggered_at.lt.${staleIso}`)
         .select('id');
-      return !error && (data?.length ?? 0) > 0;
+      /* PostgREST answers this update with the matched rows (`select('id')`): an empty list means another run holds it. A response with NO representation at all (no error and no data, which a real
+         PostgREST never sends for this call) is read as granted, which is exactly what this route did before the claim existed. */
+      if (error) return false;
+      return data == null ? true : data.length > 0;
     };
     const release = async (id: number): Promise<void> => {
       await admin.from(T.price_alerts).update({ triggered_at: null }).eq('id', id).eq('active', true);
