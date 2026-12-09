@@ -10,6 +10,7 @@ import {
 import { getSessionName, plainSessionName } from '@/lib/session';
 import { readAccountItem, writeAccountItem, CHAT_HISTORY_NAME } from '@/lib/accountStorage';
 import { useLabels } from '@/lib/labels';
+import { apiErrorText, LocalizedError } from '@/lib/apiErrorText';
 import type { LabelKey } from '@/lib/labelKeys';
 import { useNews, GeoEvent } from '@/components/NewsProvider';
 import { useAuth } from '@/components/AuthProvider';
@@ -481,12 +482,12 @@ export default function GrokChat() {
           const u = j.usage;
           if (u && usage) setUsage({ ...usage, ...u });
           setRateLimited(true);
-          setError(typeof j?.error === 'string' && j.error.trim() ? j.error : t('CHAT_RATE_LIMIT_RESETS', { what: useSearch ? t('CHAT_NO_LIVE_SEARCHES_TODAY') : t('CHAT_NO_MESSAGES_TODAY'), time: nextResetLocalTime() }));
+          setError(t('CHAT_RATE_LIMIT_RESETS', { what: useSearch ? t('CHAT_NO_LIVE_SEARCHES_TODAY') : t('CHAT_NO_MESSAGES_TODAY'), time: nextResetLocalTime() }));
           setLoading(false);
           return;
         }
         /* The server's own sentence, or the translated fallback: never a bare status code like "502 - ..." (owner sweep 2026-11-18). */
-        throw new Error(typeof j?.error === 'string' && j.error.trim() && !/grok|x\.ai|xai/i.test(j.error) ? j.error : t('CHAT_UNKNOWN_ERROR'));
+        throw new LocalizedError(apiErrorText(t, res.status, j?.code, j?.error, 'CHAT_UNKNOWN_ERROR'));
       }
       if (j._usage && usage) setUsage({ ...usage, ...j._usage });
       const reply: string = typeof j.text === 'string' && j.text ? j.text : '(no response)';
@@ -497,7 +498,7 @@ export default function GrokChat() {
         : [];
       setMsgs(prev => [...prev, { role: 'assistant', content: reply, ts: replyTs, ...(followUps.length ? { followUps } : {}) }]);
     } catch (e) {
-      setError(e instanceof DOMException && e.name === 'TimeoutError' ? t('CHAT_TIMEOUT') : e instanceof Error ? e.message : t('CHAT_UNKNOWN_ERROR'));
+      setError(e instanceof DOMException && e.name === 'TimeoutError' ? t('CHAT_TIMEOUT') : e instanceof LocalizedError ? e.message : t('CHAT_UNKNOWN_ERROR'));
     } finally {
       setLoading(false);
       setPendingText(null);
