@@ -33,6 +33,26 @@ export function Warn({ size = 13, style }: IconProps) {
     timeframe chips, Arena's Quick / Deep buttons). Replaces the lock emoji and the three hand-drawn copies: one drawing, a
     square-ish body, a 1.5 stroke, no fill, `currentColor`. Decorative on purpose (aria-hidden): the state is carried by
     aria-disabled / the button's own text, never by this icon alone. 12 to 14px next to a label; baseline-aligned like Warn. */
+/** An envelope, in the same single-line style as the other icons. Decorative: the sentence beside it says what happened. */
+export function IconMail({ size = 32, style }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false" style={{ display: 'inline-block', flexShrink: 0, ...style }}>
+      <rect x="3" y="5" width="18" height="14" rx="1.5" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+      <path d="m3.5 6.5 8.5 6.5 8.5-6.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** A check mark in a circle, same style. Decorative. */
+export function IconDone({ size = 32, style }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false" style={{ display: 'inline-block', flexShrink: 0, ...style }}>
+      <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.5" />
+      <path d="m8 12.5 2.8 2.8L16 9.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 export function Lock({ size = 12, style }: IconProps) {
   return (
     <svg
