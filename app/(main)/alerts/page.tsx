@@ -162,9 +162,14 @@ export default function AlertsPage() {
   const [paDir, setPaDir]             = useState<'above' | 'below'>('above');
   const [paLabel, setPaLabel]         = useState('');
   // 142ay: an unsent price alert comes back after leaving the page or a reload.
-  useFormDraft('alerts-price', user?.id, { coin: paCoin, price: paPrice, dir: paDir, label: paLabel }, !paPrice && !paLabel, kept => {
-    setPaCoin(kept.coin); setPaPrice(kept.price); setPaDir(kept.dir); setPaLabel(kept.label);
+  // Only a TYPED price is kept: the filled-in current price is not the visitor's work, and without the flag the next price tick wrote over the one brought back.
+  useFormDraft('alerts-price', user?.id, { coin: paCoin, price: paPrice, dir: paDir, label: paLabel, typed: paPriceTyped }, !(paPriceTyped && paPrice) && !paLabel, kept => {
+    setPaCoin(kept.coin); setPaDir(kept.dir); setPaLabel(kept.label);
+    if (kept.typed && kept.price) { setPaPrice(kept.price); setPaPriceTyped(true); }
   });
+  // 142cb: a level the price has already passed fires on the next check. Said before saving, with the other direction one tap away.
+  const paTarget = parseFloat(paPrice);
+  const paPassed = paPriceTyped && paLive != null && paTarget > 0 && (paDir === 'above' ? paLive >= paTarget : paLive <= paTarget);
   const [paAdding, setPaAdding]       = useState(false);
   const [paError, setPaError]         = useState('');
   /* #1702: whether the LOAD failed, which is not the same question as `paError`. That one is shared with add, delete and test, so it
@@ -1034,6 +1039,16 @@ export default function AlertsPage() {
             <button className="tg-action-btn" onClick={addPriceAlert} disabled={paAdding || !paPrice}>
               {paAdding ? t('ALERTS_ADDING') : t('ALERTS_ADD_ALERT_BUTTON')}
             </button>
+          </div>
+          <div role="status">
+            {paPassed && (
+              <div data-testid="price-alert-passed" style={{ marginTop: 10, padding: '8px 12px', background: 'var(--amber-bg)', display: 'grid', gap: 8, justifyItems: 'start' }}>
+                <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--amber)' }}><Warn /> {t(paDir === 'above' ? 'ALERTS_PA_ALREADY_ABOVE' : 'ALERTS_PA_ALREADY_BELOW')}</span>
+                <button type="button" className="tg-action-btn tg-btn-secondary" data-testid="price-alert-flip" onClick={() => setPaDir(paDir === 'above' ? 'below' : 'above')}>
+                  {t(paDir === 'above' ? 'ALERTS_PA_USE_BELOW' : 'ALERTS_PA_USE_ABOVE')}
+                </button>
+              </div>
+            )}
           </div>
           {paError && <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)', marginTop: 8 }}>{paError}{paError === t('ALERTS_ERR_SIGN_IN') && <SignInAgainLink />}</div>}
           {undo.inlineFor('alert')}
