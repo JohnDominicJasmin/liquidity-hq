@@ -1,5 +1,6 @@
 'use client';
 import { useMemo } from 'react';
+import { fundingBandOf } from '@/lib/fundingBands';
 import { useMarket, COINS, CoinId, CoinData, fmtPrice, COIN_DEC } from '@/lib/marketStore';
 import { SkeletonBar } from './Skeleton';
 import Tip from '@/components/Tip';
@@ -64,9 +65,9 @@ function scoreCoin(id: CoinId, d: CoinData | undefined): AccumRow | null {
 
   // 4 - Crowd asleep (max 15): funding neutral-to-negative = longs not crowded yet
   if (d.fundingRate != null) {
-    const fr = d.fundingRate * 100;
-    if (fr >= -0.03 && fr <= 0.01) { score += 15; reasons.push('Funding calm'); }
-    else if (fr < -0.03)           { score += 10; reasons.push('Shorts paying'); }
+    const fb = fundingBandOf(d.fundingRate);   // the one band set (lib/fundingBands.ts)
+    if (fb === 'neutral') { score += 15; reasons.push('Funding calm'); }
+    else if (fb === 'mildNeg' || fb === 'heavyNeg') { score += 10; reasons.push('Shorts paying'); }
   }
 
   // 5 - Whales positioned (max 15): Binance top-trader dollar-weighted longs
@@ -93,7 +94,8 @@ function scoreCoin(id: CoinId, d: CoinData | undefined): AccumRow | null {
      Rendered as of #661's ruling: show the score, disclose the completeness.
      Not withheld and not re-weighted - a partial score keeps its signal while
      admitting the gap. The chip appears only when present < total. */
-  const INPUTS = [d.change, d.cvdDivergence, d.takerBuyRatio, d.oiTrend, d.fundingRate, d.bnWhaleLongRatio, d.volRatio];
+  /* INPUTS ARE COUNTED BY THE DATA THAT ARRIVED, NOT BY THE SIGNAL (#1651 scanners hunt): cvdDivergence and oiTrend are null in their normal quiet state, so counting them said "partial" on almost every row. The CVD and open-interest readings themselves are the inputs. */
+  const INPUTS = [d.change, d.cvd, d.takerBuyRatio, d.oi, d.fundingRate, d.bnWhaleLongRatio, d.volRatio];
   const inputsPresent = INPUTS.filter(v => v != null).length;
 
   return {
