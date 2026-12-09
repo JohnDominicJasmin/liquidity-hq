@@ -4311,7 +4311,8 @@ body:has(.dlg-backdrop) .ob-checklist, body:has(.dlg-backdrop) .gchat-fab { visi
 }
 .notice-row-dismissable { padding-inline-end: 56px; }
 .notice-row-warn { border-bottom-color: var(--amber); }
-.notice-row-text { min-width: 0; }
+/* At most two lines, so the row can never grow past the trial banner's height (QA measured 73px against 62 when a longer line wrapped to three). */
+.notice-row-text { min-width: 0; line-height: 1.25; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .notice-row-link { display: inline-flex; align-items: center; flex: none; min-height: 44px; color: var(--txt); font-weight: 700; text-decoration: underline; white-space: nowrap; }
 .notice-row-x {
   position: absolute; inset-inline-end: 6px; top: 50%; transform: translateY(-50%); width: 44px; height: 44px;
@@ -9759,3 +9760,15 @@ html .mb-page .lbl { font-family: var(--font-sans); font-size: var(--fs-label); 
 /* MARKETS polish (#2875 PR 8): the grade key spaced instead of dot-joined. */
 html .csb2-grade-legend { display: flex; flex-wrap: wrap; gap: 2px 14px; }
 html .csb2-grade-legend > span { white-space: nowrap; }
+
+/* THE SETUP CARD ON A PHONE IS A 44PX ROUND PROGRESS BUTTON beside Ask AI (page 1 review, QA at 360: the wide "Setup 3/4" pill covered Sign out and Save password). It shows the count only;
+   a tap opens the checklist. The expanded checklist is unchanged. Above 640px nothing changes. */
+.ob-cl-mini-num { display: none; }
+@media (max-width: 640px) {
+  .ob-checklist.ob-checklist-mini, [data-design="terminal"] .ob-checklist.ob-checklist-mini {
+    width: 44px !important; height: 44px; box-sizing: border-box; padding: 0 !important; border-radius: 50% !important;
+    justify-content: center; bottom: 86px !important; right: 90px !important;
+  }
+  .ob-checklist-mini .ob-cl-mini-text, .ob-checklist-mini .ob-cl-mini-track, .ob-checklist-mini .ob-cl-mini-close { display: none; }
+  .ob-checklist-mini .ob-cl-mini-num { display: inline; font-size: 0.75rem; font-weight: 700; color: var(--txt); }
+}
