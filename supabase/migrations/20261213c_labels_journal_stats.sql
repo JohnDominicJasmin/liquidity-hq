@@ -13,7 +13,12 @@ insert into lhq_labels (key, locale, value) values
 ('TRADE_JOURNAL_STATS_NO_SIZE_NOTE','en','Trades with no size: {n}, not counted here'),
 ('TRADE_JOURNAL_STATS_NO_SIZE_NOTE','ko','규모가 없는 거래: {n}건, 여기에 포함되지 않음'),
 ('TRADE_JOURNAL_STATS_NO_SIZE_NOTE','ru','Сделки без размера: {n}, здесь не учтены'),
-('TRADE_JOURNAL_STATS_NO_SIZE_NOTE','zh','无仓位大小的交易：{n} 笔，未计入此处')
+('TRADE_JOURNAL_STATS_NO_SIZE_NOTE','zh','无仓位大小的交易：{n} 笔，未计入此处'),
+('TRADE_JOURNAL_STATS_STREAK_TIP','ar','تتبع السلاسل ترتيب فتح الصفقات'),
+('TRADE_JOURNAL_STATS_STREAK_TIP','en','Streaks follow the order trades were opened'),
+('TRADE_JOURNAL_STATS_STREAK_TIP','ko','연속 기록은 거래를 연 순서를 따릅니다'),
+('TRADE_JOURNAL_STATS_STREAK_TIP','ru','Серии считаются в порядке открытия сделок'),
+('TRADE_JOURNAL_STATS_STREAK_TIP','zh','连续记录按开仓顺序计算')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
 
 -- ===================== DEV =====================
@@ -27,5 +32,10 @@ insert into lhq_dev_labels (key, locale, value) values
 ('TRADE_JOURNAL_STATS_NO_SIZE_NOTE','en','Trades with no size: {n}, not counted here'),
 ('TRADE_JOURNAL_STATS_NO_SIZE_NOTE','ko','규모가 없는 거래: {n}건, 여기에 포함되지 않음'),
 ('TRADE_JOURNAL_STATS_NO_SIZE_NOTE','ru','Сделки без размера: {n}, здесь не учтены'),
-('TRADE_JOURNAL_STATS_NO_SIZE_NOTE','zh','无仓位大小的交易：{n} 笔，未计入此处')
+('TRADE_JOURNAL_STATS_NO_SIZE_NOTE','zh','无仓位大小的交易：{n} 笔，未计入此处'),
+('TRADE_JOURNAL_STATS_STREAK_TIP','ar','تتبع السلاسل ترتيب فتح الصفقات'),
+('TRADE_JOURNAL_STATS_STREAK_TIP','en','Streaks follow the order trades were opened'),
+('TRADE_JOURNAL_STATS_STREAK_TIP','ko','연속 기록은 거래를 연 순서를 따릅니다'),
+('TRADE_JOURNAL_STATS_STREAK_TIP','ru','Серии считаются в порядке открытия сделок'),
+('TRADE_JOURNAL_STATS_STREAK_TIP','zh','连续记录按开仓顺序计算')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();

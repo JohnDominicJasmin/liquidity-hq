@@ -2077,13 +2077,13 @@ function Inner() {
                   </div>
                 </div>
                 <div className="tj-stat">
-                  <div className="tj-stat-lbl">{t('TRADE_JOURNAL_STATS_CURRENT_STREAK_LABEL')}</div>
+                  <div className="tj-stat-lbl"><Tip width={230} text={t('TRADE_JOURNAL_STATS_STREAK_TIP')}>{t('TRADE_JOURNAL_STATS_CURRENT_STREAK_LABEL')}</Tip></div>
                   <div className="tj-stat-val" style={{ color: stats.streak.dir === 'W' ? 'var(--green-2)' : stats.streak.dir === 'L' ? 'var(--red)' : 'var(--txt3)' }}>
                     {stats.streak.dir === 'W' ? `${stats.streak.current}W` : stats.streak.dir === 'L' ? `${stats.streak.current}L` : '-'}
                   </div>
                 </div>
                 <div className="tj-stat">
-                  <div className="tj-stat-lbl">{t('TRADE_JOURNAL_STATS_BEST_WIN_STREAK_LABEL')}</div>
+                  <div className="tj-stat-lbl"><Tip width={230} text={t('TRADE_JOURNAL_STATS_STREAK_TIP')}>{t('TRADE_JOURNAL_STATS_BEST_WIN_STREAK_LABEL')}</Tip></div>
                   <div className="tj-stat-val" style={{ color: stats.streak.bestWin > 0 ? 'var(--green-2)' : 'var(--txt3)' }}>
                     {stats.streak.bestWin > 0 ? `${stats.streak.bestWin}W` : '-'}
                   </div>
