@@ -1,4 +1,5 @@
 'use client';
+import ConfirmDialog from '@/components/ConfirmDialog';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from './AuthProvider';
@@ -214,8 +215,10 @@ export default function HypothesisTracker() {
     } finally { setCfSaving(false); }
   };
 
-  const deleteHypothesis = async (id: string) => {
-    if (!confirm(t('HYPOTHESIS_TRACKER_DELETE_CONFIRM'))) return;
+  // Asked first with our own dialog (OWNER-RULES 30); the delete itself runs when it is confirmed.
+  const [confirmHypothesisId, setConfirmHypothesisId] = useState<string | null>(null);
+  const deleteHypothesis = (id: string) => setConfirmHypothesisId(id);
+  const doDeleteHypothesis = async (id: string) => {
     const res = await apiFetch(`/api/hypotheses/${id}`, { method: 'DELETE' });
     if (res.ok) {
       setHypotheses(prev => prev.filter(h => h.id !== id));
@@ -293,6 +296,14 @@ export default function HypothesisTracker() {
     // lhq-private: the user's own written hypotheses - same class of content as
     // a trade's notes. Masked in session replay, see lib/sessionRecording.ts.
     <div className="lhq-private">
+      <ConfirmDialog
+        open={confirmHypothesisId !== null}
+        title={t('HYPOTHESIS_TRACKER_DELETE_CONFIRM')}
+        keepLabel={t('HYPOTHESIS_TRACKER_CONFIRM_KEEP_BUTTON')}
+        confirmLabel={t('HYPOTHESIS_TRACKER_CONFIRM_DELETE_BUTTON')}
+        onCancel={() => setConfirmHypothesisId(null)}
+        onConfirm={() => { const id = confirmHypothesisId; setConfirmHypothesisId(null); if (id) void doDeleteHypothesis(id); }}
+      />
       {/* Header */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
         <div>
