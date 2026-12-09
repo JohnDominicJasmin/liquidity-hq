@@ -32,6 +32,7 @@ import AiDisclaimer from '@/components/AiDisclaimer';
 import { shadowPickMade } from '@/lib/shadowStrategy';
 import { dateLocale } from '@/lib/dateLocale';
 import { useRefetchOnResume } from '@/lib/useRefetchOnResume';
+import { computeJournalStats, tradeR, decidedWinRate } from '@/lib/journalStats';
 
 type Direction = 'LONG' | 'SHORT';
 type TradeResult = 'OPEN' | 'WIN' | 'LOSS' | 'BE';
@@ -164,11 +165,6 @@ function fmtUSD(v: number | null | undefined, showSign = true) {
   return sign + '$' + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-/* R-multiple from price levels alone - independent of position_size_usd /
-   risk_usd, which cancel out in the true ratio: (exit-entry)*dir / |entry-stop|.
-   Falls back to this whenever a trade's stored pnl_r is null (legacy rows
-   closed before risk_usd was reliably captured - see QA-1), so a real
-   winning/losing trade never silently drops out of the R stats. */
 /** How many of a user's newest trades the journal loads. The stats cover these, and say so when the cap is reached. */
 const JOURNAL_TRADES_LIMIT = 200;
 
@@ -184,15 +180,6 @@ async function readTradesWithRetry(db: NonNullable<ReturnType<typeof getSupabase
     res = await read();
   }
   return res;
-}
-
-function tradeR(tr: Trade): number | null {
-  if (tr.pnl_r != null) return tr.pnl_r;
-  if (tr.exit_price == null) return null;
-  const stopDist = Math.abs(tr.entry_price - tr.stop_loss);
-  if (stopDist <= 0) return null;
-  const dir = tr.direction === 'LONG' ? 1 : -1;
-  return ((tr.exit_price - tr.entry_price) * dir) / stopDist;
 }
 
 function fmtDate(s: string, loc: string | undefined) {
@@ -889,61 +876,7 @@ function Inner() {
   const pagedTrades = trades.slice(historyPageSafe * HISTORY_PAGE_SIZE, historyPageSafe * HISTORY_PAGE_SIZE + HISTORY_PAGE_SIZE);
 
   /* Stats */
-  const stats = useMemo(() => {
-    const closed = trades.filter(tr => tr.result !== 'OPEN');
-    const wins   = closed.filter(tr => tr.result === 'WIN').length;
-    const losses = closed.filter(tr => tr.result === 'LOSS').length;
-    const winRate   = closed.length ? (wins / closed.length) * 100 : 0;
-    const totalPnL  = closed.reduce((s, tr) => s + (tr.pnl_usd ?? 0), 0);
-    const rValues   = closed.map(tradeR).filter((r): r is number => r != null);
-    const avgR      = rValues.length ? rValues.reduce((s, r) => s + r, 0) / rValues.length : 0;
-
-    const byCoin: Record<string, { total: number; wins: number; pnl: number }> = {};
-    closed.forEach(tr => {
-      if (!byCoin[tr.coin]) byCoin[tr.coin] = { total: 0, wins: 0, pnl: 0 };
-      byCoin[tr.coin].total++;
-      if (tr.result === 'WIN') byCoin[tr.coin].wins++;
-      byCoin[tr.coin].pnl += tr.pnl_usd ?? 0;
-    });
-
-    const bySetup: Record<string, { total: number; wins: number }> = {};
-    closed.forEach(tr => {
-      const s = tr.setup_type || 'Other';
-      if (!bySetup[s]) bySetup[s] = { total: 0, wins: 0 };
-      bySetup[s].total++;
-      if (tr.result === 'WIN') bySetup[s].wins++;
-    });
-
-    // Streaks - sort closed by created_at ascending
-    const chronological = [...closed].sort((a, b) =>
-      (a.created_at ?? '') < (b.created_at ?? '') ? -1 : 1
-    );
-    let curStreak = 0, curDir: 'W' | 'L' | null = null;
-    let bestWin = 0, bestLoss = 0;
-    const cumPnL: { idx: number; value: number }[] = [];
-    let running = 0;
-    for (let i = 0; i < chronological.length; i++) {
-      const tr = chronological[i];
-      running += tr.pnl_usd ?? 0;
-      cumPnL.push({ idx: i, value: running });
-
-      // BE trades are neutral - skip them for streak tracking
-      if (tr.result === 'BE') continue;
-      const isWin = tr.result === 'WIN';
-      const dir: 'W' | 'L' = isWin ? 'W' : 'L';
-      if (dir === curDir) {
-        curStreak++;
-      } else {
-        curDir = dir;
-        curStreak = 1;
-      }
-      if (isWin && curStreak > bestWin)  bestWin  = curStreak;
-      if (!isWin && curStreak > bestLoss) bestLoss = curStreak;
-    }
-    const streak = { current: curStreak, dir: curDir, bestWin, bestLoss };
-
-    return { winRate, totalPnL, avgR, total: trades.length, closed: closed.length, wins, losses, byCoin, bySetup, streak, cumPnL };
-  }, [trades]);
+  const stats = useMemo(() => computeJournalStats(trades), [trades]);
 
   /* 142dl: too few closed trades is said before a button is pressed, with the way to add or close one. Five is what both analyses need. */
   const tooFewForAnalysis = !!user && !loading && !tradesError && stats.closed < 5;
@@ -2151,8 +2084,8 @@ function Inner() {
               <div className="tj-stats-grid">
                 <div className="tj-stat">
                   <div className="tj-stat-lbl"><Tip width={230} text={t('TRADE_JOURNAL_STATS_WIN_RATE_TOOLTIP')}>{t('TRADE_JOURNAL_STATS_WIN_RATE_LABEL')}</Tip></div>
-                  <div className="tj-stat-val" style={{ color: stats.winRate >= 50 ? 'var(--green-2)' : 'var(--red)' }}>
-                    {stats.winRate.toFixed(0)}%
+                  <div className="tj-stat-val" style={{ color: stats.winRate == null ? 'var(--txt3)' : stats.winRate >= 50 ? 'var(--green-2)' : 'var(--red)' }}>
+                    {stats.winRate == null ? '-' : stats.winRate.toFixed(0) + '%'}
                   </div>
                 </div>
                 <div className="tj-stat">
@@ -2160,6 +2093,7 @@ function Inner() {
                   <div className="tj-stat-val" style={{ color: stats.totalPnL >= 0 ? 'var(--green-2)' : 'var(--red)' }}>
                     {fmtUSD(stats.totalPnL)}
                   </div>
+                  {stats.noSize > 0 && <div data-testid="journal-no-size-note" style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', marginTop: 2 }}>{t('TRADE_JOURNAL_STATS_NO_SIZE_NOTE', { n: stats.noSize })}</div>}
                 </div>
                 <div className="tj-stat">
                   <div className="tj-stat-lbl"><Tip width={230} text={t('TRADE_JOURNAL_STATS_AVG_R_TOOLTIP')}>{t('TRADE_JOURNAL_STATS_AVG_R_LABEL')}</Tip></div>
@@ -2173,16 +2107,20 @@ function Inner() {
                     <span style={{ color: 'var(--green-2)' }}>{stats.wins}W</span>
                     <span style={{ color: 'var(--txt3)' }}> · </span>
                     <span style={{ color: 'var(--red)' }}>{stats.losses}L</span>
+                    {stats.be > 0 && (<>
+                      <span style={{ color: 'var(--txt3)' }}> · </span>
+                      <span style={{ color: 'var(--txt3)' }}>{stats.be}BE</span>
+                    </>)}
                   </div>
                 </div>
                 <div className="tj-stat">
-                  <div className="tj-stat-lbl">{t('TRADE_JOURNAL_STATS_CURRENT_STREAK_LABEL')}</div>
+                  <div className="tj-stat-lbl"><Tip width={230} text={t('TRADE_JOURNAL_STATS_STREAK_TIP')}>{t('TRADE_JOURNAL_STATS_CURRENT_STREAK_LABEL')}</Tip></div>
                   <div className="tj-stat-val" style={{ color: stats.streak.dir === 'W' ? 'var(--green-2)' : stats.streak.dir === 'L' ? 'var(--red)' : 'var(--txt3)' }}>
                     {stats.streak.dir === 'W' ? `${stats.streak.current}W` : stats.streak.dir === 'L' ? `${stats.streak.current}L` : '-'}
                   </div>
                 </div>
                 <div className="tj-stat">
-                  <div className="tj-stat-lbl">{t('TRADE_JOURNAL_STATS_BEST_WIN_STREAK_LABEL')}</div>
+                  <div className="tj-stat-lbl"><Tip width={230} text={t('TRADE_JOURNAL_STATS_STREAK_TIP')}>{t('TRADE_JOURNAL_STATS_BEST_WIN_STREAK_LABEL')}</Tip></div>
                   <div className="tj-stat-val" style={{ color: stats.streak.bestWin > 0 ? 'var(--green-2)' : 'var(--txt3)' }}>
                     {stats.streak.bestWin > 0 ? `${stats.streak.bestWin}W` : '-'}
                   </div>
@@ -2229,14 +2167,14 @@ function Inner() {
                 <div className="tj-breakdown">
                   <div className="tj-breakdown-title">{t('TRADE_JOURNAL_STATS_PERFORMANCE_BY_COIN_LABEL')}</div>
                   {Object.entries(stats.byCoin).sort(([,a],[,b]) => b.pnl - a.pnl).map(([c, d]) => {
-                    const wr = d.total > 0 ? (d.wins / d.total) * 100 : 0;
+                    const wr = decidedWinRate(d.wins, d.losses);
                     return (
                     <div key={c} className="tj-breakdown-row">
                       <span className="tj-breakdown-name">{c.toUpperCase()}</span>
                       <div className="tj-breakdown-bar-wrap">
-                        <div className="tj-breakdown-bar" style={{ width: `${wr}%` }} />
+                        <div className="tj-breakdown-bar" style={{ width: `${wr ?? 0}%` }} />
                       </div>
-                      <span className="tj-breakdown-sub">{wr.toFixed(0)}% · {d.wins}/{d.total}</span>
+                      <span className="tj-breakdown-sub">{wr == null ? '-' : wr.toFixed(0) + '%'} · {d.wins}/{d.wins + d.losses}</span>
                       <span className="tj-breakdown-pnl" style={{ color: d.pnl >= 0 ? 'var(--green-2)' : 'var(--red)' }}>{fmtUSD(d.pnl)}</span>
                     </div>
                     );
@@ -2247,12 +2185,12 @@ function Inner() {
               {Object.keys(stats.bySetup).length > 0 && (
                 <div className="tj-breakdown">
                   <div className="tj-breakdown-title">{t('TRADE_JOURNAL_STATS_PERFORMANCE_BY_SETUP_LABEL')}</div>
-                  {Object.entries(stats.bySetup).sort(([,a],[,b]) => (b.wins/b.total) - (a.wins/a.total)).map(([s, d]) => (
+                  {Object.entries(stats.bySetup).sort(([,a],[,b]) => (decidedWinRate(b.wins, b.losses) ?? -1) - (decidedWinRate(a.wins, a.losses) ?? -1)).map(([s, d]) => (
                     <div key={s} className="tj-breakdown-row">
                       <span className="tj-breakdown-name">{s}</span>
-                      <span className="tj-breakdown-sub">{t('TRADE_JOURNAL_STATS_TRADES_COUNT', { wins: d.wins, total: d.total })}</span>
-                      <span className="tj-breakdown-pnl" style={{ color: (d.wins/d.total) >= 0.5 ? 'var(--green-2)' : 'var(--red)' }}>
-                        {t('TRADE_JOURNAL_STATS_WIN_RATE', { pct: ((d.wins/d.total)*100).toFixed(0) })}
+                      <span className="tj-breakdown-sub">{t('TRADE_JOURNAL_STATS_TRADES_COUNT', { wins: d.wins, total: d.wins + d.losses })}</span>
+                      <span className="tj-breakdown-pnl" style={{ color: (decidedWinRate(d.wins, d.losses) ?? 0) >= 50 ? 'var(--green-2)' : 'var(--red)' }}>
+                        {decidedWinRate(d.wins, d.losses) == null ? '-' : t('TRADE_JOURNAL_STATS_WIN_RATE', { pct: decidedWinRate(d.wins, d.losses)!.toFixed(0) })}
                       </span>
                     </div>
                   ))}

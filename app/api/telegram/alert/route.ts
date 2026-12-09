@@ -379,19 +379,19 @@ let HELD_USERS = new Set<string>();
    moment on each recipient's clock, like TIME_TOKEN does for "now". It used to print "at 06:02 UTC" next to a stamp in the reader's own zone (OWNER-RULES 27). */
 const alertAtToken = (ms: number): string => `__ALERT_AT_${Math.round(ms)}__`;
 const ALERT_AT_RE = /__ALERT_AT_(\d+)__/g;
-function alertTimeIn(timeZone: string | null, at: Date = new Date()): string {
+function alertTimeIn(timeZone: string | null, atMs: number = Date.now()): string {
   // Unknown timezone (never opened the web app, or an older row) -> UTC, and
   // say so, rather than silently implying it's the reader's local time.
   if (!timeZone) {
-    return at.toLocaleString('en-GB', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit' }) + ' UTC';
+    return new Date(atMs).toLocaleString('en-GB', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit' }) + ' UTC';
   }
   try {
-    return at.toLocaleString('en-GB', {
+    return new Date(atMs).toLocaleString('en-GB', {
       timeZone, hour: '2-digit', minute: '2-digit', timeZoneName: 'short',
     });
   } catch {
     // Bad/unknown IANA name stored - never let a formatting error kill an alert.
-    return at.toLocaleString('en-GB', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit' }) + ' UTC';
+    return new Date(atMs).toLocaleString('en-GB', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit' }) + ' UTC';
   }
 }
 
@@ -548,7 +548,7 @@ async function tg(token: string, chatId: string | string[], text: string, replyM
   const deadChats = new Set<string>();
   await Promise.all([...byZone.values()].flatMap(({ tz, lang, ids: zoneIds }) => {
     const stamped = text.includes(TIME_TOKEN) ? text.replaceAll(TIME_TOKEN, alertTimeIn(tz)) : text;
-    const timed = stamped.includes('__ALERT_AT_') ? stamped.replace(ALERT_AT_RE, (_m, ms: string) => alertTimeIn(tz, new Date(Number(ms)))) : stamped;
+    const timed = stamped.includes('__ALERT_AT_') ? stamped.replace(ALERT_AT_RE, (_m, ms: string) => alertTimeIn(tz, Number(ms))) : stamped;
     // In the reader's language (#1651): fixed English fragments only; numbers, coins and HTML are untouched, and English is unchanged.
     const labels = TG_LABELS.get(lang) ?? null;
     const body = localizeTelegram(timed, lang, labels);
@@ -1558,7 +1558,8 @@ async function checkPriceAlerts(
       const hit: HeldTouch = pending ? pending.body : touch!.via === 'wick'
         ? { target: alert.target_price, direction: alert.direction, level: touch!.level, atMs: touch!.atMs }
         : { target: alert.target_price, direction: alert.direction, level: touch!.price, atMs: Date.now() };
-      const at = alertAtToken(hit.atMs);   // the recipient's own clock, filled in by tg() (hunt D4)
+      /* THE TOUCH TIME IS IN THE RECIPIENT'S OWN ZONE (bounty PM-B23, hunt D4): the body carries a token and tg() puts each recipient's own clock in, UTC only when the zone is unknown (alertTimeIn). */
+      const at = alertAtToken(hit.atMs);
       const body = `🎯 <b>${label} Price Alert Triggered</b>\n\n` +
         `${dirLabel} <b>$${fmtAlertPrice(alert.target_price)}</b>\n` +
         (pending
@@ -1572,7 +1573,7 @@ async function checkPriceAlerts(
       /* #1667: switched off only when the message actually landed in at least one chat. A failed send keeps the alert active and holds the
          message for a retry on a backoff; a send paused by the /ops kill switch consumes nothing. This used to switch the alert off after
          any send, so a user whose message failed lost the alert silently. */
-      const next = afterSend(await tg(token, recipient, body, undefined, alert.label ? [escapeHtml(alert.label)] : undefined), pending, hit, Date.now());
+      const next = afterSend(await tg(token, recipient, body, appButtonRows([`/arena?coin=${alert.coin}`, '/alerts']), alert.label ? [escapeHtml(alert.label)] : undefined), pending, hit, Date.now());
       if (next.pending) PRICE_ALERT_PENDING.set(alert.id, next.pending); else PRICE_ALERT_PENDING.delete(alert.id);
       if (!next.consume) { await release(alert.id); continue; }
 

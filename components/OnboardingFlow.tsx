@@ -395,14 +395,14 @@ export default function OnboardingFlow({ onStartTour }: Props) {
        this step with the "Couldn't save your answers" line, and pressing the button again re-sends the same answers. */
     const sb = getSupabase();
     if (sb && user && !answersSavedRef.current) {
-      const saved = await withRetry(() => saveNow({
+      const saved = await withRetry(signal => saveNow({
         beginner_mode:      beginner,
         display_name:       displayName || null,
         country:            country     || null,
         trading_style:      tradeStyle  ?? null,
         ...(acct       ? { account_size: acctMap[acct]      } : {}),
         ...(tradeStyle ? { default_tf:   tfMap[tradeStyle]  } : {}),
-      }));
+      }, signal));
       if (!saved) {
         console.error('[onboarding] settings save failed, profile not marked complete');
         setSaveError('answers');

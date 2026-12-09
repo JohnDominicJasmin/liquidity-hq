@@ -417,6 +417,7 @@
   "MARKET_READ_TXT_FNG_HIGH_GREED": "High greed",
   "MARKET_READ_TXT_FNG_EXTREME_GREED": "Extreme greed",
   "MARKET_READ_TXT_READING": "Reading…",
+  "MARKET_READ_TXT_NOT_AVAILABLE": "Not available",
   "MARKET_READ_TXT_LEANING_BULL": "Leaning bull",
   "MARKET_READ_TXT_LEANING_BEAR": "Leaning bear",
   "MARKET_READ_TXT_LONGS_OVERCROWDED": "Longs overcrowded",
@@ -564,6 +565,9 @@
   "ONBOARDING_FLOW_STYLE_LEARNING_SUB": "Not sure yet - Beginner Mode on",
   "ONBOARDING_FLOW_BACK": "← Back",
   "ONBOARDING_FLOW_SAVING": "Setting up…",
+
+  "ONBOARDING_FLOW_SAVE_FAILED": "Couldn't save your answers. Check your connection and try again.",
+  "ONBOARDING_FLOW_FINISH_FAILED": "Your answers are saved, but setup did not finish. Try again.",
   "ONBOARDING_FLOW_STILL_SAVING": "Still saving. Your answers are kept.",
   "ONBOARDING_FLOW_LAUNCH_DASHBOARD2": "Launch Dashboard",
   "ONBOARDING_FLOW_CONTINUE2": "Continue",
