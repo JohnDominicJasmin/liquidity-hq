@@ -52,10 +52,6 @@ function fmtP(price: number): string {
   if (price >= 1)      return '$' + price.toFixed(3);
   return '$' + price.toFixed(4);
 }
-/* A dollar DISTANCE from the price: whole dollars from 100 up, cents below that (never "$96.590"). */
-function fmtDist(d: number): string {
-  return d >= 100 ? fmtP(d) : '$' + d.toFixed(2);
-}
 function fmtM(v: number): string {
   if (v >= 1000) return '$' + (v / 1000).toFixed(1) + 'B';
   if (v >= 1)    return '$' + v.toFixed(1) + 'M';
@@ -146,7 +142,7 @@ export function RealClusters({ clusters, currentPrice, histOnly = null }: { clus
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--txt)' }}>
-            {t('LIQ_CLUSTERS_TITLE')}
+            {t('LIQ_CLUSTERS_TITLE2')}
           </span>
           <span style={{
             fontSize: 'var(--fs-caption)', fontWeight: 700,
@@ -157,12 +153,12 @@ export function RealClusters({ clusters, currentPrice, histOnly = null }: { clus
       </div>
 
       <div style={{
-        display: 'grid', gridTemplateColumns: '80px 1fr 60px 24px',
+        display: 'grid', gridTemplateColumns: '80px 1fr 60px 44px',
         /* RIGHT GUTTER 72px (#1185): the fixed Ask AI button owns the rightmost 84px of the viewport and the Total column sat under it ("$76..." clipped at 1280). Same remedy as the Chart Layers list (#2190, #2207); the header and the rows share it so the columns stay aligned. */
         padding: '6px 72px 4px 14px',
         gap: 8,
       }}>
-        {([[t('LIQ_CLUSTERS_COL_PRICE'), 'left'], [t('LIQ_CLUSTERS_COL_VOLUME'), 'left'], [t('LIQ_CLUSTERS_COL_TOTAL'), 'right'], ['', 'right']] as [string, string][]).map(([h, a]) => (
+        {([[t('LIQ_CLUSTERS_COL_PRICE'), 'left'], [t('LIQ_CLUSTERS_COL_VOLUME2'), 'left'], [t('LIQ_CLUSTERS_COL_TOTAL'), 'right'], [t('LIQ_CLUSTERS_COL_SIDE'), 'right']] as [string, string][]).map(([h, a]) => (
           <span key={h} style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', textAlign: a as 'left' | 'right' }}>{h}</span>
         ))}
       </div>
@@ -173,10 +169,11 @@ export function RealClusters({ clusters, currentPrice, histOnly = null }: { clus
           const shortPct = maxTotal > 0 ? (c.shortUsd / maxTotal) * 100 : 0;
           const isAbove  = c.price > currentPrice;
           const domCol   = c.longUsd > c.shortUsd ? 'var(--red)' : 'var(--green-2)';
-          const distUsd  = currentPrice > 0 ? Math.abs(c.price - currentPrice) : 0;
+          /* A distance in percent of the price: the same words for every coin, and no cents on a coin that trades in thousands (PM-B56). */
+          const distPct  = currentPrice > 0 ? Math.abs(c.price - currentPrice) / currentPrice * 100 : 0;
           return (
             <div key={c.price} style={{
-              display: 'grid', gridTemplateColumns: '80px 1fr 60px 24px',
+              display: 'grid', gridTemplateColumns: '80px 1fr 60px 44px',
               alignItems: 'center', gap: 8,
               padding: '5px 0',
               borderBottom: '0.5px solid rgba(255,255,255,0.04)',
@@ -186,7 +183,7 @@ export function RealClusters({ clusters, currentPrice, histOnly = null }: { clus
                   {c.label}
                 </div>
                 <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>
-                  {fmtDist(distUsd)} {wordsOnly(isAbove ? t('LIQ_CLUSTERS_ABOVE') : t('LIQ_CLUSTERS_BELOW'))}
+                  {distPct < 10 ? distPct.toFixed(1) : Math.round(distPct)}% {isAbove ? t('LIQ_CLUSTERS_ABOVE2') : t('LIQ_CLUSTERS_BELOW2')}
                 </div>
               </div>
               <div style={{ height: 10, borderRadius: 0, background: 'rgba(255,255,255,0.04)', overflow: 'hidden', display: 'flex' }}>
@@ -197,7 +194,7 @@ export function RealClusters({ clusters, currentPrice, histOnly = null }: { clus
                 {fmtUsd(c.total)}
               </div>
               <div style={{ fontSize: 'var(--fs-caption)', fontWeight: 800, color: domCol, textAlign: 'right' }}>
-                {c.longUsd > c.shortUsd ? t('LIQ_CLUSTERS_DOM_LONG') : t('LIQ_CLUSTERS_DOM_SHORT')}
+                {c.longUsd > c.shortUsd ? t('LIQ_CLUSTERS_DOM_LONG2') : t('LIQ_CLUSTERS_DOM_SHORT2')}
               </div>
             </div>
           );
@@ -205,7 +202,7 @@ export function RealClusters({ clusters, currentPrice, histOnly = null }: { clus
       </div>
 
       <div style={{ padding: '6px 14px 8px', borderTop: '0.5px solid rgba(255,255,255,0.05)', fontSize: 'var(--fs-caption)', color: 'var(--txt-dim)' }}>
-        {t('LIQ_CLUSTERS_FOOTER_LEGEND')}
+        {t('LIQ_CLUSTERS_FOOTER_LEGEND2')}
       </div>
     </div>
   );
