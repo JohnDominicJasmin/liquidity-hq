@@ -215,10 +215,11 @@ export async function POST(req: NextRequest) {
         }
       }
       /* An EMPTY answer delivered nothing: the use goes back (the grok route treats an empty answer the same way). */
-      /* AN EMPTY OR CUT-OFF ANSWER IS AN ERROR, NOT A 200 (#1651 AI read hunt): the page turns the code into a translated line; the use goes back. A cut-off one is logged so the rate is known. */
+      /* AN EMPTY ANSWER IS AN ERROR, NOT A 200 (#1651 AI read hunt): the page turns the code into a translated line; the use goes back. A CUT-OFF ANSWER WITH TEXT IS SHOWN, with a line saying so (PM 2026-12-10): the
+         customer got content, so it counts as a use. Cut-offs are logged so the rate is known. */
       const cutOff = answerWasCutOff(data);
-      if (!text || cutOff) {
-        if (cutOff) console.error(`[grok-chat] CUT_SHORT mode=${isSearch ? 'search' : 'chat'} chars=${text.length}`);
+      if (cutOff) console.error(`[grok-chat] CUT_SHORT mode=${isSearch ? 'search' : 'chat'} chars=${text.length}`);
+      if (!text) {
         const refunded = await giveBack();
         if (refunded !== null) reservedCount = refunded;
         return NextResponse.json({
@@ -231,6 +232,7 @@ export async function POST(req: NextRequest) {
       const newSearch = isSearch ? reservedCount : searchUsed;
       return NextResponse.json({
         text,
+        ...(cutOff ? { cutShort: true } : {}),
         followUps,
         citations: isSearch ? searchCitations(data, xWindow) : [],
         _usage: { chat_used: newChat, chat_limit: chatLimit, search_used: newSearch, search_limit: searchLimit },
