@@ -2225,8 +2225,9 @@ async function dispatchPush(queue: SignalEntry[], mutedByUser: Map<string, Set<s
         // covering the whole notification the way the single-signal body does.
         const body = eligible.length === 1
           ? `${label}: ${eligible[0].title}${eligible[0].ruleKey.startsWith('ema_signal_') ? ' · standard EMA' : ''}`
-          : `${label}: ${eligible.length} signals aligned`;
-        const payload = JSON.stringify({ title: 'LiquidityHQ', body, tag: `lhq-${coin}`, url: '/' });
+          : `${label}: ${eligible.slice(0, 3).map(e => e.title).join(', ')}${eligible.length > 3 ? ` +${eligible.length - 3}` : ''}`;
+        // The tap opens the coin the push is about (142cf).
+        const payload = JSON.stringify({ title: 'LiquidityHQ', body, tag: `lhq-${coin}`, url: `/arena?coin=${encodeURIComponent(coin)}` });
         /* Re-checked at SEND time, not only at subscribe time (security audit #1413): a stored row that is not an https URL on a known push service is skipped, never called. Skipped is not a delivery failure, so it does not touch pushFailed. */
         const endpoint = validPushEndpoint(sub.endpoint);
         if (!endpoint) return;

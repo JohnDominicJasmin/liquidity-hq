@@ -1,5 +1,7 @@
 ﻿'use client';
 import { useUndoDelete } from '@/components/UndoToast';
+import { useNoticeToast } from '@/components/NoticeToast';
+import { notificationBlockedKey } from '@/lib/notificationHelp';
 import { useUserDraft } from '@/lib/userDraft';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { useState, useEffect, useMemo, useRef, useCallback, useDeferredValue, Suspense } from 'react';
@@ -266,6 +268,11 @@ interface HistItem {
 }
 
 const ARENA_HIST_KEY = ARENA_HISTORY_NAME;
+/* 142m: a tab running old code is refused before the read costs anything. The app reloads itself once to the new version and runs the read again.
+   STALE_RERUN_KEY holds what to run; STALE_RELOADED_KEY says a reload just happened, so a second refusal inside two minutes shows the line instead of reloading in a loop. */
+const STALE_RERUN_KEY = 'lhq_arena_stale_rerun_v1';
+const STALE_RELOADED_KEY = 'lhq_arena_stale_reloaded_v1';
+const STALE_RELOAD_WINDOW_MS = 120_000;
 
 // Fast timeframes are Pro-only (rule lives in lib/limits.ts so Settings and
 // onboarding enforce the same list). Free users are clamped to 30m and up;
@@ -1257,28 +1264,29 @@ function ArenaContent() {
     if ('Notification' in window && Notification.permission === 'granted') setNotifEnabled(true);
   }, []);
 
+  const notice = useNoticeToast();
   const enableNotifications = async () => {
     // #1042: an anti-fingerprinting extension's Notification stub passes
     // 'Notification' in window but has no requestPermission method - feature-
     // detect the method too, not just the object, same as app/settings/page.tsx.
     if (!('Notification' in window) || typeof Notification.requestPermission !== 'function') {
-      alert(t('ARENA_ALERT_NOTIFS_UNSUPPORTED')); return;
+      notice.show(t('ARENA_ALERT_NOTIFS_UNSUPPORTED')); return;
     }
     if (Notification.permission === 'granted') { setNotifEnabled(true); return; }
     const perm = await Notification.requestPermission();
     if (perm === 'granted') setNotifEnabled(true);
-    else alert(t('ARENA_ALERT_NOTIFS_DENIED'));
+    else notice.show(t(notificationBlockedKey()));
   };
 
   const fireNotif = useCallback(async (title: string, body: string) => {
     if (!notifEnabled) return;
     try {
       const reg = await navigator.serviceWorker.ready;
-      reg.showNotification(title, { body, icon: '/icons/icon-192.png' });
+      reg.showNotification(title, { body, icon: '/icons/icon-192.png', data: { url: `/arena?coin=${selectedCoin}` } });
     } catch {
-      try { new Notification(title, { body }); } catch { /* */ }
+      try { new Notification(title, { body }).onclick = () => window.focus(); } catch { /* */ }
     }
-  }, [notifEnabled]);
+  }, [notifEnabled, selectedCoin]);
 
   useEffect(() => {
     if (!notifEnabled) return;
@@ -1988,6 +1996,16 @@ function ArenaContent() {
          line because the alternative is a paying user pressing Deep research and being shown an unexplained error. No Upgrade link:
          nothing here is about the plan. */
       if ((e as { code?: string }).code === 'STALE_CLIENT') {
+        // 142m: reload to the new version ourselves, once, and run this read again after it. A second refusal soon after falls back to the line.
+        try {
+          const last = Number(sessionStorage.getItem(STALE_RELOADED_KEY) ?? 0);
+          if (!(Date.now() - last < STALE_RELOAD_WINDOW_MS)) {
+            sessionStorage.setItem(STALE_RERUN_KEY, JSON.stringify({ kind: mode, coin: selectedCoin, tf: readTf, at: Date.now() }));
+            sessionStorage.setItem(STALE_RELOADED_KEY, String(Date.now()));
+            window.location.reload();
+            return;
+          }
+        } catch { /* storage blocked: fall through to the line */ }
         setReadError(t('ARENA_READ_STALE_CLIENT'));
         return;
       }
@@ -2183,6 +2201,27 @@ function ArenaContent() {
       title: aboveAnalysisCeiling ? t('ARENA_ANALYSIS_CEILING_TITLE') : undefined,
     },
   };
+
+  /* 142m, the second half: after the reload above, run the read that was refused, once, as soon as the page can (signed in, plan known, not busy). Skipped
+     when the coin or timeframe is no longer the one that was asked, or the note is older than two minutes. */
+  const staleRerunDone = useRef(false);
+  useEffect(() => {
+    if (staleRerunDone.current || !user || planUnsettled) return;
+    let pending: { kind?: string; coin?: string; tf?: string; at?: number } | null = null;
+    try { pending = JSON.parse(sessionStorage.getItem(STALE_RERUN_KEY) ?? 'null'); } catch { pending = null; }
+    if (!pending) return;
+    const kind = pending.kind === 'quick' || pending.kind === 'deep' ? pending.kind : null;
+    if (!kind || Date.now() - (pending.at ?? 0) > STALE_RELOAD_WINDOW_MS || pending.coin !== selectedCoin || pending.tf !== readTf) {
+      try { sessionStorage.removeItem(STALE_RERUN_KEY); } catch { /* nothing kept */ }
+      staleRerunDone.current = true;
+      return;
+    }
+    if (runGate[kind].locked || runGate[kind].disabled) return; // try again on the next render
+    staleRerunDone.current = true;
+    try { sessionStorage.removeItem(STALE_RERUN_KEY); } catch { /* nothing kept */ }
+    runStrategy(kind, strategySelection);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  });
 
   /* ── Squeeze scanner data - sorted by 24h volume descending (BTC → ETH → ...) ── */
   const btcChange = store.coins['btc']?.change ?? null;
@@ -2409,6 +2448,7 @@ function ArenaContent() {
           })()}
           </button>
 
+          {notice.node}
           {/* Notification bell - now a SIBLING of the trigger button, not a
               child of it. Kept as div[role=button] rather than reverted to a
               real <button> only because the surrounding markup has not changed
@@ -3048,7 +3088,7 @@ function ArenaContent() {
 
             {/* #985 gap 3: selection changed since this read was computed */}
             {selectionChanged && (
-              <div className="arena-override-notice">{t('ARENA_STALE_SETTINGS_NOTICE')}</div>
+              <div className="arena-override-notice">{t('ARENA_STALE_SETTINGS_NOTICE')} <button type="button" data-testid="arena-stale-run-again" onClick={() => (runGate[readMode].locked ? runGate[readMode].onLocked() : runStrategy(readMode, strategySelection))} disabled={runGate[readMode].disabled} style={{ minHeight: 28, padding: '0 10px', background: 'none', border: '1px solid currentColor', borderRadius: 6, color: 'inherit', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('ARENA_STALE_RUN_AGAIN')}</button></div>
             )}
 
             {/* THE WHY LINES GO THROUGH ReasoningText, never a bare string (#1263): both the WHY bullets (`result.why`) and their
@@ -3215,7 +3255,7 @@ function ArenaContent() {
               "no marker at all" half of the audit's finding. Same labels,
               same condition, not a second wording for the same fact. */}
           {selectionChanged && (
-            <div className="arena-override-notice" style={{ margin: '0 0 10px' }}>{t('ARENA_STALE_SETTINGS_NOTICE')}</div>
+            <div className="arena-override-notice" style={{ margin: '0 0 10px' }}>{t('ARENA_STALE_SETTINGS_NOTICE')} <button type="button" onClick={() => (runGate[readMode].locked ? runGate[readMode].onLocked() : runStrategy(readMode, strategySelection))} disabled={runGate[readMode].disabled} style={{ minHeight: 28, padding: '0 10px', background: 'none', border: '1px solid currentColor', borderRadius: 6, color: 'inherit', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('ARENA_STALE_RUN_AGAIN')}</button></div>
           )}
           {/* THE PLAIN SUMMARY LINE moved to the top of the read card (above the reasons); this block is its detail: the chart read, the patterns and the reasoning, closed behind "More details" (owner rule 22). */}
           <details className="arena-more-details" data-testid="arena-more-details">

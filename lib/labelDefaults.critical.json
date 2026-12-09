@@ -655,6 +655,7 @@
   "COIN_HEALTH_NO_DATA": "No data",
   "PAYMENT_FAILED_BANNER": "Your payment didn't go through. Update your card to keep Pro.",
   "PAYMENT_FAILED_LINK": "Update card on Whop",
+  "TRIAL_ENDED_NOTICE": "Your Pro trial has ended. Your account is on the Free plan, so some features are locked again.",
   "CHART_SETUP_PRIME_LONG_TIP": "Squeeze plus support: price on a tested support while shorts are squeezed out. Separate from the chart's Buy/Sell signal.",
   "CHART_SETUP_PRIME_SHORT_TIP": "Squeeze plus resistance: price at tested resistance while longs are flushed. Separate from the chart's Buy/Sell signal.",
   "TNAV_CHANGELOG_LABEL": "Changelog",

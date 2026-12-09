@@ -173,7 +173,7 @@ export default function RiskRewardCalc({ coin }: { coin: CoinId | '' }) {
           )}
         </>
       ) : (
-        <EmptyState dashed title={t('CALC_RR_EMPTY_TITLE')} />
+        <EmptyState dashed title={t(entry && sl && tp ? 'CALC_CHECK_VALUES' : 'CALC_RR_EMPTY_TITLE')} />
       )}
     </div>
   );

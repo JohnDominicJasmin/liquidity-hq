@@ -1,10 +1,12 @@
 'use client';
 import { useUndoDelete } from '@/components/UndoToast';
 import ConfirmDialog from '@/components/ConfirmDialog';
+import { useLivePrice, priceForInput } from '@/lib/useLivePrice';
 import { useUserDraft } from '@/lib/userDraft';
 import { useSessionKept } from '@/lib/useSessionKept';
+import { THESES_NAME, RULES_NAME } from '@/lib/accountStorage';
+import { useAccountNotes, joinById } from '@/lib/useAccountNotes';
 import { useFormDraft } from '@/lib/useFormDraft';
-import { readAccountItem, writeAccountItem, THESES_NAME, RULES_NAME } from '@/lib/accountStorage';
 import { useState, useEffect, useMemo, useRef, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { COINS, CoinId } from '@/lib/marketStore';
@@ -322,14 +324,6 @@ function extractScore(feedback: string): number | undefined {
   return m ? parseInt(m[1]) : undefined;
 }
 
-function loadTheses(userId: string | undefined): TradeThesis[] {
-  try { return JSON.parse(readAccountItem(THESES_NAME, userId) ?? '[]') as TradeThesis[]; }
-  catch { return []; }
-}
-
-function saveTheses(userId: string | undefined, ts: TradeThesis[]) {
-  writeAccountItem(THESES_NAME, userId, JSON.stringify(ts));
-}
 
 /* ── inner component (needs useSearchParams) ── */
 function Inner() {
@@ -384,7 +378,8 @@ function Inner() {
   const [biasError,    setBiasError]    = useState<string | null>(null);
 
   /* Thesis Tracker state */
-  const [theses,           setTheses]           = useState<TradeThesis[]>([]);
+  /* Saved to the account, with the browser copy as the offline cache (lib/useAccountNotes.ts). */
+  const { notes: theses, save: saveTheses, saveFailed: thesesUnsaved, retry: retryTheses, show: showTheses, current: currentTheses } = useAccountNotes<TradeThesis>('theses', THESES_NAME, user?.id);
   const [showThesisForm,   setShowThesisForm]   = useState(false);
   const [checkingThesisId, setCheckingThesisId] = useState<string | null>(null);
   // #1168: checkThesisHealth used to fail silently on a non-403 !res.ok (a
@@ -403,7 +398,7 @@ function Inner() {
   const [shadowError,    setShadowError]    = useState<string | null>(null);
 
   /* Rule Engine state */
-  const [rules,        setRules]        = useState<TradingRule[]>([]);
+  const { notes: rules, save: persistRules, saveFailed: rulesUnsaved, retry: retryRules, show: showRules, current: currentRules } = useAccountNotes<TradingRule>('rules', RULES_NAME, user?.id);
   const undo = useUndoDelete();
   const [ruleField,    setRuleField]    = useState<RuleField>('coin');
   const [ruleOp,       setRuleOp]       = useState<RuleOperator>('is');
@@ -420,17 +415,23 @@ function Inner() {
   const [direction, setDirection] = useState<Direction>((sp.get('dir') as Direction) || 'LONG');
   const [setup,     setSetup]     = useState<SetupType>('Squeeze');
   const [entry,     setEntry]     = useState(sp.get('entry') || '');
+  // 142ac: the entry price starts with the chosen coin's current price and follows the coin until the trader types their own (a form that arrived pre-filled keeps its value).
+  const [entryTyped, setEntryTyped] = useState(() => !!sp.get('entry'));
   const [stopLoss,  setStopLoss]  = useState(sp.get('stop') || '');
   const [tpPrice,   setTpPrice]   = useState(sp.get('tp') || '');
   const [posUSD,    setPosUSD]    = useState('');
   const [leverage,  setLeverage]  = useState(8);
+  const entryLive = useLivePrice(coin);
+  useEffect(() => { if (entryLive != null && !entryTyped) setEntry(priceForInput(entryLive)); }, [entryLive, entryTyped]);
   const notesDraft = useUserDraft('journal-note', user?.id);
   const notes = notesDraft.value;
 
   /* 142at: what is typed and not yet sent is kept (the note has its own draft above). A link from the position sizer carries its own numbers, which win. */
-  useFormDraft('journal-trade', user?.id, { coin, direction, setup, entry, stopLoss, tpPrice, posUSD, leverage }, !entry && !stopLoss && !tpPrice && !posUSD, kept => {
+  // Only a TYPED entry price is kept (the live price the app filled in is not the customer's text), and it comes back as typed so the live price does not replace it.
+  const typedEntry = entryTyped ? entry : '';
+  useFormDraft('journal-trade', user?.id, { coin, direction, setup, entry: typedEntry, stopLoss, tpPrice, posUSD, leverage }, !typedEntry && !stopLoss && !tpPrice && !posUSD, kept => {
     if (sp.get('entry')) return;
-    setCoin(kept.coin); setDirection(kept.direction); setSetup(kept.setup); setEntry(kept.entry); setStopLoss(kept.stopLoss); setTpPrice(kept.tpPrice); setPosUSD(kept.posUSD); setLeverage(kept.leverage);
+    setCoin(kept.coin); setDirection(kept.direction); setSetup(kept.setup); if (kept.entry) { setEntry(kept.entry); setEntryTyped(true); } setStopLoss(kept.stopLoss); setTpPrice(kept.tpPrice); setPosUSD(kept.posUSD); setLeverage(kept.leverage);
   });
   useFormDraft('journal-thesis', user?.id,
     { symbol: thesisFormSymbol, direction: thesisFormDirection, date: thesisFormDate, text: thesisFormText, assumptions: thesisFormAssumptions },
@@ -490,19 +491,6 @@ function Inner() {
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useRefetchOnResume(() => { void loadTrades(true); }, 60_000);
 
-  /* Theses and rules are this account's own (lib/accountStorage.ts): read again whenever the account changes, and empty when signed out. */
-  useEffect(() => {
-    setTheses(loadTheses(user?.id));
-    try {
-      const saved = readAccountItem(RULES_NAME, user?.id);
-      setRules(saved ? JSON.parse(saved) as TradingRule[] : []);
-    } catch { setRules([]); }
-  }, [user?.id]);
-
-  const persistRules = (next: TradingRule[]) => {
-    setRules(next);
-    writeAccountItem(RULES_NAME, user?.id, JSON.stringify(next));
-  };
 
   const addRule = (partial: Omit<TradingRule, 'id'>) => {
     // Date.now() as an id source is impure by definition - that is the entire
@@ -516,8 +504,8 @@ function Inner() {
   const deleteRule = (id: string) => {
     const before = rules;
     const next = rules.filter(r => r.id !== id);
-    setRules(next);
-    undo.start(() => persistRules(next), () => setRules(before), 'rule');
+    showRules(next);
+    undo.start(() => persistRules(currentRules()), () => persistRules(joinById(currentRules(), before)));
   };
 
   const toggleRule = (id: string) =>
@@ -592,7 +580,6 @@ function Inner() {
     if (confirmedNotEntitled) { setProLocked(true); return; }
     setShadowLoading(true);
     setShadowError(null);
-    setShadowAnalysis(null);
     try {
       // getAuthToken(), not a raw getSession() - #1168.
       const token = await getAuthToken();
@@ -631,7 +618,6 @@ function Inner() {
     if (confirmedNotEntitled) { setProLocked(true); return; }
     setBiasLoading(true);
     setBiasError(null);
-    setBiasAnalysis(null);
     try {
       // getAuthToken(), not a raw getSession() - #1168.
       const token = await getAuthToken();
@@ -676,8 +662,7 @@ function Inner() {
       createdAt:   new Date().toISOString(),
     };
     const updated = [thesis, ...theses];
-    setTheses(updated);
-    saveTheses(user?.id, updated);
+    saveTheses(updated);
     setShowThesisForm(false);
     setThesisFormSymbol('');
     setThesisFormText('');
@@ -688,8 +673,9 @@ function Inner() {
   const deleteThesis = (id: string) => {
     const before = theses;
     const updated = theses.filter(th => th.id !== id);
-    setTheses(updated);
-    undo.start(() => saveTheses(user?.id, updated), () => setTheses(before), 'thesis');
+    // Off the screen now, saved when the Undo time runs out (what is on screen then, so anything added meanwhile is kept).
+    showTheses(updated);
+    undo.start(() => saveTheses(currentTheses()), () => saveTheses(joinById(currentTheses(), before)));
   };
 
   const checkThesisHealth = async (thesis: TradeThesis) => {
@@ -732,8 +718,7 @@ function Inner() {
         ? { ...th, lastFeedback: feedback, lastScore: score, lastScoreDate: new Date().toISOString().slice(0, 10) }
         : th,
       );
-      setTheses(updated);
-      saveTheses(user?.id, updated);
+      saveTheses(updated);
     } catch {
       setThesisError({ id: thesis.id, message: t('TRADE_JOURNAL_NETWORK_ERROR') });
     } finally {
@@ -785,7 +770,7 @@ function Inner() {
       setSaveFailed(false);
       track.journalSaved('OPEN');
       await loadTrades();
-      setEntry(''); setStopLoss(''); setTpPrice(''); setPosUSD(''); setLeverage(8); notesDraft.clear();
+      setEntry(''); setEntryTyped(false); setStopLoss(''); setTpPrice(''); setPosUSD(''); setLeverage(8); notesDraft.clear();
       setTab('history');
       router.replace('/journal');
     }
@@ -994,6 +979,16 @@ function Inner() {
         <h1 style={{ fontSize: 'var(--fs-section)', fontWeight: 700, color: 'var(--txt)', marginBottom: 2 }}>{t('TRADE_JOURNAL_PAGE_TITLE')}</h1>
       </div>
 
+      {(thesesUnsaved || rulesUnsaved) && (
+        <div role="alert" data-testid="journal-notes-unsaved" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 10, fontSize: 'var(--fs-caption)', color: 'var(--red)' }}>
+          {t('TRADE_JOURNAL_NOTES_NOT_SAVED')}
+          <button type="button" onClick={() => { if (thesesUnsaved) retryTheses(); if (rulesUnsaved) retryRules(); }}
+            style={{ background: 'none', border: 'none', padding: 0, minHeight: 24, color: 'var(--accent-2)', textDecoration: 'underline', cursor: 'pointer', fontSize: 'var(--fs-caption)' }}>
+            {t('COMMON_TRY_AGAIN')}
+          </button>
+        </div>
+      )}
+
       {/* Tabs */}
       <div className="tj-tabs">
         <button data-testid="journal-tab" className={`tj-tab${tab === 'log' ? ' on' : ''}`} onClick={() => setTab('log')}>{t('TRADE_JOURNAL_TAB_LOG')}</button>
@@ -1026,7 +1021,7 @@ function Inner() {
             {/* The search-and-pick dropdown Alerts and Settings use, in single mode (owner, 2026-10-22, #1673 item 4: "too many selections
                 put it into drop down with combination of search field and checkbox of items"). It was a wall of ~45 coin chips. */}
             <div style={{ marginBottom: 10 }}>
-              <CoinMultiSelect single value={[coin]} onChange={([c]) => { if (c) setCoin(c as CoinId); }} />
+              <CoinMultiSelect single value={[coin]} onChange={([c]) => { if (c) { setCoin(c as CoinId); setEntryTyped(false); } }} />
             </div>
             <div className="tj-dir-row">
               <button className={`tj-dir-btn${direction === 'LONG' ? ' tj-long' : ''}`} onClick={() => setDirection('LONG')}>▲ {t('TRADE_JOURNAL_LOG_DIR_LONG_BUTTON')}</button>
@@ -1051,7 +1046,7 @@ function Inner() {
               <div className="tj-field" data-testid="journal-field">
                 <label className="tj-lbl">{t('TRADE_JOURNAL_LOG_ENTRY_LABEL')}</label>
                 <div className="tj-irow"><span className="tj-affix">$</span>
-                  <input className="tj-inp" data-testid="journal-input" aria-label={t('TRADE_JOURNAL_LOG_ENTRY_ARIA')} type="number" placeholder="0.00" value={entry} onChange={e => setEntry(e.target.value)} />
+                  <input className="tj-inp" data-testid="journal-input" aria-label={t('TRADE_JOURNAL_LOG_ENTRY_ARIA')} type="number" placeholder="0.00" value={entry} onChange={e => { setEntryTyped(true); setEntry(e.target.value); }} />
                 </div>
               </div>
               <div className="tj-field" data-testid="journal-field">
@@ -1794,14 +1789,16 @@ function Inner() {
             )}
             {shadowAnalysis && (
               <button
-                onClick={() => { setShadowAnalysis(null); setShadowError(null); }}
+                // 142dk: it runs. It used to only erase the answer on screen.
+                onClick={runShadowAccount}
+                disabled={shadowLoading}
                 style={{
                   background: 'transparent', color: 'var(--txt3)',
                   border: '0.5px solid var(--bdr)', borderRadius: 6,
                   padding: '6px 12px', fontSize: 'var(--fs-caption)', cursor: 'pointer', marginBottom: 16,
                 }}
               >
-                {t('TRADE_JOURNAL_SHADOW_RERUN_BUTTON')}
+                {shadowLoading ? t('TRADE_JOURNAL_SHADOW_ANALYZING_BUTTON') : t('TRADE_JOURNAL_SHADOW_RERUN_BUTTON')}
               </button>
             )}
             {shadowError && (
@@ -1852,10 +1849,11 @@ function Inner() {
             )}
             {biasAnalysis && (
               <button
-                onClick={() => { setBiasAnalysis(null); setBiasError(null); }}
+                onClick={runBiasAnalysis}
+                disabled={biasLoading}
                 style={{ background: 'transparent', color: 'var(--txt3)', border: '0.5px solid var(--bdr)', borderRadius: 6, padding: '6px 12px', fontSize: 'var(--fs-caption)', cursor: 'pointer', marginBottom: 16 }}
               >
-                {t('TRADE_JOURNAL_BIAS_RERUN_BUTTON')}
+                {biasLoading ? t('TRADE_JOURNAL_BIAS_ANALYZING_BUTTON') : t('TRADE_JOURNAL_BIAS_RERUN_BUTTON')}
               </button>
             )}
             {biasError && (

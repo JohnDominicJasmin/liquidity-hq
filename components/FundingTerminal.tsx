@@ -7,12 +7,19 @@ import { useTheme } from '@/lib/theme';
 import { coinBadgeColor } from '@/lib/coinBadge';
 import { withAlpha } from '@/lib/color';
 import { Warn } from '@/components/icons';
-import LoadingState from '@/components/LoadingState';
+import { SkeletonBar } from '@/components/Skeleton';
+import { useHoldSpace } from '@/lib/useHoldSpace';
 import Tip from '@/components/Tip';
 import CoinIcon from '@/components/CoinIcon';
 import { useLabels } from '@/lib/labels';
+import { coinMatches } from '@/lib/coinSearch';
 import type { LabelKey } from '@/lib/labelKeys';
 import { useRefetchOnResume } from '@/lib/useRefetchOnResume';
+
+/** The Regime Overview's title line, the same in the panel and in the placeholder that holds its space. */
+function OverviewTitle({ children }: { children: React.ReactNode }) {
+  return <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 8 }}>{children}</div>;
+}
 
 /* ── types ── */
 /* `rate` is per 8 hours and `hours` is the interval the row covered (lib/fundingHistory.ts). */
@@ -351,6 +358,8 @@ export default function FundingTerminal() {
   const [selected, setSelected] = useState<CoinId>('btc');
   const [rangeKey, setRangeKey] = useState<RangeKey>('7d');
   const [loading, setLoading]   = useState(true);
+  /* The regime overview below is left out until the first live rates land and would push the whole table down when it does: its space is held for the first 10 s (lib/useHoldSpace.ts). */
+  const holdOverview = useHoldSpace(10_000);
   /* Coins whose funding history is Bybit's, the venue of the Current column. A row with history from Binance instead says so. */
   const [bybitCoins, setBybitCoins] = useState<CoinId[]>([]);
   const [frSearch, setFrSearch] = useState('');
@@ -482,13 +491,27 @@ export default function FundingTerminal() {
         const longSignals  = liveCoins.filter(c => c.contraLong);
         const arbs         = liveCoins.filter(c => c.carryArb);
 
-        if (!liveCoins.length) return null;
+        if (!liveCoins.length) {
+          if (!holdOverview) return null;
+          /* PLACEHOLDER OF THE SAME SIZE: the same panel and title, a chip line, and the 220 px list box with rows of the height a real row has (about nine fit). */
+          return (
+            <TPanel style={{ padding: '12px 14px', marginBottom: 12 }}>
+              <OverviewTitle>{t('FUNDING_REGIME_OVERVIEW_LABEL')}</OverviewTitle>
+              <div aria-hidden="true" style={{ height: 22, marginBottom: 10 }}><SkeletonBar width="40%" height={22} /></div>
+              <div aria-hidden="true" style={{ height: 220, overflow: 'hidden' }}>
+                {Array.from({ length: 9 }, (_, i) => (
+                  <div key={i} style={{ padding: '3px 0', borderTop: '0.5px solid var(--bdr)' }}><SkeletonBar width="70%" height={16} /></div>
+                ))}
+              </div>
+            </TPanel>
+          );
+        }
 
         return (
           <TPanel style={{ padding: '12px 14px', marginBottom: 12 }}>
-            <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 8 }}>
+            <OverviewTitle>
               <Tip width={250} text={t('FUNDING_REGIME_OVERVIEW_TIP')}>{t('FUNDING_REGIME_OVERVIEW_LABEL')}</Tip>
-            </div>
+            </OverviewTitle>
 
             {/* Summary chips: a regime with a count of zero is not drawn (an empty '0 / 0 / 0' block read as a dead panel, #1185) */}
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: shortSignals.length + longSignals.length + arbs.length > 0 ? 10 : 0 }}>
@@ -585,7 +608,8 @@ export default function FundingTerminal() {
         </span>
       </div>
 
-      {loading && <LoadingState message={t('FUNDING_LOADING_MESSAGE')} />}
+      {/* The loading card that sat here took its own height and then left, moving the summary bar and the table up. The table below is already on screen, so the status is now spoken only (screen readers), and nothing moves. */}
+      {loading && <div className="sr-only" role="status">{t('FUNDING_LOADING_MESSAGE')}</div>}
 
       {(() => {
         let longCnt = 0, shortCnt = 0, neutralCnt = 0;
@@ -651,7 +675,7 @@ export default function FundingTerminal() {
                     </tr>
                   </thead>
                   <tbody>
-                    {COINS.filter(id => !frSearch || id.toLowerCase().includes(frSearch.toLowerCase())).map(id => {
+                    {COINS.filter(id => coinMatches(id, frSearch)).map(id => {
                       const stats   = getStats(id);
                       const current = store.coins[id]?.fundingRate ?? null;
                       const pts     = lastDays(history[id] ?? [], rangeDays);
@@ -727,7 +751,7 @@ export default function FundingTerminal() {
                       );
                     })}
                     {/* A search that leaves no row says so, instead of an empty table (#2875, QA audit 116). */}
-                    {frSearch && !COINS.some(id => id.toLowerCase().includes(frSearch.toLowerCase())
+                    {frSearch && !COINS.some(id => coinMatches(id, frSearch)
                       && (loading || (hasPerp(id) && (store.coins[id]?.fundingRate != null || lastDays(history[id] ?? [], rangeDays).length >= 2)))) && (
                       <tr><td colSpan={5} role="status" style={{ padding: '18px 8px', textAlign: 'center', color: 'var(--txt3)' }}>
                         {t('FUNDING_NO_MATCH', { search: frSearch })}

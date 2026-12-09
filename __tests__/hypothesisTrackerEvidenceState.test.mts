@@ -61,10 +61,15 @@ test('S7. evList (used for the count heading and the map below) only ever reads 
   anchorOnce(source, "const evList = evState?.status === 'ready' ? evState.data : [];", 'the evList derivation');
 });
 
-test('S8. deleteEvidence only mutates a state that is actually "ready" - deleting against a loading/error/unknown state is a no-op, not a crash or a fabricated ready state', () => {
-  anchorOnce(source,
-    "setEvidenceState(prev => {\n        const cur = prev[hypothesisId];\n        if (cur?.status !== 'ready') return prev;\n        return { ...prev, [hypothesisId]: { status: 'ready', data: cur.data.filter(e => e.id !== evidenceId) } };\n      });",
-    'the guarded delete');
+test('S8. deleteEvidence only touches a "ready" state; the row leaves the screen at once, the server delete waits for the Undo time, and Undo or a refusal puts it back', () => {
+  anchorOnce(source, "const cur = evidenceState[hypothesisId];\n    if (cur?.status !== 'ready') return;\n    const before = cur;", 'the ready-only guard');
+  anchorOnce(source, "setEvidenceState(prev => ({ ...prev, [hypothesisId]: { status: 'ready', data: cur.data.filter(e => e.id !== evidenceId) } }));", 'the screen removal');
+  const body = source.slice(source.indexOf('const deleteEvidence = '), source.indexOf('const runAnalysis = '));
+  const wait = body.indexOf('undo.start(async () => {');
+  assert.ok(wait > 0, 'the delete is no longer behind Undo');
+  assert.ok(body.indexOf("method: 'DELETE'") > wait, 'the server delete runs before the Undo time');
+  assert.match(body, /if \(!res\?\.ok\) setEvidenceState\(prev => \(\{ \.\.\.prev, \[hypothesisId\]: before \}\)\);/, 'a refused delete does not put the row back');
+  assert.match(body, /\}, \(\) => setEvidenceState\(prev => \(\{ \.\.\.prev, \[hypothesisId\]: before \}\)\)\);/, 'Undo does not put the row back');
 });
 
 test('S9. fetchEvidence is only called once per expand if evidenceState has no entry yet for that id - not on every toggle', () => {

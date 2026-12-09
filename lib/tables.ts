@@ -5,6 +5,7 @@ const p = process.env.NEXT_PUBLIC_APP_ENV === 'dev' ? 'lhq_dev_' : 'lhq_';
 export const T = {
   signals:            `${p}signals`,
   trades:             `${p}trades`,
+  journal_notes:      `${p}journal_notes`,
   clusters:           `${p}clusters`,
   price_alerts:       `${p}price_alerts`,
   grok_usage:         `${p}grok_usage`,
