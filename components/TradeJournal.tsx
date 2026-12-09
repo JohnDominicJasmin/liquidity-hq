@@ -27,6 +27,7 @@ import { TEXT_LIMITS } from '@/lib/ownRowLimits';
 import AiDisclaimer from '@/components/AiDisclaimer';
 import { shadowPickMade } from '@/lib/shadowStrategy';
 import { dateLocale } from '@/lib/dateLocale';
+import { useRefetchOnResume } from '@/lib/useRefetchOnResume';
 
 type Direction = 'LONG' | 'SHORT';
 type TradeResult = 'OPEN' | 'WIN' | 'LOSS' | 'BE';
@@ -457,10 +458,10 @@ function Inner() {
   const riskUsd = riskFromLevels ?? autoRiskUSD;
 
   /* Load trades */
-  const loadTrades = async () => {
+  const loadTrades = async (quiet = false) => {
     const db = getSupabase();
     if (!db) { setNoDb(true); return; }
-    setLoading(true);
+    if (!quiet) setLoading(true);   // a re-read on resume is quiet: the trades on screen stay until the new ones replace them
     setTradesError(false);
     const { data, error } = await readTradesWithRetry(db);
     // #1342: an error (a failed read, a 401 before the token is ready) must NOT
@@ -474,7 +475,11 @@ function Inner() {
     setLoading(false);
   };
 
-  useEffect(() => { loadTrades(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  /* THE TRADES ARE READ AGAIN (bounty hunt, PM 2026-12-10): they were read once at mount, so the stats, the compliance score and the list kept what was loaded before a sleep or an edit on another device,
+     and a different account signing in on the same page kept the previous account's trades. They are read again when the account changes and on coming back after a minute away (a failed re-read keeps
+     the loaded trades, see loadTrades). */
+  useEffect(() => { loadTrades(); }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useRefetchOnResume(() => { void loadTrades(true); }, 60_000);
 
   /* Theses and rules are this account's own (lib/accountStorage.ts): read again whenever the account changes, and empty when signed out. */
   useEffect(() => {
@@ -1194,7 +1199,7 @@ function Inner() {
                 {t('TRADE_JOURNAL_HISTORY_LOAD_FAILED')}
               </div>
               <button
-                onClick={loadTrades}
+                onClick={() => { void loadTrades(); }}
                 style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', background: 'transparent', border: '0.5px solid var(--bdr)', borderRadius: 4, padding: '3px 8px', cursor: 'pointer' }}
               >
                 {t('TRADE_JOURNAL_HISTORY_LOAD_RETRY')}
@@ -2065,7 +2070,7 @@ function Inner() {
             <div className="tj-empty-state">
               {t('TRADE_JOURNAL_HISTORY_LOAD_FAILED')}{' '}
               <button
-                onClick={loadTrades}
+                onClick={() => { void loadTrades(); }}
                 style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', background: 'transparent', border: '0.5px solid var(--bdr)', borderRadius: 4, padding: '3px 8px', cursor: 'pointer' }}
               >
                 {t('TRADE_JOURNAL_HISTORY_LOAD_RETRY')}
