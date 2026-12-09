@@ -413,7 +413,6 @@ export async function sendTrialEndingEmail(args: TrialEndingArgs): Promise<boole
         <li>${c('EMAIL_TRIAL_LOCK_AI')}</li>
         <li>${c('EMAIL_TRIAL_LOCK_CONFLUENCE')}</li>
         <li>${c('EMAIL_TRIAL_LOCK_TIMEFRAMES')}</li>
-        <li>${c('EMAIL_TRIAL_LOCK_BACKTEST')}</li>
         <li>${c('EMAIL_TRIAL_LOCK_ONCHAIN')}</li>
         <li>${c('EMAIL_TRIAL_LOCK_ALERTS')}</li>
         <li>${c('EMAIL_TRIAL_LOCK_PRICE_ALERTS')}</li>
@@ -453,11 +452,12 @@ export async function sendProWaitingEmail(args: { to: string; why: 'no_account' 
   const from = process.env.BREVO_SENDER_EMAIL;
   if (!apiKey || !from) return false;
 
-  const url = appUrl('/login');
+  // No account: the create-account screen. Unconfirmed: the sign-in screen, whose emailed link confirms the address when opened.
+  const url = appUrl(args.why === 'no_account' ? '/login?signup=1' : '/login');
   const c = await emailCopy(args.locale);
   const body = args.why === 'no_account'
     ? c('EMAIL_WAITING_NO_ACCOUNT', undefined, { link: `<a href="${url}">liquidity-hq.com</a>` })
-    : c('EMAIL_WAITING_UNCONFIRMED', { app: APP_NAME });
+    : c('EMAIL_WAITING_UNCONFIRMED', undefined, { link: `<a href="${url}">${c('EMAIL_WAITING_NEW_LINK')}</a>` });
   const html = `
     <div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5;color:#111;max-width:520px">
       <h2 style="margin:0 0 12px;font-size:18px">${c('EMAIL_WAITING_TITLE', { app: APP_NAME })}</h2>
