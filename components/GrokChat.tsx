@@ -33,6 +33,7 @@ import { MARKET_DATA_NEEDED_EVENT } from '@/lib/marketDataNeeded';
 import AiDisclaimer from '@/components/AiDisclaimer';
 import { useFormDraft } from '@/lib/useFormDraft';
 import { accountRatio } from '@/lib/accountRatioVenue';
+import { dateLocale } from '@/lib/dateLocale';
 
 // A 429 from /api/grok-chat can mean the caller's own daily cap OR the
 // app-wide circuit breaker (AI_GLOBAL_DAILY_MAX) - the server already words
@@ -82,7 +83,7 @@ function loadHistory(userId: string | undefined): SavedConvo[] {
 function persistHistory(userId: string | undefined, convos: SavedConvo[]) {
   writeAccountItem(CHAT_HISTORY_NAME, userId, JSON.stringify(convos.slice(0, MAX_CONVOS)));
 }
-function relTime(ts: number, t: (k: LabelKey, v?: Record<string, string | number>) => string): string {
+function relTime(ts: number, t: (k: LabelKey, v?: Record<string, string | number>) => string, loc: string | undefined): string {
   const d = Date.now() - ts;
   const m = Math.floor(d / 60000);
   const h = Math.floor(d / 3600000);
@@ -91,7 +92,7 @@ function relTime(ts: number, t: (k: LabelKey, v?: Record<string, string | number
   if (m < 60) return t('ALERTS_AGO_MINUTES', { n: m });
   if (h < 24) return t('ALERTS_AGO_HOURS', { n: h });
   if (dy < 7) return t('ALERTS_AGO_DAYS', { n: dy });
-  return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  return new Date(ts).toLocaleDateString(loc, { month: 'short', day: 'numeric' });
 }
 
 /* Follow-up chips come from the SAME answer now (#1631 E): the server asks for a FOLLOW-UPS block and splits it off
@@ -177,7 +178,7 @@ export default function GrokChat() {
   const { user, loading: authLoading } = useAuth();
   const { entitlementStatus, entitlementsLoading } = useAuth();
   const { settings, settingsLoadStatus } = useSettings();
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
 
   const [open,           setOpen]           = useState(false);
   const [expanded,       setExpanded]       = useState(false);
@@ -821,7 +822,7 @@ export default function GrokChat() {
                     <div className="gchat-hist-body">
                       <div className="gchat-hist-title">{c.title}</div>
                       <div className="gchat-hist-meta">
-                        {t('CHAT_HISTORY_MESSAGES', { n: c.messages.length })}, {relTime(c.ts, t)}
+                        {t('CHAT_HISTORY_MESSAGES', { n: c.messages.length })}, {relTime(c.ts, t, dateLocale(locale))}
                       </div>
                     </div>
                     <button
