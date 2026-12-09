@@ -28,7 +28,7 @@ export default function TelegramTestAlertButton() {
   const label = state === 'sending' ? t('ALERTS_TEST_SENDING')
     : state === 'sent' ? t('ALERTS_TEST_ALERT_SENT')
     : state === 'failed' ? t('ALERTS_TEST_ALERT_FAILED')
-    : t('ALERTS_SEND_TEST_ALERT_BUTTON');
+    : t('ALERTS_SEND_SAMPLE_ALERT_BUTTON');
 
   return (
     <>

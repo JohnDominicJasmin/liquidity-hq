@@ -834,21 +834,27 @@ export default function AlertsPage() {
                 {testState === 'sending' ? t('ALERTS_TEST_SENDING') : testState === 'ok' ? t('ALERTS_TEST_SENT_OK') : testState === 'err' ? t('ALERTS_TEST_FAILED') : t('ALERTS_SEND_TEST_BUTTON')}
               </button>
               <TelegramTestAlertButton />
-              <button
-                className="tg-action-btn tg-btn-secondary"
-                onClick={() => setConfirmDisconnect(true)}
-                disabled={disconnecting}
-                aria-expanded={confirmDisconnect}
-              >
-                {disconnecting ? t('ALERTS_DISCONNECTING') : t('ALERTS_DISCONNECT_BUTTON')}
-              </button>
+              {/* While the question is open the confirm row below IS the Disconnect control; a second Disconnect above it would read as two (page 2 review). */}
+              {!confirmDisconnect && (
+                <button
+                  className="tg-action-btn tg-btn-secondary"
+                  onClick={() => setConfirmDisconnect(true)}
+                  disabled={disconnecting}
+                  aria-expanded={false}
+                >
+                  {disconnecting ? t('ALERTS_DISCONNECTING') : t('ALERTS_DISCONNECT_BUTTON')}
+                </button>
+              )}
             </div>
             {testState === 'err' && <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)', marginTop: 8 }}>{testErr}</div>}
             {confirmDisconnect && (
-              <div data-testid="telegram-disconnect-confirm" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 10 }}>
-                <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)' }}>{t('ALERTS_DISCONNECT_CONFIRM')}</span>
-                <button type="button" className="tg-action-btn" onClick={() => setConfirmDisconnect(false)}>{t('ALERTS_DISCONNECT_KEEP')}</button>
-                <button type="button" className="tg-action-btn tg-btn-secondary" onClick={() => { void disconnectTelegram(); }}>{t('ALERTS_DISCONNECT_BUTTON')}</button>
+              <div data-testid="telegram-disconnect-confirm" role="group" aria-label={t('ALERTS_DISCONNECT_CONFIRM')}
+                   onKeyDown={e => { if (e.key === 'Escape') setConfirmDisconnect(false); }}
+                   style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 10 }}>
+                <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', flexBasis: '100%' }}>{t('ALERTS_DISCONNECT_CONFIRM')}</span>
+                {/* Keep connected is the safe choice and takes focus; Escape keeps. Disconnect is the only red control here. */}
+                <button type="button" className="tg-action-btn" autoFocus disabled={disconnecting} style={{ minHeight: 44 }} onClick={() => setConfirmDisconnect(false)}>{t('ALERTS_DISCONNECT_KEEP')}</button>
+                <button type="button" className="tg-action-btn tg-btn-danger" disabled={disconnecting} style={{ minHeight: 44 }} onClick={() => { void disconnectTelegram(); }}>{t(disconnecting ? 'ALERTS_DISCONNECTING' : 'ALERTS_DISCONNECT_BUTTON')}</button>
               </div>
             )}
             {disconnectError && <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)', marginTop: 8 }}>{disconnectError}</div>}

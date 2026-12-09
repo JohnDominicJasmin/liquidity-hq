@@ -1787,6 +1787,7 @@
   "REPORT_PROBLEM_SENT": "Thanks. We have it and will look into it.",
   "REPORT_PROBLEM_FAILED": "We couldn't send it. Try again, or write to {email}.",
   "TRADE_JOURNAL_NOTES_NOT_SAVED": "Couldn't save to your account. Your changes are kept on this device.",
+
   "ALERTS_DISCONNECT_CONFIRM": "Stop sending alerts to Telegram?",
   "ALERTS_DISCONNECT_KEEP": "Keep connected",
   "AI_ERR_LIMIT_TOOL": "You've used today's limit for this tool. It resets at midnight UTC.",
@@ -1849,6 +1850,7 @@
   "EMAIL_FOOTER_ACCOUNT": "This email is about your payment or account, so you get it either way.",
   "EMAIL_FOOTER_UNSUBSCRIBE": "Unsubscribe from product emails",
 
+
   "ALERTS_ERR_LIMIT": "You can have up to {max} active price alerts. Delete one to add another.",
   "ALERTS_REMOVE_OLDEST_AND_ADD": "Remove the oldest alert ({alert}) and add this one",
   "ALERTS_REPLACE_OLDEST_BUTTON": "Replace oldest alert",
@@ -1907,8 +1909,9 @@
   "ALERTS_TEST_SENDING": "Sending…",
   "ALERTS_TEST_SENT_OK": "✓ Message sent!",
   "ALERTS_TEST_FAILED": "✕ Failed",
-  "ALERTS_SEND_TEST_BUTTON": "Send Test Message",
+  "ALERTS_SEND_TEST_BUTTON": "Send test message",
   "ALERTS_SEND_TEST_ALERT_BUTTON": "Send test alert",
+  "ALERTS_SEND_SAMPLE_ALERT_BUTTON": "Send sample alert",
   "ALERTS_TEST_ALERT_SENT": "✓ Test alert sent",
   "ALERTS_TEST_ALERT_FAILED": "✕ Not sent",
   "ALERTS_TEST_ALERT_LIMIT": "Limit reached: 3 tests per 10 minutes.",
