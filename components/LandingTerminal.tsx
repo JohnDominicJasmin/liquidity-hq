@@ -381,10 +381,10 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
 
             {heroWide ? (
               <div className="lp-hero-stats-wide" style={{ display: 'flex', marginTop: 40, borderTop: '1px solid var(--bdr)', paddingTop: 24 }}>
-                {[dict.hero.stats.coins, dict.hero.stats.ai, dict.hero.stats.telegram].map((label, i) => (
+                {[dict.hero.stats.coins, dict.hero.stats.scan, dict.hero.stats.languages].map((label, i) => (
                   <div key={label} className="lp-hero-stat" style={{ paddingRight: 38, marginRight: 38, borderRight: i < 2 ? '1px solid var(--bdr)' : undefined }}>
                     <div style={{ fontSize: 26, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)', lineHeight: 1 }}>
-                      {['50', 'AI', 'Auto'][i]}
+                      {['50', '24/7', '5'][i]}
                     </div>
                     <div style={{ fontSize: 9.5, fontFamily: 'var(--font-mono), monospace', color: 'var(--txt3)', marginTop: 8 }}>{label}</div>
                   </div>
@@ -392,10 +392,10 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
               </div>
             ) : (
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 1, background: 'var(--bdr)', marginTop: 40 }}>
-                {[dict.hero.stats.coins, dict.hero.stats.ai, dict.hero.stats.telegram].map((label, i) => (
+                {[dict.hero.stats.coins, dict.hero.stats.scan, dict.hero.stats.languages].map((label, i) => (
                   <div key={label} style={{ background: 'var(--bg0)', padding: '13px 14px' }}>
                     <div style={{ fontSize: 20, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)', lineHeight: 1 }}>
-                      {['50', 'AI', 'Auto'][i]}
+                      {['50', '24/7', '5'][i]}
                     </div>
                     <div style={{ fontSize: 8.5, fontFamily: 'var(--font-mono), monospace', color: 'var(--txt3)', marginTop: 8 }}>{label}</div>
                   </div>
