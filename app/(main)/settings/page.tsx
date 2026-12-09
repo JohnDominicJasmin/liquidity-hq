@@ -377,7 +377,8 @@ export default function SettingsPage() {
         if (!('Notification' in window) || typeof Notification.requestPermission !== 'function') {
           // 142ci: an iPhone or iPad gets push only from the Home Screen copy of the app; "not supported" was the whole answer.
           const appleTouch = /iPhone|iPad|iPod/.test(navigator.userAgent) && !window.matchMedia('(display-mode: standalone)').matches;
-          setPushNote(appleTouch ? 'SETTINGS_PUSH_IOS_HOMESCREEN' : 'SETTINGS_PUSH_UNSUPPORTED');
+          if (appleTouch) { setPushNote('SETTINGS_PUSH_IOS_HOMESCREEN'); return; }
+          setPushNote('SETTINGS_PUSH_UNSUPPORTED');
           return;
         }
         const permission = await Notification.requestPermission();
