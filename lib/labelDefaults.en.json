@@ -1401,6 +1401,8 @@
   "STRATEGY_BLURB_BOLL": "Volatility bands",
   "EMA_SIGNAL_ABOVE_CEILING": "Signals, the AI read and Draw Structure cover up to the 1D chart. The {tf} chart is for context - switch to 1D or lower to run them.",
   "ARENA_ANALYSIS_CEILING_TITLE": "Runs on 1D or lower",
+  "ARENA_READ_LIMIT": "You have used today's reads of this kind. They reset at {time}.",
+  "ARENA_READ_DROPPED": "The connection dropped before the read arrived. Check your connection and try again.",
   "MARKETS_SIGNAL_LONGS_OVERCROWDED": "Funding {pct}: longs paying",
   "MARKETS_SIGNAL_SHORTS_SQUEEZED": "Funding {pct}: shorts paying",
   "MARKETS_SIGNAL_SMART_BUYERS": "Smart buyers active",
