@@ -3,7 +3,7 @@ import { useUserDraft } from '@/lib/userDraft';
 import { useSessionKept } from '@/lib/useSessionKept';
 import { useFormDraft } from '@/lib/useFormDraft';
 import { readAccountItem, writeAccountItem, THESES_NAME, RULES_NAME } from '@/lib/accountStorage';
-import { useState, useEffect, useMemo, Suspense } from 'react';
+import { useState, useEffect, useMemo, useRef, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { COINS, CoinId } from '@/lib/marketStore';
 import { getLocalNow, getSessionName } from '@/lib/session';
@@ -478,7 +478,13 @@ function Inner() {
   /* THE TRADES ARE READ AGAIN (bounty hunt, PM 2026-12-10): they were read once at mount, so the stats, the compliance score and the list kept what was loaded before a sleep or an edit on another device,
      and a different account signing in on the same page kept the previous account's trades. They are read again when the account changes and on coming back after a minute away (a failed re-read keeps
      the loaded trades, see loadTrades). */
-  useEffect(() => { loadTrades(); }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  /* A DIFFERENT ACCOUNT NEVER SEES THE PREVIOUS ONE'S TRADES (QA, #3121): when the account id changes the list is cleared first, so a failed first read for the new account shows the error state, not the old account's trades. */
+  const tradesOwnerRef = useRef<string | undefined | null>(null);
+  useEffect(() => {
+    if (tradesOwnerRef.current !== null && tradesOwnerRef.current !== user?.id) setTrades([]);
+    tradesOwnerRef.current = user?.id;
+    loadTrades();
+  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useRefetchOnResume(() => { void loadTrades(true); }, 60_000);
 
   /* Theses and rules are this account's own (lib/accountStorage.ts): read again whenever the account changes, and empty when signed out. */
