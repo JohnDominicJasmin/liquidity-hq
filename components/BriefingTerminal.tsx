@@ -1,4 +1,5 @@
 'use client';
+import SignInAgainLink from '@/components/SignInAgainLink';
 import FeedDownNotice from '@/components/FeedDownNotice';
 import { useState, useEffect } from 'react';
 import { eventName } from '@/lib/eventName';
@@ -542,6 +543,7 @@ export default function BriefingTerminal() {
         {briefErr && (
           <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)', marginTop: 8, display: 'flex', alignItems: 'center', gap: 5 }}>
             <Warn /> {briefErr}
+            {briefErr === t('BRIEFING_SESSION_EXPIRED') && <SignInAgainLink />}
           </div>
         )}
 
