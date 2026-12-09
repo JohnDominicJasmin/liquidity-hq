@@ -1,4 +1,5 @@
 'use client';
+import { useUndoDelete } from '@/components/UndoToast';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { useEffect, useLayoutEffect, useRef, useState, useCallback, useId } from 'react';
 import type { Chart as KChart, DataLoader, OverlayCreate, Period } from 'klinecharts';
@@ -155,6 +156,25 @@ function loadDrawings(coin: CoinId): PersistedOverlay[] {
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
   } catch { return []; }
+}
+
+/** Draw saved drawings on the chart, each keeping itself saved; returns the new overlay ids. */
+function drawSaved(chart: KChart, list: PersistedOverlay[], coinNow: () => CoinId): string[] {
+  const ids: string[] = [];
+  for (const p of list) {
+    const id = chart.createOverlay({
+      name: p.name,
+      groupId: DRAWING_GROUP,
+      points: p.points,
+      styles: p.styles,
+      lock: p.lock ?? false,
+      onDrawEnd: () => saveDrawings(chart, coinNow()),
+      onRemoved: () => saveDrawings(chart, coinNow()),
+      onPressedMoveEnd: () => saveDrawings(chart, coinNow()),
+    } as OverlayCreate);
+    if (typeof id === 'string') ids.push(id);
+  }
+  return ids;
 }
 
 // ── Theme configs - use setStyles after init to avoid deep-type gymnastics ──
@@ -3391,19 +3411,7 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
     userDrawOverlayIds.current.forEach(id => chart.removeOverlay({ id }));
     userDrawOverlayIds.current = [];
 
-    for (const p of loadDrawings(coin)) {
-      const id = chart.createOverlay({
-        name: p.name,
-        groupId: DRAWING_GROUP,
-        points: p.points,
-        styles: p.styles,
-        lock: p.lock ?? false,
-        onDrawEnd: () => saveDrawings(chart, coinRef.current),
-        onRemoved: () => saveDrawings(chart, coinRef.current),
-        onPressedMoveEnd: () => saveDrawings(chart, coinRef.current),
-      } as OverlayCreate);
-      if (typeof id === 'string') userDrawOverlayIds.current.push(id);
-    }
+    userDrawOverlayIds.current = drawSaved(chart, loadDrawings(coin), () => coinRef.current);
   }, [coin, chartReady]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Draw Structure (#1818 option D) ──────────────────────────────────
@@ -3668,12 +3676,23 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
     }
   };
 
+  /* 142h: "Clear all" can be taken back for 8 seconds. The drawings go at once (as before); Undo saves them again and, if the same coin is still showing, draws them. */
+  const undo = useUndoDelete();
+  const putBack = (forCoin: CoinId, before: PersistedOverlay[]) => {
+    try { localStorage.setItem(drawingsKey(forCoin), JSON.stringify([...before, ...loadDrawings(forCoin)])); } catch { /* storage unavailable */ }
+    const chart = chartRef.current;
+    if (chart && coinRef.current === forCoin) userDrawOverlayIds.current.push(...drawSaved(chart, before, () => coinRef.current));
+  };
+
   const handleClear = () => {
+    const forCoin = coin;
+    const before = loadDrawings(forCoin); // read before removing: each removal saves what is left
     chartRef.current?.removeOverlay();
     analysisIds.current = [];
     userDrawOverlayIds.current = [];
     setActiveTool(null);
     try { localStorage.removeItem(drawingsKey(coin)); } catch { /* ignore */ }
+    if (before.length) undo.start(() => {}, () => putBack(forCoin, before));
   };
 
   /* ── Setup Quality: price near strong S/R + squeeze forming ── */
@@ -4310,6 +4329,7 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
           </div>
         )}
       </div>
+      {undo.node}
     </div>
   );
 }
