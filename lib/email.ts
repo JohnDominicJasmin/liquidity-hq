@@ -332,7 +332,7 @@ export async function sendWelcomeEmail(args: WelcomeEmailArgs): Promise<boolean>
 
   const arenaUrl = appUrl('/arena');
   const c = await emailCopy(args.locale);
-  const subject = c('EMAIL_WELCOME_SUBJECT', { app: APP_NAME });
+  const subject = c.text('EMAIL_WELCOME_SUBJECT', { app: APP_NAME });
   const html = `
     <div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5;color:#111;max-width:520px">
       <h2 style="margin:0 0 12px;font-size:18px">${c('EMAIL_WELCOME_TITLE', { app: APP_NAME })}</h2>
@@ -384,8 +384,8 @@ export async function sendTrialEndingEmail(args: TrialEndingArgs): Promise<boole
 
   const upgradeUrl = appUrl('/upgrade');
   const c = await emailCopy(args.locale);
-  const when = args.daysLeft <= 1 ? c('EMAIL_TRIAL_TOMORROW') : c('EMAIL_TRIAL_IN_DAYS', { days: args.daysLeft });
-  const subject = c('EMAIL_TRIAL_SUBJECT', { app: APP_NAME, when });
+  const when = args.daysLeft <= 1 ? c.text('EMAIL_TRIAL_TOMORROW') : c.text('EMAIL_TRIAL_IN_DAYS', { days: args.daysLeft });
+  const subject = c.text('EMAIL_TRIAL_SUBJECT', { app: APP_NAME, when });
 
   /* Only promise a purchase path when one actually exists. Until Pro is on
      sale, /upgrade renders "Pro payments launching soon" - so a plain "Keep
@@ -469,7 +469,7 @@ export async function sendProWaitingEmail(args: { to: string; why: 'no_account' 
     const res = await brevoCustomerFetch('transactional', c, {
       method: 'POST',
       headers: { 'api-key': apiKey, 'Content-Type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify({ sender: { name: APP_NAME, email: from }, to: [{ email: args.to }], subject: c('EMAIL_WAITING_SUBJECT', { app: APP_NAME }), htmlContent: html }),
+      body: JSON.stringify({ sender: { name: APP_NAME, email: from }, to: [{ email: args.to }], subject: c.text('EMAIL_WAITING_SUBJECT', { app: APP_NAME }), htmlContent: html }),
       signal: AbortSignal.timeout(8000),
     });
     return res.ok;
@@ -497,7 +497,7 @@ export async function sendPaymentFailedEmail(args: { to: string; locale?: Locale
     const res = await brevoCustomerFetch('transactional', c, {
       method: 'POST',
       headers: { 'api-key': apiKey, 'Content-Type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify({ sender: { name: APP_NAME, email: from }, to: [{ email: args.to }], subject: c('EMAIL_FAILED_SUBJECT', { app: APP_NAME }), htmlContent: html }),
+      body: JSON.stringify({ sender: { name: APP_NAME, email: from }, to: [{ email: args.to }], subject: c.text('EMAIL_FAILED_SUBJECT', { app: APP_NAME }), htmlContent: html }),
       signal: AbortSignal.timeout(8000),
     });
     return res.ok;
@@ -514,7 +514,7 @@ export async function sendBanEmail(args: BanEmailArgs): Promise<boolean> {
   /* The reason is free text an admin types into /ops, and the address comes from the account record - neither is markup, so neither can act as markup in the recipient's mail
      client: emailCopy escapes every value it is given (lib/emailCopy.ts). */
   const c = await emailCopy(args.locale);
-  const subject = c('EMAIL_BAN_SUBJECT', { app: APP_NAME });
+  const subject = c.text('EMAIL_BAN_SUBJECT', { app: APP_NAME });
   const reason = args.reason?.trim() ? c('EMAIL_BAN_REASON', { reason: args.reason.trim() }) : '';
   const html = `
     <div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5;color:#111;max-width:520px">

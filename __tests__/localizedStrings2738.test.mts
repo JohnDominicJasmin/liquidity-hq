@@ -21,6 +21,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import * as nodeModule from 'node:module';
 import { friendlyAuthError } from '../lib/authErrors.ts';
 import { interpolate } from '../lib/labels.ts';
@@ -231,13 +232,13 @@ function siteViolations(src: string, name: string, want: number, lastArg: string
   return v;
 }
 function walk(dir: URL, out: string[] = []): string[] {
-  for (const n of readdirSync(dir)) { const u = new URL(n + (statSync(new URL(n, dir)).isDirectory() ? '/' : ''), dir); if (n === 'node_modules' || n === '.next') continue; if (u.pathname.endsWith('/')) walk(u, out); else if (/\.(ts|tsx)$/.test(n)) out.push(u.pathname); }
+  for (const n of readdirSync(dir)) { const u = new URL(n + (statSync(new URL(n, dir)).isDirectory() ? '/' : ''), dir); if (n === 'node_modules' || n === '.next') continue; if (u.pathname.endsWith('/')) walk(u, out); else if (/\.(ts|tsx)$/.test(n)) out.push(fileURLToPath(u).replace(/\\/g, '/')); }
   return out;
 }
 test('A2. login (5), forgot-password (1), reset-password (1), settings (1), auth/callback (1): every friendlyAuthError call ends with t, and t is in scope', () => {
   for (const [f, n] of PAGES) assert.deepEqual(siteViolations(read(f), 'friendlyAuthError', n, 't', true), [], f);
   /* the five are ALL the callers: a sixth page that calls it with one argument keeps English for ko / zh / ru and nothing here would see it */
-  const callers = ['app', 'components', 'lib'].flatMap((d) => walk(new URL(`../${d}/`, import.meta.url))).filter((p) => /friendlyAuthError\(/.test(readFileSync(p.replace(/^\/(?=[A-Za-z]:)/, ''), 'utf8')) && !/lib\/authErrors\.ts$/.test(p)).map((p) => p.replace(/^.*\/(app|components|lib)\//, '$1/')).sort();
+  const callers = ['app', 'components', 'lib'].flatMap((d) => walk(new URL(`../${d}/`, import.meta.url))).filter((p) => /friendlyAuthError\(/.test(readFileSync(p, 'utf8')) && !/lib\/authErrors\.ts$/.test(p)).map((p) => p.replace(/^.*\/(app|components|lib)\//, '$1/')).sort();
   assert.deepEqual(callers, PAGES.map(([f]) => f).sort(), 'the set of pages that call friendlyAuthError changed');
   /* #2835: the reason is asked for once a fresh Turnstile token exists, so the translated sentence is kept with the question and printed with the answer */
   const login = read('app/(main)/login/page.tsx');
