@@ -2102,7 +2102,7 @@ function ArenaContent() {
        reach this directly. The server's own `isArenaTf` guard (lib/arenaContext.ts) would refuse a
        weekly `chart.tf` anyway; this turns that server refusal into a no-op instead of a spent click
        and an error banner. */
-    if (aboveAnalysisCeiling) return;
+    if (aboveAnalysisCeiling) { console.info('[arena] run stopped: the timeframe is above the analysis ceiling'); return; }
     if (kind === 'ask') {
       window.dispatchEvent(new CustomEvent('grok-chat', {
         detail: {
@@ -2133,10 +2133,11 @@ function ArenaContent() {
       }));
       return;
     }
-    if (!user) { window.location.href = '/login'; return; }
-    if (coinLocked) return; // #1596: Quick and Deep do not run on a locked coin (the server refuses it too)
+    if (!user) { console.info('[arena] run stopped: no signed-in user'); window.location.href = '/login'; return; }
+    if (coinLocked) { console.info('[arena] run stopped: the coin is locked for this plan'); return; } // #1596: Quick and Deep do not run on a locked coin (the server refuses it too)
     const entry = resultsCache[selectedCoin];
     const force = !!(entry && entryLocale(entry) === locale && entry.mode === kind && entry.result.tf === readTf && Date.now() - entry.result.analyzedAt > 30_000);
+    console.info(`[arena] run: calling the read (${kind}, force ${force})`);
     readMarket(selection, kind, force, emaSignal.loading, pickedStrategyId);
     window.dispatchEvent(new CustomEvent('onboarding:done', { detail: 'grok' }));
   };
