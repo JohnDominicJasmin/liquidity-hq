@@ -19,7 +19,7 @@ import { dateLocale } from '@/lib/dateLocale';
 type Tab = 'foryou' | 'breaking' | 'all' | 'geo' | 'crypto' | 'events';
 
 const TABS: { id: Tab; labelKey: LabelKey }[] = [
-  { id: 'foryou',   labelKey: 'NEWS_TAB_FORYOU'   },
+  { id: 'foryou',   labelKey: 'NEWS_TAB_TOP'      },
   { id: 'breaking', labelKey: 'NEWS_TAB_BREAKING'  },
   { id: 'all',      labelKey: 'NEWS_TAB_ALL'       },
   { id: 'geo',      labelKey: 'NEWS_TAB_GEO' },
