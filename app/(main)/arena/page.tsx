@@ -19,6 +19,7 @@ import { GrokContext, CombinedResult, ChartData, calcEMA, calcSMA, calcRSI, call
 import { useGrokUsage } from '@/components/GrokUsageProvider';
 import { detectPatternsStr, Candle } from '@/lib/patterns';
 import { getSessionName, plainSessionName } from '@/lib/session';
+import { aiErrorText } from '@/lib/aiErrorText';
 import { useNews } from '@/components/NewsProvider';
 import { getAuthToken } from '@/lib/supabase';
 import { ARENA_HISTORY_NAME, ARENA_RESULTS_NAME, readAccountItem, readTabItem, writeAccountItem, writeTabItem } from '@/lib/accountStorage';
@@ -2123,15 +2124,14 @@ function ArenaContent() {
         if (corrected) setGrokUsage(corrected);
         return;
       }
-      /* 142da: out of reads. In the reader's language with the reset time, a way to more, and no "Try again" that cannot work. Only when the account's OWN count is
-         full: a site-wide cap is answered with the same code and keeps the server's sentence. */
+      /* THE DAILY LIMIT IS A LIMIT, NOT A FAILURE (PM-B65): a plain sentence in the customer's language and clock (the same one every other AI surface shows), no Try again (trying again cannot help), and an Upgrade link when the account is not Pro. */
       if ((e as { code?: string }).code === 'RATE_LIMIT') {
-        const used = (e as { usage?: GrokUsageInfo }).usage;
-        if (used) setGrokUsage(used);
-        const own = !!used && (mode === 'quick' ? used.quick_used >= used.quick_limit : used.deep_used >= used.deep_limit);
-        setReadError(own ? t('ARENA_READ_LIMIT', { time: nextResetLocalTime() }) : (e as Error).message);
-        setReadProLocked(own && !isPro);
+        const reason = (e as { reason?: string }).reason ?? '';
+        setReadError(aiErrorText(t, { status: 429, headers: { get: () => reason } }, {}, 'ARENA_ERROR_UNKNOWN'));
         setReadCanRetry(false);
+        setReadProLocked(!isPro);
+        const limitUsage = (e as { usage?: GrokUsageInfo }).usage;
+        if (limitUsage) setGrokUsage(limitUsage);
         return;
       }
       const msg = e instanceof Error ? e.message : t('ARENA_ERROR_UNKNOWN');

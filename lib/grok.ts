@@ -115,7 +115,8 @@ export async function callGrokViaProxy(
     const msg = err.code === 'RATE_LIMIT'
       ? `${err.error ?? 'Rate limit reached.'} Resets at ${nextResetLocalTime()}.`
       : err.error ?? 'The AI read failed. Try again.';  // never the vendor name (product UI says "AI" only)
-    throw Object.assign(new Error(msg), { code: err.code, refunded: err.refunded, usage: err.usage, status: res.status });
+    /* `reason` is which cap was hit (the server's x-ai-reason header), so the page can say it in the customer's language and clock instead of showing the server's English sentence (PM-B65). */
+    throw Object.assign(new Error(msg), { code: err.code, refunded: err.refunded, usage: err.usage, status: res.status, reason: res.headers?.get?.('x-ai-reason') ?? '' });
   }
 
   /* The answer is checked here, once, because every reader downstream (the page's raid alert, the result card, the history, the saved
