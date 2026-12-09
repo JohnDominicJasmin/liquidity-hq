@@ -14,8 +14,11 @@ const page = read(appPath('app/settings/page.tsx'));
 const from = page.indexOf('{subView && subView.kind !== ');
 const panel = page.slice(from, page.indexOf("t('SETTINGS_SECTION_WATCHLIST')", from));
 
-test('R1. no in-product cancel is left', () => {
-  for (const gone of ['/api/lemonsqueezy/cancel', 'SETTINGS_SUB_CANCEL_BUTTON', 'SETTINGS_SUB_CANCEL_CONFIRM', 'doCancel', 'cancelConfirm', "kind === 'cancellable'"]) assert.equal(page.includes(gone), false, gone);
+test('R1. the Lemon Squeezy cancel is gone; the one in-product cancel is the Whop one (#2959)', () => {
+  for (const gone of ['/api/lemonsqueezy/cancel', 'SETTINGS_SUB_CANCEL_BUTTON', 'SETTINGS_SUB_CANCEL_CONFIRM', 'doCancel', 'cancelConfirm']) assert.equal(page.includes(gone), false, gone);
+  /* the in-app cancel returns, for a Whop subscriber only (owner's page 1): the component, behind the provider check and the panel rule */
+  assert.ok(page.includes('<SubscriptionCancel'), 'the in-app cancel is not rendered');
+  assert.ok(page.includes("sub?.provider === 'whop'") && page.includes("subView.kind === 'cancellable'"), 'the in-app cancel is not limited to a Whop account that can cancel');
   assert.equal(read(appPath('app/globals.css')).replace(/\/\*[\s\S]*?\*\//g, '').includes('.st-confirm-btn'), false);
 });
 

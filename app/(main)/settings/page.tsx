@@ -14,6 +14,7 @@ import PageHint from '@/components/PageHint';
 import { SkeletonBar } from '@/components/Skeleton';
 import LanguageSelect from '@/components/LanguageSelect';
 import { useLabels } from '@/lib/labels';
+import { formatPlanDate } from '@/lib/planDate';
 import { playPing, unlockAudio, previewSound, SOUND_IDS, type SoundId } from '@/lib/arenaSound';
 import { normaliseSoundPrefs, type ArenaSoundPrefs } from '@/lib/arenaSoundPrefs';
 import type { LabelKey } from '@/lib/labelKeys';
@@ -23,6 +24,7 @@ import { friendlyAuthError } from '@/lib/authErrors';
 import { updatePassword } from '@/lib/authSession';
 import { subscriptionPanelView, type SubPanelView } from '@/lib/subscriptionPanel';
 import { WHOP_MANAGE_URL } from '@/lib/checkout';
+import SubscriptionCancel from '@/components/SubscriptionCancel';
 import PasswordField from '@/components/PasswordField';
 import { passwordMeetsPolicy } from '@/lib/passwordPolicy';
 import { Lock } from '@/components/icons';
@@ -44,7 +46,7 @@ const RISK_PRESETS = ['0.25', '0.5', '1', '1.5', '2'];
    onConsentChange feeds back into state here, so the stored value stays the
    single source of truth and this toggle cannot drift from PostHogProvider. */
 function AnalyticsConsentToggle() {
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
   const [state, setState] = useState<ConsentState>('unknown');
 
   useEffect(() => {
@@ -187,7 +189,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 
 export default function SettingsPage() {
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
   const { user, loading: authLoading, signOut, entitlementStatus: authEntitlement, entitlementsLoading } = useAuth();
   /* the plan is not known yet (#1651): the default-timeframe chips are not drawn locked, and a Pro-only saved value is not shown selected, until it is */
   const planResolving = authLoading || (!!user && entitlementsLoading);
@@ -221,7 +223,7 @@ export default function SettingsPage() {
 
   // ── Subscription / cancel-a-plan (#1396) ──
   // `provider` and `cancelAtPeriodEnd` are #1630 Step 1: which processor the row is on, and whether it is set to stop renewing.
-  type SubState = { role: string; lsStatus: string | null; currentPeriodEnd: string | null; hasSubscription: boolean; canCancel: boolean; provider?: string | null; cancelAtPeriodEnd?: boolean };
+  type SubState = { role: string; lsStatus: string | null; currentPeriodEnd: string | null; hasSubscription: boolean; canCancel: boolean; provider?: string | null; cancelAtPeriodEnd?: boolean; canResume?: boolean; testMode?: boolean };
   const [sub, setSub] = useState<SubState | null>(null);
 
   useEffect(() => {
@@ -569,28 +571,34 @@ export default function SettingsPage() {
         </button>
       </Section>
 
-      {/* ── Subscription (#1396). Shown only to users who have a plan to see; free/trial users get nothing here. There is no in-product
-             cancel: the only one called the switched-off Lemon Squeezy route, which no customer can need (#1630). ── */}
+      {/* ── Subscription (#1396). Shown only to users who have a plan to see; free/trial users get nothing here. A Whop subscriber
+             cancels here when this host can (components/SubscriptionCancel.tsx), and on Whop otherwise. ── */}
       {subView && subView.kind !== 'hidden' && (
         <Section title={t('SETTINGS_SECTION_SUBSCRIPTION')}>
           <div className="st-field">
             <div className="st-field-label">{t('SETTINGS_SUB_PLAN_PRO')}</div>
-            {subView.kind === 'cancelled' ? (
+            {sub?.provider === 'whop' && (subView.kind === 'cancellable' || (subView.kind === 'cancelled' && sub.canResume)) ? (
+              <SubscriptionCancel
+                cancelled={subView.kind === 'cancelled'}
+                untilDate={subView.untilDate}
+                testMode={sub.testMode === true}
+                onChanged={(off) => setSub((s) => (s ? { ...s, cancelAtPeriodEnd: off, canCancel: !off, canResume: off } : s))}
+              />
+            ) : subView.kind === 'cancelled' ? (
               <div className="st-field-value">
                 {subView.untilDate
-                  ? t('SETTINGS_SUB_CANCELLED_UNTIL', { date: new Date(subView.untilDate).toLocaleDateString() })
+                  ? t('SETTINGS_SUB_CANCELLED_UNTIL', { date: formatPlanDate(subView.untilDate, locale) })
                   : t('SETTINGS_SUB_CANCELLED_NO_DATE')}
               </div>
             ) : subView.kind === 'providerManaged' ? (
               /* A Whop subscriber: status, the real renewal date, and where to cancel. Before this they were shown "Managed by
-                 support" - the admin-grant branch - because they have no Lemon Squeezy id and never will. The cancel itself is on
-                 Whop's own Orders page, which keeps paid time to the period end exactly as the Terms say; an in-product button needs
-                 a Whop API key the product does not have (#1630 Step 2). */
+                 support" - the admin-grant branch. This is the view without in-app cancel (no key on this host, or no linked
+                 membership): the cancel is then on Whop's own Orders page, which keeps paid time to the period end. */
               <>
                 <div className="st-field-value">{t('SETTINGS_SUB_ACTIVE')}</div>
                 {subView.untilDate && (
                   <div className="st-desc" style={{ marginTop: 4 }}>
-                    {t('SETTINGS_SUB_RENEWS_ON', { date: new Date(subView.untilDate).toLocaleDateString() })}
+                    {t('SETTINGS_SUB_RENEWS_ON', { date: formatPlanDate(subView.untilDate, locale) })}
                   </div>
                 )}
                 <a className="st-signout-btn" href={WHOP_MANAGE_URL} target="_blank" rel="noopener noreferrer" style={{ marginTop: 8, display: 'inline-block' }}>
