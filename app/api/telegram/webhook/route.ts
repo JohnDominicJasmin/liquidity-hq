@@ -1,7 +1,7 @@
 import { timingSafeEqual } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { isTypeMuteCallback, parseTypeMuteCallback, typeMuteConfirmation } from '@/lib/alertTypeMute';
-import { localizeTelegram, tgText, typeMuteConfirmationIn, type TgLocale } from '@/lib/telegramI18n';
+import { localizeTelegram, tgText, tgDateLocale, typeMuteConfirmationIn, type TgLocale } from '@/lib/telegramI18n';
 import { chatLocale, userLocale, tgLabelsFor } from '@/lib/telegramLabels';
 import { applyTypeMuteTap } from '@/lib/telegramTypeMute';
 import { rateLimit } from '@/lib/rateLimit';
@@ -127,7 +127,7 @@ async function handleMessage(token: string, message: NonNullable<TgUpdate['messa
      only a command is answered, so the bot never replies to ordinary conversation. Each acts only on the account linked to THIS chat. */
   const cmd = /^\/([a-z]+)(@\w+)?(\s|$)/i.exec(text)?.[1]?.toLowerCase() ?? null;
   if (cmd === 'status' || cmd === 'pause' || cmd === 'resume') {
-    const answer = await chatControl(cmd, String(chat.id));
+    const answer = await chatControl(cmd, String(chat.id), lang);
     await say(answer, answer === BOT_NOT_LINKED ? alertsButton() : {});
     return;
   }
@@ -182,7 +182,7 @@ async function handleMessage(token: string, message: NonNullable<TgUpdate['messa
 }
 
 /** The reply to /status, /pause or /resume for the account linked to `chatId`. The bot is English-only for now (lib/telegramBotText.ts). */
-async function chatControl(cmd: 'status' | 'pause' | 'resume', chatId: string): Promise<string> {
+async function chatControl(cmd: 'status' | 'pause' | 'resume', chatId: string, lang: TgLocale = 'en'): Promise<string> {
   const admin = getSupabaseAdmin();
   if (cmd === 'pause' || cmd === 'resume') {
     const patch = cmd === 'pause' ? { alert_paused: true } : { alert_paused: false, alert_snooze_until: null };
@@ -220,7 +220,7 @@ async function chatControl(cmd: 'status' | 'pause' | 'resume', chatId: string): 
   const snoozed = Number.isFinite(until) && now < until;
   let snoozeUntil: string | null = null;
   if (snoozed) {
-    try { snoozeUntil = `${new Date(until).toLocaleString('en-GB', { timeZone: zone, weekday: 'short', hour: '2-digit', minute: '2-digit' })} (${zone})`; }
+    try { snoozeUntil = `${new Date(until).toLocaleString(tgDateLocale(lang), { timeZone: zone, weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} (${zone})`; }
     catch { snoozeUntil = `${new Date(until).toISOString().slice(0, 16).replace('T', ' ')} UTC`; }
   }
   const start = s.alert_quiet_start, end = s.alert_quiet_end;
