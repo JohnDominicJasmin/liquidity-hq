@@ -1,8 +1,7 @@
 'use client';
 import { useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useLabels } from '@/lib/labels';
-import { useDialogFocusTrap } from '@/lib/useDialogFocusTrap';
+import DialogShell from '@/components/DialogShell';
 import { getAuthToken } from '@/lib/supabase';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { useAuth } from '@/components/AuthProvider';
@@ -17,7 +16,6 @@ export default function DeleteAccount({ paying }: { paying: boolean }) {
   const [done, setDone] = useState(false);
   const [error, setError] = useState<'delete' | 'cancel' | null>(null);
   const close = () => { if (!busy && !done) setAsking(false); };
-  const dialogRef = useDialogFocusTrap<HTMLDivElement>(asking, close);
 
   const remove = async () => {
     setBusy(true);
@@ -58,31 +56,18 @@ export default function DeleteAccount({ paying }: { paying: boolean }) {
         {t('ACCOUNT_DELETE_BUTTON')}
       </button>
 
-      {asking && createPortal(
-        <>
-          <div className="smod-backdrop" onClick={close} />
-          <div ref={dialogRef} tabIndex={-1} className="smod-panel" role="dialog" aria-modal="true" aria-label={t('ACCOUNT_DELETE_TITLE')}
-               data-testid="settings-modal" style={{ width: 'min(420px, calc(100% - 24px))' }}>
-            <div className="smod-header"><span className="smod-title">{t(done ? 'ACCOUNT_DELETE_DONE' : 'ACCOUNT_DELETE_TITLE')}</span></div>
-            {!done && (
-              <div className="smod-body">
-                <div className="st-field-value" style={{ fontWeight: 400, lineHeight: 1.6 }}>
-                  {t('ACCOUNT_DELETE_BODY')}
-                  {paying && <> {t('ACCOUNT_DELETE_BODY_PRO')}</>}
-                </div>
-                {error && <div className="st-desc" role="alert" style={{ marginTop: 12, marginBottom: 0 }}>{t(error === 'cancel' ? 'ACCOUNT_DELETE_CANCEL_ERROR' : 'ACCOUNT_DELETE_ERROR')}</div>}
-                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 10, marginTop: 16 }}>
-                  <button type="button" className="st-save-btn" disabled={busy} onClick={close} style={{ marginTop: 0 }}>{t('ACCOUNT_DELETE_KEEP')}</button>
-                  <button type="button" className="st-signout-btn" disabled={busy} onClick={() => { void remove(); }} style={{ marginTop: 0 }}>
-                    {t(busy ? 'ACCOUNT_DELETE_WORKING' : 'ACCOUNT_DELETE_BUTTON')}
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </>,
-        document.body,
-      )}
+      {/* Keep my account is the safe choice (left, first focus); Delete my account is the danger one. After success only the message stays. */}
+      <DialogShell open={asking} title={t(done ? 'ACCOUNT_DELETE_DONE' : 'ACCOUNT_DELETE_TITLE')} tone="danger" busy={busy || done} hideActions={done}
+                   safeLabel={t('ACCOUNT_DELETE_KEEP')} actionLabel={t(busy ? 'ACCOUNT_DELETE_WORKING' : 'ACCOUNT_DELETE_BUTTON')}
+                   onSafe={close} onAction={() => { void remove(); }}>
+        {!done && (
+          <>
+            {t('ACCOUNT_DELETE_BODY')}
+            {paying && <> {t('ACCOUNT_DELETE_BODY_PRO')}</>}
+            {error && <div role="alert" style={{ marginTop: 12, color: 'var(--red)' }}>{t(error === 'cancel' ? 'ACCOUNT_DELETE_CANCEL_ERROR' : 'ACCOUNT_DELETE_ERROR')}</div>}
+          </>
+        )}
+      </DialogShell>
     </>
   );
 }
