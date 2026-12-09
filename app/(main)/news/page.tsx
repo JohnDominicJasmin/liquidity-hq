@@ -14,6 +14,7 @@ import { SkeletonBar } from '@/components/Skeleton';
 import { useLabels } from '@/lib/labels';
 import type { LabelKey } from '@/lib/labelKeys';
 import PageHint from '@/components/PageHint';
+import { dateLocale } from '@/lib/dateLocale';
 
 type Tab = 'foryou' | 'breaking' | 'all' | 'geo' | 'crypto' | 'events';
 
@@ -462,7 +463,7 @@ function useEconRouteFallback(needed: boolean): { events: EconEvent[]; answered:
    PAGE
 ──────────────────────────────────────────────── */
 export default function NewsPage() {
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
   const { alerts, geoEvents, econEvents: providerEconEvents, econStale, eventsLoaded, whaleAlerts, alertsLoaded, alertsFailed, retryNews } = useNews();
   /* The provider's calendar is trusted only when it holds events, or read cleanly from a fresh snapshot. A failed read leaves it empty AND stale
      (unknown age counts as stale), which is not "no events". */
@@ -778,9 +779,10 @@ export default function NewsPage() {
             // also lets the date format follow the viewer, not wherever the app is run from.
             const groups: { dateLabel: string; isToday: boolean; events: typeof econEvents }[] = [];
             const dateFmt: Intl.DateTimeFormatOptions = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
-            const todayLocal = new Date().toLocaleDateString(undefined, dateFmt);
+            const dl = dateLocale(locale);
+            const todayLocal = new Date().toLocaleDateString(dl, dateFmt);
             econEvents.forEach(e => {
-              const label = e.dt.toLocaleDateString(undefined, dateFmt);
+              const label = e.dt.toLocaleDateString(dl, dateFmt);
               const last = groups[groups.length - 1];
               if (last && last.dateLabel === label) { last.events.push(e); }
               else groups.push({ dateLabel: label, isToday: label === todayLocal, events: [e] });
@@ -825,7 +827,7 @@ export default function NewsPage() {
                   const urgent = e.h >= -0.5 && e.h < 2;
                   const soon = e.h < 24;
                   const past = e.h < 0;
-                  const timeLocal = e.dt.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+                  const timeLocal = e.dt.toLocaleTimeString(dl, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
                   const note = ECON_NOTES[e.type];
                   const borderColor = urgent ? 'var(--red)' : soon ? 'var(--amber)' : 'var(--purple)';
                   return (
