@@ -598,6 +598,26 @@ export default function AlertsPage() {
     }
   };
 
+  /* 142cd: what fired lately, each one set again with a tap. A failed read just shows no list. */
+  const [paFired, setPaFired] = useState<{ id: number; coin: string; target_price: number; direction: string; label: string; triggered_at: string }[]>([]);
+  useEffect(() => {
+    if (!user?.id) { setPaFired([]); return; }
+    let live = true;
+    (async () => {
+      const token = await getAuthToken();
+      if (!token) return;
+      const res = await fetch('/api/price-alerts?fired=1', { headers: { Authorization: `Bearer ${token}` } });
+      if (!res.ok) return;
+      const d = await res.json() as { fired?: typeof paFired };
+      if (live) setPaFired(d.fired ?? []);
+    })().catch(() => { /* no list */ });
+    return () => { live = false; };
+  }, [user?.id, priceAlerts.length]);
+  const setAlertAgain = (a: { coin: string; target_price: number; direction: string; label: string }) => {
+    setPaCoin(a.coin); setPaPrice(String(a.target_price)); setPaPriceTyped(true); setPaDir(a.direction === 'below' ? 'below' : 'above'); setPaLabel(a.label ?? '');
+    document.getElementById('price-alert-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+
   const deletePriceAlert = (id: number) => {
     setPaError('');
     const before = priceAlerts;
@@ -1051,7 +1071,7 @@ export default function AlertsPage() {
         ) : (
         <div className="card" style={{ marginBottom: 10 }}>
           <div className="lbl" style={{ marginBottom: 12 }}>{t('ALERTS_PRICE_ALERTS_LABEL')}</div>
-          <div className="pa-form">
+          <div className="pa-form" id="price-alert-form">
             <select className="pa-select" aria-label={t('ALERTS_COIN_ARIA')} value={paCoin} onChange={e => { setPaCoin(e.target.value); setPaPriceTyped(false); }}>
               {COIN_OPTIONS.map(c => <option key={c} value={c}>{COIN_LABELS[c]}</option>)}
             </select>
@@ -1141,6 +1161,23 @@ export default function AlertsPage() {
                   {alert.label && <span className="pa-note">{alert.label}</span>}
                   <button type="button" className="pa-del" data-testid="price-alert-edit-open" onClick={() => { setPaError(''); setPaEdit({ id: alert.id, price: String(alert.target_price), dir: alert.direction === 'below' ? 'below' : 'above', label: alert.label ?? '', saving: false }); }}>{t('TRADE_JOURNAL_HISTORY_EDIT_TITLE')}</button>
                   <button className="pa-del" style={{ marginLeft: 0 }} aria-label={t('ALERTS_DELETE_ARIA')} onClick={() => deletePriceAlert(alert.id)}>✕</button>
+                </div>
+              ))}
+            </div>
+          )}
+          {paFired.length > 0 && (
+            <div data-testid="price-alerts-fired" style={{ marginTop: 14, display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <div style={{ fontSize: 'var(--fs-caption)', fontWeight: 600, color: 'var(--txt2)' }}>{t('ALERTS_PA_FIRED_TITLE')}</div>
+              {paFired.map(a => (
+                <div key={a.id} className="pa-row">
+                  <span className="pa-coin">{COIN_LABELS[a.coin] ?? a.coin.toUpperCase()}</span>
+                  <span className="pa-dir">
+                    <span aria-hidden="true">{a.direction === 'above' ? '↑' : '↓'}</span>
+                    <span className="sr-only">{a.direction === 'above' ? t('ALERTS_DIR_ABOVE_SR') : t('ALERTS_DIR_BELOW_SR')}</span>
+                  </span>
+                  <span className="pa-price">${parseFloat(String(a.target_price)).toLocaleString()}</span>
+                  <span className="pa-note">{new Date(a.triggered_at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
+                  <button type="button" className="pa-del" onClick={() => setAlertAgain(a)}>{t('ALERTS_PA_SET_AGAIN')}</button>
                 </div>
               ))}
             </div>

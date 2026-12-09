@@ -44,6 +44,16 @@ export async function GET(req: NextRequest) {
      MAX_ALERTS is a sanity bound on one response, not a product limit:
      10,000 is far past any real account (production has none today), and
      `truncated` says so if it is ever reached instead of silently cutting. */
+  /* 142cd: the last few that fired, so a fired alert does not just vanish. A deleted one has no triggered_at and is not among them. */
+  if (new URL(req.url).searchParams.get('fired') === '1') {
+    const { data, error } = await sb(token).from(T.price_alerts)
+      .select('id, coin, target_price, direction, label, triggered_at')
+      .eq('user_id', user.id).eq('active', false).not('triggered_at', 'is', null)
+      .order('triggered_at', { ascending: false }).limit(5);
+    if (error) return apiError('price-alerts', error);
+    return NextResponse.json({ fired: data ?? [] });
+  }
+
   const PAGE = 1000;
   const MAX_ALERTS = 10_000;
   const alerts: unknown[] = [];
