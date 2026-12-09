@@ -1,3 +1,4 @@
+import { dropUnsupportedPricesByLine, priceSupportAnyNumber } from '@/lib/readSanity';
 import { answerWasCutOff } from '@/lib/xaiAnswer';
 import { NextRequest, NextResponse } from 'next/server';
 import { xaiFetch } from '@/lib/xai';
@@ -144,7 +145,19 @@ export async function POST(req: NextRequest) {
       await refundUsageColumn(userId, 'briefing_count', reservedOn);
       return NextResponse.json({ error: 'The briefing was cut short.', code: 'CUT_SHORT' }, { status: 502 });
     }
-    const briefing = (data.choices?.[0]?.message?.content ?? '').trim();
+    let briefing = (data.choices?.[0]?.message?.content ?? '').trim();
+    /* A PRICE IN THE BRIEFING MUST SIT NEAR A NUMBER THE DATA CARRIED (#1651 AI read hunt, PM 2026-12-10; lib/readSanity.ts): a line naming one nothing supports is dropped, paragraph breaks stay; nothing left is refused and the use goes back. */
+    if (briefing) {
+      const cleaned = dropUnsupportedPricesByLine(briefing, priceSupportAnyNumber(context));
+      if (cleaned.dropped.length) {
+        console.error(`[briefing] prices dropped lines=${cleaned.dropped.length}`);
+        briefing = cleaned.text.trim();
+        if (!briefing) {
+          await refundUsageColumn(userId, 'briefing_count', reservedOn);
+          return NextResponse.json({ error: "The briefing didn't match the market data.", code: 'READ_MISMATCH' }, { status: 502 });
+        }
+      }
+    }
     /* AN EMPTY REPLY IS A FAILED ANSWER, not a blank card: the quota is handed back as the Arena does. */
     if (!briefing) {
       await refundUsageColumn(userId, 'briefing_count', reservedOn);

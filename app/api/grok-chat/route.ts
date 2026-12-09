@@ -29,6 +29,7 @@ import { clampMaxTokens } from '@/lib/grokTokenClamp';
 import { getUserCompat, getUserCompatForBilledCall } from '@/lib/authUser';
 import { userClient } from '@/lib/supabase-user';
 import { buildChatSystemPrompt, capChatSelection, parseChatContext, parseChatHistory, splitFollowUps } from '@/lib/chatPrompt';
+import { dropUnsupportedPricesByLine, priceSupportFromPrompt } from '@/lib/readSanity';
 import { answerText, answerWasCutOff, searchCitations, searchTools, searchWindow } from '@/lib/xaiAnswer';
 import { bearerToken } from '@/lib/bearerToken';
 import { readJsonCapped, MAX_API_BODY_BYTES } from '@/lib/requestBody';
@@ -198,7 +199,21 @@ export async function POST(req: NextRequest) {
       let reservedCount = usageResult.count;
       /* #1631 E: only the answer, its follow-up questions, any search citations and the usage reach the browser - not xAI's raw JSON
          (reasoning_content, model name, system_fingerprint, cost ticks). */
-      const { text, followUps } = splitFollowUps(answerText(data, isSearch));
+      const { text: rawText, followUps } = splitFollowUps(answerText(data, isSearch));
+      /* EVERY PRICE IN THE ANSWER MUST SIT NEAR A PRICE THE CHAT WAS GIVEN (#1651 AI read hunt, PM 2026-12-10; lib/readSanity.ts). A line that names one nothing supports is dropped; nothing left is an error with the use handed back.
+         NOT for a live-search answer (its figures can come from a headline) or a short educational one (it may use an example price). */
+      let text = rawText;
+      let mismatch = false;
+      if (!isSearch && body.minimal !== true && ctx.price != null) {
+        const support = priceSupportFromPrompt(messages.map((m) => String(m.content)).join('\n'), ctx.high != null && ctx.low != null && ctx.low > 0 && ctx.high >= ctx.low ? { low: ctx.low, high: ctx.high } : null, { close: ctx.price, ema9: null, sma200: null, vwapSide: null });
+        for (const v of [ctx.price, ctx.high, ctx.low]) if (typeof v === 'number' && v > 0) support.sent.push(v);   // the raw numbers, not only the rounded text the prompt printed
+        const cleaned = dropUnsupportedPricesByLine(rawText, support);
+        if (cleaned.dropped.length) {
+          console.error(`[grok-chat] prices dropped lines=${cleaned.dropped.length}`);
+          text = cleaned.text;
+          mismatch = !cleaned.text.trim();
+        }
+      }
       /* An EMPTY answer delivered nothing: the use goes back (the grok route treats an empty answer the same way). */
       /* AN EMPTY ANSWER IS AN ERROR, NOT A 200 (#1651 AI read hunt): the page turns the code into a translated line; the use goes back. A CUT-OFF ANSWER WITH TEXT IS SHOWN, with a line saying so (PM 2026-12-10): the
          customer got content, so it counts as a use. Cut-offs are logged so the rate is known. */
@@ -208,8 +223,8 @@ export async function POST(req: NextRequest) {
         const refunded = await giveBack();
         if (refunded !== null) reservedCount = refunded;
         return NextResponse.json({
-          error: cutOff ? 'This answer was cut short.' : 'The AI sent no answer.',
-          code: cutOff ? 'CUT_SHORT' : 'EMPTY_ANSWER',
+          error: cutOff ? 'This answer was cut short.' : mismatch ? "This answer didn't match the market data." : 'The AI sent no answer.',
+          code: cutOff ? 'CUT_SHORT' : mismatch ? 'READ_MISMATCH' : 'EMPTY_ANSWER',
           usage: { chat_used: isSearch ? chatUsed : reservedCount, chat_limit: chatLimit, search_used: isSearch ? reservedCount : searchUsed, search_limit: searchLimit },
         }, { status: 502 });
       }

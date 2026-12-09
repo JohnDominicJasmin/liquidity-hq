@@ -1,5 +1,5 @@
 import { deadlineSignal } from './deadlineSignal.ts';
-import { extractReadInputs, dropContradictingClauses, dropStructuredContradictions, levelContradictsClose, misreadSides } from './readSanity.ts';
+import { extractReadInputs, dropContradictingClauses, dropStructuredContradictions, levelContradictsClose, misreadSides, priceSupportFromPrompt, dropUnsupportedPrices, unsupportedPrices } from './readSanity.ts';
 import { getAuthToken } from './supabase.ts';
 import { nextResetLocalTime } from './resetTime.ts';
 import { wilderRsiSeries } from './rsi.ts';
@@ -1496,6 +1496,42 @@ export function applyResultChecks(result: CombinedResult, prompt: string, notes:
   const replaced = applyPlainWords(r);
   if (replaced.length) r.checks.push(`internal names rewritten in plain words: ${replaced.join(', ')}`);
 
+  return r;
+}
+
+/** THE PRICE PASS, run after applyResultChecks (kept out of it so that function's call and signature stay as they were): every price the read's text names must sit near a price we sent (lib/readSanity.ts). */
+export function applyPriceSupport(result: CombinedResult, prompt: string, range: { low: number; high: number } | null = null): CombinedResult {
+  const r: CombinedResult & { checks: string[] } = { ...result, checks: [...(result.checks ?? [])] };
+  const inputs = extractReadInputs(prompt);
+  {
+    /* EVERY PRICE THE TEXT NAMES MUST SIT NEAR A PRICE WE SENT (#1651 AI read hunt, PM 2026-12-10; lib/readSanity.ts). A sentence with a price nothing supports is dropped; a reasoning left empty refuses the read, as above. The catalysts are the one
+       place a price may come from outside the data (a headline's own figure), so they are left alone. */
+    const support = priceSupportFromPrompt(prompt, range, inputs);
+    const note3 = (field: string, dropped: string[]) => r.checks.push(`prose dropped (${field}): a price no sent price supports - "${dropped.join('" / "').slice(0, 160)}"`);
+    for (const field of ['reasoning', 'chartAnalysis', 'waitFor', 'raidTrigger'] as const) {
+      const cur = r[field];
+      if (typeof cur !== 'string' || !cur) continue;
+      const { text, dropped } = dropUnsupportedPrices(cur, support);
+      if (dropped.length) {
+        (r as unknown as Record<string, string | null>)[field] = text.trim() ? text : (field === 'chartAnalysis' ? '' : null);
+        if (!text.trim() && field === 'reasoning') { r.reasoning = ''; if (!r.checks.includes(READ_MISMATCH_CHECK)) r.checks.push(READ_MISMATCH_CHECK); }
+        note3(field, dropped);
+      }
+    }
+    if (Array.isArray(r.why)) {
+      const next: string[] = [];
+      for (const w of r.why) {
+        const { text, dropped } = dropUnsupportedPrices(w, support);
+        if (dropped.length) note3('why', dropped);
+        if (text.trim()) next.push(text);
+      }
+      r.why = next;
+    }
+    if (typeof r.raidTarget === 'string' && r.raidTarget && unsupportedPrices(r.raidTarget, support).length > 0) {
+      r.checks.push(`raid target dropped: a price no sent price supports - "${r.raidTarget.slice(0, 100)}"`);
+      r.raidTarget = null;
+    }
+  }
   return r;
 }
 

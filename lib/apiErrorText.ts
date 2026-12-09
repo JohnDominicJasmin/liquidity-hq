@@ -22,6 +22,7 @@ export function apiErrorText(t: T, status: number, code?: unknown, bodyError?: u
   if (c === 'STALE_CLIENT') return t('API_ERR_STALE');
   if (c === 'CUT_SHORT') return t('API_ERR_CUT_SHORT');
   if (c === 'EMPTY_ANSWER') return t('API_ERR_EMPTY_ANSWER');
+  if (c === 'READ_MISMATCH') return t('API_ERR_MISMATCH');
   if (status === 503 || c === 'UNAVAILABLE' || c === 'FEATURE_DISABLED' || c === 'MARKET_UNAVAILABLE') return t('API_ERR_UNAVAILABLE');
   if (status === 400 || status === 413 || status === 422) return t('API_ERR_INPUT');
   if (fallback) return t(fallback);
