@@ -150,6 +150,42 @@ export interface ChangelogEntry {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    /* The fifth release of 2026-12-09 (text by Dev, DATE AND TAG ARE PLACEHOLDERS: PM sets both at release; the date is the tagged commit's %cs, rule 22). Tied to, in line order:
+       #3049; #3051; #3050; #3048; #3057. Wording rows needed on production: 20261210f, 20261210g, 20261210h (20261210e is already on production). */
+    date: '2026-12-09',
+    tag: 'v2026.12.09.5',
+    items: [
+      "Sign-in, sign-up and password reset show plain sentences in your language instead of the provider's English.",
+      "After signing up, the check-your-inbox screen can send the confirmation email again and mentions the spam folder.",
+      "The FAQ and Refund pages agree on what the 14-day trial includes, and the FAQ says where to cancel.",
+      "The About page and the home page no longer list the S&P 500 among the 50 markets.",
+      "Arena results and the briefing stay after you close the tab, on your own account only.",
+    ],
+  },
+  {
+    /* The fourth release of 2026-12-09 (text by Dev, DATE AND TAG ARE PLACEHOLDERS: PM sets both at release; the date is the tagged commit's %cs, rule 22). Tied to, in line order:
+       #3026; #3038. No wording rows or database changes. */
+    date: '2026-12-09',
+    tag: 'v2026.12.09.4',
+    items: [
+      "Your setup answers are kept if you reload part way through.",
+      "Arena results and the briefing stay with your own account.",
+    ],
+  },
+  {
+    /* The third release of 2026-12-09 (text by Dev, DATE AND TAG ARE PLACEHOLDERS: PM sets both at release; the date is the tagged commit's %cs, rule 22). Tied to, in line order:
+       #2988; #3004; #3005; #3006; #3012 + #3015. Wording rows needed on production: 20261209g, 20261209m. No line mentions the Backtest page, which is not reachable. */
+    date: '2026-12-09',
+    tag: 'v2026.12.09.3',
+    items: [
+      "On Alerts and Briefing, an ended session has a Sign in link that brings you back to the same page.",
+      "When a Journal AI analysis or the Telegram test message fails, a plain sentence says why.",
+      "Journal AI analyses are still there when you leave the page and come back in the same tab.",
+      "The Telegram bot's not-connected messages have a button to your Alerts page.",
+      "Unsaved trades, theses, hypotheses, trading rules, price alerts and chat questions are kept if you leave or reload.",
+    ],
+  },
+  {
     /* The second release of 2026-12-09 (text by Dev, DATE AND TAG ARE PLACEHOLDERS: PM sets both at release; the date is the tagged commit's %cs, rule 22). Tied to, in line order:
        #2964; #2980 + #2982; #2966 + #2983 + #2986; #2969; #2979; #2987; #2993; #2957; #3002 (drop its line if it does not ride). Wording rows needed on production: the batch's
        20261208 and 20261209 label migrations. No line for #2996 (a speed change not measured) or #2999 (layout only). */
