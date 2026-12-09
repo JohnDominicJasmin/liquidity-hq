@@ -379,10 +379,9 @@ export async function sendTrialEndingEmail(args: TrialEndingArgs): Promise<boole
            four features - including the Confluence Score, which the FAQ leads
            on as a headline Pro feature. -->
       <ul style="margin:0 0 12px;padding-left:20px">
-        <li>The 11 AI analysis tools</li>
+        <li>The 12 AI analysis tools</li>
         <li>The Confluence Score</li>
         <li>Fast timeframes (1 minute, 5 minute, 15 minute)</li>
-        <li>Backtesting</li>
         <li>On-chain scores, macro context, and Dry Powder</li>
         <li>Telegram and push alerts</li>
         <li>Price alerts</li>
