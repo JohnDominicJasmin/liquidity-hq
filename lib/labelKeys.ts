@@ -477,6 +477,7 @@ export const LABEL_KEYS = [
   'LOGIN_RESEND_LINK_BUTTON', 'LOGIN_RESEND_LINK_SENT',
   'STRAT_LINES_ONLY_OK', 'STRAT_LINES_ONLY_MISSING', 
   'FEED_STATUS_BACKUP_NOTE', 
+
   // Arena - Free/trial coin lock (#1596)
   'ARENA_COIN_LOCK_LINE', 'ARENA_SIGNED_OUT_LOCK_LINE', 'ARENA_SIGNED_OUT_LOCK_CTA', 'ARENA_COIN_LOCK_PANEL',
   // Arena - page header, category tabs, scanner bell
