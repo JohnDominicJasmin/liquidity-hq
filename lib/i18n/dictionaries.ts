@@ -50,7 +50,7 @@ export interface LandingDict {
     ctaGhost: string;
     /** One line under the hero buttons pointing a beginner at the glossary (/learn). */
     newToTrading: string;
-    stats: { coins: string; ai: string; telegram: string };
+    stats: { coins: string; scan: string; languages: string };
   };
   features: {
     label: string;
@@ -133,7 +133,7 @@ export const en: LandingDict = {
     ctaPrimary: 'Start for free',
     ctaGhost: 'See live briefing',
     newToTrading: 'New to trading? Start with the glossary',
-    stats: { coins: 'Markets tracked', ai: 'AI analysis', telegram: 'Telegram alerts' },
+    stats: { coins: 'Markets tracked', scan: 'Live scanning', languages: 'Languages' },
   },
   features: {
     label: 'What you get',
@@ -249,7 +249,7 @@ export const ko: LandingDict = {
     ctaPrimary: '무료로 시작하기',
     ctaGhost: '실시간 브리핑 보기',
     newToTrading: '트레이딩이 처음이신가요? 용어집부터 시작하세요',
-    stats: { coins: '추적 마켓', ai: 'AI 분석', telegram: '텔레그램 알림' },
+    stats: { coins: '추적 마켓', scan: '실시간 스캔', languages: '언어' },
   },
   features: {
     label: '제공 기능',
@@ -362,7 +362,7 @@ export const zh: LandingDict = {
     ctaPrimary: '免费开始',
     ctaGhost: '查看实时简报',
     newToTrading: '刚接触交易？从术语表开始',
-    stats: { coins: '追踪市场', ai: 'AI分析', telegram: 'Telegram提醒' },
+    stats: { coins: '追踪市场', scan: '实时扫描', languages: '语言' },
   },
   features: {
     label: '您将获得',
@@ -475,7 +475,7 @@ export const ar: LandingDict = {
     ctaPrimary: 'ابدأ مجانًا',
     ctaGhost: 'شاهد الموجز المباشر',
     newToTrading: 'جديد في التداول؟ ابدأ بالقاموس',
-    stats: { coins: 'عملات متتبعة', ai: 'تحليل الذكاء الاصطناعي', telegram: 'تنبيهات تيليجرام' },
+    stats: { coins: 'عملات متتبعة', scan: 'مسح مباشر', languages: 'لغات' },
   },
   features: {
     label: 'ما ستحصل عليه',
@@ -613,7 +613,7 @@ export const ru: LandingDict = {
     ctaPrimary: 'Начать бесплатно',
     ctaGhost: 'Посмотреть брифинг',
     newToTrading: 'Впервые в трейдинге? Начните со словаря',
-    stats: { coins: 'Отслеживаемых рынков', ai: 'AI-анализ', telegram: 'Оповещения в Telegram' },
+    stats: { coins: 'Отслеживаемых рынков', scan: 'Сканирование в реальном времени', languages: 'Языков' },
   },
   features: {
     label: 'Что вы получаете',
