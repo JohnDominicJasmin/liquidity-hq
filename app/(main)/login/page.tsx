@@ -3,7 +3,7 @@ import { withSignInLimit } from '@/lib/signInDeadline';
 import { useState, useEffect, useRef, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import CaptchaStuckHint from '@/components/CaptchaStuckHint';
+import CaptchaStuckHint, { useCaptchaWidget } from '@/components/CaptchaStuckHint';
 import { Turnstile, type TurnstileInstance } from '@marsidev/react-turnstile';
 import { getSupabase } from '@/lib/supabase';
 import { track } from '@/lib/analytics';
@@ -36,6 +36,7 @@ function LoginInner() {
   const [captchaToken, setCaptchaToken] = useState('');
   const [captchaErr, setCaptchaErr] = useState(false);
   const turnstileRef = useRef<TurnstileInstance>(null);
+  const magicCap = useCaptchaWidget();
   // 142k: "Try again" on a security check that did not load builds the widget again (a new key), instead of asking the visitor to reload the page.
   const [captchaTry, setCaptchaTry] = useState(0);
   const [pwCaptchaTry, setPwCaptchaTry] = useState(0);
@@ -60,6 +61,7 @@ function LoginInner() {
   const [pwCaptchaErr, setPwCaptchaErr] = useState(false);
   const [confirmEmailSent, setConfirmEmailSent] = useState(false);
   const pwTurnstileRef = useRef<TurnstileInstance>(null);
+  const pwCap = useCaptchaWidget();
   /* A sign-in refused as banned asks the server why, once there is a fresh Turnstile token: the one used to sign in is spent. */
   const [banAsk, setBanAsk] = useState<{ email: string; password: string; message: string } | null>(null);
 
@@ -314,11 +316,12 @@ function LoginInner() {
 
               {/* CAPTCHA - only rendered once a site key is configured, so the
                   form works unchanged until Turnstile is actually set up. */}
-              {TURNSTILE_SITE_KEY && <CaptchaStuckHint waiting={!captchaToken} widgetId="cf-turnstile-magiclink" errored={captchaErr} onRetry={() => { setCaptchaErr(false); setCaptchaToken(''); setCaptchaTry(n => n + 1); }} />}
+              {TURNSTILE_SITE_KEY && <CaptchaStuckHint waiting={!captchaToken} widgetId="cf-turnstile-magiclink" errored={captchaErr} rendered={magicCap.rendered} interactive={magicCap.interactive} onRetry={() => { setCaptchaErr(false); setCaptchaToken(''); magicCap.reset(); setCaptchaTry(n => n + 1); }} />}
               {TURNSTILE_SITE_KEY && (
                 <Turnstile
                   key={captchaTry}
                   id="cf-turnstile-magiclink"
+                  {...magicCap.handlers}
                   ref={turnstileRef}
                   siteKey={TURNSTILE_SITE_KEY}
                   onSuccess={t => { setCaptchaErr(false); setCaptchaToken(t); }}
@@ -454,11 +457,12 @@ function LoginInner() {
                 </Link>
               )}
 
-              {TURNSTILE_SITE_KEY && <CaptchaStuckHint waiting={!pwCaptchaToken} widgetId="cf-turnstile-password" errored={pwCaptchaErr} onRetry={() => { setPwCaptchaErr(false); setPwCaptchaToken(''); setPwCaptchaTry(n => n + 1); }} />}
+              {TURNSTILE_SITE_KEY && <CaptchaStuckHint waiting={!pwCaptchaToken} widgetId="cf-turnstile-password" errored={pwCaptchaErr} rendered={pwCap.rendered} interactive={pwCap.interactive} onRetry={() => { setPwCaptchaErr(false); setPwCaptchaToken(''); pwCap.reset(); setPwCaptchaTry(n => n + 1); }} />}
               {TURNSTILE_SITE_KEY && (
                 <Turnstile
                   key={pwCaptchaTry}
                   id="cf-turnstile-password"
+                  {...pwCap.handlers}
                   ref={pwTurnstileRef}
                   siteKey={TURNSTILE_SITE_KEY}
                   onSuccess={t => { setPwCaptchaErr(false); setPwCaptchaToken(t); }}
