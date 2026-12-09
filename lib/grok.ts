@@ -91,10 +91,6 @@ export async function callGrokViaProxy(
     /* #1631 item 5: this tab is running JS from before the route stopped accepting a browser-built prompt. The generic branch below
        would pass the code through anyway, but it would show the server's English sentence - and this is the one refusal a PAYING user
        can hit by doing nothing wrong, on the button they pay for. It gets a translated line telling them to reload, not a failure. */
-    /* 142fa: refusals the page words itself. The server's English line (one of them asked for a reload) is never shown. */
-    if (err.code === 'PLAN_UNKNOWN' || err.code === 'UNAVAILABLE' || err.code === 'MARKET_UNAVAILABLE' || err.code === 'COIN_REQUIRED') {
-      throw Object.assign(new Error(err.code), { code: err.code, usage: err.usage });
-    }
     if (err.code === 'STALE_CLIENT') {
       throw Object.assign(new Error('STALE_CLIENT'), { code: 'STALE_CLIENT', usage: err.usage });
     }
@@ -111,6 +107,10 @@ export async function callGrokViaProxy(
     if (res.status >= 500) {
       const code = typeof err.code === 'string' && /^[A-Z_]{1,32}$/.test(err.code) ? err.code : 'none';
       console.error(`[read] POST /api/grok ${res.status} ${type} ${code}`);
+    }
+    /* 142fa: refusals the page words itself. The server's English line (one of them asked for a reload) is never shown. */
+    if (err.code === 'PLAN_UNKNOWN' || err.code === 'UNAVAILABLE' || err.code === 'MARKET_UNAVAILABLE' || err.code === 'COIN_REQUIRED') {
+      throw Object.assign(new Error(err.code), { code: err.code, usage: err.usage });
     }
     const msg = err.code === 'RATE_LIMIT'
       ? `${err.error ?? 'Rate limit reached.'} Resets at ${nextResetLocalTime()}.`
