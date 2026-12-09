@@ -17,6 +17,7 @@ import { computeSectorRotation, isAlt } from '@/lib/sectorRotation';
 import type { PASignal } from '@/lib/priceAction';
 import { usePerpSpot } from '@/lib/usePerpSpot';
 import { perpScorePenalty, perpNoticeTone } from '@/lib/perpSpot';
+import { sentenceCase } from '@/lib/sentenceCase';
 
 const VERDICT_CONFIG: Record<string, { labelKey: LabelKey; color: string }> = {
   STRONG_BULL:  { labelKey: 'CONFLUENCE_SCORE_VERDICT_STRONG_BULL',  color: 'var(--green-2)' },
@@ -253,7 +254,7 @@ export default function ConfluenceScore(
         padding: '6px 10px', borderRadius: 8, textAlign: 'center',
         background: withAlpha(cfg.color, '10'), border: `0.5px solid ${withAlpha(cfg.color, '33')}`,
       }}>
-        {t(cfg.labelKey)}
+        {sentenceCase(t(cfg.labelKey))}
       </div>
 
       <div style={{ padding: '0 14px 14px', display: 'flex', flexDirection: 'column', gap: 5 }}>
