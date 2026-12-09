@@ -76,13 +76,13 @@ function coinFromSym(sym: string): string {
   return sym.replace(/^\d+/, '').replace(/USDT$|BUSD$|USDC$/, '');
 }
 /** The names a coin is stored under in lhq_liq_events: the coin id and the base of each venue's symbol (1000PEPEUSDT -> PEPE), upper case. */
-function storedCoinNames(coinUpper: string): string[] {
+export function storedCoinNames(coinUpper: string): string[] {
   const v = venueSymbols(coinUpper.toLowerCase());
   return [...new Set([coinUpper, v.bybit ? coinFromSym(v.bybit) : '', v.binance ? coinFromSym(v.binance) : ''].filter(Boolean))];
 }
-type StoredRow = { coin: string; side: string; usd: number; price: number; source: string; ts: number };
+export type StoredRow = { coin: string; side: string; usd: number; price: number; source: string; ts: number };
 /** Newest-first pages of the stored events of the last 24 h (all coins when `coins` is null), returned oldest first. A page shorter than SB_PAGE ends the read. */
-async function readStored(sb: NonNullable<ReturnType<typeof getSupabase>>, since: number, coins: string[] | null, maxPages: number, onPartial?: () => void): Promise<StoredRow[]> {
+export async function readStored(sb: NonNullable<ReturnType<typeof getSupabase>>, since: number, coins: string[] | null, maxPages: number, onPartial?: () => void): Promise<StoredRow[]> {
   const rows: StoredRow[] = [];
   for (let page = 0; page < maxPages; page++) {
     let q = sb.from(T.liq_events).select('coin, side, usd, price, source, ts').gte('ts', since).order('ts', { ascending: false });
