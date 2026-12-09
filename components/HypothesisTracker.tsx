@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from './AuthProvider';
+import { useFormDraft } from '@/lib/useFormDraft';
 import { LockedFeatureCard, EntitlementUnknownCard } from './UpgradeGateModal';
 import { getAuthToken } from '@/lib/supabase';
 import { fetchStateFromResult, isConfirmedEmpty, type FetchState } from '@/lib/fetchState';
@@ -97,6 +98,12 @@ export default function HypothesisTracker() {
   const [cfHypothesis, setCfHypothesis] = useState('');
   const [cfCriteria, setCfCriteria] = useState(['', '', '']);
   const [cfTargetDate, setCfTargetDate] = useState('');
+  /* 142at: an unsent hypothesis is kept across leaving the page. */
+  useFormDraft('hypothesis-new', user?.id, { title: cfTitle, hypothesis: cfHypothesis, criteria: cfCriteria, targetDate: cfTargetDate },
+    !cfTitle && !cfHypothesis && !cfTargetDate && cfCriteria.every(c => !c), kept => {
+      setCfTitle(kept.title); setCfHypothesis(kept.hypothesis); setCfCriteria(kept.criteria); setCfTargetDate(kept.targetDate);
+      setShowCreate(true);
+    });
   const [cfSaving, setCfSaving] = useState(false);
   const [cfError, setCfError] = useState('');
   const [hypError, setHypError] = useState('');
