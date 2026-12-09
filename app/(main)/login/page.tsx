@@ -65,6 +65,12 @@ function LoginInner() {
   /* Set when a password sign-in failed because the email was never confirmed: shows the resend action (#10). */
   const [needsConfirm, setNeedsConfirm]   = useState(false);
   const [resendState, setResendState]     = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle');
+  /* A confirmation that never arrived can be sent again after 30 seconds (it used to be disabled for good once sent). */
+  useEffect(() => {
+    if (resendState !== 'sent') return;
+    const id = setTimeout(() => setResendState('idle'), 30_000);
+    return () => clearTimeout(id);
+  }, [resendState]);
   const [pwCaptchaToken, setPwCaptchaToken] = useState('');
   const [pwCaptchaErr, setPwCaptchaErr] = useState(false);
   const [confirmEmailSent, setConfirmEmailSent] = useState(false);
@@ -125,7 +131,7 @@ function LoginInner() {
 
   const sendMagicLink = async () => {
     const trimmed = email.trim();
-    if (!trimmed) return;
+    if (!trimmed || emailLoading) return;   // Enter is not the button: no second request while one runs
     // Once a site key is configured, Supabase's server-side CAPTCHA
     // protection (once you enable it in the dashboard) rejects any
     // signInWithOtp call with no/invalid captchaToken - block submission
@@ -173,7 +179,7 @@ function LoginInner() {
 
   const submitPassword = async () => {
     const trimmed = pwEmail.trim();
-    if (!trimmed || !password) return;
+    if (!trimmed || !password || pwLoading) return;   // Enter is not the button: no second request while one runs
     if (TURNSTILE_SITE_KEY && !pwCaptchaToken) {
       setPwError(t('LOGIN_ERROR_COMPLETE_VERIFICATION'));
       return;
