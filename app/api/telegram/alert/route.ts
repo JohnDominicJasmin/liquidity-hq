@@ -724,6 +724,8 @@ async function fetchAllFR(skipCounts: SkipCounts): Promise<Record<string, number
  * Bybit's v5/market/tickers takes no `symbol` and returns every listing in
  * that category in one request, the same shape #1236's snapshot route
  * fallback already established for tickers. */
+/** How old the exchange's own response time may be before its prices are not used (hunt D1). */
+const PRICE_MAX_AGE_MS = 3 * 60_000;
 async function fetchSpotPrices(skipCounts: SkipCounts): Promise<Record<string, number>> {
   const out: Record<string, number> = {};
   const bySpotSym  = new Map<string, string>(); // Bybit spot symbol -> coin
@@ -747,20 +749,34 @@ async function fetchSpotPrices(skipCounts: SkipCounts): Promise<Record<string, n
       : Promise.resolve(null),
   ]);
 
+  /* A PRICE IS A NUMBER ABOVE ZERO, AND FRESH (hunt D1). `if (item.lastPrice)` let the string "0" through (a halted or delisted pair reports 0), and a price of 0 satisfies every
+     "below" alert on that coin. A value that is not finite, or not above zero, is no price at all (the coin is skipped this run), and a whole response whose own server time is
+     older than PRICE_MAX_AGE_MS is not trusted (a stale cache in front of the exchange). */
+  const usable = (raw: string | undefined, factor: number): number | null => {
+    const n = parseFloat(raw ?? '') * factor;
+    return Number.isFinite(n) && n > 0 ? n : null;
+  };
+  const fresh = (d: { time?: number }): boolean => typeof d.time !== 'number' || Math.abs(Date.now() - d.time) <= PRICE_MAX_AGE_MS;
   try {
     if (spotRes) {
-      const d = await spotRes.json() as { result?: { list?: Array<{ symbol: string; lastPrice: string }> } };
-      for (const item of d.result?.list ?? []) {
-        const coin = bySpotSym.get(item.symbol);
-        if (coin && item.lastPrice) out[coin] = parseFloat(item.lastPrice);
+      const d = await spotRes.json() as { time?: number; result?: { list?: Array<{ symbol: string; lastPrice: string }> } };
+      if (fresh(d)) {
+        for (const item of d.result?.list ?? []) {
+          const coin = bySpotSym.get(item.symbol);
+          const n = coin ? usable(item.lastPrice, 1) : null;
+          if (coin && n != null) out[coin] = n;
+        }
       }
     }
     if (linRes) {
-      const d = await linRes.json() as { result?: { list?: Array<{ symbol: string; lastPrice: string }> } };
-      for (const item of d.result?.list ?? []) {
-        const coin = byLinSym.get(item.symbol);
-        // 1000PEPE / 1000BONK quote per 1000 tokens: bring them to a per-token price like every other surface (lib/coins.ts symbolDenominationFactor).
-        if (coin && item.lastPrice) out[coin] = parseFloat(item.lastPrice) * symbolDenominationFactor(item.symbol);
+      const d = await linRes.json() as { time?: number; result?: { list?: Array<{ symbol: string; lastPrice: string }> } };
+      if (fresh(d)) {
+        for (const item of d.result?.list ?? []) {
+          const coin = byLinSym.get(item.symbol);
+          // 1000PEPE / 1000BONK quote per 1000 tokens: bring them to a per-token price like every other surface (lib/coins.ts symbolDenominationFactor).
+          const n = coin ? usable(item.lastPrice, symbolDenominationFactor(item.symbol)) : null;
+          if (coin && n != null) out[coin] = n;
+        }
       }
     }
   } catch { /* whatever parsed before the throw is still returned below */ }
@@ -1458,7 +1474,7 @@ async function checkPriceAlerts(
       const m = bybitMarketForCoin(coin);
       if (!m) return;
       const cs = await fetchBybitCandles(m.symbol, '1', WICK_LOOKBACK_MIN, undefined, m.category);
-      candlesByCoin.set(coin, cs.filter(c => Number.isFinite(c.t) && Number.isFinite(c.h) && Number.isFinite(c.l)).map(c => ({ startMs: c.t, high: c.h, low: c.l })));
+      candlesByCoin.set(coin, cs.filter(c => Number.isFinite(c.t) && Number.isFinite(c.h) && Number.isFinite(c.l) && c.h > 0 && c.l > 0).map(c => ({ startMs: c.t, high: c.h, low: c.l })));
     }), 5);
 
     for (const alert of rows) {
