@@ -18,6 +18,7 @@ import { formatPlanDate } from '@/lib/planDate';
 import { playPing, unlockAudio, previewSound, SOUND_IDS, type SoundId } from '@/lib/arenaSound';
 import { normaliseSoundPrefs, type ArenaSoundPrefs } from '@/lib/arenaSoundPrefs';
 import type { LabelKey } from '@/lib/labelKeys';
+import InstallAppRow from '@/components/InstallAppRow';
 import { getSupabase, getAuthToken } from '@/lib/supabase';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { friendlyAuthError } from '@/lib/authErrors';
@@ -378,6 +379,9 @@ export default function SettingsPage() {
         // requestPermission method - feature-detect it rather than assume,
         // same as app/arena/page.tsx.
         if (!('Notification' in window) || typeof Notification.requestPermission !== 'function') {
+          // 142ci: an iPhone or iPad gets push only from the Home Screen copy of the app; "not supported" was the whole answer.
+          const appleTouch = /iPhone|iPad|iPod/.test(navigator.userAgent) && !window.matchMedia('(display-mode: standalone)').matches;
+          if (appleTouch) { setPushNote('SETTINGS_PUSH_IOS_HOMESCREEN'); return; }
           setPushNote('SETTINGS_PUSH_UNSUPPORTED');
           return;
         }
@@ -414,13 +418,35 @@ export default function SettingsPage() {
     }
   }
 
+  /* A subscription the push service no longer takes is renewed here and tried once more, rather than asking the person to switch it off and on. */
+  async function renewPushSubscription(token: string | undefined): Promise<boolean> {
+    const vapidKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+    if (!vapidKey) return false;
+    const reg = await navigator.serviceWorker.ready;
+    await (await reg.pushManager.getSubscription())?.unsubscribe();
+    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: vapidKey });
+    const res = await fetch('/api/push/subscribe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify(sub.toJSON()),
+    });
+    return res.ok;
+  }
+
   async function handleTestPush() {
     setTestResult('idle');
+    setPushNote(null);
     const token = await getAuthToken();
-    const res = await fetch('/api/push/test', {
+    const send = () => fetch('/api/push/test', {
       method: 'POST',
       headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     });
+    let res = await send();
+    if (res.status === 502 || res.status === 404) {
+      const renewed = await renewPushSubscription(token).catch(() => false);
+      if (renewed) res = await send();
+      if (!res.ok) setPushNote('SETTINGS_TEST_PUSH_NOT_DELIVERED');
+    }
     setTestResult(res.ok ? 'sent' : 'error');
     setTimeout(() => setTestResult('idle'), 3000);
   }
@@ -821,6 +847,8 @@ export default function SettingsPage() {
             {testResult === 'sent' ? t('SETTINGS_TEST_PUSH_SENT') : testResult === 'error' ? t('SETTINGS_TEST_PUSH_FAILED') : t('SETTINGS_TEST_PUSH_BUTTON')}
           </button>
         )}
+
+        <InstallAppRow />
 
         <div style={{ height: 1, background: 'var(--bdr)', margin: '4px 0 16px' }} />
 
