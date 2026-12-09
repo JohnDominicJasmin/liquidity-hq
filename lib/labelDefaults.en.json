@@ -1897,6 +1897,7 @@
   "REPORT_PROBLEM_SENT": "Thanks. We have it and will look into it.",
   "REPORT_PROBLEM_FAILED": "We couldn't send it. Try again, or write to {email}.",
   "SIGN_IN_AGAIN_LINK": "Sign in",
+  "ACCOUNT_SIGN_IN_AGAIN_TO_CONTINUE": "Sign in again to continue",
   "EMAIL_WELCOME_SUBJECT": "Welcome to {app}",
   "EMAIL_WELCOME_TITLE": "Welcome to {app}",
   "EMAIL_WELCOME_BODY": "Your account is ready. You've got 14 days of Pro - full access to every signal, timeframe, and tool - before anything is gated.",
