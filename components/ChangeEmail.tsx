@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useAuth } from '@/components/AuthProvider';
 import { useLabels } from '@/lib/labels';
 import { getSupabase } from '@/lib/supabase';
@@ -40,12 +40,16 @@ export default function ChangeEmail() {
     setBusy(false);
   };
 
+  const inputId = useId();
+  const helpId = useId();
   return (
     <div className="st-field" data-testid="change-email">
-      <div className="st-field-label">{t('ACCOUNT_EMAIL_CHANGE_LABEL')}</div>
+      <label className="st-field-label" htmlFor={inputId}>{t('ACCOUNT_EMAIL_CHANGE_LABEL')}</label>
       <input
+        id={inputId}
         type="email"
-        className="st-input"
+        className="login-email-input"
+        aria-describedby={helpId}
         autoComplete="email"
         inputMode="email"
         placeholder={t('ACCOUNT_EMAIL_CHANGE_PLACEHOLDER')}
@@ -53,8 +57,9 @@ export default function ChangeEmail() {
         value={value}
         onChange={(e) => setValue(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && !busy) void submit(); }}
-        style={{ marginTop: 6 }}
+        style={{ marginTop: 6, minHeight: 48 }}
       />
+      <div id={helpId} className="st-desc" style={{ marginTop: 6 }}>{t('ACCOUNT_EMAIL_CHANGE_HELP')}</div>
       <button type="button" className="st-save-btn" disabled={busy || !value.trim()} onClick={() => { void submit(); }} style={{ marginTop: 8 }}>
         {t('ACCOUNT_EMAIL_CHANGE_BUTTON')}
       </button>
