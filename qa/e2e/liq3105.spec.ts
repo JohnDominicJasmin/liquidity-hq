@@ -16,6 +16,19 @@ async function setup(browser: import('@playwright/test').Browser, width: number,
 }
 const chip = (page: Page, name: string) => page.locator('button.strat-layer-chip:visible').filter({ hasText: name }).first();
 async function liqOn(page: Page) { const b = chip(page, 'Liq clusters'); const n0 = await b.count(); const before = n0 ? await b.getAttribute('aria-checked') : 'none'; if (n0 && before !== 'true') { await b.click().catch((e) => log(`liq click error ${String(e).slice(0, 80)}`)); } const t: string[] = []; for (const w of [500, 1500, 3000]) { await page.waitForTimeout(w); t.push(String(await b.getAttribute('aria-checked').catch(() => 'gone'))); } log(`LIQ CHIP count ${n0}; before ${before}; after click at +0.5/+2/+5 s: ${t.join(',')}`); }
+async function read(page: Page) {
+  return page.evaluate(() => {
+    type O = { groupId?: string; name?: string; points?: Array<{ value?: number }>; extendData?: unknown };
+    const c = (window as unknown as { __qaChart?: { getOverlays: () => O[]; getDataList?: () => unknown[] } }).__qaChart;
+    if (!c) return { handle: false } as const;
+    const dl = (c.getDataList?.() ?? []) as Array<{ close?: number }>; const last = dl.length ? dl[dl.length - 1].close ?? null : null;
+    const ov = c.getOverlays().filter((o) => o.groupId === 'liq_clusters'); const ex = (ov[0]?.extendData ?? {}) as { levels?: Array<{ price: number; kind?: string; side?: string }>; texts?: Record<string, string>; sr?: unknown[] };
+    const lv = ex.levels ?? []; const prices = lv.map((l) => l.price).filter((p) => typeof p === 'number'); const byKind: Record<string, number> = {}; for (const l of lv) { const k = `${l.kind ?? '?'}`; byKind[k] = (byKind[k] ?? 0) + 1; }
+    const groups: Record<string, number> = {}; for (const o of c.getOverlays()) { const g = o.groupId ?? '(none)'; const k = g.startsWith('overlay_') ? 'unnamed' : g; groups[k] = (groups[k] ?? 0) + 1; }
+    const lo = prices.length ? Math.min(...prices) : null, hi = prices.length ? Math.max(...prices) : null;
+    return { handle: true, last, overlays: ov.length, levels: lv.length, byKind, lo, hi, loPct: lo != null && last ? Math.round((lo / last - 1) * 100) : null, hiPct: hi != null && last ? Math.round((hi / last - 1) * 100) : null, sample: lv[0] ?? null, bars: c.getDataList?.().length ?? 0 } as const;
+  });
+}
 
 for (const coin of COINS) {
   test(`liq measure ${coin}`, async ({ browser }) => {
