@@ -995,12 +995,6 @@ body::after {
 .dash-section-hot::after {
   background: linear-gradient(90deg, rgba(52,211,153,0.2) 0%, transparent 100%);
 }
-.dash-section-hot::before {
-  content: '';
-  width: 5px; height: 5px; border-radius: 50%; flex-shrink: 0;
-  background: var(--green);
-  box-shadow: 0 0 5px var(--green);
-}
 
 /* ── CONTEXT SECTION DIVIDER - separates live signals from timing/macro ── */
 
@@ -7337,9 +7331,6 @@ body.nav-drawer-open .mobile-tab-bar { display: none !important; }
 [data-design="terminal"] .tnav-session {
   display: flex; align-items: center; gap: 6px; color: var(--txt2);
 }
-[data-design="terminal"] .tnav-session-dot {
-  width: 5px; height: 5px; background: var(--green); flex-shrink: 0;
-}
 /* #1114: .tnav overflows its own container from 768px (its own min-width
    breakpoint) up to ~900px. Hiding .tnav-session alone (the original fix
    here) was NOT enough - PM/DevOps audited the actual screenshots rather
@@ -9021,7 +9012,6 @@ main.app-content[data-chrome="none"] {
 [data-design="terminal"] .st-tg-dot,
 [data-design="terminal"] .tg-cond-dot,
 [data-design="terminal"] .cascade-dot,
-[data-design="terminal"] .dash-section-hot::before,
 [data-design="terminal"] .session-pill-dot,
 [data-design="terminal"] .liqfeed-dot,
 [data-design="terminal"] .fng-marker,
