@@ -22,14 +22,15 @@ export default function ChangeEmail() {
 
   const providers = (user?.app_metadata as { providers?: string[]; provider?: string } | undefined);
   const usesEmail = providers?.providers ? providers.providers.includes('email') : providers?.provider === 'email';
-  if (!user?.email || !usesEmail) return null;
+  /* Once a link has been sent this block stays, whatever the user object does next: the confirmation is the answer to the press. */
+  if ((!user?.email || !usesEmail) && !sentTo) return null;
 
   const submit = async () => {
     const next = value.trim();
     setError(null);
     setSentTo(null);
     if (!EMAIL.test(next)) { setError(t('ACCOUNT_EMAIL_CHANGE_INVALID')); return; }
-    if (next.toLowerCase() === (user.email ?? '').toLowerCase()) { setError(t('ACCOUNT_EMAIL_CHANGE_SAME')); return; }
+    if (next.toLowerCase() === (user?.email ?? '').toLowerCase()) { setError(t('ACCOUNT_EMAIL_CHANGE_SAME')); return; }
     const sb = getSupabase();
     if (!sb) { setError(t('ACCOUNT_EMAIL_CHANGE_ERROR')); return; }
     setBusy(true);
@@ -64,7 +65,7 @@ export default function ChangeEmail() {
       <button type="button" className="st-save-btn" disabled={busy || !value.trim()} onClick={() => { void submit(); }} style={{ marginTop: 8 }}>
         {t('ACCOUNT_EMAIL_CHANGE_BUTTON')}
       </button>
-      {sentTo && <div className="login-success-desc" role="status" style={{ marginTop: 8 }}>{t('ACCOUNT_EMAIL_CHANGE_SENT')}</div>}
+      {sentTo && <div className="login-success-desc" role="status" style={{ marginTop: 8 }}>{t('ACCOUNT_EMAIL_CHANGE_SENT2', { email: sentTo })}</div>}
       {error && <div className="login-error" data-testid="login-error" role="alert" style={{ marginTop: 8 }}>{error}</div>}
     </div>
   );
