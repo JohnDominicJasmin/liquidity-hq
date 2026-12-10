@@ -10,6 +10,7 @@ import { track } from '@/lib/analytics';
 import { useAuth } from '@/components/AuthProvider';
 import { friendlyAuthError, isEmailNotConfirmed } from '@/lib/authErrors';
 import { safeNextPath } from '@/lib/safeNext';
+import { isRecentSignIn } from '@/lib/authSession';
 import LoadingState from '@/components/LoadingState';
 import PasswordField from '@/components/PasswordField';
 import { passwordMeetsPolicy } from '@/lib/passwordPolicy';
@@ -28,6 +29,9 @@ function LoginInner() {
   const { user, loading: authLoading } = useAuth();
   const isSignup     = searchParams.get('signup') === '1';
   const nextUrl      = safeNextPath(searchParams.get('next'), '/dashboard');
+  /* SIGN IN AGAIN TO CONTINUE (account hunt S4, PM 2026-12-10): a step that needs the person present (deleting the account, changing the sign-in email, a first password) sends them here with reauth=1. The form stays open for a signed-in
+     visitor until they have signed in again, then they go on to `next`. */
+  const reauth        = searchParams.get('reauth') === '1';
   const [email, setEmail]               = useState('');
   const [emailSent, setEmailSent]       = useState(false);
   const [emailLoading, setEmailLoading] = useState(false);
@@ -56,6 +60,12 @@ function LoginInner() {
   /* Set when a password sign-in failed because the email was never confirmed: shows the resend action (#10). */
   const [needsConfirm, setNeedsConfirm]   = useState(false);
   const [resendState, setResendState]     = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle');
+  /* A confirmation that never arrived can be sent again after 30 seconds (it used to be disabled for good once sent). */
+  useEffect(() => {
+    if (resendState !== 'sent') return;
+    const id = setTimeout(() => setResendState('idle'), 30_000);
+    return () => clearTimeout(id);
+  }, [resendState]);
   const [pwCaptchaToken, setPwCaptchaToken] = useState('');
   const [pwCaptchaErr, setPwCaptchaErr] = useState(false);
   const [confirmEmailSent, setConfirmEmailSent] = useState(false);
@@ -77,16 +87,17 @@ function LoginInner() {
     })
       .then(res => res.json())
       .then((j: { reason?: string | null }) => {
-        if (j.reason) setPwError(`${ask.message} Reason: ${j.reason}`);
+        if (j.reason) setPwError(t('LOGIN_BAN_REASON', { message: ask.message, reason: j.reason }));
       })
       .catch(() => {});
   }, [banAsk, pwCaptchaToken]);
 
   // Already signed in - the login form has nothing to offer, go where the
   // user was headed (?next=) or to the dashboard.
+  const settled = !!user && (!reauth || isRecentSignIn(user.last_sign_in_at));
   useEffect(() => {
-    if (!authLoading && user) router.replace(nextUrl);
-  }, [authLoading, user, nextUrl, router]);
+    if (!authLoading && settled) router.replace(nextUrl);
+  }, [authLoading, settled, nextUrl, router]);
 
   // Carry ?next= through the OAuth/magic-link round trip so /auth/callback
   // can land the user where they originally wanted to go.
@@ -114,7 +125,7 @@ function LoginInner() {
 
   const sendMagicLink = async () => {
     const trimmed = email.trim();
-    if (!trimmed) return;
+    if (!trimmed || emailLoading) return;   // Enter is not the button: no second request while one runs
     // Once a site key is configured, Supabase's server-side CAPTCHA
     // protection (once you enable it in the dashboard) rejects any
     // signInWithOtp call with no/invalid captchaToken - block submission
@@ -147,7 +158,7 @@ function LoginInner() {
 
   const submitPassword = async () => {
     const trimmed = pwEmail.trim();
-    if (!trimmed || !password) return;
+    if (!trimmed || !password || pwLoading) return;   // Enter is not the button: no second request while one runs
     if (TURNSTILE_SITE_KEY && !pwCaptchaToken) {
       setPwError(t('LOGIN_ERROR_COMPLETE_VERIFICATION'));
       return;
@@ -190,18 +201,8 @@ function LoginInner() {
         // redirect effect above fires once `user` updates.
         return;
       }
-      // Supabase deliberately returns the same 200 shape for a brand-new
-      // signup and a repeat signup against an already-confirmed email (so
-      // the response can't be used to enumerate registered addresses) - the
-      // only client-visible difference is `identities: []` on the repeat
-      // case. Without this check every repeat signup fell into the
-      // "check your inbox" branch below even though GoTrue sends no email
-      // at all, leaving the user staring at an inbox that will never get it.
-      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
-        setPwMode('signin');
-        setPwError(t('LOGIN_EMAIL_ALREADY_REGISTERED'));
-        return;
-      }
+      /* THE SAME SCREEN FOR AN ADDRESS THAT ALREADY HAS AN ACCOUNT (account hunt S1, PM 2026-12-10): Auth answers a repeat sign-up in the same shape on purpose, and this page used to read `identities: []` and say
+         "already registered", which let anyone find out who has an account. The confirmation screen below is now the answer for every address, worded so it is true for both. */
       // Confirm-email is on - Supabase created the user but withheld a
       // session until the emailed link is clicked. Show the same "check your
       // inbox" pattern the magic-link flow already uses.
@@ -232,7 +233,7 @@ function LoginInner() {
 
   // While the session is resolving (or a redirect is in flight), show the
   // spinner card instead of flashing the sign-in form at a signed-in user.
-  if (authLoading || user) return <LoginFallback />;
+  if (authLoading || settled) return <LoginFallback />;
 
   return (
     <div className="login-wrap login-term-wrap">
@@ -241,7 +242,7 @@ function LoginInner() {
 
         {/* Logo */}
         <div className="login-logo">Liquidity<span>HQ</span></div>
-        <p className="login-sub">{isSignup ? t('LOGIN_SUBTITLE_SIGNUP') : t('LOGIN_SUBTITLE_SIGNIN')}</p>
+        <p className="login-sub">{reauth ? t('ACCOUNT_SIGN_IN_AGAIN_TO_CONTINUE') : isSignup ? t('LOGIN_SUBTITLE_SIGNUP') : t('LOGIN_SUBTITLE_SIGNIN')}</p>
 
         {authMethod === 'link' ? (
           emailSent ? (
@@ -357,9 +358,11 @@ function LoginInner() {
             <div className="login-success">
               <div className="login-success-icon">✉️</div>
               <div className="login-success-title">{t('LOGIN_CONFIRM_EMAIL_TITLE')}</div>
-              <div className="login-success-desc">
-                {t('LOGIN_CONFIRM_EMAIL_DESC_PRE')} <strong>{pwEmail}</strong>.<br />
-                {t('LOGIN_CONFIRM_EMAIL_DESC_POST')}
+              <div className="login-success-desc" data-testid="signup-neutral">
+                {t('AUTH_SIGNUP_NEUTRAL_SENT')}<br />
+                {t('AUTH_SIGNUP_NEUTRAL_HAVE_ACCOUNT')}{' '}
+                <button type="button" className="login-back-btn" style={{ display: 'inline', minHeight: 44, padding: '0 6px' }} onClick={() => { setConfirmEmailSent(false); setPwMode('signin'); setPassword(''); setConfirmPassword(''); }}>{t('LOGIN_TAB_SIGNIN')}</button>
+                {' '}<Link href="/forgot-password" className="login-back-btn" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '0 6px' }}>{t('AUTH_SIGNUP_NEUTRAL_RESET')}</Link>
               </div>
               <div className="login-success-desc" data-testid="login-check-spam">{t('LOGIN_CHECK_SPAM')}</div>
               {/* 142qd6: the confirmation can be sent again from here (the same call as the resend under a refused sign-in). */}
@@ -521,7 +524,7 @@ function LoginInner() {
 
       {/* Skip link */}
       <div className="login-footer">
-        <Link href="/" className="login-skip">{t('LOGIN_SKIP_LINK')}</Link>
+        <Link href="/" className="login-skip">{t('LOGIN_SKIP_LINK2')}</Link>
       </div>
     </div>
   );

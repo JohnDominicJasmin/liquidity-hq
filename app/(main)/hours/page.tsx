@@ -1,7 +1,7 @@
 'use client';
 import { useState, useEffect, useRef } from 'react';
 import { trText } from '@/lib/marketReadText';
-import { getLocalNow, getCurrentWindow, isDead, getUpcomingWindows } from '@/lib/session';
+import { getLocalNow, getCurrentWindow, isDead, getUpcomingWindows, windowRangeUtc, timelineBlocksUtc } from '@/lib/session';
 import { utcWindowToLocalRange, localZoneAbbr } from '@/lib/resetTime';
 import SessionCountdown from '@/components/SessionCountdown';
 import Tip from '@/components/Tip';
@@ -19,24 +19,31 @@ import PageHint from '@/components/PageHint';
    own London open. Anchored to UTC here and shifted to the viewer's offset
    at render time, so both agree for everyone.
    Asia runs 23:00-03:00 UTC, written as 23->27 so the range stays ordered. */
-const TIMELINE_SEGS_UTC = [
-  { start: 4,    end: 7,    bg: 'rgba(248,113,113,0.45)', labelKey: 'HOURS_SEG_DEAD' as LabelKey },
+/* The look of each block, by window name. The HOURS of each market-named block follow that market's daylight saving (lib/session.ts timelineBlocksUtc), so they are read
+   for today when the page is drawn: London 07-10 UTC in the UK summer and 08-11 in winter, New York's pre-open, session and afternoon one hour later in the US winter. */
+const SEG_STYLE: Record<string, { bg: string; labelKey: LabelKey }> = {
+  'Dead Zone':    { bg: 'rgba(248,113,113,0.45)', labelKey: 'HOURS_SEG_DEAD' as LabelKey },
   /* LONDON is a LIGHTER blue than NY on purpose (owner, 2026-10-22, R7): at 0.55 alpha the two were 1.15:1 apart on the dark ground and
      read as one colour in the key the labels now fall back to. This is 2.19:1 from NY on dark, 1.30:1 on light, and its own label reads at
      7.39 at worst instead of 5.33 (the table below). */
-  { start: 7,    end: 10,   bg: 'rgba(176,216,255,0.70)', labelKey: 'HOURS_SEG_LONDON' as LabelKey },
-  { start: 12,   end: 13.5, bg: 'rgba(148,163,184,0.45)', labelKey: 'HOURS_SEG_PRE_NY' as LabelKey },
-  { start: 13.5, end: 18,   bg: 'rgba(96,165,250,0.55)',  labelKey: 'HOURS_SEG_NY' as LabelKey },
-  { start: 18,   end: 21,   bg: 'rgba(125,224,164,0.70)', labelKey: 'HOURS_SEG_PRIME' as LabelKey },
-  { start: 23,   end: 27,   bg: 'rgba(251,191,36,0.55)',  labelKey: 'HOURS_SEG_ASIA' as LabelKey },
-];
+  'London Open':  { bg: 'rgba(176,216,255,0.70)', labelKey: 'HOURS_SEG_LONDON' as LabelKey },
+  'Pre-NY':       { bg: 'rgba(148,163,184,0.45)', labelKey: 'HOURS_SEG_PRE_NY' as LabelKey },
+  'NY Session':   { bg: 'rgba(96,165,250,0.55)',  labelKey: 'HOURS_SEG_NY2' as LabelKey },
+  'Prime':        { bg: 'rgba(125,224,164,0.70)', labelKey: 'HOURS_SEG_PRIME2' as LabelKey },
+  'Asia Session': { bg: 'rgba(251,191,36,0.55)',  labelKey: 'HOURS_SEG_ASIA' as LabelKey },
+};
+type TimelineSeg = { start: number; end: number; bg: string; labelKey: LabelKey };
+/** Asia runs 23:00-03:00 UTC, written as 23->27 so the range stays ordered. */
+function timelineSegsUtc(d: Date): TimelineSeg[] {
+  return timelineBlocksUtc(d).map(b => ({ start: b.start, end: b.end, ...SEG_STYLE[b.name] }));
+}
 
 /* Shift the UTC blocks onto the viewer's own 0-24 local axis. A block pushed
    past local midnight is split in two so it renders at both ends of the bar
    instead of overflowing off it. */
-function localSegments(offsetHours: number) {
+function localSegments(offsetHours: number, segsUtc: TimelineSeg[]) {
   const out: { start: number; end: number; bg: string; labelKey: LabelKey }[] = [];
-  for (const seg of TIMELINE_SEGS_UTC) {
+  for (const seg of segsUtc) {
     let s = seg.start + offsetHours;
     let e = seg.end + offsetHours;
     while (s < 0)   { s += 24; e += 24; }
@@ -64,6 +71,12 @@ const WINDOWS: { cls: string; badgeKey: LabelKey; descKey: LabelKey; utc: [numbe
   { cls: 'wp-london', badgeKey: 'HOURS_WIN_LONDON_BADGE2'  as LabelKey, descKey: 'HOURS_WIN_LONDON_DESC'  as LabelKey, utc: [7, 0, 10, 0] },
   { cls: 'wp-dead',   badgeKey: 'HOURS_WIN_DEAD_BADGE2'    as LabelKey, descKey: 'HOURS_WIN_DEAD_DESC'    as LabelKey, utc: [4, 0, 7, 0] },
 ];
+
+/** A window's range in the visitor's own clock, read for the day it falls on (the market-named windows move with daylight saving). */
+function localRangeOf(name: string, on: Date, locale: string): string {
+  const r = windowRangeUtc(name, on);
+  return r ? utcWindowToLocalRange(r[0], r[1], r[2], r[3], r[4], locale) : '';
+}
 
 function pad(n: number) { return n < 10 ? '0' + n : '' + n; }
 
@@ -189,7 +202,7 @@ export default function BestHours() {
 
         <div style={{ marginTop: 12 }}>
           {/* BEFORE MOUNT THE PILL'S HEIGHT IS HELD (#2902): the viewer's own window is only known once the clock has run, and the pill used to be inserted then, pushing the map and everything under it down. An invisible pill of the same class and size stands in. */}
-          {!mounted ? <div className="window-pill wp-other" aria-hidden="true" style={{ display: 'inline-block', visibility: 'hidden' }}>{t('HOURS_OUTSIDE_PRIME')}</div> : (win ? (
+          {!mounted ? <div className="window-pill wp-other" aria-hidden="true" style={{ display: 'inline-block', visibility: 'hidden' }}>{t('HOURS_OUTSIDE_PRIME2')}</div> : (win ? (
             <div className="window-pill" style={{ background: win.bg, color: win.color, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
               <svg width="12" height="12" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 1.5C10.4 5.2 11.8 6.6 15.5 7 11.8 7.4 10.4 8.8 10 12.5 9.6 8.8 8.2 7.4 4.5 7 8.2 6.6 9.6 5.2 10 1.5Z" fill="currentColor" /></svg>
               {t('HOURS_WINDOW_ACTIVE_NOW', { name: trText(t, win.name) })}
@@ -197,7 +210,7 @@ export default function BestHours() {
           ) : dead ? (
             <div className="window-pill wp-dead" style={{ display: 'inline-block' }}>{t('HOURS_DEAD_ZONE_MSG')}</div>
           ) : (
-            <div className="window-pill wp-other" style={{ display: 'inline-block' }}>{t('HOURS_OUTSIDE_PRIME')}</div>
+            <div className="window-pill wp-other" style={{ display: 'inline-block' }}>{t('HOURS_OUTSIDE_PRIME2')}</div>
           ))}
         </div>
       </div>
@@ -224,7 +237,7 @@ export default function BestHours() {
                 render a different NUMBER of children - a structural hydration
                 mismatch, not just a differing attribute. Gate on `mounted` and
                 let the bar's background show for the first paint. */}
-            {mounted && localSegments(-new Date().getTimezoneOffset() / 60).map((seg, i) => {
+            {mounted && localSegments(-new Date().getTimezoneOffset() / 60, timelineSegsUtc(new Date())).map((seg, i) => {
               const left  = (seg.start / 24) * 100;
               const width = ((seg.end - seg.start) / 24) * 100;
               /* Derived, never tabulated - see lib/readableOn.ts. `ground` is
@@ -329,7 +342,7 @@ export default function BestHours() {
             own day, each swatch the band's colour on the bar's own ground. */}
         {mounted && legendMode && (
           <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '6px 14px', marginBottom: 8 }}>
-            {TIMELINE_SEGS_UTC
+            {timelineSegsUtc(now)
               .map(seg => ({ ...seg, localStart: (((seg.start - now.getTimezoneOffset() / 60) % 24) + 24) % 24 }))
               .sort((a, b) => a.localStart - b.localStart)
               .map(seg => (
@@ -360,7 +373,7 @@ export default function BestHours() {
                 <svg width="13" height="13" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 1.5C10.4 5.2 11.8 6.6 15.5 7 11.8 7.4 10.4 8.8 10 12.5 9.6 8.8 8.2 7.4 4.5 7 8.2 6.6 9.6 5.2 10 1.5Z" fill="currentColor" /></svg>
                 {t('HOURS_WINDOW_ACTIVE_RIGHT_NOW', { name: trText(t, win.name) })}
               </div>
-              <div className="nw-time">{trText(t, win.label)}</div>
+              <div className="nw-time">{localRangeOf(win.name, now, locale) || trText(t, win.label)}</div>
             </div>
             <div className="nw-countdown" style={{ color: win.color }}>{t('HOURS_GO_HUNT')}</div>
           </div>
@@ -370,7 +383,7 @@ export default function BestHours() {
               <div key={i} className="nw-row">
                 <div>
                   <div className="nw-name" style={{ color: u.win.color }}>{trText(t, u.win.name)}</div>
-                  <div className="nw-time">{trText(t, u.win.label)}</div>
+                  <div className="nw-time">{localRangeOf(u.win.name, new Date(now.getTime() + u.diffMs), locale) || trText(t, u.win.label)}</div>
                 </div>
                 <div className="nw-countdown" style={{ color: u.win.color }}>{t('HOURS_COUNTDOWN_AWAY', { time: fmtDuration(t, Math.floor(u.diffMs / 1000), false) })}</div>
               </div>
@@ -390,7 +403,7 @@ export default function BestHours() {
             {/* Client-only: formatting depends on the viewer's timezone, which the
                 prerendered HTML (always UTC) would get wrong. */}
             <div suppressHydrationWarning style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', whiteSpace: 'nowrap', flexShrink: 0 }}>
-              {mounted ? utcWindowToLocalRange(w.utc[0], w.utc[1], w.utc[2], w.utc[3], w.utc[4], locale) : ''}
+              {mounted ? localRangeOf(w.name, now, locale) : ''}
             </div>
           </div>
           <div style={{ fontSize: 'var(--fs-label)', color: 'var(--txt2)', lineHeight: 1.6 }}>{t(w.descKey)}</div>
