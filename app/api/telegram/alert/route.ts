@@ -2780,8 +2780,8 @@ async function runAlerts(token: string): Promise<NextResponse> {
   resetRunCounters(); // #1651: klines requests made, cache reads and the per-pass open-interest memo
 
   // Fetch shared data once (+ per-user muted alert groups + threshold settings)
-  const [frMap, prices, lsMap, mutedRaw, thresholdsRaw, squeezeExtras] = await Promise.all([
-    fetchAllFR(skipCounts), fetchSpotPrices(skipCounts), fetchAllLSR(skipCounts), fetchMutedKeysByUser(), fetchThresholdsByUser(), fetchSqueezeExtras(),
+  const [frMap, prices, lsMap, mutedRaw, thresholdsRaw] = await Promise.all([
+    fetchAllFR(skipCounts), fetchSpotPrices(skipCounts), fetchAllLSR(skipCounts), fetchMutedKeysByUser(), fetchThresholdsByUser(),
   ]);
 
   /* MUTES OR THRESHOLDS UNREADABLE (B6): the signal alerts are NOT sent this run. Without them every recipient would be treated as having muted nothing and as using the default thresholds, and the alerts they muted would go out and
@@ -2794,6 +2794,8 @@ async function runAlerts(token: string): Promise<NextResponse> {
   }
   const mutedByUser = mutedRaw;
   const thresholdsByUser = thresholdsRaw;
+  /* THE TAKER FLOW AND VOLUME THE SQUEEZE SCORE USES, read only once the mutes and thresholds are known (path 12): while either is unreadable this run stops above, so nothing here may queue a health report or take time before that stop. */
+  const squeezeExtras = await fetchSqueezeExtras();
 
   /* #1630 GO-LIVE 2: a trial gets signals on BTC / ETH / SOL only (owner rule, #1596), the same ladder as Free - paid Pro gets every coin. The page
      already withheld the rest; the Telegram cron did not, so a trial user received server-sent signals on every coin. The per-recipient mute path
