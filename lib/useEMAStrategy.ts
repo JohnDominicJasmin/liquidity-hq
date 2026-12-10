@@ -1012,8 +1012,15 @@ export function useEMAStrategy(
   /* Fetch candles when coin/tf change (and every 5 min) - the only path that hits
      the network or shows the LOADING state. If module-level cache is fresh, serve
      it immediately (no loading flash) and refresh in background. */
+  /* MOUNTED MEANS THE COMPONENT, NOT THE LATEST COIN (race hunt #1263 B). The coin/timeframe effect below used to set this false in its cleanup and true again at the start of the next run, so a load that was
+     in flight at a switch found it true again, passed the check, wrote the OLD coin's candles into the new coin's signal and started a poll timer nobody could clear. Each run now has its own `cancelled`. */
   useEffect(() => {
     mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;   // this run only: set by its own cleanup, never set back
 
     const cacheKey = `${coin}:${tf}`;
     const cached = klineCache.get(cacheKey);
@@ -1037,7 +1044,7 @@ export function useEMAStrategy(
           fetchOHLCV(coin, bnInterval, byInterval, 1000),
           fetchOHLCV(coin, '1d', 'D', 1000),
         ]);
-        if (!mountedRef.current) return false;
+        if (cancelled || !mountedRef.current) return false;   // a switch happened while the fetch was in flight: this run's answer is not wanted
 
         /* CLOSED CANDLES ONLY (#316) - dropped here, at the single point every
          * consumer downstream reads from, rather than in each of them.
@@ -1067,7 +1074,7 @@ export function useEMAStrategy(
         computeRef.current();
         return true;
       } catch (err) {
-        if (!mountedRef.current) return false;
+        if (cancelled || !mountedRef.current) return false;
         // #1058: same as the compute-path catch above - log before stringifying.
         console.error('[useEMAStrategy] kline fetch failed:', err);
         /* A FAILED REFRESH KEEPS THE PREVIOUS SIGNAL (audit A15, owner's feature-freeze order): it used to replace verdict, levels and record with the loading object plus an error, and the Confluence score silently dropped its EMA factor. With a good signal on screen it stays, marked with the time it was last confirmed (the retry runs within a minute); the failure state only shows when there never was one. */
@@ -1095,7 +1102,7 @@ export function useEMAStrategy(
      * change than this one and is tracked separately on #316. */
     let timer: ReturnType<typeof setTimeout> | null = null;
     const scheduleNext = (ok: boolean) => {
-      if (!mountedRef.current) return;
+      if (cancelled || !mountedRef.current) return;
       const untilClose = msUntilNextClose(intervalMs, Date.now()) + CLOSE_SKEW_MS;
       timer = setTimeout(tick, ok ? untilClose : Math.min(untilClose, 60_000));
     };
@@ -1107,7 +1114,7 @@ export function useEMAStrategy(
     void load().then(scheduleNext);
 
     return () => {
-      mountedRef.current = false;
+      cancelled = true;
       if (timer) clearTimeout(timer);
     };
   }, [coin, tf]);
