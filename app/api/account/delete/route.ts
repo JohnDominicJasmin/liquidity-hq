@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { logId } from '@/lib/logId';
 import { apiError } from '@/lib/apiError';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
@@ -7,6 +8,7 @@ import { fetchAuthUser } from '@/lib/authUser';
 import { bearerToken } from '@/lib/bearerToken';
 import { readJsonCapped } from '@/lib/requestBody';
 import { isBootstrapOwnerEmail } from '@/lib/admin-auth';
+import { signedInRecently } from '@/lib/recentSignIn';
 import { membershipsForAccount, recordCancelState } from '@/lib/whopGrant';
 import { billingWhopMembershipsByEmail, canCancelHere, setWhopCancelAtPeriodEnd, whopTestMode } from '@/lib/whopCancel';
 import { planKindOfRow } from '@/lib/paidPeriod';
@@ -39,6 +41,8 @@ export async function POST(req: NextRequest) {
     const user = await fetchAuthUser(token);
     if (!user?.id) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     if (!rateLimit(`account-delete:${user.id}`, 3, 10 * 60_000)) return NextResponse.json({ error: 'rate_limited' }, { status: 429 });
+    /* THE PERSON MUST BE PRESENT (account hunt S4, PM 2026-12-10): deleting is for good, so a session that signed in more than 10 minutes ago is asked to sign in again first. Checked here from the token's own sign-in time. */
+    if (!(await signedInRecently(token))) return NextResponse.json({ error: 'recent_signin_required' }, { status: 403 });
 
     const capped = await readJsonCapped(req, 1_024);
     if (capped.tooLarge) return NextResponse.json({ error: 'too_large' }, { status: 413 });
@@ -54,7 +58,7 @@ export async function POST(req: NextRequest) {
     if (!memberships) return apiError('account/delete', new Error('membership link read failed'));
     // The customer is told we know, so every refusal for a subscription is reported (ids only).
     const notStopped = (why: string, code: 'cancel_first' | 'cancel_failed' = 'cancel_first') => {
-      apiError('account/delete', new Error(`PAID PLAN NOT STOPPED, account ${user.id} not deleted: ${why}`));
+      apiError('account/delete', new Error(`PAID PLAN NOT STOPPED, account ${logId(user.id)} not deleted: ${why}`));
       return NextResponse.json({ error: code }, { status: code === 'cancel_first' ? 409 : 502 });
     };
 
@@ -90,14 +94,14 @@ export async function POST(req: NextRequest) {
     // 3. The account itself. Everything that references it goes with it.
     const { error: delErr } = await db.auth.admin.deleteUser(user.id);
     if (delErr) return apiError('account/delete', delErr, 502, 'Could not delete the account');
-    console.log(`[account/delete] deleted account ${user.id}`);
+    console.log(`[account/delete] deleted account ${logId(user.id)}`);
 
     /* 4. THE SWEEP. Tables with a foreign key to the account went with it. This clears every table that holds the account id, FK or not, so a
        table that lost its key (or never had one) cannot keep personal data behind. Child rows first. A failure here is REPORTED with the table
        name, because the account is already gone and the leftover rows need a person; the customer is not told it failed. */
     for (const table of SWEEP) {
       const { error } = await db.from(T[table]).delete().eq('user_id', user.id);
-      if (error) apiError('account/delete', new Error(`left behind: ${table} for deleted account ${user.id}: ${error.message}`));
+      if (error) apiError('account/delete', new Error(`left behind: ${table} for deleted account ${logId(user.id)}: ${error.message}`));
     }
     return NextResponse.json({ deleted: true });
   } catch (e) {
