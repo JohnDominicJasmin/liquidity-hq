@@ -150,13 +150,24 @@ export async function GET(req: Request) {
        drift, and a duplicate key is the symptom. */
     const keys = rows.map(r => rowKey(r, orderBy));
     const distinct = new Set(keys).size;
-    const countOk = rows.length === expected;
+    /* A LIVE TABLE CHANGES WHILE IT IS READ (PM B-pick D10, 2026-12-10). The count was taken BEFORE the paging, and the rule was
+       `rows.length === expected`: one insert or delete in that window made the equality fail and the whole export was refused ("short_read")
+       although the dump was complete. The count is taken again AFTER the read, and what is refused is a read that is SHORT BY MORE THAN THE
+       TABLE MOVED: fewer rows than the smaller of the two counts, less the drift between them. The failure this check exists for (the 1000-row cap:
+       "fetched 900 of 56941") is far outside that bound, and the uniqueness check below still catches a drifting page order. More rows than
+       counted are rows inserted during the read, not a short dump. A drift is reported on the table's line, never turned into a refusal. */
+    const { count: countAfter, error: afterErr } = await admin.from(table).select('*', { count: 'exact', head: true });
+    const after = afterErr || countAfter == null ? expected : countAfter;
+    const drift = Math.abs(after - expected);
+    const floor = Math.min(expected, after) - drift;
+    const countOk = rows.length >= floor;
     const uniqueOk = distinct === rows.length;
     const ok = countOk && uniqueOk;
     results.push({
       table, rows: rows.length, expected, ok,
-      ...(countOk ? {} : { note: `SHORT READ - fetched ${rows.length} of ${expected}` }),
+      ...(countOk ? {} : { note: `SHORT READ - fetched ${rows.length} of ${expected} (count after the read: ${after})` }),
       ...(countOk && !uniqueOk ? { note: `DUPLICATE KEYS - ${rows.length} rows, ${distinct} distinct [${orderBy.join(', ')}]` } : {}),
+      ...(countOk && uniqueOk && (drift > 0 || rows.length !== expected) ? { note: `table changed during the read: counted ${expected}, fetched ${rows.length}, counted again ${after}` } : {}),
     });
     dump[table] = rows;
   }

@@ -1,4 +1,5 @@
 'use client';
+import { fundingBandOf } from '@/lib/fundingBands';
 import { useMarket, CoinId, fmtPrice, COIN_DEC, classifyFunding, FUNDING_TIP_KEY } from '@/lib/marketStore';
 import { useOI1h, oi1hSignal } from '@/lib/useOI1h';
 import { oiTrend1h } from '@/lib/oiTrend1h';
@@ -78,17 +79,18 @@ export default function CoinMarketSnapshot({ coin }: { coin: CoinId }) {
 
   const fr     = d?.fundingRate;
   const frPct  = fr != null ? fr * 100 : null;
-  const frCol  = frPct == null ? 'var(--txt3)'
-    : frPct >= 0.05  ? 'var(--red)'
-    : frPct >= 0.01  ? 'var(--red-soft)'
-    : frPct <= -0.03 ? 'var(--green)'
-    : frPct <= -0.005? 'var(--green-soft)'
+  const frBand = frPct == null ? null : fundingBandOf(frPct / 100);   // the one band set (lib/fundingBands.ts)
+  const frCol  = frBand == null ? 'var(--txt3)'
+    : frBand === 'heavyPos' ? 'var(--red)'
+    : frBand === 'mildPos'  ? 'var(--red-soft)'
+    : frBand === 'heavyNeg' ? 'var(--green)'
+    : frBand === 'mildNeg'  ? 'var(--green-soft)'
     : 'var(--txt2)';
-  const frSigKey: LabelKey = frPct == null ? 'COIN_MARKET_SNAPSHOT_FR_LOADING'
-    : frPct >= 0.05  ? 'COIN_MARKET_SNAPSHOT_FR_LONGS_OVERCROWDED'
-    : frPct >= 0.01  ? 'COIN_MARKET_SNAPSHOT_FR_MILD_LONG_BIAS'
-    : frPct <= -0.03 ? 'COIN_MARKET_SNAPSHOT_FR_SHORTS_OVERCROWDED'
-    : frPct <= -0.005? 'COIN_MARKET_SNAPSHOT_FR_MILD_SHORT_BIAS'
+  const frSigKey: LabelKey = frBand == null ? 'COIN_MARKET_SNAPSHOT_FR_LOADING'
+    : frBand === 'heavyPos' ? 'COIN_MARKET_SNAPSHOT_FR_LONGS_OVERCROWDED'
+    : frBand === 'mildPos'  ? 'COIN_MARKET_SNAPSHOT_FR_MILD_LONG_BIAS'
+    : frBand === 'heavyNeg' ? 'COIN_MARKET_SNAPSHOT_FR_SHORTS_OVERCROWDED'
+    : frBand === 'mildNeg'  ? 'COIN_MARKET_SNAPSHOT_FR_MILD_SHORT_BIAS'
     : 'COIN_MARKET_SNAPSHOT_FR_NEUTRAL';
 
   const { key: oi1hKey, col: oi1hCol } = oi1hSignal(oi1h.pct, null);

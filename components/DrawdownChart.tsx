@@ -23,9 +23,10 @@ function drawdownColor(pct: number): string {
   return 'var(--green-2)';
 }
 
-function fmtDate(iso: string): string {
+/* The month and year follow the app's language (English prices and numbers stay en-US style below; only dates and times follow the reader). */
+function fmtDate(iso: string, locale: string): string {
   try {
-    return new Date(iso).toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+    return new Date(iso).toLocaleDateString(locale, { month: 'short', year: 'numeric' });
   } catch {
     return '-';
   }
@@ -70,7 +71,7 @@ function writeAthCache(data: Record<string, AthEntry>) {
 }
 
 export default function DrawdownChart() {
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
   const { store } = useMarket();
   const [ath, setAth] = useState<Record<string, AthEntry> | null>(null);
   /* True once every retry has failed. It only matters while there is nothing to show: a stored or earlier copy keeps the card on screen. */
@@ -207,7 +208,7 @@ export default function DrawdownChart() {
                   )}
                   {athDate && (
                     <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt-dim)', marginLeft: 'auto' }}>
-                      {fmtDate(athDate)}
+                      {fmtDate(athDate, locale)}
                     </span>
                   )}
                 </div>
