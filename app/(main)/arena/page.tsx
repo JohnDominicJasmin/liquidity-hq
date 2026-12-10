@@ -58,7 +58,7 @@ import { strategyReasonText } from '@/lib/strategies/reason';
 import { publishArenaChatState } from '@/lib/arenaChatState';
 import { AUTO_SET_ID, CUSTOM_SET_ID } from '@/lib/strategyRegistry';
 import { describeSelection, overlayStates, selectableIds, selectionForPlan } from '@/lib/strategyRegistry';
-import { coinLockedForUnpaid, gateSignal, signalPlanFor } from '@/lib/signalCoinGate';
+import { coinLockedForUnpaid, gateSignal, signalPlanFor, FREE_SIGNAL_COINS } from '@/lib/signalCoinGate';
 import CoinMarketSnapshot from '@/components/CoinMarketSnapshot';
 import CoinIcon from '@/components/CoinIcon';
 import { useLabels } from '@/lib/labels';
@@ -2230,7 +2230,7 @@ function ArenaContent() {
   };
 
   /* CHART LAYERS GATING (owner, 2026-11-17): S/R and Liq clusters are free only on BTC, ETH and SOL; on every other coin they are Pro. The EMA ribbon and RSI chips stay free. Locked = a confirmed Free (or signed-out) visitor on another coin; while the plan is still being read nothing is locked, so a Pro account never sees a lock flash. A locked layer is not drawn, whatever was saved, and tapping its chip (or the chart's toolbar button) opens the upgrade prompt. */
-  const layersLocked = planKnownFree && !['btc', 'eth', 'sol'].includes(selectedCoin);
+  const layersLocked = planKnownFree && !(FREE_SIGNAL_COINS as readonly string[]).includes(selectedCoin);
   const showSRDrawn = showSR && !layersLocked;
   const showLiqDrawn = showLiq && !layersLocked;
   const openLayersGate = () => setUpgradeGate(t('ARENA_LAYERS_GATE_FEATURE_LABEL'));
