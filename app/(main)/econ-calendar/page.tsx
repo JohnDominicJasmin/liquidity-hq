@@ -35,7 +35,7 @@ type TFn = (key: LabelKey, vars?: Record<string, string | number>) => string;
 /* The time is shown in the viewer's own zone and now says which (PM audit A11); hour12:false could print midnight as "24:30" in some engines, so the
    24-hour cycle is requested explicitly. */
 function fmtTime(iso: string, loc: string | undefined): string {
-  return new Date(iso).toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) + ' ' + localZoneAbbr();
+  return new Date(iso).toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) + ' ' + localZoneAbbr(new Date(iso));
 }
 
 /* The string app/api/econ-calendar/route.ts sends as `source` (and a saved last-good copy may hold): shown through a label so ko / zh / ru read it in their language; agency names stay as they are. */
