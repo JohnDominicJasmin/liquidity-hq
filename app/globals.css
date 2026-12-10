@@ -6584,7 +6584,10 @@ body.nav-drawer-open .mobile-tab-bar { display: none !important; }
      everywhere else, so it costs nothing on Android or in a desktop viewport. */
   /* PAGE 1 REVIEW: the floating stack (Ask AI at bottom 76 + 64, the setup card beside it) reaches 140px up from the bottom, so the reserve is the tab bar AND that stack: the last control of a page
      (Delete my account, Download my data, a Subscription heading) is never under either. */
-  .app-content { padding-bottom: calc(136px + env(safe-area-inset-bottom, 0px)); }
+  /* QA on the Journal (390, loading state): a short page is 100vh tall, so the footer sat where the Ask AI circle floats and could not be scrolled out from under it. 156 px is the stack (140) and a 16 px gap; the extra minimum height
+     gives a short page that much scroll room, so its last line can always be lifted clear of the circle and the Setup row. */
+  .app-content { padding-bottom: calc(156px + env(safe-area-inset-bottom, 0px)); }
+  .app-content:has(.journal-term-wrap, .alerts-term-wrap) { min-height: calc(100vh + 156px); }
   [data-theme="light"] .mobile-tab-bar { background: #ffffff; border-top-color: rgba(0,0,0,0.10); }
   /* On phones the bottom bar owns navigation; the top hamburger would just be
      a redundant second opener for the same drawer, so hide it here. Tablet
