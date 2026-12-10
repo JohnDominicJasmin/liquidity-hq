@@ -2520,7 +2520,7 @@ function ArenaContent() {
                 color: h.color, background: withAlpha(h.color, '22'),
                 border: `0.5px solid ${withAlpha(h.color, '55')}`,
               }}>
-                {h.grade}
+                {h.partial ? '-' : h.grade}
               </span>
             );
           })()}

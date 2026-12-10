@@ -12,7 +12,7 @@ import type { LabelKey } from '@/lib/labelKeys';
    no-data branch testable at all rather than only reasoned about. */
 export type HealthLabelKey =
   | 'COIN_HEALTH_GRADE_A' | 'COIN_HEALTH_GRADE_B' | 'COIN_HEALTH_GRADE_C'
-  | 'COIN_HEALTH_GRADE_D' | 'COIN_HEALTH_GRADE_F' | 'COIN_HEALTH_NO_DATA' | 'COIN_HEALTH_MIXED';
+  | 'COIN_HEALTH_GRADE_D' | 'COIN_HEALTH_GRADE_F' | 'COIN_HEALTH_NO_DATA' | 'COIN_HEALTH_MIXED' | 'COIN_HEALTH_PARTIAL';
 
 /** `hasData: false` is the not-measured case, which is grade F for a different
  *  reason than a measured F. See the type's note above. */
