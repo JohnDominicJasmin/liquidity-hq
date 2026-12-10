@@ -2,7 +2,7 @@
  *   A1 the Arena read's catch: PLAN_UNKNOWN / UNAVAILABLE -> plan sentence, MARKET_UNAVAILABLE, COIN_REQUIRED each get their own label, with Try again (readCanRetry) and never the server's line; a dropped connection has its sentence
  *   A2 lib/grok: those four codes are thrown as codes (the server English is dropped), a TypeError becomes READ_DROPPED after the timeout check, a timeout stays READ_TIMEOUT
  *   A3 labels: every new key in en and rest defaults and registered, AI_ERR_UNAVAILABLE ends "in a few minutes."
- *   A4 FINDING: every label the PR adds has a reader. BRIEFING_EMPTY, BRIEFING_TOO_SLOW, BRIEFING_LIMIT and ARENA_READ_LIMIT are defined, registered and translated, but nothing in app/, components/ or lib/ calls them: the Briefing still falls to BRIEFING_UNKNOWN_ERROR / BRIEFING_RATE_LIMIT_MSG
+ *   A4 every label the PR adds has a reader (a first run found four that had none; Dev wired three and dropped ARENA_READ_LIMIT)
  *   A5 the held migrations 20261210b, c, k: keys x five locales in PROD and DEV, the English rows equal the defaults, placeholders survive in every language
  * WHAT THIS CANNOT PROVE: the screens (Arena with the market feed refused, Briefing at its limit or with a forced 502/504) in a browser. */
 import test from 'node:test';
@@ -14,7 +14,7 @@ const read = (p: string) => readFileSync(new URL(p, root), 'utf8').replace(/\r\n
 const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
 const EN = JSON.parse(read('lib/labelDefaults.en.json')) as Record<string, string>;
 const REST = JSON.parse(read('lib/labelDefaults.rest.json')) as Record<string, string>;
-const NEW_KEYS = ['ARENA_READ_LIMIT', 'ARENA_READ_DROPPED', 'ARENA_READ_PLAN_UNKNOWN', 'ARENA_READ_MARKET_UNAVAILABLE', 'ARENA_READ_COIN_REQUIRED', 'BRIEFING_EMPTY', 'BRIEFING_TOO_SLOW', 'BRIEFING_LIMIT'];
+const NEW_KEYS = ['ARENA_READ_DROPPED', 'ARENA_READ_PLAN_UNKNOWN', 'ARENA_READ_MARKET_UNAVAILABLE', 'ARENA_READ_COIN_REQUIRED', 'BRIEFING_EMPTY', 'BRIEFING_TOO_SLOW', 'BRIEFING_LIMIT'];
 
 test('A1. the Arena read words each refusal itself, with Try again, and a dropped connection has its own sentence', () => {
   const src = strip(read('app/(main)/arena/page.tsx'));
@@ -41,10 +41,10 @@ test('A3. the labels exist in both defaults files and are registered; the unavai
   const reg = strip(read('lib/labelKeys.ts'));
   for (const k of NEW_KEYS) { assert.ok(EN[k], `${k} missing from the en defaults`); assert.equal(REST[k], EN[k], `${k} differs between en and rest defaults`); assert.ok(reg.includes(`'${k}'`), `${k} is not registered`); }
   assert.match(EN.AI_ERR_UNAVAILABLE, /Try again in a few minutes\.$/); assert.equal(REST.AI_ERR_UNAVAILABLE, EN.AI_ERR_UNAVAILABLE); assert.ok(!/later/.test(EN.AI_ERR_UNAVAILABLE));
-  assert.ok(/\{time\}/.test(EN.ARENA_READ_LIMIT) && /\{resetTime\}/.test(EN.BRIEFING_LIMIT), 'the reset time placeholders are gone');
+  assert.ok(/\{resetTime\}/.test(EN.BRIEFING_LIMIT), 'the reset time placeholder is gone'); assert.equal(EN.ARENA_READ_LIMIT, undefined, 'ARENA_READ_LIMIT came back (it had no reader; the Arena says the limit through aiErrorText)');
 });
 
-test('A4. FINDING: every label this PR adds is read somewhere', () => {
+test('A4. every label this PR adds is read somewhere', () => {
   const files: string[] = []; const walk = (rel: string) => { for (const e of readdirSync(new URL(rel, root), { withFileTypes: true })) { if (e.name === 'node_modules' || e.name.startsWith('.')) continue; const p = rel + e.name; if (e.isDirectory()) walk(p + '/'); else if (/\.(ts|tsx)$/.test(e.name) && !/labelKeys\.ts$/.test(e.name)) files.push(p); } };
   for (const d of ['app/', 'components/', 'lib/']) walk(d);
   const body = files.map((f) => strip(read(f))).join('\n');
@@ -53,7 +53,7 @@ test('A4. FINDING: every label this PR adds is read somewhere', () => {
 });
 
 test('A5. the held migrations: keys x five locales in PROD and DEV, English equals the defaults, placeholders survive', () => {
-  const want: Array<[string, string[]]> = [['20261210b_labels_arena_read_limit.sql', ['ARENA_READ_LIMIT']], ['20261210c_labels_arena_read_dropped.sql', ['ARENA_READ_DROPPED']],
+  const want: Array<[string, string[]]> = [['20261210c_labels_arena_read_dropped.sql', ['ARENA_READ_DROPPED']],
     ['20261210k_labels_server_refusals.sql', ['AI_ERR_UNAVAILABLE', 'ARENA_READ_COIN_REQUIRED', 'ARENA_READ_MARKET_UNAVAILABLE', 'ARENA_READ_PLAN_UNKNOWN', 'BRIEFING_EMPTY', 'BRIEFING_LIMIT', 'BRIEFING_TOO_SLOW']]];
   const place = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join(',');
   for (const [f, keys] of want) {
@@ -68,4 +68,15 @@ test('A5. the held migrations: keys x five locales in PROD and DEV, English equa
     }
     for (const [k, loc] of prod) for (const [l, v] of loc) assert.equal(dev.get(k)?.get(l), v, `${f} ${k}/${l} differs between PROD and DEV`);
   }
+});
+
+test('A6. the Briefing words its own failures: the daily limit with the reset time, 504 and the 50 s timeout as too slow, a code-less 502 as empty; the server English is never shown', () => {
+  const src = strip(read('components/BriefingTerminal.tsx')); const i = src.indexOf("data.code === 'RATE_LIMIT'"); assert.ok(i > 0, 'CONTROL: the briefing error mapping is not there');
+  const blk = src.slice(i, i + 700);
+  assert.ok(/data\.code === 'RATE_LIMIT'\s*\? t\('BRIEFING_LIMIT', \{ resetTime: nextResetLocalTime\(\) \}\)/.test(blk), 'the daily limit does not use BRIEFING_LIMIT with the reset time');
+  assert.ok(/res\.status === 504\s*\? t\('BRIEFING_TOO_SLOW'\)/.test(blk), '504 is not "too slow"');
+  assert.ok(/res\.status === 502 && !data\.code\s*\? t\('BRIEFING_EMPTY'\)/.test(blk), 'a code-less 502 is not "empty"');
+  assert.ok(/apiErrorText\(t, res\.status, data\.code, data\.error, 'BRIEFING_UNKNOWN_ERROR'\)/.test(blk), 'any other failure no longer goes through the shared mapper with the unknown fallback');
+  assert.ok(/e instanceof Error && e\.name === 'TimeoutError' \? 'BRIEFING_TOO_SLOW' : 'BRIEFING_UNKNOWN_ERROR'/.test(src), 'the browser timeout is not "too slow", or a network failure is not the unknown line');
+  assert.ok(!/setBriefErr\(data\.error/.test(src) && !/setBriefErr\(e\.message/.test(src), 'the server or exception text reaches the screen');
 });
