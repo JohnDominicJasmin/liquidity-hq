@@ -625,6 +625,8 @@
   "LOGIN_RESEND_CONFIRM_BUTTON": "Resend confirmation email",
   "LOGIN_RESEND_CONFIRM_SENT": "Confirmation email sent. Check your inbox.",
   "LOGIN_RESEND_CONFIRM_FAILED": "Could not send it. Try again in a minute.",
+  "LOGIN_RESEND_LINK_BUTTON": "Send again",
+  "LOGIN_RESEND_LINK_SENT": "Link sent again. Check your inbox.",
   "UPGRADE_PRO_FEATURE_TOOL_POOL": "{tools} AI tool runs / day, shared across every analysis tool",
   "LOGIN_USE_PASSWORD_LINK": "Use password instead",
   "LOGIN_USE_MAGIC_LINK_LINK": "Use magic link instead",
