@@ -5,6 +5,7 @@ import { useLabels } from '@/lib/labels';
 import { useAuth } from '@/components/AuthProvider';
 import { useNow } from '@/lib/useNow';
 import { readPlanBadgeCache, writePlanBadgeCache } from '@/lib/planBadgeCache';
+import { trialDaysLeft } from '@/lib/trialDays';
 
 /* Persistent plan indicator, left of the avatar (#1089, owner-approved
  * design: https://claude.ai/code/artifact/646d7358-3951-4a5f-8e8b-6b9027eb033e).
@@ -99,13 +100,13 @@ export default function PlanBadge() {
 
   if (displayIsTrial) {
     const daysLeft = displayTrialEndsAt != null
-      ? Math.max(0, Math.ceil((displayTrialEndsAt - now) / 86_400_000))
+      ? trialDaysLeft(displayTrialEndsAt - now)
       : null;
     return (
       /* A link to /upgrade (owner, 2026-10-07): the badge was a dead span, so a trial user's one visible plan marker did
          nothing when pressed. */
       <Link href="/upgrade" className="plan-badge plan-badge-trial plan-badge-link" title={t('PLAN_BADGE_TRIAL_TITLE')}>
-        TRIAL
+        {t('PLAN_BADGE_TRIAL_TEXT')}
         {/* #1222: the day count is its own span so the narrow nav bands
             (768-917px, 918-944px) can hide it without touching the badge
             everywhere else it renders (settings, upgrade). "TRIAL · 14D"
@@ -125,11 +126,11 @@ export default function PlanBadge() {
 
   if (displayRole === 'pro') {
     return (
-      <span className="plan-badge plan-badge-pro" title="Pro">
+      <span className="plan-badge plan-badge-pro" title={t('PLAN_BADGE_PRO_TITLE')}>
         <svg className="plan-badge-pro-star" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
           <path d="M10,1 12.06,7.17 18.56,7.22 13.33,11.08 15.29,17.28 10,13.5 4.71,17.28 6.67,11.08 1.44,7.22 7.94,7.17 Z" />
         </svg>
-        PRO
+        {t('PLAN_BADGE_PRO_TEXT')}
       </span>
     );
   }
@@ -140,7 +141,7 @@ export default function PlanBadge() {
      ::after, not by padding, so the badge keeps its size. */
   return (
     <Link href="/upgrade" className="plan-badge plan-badge-free plan-badge-link" title={t('TNAV_UPGRADE_LABEL')}>
-      FREE<span className="plan-badge-upgrade">{`, ${t('TNAV_UPGRADE_LABEL')}`}</span>
+      {t('PLAN_BADGE_FREE_TEXT')}<span className="plan-badge-upgrade">{`, ${t('TNAV_UPGRADE_LABEL')}`}</span>
     </Link>
   );
 }

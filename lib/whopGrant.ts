@@ -1,8 +1,9 @@
+import { logId } from '@/lib/logId';
 import crypto from 'crypto';
 import type { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
 import { decideWhopEvent, decideWhopMembership, extendedPeriodEnd, readWhopMembership, readWhopPayment, whopCompanyMatches } from '@/lib/whopEntitlement';
-import { payerOwnsAccount } from '@/lib/lemonsqueezy';
+import { payerOwnsAccount } from '@/lib/payerOwnsAccount';
 import { paymentFailureOpen } from '@/lib/paymentFailed';
 import { setWhopCancelAtPeriodEnd } from '@/lib/whopCancel';
 import { apiError } from '@/lib/apiError';
@@ -77,7 +78,7 @@ export function membershipHash(membershipId: string): string {
   return crypto.createHash('sha256').update(`whop-membership:${membershipId}`).digest('hex');
 }
 
-export interface MembershipLinkBody { account_id: string; plan?: string | null; cancel_at_period_end?: boolean; canceled_at?: string | null; payment_failed_at?: string | null }
+export interface MembershipLinkBody { account_id: string; plan?: string | null; cancel_at_period_end?: boolean; canceled_at?: string | null; payment_failed_at?: string | null; /** when the recorded cancel state was true: the event's own time (hunt P1) */ state_at?: string | null }
 
 /** Links a membership to the account it granted Pro to. Best effort: a failure here costs the cancel STATE, never the grant, so it is
  *  swallowed by the caller. A second payment on the same membership (a renewal) is a harmless duplicate key. */
@@ -132,10 +133,18 @@ export async function applyWhopMembershipEvent(
 
   const current = link.body as MembershipLinkBody;
   const cancelled = decision.kind === 'cancelled';
+  /* THE EVENT'S OWN TIME DECIDES, NOT THE ORDER OF DELIVERY (hunt P1). Whop retries a failed delivery for about 71 hours, so an older membership.updated can arrive after a newer one
+     (cancel, then resume, then the retry of the cancel): the last delivery used to win and a customer who had resumed showed as cancelled. An event older than the one the recorded
+     state came from is ignored. An event with no time of its own is applied as before, and does not move the recorded time. */
+  const eventAt = state?.eventAt ?? null;
+  if (eventAt && current.state_at && Date.parse(eventAt) < Date.parse(current.state_at)) {
+    return { kind: 'ignored', reason: 'older_than_recorded_state' };
+  }
   const next: MembershipLinkBody = {
     ...current,
     cancel_at_period_end: cancelled,
     canceled_at: cancelled ? (decision.canceledAt ?? now.toISOString()) : null,
+    state_at: eventAt ?? current.state_at ?? null,
   };
   const { error: writeErr } = await sb.from(T.whop_webhook_events).update({ body: next }).eq('payload_hash', key);
   if (writeErr) return { kind: 'error', what: 'membership cancel-state write', err: writeErr };
@@ -233,23 +242,25 @@ export async function membershipsForAccount(sb: Admin, accountId: string): Promi
  *  now and the stored end). A subscription Whop says is over is fine; one that cannot be stopped is REPORTED, because the customer would be billed twice. */
 export async function stopSupersededMemberships(sb: Admin, accountId: string, env: Record<string, string | undefined> = process.env): Promise<void> {
   const all = await membershipsForAccount(sb, accountId);
-  if (!all) { apiError('whop/grant', new Error(`YEARLY GRANTED BUT THE MEMBERSHIP LIST COULD NOT BE READ for account ${accountId}: the old plan may still renew`)); return; }
+  if (!all) { apiError('whop/grant', new Error(`YEARLY GRANTED BUT THE MEMBERSHIP LIST COULD NOT BE READ for account ${logId(accountId)}: the old plan may still renew`)); return; }
   // The newest link is the yearly payment's own membership; only the older, still-renewing monthly or two-weekly ones are stopped.
   const old = all.slice(1).filter((m) => !m.cancelAtPeriodEnd && (m.plan === 'monthly' || m.plan === 'fortnightly'));
   for (const m of old) {
     const r = await setWhopCancelAtPeriodEnd(m.membershipId, true, env);
     if (r.ok) { await recordCancelState(sb, m.membershipId, true); continue; }
     if (r.ended) continue;
-    apiError('whop/grant', new Error(`YEARLY GRANTED BUT THE OLD PLAN WAS NOT STOPPED for account ${accountId}, membership ${m.membershipId} (status ${r.status ?? 'none'}): it may bill again, cancel it by hand`));
+    apiError('whop/grant', new Error(`YEARLY GRANTED BUT THE OLD PLAN WAS NOT STOPPED for account ${logId(accountId)}, membership ${m.membershipId} (status ${r.status ?? 'none'}): it may bill again, cancel it by hand`));
   }
 }
 
 /** Writes the cancel state onto a membership's link row after Whop has accepted the change; its own notice writes the same fields. */
-export async function recordCancelState(sb: Admin, membershipId: string, cancel: boolean, now: Date = new Date()): Promise<boolean> {
+export async function recordCancelState(sb: Admin, membershipId: string, cancel: boolean, now: Date = new Date(), stateAt: Date = now): Promise<boolean> {
   const key = membershipHash(membershipId);
   const { data, error } = await sb.from(T.whop_webhook_events).select('body').eq('payload_hash', key).maybeSingle();
   if (error || !data || typeof data.body !== 'object' || data.body === null) return false;
-  const next: MembershipLinkBody = { ...(data.body as MembershipLinkBody), cancel_at_period_end: cancel, canceled_at: cancel ? now.toISOString() : null };
+  /* `state_at` is when the customer's request STARTED (before Whop was called): a late webhook older than it is ignored (applyWhopMembershipEvent), while Whop's own echo of this change, which
+     happens after the request began, is applied and says the same thing. Hunt P1. */
+  const next = { ...(data.body as MembershipLinkBody), cancel_at_period_end: cancel, canceled_at: cancel ? now.toISOString() : null, state_at: stateAt.toISOString() };
   const { error: writeErr } = await sb.from(T.whop_webhook_events).update({ body: next }).eq('payload_hash', key);
   return !writeErr;
 }

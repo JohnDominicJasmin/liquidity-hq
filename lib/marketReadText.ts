@@ -40,6 +40,7 @@ const KEYS: Record<string, LabelKey> = {
   'High greed': 'MARKET_READ_TXT_FNG_HIGH_GREED',
   'Extreme greed': 'MARKET_READ_TXT_FNG_EXTREME_GREED',
   'Reading…': 'MARKET_READ_TXT_READING',
+  'Not available': 'MARKET_READ_TXT_NOT_AVAILABLE',
   'Leaning bull': 'MARKET_READ_TXT_LEANING_BULL',
   'Leaning bear': 'MARKET_READ_TXT_LEANING_BEAR',
   'Shorts overcrowded': 'MARKET_READ_TXT_SHORTS_OVERCROWDED',
@@ -48,9 +49,9 @@ const KEYS: Record<string, LabelKey> = {
   'All 3 crowd signals show heavy short positioning.': 'MARKET_READ_TXT_CROWD_ALL3_BULL',
   '2 of 3 crowd signals show heavy short positioning.': 'MARKET_READ_TXT_CROWD_LEAN_SHORT',
   'God Tier': 'SESSION_NAME_GOD',
-  'Prime': 'SESSION_NAME_PRIME',
+  'Prime': 'SESSION_NAME_PRIME2',
   'Mon Evening': 'SESSION_NAME_MON_EVE',
-  'NY Session': 'SESSION_NAME_NY',
+  'NY Session': 'SESSION_NAME_NY2',
   'London Open': 'SESSION_NAME_LONDON',
   'Pre-NY': 'SESSION_NAME_PRE_NY',
   'Asia Session': 'SESSION_NAME_ASIA',
@@ -64,6 +65,11 @@ type T = (key: LabelKey, vars?: Record<string, string | number>) => string;
 export function trText(t: T, s: string): string {
   const key = KEYS[s];
   if (key) return t(key);
+  // "Wednesday (UTC)": the weekday translated, the zone name as it is (UTC is the same in every language).
+  const utcDay = s.match(/^(.+) \(UTC\)$/);
+  if (utcDay && KEYS[utcDay[1]]) return `${t(KEYS[utcDay[1]])} (UTC)`;
+  const pts = s.match(/^(\d+) of 15 points$/);
+  if (pts) return t('MARKET_READ_TXT_DAY_POINTS', { n: pts[1] });
   const w = s.match(/^Waiting for (.+) data before giving a read\.$/);
   if (w) {
     const items = w[1].split(' and ').map(x => (x === 'Fear & Greed' ? t('BRIEFING_FNG_LABEL') : x === 'funding' ? t('SETUP_SCANNER_STAT_FUNDING') : x));

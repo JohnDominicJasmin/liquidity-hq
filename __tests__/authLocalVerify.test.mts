@@ -263,9 +263,9 @@ test('P1. who asks Auth: telegram/status and admin-auth on auth.getUser(); the w
   assert.deepEqual(getUserCallers, ['app/api/telegram/status/route.ts']);
   assert.ok(count('lib/admin-auth.ts', /\.auth\.getUser\(/g) > 0, 'lib/admin-auth.ts no longer asks Auth');
   // #1657: welcome-email and the claim check the token locally and ask Auth only when they have work (an unsent email, a waiting claim)
-  /* #2959, #2967 and the email preferences: an account deletion, a cancel and an email switch ask Auth, like the other write handlers. */
-  assert.deepEqual(fetchAuthCallers, ['app/api/account/delete/route.ts', 'app/api/alert-prefs/route.ts', 'app/api/auth/welcome-email/route.ts', 'app/api/email/preferences/route.ts', 'app/api/push/subscribe/route.ts',
-    'app/api/push/test/route.ts', 'app/api/subscription/cancel/route.ts', 'app/api/telegram/link-code/route.ts', 'app/api/whop/claim/route.ts']);
+  /* #2959, #2967, #2976, #3175 and the email preferences: an account deletion, a password change, a cancel and an email switch ask Auth, like the other write handlers. */
+  assert.deepEqual(fetchAuthCallers, ['app/api/account/delete/route.ts', 'app/api/account/export/route.ts', 'app/api/account/password/route.ts', 'app/api/alert-prefs/route.ts', 'app/api/auth/welcome-email/route.ts', 'app/api/email/preferences/route.ts',
+    'app/api/push/subscribe/route.ts', 'app/api/push/test/route.ts', 'app/api/subscription/cancel/route.ts', 'app/api/telegram/link-code/route.ts', 'app/api/whop/claim/route.ts']);
   assert.equal(count('app/api/telegram/link-code/route.ts', /\bfetchAuthUser\(/g), 2, 'link-code create and unlink should both ask Auth');
 });
 
@@ -274,4 +274,63 @@ test('P2. every route that spends on xAI checks the ban flag (getUserCompatForBi
   assert.ok(xai.length >= 10, `precondition: only ${xai.length} xAI routes found`);
   const unchecked = xai.filter((f) => count(f, /\bgetUserCompatForBilledCall\(/g) === 0);
   assert.deepEqual(unchecked, [], 'a route that spends on xAI does not check the ban flag');
+});
+
+/* ---- #3172 (account hunt S4 / S7): a ban stops every API within 15 s, and the server can tell whether the person signed in just now ---- */
+const minutesAgoS = (m: number) => nowS() - m * 60;
+
+test('B2. #3172 a flagged account is refused by userFromToken at once; the flag is remembered 15 s per account, so a ban or an un-ban bites inside 15 s of the clock', async () => {
+  /* the ban memory is module-wide and earlier tests filled it for this user id: start the clock past its 15 s so this test begins with no memory */
+  const t0 = realNow() + 3_600_000; Date.now = () => t0;
+  const tok = await sign(claims({ exp: Math.floor(t0 / 1000) + 7200, iat: Math.floor(t0 / 1000) }));
+  FLAGGED.add(UID);
+  assert.equal(await userFromToken(tok), null, 'a flagged account with a still-valid token was let through');
+  FLAGGED.clear(); Date.now = () => t0 + 5_000;
+  assert.equal(await userFromToken(tok), null, 'the flag was re-read inside its 15 s memory (the load the local check removed is back)');
+  Date.now = () => t0 + 16_000;
+  assert.equal((await userFromToken(tok))?.id, UID, 'after 15 s an un-banned account must work again');
+  FLAGGED.add(UID); Date.now = () => t0 + 20_000;
+  assert.equal((await userFromToken(tok))?.id, UID, 'a ban set just now is read only after the memory runs out (inside 15 s is allowed)');
+  Date.now = () => t0 + 32_000;
+  assert.equal(await userFromToken(tok), null, 'a ban set 12 s ago must bite once the memory has run out');
+  assert.equal(calls.user, 0, 'the ban check asked Auth');
+});
+
+test('B3. #3172 isBannedUntil: only a timestamp in the future is a ban', async () => {
+  const { isBannedUntil } = await import('../lib/authUser.ts');
+  const now = Date.parse('2026-12-10T12:00:00Z');
+  assert.equal(isBannedUntil('2026-12-10T12:00:01Z', now), true); assert.equal(isBannedUntil('2099-01-01T00:00:00Z', now), true);
+  assert.equal(isBannedUntil('2026-12-10T12:00:00Z', now), false, 'a ban that ends exactly now is over'); assert.equal(isBannedUntil('2026-12-10T11:59:59Z', now), false);
+  for (const v of [null, undefined, '', 'none', 'garbage']) assert.equal(isBannedUntil(v as string | null | undefined, now), false, `${String(v)} read as a ban`);
+});
+
+test('B4. #3172 fetchAuthUser: Auth reporting a ban that has not ended is no user; an ended or absent ban is a user', async () => {
+  const { fetchAuthUser } = await import('../lib/authUser.ts');
+  const tok = await sign(claims());
+  AUTH_KNOWS.set(tok, { id: UID, email: EMAIL, banned_until: new Date(realNow() + 3600_000).toISOString() } as never);
+  assert.equal(await fetchAuthUser(tok), null, 'an account banned until later today was served');
+  AUTH_KNOWS.set(tok, { id: UID, email: EMAIL, banned_until: new Date(realNow() - 3600_000).toISOString() } as never);
+  assert.equal((await fetchAuthUser(tok))?.id, UID, 'a ban that ended an hour ago still refused the account');
+  AUTH_KNOWS.set(tok, { id: UID, email: EMAIL } as never);
+  assert.equal((await fetchAuthUser(tok))?.id, UID, 'control: no ban field at all');
+});
+
+test('B5. #3172 signedInRecently: the token\'s own newest sign-in time decides (10 min); with none, Auth\'s last sign-in decides', async () => {
+  const { signedInRecently, authTimeMs, RECENT_SIGN_IN_MS } = await import('../lib/recentSignIn.ts');
+  assert.equal(RECENT_SIGN_IN_MS, 600_000);
+  const at = (m: number) => sign(claims({ amr: [{ method: 'password', timestamp: minutesAgoS(m) }] }));
+  assert.equal(await signedInRecently(await at(9)), true, '9 minutes ago must be recent'); assert.equal(await signedInRecently(await at(11)), false, '11 minutes ago must not be');
+  const both = await sign(claims({ amr: [{ method: 'otp', timestamp: minutesAgoS(2) }, { method: 'password', timestamp: minutesAgoS(60) }] }));
+  assert.equal(await signedInRecently(both), true, 'the NEWEST entry decides'); assert.equal(authTimeMs(both), (minutesAgoS(2)) * 1000);
+  assert.equal(authTimeMs(await sign(claims())), null, 'a token with no amr has no sign-in time');
+  assert.equal(authTimeMs('not-a-token'), null);
+  assert.equal(await signedInRecently(await at(9), 5 * 60_000), false, 'a shorter window is honoured');
+  assert.equal(calls.user, 0, 'a token that carries its sign-in time must not ask Auth');
+  const bare = await sign(claims());
+  AUTH_KNOWS.set(bare, { id: UID, email: EMAIL, last_sign_in_at: new Date(realNow() - 4 * 60_000).toISOString() } as never);
+  assert.equal(await signedInRecently(bare), true, 'no amr: Auth\'s last sign-in 4 minutes ago is recent'); assert.equal(calls.user, 1);
+  AUTH_KNOWS.set(bare, { id: UID, email: EMAIL, last_sign_in_at: new Date(realNow() - 30 * 60_000).toISOString() } as never);
+  assert.equal(await signedInRecently(bare), false, 'no amr: 30 minutes ago is not recent');
+  AUTH_KNOWS.set(bare, { id: UID, email: EMAIL } as never);
+  assert.equal(await signedInRecently(bare), false, 'no amr and no last sign-in: not recent (never assume the person is present)');
 });

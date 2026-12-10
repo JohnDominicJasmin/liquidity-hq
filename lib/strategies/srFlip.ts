@@ -37,7 +37,14 @@ export function detectSrFlip(candles: readonly OHLCV[], _ctx: StrategyContext): 
     for (const lv of computeSRLevels(candles.slice(0, i).map(x => ({ high: x.high, low: x.low, close: x.close })), p)) if (lv.touches >= MIN_TOUCHES && ((c > lv.price && p <= lv.price) || (c < lv.price && p >= lv.price))) atBreak.push(lv.price);
   }
   // The TARGET stays on the chart's levels as they stand at the retest (the lines the trader sees), so the retest itself does not create or move them.
-  return flipFromLevels(candles, watchedLevels(atBreak, candles[k].close), srPrices(candles.slice(0, n - 1), candles[n - 2].close));
+  const watched = watchedLevels(atBreak, candles[k].close);
+  const r = flipFromLevels(candles, watched, srPrices(candles.slice(0, n - 1), candles[n - 2].close));
+  /* WHILE IT WAITS it still shows the levels it is watching (owner, 2026-12-10: a strategy draws everything it reads), from the start of the window it looks back over. */
+  if (r.verdict === 'wait' && !r.overlay && watched.length) {
+    const fromTs = candles[Math.max(0, k - LOOKBACK)].time;
+    return { ...r, overlay: { levels: watched.map(price => ({ price, role: 'watch' as const, fromTs, labelKey: 'STRAT_OV_SR_LEVEL' as const })), zones: [], lines: [], marker: null } };
+  }
+  return r;
 }
 
 /** Levels within MERGE_PCT of each other are ONE level (the chart's centres drift a little from candle to candle, so the same level appears as many near-identical prices), and at most MAX_LEVELS are kept: the nearest to `price`. */
