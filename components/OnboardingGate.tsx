@@ -41,7 +41,10 @@ export default function OnboardingGate({ children }: { children: React.ReactNode
     // that race and silently never show the tour. Context state is visible
     // to Dashboard the instant it first renders, regardless of navigation
     // timing.
-    return <OnboardingFlow onStartTour={() => { requestTour(); router.push('/dashboard'); }} />;
+    /* A VISITOR WHO CAME FOR A COIN STAYS ON IT (first-hour bug hunt, PM 2026-12-11): the sign-in wall sends them back to /arena?coin=..&tf=.., and finishing the setup used to throw that away for the dashboard.
+       The tour is still asked for and starts the next time the dashboard opens; a visitor with no destination of their own goes to the dashboard as before. */
+    const cameForACoin = typeof window !== 'undefined' && /[?&](coin|tf)=/.test(window.location.search);
+    return <OnboardingFlow onStartTour={() => { requestTour(); if (!cameForACoin) router.push('/dashboard'); }} />;
   }
 
   return <>{children}</>;
