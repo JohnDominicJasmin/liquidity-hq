@@ -67,18 +67,15 @@ export async function POST(req: Request) {
   /* PROBLEM REPORTS ARE KEPT 90 DAYS (path 140, PM 2026-12-12): a signed-out sender's reply address is in the row. The same cutoff as the alert history. A table that is not there yet (the
      migration is held) is not a failure of the job: it is logged and skipped. */
   let reportsFailed = false;
-  const nothingDeleted = !['', '0'].includes((process.env.UNCONFIRMED_PURGE_DRY_RUN ?? '').trim());   // the same switch as the accounts purge
-  if (nothingDeleted) console.log('[problem-reports-purge] dry-run: nothing deleted');
-  else {
-    try {
-      const { error, count } = await admin.from(T.problem_reports).delete({ count: 'exact' }).lt('created_at', cutoff);
-      if (error && (error.code === '42P01' || error.code === 'PGRST205')) console.log('[problem-reports-purge] table not present yet: skipped');
-      else if (error) { reportsFailed = true; console.error(`[problem-reports-purge] delete failed: ${error.message}`); }
-      else console.log(`[problem-reports-purge] deleted=${count ?? 0} older_than=${cutoff}`);
-    } catch (e) {
-      reportsFailed = true;
-      console.error(`[problem-reports-purge] threw: ${e instanceof Error ? e.message : String(e)}`);
-    }
+  /* NOT tied to UNCONFIRMED_PURGE_DRY_RUN: that switch is for the account purge only. The 90 days are a promise in the Privacy text, so this runs on every run. */
+  try {
+    const { error, count } = await admin.from(T.problem_reports).delete({ count: 'exact' }).lt('created_at', cutoff);
+    if (error && (error.code === '42P01' || error.code === 'PGRST205')) console.log('[problem-reports-purge] table not present yet: skipped');
+    else if (error) { reportsFailed = true; console.error(`[problem-reports-purge] delete failed: ${error.message}`); }
+    else console.log(`[problem-reports-purge] deleted=${count ?? 0} older_than=${cutoff}`);
+  } catch (e) {
+    reportsFailed = true;
+    console.error(`[problem-reports-purge] threw: ${e instanceof Error ? e.message : String(e)}`);
   }
   let accountsFailed = false;
   try {
