@@ -448,9 +448,12 @@ function ArenaContent() {
   const liqProf = useMemo(() => liqProfile(readTf), [readTf]);
   const liqWin = useLiqWindow(selectedCoin, liqProf.days);
   const selLiqCoin = store.coins[selectedCoin];
+  const liqHistStatus: 'loading' | 'unavailable' | null = liqProf.days > 1 && !liqWin.buckets ? (liqWin.failed ? 'unavailable' : 'loading') : null;
   const liqLevels = useMemo(() => {
     const u = arenaPriceUnit(selectedCoin);
-    const realized = liqWin.buckets ? (u === 1 ? liqWin.buckets : liqWin.buckets.map(b => ({ ...b, price: b.price * u }))) : arenaLiqClusters;
+    /* A LONGER LOOK-BACK THAT HAS NOT ARRIVED DRAWS NO REALIZED LEVELS (data-integrity hunt): the 24 h live clusters used to stand in under the same "Realized" labels on the 2h to 1M charts, which ask for 3 to 7 days, and the
+       lines jumped when the real read landed. The chart's Liq button says "loading" or "n/a" instead (liqHistStatus below). The 1m to 1h charts ask for 24 h and keep the live clusters. */
+    const realized = liqWin.buckets ? (u === 1 ? liqWin.buckets : liqWin.buckets.map(b => ({ ...b, price: b.price * u }))) : (liqProf.days > 1 ? [] : arenaLiqClusters);
     const market = selLiqCoin?.price && selLiqCoin?.oi
       ? { price: selLiqCoin.price * u, oi: selLiqCoin.oi, longRatio: selLiqCoin.longRatio ?? null, shortRatio: selLiqCoin.shortRatio ?? null }
       : null;
@@ -3289,7 +3292,7 @@ function ArenaContent() {
         <div role="status" aria-live="polite" data-testid="arena-plan-checking" style={{ margin: '0 0 8px', fontSize: 'var(--fs-caption)', color: 'var(--txt2)' }}>{t('ARENA_PLAN_CHECKING')}</div>
       )}
       {/* ── CHART - KLineChart with auto Entry/SL/TP overlays ── */}
-      <KLineProChart onLiveBars={onLiveBars} coin={selectedCoin} tf={readTf} onTfChange={handleTfChange} result={result} emaSignal={emaSignal} chartAlerts={chartAlerts} onAlertMove={handleAlertMove} gexLevels={selectedCoin === 'btc' ? { flip: store.btcGexFlip, maxPain: store.btcMaxPain } : null} liqClusters={chartLiqClusters} liqLevels={liqLevels} liqHistOnly={liqHistOnly} liqHistPartial={liqHistPartial || liqWin.partial} onStructure={setChartStructure} indicators={strategySelection} indicatorParams={strategyParams} strategyOverlay={arenaStrategy ? strategyState.result?.overlay ?? null : null} strategyNoSetup={!!arenaStrategy && strategyState.result?.verdict === 'wait' && !(strategyState.result.overlay && (strategyState.result.overlay.levels.length || strategyState.result.overlay.zones.length || strategyState.result.overlay.lines.length))} showSR={showSRDrawn} onShowSRChange={v => (layersLocked ? openLayersGate() : setShowSR(v))} showLiq={showLiqDrawn} onShowLiqChange={v => (layersLocked ? openLayersGate() : setShowLiq(v))} showEma={showEma} showRsi={showRsi || pickedStrategyId === 'rsi_divergence'} onUnlock={() => setUpgradeGate(t('ARENA_DRAW_STRUCTURE_GATE_FEATURE_LABEL'))} />
+      <KLineProChart onLiveBars={onLiveBars} coin={selectedCoin} tf={readTf} onTfChange={handleTfChange} result={result} emaSignal={emaSignal} chartAlerts={chartAlerts} onAlertMove={handleAlertMove} gexLevels={selectedCoin === 'btc' ? { flip: store.btcGexFlip, maxPain: store.btcMaxPain } : null} liqClusters={chartLiqClusters} liqLevels={liqLevels} liqHistOnly={liqHistOnly} liqHistPartial={liqHistPartial || liqWin.partial} liqHistStatus={liqHistStatus} liqHistDays={liqProf.days} onStructure={setChartStructure} indicators={strategySelection} indicatorParams={strategyParams} strategyOverlay={arenaStrategy ? strategyState.result?.overlay ?? null : null} strategyNoSetup={!!arenaStrategy && strategyState.result?.verdict === 'wait' && !(strategyState.result.overlay && (strategyState.result.overlay.levels.length || strategyState.result.overlay.zones.length || strategyState.result.overlay.lines.length))} showSR={showSRDrawn} onShowSRChange={v => (layersLocked ? openLayersGate() : setShowSR(v))} showLiq={showLiqDrawn} onShowLiqChange={v => (layersLocked ? openLayersGate() : setShowLiq(v))} showEma={showEma} showRsi={showRsi || pickedStrategyId === 'rsi_divergence'} onUnlock={() => setUpgradeGate(t('ARENA_DRAW_STRUCTURE_GATE_FEATURE_LABEL'))} />
       {/* ── Auth / upgrade notice ── BELOW THE CHART (arena layout shift, #1263). It exists only for a signed-out visitor and appears when auth resolves, about half a
           second after first paint. Above the chart it pushed the whole chart workspace down 54 px (QA's element measurement: CLS 0.041 on a CI build, 0.196 on the real network). Down here it can
           only push what is under the chart. */}
