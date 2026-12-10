@@ -12,6 +12,7 @@ import EmptyState from '@/components/EmptyState';
 import { withAlpha } from '@/lib/color';
 import LoadingState from '@/components/LoadingState';
 import { useLabels } from '@/lib/labels';
+import { apiErrorText } from '@/lib/apiErrorText';
 import type { LabelKey } from '@/lib/labelKeys';
 import { TEXT_LIMITS } from '@/lib/ownRowLimits';
 import AiDisclaimer from '@/components/AiDisclaimer';
@@ -217,7 +218,7 @@ export default function HypothesisTracker() {
         await fetchHypotheses();
       } else {
         const e = await res.json().catch(() => ({})) as { error?: string };
-        setCfError(e.error ?? t('HYPOTHESIS_TRACKER_SAVE_ERROR_FALLBACK'));
+        setCfError(apiErrorText(t, res.status, undefined, e.error, 'HYPOTHESIS_TRACKER_SAVE_ERROR_FALLBACK'));
       }
     } catch {
       setCfError(t('HYPOTHESIS_TRACKER_NETWORK_ERROR'));
