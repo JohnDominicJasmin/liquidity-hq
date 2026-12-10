@@ -29,10 +29,10 @@ const BN_HOSTS = [
   'https://fapi2.binance.com',
 ];
 
-async function getBinance(): Promise<{ rates: Record<string, number>; nextMs: Record<string, number> }> {
+async function getBinance(): Promise<{ rates: Record<string, number>; nextMs: Record<string, number>; hours: Record<string, number> }> {
   /* The intervals first: a Binance rate is not used without knowing its contract's interval (a read that fails with nothing cached gives no Binance rates, never an assumed 8 h). */
   let intervals: Record<string, number>;
-  try { intervals = await getBinanceFundingIntervals(); } catch { return { rates: {}, nextMs: {} }; }
+  try { intervals = await getBinanceFundingIntervals(); } catch { return { rates: {}, nextMs: {}, hours: {} }; }
   for (const host of BN_HOSTS) {
     try {
       const ac  = new AbortController();
@@ -48,18 +48,20 @@ async function getBinance(): Promise<{ rates: Record<string, number>; nextMs: Re
       if (!Array.isArray(data) || data.length === 0) continue;
       const rates: Record<string, number> = {};
       const nextMs: Record<string, number> = {};
+      const hours: Record<string, number> = {};
       for (const item of data) {
         const coin = Object.entries(BINANCE_SYMS).find(([, sym]) => sym === item.symbol)?.[0];
         if (coin) {
           const rate = parseFloat(item.lastFundingRate);
           if (Number.isFinite(rate)) rates[coin] = rate * fundingScaleTo8h(intervals[item.symbol]);   // per 8 hours
           nextMs[coin] = item.nextFundingTime;
+          hours[coin]  = intervals[item.symbol] ?? 8;   // the contract's own interval, for the page's next-rate estimate
         }
       }
-      return { rates, nextMs };
+      return { rates, nextMs, hours };
     } catch { continue; }
   }
-  return { rates: {}, nextMs: {} };
+  return { rates: {}, nextMs: {}, hours: {} };
 }
 
 async function getBybit(): Promise<{ rates: Record<string, number>; nextMs: Record<string, number> }> {
@@ -86,7 +88,7 @@ export async function GET(req: NextRequest) {
     const result = await cachedRefresh('funding', CACHE_TTL, CACHE_MAX_STALE, async () => {
       const [bnResult, bbResult] = await Promise.allSettled([getBinance(), getBybit()]);
 
-      const bn = bnResult.status === 'fulfilled' ? bnResult.value : { rates: {}, nextMs: {} };
+      const bn = bnResult.status === 'fulfilled' ? bnResult.value : { rates: {}, nextMs: {}, hours: {} as Record<string, number> };
       const bb = bbResult.status === 'fulfilled' ? bbResult.value : { rates: {}, nextMs: {} };
 
       // allSettled means neither exchange failing can fail the request - the
@@ -119,6 +121,7 @@ export async function GET(req: NextRequest) {
         binance:       bn.rates[coin] ?? null,
         bybit:         bb.rates[coin] ?? null,
         nextFundingMs: bn.nextMs[coin] ?? bb.nextMs[coin] ?? null,
+        binanceHours:  bn.hours[coin] ?? null,
       }));
 
       return { data, ts: Date.now() };
