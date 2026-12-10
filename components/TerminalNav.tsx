@@ -35,6 +35,7 @@
  * tab bar is repeat(5,1fr) and silent about that gap, and a divergence
  * belongs where the design is silent, never where it is specific. */
 
+import { signInReturnHref } from '@/lib/signInWall';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { useState, useEffect, useRef } from 'react';
@@ -362,7 +363,7 @@ export default function TerminalNav({ onOpenDrawer }: TerminalNavProps) {
               to someone already signed in, for the frame before auth resolves,
               is worse than rendering nothing. */}
           {!authLoading && !user && (
-            <Link href="/login" className="tnav-signin">{t('NAV_SIGN_IN')}</Link>
+            <Link href={signInReturnHref(pathname)} className="tnav-signin">{t('NAV_SIGN_IN')}</Link>
           )}
           {/* The avatar carries no behaviour again (#731).
               It was wired to open the drawer because hiding .app-bar for

@@ -6,3 +6,11 @@ import { safeNextPath } from './safeNext.ts';
 export function signInWallHref(next: string | null | undefined, fallback: string = '/dashboard'): string {
   return `/login?signup=1&next=${encodeURIComponent(safeNextPath(next, fallback))}`;
 }
+
+/** The way to the sign-in page from a page that is not the sign-in wall of a tool: the same page is the way back (/login?next=...), through safeNextPath. The sign-in and account pages themselves, and
+ *  the landing page, have no page worth returning to (the sign-in page would send itself back to itself), so they get the plain /login. */
+export function signInReturnHref(here: string | null | undefined): string {
+  if (!here || here === '/' || /^\/(login|auth|forgot-password|reset-password)(?:[/?#]|$)/.test(here)) return '/login';
+  const safe = safeNextPath(here, '');
+  return safe ? `/login?next=${encodeURIComponent(safe)}` : '/login';
+}
