@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import webpush from 'web-push';
-import { classifyNews } from '@/lib/classify';
+import { classifyNews, isBreaking } from '@/lib/classify';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { detectPatterns } from '@/lib/patterns';
 import { T } from '@/lib/tables';
@@ -1220,6 +1220,9 @@ async function checkNews(
       if (!type || type === 'purple') continue;
       const key = `news_${item.id}`;
       if (onCooldown(key, CD.news)) continue;
+      /* ONE RULE FOR "BREAKING" (path 11, PM 2026-12-12): the same lib/classify.ts isBreaking the News page's Breaking tab uses: a market-moving headline (the ticker's keyword list) that is at most an hour old. A red headline
+         without a market word no longer goes out as a Breaking Alert; it stays on the News page. */
+      if (type === 'red' && !isBreaking('red', String(item.headline), Math.floor(Date.now() / 1000) - item.datetime)) continue;
       const emoji    = type === 'red' ? '🚨' : '📊';
       const label    = type === 'red' ? 'Breaking Alert' : 'Macro Alert';
       const to = type === 'red' ? chatId : macroChatId;
