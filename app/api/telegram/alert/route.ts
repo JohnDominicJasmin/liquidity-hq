@@ -41,6 +41,7 @@ import { appButtonRows } from '@/lib/telegramButtons';
 import { localizeTelegram, localizeKeyboard, tgLocaleOf, tgDateLocale, tgKeep, type TgLocale } from '@/lib/telegramI18n';
 import { tgLabelsForAll } from '@/lib/telegramLabels';
 import { SQUEEZE_SCORE_MAX } from '@/lib/alertThresholdRanges';
+import { isNyActivityHours, sessionStamp } from '@/lib/session';
 import { isDailySummaryOn, summaryHour, summaryDueNow, DEFAULT_DAILY_SUMMARY_HOUR, fetchMovers24h, topMovers, squeezeSetups, buildDailySummaryMessages, type SqueezeRead } from '@/lib/dailySummary';
 
 export const dynamic = 'force-dynamic';
@@ -333,27 +334,14 @@ async function runBatched<T>(tasks: Array<() => Promise<T>>, batchSize = 5): Pro
 
 /* ── Session helpers ──
  *
- * THE +8 IS ARITHMETIC, NOT A LOCATION, and the variable names used to say otherwise.
- *
- * These decide which market session is open - NY, London, Asia - and those boundaries are absolute
- * instants that are the same for every reader on earth. Shifting UTC by 8 is just how the thresholds
- * below were written down; `sessionHour >= 15 && < 21.5` is UTC 07:00-13:30 either way.
- *
- * So the offset stays and the names go. They were named for one fixed zone, which read as the operator's
- * clock and made a correct computation look like a parochial one. **The arithmetic is deliberately
- * untouched**: rewriting the thresholds in UTC means re-deriving five comparisons across a modulo
- * boundary, and a renamed variable cannot move a session edge while a rewritten threshold can. */
+ * ONE DEFINITION OF THE SESSIONS (#1651 time hunt, PM ruling 2026-12-10). This file used to keep its own hours, written as UTC plus 8 (London from 07:00 to 13:30 UTC,
+ * "NY" from 13:30 to 20:00), which agreed with neither the Hours page nor daylight saving: at 11:00 UTC the alert said "London" while the Hours page showed no window.
+ * The tag now comes from lib/session.ts, the same windows the Hours page, the countdown and the journal use, with New York and London on their own clocks. */
 function isHighActivity(): boolean {
-  const sessionHour = (new Date().getUTCHours() + 8) % 24;
-  return sessionHour >= 20 || sessionHour < 4;
+  return isNyActivityHours(new Date());
 }
 function getSession(): string {
-  const d = new Date();
-  const sessionHour = ((d.getUTCHours() + 8) % 24) + d.getUTCMinutes() / 60;
-  if (sessionHour >= 21.5 || sessionHour < 4)    return '🇺🇸 NY';
-  if (sessionHour >= 15   && sessionHour < 21.5) return '🌍 London';
-  if (sessionHour >= 8    && sessionHour < 15)   return '🌏 Asia';
-  return '😴 Off';
+  return sessionStamp(new Date());
 }
 /* ── Per-recipient alert timestamps ──────────────────────────────────────────
    Message bodies are built once and fanned out to many chat IDs, so the time
@@ -2713,7 +2701,7 @@ async function runAlerts(token: string): Promise<NextResponse> {
   if (allChatIds.length === 0 && HELD_USERS.size === 0) // everyone held is not "no recipients": the run goes on and sends nothing
     return NextResponse.json({ error: 'No Telegram recipients configured' }, { status: 503 });
 
-  // Session-based cooldowns - tighter during pre-NY + NY (12:00-20:00 UTC)
+  // Session-based cooldowns - tighter from New York's pre-open to its cash close (08:00-16:00 New York time)
   const nyActive = isHighActivity();
   CD.whale = nyActive ? 5 * 60_000  : 30 * 60_000;
   CD.news  = nyActive ? 5 * 60_000  : 15 * 60_000;
