@@ -1,6 +1,6 @@
 /* QA: PR #3262 (a hung request ends in the error line instead of a spinner). D1 the REAL deadlineSignal aborts after its time on the native path and on the fallback (no AbortSignal.timeout); D2 the six Alerts handlers and the two Dashboard widget reads carry a 15 s deadline,
  * every one of them sits inside a try with a catch of its own, and nothing else on the Alerts page is left without a deadline except the three first-visit default-seeding calls (the known gap, listed below); D3 the deadline is the shared helper (never AbortSignal.timeout directly: it throws on older Safari).
- * KNOWN GAP (reported to Dev, pinned as the exact set so it cannot grow): the three first-visit seeding calls (the "seeded:coins" marker, the coin mutes and the timeframe mutes) have no deadline and are AWAITED in the page's load path, so a hung seed request keeps a first-time visitor's Alerts page loading.
+ * (The three first-visit seeding calls used to have no deadline and were awaited in the page's load path; since #3262's second commit they carry one and every Alerts fetch is covered.)
  * WHAT THIS CANNOT PROVE: the screen after 15 s (a browser cell with the request blocked, as the PR's how-to-test says). */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -34,9 +34,10 @@ test('D2. the six Alerts handlers carry a 15 s deadline and each sits in a try w
     const after = src.slice(c!.at, c!.at + 1500); assert.ok(/\} catch/.test(after), `${name}: no catch of its own after the request`); assert.ok(src.lastIndexOf('try {', c!.at) > src.lastIndexOf('\n  const ', c!.at) - 400 || src.lastIndexOf('try {', c!.at) > c!.at - 600, `${name}: the request is not inside a try`);
   }
   const without = calls.filter((c) => !/deadlineSignal\(/.test(c.call));
-  assert.ok(without.length <= 3, 'a request without a deadline was ADDED (at most the three known seeding calls may lack one; giving them a deadline is welcome): ' + without.map((c) => url(c.call)).join(', '));
-  for (const c of without) assert.ok(/url|alert-prefs/.test(url(c.call)) && /muted: true/.test(c.call) && /seeded|coin:|ema_signal_|marker/.test(c.call) && /\.catch\(\(\) => \{\}\)/.test(src.slice(c.at, c.at + c.call.length + 20)), 'a request without a deadline is not one of the known seeding calls: ' + c.call.slice(0, 80));
-  assert.equal(calls.filter((c) => /deadlineSignal\(15_000\)/.test(c.call)).length >= 8, true, 'fewer than eight 15 s deadlines on the Alerts page');
+  /* RE-ANCHORED (Dev, ff825c539): the three first-visit seeding calls carry the deadline too, so EVERY fetch on the Alerts page now has one. */
+  assert.deepEqual(without.map((c) => url(c.call)), [], 'an Alerts request has no deadline');
+  assert.equal(calls.filter((c) => /deadlineSignal\(15_000\)/.test(c.call)).length >= 11, true, 'fewer than eleven 15 s deadlines on the Alerts page (the six handlers, the three seeding calls and the loads)');
+  for (const c of calls.filter((x) => /muted: true/.test(x.call) && /seeded|coin:|ema_signal_|marker/.test(x.call))) assert.ok(c.call.includes('deadlineSignal(15_000)') && /[.]catch/.test(src.slice(c.at, c.at + c.call.length + 20)), 'a seeding call lost its deadline or its catch: ' + c.call.slice(0, 60));
   assert.ok(src.includes("import { deadlineSignal } from '@/lib/deadlineSignal';"));
 });
 
