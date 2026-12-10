@@ -1012,6 +1012,9 @@ right; the packaging wasted the team's day and made progress hard for the owner 
 
 - **Dev and QA never put a question, an approval or a choice in front of the owner**, in their own
   window, on GitHub, by message, or through a tool permission prompt. Every one goes to PM.
+- **The flow, in the owner's words (2026-12-10):** Dev or QA asks PM. PM forwards the question to the owner
+  with PM's suggestion and the other options. The owner answers PM. PM sends the answer back to whoever
+  asked (and to the other session if it affects them). Nobody else talks to the owner about work.
 - **PM decides what PM can decide** and asks the owner only the rest, in the owner format (Problem /
   Options / I suggest), batched, never while he sleeps.
 - **If an action would raise a permission prompt in front of the owner, do not start it.** Tell PM
