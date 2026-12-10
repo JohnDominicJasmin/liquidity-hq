@@ -320,8 +320,8 @@ export default function MultiTFSqueezeView() {
 
       {/* Footer legend */}
       <div style={{ padding: '6px 14px', borderTop: '0.5px solid rgba(255,255,255,0.05)', display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-        <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--green-2)' }}>{t('MULTI_TF_SQUEEZE_VIEW_LEGEND_SQUEEZE')}</span>
-        <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)' }}>{t('MULTI_TF_SQUEEZE_VIEW_LEGEND_FLUSH')}</span>
+        <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--green-2)' }}>{t('MULTI_TF_SQUEEZE_VIEW_LEGEND_SQUEEZE2')}</span>
+        <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)' }}>{t('MULTI_TF_SQUEEZE_VIEW_LEGEND_FLUSH2')}</span>
         <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt-dim)' }}>{t('MULTI_TF_SQUEEZE_VIEW_LEGEND_FORMULA')}</span>
       </div>
     </div>
