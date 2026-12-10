@@ -20,7 +20,7 @@ register('data:text/javascript,' + encodeURIComponent(`
 
 type Row = Record<string, unknown>;
 const w = {
-  user: null as { id: string; email: string; email_confirmed_at: string | null } | null,
+  user: null as { id: string; email: string; email_confirmed_at: string | null; last_sign_in_at?: string } | null,
   members: { data: [] as Row[] } as unknown, bySubscriber: {} as Record<string, unknown>,
   admin: false,
   sub: null as Row | null,
@@ -66,7 +66,7 @@ const PRO = { role: 'pro', trial_ends_at: null, current_period_end: '2099-01-01T
 const link = (id: string, over: Row = {}) => ({ resource_id: id, body: { account_id: w.user!.id, cancel_at_period_end: false, ...over } });
 beforeEach(() => {
   n += 1; /* a new account per test: the routes rate-limit per account */
-  Object.assign(w, { user: { id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, email: `u${n}@example.test`, email_confirmed_at: '2026-01-01T00:00:00Z' }, members: { data: [] }, bySubscriber: {}, admin: false, sub: { ...PRO }, links: [], whop: 'ok', deleteUserFails: false, calls: [] });
+  Object.assign(w, { user: { id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, email: `u${n}@example.test`, email_confirmed_at: '2026-01-01T00:00:00Z', last_sign_in_at: new Date().toISOString() }, members: { data: [] }, bySubscriber: {}, admin: false, sub: { ...PRO }, links: [], whop: 'ok', deleteUserFails: false, calls: [] });
   w.links = [link('mem_NEW')];
 });
 const call = async (fn: typeof CANCEL, body: unknown, token: string | null = 'tok') => {
@@ -254,4 +254,30 @@ test('D15. a test site with no Whop key: a linked account goes through on its li
     assert.equal((await call(DELETE_ACCOUNT, { confirm: true })).status, 200);
     assert.equal(whopCalls().length, 0);
   } finally { process.env.WHOP_API_KEY = key; }
+});
+
+/* ═══ #3218: the person must be present to delete (signed in within 10 minutes) ═══ */
+const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64').replace(/=+$/, '').replace(/[+]/g, '-').replace(/[/]/g, '_');
+const tokenAuthed = (minutesAgo: number) => `${b64({ alg: 'none' })}.${b64({ amr: [{ method: 'password', timestamp: Math.floor((Date.now() - minutesAgo * 60_000) / 1000) }] })}.sig`;
+const freeNoLink = () => { w.calls = []; w.links = []; w.sub = { role: 'free', trial_ends_at: null, current_period_end: null, billing_provider: null }; };
+const untouched = () => { assert.equal(writes().length, 0, 'a stale session changed something'); assert.equal(whopCalls().length, 0, 'a stale session reached Whop'); };
+test('R1. a session whose last sign-in (Auth) is older than ten minutes is asked to sign in again: 403 recent_signin_required, nothing touched', async () => {
+  freeNoLink(); w.user = { ...w.user!, last_sign_in_at: new Date(Date.now() - 11 * 60_000).toISOString() };
+  const r = await call(DELETE_ACCOUNT, { confirm: true }); assert.equal(r.status, 403); assert.equal(r.body.error, 'recent_signin_required'); untouched();
+});
+test('R2. a token whose own sign-in time (amr) is old is refused even when Auth says the user signed in a minute ago (a refresh does not move it)', async () => {
+  freeNoLink(); w.user = { ...w.user!, last_sign_in_at: new Date().toISOString() };
+  const r = await call(DELETE_ACCOUNT, { confirm: true }, tokenAuthed(11)); assert.equal(r.status, 403); assert.equal(r.body.error, 'recent_signin_required'); untouched();
+});
+test('R3. a token signed in within ten minutes goes through even when Auth last_sign_in_at is old (the token wins)', async () => {
+  freeNoLink(); w.user = { ...w.user!, last_sign_in_at: new Date(Date.now() - 60 * 60_000).toISOString() };
+  const r = await call(DELETE_ACCOUNT, { confirm: true }, tokenAuthed(2)); assert.equal(r.status, 200, JSON.stringify(r.body)); assert.ok(deletes().length >= 1, 'the account was not deleted');
+});
+test('R4. no sign-in time anywhere (no amr, no last_sign_in_at) is a refusal, never a pass', async () => {
+  freeNoLink(); const u = { ...w.user! } as Record<string, unknown>; delete u.last_sign_in_at; w.user = u as typeof w.user;
+  const r = await call(DELETE_ACCOUNT, { confirm: true }); assert.equal(r.status, 403); assert.equal(r.body.error, 'recent_signin_required'); untouched();
+});
+test('R5. the gate sits after the token check and before the delete: no token is still 401, and the stale answer never needs confirm:true', async () => {
+  freeNoLink(); assert.equal((await call(DELETE_ACCOUNT, { confirm: true }, null)).status, 401);
+  w.user = { ...w.user!, last_sign_in_at: new Date(Date.now() - 11 * 60_000).toISOString() }; assert.equal((await call(DELETE_ACCOUNT, {})).status, 403);
 });
