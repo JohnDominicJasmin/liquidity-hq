@@ -475,21 +475,21 @@ export default function FundingTerminal() {
               {shortSignals.length > 0 && (
               <span style={{ fontSize: 'var(--fs-caption)', padding: '2px 7px', borderRadius: 0, background: 'rgba(248,113,113,0.10)', color: 'var(--red)', border: '0.5px solid rgba(248,113,113,0.25)', fontWeight: 700 }}>
                 <Tip iconColor="var(--red)" text={t('FUNDING_CONTRARIAN_SHORT_TIP')}>
-                  {t('FUNDING_CONTRARIAN_SHORT_COUNT', { count: shortSignals.length, plural: shortSignals.length !== 1 ? 's' : '' })}
+                  {t('FUNDING_CONTRARIAN_SHORT_COUNT2', { count: shortSignals.length, plural: shortSignals.length !== 1 ? 's' : '' })}
                 </Tip>
               </span>
               )}
               {longSignals.length > 0 && (
               <span style={{ fontSize: 'var(--fs-caption)', padding: '2px 7px', borderRadius: 0, background: 'rgba(52,211,153,0.10)', color: 'var(--green-2)', border: '0.5px solid rgba(52,211,153,0.25)', fontWeight: 700 }}>
                 <Tip iconColor="var(--green-2)" text={t('FUNDING_CONTRARIAN_LONG_TIP')}>
-                  {t('FUNDING_CONTRARIAN_LONG_COUNT', { count: longSignals.length, plural: longSignals.length !== 1 ? 's' : '' })}
+                  {t('FUNDING_CONTRARIAN_LONG_COUNT2', { count: longSignals.length, plural: longSignals.length !== 1 ? 's' : '' })}
                 </Tip>
               </span>
               )}
               {arbs.length > 0 && (
               <span style={{ fontSize: 'var(--fs-caption)', padding: '2px 7px', borderRadius: 0, background: 'var(--accent-bg)', color: 'var(--accent)', border: '0.5px solid var(--accent-bdr)', fontWeight: 700 }}>
-                <Tip iconColor="var(--accent)" text={t('FUNDING_CARRY_ARB_TIP')}>
-                  {t('FUNDING_CARRY_ARB_COUNT', { count: arbs.length })}
+                <Tip iconColor="var(--accent)" text={t('FUNDING_CARRY_ARB_TIP2')}>
+                  {t('FUNDING_CARRY_ARB_COUNT2', { count: arbs.length })}
                 </Tip>
               </span>
               )}
@@ -517,17 +517,17 @@ export default function FundingTerminal() {
                   <span style={{ flex: 1 }} />
                   {contraShort && (
                     <span style={{ fontSize: 'var(--fs-caption)', padding: '1px 5px', borderRadius: 0, background: 'rgba(248,113,113,0.12)', color: 'var(--red)', fontWeight: 700, flexShrink: 0 }}>
-                      {t('FUNDING_BADGE_SHORT_LABEL')}
+                      {t('FUNDING_BADGE_SHORT_LABEL2')}
                     </span>
                   )}
                   {contraLong && (
                     <span style={{ fontSize: 'var(--fs-caption)', padding: '1px 5px', borderRadius: 0, background: 'rgba(52,211,153,0.12)', color: 'var(--green-2)', fontWeight: 700, flexShrink: 0 }}>
-                      {t('FUNDING_BADGE_LONG_LABEL')}
+                      {t('FUNDING_BADGE_LONG_LABEL2')}
                     </span>
                   )}
                   {carryArb && (
                     <span style={{ fontSize: 'var(--fs-caption)', padding: '1px 5px', borderRadius: 0, background: 'var(--accent-bg)', color: 'var(--accent)', fontWeight: 600, flexShrink: 0 }}>
-                      {t('FUNDING_BADGE_ARB_LABEL')}
+                      {t('FUNDING_BADGE_ARB_LABEL2')}
                     </span>
                   )}
                 </div>
@@ -536,7 +536,7 @@ export default function FundingTerminal() {
 
             {arbs.length > 0 && (
               <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 8, paddingTop: 6, borderTop: '0.5px solid var(--bdr)' }}>
-                {t('FUNDING_CARRY_ARB_FOOTNOTE')}
+                {t('FUNDING_CARRY_ARB_FOOTNOTE2')}
               </div>
             )}
           </TPanel>
