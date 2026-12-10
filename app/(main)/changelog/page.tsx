@@ -10,19 +10,19 @@ import { CHANGELOG } from '@/lib/changelog';
    sixth selector would have pulled app/globals.css - a landing-gate file - into
    this change for two lines of CSS. */
 
-function formatDate(iso: string): string {
+function formatDate(iso: string, locale: string): string {
   /* en-GB with an explicit UTC zone, not toLocaleDateString() on a bare Date:
      the entries are plain calendar dates, and parsing one as midnight UTC and
      then rendering it in the reader's zone moves it to the previous day for
      anyone west of Greenwich. */
   const [y, m, d] = iso.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-GB', {
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString(locale, {
     day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
   });
 }
 
 export default function Changelog() {
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
 
   return (
     <div className="refund-term-wrap" style={{ maxWidth: 860, margin: '0 auto', padding: '48px 24px 80px' }}>
@@ -47,7 +47,7 @@ export default function Changelog() {
           >
             {/* <time>, so the date is machine-readable as well as legible. */}
             <h2 style={{ fontSize: 'var(--fs-card-title)', fontWeight: 700, color: 'var(--txt)', margin: '0 0 12px', lineHeight: 1.3 }}>
-              <time dateTime={entry.date}>{formatDate(entry.date)}</time>
+              <time dateTime={entry.date}>{formatDate(entry.date, locale)}</time>
             </h2>
             <ul style={{ margin: 0, paddingLeft: '1.1em', display: 'flex', flexDirection: 'column', gap: 7 }}>
               {entry.items.map(item => (

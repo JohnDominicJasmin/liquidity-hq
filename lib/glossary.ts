@@ -80,7 +80,7 @@ const ALL_GLOSSARY: GlossaryCategory[] = [
       {
         slug: 'squeeze-score',
         term: 'Squeeze / Flush Score',
-        definition: 'A composite 0-100 score blending funding rate and long/short ratio to estimate how overcrowded one side of the market is. A high score on the short side suggests shorts are overpaying and crowded, fuel for a squeeze (a sharp move up that forces them to buy back). A high score on the long side suggests the mirror case: a flush risk to the downside.',
+        definition: 'A composite 0-100 score blending funding rate, the long/short ratio, taker buy/sell pressure and volume spikes to estimate how overcrowded one side of the market is. A high score on the short side means shorts are overpaying and overcrowded - fuel for a squeeze (a sharp move up that forces them to buy back). A high score on the long side signals the mirror case: a flush risk to the downside.',
       },
       {
         slug: 'whale-trade',
@@ -95,12 +95,12 @@ const ALL_GLOSSARY: GlossaryCategory[] = [
       {
         slug: 'distribution',
         term: 'Distribution',
-        definition: 'The mirror of accumulation: price still grinding up, but flow underneath (order book imbalance, weakening taker-buy ratio, open interest unwinding even as price rises) suggests large players are quietly selling into strength rather than adding. A classic pattern before a local top.',
+        definition: 'The mirror of accumulation: price still grinding up, but flow underneath (order book imbalance, weakening taker-buy ratio, open interest unwinding even as price rises) suggests large players may be selling into strength rather than adding. Traders often watch it as a possible warning near a local top; it does not predict one.',
       },
       {
         slug: 'carry-arb',
         term: 'Carry Arbitrage',
-        definition: 'A delta-neutral trade that profits purely from an extreme funding rate: go long spot and short the equivalent perpetual (or vice versa when funding is very negative), collecting the funding payment without taking on directional price risk.',
+        definition: 'A delta-neutral approach that aims to collect an extreme funding rate: go long spot and short the equivalent perpetual (or the reverse when funding is very negative), so the position has little exposure to the price direction. It still carries costs and risks: trading fees, the gap between the spot and perpetual prices, and liquidation of the short side if price rises sharply.',
       },
     ],
   },
@@ -111,7 +111,7 @@ const ALL_GLOSSARY: GlossaryCategory[] = [
       {
         slug: 'fear-greed-index',
         term: 'Fear & Greed Index',
-        definition: 'A 0-100 sentiment gauge built from volatility, momentum, social activity, and other inputs. Traders often read low readings (extreme fear) as maximum pessimism that has historically been followed by bounces, and high readings (extreme greed) as euphoria that has often been followed by pullbacks. A contrarian tool, not a timing tool.',
+        definition: 'A 0-100 sentiment gauge built from volatility, momentum, social activity, and other inputs. Traders often read low readings (extreme fear) as maximum pessimism and high readings (extreme greed) as euphoria, and some use it as a contrarian input. It is not a timing tool, and extremes can last for weeks.',
       },
       {
         slug: 'btc-dominance',
@@ -182,8 +182,8 @@ const ALL_GLOSSARY: GlossaryCategory[] = [
     entries: [
       {
         slug: 'raid-probability-meter',
-        term: 'Raid Probability Meter (RPM)',
-        definition: 'A proprietary 0-100 score blending session timing, day of week, Fear & Greed, funding rate, and order-book wall proximity to estimate how likely a "raid" - price being pushed into a cluster of stop-losses or liquidations to grab that liquidity - is right now.',
+        term: 'Market Read score',
+        definition: 'The 0-100 score on the Market Read card. It blends session timing, day of week, Fear & Greed and funding to describe how strongly those conditions line up right now, alongside a smart-money factor. It describes conditions; it is not a probability that any move will happen.',
       },
       {
         slug: 'smart-money-score',
@@ -193,19 +193,13 @@ const ALL_GLOSSARY: GlossaryCategory[] = [
       {
         slug: 'alert-outcome-tracking',
         term: 'Alert Outcome Tracking',
-        definition: 'LiquidityHQ logs the price at the moment each directional alert fires, then checks back 24 and 48 hours later to record whether price actually moved the way the alert implied - misses included. It\'s the honest track record behind each alert type, not a backtest or a cherry-picked highlight reel.',
+        definition: 'LiquidityHQ logs the price at the moment each directional alert fires, then checks back 24 and 48 hours later to record whether price moved the way the alert implied, misses included. The record is kept for our own checks; it is not a backtest, and it does not predict how future alerts will do.',
       },
       {
         slug: 'session-windows',
         term: 'Session Windows (Sunday window, US session, London, Quiet hours)',
-        // Stated in UTC, not a specific reader's local time - these are the exact
-        // windows lib/session.ts enforces, and UTC is the one description that
-        // reads correctly for every reader instead of only one country's. This
-        // definition used to say "Sunday night into Monday" and "early morning"
-        // for God Tier/Prime, which is only true from one particular timezone -
-        // God Tier (Sun 15:00-19:00 UTC) is Sunday AFTERNOON in New York and
-        // London, not Sunday night.
-        definition: 'Recurring UTC windows in the trading day/week that have historically shown different raid/liquidity behavior: the "Sunday window" (Sunday 15:00-19:00 UTC) and the "US session" (daily 18:00-21:00 UTC) see more historical raid activity, "London" (weekdays 07:00-10:00 UTC) covers the London open, and the "Quiet hours" (weekdays 04:00-07:00 UTC) tends to be quiet, low-quality chop. See the Hours page to check these against your own local time.',
+        // The Sunday window and the quiet hours are fixed in UTC; the US session and London are those markets' own hours and follow their daylight saving (lib/session.ts, lib/sessionClock.ts), so the text states both.
+        definition: 'Recurring windows in the trading day/week that have historically shown different raid/liquidity behavior: the "Sunday window" (Sunday 15:00-19:00 UTC) and the "US session" (daily 14:00-17:00 New York time: 18:00-21:00 UTC in US summer time, 19:00-22:00 UTC in winter) see more historical raid activity, "London" (weekdays 08:00-11:00 London time: 07:00-10:00 UTC in UK summer time, 08:00-11:00 UTC in winter) covers the London open, and the "Quiet hours" (weekdays 04:00-07:00 UTC) tends to be quiet, low-quality chop. Windows named after a market follow that market\'s clock and its daylight saving. See the Hours page to check these against your own local time.',
       },
     ],
   },
