@@ -273,7 +273,7 @@ export default function BriefingTerminal() {
   const days   = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
   const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
   const h = now?.getHours() ?? 0, m = now?.getMinutes() ?? 0;
-  const timeStr = now ? `${pad2(h % 12 || 12)}:${pad2(m)} ${h >= 12 ? 'PM' : 'AM'} ${localZoneAbbr()}` : '';
+  const timeStr = now ? `${pad2(h % 12 || 12)}:${pad2(m)} ${h >= 12 ? 'PM' : 'AM'} ${localZoneAbbr(new Date(), locale)}` : '';
   const dateStr = now ? `${days[now.getDay()]}, ${months[now.getMonth()]} ${now.getDate()}` : '';
 
   const coinRows = COINS.map(id => ({
@@ -315,7 +315,7 @@ export default function BriefingTerminal() {
         /* The server's own sentence is never shown (English sweep #1185): the code and the status pick the words. */
         setBriefErr(
           data.code === 'RATE_LIMIT'
-            ? t('BRIEFING_RATE_LIMIT_MSG', { error: t('BRIEFING_RATE_LIMIT_DEFAULT'), resetTime: nextResetLocalTime() })
+            ? t('BRIEFING_RATE_LIMIT_MSG', { error: t('BRIEFING_RATE_LIMIT_DEFAULT'), resetTime: nextResetLocalTime(locale) })
             : res.status === 503 ? t('AI_ERR_UNAVAILABLE') : apiErrorText(t, res.status, data.code, data.error, 'BRIEFING_UNKNOWN_ERROR')
         );
       } else {

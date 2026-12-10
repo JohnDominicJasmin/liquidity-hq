@@ -27,13 +27,14 @@ test('H1. hToHM: 25 minutes reads in minutes, whole hours and hours-and-minutes 
   assert.notEqual(hToHM(25 / 60), '0h'); assert.match(hToHM(25 / 60), /^25\s?m/);
   assert.match(hToHM(2), /^2\s?h/); assert.match(hToHM(2.5), /^2\s?h\s?30\s?m/); assert.match(hToHM(0.02), /\d+\s?m/);
 });
+/* RE-ANCHORED for #3241: the zone abbreviation is also written in the site language (localZoneAbbr(new Date(iso), loc)). */
 /* RE-ANCHORED for #3189: the zone label is the one for the EVENT'S date (localZoneAbbr(new Date(iso))), not for today: a London viewer in January saw a March event as GMT when it is BST. Z1b runs the real function in two zones. */
 test('Z1. the time is in the viewer\'s zone with its abbreviation and a 24-hour cycle that never prints 24:xx; the real option is exercised on midnight', () => {
   assert.ok(localZoneAbbr().length > 0, 'localZoneAbbr is empty: the time would show no zone');
   const midnight = new Date(Date.UTC(2026, 0, 1, 0, 30));
   assert.equal(midnight.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'UTC' }), '00:30', 'h23 prints midnight as 00:30');
   for (const f of ['components/EconCalendarWidget.tsx', 'app/(main)/econ-calendar/page.tsx']) {
-    const s = strip(read(f)); assert.ok(s.includes("hourCycle: 'h23' }) + ' ' + localZoneAbbr(new Date(iso))"), `${f}: the time lost its zone or its 24-hour cycle`); assert.equal(/hour12:\s*false/.test(s), false, `${f}: hour12:false is back (prints 24:30 in some engines)`);
+    const s = strip(read(f)); assert.ok(s.includes("hourCycle: 'h23' }) + ' ' + localZoneAbbr(new Date(iso), loc)"), `${f}: the time lost its zone, its 24-hour cycle or the site language`); assert.equal(/hour12:\s*false/.test(s), false, `${f}: hour12:false is back (prints 24:30 in some engines)`);
   }
 });
 test('C1. a calendar not loaded or stale is "unavailable": the page says so instead of "Clean macro backdrop", and the AI context says so instead of dropping the macro block', () => {

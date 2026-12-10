@@ -14,6 +14,7 @@ import { useGraceElapsed } from '@/lib/useGrace';
 import { computeBands, type Band } from '@/lib/liqBands';
 import { parseRatioPair } from '@/lib/ratioPair';
 import { useRefetchOnResume } from '@/lib/useRefetchOnResume';
+import { fmtUsdCompactBody } from '@/lib/fmtUsdCompact';
 
 type TimeRange = '12h' | '24h' | '48h' | '3d' | '1w';
 
@@ -52,16 +53,12 @@ function fmtP(price: number): string {
   if (price >= 1)      return '$' + price.toFixed(3);
   return '$' + price.toFixed(4);
 }
+/* Both through the one shared ladder (lib/fmtUsdCompact.ts): a figure that rounds up to the next unit is written in it, never "$1000K" or "$1000.0M". `fmtM` takes millions. */
 function fmtM(v: number): string {
-  if (v >= 1000) return '$' + (v / 1000).toFixed(1) + 'B';
-  if (v >= 1)    return '$' + v.toFixed(1) + 'M';
-  return '$' + (v * 1000).toFixed(0) + 'K';
+  return '$' + (v < 0 ? '-' : '') + fmtUsdCompactBody(Math.abs(v) * 1e6, { b: 1, m: 1, k: 0 });
 }
 function fmtUsd(v: number): string {
-  if (v >= 1_000_000_000) return '$' + (v / 1_000_000_000).toFixed(1) + 'B';
-  if (v >= 1_000_000)     return '$' + (v / 1_000_000).toFixed(1) + 'M';
-  if (v >= 1_000)         return '$' + (v / 1_000).toFixed(0) + 'K';
-  return '$' + v.toFixed(0);
+  return '$' + (v < 0 ? '-' : '') + fmtUsdCompactBody(Math.abs(v), { b: 1, m: 1, k: 0 });
 }
 
 function TPanel({ children, style }: { children: React.ReactNode; style?: React.CSSProperties }) {
