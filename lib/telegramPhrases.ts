@@ -152,6 +152,8 @@ export const TG_PHRASES: ReadonlyArray<readonly [string, TgPhraseKind]> = [
   ['TG_TYPE_CVD', 'key'],
   ['TG_TYPE_RAPID', 'key'],
   ['TG_MUTED_FOR', 'key'],
+  ['TG_PUSH_ALIGNED', 'key'],
+  ['TG_PUSH_STANDARD_EMA', 'key'],
   ['TG_MUTE_FAILED', 'phrase'],
   ['TG_BOT_HELP', 'phrase'],
   ['TG_BOT_NOT_LINKED', 'phrase'],
