@@ -9861,3 +9861,7 @@ html .csb2-grade-legend > span { white-space: nowrap; }
 .ax-panel .st-toggle::before { border-radius: 0; }
 .ax-panel .st-toggle-thumb { border-radius: 0; }
 .ax-panel .pa-select { height: 40px; border-radius: 0; border: 1px solid var(--txt3); background: var(--bg0); }
+/* THE SKIP LINK (components/SkipToContent.tsx): out of sight until a keyboard focuses it, then top left above everything. */
+.skip-link { position: fixed; left: 8px; top: -80px; z-index: 100000; padding: 10px 14px; background: var(--bg0); color: var(--txt); border: 1px solid var(--accent); border-radius: 6px; font-size: var(--fs-label); font-weight: 600; text-decoration: none; }
+.skip-link:focus { top: 8px; }
+#main-content:focus { outline: none; }
