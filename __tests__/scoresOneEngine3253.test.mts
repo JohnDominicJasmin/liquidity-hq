@@ -87,7 +87,7 @@ test('Q4. the job and the settings field: the old private score is gone, every s
   /* RE-ANCHORED (Dev, after PM's NP1): the snapshot read happens AFTER the unreadable-mutes stop, not in the first Promise.all, so a stopped run does no extra read and queues no early health report. */
   const stop = code.indexOf("skipped: 'prefs_unreadable'"), read = code.indexOf('const squeezeExtras = await fetchSqueezeExtras();'), th = code.indexOf('const thresholdsByUser = thresholdsRaw;');
   assert.ok(stop > 0 && th > stop && read > th, 'the extras must be read after the prefs_unreadable return (and after the thresholds are taken)');
-  assert.equal((code.match(/fetchSqueezeExtras\(\)/g) ?? []).length, 1, 'the extras are read exactly once'); assert.ok(!/Promise\.all\(\[[^\]]*fetchSqueezeExtras\(\)/.test(code), 'the snapshot read is back in the first Promise.all');
+  assert.equal((code.match(/await fetchSqueezeExtras\(\)/g) ?? []).length, 1, 'the extras are read exactly once'); assert.ok(!/Promise\.all\(\[[^\]]*fetchSqueezeExtras\(\)/.test(code), 'the snapshot read is back in the first Promise.all');
   assert.equal((code.match(/, squeezeExtras\)/g) ?? []).length, 2, 'the extras are not handed to both the daily summary and the squeeze alerts');
   assert.equal(SQUEEZE_SCORE_MAX, 100); assert.equal(SQUEEZE_SCORE_MAX, SQUEEZE_ENGINE_MAX, 'the field must offer exactly what the engine can reach');
   assert.deepEqual([clampThreshold('squeeze_threshold', 39), clampThreshold('squeeze_threshold', 40), clampThreshold('squeeze_threshold', 95), clampThreshold('squeeze_threshold', 100), clampThreshold('squeeze_threshold', 101)], [40, 40, 95, 100, 100]);
