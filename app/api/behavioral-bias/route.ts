@@ -10,6 +10,7 @@ import { userClient } from '@/lib/supabase-user';
 import { answerWasCutOff } from '@/lib/xaiAnswer';
 import { isRoundPrice, stopLossNumber } from '@/lib/roundPrice';
 import { bearerToken } from '@/lib/bearerToken';
+import { localDateTime } from '@/lib/dailySummaryPrefs';
 
 const GROK_KEY = process.env.GROK_API_KEY ?? '';
 
@@ -17,24 +18,33 @@ function sb(token: string) {
   return userClient(token);
 }
 
-function buildBiasPrompt(trades: Record<string, unknown>[]): string {
+/** The customer's own calendar date of an instant (their zone from Settings; UTC when unknown). */
+function dayOf(iso: unknown, timeZone: string | null): string {
+  const ms = Date.parse(String(iso ?? ''));
+  return Number.isFinite(ms) ? localDateTime(timeZone, ms).date : '';
+}
+
+function buildBiasPrompt(trades: Record<string, unknown>[], timeZone: string | null): string {
   const closed = trades.filter(t => t.result !== 'OPEN');
 
   const wins   = closed.filter(t => t.result === 'WIN');
   const losses = closed.filter(t => t.result === 'LOSS');
 
+  /* An average of nothing is "-" (not available), never $0.00 or 0R: a model reads 0R as break-even. */
   const avgWinUsd  = wins.length
     ? wins.reduce((s, t) => s + ((t.pnl_usd as number) ?? 0), 0) / wins.length
-    : 0;
+    : null;
   const avgLossUsd = losses.length
     ? Math.abs(losses.reduce((s, t) => s + ((t.pnl_usd as number) ?? 0), 0) / losses.length)
-    : 0;
+    : null;
   const avgWinR    = wins.filter(t => t.pnl_r != null).length
     ? wins.reduce((s, t) => s + ((t.pnl_r as number) ?? 0), 0) / wins.filter(t => t.pnl_r != null).length
-    : 0;
+    : null;
   const avgLossR   = losses.filter(t => t.pnl_r != null).length
     ? Math.abs(losses.reduce((s, t) => s + ((t.pnl_r as number) ?? 0), 0) / losses.filter(t => t.pnl_r != null).length)
-    : 0;
+    : null;
+  const usd = (v: number | null) => (v == null ? '-' : `$${v.toFixed(2)}`);
+  const rr  = (v: number | null) => (v == null ? '-' : `${v.toFixed(2)}R`);
 
   /* Round-number stops, relative to the price's size (#1631): two or fewer significant digits. The old `sl % 100 === 0` counted a stop of 0
      and could never match a coin priced under 100. */
@@ -45,20 +55,29 @@ function buildBiasPrompt(trades: Record<string, unknown>[]): string {
   /* A loss bigger than 1R means the trade lost more than its planned stop: the one sign of holding a loser that this log can show. */
   const beyondStop = losses.filter(t => typeof t.pnl_r === 'number' && (t.pnl_r as number) < -1).length;
 
-  // Consecutive trades (same-day, potential revenge trading)
+  /* A trade placed AFTER a loss: the previous trade (by logging time) ended as a loss, and the loss was already known when this trade was placed. The close time (closed_at, recorded from 2026-12 on) says when it was known. An older
+     trade has no close time: for it the order is only by when the trades were logged, so the previous trade may still have been open, and the prompt says so. "Same day" is the customer's own day (their zone from Settings, UTC when unknown). */
   const sortedByDate = [...closed].sort((a, b) =>
     new Date(a.created_at as string).getTime() - new Date(b.created_at as string).getTime(),
   );
-  const revengeCount = sortedByDate.filter((t, i) => {
-    if (i === 0) return false;
+  let afterLossKnownClose = 0, afterLossUnknownClose = 0;
+  sortedByDate.forEach((t, i) => {
+    if (i === 0) return;
     const prev = sortedByDate[i - 1];
-    const sameDay = (t.created_at as string)?.slice(0, 10) === (prev.created_at as string)?.slice(0, 10);
-    const prevWasLoss = prev.result === 'LOSS';
-    return sameDay && prevWasLoss;
-  }).length;
+    if (prev.result !== 'LOSS') return;
+    if (dayOf(t.created_at, timeZone) !== dayOf(prev.created_at, timeZone)) return;
+    const closedAt = Date.parse(String(prev.closed_at ?? ''));
+    if (Number.isFinite(closedAt)) {
+      if (closedAt <= Date.parse(String(t.created_at))) afterLossKnownClose++;   // the loss had closed before this trade was placed
+    } else {
+      afterLossUnknownClose++;
+    }
+  });
+  const revengeCount = afterLossKnownClose + afterLossUnknownClose;
+  const noCloseTime = closed.filter(t => !t.closed_at).length;
 
   const tradeLines = closed.map(t => [
-    `Date: ${(t.created_at as string)?.slice(0, 10) ?? '-'}`,
+    `Date: ${dayOf(t.created_at, timeZone) || '-'}`,
     `Coin: ${(t.coin as string)?.toUpperCase()}`,
     `Direction: ${t.direction}`,
     `Setup: ${t.setup_type}`,
@@ -76,8 +95,9 @@ function buildBiasPrompt(trades: Record<string, unknown>[]): string {
     'You are a trading psychology specialist. Analyze this crypto trader\'s history specifically for cognitive and behavioral biases. Be brutal and specific - use actual trade dates and coins as evidence.',
     '',
     `SUMMARY STATS (your last 500 trades at most): ${closed.length} closed trades | ${wins.length} wins | ${losses.length} losses`,
-    `Avg win: $${avgWinUsd.toFixed(2)} (${avgWinR.toFixed(2)}R) | Avg loss: $${avgLossUsd.toFixed(2)} (${avgLossR.toFixed(2)}R)`,
-    `Round-number stop losses (two or fewer significant digits, e.g. 64000, 3500, 2.5, 0.12): ${roundStops} trades | Same-day trades after a loss: ${revengeCount}`,
+    `SAMPLE SIZE: ${closed.length} closed trades. ${closed.length < 20 ? 'This is a small sample: say when a pattern rests on fewer than about 20 trades, call it an early signal, and do not state a bias as established.' : 'Say when a pattern rests on fewer than about 20 trades.'}`,
+    `Avg win: ${usd(avgWinUsd)} (${rr(avgWinR)}) | Avg loss: ${usd(avgLossUsd)} (${rr(avgLossR)}). A "-" means not available (no such trades, or no R recorded), not zero.`,
+    `Round-number stop losses (two or fewer significant digits, e.g. 64000, 3500, 2.5, 0.12): ${roundStops} trades | Same-day trades after a loss: ${revengeCount} (${afterLossKnownClose} placed after the loss had closed, ${afterLossUnknownClose} after a trade whose close time is not recorded)`,
     `Losses larger than 1R (lost more than the planned stop): ${beyondStop}`,
     '',
     '=== TRADE LOG ===',
@@ -93,7 +113,7 @@ function buildBiasPrompt(trades: Record<string, unknown>[]): string {
     '   - Call it an indication, not a measurement. Average loss R being larger than average win R alone is not the disposition effect.',
     '',
     '2. OVERTRADING - Does the trader overtrade, especially after losses?',
-    `   - There are ${revengeCount} trades placed on the same day as a previous losing trade.`,
+    `   - There are ${revengeCount} trades placed on the same day (the trader's own day) as a previous losing trade. ${noCloseTime > 0 ? `${noCloseTime} of the ${closed.length} trades have no recorded close time (logged before close times were kept), so for those the previous trade may still have been open when the next was placed: say so rather than calling them revenge trades.` : ''}`,
     '   - Name specific dates with multiple trades and show whether they were worse than average.',
     '   - Identify if there are concentrated losing streaks from rapid re-entry.',
     '',
@@ -171,7 +191,13 @@ export async function POST(req: NextRequest) {
     return blockedResponse(usageResult.reason, rateLimitMessage(usageResult.reason, usageResult.limit, 'bias reports'));
   }
 
-  const prompt = buildBiasPrompt(trades as Record<string, unknown>[]);
+  /* The customer's zone for "same day" (Settings; UTC when none is saved or the read fails). */
+  let timeZone: string | null = null;
+  try {
+    const { data: st } = await sb(token).from(T.user_settings).select('timezone').eq('user_id', authData.user.id).maybeSingle();
+    timeZone = typeof st?.timezone === 'string' && st.timezone ? st.timezone : null;
+  } catch { timeZone = null; }
+  const prompt = buildBiasPrompt(trades as Record<string, unknown>[], timeZone);
 
   const res = await xaiFetch('https://api.x.ai/v1/chat/completions', {
     method: 'POST',

@@ -52,10 +52,16 @@ export function localDateTime(timeZone: string | null, ms: number): { date: stri
  *   - hour moved later before today's send: one send today at the new hour; after today's send: none more today;
  *   - timezone changed: "today" is judged in the new zone, so at most one send per local date there;
  *   - DST day: dates and hours come from Intl in the user's zone; a chosen hour that does not exist that day (spring-forward gap) is
- *     not sent that day; a repeated hour (fall-back) sends once, because the second pass is the same local date. */
+ *     sent in the first hour that does (a summary set for 02:00 arrives at 03:00 on the day the clocks go forward); a repeated hour
+ *     (fall-back) sends once, because the second pass is the same local date. */
 export function summaryDueNow(lastSentAtMs: number | undefined, chosenHour: number, timeZone: string | null, nowMs: number): boolean {
   const now = localDateTime(timeZone, nowMs);
-  if (!inSummaryWindow(now.hour, now.min, chosenHour)) return false;
+  let inWindow = inSummaryWindow(now.hour, now.min, chosenHour);
+  /* THE CHOSEN HOUR IS MISSING TODAY: the hour after it is the first one that exists, and the hour an hour earlier on the clock was not the chosen one. */
+  if (!inWindow && chosenHour < 23 && now.hour === chosenHour + 1 && now.min <= DAILY_SUMMARY_WINDOW_MIN) {
+    inWindow = localDateTime(timeZone, nowMs - 3_600_000).hour !== chosenHour;
+  }
+  if (!inWindow) return false;
   if (lastSentAtMs === undefined || !Number.isFinite(lastSentAtMs)) return true;
   return localDateTime(timeZone, lastSentAtMs).date < now.date;
 }

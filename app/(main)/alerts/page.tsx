@@ -116,6 +116,7 @@ export default function AlertsPage() {
   const [botStatusUnavailable, setBotStatusUnavailable] = useState(false);
   const [linkCode, setLinkCode]       = useState<{ code: string; deepLink: string | null } | null>(null);
   const [linkSecondsLeft, setLinkSecondsLeft] = useState(0);
+  const linkDeadlineRef = useRef(0);   // the epoch ms the outstanding code stops working
   const [linkIssuing, setLinkIssuing]   = useState(false);
   const [linkError, setLinkError]       = useState('');
   const [codeCopied, setCodeCopied]     = useState(false);
@@ -344,8 +345,12 @@ export default function AlertsPage() {
   // silent failure the next time the user sends it.
   useEffect(() => {
     if (!linkCode) return;
-    const id = setInterval(() => setLinkSecondsLeft(s => (s > 0 ? s - 1 : 0)), 1000);
-    return () => clearInterval(id);
+    /* THE COUNTDOWN IS READ FROM A DEADLINE, NOT COUNTED DOWN (#1651 hunt): while the customer is in the Telegram app this tab is in the background and a one-second interval runs far slower, so a counted-down number said "6:00 left"
+       for a code that had expired. The deadline is fixed when the code is issued; every tick, and the moment the tab is visible again, shows what is left on the clock. */
+    const tick = () => setLinkSecondsLeft(Math.max(0, Math.ceil((linkDeadlineRef.current - Date.now()) / 1000)));
+    const id = setInterval(tick, 1000);
+    document.addEventListener('visibilitychange', tick);
+    return () => { clearInterval(id); document.removeEventListener('visibilitychange', tick); };
   }, [linkCode]);
 
   // Connection landed - drop the code panel and show the connected state.
@@ -554,6 +559,7 @@ export default function AlertsPage() {
       const d = await res.json() as { code?: string; expires_in_seconds?: number; deep_link?: string | null };
       if (!res.ok || !d.code) throw new Error('link code failed');
       setLinkCode({ code: d.code, deepLink: d.deep_link ?? null });
+      linkDeadlineRef.current = Date.now() + (d.expires_in_seconds ?? LINK_CODE_TTL_SEC) * 1000;
       setLinkSecondsLeft(d.expires_in_seconds ?? LINK_CODE_TTL_SEC);
     } catch {
       setLinkError(t('ALERTS_CONNECT_FAILED'));
