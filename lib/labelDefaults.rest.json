@@ -3400,6 +3400,8 @@
   "TG_TYPE_CVD": "CVD divergence",
   "TG_TYPE_RAPID": "Rapid move",
   "TG_MUTED_FOR": "{type} alerts muted for {h} h.",
+  "TG_PUSH_ALIGNED": "{label}: {n} signals aligned",
+  "TG_PUSH_STANDARD_EMA": "standard EMA",
   "TG_MUTE_FAILED": "Could not mute. Try again.",
   "TG_BOT_HELP": "Commands:\n/status - connection, alerts and plan\n/pause - pause all alerts\n/resume - turn alerts back on\n/stop - disconnect this chat\n/help - this list",
   "TG_OI_CHANGED_FROM": "Open interest changed from ",
