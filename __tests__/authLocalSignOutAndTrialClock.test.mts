@@ -45,10 +45,14 @@ test('L2. on the wire: forceSignOut(sb, {scope:"local"}) sends /logout?scope=loc
 
 const AUTH = readFileSync(new URL('../components/AuthProvider.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const stripped = AUTH.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
-test('A1. only the inactivity expiry signs out locally; the ban and the manual sign-out stay global', () => {
-  assert.equal(stripped.split("forceSignOut(sb, { scope: 'local' })").length - 1, 1, 'the expiry must be the one local sign-out');
+/* RE-ANCHORED for #3178 (PM 2026-12-10): Sign out ends THIS device (scope 'local'), a separate Sign out of all devices ends every device (scope 'global'), both through signOutWithScope; the inactivity expiry stays the one literal local call, and the BAN path stays global. */
+test('A1. sign out is this device, sign out of all devices is global, the expiry is local, the ban is global', () => {
+  assert.equal(stripped.split("forceSignOut(sb, { scope: 'local' })").length - 1, 1, 'the expiry must be the one literal local sign-out');
   assert.ok(stripped.includes('void forceSignOut(sb);'), 'the ban path lost its global sign-out (it must end every device)');
-  assert.ok(stripped.includes('if (await forceSignOut(sb)) {'), 'the manual sign-out is no longer global');
+  assert.ok(stripped.includes('if (await forceSignOut(sb, { scope })) {'), 'the manual sign-out no longer passes its scope to forceSignOut');
+  assert.ok(stripped.includes("const signOut = () => signOutWithScope('local');"), 'Sign out is no longer this device only');
+  assert.ok(stripped.includes("const signOutAllDevices = () => signOutWithScope('global');"), 'Sign out of all devices is no longer global');
+  assert.equal(stripped.split("signOutWithScope('").length - 1, 2, 'expected exactly the two callers (this device, all devices)');
   const at = stripped.indexOf("forceSignOut(sb, { scope: 'local' })");
   assert.ok(/isSessionExpired|LAST_ACTIVE|expired/i.test(stripped.slice(Math.max(0, at - 900), at + 200)), 'the local sign-out is not in the inactivity-expiry path');
 });

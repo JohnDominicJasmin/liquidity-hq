@@ -5,6 +5,7 @@ import { useAuth } from '@/components/AuthProvider';
 import { useLabels } from '@/lib/labels';
 import { useNow } from '@/lib/useNow';
 import CloseIcon from '@/components/CloseIcon';
+import { trialDaysLeft } from '@/lib/trialDays';
 
 // Slim in-flow countdown shown to users inside their 14-day Pro trial. Rendered
 // in normal document flow at the top of the content area (NOT position:fixed) so
@@ -51,7 +52,7 @@ export default function TrialBanner() {
   /* The day count is derived here, ABOVE the effect and the early returns, because the effect's dependency list needs it and hooks cannot
      sit behind a branch. `msLeft` is 0 when there is no trial, which the early return below turns into no banner at all. */
   const msLeft = trialEndsAt != null ? trialEndsAt - now : 0;
-  const daysLeft = Math.ceil(msLeft / 86_400_000);
+  const daysLeft = trialDaysLeft(msLeft);
   useLayoutEffect(() => {
     const a = labelRef.current, b = countRef.current;
     if (!a || !b) return;

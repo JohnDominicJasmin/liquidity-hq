@@ -35,7 +35,7 @@ export const SCANNERS = [
   { path: '/markets',       labelKey: 'NAV_MARKETS'        as const },
   { path: '/scanner',       labelKey: 'NAV_SETUP_SCANNER'  as const },
   { path: '/liq',           labelKey: 'NAV_LIQUIDATION_MAP' as const },
-  { path: '/funding',       labelKey: 'NAV_FR_HISTORY'     as const },
+  { path: '/funding',       labelKey: 'NAV_FR_HISTORY2'    as const },
   { path: '/correlation',   labelKey: 'NAV_CORRELATION'    as const },
 ];
 

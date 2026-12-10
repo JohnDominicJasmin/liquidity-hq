@@ -37,14 +37,8 @@ export default function SecurityPage() {
     <div className="terms-term-wrap" style={{ maxWidth: 1100, margin: '0 auto', padding: '48px 24px 80px' }}>
 
       <div style={{ marginBottom: 48 }}>
-        <div style={{
-          fontSize: 'var(--fs-micro)', fontWeight: 700,
-          color: 'var(--txt3)', marginBottom: 14,
-        }}>
-          {t('SECURITY_EYEBROW')}
-        </div>
         <h1 style={{ fontSize: '2.625rem', fontWeight: 800, color: 'var(--txt)', margin: 0, lineHeight: 1.1 }}>
-          {t('SECURITY_PAGE_TITLE')}
+          {t('SECURITY_PAGE_TITLE2')}
         </h1>
         <p style={{ fontSize: 'var(--fs-label)', color: 'var(--txt3)', marginTop: 16, lineHeight: 1.7 }}>
           {t('SECURITY_LAST_UPDATED')}
@@ -128,13 +122,13 @@ export default function SecurityPage() {
         flexWrap: 'wrap',
       }}>
         <Link href="/privacy" style={{ color: 'var(--txt3)', textDecoration: 'underline', display: 'inline-flex', alignItems: 'center', minHeight: 24 }}>
-          Privacy Policy
+          {t('PF_LINK_PRIVACY')}
         </Link>
         <Link href="/terms" style={{ color: 'var(--txt3)', textDecoration: 'underline', display: 'inline-flex', alignItems: 'center', minHeight: 24 }}>
-          Terms of Use
+          {t('PF_LINK_TERMS')}
         </Link>
         <Link href="/refund" style={{ color: 'var(--txt3)', textDecoration: 'underline', display: 'inline-flex', alignItems: 'center', minHeight: 24 }}>
-          Refund Policy
+          {t('PF_LINK_REFUND')}
         </Link>
       </div>
 

@@ -34,7 +34,8 @@ test('P2. a hand-set Pro (no provider, no LS id, no period end) is "not paid", t
 test('O1. the ops user route has no grant_pro action; revoke_pro refuses a non-Pro (400) and a paid account (409) before writing role only', () => {
   const src = stripTsComments(read(appPath('app/api/ops/users/[id]/route.ts')));
   assert.ok(!/grant_pro/.test(src), 'grant_pro is back in the ops route');
-  assert.ok(/const VALID_ACTIONS: UserAction\[\] = \['revoke_pro', 'ban', 'unban', 'reset_ai_limit'\];/.test(src), 'the action list changed');
+  /* RE-ANCHORED for #3156 (owner, 2026-12-10): 'end_pro_paid' joined, for a Pro that pays through a provider after a refund or chargeback; it is pinned in O1b below. Still no grant_pro. */
+  assert.ok(/const VALID_ACTIONS: UserAction\[\] = \['revoke_pro', 'end_pro_paid', 'ban', 'unban', 'reset_ai_limit'\];/.test(src), 'the action list changed');
   const i400 = src.search(/if \(row\?\.role !== 'pro'\) return NextResponse\.json\(\{ error: 'This account is not on Pro\.' \}, \{ status: 400 \}\);/);
   const i409 = src.search(/const paid = paidByProvider\(row\);\s*if \(paid\.paid\) \{[\s\S]{0,260}\{ status: 409 \}\);/);
   const iWrite = src.search(/\.update\(\{ role: 'free', updated_at: new Date\(\)\.toISOString\(\) \}\)\s*\.eq\('user_id', id\);/);
@@ -42,6 +43,23 @@ test('O1. the ops user route has no grant_pro action; revoke_pro refuses a non-P
   assert.ok(i400 < i409 && i409 < iWrite, 'a refusal comes after the write');
   const revoke = src.slice(src.indexOf("case 'revoke_pro':"), src.indexOf("case 'ban':"));
   assert.ok(!/\.upsert\(/.test(revoke), 'revoke_pro upserts again: it could create a subscription row');
+});
+
+test('O1b. end_pro_paid (#3156): admin-only route, a reason of refund or chargeback, refuses a non-Pro (400) and an unpaid Pro (409) BEFORE writing, ends the role AND the paid time, never upserts, and is audited with the reason and the note', () => {
+  const src = stripTsComments(read(appPath('app/api/ops/users/[id]/route.ts')));
+  assert.ok(/export const PATCH = withAdmin</.test(src), 'the ops user PATCH is no longer behind withAdmin');
+  const end = src.slice(src.indexOf("case 'end_pro_paid':"), src.indexOf("case 'ban':"));
+  assert.ok(end.length > 200, 'CONTROL: the end_pro_paid case was found');
+  assert.ok(/const END_PRO_REASONS = \['refund', 'chargeback'\] as const;/.test(src), 'the reasons are not exactly refund and chargeback');
+  const iReason = end.search(/END_PRO_REASONS as readonly string\[\]\)\.includes\(kind\)\)\s*return NextResponse\.json\([\s\S]{0,80}status: 400/);
+  const i400 = end.search(/if \(row\?\.role !== 'pro'\) return NextResponse\.json\(\{ error: 'This account is not on Pro\.' \}, \{ status: 400 \}\);/);
+  const i409 = end.search(/if \(!paidByProvider\(row\)\.paid\) return NextResponse\.json\([\s\S]{0,120}\{ status: 409 \}\);/);
+  const iWrite = end.search(/\.update\(\{ role: 'free', current_period_end: endedAt, updated_at: endedAt \}\)\s*\.eq\('user_id', id\);/);
+  assert.ok(iReason >= 0 && i400 > 0 && i409 > 0 && iWrite > 0, `end_pro_paid pieces not found (reason @${iReason}, 400 @${i400}, 409 @${i409}, write @${iWrite})`);
+  assert.ok(iReason < i400 && i400 < i409 && i409 < iWrite, 'a refusal comes after the write');
+  assert.ok(!/\.upsert\(/.test(end), 'end_pro_paid upserts: it could create a subscription row');
+  assert.ok(/endProDetail = \{ reason_kind: kind, note: note \|\| null, previous_period_end:/.test(end), 'the audit detail lost the reason, the note or the previous period');
+  assert.ok(/\.\.\.\(endProDetail \?\? \{\}\)/.test(src), 'the audit row no longer carries endProDetail');
 });
 
 test('O2. overview, users list and user detail take the role from planKindOfRow; detail reports manualGrant = Pro with no payment', () => {

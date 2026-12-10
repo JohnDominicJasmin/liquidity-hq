@@ -73,7 +73,10 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
   // declared", and it is only safe by accident: move that call anywhere that
   // runs during render and it becomes a real TDZ crash. Ordering it properly
   // costs nothing - it depends on `user`, which is already available here.
-  const flushNow = useCallback(async (partial: Partial<UserSettings>) => {
+  /* `signal` (onboarding, QA #3133): a caller that gives up on a save aborts it. The request is cancelled, no more attempts are made, no error toast is raised for a save the caller abandoned, and the
+     next save in the chain starts at once instead of waiting for the abandoned one to time out. */
+  const flushNow = useCallback(async (partial: Partial<UserSettings>, signal?: AbortSignal) => {
+    if (signal?.aborted) return false;
     /* Signed out (QA, #1503 follow-up): there is no account to save to. When
        this is a retry from the save toast, the toast already shows "Saving…",
        so say it failed rather than return silently and leave it there. The
@@ -111,6 +114,7 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
           body: JSON.stringify({ ...partial, knownAsOf }),
+          signal,
         });
         if (!res.ok) {
           /* C4: a 4xx other than 401/408/429 is the server REFUSING this patch (an unknown strategy id from an older build, a bad timezone). Retrying it cannot help; it used to retry three times and then keep the key in the
@@ -133,8 +137,11 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
     const { result } = await retryWithBackoff(attemptSave, {
       maxAttempts: SETTINGS_SAVE_MAX_ATTEMPTS,
       backoffMs: SETTINGS_SAVE_RETRY_BACKOFF_MS,
-      isCancelled: () => permanentRefusal,
+      isCancelled: () => permanentRefusal || !!signal?.aborted,
     });
+
+    /* A save the caller abandoned is neither a success nor a failure to report: no toast, no "Try again" for it (the caller says what happened and keeps the answers). */
+    if (signal?.aborted && result.failed) { setSaveStatus('idle'); return false; }
 
     if (permanentRefusal) {
       // Release this device's protection for the refused keys (the server's value wins on the next read) and do not offer "Try again" for a patch the server will refuse every time.
@@ -233,8 +240,8 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
      overlapped (an edit made while the first was still sending or backing off, up to about 3 s) both carried the OLD timestamp: the second was rejected by the server as a conflict with the first, the user's newer edit was reverted to
      the older value and a conflict toast showed. A save now waits for the one before it, so it starts from the timestamp that save produced. */
   const flushChainRef = useRef<Promise<unknown>>(Promise.resolve());
-  const flushToDb = useCallback((partial: Partial<UserSettings>): Promise<boolean> => {
-    const run = flushChainRef.current.then(() => flushNow(partial));
+  const flushToDb = useCallback((partial: Partial<UserSettings>, signal?: AbortSignal): Promise<boolean> => {
+    const run = flushChainRef.current.then(() => flushNow(partial, signal));
     flushChainRef.current = run.catch(() => false);
     return run;
   }, [flushNow]);
@@ -475,6 +482,25 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
     setSettingsLoadStatus('ready');
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /* A STALE TAB BECOMES CURRENT BEFORE THE USER EDITS (path 11 hunt, PM 2026-12-12). There was no cross-tab or cross-device sync: a second tab or phone kept its old values until it wrote, and then the server rejected its edit
+     (a newer value was stored) and the tab showed the "conflict" toast with the user's own click thrown away. Now a tab that becomes visible or gets focus reads the account again (at most every 30 s), unless an edit of
+     its own is still waiting to be saved: that one saves first. The read is the existing refresh(), which keeps this device's unconfirmed edits. */
+  const lastFocusRefreshRef = useRef(0);
+  useEffect(() => {
+    if (!user?.id) return;
+    const onBack = () => {
+      if (document.visibilityState === 'hidden') return;
+      if (pendingRef.current) return;
+      const now = Date.now();
+      if (now - lastFocusRefreshRef.current < 30_000) return;
+      lastFocusRefreshRef.current = now;
+      void refresh();
+    };
+    document.addEventListener('visibilitychange', onBack);
+    window.addEventListener('focus', onBack);
+    return () => { document.removeEventListener('visibilitychange', onBack); window.removeEventListener('focus', onBack); };
+  }, [user?.id, refresh]);
+
   const update = useCallback((partial: Partial<UserSettings>) => {
     // 1. Update local state immediately
     setSettings(prev => {
@@ -514,7 +540,7 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
      the unconfirmed marker, then flushes now (taking along anything `update()` had batched and not yet sent) and
      resolves true when the server accepted the save, false when every attempt failed. A failed save stays in
      `lastFailedRef`, so the save toast's "Try again" still works. Signed out: false, there is no account to save to. */
-  const saveNow = useCallback(async (partial: Partial<UserSettings>): Promise<boolean> => {
+  const saveNow = useCallback(async (partial: Partial<UserSettings>, signal?: AbortSignal): Promise<boolean> => {
     setSettings(prev => {
       const next = { ...prev, ...partial };
       saveLocalSettings(next, !!user?.id);
@@ -527,7 +553,7 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
     if (debounceRef.current) { clearTimeout(debounceRef.current); debounceRef.current = null; }
     const batch = { ...(pendingRef.current ?? {}), ...partial };
     pendingRef.current = null;
-    return flushToDb(batch);
+    return flushToDb(batch, signal);
   }, [flushToDb, user?.id]);
 
   // Memoized for the same reason LabelsProvider's is: this provider wraps the

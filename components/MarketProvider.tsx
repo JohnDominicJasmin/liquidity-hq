@@ -21,11 +21,7 @@ import { reconnectDelayMs, linkState, onBackOnline } from '@/lib/reconnectDelay'
 
 import { WHALE_USD_THRESHOLD, type AggSummary } from '@/lib/aggTradesSummary';
 
-/** The factor that turns a funding rate quoted per `intervalHour` hours into its per-8-hours equivalent (1 when the interval is missing, invalid or already 8). */
-function fundingScaleTo8h(intervalHour: string | undefined): number {
-  const h = parseFloat(intervalHour ?? '');
-  return Number.isFinite(h) && h > 0 && h !== 8 ? 8 / h : 1;
-}
+import { fundingScaleTo8h } from '@/lib/fundingInterval';
 
 /* How often the REST fallback polls while the WebSocket is down, and how often
    it retries the socket. See ws.onclose for why 5s was dangerous: restPoll
@@ -366,8 +362,7 @@ export default function MarketProvider(
    *
    * The chip's `fundingRate` came from ONE source: Bybit's bulk ticker, above. A Bybit blip left it null
    * and the chip said "unavailable" beside a healthy `/api/funding`, which has a Binance fallback of its own.
-   * Binance's premium index (already polled every 30s for the next-funding estimate) carries
-   * `lastFundingRate` for the same perps, so a failed Bybit read is backed by it.
+   * Binance's funding rate for the same perps (through /api/funding, scaled to 8 hours) backs a failed Bybit read.
    *
    * RULES, each one deliberate:
    *   - ONLY WHEN THE BYBIT READ FAILED (non-OK, a throw, or no list at all). A Bybit read that answered
@@ -379,17 +374,18 @@ export default function MarketProvider(
    *   - NOT WHEN THE PROXY ANSWERED FROM BYBIT. `/api/proxy` falls back to Bybit if Binance is down
    *     (X-Data-Source: bybit-fallback); that is the venue that just failed, so it is skipped.
    *   - A missing or unparseable figure stays UNKNOWN (the key is left out), never 0. */
+  /* THE BINANCE FIGURE COMES FROM /api/funding, which scales each contract to 8 hours by its own interval (lib/fundingInterval.ts, Binance's fundingInfo): the raw premium-index rate is per the contract's own interval, and the
+     chip is calibrated for 8 hours. Nothing is read from Bybit here: that venue is the one that just failed. */
   const fundingFromBinance = useCallback(async () => {
     try {
-      const res = await fetch('/api/proxy?type=premium-index', { cache: 'no-store' });
-      if (!res.ok || res.headers.get('X-Data-Source') === 'bybit-fallback') return;
-      const data = await res.json() as Array<{ symbol: string; lastFundingRate?: string }>;
-      if (!Array.isArray(data)) return;
-      for (const item of data) {
-        const id = SYM_MAP[item.symbol];
-        if (!id || storeRef.current.coins[id]?.fundingRate != null) continue;
-        const fr = parseFloat(item.lastFundingRate ?? '');
-        if (Number.isFinite(fr)) updateCoin(id, { fundingRate: fr });
+      const res = await fetch('/api/funding', { cache: 'no-store' });
+      if (!res.ok) return;
+      const json = await res.json() as { data?: Array<{ coin: string; binance: number | null }> };
+      if (!Array.isArray(json.data)) return;
+      for (const row of json.data) {
+        const id = row.coin as CoinId;
+        if (!storeRef.current.coins[id] || storeRef.current.coins[id]?.fundingRate != null) continue;
+        if (typeof row.binance === 'number' && Number.isFinite(row.binance)) updateCoin(id, { fundingRate: row.binance });
       }
     } catch { /* both venues down: the chip stays unknown, which is true */ }
   }, [updateCoin]);
@@ -430,7 +426,8 @@ export default function MarketProvider(
         const curPrice = parseFloat(item.lastPrice || '0') * bybitPriceFactor(coin);
         // openInterestValue = USD-denominated OI; fall back to base-qty × price if missing
         const rawOIValue = parseFloat(item.openInterestValue || '0');
-        const curOI = rawOIValue || (parseFloat(item.openInterest || '0') * curPrice);
+        /* The fallback is quantity x the contract's OWN quote: the quantity of a 1000-prefixed contract counts 1000-token lots, so it is multiplied by the quote undone from the per-token `curPrice` (price / factor), not by `curPrice` itself (1000x smaller). */
+        const curOI = rawOIValue || (parseFloat(item.openInterest || '0') * (curPrice / bybitPriceFactor(coin)));
 
         /* ── OI Trend vs Price: ONE fixed 60-minute window (#1617, lib/oiTrendWindow.ts) ──
            The OI and the price are compared over the SAME two moments, an hour apart, with the same thresholds as the Arena's "OI % 1h" card. With no
@@ -448,7 +445,8 @@ export default function MarketProvider(
         if (markBybit > 0 && indexBybit > 0) {
           const P  = (markBybit - indexBybit) / indexBybit;
           const ir = 0.0001 / 3; // Bybit ~0.01%/day → ~0.000033 per 8h
-          nextFrBybit = P + Math.max(-0.0005, Math.min(0.0005, ir - P));
+          /* PER 8 HOURS like the rate beside it: the estimate is per the contract's own interval, so a 4-hour contract's figure is scaled by the same factor as its current rate (lib/fundingInterval.ts). */
+          nextFrBybit = (P + Math.max(-0.0005, Math.min(0.0005, ir - P))) * fundingScaleTo8h(item.fundingIntervalHour);
         }
 
         const patch: Partial<MarketStore['coins'][CoinId]> = {
@@ -462,7 +460,7 @@ export default function MarketProvider(
             : {}),
           oi: curOI,
           perpPrice: curPrice,
-          ...(oiRead.answered ? { oiTrend: oiRead.trend } : {}),
+          ...(oiRead.answered ? { oiTrend: oiRead.trend, oiTrendAnswered: true } : {}),
           ...(nextFrBybit !== null ? { nextFrEstimate: nextFrBybit } : {}),
           ...(nextFtMs > 0        ? { nextFundingTime: nextFtMs }    : {}),
         };
@@ -470,22 +468,30 @@ export default function MarketProvider(
         // For dual-listed coins, Binance WebSocket will overwrite with fresher data.
         if (!(coin in BINANCE_SYMS)) {
           patch.price  = curPrice;
-          patch.change = parseFloat(item.price24hPcnt || '0') * 100;
+          /* UNKNOWN STAYS UNKNOWN (data-integrity hunt): `|| '0'` wrote a missing change as a flat 0.00%, a missing high or low as 0 and a missing volume as $0, and a figure of 0 is a claim. A key the exchange sent no figure for is left out, as the funding rate already is (#1613). */
+          const chgB = parseFloat(item.price24hPcnt ?? '');
+          if (Number.isFinite(chgB)) patch.change = chgB * 100;
           /* The 24h high and low are PRICES and take the same 1000x factor as the price above (S1): PEPE and BONK come back from Bybit as 1000PEPEUSDT / 1000BONKUSDT, and these two lines were the one place that missed it - a price
              of 0.0000123 shipped with a high of 0.0125 and a low of 0.0118, and the Arena's Fibonacci levels and the AI context read them. The seed and universe branches below already apply it. */
-          patch.high   = parseFloat(item.highPrice24h || '0') * bybitPriceFactor(coin);
-          patch.low    = parseFloat(item.lowPrice24h  || '0') * bybitPriceFactor(coin);
-          patch.vol24  = parseFloat(item.turnover24h  || '0');
+          const hiB = parseFloat(item.highPrice24h ?? '') * bybitPriceFactor(coin);
+          const loB = parseFloat(item.lowPrice24h ?? '') * bybitPriceFactor(coin);
+          const volB = parseFloat(item.turnover24h ?? '');
+          if (Number.isFinite(hiB) && hiB > 0) patch.high = hiB;
+          if (Number.isFinite(loB) && loB > 0) patch.low = loB;
+          if (Number.isFinite(volB)) patch.vol24 = volB;
         } else if (Number.isFinite(curPrice) && curPrice > 0) {
           /* A dual-listed coin leaves price to the Binance socket, and that is exactly the coin that went blank (HYPE) when the socket never connected on a
              refused address. Bybit has the quote in this very response, so it is offered as a SEED: used only while the coin has no price. */
           const pct = parseFloat(item.price24hPcnt ?? '');
+          const hiS = parseFloat(item.highPrice24h ?? '') * bybitPriceFactor(coin);
+          const loS = parseFloat(item.lowPrice24h ?? '') * bybitPriceFactor(coin);
+          const volS = parseFloat(item.turnover24h ?? '');
           seedCurated[coin] = {
             price: curPrice,
             ...(Number.isFinite(pct) ? { change: pct * 100 } : {}),
-            high: parseFloat(item.highPrice24h || '0') * bybitPriceFactor(coin),
-            low:  parseFloat(item.lowPrice24h  || '0') * bybitPriceFactor(coin),
-            vol24: parseFloat(item.turnover24h || '0'),
+            ...(Number.isFinite(hiS) && hiS > 0 ? { high: hiS } : {}),
+            ...(Number.isFinite(loS) && loS > 0 ? { low: loS } : {}),
+            ...(Number.isFinite(volS) ? { vol24: volS } : {}),
           };
         }
         updateCoin(coin as CoinId, patch);
@@ -523,15 +529,18 @@ export default function MarketProvider(
         const price = parseFloat(t.lastPrice || '0') * f;
         if (!Number.isFinite(price) || price <= 0) continue;
         const pct = parseFloat(t.price24hPcnt ?? '');
+        const hiU = parseFloat(t.highPrice24h ?? '') * f;
+        const loU = parseFloat(t.lowPrice24h ?? '') * f;
+        const volU = parseFloat(t.turnover24h ?? '');
         extra[id] = {
           price,
           perpPrice: price,
           /* Absent or unparseable is UNKNOWN, not zero - the key is left out so the coin stays
              null rather than reading as "flat". Same rule as fundingRate above (#1613). */
           ...(Number.isFinite(pct) ? { change: pct * 100 } : {}),
-          high:  parseFloat(t.highPrice24h || '0') * f,
-          low:   parseFloat(t.lowPrice24h  || '0') * f,
-          vol24: parseFloat(t.turnover24h  || '0'),
+          ...(Number.isFinite(hiU) && hiU > 0 ? { high: hiU } : {}),
+          ...(Number.isFinite(loU) && loU > 0 ? { low: loU } : {}),
+          ...(Number.isFinite(volU) ? { vol24: volU } : {}),
         };
       }
       updateCoins(extra);
@@ -559,13 +568,16 @@ export default function MarketProvider(
               const price = parseFloat(t.lastPrice ?? '') * f;
               if (!Number.isFinite(price) || price <= 0) continue;
               const pct = parseFloat(t.priceChangePercent ?? '');
+              const hiN = parseFloat(t.highPrice ?? '') * f;
+              const loN = parseFloat(t.lowPrice ?? '') * f;
+              const volN = parseFloat(t.quoteVolume ?? '');
               bn[id] = {
                 price,
                 perpPrice: price,
                 ...(Number.isFinite(pct) ? { change: pct } : {}),
-                high:  parseFloat(t.highPrice || '0') * f,
-                low:   parseFloat(t.lowPrice  || '0') * f,
-                vol24: parseFloat(t.quoteVolume || '0'),
+                ...(Number.isFinite(hiN) && hiN > 0 ? { high: hiN } : {}),
+                ...(Number.isFinite(loN) && loN > 0 ? { low: loN } : {}),
+                ...(Number.isFinite(volN) ? { vol24: volN } : {}),
               };
             }
             updateCoins(bn);
@@ -1271,7 +1283,7 @@ export default function MarketProvider(
           // Pre-populate history so live polls have a baseline
           oiHistRef.current[coin as CoinId] = [...readings];
 
-          updateCoin(coin as CoinId, { oiTrend: trendBetween(readings[0], readings[1]) });
+          updateCoin(coin as CoinId, { oiTrend: trendBetween(readings[0], readings[1]), oiTrendAnswered: true });
         } catch { /* fail silently */ }
       })
     );
@@ -1323,6 +1335,17 @@ export default function MarketProvider(
       // is absent, not a fabricated value, so the formula branch below is
       // skipped entirely rather than run on inputs that don't exist.
       const viaFallback = res.headers.get('X-Data-Source') === 'bybit-fallback';
+      /* A BYBIT-FALLBACK ANSWER IS NOT USED HERE (per-8-hours rule): it carries Bybit's raw rate with no interval, and the Bybit poll above already sets each coin's estimate scaled by its interval. */
+      if (viaFallback) return;
+      /* Binance's own interval per coin (4 or 1 hour for some perpetuals) comes from /api/funding, which reads it from Binance's fundingInfo. With no interval known the estimate is left as it is, never written per the wrong interval. */
+      let hoursByCoin: Record<string, number | null> = {};
+      try {
+        const fr = await fetch('/api/funding', { cache: 'no-store' });
+        if (fr.ok) {
+          const fj = await fr.json() as { data?: Array<{ coin: string; binanceHours?: number | null }> };
+          if (Array.isArray(fj.data)) hoursByCoin = Object.fromEntries(fj.data.map(r => [r.coin, r.binanceHours ?? null]));
+        }
+      } catch { /* no intervals: nothing is written below */ }
       const data: Array<{
         symbol: string; markPrice: string; indexPrice: string;
         interestRate?: string; lastFundingRate?: string; nextFundingTime: number;
@@ -1331,19 +1354,15 @@ export default function MarketProvider(
       data.forEach(item => {
         const id = SYM_MAP[item.symbol];
         if (!id) return;
-        if (viaFallback) {
-          const nextFrEstimate = parseFloat(item.lastFundingRate ?? '');
-          if (!Number.isFinite(nextFrEstimate)) return;
-          updateCoin(id, { nextFrEstimate, nextFundingTime: item.nextFundingTime });
-          return;
-        }
         const mark  = parseFloat(item.markPrice);
         const index = parseFloat(item.indexPrice);
         if (!mark || !index || index === 0) return;
         // Binance: FR = P + clamp(interestRate − P, −0.05%, +0.05%)
         const P  = (mark - index) / index;
         const ir = parseFloat(item.interestRate ?? '');
-        const nextFrEstimate = P + Math.max(-0.0005, Math.min(0.0005, ir - P));
+        const hours = hoursByCoin[id];
+        if (typeof hours !== 'number') return;
+        const nextFrEstimate = (P + Math.max(-0.0005, Math.min(0.0005, ir - P))) * fundingScaleTo8h(hours);   // per 8 hours
         updateCoin(id, { nextFrEstimate, nextFundingTime: item.nextFundingTime });
       });
     } catch { /* */ }
@@ -1410,6 +1429,8 @@ export default function MarketProvider(
           fng: parseInt(items[0].value),
           fngLabel: items[0].value_classification || '',
           fngPrev: items[1] ? parseInt(items[1].value) : null,
+          /* The day the value belongs to: the source's own timestamp (seconds, the start of that UTC day), so the screens can date a figure that changes once a day. */
+          fngAsOf: Number.isFinite(Number(items[0].timestamp)) && Number(items[0].timestamp) > 0 ? Number(items[0].timestamp) * 1000 : null,
         }));
         return;
       } catch {
@@ -1462,6 +1483,7 @@ export default function MarketProvider(
           ...s,
           btcDom:       parseFloat(dom.toFixed(2)),
           btcDomHistory:[...s.btcDomHistory.slice(-9), parseFloat(dom.toFixed(2))],
+          btcDomAt:     Date.now(),
           btcDomChg24h: typeof domChg24 === 'number' && Number.isFinite(domChg24) ? domChg24 : s.btcDomChg24h,
           ethDom:       ethDom != null ? parseFloat(ethDom.toFixed(2)) : s.ethDom,
         }));
@@ -1518,7 +1540,7 @@ export default function MarketProvider(
       const beat  = eligible.filter(c => (c.quote?.USD?.percent_change_90d ?? -Infinity) > btc90).length;
       const score = Math.round((beat / eligible.length) * 100);
 
-      setStore(s => ({ ...s, altSeasonScore: score, altSeasonStatus: 'ok' }));
+      setStore(s => ({ ...s, altSeasonScore: score, altSeasonStatus: 'ok', altSeasonAt: Date.now() }));
     } catch { setStore(s => ({ ...s, altSeasonStatus: s.altSeasonStatus === 'ok' ? 'ok' : 'failed' })); }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1898,6 +1920,15 @@ export default function MarketProvider(
       for (const [fn, ms] of timers) if (now - (lastRun.get(fn) ?? 0) >= ms) runTimer(fn);
     };
     document.addEventListener('visibilitychange', onVisible);
+    /* THE SAME CATCH-UP WHEN THE PAGE COMES BACK WITHOUT BEING HIDDEN, AND WHEN THE NETWORK RETURNS (bounty hunt, PM 2026-12-10): a laptop that slept with the tab open fires no visibilitychange, and the
+       ticks that fell in an offline stretch ran and failed (their last-run time moved on), so a figure read before the drop stayed on screen until its next interval, up to an hour for Fear & Greed.
+       Resume re-runs whatever is due, as above; coming back online re-runs everything last run more than 30 s ago (never faster, so a flapping link cannot hammer the feeds). */
+    const offCatchUpResume = onPageResume(onVisible);
+    const offCatchUpOnline = onBackOnline(() => {
+      if (document.hidden) return;
+      const now = Date.now();
+      for (const [fn] of timers) if (now - (lastRun.get(fn) ?? 0) >= 30_000) runTimer(fn);
+    });
 
     /* The price socket, back on the network or the tab visible again: if it is not OPEN, reconnect now with the backoff reset instead
        of serving out an offline wait (lib/reconnectDelay.ts). Detached first, so its onclose cannot queue a second attempt. */
@@ -1919,6 +1950,8 @@ export default function MarketProvider(
       if (scannerRetryTimer.current) { clearTimeout(scannerRetryTimer.current); scannerRetryTimer.current = null; }
       intervals.forEach(clearInterval);
       document.removeEventListener('visibilitychange', onVisible);
+      offCatchUpResume();
+      offCatchUpOnline();
       /* Detach onclose before closing. Otherwise unmounting fires the handler
          above, which starts the REST fallback and the socket-retry timer for a
          provider that no longer exists - the polling then outlives the page

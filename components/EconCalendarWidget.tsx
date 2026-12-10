@@ -13,6 +13,7 @@ import { withAlpha } from '@/lib/color';
 import { calendarFromResponse } from '@/lib/econCalendarFeed';
 import { useNews } from '@/components/NewsProvider';
 import { ageLabel } from '@/lib/ageLabel';
+import { dateLocale } from '@/lib/dateLocale';
 
 type CalEvent = {
   name: string; type: string; isoDate: string; impact: string;
@@ -42,22 +43,22 @@ const SHOW_AGE_AFTER_MS = 30 * 60_000;
 
 /* The time is shown in the viewer's own zone and now says which (PM audit A11); hour12:false could print midnight as "24:30" in some engines, so the
    24-hour cycle is requested explicitly. */
-function fmtTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) + ' ' + localZoneAbbr();
+function fmtTime(iso: string, loc: string | undefined): string {
+  return new Date(iso).toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) + ' ' + localZoneAbbr(new Date(iso), loc);
 }
 
-function fmtDateHeader(iso: string, t: TFn, now: number): string {
+function fmtDateHeader(iso: string, t: TFn, now: number, loc: string | undefined): string {
   const d = new Date(iso);
   const today = new Date(now);
   const isToday = d.toDateString() === today.toDateString();
-  return isToday ? t('ECON_CALENDAR_WIDGET_TODAY') : d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  return isToday ? t('ECON_CALENDAR_WIDGET_TODAY') : d.toLocaleDateString(loc, { weekday: 'short', month: 'short', day: 'numeric' });
 }
 
 /* ── Econ Calendar preview - dashboard rail widget, links out to the full
    /econ-calendar page. Reuses the same /api/econ-calendar feed - no new
    data source, just a compact preview of the next few high-impact events. ── */
 export default function EconCalendarWidget() {
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
   const [events, setEvents]   = useState<CalEvent[] | null>(null);
   const [loadedAt, setLoadedAt] = useState<number | null>(null);
   const [error, setError]     = useState(false);
@@ -124,7 +125,7 @@ export default function EconCalendarWidget() {
   // is interrupted and restarted. Each row now says whether it starts a new
   // date by comparing against its predecessor, which needs no shared state.
   const rows = upcoming
-    .map(e => ({ e, dateKey: fmtDateHeader(e.isoDate, t, now) }))
+    .map(e => ({ e, dateKey: fmtDateHeader(e.isoDate, t, now, dateLocale(locale)) }))
     .map((row, i, all) => ({ ...row, showDateHeader: i === 0 || row.dateKey !== all[i - 1].dateKey }));
 
   /* Nothing to show and nothing on the way: the card is hidden, not a failure line (OWNER-RULES 21: last good value or hide). It comes back by itself when a retry lands.
@@ -178,7 +179,7 @@ export default function EconCalendarWidget() {
                 title={e.estimated ? t('ECON_ESTIMATED_TIP_WIDGET') : undefined}
                 style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', fontVariantNumeric: 'tabular-nums', flexShrink: 0, width: 42 }}
               >
-                {e.estimated ? '~' : ''}{fmtTime(e.isoDate)}
+                {e.estimated ? '~' : ''}{fmtTime(e.isoDate, dateLocale(locale))}
               </span>
               <span style={{ width: 6, height: 6, borderRadius: '50%', background: col, flexShrink: 0 }} />
               <span title={eventName(e.name, t)} style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt)', fontWeight: 500, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>

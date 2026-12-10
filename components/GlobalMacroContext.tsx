@@ -12,6 +12,7 @@ import type { LabelKey } from '@/lib/labelKeys';
 import { macroStampDate } from '@/lib/macroStamp';
 import { useNow } from '@/lib/useNow';
 import { ageLabel } from '@/lib/ageLabel';
+import { dateLocale } from '@/lib/dateLocale';
 
 interface MacroData {
   // #1309 item 11: null (not a fallback number) means that feed's fetch
@@ -32,6 +33,8 @@ interface MacroData {
 }
 
 const CACHE_KEY = 'lhq_macro_context';
+/* THE COPY IS KEPT PER LANGUAGE (path 10 hunt): the AI read is written in the page's language, so a language switch must not show the old language's copy for 2 hours. English keeps the original key. */
+const cacheKeyFor = (loc: string) => (loc === 'en' ? CACHE_KEY : `${CACHE_KEY}_${loc}`);
 const CACHE_TTL = 2 * 60 * 60 * 1000; // 2 hours
 
 /* 'error' means a read failed and there is NOTHING earlier to show; the card is then hidden and a retry runs (#1185 D13). Data already on screen, or in the browser copy, is kept instead. */
@@ -43,9 +46,9 @@ const RETRY_DELAYS_MS = [2 * 60_000, 5 * 60_000, 10 * 60_000];
 const SHOW_AGE_AFTER_MS = 10 * 60_000;
 
 /** The browser copy of the last good read, of ANY age (the 2 h limit only decides whether a fetch is needed, not whether the copy may be shown). */
-function readCache(): { ts: number; data: MacroData } | null {
+function readCache(loc: string): { ts: number; data: MacroData } | null {
   try {
-    const raw = localStorage.getItem(CACHE_KEY);
+    const raw = localStorage.getItem(cacheKeyFor(loc));
     if (!raw) return null;
     const p = JSON.parse(raw) as { ts?: unknown; data?: MacroData };
     if (typeof p.ts !== 'number' || !p.data || typeof p.data.signal !== 'string') return null;
@@ -82,7 +85,7 @@ function chgStr(chg: number) {
 }
 
 export default function GlobalMacroContext({ frame = false }: { frame?: boolean } = {}) {
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
   const router = useRouter();
   const { user, loading: authLoading, entitlementStatus, entitlementsLoading } = useAuth();
   const [state,  setState]  = useState<LoadState>('loading');
@@ -100,7 +103,7 @@ export default function GlobalMacroContext({ frame = false }: { frame?: boolean 
     setState(prev => (typeof prev === 'object' && prev !== null ? prev : 'loading'));
     /* A failed read: the last good copy of ANY age, or what is already on screen, or - with nothing at all - a hidden card. Then a retry; never failure text. */
     const fail = () => {
-      const c = readCache();
+      const c = readCache(locale);
       if (c) { setState(c.data); setStaleTs(c.ts); }
       else setState(prev => (typeof prev === 'object' && prev !== null ? prev : 'error'));
       const delay = RETRY_DELAYS_MS[Math.min(failuresRef.current, RETRY_DELAYS_MS.length - 1)];
@@ -118,7 +121,7 @@ export default function GlobalMacroContext({ frame = false }: { frame?: boolean 
       /* No token inside its bound is a failed read for a user who IS signed in, never a "sign in" prompt (#1185 D15): cached read or retry. */
       if (!token) { fail(); return; }
 
-      const res  = await fetch('/api/macro-context', { headers: { Authorization: `Bearer ${token}` }, signal: deadlineSignal(20_000) });
+      const res  = await fetch(`/api/macro-context?locale=${locale}`, { headers: { Authorization: `Bearer ${token}` }, signal: deadlineSignal(20_000) });
       const json = await res.json() as {
         asOf?: MacroData['asOf'];
         dxy?: number | null; dxyChg?: number | null; vix?: number | null; vixChg?: number | null;
@@ -159,16 +162,16 @@ export default function GlobalMacroContext({ frame = false }: { frame?: boolean 
       failuresRef.current = 0;
       if (retryRef.current) { clearTimeout(retryRef.current); retryRef.current = null; }
       /* A copy with a feed missing never replaces a complete one: the older complete copy stays the last good value. */
-      const prior = readCache();
+      const prior = readCache(locale);
       if (isComplete(data) || !prior || !isComplete(prior.data)) {
-        try { localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), data })); } catch { /* ignore */ }
+        try { localStorage.setItem(cacheKeyFor(locale), JSON.stringify({ ts: Date.now(), data })); } catch { /* ignore */ }
       }
     } catch {
       fail();
     } finally {
       setRefreshing(false);
     }
-  }, []);
+  }, [locale]);
 
   useEffect(() => { fetchRef.current = () => { void fetchData(); }; }, [fetchData]);
   useEffect(() => () => { if (retryRef.current) clearTimeout(retryRef.current); }, []);
@@ -191,7 +194,7 @@ export default function GlobalMacroContext({ frame = false }: { frame?: boolean 
        always did, discovered from the server's actual answer instead of
        the client's own guess at it. */
     if (authLoading || !user) return;
-    const c = readCache();
+    const c = readCache(locale);
     if (c && Date.now() - c.ts < (isComplete(c.data) ? CACHE_TTL : PARTIAL_CACHE_TTL)) { setState(c.data); setStaleTs(null); return; }
     /* An older copy is on screen at once, with its age, while the new read is out. */
     if (c) { setState(c.data); setStaleTs(c.ts); }
@@ -259,7 +262,7 @@ export default function GlobalMacroContext({ frame = false }: { frame?: boolean 
   const body = (
     <div>
       <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 4 }}>
-        <Tip width={320} text={t('GLOBAL_MACRO_CONTEXT_TOOLTIP')}>
+        <Tip width={320} text={t('GLOBAL_MACRO_CONTEXT_TOOLTIP2')}>
           {t('GLOBAL_MACRO_CONTEXT_TITLE')}
         </Tip>
       </div>
@@ -332,7 +335,7 @@ export default function GlobalMacroContext({ frame = false }: { frame?: boolean 
                       {r.chg !== 0 && (
                         <span style={{ fontSize: 'var(--fs-caption)', color: chgColor(r.chg, r.invertBullish), fontFamily: 'var(--font-mono), monospace' }}>{chgStr(r.chg)}</span>
                       )}
-                      {stampDate && <span data-testid="macro-stamp" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('MACRO_STRIP_CLOSE_STAMP', { day: stampDate.toLocaleDateString(undefined, { weekday: 'short' }) })}</span>}
+                      {stampDate && <span data-testid="macro-stamp" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('MACRO_STRIP_CLOSE_STAMP', { day: stampDate.toLocaleDateString(dateLocale(locale), { weekday: 'short' }) })}</span>}
                     </>
                   ) : (
                     <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--txt3)', fontStyle: 'italic' }}>{t('GLOBAL_MACRO_CONTEXT_ROW_UNAVAILABLE')}</span>

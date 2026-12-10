@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as nodeModule from 'node:module';
 import { computeSqueezeScore } from '../lib/marketStore.ts';
+import { fundingBandOf } from '../lib/fundingBands.ts';
 
 /* Cast rather than a named import: stripTypeScriptTypes is experimental and this repo's @types/node does not declare it (TS2305), though it exists at runtime (same pattern as libStrippable.test.mts). */
 const stripTypeScriptTypes = (nodeModule as unknown as { stripTypeScriptTypes: (source: string) => string }).stripTypeScriptTypes;
@@ -16,12 +17,14 @@ const coin = (f: Record<string, unknown> = {}) => ({ price: 100, ...f }) as neve
 const S = (f: Record<string, unknown>) => computeSqueezeScore(coin(f));
 const LS = (long: number, short: number) => ({ longRatio: long, shortRatio: short });
 
-test('R1. funding rungs: +0.01% is baseline (no signal), +0.02% = 22, +0.05% = 40; -0.005% no signal, -0.015% = 22, -0.03% = 40', () => {
+test('R1. funding rungs: +0.01% is baseline (no signal), +0.02% = 22, +0.05% = 40; -0.005% no signal, below it = 22 (-0.014% too), -0.03% = 40', () => {
   const lone = (fr: number) => S({ fundingRate: fr, ...LS(0.5, 0.5) });             // a second, neutral input so the coin is "enough"
   assert.equal(lone(0.0001).score, 0, '+0.01% was counted as a signal (it is the exchanges\' baseline)'); assert.equal(lone(0.00019).score, 0);
   assert.equal(lone(0.0002).score, 22); assert.equal(lone(0.00049).score, 22); assert.equal(lone(0.0005).score, 40);
-  assert.equal(lone(-0.00005).score, 0, '-0.005% was counted as a signal'); assert.equal(lone(-0.00014).score, 0);
-  assert.equal(lone(-0.00015).score, 22); assert.equal(lone(-0.0003).score, 40);
+  /* RE-ANCHORED for #3182 (one funding band set, lib/fundingBands.ts): the neutral band runs from -0.005% (itself neutral) to +0.02% (exclusive); BELOW -0.005% shorts are paying, so -0.014% now scores 22 (it was 0 on the old -0.015% rung), and -0.03% or less is 40. */
+  assert.equal(lone(-0.00005).score, 0, '-0.005% exactly was counted as a signal'); assert.equal(lone(-0.00004).score, 0, '-0.004% was counted as a signal');
+  assert.equal(lone(-0.00006).score, 22, 'just below -0.005% is no longer a short signal'); assert.equal(lone(-0.00014).score, 22, '-0.014% must now count (it is below -0.005%)');
+  assert.equal(lone(-0.00015).score, 22); assert.equal(lone(-0.00029).score, 22); assert.equal(lone(-0.0003).score, 40); assert.equal(lone(-0.001).score, 40);
 });
 test('R2. long/short share rungs: 52% is not positioning (no signal), 58% = 22, 65% = 40, on either side', () => {
   const ls = (long: number, short: number) => S({ fundingRate: 0, ...LS(long, short) });
@@ -45,7 +48,8 @@ const SRC = readFileSync(new URL('../components/MultiTFSqueezeView.tsx', import.
 const a = SRC.indexOf('function computeTFSignal('); assert.ok(a > 0, 'CONTROL: computeTFSignal not found');
 const fn = SRC.slice(a, SRC.indexOf('\n}\n', a) + 3);
 type TF = { dir: 'FLUSH' | 'SQUEEZE' | 'NEUTRAL'; strength: number; rsi: number | null };
-const tf = new Function(`return (${stripTypeScriptTypes(fn.replace(/^function computeTFSignal/, 'function computeTFSignal')).replace(/^function computeTFSignal/, 'function')});`)() as (rsi: number | null, fr: number | null, l: number | null, s: number | null) => TF;
+/* RE-ANCHORED for #3182: computeTFSignal reads funding through fundingBandOf (the one band set), so the real function is handed into the slice's scope. */
+const tf = new Function('fundingBandOf', `return (${stripTypeScriptTypes(fn.replace(/^function computeTFSignal/, 'function computeTFSignal')).replace(/^function computeTFSignal/, 'function')});`)(fundingBandOf) as (rsi: number | null, fr: number | null, l: number | null, s: number | null) => TF;
 
 test('M1. THE DEFECT: RSI 38 (oversold) with funding +0.05% and a 65% long share is SQUEEZE-side at RSI strength, never FLUSH 45', () => {
   const r = tf(38, 0.0005, 0.65, 0.1);
@@ -74,6 +78,13 @@ const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:]
 test('U1. the dashboard sidebar and Markets read funding with the same bands as classifyFunding and the scanner (+0.05% / -0.03%)', () => {
   const dash = strip(readFileSync(new URL('../components/DashboardTerminal.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n')), mk = strip(readFileSync(new URL('../components/MarketsTerminal.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n'));
   assert.ok(dash.includes('if (fr >= 0.05)       sig = {') && dash.includes('else if (fr <= -0.03) sig = {'), 'the sidebar funding bands changed');
-  assert.ok(mk.includes("if (fr >= 0.05) return { key: 'MARKETS_SIGNAL_LONGS_OVERCROWDED'") && mk.includes("if (fr <= -0.03) return { key: 'MARKETS_SIGNAL_SHORTS_SQUEEZED'"), 'the Markets funding bands changed');
+  /* RE-ANCHORED for #3182: Markets no longer carries its own numbers; it reads the band through fundingBandOf and only the two HEAVY bands are a signal there (+0.05% / -0.03%, pinned by F1 below). */
+  assert.ok(/const fb = fundingBandOf\(d\.fundingRate\);\s*if \(fb === 'heavyPos'\) return \{ key: 'MARKETS_SIGNAL_LONGS_OVERCROWDED'/.test(mk) && /if \(fb === 'heavyNeg'\) return \{ key: 'MARKETS_SIGNAL_SHORTS_SQUEEZED'/.test(mk), 'the Markets funding bands changed');
   assert.equal(/fr >= 0\.04|fr <= -0\.02\b/.test(dash + mk), false, 'the old 0.04 / -0.02 pair is back: one coin reads differently on different screens');
+});
+
+/* F1 (#3182): the band set itself, the one every consumer above reads. Edges in percent per 8 hours; each edge pairs the value on it with the value just beside it. */
+test('F1. fundingBandOf: heavy +0.05% and up, mild +0.02% up to it, neutral -0.005% to +0.02%, mild negative below -0.005%, heavy -0.03% and below', () => {
+  const t: Array<[number, string]> = [[0.0006, 'heavyPos'], [0.0005, 'heavyPos'], [0.00049, 'mildPos'], [0.0002, 'mildPos'], [0.00019, 'neutral'], [0.0001, 'neutral'], [0, 'neutral'], [-0.00005, 'neutral'], [-0.00006, 'mildNeg'], [-0.00029, 'mildNeg'], [-0.0003, 'heavyNeg'], [-0.001, 'heavyNeg']];
+  for (const [rate, want] of t) assert.equal(fundingBandOf(rate), want, `${rate * 100}% should be ${want}`);
 });
