@@ -630,7 +630,11 @@ function ArenaContent() {
   // the second call always sees the first one's write.
   const readInFlightRef = useRef(false);
   const [readStep, setReadStep]       = useState('');
-  const [readError, setReadError]     = useState('');
+  const [readErrorRaw, setReadError] = useState('');
+  /** The coin the read error (and its Upgrade link and Try again) belongs to: a read started on one coin can fail after the trader has moved to another (race hunt #1263 D). */
+  const [readErrorCoin, setReadErrorCoin] = useState<CoinId | null>(null);
+  /** The error as THIS coin sees it: empty when the stored one is another coin's, so its line, Upgrade link and Try again show only where they apply. */
+  const readError = readErrorCoin === selectedCoin ? readErrorRaw : '';
   /* Only a failure that running again could fix gets a retry: a lock or an untracked coin would just fail the same way (#2875 item 11). */
   const [readCanRetry, setReadCanRetry] = useState(false);
   // The read was refused as Pro-only (#1263): the error banner adds an Upgrade link.
@@ -1792,7 +1796,7 @@ function ArenaContent() {
          coin is served by Bybit and simply has no spot fallback, exactly as `fet` has none today. */
     const bybitSym   = venueSymbols(selectedCoin).bybit as string | undefined;
     if (!binanceSym && !bybitSym) {
-      setReadError(t('ARENA_ERROR_NO_DATA_SOURCE', { coin: selectedCoin.toUpperCase() })); setReadProLocked(false); setReadCanRetry(false);
+      setReadError(t('ARENA_ERROR_NO_DATA_SOURCE', { coin: selectedCoin.toUpperCase() })); setReadErrorCoin(selectedCoin); setReadProLocked(false); setReadCanRetry(false);
       readInFlightRef.current = false;
       return;
     }
@@ -1843,7 +1847,7 @@ function ArenaContent() {
 
     /* THE PRICE THE READ WAS ASKED AT, not where it ended: a Deep read takes up to 200 s, and counting its own move as zero hid exactly the move the card should report (#1651 AI read hunt). */
     const priceAtStart = store.coins[selectedCoin]?.price ?? 0;
-    setReadMode(mode);
+    setReadMode(mode); setReadErrorCoin(selectedCoin);
     setReadLoading(true); setReadError(''); setReadProLocked(false); setReadCanRetry(false);
 
     try {

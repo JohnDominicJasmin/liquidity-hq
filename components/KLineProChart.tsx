@@ -2057,7 +2057,7 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
                   isStale: stale,
                   attemptTimeoutMs: HISTORY_ATTEMPT_TIMEOUT_MS,
                 });
-                if (stale()) { callback([], false); return; }
+                if (stale()) return;   /* STALE: SAY NOTHING (race hunt #1263 C). The library applies a late callback to whatever series is current, so `([], false)` here switched off older-history loading for the NEW coin and cleared its loading flag; resetData already reset that flag for the switch. */
                 older = [...(json?.result?.list ?? [])].reverse().map(k => ({
                   timestamp: Number(k[0]), open: Number(k[1]), high: Number(k[2]),
                   low: Number(k[3]), close: Number(k[4]), volume: Number(k[5]),
@@ -2067,7 +2067,7 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
                   `/api/market/klines?source=binance-futures&symbol=${bnSym}&interval=${periodToBnInterval(period)}&limit=1500&end=${endMs}`,
                   { signal: deadlineSignal(HISTORY_ATTEMPT_TIMEOUT_MS) },
                 );
-                if (stale()) { callback([], false); return; }
+                if (stale()) return;   /* STALE: SAY NOTHING (race hunt #1263 C). The library applies a late callback to whatever series is current, so `([], false)` here switched off older-history loading for the NEW coin and cleared its loading flag; resetData already reset that flag for the switch. */
                 if (res.ok) {
                   const j = await res.json() as unknown;
                   if (Array.isArray(j)) {
@@ -2081,6 +2081,7 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
               /* A BAR AT OR AFTER THE SEAM IS A DUPLICATE, and a non-finite timestamp would sort
                  anywhere, so both are dropped before the prepend. An empty result is how a venue
                  says it has no more history, and `forward: false` stops the chart asking again. */
+              if (stale()) return;   // the coin or timeframe changed while the page was being read: these candles belong to the old series and must not be prepended to the new one
               const bars = older.filter(b => Number.isFinite(b.timestamp) && b.timestamp < timestamp);
               callback(bars, { forward: bars.length > 0 });
             } catch {
@@ -2796,7 +2797,12 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
     chart.removeOverlay({ name: 'emaRibbonLine' });
     emaRibbonIds.current = EMA_PERIODS.map(() => null);
     emaBarsRef.current = [];
+    /* The price label's anchor read the old coin's last close until the first new bar (race hunt #1263 F): no price, no label, until this coin's own price arrives. */
+    lastCloseRef.current = 0;
+    setPriceLabelY(null);
     setSrLevels([]);
+    /* The structure-break markers are the old coin's (race hunt #1263 E): cleared with the other overlays, so a new load that fails leaves an empty chart, not the old coin's markers. */
+    setPaSignals([]);
     setActiveTool(null);
 
     // klinecharts' setSymbol AND setPeriod each call resetData() -> getBars().
