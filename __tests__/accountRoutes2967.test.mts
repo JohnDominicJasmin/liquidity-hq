@@ -20,7 +20,7 @@ register('data:text/javascript,' + encodeURIComponent(`
 
 type Row = Record<string, unknown>;
 const w = {
-  user: null as { id: string; email: string; email_confirmed_at: string | null } | null,
+  user: null as { id: string; email: string; email_confirmed_at: string | null; last_sign_in_at?: string } | null,
   members: { data: [] as Row[] } as unknown, bySubscriber: {} as Record<string, unknown>,
   admin: false,
   sub: null as Row | null,
