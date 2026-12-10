@@ -1,4 +1,7 @@
-/* The app's number text for prices and signed amounts, in one place (#1631 B and C).
+/* DECISION (PM, 2026-12-10, English sweep #1185): PRICES AND NUMBERS STAY EN-US STYLE (1,234.56) FOR EVERY READER, the crypto-industry norm; a decimal comma on a price risks a misread (1.234 vs 1,234).
+ * Only DATES AND TIMES follow the reader's language and clock. Do not "fix" the 'en-US' in the number formatters of the calculators, charts and feeds.
+ *
+ * The app's number text for prices and signed amounts, in one place (#1631 B and C).
  *
  * Two classes of wrong number came out of hand-rolled formatting: prices printed with a fixed toFixed(0) (XRP's $2.31 became "$1" in the
  * Arena prompt, and its ATR buffer "$0.00"), and signed amounts built as `(v >= 0 ? '+' : '') + '$' + Math.abs(v)`, which drops the minus of

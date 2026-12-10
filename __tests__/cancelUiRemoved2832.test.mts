@@ -12,7 +12,7 @@ import { appPath } from './_appPath.mts';
 const read = (rel: string) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').split(/\r?\n/).join('\n');
 const page = read(appPath('app/settings/page.tsx'));
 const from = page.indexOf('{subView && subView.kind !== ');
-const panel = page.slice(from, page.indexOf("t('SETTINGS_SECTION_WATCHLIST')", from));
+const panel = page.slice(from, page.indexOf("t('SETTINGS_SECTION_WATCHLIST2')", from));
 
 test('R1. no in-product cancel is left', () => {
   for (const gone of ['/api/lemonsqueezy/cancel', 'SETTINGS_SUB_CANCEL_BUTTON', 'SETTINGS_SUB_CANCEL_CONFIRM', 'doCancel', 'cancelConfirm', "kind === 'cancellable'"]) assert.equal(page.includes(gone), false, gone);

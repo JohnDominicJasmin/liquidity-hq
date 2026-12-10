@@ -8,6 +8,7 @@
  * handle the class-level radii (--radius-card → 0, --radius-data → 0, plus
  * targeted rules for hardcoded px values like .edge-card and .scc-card). */
 
+import { fundingBandOf } from '@/lib/fundingBands';
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useOnboarding } from '@/components/OnboardingProvider';
@@ -16,7 +17,7 @@ import {
   computeCoinHealth, classifyFunding, computeSqueezeScore, FUNDING_TIP_KEY,
 } from '@/lib/marketStore';
 import type { CoinId } from '@/lib/marketStore';
-import { accountRatio } from '@/lib/accountRatioVenue';
+import { scoredAccountRatio } from '@/lib/accountRatioVenue';
 import { useOI1h, oi1hSignal } from '@/lib/useOI1h';
 import { oiTrend1h } from '@/lib/oiTrend1h';
 import { useSettings } from '@/lib/settings';
@@ -34,6 +35,9 @@ import Sparkline24h from '@/components/Sparkline24h';
 import { MemoCoinIcon as CoinIcon } from '@/components/CoinIcon';
 import { SkeletonBar } from '@/components/Skeleton';
 import { useGraceElapsed } from '@/lib/useGrace';
+import { useNow } from '@/lib/useNow';
+import { ageLabel } from '@/lib/ageLabel';
+import { readLastGood } from '@/lib/lastGoodAge';
 import { useLabels } from '@/lib/labels';
 import StalePriceAge from '@/components/StalePriceAge';
 import ReadingGap from '@/components/ReadingGap';
@@ -72,19 +76,13 @@ const SIDEBAR_DEFAULT = 8;
 function TMarketPulseStrip() {
   const { store } = useMarket();
   const { t } = useLabels();
-  const [volLabel, setVolLabel] = useState<string | null>(null);
+  /* THE VOLATILITY CHIP READS THE CURRENT CACHE KEY (path 13 hunt): it read `lhq_vol_regime`, the retired single key that VolatilityRegime now deletes and never writes, so the chip could not show. The BTC entry is the last good 30-day read; it is shown with its age. */
+  const [vol, setVol] = useState<{ regime: 'low' | 'neutral' | 'high'; ts: number } | null>(null);
   const graceOver = useGraceElapsed();
-
+  const now = useNow(60_000);
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem('lhq_vol_regime');
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Date.now() - parsed.ts < 4 * 60 * 60 * 1000 && parsed.data?.btc?.label) {
-          setVolLabel(parsed.data.btc.label);
-        }
-      }
-    } catch {}
+    const c = readLastGood<{ regime?: 'low' | 'neutral' | 'high' }>('lhq_vol_regime_btc');
+    if (c && Date.now() - c.ts < 4 * 60 * 60 * 1000 && c.v.regime) setVol({ regime: c.v.regime, ts: c.ts });
   }, []);
 
   const dom = store.btcDom;
@@ -97,21 +95,24 @@ function TMarketPulseStrip() {
     : alt >= 25 ? 'var(--red)'
     : 'var(--red)';
 
-  const volColor = volLabel === 'Low Vol' ? 'var(--green)'
-    : volLabel === 'High Vol' ? 'var(--red)'
-    : 'var(--txt2)';
-
-  const domNote = dom == null ? '' : dom >= 60 ? t('DASH_PULSE_NOTE_BTC_LEADS') : dom >= 55 ? t('DASH_PULSE_NOTE_ELEVATED') : dom >= 48 ? t('DASH_PULSE_NOTE_NORMAL') : t('DASH_PULSE_NOTE_ALT_SEASON');
+  /* A volatility regime is a reading, not good or bad: one ink for all three. */
+  const volColor = 'var(--txt)';
+  const volWord = vol == null ? '' : t(vol.regime === 'low' ? 'VOLATILITY_REGIME_LABEL_LOW' : vol.regime === 'high' ? 'VOLATILITY_REGIME_LABEL_HIGH' : 'VOLATILITY_REGIME_LABEL_NEUTRAL');
+  /* "ALT SEASON" under a low dominance claimed the same thing as the ALT cell beside it, which can disagree (dominance 47, ALT 30): the dominance note now says only that it is low. */
+  const domNote = dom == null ? '' : dom >= 60 ? t('DASH_PULSE_NOTE_BTC_LEADS') : dom >= 55 ? t('DASH_PULSE_NOTE_ELEVATED') : dom >= 48 ? t('DASH_PULSE_NOTE_NORMAL') : t('DASH_PULSE_NOTE_LOW');
+  /* WINDOW AND AGE ON EVERY CHIP (path 13 hunt): what the number is measured over and how old the reading is; the age is left out when the time is unknown. */
+  const metaOf = (windowKey: 'DASH_PULSE_META_DOM' | 'DASH_PULSE_META_ALT' | 'DASH_PULSE_META_VOL', at: number | null) =>
+    [t(windowKey), at != null ? ageLabel(Math.max(0, now - at), t) : ''].filter(Boolean).join(', ');
   const altNote = alt == null ? '' : alt >= 75 ? t('DASH_PULSE_NOTE_ALT_SEASON') : alt >= 50 ? t('DASH_PULSE_NOTE_LEAN_ALTS') : alt >= 25 ? t('DASH_PULSE_NOTE_BTC_LEADS') : t('DASH_PULSE_NOTE_BTC_SEASON');
 
-  type Chip = { label: string; value: React.ReactNode; note: string; color: string };
+  type Chip = { label: string; value: React.ReactNode; note: string; color: string; meta?: string };
   /* A MISSING READING SAYS WHICH KIND OF MISSING (#1651, PM): an ellipsis while the CoinMarketCap read is still coming. Once it has failed, or its wait is over, the chip is left out instead of saying "Unavailable" (#1185 D3). */
   const domWaiting = dom == null && store.btcDomStatus === 'pending' && !graceOver;
   const altWaiting = alt == null && store.altSeasonStatus === 'pending' && !graceOver;
   const chips: Chip[] = [
-    ...(dom != null || domWaiting ? [{ label: t('DASH_PULSE_BTC_DOM_LABEL'), value: dom != null ? dom.toFixed(1) + '%' : <ReadingGap loading />, note: domNote, color: 'var(--txt)' }] : []),
-    ...(alt != null || altWaiting ? [{ label: t('DASH_PULSE_ALT_LABEL'), value: alt != null ? String(alt) : <ReadingGap loading />, note: altNote, color: altColor }] : []),
-    ...(volLabel ? [{ label: t('DASH_PULSE_VOL_LABEL'), value: volLabel.replace(' Vol', ''), note: t('DASH_PULSE_VOL_NOTE'), color: volColor }] : []),
+    ...(dom != null || domWaiting ? [{ label: t('DASH_PULSE_BTC_DOM_LABEL'), value: dom != null ? dom.toFixed(1) + '%' : <ReadingGap loading />, note: domNote, color: 'var(--txt)', meta: dom != null ? metaOf('DASH_PULSE_META_DOM', store.btcDomAt) : undefined }] : []),
+    ...(alt != null || altWaiting ? [{ label: t('DASH_PULSE_ALT_LABEL'), value: alt != null ? String(alt) : <ReadingGap loading />, note: altNote, color: altColor, meta: alt != null ? metaOf('DASH_PULSE_META_ALT', store.altSeasonAt) : undefined }] : []),
+    ...(vol ? [{ label: t('DASH_PULSE_VOL_LABEL'), value: volWord, note: t('DASH_PULSE_VOL_NOTE'), color: volColor, meta: metaOf('DASH_PULSE_META_VOL', vol.ts) }] : []),
   ];
   if (chips.length === 0) return null;
 
@@ -136,6 +137,7 @@ function TMarketPulseStrip() {
           <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', lineHeight: 1.2 }}>
             {chip.note}
           </div>
+          {chip.meta && <div className="dash-pulse-meta">{chip.meta}</div>}
         </div>
       ))}
     </div>
@@ -168,7 +170,7 @@ function TCoinSidebar() {
         /* #1494 class: null, not 50. A coin whose taker ratio has not arrived used to draw this bar half-full,
            which is a real reading of balanced flow - the same picture a genuinely 50/50 coin gets. Unknown now
            draws nothing, the same way price falls back to '-' twenty lines below rather than to a number. */
-        const tbp    = d?.takerBuyRatio != null ? Math.round(d.takerBuyRatio * 100) : null;
+        const tbp    = d?.takerBuyRatio != null && d.takerBasis !== 'trades' ? Math.round(d.takerBuyRatio * 100) : null;   // the 500-trade sample of a Bybit-only coin is seconds long: no bar, as the squeeze score does not score it
         const health = computeCoinHealth(d);
         const badgeCol = coinBadgeColor(id);
 
@@ -196,11 +198,12 @@ function TCoinSidebar() {
         if (!sig && d?.oiTrend === 'weak_down')  sig = { text: t('DASH_SIDEBAR_SIG_BUYERS_PROFIT'),   col: 'var(--txt3)' };
         if (!sig && d?.fundingRate != null && d.fundingRate !== 0) {
           const fr = d.fundingRate * 100;
-          if      (fr >= 0.05)   sig = { text: t('DASH_SIDEBAR_SIG_FUNDING_VERY_HIGH'),     col: 'var(--red)' };
-          else if (fr >= 0.01)   sig = { text: t('DASH_SIDEBAR_SIG_FUNDING_SLIGHTLY_HIGH'), col: 'var(--red)' };
-          else if (fr <= -0.03)  sig = { text: t('DASH_SIDEBAR_SIG_FUNDING_VERY_LOW'),      col: 'var(--green)' };
-          else if (fr <= -0.005) sig = { text: t('DASH_SIDEBAR_SIG_FUNDING_SLIGHTLY_LOW'),  col: 'var(--green)' };
-          else                   sig = { text: t('DASH_SIDEBAR_SIG_FUNDING_NEUTRAL'),        col: 'var(--txt3)' };
+          const fb = fundingBandOf(d.fundingRate);   // the one band set (lib/fundingBands.ts)
+          if      (fb === 'heavyPos') sig = { text: t('DASH_SIDEBAR_SIG_FUNDING_VERY_HIGH'),     col: 'var(--red)' };
+          else if (fb === 'mildPos')  sig = { text: t('DASH_SIDEBAR_SIG_FUNDING_SLIGHTLY_HIGH'), col: 'var(--red)' };
+          else if (fb === 'heavyNeg') sig = { text: t('DASH_SIDEBAR_SIG_FUNDING_VERY_LOW'),      col: 'var(--green)' };
+          else if (fb === 'mildNeg')  sig = { text: t('DASH_SIDEBAR_SIG_FUNDING_SLIGHTLY_LOW'),  col: 'var(--green)' };
+          else                        sig = { text: t('DASH_SIDEBAR_SIG_FUNDING_NEUTRAL'),        col: 'var(--txt3)' };
         }
 
         const barCol = tbp == null ? 'var(--txt3)' : tbp >= 60 ? 'var(--green)' : tbp <= 40 ? 'var(--red)' : 'var(--txt3)';
@@ -313,13 +316,12 @@ function TCascadeAlertBanner() {
   const usdStr = alert.totalUsd >= 1e6
     ? `$${(alert.totalUsd / 1e6).toFixed(1)}M`
     : `$${(alert.totalUsd / 1e3).toFixed(0)}K`;
-  /* The stored labels are in capitals ("LONG LIQ CASCADE"); shown in sentence case, "Long liq cascade" (#2875 M6). */
-  const label = sentenceCase(alert.side === 'LONG' ? t('DASH_CASCADE_LABEL_LONG')
-              : alert.side === 'SHORT' ? t('DASH_CASCADE_LABEL_SHORT')
-              : t('DASH_CASCADE_LABEL_NEUTRAL'));
-  const hint = alert.side === 'LONG'  ? t('DASH_CASCADE_HINT_LONG')
-             : alert.side === 'SHORT' ? t('DASH_CASCADE_HINT_SHORT')
-             : t('DASH_CASCADE_HINT_NEUTRAL');
+  const label = alert.side === 'LONG' ? t('DASH_CASCADE_LABEL_LONG2')
+              : alert.side === 'SHORT' ? t('DASH_CASCADE_LABEL_SHORT2')
+              : t('DASH_CASCADE_LABEL_NEUTRAL2');
+  const hint = alert.side === 'LONG'  ? t('DASH_CASCADE_HINT_LONG2')
+             : alert.side === 'SHORT' ? t('DASH_CASCADE_HINT_SHORT2')
+             : t('DASH_CASCADE_HINT_NEUTRAL2');
   const col = alert.side === 'LONG' ? 'var(--red)'
             : alert.side === 'SHORT' ? 'var(--green)'
             : 'var(--amber)';
@@ -334,7 +336,7 @@ function TCascadeAlertBanner() {
         <div className="cascade-title" style={{ color: col }}>
           {t('DASH_CASCADE_TITLE', { coin: alert.coin, label })}
         </div>
-        <div className="cascade-sub">{t('DASH_CASCADE_SUB', { usd: usdStr, hint })}</div>
+        <div className="cascade-sub">{t('DASH_CASCADE_SUB2', { usd: usdStr, hint })}</div>
       </div>
       <button
         className="cascade-dismiss"
@@ -360,11 +362,11 @@ function TEdgeSignals() {
     : cbPct <= -0.05 ? 'var(--red)'
     : 'var(--txt2)';
   const cbSig = cbPct == null ? t('DASH_EDGE_CB_LOADING')
-    : cbPct >= 0.1   ? t('DASH_EDGE_CB_FOMO')
-    : cbPct >= 0.05  ? t('DASH_EDGE_CB_MILD_BUY')
-    : cbPct <= -0.1  ? t('DASH_EDGE_CB_RETAIL_SELLING')
-    : cbPct <= -0.05 ? t('DASH_EDGE_CB_MILD_SELL')
-    : t('DASH_EDGE_CB_NEUTRAL');
+    : cbPct >= 0.1   ? t('DASH_EDGE_CB_WELL_ABOVE')
+    : cbPct >= 0.05  ? t('DASH_EDGE_CB_ABOVE')
+    : cbPct <= -0.1  ? t('DASH_EDGE_CB_WELL_BELOW')
+    : cbPct <= -0.05 ? t('DASH_EDGE_CB_BELOW')
+    : t('DASH_EDGE_CB_CLOSE');
 
   const price     = d?.price;
   const vwap      = d?.vwap;
@@ -391,11 +393,10 @@ function TEdgeSignals() {
   // them. Collapsing to the base tone here - narrower than adding two more
   // governed tokens on a guess, and light theme already sets this precedent
   // ("no separate soft tier... collapse to the same audited colour").
-  const frCol  = frPct == null ? 'var(--txt3)'
-    : frPct >= 0.05   ? 'var(--red)'
-    : frPct >= 0.01   ? 'var(--red)'
-    : frPct <= -0.03  ? 'var(--green)'
-    : frPct <= -0.005 ? 'var(--green)'
+  const frBand = frPct == null ? null : fundingBandOf(frPct / 100);   // the one band set (lib/fundingBands.ts)
+  const frCol  = frBand == null ? 'var(--txt3)'
+    : frBand === 'heavyPos' || frBand === 'mildPos' ? 'var(--red)'
+    : frBand === 'heavyNeg' || frBand === 'mildNeg' ? 'var(--green)'
     : 'var(--txt2)';
 
   /* #1613: the trend text must come from the SAME hour as the % beside it, so it is derived from the 1h samples, not from the store's oiTrend (another window). */
@@ -413,13 +414,13 @@ function TEdgeSignals() {
       <div className="edge-grid edge-grid-aligned">
         <div className="edge-card">
           <div className="edge-card-label">
-            <Tip text={t('DASH_EDGE_VWAP_TIP')}>{t('DASH_EDGE_VWAP_LABEL', { coin: coin.toUpperCase() })}</Tip>
+            <Tip text={t('DASH_EDGE_VWAP_TIP2')}>{t('DASH_EDGE_VWAP_LABEL', { coin: coin.toUpperCase() })}</Tip>
           </div>
           <div className="edge-card-value" style={{ color: vwapCol }}>
             {vwapStr ?? <ReadingGap loading={store.snapshotStatus === 'loading'} />}
           </div>
           <div className="edge-card-signal" style={{ color: vwapCol }}>
-            {vwapStr == null ? null : vwapAbove === null ? t('STATE_UNAVAILABLE') : vwapAbove ? t('DASH_EDGE_VWAP_SIG_ABOVE') : t('DASH_EDGE_VWAP_SIG_BELOW')}
+            {vwapStr == null ? null : vwapAbove === null ? t('STATE_UNAVAILABLE') : vwapAbove ? t('DASH_EDGE_VWAP_SIG_ABOVE2') : t('DASH_EDGE_VWAP_SIG_BELOW2')}
           </div>
         </div>
 
@@ -434,14 +435,15 @@ function TEdgeSignals() {
             </>
           ) : (
             <div className="edge-card-signal" style={{ color: 'var(--txt3)', marginTop: 4 }}>
-              {(d?.oi != null || oi1hAnswered) ? t('DASH_EDGE_OI_FLAT') : (oiGraceOver ? <ReadingGap loading={false} /> : <SkeletonBar width={90} height={11} radius={4} />)}
+              {/* FLAT ONLY WHEN IT WAS MEASURED (path 13 hunt): an open interest reading with no 60-minute baseline yet is not "flat". */}
+              {(oi1hAnswered || d?.oiTrendAnswered) ? t('DASH_EDGE_OI_FLAT') : d?.oi != null ? t('DASH_EDGE_OI_MEASURING') : (oiGraceOver ? <ReadingGap loading={false} /> : <SkeletonBar width={90} height={11} radius={4} />)}
             </div>
           )}
         </div>
 
         <div className="edge-card">
           <div className="edge-card-label">
-            <Tip text={t(frInfo ? FUNDING_TIP_KEY[frInfo.band] : 'DASH_EDGE_FUNDING_TIP')}>{t('DASH_EDGE_FUNDING_LABEL', { coin: coin.toUpperCase() })}</Tip>
+            <Tip text={t(frInfo ? FUNDING_TIP_KEY[frInfo.band] : 'DASH_EDGE_FUNDING_TIP2')}>{t('DASH_EDGE_FUNDING_LABEL', { coin: coin.toUpperCase() })}</Tip>
           </div>
           <div className="edge-card-value" style={{ color: frCol }}>
             {frPct != null ? (frPct >= 0 ? '+' : '') + frPct.toFixed(4) + '%' : <ReadingGap loading={store.scannerFeed.universe === 'pending'} />}
@@ -468,12 +470,12 @@ function TEdgeSignals() {
              : t('DASH_EDGE_SETUP_BALANCED')}
           </div>
           {/* The numbers behind the label (funding and the share of the heavier side), so the card states what it saw instead of only a name. */}
-          {sq.enough && (d?.fundingRate != null || accountRatio(d) != null) && (
+          {sq.enough && (d?.fundingRate != null || scoredAccountRatio(d) != null) && (
             <div className="edge-card-signal" style={{ color: 'var(--txt3)' }}>
               {[
                 d?.fundingRate != null ? t('DASH_EDGE_SETUP_DETAIL_FUNDING', { pct: fmtSignedPct(d.fundingRate * 100) }) : null,
-                sq.dir === 'SHORT_SQ' && accountRatio(d) != null ? t('DASH_EDGE_SETUP_DETAIL_SHORT_SHARE', { pct: Math.round(accountRatio(d)!.short * 100), venue: accountRatio(d)!.venue })
-                  : accountRatio(d) != null ? t('DASH_EDGE_SETUP_DETAIL_LONG_SHARE', { pct: Math.round(accountRatio(d)!.long * 100), venue: accountRatio(d)!.venue }) : null,
+                sq.dir === 'SHORT_SQ' && scoredAccountRatio(d) != null ? t('DASH_EDGE_SETUP_DETAIL_SHORT_SHARE', { pct: Math.round(scoredAccountRatio(d)!.short * 100), venue: scoredAccountRatio(d)!.venue })
+                  : scoredAccountRatio(d) != null ? t('DASH_EDGE_SETUP_DETAIL_LONG_SHARE', { pct: Math.round(scoredAccountRatio(d)!.long * 100), venue: scoredAccountRatio(d)!.venue }) : null,
               ].filter(Boolean).join(', ')}
             </div>
           )}
@@ -484,7 +486,7 @@ function TEdgeSignals() {
       <div className="edge-grid edge-grid-aligned" style={{ marginTop: 8 }}>
         <div className="edge-card">
           <div className="edge-card-label">
-            <Tip text={t('DASH_EDGE_CB_TIP')}>{t('DASH_EDGE_CB_LABEL')}</Tip>
+            <Tip text={t('DASH_EDGE_CB_TIP2')}>{t('DASH_EDGE_CB_LABEL')}</Tip>
           </div>
           <div className="edge-card-value" style={{ color: cbCol }}>
             {cbPct != null ? (cbPct >= 0 ? '+' : '') + cbPct.toFixed(3) + '%' : <ReadingGap loading={store.cbPremiumStatus === 'pending'} />}
