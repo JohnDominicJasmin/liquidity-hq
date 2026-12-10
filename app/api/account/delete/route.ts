@@ -19,7 +19,7 @@ export const dynamic = 'force-dynamic';
  *  records, trial_claims (keyed by normalised email, to stop a repeat trial) and the cost log (detached above instead). */
 const SWEEP = [
   'hypothesis_evidence', 'hypotheses', 'price_alerts', 'muted_alerts', 'push_subscriptions', 'telegram_link_codes',
-  'trades', 'grok_usage', 'user_onboarding', 'user_settings', 'user_status', 'user_subscriptions',
+  'journal_notes', 'pending_refunds', 'trades', 'grok_usage', 'user_onboarding', 'user_settings', 'user_status', 'user_subscriptions',
 ] as const;
 
 /* POST /api/account/delete { "confirm": true }: the signed-in account deletes ITSELF (OWNER-RULES 30).
