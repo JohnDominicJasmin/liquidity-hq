@@ -150,6 +150,50 @@ export interface ChangelogEntry {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    /* THE RELEASE ENTRY (text by Dev, DATE AND TAG ARE PLACEHOLDERS: PM sets both at release; the date is the tagged commit's %cs, rule 22). ONE entry for what is MERGED in dev since v2026.12.09.5 (owner's go 2026-12-10: pictures, both groups and every
+       unmerged PR stay out, so no line here describes them). It replaces the held 'sixth release' entry (#3076). Tied to: #3097 #3099 #3139 #3117 | #3126 #3122 #3162 #3153 #3157 #3155 #3128 | #3066 #3133 | #3065 #3064 #3092 #3091 #3163 #3161 #3160 #3164 #3093 #3079 | #3116 #3118
+       #3119 #3120 #3121 #3138 #3100 #3136 #3127 #3111 #3101 #3135 #3137 #3124 #3129 | #3060. Wording rows needed on production: the held label migrations of these PRs (PM applies them). */
+    date: '2026-12-10',
+    tag: 'v2026.12.10',
+    items: [
+      "The Buy/Sell sound and the higher-timeframe badge follow the strategy you picked.",
+      "The Arena AI chat knows the strategy you picked, and Quick and Deep read the live signal.",
+      "The RSI overbought and oversold lines are drawn again when you switch theme.",
+      "When the daily AI limit is reached, the Arena says so in one plain sentence in your own time, with an Upgrade link on a free account.",
+      "The Alerts descriptions are plain sentences, and the cooldown reads \"At most once every N hours\".",
+      "The time in a Telegram price alert is in your own time zone, and says UTC only when your zone is not known.",
+      "Telegram bot replies and alert lines are in your language.",
+      "A halted pair's zero price no longer fires \"below\" alerts, and two checks running at once send one message.",
+      "Strategy signals are logged for every recent closed candle, not only the newest one.",
+      "The welcome email says the trial includes every Pro signal, timeframe and tool, with the same daily AI limits as Free.",
+      "An older membership update from the payment provider no longer overrides a newer cancel.",
+      "Sign-in: Try again on a security check that did not load asks for it again.",
+      "The last step of setup keeps trying for up to 45 seconds and says which part did not save.",
+      "The Playbook, on its own page and as the daily play on the dashboard, is in Korean, Chinese, Russian and Arabic, and its search works in your language.",
+      "The Privacy page's paragraph about international users is in Korean, Chinese, Arabic and Russian, and the footer risk sentence is in Korean, Chinese and Russian.",
+      "Dates, weekdays and clocks follow the page's language, and numbers keep the 1,234.56 form in every language.",
+      "A failed request shows a sentence in your language, never the server's English.",
+      "The setup chip on the chart, 13 loose words across the app and the signal names are in your language.",
+      "Five more pages put their browser-tab name in your language.",
+      "The Arena confluence checklist is in the page's language.",
+      "The Korean, Chinese and Russian home pages have search titles written in those languages, and the FAQ and Help answers are readable by search engines.",
+      "The About page subtitle says LiquidityHQ, not Liquidity Hunter HQ.",
+      "Market data catches up when the page resumes or the network comes back.",
+      "The whale, retail and Bybit long/short ratios refresh every 5 minutes while the tab is open, and never show another coin's value.",
+      "The funding history is read again every 30 minutes while the page is open.",
+      "The correlation matrix is read again: coins that were missing after 2 minutes, the whole matrix every 10 minutes.",
+      "Journal trades are read again when you switch account and when you come back after a minute away.",
+      "The liquidation cluster table says Realized, shows distances in percent and labels its Side column.",
+      "The calculator's funding cost follows the coin you picked, and a win rate of 0 stays 0.",
+      "Wording that named a trade now describes the data: the Briefing positioning list and the Playbook plays.",
+      "One name for each page: Dashboard, Scanner, Trading Sessions, Top stories on News, and New York morning and afternoon on Hours.",
+      "The weekday tile reads \"10 of 15 points\".",
+      "Settings and Alerts copy is in sentence case, and a failed Telegram test says why.",
+      "Arrows are no longer glued to buttons and links, and the cascade labels are in sentence case.",
+      "Screen readers no longer read out decorative icons.",
+    ],
+  },
+  {
     /* The fifth release of 2026-12-09 (text by Dev, DATE AND TAG ARE PLACEHOLDERS: PM sets both at release; the date is the tagged commit's %cs, rule 22). Tied to, in line order:
        #3049; #3051; #3050; #3048; #3057. Wording rows needed on production: 20261210f, 20261210g, 20261210h (20261210e is already on production). */
     date: '2026-12-09',
@@ -198,7 +242,6 @@ export const CHANGELOG: ChangelogEntry[] = [
       "An expired sign-in link says so and offers you a new one.",
       "Connecting Telegram keeps checking while your code is valid.",
       "The empty Briefing says what you will get.",
-      "The token unlock box suggests tickers as you type.",
       "Arena buttons you cannot use now look clearly unavailable.",
       "Journal notes and chat history stay with your own account.",
     ],

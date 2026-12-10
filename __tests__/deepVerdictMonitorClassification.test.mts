@@ -30,9 +30,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { ROOT } from './_appPath.mts';
-import { classifyOutcome, CANNOT_RUN_CODES } from '../qa/tools/regress/deep-verdict-classify.mjs';
+import { classifyOutcome, CANNOT_RUN_CODES, PRODUCT_FAILURE_CODES } from '../qa/tools/regress/deep-verdict-classify.mjs';
 
-const KNOWN_CODES = [...Object.keys(CANNOT_RUN_CODES), 'BAD_ANSWER'];
+const KNOWN_CODES = [...Object.keys(CANNOT_RUN_CODES), ...Object.keys(PRODUCT_FAILURE_CODES)];
 
 /**
  * CODES THE CLASSIFIER KNOWS BEFORE THE ROUTE RETURNS THEM, with the reason each one is here.
@@ -196,4 +196,14 @@ test('D5. CONTROL: every typed code the route can return is one this classifier 
     `${landed.join(', ')} is in ARRIVING_WITH but app/api/grok/route.ts now returns it. The change ` +
     'landed - remove the entry. This is the tightening step, and this assertion is what asks for it.',
   );
+});
+
+/* #3179 (AI read integrity): the route also refuses a read that stopped at the output limit (CUT_SHORT) and one that contradicts the chart numbers it was given (READ_MISMATCH), both 502 with the use handed back. Like BAD_ANSWER they are the model being called and the product refusing: FAILs, exit 1, never infrastructure. */
+test('D3b. CUT_SHORT and READ_MISMATCH are product failures like BAD_ANSWER, and none of the three is a can-not-run code', () => {
+  for (const code of ['BAD_ANSWER', 'CUT_SHORT', 'READ_MISMATCH']) {
+    const r = classifyOutcome({ status: 502, code, parseable: false });
+    assert.equal(r.exit, 1, `${code} must stay a FAIL`); assert.equal(r.label, 'FAIL'); assert.ok(r.reason.startsWith(`${code}:`), r.reason);
+    assert.equal(code in CANNOT_RUN_CODES, false, `${code} was softened into a can-not-run code`);
+    assert.equal(classifyOutcome({ status: 502, code, parseable: false, networkError: 'x' }).exit, 2, `${code}: a request that never completed is still can-not-run`);
+  }
 });

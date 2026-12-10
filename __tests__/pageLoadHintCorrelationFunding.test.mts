@@ -17,12 +17,17 @@ const tick = () => new Promise<void>((r) => setImmediate(r));
 
 test('H1. the failure rule over its full truth table (sliced from the component)', () => {
   const m = hint.match(/const failed = ([^;]+);/); assert.ok(m, 'CONTROL: the failed expression was not found');
-  /* the expression is OUR OWN checked-in source, never input */
-  const failed = new Function('waiting', 'errored', 'over', 'hasFrame', `return ${m![1]};`) as (w: boolean, e: boolean, o: boolean, f: boolean) => boolean;
-  for (const waiting of [true, false]) for (const errored of [true, false]) for (const over of [true, false]) for (const hasFrame of [true, false]) {
-    const want = waiting && (errored || (over && !hasFrame)); assert.equal(failed(waiting, errored, over, hasFrame), want, `waiting=${waiting} errored=${errored} over=${over} hasFrame=${hasFrame}`);
+  /* the expression is OUR OWN checked-in source, never input. RE-ANCHORED for #3134: a widget that rendered, or is asking for a tick, is waiting for the visitor and gets no red line. */
+  const failed = new Function('waiting', 'errored', 'over', 'hasFrame', 'rendered', 'interactive', `return ${m![1]};`) as (w: boolean, e: boolean, o: boolean, f: boolean, r: boolean, i: boolean) => boolean;
+  const B = [true, false];
+  for (const w of B) for (const e of B) for (const o of B) for (const f of B) for (const r of B) for (const i of B) {
+    assert.equal(failed(w, e, o, f, r, i), w && (e || (o && !f && !r && !i)), `waiting=${w} errored=${e} over=${o} hasFrame=${f} rendered=${r} interactive=${i}`);
   }
-  assert.equal(failed(true, false, true, true), false, 'a visible widget that is simply waiting must get no red text'); assert.equal(failed(true, false, false, false), false, 'not yet 6 s and no error: no red text'); assert.equal(failed(true, true, false, true), true, 'a reported widget error must show at once');
+  const tick = hint.match(/const tick = ([^;]+);/); assert.ok(tick, 'CONTROL: the tick expression was not found');
+  const say = new Function('waiting', 'interactive', 'errored', `return ${tick![1]};`) as (w: boolean, i: boolean, e: boolean) => boolean;
+  for (const w of B) for (const i of B) for (const e of B) assert.equal(say(w, i, e), w && i && !e, `tick waiting=${w} interactive=${i} errored=${e}`);
+  assert.ok(hint.includes("display: tick ? undefined : 'none'") && hint.includes("t('LOGIN_CAPTCHA_TICK')"), 'the tick line is gone or always shown');
+  assert.ok(hint.includes('onWidgetLoad: () => setRendered(true)') && hint.includes('onBeforeInteractive: () => setInteractive(true)') && hint.includes('onAfterInteractive: () => setInteractive(false)'), 'the widget callbacks no longer feed the rule');
   assert.ok(hint.includes("data-testid=\"captcha-stuck-hint\"") && hint.includes("display: failed ? undefined : 'none'") && hint.includes('useGraceElapsed(6_000)'), 'the hint lost its testid / hidden-when-fine / 6 s');
   assert.ok(hint.includes('return () => clearInterval(id);'), 'the frame poll leaks its interval');
 });
@@ -30,6 +35,7 @@ test('H2. each form passes the id of its own widget and wires onError / onSucces
   for (const [file, ids] of [['app/(main)/login/page.tsx', ['cf-turnstile-magiclink', 'cf-turnstile-password']], ['app/(main)/forgot-password/page.tsx', ['cf-turnstile-forgot-password']]] as const) {
     const s = read(file);
     for (const id of ids) { assert.ok(s.includes(`widgetId="${id}"`), `${file}: the hint does not name ${id}`); assert.ok((s.match(new RegExp(`${id}`, 'g')) ?? []).length >= 2, `${file}: ${id} is only the hint's argument, no widget is rendered with that id`); }
+    for (const cap of file.includes('forgot') ? ['cap'] : ['magicCap', 'pwCap']) for (const part of [`rendered={${cap}.rendered} interactive={${cap}.interactive}`, `{...${cap}.handlers}`, `${cap}.reset();`]) assert.ok(s.includes(part), `${file}: ${part} missing (state not fed, or Try again keeps the old widget's state)`);
     assert.ok(/onError=\{\(\) => \{[^}]*set\w*CaptchaErr\(true\)/.test(s), `${file}: a widget error does not set the flag`); assert.ok(/onSuccess=\{t => \{ set\w*CaptchaErr\(false\)/.test(s), `${file}: success does not clear the flag`);
   }
 });

@@ -1,4 +1,5 @@
 'use client';
+import { fundingBandOf } from '@/lib/fundingBands';
 import { useState, useRef } from 'react';
 import { useMarket, COINS, CoinId, computeSqueezeScore } from '@/lib/marketStore';
 import { withAlpha } from '@/lib/color';
@@ -48,13 +49,13 @@ function computeTFSignal(
      The 0.01% / -0.005% rungs are gone, as in computeSqueezeScore. */
   const flushSide = rsiFlush > 0;
   if (fr != null) {
-    const pct = fr * 100;
+    const fb = fundingBandOf(fr);   // the one band set (lib/fundingBands.ts)
     if (flushSide) {
-      if      (pct >= 0.05) flushScore += 25;
-      else if (pct >= 0.02) flushScore += 15;
+      if      (fb === 'heavyPos') flushScore += 25;
+      else if (fb === 'mildPos')  flushScore += 15;
     } else {
-      if      (pct <= -0.03)  sqzScore += 25;
-      else if (pct <= -0.015) sqzScore += 15;
+      if      (fb === 'heavyNeg') sqzScore += 25;
+      else if (fb === 'mildNeg')  sqzScore += 15;
     }
   }
   if (longRatio != null && shortRatio != null) {
@@ -319,8 +320,8 @@ export default function MultiTFSqueezeView() {
 
       {/* Footer legend */}
       <div style={{ padding: '6px 14px', borderTop: '0.5px solid rgba(255,255,255,0.05)', display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-        <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--green-2)' }}>{t('MULTI_TF_SQUEEZE_VIEW_LEGEND_SQUEEZE')}</span>
-        <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)' }}>{t('MULTI_TF_SQUEEZE_VIEW_LEGEND_FLUSH')}</span>
+        <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--green-2)' }}>{t('MULTI_TF_SQUEEZE_VIEW_LEGEND_SQUEEZE2')}</span>
+        <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)' }}>{t('MULTI_TF_SQUEEZE_VIEW_LEGEND_FLUSH2')}</span>
         <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt-dim)' }}>{t('MULTI_TF_SQUEEZE_VIEW_LEGEND_FORMULA')}</span>
       </div>
     </div>
