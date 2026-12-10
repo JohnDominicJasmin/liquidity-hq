@@ -3,6 +3,7 @@ import { checkCronAuth } from '@/lib/cronAuth';
 import { BOT_COMMANDS } from '@/lib/telegramBotText';
 import { tgText, TG_LOCALES, type TgLocale } from '@/lib/telegramI18n';
 import { tgLabelsFor } from '@/lib/telegramLabels';
+import { mayRegisterTelegramBot } from '@/lib/telegramSetupGuard';
 
 /* The updates the bot needs: messages, Confirm taps and Mute taps (callback_query), and my_chat_member (a person blocking or unblocking the bot). */
 const ALLOWED_UPDATES = ['message', 'callback_query', 'my_chat_member'];
@@ -48,6 +49,11 @@ export async function GET(req: NextRequest) {
   // Never trust the request's Host header for the URL we register with Telegram -
   // an attacker could spoof it and redirect all future bot updates to their own server.
   const base = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000';
+  /* This route re-points the bot and rewrites its command menu, and a bot has one webhook: a service that only shares the bot's token (qa, staging) must never run it. Production, or a host that set
+     TELEGRAM_BOT_OWN=1 because it has its own bot. Checked before ANY call to Telegram, the read of the current webhook included. */
+  if (!mayRegisterTelegramBot(base, process.env.TELEGRAM_BOT_OWN)) {
+    return NextResponse.json({ ok: false, error: 'This host does not own the Telegram bot: setup-webhook only runs on the production host, or on a host with its own bot (TELEGRAM_BOT_OWN=1)' }, { status: 403 });
+  }
   const webhookUrl = `${base.replace(/\/$/, '')}/api/telegram/webhook`;
   const webhookSecret = process.env.TELEGRAM_WEBHOOK_SECRET;
   /* A webhook registered WITHOUT a secret_token is answered 401 on every update by /api/telegram/webhook (it fails closed), so linking would
