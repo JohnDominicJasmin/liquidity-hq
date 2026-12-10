@@ -316,7 +316,7 @@ export default function BriefingTerminal() {
         setBriefErr(
           data.code === 'RATE_LIMIT'
             ? t('BRIEFING_RATE_LIMIT_MSG', { error: t('BRIEFING_RATE_LIMIT_DEFAULT'), resetTime: nextResetLocalTime() })
-            : apiErrorText(t, res.status, data.code, data.error, 'BRIEFING_UNKNOWN_ERROR')
+            : res.status === 503 ? t('AI_ERR_UNAVAILABLE') : apiErrorText(t, res.status, data.code, data.error, 'BRIEFING_UNKNOWN_ERROR')
         );
       } else {
         setBrief(data.briefing ?? '');
