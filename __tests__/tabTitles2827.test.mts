@@ -24,7 +24,7 @@ test('T2. the text', () => {
 });
 
 test('T3. every listed path is a page and every label exists', () => {
-  assert.equal(listed.length, 31, 'CONTROL: the table parsed');
+  assert.equal(listed.length, 36, 'CONTROL: the table parsed');   /* #3164: five more pages got their tab name in the reader's language (31 to 36) */
   const pages = new Set<string>();
   const walk = (dir: URL, url: string) => { for (const e of readdirSync(dir, { withFileTypes: true })) { if (e.isDirectory()) walk(new URL(`${e.name}/`, dir), /^\(.*\)$/.test(e.name) ? url : `${url}/${e.name}`); else if (e.name === 'page.tsx') pages.add(url || '/'); } };
   walk(new URL('../app/', import.meta.url), '');

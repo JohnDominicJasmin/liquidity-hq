@@ -70,6 +70,7 @@ export function computeDistributionScore(d: DistributionInputs): DistributionSco
   // 5 - Retail still euphoric (max 15): positive funding = crowd buying what
   //     the big players are selling to them
   if (d.fundingRatePct != null) {
+    // SCORING-ENGINE CUT-OFF (PM 2026-12-10): this detects an extreme for this model's score, a different job from the display bands the screens share (lib/fundingBands.ts); deliberately not moved to them.
     if      (d.fundingRatePct >= 0.03) { score += 15; reasons.push('Retail longs paying'); }
     else if (d.fundingRatePct >= 0.01) { score += 8;  reasons.push('Funding positive'); }
   }

@@ -29,6 +29,12 @@ export function authTokenKeys(keys: readonly string[]): string[] {
 export const INACTIVITY_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
 /** Set when a session was ended for idleness, so the next screen can say so (components/IdleSignOutNotice.tsx). */
+/** Did a sign-in happen within `maxAgeMs` (default 10 minutes)? The client's side of the recent-sign-in rule (the server decides for real: lib/authUser.ts signedInRecently). */
+export function isRecentSignIn(lastSignInAt: string | null | undefined, maxAgeMs: number = 10 * 60_000, nowMs: number = Date.now()): boolean {
+  const t = lastSignInAt ? Date.parse(lastSignInAt) : NaN;
+  return Number.isFinite(t) && nowMs - t <= maxAgeMs;
+}
+
 export const IDLE_SIGNOUT_KEY = 'lhq_idle_signed_out';
 export const IDLE_SIGNOUT_EVENT = 'lhq-idle-signout';
 /** Where the last-activity timestamp is stored. Read by AuthProvider and by the pre-paint script. */

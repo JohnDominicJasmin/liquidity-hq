@@ -23,7 +23,7 @@ export default function ForgotPasswordPage() {
 
   const submit = async () => {
     const trimmed = email.trim();
-    if (!trimmed) return;
+    if (!trimmed || loading) return;   // Enter is not the button: no second request while one runs
     if (TURNSTILE_SITE_KEY && !captchaToken) {
       setError(t('LOGIN_ERROR_COMPLETE_VERIFICATION'));
       return;
