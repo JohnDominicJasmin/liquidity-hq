@@ -747,7 +747,11 @@ function Inner() {
     if (!db || !user) return;
     const entryNum = parseFloat(entry);
     const stopNum  = parseFloat(stopLoss);
-    if (!entryNum || !stopNum) return;
+    /* SAY WHAT IS WRONG, KEEP THE FORM (paying customer bug hunt, PM 2026-12-11): a zero or empty price used to do nothing at all, and a stop on the wrong side of the entry was saved, so its risk and R read as a
+       normal trade. The line sits under the fields and the typed numbers stay. */
+    if (!(entryNum > 0) || !(stopNum > 0)) { setLogError('prices'); return; }
+    if (direction === 'LONG' ? stopNum >= entryNum : stopNum <= entryNum) { setLogError(direction === 'LONG' ? 'stopLong' : 'stopShort'); return; }
+    setLogError(null);
 
     const localNow     = getLocalNow();
     const session = getSessionName(localNow);
@@ -831,6 +835,8 @@ function Inner() {
   const [deleteFailed, setDeleteFailed] = useState(false);
   /* J2: a failed save, close or edit used to look like it worked (the form cleared, the list reloaded, the trade silently stayed as it was). Only a write the database confirmed closes the form; a failure says so and keeps what was typed. */
   const [saveFailed, setSaveFailed] = useState(false);
+  const [logError, setLogError] = useState<null | 'prices' | 'stopLong' | 'stopShort'>(null);
+  useEffect(() => { setLogError(null); }, [entry, stopLoss, direction]);
   // Asked first with our own dialog (OWNER-RULES 30); the delete itself runs when it is confirmed.
   const [confirmTradeId, setConfirmTradeId] = useState<string | null>(null);
   const deleteTrade = (id: string) => setConfirmTradeId(id);
@@ -1007,6 +1013,11 @@ function Inner() {
                 </div>
               </div>
             </div>
+            {logError && (
+              <div className="tj-autofill" role="alert" data-testid="journal-log-error" style={{ color: 'var(--red-fg)' }}>
+                {t(logError === 'prices' ? 'TRADE_JOURNAL_LOG_ERR_PRICES' : logError === 'stopLong' ? 'TRADE_JOURNAL_LOG_ERR_STOP_LONG' : 'TRADE_JOURNAL_LOG_ERR_STOP_SHORT')}
+              </div>
+            )}
             {riskUsd != null && (
               <div className="tj-autofill">
                 {t('TRADE_JOURNAL_LOG_RISK_LINE', { amount: riskUsd.toFixed(2) })}{riskFromLevels == null ? ` ${t('TRADE_JOURNAL_LOG_RISK_AUTO_SUFFIX')}` : ''}
