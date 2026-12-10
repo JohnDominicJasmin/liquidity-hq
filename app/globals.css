@@ -9829,3 +9829,7 @@ html .csb2-grade-legend > span { white-space: nowrap; }
 /* FROM 768 the Journal and Alerts pages end with the same room the phone has, so the last content scrolls clear of the floating Ask AI and Setup pair (PM sign-off on the 768/1280 shots, 2026-12-11). */
 @media (min-width: 768px) { .app-content:has(.journal-term-wrap, .alerts-term-wrap) { padding-bottom: 120px; } }
 @keyframes tjx-pulse { 50% { opacity: .55; } }
+/* THE SKIP LINK (components/SkipToContent.tsx): out of sight until a keyboard focuses it, then top left above everything. */
+.skip-link { position: fixed; left: 8px; top: -80px; z-index: 100000; padding: 10px 14px; background: var(--bg0); color: var(--txt); border: 1px solid var(--accent); border-radius: 6px; font-size: var(--fs-label); font-weight: 600; text-decoration: none; }
+.skip-link:focus { top: 8px; }
+#main-content:focus { outline: none; }

@@ -65,6 +65,9 @@ type T = (key: LabelKey, vars?: Record<string, string | number>) => string;
 export function trText(t: T, s: string): string {
   const key = KEYS[s];
   if (key) return t(key);
+  // "Wednesday (UTC)": the weekday translated, the zone name as it is (UTC is the same in every language).
+  const utcDay = s.match(/^(.+) \(UTC\)$/);
+  if (utcDay && KEYS[utcDay[1]]) return `${t(KEYS[utcDay[1]])} (UTC)`;
   const pts = s.match(/^(\d+) of 15 points$/);
   if (pts) return t('MARKET_READ_TXT_DAY_POINTS', { n: pts[1] });
   const w = s.match(/^Waiting for (.+) data before giving a read\.$/);
