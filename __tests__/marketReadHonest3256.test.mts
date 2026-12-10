@@ -105,3 +105,9 @@ test('R5. the words: every new sub-line is at most 12 words (the #2665 rule) and
   const KEYS = ['MARKET_READ_CONDITIONS_LABEL2', 'MARKET_READ_TIP2', 'MARKET_READ_TXT_COND_GOOD', 'MARKET_READ_TXT_COND_MID', 'MARKET_READ_TXT_COND_WEAK', 'MARKET_READ_TXT_OTHER_HOURS', 'MARKET_READ_TXT_POINTS', 'MARKET_READ_TXT_READ_OF', 'MARKET_READ_TXT_SESSION', 'MARKET_READ_TXT_SUB2_GOOD', 'MARKET_READ_TXT_SUB2_MID', 'MARKET_READ_TXT_SUB2_MIXED', 'MARKET_READ_TXT_SUB2_WEAK'];
   for (const k of KEYS) for (const loc of ['ar', 'en', 'ko', 'ru', 'zh']) assert.equal(m.split(`('${k}','${loc}',`).length - 1, 2, `${k} ${loc}: one row per block`);
 });
+
+test('R3b. ONE reading is not enough for a word (#3256 follow-up): a single mild or strong smart-money reading says Not available, still counting how many were read; two readings say a word', () => {
+  for (const one of [{ cbPremiumPct: 0.1 }, { btcExchangeNetFlow: -150 }, { cbPremiumPct: -0.1 }] as const) { const r = SM(one); assert.deepEqual([r.label, r.available, r.read], ['Not available', false, 1], JSON.stringify(one)); }
+  const oneCoin = SM({}, { fundingRate: 0.0003 }); assert.deepEqual([oneCoin.label, oneCoin.available, oneCoin.read], ['Not available', false, 1], 'a single coin reading is one reading');
+  assert.equal(SM({ cbPremiumPct: 0.1, btcExchangeNetFlow: -150 }).label, 'Bullish'); assert.equal(SM({ cbPremiumPct: -0.1, btcExchangeNetFlow: 150 }).label, 'Bearish');
+});
