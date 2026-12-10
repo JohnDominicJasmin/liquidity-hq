@@ -158,11 +158,11 @@ const MAX_ATTEMPTS = Number(provider.match(/const SETTINGS_SAVE_MAX_ATTEMPTS = (
 /** The provider's own `attemptSave`, driven by the real retryWithBackoff with the provider's attempt count. */
 async function save(responses: Array<FakeResponse | 'throw'>) {
   const body = between(provider, '    type AttemptResult =', '\n    const { result } = await retryWithBackoff(attemptSave, {', 'attemptSave in flushToDb');
-  const make = compile<(getAuthToken: () => Promise<string>, partial: object, fieldUpdatedAtRef: { current: Record<string, string> }, fetch: () => Promise<FakeResponse>) => AttemptSave>(
-    ['getAuthToken', 'partial', 'fieldUpdatedAtRef', 'fetch'], `type AttemptResult =${body}\nreturn attemptSave;`, 'attemptSave');
+  const make = compile<(getAuthToken: () => Promise<string>, partial: object, fieldUpdatedAtRef: { current: Record<string, string> }, fetch: () => Promise<FakeResponse>, signal?: AbortSignal) => AttemptSave>(
+    ['getAuthToken', 'partial', 'fieldUpdatedAtRef', 'fetch', 'signal'], `type AttemptResult =${body}\nreturn attemptSave;`, 'attemptSave');
   let i = 0;
   const fetchStub = async () => { const r = responses[Math.min(i++, responses.length - 1)]; if (r === 'throw') throw new TypeError('Failed to fetch'); return r; };
-  const attemptSave = make(async () => 'token', { account_size: 1000 }, { current: {} }, fetchStub);
+  const attemptSave = make(async () => 'token', { account_size: 1000 }, { current: {} }, fetchStub, undefined);   /* #3133: attemptSave now passes the try's signal to fetch; the harness has none */
   const outcome = await retryWithBackoff(attemptSave, { maxAttempts: MAX_ATTEMPTS, backoffMs: [0, 0, 0, 0, 0] });
   return { ...outcome, fetches: i };
 }

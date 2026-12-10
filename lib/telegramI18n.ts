@@ -87,14 +87,14 @@ export function localizeTelegram(text: string, locale: TgLocale, labels: Readonl
 /** The inline keyboard under an OI / CVD / rapid-move alert, in the reader's language: each button is rebuilt from its own callback data
  *  (`tmute:<rule>:<hours>`), so its text never depends on matching English. A button whose data is not a mute button is left as it is. */
 const TYPE_KEY: Record<string, string> = { oi_spike: 'TG_TYPE_OI', cvd: 'TG_TYPE_CVD', rapid_move: 'TG_TYPE_RAPID' };
-export function localizeKeyboard<T extends { inline_keyboard: { text: string; callback_data: string }[][] }>(
+export function localizeKeyboard<T extends { inline_keyboard: { text: string; callback_data?: string }[][] }>(
   markup: T | null | undefined, locale: TgLocale, labels: Readonly<Record<string, string>> | null | undefined,
 ): T | null | undefined {
   if (!markup || locale === 'en' || !labels) return markup;
   return {
     ...markup,
     inline_keyboard: markup.inline_keyboard.map((row) => row.map((b) => {
-      const m = /^tmute:([a-z_]+):(\d+)$/.exec(b.callback_data);
+      const m = /^tmute:([a-z_]+):(\d+)$/.exec(b.callback_data ?? '');
       if (!m || !TYPE_KEY[m[1]]) return b;
       // The short form ("Mute 1 h") is the one-type message; the long form names the type (lib/alertTypeMute.ts typeMuteKeyboard).
       const text = b.text === `Mute ${m[2]} h`
