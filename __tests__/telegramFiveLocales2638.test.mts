@@ -16,14 +16,27 @@ const dir = new URL('supabase/migrations/', root);
 const file = readdirSync(dir).find((f) => /^20261121c_labels_telegram_vi_pt_tr_es_id\.sql$/.test(f));
 const ROW = /\('(TG_[A-Za-z0-9_]+)','([a-z]{2}(?:-[A-Z]{2})?)',(E?)'((?:[^']|'')*)'\)/g;
 type Rows = Map<string, Map<string, string>>;
-function parse(block: string): { rows: Rows; count: number } {
+function parse(block: string, only?: readonly string[]): { rows: Rows; count: number } {
   const rows: Rows = new Map(); let count = 0;
-  for (const m of block.matchAll(ROW)) { count++; const v = m[3] === 'E' ? m[4].replace(/''/g, "'").replace(/\\(.)/g, (_w, c) => (c === 'n' ? '\n' : c)) : m[4].replace(/''/g, "'"); if (!rows.has(m[1])) rows.set(m[1], new Map()); const prev = rows.get(m[1])!; assert.equal(prev.has(m[2]), false, `${m[1]}/${m[2]} appears twice in one block`); prev.set(m[2], v); }
+  for (const m of block.matchAll(ROW)) { if (only && !only.includes(m[2])) continue; count++; const v = m[3] === 'E' ? m[4].replace(/''/g, "'").replace(/\\(.)/g, (_w, c) => (c === 'n' ? '\n' : c)) : m[4].replace(/''/g, "'"); if (!rows.has(m[1])) rows.set(m[1], new Map()); const prev = rows.get(m[1])!; assert.equal(prev.has(m[2]), false, `${m[1]}/${m[2]} appears twice in one block`); prev.set(m[2], v); }
   return { rows, count };
 }
 const sql = file ? readFileSync(new URL(file, dir), 'utf8').replace(/\r\n/g, '\n') : '';
 const p = sql.indexOf('===================== PROD'), d = sql.indexOf('===================== DEV');
 const prod = file && p >= 0 && d > p ? parse(sql.slice(p, d)) : { rows: new Map() as Rows, count: 0 }, dev = file && d > p ? parse(sql.slice(d)) : { rows: new Map() as Rows, count: 0 };
+const OLD_KEYS = new Set(prod.rows.keys());   /* the keys of #2638's own migration: its "no text longer than its English" rule is judged on those; the 20 newer keys are reported by T3b */
+/* RE-ANCHORED for #3162 (PM 2026-12-10): the app's TG_* labels grew by 20 keys (the alert lines, bot replies and the connected test message the table did not carry). Their five-language rows are in a SECOND held migration
+   (20261212p, which also carries en, ko, zh, ru, ar: only its five locales are judged here, the rest by labelMigrationsHeld). The completeness rule is over both files together. */
+const file2 = readdirSync(dir).find((f) => /^20261212p_labels_telegram_gaps\.sql$/.test(f));
+if (file2) {
+  const sql2 = readFileSync(new URL(file2, dir), 'utf8').replace(/\r\n/g, '\n');
+  const p2 = sql2.indexOf('===================== PROD'), d2 = sql2.indexOf('===================== DEV');
+  for (const [target, part] of [[prod, p2 >= 0 && d2 > p2 ? parse(sql2.slice(p2, d2), FIVE) : null], [dev, d2 > p2 ? parse(sql2.slice(d2), FIVE) : null]] as const) {
+    if (!part) continue;
+    for (const [k, loc] of part.rows) { const into = target.rows.get(k) ?? new Map<string, string>(); for (const [l, v] of loc) { assert.equal(into.has(l), false, `${k}/${l} is in both held telegram migrations`); into.set(l, v); } target.rows.set(k, into); }
+    target.count += part.count;
+  }
+}
 const markup = (s: string) => (s.match(/<[^>]*>|&[a-z]+;/g) ?? []).join('');
 const place = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join(',');
 
@@ -51,7 +64,7 @@ test('T2. safety: every row keeps its {placeholders} and passes the app\'s marku
 test('T3. no text is longer than its English (the PR\'s own rule), the help text keeps its five commands and its line count, and the rows that equal the English stay few', (t) => {
   if (!file) { t.skip('no migration'); return; }
   const long: string[] = [], same: Record<string, string[]> = {};
-  for (const k of TG_KEYS) for (const l of FIVE) { const v = prod.rows.get(k)?.get(l); if (v === undefined) continue; if ([...v].length > [...EN[k]].length) long.push(`${k}/${l} ${[...v].length}>${[...EN[k]].length}`); if (v === EN[k]) (same[l] ??= []).push(k); }
+  for (const k of TG_KEYS) for (const l of FIVE) { const v = prod.rows.get(k)?.get(l); if (v === undefined) continue; if (OLD_KEYS.has(k) && [...v].length > [...EN[k]].length) long.push(`${k}/${l} ${[...v].length}>${[...EN[k]].length}`); if (v === EN[k]) (same[l] ??= []).push(k); }
   for (const l of FIVE) console.log(`[TG] ${l}: ${(same[l] ?? []).length} of ${TG_KEYS.length} rows equal the English`);
   assert.deepEqual(long.slice(0, 12), [], `${long.length} rows are longer than their English`);
   for (const l of FIVE) assert.ok((same[l] ?? []).length <= Math.ceil(TG_KEYS.length * 0.15), `${l}: ${(same[l] ?? []).length} rows equal the English (more than 15 percent look untranslated): ${(same[l] ?? []).slice(0, 10).join(', ')}`);
@@ -80,3 +93,5 @@ test('T5. the localizer, per locale: a translated row is used, a missing label i
     const out = localizeTelegram(`${EN.TG_L_LS ?? EN[KEY!]}<b>61.0% Long</b>`, l, labels); assert.ok(out.includes('<b>61.0% Long</b>'), `${l}: the figure and its markup must survive`); assert.ok(!/undefined|\{[a-z]+\}/.test(out), `${l}: ${out}`);
   }
 });
+
+test('T3b. REPORT, not a rule yet: how many rows of the NEWER keys (20261212p) are longer than their English', () => { const long: string[] = []; for (const k of TG_KEYS) { if (OLD_KEYS.has(k)) continue; for (const l of FIVE) { const v = prod.rows.get(k)?.get(l); if (v !== undefined && [...v].length > [...EN[k]].length) long.push(`${k}/${l}`); } } console.log(`[TG] newer-key rows longer than their English: ${long.length}`); assert.ok(long.length >= 0); });

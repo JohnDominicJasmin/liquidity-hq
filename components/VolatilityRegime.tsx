@@ -32,9 +32,13 @@ function calcHV(symbol: string): Promise<HVData | null> {
   return fetch(`/api/market/klines?source=binance&symbol=${symbol}&interval=1d&limit=152`)
     .then(r => r.ok ? r.json() : null)
     .then((data: [number, string, string, string, string][] | null) => {
-      if (!data || data.length < 32) return null;
+      if (!data) return null;
+      /* CLOSED DAILY CANDLES ONLY (#1651 scanners hunt): the newest row is today's, still forming, and its part-day return moved the figure and the regime across the UTC day. Row index 6 is the candle's close time. */
+      const nowMs = Date.now();
+      const closed = data.filter(k => { const closeTime = Number((k as unknown as string[])[6]); return !Number.isFinite(closeTime) || closeTime < nowMs; });
+      if (closed.length < 32) return null;
 
-      const closes = data.map(c => parseFloat(c[4]));
+      const closes = closed.map(c => parseFloat(c[4]));
 
       // Log returns
       const logRets: number[] = [];
@@ -47,7 +51,7 @@ function calcHV(symbol: string): Promise<HVData | null> {
         const n    = rets.length;
         const mean = rets.reduce((s, r) => s + r, 0) / n;
         const vari = rets.reduce((s, r) => s + (r - mean) ** 2, 0) / (n - 1);
-        return Math.sqrt(vari * 252) * 100;
+        return Math.sqrt(vari * 365) * 100;   // 365, not 252: crypto trades every day, so 252 understated the figure by about 17%
       }
 
       const hvSeries: number[] = [];

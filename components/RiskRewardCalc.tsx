@@ -6,6 +6,7 @@ import EmptyState from '@/components/EmptyState';
 import Tip from '@/components/Tip';
 import { useLabels } from '@/lib/labels';
 import { calcRiskReward } from '@/lib/riskReward';
+import { capInput } from '@/lib/calcInput';
 
 function fmtUSD(v: number) {
   if (v >= 100) return '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -97,7 +98,7 @@ export default function RiskRewardCalc({ coin }: { coin: CoinId | '' }) {
           <div className="ps-field ps-field-sm">
             <label className="ps-lbl">{t('CALC_RR_WIN_RATE_LABEL')}</label>
             <div className="ps-irow">
-              <input className="ps-inp" aria-label={t('CALC_RR_WIN_RATE_LABEL')} type="number" placeholder="50" min="1" max="99" value={winRate} onChange={e => setWinRate(e.target.value)} />
+              <input className="ps-inp" aria-label={t('CALC_RR_WIN_RATE_LABEL')} type="number" placeholder="50" min="0" max="100" value={winRate} onChange={e => setWinRate(capInput(e.target.value, 100))} />
               <span className="ps-affix ps-suffix">%</span>
             </div>
           </div>

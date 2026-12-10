@@ -45,6 +45,15 @@ function accBar(pct: number, color: string) {
   );
 }
 
+/* The API sends each signal's English name beside a stable id; the id picks the label so the table reads in the customer's language. An id not listed shows the API's own text. */
+const SIGNAL_NAME_KEYS: Record<string, LabelKey> = {
+  ema_bull_cross: 'SIGNAL_ACCURACY_NAME_EMA_BULL_CROSS',
+  ema_bear_cross: 'SIGNAL_ACCURACY_NAME_EMA_BEAR_CROSS',
+  rsi_oversold: 'SIGNAL_ACCURACY_NAME_RSI_OVERSOLD',
+  rsi_overbought: 'SIGNAL_ACCURACY_NAME_RSI_OVERBOUGHT',
+  ema_align_long: 'SIGNAL_ACCURACY_NAME_EMA_ALIGN_LONG',
+};
+
 const COLS: { labelKey: LabelKey; align: 'left' | 'right'; tipKey: LabelKey | null }[] = [
   { labelKey: 'SIGNAL_ACCURACY_COL_SIGNAL',       align: 'left',  tipKey: null },
   { labelKey: 'SIGNAL_ACCURACY_COL_TF',           align: 'right', tipKey: null },
@@ -147,7 +156,7 @@ export default function SignalAccuracy() {
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
                     <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: dirColor }}>{dirIcon}</span>
-                    <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 600, color: 'var(--txt)' }}>{sig.label}</span>
+                    <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 600, color: 'var(--txt)' }}>{SIGNAL_NAME_KEYS[sig.name] ? t(SIGNAL_NAME_KEYS[sig.name]) : sig.label}</span>
                   </div>
                   <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt-dim)' }}>
                     {t('SIGNAL_ACCURACY_AVG_RETURN', { sign: sig.direction === 'long' && sig.avgReturn6 > 0 ? '+' : '', value: sig.avgReturn6.toFixed(2) })}
