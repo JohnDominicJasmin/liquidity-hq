@@ -13,7 +13,7 @@ import { safeNextPath } from '@/lib/safeNext';
 import { isRecentSignIn } from '@/lib/authSession';
 import LoadingState from '@/components/LoadingState';
 import PasswordField from '@/components/PasswordField';
-import { passwordMeetsPolicy } from '@/lib/passwordPolicy';
+import { randomSignupPassword } from '@/lib/passwordPolicy';
 import { useLabels } from '@/lib/labels';
 import SkipToContent from '@/components/SkipToContent';
 
@@ -59,7 +59,6 @@ function LoginInner() {
   const [pwMode, setPwMode]             = useState<'signin' | 'signup'>(isSignup ? 'signup' : 'signin');
   const [pwEmail, setPwEmail]           = useState('');
   const [password, setPassword]         = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
   const [pwLoading, setPwLoading]       = useState(false);
   const [pwError, setPwError]           = useState('');
   /* Set when a password sign-in failed because the email was never confirmed: shows the resend action (#10). */
@@ -179,18 +178,9 @@ function LoginInner() {
 
   const submitPassword = async () => {
     const trimmed = pwEmail.trim();
-    if (!trimmed || !password || pwLoading) return;   // Enter is not the button: no second request while one runs
+    if (!trimmed || (pwMode === 'signin' && !password) || pwLoading) return;   // Enter is not the button: no second request while one runs
     if (TURNSTILE_SITE_KEY && !pwCaptchaToken) {
       setPwError(t('LOGIN_ERROR_COMPLETE_VERIFICATION'));
-      return;
-    }
-    if (pwMode === 'signup' && password !== confirmPassword) {
-      setPwError(t('LOGIN_PASSWORD_MISMATCH'));
-      return;
-    }
-    // Must match Supabase's own policy exactly - see lib/passwordPolicy.ts.
-    if (pwMode === 'signup' && !passwordMeetsPolicy(password)) {
-      setPwError(t('LOGIN_PASSWORD_POLICY_ERROR'));
       return;
     }
     const sb = getSupabase();
@@ -201,9 +191,11 @@ function LoginInner() {
 
     if (pwMode === 'signup') {
       track.signIn('password_signup');
+      /* THE SIGN-UP ASKS FOR THE EMAIL ONLY (first-hour bug hunt #6): the password is chosen once, on the screen after the confirmation link (the database blanks the one given here until then), so the
+         account is created with a password nobody knows instead of making the visitor type one twice for nothing. */
       const { data, error } = await withSignInLimit(sb.auth.signUp({
         email: trimmed,
-        password,
+        password: randomSignupPassword(),
         options: {
           emailRedirectTo: passwordCallbackUrl(),
           ...(pwCaptchaToken ? { captchaToken: pwCaptchaToken } : {}),
@@ -408,7 +400,7 @@ function LoginInner() {
               <div className="login-success-desc" data-testid="signup-neutral">
                 {t('AUTH_SIGNUP_NEUTRAL_SENT')}<br />
                 {t('AUTH_SIGNUP_NEUTRAL_HAVE_ACCOUNT')}{' '}
-                <button type="button" className="login-back-btn" style={{ display: 'inline', minHeight: 44, padding: '0 6px' }} onClick={() => { setConfirmEmailSent(false); setPwMode('signin'); setPassword(''); setConfirmPassword(''); }}>{t('LOGIN_TAB_SIGNIN')}</button>
+                <button type="button" className="login-back-btn" style={{ display: 'inline', minHeight: 44, padding: '0 6px' }} onClick={() => { setConfirmEmailSent(false); setPwMode('signin'); setPassword(''); }}>{t('LOGIN_TAB_SIGNIN')}</button>
                 {' '}<Link href="/forgot-password" className="login-back-btn" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '0 6px' }}>{t('AUTH_SIGNUP_NEUTRAL_RESET')}</Link>
               </div>
               <div className="login-success-desc" data-testid="login-check-spam">{t('LOGIN_CHECK_SPAM')}</div>
@@ -428,7 +420,7 @@ function LoginInner() {
               >
                 {resendState === 'sent' ? t('LOGIN_RESEND_CONFIRM_SENT') : resendState === 'failed' ? t('LOGIN_RESEND_CONFIRM_FAILED') : t('LOGIN_RESEND_CONFIRM_BUTTON')}
               </button>
-              <button className="login-back-btn" onClick={() => { setConfirmEmailSent(false); setPwEmail(''); setPassword(''); setConfirmPassword(''); }}>
+              <button className="login-back-btn" onClick={() => { setConfirmEmailSent(false); setPwEmail(''); setPassword(''); }}>
                 {t('LOGIN_USE_DIFFERENT_EMAIL_BUTTON')}
               </button>
             </div>
@@ -468,31 +460,23 @@ function LoginInner() {
                     autoFocus
                   />
                 </div>
-                <PasswordField
-                  label={pwMode === 'signup' ? t('LOGIN_PASSWORD_NEW_PLACEHOLDER') : t('LOGIN_PASSWORD_PLACEHOLDER')}
-                  value={password}
-                  onChange={setPassword}
-                  onEnter={() => { if (pwMode === 'signin') submitPassword(); }}
-                  autoComplete={pwMode === 'signup' ? 'new-password' : 'current-password'}
-                  invalid={!!pwError}
-                  describedBy="pw-error"
-                  showRules={pwMode === 'signup'}
-                />
-                {pwMode === 'signup' && (
+                {pwMode === 'signin' ? (
                   <PasswordField
-                    label={t('LOGIN_PASSWORD_CONFIRM_PLACEHOLDER')}
-                    value={confirmPassword}
-                    onChange={setConfirmPassword}
+                    label={t('LOGIN_PASSWORD_PLACEHOLDER')}
+                    value={password}
+                    onChange={setPassword}
                     onEnter={submitPassword}
-                    autoComplete="new-password"
+                    autoComplete="current-password"
                     invalid={!!pwError}
                     describedBy="pw-error"
                   />
+                ) : (
+                  <p className="login-sub" data-testid="signup-password-later" style={{ margin: 0 }}>{t('LOGIN_SIGNUP_PASSWORD_LATER')}</p>
                 )}
                 <button
                   className="login-email-btn"
                   onClick={submitPassword}
-                  disabled={pwLoading || !pwEmail.trim() || !password || (!!TURNSTILE_SITE_KEY && !pwCaptchaToken)}
+                  disabled={pwLoading || !pwEmail.trim() || (pwMode === 'signin' && !password) || (!!TURNSTILE_SITE_KEY && !pwCaptchaToken)}
                 >
                   {pwLoading ? <span className="login-spinner" /> : (pwMode === 'signup' ? t('LOGIN_CREATE_ACCOUNT_BUTTON') : t('LOGIN_SIGNIN_BUTTON'))}
                 </button>

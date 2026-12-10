@@ -39,3 +39,20 @@ export const PASSWORD_RULES: PasswordRule[] = [
 export function passwordMeetsPolicy(pw: string): boolean {
   return PASSWORD_RULES.every(r => r.test(pw));
 }
+
+/** A password nobody knows, for the account a sign-up creates before the address is confirmed (first-hour bug hunt #6). The person chooses theirs on the screen after the confirmation link
+ *  (and the database blanks this one until then, migration 20261208g); it is only there because Auth wants a password to create the account. 32 characters from the crypto source, always with
+ *  a lowercase letter, an uppercase letter and a digit, so it meets the policy above. */
+export function randomSignupPassword(): string {
+  const pick = (set: string, n: number) => {
+    const out: string[] = [];
+    const bytes = new Uint32Array(n);
+    crypto.getRandomValues(bytes);
+    for (const b of bytes) out.push(set[b % set.length]);
+    return out;
+  };
+  const chars = [...pick('abcdefghijkmnopqrstuvwxyz', 12), ...pick('ABCDEFGHJKLMNPQRSTUVWXYZ', 12), ...pick('23456789', 8)];
+  const order = new Uint32Array(chars.length);
+  crypto.getRandomValues(order);
+  return chars.map((ch, i) => [order[i], ch] as const).sort((a, b) => a[0] - b[0]).map(x => x[1]).join('');
+}
