@@ -242,7 +242,7 @@ export default function MarketsTerminal() {
                 textDecoration: sort === key ? 'underline' : 'none',
                 textUnderlineOffset: 4,
                 color: sort === key ? 'var(--accent-2)' : 'var(--txt3)',
-                cursor: 'pointer', textTransform: 'capitalize',
+                cursor: 'pointer',
               }}
             >
               {t(SORT_LABEL_KEYS[key])} {sort === key ? (sortAsc ? '↑' : '↓') : ''}
