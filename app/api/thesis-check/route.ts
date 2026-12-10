@@ -10,6 +10,10 @@ import { getUserCompatForBilledCall } from '@/lib/authUser';
 import { userClient } from '@/lib/supabase-user';
 import { answerWasCutOff } from '@/lib/xaiAnswer';
 import { bearerToken } from '@/lib/bearerToken';
+import { COINS } from '@/lib/coins';
+import { fetchRibbonCandles } from '@/lib/ribbonCandles';
+import { thesisMarketBlock, withoutScoreWhenNothingJudged } from '@/lib/thesisData';
+import { resolveToolLocale, withToolLanguage } from '@/lib/toolLanguage';
 
 const GROK_KEY = process.env.GROK_API_KEY ?? '';
 
@@ -23,6 +27,7 @@ function buildThesisPrompt(
   entryDate: string,
   thesisText: string,
   assumptions: string[],
+  marketBlock: string,
 ): string {
   const today = new Date().toISOString().slice(0, 10);
   const assumptionList = assumptions
@@ -38,17 +43,20 @@ function buildThesisPrompt(
     'MEASURABLE ASSUMPTIONS:',
     assumptionList,
     '',
+    '=== MARKET DATA (read by the server just now, daily candles, UTC) ===',
+    marketBlock,
+    '',
     '=== THESIS HEALTH CHECK ===',
     '',
-    'You have no live price or market data here. Using your general knowledge of crypto markets and the specific coin, evaluate each assumption and the overall thesis, and say "cannot tell" where you cannot judge an assumption without current data. Do not tell the trader to hold, reduce or exit.',
+    'Judge each assumption ONLY against the market data above. Do not use your memory of prices: your knowledge is out of date and the figures above are the only ones that count. If an assumption is about something this data does not show (on-chain data, funding, news, a date in the future, a level the data does not reach), answer CANNOT TELL for it: that is a correct answer, not a failure.',
     '',
     'Output using EXACTLY these headers (no markdown bold, no extra text):',
     'ASSUMPTION_CHECK:',
-    '[For each assumption: state "HOLDS", "WEAKENED", or "INVALIDATED" followed by a colon and one sentence explaining the current status. One assumption per line.]',
+    '[For each assumption: state "HOLDS", "WEAKENED", "INVALIDATED" or "CANNOT TELL" followed by a colon and one sentence that cites a figure from the market data. One assumption per line.]',
     'THESIS_HEALTH:',
-    '[Overall 1-10 score. Format: "Score: X/10 - [one sentence justification]". 8-10 = thesis intact, 5-7 = concerns emerging, 1-4 = thesis breaking down]',
+    '[Overall 1-10 score, from the assumptions you could judge only. Format: "Score: X/10 - [one sentence justification]". 8-10 = thesis intact, 5-7 = concerns emerging, 1-4 = thesis breaking down. If every assumption is CANNOT TELL, write "Score: n/a - none of the assumptions could be judged from price data."]',
     'KEY_RISK:',
-    '[The single biggest threat to this thesis right now in one sentence]',
+    '[The single biggest threat to this thesis that the market data above shows, in one sentence]',
   ].join('\n');
 }
 
@@ -74,7 +82,7 @@ export async function POST(req: NextRequest) {
   if (capped.tooLarge) return NextResponse.json({ error: 'Request body too large' }, { status: 413 });
   const body = (capped.value ?? {}) as {
     symbol?: string; direction?: string; entryDate?: string;
-    thesisText?: string; assumptions?: string[];
+    thesisText?: string; assumptions?: string[]; locale?: string;
   };
 
   const { symbol, direction, entryDate, thesisText, assumptions } = body;
@@ -99,6 +107,16 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'INVALID_INPUT', message: 'Direction must be LONG or SHORT, and the thesis and at least one assumption must have text.' }, { status: 400 });
   }
 
+  /* THE DATA FIRST, THEN THE CHARGE: a coin the app does not track, or a price read that fails, is refused before it can cost a use (nothing is judged without data). */
+  const coinId = symbol.toLowerCase().replace(/[^a-z0-9]/g, '').replace(/(usdt|usd|perp)$/, '');
+  if (!(COINS as readonly string[]).includes(coinId)) {
+    return NextResponse.json({ error: 'COIN_NOT_TRACKED', message: 'This coin is not one the app has price data for.' }, { status: 400 });
+  }
+  let marketBlock: string | null = null;
+  try { marketBlock = thesisMarketBlock(await fetchRibbonCandles(coinId, '1d', Date.now(), 400), entryDate ?? null, Date.now()); } catch { marketBlock = null; }
+  if (!marketBlock) {
+    return NextResponse.json({ error: 'Price data is unavailable right now. Try again in a moment.', code: 'DATA_UNAVAILABLE' }, { status: 503 });
+  }
   const role = plan.tier;
   /* A reserved use is given back when no answer reached the user (xAI refused, the call threw, the answer was unusable), as /api/grok does; not after a billed 2xx with a usable answer. (U4) */
   const reservedOn = todayUtc();
@@ -113,6 +131,7 @@ export async function POST(req: NextRequest) {
     entryDate ?? new Date().toISOString().slice(0, 10),
     thesisText.trim(),
     cleanAssumptions,
+    marketBlock,
   );
 
   const res = await xaiFetch('https://api.x.ai/v1/chat/completions', {
@@ -120,8 +139,8 @@ export async function POST(req: NextRequest) {
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${GROK_KEY}` },
     body: JSON.stringify({
       model: 'grok-4.3',
-      messages: [{ role: 'user', content: prompt }],
-      max_tokens: 700,
+      messages: [{ role: 'user', content: withToolLanguage(prompt, resolveToolLocale(body.locale)) }],
+      max_tokens: 800,
     }),
   }).catch((e: unknown) => e instanceof Error ? e : new Error(String(e)));
 
@@ -153,5 +172,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'The AI answer was incomplete. Nothing was charged. Try again.', code: 'AI_INCOMPLETE', refunded }, { status: 502 });
   }
 
-  return NextResponse.json({ analysis });
+  /* THE SCORE IS KEPT ONLY WHEN SOMETHING WAS JUDGED: if every assumption is CANNOT TELL the health line becomes a plain "n/a", whatever the model wrote (lib/thesisData.ts). */
+  return NextResponse.json({ analysis: withoutScoreWhenNothingJudged(analysis) });
 }
