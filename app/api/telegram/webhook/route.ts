@@ -1,7 +1,7 @@
 import { timingSafeEqual } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { isTypeMuteCallback, parseTypeMuteCallback, typeMuteConfirmation } from '@/lib/alertTypeMute';
-import { localizeTelegram, tgText, typeMuteConfirmationIn, type TgLocale } from '@/lib/telegramI18n';
+import { localizeTelegram, tgText, tgDateLocale, typeMuteConfirmationIn, type TgLocale } from '@/lib/telegramI18n';
 import { chatLocale, userLocale, tgLabelsFor } from '@/lib/telegramLabels';
 import { applyTypeMuteTap } from '@/lib/telegramTypeMute';
 import { rateLimit } from '@/lib/rateLimit';
@@ -9,6 +9,7 @@ import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
 import { isQuietHour } from '@/lib/alertQuiet';
 import { planKindOfRow } from '@/lib/paidPeriod';
+import { appButtonRows } from '@/lib/telegramButtons';
 import { BOT_HELP, BOT_NOT_LINKED, BOT_PAUSED, BOT_RESUMED, BOT_RESUMED_NO_PLAN, BOT_SAVE_FAILED, BOT_READ_FAILED, botStatusText } from '@/lib/telegramBotText';
 import { readJsonCapped, MAX_API_BODY_BYTES } from '@/lib/requestBody';
 
@@ -83,6 +84,18 @@ const tgCall = (token: string, method: string, body: Record<string, unknown>) =>
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
+/** 142aw: a reply that says "open Alerts in the app" carries the way there. The button reads as the address, so it needs no translation. Telegram refuses a whole message over a bad URL,
+ *  so there is no button unless the site's address is a real https one. */
+function alertsButton(): Record<string, unknown> {
+  const m = appButtonRows(['/alerts']);
+  return m ? { reply_markup: m } : {};
+}
+/** The same for a reply that sends the customer to the plans page. */
+function upgradeButton(): Record<string, unknown> {
+  const m = appButtonRows(['/upgrade']);
+  return m ? { reply_markup: m } : {};
+}
+
 /** "mi***@gmail.com": enough for the account's owner to recognise it, not enough to identify it to anyone else. */
 function maskEmail(email: string | null | undefined): string {
   if (!email || !email.includes('@')) return 'a LiquidityHQ account';
@@ -110,14 +123,18 @@ async function handleMessage(token: string, message: NonNullable<TgUpdate['messa
     await getSupabaseAdmin().from(T.user_settings)
       .update({ telegram_chat_id: null, updated_at: new Date().toISOString() })
       .eq('telegram_chat_id', String(chat.id));
-    await say('Disconnected. This chat will not receive LiquidityHQ alerts. Open Alerts in the app and press Connect Telegram to link it again.');
+    await say('Disconnected. This chat will not receive LiquidityHQ alerts. Open Alerts in the app and press Connect Telegram to link it again.', alertsButton());
     return;
   }
 
   /* /status, /pause, /resume, /help (owner sweep 2026-11-18). Anything else in a private chat gets the /help list instead of silence; in a group
      only a command is answered, so the bot never replies to ordinary conversation. Each acts only on the account linked to THIS chat. */
   const cmd = /^\/([a-z]+)(@\w+)?(\s|$)/i.exec(text)?.[1]?.toLowerCase() ?? null;
-  if (cmd === 'status' || cmd === 'pause' || cmd === 'resume') { await say(await chatControl(cmd, String(chat.id))); return; }
+  if (cmd === 'status' || cmd === 'pause' || cmd === 'resume') {
+    const answer = await chatControl(cmd, String(chat.id), lang);
+    await say(answer, answer === BOT_NOT_LINKED ? alertsButton() : answer === BOT_RESUMED_NO_PLAN ? upgradeButton() : {});
+    return;
+  }
   if (cmd !== 'start') {
     if (cmd || chat.type === 'private' || !chat.type) await say(BOT_HELP);
     return;
@@ -136,7 +153,8 @@ async function handleMessage(token: string, message: NonNullable<TgUpdate['messa
     await say(
       `👋 Welcome to <b>LiquidityHQ</b>!\n\n` +
       `To connect this chat, open Alerts in the app and press Connect Telegram. ` +
-      `It gives you a link that finishes the setup.`);
+      `It gives you a link that finishes the setup.`,
+      alertsButton());
     return;
   }
 
@@ -153,7 +171,7 @@ async function handleMessage(token: string, message: NonNullable<TgUpdate['messa
     .maybeSingle();
 
   if (!row?.user_id) {
-    await say('⚠️ That link has expired or was already used. Press Connect Telegram in the app for a new one.');
+    await say('⚠️ That link has expired or was already used. Press Connect Telegram in the app for a new one.', alertsButton());
     return;
   }
   let email: string | null = null;
@@ -169,7 +187,7 @@ async function handleMessage(token: string, message: NonNullable<TgUpdate['messa
 }
 
 /** The reply to /status, /pause or /resume for the account linked to `chatId`. The bot is English-only for now (lib/telegramBotText.ts). */
-async function chatControl(cmd: 'status' | 'pause' | 'resume', chatId: string): Promise<string> {
+async function chatControl(cmd: 'status' | 'pause' | 'resume', chatId: string, lang: TgLocale = 'en'): Promise<string> {
   const admin = getSupabaseAdmin();
   if (cmd === 'pause' || cmd === 'resume') {
     const patch = cmd === 'pause' ? { alert_paused: true } : { alert_paused: false, alert_snooze_until: null };
@@ -207,7 +225,7 @@ async function chatControl(cmd: 'status' | 'pause' | 'resume', chatId: string): 
   const snoozed = Number.isFinite(until) && now < until;
   let snoozeUntil: string | null = null;
   if (snoozed) {
-    try { snoozeUntil = `${new Date(until).toLocaleString('en-GB', { timeZone: zone, weekday: 'short', hour: '2-digit', minute: '2-digit' })} (${zone})`; }
+    try { snoozeUntil = `${new Date(until).toLocaleString(tgDateLocale(lang), { timeZone: zone, weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} (${zone})`; }
     catch { snoozeUntil = `${new Date(until).toISOString().slice(0, 16).replace('T', ' ')} UTC`; }
   }
   const start = s.alert_quiet_start, end = s.alert_quiet_end;
@@ -223,8 +241,8 @@ async function handleConfirm(token: string, cb: NonNullable<TgUpdate['callback_q
   const chat = cb.message?.chat;
   let L = await speaker(await chatLocale(chat?.id));
   const answer = (text?: string) => tgCall(token, 'answerCallbackQuery', { callback_query_id: cb.id, ...(text ? { text } : {}) });
-  const finish = (reply: string) => chat
-    ? tgCall(token, 'sendMessage', { chat_id: chat.id, parse_mode: 'HTML', text: L.tr(reply) })
+  const finish = (reply: string, extra: Record<string, unknown> = {}) => chat
+    ? tgCall(token, 'sendMessage', { chat_id: chat.id, parse_mode: 'HTML', text: L.tr(reply), ...extra })
     : Promise.resolve(undefined);
   if (!chat || !cb.data?.startsWith('link:')) { await answer(); return; }
 
@@ -247,7 +265,7 @@ async function handleConfirm(token: string, cb: NonNullable<TgUpdate['callback_q
     await answer();
     await finish(linked && linked.length > 0
       ? '✅ Connected. Alerts for your LiquidityHQ account will arrive here.'
-      : '⚠️ That link has expired or was already used. Press Connect Telegram in the app for a new one.');
+      : '⚠️ That link has expired or was already used. Press Connect Telegram in the app for a new one.', linked && linked.length > 0 ? {} : alertsButton());
     return;
   }
 

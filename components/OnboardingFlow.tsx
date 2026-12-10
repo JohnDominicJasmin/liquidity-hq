@@ -8,6 +8,7 @@ import { T } from '@/lib/tables';
 import { useLabels } from '@/lib/labels';
 import type { LabelKey } from '@/lib/labelKeys';
 import { useDialogFocusTrap } from '@/lib/useDialogFocusTrap';
+import { useFormDraft } from '@/lib/useFormDraft';
 
 
 interface Props { onStartTour: () => void; }
@@ -136,6 +137,7 @@ function CountrySelect({ value, onChange }: { value: string; onChange: (v: strin
           )}
         </span>
         <svg
+          aria-hidden="true"
           width="12" height="12" viewBox="0 0 12 12" fill="none"
           style={{ flexShrink: 0, opacity: 0.5, transition: 'transform 0.2s', transform: open ? 'rotate(180deg)' : 'none' }}
         >
@@ -242,7 +244,10 @@ export default function OnboardingFlow({ onStartTour }: Props) {
   const [saving,      setSaving]     = useState(false);
   // #1309 item 21: the profile save's failure used to be ignored - the wizard closed as if
   // done, then came back on the next load because nothing had been written.
-  const [saveError,   setSaveError]  = useState(false);
+  /* Which part did not save: the answers (settings), or the mark that setup is finished. The answers are kept once they are saved, so a retry sends only what is missing. */
+  const [saveError,   setSaveError]  = useState<false | 'answers' | 'profile'>(false);
+  const answersSavedRef = useRef(false);
+  const [stillSaving, setStillSaving] = useState(false);
   const [displayName, setDisplayName]= useState('');
   const [country,     setCountry]    = useState('');
   const [acct,        setAcct]       = useState<Acct | null>(null);
@@ -250,6 +255,14 @@ export default function OnboardingFlow({ onStartTour }: Props) {
   const [tradeStyle,  setTradeStyle] = useState<TradeStyle | null>(null);
   const [challenge,   setChallenge]  = useState<Challenge | null>(null);
   const [heard,       setHeard]      = useState<Heard | null>(null);
+
+  // 142qa1: a reload part way through comes back to the same step with the answers given. Forgotten once the profile is saved.
+  const untouched = step === 0 && !displayName && !country && !acct && !exp && !tradeStyle && !challenge && !heard;
+  useFormDraft('setup-wizard', user?.id, { step, displayName, country, acct, exp, tradeStyle, challenge, heard }, (loaded && state.profileComplete) || untouched, kept => {
+    setStep(Math.min(Math.max(Number(kept.step) || 0, 0), STEP_META.length - 1));
+    setDisplayName(kept.displayName ?? ''); setCountry(kept.country ?? ''); setAcct(kept.acct ?? null); setExp(kept.exp ?? null);
+    setTradeStyle(kept.tradeStyle ?? null); setChallenge(kept.challenge ?? null); setHeard(kept.heard ?? null);
+  });
 
   // #1243: no universal dismiss exists here by design - the wizard is
   // required except for its final, optional step, which already has its own
@@ -336,10 +349,38 @@ export default function OnboardingFlow({ onStartTour }: Props) {
     return true; // step 4 (source) is always optional
   }
 
+  /* A SAVE IS RETRIED FOR UP TO ABOUT 45 SECONDS (QA new-user recording, 2026-12-09: the last step failed on a fresh account). A cold or busy server answers late for a few seconds; three quick tries
+     inside one second of each other gave up before it woke. QA measured the staging cold start at 28 s, so the budget is 45 s, and the page says "Still saving" after 5 s so the wait is not silent (PM, 2026-12-09). The wait between rounds grows from 1.5 s to 6 s, and each round is itself the provider's own three tries. */
+  /* EVERY TRY HAS ITS OWN TIMEOUT, AND THE BUDGET IS A HARD DEADLINE (QA, #3133). A single try had none, so a server that answered after 50 seconds kept the customer on "Still saving" for two minutes and
+     never showed the failure line. Now a try is given up after `tryMs` (or when the budget is spent, whichever is first) and counts as a failure; the answers stay in the form, and pressing the button
+     again starts a fresh run (the answers are not re-sent once they have saved: answersSavedRef). An abandoned try may still land on the server later; that is harmless, it carries the same answers.
+     `run` receives the try's signal so a request that can be cancelled is cancelled. */
+  async function withRetry(run: (signal: AbortSignal) => Promise<boolean>, budgetMs = 45_000, tryMs = 15_000): Promise<boolean> {
+    const start = Date.now();
+    let wait = 1500;
+    for (;;) {
+      const left = budgetMs - (Date.now() - start);
+      if (left <= 0) return false;
+      const ac = new AbortController();
+      const timer = setTimeout(() => ac.abort(), Math.min(tryMs, left));
+      const ok = await Promise.race([
+        run(ac.signal).catch(() => false),
+        new Promise<boolean>(resolve => { ac.signal.addEventListener('abort', () => resolve(false)); }),
+      ]);
+      clearTimeout(timer);
+      if (ok) return true;
+      if (Date.now() - start + wait > budgetMs) return false;
+      await new Promise(r => setTimeout(r, wait));
+      wait = Math.min(wait * 2, 6000);
+    }
+  }
+
   async function finish() {
     if (saving) return;
     setSaving(true);
     setSaveError(false);
+    setStillSaving(false);
+    const slowTimer = setTimeout(() => setStillSaving(true), 5_000);
     const beginner = exp === 'lt6m' || exp === '6to12m' || tradeStyle === 'learning';
     const tfMap: Record<TradeStyle, '1m' | '5m' | '15m' | '30m' | '1h' | '4h' | '1d'> = {
       scalp: '5m', swing: '4h', both: '15m', learning: '15m',
@@ -353,8 +394,8 @@ export default function OnboardingFlow({ onStartTour }: Props) {
        were gone, with nothing said. `saveNow` waits for the save to land. If it fails, nothing is marked complete, the wizard stays on
        this step with the "Couldn't save your answers" line, and pressing the button again re-sends the same answers. */
     const sb = getSupabase();
-    if (sb && user) {
-      const saved = await saveNow({
+    if (sb && user && !answersSavedRef.current) {
+      const saved = await withRetry(signal => saveNow({
         beginner_mode:      beginner,
         display_name:       displayName || null,
         country:            country     || null,
@@ -364,30 +405,39 @@ export default function OnboardingFlow({ onStartTour }: Props) {
         how_heard:          heard       ?? null,
         ...(acct       ? { account_size: acctMap[acct]      } : {}),
         ...(tradeStyle ? { default_tf:   tfMap[tradeStyle]  } : {}),
-      });
+      }, signal));
       if (!saved) {
         console.error('[onboarding] settings save failed, profile not marked complete');
-        setSaveError(true);
+        setSaveError('answers');
+        clearTimeout(slowTimer); setStillSaving(false);
         setSaving(false);
         return;
       }
+      answersSavedRef.current = true;
     }
     if (sb && user) {
-      try {
-        const { error } = await sb.from(T.user_onboarding).upsert(
-          { user_id: user.id, profile_complete: true, updated_at: new Date().toISOString() },
-          { onConflict: 'user_id' },
-        );
-        if (error) throw error;
-      } catch (e) {
-        // Stay on the last step, say so, and let them try again. Marking it done anyway is
-        // what made the wizard reappear later with no explanation.
-        console.error('[onboarding] profile save failed:', e);
-        setSaveError(true);
+      /* Stay on the last step, say so, and let them try again. Marking it done anyway is what made the wizard reappear later with no explanation. */
+      const marked = await withRetry(async (signal) => {
+        try {
+          const { error } = await sb.from(T.user_onboarding).upsert(
+            { user_id: user.id, profile_complete: true, updated_at: new Date().toISOString() },
+            { onConflict: 'user_id' },
+          ).abortSignal(signal);
+          if (error) throw error;
+          return true;
+        } catch (e) {
+          console.error('[onboarding] profile save failed:', e);
+          return false;
+        }
+      });
+      if (!marked) {
+        setSaveError('profile');
+        clearTimeout(slowTimer); setStillSaving(false);
         setSaving(false);
         return;
       }
     }
+    clearTimeout(slowTimer);
     markDone('profileComplete');
     onStartTour();
   }
@@ -438,6 +488,8 @@ export default function OnboardingFlow({ onStartTour }: Props) {
             {/* ── Step 0: Profile ── */}
             {step === 0 && (
               <>
+                {/* Signing in with an address that has no account makes one (magic link, Google): the first step says which address it is for. */}
+                {user?.email && <div className="obw-desc" data-testid="obw-new-account">{t('ONBOARDING_FLOW_NEW_ACCOUNT', { email: user.email })}</div>}
                 <div style={{ marginBottom: 'var(--space-4)' }}>
                   <label className="obw-label" htmlFor="obw-display-name">
                     {t('ONBOARDING_FLOW_DISPLAY_NAME_LABEL')} <span className="opt">{t('ONBOARDING_FLOW_OPTIONAL')}</span>
@@ -539,19 +591,26 @@ export default function OnboardingFlow({ onStartTour }: Props) {
               onClick={goNext}
               disabled={!canNext() || saving}
             >
-              {saving ? t('ONBOARDING_FLOW_SAVING') : isLast ? t('ONBOARDING_FLOW_LAUNCH_DASHBOARD') : t('ONBOARDING_FLOW_CONTINUE')}
+              {saving ? t('ONBOARDING_FLOW_SAVING') : isLast ? t('ONBOARDING_FLOW_LAUNCH_DASHBOARD2') : t('ONBOARDING_FLOW_CONTINUE2')}
             </button>
           </div>
 
+          {/* A slow server (a cold start can take about 30 s): a calm line instead of a silent wait; the answers stay in the page. */}
+          {saving && stillSaving && (
+            <div role="status" style={{ marginTop: 'var(--space-3)', fontSize: 'var(--fs-caption)', color: 'var(--txt3)', textAlign: 'center' }}>
+              {t('ONBOARDING_FLOW_STILL_SAVING')}
+            </div>
+          )}
+
           {saveError && (
             <div ref={alertRef} tabIndex={-1} role="alert" style={{ marginTop: 'var(--space-3)', fontSize: 'var(--fs-caption)', color: 'var(--red)', textAlign: 'center' }}>
-              {t('ONBOARDING_FLOW_SAVE_FAILED')}
+              {saveError === 'profile' ? t('ONBOARDING_FLOW_FINISH_FAILED') : t('ONBOARDING_FLOW_SAVE_FAILED')}
             </div>
           )}
 
           {isLast && !saving && (
             <button type="button" className="obw-skip" onClick={finish}>
-              {t('ONBOARDING_FLOW_SKIP_QUESTION')}
+              {t('ONBOARDING_FLOW_SKIP_QUESTION2')}
             </button>
           )}
         </div>

@@ -10,7 +10,7 @@ const CATEGORIES: FaqCategory[] = [
   {
     titleKey: 'FAQ_CAT_ACCOUNT_BILLING',
     items: [
-      { id: 'free-vs-pro', qKey: 'FAQ_Q_FREE_VS_PRO_Q', aKey: 'FAQ_Q_FREE_VS_PRO_A' },
+      { id: 'free-vs-pro', qKey: 'FAQ_Q_FREE_VS_PRO_Q', aKey: 'FAQ_Q_FREE_VS_PRO_A2' },
       { id: 'pro-price',   qKey: 'FAQ_Q_PRO_PRICE_Q',   aKey: 'FAQ_Q_PRO_PRICE_A' },
       { id: 'free-trial',  qKey: 'FAQ_Q_FREE_TRIAL_Q',  aKey: 'FAQ_Q_FREE_TRIAL_A' },
       { id: 'cancel-plan', qKey: 'FAQ_Q_CANCEL_PLAN_Q', aKey: 'FAQ_Q_CANCEL_PLAN_A' },
@@ -19,7 +19,7 @@ const CATEGORIES: FaqCategory[] = [
   {
     titleKey: 'FAQ_CAT_SIGNALS',
     items: [
-      { id: 'buysell-signal',   qKey: 'FAQ_Q_BUYSELL_SIGNAL_Q',   aKey: 'FAQ_Q_BUYSELL_SIGNAL_A' },
+      { id: 'buysell-signal',   qKey: 'FAQ_Q_BUYSELL_SIGNAL_Q',   aKey: 'FAQ_Q_BUYSELL_SIGNAL_A2' },
       { id: 'confluence-score', qKey: 'FAQ_Q_CONFLUENCE_SCORE_Q', aKey: 'FAQ_Q_CONFLUENCE_SCORE_A' },
       { id: 'financial-advice', qKey: 'FAQ_Q_FINANCIAL_ADVICE_Q', aKey: 'FAQ_Q_FINANCIAL_ADVICE_A' },
       { id: 'ai-disagree',      qKey: 'FAQ_Q_AI_DISAGREE_Q',      aKey: 'FAQ_Q_AI_DISAGREE_A' },
@@ -29,7 +29,7 @@ const CATEGORIES: FaqCategory[] = [
     titleKey: 'FAQ_CAT_ALERTS',
     items: [
       { id: 'telegram-setup', qKey: 'FAQ_Q_TELEGRAM_SETUP_Q', aKey: 'FAQ_Q_TELEGRAM_SETUP_A' },
-      { id: 'alert-mismatch', qKey: 'FAQ_Q_ALERT_MISMATCH_Q', aKey: 'FAQ_Q_ALERT_MISMATCH_A' },
+      { id: 'alert-mismatch', qKey: 'FAQ_Q_ALERT_MISMATCH_Q', aKey: 'FAQ_Q_ALERT_MISMATCH_A2' },
       { id: 'mute-alerts',    qKey: 'FAQ_Q_MUTE_ALERTS_Q',    aKey: 'FAQ_Q_MUTE_ALERTS_A' },
       { id: 'alert-tf-cap',   qKey: 'FAQ_Q_ALERT_TF_CAP_Q',   aKey: 'FAQ_Q_ALERT_TF_CAP_A' },
     ],
@@ -53,12 +53,6 @@ export default function FaqPage() {
     <div className="faq-term-wrap" style={{ maxWidth: 860, margin: '0 auto', padding: '48px 24px 80px' }}>
 
       <div style={{ marginBottom: 40 }}>
-        <div style={{
-          fontSize: 'var(--fs-micro)', fontWeight: 700,
-          color: 'var(--txt3)', marginBottom: 14,
-        }}>
-          {t('FAQ_EYEBROW')}
-        </div>
         <h1 style={{ fontSize: '2.625rem', fontWeight: 800, color: 'var(--txt)', margin: 0, lineHeight: 1.1 }}>
           {t('FAQ_PAGE_TITLE')}
         </h1>
@@ -108,14 +102,13 @@ export default function FaqPage() {
                       ▾
                     </span>
                   </button>
-                  {open && (
-                    <p style={{
-                      margin: 0, padding: '0 20px 18px', fontSize: 'var(--fs-label)',
-                      color: 'var(--txt2)', lineHeight: 1.75,
-                    }}>
-                      {t(item.aKey)}
-                    </p>
-                  )}
+                  {/* Always in the markup, closed with `hidden` (SEO read 2026-12-09): a crawler reads the answers, and the visitor still sees them one at a time. */}
+                  <p hidden={!open} style={{
+                    margin: 0, padding: '0 20px 18px', fontSize: 'var(--fs-label)',
+                    color: 'var(--txt2)', lineHeight: 1.75,
+                  }}>
+                    {t(item.aKey)}
+                  </p>
                 </div>
               );
             })}
