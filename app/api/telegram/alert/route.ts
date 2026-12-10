@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import webpush from 'web-push';
-import { classifyNews } from '@/lib/classify';
+import { classifyNews, isBreaking } from '@/lib/classify';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { detectPatterns } from '@/lib/patterns';
 import { T } from '@/lib/tables';
@@ -32,6 +32,8 @@ import { planKindOfRow } from '@/lib/paidPeriod';
 import { FREE_SIGNAL_COINS } from '@/lib/signalCoinGate';
 import { wilderRsi } from '@/lib/rsi';
 import { exchangeFetch } from '@/lib/exchangeGuard';
+import { fundingScaleTo8h } from '@/lib/fundingInterval';
+import { getBinanceFundingIntervals } from '@/lib/binanceFundingInfo';
 import { validPushEndpoint, PUSH_SEND_TIMEOUT_MS } from '@/lib/pushEndpoint';
 import { afterSend, dueForRetry, holdExpired, type PendingDelivery, type SendResult } from '@/lib/priceAlertDelivery';
 import { TF_MS } from '@/lib/candles';
@@ -41,6 +43,8 @@ import { appButtonRows } from '@/lib/telegramButtons';
 import { localizeTelegram, localizeKeyboard, tgLocaleOf, tgDateLocale, tgKeep, type TgLocale } from '@/lib/telegramI18n';
 import { tgLabelsForAll } from '@/lib/telegramLabels';
 import { SQUEEZE_SCORE_MAX } from '@/lib/alertThresholdRanges';
+import { squeezeEngine } from '@/lib/squeezeEngine';
+import { marketSnapshotData } from '@/lib/marketSnapshotData';
 import { isNyActivityHours, sessionStamp } from '@/lib/session';
 import { isDailySummaryOn, summaryHour, summaryDueNow, DEFAULT_DAILY_SUMMARY_HOUR, fetchMovers24h, topMovers, squeezeSetups, buildDailySummaryMessages, type SqueezeRead } from '@/lib/dailySummary';
 
@@ -249,7 +253,7 @@ async function fetchThresholdsByUser(): Promise<Map<string, UserThresholds> | nu
         map.set(String(row.user_id), {
           rsiOb: typeof row.rsi_ob === 'number' ? row.rsi_ob : DEFAULT_THRESHOLDS.rsiOb,
           rsiOs: typeof row.rsi_os === 'number' ? row.rsi_os : DEFAULT_THRESHOLDS.rsiOs,
-          /* Capped at the highest score calcSqueezeScore can produce (lib/alertThresholdRanges.ts): a row saved above it when the field allowed 95 would otherwise never fire. */
+          /* Capped at the highest score the squeeze engine can produce (lib/alertThresholdRanges.ts): a row saved above it when the field allowed 95 would otherwise never fire. */
           squeezeThreshold: typeof row.squeeze_threshold === 'number' ? Math.min(row.squeeze_threshold, SQUEEZE_SCORE_MAX) : DEFAULT_THRESHOLDS.squeezeThreshold,
           antiChopEnabled: typeof row.anti_chop_enabled === 'boolean' ? row.anti_chop_enabled : DEFAULT_THRESHOLDS.antiChopEnabled,
         });
@@ -659,11 +663,6 @@ async function flushSignals(
    SHARED: Fetch funding rates + spot prices
    ════════════════════════════════════════ */
 interface BNTicker { symbol: string; lastFundingRate: string }
-/** The factor that turns a funding rate quoted per `intervalHour` hours into its per-8-hours equivalent (1 when the interval is missing, invalid or already 8). Bybit lists 1, 4 and 8 hour contracts; the alert thresholds are 8-hour figures (S10). */
-function fundingScaleTo8h(intervalHour: string | undefined): number {
-  const h = parseFloat(intervalHour ?? '');
-  return Number.isFinite(h) && h > 0 && h !== 8 ? 8 / h : 1;
-}
 interface BBTicker  { symbol: string; fundingRate: string; fundingIntervalHour?: string }
 
 /* #1266: the owner's rule ("if bybit can do the job then remove binance")
@@ -702,9 +701,16 @@ async function fetchAllFR(skipCounts: SkipCounts): Promise<Record<string, number
   }
   if (bnR.status === 'fulfilled' && bnR.value.ok) {
     const d = await bnR.value.json() as BNTicker[];
+    /* GMT is a 4-hour contract on Binance (the comment above): its rate is scaled to 8 hours by Binance's own interval, like every other rate here (lib/fundingInterval.ts). Intervals unreadable: the coin stays null (no alert on a
+       figure whose unit is unknown), never an assumed 8 hours. */
+    let intervals: Record<string, number> | null = null;
+    try { intervals = await getBinanceFundingIntervals(); } catch { noteSkip(skipCounts, 'binance'); }
     for (const item of d) {
       const coin = Object.entries(BINANCE_PERP).find(([, s]) => s === item.symbol)?.[0];
-      if (coin && BINANCE_ONLY_FR_COINS.has(coin)) result[coin] = parseFloat(item.lastFundingRate);
+      if (coin && BINANCE_ONLY_FR_COINS.has(coin) && intervals) {
+        const fr = parseFloat(item.lastFundingRate);
+        if (Number.isFinite(fr)) result[coin] = fr * fundingScaleTo8h(intervals[item.symbol]);
+      }
     }
   } else {
     // GMT and FET's only source - a Binance failure here is a real skip for
@@ -1216,6 +1222,9 @@ async function checkNews(
       if (!type || type === 'purple') continue;
       const key = `news_${item.id}`;
       if (onCooldown(key, CD.news)) continue;
+      /* ONE RULE FOR "BREAKING" (path 11, PM 2026-12-12): the same lib/classify.ts isBreaking the News page's Breaking tab uses: a market-moving headline (the ticker's keyword list) that is at most an hour old. A red headline
+         without a market word no longer goes out as a Breaking Alert; it stays on the News page. */
+      if (type === 'red' && !isBreaking('red', String(item.headline), Math.floor(Date.now() / 1000) - item.datetime)) continue;
       const emoji    = type === 'red' ? '🚨' : '📊';
       const label    = type === 'red' ? 'Breaking Alert' : 'Macro Alert';
       const to = type === 'red' ? chatId : macroChatId;
@@ -1638,6 +1647,7 @@ async function checkFearGreed(
 async function checkDailySummary(
   token: string, recipients: Recipient[], mutedByUser: Map<string, Set<string>>, stamp: string,
   frMap: Record<string, number | null>, lsMap: Record<string, number | null>, thresholdsByUser: Map<string, UserThresholds>,
+  extras: Record<string, SqueezeExtra>,
 ): Promise<string[]> {
   const d = new Date();
   const optedIn = recipients.filter(r => isDailySummaryOn(mutedByUser.get(r.userId)));
@@ -1671,7 +1681,7 @@ async function checkDailySummary(
 
   const squeezeReads: SqueezeRead[] = COINS.map(coin => {
     const fr = frMap[coin]; const ls = lsMap[coin];
-    const { score, dir } = calcSqueezeScore(fr, ls);
+    const { score, dir } = squeezeOf(fr, ls, extras[coin]);
     return { coin, label: LABELS[coin] ?? coin.toUpperCase(), score, dir, fundingPct: fr != null ? fr * 100 : null, longPct: ls != null ? ls * 100 : null };
   });
 
@@ -1834,7 +1844,7 @@ async function fetchAllLSR(skipCounts: SkipCounts): Promise<Record<string, numbe
         if (!res.ok) return;
         const d = await res.json() as { result?: { list?: Array<{ buyRatio: string }> } };
         const item = d.result?.list?.[0];
-        /* Same guard on the fallback itself: a NaN here would reach calcSqueezeScore, where every threshold against it is false, so
+        /* Same guard on the fallback itself: a NaN here would reach squeezeEngine, where every threshold against it is false, so
            positioning would contribute nothing to the score with nothing saying positioning was missing. */
         const v = item ? parseFloat(item.buyRatio) : NaN;
         if (Number.isFinite(v) && v >= 0 && v <= 1) result[coin] = v;
@@ -1844,33 +1854,40 @@ async function fetchAllLSR(skipCounts: SkipCounts): Promise<Record<string, numbe
   return result;
 }
 
-/* Highest possible score: 40 (funding) + 40 (long/short ratio) = 80. SQUEEZE_SCORE_MAX in lib/alertThresholdRanges.ts caps the Settings field at
-   that number; change both together. */
-function calcSqueezeScore(fr: number | null, longRatio: number | null): { score: number; dir: 'LONG_LIQ' | 'SHORT_SQ' | 'NEUTRAL' } {
-  let longRisk = 0, shortRisk = 0;
-  if (fr != null) {
-    const p = fr * 100;
-    if (p >= 0.05) longRisk += 40;
-    else if (p >= 0.02) longRisk += 22;
-    else if (p >= 0.01) longRisk += 10;
-    else if (p <= -0.03) shortRisk += 40;
-    else if (p <= -0.015) shortRisk += 22;
-    else if (p <= -0.005) shortRisk += 10;
-  }
-  if (longRatio != null) {
-    const shortRatio = 1 - longRatio;
-    if (longRatio >= 0.65) longRisk += 40;
-    else if (longRatio >= 0.58) longRisk += 22;
-    else if (longRatio >= 0.52) longRisk += 10;
-    else if (shortRatio >= 0.65) shortRisk += 40;
-    else if (shortRatio >= 0.58) shortRisk += 22;
-    else if (shortRatio >= 0.52) shortRisk += 10;
-  }
-  const dominant = Math.max(longRisk, shortRisk);
-  const score = Math.min(100, dominant);
-  if (longRisk > shortRisk && longRisk > 10) return { score, dir: 'LONG_LIQ' };
-  if (shortRisk > longRisk && shortRisk > 10) return { score, dir: 'SHORT_SQ' };
-  return { score: 0, dir: 'NEUTRAL' };
+/* THE ALERT USES THE PAGE'S SQUEEZE ENGINE (path 12 hunt, PM 2026-12-12): lib/squeezeEngine.ts, with funding, long/short share, the 2-hour taker flow and the
+   volume bonus, and a direction only when two inputs agree. This job used to score funding and long share alone, with the weak rungs the page had dropped and no
+   two-signal gate, so the threshold in Settings was compared with a different number from the one the Scanner shows. Taker flow and volume come from the same cached
+   market snapshot the page reads (lib/marketSnapshotData.ts), so this costs no exchange request of its own; when the snapshot cannot be read they are absent and the
+   engine scores what arrived (it needs two inputs either way). Funding and the long/short share are still read by this job's own fetches (the page reads the same
+   measures through its own sources), so the rules and cut-offs are one but the two reads can differ by a poll. */
+interface SqueezeExtra { takerBuyRatio: number | null; volRatio: number | null }
+async function fetchSqueezeExtras(): Promise<Record<string, SqueezeExtra>> {
+  const out: Record<string, SqueezeExtra> = {};
+  try {
+    const res = await Promise.race([
+      marketSnapshotData(),
+      new Promise<null>(resolve => setTimeout(() => resolve(null), 8_000)),
+    ]);
+    if (!res || !res.ok) return out;
+    for (const [coin, k] of Object.entries(res.data.klines ?? {})) {
+      const taker = typeof k?.takerBuyRatio === 'number' && Number.isFinite(k.takerBuyRatio) ? k.takerBuyRatio : null;
+      const vol = typeof k?.volRatio === 'number' && Number.isFinite(k.volRatio) ? k.volRatio : null;
+      out[coin] = { takerBuyRatio: taker, volRatio: vol };
+    }
+  } catch { /* the snapshot is an extra: without it the engine scores funding and long/short alone */ }
+  return out;
+}
+
+function squeezeOf(fr: number | null, longRatio: number | null, extra: SqueezeExtra | undefined): { score: number; dir: 'LONG_LIQ' | 'SHORT_SQ' | 'NEUTRAL' } {
+  const r = squeezeEngine({
+    fundingRate: fr,
+    longRatio,
+    shortRatio: longRatio != null ? 1 - longRatio : null,
+    takerBuyRatio: extra?.takerBuyRatio ?? null,
+    takerBasis: 'candles',   // the snapshot's taker split is the 2-hour candle window, the same one the page scores
+    volRatio: extra?.volRatio ?? null,
+  });
+  return { score: r.score, dir: r.dir };
 }
 
 async function checkSqueezeAlerts(
@@ -1881,6 +1898,7 @@ async function checkSqueezeAlerts(
   queue: SignalEntry[],
   recipients: Recipient[],
   thresholdsByUser: Map<string, UserThresholds>,
+  extras: Record<string, SqueezeExtra>,
 ): Promise<string[]> {
   const fired: string[] = [];
   // Loosest (most sensitive) squeeze threshold across current recipients -
@@ -1893,7 +1911,7 @@ async function checkSqueezeAlerts(
     const fr       = frMap[coin];
     const longRat  = lsMap[coin];
     const price    = prices[coin];
-    const { score, dir } = calcSqueezeScore(fr, longRat);
+    const { score, dir } = squeezeOf(fr, longRat, extras[coin]);
     if (score < loosestTh || dir === 'NEUTRAL') continue;
 
     const key = `squeeze_${dir}_${coin}`;
@@ -2776,6 +2794,8 @@ async function runAlerts(token: string): Promise<NextResponse> {
   }
   const mutedByUser = mutedRaw;
   const thresholdsByUser = thresholdsRaw;
+  /* THE TAKER FLOW AND VOLUME THE SQUEEZE SCORE USES, read only once the mutes and thresholds are known (path 12): while either is unreadable this run stops above, so nothing here may queue a health report or take time before that stop. */
+  const squeezeExtras = await fetchSqueezeExtras();
 
   /* #1630 GO-LIVE 2: a trial gets signals on BTC / ETH / SOL only (owner rule, #1596), the same ladder as Free - paid Pro gets every coin. The page
      already withheld the rest; the Telegram cron did not, so a trial user received server-sent signals on every coin. The per-recipient mute path
@@ -2850,12 +2870,12 @@ async function runAlerts(token: string): Promise<NextResponse> {
     checkWhales(stamp, signalQueue, skipCounts),
     checkNews(token, recipients, mutedByUser, stamp),                     // global - sends directly
     checkFearGreed(token, recipients, mutedByUser, stamp),                // global - sends directly
-    checkDailySummary(token, recipients, mutedByUser, stamp, frMap, lsMap, thresholdsByUser), // per recipient - sends directly
+    checkDailySummary(token, recipients, mutedByUser, stamp, frMap, lsMap, thresholdsByUser, squeezeExtras), // per recipient - sends directly
     checkOISpike(stamp, prices, signalQueue, skipCounts),
     checkCVD(stamp, signalQueue, skipCounts),
     checkPriceAlerts(token, stamp, prices, proUserIds, mutedByUser),       // already per-user (own table)
     checkSentimentExtremes(token, recipients, mutedByUser, stamp, frMap, skipCounts), // global - sends directly
-    checkSqueezeAlerts(stamp, frMap, lsMap, prices, signalQueue, recipients, thresholdsByUser),
+    checkSqueezeAlerts(stamp, frMap, lsMap, prices, signalQueue, recipients, thresholdsByUser, squeezeExtras),
     checkDistribution(stamp, frMap, signalQueue, fullyMutedCoins, skipCounts),
     ...EMA_SIGNAL_TFS.map(tf => checkEMASignal(stamp, signalQueue, fullyMutedTfs, tf)),
     ...STRUCTURE_TFS.map(tf => checkStructureSignal(stamp, signalQueue, tf, unusedStructureTfs)),
