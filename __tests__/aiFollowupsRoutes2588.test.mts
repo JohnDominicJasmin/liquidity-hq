@@ -145,9 +145,7 @@ for (const r of ROUTES) {
         /* #2964: a refund that FAILED is asked again (at once, +400 ms, +1.2 s) and then in the background; an answer of "nothing to give back" (null) is final. */
         const failed = mode !== 'null';
         assert.equal(net.inc.length, 1); assert.equal(net.refunds.length, failed ? 3 : 1, 'wrong number of refund attempts');
-        assert.deepEqual(quick, failed ? [400, 1_200] : [], 'the quick waits changed'); assert.deepEqual(late, [], 'a queued refund must not also start timers');
-        assert.equal(queued.length, failed ? 1 : 0, 'a refund that still fails is queued exactly once');
-        if (failed) { assert.equal(queued[0].usage_column, r.col); assert.ok(typeof queued[0].user_id === 'string' && queued[0].user_id); assert.match(String(queued[0].reserved_on), /^\d{4}-\d{2}-\d{2}/); }
+        assert.deepEqual(quick, failed ? [400, 1_200] : [], 'the quick waits changed'); assert.deepEqual(late.map((l) => l.ms), failed ? [10_000] : [], 'the background retry was not scheduled as expected');
         assert.ok(net.refunds.every((x) => x.column === r.col), 'a retry gave back a different counter');
         assert.ok(!o.text.includes('REFUND-SECRET') && !o.text.includes('refund exploded') && !o.text.includes('HALF-ANSWER-DO-NOT-SHOW'), 'internal text leaked: ' + o.text);
       });
@@ -157,16 +155,16 @@ for (const r of ROUTES) {
   test(`R1c. ${r.name}: the refund fails once and lands on the second try -> refunded:true, "Nothing was charged", two attempts, nothing left scheduled`, async () => {
     xaiAnswer = () => chatOk(''); refundMode = 'fails-once'; const o = await run(r);
     assert.equal(o.status, 502, o.text); assert.equal(o.b.refunded, true); assert.match(o.b.error ?? '', /Nothing was charged/);
-    assert.equal(net.refunds.length, 2); assert.deepEqual(quick, [400]); assert.deepEqual(late, []); assert.deepEqual(queued, [], 'a refund that landed must not be queued');
+    assert.equal(net.refunds.length, 2); assert.deepEqual(quick, [400]); assert.deepEqual(late, []);
   });
 
   test(`R1d. ${r.name}: the refund function is missing -> one attempt, no retry`, async () => {
     xaiAnswer = () => chatOk(''); refundMode = 'missing'; const o = await run(r);
-    assert.equal(o.b.refunded, false); assert.equal(net.refunds.length, 1); assert.deepEqual(quick, []); assert.deepEqual(late, []); assert.deepEqual(queued, []);
+    assert.equal(o.b.refunded, false); assert.equal(net.refunds.length, 1); assert.deepEqual(quick, []); assert.deepEqual(late, []);
   });
 
-  test(`R1e. ${r.name}: still failing AND the queue write fails -> asked again after 10 s, 60 s and 5 min, then reported and left`, async () => {
-    xaiAnswer = () => chatOk(''); refundMode = 'http500'; queueFails = true; await run(r);
+  test(`R1e. ${r.name}: still failing -> asked again after 10 s, 60 s and 5 min, then reported and left`, async () => {
+    xaiAnswer = () => chatOk(''); refundMode = 'http500'; await run(r);
     const errors: string[] = []; const real = console.error; console.error = (...a: unknown[]) => { errors.push(a.join(' ')); };
     try {
       for (const [i, ms] of [10_000, 60_000, 300_000].entries()) { assert.equal(late[i]?.ms, ms, `late retry ${i + 1}`); late[i].fire(); await settle(); }
@@ -175,8 +173,8 @@ for (const r of ROUTES) {
     assert.ok(errors.some((e) => e.includes('REFUND NEVER LANDED') && e.includes(r.col)), 'a refund that never landed was not reported');
   });
 
-  test(`R1f. ${r.name}: with the queue unavailable, a late retry that lands ends the chain`, async () => {
-    xaiAnswer = () => chatOk(''); refundMode = 'http500'; queueFails = true; await run(r);
+  test(`R1f. ${r.name}: a late retry that lands ends the chain`, async () => {
+    xaiAnswer = () => chatOk(''); refundMode = 'http500'; await run(r);
     refundMode = 'lands'; late[0].fire(); await settle();
     assert.equal(net.refunds.length, 4); assert.equal(late.length, 1);
   });
