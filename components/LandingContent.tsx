@@ -115,7 +115,7 @@ export default function LandingContent({ dict, locale, dir, aiAnalysisBody }: Pr
           LiquidityHQ
         </span>
         <span className="lp-loading-spin" aria-hidden="true" />
-        <span className="sr-only" role="status">Loading your session…</span>
+        <span className="sr-only" role="status">{dict.loadingSession}</span>
       </div>
     );
   }
