@@ -16,7 +16,7 @@ test('N1. always named', () => {
 
 test('N2. Settings passes the heading', () => {
   const s = read('app/(main)/settings/page.tsx');
-  assert.ok(s.includes("<CoinMultiSelect\n          label={t('SETTINGS_SECTION_WATCHLIST')}"));
+  assert.ok(s.includes("<CoinMultiSelect\n          label={t('SETTINGS_SECTION_WATCHLIST2')}"));
   const en = JSON.parse(read('lib/labelDefaults.en.json')) as Record<string, string>;
-  assert.ok(en.SETTINGS_SECTION_WATCHLIST && en.COIN_SELECT_PLACEHOLDER);
+  assert.ok(en.SETTINGS_SECTION_WATCHLIST2 && en.COIN_SELECT_PLACEHOLDER);
 });

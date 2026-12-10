@@ -38,10 +38,13 @@ test('H2. the 1h truth table, and both OI surfaces use it when the 1h samples an
   /* the words the four states map to (dashboard labels): direction in the word agrees with the table */
   assert.match(defaults.OI_TREND_STRONG_UP_TXT, /New buyers/); assert.match(defaults.OI_TREND_STRONG_DOWN_TXT, /New sellers/); assert.match(defaults.OI_TREND_WEAK_UP_TXT, /Short covering/); assert.match(defaults.OI_TREND_WEAK_DOWN_TXT, /Long exits/);
 });
-test('H3. the Smart money cell is a word only', () => {
+test('H3. the Smart money cell is a word only (plus, since #3256, how many of the six readings were read; never the score "+1/10")', () => {
   const src = read('lib/marketRead.ts').replace(/\/\*[\s\S]*?\*\//g, '');
-  const m = /factors\.push\(\{ key: 'sm'[^}]*\}\);/.exec(src); assert.ok(m, 'CONTROL: the sm factor push was not found');
-  assert.equal(/sub\s*:/.test(m![0]), false, 'the Smart money factor carries a sub text again (the "+1/10")'); assert.ok(/label: 'Smart money', value: sm\.label/.test(m![0]));
+  /* RE-ANCHORED for #3256: the push now carries `sub: ${sm.read} of ${sm.of} read` (a template with braces), so it is cut by its start and its closing `});`, not by the first brace. */
+  const at = src.indexOf("factors.push({ key: 'sm'"); assert.ok(at > 0, 'CONTROL: the sm factor push was not found');
+  const m = [src.slice(at, src.indexOf('});', at) + 3)];
+  assert.ok(/label: 'Smart money', value: sm\.label/.test(m[0]));
+  assert.ok(!/sub\s*:/.test(m[0]) || m[0].includes('sub: `${sm.read} of ${sm.of} read`'), 'the Smart money factor carries a sub text other than "n of 6 read" (the "+1/10")');
   assert.equal(/\$\{sm\.total/.test(src), false, 'a "+n/m" template for the smart money score is back');
 });
 test('H4. the /funding heading is "Funding"; the held migration agrees with it and with the nav words', () => {

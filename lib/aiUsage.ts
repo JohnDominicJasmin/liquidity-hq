@@ -21,6 +21,8 @@ import { NextResponse } from 'next/server';
 // (an empty body or an unreadable verdict refunds; see the grok route's BAD_ANSWER paths).
 // `refund_ai_usage_impl` caps it at three refunds per user per UTC day.
 import { AI_LIMITS, type ExtraTool, type UsageTier } from '@/lib/limits';
+import { T } from '@/lib/tables';
+import { logId } from '@/lib/logId';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { isFeatureEnabled } from '@/lib/featureFlags';
 import { spendCapBlock, spendCapLabelKey, type SpendReason } from '@/lib/aiSpendCap';
@@ -131,8 +133,10 @@ export function isOurFaultBlock(reason: UsageBlockReason): boolean {
 
 /** The answer for a blocked reservation, in one place: 503 UNAVAILABLE for our own state, 429 RATE_LIMIT for a real cap. `extra` is merged into the body (e.g. a route's usage object). */
 export function blockedResponse(reason: UsageBlockReason, message: string, extra: Record<string, unknown> = {}): NextResponse {
-  if (isOurFaultBlock(reason)) return NextResponse.json({ error: message, ...extra, code: 'UNAVAILABLE' }, { status: 503 });
-  return NextResponse.json({ error: message, ...extra, code: 'RATE_LIMIT' }, { status: 429 });
+  // Which cap, for the page to say it in the reader's language (lib/aiErrorText.ts). A header, so the body is unchanged.
+  const headers = { 'x-ai-reason': reason };
+  if (isOurFaultBlock(reason)) return NextResponse.json({ error: message, ...extra, code: 'UNAVAILABLE' }, { status: 503, headers });
+  return NextResponse.json({ error: message, ...extra, code: 'RATE_LIMIT' }, { status: 429, headers });
 }
 
 export type UsageIncrementResult =
@@ -199,7 +203,7 @@ export async function incrementUsageColumn(
   // this column's own per-user cap). Any increment already made was rolled
   // back in-txn before the sentinel was returned.
   if (data === -1) {
-    console.error(`[aiUsage] GLOBAL daily xAI cap hit (AI_GLOBAL_DAILY_MAX) - blocked ${column} for account ${userId.slice(0, 8)}`);
+    console.error(`[aiUsage] GLOBAL daily xAI cap hit (AI_GLOBAL_DAILY_MAX) - blocked ${column} for account ${logId(userId)}`);
     noteCapTrip(tier === 'pro' ? 'global' : 'global_free');
     return { blocked: true, reason: 'global', limit };
   }
@@ -242,7 +246,8 @@ export function rateLimitMessage(
 ): string {
   if (SPEND_REASONS.includes(reason)) {
     const defaults = labelDefaults as Record<string, string>;
-    return defaults[spendCapLabelKey(reason as SpendReason)] || 'You have reached your AI usage limit for now.';
+    /* The server does not know the customer's zone, so its sentence makes no reset claim: the old default said "midnight UTC" (OWNER-RULES 27). The page says the reset in the customer's own clock (lib/aiErrorText.ts). */
+    return (defaults[spendCapLabelKey(reason as SpendReason)] || 'You have reached your AI usage limit for now.').replace(/\s*It resets at midnight UTC\.?/i, '');
   }
   if (reason === 'disabled') {
     return 'AI features are temporarily disabled.';
@@ -325,13 +330,14 @@ export async function refundUsageColumn(userId: string, column: string, reserved
     await new Promise((resolve) => setTimeout(resolve, wait));
     r = await refundUsageColumnOnce(userId, column, reservedOn);
   }
-  if (r.kind === 'failed') scheduleLateRefunds(userId, column, reservedOn, 0);
+  // Still not landed: queue it in the database so a restart cannot lose it (app/api/ai-refunds/retry finishes it). If even the queue write fails, the in-memory tries are the fallback.
+  if (r.kind === 'failed' && !(await queuePendingRefund(userId, column, reservedOn))) scheduleLateRefunds(userId, column, reservedOn, 0);
   return r.kind === 'done' ? r.count : null;
 }
 
 function scheduleLateRefunds(userId: string, column: string, reservedOn: string, attempt: number): void {
   if (attempt >= REFUND_LATE_RETRY_MS.length) {
-    console.error(`[aiUsage] REFUND NEVER LANDED after all retries: column=${column} user=${userId} reservedOn=${reservedOn}`);
+    console.error(`[aiUsage] REFUND NEVER LANDED after all retries: column=${column} account=${logId(userId)} reservedOn=${reservedOn}`);
     return;
   }
   const timer = setTimeout(() => {
@@ -342,9 +348,21 @@ function scheduleLateRefunds(userId: string, column: string, reservedOn: string,
   (timer as { unref?: () => void }).unref?.();
 }
 
-type RefundOnce = { kind: 'done'; count: number | null } | { kind: 'failed' } | { kind: 'missing' };
+export type RefundOnce = { kind: 'done'; count: number | null } | { kind: 'failed' } | { kind: 'missing' };
 
-async function refundUsageColumnOnce(userId: string, column: string, reservedOn: string): Promise<RefundOnce> {
+/** A refund that has not landed, written down. true when the row is stored. */
+async function queuePendingRefund(userId: string, column: string, reservedOn: string): Promise<boolean> {
+  try {
+    const { error } = await getSupabaseAdmin().from(T.pending_refunds).insert({ user_id: userId, usage_column: column, reserved_on: reservedOn });
+    if (error) { console.warn(`[aiUsage] pending refund not queued: ${error.message}`); return false; }
+    return true;
+  } catch (e) {
+    console.warn('[aiUsage] pending refund not queued:', e instanceof Error ? e.message : e);
+    return false;
+  }
+}
+
+export async function refundUsageColumnOnce(userId: string, column: string, reservedOn: string): Promise<RefundOnce> {
   try {
     /* `reservedOn` is the date the RESERVATION was written, passed in rather than recomputed. A Deep call can outlive UTC midnight -
        they take tens of seconds - and calling todayUtc() again here would decrement the NEXT day's row, which never paid for
