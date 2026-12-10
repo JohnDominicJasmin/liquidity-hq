@@ -1898,6 +1898,15 @@ export default function MarketProvider(
       for (const [fn, ms] of timers) if (now - (lastRun.get(fn) ?? 0) >= ms) runTimer(fn);
     };
     document.addEventListener('visibilitychange', onVisible);
+    /* THE SAME CATCH-UP WHEN THE PAGE COMES BACK WITHOUT BEING HIDDEN, AND WHEN THE NETWORK RETURNS (bounty hunt, PM 2026-12-10): a laptop that slept with the tab open fires no visibilitychange, and the
+       ticks that fell in an offline stretch ran and failed (their last-run time moved on), so a figure read before the drop stayed on screen until its next interval, up to an hour for Fear & Greed.
+       Resume re-runs whatever is due, as above; coming back online re-runs everything last run more than 30 s ago (never faster, so a flapping link cannot hammer the feeds). */
+    const offCatchUpResume = onPageResume(onVisible);
+    const offCatchUpOnline = onBackOnline(() => {
+      if (document.hidden) return;
+      const now = Date.now();
+      for (const [fn] of timers) if (now - (lastRun.get(fn) ?? 0) >= 30_000) runTimer(fn);
+    });
 
     /* The price socket, back on the network or the tab visible again: if it is not OPEN, reconnect now with the backoff reset instead
        of serving out an offline wait (lib/reconnectDelay.ts). Detached first, so its onclose cannot queue a second attempt. */
@@ -1919,6 +1928,8 @@ export default function MarketProvider(
       if (scannerRetryTimer.current) { clearTimeout(scannerRetryTimer.current); scannerRetryTimer.current = null; }
       intervals.forEach(clearInterval);
       document.removeEventListener('visibilitychange', onVisible);
+      offCatchUpResume();
+      offCatchUpOnline();
       /* Detach onclose before closing. Otherwise unmounting fires the handler
          above, which starts the REST fallback and the socket-retry timer for a
          provider that no longer exists - the polling then outlives the page
