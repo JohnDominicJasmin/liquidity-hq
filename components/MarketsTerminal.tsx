@@ -1,7 +1,8 @@
 'use client';
 import FeedDownNotice from '@/components/FeedDownNotice';
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
+import { fundingBandOf } from '@/lib/fundingBands';
 import { useMarket, COINS, COIN_DEC, fmtPrice, computeCoinHealth } from '@/lib/marketStore';
 import type { CoinId } from '@/lib/marketStore';
 import { coinBadgeColor } from '@/lib/coinBadge';
@@ -11,6 +12,7 @@ import Tip from '@/components/Tip';
 import { MemoCoinIcon as CoinIcon } from '@/components/CoinIcon';
 import { SkeletonBar } from '@/components/Skeleton';
 import { useLabels } from '@/lib/labels';
+import { coinMatches } from '@/lib/coinSearch';
 import { healthGradeA11y } from '@/lib/healthGradeA11y';
 import type { LabelKey } from '@/lib/labelKeys';
 
@@ -30,10 +32,11 @@ function topSignal(d: ReturnType<typeof useMarket>['store']['coins'][CoinId]): {
   if (!d) return { key: null, col: 'var(--txt-dim)' };
   if (d.fundingRate != null) {
     const fr = d.fundingRate * 100;
-    // The same funding bands as classifyFunding, the scanner and the dashboard sidebar (S9): +0.05% / -0.03%.
+    // The one funding band set (lib/fundingBands.ts): only the heavy bands, +0.05% / -0.03%, are a signal here.
     const pct = (fr >= 0 ? '+' : '−') + Math.abs(fr).toFixed(2) + '%';
-    if (fr >= 0.05) return { key: 'MARKETS_SIGNAL_LONGS_OVERCROWDED', col: 'var(--red)', pct };
-    if (fr <= -0.03) return { key: 'MARKETS_SIGNAL_SHORTS_SQUEEZED', col: 'var(--green-2)', pct };
+    const fb = fundingBandOf(d.fundingRate);
+    if (fb === 'heavyPos') return { key: 'MARKETS_SIGNAL_LONGS_OVERCROWDED', col: 'var(--red)', pct };
+    if (fb === 'heavyNeg') return { key: 'MARKETS_SIGNAL_SHORTS_SQUEEZED', col: 'var(--green-2)', pct };
   }
   if (d.cvdDivergence === 'bullish') return { key: 'MARKETS_SIGNAL_SMART_BUYERS', col: 'var(--green-2)' };
   if (d.cvdDivergence === 'bearish') return { key: 'MARKETS_SIGNAL_SMART_SELLERS', col: 'var(--red)' };
@@ -51,10 +54,20 @@ const SORT_LABEL_KEYS: Record<SortKey, LabelKey> = {
   signal: 'MARKETS_SORT_SIGNAL', name: 'MARKETS_SORT_NAME',
 };
 
+const SIGNAL_RANK = (key: LabelKey | null): number | null => {
+  if (key === null) return null;
+  if (key === 'MARKETS_SIGNAL_SMART_BUYERS' || key === 'MARKETS_SIGNAL_NEW_BUYERS' || key === 'MARKETS_SIGNAL_SHORTS_SQUEEZED') return 0;
+  if (key === 'MARKETS_SIGNAL_SHORT_COVERING') return 1;
+  if (key === 'MARKETS_SIGNAL_LONGS_EXITING') return 2;
+  if (key === 'MARKETS_SIGNAL_NONE') return 3;
+  return 4;   // smart sellers, new sellers, longs overcrowded
+};
 const GRADE_ORDER: Record<string, number> = { A: 0, B: 1, C: 2, D: 3, F: 4, '-': 5 };
 const PAGE_SIZE = 20;
 /* The grade column is 66 px, not 48 (#1185, QA/PM at 1280): its head is the word GRADE plus the 24 px info icon, and at 48 px the icon touched COIN. The two 1fr columns give the 18 px back. */
 const ROW_COLS = '66px 1fr 40px 96px 58px 92px 1fr';
+
+const VIEW_KEY = 'lhq_markets_view';
 
 export default function MarketsTerminal() {
   const { t } = useLabels();
@@ -71,7 +84,7 @@ export default function MarketsTerminal() {
   const [page, setPage] = useState(0);
 
   const rows = useMemo(() => {
-    const filtered = COINS.filter(id => id.toLowerCase().includes(query.toLowerCase()));
+    const filtered = COINS.filter(id => coinMatches(id, query));
     return filtered.sort((a, b) => {
       const da = store.coins[a];
       const db = store.coins[b];
@@ -87,22 +100,36 @@ export default function MarketsTerminal() {
       if (sort === 'name')   cmp = a.localeCompare(b);
       if (sort === 'grade') {
         /* NO DATA SORTS LAST IN BOTH DIRECTIONS (S5). A coin with no price is graded F (label 'No data'), so reversed it came FIRST among the F's, ahead of coins that were actually graded. Unknown is decided before the direction is applied, like volume and change above. */
-        const unknownA = !da?.price, unknownB = !db?.price;
+        const unknownA = !computeCoinHealth(da).hasData, unknownB = !computeCoinHealth(db).hasData;
         if (unknownA || unknownB) return unknownA === unknownB ? 0 : unknownA ? 1 : -1;
         const ga = computeCoinHealth(da).grade;
         const gb = computeCoinHealth(db).grade;
         cmp = (GRADE_ORDER[ga] ?? 5) - (GRADE_ORDER[gb] ?? 5);
       }
       if (sort === 'signal') {
-        const sa = topSignal(da).col === 'var(--green-2)' ? 0 : topSignal(da).col === 'var(--red)' ? 2 : 1;
-        const sb = topSignal(db).col === 'var(--green-2)' ? 0 : topSignal(db).col === 'var(--red)' ? 2 : 1;
-        cmp = sa - sb;
+        /* BY WHAT THE SIGNAL SAYS (#1651 scanners hunt): bullish, then short covering, then longs exiting, then no signal, then bearish; a coin with no derivatives read at all sorts last in both directions. Colour alone tied "Short covering", "Longs exiting" and "No signal". */
+        const ra = SIGNAL_RANK(topSignal(da).key), rb = SIGNAL_RANK(topSignal(db).key);
+        if (ra === null || rb === null) return ra === rb ? 0 : ra === null ? 1 : -1;
+        cmp = ra - rb;
       }
       return sortAsc ? cmp : -cmp;
     });
   }, [store.coins, query, sort, sortAsc]);
 
-  useEffect(() => { setPage(0); }, [query, sort, sortAsc]);
+  /* 142cl: the search, sort and page are where they were left after opening a coin and coming back (this tab only). A new search or sort still starts at page one. */
+  const viewKept = useRef(false);
+  useEffect(() => {
+    try {
+      const v = JSON.parse(sessionStorage.getItem(VIEW_KEY) ?? 'null') as { query?: string; sort?: SortKey; sortAsc?: boolean; page?: number } | null;
+      if (!v) return;
+      setQuery(v.query ?? ''); setSort(v.sort ?? 'volume'); setSortAsc(v.sortAsc === true); setPage(v.page ?? 0);
+    } catch { /* storage blocked or unreadable: the default view */ }
+  }, []);
+  useEffect(() => {
+    // The first pass holds the defaults, before the kept view has been applied.
+    if (!viewKept.current) { viewKept.current = true; return; }
+    try { sessionStorage.setItem(VIEW_KEY, JSON.stringify({ query, sort, sortAsc, page })); } catch { /* storage blocked */ }
+  }, [query, sort, sortAsc, page]);
 
   const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const pageSafe  = Math.min(page, pageCount - 1);
@@ -119,6 +146,7 @@ export default function MarketsTerminal() {
   const noSignals = liveCount > 0 && COINS.every(id => topSignal(store.coins[id]).key === 'MARKETS_SIGNAL_NONE');
 
   function handleSort(key: SortKey) {
+    setPage(0);
     if (sort === key) setSortAsc(v => !v);
     /* THE FIRST CLICK ON A NEW COLUMN SORTS THE USEFUL WAY (S5). Every column started descending, which put grade F (and every no-data coin, graded F) first, bearish rows first, and Name from Z to A. Name, Grade (best first) and Signal
        (bullish first) start ascending in their own order; Volume and Change start with the largest. */
@@ -207,7 +235,7 @@ export default function MarketsTerminal() {
         <div style={{ display: 'flex', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
           <input
             value={query}
-            onChange={e => setQuery(e.target.value)}
+            onChange={e => { setQuery(e.target.value); setPage(0); }}
             placeholder={t('MARKETS_SEARCH_PLACEHOLDER')}
             style={{
               flex: 1, minWidth: 120,
@@ -310,7 +338,7 @@ export default function MarketsTerminal() {
             >
               {/* Grade */}
               {/* A COIN WITH NO PRICE HAS NO GRADE: the chip is left out instead of drawing the worst letter, F, for "not measured" (failure-text audit A2). */}
-              {d?.price ? (
+              {health.hasData ? (
                 <div {...healthGradeA11y(health.grade, health.labelKey, t)} style={{
                   width: 22, height: 22, borderRadius: 0,
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -461,7 +489,7 @@ export default function MarketsTerminal() {
                   cursor: pageSafe >= pageCount - 1 ? 'default' : 'pointer', opacity: pageSafe >= pageCount - 1 ? 0.4 : 1,
                 }}
               >
-                {t('MARKETS_NEXT_BUTTON')}
+                {t('MARKETS_NEXT_BUTTON2')}
               </button>
             </div>
           </div>

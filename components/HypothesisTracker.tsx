@@ -12,9 +12,11 @@ import EmptyState from '@/components/EmptyState';
 import { withAlpha } from '@/lib/color';
 import LoadingState from '@/components/LoadingState';
 import { useLabels } from '@/lib/labels';
+import { apiErrorText } from '@/lib/apiErrorText';
 import type { LabelKey } from '@/lib/labelKeys';
 import { TEXT_LIMITS } from '@/lib/ownRowLimits';
 import AiDisclaimer from '@/components/AiDisclaimer';
+import { dateLocale } from '@/lib/dateLocale';
 
 interface Hypothesis {
   id: string;
@@ -60,8 +62,8 @@ const EV_META: Record<string, { icon: string; col: string; labelKey: LabelKey }>
   neutral:    { icon: '→', col: 'var(--txt-dim)', labelKey: 'HYPOTHESIS_TRACKER_EV_NEUTRAL' },
 };
 
-function fmtDate(iso: string) {
-  return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: '2-digit' });
+function fmtDate(iso: string, loc: string | undefined) {
+  return new Date(iso).toLocaleDateString(loc, { month: 'short', day: 'numeric', year: '2-digit' });
 }
 
 async function apiFetch(path: string, opts?: RequestInit) {
@@ -75,7 +77,7 @@ async function apiFetch(path: string, opts?: RequestInit) {
 
 export default function HypothesisTracker() {
   const { user, entitlementStatus, entitlementsLoading, retryEntitlements, loading: authLoading } = useAuth();
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
   const router = useRouter();
   const [hypotheses, setHypotheses] = useState<Hypothesis[]>([]);
   const [loading, setLoading] = useState(true);
@@ -189,6 +191,13 @@ export default function HypothesisTracker() {
     if (!evidenceState[id]) await fetchEvidence(id);
   }, [expandedId, evidenceState, fetchEvidence]);
 
+  /* 142cn: a half-written piece of evidence comes back too, with its hypothesis open. */
+  useFormDraft('hypothesis-evidence', user?.id, { id: expandedId, type: evType, content: evContent, source: evSource }, !expandedId || (!evContent && !evSource), kept => {
+    if (!kept.id) return;
+    setExpandedId(kept.id); setEvType(kept.type); setEvContent(kept.content); setEvSource(kept.source);
+    void fetchEvidence(kept.id);
+  });
+
   const createHypothesis = async () => {
     if (!cfTitle.trim() || !cfHypothesis.trim()) return;
     setCfSaving(true);
@@ -209,7 +218,7 @@ export default function HypothesisTracker() {
         await fetchHypotheses();
       } else {
         const e = await res.json().catch(() => ({})) as { error?: string };
-        setCfError(e.error ?? t('HYPOTHESIS_TRACKER_SAVE_ERROR_FALLBACK'));
+        setCfError(apiErrorText(t, res.status, undefined, e.error, 'HYPOTHESIS_TRACKER_SAVE_ERROR_FALLBACK'));
       }
     } catch {
       setCfError(t('HYPOTHESIS_TRACKER_NETWORK_ERROR'));
@@ -504,9 +513,9 @@ export default function HypothesisTracker() {
                     {h.hypothesis.length > 120 ? h.hypothesis.slice(0, 120) + '…' : h.hypothesis}
                   </span>
                   <span style={{ display: 'flex', gap: 10, marginTop: 5, fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>
-                    <span>{fmtDate(h.created_at)}</span>
+                    <span>{fmtDate(h.created_at, dateLocale(locale))}</span>
                     {h.target_date && <span>{t('HYPOTHESIS_TRACKER_TARGET_DATE_DISPLAY', { date: h.target_date })}</span>}
-                    {h.grok_last_run && <span>{t('HYPOTHESIS_TRACKER_LAST_ANALYSIS', { date: fmtDate(h.grok_last_run) })}</span>}
+                    {h.grok_last_run && <span>{t('HYPOTHESIS_TRACKER_LAST_ANALYSIS', { date: fmtDate(h.grok_last_run, dateLocale(locale)) })}</span>}
                   </span>
                 </span>
                 {/* aria-hidden: aria-expanded on the button already says open or
@@ -661,7 +670,7 @@ export default function HypothesisTracker() {
                             <div style={{ flex: 1, minWidth: 0 }}>
                               <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt)', lineHeight: 1.5 }}>{ev.content}</div>
                               <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 2 }}>
-                                {fmtDate(ev.created_at)}{ev.source ? `, ${ev.source}` : ''}
+                                {fmtDate(ev.created_at, dateLocale(locale))}{ev.source ? `, ${ev.source}` : ''}
                               </div>
                             </div>
                             <button
