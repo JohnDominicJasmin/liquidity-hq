@@ -78,6 +78,10 @@ const CHILD = `
 const calls = [];
 globalThis.fetch = async (input, init) => {
   const url = String(input && input.url ? input.url : input);
+  /* the unsubscribe list's key and rows (142aj): answered here, never a database */
+  const json = (b) => new Response(JSON.stringify(b), { status: 200, headers: { 'content-type': 'application/json' } });
+  if (url.includes('email_optout_key')) return process.env.QA_OPTOUT === 'nokey' ? json([]) : json([{ key: '\\\\x' + 'ab'.repeat(32) }]);
+  if (url.includes('email_optouts')) return json(process.env.QA_OPTOUT === 'out' ? [{ fingerprint: 'x' }] : []);
   calls.push({ url, body: init && typeof init.body === 'string' ? init.body : null });
   return new Response('{"messageId":"qa-stand-in"}', { status: 201, headers: { 'content-type': 'application/json' } });
 };
@@ -88,7 +92,7 @@ process.exit(0);
 `;
 
 type Sent = { ok: boolean; html: string; to: string; hosts: string[] };
-function sendTrialEmail(links: Partial<Record<keyof typeof K, string>>): Sent {
+function sendTrialEmail(links: Partial<Record<keyof typeof K, string>>, optOut = ''): Sent {
   // Typed as ProcessEnv, not a plain record: the project's typing requires NODE_ENV on it, and with a
   // plain record execFileSync's string-returning overload does not match (the hook's whole-project
   // typecheck caught this; a file-scoped check without next-env.d.ts did not).
@@ -97,12 +101,14 @@ function sendTrialEmail(links: Partial<Record<keyof typeof K, string>>): Sent {
   env.BREVO_API_KEY = 'qa-placeholder-not-a-key';
   env.BREVO_SENDER_EMAIL = 'sender@example.test';
   env.NEXT_PUBLIC_APP_URL = 'https://app.example.test';
+  env.NEXT_PUBLIC_SUPABASE_URL = 'http://supabase.invalid'; env.SUPABASE_SERVICE_ROLE_KEY = 'placeholder-service'; env.QA_OPTOUT = optOut;
   for (const [name, value] of Object.entries(links)) env[K[name as keyof typeof K]] = value!;
   const out = execFileSync(process.execPath, ['--import', './qa/alias-register.mjs', '--input-type=module', '-e', CHILD], { cwd: ROOT, env, encoding: 'utf8', timeout: 60_000, stdio: ['ignore', 'pipe', 'pipe'] });
   const at = out.indexOf('QA_RESULT');
   assert.ok(at >= 0, `the child process printed no result: ${out.slice(0, 300)}`);
   const { ok, calls } = JSON.parse(out.slice(at + 'QA_RESULT'.length)) as { ok: boolean; calls: { url: string; body: string | null }[] };
   const brevo = calls.filter((c) => c.url.startsWith('https://api.brevo.com/'));
+  if (optOut) return { ok, html: '', to: '', hosts: brevo.map(() => 'api.brevo.com') };
   assert.equal(brevo.length, 1, `expected exactly one request to the mail provider, saw ${brevo.length}`);
   const payload = JSON.parse(brevo[0].body!) as { htmlContent: string; to: { email: string }[] };
   return { ok, html: payload.htmlContent, to: payload.to[0].email, hosts: [...new Set(calls.map((c) => new URL(c.url).host))] };
@@ -142,6 +148,12 @@ test('E4. either way the email links the app\'s own /upgrade and never a payment
     assert.equal(/pay\.example\.test|store\.example\.test|boomfi|lemonsqueezy/i.test(sent.html), false, 'a payment-provider address is in the email body');
     assert.ok(sent.hosts.includes('api.brevo.com'));
   }
+});
+
+test('E5. (142aj) the trial email is a product mail: it carries the unsubscribe link, is not sent to an address that opted out (and reports done, so nothing retries), and is skipped when the list cannot be read', { timeout: 120_000 }, () => {
+  assert.match(sendTrialEmail({ whop: WHOP }).html, /href="https:\/\/app\.example\.test\/api\/email\/unsubscribe\?f=[0-9a-f]{64}"/);
+  const out = sendTrialEmail({ whop: WHOP }, 'out'); assert.equal(out.hosts.length, 0, 'mail sent to an address that opted out'); assert.equal(out.ok, true, 'an opted-out send would be retried for ever');
+  const nokey = sendTrialEmail({ whop: WHOP }, 'nokey'); assert.equal(nokey.hosts.length, 0, 'mail sent although opt-out could not be checked');
 });
 
 /* ══ The two upgrade prompts: source ══ */

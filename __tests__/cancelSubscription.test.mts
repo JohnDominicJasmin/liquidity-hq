@@ -210,9 +210,10 @@ for (const c of CAN_CANCEL) {
  * which is what let dev push the implementation at all (CONTRIBUTING.md step 0: a pin that blocks dev's push is loosened to a
  * both-trees-green form first, then tightened on dev's pushed branch BEFORE the merge). This is that tightening: the three new
  * fields are required here, so dev omitting one now fails rather than passing quietly. */
-const SUB_FIELDS = ['role', 'lsStatus', 'currentPeriodEnd', 'hasSubscription', 'canCancel', 'provider', 'cancelAtPeriodEnd', 'canceledAt'];
+/* NINTH FIELD with the failed-payment notice: `paymentFailed`, a yes/no only. */
+const SUB_FIELDS = ['role', 'lsStatus', 'currentPeriodEnd', 'hasSubscription', 'canCancel', 'provider', 'cancelAtPeriodEnd', 'canceledAt', 'paymentFailed'];
 
-test('G3. the response carries exactly the eight documented fields, and never the subscription, customer or membership id', async () => {
+test('G3. the response carries exactly the nine documented fields, and never the subscription, customer or membership id', async () => {
   reset();
   /* Seeded so the leak checks below have something to find. The membership id is deliberately server-side only:
    * the route neither selects nor returns it, and the stand-in REST layer returns only the selected columns, so
