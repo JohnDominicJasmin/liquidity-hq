@@ -53,7 +53,6 @@ import { coinRow } from '@/lib/coins';
 import type { LabelKey } from '@/lib/labelKeys';
 import PageHint from '@/components/PageHint';
 import PerpSpotCard from '@/components/PerpSpotCard';
-import { sentenceCase } from '@/lib/sentenceCase';
 
 const SPARK_W = 36;
 
