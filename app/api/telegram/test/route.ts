@@ -5,6 +5,8 @@ import { rateLimit } from '@/lib/rateLimit';
 import { getUserCompat } from '@/lib/authUser';
 import { userClient } from '@/lib/supabase-user';
 import { bearerToken } from '@/lib/bearerToken';
+import { localizeTelegram, tgLocaleOf, tgDateLocale } from '@/lib/telegramI18n';
+import { tgLabelsFor } from '@/lib/telegramLabels';
 
 export const dynamic = 'force-dynamic';
 
@@ -65,9 +67,10 @@ export async function GET(req: NextRequest) {
 
   const { data: settingsData } = await sb
     .from(T.user_settings)
-    .select('telegram_chat_id')
+    .select('telegram_chat_id, language')
     .eq('user_id', user.id)
     .maybeSingle();
+  const lang = tgLocaleOf(settingsData?.language as string | null | undefined);
   /* NO FALLBACK TO A GLOBAL CHAT (security audit #1413, S5). This used to fall back to TELEGRAM_CHAT_ID, the owner's own chat, for a Pro user who had not linked Telegram: their
      test message landed in the owner's chat. Not linked is the 409 below, never someone else's chat. */
   const chatId = settingsData?.telegram_chat_id?.trim() || null;
@@ -82,8 +85,8 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  const now = new Date().toLocaleString('en-GB', {
-    timeZone: 'UTC', hour: '2-digit', minute: '2-digit',
+  const now = new Date().toLocaleString(tgDateLocale(lang), {
+    timeZone: 'UTC', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
     day: 'numeric', month: 'short',
   });
 
@@ -93,7 +96,7 @@ export async function GET(req: NextRequest) {
     body: JSON.stringify({
       chat_id: chatId,
       parse_mode: 'HTML',
-      text:
+      text: localizeTelegram(
         `✅ <b>LiquidityHQ connected!</b>\n\n` +
         `Telegram alerts are working. You'll receive push alerts for:\n` +
         `• Funding rate extremes (longs / shorts overcrowded)\n` +
@@ -101,6 +104,7 @@ export async function GET(req: NextRequest) {
         `• Whale trades, open interest spikes, rapid moves\n` +
         `• Price level alerts, and a daily summary at your chosen hour if you turn it on\n\n` +
         `<i>⏰ ${now} UTC</i>`,
+        lang, await tgLabelsFor(lang)),   // in the reader's saved language (English when none or unreadable), like the test alert
     }),
     signal: AbortSignal.timeout(10_000),
   });
