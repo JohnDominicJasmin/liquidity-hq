@@ -27,6 +27,7 @@ import { WHOP_MANAGE_URL } from '@/lib/checkout';
 import SubscriptionCancel from '@/components/SubscriptionCancel';
 import DeleteAccount from '@/components/DeleteAccount';
 import EmailPreferences from '@/components/EmailPreferences';
+import DownloadMyData from '@/components/DownloadMyData';
 import PasswordField from '@/components/PasswordField';
 import { passwordMeetsPolicy } from '@/lib/passwordPolicy';
 import { Lock } from '@/components/icons';
@@ -618,6 +619,8 @@ export default function SettingsPage() {
         </div>
 
         <EmailPreferences />
+
+        <DownloadMyData />
 
         <button
           className="st-signout-btn"
