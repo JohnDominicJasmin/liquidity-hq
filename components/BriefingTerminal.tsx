@@ -309,21 +309,26 @@ export default function BriefingTerminal() {
       });
       const data = await res.json() as {
         briefing?: string; error?: string; code?: string;
+        usage?: { briefing_used: number; briefing_limit: number };
         _usage?: { briefing_used: number; briefing_limit: number };
       };
       if (!res.ok || data.error) {
         /* The server's own sentence is never shown (English sweep #1185): the code and the status pick the words. */
         setBriefErr(
           data.code === 'RATE_LIMIT'
-            ? t('BRIEFING_RATE_LIMIT_MSG', { error: t('BRIEFING_RATE_LIMIT_DEFAULT'), resetTime: nextResetLocalTime() })
-            : apiErrorText(t, res.status, data.code, data.error, 'BRIEFING_UNKNOWN_ERROR')
+            ? t('BRIEFING_LIMIT', { resetTime: nextResetLocalTime() })
+            : res.status === 504
+              ? t('BRIEFING_TOO_SLOW')
+              : res.status === 502 && !data.code
+                ? t('BRIEFING_EMPTY')
+                : apiErrorText(t, res.status, data.code, data.error, 'BRIEFING_UNKNOWN_ERROR')
         );
       } else {
         setBrief(data.briefing ?? '');
         if (data._usage && usage) setUsage({ ...usage, ...data._usage });
       }
     } catch (e) {
-      setBriefErr(t('BRIEFING_UNKNOWN_ERROR'));   // a timeout or a network failure reads as one translated line, never a raw exception text (audit B5)
+      setBriefErr(t(e instanceof Error && e.name === 'TimeoutError' ? 'BRIEFING_TOO_SLOW' : 'BRIEFING_UNKNOWN_ERROR'));   // a timeout or a network failure reads as one translated line, never a raw exception text (audit B5)
     }
     setGen(false);
   }

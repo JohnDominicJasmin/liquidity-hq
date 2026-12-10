@@ -22,6 +22,7 @@ import { getSessionName, plainSessionName } from '@/lib/session';
 import { aiErrorText } from '@/lib/aiErrorText';
 import { useNews } from '@/components/NewsProvider';
 import { getAuthToken } from '@/lib/supabase';
+import { coinMatches } from '@/lib/coinSearch';
 import { ARENA_HISTORY_NAME, ARENA_RESULTS_NAME, readAccountItem, readTabItem, writeAccountItem, writeTabItem } from '@/lib/accountStorage';
 import { useAuth } from '@/components/AuthProvider';
 import { useSettings } from '@/lib/settings';
@@ -264,6 +265,9 @@ interface HistItem {
   entry?: string;
   reasoning?: string;
   session?: string;
+  /** 142de: which read it was. Absent on lines saved before this. */
+  tf?: string;
+  mode?: 'quick' | 'deep';
 }
 
 const ARENA_HIST_KEY = ARENA_HISTORY_NAME;
@@ -1983,7 +1987,7 @@ function ArenaContent() {
       setHistory(h => [{
         signal: res.signal, confidence: res.confidence,
         coin: ctx.coin, time: new Date().toLocaleTimeString(),
-        reasoning: res.reasoning, session: ctx.session,
+        reasoning: res.reasoning, session: ctx.session, tf: readTf, mode: mode === 'deep' ? ('deep' as const) : ('quick' as const),
       }, ...h].slice(0, 10));
     } catch (e: unknown) {
       /* #1263: the server refuses a fast-timeframe read for a free account (403 PRO_REQUIRED) -
@@ -2073,6 +2077,22 @@ function ArenaContent() {
       if ((e as { code?: string }).code === 'READ_TIMEOUT') {
         setReadCanRetry(true);
         setReadError(t('ARENA_READ_TIMEOUT'));
+        setReadProLocked(false);
+        return;
+      }
+      {
+        const code = (e as { code?: string }).code;
+        const sentence = code === 'PLAN_UNKNOWN' || code === 'UNAVAILABLE' ? 'ARENA_READ_PLAN_UNKNOWN' : code === 'MARKET_UNAVAILABLE' ? 'ARENA_READ_MARKET_UNAVAILABLE' : code === 'COIN_REQUIRED' ? 'ARENA_READ_COIN_REQUIRED' : null;
+        if (sentence) {
+          setReadCanRetry(true);
+          setReadError(t(sentence));
+          setReadProLocked(false);
+          return;
+        }
+      }
+      if ((e as { code?: string }).code === 'READ_DROPPED') {
+        setReadCanRetry(true);
+        setReadError(t('ARENA_READ_DROPPED'));
         setReadProLocked(false);
         return;
       }
@@ -2306,7 +2326,7 @@ function ArenaContent() {
   /* SEARCH AND CATEGORY COMBINE. `scannerRows` is already narrowed to the active category; the search narrows it further. Typing never touches the
      category and choosing a category never touches the search. The name a trader sees (NVDA) is matched as well as the id. */
   const scannerQ = scannerSearch.trim().toLowerCase();
-  const scannerMatches = (c: CoinId) => !scannerQ || c.toLowerCase().includes(scannerQ) || displayCoin(c).toLowerCase().includes(scannerQ);
+  const scannerMatches = (c: CoinId) => !scannerQ || coinMatches(c, scannerQ) || displayCoin(c).toLowerCase().includes(scannerQ);
   const visibleScannerRows = scannerQ ? scannerRows.filter(r => scannerMatches(r.c)) : scannerRows;
   /* Live count per chip for the CURRENT search, so the trader sees where the matches are. Only while the list is open. */
   const catCounts: Record<CoinCategory, number> | null = scannerOpen
@@ -2843,6 +2863,12 @@ function ArenaContent() {
         )}
         {/* The daily counts, on this row at 1024 px and wider (hidden below; the usage bar under the row is hidden above). */}
         <UsageInline />
+        {/* 142db: why Quick and Deep are greyed, in sight: a phone has no hover to show the button's own hint. */}
+        {aboveAnalysisCeiling && (
+          <span data-testid="analysis-ceiling-note" role="note" style={{ alignSelf: 'center', fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>
+            {t('ARENA_ANALYSIS_CEILING_TITLE')}
+          </span>
+        )}
         {/* The reason, in plain sight: a disabled control with its explanation only in a tooltip is a silent no. */}
         {user && !alertCoinCovered && (
           <span data-testid="alert-main-coins-only" role="note" style={{ alignSelf: 'center', fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>
@@ -2978,7 +3004,7 @@ function ArenaContent() {
         <div className="arena-err">
           {readError}
           {readProLocked && (
-            <>{' '}<Link href="/upgrade" style={{ color: 'inherit', fontWeight: 600, textDecoration: 'underline' }}>{t('TNAV_UPGRADE_LABEL')}</Link></>
+            <>{' '}<Link href="/upgrade" style={{ color: 'inherit', fontWeight: 600, textDecoration: 'underline' }}>{entitlementStatus === 'entitled' ? t('TRIAL_BANNER_CTA') : t('TNAV_UPGRADE_LABEL')}</Link></>
           )}
           {readCanRetry && (
             <>{' '}<button type="button" data-testid="arena-read-retry" onClick={() => (runGate[readMode].locked ? runGate[readMode].onLocked() : runStrategy(readMode, strategySelection))} disabled={runGate[readMode].disabled} style={{ minHeight: 28, padding: '0 10px', background: 'none', border: '1px solid currentColor', borderRadius: 6, color: 'inherit', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('COMMON_TRY_AGAIN')}</button></>
@@ -3534,7 +3560,7 @@ function ArenaContent() {
                   </span>
                   <span style={{ display: 'block' }}>
                     <span className="arena-hist-pair" style={{ display: 'block' }}>{h.coin}</span>
-                    <span className="arena-hist-time" style={{ display: 'block' }}>{h.time}{h.session ? `, ${h.session}` : ''}</span>
+                    <span className="arena-hist-time" style={{ display: 'block' }}>{h.time}{h.session ? `, ${h.session}` : ''}{h.tf ? `, ${h.tf}` : ''}{h.mode ? `, ${t(h.mode === 'deep' ? 'USAGE_METER_DEEP_LABEL' : 'USAGE_METER_QUICK_LABEL')}` : ''}</span>
                   </span>
                 </span>
                 <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>

@@ -70,6 +70,8 @@ export async function callGrokViaProxy(
     });
   } catch (e) {
     if (e instanceof DOMException && e.name === 'TimeoutError') throw Object.assign(new Error('READ_TIMEOUT'), { code: 'READ_TIMEOUT' });
+    // 142qc1: a connection that dropped is a TypeError whose text ("Failed to fetch") is the browser's own. Passed on as a code so the page says it in words.
+    if (e instanceof TypeError) throw Object.assign(new Error('READ_DROPPED'), { code: 'READ_DROPPED' });
     throw e;
   }
 
@@ -105,6 +107,10 @@ export async function callGrokViaProxy(
     if (res.status >= 500) {
       const code = typeof err.code === 'string' && /^[A-Z_]{1,32}$/.test(err.code) ? err.code : 'none';
       console.error(`[read] POST /api/grok ${res.status} ${type} ${code}`);
+    }
+    /* 142fa: refusals the page words itself. The server's English line (one of them asked for a reload) is never shown. */
+    if (err.code === 'PLAN_UNKNOWN' || err.code === 'UNAVAILABLE' || err.code === 'MARKET_UNAVAILABLE' || err.code === 'COIN_REQUIRED') {
+      throw Object.assign(new Error(err.code), { code: err.code, usage: err.usage });
     }
     const msg = err.code === 'RATE_LIMIT'
       ? `${err.error ?? 'Rate limit reached.'} Resets at ${nextResetLocalTime()}.`

@@ -739,5 +739,7 @@ export async function POST(req: NextRequest) {
     (result.checks ??= []).push(`level dropped: outside the candles' range (${result.levels.filter(l => !inside.includes(l)).map(l => `${l.type} ${l.price}`).join(', ')})`);
     result.levels = inside;
   }
+  // 142qc1: the caller has gone (their connection dropped), so this answer reaches nobody and the read is given back.
+  if (req.signal.aborted) await refundUsageColumn(userId, column, reservedOn);
   return NextResponse.json({ result, usage });
 }
