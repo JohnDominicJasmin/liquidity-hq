@@ -3,6 +3,14 @@ import { useEffect, useState } from 'react';
 import { useLabels } from '@/lib/labels';
 import { useGraceElapsed } from '@/lib/useGrace';
 
+/* Try again after the check's script FAILED TO LOAD (blocked by the browser or a content blocker) did nothing: the widget library skips adding its script when a script element with its id
+   already exists, even a failed one, so the new widget waited for a script that was never asked for again. Taking the dead element out lets the library request it again. A script that
+   did load (window.turnstile exists) is left alone. */
+function retryScript() {
+  if (typeof document === 'undefined' || (window as unknown as { turnstile?: unknown }).turnstile) return;
+  document.getElementById('cf-turnstile-script')?.remove();
+}
+
 /* The sign-in button stays disabled until the security check hands back a token. If its script is blocked or never loads, that is a button
    disabled for ever with no reason (OWNER-RULES 21), so this says what is wrong and what to do.
 
@@ -25,7 +33,7 @@ export default function CaptchaStuckHint({ waiting, widgetId, errored = false, o
     <div role="status" data-testid="captcha-stuck-hint" style={{ display: failed ? undefined : 'none', color: 'var(--red)', fontSize: 'var(--fs-caption)', marginTop: 8 }}>
       {t('LOGIN_CAPTCHA_STUCK')}
       {onRetry && (
-        <button type="button" data-testid="captcha-retry" onClick={onRetry}
+        <button type="button" data-testid="captcha-retry" onClick={() => { retryScript(); onRetry(); }}
                 style={{ display: 'block', marginTop: 8, minHeight: 36, padding: '0 12px', background: 'none', border: '1px solid currentColor', borderRadius: 6, color: 'inherit', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>
           {t('COMMON_TRY_AGAIN')}
         </button>
