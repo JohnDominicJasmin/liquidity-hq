@@ -1,5 +1,5 @@
 'use client';
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from './AuthProvider';
 import { LockedFeatureCard, EntitlementUnknownCard } from './UpgradeGateModal';
@@ -31,11 +31,13 @@ interface OnChainData {
 }
 
 const CACHE_KEY = 'lhq_onchain_cache';
+/* KEPT PER LANGUAGE (path 10 hunt): the score's reading is written in the page's language, so a language switch must not show the old language's copy for 4 hours. English keeps the original key. */
+const cacheKeyFor = (loc: string) => (loc === 'en' ? CACHE_KEY : `${CACHE_KEY}_${loc}`);
 const CACHE_TTL = 4 * 60 * 60 * 1000; // 4 hours
 
-function loadCache(): OnChainData | null {
+function loadCache(loc: string): OnChainData | null {
   try {
-    const raw = localStorage.getItem(CACHE_KEY);
+    const raw = localStorage.getItem(cacheKeyFor(loc));
     if (!raw) return null;
     const { data, ts } = JSON.parse(raw) as { data: OnChainData; ts: number };
     if (Date.now() - ts > CACHE_TTL) return null;
@@ -43,8 +45,8 @@ function loadCache(): OnChainData | null {
   } catch { return null; }
 }
 
-function saveCache(data: OnChainData) {
-  try { localStorage.setItem(CACHE_KEY, JSON.stringify({ data, ts: Date.now() })); } catch {}
+function saveCache(data: OnChainData, loc: string) {
+  try { localStorage.setItem(cacheKeyFor(loc), JSON.stringify({ data, ts: Date.now() })); } catch {}
 }
 
 function ScoreBar({ value, label, weight }: { value: number; label: string; weight: string }) {
@@ -89,7 +91,9 @@ export default function OnChainScore() {
   const { store } = useMarket();
   const btcPrice = store.coins['btc']?.price ?? 0;
 
-  const [data, setData] = useState<OnChainData | null>(() => loadCache());
+  const [data, setData] = useState<OnChainData | null>(() => loadCache(locale));
+  /* A language switch shows that language's copy at once (or the empty "Analyze" state when it has none). */
+  useEffect(() => { setData(loadCache(locale)); }, [locale]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -101,7 +105,7 @@ export default function OnChainScore() {
       // getAuthToken(), not a raw getSession() - #1168.
       const token = await getAuthToken();
 
-      const res = await fetch(`/api/onchain?price=${btcPrice}`, {
+      const res = await fetch(`/api/onchain?price=${btcPrice}&locale=${locale}`, {
         headers: { Authorization: `Bearer ${token ?? ''}` },
       });
       if (!res.ok) {
@@ -116,13 +120,13 @@ export default function OnChainScore() {
       }
       const result = await res.json() as OnChainData;
       setData(result);
-      saveCache(result);
+      saveCache(result, locale);
     } catch (e) {
       setError(e instanceof Error && /^HTTP_\d{3}/.test(e.message) ? e.message : 'FETCH_ERROR');
     } finally {
       setLoading(false);
     }
-  }, [user, btcPrice]);
+  }, [user, btcPrice, locale]);
 
   const verdictCol = data?.verdict === 'BULLISH' ? 'var(--green-2)' : data?.verdict === 'BEARISH' ? 'var(--red)' : 'var(--amber)';
   const compositeCol = (data?.composite_score ?? 50) >= 65 ? 'var(--green-2)' : (data?.composite_score ?? 50) <= 40 ? 'var(--red)' : 'var(--amber)';
