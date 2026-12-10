@@ -18,11 +18,11 @@ export const dynamic = 'force-dynamic';
 const TABLES = [
   ['settings', 'user_settings'], ['subscription', 'user_subscriptions'], ['onboarding', 'user_onboarding'], ['status', 'user_status'],
   ['price_alerts', 'price_alerts'], ['muted_alerts', 'muted_alerts'], ['journal_trades', 'trades'], ['journal_theses_and_rules', 'journal_notes'],
-  ['hypotheses', 'hypotheses'], ['hypothesis_evidence', 'hypothesis_evidence'], ['ai_usage_days', 'grok_usage'], ['push_subscriptions', 'push_subscriptions'],
+  ['hypotheses', 'hypotheses'], ['problem_reports', 'problem_reports'], ['hypothesis_evidence', 'hypothesis_evidence'], ['ai_usage_days', 'grok_usage'], ['push_subscriptions', 'push_subscriptions'],
 ] as const;
 const SECRET_COLUMNS = new Set(['p256dh', 'auth', 'keys', 'auth_key', 'p256dh_key', 'endpoint']);
 /* Payment-provider and subscription ids (a customer cannot use them, and they are references into another company's records). The plan, status and dates stay. */
-const PROVIDER_ID = /^(ls|whop|boomfi|stripe|membership|payment|customer|checkout|payer)_.*id$/;
+const PROVIDER_ID = /^(ls|whop|boomfi|stripe|membership|payment|customer|checkout|payer)_(.*_)?id$/;
 const hidden = (column: string): boolean => SECRET_COLUMNS.has(column) || PROVIDER_ID.test(column);
 const LIMIT = 5000;
 
