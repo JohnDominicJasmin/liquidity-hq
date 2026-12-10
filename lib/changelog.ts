@@ -150,46 +150,25 @@ export interface ChangelogEntry {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
-    /* THE BIG-BATCH ENTRY (text by Dev, DATE AND TAG ARE PLACEHOLDERS: PM sets both at release; the date is the tagged commit's %cs, rule 22). ONE entry for everything since v2026.12.09.5; items run in the groups a trader notices (Arena and chart; alerts and Telegram; account and payments; languages; data accuracy and wording; reliability and accessibility). It replaces the held 'sixth release' entry (#3076): that entry's five lines are lines here.
-       Tied to: #3096 #3097 #3099 #3105 #3117 #3139 | #3126 #3122 #3162 #3153 #3154 #3157 | #3132 #3128 #3150 #2972 #2968 #3155 #2994 #3125 #3066 #3134 #3069 #3133 #3145 #3021 #3024 | #3065 #3064 #3092 #3091 #3163 #3161 #3160 #3164 #3093 #3079 | #3116 #3118 #3119 #3120 #3121 #3131 #3107 #3138 #3100 #3136 #3141 #3143 #3127 #3111 #3101 #3135 #3137 #3140 #3142 #3124 #3129 | #3152 #3060. Lines for a PR that does not ride are dropped.
-       NO LINE ON PURPOSE (nothing a customer sees): #3146 (the AI reads the server-built chart by default), #3151 backup, #3156 ops End Pro button, #3158 and #3159 ingest and purge hardening, #3114 error shape, #2960, docs and test PRs.
-       ONLY IF APPROVED: these wait on the owner's yes to the pictures and are NOT rendered. PM moves a line up into items when its group lands, or deletes it:
-         - Payments: cancel your subscription inside the app (#2959) with the new cancel dialog; a notice when a renewal payment fails (#2963); the Upgrade page keeps checking for the payment itself (#2965); a notice once when the trial ends (#2970); switch from monthly to yearly inside the app (#2971); Upgrade page polish and a Pro account sees only the confirmation (#3068, #3095).
-         - Account: delete your own account inside the app (#2967); download your data (#2976); change the sign-in email inside the app (#2977); the Privacy rights paragraph then mentions both (needs #2976).
-         - Journal: our own confirmation before deleting a trade or a hypothesis (#2973); Undo for deletes that had no confirmation (#2974); Clear all drawings can be undone (#3013); theses and trading rules are saved to the account (#3009); too few trades offers the next step (#3046).
-         - Alerts: the Check Alerts Now button is removed (#2981); price boxes show the current price as a hint (#2989); price alerts say when they cannot reach you (#3027, #3028); warn before a price the market has passed (#3029); edit an alert where it is (#3030); a fired alert stays visible and can be set again (#3036); at the alert limit, remove the oldest and add the new one in one step (#2991); confirm before disconnecting Telegram (#3007).
-         - Settings and help: no browser alert box for notification permission (#2984); push and install explain and repair themselves (#3033); why a timeframe is locked (#3052); edit the watchlist where it shows (#3042); Report a problem form and links (#2990, #3072); Help, FAQ and About link the pages they name (#3074).
-         - Arena: an out-of-date page reloads itself and says a newer version is ready (#2978, #3075); say why a read cannot run (#3039); server refusals in your language (#3055); the EMA strategies draw on 1w and 1M (#3115); the AI chat retry (#3003).
-         - Sign-in and setup: polish on the sign-in screens (#3063); a stuck security check points to Continue with Google (#3067); the reset-link screen can send again (#3071); the country starts as the browser's region (#2992).
-         - Pages: one page per glossary term (#3081); Live tracking, Economic calendar and Correlation say they could not load and offer Try again (#3073); the scanner's empty strong-only result offers all setups (#3008); the maintenance margin starts as the first-tier rate (#2995); same-day releases are told apart on this page (#3053); risk notices on the Korean, Chinese and Russian home pages (#3054).
-         - Look: no decorative status dots, glyphs or capitals (#3085 to #3089); Calc, Funding, Correlation, Economic calendar and Best Hours polish (#3077, #3080); disabled buttons change colour (#3061); the shared dialog shell (#3094); the EMA ribbon extends when older candles load (#3106); landing steps and stats (#3108, #3109, #3110); layout holds its space on /funding and /correlation (#2998, #3000).
-       Wording rows needed on production: the held label migrations of the PRs above (the ones a PR names in its own body; PM applies them). */
+    /* THE RELEASE ENTRY (text by Dev, DATE AND TAG ARE PLACEHOLDERS: PM sets both at release; the date is the tagged commit's %cs, rule 22). ONE entry for what is MERGED in dev since v2026.12.09.5 (owner's go 2026-12-10: pictures, both groups and every
+       unmerged PR stay out, so no line here describes them). It replaces the held 'sixth release' entry (#3076). Tied to: #3097 #3099 #3139 #3117 | #3126 #3122 #3162 #3153 #3157 #3155 #3128 | #3066 #3133 | #3065 #3064 #3092 #3091 #3163 #3161 #3160 #3164 #3093 #3079 | #3116 #3118
+       #3119 #3120 #3121 #3138 #3100 #3136 #3127 #3111 #3101 #3135 #3137 #3124 #3129 | #3060. Wording rows needed on production: the held label migrations of these PRs (PM applies them). */
     date: '2026-12-10',
     tag: 'v2026.12.10',
     items: [
-      "A strategy you pick in the Arena now draws everything it reads, whatever the chart layers say.",
       "The Buy/Sell sound and the higher-timeframe badge follow the strategy you picked.",
       "The Arena AI chat knows the strategy you picked, and Quick and Deep read the live signal.",
-      "The liquidation layer on the chart follows the timeframe: a longer look-back and a wider price range on the higher ones.",
       "The RSI overbought and oversold lines are drawn again when you switch theme.",
       "When the daily AI limit is reached, the Arena says so in one plain sentence in your own time, with an Upgrade link on a free account.",
       "The Alerts descriptions are plain sentences, and the cooldown reads \"At most once every N hours\".",
       "The time in a Telegram price alert is in your own time zone, and says UTC only when your zone is not known.",
       "Telegram bot replies and alert lines are in your language.",
       "A halted pair's zero price no longer fires \"below\" alerts, and two checks running at once send one message.",
-      "The 24-hour and 48-hour alert results use the price at that time, not the price when the check ran.",
       "Strategy signals are logged for every recent closed candle, not only the newest one.",
-      "The trial badge reads 14 days on the first day, not 15.",
       "The welcome email says the trial includes every Pro signal, timeframe and tool, with the same daily AI limits as Free.",
-      "The welcome, trial-ending and suspension emails are in your account's language.",
-      "Customer emails carry an unsubscribe link, and Settings has a product emails switch.",
-      "A payer whose Pro is waiting for an account gets one email that says so.",
       "An older membership update from the payment provider no longer overrides a newer cancel.",
-      "An AI use that failed and could not be refunded straight away is queued and refunded by an hourly job.",
-      "The Refund Policy matches the Terms and says what is and is not refunded.",
-      "Sign-in: Try again on a security check that did not load asks for it again, a check that is waiting for your tick is no longer called failed, and the magic-link screen can send the link again.",
-      "Setup asks for country, account size and trading style in two steps, and the last step keeps trying for up to 45 seconds and says which part did not save.",
-      "The side menu says Reference and Funding history, and the AI message when AI is off says nothing was charged.",
+      "Sign-in: Try again on a security check that did not load asks for it again.",
+      "The last step of setup keeps trying for up to 45 seconds and says which part did not save.",
       "The Playbook, on its own page and as the daily play on the dashboard, is in Korean, Chinese, Russian and Arabic, and its search works in your language.",
       "The Privacy page's paragraph about international users is in Korean, Chinese, Arabic and Russian, and the footer risk sentence is in Korean, Chinese and Russian.",
       "Dates, weekdays and clocks follow the page's language, and numbers keep the 1,234.56 form in every language.",
@@ -204,17 +183,13 @@ export const CHANGELOG: ChangelogEntry[] = [
       "The funding history is read again every 30 minutes while the page is open.",
       "The correlation matrix is read again: coins that were missing after 2 minutes, the whole matrix every 10 minutes.",
       "Journal trades are read again when you switch account and when you come back after a minute away.",
-      "Liquidation prices for coins quoted per 1000 or 10000 (such as PEPE and SATS) are stored per token, so the map never mixes units.",
-      "Markets and News show \"...\" instead of zero counts until the data arrives.",
       "The liquidation cluster table says Realized, shows distances in percent and labels its Side column.",
       "The calculator's funding cost follows the coin you picked, and a win rate of 0 stays 0.",
-      "Wording that named a trade now describes the data: the Briefing positioning list, the Funding overview, the cycle panel and the Playbook plays.",
+      "Wording that named a trade now describes the data: the Briefing positioning list and the Playbook plays.",
       "One name for each page: Dashboard, Scanner, Trading Sessions, Top stories on News, and New York morning and afternoon on Hours.",
-      "The weekday tile reads \"10 of 15 points\", the macro tile says S&P 500, and the News header says \"Stories loaded\".",
+      "The weekday tile reads \"10 of 15 points\".",
       "Settings and Alerts copy is in sentence case, and a failed Telegram test says why.",
       "Arrows are no longer glued to buttons and links, and the cascade labels are in sentence case.",
-      "Macro alerts go out five chats at a time and stop in time, and a chat that was not reached is sent on the next run.",
-      "The error screen reloads the page and has a way home, and the offline screen comes back by itself.",
       "Screen readers no longer read out decorative icons.",
     ],
   },
