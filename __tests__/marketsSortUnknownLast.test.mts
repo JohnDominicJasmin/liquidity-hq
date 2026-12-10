@@ -43,8 +43,15 @@ test('S3. the first click on a new column: name, grade and signal start ascendin
 });
 test('S4. the header counts only coins that have a price read, and Neutral is never negative', () => {
   assert.ok(SRC.includes('const liveCount = COINS.filter(id => Number.isFinite(store.coins[id]?.price)).length;'), 'liveCount changed');
-  assert.ok(SRC.includes("t('MARKETS_COINS_LIVE_SUFFIX', { count: liveCount })"), 'the header counts every listed coin again');
-  assert.ok(SRC.includes("t('MARKETS_NEUTRAL_COUNT', { count: Math.max(0, liveCount - bullCount - bearCount) })"), 'Neutral counts coins with no data again, or can go negative');
+  /* RE-ANCHORED for #3107: the counts go through countText, which reads "…" until a first price arrives (unknown is not zero). */
+  assert.ok(SRC.includes("const countText = (n: number): string | number => (anyPrice ? n : '…');"), 'the counts show a number before any price has arrived');
+  assert.ok(SRC.includes("t('MARKETS_COINS_LIVE_SUFFIX', { count: countText(liveCount) })"), 'the header counts every listed coin again');
+  assert.ok(SRC.includes("t('MARKETS_NEUTRAL_COUNT', { count: countText(Math.max(0, liveCount - bullCount - bearCount)) })"), 'Neutral counts coins with no data again, or can go negative');
+  for (const k of ['BULLISH', 'BEARISH']) assert.ok(SRC.includes(`t('MARKETS_${k}_COUNT', { count: countText(`), `${k} shows a zero before data`);
+  const news = readFileSync(new URL('../app/(main)/news/page.tsx', import.meta.url), 'utf8');
+  const guard = news.indexOf('{(alertsLoaded || alerts.length > 0) && (');
+  const count = news.indexOf("{t('NEWS_ALERT_COUNT");
+  assert.ok(guard >= 0 && count > guard && count - guard < 300, 'News says a count before the alerts have loaded');
 });
 const gradeBlock = SRC.slice(SRC.indexOf("if (sort === 'grade') {"), SRC.indexOf("if (sort === 'signal') {"));
 const GRADE_ORDER = { A: 0, B: 1, C: 2, D: 3, F: 4, '-': 5 } as Record<string, number>;

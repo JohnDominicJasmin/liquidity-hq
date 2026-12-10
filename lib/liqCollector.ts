@@ -13,7 +13,7 @@
  *
  * KNOWN GAPS, STATED. A deploy or restart drops both sockets for the seconds it takes to reconnect; that window is missed, not backfilled (there is no history to backfill from).
  * Each socket reconnects on its own with a capped backoff. A quiet feed is normal, so there is no message-silence watchdog: only a close or an error reconnects. */
-import { BINANCE_SYMS, BYBIT_SYMS } from './coins.ts';
+import { BINANCE_SYMS, BYBIT_SYMS, symbolDenominationFactor } from './coins.ts';
 import { getSupabaseAdmin } from './supabase-admin.ts';
 import { T } from './tables.ts';
 import { reportHealth } from './apiHealth.ts';
@@ -38,7 +38,7 @@ export interface MsgResult { data: boolean; kept: number }
 /** True when a socket that last heard something at `lastMsgAt` has been silent longer than `limitMs`. */
 export function isStale(nowMs: number, lastMsgAt: number, limitMs: number): boolean { return nowMs - lastMsgAt > limitMs; }
 
-export interface LiqRow { coin: string; side: 'LONG' | 'SHORT'; usd: number; price: number; source: 'BN' | 'BB'; ts: number }
+export interface LiqRow { coin: string; side: 'LONG' | 'SHORT'; usd: number; price: number; source: 'BN' | 'BB'; ts: number; per_token: true }
 
 /** `BTCUSDT` -> `BTC`, `1000PEPEUSDT` -> `PEPE`: the same derivation as the browser's coinFromSym, kept here as the one server definition. */
 export function coinFromSymbol(sym: string): string {
@@ -55,7 +55,10 @@ function toRow(sym: string, side: 'LONG' | 'SHORT', usd: number, price: number, 
   if (!sym || !Number.isFinite(usd) || !Number.isFinite(price) || price <= 0 || usd < LIQ_MIN_USD) return null;
   const coin = coinFromSymbol(sym);
   if (!coin) return null;
-  return { coin, side, usd, price, source, ts };
+  /* PER-TOKEN AT THE WRITE (PM, #1651): 1000PEPEUSDT quotes per 1000 tokens, 10000SATSUSDT per 10000, and the two venues quote some coins differently, so a stored price is converted by the leading multiplier of the symbol the venue sent (not by the coin table, which can drift) and marked `per_token`. The dollar value is unchanged: it is price x quantity in the venue's own unit. */
+  const perToken = Number((price * symbolDenominationFactor(sym)).toPrecision(12));
+  if (!(perToken > 0)) return null;
+  return { coin, side, usd, price: perToken, source, ts, per_token: true };
 }
 
 /** One Binance `@forceOrder` combined-stream message -> a row, or null (not a filled liquidation, malformed, or under the floor).

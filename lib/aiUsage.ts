@@ -22,6 +22,7 @@ import { NextResponse } from 'next/server';
 // `refund_ai_usage_impl` caps it at three refunds per user per UTC day.
 import { AI_LIMITS, type ExtraTool, type UsageTier } from '@/lib/limits';
 import { T } from '@/lib/tables';
+import { logId } from '@/lib/logId';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { isFeatureEnabled } from '@/lib/featureFlags';
 import { spendCapBlock, spendCapLabelKey, type SpendReason } from '@/lib/aiSpendCap';
@@ -202,7 +203,7 @@ export async function incrementUsageColumn(
   // this column's own per-user cap). Any increment already made was rolled
   // back in-txn before the sentinel was returned.
   if (data === -1) {
-    console.error(`[aiUsage] GLOBAL daily xAI cap hit (AI_GLOBAL_DAILY_MAX) - blocked ${column} for account ${userId.slice(0, 8)}`);
+    console.error(`[aiUsage] GLOBAL daily xAI cap hit (AI_GLOBAL_DAILY_MAX) - blocked ${column} for account ${logId(userId)}`);
     noteCapTrip(tier === 'pro' ? 'global' : 'global_free');
     return { blocked: true, reason: 'global', limit };
   }
@@ -335,7 +336,7 @@ export async function refundUsageColumn(userId: string, column: string, reserved
 
 function scheduleLateRefunds(userId: string, column: string, reservedOn: string, attempt: number): void {
   if (attempt >= REFUND_LATE_RETRY_MS.length) {
-    console.error(`[aiUsage] REFUND NEVER LANDED after all retries: column=${column} user=${userId} reservedOn=${reservedOn}`);
+    console.error(`[aiUsage] REFUND NEVER LANDED after all retries: column=${column} account=${logId(userId)} reservedOn=${reservedOn}`);
     return;
   }
   const timer = setTimeout(() => {
