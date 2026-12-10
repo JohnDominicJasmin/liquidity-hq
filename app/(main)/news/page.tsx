@@ -149,7 +149,7 @@ function SentimentBadge({ headline }: { headline: string }) {
   return (
     <span style={{
       display: 'inline-flex', alignItems: 'center',
-      padding: '2px 7px', borderRadius: 20,
+      padding: '2px 7px', borderRadius: 0,
       background: cfg.bg, border: `0.5px solid ${cfg.border}`,
       fontSize: 'var(--fs-caption)', color: cfg.color, fontWeight: 700,
       lineHeight: 1.6, whiteSpace: 'nowrap',
@@ -183,8 +183,8 @@ function CoinBuzzBar({ mentions }: { mentions: { symbol: string; total: number; 
         const arrow = sentiment === 'bull' ? ' ↗' : sentiment === 'bear' ? ' ↘' : '';
         return (
           <span key={m.symbol} style={{
-            display: 'inline-flex', alignItems: 'center', gap: 3,
-            padding: '3px 8px', borderRadius: 20,
+            display: 'inline-flex', alignItems: 'center', gap: 6,
+            padding: '3px 8px', borderRadius: 0,
             background: withAlpha(col, '14'), border: `0.5px solid ${withAlpha(col, '44')}`,
             fontSize: 'var(--fs-caption)', color: col, fontWeight: 700,
             whiteSpace: 'nowrap', flexShrink: 0,
@@ -207,7 +207,6 @@ function CoinBuzzBar({ mentions }: { mentions: { symbol: string; total: number; 
                 declaration, and the symbol beside it already proves that
                 colour is legible on this chip - it is the same measurement.
                 fontWeight 400 against the symbol's 700 still separates them. */}
-            <span style={{ fontWeight: 400, fontSize: '0.625rem' }}>·</span>
             <span style={{ fontWeight: 500, fontSize: 'var(--fs-caption)' }}>{m.total}{arrow}</span>
           </span>
         );
@@ -275,7 +274,7 @@ function ImpactChip({ note, color }: { note: string; color: string }) {
   return (
     <span style={{
       display: 'inline-flex', alignItems: 'center', gap: 4,
-      padding: '2px 7px', borderRadius: 20,
+      padding: '2px 7px', borderRadius: 0,
       background: withAlpha(color, '18'), border: `0.5px solid ${withAlpha(color, '44')}`,
       fontSize: 'var(--fs-caption)', color, fontWeight: 600,
       lineHeight: 1.6, whiteSpace: 'nowrap',
@@ -549,7 +548,7 @@ export default function NewsPage() {
       <PageHint pageKey="news" title={t('NEWS_HINT_TITLE')} body={t('NEWS_HINT_BODY')} />
       {/* ── Header ── */}
       <div style={{ padding: '1rem 0 0.5rem' }}>
-        <h1 style={{ fontSize: 'var(--fs-section)', fontWeight: 700, color: 'var(--txt)', marginBottom: 2, letterSpacing: '-0.3px' }}>
+        <h1 style={{ fontSize: 'var(--fs-section)', fontWeight: 700, color: 'var(--txt)', marginBottom: 2 }}>
           {t('NEWS_PAGE_TITLE')}
         </h1>
         <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginBottom: 12 }}>
@@ -612,7 +611,7 @@ export default function NewsPage() {
         <div className="nfeed nfeed-held">
           {foryouFallback && (
             <div style={{
-              padding: '8px 12px', borderRadius: 10, marginBottom: 8,
+              padding: '8px 12px', borderRadius: 0, marginBottom: 8,
               background: 'var(--bg2)', border: '0.5px solid var(--bdr)',
               fontSize: 'var(--fs-caption)', color: 'var(--txt3)', lineHeight: 1.5,
             }}>
@@ -627,7 +626,7 @@ export default function NewsPage() {
           {!alertsLoaded && alerts.length === 0 && alertsFailed && (
             <div style={{ fontSize: 'var(--fs-label)', color: 'var(--txt3)' }}>
               {t('NEWS_FEED_FAILED')}{' '}
-              <button type="button" data-testid="news-feed-retry" onClick={retryNews} style={{ minHeight: 32, padding: '0 12px', background: 'none', border: '1px solid var(--border-input)', borderRadius: 6, color: 'var(--txt)', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('COMMON_TRY_AGAIN')}</button>
+              <button type="button" data-testid="news-feed-retry" onClick={retryNews} style={{ minHeight: 32, padding: '0 12px', background: 'none', border: '1px solid var(--border-input)', borderRadius: 0, color: 'var(--txt)', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('COMMON_TRY_AGAIN')}</button>
             </div>
           )}
 
@@ -731,7 +730,7 @@ export default function NewsPage() {
                    show - an error over existing content would be a worse lie than stale content. */
                 <div style={{ fontSize: 'var(--fs-label)', color: 'var(--txt3)' }}>
               {t('NEWS_FEED_FAILED')}{' '}
-              <button type="button" data-testid="news-feed-retry" onClick={retryNews} style={{ minHeight: 32, padding: '0 12px', background: 'none', border: '1px solid var(--border-input)', borderRadius: 6, color: 'var(--txt)', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('COMMON_TRY_AGAIN')}</button>
+              <button type="button" data-testid="news-feed-retry" onClick={retryNews} style={{ minHeight: 32, padding: '0 12px', background: 'none', border: '1px solid var(--border-input)', borderRadius: 0, color: 'var(--txt)', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('COMMON_TRY_AGAIN')}</button>
             </div>
               ) : !alertsLoaded ? (
                 /* STILL LOADING - the skeleton is honest here and only here. */
@@ -818,7 +817,7 @@ export default function NewsPage() {
                   <span style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: g.isToday ? 'var(--amber)' : 'var(--txt)' }}>
                     {g.isToday ? t('NEWS_EVENTS_TODAY_PREFIX', { date: g.dateLabel }) : g.dateLabel}
                   </span>
-                  {g.isToday && <span style={{ fontSize: 'var(--fs-caption)', padding: '1px 6px', borderRadius: 8, background: 'rgba(251,191,36,0.12)', color: 'var(--amber)', fontWeight: 600 }}>{t('NEWS_EVENTS_LIVE_BADGE')}</span>}
+                  {g.isToday && <span style={{ fontSize: 'var(--fs-caption)', padding: '1px 6px', borderRadius: 0, background: 'var(--amber-bg)', color: 'var(--amber)', fontWeight: 600 }}>{t('NEWS_EVENTS_LIVE_BADGE')}</span>}
                 </div>
                 <div style={{ overflowX: 'auto' }}>
                 {/* Column headers */}
