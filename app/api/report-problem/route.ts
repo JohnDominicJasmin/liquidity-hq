@@ -45,13 +45,17 @@ export async function POST(req: NextRequest) {
     }
     const contact = clip(body.email, 200);
     const replyTo = accountEmail ?? (/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(contact) ? contact : null);
+    /* A signed-out sender's address is whatever they typed: support is told before replying (subject and body). */
+    const unverifiedReply = !accountEmail && replyTo !== null;
 
     const ok = await sendProblemReportEmail({
       replyTo,
+      unverifiedReply,
       message,
       meta: {
         'Account': accountId ?? 'not signed in',
         'Plan': plan,
+        ...(unverifiedReply ? { 'Reply address': 'unverified (not signed in)' } : {}),
         'Page': clip(body.page, 300) || 'unknown',
         'Coin': clip(body.coin, 40) || 'none',
         'Language': clip(body.locale, 10) || 'unknown',
