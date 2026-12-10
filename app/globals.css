@@ -9698,6 +9698,11 @@ html .ntab-count { background: none; color: inherit; padding: 0; font-weight: 40
 html .mb-macro-item { background: none; border: 0; padding: 0; }
 html .mb-macro-row { gap: 16px; }
 html .mb-page .lbl { font-family: var(--font-sans); font-size: var(--fs-label); color: var(--txt2); }
+/* HOURS IN THE PAGE'S OWN FACE, FLAT (UI avoid list, item 118, PM 2026-12-10): the section labels are not monospace, the rule after a section name is gone, and an upcoming window is a plain row, not a bordered box inside the card. */
+html .hours-term-wrap .lbl,
+html .hours-term-wrap .dash-section { font-family: var(--font-sans); font-size: var(--fs-label); color: var(--txt2); }
+html .hours-term-wrap .dash-section::after { display: none; }
+html .hours-term-wrap .nw-row { padding: 6px 0; background: none; border: 0; }
 
 
 /* MARKETS polish (#2875 PR 8): the grade key spaced instead of dot-joined. */
