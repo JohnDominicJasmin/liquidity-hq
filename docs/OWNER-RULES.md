@@ -1004,3 +1004,18 @@ right; the packaging wasted the team's day and made progress hard for the owner 
 - **Exceptions, the only ones:** production is broken, a security hole, a false claim live on the
   site, or money charged wrongly. Those ship as a hotfix at once, and the release PR says which
   exception applied.
+
+## 33. DEV AND QA NEVER ASK THE OWNER ANYTHING. EVERY QUESTION GOES THROUGH PM. (SET 2026-12-10)
+
+> *"Tell the team to stop asking question back to me... those questions, you will ask it directly to me.
+> These motherfuckers, dev and QA, is asking me question."* (owner, 2026-12-10, angry)
+
+- **Dev and QA never put a question, an approval or a choice in front of the owner**, in their own
+  window, on GitHub, by message, or through a tool permission prompt. Every one goes to PM.
+- **PM decides what PM can decide** and asks the owner only the rest, in the owner format (Problem /
+  Options / I suggest), batched, never while he sleeps.
+- **If an action would raise a permission prompt in front of the owner, do not start it.** Tell PM
+  what is needed and why; PM gets the owner's word and routes the work. A peer never asks PM to do
+  what its own permissions refused, and PM never does it on its behalf.
+- Why: he works a full-time job and reads one window. Questions from three windows pull him into
+  the work the team exists to absorb.
