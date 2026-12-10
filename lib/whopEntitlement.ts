@@ -42,7 +42,7 @@
  *
  * Anything refused is { kind: 'review', reason } so the route can report it for a human. Never silently dropped, never guessed. */
 
-import { extendedPeriodEnd } from './boomfiEntitlement.ts';
+import { extendedPeriodEnd } from './subscriptionPeriod.ts';
 
 export { extendedPeriodEnd };
 
@@ -366,6 +366,10 @@ export interface WhopMembershipState {
   /** When the customer cancelled, as an ISO string, if the body carries it. Display only. */
   canceledAt: string | null;
   companyId: string | null;
+  /** WHEN THIS EVENT HAPPENED, as an ISO string, from the event's own time (`timestamp`, `created_at` or the membership's `updated_at`), or null when the body carries none. NOT the
+   *  membership's `created_at` (that is when it began, older than every cancel) and NOT the webhook-timestamp header (that is when this ATTEMPT was sent, and a retry is sent later than
+   *  the event). Used to apply an older event after a newer one never (hunt P1). */
+  eventAt: string | null;
 }
 
 /** A timestamp field that may be an ISO string or a unix number, normalised to ISO - or null. Whop documents neither the field nor its
@@ -399,6 +403,7 @@ export function readWhopMembership(event: Record<string, unknown>): WhopMembersh
       cancelAtPeriodEnd: typeof flag === 'boolean' ? flag : null,
       canceledAt: tsString(data?.canceled_at),
       companyId: str(company?.id) ?? str(event.account_id) ?? str(event.company_id),
+      eventAt: tsString(event.timestamp) ?? tsString(event.created_at) ?? tsString(data?.updated_at),
     };
   } catch {
     return null;

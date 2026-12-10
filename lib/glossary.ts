@@ -198,14 +198,8 @@ const ALL_GLOSSARY: GlossaryCategory[] = [
       {
         slug: 'session-windows',
         term: 'Session Windows (Sunday window, US session, London, Quiet hours)',
-        // Stated in UTC, not a specific reader's local time - these are the exact
-        // windows lib/session.ts enforces, and UTC is the one description that
-        // reads correctly for every reader instead of only one country's. This
-        // definition used to say "Sunday night into Monday" and "early morning"
-        // for God Tier/Prime, which is only true from one particular timezone -
-        // God Tier (Sun 15:00-19:00 UTC) is Sunday AFTERNOON in New York and
-        // London, not Sunday night.
-        definition: 'Recurring UTC windows in the trading day/week that have historically shown different raid/liquidity behavior: the "Sunday window" (Sunday 15:00-19:00 UTC) and the "US session" (daily 18:00-21:00 UTC) see more historical raid activity, "London" (weekdays 07:00-10:00 UTC) covers the London open, and the "Quiet hours" (weekdays 04:00-07:00 UTC) tends to be quiet, low-quality chop. See the Hours page to check these against your own local time.',
+        // The Sunday window and the quiet hours are fixed in UTC; the US session and London are those markets' own hours and follow their daylight saving (lib/session.ts, lib/sessionClock.ts), so the text states both.
+        definition: 'Recurring windows in the trading day/week that have historically shown different raid/liquidity behavior: the "Sunday window" (Sunday 15:00-19:00 UTC) and the "US session" (daily 14:00-17:00 New York time: 18:00-21:00 UTC in US summer time, 19:00-22:00 UTC in winter) see more historical raid activity, "London" (weekdays 08:00-11:00 London time: 07:00-10:00 UTC in UK summer time, 08:00-11:00 UTC in winter) covers the London open, and the "Quiet hours" (weekdays 04:00-07:00 UTC) tends to be quiet, low-quality chop. Windows named after a market follow that market\'s clock and its daylight saving. See the Hours page to check these against your own local time.',
       },
     ],
   },

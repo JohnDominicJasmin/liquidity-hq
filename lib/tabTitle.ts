@@ -11,6 +11,8 @@ const TAB_TITLE_KEYS: Readonly<Record<string, LabelKey>> = {
   '/faq': 'FAQ_PAGE_TITLE', '/help': 'HELP_PAGE_TITLE', '/privacy': 'PRIVACY_PAGE_TITLE', '/terms': 'TERMS_PAGE_TITLE',
   '/refund': 'REFUND_PAGE_TITLE', '/disclaimer': 'DISCLAIMER_PAGE_TITLE', '/security': 'SECURITY_PAGE_TITLE',
   '/changelog': 'CHANGELOG_PAGE_TITLE', '/status': 'STATUS_PAGE_TITLE', '/offline': 'OFFLINE_PAGE_TITLE',
+  '/accessibility': 'TAB_TITLE_ACCESSIBILITY', '/contact': 'TAB_TITLE_CONTACT', '/login': 'TAB_TITLE_LOGIN', '/forgot-password': 'TAB_TITLE_FORGOT_PASSWORD',
+  '/reset-password': 'TAB_TITLE_RESET_PASSWORD',
 };
 
 export function tabTitleKey(pathname: string | null): LabelKey | null {

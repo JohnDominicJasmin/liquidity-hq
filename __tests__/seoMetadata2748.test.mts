@@ -12,6 +12,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { dictionaries } from '../lib/i18n/dictionaries.ts';
+import { LANDING_SEO } from '../lib/i18n/landingSeo.ts';
 import { appPath } from './_appPath.mts';
 
 const read = (rel: string) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
@@ -50,11 +51,18 @@ test('S4. titles carry the brand once and no ampersand; the root title is under 
   assert.equal((ROOT.match(/title:\s*'LiquidityHQ - Crypto Liquidity, Funding, Squeeze Analytics'/g) ?? []).length, 2, 'the Open Graph and Twitter titles differ from the default');
 });
 
-test('S5. the locale titles are under 60 characters', () => {
-  assert.match(LOCALE, /const fullTitle = `\$\{dict\.hero\.h1Line1\} \$\{dict\.hero\.h1Line2\} - LiquidityHQ`;\s*const localisedTitle = fullTitle\.length < 60 \? fullTitle : `\$\{dict\.hero\.h1Line1\} \$\{dict\.hero\.h1Line2\}`;/, 'the title rule is not the written one');
-  const build = (l: 'en' | 'ko' | 'zh' | 'ru') => { const d = dictionaries[l]; const full = `${d.hero.h1Line1} ${d.hero.h1Line2} - LiquidityHQ`; return full.length < 60 ? full : `${d.hero.h1Line1} ${d.hero.h1Line2}`; };
-  for (const l of ['ko', 'zh', 'ru'] as const) { const t = build(l); assert.ok(t.length < 60, `${l}: "${t}" is ${t.length}`); assert.ok(!/&/.test(t)); }
-  assert.ok(build('ko').endsWith('- LiquidityHQ') && build('zh').endsWith('- LiquidityHQ'), 'ko and zh keep the brand'); assert.ok(!build('ru').includes('LiquidityHQ'), 'ru drops the brand to stay under 60');
+test('S5. the locale titles are written for search (lib/i18n/landingSeo.ts): ko, zh and ru under 60 characters with the brand, no ampersand, no full stop, and the page uses them for title, Open Graph and Twitter', () => {
+  for (const l of ['ko', 'zh', 'ru'] as const) {
+    const t = LANDING_SEO[l]?.title ?? ''; assert.ok(t.length > 0, `${l}: no title`);
+    assert.ok(t.length < 60, `${l}: "${t}" is ${t.length}`); assert.ok(t.includes('- LiquidityHQ'), `${l}: the title lost the brand`);
+    assert.ok(!/&/.test(t), `${l}: the title has an ampersand`); assert.ok(!/[.。]/.test(t), `${l}: the title has a full stop`);
+    assert.ok((LANDING_SEO[l]?.description ?? '').length > 40, `${l}: no description`);
+  }
+  assert.ok(LOCALE.includes("const seo = LANDING_SEO[locale];") && LOCALE.includes('const localisedTitle = seo?.title ??'), 'the page does not take its title from LANDING_SEO');
+  assert.ok(/title: localisedTitle,/.test(LOCALE) || /title:\s*localisedTitle/.test(LOCALE), 'the page title is not the localised one');
+  assert.equal((LOCALE.match(/title: localisedTitle/g) ?? []).length >= 3, true, 'title, openGraph and twitter do not all use the localised title');
+  assert.equal((LOCALE.match(/description: localisedDescription/g) ?? []).length >= 3, true, 'description, openGraph and twitter do not all use the localised description');
+  assert.doesNotMatch(LOCALE, /const fullTitle = /, 'the old composed title rule is back');
 });
 
 test('S6. CONTROLS: the rule fires and the old root title had an ampersand', () => {
