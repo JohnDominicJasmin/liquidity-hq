@@ -44,7 +44,10 @@ export default function OnboardingGate({ children }: { children: React.ReactNode
     /* A VISITOR WHO CAME FOR A COIN STAYS ON IT (first-hour bug hunt, PM 2026-12-11): the sign-in wall sends them back to /arena?coin=..&tf=.., and finishing the setup used to throw that away for the dashboard.
        The tour is still asked for and starts the next time the dashboard opens; a visitor with no destination of their own goes to the dashboard as before. */
     const cameForACoin = typeof window !== 'undefined' && /[?&](coin|tf)=/.test(window.location.search);
-    return <OnboardingFlow onStartTour={() => { requestTour(); if (!cameForACoin) router.push('/dashboard'); }} />;
+    /* AND ANY OTHER PAGE THE VISITOR WAS SENT TO (PM 2026-12-11, conversion): a new buyer who signed up from /upgrade, or a visitor sent back to a tool, finishes the setup on that page; only the dashboard
+       and the landing page go on to the dashboard. */
+    const staysOnPage = cameForACoin || (typeof window !== 'undefined' && !['/', '/dashboard'].includes(window.location.pathname));
+    return <OnboardingFlow onStartTour={() => { requestTour(); if (!staysOnPage) router.push('/dashboard'); }} />;
   }
 
   return <>{children}</>;
