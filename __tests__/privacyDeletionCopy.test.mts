@@ -10,6 +10,8 @@ const RIGHTS = 'PRIVACY_SECTION_YOUR_RIGHTS_BODY';
 const en = JSON.parse(read('lib/labelDefaults.en.json')) as Record<string, string>;
 const sql = read('supabase/migrations/20261208o_labels_delete_account.sql');
 const devAt = sql.indexOf('= DEV =');
+const sqlY = read('supabase/migrations/20261208y_labels_download_data.sql');   // the rights paragraph's LAST row (it follows 20261208o)
+const devAtY = sqlY.indexOf('= DEV =');
 const rows = (block: string, key: string) => Object.fromEntries([...block.matchAll(new RegExp(`\\('${key}','([a-z]{2})','((?:[^']|'')*)'\\)`, 'g'))].map((m) => [m[1], m[2].replace(/''/g, "'")]));
 const LOCALES = ['ar', 'en', 'ko', 'ru', 'zh'];
 
@@ -17,7 +19,8 @@ test('P1. the English text says you delete it yourself in Settings, names what i
   assert.match(en[RETENTION], /You can delete your account yourself in Settings/);
   assert.doesNotMatch(en[RETENTION], /ask us to delete/i);
   assert.match(en[RETENTION], /tax law/); assert.match(en[RETENTION], /fingerprint of the email address/);
-  assert.match(en[RIGHTS], /You can delete your account yourself in Settings/);
+  /* RE-ANCHORED for #3204: Download my data ships in the same group, so the rights paragraph names both (row in 20261208y). */
+  assert.match(en[RIGHTS], /You can download your data and delete your account yourself in Settings/);
   assert.match(en[RIGHTS], /within 30 days/);
 });
 
@@ -32,7 +35,11 @@ test('P2. the migration has both keys for en, ko, zh, ru and ar in BOTH blocks, 
 });
 
 test('P3. the migration English rows equal the shipped English defaults (a stale database row would keep the old sentence on screen)', () => {
-  for (const key of [RETENTION, RIGHTS]) assert.equal(rows(sql.slice(0, devAt), key).en, en[key], key);
+  assert.equal(rows(sql.slice(0, devAt), RETENTION).en, en[RETENTION], RETENTION);
+  assert.ok(devAtY > 0, 'CONTROL: the DEV block of 20261208y was found');
+  assert.equal(rows(sqlY.slice(0, devAtY), RIGHTS).en, en[RIGHTS], RIGHTS);   // the later migration decides what the database holds
+  assert.equal(rows(sqlY.slice(devAtY), RIGHTS).en, en[RIGHTS], `${RIGHTS} (DEV block)`);
+  for (const l of ['ko', 'zh', 'ru', 'ar']) assert.equal(rows(sqlY.slice(0, devAtY), RIGHTS)[l], rows(sqlY.slice(devAtY), RIGHTS)[l], `${RIGHTS} ${l}: prod and dev differ in 20261208y`);
 });
 
 test('P4. the migration is not destructive', () => {
