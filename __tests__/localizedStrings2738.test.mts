@@ -216,7 +216,7 @@ test('A1-CONTROL. a function that ignores t, always calls t, translates without 
 
 /* RE-ANCHORED for #3175: the Settings password change moved to POST /api/account/password, which answers codes the page turns into its own label keys, so Settings no longer calls friendlyAuthError (S1 below pins that its codes are labelled) */
 const PAGES: Array<[string, number]> = [
-  ['app/(main)/login/page.tsx', 5], ['app/(main)/forgot-password/page.tsx', 1], ['app/(main)/reset-password/page.tsx', 1], ['app/(main)/auth/callback/page.tsx', 1],
+  ['app/(main)/login/page.tsx', 5], ['app/(main)/forgot-password/page.tsx', 1], ['app/(main)/reset-password/page.tsx', 1], ['app/(main)/auth/callback/page.tsx', 1], ['components/ChangeEmail.tsx', 1],
 ];
 /** call-site violations of `name` in `src`: wrong count, a call whose last argument is not `lastArg`, or a call outside a function that declares t from useLabels */
 function siteViolations(src: string, name: string, want: number, lastArg: string, scoped: boolean, third?: RegExp): string[] {
