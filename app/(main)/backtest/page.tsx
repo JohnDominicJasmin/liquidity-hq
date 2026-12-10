@@ -85,7 +85,7 @@ function parseSection(text: string, key: string): string {
 }
 
 export default function BacktestPage() {
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
   const { user, entitlementStatus, retryEntitlements, loading: authLoading } = useAuth();
   const [tf, setTf]               = useState<TF>('1h');
   const [coinScope, setCoinScope] = useState<'majors' | 'all'>('majors');
@@ -143,7 +143,7 @@ export default function BacktestPage() {
       });
       const json = await res.json() as { analysis?: string; error?: string };
       if (!res.ok) {
-        setSrError(aiErrorText(t, res, json, 'BACKTEST_SR_ANALYSIS_FAILED'));
+        setSrError(aiErrorText(t, res, json, 'BACKTEST_SR_ANALYSIS_FAILED', locale));
       } else {
         setSrResult(json.analysis ?? null);
       }
@@ -171,7 +171,7 @@ export default function BacktestPage() {
         body: JSON.stringify({ description: srPrompt, analysisText: srResult }),
       });
       const json = await res.json() as { code?: string; error?: string };
-      if (!res.ok) setPsError(aiErrorText(t, res, json, 'BACKTEST_PINE_GENERATION_FAILED'));
+      if (!res.ok) setPsError(aiErrorText(t, res, json, 'BACKTEST_PINE_GENERATION_FAILED', locale));
       else         setPsResult(json.code ?? null);
     } catch {
       setPsError(t('BACKTEST_PINE_NETWORK_ERROR2'));
@@ -196,7 +196,7 @@ export default function BacktestPage() {
         body: JSON.stringify({ asset: smcAsset, tf: smcTf }),
       });
       const json = await res.json() as { analysis?: string; error?: string };
-      if (!res.ok) setSmcError(aiErrorText(t, res, json, 'BACKTEST_SMC_ANALYSIS_FAILED'));
+      if (!res.ok) setSmcError(aiErrorText(t, res, json, 'BACKTEST_SMC_ANALYSIS_FAILED', locale));
       else         setSmcResult(json.analysis ?? null);
     } catch {
       setSmcError(t('BACKTEST_SMC_NETWORK_ERROR2'));
@@ -221,7 +221,7 @@ export default function BacktestPage() {
         body: JSON.stringify({ symbol: ulSymbol }),
       });
       const json = await res.json() as { analysis?: string; error?: string };
-      if (!res.ok) setUlError(aiErrorText(t, res, json, 'BACKTEST_UL_ANALYSIS_FAILED'));
+      if (!res.ok) setUlError(aiErrorText(t, res, json, 'BACKTEST_UL_ANALYSIS_FAILED', locale));
       else         setUlResult(json.analysis ?? null);
     } catch {
       setUlError(t('BACKTEST_UL_NETWORK_ERROR2'));

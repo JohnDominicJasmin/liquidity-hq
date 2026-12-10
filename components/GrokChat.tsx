@@ -471,6 +471,7 @@ export default function GrokChat() {
           mode:       useSearch ? 'search' : 'chat',
           context,
           minimal:    isEducational(text) && !useSearch,
+          locale,
           messages:   apiMsgs,
           max_tokens: 600,
         }),
@@ -482,7 +483,7 @@ export default function GrokChat() {
           const u = j.usage;
           if (u && usage) setUsage({ ...usage, ...u });
           setRateLimited(true);
-          setError(t('CHAT_RATE_LIMIT_RESETS', { what: useSearch ? t('CHAT_NO_LIVE_SEARCHES_TODAY') : t('CHAT_NO_MESSAGES_TODAY'), time: nextResetLocalTime() }));
+          setError(t('CHAT_RATE_LIMIT_RESETS', { what: useSearch ? t('CHAT_NO_LIVE_SEARCHES_TODAY') : t('CHAT_NO_MESSAGES_TODAY'), time: nextResetLocalTime(locale) }));
           setLoading(false);
           return;
         }
@@ -652,7 +653,7 @@ export default function GrokChat() {
   const counterText     = activeRemaining === null
     ? null
     : activeRemaining <= 0
-      ? t('CHAT_QUOTA_WITH_RESET', { quota: quotaText(activeRemaining, willSearch), time: nextResetLocalTime() })
+      ? t('CHAT_QUOTA_WITH_RESET', { quota: quotaText(activeRemaining, willSearch), time: nextResetLocalTime(locale) })
       : quotaText(activeRemaining, willSearch);
 
   const selectMode = (live: boolean) => {
@@ -892,7 +893,7 @@ export default function GrokChat() {
                         data-testid={`grok-mode-${m.id}`}
                         className={`gchat-mode-opt${m.live ? ' live' : ''}${selected ? ' on' : ''}${disabled ? ' off' : ''}`}
                         onClick={() => selectMode(m.live)}
-                        title={disabled ? t('CHAT_NO_SEARCHES_TITLE', { time: nextResetLocalTime() }) : t(m.titleKey)}
+                        title={disabled ? t('CHAT_NO_SEARCHES_TITLE', { time: nextResetLocalTime(locale) }) : t(m.titleKey)}
                       >
                         {t(m.labelKey)}
                       </button>
@@ -920,7 +921,7 @@ export default function GrokChat() {
               {/* Why the Live half is dead. A control that is present and
                   explains itself beats one that silently refuses. */}
               {searchExhausted && !liveActive && !willSearch && (
-                <span className="gchat-mode-note">{t('CHAT_NO_SEARCHES_RESETS', { time: nextResetLocalTime() })}</span>
+                <span className="gchat-mode-note">{t('CHAT_NO_SEARCHES_RESETS', { time: nextResetLocalTime(locale) })}</span>
               )}
             </div>
             {/* DROPDOWN ONLY (#746). Owner: "this coin selection it should be

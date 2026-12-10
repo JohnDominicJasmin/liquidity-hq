@@ -2090,6 +2090,15 @@ function ArenaContent() {
         if (corrected) setGrokUsage(corrected);
         return;
       }
+      /* The upstream call failed or hit the server deadline: the route handed the use back where it could and sends the corrected counter; the line is the same either way and says nothing about the count. */
+      if ((e as { code?: string }).code === 'READ_FAILED') {
+        setReadCanRetry(true);
+        setReadError(t('ARENA_READ_FAILED'));
+        setReadProLocked(false);
+        const corrected = (e as { usage?: GrokUsageInfo }).usage;
+        if (corrected) setGrokUsage(corrected);
+        return;
+      }
       if ((e as { code?: string }).code === 'READ_TIMEOUT') {
         setReadCanRetry(true);
         setReadError(t('ARENA_READ_TIMEOUT'));
@@ -2109,7 +2118,7 @@ function ArenaContent() {
       /* THE DAILY LIMIT IS A LIMIT, NOT A FAILURE (PM-B65): a plain sentence in the customer's language and clock (the same one every other AI surface shows), no Try again (trying again cannot help), and an Upgrade link when the account is not Pro. */
       if ((e as { code?: string }).code === 'RATE_LIMIT') {
         const reason = (e as { reason?: string }).reason ?? '';
-        setReadError(aiErrorText(t, { status: 429, headers: { get: () => reason } }, {}, 'ARENA_ERROR_UNKNOWN'));
+        setReadError(aiErrorText(t, { status: 429, headers: { get: () => reason } }, {}, 'ARENA_ERROR_UNKNOWN', locale));
         setReadCanRetry(false);
         setReadProLocked(!isPro);
         const limitUsage = (e as { usage?: GrokUsageInfo }).usage;
