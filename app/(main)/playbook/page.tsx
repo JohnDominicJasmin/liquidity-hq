@@ -1,7 +1,7 @@
 'use client';
 import { useState, useEffect } from 'react';
 import { SECRETS, Secret } from '@/lib/secrets';
-import { SECRET_LABEL_KEYS } from '@/lib/secretsLabels';
+import { SECRET_LABEL_KEYS, framedPlayText } from '@/lib/secretsLabels';
 import { useLabels } from '@/lib/labels';
 import type { LabelKey } from '@/lib/labelKeys';
 import PageHint from '@/components/PageHint';
@@ -33,7 +33,7 @@ export default function LiquidityPlaybook() {
 
   // The name and text a visitor reads are the translated ones, and so is what the search looks through.
   const nameOf = (s: Secret) => { const k = SECRET_LABEL_KEYS[s.n]; return k ? t(k.name) : s.name; };
-  const textOf = (s: Secret) => { const k = SECRET_LABEL_KEYS[s.n]; return k ? t(k.text) : s.text; };
+  const textOf = (s: Secret) => { const k = SECRET_LABEL_KEYS[s.n]; return framedPlayText(s.n, k ? t(k.text) : s.text, t('PLAYBOOK_FRAMING')); };
 
   const filtered = SECRETS.filter(s => {
     const mc = cat === 'all' || (cat === 'fav' ? favs.includes(s.n) : s.cat === cat);
