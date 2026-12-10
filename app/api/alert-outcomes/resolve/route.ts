@@ -4,6 +4,7 @@ import { T } from '@/lib/tables';
 import { BINANCE_SYMS, BYBIT_SYMS, bybitPriceFactor } from '@/lib/coins';
 import { checkCronAuth } from '@/lib/cronAuth';
 import { exchangeFetch } from '@/lib/exchangeGuard';
+import { outcomeTargetMs, intervalFor, closeAtOrBefore, STEP_MS, type Kline, type KlineInterval } from '@/lib/outcomePriceAt';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,7 +16,7 @@ export const dynamic = 'force-dynamic';
 // trade calls with explicit levels, so "outcome" is defined as the honest
 // price move by a fixed time, misses included.
 
-interface FireRow { id: number; coin: string; dir: 'long' | 'short'; price_at_fire: number }
+interface FireRow { id: number; coin: string; dir: 'long' | 'short'; price_at_fire: number; fired_at?: string }
 
 async function fetchCurrentPrices(): Promise<Record<string, number>> {
   const out: Record<string, number> = {};
@@ -44,6 +45,63 @@ async function fetchCurrentPrices(): Promise<Record<string, number>> {
     }
   }
   return out;
+}
+
+/* THE PRICE AT THE TARGET TIME, FROM CANDLES (hunt D9). The outcome of an alert is what the price did a fixed time after it fired; the cron used to take the price at the moment it RAN, so a late run
+   (an outage, a backlog past the row limit) stored a later price as the 24 h or 48 h outcome. Closes come from the 5-minute series (Binance spot, else Bybit linear) for targets within three days, the hourly
+   series for older ones: one request per coin and series covering every due row of that coin (lib/outcomePriceAt.ts). A row whose series could not be read, or has no closed candle at its target, is left for
+   the next run: it is never given another time's price. */
+async function fetchKlines(coin: string, interval: KlineInterval, fromMs: number, toMs: number): Promise<Kline[] | null> {
+  try {
+    const bn = BINANCE_SYMS[coin];
+    if (bn) {
+      const r = await exchangeFetch(`https://api.binance.com/api/v3/klines?symbol=${bn}&interval=${interval}&startTime=${fromMs}&endTime=${toMs}&limit=1000`, { cache: 'no-store', signal: AbortSignal.timeout(8_000) });
+      if (r.ok) {
+        const raw = await r.json() as (string | number)[][];
+        return raw.map(k => ({ startMs: Number(k[0]), close: parseFloat(String(k[4])) }));
+      }
+    }
+    const by = BYBIT_SYMS[coin];
+    if (by) {
+      const r = await exchangeFetch(`https://api.bybit.com/v5/market/kline?category=linear&symbol=${by}&interval=${interval === '5m' ? '5' : '60'}&start=${fromMs}&end=${toMs}&limit=1000`, { cache: 'no-store', signal: AbortSignal.timeout(8_000) });
+      if (r.ok) {
+        const d = await r.json() as { result?: { list?: string[][] } };
+        const factor = bybitPriceFactor(coin);
+        return (d.result?.list ?? []).map(k => ({ startMs: Number(k[0]), close: parseFloat(k[4]) * factor }));
+      }
+    }
+  } catch { /* a series that could not be read leaves its rows for the next run */ }
+  return null;
+}
+
+export type PriceForRow = (row: FireRow) => number | null;
+export type PriceLoader = (rows: FireRow[], hours: 24 | 48) => Promise<PriceForRow>;
+
+async function loadPriceAtTarget(rows: FireRow[], hours: 24 | 48): Promise<PriceForRow> {
+  const now = Date.now();
+  const groups = new Map<string, { coin: string; interval: KlineInterval; lo: number; hi: number }>();
+  for (const row of rows) {
+    const t = outcomeTargetMs(row.fired_at, hours);
+    if (t == null) continue;
+    const interval = intervalFor(now, t);
+    const key = `${row.coin}|${interval}`;
+    const lo = t - 2 * STEP_MS[interval];
+    const hi = t + STEP_MS[interval];
+    const g = groups.get(key);
+    if (!g) groups.set(key, { coin: row.coin, interval, lo, hi }); else { g.lo = Math.min(g.lo, lo); g.hi = Math.max(g.hi, hi); }
+  }
+  const series = new Map<string, Kline[] | null>();
+  const entries = [...groups.entries()];
+  for (let i = 0; i < entries.length; i += 5) {
+    await Promise.all(entries.slice(i, i + 5).map(async ([key, g]) => { series.set(key, await fetchKlines(g.coin, g.interval, g.lo, g.hi)); }));
+  }
+  return row => {
+    const t = outcomeTargetMs(row.fired_at, hours);
+    if (t == null) return null;
+    const interval = intervalFor(now, t);
+    const ks = series.get(`${row.coin}|${interval}`);
+    return ks ? closeAtOrBefore(ks, t, STEP_MS[interval]) : null;
+  };
 }
 
 function outcomePct(dir: 'long' | 'short', entry: number, current: number): number {
@@ -90,6 +148,7 @@ export async function resolveWindow(
   hours: 24 | 48,
   prices: Record<string, number>,
   db: ResolverDb = getSupabaseAdmin() as unknown as ResolverDb,
+  loadPrices?: PriceLoader,
 ): Promise<WindowResult> {
   const admin    = db;
   const resCol   = hours === 24 ? 'resolved_24h'    : 'resolved_48h';
@@ -112,7 +171,7 @@ export async function resolveWindow(
    * failure instead of a green tick over a resolver that resolved nothing. */
   const { data: rows, error: readError } = await admin
     .from(T.alert_fires)
-    .select('id, coin, dir, price_at_fire')
+    .select('id, coin, dir, price_at_fire, fired_at')
     .eq(resCol, false)
     .lte('fired_at', cutoff)
     .limit(200);
@@ -122,9 +181,12 @@ export async function resolveWindow(
   }
 
   const updates: Array<{ id: number; price: number; pct: number }> = [];
-  for (const row of (rows ?? []) as FireRow[]) {
-    const current = prices[row.coin];
-    if (current == null) continue; // no live price this run - retried on the next cron tick
+  const due = (rows ?? []) as FireRow[];
+  /* With a loader (production) the price is the one at fired_at + the window; without one (a test double) it is the live price, as before. */
+  const priceFor: PriceForRow = loadPrices ? await loadPrices(due, hours) : row => prices[row.coin] ?? null;
+  for (const row of due) {
+    const current = priceFor(row);
+    if (current == null) continue; // no price for this row's target time (or none live) - retried on the next cron tick
     updates.push({ id: row.id, price: current, pct: outcomePct(row.dir, row.price_at_fire, current) });
   }
   if (updates.length === 0) return { resolved: 0 };
@@ -153,10 +215,13 @@ export async function resolveWindow(
 export interface ResolveDeps {
   db?: ResolverDb;
   fetchPrices?: () => Promise<Record<string, number>>;
+  /** The price at each row's target time. Production reads candles; a run with an injected `db` (a test) keeps the live price unless it passes one. */
+  loadPrices?: PriceLoader;
 }
 
 export async function runResolve(deps: ResolveDeps = {}): Promise<{ resolved24h: number; resolved48h: number; errors: string[] }> {
   const { db, fetchPrices = fetchCurrentPrices } = deps;
+  const loadPrices: PriceLoader | undefined = deps.loadPrices ?? (db ? undefined : loadPriceAtTarget);
   const prices = await fetchPrices();
 
   /* NO PRICES AT ALL IS A FAILURE, not a quiet hour.
@@ -178,8 +243,8 @@ export async function runResolve(deps: ResolveDeps = {}): Promise<{ resolved24h:
   }
 
   const [w24, w48] = await Promise.all([
-    resolveWindow(24, prices, db),
-    resolveWindow(48, prices, db),
+    resolveWindow(24, prices, db, loadPrices),
+    resolveWindow(48, prices, db, loadPrices),
   ]);
   const errors = [w24.error, w48.error].filter((e): e is string => !!e);
   return { resolved24h: w24.resolved, resolved48h: w48.resolved, errors };

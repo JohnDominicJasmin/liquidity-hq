@@ -43,6 +43,19 @@ const SNAPSHOT_KEY = 'us_high_impact';
  *
  * Failing here must never fail the ingest: the calendar snapshot is the job,
  * the sweep is a passenger. */
+/* A TIME BUDGET PER DUTY (hunt D11). This one hourly request carries three jobs (the Whop retry, the calendar snapshot, the health sweep) and had no overall limit: a slow retry plus a
+   20 s calendar read passed Render's 30 s, the request died before the snapshot was written and the scheduler saw a failure. Each duty now has its own cap, the Whop retry runs ALONGSIDE
+   the calendar read instead of before it (so it cannot starve it), and a duty that is still running at its cap is left to finish on its own (every one of them is idempotent) while
+   the response goes back. */
+const WHOP_RETRY_BUDGET_MS = 10_000;
+const CALENDAR_FETCH_MS = 15_000;
+const HEALTH_BUDGET_MS = 6_000;
+function withBudget<T>(work: Promise<T>, ms: number, onTimeout: T): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const limit = new Promise<T>(resolve => { timer = setTimeout(() => resolve(onTimeout), ms); });
+  return Promise.race([work, limit]).finally(() => clearTimeout(timer));
+}
+
 async function healthAlertTick(): Promise<unknown> {
   try {
     return await runHealthAlert();
@@ -70,13 +83,14 @@ export async function POST(req: Request) {
   if (!checkCronAuth(req)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
-  const whopRetry = await whopRetryTick();
+  // Started now, alongside the calendar read below: capped, and never waited on for longer than its budget.
+  const whopRetryP = withBudget<RetrySummary | { error: string }>(whopRetryTick(), WHOP_RETRY_BUDGET_MS, { error: 'timeout' });
 
   try {
     const base = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000';
     const res = await fetch(`${base}/api/econ-calendar`, {
       cache: 'no-store',
-      signal: AbortSignal.timeout(20_000),
+      signal: AbortSignal.timeout(CALENDAR_FETCH_MS),
     });
     if (!res.ok) {
       return NextResponse.json({ error: 'Calendar fetch failed' }, { status: 502 });
@@ -120,8 +134,8 @@ export async function POST(req: Request) {
     // the last known-good one instead. The health sweep still runs - a failing
     // calendar is exactly when you want to hear about the other sources too.
     if (!events?.length) {
-      const health = await healthAlertTick();
-      return NextResponse.json({ ok: true, skipped: 'empty result, kept previous snapshot', health, whopRetry: retryCounts(whopRetry) });
+      const health = await withBudget<unknown>(healthAlertTick(), HEALTH_BUDGET_MS, { error: 'timeout' });
+      return NextResponse.json({ ok: true, skipped: 'empty result, kept previous snapshot', health, whopRetry: retryCounts(await whopRetryP) });
     }
 
     const sb = getSupabaseAdmin();
@@ -133,8 +147,8 @@ export async function POST(req: Request) {
     }, { onConflict: 'key' });
     if (error) return apiError('econ-calendar/ingest', error, 500, 'Snapshot write failed');
 
-    const health = await healthAlertTick();
-    return NextResponse.json({ ok: true, events: events.length, source, health, whopRetry: retryCounts(whopRetry) });
+    const health = await withBudget<unknown>(healthAlertTick(), HEALTH_BUDGET_MS, { error: 'timeout' });
+    return NextResponse.json({ ok: true, events: events.length, source, health, whopRetry: retryCounts(await whopRetryP) });
   } catch (e) {
     return apiError('econ-calendar/ingest', e, 500, 'Calendar ingest failed');
   }
