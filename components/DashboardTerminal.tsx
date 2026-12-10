@@ -136,7 +136,7 @@ function TMarketPulseStrip() {
           <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', lineHeight: 1.2 }}>
             {chip.note}
           </div>
-          {chip.meta && <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', lineHeight: 1.2 }}>{chip.meta}</div>}
+          {chip.meta && <div className="dash-pulse-meta">{chip.meta}</div>}
         </div>
       ))}
     </div>
