@@ -19,8 +19,8 @@ const EN = JSON.parse(read('lib/labelDefaults.en.json')) as Record<string, strin
 const TOPICS = Object.keys(EXPLAINERS) as ExplainerTopic[];
 const words = (s: string) => s.trim().split(/\s+/).filter(Boolean).length;
 const unSql = (s: string) => s.replace(/''/g, "'");
-const ROUTE: Record<string, string> = { liq: 'app/liq/page.tsx', funding: 'app/funding/page.tsx', scanner: 'app/scanner/layout.tsx', calc: 'app/calc/layout.tsx', hours: 'app/hours/layout.tsx', econ: 'app/econ-calendar/layout.tsx', markets: 'app/markets/layout.tsx', news: 'app/news/layout.tsx' };
-const MIGS = readdirSync(new URL('../supabase/migrations/', import.meta.url)).filter((f) => /^20261129[a-z]?_labels_seo_explainers/.test(f) || f === '20261211e_labels_news_top_stories.sql').sort(); /* #3101: the News explainer paragraph moved to a held file of its own (the tab was renamed Top stories) */
+const ROUTE: Record<string, string> = { liq: 'app/liq/page.tsx', funding: 'app/funding/page.tsx', scanner: 'app/scanner/layout.tsx', calc: 'app/calc/layout.tsx', hours: 'app/hours/layout.tsx', econ: 'app/econ-calendar/layout.tsx', markets: 'app/markets/layout.tsx', news: 'app/news/layout.tsx', arena: 'app/arena/layout.tsx', correlation: 'app/correlation/layout.tsx' };
+const MIGS = readdirSync(new URL('../supabase/migrations/', import.meta.url)).filter((f) => /^20261129[a-z]?_labels_seo_explainers/.test(f) || f === '20261211e_labels_news_top_stories.sql' || f === '20261214p_labels_seo_arena.sql' || f === '20261214q_labels_seo_correlation.sql').sort(); /* #3101: the News explainer paragraph moved to a held file of its own (the tab was renamed Top stories) */
 
 test('X6. controls: the word counter and the key census', () => {
   assert.equal(words('  one two   three\nfour '), 4); assert.equal(unSql("it''s"), "it's"); assert.ok(TOPICS.length >= 2, 'CONTROL: fewer than two topics found'); assert.ok(MIGS.length >= 1, 'CONTROL: no held migration found');
@@ -59,7 +59,7 @@ test('X4. each topic is rendered by exactly one server route, next to a JSON-LD 
     const topics = [...src.matchAll(/<SeoExplainer topic="(\w+)"/g)].map((m) => m[1]); assert.deepEqual(topics, [t], `${ROUTE[t]} renders ${JSON.stringify(topics)}`); rendered.set(t, topics);
   }
   assert.ok(/<LiqTerminal\s*\/>/.test(read(appPath('app/liq/page.tsx'))) || !TOPICS.includes('liq'), '/liq no longer renders its terminal'); assert.ok(!TOPICS.includes('funding') || /<\w*Funding\w*\s*\/>/.test(read(appPath('app/funding/page.tsx'))), '/funding no longer renders its terminal');
-  for (const t of TOPICS) if (['scanner', 'calc', 'hours', 'econ', 'markets', 'news'].includes(t)) assert.match(read(appPath(ROUTE[t])), /\{children\}/, `${ROUTE[t]} dropped the page it wraps`);
+  for (const t of TOPICS) if (['scanner', 'calc', 'hours', 'econ', 'markets', 'news', 'arena', 'correlation'].includes(t)) assert.match(read(appPath(ROUTE[t])), /\{children\}/, `${ROUTE[t]} dropped the page it wraps`);
 });
 
 test('X5. the held migrations: four locales per key in both projects, English equal to the default', () => {
@@ -80,4 +80,16 @@ test('X5. the held migrations: four locales per key in both projects, English eq
   console.log(`[X5] ${MIGS.length} migration file(s), ${seen.size} keys, SEO_* defaults ${defaults.length}`); assert.deepEqual(extra, [], 'a migration row has no English default'); assert.deepEqual(missing, [], 'a default has no migration rows');
   assert.ok(existsSync(new URL('../lib/labelKeys.ts', import.meta.url)));
   const keysTs = read('lib/labelKeys.ts'); for (const k of defaults) assert.ok(keysTs.includes(`'${k}'`) || keysTs.includes(`"${k}"`) || keysTs.includes(k), `${k} is not registered in labelKeys.ts`);
+});
+
+test('X7. a page wrapped by a layout keeps its own content first, the explainer comes after it, and the route carries exactly one FAQPage script (#3209, #3210)', () => {
+  for (const t of TOPICS) {
+    if (!ROUTE[t].endsWith('/layout.tsx')) continue;
+    const src = read(appPath(ROUTE[t]));
+    const kids = src.indexOf('{children}'); const exp = src.indexOf('<SeoExplainer topic="' + t + '" />');
+    assert.ok(kids > 0 && exp > kids, ROUTE[t] + ': the explainer must come AFTER {children}, so the page content is unchanged above it');
+    assert.equal(src.split('application/ld+json').length - 1, 1, ROUTE[t] + ': not exactly one application/ld+json script');
+    assert.ok(src.indexOf('application/ld+json') > exp, ROUTE[t] + ': the FAQPage script comes before the explainer it describes');
+  }
+  assert.ok(TOPICS.some((t) => ROUTE[t].endsWith('/layout.tsx')), 'CONTROL: no layout-wrapped topic was checked');
 });
