@@ -426,7 +426,8 @@ export default function MarketProvider(
         const curPrice = parseFloat(item.lastPrice || '0') * bybitPriceFactor(coin);
         // openInterestValue = USD-denominated OI; fall back to base-qty × price if missing
         const rawOIValue = parseFloat(item.openInterestValue || '0');
-        const curOI = rawOIValue || (parseFloat(item.openInterest || '0') * curPrice);
+        /* The fallback is quantity x the contract's OWN quote: the quantity of a 1000-prefixed contract counts 1000-token lots, so it is multiplied by the quote undone from the per-token `curPrice` (price / factor), not by `curPrice` itself (1000x smaller). */
+        const curOI = rawOIValue || (parseFloat(item.openInterest || '0') * (curPrice / bybitPriceFactor(coin)));
 
         /* ── OI Trend vs Price: ONE fixed 60-minute window (#1617, lib/oiTrendWindow.ts) ──
            The OI and the price are compared over the SAME two moments, an hour apart, with the same thresholds as the Arena's "OI % 1h" card. With no
@@ -467,22 +468,30 @@ export default function MarketProvider(
         // For dual-listed coins, Binance WebSocket will overwrite with fresher data.
         if (!(coin in BINANCE_SYMS)) {
           patch.price  = curPrice;
-          patch.change = parseFloat(item.price24hPcnt || '0') * 100;
+          /* UNKNOWN STAYS UNKNOWN (data-integrity hunt): `|| '0'` wrote a missing change as a flat 0.00%, a missing high or low as 0 and a missing volume as $0, and a figure of 0 is a claim. A key the exchange sent no figure for is left out, as the funding rate already is (#1613). */
+          const chgB = parseFloat(item.price24hPcnt ?? '');
+          if (Number.isFinite(chgB)) patch.change = chgB * 100;
           /* The 24h high and low are PRICES and take the same 1000x factor as the price above (S1): PEPE and BONK come back from Bybit as 1000PEPEUSDT / 1000BONKUSDT, and these two lines were the one place that missed it - a price
              of 0.0000123 shipped with a high of 0.0125 and a low of 0.0118, and the Arena's Fibonacci levels and the AI context read them. The seed and universe branches below already apply it. */
-          patch.high   = parseFloat(item.highPrice24h || '0') * bybitPriceFactor(coin);
-          patch.low    = parseFloat(item.lowPrice24h  || '0') * bybitPriceFactor(coin);
-          patch.vol24  = parseFloat(item.turnover24h  || '0');
+          const hiB = parseFloat(item.highPrice24h ?? '') * bybitPriceFactor(coin);
+          const loB = parseFloat(item.lowPrice24h ?? '') * bybitPriceFactor(coin);
+          const volB = parseFloat(item.turnover24h ?? '');
+          if (Number.isFinite(hiB) && hiB > 0) patch.high = hiB;
+          if (Number.isFinite(loB) && loB > 0) patch.low = loB;
+          if (Number.isFinite(volB)) patch.vol24 = volB;
         } else if (Number.isFinite(curPrice) && curPrice > 0) {
           /* A dual-listed coin leaves price to the Binance socket, and that is exactly the coin that went blank (HYPE) when the socket never connected on a
              refused address. Bybit has the quote in this very response, so it is offered as a SEED: used only while the coin has no price. */
           const pct = parseFloat(item.price24hPcnt ?? '');
+          const hiS = parseFloat(item.highPrice24h ?? '') * bybitPriceFactor(coin);
+          const loS = parseFloat(item.lowPrice24h ?? '') * bybitPriceFactor(coin);
+          const volS = parseFloat(item.turnover24h ?? '');
           seedCurated[coin] = {
             price: curPrice,
             ...(Number.isFinite(pct) ? { change: pct * 100 } : {}),
-            high: parseFloat(item.highPrice24h || '0') * bybitPriceFactor(coin),
-            low:  parseFloat(item.lowPrice24h  || '0') * bybitPriceFactor(coin),
-            vol24: parseFloat(item.turnover24h || '0'),
+            ...(Number.isFinite(hiS) && hiS > 0 ? { high: hiS } : {}),
+            ...(Number.isFinite(loS) && loS > 0 ? { low: loS } : {}),
+            ...(Number.isFinite(volS) ? { vol24: volS } : {}),
           };
         }
         updateCoin(coin as CoinId, patch);
@@ -520,15 +529,18 @@ export default function MarketProvider(
         const price = parseFloat(t.lastPrice || '0') * f;
         if (!Number.isFinite(price) || price <= 0) continue;
         const pct = parseFloat(t.price24hPcnt ?? '');
+        const hiU = parseFloat(t.highPrice24h ?? '') * f;
+        const loU = parseFloat(t.lowPrice24h ?? '') * f;
+        const volU = parseFloat(t.turnover24h ?? '');
         extra[id] = {
           price,
           perpPrice: price,
           /* Absent or unparseable is UNKNOWN, not zero - the key is left out so the coin stays
              null rather than reading as "flat". Same rule as fundingRate above (#1613). */
           ...(Number.isFinite(pct) ? { change: pct * 100 } : {}),
-          high:  parseFloat(t.highPrice24h || '0') * f,
-          low:   parseFloat(t.lowPrice24h  || '0') * f,
-          vol24: parseFloat(t.turnover24h  || '0'),
+          ...(Number.isFinite(hiU) && hiU > 0 ? { high: hiU } : {}),
+          ...(Number.isFinite(loU) && loU > 0 ? { low: loU } : {}),
+          ...(Number.isFinite(volU) ? { vol24: volU } : {}),
         };
       }
       updateCoins(extra);
@@ -556,13 +568,16 @@ export default function MarketProvider(
               const price = parseFloat(t.lastPrice ?? '') * f;
               if (!Number.isFinite(price) || price <= 0) continue;
               const pct = parseFloat(t.priceChangePercent ?? '');
+              const hiN = parseFloat(t.highPrice ?? '') * f;
+              const loN = parseFloat(t.lowPrice ?? '') * f;
+              const volN = parseFloat(t.quoteVolume ?? '');
               bn[id] = {
                 price,
                 perpPrice: price,
                 ...(Number.isFinite(pct) ? { change: pct } : {}),
-                high:  parseFloat(t.highPrice || '0') * f,
-                low:   parseFloat(t.lowPrice  || '0') * f,
-                vol24: parseFloat(t.quoteVolume || '0'),
+                ...(Number.isFinite(hiN) && hiN > 0 ? { high: hiN } : {}),
+                ...(Number.isFinite(loN) && loN > 0 ? { low: loN } : {}),
+                ...(Number.isFinite(volN) ? { vol24: volN } : {}),
               };
             }
             updateCoins(bn);

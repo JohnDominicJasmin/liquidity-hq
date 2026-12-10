@@ -5,6 +5,7 @@ import type { CoinId } from './coins.ts';
 import type { RealYield } from './realYield.ts';
 import { healthLabelKey } from './healthGradeA11y.ts';
 import type { HealthLabelKey } from './healthGradeA11y.ts';
+import { fmtUsdCompactBody } from './fmtUsdCompact.ts';
 export type { CoinId } from './coins.ts';
 export { COINS, UNIVERSE_COINS, UNIVERSE_SYM_TO_COIN, BINANCE_SYMS, BYBIT_SYMS, COIN_DEC, COIN_LABELS, coinLabel, venueSymbols } from './coins.ts';
 
@@ -106,16 +107,12 @@ export function fmtChg(c: number | null | undefined): string {
   if (c == null) return '--%';
   return (c >= 0 ? '+' : '') + c.toFixed(2) + '%';
 }
+/* Both go through lib/fmtUsdCompact.ts, so a figure that rounds up to the next unit is written in that unit ("$1.0M", never "$1000.0K"). */
 export function fmtOI(val: number): string {
-  if (val >= 1e9) return '$' + (val / 1e9).toFixed(2) + 'B';
-  if (val >= 1e6) return '$' + (val / 1e6).toFixed(1) + 'M';
-  return '$' + val.toFixed(0);
+  return '$' + (val < 0 ? '-' : '') + fmtUsdCompactBody(Math.abs(val), { b: 2, m: 1, k: null });
 }
 export function fmtVol(v: number): string {
-  if (v >= 1e9) return '$' + (v / 1e9).toFixed(2) + 'B';
-  if (v >= 1e6) return '$' + (v / 1e6).toFixed(1) + 'M';
-  if (v >= 1e3) return '$' + (v / 1e3).toFixed(1) + 'K';
-  return '$' + v.toFixed(0);
+  return '$' + (v < 0 ? '-' : '') + fmtUsdCompactBody(Math.abs(v), { b: 2, m: 1, k: 1 });
 }
 
 export type FundingBand = 'heavyPos' | 'mildPos' | 'neutral' | 'mildNeg' | 'heavyNeg';
