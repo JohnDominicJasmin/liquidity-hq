@@ -1256,7 +1256,7 @@
   "EMAIL_TRIAL_TOMORROW": "tomorrow",
   "EMAIL_TRIAL_IN_DAYS": "in {days} days",
   "EMAIL_TRIAL_INTRO": "Your account stays open and free after that - but these go back to locked:",
-  "EMAIL_TRIAL_LOCK_AI": "The 11 AI analysis tools",
+  "EMAIL_TRIAL_LOCK_AI": "The {n} AI analysis tools",
   "EMAIL_TRIAL_LOCK_CONFLUENCE": "The Confluence Score",
   "EMAIL_TRIAL_LOCK_TIMEFRAMES": "Fast timeframes (1 minute, 5 minute, 15 minute)",
   "EMAIL_TRIAL_LOCK_BACKTEST": "Backtesting",

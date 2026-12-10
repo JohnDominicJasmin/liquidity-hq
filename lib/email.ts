@@ -39,6 +39,10 @@ interface TrialEndingArgs {
 import { reportHealth, healthError } from '@/lib/apiHealth';
 import { WHOP_MANAGE_URL } from './checkout.ts';
 import { SUPPORT_EMAIL } from './supportContact.ts';
+import { AI_LIMITS } from './limits.ts';
+
+/* HOW MANY ONE-SHOT AI TOOLS THE TRIAL EMAIL NAMES, counted from the limits table so it cannot drift again (it said 11 after Draw Structure made 12; #1185 claims audit). The five core rows and the pool are not tools. */
+const AI_TOOL_COUNT = Object.keys(AI_LIMITS.pro).filter(k => !['quick', 'deep', 'chat', 'search', 'briefing', 'toolPool'].includes(k)).length;
 import { isOptedOut, unsubscribeUrl } from '@/lib/emailOptOut';
 import { emailCopy, type EmailCopy } from '@/lib/emailCopy';
 import type { Locale } from '@/lib/locales';
@@ -399,10 +403,9 @@ export async function sendTrialEndingEmail(args: TrialEndingArgs): Promise<boole
       <h2 style="margin:0 0 12px;font-size:18px">${c('EMAIL_TRIAL_TITLE', { when })}</h2>
       <p style="margin:0 0 12px">${c('EMAIL_TRIAL_INTRO')}</p>
       <ul style="margin:0 0 12px;padding-left:20px">
-        <li>${c('EMAIL_TRIAL_LOCK_AI')}</li>
+        <li>${c('EMAIL_TRIAL_LOCK_AI', { n: AI_TOOL_COUNT })}</li>
         <li>${c('EMAIL_TRIAL_LOCK_CONFLUENCE')}</li>
         <li>${c('EMAIL_TRIAL_LOCK_TIMEFRAMES')}</li>
-        <li>${c('EMAIL_TRIAL_LOCK_BACKTEST')}</li>
         <li>${c('EMAIL_TRIAL_LOCK_ONCHAIN')}</li>
         <li>${c('EMAIL_TRIAL_LOCK_ALERTS')}</li>
         <li>${c('EMAIL_TRIAL_LOCK_PRICE_ALERTS')}</li>
