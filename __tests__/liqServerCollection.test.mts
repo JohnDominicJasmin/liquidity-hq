@@ -18,7 +18,7 @@ const bb = (d: Record<string, unknown>[], topic = 'allLiquidation.BTCUSDT') => J
 
 test('P1. Binance: a FILLED SELL is a LONG liquidation at the average fill price, usd = price x filled quantity', () => {
   const r = parseBinanceForceOrder(bn({}), NOW);
-  assert.deepEqual(r, { coin: 'BTC', side: 'LONG', usd: 60100 * 0.5, price: 60100, source: 'BN', ts: NOW });
+  assert.deepEqual(r, { coin: 'BTC', side: 'LONG', usd: 60100 * 0.5, price: 60100, source: 'BN', ts: NOW, per_token: true });
 });
 test('P2. Binance: a BUY is a SHORT liquidation; the order price is used when there is no average price', () => {
   const r = parseBinanceForceOrder(bn({ S: 'BUY', ap: '0', p: '2000', z: '10' }), NOW)!;
@@ -59,7 +59,9 @@ test('S1. THE BROWSER NEVER WRITES THE TABLE: LiqFeed.tsx has no insert / upsert
 });
 test('S2. the read stays: the same six columns, the 24 h window, ordered by ts, limited (the table every visitor loads)', () => {
   const src = strip(read('components/LiqFeed.tsx'));
-  assert.ok(src.includes(".select('coin, side, usd, price, source, ts')"), 'the select changed');
+  /* RE-ANCHORED for #3131: a seventh column, per_token, with a retry without it while migration 20261211x is not applied. */
+  assert.ok(src.includes("let cols = 'coin, side, usd, price, source, ts, per_token';") && src.includes('.select(cols)'), 'the select changed');
+  assert.ok(src.includes("cols = 'coin, side, usd, price, source, ts'; ({ data, error } = await run());"), 'before the migration the read fails instead of dropping the column');
   assert.ok(/\.gte\('ts', since\)/.test(src) && /\.order\('ts', \{ ascending: false \}\)/.test(src) && /\.range\(\s*page \* SB_PAGE/.test(src) && !/\.limit\(5000\)/.test(src), 'the 24 h window / order / paging changed (newest first, and PAGED with .range() since #2767: the API answers at most 1000 rows per request, so a limit(5000) read held 1000; liqFeedNewestRows.test.mts pins the pages)');
   assert.ok(/SB_WIN_MS\s*=\s*24\s*\*\s*60\s*\*\s*60\s*\*\s*1000/.test(src), 'the window is no longer 24 h');
 });
@@ -90,4 +92,9 @@ test('S7. the collector writes nothing to the console and reads no environment v
   const c = strip(read('lib/liqCollector.ts'));
   assert.equal(/console\.(log|error|warn)\(/.test(c), false, 'the collector writes to the console');
   assert.equal(/SERVICE_ROLE|process\.env\.(?!LIQ_COLLECTOR)/.test(c), false, 'the collector reads another env var');
+});
+
+test('P9. (#3131) a 1000x contract is written per token and marked, so no read converts it a second time', () => {
+  const r = parseBinanceForceOrder(bn({ s: '1000PEPEUSDT', ap: '8', p: '8', z: '5000' }), NOW)!;
+  assert.equal(r.coin, 'PEPE'); assert.equal(r.price, 0.008); assert.equal(r.per_token, true); assert.equal(r.usd, 40_000, 'the dollar size changed with the price unit');
 });
