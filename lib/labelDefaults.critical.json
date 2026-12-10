@@ -135,7 +135,7 @@
   "STRAT_TIP_BOS_FVG": "Uses closed candles: swing highs and lows and gaps between three candles.",
   "STRAT_OV_BOS": "Break of structure",
   "STRAT_SESSION_NAME": "Asia / London session sweep",
-  "STRAT_SESSION_DESC": "A wick through the Asia or London session high or low that closes back inside. 5m-1h.",
+  "STRAT_SESSION_DESC": "A wick through the Asia or London session high or low that closes back inside. Uses this strategy's own windows (Asia 00:00-08:00 UTC, London 07:00-12:00 UTC), not the Hours page windows. 5m-1h.",
   "STRAT_SESSION_BUY": "Wicked below the session low {sessionLo} and closed back inside.",
   "STRAT_SESSION_SELL": "Wicked above the session high {sessionHi} and closed back inside.",
   "STRAT_SESSION_WAIT": "No session sweep right now. Needs 5m-1h.",

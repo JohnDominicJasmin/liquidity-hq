@@ -5,9 +5,12 @@ export interface Window {
   bg: string;
 }
 
-// All session detection runs in UTC so it works correctly for every timezone. The windows below
-// are stated in UTC only - they used to carry a second set of times in the operator's own zone,
-// which read as authoritative and was meaningless to every other reader.
+import { nyOffsetMin, londonOffsetMin, nyToUtcMin, londonToUtcMin, nyWall, NY_MIN, LONDON_MIN } from './sessionClock.ts';
+
+// All session detection runs on the UTC clock, so it reads the same for every visitor. THE WINDOWS NAMED AFTER A MARKET ARE THAT MARKET'S HOURS AND FOLLOW ITS DAYLIGHT
+// SAVING (PM ruling 2026-12-10, #1651): Pre-NY 08:00-09:30, NY Session 09:30-14:00 and Prime 14:00-17:00 on New York's clock, London Open 08:00-11:00 on London's. In UTC that
+// is one hour later in the winter than in the summer, which lib/sessionClock.ts works out. The windows that belong to no market (Sunday window, Monday evening, Asia, quiet
+// hours) stay fixed in UTC. Only the English `label` text below changed, and it is no longer shown: the Hours page shows each range in the visitor's own clock.
 
 function utc(d: Date): { day: number; mins: number } {
   return { day: d.getUTCDay(), mins: d.getUTCHours() * 60 + d.getUTCMinutes() };
@@ -53,9 +56,13 @@ export type HolidayRegion = 'NY' | 'London' | 'Asia' | 'China';
 
 interface HolidayRange { start: string; end: string; name: string } // 'YYYY-MM-DD' inclusive
 
-const REGION_UTC_OFFSET: Record<HolidayRegion, number> = {
-  NY: -5, London: 0, Asia: 9, China: 8,
-};
+/* A holiday's date is the market's own calendar date: New York and London follow their daylight saving (a fixed -5 / 0 put the date an hour off for the first hour after
+   midnight in summer), Tokyo and China have none. */
+function regionOffsetHours(region: HolidayRegion, ms: number): number {
+  if (region === 'NY') return nyOffsetMin(ms) / 60;
+  if (region === 'London') return londonOffsetMin(ms) / 60;
+  return region === 'Asia' ? 9 : 8;
+}
 
 const HOLIDAYS_BY_YEAR: Record<string, Record<HolidayRegion, HolidayRange[]>> = {
   '2026': {
@@ -199,7 +206,7 @@ function localDateStr(d: Date, utcOffsetHours: number): string {
 
 // Returns the holiday name if `d` falls on a holiday for that region, else null.
 export function getHoliday(region: HolidayRegion, d: Date): string | null {
-  const dateStr = localDateStr(d, REGION_UTC_OFFSET[region]);
+  const dateStr = localDateStr(d, regionOffsetHours(region, d.getTime()));
   /* THE YEAR COMES OFF THE REGION-LOCAL DATE STRING, not `d.getUTCFullYear()`.
      `dateStr` is already shifted into the region's own calendar above, so 1 January
      in Tokyo resolves against 2027 while it is still 31 December in UTC - which is
@@ -228,10 +235,11 @@ export function isGodTier(d: Date): boolean {
   return day === 0 && mins >= 900 && mins < 1140;
 }
 
-// Prime: Daily 18:00–21:00 UTC
+// Prime (New York afternoon): daily 14:00-17:00 New York time = 18:00-21:00 UTC in the US summer, 19:00-22:00 UTC in winter
 export function isPrime(d: Date): boolean {
   const { mins } = utc(d);
-  return mins >= 1080 && mins < 1260;
+  const ms = d.getTime();
+  return mins >= nyToUtcMin(NY_MIN.sessionEnd, ms) && mins < nyToUtcMin(NY_MIN.afternoonEnd, ms);
 }
 
 // Mon Evening: Mon 12:00–15:00 UTC
@@ -240,12 +248,13 @@ export function isMonEvening(d: Date): boolean {
   return day === 1 && mins >= 720 && mins < 900;
 }
 
-// London Open: Weekdays 07:00–10:00 UTC
+// London Open: weekdays 08:00-11:00 London time = 07:00-10:00 UTC in the UK summer, 08:00-11:00 UTC in winter
 export function isLondon(d: Date): boolean {
   if (getHoliday('London', d)) return false;
   const { day, mins } = utc(d);
   if (day === 0 || day === 6) return false;
-  return mins >= 420 && mins < 600;
+  const ms = d.getTime();
+  return mins >= londonToUtcMin(LONDON_MIN.open, ms) && mins < londonToUtcMin(LONDON_MIN.end, ms);
 }
 
 // Asia session: Weekdays 23:00–03:00 UTC (crosses UTC midnight)
@@ -257,23 +266,25 @@ export function isAsia(d: Date): boolean {
   return false;
 }
 
-// Pre-NY: Tue–Fri 12:00–13:30 UTC (Mon excluded - Mon Evening covers it)
+// Pre-NY: Tue-Fri 08:00-09:30 New York time = 12:00-13:30 UTC in the US summer, 13:00-14:30 UTC in winter (Mon excluded - Mon Evening covers it)
 // Gated on the NY holiday too - no point anticipating a session that won't open.
 export function isPreNY(d: Date): boolean {
   if (getHoliday('NY', d)) return false;
   const { day, mins } = utc(d);
   if (day === 0 || day === 6 || day === 1) return false;
-  return mins >= 720 && mins < 810;
+  const ms = d.getTime();
+  return mins >= nyToUtcMin(NY_MIN.preOpen, ms) && mins < nyToUtcMin(NY_MIN.open, ms);
 }
 
-// NY Session: Mon–Fri 13:30–18:00 UTC
+// NY Session: Mon-Fri 09:30-14:00 New York time = 13:30-18:00 UTC in the US summer, 14:30-19:00 UTC in winter
 // Mon special: Mon Evening ends at 15:00 UTC, so NY picks up from there
 export function isNY(d: Date): boolean {
   if (getHoliday('NY', d)) return false;
   const { day, mins } = utc(d);
   if (day === 0 || day === 6) return false;
-  if (day === 1) return mins >= 900 && mins < 1080; // Mon 15:00–18:00 UTC
-  return mins >= 810 && mins < 1080;               // Tue–Fri 13:30–18:00 UTC
+  const ms = d.getTime();
+  const open = nyToUtcMin(NY_MIN.open, ms);
+  return mins >= (day === 1 ? Math.max(900, open) : open) && mins < nyToUtcMin(NY_MIN.sessionEnd, ms);
 }
 
 // Dead Zone: Weekdays 04:00–07:00 UTC
@@ -296,11 +307,11 @@ export function isDead(d: Date): boolean {
  * needs to change, change the pair. */
 export function getCurrentWindow(d: Date): Window | null {
   if (isGodTier(d))    return { name: 'God Tier',     label: 'Sun 15:00–19:00 UTC',    color: '#f0c070', bg: '#3d2e00' };
-  if (isPrime(d))      return { name: 'Prime',        label: 'Daily 18:00–21:00 UTC',   color: '#7de0a4', bg: '#152b1e' };
+  if (isPrime(d))      return { name: 'Prime',        label: 'Daily 14:00–17:00 New York time',   color: '#7de0a4', bg: '#152b1e' };
   if (isMonEvening(d)) return { name: 'Mon Evening',  label: 'Mon 12:00–15:00 UTC',     color: '#5aa3ff', bg: '#12233f' };
-  if (isNY(d))         return { name: 'NY Session',   label: 'Mon–Fri 13:30–18:00 UTC', color: '#60a5fa', bg: '#0a1929' };
-  if (isLondon(d))     return { name: 'London Open',  label: 'Weekdays 07:00–10:00 UTC', color: '#7ab8f5', bg: '#0d1e30' };
-  if (isPreNY(d))      return { name: 'Pre-NY',       label: 'Weekdays 12:00–13:30 UTC', color: '#94a3b8', bg: '#1a1f2e' };
+  if (isNY(d))         return { name: 'NY Session',   label: 'Mon–Fri 09:30–14:00 New York time', color: '#60a5fa', bg: '#0a1929' };
+  if (isLondon(d))     return { name: 'London Open',  label: 'Weekdays 08:00–11:00 London time', color: '#7ab8f5', bg: '#0d1e30' };
+  if (isPreNY(d))      return { name: 'Pre-NY',       label: 'Weekdays 08:00–09:30 New York time', color: '#94a3b8', bg: '#1a1f2e' };
   if (isAsia(d))       return { name: 'Asia Session', label: 'Weekdays 23:00–03:00 UTC', color: '#fbbf24', bg: '#2a1f00' };
   return null;
 }
@@ -346,4 +357,62 @@ export function getSessionName(d: Date): string {
   if (win) return win.name;
   if (isDead(d)) return 'Dead Zone';
   return 'Off-peak';
+}
+
+/** A window's range on the UTC clock for the day containing `d`, in the order utcWindowToLocalRange takes: start hour, start minute, end hour, end minute, and the UTC weekday
+ *  it is pinned to (only the Sunday window and Monday evening). The market-named windows move with daylight saving, so the Hours page asks for them at the moment it is drawn
+ *  and shows them in the visitor's own clock. Null for a name this module does not time (Dead Zone and Off-peak are not windows with a fixed edge on the page). */
+export function windowRangeUtc(name: string, d: Date): [number, number, number, number, number?] | null {
+  const ms = d.getTime();
+  const hm = (min: number): [number, number] => [Math.floor(min / 60) % 24, min % 60];
+  const span = (a: number, b: number, day?: number): [number, number, number, number, number?] => {
+    const [sh, sm] = hm(a), [eh, em] = hm(b);
+    return day === undefined ? [sh, sm, eh, em] : [sh, sm, eh, em, day];
+  };
+  switch (name) {
+    case 'God Tier':    return span(900, 1140, 0);
+    case 'Mon Evening': return span(720, 900, 1);
+    case 'Prime':       return span(nyToUtcMin(NY_MIN.sessionEnd, ms), nyToUtcMin(NY_MIN.afternoonEnd, ms));
+    case 'NY Session':  return span(nyToUtcMin(NY_MIN.open, ms), nyToUtcMin(NY_MIN.sessionEnd, ms));
+    case 'London Open': return span(londonToUtcMin(LONDON_MIN.open, ms), londonToUtcMin(LONDON_MIN.end, ms));
+    case 'Pre-NY':      return span(nyToUtcMin(NY_MIN.preOpen, ms), nyToUtcMin(NY_MIN.open, ms));
+    case 'Asia Session': return span(1380, 180);
+    case 'Dead Zone':   return span(240, 420);
+    default: return null;
+  }
+}
+
+/** The typical-weekday blocks of the Hours page bar in UTC hours (Asia 23 to 27 so the range stays ordered), for the day containing `d`. */
+export function timelineBlocksUtc(d: Date): { name: string; start: number; end: number }[] {
+  const ms = d.getTime();
+  const h = (min: number) => min / 60;
+  return [
+    { name: 'Dead Zone',    start: 4, end: 7 },
+    { name: 'London Open',  start: h(londonToUtcMin(LONDON_MIN.open, ms)), end: h(londonToUtcMin(LONDON_MIN.end, ms)) },
+    { name: 'Pre-NY',       start: h(nyToUtcMin(NY_MIN.preOpen, ms)), end: h(nyToUtcMin(NY_MIN.open, ms)) },
+    { name: 'NY Session',   start: h(nyToUtcMin(NY_MIN.open, ms)), end: h(nyToUtcMin(NY_MIN.sessionEnd, ms)) },
+    { name: 'Prime',        start: h(nyToUtcMin(NY_MIN.sessionEnd, ms)), end: h(nyToUtcMin(NY_MIN.afternoonEnd, ms)) },
+    { name: 'Asia Session', start: 23, end: 27 },
+  ];
+}
+
+/** True from New York's pre-open to its cash close (08:00-16:00 New York time: 12:00-20:00 UTC in the US summer, 13:00-21:00 UTC in winter). The alert cron tightens its cooldowns while it holds. */
+export function isNyActivityHours(d: Date): boolean {
+  const ms = d.getTime();
+  const { min } = nyWall(ms);
+  return min >= NY_MIN.preOpen && min < NY_MIN.cashClose;
+}
+
+/** The short tag on a Telegram alert: which market is in session, from the same windows the Hours page shows. */
+export function sessionStamp(d: Date): string {
+  const w = getCurrentWindow(d);
+  if (!w) return isDead(d) ? '😴 Quiet hours' : '😴 Off';
+  switch (w.name) {
+    case 'NY Session': case 'Pre-NY': case 'Prime': return '🇺🇸 NY';
+    case 'London Open': return '🌍 London';
+    case 'Asia Session': return '🌏 Asia';
+    case 'God Tier': return '🌏 Sunday window';
+    case 'Mon Evening': return '🌏 Monday evening';
+    default: return '😴 Off';
+  }
 }
