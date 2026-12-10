@@ -7,6 +7,7 @@ import { checkCronAuth } from '@/lib/cronAuth';
 import { exchangeFetch } from '@/lib/exchangeGuard';
 import { firstVenueThatAnswers } from '@/lib/venueFallback';
 import { reportHealth, healthError } from '@/lib/apiHealth';
+import { catchUpFloor } from '@/lib/signalCatchUp';
 import * as Sentry from '@sentry/nextjs';
 
 export const dynamic = 'force-dynamic';
@@ -89,22 +90,27 @@ async function runTracking(): Promise<{ logged: string[]; resolved: string[]; er
         /* TOO FEW CANDLES IS UNKNOWN, NOT 'NO SIGNAL' (#1651): a venue that answers with an empty or short list used to fall through here exactly like a market with nothing to report, so the health row read healthy. It is counted as a failure of the pass for that coin/timeframe. */
         if (candles.length < 60) { errors.push(`${coin}/${tf}: only ${candles.length} candles, no read`); continue; }
         const { signalLongs, signalShorts } = detectEMASignals(candles, tf, DEFAULT_FILTER_PARAMS);
-        const latest = [...signalLongs, ...signalShorts].sort((a, b) => b.timestamp - a.timestamp)[0];
-        if (!latest) continue;
+        const confirmed = [...signalLongs, ...signalShorts].sort((a, b) => a.timestamp - b.timestamp);
+        if (confirmed.length === 0) continue;
 
-        // Skip stale history - only log if the confirmation happened recently (within
-        // ~2 candles), so the first-ever run doesn't backfill the whole fetched window.
-        if (Date.now() - latest.timestamp > TF_MS[tf] * 2) continue;
+        /* EVERY CONFIRMATION SINCE THE LAST ONE LOGGED, not only the latest (hunt D8): two signals in the window, or a cron outage, no longer leave signals that fired but are in no table.
+           The floor is just after the last signal logged for this coin and timeframe (never more than 48 candles back); with none logged it is two candles, as before, so a first
+           run does not backfill the fetched window. The (coin,tf,dir,signal_time) unique constraint rejects any the table already holds. A failed read of the last one falls back to two candles. */
+        const { data: lastRow } = await admin.from(T.live_signals).select('signal_time').eq('coin', coin).eq('tf', tf).order('signal_time', { ascending: false }).limit(1);
+        const lastMs = lastRow?.[0]?.signal_time ? Date.parse(lastRow[0].signal_time as string) : null;
+        const floor = catchUpFloor(lastMs, Date.now(), TF_MS[tf]);
 
-        const { error } = await admin.from(T.live_signals).insert({
-          coin, tf, dir: latest.dir,
-          entry_price: latest.entryPrice, sl: latest.sl, tp: latest.tp,
-          signal_time: new Date(latest.timestamp).toISOString(),
-          anti_chop_enabled: true,
-        });
-        // The (coin,tf,dir,signal_time) unique constraint rejects re-detection of the
-        // same signal on a later run - that's expected, not an error worth surfacing.
-        if (!error) logged.push(`${coin}/${tf}/${latest.dir}`);
+        for (const sig of confirmed.filter(x => x.timestamp >= floor)) {
+          const { error } = await admin.from(T.live_signals).insert({
+            coin, tf, dir: sig.dir,
+            entry_price: sig.entryPrice, sl: sig.sl, tp: sig.tp,
+            signal_time: new Date(sig.timestamp).toISOString(),
+            anti_chop_enabled: true,
+          });
+          // The (coin,tf,dir,signal_time) unique constraint rejects re-detection of the
+          // same signal on a later run - that's expected, not an error worth surfacing.
+          if (!error) logged.push(`${coin}/${tf}/${sig.dir}`);
+        }
       } catch (err) {
         errors.push(`${coin}/${tf}: ${String(err)}`);
       }
