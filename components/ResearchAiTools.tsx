@@ -1,7 +1,6 @@
 'use client';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { COINS } from '@/lib/marketStore';
 import { getAuthToken } from '@/lib/supabase';
 import { useAuth } from '@/components/AuthProvider';
 import { useSessionKept } from '@/lib/useSessionKept';
@@ -11,12 +10,9 @@ import { aiErrorText } from '@/lib/aiErrorText';
 import type { LabelKey } from '@/lib/labelKeys';
 import AiDisclaimer from '@/components/AiDisclaimer';
 
-/* THE FOUR AI TOOLS THAT LIVED ONLY ON THE BLOCKED BACKTEST PAGE (owner, option B on PM-B41): strategy research, a smart money snapshot, token unlock pressure and the TradingView
- * script. They run on the same API routes, with the same Pro gate and daily limits, as before; only their home and their words changed. Performance stats and the backtest replay stay
+/* THE AI TOOLS THAT LIVED ONLY ON THE BLOCKED BACKTEST PAGE (owner, option B on PM-B41): strategy research, a smart money snapshot and the TradingView script. TOKEN UNLOCK IS NOT LISTED (PM, 2026-12-11): it
+ * has no unlock-schedule data source (app/api/token-unlock refuses with 503 until one is wired in), so it is not sold; its route and labels stay for the day a source exists. They run on the same API routes, with the same Pro gate and daily limits, as before; only their home and their words changed. Performance stats and the backtest replay stay
  * hidden. The words are sentence case, the examples are plain, and a failed run says what happened and carries its own Try again. */
-
-/* Tickers offered in the token unlock box: the coins the app tracks plus the tokens whose unlocks people ask about most. */
-const UNLOCK_SUGGESTIONS = [...new Set([...COINS.map(c => c.toUpperCase()), 'ARB', 'OP', 'PYTH', 'JUP', 'STRK', 'SUI', 'W', 'ZK', 'EIGEN'])].sort();
 
 const SMC_TFS = ['5m', '15m', '30m', '1h', '4h', '1d'] as const;
 type SMCTF = typeof SMC_TFS[number];
@@ -39,15 +35,6 @@ const SMC_SECTIONS: Section[] = [
   { key: 'BIAS',             labelKey: 'RESEARCH_TOOLS_SMC_SEC_BIAS' },
   { key: 'KEY_LEVELS',       labelKey: 'RESEARCH_TOOLS_SMC_SEC_LEVELS',    color: 'var(--green)' },
 ];
-const UNLOCK_SECTIONS: Section[] = [
-  { key: 'CURRENT_SUPPLY',     labelKey: 'RESEARCH_TOOLS_UL_SEC_SUPPLY' },
-  { key: 'UNLOCK_SCHEDULE',    labelKey: 'RESEARCH_TOOLS_UL_SEC_SCHEDULE', color: 'var(--amber)' },
-  { key: 'SELL_PRESSURE_30D',  labelKey: 'RESEARCH_TOOLS_UL_SEC_P30',      color: 'var(--red)' },
-  { key: 'SELL_PRESSURE_90D',  labelKey: 'RESEARCH_TOOLS_UL_SEC_P90',      color: 'var(--orange)' },
-  { key: 'HISTORICAL_PATTERN', labelKey: 'RESEARCH_TOOLS_UL_SEC_PATTERN' },
-  { key: 'RECOMMENDATION',     labelKey: 'RESEARCH_TOOLS_UL_SEC_SUMMARY',  color: 'var(--green)' },
-];
-
 /* The AI answers in `KEY: text` blocks; a section is the text after its key up to the next key. */
 function parseSection(text: string, key: string, all: Section[]): string {
   const keys = all.map(s => s.key);
@@ -90,7 +77,7 @@ const inputStyle = {
 };
 
 export default function ResearchAiTools() {
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
   const router = useRouter();
   const { user, entitlementStatus, entitlementsLoading, retryEntitlements, loading: authLoading } = useAuth();
   const planResolving = authLoading || (!!user && entitlementsLoading);
@@ -105,11 +92,6 @@ export default function ResearchAiTools() {
   const [smcRunning, setSmcRunning] = useState(false);
   const [smcResult,  setSmcResult]  = useSessionKept<string | null>('smc-result', user?.id, null);
   const [smcError,   setSmcError]   = useState<string | null>(null);
-
-  const [ulSymbol,  setUlSymbol]  = useSessionKept('unlock-symbol', user?.id, '');
-  const [ulRunning, setUlRunning] = useState(false);
-  const [ulResult,  setUlResult]  = useSessionKept<string | null>('unlock-result', user?.id, null);
-  const [ulError,   setUlError]   = useState<string | null>(null);
 
   const [psRunning, setPsRunning] = useState(false);
   const [psResult,  setPsResult]  = useSessionKept<string | null>('pine-result', user?.id, null);
@@ -136,7 +118,7 @@ export default function ResearchAiTools() {
   async function runStrategyResearch() {
     if (!srPrompt.trim()) return;
     setSrRunning(true); setSrError(null); setSrResult(null);
-    const r = await call<{ analysis?: string }>('/api/strategy-research', { description: srPrompt }, 'RESEARCH_TOOLS_SR_FAILED');
+    const r = await call<{ analysis?: string }>('/api/strategy-research', { description: srPrompt, locale }, 'RESEARCH_TOOLS_SR_FAILED');
     if (r.ok) setSrResult(r.json.analysis ?? null); else setSrError(r.message);
     setSrRunning(false);
   }
@@ -150,18 +132,10 @@ export default function ResearchAiTools() {
   async function runSMCSnapshot() {
     if (!smcAsset.trim()) return;
     setSmcRunning(true); setSmcError(null); setSmcResult(null);
-    const r = await call<{ analysis?: string }>('/api/smc-snapshot', { asset: smcAsset, tf: smcTf }, 'RESEARCH_TOOLS_SMC_FAILED');
+    const r = await call<{ analysis?: string }>('/api/smc-snapshot', { asset: smcAsset, tf: smcTf, locale }, 'RESEARCH_TOOLS_SMC_FAILED');
     if (r.ok) setSmcResult(r.json.analysis ?? null); else setSmcError(r.message);
     setSmcRunning(false);
   }
-  async function runTokenUnlock() {
-    if (!ulSymbol.trim()) return;
-    setUlRunning(true); setUlError(null); setUlResult(null);
-    const r = await call<{ analysis?: string }>('/api/token-unlock', { symbol: ulSymbol }, 'RESEARCH_TOOLS_UL_FAILED');
-    if (r.ok) setUlResult(r.json.analysis ?? null); else setUlError(r.message);
-    setUlRunning(false);
-  }
-
   const head = (
     <div style={{ marginBottom: 10 }}>
       <h2 style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--txt)', margin: '0 0 2px', padding: '0 2px' }}>{t('RESEARCH_TOOLS_TITLE')}</h2>
@@ -277,34 +251,6 @@ export default function ResearchAiTools() {
         </div>
         {smcError && <Failure text={smcError} onRetry={runSMCSnapshot} />}
         {smcResult && (<><Sections text={smcResult} sections={SMC_SECTIONS} /><AiDisclaimer /></>)}
-      </div>
-
-      <div className="card" data-testid="research-tool-unlock">
-        <h3 className="mb-title" style={{ fontSize: 'var(--fs-label)' }}>{t('RESEARCH_TOOLS_UL_TITLE')}</h3>
-        <div className="mb-subtitle" style={{ marginBottom: 8 }}>{t('RESEARCH_TOOLS_UL_SUB')}</div>
-        <p style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', margin: '0 0 12px', maxWidth: 560 }}>{t('RESEARCH_TOOLS_UL_EXAMPLES')}</p>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 }}>
-          <input
-            value={ulSymbol}
-            onChange={e => setUlSymbol(e.target.value.toUpperCase().replace(/[^A-Z]/g, ''))}
-            onKeyDown={e => e.key === 'Enter' && runTokenUnlock()}
-            placeholder={t('BACKTEST_UL_PLACEHOLDER')}
-            aria-label={t('RESEARCH_TOOLS_UL_TITLE')}
-            maxLength={10}
-            list="research-unlock-suggestions"
-            autoComplete="off"
-            style={{ ...inputStyle, width: 120 }}
-          />
-          <datalist id="research-unlock-suggestions">
-            {UNLOCK_SUGGESTIONS.map(sym => <option key={sym} value={sym} />)}
-          </datalist>
-          <button type="button" className="tg-action-btn" style={{ minHeight: 44 }} onClick={runTokenUnlock} disabled={ulRunning || !ulSymbol.trim()}>
-            {ulRunning ? t('BACKTEST_UL_RUNNING') : t('RESEARCH_TOOLS_UL_BUTTON')}
-          </button>
-          {ulResult && <button type="button" className="tg-action-btn tg-btn-secondary" style={{ minHeight: 44 }} onClick={() => { setUlResult(null); setUlError(null); }}>{t('RESEARCH_TOOLS_CLEAR')}</button>}
-        </div>
-        {ulError && <Failure text={ulError} onRetry={runTokenUnlock} />}
-        {ulResult && (<><Sections text={ulResult} sections={UNLOCK_SECTIONS} /><AiDisclaimer /></>)}
       </div>
     </section>
   );

@@ -1905,7 +1905,7 @@
   "RESEARCH_HINT_BODY": "Big-picture context: cycle, BTC crowding, volatility, on-chain, macro, dry powder.",
   "RESEARCH_HYPOTHESIS_TRACKER_TITLE": "Hypothesis Tracker",
   "RESEARCH_TOOLS_TITLE": "AI tools",
-  "RESEARCH_TOOLS_SUBTITLE": "Four tools that use AI: research a strategy, read a chart with smart money concepts, check a token unlock, or turn a strategy into a TradingView alert. They describe; the decisions are yours.",
+  "RESEARCH_TOOLS_SUBTITLE": "Three tools that use AI: research a strategy, read a chart with smart money concepts, or turn a strategy into a TradingView alert. They describe; the decisions are yours.",
   "RESEARCH_TOOLS_SR_TITLE": "Strategy research",
   "RESEARCH_TOOLS_SR_SUB": "Describe a trading strategy in plain English. AI describes its edge, risks, best conditions and crypto-specific parameters.",
   "RESEARCH_TOOLS_SR_EXAMPLES": "For example: \"EMA 9/20 crossover with RSI confirmation on 1h BTC\", \"Buy the open interest spike with funding rate reversal\", \"Mean reversion after 3 consecutive red 4h candles\".",
