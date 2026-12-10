@@ -50,7 +50,7 @@ export async function POST(req: NextRequest) {
 
   /* The limit is per chat, after the secret check: every update arrives from the same Telegram servers, so a limit per caller address was one shared bucket for all users. Kept even with a verified secret so
      one chat cannot flood the bot with /start traffic; an update with no chat falls into one shared bucket. */
-  const limitKey = update.message?.chat?.id ?? update.callback_query?.message?.chat?.id ?? 'none';
+  const limitKey = update.message?.chat?.id ?? update.callback_query?.message?.chat?.id ?? update.my_chat_member?.chat?.id ?? 'none';
   /* Over the limit the update is dropped with a 200, never an error: Telegram redelivers on any non-2xx, so a 429 would bring the same flood back later. */
   if (!rateLimit(`telegram-webhook:${limitKey}`, 30, 60_000)) {
     return NextResponse.json({ ok: true });
@@ -63,6 +63,7 @@ export async function POST(req: NextRequest) {
     /* "Mute 1 h" / "Mute 4 h" on an alert (lib/alertTypeMute.ts) go to their own handler and never reach the link flow below. */
     if (update.callback_query && isTypeMuteCallback(update.callback_query.data)) await handleTypeMute(token, update.callback_query);
     else if (update.callback_query) await handleConfirm(token, update.callback_query);
+    else if (update.my_chat_member?.chat) await handleMyChatMember(token, update.my_chat_member);
     else if (update.message?.chat) await handleMessage(token, update.message);
   } catch (e) {
     console.error('[telegram/webhook] handler failed', e instanceof Error ? e.message : 'unknown');
@@ -76,6 +77,8 @@ type TgFrom = { language_code?: string };
 type TgUpdate = {
   message?: { chat: TgChat; text?: string; from?: TgFrom };
   callback_query?: { id: string; data?: string; from?: TgFrom; message?: { chat: TgChat; message_id: number } };
+  /** The bot's own status in a chat changed. In a private chat Telegram sends this only when the person blocks ("kicked") or unblocks ("member") the bot. */
+  my_chat_member?: { chat: TgChat; from?: TgFrom; old_chat_member?: { status?: string }; new_chat_member?: { status?: string } };
 };
 
 const tgCall = (token: string, method: string, body: Record<string, unknown>) =>
@@ -184,12 +187,42 @@ async function handleMessage(token: string, message: NonNullable<TgUpdate['messa
   try { email = (await admin.auth.admin.getUserById(row.user_id)).data.user?.email ?? null; } catch { /* name it generically */ }
   // The chat is not linked yet: the question is in the language of the account the code belongs to.
   if (lang === 'en') { lang = await userLocale(row.user_id); if (lang !== 'en') L = await speaker(lang); }
+  /* A chat that another account holds is said so BEFORE the tap: confirming moves the chat here and that account stops receiving alerts (it is not told, so the person confirming has to know). */
+  let heldByAnother = false;
+  try {
+    const { data: held } = await admin.from(T.user_settings).select('user_id').eq('telegram_chat_id', String(chat.id)).neq('user_id', row.user_id).limit(1);
+    heldByAnother = !!held?.length;
+  } catch { /* no warning rather than no question */ }
   await say(
     `Connect this chat to <b>${esc(maskEmail(email))}</b>?\n\n` +
+    (heldByAnother ? `This chat is linked to another LiquidityHQ account. If you confirm, that account stops receiving alerts here.\n\n` : '') +
     `Only confirm if that is your LiquidityHQ account. If someone else sent you this link, ignore it. ` +
     `You can send /stop at any time to disconnect.`,
     { reply_markup: { inline_keyboard: [[{ text: tgText('TG_WH_CONFIRM', L.labels), callback_data: `link:${code}` }]] } },
   );
+}
+
+/** The bot was blocked, kicked or unblocked in a chat. A private chat that blocks the bot is unlinked AT ONCE (the alert job used to find out at the next failed send, days later, and the app said Connected
+ *  meanwhile); the person who unblocks it is told the chat is not connected and how to connect it again. Only private chats: a group is never linked. Anything else changes nothing. */
+async function handleMyChatMember(token: string, m: NonNullable<TgUpdate['my_chat_member']>) {
+  const chat = m.chat;
+  if (chat.type && chat.type !== 'private') return;
+  const status = m.new_chat_member?.status;
+  const was = m.old_chat_member?.status;
+  const admin = getSupabaseAdmin();
+  if (status === 'kicked' || status === 'left') {
+    await admin.from(T.user_settings)
+      .update({ telegram_chat_id: null, updated_at: new Date().toISOString() })
+      .eq('telegram_chat_id', String(chat.id));
+    return;
+  }
+  if (status === 'member' && (was === 'kicked' || was === 'left')) {
+    /* Still linked (the unlink above failed, or they linked again at once): nothing to say. */
+    const { data: linked } = await admin.from(T.user_settings).select('user_id').eq('telegram_chat_id', String(chat.id)).limit(1);
+    if (linked?.length) return;
+    const L = await speaker(await chatLocale(chat.id, m.from?.language_code));
+    await tgCall(token, 'sendMessage', { chat_id: chat.id, parse_mode: 'HTML', text: L.tr('Welcome back. This chat is not connected, so no alerts will arrive. Open Alerts in the app and press Connect Telegram to connect it again.'), ...alertsButton() });
+  }
 }
 
 /** The reply to /status, /pause or /resume for the account linked to `chatId`. The bot is English-only for now (lib/telegramBotText.ts). */

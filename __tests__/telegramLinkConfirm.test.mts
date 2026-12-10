@@ -20,7 +20,8 @@ const U1 = '11111111-1111-4111-8111-111111111111', U2 = '22222222-2222-4222-8222
 
 type Code = { code: string; user_id: string; used_at: string | null; expires_at: string };
 type Setting = { user_id: string; telegram_chat_id: string | null; language?: string | null };
-const subs = new Map<string, Record<string, unknown>>(); let failSubs = false, failSettings = false;   /* #3239: the plan read behind the Connected reply */
+const subs = new Map<string, Record<string, unknown>>(); let failSubs = false, failSettings = false;
+let webhookInfo: Record<string, unknown> | null = null;   /* #3239: the plan read behind the Connected reply */
 const db = { codes: new Map<string, Code>(), settings: new Map<string, Setting>(), emails: new Map<string, string>(), tg: [] as { method: string; body: Record<string, unknown> }[], failUpsert: false, tgThrows: false, dbThrows: false, tgCalls: [] as string[], stray: [] as string[] };
 const reset = () => { db.codes.clear(); db.settings.clear(); db.emails.clear(); db.tg = []; db.failUpsert = false; db.tgThrows = false; db.dbThrows = false; db.stray = []; db.emails.set(U1, 'michael@example.test'); db.emails.set(U2, 'sam@example.test'); };
 const code = (c: string, over: Partial<Code> = {}) => db.codes.set(c, { code: c, user_id: U1, used_at: null, expires_at: new Date(Date.now() + 3_600_000).toISOString(), ...over });
@@ -33,6 +34,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   if (url.host === 'api.telegram.org') {
     const method = url.pathname.split('/').pop()!; const body = req.method === 'POST' ? JSON.parse(await req.text() || '{}') : {};
     db.tg.push({ method, body }); if (db.tgThrows) throw new Error('telegram down');
+    if (method === 'getWebhookInfo' && webhookInfo) return json(200, { ok: true, result: webhookInfo });   /* #3240: what Telegram reports about the registered webhook */
     return json(200, { ok: true, result: true });
   }
   if (url.origin !== SUPABASE) { db.stray.push(url.host); throw new Error(`stray request ${req.method} ${req.url}`); }
@@ -149,6 +151,8 @@ test('W1. setup-webhook refuses to register without the secret (never calls setW
   const fn = SETUP ?? SETUP_POST; assert.ok(fn, 'CONTROL: the route exports neither GET nor POST');
   const req = () => new NextRequest('http://localhost/api/telegram/setup-webhook', { method: SETUP ? 'GET' : 'POST', headers: { 'x-cron-secret': process.env.CRON_SECRET ?? '', authorization: `Bearer ${process.env.CRON_SECRET ?? ''}` } });
   process.env.CRON_SECRET = 'qa-cron'; const saved = process.env.TELEGRAM_WEBHOOK_SECRET; delete process.env.TELEGRAM_WEBHOOK_SECRET;
+  /* RE-ANCHORED for #3240: setup-webhook acts only on the production host (or a host with TELEGRAM_BOT_OWN=1), so this pin runs as the production host. */
+  const savedUrl = process.env.NEXT_PUBLIC_APP_URL; process.env.NEXT_PUBLIC_APP_URL = 'https://liquidity-hq.com';
   try {
     const r = await fn!(new NextRequest('http://localhost/api/telegram/setup-webhook', { method: SETUP ? 'GET' : 'POST', headers: { 'x-cron-secret': 'qa-cron' } }));
     assert.equal(db.tg.some((t) => t.method === 'setWebhook'), false, 'setWebhook was called without a secret_token'); assert.ok(r.status === 500 || r.status === 401 || r.status === 403, `status ${r.status}`);
@@ -156,7 +160,7 @@ test('W1. setup-webhook refuses to register without the secret (never calls setW
     const ok = await fn!(new NextRequest('http://localhost/api/telegram/setup-webhook', { method: SETUP ? 'GET' : 'POST', headers: { 'x-cron-secret': 'qa-cron' } }));
     void req; void ok;
     const set = db.tg.find((t) => t.method === 'setWebhook'); assert.ok(set, 'CONTROL: with the secret set the route never registered the webhook, so the secret_token below was not measured'); assert.equal(set!.body.secret_token, 'qa-webhook-secret', 'setWebhook does not carry the secret_token');
-  } finally { if (saved) process.env.TELEGRAM_WEBHOOK_SECRET = saved; else delete process.env.TELEGRAM_WEBHOOK_SECRET; }
+  } finally { if (saved) process.env.TELEGRAM_WEBHOOK_SECRET = saved; else delete process.env.TELEGRAM_WEBHOOK_SECRET; if (savedUrl === undefined) delete process.env.NEXT_PUBLIC_APP_URL; else process.env.NEXT_PUBLIC_APP_URL = savedUrl; }
 });
 
 /* ── #2484: ONE CHAT, ONE ACCOUNT. Confirming proves control of THIS chat, so any OTHER account holding it loses the link; the stand-in honours user_id=neq and select=user_id ─────────────────────────────────────── */
@@ -261,4 +265,45 @@ test('N6. /start with something that is not a link code is the plain welcome, ne
   for (const t of ['/start hello', '/start ref_12345', '/start', '/start ABC123']) { db.tg = []; await send(start(6555, t)); const [m] = sent(); assert.ok(m, `no reply to ${t}`); assert.ok(!/expired or was already used/.test(textOf(m)), `${t} was answered as an expired link`); assert.ok(!(m.reply_markup && buttonsOf(m).includes('link:')), `${t} offered a Confirm`); }
   db.tg = []; await send(start(6555, '/start NNNNNNNN22')); assert.ok(/expired or was already used/.test(textOf(sent()[0])), 'a code-shaped unknown code must be expired');
   db.tg = []; code(CODE); await send(start(6555, '/start@LiquidityHQBot ' + CODE.toLowerCase())); assert.ok(buttonsOf(sent()[0]).includes(`link:${CODE}`), 'the @Bot form did not read the code');
+});
+
+/* ═══ #3240: bot lifecycle and the setup guard ═══ */
+import { mayRegisterTelegramBot } from '../lib/telegramSetupGuard.ts';
+const setup = SETUP ?? SETUP_POST;
+const callSetup = (appUrl: string | undefined, own?: string) => { const keep = { u: process.env.NEXT_PUBLIC_APP_URL, o: process.env.TELEGRAM_BOT_OWN, c: process.env.CRON_SECRET, w: process.env.TELEGRAM_WEBHOOK_SECRET }; process.env.CRON_SECRET = 'qa-cron'; process.env.TELEGRAM_WEBHOOK_SECRET = 'qa-webhook-secret'; if (appUrl === undefined) delete process.env.NEXT_PUBLIC_APP_URL; else process.env.NEXT_PUBLIC_APP_URL = appUrl; if (own === undefined) delete process.env.TELEGRAM_BOT_OWN; else process.env.TELEGRAM_BOT_OWN = own;
+  const restore = () => { for (const [k, v] of [['NEXT_PUBLIC_APP_URL', keep.u], ['TELEGRAM_BOT_OWN', keep.o], ['CRON_SECRET', keep.c], ['TELEGRAM_WEBHOOK_SECRET', keep.w]] as const) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } };
+  db.tg = []; return setup!(new NextRequest('http://localhost/api/telegram/setup-webhook', { method: SETUP ? 'GET' : 'POST', headers: { 'x-cron-secret': 'qa-cron', authorization: 'Bearer qa-cron' } })).finally(restore); };
+test('S1. mayRegisterTelegramBot: the two production hosts, or any host that says it owns its bot (own === "1"); everything else, a malformed address and own "0" or empty are no', () => {
+  for (const b of ['https://liquidity-hq.com', 'https://www.liquidity-hq.com', 'https://LIQUIDITY-HQ.com/path?x=1']) assert.equal(mayRegisterTelegramBot(b, undefined), true, b);
+  for (const b of ['https://liquidity-hq-qa.onrender.com', 'https://liquidity-hq-staging.onrender.com', 'http://localhost:3000', 'https://evil-liquidity-hq.com', 'https://liquidity-hq.com.evil.test', 'not a url', '']) { assert.equal(mayRegisterTelegramBot(b, undefined), false, b); assert.equal(mayRegisterTelegramBot(b, '0'), false, b + ' with 0'); assert.equal(mayRegisterTelegramBot(b, ''), false, b + ' with empty'); assert.equal(mayRegisterTelegramBot(b, 'true'), false, b + ' with true'); assert.equal(mayRegisterTelegramBot(b, '1'), true, b + ' with 1'); }
+});
+test('S2. setup-webhook with a VALID cron secret on a qa, staging, localhost, unset or malformed address answers 403 and makes no call to Telegram at all (not even the read); on the production host, or with TELEGRAM_BOT_OWN=1, it runs', async () => {
+  for (const base of ['https://liquidity-hq-qa.onrender.com', 'https://liquidity-hq-staging.onrender.com', 'http://localhost:3000', undefined, 'garbage']) { const r = await callSetup(base); assert.equal(r.status, 403, `${base}: ${r.status}`); assert.deepEqual(db.tg, [], `${base}: Telegram was called: ${db.tg.map((t) => t.method).join(',')}`); }
+  const prod = await callSetup('https://liquidity-hq.com'); assert.equal(prod.status, 200); assert.ok(db.tg.some((t) => t.method === 'setWebhook'), 'the production host did not register the webhook');
+  const own = await callSetup('https://liquidity-hq-qa.onrender.com', '1'); assert.equal(own.status, 200); assert.ok(db.tg.some((t) => t.method === 'setWebhook'), 'a host with its own bot did not register');
+  const wrong = await callSetup('https://liquidity-hq-qa.onrender.com', '0'); assert.equal(wrong.status, 403);
+});
+test('S3. setWebhook carries allowed_updates (message, callback_query, my_chat_member) and the secret; the command menu is set for English without a language_code and not repeated for a language with no rows', async () => {
+  await callSetup('https://liquidity-hq.com'); const set = db.tg.find((t) => t.method === 'setWebhook')!; assert.deepEqual(set.body.allowed_updates, ['message', 'callback_query', 'my_chat_member']); assert.equal(set.body.secret_token, 'qa-webhook-secret');
+  const menus = db.tg.filter((t) => t.method === 'setMyCommands'); assert.equal(menus.length, 1, 'with no translated rows only the English menu is set: ' + JSON.stringify(menus.map((m) => m.body.language_code)));
+  assert.equal('language_code' in menus[0].body, false, 'the English menu is the default list, with no language_code'); assert.deepEqual((menus[0].body.commands as { command: string }[]).map((c) => c.command), ['status', 'pause', 'resume', 'stop', 'help']);
+});
+test('S4. a webhook already registered at the right address is re-registered when Telegram reports a list of updates that lacks my_chat_member; with the full list (or none reported) it is left alone', async () => {
+  const url = 'https://liquidity-hq.com/api/telegram/webhook';
+  webhookInfo = { url, allowed_updates: ['message', 'callback_query'] }; await callSetup('https://liquidity-hq.com'); assert.ok(db.tg.some((t) => t.method === 'setWebhook'), 'a narrow list was not corrected');
+  webhookInfo = { url, allowed_updates: ['message', 'callback_query', 'my_chat_member'] }; await callSetup('https://liquidity-hq.com'); assert.ok(!db.tg.some((t) => t.method === 'setWebhook'), 'a correct registration was redone'); assert.ok(db.tg.some((t) => t.method === 'setMyCommands'), 'the menu is still set when nothing is re-registered');
+  webhookInfo = { url }; await callSetup('https://liquidity-hq.com'); assert.ok(!db.tg.some((t) => t.method === 'setWebhook'), 'an unset list means all default updates, which include my_chat_member'); webhookInfo = null;
+});
+const member = (chat: number, type: string, was: string, now: string) => ({ my_chat_member: { chat: { id: chat, type }, from: { language_code: 'en' }, old_chat_member: { status: was }, new_chat_member: { status: now } } });
+test('S5. blocking the bot (kicked) or leaving unlinks a PRIVATE chat at once and only that chat; a group, supergroup or channel changes nothing', async () => {
+  for (const [now, type, linked] of [['kicked', 'private', false], ['left', 'private', false], ['kicked', 'group', true], ['kicked', 'supergroup', true], ['left', 'channel', true]] as const) {
+    reset(); db.settings.set(U1, { user_id: U1, telegram_chat_id: '6701' }); db.settings.set(U2, { user_id: U2, telegram_chat_id: '6702' });
+    const r = await send(member(6701, type, 'member', now)); assert.equal(r.status, 200); assert.equal(db.settings.get(U1)?.telegram_chat_id, linked ? '6701' : null, `${now} ${type}`); assert.equal(db.settings.get(U2)?.telegram_chat_id, '6702', 'another chat was unlinked'); assert.equal(sent().length, 0, 'a block was answered');
+  }
+});
+test('S6. unblocking (member after kicked or left) on an UNLINKED chat sends one welcome-back; on a still-linked chat nothing; a member change that is not an unblock, or in a group, sends nothing', async () => {
+  reset(); await send(member(6710, 'private', 'kicked', 'member')); assert.equal(sent().length, 1, 'no welcome-back'); assert.ok(/Welcome back/.test(textOf(sent()[0])) && /not connected/.test(textOf(sent()[0])), textOf(sent()[0]));
+  reset(); await send(member(6711, 'private', 'left', 'member')); assert.equal(sent().length, 1);
+  reset(); db.settings.set(U1, { user_id: U1, telegram_chat_id: '6712' }); await send(member(6712, 'private', 'kicked', 'member')); assert.equal(sent().length, 0, 'a still-linked chat was told it is not connected'); assert.equal(db.settings.get(U1)?.telegram_chat_id, '6712');
+  reset(); await send(member(6713, 'private', 'member', 'member')); await send(member(6713, 'private', 'administrator', 'member')); await send(member(6714, 'group', 'kicked', 'member')); assert.equal(sent().length, 0, 'something that is not an unblock in a private chat was answered');
 });
