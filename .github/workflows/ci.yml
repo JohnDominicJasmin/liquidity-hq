@@ -483,8 +483,8 @@ jobs:
     # this skip only when the SAME RUN proved the condition, so a skip for any
     # other reason is still a failure.
     if: ${{ needs.changes.outputs.docs_only != 'true' || github.base_ref == 'main' }}
-    # Had no cap at all, so a hung npm ci billed toward GitHub's 6-hour default.
-    timeout-minutes: 10
+    # Had no cap at all, so a hung npm ci billed toward GitHub's 6-hour default. 10 -> 15 on 2026-12-11: the unit-test step alone takes about 7.5 min (the build then hit the cap, twice on #3261). The 7.5 min is tracked.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
