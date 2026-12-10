@@ -36,6 +36,8 @@
   "SETTINGS_FIELD_RISK_PER_TRADE": "Risk Per Trade",
   "SETTINGS_FIELD_RISK_PER_TRADE2": "Risk per trade",
   "SETTINGS_AT_RISK_PREFIX": "At risk per trade:",
+  "SETTINGS_EXAMPLE": "e.g. {value}",
+  "SETTINGS_THRESHOLDS_DEFAULT_NOTE": "A field left empty uses the standard value shown in it as an example.",
   "SETTINGS_FIELD_DEFAULT_COIN": "Default Coin",
   "SETTINGS_FIELD_DEFAULT_COIN2": "Default coin",
   "SETTINGS_FIELD_DEFAULT_TF": "Default Timeframe",

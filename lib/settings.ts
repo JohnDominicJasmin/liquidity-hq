@@ -166,6 +166,9 @@ export interface SettingsContextValue {
   // The save toast's "Try again" (owner, 2026-10-01, #1498): re-sends the
   // last save that failed on every attempt. A no-op when nothing failed.
   retrySave:  () => void;
+  /* THE FIELDS THAT HAVE BEEN SET (path 11 hunt, S1): a field is chosen once a write of it has been stored (its per-field timestamp exists) or the person has edited it on this device. Everything else holds a
+     default (DEFAULT_SETTINGS) that the page must not show as the person's own number. */
+  chosen:     ReadonlySet<string>;
 }
 
 export const SettingsContext = createContext<SettingsContextValue>({
@@ -177,6 +180,7 @@ export const SettingsContext = createContext<SettingsContextValue>({
   saveNow:    async () => false,
   refresh:    async () => {},
   retrySave:  () => {},
+  chosen:     new Set<string>(),
 });
 
 export function useSettings(): SettingsContextValue {

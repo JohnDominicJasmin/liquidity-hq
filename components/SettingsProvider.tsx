@@ -30,6 +30,9 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
   const { user, loading: authLoading } = useAuth();
   const [settings,   setSettings]   = useState<UserSettings>(DEFAULT_SETTINGS);
   const [loading,    setLoading]    = useState(true);
+  /* Which fields are CHOSEN (lib/settings.ts `chosen`): the keys the server holds a write timestamp for, plus the ones edited on this device. */
+  const [chosen, setChosen] = useState<ReadonlySet<string>>(() => new Set<string>());
+  const noteChosen = useCallback((keys: string[]) => { if (keys.length) setChosen(prev => (keys.every(k => prev.has(k)) ? prev : new Set([...prev, ...keys]))); }, []);
   // #1246/#1347: see lib/settings.ts's own comment on why this is separate
   // from `loading` and why it's a tri-state, not a boolean. 'loading' until
   // the authoritative source (DB row for a signed-in user, or a confirmed
@@ -174,6 +177,7 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
       const freshRow = result.settings;
       if (freshRow?.field_updated_at && typeof freshRow.field_updated_at === 'object') {
         fieldUpdatedAtRef.current = freshRow.field_updated_at as Record<string, string>;
+        noteChosen(Object.keys(fieldUpdatedAtRef.current));
       }
 
       const unconfirmed = loadUnconfirmed(user.id);
@@ -390,6 +394,7 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
           // makes already carries real per-field timestamps.
           if (row.field_updated_at && typeof row.field_updated_at === 'object') {
             fieldUpdatedAtRef.current = row.field_updated_at as Record<string, string>;
+            noteChosen(Object.keys(fieldUpdatedAtRef.current));
           }
           applyDbSettings(user.id, s);
 
@@ -474,6 +479,7 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
       const s = rowToSettings(row);
       if (row.field_updated_at && typeof row.field_updated_at === 'object') {
         fieldUpdatedAtRef.current = row.field_updated_at as Record<string, string>;
+        noteChosen(Object.keys(fieldUpdatedAtRef.current));
       }
       applyDbSettings(user.id, s);
     }
@@ -483,6 +489,8 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const update = useCallback((partial: Partial<UserSettings>) => {
+    // 0. Whatever is edited here is now chosen
+    noteChosen(Object.keys(partial));
     // 1. Update local state immediately
     setSettings(prev => {
       const next = { ...prev, ...partial };
@@ -543,8 +551,8 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
   // setting actually changed. update/refresh/flushToDb are already useCallback'd,
   // so the identity is stable until the values genuinely move.
   const value = useMemo(
-    () => ({ settings, loading, settingsLoadStatus, saveStatus, update, saveNow, refresh, retrySave }),
-    [settings, loading, settingsLoadStatus, saveStatus, update, saveNow, refresh, retrySave],
+    () => ({ settings, loading, settingsLoadStatus, saveStatus, update, saveNow, refresh, retrySave, chosen }),
+    [settings, loading, settingsLoadStatus, saveStatus, update, saveNow, refresh, retrySave, chosen],
   );
 
   return (

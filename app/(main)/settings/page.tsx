@@ -3,7 +3,7 @@ import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/components/AuthProvider';
 import { isGatedTf, FREE_FALLBACK_TF } from '@/lib/limits';
-import { useSettings } from '@/lib/settings';
+import { useSettings, DEFAULT_SETTINGS } from '@/lib/settings';
 import { THRESHOLD_RANGES, clampThreshold, type ThresholdField } from '@/lib/alertThresholdRanges';
 import CoinMultiSelect from '@/components/CoinMultiSelect';
 import ThemeChips from '@/components/ThemeChips';
@@ -204,7 +204,7 @@ export default function SettingsPage() {
   const planResolving = authLoading || (!!user && entitlementsLoading);
   /* the status as this page reads it: 'loading' while the plan resolves, so the saved-timeframe expression below (pinned by arenaSoundPrefs F2) shows no chip selected until the plan is known */
   const entitlementStatus: typeof authEntitlement | 'loading' = planResolving ? 'loading' : authEntitlement;
-  const { settings, update } = useSettings();
+  const { settings, update, chosen } = useSettings();
   // Held WITH the account it was read for (QA, #1499): when the signed-in user changes, the
   // previous account's answer used to stay on screen until the new read landed. Anyone
   // else's answer now reads as 'loading'.
@@ -735,8 +735,8 @@ export default function SettingsPage() {
                 aria-label={t('SETTINGS_FIELD_ACCOUNT_SIZE2')}
                 type="number"
                 min="0"
-                placeholder="1000"
-                value={settings.account_size || ''}
+                placeholder={t('SETTINGS_EXAMPLE', { value: DEFAULT_SETTINGS.account_size })}
+                value={chosen.has('account_size') ? settings.account_size || '' : ''}
                 onChange={e => update({ account_size: num(e.target.value) })}
               />
             </div>
@@ -754,8 +754,8 @@ export default function SettingsPage() {
                 min="0.1"
                 max="10"
                 step="any"
-                placeholder="1.5"
-                value={riskDraft ?? (settings.risk_pct || '')}
+                placeholder={t('SETTINGS_EXAMPLE', { value: DEFAULT_SETTINGS.risk_pct })}
+                value={riskDraft ?? (chosen.has('risk_pct') ? settings.risk_pct || '' : '')}
                 onChange={e => { setRiskDraft(e.target.value); update({ risk_pct: num(e.target.value) }); }}
                 onBlur={() => setRiskDraft(null)}
               />
@@ -769,8 +769,8 @@ export default function SettingsPage() {
           {RISK_PRESETS.map(p => (
             <button
               key={p}
-              className={`st-preset${String(settings.risk_pct) === p || settings.risk_pct === parseFloat(p) ? ' on' : ''}`}
-              aria-pressed={String(settings.risk_pct) === p || settings.risk_pct === parseFloat(p)}
+              className={`st-preset${chosen.has('risk_pct') && (String(settings.risk_pct) === p || settings.risk_pct === parseFloat(p)) ? ' on' : ''}`}
+              aria-pressed={chosen.has('risk_pct') && (String(settings.risk_pct) === p || settings.risk_pct === parseFloat(p))}
               onClick={() => { setRiskDraft(null); update({ risk_pct: parseFloat(p) }); }}
             >
               {p}%
@@ -778,7 +778,8 @@ export default function SettingsPage() {
           ))}
         </div>
 
-        {settings.account_size > 0 && settings.risk_pct > 0 && (
+        {/* THE RISK LINE COMES FROM CHOSEN VALUES ONLY (path 11 hunt, S1): never from the defaults. */}
+        {chosen.has('account_size') && chosen.has('risk_pct') && settings.account_size > 0 && settings.risk_pct > 0 && (
           <div className="st-at-risk">
             {t('SETTINGS_AT_RISK_PREFIX')}{' '}
             <strong style={{ color: 'var(--red)' }}>
@@ -899,6 +900,9 @@ export default function SettingsPage() {
 
         <div style={{ height: 1, background: 'var(--bdr)', margin: '4px 0 16px' }} />
 
+        {(['fr_threshold', 'fng_fear', 'fng_greed', 'rsi_ob', 'rsi_os', 'squeeze_threshold'] as const).some(k => !chosen.has(k)) && (
+          <div className="st-desc" data-testid="thresholds-default-note">{t('SETTINGS_THRESHOLDS_DEFAULT_NOTE')}</div>
+        )}
         <div className="st-row">
           <div className="st-field st-field-half">
             <label className="st-field-label">{t('SETTINGS_FIELD_FUNDING_TRIGGER2')}</label>
@@ -910,7 +914,8 @@ export default function SettingsPage() {
                 min={THRESHOLD_RANGES.fr_threshold.min}
                 max={THRESHOLD_RANGES.fr_threshold.max}
                 step="0.01"
-                value={settings.fr_threshold}
+                placeholder={t('SETTINGS_EXAMPLE', { value: DEFAULT_SETTINGS.fr_threshold })}
+                value={chosen.has('fr_threshold') ? settings.fr_threshold : ''}
                 onChange={e => update({ fr_threshold: num(e.target.value) })}
                 onBlur={clampOnBlur('fr_threshold')}
               />
@@ -929,7 +934,8 @@ export default function SettingsPage() {
                 type="number"
                 min={THRESHOLD_RANGES.fng_fear.min}
                 max={THRESHOLD_RANGES.fng_fear.max}
-                value={settings.fng_fear}
+                placeholder={t('SETTINGS_EXAMPLE', { value: DEFAULT_SETTINGS.fng_fear })}
+                value={chosen.has('fng_fear') ? settings.fng_fear : ''}
                 onChange={e => update({ fng_fear: num(e.target.value) })}
                 onBlur={clampOnBlur('fng_fear')}
               />
@@ -944,7 +950,8 @@ export default function SettingsPage() {
                 type="number"
                 min={THRESHOLD_RANGES.fng_greed.min}
                 max={THRESHOLD_RANGES.fng_greed.max}
-                value={settings.fng_greed}
+                placeholder={t('SETTINGS_EXAMPLE', { value: DEFAULT_SETTINGS.fng_greed })}
+                value={chosen.has('fng_greed') ? settings.fng_greed : ''}
                 onChange={e => update({ fng_greed: num(e.target.value) })}
                 onBlur={clampOnBlur('fng_greed')}
               />
@@ -962,7 +969,8 @@ export default function SettingsPage() {
                 type="number"
                 min={THRESHOLD_RANGES.rsi_ob.min}
                 max={THRESHOLD_RANGES.rsi_ob.max}
-                value={settings.rsi_ob}
+                placeholder={t('SETTINGS_EXAMPLE', { value: DEFAULT_SETTINGS.rsi_ob })}
+                value={chosen.has('rsi_ob') ? settings.rsi_ob : ''}
                 onChange={e => update({ rsi_ob: num(e.target.value) })}
                 onBlur={clampOnBlur('rsi_ob')}
               />
@@ -977,7 +985,8 @@ export default function SettingsPage() {
                 type="number"
                 min={THRESHOLD_RANGES.rsi_os.min}
                 max={THRESHOLD_RANGES.rsi_os.max}
-                value={settings.rsi_os}
+                placeholder={t('SETTINGS_EXAMPLE', { value: DEFAULT_SETTINGS.rsi_os })}
+                value={chosen.has('rsi_os') ? settings.rsi_os : ''}
                 onChange={e => update({ rsi_os: num(e.target.value) })}
                 onBlur={clampOnBlur('rsi_os')}
               />
@@ -995,7 +1004,8 @@ export default function SettingsPage() {
                 type="number"
                 min={THRESHOLD_RANGES.squeeze_threshold.min}
                 max={THRESHOLD_RANGES.squeeze_threshold.max}
-                value={settings.squeeze_threshold}
+                placeholder={t('SETTINGS_EXAMPLE', { value: DEFAULT_SETTINGS.squeeze_threshold })}
+                value={chosen.has('squeeze_threshold') ? settings.squeeze_threshold : ''}
                 onChange={e => update({ squeeze_threshold: num(e.target.value) })}
                 onBlur={clampOnBlur('squeeze_threshold')}
               />

@@ -16,7 +16,7 @@ function fmtUSD(v: number) {
 export default function PositionSizer({ coin }: { coin: CoinId | '' }) {
   const router = useRouter();
   const { store } = useMarket();
-  const { settings, loading: settingsLoading, update: updateSettings } = useSettings();
+  const { settings, loading: settingsLoading, update: updateSettings, chosen } = useSettings();
   const { t } = useLabels();
   const searchParams = useSearchParams();
   const [account, setAccount] = useState(() => searchParams.get('acc') ?? '');
@@ -64,8 +64,9 @@ export default function PositionSizer({ coin }: { coin: CoinId | '' }) {
     if (settingsLoading || seededRef.current) return;
     seededRef.current = true;
     const urlParams = new URLSearchParams(window.location.search);
-    if (!urlParams.has('acc')  && settings.account_size) setAccount(String(settings.account_size));
-    if (!urlParams.has('risk') && settings.risk_pct)      setRiskPct(String(settings.risk_pct));
+    /* ONLY A CHOSEN FIGURE SEEDS THE CALCULATOR (path 11 hunt, S1): a default is not the person's account. */
+    if (!urlParams.has('acc')  && chosen.has('account_size') && settings.account_size) setAccount(String(settings.account_size));
+    if (!urlParams.has('risk') && chosen.has('risk_pct') && settings.risk_pct)      setRiskPct(String(settings.risk_pct));
   }, [settingsLoading, settings.account_size, settings.risk_pct]);
 
   /* Sync every input to the URL so the setup - entry, stop, TP, account,
