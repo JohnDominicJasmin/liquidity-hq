@@ -1050,7 +1050,7 @@
   "MARKET_READ_TXT_COND_GOOD": "Strong conditions",
   "MARKET_READ_TXT_COND_MID": "Mixed conditions",
   "MARKET_READ_TXT_COND_WEAK": "Weak conditions",
-  "MARKET_READ_TXT_SUB2_GOOD": "Time of week, Fear & Greed and funding all score high right now.",
+  "MARKET_READ_TXT_SUB2_GOOD": "Time of week, Fear & Greed and funding all score high.",
   "MARKET_READ_TXT_SUB2_MID": "Some of these readings score high and some do not.",
   "MARKET_READ_TXT_SUB2_MIXED": "Fear & Greed and funding lean opposite ways right now.",
   "MARKET_READ_TXT_SUB2_WEAK": "Most of these readings score low right now.",

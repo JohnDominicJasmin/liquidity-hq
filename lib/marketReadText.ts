@@ -26,7 +26,7 @@ const KEYS: Record<string, LabelKey> = {
   'Strong conditions': 'MARKET_READ_TXT_COND_GOOD',
   'Mixed conditions': 'MARKET_READ_TXT_COND_MID',
   'Weak conditions': 'MARKET_READ_TXT_COND_WEAK',
-  'Time of week, Fear & Greed and funding all score high right now.': 'MARKET_READ_TXT_SUB2_GOOD',
+  'Time of week, Fear & Greed and funding all score high.': 'MARKET_READ_TXT_SUB2_GOOD',
   'Some of these readings score high and some do not.': 'MARKET_READ_TXT_SUB2_MID',
   'Fear & Greed and funding lean opposite ways right now.': 'MARKET_READ_TXT_SUB2_MIXED',
   'Most of these readings score low right now.': 'MARKET_READ_TXT_SUB2_WEAK',

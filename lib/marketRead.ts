@@ -67,7 +67,8 @@ export function computeSmartMoney(store: MarketStore) {
   const total = s.reduce((a, b) => a + b, 0);
   const max = s.length * 2 || 12;
   /* NO INPUT LOADED IS NOT NEUTRAL (F14, PM 2026-12-10): with none of the six readings in, the total is 0 and the label used to be "Neutral", which is what a real even market reads. */
-  if (s.length === 0) return { total, max, label: 'Not available', available: false, read: 0, of: 6 };
+  /* ONE READING IS NOT ENOUGH FOR A WORD (QA, #3256): a single mild reading is a share of -50% of a possible 2, which would read "Bearish" under "1 of 6 read". Fewer than two readings say Not available, and the tile still says how many were read. */
+  if (s.length < 2) return { total, max, label: 'Not available', available: false, read: s.length, of: 6 };
   /* THE LABEL SCALES TO THE READINGS THAT ARRIVED (path 13 hunt): the cut-offs were +-2 and +-5 whatever the count, so with two readings "Bullish" could never show and with six it could. The same shares of the possible total now apply (5 of 12 and 2 of 12),
      and the tile says how many of the six were read. */
   const share = total / max;
@@ -188,7 +189,7 @@ export function computeMarketRead(store: MarketStore, manualFund: FundingSide | 
   const sub = band == null
     ? `Waiting for ${waiting.map(m => (m === 'fng' ? 'Fear & Greed' : 'funding')).join(' and ')} data before giving a read.`
     : band === 'good'
-    ? 'Time of week, Fear & Greed and funding all score high right now.'
+    ? 'Time of week, Fear & Greed and funding all score high.'
     : mixed
     ? 'Fear & Greed and funding lean opposite ways right now.'
     : band === 'mid'
