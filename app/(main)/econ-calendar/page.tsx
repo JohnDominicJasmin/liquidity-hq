@@ -253,7 +253,7 @@ export default function EconCalendarPage() {
 
       {loading && <LoadingState message={t('ECON_CALENDAR_LOADING')} />}
       {failed && sorted.length === 0 && (
-        <LoadFailedNotice message={t('ECON_CALENDAR_LOAD_ERROR')} onRetry={() => { setLoading(true); setRetryNow(n => n + 1); }} />
+        <LoadFailedNotice message={t('ECON_CALENDAR_LOAD_ERROR')} onRetry={() => { setFailed(false); setLoading(true); setRetryNow(n => n + 1); }} />
       )}
       {!loading && !failed && sorted.length === 0 && (
         <div style={{ color: 'var(--txt3)', fontSize: 'var(--fs-label)', padding: '40px 0', textAlign: 'center' }}>{t('ECON_CALENDAR_NO_EVENTS')}</div>
