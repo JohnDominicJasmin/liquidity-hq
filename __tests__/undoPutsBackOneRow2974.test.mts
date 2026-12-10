@@ -25,6 +25,7 @@ test('U3. Undo twice or after a reload does not double the row; an index past th
   assert.equal(ids(putBack(l, row('b'), 1, idOf)), 'a,b');
   assert.equal(ids(putBack(l, row('z'), 99, idOf)), 'a,b,z');
   assert.equal(ids(putBack(l, row('z'), -5, idOf)), 'z,a,b');
+  assert.equal(ids(putBack([row('a'), row('b'), row('c')], row('z'), -1, idOf)), 'z,a,b,c');   // a negative index is not counted from the end
   assert.equal(ids(l), 'a,b');
 });
 
