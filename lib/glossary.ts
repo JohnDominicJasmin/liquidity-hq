@@ -34,7 +34,7 @@ const ALL_GLOSSARY: GlossaryCategory[] = [
       {
         slug: 'ema-ribbon',
         term: 'EMA Ribbon',
-        definition: 'A set of exponential moving averages (fast, mid, slow) plotted together. When they fan out in order and price holds above or below all of them, that\'s a clean trend. When they tangle together, price is choppy and directionless. A "ribbon strategy" waits for price to pull back into the ribbon\'s value zone with the trend still intact before entering.',
+        definition: 'A set of exponential moving averages (fast, mid, slow) plotted together. When they fan out in order and price holds above or below all of them, traders often read that as a clean trend. When they tangle together, they often read it as choppy, directionless price. A "ribbon strategy" waits for price to pull back into the ribbon\'s value zone with the trend still intact before entering.',
       },
       {
         slug: 'choppiness-index',
@@ -55,22 +55,22 @@ const ALL_GLOSSARY: GlossaryCategory[] = [
       {
         slug: 'open-interest',
         term: 'Open Interest (OI)',
-        definition: 'The total number of futures/perpetual contracts currently open (not yet closed). Rising OI with rising price means new money is entering long - a real trend. Rising OI with falling price means new shorts are piling in. Falling OI means positions are closing, not opening - a weaker, more fragile move either direction.',
+        definition: 'The total number of futures/perpetual contracts currently open (not yet closed). Traders often read rising OI with rising price as new money entering long, a real trend. Rising OI with falling price is often read as new shorts piling in. Falling OI means positions are closing, not opening, which is often read as a weaker, more fragile move in either direction.',
       },
       {
         slug: 'cvd',
         term: 'CVD (Cumulative Volume Delta)',
-        definition: 'A running total of aggressive buy volume minus aggressive sell volume (market orders that took liquidity, not passive limit orders). When price rises but CVD is flat or falling, buyers are running out of steam even though price hasn\'t caught up yet - a bearish divergence worth watching.',
+        definition: 'A running total of aggressive buy volume minus aggressive sell volume (market orders that took liquidity, not passive limit orders). When price rises but CVD is flat or falling, traders often read it as buyers running out of steam before price shows it: a bearish divergence worth watching.',
       },
       {
         slug: 'long-short-ratio',
         term: 'Long/Short Ratio',
-        definition: 'The split between long and short positions currently open on an exchange, usually shown as a percentage. A heavy skew toward one side (e.g. 65%+ long) means the crowd is crowded into one trade - which is exactly the setup that gets liquidated when price moves the other way.',
+        definition: 'The split between long and short positions currently open on an exchange, usually shown as a percentage. A heavy skew toward one side (e.g. 65%+ long) is often read as the crowd being crowded into one trade, the kind of setup that can get liquidated when price moves the other way.',
       },
       {
         slug: 'funding-rate',
         term: 'Funding Rate',
-        definition: 'A periodic payment (typically every 8 hours) between long and short traders on a perpetual futures contract, designed to keep its price tethered to the spot price. Positive funding means longs pay shorts (the market is long-heavy); negative means shorts pay longs (short-heavy). Extreme funding in either direction signals an overcrowded, fragile position that\'s expensive to hold.',
+        definition: 'A periodic payment (typically every 8 hours) between long and short traders on a perpetual futures contract, designed to keep its price tethered to the spot price. Positive funding means longs pay shorts (the market is long-heavy); negative means shorts pay longs (short-heavy). Traders often read extreme funding in either direction as an overcrowded, fragile position that\'s expensive to hold.',
       },
       {
         slug: 'liquidation',
@@ -116,7 +116,7 @@ const ALL_GLOSSARY: GlossaryCategory[] = [
       {
         slug: 'btc-dominance',
         term: 'BTC Dominance',
-        definition: 'Bitcoin\'s share of the total crypto market capitalization. Rising dominance usually means capital is rotating out of altcoins and into Bitcoin (a "risk-off" tell within crypto); falling dominance often accompanies altcoin outperformance ("alt season").',
+        definition: 'Bitcoin\'s share of the total crypto market capitalization. Traders often read rising dominance as capital rotating out of altcoins and into Bitcoin (a "risk-off" tell within crypto), and falling dominance as going with altcoin outperformance ("alt season").',
       },
       {
         slug: 'dxy',
