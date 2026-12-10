@@ -17,7 +17,7 @@ export default function MarketRead() {
   const { store } = useMarket();
   const [manualFund, setManualFund] = useState<FundingSide | null>(null);
   const [showOverride, setShowOverride] = useState(false);
-  const [, setTick] = useState(0);
+  const [tick, setTick] = useState(0);
   /* The wait for an input restarts on every coin switch (#1185 D1): a switch after the first 15 s used to show the failure at once. */
   const graceOver = useGraceElapsed(15_000, store.selectedCoin);
   const now = useNow(60_000);
@@ -45,7 +45,7 @@ export default function MarketRead() {
     () => computeMarketRead(store, manualFund, { partial: graceOver }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [store.fng, store.selectedCoin, store.cbPremiumPct, store.btcExchangeNetFlow,
-     selectedCoinData, manualFund, graceOver],
+     selectedCoinData, manualFund, graceOver, tick],   // tick: the 60 s clock below, so the time-of-day factor moves even when the store is quiet
   );
 
   /* The last read that had everything it needs, kept with its time: if Fear & Greed never arrives, this stays on screen with its age instead of failure text. */
@@ -146,7 +146,7 @@ export default function MarketRead() {
           style={{ color: manualFund ? 'var(--amber)' : 'var(--txt3)' }}>
           {manualFund
             ? t('MARKET_READ_OVERRIDE_ACTIVE', { value: manualFund === 'pos' ? t('MARKET_READ_FUND_LONG_LC') : manualFund === 'neg' ? t('MARKET_READ_FUND_SHORT_LC') : t('MARKET_READ_FUND_NEUTRAL_LC') })
-            : t('MARKET_READ_OVERRIDE_DEFAULT')}
+            : t('MARKET_READ_OVERRIDE_DEFAULT2')}
           {/* aria-hidden (#939 second sweep): aria-expanded on the button
               already says open or closed. Missed by the first sweep because
               the literal carries a LEADING SPACE - ' ▼' - and the search
