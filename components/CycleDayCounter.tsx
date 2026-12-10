@@ -35,8 +35,9 @@ export default function CycleDayCounter() {
   const pastPeak     = day > PEAK_WINDOW.end;
   const prePeak      = day < PEAK_WINDOW.start;
 
-  const dotColor = inPeakWindow ? 'var(--amber)' : pastPeak ? 'var(--red)' : 'var(--green-2)';
-  const label    = inPeakWindow ? t('CYCLE_DAY_COUNTER_ZONE_IN_PEAK') : pastPeak ? t('CYCLE_DAY_COUNTER_ZONE_POST_PEAK') : t('CYCLE_DAY_COUNTER_ZONE_PRE_PEAK');
+  /* NO ALARM COLOUR (PM-B64): the range is where three past cycles peaked, not a fact about this one, so being past it is not a warning. */
+  const dotColor = inPeakWindow ? 'var(--amber)' : pastPeak ? 'var(--txt2)' : 'var(--green-2)';
+  const label    = inPeakWindow ? t('CYCLE_DAY_COUNTER_ZONE_IN_PEAK2') : pastPeak ? t('CYCLE_DAY_COUNTER_ZONE_POST_PEAK2') : t('CYCLE_DAY_COUNTER_ZONE_PRE_PEAK2');
   const phasePct = Math.min(Math.max((day / PEAK_WINDOW.end) * 100, 0), 100);
 
   return (
@@ -76,7 +77,7 @@ export default function CycleDayCounter() {
       <div>
         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 5 }}>
           <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('CYCLE_DAY_COUNTER_HALVING_DATE_LABEL')}</span>
-          <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('CYCLE_DAY_COUNTER_PEAK_ZONE_RANGE', { start: PEAK_WINDOW.start, end: PEAK_WINDOW.end })}</span>
+          <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('CYCLE_DAY_COUNTER_PEAK_ZONE_RANGE2', { start: PEAK_WINDOW.start, end: PEAK_WINDOW.end })}</span>
         </div>
         <div style={{ height: 4, borderRadius: 99, background: 'rgba(255,255,255,0.06)', overflow: 'hidden' }}>
           <div style={{
@@ -85,7 +86,7 @@ export default function CycleDayCounter() {
             background: inPeakWindow
               ? 'linear-gradient(90deg, #34d399, #fbbf24)'
               : pastPeak
-                ? 'var(--red)'
+                ? 'var(--txt3)'
                 : 'linear-gradient(90deg, #34d399, #34d399cc)',
           }} />
         </div>
@@ -108,20 +109,20 @@ export default function CycleDayCounter() {
       <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', paddingTop: 6, borderTop: '0.5px solid var(--bdr)' }}>
         {prePeak && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-            <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', fontWeight: 600 }}>{t('CYCLE_DAY_COUNTER_DAYS_TO_PEAK_LABEL')}</span>
+            <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', fontWeight: 600 }}>{t('CYCLE_DAY_COUNTER_DAYS_TO_PEAK_LABEL2')}</span>
             <span suppressHydrationWarning style={{ fontSize: 'var(--fs-data)', fontWeight: 700, color: 'var(--green-2)', fontVariantNumeric: 'tabular-nums' }}>{PEAK_WINDOW.start - day}</span>
           </div>
         )}
         {inPeakWindow && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-            <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', fontWeight: 600 }}>{t('CYCLE_DAY_COUNTER_DAYS_IN_PEAK_LABEL')}</span>
+            <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', fontWeight: 600 }}>{t('CYCLE_DAY_COUNTER_DAYS_IN_PEAK_LABEL2')}</span>
             <span suppressHydrationWarning style={{ fontSize: 'var(--fs-data)', fontWeight: 700, color: 'var(--amber)', fontVariantNumeric: 'tabular-nums' }}>{day - PEAK_WINDOW.start}</span>
           </div>
         )}
         {pastPeak && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-            <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', fontWeight: 600 }}>{t('CYCLE_DAY_COUNTER_DAYS_PAST_PEAK_LABEL')}</span>
-            <span suppressHydrationWarning style={{ fontSize: 'var(--fs-data)', fontWeight: 700, color: 'var(--red)', fontVariantNumeric: 'tabular-nums' }}>{day - PEAK_WINDOW.end}</span>
+            <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', fontWeight: 600 }}>{t('CYCLE_DAY_COUNTER_DAYS_PAST_PEAK_LABEL2')}</span>
+            <span suppressHydrationWarning style={{ fontSize: 'var(--fs-data)', fontWeight: 700, color: 'var(--txt2)', fontVariantNumeric: 'tabular-nums' }}>{day - PEAK_WINDOW.end}</span>
           </div>
         )}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
@@ -130,7 +131,7 @@ export default function CycleDayCounter() {
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
           <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', fontWeight: 600 }}>{t('CYCLE_DAY_COUNTER_HISTORICAL_CONTEXT_LABEL')}</span>
-          <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('CYCLE_DAY_COUNTER_HISTORICAL_CONTEXT_DESC')}</span>
+          <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('CYCLE_DAY_COUNTER_HISTORICAL_CONTEXT_DESC2')}</span>
         </div>
       </div>
     </div>
