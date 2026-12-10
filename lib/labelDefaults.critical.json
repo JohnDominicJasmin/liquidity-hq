@@ -816,6 +816,7 @@
   "EMA_DETAIL_CT_BELOW_LONG": "Counter-trend: price is below the daily 200 SMA, so this long is against the daily trend.",
   "CHART_LIQ_HIST_FROM": "The stored history comes from {venue} only.",
   "CHART_LIQ_VENUE_ONLY": "{venue} only",
+  "STRAT_OV_SR_LEVEL": "S/R level",
   "STRAT_NO_SETUP": "No setup right now",
   "STRAT_SQUEEZE_WAIT_FUNDING": "Funding is not extreme for this coin.",
   "STRAT_SQUEEZE_WAIT_FUNDING_PINNED": "Funding equals its usual top readings for this coin, so it cannot stand out.",

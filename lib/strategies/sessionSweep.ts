@@ -40,7 +40,7 @@ export function detectSessionSweep(candles: readonly OHLCV[], ctx: StrategyConte
     const sweptLow = after.some(c => c.low < lo && c.close >= lo), sweptHigh = after.some(c => c.high > hi && c.close <= hi);
     if (x.low < lo && x.close >= lo && !sweptLow) return tradeCall({ ts: x.time, dir: 'long', entry: x.close, stop: x.low, target: hi, params: { sessionLo: lo, sessionHi: hi }, levels: edges(false) });
     if (x.high > hi && x.close <= hi && !sweptHigh) return tradeCall({ ts: x.time, dir: 'short', entry: x.close, stop: x.high, target: lo, params: { sessionLo: lo, sessionHi: hi }, levels: edges(true) });
-    if (!watch) watch = { levels: [...edges(true), ...edges(false)], zones: [], lines: [], marker: null };
+    watch = { levels: [...(watch?.levels ?? []), ...edges(true), ...edges(false)], zones: [], lines: [], marker: null };   // 12:00 UTC is inside both windows: both ranges are read, so both are drawn (QA on #3096)
   }
   return watch ? { ...WAIT, overlay: watch } : WAIT;
 }
