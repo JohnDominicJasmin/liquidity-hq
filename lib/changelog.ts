@@ -150,6 +150,40 @@ export interface ChangelogEntry {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    /* THE BATCH RELEASE ENTRY (text by Dev, DATE AND TAG ARE PLACEHOLDERS: PM sets both at release; the date is the tagged commit's %cs, rule 22). ONE entry for everything merged into dev since v2026.12.10 (the sync PRs of the two release groups are NOT in it: when a group lands, PM
+       adds its lines in the same release). Left out on purpose, because a visitor cannot notice them: refund error lines (#3206), the one-way address record (#3176), cron time budgets, outcome timing and signal catch-up (#3154), the docs and test PRs. Tied to: #2978 #2994 #3069 #3096 #3104 #3105 #3107 #3125 #3131 #3132 #3134 #3140 #3141 #3142 #3143 #3145 #3152 #3175 #3185 #3189 #3191 #3192 #3194 #3195 #3196 #3203. Wording rows needed on production: the label migrations of these PRs (PM applies them). */
+    date: '2026-12-17',
+    tag: 'v2026.12.17',
+    items: [
+      "Arena: a page that is out of date reloads itself once and runs the Quick or Deep you asked for.",
+      "Arena: a picked strategy draws everything it reads, whatever the chart layers say.",
+      "Arena: the liquidation layer follows the timeframe, with realized levels and clearly marked estimated ones.",
+      "Arena: supply and demand zones are no longer drawn at a price that has already closed through them.",
+      "Arena: the coin bar's up and down counts and its grade say what they count.",
+      "Liquidation prices for coins quoted per thousand or per ten thousand (PEPE, SATS, BONK and others) are shown per token, never mixed with per-unit prices.",
+      "An AI question that was not answered is refunded even when the first refund attempt fails.",
+      "The magic-link sent screen can send the link again.",
+      "Sign-in: a security check that is asking for a tick is no longer shown as failed.",
+      "Settings: a password change asks for the current password, sign-in addresses are cleaned after you arrive from an email link, and sign-up shows one confirmation for every address.",
+      "Setup asks two questions, not five: country and account size, then trading style, and it remembers them if you reload.",
+      "The Telegram macro-event alert is sent once per event, even after a restart.",
+      "Settings: the trial day count starts at 14, the side menu says Reference and Funding history, and a missing AI service says nothing was charged.",
+      "Markets and News show no zero counts before data arrives.",
+      "The Correlation macro tile says S&P 500, and the USD/JPY tile states its level once.",
+      "The Funding overview states facts (longs paying, shorts paying, funding beyond 0.03%) instead of naming a trade.",
+      "The News header says how many stories are loaded.",
+      "The Research cycle panel says its range is a pattern from three past cycles, and past it reads neutral, not red.",
+      "The economic calendar names the time zone for the event's own date, and the Day tile says UTC.",
+      "Journal: a trade records when it closed, streaks and the bias report use it, small samples are labelled, and an average of nothing shows a dash.",
+      "Journal: a new thesis uses your own date, and an exit price of 0 asks you for one.",
+      "The daily summary is sent in the first hour that exists on a clock-change day.",
+      "The Refund Policy matches the Terms, there is one provider list in the Privacy Policy, and every page starts with a Skip to content link.",
+      "Alerts, FAQ and Help describe the timeframes, cooldowns and Pro list as the app really works.",
+      "The glossary and the Playbook no longer state forecasts as fact, and the Playbook plays begin with \"Some traders say:\".",
+      "Help describes what the Arena AI shows, the Playbook subtitle is the count of plays, and the language answer says where your choice is saved.",
+    ],
+  },
+  {
     /* THE RELEASE ENTRY (text by Dev, DATE AND TAG ARE PLACEHOLDERS: PM sets both at release; the date is the tagged commit's %cs, rule 22). ONE entry for what is MERGED in dev since v2026.12.09.5 (owner's go 2026-12-10: pictures, both groups and every
        unmerged PR stay out, so no line here describes them). It replaces the held 'sixth release' entry (#3076). Tied to: #3097 #3099 #3139 #3117 | #3126 #3122 #3162 #3153 #3157 #3155 #3128 | #3066 #3133 | #3065 #3064 #3092 #3091 #3163 #3161 #3160 #3164 #3093 #3079 | #3116 #3118
        #3119 #3120 #3121 #3138 #3100 #3136 #3127 #3111 #3101 #3135 #3137 #3124 #3129 | #3060. Wording rows needed on production: the held label migrations of these PRs (PM applies them). */
