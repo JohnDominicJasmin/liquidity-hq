@@ -164,7 +164,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       "An AI question that was not answered is refunded even when the first refund attempt fails.",
       "The magic-link sent screen can send the link again.",
       "Sign-in: a security check that is asking for a tick is no longer shown as failed.",
-      "Settings: a password change asks for the current password, sign-in addresses are cleaned after you arrive from an email link, and sign-up shows one confirmation for every address.",
+      "Settings: a password change asks for the current password, and sign-up shows one confirmation for every address.",
       "Setup asks two questions, not five: country and account size, then trading style, and it remembers them if you reload.",
       "The Telegram macro-event alert is sent once per event, even after a restart.",
       "Settings: the trial day count starts at 14, the side menu says Reference and Funding history, and a missing AI service says nothing was charged.",
