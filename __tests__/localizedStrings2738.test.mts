@@ -344,20 +344,29 @@ test('D1-CONTROL. a locale without a slot, with a doubled slot, an empty link, E
   mut((d) => { delete (d.ru.footer as { ack?: string }).ack; }, 'ru without ack');
   mut((d) => { d.ko.footer.ack = 'LiquidityHQ {disclaimer}{terms}{privacy}'; }, 'ko ack in English');
 });
-test('D2. LandingTerminal reads the dictionary for the footer words and builds the ack as three working links; the disclaimer paragraph and the six disclosure bodies stay English (PM)', () => {
+test('D2. LandingTerminal reads the dictionary for the footer words and builds the ack as three working links; the notice headings come from the dictionary, ko/zh/ru show their own five notices whole, every other language keeps the English bodies under its headings, the AI notice stays the legal string (PM)', () => {
   const s = read('components/LandingTerminal.tsx');
   assert.match(s, /dict\.footer\.ack\.split\(\/\(\\\{disclaimer\\\}\|\\\{terms\\\}\|\\\{privacy\\\}\)\/\)/, 'the ack is no longer split on its three slots');
   for (const [href, key] of [['/disclaimer', 'disclaimer'], ['/terms', 'terms'], ['/privacy', 'privacy'], ['/contact', 'contact']] as const) assert.ok(s.includes(`['${href}', dict.footer.links.${key}]`) || s.includes(`href="${href}"`) && s.includes(`dict.footer.links.${key}`), `${href} is not wired to dict.footer.links.${key}`);
   assert.ok(s.includes('{dict.footer.riskTitle}'), 'the "Risk disclosure" heading is not read from the dictionary');
   assert.doesNotMatch(s, /'Terms of Use'|'Privacy Policy'|>Risk disclosure<|>Disclaimer<\/Link>|>Terms of Use<|>Privacy Policy<|>Contact<\/Link>|you acknowledge that you understand/, 'a footer word is hardcoded in English again');
   /* RE-ANCHORED for #3160 (#3, PM): the six disclosure HEADINGS now read in the visitor's language from the dictionary; the six BODIES still stay English (literals in the component, the legal wording is not machine-translated), and the file still reads no labels. */
+  /* RE-ANCHORED for #3054 (PM, 2026-12-10): the notices go through noticesFor(): a language with its own five (ko, zh, ru) shows them whole; any other keeps the English bodies under translated headings; the AI notice is the legal string in every language. */
+  assert.ok(s.includes('noticesFor(dict.footer.notices, aiAnalysisBody, dict.footer.disclosureHeads)'), 'the notices no longer go through noticesFor with the dictionary, the legal AI body and the headings');
   for (const key of ['educational', 'risk', 'advice', 'ai', 'sources', 'affiliation'] as const) {
-    assert.ok(s.includes(`label: dict.footer.disclosureHeads.${key},`), `the disclosure heading ${key} is no longer read from the dictionary`);
+    assert.ok(s.includes(`heads.${key}`), `the notice heading ${key} is not read from the headings handed in`);
     for (const l of ['ko', 'zh', 'ru', 'ar']) {
       const heads = (ALL_DICTS[l] as unknown as { footer: { disclosureHeads: Record<string, string> } }).footer.disclosureHeads;
       assert.ok(heads[key] && heads[key] !== (dEn as unknown as { footer: { disclosureHeads: Record<string, string> } }).footer.disclosureHeads[key], `${l}: the ${key} heading is empty or still the English one`);
     }
   }
+  const own = (l: string) => (ALL_DICTS[l] as unknown as { footer: { notices?: { label: string; text: string }[] } }).footer.notices;
+  const EN_STARTS = ['All content - signals, scores', 'Crypto trading involves substantial risk', 'We are not a registered investment advisor', 'Price, funding, and OI data sourced from', 'LiquidityHQ is not affiliated with'];
+  for (const l of ['ko', 'zh', 'ru']) {
+    const n = own(l); assert.ok(n && n.length === 5, `${l}: the five own notices are missing`);
+    n!.forEach((x, i) => { assert.ok(x.label && x.text, `${l} notice ${i} is empty`); assert.ok(!x.text.startsWith(EN_STARTS[i]), `${l} notice ${i} is still the English body`); });
+  }
+  for (const l of Object.keys(ALL_DICTS).filter((k) => !['ko', 'zh', 'ru'].includes(k))) assert.ok(own(l) === undefined || own(l)!.length === 5, `${l}: a notices list that is not exactly five`);
   for (const body of ['All content - signals, scores', 'Crypto trading involves substantial risk', 'We are not a registered investment advisor', 'Price, funding, and OI data sourced from', 'LiquidityHQ is not affiliated with']) assert.ok(s.includes(`text: '${body}`), `the disclosure body "${body}..." moved: the "bodies stay English" premise changed`);
   assert.doesNotMatch(s, /useLabels/, 'the landing terminal now reads the labels provider (landingReadsNoLabels owns that rule)');
   /* the split, run on every locale, gives the slot order that locale wrote and every slot maps to a real href */
