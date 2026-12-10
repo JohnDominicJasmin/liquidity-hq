@@ -156,7 +156,8 @@ test.describe('#1113 onboarding, end to end', () => {
     await expect(name, 'step 1 should offer the display-name field').toBeVisible({ timeout: 30_000 });
     await name.fill('QA Onboarding');
 
-    const countryBtn = p.locator('button[aria-expanded]').first();
+    /* The picker by its own class: the first button[aria-expanded] on the page is now a nav button BEHIND the wizard, which can never be clicked (run 48526364045). */
+    const countryBtn = p.locator('button.obw-select').first();
     await expect(countryBtn, 'step 1 should offer the country picker').toBeVisible();
     await countryBtn.click();
     const search = p.getByPlaceholder('Search country…');
@@ -219,8 +220,8 @@ test.describe('#1113 onboarding, end to end', () => {
     await ctx.close();
   });
 
-  test('restores the fixture to exactly what it was', async () => {
-    expect(existsSync(SNAP), 'no snapshot — the reset test must run first').toBeTruthy();
+  /* THE RESTORE ALSO RUNS WHEN A TEST FAILS. As the third serial test alone it was skipped on a failed walk, and fixture B was left half reset on the shared DEV database (run 48526364045). */
+  async function restore() {
     const prev = JSON.parse(readFileSync(SNAP, 'utf8')) as { onboarding: Record<string, unknown> | null; settings: Record<string, unknown> | null };
     const { sb, uid } = await fixtureDb();
     if (prev.onboarding) {
@@ -235,5 +236,12 @@ test.describe('#1113 onboarding, end to end', () => {
     console.log('RESTORED onboarding:', JSON.stringify(now.onboarding));
     console.log('RESTORED settings  :', JSON.stringify(now.settings));
     expect(now.onboarding?.profile_complete, 'the fixture must leave this run in the state it entered it').toBe(prev.onboarding?.profile_complete);
+  }
+
+  test.afterAll(async () => { if (RESET_OK && existsSync(SNAP)) await restore(); });
+
+  test('restores the fixture to exactly what it was', async () => {
+    expect(existsSync(SNAP), 'no snapshot — the reset test must run first').toBeTruthy();
+    await restore();
   });
 });
