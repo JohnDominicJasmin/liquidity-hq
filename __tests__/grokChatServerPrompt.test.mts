@@ -45,7 +45,8 @@ async function token() {
 }
 
 /* ---- the stand-in network ---- */
-const ANSWER = 'XRP holds the $2.30 bid wall.\n- bias: neutral\nFOLLOW-UPS:\n1. Where is the next ask wall?\n- What does funding say now?\n• Is volume confirming the bounce?';
+/* RE-ANCHORED for #3180: a price in the answer must sit near a price the chat was given (the context price is $2.35), so the stub names that price, not a bid wall nobody sent. */
+const ANSWER = 'XRP holds the $2.35 level.\n- bias: neutral\nFOLLOW-UPS:\n1. Where is the next ask wall?\n- What does funding say now?\n• Is volume confirming the bounce?';
 const RAW = { model: 'grok-4.3-RAW-MODEL', system_fingerprint: 'fp_RAW', usage: { prompt_tokens: 10, completion_tokens: 20, cost_in_usd_ticks: 12345 } };
 const urls = ['https://a.example/1', 'https://a.example/1', 'javascript:alert(1)', 'ftp://a.example/x', ...Array.from({ length: 12 }, (_, i) => `https://b.example/${i}`)];
 const xaiOk = (path: string) => path === '/v1/responses'
@@ -149,7 +150,7 @@ test('C3. the system prompt is for the coin sent, keeps BTC\'s options for BTC o
 
 test('C4. the follow-up block is split off the answer: the text keeps none of it, and the chips lose numbering and bullets', () => {
   assert.deepEqual(splitFollowUps(ANSWER), {
-    text: 'XRP holds the $2.30 bid wall.\n- bias: neutral',
+    text: 'XRP holds the $2.35 level.\n- bias: neutral',
     followUps: ['Where is the next ask wall?', 'What does funding say now?', 'Is volume confirming the bounce?'],
   });
   assert.deepEqual(splitFollowUps('A short answer.'), { text: 'A short answer.', followUps: [] });
@@ -227,7 +228,7 @@ test('R4. the answer is text, follow-ups, citations and usage only: nothing of x
     assert.deepEqual(Object.keys(body).sort(), ['_usage', 'citations', 'followUps', 'text'], `${mode}: the answer has other keys`);
     const raw = JSON.stringify(body);
     for (const leak of ['RAW-REASONING', 'fp_RAW', 'RAW-MODEL', 'cost_in_usd_ticks', 'choices', 'output']) assert.ok(!raw.includes(leak), `${mode}: "${leak}" reached the browser`);
-    assert.equal(body.text, 'XRP holds the $2.30 bid wall.\n- bias: neutral');
+    assert.equal(body.text, 'XRP holds the $2.35 level.\n- bias: neutral');
     assert.deepEqual(body.followUps, ['Where is the next ask wall?', 'What does funding say now?', 'Is volume confirming the bounce?']);
     const cites = body.citations as string[];
     if (mode === 'chat') assert.deepEqual(cites, []);

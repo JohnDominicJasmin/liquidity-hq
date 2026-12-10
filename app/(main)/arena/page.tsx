@@ -16,6 +16,7 @@ import { GrokContext, CombinedResult, ChartData, calcEMA, calcSMA, calcRSI, call
 import { useGrokUsage } from '@/components/GrokUsageProvider';
 import { detectPatternsStr, Candle } from '@/lib/patterns';
 import { getSessionName, plainSessionName } from '@/lib/session';
+import { aiErrorText } from '@/lib/aiErrorText';
 import { useNews } from '@/components/NewsProvider';
 import { getAuthToken } from '@/lib/supabase';
 import { ARENA_HISTORY_NAME, ARENA_RESULTS_NAME, readAccountItem, readTabItem, writeAccountItem, writeTabItem } from '@/lib/accountStorage';
@@ -219,6 +220,8 @@ const SCANNER_CAT_KEY = 'lhq_arena_scanner_cat';
 interface CacheEntry { result: CombinedResult; priceAtAnalysis: number; mode: 'quick' | 'deep'; selectionAtAnalysis?: readonly string[]; paramsAtAnalysis?: string; locale?: string; strategyAtAnalysis?: string | null }
 const entryLocale = (e: CacheEntry | undefined | null): string => e?.locale ?? 'en';
 const PRICE_MOVE_PCT    = 0.5;             // re-analyze when price moves >0.5%
+/** An old read says so on its card once the price has moved this far from where it was when the read was asked for (#1651 AI read hunt, PM 2026-12-10). */
+const PRICE_MOVED_NOTICE_PCT = 1;
 const ARENA_RESULTS_KEY = ARENA_RESULTS_NAME;
 const CACHE_MAX_AGE_MS  = 4 * 60 * 60 * 1000; // 4 hours - older results are discarded
 
@@ -627,7 +630,11 @@ function ArenaContent() {
   // the second call always sees the first one's write.
   const readInFlightRef = useRef(false);
   const [readStep, setReadStep]       = useState('');
-  const [readError, setReadError]     = useState('');
+  const [readErrorRaw, setReadError] = useState('');
+  /** The coin the read error (and its Upgrade link and Try again) belongs to: a read started on one coin can fail after the trader has moved to another (race hunt #1263 D). */
+  const [readErrorCoin, setReadErrorCoin] = useState<CoinId | null>(null);
+  /** The error as THIS coin sees it: empty when the stored one is another coin's, so its line, Upgrade link and Try again show only where they apply. */
+  const readError = readErrorCoin === selectedCoin ? readErrorRaw : '';
   /* Only a failure that running again could fix gets a retry: a lock or an untracked coin would just fail the same way (#2875 item 11). */
   const [readCanRetry, setReadCanRetry] = useState(false);
   // The read was refused as Pro-only (#1263): the error banner adds an Upgrade link.
@@ -1789,7 +1796,7 @@ function ArenaContent() {
          coin is served by Bybit and simply has no spot fallback, exactly as `fet` has none today. */
     const bybitSym   = venueSymbols(selectedCoin).bybit as string | undefined;
     if (!binanceSym && !bybitSym) {
-      setReadError(t('ARENA_ERROR_NO_DATA_SOURCE', { coin: selectedCoin.toUpperCase() })); setReadProLocked(false); setReadCanRetry(false);
+      setReadError(t('ARENA_ERROR_NO_DATA_SOURCE', { coin: selectedCoin.toUpperCase() })); setReadErrorCoin(selectedCoin); setReadProLocked(false); setReadCanRetry(false);
       readInFlightRef.current = false;
       return;
     }
@@ -1838,7 +1845,9 @@ function ArenaContent() {
       }
     }
 
-    setReadMode(mode);
+    /* THE PRICE THE READ WAS ASKED AT, not where it ended: a Deep read takes up to 200 s, and counting its own move as zero hid exactly the move the card should report (#1651 AI read hunt). */
+    const priceAtStart = store.coins[selectedCoin]?.price ?? 0;
+    setReadMode(mode); setReadErrorCoin(selectedCoin);
     setReadLoading(true); setReadError(''); setReadProLocked(false); setReadCanRetry(false);
 
     try {
@@ -1957,7 +1966,7 @@ function ArenaContent() {
 
       // Cache result per coin (with price snapshot for stale-check)
       const priceNow = store.coins[selectedCoin]?.price ?? 0;
-      setResultsCache(prev => ({ ...prev, [selectedCoin]: { result: res, priceAtAnalysis: priceNow, mode, selectionAtAnalysis: selection, paramsAtAnalysis: settingsSig, locale, strategyAtAnalysis: strategy } }));
+      setResultsCache(prev => ({ ...prev, [selectedCoin]: { result: res, priceAtAnalysis: priceAtStart > 0 ? priceAtStart : priceNow, mode, selectionAtAnalysis: selection, paramsAtAnalysis: settingsSig, locale, strategyAtAnalysis: strategy } }));
       // Track Quick signals separately so Deep can show an override notice when they disagree
       if (mode === 'quick') setQuickSignals(prev => ({ ...prev, [selectedCoin]: res.signal }));
       setDetailIdx(null);
@@ -2030,6 +2039,17 @@ function ArenaContent() {
          deliberately: the only other BAD_ANSWER thrower is lib/grok.ts's own malformed-200 guard,
          where no refund was ever attempted, and a dropped field should understate what we gave back
          rather than promise a refund that did not happen. */
+      /* A READ THAT WAS CUT OFF, OR WHOSE EVERY SENTENCE CONTRADICTED THE MARKET DATA, IS NOT SHOWN (#1651 AI read hunt): a labelled line, the use handed back (the sentence follows what the server says it did), and Try again. */
+      if ((e as { code?: string }).code === 'CUT_SHORT' || (e as { code?: string }).code === 'READ_MISMATCH') {
+        const cut = (e as { code?: string }).code === 'CUT_SHORT';
+        const back = (e as { refunded?: boolean }).refunded === true;
+        setReadCanRetry(true);
+        setReadError(t(cut ? (back ? 'ARENA_READ_CUT_SHORT' : 'ARENA_READ_CUT_SHORT_COUNTED') : (back ? 'ARENA_READ_MISMATCH' : 'ARENA_READ_MISMATCH_COUNTED')));
+        setReadProLocked(false);
+        const corrected = (e as { usage?: GrokUsageInfo }).usage;
+        if (corrected) setGrokUsage(corrected);
+        return;
+      }
       if ((e as { code?: string }).code === 'READ_TIMEOUT') {
         setReadCanRetry(true);
         setReadError(t('ARENA_READ_TIMEOUT'));
@@ -2044,6 +2064,16 @@ function ArenaContent() {
         setReadProLocked(false);
         const corrected = (e as { usage?: GrokUsageInfo }).usage;
         if (corrected) setGrokUsage(corrected);
+        return;
+      }
+      /* THE DAILY LIMIT IS A LIMIT, NOT A FAILURE (PM-B65): a plain sentence in the customer's language and clock (the same one every other AI surface shows), no Try again (trying again cannot help), and an Upgrade link when the account is not Pro. */
+      if ((e as { code?: string }).code === 'RATE_LIMIT') {
+        const reason = (e as { reason?: string }).reason ?? '';
+        setReadError(aiErrorText(t, { status: 429, headers: { get: () => reason } }, {}, 'ARENA_ERROR_UNKNOWN'));
+        setReadCanRetry(false);
+        setReadProLocked(!isPro);
+        const limitUsage = (e as { usage?: GrokUsageInfo }).usage;
+        if (limitUsage) setGrokUsage(limitUsage);
         return;
       }
       const msg = e instanceof Error ? e.message : t('ARENA_ERROR_UNKNOWN');
@@ -2370,12 +2400,12 @@ function ArenaContent() {
           <span style={{ flex: 1 }} />
           {/* Active signal chips */}
           {sqzCount > 0 && (
-            <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--green-2)', background: 'color-mix(in srgb, var(--green-2) 10%, transparent)', padding: '1px 7px', borderRadius: 20, border: '0.5px solid color-mix(in srgb, var(--green-2) 20%, transparent)' }}>
+            <span title={t('ARENA_COUNT_SHORT_HEAVY_TIP', { n: sqzCount })} role="img" aria-label={t('ARENA_COUNT_SHORT_HEAVY_TIP', { n: sqzCount })} style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--green-2)', background: 'color-mix(in srgb, var(--green-2) 10%, transparent)', padding: '1px 7px', borderRadius: 20, border: '0.5px solid color-mix(in srgb, var(--green-2) 20%, transparent)' }}>
               ↑ {sqzCount}
             </span>
           )}
           {flushCount > 0 && (
-            <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--red)', background: 'color-mix(in srgb, var(--red) 10%, transparent)', padding: '1px 7px', borderRadius: 20, border: '0.5px solid color-mix(in srgb, var(--red) 20%, transparent)' }}>
+            <span title={t('ARENA_COUNT_LONG_HEAVY_TIP', { n: flushCount })} role="img" aria-label={t('ARENA_COUNT_LONG_HEAVY_TIP', { n: flushCount })} style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--red)', background: 'color-mix(in srgb, var(--red) 10%, transparent)', padding: '1px 7px', borderRadius: 20, border: '0.5px solid color-mix(in srgb, var(--red) 20%, transparent)' }}>
               ↓ {flushCount}
             </span>
           )}
@@ -2391,7 +2421,7 @@ function ArenaContent() {
                lean on it - aria-label wins the precedence and is what gets
                announced. */
             return (
-              <span title={t(h.labelKey)} {...healthGradeA11y(h.grade, h.labelKey, t)} style={{
+              <span title={t('COIN_HEALTH_GRADE_ARIA', { grade: h.grade, label: t(h.labelKey) })} {...healthGradeA11y(h.grade, h.labelKey, t)} style={{
                 fontSize: 'var(--fs-caption)', fontWeight: 800, lineHeight: 1,
                 padding: '2px 6px', borderRadius: 6, flexShrink: 0,
                 color: h.color, background: withAlpha(h.color, '22'),
@@ -2799,7 +2829,7 @@ function ArenaContent() {
           {alertSuccess ? (
             <div style={{ fontSize: 'var(--fs-label)', fontWeight: 600, textAlign: 'center', padding: '4px 0', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 14 }}>
               <span style={{ color: 'var(--accent-2)' }}>{t('ARENA_ALERT_SET_SUCCESS', { coin: selectedCoin.toUpperCase() })}</span>
-              <Link href="/alerts" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', textDecoration: 'underline' }}>{t('ARENA_VIEW_ALL_ALERTS_LINK')}</Link>
+              <Link href="/alerts" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', textDecoration: 'underline' }}>{t('ARENA_VIEW_ALL_ALERTS_LINK2')}</Link>
             </div>
           ) : (
             <>
@@ -3032,6 +3062,15 @@ function ArenaContent() {
               </div>
             </div>
 
+            {/* AN OLD READ SAYS SO (#1651 AI read hunt, PM 2026-12-10): once the price is 1% or more from where it was when the read was asked for, the card says by how much, so a stale verdict is not read as current. */}
+            {(() => {
+              const p0 = cacheEntry?.priceAtAnalysis ?? 0;
+              const move = p0 > 0 && currentPrice != null && currentPrice > 0 ? (Math.abs(currentPrice - p0) / p0) * 100 : 0;
+              return move >= PRICE_MOVED_NOTICE_PCT
+                ? <div className="arena-override-notice" role="status" data-testid="read-price-moved">{t('ARENA_READ_PRICE_MOVED', { pct: move.toFixed(1) })}</div>
+                : null;
+            })()}
+
             {/* Deep override notice */}
             {showOverride && (
               <div className="arena-override-notice">
@@ -3167,7 +3206,7 @@ function ArenaContent() {
       {!user && !authLoading && (
         <div className="usage-auth-notice">
           {t('ARENA_AUTH_NOTICE')}{' '}
-          <Link href="/login" className="usage-auth-link">{t('ARENA_AUTH_SIGN_IN_LINK')}</Link>
+          <Link href="/login" className="usage-auth-link">{t('ARENA_AUTH_SIGN_IN_LINK2')}</Link>
         </div>
       )}
       {/* THE EMA RIBBON'S STRICTER-SIGNALS SWITCH (owner, 2026-11-17): one compact line directly under the chart (so before the Strategy panel on a phone and before the EMA ribbon card on a desktop), no longer a card with a description line. It only

@@ -14,8 +14,8 @@ const PAGE = 1000;
 const MAX_PAGES = 100;
 const CHUNK = 100;
 
-/** The trial claim the sign-up trigger writes (not in lib/tables.ts: no other code reads it). */
-const TRIAL_CLAIMS = T.user_subscriptions.replace(/user_subscriptions$/, 'trial_claims');
+/** The trial claim the sign-up trigger writes: a fingerprint of the address, never the address (not in lib/tables.ts: no other code reads it). */
+const TRIAL_CLAIMS = T.user_subscriptions.replace(/user_subscriptions$/, 'trial_fingerprints');
 
 export interface AuthAccount {
   id: string;
@@ -60,10 +60,9 @@ type Removal = 'removed' | 'failed' | 'skipped' | 'removed_claim_left';
  *  - Its subscription row goes first: the database refuses to delete an account that still has one (no cascade on dev; prod's rule is not
  *    known, and this works either way). If the account then cannot be deleted, the row is put back exactly as it was read.
  *  - ITS TRIAL WAS NEVER USED, so the claim it made goes too, or signing up again would get none. Only AFTER the account is gone, so a
- *    failed run never costs an account its claim. The claim is found by what was read beforehand (the database blanks its account id on
- *    delete), and only a claim left with no account is removed. */
+ *    failed run never costs an account its claim. The claim is found by what was read beforehand, and only the claim naming this account is removed. */
 async function removeAccount(admin: AdminClient, id: string): Promise<Removal> {
-  const claims = await admin.from(TRIAL_CLAIMS).select('normalized_email').eq('first_user_id', id);
+  const claims = await admin.from(TRIAL_CLAIMS).select('fingerprint').eq('first_user_id', id);
   if (claims.error) return 'failed';
   const subs = await admin.from(T.user_subscriptions).select('*').eq('user_id', id);
   if (subs.error) return 'failed';
@@ -82,9 +81,10 @@ async function removeAccount(admin: AdminClient, id: string): Promise<Removal> {
     }
     return 'failed';
   }
-  const emails = ((claims.data ?? []) as { normalized_email: string }[]).map(c => c.normalized_email);
-  if (emails.length) {
-    const cleared = await admin.from(TRIAL_CLAIMS).delete().in('normalized_email', emails).is('first_user_id', null);
+  const fingerprints = ((claims.data ?? []) as { fingerprint: string }[]).map(c => c.fingerprint);
+  if (fingerprints.length) {
+    // No key to the account here, so the claim is matched on the account it names, which was read before the account was deleted.
+    const cleared = await admin.from(TRIAL_CLAIMS).delete().in('fingerprint', fingerprints).eq('first_user_id', id);
     if (cleared.error) {
       console.error(`[unconfirmed-accounts] a trial claim could not be removed: ${cleared.error.message}`);
       return 'removed_claim_left';
