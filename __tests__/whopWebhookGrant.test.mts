@@ -655,3 +655,56 @@ test('A4. paidAt(receivedAt, now, add): from receipt while the period is still r
   for (const bad of ['not a date', '', undefined, null, 12345, new Date(now.getTime() + day).toISOString()]) assert.equal(paidAt(bad, now, month).toISOString(), now.toISOString(), `${String(bad)} must count from now`);
   assert.equal(paidAt(ago(400), now).toISOString(), ago(400), 'with no plan length there is nothing to say the period elapsed: from receipt');
 });
+
+/* ═══ #3235: a renewal follows the membership, and the period counts from the payment ═══ */
+/* a dynamic import: the Sentry stand-in above is registered at run time, so a hoisted import would load the real package first */
+const { membershipHash } = await import('../lib/whopGrant.ts');
+const A_ID = '22222222-2222-4222-8222-222222222222'; const A_EMAIL = 'owner@example.test';
+const linkTo = (membershipId: string, accountId: string) => db.events.set(membershipHash(membershipId), { payload_hash: membershipHash(membershipId), event: 'lhq.membership', resource_id: membershipId, body: { account_id: accountId }, received_at: new Date(Date.now() - 1000).toISOString() });
+const claims = () => [...db.events.values()].filter((e) => e.event === 'lhq.pending_claim').length;
+
+test('M1. a payment whose membership has a link row grants THAT account, even when the payer\'s address is not the account\'s, and writes no pending claim', async () => {
+  const POST = await load(); fresh();
+  db.users.set(A_ID, { id: A_ID, email: A_EMAIL, email_confirmed_at: '2026-01-01T00:00:00Z' }); linkTo('mem_1', A_ID);
+  const res = await POST(req(pay({}, { id: 'pay_m1', membership_id: 'mem_1', user: { id: 'user_w', email: 'someone.else@example.test' } })));
+  assert.equal(res.status, 200); assert.equal(db.subs.get(A_ID)?.role, 'pro', 'the linked account was not granted');
+  assert.equal(db.subs.has(USER_ID), false, 'another account was granted'); assert.equal(claims(), 0, 'a pending claim was written'); assert.equal(reviews().length, 0, 'the payer-address mismatch was applied on the linked path');
+});
+test('M2. no link row and an unknown payer address is still a pending claim, not a grant', async () => {
+  const POST = await load(); fresh();
+  await POST(req(pay({}, { id: 'pay_m2', membership_id: 'mem_unlinked', user: { id: 'user_w', email: 'nobody@example.test' } })));
+  assert.equal(claims(), 1); assert.equal(db.subs.size, 0, 'someone was granted'); assert.ok(db.events.size >= 1);
+});
+test('M3. a link to an account that is gone, or one whose address is not confirmed, falls back to the address lookup, which grants the payer\'s own account and never the linked one', async () => {
+  const POST = await load(); fresh();
+  linkTo('mem_gone', '33333333-3333-4333-8333-333333333333');
+  await POST(req(pay({}, { id: 'pay_gone', membership_id: 'mem_gone' }))); assert.equal(db.subs.get(USER_ID)?.role, 'pro', 'the fallback did not grant the payer'); assert.equal(db.subs.has('33333333-3333-4333-8333-333333333333'), false);
+  fresh(); const U_ID = '44444444-4444-4444-8444-444444444444'; db.users.set(U_ID, { id: U_ID, email: A_EMAIL, email_confirmed_at: null }); linkTo('mem_unc', U_ID);
+  await POST(req(pay({}, { id: 'pay_unc', membership_id: 'mem_unc' }))); assert.equal(db.subs.has(U_ID), false, 'an unconfirmed linked account was granted'); assert.equal(db.subs.get(USER_ID)?.role, 'pro', 'the fallback did not grant the payer');
+});
+test('M4. the confirmed-address rule still holds on the address path: an unconfirmed payer account is review and is never granted', async () => {
+  const POST = await load(); fresh(); db.users.set(USER_ID, { id: USER_ID, email: USER_EMAIL, email_confirmed_at: null });
+  await POST(req(pay({}, { id: 'pay_m4', membership_id: 'mem_none' }))); assert.equal(db.subs.size, 0, 'an unconfirmed account was granted'); assert.ok(reviews().length >= 1, 'no manual review was raised');
+});
+const endOf = (id: string) => new Date(String(db.subs.get(id)!.current_period_end)).getTime();
+test('M5. the period counts from the payment: paid 20 hours ago with a lapsed stored end, the new end is paid_at plus the plan length, not now plus it', async () => {
+  const POST = await load(); fresh(); const paid = new Date(Date.now() - 20 * 3600_000);
+  db.subs.set(USER_ID, { user_id: USER_ID, role: 'free', current_period_end: new Date(addDays(-60)).toISOString(), billing_provider: 'whop' });
+  await POST(req(pay({}, { id: 'pay_m5', paid_at: paid.toISOString() })));
+  const want = extendedPeriodEnd(null, paid, { months: 1 }).getTime(); assert.ok(Math.abs(endOf(USER_ID) - want) < 5000, `end ${new Date(endOf(USER_ID)).toISOString()}, wanted ${new Date(want).toISOString()}`);
+  assert.ok(endOf(USER_ID) < extendedPeriodEnd(null, new Date(), { months: 1 }).getTime() - 15 * 3600_000, 'it still counted from now');
+});
+test('M6. a paid_at in the future counts from now (a clock that runs ahead never gives extra days)', async () => {
+  const POST = await load(); fresh(); await POST(req(pay({}, { id: 'pay_m6', paid_at: new Date(Date.now() + 5 * 86400_000).toISOString() })));
+  const d = daysFromNow(db.subs.get(USER_ID)!.current_period_end); assert.ok(d > 28 && d < 32, `a future paid_at should count from now (~30 days), got ${d}`);
+});
+test('M7. a fully elapsed period never forfeits the buyer\'s time: paid 40 days ago on a monthly plan counts a full period from now', async () => {
+  const POST = await load(); fresh(); await POST(req(pay({}, { id: 'pay_m7', paid_at: new Date(Date.now() - 40 * 86400_000).toISOString() })));
+  const d = daysFromNow(db.subs.get(USER_ID)!.current_period_end); assert.ok(d > 28 && d < 32, `a fully elapsed period should count from now (~30 days), got ${d}`);
+});
+test('M8. a payment with no paid_at, or an unreadable one, counts as before (from the delivery), and a replay still counts once', async () => {
+  const POST = await load(); fresh(); await POST(req(pay({}, { id: 'pay_m8a' }))); const d1 = daysFromNow(db.subs.get(USER_ID)!.current_period_end); assert.ok(d1 > 28 && d1 < 32, `no paid_at: ${d1}`);
+  fresh(); await POST(req(pay({}, { id: 'pay_m8b', paid_at: 'not a date' }))); const d2 = daysFromNow(db.subs.get(USER_ID)!.current_period_end); assert.ok(d2 > 28 && d2 < 32, `unreadable paid_at: ${d2}`);
+  fresh(); const paid = new Date(Date.now() - 3600_000).toISOString(); await POST(req(pay({}, { id: 'pay_m8c', paid_at: paid }))); const first = endOf(USER_ID);
+  await POST(req(pay({}, { id: 'pay_m8c', paid_at: paid }), { id: 'msg_replay_1' })); assert.equal(endOf(USER_ID), first, 'a replay of the same payment counted again');
+});
