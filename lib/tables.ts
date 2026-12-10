@@ -11,6 +11,7 @@ export const T = {
   grok_usage:         `${p}grok_usage`,
   global_ai_usage:    `${p}global_ai_usage`,
   liq_events:         `${p}liq_events`,
+  liq_buckets:        `${p}liq_buckets`,   // a FUNCTION (supabase/migrations/20261211i_liq_buckets_rpc.sql), named like the tables
   user_settings:      `${p}user_settings`,
   muted_alerts:       `${p}muted_alerts`,
   user_onboarding:    `${p}user_onboarding`,

@@ -35,10 +35,10 @@ const NAV_SECTIONS: NavSection[] = [
     { path: '/markets',       labelKey: 'NAV_MARKETS',         Icon: NavMarkets },
     { path: '/scanner',       labelKey: 'NAV_SETUP_SCANNER',   Icon: NavScanner },
     { path: '/liq',           labelKey: 'NAV_LIQUIDATION_MAP', Icon: NavLiqMap },
-    { path: '/funding',       labelKey: 'NAV_FR_HISTORY',      Icon: NavFunding },
+    { path: '/funding',       labelKey: 'NAV_FR_HISTORY2',     Icon: NavFunding },
     { path: '/correlation',   labelKey: 'NAV_CORRELATION',     Icon: NavCorrelation },
   ] },
-  { headerKey: 'NAV_SECTION_RESEARCH', items: [
+  { headerKey: 'NAV_SECTION_RESEARCH2', items: [
     { path: '/research',      labelKey: 'NAV_RESEARCH',      Icon: NavResearch },
     { path: '/news',          labelKey: 'NAV_NEWS',          Icon: NavNews },
     { path: '/econ-calendar', labelKey: 'NAV_ECON_CALENDAR', Icon: NavCalendar },
