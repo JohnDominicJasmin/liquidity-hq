@@ -452,10 +452,24 @@ export async function applyWhopDelivery(
     if (applied) return { kind: 'ignored', reason: 'payment_already_counted' };
   }
 
+  /* THE ACCOUNT OUR OWN CHECKOUT NAMED (#1630 item 37). A checkout made by app/api/whop/checkout carries the signed-in account's id in its metadata,
+     so the payment goes to that account whatever email the payer typed or Whop remembered. It counts only for an account that exists and has a
+     confirmed email (the same bar as the email path); otherwise the email decides, exactly as before. */
+  let namedAccount: string | null = null;
+  if (payment?.accountRef) {
+    const { data: named, error: namedErr } = await sb.auth.admin.getUserById(payment.accountRef);
+    if (namedErr && !/not found/i.test(namedErr.message ?? '')) return { kind: 'error', what: 'named account read', err: namedErr };
+    if (named?.user?.email_confirmed_at) namedAccount = named.user.id;
+  }
+
   // Same prefix switch as lib/tables.ts: the function that exists on prod is not the one that exists on dev (qa uses the dev database).
   const fn = process.env.NEXT_PUBLIC_APP_ENV === 'dev' ? 'lhq_dev_user_id_by_email' : 'lhq_user_id_by_email';
-  const { data: accountId, error: idErr } = await sb.rpc(fn, { p_email: decision.payerEmail });
-  if (idErr) return { kind: 'error', what: 'account lookup by email', err: idErr };
+  let accountId: unknown = namedAccount;
+  if (!namedAccount) {
+    const byEmail = await sb.rpc(fn, { p_email: decision.payerEmail });
+    if (byEmail.error) return { kind: 'error', what: 'account lookup by email', err: byEmail.error };
+    accountId = byEmail.data;
+  }
   if (typeof accountId !== 'string' || !accountId) {
     // Paid, for one of our plans, and nobody to give it to YET: leave a pending claim (claimed at sign-up / sign-in by the same rules).
     const r = await recordPendingClaim(sb, { paymentId, deliveryHash: i.payloadHash, payerEmail: decision.payerEmail, reason: 'no_account_for_payer_email' });
@@ -465,7 +479,7 @@ export async function applyWhopDelivery(
   const { data: acct, error: acctErr } = await sb.auth.admin.getUserById(accountId);
   if (acctErr && !/not found/i.test(acctErr.message ?? '')) return { kind: 'error', what: 'account read', err: acctErr };
   if (!acct?.user) return { kind: 'review', reason: 'account_not_found', paymentId };
-  if (!payerOwnsAccount(decision.payerEmail, acct.user.email)) return { kind: 'review', reason: 'payer_email_does_not_match_account', paymentId };
+  if (!namedAccount && !payerOwnsAccount(decision.payerEmail, acct.user.email)) return { kind: 'review', reason: 'payer_email_does_not_match_account', paymentId };
   // Only a confirmed address can receive a payment's Pro (an unconfirmed sign-up could be someone squatting the address).
   if (!acct.user.email_confirmed_at) {
     const r = await recordPendingClaim(sb, { paymentId, deliveryHash: i.payloadHash, payerEmail: decision.payerEmail, reason: 'account_email_not_confirmed' });
