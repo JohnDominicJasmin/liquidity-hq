@@ -35,4 +35,5 @@ export const T = {
   market_snapshot:     `${p}market_snapshot`,
   api_health:          `${p}api_health`,
   ai_call_log:         `${p}ai_call_log`,
+  problem_reports:     `${p}problem_reports`,
 } as const;
