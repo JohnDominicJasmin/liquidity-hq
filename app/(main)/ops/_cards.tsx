@@ -343,3 +343,42 @@ export function ApiHealthCard() {
     </CardShell>
   );
 }
+
+// ── Refunds and disputes on accounts that are still on Pro (money and access hunt, PM 2026-12-11) ──────────
+interface RefundsData {
+  items: { kind: 'refund' | 'dispute'; receivedAt: string | null; paymentId: string; accountId: string; periodEnd: string | null }[];
+  unmatched: number; scanned: number;
+}
+export function RefundsCard() {
+  const { t } = useLabels();
+  const { data, error, loading, reload } = useAdminResource<RefundsData>('/api/ops/whop/refunds');
+  const day = (iso: string | null) => (iso ? new Date(iso).toISOString().slice(0, 10) : '-');
+  return (
+    <CardShell title={t('OPS_REFUNDS_TITLE')} onReload={reload} loading={loading} error={error} hasData={!!data} span2>
+      {data && (
+        <>
+          <p className={styles.note}>{t('OPS_REFUNDS_NOTE')}</p>
+          {data.items.length === 0 ? (
+            <div className={styles.loadingText}>{t('OPS_REFUNDS_EMPTY')}</div>
+          ) : (
+            <div className={styles.rows}>
+              {data.items.map(i => (
+                <div className={styles.row} key={`${i.kind}:${i.paymentId}`}>
+                  <span className={styles.rowLabel}>
+                    <span>
+                      <span className={styles.rowName}>{t('OPS_REFUNDS_ROW', { kind: t(i.kind === 'refund' ? 'OPS_REFUNDS_KIND_REFUND' : 'OPS_REFUNDS_KIND_DISPUTE'), when: day(i.receivedAt), until: day(i.periodEnd) })}</span>
+                      <br />
+                      <span className={styles.rowSub}>{i.paymentId}</span>
+                    </span>
+                  </span>
+                  <Link href={`/ops/users/${i.accountId}`} className={styles.pagerBtn}>{t('OPS_REFUNDS_OPEN')}</Link>
+                </div>
+              ))}
+            </div>
+          )}
+          {data.unmatched > 0 && <p className={styles.note}>{t('OPS_REFUNDS_UNMATCHED', { count: fmtInt(data.unmatched) })}</p>}
+        </>
+      )}
+    </CardShell>
+  );
+}
