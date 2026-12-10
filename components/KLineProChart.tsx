@@ -135,9 +135,11 @@ interface PersistedOverlay {
   lock?: boolean;
 }
 
-function saveDrawings(chart: KChart, coin: CoinId) {
+/* WHAT THE STORE HOLDS AFTER A REMOVAL (math/race hunt #1263 A, PM 2026-12-10): the library calls an overlay's `onRemoved` BEFORE it takes the overlay out of its list, so a save made from
+   `onRemoved` still saw the drawing that was being removed: a deleted drawing stayed in storage (and came back on reload), and Clear all left the last one behind. `exceptId` leaves it out. */
+function saveDrawings(chart: KChart, coin: CoinId, exceptId?: string) {
   try {
-    const overlays = chart.getOverlays({ groupId: DRAWING_GROUP });
+    const overlays = chart.getOverlays({ groupId: DRAWING_GROUP }).filter(o => o.id !== exceptId);
     const persisted: PersistedOverlay[] = overlays.map(o => ({
       name: o.name,
       points: o.points.map(p => ({ timestamp: p.timestamp, value: p.value })),
@@ -729,6 +731,8 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
   /* ONE OLDER-PAGE REQUEST AT A TIME (scroll-back). Reset in the `finally` of that branch, so a
      failed or superseded page cannot wedge it closed. */
   const olderInFlightRef = useRef(false);
+  /** True while the restore effect swaps the drawings for another coin's: the removals and creations it makes are not edits and must not be saved (race hunt #1263 A). */
+  const drawingsSwapRef = useRef(false);
 
   // Screenshot the live canvas → show it as a frozen image while new data loads → crossfade out
   const startFade = () => {
@@ -1172,7 +1176,7 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
         } catch { /* the pane is not ready; the next sync draws them */ }
       }
     }
-  }, [showRsi, chartReady, rsiLen, rsiOb, rsiOs]);
+  }, [showRsi, chartReady, rsiLen, rsiOb, rsiOs, themeInk]);   // themeInk: the dashed levels' colour is read when they are created, so a theme switch has to draw them again
 
   // Upsert one live-updating bar into the EMA history: replace the last entry
   // if it's the same (still-forming) candle, append if it's a genuinely new
@@ -2053,7 +2057,7 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
                   isStale: stale,
                   attemptTimeoutMs: HISTORY_ATTEMPT_TIMEOUT_MS,
                 });
-                if (stale()) { callback([], false); return; }
+                if (stale()) return;   /* STALE: SAY NOTHING (race hunt #1263 C). The library applies a late callback to whatever series is current, so `([], false)` here switched off older-history loading for the NEW coin and cleared its loading flag; resetData already reset that flag for the switch. */
                 older = [...(json?.result?.list ?? [])].reverse().map(k => ({
                   timestamp: Number(k[0]), open: Number(k[1]), high: Number(k[2]),
                   low: Number(k[3]), close: Number(k[4]), volume: Number(k[5]),
@@ -2063,7 +2067,7 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
                   `/api/market/klines?source=binance-futures&symbol=${bnSym}&interval=${periodToBnInterval(period)}&limit=1500&end=${endMs}`,
                   { signal: deadlineSignal(HISTORY_ATTEMPT_TIMEOUT_MS) },
                 );
-                if (stale()) { callback([], false); return; }
+                if (stale()) return;   /* STALE: SAY NOTHING (race hunt #1263 C). The library applies a late callback to whatever series is current, so `([], false)` here switched off older-history loading for the NEW coin and cleared its loading flag; resetData already reset that flag for the switch. */
                 if (res.ok) {
                   const j = await res.json() as unknown;
                   if (Array.isArray(j)) {
@@ -2077,6 +2081,7 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
               /* A BAR AT OR AFTER THE SEAM IS A DUPLICATE, and a non-finite timestamp would sort
                  anywhere, so both are dropped before the prepend. An empty result is how a venue
                  says it has no more history, and `forward: false` stops the chart asking again. */
+              if (stale()) return;   // the coin or timeframe changed while the page was being read: these candles belong to the old series and must not be prepended to the new one
               const bars = older.filter(b => Number.isFinite(b.timestamp) && b.timestamp < timestamp);
               /* THE RIBBON'S OWN BAR LIST GETS THE OLDER PAGE TOO (owner bug, 2026-12-10: scrolled back, the EMA ribbon drew only at the far right while the SMA, which klinecharts
                  computes from its own list, covered the whole history). The ribbon is an overlay computed from `emaBarsRef`, which only the first load and the live ticks fed. The page
@@ -2801,7 +2806,12 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
     chart.removeOverlay({ name: 'emaRibbonLine' });
     emaRibbonIds.current = EMA_PERIODS.map(() => null);
     emaBarsRef.current = [];
+    /* The price label's anchor read the old coin's last close until the first new bar (race hunt #1263 F): no price, no label, until this coin's own price arrives. */
+    lastCloseRef.current = 0;
+    setPriceLabelY(null);
     setSrLevels([]);
+    /* The structure-break markers are the old coin's (race hunt #1263 E): cleared with the other overlays, so a new load that fails leaves an empty chart, not the old coin's markers. */
+    setPaSignals([]);
     setActiveTool(null);
 
     // klinecharts' setSymbol AND setPeriod each call resetData() -> getBars().
@@ -3406,21 +3416,30 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
     const chart = chartRef.current;
     if (!chart || !chartReady) return;
 
-    userDrawOverlayIds.current.forEach(id => chart.removeOverlay({ id }));
-    userDrawOverlayIds.current = [];
+    /* SWAPPING THE COIN'S DRAWINGS IS NOT THE TRADER EDITING THEM (race hunt #1263 A): removing the old coin's drawings here fired their `onRemoved`, which saved under `coinRef.current`, already the NEW
+       coin. The new coin's own saved drawings were overwritten with the old coin's, and it was left holding the old coin's last drawing. While the swap runs nothing is saved, and a drawing saves under
+       the coin it was created for. */
+    drawingsSwapRef.current = true;
+    try {
+      userDrawOverlayIds.current.forEach(id => chart.removeOverlay({ id }));
+      userDrawOverlayIds.current = [];
 
-    for (const p of loadDrawings(coin)) {
-      const id = chart.createOverlay({
-        name: p.name,
-        groupId: DRAWING_GROUP,
-        points: p.points,
-        styles: p.styles,
-        lock: p.lock ?? false,
-        onDrawEnd: () => saveDrawings(chart, coinRef.current),
-        onRemoved: () => saveDrawings(chart, coinRef.current),
-        onPressedMoveEnd: () => saveDrawings(chart, coinRef.current),
-      } as OverlayCreate);
-      if (typeof id === 'string') userDrawOverlayIds.current.push(id);
+      const owner = coin;
+      for (const p of loadDrawings(coin)) {
+        const id = chart.createOverlay({
+          name: p.name,
+          groupId: DRAWING_GROUP,
+          points: p.points,
+          styles: p.styles,
+          lock: p.lock ?? false,
+          onDrawEnd: () => { if (!drawingsSwapRef.current) saveDrawings(chart, owner); },
+          onRemoved: ({ overlay }: { overlay?: { id?: string } }) => { if (!drawingsSwapRef.current) saveDrawings(chart, owner, overlay?.id); },
+          onPressedMoveEnd: () => { if (!drawingsSwapRef.current) saveDrawings(chart, owner); },
+        } as OverlayCreate);
+        if (typeof id === 'string') userDrawOverlayIds.current.push(id);
+      }
+    } finally {
+      drawingsSwapRef.current = false;
     }
   }, [coin, chartReady]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -3674,12 +3693,13 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
       chart.removeOverlay({ name: toolId });
       setActiveTool(null);
     } else {
+      const owner = coinRef.current;   // the drawing belongs to the coin it was started on, whatever the chart shows when it ends
       const id = chart.createOverlay({
         name: toolId,
         groupId: DRAWING_GROUP,
-        onDrawEnd: () => saveDrawings(chart, coinRef.current),
-        onRemoved: () => saveDrawings(chart, coinRef.current),
-        onPressedMoveEnd: () => saveDrawings(chart, coinRef.current),
+        onDrawEnd: () => { if (!drawingsSwapRef.current) saveDrawings(chart, owner); },
+        onRemoved: ({ overlay }: { overlay?: { id?: string } }) => { if (!drawingsSwapRef.current) saveDrawings(chart, owner, overlay?.id); },
+        onPressedMoveEnd: () => { if (!drawingsSwapRef.current) saveDrawings(chart, owner); },
       } as OverlayCreate);
       if (typeof id === 'string') userDrawOverlayIds.current.push(id);
       setActiveTool(toolId);
@@ -3717,19 +3737,17 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
     // it. The copy below says so explicitly (past confusion: "signals
     // aren't aligned yet" read as if it meant the Buy/Sell signal itself).
     if (sq.score >= 65 && aligned) return {
-      label: 'Prime Setup',
-      detail: nearSR.type === 'support'
-        ? `Support (${nearSR.touches}T) + Short Squeeze · Score ${sq.score}/100`
-        : `Resistance (${nearSR.touches}T) + Long Flush · Score ${sq.score}/100`,
+      label: tl('CHART_SETUP_PRIME_LABEL'),
+      detail: tl(nearSR.type === 'support' ? 'CHART_SETUP_PRIME_DETAIL_SUPPORT' : 'CHART_SETUP_PRIME_DETAIL_RESISTANCE', { touches: nearSR.touches, score: sq.score }),
       explanation: nearSR.type === 'support'
         ? tl('CHART_SETUP_PRIME_LONG_TIP')
         : tl('CHART_SETUP_PRIME_SHORT_TIP'),
       color: 'var(--amber)', bg: 'rgba(251,191,36,0.10)', bdr: 'rgba(251,191,36,0.28)',
     };
     return {
-      label: 'Setup Forming',
-      detail: `Near ${nearSR.type} (${nearSR.touches} touches) · Squeeze ${sq.score}/100`,
-      explanation: `Squeeze + ${nearSR.type} confluence (separate from the chart's own Buy/Sell signal) - the squeeze and the ${nearSR.type} level aren't lined up yet. Watch for direction confirmation - don't jump in early.`,
+      label: tl('CHART_SETUP_FORMING_LABEL'),
+      detail: tl(nearSR.type === 'support' ? 'CHART_SETUP_FORMING_DETAIL_SUPPORT' : 'CHART_SETUP_FORMING_DETAIL_RESISTANCE', { touches: nearSR.touches, score: sq.score }),
+      explanation: tl(nearSR.type === 'support' ? 'CHART_SETUP_FORMING_TIP_SUPPORT' : 'CHART_SETUP_FORMING_TIP_RESISTANCE'),
       color: 'var(--accent)', bg: 'rgba(26,122,255,0.10)', bdr: 'rgba(26,122,255,0.28)',
     };
   })();
