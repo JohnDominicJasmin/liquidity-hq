@@ -608,6 +608,7 @@
   "ONBOARDING_FLOW_LAUNCH_DASHBOARD2": "Launch Dashboard",
   "ONBOARDING_FLOW_CONTINUE2": "Continue",
   "ONBOARDING_FLOW_SKIP_QUESTION2": "Skip this question",
+  "ONBOARDING_FLOW_NEW_ACCOUNT": "New account for {email}",
   "ONBOARDING_FLOW_PREPARING_TITLE": "Setting up…",
   "ONBOARDING_FLOW_PREPARING_SUB": "This only takes a moment.",
   "ONBOARDING_FLOW_FOOTER_DISCLAIMER": "LiquidityHQ provides data analytics and software tools for informational purposes only. This is not financial, investment, or trading advice. Trade at your own risk.",

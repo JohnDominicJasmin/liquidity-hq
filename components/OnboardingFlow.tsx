@@ -488,6 +488,8 @@ export default function OnboardingFlow({ onStartTour }: Props) {
             {/* ── Step 0: Profile ── */}
             {step === 0 && (
               <>
+                {/* Signing in with an address that has no account makes one (magic link, Google): the first step says which address it is for. */}
+                {user?.email && <div className="obw-desc" data-testid="obw-new-account">{t('ONBOARDING_FLOW_NEW_ACCOUNT', { email: user.email })}</div>}
                 <div style={{ marginBottom: 'var(--space-4)' }}>
                   <label className="obw-label" htmlFor="obw-display-name">
                     {t('ONBOARDING_FLOW_DISPLAY_NAME_LABEL')} <span className="opt">{t('ONBOARDING_FLOW_OPTIONAL')}</span>
