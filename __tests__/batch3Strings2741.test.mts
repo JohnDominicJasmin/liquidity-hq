@@ -135,6 +135,8 @@ const VENDOR = /\b(?:xai|x\.ai|grok|openai|anthropic|claude|gpt|gemini|chatgpt|l
 const hangul = /[ᄀ-ᇿ㄰-㆏가-힯]/, han = /[一-鿿]/, cyr = /[Ѐ-ӿ]/, kana = /[぀-ヿ]/;
 /* named exceptions to "no value equals English": none today. A proper noun would be added HERE with its reason. */
 const EQUAL_OK: Record<string, string> = {};
+/* RE-ANCHORED for #3184: a key this held migration inserted that a LATER migration re-words. Its en row here is the OLD text, so K1's "en row equals the shipped default" cannot hold for it; K1b pins the later migration's en row to the default instead. Each entry names the migration that supersedes it. */
+const SUPERSEDED: Record<string, string> = { ACCUMULATION_REASON_CVD: '20261213r_labels_buying_outpaces_selling.sql' };
 
 /** Every violation of the migration rules in `raw`, grouped by cell. Pure, so each CONTROL feeds it a broken text and reads the SAME cell. */
 function migChecks(raw: string, defs: Record<string, string>, labelKeys: readonly string[]): Record<'P1' | 'K1' | 'X1' | 'L1' | 'V1' | 'H1' | 'H2' | 'H3' | 'H4' | 'H5' | 'H6', string[]> {
@@ -160,7 +162,7 @@ function migChecks(raw: string, defs: Record<string, string>, labelKeys: readonl
     if (arr.filter((x) => x === k).length !== 1) out.K1.push(`${k}: registered ${arr.filter((x) => x === k).length} times in LABEL_KEYS`);
     if (!(k in defs)) out.K1.push(`${k}: no shipped English default`);
   }
-  for (const r of prod.filter((x) => x.locale === 'en')) if (defs[r.key] !== r.value) out.K1.push(`${r.key}/en differs from labelDefaults.en.json`);
+  for (const r of prod.filter((x) => x.locale === 'en')) if (defs[r.key] !== r.value && !(r.key in SUPERSEDED)) out.K1.push(`${r.key}/en differs from labelDefaults.en.json`);
   /* X1 */
   for (const r of prod) {
     const want = defs[r.key]; if (want === undefined) continue;
@@ -725,4 +727,17 @@ test('J1. GexTable reads the word "regime" through GEX_TABLE_REGIME_WORD and Pla
   /* CONTROLS: the pins do see the pre-PR text */
   assert.match('<span> regime - {regimeDesc}</span>', /> regime - /); assert.ok('<Link title="Trial">'.includes('title="Trial"'));
   assert.ok(/const \{[^}]*\bt\b[^}]*\} = useLabels\(\)/.test(gex) && /const \{[^}]*\bt\b[^}]*\} = useLabels\(\)/.test(plan), 'a component that calls t must read it from useLabels');
+});
+
+test('K1b. a key this migration inserted and a later one re-worded: the LATER migration carries the shipped default as its en row (prod and dev blocks), and this one still holds the old text', () => {
+  for (const [key, later] of Object.entries(SUPERSEDED)) {
+    const enRow = new RegExp(String.raw`\('${key}','en','((?:[^']|'')*)'\)`, 'g');
+    const rows = [...read(`supabase/migrations/${later}`).matchAll(enRow)].map((m) => m[1].replace(/''/g, "'"));
+    assert.equal(rows.length, 2, `${key}: the later migration must carry one en row in each block (prod and dev)`);
+    for (const v of rows) assert.equal(v, DEF[key], `${key}: the later migration's en row differs from the shipped default`);
+    const old = [...RAW.matchAll(enRow)].map((m) => m[1]);
+    assert.ok(old.length > 0 && old.every((v) => v !== DEF[key]), `${key}: the held migration no longer holds the old text, so the exception is dead: remove it from SUPERSEDED`);
+  }
+  const drift = migChecks(RAW.replace("('JOURNAL_SESSION_LONDON','en','London')", () => "('JOURNAL_SESSION_LONDON','en','London session')"), DEF, LABEL_KEYS).K1;
+  assert.ok(drift.length > 0, 'CONTROL K1: an en row that differs from the default and is NOT superseded must still be flagged');
 });
