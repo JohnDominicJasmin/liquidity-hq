@@ -34,7 +34,7 @@ const ALL_GLOSSARY: GlossaryCategory[] = [
       {
         slug: 'ema-ribbon',
         term: 'EMA Ribbon',
-        definition: 'A set of exponential moving averages (fast, mid, slow) plotted together. When they fan out in order and price holds above or below all of them, that\'s a clean trend. When they tangle together, price is choppy and directionless. A "ribbon strategy" waits for price to pull back into the ribbon\'s value zone with the trend still intact before entering.',
+        definition: 'A set of exponential moving averages (fast, mid, slow) plotted together. When they fan out in order and price holds above or below all of them, traders often read that as a clean trend. When they tangle together, they often read it as choppy, directionless price. A "ribbon strategy" waits for price to pull back into the ribbon\'s value zone with the trend still intact before entering.',
       },
       {
         slug: 'choppiness-index',
@@ -55,7 +55,7 @@ const ALL_GLOSSARY: GlossaryCategory[] = [
       {
         slug: 'open-interest',
         term: 'Open Interest (OI)',
-        definition: 'The total number of futures/perpetual contracts currently open (not yet closed). Rising OI with rising price means new money is entering long - a real trend. Rising OI with falling price means new shorts are piling in. Falling OI means positions are closing, not opening - a weaker, more fragile move either direction.',
+        definition: 'The total number of futures/perpetual contracts currently open (not yet closed). Traders often read rising OI with rising price as new money entering long, a real trend. Rising OI with falling price is often read as new shorts piling in. Falling OI means positions are closing, not opening, which is often read as a weaker, more fragile move in either direction.',
       },
       {
         slug: 'cvd',
@@ -80,7 +80,7 @@ const ALL_GLOSSARY: GlossaryCategory[] = [
       {
         slug: 'squeeze-score',
         term: 'Squeeze / Flush Score',
-        definition: 'A composite 0-100 score blending funding rate and long/short ratio to estimate how overcrowded one side of the market is. A high score on the short side means shorts are overpaying and overcrowded - fuel for a squeeze (a sharp move up that forces them to buy back). A high score on the long side signals the mirror case: a flush risk to the downside.',
+        definition: 'A composite 0-100 score blending funding rate, the long/short ratio, taker buy/sell pressure and volume spikes to estimate how overcrowded one side of the market is. A high score on the short side means shorts are overpaying and overcrowded - fuel for a squeeze (a sharp move up that forces them to buy back). A high score on the long side signals the mirror case: a flush risk to the downside.',
       },
       {
         slug: 'whale-trade',
@@ -95,12 +95,12 @@ const ALL_GLOSSARY: GlossaryCategory[] = [
       {
         slug: 'distribution',
         term: 'Distribution',
-        definition: 'The mirror of accumulation: price still grinding up, but flow underneath (order book imbalance, weakening taker-buy ratio, open interest unwinding even as price rises) suggests large players are quietly selling into strength rather than adding. A classic pattern before a local top.',
+        definition: 'The mirror of accumulation: price still grinding up, but flow underneath (order book imbalance, weakening taker-buy ratio, open interest unwinding even as price rises) suggests large players may be selling into strength rather than adding. Traders often watch it as a possible warning near a local top; it does not predict one.',
       },
       {
         slug: 'carry-arb',
         term: 'Carry Arbitrage',
-        definition: 'A delta-neutral trade that profits purely from an extreme funding rate: go long spot and short the equivalent perpetual (or vice versa when funding is very negative), collecting the funding payment without taking on directional price risk.',
+        definition: 'A delta-neutral approach that aims to collect an extreme funding rate: go long spot and short the equivalent perpetual (or the reverse when funding is very negative), so the position has little exposure to the price direction. It still carries costs and risks: trading fees, the gap between the spot and perpetual prices, and liquidation of the short side if price rises sharply.',
       },
     ],
   },
@@ -111,7 +111,7 @@ const ALL_GLOSSARY: GlossaryCategory[] = [
       {
         slug: 'fear-greed-index',
         term: 'Fear & Greed Index',
-        definition: 'A 0-100 sentiment gauge built from volatility, momentum, social activity, and other inputs. Low readings (extreme fear) often mark points of maximum pessimism and historically precede bounces; high readings (extreme greed) mark euphoria and often precede pullbacks. A contrarian tool, not a timing tool.',
+        definition: 'A 0-100 sentiment gauge built from volatility, momentum, social activity, and other inputs. Traders often read low readings (extreme fear) as maximum pessimism and high readings (extreme greed) as euphoria, and some use it as a contrarian input. It is not a timing tool, and extremes can last for weeks.',
       },
       {
         slug: 'btc-dominance',
@@ -182,8 +182,8 @@ const ALL_GLOSSARY: GlossaryCategory[] = [
     entries: [
       {
         slug: 'raid-probability-meter',
-        term: 'Raid Probability Meter (RPM)',
-        definition: 'A proprietary 0-100 score blending session timing, day of week, Fear & Greed, funding rate, and order-book wall proximity to estimate how likely a "raid" - price being pushed into a cluster of stop-losses or liquidations to grab that liquidity - is right now.',
+        term: 'Market Read score',
+        definition: 'The 0-100 score on the Market Read card. It blends session timing, day of week, Fear & Greed and funding to describe how strongly those conditions line up right now, alongside a smart-money factor. It describes conditions; it is not a probability that any move will happen.',
       },
       {
         slug: 'smart-money-score',
@@ -193,7 +193,7 @@ const ALL_GLOSSARY: GlossaryCategory[] = [
       {
         slug: 'alert-outcome-tracking',
         term: 'Alert Outcome Tracking',
-        definition: 'LiquidityHQ logs the price at the moment each directional alert fires, then checks back 24 and 48 hours later to record whether price actually moved the way the alert implied - misses included. It\'s the honest track record behind each alert type, not a backtest or a cherry-picked highlight reel.',
+        definition: 'LiquidityHQ logs the price at the moment each directional alert fires, then checks back 24 and 48 hours later to record whether price moved the way the alert implied, misses included. The record is kept for our own checks; it is not a backtest, and it does not predict how future alerts will do.',
       },
       {
         slug: 'session-windows',

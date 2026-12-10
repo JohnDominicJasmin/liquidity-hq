@@ -487,6 +487,7 @@ export default function GrokChat() {
           return;
         }
         if (j?.usage && usage) setUsage({ ...usage, ...j.usage });   // a refused-and-handed-back answer carries the corrected counts
+        if (res.status === 503) throw new LocalizedError(t('AI_ERR_UNAVAILABLE'));   // the service is off: say so in the customer's words, never "AI is not configured"
         /* The server's own sentence, or the translated fallback: never a bare status code like "502 - ..." (owner sweep 2026-11-18). */
         throw new LocalizedError(apiErrorText(t, res.status, j?.code, j?.error, 'CHAT_UNKNOWN_ERROR'));
       }

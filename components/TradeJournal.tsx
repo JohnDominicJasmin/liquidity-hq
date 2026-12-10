@@ -7,6 +7,7 @@ import { useState, useEffect, useMemo, useRef, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { COINS, CoinId } from '@/lib/marketStore';
 import { getLocalNow, getSessionName } from '@/lib/session';
+import { localDateString } from '@/lib/localDate';
 import { trText } from '@/lib/marketReadText';
 import { getSupabase, getAuthToken } from '@/lib/supabase';
 import AuthGate from './AuthGate';
@@ -378,7 +379,7 @@ function Inner() {
   const [thesisError, setThesisError] = useState<{ id: string; message: string } | null>(null);
   const [thesisFormSymbol,     setThesisFormSymbol]     = useState('');
   const [thesisFormDirection,  setThesisFormDirection]  = useState<'LONG' | 'SHORT'>('LONG');
-  const [thesisFormDate,       setThesisFormDate]       = useState(() => new Date().toISOString().slice(0, 10));
+  const [thesisFormDate,       setThesisFormDate]       = useState(() => localDateString());
   const [thesisFormText,       setThesisFormText]       = useState('');
   const [thesisFormAssumptions, setThesisFormAssumptions] = useState(['', '', '']);
 
@@ -670,7 +671,7 @@ function Inner() {
     setThesisFormSymbol('');
     setThesisFormText('');
     setThesisFormAssumptions(['', '', '']);
-    setThesisFormDate(new Date().toISOString().slice(0, 10));
+    setThesisFormDate(localDateString());
   };
 
   const deleteThesis = (id: string) => {
@@ -716,7 +717,7 @@ function Inner() {
       const feedback = json.analysis ?? '';
       const score    = extractScore(feedback);
       const updated  = theses.map(th => th.id === thesis.id
-        ? { ...th, lastFeedback: feedback, lastScore: score, lastScoreDate: new Date().toISOString().slice(0, 10) }
+        ? { ...th, lastFeedback: feedback, lastScore: score, lastScoreDate: localDateString() }
         : th,
       );
       setTheses(updated);
