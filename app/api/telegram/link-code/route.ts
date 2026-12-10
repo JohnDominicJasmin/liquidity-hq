@@ -6,7 +6,7 @@ import { T } from '@/lib/tables';
 import { makeLinkCode } from '@/lib/telegramLinkCode';
 import { fetchAuthUser } from '@/lib/authUser';
 import { bearerToken } from '@/lib/bearerToken';
-import { hasProFeatures } from '@/lib/entitlements';
+import { getEntitlementStatus } from '@/lib/entitlements';
 
 export const dynamic = 'force-dynamic';
 
@@ -58,7 +58,10 @@ export async function POST(req: NextRequest) {
 
   /* TELEGRAM ALERTS ARE PRO (path 18): the page locks Connect Telegram for Free, and the server says the same. Before this a Free account could be linked by a direct call (nothing was
      ever sent to it: the alert cron sends to Pro only), so the lock was the only gate. A trial counts as Pro here, as everywhere else for features. */
-  if (!(await hasProFeatures(token, auth.user.id))) {
+  const plan = await getEntitlementStatus(token, auth.user.id);
+  /* A plan read that FAILED is not "not Pro": a paying account on a transient error is told to try again (retryable 503), never that Telegram is a Pro feature. */
+  if (plan === 'unknown') return NextResponse.json({ error: 'PLAN_UNAVAILABLE' }, { status: 503 });
+  if (plan !== 'entitled') {
     return NextResponse.json({ error: 'PRO_REQUIRED', message: 'Telegram alerts are a Pro feature.' }, { status: 403 });
   }
 
