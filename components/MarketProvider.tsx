@@ -460,7 +460,7 @@ export default function MarketProvider(
             : {}),
           oi: curOI,
           perpPrice: curPrice,
-          ...(oiRead.answered ? { oiTrend: oiRead.trend } : {}),
+          ...(oiRead.answered ? { oiTrend: oiRead.trend, oiTrendAnswered: true } : {}),
           ...(nextFrBybit !== null ? { nextFrEstimate: nextFrBybit } : {}),
           ...(nextFtMs > 0        ? { nextFundingTime: nextFtMs }    : {}),
         };
@@ -1283,7 +1283,7 @@ export default function MarketProvider(
           // Pre-populate history so live polls have a baseline
           oiHistRef.current[coin as CoinId] = [...readings];
 
-          updateCoin(coin as CoinId, { oiTrend: trendBetween(readings[0], readings[1]) });
+          updateCoin(coin as CoinId, { oiTrend: trendBetween(readings[0], readings[1]), oiTrendAnswered: true });
         } catch { /* fail silently */ }
       })
     );
@@ -1429,6 +1429,8 @@ export default function MarketProvider(
           fng: parseInt(items[0].value),
           fngLabel: items[0].value_classification || '',
           fngPrev: items[1] ? parseInt(items[1].value) : null,
+          /* The day the value belongs to: the source's own timestamp (seconds, the start of that UTC day), so the screens can date a figure that changes once a day. */
+          fngAsOf: Number.isFinite(Number(items[0].timestamp)) && Number(items[0].timestamp) > 0 ? Number(items[0].timestamp) * 1000 : null,
         }));
         return;
       } catch {
@@ -1481,6 +1483,7 @@ export default function MarketProvider(
           ...s,
           btcDom:       parseFloat(dom.toFixed(2)),
           btcDomHistory:[...s.btcDomHistory.slice(-9), parseFloat(dom.toFixed(2))],
+          btcDomAt:     Date.now(),
           btcDomChg24h: typeof domChg24 === 'number' && Number.isFinite(domChg24) ? domChg24 : s.btcDomChg24h,
           ethDom:       ethDom != null ? parseFloat(ethDom.toFixed(2)) : s.ethDom,
         }));
@@ -1537,7 +1540,7 @@ export default function MarketProvider(
       const beat  = eligible.filter(c => (c.quote?.USD?.percent_change_90d ?? -Infinity) > btc90).length;
       const score = Math.round((beat / eligible.length) * 100);
 
-      setStore(s => ({ ...s, altSeasonScore: score, altSeasonStatus: 'ok' }));
+      setStore(s => ({ ...s, altSeasonScore: score, altSeasonStatus: 'ok', altSeasonAt: Date.now() }));
     } catch { setStore(s => ({ ...s, altSeasonStatus: s.altSeasonStatus === 'ok' ? 'ok' : 'failed' })); }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
