@@ -1,0 +1,62 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { apiError } from '@/lib/apiError';
+import { rateLimit } from '@/lib/rateLimit';
+import { fetchAuthUser } from '@/lib/authUser';
+import { anonServerClient } from '@/lib/supabase-user';
+import { bearerToken } from '@/lib/bearerToken';
+import { readJsonCapped } from '@/lib/requestBody';
+import { signedInRecently } from '@/lib/recentSignIn';
+import { passwordMeetsPolicy } from '@/lib/passwordPolicy';
+
+export const dynamic = 'force-dynamic';
+
+/* CHANGE OR SET THE PASSWORD FROM SETTINGS (account hunt S3, PM 2026-12-10). Like the reset page, a change ends every OTHER session. And like a person standing at the keyboard:
+ * with a current password the server checks it with Auth (a wrong one changes nothing); without one (an account that never set a password) the person must have signed in within
+ * the last 10 minutes, checked here from the token's own sign-in time. The change itself is Auth's, started AS the person with their own token. */
+export async function POST(req: NextRequest) {
+  const token = bearerToken(req.headers);
+  if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  try {
+    const user = await fetchAuthUser(token);
+    if (!user?.id) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!rateLimit(`account-password:${user.id}`, 5, 10 * 60_000)) return NextResponse.json({ error: 'rate_limited' }, { status: 429 });
+
+    const capped = await readJsonCapped(req, 2_048);
+    if (capped.tooLarge) return NextResponse.json({ error: 'too_large' }, { status: 413 });
+    const body = (capped.value ?? {}) as { newPassword?: unknown; currentPassword?: unknown; captchaToken?: unknown };
+    const next = typeof body.newPassword === 'string' ? body.newPassword : '';
+    const current = typeof body.currentPassword === 'string' ? body.currentPassword : '';
+    const captchaToken = typeof body.captchaToken === 'string' && body.captchaToken ? body.captchaToken : undefined;
+    if (!passwordMeetsPolicy(next)) return NextResponse.json({ error: 'weak_password' }, { status: 400 });
+
+    if (current) {
+      if (!user.email) return NextResponse.json({ error: 'recent_signin_required' }, { status: 403 });
+      const { error: signInErr } = await anonServerClient().auth.signInWithPassword({ email: user.email, password: current, ...(captchaToken ? { options: { captchaToken } } : {}) });
+      if (signInErr) {
+        if (/captcha/i.test(signInErr.message)) return NextResponse.json({ error: 'captcha_failed' }, { status: 400 });
+        if (/invalid login credentials|invalid_credentials/i.test(`${signInErr.message} ${(signInErr as { code?: string }).code ?? ''}`)) return NextResponse.json({ error: 'wrong_current_password' }, { status: 403 });
+        return apiError('account/password', signInErr, 502, 'Could not check the password');
+      }
+    } else if (!(await signedInRecently(token))) {
+      return NextResponse.json({ error: 'recent_signin_required' }, { status: 403 });
+    }
+
+    const base = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? '').replace(/\/+$/, '');
+    const headers = { 'Content-Type': 'application/json', apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? '', Authorization: `Bearer ${token}` };
+    const res = await fetch(`${base}/auth/v1/user`, { method: 'PUT', headers, body: JSON.stringify({ password: next }), signal: AbortSignal.timeout(15_000) });
+    if (!res.ok) {
+      const j = (await res.json().catch(() => null)) as { error_code?: string; msg?: string; message?: string } | null;
+      const text = `${j?.error_code ?? ''} ${j?.msg ?? ''} ${j?.message ?? ''}`;
+      if (/same_password|different from the old/i.test(text)) return NextResponse.json({ error: 'same_password' }, { status: 422 });
+      if (/weak_password|should (be|contain)/i.test(text)) return NextResponse.json({ error: 'weak_password' }, { status: 400 });
+      if (res.status === 401 || res.status === 403) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      return apiError('account/password', new Error(`Auth refused the password change: ${res.status} ${j?.error_code ?? ''}`), 502, 'Could not change the password');
+    }
+    /* Every other session ends, as on the reset page. A failure here is logged, not shown: the password HAS changed. */
+    const out = await fetch(`${base}/auth/v1/logout?scope=others`, { method: 'POST', headers, signal: AbortSignal.timeout(15_000) }).catch((e: unknown) => e);
+    if (out instanceof Error || (out instanceof Response && !out.ok)) console.error('[account/password] other sessions not ended after a password change');
+    return NextResponse.json({ saved: true });
+  } catch (e) {
+    return apiError('account/password', e);
+  }
+}

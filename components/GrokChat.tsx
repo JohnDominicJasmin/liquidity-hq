@@ -1,4 +1,5 @@
 'use client';
+import { useUndoDelete } from '@/components/UndoToast';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { renderChatMarkdown } from '@/lib/renderChatMarkdown';
@@ -10,6 +11,7 @@ import {
 import { getSessionName, plainSessionName } from '@/lib/session';
 import { readAccountItem, writeAccountItem, CHAT_HISTORY_NAME } from '@/lib/accountStorage';
 import { useLabels } from '@/lib/labels';
+import { apiErrorText, LocalizedError } from '@/lib/apiErrorText';
 import type { LabelKey } from '@/lib/labelKeys';
 import { useNews, GeoEvent } from '@/components/NewsProvider';
 import { useAuth } from '@/components/AuthProvider';
@@ -24,6 +26,8 @@ import { latestStructureSignal, describeStructureSignal } from '@/lib/priceActio
 import { needsLiveSearch } from '@/lib/searchTriggers';
 import { describeSelection, selectionForPlan } from '@/lib/strategyRegistry';
 import { describeIndicatorSettings } from '@/lib/indicatorSettingsText';
+import { currentArenaChatState } from '@/lib/arenaChatState';
+import type { ChatArena } from '@/lib/chatPrompt';
 import { binanceKlineSource } from '@/lib/coins';
 import { fetchBybitKlinesRetry } from '@/lib/bybitKlines';
 import CoinMultiSelect from './CoinMultiSelect';
@@ -31,7 +35,9 @@ import { activatable } from '@/lib/activatable';
 import { PAGE_COIN_EVENT, currentPageCoin } from '@/lib/pageCoin';
 import { MARKET_DATA_NEEDED_EVENT } from '@/lib/marketDataNeeded';
 import AiDisclaimer from '@/components/AiDisclaimer';
+import { useFormDraft } from '@/lib/useFormDraft';
 import { accountRatio } from '@/lib/accountRatioVenue';
+import { dateLocale } from '@/lib/dateLocale';
 
 // A 429 from /api/grok-chat can mean the caller's own daily cap OR the
 // app-wide circuit breaker (AI_GLOBAL_DAILY_MAX) - the server already words
@@ -81,7 +87,7 @@ function loadHistory(userId: string | undefined): SavedConvo[] {
 function persistHistory(userId: string | undefined, convos: SavedConvo[]) {
   writeAccountItem(CHAT_HISTORY_NAME, userId, JSON.stringify(convos.slice(0, MAX_CONVOS)));
 }
-function relTime(ts: number, t: (k: LabelKey, v?: Record<string, string | number>) => string): string {
+function relTime(ts: number, t: (k: LabelKey, v?: Record<string, string | number>) => string, loc: string | undefined): string {
   const d = Date.now() - ts;
   const m = Math.floor(d / 60000);
   const h = Math.floor(d / 3600000);
@@ -90,7 +96,7 @@ function relTime(ts: number, t: (k: LabelKey, v?: Record<string, string | number
   if (m < 60) return t('ALERTS_AGO_MINUTES', { n: m });
   if (h < 24) return t('ALERTS_AGO_HOURS', { n: h });
   if (dy < 7) return t('ALERTS_AGO_DAYS', { n: dy });
-  return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  return new Date(ts).toLocaleDateString(loc, { month: 'short', day: 'numeric' });
 }
 
 /* Follow-up chips come from the SAME answer now (#1631 E): the server asks for a FOLLOW-UPS block and splits it off
@@ -127,6 +133,13 @@ const QUICK = [
 /* ── Chat context: DATA only (#1631 E) ─────────────────────────────
    The system prompt is written on the server (lib/chatPrompt.ts) from these values; the browser no longer sends instructions. Labels that
    our own code derives (squeeze, funding class, sector rotation, structure, session) travel as short strings; the server bounds every field. */
+/** The Arena page's current facts when the chat is about the SAME coin the Arena shows; otherwise nothing (a read of another coin must never be passed off as this one's). */
+function arenaFactsFor(coin: string): ChatArena | undefined {
+  const st = currentArenaChatState();
+  if (!st || st.coin !== coin) return undefined;
+  return { tf: st.tf, ...(st.read ? { read: st.read } : {}), ...(st.strategyCall ? { strategyCall: st.strategyCall } : {}), ...(st.marker ? { marker: st.marker } : {}) };
+}
+
 function buildChatContext(
   store: ReturnType<typeof useMarket>['store'],
   coin: CoinId,
@@ -135,6 +148,8 @@ function buildChatContext(
   structureLine: string,
   selection: string | null,
   indicatorSettings: string | undefined,
+  strategy: string | null,
+  arena: ChatArena | undefined,
 ) {
   const c  = store.coins[coin];
   const sq = computeSqueezeScore(c);
@@ -164,6 +179,10 @@ function buildChatContext(
     geo: geoEvents.slice(0, 5).map(g => `[${g.tag}] ${g.headline} (${g.timeStr})`),
     selection: selection || undefined,
     indicatorSettings,
+    /* The Arena strategy picked right now, by id; the server maps it to its name and drops anything unknown. */
+    strategy: strategy || undefined,
+    /* What the Arena shows for this coin right now (timeframe, latest read, the strategy's call, the latest marker); read at send time, never seeded once. */
+    arena,
   };
 }
 
@@ -176,7 +195,8 @@ export default function GrokChat() {
   const { user, loading: authLoading } = useAuth();
   const { entitlementStatus, entitlementsLoading } = useAuth();
   const { settings, settingsLoadStatus } = useSettings();
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
+  const undo = useUndoDelete();
 
   const [open,           setOpen]           = useState(false);
   const [expanded,       setExpanded]       = useState(false);
@@ -259,6 +279,8 @@ export default function GrokChat() {
   const currentIdRef                = useRef<string>(genId());
 
   const [fabVisible,    setFabVisible]    = useState(true);
+  /* On a phone the circle steps aside while it sits over a SMALL control (a show-password eye, a hint's close X): those cannot be reached around it. Checked after a scroll, a resize or a change on the page. */
+  const [fabCovering,   setFabCovering]   = useState(false);
 
   /* The string the badge should PRICE, when it is not the one in the box (#382).
    *
@@ -279,9 +301,11 @@ export default function GrokChat() {
   useEffect(() => {
     const previous = historyOwnerRef.current;
     historyOwnerRef.current = user?.id;
-    if (previous && previous !== user?.id) { currentIdRef.current = genId(); setMsgs([]); setError(''); }
+    if (previous && previous !== user?.id) { currentIdRef.current = genId(); setMsgs([]); setError(''); setInput(''); }
     setConvos(loadHistory(user?.id));
   }, [user?.id]);
+  // 142az: an unsent question comes back after a reload. Declared after the account reset above, so the reset runs first.
+  useFormDraft('chat-question', user?.id, input, !input, kept => setInput(typed => typed || kept));
 
   /* ── Latest market-structure break for the selected coin ──
      Only runs while the panel is open: this is the one piece of chat context
@@ -356,6 +380,40 @@ export default function GrokChat() {
     };
   }, []);
 
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 639px)');
+    let raf = 0;
+    const SMALL = 72;
+    const check = () => {
+      raf = 0;
+      if (!mq.matches || openRef.current) { setFabCovering(false); return; }
+      const el = launcherRef.current;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      if (!r.width) { setFabCovering(false); return; }
+      const pts: Array<[number, number]> = [[0.5, 0.5], [0.15, 0.15], [0.85, 0.15], [0.15, 0.85], [0.85, 0.85]];
+      let covers = false;
+      for (const [fx, fy] of pts) {
+        for (const under of document.elementsFromPoint(r.left + r.width * fx, r.top + r.height * fy)) {
+          if (el.contains(under)) continue;
+          const ctl = under.closest<HTMLElement>('a,button,input,select,textarea,[role="button"],[role="checkbox"],[role="switch"]');
+          if (!ctl || el.contains(ctl) || ctl.closest('.tnav-tabs,.tnav-mhead')) continue;
+          const cr = ctl.getBoundingClientRect();
+          if (cr.width <= SMALL && cr.height <= SMALL) { covers = true; break; }
+        }
+        if (covers) break;
+      }
+      setFabCovering(prev => (prev === covers ? prev : covers));
+    };
+    const schedule = () => { if (!raf) raf = requestAnimationFrame(check); };
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
+    const mo = new MutationObserver(schedule);
+    mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+    schedule();
+    return () => { window.removeEventListener('scroll', schedule); window.removeEventListener('resize', schedule); mo.disconnect(); if (raf) cancelAnimationFrame(raf); };
+  }, []);
+
   /* Closing the panel always restores the FAB. Belt and braces alongside the
    * ref above: whatever else happened, the button must be reachable once the
    * thing it opens is shut. */
@@ -386,10 +444,19 @@ export default function GrokChat() {
 
   /* ── Focus input when panel opens ── */
   useEffect(() => {
-    if (open && !histView) setTimeout(() => inputRef.current?.focus(), 200);
+    if (open && !histView) setTimeout(() => {
+      const el = inputRef.current;
+      if (!el) return;
+      // A question brought back from before shows at its full height, as it did while typed.
+      if (el.value) { el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 120) + 'px'; }
+      el.focus();
+    }, 200);
   }, [open, histView]);
 
   /* ── Send message ── */
+  /* 142ar: a question that was not answered is not the customer's to retype. It goes back into the box and out of the thread, and Try again sends it as it was. */
+  const [failedAsk, setFailedAsk] = useState<{ text: string; coin?: CoinId; display?: string } | null>(null);
+
   const sendMsg = useCallback(async (text: string, coinOverride?: CoinId, display?: string) => {
     /* ── Auth gate: show login modal if not signed in ── */
     // #1342: wait for auth to resolve before deciding. Branching on `!user`
@@ -417,6 +484,13 @@ export default function GrokChat() {
     setLoading(true);
     setError('');
     setRateLimited(false);
+    setFailedAsk(null);
+    const putBack = (canRetry: boolean) => {
+      setMsgs(prev => prev.filter(m => m !== userMsg));
+      // A prompt the app wrote for them (display) is not typed text: only Try again brings it back.
+      if (!display) setInput(typed => typed || text);
+      if (canRetry) setFailedAsk({ text, coin: coinOverride, display });
+    };
 
     /* Get auth token for server-side proxy */
     const token = await getAuthToken();
@@ -431,7 +505,7 @@ export default function GrokChat() {
       /* #1631 E: the browser sends DATA (the context below) and the conversation; /api/grok-chat writes the system prompt
          (lib/chatPrompt.ts). An educational question with no search gets the short prompt (minimal), as before. #985 gap 2: the
          selection is read fresh on every turn. */
-      const context = buildChatContext(store, activeCoin, latestHeadlines, geoEvents, structureLine, describeSelection(selectionForPlan(chatSelection, !authLoading && !entitlementsLoading && entitlementStatus === 'not_entitled')), describeIndicatorSettings(settings.strategy_params));
+      const context = buildChatContext(store, activeCoin, latestHeadlines, geoEvents, structureLine, describeSelection(selectionForPlan(chatSelection, !authLoading && !entitlementsLoading && entitlementStatus === 'not_entitled')), describeIndicatorSettings(settings.strategy_params), settings.arena_strategy ?? null, arenaFactsFor(activeCoin));
       // Cap at last 8 messages (4 pairs) - prevents token cost growing unbounded
       const apiMsgs = history.slice(-8).map(m => ({ role: m.role, content: m.content }));
 
@@ -451,33 +525,40 @@ export default function GrokChat() {
       });
       const j = await res.json().catch(() => ({}));
       if (!res.ok) {
-        if (j?.code === 'AUTH_REQUIRED') { setShowLoginModal(true); setLoading(false); return; }
+        if (j?.code === 'AUTH_REQUIRED') { putBack(true); setShowLoginModal(true); setLoading(false); return; }
         if (j?.code === 'RATE_LIMIT') {
           const u = j.usage;
           if (u && usage) setUsage({ ...usage, ...u });
           setRateLimited(true);
+          putBack(false);
           setError(typeof j?.error === 'string' && j.error.trim() ? j.error : t('CHAT_RATE_LIMIT_RESETS', { what: useSearch ? t('CHAT_NO_LIVE_SEARCHES_TODAY') : t('CHAT_NO_MESSAGES_TODAY'), time: nextResetLocalTime() }));
           setLoading(false);
           return;
         }
+        if (j?.usage && usage) setUsage({ ...usage, ...j.usage });   // a refused-and-handed-back answer carries the corrected counts
         /* The server's own sentence, or the translated fallback: never a bare status code like "502 - ..." (owner sweep 2026-11-18). */
-        throw new Error(typeof j?.error === 'string' && j.error.trim() && !/grok|x\.ai|xai/i.test(j.error) ? j.error : t('CHAT_UNKNOWN_ERROR'));
+        throw new LocalizedError(apiErrorText(t, res.status, j?.code, j?.error, 'CHAT_UNKNOWN_ERROR'));
       }
       if (j._usage && usage) setUsage({ ...usage, ...j._usage });
-      const reply: string = typeof j.text === 'string' && j.text ? j.text : '(no response)';
+      /* The server answers an empty or cut-off reply with an error (and hands the use back), so a 200 without text is not shown as an answer. */
+      if (typeof j.text !== 'string' || !j.text) throw new LocalizedError(t('API_ERR_EMPTY_ANSWER'));
+      const reply: string = j.text;
+      /* A cut-off answer is shown with a line saying so (it counts as a use: the trader got content). */
+      const shown: string = j.cutShort === true ? `${reply}\n\n${t('CHAT_ANSWER_CUT_SHORT')}` : reply;
       const replyTs = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       /* Follow-up chips come with the answer (no second call, #1631 E), and as before only on a substantial answer, not a one-liner. */
       const followUps: string[] = reply.length > 150 && Array.isArray(j.followUps)
         ? j.followUps.filter((q: unknown): q is string => typeof q === 'string').slice(0, 3)
         : [];
-      setMsgs(prev => [...prev, { role: 'assistant', content: reply, ts: replyTs, ...(followUps.length ? { followUps } : {}) }]);
+      setMsgs(prev => [...prev, { role: 'assistant', content: shown, ts: replyTs, ...(followUps.length ? { followUps } : {}) }]);
     } catch (e) {
-      setError(e instanceof DOMException && e.name === 'TimeoutError' ? t('CHAT_TIMEOUT') : e instanceof Error ? e.message : t('CHAT_UNKNOWN_ERROR'));
+      putBack(true);
+      setError(e instanceof DOMException && e.name === 'TimeoutError' ? t('CHAT_TIMEOUT') : e instanceof LocalizedError ? e.message : t('CHAT_UNKNOWN_ERROR'));
     } finally {
       setLoading(false);
       setPendingText(null);
     }
-  }, [msgs, coin, liveActive, store, latestHeadlines, geoEvents, user, authLoading, usage, setUsage, chatSelection, entitlementStatus, entitlementsLoading, settings.strategy_params]);
+  }, [msgs, coin, liveActive, store, latestHeadlines, geoEvents, user, authLoading, usage, setUsage, chatSelection, entitlementStatus, entitlementsLoading, settings.strategy_params, settings.arena_strategy]);
 
   /* ── Open-with-prompt event from Arena ── */
   useEffect(() => {
@@ -549,6 +630,7 @@ export default function GrokChat() {
   /* ── History actions ── */
   function newChat() {
     currentIdRef.current = genId();
+    setFailedAsk(null);
     setMsgs([]);
     setError('');
     setHistView(false);
@@ -556,6 +638,7 @@ export default function GrokChat() {
 
   function loadConvo(c: SavedConvo) {
     currentIdRef.current = c.id;
+    setFailedAsk(null);
     coinPinnedRef.current = true;
     setCoin(c.coin);
     setMsgs(c.messages);
@@ -565,14 +648,16 @@ export default function GrokChat() {
 
   function deleteConvo(id: string, e: React.MouseEvent) {
     e.stopPropagation();
+    const before = convos;
     const updated = convos.filter(c => c.id !== id);
-    persistHistory(user?.id, updated);
     setConvos(updated);
+    // Gone from the screen now; removed from storage when the Undo time runs out.
+    undo.start(() => persistHistory(user?.id, updated), () => setConvos(before));
   }
 
   /* ── Misc ── */
   const handleSend   = () => { if (!input.trim() || loading) return; sendMsg(input.trim()); };
-  const clearChat    = () => { setMsgs([]); setError(''); };
+  const clearChat    = () => { const before = msgs; setMsgs([]); setError(''); setFailedAsk(null); undo.start(() => {}, () => setMsgs(before)); };
   const closeAll     = () => { setOpen(false); setExpanded(false); setHistView(false); setShowLoginModal(false); };
   const toggleExpand = () => setExpanded(v => !v);
   // Refs, not selector strings: __tests__/testIdParity counts the literal data-testid text in the source.
@@ -646,6 +731,7 @@ export default function GrokChat() {
 
   return (
     <>
+      {undo.node}
       {/* ── Backdrop (expanded only) ── */}
       {open && expanded && <div className="gchat-backdrop" onClick={closeAll} aria-hidden />}
 
@@ -658,7 +744,7 @@ export default function GrokChat() {
       <button
         ref={launcherRef}
         data-testid="grok-launcher"
-        className={`gchat-fab${onArena ? ' gchat-fab-arena' : ''}${open ? ' gchat-fab-open' : ''}${!fabVisible ? ' gchat-fab-scrolling' : ''}`}
+        className={`gchat-fab${onArena ? ' gchat-fab-arena' : ''}${open ? ' gchat-fab-open' : ''}${!fabVisible ? ' gchat-fab-scrolling' : ''}${fabCovering ? ' gchat-fab-covering' : ''}`}
         onClick={() => { setOpen(v => !v); if (open) { setExpanded(false); setShowLoginModal(false); } }}
         title={t('GROK_FAB_LABEL')}
         aria-label={t('CHAT_OPEN_AI_CHAT')}
@@ -732,7 +818,7 @@ export default function GrokChat() {
               <>
                 {msgs.length > 0 && (
                   <button className="gchat-icon-btn" onClick={clearChat} title={t('CHAT_CLEAR')} aria-label={t('CHAT_CLEAR')}>
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
+                    <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
                       <path d="M3 6h18" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
                     </svg>
                   </button>
@@ -754,7 +840,7 @@ export default function GrokChat() {
               title={histView ? t('CHAT_BACK') : t('CHAT_HISTORY')}
               aria-label={histView ? t('CHAT_BACK') : t('CHAT_HISTORY')}
             >
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
+              <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
                 <circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" />
               </svg>
             </button>
@@ -812,7 +898,7 @@ export default function GrokChat() {
                     <div className="gchat-hist-body">
                       <div className="gchat-hist-title">{c.title}</div>
                       <div className="gchat-hist-meta">
-                        {t('CHAT_HISTORY_MESSAGES', { n: c.messages.length })}, {relTime(c.ts, t)}
+                        {t('CHAT_HISTORY_MESSAGES', { n: c.messages.length })}, {relTime(c.ts, t, dateLocale(locale))}
                       </div>
                     </div>
                     <button
@@ -821,7 +907,7 @@ export default function GrokChat() {
                       title={t('CHAT_DELETE')}
                       aria-label={t('CHAT_DELETE')}
                     >
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
+                      <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
                         <path d="M3 6h18" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
                       </svg>
                     </button>
@@ -919,13 +1005,26 @@ export default function GrokChat() {
               />
             </div>
 
+            {/* THE CHAT AND THE CHART CAN BE ABOUT DIFFERENT COINS (owner chart <-> chat sweep): picking a coin here does not move the Arena chart, so when they differ the panel says so instead of leaving a silent mismatch. */}
+            {pageCoin && pageCoin !== coin && (
+              <div className="gchat-coin-note" role="status" style={{ padding: '6px 14px', fontSize: 'var(--fs-caption)', color: 'var(--txt2)' }}>
+                {t('CHAT_COIN_DIFFERS', { chat: coin.toUpperCase(), chart: pageCoin.toUpperCase() })}
+              </div>
+            )}
+
             {/* Rate-limit / error status bar - sits between coins and messages, not in chat stream */}
             {error && (
               <div style={{ padding: '6px 14px', borderBottom: '1px solid rgba(255,255,255,0.06)', background: 'rgba(255,154,146,0.06)', lineHeight: 1.6 }}>
                 <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--red-soft)', display: 'flex', alignItems: 'center', gap: 5 }}><Warn size={12} /> {error}</div>
+                {failedAsk && !loading && (
+                  <button type="button" data-testid="chat-try-again" onClick={() => { const f = failedAsk; setInput(''); void sendMsg(f.text, f.coin, f.display); }}
+                    style={{ background: 'none', border: 'none', padding: 0, minHeight: 24, fontSize: 'var(--fs-caption)', color: 'var(--accent-2)', textDecoration: 'underline', cursor: 'pointer' }}>
+                    {t('COMMON_TRY_AGAIN')}
+                  </button>
+                )}
                 {rateLimited && (
                   <Link href="/upgrade" style={{ fontSize: 'var(--fs-caption)', color: 'var(--accent-2)', textDecoration: 'underline' }}>
-                    {t('CHAT_UPGRADE_LIMITS')}
+                    {t('CHAT_UPGRADE_LIMITS2')}
                   </Link>
                 )}
               </div>
@@ -1004,7 +1103,7 @@ export default function GrokChat() {
                            it. */
                         aria-label={t('CHAT_SIGNIN_CHAT_ARIA')}
                       >
-                        {t('CHAT_SIGNIN_CHAT')}
+                        {t('CHAT_SIGNIN_CHAT2')}
                       </button>
                     </>
                   )}

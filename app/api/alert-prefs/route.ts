@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
 import { fetchAuthUser, getUserCompat } from '@/lib/authUser';
-import { activeTypeMuteKeys, readTypeMutes } from '@/lib/alertTypeMute';
+import { activeTypeMuteKeys, isTypeMuteRuleKey, readTypeMutes } from '@/lib/alertTypeMute';
 import { bearerToken } from '@/lib/bearerToken';
 
 async function getAuthedUserId(req: NextRequest | Request, askAuth = false): Promise<string | null> {
@@ -75,17 +75,28 @@ export async function POST(req: NextRequest) {
   if (!userId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
-  let body: { key?: string; muted?: boolean };
+  let body: { key?: string; muted?: boolean; clearTypeMute?: boolean };
   const capped = await readJsonCapped(req, BODY_CAPS.alertPrefs);
   if (capped.tooLarge) return NextResponse.json({ error: 'Request body too large' }, { status: 413 });
   if (!capped.value || typeof capped.value !== 'object') return NextResponse.json({ ok: false, error: 'Invalid JSON' }, { status: 400 });
-  body = capped.value as { key?: string; muted?: boolean };
-  const { key, muted } = body;
+  body = capped.value as { key?: string; muted?: boolean; clearTypeMute?: boolean };
+  const { key, muted, clearTypeMute } = body;
   if (!key || typeof key !== 'string' || key.length > 64) {
     return NextResponse.json({ ok: false, error: 'key required' }, { status: 400 });
   }
   try {
     const db = getSupabaseAdmin();
+    /* Ending a 1 h / 4 h mute set from a Telegram alert (lib/alertTypeMute.ts). Only this user's row, only that type; the others keep their time. */
+    if (clearTypeMute === true) {
+      if (!isTypeMuteRuleKey(key)) return NextResponse.json({ ok: false, error: 'key required' }, { status: 400 });
+      const { data: s, error: readErr } = await db.from(T.user_settings).select('alert_type_mutes').eq('user_id', userId).maybeSingle();
+      if (readErr) { console.error('[alert-prefs] POST:', readErr.message); return NextResponse.json({ ok: false, error: 'Failed to update' }, { status: 500 }); }
+      const left = readTypeMutes(s?.alert_type_mutes);
+      delete left[key];
+      const { error: writeErr } = await db.from(T.user_settings).update({ alert_type_mutes: Object.keys(left).length > 0 ? left : null }).eq('user_id', userId);
+      if (writeErr) { console.error('[alert-prefs] POST:', writeErr.message); return NextResponse.json({ ok: false, error: 'Failed to update' }, { status: 500 }); }
+      return NextResponse.json({ ok: true });
+    }
     const res = muted
       ? await db.from(T.muted_alerts).upsert({ user_id: userId, key })
       : await db.from(T.muted_alerts).delete().eq('user_id', userId).eq('key', key);

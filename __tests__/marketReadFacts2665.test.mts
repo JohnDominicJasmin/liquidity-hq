@@ -68,13 +68,15 @@ test('F5. the old advice literals are gone from the Market Read source', () => {
   for (const f of ['lib/marketRead.ts', 'lib/marketReadText.ts']) { const s = read(f).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, ''); for (const old of ['Good time to trade', 'Decent conditions - be selective', 'Weak setup - better to wait', 'Be picky with entries', 'A description of the market, not advice']) assert.equal(s.includes(old), false, `${f} still carries "${old}"`); }
 });
 test('F6. the bands are unchanged: 70 and up good, 45 up to 69 mid, below 45 weak, over a sweep of inputs that reaches the edges', (t) => {
-  pinClock(t); const seen = new Set<number>(); let bad = '';
+  pinClock(t); const seen = new Set<number>(); let bad = ''; let mixedStrong = 0;
   for (let fng = 0; fng <= 100; fng += 5) for (const fr of [null, 0.0004, -0.0004, 0.001, -0.001, 0, 0.0001, -0.0001, 0.0002, -0.0002]) for (const walls of [0, 1]) {
     const c = coin({ fundingRate: fr, orderBidWalls: walls ? ([{ price: 99.9, size: 100 }] as never) : null, orderAskWalls: walls ? ([{ price: 100.1, size: 100 }] as never) : null }); const r = computeMarketRead(store(fng, c));
-    if (r.score == null) continue; seen.add(r.score); const want = r.score >= 70 ? 'good' : r.score >= 45 ? 'mid' : 'weak'; if (r.band !== want) bad = `score ${r.score} banded ${r.band}, expected ${want}`;
+    /* RE-ANCHORED for #3165 (F12, PM 2026-12-10): the SCORE bands are unchanged (70 / 45), but a strong score whose two directional inputs lean opposite ways (Fear & Greed vs funding) reads as mixed, never "Most signals agree". */
+    if (r.score == null) continue; seen.add(r.score); const raw = r.score >= 70 ? 'good' : r.score >= 45 ? 'mid' : 'weak'; const want = raw === 'good' && r.mixed ? 'mid' : raw; if (raw === 'good' && r.mixed) mixedStrong++; if (r.band !== want) bad = `score ${r.score} banded ${r.band}, expected ${want}`;
     const wantV = want === 'good' ? 'Most signals agree' : want === 'mid' ? 'Signals are mixed' : 'Few signals agree'; if (r.verdict !== wantV) bad = `score ${r.score} reads "${r.verdict}", expected "${wantV}"`;
   }
   assert.equal(bad, '', bad); const sorted = [...seen].sort((a, b) => a - b); console.log(`[MR] scores seen: ${sorted.join(' ')}`);
   assert.ok(sorted.some((s) => s >= 70) && sorted.some((s) => s >= 45 && s < 70) && sorted.some((s) => s < 45), 'CONTROL: the sweep must reach all three bands');
   assert.ok(sorted.some((s) => s >= 45 && s <= 52) || sorted.some((s) => s >= 66 && s <= 72), 'CONTROL: the sweep must come near an edge');
+  assert.ok(mixedStrong > 0, 'CONTROL: the sweep must contain a strong score with opposite leans, or the mixed rule is not exercised');
 });

@@ -1,11 +1,12 @@
 'use client';
 import { useMemo, useRef, useState } from 'react';
-import { accountRatio } from '@/lib/accountRatioVenue';
+import { scoredAccountRatio } from '@/lib/accountRatioVenue';
 import { useMarket, COINS, CoinId, CoinData, computeSqueezeScore, classifyFunding } from '@/lib/marketStore';
 import { SkeletonBar } from './Skeleton';
 import { Warn } from '@/components/icons';
 import { withAlpha } from '@/lib/color';
 import { useLabels } from '@/lib/labels';
+import { coinMatches } from '@/lib/coinSearch';
 import { setupWord } from '@/lib/shortWords';
 import { formatRsi } from '@/lib/rsi';
 
@@ -58,12 +59,14 @@ function CvdBadge({ cvd }: { cvd: CoinData['cvdDivergence'] }) {
   return <span className="scan-badge scan-badge-bear">{t('SETUP_SCANNER_CVD_BEAR')}</span>;
 }
 
-function TakerBadge({ ratio }: { ratio: number | null }) {
+/* The badge colours at the same cut-offs the score uses (58% buys / 42%); a coin whose taker share is a short trade sample (`scored` false) is never coloured, because the score ignores it (#1651 scanners hunt). */
+function TakerBadge({ ratio, scored = true }: { ratio: number | null; scored?: boolean }) {
   const { t } = useLabels();
   if (ratio == null) return <span className="scan-badge scan-badge-neu">{t('SETUP_SCANNER_TAKER_NONE')}</span>;
   const pct = (ratio * 100).toFixed(0);
-  if (ratio >= 0.60) return <span className="scan-badge scan-badge-bull">{t('SETUP_SCANNER_TAKER_VAL', { pct })}</span>;
-  if (ratio <= 0.40) return <span className="scan-badge scan-badge-bear">{t('SETUP_SCANNER_TAKER_VAL', { pct })}</span>;
+  if (!scored) return <span className="scan-badge scan-badge-neu">{t('SETUP_SCANNER_TAKER_VAL', { pct })}</span>;
+  if (ratio >= 0.58) return <span className="scan-badge scan-badge-bull">{t('SETUP_SCANNER_TAKER_VAL', { pct })}</span>;
+  if (ratio <= 0.42) return <span className="scan-badge scan-badge-bear">{t('SETUP_SCANNER_TAKER_VAL', { pct })}</span>;
   return <span className="scan-badge scan-badge-neu">{t('SETUP_SCANNER_TAKER_VAL', { pct })}</span>;
 }
 
@@ -118,7 +121,7 @@ function CoinCard({ row, rank, rsiAnswered }: { row: ScanRow; rank: number; rsiA
       <div className="scan-chips">
         <OiTrendBadge  trend={cd.oiTrend} />
         <CvdBadge      cvd={cd.cvdDivergence} />
-        <TakerBadge    ratio={cd.takerBuyRatio} />
+        <TakerBadge    ratio={cd.takerBuyRatio} scored={cd.takerBasis !== 'trades'} />
         <RsiBadge      rsi={cd.rsi14} />
       </div>
 
@@ -128,16 +131,16 @@ function CoinCard({ row, rank, rsiAnswered }: { row: ScanRow; rank: number; rsiA
           <span className="scan-stat-lbl">{t('SETUP_SCANNER_STAT_FUNDING')}</span>
           <span className="scan-stat-val" style={{ color: frColor }}>{fmtFR(cd.fundingRate)}</span>
         </div>}
-        {accountRatio(cd)?.long != null && <div className="scan-stat">
+        {scoredAccountRatio(cd)?.long != null && <div className="scan-stat">
           <span className="scan-stat-lbl">{t('SETUP_SCANNER_STAT_LONG_PCT')}</span>
-          <span className="scan-stat-val" title={accountRatio(cd) ? `${accountRatio(cd)!.venue}, accounts, 1h` : undefined} style={{ color: (accountRatio(cd)?.long ?? 0) >= 0.6 ? 'var(--red)' : 'var(--txt-dim)' }}>
-            {fmtRatio(accountRatio(cd)?.long ?? null)}
+          <span className="scan-stat-val" title={scoredAccountRatio(cd) ? t('SETUP_SCANNER_ACCOUNT_RATIO_TITLE', { venue: scoredAccountRatio(cd)!.venue }) : undefined} style={{ color: (scoredAccountRatio(cd)?.long ?? 0) >= 0.58 ? 'var(--red)' : 'var(--txt-dim)' }}>
+            {fmtRatio(scoredAccountRatio(cd)?.long ?? null)}
           </span>
         </div>}
-        {accountRatio(cd)?.short != null && <div className="scan-stat">
+        {scoredAccountRatio(cd)?.short != null && <div className="scan-stat">
           <span className="scan-stat-lbl">{t('SETUP_SCANNER_STAT_SHORT_PCT')}</span>
-          <span className="scan-stat-val" title={accountRatio(cd) ? `${accountRatio(cd)!.venue}, accounts, 1h` : undefined} style={{ color: (accountRatio(cd)?.short ?? 0) >= 0.6 ? 'var(--green-2)' : 'var(--txt-dim)' }}>
-            {fmtRatio(accountRatio(cd)?.short ?? null)}
+          <span className="scan-stat-val" title={scoredAccountRatio(cd) ? t('SETUP_SCANNER_ACCOUNT_RATIO_TITLE', { venue: scoredAccountRatio(cd)!.venue }) : undefined} style={{ color: (scoredAccountRatio(cd)?.short ?? 0) >= 0.58 ? 'var(--green-2)' : 'var(--txt-dim)' }}>
+            {fmtRatio(scoredAccountRatio(cd)?.short ?? null)}
           </span>
         </div>}
         {cd.volRatio != null && <div className="scan-stat">
@@ -179,7 +182,9 @@ export default function SetupScanner({ coin: coinProp }: { coin?: CoinId }) {
   }, [store.coins]);
 
   const sorted = useMemo(() => {
-    return [...rows].sort((a, b) => b.score - a.score);
+    /* REAL SETUPS FIRST, THEN BALANCED, THEN NOT ENOUGH DATA (#1651 scanners hunt, PM 2026-12-10). Score alone ranked a "Balanced" coin (two equal and opposite readings plus a volume bonus) above a real Long- or Short-heavy setup. */
+    const group = (r: ScanRow) => (r.dir !== 'NEUTRAL' ? 0 : r.enough ? 1 : 2);
+    return [...rows].sort((a, b) => group(a) - group(b) || b.score - a.score);
   }, [rows]);
 
   const filtered = useMemo(() => {
@@ -199,8 +204,7 @@ export default function SetupScanner({ coin: coinProp }: { coin?: CoinId }) {
 
   const searchDisplayed = useMemo(() => {
     if (!search.trim()) return displayed;
-    const q = search.trim().toLowerCase();
-    return displayed.filter(r => r.id.toLowerCase().includes(q));
+    return displayed.filter(r => coinMatches(r.id, search));
   }, [displayed, search]);
 
   // Count by direction
@@ -335,6 +339,15 @@ export default function SetupScanner({ coin: coinProp }: { coin?: CoinId }) {
             : strongOnly
               ? t('SETUP_SCANNER_NO_MATCH_STRONG')
               : t('SETUP_SCANNER_NO_MATCH_FILTER')}
+          {/* 142ax: the way out is in the message, not a thing to go and find. */}
+          {!search.trim() && strongOnly && (
+            <div style={{ marginTop: 10 }}>
+              <button type="button" data-testid="scanner-show-all" onClick={() => setStrongOnly(false)}
+                style={{ minHeight: 32, padding: '0 14px', background: 'none', border: '1px solid var(--bdr)', color: 'var(--accent-2)', fontSize: 'var(--fs-caption)', cursor: 'pointer' }}>
+                {t('SETUP_SCANNER_SHOW_ALL')}
+              </button>
+            </div>
+          )}
         </div>
       )}
 

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useLabels } from '@/lib/labels';
 import EmailLinked from '@/components/EmailLinked';
+import ReportProblem from '@/components/ReportProblem';
 import type { LabelKey } from '@/lib/labelKeys';
 
 /* #1810 item 3. /learn is a glossary and /playbook is strategy; neither answers
@@ -159,14 +160,13 @@ export default function HelpPage() {
                       ▾
                     </span>
                   </button>
-                  {open && (
-                    <p style={{
-                      margin: 0, padding: '0 20px 18px', fontSize: 'var(--fs-label)',
-                      color: 'var(--txt2)', lineHeight: 1.75,
-                    }}>
-                      {t(item.aKey)}
-                    </p>
-                  )}
+                  {/* Always in the markup, closed with `hidden` (SEO read 2026-12-09): a crawler reads the answers, and the visitor still sees them one at a time. */}
+                  <p hidden={!open} style={{
+                    margin: 0, padding: '0 20px 18px', fontSize: 'var(--fs-label)',
+                    color: 'var(--txt2)', lineHeight: 1.75,
+                  }}>
+                    {t(item.aKey)}
+                  </p>
                 </div>
               );
             })}
@@ -183,6 +183,8 @@ export default function HelpPage() {
           <EmailLinked text={t('HELP_STUCK_BODY')} />
         </div>
       </div>
+
+      <ReportProblem />
 
     </div>
   );

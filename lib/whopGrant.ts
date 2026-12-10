@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import type { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
 import { decideWhopEvent, decideWhopMembership, extendedPeriodEnd, readWhopMembership, readWhopPayment, whopCompanyMatches } from '@/lib/whopEntitlement';
-import { payerOwnsAccount } from '@/lib/lemonsqueezy';
+import { payerOwnsAccount } from '@/lib/payerOwnsAccount';
 import { apiError } from '@/lib/apiError';
 import { extendSubscription } from '@/lib/extendSubscription';
 
@@ -75,7 +75,7 @@ export function membershipHash(membershipId: string): string {
   return crypto.createHash('sha256').update(`whop-membership:${membershipId}`).digest('hex');
 }
 
-export interface MembershipLinkBody { account_id: string; plan?: string | null; cancel_at_period_end?: boolean; canceled_at?: string | null }
+export interface MembershipLinkBody { account_id: string; plan?: string | null; cancel_at_period_end?: boolean; canceled_at?: string | null; /** when the recorded cancel state was true: the event's own time (hunt P1) */ state_at?: string | null }
 
 /** Links a membership to the account it granted Pro to. Best effort: a failure here costs the cancel STATE, never the grant, so it is
  *  swallowed by the caller. A second payment on the same membership (a renewal) is a harmless duplicate key. */
@@ -130,10 +130,18 @@ export async function applyWhopMembershipEvent(
 
   const current = link.body as MembershipLinkBody;
   const cancelled = decision.kind === 'cancelled';
+  /* THE EVENT'S OWN TIME DECIDES, NOT THE ORDER OF DELIVERY (hunt P1). Whop retries a failed delivery for about 71 hours, so an older membership.updated can arrive after a newer one
+     (cancel, then resume, then the retry of the cancel): the last delivery used to win and a customer who had resumed showed as cancelled. An event older than the one the recorded
+     state came from is ignored. An event with no time of its own is applied as before, and does not move the recorded time. */
+  const eventAt = state?.eventAt ?? null;
+  if (eventAt && current.state_at && Date.parse(eventAt) < Date.parse(current.state_at)) {
+    return { kind: 'ignored', reason: 'older_than_recorded_state' };
+  }
   const next: MembershipLinkBody = {
     ...current,
     cancel_at_period_end: cancelled,
     canceled_at: cancelled ? (decision.canceledAt ?? now.toISOString()) : null,
+    state_at: eventAt ?? current.state_at ?? null,
   };
   const { error: writeErr } = await sb.from(T.whop_webhook_events).update({ body: next }).eq('payload_hash', key);
   if (writeErr) return { kind: 'error', what: 'membership cancel-state write', err: writeErr };

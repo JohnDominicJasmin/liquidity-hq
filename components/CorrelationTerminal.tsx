@@ -2,7 +2,6 @@
 import { Fragment, useState, useEffect, useRef } from 'react';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import MacroStrip from '@/components/MacroStrip';
-import LoadingState from '@/components/LoadingState';
 import Tip from '@/components/Tip';
 import { COINS, BINANCE_SYMS, BYBIT_SYMS, COIN_LABELS, type CoinId } from '@/lib/marketStore';
 import { binanceKlineSource } from '@/lib/coins';
@@ -11,6 +10,7 @@ import { useLabels } from '@/lib/labels';
 import { tintPct } from '@/lib/correlationRamp';
 import type { LabelKey } from '@/lib/labelKeys';
 import { fetchBybitKlinesRetry } from '@/lib/bybitKlines';
+import { useRefetchOnResume } from '@/lib/useRefetchOnResume';
 import { closedCloses, pctReturns, pearson, btcAltAverage, weakestPairs } from '@/lib/correlationMath';
 
 const RANGES = [
@@ -192,6 +192,21 @@ export default function CorrelationTerminal() {
     return () => clearTimeout(id);
   }, [allFailed, retryTick]);
 
+  /* THE MATRIX IS READ AGAIN (bounty hunt, PM 2026-12-10): it was read once per range, and only an all-coins failure was retried, so a coin that failed alone stayed a dash and a page left open or back
+     from sleep kept old returns. Now: some coins missing means another read in 2 minutes; every 10 minutes while the tab is visible and on coming back after a minute away, the whole matrix is read
+     again without blanking the page (the same `retryRef` path as the 30 s retry above; a coin whose re-read fails keeps its last returns). */
+  useEffect(() => {
+    const have = Object.keys(rets).length;
+    if (loading || have === 0 || have >= COINS.length) return;
+    const id = setTimeout(() => { retryRef.current = true; setRetryTick(n => n + 1); }, 120_000);
+    return () => clearTimeout(id);
+  }, [loading, rets, retryTick]);
+  useEffect(() => {
+    const id = setInterval(() => { if (!document.hidden) { retryRef.current = true; setRetryTick(n => n + 1); } }, 10 * 60_000);
+    return () => clearInterval(id);
+  }, []);
+  useRefetchOnResume(() => { retryRef.current = true; setRetryTick(n => n + 1); }, 60_000);
+
   const matrix: (number | null)[][] = COINS.map((a, i) =>
     COINS.map((b, j) => {
       if (i === j) return 1;
@@ -235,7 +250,8 @@ export default function CorrelationTerminal() {
         ))}
       </div>
 
-      {loading && <LoadingState message={t('CORRELATION_LOADING_MESSAGE')} />}
+      {/* The loading card that sat here took its own height and then left, moving the grid and the pair lists up. The grid below is already on screen, so the status is now spoken only (screen readers), and nothing moves. */}
+      {loading && <div className="sr-only" role="status">{t('CORRELATION_LOADING_MESSAGE')}</div>}
 
       {/* EVERY READ FAILED: nothing is drawn (no "couldn't load" sentence, no grid of blanks); the retry above brings it back by itself. */}
       {!allFailed && (
@@ -329,7 +345,7 @@ export default function CorrelationTerminal() {
               </div>
             </div>
             </div>
-            <div className="corr-scroll-hint">{t('CORRELATION_SCROLL_HINT')}</div>
+            <div className="corr-scroll-hint">{t('CORRELATION_SCROLL_HINT2')}</div>
             <div className="corr-legend">
               <span style={{ color: 'var(--green-2)' }}>{t('CORRELATION_LEGEND_GREEN_LABEL')}</span> = {t('CORRELATION_LEGEND_GREEN_DESC')} &nbsp;·&nbsp;
               <span style={{ color: 'var(--red)' }}>{t('CORRELATION_LEGEND_RED_LABEL')}</span> = {t('CORRELATION_LEGEND_RED_DESC')} &nbsp;·&nbsp;
