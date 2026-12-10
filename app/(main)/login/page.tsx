@@ -43,6 +43,7 @@ function LoginInner() {
   const [captchaErr, setCaptchaErr] = useState(false);
   const turnstileRef = useRef<TurnstileInstance>(null);
   const magicCap = useCaptchaWidget();
+  const linkCap = useCaptchaWidget();   // the check on the "Check your inbox" screen
   // 142k: "Try again" on a security check that did not load builds the widget again (a new key), instead of asking the visitor to reload the page.
   const [captchaTry, setCaptchaTry] = useState(0);
   const [pwCaptchaTry, setPwCaptchaTry] = useState(0);
@@ -157,7 +158,7 @@ function LoginInner() {
     turnstileRef.current?.reset();
     setCaptchaToken('');
     if (error) setError(friendlyAuthError(error.message, t));
-    else { setLinkResend('idle'); setEmailSent(true); }
+    else { setLinkResend('idle'); linkCap.reset(); setEmailSent(true); }
   };
 
   /* Same call as the first send, from the screen that says it was sent. A fresh security check is needed each time, so that screen carries its own. */
@@ -274,11 +275,12 @@ function LoginInner() {
                 {t('LOGIN_SUCCESS_DESC_POST')}
               </div>
               <div className="login-success-desc" data-testid="login-check-spam">{t('LOGIN_CHECK_SPAM')}</div>
-              {TURNSTILE_SITE_KEY && linkResend !== 'sent' && <CaptchaStuckHint waiting={!captchaToken} widgetId="cf-turnstile-link-resend" errored={captchaErr} onRetry={() => { setCaptchaErr(false); setCaptchaToken(''); setCaptchaTry(n => n + 1); }} />}
+              {TURNSTILE_SITE_KEY && linkResend !== 'sent' && <CaptchaStuckHint waiting={!captchaToken} widgetId="cf-turnstile-link-resend" errored={captchaErr} rendered={linkCap.rendered} interactive={linkCap.interactive} onRetry={() => { setCaptchaErr(false); setCaptchaToken(''); linkCap.reset(); setCaptchaTry(n => n + 1); }} />}
               {TURNSTILE_SITE_KEY && linkResend !== 'sent' && (
                 <Turnstile
                   key={captchaTry}
                   id="cf-turnstile-link-resend"
+                  {...linkCap.handlers}
                   ref={turnstileRef}
                   siteKey={TURNSTILE_SITE_KEY}
                   onSuccess={t => { setCaptchaErr(false); setCaptchaToken(t); }}
