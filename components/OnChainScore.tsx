@@ -101,7 +101,7 @@ export default function OnChainScore() {
       // getAuthToken(), not a raw getSession() - #1168.
       const token = await getAuthToken();
 
-      const res = await fetch(`/api/onchain?price=${btcPrice}`, {
+      const res = await fetch(`/api/onchain?price=${btcPrice}&locale=${locale}`, {
         headers: { Authorization: `Bearer ${token ?? ''}` },
       });
       if (!res.ok) {

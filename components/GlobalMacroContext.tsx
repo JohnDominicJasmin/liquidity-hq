@@ -119,7 +119,7 @@ export default function GlobalMacroContext({ frame = false }: { frame?: boolean 
       /* No token inside its bound is a failed read for a user who IS signed in, never a "sign in" prompt (#1185 D15): cached read or retry. */
       if (!token) { fail(); return; }
 
-      const res  = await fetch('/api/macro-context', { headers: { Authorization: `Bearer ${token}` }, signal: deadlineSignal(20_000) });
+      const res  = await fetch(`/api/macro-context?locale=${locale}`, { headers: { Authorization: `Bearer ${token}` }, signal: deadlineSignal(20_000) });
       const json = await res.json() as {
         asOf?: MacroData['asOf'];
         dxy?: number | null; dxyChg?: number | null; vix?: number | null; vixChg?: number | null;
@@ -260,7 +260,7 @@ export default function GlobalMacroContext({ frame = false }: { frame?: boolean 
   const body = (
     <div>
       <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 4 }}>
-        <Tip width={320} text={t('GLOBAL_MACRO_CONTEXT_TOOLTIP')}>
+        <Tip width={320} text={t('GLOBAL_MACRO_CONTEXT_TOOLTIP2')}>
           {t('GLOBAL_MACRO_CONTEXT_TITLE')}
         </Tip>
       </div>

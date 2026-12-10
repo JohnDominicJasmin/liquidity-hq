@@ -139,7 +139,7 @@ export default function BacktestPage() {
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify({ description: srPrompt }),
+        body: JSON.stringify({ description: srPrompt, locale }),
       });
       const json = await res.json() as { analysis?: string; error?: string };
       if (!res.ok) {
@@ -193,7 +193,7 @@ export default function BacktestPage() {
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify({ asset: smcAsset, tf: smcTf }),
+        body: JSON.stringify({ asset: smcAsset, tf: smcTf, locale }),
       });
       const json = await res.json() as { analysis?: string; error?: string };
       if (!res.ok) setSmcError(aiErrorText(t, res, json, 'BACKTEST_SMC_ANALYSIS_FAILED'));
