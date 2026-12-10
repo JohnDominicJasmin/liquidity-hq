@@ -139,6 +139,7 @@
   "STRAT_VERDICT_SELL": "SELL",
   "STRAT_VERDICT_WAIT": "WAIT",
   "ARENA_READ_TIMEOUT": "The AI read took too long and was stopped. Please try again.",
+  "ARENA_READ_FAILED": "The AI read did not finish. Try again in a moment.",
   "STRAT_TF_UNAVAILABLE": "Not available on this timeframe. Use 1m-1d.",
   "DASH_SELECTED_COIN_NO_SIGNAL": "No signal",
   "LOGIN_CAPTCHA_STUCK": "The security check did not load. Check your connection or ad blocker, then try again.",
