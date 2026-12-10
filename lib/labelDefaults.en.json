@@ -2497,6 +2497,7 @@
   "SETUP_SCANNER_LEGEND_SHORT_LABEL": "Short-heavy ↑",
   "SETUP_SCANNER_LEGEND_SHORT_DESC": "Short-heavy: funding negative, short share high, volume rising.",
   "COIN_HEALTH_PARTIAL": "Partial read",
+  "COIN_HEALTH_PARTIAL_ARIA": "Health grade not shown, {label}",
   "MULTI_TF_SQUEEZE_VIEW_LEGEND_CELL_LOW": "↑ RSI low: 40 or below",
   "MULTI_TF_SQUEEZE_VIEW_LEGEND_CELL_HIGH": "↓ RSI high: 60 or above",
   "MULTI_TF_SQUEEZE_VIEW_LEGEND_SHARED": "Funding and long/short share are one reading for every timeframe; they only add strength to a cell whose RSI already leans that way.",

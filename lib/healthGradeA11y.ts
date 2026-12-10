@@ -59,10 +59,19 @@ export function healthGradeA11y(
   labelKey: HealthLabelKey,
   t: (key: LabelKey, vars?: Record<string, string | number>) => string,
 ): { role: 'img'; 'aria-label': string } {
-  return {
-    role: 'img',
-    'aria-label': t('COIN_HEALTH_GRADE_ARIA', { grade, label: t(labelKey) }),
-  };
+  return { role: 'img', 'aria-label': healthGradeName(grade, labelKey, t) };
+}
+
+/** THE NAME OF A GRADE CHIP, for the accessible name and the hover title (path 12 hunt). A partial read draws a dash, not its letter, so its name must not announce the letter either:
+ *  "Health grade not shown, Partial read". Every other grade keeps "Health grade C, Mixed signals". */
+export function healthGradeName(
+  grade: 'A' | 'B' | 'C' | 'D' | 'F',
+  labelKey: HealthLabelKey,
+  t: (key: LabelKey, vars?: Record<string, string | number>) => string,
+): string {
+  return labelKey === 'COIN_HEALTH_PARTIAL'
+    ? t('COIN_HEALTH_PARTIAL_ARIA', { label: t(labelKey) })
+    : t('COIN_HEALTH_GRADE_ARIA', { grade, label: t(labelKey) });
 }
 
 /** The health chip's two paint values, so the four render sites cannot drift
