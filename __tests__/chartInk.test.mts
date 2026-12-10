@@ -59,6 +59,8 @@ test('the label fix was the text colour, not the palette', () => {
     gexMaxPain:   { chosen: 7.72, white: 2.72, black: 7.72 },
     gexFlip:      { chosen: 11.62, white: 1.81, black: 11.62 },
     liqCluster:   { chosen: 4.60, white: 4.60, black: 4.57 },
+    /* RE-ANCHORED for #3105: the estimated liquidation level has its own orange, so it is never read as realized; black on orange wins by a mile (9.28 against 2.26) */
+    liqEstimated: { chosen: 9.28, white: 2.26, black: 9.28 },
   });
 });
 

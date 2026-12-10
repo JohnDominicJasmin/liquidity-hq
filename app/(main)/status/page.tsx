@@ -4,6 +4,7 @@ import { useLabels } from '@/lib/labels';
 import EmailLinked from '@/components/EmailLinked';
 import type { LabelKey } from '@/lib/labelKeys';
 import { deadlineSignal } from '@/lib/deadlineSignal';
+import { dateLocale } from '@/lib/dateLocale';
 
 /* #1810 item 2. Everything on this page comes from one read of /api/health,
    which is public and takes no credentials, so it works signed out.
@@ -103,7 +104,7 @@ function read(body: Health): Reading {
 }
 
 export default function StatusPage() {
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
   const [reading, setReading] = useState<Reading | null>(null);
   const [checking, setChecking] = useState(true);
 
@@ -148,14 +149,8 @@ export default function StatusPage() {
     <div className="refund-term-wrap" style={{ maxWidth: 860, margin: '0 auto', padding: '48px 24px 80px' }}>
 
       <div style={{ marginBottom: 40 }}>
-        <div style={{
-          fontSize: 'var(--fs-micro)', fontWeight: 700,
-          color: 'var(--txt3)', marginBottom: 14,
-        }}>
-          {t('STATUS_EYEBROW')}
-        </div>
         <h1 style={{ fontSize: '2.625rem', fontWeight: 800, color: 'var(--txt)', margin: 0, lineHeight: 1.1 }}>
-          {t('STATUS_PAGE_TITLE')}
+          {t('STATUS_PAGE_TITLE2')}
         </h1>
         <p style={{ fontSize: 'var(--fs-label)', color: 'var(--txt3)', marginTop: 16, lineHeight: 1.7 }}>
           {t('STATUS_SUBTITLE')}
@@ -200,7 +195,7 @@ export default function StatusPage() {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginTop: 14 }}>
           <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>
             {reading?.checkedAt
-              ? t('STATUS_LAST_CHECKED', { time: new Date(reading.checkedAt).toLocaleTimeString() })
+              ? t('STATUS_LAST_CHECKED', { time: new Date(reading.checkedAt).toLocaleTimeString(dateLocale(locale)) })
               : ' '}
           </span>
           {/* minHeight 24 + inline-flex, not padding: a standalone control, so
