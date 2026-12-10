@@ -11,48 +11,25 @@ file.**
 
 ---
 
-> ### State on 2026-11-24 (PM/DevOps)
+> ### State on 2026-12-10 (Dev, for PM). Read this first; everything below it is older.
 >
-> - **Production: `ae816f6`, tag `v2026.11.27`.** Check `/api/version`, not this line.
-> - **89 pending tasks**, found on 2026-11-23 by counting every unticked box in every issue body,
->   issue comment and PR body (621 boxes; the rest were done, decided or duplicates). Each area tracker
->   starts with a **`## PENDING: N`** list: #1632 security, #1651 data, #1630 payments, #1263 Arena,
->   #1185 UI, #1413 ops/test, #2601 owner/marketing. **Only those lists count.**
-> - **Why this section exists:** trackers were closed with to-dos still sitting in comments, and the
->   owner was told "5 left". Read OWNER-RULES 28 before reporting any number.
+> **Production.** `v2026.12.09.5` (`/api/version` says commit `c35ec1a`). Check `/api/version`, not this line. Payments are live (Whop only).
 >
-> ### Superseded: state on 2026-11-05 (PM/DevOps)
+> **The big batch (OWNER-RULES 32): one release, nothing ships alone.** Two groups plus everything merged into `dev`.
+> Groups are branches: `release/payments-group` (cancel, switch to yearly, delete account, download data, change email, failed-payment and trial-end notices, emails in the customer's language with unsubscribe, the Upgrade page that checks itself, the AI refund retry, the server-made checkout #3186) and `release/rest-group` (page polish across Settings, Journal, Alerts, Telegram, the Arena, the calculators; one dialog shell). What it holds, by area (counts of steps in the draft's How to test): payments, plan and email (5); account and sign-in (15); settings, help and support (24); alerts and Telegram (12); Arena, chart and AI reads (33); journal, calculators and tools (11); markets, scanners and data pages (28); pages, wording and language (33); platform and operations (7). Themes: honest numbers, language, account safety, AI-read integrity.
 >
-> The only dated status in this file. Check it against the live sources in the table further down.
+> **Verified vs not (the release draft's caveats, short).** Not verified by Dev against the real thing: the live AI reads (the cut-off, confidence, unsupported-price and mismatch guards are code and stub tests; the first real Quick and Deep after the deploy are the check, log lines `CUT_SHORT`, `READ_MISMATCH`, `prices dropped`); Whop real event order for cancel against a late renewal; the Whop checkout configuration call and whether metadata reaches the payment (#3186, needs the sandbox key's `checkout_configuration:create`); Telegram, exchanges, a live security challenge, push and install on a real device; speed and cold start. The sign-up hook is replaced whole (#3176; read the live function first). Mobile PKCE is not done. The combined tree builds on GitHub; the unit reds on it each have an owner (#1630, rehearsal pass 3). Translations of new rows are Dev's; a native read of ko, zh, ru, ar is a risk, not a blocker.
 >
-> - **Production: `a9042f7`, tag `v2026.10.31`** - the release that removed the owner's country and
->   the server region from every page a customer can reach (OWNER-RULES §14). Nothing released since.
-> - **`dev` is ahead of production by #1910, #1881 and #1927, among others** (`liquidity-hq-dev` serves
->   whatever `/api/version` says - read it, do not trust a SHA written here): Arena numbers now come from
->   the server, not the browser (#1910; a market-feed outage refuses the AI read with 503 and spends
->   nothing - the owner's decision); Draw Structure (#1881); `/api/health` reports `attempted` beside
->   `degraded`, so a never-called exchange no longer reads as healthy (#1927).
-> - **Before `dev` -> `qa`:** Draw Structure's 16 new strings must pass QA's render check on the
->   deployed dev service (#1931). And `supabase/migrations/20261031a_draw_structure_usage.sql` is
->   **unapplied** - Draw Structure answers 503 `NOT_ENABLED` until it is. **Dev DB: PM sequences, QA reviews the SQL and owns the window** (owner ruling 2026-10-23). **Production DB: the owner's word, every time.**
-> - **Owner approvals waiting (visual / copy):** 20 new strings (16 Draw Structure, 4 Arena coin
->   selector #1861) and the ko/zh/ar/ru translations of the 404 subtitle.
-> - **Exchange fallback:** OKX, Hyperliquid, Kraken and Bitget all reachable from the server region
->   (probe 2026-11-04 19:56Z, controls passed, #1649). OKX client first, then Hyperliquid (#1651).
-> - **Dev Supabase:** QA reports password sign-in works again as of 2026-11-04 - the 2026-10-29
->   degradation note is no longer the working assumption. Re-measure before relying on it.
-> - **375px has NEVER completed a run in CI**; #1814 stays open and unmerged until one does.
-> - **The legal-name item is gone** - the module was deleted in the location purge. Do not re-raise.
-> - **NEW STANDING RULE, 2026-11-05: OWNER-RULES §15.** When the owner says he is sleeping, every
->   seat decides alone on everything outside the five gates, and a blocker means find another path
->   before asking him. He threatened to replace the PM seat over this. Read it.
-> - **Four seats:** PM/DevOps (sequencing; `main` and production with the owner's approval each
->   release), Dev (application code), QA (every test, the `qa` and `staging` deploys, sign-off),
->   Marketing (Claude Cowork). Who merges and deploys: `CLAUDE.md`.
-> - **Payments are LIVE on production since 2026-10-28** (Whop only).
-> - **Read next:** `docs/OWNER-RULES.md`, `docs/PRODUCT-FACTS.md`, `docs/OWNER-BACKLOG.md`,
->   `docs/WORK-QUEUE.md`.
-
+> **Release day (PM, owner's go; full text in the draft).** 1) Apply the seven structural migrations BEFORE the deploy, in this order: `20261208p`, `20261208t`, `20261209j`, `20261209p` then `20261210a`, `20261211x`, `20261213h` (needs `20261208p`). 2) Label files (idempotent upserts, PROD block) in file-name order, with the ordered pairs in the manifest; rows that change what a page says go after the deploy. 3) Deploy with the build cache cleared; check `/api/version` and the served-asset markers (`.gchat-fab-covering`, `Signals point both ways`). 4) Create the cron-job.org entry `LiquidityHQ - AI refund retry` (`POST /api/ai-refunds/retry`, hourly, header `x-cron-secret`); run `20261211x`'s two updates once. 5) QA re-runs the steps on production; PM audits. 6) Tag `v2026.12.xx`, write the changelog entry (`lib/changelog.ts`, #3076). Rollback is code only (Render rollback); the production database has no backups.
+>
+> **Owner asks before or at release.** His go to merge `staging` to `main` and to deploy; the Whop key permission `checkout_configuration:create` and `WHOP_COMPANY_ID` (#1630 item 37); #13 the $1 test; #60 Whop's real fee; #38 a Pro account on the live site; #39 Whop leftovers; #1632 two-step login and the Google sign-in check; #1413 the backup restore, UTM read-back and the SAR compare; #2601 #50 the official X and Telegram accounts. Never ask him about a visual or a database write (CLAUDE.md).
+>
+> **Gating.** Each group gets its own dispatched run (`e2e: true`) on its `qa` head before it enters `staging`; one final run on the `staging` to `main` release PR; nothing goes to production until everything in scope is in `staging`, tested and audited and the open-item count is zero (OWNER-RULES 17). A new screen, restyle or redesign is built only after the owner approves a picture page (OWNER-RULES 31); lines in the release draft marked `[ONLY IF APPROVED]` are the ones PM can cut one by one. Held and not in the batch: #2698 (do not merge), #3076 (written when the gate opens), #3150 (cannot coexist with the group's emails).
+>
+> **Open trackers and their PENDING counts (only those lists count, OWNER-RULES 28).** #1185 UI and copy: 68. #2962 the app does the job: 105. #1263 Arena: 9. #1651 data: 3. #1630 payments: 10. #1413 build, CI and test: 6. #2903 security checklist: 2. #1632 security fixes: 2. #2875 platform UI: 1. #2601 owner asks: 2. Every item with a Dev owner has a PR (tracker sweep on #1630, 2026-12-10); the exceptions are the alert hit rate (starts 30 days after this batch ships) and the Safari captcha proof (QA first).
+>
+> **Where things live (all on #1630).** Release manifest and update 2 (comments 7556855544, 7569197320); rehearsal and build proof (7561454191, 7565214646, 7569706809); the release PR draft (7570013417); the tracker sweep (7570110690). The rehearsal scripts and drafts are in the git-ignored `.work/rehearsal/` of the dev checkout only.
+>
 > ### ⚠️ This file records STATE, and state goes stale. Reviewed 2026-08-27.
 >
 > Sections **§7 (Current progress)**, **§8 (Testing status)** and **§9 (Current issues)**
