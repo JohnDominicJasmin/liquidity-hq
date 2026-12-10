@@ -1806,6 +1806,7 @@
   "API_ERR_UNAVAILABLE": "This is temporarily unavailable. Try again in a minute.",
   "API_ERR_INPUT": "That wasn't accepted. Check what you entered and try again.",
   "API_ERR_STALE": "This page is out of date. Reload and try again.",
+  "API_ERR_MISMATCH": "This answer didn't match the market data, so it isn't shown. Your use was given back. Try again in a moment.",
   "API_ERR_EMPTY_ANSWER": "The AI sent no answer. Your use was given back. Try again in a moment.",
   "API_ERR_CUT_SHORT": "This answer was cut short, so it isn't shown. Your use was given back. Try again in a moment.",
   "CHAT_ANSWER_CUT_SHORT": "This answer was cut short. Ask a follow-up to continue.",
