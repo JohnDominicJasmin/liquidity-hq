@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { logId } from '@/lib/logId';
 import { apiError } from '@/lib/apiError';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
@@ -90,7 +91,7 @@ export async function POST(req: NextRequest) {
     // 3. The account itself. Everything that references it goes with it.
     const { error: delErr } = await db.auth.admin.deleteUser(user.id);
     if (delErr) return apiError('account/delete', delErr, 502, 'Could not delete the account');
-    console.log(`[account/delete] deleted account ${user.id}`);
+    console.log(`[account/delete] deleted account ${logId(user.id)}`);
 
     /* 4. THE SWEEP. Tables with a foreign key to the account went with it. This clears every table that holds the account id, FK or not, so a
        table that lost its key (or never had one) cannot keep personal data behind. Child rows first. A failure here is REPORTED with the table
