@@ -130,18 +130,20 @@ test('E1. the Whop monthly link set (production, the day Whop goes on sale): the
   assert.equal(notOnSale(sent.html), false, 'the email says Pro is not on sale while /upgrade is selling it - the bug this fix is for');
 });
 
-test('E2. only a Lemon Squeezy link set (qa and staging today): the email says Pro is not on sale - it no longer believes the dead store', { timeout: 90_000 }, () => {
+/* RE-PINNED for #3128 (Dev, intentionally; bounty PM-B40): payments are live, so the email ALWAYS carries "Keep Pro" and the "Pro is not on sale yet" branch is gone (it was dead text). E2 and E3 used to
+   pin the opposite on hosts without a Whop link; they now pin that no link set can bring the dead sentence back. The email still links only the app's own /upgrade (E4). */
+test('E2. only a Lemon Squeezy link set (qa and staging today): the email still says "Keep Pro" and never "not on sale"', { timeout: 90_000 }, () => {
   const sent = sendTrialEmail({ ls: LS, lsAnnual: LS, lsFortnightly: LS });
-  assert.equal(notOnSale(sent.html), true);
-  assert.equal(keepPro(sent.html), false, 'the email promises a purchase path on a host where /upgrade shows "coming soon"');
+  assert.equal(keepPro(sent.html), true, 'the email carries no way to keep Pro');
+  assert.equal(notOnSale(sent.html), false, 'the dead "Pro is not on sale yet" sentence is back');
 });
 
-test('E3. nothing set: not on sale. Whop plus others set: Keep Pro. BoomFi alone, or another plan\'s Whop link alone: not on sale, same as /upgrade', { timeout: 120_000 }, () => {
-  assert.equal(notOnSale(sendTrialEmail({}).html), true);
-  assert.equal(keepPro(sendTrialEmail({ whop: WHOP, crypto: CRYPTO, ls: LS }).html), true);
-  assert.equal(notOnSale(sendTrialEmail({ crypto: CRYPTO }).html), true, 'a BoomFi link alone made the email promise a purchase /upgrade does not offer');
-  const annualOnly = sendTrialEmail({ whopAnnual: WHOP });
-  assert.equal(notOnSale(annualOnly.html), true, 'an annual link with no monthly one renders no buttons on /upgrade, so the email must not promise a purchase');
+test('E3. whatever links are set (none, BoomFi alone, an annual Whop link alone, Whop plus others): "Keep Pro" every time, never "not on sale"', { timeout: 120_000 }, () => {
+  for (const links of [{}, { crypto: CRYPTO }, { whopAnnual: WHOP }, { whop: WHOP, crypto: CRYPTO, ls: LS }] as const) {
+    const sent = sendTrialEmail(links);
+    assert.equal(keepPro(sent.html), true, `no "Keep Pro" link for ${JSON.stringify(Object.keys(links))}`);
+    assert.equal(notOnSale(sent.html), false, `the dead sentence is back for ${JSON.stringify(Object.keys(links))}`);
+  }
 });
 
 test('E4. either way the email links the app\'s own /upgrade and never a payment page, and nothing but the mail provider\'s stand-in is contacted for the send', { timeout: 90_000 }, () => {
@@ -170,10 +172,12 @@ test('S1. UpgradeGateModal and FullPageUpgradeGate read no payment setting and a
   assert.equal(/lemonsqueezy|boomfi|getCheckoutUrl|getCryptoCheckoutUrl|process\.env/i.test(src), false, 'the prompt names a payment provider, a checkout getter or an environment value');
 });
 
-test('S2. /upgrade and the trial-ending email both ask isProBuyable() (Whop)', () => {
+test('S2. /upgrade asks isProBuyable() (Whop); the trial-ending email no longer asks it and always carries the Keep Pro link (#3128)', () => {
   assert.match(stripComments(read(appPath('app/upgrade/page.tsx'))), /const CHECKOUT_CONFIGURED = isProBuyable\(\);/);
   const email = stripComments(read('lib/email.ts'));
-  assert.match(email, /const checkoutLive = isProBuyable\(\);/, 'the email no longer follows the same switch as /upgrade (#1630 GO-LIVE 5)');
+  assert.equal(/isProBuyable|checkoutLive/.test(email), false, 'the email reads the payment switch again: the "not on sale" branch is back');
+  /* the Keep Pro line is the label EMAIL_TRIAL_KEEP with the app's own /upgrade link (the wording is #3128's B38); unconditional: no branch around it */
+  assert.ok(email.includes("const cta = `<p style=\"margin:0 0 12px\">${c('EMAIL_TRIAL_KEEP', undefined, { link: `<a href=\"${upgradeUrl}\">${upgradeUrl}</a>` })}</p>`;"), 'the email\'s Keep Pro line changed');
   assert.equal(/isCheckoutConfigured|isCryptoCheckout|NEXT_PUBLIC_(LEMONSQUEEZY|BOOMFI)/.test(email), false, 'the email reads a removed provider\'s link again');
 });
 
