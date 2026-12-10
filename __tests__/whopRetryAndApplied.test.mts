@@ -383,6 +383,9 @@ test('S1. the deliveries view is admin-only, writes nothing, and shows whether a
 test('S2. the hourly ingest carries the retry first, never lets it fail the ingest, and answers counts only (the notes go to the error report)', () => {
   const src = stripTsComments(read('app/api/econ-calendar/ingest/route.ts'));
   assert.ok(/async function whopRetryTick\(\)[\s\S]{0,400}try \{[\s\S]{0,300}retryRefusedWhopDeliveries\(getSupabaseAdmin\(\), process\.env\)[\s\S]{0,300}\} catch \(e\) \{\s*return \{ error:/.test(src), 'the retry is not wrapped so it cannot fail the ingest');
-  assert.ok(src.indexOf('const whopRetry = await whopRetryTick();') > src.indexOf('if (!checkCronAuth(req))'), 'the retry runs before the cron secret is checked');
+  /* RE-ANCHORED for #3154: the retry now starts ALONGSIDE the calendar read, capped, instead of being awaited before it. */
+  const started = src.indexOf('const whopRetryP = withBudget<RetrySummary | { error: string }>(whopRetryTick(), WHOP_RETRY_BUDGET_MS');
+  assert.ok(started > src.indexOf('if (!checkCronAuth(req))') && src.indexOf('if (!checkCronAuth(req))') >= 0, 'the retry runs before the cron secret is checked');
+  assert.ok(src.includes('whopRetry: retryCounts(await whopRetryP)') && !src.includes('retryCounts(whopRetryP)'), 'the response does not wait for the capped retry before counting it');
   assert.ok(/const \{ notes: _notes, \.\.\.counts \} = r;/.test(src), 'the notes are not stripped from the cron response');
 });

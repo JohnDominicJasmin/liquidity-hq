@@ -36,8 +36,8 @@ import EmailLinked from '@/components/EmailLinked';
 const SECTIONS = [
   { titleKey: 'A11Y_SECTION_SCOPE_TITLE', bodyKey: 'A11Y_SECTION_SCOPE_BODY' },
   { titleKey: 'A11Y_SECTION_AIM_TITLE', bodyKey: 'A11Y_SECTION_AIM_BODY' },
-  { titleKey: 'A11Y_SECTION_DONE_TITLE', bodyKey: 'A11Y_SECTION_DONE_BODY' },
-  { titleKey: 'A11Y_SECTION_LIMITS_TITLE', bodyKey: 'A11Y_SECTION_LIMITS_BODY' },
+  { titleKey: 'A11Y_SECTION_DONE_TITLE', bodyKey: 'A11Y_SECTION_DONE_BODY2' },
+  { titleKey: 'A11Y_SECTION_LIMITS_TITLE', bodyKey: 'A11Y_SECTION_LIMITS_BODY2' },
   { titleKey: 'A11Y_SECTION_HELP_TITLE', bodyKey: 'A11Y_SECTION_HELP_BODY' },
 ] as const;
 
@@ -48,17 +48,11 @@ export default function AccessibilityPage() {
     <div className="terms-term-wrap" style={{ maxWidth: 1100, margin: '0 auto', padding: '48px 24px 80px' }}>
 
       <div style={{ marginBottom: 48 }}>
-        <div style={{
-          fontSize: 'var(--fs-micro)', fontWeight: 700,
-          color: 'var(--txt3)', marginBottom: 14,
-        }}>
-          {t('A11Y_EYEBROW')}
-        </div>
-        <h1 style={{ fontSize: 'clamp(1.75rem, 7vw, 2.625rem)', fontWeight: 800, color: 'var(--txt)', margin: 0, lineHeight: 1.1 }}>
-          {t('A11Y_PAGE_TITLE')}
+        <h1 style={{ fontSize: '2.625rem', fontWeight: 800, color: 'var(--txt)', margin: 0, lineHeight: 1.1 }}>
+          {t('A11Y_PAGE_TITLE2')}
         </h1>
         <p style={{ fontSize: 'var(--fs-label)', color: 'var(--txt3)', marginTop: 16, lineHeight: 1.7 }}>
-          {t('A11Y_LAST_UPDATED')}
+          {t('A11Y_LAST_UPDATED2')}
         </p>
       </div>
 
