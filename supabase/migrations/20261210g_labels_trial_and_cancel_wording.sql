@@ -1,3 +1,4 @@
+-- 2026-12-10 (PM): the FAQ_Q_CANCEL_PLAN_Q/A rows were taken out: the in-app cancel they describe is in the payments group, not in this release; the rows travel with it.
 -- NOT YET APPLIED TO ANY DATABASE. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
 -- FAQ, Refund and Help agree on the trial (the daily AI limits are the Free ones), and the FAQ says where to cancel (142qd3, 142qd4).
 
@@ -12,17 +13,7 @@ insert into lhq_labels (key, locale, value) values
 ('REFUND_SECTION_FREE_TRIAL_BODY','en','Every new account gets a 14-day Pro trial with no card required, so you can try the Pro features before paying anything. Daily AI limits during the trial are the same as on the Free plan. Because the trial itself is free, no refund applies to it - if you don''t upgrade, your account simply moves to the Free plan when it ends.'),
 ('REFUND_SECTION_FREE_TRIAL_BODY','ko','모든 새 계정은 카드 없이 14일 Pro 체험을 받으므로, 결제 전에 Pro 기능을 먼저 써 볼 수 있습니다. 체험 중 일일 AI 한도는 Free 플랜과 같습니다. 체험 자체는 무료이므로 환불 대상이 아니며, 업그레이드하지 않으면 체험이 끝날 때 계정이 Free 플랜으로 전환됩니다.'),
 ('REFUND_SECTION_FREE_TRIAL_BODY','ru','Каждый новый аккаунт получает 14-дневный пробный период Pro без привязки карты, чтобы вы могли попробовать функции Pro до оплаты. Дневные лимиты AI в пробный период такие же, как на тарифе Free. Поскольку пробный период бесплатный, возврат к нему не применяется: если вы не оформите подписку, по его окончании аккаунт просто перейдёт на Free.'),
-('REFUND_SECTION_FREE_TRIAL_BODY','zh','每个新账户都可免费获得 14 天 Pro 试用，无需绑定银行卡，因此您可以在付费前试用 Pro 功能。试用期间的每日 AI 额度与 Free 方案相同。由于试用本身免费，不涉及退款；如果不升级，试用结束时账户会自动转为 Free 方案。'),
-('FAQ_Q_CANCEL_PLAN_Q','ar','كيف ألغي خطتي؟'),
-('FAQ_Q_CANCEL_PLAN_Q','en','How do I cancel my plan?'),
-('FAQ_Q_CANCEL_PLAN_Q','ko','플랜을 어떻게 취소하나요?'),
-('FAQ_Q_CANCEL_PLAN_Q','ru','Как отменить тариф?'),
-('FAQ_Q_CANCEL_PLAN_Q','zh','如何取消我的方案？'),
-('FAQ_Q_CANCEL_PLAN_A','ar','ألغِ من قسم الاشتراك في الإعدادات. تحتفظ بـ Pro حتى نهاية الفترة المدفوعة بالفعل، بلا استرداد جزئي ولا حاجة لأي إجراء آخر.'),
-('FAQ_Q_CANCEL_PLAN_A','en','Cancel from the Subscription section of Settings. You keep Pro until the end of the period you already paid for - no partial refunds, nothing else to do.'),
-('FAQ_Q_CANCEL_PLAN_A','ko','설정의 구독 섹션에서 취소하세요. 이미 결제한 기간이 끝날 때까지 Pro가 유지되며, 부분 환불은 없고 다른 조치는 필요 없습니다.'),
-('FAQ_Q_CANCEL_PLAN_A','ru','Отмените подписку в разделе «Подписка» в Настройках. Pro сохранится до конца уже оплаченного периода; частичных возвратов нет, больше ничего делать не нужно.'),
-('FAQ_Q_CANCEL_PLAN_A','zh','请在“设置”的订阅部分取消。已付费的周期结束前您仍可使用 Pro；不提供部分退款，也无需其他操作。')
+('REFUND_SECTION_FREE_TRIAL_BODY','zh','每个新账户都可免费获得 14 天 Pro 试用，无需绑定银行卡，因此您可以在付费前试用 Pro 功能。试用期间的每日 AI 额度与 Free 方案相同。由于试用本身免费，不涉及退款；如果不升级，试用结束时账户会自动转为 Free 方案。')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
 
 -- ===================== DEV =====================
@@ -36,15 +27,5 @@ insert into lhq_dev_labels (key, locale, value) values
 ('REFUND_SECTION_FREE_TRIAL_BODY','en','Every new account gets a 14-day Pro trial with no card required, so you can try the Pro features before paying anything. Daily AI limits during the trial are the same as on the Free plan. Because the trial itself is free, no refund applies to it - if you don''t upgrade, your account simply moves to the Free plan when it ends.'),
 ('REFUND_SECTION_FREE_TRIAL_BODY','ko','모든 새 계정은 카드 없이 14일 Pro 체험을 받으므로, 결제 전에 Pro 기능을 먼저 써 볼 수 있습니다. 체험 중 일일 AI 한도는 Free 플랜과 같습니다. 체험 자체는 무료이므로 환불 대상이 아니며, 업그레이드하지 않으면 체험이 끝날 때 계정이 Free 플랜으로 전환됩니다.'),
 ('REFUND_SECTION_FREE_TRIAL_BODY','ru','Каждый новый аккаунт получает 14-дневный пробный период Pro без привязки карты, чтобы вы могли попробовать функции Pro до оплаты. Дневные лимиты AI в пробный период такие же, как на тарифе Free. Поскольку пробный период бесплатный, возврат к нему не применяется: если вы не оформите подписку, по его окончании аккаунт просто перейдёт на Free.'),
-('REFUND_SECTION_FREE_TRIAL_BODY','zh','每个新账户都可免费获得 14 天 Pro 试用，无需绑定银行卡，因此您可以在付费前试用 Pro 功能。试用期间的每日 AI 额度与 Free 方案相同。由于试用本身免费，不涉及退款；如果不升级，试用结束时账户会自动转为 Free 方案。'),
-('FAQ_Q_CANCEL_PLAN_Q','ar','كيف ألغي خطتي؟'),
-('FAQ_Q_CANCEL_PLAN_Q','en','How do I cancel my plan?'),
-('FAQ_Q_CANCEL_PLAN_Q','ko','플랜을 어떻게 취소하나요?'),
-('FAQ_Q_CANCEL_PLAN_Q','ru','Как отменить тариф?'),
-('FAQ_Q_CANCEL_PLAN_Q','zh','如何取消我的方案？'),
-('FAQ_Q_CANCEL_PLAN_A','ar','ألغِ من قسم الاشتراك في الإعدادات. تحتفظ بـ Pro حتى نهاية الفترة المدفوعة بالفعل، بلا استرداد جزئي ولا حاجة لأي إجراء آخر.'),
-('FAQ_Q_CANCEL_PLAN_A','en','Cancel from the Subscription section of Settings. You keep Pro until the end of the period you already paid for - no partial refunds, nothing else to do.'),
-('FAQ_Q_CANCEL_PLAN_A','ko','설정의 구독 섹션에서 취소하세요. 이미 결제한 기간이 끝날 때까지 Pro가 유지되며, 부분 환불은 없고 다른 조치는 필요 없습니다.'),
-('FAQ_Q_CANCEL_PLAN_A','ru','Отмените подписку в разделе «Подписка» в Настройках. Pro сохранится до конца уже оплаченного периода; частичных возвратов нет, больше ничего делать не нужно.'),
-('FAQ_Q_CANCEL_PLAN_A','zh','请在“设置”的订阅部分取消。已付费的周期结束前您仍可使用 Pro；不提供部分退款，也无需其他操作。')
+('REFUND_SECTION_FREE_TRIAL_BODY','zh','每个新账户都可免费获得 14 天 Pro 试用，无需绑定银行卡，因此您可以在付费前试用 Pro 功能。试用期间的每日 AI 额度与 Free 方案相同。由于试用本身免费，不涉及退款；如果不升级，试用结束时账户会自动转为 Free 方案。')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
