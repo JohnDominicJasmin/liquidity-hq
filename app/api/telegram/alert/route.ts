@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import webpush from 'web-push';
-import { classifyNews } from '@/lib/classify';
+import { classifyNews, isBreaking } from '@/lib/classify';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { detectPatterns } from '@/lib/patterns';
 import { T } from '@/lib/tables';
@@ -32,14 +32,20 @@ import { planKindOfRow } from '@/lib/paidPeriod';
 import { FREE_SIGNAL_COINS } from '@/lib/signalCoinGate';
 import { wilderRsi } from '@/lib/rsi';
 import { exchangeFetch } from '@/lib/exchangeGuard';
+import { fundingScaleTo8h } from '@/lib/fundingInterval';
+import { getBinanceFundingIntervals } from '@/lib/binanceFundingInfo';
 import { validPushEndpoint, PUSH_SEND_TIMEOUT_MS } from '@/lib/pushEndpoint';
 import { afterSend, dueForRetry, holdExpired, type PendingDelivery, type SendResult } from '@/lib/priceAlertDelivery';
 import { TF_MS } from '@/lib/candles';
 import { activeTypeMuteKeys, isTypeMuteRuleKey, typeMuteKeyboard } from '@/lib/alertTypeMute';
 import { loadTypeMutesByUser } from '@/lib/telegramTypeMute';
+import { appButtonRows } from '@/lib/telegramButtons';
 import { localizeTelegram, localizeKeyboard, tgLocaleOf, tgDateLocale, tgKeep, type TgLocale } from '@/lib/telegramI18n';
 import { tgLabelsForAll } from '@/lib/telegramLabels';
 import { SQUEEZE_SCORE_MAX } from '@/lib/alertThresholdRanges';
+import { squeezeEngine } from '@/lib/squeezeEngine';
+import { marketSnapshotData } from '@/lib/marketSnapshotData';
+import { isNyActivityHours, sessionStamp } from '@/lib/session';
 import { isDailySummaryOn, summaryHour, summaryDueNow, DEFAULT_DAILY_SUMMARY_HOUR, fetchMovers24h, topMovers, squeezeSetups, buildDailySummaryMessages, type SqueezeRead } from '@/lib/dailySummary';
 
 export const dynamic = 'force-dynamic';
@@ -247,7 +253,7 @@ async function fetchThresholdsByUser(): Promise<Map<string, UserThresholds> | nu
         map.set(String(row.user_id), {
           rsiOb: typeof row.rsi_ob === 'number' ? row.rsi_ob : DEFAULT_THRESHOLDS.rsiOb,
           rsiOs: typeof row.rsi_os === 'number' ? row.rsi_os : DEFAULT_THRESHOLDS.rsiOs,
-          /* Capped at the highest score calcSqueezeScore can produce (lib/alertThresholdRanges.ts): a row saved above it when the field allowed 95 would otherwise never fire. */
+          /* Capped at the highest score the squeeze engine can produce (lib/alertThresholdRanges.ts): a row saved above it when the field allowed 95 would otherwise never fire. */
           squeezeThreshold: typeof row.squeeze_threshold === 'number' ? Math.min(row.squeeze_threshold, SQUEEZE_SCORE_MAX) : DEFAULT_THRESHOLDS.squeezeThreshold,
           antiChopEnabled: typeof row.anti_chop_enabled === 'boolean' ? row.anti_chop_enabled : DEFAULT_THRESHOLDS.antiChopEnabled,
         });
@@ -332,27 +338,14 @@ async function runBatched<T>(tasks: Array<() => Promise<T>>, batchSize = 5): Pro
 
 /* ── Session helpers ──
  *
- * THE +8 IS ARITHMETIC, NOT A LOCATION, and the variable names used to say otherwise.
- *
- * These decide which market session is open - NY, London, Asia - and those boundaries are absolute
- * instants that are the same for every reader on earth. Shifting UTC by 8 is just how the thresholds
- * below were written down; `sessionHour >= 15 && < 21.5` is UTC 07:00-13:30 either way.
- *
- * So the offset stays and the names go. They were named for one fixed zone, which read as the operator's
- * clock and made a correct computation look like a parochial one. **The arithmetic is deliberately
- * untouched**: rewriting the thresholds in UTC means re-deriving five comparisons across a modulo
- * boundary, and a renamed variable cannot move a session edge while a rewritten threshold can. */
+ * ONE DEFINITION OF THE SESSIONS (#1651 time hunt, PM ruling 2026-12-10). This file used to keep its own hours, written as UTC plus 8 (London from 07:00 to 13:30 UTC,
+ * "NY" from 13:30 to 20:00), which agreed with neither the Hours page nor daylight saving: at 11:00 UTC the alert said "London" while the Hours page showed no window.
+ * The tag now comes from lib/session.ts, the same windows the Hours page, the countdown and the journal use, with New York and London on their own clocks. */
 function isHighActivity(): boolean {
-  const sessionHour = (new Date().getUTCHours() + 8) % 24;
-  return sessionHour >= 20 || sessionHour < 4;
+  return isNyActivityHours(new Date());
 }
 function getSession(): string {
-  const d = new Date();
-  const sessionHour = ((d.getUTCHours() + 8) % 24) + d.getUTCMinutes() / 60;
-  if (sessionHour >= 21.5 || sessionHour < 4)    return '🇺🇸 NY';
-  if (sessionHour >= 15   && sessionHour < 21.5) return '🌍 London';
-  if (sessionHour >= 8    && sessionHour < 15)   return '🌏 Asia';
-  return '😴 Off';
+  return sessionStamp(new Date());
 }
 /* ── Per-recipient alert timestamps ──────────────────────────────────────────
    Message bodies are built once and fanned out to many chat IDs, so the time
@@ -374,19 +367,23 @@ let TG_LABELS = new Map<TgLocale, Record<string, string> | null>();
 /* Paused, snoozed or in quiet hours (lib/alertQuiet.ts): no Telegram alert of any kind (price alerts included) and no Web Push signal. Rebuilt every run like CHAT_TZ. */
 let HELD_USERS = new Set<string>();
 
-function alertTimeIn(timeZone: string | null): string {
+/* A POINT IN THE PAST, IN THE RECIPIENT'S OWN CLOCK (hunt D4): a price alert says when the target was touched. The body carries alertAtToken(ms) and tg() swaps in that
+   moment on each recipient's clock, like TIME_TOKEN does for "now". It used to print "at 06:02 UTC" next to a stamp in the reader's own zone (OWNER-RULES 27). */
+const alertAtToken = (ms: number): string => `__ALERT_AT_${Math.round(ms)}__`;
+const ALERT_AT_RE = /__ALERT_AT_(\d+)__/g;
+function alertTimeIn(timeZone: string | null, atMs: number = Date.now()): string {
   // Unknown timezone (never opened the web app, or an older row) -> UTC, and
   // say so, rather than silently implying it's the reader's local time.
   if (!timeZone) {
-    return new Date().toLocaleString('en-GB', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit' }) + ' UTC';
+    return new Date(atMs).toLocaleString('en-GB', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit' }) + ' UTC';
   }
   try {
-    return new Date().toLocaleString('en-GB', {
+    return new Date(atMs).toLocaleString('en-GB', {
       timeZone, hour: '2-digit', minute: '2-digit', timeZoneName: 'short',
     });
   } catch {
     // Bad/unknown IANA name stored - never let a formatting error kill an alert.
-    return new Date().toLocaleString('en-GB', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit' }) + ' UTC';
+    return new Date(atMs).toLocaleString('en-GB', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit' }) + ' UTC';
   }
 }
 
@@ -503,9 +500,9 @@ async function sendWithRetry(token: string, chatId: string, body: string, replyM
 }
 
 /** Buttons under a message (lib/alertTypeMute.ts typeMuteKeyboard): only the OI / CVD / rapid-move alerts carry any. */
-type TgReplyMarkup = { inline_keyboard: { text: string; callback_data: string }[][] };
+type TgReplyMarkup = { inline_keyboard: { text: string; callback_data?: string; url?: string }[][] };
 
-async function tg(token: string, chatId: string | string[], text: string, replyMarkup?: TgReplyMarkup | null): Promise<SendResult> {
+async function tg(token: string, chatId: string | string[], text: string, replyMarkup?: TgReplyMarkup | null, userText?: readonly string[]): Promise<SendResult> {
   // Send-only kill switch (/ops/config) - detection/tracking above this call
   // keeps running either way, only the actual outbound message stops.
   if (!(await isFeatureEnabled('telegram'))) { sendTally.paused = true; return { sent: 0, failed: 0, paused: true }; }
@@ -531,14 +528,19 @@ async function tg(token: string, chatId: string | string[], text: string, replyM
   /* A MESSAGE WITH A BROKEN NUMBER IS NOT SENT (owner sweep 2026-11-18): a malformed exchange row printed "NaN%" to users. A body carrying
      NaN, Infinity, undefined, a null in a number position ($null, null%, ": null") or [object ...] is held back, counted as failed with its reason,
      and (for a signal) retried next run. A plain word "null" is allowed: a news headline can say "declared null and void" (QA review of #2560). */
-  if (/\bNaN\b|\bInfinity\b|\bundefined\b|\$null\b|\bnull%|:\s*null\b|\[object /.test(text)) {
+  /* THE GUARD READS OUR TEXT, NOT THE CUSTOMER'S (hunt D2): a price alert carries the customer's own note, and a note of `null`, `undefined` or `NaN` (the body reads "Note: null")
+     matched the guard and held the alert back for ever, failing every run. `userText` lists the pieces a person typed; they are taken out before the scan. */
+  let scanned = text;
+  for (const u of userText ?? []) if (u) scanned = scanned.split(u).join('');
+  if (/\bNaN\b|\bInfinity\b|\bundefined\b|\$null\b|\bnull%|:\s*null\b|\[object /.test(scanned)) {
     sendTally.failed += ids.length; result.failed += ids.length;
     sendTally.reasons.add('malformed message held back (NaN/undefined)');
     return result;
   }
   const deadChats = new Set<string>();
   await Promise.all([...byZone.values()].flatMap(({ tz, lang, ids: zoneIds }) => {
-    const timed = text.includes(TIME_TOKEN) ? text.replaceAll(TIME_TOKEN, alertTimeIn(tz)) : text;
+    const stamped = text.includes(TIME_TOKEN) ? text.replaceAll(TIME_TOKEN, alertTimeIn(tz)) : text;
+    const timed = stamped.includes('__ALERT_AT_') ? stamped.replace(ALERT_AT_RE, (_m, ms: string) => alertTimeIn(tz, Number(ms))) : stamped;
     // In the reader's language (#1651): fixed English fragments only; numbers, coins and HTML are untouched, and English is unchanged.
     const labels = TG_LABELS.get(lang) ?? null;
     const body = localizeTelegram(timed, lang, labels);
@@ -661,11 +663,6 @@ async function flushSignals(
    SHARED: Fetch funding rates + spot prices
    ════════════════════════════════════════ */
 interface BNTicker { symbol: string; lastFundingRate: string }
-/** The factor that turns a funding rate quoted per `intervalHour` hours into its per-8-hours equivalent (1 when the interval is missing, invalid or already 8). Bybit lists 1, 4 and 8 hour contracts; the alert thresholds are 8-hour figures (S10). */
-function fundingScaleTo8h(intervalHour: string | undefined): number {
-  const h = parseFloat(intervalHour ?? '');
-  return Number.isFinite(h) && h > 0 && h !== 8 ? 8 / h : 1;
-}
 interface BBTicker  { symbol: string; fundingRate: string; fundingIntervalHour?: string }
 
 /* #1266: the owner's rule ("if bybit can do the job then remove binance")
@@ -704,9 +701,16 @@ async function fetchAllFR(skipCounts: SkipCounts): Promise<Record<string, number
   }
   if (bnR.status === 'fulfilled' && bnR.value.ok) {
     const d = await bnR.value.json() as BNTicker[];
+    /* GMT is a 4-hour contract on Binance (the comment above): its rate is scaled to 8 hours by Binance's own interval, like every other rate here (lib/fundingInterval.ts). Intervals unreadable: the coin stays null (no alert on a
+       figure whose unit is unknown), never an assumed 8 hours. */
+    let intervals: Record<string, number> | null = null;
+    try { intervals = await getBinanceFundingIntervals(); } catch { noteSkip(skipCounts, 'binance'); }
     for (const item of d) {
       const coin = Object.entries(BINANCE_PERP).find(([, s]) => s === item.symbol)?.[0];
-      if (coin && BINANCE_ONLY_FR_COINS.has(coin)) result[coin] = parseFloat(item.lastFundingRate);
+      if (coin && BINANCE_ONLY_FR_COINS.has(coin) && intervals) {
+        const fr = parseFloat(item.lastFundingRate);
+        if (Number.isFinite(fr)) result[coin] = fr * fundingScaleTo8h(intervals[item.symbol]);
+      }
     }
   } else {
     // GMT and FET's only source - a Binance failure here is a real skip for
@@ -724,6 +728,8 @@ async function fetchAllFR(skipCounts: SkipCounts): Promise<Record<string, number
  * Bybit's v5/market/tickers takes no `symbol` and returns every listing in
  * that category in one request, the same shape #1236's snapshot route
  * fallback already established for tickers. */
+/** How old the exchange's own response time may be before its prices are not used (hunt D1). */
+const PRICE_MAX_AGE_MS = 3 * 60_000;
 async function fetchSpotPrices(skipCounts: SkipCounts): Promise<Record<string, number>> {
   const out: Record<string, number> = {};
   const bySpotSym  = new Map<string, string>(); // Bybit spot symbol -> coin
@@ -747,20 +753,34 @@ async function fetchSpotPrices(skipCounts: SkipCounts): Promise<Record<string, n
       : Promise.resolve(null),
   ]);
 
+  /* A PRICE IS A NUMBER ABOVE ZERO, AND FRESH (hunt D1). `if (item.lastPrice)` let the string "0" through (a halted or delisted pair reports 0), and a price of 0 satisfies every
+     "below" alert on that coin. A value that is not finite, or not above zero, is no price at all (the coin is skipped this run), and a whole response whose own server time is
+     older than PRICE_MAX_AGE_MS is not trusted (a stale cache in front of the exchange). */
+  const usable = (raw: string | undefined, factor: number): number | null => {
+    const n = parseFloat(raw ?? '') * factor;
+    return Number.isFinite(n) && n > 0 ? n : null;
+  };
+  const fresh = (d: { time?: number }): boolean => typeof d.time !== 'number' || Math.abs(Date.now() - d.time) <= PRICE_MAX_AGE_MS;
   try {
     if (spotRes) {
-      const d = await spotRes.json() as { result?: { list?: Array<{ symbol: string; lastPrice: string }> } };
-      for (const item of d.result?.list ?? []) {
-        const coin = bySpotSym.get(item.symbol);
-        if (coin && item.lastPrice) out[coin] = parseFloat(item.lastPrice);
+      const d = await spotRes.json() as { time?: number; result?: { list?: Array<{ symbol: string; lastPrice: string }> } };
+      if (fresh(d)) {
+        for (const item of d.result?.list ?? []) {
+          const coin = bySpotSym.get(item.symbol);
+          const n = coin ? usable(item.lastPrice, 1) : null;
+          if (coin && n != null) out[coin] = n;
+        }
       }
     }
     if (linRes) {
-      const d = await linRes.json() as { result?: { list?: Array<{ symbol: string; lastPrice: string }> } };
-      for (const item of d.result?.list ?? []) {
-        const coin = byLinSym.get(item.symbol);
-        // 1000PEPE / 1000BONK quote per 1000 tokens: bring them to a per-token price like every other surface (lib/coins.ts symbolDenominationFactor).
-        if (coin && item.lastPrice) out[coin] = parseFloat(item.lastPrice) * symbolDenominationFactor(item.symbol);
+      const d = await linRes.json() as { time?: number; result?: { list?: Array<{ symbol: string; lastPrice: string }> } };
+      if (fresh(d)) {
+        for (const item of d.result?.list ?? []) {
+          const coin = byLinSym.get(item.symbol);
+          // 1000PEPE / 1000BONK quote per 1000 tokens: bring them to a per-token price like every other surface (lib/coins.ts symbolDenominationFactor).
+          const n = coin ? usable(item.lastPrice, symbolDenominationFactor(item.symbol)) : null;
+          if (coin && n != null) out[coin] = n;
+        }
       }
     }
   } catch { /* whatever parsed before the throw is still returned below */ }
@@ -1202,6 +1222,9 @@ async function checkNews(
       if (!type || type === 'purple') continue;
       const key = `news_${item.id}`;
       if (onCooldown(key, CD.news)) continue;
+      /* ONE RULE FOR "BREAKING" (path 11, PM 2026-12-12): the same lib/classify.ts isBreaking the News page's Breaking tab uses: a market-moving headline (the ticker's keyword list) that is at most an hour old. A red headline
+         without a market word no longer goes out as a Breaking Alert; it stays on the News page. */
+      if (type === 'red' && !isBreaking('red', String(item.headline), Math.floor(Date.now() / 1000) - item.datetime)) continue;
       const emoji    = type === 'red' ? '🚨' : '📊';
       const label    = type === 'red' ? 'Breaking Alert' : 'Macro Alert';
       const to = type === 'red' ? chatId : macroChatId;
@@ -1447,9 +1470,43 @@ async function checkPriceAlerts(
       return !error;
     };
 
+    /* CLAIM THEN SEND (hunt D3). The switch-off came after the send, so two runs that overlapped (a deploy where the old and the new instance both answered the cron, a restart that
+       emptied PRICE_ALERT_OFF_PENDING) both read the alert as active and both sent it. Now the run stamps `triggered_at` on the still-active row in ONE conditional update and sends only if
+       that update matched a row: a second run's update matches nothing and skips. A stamp older than CLAIM_STALE_MS is an abandoned claim (the process died after it) and can be taken again,
+       so a crash costs one retry, never the alert. A failed send releases the stamp; a delivered one switches the alert off as before. No schema change: `triggered_at` is null on an active row otherwise. */
+    const CLAIM_STALE_MS = 2 * 60_000;
+    const claim = async (id: number): Promise<boolean> => {
+      const staleIso = new Date(Date.now() - CLAIM_STALE_MS).toISOString();
+      const { data, error } = await admin.from(T.price_alerts)
+        .update({ triggered_at: new Date().toISOString() })
+        .eq('id', id).eq('active', true)
+        .or(`triggered_at.is.null,triggered_at.lt.${staleIso}`)
+        .select('id');
+      /* PostgREST answers this update with the matched rows (`select('id')`): an empty list means another run holds it. A response with NO representation at all (no error and no data, which a real
+         PostgREST never sends for this call) is read as granted, which is exactly what this route did before the claim existed. */
+      if (error) return false;
+      return data == null ? true : data.length > 0;
+    };
+    const release = async (id: number): Promise<void> => {
+      await admin.from(T.price_alerts).update({ triggered_at: null }).eq('id', id).eq('active', true);
+    };
+
     /* #1626: a wick between two 5-minute checks. Only coins that still have an armed alert the live price did not already hit are read, one
        1-minute kline request per coin. A failed read leaves that coin on the live-price rule, exactly as before. */
-    const rows = alertsRes.data as PriceAlert[];
+    const allRows = alertsRes.data as PriceAlert[];
+
+    /* A COIN THAT LEFT THE UNIVERSE (hunt D6). An alert is accepted only for a coin in COINS (app/api/price-alerts), so a coin later removed from it has stored alerts that get no price,
+       never fire, stay active and count toward the customer's cap, with nothing said. Each such alert is switched off here (one conditional update, so a second run does not repeat it),
+       which frees the cap, and its owner gets ONE plain note on Telegram (the switch-off is what makes it one). `triggered_at` stays empty: it did not fire. */
+    const covered = new Set<string>(COINS as string[]);
+    for (const a of allRows.filter(x => !covered.has(x.coin))) {
+      const { data: off, error: offErr } = await admin.from(T.price_alerts).update({ active: false }).eq('id', a.id).eq('active', true).select('id');
+      if (offErr || !off?.length) continue;   // another run took it, or the write failed: looked at again next run
+      const to = a.user_id ? chatIdByUser.get(a.user_id) : undefined;
+      if (!to || isMutedFor(mutedByUser, a.user_id!, 'price_alerts')) continue;
+      await tg(token, to, `ℹ️ <b>Price alert removed</b>\n\nYour alert on <b>${escapeHtml(String(a.coin).toUpperCase())}</b> at <b>$${fmtAlertPrice(a.target_price)}</b> was switched off because LiquidityHQ no longer covers this coin. Nothing else changed.`);
+    }
+    const rows = allRows.filter(a => covered.has(a.coin));
     const wickCoins = [...new Set(rows
       .filter(a => evaluatePriceAlert(a, prices[a.coin] ?? null, []) == null)
       .map(a => a.coin))];
@@ -1458,7 +1515,7 @@ async function checkPriceAlerts(
       const m = bybitMarketForCoin(coin);
       if (!m) return;
       const cs = await fetchBybitCandles(m.symbol, '1', WICK_LOOKBACK_MIN, undefined, m.category);
-      candlesByCoin.set(coin, cs.filter(c => Number.isFinite(c.t) && Number.isFinite(c.h) && Number.isFinite(c.l)).map(c => ({ startMs: c.t, high: c.h, low: c.l })));
+      candlesByCoin.set(coin, cs.filter(c => Number.isFinite(c.t) && Number.isFinite(c.h) && Number.isFinite(c.l) && c.h > 0 && c.l > 0).map(c => ({ startMs: c.t, high: c.h, low: c.l })));
     }), 5);
 
     for (const alert of rows) {
@@ -1487,6 +1544,9 @@ async function checkPriceAlerts(
          2026-11-18). Off: the alert is not sent and stays active, so it fires once the switch is back on. */
       if (isMutedFor(mutedByUser, alert.user_id!, 'price_alerts')) continue;
 
+      /* Another run holds this alert (or it was switched off since the read): nothing to send from here. */
+      if (!(await claim(alert.id))) continue;
+
       const label    = LABELS[alert.coin] ?? alert.coin.toUpperCase();
       const dirLabel = alert.direction === 'above' ? '📈 Crossed Above' : '📉 Crossed Below';
 
@@ -1495,13 +1555,14 @@ async function checkPriceAlerts(
       const hit: HeldTouch = pending ? pending.body : touch!.via === 'wick'
         ? { target: alert.target_price, direction: alert.direction, level: touch!.level, atMs: touch!.atMs }
         : { target: alert.target_price, direction: alert.direction, level: touch!.price, atMs: Date.now() };
-      const at = new Date(hit.atMs).toISOString().slice(11, 16);
+      /* THE TOUCH TIME IS IN THE RECIPIENT'S OWN ZONE (bounty PM-B23, hunt D4): the body carries a token and tg() puts each recipient's own clock in, UTC only when the zone is unknown (alertTimeIn). */
+      const at = alertAtToken(hit.atMs);
       const body = `🎯 <b>${label} Price Alert Triggered</b>\n\n` +
         `${dirLabel} <b>$${fmtAlertPrice(alert.target_price)}</b>\n` +
         (pending
-          ? `Reached: $${fmtAlertPrice(hit.level)} at ${at} UTC` + (price != null ? `\nCurrent: $${fmtAlertPrice(price)}` : '')
+          ? `Reached: $${fmtAlertPrice(hit.level)} at ${at}` + (price != null ? `\nCurrent: $${fmtAlertPrice(price)}` : '')
           : touch!.via === 'wick'
-            ? `Reached: $${fmtAlertPrice(touch!.level)} (1-minute ${alert.direction === 'above' ? 'high' : 'low'} at ${at} UTC)` + (price != null ? `\nCurrent: $${fmtAlertPrice(price)}` : '')
+            ? `Reached: $${fmtAlertPrice(touch!.level)} (1-minute ${alert.direction === 'above' ? 'high' : 'low'} at ${at})` + (price != null ? `\nCurrent: $${fmtAlertPrice(price)}` : '')
             : `Current: $${fmtAlertPrice(touch!.price)}`) +
         (alert.label ? `\nNote: ${escapeHtml(alert.label)}` : '') +
         `\n\n<i>${stamp}</i>`;
@@ -1509,9 +1570,9 @@ async function checkPriceAlerts(
       /* #1667: switched off only when the message actually landed in at least one chat. A failed send keeps the alert active and holds the
          message for a retry on a backoff; a send paused by the /ops kill switch consumes nothing. This used to switch the alert off after
          any send, so a user whose message failed lost the alert silently. */
-      const next = afterSend(await tg(token, recipient, body), pending, hit, Date.now());
+      const next = afterSend(await tg(token, recipient, body, appButtonRows([`/arena?coin=${alert.coin}`, '/alerts']), alert.label ? [escapeHtml(alert.label)] : undefined), pending, hit, Date.now());
       if (next.pending) PRICE_ALERT_PENDING.set(alert.id, next.pending); else PRICE_ALERT_PENDING.delete(alert.id);
-      if (!next.consume) continue;
+      if (!next.consume) { await release(alert.id); continue; }
 
       if (!(await switchOff(alert.id))) {
         PRICE_ALERT_OFF_PENDING.add(alert.id);
@@ -1563,7 +1624,7 @@ async function checkFearGreed(
       await tg(token, chatId,
         `🩸 <b>Extreme Fear - Fear &amp; Greed: ${val}</b>\n\n` +
         clsLine +
-        `Signal: Market in panic - historically a contrarian accumulation zone\n\n` +
+        `Signal: Readings this low are often read as peak pessimism, not as a timing signal\n\n` +
         `<i>${stamp}</i>`);
       markSent('fng_fear'); fired.push(`Fear & Greed extreme fear (${val})`);
     }
@@ -1571,7 +1632,7 @@ async function checkFearGreed(
       await tg(token, chatId,
         `🔥 <b>Extreme Greed - Fear &amp; Greed: ${val}</b>\n\n` +
         clsLine +
-        `Signal: Market euphoria - historically a distribution zone\n\n` +
+        `Signal: Readings this high are often read as euphoria, not as a timing signal\n\n` +
         `<i>${stamp}</i>`);
       markSent('fng_greed'); fired.push(`Fear & Greed extreme greed (${val})`);
     }
@@ -1586,6 +1647,7 @@ async function checkFearGreed(
 async function checkDailySummary(
   token: string, recipients: Recipient[], mutedByUser: Map<string, Set<string>>, stamp: string,
   frMap: Record<string, number | null>, lsMap: Record<string, number | null>, thresholdsByUser: Map<string, UserThresholds>,
+  extras: Record<string, SqueezeExtra>,
 ): Promise<string[]> {
   const d = new Date();
   const optedIn = recipients.filter(r => isDailySummaryOn(mutedByUser.get(r.userId)));
@@ -1619,7 +1681,7 @@ async function checkDailySummary(
 
   const squeezeReads: SqueezeRead[] = COINS.map(coin => {
     const fr = frMap[coin]; const ls = lsMap[coin];
-    const { score, dir } = calcSqueezeScore(fr, ls);
+    const { score, dir } = squeezeOf(fr, ls, extras[coin]);
     return { coin, label: LABELS[coin] ?? coin.toUpperCase(), score, dir, fundingPct: fr != null ? fr * 100 : null, longPct: ls != null ? ls * 100 : null };
   });
 
@@ -1717,7 +1779,7 @@ async function checkSentimentExtremes(
     // All 3 screaming "longs are overcrowded" → dump risk is elevated
     if (fng >= 75 && frPct >= 0.04 && longPct >= 60 && !onCooldown('sentiment_bear', CD.sentiment)) {
       await tg(token, chatId,
-        `🚨 <b>Sentiment Extremes - All 3 Bearish</b>\n\n` +
+        `🚨 <b>Sentiment Extremes - Greed and Long-Heavy Positioning</b>\n\n` +
         `😱 F&amp;G: <b>${fng}</b>${fngCls}\n` +
         `💸 BTC funding: <b>+${frPct.toFixed(4)}%</b> - longs paying shorts\n` +
         `📊 L/S Ratio${ratioFromBybit ? ' (Bybit)' : ''}: <b>${longPct.toFixed(1)}% Long</b> / ${shortPct.toFixed(1)}% Short\n\n` +
@@ -1725,14 +1787,14 @@ async function checkSentimentExtremes(
         `\n\n<i>${stamp}</i>`
       );
       markSent('sentiment_bear');
-      fired.push(`Sentiment extremes - bearish (F&G ${fng}, FR +${frPct.toFixed(4)}%, Long ${longPct.toFixed(0)}%)`);
+      fired.push(`Sentiment extremes - greed, long-heavy (F&G ${fng}, FR +${frPct.toFixed(4)}%, Long ${longPct.toFixed(0)}%)`);
     }
 
     // ── BULLISH EXTREME (contrarian): F&G fearful + FR short-heavy + L/S short-heavy ──
     // All 3 screaming "shorts are overcrowded" → squeeze / reversal risk
     if (fng <= 25 && frPct <= -0.02 && longPct <= 40 && !onCooldown('sentiment_bull', CD.sentiment)) {
       await tg(token, chatId,
-        `🟢 <b>Sentiment Extremes - Contrarian BULLISH Setup</b>\n\n` +
+        `🟢 <b>Sentiment Extremes - Fear and Short-Heavy Positioning</b>\n\n` +
         `😨 F&amp;G: <b>${fng}</b>${fngCls}\n` +
         `💸 BTC FR: <b>${frPct.toFixed(4)}%</b> - Shorts paying\n` +
         `📊 L/S Ratio${ratioFromBybit ? ' (Bybit)' : ''}: <b>${longPct.toFixed(1)}% Long</b> / ${shortPct.toFixed(1)}% Short\n\n` +
@@ -1740,7 +1802,7 @@ async function checkSentimentExtremes(
         `\n\n<i>${stamp}</i>`
       );
       markSent('sentiment_bull');
-      fired.push(`Sentiment extremes - contrarian bullish (F&G ${fng}, FR ${frPct.toFixed(4)}%, Long ${longPct.toFixed(0)}%)`);
+      fired.push(`Sentiment extremes - fear, short-heavy (F&G ${fng}, FR ${frPct.toFixed(4)}%, Long ${longPct.toFixed(0)}%)`);
     }
   } catch { /* skip */ }
   return fired;
@@ -1782,7 +1844,7 @@ async function fetchAllLSR(skipCounts: SkipCounts): Promise<Record<string, numbe
         if (!res.ok) return;
         const d = await res.json() as { result?: { list?: Array<{ buyRatio: string }> } };
         const item = d.result?.list?.[0];
-        /* Same guard on the fallback itself: a NaN here would reach calcSqueezeScore, where every threshold against it is false, so
+        /* Same guard on the fallback itself: a NaN here would reach squeezeEngine, where every threshold against it is false, so
            positioning would contribute nothing to the score with nothing saying positioning was missing. */
         const v = item ? parseFloat(item.buyRatio) : NaN;
         if (Number.isFinite(v) && v >= 0 && v <= 1) result[coin] = v;
@@ -1792,33 +1854,40 @@ async function fetchAllLSR(skipCounts: SkipCounts): Promise<Record<string, numbe
   return result;
 }
 
-/* Highest possible score: 40 (funding) + 40 (long/short ratio) = 80. SQUEEZE_SCORE_MAX in lib/alertThresholdRanges.ts caps the Settings field at
-   that number; change both together. */
-function calcSqueezeScore(fr: number | null, longRatio: number | null): { score: number; dir: 'LONG_LIQ' | 'SHORT_SQ' | 'NEUTRAL' } {
-  let longRisk = 0, shortRisk = 0;
-  if (fr != null) {
-    const p = fr * 100;
-    if (p >= 0.05) longRisk += 40;
-    else if (p >= 0.02) longRisk += 22;
-    else if (p >= 0.01) longRisk += 10;
-    else if (p <= -0.03) shortRisk += 40;
-    else if (p <= -0.015) shortRisk += 22;
-    else if (p <= -0.005) shortRisk += 10;
-  }
-  if (longRatio != null) {
-    const shortRatio = 1 - longRatio;
-    if (longRatio >= 0.65) longRisk += 40;
-    else if (longRatio >= 0.58) longRisk += 22;
-    else if (longRatio >= 0.52) longRisk += 10;
-    else if (shortRatio >= 0.65) shortRisk += 40;
-    else if (shortRatio >= 0.58) shortRisk += 22;
-    else if (shortRatio >= 0.52) shortRisk += 10;
-  }
-  const dominant = Math.max(longRisk, shortRisk);
-  const score = Math.min(100, dominant);
-  if (longRisk > shortRisk && longRisk > 10) return { score, dir: 'LONG_LIQ' };
-  if (shortRisk > longRisk && shortRisk > 10) return { score, dir: 'SHORT_SQ' };
-  return { score: 0, dir: 'NEUTRAL' };
+/* THE ALERT USES THE PAGE'S SQUEEZE ENGINE (path 12 hunt, PM 2026-12-12): lib/squeezeEngine.ts, with funding, long/short share, the 2-hour taker flow and the
+   volume bonus, and a direction only when two inputs agree. This job used to score funding and long share alone, with the weak rungs the page had dropped and no
+   two-signal gate, so the threshold in Settings was compared with a different number from the one the Scanner shows. Taker flow and volume come from the same cached
+   market snapshot the page reads (lib/marketSnapshotData.ts), so this costs no exchange request of its own; when the snapshot cannot be read they are absent and the
+   engine scores what arrived (it needs two inputs either way). Funding and the long/short share are still read by this job's own fetches (the page reads the same
+   measures through its own sources), so the rules and cut-offs are one but the two reads can differ by a poll. */
+interface SqueezeExtra { takerBuyRatio: number | null; volRatio: number | null }
+async function fetchSqueezeExtras(): Promise<Record<string, SqueezeExtra>> {
+  const out: Record<string, SqueezeExtra> = {};
+  try {
+    const res = await Promise.race([
+      marketSnapshotData(),
+      new Promise<null>(resolve => setTimeout(() => resolve(null), 8_000)),
+    ]);
+    if (!res || !res.ok) return out;
+    for (const [coin, k] of Object.entries(res.data.klines ?? {})) {
+      const taker = typeof k?.takerBuyRatio === 'number' && Number.isFinite(k.takerBuyRatio) ? k.takerBuyRatio : null;
+      const vol = typeof k?.volRatio === 'number' && Number.isFinite(k.volRatio) ? k.volRatio : null;
+      out[coin] = { takerBuyRatio: taker, volRatio: vol };
+    }
+  } catch { /* the snapshot is an extra: without it the engine scores funding and long/short alone */ }
+  return out;
+}
+
+function squeezeOf(fr: number | null, longRatio: number | null, extra: SqueezeExtra | undefined): { score: number; dir: 'LONG_LIQ' | 'SHORT_SQ' | 'NEUTRAL' } {
+  const r = squeezeEngine({
+    fundingRate: fr,
+    longRatio,
+    shortRatio: longRatio != null ? 1 - longRatio : null,
+    takerBuyRatio: extra?.takerBuyRatio ?? null,
+    takerBasis: 'candles',   // the snapshot's taker split is the 2-hour candle window, the same one the page scores
+    volRatio: extra?.volRatio ?? null,
+  });
+  return { score: r.score, dir: r.dir };
 }
 
 async function checkSqueezeAlerts(
@@ -1829,6 +1898,7 @@ async function checkSqueezeAlerts(
   queue: SignalEntry[],
   recipients: Recipient[],
   thresholdsByUser: Map<string, UserThresholds>,
+  extras: Record<string, SqueezeExtra>,
 ): Promise<string[]> {
   const fired: string[] = [];
   // Loosest (most sensitive) squeeze threshold across current recipients -
@@ -1841,7 +1911,7 @@ async function checkSqueezeAlerts(
     const fr       = frMap[coin];
     const longRat  = lsMap[coin];
     const price    = prices[coin];
-    const { score, dir } = calcSqueezeScore(fr, longRat);
+    const { score, dir } = squeezeOf(fr, longRat, extras[coin]);
     if (score < loosestTh || dir === 'NEUTRAL') continue;
 
     const key = `squeeze_${dir}_${coin}`;
@@ -2649,7 +2719,7 @@ async function runAlerts(token: string): Promise<NextResponse> {
   if (allChatIds.length === 0 && HELD_USERS.size === 0) // everyone held is not "no recipients": the run goes on and sends nothing
     return NextResponse.json({ error: 'No Telegram recipients configured' }, { status: 503 });
 
-  // Session-based cooldowns - tighter during pre-NY + NY (12:00-20:00 UTC)
+  // Session-based cooldowns - tighter from New York's pre-open to its cash close (08:00-16:00 New York time)
   const nyActive = isHighActivity();
   CD.whale = nyActive ? 5 * 60_000  : 30 * 60_000;
   CD.news  = nyActive ? 5 * 60_000  : 15 * 60_000;
@@ -2686,12 +2756,20 @@ async function runAlerts(token: string): Promise<NextResponse> {
     // `[alert]` prefix everything else in this file's logging uses, so a
     // log search for it catches this too.
     console.warn(`[alert] ABORTED: cooldown hydrate failed (${describeCooldownHydrateError(cooldownHydrateError)})`);
+    /* PRICE ALERTS DO NOT USE THE COOLDOWN LEDGER (hunt D5), so an unreadable ledger must not silence them: each is its own row, switched off after it is delivered. The run
+       skips everything that reads the ledger (the signal alerts) and still sends the price alerts, the way the "mutes or thresholds unreadable" branch below does. */
+    let priceFired: string[] = [];
+    try {
+      const skipCountsP: SkipCounts = {};
+      const [pricesP, mutedP] = await Promise.all([fetchSpotPrices(skipCountsP), fetchMutedKeysByUser()]);
+      priceFired = await checkPriceAlerts(token, stamp, pricesP, proUserIds, mutedP ?? new Map());
+    } catch { /* the price alerts are retried on the next tick, as before */ }
     // 503, not the 200 an earlier draft of this had - __tests__/telegramStatusCodes.test.mts
     // enforces exactly this convention repo-wide: `ok: false` with no status
     // answers 200, and any caller checking `res.ok` reads the failure as success.
     return NextResponse.json({
-      ok: false, fired: [],
-      note: 'cooldown state unavailable - run skipped rather than risk resending everything on cooldown',
+      ok: false, fired: priceFired,
+      note: 'cooldown state unavailable - signal alerts skipped rather than risk resending everything on cooldown; price alerts still sent',
     }, { status: 503 });
   }
 
@@ -2716,6 +2794,8 @@ async function runAlerts(token: string): Promise<NextResponse> {
   }
   const mutedByUser = mutedRaw;
   const thresholdsByUser = thresholdsRaw;
+  /* THE TAKER FLOW AND VOLUME THE SQUEEZE SCORE USES, read only once the mutes and thresholds are known (path 12): while either is unreadable this run stops above, so nothing here may queue a health report or take time before that stop. */
+  const squeezeExtras = await fetchSqueezeExtras();
 
   /* #1630 GO-LIVE 2: a trial gets signals on BTC / ETH / SOL only (owner rule, #1596), the same ladder as Free - paid Pro gets every coin. The page
      already withheld the rest; the Telegram cron did not, so a trial user received server-sent signals on every coin. The per-recipient mute path
@@ -2790,12 +2870,12 @@ async function runAlerts(token: string): Promise<NextResponse> {
     checkWhales(stamp, signalQueue, skipCounts),
     checkNews(token, recipients, mutedByUser, stamp),                     // global - sends directly
     checkFearGreed(token, recipients, mutedByUser, stamp),                // global - sends directly
-    checkDailySummary(token, recipients, mutedByUser, stamp, frMap, lsMap, thresholdsByUser), // per recipient - sends directly
+    checkDailySummary(token, recipients, mutedByUser, stamp, frMap, lsMap, thresholdsByUser, squeezeExtras), // per recipient - sends directly
     checkOISpike(stamp, prices, signalQueue, skipCounts),
     checkCVD(stamp, signalQueue, skipCounts),
     checkPriceAlerts(token, stamp, prices, proUserIds, mutedByUser),       // already per-user (own table)
     checkSentimentExtremes(token, recipients, mutedByUser, stamp, frMap, skipCounts), // global - sends directly
-    checkSqueezeAlerts(stamp, frMap, lsMap, prices, signalQueue, recipients, thresholdsByUser),
+    checkSqueezeAlerts(stamp, frMap, lsMap, prices, signalQueue, recipients, thresholdsByUser, squeezeExtras),
     checkDistribution(stamp, frMap, signalQueue, fullyMutedCoins, skipCounts),
     ...EMA_SIGNAL_TFS.map(tf => checkEMASignal(stamp, signalQueue, fullyMutedTfs, tf)),
     ...STRUCTURE_TFS.map(tf => checkStructureSignal(stamp, signalQueue, tf, unusedStructureTfs)),

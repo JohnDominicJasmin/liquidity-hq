@@ -1,6 +1,6 @@
 import { computeSRLevels } from '../srLevels.ts';
 import type { OHLCV } from '../strategyCore.ts';
-import type { OverlayLevel, OverlayZone, StrategyOverlay, StrategyResult } from './types.ts';
+import type { OverlayLevel, OverlayZone, StrategyOverlay, StrategyResult, OverlayLine } from './types.ts';
 
 /* SHARED PIECES OF THE PHASE-1 STRATEGIES (owner decision 2026-11-17, rules on #1263). Pure, closed candles only. */
 
@@ -40,6 +40,8 @@ export interface CallInput {
   params?: Record<string, number | boolean>;
   levels?: OverlayLevel[];
   zones?: OverlayZone[];
+  /** Lines the strategy reads and so draws (the averages of a cross), whatever the verdict. */
+  lines?: OverlayLine[];
 }
 
 /** A BUY / SELL result with entry, stop, target (when there is one) and R:R, and the standard overlay: Entry, Stop ("wrong if") and Target lines, the signal arrow, plus anything the strategy adds. No target means no R:R. */
@@ -57,7 +59,7 @@ export function tradeCall(i: CallInput): StrategyResult {
       ...(target != null ? [{ price: target, role: 'watch' as const, fromTs: ts, labelKey: 'STRAT_OV_TARGET' as const }] : []),
     ],
     zones: i.zones ?? [],
-    lines: [],
+    lines: i.lines ?? [],
     marker: { ts, dir },
   };
   return { verdict: dir === 'long' ? 'buy' : 'sell', signalTimestamp: ts, signalDir: dir, params, overlay };

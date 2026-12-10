@@ -40,7 +40,53 @@ export interface ChatContext {
   headlines?: string[]; geo?: string[];
   selection?: string;                            // describeSelection() of the trader's indicators
   indicatorSettings?: string;                    // lib/indicatorSettingsText describeIndicatorSettings(): the trader's RSI / EMA settings that differ from the defaults
+  /** The Arena strategy the trader has picked, by id (one of CHAT_STRATEGY_NAMES); anything else is dropped. */
+  strategy?: string;
+  /** What the Arena page is showing for THIS coin right now (lib/arenaChatState.ts), validated field by field below. Absent off the Arena page or when the chat is about another coin. */
+  arena?: ChatArena;
 }
+
+export interface ChatArena {
+  tf: string;
+  read?: { signal: string; confidence: number; reasoning: string; analyzedAt: number; tf: string };
+  strategyCall?: { verdict: 'buy' | 'sell' | 'wait'; reason: string };
+  marker?: { dir: 'long' | 'short'; ts: number; source: 'strategy' | 'ema' };
+}
+
+const ARENA_TFS = new Set(['1m', '5m', '15m', '30m', '1h', '2h', '4h', '1d']);
+const READ_SIGNALS = new Set(['BULLISH', 'LEAN BULLISH', 'FLAT', 'LEAN BEARISH', 'BEARISH']);
+/** The Arena facts a hand-made request may send, reduced to known values: a timeframe from the list, a verdict from the five words, numbers that are numbers, text capped and stripped of control characters. */
+function arenaFacts(v: unknown): ChatArena | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const r = v as Record<string, unknown>;
+  if (typeof r.tf !== 'string' || !ARENA_TFS.has(r.tf)) return undefined;
+  const out: ChatArena = { tf: r.tf };
+  const rd = r.read as Record<string, unknown> | undefined;
+  if (rd && typeof rd.signal === 'string' && READ_SIGNALS.has(rd.signal) && num(rd.confidence) != null && num(rd.analyzedAt) != null && typeof rd.tf === 'string' && ARENA_TFS.has(rd.tf)) {
+    out.read = { signal: rd.signal, confidence: Math.max(0, Math.min(100, Math.round(num(rd.confidence)!))), reasoning: str(rd.reasoning, 400) ?? '', analyzedAt: num(rd.analyzedAt)!, tf: rd.tf };
+  }
+  const sc = r.strategyCall as Record<string, unknown> | undefined;
+  if (sc && (sc.verdict === 'buy' || sc.verdict === 'sell' || sc.verdict === 'wait')) out.strategyCall = { verdict: sc.verdict, reason: str(sc.reason, 240) ?? '' };
+  const mk = r.marker as Record<string, unknown> | undefined;
+  if (mk && (mk.dir === 'long' || mk.dir === 'short') && num(mk.ts) != null && (mk.source === 'strategy' || mk.source === 'ema')) out.marker = { dir: mk.dir, ts: num(mk.ts)!, source: mk.source };
+  return out;
+}
+
+/** "12 min ago", "3 h ago", "2 days ago" for the prompt; a time in the future counts as just now. */
+function ageText(ms: number): string {
+  const m = Math.max(0, Math.round(ms / 60_000));
+  if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60);
+  return h < 48 ? `${h} h ago` : `${Math.round(h / 24)} days ago`;
+}
+
+/** THE ARENA STRATEGIES THE CHAT MAY NAME, by id (owner rule, kept by the 2026-12-10 sweep: the chat follows the CURRENTLY picked strategy and indicators). The browser sends the id only; the name the model reads is this table's, in English, never the browser's text. Keep in step with STRAT_*_NAME in lib/labelDefaults.en.json. */
+export const CHAT_STRATEGY_NAMES: Readonly<Record<string, string>> = {
+  liq_sweep_mss: 'Liquidity sweep + structure shift', ny_open_breakout: 'New York open breakout', ema_stack: 'EMA 20/50/100/200 stack', supply_demand: 'Supply / demand zone retest',
+  bb_squeeze: 'Bollinger squeeze breakout', vwap_reclaim: 'VWAP reclaim', rsi_divergence: 'RSI divergence', channel: 'Channel breakout', ema_cross: 'Golden / death cross (EMA 50/200)',
+  sr_flip: 'Support / resistance flip', range_bounce: 'Range bounce', fvg: 'Fair value gap', bos_fvg: 'Break of structure + FVG', session_sweep: 'Asia / London session sweep',
+  funding_oi_squeeze: 'Funding + OI squeeze', cvd_absorption: 'CVD absorption',
+};
 
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
 const str = (v: unknown, max: number): string | undefined => {
@@ -81,6 +127,8 @@ export function parseChatContext(raw: unknown): ChatContext | null {
     headlines: strs(r.headlines, 8, 240), geo: strs(r.geo, 5, 240),
     selection: str(r.selection, 400),
     indicatorSettings: shapedSettings(str(r.indicatorSettings, 200)),
+    strategy: typeof r.strategy === 'string' && Object.hasOwn(CHAT_STRATEGY_NAMES, r.strategy) ? r.strategy : undefined,
+    arena: arenaFacts(r.arena),
   };
 }
 
@@ -124,6 +172,29 @@ export function capChatSelection(selection: string | undefined, notEntitled: boo
   return first || undefined;
 }
 
+/** The Arena facts as prompt lines: the timeframe the trader is looking at, the latest read for it (with its age), the picked strategy's own call and the latest marker. Every value was validated by arenaFacts. */
+function arenaLines(a: ChatArena): string[] {
+  const now = Date.now();
+  const out = ['', `The trader is looking at the ${a.tf} chart on the Arena page. Answer for that timeframe unless they ask about another.`];
+  if (a.read) out.push(`The latest AI read on that page was made ${ageText(now - a.read.analyzedAt)} on the ${a.read.tf} chart: ${a.read.signal}, confidence ${a.read.confidence}%.${a.read.reasoning ? ` Its reasoning: ${a.read.reasoning}` : ''} If the trader asks why, explain this read, and say it may be out of date.`);
+  if (a.strategyCall) out.push(`The picked strategy's own call right now: ${a.strategyCall.verdict.toUpperCase()}.${a.strategyCall.reason ? ` ${a.strategyCall.reason}` : ''}`);
+  if (a.marker) out.push(`The latest ${a.marker.dir === 'long' ? 'BUY' : 'SELL'} marker on the chart: ${ageText(now - a.marker.ts)} (${a.marker.source === 'strategy' ? 'the picked strategy' : 'the EMA ribbon'}).`);
+  return out;
+}
+
+/* THE LANGUAGE OF A CHAT REPLY (path 8 hunt). The Arena read states its language; the chat did not, so a Korean, Chinese or Russian customer got whatever language the model guessed from the data. The locale comes from the
+   request body and only selects one of these fixed names: nothing the client sends reaches the prompt as text. English adds nothing. */
+const CHAT_LANGUAGE_NAMES: Record<string, string> = { ko: 'Korean', zh: 'Simplified Chinese', ru: 'Russian', ar: 'Arabic' };
+export function resolveChatLocale(v: unknown): string {
+  return typeof v === 'string' && Object.prototype.hasOwnProperty.call(CHAT_LANGUAGE_NAMES, v) ? v : 'en';
+}
+export function withChatLanguage(prompt: string, locale: string): string {
+  const name = Object.prototype.hasOwnProperty.call(CHAT_LANGUAGE_NAMES, locale) ? CHAT_LANGUAGE_NAMES[locale] : undefined;   // an own key only: '__proto__' and 'toString' are not languages
+  return name
+    ? `${prompt}\n\nWrite your reply in ${name}, unless the trader's question is clearly written in another language, in which case reply in theirs. Keep ticker symbols, numbers, prices and indicator names as they are.`
+    : prompt;
+}
+
 /** The system prompt for one chat turn. `search` = Live mode (the model has web and X search); `minimal` = an educational question. */
 export function buildChatSystemPrompt(ctx: ChatContext, opts: { search: boolean; minimal: boolean }): string {
   const c = ctx.coin.toUpperCase();
@@ -132,6 +203,10 @@ export function buildChatSystemPrompt(ctx: ChatContext, opts: { search: boolean;
     ...(ctx.selection
       ? ['', `The trader is currently weighing these indicators: ${ctx.selection}. Give them more weight in your answer, and say plainly if they disagree with what the rest of the data shows.`]
       : []),
+    ...(ctx.strategy && CHAT_STRATEGY_NAMES[ctx.strategy]
+      ? ['', `The trader has picked the Arena strategy "${CHAT_STRATEGY_NAMES[ctx.strategy]}". When they ask about their strategy or setup, answer in its terms, and say plainly if the data disagrees with it.`]
+      : []),
+    ...(ctx.arena ? arenaLines(ctx.arena) : []),
     // The trader's own RSI / EMA settings (#1651): the Arena read already gets them; the chat did not.
     ...(ctx.indicatorSettings ? ['', `The trader's chart settings: ${ctx.indicatorSettings}.`, INDICATOR_SETTINGS_RULE] : []),
   ];

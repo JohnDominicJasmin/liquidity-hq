@@ -4,25 +4,9 @@ import { useMarket, COIN_LABELS, COIN_DEC, fmtPrice, type CoinId } from '@/lib/m
 import EmptyState from '@/components/EmptyState';
 import Tip from '@/components/Tip';
 import { useLabels } from '@/lib/labels';
+import { calcPnl, type PnLDir } from '@/lib/pnlCalc';
 
-type Dir = 'long' | 'short';
-
-interface PnLResult {
-  pnl:      number;
-  pnlPct:   number;
-  roe:      number;
-  notional: number;
-  quantity: number;
-}
-
-function calc(dir: Dir, entry: number, exit: number, margin: number, lev: number): PnLResult | null {
-  if (entry <= 0 || exit <= 0 || margin <= 0 || lev <= 0) return null;
-  const notional = margin * lev;
-  const quantity = notional / entry;
-  const pnl      = dir === 'long' ? (exit - entry) * quantity : (entry - exit) * quantity;
-  const pnlPct   = (pnl / margin) * 100;
-  return { pnl, pnlPct, roe: pnlPct, notional, quantity };
-}
+type Dir = PnLDir;
 
 function fmtUSD(v: number) {
   return '$' + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -52,7 +36,7 @@ export default function PnLCalc({ coin }: { coin: CoinId | '' }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [coin]);
 
-  const result = calc(
+  const result = calcPnl(
     dir,
     parseFloat(entry)    || 0,
     parseFloat(exit)     || 0,
@@ -140,7 +124,7 @@ export default function PnLCalc({ coin }: { coin: CoinId | '' }) {
               ? { background: 'var(--green-bg)', color: 'var(--green)', border: '0.5px solid var(--green-bdr)' }
               : { background: 'var(--red-bg)',   color: 'var(--red)',   border: '0.5px solid var(--red-bdr)'   }
           }>
-            {isProfit
+            {result.liquidated ? t('CALC_PNL_LIQUIDATED') : isProfit
               ? t('CALC_PNL_BANNER_PROFIT', { pct: `${result.pnlPct >= 0 ? '+' : ''}${result.pnlPct.toFixed(2)}%` })
               : t('CALC_PNL_BANNER_LOSS', { pct: `${result.pnlPct >= 0 ? '+' : ''}${result.pnlPct.toFixed(2)}%` })}
           </div>
