@@ -4,12 +4,12 @@
 
 -- ===================== PROD =====================
 insert into lhq_labels (key, locale, value) values
-('FAQ_Q_ALERT_TF_CAP_A','ar','حتى 3 في الوقت نفسه، من بين 8 أطر زمنية (من دقيقة واحدة إلى يوم واحد). يمكنك تبديلها في أي وقت من صفحة التنبيهات.'),
+('FAQ_Q_ALERT_TF_CAP_A','ar','حتى 3 في الوقت نفسه، من بين 8 أطر زمنية (من 1 دقيقة إلى 1 يوم). يمكنك تبديلها في أي وقت من صفحة التنبيهات.'),
 ('FAQ_Q_ALERT_TF_CAP_A','en','Up to 3 at a time, from 8 timeframes (1 minute to 1 day). Switch them anytime from the Alerts page.'),
 ('FAQ_Q_ALERT_TF_CAP_A','ko','한 번에 최대 3개까지, 8개 시간대(1분~1일) 중에서 고를 수 있습니다. 알림 페이지에서 언제든 바꿀 수 있습니다.'),
 ('FAQ_Q_ALERT_TF_CAP_A','ru','До 3 одновременно, из 8 таймфреймов (от 1 минуты до 1 дня). Их можно менять в любой момент на странице оповещений.'),
 ('FAQ_Q_ALERT_TF_CAP_A','zh','最多同时 3 个，可从 8 个时间周期（1 分钟至 1 天）中选择。随时可在提醒页面切换。'),
-('HELP_Q_SET_ALERTS_A','ar','افتح صفحة التنبيهات. يمكنك متابعة ما يصل إلى 3 أطر زمنية في الوقت نفسه، من دقيقة واحدة إلى يوم واحد، وتبديلها متى شئت.'),
+('HELP_Q_SET_ALERTS_A','ar','افتح صفحة التنبيهات. يمكنك متابعة ما يصل إلى 3 أطر زمنية في الوقت نفسه، من 1 دقيقة إلى 1 يوم، وتبديلها متى شئت.'),
 ('HELP_Q_SET_ALERTS_A','en','Open the Alerts page. You can follow up to 3 timeframes at a time, from 1 minute to 1 day, and you can switch them whenever you like.'),
 ('HELP_Q_SET_ALERTS_A','ko','알림 페이지를 여세요. 한 번에 최대 3개의 시간대(1분~1일)를 따라갈 수 있으며 언제든 바꿀 수 있습니다.'),
 ('HELP_Q_SET_ALERTS_A','ru','Откройте страницу оповещений. Можно следить сразу за 3 таймфреймами (от 1 минуты до 1 дня) и менять их в любой момент.'),
@@ -33,12 +33,12 @@ on conflict (key, locale) do update set value = excluded.value, updated_at = now
 
 -- ===================== DEV =====================
 insert into lhq_dev_labels (key, locale, value) values
-('FAQ_Q_ALERT_TF_CAP_A','ar','حتى 3 في الوقت نفسه، من بين 8 أطر زمنية (من دقيقة واحدة إلى يوم واحد). يمكنك تبديلها في أي وقت من صفحة التنبيهات.'),
+('FAQ_Q_ALERT_TF_CAP_A','ar','حتى 3 في الوقت نفسه، من بين 8 أطر زمنية (من 1 دقيقة إلى 1 يوم). يمكنك تبديلها في أي وقت من صفحة التنبيهات.'),
 ('FAQ_Q_ALERT_TF_CAP_A','en','Up to 3 at a time, from 8 timeframes (1 minute to 1 day). Switch them anytime from the Alerts page.'),
 ('FAQ_Q_ALERT_TF_CAP_A','ko','한 번에 최대 3개까지, 8개 시간대(1분~1일) 중에서 고를 수 있습니다. 알림 페이지에서 언제든 바꿀 수 있습니다.'),
 ('FAQ_Q_ALERT_TF_CAP_A','ru','До 3 одновременно, из 8 таймфреймов (от 1 минуты до 1 дня). Их можно менять в любой момент на странице оповещений.'),
 ('FAQ_Q_ALERT_TF_CAP_A','zh','最多同时 3 个，可从 8 个时间周期（1 分钟至 1 天）中选择。随时可在提醒页面切换。'),
-('HELP_Q_SET_ALERTS_A','ar','افتح صفحة التنبيهات. يمكنك متابعة ما يصل إلى 3 أطر زمنية في الوقت نفسه، من دقيقة واحدة إلى يوم واحد، وتبديلها متى شئت.'),
+('HELP_Q_SET_ALERTS_A','ar','افتح صفحة التنبيهات. يمكنك متابعة ما يصل إلى 3 أطر زمنية في الوقت نفسه، من 1 دقيقة إلى 1 يوم، وتبديلها متى شئت.'),
 ('HELP_Q_SET_ALERTS_A','en','Open the Alerts page. You can follow up to 3 timeframes at a time, from 1 minute to 1 day, and you can switch them whenever you like.'),
 ('HELP_Q_SET_ALERTS_A','ko','알림 페이지를 여세요. 한 번에 최대 3개의 시간대(1분~1일)를 따라갈 수 있으며 언제든 바꿀 수 있습니다.'),
 ('HELP_Q_SET_ALERTS_A','ru','Откройте страницу оповещений. Можно следить сразу за 3 таймфреймами (от 1 минуты до 1 дня) и менять их в любой момент.'),
