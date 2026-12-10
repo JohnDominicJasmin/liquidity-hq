@@ -39,7 +39,7 @@ test('every key has a row in five languages in both blocks, English rows equal t
     const rows0 = blockRows(first, table);
     assert.equal(rows0.length, new Set(rows0.map((r) => r.key)).size * 5, `${table}: ${rows0.length} rows in ${FIRST}`);
     const last = new Map<string, string>(); const wroteIn = new Map<string, string>();
-    for (const n of files) for (const r of blockRows(read(`supabase/migrations/${n}`), table)) { if (!wanted.includes(r.key)) continue; last.set(`${r.key}|${r.locale}`, r.value); wroteIn.set(`${r.key}|${r.locale}`, n); }
+    for (const n of files) for (const r of blockRows(read(`supabase/migrations/${n}`), table)) { if (!(wanted as string[]).includes(r.key)) continue; last.set(`${r.key}|${r.locale}`, r.value); wroteIn.set(`${r.key}|${r.locale}`, n); }
     for (const key of wanted) {
       const locales = ['ar', 'en', 'ko', 'ru', 'zh'].filter((l) => last.has(`${key}|${l}`));
       assert.deepEqual(locales, ['ar', 'en', 'ko', 'ru', 'zh'], `${table} ${key}`);
