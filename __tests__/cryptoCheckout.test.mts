@@ -28,7 +28,8 @@ test('U2. step 1 - a plan button only CHOOSES: signed out it goes to sign-up and
   const at = UPGRADE.indexOf('function choosePlan(');
   assert.ok(at >= 0, 'choosePlan not found - re-derive this test');
   const body = UPGRADE.slice(at, UPGRADE.indexOf('\n  }', at));
-  assert.match(body, /if \(!user\) \{ router\.push\('\/login\?signup=1&next=\/upgrade'\); return; \}/, 'the signed-out guard changed or no longer returns before choosing');
+  /* RE-ANCHORED for #3224: the signed-out line goes through the sign-in wall helper and carries the plan (?plan=, allow-listed on the way back). */
+  assert.ok(body.includes("if (!user) { router.push(signInWallHref(`/upgrade?plan=${plan}`, '/upgrade')); return; }"), 'the signed-out guard changed or no longer returns before choosing');
   assert.ok(body.indexOf('return;') < body.indexOf('setSelectedPlan(plan)'), 'the plan is set before the signed-out return - a signed-out visitor would reach the payment step with no account to credit');
   assert.equal(/window\.location|getWhopCheckoutUrl/.test(body), false, 'choosePlan navigates or reads a link - step 1 must not leave the page');
 });

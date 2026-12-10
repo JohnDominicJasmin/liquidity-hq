@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { signInWallHref } from '../lib/signInWall.ts';
+import { parseCheckoutPlan } from '../lib/checkout.ts';
 
 const read = (p: string) => readFileSync(new URL('../' + p, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const nextOf = (href: string) => new URL(href, 'http://x.test').searchParams.get('next');
@@ -32,9 +33,28 @@ test('S4. every place a signed-out visitor is sent to sign in uses the helper, a
   assert.ok(chat.includes('signInWallHref(typeof window === \'undefined\' ? null : window.location.pathname + window.location.search)'), 'the chat sign-in lost the page the visitor is on');
   assert.ok(!/href="\/login"/.test(chat), 'a bare /login link is back in the chat');
 });
-test('S5. after the setup wizard a visitor who came for a coin or timeframe stays on that page; the tour is still asked for; everyone else goes to the dashboard', () => {
+test('S5. after the setup wizard a visitor who came for a coin, a timeframe or any page other than the dashboard and the landing page stays there; the tour is still asked for; everyone else goes to the dashboard', () => {
   const g = read('components/OnboardingGate.tsx');
   assert.ok(g.includes("const cameForACoin = typeof window !== 'undefined' && /[?&](coin|tf)=/.test(window.location.search);"), 'the coin and timeframe test changed');
-  assert.ok(g.includes('onStartTour={() => { requestTour(); if (!cameForACoin) router.push(\'/dashboard\'); }}'), 'the tour request or the dashboard redirect changed');
-  const re = /[?&](coin|tf)=/; for (const s of ['?coin=eth', '?x=1&tf=1h', '?tf=4h&coin=btc']) assert.ok(re.test(s), s); for (const s of ['', '?next=/dashboard', '?mycoin=1']) assert.ok(!re.test(s), s);
+  assert.ok(g.includes("const staysOnPage = cameForACoin || (typeof window !== 'undefined' && !['/', '/dashboard'].includes(window.location.pathname));"), 'the stay-on-page rule changed');
+  assert.ok(g.includes("onStartTour={() => { requestTour(); if (!staysOnPage) router.push('/dashboard'); }}"), 'the tour request or the dashboard redirect changed');
+  const re = /[?&](coin|tf)=/; for (const x of ['?coin=eth', '?x=1&tf=1h', '?tf=4h&coin=btc']) assert.ok(re.test(x), x); for (const x of ['', '?next=/dashboard', '?mycoin=1']) assert.ok(!re.test(x), x);
+  /* the rule itself, over a grid: only the dashboard and the landing page go on, unless the address names a coin or timeframe */
+  const stays = (path: string, coin: boolean) => coin || !['/', '/dashboard'].includes(path);
+  for (const p of ['/upgrade', '/arena', '/liq', '/alerts', '/journal']) assert.equal(stays(p, false), true, p);
+  for (const p of ['/', '/dashboard']) { assert.equal(stays(p, false), false, p); assert.equal(stays(p, true), true, p + ' with a coin'); }
+});
+test('S6. parseCheckoutPlan lets exactly the three plans through and nothing else, so a hostile ?plan= is never carried into a link or a checkout', () => {
+  for (const p of ['monthly', 'annual', 'fortnightly']) assert.equal(parseCheckoutPlan(p), p);
+  for (const bad of ['', 'ANNUAL', 'Annual', ' annual', 'annual ', 'annual&x=1', 'annual#a', 'weekly', 'free', 'pro', '__proto__', 'constructor', '1', 'monthly;x', null, undefined]) assert.equal(parseCheckoutPlan(bad as never), null, JSON.stringify(bad));
+});
+test('S7. a signed-out plan choice travels through sign-up as next=/upgrade?plan=<plan>, and /upgrade chooses that plan ONCE, only for a signed-in account that can buy and only when that plan has a checkout', () => {
+  for (const plan of ['monthly', 'annual', 'fortnightly']) assert.equal(nextOf(signInWallHref(`/upgrade?plan=${plan}`, '/upgrade')), `/upgrade?plan=${plan}`, plan);
+  const u = read('app/(main)/upgrade/page.tsx');
+  assert.ok(u.includes("const planFromLink = parseCheckoutPlan(searchParams.get('plan'));"), 'the plan is not allow-listed on the way back');
+  const at = u.indexOf('planPreselected.current || !planFromLink');
+  assert.ok(at > 0, 'the preselect guard is gone');
+  const guard = u.slice(at, u.indexOf(';', at));
+  for (const need of ['!planFromLink', '!user', '!purchaseReady', 'isPro', '!getWhopCheckoutUrl(planFromLink, null)']) assert.ok(guard.includes(need), `the preselect no longer waits for ${need}`);
+  assert.ok(u.indexOf('planPreselected.current = true;', at) > at && u.indexOf('planPreselected.current = true;', at) < u.indexOf('choosePlan(planFromLink);', at), 'the preselect does not mark itself done before choosing: it could choose twice');
 });
