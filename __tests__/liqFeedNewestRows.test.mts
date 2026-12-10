@@ -65,7 +65,7 @@ test('N4. storedCoinNames: the coin id and the base of each venue symbol, for ev
 });
 
 test('N5. the merge keeps the dedupe key, the per-token conversion and the one-venue rule', () => {
-  const m = cut(/const mergeStored = useCallback\(/, 'mergeStored'); assert.match(m, /r\.price \* liqPerTokenFactor\(r\.coin, r\.source\)/, 'stored raw prices are no longer converted per token'); assert.match(m, /`\$\{e\.ts\}_\$\{e\.coin\}_\$\{e\.price\}_\$\{e\.side\}_\$\{e\.source\}`/); assert.match(m, /if \(perCoin \|\| !coinVenuesRef\.current\)/, 'the all-coins read may overwrite the coin read\'s one-venue note'); assert.match(m, /if \(perCoin\) coinVenuesRef\.current = true;/);
+  const m = cut(/const mergeStored = useCallback\(/, 'mergeStored'); assert.match(m, /price: storedPerToken\(r\)/, 'stored prices no longer go through the per-token rule');   /* RE-ANCHORED for #3131: a row marked per_token is already per-token, an unmarked one is converted (storedPerToken, run in liqPerTokenUnits2718 U5) */ assert.match(m, /`\$\{e\.ts\}_\$\{e\.coin\}_\$\{e\.price\}_\$\{e\.side\}_\$\{e\.source\}`/); assert.match(m, /if \(perCoin \|\| !coinVenuesRef\.current\)/, 'the all-coins read may overwrite the coin read\'s one-venue note'); assert.match(m, /if \(perCoin\) coinVenuesRef\.current = true;/);
   assert.match(code, /loadedCoinsRef\.current\.has\(cf\)\) return;/, 'the coin read is no longer once per coin'); assert.match(code, /loadedCoinsRef\.current\.delete\(cf\)/, 'a failed coin read cannot be retried');
 });
 
