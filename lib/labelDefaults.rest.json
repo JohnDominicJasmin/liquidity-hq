@@ -2180,6 +2180,7 @@
   "AI_SIGNAL_CHART_EXIT_FULLSCREEN": "Exit fullscreen",
   "AI_SIGNAL_CHART_FULLSCREEN": "Fullscreen",
   "GLOBAL_MACRO_CONTEXT_TOOLTIP": "Live DXY, VIX, gold, oil and 10Y yield from Yahoo Finance, with an AI macro read. Updates every 2 hours.",
+  "GLOBAL_MACRO_CONTEXT_TOOLTIP2": "DXY, VIX, gold, oil and 10Y yield from Yahoo Finance, with an AI macro read. Read again after 2 hours, or when you press Refresh.",
   "GLOBAL_MACRO_CONTEXT_TITLE": "Global Macro Context",
   "GLOBAL_MACRO_CONTEXT_FETCHING_SR": "Fetching macro data…",
   "GLOBAL_MACRO_CONTEXT_SIGNIN_PROMPT": "Sign in to view macro context.",
