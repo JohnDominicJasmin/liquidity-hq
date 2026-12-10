@@ -22,7 +22,7 @@ const TABLES = [
 ] as const;
 const SECRET_COLUMNS = new Set(['p256dh', 'auth', 'keys', 'auth_key', 'p256dh_key', 'endpoint']);
 /* Payment-provider and subscription ids (a customer cannot use them, and they are references into another company's records). The plan, status and dates stay. */
-const PROVIDER_ID = /^(ls|whop|boomfi|stripe|membership|payment|customer|checkout|payer)_.*id$/;
+const PROVIDER_ID = /^(ls|whop|boomfi|stripe|membership|payment|customer|checkout|payer)_(.*_)?id$/;
 const hidden = (column: string): boolean => SECRET_COLUMNS.has(column) || PROVIDER_ID.test(column);
 const LIMIT = 5000;
 
