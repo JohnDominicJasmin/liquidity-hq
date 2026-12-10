@@ -100,6 +100,7 @@ export function scoreOrderFlowBias(
   if (poc  != null) { if (price > poc)  bull++; else bear++; }
   if (vwap != null) { if (price > vwap) bull++; else bear++; }
   if (fundingRatePct != null) {
+    // SCORING-ENGINE CUT-OFF (PM 2026-12-10): this detects an extreme for this model's score, a different job from the display bands the screens share (lib/fundingBands.ts); deliberately not moved to them.
     if (fundingRatePct >= 0.04) bear++;
     else if (fundingRatePct <= -0.02) bull++;
   }
