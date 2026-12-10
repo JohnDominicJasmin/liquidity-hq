@@ -53,6 +53,14 @@ const SORT_LABEL_KEYS: Record<SortKey, LabelKey> = {
   signal: 'MARKETS_SORT_SIGNAL', name: 'MARKETS_SORT_NAME',
 };
 
+const SIGNAL_RANK = (key: LabelKey | null): number | null => {
+  if (key === null) return null;
+  if (key === 'MARKETS_SIGNAL_SMART_BUYERS' || key === 'MARKETS_SIGNAL_NEW_BUYERS' || key === 'MARKETS_SIGNAL_SHORTS_SQUEEZED') return 0;
+  if (key === 'MARKETS_SIGNAL_SHORT_COVERING') return 1;
+  if (key === 'MARKETS_SIGNAL_LONGS_EXITING') return 2;
+  if (key === 'MARKETS_SIGNAL_NONE') return 3;
+  return 4;   // smart sellers, new sellers, longs overcrowded
+};
 const GRADE_ORDER: Record<string, number> = { A: 0, B: 1, C: 2, D: 3, F: 4, '-': 5 };
 const PAGE_SIZE = 20;
 /* The grade column is 66 px, not 48 (#1185, QA/PM at 1280): its head is the word GRADE plus the 24 px info icon, and at 48 px the icon touched COIN. The two 1fr columns give the 18 px back. */
@@ -96,9 +104,10 @@ export default function MarketsTerminal() {
         cmp = (GRADE_ORDER[ga] ?? 5) - (GRADE_ORDER[gb] ?? 5);
       }
       if (sort === 'signal') {
-        const sa = topSignal(da).col === 'var(--green-2)' ? 0 : topSignal(da).col === 'var(--red)' ? 2 : 1;
-        const sb = topSignal(db).col === 'var(--green-2)' ? 0 : topSignal(db).col === 'var(--red)' ? 2 : 1;
-        cmp = sa - sb;
+        /* BY WHAT THE SIGNAL SAYS (#1651 scanners hunt): bullish, then short covering, then longs exiting, then no signal, then bearish; a coin with no derivatives read at all sorts last in both directions. Colour alone tied "Short covering", "Longs exiting" and "No signal". */
+        const ra = SIGNAL_RANK(topSignal(da).key), rb = SIGNAL_RANK(topSignal(db).key);
+        if (ra === null || rb === null) return ra === rb ? 0 : ra === null ? 1 : -1;
+        cmp = ra - rb;
       }
       return sortAsc ? cmp : -cmp;
     });
