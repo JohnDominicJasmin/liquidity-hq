@@ -2314,6 +2314,7 @@
   "PLAYBOOK_PLAY_54_TEXT": "A cluster that appears suddenly on the heatmap with no volume behind the move may be manufactured. Traders often look for volume to confirm the cluster appearing, and treat it with suspicion when it does not.",
   "PLAYBOOK_PLAY_55_NAME": "The golden confirmation: all 3 aligned",
   "PLAYBOOK_PLAY_55_TEXT": "The strongest setups traders describe have all three at once: very bright, very tight range, and price moving toward it with increasing volume. When one is missing, many consider it a different, weaker setup.",
+  "JOURNAL_HINT_TITLE": "Trade Journal",
   "JOURNAL_HINT_BODY": "Log every trade, then review win rate, streak and patterns.",
   "TRADE_JOURNAL_DIR_LONG": "Long",
   "TRADE_JOURNAL_DIR_SHORT": "Short",

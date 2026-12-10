@@ -2239,20 +2239,8 @@ body.ticker-on .breaking-alert { top: calc(var(--appbar-h) + var(--strip-h) + 32
 
 
 /* ── PRICE ALERTS ── */
-.pa-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 4px; }
 .pa-select { font-size: var(--fs-caption); padding: 6px 10px; border-radius: 8px; border: 0.5px solid var(--bdr2); background: var(--bg2); color: var(--txt); cursor: pointer; }
 /* #1309 item 2: no `outline: none` - see .login-email-input's comment. */
-.pa-input { font-size: var(--fs-caption); padding: 6px 10px; border-radius: 8px; border: 0.5px solid var(--bdr2); background: var(--bg2); color: var(--txt); width: 140px; }
-.pa-input-label { width: 160px; }
-.pa-input::placeholder { color: var(--txt3); }
-.pa-row { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: rgba(255,255,255,0.03); border-radius: 8px; border: 0.5px solid var(--bdr); }
-.pa-coin { font-size: var(--fs-caption); font-weight: 700; color: var(--purple); min-width: 36px; }
-.pa-dir  { font-size: var(--fs-caption); color: var(--txt3); min-width: 14px; }
-.pa-price { font-size: var(--fs-data); font-weight: 600; color: var(--txt); }
-.pa-note { font-size: var(--fs-caption); color: var(--txt3); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pa-del  { font-size: var(--fs-caption); color: var(--txt3); background: none; border: none; cursor: pointer; padding: 2px 6px; border-radius: 4px; margin-left: auto; flex-shrink: 0; transition: color 0.12s; }
-.pa-del:hover { color: var(--red); }
-
 /* ── ARENA ASK BUTTON ── */
 .arena-ask-grok-btn {
   width: auto; padding: 8px 16px; border-radius: 10px; margin-bottom: 0;
@@ -9830,3 +9818,43 @@ html .csb2-grade-legend > span { white-space: nowrap; }
 .tjx-sk i.w40 { width: 40%; } .tjx-sk i.w70 { width: 70%; } .tjx-sk i.w100 { width: 100%; height: 28px; }
 @media (prefers-reduced-motion: no-preference) { .tjx-sk i { animation: tjx-pulse 1.4s ease-in-out infinite; } }
 @keyframes tjx-pulse { 50% { opacity: .55; } }
+
+/* Alerts panels (same picture): flat panels, a status line with a square marker, labelled fields, saved alerts as rows with their own delete. */
+.alerts-term-wrap .mb-subtitle { margin-bottom: 0; }
+.ax-panel { background: var(--bg1); padding: 16px; display: grid; gap: 12px; margin-top: 12px; }
+.ax-panel h4 { margin: 0; font-size: var(--fs-label); font-weight: 600; color: var(--txt); }
+.ax-status { display: flex; align-items: center; gap: 8px; font-size: var(--fs-label); font-weight: 600; }
+.ax-status i { width: 8px; height: 8px; display: block; }
+.ax-status.off { color: var(--red-fg); } .ax-status.off i { background: var(--red); }
+.ax-status.on { color: var(--green); } .ax-status.on i { background: var(--green); }
+.ax-body { margin: 0; color: var(--txt2); font-size: var(--fs-caption); line-height: 1.5; }
+.ax-small { margin: 0; color: var(--txt3); font-size: var(--fs-caption); line-height: 1.5; }
+.ax-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.tjx-primary.block { width: 100%; }
+.tjx-outline.ok { color: var(--green); border-color: var(--green); }
+.tjx-outline.bad { color: var(--red-fg); border-color: var(--red); }
+.ax-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.ax-field { display: grid; gap: 4px; min-width: 0; }
+.ax-field.wide { grid-column: 1 / -1; }
+.ax-field label { font-size: var(--fs-caption); color: var(--txt3); }
+.ax-ctl { width: 100%; height: 40px; padding: 0 12px; background: var(--bg0); color: var(--txt); border: 1px solid var(--txt3); border-radius: 0; font: inherit; font-size: var(--fs-label); }
+.ax-ctl.mono { font-family: var(--font-mono), monospace; font-variant-numeric: tabular-nums; }
+.ax-ctl::placeholder { color: var(--txt3); }
+.ax-ctl:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ax-rows { display: grid; }
+.ax-row { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--bdr2); min-height: 52px; }
+.ax-row-main { flex: 1; min-width: 0; }
+.ax-coin { font-weight: 600; color: var(--txt); }
+.ax-dir.up { color: var(--green); } .ax-dir.dn { color: var(--red-fg); }
+.ax-row-main b.mono { font-family: var(--font-mono), monospace; font-variant-numeric: tabular-nums; font-weight: 500; color: var(--txt); }
+.ax-row-note { font-size: var(--fs-caption); color: var(--txt3); overflow-wrap: anywhere; }
+/* what is already inside the panels (the second test button, quiet hours, the condition rows and their switches) takes the same button and row style */
+.ax-panel .tg-action-btn { height: 40px; padding: 0 16px; border-radius: 0; background: none; color: var(--txt); border: 1px solid var(--txt3); font-size: var(--fs-label); font-weight: 600; }
+.ax-panel .tg-action-btn:hover:not(:disabled) { background: none; border-color: var(--txt2); }
+.ax-panel .tg-btn-ok { color: var(--green); border-color: var(--green); }
+.ax-panel .tg-btn-err { color: var(--red-fg); border-color: var(--red); }
+.ax-panel .tg-condition-row { border-bottom: 0; border-top: 1px solid var(--bdr2); padding: 12px 0; }
+.ax-panel .tg-cond-dot { border-radius: 0; }
+.ax-panel .st-toggle::before { border-radius: 0; }
+.ax-panel .st-toggle-thumb { border-radius: 0; }
+.ax-panel .pa-select { height: 40px; border-radius: 0; border: 1px solid var(--txt3); background: var(--bg0); }
