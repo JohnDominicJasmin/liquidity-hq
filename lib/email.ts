@@ -33,7 +33,6 @@ interface TrialEndingArgs {
 }
 
 import { reportHealth, healthError } from '@/lib/apiHealth';
-import { isProBuyable } from './checkout.ts';
 import { SUPPORT_EMAIL } from './supportContact.ts';
 
 /* Every sender in this file ends in `return res.ok` inside a try/catch that
@@ -309,8 +308,8 @@ export async function sendWelcomeEmail(args: WelcomeEmailArgs): Promise<boolean>
     <div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5;color:#111;max-width:520px">
       <h2 style="margin:0 0 12px;font-size:18px">Welcome to ${APP_NAME}</h2>
       <p style="margin:0 0 12px">
-        Your account is ready. You've got <b>14 days of Pro</b> - full access to every
-        signal, timeframe, and tool - before anything is gated.
+        Your account is ready. You've got <b>14 days of Pro</b>: every Pro signal, timeframe and tool.
+        The daily AI limits during the trial are the same as on the Free plan.
       </p>
       <p style="margin:0 0 12px">Jump in: <a href="${arenaUrl}">${arenaUrl}</a></p>
       <p style="margin:16px 0 0;color:#666;font-size:13px">
@@ -328,6 +327,8 @@ export async function sendWelcomeEmail(args: WelcomeEmailArgs): Promise<boolean>
       },
       body: JSON.stringify({
         sender: { name: APP_NAME, email: from },
+        /* Replies go to the support mailbox, not the sending address (bounty PM-B39): the email says "just reply". */
+        replyTo: { email: SUPPORT_EMAIL, name: `${APP_NAME} support` },
         to: [{ email: args.to }],
         subject,
         htmlContent: html,
@@ -358,22 +359,8 @@ export async function sendTrialEndingEmail(args: TrialEndingArgs): Promise<boole
   const when = args.daysLeft <= 1 ? 'tomorrow' : `in ${args.daysLeft} days`;
   const subject = `Your ${APP_NAME} Pro trial ends ${when}`;
 
-  /* Only promise a purchase path when one actually exists. Until Pro is on
-     sale, /upgrade renders "Pro payments launching soon" - so a plain "Keep
-     Pro" link would send the most interested user we have, on the day they are
-     most willing to pay, to a page that cannot take their money. isCryptoCheckoutConfigured (BoomFi's link, parked and unset on prod) is
-     the same answer /upgrade renders from, so the email and the page agree by
-     construction (#861: this read the Lemon Squeezy link after /upgrade had
-     moved to BoomFi, and would have said "not on sale yet" while the page was
-     selling). The rest of the email still sends either way: its real job is
-     warning that features are about to lock, which is true regardless. */
-  /* #1630 GO-LIVE 5: isProBuyable, the same switch /upgrade renders from (the Whop monthly link). Until #1599 the Whop unlock did not exist, so this
-     read BoomFi's (parked) link on purpose; with the unlock shipped, reading BoomFi made the email say "Pro is not on sale yet" on the day /upgrade
-     sells through Whop. The page and the email agree again by construction. */
-  const checkoutLive = isProBuyable();
-  const cta = checkoutLive
-    ? `<p style="margin:0 0 12px">Keep Pro: <a href="${upgradeUrl}">${upgradeUrl}</a></p>`
-    : `<p style="margin:0 0 12px">Pro is not on sale yet, so there is nothing to buy today - the features above still lock ${when}, and we will email you as soon as there is a way to keep them.</p>`;
+  /* Payments are live, so the email always carries the way to keep Pro (the "Pro is not on sale yet" branch was dead text: bounty PM-B40). */
+  const cta = `<p style="margin:0 0 12px">Keep Pro: <a href="${upgradeUrl}">${upgradeUrl}</a></p>`;
   const html = `
     <div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5;color:#111;max-width:520px">
       <h2 style="margin:0 0 12px;font-size:18px">Your Pro trial ends ${when}</h2>
@@ -387,16 +374,15 @@ export async function sendTrialEndingEmail(args: TrialEndingArgs): Promise<boole
            four features - including the Confluence Score, which the FAQ leads
            on as a headline Pro feature. -->
       <ul style="margin:0 0 12px;padding-left:20px">
-        <li>The 11 AI analysis tools</li>
+        <li>The 12 AI analysis tools</li>
         <li>The Confluence Score</li>
         <li>Fast timeframes (1 minute, 5 minute, 15 minute)</li>
-        <li>Backtesting</li>
         <li>On-chain scores, macro context, and Dry Powder</li>
         <li>Telegram and push alerts</li>
         <li>Price alerts</li>
       </ul>
       <p style="margin:0 0 12px">
-        Your daily AI analysis and chat also drop back to the free allowance.
+        Your daily Quick and Deep reads, chat and briefings do not change: the trial already uses the same limits as the Free plan.
       </p>
       ${cta}
       <p style="margin:16px 0 0;color:#666;font-size:13px">
@@ -414,6 +400,8 @@ export async function sendTrialEndingEmail(args: TrialEndingArgs): Promise<boole
       },
       body: JSON.stringify({
         sender: { name: APP_NAME, email: from },
+        /* Replies go to the support mailbox, not the sending address (bounty PM-B39): the email says "just reply". */
+        replyTo: { email: SUPPORT_EMAIL, name: `${APP_NAME} support` },
         to: [{ email: args.to }],
         subject,
         htmlContent: html,
@@ -496,6 +484,8 @@ export async function sendBanEmail(args: BanEmailArgs): Promise<boolean> {
       },
       body: JSON.stringify({
         sender: { name: APP_NAME, email: from },
+        /* Replies go to the support mailbox, not the sending address (bounty PM-B39): the email says "just reply". */
+        replyTo: { email: SUPPORT_EMAIL, name: `${APP_NAME} support` },
         to: [{ email: args.to }],
         subject,
         htmlContent: html,

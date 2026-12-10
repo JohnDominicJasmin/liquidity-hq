@@ -3,16 +3,21 @@ import { safeNextPath } from '@/lib/safeNext';
 import { useEffect, useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { getSupabase } from '@/lib/supabase';
-import { friendlyAuthError } from '@/lib/authErrors';
+import { friendlyAuthError, isExpiredLink } from '@/lib/authErrors';
 import { startPasswordSetup } from '@/lib/passwordSetup';
+import { wipeAuthFragment } from '@/lib/urlTokens';
 import LoadingState from '@/components/LoadingState';
 import { useLabels } from '@/lib/labels';
+import SkipToContent from '@/components/SkipToContent';
 
 function CallbackInner() {
   const { t } = useLabels();
   const router = useRouter();
   const params = useSearchParams();
   const [errMsg, setErrMsg] = useState('');
+  // The link is out of date or was used already: plain words and a way to get a new one, not the raw text.
+  const [expired, setExpired] = useState(false);
+  const fail = (raw: string) => { if (isExpiredLink(raw)) setExpired(true); setErrMsg(friendlyAuthError(raw, t)); };
 
   useEffect(() => {
     const code = params.get('code');
@@ -32,41 +37,55 @@ function CallbackInner() {
     // resolved it off-origin.
     const dest = safeNextPath(params.get('next'), '/arena');
 
-    if (error) { setErrMsg(friendlyAuthError(error, t)); return; }
-
     const sb = getSupabase();
+    /* AN ALREADY SIGNED-IN VISITOR IS NOT TOLD THE LINK RAN OUT (#1185 account hunt): a link opened a second time, in a second tab, or by a mail app after the first click used up its one-time code answers with an
+       error although the person is in. The session is looked for first (bounded); only without one is the message shown. */
+    if (error) {
+      const settle = (signedIn: boolean) => { if (signedIn) router.replace(dest); else fail(error); };
+      if (!sb) { settle(false); return; }
+      Promise.race([sb.auth.getSession(), new Promise<null>(resolve => setTimeout(() => resolve(null), 4000))])
+        .then(found => settle(!!found?.data.session))
+        .catch(() => settle(false));
+      return;
+    }
+
     if (!sb) { router.push('/'); return; }
 
     if (code) {
       // PKCE flow: exchange auth code for session
       sb.auth.exchangeCodeForSession(code).then(({ error }) => {
-        if (error) setErrMsg(friendlyAuthError(error.message, t));
+        if (error) fail(error.message);
         else router.push(dest);
-      }).catch((e: unknown) => setErrMsg(friendlyAuthError(e instanceof Error ? e.message : String(e), t)));
+      }).catch((e: unknown) => fail(e instanceof Error ? e.message : String(e)));
     } else if (params.get('pw') === '1') {
       /* A confirmed password sign-up chooses its password now. getSession() waits for the link's token to be taken in; it can hang
          (#727), so it is bounded. */
       Promise.race([sb.auth.getSession(), new Promise<null>(resolve => setTimeout(() => resolve(null), 8000))])
         .then(found => {
+          wipeAuthFragment();
           const userId = found?.data.session?.user.id;
-          if (!userId) { router.push(dest); return; }
+          if (!userId) { router.replace(dest); return; }
           startPasswordSetup({ userId, next: dest });
-          router.push('/reset-password');
+          router.replace('/reset-password');
         })
-        .catch(() => router.push(dest));
+        .catch(() => { wipeAuthFragment(); router.replace(dest); });
     } else {
-      // Implicit flow: Supabase picks up token from URL hash automatically
-      router.push(dest);
+      /* Implicit flow: Supabase picks the token up from the URL hash. The client takes the session out of the fragment first; only then is the address cleaned and the page left, so the callback
+         address with the session in it is not kept in history (account hunt S2, PM 2026-12-10). */
+      Promise.race([sb.auth.getSession(), new Promise<null>(resolve => setTimeout(() => resolve(null), 8000))])
+        .then(() => { wipeAuthFragment(); router.replace(dest); })
+        .catch(() => { wipeAuthFragment(); router.replace(dest); });
     }
   }, []);  // eslint-disable-line react-hooks/exhaustive-deps
 
   if (errMsg) {
     return (
       <div className="login-wrap">
-        <div className="login-card">
+      <SkipToContent />
+        <div className="login-card" id="main-content" tabIndex={-1}>
           <div className="login-logo">Liquidity<span>HQ</span></div>
           <div className="login-error" data-testid="login-error" style={{ marginTop: 24, textAlign: 'left' }}>
-            {t('AUTH_CALLBACK_FAILED', { message: errMsg })}
+            {expired ? t('AUTH_CALLBACK_LINK_EXPIRED') : t('AUTH_CALLBACK_FAILED', { message: errMsg })}
           </div>
           {/*
             Deliberately a plain <a>, not next/link. This branch only renders
@@ -78,7 +97,7 @@ function CallbackInner() {
           */}
           {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
           <a href="/login" className="login-back-btn" style={{ display: 'block', textAlign: 'center', marginTop: 16 }}>
-            {t('COMMON_TRY_AGAIN')}
+            {expired ? t('AUTH_CALLBACK_NEW_LINK') : t('COMMON_TRY_AGAIN')}
           </a>
         </div>
       </div>

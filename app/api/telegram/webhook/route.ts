@@ -1,7 +1,8 @@
 import { timingSafeEqual } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { isTypeMuteCallback, parseTypeMuteCallback, typeMuteConfirmation } from '@/lib/alertTypeMute';
-import { localizeTelegram, tgText, typeMuteConfirmationIn, type TgLocale } from '@/lib/telegramI18n';
+import { localizeTelegram, tgText, tgDateLocale, typeMuteConfirmationIn, type TgLocale } from '@/lib/telegramI18n';
+import { isLinkCodeShape } from '@/lib/telegramLinkCode';
 import { chatLocale, userLocale, tgLabelsFor } from '@/lib/telegramLabels';
 import { applyTypeMuteTap } from '@/lib/telegramTypeMute';
 import { rateLimit } from '@/lib/rateLimit';
@@ -9,6 +10,7 @@ import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
 import { isQuietHour } from '@/lib/alertQuiet';
 import { planKindOfRow } from '@/lib/paidPeriod';
+import { appButtonRows } from '@/lib/telegramButtons';
 import { BOT_HELP, BOT_NOT_LINKED, BOT_PAUSED, BOT_RESUMED, BOT_RESUMED_NO_PLAN, BOT_SAVE_FAILED, BOT_READ_FAILED, botStatusText } from '@/lib/telegramBotText';
 import { readJsonCapped, MAX_API_BODY_BYTES } from '@/lib/requestBody';
 
@@ -48,9 +50,10 @@ export async function POST(req: NextRequest) {
 
   /* The limit is per chat, after the secret check: every update arrives from the same Telegram servers, so a limit per caller address was one shared bucket for all users. Kept even with a verified secret so
      one chat cannot flood the bot with /start traffic; an update with no chat falls into one shared bucket. */
-  const limitKey = update.message?.chat?.id ?? update.callback_query?.message?.chat?.id ?? 'none';
+  const limitKey = update.message?.chat?.id ?? update.callback_query?.message?.chat?.id ?? update.my_chat_member?.chat?.id ?? 'none';
+  /* Over the limit the update is dropped with a 200, never an error: Telegram redelivers on any non-2xx, so a 429 would bring the same flood back later. */
   if (!rateLimit(`telegram-webhook:${limitKey}`, 30, 60_000)) {
-    return NextResponse.json({ ok: false }, { status: 429 });
+    return NextResponse.json({ ok: true });
   }
 
   /* NEVER ANSWER A REDELIVERY WITH AN ERROR (PM audit C4). The code used to be burned and then the reply sent with no guard; a timeout threw,
@@ -60,6 +63,7 @@ export async function POST(req: NextRequest) {
     /* "Mute 1 h" / "Mute 4 h" on an alert (lib/alertTypeMute.ts) go to their own handler and never reach the link flow below. */
     if (update.callback_query && isTypeMuteCallback(update.callback_query.data)) await handleTypeMute(token, update.callback_query);
     else if (update.callback_query) await handleConfirm(token, update.callback_query);
+    else if (update.my_chat_member?.chat) await handleMyChatMember(token, update.my_chat_member);
     else if (update.message?.chat) await handleMessage(token, update.message);
   } catch (e) {
     console.error('[telegram/webhook] handler failed', e instanceof Error ? e.message : 'unknown');
@@ -68,9 +72,13 @@ export async function POST(req: NextRequest) {
 }
 
 type TgChat = { id: number; type?: string; first_name?: string; username?: string };
+/** `language_code` is the language the person's Telegram app is set to: the only language signal for a chat that is not linked yet. */
+type TgFrom = { language_code?: string };
 type TgUpdate = {
-  message?: { chat: TgChat; text?: string };
-  callback_query?: { id: string; data?: string; message?: { chat: TgChat; message_id: number } };
+  message?: { chat: TgChat; text?: string; from?: TgFrom };
+  callback_query?: { id: string; data?: string; from?: TgFrom; message?: { chat: TgChat; message_id: number } };
+  /** The bot's own status in a chat changed. In a private chat Telegram sends this only when the person blocks ("kicked") or unblocks ("member") the bot. */
+  my_chat_member?: { chat: TgChat; from?: TgFrom; old_chat_member?: { status?: string }; new_chat_member?: { status?: string } };
 };
 
 const tgCall = (token: string, method: string, body: Record<string, unknown>) =>
@@ -82,6 +90,18 @@ const tgCall = (token: string, method: string, body: Record<string, unknown>) =>
   }).catch(() => undefined);
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/** 142aw: a reply that says "open Alerts in the app" carries the way there. The button reads as the address, so it needs no translation. Telegram refuses a whole message over a bad URL,
+ *  so there is no button unless the site's address is a real https one. */
+function alertsButton(): Record<string, unknown> {
+  const m = appButtonRows(['/alerts']);
+  return m ? { reply_markup: m } : {};
+}
+/** The same for a reply that sends the customer to the plans page. */
+function upgradeButton(): Record<string, unknown> {
+  const m = appButtonRows(['/upgrade']);
+  return m ? { reply_markup: m } : {};
+}
 
 /** "mi***@gmail.com": enough for the account's owner to recognise it, not enough to identify it to anyone else. */
 function maskEmail(email: string | null | undefined): string {
@@ -99,7 +119,7 @@ async function speaker(lang: TgLocale) {
 async function handleMessage(token: string, message: NonNullable<TgUpdate['message']>) {
   const chat = message.chat;
   const text = (message.text ?? '').trim();
-  let lang = await chatLocale(chat.id);
+  let lang = await chatLocale(chat.id, message.from?.language_code);
   let L = await speaker(lang);
   const say = (reply: string, extra: Record<string, unknown> = {}) =>
     tgCall(token, 'sendMessage', { chat_id: chat.id, parse_mode: 'HTML', text: L.tr(reply), ...extra });
@@ -110,14 +130,18 @@ async function handleMessage(token: string, message: NonNullable<TgUpdate['messa
     await getSupabaseAdmin().from(T.user_settings)
       .update({ telegram_chat_id: null, updated_at: new Date().toISOString() })
       .eq('telegram_chat_id', String(chat.id));
-    await say('Disconnected. This chat will not receive LiquidityHQ alerts. Open Alerts in the app and press Connect Telegram to link it again.');
+    await say('Disconnected. This chat will not receive LiquidityHQ alerts. Open Alerts in the app and press Connect Telegram to link it again.', alertsButton());
     return;
   }
 
   /* /status, /pause, /resume, /help (owner sweep 2026-11-18). Anything else in a private chat gets the /help list instead of silence; in a group
      only a command is answered, so the bot never replies to ordinary conversation. Each acts only on the account linked to THIS chat. */
   const cmd = /^\/([a-z]+)(@\w+)?(\s|$)/i.exec(text)?.[1]?.toLowerCase() ?? null;
-  if (cmd === 'status' || cmd === 'pause' || cmd === 'resume') { await say(await chatControl(cmd, String(chat.id))); return; }
+  if (cmd === 'status' || cmd === 'pause' || cmd === 'resume') {
+    const answer = await chatControl(cmd, String(chat.id), lang);
+    await say(answer, answer === BOT_NOT_LINKED ? alertsButton() : answer === BOT_RESUMED_NO_PLAN ? upgradeButton() : {});
+    return;
+  }
   if (cmd !== 'start') {
     if (cmd || chat.type === 'private' || !chat.type) await say(BOT_HELP);
     return;
@@ -126,7 +150,9 @@ async function handleMessage(token: string, message: NonNullable<TgUpdate['messa
   // `/start CODE` is the account-linking path. This is the ONLY way a telegram_chat_id gets written: the value comes from Telegram's own
   // update for a chat the sender demonstrably controls, never from a client that could name someone else's. See migration 20260807j.
   /* "/start@LiquidityHQ_bot CODE" is how a command arrives from a group or a menu: the @bot suffix is dropped before the code is read (PM audit C9). */
-  const code = text.replace(/^\/start(@\w+)?/i, '').trim().toUpperCase();
+  /* Only text shaped like a link code is a code: "/start hello" or a referral tag after /start is a plain /start (the welcome), not an "expired link" error. */
+  const typed = text.replace(/^\/start(@\w+)?/i, '').trim().toUpperCase();
+  const code = isLinkCodeShape(typed) ? typed : '';
   /* Only a private chat is linked: a group id would send one account's alerts to everyone in the group. */
   if (code && chat.type && chat.type !== 'private') {
     await say('Open a private chat with this bot to connect your account.');
@@ -136,7 +162,8 @@ async function handleMessage(token: string, message: NonNullable<TgUpdate['messa
     await say(
       `👋 Welcome to <b>LiquidityHQ</b>!\n\n` +
       `To connect this chat, open Alerts in the app and press Connect Telegram. ` +
-      `It gives you a link that finishes the setup.`);
+      `It gives you a link that finishes the setup.`,
+      alertsButton());
     return;
   }
 
@@ -153,23 +180,53 @@ async function handleMessage(token: string, message: NonNullable<TgUpdate['messa
     .maybeSingle();
 
   if (!row?.user_id) {
-    await say('⚠️ That link has expired or was already used. Press Connect Telegram in the app for a new one.');
+    await say('⚠️ That link has expired or was already used. Press Connect Telegram in the app for a new one.', alertsButton());
     return;
   }
   let email: string | null = null;
   try { email = (await admin.auth.admin.getUserById(row.user_id)).data.user?.email ?? null; } catch { /* name it generically */ }
   // The chat is not linked yet: the question is in the language of the account the code belongs to.
   if (lang === 'en') { lang = await userLocale(row.user_id); if (lang !== 'en') L = await speaker(lang); }
+  /* A chat that another account holds is said so BEFORE the tap: confirming moves the chat here and that account stops receiving alerts (it is not told, so the person confirming has to know). */
+  let heldByAnother = false;
+  try {
+    const { data: held } = await admin.from(T.user_settings).select('user_id').eq('telegram_chat_id', String(chat.id)).neq('user_id', row.user_id).limit(1);
+    heldByAnother = !!held?.length;
+  } catch { /* no warning rather than no question */ }
   await say(
     `Connect this chat to <b>${esc(maskEmail(email))}</b>?\n\n` +
+    (heldByAnother ? `This chat is linked to another LiquidityHQ account. If you confirm, that account stops receiving alerts here.\n\n` : '') +
     `Only confirm if that is your LiquidityHQ account. If someone else sent you this link, ignore it. ` +
     `You can send /stop at any time to disconnect.`,
     { reply_markup: { inline_keyboard: [[{ text: tgText('TG_WH_CONFIRM', L.labels), callback_data: `link:${code}` }]] } },
   );
 }
 
+/** The bot was blocked, kicked or unblocked in a chat. A private chat that blocks the bot is unlinked AT ONCE (the alert job used to find out at the next failed send, days later, and the app said Connected
+ *  meanwhile); the person who unblocks it is told the chat is not connected and how to connect it again. Only private chats: a group is never linked. Anything else changes nothing. */
+async function handleMyChatMember(token: string, m: NonNullable<TgUpdate['my_chat_member']>) {
+  const chat = m.chat;
+  if (chat.type && chat.type !== 'private') return;
+  const status = m.new_chat_member?.status;
+  const was = m.old_chat_member?.status;
+  const admin = getSupabaseAdmin();
+  if (status === 'kicked' || status === 'left') {
+    await admin.from(T.user_settings)
+      .update({ telegram_chat_id: null, updated_at: new Date().toISOString() })
+      .eq('telegram_chat_id', String(chat.id));
+    return;
+  }
+  if (status === 'member' && (was === 'kicked' || was === 'left')) {
+    /* Still linked (the unlink above failed, or they linked again at once): nothing to say. */
+    const { data: linked } = await admin.from(T.user_settings).select('user_id').eq('telegram_chat_id', String(chat.id)).limit(1);
+    if (linked?.length) return;
+    const L = await speaker(await chatLocale(chat.id, m.from?.language_code));
+    await tgCall(token, 'sendMessage', { chat_id: chat.id, parse_mode: 'HTML', text: L.tr('Welcome back. This chat is not connected, so no alerts will arrive. Open Alerts in the app and press Connect Telegram to connect it again.'), ...alertsButton() });
+  }
+}
+
 /** The reply to /status, /pause or /resume for the account linked to `chatId`. The bot is English-only for now (lib/telegramBotText.ts). */
-async function chatControl(cmd: 'status' | 'pause' | 'resume', chatId: string): Promise<string> {
+async function chatControl(cmd: 'status' | 'pause' | 'resume', chatId: string, lang: TgLocale = 'en'): Promise<string> {
   const admin = getSupabaseAdmin();
   if (cmd === 'pause' || cmd === 'resume') {
     const patch = cmd === 'pause' ? { alert_paused: true } : { alert_paused: false, alert_snooze_until: null };
@@ -207,7 +264,7 @@ async function chatControl(cmd: 'status' | 'pause' | 'resume', chatId: string): 
   const snoozed = Number.isFinite(until) && now < until;
   let snoozeUntil: string | null = null;
   if (snoozed) {
-    try { snoozeUntil = `${new Date(until).toLocaleString('en-GB', { timeZone: zone, weekday: 'short', hour: '2-digit', minute: '2-digit' })} (${zone})`; }
+    try { snoozeUntil = `${new Date(until).toLocaleString(tgDateLocale(lang), { timeZone: zone, weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} (${zone})`; }
     catch { snoozeUntil = `${new Date(until).toISOString().slice(0, 16).replace('T', ' ')} UTC`; }
   }
   const start = s.alert_quiet_start, end = s.alert_quiet_end;
@@ -219,12 +276,24 @@ async function chatControl(cmd: 'status' | 'pause' | 'resume', chatId: string): 
   });
 }
 
+/** What the chat is told once it is connected. A Free account (no Pro, no trial) is not told "alerts will arrive": the alert job sends it nothing, so it gets the no-plan line and the way to the plans page.
+ *  A failed plan read gives the plain line (the old reply), never a false "no plan". `withStop` adds the "/stop" hint to the plain line only. */
+async function connectedReply(admin: ReturnType<typeof getSupabaseAdmin>, userId: string, withStop: boolean): Promise<{ text: string; extra: Record<string, unknown> }> {
+  try {
+    const { data: sub, error } = await admin.from(T.user_subscriptions).select('role, trial_ends_at, current_period_end').eq('user_id', userId).maybeSingle();
+    if (!error && planKindOfRow(sub, Date.now()) === 'free') {
+      return { text: '✅ Connected. Your plan does not include Telegram alerts, so none will arrive until you upgrade to Pro.', extra: upgradeButton() };
+    }
+  } catch { /* fall through to the plain reply */ }
+  return { text: withStop ? '✅ Connected. Alerts for your LiquidityHQ account will arrive here. Send /stop to disconnect.' : '✅ Connected. Alerts for your LiquidityHQ account will arrive here.', extra: {} };
+}
+
 async function handleConfirm(token: string, cb: NonNullable<TgUpdate['callback_query']>) {
   const chat = cb.message?.chat;
-  let L = await speaker(await chatLocale(chat?.id));
+  let L = await speaker(await chatLocale(chat?.id, cb.from?.language_code));
   const answer = (text?: string) => tgCall(token, 'answerCallbackQuery', { callback_query_id: cb.id, ...(text ? { text } : {}) });
-  const finish = (reply: string) => chat
-    ? tgCall(token, 'sendMessage', { chat_id: chat.id, parse_mode: 'HTML', text: L.tr(reply) })
+  const finish = (reply: string, extra: Record<string, unknown> = {}) => chat
+    ? tgCall(token, 'sendMessage', { chat_id: chat.id, parse_mode: 'HTML', text: L.tr(reply), ...extra })
     : Promise.resolve(undefined);
   if (!chat || !cb.data?.startsWith('link:')) { await answer(); return; }
 
@@ -242,12 +311,17 @@ async function handleConfirm(token: string, cb: NonNullable<TgUpdate['callback_q
     .maybeSingle();
 
   if (!claimed?.user_id) {
-    // A redelivered or double-tapped Confirm lands here too. If this chat is already linked, say so instead of "expired".
-    const { data: linked } = await admin.from(T.user_settings).select('user_id').eq('telegram_chat_id', String(chat.id)).limit(1);
+    /* A redelivered or double-tapped Confirm lands here too. It is "Connected" only when THIS chat is linked to the account the code belongs to: a chat linked to some other account, tapping a dead
+       code, is not connected to the account that asked, so it gets the "expired" reply. (The code row stays after use, so its account can still be read.) */
+    const { data: codeRow } = await admin.from(T.telegram_link_codes).select('user_id').eq('code', code).maybeSingle();
+    let already = false;
+    if (codeRow?.user_id) {
+      const { data: linked } = await admin.from(T.user_settings).select('user_id').eq('telegram_chat_id', String(chat.id)).eq('user_id', codeRow.user_id).limit(1);
+      already = !!linked?.length;
+    }
     await answer();
-    await finish(linked && linked.length > 0
-      ? '✅ Connected. Alerts for your LiquidityHQ account will arrive here.'
-      : '⚠️ That link has expired or was already used. Press Connect Telegram in the app for a new one.');
+    if (already && codeRow?.user_id) { const r = await connectedReply(admin, codeRow.user_id, false); await finish(r.text, r.extra); }
+    else await finish('⚠️ That link has expired or was already used. Press Connect Telegram in the app for a new one.', alertsButton());
     return;
   }
 
@@ -277,7 +351,8 @@ async function handleConfirm(token: string, cb: NonNullable<TgUpdate['callback_q
     displaced = others?.length ?? 0;
   } catch (e) { console.error('[telegram/webhook] could not clear another account from this chat', e instanceof Error ? e.message : 'unknown'); }
   await answer(tgText('TG_WH_CONNECTED_SHORT', L.labels));
-  await finish('✅ Connected. Alerts for your LiquidityHQ account will arrive here. Send /stop to disconnect.' + (displaced > 0 ? '\n\nThis chat was linked to another LiquidityHQ account, which no longer receives alerts here.' : ''));
+  const done = await connectedReply(admin, claimed.user_id, true);
+  await finish(done.text + (displaced > 0 ? '\n\nThis chat was linked to another LiquidityHQ account, which no longer receives alerts here.' : ''), done.extra);
   /* A RE-LINK FROM A NEW CHAT USED TO REPLACE THE OLD ONE SILENTLY: the old chat just stopped receiving alerts with no word. Now it is told. Guarded like every other send here (a failure never turns a finished link into an error). */
   if (previousChat && previousChat !== String(chat.id)) {
     try { await tgCall(token, 'sendMessage', { chat_id: previousChat, text: L.tr('This chat was disconnected: your LiquidityHQ account is now linked to a different chat, so alerts will no longer arrive here.') }); } catch { /* the old chat may be gone */ }
@@ -293,7 +368,7 @@ async function handleTypeMute(token: string, cb: NonNullable<TgUpdate['callback_
   catch (e) { console.error('[telegram/webhook] type mute failed', e instanceof Error ? e.message : 'unknown'); }
   /* In the chat's language (#1651): the confirmation is rebuilt from the button's own data, anything else goes through the phrase table. */
   if (reply) {
-    const L = await speaker(await chatLocale(chatId));
+    const L = await speaker(await chatLocale(chatId, cb.from?.language_code));
     const want = parseTypeMuteCallback(cb.data);
     reply = want && reply === typeMuteConfirmation(want.ruleKey, want.hours) ? typeMuteConfirmationIn(want.ruleKey, want.hours, L.labels) : L.tr(reply);
   }

@@ -23,7 +23,7 @@ const ADVICE = /good time|better to wait|be selective|be picky|picky with|wait f
 
 test('F1. the three bands read exactly the described words, the scores did not move, no advice anywhere in the card text', (t) => {
   pinClock(t);
-  const cases: [number | null, number, string, string, string][] = [[62, 0.0003, 'mid', 'Signals are mixed', 'Signals point different ways right now.'], [50, 0, 'weak', 'Few signals agree', 'Few signals line up and momentum is unclear.']];
+  const cases: [number | null, number, string, string, string][] = [[62, 0.0003, 'mid', 'Mixed conditions', 'Some of these readings score high and some do not.'], [50, 0, 'weak', 'Weak conditions', 'Most of these readings score low right now.']];
   for (const [fng, fr, band, verdict, sub] of cases) { const r = computeMarketRead(store(fng, coin({ fundingRate: fr }))); assert.equal(r.band, band); assert.equal(r.verdict, verdict); assert.equal(r.sub, sub); }
   assert.equal(computeMarketRead(store(62, coin({ fundingRate: 0.0003 }))).score, 68, 'the score moved'); assert.equal(computeMarketRead(store(50, coin({ fundingRate: 0 }))).score, 40, 'the score moved');
   /* the good band: sweep inputs until a read reaches 70 and above (the written threshold), then pin its words */
@@ -31,7 +31,7 @@ test('F1. the three bands read exactly the described words, the scores did not m
   for (const fng of [25, 40, 60, 75, 85, 95]) for (const fr of [0.0003, -0.0003, 0.001, -0.001, 0]) for (const walls of [false, true]) {
     const bid = walls ? [{ price: 99.9, size: 100 }] : null; const r = computeMarketRead(store(fng, coin({ fundingRate: fr, orderBidWalls: bid as never }))); if (r.band === 'good' && !good) good = r;
   }
-  if (good) { assert.ok(good.score! >= 70); assert.equal(good.verdict, 'Most signals agree'); assert.equal(good.sub, 'Several signals line up right now.'); } else console.log('[MR] no input combination reached the good band at this clock: the good words are pinned by F3 and F5 only');
+  if (good) { assert.ok(good.score! >= 70); assert.equal(good.verdict, 'Strong conditions'); assert.equal(good.sub, 'Time of week, Fear & Greed and funding all score high.'); } else console.log('[MR] no input combination reached the good band at this clock: the good words are pinned by F3 and F5 only');
   /* every band's words: at most 12 words in the sub, no advice in anything the card prints */
   for (const [fng, fr] of [[62, 0.0003], [50, 0], [10, 0], [90, 0.001], [30, -0.001], [75, 0.0003]] as const) {
     const r = computeMarketRead(store(fng, coin({ fundingRate: fr }))); assert.ok(words(r.sub) <= 12, `sub "${r.sub}" is ${words(r.sub)} words`);
@@ -45,7 +45,8 @@ test('F2. while inputs are missing the card still waits, names what it waits for
   assert.equal(computeMarketRead(store(50, coin({ fundingRate: null }))).sub, 'Waiting for funding data before giving a read.');
 });
 test('F3. every string the read can emit has a display label whose default equals it', () => {
-  const table = read('lib/marketReadText.ts'); const pairs = [['Most signals agree', 'MARKET_READ_TXT_GOOD_TIME'], ['Signals are mixed', 'MARKET_READ_TXT_DECENT'], ['Few signals agree', 'MARKET_READ_TXT_WEAK'], ['Several signals line up right now.', 'MARKET_READ_TXT_SUB_GOOD'], ['Signals point different ways right now.', 'MARKET_READ_TXT_SUB_MID'], ['Few signals line up and momentum is unclear.', 'MARKET_READ_TXT_SUB_WEAK'], ['Reading the market…', 'MARKET_READ_TXT_READING_MARKET'], ['Waiting for {items} data before giving a read.', 'MARKET_READ_TXT_WAITING']] as const;
+  const table = read('lib/marketReadText.ts'); /* RE-ANCHORED for #3256: the verdict words name the score for what it is (conditions), the sub-lines say what scored, and every factor says its points; the score arithmetic and the bands are unchanged. */
+  const pairs = [['Strong conditions', 'MARKET_READ_TXT_COND_GOOD'], ['Mixed conditions', 'MARKET_READ_TXT_COND_MID'], ['Weak conditions', 'MARKET_READ_TXT_COND_WEAK'], ['Time of week, Fear & Greed and funding all score high.', 'MARKET_READ_TXT_SUB2_GOOD'], ['Some of these readings score high and some do not.', 'MARKET_READ_TXT_SUB2_MID'], ['Fear & Greed and funding lean opposite ways right now.', 'MARKET_READ_TXT_SUB2_MIXED'], ['Most of these readings score low right now.', 'MARKET_READ_TXT_SUB2_WEAK'], ['Session', 'MARKET_READ_TXT_SESSION'], ['Other hours', 'MARKET_READ_TXT_OTHER_HOURS'], ['Reading the market…', 'MARKET_READ_TXT_READING_MARKET'], ['Waiting for {items} data before giving a read.', 'MARKET_READ_TXT_WAITING']] as const;
   const reg = new Set<string>(LABEL_KEYS as readonly string[]);
   for (const [en, key] of pairs) { assert.ok(table.includes(`'${en}': '${key}'`), `the display table does not map "${en}" to ${key}`); assert.ok(reg.has(key), `${key} is not registered`); assert.equal(defaults[key], en, `${key}: the shipped default differs from the string the code emits`); }
   /* what the function emits is exactly this set: no other verdict or sub literal in the source */
@@ -68,13 +69,15 @@ test('F5. the old advice literals are gone from the Market Read source', () => {
   for (const f of ['lib/marketRead.ts', 'lib/marketReadText.ts']) { const s = read(f).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, ''); for (const old of ['Good time to trade', 'Decent conditions - be selective', 'Weak setup - better to wait', 'Be picky with entries', 'A description of the market, not advice']) assert.equal(s.includes(old), false, `${f} still carries "${old}"`); }
 });
 test('F6. the bands are unchanged: 70 and up good, 45 up to 69 mid, below 45 weak, over a sweep of inputs that reaches the edges', (t) => {
-  pinClock(t); const seen = new Set<number>(); let bad = '';
+  pinClock(t); const seen = new Set<number>(); let bad = ''; let mixedStrong = 0;
   for (let fng = 0; fng <= 100; fng += 5) for (const fr of [null, 0.0004, -0.0004, 0.001, -0.001, 0, 0.0001, -0.0001, 0.0002, -0.0002]) for (const walls of [0, 1]) {
     const c = coin({ fundingRate: fr, orderBidWalls: walls ? ([{ price: 99.9, size: 100 }] as never) : null, orderAskWalls: walls ? ([{ price: 100.1, size: 100 }] as never) : null }); const r = computeMarketRead(store(fng, c));
-    if (r.score == null) continue; seen.add(r.score); const want = r.score >= 70 ? 'good' : r.score >= 45 ? 'mid' : 'weak'; if (r.band !== want) bad = `score ${r.score} banded ${r.band}, expected ${want}`;
-    const wantV = want === 'good' ? 'Most signals agree' : want === 'mid' ? 'Signals are mixed' : 'Few signals agree'; if (r.verdict !== wantV) bad = `score ${r.score} reads "${r.verdict}", expected "${wantV}"`;
+    /* RE-ANCHORED for #3165 (F12, PM 2026-12-10): the SCORE bands are unchanged (70 / 45), but a strong score whose two directional inputs lean opposite ways (Fear & Greed vs funding) reads as mixed, never "Most signals agree". */
+    if (r.score == null) continue; seen.add(r.score); const raw = r.score >= 70 ? 'good' : r.score >= 45 ? 'mid' : 'weak'; const want = raw === 'good' && r.mixed ? 'mid' : raw; if (raw === 'good' && r.mixed) mixedStrong++; if (r.band !== want) bad = `score ${r.score} banded ${r.band}, expected ${want}`;
+    const wantV = want === 'good' ? 'Strong conditions' : want === 'mid' ? 'Mixed conditions' : 'Weak conditions'; if (r.verdict !== wantV) bad = `score ${r.score} reads "${r.verdict}", expected "${wantV}"`;
   }
   assert.equal(bad, '', bad); const sorted = [...seen].sort((a, b) => a - b); console.log(`[MR] scores seen: ${sorted.join(' ')}`);
   assert.ok(sorted.some((s) => s >= 70) && sorted.some((s) => s >= 45 && s < 70) && sorted.some((s) => s < 45), 'CONTROL: the sweep must reach all three bands');
   assert.ok(sorted.some((s) => s >= 45 && s <= 52) || sorted.some((s) => s >= 66 && s <= 72), 'CONTROL: the sweep must come near an edge');
+  assert.ok(mixedStrong > 0, 'CONTROL: the sweep must contain a strong score with opposite leans, or the mixed rule is not exercised');
 });
