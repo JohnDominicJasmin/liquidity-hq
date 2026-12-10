@@ -66,6 +66,8 @@ export interface CoinData {
   vwap: number | null;
   /* OI Trend vs Price divergence signal */
   oiTrend: 'strong_up' | 'weak_up' | 'strong_down' | 'weak_down' | null;
+  /** TRUE once the 60-minute trend has been MEASURED (a baseline existed), so a null `oiTrend` then means no strong move and not "not measured yet" (path 13 hunt). */
+  oiTrendAnswered?: boolean;
   /* Taker Buy/Sell ratio - who's being aggressive (buy vol / total vol, 0.0–1.0). The WINDOW depends on the coin (S11): Binance-listed coins read the last 8 x 15m candles' taker-buy volume (about 2 hours, takerBasis 'candles');
      Bybit-only coins (PEPE, BONK, XAU, SPX, HYPE ...) have no taker split in their klines, so it comes from the last 500 trades (seconds to minutes, takerBasis 'trades'). */
   takerBuyRatio: number | null;  // 0.0–1.0 (buy vol / total vol)
@@ -163,6 +165,10 @@ export type MarketStore = {
   /** The state of the two CoinMarketCap reads behind the dashboard's BTC.D and ALT cells (#1651): 'pending' until the first answer, 'ok', or 'failed'; 'ok' is kept through a later blip. */
   btcDomStatus: ScannerFeedState;
   altSeasonStatus: ScannerFeedState;
+  /** When each pulse reading was taken (epoch ms), so a chip can say how old it is, and the date the Fear & Greed value belongs to (epoch ms of its UTC day). */
+  btcDomAt: number | null;
+  altSeasonAt: number | null;
+  fngAsOf: number | null;
   wsStatus: string;
   /** A PRICE READ FAILED AND NOTHING ARRIVED, which is a different fact from 'still loading'.
    *  Panels that gate on `coins[id].price != null` cannot tell those apart on their own, so they
@@ -256,6 +262,9 @@ export const defaultStore: MarketStore = {
   altSeasonScore: null,
   btcDomStatus: 'pending',
   altSeasonStatus: 'pending',
+  btcDomAt: null,
+  altSeasonAt: null,
+  fngAsOf: null,
   wsStatus: 'Connecting...',
   pricesFailed: false,
   scannerFeed: { universe: 'pending', binanceOnly: 'pending' },

@@ -14,7 +14,7 @@ export const EXPLAINERS: Record<ExplainerTopic, { title: LabelKey; paras: LabelK
     faq: [{ q: 'SEO_FUNDING_Q1', a: 'SEO_FUNDING_A1' }, { q: 'SEO_FUNDING_Q2', a: 'SEO_FUNDING_A2' }, { q: 'SEO_FUNDING_Q3', a: 'SEO_FUNDING_A3' }, { q: 'SEO_FUNDING_Q4', a: 'SEO_FUNDING_A4' }],
   },
   scanner: {
-    title: 'SEO_SCANNER_TITLE', paras: ['SEO_SCANNER_P1', 'SEO_SCANNER_P2'],
+    title: 'SEO_SCANNER_TITLE', paras: ['SEO_SCANNER_P1_V2', 'SEO_SCANNER_P2'],
     faq: [{ q: 'SEO_SCANNER_Q1', a: 'SEO_SCANNER_A1' }, { q: 'SEO_SCANNER_Q2', a: 'SEO_SCANNER_A2' }, { q: 'SEO_SCANNER_Q3', a: 'SEO_SCANNER_A3' }, { q: 'SEO_SCANNER_Q4', a: 'SEO_SCANNER_A4' }],
   },
   calc: {
