@@ -113,3 +113,17 @@ test('N4. the News page: Breaking list and badge use isBreaking; every age takes
   assert.ok(!/should I|adjust my position/i.test(en.NEWS_ASK_AI_PROMPT2 + en.NEWS_ASK_AI_PROMPT_BREAKING), 'the leading ending is back');
   assert.ok(en.NEWS_SOURCES_DOWN.includes('{n}') && en.NEWS_SOURCES_DOWN.includes('{m}'));
 });
+
+test('N5. the Telegram Breaking Alert uses the same rule: a red item that is not breaking is skipped BEFORE anything is sent; amber is untouched; the header names every feed through NEWS_SOURCE_LIST2', () => {
+  const r = read('app/api/telegram/alert/route.ts');
+  const rule = "if (type === 'red' && !isBreaking('red', String(item.headline), Math.floor(Date.now() / 1000) - item.datetime)) continue;";
+  assert.ok(r.includes(rule), 'the alert route does not skip a red item that is not breaking');
+  const at = r.indexOf(rule); const send = r.indexOf('await tg(token, to, `${emoji} <b>${label}</b>', at);
+  assert.ok(at > 0 && send > at, 'the skip must come BEFORE the send');
+  assert.ok(r.lastIndexOf("type === 'purple'", at) > 0 && r.lastIndexOf('const type = classifyNews(item.headline);', at) > 0, 'the rule must sit after the type is known');
+  assert.ok(r.includes("import { classifyNews, isBreaking } from '@/lib/classify';"), 'the alert uses a private copy of the rule');
+  const en = JSON.parse(read('lib/labelDefaults.en.json')) as Record<string, string>;
+  for (const name of ['BBC', 'Al Jazeera', 'Fox News Politics', 'NBC News', 'Politico', 'CoinDesk', 'CoinTelegraph', 'Decrypt', 'The Block', 'Bitcoin Magazine', 'Finnhub']) assert.ok(en.NEWS_SOURCE_LIST2.includes(name), 'NEWS_SOURCE_LIST2 does not name ' + name);
+  const m = read('supabase/migrations/20261214zl_labels_news_source_list.sql');
+  for (const loc of ['ar', 'en', 'ko', 'ru', 'zh']) assert.equal(m.split(`('NEWS_SOURCE_LIST2','${loc}',`).length - 1, 2, `${loc}: one row per block`);
+});
