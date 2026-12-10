@@ -181,6 +181,7 @@ export const TG_PHRASES: ReadonlyArray<readonly [string, TgPhraseKind]> = [
   ['TG_WH_CONNECTED_SHORT', 'key'],
   ['TG_WH_CONNECTED', 'phrase'],
   ['TG_WH_CONNECTED_AGAIN', 'phrase'],
+  ['TG_WH_CONNECTED_NO_PLAN', 'phrase'],
   ['TG_WH_DISPLACED', 'phrase'],
   ['TG_WH_FINISH_FAILED', 'phrase'],
   ['TG_WH_FINISH_FAILED_LONG', 'phrase'],
