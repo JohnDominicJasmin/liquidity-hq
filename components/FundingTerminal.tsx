@@ -1,4 +1,6 @@
 'use client';
+import { fundingBandOf, type FundingBandId } from '@/lib/fundingBands';
+import { fundingWord } from '@/lib/shortWords';
 import { useState, useEffect, useRef } from 'react';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { COINS, BINANCE_SYMS, BYBIT_SYMS, COIN_LABELS, type CoinId, useMarket } from '@/lib/marketStore';
@@ -14,6 +16,7 @@ import CoinIcon from '@/components/CoinIcon';
 import { useLabels } from '@/lib/labels';
 import { coinMatches } from '@/lib/coinSearch';
 import type { LabelKey } from '@/lib/labelKeys';
+import { useRefetchOnResume } from '@/lib/useRefetchOnResume';
 
 /** The Regime Overview's title line, the same in the panel and in the placeholder that holds its space. */
 function OverviewTitle({ children }: { children: React.ReactNode }) {
@@ -92,66 +95,44 @@ function frFmt(r: number): string {
   return (r >= 0 ? '+' : '') + (r * 100).toFixed(4) + '%';
 }
 
-type FRSignalId =
-  | 'longs_overcrowded' | 'longs_heavy' | 'longs_dominant' | 'slight_long'
-  | 'balanced' | 'shorts_dominant' | 'shorts_crowded' | 'shorts_overcrowded';
+type FRSignalId = 'longs_overcrowded' | 'longs_heavy' | 'balanced' | 'shorts_crowded' | 'shorts_overcrowded';
 interface FRSignal {
   id: FRSignalId;
+  /** THE BAND (lib/fundingBands.ts): the word shown is fundingWord(t, band), the same word every other page uses for it. */
+  band: FundingBandId;
   crowdKey: LabelKey; hintKey: LabelKey; labelKey: LabelKey; actionKey: LabelKey; descKey: LabelKey;
   color: string; bg: string;
 }
+/* FIVE BANDS, THE SAME FIVE AS EVERYWHERE (#1651 scanners hunt, PM 2026-12-10). The finer rungs this page had (+0.01%, +0.003%, -0.003%, -0.01%) are gone: +0.01% is the exchanges' default rate, so they split
+   the neutral band into words the other pages did not use. */
 function frSignal(r: number): FRSignal {
-  const p = r * 100;
-  if (p >= 0.05)  return {
-    id: 'longs_overcrowded',
+  const band = fundingBandOf(r);
+  if (band === 'heavyPos') return {
+    id: 'longs_overcrowded', band,
     crowdKey: 'FUNDING_SIG_LONGS_OVERCROWDED_CROWD', hintKey: 'FUNDING_SIG_LONGS_OVERCROWDED_HINT',
     labelKey: 'FUNDING_SIG_LONGS_OVERCROWDED_LABEL',
     color: 'var(--red)', bg: 'rgba(248,113,113,0.09)',
     actionKey: 'FUNDING_SIG_LONGS_OVERCROWDED_ACTION',
     descKey: 'FUNDING_SIG_LONGS_OVERCROWDED_DESC',
   };
-  if (p >= 0.02)  return {
-    id: 'longs_heavy',
+  if (band === 'mildPos') return {
+    id: 'longs_heavy', band,
     crowdKey: 'FUNDING_SIG_LONGS_HEAVY_CROWD', hintKey: 'FUNDING_SIG_LONGS_HEAVY_HINT',
     labelKey: 'FUNDING_SIG_LONGS_HEAVY_LABEL',
     color: 'var(--orange)', bg: 'rgba(251,146,60,0.08)',
     actionKey: 'FUNDING_SIG_LONGS_HEAVY_ACTION',
     descKey: 'FUNDING_SIG_LONGS_HEAVY_DESC',
   };
-  if (p >= 0.01)  return {
-    id: 'longs_dominant',
-    crowdKey: 'FUNDING_SIG_LONGS_DOMINANT_CROWD', hintKey: 'FUNDING_SIG_LONGS_DOMINANT_HINT',
-    labelKey: 'FUNDING_SIG_LONGS_DOMINANT_LABEL',
-    color: 'var(--amber)', bg: 'rgba(251,191,36,0.07)',
-    actionKey: 'FUNDING_SIG_LONGS_DOMINANT_ACTION',
-    descKey: 'FUNDING_SIG_LONGS_DOMINANT_DESC',
-  };
-  if (p > 0.003)  return {
-    id: 'slight_long',
-    crowdKey: 'FUNDING_SIG_SLIGHT_LONG_CROWD', hintKey: 'FUNDING_SIG_SLIGHT_LONG_HINT',
-    labelKey: 'FUNDING_SIG_SLIGHT_LONG_LABEL',
-    color: 'var(--fr-slight-long)', bg: 'rgba(212,180,131,0.06)',
-    actionKey: 'FUNDING_SIG_SLIGHT_LONG_ACTION',
-    descKey: 'FUNDING_SIG_SLIGHT_LONG_DESC',
-  };
-  if (p >= -0.003) return {
-    id: 'balanced',
+  if (band === 'neutral') return {
+    id: 'balanced', band,
     crowdKey: 'FUNDING_SIG_BALANCED_CROWD', hintKey: 'FUNDING_SIG_BALANCED_HINT',
     labelKey: 'FUNDING_SIG_BALANCED_LABEL',
     color: 'var(--txt-dim)', bg: 'rgba(255,255,255,0.04)',
     actionKey: 'FUNDING_SIG_BALANCED_ACTION',
     descKey: 'FUNDING_SIG_BALANCED_DESC',
   };
-  if (p >= -0.01)  return {
-    id: 'shorts_dominant',
-    crowdKey: 'FUNDING_SIG_SHORTS_DOMINANT_CROWD', hintKey: 'FUNDING_SIG_SHORTS_DOMINANT_HINT',
-    labelKey: 'FUNDING_SIG_SHORTS_DOMINANT_LABEL',
-    color: 'var(--green-soft)', bg: 'rgba(134,239,172,0.07)',
-    actionKey: 'FUNDING_SIG_SHORTS_DOMINANT_ACTION',
-    descKey: 'FUNDING_SIG_SHORTS_DOMINANT_DESC',
-  };
-  if (p >= -0.03)  return {
-    id: 'shorts_crowded',
+  if (band === 'mildNeg') return {
+    id: 'shorts_crowded', band,
     crowdKey: 'FUNDING_SIG_SHORTS_CROWDED_CROWD', hintKey: 'FUNDING_SIG_SHORTS_CROWDED_HINT',
     labelKey: 'FUNDING_SIG_SHORTS_CROWDED_LABEL',
     color: 'var(--green-2)', bg: 'rgba(52,211,153,0.09)',
@@ -159,7 +140,7 @@ function frSignal(r: number): FRSignal {
     descKey: 'FUNDING_SIG_SHORTS_CROWDED_DESC',
   };
   return {
-    id: 'shorts_overcrowded',
+    id: 'shorts_overcrowded', band,
     crowdKey: 'FUNDING_SIG_SHORTS_OVERCROWDED_CROWD', hintKey: 'FUNDING_SIG_SHORTS_OVERCROWDED_HINT',
     labelKey: 'FUNDING_SIG_SHORTS_OVERCROWDED_LABEL',
     color: 'var(--green-2)', bg: 'rgba(52,211,153,0.13)',
@@ -368,6 +349,15 @@ export default function FundingTerminal() {
 
   const rangeDays = RANGES.find(r => r.key === rangeKey)!.days;
 
+  /* THE FUNDING HISTORY IS READ AGAIN (bounty hunt, PM 2026-12-10): it was read once per visit, so the averages, sparklines and the detail chart kept their old window for as long as the page stayed
+     open or the device slept. A new funding point lands every 8 hours; it is re-read every 30 minutes while the tab is visible and on coming back after 5 minutes away. */
+  const [histTick, setHistTick] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => { if (!document.hidden) setHistTick(n => n + 1); }, 30 * 60_000);
+    return () => clearInterval(id);
+  }, []);
+  useRefetchOnResume(() => setHistTick(n => n + 1), 5 * 60_000);
+
   useEffect(() => {
     let cancelled = false;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -412,7 +402,7 @@ export default function FundingTerminal() {
     };
     void run(0);
     return () => { cancelled = true; if (retryTimer) clearTimeout(retryTimer); };
-  }, []);
+  }, [histTick]);
 
   useEffect(() => {
     if (!Object.keys(history).length) return;
@@ -545,7 +535,7 @@ export default function FundingTerminal() {
                     {frFmt(fr)}
                   </span>
                   <span style={{ fontSize: 'var(--fs-caption)', padding: '1px 5px', borderRadius: 0, background: sig.bg, color: sig.color, border: `0.5px solid ${withAlpha(sig.color, '33')}`, fontWeight: 600, flexShrink: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 120 }}>
-                    {t(sig.crowdKey)}
+                    {fundingWord(t, sig.band)}
                   </span>
                   <span style={{ flex: 1 }} />
                   {contraShort && (
@@ -606,8 +596,9 @@ export default function FundingTerminal() {
         COINS.forEach(id => {
           const fr = store.coins[id]?.fundingRate;
           if (fr == null) return;
-          if (fr * 100 > 0.003) longCnt++;
-          else if (fr * 100 < -0.003) shortCnt++;
+          const fb = fundingBandOf(fr);   // the one band set (lib/fundingBands.ts): the lean counts follow the same bands as the rows
+          if (fb === 'heavyPos' || fb === 'mildPos') longCnt++;
+          else if (fb === 'heavyNeg' || fb === 'mildNeg') shortCnt++;
           else neutralCnt++;
         });
         return (
@@ -720,7 +711,7 @@ export default function FundingTerminal() {
                                   const sig = frSignal(current);
                                   return (
                                     <span className="frh-sig-chip">
-                                      <span className="frh-sig-crowd" style={{ color: sig.color }}>{t(sig.crowdKey)}</span>
+                                      <span className="frh-sig-crowd" style={{ color: sig.color }}>{fundingWord(t, sig.band)}</span>
                                       <span className="frh-sig-hint">{t(sig.hintKey)}</span>
                                     </span>
                                   );
@@ -785,7 +776,7 @@ export default function FundingTerminal() {
                     <div className="frh-signal" style={{ background: sig.bg, borderColor: withAlpha(sig.color, '55'), borderRadius: 0 }}>
                       <div style={{ flex: 1 }}>
                         <div className="frh-signal-top">
-                          <span className="frh-signal-label" style={{ color: sig.color }}>{t(sig.labelKey)}</span>
+                          <span className="frh-signal-label" style={{ color: sig.color }}>{fundingWord(t, sig.band)}</span>
                           <span className="frh-signal-action" style={{ color: sig.color }}>{t(sig.actionKey)}</span>
                         </div>
                         <div className="frh-signal-desc">{t(sig.descKey)}</div>
