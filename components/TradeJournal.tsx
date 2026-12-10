@@ -350,7 +350,12 @@ function Inner() {
   const toolsLocked  = proLocked || confirmedNotEntitled;
   const toolsUnknown = !proLocked && !authLoading && entitlementStatus === 'unknown';
 
-  const [tab,       setTab]       = useState<'log' | 'history' | 'stats' | 'rules' | 'shadow' | 'bias' | 'thesis'>('history');
+  /* Opens on History (the owner-approved picture). A link can ask for a tab by name (?tab=log, ?tab=stats ...), and the position sizer's pre-filled trade (?entry=) opens the log form. */
+  const [tab,       setTab]       = useState<'log' | 'history' | 'stats' | 'rules' | 'shadow' | 'bias' | 'thesis'>(() => {
+    const asked = sp.get('tab');
+    if (sp.get('entry')) return 'log';
+    return asked === 'log' || asked === 'stats' || asked === 'rules' || asked === 'shadow' || asked === 'bias' || asked === 'thesis' ? asked : 'history';
+  });
   const [trades,    setTrades]    = useState<Trade[]>([]);
   const [loading,   setLoading]   = useState(false);
   const [saving,    setSaving]    = useState(false);
