@@ -258,11 +258,11 @@ export default function PositionSizer({ coin }: { coin: CoinId | '' }) {
           )}
 
           <button className="ps-log-btn" onClick={logTrade}>
-            {t('CALC_SIZER_LOG_TRADE_BUTTON')}
+            {t('CALC_SIZER_LOG_TRADE_BUTTON2')}
           </button>
         </>
       ) : (
-        <EmptyState dashed title={t('CALC_SIZER_EMPTY_TITLE')} />
+        <EmptyState dashed title={t(account && riskPct && entry && stop ? 'CALC_CHECK_VALUES' : 'CALC_SIZER_EMPTY_TITLE')} />
       )}
     </div>
   );

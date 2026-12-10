@@ -83,6 +83,22 @@ export type SnapshotRead = {
  *  than as an empty result. Never throws: a database failure reads as absent,
  *  because a page that cannot reach the database is in the same position as one
  *  whose job has not run, and neither may invent a value. */
+/** THE READ THAT KNOWS WHEN IT FAILED (hunt M1). `readSnapshot` answers null for "no row" and for "the read failed", which is right for a page that only wants to show or not show, and wrong for a writer that merges over
+ *  the stored row: it would read a failure as "nothing stored" and replace a full row with a partial one. This answers `'error'` for a failed read, null for no row, and the row otherwise. */
+export async function readSnapshotChecked(key: string): Promise<SnapshotRead | null | 'error'> {
+  try {
+    const sb = getSupabaseAdmin({ deadline: true });
+    const { data, error } = await sb.from(T.market_snapshot).select('payload, source, updated_at').eq('key', key).maybeSingle();
+    if (error) return 'error';
+    if (!data) return null;
+    const row = data as { payload: unknown; source: string | null; updated_at: string | null };
+    const written = row.updated_at ? new Date(row.updated_at).getTime() : NaN;
+    return { payload: row.payload, source: row.source, ageMs: Number.isFinite(written) ? Math.max(0, Date.now() - written) : Infinity };
+  } catch {
+    return 'error';
+  }
+}
+
 export async function readSnapshot(key: string): Promise<SnapshotRead | null> {
   try {
     const sb = getSupabaseAdmin({ deadline: true });

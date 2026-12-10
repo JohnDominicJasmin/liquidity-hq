@@ -12,7 +12,7 @@ import { getSupabase } from '@/lib/supabase';
 import { T } from '@/lib/tables';
 import { readAccountItem, writeAccountItem } from '@/lib/accountStorage';
 
-export type NotesKind = 'theses' | 'rules';
+export type NotesKind = 'theses' | 'rules' | 'plays';
 
 const flag = (name: 'unsent' | 'synced', kind: NotesKind, userId: string) => `lhq_notes_${name}_${kind}:${userId}`;
 const getFlag = (key: string): boolean => { try { return localStorage.getItem(key) === '1'; } catch { return false; } };
@@ -33,6 +33,14 @@ function cached<N>(cacheName: string, userId: string): N[] {
 export function joinById<N extends { id: string }>(local: N[], remote: N[]): N[] {
   const ids = new Set(local.map(n => n.id));
   return [...local, ...remote.filter(n => !ids.has(n.id))];
+}
+
+/** Entries kept outside the account until now are joined into this browser's copy and marked unsent, so the next sync adds them to the account's list without replacing it. */
+export function adoptIntoAccount<N extends { id: string }>(kind: NotesKind, cacheName: string, userId: string, entries: N[]): void {
+  if (entries.length === 0) return;
+  writeAccountItem(cacheName, userId, JSON.stringify(joinById(cached<N>(cacheName, userId), entries)));
+  setFlag(flag('unsent', kind, userId), true);
+  setFlag(flag('synced', kind, userId), false);
 }
 
 async function send(kind: NotesKind, userId: string, notes: unknown[]): Promise<boolean> {
