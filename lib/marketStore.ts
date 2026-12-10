@@ -1,5 +1,6 @@
 'use client';
 import { fundingBandOf } from './fundingBands.ts';
+import { squeezeEngine } from './squeezeEngine.ts';
 import { createContext, useContext } from 'react';
 import type { CoinId } from './coins.ts';
 import type { RealYield } from './realYield.ts';
@@ -304,25 +305,14 @@ export function useMarket() {
 }
 
 /* ── Squeeze Score ── */
-// Requires ≥2 independent signals to agree before labeling LONG_LIQ / SHORT_SQ.
-// Single-signal setups (e.g. only L/S ratio or only funding rate slightly off-centre)
-// are returned as NEUTRAL to reduce noise on normal trading days.
-//
-// Three independent signal sources:
-//   1. Funding rate       - are perp traders paying a skewed rate?
-//   2. L/S ratio          - is positioning heavily one-sided?
-//   3. Taker buy/sell     - are takers aggressively selling or buying?
-// Vol spike boosts the score but does NOT count as a direction signal.
+// The rules live in lib/squeezeEngine.ts, shared with the Telegram alert job so a customer's alert threshold is compared with this same number.
+// Here the engine's answer gets the page's colour. Fewer than two of the three inputs (funding, long/short, taker flow) is "Not enough data", not "Balanced".
 export function computeSqueezeScore(coin: CoinData | undefined): {
   score: number;
   dir: 'LONG_LIQ' | 'SHORT_SQ' | 'NEUTRAL';
   label: string;
   color: string;
-  /* HOW MANY OF THE THREE INPUTS ARRIVED (#1651 design A), and their plain-word names. This is DATA
-     PRESENCE, not threshold-crossing (longSignals/shortSignals are that) - the landing hero reads it
-     to show "N of 3 signals" and to withhold the verdict until all three are in, so it needs no
-     assumption about which inputs the public page happens to receive. volRatio is a bonus, not one
-     of the three, so it is not counted. */
+  /* HOW MANY OF THE THREE INPUTS ARRIVED (#1651 design A), and their plain-word names (data presence, not threshold-crossing). volRatio is a bonus, not one of the three. */
   signalsPresent: number;
   present: string[];
   /** TRUE only when at least two of the three inputs arrived, the same floor the Flush / Squeeze gate uses. Below that, `dir` is NEUTRAL only as a placeholder: the coin is UNKNOWN, not balanced, and a caller counting or
@@ -330,72 +320,9 @@ export function computeSqueezeScore(coin: CoinData | undefined): {
   enough: boolean;
 } {
   if (!coin) return { score: 0, dir: 'NEUTRAL', label: 'No data', color: 'var(--txt-dim)', signalsPresent: 0, present: [], enough: false };
-
-  /* The three inputs, counted by PRESENCE (does the datum exist), independent of whether it crossed
-     a threshold - a funding rate of 0.001 has still "arrived". Names are the plain words the hero
-     tooltip shows. */
-  const present: string[] = [];
-  if (coin.fundingRate != null) present.push('funding');
-  if (coin.longRatio != null && coin.shortRatio != null) present.push('long/short');
-  /* The taker input is scored only from the 2-hour candle window. The 500-trade sample (Bybit-only coins) covers seconds to minutes, so the same 0.38 / 0.62 bands are mostly noise on it; it stays on the coin for display but is
-     not a score input (S11). */
-  const takerScored = coin.takerBuyRatio != null && coin.takerBasis !== 'trades';
-  if (takerScored) present.push('taker flow');
-
-  let longRisk = 0;    // longs overleveraged → price dump incoming
-  let shortRisk = 0;   // shorts overleveraged → price pump incoming
-  let longSignals = 0; // count of independent sources confirming long risk
-  let shortSignals = 0;
-
-  // ── Signal 1: Funding rate (max 40 pts) ──────────────────────────────────
-  if (coin.fundingRate != null) {
-    /* THE ONE BAND SET (lib/fundingBands.ts): longs from +0.02% (22) and +0.05% (40), shorts below -0.005% (22) and from -0.03% (40). The neutral band, -0.005% to +0.02%, is no signal either way. */
-    const fb = fundingBandOf(coin.fundingRate);
-    if (fb === 'heavyPos')    { longRisk += 40; longSignals++; }
-    else if (fb === 'mildPos') { longRisk += 22; longSignals++; }
-    /* The 0.01% and -0.005% rungs are gone (S3): +0.01% per 8 h is the exchanges' BASELINE rate, which classifyFunding itself calls only mildly positive, so counting it as a signal made nearly every coin a 'signal'. Funding counts
-       from the 0.02% rung (22 pts) and the 0.05% rung (40 pts), and negative from -0.015% / -0.03%. */
-    else if (fb === 'heavyNeg') { shortRisk += 40; shortSignals++; }
-    else if (fb === 'mildNeg')  { shortRisk += 22; shortSignals++; }
-  }
-
-  // ── Signal 2: L/S ratio (max 40 pts) ─────────────────────────────────────
-  if (coin.longRatio != null && coin.shortRatio != null) {
-    if (coin.longRatio >= 0.65)    { longRisk += 40; longSignals++; }
-    else if (coin.longRatio >= 0.58) { longRisk += 22; longSignals++; }
-    /* The 52% rung is gone (S3): a long share of 52% is true of almost every coin all the time and is not positioning. The share counts from 58% (22 pts) and 65% (40 pts). */
-    else if (coin.shortRatio >= 0.65)  { shortRisk += 40; shortSignals++; }
-    else if (coin.shortRatio >= 0.58)  { shortRisk += 22; shortSignals++; }
-  }
-
-  // ── Signal 3: Taker buy/sell ratio - aggressor-side pressure (max 15 pts) ─
-  // takerBuyRatio < 0.40 → sellers are aggressive (long-flush pressure)
-  // takerBuyRatio > 0.60 → buyers are aggressive (short-squeeze pressure)
-  if (takerScored && coin.takerBuyRatio != null) {
-    if (coin.takerBuyRatio <= 0.38)      { longRisk += 15; longSignals++; }
-    else if (coin.takerBuyRatio <= 0.42) { longRisk += 8;  longSignals++; }
-    else if (coin.takerBuyRatio >= 0.62) { shortRisk += 15; shortSignals++; }
-    else if (coin.takerBuyRatio >= 0.58) { shortRisk += 8;  shortSignals++; }
-  }
-
-  // ── Vol spike bonus - amplifies score only, not a direction signal ────────
-  const volBonus = coin.volRatio != null
-    ? (coin.volRatio >= 2 ? 20 : coin.volRatio >= 1.5 ? 12 : coin.volRatio >= 1.2 ? 5 : 0)
-    : 0;
-
-  const dominant = Math.max(longRisk, shortRisk);
-  const score = Math.min(100, dominant + (dominant > 10 ? volBonus : 0));
-
-  // ── Gate: ≥2 independent signals required to label as Flush / Squeeze ─────
-  const signalsPresent = present.length;
-  /* A direction also needs the dominant side at 40 points or more (S3): two weak readings (22 + 8, say) are not a setup. */
-  if (longRisk > shortRisk && longSignals >= 2 && longRisk >= 40)
-    return { score, dir: 'LONG_LIQ', label: 'Long-heavy', color: 'var(--red-soft)', signalsPresent, present, enough: true };
-  if (shortRisk > longRisk && shortSignals >= 2 && shortRisk >= 40)
-    return { score, dir: 'SHORT_SQ', label: 'Short-heavy', color: 'var(--green-soft)', signalsPresent, present, enough: true };
-  /* FEWER THAN TWO INPUTS IS "NOT ENOUGH DATA", NOT "BALANCED" (S2). A price-only coin (the usual state of the ~400 universe coins) used to read Balanced, score 0, and was counted among the Neutral coins. */
-  if (signalsPresent < 2) return { score: 0, dir: 'NEUTRAL', label: 'Not enough data', color: 'var(--txt-dim)', signalsPresent, present, enough: false };
-  return { score, dir: 'NEUTRAL', label: 'Balanced', color: 'var(--txt-dim)', signalsPresent, present, enough: true };
+  const r = squeezeEngine(coin);
+  const color = r.dir === 'LONG_LIQ' ? 'var(--red-soft)' : r.dir === 'SHORT_SQ' ? 'var(--green-soft)' : 'var(--txt-dim)';
+  return { ...r, color };
 }
 
 /* ── Coin Health Score ─────────────────────────────────────────────────────
