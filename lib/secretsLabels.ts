@@ -59,3 +59,12 @@ export const SECRET_LABEL_KEYS: Record<number, { name: LabelKey; text: LabelKey 
   54: { name: 'PLAYBOOK_PLAY_54_NAME', text: 'PLAYBOOK_PLAY_54_TEXT' },
   55: { name: 'PLAYBOOK_PLAY_55_NAME', text: 'PLAYBOOK_PLAY_55_TEXT' },
 };
+
+/* THE PLAYS THAT ALREADY SAY IT IS WHAT TRADERS WATCH FOR, so they carry no framing line of their own: the hedged originals and the ten rewritten in the claims audit (#1185). EVERY OTHER PLAY gets "Some traders say:" before its claim, on
+   the Playbook page and on the dashboard's play of the day, because those plays state their claim as fact and the page's own note says they are folklore, not measured results. A play whose text is reworded to hedge belongs in this list. */
+const UNFRAMED_PLAYS: ReadonlySet<number> = new Set([3, 4, 6, 8, 10, 12, 14, 15, 17, 19, 20, 21, 23, 24, 25, 26, 27, 28, 35, 36, 37, 38, 42, 47, 48, 51, 53, 54, 55]);
+
+/** The text of play `n` as the page shows it: the shared translated framing, then the play's own words, unless the play already hedges. */
+export function framedPlayText(n: number, text: string, framing: string): string {
+  return UNFRAMED_PLAYS.has(n) ? text : `${framing} ${text}`;
+}
