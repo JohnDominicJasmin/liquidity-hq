@@ -1793,6 +1793,7 @@
   "NEWS_READ_ARTICLE_LINK": "Read article ↗",
   "NEWS_PAGE_TITLE": "News",
   "NEWS_SOURCE_LIST": "BBC · Al Jazeera · CoinDesk · CoinTelegraph · Decrypt · The Block · Bitcoin Magazine · Finnhub",
+  "NEWS_SOURCE_LIST2": "BBC · Al Jazeera · Fox News Politics · NBC News · Politico · CoinDesk · CoinTelegraph · Decrypt · The Block · Bitcoin Magazine · Finnhub",
   "NEWS_ALERT_COUNT": "{count} alert{s}",
   "NEWS_ALERT_COUNT2": "Stories loaded: {count}",
   "NEWS_BREAKING_EMPTY_TITLE": "No breaking news",

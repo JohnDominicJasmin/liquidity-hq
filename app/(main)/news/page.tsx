@@ -584,7 +584,7 @@ export default function NewsPage() {
           {t('NEWS_PAGE_TITLE')}
         </h1>
         <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginBottom: 12 }}>
-          {t('NEWS_SOURCE_LIST')}
+          {t('NEWS_SOURCE_LIST2')}
           {sources && sources.failing > 0 && (
             <span role="status" style={{ marginLeft: 8, fontWeight: 700, color: 'var(--amber)' }}>
               {t('NEWS_SOURCES_DOWN', { n: sources.failing, m: sources.total })}
@@ -685,7 +685,7 @@ export default function NewsPage() {
               <div style={{ fontSize: 'var(--fs-body)', color: 'var(--txt2)', fontWeight: 600, marginBottom: 4 }}>{t('NEWS_FORYOU_EMPTY_TITLE')}</div>
               <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('NEWS_FORYOU_EMPTY_BODY')}</div>
               <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 12 }}>
-                {t('NEWS_SOURCE_LIST')}
+                {t('NEWS_SOURCE_LIST2')}
               </div>
             </div>
           )}
