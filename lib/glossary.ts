@@ -34,7 +34,7 @@ const ALL_GLOSSARY: GlossaryCategory[] = [
       {
         slug: 'ema-ribbon',
         term: 'EMA Ribbon',
-        definition: 'A set of exponential moving averages (fast, mid, slow) plotted together. When they fan out in order and price holds above or below all of them, that\'s a clean trend. When they tangle together, price is choppy and directionless. A "ribbon strategy" waits for price to pull back into the ribbon\'s value zone with the trend still intact before entering.',
+        definition: 'A set of exponential moving averages (fast, mid, slow) plotted together. When they fan out in order and price holds above or below all of them, traders often read that as a clean trend. When they tangle together, they often read it as choppy, directionless price. A "ribbon strategy" waits for price to pull back into the ribbon\'s value zone with the trend still intact before entering.',
       },
       {
         slug: 'choppiness-index',
@@ -55,22 +55,22 @@ const ALL_GLOSSARY: GlossaryCategory[] = [
       {
         slug: 'open-interest',
         term: 'Open Interest (OI)',
-        definition: 'The total number of futures/perpetual contracts currently open (not yet closed). Rising OI with rising price means new money is entering long - a real trend. Rising OI with falling price means new shorts are piling in. Falling OI means positions are closing, not opening - a weaker, more fragile move either direction.',
+        definition: 'The total number of futures/perpetual contracts currently open (not yet closed). Traders often read rising OI with rising price as new money entering long, a real trend. Rising OI with falling price is often read as new shorts piling in. Falling OI means positions are closing, not opening, which is often read as a weaker, more fragile move in either direction.',
       },
       {
         slug: 'cvd',
         term: 'CVD (Cumulative Volume Delta)',
-        definition: 'A running total of aggressive buy volume minus aggressive sell volume (market orders that took liquidity, not passive limit orders). When price rises but CVD is flat or falling, buyers are running out of steam even though price hasn\'t caught up yet - a bearish divergence worth watching.',
+        definition: 'A running total of aggressive buy volume minus aggressive sell volume (market orders that took liquidity, not passive limit orders). When price rises but CVD is flat or falling, traders often read it as buyers running out of steam before price shows it: a bearish divergence worth watching.',
       },
       {
         slug: 'long-short-ratio',
         term: 'Long/Short Ratio',
-        definition: 'The split between long and short positions currently open on an exchange, usually shown as a percentage. A heavy skew toward one side (e.g. 65%+ long) means the crowd is crowded into one trade - which is exactly the setup that gets liquidated when price moves the other way.',
+        definition: 'The split between long and short positions currently open on an exchange, usually shown as a percentage. A heavy skew toward one side (e.g. 65%+ long) is often read as the crowd being crowded into one trade, the kind of setup that can get liquidated when price moves the other way.',
       },
       {
         slug: 'funding-rate',
         term: 'Funding Rate',
-        definition: 'A periodic payment (typically every 8 hours) between long and short traders on a perpetual futures contract, designed to keep its price tethered to the spot price. Positive funding means longs pay shorts (the market is long-heavy); negative means shorts pay longs (short-heavy). Extreme funding in either direction signals an overcrowded, fragile position that\'s expensive to hold.',
+        definition: 'A periodic payment (typically every 8 hours) between long and short traders on a perpetual futures contract, designed to keep its price tethered to the spot price. Positive funding means longs pay shorts (the market is long-heavy); negative means shorts pay longs (short-heavy). Traders often read extreme funding in either direction as an overcrowded, fragile position that\'s expensive to hold.',
       },
       {
         slug: 'liquidation',
@@ -80,7 +80,7 @@ const ALL_GLOSSARY: GlossaryCategory[] = [
       {
         slug: 'squeeze-score',
         term: 'Squeeze / Flush Score',
-        definition: 'A composite 0-100 score blending funding rate and long/short ratio to estimate how overcrowded one side of the market is. A high score on the short side means shorts are overpaying and overcrowded - fuel for a squeeze (a sharp move up that forces them to buy back). A high score on the long side signals the mirror case: a flush risk to the downside.',
+        definition: 'A composite 0-100 score blending funding rate, the long/short ratio, taker buy/sell pressure and volume spikes to estimate how overcrowded one side of the market is. A high score on the short side means shorts are overpaying and overcrowded - fuel for a squeeze (a sharp move up that forces them to buy back). A high score on the long side signals the mirror case: a flush risk to the downside.',
       },
       {
         slug: 'whale-trade',
@@ -95,12 +95,12 @@ const ALL_GLOSSARY: GlossaryCategory[] = [
       {
         slug: 'distribution',
         term: 'Distribution',
-        definition: 'The mirror of accumulation: price still grinding up, but flow underneath (order book imbalance, weakening taker-buy ratio, open interest unwinding even as price rises) suggests large players are quietly selling into strength rather than adding. A classic pattern before a local top.',
+        definition: 'The mirror of accumulation: price still grinding up, but flow underneath (order book imbalance, weakening taker-buy ratio, open interest unwinding even as price rises) suggests large players may be selling into strength rather than adding. Traders often watch it as a possible warning near a local top; it does not predict one.',
       },
       {
         slug: 'carry-arb',
         term: 'Carry Arbitrage',
-        definition: 'A delta-neutral trade that profits purely from an extreme funding rate: go long spot and short the equivalent perpetual (or vice versa when funding is very negative), collecting the funding payment without taking on directional price risk.',
+        definition: 'A delta-neutral approach that aims to collect an extreme funding rate: go long spot and short the equivalent perpetual (or the reverse when funding is very negative), so the position has little exposure to the price direction. It still carries costs and risks: trading fees, the gap between the spot and perpetual prices, and liquidation of the short side if price rises sharply.',
       },
     ],
   },
@@ -111,12 +111,12 @@ const ALL_GLOSSARY: GlossaryCategory[] = [
       {
         slug: 'fear-greed-index',
         term: 'Fear & Greed Index',
-        definition: 'A 0-100 sentiment gauge built from volatility, momentum, social activity, and other inputs. Low readings (extreme fear) often mark points of maximum pessimism and historically precede bounces; high readings (extreme greed) mark euphoria and often precede pullbacks. A contrarian tool, not a timing tool.',
+        definition: 'A 0-100 sentiment gauge built from volatility, momentum, social activity, and other inputs. Traders often read low readings (extreme fear) as maximum pessimism and high readings (extreme greed) as euphoria, and some use it as a contrarian input. It is not a timing tool, and extremes can last for weeks.',
       },
       {
         slug: 'btc-dominance',
         term: 'BTC Dominance',
-        definition: 'Bitcoin\'s share of the total crypto market capitalization. Rising dominance usually means capital is rotating out of altcoins and into Bitcoin (a "risk-off" tell within crypto); falling dominance often accompanies altcoin outperformance ("alt season").',
+        definition: 'Bitcoin\'s share of the total crypto market capitalization. Traders often read rising dominance as capital rotating out of altcoins and into Bitcoin (a "risk-off" tell within crypto), and falling dominance as going with altcoin outperformance ("alt season").',
       },
       {
         slug: 'dxy',
@@ -182,8 +182,8 @@ const ALL_GLOSSARY: GlossaryCategory[] = [
     entries: [
       {
         slug: 'raid-probability-meter',
-        term: 'Raid Probability Meter (RPM)',
-        definition: 'A proprietary 0-100 score blending session timing, day of week, Fear & Greed, funding rate, and order-book wall proximity to estimate how likely a "raid" - price being pushed into a cluster of stop-losses or liquidations to grab that liquidity - is right now.',
+        term: 'Market Read score',
+        definition: 'The 0-100 score on the Market Read card. It blends session timing, day of week, Fear & Greed and funding to describe how strongly those conditions line up right now, alongside a smart-money factor. It describes conditions; it is not a probability that any move will happen.',
       },
       {
         slug: 'smart-money-score',
@@ -193,19 +193,13 @@ const ALL_GLOSSARY: GlossaryCategory[] = [
       {
         slug: 'alert-outcome-tracking',
         term: 'Alert Outcome Tracking',
-        definition: 'LiquidityHQ logs the price at the moment each directional alert fires, then checks back 24 and 48 hours later to record whether price actually moved the way the alert implied - misses included. It\'s the honest track record behind each alert type, not a backtest or a cherry-picked highlight reel.',
+        definition: 'LiquidityHQ logs the price at the moment each directional alert fires, then checks back 24 and 48 hours later to record whether price moved the way the alert implied, misses included. The record is kept for our own checks; it is not a backtest, and it does not predict how future alerts will do.',
       },
       {
         slug: 'session-windows',
         term: 'Session Windows (Sunday window, US session, London, Quiet hours)',
-        // Stated in UTC, not a specific reader's local time - these are the exact
-        // windows lib/session.ts enforces, and UTC is the one description that
-        // reads correctly for every reader instead of only one country's. This
-        // definition used to say "Sunday night into Monday" and "early morning"
-        // for God Tier/Prime, which is only true from one particular timezone -
-        // God Tier (Sun 15:00-19:00 UTC) is Sunday AFTERNOON in New York and
-        // London, not Sunday night.
-        definition: 'Recurring UTC windows in the trading day/week that have historically shown different raid/liquidity behavior: the "Sunday window" (Sunday 15:00-19:00 UTC) and the "US session" (daily 18:00-21:00 UTC) see more historical raid activity, "London" (weekdays 07:00-10:00 UTC) covers the London open, and the "Quiet hours" (weekdays 04:00-07:00 UTC) tends to be quiet, low-quality chop. See the Hours page to check these against your own local time.',
+        // The Sunday window and the quiet hours are fixed in UTC; the US session and London are those markets' own hours and follow their daylight saving (lib/session.ts, lib/sessionClock.ts), so the text states both.
+        definition: 'Recurring windows in the trading day/week that have historically shown different raid/liquidity behavior: the "Sunday window" (Sunday 15:00-19:00 UTC) and the "US session" (daily 14:00-17:00 New York time: 18:00-21:00 UTC in US summer time, 19:00-22:00 UTC in winter) see more historical raid activity, "London" (weekdays 08:00-11:00 London time: 07:00-10:00 UTC in UK summer time, 08:00-11:00 UTC in winter) covers the London open, and the "Quiet hours" (weekdays 04:00-07:00 UTC) tends to be quiet, low-quality chop. Windows named after a market follow that market\'s clock and its daylight saving. See the Hours page to check these against your own local time.',
       },
     ],
   },

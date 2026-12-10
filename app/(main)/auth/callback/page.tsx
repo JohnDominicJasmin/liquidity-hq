@@ -5,8 +5,10 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { getSupabase } from '@/lib/supabase';
 import { friendlyAuthError, isExpiredLink } from '@/lib/authErrors';
 import { startPasswordSetup } from '@/lib/passwordSetup';
+import { wipeAuthFragment } from '@/lib/urlTokens';
 import LoadingState from '@/components/LoadingState';
 import { useLabels } from '@/lib/labels';
+import SkipToContent from '@/components/SkipToContent';
 
 function CallbackInner() {
   const { t } = useLabels();
@@ -35,9 +37,18 @@ function CallbackInner() {
     // resolved it off-origin.
     const dest = safeNextPath(params.get('next'), '/arena');
 
-    if (error) { fail(error); return; }
-
     const sb = getSupabase();
+    /* AN ALREADY SIGNED-IN VISITOR IS NOT TOLD THE LINK RAN OUT (#1185 account hunt): a link opened a second time, in a second tab, or by a mail app after the first click used up its one-time code answers with an
+       error although the person is in. The session is looked for first (bounded); only without one is the message shown. */
+    if (error) {
+      const settle = (signedIn: boolean) => { if (signedIn) router.replace(dest); else fail(error); };
+      if (!sb) { settle(false); return; }
+      Promise.race([sb.auth.getSession(), new Promise<null>(resolve => setTimeout(() => resolve(null), 4000))])
+        .then(found => settle(!!found?.data.session))
+        .catch(() => settle(false));
+      return;
+    }
+
     if (!sb) { router.push('/'); return; }
 
     if (code) {
@@ -51,22 +62,27 @@ function CallbackInner() {
          (#727), so it is bounded. */
       Promise.race([sb.auth.getSession(), new Promise<null>(resolve => setTimeout(() => resolve(null), 8000))])
         .then(found => {
+          wipeAuthFragment();
           const userId = found?.data.session?.user.id;
-          if (!userId) { router.push(dest); return; }
+          if (!userId) { router.replace(dest); return; }
           startPasswordSetup({ userId, next: dest });
-          router.push('/reset-password');
+          router.replace('/reset-password');
         })
-        .catch(() => router.push(dest));
+        .catch(() => { wipeAuthFragment(); router.replace(dest); });
     } else {
-      // Implicit flow: Supabase picks up token from URL hash automatically
-      router.push(dest);
+      /* Implicit flow: Supabase picks the token up from the URL hash. The client takes the session out of the fragment first; only then is the address cleaned and the page left, so the callback
+         address with the session in it is not kept in history (account hunt S2, PM 2026-12-10). */
+      Promise.race([sb.auth.getSession(), new Promise<null>(resolve => setTimeout(() => resolve(null), 8000))])
+        .then(() => { wipeAuthFragment(); router.replace(dest); })
+        .catch(() => { wipeAuthFragment(); router.replace(dest); });
     }
   }, []);  // eslint-disable-line react-hooks/exhaustive-deps
 
   if (errMsg) {
     return (
       <div className="login-wrap">
-        <div className="login-card">
+      <SkipToContent />
+        <div className="login-card" id="main-content" tabIndex={-1}>
           <div className="login-logo">Liquidity<span>HQ</span></div>
           <div className="login-error" data-testid="login-error" style={{ marginTop: 24, textAlign: 'left' }}>
             {expired ? t('AUTH_CALLBACK_LINK_EXPIRED') : t('AUTH_CALLBACK_FAILED', { message: errMsg })}
