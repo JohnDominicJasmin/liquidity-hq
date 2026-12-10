@@ -1,5 +1,6 @@
 'use client';
 import { useUndoDelete } from '@/components/UndoToast';
+import { putBack } from '@/lib/undoRestore';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
@@ -12,6 +13,7 @@ import EmptyState from '@/components/EmptyState';
 import { withAlpha } from '@/lib/color';
 import LoadingState from '@/components/LoadingState';
 import { useLabels } from '@/lib/labels';
+import { apiErrorText } from '@/lib/apiErrorText';
 import type { LabelKey } from '@/lib/labelKeys';
 import { TEXT_LIMITS } from '@/lib/ownRowLimits';
 import AiDisclaimer from '@/components/AiDisclaimer';
@@ -210,7 +212,7 @@ export default function HypothesisTracker() {
         await fetchHypotheses();
       } else {
         const e = await res.json().catch(() => ({})) as { error?: string };
-        setCfError(e.error ?? t('HYPOTHESIS_TRACKER_SAVE_ERROR_FALLBACK'));
+        setCfError(apiErrorText(t, res.status, undefined, e.error, 'HYPOTHESIS_TRACKER_SAVE_ERROR_FALLBACK'));
       }
     } catch {
       setCfError(t('HYPOTHESIS_TRACKER_NETWORK_ERROR'));
@@ -256,13 +258,20 @@ export default function HypothesisTracker() {
   const deleteEvidence = (hypothesisId: string, evidenceId: string) => {
     const cur = evidenceState[hypothesisId];
     if (cur?.status !== 'ready') return;
-    const before = cur;
+    const index = cur.data.findIndex(e => e.id === evidenceId);
+    const item = cur.data[index];
+    if (!item) return;
+    // Only this row goes back (at its old place) when it is undone or the server refuses; evidence added in the meantime stays.
+    const putItBack = () => setEvidenceState(prev => {
+      const now = prev[hypothesisId];
+      return now?.status === 'ready' ? { ...prev, [hypothesisId]: { ...now, data: putBack(now.data, item, index, e => e.id) } } : prev;
+    });
     // Off the screen now; deleted on the server when the Undo time runs out. A refused delete puts it back.
     setEvidenceState(prev => ({ ...prev, [hypothesisId]: { status: 'ready', data: cur.data.filter(e => e.id !== evidenceId) } }));
     undo.start(async () => {
       const res = await apiFetch(`/api/hypotheses/${hypothesisId}/evidence?evidenceId=${evidenceId}`, { method: 'DELETE' }).catch(() => null);
-      if (!res?.ok) setEvidenceState(prev => ({ ...prev, [hypothesisId]: before }));
-    }, () => setEvidenceState(prev => ({ ...prev, [hypothesisId]: before })));
+      if (!res?.ok) putItBack();
+    }, putItBack, 'evidence');
   };
 
   const runAnalysis = async (id: string) => {
@@ -303,7 +312,8 @@ export default function HypothesisTracker() {
       <ConfirmDialog
         open={confirmHypothesisId !== null}
         title={t('HYPOTHESIS_TRACKER_DELETE_CONFIRM')}
-        confirmLabel={t('CONFIRM_DELETE_BUTTON')}
+        keepLabel={t('HYPOTHESIS_TRACKER_CONFIRM_KEEP_BUTTON')}
+        confirmLabel={t('HYPOTHESIS_TRACKER_CONFIRM_DELETE_BUTTON')}
         onCancel={() => setConfirmHypothesisId(null)}
         onConfirm={() => { const id = confirmHypothesisId; setConfirmHypothesisId(null); if (id) void doDeleteHypothesis(id); }}
       />
