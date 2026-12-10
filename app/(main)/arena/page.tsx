@@ -76,6 +76,7 @@ import { arenaNumberFields } from '@/lib/arenaContextFields';
 import { announcePageCoin } from '@/lib/pageCoin';
 import { ageText, utcStamp } from '@/lib/promptTime';
 import AiDisclaimer from '@/components/AiDisclaimer';
+import { dateLocale } from '@/lib/dateLocale';
 
 /* Slowest rate at which realized liquidation clusters are handed to the chart.
    Matches LiqFeed's own EVENTS_EMIT_MS for the same reason: the clusters
@@ -2001,7 +2002,7 @@ function ArenaContent() {
       setDetailIdx(null);
       setHistory(h => [{
         signal: res.signal, confidence: res.confidence,
-        coin: ctx.coin, time: new Date().toLocaleTimeString(),
+        coin: ctx.coin, time: new Date().toLocaleTimeString(dateLocale(locale)),
         reasoning: res.reasoning, session: ctx.session,
       }, ...h].slice(0, 10));
     } catch (e: unknown) {

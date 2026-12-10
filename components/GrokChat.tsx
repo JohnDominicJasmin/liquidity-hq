@@ -433,7 +433,7 @@ export default function GrokChat() {
     setPendingText(text);
 
     const activeCoin = coinOverride ?? coin;
-    const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const ts = new Date().toLocaleTimeString(dateLocale(locale), { hour: '2-digit', minute: '2-digit' });
 
     const userMsg: Msg = { role: 'user', content: text, ts, ...(display ? { display } : {}) };
     const history = [...msgs, userMsg];
@@ -498,7 +498,7 @@ export default function GrokChat() {
       const reply: string = j.text;
       /* A cut-off answer is shown with a line saying so (it counts as a use: the trader got content). */
       const shown: string = j.cutShort === true ? `${reply}\n\n${t('CHAT_ANSWER_CUT_SHORT')}` : reply;
-      const replyTs = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const replyTs = new Date().toLocaleTimeString(dateLocale(locale), { hour: '2-digit', minute: '2-digit' });
       /* Follow-up chips come with the answer (no second call, #1631 E), and as before only on a substantial answer, not a one-liner. */
       const followUps: string[] = reply.length > 150 && Array.isArray(j.followUps)
         ? j.followUps.filter((q: unknown): q is string => typeof q === 'string').slice(0, 3)
