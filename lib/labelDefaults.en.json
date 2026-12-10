@@ -3868,6 +3868,8 @@
   "CHART_COULDNT_DRAW": "Couldn't draw: {issues}",
   "CHART_BYBIT_FALLBACK": "Bybit (Binance unreachable)",
   "ARENA_ALL_NEUTRAL": "All neutral",
+  "ARENA_COUNT_LONG_HEAVY_TIP": "{n} coins are long-heavy in the scanner right now",
+  "ARENA_COUNT_SHORT_HEAVY_TIP": "{n} coins are short-heavy in the scanner right now",
   "ARENA_STEP_READING_CHART": "Reading chart…",
   "ARENA_STEP_READING_MARKET": "Reading market…",
   "ARENA_STEP_QUICK_ANALYSIS": "Quick analysis…",
