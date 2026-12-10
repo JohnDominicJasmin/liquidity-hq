@@ -3465,6 +3465,5 @@
   "UPGRADE_LINK_SECURITY_DATA": "Security & data",
   "SETTINGS_SUB_DIALOG_BACK": "Keep subscription",
   "SETTINGS_SUB_DIALOG_CONFIRM": "Cancel subscription",
-  "PAYMENT_FAILED_LINK_LABEL": "Update card (opens Whop billing in a new tab)",
   "ACCOUNT_DELETE_SECTION": "Delete account"
 }

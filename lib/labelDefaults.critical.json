@@ -922,5 +922,6 @@
   "OI_1H_SIGNAL_SPIKE_DOWN": "OI spike - unwinding",
   "OI_1H_SIGNAL_STABLE": "Stable",
   "OI_1H_SIGNAL_RISING": "Rising",
-  "OI_1H_SIGNAL_UNWINDING": "Unwinding"
+  "OI_1H_SIGNAL_UNWINDING": "Unwinding",
+  "PAYMENT_FAILED_LINK_LABEL": "Update card (opens Whop billing in a new tab)"
 }
