@@ -271,7 +271,7 @@ export default function HypothesisTracker() {
     if (confirmedNotEntitled) { setProLocked(true); return; }
     setAnalyzingId(id);
     try {
-      const res = await apiFetch(`/api/hypotheses/${id}/analyze`, { method: 'POST' });
+      const res = await apiFetch(`/api/hypotheses/${id}/analyze`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ locale }) });
       const json = await res.json() as { verdict?: string; status?: string; error?: string };
       if (res.status === 403 && json.error === 'PRO_REQUIRED') { setProLocked(true); return; }
       if (json.verdict) {

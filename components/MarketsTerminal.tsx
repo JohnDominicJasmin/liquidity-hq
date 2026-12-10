@@ -268,7 +268,7 @@ export default function MarketsTerminal() {
           borderBottom: '0.5px solid var(--bdr)', marginBottom: 2,
         }}>
           <div>
-            <Tip width={250} text={t('MARKETS_GRADE_TIP')}>{t('MARKETS_GRADE_COL_LABEL')}</Tip>
+            <Tip width={250} text={t('MARKETS_GRADE_TIP2')}>{t('MARKETS_GRADE_COL_LABEL')}</Tip>
           </div>
           <div className="mkt-coin-cell" style={{ paddingLeft: 10 }}>{t('MARKETS_COIN_COL_LABEL')}</div>
           <div className="mkt-col-spark" />

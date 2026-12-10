@@ -50,7 +50,8 @@ export function friendlyAuthError(message: string, t?: TFn): string {
   if (/rate limit|too many requests/i.test(message)) return L('AUTH_ERR_RATE_LIMIT', 'Too many tries. Wait a few minutes, then try again.');
   if (/failed to fetch|network request failed|networkerror|load failed/i.test(message)) return L('AUTH_ERR_NETWORK', 'We could not reach the server. Check your connection and try again.');
   if (/database error saving new user/i.test(message)) return L('AUTH_ERR_SIGNUP_FAILED', 'We could not create your account just now. Try again in a moment.');
-  if (/signups? not allowed/i.test(message)) return L('AUTH_ERR_SIGNUPS_CLOSED', 'New accounts cannot be created right now. Try again later.');
+  /* The sign-up hook refuses with "New signups are temporarily paused" both when sign-ups are paused and for a suspended account's address (migration 20261213h), so one translated line answers both. */
+  if (/signups? (?:not allowed|(?:are )?temporarily paused)/i.test(message)) return L('AUTH_ERR_SIGNUPS_CLOSED', 'New accounts cannot be created right now. Try again later.');
   if (/unable to validate email address|email address .* is invalid/i.test(message)) return L('AUTH_ERR_BAD_EMAIL', 'That email address does not look right.');
   return message;
 }
