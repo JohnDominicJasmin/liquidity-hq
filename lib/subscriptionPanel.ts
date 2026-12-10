@@ -13,8 +13,8 @@ export interface SubPanelInput {
   lsStatus: string | null;
   currentPeriodEnd: string | null;
   hasSubscription: boolean;
-  /** Server-computed (GET /api/subscription): pro && has id && not cancelled &&
-   *  the server can actually call LS. */
+  /** Server-computed (GET /api/subscription): this host can cancel this account's
+   *  subscription itself (Whop key and a linked membership), and it is not cancelled. */
   canCancel: boolean;
   /** `billing_provider` from the row: 'whop' for every customer since payments
    *  went live on 2026-10-28. Optional, so a caller that does not pass it gets
@@ -59,7 +59,7 @@ export function subscriptionPanelView(sub: SubPanelInput, nowMs: number = Date.n
   if (sub.provider === 'whop') {
     return sub.cancelAtPeriodEnd
       ? { kind: 'cancelled', untilDate: futureDateOrNull(sub.currentPeriodEnd, nowMs) }
-      : { kind: 'providerManaged', untilDate: futureDateOrNull(sub.currentPeriodEnd, nowMs) };
+      : { kind: sub.canCancel ? 'cancellable' : 'providerManaged', untilDate: futureDateOrNull(sub.currentPeriodEnd, nowMs) };
   }
   // Cancelled but still in grace (role is pro) -> access-until.
   if (sub.lsStatus === 'cancelled') {

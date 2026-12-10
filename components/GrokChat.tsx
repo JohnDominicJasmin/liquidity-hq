@@ -10,6 +10,7 @@ import {
 import { getSessionName, plainSessionName } from '@/lib/session';
 import { readAccountItem, writeAccountItem, CHAT_HISTORY_NAME } from '@/lib/accountStorage';
 import { useLabels } from '@/lib/labels';
+import { apiErrorText, LocalizedError } from '@/lib/apiErrorText';
 import type { LabelKey } from '@/lib/labelKeys';
 import { useNews, GeoEvent } from '@/components/NewsProvider';
 import { useAuth } from '@/components/AuthProvider';
@@ -378,37 +379,44 @@ export default function GrokChat() {
   }, []);
 
   useEffect(() => {
-    const mq = window.matchMedia('(max-width: 639px)');
     let raf = 0;
     const SMALL = 72;
+    /* THE CIRCLE STEPS ASIDE FROM ANY CONTROL IT HIDES (page 2 round 2, PM 2026-12-10): it used to look under five points and only count a control that was small (72 px or less on both sides), so a footer link
+       the points missed, a list button wider than 72 px ("Delete alert") or a field's edge stayed covered. Now every visible control is tested against the circle's rectangle: it counts when it is small, or
+       when the circle hides at least a quarter of it. Tab bars are left out (they sit under the circle by design). */
+    const CONTROLS = 'a,button,input,select,textarea,[role="button"],[role="checkbox"],[role="switch"],[role="tab"],summary';
     const check = () => {
       raf = 0;
-      if (!mq.matches || openRef.current) { setFabCovering(false); return; }
+      if (openRef.current) { setFabCovering(false); return; }   // AT EVERY WIDTH: on a desktop the circle used to cover footer links and a list's "Delete alert" (PM 2026-12-10, QA page 2/3)
       const el = launcherRef.current;
       if (!el) return;
       const r = el.getBoundingClientRect();
       if (!r.width) { setFabCovering(false); return; }
-      const pts: Array<[number, number]> = [[0.5, 0.5], [0.15, 0.15], [0.85, 0.15], [0.15, 0.85], [0.85, 0.85]];
       let covers = false;
-      for (const [fx, fy] of pts) {
-        for (const under of document.elementsFromPoint(r.left + r.width * fx, r.top + r.height * fy)) {
-          if (el.contains(under)) continue;
-          const ctl = under.closest<HTMLElement>('a,button,input,select,textarea,[role="button"],[role="checkbox"],[role="switch"]');
-          if (!ctl || el.contains(ctl) || ctl.closest('.tnav-tabs,.tnav-mhead')) continue;
-          const cr = ctl.getBoundingClientRect();
-          if (cr.width <= SMALL && cr.height <= SMALL) { covers = true; break; }
-        }
-        if (covers) break;
+      for (const ctl of document.querySelectorAll<HTMLElement>(CONTROLS)) {
+        if (el.contains(ctl) || ctl.contains(el)) continue;
+        const cr = ctl.getBoundingClientRect();
+        if (!cr.width || !cr.height) continue;
+        const ow = Math.min(r.right, cr.right) - Math.max(r.left, cr.left);
+        const oh = Math.min(r.bottom, cr.bottom) - Math.max(r.top, cr.top);
+        if (ow <= 2 || oh <= 2) continue;                                   // not under the circle (or only grazed by it)
+        if (ctl.closest('.tnav-tabs,.tnav-mhead,[hidden],[aria-hidden="true"]')) continue;
+        const style = getComputedStyle(ctl);
+        if (style.visibility === 'hidden' || style.display === 'none' || style.pointerEvents === 'none') continue;
+        const small = cr.width <= SMALL && cr.height <= SMALL;
+        if (small || (ow * oh) / (cr.width * cr.height) >= 0.25) { covers = true; break; }
       }
       setFabCovering(prev => (prev === covers ? prev : covers));
     };
-    const schedule = () => { if (!raf) raf = requestAnimationFrame(check); };
+    /* At most one check per 120 ms: the test reads every control's box, and the page changes all the time. */
+    let wait = 0;
+    const schedule = () => { if (wait) return; wait = window.setTimeout(() => { wait = 0; if (!raf) raf = requestAnimationFrame(check); }, 120); };
     window.addEventListener('scroll', schedule, { passive: true });
     window.addEventListener('resize', schedule);
     const mo = new MutationObserver(schedule);
     mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
     schedule();
-    return () => { window.removeEventListener('scroll', schedule); window.removeEventListener('resize', schedule); mo.disconnect(); if (raf) cancelAnimationFrame(raf); };
+    return () => { window.removeEventListener('scroll', schedule); window.removeEventListener('resize', schedule); mo.disconnect(); if (raf) cancelAnimationFrame(raf); if (wait) clearTimeout(wait); };
   }, []);
 
   /* Closing the panel always restores the FAB. Belt and braces alongside the
@@ -517,23 +525,28 @@ export default function GrokChat() {
           const u = j.usage;
           if (u && usage) setUsage({ ...usage, ...u });
           setRateLimited(true);
-          setError(typeof j?.error === 'string' && j.error.trim() ? j.error : t('CHAT_RATE_LIMIT_RESETS', { what: useSearch ? t('CHAT_NO_LIVE_SEARCHES_TODAY') : t('CHAT_NO_MESSAGES_TODAY'), time: nextResetLocalTime() }));
+          setError(t('CHAT_RATE_LIMIT_RESETS', { what: useSearch ? t('CHAT_NO_LIVE_SEARCHES_TODAY') : t('CHAT_NO_MESSAGES_TODAY'), time: nextResetLocalTime() }));
           setLoading(false);
           return;
         }
+        if (j?.usage && usage) setUsage({ ...usage, ...j.usage });   // a refused-and-handed-back answer carries the corrected counts
         /* The server's own sentence, or the translated fallback: never a bare status code like "502 - ..." (owner sweep 2026-11-18). */
-        throw new Error(typeof j?.error === 'string' && j.error.trim() && !/grok|x\.ai|xai/i.test(j.error) ? j.error : t('CHAT_UNKNOWN_ERROR'));
+        throw new LocalizedError(apiErrorText(t, res.status, j?.code, j?.error, 'CHAT_UNKNOWN_ERROR'));
       }
       if (j._usage && usage) setUsage({ ...usage, ...j._usage });
-      const reply: string = typeof j.text === 'string' && j.text ? j.text : '(no response)';
+      /* The server answers an empty or cut-off reply with an error (and hands the use back), so a 200 without text is not shown as an answer. */
+      if (typeof j.text !== 'string' || !j.text) throw new LocalizedError(t('API_ERR_EMPTY_ANSWER'));
+      const reply: string = j.text;
+      /* A cut-off answer is shown with a line saying so (it counts as a use: the trader got content). */
+      const shown: string = j.cutShort === true ? `${reply}\n\n${t('CHAT_ANSWER_CUT_SHORT')}` : reply;
       const replyTs = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       /* Follow-up chips come with the answer (no second call, #1631 E), and as before only on a substantial answer, not a one-liner. */
       const followUps: string[] = reply.length > 150 && Array.isArray(j.followUps)
         ? j.followUps.filter((q: unknown): q is string => typeof q === 'string').slice(0, 3)
         : [];
-      setMsgs(prev => [...prev, { role: 'assistant', content: reply, ts: replyTs, ...(followUps.length ? { followUps } : {}) }]);
+      setMsgs(prev => [...prev, { role: 'assistant', content: shown, ts: replyTs, ...(followUps.length ? { followUps } : {}) }]);
     } catch (e) {
-      setError(e instanceof DOMException && e.name === 'TimeoutError' ? t('CHAT_TIMEOUT') : e instanceof Error ? e.message : t('CHAT_UNKNOWN_ERROR'));
+      setError(e instanceof DOMException && e.name === 'TimeoutError' ? t('CHAT_TIMEOUT') : e instanceof LocalizedError ? e.message : t('CHAT_UNKNOWN_ERROR'));
     } finally {
       setLoading(false);
       setPendingText(null);
@@ -993,7 +1006,7 @@ export default function GrokChat() {
                 <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--red-soft)', display: 'flex', alignItems: 'center', gap: 5 }}><Warn size={12} /> {error}</div>
                 {rateLimited && (
                   <Link href="/upgrade" style={{ fontSize: 'var(--fs-caption)', color: 'var(--accent-2)', textDecoration: 'underline' }}>
-                    {t('CHAT_UPGRADE_LIMITS')}
+                    {t('CHAT_UPGRADE_LIMITS2')}
                   </Link>
                 )}
               </div>
@@ -1072,7 +1085,7 @@ export default function GrokChat() {
                            it. */
                         aria-label={t('CHAT_SIGNIN_CHAT_ARIA')}
                       >
-                        {t('CHAT_SIGNIN_CHAT')}
+                        {t('CHAT_SIGNIN_CHAT2')}
                       </button>
                     </>
                   )}

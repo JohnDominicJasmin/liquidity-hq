@@ -19,13 +19,14 @@ let reading: Promise<Stamps> | null = null;
 
 /** The newest timestamp in `column`, or null. `ath` is left out of the market table: page requests write that row, so it stays new
  *  when the scheduled job is dead. */
-async function newest(table: string, column: 'created_at' | 'updated_at', skipKey?: string): Promise<number | null> {
+async function newest(table: string, column: 'created_at' | 'updated_at' | 'last_ok_at', skipKey?: string, onlySource?: string): Promise<number | null> {
   const ac = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timedOut = new Promise<null>((resolve) => { timer = setTimeout(() => { ac.abort(); resolve(null); }, READ_TIMEOUT_MS); });
   try {
     let query = getSupabaseAdmin().from(table).select(column);
     if (skipKey) query = query.neq('key', skipKey);
+    if (onlySource) query = query.eq('source', onlySource);
     const result = await Promise.race([query.order(column, { ascending: false }).limit(1).retry(false).abortSignal(ac.signal), timedOut]);
     if (!result || result.error) return null;
     const row = (result.data as Record<string, unknown>[] | null)?.[0];
@@ -39,8 +40,10 @@ async function newest(table: string, column: 'created_at' | 'updated_at', skipKe
 }
 
 async function readStamps(): Promise<Stamps> {
+  /* THE NEWS AGE IS THE LAST SUCCESSFUL RUN, NOT THE NEWEST INSERT (hunt H1). The ingest skips stories it already holds, so a quiet stretch with nothing new made a live job read as dead. `news:store` is written by every
+     run that reached the table; until it has a row (or if its read fails) the old reading, the newest stored story, stands in. */
   const [news, econ, market] = await Promise.all([
-    newest(T.news, 'created_at'),
+    Promise.all([newest(T.api_health, 'last_ok_at', undefined, 'news:store'), newest(T.news, 'created_at')]).then(([ranAt, storedAt]) => ranAt ?? storedAt),
     newest(T.econ_snapshot, 'updated_at'),
     newest(T.market_snapshot, 'updated_at', 'ath'),
   ]);

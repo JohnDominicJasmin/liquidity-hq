@@ -134,10 +134,13 @@ export default function FundingCostCalc({ coin }: { coin: CoinId | '' }) {
               <div className="ps-rlbl">{t('CALC_FUNDING_RESULT_NUM_PAYMENTS')}</div>
               <div className="ps-rval">{result.payments}</div>
             </div>
-            <div className="ps-result">
-              <div className="ps-rlbl"><Tip text={t('CALC_FUNDING_BREAKEVEN_TIP')}>{t('CALC_FUNDING_BREAKEVEN_LABEL')}</Tip></div>
-              <div className="ps-rval">{fmtUSD(result.breakeven)}</div>
-            </div>
+            {/* ONLY WHEN PAYING (F4, math hunt #1651): a trader who receives funding has nothing to cover. */}
+            {isPaying && (
+              <div className="ps-result">
+                <div className="ps-rlbl"><Tip text={t('CALC_FUNDING_BREAKEVEN_TIP')}>{t('CALC_FUNDING_BREAKEVEN_LABEL')}</Tip></div>
+                <div className="ps-rval">{fmtUSD(result.breakeven)}</div>
+              </div>
+            )}
           </div>
           {isHighFundingRateWarning(result.annualRate, isPaying) && (
             <div className="ps-warn"><Warn /> {t('CALC_FUNDING_WARN_HIGH_RATE')}</div>
