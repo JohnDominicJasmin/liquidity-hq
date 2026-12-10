@@ -29,6 +29,8 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   let rows = [...found];
   const skip = url.searchParams.get('key');
   if (skip?.startsWith('neq.')) rows = rows.filter((r) => r.key !== skip.slice(4));
+  const only = url.searchParams.get('source');   /* #3158: the news age reads the api_health row of one source */
+  if (only?.startsWith('eq.')) rows = rows.filter((r) => r.source === only.slice(3));
   const [column, direction] = (url.searchParams.get('order') ?? '').split('.');
   if (column) rows.sort((a, b) => String(a[column]).localeCompare(String(b[column])) * (direction === 'desc' ? -1 : 1));
   return new Response(JSON.stringify(rows.slice(0, Number(url.searchParams.get('limit') ?? rows.length))), { status: 200, headers: { 'content-type': 'application/json' } });
@@ -53,15 +55,25 @@ test('ages are whole seconds since the newest row of each, and the ath row does 
 test('one set of reads a minute whoever calls, ages still count up, and a new row shows after the minute', async () => {
   clock(); tables = good(); const dataAges = await fresh();
   const five = await Promise.all([1, 2, 3, 4, 5].map(() => dataAges()));
-  assert.equal(reads.length, 3, `five calls at once made ${reads.length} reads`);
+  /* RE-ANCHORED for #3158 (hunt H1): one set is now FOUR reads (the news age also reads the api_health row of news:store, then falls back to the newest story). The point is unchanged: one set a minute, not one per caller. */
+  assert.equal(reads.length, 4, `five calls at once made ${reads.length} reads`);
   assert.equal(five[4].news_s, 100);
   mock.timers.tick(30_000);
   assert.deepEqual(await dataAges(), { news_s: 130, econ_s: 230, market_s: 330 });
-  assert.equal(reads.length, 3, 'a call inside the minute read again');
+  assert.equal(reads.length, 4, 'a call inside the minute read again');
   tables = { ...good(), news: [{ created_at: new Date(T0 + 40_000).toISOString() }] };
   mock.timers.tick(31_000);
   assert.deepEqual(await dataAges(), { news_s: 21, econ_s: 261, market_s: 361 });
-  assert.equal(reads.length, 6);
+  assert.equal(reads.length, 8);
+});
+
+test('#3158 H1: the news age is the last successful run (api_health news:store), not the newest insert; another source does not count; with no row the newest story stands in', async () => {
+  clock(); tables = { ...good(), api_health: [{ source: 'news:store', last_ok_at: ago(30) }, { source: 'news:other', last_ok_at: ago(5) }] };
+  assert.deepEqual(await (await fresh())(), { news_s: 30, econ_s: 200, market_s: 300 }, 'a run 30 s ago with nothing new inserted must read as 30 s, not as 100 s');
+  clock(); tables = { ...good(), api_health: [{ source: 'news:other', last_ok_at: ago(5) }] };
+  assert.deepEqual(await (await fresh())(), { news_s: 100, econ_s: 200, market_s: 300 }, 'another source must not stand in for the news store');
+  clock(); tables = good();
+  assert.deepEqual(await (await fresh())(), { news_s: 100, econ_s: 200, market_s: 300 }, 'with no health row the newest story stands in');
 });
 
 for (const [name, broken] of [['a failed read', 'error'], ['an empty table', []], ['a row with no time', [{ created_at: null, updated_at: null }]]] as const) {

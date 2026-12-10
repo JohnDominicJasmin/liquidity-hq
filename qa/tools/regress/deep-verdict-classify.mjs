@@ -13,6 +13,13 @@
  * `BAD_ANSWER` IS A PRODUCT FAILURE AND MUST STAY EXIT 1. It is the honest refusal #1651 added: the model was called, billed and
  * refunded, and produced nothing the app would accept as a verdict. That is precisely the 2026-10-23 incident this monitor exists
  * for, so it is not infrastructure and must never be softened into one. */
+/* PRODUCT FAILURES THE ROUTE NAMES (exit 1, never softened): the model was called, the read was refused and the use handed back. BAD_ANSWER since #1651; CUT_SHORT (the answer stopped at the output limit) and
+   READ_MISMATCH (the read contradicted the chart's own numbers) joined with #3179 (AI read integrity). A code in this table is a regression the monitor must report. */
+export const PRODUCT_FAILURE_CODES = {
+  BAD_ANSWER: 'the model was called and returned nothing the app accepts as a verdict',
+  CUT_SHORT: 'the model was called and its answer stopped at the output limit: the read was refused and the use handed back',
+  READ_MISMATCH: 'the model was called and its read contradicted the chart numbers it was given: the read was refused and the use handed back',
+};
 export const CANNOT_RUN_CODES = {
   /* Found by the control cell in __tests__/deepVerdictMonitorClassification.test.mts on its FIRST run, not by reading: I enumerated
      the route's codes with a grep that paired `code:` against `status:` on the same line, and this one is 401 with the code on a line
@@ -80,8 +87,8 @@ export function classifyOutcome(o) {
   if (o.code && Object.prototype.hasOwnProperty.call(CANNOT_RUN_CODES, o.code)) {
     return { exit: 2, label: 'CANNOT RUN', reason: `${o.code}: ${CANNOT_RUN_CODES[o.code]}` };
   }
-  if (o.code === 'BAD_ANSWER') {
-    return { exit: 1, label: 'FAIL', reason: 'BAD_ANSWER: the model was called and returned nothing the app accepts as a verdict' };
+  if (o.code && Object.prototype.hasOwnProperty.call(PRODUCT_FAILURE_CODES, o.code)) {
+    return { exit: 1, label: 'FAIL', reason: `${o.code}: ${PRODUCT_FAILURE_CODES[o.code]}` };
   }
   /* Status-only fallbacks, for the paths that carry no code. 401 and 403 are this tool's own credentials and entitlement. */
   if (o.status === 401 || o.status === 403) {

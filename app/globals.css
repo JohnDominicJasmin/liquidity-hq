@@ -4198,15 +4198,17 @@ html[data-sess="1"] .usage-meter-host { min-height: 55px; }
 .auth-gate-btn:hover { filter: brightness(0.88); }
 
 /* ── SETTINGS MODAL ──────────────────────────────────────────────────────── */
+/* A DIALOG SITS ABOVE EVERYTHING FIXED: the phone tab bar (997), the nav drawer (999) and the chat button (9995). It was 900, so on a phone the tab bar covered the buttons of the
+   bottom sheet and they could not be tapped. */
 .smod-backdrop {
-  position: fixed; inset: 0; z-index: 900;
+  position: fixed; inset: 0; z-index: 10000;
   background: rgba(0, 0, 0, 0.55);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
   animation: smod-fade-in 0.15s ease;
 }
 .smod-panel {
-  position: fixed; z-index: 901;
+  position: fixed; z-index: 10001;
   top: 50%; left: 50%;
   transform: translate(-50%, -50%);
   width: min(560px, calc(100% - 24px));
@@ -4257,6 +4259,8 @@ html[data-sess="1"] .usage-meter-host { min-height: 55px; }
     transform: none;
     width: 100%;
     max-height: 90vh;
+    max-height: 90dvh; /* the part of the screen really visible, with the browser's own bars shown */
+    padding-bottom: env(safe-area-inset-bottom);
     border-radius: 18px 18px 0 0;
     animation: smod-slide-up 0.22s ease;
   }
@@ -4439,9 +4443,9 @@ body:has(.dlg-backdrop) .ob-checklist, body:has(.dlg-backdrop) .gchat-fab { visi
 }
 .st-toggle.on .st-toggle-thumb { left: 20px; background: #fff; }
 
-/* Password save */
+/* Password save. min-height 44px with the other Settings buttons below (QA page-1 re-shoot: the Download my data button was 36px). */
 .st-save-btn {
-  padding: 8px 16px; border-radius: 8px;
+  min-height: 44px; padding: 8px 16px; border-radius: 8px;
   background: var(--purple-bg); border: 0.5px solid var(--purple);
   color: var(--accent-2); font-size: var(--fs-caption); font-weight: 600; cursor: pointer;
 }
@@ -4454,7 +4458,7 @@ body:has(.dlg-backdrop) .ob-checklist, body:has(.dlg-backdrop) .gchat-fab { visi
 
 /* Sign out */
 .st-signout-btn {
-  margin-top: 10px; padding: 8px 16px; border-radius: 8px;
+  min-height: 44px; margin-top: 10px; padding: 8px 16px; border-radius: 8px;
   background: rgba(248,113,113,0.1); border: 0.5px solid rgba(248,113,113,0.3);
   color: var(--red); font-size: var(--fs-caption); font-weight: 600; cursor: pointer;
 }
@@ -4466,7 +4470,7 @@ body:has(.dlg-backdrop) .ob-checklist, body:has(.dlg-backdrop) .gchat-fab { visi
 
 /* Link button */
 .st-link-btn {
-  display: inline-block; margin-top: 10px; padding: 7px 14px;
+  display: inline-flex; align-items: center; min-height: 44px; margin-top: 10px; padding: 7px 14px;
   border-radius: 8px; background: var(--bg2); border: 0.5px solid var(--bdr);
   color: var(--txt2); font-size: var(--fs-caption); font-weight: 600; text-decoration: none;
 }

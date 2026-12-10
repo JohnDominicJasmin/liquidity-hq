@@ -14,15 +14,20 @@ import PageHint from '@/components/PageHint';
 import { SkeletonBar } from '@/components/Skeleton';
 import LanguageSelect from '@/components/LanguageSelect';
 import { useLabels } from '@/lib/labels';
+import { formatPlanDate } from '@/lib/planDate';
 import { playPing, unlockAudio, previewSound, SOUND_IDS, type SoundId } from '@/lib/arenaSound';
 import { normaliseSoundPrefs, type ArenaSoundPrefs } from '@/lib/arenaSoundPrefs';
 import type { LabelKey } from '@/lib/labelKeys';
-import { getSupabase, getAuthToken } from '@/lib/supabase';
+import { getAuthToken } from '@/lib/supabase';
 import { deadlineSignal } from '@/lib/deadlineSignal';
-import { friendlyAuthError } from '@/lib/authErrors';
-import { updatePassword } from '@/lib/authSession';
+import { Turnstile, type TurnstileInstance } from '@marsidev/react-turnstile';
+import CaptchaStuckHint from '@/components/CaptchaStuckHint';
 import { subscriptionPanelView, type SubPanelView } from '@/lib/subscriptionPanel';
 import { WHOP_MANAGE_URL } from '@/lib/checkout';
+import SubscriptionCancel from '@/components/SubscriptionCancel';
+import DeleteAccount from '@/components/DeleteAccount';
+import EmailPreferences from '@/components/EmailPreferences';
+import DownloadMyData from '@/components/DownloadMyData';
 import PasswordField from '@/components/PasswordField';
 import { passwordMeetsPolicy } from '@/lib/passwordPolicy';
 import { Lock } from '@/components/icons';
@@ -44,7 +49,7 @@ const RISK_PRESETS = ['0.25', '0.5', '1', '1.5', '2'];
    onConsentChange feeds back into state here, so the stored value stays the
    single source of truth and this toggle cannot drift from PostHogProvider. */
 function AnalyticsConsentToggle() {
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
   const [state, setState] = useState<ConsentState>('unknown');
 
   useEffect(() => {
@@ -186,9 +191,15 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 
+/** How long the failed-test state stays: the reason is a sentence, so it stays longer than the plain result. */
+function testWhyMs(res: Response | null): number { return res?.ok ? 3000 : 8000; }
+
+const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? '';
+
 export default function SettingsPage() {
-  const { t } = useLabels();
-  const { user, loading: authLoading, signOut, entitlementStatus: authEntitlement, entitlementsLoading } = useAuth();
+  const { t, locale } = useLabels();
+  const { user, loading: authLoading, signOut, signOutAllDevices, entitlementStatus: authEntitlement, entitlementsLoading } = useAuth();
+  const [confirmAll, setConfirmAll] = useState(false);
   /* the plan is not known yet (#1651): the default-timeframe chips are not drawn locked, and a Pro-only saved value is not shown selected, until it is */
   const planResolving = authLoading || (!!user && entitlementsLoading);
   /* the status as this page reads it: 'loading' while the plan resolves, so the saved-timeframe expression below (pinned by arenaSoundPrefs F2) shows no chip selected until the plan is known */
@@ -214,6 +225,8 @@ export default function SettingsPage() {
   const [pushEnabled,  setPushEnabled]  = useState(false);
   const [pushWorking,  setPushWorking]  = useState(false);
   const [testResult,   setTestResult]   = useState<'idle' | 'sent' | 'error'>('idle');
+  /* WHY the test notification did not go (bounty PM-B28): the reason the server gave, in words, so "Test failed" never stands alone. */
+  const [testWhy,      setTestWhy]      = useState<'rate' | 'nosub' | 'down' | 'other' | null>(null);
   // #1149: signOut()'s network call can be slow, not just fail - without
   // this the button gave no indication anything was happening, same shape
   // as pwLoading below.
@@ -221,7 +234,7 @@ export default function SettingsPage() {
 
   // ── Subscription / cancel-a-plan (#1396) ──
   // `provider` and `cancelAtPeriodEnd` are #1630 Step 1: which processor the row is on, and whether it is set to stop renewing.
-  type SubState = { role: string; lsStatus: string | null; currentPeriodEnd: string | null; hasSubscription: boolean; canCancel: boolean; provider?: string | null; cancelAtPeriodEnd?: boolean };
+  type SubState = { role: string; lsStatus: string | null; currentPeriodEnd: string | null; hasSubscription: boolean; canCancel: boolean; provider?: string | null; cancelAtPeriodEnd?: boolean; canResume?: boolean; testMode?: boolean; plan?: string | null };
   const [sub, setSub] = useState<SubState | null>(null);
 
   useEffect(() => {
@@ -257,6 +270,12 @@ export default function SettingsPage() {
   // generic "set/update" action rather than trying to branch copy on
   // account type. updateUser() works identically either way. ──
   const [pwNew, setPwNew]           = useState('');
+  const [pwCurrent, setPwCurrent]   = useState('');
+  const [pwNeedsSignIn, setPwNeedsSignIn] = useState(false);
+  const [pwCaptcha, setPwCaptcha]     = useState('');
+  const [pwCaptchaErr, setPwCaptchaErr] = useState(false);
+  const [pwCaptchaTry, setPwCaptchaTry] = useState(0);
+  const pwTurnstileRef = useRef<TurnstileInstance>(null);
   const [pwConfirm, setPwConfirm]   = useState('');
   const [pwLoading, setPwLoading]   = useState(false);
   const [pwError, setPwError]       = useState('');
@@ -322,20 +341,43 @@ export default function SettingsPage() {
   }, []);
 
   async function savePassword() {
-    if (!pwNew) return;
+    if (!pwNew || pwLoading) return;   // Enter on the confirm field is not the button: no second request while one runs
     if (pwNew !== pwConfirm) { setPwError(t('SETTINGS_PASSWORD_MISMATCH')); return; }
     if (!passwordMeetsPolicy(pwNew)) { setPwError(t('LOGIN_PASSWORD_POLICY_ERROR')); return; }
-    const sb = getSupabase();
-    if (!sb) return;
+    if (pwCurrent && TURNSTILE_SITE_KEY && !pwCaptcha) { setPwError(t('LOGIN_ERROR_COMPLETE_VERIFICATION')); return; }
     setPwLoading(true);
     setPwError('');
+    setPwNeedsSignIn(false);
     setPwSaved(false);
-    // Bounded (#1173): a stale session whose refresh never answers left this
-    // button spinning forever.
-    const { error } = await updatePassword(sb, pwNew);
+    /* THROUGH THE SERVER (account hunt S3): it checks the current password with Auth (or a sign-in within 10 minutes when none was set), changes the password and ends every other session. Bounded. */
+    try {
+      const token = await getAuthToken();
+      const r = await fetch('/api/account/password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify({ newPassword: pwNew, ...(pwCurrent ? { currentPassword: pwCurrent } : {}), ...(pwCaptcha ? { captchaToken: pwCaptcha } : {}) }),
+        signal: deadlineSignal(30_000),
+      });
+      if (pwCurrent && TURNSTILE_SITE_KEY) { pwTurnstileRef.current?.reset(); setPwCaptcha(''); }   // a check token is single-use
+      if (!r.ok) {
+        const code = ((await r.json().catch(() => null)) as { error?: string } | null)?.error;
+        if (code === 'recent_signin_required') setPwNeedsSignIn(true);
+        else if (code === 'wrong_current_password') setPwError(t('SETTINGS_PASSWORD_WRONG_CURRENT'));
+        else if (code === 'same_password') setPwError(t('AUTH_ERR_SAME_PASSWORD'));
+        else if (code === 'weak_password') setPwError(t('LOGIN_PASSWORD_POLICY_ERROR'));
+        else if (code === 'captcha_failed') setPwError(t('LOGIN_ERROR_COMPLETE_VERIFICATION'));
+        else if (code === 'rate_limited') setPwError(t('AUTH_ERR_RATE_LIMIT'));
+        else setPwError(t('AUTH_ERR_NETWORK'));
+        setPwLoading(false);
+        return;
+      }
+    } catch {
+      setPwError(t('AUTH_ERR_NETWORK'));
+      setPwLoading(false);
+      return;
+    }
     setPwLoading(false);
-    if (error) { setPwError(friendlyAuthError(error.message, t)); return; }
-    setPwNew(''); setPwConfirm('');
+    setPwNew(''); setPwConfirm(''); setPwCurrent('');
     setPwSaved(true);
     setTimeout(() => setPwSaved(false), 3000);
   }
@@ -406,21 +448,26 @@ export default function SettingsPage() {
 
   async function handleTestPush() {
     setTestResult('idle');
+    setTestWhy(null);
     const token = await getAuthToken();
-    const res = await fetch('/api/push/test', {
-      method: 'POST',
-      headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-    });
-    setTestResult(res.ok ? 'sent' : 'error');
-    setTimeout(() => setTestResult('idle'), 3000);
+    let res: Response | null = null;
+    try {
+      res = await fetch('/api/push/test', {
+        method: 'POST',
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      });
+    } catch { /* offline or blocked: reported below as "other" */ }
+    setTestResult(res?.ok ? 'sent' : 'error');
+    setTestWhy(res?.ok ? null : !res ? 'other' : res.status === 429 ? 'rate' : res.status === 404 ? 'nosub' : res.status === 503 ? 'down' : 'other');
+    setTimeout(() => { setTestResult('idle'); setTestWhy(null); }, testWhyMs(res));
   }
 
   // Show limited page (Appearance only) when not signed in
   if (!authLoading && !user) {
     const LOCKED = [
-      t('SETTINGS_SECTION_ACCOUNT'), t('SETTINGS_SECTION_WATCHLIST'), t('SETTINGS_SECTION_TRADING_PROFILE'),
-      t('SETTINGS_SECTION_ARENA_DEFAULTS'), t('SETTINGS_SECTION_NOTIFICATIONS'), t('SETTINGS_SECTION_DASHBOARD_SECTIONS'),
-      t('SETTINGS_SECTION_TELEGRAM'),
+      t('SETTINGS_SECTION_ACCOUNT'), t('SETTINGS_SECTION_WATCHLIST2'), t('SETTINGS_SECTION_TRADING_PROFILE2'),
+      t('SETTINGS_SECTION_ARENA_DEFAULTS2'), t('SETTINGS_SECTION_NOTIFICATIONS2'), t('SETTINGS_SECTION_DASHBOARD_SECTIONS2'),
+      t('SETTINGS_SECTION_TELEGRAM2'),
     ];
     return (
       <div className="st-page settings-term-wrap" data-testid="settings-page">
@@ -516,6 +563,28 @@ export default function SettingsPage() {
           <div className="st-field-label">{t('SETTINGS_PASSWORD_LABEL')}</div>
           <div className="st-desc">{t('SETTINGS_PASSWORD_DESC')}</div>
           <PasswordField
+            label={t('SETTINGS_PASSWORD_CURRENT_LABEL')}
+            value={pwCurrent}
+            onChange={setPwCurrent}
+            autoComplete="current-password"
+          />
+          <div className="st-desc" style={{ marginTop: 4, marginBottom: 8 }}>{t('SETTINGS_PASSWORD_CURRENT_HINT')}</div>
+          {TURNSTILE_SITE_KEY && !!pwCurrent && (
+            <>
+              <CaptchaStuckHint waiting={!pwCaptcha} widgetId="cf-turnstile-settings-password" errored={pwCaptchaErr} onRetry={() => { setPwCaptchaErr(false); setPwCaptcha(''); setPwCaptchaTry(n => n + 1); }} />
+              <Turnstile
+                key={pwCaptchaTry}
+                id="cf-turnstile-settings-password"
+                ref={pwTurnstileRef}
+                siteKey={TURNSTILE_SITE_KEY}
+                onSuccess={tok => { setPwCaptchaErr(false); setPwCaptcha(tok); }}
+                onExpire={() => setPwCaptcha('')}
+                onError={() => { setPwCaptcha(''); setPwCaptchaErr(true); }}
+                className="login-turnstile"
+              />
+            </>
+          )}
+          <PasswordField
             label={t('LOGIN_PASSWORD_NEW_PLACEHOLDER')}
             value={pwNew}
             onChange={setPwNew}
@@ -539,8 +608,19 @@ export default function SettingsPage() {
             {pwLoading ? <span className="login-spinner" /> : t('SETTINGS_PASSWORD_SAVE_BUTTON')}
           </button>
           {pwError && <div className="login-error" data-testid="login-error">{pwError}</div>}
+          {pwNeedsSignIn && (
+            <div className="login-error" data-testid="login-error" role="alert">
+              {t('ACCOUNT_SIGN_IN_AGAIN_TO_CONTINUE')}{' '}
+              {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+              <a href={`/login?reauth=1&next=${encodeURIComponent('/settings')}`} data-testid="password-sign-in-again" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, color: 'inherit', fontWeight: 700, textDecoration: 'underline' }}>{t('SIGN_IN_AGAIN_LINK')}</a>
+            </div>
+          )}
           {pwSaved && <div className="login-success-desc">{t('SETTINGS_PASSWORD_SAVED')}</div>}
         </div>
+
+        <EmailPreferences />
+
+        <DownloadMyData />
 
         <button
           className="st-signout-btn"
@@ -565,32 +645,69 @@ export default function SettingsPage() {
             window.location.assign('/login');
           }}
         >
-          {signingOut ? <span className="login-spinner" /> : t('SETTINGS_SIGN_OUT_BUTTON')}
+          {signingOut ? <span className="login-spinner" /> : t('SETTINGS_SIGN_OUT_BUTTON2')}
         </button>
+
+        <div style={{ marginTop: 12 }}>
+          {!confirmAll ? (
+            <button type="button" className="st-signout-btn" data-testid="sign-out-all" disabled={signingOut} style={{ minHeight: 44 }} onClick={() => setConfirmAll(true)}>
+              {t('SETTINGS_SIGN_OUT_ALL_BUTTON')}
+            </button>
+          ) : (
+            <div role="group" aria-label={t('SETTINGS_SIGN_OUT_ALL_BUTTON')} data-testid="sign-out-all-confirm">
+              <div className="st-desc" style={{ marginBottom: 8 }}>{t('SETTINGS_SIGN_OUT_ALL_CONFIRM')}</div>
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                <button type="button" className="st-save-btn" disabled={signingOut} onClick={() => setConfirmAll(false)}>{t('SETTINGS_SIGN_OUT_ALL_CANCEL')}</button>
+                <button
+                  type="button"
+                  className="st-signout-btn"
+                  disabled={signingOut}
+                  style={{ minHeight: 44 }}
+                  onClick={async () => {
+                    if (signingOut) return;
+                    setSigningOut(true);
+                    track.signOut();
+                    await signOutAllDevices();
+                    window.location.assign('/login');   // a hard load, as for Sign out (#304)
+                  }}
+                >
+                  {t('SETTINGS_SIGN_OUT_ALL_YES')}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
       </Section>
 
-      {/* ── Subscription (#1396). Shown only to users who have a plan to see; free/trial users get nothing here. There is no in-product
-             cancel: the only one called the switched-off Lemon Squeezy route, which no customer can need (#1630). ── */}
+      {/* ── Subscription (#1396). Shown only to users who have a plan to see; free/trial users get nothing here. A Whop subscriber
+             cancels here when this host can (components/SubscriptionCancel.tsx), and on Whop otherwise. ── */}
       {subView && subView.kind !== 'hidden' && (
         <Section title={t('SETTINGS_SECTION_SUBSCRIPTION')}>
           <div className="st-field">
             <div className="st-field-label">{t('SETTINGS_SUB_PLAN_PRO')}</div>
-            {subView.kind === 'cancelled' ? (
+            {sub?.provider === 'whop' && (subView.kind === 'cancellable' || (subView.kind === 'cancelled' && sub.canResume)) ? (
+              <SubscriptionCancel
+                cancelled={subView.kind === 'cancelled'}
+                untilDate={subView.untilDate}
+                testMode={sub.testMode === true}
+                plan={sub.plan ?? null}
+                onChanged={(off) => setSub((s) => (s ? { ...s, cancelAtPeriodEnd: off, canCancel: !off, canResume: off } : s))}
+              />
+            ) : subView.kind === 'cancelled' ? (
               <div className="st-field-value">
                 {subView.untilDate
-                  ? t('SETTINGS_SUB_CANCELLED_UNTIL', { date: new Date(subView.untilDate).toLocaleDateString() })
-                  : t('SETTINGS_SUB_CANCELLED_NO_DATE')}
+                  ? t('SETTINGS_SUB_CANCELLED_UNTIL2', { date: formatPlanDate(subView.untilDate, locale) })
+                  : t('SETTINGS_SUB_CANCELLED_NO_DATE2')}
               </div>
             ) : subView.kind === 'providerManaged' ? (
               /* A Whop subscriber: status, the real renewal date, and where to cancel. Before this they were shown "Managed by
-                 support" - the admin-grant branch - because they have no Lemon Squeezy id and never will. The cancel itself is on
-                 Whop's own Orders page, which keeps paid time to the period end exactly as the Terms say; an in-product button needs
-                 a Whop API key the product does not have (#1630 Step 2). */
+                 support" - the admin-grant branch. This is the view without in-app cancel (no key on this host, or no linked
+                 membership): the cancel is then on Whop's own Orders page, which keeps paid time to the period end. */
               <>
                 <div className="st-field-value">{t('SETTINGS_SUB_ACTIVE')}</div>
                 {subView.untilDate && (
                   <div className="st-desc" style={{ marginTop: 4 }}>
-                    {t('SETTINGS_SUB_RENEWS_ON', { date: new Date(subView.untilDate).toLocaleDateString() })}
+                    {t('SETTINGS_SUB_RENEWS_ON', { date: formatPlanDate(subView.untilDate, locale) })}
                   </div>
                 )}
                 <a className="st-signout-btn" href={WHOP_MANAGE_URL} target="_blank" rel="noopener noreferrer" style={{ marginTop: 8, display: 'inline-block' }}>
@@ -599,7 +716,7 @@ export default function SettingsPage() {
                 <div className="st-desc" style={{ marginTop: 6 }}>{t('SETTINGS_SUB_CANCEL_KEEPS_ACCESS')}</div>
               </>
             ) : subView.kind === 'managed' ? (
-              <div className="st-field-value">{t('SETTINGS_SUB_MANAGED')}</div>
+              <div className="st-field-value">{t('SETTINGS_SUB_MANAGED2')}</div>
             ) : (
               <div className="st-field-value">{t('SETTINGS_SUB_ACTIVE')}</div>
             )}
@@ -608,25 +725,25 @@ export default function SettingsPage() {
       )}
 
       {/* ── 2. Watchlist ── */}
-      <Section title={t('SETTINGS_SECTION_WATCHLIST')}>
+      <Section title={t('SETTINGS_SECTION_WATCHLIST2')}>
         <div className="st-desc">{t('SETTINGS_WATCHLIST_DESC')}</div>
         <CoinMultiSelect
-          label={t('SETTINGS_SECTION_WATCHLIST')}
+          label={t('SETTINGS_SECTION_WATCHLIST2')}
           value={settings.watchlist ?? []}
           onChange={next => update({ watchlist: next })}
         />
       </Section>
 
       {/* ── 3. Trading Profile ── */}
-      <Section title={t('SETTINGS_SECTION_TRADING_PROFILE')}>
+      <Section title={t('SETTINGS_SECTION_TRADING_PROFILE2')}>
         <div className="st-row">
           <div className="st-field st-field-half">
-            <label className="st-field-label">{t('SETTINGS_FIELD_ACCOUNT_SIZE')}</label>
+            <label className="st-field-label">{t('SETTINGS_FIELD_ACCOUNT_SIZE2')}</label>
             <div className="st-input-wrap">
               <span className="st-affix">$</span>
               <input
                 className="st-input"
-                aria-label={t('SETTINGS_FIELD_ACCOUNT_SIZE')}
+                aria-label={t('SETTINGS_FIELD_ACCOUNT_SIZE2')}
                 type="number"
                 min="0"
                 placeholder="1000"
@@ -636,11 +753,11 @@ export default function SettingsPage() {
             </div>
           </div>
           <div className="st-field st-field-half">
-            <label className="st-field-label">{t('SETTINGS_FIELD_RISK_PER_TRADE')}</label>
+            <label className="st-field-label">{t('SETTINGS_FIELD_RISK_PER_TRADE2')}</label>
             <div className="st-input-wrap">
               <input
                 className="st-input"
-                aria-label={t('SETTINGS_FIELD_RISK_PER_TRADE')}
+                aria-label={t('SETTINGS_FIELD_RISK_PER_TRADE2')}
                 type="number"
                 min="0.1"
                 max="10"
@@ -680,12 +797,12 @@ export default function SettingsPage() {
       </Section>
 
       {/* ── 3. AI Arena Defaults ── */}
-      <Section title={t('SETTINGS_SECTION_ARENA_DEFAULTS')}>
+      <Section title={t('SETTINGS_SECTION_ARENA_DEFAULTS2')}>
         <div className="st-field">
-          <label className="st-field-label">{t('SETTINGS_FIELD_DEFAULT_COIN')}</label>
+          <label className="st-field-label">{t('SETTINGS_FIELD_DEFAULT_COIN2')}</label>
           <select
             className="st-input"
-            aria-label={t('SETTINGS_FIELD_DEFAULT_COIN')}
+            aria-label={t('SETTINGS_FIELD_DEFAULT_COIN2')}
             value={settings.default_coin}
             onChange={e => update({ default_coin: e.target.value as typeof settings.default_coin })}
           >
@@ -695,7 +812,7 @@ export default function SettingsPage() {
           </select>
         </div>
         <div className="st-field">
-          <label className="st-field-label">{t('SETTINGS_FIELD_DEFAULT_TF')}</label>
+          <label className="st-field-label">{t('SETTINGS_FIELD_DEFAULT_TF2')}</label>
           <div className="st-chip-row">
             {/* A Free account holding a saved Pro-only timeframe (a lapsed Pro) sees the nearest Free one selected, the one the Arena opens on,
                 never a disabled chip selected (PM 2026-11-18). */}
@@ -730,14 +847,14 @@ export default function SettingsPage() {
       </Section>
 
       {/* ── 4. Notification Thresholds ── */}
-      <Section title={t('SETTINGS_SECTION_NOTIFICATIONS')}>
+      <Section title={t('SETTINGS_SECTION_NOTIFICATIONS2')}>
         <div className="st-desc">{t('SETTINGS_NOTIF_DESC')}</div>
 
         {/* Push enable/disable toggle */}
         <div className="st-field" style={{ marginBottom: 4 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
             <div>
-              <div className="st-field-label" style={{ marginBottom: 2 }}>{t('SETTINGS_FIELD_PUSH_NOTIFICATIONS')}</div>
+              <div className="st-field-label" style={{ marginBottom: 2 }}>{t('SETTINGS_FIELD_PUSH_NOTIFICATIONS2')}</div>
               <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>
                 {pushError
                   ? <span role="alert" style={{ color: 'var(--red)' }}>{t('SETTINGS_PUSH_ENABLE_FAILED')}</span>
@@ -756,7 +873,7 @@ export default function SettingsPage() {
               className={`st-toggle${pushEnabled ? ' on' : ''}`}
               role="switch"
               aria-checked={pushEnabled}
-              aria-label={t('SETTINGS_FIELD_PUSH_NOTIFICATIONS')}
+              aria-label={t('SETTINGS_FIELD_PUSH_NOTIFICATIONS2')}
               /* Pro only: a Free account cannot turn it on (it can still turn an old one off). */
               disabled={pushWorking || (!pushEnabled && entitlementStatus === 'not_entitled')}
               onClick={handlePushToggle}
@@ -779,19 +896,24 @@ export default function SettingsPage() {
               fontSize: 'var(--fs-caption)', fontWeight: 600, cursor: 'pointer', transition: 'background-color 0.2s, border-color 0.2s, color 0.2s, opacity 0.2s, transform 0.2s',
             }}
           >
-            {testResult === 'sent' ? t('SETTINGS_TEST_PUSH_SENT') : testResult === 'error' ? t('SETTINGS_TEST_PUSH_FAILED') : t('SETTINGS_TEST_PUSH_BUTTON')}
+            {testResult === 'sent' ? t('SETTINGS_TEST_PUSH_SENT') : testResult === 'error' ? t('SETTINGS_TEST_PUSH_FAILED2') : t('SETTINGS_TEST_PUSH_BUTTON')}
           </button>
+        )}
+        {pushEnabled && testResult === 'error' && testWhy && (
+          <div role="status" style={{ marginTop: -8, marginBottom: 16, fontSize: 'var(--fs-caption)', color: 'var(--txt2)' }}>
+            {t(testWhy === 'rate' ? 'SETTINGS_TEST_PUSH_WHY_RATE' : testWhy === 'nosub' ? 'SETTINGS_TEST_PUSH_WHY_NOSUB' : testWhy === 'down' ? 'SETTINGS_TEST_PUSH_WHY_DOWN' : 'SETTINGS_TEST_PUSH_WHY_OTHER')}
+          </div>
         )}
 
         <div style={{ height: 1, background: 'var(--bdr)', margin: '4px 0 16px' }} />
 
         <div className="st-row">
           <div className="st-field st-field-half">
-            <label className="st-field-label">{t('SETTINGS_FIELD_FUNDING_TRIGGER')}</label>
+            <label className="st-field-label">{t('SETTINGS_FIELD_FUNDING_TRIGGER2')}</label>
             <div className="st-input-wrap">
               <input
                 className="st-input"
-                aria-label={t('SETTINGS_FIELD_FUNDING_TRIGGER')}
+                aria-label={t('SETTINGS_FIELD_FUNDING_TRIGGER2')}
                 type="number"
                 min={THRESHOLD_RANGES.fr_threshold.min}
                 max={THRESHOLD_RANGES.fr_threshold.max}
@@ -807,11 +929,11 @@ export default function SettingsPage() {
 
         <div className="st-row">
           <div className="st-field st-field-half">
-            <label className="st-field-label">{t('SETTINGS_FIELD_FEAR_BELOW')}</label>
+            <label className="st-field-label">{t('SETTINGS_FIELD_FEAR_BELOW2')}</label>
             <div className="st-input-wrap">
               <input
                 className="st-input"
-                aria-label={t('SETTINGS_FIELD_FEAR_BELOW')}
+                aria-label={t('SETTINGS_FIELD_FEAR_BELOW2')}
                 type="number"
                 min={THRESHOLD_RANGES.fng_fear.min}
                 max={THRESHOLD_RANGES.fng_fear.max}
@@ -822,11 +944,11 @@ export default function SettingsPage() {
             </div>
           </div>
           <div className="st-field st-field-half">
-            <label className="st-field-label">{t('SETTINGS_FIELD_GREED_ABOVE')}</label>
+            <label className="st-field-label">{t('SETTINGS_FIELD_GREED_ABOVE2')}</label>
             <div className="st-input-wrap">
               <input
                 className="st-input"
-                aria-label={t('SETTINGS_FIELD_GREED_ABOVE')}
+                aria-label={t('SETTINGS_FIELD_GREED_ABOVE2')}
                 type="number"
                 min={THRESHOLD_RANGES.fng_greed.min}
                 max={THRESHOLD_RANGES.fng_greed.max}
@@ -909,7 +1031,7 @@ export default function SettingsPage() {
       </Section>
 
       {/* ── 7. Telegram Alerts ── */}
-      <Section title={t('SETTINGS_SECTION_TELEGRAM')}>
+      <Section title={t('SETTINGS_SECTION_TELEGRAM2')}>
         <div className="st-field">
           <div className="st-field-label">{t('SETTINGS_FIELD_STATUS')}</div>
           <div className="st-tg-status">
@@ -922,7 +1044,7 @@ export default function SettingsPage() {
               : tgStatus === 'configured'
               ? t('SETTINGS_TG_CONFIGURED')
               : tgStatus === 'paused'
-              ? t('SETTINGS_TG_PAUSED_PRO')
+              ? t('SETTINGS_TG_PAUSED_PRO2')
               : tgStatus === 'error'
               ? <>
                   {t('SETTINGS_TG_STATUS_ERROR')}
@@ -942,9 +1064,14 @@ export default function SettingsPage() {
             check failed that it needs setting up, which is the claim it couldn't make. */}
         {tgStatus !== 'error' && (
           <Link ref={tgLinkRef} href="/alerts" className="st-link-btn">
-            {tgStatus === 'configured' || tgStatus === 'paused' ? t('SETTINGS_TG_MANAGE_LINK') : t('SETTINGS_TG_SETUP_LINK')}
+            {tgStatus === 'configured' || tgStatus === 'paused' ? t('SETTINGS_TG_MANAGE_LINK2') : t('SETTINGS_TG_SETUP_LINK2')}
           </Link>
         )}
+      </Section>
+
+      {/* Its own last section, apart from Sign out (page 1 review): a destructive control does not sit under a routine one. */}
+      <Section title={t('ACCOUNT_DELETE_SECTION')}>
+        <DeleteAccount paying={sub?.role === 'pro' && sub?.provider === 'whop'} />
       </Section>
 
     </div>
