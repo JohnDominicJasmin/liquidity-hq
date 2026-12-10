@@ -1,5 +1,6 @@
 'use client';
 import { useMemo } from 'react';
+import { fundingBandOf } from '@/lib/fundingBands';
 import { useMarket, COINS, CoinId, CoinData, fmtPrice, COIN_DEC } from '@/lib/marketStore';
 import { SkeletonBar } from './Skeleton';
 import Tip from '@/components/Tip';
@@ -23,6 +24,8 @@ interface AccumRow {
    *  Not yet displayed - see the note at the return in scoreCoin. */
   inputsPresent: number;
   inputsTotal: number;
+  /** How many signals beyond the baseline fired: buying outpacing selling, taker buys of 55% or more, open interest building, shorts paying, whales 55% long or more, volume waking. A flat price, calm funding and a 52-55% whale share are the baseline. */
+  footprints: number;
 }
 
 function scoreCoin(id: CoinId, d: CoinData | undefined): AccumRow | null {
@@ -44,6 +47,7 @@ function scoreCoin(id: CoinId, d: CoinData | undefined): AccumRow | null {
   if (chg > 3.5) return null;
 
   let score = 0;
+  let footprints = 0;
   const reasons: string[] = [];
 
   // 1 - Quiet price (max 20): the stealth ingredient
@@ -52,31 +56,31 @@ function scoreCoin(id: CoinId, d: CoinData | undefined): AccumRow | null {
   else               { score += 8; }
 
   // 2 - Smart buying (max 30): someone absorbing sells / lifting offers
-  if (d.cvdDivergence === 'bullish') { score += 18; reasons.push('CVD absorption'); }
+  if (d.cvdDivergence === 'bullish') { score += 18; footprints++; reasons.push('CVD absorption'); }
   if (d.takerBuyRatio != null) {
-    if      (d.takerBuyRatio >= 0.60) { score += 12; reasons.push(`${Math.round(d.takerBuyRatio * 100)}% taker buys`); }
-    else if (d.takerBuyRatio >= 0.55) { score += 8;  reasons.push(`${Math.round(d.takerBuyRatio * 100)}% taker buys`); }
+    if      (d.takerBuyRatio >= 0.60) { score += 12; footprints++; reasons.push(`${Math.round(d.takerBuyRatio * 100)}% taker buys`); }
+    else if (d.takerBuyRatio >= 0.55) { score += 8;  footprints++; reasons.push(`${Math.round(d.takerBuyRatio * 100)}% taker buys`); }
   }
 
   // 3 - Positions building (max 20): open interest rising into flat price
-  if      (d.oiTrend === 'strong_up') { score += 20; reasons.push('OI building'); }
-  else if (d.oiTrend === 'weak_up')   { score += 10; reasons.push('OI drifting up'); }
+  if      (d.oiTrend === 'strong_up') { score += 20; footprints++; reasons.push('OI building'); }
+  else if (d.oiTrend === 'weak_up')   { score += 10; footprints++; reasons.push('OI drifting up'); }
 
   // 4 - Crowd asleep (max 15): funding neutral-to-negative = longs not crowded yet
   if (d.fundingRate != null) {
-    const fr = d.fundingRate * 100;
-    if (fr >= -0.03 && fr <= 0.01) { score += 15; reasons.push('Funding calm'); }
-    else if (fr < -0.03)           { score += 10; reasons.push('Shorts paying'); }
+    const fb = fundingBandOf(d.fundingRate);   // the one band set (lib/fundingBands.ts)
+    if (fb === 'neutral') { score += 15; reasons.push('Funding calm'); }
+    else if (fb === 'mildNeg' || fb === 'heavyNeg') { score += 10; footprints++; reasons.push('Shorts paying'); }
   }
 
   // 5 - Whales positioned (max 15): Binance top-trader dollar-weighted longs
   if (d.bnWhaleLongRatio != null) {
-    if      (d.bnWhaleLongRatio >= 0.55) { score += 15; reasons.push(`Whales ${Math.round(d.bnWhaleLongRatio * 100)}% long`); }
+    if      (d.bnWhaleLongRatio >= 0.55) { score += 15; footprints++; reasons.push(`Whales ${Math.round(d.bnWhaleLongRatio * 100)}% long`); }
     else if (d.bnWhaleLongRatio >= 0.52) { score += 8;  reasons.push(`Whales ${Math.round(d.bnWhaleLongRatio * 100)}% long`); }
   }
 
   // Bonus - volume waking up without a price move yet
-  if (d.volRatio != null && d.volRatio >= 1.3) { score += 5; reasons.push(`Vol ${d.volRatio.toFixed(1)}x`); }
+  if (d.volRatio != null && d.volRatio >= 1.3) { score += 5; footprints++; reasons.push(`Vol ${d.volRatio.toFixed(1)}x`); }
 
   /* How many of the score's independent inputs actually had data (#661).
      47 of the 100 points sit behind `!= null` guards - takerBuyRatio 12,
@@ -93,12 +97,13 @@ function scoreCoin(id: CoinId, d: CoinData | undefined): AccumRow | null {
      Rendered as of #661's ruling: show the score, disclose the completeness.
      Not withheld and not re-weighted - a partial score keeps its signal while
      admitting the gap. The chip appears only when present < total. */
-  const INPUTS = [d.change, d.cvdDivergence, d.takerBuyRatio, d.oiTrend, d.fundingRate, d.bnWhaleLongRatio, d.volRatio];
+  /* INPUTS ARE COUNTED BY THE DATA THAT ARRIVED, NOT BY THE SIGNAL (#1651 scanners hunt): cvdDivergence and oiTrend are null in their normal quiet state, so counting them said "partial" on almost every row. The CVD and open-interest readings themselves are the inputs. */
+  const INPUTS = [d.change, d.cvd, d.takerBuyRatio, d.oi, d.fundingRate, d.bnWhaleLongRatio, d.volRatio];
   const inputsPresent = INPUTS.filter(v => v != null).length;
 
   return {
     id, score: Math.min(100, score), price: d.price, change: d.change, reasons,
-    inputsPresent, inputsTotal: INPUTS.length,
+    inputsPresent, inputsTotal: INPUTS.length, footprints,
   };
 }
 
@@ -121,6 +126,8 @@ function reasonText(reason: string, t: (k: LabelKey, v?: Record<string, string |
 }
 
 const MIN_SCORE = 45;
+/** A COIN IS LISTED ONLY WITH AT LEAST TWO SIGNALS BEYOND THE BASELINE (#1651 scanners hunt, PM 2026-12-10). A flat price, calm funding and a whale share of 52-55% are what most coins show most of the time; they alone reached 45. */
+const MIN_FOOTPRINTS = 2;
 const MAX_ROWS  = 6;
 
 export default function AccumulationTracker() {
@@ -130,7 +137,7 @@ export default function AccumulationTracker() {
   const rows = useMemo<AccumRow[]>(() => {
     return COINS
       .map(id => scoreCoin(id, store.coins[id]))
-      .filter((r): r is AccumRow => r != null && r.score >= MIN_SCORE)
+      .filter((r): r is AccumRow => r != null && r.score >= MIN_SCORE && r.footprints >= MIN_FOOTPRINTS)
       .sort((a, b) => b.score - a.score)
       .slice(0, MAX_ROWS);
   }, [store.coins]);

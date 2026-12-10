@@ -48,7 +48,9 @@ const answer = (chart: string, reasoning: string) => [
   `CHART_ANALYSIS: ${chart}`, 'PATTERNS:', '- Higher highs / higher lows | BULLISH', '- NONE', 'WAIT_FOR: Watch $1.62 for a close above', `REASONING: ${reasoning}`,
 ].join('\n');
 const words = (s: string) => s.trim().split(/\s+/).filter(Boolean).length;
-const SHORT_CHART = 'Price holds above the 9 EMA on rising volume.';
+/* RE-ANCHORED for #3179 (AI read integrity): the control chart line must not contradict the stub's own EMA/VWAP numbers, or the route now DROPS it (the guard used to put a contradicted chart read back). It makes no checkable price claim. */
+const SHORT_CHART = 'Volume is rising across the latest bars.';
+const CONTRADICTED_CHART = 'Price holds above the 9 EMA on rising volume.';
 const SHORT_REASONING = 'Funding is low and shorts pay. RSI is recovering from oversold. Open interest is falling.';
 const LONG_CHART = Array.from({ length: 60 }, (_, i) => `word${i + 1}`).join(' ') + '.';
 const LONG_REASONING = Array.from({ length: 8 }, (_, s) => `Sentence ${s + 1} ` + Array.from({ length: 17 }, (_, i) => `w${s}x${i}`).join(' ') + '.').join(' ');
@@ -161,6 +163,16 @@ for (const type of ['quick', 'deep'] as const) {
     const r = big.body.result!;
     origLog(`[AI-CAPS-OVERSIZED ${type}] stub chart ${words(LONG_CHART)} words -> returned ${words(r.chartAnalysis)}; stub reasoning ${words(LONG_REASONING)} words / 8 sentences -> returned ${words(r.reasoning)} words (the route does not trim)`);
     assert.ok(words(r.chartAnalysis) > 0 && words(r.reasoning) > 0, 'the oversized answer was dropped');
+  });
+}
+
+/* #3179: a chart line that contradicts the stub's own EMA/VWAP numbers is dropped (chartAnalysis empty), the rest of the read still comes through, and the use is not handed back for it. */
+for (const type of ['quick', 'deep'] as const) {
+  test(`C3b. ${type}: a chart line that contradicts the chart numbers is dropped, not delivered; the reasoning around it still comes through`, async () => {
+    const r = await post({ type, answer: [answer(CONTRADICTED_CHART, SHORT_REASONING)] });
+    assert.equal(r.status, 200, JSON.stringify(r.body).slice(0, 200));
+    assert.equal(words(r.body.result!.chartAnalysis), 0, 'a contradicted chart line was put back');
+    assert.ok(words(r.body.result!.reasoning) >= words(SHORT_REASONING), 'the reasoning was lost with it');
   });
 }
 

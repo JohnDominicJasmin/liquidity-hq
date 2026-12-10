@@ -1,13 +1,11 @@
 /* The account's plan, as the app reports it (was: cancel a plan, #1396). The cancel button, its route and its Lemon Squeezy call were removed in #2921; what is left is live:
  *   G, W   GET /api/subscription, the REAL handler: the account fields, the Whop renewal state, isolation, and canCancel (now always false)
  *   S      lib/subscriptionPanel.ts, what the settings page shows
- *   L15, V1  the Lemon Squeezy key flag the version report still carries */
+ */
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
 import { readFileSync } from 'node:fs';
-import { isLsApiConfigured } from '../lib/lemonsqueezyApi.ts';
-import { configuredFlags } from '../lib/configured.ts';
 import { subscriptionPanelView, futureDateOrNull, type SubPanelInput } from '../lib/subscriptionPanel.ts';
 import { appRel } from './_appPath.mts';
 
@@ -166,13 +164,6 @@ const lsCalls = () => calls.filter((c) => c.url.startsWith(LS_BASE));
 const dbWrites = () => calls.filter((c) => c.url.includes('/rest/v1/') && c.method !== 'GET');
 const dbReads = () => calls.filter((c) => c.url.includes('/rest/v1/'));
 
-async function cancelRoute(token: string | null, opts: { body?: string; query?: string; extraHeaders?: Record<string, string> } = {}) {
-  const { POST } = await import(appRel('app/api/lemonsqueezy/cancel/route.ts'));
-  const headers: Record<string, string> = { ...(opts.extraHeaders ?? {}) };
-  if (token) headers.Authorization = `Bearer ${token}`;
-  const res = await POST(new Request(`http://x/api/lemonsqueezy/cancel${opts.query ?? ''}`, { method: 'POST', headers, body: opts.body }) as never);
-  return { status: res.status, body: (await res.json()) as Record<string, unknown> };
-}
 async function subRoute(token: string | null) {
   const { GET } = await import(appRel('app/api/subscription/route.ts'));
   const headers: Record<string, string> = {};
@@ -180,15 +171,6 @@ async function subRoute(token: string | null) {
   const res = await GET(new Request('http://x/api/subscription', { method: 'GET', headers }) as never);
   return { status: res.status, body: (await res.json()) as Record<string, unknown> };
 }
-
-test('L15. isLsApiConfigured reads the environment AT CALL TIME', () => {
-  reset({ key: undefined });
-  assert.equal(isLsApiConfigured(), false);
-  process.env.LEMONSQUEEZY_API_KEY = LS_KEY;
-  assert.equal(isLsApiConfigured(), true);
-  process.env.LEMONSQUEEZY_API_KEY = '';
-  assert.equal(isLsApiConfigured(), false, 'an empty key must count as unset');
-});
 
 /* ══ G — GET /api/subscription ═══════════════════════════════════════════════════════════════ */
 
@@ -537,36 +519,4 @@ test('S11. the provider path never shows a paid view to a FREE row, and an unkno
 test('S12. a cancelled Whop Pro whose period end has already passed is shown no date rather than a past one', () => {
   const v = subscriptionPanelView(panel({ role: 'pro', lsStatus: '', currentPeriodEnd: '2020-01-01T00:00:00.000Z', canCancel: false, hasSubscription: false, provider: 'whop', cancelAtPeriodEnd: true }), NOW);
   assert.deepEqual(v, { kind: 'cancelled', untilDate: null });
-});
-
-
-/* ══ PRIVACY — what a cancel may put in a log or hand back (found on the first real cancel, 2026-09-26) ═════
- *
- * The first real Cancel on `qa` logged Lemon Squeezy's WHOLE subscription object: the customer's name and
- * email, the card brand and last four digits, and the customer, order and store ids. `redact()` only strips
- * secrets (bearer tokens, JWTs, api_key), so none of that was caught. On production that would be a real
- * customer's identity in Render's logs on every cancel, and the failure path sends the same body to GlitchTip.
- *
- * The fixture below uses the REAL field names of that object (observed, 2026-09-26) with SYNTHETIC values, so a
- * value that leaks is recognisable and nothing here is anyone's data. What is asserted: nothing in
- * NEVER_LOGGED appears in what `cancelSubscription` returns, in the success log line, or in the failure log
- * line on ANY path (a 2xx with the wrong status carries the same object). What may appear is an allow-list:
- * http status, status, cancelled, ends_at, and the product and variant NAME. */
-
-test('L15b. a whitespace-only key counts as unset, and an explicit env bag is read instead of process.env', () => {
-  process.env.LEMONSQUEEZY_API_KEY = '   ';
-  assert.equal(isLsApiConfigured(), false);
-  process.env.LEMONSQUEEZY_API_KEY = LS_KEY;
-  assert.equal(isLsApiConfigured({}), false, 'the bag was ignored and the process environment was read');
-  assert.equal(isLsApiConfigured({ LEMONSQUEEZY_API_KEY: 'x' }), true);
-  assert.equal(isLsApiConfigured({ LEMONSQUEEZY_API_KEY: '  ' }), false);
-});
-
-test('V1. /api/version still reports whether the Lemon Squeezy key is set, as a yes or no, and never the key', () => {
-  const on = configuredFlags({ LEMONSQUEEZY_API_KEY: LS_KEY }) as Record<string, unknown>;
-  assert.equal(on.lsApi, true);
-  assert.equal((configuredFlags({}) as Record<string, unknown>).lsApi, false);
-  assert.equal((configuredFlags({ LEMONSQUEEZY_API_KEY: '   ' }) as Record<string, unknown>).lsApi, false);
-  assert.equal(JSON.stringify(on).includes('stand-in-payload'), false, 'the key is in the version block');
-  for (const [k, v] of Object.entries(on)) assert.equal(typeof v, 'boolean', `${k} is not a boolean`);
 });

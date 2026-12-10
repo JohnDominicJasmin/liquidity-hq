@@ -1,7 +1,7 @@
 /* The Fear & Greed index, read from alternative.me's response shape - or null.
  *
  * In lib/ rather than beside its caller so it can be unit-tested directly, the same split as
- * lib/labelOverrides.ts and lib/lemonsqueezy.ts: the interesting decision should not need a
+ * lib/labelOverrides.ts and lib/payerOwnsAccount.ts: the interesting decision should not need a
  * route, a fetch stand-in or credentials to exercise. (It also cannot be exported from a
  * route.ts: Next's generated route validator rejects exports that are not handlers.)
  *
@@ -35,6 +35,30 @@ export interface FngReading {
   /** alternative.me's wording ("Extreme Fear"), or null when it sent none - callers omit the
    *  text rather than rendering an empty "F&G: 42 ()". */
   label: string | null;
+}
+
+/** THE ONE FEAR & GREED VOCABULARY (PM 2026-12-10, F13): the word for a 0-100 reading, on the provider's own scale (Extreme Fear up to 25, Fear 26-46, Neutral 47-54,
+ *  Greed 55-75, Extreme Greed above). The recorded provider answers in qa/fixtures/alternative-fng.json confirm the 25/26 edge; the other edges are the provider's published scale.
+ *  The Market read uses this, so it names a reading the way the Fear & Greed widget (which shows the provider's own label) does. */
+export type FngWord = 'Extreme fear' | 'Fear' | 'Neutral' | 'Greed' | 'Extreme greed';
+export function fngWord(value: number): FngWord {
+  if (value <= 25) return 'Extreme fear';
+  if (value <= 46) return 'Fear';
+  if (value <= 54) return 'Neutral';
+  if (value <= 75) return 'Greed';
+  return 'Extreme greed';
+}
+
+/** The word for a reading, taking the provider's OWN classification when the feed sent one (alternative.me's value_classification: "Extreme Fear", "Fear", "Neutral", "Greed", "Extreme Greed"),
+ *  so our words and the provider's can never drift (PM 2026-12-10). Only when it is missing, empty or not one of the five does the scale above decide. */
+export function fngWordFrom(value: number, providerLabel?: string | null): FngWord {
+  const l = (providerLabel ?? '').trim().toLowerCase();
+  if (l === 'extreme fear') return 'Extreme fear';
+  if (l === 'fear') return 'Fear';
+  if (l === 'neutral') return 'Neutral';
+  if (l === 'greed') return 'Greed';
+  if (l === 'extreme greed') return 'Extreme greed';
+  return fngWord(value);
 }
 
 export function readFng(json: { data?: FNGData[] }): FngReading | null {
