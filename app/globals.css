@@ -7114,9 +7114,9 @@ body.nav-drawer-open .mobile-tab-bar { display: none !important; }
 [data-design="terminal"] .tnav-brand {
   text-decoration: none; display: inline-flex; align-items: center; gap: 9px;
 }
+/* THE NAME AS WRITTEN, IN NORMAL SPACING (UI avoid list, PM 2026-12-10): "LiquidityHQ" in the page's own face, not tracked capitals. The logo mark beside it is unchanged. */
 [data-design="terminal"] .tnav-wordmark {
-  font-family: var(--font-mono), monospace;
-  font-size: 12px; font-weight: 700; letter-spacing: .14em;
+  font-size: var(--fs-card-title); font-weight: 700;
   color: var(--txt);
 }
 [data-design="terminal"] .tnav-items { display: flex; align-items: center; gap: 2px; }
@@ -7382,7 +7382,6 @@ body.nav-drawer-open .mobile-tab-bar { display: none !important; }
   html[data-design="terminal"]:lang(ru) .tnav-item {
     padding-left: 5px; padding-right: 5px; font-size: 10px;
   }
-  html[data-design="terminal"]:lang(ru) .tnav-wordmark { letter-spacing: .06em; }
 }
 /* #1185 (width audit 1024-1160): THE BAR IN ENGLISH FROM 945 TO 1279 PX. The English trims above stop at 944 px (and the Russian ones at 1279 are sized for Russian labels), but from 1024 px the Free badge also
    shows its "Upgrade" word (about 133 px against 55 for "FREE", the .plan-badge-upgrade rule), so the signed-in bar adds up to roughly 1150 px of brand, six items, the session pill, theme and language buttons,
@@ -7692,8 +7691,8 @@ body.nav-drawer-open .mobile-tab-bar { display: none !important; }
      natural width, and the other three properties turn that shrink into an
      ellipsis instead of a visual overflow or wrap. */
   [data-design="terminal"] .tnav-mbrand {
-    font-family: var(--font-mono), monospace;
-    font-size: 11px; font-weight: 700; letter-spacing: .14em; color: var(--txt);
+    /* the page name in normal spacing and the page's own face (UI avoid list, PM 2026-12-10: tracked letters read as "J o u r n a l") */
+    font-size: var(--fs-label); font-weight: 700; color: var(--txt);
     min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   /* UNUSED as text (#1094). TerminalNav.tsx mounts this as an empty span -
