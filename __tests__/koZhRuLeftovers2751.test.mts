@@ -38,9 +38,17 @@ test('R2. the source line: label for the exact API string, anything else as sent
   const other = [...ROUTE.matchAll(/source:\s*'([^']+)'/g)].map((m) => m[1]).filter((s) => s !== OFFICIAL); console.log(`[R2] other source strings the route sends: ${JSON.stringify(other)}`);
 });
 
-test('R3. the coin-health badge tooltip is the label by key', () => {
-  const lines = ARENA.split('\n').filter((l) => /healthGradeA11y\(h\.grade, h\.labelKey, t\)/.test(l)); assert.equal(lines.length, 1, 'the badge span is not found exactly once');
-  assert.match(lines[0], /title=\{t\(h\.labelKey\)\}/, 'the tooltip is not t(h.labelKey)'); assert.ok(!/title=\{h\.label\}/.test(ARENA), 'the English label field is a tooltip again');
+/* RE-ANCHORED for #3185 (B54): the badge tooltip now says the grade AND the words (the same COIN_HEALTH_GRADE_ARIA sentence as the accessible name), built from the label by key; the two count chips got a tooltip and an accessible name. */
+test('R3. the coin-health badge tooltip says the grade and the label by key, never the English field', () => {
+  const lines = ARENA.split(/\r?\n/).filter((l) => l.includes('healthGradeA11y(h.grade, h.labelKey, t)')); assert.equal(lines.length, 1, 'the badge span is not found exactly once');
+  assert.ok(lines[0].includes("title={t('COIN_HEALTH_GRADE_ARIA', { grade: h.grade, label: t(h.labelKey) })}"), 'the tooltip is not the grade sentence built from t(h.labelKey)'); assert.ok(!ARENA.includes('title={h.label}'), 'the English label field is a tooltip again');
+});
+test('R3b. #3185 the up and down count chips on the coin bar say what they count, in the tooltip and the accessible name', () => {
+  for (const [key, count] of [['ARENA_COUNT_SHORT_HEAVY_TIP', 'sqzCount'], ['ARENA_COUNT_LONG_HEAVY_TIP', 'flushCount']] as const) {
+    const call = `t('${key}', { n: ${count} })`;
+    assert.ok(ARENA.includes(`<span title={${call}} role="img" aria-label={${call}}`), `${key}: the chip lost its tooltip or accessible name`);
+    assert.ok(EN[key] && EN[key].includes('{n}'), `${key}: no English default with the count`);
+  }
 });
 
 test('R4. the chart feed dot: tooltip equals its aria-label, from three translated labels', () => {

@@ -1,5 +1,6 @@
 'use client';
-import { useEffect, useState, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { useCoversControl } from '@/lib/useCoversControl';
 import { useRouter } from 'next/navigation';
 import { useOnboarding } from './OnboardingProvider';
 import { useAuth } from './AuthProvider';
@@ -33,6 +34,9 @@ export default function SetupChecklist() {
     try { if (localStorage.getItem(DISMISS_KEY) === '1') setDismissed(true); } catch {}
   }, []);
   const router = useRouter();
+  /* THE PILL STEPS ASIDE FROM A CONTROL IT WOULD HIDE, at every width (page review at 1280: it sat over "Disclaimer" and "Terms of Use" in the footer). The open card is the trader's own and stays. */
+  const pillRef = useRef<HTMLDivElement>(null);
+  const covering = useCoversControl(pillRef, collapsed);
 
   // Hidden until: logged in, data loaded, tour seen, not all done yet, and not dismissed
   if (!user || !loaded || !state.tourSeen || allDone || dismissed) return null;
@@ -57,7 +61,7 @@ export default function SetupChecklist() {
          reader path is the expand <button>. The button is reset to look like
          the plain row it replaced, and holds spans rather than divs because a
          button may only contain phrasing content. */
-      <div className="ob-checklist ob-checklist-mini" onClick={expand}>
+      <div ref={pillRef} className={`ob-checklist ob-checklist-mini${covering ? ' ob-checklist-covering' : ''}`} onClick={expand}>
         <button
           type="button"
           onClick={expand}
