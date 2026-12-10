@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react';
 import { eventName } from '@/lib/eventName';
 import { useNow } from '@/lib/useNow';
 import LoadingState from '@/components/LoadingState';
+import LoadFailedNotice from '@/components/LoadFailedNotice';
 import { useLabels } from '@/lib/labels';
 import type { LabelKey } from '@/lib/labelKeys';
 import { econImpactKey, econImpactWordKey, type EconImpact } from '@/lib/classify';
@@ -139,6 +140,8 @@ export default function EconCalendarPage() {
   const [failed, setFailed]   = useState(false);
   /* Set while the rows on screen are the saved ones (not a read from this visit): when they were read. */
   const [savedTs, setSavedTs] = useState<number | null>(null);
+  /* Try again now: the same read as the automatic ones, started by the visitor. */
+  const [retryNow, setRetryNow] = useState(0);
   const now = useNow();
 
   useEffect(() => {
@@ -176,7 +179,7 @@ export default function EconCalendarPage() {
     load();
 
     return () => { cancelled = true; if (timer) clearTimeout(timer); };
-  }, []);
+  }, [retryNow]);
 
   const sorted = [...events].sort((a, b) => new Date(a.isoDate).getTime() - new Date(b.isoDate).getTime());
   /* THE BANNER NAMES THE NEXT HIGH-IMPACT EVENT (#1185: it said "Next high-impact event: Retail Sales" for a medium one). When no high-impact event is ahead it shows the next event of any impact under its own
@@ -251,7 +254,7 @@ export default function EconCalendarPage() {
 
       {loading && <LoadingState message={t('ECON_CALENDAR_LOADING')} />}
       {failed && sorted.length === 0 && (
-        <div style={{ color: 'var(--red)', fontSize: 'var(--fs-label)', padding: '20px 0', textAlign: 'center' }}>{t('ECON_CALENDAR_LOAD_ERROR')}</div>
+        <LoadFailedNotice message={t('ECON_CALENDAR_LOAD_ERROR')} onRetry={() => { setFailed(false); setLoading(true); setRetryNow(n => n + 1); }} />
       )}
       {!loading && !failed && sorted.length === 0 && (
         <div style={{ color: 'var(--txt3)', fontSize: 'var(--fs-label)', padding: '40px 0', textAlign: 'center' }}>{t('ECON_CALENDAR_NO_EVENTS')}</div>
