@@ -9826,4 +9826,6 @@ html .csb2-grade-legend > span { white-space: nowrap; }
 .tjx-sk i { display: block; height: 12px; background: var(--bdr); }
 .tjx-sk i.w40 { width: 40%; } .tjx-sk i.w70 { width: 70%; } .tjx-sk i.w100 { width: 100%; height: 28px; }
 @media (prefers-reduced-motion: no-preference) { .tjx-sk i { animation: tjx-pulse 1.4s ease-in-out infinite; } }
+/* FROM 768 the Journal and Alerts pages end with the same room the phone has, so the last content scrolls clear of the floating Ask AI and Setup pair (PM sign-off on the 768/1280 shots, 2026-12-11). */
+@media (min-width: 768px) { .app-content:has(.journal-term-wrap, .alerts-term-wrap) { padding-bottom: 120px; } }
 @keyframes tjx-pulse { 50% { opacity: .55; } }
