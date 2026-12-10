@@ -1,3 +1,4 @@
+import { logId } from '@/lib/logId';
 import crypto from 'crypto';
 import type { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
@@ -241,14 +242,14 @@ export async function membershipsForAccount(sb: Admin, accountId: string): Promi
  *  now and the stored end). A subscription Whop says is over is fine; one that cannot be stopped is REPORTED, because the customer would be billed twice. */
 export async function stopSupersededMemberships(sb: Admin, accountId: string, env: Record<string, string | undefined> = process.env): Promise<void> {
   const all = await membershipsForAccount(sb, accountId);
-  if (!all) { apiError('whop/grant', new Error(`YEARLY GRANTED BUT THE MEMBERSHIP LIST COULD NOT BE READ for account ${accountId}: the old plan may still renew`)); return; }
+  if (!all) { apiError('whop/grant', new Error(`YEARLY GRANTED BUT THE MEMBERSHIP LIST COULD NOT BE READ for account ${logId(accountId)}: the old plan may still renew`)); return; }
   // The newest link is the yearly payment's own membership; only the older, still-renewing monthly or two-weekly ones are stopped.
   const old = all.slice(1).filter((m) => !m.cancelAtPeriodEnd && (m.plan === 'monthly' || m.plan === 'fortnightly'));
   for (const m of old) {
     const r = await setWhopCancelAtPeriodEnd(m.membershipId, true, env);
     if (r.ok) { await recordCancelState(sb, m.membershipId, true); continue; }
     if (r.ended) continue;
-    apiError('whop/grant', new Error(`YEARLY GRANTED BUT THE OLD PLAN WAS NOT STOPPED for account ${accountId}, membership ${m.membershipId} (status ${r.status ?? 'none'}): it may bill again, cancel it by hand`));
+    apiError('whop/grant', new Error(`YEARLY GRANTED BUT THE OLD PLAN WAS NOT STOPPED for account ${logId(accountId)}, membership ${m.membershipId} (status ${r.status ?? 'none'}): it may bill again, cancel it by hand`));
   }
 }
 

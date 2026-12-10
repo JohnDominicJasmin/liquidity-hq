@@ -1,10 +1,13 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLabels } from '@/lib/labels';
 import DialogShell from '@/components/DialogShell';
 import { getAuthToken } from '@/lib/supabase';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { useAuth } from '@/components/AuthProvider';
+import { isRecentSignIn } from '@/lib/authSession';
+
+const REOPEN_KEY = 'lhq_after_reauth';
 
 /* Settings > delete the account (OWNER-RULES 30): a button, a dialog that says what goes, and the safe choice first so it has focus.
  * `paying` adds the sentence about the subscription. After success the session is ended and the page is reloaded onto the sign-in screen. */
@@ -14,7 +17,13 @@ export default function DeleteAccount({ paying }: { paying: boolean }) {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
-  const [error, setError] = useState<'delete' | 'cancel' | null>(null);
+  const [error, setError] = useState<'delete' | 'cancel' | 'signin' | null>(null);
+  /* Back to the same step after signing in again (account hunt S4): the dialog opens again once the person is back on Settings with a fresh sign-in. */
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem(REOPEN_KEY) === 'delete' && isRecentSignIn(user?.last_sign_in_at)) { sessionStorage.removeItem(REOPEN_KEY); setAsking(true); }
+    } catch { /* storage blocked */ }
+  }, [user?.last_sign_in_at]);
   const close = () => { if (!busy && !done) setAsking(false); };
 
   const remove = async () => {
@@ -30,7 +39,8 @@ export default function DeleteAccount({ paying }: { paying: boolean }) {
       });
       if (!r.ok) {
         const code = ((await r.json().catch(() => null)) as { error?: string } | null)?.error;
-        setError(code === 'cancel_failed' || code === 'cancel_first' ? 'cancel' : 'delete');
+        if (code === 'recent_signin_required') { try { sessionStorage.setItem(REOPEN_KEY, 'delete'); } catch { /* storage blocked */ } }
+        setError(code === 'recent_signin_required' ? 'signin' : code === 'cancel_failed' || code === 'cancel_first' ? 'cancel' : 'delete');
         setBusy(false);
         return;
       }
@@ -64,7 +74,9 @@ export default function DeleteAccount({ paying }: { paying: boolean }) {
           <>
             {t('ACCOUNT_DELETE_BODY')}
             {paying && <> {t('ACCOUNT_DELETE_BODY_PRO')}</>}
-            {error && <div role="alert" style={{ marginTop: 12, color: 'var(--red)' }}>{t(error === 'cancel' ? 'ACCOUNT_DELETE_CANCEL_ERROR' : 'ACCOUNT_DELETE_ERROR')}</div>}
+            {error && <div role="alert" style={{ marginTop: 12, color: 'var(--red)' }}>{error === 'signin'
+              ? <>{t('ACCOUNT_SIGN_IN_AGAIN_TO_CONTINUE')}{' '}{/* eslint-disable-next-line @next/next/no-html-link-for-pages */}<a href={`/login?reauth=1&next=${encodeURIComponent('/settings')}`} data-testid="delete-sign-in-again" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, color: 'inherit', fontWeight: 700, textDecoration: 'underline' }}>{t('SIGN_IN_AGAIN_LINK')}</a></>
+              : t(error === 'cancel' ? 'ACCOUNT_DELETE_CANCEL_ERROR' : 'ACCOUNT_DELETE_ERROR')}</div>}
           </>
         )}
       </DialogShell>

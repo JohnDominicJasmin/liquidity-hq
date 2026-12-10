@@ -3,8 +3,8 @@ import { useLabels } from '@/lib/labels';
 import EmailLinked from '@/components/EmailLinked';
 
 const SECTIONS = [
-  { titleKey: 'REFUND_SECTION_NO_REFUNDS_TITLE', bodyKey: 'REFUND_SECTION_NO_REFUNDS_BODY' },
-  { titleKey: 'REFUND_SECTION_CANCELLATION_TITLE', bodyKey: 'REFUND_SECTION_CANCELLATION_BODY' },
+  { titleKey: 'REFUND_SECTION_NO_REFUNDS_TITLE2', bodyKey: 'REFUND_SECTION_NO_REFUNDS_BODY2' },
+  { titleKey: 'REFUND_SECTION_CANCELLATION_TITLE2', bodyKey: 'REFUND_SECTION_CANCELLATION_BODY' },
   /* #1810 item 8. The Terms already carry a catch-all - "where the law in your
      country gives you that right, it applies" - which is honest and is the
      right instrument for every country we checked EXCEPT the EU, where the law
@@ -32,10 +32,10 @@ const SECTIONS = [
      So DO NOT restore it believing it was lost in an edit. It was removed on
      purpose, by the only person who could. */
   { titleKey: 'REFUND_SECTION_EU_WITHDRAWAL_TITLE', bodyKey: 'REFUND_SECTION_EU_WITHDRAWAL_BODY' },
-  { titleKey: 'REFUND_SECTION_FREE_TRIAL_TITLE', bodyKey: 'REFUND_SECTION_FREE_TRIAL_BODY' },
-  { titleKey: 'REFUND_SECTION_BILLING_ERRORS_TITLE', bodyKey: 'REFUND_SECTION_BILLING_ERRORS_BODY' },
+  { titleKey: 'REFUND_SECTION_FREE_TRIAL_TITLE2', bodyKey: 'REFUND_SECTION_FREE_TRIAL_BODY' },
+  { titleKey: 'REFUND_SECTION_BILLING_ERRORS_TITLE2', bodyKey: 'REFUND_SECTION_BILLING_ERRORS_BODY2' },
   { titleKey: 'REFUND_SECTION_CHARGEBACKS_TITLE', bodyKey: 'REFUND_SECTION_CHARGEBACKS_BODY' },
-  { titleKey: 'REFUND_SECTION_CONTACT_TITLE', bodyKey: 'REFUND_SECTION_CONTACT_BODY' },
+  { titleKey: 'REFUND_SECTION_CONTACT_TITLE2', bodyKey: 'REFUND_SECTION_CONTACT_BODY' },
 ] as const;
 
 export default function RefundPolicy() {
@@ -45,17 +45,11 @@ export default function RefundPolicy() {
     <div className="refund-term-wrap" style={{ maxWidth: 1100, margin: '0 auto', padding: '48px 24px 80px' }}>
 
       <div style={{ marginBottom: 48 }}>
-        <div style={{
-          fontSize: 'var(--fs-micro)', fontWeight: 700,
-          color: 'var(--txt3)', marginBottom: 14,
-        }}>
-          {t('REFUND_EYEBROW')}
-        </div>
         <h1 style={{ fontSize: '2.625rem', fontWeight: 800, color: 'var(--txt)', margin: 0, lineHeight: 1.1 }}>
-          {t('REFUND_PAGE_TITLE')}
+          {t('REFUND_PAGE_TITLE2')}
         </h1>
         <p style={{ fontSize: 'var(--fs-label)', color: 'var(--txt3)', marginTop: 16, lineHeight: 1.7 }}>
-          {t('REFUND_LAST_UPDATED')}
+          {t('REFUND_LAST_UPDATED2')}
         </p>
       </div>
 
