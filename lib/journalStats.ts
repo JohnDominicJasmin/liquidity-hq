@@ -11,6 +11,8 @@ export interface StatTrade {
   pnl_usd?: number | null;
   pnl_r?: number | null;
   created_at?: string | null;
+  /** When the trade was closed here (recorded from 2026-12 on); null on older trades, whose close time is not known. */
+  closed_at?: string | null;
 }
 
 /* R-multiple from price levels alone - independent of position_size_usd / risk_usd, which cancel out in the true ratio: (exit-entry)*dir / |entry-stop|.
@@ -31,6 +33,12 @@ export function decidedWinRate(wins: number, losses: number): number | null {
   return decided > 0 ? (wins / decided) * 100 : null;
 }
 
+/** A database refusal that means "that column does not exist" (the additive `closed_at` column not applied on this database yet): the write is tried again without it, so closing a trade never depends on the order of a deploy and a migration. */
+export function isMissingColumnError(e: { code?: string | null; message?: string | null } | null | undefined): boolean {
+  if (!e) return false;
+  return e.code === '42703' || e.code === 'PGRST204' || /closed_at/i.test(e.message ?? '');
+}
+
 export interface CoinStat { total: number; wins: number; losses: number; pnl: number }
 export interface SetupStat { total: number; wins: number; losses: number }
 
@@ -45,7 +53,8 @@ export function computeJournalStats(trades: StatTrade[]) {
   const noSize = closed.length - sized.length;
   const totalPnL = sized.reduce((s, tr) => s + (tr.pnl_usd as number), 0);
   const rValues  = closed.map(tradeR).filter((r): r is number => r != null);
-  const avgR     = rValues.length ? rValues.reduce((s, r) => s + r, 0) / rValues.length : 0;
+  // An average of nothing is not 0R: null says "not available" and the tile shows a dash.
+  const avgR: number | null = rValues.length ? rValues.reduce((s, r) => s + r, 0) / rValues.length : null;
 
   const byCoin: Record<string, CoinStat> = {};
   closed.forEach(tr => {
@@ -65,10 +74,10 @@ export function computeJournalStats(trades: StatTrade[]) {
     if (tr.result === 'LOSS') bySetup[s].losses++;
   });
 
-  // Streaks - closed trades sorted by when they were OPENED (F9, PM 2026-12-10: a trade has no closed-at time, so the order is the order they were opened; the page says so)
-  const chronological = [...closed].sort((a, b) =>
-    (a.created_at ?? '') < (b.created_at ?? '') ? -1 : 1
-  );
+  // Streaks - closed trades in the order they were CLOSED when the close time is known (recorded from 2026-12 on), and by when they were OPENED for the older ones (F9, PM 2026-12-10); the page says so.
+  const noCloseTime = closed.filter(tr => !tr.closed_at).length;
+  const when = (tr: StatTrade) => tr.closed_at ?? tr.created_at ?? '';
+  const chronological = [...closed].sort((a, b) => (when(a) < when(b) ? -1 : when(a) > when(b) ? 1 : 0));
   let curStreak = 0, curDir: 'W' | 'L' | null = null;
   let bestWin = 0, bestLoss = 0;
   const cumPnL: { idx: number; value: number }[] = [];
@@ -93,5 +102,5 @@ export function computeJournalStats(trades: StatTrade[]) {
   }
   const streak = { current: curStreak, dir: curDir, bestWin, bestLoss };
 
-  return { winRate, totalPnL, noSize, avgR, total: trades.length, closed: closed.length, wins, losses, be, byCoin, bySetup, streak, cumPnL };
+  return { winRate, totalPnL, noSize, noCloseTime, avgR, total: trades.length, closed: closed.length, wins, losses, be, byCoin, bySetup, streak, cumPnL };
 }
