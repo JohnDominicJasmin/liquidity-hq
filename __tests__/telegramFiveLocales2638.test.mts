@@ -27,8 +27,9 @@ const prod = file && p >= 0 && d > p ? parse(sql.slice(p, d)) : { rows: new Map(
 const OLD_KEYS = new Set(prod.rows.keys());   /* the keys of #2638's own migration: its "no text longer than its English" rule is judged on those; the 20 newer keys are reported by T3b */
 /* RE-ANCHORED for #3162 (PM 2026-12-10): the app's TG_* labels grew by 20 keys (the alert lines, bot replies and the connected test message the table did not carry). Their five-language rows are in a SECOND held migration
    (20261212p, which also carries en, ko, zh, ru, ar: only its five locales are judged here, the rest by labelMigrationsHeld). The completeness rule is over both files together. */
-const file2 = readdirSync(dir).find((f) => /^20261212p_labels_telegram_gaps\.sql$/.test(f));
-if (file2) {
+/* RE-ANCHORED for #3239 (and #3234): held migrations carry the five bot locales for new TG_* keys. The completeness rule is over ALL of them together (a file that is not in this tree is simply not found). */
+const files2 = readdirSync(dir).filter((f) => /^(20261212p_labels_telegram_gaps|20261214y_labels_push_in_language|20261214za_labels_telegram_connected_no_plan|20261214zb_labels_telegram_bot_lifecycle)\.sql$/.test(f)).sort();
+for (const file2 of files2) {
   const sql2 = readFileSync(new URL(file2, dir), 'utf8').replace(/\r\n/g, '\n');
   const p2 = sql2.indexOf('===================== PROD'), d2 = sql2.indexOf('===================== DEV');
   for (const [target, part] of [[prod, p2 >= 0 && d2 > p2 ? parse(sql2.slice(p2, d2), FIVE) : null], [dev, d2 > p2 ? parse(sql2.slice(d2), FIVE) : null]] as const) {

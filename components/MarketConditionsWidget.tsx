@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useMarket, BINANCE_SYMS } from '@/lib/marketStore';
 import Sparkline from './Sparkline';
+import { deadlineSignal } from '@/lib/deadlineSignal';
 import { SkeletonBar } from '@/components/Skeleton';
 import { useLabels } from '@/lib/labels';
 import { fngWord } from '@/lib/shortWords';
@@ -88,7 +89,7 @@ function useFngHistory(): number[] {
     // forwarding never matches, so this always fell back to alternative.me's
     // own default (limit=0, meaning "no limit" - not the same as never
     // resolving, but the 30-day window this widget wants was never applied).
-    fetch('/api/proxy?type=fng&limit=30&format=json')
+    fetch('/api/proxy?type=fng&limit=30&format=json', { signal: deadlineSignal(15_000) })
       .then(r => r.json())
       .then((d: { data?: { value: string }[] }) => {
         if (cancelled || !d.data) return;
@@ -111,7 +112,7 @@ function useBtcLongShort(): LongShort {
   const [ratio, setRatio] = useState<LongShort>(null);
   useEffect(() => {
     let cancelled = false;
-    fetch(`/api/proxy?type=lsr-global&symbol=${BINANCE_SYMS.btc}&period=1h&limit=1`)
+    fetch(`/api/proxy?type=lsr-global&symbol=${BINANCE_SYMS.btc}&period=1h&limit=1`, { signal: deadlineSignal(15_000) })
       .then(r => r.json())
       .then((data: Array<{ longAccount: string; shortAccount: string }>) => {
         if (cancelled) return;

@@ -19,7 +19,7 @@ const RINGS = [
 ] as const;
 
 export default function UsageRings({ usage }: { usage: GrokUsageInfo }) {
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
   const rings = RINGS.filter(r => (usage[r.limit] ?? 0) > 0);
   return (
     <div>
@@ -65,7 +65,7 @@ export default function UsageRings({ usage }: { usage: GrokUsageInfo }) {
           );
         })}
       </div>
-      <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 10 }}>{t('USAGE_RINGS_RESETS_AT', { time: nextResetLocalTime() })}</div>
+      <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 10 }}>{t('USAGE_RINGS_RESETS_AT', { time: nextResetLocalTime(locale) })}</div>
     </div>
   );
 }

@@ -248,7 +248,7 @@ const BIAS_SECTIONS: { key: string; labelKey: LabelKey; color?: string }[] = [
   { key: 'OVERTRADING',        labelKey: 'TRADE_JOURNAL_BIAS_SECTION_OVERTRADING',         color: 'var(--orange)' },
   { key: 'MOMENTUM_CHASING',   labelKey: 'TRADE_JOURNAL_BIAS_SECTION_MOMENTUM_CHASING',    color: 'var(--amber)' },
   { key: 'ANCHORING_BIAS',     labelKey: 'TRADE_JOURNAL_BIAS_SECTION_ANCHORING',           color: 'var(--accent-2)' },
-  { key: 'PNL_IMPACT',         labelKey: 'TRADE_JOURNAL_BIAS_SECTION_PNL_IMPACT',          color: 'var(--accent)' },
+  { key: 'PNL_IMPACT',         labelKey: 'TRADE_JOURNAL_BIAS_SECTION_PNL_IMPACT2',         color: 'var(--accent)' },
   { key: 'PRIORITY_FIX',       labelKey: 'TRADE_JOURNAL_BIAS_SECTION_PRIORITY_FIX',        color: 'var(--green)' },
 ];
 
@@ -597,6 +597,7 @@ function Inner() {
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
+        body: JSON.stringify({ locale }),   // the reply language (lib/toolLanguage.ts)
       });
       const json = await res.json() as { analysis?: string; error?: string; count?: number };
       if (!res.ok) {
@@ -605,7 +606,7 @@ function Inner() {
         } else if (json.error === 'NEED_MORE_TRADES') {
           setShadowError(t('TRADE_JOURNAL_SHADOW_NEED_MORE_TRADES', { count: json.count ?? 0 }));
         } else {
-          setShadowError(aiErrorText(t, res, json, 'TRADE_JOURNAL_ANALYSIS_FAILED'));
+          setShadowError(aiErrorText(t, res, json, 'TRADE_JOURNAL_ANALYSIS_FAILED', locale));
         }
       } else {
         setShadowAnalysis(json.analysis ?? null);
@@ -636,6 +637,7 @@ function Inner() {
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
+        body: JSON.stringify({ locale }),   // the reply language (lib/toolLanguage.ts)
       });
       const json = await res.json() as { analysis?: string; error?: string; count?: number };
       if (!res.ok) {
@@ -644,7 +646,7 @@ function Inner() {
         } else if (json.error === 'NEED_MORE_TRADES') {
           setBiasError(t('TRADE_JOURNAL_BIAS_NEED_MORE_TRADES', { count: json.count ?? 0 }));
         } else {
-          setBiasError(aiErrorText(t, res, json, 'TRADE_JOURNAL_ANALYSIS_FAILED'));
+          setBiasError(aiErrorText(t, res, json, 'TRADE_JOURNAL_ANALYSIS_FAILED', locale));
         }
       } else {
         setBiasAnalysis(json.analysis ?? null);
@@ -709,6 +711,7 @@ function Inner() {
           entryDate:   thesis.entryDate,
           thesisText:  thesis.thesisText,
           assumptions: thesis.assumptions,
+          locale,
         }),
       });
       const json = await res.json() as { analysis?: string; error?: string };
@@ -717,13 +720,14 @@ function Inner() {
         // #1168: used to `return` here silently - same defect family as
         // loadPriceAlerts/#1107's Binance work, a non-OK response falling
         // through with no visible signal instead of its own branch.
-        setThesisError({ id: thesis.id, message: aiErrorText(t, res, json, 'TRADE_JOURNAL_ANALYSIS_FAILED') });
+        setThesisError({ id: thesis.id, message: aiErrorText(t, res, json, 'TRADE_JOURNAL_ANALYSIS_FAILED', locale) });
         return;
       }
       const feedback = json.analysis ?? '';
       const score    = extractScore(feedback);
       const updated  = theses.map(th => th.id === thesis.id
-        ? { ...th, lastFeedback: feedback, lastScore: score ?? th.lastScore, lastScoreDate: localDateString() }   // no score in the answer keeps the one before
+        /* NO SCORE IN THE ANSWER CLEARS THE OLD ONE (path 10 hunt): when no assumption could be judged the check says "n/a", and the score from an earlier check must not stay on the card under today's date. */
+        ? { ...th, lastFeedback: feedback, lastScore: score, lastScoreDate: score !== undefined ? localDateString() : undefined }
         : th,
       );
       setTheses(updated);
@@ -1773,7 +1777,7 @@ function Inner() {
           <div style={{ padding: '12px 0 16px' }}>
             <div style={{ fontSize: 'var(--fs-data)', fontWeight: 700, color: 'var(--txt)', marginBottom: 4 }}>{t('TRADE_JOURNAL_BIAS_PAGE_TITLE')}</div>
             <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginBottom: 16, maxWidth: 520 }}>
-              {t('TRADE_JOURNAL_BIAS_PAGE_SUBTITLE')}
+              {t('TRADE_JOURNAL_BIAS_PAGE_SUBTITLE2')}
             </div>
             {!biasAnalysis && (
               <button
@@ -1827,7 +1831,7 @@ function Inner() {
             <div>
               <div style={{ fontSize: 'var(--fs-data)', fontWeight: 700, color: 'var(--txt)', marginBottom: 4 }}>{t('TRADE_JOURNAL_THESIS_PAGE_TITLE')}</div>
               <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', maxWidth: 480 }}>
-                {t('TRADE_JOURNAL_THESIS_PAGE_SUBTITLE')}
+                {t('TRADE_JOURNAL_THESIS_PAGE_SUBTITLE2')}
               </div>
             </div>
             <button

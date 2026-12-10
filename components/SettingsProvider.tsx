@@ -488,6 +488,25 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
     setSettingsLoadStatus('ready');
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /* A STALE TAB BECOMES CURRENT BEFORE THE USER EDITS (path 11 hunt, PM 2026-12-12). There was no cross-tab or cross-device sync: a second tab or phone kept its old values until it wrote, and then the server rejected its edit
+     (a newer value was stored) and the tab showed the "conflict" toast with the user's own click thrown away. Now a tab that becomes visible or gets focus reads the account again (at most every 30 s), unless an edit of
+     its own is still waiting to be saved: that one saves first. The read is the existing refresh(), which keeps this device's unconfirmed edits. */
+  const lastFocusRefreshRef = useRef(0);
+  useEffect(() => {
+    if (!user?.id) return;
+    const onBack = () => {
+      if (document.visibilityState === 'hidden') return;
+      if (pendingRef.current) return;
+      const now = Date.now();
+      if (now - lastFocusRefreshRef.current < 30_000) return;
+      lastFocusRefreshRef.current = now;
+      void refresh();
+    };
+    document.addEventListener('visibilitychange', onBack);
+    window.addEventListener('focus', onBack);
+    return () => { document.removeEventListener('visibilitychange', onBack); window.removeEventListener('focus', onBack); };
+  }, [user?.id, refresh]);
+
   const update = useCallback((partial: Partial<UserSettings>) => {
     // 0. Whatever is edited here is now chosen
     noteChosen(Object.keys(partial));
