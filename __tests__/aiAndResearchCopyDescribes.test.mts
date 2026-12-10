@@ -35,6 +35,7 @@ test('P4. the thesis-check prompt has no recommendation ask and judges ONLY agai
   /* RE-ANCHORED for #3248: the old "You have no live price or market data here" sentence is gone because the server now reads the daily candles and hands them in. */
   assert.ok(THESIS.includes('Judge each assumption ONLY against the market data above.') && THESIS.includes('answer CANNOT TELL for it: that is a correct answer, not a failure.'), 'the data-only / CANNOT TELL instruction changed');
   assert.ok(!THESIS.includes('You have no live price or market data here.'), 'the old no-live-data sentence is back');
+  assert.ok(THESIS.includes('Do not tell the trader to hold, reduce or exit: describe what the data shows and leave the decision to'), 'the no-advice instruction was dropped from the thesis prompt (it was restored after QA found it missing on #3248)');
   none(THESIS, /RECOMMENDATION:|Should the trader hold, reduce exposure, or exit|Using your current knowledge/, 'the thesis prompt');
   const tj = read('components/TradeJournal.tsx');
   const sections = /THESIS_CHECK_SECTIONS[^=]*=\s*\[([\s\S]*?)\n\];/.exec(tj)?.[1] ?? '';
