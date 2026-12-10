@@ -28,7 +28,8 @@ export async function POST(req: NextRequest) {
     if (email.toLowerCase() === (user.email ?? '').toLowerCase()) return NextResponse.json({ error: 'same_email' }, { status: 400 });
     if (!(await signedInRecently(token))) return NextResponse.json({ error: 'recent_signin_required' }, { status: 403 });
 
-    const origin = req.headers.get('origin') ?? new URL(req.url).origin;
+    /* THE CONFIRMATION LINK RETURNS TO OUR OWN ADDRESS, never to one the request names (an Origin header is the caller's to set); the auth service's redirect allowlist stays the second guard. */
+    const origin = (process.env.NEXT_PUBLIC_APP_URL ?? '').replace(/\/+$/, '') || new URL(req.url).origin;
     const base = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? '').replace(/\/+$/, '');
     const res = await fetch(`${base}/auth/v1/user?redirect_to=${encodeURIComponent(`${origin}/auth/callback?next=/settings`)}`, {
       method: 'PUT',

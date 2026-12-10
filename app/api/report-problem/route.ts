@@ -17,6 +17,8 @@ export const dynamic = 'force-dynamic';
  * Nothing a visitor sends is trusted as an identity: the account, email and plan come from the verified token when there is one; a signed-out visitor may give a contact address,
  * which is only used as the reply address. Every field is length-limited and goes into the mail as plain text. */
 
+/** Reports mailed to the team per UTC day; past it they are stored and nothing is sent. */
+const DAILY_MAIL_CAP = 50;
 const clip = (v: unknown, n: number): string => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, n) : '');
 
 export async function POST(req: NextRequest) {
@@ -48,22 +50,41 @@ export async function POST(req: NextRequest) {
     /* A signed-out sender's address is whatever they typed: support is told before replying (subject and body). */
     const unverifiedReply = !accountEmail && replyTo !== null;
 
-    const ok = await sendProblemReportEmail({
-      replyTo,
-      unverifiedReply,
-      message,
-      meta: {
-        'Account': accountId ?? 'not signed in',
-        'Plan': plan,
-        ...(unverifiedReply ? { 'Reply address': 'unverified (not signed in)' } : {}),
-        'Page': clip(body.page, 300) || 'unknown',
-        'Coin': clip(body.coin, 40) || 'none',
-        'Language': clip(body.locale, 10) || 'unknown',
-        'App version': (process.env.RENDER_GIT_COMMIT ?? 'unknown').slice(0, 7),
-        'Browser': clip(req.headers.get('user-agent'), 300) || 'unknown',
-      },
-    });
+    const meta: Record<string, string> = {
+      'Account': accountId ?? 'not signed in',
+      'Plan': plan,
+      ...(unverifiedReply ? { 'Reply address': 'unverified (not signed in)' } : {}),
+      'Page': clip(body.page, 300) || 'unknown',
+      'Coin': clip(body.coin, 40) || 'none',
+      'Language': clip(body.locale, 10) || 'unknown',
+      'App version': (process.env.RENDER_GIT_COMMIT ?? 'unknown').slice(0, 7),
+      'Browser': clip(req.headers.get('user-agent'), 300) || 'unknown',
+    };
+
+    /* A DAILY CEILING ON THE MAIL (path 140 review): the endpoint is public and each report is an email to the team. Every report is STORED; at most DAILY_MAIL_CAP a UTC day are
+       MAILED. Past it the report is kept and nothing is sent, and the sender is told it went through (it did: it is stored). A report is counted as mailed once its mail was accepted. */
+    const db = getSupabaseAdmin();
+    const dayStart = new Date(); dayStart.setUTCHours(0, 0, 0, 0);
+    let overCap = false;
+    try {
+      const { count, error } = await db.from(T.problem_reports).select('id', { count: 'exact', head: true }).eq('mailed', true).gte('created_at', dayStart.toISOString());
+      if (!error && (count ?? 0) >= DAILY_MAIL_CAP) overCap = true;
+    } catch { /* a failed count mails, as before: the per-IP and per-account limits above still apply */ }
+    let reportId: number | null = null;
+    try {
+      const { data: row, error } = await db.from(T.problem_reports)
+        .insert({ user_id: accountId, plan, message, reply_to: replyTo, meta, mailed: false }).select('id').maybeSingle();
+      if (!error && row) reportId = Number(row.id);
+      else if (error) console.error(`[report-problem] store failed: ${error.message}`);
+    } catch (e) { console.error(`[report-problem] store failed: ${e instanceof Error ? e.message : String(e)}`); }
+    if (overCap) {
+      if (reportId === null) return NextResponse.json({ error: 'not_sent' }, { status: 503 });   // neither stored nor mailed: the sender must know
+      console.error('[report-problem] daily mail cap reached: report stored, not mailed');
+      return NextResponse.json({ sent: true });
+    }
+    const ok = await sendProblemReportEmail({ replyTo, unverifiedReply, message, meta });
     if (!ok) return NextResponse.json({ error: 'not_sent' }, { status: 502 });
+    if (reportId !== null) await db.from(T.problem_reports).update({ mailed: true }).eq('id', reportId);
     return NextResponse.json({ sent: true });
   } catch (e) {
     return apiError('report-problem', e);
