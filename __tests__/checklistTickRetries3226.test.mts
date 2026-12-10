@@ -1,10 +1,9 @@
 /* QA: PR #3226 (first-hour bug hunt): a checklist tick that could not be saved is tried again once by itself and, if that fails too, kept in this browser (per account) and sent again on the next load. components/OnboardingProvider.tsx.
- * K1-K2 run the REAL readPending / writePending (cut out of the component, types stripped) against a stand-in localStorage; K3-K5 pin the rules around them in the source.
+ * K1-K2 run the REAL readPending / writePending (cut out of the component) against a stand-in localStorage; K3-K5 pin the rules around them in the source.
  * WHAT THIS CANNOT PROVE: the provider in a browser, the 2-second wait on a real clock, or the database write (a browser cell with the write blocked). */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { stripTypeScriptTypes } from 'node:module';
 
 const SRC = readFileSync(new URL('../components/OnboardingProvider.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const from = SRC.indexOf('const PENDING_KEY'); const to = SRC.indexOf('\n}\n', SRC.indexOf('function writePending')) + 3;
@@ -13,7 +12,8 @@ const snippet = SRC.slice(from, to);
 const DB_COL_KEYS = ['tg_test', 'price_alert', 'journal_entry'];
 function load(store: Record<string, string>, blocked = false) {
   const ls = { getItem: (k: string) => { if (blocked) throw new Error('blocked'); return k in store ? store[k] : null; }, setItem: (k: string, v: string) => { if (blocked) throw new Error('blocked'); store[k] = v; }, removeItem: (k: string) => { if (blocked) throw new Error('blocked'); delete store[k]; } };
-  const js = stripTypeScriptTypes(snippet.replace(/^const PENDING_KEY/m, 'const PENDING_KEY').replace(/ k in DB_COL/g, ' DB_COL_KEYS.includes(k)'));
+  /* the snippet has only a few type annotations; they are removed by hand so this runs on any Node */
+  const js = snippet.split(': OnboardingKey[]').join('').split('(k): k is OnboardingKey').join('(k)').split('userId: string').join('userId').split('keys: OnboardingKey[]').join('keys').split('): void').join(')').split(' k in DB_COL').join(' DB_COL_KEYS.includes(k)');
   return new Function('localStorage', 'DB_COL_KEYS', js + '\nreturn { readPending, writePending, PENDING_KEY };')(ls, DB_COL_KEYS) as { readPending: (u: string) => string[]; writePending: (u: string, k: string[]) => void; PENDING_KEY: string };
 }
 
