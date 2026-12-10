@@ -264,7 +264,7 @@ export default function HypothesisTracker() {
     // Only this row goes back (at its old place) when it is undone or the server refuses; evidence added in the meantime stays.
     const putItBack = () => setEvidenceState(prev => {
       const now = prev[hypothesisId];
-      return now?.status === 'ready' ? { ...prev, [hypothesisId]: { status: 'ready', data: putBack(now.data, item, index, e => e.id) } } : prev;
+      return now?.status === 'ready' ? { ...prev, [hypothesisId]: { ...now, data: putBack(now.data, item, index, e => e.id) } } : prev;
     });
     // Off the screen now; deleted on the server when the Undo time runs out. A refused delete puts it back.
     setEvidenceState(prev => ({ ...prev, [hypothesisId]: { status: 'ready', data: cur.data.filter(e => e.id !== evidenceId) } }));
