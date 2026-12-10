@@ -31,7 +31,7 @@ type Row = Record<string, unknown>;
 const w = {
   user: null as { id: string; email: string; created_at?: string } | null,
   tables: {} as Record<string, Row[] | 'fail'>,
-  mailedToday: 0, countFails: false, tableMissing: false, storeFails: false, brevoOk: true,
+  mailedToday: 0, waitingToday: 0, health: [] as Row[], countFails: false, tableMissing: false, storeFails: false, brevoOk: true,
   mails: [] as { subject: string; html: string }[], inserts: [] as Row[], patches: [] as { id: string; body: Row }[], counts: [] as string[], stray: [] as string[],
 };
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
@@ -44,9 +44,10 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const obj = (req.headers.get('accept') ?? '').includes('vnd.pgrst.object');
   if (p === '/auth/v1/user') return w.user ? json(200, { ...w.user, aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {} }) : json(401, { message: 'bad token' });
   if (p.endsWith('user_subscriptions') && req.url.includes('billing_provider')) { const row = { role: 'free', trial_ends_at: null, current_period_end: null, billing_provider: null }; return obj ? json(200, row) : json(200, [row]); }
+  if (p.endsWith('record_api_health') && req.method === 'POST') { w.health.push(...((JSON.parse(await req.text()) as { p_rows: Row[] }).p_rows)); return json(200, null); }
   if (p.endsWith('problem_reports')) {
     if (w.tableMissing) return json(404, { code: '42P01', message: 'relation does not exist' });
-    if (req.method === 'HEAD' || (req.method === 'GET' && url.searchParams.get('select') === 'id')) { w.counts.push(url.search); return w.countFails ? json(500, { message: 'down' }) : new Response(null, { status: 200, headers: { 'content-range': `*/${w.mailedToday}` } }); }
+    if (req.method === 'HEAD' || (req.method === 'GET' && url.searchParams.get('select') === 'id')) { w.counts.push(url.search); return w.countFails ? json(500, { message: 'down' }) : new Response(null, { status: 200, headers: { 'content-range': `*/${url.search.includes('mailed=eq.false') ? w.waitingToday : w.mailedToday}` } }); }
     if (req.method === 'POST') { if (w.storeFails) return json(500, { code: 'XX000', message: 'down' }); const b = JSON.parse(await req.text()) as Row; w.inserts.push(b); return obj ? json(201, { id: w.inserts.length }) : json(201, [{ id: w.inserts.length }]); }
     if (req.method === 'PATCH') { w.patches.push({ id: (url.searchParams.get('id') ?? '').replace(/^eq\./, ''), body: JSON.parse(await req.text()) as Row }); return new Response(null, { status: 204 }); }
   }
@@ -59,7 +60,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 after(() => { globalThis.fetch = realFetch; });
 const standIn = globalThis.fetch;
 let n = 0;
-beforeEach(() => { assert.equal(globalThis.fetch, standIn, 'the fetch stand-in is not installed'); n += 1; w.user = null; w.tables = {}; w.mailedToday = 0; w.countFails = false; w.tableMissing = false; w.storeFails = false; w.brevoOk = true; w.mails = []; w.inserts = []; w.patches = []; w.counts = []; w.stray = []; });
+beforeEach(() => { assert.equal(globalThis.fetch, standIn, 'the fetch stand-in is not installed'); n += 1; w.user = null; w.tables = {}; w.mailedToday = 0; w.waitingToday = 0; w.health = []; w.countFails = false; w.tableMissing = false; w.storeFails = false; w.brevoOk = true; w.mails = []; w.inserts = []; w.patches = []; w.counts = []; w.stray = []; });
 const uid = () => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
 const { GET: EXPORT } = await import('../app/api/account/export/route.ts');
@@ -160,4 +161,25 @@ test('P1. Privacy says reports are kept 90 days, once, in the retention section,
     assert.deepEqual([...rows.keys()].sort(), ['ar', 'en', 'ko', 'ru', 'zh'], `${name}: locales`); assert.equal(rows.get('en'), en.PRIVACY_PROBLEM_REPORTS_RETENTION, `${name}: stored English differs from the default`);
     for (const [l, v] of rows) assert.ok(v.includes('90') || /٩٠/.test(v), `${name}/${l}: the sentence does not carry the 90 days: ${v}`);
   }
+});
+
+const { _resetApiHealthWriteState, _resetApiHealthQueue } = await import('../lib/apiHealth.ts');
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const healthRows = async () => { await sleep(1_250); return w.health.filter((h) => h.source === 'report-problem:mail'); };
+test('H1. the ops health row: over the cap it says how many reports are waiting, a refused mail says so, a mailed report says all is well', async () => {
+  _resetApiHealthWriteState(); _resetApiHealthQueue(); w.mailedToday = 50; w.waitingToday = 7;
+  assert.equal((await report({ message: MSG })).status, 200); let rows = await healthRows(); assert.equal(rows.length, 1, JSON.stringify(rows));
+  assert.deepEqual([rows[0].category, rows[0].ok, rows[0].items], ['delivery', false, 7]); assert.equal(rows[0].detail, '7 reports stored, not mailed today (daily mail cap 50 reached)');
+  _resetApiHealthWriteState(); _resetApiHealthQueue(); w.health = []; w.waitingToday = 0; assert.equal((await report({ message: MSG })).status, 200); rows = await healthRows();
+  assert.equal(rows[0].items, 1, 'with no count the row says at least this report'); assert.match(String(rows[0].detail), /^1 reports stored, not mailed today/);
+  _resetApiHealthWriteState(); _resetApiHealthQueue(); w.health = []; w.mailedToday = 0; w.brevoOk = false; assert.equal((await report({ message: MSG })).status, 502); rows = await healthRows();
+  assert.deepEqual([rows[0].category, rows[0].ok], ['delivery', false]); assert.match(String(rows[0].detail), /could not be mailed/);
+  _resetApiHealthWriteState(); _resetApiHealthQueue(); w.health = []; w.brevoOk = true; assert.equal((await report({ message: MSG })).status, 200); rows = await healthRows();
+  assert.deepEqual([rows[0].category, rows[0].ok], ['delivery', true]);
+});
+test('H2. the health row is the same source in all three cases, and the count is of reports not mailed today', async () => {
+  const src = readFileSync(new URL('../app/api/report-problem/route.ts', import.meta.url), 'utf8');
+  assert.equal((src.match(/reportHealth\('report-problem:mail', 'delivery'/g) ?? []).length, 3, 'one health call per outcome');
+  w.mailedToday = 50; w.waitingToday = 3; _resetApiHealthWriteState(); _resetApiHealthQueue(); await report({ message: MSG }); await sleep(100);
+  assert.ok(w.counts.some((q) => decodeURIComponent(q).includes('mailed=eq.false')), 'the waiting count does not ask for not-mailed rows');
 });
