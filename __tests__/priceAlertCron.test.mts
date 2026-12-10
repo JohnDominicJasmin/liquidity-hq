@@ -144,7 +144,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   if (url.host === 'api.alternative.me' && world.fng !== null) return json(200, { data: [{ value: String(world.fng), value_classification: 'Extreme Fear', timestamp: String(Math.floor(Date.now() / 1000)) }] });
   if (url.origin !== SUPABASE) return new Response('unavailable in the QA stand-in', { status: 503 });
   const p = url.pathname, m = req.method;
-  if (m !== 'GET') world.writes.push(`${m} ${p} ${(await req.clone().text()).slice(0, 300)}`);
+  if (m !== 'GET') world.writes.push(`${m} ${p} ${(await req.clone().text()).slice(0, 3000)}`);
   if (world.failPrefs === 'muted' && p.endsWith('muted_alerts') && m === 'GET') return json(500, { code: 'XX000', message: 'mutes boom' });
   if (world.failPrefs === 'thresholds' && p.endsWith('user_settings') && m === 'GET' && (url.searchParams.get('select') ?? '').includes('rsi_ob')) return json(500, { code: 'XX000', message: 'thresholds boom' });
   if (p.endsWith('app_config')) {

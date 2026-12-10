@@ -11,6 +11,7 @@ import { getUserCompatForBilledCall } from '@/lib/authUser';
 import { userClient } from '@/lib/supabase-user';
 import { scoreOnchain } from '@/lib/onchainScore';
 import { bearerToken } from '@/lib/bearerToken';
+import { resolveToolLocale, withToolLanguage } from '@/lib/toolLanguage';
 
 const GROK_KEY = process.env.GROK_API_KEY ?? '';
 // On-chain metrics (MVRV/SOPR/NVT/exchange flow) don't move within minutes, and
@@ -133,12 +134,14 @@ export async function GET(req: NextRequest) {
   if (!plan.ok) return plan.response;
 
   if (!GROK_KEY) return NextResponse.json({ error: 'AI service not configured' }, { status: 503 });
+  /* The reply language, from ?locale= (a fixed list; the cache is per language so one language's text is never served to another). */
+  const toolLocale = resolveToolLocale(req.nextUrl.searchParams.get('locale'));
 
   /* THE ON-CHAIN READ USES THE SERVER'S OWN PRICE. The BTC price in the prompt used to come from the request's ?price= (range-checked only), and the result is cached for every visitor under one key, so one caller's number was what
      everyone's analysis was written around for the cache lifetime. The query parameter is now ignored; the price is read from the server's market snapshot (itself cached) inside the cache miss. */
 
   try {
-    const result = await cachedOwn(authData.user.id, 'onchain', CACHE_TTL, async () => {
+    const result = await cachedOwn(authData.user.id, `onchain:${toolLocale}`, CACHE_TTL, async () => {
       // Only the cache-miss path actually spends on xAI, so only it needs the
       // daily cap - a cache hit stays free for everyone (same pattern as
       // token-unlock/smc-snapshot).
@@ -165,7 +168,7 @@ export async function GET(req: NextRequest) {
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${GROK_KEY}` },
         body: JSON.stringify({
           model: 'grok-4.3',
-          input: [{ role: 'user', content: prompt }],
+          input: [{ role: 'user', content: withToolLanguage(prompt, toolLocale) }],
           // #1651 item 1: X posts from the last 3 days only - the prompt asks for CURRENT on-chain values.
           tools: searchTools(searchWindow(3)),
           /* This was the last xAI call in the app with no output bound of any kind - 13 of the 14 capped
