@@ -117,7 +117,8 @@ test('OS6. the panel is given overlays derived by overlayStates() from the same 
 
 test('OS7. the chart draws S/R and Liq from the switch it was given, and its toolbar buttons flip that same switch', () => {
   anchorOnce(CHART, 'if (!showSR || !srLevels.length) return;', 'S/R is drawn only when showSR is on');
-  anchorOnce(CHART, 'if (!showLiq || !liqClusters?.length) return;', 'Liq is drawn only when showLiq is on');
+  /* #3105: the layer draws from the levels the page builds (realized + estimated, liqLevels), not the raw clusters; the switch gate is unchanged */
+  anchorOnce(CHART, 'if (!showLiq || !liqLevels?.length) return;', 'Liq is drawn only when showLiq is on');
   anchorOnce(CHART, 'onClick={() => onShowSRChange(!showSR)}', 'the S/R toolbar button flips showSR');
   anchorOnce(CHART, 'onClick={() => onShowLiqChange(!showLiq)}', 'the Liq toolbar button flips showLiq');
 });
