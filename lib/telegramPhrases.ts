@@ -2,6 +2,28 @@
  * The English text itself is the key's value in lib/labelDefaults.en.json, so the code literal and the label default are one string. */
 export type TgPhraseKind = 'phrase' | 'start' | 'end' | 'line' | 'key';
 export const TG_PHRASES: ReadonlyArray<readonly [string, TgPhraseKind]> = [
+  /* English sweep #1185, PR-C: fragments the table lacked. */
+  ['TG_STRUCT_BREAK_UP', 'phrase'],
+  ['TG_STRUCT_BREAK_DOWN', 'phrase'],
+  ['TG_OI_CHANGED_FROM', 'phrase'],
+  ['TG_K_TO', 'phrase'],
+  ['TG_LS_RATIO_WORD', 'phrase'],
+  ['TG_LS_LONG_LC', 'phrase'],
+  ['TG_LS_SHORT_LC_END', 'phrase'],
+  ['TG_BUILT_FROM', 'phrase'],
+  ['TG_OF_100_POINTS', 'phrase'],
+  ['TG_POSITIONING_SCORE', 'phrase'],
+  ['TG_WH_GROUP_NOTE', 'line'],
+  ['TG_WH_WELCOME_BODY', 'line'],
+  ['TG_WH_LINK_EXPIRED', 'line'],
+  ['TG_WH_ACCOUNT_FALLBACK', 'phrase'],
+  ['TG_PLAN_ENDED_TRIAL', 'line'],
+  ['TG_TEST_CONNECTED', 'line'],
+  ['TG_TEST_WORKING', 'line'],
+  ['TG_TEST_ITEM_FUNDING', 'line'],
+  ['TG_TEST_ITEM_RSI', 'line'],
+  ['TG_TEST_ITEM_WHALES', 'line'],
+  ['TG_TEST_ITEM_PRICE', 'line'],
   ['TG_SESSION_NY', 'phrase'],
   ['TG_SESSION_LONDON', 'phrase'],
   ['TG_SESSION_ASIA', 'phrase'],

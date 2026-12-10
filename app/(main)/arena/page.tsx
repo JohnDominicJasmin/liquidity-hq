@@ -220,6 +220,8 @@ const SCANNER_CAT_KEY = 'lhq_arena_scanner_cat';
 interface CacheEntry { result: CombinedResult; priceAtAnalysis: number; mode: 'quick' | 'deep'; selectionAtAnalysis?: readonly string[]; paramsAtAnalysis?: string; locale?: string; strategyAtAnalysis?: string | null }
 const entryLocale = (e: CacheEntry | undefined | null): string => e?.locale ?? 'en';
 const PRICE_MOVE_PCT    = 0.5;             // re-analyze when price moves >0.5%
+/** An old read says so on its card once the price has moved this far from where it was when the read was asked for (#1651 AI read hunt, PM 2026-12-10). */
+const PRICE_MOVED_NOTICE_PCT = 1;
 const ARENA_RESULTS_KEY = ARENA_RESULTS_NAME;
 const CACHE_MAX_AGE_MS  = 4 * 60 * 60 * 1000; // 4 hours - older results are discarded
 
@@ -1843,6 +1845,8 @@ function ArenaContent() {
       }
     }
 
+    /* THE PRICE THE READ WAS ASKED AT, not where it ended: a Deep read takes up to 200 s, and counting its own move as zero hid exactly the move the card should report (#1651 AI read hunt). */
+    const priceAtStart = store.coins[selectedCoin]?.price ?? 0;
     setReadMode(mode); setReadErrorCoin(selectedCoin);
     setReadLoading(true); setReadError(''); setReadProLocked(false); setReadCanRetry(false);
 
@@ -1962,7 +1966,7 @@ function ArenaContent() {
 
       // Cache result per coin (with price snapshot for stale-check)
       const priceNow = store.coins[selectedCoin]?.price ?? 0;
-      setResultsCache(prev => ({ ...prev, [selectedCoin]: { result: res, priceAtAnalysis: priceNow, mode, selectionAtAnalysis: selection, paramsAtAnalysis: settingsSig, locale, strategyAtAnalysis: strategy } }));
+      setResultsCache(prev => ({ ...prev, [selectedCoin]: { result: res, priceAtAnalysis: priceAtStart > 0 ? priceAtStart : priceNow, mode, selectionAtAnalysis: selection, paramsAtAnalysis: settingsSig, locale, strategyAtAnalysis: strategy } }));
       // Track Quick signals separately so Deep can show an override notice when they disagree
       if (mode === 'quick') setQuickSignals(prev => ({ ...prev, [selectedCoin]: res.signal }));
       setDetailIdx(null);
@@ -2035,6 +2039,17 @@ function ArenaContent() {
          deliberately: the only other BAD_ANSWER thrower is lib/grok.ts's own malformed-200 guard,
          where no refund was ever attempted, and a dropped field should understate what we gave back
          rather than promise a refund that did not happen. */
+      /* A READ THAT WAS CUT OFF, OR WHOSE EVERY SENTENCE CONTRADICTED THE MARKET DATA, IS NOT SHOWN (#1651 AI read hunt): a labelled line, the use handed back (the sentence follows what the server says it did), and Try again. */
+      if ((e as { code?: string }).code === 'CUT_SHORT' || (e as { code?: string }).code === 'READ_MISMATCH') {
+        const cut = (e as { code?: string }).code === 'CUT_SHORT';
+        const back = (e as { refunded?: boolean }).refunded === true;
+        setReadCanRetry(true);
+        setReadError(t(cut ? (back ? 'ARENA_READ_CUT_SHORT' : 'ARENA_READ_CUT_SHORT_COUNTED') : (back ? 'ARENA_READ_MISMATCH' : 'ARENA_READ_MISMATCH_COUNTED')));
+        setReadProLocked(false);
+        const corrected = (e as { usage?: GrokUsageInfo }).usage;
+        if (corrected) setGrokUsage(corrected);
+        return;
+      }
       if ((e as { code?: string }).code === 'READ_TIMEOUT') {
         setReadCanRetry(true);
         setReadError(t('ARENA_READ_TIMEOUT'));
@@ -3046,6 +3061,15 @@ function ArenaContent() {
                 </div>
               </div>
             </div>
+
+            {/* AN OLD READ SAYS SO (#1651 AI read hunt, PM 2026-12-10): once the price is 1% or more from where it was when the read was asked for, the card says by how much, so a stale verdict is not read as current. */}
+            {(() => {
+              const p0 = cacheEntry?.priceAtAnalysis ?? 0;
+              const move = p0 > 0 && currentPrice != null && currentPrice > 0 ? (Math.abs(currentPrice - p0) / p0) * 100 : 0;
+              return move >= PRICE_MOVED_NOTICE_PCT
+                ? <div className="arena-override-notice" role="status" data-testid="read-price-moved">{t('ARENA_READ_PRICE_MOVED', { pct: move.toFixed(1) })}</div>
+                : null;
+            })()}
 
             {/* Deep override notice */}
             {showOverride && (
