@@ -20,7 +20,7 @@ const TOPICS = Object.keys(EXPLAINERS) as ExplainerTopic[];
 const words = (s: string) => s.trim().split(/\s+/).filter(Boolean).length;
 const unSql = (s: string) => s.replace(/''/g, "'");
 const ROUTE: Record<string, string> = { liq: 'app/liq/page.tsx', funding: 'app/funding/page.tsx', scanner: 'app/scanner/layout.tsx', calc: 'app/calc/layout.tsx', hours: 'app/hours/layout.tsx', econ: 'app/econ-calendar/layout.tsx', markets: 'app/markets/layout.tsx', news: 'app/news/layout.tsx' };
-const MIGS = readdirSync(new URL('../supabase/migrations/', import.meta.url)).filter((f) => /^20261129[a-z]?_labels_seo_explainers/.test(f)).sort();
+const MIGS = readdirSync(new URL('../supabase/migrations/', import.meta.url)).filter((f) => /^20261129[a-z]?_labels_seo_explainers/.test(f) || f === '20261211e_labels_news_top_stories.sql').sort(); /* #3101: the News explainer paragraph moved to a held file of its own (the tab was renamed Top stories) */
 
 test('X6. controls: the word counter and the key census', () => {
   assert.equal(words('  one two   three\nfour '), 4); assert.equal(unSql("it''s"), "it's"); assert.ok(TOPICS.length >= 2, 'CONTROL: fewer than two topics found'); assert.ok(MIGS.length >= 1, 'CONTROL: no held migration found');
