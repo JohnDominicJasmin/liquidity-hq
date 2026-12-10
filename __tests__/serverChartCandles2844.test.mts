@@ -50,10 +50,11 @@ test('F3. Bybit when Binance cannot answer, and nothing cached', async () => {
   assert.equal(candleCacheSize(), 0);
 });
 
-test('F4. only the server chart uses it, and the switch is off by default', () => {
+test('F4. only the server chart uses it, and the switch is ON by default; GROK_SERVER_CHART=0 turns it off (#3146, owner yes 2026-12-09)', () => {
   const route = readFileSync(new URL('../app/api/grok/route.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   assert.ok(route.includes('chartFromCandles(tf, await fetchChartCandles(coin, tf as EMASignalTF))'));
   assert.equal(route.split('fetchChartCandles(').length - 1, 1);
   assert.ok(route.includes('await fetchRibbonCandles(coin, tf as EMASignalTF, Date.now(), 400)'));
-  assert.ok(route.includes("if (process.env.GROK_SERVER_CHART === '1' && coin"));
+  assert.ok(route.includes("if (process.env.GROK_SERVER_CHART !== '0' && coin"), 'the server chart is no longer on by default');
+  assert.equal(route.includes("GROK_SERVER_CHART === '1'"), false, 'the old opt-in switch is back');
 });

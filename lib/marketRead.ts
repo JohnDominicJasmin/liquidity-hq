@@ -10,7 +10,8 @@
 //  - Smart Money (-N..+N): 6-signal composite, shown as one factor
 //    (was SmartMoneyScore)
 //  - Contrarian flag: fires only at sentiment extremes (was SentimentExtremesAlert)
-import { classifyFunding, type MarketStore } from '@/lib/marketStore';
+import type { MarketStore } from '@/lib/marketStore';
+import { fngWordFrom } from '@/lib/fng';
 import { isGodTier, isPrime, isMonEvening, isLondon, isDead } from '@/lib/session';
 
 export type Band = 'good' | 'mid' | 'weak';
@@ -34,6 +35,8 @@ export interface MarketRead {
   fundingSide: FundingSide;    // effective side used (after any manual override)
   autoFundingSide: FundingSide; // what the data alone says
   contrarian: Contrarian | null;
+  /** The score's two directional inputs (Fear & Greed and funding) lean opposite ways (F12, PM 2026-12-10). The headline then says the signals are mixed, never that most agree. */
+  mixed: boolean;
 }
 
 /* ── Smart Money composite (from SmartMoneyScore, 6 signals ±2 each) ── */
@@ -61,9 +64,11 @@ export function computeSmartMoney(store: MarketStore) {
 
   const total = s.reduce((a, b) => a + b, 0);
   const max = s.length * 2 || 12;
+  /* NO INPUT LOADED IS NOT NEUTRAL (F14, PM 2026-12-10): with none of the six readings in, the total is 0 and the label used to be "Neutral", which is what a real even market reads. */
+  if (s.length === 0) return { total, max, label: 'Not available', available: false };
   const label = total >= 5 ? 'Bullish' : total >= 2 ? 'Leaning bull'
     : total <= -5 ? 'Bearish' : total <= -2 ? 'Leaning bear' : 'Neutral';
-  return { total, max, label };
+  return { total, max, label, available: true };
 }
 
 /* ── Contrarian flag (from SentimentExtremesAlert, fires at 2/3+) ── */
@@ -85,6 +90,15 @@ export function computeContrarian(store: MarketStore): Contrarian | null {
   };
 }
 
+/* THE FUNDING SIDE THE SCORE USES (F12b, PM 2026-12-10): +0.01% per 8 hours is the standard default rate on Binance and Bybit (the interest component), so a rate near it says nothing about
+   which side is crowded. The band from -0.005% up to +0.02% reads as neutral; at or above +0.02% longs are paying, below -0.005% shorts are. classifyFunding keeps its own words for the pages that show a rate. */
+export function readFundingSide(rate: number): FundingSide {
+  const pct = rate * 100;
+  if (pct >= 0.02) return 'pos';
+  if (pct < -0.005) return 'neg';
+  return 'neu';
+}
+
 /* ── The full read ── */
 /** `partial`: score WITHOUT a funding rate the selected coin does not have (a coin with no perpetual never gets one), taken out of the
  *  maximum as well as out of the sum. Off by default: the read then waits for funding (#1494). The dashboard turns it on once its wait is over (#1185 D1). A missing Fear & Greed
@@ -103,7 +117,7 @@ export function computeMarketRead(store: MarketStore, manualFund: FundingSide | 
   if (coin?.fundingRate == null && manualFund == null) missing.push('funding');
   const fng = store.fng;
 
-  const autoFundingSide: FundingSide = coin?.fundingRate != null ? classifyFunding(coin.fundingRate).rpm : 'neu';
+  const autoFundingSide: FundingSide = coin?.fundingRate != null ? readFundingSide(coin.fundingRate) : 'neu';
   const fundingSide = manualFund ?? autoFundingSide;
 
   // Session detection MUST come from lib/session.ts, which anchors every
@@ -131,15 +145,13 @@ export function computeMarketRead(store: MarketStore, manualFund: FundingSide | 
   const dayScore = [15, 14, 11, 10, 9, 4, 12][day];
   const dayLabel = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][day];
 
-  let fngScore = 12, fngLabel = 'Neutral';
-  if (fng == null)    { fngScore = 0;  fngLabel = 'Reading…'; }
-  else if (fng <= 15) { fngScore = 25; fngLabel = 'Extreme fear'; }
-  else if (fng <= 30) { fngScore = 22; fngLabel = 'Fear'; }
-  else if (fng <= 45) { fngScore = 18; fngLabel = 'Mild fear'; }
-  else if (fng <= 55) { fngScore = 12; fngLabel = 'Neutral'; }
-  else if (fng <= 70) { fngScore = 18; fngLabel = 'Greed'; }
-  else if (fng <= 85) { fngScore = 22; fngLabel = 'High greed'; }
-  else                { fngScore = 25; fngLabel = 'Extreme greed'; }
+  /* ONE FEAR & GREED VOCABULARY (F13): the five words of lib/fng.ts, the same ones the Fear & Greed widget shows. Points: an extreme reading 25, fear or greed 18 (what 31-45 and 56-70 scored before), neutral 12. */
+  let fngScore = 12, fngLabel: string = 'Neutral';
+  if (fng == null) { fngScore = 0; fngLabel = 'Reading…'; }
+  else {
+    fngLabel = fngWordFrom(fng, store.fngLabel);
+    fngScore = fngLabel === 'Extreme fear' || fngLabel === 'Extreme greed' ? 25 : fngLabel === 'Neutral' ? 12 : 18;
+  }
 
   const fundScore = fundingSide === 'neu' ? 8 : 30;
   const fundLabel = missing.includes('funding') ? 'Reading…'
@@ -153,7 +165,13 @@ export function computeMarketRead(store: MarketStore, manualFund: FundingSide | 
   const maxTotal = 30 + 15 + 25 + (fundingLeftOut ? 0 : 30);
   const score = pending ? null : Math.min(100, Math.round((raw / maxTotal) * 100));
 
-  const band: Band | null = score == null ? null : score >= 70 ? 'good' : score >= 45 ? 'mid' : 'weak';
+  /* THE HEADLINE REFLECTS DIRECTION (F12, PM 2026-12-10): the score says how strong conditions are, not which way. When the two directional inputs it holds lean opposite ways
+     (Fear & Greed says fear while funding says longs are paying, or the reverse) a strong score reads "Signals are mixed", never "Most signals agree". A neutral input leans neither way. */
+  const fngLean = fng == null ? 0 : fngLabel === 'Extreme fear' || fngLabel === 'Fear' ? -1 : fngLabel === 'Greed' || fngLabel === 'Extreme greed' ? 1 : 0;
+  const fundLean = fundingLeftOut ? 0 : fundingSide === 'pos' ? 1 : fundingSide === 'neg' ? -1 : 0;
+  const mixed = fngLean * fundLean === -1;
+  const rawBand: Band | null = score == null ? null : score >= 70 ? 'good' : score >= 45 ? 'mid' : 'weak';
+  const band: Band | null = rawBand === 'good' && mixed ? 'mid' : rawBand;
   const verdict = band == null ? 'Reading the market…'
     : band === 'good' ? 'Most signals agree'
     : band === 'mid' ? 'Signals are mixed'
@@ -170,11 +188,11 @@ export function computeMarketRead(store: MarketStore, manualFund: FundingSide | 
 
   const factors: Factor[] = [];
   factors.push({ key: 'fng', label: 'Fear & Greed', value: fngLabel, sub: fng == null ? undefined : String(fng) });
-  /* The sub says how much the weekday adds to the score (out of 15), so the tile states why it is there (#1185). */
-  factors.push({ key: 'day', label: 'Day', value: dayLabel, sub: `${dayScore}/15` });
+  /* The sub says how much the weekday adds to the score (out of 15 points), in words, so the tile states what the number is (#1185, PM-B55: a bare 10/15 did not say). */
+  factors.push({ key: 'day', label: 'Day', value: dayLabel, sub: `${dayScore} of 15 points` });
   if (!fundingLeftOut) factors.push({ key: 'fund', label: 'Funding', value: fundLabel });
   /* A WORD ONLY, no "+1/10" (#1185, PM audit 2026-11-17): the denominator changed from one read to the next and nothing said what was counted. */
   factors.push({ key: 'sm', label: 'Smart money', value: sm.label });
 
-  return { pending, missing: waiting, score, band, verdict, sub, factors, fundingSide, autoFundingSide, contrarian: computeContrarian(store) };
+  return { pending, missing: waiting, score, band, verdict, sub, factors, fundingSide, autoFundingSide, contrarian: computeContrarian(store), mixed };
 }

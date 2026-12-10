@@ -210,9 +210,9 @@ for (const c of CAN_CANCEL) {
  * which is what let dev push the implementation at all (CONTRIBUTING.md step 0: a pin that blocks dev's push is loosened to a
  * both-trees-green form first, then tightened on dev's pushed branch BEFORE the merge). This is that tightening: the three new
  * fields are required here, so dev omitting one now fails rather than passing quietly. */
-const SUB_FIELDS = ['role', 'lsStatus', 'currentPeriodEnd', 'hasSubscription', 'canCancel', 'provider', 'cancelAtPeriodEnd', 'canceledAt'];
+const SUB_FIELDS = ['role', 'lsStatus', 'currentPeriodEnd', 'hasSubscription', 'canCancel', 'canResume', 'provider', 'cancelAtPeriodEnd', 'canceledAt', 'plan', 'testMode', 'paymentFailed'];
 
-test('G3. the response carries exactly the eight documented fields, and never the subscription, customer or membership id', async () => {
+test('G3. the response carries exactly the twelve documented fields, and never the subscription, customer or membership id', async () => {
   reset();
   /* Seeded so the leak checks below have something to find. The membership id is deliberately server-side only:
    * the route neither selects nor returns it, and the stand-in REST layer returns only the selected columns, so
@@ -501,7 +501,9 @@ test('S10. the provider branch is checked BEFORE the Lemon Squeezy ones, so null
   /* A Whop row carries no LS id and no LS status. If the LS branches ran first, this would be `managed`; if the row ALSO
    * somehow carried an LS status, intent must still win over the leftover column. */
   assert.equal(subscriptionPanelView(panel({ role: 'pro', lsStatus: null, currentPeriodEnd: FUTURE, canCancel: false, hasSubscription: false, provider: 'whop' }), NOW).kind, 'providerManaged');
-  assert.equal(subscriptionPanelView(panel({ role: 'pro', lsStatus: 'active', currentPeriodEnd: FUTURE, canCancel: true, provider: 'whop' }), NOW).kind, 'providerManaged', 'a stale LS status must not outrank the provider');
+  assert.equal(subscriptionPanelView(panel({ role: 'pro', lsStatus: 'active', currentPeriodEnd: FUTURE, canCancel: true, provider: 'whop' }), NOW).kind, 'cancellable', 'a Whop member who can cancel here is offered it (#2959)');
+  assert.equal(subscriptionPanelView(panel({ role: 'pro', lsStatus: 'cancelled', currentPeriodEnd: FUTURE, canCancel: true, provider: 'whop' }), NOW).kind, 'cancellable', 'a stale LS status must not outrank the provider');
+  assert.equal(subscriptionPanelView(panel({ role: 'pro', lsStatus: 'cancelled', currentPeriodEnd: FUTURE, canCancel: false, hasSubscription: false, provider: 'whop' }), NOW).kind, 'providerManaged');
 });
 
 test('S11. the provider path never shows a paid view to a FREE row, and an unknown provider falls back to the old behaviour', () => {

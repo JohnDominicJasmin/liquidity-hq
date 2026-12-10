@@ -2,11 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { xaiFetch } from '@/lib/xai';
 import { GROK_SERVER_DEEP_MS, GROK_SERVER_QUICK_MS } from '@/lib/grokDeadlines';
 import { recordAiCall } from '@/lib/aiCallLog';
-import { applyResultChecks, buildArenaPrompt, buildVerdictRepairPrompt, GROK_EMPTY_ANSWER_MESSAGE, GROK_UNREADABLE_ANSWER_MESSAGE, parseCombinedRead, parseVerdict, readOutputCap, resolveReadLocale, withMarketClosedNote, withReadLevels, VERDICT_RESTATED_CHECK, withReadLanguage, withStrategyRead, ENGLISH_READ_NOTES, type ChartData, type ReadLocale, type ReadNotes, type GrokContext } from '@/lib/grok';
+import { GROK_CUT_SHORT_MESSAGE, GROK_MISMATCH_MESSAGE, READ_MISMATCH_CHECK, applyPriceSupport, applyResultChecks, buildArenaPrompt, buildVerdictRepairPrompt, GROK_EMPTY_ANSWER_MESSAGE, GROK_UNREADABLE_ANSWER_MESSAGE, parseCombinedRead, parseVerdict, readOutputCap, resolveReadLocale, withMarketClosedNote, withReadLevels, VERDICT_RESTATED_CHECK, withReadLanguage, withStrategyRead, ENGLISH_READ_NOTES, type ChartData, type ReadLocale, type ReadNotes, type GrokContext } from '@/lib/grok';
 import { arenaContextCoinId, COIN_NOT_TRACKED, parseArenaChart, parseArenaContext, parseArenaStrategy, parseSelection } from '@/lib/arenaContext';
 import { serverStrategyRead } from '@/lib/arenaStrategyServer';
 import { arenaServerNumbers } from '@/lib/arenaServerNumbers';
-import { answerText, searchCitations, searchTools, searchWindow } from '@/lib/xaiAnswer';
+import { answerText, answerWasCutOff, searchCitations, searchTools, searchWindow } from '@/lib/xaiAnswer';
 import { chartFromCandles } from '@/lib/arenaChartServer';
 import { coinKind } from '@/lib/coins';
 import { usCashOpen } from '@/lib/marketHours';
@@ -408,13 +408,13 @@ export async function POST(req: NextRequest) {
      NO COUNT IN THIS SENTENCE, DELIBERATELY. It said "the twelve fields" and went stale within the
      hour, when `longShortRatio` was sourced and the list became thirteen - the same count-is-a-copy
      mistake #1889 fixed in three signpost comments. Naming the list cannot drift from it. */
-  /* THE CANDLES THE MODEL SEES, READ BY THE SERVER WHEN THE FLAG IS ON (#1605). Off by default: the browser's `chart` is used exactly as before, and
-     nothing changes until QA has measured the two against each other on a live coin. With `GROK_SERVER_CHART=1` the chart half is rebuilt from the
+  /* THE CANDLES THE MODEL SEES, READ BY THE SERVER (#1605). ON BY DEFAULT SINCE 2026-12-09 (owner: yes, with the next release, #1263 item 41); `GROK_SERVER_CHART=0` turns it off again
+     without a deploy of code, and the browser's `chart` is then used exactly as before. The chart half is rebuilt from the
      exchange's candles for the DECLARED coin and timeframe (lib/arenaChartServer.ts mirrors the browser's maths), so a hand-made request can no longer
      describe candles of its own. It FAILS OPEN to the browser's chart (any fetch error, a timeframe the shared fetch does not cover, too few candles):
      a read the user paid for is not refused because the exchange was slow, and the fixed log line says which path ran. */
   let promptChart = chart;
-  if (process.env.GROK_SERVER_CHART === '1' && coin && (EMA_SIGNAL_TFS as readonly string[]).includes(tf)) {
+  if (process.env.GROK_SERVER_CHART !== '0' && coin && (EMA_SIGNAL_TFS as readonly string[]).includes(tf)) {
     try {
       // Fresh, and from the chart's own market (lib/ribbonCandles.ts fetchChartCandles): the cached series holds an old forming candle.
       const built = chartFromCandles(tf, await fetchChartCandles(coin, tf as EMASignalTF));
@@ -524,6 +524,8 @@ export async function POST(req: NextRequest) {
   let citations: string[] = [];
   /* WHICH ENGINE ANSWERED (#1631). Grok unless the quick read is flagged to a Claude model AND the server holds a key AND the Claude call succeeded. */
   let usedEngine: Engine = 'grok';
+  /* THE ANSWER WAS STOPPED AT THE OUTPUT LIMIT (Grok: status incomplete / finish_reason length; Claude: stop_reason max_tokens). Such a read is refused and handed back below, never shown as a finished one. */
+  let cutOff = false;
   /* HAS xAI BEEN PAID YET? A box rather than a plain `let` for the reason #1965 records: TS
    * control-flow analysis does not follow an assignment made inside a nested closure, and this is
    * read in the `catch` below. Set the moment a 2xx is confirmed, in BOTH branches. */
@@ -557,8 +559,9 @@ export async function POST(req: NextRequest) {
         const e = await r.json().catch(() => ({})) as { error?: string };
         throw new Error(`xAI ${r.status}: ${e.error ?? r.statusText}`);
       }
-      spent.current = true; // 2xx: the tokens are billed from here
-      const d = await r.json();
+      const d = await r.json();   // BEFORE `spent`: a 2xx whose body cannot be read gave the customer nothing, so it is handed back by the catch (as /api/grok-chat and /api/briefing do)
+      spent.current = true; // 2xx, readable: the tokens are billed from here
+      cutOff = answerWasCutOff(d);
       await recordAiCall({ userId, callType: 'deep', model: d.model ?? 'grok-4.3', usage: d.usage });
       text = answerText(d, true);
       // #1631 A: the sources the search returned are kept - they used to be dropped here with everything but the text.
@@ -578,6 +581,7 @@ export async function POST(req: NextRequest) {
             spent.current = true; // 2xx: the tokens are billed from here
             await recordAiCall({ userId, callType: 'quick', model: c.model, usage: c.usage });
             claudeText = c.text;
+            cutOff = c.stopReason === 'max_tokens';
             usedEngine = engine;
           } catch (e) {
             // Fixed text only: nothing from the request or the error body is written to the log.
@@ -603,8 +607,9 @@ export async function POST(req: NextRequest) {
         const e = await r.json().catch(() => ({})) as { error?: string };
         throw new Error(`xAI ${r.status}: ${e.error ?? r.statusText}`);
       }
-      spent.current = true; // 2xx: the tokens are billed from here
-      const d = await r.json();
+      const d = await r.json();   // BEFORE `spent`, as for Deep
+      spent.current = true; // 2xx, readable: the tokens are billed from here
+      cutOff = answerWasCutOff(d);
       await recordAiCall({ userId, callType: 'quick', model: d.model ?? 'grok-4.3', usage: d.usage });
       text = answerText(d, false);
       }
@@ -657,6 +662,13 @@ export async function POST(req: NextRequest) {
      THE USE IS REFUNDED. This comment used to say "no refund, as for any failed xAI call" and that was wrong in the one case that
      matters: the customer paid a Deep read and saw nothing. PM measured it on 2026-10-22 - two refusals took deep_used 1 -> 2 with
      no answer either time. The reservation stays before the call (it closes a TOCTOU race); it is handed back here instead. */
+  /* A CUT-OFF ANSWER IS NEVER SHOWN AS A FINISHED ONE (#1651 AI read hunt; PM 2026-12-10). The verdict lines come first, so a read stopped at the limit used to parse, show its verdict and end mid-sentence with its levels
+     and "wait for" missing, and the use stayed counted. It is refused and handed back; the log line says how often it happens. */
+  if (cutOff) {
+    console.error(`[grok] CUT_SHORT type=${logTag(type)} coin=${logTag(coin)} tf=${logTag(tf)} engine=${usedEngine} chars=${text.trim().length}`);
+    const refunded = await refundUsageColumn(userId, column, reservedOn);
+    return NextResponse.json({ error: GROK_CUT_SHORT_MESSAGE, code: 'CUT_SHORT', refunded: refunded !== null, usage: usageAfterRefund(refunded) }, { status: 502 });
+  }
   let restated = false;
   if (!parseVerdict(text)) {
     // Nothing to restate: an empty answer is refused as empty, without paying for a second call on it.
@@ -701,7 +713,13 @@ export async function POST(req: NextRequest) {
     const refunded = await refundUsageColumn(userId, column, reservedOn);
     return NextResponse.json({ error: GROK_UNREADABLE_ANSWER_MESSAGE, code: 'BAD_ANSWER', refunded: refunded !== null, usage: usageAfterRefund(refunded) }, { status: 502 });
   }
-  const result = applyResultChecks({ ...parsed, citations }, prompt, await notesP);
+  const result = applyPriceSupport(applyResultChecks({ ...parsed, citations }, prompt, await notesP), prompt, range);
+  /* EVERY SENTENCE OF THE REASONING CONTRADICTED THE MARKET DATA: the guard removed all of it, and the read is not shown (it used to put the original back). The use is handed back. */
+  if (result.checks?.includes(READ_MISMATCH_CHECK)) {
+    console.error(`[grok] READ_MISMATCH type=${logTag(type)} coin=${logTag(coin)} tf=${logTag(tf)} engine=${usedEngine}`);
+    const refunded = await refundUsageColumn(userId, column, reservedOn);
+    return NextResponse.json({ error: GROK_MISMATCH_MESSAGE, code: 'READ_MISMATCH', refunded: refunded !== null, usage: usageAfterRefund(refunded) }, { status: 502 });
+  }
   /* THE INPUTS THIS READ WAS GIVEN, one line each (PM audit: a read contradicted its own EMA9/VWAP and there was no way to tell what it had been handed). Numbers only: no user, no prompt text. */
   {
     const inp = extractReadInputs(prompt);
