@@ -16,6 +16,7 @@ test('F1. small prices keep their digits: PEPE 0.00001234, 0.0042, 0.5, 0.123456
   assert.equal(fmtAlertPrice(95000), '95,000');
   assert.equal(fmtAlertPrice(1), '1');
   assert.equal(fmtAlertPrice(1234567.5), '1,234,567.5');
+  assert.equal(fmtAlertPrice(3.14159), '3.142', 'from 1 up it is the usual grouped number (three decimals), not five significant digits');
 });
 test('F2. the edges: zero is 0, never a blank or a dash; a price that is not a number is shown as it is, never as $0 or a thrown error', () => {
   assert.equal(fmtAlertPrice(0), '0');
