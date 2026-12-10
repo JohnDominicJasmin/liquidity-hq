@@ -35,7 +35,7 @@ const BAR = 4.5;
  *  `{ start: 4, end: 7, bg: 'rgba(248,113,113,0.45)', labelKey: 'HOURS_SEG_DEAD' … }` */
 function bandsFromPage(): Array<{ label: string; bg: string }> {
   const out: Array<{ label: string; bg: string }> = [];
-  for (const m of PAGE.matchAll(/bg:\s*'([^']+)',\s*labelKey:\s*'([A-Z_]+)'/g)) {
+  for (const m of PAGE.matchAll(/bg:\s*'([^']+)',\s*labelKey:\s*'([A-Z0-9_]+)'/g)) {   /* digits allowed: HOURS_SEG_NY2 and HOURS_SEG_PRIME2 (#3135 renamed the two New York windows) */
     out.push({ label: m[2].replace('HOURS_SEG_', ''), bg: m[1] });
   }
   return out;

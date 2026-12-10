@@ -57,8 +57,10 @@ test('B4. the WAIT Watching list is watchedItems(result): wait only; the watch a
   assert.ok(box.includes('const watched = watchedItems(r);') && box.includes('{watched.length > 0 && (') && box.includes('data-testid="strategy-call-watching"') && box.includes("{t('STRAT_WATCHING')}: "), 'the call box does not show watchedItems under its label, or gates it on something else');
 });
 test('B5. the Market Read says how many signals agree; no default still promises a best setup or asks about trading; the Watching key is registered', () => {
-  assert.equal(en.MARKET_READ_EYEBROW_Q, ' · how many signals agree'); assert.equal(en.MARKET_READ_SCALE_GOOD, '≥ 70 most agree'); assert.equal(en.MARKET_READ_GOOD_TICK_TITLE, 'Signals agree ≥70');
-  assert.match(en.MARKET_READ_TIP, /how many signals agree/i); assert.match(en.MARKET_READ_TIP, /A description, not advice/);
+  /* RE-ANCHORED for #3165 (F12, PM 2026-12-10): the score says how STRONG conditions are, not how many signals agree (it holds no direction); the words follow. */
+  assert.equal(en.MARKET_READ_EYEBROW_Q, ' · how strong conditions are'); assert.equal(en.MARKET_READ_SCALE_GOOD, '≥ 70 strong'); assert.equal(en.MARKET_READ_GOOD_TICK_TITLE, 'Strong conditions ≥70');
+  assert.match(en.MARKET_READ_TIP, /how strong conditions are/i); assert.match(en.MARKET_READ_TIP, /A description, not advice/);
+  assert.doesNotMatch(en.MARKET_READ_TIP, /how many signals agree/i, 'the tip promises agreement again');
   assert.equal(en.DASHBOARD_HINT_BODY, 'Your at-a-glance market read - overall conditions and the signals worth a look.');
   const bad = Object.entries(en).filter(([k, v]) => /^(MARKET_READ_|DASHBOARD_HINT_BODY)/.test(k) && /best setup|before you place a trade|good time to trade|is now a good time/i.test(v)).map(([k, v]) => `${k}: ${v}`); assert.deepEqual(bad, []);
   assert.equal(en.STRAT_WATCHING, 'Watching'); assert.ok(read('lib/labelKeys.ts').includes("'STRAT_WATCHING'"), 'STRAT_WATCHING is not registered');
