@@ -10,6 +10,7 @@ import EmptyState from '@/components/EmptyState';
 import { withAlpha } from '@/lib/color';
 import LoadingState from '@/components/LoadingState';
 import { useLabels } from '@/lib/labels';
+import { apiErrorText } from '@/lib/apiErrorText';
 import type { LabelKey } from '@/lib/labelKeys';
 import { TEXT_LIMITS } from '@/lib/ownRowLimits';
 import AiDisclaimer from '@/components/AiDisclaimer';
@@ -207,7 +208,7 @@ export default function HypothesisTracker() {
         await fetchHypotheses();
       } else {
         const e = await res.json().catch(() => ({})) as { error?: string };
-        setCfError(e.error ?? t('HYPOTHESIS_TRACKER_SAVE_ERROR_FALLBACK'));
+        setCfError(apiErrorText(t, res.status, undefined, e.error, 'HYPOTHESIS_TRACKER_SAVE_ERROR_FALLBACK'));
       }
     } catch {
       setCfError(t('HYPOTHESIS_TRACKER_NETWORK_ERROR'));
@@ -270,7 +271,7 @@ export default function HypothesisTracker() {
     if (confirmedNotEntitled) { setProLocked(true); return; }
     setAnalyzingId(id);
     try {
-      const res = await apiFetch(`/api/hypotheses/${id}/analyze`, { method: 'POST' });
+      const res = await apiFetch(`/api/hypotheses/${id}/analyze`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ locale }) });
       const json = await res.json() as { verdict?: string; status?: string; error?: string };
       if (res.status === 403 && json.error === 'PRO_REQUIRED') { setProLocked(true); return; }
       if (json.verdict) {

@@ -20,12 +20,14 @@ import { DEFAULT_SOUND_PREFS, type ArenaSoundPrefs } from './arenaSoundPrefs.ts'
  * (Browsers throttle background timers, so a ping can arrive up to about a minute late there, never early.) */
 export interface LiveBarsInfo { coin: string; tf: string; bars: Bar[] }
 
-export function useArenaSounds({ enabled, coin, tf, signal, prefs = DEFAULT_SOUND_PREFS }: {
+export function useArenaSounds({ enabled, coin, tf, signal, strategyId = null, prefs = DEFAULT_SOUND_PREFS }: {
   enabled: boolean;
   /** The sound picker (Settings): which sound, its volume, and which of the three triggers play. */
   prefs?: ArenaSoundPrefs;
   coin: string;
   tf: string;
+  /** The picked strategy the signal belongs to: changing it starts a new baseline, so swapping strategy never pings by itself. */
+  strategyId?: string | null;
   signal: { loading?: boolean; error?: unknown; signalTimestamp?: number | null; signalDir?: 'long' | 'short' | null } | null | undefined;
 }): { onLiveBars: (info: LiveBarsInfo) => void } {
   const ctxRef = useRef({ enabled, coin, tf, prefs });
@@ -46,7 +48,7 @@ export function useArenaSounds({ enabled, coin, tf, signal, prefs = DEFAULT_SOUN
   const loading = !!signal?.loading;
   const id = signalIdentity(signal);
   useEffect(() => {
-    const key = `${coin}|${tf}`;
+    const key = `${coin}|${tf}|${strategyId ?? ''}`;
     const base = baseRef.current;
     if (base.key !== key) {                      // a new coin or timeframe: start over, remember, never ping
       baseRef.current = { key, id: loading ? undefined : id };
@@ -59,7 +61,7 @@ export function useArenaSounds({ enabled, coin, tf, signal, prefs = DEFAULT_SOUN
     const kind = pingForSignalChange(base.id, id);
     base.id = id;
     if (kind && enabled && ctxRef.current.prefs.on.signal) playPing(kind, { sound: ctxRef.current.prefs.sound, volume: ctxRef.current.prefs.volume });
-  }, [coin, tf, id, loading, enabled]);
+  }, [coin, tf, strategyId, id, loading, enabled]);
 
   const onLiveBars = useCallback((info: LiveBarsInfo) => {
     const cur = ctxRef.current;

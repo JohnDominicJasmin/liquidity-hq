@@ -33,7 +33,10 @@ const words = (s: string) => s.trim().split(/\s+/).length;
 test('P1. CONTROL + the number: the copy says exactly the registry size, everywhere', () => {
   assert.ok(STRATEGIES.length >= 10, `CONTROL: registry size ${STRATEGIES.length}`);
   assert.deepEqual(Object.keys(L).sort(), ['ar', 'en', 'ko', 'ru', 'zh'], `CONTROL: landing locales parsed: ${Object.keys(L).join(',')}`);
-  assert.ok(new RegExp(`^${STRATEGIES.length} strategies on every coin`).test(defaults[KEYS.strategies]), `the /upgrade label says: ${defaults[KEYS.strategies]} (registry has ${STRATEGIES.length})`);
+  /* RE-ANCHORED for #3192 (claims audit): "on every coin" was not true (some strategies need futures data or certain timeframes), so the line says "on the chart" and names that; the count still equals the registry */
+  assert.ok(defaults[KEYS.strategies].startsWith(`${STRATEGIES.length} strategies on the chart`), `the /upgrade label says: ${defaults[KEYS.strategies]} (registry has ${STRATEGIES.length})`);
+  assert.equal(defaults[KEYS.strategies].includes('on every coin'), false, 'the line claims every strategy runs on every coin again');
+  assert.ok(defaults[KEYS.strategies].includes('futures data') && defaults[KEYS.strategies].includes('timeframes'), 'the line no longer says why some strategies are not everywhere');
   for (const [loc, v] of Object.entries(L)) assert.ok(v.strategiesAll.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)).includes(String(STRATEGIES.length)), `${loc}: the landing line does not carry ${STRATEGIES.length}: ${v.strategiesAll}`);
 });
 test('P2. /upgrade and the landing card say the same three things in English', () => {

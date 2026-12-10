@@ -1,4 +1,5 @@
 'use client';
+import { fundingBandOf } from '@/lib/fundingBands';
 import SignInAgainLink from '@/components/SignInAgainLink';
 import FeedDownNotice from '@/components/FeedDownNotice';
 import { useState, useEffect } from 'react';
@@ -22,6 +23,7 @@ import PageHint from '@/components/PageHint';
 import Tip from '@/components/Tip';
 import { SkeletonBar } from '@/components/Skeleton';
 import { useLabels } from '@/lib/labels';
+import { apiErrorText } from '@/lib/apiErrorText';
 import { fngWord } from '@/lib/shortWords';
 import type { LabelKey } from '@/lib/labelKeys';
 import { macroStampDate } from '@/lib/macroStamp';
@@ -104,12 +106,13 @@ function getSignalTags(
   const tags: string[] = [];
   if (coin.fundingRate != null) {
     const fr = coin.fundingRate * 100;
+    const fb = fundingBandOf(coin.fundingRate);   // the one band set (lib/fundingBands.ts)
     if (dir === 'LONG_LIQ') {
-      if (fr >= 0.05)        tags.push(t('BRIEFING_TAG_FR_POS', { value: fr.toFixed(2) }));
-      else if (fr >= 0.01)   tags.push(t('BRIEFING_TAG_FR_ELEVATED'));
+      if (fb === 'heavyPos')      tags.push(t('BRIEFING_TAG_FR_POS', { value: fr.toFixed(2) }));
+      else if (fb === 'mildPos')  tags.push(t('BRIEFING_TAG_FR_ELEVATED'));
     } else {
-      if (fr <= -0.03)       tags.push(t('BRIEFING_TAG_FR_NEG_VALUE', { value: fr.toFixed(2) }));
-      else if (fr <= -0.005) tags.push(t('BRIEFING_TAG_FR_NEG'));
+      if (fb === 'heavyNeg')      tags.push(t('BRIEFING_TAG_FR_NEG_VALUE', { value: fr.toFixed(2) }));
+      else if (fb === 'mildNeg')  tags.push(t('BRIEFING_TAG_FR_NEG'));
     }
   }
   const ar = accountRatio(coin);
@@ -270,7 +273,7 @@ export default function BriefingTerminal() {
   const days   = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
   const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
   const h = now?.getHours() ?? 0, m = now?.getMinutes() ?? 0;
-  const timeStr = now ? `${pad2(h % 12 || 12)}:${pad2(m)} ${h >= 12 ? 'PM' : 'AM'} ${localZoneAbbr()}` : '';
+  const timeStr = now ? `${pad2(h % 12 || 12)}:${pad2(m)} ${h >= 12 ? 'PM' : 'AM'} ${localZoneAbbr(new Date(), locale)}` : '';
   const dateStr = now ? `${days[now.getDay()]}, ${months[now.getMonth()]} ${now.getDate()}` : '';
 
   const coinRows = COINS.map(id => ({
@@ -309,10 +312,11 @@ export default function BriefingTerminal() {
         _usage?: { briefing_used: number; briefing_limit: number };
       };
       if (!res.ok || data.error) {
+        /* The server's own sentence is never shown (English sweep #1185): the code and the status pick the words. */
         setBriefErr(
           data.code === 'RATE_LIMIT'
-            ? t('BRIEFING_RATE_LIMIT_MSG', { error: data.error ?? t('BRIEFING_RATE_LIMIT_DEFAULT'), resetTime: nextResetLocalTime() })
-            : data.error ?? t('BRIEFING_UNKNOWN_ERROR')
+            ? t('BRIEFING_RATE_LIMIT_MSG', { error: t('BRIEFING_RATE_LIMIT_DEFAULT'), resetTime: nextResetLocalTime(locale) })
+            : res.status === 503 ? t('AI_ERR_UNAVAILABLE') : apiErrorText(t, res.status, data.code, data.error, 'BRIEFING_UNKNOWN_ERROR')
         );
       } else {
         setBrief(data.briefing ?? '');
@@ -416,15 +420,15 @@ export default function BriefingTerminal() {
       <PageHint
         pageKey="briefing"
         title={t('BRIEFING_HINT_TITLE')}
-        body={t('BRIEFING_HINT_BODY')}
+        body={t('BRIEFING_HINT_BODY2')}
       />
 
       {/* ── Top 3 Setups ── (hidden when no coin has a price once the wait is over: audit B2) */}
       <TPanel style={!pricesLoaded && graceOver ? { display: 'none' } : undefined}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-          <div className="lbl" style={{ margin: 0 }}>{t('BRIEFING_TOP3_TITLE')} {t('BRIEFING_TOP_SETUPS_QUALIFY', { n: top3Setups.length })}</div>
+          <div className="lbl" style={{ margin: 0 }}>{t('BRIEFING_TOP3_TITLE2')} {t('BRIEFING_TOP_SETUPS_QUALIFY', { n: top3Setups.length })}</div>
           <Link href="/arena" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', minHeight: 24 }}>
-            {t('BRIEFING_SEE_ALL_ARENA')}
+            {t('BRIEFING_SEE_ALL_ARENA2')}
           </Link>
         </div>
 
@@ -438,7 +442,7 @@ export default function BriefingTerminal() {
           </div>
         ) : top3Setups.length === 0 ? (
           <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', padding: '4px 0' }}>
-            {t('BRIEFING_NO_SETUPS')}
+            {t('BRIEFING_NO_SETUPS2')}
           </div>
         ) : (
           top3Setups.map(({ id, c, sq }, i) => {
@@ -465,7 +469,7 @@ export default function BriefingTerminal() {
                The washes are left alone deliberately: tokenising them would
                move the ground these numbers were measured against. */
             const dirColor = isLong ? 'var(--green-2)' : 'var(--red-fg)';
-            const dirLabel = isLong ? t('BRIEFING_DIR_LONG') : t('BRIEFING_DIR_SHORT');
+            const dirLabel = isLong ? t('BRIEFING_DIR_LONG2') : t('BRIEFING_DIR_SHORT2');
             const tags     = c ? getSignalTags(c, sq.dir as 'LONG_LIQ' | 'SHORT_SQ', t) : [];
             const isLast   = i === top3Setups.length - 1;
             return (
@@ -743,7 +747,7 @@ export default function BriefingTerminal() {
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: shown.length > 0 ? 10 : 0 }}>
               <div className="lbl" style={{ margin: 0 }}>{t('BRIEFING_NOTABLE_SIGNALS_TITLE')}</div>
               <Link href="/scanner" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', minHeight: 24 }}>
-                {t('BRIEFING_FULL_SCANNER_LINK')}
+                {t('BRIEFING_FULL_SCANNER_LINK2')}
               </Link>
             </div>
             {!pricesLoaded ? (
@@ -781,7 +785,7 @@ export default function BriefingTerminal() {
                 {extra > 0 && (
                   <Link href="/scanner" style={{ textDecoration: 'none', display: 'block', paddingTop: 8, borderTop: '0.5px solid var(--bdr)', marginTop: 2 }}>
                     <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', textAlign: 'center' }}>
-                      {t('BRIEFING_MORE_SIGNALS', { count: extra })}
+                      {t('BRIEFING_MORE_SIGNALS2', { count: extra })}
                     </div>
                   </Link>
                 )}

@@ -31,6 +31,7 @@ import type { LandingDict, Locale } from '@/lib/i18n/dictionaries';
 import { FREE_PLAN_FEATURES, PRO_PLAN_FEATURES } from '@/lib/planFeatures';
 import { interpolate } from '@/lib/labels';
 import { SUPPORT_EMAIL, SUPPORT_MAILTO } from '@/lib/supportContact';
+import { dateLocale } from '@/lib/dateLocale';
 
 interface Props {
   dict: LandingDict;
@@ -93,7 +94,7 @@ const FEATURE_ICONS: ReactNode[] = [
   <g key="f"><circle cx="12" cy="12" r="7" /><circle cx="12" cy="12" r="2.5" /><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21" /></g>,
 ];
 
-function LiveReadPanel({ mobile, dict }: { mobile: boolean; dict: LandingDict }) {
+function LiveReadPanel({ mobile, dict, locale }: { mobile: boolean; dict: LandingDict; locale: Locale }) {
   const { store } = useMarket();
   const d = store.coins[LIVE_READ_COIN];
   const oi1h = useOI1h(LIVE_READ_COIN);
@@ -218,7 +219,7 @@ function LiveReadPanel({ mobile, dict }: { mobile: boolean; dict: LandingDict })
           {dict.liveRead.title}, {LIVE_READ_COIN.toUpperCase()}
         </span>
         <span style={{ marginLeft: 'auto', fontSize: 10, fontFamily: 'var(--font-mono), monospace', color: 'var(--txt3)' }}>
-          {clockMs !== null && !store.pricesFailed ? new Date(clockMs).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : ''}
+          {clockMs !== null && !store.pricesFailed ? new Date(clockMs).toLocaleTimeString(dateLocale(locale), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : ''}
         </span>
       </div>
 
@@ -404,7 +405,7 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
             )}
           </div>
 
-          <LiveReadPanel mobile={!heroWide} dict={dict} />
+          <LiveReadPanel mobile={!heroWide} dict={dict} locale={locale} />
         </div>
       </section>
 
@@ -519,7 +520,7 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
           <div style={{ flex: isDesktop ? 1 : undefined, background: 'var(--bg0)', padding: isDesktop ? '30px 28px' : '20px 18px' }}>
             <div style={{ fontSize: 12, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt2)' }}>{dict.pricing.free.name}</div>
             <div style={{ fontSize: isDesktop ? 46 : 36, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)', lineHeight: 1, marginTop: 4 }}>
-              $0<span style={{ fontSize: 14, fontFamily: 'var(--font-mono), monospace', color: 'var(--txt3)' }}>/mo</span>
+              $0<span style={{ fontSize: 14, fontFamily: 'var(--font-mono), monospace', color: 'var(--txt3)' }}>{dict.pricing.perMonth}</span>
             </div>
             <div style={{ fontSize: 13.5, color: 'var(--txt2)', marginTop: 12 }}>{dict.pricing.free.sub}</div>
             <ul style={{ listStyle: 'none', margin: '22px 0 0', padding: 0 }}>
@@ -569,7 +570,7 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
             </div>
             <div style={{ fontSize: isDesktop ? 46 : 36, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)', lineHeight: 1, marginTop: 4 }}>
               {/* #1400: the monthly price is the headline; /upgrade shows all three plans. OWNER copy. */}
-              $49<span style={{ fontSize: 14, fontFamily: 'var(--font-mono), monospace', color: 'var(--txt3)' }}>/mo</span>
+              $49<span style={{ fontSize: 14, fontFamily: 'var(--font-mono), monospace', color: 'var(--txt3)' }}>{dict.pricing.perMonth}</span>
             </div>
             <div style={{ fontSize: 13.5, color: 'var(--txt2)', marginTop: 12 }}>{dict.pricing.pro.sub}</div>
             <ul style={{ listStyle: 'none', margin: '22px 0 0', padding: 0 }}>
@@ -684,12 +685,12 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
           flexDirection: isDesktop ? undefined : 'column', gap: isDesktop ? '24px 40px' : 16, marginTop: 22,
         }}>
           {[
-            { label: 'Educational Use', text: 'All content - signals, scores, alerts, and AI commentary - is for informational purposes only. Nothing constitutes a recommendation to buy, sell, or hold any asset.' },
-            { label: 'Trading Risk', text: 'Crypto trading involves substantial risk. Prices are volatile, leverage magnifies losses, and most active traders lose money. Only trade with money you can afford to lose.' },
-            { label: 'No Investment Advice', text: 'We are not a registered investment advisor, and we do not execute trades or hold customer funds. You are solely responsible for your own trading decisions. Consult a licensed professional before making any investment decision.' },
-            { label: 'AI Analysis', text: aiAnalysisBody },
-            { label: 'Data Sources', text: 'Price, funding, and OI data sourced from Binance and Bybit. News from Finnhub, Fear & Greed from Alternative.me. We do not guarantee accuracy, completeness, or availability of third-party feeds.' },
-            { label: 'No Affiliation', text: 'LiquidityHQ is not affiliated with, endorsed by, or sponsored by any exchange or data provider referenced here. All trademarks belong to their respective owners.' },
+            { label: dict.footer.disclosureHeads.educational, text: 'All content - signals, scores, alerts, and AI commentary - is for informational purposes only. Nothing constitutes a recommendation to buy, sell, or hold any asset.' },
+            { label: dict.footer.disclosureHeads.risk, text: 'Crypto trading involves substantial risk. Prices are volatile, leverage magnifies losses, and most active traders lose money. Only trade with money you can afford to lose.' },
+            { label: dict.footer.disclosureHeads.advice, text: 'We are not a registered investment advisor, and we do not execute trades or hold customer funds. You are solely responsible for your own trading decisions. Consult a licensed professional before making any investment decision.' },
+            { label: dict.footer.disclosureHeads.ai, text: aiAnalysisBody },
+            { label: dict.footer.disclosureHeads.sources, text: 'Price, funding, and OI data sourced from Binance and Bybit. News from Finnhub, Fear & Greed from Alternative.me. We do not guarantee accuracy, completeness, or availability of third-party feeds.' },
+            { label: dict.footer.disclosureHeads.affiliation, text: 'LiquidityHQ is not affiliated with, endorsed by, or sponsored by any exchange or data provider referenced here. All trademarks belong to their respective owners.' },
           ].map(item => (
             <div key={item.label}>
               <div style={{ fontSize: isDesktop ? 10 : 9.5, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt2)' }}>{item.label}</div>

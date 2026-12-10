@@ -6,7 +6,7 @@ import { useNow } from '@/lib/useNow';
 import { useGraceElapsed } from '@/lib/useGrace';
 import { calendarFromResponse } from '@/lib/econCalendarFeed';
 import { deadlineSignal } from '@/lib/deadlineSignal';
-import { GEO_KEYWORDS, ECON_NOTES, getCoinsInHeadline, hasAnyKeyword, econImpactKey } from '@/lib/classify';
+import { GEO_KEYWORDS, ECON_NOTES, getCoinsInHeadline, hasAnyKeyword, econImpactKey, isBreaking } from '@/lib/classify';
 import { isSafeHttpUrl } from '@/lib/safeUrl';
 import { withAlpha } from '@/lib/color';
 import LoadingState from '@/components/LoadingState';
@@ -19,7 +19,7 @@ import { dateLocale } from '@/lib/dateLocale';
 type Tab = 'foryou' | 'breaking' | 'all' | 'geo' | 'crypto' | 'events';
 
 const TABS: { id: Tab; labelKey: LabelKey }[] = [
-  { id: 'foryou',   labelKey: 'NEWS_TAB_FORYOU'   },
+  { id: 'foryou',   labelKey: 'NEWS_TAB_TOP'      },
   { id: 'breaking', labelKey: 'NEWS_TAB_BREAKING'  },
   { id: 'all',      labelKey: 'NEWS_TAB_ALL'       },
   { id: 'geo',      labelKey: 'NEWS_TAB_GEO' },
@@ -46,8 +46,9 @@ function decodeEntities(str: string): string {
 
 type TFn = (key: LabelKey, vars?: Record<string, string | number>) => string;
 
-function timeAgo(ts: number, t: TFn): string {
-  const s = Math.floor(Date.now() / 1000 - ts);
+/* `nowMs` is the page's own one-minute tick (useNow), so a card's age keeps counting while the tab is open instead of freezing at the render it was drawn in. */
+function timeAgo(ts: number, t: TFn, nowMs: number): string {
+  const s = Math.max(0, Math.floor(nowMs / 1000 - ts));
   if (s < 60)    return t('NEWS_TIME_JUST_NOW');
   if (s < 3600)  return t('NEWS_TIME_MINUTES_AGO', { n: Math.floor(s / 60) });
   if (s < 86400) return t('NEWS_TIME_HOURS_AGO', { n: Math.floor(s / 3600) });
@@ -67,11 +68,16 @@ function fmtUSD(v: number): string {
   return '$' + (v / 1000).toFixed(0) + 'K';
 }
 
-function askGrok(headline: string, t: TFn) {
+function askGrok(a: { headline: string; source: string; ts: number; type: 'red' | 'amber' | 'purple' }, t: TFn, nowMs: number) {
+  /* THE QUESTION SAYS WHAT IT IS ABOUT (path 11 hunt): the headline's own source and age, its coin tag (BTC only when the headline names none), the word "Breaking" only when the card is breaking, and a neutral ending
+     instead of "should I adjust my position?". The chat takes the coin only when the app tracks it. */
+  const coin = getCoinsInHeadline(a.headline)[0] ?? 'BTC';
+  const prompt = t(isBreaking(a.type, a.headline, nowMs / 1000 - a.ts) ? 'NEWS_ASK_AI_PROMPT_BREAKING' : 'NEWS_ASK_AI_PROMPT2',
+    { headline: decodeEntities(a.headline), source: a.source, age: timeAgo(a.ts, t, nowMs), coin });
   window.dispatchEvent(new CustomEvent('grok-chat', {
     detail: {
-      coin: 'btc',
-      prompt: t('NEWS_ASK_AI_PROMPT', { headline }),
+      coin: coin.toLowerCase(),
+      prompt,
       // #1631 (owner 2026-10-21, applied here by PM): fill the question in and wait for Send - a click spends no AI use.
       prefillOnly: true,
     },
@@ -147,7 +153,7 @@ function SentimentBadge({ headline }: { headline: string }) {
     ? { bg: 'rgba(52,211,153,0.12)',  border: 'rgba(52,211,153,0.3)',   color: 'var(--green-2)', label: t('NEWS_SENTIMENT_BULLISH', { prefix }) }
     : { bg: 'rgba(248,113,113,0.08)', border: 'rgba(248,113,113,0.3)',  color: 'var(--red-soft)', label: t('NEWS_SENTIMENT_BEARISH', { prefix }) };
   return (
-    <span style={{
+    <span title={t('NEWS_FROM_KEYWORDS')} style={{
       display: 'inline-flex', alignItems: 'center',
       padding: '2px 7px', borderRadius: 20,
       background: cfg.bg, border: `0.5px solid ${cfg.border}`,
@@ -169,7 +175,7 @@ function CoinBuzzBar({ mentions }: { mentions: { symbol: string; total: number; 
       display: 'flex', alignItems: 'center', gap: 6,
       padding: '8px 0 10px', overflowX: 'auto', scrollbarWidth: 'none',
     }}>
-      <span style={{
+      <span title={t('NEWS_FROM_KEYWORDS')} style={{
         fontSize: 'var(--fs-micro)', color: 'var(--txt3)', fontWeight: 600,
         flexShrink: 0,
       }}>
@@ -309,11 +315,12 @@ const categoryWords = (tag: string) => tag.split(' ').map((w, i) => (['FED', 'OP
 /* ────────────────────────────────────────────────
    HERO CARD - first story, spans all 3 columns
 ──────────────────────────────────────────────── */
-function HeroCard({ a }: { a: AlertItem }) {
+function HeroCard({ a, nowMs }: { a: AlertItem; nowMs: number }) {
   const { t } = useLabels();
   const cfg   = TYPE_CFG[a.type];
   const geo   = getGeoMeta(a.headline);
-  const label = geo ? categoryWords(geo.tag) : t(cfg.labelKey);
+  /* THE BREAKING BADGE NEEDS A MARKET-MOVING HEADLINE AND AN AGE OF AT MOST AN HOUR (lib/classify.ts isBreaking); an older or non-market red headline reads "News". */
+  const label = geo ? categoryWords(geo.tag) : a.type === 'red' && !isBreaking(a.type, a.headline, nowMs / 1000 - a.ts) ? t('NEWS_TYPE_BADGE_GENERAL') : t(cfg.labelKey);
   const photo = usablePhoto(a);
   const title = decodeEntities(a.headline);
 
@@ -332,7 +339,7 @@ function HeroCard({ a }: { a: AlertItem }) {
             <SourcePill source={a.source} />
             <SentimentBadge headline={a.headline} />
           </div>
-          <span className="ncard-meta">{timeAgo(a.ts, t)}</span>
+          <span className="ncard-meta">{timeAgo(a.ts, t, nowMs)}</span>
         </div>
         <h2 className="ncard-grid-headline">
           {a.link
@@ -340,7 +347,7 @@ function HeroCard({ a }: { a: AlertItem }) {
             : title}
         </h2>
         <div className="ncard-grid-actions">
-          <button className="ncard-ask-btn" onClick={() => askGrok(a.headline, t)}>
+          <button className="ncard-ask-btn" onClick={() => askGrok(a, t, nowMs)}>
             {t('NEWS_ASK_AI_BUTTON')}
           </button>
           {a.link && (
@@ -357,13 +364,13 @@ function HeroCard({ a }: { a: AlertItem }) {
 /* ────────────────────────────────────────────────
    GRID NEWS CARD - one cell in the 3-col grid
 ──────────────────────────────────────────────── */
-function NewsCard({ a, hero = false }: { a: AlertItem & { geo?: { tag: string; note: string } | null }; hero?: boolean }) {
+function NewsCard({ a, nowMs, hero = false }: { a: AlertItem & { geo?: { tag: string; note: string } | null }; nowMs: number; hero?: boolean }) {
   const { t } = useLabels();
-  if (hero) return <HeroCard a={a} />;
+  if (hero) return <HeroCard a={a} nowMs={nowMs} />;
 
   const cfg    = TYPE_CFG[a.type];
   const geo    = getGeoMeta(a.headline);
-  const label  = geo ? categoryWords(geo.tag) : t(cfg.labelKey);
+  const label  = geo ? categoryWords(geo.tag) : a.type === 'red' && !isBreaking(a.type, a.headline, nowMs / 1000 - a.ts) ? t('NEWS_TYPE_BADGE_GENERAL') : t(cfg.labelKey);
   const photo  = usablePhoto(a);
   const title  = decodeEntities(a.headline);
 
@@ -382,7 +389,7 @@ function NewsCard({ a, hero = false }: { a: AlertItem & { geo?: { tag: string; n
             <SourcePill source={a.source} />
             <SentimentBadge headline={a.headline} />
           </div>
-          <span className="ncard-meta">{timeAgo(a.ts, t)}</span>
+          <span className="ncard-meta">{timeAgo(a.ts, t, nowMs)}</span>
         </div>
         <h3 className="ncard-grid-headline">
           {a.link
@@ -390,7 +397,7 @@ function NewsCard({ a, hero = false }: { a: AlertItem & { geo?: { tag: string; n
             : title}
         </h3>
         <div className="ncard-grid-actions">
-          <button className="ncard-ask-btn" onClick={() => askGrok(a.headline, t)}>
+          <button className="ncard-ask-btn" onClick={() => askGrok(a, t, nowMs)}>
             {t('NEWS_ASK_AI_BUTTON')}
           </button>
           {a.link && (
@@ -462,6 +469,26 @@ function useEconRouteFallback(needed: boolean): { events: EconEvent[]; answered:
 /* ────────────────────────────────────────────────
    PAGE
 ──────────────────────────────────────────────── */
+/** HOW MANY NEWS SOURCES ARE NOT ANSWERING (app/api/news/sources): read once and every 5 minutes. Unknown (a failed read) shows nothing: a count is shown only when it is real. */
+function useNewsSources(): { total: number; failing: number } | null {
+  const [state, setState] = useState<{ total: number; failing: number } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const load = async () => {
+      try {
+        const res = await fetch('/api/news/sources', { signal: deadlineSignal(10_000) });
+        if (!res.ok) return;
+        const j = await res.json() as { total?: unknown; failing?: unknown };
+        if (alive && typeof j.total === 'number' && typeof j.failing === 'number') setState({ total: j.total, failing: j.failing });
+      } catch { /* unknown: nothing is shown */ }
+    };
+    void load();
+    const iv = setInterval(load, 5 * 60_000);
+    return () => { alive = false; clearInterval(iv); };
+  }, []);
+  return state;
+}
+
 export default function NewsPage() {
   const { t, locale } = useLabels();
   const { alerts, geoEvents, econEvents: providerEconEvents, econStale, eventsLoaded, whaleAlerts, alertsLoaded, alertsFailed, retryNews } = useNews();
@@ -474,6 +501,10 @@ export default function NewsPage() {
   const econEvents = providerEconEvents.length > 0 ? providerEconEvents : econFallback.events;
   const econEmptyIsTrue = providerTrusted || econFallback.answered;
   const [tab, setTab] = useState<Tab>('foryou');
+  /* ONE MINUTE TICK FOR EVERY AGE AND THE BREAKING RULE ON THE PAGE (path 11 hunt). */
+  const nowMs = useNow(60_000);
+  const nowSec = nowMs / 1000;
+  const sources = useNewsSources();
 
   /* ── Coin mention tally ── */
   const coinMentions = (() => {
@@ -495,7 +526,7 @@ export default function NewsPage() {
 
   /* ── Categorise ── */
   const breaking = alerts
-    .filter(a => a.type === 'red')
+    .filter(a => isBreaking(a.type, a.headline, nowSec - a.ts))
     .sort((a, b) => b.ts - a.ts);
 
   const catalysts = alerts
@@ -538,7 +569,7 @@ export default function NewsPage() {
     return (
       <div className="nfeed">
         {items.map((a, i) => (
-          <NewsCard key={a.id} a={a} hero={showHero && i === 0} />
+          <NewsCard key={a.id} a={a} nowMs={nowMs} hero={showHero && i === 0} />
         ))}
       </div>
     );
@@ -553,10 +584,18 @@ export default function NewsPage() {
           {t('NEWS_PAGE_TITLE')}
         </h1>
         <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginBottom: 12 }}>
-          {t('NEWS_SOURCE_LIST')}
-          <span style={{ marginLeft: 8, fontWeight: 700, color: alerts.length > 0 ? 'var(--green)' : 'var(--txt3)' }}>
-            · {t('NEWS_ALERT_COUNT', { count: alerts.length, s: alerts.length !== 1 ? 's' : '' })}
-          </span>
+          {t('NEWS_SOURCE_LIST2')}
+          {sources && sources.failing > 0 && (
+            <span role="status" style={{ marginLeft: 8, fontWeight: 700, color: 'var(--amber)' }}>
+              {t('NEWS_SOURCES_DOWN', { n: sources.failing, m: sources.total })}
+            </span>
+          )}
+          {/* NO "0 alerts" BEFORE THE FEED HAS ANSWERED (bounty PM-B16, unknown is not zero): the count shows once the alerts have loaded or some are in; a feed that failed says nothing here (the page says it below). */}
+          {(alertsLoaded || alerts.length > 0) && (
+            <span style={{ marginLeft: 8, fontWeight: 700, color: alerts.length > 0 ? 'var(--green)' : 'var(--txt3)' }}>
+              {t('NEWS_ALERT_COUNT2', { count: alerts.length })}
+            </span>
+          )}
         </div>
       </div>
 
@@ -598,7 +637,7 @@ export default function NewsPage() {
               <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('NEWS_BREAKING_EMPTY_BODY')}</div>
             </div>
           ) : (
-            breaking.map((a, i) => <NewsCard key={a.id} a={a} hero={i === 0} />)
+            breaking.map((a, i) => <NewsCard key={a.id} a={a} nowMs={nowMs} hero={i === 0} />)
           )}
         </div>
       )}
@@ -646,7 +685,7 @@ export default function NewsPage() {
               <div style={{ fontSize: 'var(--fs-body)', color: 'var(--txt2)', fontWeight: 600, marginBottom: 4 }}>{t('NEWS_FORYOU_EMPTY_TITLE')}</div>
               <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('NEWS_FORYOU_EMPTY_BODY')}</div>
               <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 12 }}>
-                {t('NEWS_SOURCE_LIST')}
+                {t('NEWS_SOURCE_LIST2')}
               </div>
             </div>
           )}
@@ -662,7 +701,7 @@ export default function NewsPage() {
                     <span className="ncard-type-badge" style={{ color: col }}>
                       {t('NEWS_WHALE_BADGE', { arrow: isBuy ? '↑' : '↓', symbol: w.symbol, side: isBuy ? t('NEWS_WHALE_SIDE_BUY') : t('NEWS_WHALE_SIDE_SELL') })}
                     </span>
-                    <span className="ncard-meta">{timeAgo(w.ts, t)}</span>
+                    <span className="ncard-meta">{timeAgo(w.ts, t, nowMs)}</span>
                   </div>
                   <h3 className="ncard-grid-headline" style={{ color: col }}>
                     {t('NEWS_WHALE_HEADLINE', { usd: fmtUSD(w.usdValue), action: isBuy ? t('NEWS_WHALE_BOUGHT') : t('NEWS_WHALE_SOLD'), price: w.price.toLocaleString() })}
@@ -672,7 +711,7 @@ export default function NewsPage() {
                   </h3>
                   <div className="ncard-grid-actions">
                     <ImpactChip
-                      note={isBuy ? t('NEWS_WHALE_NOTE_BUY') : t('NEWS_WHALE_NOTE_SELL')}
+                      note={isBuy ? t('NEWS_WHALE_NOTE_BUY2') : t('NEWS_WHALE_NOTE_SELL2')}
                       color={col}
                     />
                     <button className="ncard-ask-btn" onClick={() =>
@@ -687,7 +726,7 @@ export default function NewsPage() {
           })}
 
           {/* Catalysts / fallback crypto - first card is hero */}
-          {tabContent.foryou.map((a, i) => <NewsCard key={a.id} a={a} hero={i === 0 && whaleAlerts.length === 0} />)}
+          {tabContent.foryou.map((a, i) => <NewsCard key={a.id} a={a} nowMs={nowMs} hero={i === 0 && whaleAlerts.length === 0} />)}
 
           {/* Extra geo events */}
           {extraGeo.map((g, i) => (
@@ -703,7 +742,7 @@ export default function NewsPage() {
                 <h3 className="ncard-grid-headline">{decodeEntities(g.headline)}</h3>
                 <div className="ncard-grid-actions">
                   <ImpactChip note={g.note} color="var(--accent)" />
-                  <button className="ncard-ask-btn" onClick={() => askGrok(g.headline, t)}>{t('NEWS_ASK_AI_BUTTON')}</button>
+                  <button className="ncard-ask-btn" onClick={() => askGrok({ headline: g.headline, source: g.source, ts: g.ts, type: 'amber' }, t, nowMs)}>{t('NEWS_ASK_AI_BUTTON')}</button>
                 </div>
               </div>
             </article>
@@ -757,7 +796,7 @@ export default function NewsPage() {
             </div>
           )}
           {tabContent[tab as Exclude<Tab,'events'|'breaking'>].map((a, i) => (
-            <NewsCard key={a.id} a={a} hero={i === 0} />
+            <NewsCard key={a.id} a={a} nowMs={nowMs} hero={i === 0} />
           ))}
         </div>
       )}
