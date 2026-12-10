@@ -1,0 +1,71 @@
+-- NOT YET APPLIED TO ANY DATABASE. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
+-- AI read integrity (PM 2026-12-10, #1651): a cut-off or mismatching read is not shown and the use goes back; chat and briefing say so too.
+-- New keys: ARENA_READ_CUT_SHORT, ARENA_READ_CUT_SHORT_COUNTED, ARENA_READ_MISMATCH, ARENA_READ_MISMATCH_COUNTED, API_ERR_CUT_SHORT, API_ERR_EMPTY_ANSWER.
+
+-- ===================== PROD =====================
+insert into lhq_labels (key, locale, value) values
+('ARENA_READ_CUT_SHORT','ar','تم قطع هذه القراءة قبل اكتمالها، لذا لا يتم عرضها. لم تُحتسب هذه القراءة - حاول مرة أخرى بعد قليل.'),
+('ARENA_READ_CUT_SHORT','en','This read was cut short, so nothing is shown. This read was not counted - try again in a moment.'),
+('ARENA_READ_CUT_SHORT','ko','이 분석이 중간에 끊겨 표시하지 않습니다. 이번 분석은 횟수에 포함되지 않았습니다. 잠시 후 다시 시도하세요.'),
+('ARENA_READ_CUT_SHORT','ru','Разбор оборвался, поэтому он не показан. Он не засчитан - повторите через минуту.'),
+('ARENA_READ_CUT_SHORT','zh','此分析被中途截断，因此不予显示。本次分析未计入次数，请稍后再试。'),
+('ARENA_READ_CUT_SHORT_COUNTED','ar','تم قطع هذه القراءة قبل اكتمالها، لذا لا يتم عرضها. نعيد لك هذه القراءة وقد يستغرق تحديث العدّاد لحظة. حاول مرة أخرى بعد قليل.'),
+('ARENA_READ_CUT_SHORT_COUNTED','en','This read was cut short, so nothing is shown. We are giving this read back; the count can take a moment to catch up. Try again in a moment.'),
+('ARENA_READ_CUT_SHORT_COUNTED','ko','이 분석이 중간에 끊겨 표시하지 않습니다. 이번 분석을 돌려드리는 중이며 횟수 반영에 잠시 걸릴 수 있습니다. 잠시 후 다시 시도하세요.'),
+('ARENA_READ_CUT_SHORT_COUNTED','ru','Разбор оборвался, поэтому он не показан. Мы возвращаем эту попытку; счётчик обновится не сразу. Повторите через минуту.'),
+('ARENA_READ_CUT_SHORT_COUNTED','zh','此分析被中途截断，因此不予显示。我们正在退还本次分析，次数更新可能稍有延迟。请稍后再试。'),
+('ARENA_READ_MISMATCH','ar','لم تتطابق هذه القراءة مع بيانات السوق، لذا لا يتم عرضها. تم استرداد استخدامك.'),
+('ARENA_READ_MISMATCH','en','This read didn''t match the market data, so it isn''t shown. Your use was refunded.'),
+('ARENA_READ_MISMATCH','ko','이 분석이 시장 데이터와 맞지 않아 표시하지 않습니다. 사용 횟수는 환불되었습니다.'),
+('ARENA_READ_MISMATCH','ru','Разбор не совпал с рыночными данными, поэтому он не показан. Попытка возвращена.'),
+('ARENA_READ_MISMATCH','zh','此分析与市场数据不符，因此不予显示。您的使用次数已退还。'),
+('ARENA_READ_MISMATCH_COUNTED','ar','لم تتطابق هذه القراءة مع بيانات السوق، لذا لا يتم عرضها. نعيد لك هذا الاستخدام وقد يستغرق تحديث العدّاد لحظة.'),
+('ARENA_READ_MISMATCH_COUNTED','en','This read didn''t match the market data, so it isn''t shown. We are giving this use back; the count can take a moment to catch up.'),
+('ARENA_READ_MISMATCH_COUNTED','ko','이 분석이 시장 데이터와 맞지 않아 표시하지 않습니다. 사용 횟수를 돌려드리는 중이며 반영에 잠시 걸릴 수 있습니다.'),
+('ARENA_READ_MISMATCH_COUNTED','ru','Разбор не совпал с рыночными данными, поэтому он не показан. Мы возвращаем попытку; счётчик обновится не сразу.'),
+('ARENA_READ_MISMATCH_COUNTED','zh','此分析与市场数据不符，因此不予显示。我们正在退还本次使用，次数更新可能稍有延迟。'),
+('API_ERR_CUT_SHORT','ar','تم قطع هذه الإجابة قبل اكتمالها، لذا لا يتم عرضها. تم إرجاع استخدامك. حاول مرة أخرى بعد قليل.'),
+('API_ERR_CUT_SHORT','en','This answer was cut short, so it isn''t shown. Your use was given back. Try again in a moment.'),
+('API_ERR_CUT_SHORT','ko','답변이 중간에 끊겨 표시하지 않습니다. 사용 횟수는 돌려드렸습니다. 잠시 후 다시 시도하세요.'),
+('API_ERR_CUT_SHORT','ru','Ответ оборвался, поэтому он не показан. Попытка возвращена. Повторите через минуту.'),
+('API_ERR_CUT_SHORT','zh','此回答被中途截断，因此不予显示。您的使用次数已退还。请稍后再试。'),
+('API_ERR_EMPTY_ANSWER','ar','لم يرسل الذكاء الاصطناعي أي إجابة. تم إرجاع استخدامك. حاول مرة أخرى بعد قليل.'),
+('API_ERR_EMPTY_ANSWER','en','The AI sent no answer. Your use was given back. Try again in a moment.'),
+('API_ERR_EMPTY_ANSWER','ko','AI가 답변을 보내지 않았습니다. 사용 횟수는 돌려드렸습니다. 잠시 후 다시 시도하세요.'),
+('API_ERR_EMPTY_ANSWER','ru','ИИ не прислал ответ. Попытка возвращена. Повторите через минуту.'),
+('API_ERR_EMPTY_ANSWER','zh','AI 没有给出回答。您的使用次数已退还。请稍后再试。')
+on conflict (key, locale) do update set value = excluded.value, updated_at = now();
+
+-- ===================== DEV =====================
+insert into lhq_dev_labels (key, locale, value) values
+('ARENA_READ_CUT_SHORT','ar','تم قطع هذه القراءة قبل اكتمالها، لذا لا يتم عرضها. لم تُحتسب هذه القراءة - حاول مرة أخرى بعد قليل.'),
+('ARENA_READ_CUT_SHORT','en','This read was cut short, so nothing is shown. This read was not counted - try again in a moment.'),
+('ARENA_READ_CUT_SHORT','ko','이 분석이 중간에 끊겨 표시하지 않습니다. 이번 분석은 횟수에 포함되지 않았습니다. 잠시 후 다시 시도하세요.'),
+('ARENA_READ_CUT_SHORT','ru','Разбор оборвался, поэтому он не показан. Он не засчитан - повторите через минуту.'),
+('ARENA_READ_CUT_SHORT','zh','此分析被中途截断，因此不予显示。本次分析未计入次数，请稍后再试。'),
+('ARENA_READ_CUT_SHORT_COUNTED','ar','تم قطع هذه القراءة قبل اكتمالها، لذا لا يتم عرضها. نعيد لك هذه القراءة وقد يستغرق تحديث العدّاد لحظة. حاول مرة أخرى بعد قليل.'),
+('ARENA_READ_CUT_SHORT_COUNTED','en','This read was cut short, so nothing is shown. We are giving this read back; the count can take a moment to catch up. Try again in a moment.'),
+('ARENA_READ_CUT_SHORT_COUNTED','ko','이 분석이 중간에 끊겨 표시하지 않습니다. 이번 분석을 돌려드리는 중이며 횟수 반영에 잠시 걸릴 수 있습니다. 잠시 후 다시 시도하세요.'),
+('ARENA_READ_CUT_SHORT_COUNTED','ru','Разбор оборвался, поэтому он не показан. Мы возвращаем эту попытку; счётчик обновится не сразу. Повторите через минуту.'),
+('ARENA_READ_CUT_SHORT_COUNTED','zh','此分析被中途截断，因此不予显示。我们正在退还本次分析，次数更新可能稍有延迟。请稍后再试。'),
+('ARENA_READ_MISMATCH','ar','لم تتطابق هذه القراءة مع بيانات السوق، لذا لا يتم عرضها. تم استرداد استخدامك.'),
+('ARENA_READ_MISMATCH','en','This read didn''t match the market data, so it isn''t shown. Your use was refunded.'),
+('ARENA_READ_MISMATCH','ko','이 분석이 시장 데이터와 맞지 않아 표시하지 않습니다. 사용 횟수는 환불되었습니다.'),
+('ARENA_READ_MISMATCH','ru','Разбор не совпал с рыночными данными, поэтому он не показан. Попытка возвращена.'),
+('ARENA_READ_MISMATCH','zh','此分析与市场数据不符，因此不予显示。您的使用次数已退还。'),
+('ARENA_READ_MISMATCH_COUNTED','ar','لم تتطابق هذه القراءة مع بيانات السوق، لذا لا يتم عرضها. نعيد لك هذا الاستخدام وقد يستغرق تحديث العدّاد لحظة.'),
+('ARENA_READ_MISMATCH_COUNTED','en','This read didn''t match the market data, so it isn''t shown. We are giving this use back; the count can take a moment to catch up.'),
+('ARENA_READ_MISMATCH_COUNTED','ko','이 분석이 시장 데이터와 맞지 않아 표시하지 않습니다. 사용 횟수를 돌려드리는 중이며 반영에 잠시 걸릴 수 있습니다.'),
+('ARENA_READ_MISMATCH_COUNTED','ru','Разбор не совпал с рыночными данными, поэтому он не показан. Мы возвращаем попытку; счётчик обновится не сразу.'),
+('ARENA_READ_MISMATCH_COUNTED','zh','此分析与市场数据不符，因此不予显示。我们正在退还本次使用，次数更新可能稍有延迟。'),
+('API_ERR_CUT_SHORT','ar','تم قطع هذه الإجابة قبل اكتمالها، لذا لا يتم عرضها. تم إرجاع استخدامك. حاول مرة أخرى بعد قليل.'),
+('API_ERR_CUT_SHORT','en','This answer was cut short, so it isn''t shown. Your use was given back. Try again in a moment.'),
+('API_ERR_CUT_SHORT','ko','답변이 중간에 끊겨 표시하지 않습니다. 사용 횟수는 돌려드렸습니다. 잠시 후 다시 시도하세요.'),
+('API_ERR_CUT_SHORT','ru','Ответ оборвался, поэтому он не показан. Попытка возвращена. Повторите через минуту.'),
+('API_ERR_CUT_SHORT','zh','此回答被中途截断，因此不予显示。您的使用次数已退还。请稍后再试。'),
+('API_ERR_EMPTY_ANSWER','ar','لم يرسل الذكاء الاصطناعي أي إجابة. تم إرجاع استخدامك. حاول مرة أخرى بعد قليل.'),
+('API_ERR_EMPTY_ANSWER','en','The AI sent no answer. Your use was given back. Try again in a moment.'),
+('API_ERR_EMPTY_ANSWER','ko','AI가 답변을 보내지 않았습니다. 사용 횟수는 돌려드렸습니다. 잠시 후 다시 시도하세요.'),
+('API_ERR_EMPTY_ANSWER','ru','ИИ не прислал ответ. Попытка возвращена. Повторите через минуту.'),
+('API_ERR_EMPTY_ANSWER','zh','AI 没有给出回答。您的使用次数已退还。请稍后再试。')
+on conflict (key, locale) do update set value = excluded.value, updated_at = now();

@@ -13,7 +13,9 @@ const ITEMS = [
   { key: 'coins'      as const, labelKey: 'SETUP_CL_ARENA' as LabelKey,       href: '/arena'  },
 ];
 
-const DISMISS_KEY = 'lhq_setup_dismissed';
+export const SETUP_ITEMS = ITEMS;
+export const SETUP_DISMISS_KEY = 'lhq_setup_dismissed';
+const DISMISS_KEY = SETUP_DISMISS_KEY;
 
 export default function SetupChecklist() {
   const { user } = useAuth();
@@ -67,6 +69,7 @@ export default function SetupChecklist() {
           }}
         >
           <span className="ob-cl-mini-text">{t('SETUP_CL_MINI', { done: doneCount })}</span>
+          {/* On a phone the pill is a 44px round button showing only the count; the words stay in the accessible name (page 1 review). */}
           <span className="ob-cl-mini-track">
             <span className="ob-cl-mini-fill" style={{ display: 'block', width: `${(doneCount / 4) * 100}%` }} />
           </span>
