@@ -58,7 +58,7 @@ import { strategyReasonText } from '@/lib/strategies/reason';
 import { publishArenaChatState } from '@/lib/arenaChatState';
 import { AUTO_SET_ID, CUSTOM_SET_ID } from '@/lib/strategyRegistry';
 import { describeSelection, overlayStates, selectableIds, selectionForPlan } from '@/lib/strategyRegistry';
-import { coinLockedForUnpaid, gateSignal, signalPlanFor } from '@/lib/signalCoinGate';
+import { coinLockedForUnpaid, gateSignal, signalPlanFor, FREE_SIGNAL_COINS } from '@/lib/signalCoinGate';
 import CoinMarketSnapshot from '@/components/CoinMarketSnapshot';
 import CoinIcon from '@/components/CoinIcon';
 import { useLabels } from '@/lib/labels';
@@ -93,6 +93,7 @@ function distInputsFromCoin(d: CoinData, belowVwap?: boolean | null): Distributi
     change24hPct:   d.change ?? null,
     cvdDivergence:  d.cvdDivergence,
     takerBuyRatio:  d.takerBuyRatio,
+    takerBasis:     d.takerBasis,
     oiTrend:        d.oiTrend,
     whaleLongRatio: d.bnWhaleLongRatio,
     fundingRatePct: d.fundingRate != null ? d.fundingRate * 100 : null,
@@ -2093,6 +2094,15 @@ function ArenaContent() {
         if (corrected) setGrokUsage(corrected);
         return;
       }
+      /* The upstream call failed or hit the server deadline: the route handed the use back where it could and sends the corrected counter; the line is the same either way and says nothing about the count. */
+      if ((e as { code?: string }).code === 'READ_FAILED') {
+        setReadCanRetry(true);
+        setReadError(t('ARENA_READ_FAILED'));
+        setReadProLocked(false);
+        const corrected = (e as { usage?: GrokUsageInfo }).usage;
+        if (corrected) setGrokUsage(corrected);
+        return;
+      }
       if ((e as { code?: string }).code === 'READ_TIMEOUT') {
         setReadCanRetry(true);
         setReadError(t('ARENA_READ_TIMEOUT'));
@@ -2112,7 +2122,7 @@ function ArenaContent() {
       /* THE DAILY LIMIT IS A LIMIT, NOT A FAILURE (PM-B65): a plain sentence in the customer's language and clock (the same one every other AI surface shows), no Try again (trying again cannot help), and an Upgrade link when the account is not Pro. */
       if ((e as { code?: string }).code === 'RATE_LIMIT') {
         const reason = (e as { reason?: string }).reason ?? '';
-        setReadError(aiErrorText(t, { status: 429, headers: { get: () => reason } }, {}, 'ARENA_ERROR_UNKNOWN'));
+        setReadError(aiErrorText(t, { status: 429, headers: { get: () => reason } }, {}, 'ARENA_ERROR_UNKNOWN', locale));
         setReadCanRetry(false);
         setReadProLocked(!isPro);
         const limitUsage = (e as { usage?: GrokUsageInfo }).usage;
@@ -2220,7 +2230,7 @@ function ArenaContent() {
   };
 
   /* CHART LAYERS GATING (owner, 2026-11-17): S/R and Liq clusters are free only on BTC, ETH and SOL; on every other coin they are Pro. The EMA ribbon and RSI chips stay free. Locked = a confirmed Free (or signed-out) visitor on another coin; while the plan is still being read nothing is locked, so a Pro account never sees a lock flash. A locked layer is not drawn, whatever was saved, and tapping its chip (or the chart's toolbar button) opens the upgrade prompt. */
-  const layersLocked = planKnownFree && !['btc', 'eth', 'sol'].includes(selectedCoin);
+  const layersLocked = planKnownFree && !(FREE_SIGNAL_COINS as readonly string[]).includes(selectedCoin);
   const showSRDrawn = showSR && !layersLocked;
   const showLiqDrawn = showLiq && !layersLocked;
   const openLayersGate = () => setUpgradeGate(t('ARENA_LAYERS_GATE_FEATURE_LABEL'));
