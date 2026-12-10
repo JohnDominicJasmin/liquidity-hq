@@ -542,7 +542,7 @@ export default function GrokChat() {
         }
         if (j?.usage && usage) setUsage({ ...usage, ...j.usage });   // a refused-and-handed-back answer carries the corrected counts
         /* The server's own sentence, or the translated fallback: never a bare status code like "502 - ..." (owner sweep 2026-11-18). */
-        throw new LocalizedError(apiErrorText(t, res.status, j?.code, j?.error, 'CHAT_UNKNOWN_ERROR'));
+        throw new LocalizedError(apiErrorText(t, res.status, j?.code, j?.error, 'CHAT_NOT_ANSWERED'));
       }
       if (j._usage && usage) setUsage({ ...usage, ...j._usage });
       /* The server answers an empty or cut-off reply with an error (and hands the use back), so a 200 without text is not shown as an answer. */
@@ -558,7 +558,7 @@ export default function GrokChat() {
       setMsgs(prev => [...prev, { role: 'assistant', content: shown, ts: replyTs, ...(followUps.length ? { followUps } : {}) }]);
     } catch (e) {
       putBack(true);
-      setError(e instanceof DOMException && e.name === 'TimeoutError' ? t('CHAT_TIMEOUT') : e instanceof LocalizedError ? e.message : t('CHAT_UNKNOWN_ERROR'));
+      setError(e instanceof DOMException && e.name === 'TimeoutError' ? t('CHAT_TIMEOUT') : e instanceof LocalizedError ? e.message : t('CHAT_NOT_ANSWERED'));
     } finally {
       setLoading(false);
       setPendingText(null);
@@ -1212,7 +1212,7 @@ export default function GrokChat() {
                 and the reasoning holds: a chat already frames itself as a model (the user opened it, every answer carries a GROK
                 byline), so a fifth footnote adds nothing - and a disclaimer repeated until it is wallpaper stops being read on the
                 Arena panel, where a verdict with a confidence number genuinely can be mistaken for an instrument reading. */}
-            <AiDisclaimer style={{ marginTop: 8 }} />
+            <AiDisclaimer style={{ marginTop: 8, padding: '0 14px 8px' }} />
           </>
         )}
       </div>

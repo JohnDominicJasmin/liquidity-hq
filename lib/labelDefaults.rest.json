@@ -632,6 +632,7 @@
   "ARENA_NO_CATALYSTS_CITED": "No catalysts cited in this read.",
   "CHAT_UPGRADE_LIMITS": "Upgrade to Pro for higher limits →",
   "CHAT_SIGNIN_CHAT": "Sign in to chat →",
+  "CHAT_UNKNOWN_ERROR": "Unknown error",
   "SESSION_NAME_PRIME": "US session",
   "SESSION_NAME_NY": "NY Session",
   "ARENA_UNKNOWN_COIN_NOTE": "We do not list \"{coin}\", so Arena opened BTC.",
