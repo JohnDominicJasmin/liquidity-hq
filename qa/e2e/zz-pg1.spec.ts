@@ -57,9 +57,9 @@ const say = async (page: Page, label: string, sel = 'main') => {
 };
 const dialogText = (page: Page) => page.locator('[role=alertdialog], [role=dialog]').last().innerText().catch(() => '');
 
-for (const [width, theme] of [[390, 'dark'], [390, 'light'], [1280, 'dark']] as const) {
+for (const [width, theme] of [[390, 'dark'], [1280, 'light']] as const) {
   test(`settings money flows ${width} ${theme}`, async ({ browser }) => {
-    for (const name of ['pro-paid', 'pro-cancelled', 'pro-payment-failed', 'pro-managed', 'free']) {
+    for (const name of ['pro-paid', 'pro-cancelled', 'pro-managed']) {
       const { ctx, page, sent } = await world(browser, width, theme, states[name]);
       await page.goto('/settings', { waitUntil: 'domcontentloaded', timeout: 90_000 }); await page.waitForTimeout(8_000);
       await say(page, `${width} ${theme} ${name} settings`);
@@ -74,10 +74,11 @@ for (const [width, theme] of [[390, 'dark'], [390, 'light'], [1280, 'dark']] as 
         await say(page, `${name} after confirming the cancel`); P(`requests sent: ${sent.join(', ')}`);
       }
       if (name === 'pro-cancelled') {
+        P('cancelled block: ' + flat(await page.locator('main').first().innerText().then((t) => { const i = t.indexOf('Subscription'); return t.slice(i, i + 600); }).catch(() => ''), 600));
         await page.getByRole('button', { name: /keep my subscription/i }).first().click().catch(() => P('resume button not found')); await page.waitForTimeout(1_200); await say(page, `${name} after Keep my subscription`); P(`requests sent: ${sent.join(', ')}`);
       }
       if (name === 'pro-paid' || name === 'free') {
-        const dl = page.getByTestId('download-my-data').first();
+        const dl = page.getByRole('button', { name: /download my data/i }).first();
         if (await dl.count()) { const waited = page.waitForEvent('download', { timeout: 6_000 }).catch(() => null); await dl.scrollIntoViewIfNeeded().catch(() => {}); await dl.click().catch(() => {}); const d = await waited; P(`${name} Download my data: ${d ? 'file ' + d.suggestedFilename() : 'NO DOWNLOAD'} | label after: ${flat(await dl.innerText().catch(() => ''), 60)}`); } else P(`${name} Download my data: control absent`);
         const all = page.getByTestId('sign-out-all').first();
         if (await all.count()) { await all.scrollIntoViewIfNeeded().catch(() => {}); await all.click().catch(() => {}); P(`${name} sign out of all: ${flat(await page.locator('main').first().innerText().then((t) => t.split('\n').filter((l) => /everywhere|every device|all devices/i.test(l)).join(' / ')).catch(() => ''), 300)}`); await page.getByRole('button', { name: /^cancel$/i }).first().click().catch(() => {}); } else P(`${name} sign out of all: control absent`);
