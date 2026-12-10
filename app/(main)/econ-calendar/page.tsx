@@ -51,6 +51,10 @@ function fmtHeaderDate(iso: string, t: TFn, locale: string): string {
   return isToday ? t('ECON_CALENDAR_TODAY_PREFIX', { date: label }) : label;
 }
 
+/* A plain day (YYYY-MM-DD) in the page's language, the same calendar day for every reader: it is a date, not an instant. */
+function fmtDay(day: string, loc: string | undefined): string {
+  return new Date(`${day}T00:00:00Z`).toLocaleDateString(loc, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
+}
 function fmtDateKey(iso: string): string {
   return new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: '2-digit', day: '2-digit' });
 }
@@ -130,6 +134,8 @@ export default function EconCalendarPage() {
   const { t, locale } = useLabels();
   const [events, setEvents]   = useState<CalEvent[]>([]);
   const [source, setSource]   = useState('');
+  /* When the checked-in schedule was last checked against the agencies, and the last day it covers (path 17): both come with the calendar. */
+  const [schedule, setSchedule] = useState<{ read: string; through: string } | null>(null);
   const [loading, setLoading] = useState(true);
   // A flag, not a translated string. Building the message inside the effect
   // meant `t` had to be an effect dependency - and including it would have
@@ -149,10 +155,11 @@ export default function EconCalendarPage() {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let attempt = 0;
 
-    const saved = readLastGood<{ events: CalEvent[]; source: string }>(LAST_GOOD_KEY);
+    const saved = readLastGood<{ events: CalEvent[]; source: string; schedule?: { read: string; through: string } | null }>(LAST_GOOD_KEY);
     if (saved && Array.isArray(saved.v.events) && saved.v.events.length > 0 && Date.now() - saved.ts < LAST_GOOD_MAX_AGE_MS) {
       setEvents(saved.v.events);
       setSource(saved.v.source ?? '');
+      setSchedule(saved.v.schedule ?? null);
       setSavedTs(saved.ts);
       setLoading(false);
     }
@@ -165,8 +172,9 @@ export default function EconCalendarPage() {
           /* Not a calendar - source 'none' (#1625), a 429 or 500, a body without events (#1637): never "no events" as if nothing were scheduled.
              The saved calendar stays on screen with its age, and the read is retried. */
           if (!cal) { scheduleRetry(); return; }
-          setEvents(cal.events); setSource(cal.source); setSavedTs(null); setFailed(false);
-          if (cal.events.length > 0) writeLastGood(LAST_GOOD_KEY, { events: cal.events, source: cal.source });
+          const sched = cal.scheduleReadOn && cal.coversThrough ? { read: cal.scheduleReadOn, through: cal.coversThrough } : null;
+          setEvents(cal.events); setSource(cal.source); setSchedule(sched); setSavedTs(null); setFailed(false);
+          if (cal.events.length > 0) writeLastGood(LAST_GOOD_KEY, { events: cal.events, source: cal.source, schedule: sched });
         })
         .catch(() => { if (!cancelled) scheduleRetry(); })
         .finally(() => { if (!cancelled) setLoading(false); });
@@ -211,6 +219,8 @@ export default function EconCalendarPage() {
         </div>
       )}
 
+      {/* WHEN THE SCHEDULE WAS CHECKED, AND WHERE IT ENDS (path 17): the dates are the agencies' published ones, read into the app on that day. */}
+      {schedule && <div data-testid="econ-schedule-note" style={{ marginTop: -8, marginBottom: 16, fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('ECON_CALENDAR_SCHEDULE_NOTE', { read: fmtDay(schedule.read, dateLocale(locale)), through: fmtDay(schedule.through, dateLocale(locale)) })}</div>}
       {/* Next event banner */}
       {next && (() => {
         const ic  = IMPACT_CFG[econImpactKey(next.impact)];
