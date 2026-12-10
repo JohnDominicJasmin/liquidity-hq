@@ -6,6 +6,7 @@ import EmptyState from '@/components/EmptyState';
 import Tip from '@/components/Tip';
 import { useLabels } from '@/lib/labels';
 import { calcRiskReward } from '@/lib/riskReward';
+import { capInput } from '@/lib/calcInput';
 
 function fmtUSD(v: number) {
   if (v >= 100) return '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -45,7 +46,7 @@ export default function RiskRewardCalc({ coin }: { coin: CoinId | '' }) {
     parseFloat(entry)   || 0,
     parseFloat(sl)      || 0,
     parseFloat(tp)      || 0,
-    parseFloat(winRate) || 50,
+    Number.isFinite(parseFloat(winRate)) ? parseFloat(winRate) : 50,   /* a typed 0 is 0, not the 50 default (owner sweep) */
   );
 
   return (
@@ -97,7 +98,7 @@ export default function RiskRewardCalc({ coin }: { coin: CoinId | '' }) {
           <div className="ps-field ps-field-sm">
             <label className="ps-lbl">{t('CALC_RR_WIN_RATE_LABEL')}</label>
             <div className="ps-irow">
-              <input className="ps-inp" aria-label={t('CALC_RR_WIN_RATE_LABEL')} type="number" placeholder="50" min="1" max="99" value={winRate} onChange={e => setWinRate(e.target.value)} />
+              <input className="ps-inp" aria-label={t('CALC_RR_WIN_RATE_LABEL')} type="number" placeholder="50" min="0" max="100" value={winRate} onChange={e => setWinRate(capInput(e.target.value, 100))} />
               <span className="ps-affix ps-suffix">%</span>
             </div>
           </div>
@@ -162,18 +163,18 @@ export default function RiskRewardCalc({ coin }: { coin: CoinId | '' }) {
                 <div className="ps-warn"><Warn /> {t('CALC_RR_WARN_LOW_RR')}</div>
               )}
               {result.ev < 0 && (
-                <div className="ps-warn"><Warn /> {t('CALC_RR_WARN_NEGATIVE_EV', { winRate })}</div>
+                <div className="ps-warn"><Warn /> {t('CALC_RR_WARN_NEGATIVE_EV2', { winRate })}</div>
               )}
               {result.rr >= 2 && result.ev > 0 && (
                 <div style={{ background: 'var(--green-bg)', border: '0.5px solid var(--green-bdr)', borderRadius: 8, padding: '8px 12px', fontSize: 'var(--fs-caption)', color: 'var(--green)', marginBottom: 8 }}>
-                  {t('CALC_RR_POSITIVE_EV_BANNER', { rr: result.rr.toFixed(2) })}
+                  {t('CALC_RR_POSITIVE_EV_BANNER2', { rr: result.rr.toFixed(2) })}
                 </div>
               )}
             </>
           )}
         </>
       ) : (
-        <EmptyState dashed title={t('CALC_RR_EMPTY_TITLE')} />
+        <EmptyState dashed title={t(entry && sl && tp ? 'CALC_CHECK_VALUES' : 'CALC_RR_EMPTY_TITLE')} />
       )}
     </div>
   );

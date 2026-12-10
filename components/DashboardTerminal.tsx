@@ -8,6 +8,7 @@
  * handle the class-level radii (--radius-card → 0, --radius-data → 0, plus
  * targeted rules for hardcoded px values like .edge-card and .scc-card). */
 
+import { fundingBandOf } from '@/lib/fundingBands';
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useOnboarding } from '@/components/OnboardingProvider';
@@ -16,7 +17,7 @@ import {
   computeCoinHealth, classifyFunding, computeSqueezeScore, FUNDING_TIP_KEY,
 } from '@/lib/marketStore';
 import type { CoinId } from '@/lib/marketStore';
-import { accountRatio } from '@/lib/accountRatioVenue';
+import { scoredAccountRatio } from '@/lib/accountRatioVenue';
 import { useOI1h, oi1hSignal } from '@/lib/useOI1h';
 import { oiTrend1h } from '@/lib/oiTrend1h';
 import { useSettings } from '@/lib/settings';
@@ -49,6 +50,7 @@ import { coinRow } from '@/lib/coins';
 import type { LabelKey } from '@/lib/labelKeys';
 import PageHint from '@/components/PageHint';
 import PerpSpotCard from '@/components/PerpSpotCard';
+import SetupProgressRow from '@/components/SetupProgressRow';
 
 const SPARK_W = 36;
 
@@ -195,11 +197,12 @@ function TCoinSidebar() {
         if (!sig && d?.oiTrend === 'weak_down')  sig = { text: t('DASH_SIDEBAR_SIG_BUYERS_PROFIT'),   col: 'var(--txt3)' };
         if (!sig && d?.fundingRate != null && d.fundingRate !== 0) {
           const fr = d.fundingRate * 100;
-          if      (fr >= 0.05)   sig = { text: t('DASH_SIDEBAR_SIG_FUNDING_VERY_HIGH'),     col: 'var(--red)' };
-          else if (fr >= 0.01)   sig = { text: t('DASH_SIDEBAR_SIG_FUNDING_SLIGHTLY_HIGH'), col: 'var(--red)' };
-          else if (fr <= -0.03)  sig = { text: t('DASH_SIDEBAR_SIG_FUNDING_VERY_LOW'),      col: 'var(--green)' };
-          else if (fr <= -0.005) sig = { text: t('DASH_SIDEBAR_SIG_FUNDING_SLIGHTLY_LOW'),  col: 'var(--green)' };
-          else                   sig = { text: t('DASH_SIDEBAR_SIG_FUNDING_NEUTRAL'),        col: 'var(--txt3)' };
+          const fb = fundingBandOf(d.fundingRate);   // the one band set (lib/fundingBands.ts)
+          if      (fb === 'heavyPos') sig = { text: t('DASH_SIDEBAR_SIG_FUNDING_VERY_HIGH'),     col: 'var(--red)' };
+          else if (fb === 'mildPos')  sig = { text: t('DASH_SIDEBAR_SIG_FUNDING_SLIGHTLY_HIGH'), col: 'var(--red)' };
+          else if (fb === 'heavyNeg') sig = { text: t('DASH_SIDEBAR_SIG_FUNDING_VERY_LOW'),      col: 'var(--green)' };
+          else if (fb === 'mildNeg')  sig = { text: t('DASH_SIDEBAR_SIG_FUNDING_SLIGHTLY_LOW'),  col: 'var(--green)' };
+          else                        sig = { text: t('DASH_SIDEBAR_SIG_FUNDING_NEUTRAL'),        col: 'var(--txt3)' };
         }
 
         const barCol = tbp == null ? 'var(--txt3)' : tbp >= 60 ? 'var(--green)' : tbp <= 40 ? 'var(--red)' : 'var(--txt3)';
@@ -312,12 +315,12 @@ function TCascadeAlertBanner() {
   const usdStr = alert.totalUsd >= 1e6
     ? `$${(alert.totalUsd / 1e6).toFixed(1)}M`
     : `$${(alert.totalUsd / 1e3).toFixed(0)}K`;
-  const label = alert.side === 'LONG' ? t('DASH_CASCADE_LABEL_LONG')
-              : alert.side === 'SHORT' ? t('DASH_CASCADE_LABEL_SHORT')
-              : t('DASH_CASCADE_LABEL_NEUTRAL');
-  const hint = alert.side === 'LONG'  ? t('DASH_CASCADE_HINT_LONG')
-             : alert.side === 'SHORT' ? t('DASH_CASCADE_HINT_SHORT')
-             : t('DASH_CASCADE_HINT_NEUTRAL');
+  const label = alert.side === 'LONG' ? t('DASH_CASCADE_LABEL_LONG2')
+              : alert.side === 'SHORT' ? t('DASH_CASCADE_LABEL_SHORT2')
+              : t('DASH_CASCADE_LABEL_NEUTRAL2');
+  const hint = alert.side === 'LONG'  ? t('DASH_CASCADE_HINT_LONG2')
+             : alert.side === 'SHORT' ? t('DASH_CASCADE_HINT_SHORT2')
+             : t('DASH_CASCADE_HINT_NEUTRAL2');
   const col = alert.side === 'LONG' ? 'var(--red)'
             : alert.side === 'SHORT' ? 'var(--green)'
             : 'var(--amber)';
@@ -332,7 +335,7 @@ function TCascadeAlertBanner() {
         <div className="cascade-title" style={{ color: col }}>
           {t('DASH_CASCADE_TITLE', { coin: alert.coin, label })}
         </div>
-        <div className="cascade-sub">{t('DASH_CASCADE_SUB', { usd: usdStr, hint })}</div>
+        <div className="cascade-sub">{t('DASH_CASCADE_SUB2', { usd: usdStr, hint })}</div>
       </div>
       <button
         className="cascade-dismiss"
@@ -389,11 +392,10 @@ function TEdgeSignals() {
   // them. Collapsing to the base tone here - narrower than adding two more
   // governed tokens on a guess, and light theme already sets this precedent
   // ("no separate soft tier... collapse to the same audited colour").
-  const frCol  = frPct == null ? 'var(--txt3)'
-    : frPct >= 0.05   ? 'var(--red)'
-    : frPct >= 0.01   ? 'var(--red)'
-    : frPct <= -0.03  ? 'var(--green)'
-    : frPct <= -0.005 ? 'var(--green)'
+  const frBand = frPct == null ? null : fundingBandOf(frPct / 100);   // the one band set (lib/fundingBands.ts)
+  const frCol  = frBand == null ? 'var(--txt3)'
+    : frBand === 'heavyPos' || frBand === 'mildPos' ? 'var(--red)'
+    : frBand === 'heavyNeg' || frBand === 'mildNeg' ? 'var(--green)'
     : 'var(--txt2)';
 
   /* #1613: the trend text must come from the SAME hour as the % beside it, so it is derived from the 1h samples, not from the store's oiTrend (another window). */
@@ -466,12 +468,12 @@ function TEdgeSignals() {
              : t('DASH_EDGE_SETUP_BALANCED')}
           </div>
           {/* The numbers behind the label (funding and the share of the heavier side), so the card states what it saw instead of only a name. */}
-          {sq.enough && (d?.fundingRate != null || accountRatio(d) != null) && (
+          {sq.enough && (d?.fundingRate != null || scoredAccountRatio(d) != null) && (
             <div className="edge-card-signal" style={{ color: 'var(--txt3)' }}>
               {[
                 d?.fundingRate != null ? t('DASH_EDGE_SETUP_DETAIL_FUNDING', { pct: fmtSignedPct(d.fundingRate * 100) }) : null,
-                sq.dir === 'SHORT_SQ' && accountRatio(d) != null ? t('DASH_EDGE_SETUP_DETAIL_SHORT_SHARE', { pct: Math.round(accountRatio(d)!.short * 100), venue: accountRatio(d)!.venue })
-                  : accountRatio(d) != null ? t('DASH_EDGE_SETUP_DETAIL_LONG_SHARE', { pct: Math.round(accountRatio(d)!.long * 100), venue: accountRatio(d)!.venue }) : null,
+                sq.dir === 'SHORT_SQ' && scoredAccountRatio(d) != null ? t('DASH_EDGE_SETUP_DETAIL_SHORT_SHARE', { pct: Math.round(scoredAccountRatio(d)!.short * 100), venue: scoredAccountRatio(d)!.venue })
+                  : scoredAccountRatio(d) != null ? t('DASH_EDGE_SETUP_DETAIL_LONG_SHARE', { pct: Math.round(scoredAccountRatio(d)!.long * 100), venue: scoredAccountRatio(d)!.venue }) : null,
               ].filter(Boolean).join(', ')}
             </div>
           )}
@@ -615,6 +617,7 @@ export default function DashboardTerminal() {
           the flat monochrome aesthetic. */}
 
       <div className="dash-main">
+        <SetupProgressRow />
         <MarketRead />
 
         <TPanel id="tour-best-setup">
