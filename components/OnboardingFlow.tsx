@@ -370,9 +370,6 @@ export default function OnboardingFlow({ onStartTour }: Props) {
     const tfMap: Record<TradeStyle, '1m' | '5m' | '15m' | '30m' | '1h' | '4h' | '1d'> = {
       scalp: '5m', swing: '4h', both: '15m', learning: '15m',
     };
-    const acctMap: Record<Acct, number> = {
-      '1k5k': 2500, '5k25k': 10000, '25k100k': 50000, '100kplus': 150000,
-    };
     /* THE ANSWERS ARE SAVED FIRST, AND THE PROFILE IS MARKED COMPLETE ONLY IF THAT SUCCEEDED (#1113, QA).
        This used to call `update()`, which returns at once and saves 800ms later, and then wrote `profile_complete: true` straight away.
        So a failed settings save left the account marked done with every answer missing: the wizard never came back and the answers
@@ -385,7 +382,8 @@ export default function OnboardingFlow({ onStartTour }: Props) {
         display_name:       displayName || null,
         country:            country     || null,
         trading_style:      tradeStyle  ?? null,
-        ...(acct       ? { account_size: acctMap[acct]      } : {}),
+        /* the RANGE the person picked, not a dollar figure made up from it (first-hour bug hunt #3) */
+        ...(acct       ? { account_range: acct              } : {}),
         ...(tradeStyle ? { default_tf:   tfMap[tradeStyle]  } : {}),
       }, signal));
       if (!saved) {

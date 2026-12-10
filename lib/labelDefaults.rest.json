@@ -32,6 +32,7 @@
   "SETTINGS_WATCHLIST_DESC": "Select coins to track in your watchlist feed on the dashboard.",
   "SETTINGS_FIELD_ACCOUNT_SIZE": "Account Size",
   "SETTINGS_FIELD_ACCOUNT_SIZE2": "Account size",
+  "SETTINGS_ACCOUNT_RANGE_PICKED": "You picked {range} at setup.",
   "SETTINGS_FIELD_RISK_PER_TRADE": "Risk Per Trade",
   "SETTINGS_FIELD_RISK_PER_TRADE2": "Risk per trade",
   "SETTINGS_AT_RISK_PREFIX": "At risk per trade:",
