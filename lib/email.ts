@@ -418,7 +418,7 @@ export async function sendTrialEndingEmail(args: TrialEndingArgs): Promise<boole
 // Fires from the admin ban action (app/api/ops/users/[id]/route.ts) - no
 // login link, since the account can no longer sign in.
 /** A customer's problem report to support (app/api/report-problem): their words and what support would otherwise ask for. Everything is escaped; the reply address is the sender's. */
-export async function sendProblemReportEmail(args: { replyTo: string | null; message: string; meta: Record<string, string> }): Promise<boolean> {
+export async function sendProblemReportEmail(args: { replyTo: string | null; unverifiedReply?: boolean; message: string; meta: Record<string, string> }): Promise<boolean> {
   const apiKey = process.env.BREVO_API_KEY;
   const from = process.env.BREVO_SENDER_EMAIL;
   if (!apiKey || !from) return false;
@@ -438,7 +438,7 @@ export async function sendProblemReportEmail(args: { replyTo: string | null; mes
         sender: { name: APP_NAME, email: from },
         to: [{ email: SUPPORT_EMAIL }],
         ...(args.replyTo ? { replyTo: { email: args.replyTo } } : {}),
-        subject: `Problem report: ${args.message.replace(/\s+/g, ' ').slice(0, 60)}`,
+        subject: `Problem report${args.unverifiedReply ? ' (reply address unverified)' : ''}: ${args.message.replace(/\s+/g, ' ').slice(0, 60)}`,
         htmlContent: html,
       }),
       signal: AbortSignal.timeout(8000),

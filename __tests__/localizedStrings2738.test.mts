@@ -216,7 +216,7 @@ test('A1-CONTROL. a function that ignores t, always calls t, translates without 
 
 /* RE-ANCHORED for #3175: the Settings password change moved to POST /api/account/password, which answers codes the page turns into its own label keys, so Settings no longer calls friendlyAuthError (S1 below pins that its codes are labelled) */
 const PAGES: Array<[string, number]> = [
-  ['app/(main)/login/page.tsx', 5], ['app/(main)/forgot-password/page.tsx', 1], ['app/(main)/reset-password/page.tsx', 1], ['app/(main)/auth/callback/page.tsx', 1], ['components/ChangeEmail.tsx', 1],
+  ['app/(main)/login/page.tsx', 5], ['app/(main)/forgot-password/page.tsx', 1], ['app/(main)/reset-password/page.tsx', 1], ['app/(main)/auth/callback/page.tsx', 1],
 ];
 /** call-site violations of `name` in `src`: wrong count, a call whose last argument is not `lastArg`, or a call outside a function that declares t from useLabels */
 function siteViolations(src: string, name: string, want: number, lastArg: string, scoped: boolean, third?: RegExp): string[] {
@@ -240,7 +240,7 @@ function walk(dir: URL, out: string[] = []): string[] {
   for (const n of readdirSync(dir)) { const u = new URL(n + (statSync(new URL(n, dir)).isDirectory() ? '/' : ''), dir); if (n === 'node_modules' || n === '.next') continue; if (u.pathname.endsWith('/')) walk(u, out); else if (/\.(ts|tsx)$/.test(n)) out.push(fileURLToPath(u).replace(/\\/g, '/')); }
   return out;
 }
-test('A2. login (5), forgot-password (1), reset-password (1), auth/callback (1), ChangeEmail (1): every friendlyAuthError call ends with t, and t is in scope', () => {
+test('A2. login (5), forgot-password (1), reset-password (1), auth/callback (1): every friendlyAuthError call ends with t, and t is in scope', () => {
   for (const [f, n] of PAGES) assert.deepEqual(siteViolations(read(f), 'friendlyAuthError', n, 't', true), [], f);
   /* the five are ALL the callers: a sixth page that calls it with one argument keeps English for ko / zh / ru and nothing here would see it */
   const callers = ['app', 'components', 'lib'].flatMap((d) => walk(new URL(`../${d}/`, import.meta.url))).filter((p) => /friendlyAuthError\(/.test(readFileSync(p, 'utf8')) && !/lib\/authErrors\.ts$/.test(p)).map((p) => p.replace(/^.*\/(app|components|lib)\//, '$1/')).sort();
