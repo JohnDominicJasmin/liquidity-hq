@@ -77,7 +77,7 @@ export function membershipHash(membershipId: string): string {
   return crypto.createHash('sha256').update(`whop-membership:${membershipId}`).digest('hex');
 }
 
-export interface MembershipLinkBody { account_id: string; plan?: string | null; cancel_at_period_end?: boolean; canceled_at?: string | null; payment_failed_at?: string | null }
+export interface MembershipLinkBody { account_id: string; plan?: string | null; cancel_at_period_end?: boolean; canceled_at?: string | null; payment_failed_at?: string | null; /** when the recorded cancel state was true: the event's own time (hunt P1) */ state_at?: string | null }
 
 /** Links a membership to the account it granted Pro to. Best effort: a failure here costs the cancel STATE, never the grant, so it is
  *  swallowed by the caller. A second payment on the same membership (a renewal) is a harmless duplicate key. */
@@ -132,10 +132,18 @@ export async function applyWhopMembershipEvent(
 
   const current = link.body as MembershipLinkBody;
   const cancelled = decision.kind === 'cancelled';
+  /* THE EVENT'S OWN TIME DECIDES, NOT THE ORDER OF DELIVERY (hunt P1). Whop retries a failed delivery for about 71 hours, so an older membership.updated can arrive after a newer one
+     (cancel, then resume, then the retry of the cancel): the last delivery used to win and a customer who had resumed showed as cancelled. An event older than the one the recorded
+     state came from is ignored. An event with no time of its own is applied as before, and does not move the recorded time. */
+  const eventAt = state?.eventAt ?? null;
+  if (eventAt && current.state_at && Date.parse(eventAt) < Date.parse(current.state_at)) {
+    return { kind: 'ignored', reason: 'older_than_recorded_state' };
+  }
   const next: MembershipLinkBody = {
     ...current,
     cancel_at_period_end: cancelled,
     canceled_at: cancelled ? (decision.canceledAt ?? now.toISOString()) : null,
+    state_at: eventAt ?? current.state_at ?? null,
   };
   const { error: writeErr } = await sb.from(T.whop_webhook_events).update({ body: next }).eq('payload_hash', key);
   if (writeErr) return { kind: 'error', what: 'membership cancel-state write', err: writeErr };
@@ -245,11 +253,13 @@ export async function stopSupersededMemberships(sb: Admin, accountId: string, en
 }
 
 /** Writes the cancel state onto a membership's link row after Whop has accepted the change; its own notice writes the same fields. */
-export async function recordCancelState(sb: Admin, membershipId: string, cancel: boolean, now: Date = new Date()): Promise<boolean> {
+export async function recordCancelState(sb: Admin, membershipId: string, cancel: boolean, now: Date = new Date(), stateAt: Date = now): Promise<boolean> {
   const key = membershipHash(membershipId);
   const { data, error } = await sb.from(T.whop_webhook_events).select('body').eq('payload_hash', key).maybeSingle();
   if (error || !data || typeof data.body !== 'object' || data.body === null) return false;
-  const next: MembershipLinkBody = { ...(data.body as MembershipLinkBody), cancel_at_period_end: cancel, canceled_at: cancel ? now.toISOString() : null };
+  /* `state_at` is when the customer's request STARTED (before Whop was called): a late webhook older than it is ignored (applyWhopMembershipEvent), while Whop's own echo of this change, which
+     happens after the request began, is applied and says the same thing. Hunt P1. */
+  const next = { ...(data.body as MembershipLinkBody), cancel_at_period_end: cancel, canceled_at: cancel ? now.toISOString() : null, state_at: stateAt.toISOString() };
   const { error: writeErr } = await sb.from(T.whop_webhook_events).update({ body: next }).eq('payload_hash', key);
   return !writeErr;
 }

@@ -7,7 +7,7 @@ import type { StrategySignal } from '@/lib/useEMAStrategy';
 import { scoreBias } from './StopLossZone';
 import {
   computeConfluence, orderFlowFactor, multiTfRsiFactor, gexRegimeFactor, computeMacroRisk,
-  type ConfluenceFactorInput, type CalEvent,
+  type ConfluenceFactorInput, type CalEvent, type ReasonPart,
 } from '@/lib/confluence';
 import Tip from './Tip';
 import { useLabels } from '@/lib/labels';
@@ -17,6 +17,20 @@ import { computeSectorRotation, isAlt } from '@/lib/sectorRotation';
 import type { PASignal } from '@/lib/priceAction';
 import { usePerpSpot } from '@/lib/usePerpSpot';
 import { perpScorePenalty, perpNoticeTone } from '@/lib/perpSpot';
+
+/* The three factors named inside lib/confluence.ts carry an English label; shown through their label keys (142qe3). */
+const LIB_FACTOR_KEYS: Record<string, LabelKey> = {
+  'Order Flow Setup': 'CONFLUENCE_SCORE_FACTOR_ORDER_FLOW',
+  'Multi-TF RSI Alignment': 'CONFLUENCE_SCORE_FACTOR_MTF_RSI',
+  'Options Gamma (GEX)': 'CONFLUENCE_SCORE_FACTOR_GEX',
+};
+
+/* A macro-risk reason in the page's language (142qe3); a reason with no label key keeps the text it came with. */
+function reasonText(part: ReasonPart | null | undefined, english: string, t: (key: LabelKey, vars?: Record<string, string | number>) => string): string {
+  if (!part) return english;
+  const when = part.whenKey ? t(part.whenKey, { n: part.whenN ?? 0 }) : null;
+  return t(part.key, { ...(part.vars ?? {}), ...(when != null ? { when } : {}) });
+}
 
 const VERDICT_CONFIG: Record<string, { labelKey: LabelKey; color: string }> = {
   STRONG_BULL:  { labelKey: 'CONFLUENCE_SCORE_VERDICT_STRONG_BULL',  color: 'var(--green-2)' },
@@ -232,7 +246,7 @@ export default function ConfluenceScore(
           color: macroCol, padding: '8px 10px', borderRadius: 8,
           background: withAlpha(macroCol, '14'), border: `0.5px solid ${withAlpha(macroCol, '44')}`,
         }}>
-          {macro.reasons.map((r, i) => <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 5 }}><Warn /> {r}</div>)}
+          {macro.reasons.map((r, i) => <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 5 }}><Warn /> {reasonText(macro.reasonParts?.[i], r, t)}</div>)}
           {perpCaution && perpLine && <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}><Warn /> {perpLine}</div>}
         </div>
       )}
@@ -277,7 +291,7 @@ export default function ConfluenceScore(
               fontSize: 'var(--fs-caption)', padding: '4px 8px', borderRadius: 6,
               background: active ? withAlpha(col, '0c') : 'transparent',
             }}>
-              <span style={{ color: 'var(--txt2)' }}>{f.label}</span>
+              <span style={{ color: 'var(--txt2)' }}>{LIB_FACTOR_KEYS[f.label] ? t(LIB_FACTOR_KEYS[f.label]) : f.label}</span>
               <span style={{ color: col, fontWeight: 700 }}>{valueText}</span>
             </div>
           );

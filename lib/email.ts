@@ -37,7 +37,8 @@ interface TrialEndingArgs {
 }
 
 import { reportHealth, healthError } from '@/lib/apiHealth';
-import { isProBuyable, WHOP_MANAGE_URL } from './checkout.ts';
+import { WHOP_MANAGE_URL } from './checkout.ts';
+import { SUPPORT_EMAIL } from './supportContact.ts';
 import { isOptedOut, unsubscribeUrl } from '@/lib/emailOptOut';
 import { emailCopy, type EmailCopy } from '@/lib/emailCopy';
 import type { Locale } from '@/lib/locales';
@@ -351,6 +352,8 @@ export async function sendWelcomeEmail(args: WelcomeEmailArgs): Promise<boolean>
       },
       body: JSON.stringify({
         sender: { name: APP_NAME, email: from },
+        /* Replies go to the support mailbox, not the sending address (bounty PM-B39): the email says "just reply". */
+        replyTo: { email: SUPPORT_EMAIL, name: `${APP_NAME} support` },
         to: [{ email: args.to }],
         subject,
         htmlContent: html,
@@ -387,14 +390,8 @@ export async function sendTrialEndingEmail(args: TrialEndingArgs): Promise<boole
   const when = args.daysLeft <= 1 ? c.text('EMAIL_TRIAL_TOMORROW') : c.text('EMAIL_TRIAL_IN_DAYS', { days: args.daysLeft });
   const subject = c.text('EMAIL_TRIAL_SUBJECT', { app: APP_NAME, when });
 
-  /* Only promise a purchase path when one actually exists. Until Pro is on sale, /upgrade renders "Pro payments launching soon", so a
-     plain "Keep Pro" link would send the most interested user we have to a page that cannot take their money. isProBuyable is the same
-     switch /upgrade renders from, so the email and the page agree (#861, #1630). The rest of the email sends either way: its real job
-     is warning that features are about to lock. */
-  const checkoutLive = isProBuyable();
-  const cta = checkoutLive
-    ? `<p style="margin:0 0 12px">${c('EMAIL_TRIAL_KEEP', undefined, { link: `<a href="${upgradeUrl}">${upgradeUrl}</a>` })}</p>`
-    : `<p style="margin:0 0 12px">${c('EMAIL_TRIAL_NOT_ON_SALE', { when })}</p>`;
+  /* PRO IS ON SALE (Whop is live; PM 2026-12-10, #3128 B40): the email always carries the way to keep Pro. The "Pro is not on sale yet" branch, and the isProBuyable switch behind it, are gone: it was dead text. */
+  const cta = `<p style="margin:0 0 12px">${c('EMAIL_TRIAL_KEEP', undefined, { link: `<a href="${upgradeUrl}">${upgradeUrl}</a>` })}</p>`;
   /* Keep this list in step with what is actually gated. Audited against every LockedFeatureCard call site and lib/limits.ts GATED_TFS: the Confluence Score, on-chain scores,
      macro context and Dry Powder were all Pro-gated but missing from the first version, so the email undersold the loss by four features. */
   const html = `
@@ -405,6 +402,7 @@ export async function sendTrialEndingEmail(args: TrialEndingArgs): Promise<boole
         <li>${c('EMAIL_TRIAL_LOCK_AI')}</li>
         <li>${c('EMAIL_TRIAL_LOCK_CONFLUENCE')}</li>
         <li>${c('EMAIL_TRIAL_LOCK_TIMEFRAMES')}</li>
+        <li>${c('EMAIL_TRIAL_LOCK_BACKTEST')}</li>
         <li>${c('EMAIL_TRIAL_LOCK_ONCHAIN')}</li>
         <li>${c('EMAIL_TRIAL_LOCK_ALERTS')}</li>
         <li>${c('EMAIL_TRIAL_LOCK_PRICE_ALERTS')}</li>
@@ -424,6 +422,8 @@ export async function sendTrialEndingEmail(args: TrialEndingArgs): Promise<boole
       },
       body: JSON.stringify({
         sender: { name: APP_NAME, email: from },
+        /* Replies go to the support mailbox, not the sending address (bounty PM-B39): the email says "just reply". */
+        replyTo: { email: SUPPORT_EMAIL, name: `${APP_NAME} support` },
         to: [{ email: args.to }],
         subject,
         htmlContent: html,
@@ -526,6 +526,8 @@ export async function sendBanEmail(args: BanEmailArgs): Promise<boolean> {
       },
       body: JSON.stringify({
         sender: { name: APP_NAME, email: from },
+        /* Replies go to the support mailbox, not the sending address (bounty PM-B39): the email says "just reply". */
+        replyTo: { email: SUPPORT_EMAIL, name: `${APP_NAME} support` },
         to: [{ email: args.to }],
         subject,
         htmlContent: html,

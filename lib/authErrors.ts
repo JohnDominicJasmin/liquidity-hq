@@ -13,6 +13,10 @@ export function friendlyAuthError(message: string, t?: TFn): string {
   const L = (key: LabelKey, en: string) => (t ? t(key) : en);
   if (message === SIGN_IN_TIMED_OUT) return L('AUTH_ERR_TIMED_OUT', 'Sign-in is taking too long. Check your connection, then try again.');
   /* GoTrue's raw "Email not confirmed" left a user with an expired confirmation link guessing; the sign-in screen now says what to do and offers a resend (isEmailNotConfirmed). */
+  if (/couldn't confirm your password change/i.test(message)) return L('AUTH_ERR_PASSWORD_UNCONFIRMED', "We couldn't confirm your password change. Check your connection and try again.");
+  /* THE SESSION OR LINK RAN OUT (#1185 account hunt): Auth says "Auth session missing!" when a reset link's session or a sign-in ended while a form was open. It used to reach the page as raw English. */
+  if (/auth session missing|session_not_found|refresh_token_not_found|jwt expired/i.test(message)) return L('AUTH_ERR_SESSION_ENDED', 'This link or session has ended. Sign in again, or ask for a new link.');
+  if (/captcha/i.test(message)) return L('LOGIN_ERROR_COMPLETE_VERIFICATION', 'Please complete the verification check before continuing.');
   if (isEmailNotConfirmed(message)) return L('AUTH_ERR_EMAIL_NOT_CONFIRMED', 'Please confirm your email first. Check your inbox, or resend the confirmation email.');
   if (/banned/i.test(message)) {
     return L('AUTH_ERR_SUSPENDED', 'This account has been suspended. Contact support if you believe this is a mistake.');
