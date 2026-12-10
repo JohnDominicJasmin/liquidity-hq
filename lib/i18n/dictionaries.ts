@@ -582,7 +582,7 @@ export const ar: LandingDict = {
  * between a working Russian product and a Russian entry point.
  *
  * TRANSLATED WORD FOR WORD IN MEANING, WITH NO NEW CLAIMS. Every number, product name and limit is
- * the English one: 50 markets, 7 coins, 12+ sources, ~1 min lag, 4h cooldown, $49/mo. The
+ * the English one: 50 markets, 47 coins on the whale feed, 12+ sources, updated about every 5 minutes, 4h cooldown, $49/mo. The
  * `{quick}` `{deep}` `{chat}` `{search}` `{tools}` placeholders are untouched - they interpolate from
  * `lib/limits.ts` at render, so a hand-typed number here would be the per-locale drift #1152 removed.
  *
