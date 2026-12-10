@@ -26,6 +26,7 @@ import { track } from '@/lib/analytics';
 import { SHOW_PERFORMANCE_STATS } from '@/lib/flags';
 import { alertErrorText } from '@/lib/alertErrorText';
 import { useFormDraft } from '@/lib/useFormDraft';
+import { dateLocale } from '@/lib/dateLocale';
 
 interface PriceAlert { id: number; coin: string; target_price: number; direction: string; label: string; created_at: string }
 
@@ -78,7 +79,7 @@ const BOT_INFO_RETRY_MS = [4_000, 12_000, 30_000];
 const LOAD_RETRY_MS = [3_000, 10_000, 30_000];
 
 export default function AlertsPage() {
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
   const { user, entitlementStatus, entitlementsLoading, retryEntitlements, loading: authLoading } = useAuth();
   /* #1309 item 12: `entitlementStatus` reads 'not_entitled' while a signed-in user's subscription is still
      being read, so a Pro/trial account was shown "Unlock Pro" until the read settled. Nothing is claimed
@@ -1254,7 +1255,7 @@ export default function AlertsPage() {
                     {/* The server sends only the mutes still running when the page loaded; the line names its end time, so a lapsed one reads correctly too. */}
                     {!isMuted && typeMutes[c.key] && (
                       <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', marginTop: 2 }}>
-                        {t('ALERTS_TYPE_MUTED_UNTIL', { time: new Date(typeMutes[c.key]).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) })}
+                        {t('ALERTS_TYPE_MUTED_UNTIL', { time: new Date(typeMutes[c.key]).toLocaleTimeString(dateLocale(locale), { hour: '2-digit', minute: '2-digit' }) })}
                       </div>
                     )}
                     {c.optIn && !isMuted && <DailySummaryHourPicker />}
