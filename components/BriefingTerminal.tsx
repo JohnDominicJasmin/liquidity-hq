@@ -479,7 +479,7 @@ export default function BriefingTerminal() {
                   padding: '11px 0',
                   borderBottom: isLast ? 'none' : '0.5px solid var(--bdr)',
                 }}>
-                  <div style={{ fontSize: 'var(--fs-label)', fontWeight: 800, color: 'var(--txt)', minWidth: 46, letterSpacing: '-0.3px' }}>
+                  <div style={{ fontSize: 'var(--fs-label)', fontWeight: 800, color: 'var(--txt)', minWidth: 46 }}>
                     {COIN_LABELS[id]}
                   </div>
                   <span style={{
@@ -503,7 +503,7 @@ export default function BriefingTerminal() {
                     ))}
                   </div>
                   <div style={{ flexShrink: 0, display: 'flex', alignItems: 'baseline', gap: 1 }}>
-                    <span style={{ fontSize: 'var(--fs-data)', fontWeight: 800, color: sq.color, letterSpacing: '-0.5px' }}>
+                    <span style={{ fontSize: 'var(--fs-data)', fontWeight: 800, color: sq.color }}>
                       {sq.score}
                     </span>
                     <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', fontWeight: 500 }}>/100</span>
@@ -668,7 +668,7 @@ export default function BriefingTerminal() {
           <>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 12 }}>
               <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('BRIEFING_YEN_PAIR_LABEL')}</span>
-              <span style={{ fontSize: '1.75rem', fontWeight: 700, letterSpacing: '-0.5px', color: jpyStatus!.color }}>
+              <span style={{ fontSize: '1.75rem', fontWeight: 700, color: jpyStatus!.color }}>
                 {jpyUsd.toFixed(2)}
               </span>
             </div>
@@ -685,7 +685,6 @@ export default function BriefingTerminal() {
                   position: 'absolute', top: 0, left: `${jpyPct}%`, transform: 'translate(-50%, 0)',
                   width: 12, height: 12, borderRadius: 0, marginTop: -3,
                   background: jpyStatus!.color, border: '2px solid #111',
-                  boxShadow: `0 0 8px ${withAlpha(jpyStatus!.color, '88')}`,
                 }} />
               </div>
               <span style={{ position: 'absolute', bottom: 0, left: 0, fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>140</span>
@@ -767,7 +766,7 @@ export default function BriefingTerminal() {
                 {shown.map(({ id, label, chips }, i) => (
                   <Link key={id} href={`/arena?coin=${id}`} style={{ textDecoration: 'none', display: 'block', borderBottom: i < shown.length - 1 ? '0.5px solid var(--bdr)' : 'none' }}>
                     <div className="nbs-row">
-                      <div style={{ fontSize: 'var(--fs-label)', fontWeight: 800, color: 'var(--txt)', minWidth: 48, letterSpacing: '-0.3px' }}>
+                      <div style={{ fontSize: 'var(--fs-label)', fontWeight: 800, color: 'var(--txt)', minWidth: 48 }}>
                         {label}
                       </div>
                       <div style={{ display: 'flex', gap: 5, flex: 1, flexWrap: 'wrap' }}>
