@@ -10,7 +10,7 @@ import { AUTH_READY, AUTH_SKIP_REASON, signedInContext, gotoSignedIn } from './_
 
 test.skip(!AUTH_READY, AUTH_SKIP_REASON);
 
-const field = (page: Page) => page.getByLabel('Account Size', { exact: true }).first();
+const field = (page: Page) => page.getByLabel('Account size', { exact: true }).first();
 async function setValue(page: Page, v: string) { const f = field(page); await f.fill(v); await f.blur(); }
 
 test('C1. two overlapping saves of one field run one after the other and the second value wins', async ({ browser }) => {

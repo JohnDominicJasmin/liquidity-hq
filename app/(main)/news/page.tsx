@@ -19,7 +19,7 @@ import { dateLocale } from '@/lib/dateLocale';
 type Tab = 'foryou' | 'breaking' | 'all' | 'geo' | 'crypto' | 'events';
 
 const TABS: { id: Tab; labelKey: LabelKey }[] = [
-  { id: 'foryou',   labelKey: 'NEWS_TAB_FORYOU'   },
+  { id: 'foryou',   labelKey: 'NEWS_TAB_TOP'      },
   { id: 'breaking', labelKey: 'NEWS_TAB_BREAKING'  },
   { id: 'all',      labelKey: 'NEWS_TAB_ALL'       },
   { id: 'geo',      labelKey: 'NEWS_TAB_GEO' },
@@ -554,9 +554,12 @@ export default function NewsPage() {
         </h1>
         <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginBottom: 12 }}>
           {t('NEWS_SOURCE_LIST')}
-          <span style={{ marginLeft: 8, fontWeight: 700, color: alerts.length > 0 ? 'var(--green)' : 'var(--txt3)' }}>
-            · {t('NEWS_ALERT_COUNT', { count: alerts.length, s: alerts.length !== 1 ? 's' : '' })}
-          </span>
+          {/* NO "0 alerts" BEFORE THE FEED HAS ANSWERED (bounty PM-B16, unknown is not zero): the count shows once the alerts have loaded or some are in; a feed that failed says nothing here (the page says it below). */}
+          {(alertsLoaded || alerts.length > 0) && (
+            <span style={{ marginLeft: 8, fontWeight: 700, color: alerts.length > 0 ? 'var(--green)' : 'var(--txt3)' }}>
+              {t('NEWS_ALERT_COUNT2', { count: alerts.length })}
+            </span>
+          )}
         </div>
       </div>
 
@@ -672,7 +675,7 @@ export default function NewsPage() {
                   </h3>
                   <div className="ncard-grid-actions">
                     <ImpactChip
-                      note={isBuy ? t('NEWS_WHALE_NOTE_BUY') : t('NEWS_WHALE_NOTE_SELL')}
+                      note={isBuy ? t('NEWS_WHALE_NOTE_BUY2') : t('NEWS_WHALE_NOTE_SELL2')}
                       color={col}
                     />
                     <button className="ncard-ask-btn" onClick={() =>
