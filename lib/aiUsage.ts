@@ -22,6 +22,7 @@ import { NextResponse } from 'next/server';
 // `refund_ai_usage_impl` caps it at three refunds per user per UTC day.
 import { AI_LIMITS, type ExtraTool, type UsageTier } from '@/lib/limits';
 import { T } from '@/lib/tables';
+import { logId } from '@/lib/logId';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { isFeatureEnabled } from '@/lib/featureFlags';
 import { spendCapBlock, spendCapLabelKey, type SpendReason } from '@/lib/aiSpendCap';
@@ -335,7 +336,7 @@ export async function refundUsageColumn(userId: string, column: string, reserved
 
 function scheduleLateRefunds(userId: string, column: string, reservedOn: string, attempt: number): void {
   if (attempt >= REFUND_LATE_RETRY_MS.length) {
-    console.error(`[aiUsage] REFUND NEVER LANDED after all retries: column=${column} user=${userId} reservedOn=${reservedOn}`);
+    console.error(`[aiUsage] REFUND NEVER LANDED after all retries: column=${column} account=${logId(userId)} reservedOn=${reservedOn}`);
     return;
   }
   const timer = setTimeout(() => {
