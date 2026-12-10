@@ -32,6 +32,8 @@ import { planKindOfRow } from '@/lib/paidPeriod';
 import { FREE_SIGNAL_COINS } from '@/lib/signalCoinGate';
 import { wilderRsi } from '@/lib/rsi';
 import { exchangeFetch } from '@/lib/exchangeGuard';
+import { fundingScaleTo8h } from '@/lib/fundingInterval';
+import { getBinanceFundingIntervals } from '@/lib/binanceFundingInfo';
 import { validPushEndpoint, PUSH_SEND_TIMEOUT_MS } from '@/lib/pushEndpoint';
 import { afterSend, dueForRetry, holdExpired, type PendingDelivery, type SendResult } from '@/lib/priceAlertDelivery';
 import { TF_MS } from '@/lib/candles';
@@ -659,11 +661,6 @@ async function flushSignals(
    SHARED: Fetch funding rates + spot prices
    ════════════════════════════════════════ */
 interface BNTicker { symbol: string; lastFundingRate: string }
-/** The factor that turns a funding rate quoted per `intervalHour` hours into its per-8-hours equivalent (1 when the interval is missing, invalid or already 8). Bybit lists 1, 4 and 8 hour contracts; the alert thresholds are 8-hour figures (S10). */
-function fundingScaleTo8h(intervalHour: string | undefined): number {
-  const h = parseFloat(intervalHour ?? '');
-  return Number.isFinite(h) && h > 0 && h !== 8 ? 8 / h : 1;
-}
 interface BBTicker  { symbol: string; fundingRate: string; fundingIntervalHour?: string }
 
 /* #1266: the owner's rule ("if bybit can do the job then remove binance")
@@ -702,9 +699,16 @@ async function fetchAllFR(skipCounts: SkipCounts): Promise<Record<string, number
   }
   if (bnR.status === 'fulfilled' && bnR.value.ok) {
     const d = await bnR.value.json() as BNTicker[];
+    /* GMT is a 4-hour contract on Binance (the comment above): its rate is scaled to 8 hours by Binance's own interval, like every other rate here (lib/fundingInterval.ts). Intervals unreadable: the coin stays null (no alert on a
+       figure whose unit is unknown), never an assumed 8 hours. */
+    let intervals: Record<string, number> | null = null;
+    try { intervals = await getBinanceFundingIntervals(); } catch { noteSkip(skipCounts, 'binance'); }
     for (const item of d) {
       const coin = Object.entries(BINANCE_PERP).find(([, s]) => s === item.symbol)?.[0];
-      if (coin && BINANCE_ONLY_FR_COINS.has(coin)) result[coin] = parseFloat(item.lastFundingRate);
+      if (coin && BINANCE_ONLY_FR_COINS.has(coin) && intervals) {
+        const fr = parseFloat(item.lastFundingRate);
+        if (Number.isFinite(fr)) result[coin] = fr * fundingScaleTo8h(intervals[item.symbol]);
+      }
     }
   } else {
     // GMT and FET's only source - a Binance failure here is a real skip for

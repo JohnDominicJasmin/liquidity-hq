@@ -21,11 +21,7 @@ import { reconnectDelayMs, linkState, onBackOnline } from '@/lib/reconnectDelay'
 
 import { WHALE_USD_THRESHOLD, type AggSummary } from '@/lib/aggTradesSummary';
 
-/** The factor that turns a funding rate quoted per `intervalHour` hours into its per-8-hours equivalent (1 when the interval is missing, invalid or already 8). */
-function fundingScaleTo8h(intervalHour: string | undefined): number {
-  const h = parseFloat(intervalHour ?? '');
-  return Number.isFinite(h) && h > 0 && h !== 8 ? 8 / h : 1;
-}
+import { fundingScaleTo8h } from '@/lib/fundingInterval';
 
 /* How often the REST fallback polls while the WebSocket is down, and how often
    it retries the socket. See ws.onclose for why 5s was dangerous: restPoll
@@ -366,8 +362,7 @@ export default function MarketProvider(
    *
    * The chip's `fundingRate` came from ONE source: Bybit's bulk ticker, above. A Bybit blip left it null
    * and the chip said "unavailable" beside a healthy `/api/funding`, which has a Binance fallback of its own.
-   * Binance's premium index (already polled every 30s for the next-funding estimate) carries
-   * `lastFundingRate` for the same perps, so a failed Bybit read is backed by it.
+   * Binance's funding rate for the same perps (through /api/funding, scaled to 8 hours) backs a failed Bybit read.
    *
    * RULES, each one deliberate:
    *   - ONLY WHEN THE BYBIT READ FAILED (non-OK, a throw, or no list at all). A Bybit read that answered
@@ -379,17 +374,18 @@ export default function MarketProvider(
    *   - NOT WHEN THE PROXY ANSWERED FROM BYBIT. `/api/proxy` falls back to Bybit if Binance is down
    *     (X-Data-Source: bybit-fallback); that is the venue that just failed, so it is skipped.
    *   - A missing or unparseable figure stays UNKNOWN (the key is left out), never 0. */
+  /* THE BINANCE FIGURE COMES FROM /api/funding, which scales each contract to 8 hours by its own interval (lib/fundingInterval.ts, Binance's fundingInfo): the raw premium-index rate is per the contract's own interval, and the
+     chip is calibrated for 8 hours. Nothing is read from Bybit here: that venue is the one that just failed. */
   const fundingFromBinance = useCallback(async () => {
     try {
-      const res = await fetch('/api/proxy?type=premium-index', { cache: 'no-store' });
-      if (!res.ok || res.headers.get('X-Data-Source') === 'bybit-fallback') return;
-      const data = await res.json() as Array<{ symbol: string; lastFundingRate?: string }>;
-      if (!Array.isArray(data)) return;
-      for (const item of data) {
-        const id = SYM_MAP[item.symbol];
-        if (!id || storeRef.current.coins[id]?.fundingRate != null) continue;
-        const fr = parseFloat(item.lastFundingRate ?? '');
-        if (Number.isFinite(fr)) updateCoin(id, { fundingRate: fr });
+      const res = await fetch('/api/funding', { cache: 'no-store' });
+      if (!res.ok) return;
+      const json = await res.json() as { data?: Array<{ coin: string; binance: number | null }> };
+      if (!Array.isArray(json.data)) return;
+      for (const row of json.data) {
+        const id = row.coin as CoinId;
+        if (!storeRef.current.coins[id] || storeRef.current.coins[id]?.fundingRate != null) continue;
+        if (typeof row.binance === 'number' && Number.isFinite(row.binance)) updateCoin(id, { fundingRate: row.binance });
       }
     } catch { /* both venues down: the chip stays unknown, which is true */ }
   }, [updateCoin]);
