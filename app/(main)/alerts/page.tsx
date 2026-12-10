@@ -26,6 +26,7 @@ import { track } from '@/lib/analytics';
 import { SHOW_PERFORMANCE_STATS } from '@/lib/flags';
 import { alertErrorText } from '@/lib/alertErrorText';
 import { useFormDraft } from '@/lib/useFormDraft';
+import { dateLocale } from '@/lib/dateLocale';
 
 interface PriceAlert { id: number; coin: string; target_price: number; direction: string; label: string; created_at: string }
 
@@ -62,6 +63,7 @@ function markSeeded(token: string, marker: string): Promise<unknown> {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify({ key: marker, muted: true }),
+    signal: deadlineSignal(15_000),
   }).catch(() => {});
 }
 
@@ -78,7 +80,7 @@ const BOT_INFO_RETRY_MS = [4_000, 12_000, 30_000];
 const LOAD_RETRY_MS = [3_000, 10_000, 30_000];
 
 export default function AlertsPage() {
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
   const { user, entitlementStatus, entitlementsLoading, retryEntitlements, loading: authLoading } = useAuth();
   /* #1309 item 12: `entitlementStatus` reads 'not_entitled' while a signed-in user's subscription is still
      being read, so a Pro/trial account was shown "Unlock Pro" until the read settled. Nothing is claimed
@@ -112,6 +114,7 @@ export default function AlertsPage() {
   const [botStatusUnavailable, setBotStatusUnavailable] = useState(false);
   const [linkCode, setLinkCode]       = useState<{ code: string; deepLink: string | null } | null>(null);
   const [linkSecondsLeft, setLinkSecondsLeft] = useState(0);
+  const linkDeadlineRef = useRef(0);   // the epoch ms the outstanding code stops working
   const [linkIssuing, setLinkIssuing]   = useState(false);
   const [linkError, setLinkError]       = useState('');
   const [codeCopied, setCodeCopied]     = useState(false);
@@ -249,6 +252,7 @@ export default function AlertsPage() {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
                 body: JSON.stringify({ key: `coin:${c}`, muted: true }),
+                signal: deadlineSignal(15_000),
               }).catch(() => {})
             ));
             await markSeeded(token, SEEDED_COINS);
@@ -270,6 +274,7 @@ export default function AlertsPage() {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
                 body: JSON.stringify({ key: `ema_signal_${tf}`, muted: true }),
+                signal: deadlineSignal(15_000),
               }).catch(() => {})
             ));
             await markSeeded(token, SEEDED_EMA_TFS);
@@ -337,8 +342,12 @@ export default function AlertsPage() {
   // silent failure the next time the user sends it.
   useEffect(() => {
     if (!linkCode) return;
-    const id = setInterval(() => setLinkSecondsLeft(s => (s > 0 ? s - 1 : 0)), 1000);
-    return () => clearInterval(id);
+    /* THE COUNTDOWN IS READ FROM A DEADLINE, NOT COUNTED DOWN (#1651 hunt): while the customer is in the Telegram app this tab is in the background and a one-second interval runs far slower, so a counted-down number said "6:00 left"
+       for a code that had expired. The deadline is fixed when the code is issued; every tick, and the moment the tab is visible again, shows what is left on the clock. */
+    const tick = () => setLinkSecondsLeft(Math.max(0, Math.ceil((linkDeadlineRef.current - Date.now()) / 1000)));
+    const id = setInterval(tick, 1000);
+    document.addEventListener('visibilitychange', tick);
+    return () => { clearInterval(id); document.removeEventListener('visibilitychange', tick); };
   }, [linkCode]);
 
   // Connection landed - drop the code panel and show the connected state.
@@ -359,6 +368,7 @@ export default function AlertsPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({ key, muted: willMute }),
+        signal: deadlineSignal(15_000),
       });
       const d = await res.json();
       if (!d.ok) { console.warn(`[mute] ${res.status} ${d.error ?? ''}`); throw new Error(res.status === 401 ? t('ALERTS_ERR_SIGN_IN') : t('ALERTS_SAVE_FAILED')); }
@@ -474,6 +484,7 @@ export default function AlertsPage() {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({ coin: paCoin, target_price: parseFloat(paPrice), direction: paDir, label: paLabel }),
+        signal: deadlineSignal(15_000),
       });
       const d = await res.json().catch(() => ({} as { error?: string }));
       if (!res.ok) { setPaError(alertErrorText(t, res.status, d.error, 'ALERTS_ADD_ALERT_FAILED')); setPaAdding(false); return; }
@@ -495,6 +506,7 @@ export default function AlertsPage() {
       const res = await fetch(`/api/price-alerts?id=${id}`, {
         method: 'DELETE',
         headers: token ? { Authorization: `Bearer ${token}` } : {},
+        signal: deadlineSignal(15_000),
       });
       const d = await res.json().catch(() => ({} as { error?: string }));
       if (!res.ok) { setPaError(alertErrorText(t, res.status, d.error, 'ALERTS_REMOVE_ALERT_FAILED')); return; }
@@ -510,6 +522,7 @@ export default function AlertsPage() {
       const token = await getAuthToken();
       const res = await fetch('/api/telegram/test', {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
+        signal: deadlineSignal(15_000),
       });
       const d = await res.json();
       if (d.ok) {
@@ -534,10 +547,12 @@ export default function AlertsPage() {
       const res = await fetch('/api/telegram/link-code', {
         method: 'POST',
         headers: token ? { Authorization: `Bearer ${token}` } : {},
+        signal: deadlineSignal(15_000),
       });
       const d = await res.json() as { code?: string; expires_in_seconds?: number; deep_link?: string | null };
       if (!res.ok || !d.code) throw new Error('link code failed');
       setLinkCode({ code: d.code, deepLink: d.deep_link ?? null });
+      linkDeadlineRef.current = Date.now() + (d.expires_in_seconds ?? LINK_CODE_TTL_SEC) * 1000;
       setLinkSecondsLeft(d.expires_in_seconds ?? LINK_CODE_TTL_SEC);
     } catch {
       setLinkError(t('ALERTS_CONNECT_FAILED'));
@@ -562,6 +577,7 @@ export default function AlertsPage() {
       const res = await fetch('/api/telegram/link-code', {
         method: 'DELETE',
         headers: token ? { Authorization: `Bearer ${token}` } : {},
+        signal: deadlineSignal(15_000),
       });
       const d = await res.json() as { ok?: boolean };
       if (!res.ok || !d.ok) throw new Error('disconnect failed');
@@ -583,32 +599,38 @@ export default function AlertsPage() {
   // cron's dedup state would be worse than the dead button).
   const checkNow = async () => {
     setCheckState('checking'); setCheckResult(null); setCheckErr('');
-    try {
-      const token = await getAuthToken();
-      const res = await fetch('/api/alerts/preview', {
-        method: 'POST',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-        signal: deadlineSignal(30_000),
-      });
-      if (!res.ok) {
-        const d = await res.json().catch(() => ({}));
-        // Pro gate, not a failure. Without this the button reports the server's
-        // error code as if the request had broken - and fixing the route's
-        // label alone would have made that read "PRO_REQUIRED", which is worse
-        // than the "Pro required" it replaced. Same locked-state handling as
-        // DryPowder, HypothesisTracker and TradeJournal.
-        if (res.status === 403 && d.error === 'PRO_REQUIRED') {
-          setCheckState('idle');
-          setUpgradeGate(t('ALERTS_UPGRADE_GATE_FEATURE_LABEL'));
-          return;
+    /* THE CHECK TRIES AGAIN BY ITSELF (bounty PM-B31): a request that timed out or hit a server error is sent once more before anything is said, so the customer is not asked to wait and retry. */
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const token = await getAuthToken();
+        const res = await fetch('/api/alerts/preview', {
+          method: 'POST',
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          signal: deadlineSignal(30_000),
+        });
+        if (!res.ok) {
+          const d = await res.json().catch(() => ({}));
+          // Pro gate, not a failure. Without this the button reports the server's
+          // error code as if the request had broken - and fixing the route's
+          // label alone would have made that read "PRO_REQUIRED", which is worse
+          // than the "Pro required" it replaced. Same locked-state handling as
+          // DryPowder, HypothesisTracker and TradeJournal.
+          if (res.status === 403 && d.error === 'PRO_REQUIRED') {
+            setCheckState('idle');
+            setUpgradeGate(t('ALERTS_UPGRADE_GATE_FEATURE_LABEL'));
+            return;
+          }
+          if (res.status >= 500 && attempt === 0) continue;   // a server error: once more before saying so
+          throw new Error(d.error ?? t('ALERTS_SERVER_ERROR', { status: res.status }));
         }
-        throw new Error(d.error ?? t('ALERTS_SERVER_ERROR', { status: res.status }));
+        setCheckResult(await res.json());
+        setCheckState('done');
+        return;
+      } catch (e) {
+        if (attempt === 0) continue;   // a timeout or a dropped connection: once more before saying so
+        setCheckErr(e instanceof Error ? e.message : t('ALERTS_CHECK_REQUEST_FAILED'));
+        setCheckState('err');
       }
-      setCheckResult(await res.json());
-      setCheckState('done');
-    } catch (e) {
-      setCheckErr(e instanceof Error ? e.message : t('ALERTS_CHECK_REQUEST_FAILED'));
-      setCheckState('err');
     }
   };
 
@@ -618,24 +640,24 @@ export default function AlertsPage() {
   // optIn: the row's PRESENCE means on (lib/structurePrefs.ts model); every other item is opt-out (a row means muted).
   const ALERT_GROUPS: { section: string; items: { key: string; dot: string; title: string; desc: string; optIn?: boolean }[] }[] = [
     { section: t('ALERTS_SECTION_MOMENTUM'), items: [
-      { key: 'rsi',        dot: 'var(--amber)', title: t('ALERTS_RSI_TITLE'), desc: t('ALERTS_RSI_DESC') },
-      { key: 'rapid_move', dot: 'var(--orange)', title: t('ALERTS_RAPID_MOVES_TITLE'),     desc: t('ALERTS_RAPID_MOVES_DESC') },
+      { key: 'rsi',        dot: 'var(--amber)', title: t('ALERTS_RSI_TITLE'), desc: t('ALERTS_RSI_DESC2') },
+      { key: 'rapid_move', dot: 'var(--orange)', title: t('ALERTS_RAPID_MOVES_TITLE'),     desc: t('ALERTS_RAPID_MOVES_DESC2') },
     ]},
     { section: t('ALERTS_SECTION_FLOW'), items: [
-      { key: 'whales',   dot: '#1a7aff', title: t('ALERTS_WHALES_TITLE'),        desc: t('ALERTS_WHALES_DESC') },
-      { key: 'oi_spike', dot: 'var(--amber)', title: t('ALERTS_OI_SPIKE_TITLE'), desc: t('ALERTS_OI_SPIKE_DESC') },
-      { key: 'cvd',      dot: 'var(--green-2)', title: t('ALERTS_CVD_TITLE'),      desc: t('ALERTS_CVD_DESC') },
-      { key: 'squeeze',  dot: '#f43f5e', title: t('ALERTS_SQUEEZE_TITLE'), desc: t('ALERTS_SQUEEZE_DESC') },
-      { key: 'distribution', dot: '#f97316', title: t('ALERTS_DISTRIBUTION_TITLE'), desc: t('ALERTS_DISTRIBUTION_DESC') },
+      { key: 'whales',   dot: '#1a7aff', title: t('ALERTS_WHALES_TITLE'),        desc: t('ALERTS_WHALES_DESC2') },
+      { key: 'oi_spike', dot: 'var(--amber)', title: t('ALERTS_OI_SPIKE_TITLE'), desc: t('ALERTS_OI_SPIKE_DESC2') },
+      { key: 'cvd',      dot: 'var(--green-2)', title: t('ALERTS_CVD_TITLE'),      desc: t('ALERTS_CVD_DESC2') },
+      { key: 'squeeze',  dot: '#f43f5e', title: t('ALERTS_SQUEEZE_TITLE'), desc: t('ALERTS_SQUEEZE_DESC2') },
+      { key: 'distribution', dot: '#f97316', title: t('ALERTS_DISTRIBUTION_TITLE'), desc: t('ALERTS_DISTRIBUTION_DESC2') },
     ]},
     { section: t('ALERTS_SECTION_NEWS_SENTIMENT'), items: [
-      { key: 'news',               dot: 'var(--red)', title: t('ALERTS_NEWS_TITLE'),         desc: t('ALERTS_NEWS_DESC') },
+      { key: 'news',               dot: 'var(--red)', title: t('ALERTS_NEWS_TITLE'),         desc: t('ALERTS_NEWS_DESC2') },
       { key: 'macro_news',         dot: '#9ba4ff', title: t('ALERTS_MACRO_NEWS_TITLE'),  desc: t('ALERTS_MACRO_NEWS_DESC') },
-      { key: 'fear_greed',         dot: '#f97316', title: t('ALERTS_FEAR_GREED_TITLE'), desc: t('ALERTS_FEAR_GREED_DESC') },
-      { key: 'sentiment_extremes', dot: '#f43f5e', title: t('ALERTS_SENTIMENT_EXTREMES_TITLE'),    desc: t('ALERTS_SENTIMENT_EXTREMES_DESC') },
+      { key: 'fear_greed',         dot: '#f97316', title: t('ALERTS_FEAR_GREED_TITLE'), desc: t('ALERTS_FEAR_GREED_DESC2') },
+      { key: 'sentiment_extremes', dot: '#f43f5e', title: t('ALERTS_SENTIMENT_EXTREMES_TITLE'),    desc: t('ALERTS_SENTIMENT_EXTREMES_DESC2') },
     ]},
     { section: t('ALERTS_SECTION_PRICE_SUMMARY'), items: [
-      { key: 'price_alerts',  dot: '#9ba4ff', title: t('ALERTS_PRICE_LEVEL_TITLE'), desc: t('ALERTS_PRICE_LEVEL_DESC') },
+      { key: 'price_alerts',  dot: '#9ba4ff', title: t('ALERTS_PRICE_LEVEL_TITLE'), desc: t('ALERTS_PRICE_LEVEL_DESC2') },
       { key: DAILY_SUMMARY_ON_KEY, optIn: true, dot: 'var(--amber)', title: t('ALERTS_DAILY_SUMMARY_TITLE', { time: dailySummaryLocalTime }), desc: t('ALERTS_DAILY_SUMMARY_DESC', { time: dailySummaryLocalTime }) },
     ]},
   ];
@@ -727,7 +749,7 @@ export default function AlertsPage() {
                 onClick={sendTest}
                 disabled={testState === 'sending'}
               >
-                {testState === 'sending' ? t('ALERTS_TEST_SENDING') : testState === 'ok' ? t('ALERTS_TEST_SENT_OK') : testState === 'err' ? t('ALERTS_TEST_FAILED') : t('ALERTS_SEND_TEST_BUTTON')}
+                {testState === 'sending' ? t('ALERTS_TEST_SENDING') : testState === 'ok' ? t('ALERTS_TEST_SENT_OK2') : testState === 'err' ? t('ALERTS_TEST_FAILED') : t('ALERTS_SEND_TEST_BUTTON')}
               </button>
               <TelegramTestAlertButton />
               <button
@@ -857,7 +879,7 @@ export default function AlertsPage() {
                             textDecoration: 'underline',
                           }}
                         >
-                          {t('ALERTS_OPEN_BOT_BUTTON', { bot: botLabel })}
+                          {t('ALERTS_OPEN_BOT_BUTTON2', { bot: botLabel })}
                         </a>
                       ) : (
                         <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>
@@ -1035,13 +1057,13 @@ export default function AlertsPage() {
           {checkState === 'done' && checkResult && (
             <div style={{ marginTop: 10, fontSize: 'var(--fs-caption)', color: 'var(--txt2)', lineHeight: 1.7 }}>
               {checkResult.fired?.length === 0
-                ? `${t('ALERTS_NO_CONDITIONS_ACTIVE')}${checkResult.note ? ` (${checkResult.note})` : ''}`
+                ? `${t('ALERTS_NO_CONDITIONS_ACTIVE2')}${checkResult.note ? ` (${checkResult.note})` : ''}`
                 : t('ALERTS_FIRED_LIST', { list: checkResult.fired.join(', ') })}
             </div>
           )}
           {checkState === 'err' && (
             <div style={{ marginTop: 8, fontSize: 'var(--fs-caption)', color: 'var(--red)' }}>
-              {checkErr || t('ALERTS_CHECK_TIMEOUT_FALLBACK')}
+              {checkErr || t('ALERTS_CHECK_TIMEOUT_FALLBACK2')}
             </div>
           )}
         </div>
@@ -1242,7 +1264,7 @@ export default function AlertsPage() {
                     {/* The server sends only the mutes still running when the page loaded; the line names its end time, so a lapsed one reads correctly too. */}
                     {!isMuted && typeMutes[c.key] && (
                       <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', marginTop: 2 }}>
-                        {t('ALERTS_TYPE_MUTED_UNTIL', { time: new Date(typeMutes[c.key]).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) })}
+                        {t('ALERTS_TYPE_MUTED_UNTIL', { time: new Date(typeMutes[c.key]).toLocaleTimeString(dateLocale(locale), { hour: '2-digit', minute: '2-digit' }) })}
                       </div>
                     )}
                     {c.optIn && !isMuted && <DailySummaryHourPicker />}
@@ -1269,7 +1291,7 @@ export default function AlertsPage() {
               {t('ALERTS_CONFLUENCE_ALERT_TITLE')} <span style={{ marginLeft: 4, fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--txt3)' }}>{t('ALERTS_ALWAYS_ON_BADGE')}</span>
             </div>
             <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 2 }}>
-              {t('ALERTS_CONFLUENCE_ALERT_DESC')}
+              {t('ALERTS_CONFLUENCE_ALERT_DESC2')}
             </div>
           </div>
         </div>

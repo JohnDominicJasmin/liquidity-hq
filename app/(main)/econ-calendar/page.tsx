@@ -12,6 +12,7 @@ import PageHint from '@/components/PageHint';
 import { calendarFromResponse } from '@/lib/econCalendarFeed';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { lastGoodAge, readLastGood, writeLastGood } from '@/lib/lastGoodAge';
+import { dateLocale } from '@/lib/dateLocale';
 
 type CalEvent = {
   name: string; type: string; isoDate: string; impact: string;
@@ -34,8 +35,8 @@ type TFn = (key: LabelKey, vars?: Record<string, string | number>) => string;
 
 /* The time is shown in the viewer's own zone and now says which (PM audit A11); hour12:false could print midnight as "24:30" in some engines, so the
    24-hour cycle is requested explicitly. */
-function fmtTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) + ' ' + localZoneAbbr();
+function fmtTime(iso: string, loc: string | undefined): string {
+  return new Date(iso).toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) + ' ' + localZoneAbbr(new Date(iso), loc);
 }
 
 /* The string app/api/econ-calendar/route.ts sends as `source` (and a saved last-good copy may hold): shown through a label so ko / zh / ru read it in their language; agency names stay as they are. */
@@ -231,7 +232,7 @@ export default function EconCalendarPage() {
               {/* The hero date is the most prominent claim on this page, so an
                   estimated one says so in words rather than only a tilde (#245). */}
               <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 2 }}>
-                {next.estimated ? '~' : ''}{fmtTime(next.isoDate)}
+                {next.estimated ? '~' : ''}{fmtTime(next.isoDate, dateLocale(locale))}
                 {next.estimated && (
                   <span
                     title={t('ECON_ESTIMATED_TIP_HERO')}
@@ -370,7 +371,7 @@ export default function EconCalendarPage() {
                       title={e.estimated ? t('ECON_ESTIMATED_TIP_ROW') : undefined}
                       style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', fontVariantNumeric: 'tabular-nums', fontWeight: 500 }}
                     >
-                      {e.estimated ? '~' : ''}{fmtTime(e.isoDate)}
+                      {e.estimated ? '~' : ''}{fmtTime(e.isoDate, dateLocale(locale))}
                       {/* THE WORD, not only the tilde and the tooltip (#696).
                           The hero banner above has said "estimated" in words
                           since #245; the rows kept a `~` prefix and a title
