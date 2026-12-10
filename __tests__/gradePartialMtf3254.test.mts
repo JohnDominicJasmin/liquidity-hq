@@ -89,3 +89,21 @@ test('G7. multi-timeframe and Setup Scanner: a timeframe with no RSI shows a das
   for (const k of ['COIN_HEALTH_PARTIAL', 'MULTI_TF_SQUEEZE_VIEW_LEGEND_CELL_LOW', 'MULTI_TF_SQUEEZE_VIEW_LEGEND_CELL_HIGH', 'MULTI_TF_SQUEEZE_VIEW_LEGEND_SHARED', 'SETUP_SCANNER_LEGEND_LONG_DESC2', 'SETUP_SCANNER_LEGEND_SHORT_DESC2'])
     for (const loc of ['ar', 'en', 'ko', 'ru', 'zh']) assert.equal(m.split(`('${k}','${loc}',`).length - 1, 2, `${k} ${loc}: one row per block`);
 });
+
+test('G8. a partial grade announces NO letter: its accessible name and hover title are "Health grade not shown, Partial read"; every other grade keeps "Health grade C, Mixed signals" style names; the three chips and the Arena title use the one helper', async () => {
+  const { healthGradeName, healthGradeA11y } = await import('../lib/healthGradeA11y.ts');
+  const en = JSON.parse(read('lib/labelDefaults.en.json')) as Record<string, string>;
+  const t = (key: string, vars?: Record<string, string | number>) => (en[key] ?? key).replace(/{(\w+)}/g, (_m, k: string) => String(vars?.[k] ?? `{${k}}`));
+  const partial = healthGradeName('F', 'COIN_HEALTH_PARTIAL', t as never);
+  assert.equal(partial, 'Health grade not shown, Partial read'); assert.ok(!/\bgrade [A-F]\b/.test(partial), 'the underlying letter is announced for a partial read');
+  for (const g of ['A', 'B', 'C', 'D', 'F'] as const) assert.equal(healthGradeName(g, `COIN_HEALTH_GRADE_${g}` as never, t as never), `Health grade ${g}, ${en[`COIN_HEALTH_GRADE_${g}`]}`, g);
+  assert.equal(healthGradeName('C', 'COIN_HEALTH_MIXED', t as never), `Health grade C, ${en.COIN_HEALTH_MIXED}`);
+  const a = healthGradeA11y('F', 'COIN_HEALTH_PARTIAL', t as never); assert.deepEqual(a, { role: 'img', 'aria-label': 'Health grade not shown, Partial read' });
+  /* the Arena chip's hover title uses the same helper (it used to build its own "Health grade F, Partial read") */
+  const arena = read('app/(main)/arena/page.tsx'); assert.ok(arena.includes('title={healthGradeName(h.grade, h.labelKey, t)}'), 'the Arena title builds its own name again');
+  assert.ok(!/title=\{t\('COIN_HEALTH_GRADE_ARIA'/.test(arena), 'a chip title still announces the letter through COIN_HEALTH_GRADE_ARIA');
+  assert.ok(en.COIN_HEALTH_PARTIAL_ARIA === 'Health grade not shown, {label}', 'the English default of the partial name changed');
+  const m = read('supabase/migrations/20261214zs_labels_grade_partial_aria.sql'); assert.ok(m.includes('NOT YET APPLIED'), 'the held migration lost its marker');
+  for (const loc of ['ar', 'en', 'ko', 'ru', 'zh']) assert.equal(m.split(`('COIN_HEALTH_PARTIAL_ARIA','${loc}',`).length - 1, 2, `${loc}: one row per block`);
+  assert.ok(read('lib/labelKeys.ts').includes('COIN_HEALTH_PARTIAL_ARIA'), 'the key is not registered');
+});
