@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef } from 'react';
 import { useAuth } from '@/components/AuthProvider';
+import { getSupabase } from '@/lib/supabase';
 import { useSettings } from '@/lib/settings';
 import { useLabels, resolveOfferedLocale } from '@/lib/labels';
 
@@ -37,6 +38,8 @@ export default function LanguageSync() {
     if (savedFirstLanguageFor.current === user.id || locale === 'en') return;
     savedFirstLanguageFor.current = user.id;
     update({ language: locale });
+    /* The same language on the account's own metadata, so the Supabase reset-password and change-email templates (which read the user's metadata, not user_settings) can speak it. Best effort: the settings write above is the record. */
+    void getSupabase()?.auth.updateUser({ data: { lang: locale } }).catch(() => {});
   }, [user, settingsLoadStatus, settings.language, locale, update]);
 
   return null;
