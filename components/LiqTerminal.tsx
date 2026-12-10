@@ -1,6 +1,6 @@
 'use client';
 import FeedDownNotice from '@/components/FeedDownNotice';
-import { useState, useMemo, useCallback, useEffect } from 'react';
+import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { useMarket, CoinId, COINS, BINANCE_SYMS, BYBIT_SYMS, fmtChg } from '@/lib/marketStore';
 import LiqFeed, { Bucket } from '@/components/LiqFeed';
 import WhaleTradesFeed from '@/components/WhaleTradesFeed';
@@ -13,6 +13,8 @@ import type { LabelKey } from '@/lib/labelKeys';
 import { useGraceElapsed } from '@/lib/useGrace';
 import { computeBands, type Band } from '@/lib/liqBands';
 import { parseRatioPair } from '@/lib/ratioPair';
+import { useRefetchOnResume } from '@/lib/useRefetchOnResume';
+import { fmtUsdCompactBody } from '@/lib/fmtUsdCompact';
 
 type TimeRange = '12h' | '24h' | '48h' | '3d' | '1w';
 
@@ -51,20 +53,12 @@ function fmtP(price: number): string {
   if (price >= 1)      return '$' + price.toFixed(3);
   return '$' + price.toFixed(4);
 }
-/* A dollar DISTANCE from the price: whole dollars from 100 up, cents below that (never "$96.590"). */
-function fmtDist(d: number): string {
-  return d >= 100 ? fmtP(d) : '$' + d.toFixed(2);
-}
+/* Both through the one shared ladder (lib/fmtUsdCompact.ts): a figure that rounds up to the next unit is written in it, never "$1000K" or "$1000.0M". `fmtM` takes millions. */
 function fmtM(v: number): string {
-  if (v >= 1000) return '$' + (v / 1000).toFixed(1) + 'B';
-  if (v >= 1)    return '$' + v.toFixed(1) + 'M';
-  return '$' + (v * 1000).toFixed(0) + 'K';
+  return '$' + (v < 0 ? '-' : '') + fmtUsdCompactBody(Math.abs(v) * 1e6, { b: 1, m: 1, k: 0 });
 }
 function fmtUsd(v: number): string {
-  if (v >= 1_000_000_000) return '$' + (v / 1_000_000_000).toFixed(1) + 'B';
-  if (v >= 1_000_000)     return '$' + (v / 1_000_000).toFixed(1) + 'M';
-  if (v >= 1_000)         return '$' + (v / 1_000).toFixed(0) + 'K';
-  return '$' + v.toFixed(0);
+  return '$' + (v < 0 ? '-' : '') + fmtUsdCompactBody(Math.abs(v), { b: 1, m: 1, k: 0 });
 }
 
 function TPanel({ children, style }: { children: React.ReactNode; style?: React.CSSProperties }) {
@@ -145,7 +139,7 @@ export function RealClusters({ clusters, currentPrice, histOnly = null }: { clus
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--txt)' }}>
-            {t('LIQ_CLUSTERS_TITLE')}
+            {t('LIQ_CLUSTERS_TITLE2')}
           </span>
           <span style={{
             fontSize: 'var(--fs-caption)', fontWeight: 700,
@@ -156,12 +150,12 @@ export function RealClusters({ clusters, currentPrice, histOnly = null }: { clus
       </div>
 
       <div style={{
-        display: 'grid', gridTemplateColumns: '80px 1fr 60px 24px',
+        display: 'grid', gridTemplateColumns: '80px 1fr 60px 44px',
         /* RIGHT GUTTER 72px (#1185): the fixed Ask AI button owns the rightmost 84px of the viewport and the Total column sat under it ("$76..." clipped at 1280). Same remedy as the Chart Layers list (#2190, #2207); the header and the rows share it so the columns stay aligned. */
         padding: '6px 72px 4px 14px',
         gap: 8,
       }}>
-        {([[t('LIQ_CLUSTERS_COL_PRICE'), 'left'], [t('LIQ_CLUSTERS_COL_VOLUME'), 'left'], [t('LIQ_CLUSTERS_COL_TOTAL'), 'right'], ['', 'right']] as [string, string][]).map(([h, a]) => (
+        {([[t('LIQ_CLUSTERS_COL_PRICE'), 'left'], [t('LIQ_CLUSTERS_COL_VOLUME2'), 'left'], [t('LIQ_CLUSTERS_COL_TOTAL'), 'right'], [t('LIQ_CLUSTERS_COL_SIDE'), 'right']] as [string, string][]).map(([h, a]) => (
           <span key={h} style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', textAlign: a as 'left' | 'right' }}>{h}</span>
         ))}
       </div>
@@ -172,10 +166,11 @@ export function RealClusters({ clusters, currentPrice, histOnly = null }: { clus
           const shortPct = maxTotal > 0 ? (c.shortUsd / maxTotal) * 100 : 0;
           const isAbove  = c.price > currentPrice;
           const domCol   = c.longUsd > c.shortUsd ? 'var(--red)' : 'var(--green-2)';
-          const distUsd  = currentPrice > 0 ? Math.abs(c.price - currentPrice) : 0;
+          /* A distance in percent of the price: the same words for every coin, and no cents on a coin that trades in thousands (PM-B56). */
+          const distPct  = currentPrice > 0 ? Math.abs(c.price - currentPrice) / currentPrice * 100 : 0;
           return (
             <div key={c.price} style={{
-              display: 'grid', gridTemplateColumns: '80px 1fr 60px 24px',
+              display: 'grid', gridTemplateColumns: '80px 1fr 60px 44px',
               alignItems: 'center', gap: 8,
               padding: '5px 0',
               borderBottom: '0.5px solid rgba(255,255,255,0.04)',
@@ -185,7 +180,7 @@ export function RealClusters({ clusters, currentPrice, histOnly = null }: { clus
                   {c.label}
                 </div>
                 <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>
-                  {fmtDist(distUsd)} {wordsOnly(isAbove ? t('LIQ_CLUSTERS_ABOVE') : t('LIQ_CLUSTERS_BELOW'))}
+                  {distPct < 10 ? distPct.toFixed(1) : Math.round(distPct)}% {isAbove ? t('LIQ_CLUSTERS_ABOVE2') : t('LIQ_CLUSTERS_BELOW2')}
                 </div>
               </div>
               <div style={{ height: 10, borderRadius: 0, background: 'rgba(255,255,255,0.04)', overflow: 'hidden', display: 'flex' }}>
@@ -196,7 +191,7 @@ export function RealClusters({ clusters, currentPrice, histOnly = null }: { clus
                 {fmtUsd(c.total)}
               </div>
               <div style={{ fontSize: 'var(--fs-caption)', fontWeight: 800, color: domCol, textAlign: 'right' }}>
-                {c.longUsd > c.shortUsd ? t('LIQ_CLUSTERS_DOM_LONG') : t('LIQ_CLUSTERS_DOM_SHORT')}
+                {c.longUsd > c.shortUsd ? t('LIQ_CLUSTERS_DOM_LONG2') : t('LIQ_CLUSTERS_DOM_SHORT2')}
               </div>
             </div>
           );
@@ -204,7 +199,7 @@ export function RealClusters({ clusters, currentPrice, histOnly = null }: { clus
       </div>
 
       <div style={{ padding: '6px 14px 8px', borderTop: '0.5px solid rgba(255,255,255,0.05)', fontSize: 'var(--fs-caption)', color: 'var(--txt-dim)' }}>
-        {t('LIQ_CLUSTERS_FOOTER_LEGEND')}
+        {t('LIQ_CLUSTERS_FOOTER_LEGEND2')}
       </div>
     </div>
   );
@@ -223,9 +218,24 @@ export default function LiqTerminal() {
   const [retailPos, setRetailPos] = useState<{ longRatio: number; shortRatio: number } | null>(null);
   const [bybitPos, setBybitPos] = useState<{ longRatio: number; shortRatio: number } | null>(null);
 
+  /* THE THREE POSITIONING READS ARE RE-READ (bounty hunt, PM 2026-12-10): they were read once per coin and range and then never again, so a page left open or back from sleep kept a ratio hours old,
+     and a coin the venue returned nothing for kept the PREVIOUS coin's ratio on screen. They now re-read every 5 minutes while the tab is visible and on coming back after a pause, keep the last good
+     value when a refresh fails, and clear the moment the coin or range changes. */
+  const [posTick, setPosTick] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => { if (!document.hidden) setPosTick(n => n + 1); }, 5 * 60_000);
+    return () => clearInterval(id);
+  }, []);
+  useRefetchOnResume(() => setPosTick(n => n + 1));
+  const posKeys = useRef<Record<string, string>>({});
+
   useEffect(() => {
     const sym = BINANCE_SYMS[coin];
     if (!sym) { setWhalePos(null); return; }
+    const kWhale = `${coin}:${range}`;
+    const whaleChanged = posKeys.current.whale !== kWhale;
+    posKeys.current.whale = kWhale;
+    if (whaleChanged) setWhalePos(null);
     const period = RANGE_TO_PERIOD[range];
     let cancelled = false;
     fetch(`/api/proxy?type=lsr-top&symbol=${sym}&period=${period}&limit=1`)
@@ -236,13 +246,17 @@ export default function LiqTerminal() {
            as "NaN%". An unusable row is unknown, and unknown is null. */
         setWhalePos(parseRatioPair(data[0].longAccount, data[0].shortAccount));
       })
-      .catch(() => { if (!cancelled) setWhalePos(null); });
+      .catch(() => { if (!cancelled && whaleChanged) setWhalePos(null); });
     return () => { cancelled = true; };
-  }, [coin, range]);
+  }, [coin, range, posTick]);
 
   useEffect(() => {
     const sym = BINANCE_SYMS[coin];
     if (!sym) { setRetailPos(null); return; }
+    const kRetail = `${coin}:${range}`;
+    const retailChanged = posKeys.current.retail !== kRetail;
+    posKeys.current.retail = kRetail;
+    if (retailChanged) setRetailPos(null);
     const period = RANGE_TO_PERIOD[range];
     let cancelled = false;
     fetch(`/api/proxy?type=lsr-global&symbol=${sym}&period=${period}&limit=1`)
@@ -251,13 +265,17 @@ export default function LiqTerminal() {
         if (cancelled || !Array.isArray(data) || !data[0]) return;
         setRetailPos(parseRatioPair(data[0].longAccount, data[0].shortAccount));
       })
-      .catch(() => { if (!cancelled) setRetailPos(null); });
+      .catch(() => { if (!cancelled && retailChanged) setRetailPos(null); });
     return () => { cancelled = true; };
-  }, [coin, range]);
+  }, [coin, range, posTick]);
 
   useEffect(() => {
     const sym = BYBIT_SYMS[coin];
     if (!sym) { setBybitPos(null); return; }
+    const kBybit = `${coin}:${range}`;
+    const bybitChanged = posKeys.current.bybit !== kBybit;
+    posKeys.current.bybit = kBybit;
+    if (bybitChanged) setBybitPos(null);
     const period = RANGE_TO_BYBIT_PERIOD[range];
     let cancelled = false;
     fetch(`/api/proxy?type=account-ratio-1&symbol=${sym}&period=${period}&limit=1`)
@@ -268,9 +286,9 @@ export default function LiqTerminal() {
         if (!item) return;
         setBybitPos(parseRatioPair(item.buyRatio, item.sellRatio));
       })
-      .catch(() => { if (!cancelled) setBybitPos(null); });
+      .catch(() => { if (!cancelled && bybitChanged) setBybitPos(null); });
     return () => { cancelled = true; };
-  }, [coin, range]);
+  }, [coin, range, posTick]);
 
   const cd         = store.coins[coin];
   const rangeConf  = RANGES.find(r => r.key === range)!;

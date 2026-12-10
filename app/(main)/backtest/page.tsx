@@ -85,7 +85,7 @@ function parseSection(text: string, key: string): string {
 }
 
 export default function BacktestPage() {
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
   const { user, entitlementStatus, retryEntitlements, loading: authLoading } = useAuth();
   const [tf, setTf]               = useState<TF>('1h');
   const [coinScope, setCoinScope] = useState<'majors' | 'all'>('majors');
@@ -139,16 +139,16 @@ export default function BacktestPage() {
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify({ description: srPrompt }),
+        body: JSON.stringify({ description: srPrompt, locale }),
       });
       const json = await res.json() as { analysis?: string; error?: string };
       if (!res.ok) {
-        setSrError(aiErrorText(t, res, json, 'BACKTEST_SR_ANALYSIS_FAILED'));
+        setSrError(aiErrorText(t, res, json, 'BACKTEST_SR_ANALYSIS_FAILED', locale));
       } else {
         setSrResult(json.analysis ?? null);
       }
     } catch {
-      setSrError(t('BACKTEST_SR_NETWORK_ERROR'));
+      setSrError(t('BACKTEST_SR_NETWORK_ERROR2'));
     } finally {
       setSrRunning(false);
     }
@@ -171,10 +171,10 @@ export default function BacktestPage() {
         body: JSON.stringify({ description: srPrompt, analysisText: srResult }),
       });
       const json = await res.json() as { code?: string; error?: string };
-      if (!res.ok) setPsError(aiErrorText(t, res, json, 'BACKTEST_PINE_GENERATION_FAILED'));
+      if (!res.ok) setPsError(aiErrorText(t, res, json, 'BACKTEST_PINE_GENERATION_FAILED', locale));
       else         setPsResult(json.code ?? null);
     } catch {
-      setPsError(t('BACKTEST_PINE_NETWORK_ERROR'));
+      setPsError(t('BACKTEST_PINE_NETWORK_ERROR2'));
     } finally {
       setPsRunning(false);
     }
@@ -193,13 +193,13 @@ export default function BacktestPage() {
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify({ asset: smcAsset, tf: smcTf }),
+        body: JSON.stringify({ asset: smcAsset, tf: smcTf, locale }),
       });
       const json = await res.json() as { analysis?: string; error?: string };
-      if (!res.ok) setSmcError(aiErrorText(t, res, json, 'BACKTEST_SMC_ANALYSIS_FAILED'));
+      if (!res.ok) setSmcError(aiErrorText(t, res, json, 'BACKTEST_SMC_ANALYSIS_FAILED', locale));
       else         setSmcResult(json.analysis ?? null);
     } catch {
-      setSmcError(t('BACKTEST_SMC_NETWORK_ERROR'));
+      setSmcError(t('BACKTEST_SMC_NETWORK_ERROR2'));
     } finally {
       setSmcRunning(false);
     }
@@ -221,10 +221,10 @@ export default function BacktestPage() {
         body: JSON.stringify({ symbol: ulSymbol }),
       });
       const json = await res.json() as { analysis?: string; error?: string };
-      if (!res.ok) setUlError(aiErrorText(t, res, json, 'BACKTEST_UL_ANALYSIS_FAILED'));
+      if (!res.ok) setUlError(aiErrorText(t, res, json, 'BACKTEST_UL_ANALYSIS_FAILED', locale));
       else         setUlResult(json.analysis ?? null);
     } catch {
-      setUlError(t('BACKTEST_UL_NETWORK_ERROR'));
+      setUlError(t('BACKTEST_UL_NETWORK_ERROR2'));
     } finally {
       setUlRunning(false);
     }
@@ -312,7 +312,7 @@ export default function BacktestPage() {
       </div>
 
       <p style={{ fontSize: 'var(--fs-caption)', opacity: 0.4, marginBottom: 14 }}>
-        {t('BACKTEST_LOOKBACK_INFO', {
+        {t('BACKTEST_LOOKBACK_INFO2', {
           years: YEARS_BACK_BY_TF[tf],
           count: coins.length,
           s: coins.length !== 1 ? 's' : '',
@@ -375,11 +375,11 @@ export default function BacktestPage() {
           )}
 
           <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginBottom: 24 }}>
-            <SideCard title={t('BACKTEST_SIDECARD_ANTICHOP_ON')} stats={result.antiChopOn.stats} color="var(--green-2)" />
-            <SideCard title={t('BACKTEST_SIDECARD_ANTICHOP_OFF')} stats={result.antiChopOff.stats} color="var(--red)" />
+            <SideCard title={t('BACKTEST_SIDECARD_ANTICHOP_ON2')} stats={result.antiChopOn.stats} color="var(--green-2)" />
+            <SideCard title={t('BACKTEST_SIDECARD_ANTICHOP_OFF2')} stats={result.antiChopOff.stats} color="var(--red)" />
           </div>
 
-          <h2 className="mb-title" style={{ fontSize: 'var(--fs-card-title)', marginBottom: 4 }}>{t('BACKTEST_WT_TUNING_TITLE')}</h2>
+          <h2 className="mb-title" style={{ fontSize: 'var(--fs-card-title)', marginBottom: 4 }}>{t('BACKTEST_WT_TUNING_TITLE2')}</h2>
           <p style={{ fontSize: 'var(--fs-caption)', opacity: 0.4, marginBottom: 8 }}>
             {t('BACKTEST_WT_TUNING_DESC', {
               winRate: fmtPct(result.antiChopOn.stats.winRate),
@@ -413,7 +413,7 @@ export default function BacktestPage() {
             </table>
           </div>
 
-          <h2 className="mb-title" style={{ fontSize: 'var(--fs-card-title)', marginBottom: 8 }}>{t('BACKTEST_PERCOIN_TITLE_ON')}</h2>
+          <h2 className="mb-title" style={{ fontSize: 'var(--fs-card-title)', marginBottom: 8 }}>{t('BACKTEST_PERCOIN_TITLE_ON2')}</h2>
           <div style={{ overflowX: 'auto' }}>
             <table className="frh-table">
               <thead>
@@ -487,10 +487,10 @@ export default function BacktestPage() {
           )}
 
           <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginBottom: 24 }}>
-            <SideCard title={t('BACKTEST_SIDECARD_OF_TITLE')} stats={ofResult.side.stats} color="var(--amber)" />
+            <SideCard title={t('BACKTEST_SIDECARD_OF_TITLE2')} stats={ofResult.side.stats} color="var(--amber)" />
           </div>
 
-          <h2 className="mb-title" style={{ fontSize: 'var(--fs-card-title)', marginBottom: 8 }}>{t('BACKTEST_PERCOIN_TITLE')}</h2>
+          <h2 className="mb-title" style={{ fontSize: 'var(--fs-card-title)', marginBottom: 8 }}>{t('BACKTEST_PERCOIN_TITLE2')}</h2>
           <div style={{ overflowX: 'auto' }}>
             <table className="frh-table">
               <thead>
@@ -765,7 +765,7 @@ export default function BacktestPage() {
       </div>
 
       <p style={{ fontSize: 'var(--fs-caption)', opacity: 0.4, marginBottom: 14, maxWidth: 560 }}>
-        {t('BACKTEST_UL_EXAMPLES')}
+        {t('BACKTEST_UL_EXAMPLES2')}
       </p>
 
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 18 }}>

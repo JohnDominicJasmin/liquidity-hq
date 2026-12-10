@@ -8,6 +8,7 @@ import Tip from './Tip';
 import { SkeletonBar } from '@/components/Skeleton';
 import { useLabels } from '@/lib/labels';
 import { lastGoodAge, readLastGood, writeLastGood } from '@/lib/lastGoodAge';
+import { dateLocale } from '@/lib/dateLocale';
 
 interface DPData {
   current:   number;
@@ -72,7 +73,7 @@ function Sparkline({ series }: { series: number[] }) {
 }
 
 export default function DryPowder() {
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
   const router = useRouter();
   const { user, entitlementStatus, entitlementsLoading, retryEntitlements, loading: authLoading } = useAuth();
   /* THE PLAN IS NOT KNOWN YET, SO NO LOCKED CARD (#1651, QA: a Pro account saw the "With Pro" upsell for 0.3-0.8 s on the first visit). `entitlementStatus` reads 'not_entitled' while the subscription row is still loading, so the locked card is only for a CONFIRMED not-entitled (the same pattern as HypothesisTracker / TradeJournal / Alerts). */
@@ -287,7 +288,7 @@ export default function DryPowder() {
 
             {d.from && (
               <div data-testid="dry-powder-from" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginBottom: 4 }}>
-                {t('DRY_POWDER_FROM_DATE', { date: new Date(`${d.from}T00:00:00Z`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' }) })}
+                {t('DRY_POWDER_FROM_DATE', { date: new Date(`${d.from}T00:00:00Z`).toLocaleDateString(dateLocale(locale), { month: 'short', day: 'numeric', timeZone: 'UTC' }) })}
               </div>
             )}
 

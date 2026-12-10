@@ -9,11 +9,11 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { tabTitle, tabTitleKey } from '../lib/tabTitle';
 
 const read = (rel: string) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-const listed = [...read('lib/tabTitle.ts').matchAll(/'(\/[a-z-]*)': '([A-Z_]+)'/g)].map((m) => [m[1], m[2]] as const);
+const listed = [...read('lib/tabTitle.ts').matchAll(/'(\/[a-z-]*)': '([A-Z0-9_]+)'/g)].map((m) => [m[1], m[2]] as const);
 
 test('T1. exact paths only', () => {
   assert.equal(tabTitleKey('/arena'), 'NAV_ARENA');
-  assert.equal(tabTitleKey('/funding'), 'NAV_FR_HISTORY');
+  assert.equal(tabTitleKey('/funding'), 'NAV_FR_HISTORY2');   /* RE-ANCHORED for #3132: the new name of the funding page */
   for (const p of [null, '', '/', '/ko', '/arena/BTC', '/calc/leverage', '/learn/funding-rate', '/upgrade', 'constructor', 'toString', '__proto__']) assert.equal(tabTitleKey(p), null, String(p));
 });
 
@@ -24,7 +24,7 @@ test('T2. the text', () => {
 });
 
 test('T3. every listed path is a page and every label exists', () => {
-  assert.equal(listed.length, 31, 'CONTROL: the table parsed');
+  assert.equal(listed.length, 36, 'CONTROL: the table parsed');   /* #3164: five more pages got their tab name in the reader's language (31 to 36) */
   const pages = new Set<string>();
   const walk = (dir: URL, url: string) => { for (const e of readdirSync(dir, { withFileTypes: true })) { if (e.isDirectory()) walk(new URL(`${e.name}/`, dir), /^\(.*\)$/.test(e.name) ? url : `${url}/${e.name}`); else if (e.name === 'page.tsx') pages.add(url || '/'); } };
   walk(new URL('../app/', import.meta.url), '');

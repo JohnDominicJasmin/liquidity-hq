@@ -116,9 +116,23 @@ test('G2. grok-chat: the xAI call THROWS (network error / timeout) -> given back
 });
 test('G3. grok-chat: a 2xx with an EMPTY answer delivered nothing -> given back, and the usage the response reports is the refunded count', async () => {
   plan = 'pro'; xaiAnswer = (path) => (path === '/v1/responses' ? json(200, { ...RAW, output: [{ type: 'message', content: [{ type: 'output_text', text: '' }] }] }) : json(200, { ...RAW, choices: [{ message: { role: 'assistant', content: '' } }] }));
-  const r = await call(CHAT); const b = await r.json() as { _usage?: { chatUsed?: number; chat?: number } };
-  assert.equal(r.status, 200); assert.equal(net.refunds, 1, 'an empty answer kept the use');
-  assert.ok(JSON.stringify(b).includes('(no response)'), 'the caller was not told there was no answer');
+  /* RE-ASSERTED for #3179 (AI read integrity): an empty answer is no longer a 200 with the text "(no response)"; it is a 502 with the code EMPTY_ANSWER, the use handed back, and the usage in the body. */
+  const r = await call(CHAT); const b = await r.json() as { code?: string; error?: string; usage?: { chat_used?: number; chat_limit?: number } };
+  assert.equal(r.status, 502, 'an empty answer is still answered 200'); assert.equal(b.code, 'EMPTY_ANSWER'); assert.equal(net.refunds, 1, 'an empty answer kept the use');
+  assert.equal(JSON.stringify(b).includes('(no response)'), false, 'the old placeholder text is back');
+  assert.equal(typeof b.usage?.chat_used, 'number', 'the usage is not in the body'); assert.equal(typeof b.usage?.chat_limit, 'number');
+});
+/* CHANGED by PM 2026-12-10 (Dev 1ec0c823): a chat answer that stopped at the output limit but HAS text is shown, with cutShort: true; the customer got content, so it counts as a use. An empty one is still 502 and refunds (G3). Quick and Deep stay refused and handed back. */
+test('G3b. grok-chat: a 2xx that stopped at the output limit WITH text is delivered as a 200 with cutShort: true and counts as a use (no refund); an empty cut-off answer is still a 502 (CUT_SHORT) and given back (#3179)', async () => {
+  plan = 'pro'; xaiAnswer = (path) => (path === '/v1/responses' ? json(200, { ...RAW, status: 'incomplete', output: [{ type: 'message', content: [{ type: 'output_text', text: 'XRP is holding the' }] }] }) : json(200, { ...RAW, choices: [{ finish_reason: 'length', message: { role: 'assistant', content: 'XRP is holding the' } }] }));
+  const r = await call(CHAT); const b = await r.json() as { text?: string; cutShort?: boolean; code?: string; _usage?: { chat_used?: number } };
+  assert.equal(r.status, 200, 'a cut-off answer with text was refused'); assert.equal(b.cutShort, true, 'the page is not told the answer was cut short');
+  assert.equal(b.text, 'XRP is holding the'); assert.equal(net.usageRpc, 1); assert.equal(net.refunds, 0, 'a delivered half answer was refunded: free AI'); assert.equal(typeof b._usage?.chat_used, 'number');
+  const ok = await (async () => { net.usageRpc = 0; net.refunds = 0; xaiAnswer = (path) => (path === '/v1/responses' ? json(200, { ...RAW, output: [{ type: 'message', content: [{ type: 'output_text', text: 'XRP is holding the $2.30 level.' }] }] }) : json(200, { ...RAW, choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: 'XRP is holding the $2.30 level.' } }] })); const rr = await call(CHAT); return { s: rr.status, b: await rr.json() as { cutShort?: boolean } }; })();
+  assert.equal(ok.s, 200); assert.equal(ok.b.cutShort, undefined, 'control: a finished answer carries cutShort');
+  net.usageRpc = 0; net.refunds = 0; xaiAnswer = (path) => (path === '/v1/responses' ? json(200, { ...RAW, status: 'incomplete', output: [{ type: 'message', content: [{ type: 'output_text', text: '' }] }] }) : json(200, { ...RAW, choices: [{ finish_reason: 'length', message: { role: 'assistant', content: '' } }] }));
+  const e = await call(CHAT); const eb = await e.json() as { code?: string };
+  assert.equal(e.status, 502); assert.equal(eb.code, 'CUT_SHORT', 'an empty cut-off answer is an error with the cut-off code'); assert.equal(net.refunds, 1);
 });
 test('G4. grok-chat: a good 2xx answer is NOT refunded (the tokens are billed): reserved once, refunded never', async () => {
   plan = 'pro';
@@ -160,7 +174,9 @@ test('S1. hypotheses/[id]/analyze reserves only AFTER the hypothesis is found, a
   const s = src('app/api/hypotheses/[id]/analyze/route.ts');
   const notFound = s.indexOf("'Hypothesis not found'"), reserve = s.indexOf("incrementToolUsage(authData.user.id, 'hypothesisAnalyze'");
   assert.ok(notFound > 0 && reserve > notFound, 'the use is reserved before the 404 check (a bad id is charged)');
-  assert.equal(s.split("refundToolUsage(authData.user.id, 'hypothesisAnalyze', reservedOn)").length - 1, 2, 'expected exactly two refund sites (non-2xx, throw)');
+  /* RE-ANCHORED for #3249: a third refund site, the empty or cut-off 2xx answer (nothing is stored; it is behaviourally pinned by researchAiHonesty3249 H1). */
+  assert.equal(s.split("refundToolUsage(authData.user.id, 'hypothesisAnalyze', reservedOn)").length - 1, 3, 'expected exactly three refund sites (non-2xx, empty or cut-off answer, throw)');
+  assert.ok(s.indexOf('answerWasCutOff(d)') > s.indexOf('billed = true'), 'the empty/cut-off check must come after the 2xx');
   assert.ok(s.indexOf('billed = true') > s.indexOf('if (!r.ok) {'), 'billed is set before the non-2xx check');
   assert.ok(/if \(!billed\) await refundToolUsage/.test(s), 'the catch refunds unconditionally (a billed answer would be refunded)');
 });

@@ -10,6 +10,7 @@ import { userClient } from '@/lib/supabase-user';
 import { answerWasCutOff } from '@/lib/xaiAnswer';
 import { apiError } from '@/lib/apiError';
 import { bearerToken } from '@/lib/bearerToken';
+import { resolveToolLocale, withToolLanguage } from '@/lib/toolLanguage';
 
 const GROK_KEY = process.env.GROK_API_KEY ?? '';
 
@@ -91,7 +92,7 @@ export async function POST(req: NextRequest) {
   /* VALIDATE BEFORE CHARGING (#1413, PM): an input that is refused with a 400 must not cost the user one of their daily uses, so the checks run first and the usage is counted after. */
   const capped = await readJsonCapped(req, BODY_CAPS.aiShort);
   if (capped.tooLarge) return NextResponse.json({ error: 'Request body too large' }, { status: 413 });
-  const body = (capped.value ?? {}) as { description?: string };
+  const body = (capped.value ?? {}) as { description?: string; locale?: string };
   if (body.description != null && typeof body.description !== 'string') return NextResponse.json({ error: 'INVALID_INPUT', message: 'description must be text.' }, { status: 400 });
   const description = (body.description ?? '').trim();
   if (description.length > AI_TOOL_LIMITS.text) return NextResponse.json({ error: 'INVALID_INPUT', message: `Keep the description under ${AI_TOOL_LIMITS.text} characters.` }, { status: 400 });
@@ -114,7 +115,7 @@ export async function POST(req: NextRequest) {
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${GROK_KEY}` },
     body: JSON.stringify({
       model: 'grok-4.3',
-      messages: [{ role: 'user', content: prompt }],
+      messages: [{ role: 'user', content: withToolLanguage(prompt, resolveToolLocale(body.locale)) }],
       max_tokens: 1200,
     }),
   }).catch((e: unknown) => e instanceof Error ? e : new Error(String(e)));
