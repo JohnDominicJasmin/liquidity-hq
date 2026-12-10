@@ -1,6 +1,8 @@
 ﻿'use client';
 import SignInAgainLink from '@/components/SignInAgainLink';
 import { deadlineSignal } from '@/lib/deadlineSignal';
+import { ALERT_COIN_CAP, ALERT_TF_CAP } from '@/lib/alertCaps';
+import { FREE_SIGNAL_COINS } from '@/lib/signalCoinGate';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import AuthGate from '@/components/AuthGate';
 import UpgradeGateModal, { LockedFeatureCard, EntitlementUnknownCard } from '@/components/UpgradeGateModal';
@@ -33,7 +35,7 @@ interface PriceAlert { id: number; coin: string; target_price: number; direction
 const COIN_OPTIONS = COINS;
 const COIN_LABELS: Record<string, string> = Object.fromEntries(COINS.map(c => [c, c.toUpperCase()]));
 
-const ALERT_COIN_CAP = 10; // Alerts is a Pro-only feature - single cap, no free/pro split needed here
+// ALERT_COIN_CAP and ALERT_TF_CAP live in lib/alertCaps.ts: the page, the server's refusal and the Help and FAQ sentences read the same numbers.
 
 // EMA Buy/Sell Signal timeframes - same list Arena's own chart TF picker
 // offers (app/arena/page.tsx), so a user's choice here always matches a
@@ -44,7 +46,6 @@ const EMA_SIGNAL_TFS = ['1m', '5m', '15m', '30m', '1h', '2h', '4h', '1d'] as con
 // so a local copy could drift into offering a toggle for an alert that can
 // never fire. Not covered by ALERT_TF_CAP - that cap exists because eight EMA
 // timeframes at once is unusable, and two is not eight.
-const ALERT_TF_CAP = 3;
 const DEFAULT_ON_TFS: readonly string[] = ['1h', '4h', '1d'];
 
 // "This user has already been given defaults" markers. Stored as ordinary rows
@@ -246,7 +247,7 @@ export default function AlertsPage() {
           // marker is written once and never removed, so "already configured"
           // stays true no matter what the user later turns on or off.
           if (!seeded.has(SEEDED_COINS)) {
-            const toMute = COINS.filter(c => !['btc', 'eth', 'sol'].includes(c));
+            const toMute = COINS.filter(c => !(FREE_SIGNAL_COINS as readonly string[]).includes(c));
             await Promise.all(toMute.map(c =>
               fetch('/api/alert-prefs', {
                 method: 'POST',
@@ -647,7 +648,7 @@ export default function AlertsPage() {
       { key: 'whales',   dot: '#1a7aff', title: t('ALERTS_WHALES_TITLE'),        desc: t('ALERTS_WHALES_DESC2') },
       { key: 'oi_spike', dot: 'var(--amber)', title: t('ALERTS_OI_SPIKE_TITLE'), desc: t('ALERTS_OI_SPIKE_DESC2') },
       { key: 'cvd',      dot: 'var(--green-2)', title: t('ALERTS_CVD_TITLE'),      desc: t('ALERTS_CVD_DESC2') },
-      { key: 'squeeze',  dot: '#f43f5e', title: t('ALERTS_SQUEEZE_TITLE'), desc: t('ALERTS_SQUEEZE_DESC3') },
+      { key: 'squeeze',  dot: '#f43f5e', title: t('ALERTS_SQUEEZE_TITLE2'), desc: t('ALERTS_SQUEEZE_DESC3') },
       { key: 'distribution', dot: '#f97316', title: t('ALERTS_DISTRIBUTION_TITLE'), desc: t('ALERTS_DISTRIBUTION_DESC3') },
     ]},
     { section: t('ALERTS_SECTION_NEWS_SENTIMENT'), items: [
@@ -962,7 +963,7 @@ export default function AlertsPage() {
       {/* ── Price Alerts ─────────────────────────────────────────────────── */}
       <AuthGate
         title={t('ALERTS_AUTHGATE_TITLE')}
-        desc={t('ALERTS_AUTHGATE_DESC')}
+        desc={t('ALERTS_AUTHGATE_DESC2')}
       >
         {entitlementsResolving ? (
           <div className="card" style={{ marginBottom: 10 }}><SkeletonBar width={160} height={14} /></div>
