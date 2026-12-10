@@ -1,5 +1,6 @@
 'use client';
 import { useUndoDelete } from '@/components/UndoToast';
+import { putBack } from '@/lib/undoRestore';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
@@ -257,13 +258,20 @@ export default function HypothesisTracker() {
   const deleteEvidence = (hypothesisId: string, evidenceId: string) => {
     const cur = evidenceState[hypothesisId];
     if (cur?.status !== 'ready') return;
-    const before = cur;
+    const index = cur.data.findIndex(e => e.id === evidenceId);
+    const item = cur.data[index];
+    if (!item) return;
+    // Only this row goes back (at its old place) when it is undone or the server refuses; evidence added in the meantime stays.
+    const putItBack = () => setEvidenceState(prev => {
+      const now = prev[hypothesisId];
+      return now?.status === 'ready' ? { ...prev, [hypothesisId]: { status: 'ready', data: putBack(now.data, item, index, e => e.id) } } : prev;
+    });
     // Off the screen now; deleted on the server when the Undo time runs out. A refused delete puts it back.
     setEvidenceState(prev => ({ ...prev, [hypothesisId]: { status: 'ready', data: cur.data.filter(e => e.id !== evidenceId) } }));
     undo.start(async () => {
       const res = await apiFetch(`/api/hypotheses/${hypothesisId}/evidence?evidenceId=${evidenceId}`, { method: 'DELETE' }).catch(() => null);
-      if (!res?.ok) setEvidenceState(prev => ({ ...prev, [hypothesisId]: before }));
-    }, () => setEvidenceState(prev => ({ ...prev, [hypothesisId]: before })), 'evidence');
+      if (!res?.ok) putItBack();
+    }, putItBack, 'evidence');
   };
 
   const runAnalysis = async (id: string) => {

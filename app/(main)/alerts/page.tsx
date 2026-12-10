@@ -1,5 +1,6 @@
 ﻿'use client';
 import { useUndoDelete } from '@/components/UndoToast';
+import { putBack } from '@/lib/undoRestore';
 import SignInAgainLink from '@/components/SignInAgainLink';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { useState, useEffect, useCallback, useRef } from 'react';
@@ -492,12 +493,15 @@ export default function AlertsPage() {
 
   const deletePriceAlert = (id: number) => {
     setPaError('');
-    const before = priceAlerts;
+    const index = priceAlerts.findIndex(a => a.id === id);
+    const item = priceAlerts[index];
+    if (!item) return;
+    const putItBack = () => setPriceAlerts(prev => putBack(prev, item, index, a => a.id));
     // Off the screen now; deleted on the server when the Undo time runs out. A refused delete puts it back, with the reason.
     setPriceAlerts(prev => prev.filter(a => a.id !== id));
-    undo.start(() => removePriceAlert(id, before), () => setPriceAlerts(before), 'alert');
+    undo.start(() => removePriceAlert(id, putItBack), putItBack, 'alert');
   };
-  const removePriceAlert = async (id: number, before: PriceAlert[]) => {
+  const removePriceAlert = async (id: number, putItBack: () => void) => {
     try {
       const token = await getAuthToken();
       const res = await fetch(`/api/price-alerts?id=${id}`, {
@@ -505,9 +509,9 @@ export default function AlertsPage() {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       const d = await res.json().catch(() => ({} as { error?: string }));
-      if (!res.ok) { setPriceAlerts(before); setPaError(alertErrorText(t, res.status, d.error, 'ALERTS_REMOVE_ALERT_FAILED')); return; }
+      if (!res.ok) { putItBack(); setPaError(alertErrorText(t, res.status, d.error, 'ALERTS_REMOVE_ALERT_FAILED')); return; }
     } catch {
-      setPriceAlerts(before);
+      putItBack();
       setPaError(t('ALERTS_REMOVE_ALERT_FAILED'));
     }
   };

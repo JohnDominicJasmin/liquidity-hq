@@ -23,6 +23,7 @@ import { T } from '@/lib/tables';
 import { coinBadgeColor } from '@/lib/coinBadge';
 import LoadingState from '@/components/LoadingState';
 import PageHintLine from '@/components/PageHintLine';
+import { putBack } from '@/lib/undoRestore';
 import { useLabels } from '@/lib/labels';
 import { aiErrorText } from '@/lib/aiErrorText';
 import type { LabelKey } from '@/lib/labelKeys';
@@ -375,6 +376,8 @@ function Inner() {
 
   /* Thesis Tracker state */
   const [theses,           setTheses]           = useState<TradeThesis[]>([]);
+  const thesesRef = useRef(theses);
+  useEffect(() => { thesesRef.current = theses; }, [theses]);
   const [showThesisForm,   setShowThesisForm]   = useState(false);
   const [checkingThesisId, setCheckingThesisId] = useState<string | null>(null);
   // #1168: checkThesisHealth used to fail silently on a non-403 !res.ok (a
@@ -394,6 +397,9 @@ function Inner() {
 
   /* Rule Engine state */
   const [rules,        setRules]        = useState<TradingRule[]>([]);
+  /* the latest lists, read when an Undo time runs out (what is saved is what is on screen then, not what was there when the delete was clicked) */
+  const rulesRef = useRef(rules);
+  useEffect(() => { rulesRef.current = rules; }, [rules]);
   const undo = useUndoDelete();
   const [ruleField,    setRuleField]    = useState<RuleField>('coin');
   const [ruleOp,       setRuleOp]       = useState<RuleOperator>('is');
@@ -513,10 +519,12 @@ function Inner() {
   };
 
   const deleteRule = (id: string) => {
-    const before = rules;
-    const next = rules.filter(r => r.id !== id);
-    setRules(next);
-    undo.start(() => persistRules(next), () => setRules(before), 'rule');
+    const index = rules.findIndex(r => r.id === id);
+    const item = rules[index];
+    if (!item) return;
+    setRules(prev => prev.filter(r => r.id !== id));
+    // When the Undo time runs out the CURRENT list is saved (a rule added in the meantime is kept); Undo puts back only this rule.
+    undo.start(() => persistRules(rulesRef.current), () => setRules(prev => putBack(prev, item, index, r => r.id)), 'rule');
   };
 
   const toggleRule = (id: string) =>
@@ -685,10 +693,11 @@ function Inner() {
   };
 
   const deleteThesis = (id: string) => {
-    const before = theses;
-    const updated = theses.filter(th => th.id !== id);
-    setTheses(updated);
-    undo.start(() => saveTheses(user?.id, updated), () => setTheses(before), 'thesis');
+    const index = theses.findIndex(th => th.id === id);
+    const item = theses[index];
+    if (!item) return;
+    setTheses(prev => prev.filter(th => th.id !== id));
+    undo.start(() => saveTheses(user?.id, thesesRef.current), () => setTheses(prev => putBack(prev, item, index, th => th.id)), 'thesis');
   };
 
   const checkThesisHealth = async (thesis: TradeThesis) => {
