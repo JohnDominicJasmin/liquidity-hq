@@ -28,7 +28,7 @@ export function evaluatePriceAlert(alert: PriceAlertLike, lastPrice: number | nu
   const target = alert.target_price;
 
   // The live price first: the rule the cron has always applied.
-  if (lastPrice != null && Number.isFinite(lastPrice) && ((above && lastPrice >= target) || (below && lastPrice <= target))) {
+  if (lastPrice != null && Number.isFinite(lastPrice) && lastPrice > 0 && ((above && lastPrice >= target) || (below && lastPrice <= target))) {
     return { via: 'price', price: lastPrice };
   }
 
@@ -40,6 +40,7 @@ export function evaluatePriceAlert(alert: PriceAlertLike, lastPrice: number | nu
   let best: AlertTouch | null = null;
   for (const c of candles) {
     if (!(c.startMs >= firstEligibleStart)) continue;
+    if (!(c.high > 0) || !(c.low > 0)) continue;   // a candle with no real price is no touch (hunt D1)
     const hit = above ? c.high >= target : c.low <= target;
     if (!hit) continue;
     if (best == null || c.startMs < (best as { atMs: number }).atMs) best = { via: 'wick', level: above ? c.high : c.low, atMs: c.startMs };
