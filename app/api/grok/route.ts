@@ -626,10 +626,23 @@ export async function POST(req: NextRequest) {
      * gives away quota for money already spent. `reservedOn` is the date the reservation was
      * written under, not today's, so a Deep call that crossed UTC midnight credits the row that
      * actually paid. */
+    let handedBack: number | null = null;
     if (!spent.current) {
-      await refundUsageColumn(userId, column, reservedOn);
+      handedBack = await refundUsageColumn(userId, column, reservedOn);
     }
-    return apiError('grok', e, 500, 'AI service error');
+    /* THE CLIENT IS TOLD, in the same shape as the other refusals: a code the page turns into a translated line, whether the use went back, and the corrected counter (the chip used to keep the reserved count and the page
+       showed this route's English sentence). `usageResult.count` is the reserved count when the refund did not land. */
+    const nowCount = handedBack ?? usageResult.count;
+    return apiError('grok', e, 500, 'AI service error', {
+      code: 'READ_FAILED', refunded: handedBack !== null,
+      usage: {
+        deep_used:     type === 'deep'  ? nowCount : deepUsed,  deep_limit:     deepLimit,
+        quick_used:    type === 'quick' ? nowCount : quickUsed, quick_limit:    quickLimit,
+        chat_used:     chatUsed,     chat_limit:     chatLimit,
+        search_used:   searchUsed,   search_limit:   searchLimit,
+        briefing_used: briefingUsed, briefing_limit: briefingLimit,
+      },
+    });
   }
 
   const newDeep  = type === 'deep'  ? usageResult.count : deepUsed;

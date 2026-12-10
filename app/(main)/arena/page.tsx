@@ -58,7 +58,7 @@ import { strategyReasonText } from '@/lib/strategies/reason';
 import { publishArenaChatState } from '@/lib/arenaChatState';
 import { AUTO_SET_ID, CUSTOM_SET_ID } from '@/lib/strategyRegistry';
 import { describeSelection, overlayStates, selectableIds, selectionForPlan } from '@/lib/strategyRegistry';
-import { coinLockedForUnpaid, gateSignal, signalPlanFor } from '@/lib/signalCoinGate';
+import { coinLockedForUnpaid, gateSignal, signalPlanFor, FREE_SIGNAL_COINS } from '@/lib/signalCoinGate';
 import CoinMarketSnapshot from '@/components/CoinMarketSnapshot';
 import CoinIcon from '@/components/CoinIcon';
 import { useLabels } from '@/lib/labels';
@@ -76,6 +76,7 @@ import { arenaNumberFields } from '@/lib/arenaContextFields';
 import { announcePageCoin } from '@/lib/pageCoin';
 import { ageText, utcStamp } from '@/lib/promptTime';
 import AiDisclaimer from '@/components/AiDisclaimer';
+import { dateLocale } from '@/lib/dateLocale';
 
 /* Slowest rate at which realized liquidation clusters are handed to the chart.
    Matches LiqFeed's own EVENTS_EMIT_MS for the same reason: the clusters
@@ -92,6 +93,7 @@ function distInputsFromCoin(d: CoinData, belowVwap?: boolean | null): Distributi
     change24hPct:   d.change ?? null,
     cvdDivergence:  d.cvdDivergence,
     takerBuyRatio:  d.takerBuyRatio,
+    takerBasis:     d.takerBasis,
     oiTrend:        d.oiTrend,
     whaleLongRatio: d.bnWhaleLongRatio,
     fundingRatePct: d.fundingRate != null ? d.fundingRate * 100 : null,
@@ -447,9 +449,12 @@ function ArenaContent() {
   const liqProf = useMemo(() => liqProfile(readTf), [readTf]);
   const liqWin = useLiqWindow(selectedCoin, liqProf.days);
   const selLiqCoin = store.coins[selectedCoin];
+  const liqHistStatus: 'loading' | 'unavailable' | null = liqProf.days > 1 && !liqWin.buckets ? (liqWin.failed ? 'unavailable' : 'loading') : null;
   const liqLevels = useMemo(() => {
     const u = arenaPriceUnit(selectedCoin);
-    const realized = liqWin.buckets ? (u === 1 ? liqWin.buckets : liqWin.buckets.map(b => ({ ...b, price: b.price * u }))) : arenaLiqClusters;
+    /* A LONGER LOOK-BACK THAT HAS NOT ARRIVED DRAWS NO REALIZED LEVELS (data-integrity hunt): the 24 h live clusters used to stand in under the same "Realized" labels on the 2h to 1M charts, which ask for 3 to 7 days, and the
+       lines jumped when the real read landed. The chart's Liq button says "loading" or "n/a" instead (liqHistStatus below). The 1m to 1h charts ask for 24 h and keep the live clusters. */
+    const realized = liqWin.buckets ? (u === 1 ? liqWin.buckets : liqWin.buckets.map(b => ({ ...b, price: b.price * u }))) : (liqProf.days > 1 ? [] : arenaLiqClusters);
     const market = selLiqCoin?.price && selLiqCoin?.oi
       ? { price: selLiqCoin.price * u, oi: selLiqCoin.oi, longRatio: selLiqCoin.longRatio ?? null, shortRatio: selLiqCoin.shortRatio ?? null }
       : null;
@@ -2001,7 +2006,7 @@ function ArenaContent() {
       setDetailIdx(null);
       setHistory(h => [{
         signal: res.signal, confidence: res.confidence,
-        coin: ctx.coin, time: new Date().toLocaleTimeString(),
+        coin: ctx.coin, time: new Date().toLocaleTimeString(dateLocale(locale)),
         reasoning: res.reasoning, session: ctx.session,
       }, ...h].slice(0, 10));
     } catch (e: unknown) {
@@ -2089,6 +2094,15 @@ function ArenaContent() {
         if (corrected) setGrokUsage(corrected);
         return;
       }
+      /* The upstream call failed or hit the server deadline: the route handed the use back where it could and sends the corrected counter; the line is the same either way and says nothing about the count. */
+      if ((e as { code?: string }).code === 'READ_FAILED') {
+        setReadCanRetry(true);
+        setReadError(t('ARENA_READ_FAILED'));
+        setReadProLocked(false);
+        const corrected = (e as { usage?: GrokUsageInfo }).usage;
+        if (corrected) setGrokUsage(corrected);
+        return;
+      }
       if ((e as { code?: string }).code === 'READ_TIMEOUT') {
         setReadCanRetry(true);
         setReadError(t('ARENA_READ_TIMEOUT'));
@@ -2108,7 +2122,7 @@ function ArenaContent() {
       /* THE DAILY LIMIT IS A LIMIT, NOT A FAILURE (PM-B65): a plain sentence in the customer's language and clock (the same one every other AI surface shows), no Try again (trying again cannot help), and an Upgrade link when the account is not Pro. */
       if ((e as { code?: string }).code === 'RATE_LIMIT') {
         const reason = (e as { reason?: string }).reason ?? '';
-        setReadError(aiErrorText(t, { status: 429, headers: { get: () => reason } }, {}, 'ARENA_ERROR_UNKNOWN'));
+        setReadError(aiErrorText(t, { status: 429, headers: { get: () => reason } }, {}, 'ARENA_ERROR_UNKNOWN', locale));
         setReadCanRetry(false);
         setReadProLocked(!isPro);
         const limitUsage = (e as { usage?: GrokUsageInfo }).usage;
@@ -2216,7 +2230,7 @@ function ArenaContent() {
   };
 
   /* CHART LAYERS GATING (owner, 2026-11-17): S/R and Liq clusters are free only on BTC, ETH and SOL; on every other coin they are Pro. The EMA ribbon and RSI chips stay free. Locked = a confirmed Free (or signed-out) visitor on another coin; while the plan is still being read nothing is locked, so a Pro account never sees a lock flash. A locked layer is not drawn, whatever was saved, and tapping its chip (or the chart's toolbar button) opens the upgrade prompt. */
-  const layersLocked = planKnownFree && !['btc', 'eth', 'sol'].includes(selectedCoin);
+  const layersLocked = planKnownFree && !(FREE_SIGNAL_COINS as readonly string[]).includes(selectedCoin);
   const showSRDrawn = showSR && !layersLocked;
   const showLiqDrawn = showLiq && !layersLocked;
   const openLayersGate = () => setUpgradeGate(t('ARENA_LAYERS_GATE_FEATURE_LABEL'));
@@ -3279,7 +3293,7 @@ function ArenaContent() {
         <div role="status" aria-live="polite" data-testid="arena-plan-checking" style={{ margin: '0 0 8px', fontSize: 'var(--fs-caption)', color: 'var(--txt2)' }}>{t('ARENA_PLAN_CHECKING')}</div>
       )}
       {/* ── CHART - KLineChart with auto Entry/SL/TP overlays ── */}
-      <KLineProChart onLiveBars={onLiveBars} coin={selectedCoin} tf={readTf} onTfChange={handleTfChange} result={result} emaSignal={emaSignal} chartAlerts={chartAlerts} onAlertMove={handleAlertMove} gexLevels={selectedCoin === 'btc' ? { flip: store.btcGexFlip, maxPain: store.btcMaxPain } : null} liqClusters={chartLiqClusters} liqLevels={liqLevels} liqHistOnly={liqHistOnly} liqHistPartial={liqHistPartial || liqWin.partial} onStructure={setChartStructure} indicators={strategySelection} indicatorParams={strategyParams} strategyOverlay={arenaStrategy ? strategyState.result?.overlay ?? null : null} strategyNoSetup={!!arenaStrategy && strategyState.result?.verdict === 'wait' && !(strategyState.result.overlay && (strategyState.result.overlay.levels.length || strategyState.result.overlay.zones.length || strategyState.result.overlay.lines.length))} showSR={showSRDrawn} onShowSRChange={v => (layersLocked ? openLayersGate() : setShowSR(v))} showLiq={showLiqDrawn} onShowLiqChange={v => (layersLocked ? openLayersGate() : setShowLiq(v))} showEma={showEma} showRsi={showRsi || pickedStrategyId === 'rsi_divergence'} onUnlock={() => setUpgradeGate(t('ARENA_DRAW_STRUCTURE_GATE_FEATURE_LABEL'))} />
+      <KLineProChart onLiveBars={onLiveBars} coin={selectedCoin} tf={readTf} onTfChange={handleTfChange} result={result} emaSignal={emaSignal} chartAlerts={chartAlerts} onAlertMove={handleAlertMove} gexLevels={selectedCoin === 'btc' ? { flip: store.btcGexFlip, maxPain: store.btcMaxPain } : null} liqClusters={chartLiqClusters} liqLevels={liqLevels} liqHistOnly={liqHistOnly} liqHistPartial={liqHistPartial || liqWin.partial} liqHistStatus={liqHistStatus} liqHistDays={liqProf.days} onStructure={setChartStructure} indicators={strategySelection} indicatorParams={strategyParams} strategyOverlay={arenaStrategy ? strategyState.result?.overlay ?? null : null} strategyNoSetup={!!arenaStrategy && strategyState.result?.verdict === 'wait' && !(strategyState.result.overlay && (strategyState.result.overlay.levels.length || strategyState.result.overlay.zones.length || strategyState.result.overlay.lines.length))} showSR={showSRDrawn} onShowSRChange={v => (layersLocked ? openLayersGate() : setShowSR(v))} showLiq={showLiqDrawn} onShowLiqChange={v => (layersLocked ? openLayersGate() : setShowLiq(v))} showEma={showEma} showRsi={showRsi || pickedStrategyId === 'rsi_divergence'} onUnlock={() => setUpgradeGate(t('ARENA_DRAW_STRUCTURE_GATE_FEATURE_LABEL'))} />
       {/* ── Auth / upgrade notice ── BELOW THE CHART (arena layout shift, #1263). It exists only for a signed-out visitor and appears when auth resolves, about half a
           second after first paint. Above the chart it pushed the whole chart workspace down 54 px (QA's element measurement: CLS 0.041 on a CI build, 0.196 on the real network). Down here it can
           only push what is under the chart. */}

@@ -24,7 +24,8 @@ import { createRequire } from 'node:module';
 import * as nodeModule from 'node:module';
 import { buildDailySummaryMessages, topMovers, squeezeSetups, type Mover, type SqueezeRead } from '../lib/dailySummary.ts';
 import { computeDistributionScore } from '../lib/distribution.ts';
-import { classifyNews } from '../lib/classify.ts';
+import { classifyNews, isBreaking } from '../lib/classify.ts';
+import { squeezeEngine } from '../lib/squeezeEngine.ts';
 import { symbolDenominationFactor } from '../lib/coins.ts';
 import { tgKeep, localizeTelegram } from '../lib/telegramI18n.ts';
 
@@ -82,12 +83,12 @@ test('B3. the flag changes only the squeeze block: the moves and the stamp are i
 type Sent = { to: string; text: string };
 async function summaryText(frMap: Record<string, number | null>, lsMap: Record<string, number | null>): Promise<string> {
   const sent: Sent[] = [];
-  const fn = build<(token: string, recipients: unknown[], muted: Map<string, Set<string>>, stamp: string, fr: unknown, ls: unknown, th: Map<string, unknown>) => Promise<string[]>>(ALERT, 'checkDailySummary', ['isMutedFor', 'calcSqueezeScore', 'DEFAULT_THRESHOLDS'], {
+  const fn = build<(token: string, recipients: unknown[], muted: Map<string, Set<string>>, stamp: string, fr: unknown, ls: unknown, th: Map<string, unknown>, extras: unknown) => Promise<string[]>>(ALERT, 'checkDailySummary', ['isMutedFor', 'squeezeOf', 'DEFAULT_THRESHOLDS'], {
     isDailySummaryOn: () => true, getSupabaseAdmin: () => ({ from: () => ({}) }), selectAllRows: async () => ({ data: [], error: null }), T: { user_settings: 'user_settings' }, summaryHour: (h: unknown) => Number(h),
-    CHAT_TZ: new Map(), DEFAULT_DAILY_SUMMARY_HOUR: 7, summaryDueNow: () => true, lastSentAt: () => 0, fetchMovers24h: async () => [mover], COINS: ['btc', 'eth'], LABELS: { btc: 'BTC', eth: 'ETH' },
+    CHAT_TZ: new Map(), DEFAULT_DAILY_SUMMARY_HOUR: 7, summaryDueNow: () => true, lastSentAt: () => 0, fetchMovers24h: async () => [mover], COINS: ['btc', 'eth'], LABELS: { btc: 'BTC', eth: 'ETH' }, squeezeEngine,
     tgDateLocale: () => 'en', CHAT_LANG: new Map(), topMovers, squeezeSetups, buildDailySummaryMessages, markSent: () => {}, tg: async (_t: string, to: string, text: string) => { sent.push({ to, text }); return { sent: 1 }; },
   });
-  const fired = await fn('tok', [{ userId: 'u1', chatId: '111' }], new Map(), STAMP, frMap, lsMap, new Map());
+  const fired = await fn('tok', [{ userId: 'u1', chatId: '111' }], new Map(), STAMP, frMap, lsMap, new Map(), {});
   assert.deepEqual(fired, ['Daily summary (1)'], 'CONTROL: the summary was not sent at all (the stand-in world is missing a name)'); assert.equal(sent.length, 1); assert.equal(sent[0].to, '111');
   assert.ok(sent[0].text.includes('Biggest 24 h moves') && sent[0].text.endsWith(`<i>${STAMP}</i>`), 'CONTROL: the moves and the stamp are in every summary');
   clean(sent[0].text, 'daily summary'); return sent[0].text;
@@ -111,29 +112,37 @@ test('D5. both reads present and a setup over the threshold: the setup line is l
 });
 
 /* ── S: the real squeeze alert ── */
-async function squeezeBody(fr: number | null, ls: number | null): Promise<string | undefined> {
+async function squeezeBody(fr: number | null, ls: number | null, extra?: { takerBuyRatio: number | null; volRatio: number | null }): Promise<string | undefined> {
   const queue: Array<{ body: string }> = [];
-  const fn = build<(stamp: string, fr: unknown, ls: unknown, prices: unknown, queue: unknown[], recipients: unknown[], th: Map<string, unknown>) => Promise<string[]>>(ALERT, 'checkSqueezeAlerts', ['calcSqueezeScore', 'DEFAULT_THRESHOLDS', 'CD'], { COINS: ['btc'], LABELS: { btc: 'BTC' } });
-  await fn(STAMP, { btc: fr }, { btc: ls }, { btc: 100000 }, queue, [{ userId: 'u1', chatId: '1' }], new Map([['u1', { rsiOb: 70, rsiOs: 30, squeezeThreshold: 40, antiChopEnabled: false }]]));
+  const fn = build<(stamp: string, fr: unknown, ls: unknown, prices: unknown, queue: unknown[], recipients: unknown[], th: Map<string, unknown>, extras: unknown) => Promise<string[]>>(ALERT, 'checkSqueezeAlerts', ['squeezeOf', 'DEFAULT_THRESHOLDS', 'CD'], { COINS: ['btc'], LABELS: { btc: 'BTC' }, squeezeEngine });
+  await fn(STAMP, { btc: fr }, { btc: ls }, { btc: 100000 }, queue, [{ userId: 'u1', chatId: '1' }], new Map([['u1', { rsiOb: 70, rsiOs: 30, squeezeThreshold: 40, antiChopEnabled: false }]]), extra ? { btc: extra } : {});
   const b = queue[0]?.body; if (b !== undefined) { clean(b, 'squeeze alert'); assert.doesNotMatch(b, /<b>-<\/b>|: -\n|-%/, `a dash placeholder reached the alert:\n${b}`); } return b;
 }
-test('S1. funding present, long/short missing: the Funding line stays and there is no L/S line (short-heavy and long-heavy)', async () => {
-  assert.equal(await squeezeBody(-0.0004, null), '⚡ <b>SHORT-HEAVY POSITIONING - BTC/USDT</b>\nScore: <b>40/100</b>\n\nFunding: <b>-0.0400%</b> (shorts paying heavily)\n\nPositioning is short-heavy.\n\n<i>Sent 12:00</i>');
-  assert.equal(await squeezeBody(0.0006, null), '🔥 <b>LONG-HEAVY POSITIONING - BTC/USDT</b>\nScore: <b>40/100</b>\n\nFunding: <b>+0.0600%</b> (longs paying heavily)\n\nPositioning is long-heavy.\n\n<i>Sent 12:00</i>');
+/* S1, S2, S4 and S5 are RE-ANCHORED on purpose for #3253 (one squeeze engine): a direction needs TWO agreeing inputs with 40 points on the dominant side, so funding alone or the long/short share alone is no alert any more.
+   The line-presence rules they pinned (a present Funding or L/S line stays, a missing one is not printed as a dash) are kept in the "b" cells with a second input from the snapshot (taker flow), so an alert still goes out. */
+test('S1. funding present, long/short missing: ONE input is no alert any more (short-heavy and long-heavy funding alone)', async () => {
+  assert.equal(await squeezeBody(-0.0004, null), undefined); assert.equal(await squeezeBody(0.0006, null), undefined);
 });
-test('S2. long/short present, funding missing: the L/S line stays and there is no Funding line (both directions)', async () => {
-  assert.equal(await squeezeBody(null, 0.2), '⚡ <b>SHORT-HEAVY POSITIONING - BTC/USDT</b>\nScore: <b>40/100</b>\n\nL/S Ratio: <b>20.0% long / 80.0% short</b>\n\nPositioning is short-heavy.\n\n<i>Sent 12:00</i>');
-  assert.equal(await squeezeBody(null, 0.7), '🔥 <b>LONG-HEAVY POSITIONING - BTC/USDT</b>\nScore: <b>40/100</b>\n\nL/S Ratio: <b>70.0% long / 30.0% short</b>\n\nPositioning is long-heavy.\n\n<i>Sent 12:00</i>');
+test('S1b. funding present, long/short missing, a taker flow read as the second input: the Funding line stays and there is no L/S line', async () => {
+  assert.equal(await squeezeBody(-0.0004, null, { takerBuyRatio: 0.70, volRatio: null }), '⚡ <b>SHORT-HEAVY POSITIONING - BTC/USDT</b>\nScore: <b>55/100</b>\n\nFunding: <b>-0.0400%</b> (shorts paying heavily)\n\nPositioning is short-heavy.\n\n<i>Sent 12:00</i>');
+});
+test('S2. long/short present, funding missing: ONE input is no alert any more (both directions)', async () => {
+  assert.equal(await squeezeBody(null, 0.2), undefined); assert.equal(await squeezeBody(null, 0.7), undefined);
+});
+test('S2b. long/short present, funding missing, a taker flow read as the second input: the L/S line stays and there is no Funding line', async () => {
+  const b = await squeezeBody(null, 0.7, { takerBuyRatio: 0.30, volRatio: null }); assert.ok(b !== undefined && b.includes('L/S Ratio: <b>70.0% long / 30.0% short</b>') && !b.includes('Funding:') && b.includes('Score: <b>55/100</b>'), String(b));
 });
 test('S3. both present: both lines, Funding first, one blank line before the closing sentence (unchanged for a complete alert)', async () => {
   assert.equal(await squeezeBody(-0.0004, 0.2), '⚡ <b>SHORT-HEAVY POSITIONING - BTC/USDT</b>\nScore: <b>80/100</b>\n\nFunding: <b>-0.0400%</b> (shorts paying heavily)\nL/S Ratio: <b>20.0% long / 80.0% short</b>\n\nPositioning is short-heavy.\n\n<i>Sent 12:00</i>');
   assert.equal(await squeezeBody(0.0006, 0.7), '🔥 <b>LONG-HEAVY POSITIONING - BTC/USDT</b>\nScore: <b>80/100</b>\n\nFunding: <b>+0.0600%</b> (longs paying heavily)\nL/S Ratio: <b>70.0% long / 30.0% short</b>\n\nPositioning is long-heavy.\n\n<i>Sent 12:00</i>');
 });
-test('S4. a funding read of exactly 0 with a long/short read is a present Funding line, not a missing one', async () => {
-  const b = await squeezeBody(0, 0.7); assert.ok(b !== undefined && b.includes('Funding: <b>+0.0000%</b> (longs paying heavily)\nL/S Ratio: <b>70.0% long / 30.0% short</b>'), String(b));
+test('S4. a funding read of exactly 0 with a long/short read is ONE signalling input (0 is neutral): no alert on its own; with a second input the Funding line is present, not missing', async () => {
+  assert.equal(await squeezeBody(0, 0.7), undefined, 'funding 0 does not speak, so a long share alone is one input');
+  const b = await squeezeBody(0, 0.7, { takerBuyRatio: 0.30, volRatio: null }); assert.ok(b !== undefined && b.includes('Funding: <b>+0.0000%</b> (longs paying heavily)\nL/S Ratio: <b>70.0% long / 30.0% short</b>'), String(b));
 });
-test('S5. a long/short read of exactly 0 % long is a present L/S line (100 % short), not a missing one', async () => {
-  const b = await squeezeBody(null, 0); assert.ok(b !== undefined && b.includes('L/S Ratio: <b>0.0% long / 100.0% short</b>') && !b.includes('Funding:'), String(b));
+test('S5. a long/short read of exactly 0 % long is ONE signalling input: no alert on its own; with a second input the L/S line is present (100 % short), not missing', async () => {
+  assert.equal(await squeezeBody(null, 0), undefined);
+  const b = await squeezeBody(null, 0, { takerBuyRatio: 0.70, volRatio: null }); assert.ok(b !== undefined && b.includes('L/S Ratio: <b>0.0% long / 100.0% short</b>') && !b.includes('Funding:'), String(b));
 });
 
 /* ── T: the real distribution alert ── */
@@ -146,7 +155,7 @@ async function distBody(opts: { bySym: boolean; score?: { score: number; scoreab
   const fn = build<(stamp: string, fr: unknown, queue: unknown[], muted: Set<string>, skip: unknown) => Promise<string[]>>(ALERT, 'checkDistribution', ['runBatched', 'CD'], {
     COINS: ['btc'], BINANCE_PERP: { btc: 'BTCUSDT' }, BYBIT_SYMS: opts.bySym ? { btc: 'BTCUSDT' } : {}, LABELS: { btc: 'BTC' },
     exchangeFetch: async (url: string) => url.includes('/fapi/v1/klines') ? json(klines()) : url.includes('topLongShortPositionRatio') ? json([{ longAccount: '0.40' }]) : json({ result: { list: [] } }),
-    fetchBybitOi5m: async () => ({ result: { list: [] } }), noteSkip: () => {}, bootstrapReadings: () => [1, 2], trendBetween: () => 'weak_up', runCounters: { bybitKlineCalls: 0, candleCacheHits: 0 }, /* #2938: the check counts its candle read */
+    fetchBybitOi5m: async () => ({ result: { list: [] } }), noteSkip: () => {}, bootstrapReadings: () => [1, 2], trendBetween: () => 'weak_down',   /* RE-ANCHORED for #3253: weak_up scores nothing now; weak_down (both falling) is the 8-point OI reading */ runCounters: { bybitKlineCalls: 0, candleCacheHits: 0 }, /* #2938: the check counts its candle read */
     computeDistributionScore: opts.score ? () => ({ label: 'Distribution', inputsPresent: 8, inputsTotal: 8, ...opts.score }) : computeDistributionScore, onCooldown: () => false, markSent: () => {},
   });
   await fn(STAMP, { btc: 0.0005 }, queue, new Set(), {});
@@ -163,12 +172,12 @@ test('T2. the boundaries: 99 and 60 print the line, 100 does not', async () => {
   assert.match((await distBody({ bySym: false, score: { score: 45, scoreableMax: 60, reasons: r } }))!, /\nBuilt from inputs worth 60 of 100 points\.\n/);
   assert.doesNotMatch((await distBody({ bySym: false, score: { score: 100, scoreableMax: 100, reasons: r } }))!, /Built from inputs/);
 });
-test('T3. through the real scorer: no Bybit open-interest read -> 25+15+15+15+10 = 80 reachable, the line says 80; with it -> 100 reachable and no line', async () => {
+test('T3. through the real scorer: no Bybit open-interest read -> 25+15+15+15+10 = 80 reachable, the line says 80; with it -> 88 reachable (the OI section is worth 8 since #3253) and the line says 88', async () => {
   const a = (await distBody({ bySym: false }))!; assert.ok(a, 'CONTROL: no alert was queued for a coin that scores 80 of 80');
   assert.deepEqual(a.split('\n').slice(0, 4), ['💰 <b>DISTRIBUTION DETECTED - BTC/USDT</b>', 'Score: <b>80/100</b>', 'Built from inputs worth 80 of 100 points.', '']);
   assert.ok(a.includes('• Sellers into strength\n• 65% taker sells\n• Whales 40% long\n• Retail longs paying\n• Vol 2.0x on sells'), a);
-  const b = (await distBody({ bySym: true }))!; assert.ok(b, 'CONTROL: no alert was queued for a coin that scores 100 of 100');
-  assert.deepEqual(b.split('\n').slice(0, 3), ['💰 <b>DISTRIBUTION DETECTED - BTC/USDT</b>', 'Score: <b>100/100</b>', '']); assert.doesNotMatch(b, /Built from inputs/);
+  const b = (await distBody({ bySym: true }))!; assert.ok(b, 'CONTROL: no alert was queued for a coin that scores 88 of 88');
+  assert.deepEqual(b.split('\n').slice(0, 4), ['💰 <b>DISTRIBUTION DETECTED - BTC/USDT</b>', 'Score: <b>88/100</b>', 'Built from inputs worth 88 of 100 points.', '']); assert.ok(b.includes('• Positions unwinding'), b);
 });
 
 /* ── A: the macro reminder's message builder, cut out of the cron's GET ── */
@@ -192,27 +201,35 @@ test('A3. neither (absent, empty, null, undefined): no figures line at all, no s
 async function newsRun(items: Array<Record<string, unknown>>): Promise<{ sent: string[]; fired: string[] }> {
   const sent: string[] = []; const now = Math.floor(Date.now() / 1000);
   const fn = build<(token: string, recipients: unknown[], muted: Map<string, Set<string>>, stamp: string) => Promise<string[]>>(ALERT, 'checkNews', ['escapeHtml', 'isMutedFor', 'recipientChatIds', 'CD'], {
-    tgKeep, classifyNews, onCooldown: () => false, markSent: () => {}, FINNHUB_KEY: 'k',
+    tgKeep, classifyNews, isBreaking, onCooldown: () => false, markSent: () => {}, FINNHUB_KEY: 'k',
     fetch: async (url: string) => url.includes('category=crypto') ? { ok: true, json: async () => items.map((i) => ({ datetime: now, ...i })) } : { ok: false, json: async () => [] },
     tg: async (_t: string, _to: unknown, text: string) => { sent.push(localizeTelegram(text, 'en', null)); return { sent: 1 }; },   // what the real tg() does to an English message: the tgKeep markers are removed before the send
   });
   const fired = await fn('tok', [{ userId: 'u1', chatId: '111' }], new Map(), STAMP); for (const s of sent) clean(s, 'news alert'); return { sent, fired };
 }
-const H1 = 'Missile attack closes the strait', H2 = 'Troops deploy to the border';
+/* RE-ANCHORED for #3250: a red headline goes out as a Breaking Alert only when it is market-moving (lib/classify.ts isBreaking), so the two headlines carry a market word. */
+const H1 = 'Major exchange hack drains $50M as withdrawals halted', H2 = 'Exchange hack drains funds from hot wallet';
 test('N1. with a source: the Source line is there, exactly', async () => {
   const { sent } = await newsRun([{ id: 1, headline: H1, source: 'Reuters' }]);
-  assert.deepEqual(sent, ['🚨 <b>Breaking Alert</b>\n\n<b>Missile attack closes the strait</b>\nSource: Reuters\n\n<i>Sent 12:00</i>']);
+  assert.deepEqual(sent, ['🚨 <b>Breaking Alert</b>\n\n<b>Major exchange hack drains $50M as withdrawals halted</b>\nSource: Reuters\n\n<i>Sent 12:00</i>']);
 });
 test('N2. a missing source (absent, undefined, null, empty) does not throw: the alert goes out with NO Source line', async () => {
   for (const src of [{}, { source: undefined }, { source: null }, { source: '' }]) {
     const { sent, fired } = await newsRun([{ id: 2, headline: H1, ...src }]);
-    assert.deepEqual(sent, ['🚨 <b>Breaking Alert</b>\n\n<b>Missile attack closes the strait</b>\n\n<i>Sent 12:00</i>'], JSON.stringify(src)); assert.equal(fired.length, 1); assert.doesNotMatch(sent[0], /Source/);
+    assert.deepEqual(sent, ['🚨 <b>Breaking Alert</b>\n\n<b>Major exchange hack drains $50M as withdrawals halted</b>\n\n<i>Sent 12:00</i>'], JSON.stringify(src)); assert.equal(fired.length, 1); assert.doesNotMatch(sent[0], /Source/);
   }
 });
 test('N3. a sourceless item no longer drops the rest of the run: the next items still send, in order', async () => {
   const { sent, fired } = await newsRun([{ id: 3, headline: H1 }, { id: 4, headline: H2, source: 'AP' }, { id: 5, headline: H1 + ' again' }]);
   assert.equal(sent.length, 3, `expected 3 alerts, got ${sent.length}`); assert.equal(fired.length, 3); assert.ok(sent[1].includes('Source: AP') && !sent[0].includes('Source') && !sent[2].includes('Source'));
   assert.equal(classifyNews(H1), 'red', 'CONTROL: the headline is a breaking one'); assert.equal(classifyNews(H2), 'red');
+});
+test('N4. #3250: a red headline with no market word is NOT sent as a Breaking Alert (it stays on the News page); a market-moving one still is. (The route reads only the last 10 minutes, so the one-hour age cap never bites here.)', async () => {
+  const NOT_MARKET = 'Missile attack closes the strait';
+  assert.equal(classifyNews(NOT_MARKET), 'red', 'CONTROL: it is a red headline'); assert.equal(isBreaking('red', NOT_MARKET, 60), false, 'CONTROL: but not a breaking one'); assert.equal(isBreaking('red', H1, 60), true, 'CONTROL: the market one is');
+  const r = await newsRun([{ id: 6, headline: NOT_MARKET, source: 'AP' }, { id: 7, headline: H1, source: 'AP' }]);
+  assert.equal(r.sent.length, 1, 'expected the market headline only, got ' + r.sent.length + ': ' + r.sent.join(' | '));
+  assert.ok(r.sent[0].includes(H1) && !r.sent.some((t) => t.includes('Missile')), 'the wrong item went out'); assert.equal(r.fired.length, 1);
 });
 
 /* ── W: the real whale alert (both venues) ── */
