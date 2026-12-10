@@ -3,7 +3,6 @@ import { useLabels } from '@/lib/labels';
 import Link from 'next/link';
 import EmailLinked from '@/components/EmailLinked';
 import { SHOW_PERFORMANCE_STATS } from '@/lib/flags';
-import Link from 'next/link';
 
 /* The steps name the pages; the name is the link (142gd), in the same weight and colour as before, underlined. */
 const STEP_LINK: React.CSSProperties = { color: 'var(--txt)', fontWeight: 700, textDecoration: 'underline' };
