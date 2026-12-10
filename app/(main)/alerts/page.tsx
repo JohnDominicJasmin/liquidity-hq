@@ -63,6 +63,7 @@ function markSeeded(token: string, marker: string): Promise<unknown> {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify({ key: marker, muted: true }),
+    signal: deadlineSignal(15_000),
   }).catch(() => {});
 }
 
@@ -251,6 +252,7 @@ export default function AlertsPage() {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
                 body: JSON.stringify({ key: `coin:${c}`, muted: true }),
+                signal: deadlineSignal(15_000),
               }).catch(() => {})
             ));
             await markSeeded(token, SEEDED_COINS);
@@ -272,6 +274,7 @@ export default function AlertsPage() {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
                 body: JSON.stringify({ key: `ema_signal_${tf}`, muted: true }),
+                signal: deadlineSignal(15_000),
               }).catch(() => {})
             ));
             await markSeeded(token, SEEDED_EMA_TFS);
@@ -365,6 +368,7 @@ export default function AlertsPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({ key, muted: willMute }),
+        signal: deadlineSignal(15_000),
       });
       const d = await res.json();
       if (!d.ok) { console.warn(`[mute] ${res.status} ${d.error ?? ''}`); throw new Error(res.status === 401 ? t('ALERTS_ERR_SIGN_IN') : t('ALERTS_SAVE_FAILED')); }
@@ -480,6 +484,7 @@ export default function AlertsPage() {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({ coin: paCoin, target_price: parseFloat(paPrice), direction: paDir, label: paLabel }),
+        signal: deadlineSignal(15_000),
       });
       const d = await res.json().catch(() => ({} as { error?: string }));
       if (!res.ok) { setPaError(alertErrorText(t, res.status, d.error, 'ALERTS_ADD_ALERT_FAILED')); setPaAdding(false); return; }
@@ -501,6 +506,7 @@ export default function AlertsPage() {
       const res = await fetch(`/api/price-alerts?id=${id}`, {
         method: 'DELETE',
         headers: token ? { Authorization: `Bearer ${token}` } : {},
+        signal: deadlineSignal(15_000),
       });
       const d = await res.json().catch(() => ({} as { error?: string }));
       if (!res.ok) { setPaError(alertErrorText(t, res.status, d.error, 'ALERTS_REMOVE_ALERT_FAILED')); return; }
@@ -516,6 +522,7 @@ export default function AlertsPage() {
       const token = await getAuthToken();
       const res = await fetch('/api/telegram/test', {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
+        signal: deadlineSignal(15_000),
       });
       const d = await res.json();
       if (d.ok) {
@@ -540,6 +547,7 @@ export default function AlertsPage() {
       const res = await fetch('/api/telegram/link-code', {
         method: 'POST',
         headers: token ? { Authorization: `Bearer ${token}` } : {},
+        signal: deadlineSignal(15_000),
       });
       const d = await res.json() as { code?: string; expires_in_seconds?: number; deep_link?: string | null };
       if (!res.ok || !d.code) throw new Error('link code failed');
@@ -569,6 +577,7 @@ export default function AlertsPage() {
       const res = await fetch('/api/telegram/link-code', {
         method: 'DELETE',
         headers: token ? { Authorization: `Bearer ${token}` } : {},
+        signal: deadlineSignal(15_000),
       });
       const d = await res.json() as { ok?: boolean };
       if (!res.ok || !d.ok) throw new Error('disconnect failed');
