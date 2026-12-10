@@ -72,6 +72,8 @@ export interface LandingDict {
        included/excluded flag now come from lib/planFeatures.ts so this surface
        and /upgrade can't drift. Numeric rows are templates ({quick}/{deep}/
        {chat}), interpolated at render with the real caps from lib/limits. */
+    /* the per-month unit after a price ("/mo") */
+    perMonth: string;
     free: { name: string; sub: string; features: Record<string, string>; cta: string };
     pro: { badge: string; name: string; sub: string; features: Record<string, string>; cta: string };
   };
@@ -90,6 +92,8 @@ export interface LandingDict {
     oi1h: { spikeUp: string; spikeDown: string; stable: string; rising: string; unwinding: string; newLongs: string; newShorts: string; shortCover: string; longExits: string };
   };
   finalCta: { h2: string; sub: string; cta: string };
+  /* the screen-reader line of the session-loading screen */
+  loadingSession: string;
   footer: {
     brandDesc: string;
     columns: { product: string; analysis: string; tools: string; account: string };
@@ -105,11 +109,14 @@ export interface LandingDict {
     fullDisclaimer: string;
     /* the "Risk disclosure" divider and the one acknowledgement sentence, with {disclaimer} {terms} {privacy} marking the three link slots (#1185); the disclosure bodies under it stay English on purpose (legal text) */
     riskTitle: string;
+    /* the six headings of the disclosure cards; the bodies under them stay English on purpose (legal text) */
+    disclosureHeads: { educational: string; risk: string; advice: string; ai: string; sources: string; affiliation: string };
     ack: string;
   };
 }
 
 export const en: LandingDict = {
+  loadingSession: "Loading your session…",
   ticker: { loading: 'Loading', unavailable: 'Unavailable', failedNote: 'The exchange did not answer. Retrying.', noneNote: 'No price for this instrument from our sources.', region: 'Live prices' },
   liveRead: {
     start: 'Start', title: 'Live read', conf: 'Conf',
@@ -151,7 +158,7 @@ export const en: LandingDict = {
     label: 'How it works',
     h2: 'From raw data to a clear read',
     steps: [
-      { title: 'Pick your coins', desc: 'Choose from 50 markets across majors, alts, meme and gold. The Squeeze Scanner watches all of them live, 24/7.' },
+      { title: 'Pick your coins', desc: 'Choose from 50 markets across majors, alts, meme and gold. The Squeeze Scanner scores all of them live while you have it open, and alerts watch the coins you pick (up to 10).' },
       { title: 'Run AI analysis', desc: 'Open AI Arena, select a coin, hit Quick or Deep. The AI reads dozens of live signals and gives you a plain-language read of where the market is leaning.' },
       { title: 'Connect Telegram', desc: 'With Pro, link Telegram on the Alerts page. Alerts then arrive on their own.' },
     ],
@@ -163,6 +170,7 @@ export const en: LandingDict = {
   // keyed by the shared row id and holds ONLY the localized text. `name`/`sub`/
   // `cta` stay local (landing-specific copy, not entitlement facts).
   pricing: {
+    perMonth: "/mo",
     label: 'Pricing',
     h2: 'Start free. Upgrade when ready.',
     free: {
@@ -191,7 +199,7 @@ export const en: LandingDict = {
       features: {
         everythingFree: 'Everything in Free',
         fastTimeframes: 'Signals on the 1 minute, 5 minute, and 15 minute charts',
-        strategiesAll: "16 strategies on every coin, drawn on the chart: Trend, Price action, Sessions, Derivatives",
+        strategiesAll: "16 strategies on the chart (a few need futures data or certain timeframes)",
         channelBox: "Channel breakout box: entry, stop, target and risk:reward",
         layersAll: "Support/resistance and liquidation-cluster layers on every coin",
         aiSettings: "Quick and Deep reads use your strategy and indicator settings",
@@ -213,7 +221,7 @@ export const en: LandingDict = {
     links: {
       dashboard: 'Dashboard', arena: 'AI Arena', briefing: 'Briefing', news: 'News',
       scanner: 'Setup Scanner', liq: 'Liquidation Map', funding: 'FR History', correlation: 'Correlation',
-      journal: 'Journal', calc: 'Position Sizer', alerts: 'Alerts', hours: 'Best Hours',
+      journal: 'Journal', calc: 'Position Sizer', alerts: 'Alerts', hours: 'Trading Sessions',
       learn: 'Learn',
       signIn: 'Sign In', createAccount: 'Create Account', pricing: 'Pricing', about: 'About', disclaimer: 'Disclaimer',
       terms: 'Terms of Use', privacy: 'Privacy Policy', contact: 'Contact',
@@ -221,11 +229,13 @@ export const en: LandingDict = {
     copyright: '© 2026 LiquidityHQ · Educational content only, not financial advice ·',
     fullDisclaimer: 'Full disclaimer',
     riskTitle: 'Risk disclosure',
+    disclosureHeads: { educational: "Educational Use", risk: "Trading Risk", advice: "No Investment Advice", ai: "AI Analysis", sources: "Data Sources", affiliation: "No Affiliation" },
     ack: 'By using LiquidityHQ, you acknowledge that you understand and agree to our {disclaimer}, {terms}, and {privacy}.',
   },
 };
 
 export const ko: LandingDict = {
+  loadingSession: "세션을 불러오는 중…",
   ticker: { loading: '불러오는 중', unavailable: '이용 불가', failedNote: '거래소가 응답하지 않았습니다. 다시 시도하는 중입니다.', noneNote: '저희 데이터 소스에는 이 상품의 가격이 없습니다.', region: '실시간 가격' },
   liveRead: {
     start: '시작', title: '실시간 분석', conf: '신뢰도',
@@ -267,12 +277,13 @@ export const ko: LandingDict = {
     label: '이용 방법',
     h2: '원시 데이터에서 명확한 해석까지',
     steps: [
-      { title: '마켓 선택', desc: '메이저, 알트, 밈, 금까지 50개 마켓 중에서 선택하세요. 스퀴즈 스캐너가 24시간 실시간으로 모두 감시합니다.' },
+      { title: '마켓 선택', desc: '메이저, 알트, 밈, 금까지 50개 마켓 중에서 선택하세요. 스퀴즈 스캐너는 열어 둔 동안 모든 마켓의 점수를 실시간으로 매기고, 알림은 선택한 코인(최대 10개)을 감시합니다.' },
       { title: 'AI 분석 실행', desc: 'AI 아레나를 열고 마켓을 선택한 뒤 퀵 또는 딥을 누르세요. AI가 수십 개의 신호를 읽고 시장이 어느 쪽으로 기울어 있는지 쉬운 말로 설명합니다.' },
       { title: '텔레그램 연결', desc: 'Pro에서는 알림 페이지에서 텔레그램을 연결하세요. 이후 알림이 자동으로 도착합니다.' },
     ],
   },
   pricing: {
+    perMonth: "/월",
     label: '요금제',
     h2: '무료로 시작하고, 준비되면 업그레이드하세요.',
     free: {
@@ -297,7 +308,7 @@ export const ko: LandingDict = {
       features: {
         everythingFree: '무료 플랜의 모든 기능',
         fastTimeframes: '1분, 5분, 15분 차트 시그널',
-        strategiesAll: "모든 코인에서 전략 16개, 차트에 표시: 추세, 가격 행동, 세션, 파생상품",
+        strategiesAll: "차트에 표시되는 전략 16개 (일부는 선물 데이터나 특정 시간대가 필요합니다)",
         channelBox: "채널 돌파 박스: 진입, 손절, 목표, 위험 대비 보상",
         layersAll: "모든 코인의 지지/저항 및 청산 클러스터 레이어",
         aiSettings: "Quick·Deep 분석이 내 전략과 지표 설정을 사용",
@@ -319,7 +330,7 @@ export const ko: LandingDict = {
     links: {
       dashboard: '대시보드', arena: 'AI 아레나', briefing: '브리핑', news: '뉴스',
       scanner: '셋업 스캐너', liq: '청산 맵', funding: '펀딩비 히스토리', correlation: '상관관계',
-      journal: '매매일지', calc: '포지션 사이저', alerts: '알림', hours: '최적 시간대',
+      journal: '매매일지', calc: '포지션 사이저', alerts: '알림', hours: '거래 세션',
       learn: '배우기',
       signIn: '로그인', createAccount: '계정 만들기', pricing: '요금제', about: '소개', disclaimer: '면책조항',
       terms: '이용약관', privacy: '개인정보 처리방침', contact: '문의',
@@ -327,11 +338,13 @@ export const ko: LandingDict = {
     copyright: '© 2026 LiquidityHQ · 교육 목적의 콘텐츠이며 투자 자문이 아닙니다 ·',
     fullDisclaimer: '전체 면책조항 보기',
     riskTitle: '위험 고지',
+    disclosureHeads: { educational: "교육 목적", risk: "거래 위험", advice: "투자 자문 아님", ai: "AI 분석", sources: "데이터 출처", affiliation: "제휴 관계 없음" },
     ack: 'LiquidityHQ를 이용하면 {disclaimer}, {terms} 및 {privacy}의 내용을 이해하고 동의하는 것으로 간주됩니다.',
   },
 };
 
 export const zh: LandingDict = {
+  loadingSession: "正在加载您的会话…",
   ticker: { loading: '加载中', unavailable: '不可用', failedNote: '交易所未响应，正在重试。', noneNote: '我们的数据源没有该品种的价格。', region: '实时价格' },
   liveRead: {
     start: '开始', title: '实时解读', conf: '置信度',
@@ -373,12 +386,13 @@ export const zh: LandingDict = {
     label: '使用方法',
     h2: '从原始数据到清晰解读',
     steps: [
-      { title: '选择市场', desc: '从主流币、山寨币、meme币到黄金,共50个市场可供选择。挤压扫描器24/7实时监控全部市场。' },
+      { title: '选择市场', desc: '从主流币、山寨币、meme币到黄金,共50个市场可供选择。挤压扫描器在您打开时实时为全部市场评分,提醒则监控您选择的币种(最多10个)。' },
       { title: '运行AI分析', desc: '打开AI Arena,选择市场,点击快速或深度分析。AI读取数十个信号,用通俗的语言说明市场目前的倾向。' },
       { title: '连接Telegram', desc: 'Pro 版可在提醒页面连接Telegram。之后提醒会自动送达。' },
     ],
   },
   pricing: {
+    perMonth: "/月",
     label: '定价',
     h2: '免费开始,准备好后再升级。',
     free: {
@@ -403,7 +417,7 @@ export const zh: LandingDict = {
       features: {
         everythingFree: '免费版全部功能',
         fastTimeframes: '1 分钟、5 分钟、15 分钟图表信号',
-        strategiesAll: "所有币种 16 种策略，绘制在图表上：趋势、价格行为、交易时段、衍生品",
+        strategiesAll: "图表上的 16 种策略（少数需要期货数据或特定时间周期）",
         channelBox: "通道突破框：入场、止损、目标及风险回报比",
         layersAll: "所有币种的支撑阻力与清算集群图层",
         aiSettings: "Quick 与 Deep 解读使用您的策略和指标设置",
@@ -425,7 +439,7 @@ export const zh: LandingDict = {
     links: {
       dashboard: '仪表盘', arena: 'AI Arena', briefing: '简报', news: '新闻',
       scanner: '形态扫描器', liq: '清算地图', funding: '资金费率历史', correlation: '关联性',
-      journal: '交易日志', calc: '仓位计算器', alerts: '提醒', hours: '最佳时段',
+      journal: '交易日志', calc: '仓位计算器', alerts: '提醒', hours: '交易时段',
       learn: '学习',
       signIn: '登录', createAccount: '创建账户', pricing: '定价', about: '关于我们', disclaimer: '免责声明',
       terms: '使用条款', privacy: '隐私政策', contact: '联系我们',
@@ -433,11 +447,13 @@ export const zh: LandingDict = {
     copyright: '© 2026 LiquidityHQ · 仅供教育用途,非投资建议 ·',
     fullDisclaimer: '查看完整免责声明',
     riskTitle: '风险披露',
+    disclosureHeads: { educational: "教育用途", risk: "交易风险", advice: "非投资建议", ai: "AI 分析", sources: "数据来源", affiliation: "无关联关系" },
     ack: '使用 LiquidityHQ 即表示您已理解并同意我们的{disclaimer}、{terms}和{privacy}。',
   },
 };
 
 export const ar: LandingDict = {
+  loadingSession: "جارٍ تحميل جلستك…",
   ticker: { loading: 'جارٍ التحميل', unavailable: 'غير متاح', failedNote: 'لم تستجب البورصة. نعيد المحاولة.', noneNote: 'لا يتوفر سعر لهذه الأداة من مصادرنا.', region: 'الأسعار المباشرة' },
   liveRead: {
     start: 'ابدأ', title: 'القراءة المباشرة', conf: 'الثقة',
@@ -479,12 +495,13 @@ export const ar: LandingDict = {
     label: 'كيف يعمل',
     h2: 'من الإشارة إلى الصفقة في ثوانٍ',
     steps: [
-      { title: 'اختر عملاتك', desc: 'اختر من بين 50 عملة تشمل العملات الرئيسية والبديلة وعملات الميم. يراقب ماسح الانضغاط جميعها مباشرة على مدار الساعة.' },
+      { title: 'اختر عملاتك', desc: 'اختر من بين 50 عملة تشمل العملات الرئيسية والبديلة وعملات الميم. يقيّم ماسح الانضغاط جميعها مباشرة طالما كان مفتوحًا لديك، وتراقب التنبيهات العملات التي تختارها (حتى 10).' },
       { title: 'شغّل تحليل الذكاء الاصطناعي', desc: 'افتح AI Arena، اختر عملة، واضغط سريع أو عميق. يقرأ الذكاء الاصطناعي عشرات الإشارات المباشرة ويقدّم لك قراءة بلغة بسيطة لاتجاه ميل السوق.' },
       { title: 'اربط تيليجرام', desc: 'مع Pro، اربط تيليجرام من صفحة التنبيهات. بعدها تصل التنبيهات تلقائيًا.' },
     ],
   },
   pricing: {
+    perMonth: "/شهر",
     label: 'الأسعار',
     h2: 'ابدأ مجانًا. قم بالترقية عندما تكون جاهزًا.',
     free: {
@@ -509,7 +526,7 @@ export const ar: LandingDict = {
       features: {
         everythingFree: 'كل ما في الخطة المجانية',
         fastTimeframes: 'إشارات على الرسوم البيانية لدقيقة و5 دقائق و15 دقيقة',
-        strategiesAll: "16 استراتيجية لكل عملة، مرسومة على الرسم البياني: الاتجاه، حركة السعر، الجلسات، المشتقات",
+        strategiesAll: "16 استراتيجية على الرسم البياني (بعضها يحتاج بيانات العقود الآجلة أو أطرًا زمنية معينة)",
         channelBox: "صندوق اختراق القناة: الدخول والوقف والهدف ونسبة المخاطرة إلى العائد",
         layersAll: "طبقات الدعم/المقاومة وتجمعات التصفية لكل عملة",
         aiSettings: "قراءتا Quick وDeep تستخدمان استراتيجيتك وإعدادات مؤشراتك",
@@ -531,7 +548,7 @@ export const ar: LandingDict = {
     links: {
       dashboard: 'لوحة التحكم', arena: 'AI Arena', briefing: 'الموجز', news: 'الأخبار',
       scanner: 'ماسح الإعدادات', liq: 'خريطة التصفية', funding: 'سجل معدل التمويل', correlation: 'الارتباط',
-      journal: 'سجل التداول', calc: 'حاسبة حجم المركز', alerts: 'التنبيهات', hours: 'أفضل الأوقات',
+      journal: 'سجل التداول', calc: 'حاسبة حجم المركز', alerts: 'التنبيهات', hours: 'جلسات التداول',
       learn: 'تعلّم',
       signIn: 'تسجيل الدخول', createAccount: 'إنشاء حساب', pricing: 'الأسعار', about: 'من نحن', disclaimer: 'إخلاء المسؤولية',
       terms: 'شروط الاستخدام', privacy: 'سياسة الخصوصية', contact: 'اتصل بنا',
@@ -539,6 +556,7 @@ export const ar: LandingDict = {
     copyright: '© 2026 LiquidityHQ · محتوى تعليمي فقط، وليس نصيحة مالية ·',
     fullDisclaimer: 'إخلاء المسؤولية الكامل',
     riskTitle: 'الإفصاح عن المخاطر',
+    disclosureHeads: { educational: "للأغراض التعليمية", risk: "مخاطر التداول", advice: "ليست نصيحة استثمارية", ai: "تحليل الذكاء الاصطناعي", sources: "مصادر البيانات", affiliation: "لا ارتباط" },
     ack: 'باستخدامك LiquidityHQ، فإنك تقرّ بأنك تفهم وتوافق على {disclaimer} و{terms} و{privacy} الخاصة بنا.',
   },
 };
@@ -576,6 +594,7 @@ export const ar: LandingDict = {
  * Latin left as-is where Russian traders use it that way and the Korean dictionary does the same:
  * LiquidityHQ, AI, Telegram, Binance, Bybit, BTC, DXY, S&P 500, ETF, GEX, CVD, RSI, EMA, FR, L/S. */
 export const ru: LandingDict = {
+  loadingSession: "Загрузка сессии…",
   ticker: { loading: 'Загрузка', unavailable: 'Недоступно', failedNote: 'Биржа не ответила. Повторяем попытку.', noneNote: 'В наших источниках нет цены для этого инструмента.', region: 'Цены в реальном времени' },
   liveRead: {
     start: 'Старт', title: 'Живой обзор', conf: 'Увер.',
@@ -617,12 +636,13 @@ export const ru: LandingDict = {
     label: 'Как это работает',
     h2: 'От сырых данных к ясной картине',
     steps: [
-      { title: 'Выберите монеты', desc: 'Выберите из 50 рынков: мейджоры, альты, мемкоины и золото. Сканер сквиза следит за всеми ними в реальном времени, 24/7.' },
+      { title: 'Выберите монеты', desc: 'Выберите из 50 рынков: мейджоры, альты, мемкоины и золото. Сканер сквиза оценивает их все в реальном времени, пока он у вас открыт, а оповещения следят за выбранными вами монетами (до 10).' },
       { title: 'Запустите AI-анализ', desc: 'Откройте AI Арену, выберите монету, нажмите Quick или Deep. AI читает десятки живых сигналов и даёт понятную картину того, куда склоняется рынок.' },
       { title: 'Подключите Telegram', desc: 'В Pro привяжите Telegram на странице оповещений. Дальше оповещения приходят сами.' },
     ],
   },
   pricing: {
+    perMonth: "/мес",
     label: 'Тарифы',
     h2: 'Начните бесплатно. Перейдите на Pro, когда будете готовы.',
     free: {
@@ -647,7 +667,7 @@ export const ru: LandingDict = {
       features: {
         everythingFree: 'Всё, что входит в бесплатный тариф',
         fastTimeframes: 'Сигналы на графиках 1, 5 и 15 минут',
-        strategiesAll: "16 стратегий по каждой монете, на графике: тренд, прайс-экшн, сессии, деривативы",
+        strategiesAll: "16 стратегий на графике (несколько требуют данных по фьючерсам или определённых таймфреймов)",
         channelBox: "Блок пробоя канала: вход, стоп, цель и риск:прибыль",
         layersAll: "Слои поддержки/сопротивления и кластеров ликвидаций на каждой монете",
         aiSettings: "Quick и Deep используют вашу стратегию и настройки индикаторов",
@@ -669,7 +689,7 @@ export const ru: LandingDict = {
     links: {
       dashboard: 'Панель', arena: 'AI Арена', briefing: 'Брифинг', news: 'Новости',
       scanner: 'Сканер сетапов', liq: 'Карта ликвидаций', funding: 'История фандинга', correlation: 'Корреляция',
-      journal: 'Дневник сделок', calc: 'Расчёт позиции', alerts: 'Оповещения', hours: 'Лучшие часы',
+      journal: 'Дневник сделок', calc: 'Расчёт позиции', alerts: 'Оповещения', hours: 'Торговые сессии',
       learn: 'Обучение',
       signIn: 'Войти', createAccount: 'Создать аккаунт', pricing: 'Тарифы', about: 'О нас', disclaimer: 'Отказ от ответственности',
       terms: 'Условия использования', privacy: 'Политика конфиденциальности', contact: 'Контакты',
@@ -677,6 +697,7 @@ export const ru: LandingDict = {
     copyright: '© 2026 LiquidityHQ · Только образовательный контент, не финансовая рекомендация ·',
     fullDisclaimer: 'Полный отказ от ответственности',
     riskTitle: 'Раскрытие рисков',
+    disclosureHeads: { educational: "Образовательная цель", risk: "Торговые риски", advice: "Не инвестиционная рекомендация", ai: "Анализ ИИ", sources: "Источники данных", affiliation: "Отсутствие аффилированности" },
     ack: 'Используя LiquidityHQ, вы подтверждаете, что понимаете и принимаете наши {disclaimer}, {terms} и {privacy}.',
   },
 };

@@ -1,5 +1,7 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useMarket } from '@/lib/marketStore';
+import type { CoinId } from '@/lib/marketStore';
 import { Warn } from '@/components/icons';
 import EmptyState from '@/components/EmptyState';
 import Tip from '@/components/Tip';
@@ -18,12 +20,21 @@ const DURATION_PRESETS = [
   { label: '30d',  hours: 720  },
 ];
 
-export default function FundingCostCalc() {
+export default function FundingCostCalc({ coin }: { coin: CoinId | '' }) {
   const { t } = useLabels();
+  const { store } = useMarket();
   const [posSize,     setPosSize]     = useState('');
   const [fundingRate, setFundingRate] = useState('0.01');
   const [hours,       setHours]       = useState('24');
   const [side,        setSide]        = useState<'long' | 'short'>('long');
+
+  /* THE SHARED COIN PICK FILLS THE RATE (owner sweep, 2026-12-10): the calculator page says every tool fills from the coin picked above; this one ignored it. The store's rate is per 8 hours, like the label. One-shot per coin change, so later ticks never overwrite what is being edited. */
+  const liveRate = coin ? store.coins[coin]?.fundingRate : null;
+  useEffect(() => {
+    if (!coin || liveRate == null || !Number.isFinite(liveRate)) return;
+    setFundingRate(String(Number((liveRate * 100).toFixed(4))));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [coin, liveRate == null]);
 
   const result = calcFundingCost(
     parseFloat(posSize)     || 0,
@@ -123,10 +134,13 @@ export default function FundingCostCalc() {
               <div className="ps-rlbl">{t('CALC_FUNDING_RESULT_NUM_PAYMENTS')}</div>
               <div className="ps-rval">{result.payments}</div>
             </div>
-            <div className="ps-result">
-              <div className="ps-rlbl"><Tip text={t('CALC_FUNDING_BREAKEVEN_TIP')}>{t('CALC_FUNDING_BREAKEVEN_LABEL')}</Tip></div>
-              <div className="ps-rval">{fmtUSD(result.breakeven)}</div>
-            </div>
+            {/* ONLY WHEN PAYING (F4, math hunt #1651): a trader who receives funding has nothing to cover. */}
+            {isPaying && (
+              <div className="ps-result">
+                <div className="ps-rlbl"><Tip text={t('CALC_FUNDING_BREAKEVEN_TIP')}>{t('CALC_FUNDING_BREAKEVEN_LABEL')}</Tip></div>
+                <div className="ps-rval">{fmtUSD(result.breakeven)}</div>
+              </div>
+            )}
           </div>
           {isHighFundingRateWarning(result.annualRate, isPaying) && (
             <div className="ps-warn"><Warn /> {t('CALC_FUNDING_WARN_HIGH_RATE')}</div>
