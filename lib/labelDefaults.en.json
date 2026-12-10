@@ -764,7 +764,7 @@
   "DASH_PULSE_META_ALT": "Top 50 vs BTC, 90 days",
   "DASH_PULSE_META_VOL": "BTC 30-day",
   "DASH_EDGE_OI_MEASURING": "Measuring: needs an hour of readings",
-  "DASH_EDGE_VWAP_TIP2": "Volume-weighted average price over the last 30 hours or so of 15-minute candles. It is a rolling window and does not reset at midnight.",
+  "DASH_EDGE_VWAP_TIP2": "Volume-weighted average price over the last 25 hours (100 fifteen-minute candles). It is a rolling window and does not reset at midnight.",
   "DASH_EDGE_VWAP_SIG_ABOVE2": "▲ Price above VWAP",
   "DASH_EDGE_VWAP_SIG_BELOW2": "▼ Price below VWAP",
   "DASH_EDGE_CB_WELL_ABOVE": "Coinbase well above Binance ▲",
