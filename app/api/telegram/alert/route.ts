@@ -2288,7 +2288,9 @@ async function dispatchPush(queue: SignalEntry[], mutedByUser: Map<string, Set<s
           );
           pushSent++;
         } catch (err: unknown) {
-          if ((err as { statusCode?: number }).statusCode === 410) expired.push(sub.endpoint);
+          /* 404 and 410 both mean the push service no longer knows this subscription: removed, not retried every run. */
+          const code = (err as { statusCode?: number }).statusCode;
+          if (code === 404 || code === 410) expired.push(sub.endpoint);
           else pushFailed++;
         }
       })
