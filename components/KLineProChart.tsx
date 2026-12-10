@@ -21,7 +21,7 @@ import { psarArr, smaArr, type OHLCV } from '@/lib/strategyCore';
 import Tip from '@/components/Tip';
 import { barsAfter, TF_MS } from '@/lib/candles';
 import { fetchBybitKlinesRetry } from '@/lib/bybitKlines';
-import { LIQ_CLUSTER_LINES, mergeLiqBands } from '@/lib/liqClusters';
+import { placeLiqLabels, type LiqLevel } from '@/lib/liqLayers';
 import { findIndicator, toCalcParams, DEFAULT_PANE_INDICATORS, type IndicatorEntry } from '@/lib/strategyRegistry';
 import { isStreamStalled, STREAM_WATCH_EVERY_MS, BYBIT_PING_EVERY_MS, STREAM_SUSPECT_MS } from '@/lib/streamWatch';
 import { checkChartSync, historyRetryDelayMs, HISTORY_ATTEMPT_TIMEOUT_MS, periodMs } from '@/lib/chartSync';
@@ -404,6 +404,8 @@ interface Props {
      unfiltered draws another coin's price levels on these candles. Use
      lib/liqClusters.ts's topClustersForCoin rather than doing it by hand. */
   liqClusters?:  LiqClusterLine[] | null;
+  /** The levels the liquidation layer draws for the current timeframe: realized and estimated, already cut to the timeframe's range (lib/liqLayers.ts). */
+  liqLevels?:    LiqLevel[] | null;
   // Latest market-structure break on the CURRENTLY DISPLAYED timeframe, or null
   // when there is none. Emitted rather than recomputed by the consumer so the
   // Confluence Score votes on exactly the break the user can see marked on this
@@ -685,7 +687,7 @@ function qaForcedChartFailure(): QaChartFailMode | null {
   return v === 'override-throw' || v === 'create-null' || v === 'create-throw' ? v : null;
 }
 
-export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal, chartAlerts, onAlertMove, gexLevels, liqClusters, liqHistOnly, liqHistPartial, onStructure, onLiveBars, indicators, indicatorParams, showSR, onShowSRChange, showLiq, onShowLiqChange, showEma = true, showRsi = true, onUnlock, strategyOverlay, strategyNoSetup }: Props) {
+export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal, chartAlerts, onAlertMove, gexLevels, liqClusters, liqLevels, liqHistOnly, liqHistPartial, onStructure, onLiveBars, indicators, indicatorParams, showSR, onShowSRChange, showLiq, onShowLiqChange, showEma = true, showRsi = true, onUnlock, strategyOverlay, strategyNoSetup }: Props) {
   const showEmaRef = useRef(showEma);
   showEmaRef.current = showEma;
   /* THE ADJUSTABLE LAYER SETTINGS (owner, 2026-11-17): the four EMA ribbon lengths and the RSI length + overbought / oversold lines. Chart only: the strategy signals keep the standard lengths. Clamped here as well as in the panel, so a stale saved value cannot break the chart. */
@@ -1737,31 +1739,47 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
           needDefaultPointFigure: false,
           needDefaultXAxisFigure: false,
           needDefaultYAxisFigure: false,
+          /* ONE OVERLAY FOR THE WHOLE LAYER (owner, 2026-12-10): the tags are placed in this chart's own pixels (lib/liqLayers.ts placeLiqLabels), so two levels a
+             few dollars apart on a zoomed-out 1d chart cannot print on top of each other: close levels of one kind merge into one line, and a tag that still collides
+             (with another tag or with an S/R tag) steps up or down to the nearest free spot. Estimated levels are drawn in their own colour, with a longer dash. */
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          createPointFigures: ({ overlay, coordinates, bounding }: { overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
-            const { total, labelYOffset } = overlay.extendData as { price: number; total: number; count: number; labelYOffset?: number };
-            const y = coordinates[0]?.y;
-            if (y == null || !isFinite(y) || y < 0) return [];
+          createPointFigures: ({ overlay, bounding, yAxis }: { overlay: any; bounding: any; yAxis: any }) => {
+            const ex = overlay.extendData as { levels: LiqLevel[]; texts: Record<string, string>; sr: Array<{ price: number; offset: number }> };
+            if (!yAxis || !ex?.levels?.length) return [];
             const rightX = (bounding?.width ?? 9999);
-            const labelY = y - 3 - (labelYOffset ?? 0);
-            const ink = lineInk('liqCluster', document.documentElement.getAttribute('data-theme') !== 'light');
-            return [
-              {
-                type: 'line',
-                attrs: { coordinates: [{ x: 0, y }, { x: rightX, y }] },
-                styles: { style: 'dashed', color: ink.bg, size: 1, dashedValue: [1, 4] },
-              },
-              {
-                type: 'text',
-                attrs: { x: rightX - 6, y: labelY, text: `REALIZED ${fmtLiqUsd(total)}`, align: 'right', baseline: 'bottom' },
-                styles: {
-                  color: ink.text, size: 9, weight: '700',
-                  paddingLeft: 5, paddingRight: 5, paddingTop: 2, paddingBottom: 2,
-                  backgroundColor: ink.bg,
-                  borderRadius: document.documentElement.getAttribute('data-design') === 'terminal' ? 0 : 3,
+            const h = bounding?.height ?? 9999;
+            const py = (price: number) => yAxis.convertToPixel(price) as number;
+            const placed = placeLiqLabels(
+              ex.levels.map(l => ({ y: py(l.price), kind: l.kind, side: l.side, usd: l.usd })).filter(l => Number.isFinite(l.y) && l.y <= h),
+              (ex.sr ?? []).map(l => py(l.price) - 3 - l.offset).filter(Number.isFinite),
+              { maxY: h },
+            );
+            const dark = document.documentElement.getAttribute('data-theme') !== 'light';
+            const radius = document.documentElement.getAttribute('data-design') === 'terminal' ? 0 : 3;
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const figures: any[] = [];
+            for (const p of placed) {
+              const ink = lineInk(p.kind === 'estimated' ? 'liqEstimated' : 'liqCluster', dark);
+              const tpl = ex.texts[`${p.kind}_${p.side}`] ?? '';
+              figures.push(
+                {
+                  type: 'line',
+                  attrs: { coordinates: [{ x: 0, y: p.y }, { x: rightX, y: p.y }] },
+                  styles: { style: 'dashed', color: ink.bg, size: 1, dashedValue: p.kind === 'estimated' ? [6, 4] : [1, 4] },
                 },
-              },
-            ];
+                {
+                  type: 'text',
+                  attrs: { x: rightX - 6, y: p.labelY, text: tpl.replace('@@USD@@', fmtLiqUsd(p.usd)), align: 'right', baseline: 'bottom' },
+                  styles: {
+                    color: ink.text, size: 9, weight: '700',
+                    paddingLeft: 5, paddingRight: 5, paddingTop: 2, paddingBottom: 2,
+                    backgroundColor: ink.bg,
+                    borderRadius: radius,
+                  },
+                },
+              );
+            }
+            return figures;
           },
         });
       }
@@ -3215,30 +3233,25 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
     if (!chart || !chartReady) return;
     liqClusterIds.current.forEach(id => chart.removeOverlay({ id }));
     liqClusterIds.current = [];
-    if (!showLiq || !liqClusters?.length) return;
-    const heaviest = liqClusters
-      .filter(l => Number.isFinite(l.price) && l.price > 0)
-      .slice(0, LIQ_CLUSTER_LINES);
-    const bands = mergeLiqBands(heaviest);
-    /* THE REALIZED TAG YIELDS TO A CLOSE S/R TAG (#1263). The two layers stack their own tags and never see each
-       other, so a band at nearly an S/R level's price was painted over it. S/R keeps its own offsets untouched;
-       only this tag lifts clear (see lib/chartLabelOffsets.ts). It follows the S/R layer only when that layer is
-       actually drawn. */
-    const bandOffsets = computeLabelOffsets(bands);
-    const labelOffsets = showSR && srLevels.length
-      ? liftClearOfLevels(bandOffsets, bands, srLevels, computeLabelOffsets(srLevels))
-      : bandOffsets;
-    for (const b of bands) {
-      const id = chart.createOverlay({
-        name: 'liqClusterLine',
-        groupId: 'liq_clusters',
-        lock: true,
-        extendData: { price: b.price, total: b.total, count: b.count, labelYOffset: labelOffsets.get(b.price) ?? 0 },
-        points: [{ value: b.price }],
-      } as OverlayCreate);
-      if (typeof id === 'string') liqClusterIds.current.push(id);
-    }
-  }, [liqClusters, showLiq, chartReady, srLevels, showSR]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!showLiq || !liqLevels?.length) return;
+    /* The tag wording per kind and side; the dollar figure is filled in at draw time (it may be a merged total). */
+    const U = '@@USD@@';
+    const texts: Record<string, string> = {
+      realized_long: tl('CHART_LIQ_REALIZED_LONGS', { usd: U }), realized_short: tl('CHART_LIQ_REALIZED_SHORTS', { usd: U }), realized_mixed: tl('CHART_LIQ_REALIZED_MIXED', { usd: U }),
+      estimated_long: tl('CHART_LIQ_EST_LONGS', { usd: U }), estimated_short: tl('CHART_LIQ_EST_SHORTS', { usd: U }), estimated_mixed: tl('CHART_LIQ_EST_MIXED', { usd: U }),
+    };
+    /* THE LIQUIDATION TAG YIELDS TO AN S/R TAG (#1263): the S/R tags keep their own offsets; the layer steps clear of them (placeLiqLabels, in pixels). */
+    const srOffsets = computeLabelOffsets(srLevels);
+    const sr = showSR && srLevels.length ? srLevels.map(l => ({ price: l.price, offset: srOffsets.get(l.price) ?? 0 })) : [];
+    const id = chart.createOverlay({
+      name: 'liqClusterLine',
+      groupId: 'liq_clusters',
+      lock: true,
+      extendData: { levels: liqLevels, texts, sr },
+      points: [{ value: liqLevels[0].price }],
+    } as OverlayCreate);
+    if (typeof id === 'string') liqClusterIds.current.push(id);
+  }, [liqLevels, showLiq, chartReady, srLevels, showSR, tl]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ── The strategy selection's klinecharts indicators (#930) ─────────────────
    *
@@ -3935,12 +3948,12 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
           {tl('CHART_STRUCTURE')}
         </button>
 
-        {liqClusters && liqClusters.length > 0 && (
+        {((liqClusters && liqClusters.length > 0) || (liqLevels && liqLevels.length > 0)) && (
           <button
             className={`klc-tool-btn${showLiq ? ' on' : ''}`}
             aria-pressed={showLiq}
             onClick={() => onShowLiqChange(!showLiq)}
-            title={`${tl('CHART_LIQ_TITLE')}${liqHistOnly ? ` ${tl('CHART_LIQ_HIST_FROM', { venue: liqHistOnly === 'BN' ? 'Binance' : 'Bybit' })}` : ''}${liqHistPartial ? ` ${tl('LIQ_HISTORY_PARTIAL')}` : ''}`}
+            title={`${tl('CHART_LIQ_TITLE2')}${liqHistOnly ? ` ${tl('CHART_LIQ_HIST_FROM', { venue: liqHistOnly === 'BN' ? 'Binance' : 'Bybit' })}` : ''}${liqHistPartial ? ` ${tl('LIQ_HISTORY_PARTIAL')}` : ''}`}
           >
             {tl('CHART_LIQ')}{liqHistOnly ? `, ${tl('CHART_LIQ_VENUE_ONLY', { venue: liqHistOnly === 'BN' ? 'Binance' : 'Bybit' })}` : ''}
           </button>
@@ -4031,7 +4044,8 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
                 ['R / S', 'CHART_LEGEND_SR'],
                 ['MAX PAIN', 'CHART_LEGEND_MAX_PAIN'],
                 ['γ FLIP', 'CHART_LEGEND_GEX_FLIP'],
-                ['REALIZED', 'CHART_LEGEND_REALIZED'],
+                ['REALIZED', 'CHART_LEGEND_REALIZED2'],
+                ['ESTIMATED', 'CHART_LEGEND_ESTIMATED'],
                 ['T · E · S', 'CHART_LEGEND_POSITION'],
                 ['↑ n', 'CHART_LEGEND_SQZ_UP'],
                 ['↓ n', 'CHART_LEGEND_SQZ_DOWN'],

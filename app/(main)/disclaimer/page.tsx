@@ -9,7 +9,7 @@ const SECTIONS = [
   { titleKey: 'DISCLAIMER_SECTION_NOT_FINANCIAL_ADVICE_TITLE', bodyKey: 'DISCLAIMER_SECTION_NOT_FINANCIAL_ADVICE_BODY' },
   { titleKey: 'DISCLAIMER_SECTION_NO_TRADE_EXECUTION_TITLE', bodyKey: 'DISCLAIMER_SECTION_NO_TRADE_EXECUTION_BODY' },
   { titleKey: 'DISCLAIMER_SECTION_AI_ANALYSIS_TITLE', bodyKey: 'DISCLAIMER_SECTION_AI_ANALYSIS_BODY' },
-  { titleKey: 'DISCLAIMER_SECTION_DATA_PROVIDERS_TITLE', bodyKey: 'DISCLAIMER_SECTION_DATA_PROVIDERS_BODY' },
+  { titleKey: 'DISCLAIMER_SECTION_DATA_PROVIDERS_TITLE', bodyKey: 'DISCLAIMER_SECTION_DATA_PROVIDERS_BODY2' },
   { titleKey: 'DISCLAIMER_SECTION_BACKTESTS_TITLE', bodyKey: 'DISCLAIMER_SECTION_BACKTESTS_BODY' },
   { titleKey: 'DISCLAIMER_SECTION_NO_LIABILITY_TITLE', bodyKey: 'DISCLAIMER_SECTION_NO_LIABILITY_BODY' },
   { titleKey: 'DISCLAIMER_SECTION_PLATFORM_IDENTITY_TITLE', bodyKey: 'DISCLAIMER_SECTION_PLATFORM_IDENTITY_BODY' },
@@ -23,14 +23,8 @@ export default function Disclaimer() {
 
       {/* Header */}
       <div style={{ marginBottom: 48 }}>
-        <div style={{
-          fontSize: 'var(--fs-micro)', fontWeight: 700,
-          color: 'var(--txt3)', marginBottom: 14,
-        }}>
-          {t('DISCLAIMER_EYEBROW')}
-        </div>
         <h1 style={{ fontSize: '2rem', fontWeight: 800, color: 'var(--txt)', margin: 0, lineHeight: 1.1 }}>
-          {t('DISCLAIMER_PAGE_TITLE')}
+          {t('DISCLAIMER_PAGE_TITLE2')}
         </h1>
       </div>
 
