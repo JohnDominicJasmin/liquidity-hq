@@ -242,7 +242,6 @@ export const CHANGELOG: ChangelogEntry[] = [
       "An expired sign-in link says so and offers you a new one.",
       "Connecting Telegram keeps checking while your code is valid.",
       "The empty Briefing says what you will get.",
-      "The token unlock box suggests tickers as you type.",
       "Arena buttons you cannot use now look clearly unavailable.",
       "Journal notes and chat history stay with your own account.",
     ],
