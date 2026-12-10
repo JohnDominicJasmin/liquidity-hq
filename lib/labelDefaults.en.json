@@ -3441,7 +3441,7 @@
   "ARENA_ERROR_BINANCE_API": "Binance data unavailable",
   "LOGIN_ERROR_COMPLETE_VERIFICATION": "Please complete the verification check before continuing.",
   "UPGRADE_CHECKOUT_BUTTON_CTA": "Get Pro, $49/mo",
-  "UPGRADE_CHECKOUT_BUTTON_CTA": "Get Pro — $49/mo →",
+  "UPGRADE_CHECKOUT_BUTTON_CTA": "Get Pro, $49/mo",
   "UPGRADE_CHECKOUT_BUTTON_CTA2": "Get Pro — $49/mo",
   "UPGRADE_MONTHLY_CHECKOUT_BUTTON_CTA": "Pro monthly",
   "UPGRADE_ANNUAL_CHECKOUT_BUTTON_CTA": "Pro annual",
