@@ -674,8 +674,6 @@ export default function SettingsPage() {
             </div>
           )}
         </div>
-
-        <DeleteAccount paying={sub?.role === 'pro' && sub?.provider === 'whop'} />
       </Section>
 
       {/* ── Subscription (#1396). Shown only to users who have a plan to see; free/trial users get nothing here. A Whop subscriber
@@ -1066,6 +1064,11 @@ export default function SettingsPage() {
             {tgStatus === 'configured' || tgStatus === 'paused' ? t('SETTINGS_TG_MANAGE_LINK2') : t('SETTINGS_TG_SETUP_LINK2')}
           </Link>
         )}
+      </Section>
+
+      {/* Its own last section, apart from Sign out (page 1 review): a destructive control does not sit under a routine one. */}
+      <Section title={t('ACCOUNT_DELETE_SECTION')}>
+        <DeleteAccount paying={sub?.role === 'pro' && sub?.provider === 'whop'} />
       </Section>
 
     </div>
