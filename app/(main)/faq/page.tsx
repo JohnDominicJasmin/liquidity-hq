@@ -38,7 +38,7 @@ const CATEGORIES: FaqCategory[] = [
     titleKey: 'FAQ_CAT_GENERAL',
     items: [
       { id: 'what-is-lhq',   qKey: 'FAQ_Q_WHAT_IS_LHQ_Q',   aKey: 'FAQ_Q_WHAT_IS_LHQ_A' },
-      { id: 'data-sources',  qKey: 'FAQ_Q_DATA_SOURCES_Q',  aKey: 'FAQ_Q_DATA_SOURCES_A' },
+      { id: 'data-sources',  qKey: 'FAQ_Q_DATA_SOURCES_Q',  aKey: 'FAQ_Q_DATA_SOURCES_A2' },
       { id: 'custody',       qKey: 'FAQ_Q_CUSTODY_Q',       aKey: 'FAQ_Q_CUSTODY_A' },
       { id: 'who-for',       qKey: 'FAQ_Q_WHO_FOR_Q',       aKey: 'FAQ_Q_WHO_FOR_A' },
     ],
