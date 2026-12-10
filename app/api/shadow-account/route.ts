@@ -28,9 +28,10 @@ function buildShadowPrompt(trades: Record<string, unknown>[]): string {
   const winRate = closed.length ? ((wins / closed.length) * 100).toFixed(1) : '0';
   const totalPnL = closed.reduce((s, t) => s + ((t.pnl_usd as number) ?? 0), 0);
   const rTrades = closed.filter(t => t.pnl_r != null);
+  /* "-" when no closed trade has an R recorded: 0R would read as break-even. */
   const avgR = rTrades.length
-    ? (rTrades.reduce((s, t) => s + ((t.pnl_r as number) ?? 0), 0) / rTrades.length).toFixed(2)
-    : '0';
+    ? (rTrades.reduce((s, t) => s + ((t.pnl_r as number) ?? 0), 0) / rTrades.length).toFixed(2) + 'R'
+    : '-';
 
   const tradeLines = closed.map(t => [
     `Date: ${(t.created_at as string)?.slice(0, 10) ?? '-'}`,
@@ -51,7 +52,9 @@ function buildShadowPrompt(trades: Record<string, unknown>[]): string {
   return [
     'You are a trading coach and quantitative analyst specializing in crypto derivatives. Analyze this trader\'s most recent trades (your last 500 trades at most) and produce a Shadow Account report.',
     '',
-    `TRADES (your last 500 at most): ${trades.length} | CLOSED: ${closed.length} | WIN RATE: ${winRate}% | AVG R/TRADE: ${avgR}R | TOTAL P&L: $${totalPnL.toFixed(2)}`,
+    `TRADES (your last 500 at most): ${trades.length} | CLOSED: ${closed.length} | WIN RATE: ${winRate}% | AVG R/TRADE: ${avgR} | TOTAL P&L: $${totalPnL.toFixed(2)}`,
+    '',
+    `SAMPLE SIZE: ${closed.length} closed trades. ${closed.length < 20 ? 'This is a small sample: say when a pattern rests on few trades, call it an early signal, and do not present a rule as established.' : 'Say when a pattern rests on fewer than about 20 trades.'} A "-" means not available, not zero.`,
     '',
     '=== TRADE HISTORY (closed trades only) ===',
     tradeLines,

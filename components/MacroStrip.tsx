@@ -45,7 +45,7 @@ export default function MacroStrip() {
                               : { txt: t('MACRO_STRIP_NEUTRAL'), col: 'var(--txt3)' },
     },
     {
-      label: 'SPX',
+      label: t('MACRO_STRIP_SPX_LABEL'),
       asOf: store.macroAsOf.spx,
       price: store.spx,
       chg: store.spxChg,
@@ -101,13 +101,11 @@ export default function MacroStrip() {
 
         {/* JPY carry trade risk indicator (left out until it has a rate) */}
         {jpyUsd != null && <div className="macro-item">
-          <div className="macro-item-label">JPY</div>
+          <div className="macro-item-label">USD/JPY</div>
           <div className="macro-item-price" style={{ color: jpyCol }} title={jpyAsOf != null ? new Date(jpyAsOf).toLocaleString() : undefined}>
             {jpyUsd.toFixed(2)}
           </div>
-          <div className="macro-item-chg" style={{ color: jpyCol }}>
-            {jpyUsd >= 160 ? t('MACRO_STRIP_JPY_DANGER') : jpyUsd >= 158 ? t('MACRO_STRIP_JPY_WARNING') : t('MACRO_STRIP_JPY_SAFE')}
-          </div>
+          {/* ONE LINE, NOT TWO (PM-B61): the tile said 'USD/JPY at 160+' and, under it, 'USD/JPY at or above 160'. The signal line below says it; the first line is gone. */}
           {jpySig && (
             <div className="macro-item-signal" style={{ color: jpySig.col }}>{jpySig.txt}</div>
           )}
