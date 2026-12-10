@@ -555,7 +555,7 @@ export default function NewsPage() {
         <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginBottom: 12 }}>
           {t('NEWS_SOURCE_LIST')}
           <span style={{ marginLeft: 8, fontWeight: 700, color: alerts.length > 0 ? 'var(--green)' : 'var(--txt3)' }}>
-            · {t('NEWS_ALERT_COUNT', { count: alerts.length, s: alerts.length !== 1 ? 's' : '' })}
+            {t('NEWS_ALERT_COUNT2', { count: alerts.length })}
           </span>
         </div>
       </div>

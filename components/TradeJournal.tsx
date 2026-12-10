@@ -467,11 +467,20 @@ function Inner() {
      the loaded trades, see loadTrades). */
   /* A DIFFERENT ACCOUNT NEVER SEES THE PREVIOUS ONE'S TRADES (QA, #3121): when the account id changes the list is cleared first, so a failed first read for the new account shows the error state, not the old account's trades. */
   const tradesOwnerRef = useRef<string | undefined | null>(null);
+  const [accountReadTick, setAccountReadTick] = useState(0);
   useEffect(() => {
-    if (tradesOwnerRef.current !== null && tradesOwnerRef.current !== user?.id) setTrades([]);
+    if (tradesOwnerRef.current !== null && tradesOwnerRef.current !== user?.id) {
+      /* CLEAR FIRST, READ IN THE NEXT RENDER (QA, #3121): loadTrades decides from `trades` whether anything is on screen to keep. Called here, in the same tick as the clear, it would still see the OLD account's
+         list, and a failed first read for the new account would show "no trades yet" instead of the error. The tick makes the read start after the cleared list has rendered. */
+      tradesOwnerRef.current = user?.id;
+      setTrades([]);
+      setAccountReadTick(n => n + 1);
+      return;
+    }
     tradesOwnerRef.current = user?.id;
     loadTrades();
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (accountReadTick > 0) loadTrades(); }, [accountReadTick]); // eslint-disable-line react-hooks/exhaustive-deps
   useRefetchOnResume(() => { void loadTrades(true); }, 60_000);
 
   /* Theses and rules are this account's own (lib/accountStorage.ts): read again whenever the account changes, and empty when signed out. */
@@ -2153,7 +2162,7 @@ function Inner() {
                       <span className="tj-breakdown-name">{s}</span>
                       <span className="tj-breakdown-sub">{t('TRADE_JOURNAL_STATS_TRADES_COUNT', { wins: d.wins, total: d.wins + d.losses })}</span>
                       <span className="tj-breakdown-pnl" style={{ color: (decidedWinRate(d.wins, d.losses) ?? 0) >= 50 ? 'var(--green-2)' : 'var(--red)' }}>
-                        {decidedWinRate(d.wins, d.losses) == null ? '-' : decidedWinRate(d.wins, d.losses)!.toFixed(0) + '% WR'}
+                        {decidedWinRate(d.wins, d.losses) == null ? '-' : t('TRADE_JOURNAL_STATS_WIN_RATE', { pct: decidedWinRate(d.wins, d.losses)!.toFixed(0) })}
                       </span>
                     </div>
                   ))}
