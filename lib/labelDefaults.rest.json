@@ -3366,7 +3366,6 @@
   "TG_WH_FINISH_FAILED": "Could not finish connecting. Try again.",
   "TG_WH_FINISH_FAILED_LONG": "Could not finish connecting. Press Confirm again, or start again from the app.",
   "TG_WH_MOVED": "This chat was disconnected: your LiquidityHQ account is now linked to a different chat, so alerts will no longer arrive here.",
-  "STRAT_OV_SR_LEVEL": "S/R level",
   "STRAT_OV_BAND_TOP": "Band top",
   "STRAT_OV_BAND_BOTTOM": "Band bottom",
   "STRAT_MKT_CLOSED_NOTE": "US market closed; last close {price}.",
