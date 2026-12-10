@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { checkCronAuth } from '@/lib/cronAuth';
 import { recordApiHealth } from '@/lib/apiHealth';
 import { MARKET_FEEDS, checkSampling } from '@/lib/marketFeeds';
-import { writeSnapshot, readSnapshot, mergeCoverage } from '@/lib/marketSnapshot';
+import { writeSnapshot, readSnapshotChecked, mergeCoverage } from '@/lib/marketSnapshot';
 import { ensureDryPowderAnalysis } from '@/lib/dryPowderAnalysis';
 import { ensureDryPowderNumbers } from '@/lib/dryPowderSeries';
 
@@ -90,7 +90,14 @@ export async function POST(req: Request) {
          symbols this run returned over the ones it did not, so coverage only
          grows - and a symbol that has stopped updating ages visibly in
          `dataAges` rather than disappearing. */
-      const previous = ok < total ? await readSnapshot(feed.key) : null;
+      const previousRead = ok < total ? await readSnapshotChecked(feed.key) : null;
+      /* A FAILED READ OF THE PREVIOUS ROW IS UNKNOWN, NEVER 'NO ROW' (hunt M1): merging a partial run over an unreadable row would replace a full one with a partial one. The previous row stands. */
+      if (previousRead === 'error') {
+        outcomes.push({ key: feed.key, written: false, ok, total, error: 'previous snapshot unreadable - kept previous' });
+        health.push({ source: feed.health, category: 'market', ok: false, detail: `${ok}/${total} - previous snapshot unreadable, kept previous`, items: ok });
+        continue;
+      }
+      const previous = previousRead;
       const { payload: toWrite, kept } = previous
         ? mergeCoverage(previous.payload, payload)
         : { payload, kept: [] as string[] };
@@ -139,7 +146,10 @@ export async function POST(req: Request) {
      exchange feeds and never changes this job's answer: it reports its own outcome to api_health. */
   /* THE STABLECOIN NUMBERS (lib/dryPowderSeries.ts): refreshed here hourly so /research reads them from the store instead of fetching them live (#1651 L103). */
   void ensureDryPowderNumbers();   // not awaited: a read of the source takes 5-10 s once an hour and must not lengthen this job's answer (it never throws)
-  const dryPowder = await ensureDryPowderAnalysis();
+  /* OFF THE CRITICAL PATH (hunt M2): the once-a-day AI call can take up to 25 s plus the numbers read, which on that one run a day could pass the scheduler's time limit and mark this job failed. It starts here and
+     reports its own outcome to api_health, like the numbers above; it never throws and is guarded against overlap. */
+  void ensureDryPowderAnalysis();
+  const dryPowder = 'background';
 
   const written = outcomes.filter(o => o.written).length;
   /* 200 even when nothing was written: the job ran, and the scheduler's own

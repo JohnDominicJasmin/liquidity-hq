@@ -1,4 +1,5 @@
 import type { OHLCV } from '../strategyCore.ts';
+import { nyOpenUtcMs } from '../sessionClock.ts';
 import { WAIT, type StrategyContext, type StrategyDef, type StrategyOverlay, type StrategyResult } from './types.ts';
 
 /* NEW YORK OPEN BREAKOUT (owner-requested, 2026-11-14). Deterministic rules, closed candles only.
@@ -17,22 +18,9 @@ export const RANGE_MIN = 30;
 export const FRESH_BARS = 2;
 const SESSION_MS = 6 * 3_600_000; // look for the break within 6 h of the open
 
-const NY_HOUR = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23', weekday: 'short' });
-
-/** UTC ms of 09:30 New York on the UTC calendar day that contains `ms`, or null when that is not a weekday there. */
+/** UTC ms of 09:30 New York on the UTC calendar day that contains `ms`, or null when that is not a weekday there. The daylight-saving rule lives in lib/sessionClock.ts. */
 export function nyOpenUtc(ms: number): number | null {
-  const d = new Date(ms);
-  const dayStart = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
-  for (const hh of [13, 14]) {
-    const t = dayStart + (hh * 60 + 30) * 60_000;
-    const parts = NY_HOUR.formatToParts(new Date(t));
-    const hour = Number(parts.find(p => p.type === 'hour')?.value);
-    if (hour === 9) {
-      const wd = parts.find(p => p.type === 'weekday')?.value;
-      return wd === 'Sat' || wd === 'Sun' ? null : t;
-    }
-  }
-  return null;
+  return nyOpenUtcMs(ms);
 }
 
 export function detectNyOpenBreakout(candles: readonly OHLCV[], ctx: StrategyContext): StrategyResult {
