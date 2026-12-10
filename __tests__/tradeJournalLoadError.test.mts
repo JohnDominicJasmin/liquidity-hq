@@ -100,7 +100,8 @@ test('S4. History tab: the retry button in the error block calls loadTrades, and
   const at = anchorOnce(source, '{!loading && tradesError && (', 'History error block');
   const block = source.slice(at, at + 900);
   assert.match(block, /t\('TRADE_JOURNAL_HISTORY_LOAD_FAILED'\)/, 'the failure message label is missing');
-  assert.match(block, /onClick=\{loadTrades\}/, 'the retry button does not call loadTrades');
+  /* RE-PINNED for #3121: loadTrades takes a `quiet` flag now, so the button wraps the call (a bare onClick={loadTrades} would pass the click event as `quiet`). */
+  assert.match(block, /onClick=\{\(\) => \{ void loadTrades\(\); \}\}/, 'the retry button does not call loadTrades with no argument');
   assert.match(block, /t\('TRADE_JOURNAL_HISTORY_LOAD_RETRY'\)/, 'the retry label is missing');
   assert.match(block, /<\/button>/, 'window did not reach the closing button tag - widen it');
 });
@@ -117,7 +118,7 @@ test('S6. Stats tab: its retry button also calls loadTrades and shows the failur
   const at = anchorOnce(source, 'tradesError ? (', 'Stats ternary');
   const block = source.slice(at, source.indexOf(') : stats.closed === 0', at));
   assert.match(block, /t\('TRADE_JOURNAL_HISTORY_LOAD_FAILED'\)/);
-  assert.match(block, /onClick=\{loadTrades\}/);
+  assert.match(block, /onClick=\{\(\) => \{ void loadTrades\(\); \}\}/);
   assert.match(block, /t\('TRADE_JOURNAL_HISTORY_LOAD_RETRY'\)/);
 });
 
@@ -153,4 +154,31 @@ test('L2. the migration\'s live and commented-dev rows both equal the shipped de
   assert.deepEqual(Object.keys(live).sort(), KEYS.slice().sort(), 'the live block seeds a different key set than expected');
   assert.deepEqual(live, dev, 'the commented dev block has drifted from the live block');
   for (const k of KEYS) assert.equal(live[k], defaults[k], `${k}: migration and shipped default differ`);
+});
+
+/* #3168 (QA's own #3121 follow-up): after an account switch the list is cleared in one render and the read for the NEW account starts in the NEXT one, so loadTrades does not see the old account's list and a failed first
+ * read shows the error state instead of "no trades yet". A STRUCTURE pin (no DOM renderer here): the switch branch sets the owner, clears the list, bumps a tick and RETURNS before loadTrades; a separate effect starts the
+ * read when the tick moves; a first mount (no previous owner) still loads straight away. Controls feed the old shape. */
+function accountSwitchShape(src: string): string[] {
+  const out: string[] = [];
+  const code = src.replace(/\/\*[\s\S]*?\*\//g, '');
+  const a = code.indexOf('if (tradesOwnerRef.current !== null && tradesOwnerRef.current !== user?.id) {');
+  if (a < 0) return ['the account-switch branch was not found'];
+  const end = code.indexOf('}, [user?.id]);', a);
+  const eff = code.slice(a, end);
+  const branch = eff.slice(0, eff.indexOf('\n    }\n') + 7);
+  if (!/tradesOwnerRef\.current = user\?\.id;\s*setTrades\(\[\]\);\s*setAccountReadTick\(n => n \+ 1\);\s*return;/.test(branch)) out.push('the switch branch must set the owner, clear the list, bump the tick and return (in that order)');
+  if (/loadTrades\(\)/.test(branch)) out.push('the switch branch reads in the same tick as the clear');
+  if (!/\n    tradesOwnerRef\.current = user\?\.id;\n    loadTrades\(\);\n/.test(eff)) out.push('a first mount no longer loads straight away');
+  if (!/useEffect\(\(\) => \{ if \(accountReadTick > 0\) loadTrades\(\); \}, \[accountReadTick\]\);/.test(code)) out.push('nothing starts the read when the tick moves');
+  return out;
+}
+test('A1. #3168 the account-switch effect clears first and reads in the next render', () => {
+  const src = read('components/TradeJournal.tsx');
+  assert.deepEqual(accountSwitchShape(src), []);
+  const swap = (a: string, b: string) => { const s = src.replace(a, () => b); assert.notEqual(s, src, `CONTROL: ${a.slice(0, 40)} matched nothing`); return s; };
+  assert.ok(accountSwitchShape(swap('      setAccountReadTick(n => n + 1);\n      return;\n', '      loadTrades();\n      return;\n')).length > 0, 'the old same-tick read was not flagged');
+  assert.ok(accountSwitchShape(swap('useEffect(() => { if (accountReadTick > 0) loadTrades(); }, [accountReadTick]);', '')).length > 0, 'a missing second effect was not flagged');
+  assert.ok(accountSwitchShape(swap('      tradesOwnerRef.current = user?.id;\n      setTrades([]);', '      setTrades([]);')).length > 0, 'an owner that is not set before the clear was not flagged');
+  assert.ok(accountSwitchShape(swap('    tradesOwnerRef.current = user?.id;\n    loadTrades();\n', '    tradesOwnerRef.current = user?.id;\n')).length > 0, 'a first mount that no longer loads was not flagged');
 });

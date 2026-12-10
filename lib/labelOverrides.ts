@@ -14,7 +14,7 @@
  *
  * Nothing here writes. It is a read and a comparison, and it is deliberately
  * pure so it can be tested without a database — the same split as
- * lib/lemonsqueezy.ts, and for the same reason: the interesting decision should
+ * lib/payerOwnsAccount.ts, and for the same reason: the interesting decision should
  * not need credentials to exercise.
  */
 
