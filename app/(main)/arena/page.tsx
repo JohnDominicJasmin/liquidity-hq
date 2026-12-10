@@ -266,6 +266,16 @@ interface HistItem {
 }
 
 const ARENA_HIST_KEY = ARENA_HISTORY_NAME;
+/* 142m: a tab running old code is refused before the read costs anything. The app reloads itself once to the new version and runs the read again.
+   STALE_RERUN_KEY holds what to run; STALE_RELOADED_KEY says a reload just happened, so a second refusal inside two minutes shows the line instead of reloading in a loop. */
+const STALE_RERUN_KEY = 'lhq_arena_stale_rerun_v1';
+const STALE_RELOADED_KEY = 'lhq_arena_stale_reloaded_v1';
+const STALE_RELOAD_WINDOW_MS = 120_000;
+/** How long after the page loads a coin or timeframe that differs from the refused one may still be the page arriving (settings seeding), not a change. */
+const STALE_SETTLE_MS = 8000;
+/* THE RE-RUN WAITS FOR THE PAGE'S OWN FIRST READS (QA's console on #2978, run 48447584211): a read started the instant the page mounts competes with the chart's eight or more candle requests, and in that
+   window the read's own candle answer came back with its headers and its body never finished (30 s, no error). Started a moment later, the same read finishes in milliseconds (QA's control run). */
+const STALE_RERUN_MIN_AGE_MS = 3000;
 
 // Fast timeframes are Pro-only (rule lives in lib/limits.ts so Settings and
 // onboarding enforce the same list). Free users are clamped to 30m and up;
@@ -1883,7 +1893,10 @@ function ArenaContent() {
         try {
           const r = await fetch(`/api/market/klines?source=${binanceKlineSource(selectedCoin)}&symbol=${binanceSym}&interval=${readTf}&limit=300`, { signal: deadlineSignal(20_000) });
           if (!r.ok) throw new Error(t('ARENA_ERROR_BINANCE_API'));
-          raw = await r.json();
+          let bodyTimer; // plain JavaScript on purpose: readBybitFallback2679 runs this block as it is written
+          try {
+            raw = await Promise.race([r.json(), new Promise((_, reject) => { bodyTimer = setTimeout(() => reject(new Error(t('ARENA_ERROR_BINANCE_API'))), 12_000); })]);
+          } finally { clearTimeout(bodyTimer); }
         } catch (e) {
           if (!bybitSym) throw e;
           raw = await fromBybit();
@@ -2007,6 +2020,16 @@ function ArenaContent() {
          line because the alternative is a paying user pressing Deep research and being shown an unexplained error. No Upgrade link:
          nothing here is about the plan. */
       if ((e as { code?: string }).code === 'STALE_CLIENT') {
+        // 142m: reload to the new version ourselves, once, and run this read again after it. A second refusal soon after falls back to the line.
+        try {
+          const last = Number(sessionStorage.getItem(STALE_RELOADED_KEY) ?? 0);
+          if (!(Date.now() - last < STALE_RELOAD_WINDOW_MS)) {
+            sessionStorage.setItem(STALE_RERUN_KEY, JSON.stringify({ kind: mode, coin: selectedCoin, tf: readTf, at: Date.now() }));
+            sessionStorage.setItem(STALE_RELOADED_KEY, String(Date.now()));
+            window.location.reload();
+            return;
+          }
+        } catch { /* storage blocked: fall through to the line */ }
         setReadError(t('ARENA_READ_STALE_CLIENT'));
         return;
       }
@@ -2223,6 +2246,47 @@ function ArenaContent() {
       title: aboveAnalysisCeiling ? t('ARENA_ANALYSIS_CEILING_TITLE') : undefined,
     },
   };
+
+  /* 142m, the second half: after the reload above, run the read that was refused, once, as soon as the page can (signed in, plan known, not busy). Skipped
+     when the coin or timeframe is no longer the one that was asked, or the note is older than two minutes. */
+  const staleRerunDone = useRef(false);
+  const staleMountedAt = useRef(Date.now());
+  const [, setStaleKick] = useState(0); // a re-render trigger for the effect below, nothing reads it
+  useEffect(() => {
+    if (staleRerunDone.current || !user || planUnsettled) return;
+    let pending: { kind?: string; coin?: string; tf?: string; at?: number } | null = null;
+    try { pending = JSON.parse(sessionStorage.getItem(STALE_RERUN_KEY) ?? 'null'); } catch { pending = null; }
+    if (!pending) return;
+    /* ONLY A PAGE LOADED AFTER THE NOTE WAS WRITTEN RUNS IT (QA's console on #2978, run 48453221975: the re-run started on the OLD page 40 ms after the refusal, the reload then tore it down, and the reloaded page found the
+       note already used). A note written after this page mounted was written by THIS page, which is about to reload itself: it leaves the note for the page that comes next. */
+    if (typeof pending.at === 'number' && pending.at >= staleMountedAt.current) return;
+    const kind = pending.kind === 'quick' || pending.kind === 'deep' ? pending.kind : null;
+    if (!kind || Date.now() - (pending.at ?? 0) > STALE_RELOAD_WINDOW_MS) {
+      try { sessionStorage.removeItem(STALE_RERUN_KEY); } catch { /* nothing kept */ }
+      staleRerunDone.current = true;
+      return;
+    }
+    /* THE NOTE WAITS FOR THE PAGE TO SETTLE (QA diagnostic on #2978: the note was gone half a second after the reload and no second request was sent). On a fresh load the coin and timeframe start as the page's defaults
+       and are set from the saved settings a moment later, so a mismatch in the first seconds is the page still arriving, not the trader changing something: the note is kept and checked again on every render. Only a
+       mismatch that is still there after the page has settled (a different coin or timeframe chosen) drops it. */
+    if (pending.coin !== selectedCoin || pending.tf !== readTf) {
+      if (Date.now() - staleMountedAt.current > STALE_SETTLE_MS) {
+        try { sessionStorage.removeItem(STALE_RERUN_KEY); } catch { /* nothing kept */ }
+        staleRerunDone.current = true;
+      }
+      return;
+    }
+    if (runGate[kind].locked || runGate[kind].disabled) return; // try again on the next render
+    const age = Date.now() - staleMountedAt.current;
+    if (age < STALE_RERUN_MIN_AGE_MS) {
+      const kick = setTimeout(() => setStaleKick(n => n + 1), STALE_RERUN_MIN_AGE_MS - age + 50);
+      return () => clearTimeout(kick);
+    }
+    staleRerunDone.current = true;
+    try { sessionStorage.removeItem(STALE_RERUN_KEY); } catch { /* nothing kept */ }
+    runStrategy(kind, strategySelection);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  });
 
   /* ── Squeeze scanner data - sorted by 24h volume descending (BTC → ETH → ...) ── */
   const btcChange = store.coins['btc']?.change ?? null;
