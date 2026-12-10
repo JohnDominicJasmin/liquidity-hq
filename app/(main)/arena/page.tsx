@@ -16,8 +16,10 @@ import { GrokContext, CombinedResult, ChartData, calcEMA, calcSMA, calcRSI, call
 import { useGrokUsage } from '@/components/GrokUsageProvider';
 import { detectPatternsStr, Candle } from '@/lib/patterns';
 import { getSessionName, plainSessionName } from '@/lib/session';
+import { aiErrorText } from '@/lib/aiErrorText';
 import { useNews } from '@/components/NewsProvider';
 import { getAuthToken } from '@/lib/supabase';
+import { ARENA_HISTORY_NAME, ARENA_RESULTS_NAME, readAccountItem, readTabItem, writeAccountItem, writeTabItem } from '@/lib/accountStorage';
 import { useAuth } from '@/components/AuthProvider';
 import { useSettings } from '@/lib/settings';
 import { track } from '@/lib/analytics';
@@ -50,6 +52,8 @@ import { PageHintBox, PageHintLink } from '@/components/PageHint';
 import StrategyPanel, { type RunKind } from '@/components/StrategyPanel';
 import { useStrategySignal } from '@/lib/useStrategySignal';
 import { findStrategy } from '@/lib/strategies';
+import { strategyReasonText } from '@/lib/strategies/reason';
+import { publishArenaChatState } from '@/lib/arenaChatState';
 import { AUTO_SET_ID, CUSTOM_SET_ID } from '@/lib/strategyRegistry';
 import { describeSelection, overlayStates, selectableIds, selectionForPlan } from '@/lib/strategyRegistry';
 import { coinLockedForUnpaid, gateSignal, signalPlanFor } from '@/lib/signalCoinGate';
@@ -216,7 +220,9 @@ const SCANNER_CAT_KEY = 'lhq_arena_scanner_cat';
 interface CacheEntry { result: CombinedResult; priceAtAnalysis: number; mode: 'quick' | 'deep'; selectionAtAnalysis?: readonly string[]; paramsAtAnalysis?: string; locale?: string; strategyAtAnalysis?: string | null }
 const entryLocale = (e: CacheEntry | undefined | null): string => e?.locale ?? 'en';
 const PRICE_MOVE_PCT    = 0.5;             // re-analyze when price moves >0.5%
-const ARENA_RESULTS_KEY = 'arena-results-v2';
+/** An old read says so on its card once the price has moved this far from where it was when the read was asked for (#1651 AI read hunt, PM 2026-12-10). */
+const PRICE_MOVED_NOTICE_PCT = 1;
+const ARENA_RESULTS_KEY = ARENA_RESULTS_NAME;
 const CACHE_MAX_AGE_MS  = 4 * 60 * 60 * 1000; // 4 hours - older results are discarded
 
 /* LEGACY SIGNAL VOCABULARY (#260).
@@ -257,7 +263,7 @@ interface HistItem {
   session?: string;
 }
 
-const ARENA_HIST_KEY = 'arena-session-history-v1';
+const ARENA_HIST_KEY = ARENA_HISTORY_NAME;
 
 // Fast timeframes are Pro-only (rule lives in lib/limits.ts so Settings and
 // onboarding enforce the same list). Free users are clamped to 30m and up;
@@ -604,9 +610,15 @@ function ArenaContent() {
       : gatedEmaSignal),
     [gatedEmaSignal, aboveAnalysisCeiling],
   );
+  /* THE SIGNAL THE ARENA ANSWERS TO (owner sweep, 2026-12-10): when a strategy is picked its verdict is the call on screen, so the sound ping and the higher-timeframe badge follow IT; with none picked they follow the EMA
+     ribbon signal as before. Before this the ping ignored the picked strategy. */
+  const signalStrategyId = findStrategy(arenaStrategy)?.id ?? null;
+  const activeSignal = useMemo(() => (signalStrategyId
+    ? { loading: strategyState.loading, error: strategyState.error, signalTimestamp: strategyState.result?.signalTimestamp ?? null, signalDir: strategyState.result?.signalDir ?? null }
+    : emaSignal), [signalStrategyId, strategyState, emaSignal]);
   /* ARENA SOUND ALERTS (owner, 2026-11-14): on only after the visitor said yes (settings.arena_sound === true, saved with the account). The hook pings a NEW buy or sell from the strategy panel's own signal (`emaSignal`) and, once per candle, a big move with big volume from the chart's live bars. */
   const soundPrefs = useMemo(() => normaliseSoundPrefs(settings.arena_sound_prefs), [settings.arena_sound_prefs]);
-  const { onLiveBars } = useArenaSounds({ enabled: settingsLoadStatus === 'ready' && settings.arena_sound === true, coin: selectedCoin, tf: readTf, signal: emaSignal, prefs: soundPrefs });
+  const { onLiveBars } = useArenaSounds({ enabled: settingsLoadStatus === 'ready' && settings.arena_sound === true, coin: selectedCoin, tf: readTf, signal: activeSignal, strategyId: signalStrategyId, prefs: soundPrefs });
   /* #1613's feedGraceOver moved above the useEMAStrategy call (#1651) - a hook call reading it has to come after its declaration. */
   const [readLoading, setReadLoading] = useState(false);
   // #1309 item 24: state, not a ref, updates asynchronously - two clicks
@@ -618,7 +630,11 @@ function ArenaContent() {
   // the second call always sees the first one's write.
   const readInFlightRef = useRef(false);
   const [readStep, setReadStep]       = useState('');
-  const [readError, setReadError]     = useState('');
+  const [readErrorRaw, setReadError] = useState('');
+  /** The coin the read error (and its Upgrade link and Try again) belongs to: a read started on one coin can fail after the trader has moved to another (race hunt #1263 D). */
+  const [readErrorCoin, setReadErrorCoin] = useState<CoinId | null>(null);
+  /** The error as THIS coin sees it: empty when the stored one is another coin's, so its line, Upgrade link and Try again show only where they apply. */
+  const readError = readErrorCoin === selectedCoin ? readErrorRaw : '';
   /* Only a failure that running again could fix gets a retry: a lock or an untracked coin would just fail the same way (#2875 item 11). */
   const [readCanRetry, setReadCanRetry] = useState(false);
   // The read was refused as Pro-only (#1263): the error banner adds an Upgrade link.
@@ -978,6 +994,23 @@ function ArenaContent() {
     if (cacheEntry.strategyAtAnalysis !== undefined && cacheEntry.strategyAtAnalysis !== pickedStrategyId) return true;
     return cacheEntry.paramsAtAnalysis !== undefined && cacheEntry.paramsAtAnalysis !== settingsSig;
   })();
+  /* THE CHAT KNOWS WHAT THIS PAGE SHOWS (owner chart <-> chat sweep, 2026-12-10): the timeframe, the latest AI read for THIS coin and timeframe (dropped when the strategy, indicators or settings changed since), the picked strategy's own
+     call as the panel words it, and the latest Buy/Sell marker. Republished on every change; the chat reads it when a message is sent (lib/arenaChatState.ts). */
+  useEffect(() => {
+    const def = findStrategy(pickedStrategyId);
+    const sr = pickedStrategyId ? strategyState.result : null;
+    const marker = pickedStrategyId
+      ? (sr && sr.signalTimestamp != null && sr.signalDir ? { dir: sr.signalDir, ts: sr.signalTimestamp, source: 'strategy' as const } : null)
+      : (!emaSignal.loading && emaSignal.signalTimestamp != null && emaSignal.signalDir ? { dir: emaSignal.signalDir, ts: emaSignal.signalTimestamp, source: 'ema' as const } : null);
+    publishArenaChatState({
+      coin: selectedCoin, tf: readTf, strategyId: pickedStrategyId,
+      read: result && !selectionChanged && result.tf === readTf
+        ? { signal: result.signal, confidence: result.confidence, reasoning: result.reasoning, analyzedAt: result.analyzedAt, tf: result.tf } : null,
+      strategyCall: def && sr && !strategyState.loading && !strategyState.error ? { verdict: sr.verdict, reason: strategyReasonText(def, sr, t) } : null,
+      marker,
+    });
+  }, [selectedCoin, readTf, pickedStrategyId, result, selectionChanged, strategyState, emaSignal, t]);
+  useEffect(() => () => publishArenaChatState(null), []);
   const notifCooldown = useRef<Set<string>>(new Set());
 
   /* ── Seed coin + TF from settings once settings are loaded ── */
@@ -1131,23 +1164,35 @@ function ArenaContent() {
   }, []);
 
 
-  /* ── Persist history in sessionStorage (survives nav away + back) ── */
+  /* ── Persist history in sessionStorage (survives nav away + back), under the account that made the reads ── */
+  const historyOwner = useRef<string | null>(null);
   useEffect(() => {
+    if (authLoading) return;
+    historyOwner.current = user?.id ?? null;
     try {
-      const saved = sessionStorage.getItem(ARENA_HIST_KEY);
+      const saved = readTabItem(ARENA_HIST_KEY, user?.id);
       // Rows stored before the #260 rename carry LONG/SHORT and would render as
       // FLAT-and-grey, turning a directional call the user made into "no view".
-      if (saved) setHistory((JSON.parse(saved) as HistItem[]).map(h => ({ ...h, signal: normalizeSignal(h.signal) })));
+      // Kept as { at, rows } so a day-old history is not brought back; a copy saved as a bare list (the tab-only version) is taken as it is.
+      const kept = saved ? JSON.parse(saved) as HistItem[] | { at: number; rows: HistItem[] } : null;
+      const rows = Array.isArray(kept) ? kept : kept && Date.now() - kept.at < 24 * 3_600_000 ? kept.rows : [];
+      setHistory(rows.map(h => ({ ...h, signal: normalizeSignal(h.signal) })));
     } catch { /* ignore */ }
-  }, []);
+  }, [user?.id, authLoading]);
   useEffect(() => {
-    try { sessionStorage.setItem(ARENA_HIST_KEY, JSON.stringify(history)); } catch { /* ignore */ }
-  }, [history]);
+    // An empty list is never written here: it is also what the page holds before the saved one is read. Clearing removes the copy itself.
+    if (!user?.id || historyOwner.current !== user.id || history.length === 0) return;
+    writeTabItem(ARENA_HIST_KEY, user.id, JSON.stringify({ at: Date.now(), rows: history }));
+  }, [history]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ── Persist results cache in localStorage - purge entries older than 4h on load ── */
+  const resultsOwner = useRef<string | null>(null);
   useEffect(() => {
+    if (authLoading) return;
+    resultsOwner.current = user?.id ?? null;
     try {
-      const saved = localStorage.getItem(ARENA_RESULTS_KEY);
+      const saved = user?.id ? readAccountItem(ARENA_RESULTS_KEY, user.id) : localStorage.getItem(ARENA_RESULTS_KEY);
+      if (!saved) setResultsCache({});
       if (saved) {
         const parsed = JSON.parse(saved) as Partial<Record<CoinId, CacheEntry>>;
         const now = Date.now();
@@ -1164,10 +1209,11 @@ function ArenaContent() {
         setResultsCache(fresh);
       }
     } catch { /* ignore */ }
-  }, []);
+  }, [user?.id, authLoading]);
   useEffect(() => {
-    try { localStorage.setItem(ARENA_RESULTS_KEY, JSON.stringify(resultsCache)); } catch { /* ignore */ }
-  }, [resultsCache]);
+    if (!user?.id || resultsOwner.current !== user.id) return;
+    writeAccountItem(ARENA_RESULTS_KEY, user.id, JSON.stringify(resultsCache));
+  }, [resultsCache]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ── Cross-exchange funding data ── */
   type FundingRow = { coin: string; binance: number|null; bybit: number|null };
@@ -1750,7 +1796,7 @@ function ArenaContent() {
          coin is served by Bybit and simply has no spot fallback, exactly as `fet` has none today. */
     const bybitSym   = venueSymbols(selectedCoin).bybit as string | undefined;
     if (!binanceSym && !bybitSym) {
-      setReadError(t('ARENA_ERROR_NO_DATA_SOURCE', { coin: selectedCoin.toUpperCase() })); setReadProLocked(false); setReadCanRetry(false);
+      setReadError(t('ARENA_ERROR_NO_DATA_SOURCE', { coin: selectedCoin.toUpperCase() })); setReadErrorCoin(selectedCoin); setReadProLocked(false); setReadCanRetry(false);
       readInFlightRef.current = false;
       return;
     }
@@ -1799,7 +1845,9 @@ function ArenaContent() {
       }
     }
 
-    setReadMode(mode);
+    /* THE PRICE THE READ WAS ASKED AT, not where it ended: a Deep read takes up to 200 s, and counting its own move as zero hid exactly the move the card should report (#1651 AI read hunt). */
+    const priceAtStart = store.coins[selectedCoin]?.price ?? 0;
+    setReadMode(mode); setReadErrorCoin(selectedCoin);
     setReadLoading(true); setReadError(''); setReadProLocked(false); setReadCanRetry(false);
 
     try {
@@ -1918,7 +1966,7 @@ function ArenaContent() {
 
       // Cache result per coin (with price snapshot for stale-check)
       const priceNow = store.coins[selectedCoin]?.price ?? 0;
-      setResultsCache(prev => ({ ...prev, [selectedCoin]: { result: res, priceAtAnalysis: priceNow, mode, selectionAtAnalysis: selection, paramsAtAnalysis: settingsSig, locale, strategyAtAnalysis: strategy } }));
+      setResultsCache(prev => ({ ...prev, [selectedCoin]: { result: res, priceAtAnalysis: priceAtStart > 0 ? priceAtStart : priceNow, mode, selectionAtAnalysis: selection, paramsAtAnalysis: settingsSig, locale, strategyAtAnalysis: strategy } }));
       // Track Quick signals separately so Deep can show an override notice when they disagree
       if (mode === 'quick') setQuickSignals(prev => ({ ...prev, [selectedCoin]: res.signal }));
       setDetailIdx(null);
@@ -1991,6 +2039,17 @@ function ArenaContent() {
          deliberately: the only other BAD_ANSWER thrower is lib/grok.ts's own malformed-200 guard,
          where no refund was ever attempted, and a dropped field should understate what we gave back
          rather than promise a refund that did not happen. */
+      /* A READ THAT WAS CUT OFF, OR WHOSE EVERY SENTENCE CONTRADICTED THE MARKET DATA, IS NOT SHOWN (#1651 AI read hunt): a labelled line, the use handed back (the sentence follows what the server says it did), and Try again. */
+      if ((e as { code?: string }).code === 'CUT_SHORT' || (e as { code?: string }).code === 'READ_MISMATCH') {
+        const cut = (e as { code?: string }).code === 'CUT_SHORT';
+        const back = (e as { refunded?: boolean }).refunded === true;
+        setReadCanRetry(true);
+        setReadError(t(cut ? (back ? 'ARENA_READ_CUT_SHORT' : 'ARENA_READ_CUT_SHORT_COUNTED') : (back ? 'ARENA_READ_MISMATCH' : 'ARENA_READ_MISMATCH_COUNTED')));
+        setReadProLocked(false);
+        const corrected = (e as { usage?: GrokUsageInfo }).usage;
+        if (corrected) setGrokUsage(corrected);
+        return;
+      }
       if ((e as { code?: string }).code === 'READ_TIMEOUT') {
         setReadCanRetry(true);
         setReadError(t('ARENA_READ_TIMEOUT'));
@@ -2005,6 +2064,16 @@ function ArenaContent() {
         setReadProLocked(false);
         const corrected = (e as { usage?: GrokUsageInfo }).usage;
         if (corrected) setGrokUsage(corrected);
+        return;
+      }
+      /* THE DAILY LIMIT IS A LIMIT, NOT A FAILURE (PM-B65): a plain sentence in the customer's language and clock (the same one every other AI surface shows), no Try again (trying again cannot help), and an Upgrade link when the account is not Pro. */
+      if ((e as { code?: string }).code === 'RATE_LIMIT') {
+        const reason = (e as { reason?: string }).reason ?? '';
+        setReadError(aiErrorText(t, { status: 429, headers: { get: () => reason } }, {}, 'ARENA_ERROR_UNKNOWN'));
+        setReadCanRetry(false);
+        setReadProLocked(!isPro);
+        const limitUsage = (e as { usage?: GrokUsageInfo }).usage;
+        if (limitUsage) setGrokUsage(limitUsage);
         return;
       }
       const msg = e instanceof Error ? e.message : t('ARENA_ERROR_UNKNOWN');
@@ -2042,7 +2111,7 @@ function ArenaContent() {
        #814 exists to fix, reproduced silently and indistinguishable from a
        browser that has genuinely watched no liquidations. It changes at most
        once per LIQ_CLUSTER_REFRESH_MS, so the identity churn is bounded. */
-  }, [selectedCoin, readTf, store, latestNews, econEvents, eventsLoaded, alertsLoaded, econStale, fundingData, fundingStaleAt, resultsCache, arenaLiqClusters, liqHistPartial, locale]);
+  }, [selectedCoin, readTf, store, latestNews, econEvents, eventsLoaded, alertsLoaded, econStale, fundingData, fundingStaleAt, resultsCache, arenaLiqClusters, liqHistPartial, locale, emaSignal, settingsSig]);
 
   /* #996: the one place QUICK/DEEP/ASK AI run from, so the toolbar buttons
      below and StrategyPanel's own copies of the same three buttons cannot
@@ -2331,12 +2400,12 @@ function ArenaContent() {
           <span style={{ flex: 1 }} />
           {/* Active signal chips */}
           {sqzCount > 0 && (
-            <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--green-2)', background: 'color-mix(in srgb, var(--green-2) 10%, transparent)', padding: '1px 7px', borderRadius: 20, border: '0.5px solid color-mix(in srgb, var(--green-2) 20%, transparent)' }}>
+            <span title={t('ARENA_COUNT_SHORT_HEAVY_TIP', { n: sqzCount })} role="img" aria-label={t('ARENA_COUNT_SHORT_HEAVY_TIP', { n: sqzCount })} style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--green-2)', background: 'color-mix(in srgb, var(--green-2) 10%, transparent)', padding: '1px 7px', borderRadius: 20, border: '0.5px solid color-mix(in srgb, var(--green-2) 20%, transparent)' }}>
               ↑ {sqzCount}
             </span>
           )}
           {flushCount > 0 && (
-            <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--red)', background: 'color-mix(in srgb, var(--red) 10%, transparent)', padding: '1px 7px', borderRadius: 20, border: '0.5px solid color-mix(in srgb, var(--red) 20%, transparent)' }}>
+            <span title={t('ARENA_COUNT_LONG_HEAVY_TIP', { n: flushCount })} role="img" aria-label={t('ARENA_COUNT_LONG_HEAVY_TIP', { n: flushCount })} style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--red)', background: 'color-mix(in srgb, var(--red) 10%, transparent)', padding: '1px 7px', borderRadius: 20, border: '0.5px solid color-mix(in srgb, var(--red) 20%, transparent)' }}>
               ↓ {flushCount}
             </span>
           )}
@@ -2352,7 +2421,7 @@ function ArenaContent() {
                lean on it - aria-label wins the precedence and is what gets
                announced. */
             return (
-              <span title={t(h.labelKey)} {...healthGradeA11y(h.grade, h.labelKey, t)} style={{
+              <span title={t('COIN_HEALTH_GRADE_ARIA', { grade: h.grade, label: t(h.labelKey) })} {...healthGradeA11y(h.grade, h.labelKey, t)} style={{
                 fontSize: 'var(--fs-caption)', fontWeight: 800, lineHeight: 1,
                 padding: '2px 6px', borderRadius: 6, flexShrink: 0,
                 color: h.color, background: withAlpha(h.color, '22'),
@@ -2760,7 +2829,7 @@ function ArenaContent() {
           {alertSuccess ? (
             <div style={{ fontSize: 'var(--fs-label)', fontWeight: 600, textAlign: 'center', padding: '4px 0', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 14 }}>
               <span style={{ color: 'var(--accent-2)' }}>{t('ARENA_ALERT_SET_SUCCESS', { coin: selectedCoin.toUpperCase() })}</span>
-              <Link href="/alerts" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', textDecoration: 'underline' }}>{t('ARENA_VIEW_ALL_ALERTS_LINK')}</Link>
+              <Link href="/alerts" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', textDecoration: 'underline' }}>{t('ARENA_VIEW_ALL_ALERTS_LINK2')}</Link>
             </div>
           ) : (
             <>
@@ -2993,6 +3062,15 @@ function ArenaContent() {
               </div>
             </div>
 
+            {/* AN OLD READ SAYS SO (#1651 AI read hunt, PM 2026-12-10): once the price is 1% or more from where it was when the read was asked for, the card says by how much, so a stale verdict is not read as current. */}
+            {(() => {
+              const p0 = cacheEntry?.priceAtAnalysis ?? 0;
+              const move = p0 > 0 && currentPrice != null && currentPrice > 0 ? (Math.abs(currentPrice - p0) / p0) * 100 : 0;
+              return move >= PRICE_MOVED_NOTICE_PCT
+                ? <div className="arena-override-notice" role="status" data-testid="read-price-moved">{t('ARENA_READ_PRICE_MOVED', { pct: move.toFixed(1) })}</div>
+                : null;
+            })()}
+
             {/* Deep override notice */}
             {showOverride && (
               <div className="arena-override-notice">
@@ -3121,14 +3199,14 @@ function ArenaContent() {
         <div role="status" aria-live="polite" data-testid="arena-plan-checking" style={{ margin: '0 0 8px', fontSize: 'var(--fs-caption)', color: 'var(--txt2)' }}>{t('ARENA_PLAN_CHECKING')}</div>
       )}
       {/* ── CHART - KLineChart with auto Entry/SL/TP overlays ── */}
-      <KLineProChart onLiveBars={onLiveBars} coin={selectedCoin} tf={readTf} onTfChange={handleTfChange} result={result} emaSignal={emaSignal} chartAlerts={chartAlerts} onAlertMove={handleAlertMove} gexLevels={selectedCoin === 'btc' ? { flip: store.btcGexFlip, maxPain: store.btcMaxPain } : null} liqClusters={chartLiqClusters} liqHistOnly={liqHistOnly} liqHistPartial={liqHistPartial} onStructure={setChartStructure} indicators={strategySelection} indicatorParams={strategyParams} strategyOverlay={arenaStrategy ? strategyState.result?.overlay ?? null : null} strategyNoSetup={!!arenaStrategy && strategyState.result?.verdict === 'wait' && !(strategyState.result.overlay && (strategyState.result.overlay.levels.length || strategyState.result.overlay.zones.length || strategyState.result.overlay.lines.length))} showSR={showSRDrawn} onShowSRChange={v => (layersLocked ? openLayersGate() : setShowSR(v))} showLiq={showLiqDrawn} onShowLiqChange={v => (layersLocked ? openLayersGate() : setShowLiq(v))} showEma={showEma} showRsi={showRsi} onUnlock={() => setUpgradeGate(t('ARENA_DRAW_STRUCTURE_GATE_FEATURE_LABEL'))} />
+      <KLineProChart onLiveBars={onLiveBars} coin={selectedCoin} tf={readTf} onTfChange={handleTfChange} result={result} emaSignal={emaSignal} chartAlerts={chartAlerts} onAlertMove={handleAlertMove} gexLevels={selectedCoin === 'btc' ? { flip: store.btcGexFlip, maxPain: store.btcMaxPain } : null} liqClusters={chartLiqClusters} liqHistOnly={liqHistOnly} liqHistPartial={liqHistPartial} onStructure={setChartStructure} indicators={strategySelection} indicatorParams={strategyParams} strategyOverlay={arenaStrategy ? strategyState.result?.overlay ?? null : null} strategyNoSetup={!!arenaStrategy && strategyState.result?.verdict === 'wait' && !(strategyState.result.overlay && (strategyState.result.overlay.levels.length || strategyState.result.overlay.zones.length || strategyState.result.overlay.lines.length))} showSR={showSRDrawn} onShowSRChange={v => (layersLocked ? openLayersGate() : setShowSR(v))} showLiq={showLiqDrawn} onShowLiqChange={v => (layersLocked ? openLayersGate() : setShowLiq(v))} showEma={showEma} showRsi={showRsi || pickedStrategyId === 'rsi_divergence'} onUnlock={() => setUpgradeGate(t('ARENA_DRAW_STRUCTURE_GATE_FEATURE_LABEL'))} />
       {/* ── Auth / upgrade notice ── BELOW THE CHART (arena layout shift, #1263). It exists only for a signed-out visitor and appears when auth resolves, about half a
           second after first paint. Above the chart it pushed the whole chart workspace down 54 px (QA's element measurement: CLS 0.041 on a CI build, 0.196 on the real network). Down here it can
           only push what is under the chart. */}
       {!user && !authLoading && (
         <div className="usage-auth-notice">
           {t('ARENA_AUTH_NOTICE')}{' '}
-          <Link href="/login" className="usage-auth-link">{t('ARENA_AUTH_SIGN_IN_LINK')}</Link>
+          <Link href="/login" className="usage-auth-link">{t('ARENA_AUTH_SIGN_IN_LINK2')}</Link>
         </div>
       )}
       {/* THE EMA RIBBON'S STRICTER-SIGNALS SWITCH (owner, 2026-11-17): one compact line directly under the chart (so before the Strategy panel on a phone and before the EMA ribbon card on a desktop), no longer a card with a description line. It only
@@ -3374,14 +3452,14 @@ function ArenaContent() {
       {/* Informational only (not a filter - see component header for why): flags when
           the 4h has already moved a lot, so a same-direction lower-TF signal doesn't
           look more trustworthy than it is. Only shows on 1m/5m/15m/30m. */}
-      <HigherTfMoveBadge coin={selectedCoin} tf={readTf} signalDir={emaSignal.signalDir} />
+      <HigherTfMoveBadge coin={selectedCoin} tf={readTf} signalDir={activeSignal.signalDir} />
       {/* ── SESSION HISTORY ── */}
       {history.length > 0 && (
         <div style={{ marginTop: 20 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
             <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 600, color: 'var(--txt-dim)' }}>{t('ARENA_SESSION_HISTORY_HEADER')}</div>
             <button
-              onClick={() => { setHistory([]); setDetailIdx(null); try { sessionStorage.removeItem(ARENA_HIST_KEY); } catch {} }}
+              onClick={() => { setHistory([]); setDetailIdx(null); writeTabItem(ARENA_HIST_KEY, user?.id, null); }}
               style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt-dim)', background: 'none', border: 'none', cursor: 'pointer', padding: '2px 6px' }}
             >{t('ARENA_SESSION_HISTORY_CLEAR_BUTTON')}</button>
           </div>

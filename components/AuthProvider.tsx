@@ -4,7 +4,7 @@ import { createContext, useContext, useState, useEffect, useRef, useCallback } f
 import { getSupabase, noStoredSession } from '@/lib/supabase';
 import { forceSignOut, IDLE_SIGNOUT_EVENT, IDLE_SIGNOUT_KEY, INACTIVITY_MS, LAST_ACTIVE_KEY } from '@/lib/authSession';
 import { clearUserDrafts } from '@/lib/userDraft';
-import { adoptDeviceCopies, removeDeviceCopies } from '@/lib/accountStorage';
+import { adoptDeviceCopies, clearReadCopies, removeDeviceCopies } from '@/lib/accountStorage';
 import type { User } from '@supabase/supabase-js';
 import { posthog } from '@/lib/posthogLazy';
 import { T } from '@/lib/tables';
@@ -65,6 +65,8 @@ interface AuthCtx {
   // the user is already looking at a "couldn't verify" card.
   retryEntitlements: () => void;
   signOut: () => Promise<void>;
+  /** Ends the session on EVERY device, this one included (Settings, with a confirm line). */
+  signOutAllDevices: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthCtx>({
@@ -79,6 +81,7 @@ const AuthContext = createContext<AuthCtx>({
   entitlementsError: false,
   retryEntitlements: () => {},
   signOut: async () => {},
+  signOutAllDevices: async () => {},
 });
 
 export function useAuth() {
@@ -620,12 +623,14 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
     return () => { window.removeEventListener('online', again); document.removeEventListener('visibilitychange', again); };
   }, [userId, entitlementsError, entitlementsLoading]);
 
-  const signOut = async () => {
+  /* SIGN OUT IS THIS DEVICE (PM 2026-12-10): the library's default ended the session on every device and said nothing. `scope: 'local'` ends this one; ending all of them is its own button in Settings (signOutAllDevices). */
+  const signOutWithScope = async (scope: 'local' | 'global') => {
     const sb = getSupabase();
     localStorage.removeItem(LAST_ACTIVE_KEY);
     clearUserDrafts(); // signing out on purpose leaves nothing typed behind
     if (user) adoptDeviceCopies(user.id);
     removeDeviceCopies();
+    if (user) clearReadCopies(user.id); // a deliberate sign-out leaves no reads or briefing behind
     /* The stored session is dropped locally when the server call fails - see
      * forceSignOut in lib/authSession.ts for why, and for the two other paths
      * that need the same guarantee.
@@ -633,7 +638,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
      * Callers hard-navigate afterwards rather than router.push, because /login
      * bounces a signed-in user straight back (app/login/page.tsx:57) and a soft
      * navigation keeps every provider alive to be bounced by. */
-    if (await forceSignOut(sb)) {
+    if (await forceSignOut(sb, { scope })) {
       // The success path clears the badge cache via onAuthStateChange's
       // SIGNED_OUT event above - this is the local-only fallback for when
       // the network signOut() call itself failed, which never fires that
@@ -642,6 +647,9 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
       setUserStable(null);
     }
   };
+
+  const signOut = () => signOutWithScope('local');
+  const signOutAllDevices = () => signOutWithScope('global');
 
   // Trial expiry is compared against a clock held in state rather than a
   // Date.now() call in the render body. Beyond the purity rule, the old form
@@ -689,7 +697,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
       user, loading, role,
       isPro, isTrial, entitlementStatus, trialEndsAt,
       entitlementsLoading, entitlementsError, retryEntitlements,
-      signOut,
+      signOut, signOutAllDevices,
     }}>
       {children}
     </AuthContext.Provider>

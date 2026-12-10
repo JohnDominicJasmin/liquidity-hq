@@ -36,6 +36,7 @@ export default function About() {
           [t('ABOUT_DATA_SOURCE_BREAKING_NEWS_LABEL'), t('ABOUT_DATA_SOURCE_BREAKING_NEWS_VALUE')],
           [t('ABOUT_DATA_SOURCE_CRYPTO_NEWS_LABEL'), t('ABOUT_DATA_SOURCE_CRYPTO_NEWS_VALUE')],
           [t('ABOUT_DATA_SOURCE_ECON_CALENDAR_LABEL'), t('ABOUT_DATA_SOURCE_ECON_CALENDAR_VALUE')],
+          [t('ABOUT_DATA_SOURCE_MORE_LABEL'), t('ABOUT_DATA_SOURCE_MORE_VALUE')],
           [t('ABOUT_DATA_SOURCE_AI_SIGNAL_LABEL'), t('ABOUT_DATA_SOURCE_AI_SIGNAL_VALUE')],
         ].map(([k, v]) => (
           <div key={k} style={{ display: 'flex', justifyContent: 'space-between', padding: '5px 0', borderBottom: '0.5px solid var(--bdr)', fontSize: 'var(--fs-caption)' }}>
@@ -50,8 +51,8 @@ export default function About() {
         <div style={{ fontSize: 'var(--fs-label)', color: 'var(--txt2)', lineHeight: 1.8 }}>
           1. <strong style={{ color: 'var(--txt)' }}>{t('ABOUT_STEP1_BOLD')}</strong> - {t('ABOUT_STEP1_TEXT')}<br />
           2. <strong style={{ color: 'var(--txt)' }}>{t('ABOUT_STEP2_BOLD')}</strong> - {t('ABOUT_STEP2_TEXT')}<br />
-          3. <strong style={{ color: 'var(--txt)' }}>{t('ABOUT_STEP3_BOLD')}</strong> - {t('ABOUT_STEP3_TEXT')}<br />
-          4. <strong style={{ color: 'var(--txt)' }}>{t('ABOUT_STEP4_BOLD')}</strong> - {t('ABOUT_STEP4_TEXT')}<br />
+          3. <strong style={{ color: 'var(--txt)' }}>{t('ABOUT_STEP3_BOLD')}</strong> - {t('ABOUT_STEP3_TEXT2')}<br />
+          4. <strong style={{ color: 'var(--txt)' }}>{t('ABOUT_STEP4_BOLD')}</strong> - {t('ABOUT_STEP4_TEXT2')}<br />
           5. <strong style={{ color: 'var(--txt)' }}>{t('ABOUT_STEP5_BOLD')}</strong> - {t('ABOUT_STEP5_TEXT')}
           {/* Step 6 points at Signal Accuracy, which is hidden while SHOW_PERFORMANCE_STATS is off (owner, 2026-10-16, #1574). */}
           {SHOW_PERFORMANCE_STATS && <><br />6. <strong style={{ color: 'var(--txt)' }}>{t('ABOUT_STEP6_BOLD')}</strong> {t('ABOUT_STEP6_TEXT')}</>}

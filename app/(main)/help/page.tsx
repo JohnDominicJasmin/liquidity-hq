@@ -37,7 +37,7 @@ const CATEGORIES: HelpCategory[] = [
     items: [
       { id: 'read-marker',    qKey: 'HELP_Q_READ_MARKER_Q',    aKey: 'HELP_Q_READ_MARKER_A' },
       { id: 'confluence',     qKey: 'HELP_Q_CONFLUENCE_Q',     aKey: 'HELP_Q_CONFLUENCE_A' },
-      { id: 'own-indicators', qKey: 'HELP_Q_OWN_INDICATORS_Q', aKey: 'HELP_Q_OWN_INDICATORS_A' },
+      { id: 'own-indicators', qKey: 'HELP_Q_OWN_INDICATORS_Q', aKey: 'HELP_Q_OWN_INDICATORS_A2' },
     ],
   },
   {
@@ -92,12 +92,6 @@ export default function HelpPage() {
     <div className="faq-term-wrap" style={{ maxWidth: 860, margin: '0 auto', padding: '48px 24px 80px' }}>
 
       <div style={{ marginBottom: 40 }}>
-        <div style={{
-          fontSize: 'var(--fs-micro)', fontWeight: 700,
-          color: 'var(--txt3)', marginBottom: 14,
-        }}>
-          {t('HELP_EYEBROW')}
-        </div>
         <h1 style={{ fontSize: '2.625rem', fontWeight: 800, color: 'var(--txt)', margin: 0, lineHeight: 1.1 }}>
           {t('HELP_PAGE_TITLE')}
         </h1>
@@ -159,14 +153,13 @@ export default function HelpPage() {
                       ▾
                     </span>
                   </button>
-                  {open && (
-                    <p style={{
-                      margin: 0, padding: '0 20px 18px', fontSize: 'var(--fs-label)',
-                      color: 'var(--txt2)', lineHeight: 1.75,
-                    }}>
-                      {t(item.aKey)}
-                    </p>
-                  )}
+                  {/* Always in the markup, closed with `hidden` (SEO read 2026-12-09): a crawler reads the answers, and the visitor still sees them one at a time. */}
+                  <p hidden={!open} style={{
+                    margin: 0, padding: '0 20px 18px', fontSize: 'var(--fs-label)',
+                    color: 'var(--txt2)', lineHeight: 1.75,
+                  }}>
+                    {t(item.aKey)}
+                  </p>
                 </div>
               );
             })}
