@@ -18,6 +18,7 @@ import { loadHeldUserIds, sendPlanLapseNotices } from '@/lib/telegramAlertHolds'
 import { recordApiHealth, reportHealth, healthError } from '@/lib/apiHealth';
 import { onCooldown, markSent, lastSentAt, exportCooldownState, importCooldownState, beginStagedMarks, commitStagedMarks, discardStagedMarks } from '@/lib/alertCooldown';
 import { apiError } from '@/lib/apiError';
+import { fmtAlertPrice } from '@/lib/alertPrice';
 import { evaluatePriceAlert, type Candle1m } from '@/lib/priceAlertEval';
 import {
   EMA_SIGNAL_TFS, type EMASignalTF, fetchRibbonCandles, closedCandles, BYBIT_KLINE_SYMS,
@@ -178,11 +179,6 @@ function fmtSignalPrice(n: number): string {
    Above $0 / Current: $0", a wrong number to someone acting on it. A price of 1 or more is formatted exactly as before (BTC at 64,250.5
    still reads 64,250.5, and the user's own target is never rounded to a whole number, which `fmtSignalPrice` above would do from 1000 up);
    below 1 it keeps five significant digits, so 0.0000152 reads 0.0000152 and 0.6 still reads 0.6. */
-function fmtAlertPrice(n: number): string {
-  if (!Number.isFinite(n)) return String(n);
-  if (n >= 1) return n.toLocaleString();
-  return n.toLocaleString(undefined, { maximumSignificantDigits: 5 });
-}
 
 /* ── Per-recipient mute-aware delivery ── */
 interface Recipient { userId: string; chatId: string }

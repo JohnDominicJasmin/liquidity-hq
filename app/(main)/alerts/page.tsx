@@ -1,4 +1,5 @@
 ﻿'use client';
+import { fmtAlertPrice } from '@/lib/alertPrice';
 import SignInAgainLink from '@/components/SignInAgainLink';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { useState, useEffect, useCallback, useRef } from 'react';
@@ -1012,7 +1013,7 @@ export default function AlertsPage() {
                     <span aria-hidden="true">{alert.direction === 'above' ? '↑' : '↓'}</span>
                     <span className="sr-only">{alert.direction === 'above' ? t('ALERTS_DIR_ABOVE_SR') : t('ALERTS_DIR_BELOW_SR')}</span>
                   </span>
-                  <span className="pa-price">${parseFloat(String(alert.target_price)).toLocaleString()}</span>
+                  <span className="pa-price">${fmtAlertPrice(Number(alert.target_price))}</span>
                   {alert.label && <span className="pa-note">{alert.label}</span>}
                   <button className="pa-del" aria-label={t('ALERTS_DELETE_ARIA')} onClick={() => deletePriceAlert(alert.id)}>✕</button>
                 </div>
