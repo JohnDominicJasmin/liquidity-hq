@@ -48,7 +48,7 @@ function buildThesisPrompt(
     '',
     '=== THESIS HEALTH CHECK ===',
     '',
-    'Judge each assumption ONLY against the market data above. Do not use your memory of prices: your knowledge is out of date and the figures above are the only ones that count. If an assumption is about something this data does not show (on-chain data, funding, news, a date in the future, a level the data does not reach), answer CANNOT TELL for it: that is a correct answer, not a failure.',
+    'Judge each assumption ONLY against the market data above. Do not use your memory of prices: your knowledge is out of date and the figures above are the only ones that count. If an assumption is about something this data does not show (on-chain data, funding, news, a date in the future, a level the data does not reach), answer CANNOT TELL for it: that is a correct answer, not a failure. Do not tell the trader to hold, reduce or exit: describe what the data shows and leave the decision to them.',
     '',
     'Output using EXACTLY these headers (no markdown bold, no extra text):',
     'ASSUMPTION_CHECK:',
