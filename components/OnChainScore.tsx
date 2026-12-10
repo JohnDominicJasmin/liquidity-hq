@@ -8,6 +8,7 @@ import { getAuthToken } from '@/lib/supabase';
 import { SkeletonBar } from '@/components/Skeleton';
 import { useLabels } from '@/lib/labels';
 import { apiErrorSentinel, apiErrorFromSentinel } from '@/lib/apiErrorText';
+import { dateLocale } from '@/lib/dateLocale';
 
 interface OnChainData {
   mvrv: number | null;
@@ -80,7 +81,7 @@ function MetricPill({ label, value, source }: { label: string; value: number | n
 }
 
 export default function OnChainScore() {
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
   const router = useRouter();
   const { user, entitlementStatus, entitlementsLoading, retryEntitlements, loading: authLoading } = useAuth();
   /* THE PLAN IS NOT KNOWN YET, SO NO LOCKED CARD (#1651, QA: a Pro account saw the "With Pro" upsell for 0.3-0.8 s on the first visit). `entitlementStatus` reads 'not_entitled' while the subscription row is still loading, so the locked card is only for a CONFIRMED not-entitled (the same pattern as HypothesisTracker / TradeJournal / Alerts). */
@@ -165,7 +166,7 @@ export default function OnChainScore() {
           <div style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--txt)' }}>{t('ON_CHAIN_SCORE_TITLE')}</div>
           <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 1 }}>
             {data
-              ? t('ON_CHAIN_SCORE_UPDATED', { time: new Date(data.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) })
+              ? t('ON_CHAIN_SCORE_UPDATED', { time: new Date(data.timestamp).toLocaleTimeString(dateLocale(locale), { hour: '2-digit', minute: '2-digit' }) })
               : t('ON_CHAIN_SCORE_SUBTITLE')}
           </div>
         </div>
