@@ -189,7 +189,7 @@ export function resolveChatLocale(v: unknown): string {
   return typeof v === 'string' && Object.prototype.hasOwnProperty.call(CHAT_LANGUAGE_NAMES, v) ? v : 'en';
 }
 export function withChatLanguage(prompt: string, locale: string): string {
-  const name = CHAT_LANGUAGE_NAMES[locale];
+  const name = Object.prototype.hasOwnProperty.call(CHAT_LANGUAGE_NAMES, locale) ? CHAT_LANGUAGE_NAMES[locale] : undefined;   // an own key only: '__proto__' and 'toString' are not languages
   return name
     ? `${prompt}\n\nWrite your reply in ${name}, unless the trader's question is clearly written in another language, in which case reply in theirs. Keep ticker symbols, numbers, prices and indicator names as they are.`
     : prompt;
