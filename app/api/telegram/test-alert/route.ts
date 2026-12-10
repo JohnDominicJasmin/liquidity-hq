@@ -4,7 +4,7 @@ import { hasProFeatures } from '@/lib/entitlements';
 import { rateLimit } from '@/lib/rateLimit';
 import { getUserCompat } from '@/lib/authUser';
 import { userClient } from '@/lib/supabase-user';
-import { localizeTelegram, tgLocaleOf } from '@/lib/telegramI18n';
+import { localizeTelegram, tgLocaleOf, tgDateLocale } from '@/lib/telegramI18n';
 import { tgLabelsFor } from '@/lib/telegramLabels';
 import { bearerToken } from '@/lib/bearerToken';
 
@@ -16,12 +16,12 @@ export const dynamic = 'force-dynamic';
 const LIMIT = 3;
 const WINDOW_MS = 10 * 60_000;
 
-function stampIn(timeZone: string | null): string {
+function stampIn(timeZone: string | null, locale = 'en-GB'): string {
   const d = new Date();
   if (timeZone) {
-    try { return d.toLocaleString('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', timeZoneName: 'short' }); } catch { /* bad zone: UTC below */ }
+    try { return d.toLocaleString(locale, { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZoneName: 'short' }); } catch { /* bad zone: UTC below */ }
   }
-  return d.toLocaleString('en-GB', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit' }) + ' UTC';
+  return d.toLocaleString(locale, { timeZone: 'UTC', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) + ' UTC';
 }
 
 export async function POST(req: NextRequest) {
@@ -61,7 +61,7 @@ export async function POST(req: NextRequest) {
         text: localizeTelegram(
           `🔔 <b>Test alert</b>\n\n` +
           `This is a test from LiquidityHQ. Your alerts arrive in this chat.\n\n` +
-          `<i>⏰ ${stampIn((row?.timezone as string | null | undefined) ?? null)}</i>`,
+          `<i>⏰ ${stampIn((row?.timezone as string | null | undefined) ?? null, tgDateLocale(lang))}</i>`,
           lang, await tgLabelsFor(lang)),
       }),
       signal: AbortSignal.timeout(10_000),

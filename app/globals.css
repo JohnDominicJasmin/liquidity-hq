@@ -2469,6 +2469,8 @@ body.ticker-on .breaking-alert { top: calc(var(--appbar-h) + var(--strip-h) + 32
 .gchat-fab-open { opacity: 0; pointer-events: none; }
 /* Scroll-hide: applied by JS on mobile only (window.innerWidth check in component) */
 .gchat-fab-scrolling { opacity: 0; transform: scale(0.75) translateY(8px); pointer-events: none; }
+/* Steps aside, at every width, while over a control it would hide (components/GrokChat.tsx). Not display:none: the button stays in the layout and the tree. */
+.gchat-fab-covering { opacity: 0; transform: scale(0.75); pointer-events: none; }
 /* The FAB sits above the mobile nav drawer (z-index 9995 vs 999) and otherwise
    covers the bottom nav links, eating their taps - hide it while the drawer is open. */
 body.nav-drawer-open .gchat-fab { opacity: 0; pointer-events: none; }
@@ -4196,15 +4198,17 @@ html[data-sess="1"] .usage-meter-host { min-height: 55px; }
 .auth-gate-btn:hover { filter: brightness(0.88); }
 
 /* ── SETTINGS MODAL ──────────────────────────────────────────────────────── */
+/* A DIALOG SITS ABOVE EVERYTHING FIXED: the phone tab bar (997), the nav drawer (999) and the chat button (9995). It was 900, so on a phone the tab bar covered the buttons of the
+   bottom sheet and they could not be tapped. */
 .smod-backdrop {
-  position: fixed; inset: 0; z-index: 900;
+  position: fixed; inset: 0; z-index: 10000;
   background: rgba(0, 0, 0, 0.55);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
   animation: smod-fade-in 0.15s ease;
 }
 .smod-panel {
-  position: fixed; z-index: 901;
+  position: fixed; z-index: 10001;
   top: 50%; left: 50%;
   transform: translate(-50%, -50%);
   width: min(560px, calc(100% - 24px));
@@ -4255,6 +4259,8 @@ html[data-sess="1"] .usage-meter-host { min-height: 55px; }
     transform: none;
     width: 100%;
     max-height: 90vh;
+    max-height: 90dvh; /* the part of the screen really visible, with the browser's own bars shown */
+    padding-bottom: env(safe-area-inset-bottom);
     border-radius: 18px 18px 0 0;
     animation: smod-slide-up 0.22s ease;
   }
@@ -4266,6 +4272,61 @@ html[data-sess="1"] .usage-meter-host { min-height: 55px; }
 
 [data-theme="light"] .smod-panel { background: #f5f5f5; }
 [data-theme="light"] .smod-close { background: #e8e8e8; }
+
+/* ── DIALOG SHELL (components/DialogShell.tsx, page 1 design review 2026-12-10) ─────────────────────────────────────────────────
+   One confirmation dialog: a bottom sheet on a phone (full width, top corners rounded, clear of the home indicator), a centred modal from 640px.
+   Title 16px, body 14px at 1.5, no divider. Two equal 48px buttons with a 12px gap: the safe choice on the left, the action on the right.
+   It sits above the tab bar, the chat button and the setup card, and those two hide while it is open. */
+.dlg-backdrop { position: fixed; inset: 0; z-index: 10000; background: rgba(0, 0, 0, 0.55); animation: smod-fade-in 0.15s ease; }
+.dlg-sheet {
+  position: fixed; z-index: 10001; left: 0; right: 0; bottom: 0; box-sizing: border-box; width: 100%;
+  max-height: 90vh; max-height: 90dvh; overflow-y: auto;
+  background: var(--bg0); border-top: 0.5px solid var(--bdr); border-radius: 16px 16px 0 0;
+  padding: 20px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  animation: dlg-up 0.22s ease;
+}
+.dlg-title { margin: 0 0 8px; font-size: 1rem; font-weight: 600; line-height: 1.3; color: var(--txt); }
+.dlg-body { font-size: 0.875rem; line-height: 1.5; color: var(--txt2); }
+.dlg-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 20px; }
+.dlg-btn { min-height: 48px; padding: 0 12px; border-radius: 10px; font-size: 0.875rem; font-weight: 600; line-height: 1.2; cursor: pointer; }
+.dlg-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.dlg-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.dlg-btn-safe { background: none; border: 0.5px solid var(--bdr2); color: var(--txt); }
+.dlg-btn-safe:hover:not(:disabled) { background: var(--bg2); }
+.dlg-btn-danger { background: rgba(248,113,113,0.1); border: 0.5px solid rgba(248,113,113,0.3); color: var(--red); }
+.dlg-btn-danger:hover:not(:disabled) { background: rgba(248,113,113,0.18); }
+.dlg-btn-primary { background: var(--accent-solid); border: 0; color: var(--on-accent); }
+.dlg-btn-primary:hover:not(:disabled) { filter: brightness(1.08); }
+@media (min-width: 640px) {
+  .dlg-sheet {
+    left: 50%; right: auto; bottom: auto; top: 50%; transform: translate(-50%, -50%);
+    width: min(440px, calc(100% - 48px)); border: 0.5px solid var(--bdr); border-radius: 16px; padding: 24px;
+    animation: dlg-pop 0.18s ease;
+  }
+}
+@keyframes dlg-up  { from { transform: translateY(40px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+@keyframes dlg-pop { from { opacity: 0; transform: translate(-50%, calc(-50% + 12px)); } to { opacity: 1; transform: translate(-50%, -50%); } }
+@media (prefers-reduced-motion: reduce) { .dlg-backdrop, .dlg-sheet { animation: none; } }
+/* The floating setup card and the Ask AI button would show through a dialog's backdrop and sit beside its buttons; they step aside while one is open. */
+body:has(.dlg-backdrop) .ob-checklist, body:has(.dlg-backdrop) .gchat-fab { visibility: hidden; pointer-events: none; }
+/* A NOTICE AT THE TOP OF THE PAGE (payment failed, trial ended; page 1 review S6): ONE compact row, the same height as the trial countdown banner (its 44px link
+   plus 8px above and below), body text 13px on a phone and 14px from 641px, never a taller block. The words and one link, and an x where it can be dismissed. */
+.notice-row {
+  position: relative; display: flex; align-items: center; justify-content: center; gap: 12px; box-sizing: border-box;
+  padding: 8px 12px; font-size: 0.8125rem; line-height: 1.4; color: var(--txt); border-bottom: 2px solid var(--bdr3);
+}
+.notice-row-dismissable { padding-inline-end: 56px; }
+.notice-row-warn { border-bottom-color: var(--amber); }
+/* At most two lines, so the row can never grow past the trial banner's height (QA measured 73px against 62 when a longer line wrapped to three). */
+.notice-row-text { min-width: 0; line-height: 1.25; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.notice-row-link { display: inline-flex; align-items: center; flex: none; min-height: 44px; color: var(--txt); font-weight: 700; text-decoration: underline; white-space: nowrap; }
+.notice-row-x {
+  position: absolute; inset-inline-end: 6px; top: 50%; transform: translateY(-50%); width: 44px; height: 44px;
+  display: inline-flex; align-items: center; justify-content: center; padding: 0; border: none; background: transparent; color: var(--txt3); cursor: pointer;
+}
+.notice-row-x:hover { color: var(--txt); }
+.notice-row-link:focus-visible, .notice-row-x:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+@media (min-width: 641px) { .notice-row { font-size: 0.875rem; padding-inline-start: 18px; } }
 
 /* ── SETTINGS PAGE ───────────────────────────────────────────────────────── */
 .st-page { max-width: 720px; margin: 0 auto; padding-bottom: 60px; }
@@ -4382,9 +4443,9 @@ html[data-sess="1"] .usage-meter-host { min-height: 55px; }
 }
 .st-toggle.on .st-toggle-thumb { left: 20px; background: #fff; }
 
-/* Password save */
+/* Password save. min-height 44px with the other Settings buttons below (QA page-1 re-shoot: the Download my data button was 36px). */
 .st-save-btn {
-  padding: 8px 16px; border-radius: 8px;
+  min-height: 44px; padding: 8px 16px; border-radius: 8px;
   background: var(--purple-bg); border: 0.5px solid var(--purple);
   color: var(--accent-2); font-size: var(--fs-caption); font-weight: 600; cursor: pointer;
 }
@@ -4397,7 +4458,7 @@ html[data-sess="1"] .usage-meter-host { min-height: 55px; }
 
 /* Sign out */
 .st-signout-btn {
-  margin-top: 10px; padding: 8px 16px; border-radius: 8px;
+  min-height: 44px; margin-top: 10px; padding: 8px 16px; border-radius: 8px;
   background: rgba(248,113,113,0.1); border: 0.5px solid rgba(248,113,113,0.3);
   color: var(--red); font-size: var(--fs-caption); font-weight: 600; cursor: pointer;
 }
@@ -4409,7 +4470,7 @@ html[data-sess="1"] .usage-meter-host { min-height: 55px; }
 
 /* Link button */
 .st-link-btn {
-  display: inline-block; margin-top: 10px; padding: 7px 14px;
+  display: inline-flex; align-items: center; min-height: 44px; margin-top: 10px; padding: 7px 14px;
   border-radius: 8px; background: var(--bg2); border: 0.5px solid var(--bdr);
   color: var(--txt2); font-size: var(--fs-caption); font-weight: 600; text-decoration: none;
 }
@@ -6462,6 +6523,8 @@ html[lang="ar"] .lp-h1-accent {
    same row as the Ask AI FAB, clear of the mobile tab bar. */
 /* DESKTOP TOO (#1185, QA at ~1200 px: the collapsed pill floated at bottom: 140 over the settings card). Same row as the FAB, just to its left: the FAB is 64 px at right: 20, bottom: 24, the pill about 36 px tall, so bottom 38 centres it on the FAB and right 94 clears it by 10. The phone rule below still wins at 640 px and under. */
 .ob-checklist.ob-checklist-mini { bottom: 38px; right: 94px; }
+/* The collapsed pill steps aside, at every width, while it sits over a control (lib/useCoversControl.ts). Not display:none: it stays in the layout and the tree. */
+.ob-checklist-covering { opacity: 0; transform: scale(0.9); pointer-events: none; }
 /* THE SETUP CARD STAYS OFF THE ARENA'S RIGHT RAIL (PM, 2026-11-20, visual sign-off #2706: the "Setup 3/4" pill sat on the strategy panel's CHART layer chips at 1280, next to Ask AI, hiding two of them; QA's first measurement showed the first version keyed on a class nothing renders).
    The Arena's side rail is `.arena-ws-rail` (a 320 px grid column plus a 14 px gap, from 981 px up; below that the workspace is one column). The pill and the expanded card sit to the LEFT of it: the rail's offset from the right edge is the content gutter (half of what the 1340 px page leaves free, never below 0) + the page's 20 px
    padding + 320 + 14, so no rail control is under the card at any width. Every other page, and every width under 981 px, keeps the places above. */
@@ -6553,7 +6616,9 @@ body.nav-drawer-open .mobile-tab-bar { display: none !important; }
      env(safe-area-inset-bottom) on top, because on a phone with a home
      indicator the bar's own 56px starts above the inset. Falls back to 0px
      everywhere else, so it costs nothing on Android or in a desktop viewport. */
-  .app-content { padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px) + 1rem); }
+  /* PAGE 1 REVIEW: the floating stack (Ask AI at bottom 76 + 64, the setup card beside it) reaches 140px up from the bottom, so the reserve is the tab bar AND that stack: the last control of a page
+     (Delete my account, Download my data, a Subscription heading) is never under either. */
+  .app-content { padding-bottom: calc(136px + env(safe-area-inset-bottom, 0px)); }
   [data-theme="light"] .mobile-tab-bar { background: #ffffff; border-top-color: rgba(0,0,0,0.10); }
   /* On phones the bottom bar owns navigation; the top hamburger would just be
      a redundant second opener for the same drawer, so hide it here. Tablet
@@ -9703,3 +9768,19 @@ html .mb-page .lbl { font-family: var(--font-sans); font-size: var(--fs-label); 
 /* MARKETS polish (#2875 PR 8): the grade key spaced instead of dot-joined. */
 html .csb2-grade-legend { display: flex; flex-wrap: wrap; gap: 2px 14px; }
 html .csb2-grade-legend > span { white-space: nowrap; }
+
+/* ON A PHONE NOTHING FLOATS OVER THE PAGE'S CONTROLS (PM decision, 2026-12-10, QA at 390 and 360: the Setup card sat over Replace oldest alert and Sign out, Ask AI over a hint's close x and over the Journal's Entry
+   and Stop Loss fields). Under 641px: (1) the floating Setup card is gone; its progress is one row at the top of the Dashboard (components/SetupProgressRow.tsx); (2) Ask AI is a 44px circle at the bottom right,
+   and it steps aside while a field is focused (the keyboard is open); (3) every page keeps bottom padding for the tab bar and that circle (.app-content above). From 641px up nothing changes. */
+.setup-row { display: none; }
+@media (max-width: 640px) {
+  .ob-checklist, [data-design="terminal"] .ob-checklist { display: none !important; }
+  .setup-row { display: flex; align-items: center; gap: 8px; box-sizing: border-box; min-height: 44px; margin: 0 0 10px; padding: 0 4px 0 12px; background: var(--bg2); border-radius: 8px; font-size: var(--fs-label); }
+  .setup-row-link { display: flex; align-items: center; flex: 1; min-width: 0; gap: 10px; min-height: 44px; color: var(--txt); text-decoration: none; }
+  .setup-row-count { font-weight: 700; white-space: nowrap; }
+  .setup-row-next { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--txt2); }
+  .setup-row-x { flex: none; width: 44px; height: 44px; background: transparent; border: none; color: var(--txt3); font-size: 1.25rem; cursor: pointer; }
+  .setup-row-link:focus-visible, .setup-row-x:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+  .gchat-fab { width: 44px !important; height: 44px !important; right: 16px !important; bottom: calc(68px + env(safe-area-inset-bottom, 0px)) !important; }
+  body:has(input:focus, textarea:focus, select:focus) .gchat-fab { visibility: hidden; pointer-events: none; }
+}

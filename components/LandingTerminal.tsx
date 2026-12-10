@@ -272,9 +272,13 @@ const EN_NOTICES: { label: string; text: string }[] = [
   { label: 'Data Sources', text: 'Price, funding, and OI data sourced from Binance and Bybit. News from Finnhub, Fear & Greed from Alternative.me. We do not guarantee accuracy, completeness, or availability of third-party feeds.' },
   { label: 'No Affiliation', text: 'LiquidityHQ is not affiliated with, endorsed by, or sponsored by any exchange or data provider referenced here. All trademarks belong to their respective owners.' },
 ];
-function noticesFor(own: { label: string; text: string }[] | undefined, aiAnalysisBody: string): { label: string; text: string }[] {
-  const five = own && own.length === 5 ? own : EN_NOTICES;
-  return [five[0], five[1], five[2], { label: 'AI Analysis', text: aiAnalysisBody }, five[3], five[4]];
+function noticesFor(own: { label: string; text: string }[] | undefined, aiAnalysisBody: string, heads: { educational: string; risk: string; advice: string; ai: string; sources: string; affiliation: string }): { label: string; text: string }[] {
+  /* a language with its own five notices shows them whole (142ee); any other keeps the English bodies under the headings in its language */
+  const five = own && own.length === 5 ? own : [
+    { label: heads.educational, text: EN_NOTICES[0].text }, { label: heads.risk, text: EN_NOTICES[1].text }, { label: heads.advice, text: EN_NOTICES[2].text },
+    { label: heads.sources, text: EN_NOTICES[3].text }, { label: heads.affiliation, text: EN_NOTICES[4].text },
+  ];
+  return [five[0], five[1], five[2], { label: heads.ai, text: aiAnalysisBody }, five[3], five[4]];
 }
 
 export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: Props) {
@@ -440,7 +444,7 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
               background: 'var(--bg0)', padding: isDesktop ? '24px 22px' : 16,
               display: 'flex', flexDirection: 'column', textDecoration: 'none', color: 'inherit',
             }}>
-              <svg width={isDesktop ? 24 : 19} height={isDesktop ? 24 : 19} viewBox="0 0 24 24" fill="none" stroke="var(--accent)" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
+              <svg aria-hidden="true" width={isDesktop ? 24 : 19} height={isDesktop ? 24 : 19} viewBox="0 0 24 24" fill="none" stroke="var(--accent)" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
                 {FEATURE_ICONS[i]}
               </svg>
               <h3 style={{
@@ -532,7 +536,7 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
           <div style={{ flex: isDesktop ? 1 : undefined, background: 'var(--bg0)', padding: isDesktop ? '30px 28px' : '20px 18px' }}>
             <div style={{ fontSize: 12, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt2)' }}>{dict.pricing.free.name}</div>
             <div style={{ fontSize: isDesktop ? 46 : 36, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)', lineHeight: 1, marginTop: 4 }}>
-              $0<span style={{ fontSize: 14, fontFamily: 'var(--font-mono), monospace', color: 'var(--txt3)' }}>/mo</span>
+              $0<span style={{ fontSize: 14, fontFamily: 'var(--font-mono), monospace', color: 'var(--txt3)' }}>{dict.pricing.perMonth}</span>
             </div>
             <div style={{ fontSize: 13.5, color: 'var(--txt2)', marginTop: 12 }}>{dict.pricing.free.sub}</div>
             <ul style={{ listStyle: 'none', margin: '22px 0 0', padding: 0 }}>
@@ -582,7 +586,7 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
             </div>
             <div style={{ fontSize: isDesktop ? 46 : 36, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)', lineHeight: 1, marginTop: 4 }}>
               {/* #1400: the monthly price is the headline; /upgrade shows all three plans. OWNER copy. */}
-              $49<span style={{ fontSize: 14, fontFamily: 'var(--font-mono), monospace', color: 'var(--txt3)' }}>/mo</span>
+              $49<span style={{ fontSize: 14, fontFamily: 'var(--font-mono), monospace', color: 'var(--txt3)' }}>{dict.pricing.perMonth}</span>
             </div>
             <div style={{ fontSize: 13.5, color: 'var(--txt2)', marginTop: 12 }}>{dict.pricing.pro.sub}</div>
             <ul style={{ listStyle: 'none', margin: '22px 0 0', padding: 0 }}>
@@ -696,7 +700,7 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
           display: isDesktop ? 'grid' : 'flex', gridTemplateColumns: isDesktop ? 'repeat(3, 1fr)' : undefined,
           flexDirection: isDesktop ? undefined : 'column', gap: isDesktop ? '24px 40px' : 16, marginTop: 22,
         }}>
-          {noticesFor(dict.footer.notices, aiAnalysisBody).map(item => (
+          {noticesFor(dict.footer.notices, aiAnalysisBody, dict.footer.disclosureHeads).map(item => (
             <div key={item.label}>
               <div style={{ fontSize: isDesktop ? 10 : 9.5, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt2)' }}>{item.label}</div>
               <p style={{ fontSize: isDesktop ? 12.5 : 12, lineHeight: 1.6, color: 'var(--txt3)', marginTop: 7 }}>{item.text}</p>

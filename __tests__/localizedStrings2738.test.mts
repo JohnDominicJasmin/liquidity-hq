@@ -21,6 +21,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import * as nodeModule from 'node:module';
 import { friendlyAuthError } from '../lib/authErrors.ts';
 import { interpolate } from '../lib/labels.ts';
@@ -149,6 +150,8 @@ function migViolations(raw: string, defs: Record<string, string>, labelKeys: rea
 }
 
 /* ═════════════════════════ A. friendlyAuthError ═════════════════════════ */
+/* the sign-in answer rows: the earlier ones plus 20261210f (#3049, 142qd2) */
+const authRows = [...prodRows, ...(blocksOf(read('supabase/migrations/20261210f_labels_sign_in_errors.sql')).find((b) => b.table === 'lhq_labels')?.rows ?? [])];
 const KNOWN: Array<[string, string, string]> = [
   ['Email not confirmed', 'AUTH_ERR_EMAIL_NOT_CONFIRMED', 'Please confirm your email first. Check your inbox, or resend the confirmation email.'],
   ['AuthApiError: email not confirmed', 'AUTH_ERR_EMAIL_NOT_CONFIRMED', 'Please confirm your email first. Check your inbox, or resend the confirmation email.'],
@@ -157,10 +160,18 @@ const KNOWN: Array<[string, string, string]> = [
   ['New password should be different from the old password.', 'AUTH_ERR_SAME_PASSWORD', 'That is already your current password.'],
   ['Password should contain at least one character of each: abcdefghijklmnopqrstuvwxyz, ABCDEFGHIJKLMNOPQRSTUVWXYZ, 0123456789.', 'AUTH_ERR_PASSWORD_POLICY', 'That password does not meet the requirements. Use at least 12 characters with an uppercase letter, a lowercase letter and a number.'],
   ['Password should be at least 12 characters.', 'AUTH_ERR_PASSWORD_POLICY', 'That password does not meet the requirements. Use at least 12 characters with an uppercase letter, a lowercase letter and a number.'],
+  /* 142qd2 (#3049): the answers a visitor meets on the sign-in screens are mapped too. */
+  ['Invalid login credentials', 'AUTH_ERR_BAD_CREDENTIALS', 'That email or password is not right.'],
+  ['Request rate limit reached', 'AUTH_ERR_RATE_LIMIT', 'Too many tries. Wait a few minutes, then try again.'],
+  ['Failed to fetch', 'AUTH_ERR_NETWORK', 'We could not reach the server. Check your connection and try again.'],
+  ['Network request failed', 'AUTH_ERR_NETWORK', 'We could not reach the server. Check your connection and try again.'],
+  ['Database error saving new user', 'AUTH_ERR_SIGNUP_FAILED', 'We could not create your account just now. Try again in a moment.'],
+  ['Signups not allowed for this instance', 'AUTH_ERR_SIGNUPS_CLOSED', 'New accounts cannot be created right now. Try again later.'],
+  ['Unable to validate email address: invalid format', 'AUTH_ERR_BAD_EMAIL', 'That email address does not look right.'],
 ];
-const UNKNOWN = ['Invalid login credentials', 'Network request failed', 'Signups not allowed for this instance', ''];
+const UNKNOWN = [''];
 type AuthFn = (m: string, t?: (k: string, v?: Record<string, string | number>) => string) => string;
-function rowsT(lang: Lang) { return (k: string) => { const v = newRow(prodRows, k, lang); if (v === undefined) throw new Error(`no ${lang} row for ${k}`); return v; }; }
+function rowsT(lang: Lang) { return (k: string) => { const v = newRow(authRows, k, lang); if (v === undefined) throw new Error(`no ${lang} row for ${k}`); return v; }; }
 
 /** violations of rule (1) by `fn`; [] when it behaves as written */
 function authViolations(fn: AuthFn): string[] {
@@ -169,7 +180,7 @@ function authViolations(fn: AuthFn): string[] {
     const bare = fn(msg); if (bare !== english) v.push(`no t: "${msg.slice(0, 30)}" -> "${bare}"`);
     const calls: string[] = []; const rec = (k: string) => { calls.push(k); return `<${k}>`; };
     const withT = fn(msg, rec); if (withT !== `<${key}>` || calls.join() !== key) v.push(`t stub: "${msg.slice(0, 30)}" -> ${withT} calls ${calls}`);
-    for (const l of LANGS) { const lt = fn(msg, rowsT(l)); if (lt !== newRow(prodRows, key, l)) v.push(`${l}: "${msg.slice(0, 30)}" -> "${lt}"`); }
+    for (const l of LANGS) { const lt = fn(msg, rowsT(l)); if (lt !== newRow(authRows, key, l)) v.push(`${l}: "${msg.slice(0, 30)}" -> "${lt}"`); }
   }
   for (const msg of UNKNOWN) {
     let called = 0; const rec = (k: string) => { called++; return `<${k}>`; };
@@ -181,7 +192,15 @@ function authViolations(fn: AuthFn): string[] {
 test('A1. friendlyAuthError: without t the old English exactly; with t the label text, in en / ko / zh / ru; unknown messages untouched', () => {
   assert.deepEqual(authViolations(friendlyAuthError as AuthFn), []);
   /* the English literals above are the PR's; the migration's en rows say the same text, so the two sources agree */
-  for (const [, key, english] of KNOWN) assert.equal(newRow(prodRows, key, 'en'), english, `${key}: the en row and the old English text differ`);
+  for (const [, key, english] of KNOWN) assert.equal(newRow(authRows, key, 'en'), english, `${key}: the en row and the old English text differ`);
+});
+test('A1b. the "wait N seconds" answer carries the number, bare and through t', () => {
+  const msg = 'For security purposes, you can only request this after 47 seconds.';
+  assert.equal(friendlyAuthError(msg), 'Please wait 47 seconds, then try again.');
+  const seen: Array<[string, unknown]> = []; const out = friendlyAuthError(msg, (k: string, v?: Record<string, string | number>) => { seen.push([k, v]); return `<${k}:${v?.seconds}>`; });
+  assert.equal(out, '<AUTH_ERR_WAIT_SECONDS:47>'); assert.equal(seen.length, 1);
+  assert.equal(friendlyAuthError('you can only request this after 1 second.'), 'Please wait 1 seconds, then try again.');
+  for (const l of LANGS) assert.match(newRow(authRows, 'AUTH_ERR_WAIT_SECONDS', l) ?? '', /{seconds}/, `${l}: the wait row lost its number`);
 });
 test('A1-CONTROL. a function that ignores t, always calls t, translates without t, or rewrites an unknown message is flagged', () => {
   const src = read('lib/authErrors.ts');
@@ -195,14 +214,19 @@ test('A1-CONTROL. a function that ignores t, always calls t, translates without 
   assert.ok(authViolations(mut('/should be different from the old password/i', '/zzz/i')).length, 'the same-password rule lost its own message but passed');
 });
 
+/* RE-ANCHORED for #3175: the Settings password change moved to POST /api/account/password, which answers codes the page turns into its own label keys, so Settings no longer calls friendlyAuthError (S1 below pins that its codes are labelled) */
 const PAGES: Array<[string, number]> = [
-  ['app/(main)/login/page.tsx', 5], ['app/(main)/forgot-password/page.tsx', 1], ['app/(main)/reset-password/page.tsx', 1], ['app/(main)/settings/page.tsx', 1], ['app/(main)/auth/callback/page.tsx', 1],
+  ['app/(main)/login/page.tsx', 5], ['app/(main)/forgot-password/page.tsx', 1], ['app/(main)/reset-password/page.tsx', 1], ['app/(main)/auth/callback/page.tsx', 1],
 ];
 /** call-site violations of `name` in `src`: wrong count, a call whose last argument is not `lastArg`, or a call outside a function that declares t from useLabels */
-function siteViolations(src: string, name: string, want: number, lastArg: string, scoped: boolean): string[] {
+function siteViolations(src: string, name: string, want: number, lastArg: string, scoped: boolean, third?: RegExp): string[] {
   const v: string[] = []; const calls = callArgs(src, name);
   if (calls.length !== want) v.push(`${calls.length} call(s) of ${name}, expected ${want}`);
-  for (const a of calls) if (a.length !== 2 || a[1] !== lastArg) v.push(`${name}(${a.join(', ').slice(0, 50)}) does not end with ${lastArg}`);
+  /* 142qe1 (#3091): a helper may take the date locale as a THIRD argument (`relTime(ts, t, dateLocale(locale))`); `t` is still the second one. */
+  for (const a of calls) {
+    if (third) { if (a.length !== 3 || a[1] !== lastArg || !third.test(a[2])) v.push(`${name}(${a.join(', ').slice(0, 60)}) is not (x, ${lastArg}, <date locale>)`); }
+    else if (a.length !== 2 || a[1] !== lastArg) v.push(`${name}(${a.join(', ').slice(0, 50)}) does not end with ${lastArg}`);
+  }
   if (scoped) {
     const re = new RegExp(`(?<![\\w.])${name}\\(`, 'g'); let m: RegExpExecArray | null;
     while ((m = re.exec(src))) {
@@ -213,17 +237,20 @@ function siteViolations(src: string, name: string, want: number, lastArg: string
   return v;
 }
 function walk(dir: URL, out: string[] = []): string[] {
-  for (const n of readdirSync(dir)) { const u = new URL(n + (statSync(new URL(n, dir)).isDirectory() ? '/' : ''), dir); if (n === 'node_modules' || n === '.next') continue; if (u.pathname.endsWith('/')) walk(u, out); else if (/\.(ts|tsx)$/.test(n)) out.push(u.pathname); }
+  for (const n of readdirSync(dir)) { const u = new URL(n + (statSync(new URL(n, dir)).isDirectory() ? '/' : ''), dir); if (n === 'node_modules' || n === '.next') continue; if (u.pathname.endsWith('/')) walk(u, out); else if (/\.(ts|tsx)$/.test(n)) out.push(fileURLToPath(u).replace(/\\/g, '/')); }
   return out;
 }
-test('A2. login (5), forgot-password (1), reset-password (1), settings (1), auth/callback (1): every friendlyAuthError call ends with t, and t is in scope', () => {
+test('A2. login (5), forgot-password (1), reset-password (1), auth/callback (1): every friendlyAuthError call ends with t, and t is in scope', () => {
   for (const [f, n] of PAGES) assert.deepEqual(siteViolations(read(f), 'friendlyAuthError', n, 't', true), [], f);
   /* the five are ALL the callers: a sixth page that calls it with one argument keeps English for ko / zh / ru and nothing here would see it */
-  const callers = ['app', 'components', 'lib'].flatMap((d) => walk(new URL(`../${d}/`, import.meta.url))).filter((p) => /friendlyAuthError\(/.test(readFileSync(p.replace(/^\/(?=[A-Za-z]:)/, ''), 'utf8')) && !/lib\/authErrors\.ts$/.test(p)).map((p) => p.replace(/^.*\/(app|components|lib)\//, '$1/')).sort();
+  const callers = ['app', 'components', 'lib'].flatMap((d) => walk(new URL(`../${d}/`, import.meta.url))).filter((p) => /friendlyAuthError\(/.test(readFileSync(p, 'utf8')) && !/lib\/authErrors\.ts$/.test(p)).map((p) => p.replace(/^.*\/(app|components|lib)\//, '$1/')).sort();
   assert.deepEqual(callers, PAGES.map(([f]) => f).sort(), 'the set of pages that call friendlyAuthError changed');
   /* #2835: the reason is asked for once a fresh Turnstile token exists, so the translated sentence is kept with the question and printed with the answer */
   const login = read('app/(main)/login/page.tsx');
-  assert.ok(login.includes('setBanAsk({ email: trimmed, password, message: friendlyAuthError(error.message, t) })') && login.includes('`${ask.message} Reason: ${j.reason}`'), 'the suspended "Reason:" line must go through t too');
+  /* RE-ANCHORED for #3161 (#7, #8): the "Reason:" word is no longer a template literal in the page; the whole line is the label LOGIN_BAN_REASON ({message} {reason}), so it follows the language like the rest. */
+  assert.ok(login.includes('setBanAsk({ email: trimmed, password, message: friendlyAuthError(error.message, t) })') && login.includes("t('LOGIN_BAN_REASON', { message: ask.message, reason: j.reason })"), 'the suspended "Reason:" line must go through t too');
+  assert.ok(!login.includes('Reason: ${j.reason}'), 'the English "Reason:" is hardcoded in the page again');
+  assert.match(read('lib/labelDefaults.en.json'), /"LOGIN_BAN_REASON": "\{message\} Reason: \{reason\}"/, 'the English default of LOGIN_BAN_REASON changed');
 });
 test('A2-CONTROL. a one-argument call, a missing call, and a call outside the component that holds t are flagged', () => {
   const good = '\nfunction P() {\n  const { t } = useLabels();\n  const f = () => { setError(friendlyAuthError(error.message, t)); };\n}\n';
@@ -323,8 +350,15 @@ test('D2. LandingTerminal reads the dictionary for the footer words and builds t
   for (const [href, key] of [['/disclaimer', 'disclaimer'], ['/terms', 'terms'], ['/privacy', 'privacy'], ['/contact', 'contact']] as const) assert.ok(s.includes(`['${href}', dict.footer.links.${key}]`) || s.includes(`href="${href}"`) && s.includes(`dict.footer.links.${key}`), `${href} is not wired to dict.footer.links.${key}`);
   assert.ok(s.includes('{dict.footer.riskTitle}'), 'the "Risk disclosure" heading is not read from the dictionary');
   assert.doesNotMatch(s, /'Terms of Use'|'Privacy Policy'|>Risk disclosure<|>Disclaimer<\/Link>|>Terms of Use<|>Privacy Policy<|>Contact<\/Link>|you acknowledge that you understand/, 'a footer word is hardcoded in English again');
-  /* the premise of "stays English on purpose": these six labels and the paragraphs are literals in the component, so they are English in every locale, and the file still reads no labels */
-  for (const lbl of ['Educational Use', 'Trading Risk', 'No Investment Advice', 'AI Analysis', 'Data Sources', 'No Affiliation']) assert.ok(s.includes(`label: '${lbl}'`), `the disclosure heading "${lbl}" moved: the "stays English" premise changed`);
+  /* RE-ANCHORED for #3160 (#3, PM): the six disclosure HEADINGS now read in the visitor's language from the dictionary; the six BODIES still stay English (literals in the component, the legal wording is not machine-translated), and the file still reads no labels. */
+  for (const key of ['educational', 'risk', 'advice', 'ai', 'sources', 'affiliation'] as const) {
+    assert.ok(s.includes(`label: dict.footer.disclosureHeads.${key},`), `the disclosure heading ${key} is no longer read from the dictionary`);
+    for (const l of ['ko', 'zh', 'ru', 'ar']) {
+      const heads = (ALL_DICTS[l] as unknown as { footer: { disclosureHeads: Record<string, string> } }).footer.disclosureHeads;
+      assert.ok(heads[key] && heads[key] !== (dEn as unknown as { footer: { disclosureHeads: Record<string, string> } }).footer.disclosureHeads[key], `${l}: the ${key} heading is empty or still the English one`);
+    }
+  }
+  for (const body of ['All content - signals, scores', 'Crypto trading involves substantial risk', 'We are not a registered investment advisor', 'Price, funding, and OI data sourced from', 'LiquidityHQ is not affiliated with']) assert.ok(s.includes(`text: '${body}`), `the disclosure body "${body}..." moved: the "bodies stay English" premise changed`);
   assert.doesNotMatch(s, /useLabels/, 'the landing terminal now reads the labels provider (landingReadsNoLabels owns that rule)');
   /* the split, run on every locale, gives the slot order that locale wrote and every slot maps to a real href */
   const slots = (ack: string) => ack.split(/(\{disclaimer\}|\{terms\}|\{privacy\})/).filter((p) => /^\{\w+\}$/.test(p));
@@ -537,8 +571,8 @@ test('T1-CONTROL. a function that sends minutes to the hours key, swaps a variab
   m('ms', "t('MARKET_STRUCTURE_AGO_H', { h })", "`~${h}h ago`", 'fmtAge reverts to English');
 });
 test('T2. every call of the time helpers passes t; the alert source id and the stable pushAlert are as written', () => {
-  const need = (src: string, name: string, n: number, last: string) => assert.deepEqual(siteViolations(src, name, n, last, false), [], name);
-  need(SRC.briefing, 'tsAgo', 2, 't'); need(SRC.chat, 'relTime', 1, 't'); need(SRC.ticker, 'timeAgo', 1, 't'); need(SRC.ms, 'fmtAge', 2, 't');
+  const need = (src: string, name: string, n: number, last: string, third?: RegExp) => assert.deepEqual(siteViolations(src, name, n, last, false, third), [], name);
+  need(SRC.briefing, 'tsAgo', 2, 't'); need(SRC.chat, 'relTime', 1, 't', /^dateLocale\(locale\)$/); need(SRC.ticker, 'timeAgo', 1, 't'); need(SRC.ms, 'fmtAge', 2, 't');
   need(SRC.provider, 'timeAgo', 1, 'tRef.current'); need(SRC.provider, 'countdown', 2, 'tRef.current'); // #2831: the upcoming line and the happening-now line
   assert.match(SRC.ticker, /\[sorted, t\]\);/, 'the ticker text memo does not depend on t: a language change would not re-render it');
   assert.ok(SRC.provider.includes("'Calendar', Math.floor(Date.now() / 1000), 'amber',"), "the upcoming alert's source id 'Calendar' changed (the code compares it)");
@@ -553,4 +587,17 @@ test('T2-CONTROL. a call without t, a wrong count and a wrong second argument ar
   assert.ok(siteViolations('a(tsAgo(e.ts), tsAgo(w.ts, t))', 'tsAgo', 2, 't', false).length, 'a one-argument call passed');
   assert.ok(siteViolations('a(tsAgo(e.ts, t))', 'tsAgo', 2, 't', false).length, 'a missing call passed');
   assert.ok(siteViolations('a(timeAgo(ts, t))', 'timeAgo', 1, 'tRef.current', false).length, 'the provider calling with a stale t passed');
+  const loc = /^dateLocale\(locale\)$/;
+  assert.deepEqual(siteViolations('a(relTime(c.ts, t, dateLocale(locale)))', 'relTime', 1, 't', false, loc), []);
+  assert.ok(siteViolations('a(relTime(c.ts, t))', 'relTime', 1, 't', false, loc).length, 'a relTime call without the date locale passed');
+  assert.ok(siteViolations('a(relTime(c.ts, t, undefined))', 'relTime', 1, 't', false, loc).length, 'a relTime call with the browser language (undefined) passed');
+  assert.ok(siteViolations('a(relTime(c.ts, x, dateLocale(locale)))', 'relTime', 1, 't', false, loc).length, 'a relTime call with a wrong second argument passed');
+});
+
+test('S1. #3175 Settings turns the password route codes into labels, never a raw server message', () => {
+  const st = read('app/(main)/settings/page.tsx');
+  assert.ok(st.includes("fetch('/api/account/password'"), 'Settings no longer posts to the password route');
+  assert.ok(st.includes("code === 'wrong_current_password') setPwError(t('SETTINGS_PASSWORD_WRONG_CURRENT'))"), 'a wrong current password is not shown as its label');
+  const at = st.indexOf("fetch('/api/account/password'"); const block = st.slice(at, at + 1600);
+  for (const raw of ['setPwError(json.', 'setPwError(data.', 'setPwError(body.', 'setPwError(err.', 'setPwError(error.', 'setPwError(j.']) assert.equal(block.includes(raw), false, 'a raw server message reaches the page: ' + raw);
 });
