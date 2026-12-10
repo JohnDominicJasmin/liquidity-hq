@@ -32,3 +32,7 @@
  * plus the repair) and the model did not answer in the required form. The user sees a normal verdict,
  * so nothing on screen says the contract is degrading. */
 export const VERDICT_RESTATED_CHECK = 'verdict restated by a second pass: the answer did not state SIGNAL and CONFIDENCE in the required form';
+
+/* The `checks` entry that makes /api/grok REFUSE a read (and give the use back): every sentence of its reasoning contradicted the market data it was handed, so the guard
+ * (lib/readSanity.ts) removed all of it. It used to put the original text back, which showed exactly the contradiction the guard exists to stop. Read by the route, not only by a human. */
+export const READ_MISMATCH_CHECK = 'read refused: every sentence of its reasoning contradicted the market data it was given';
