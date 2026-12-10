@@ -23,8 +23,9 @@ export function utcHourToLocalTime(utcHour: number, utcMinute = 0): string {
  * clock that is already rendering their local time. Replaces a hardcoded zone label
  * suffixes, which claimed one specific zone for a number that was never in it.
  */
-export function localZoneAbbr(): string {
-  const parts = new Intl.DateTimeFormat(undefined, { timeZoneName: 'short' }).formatToParts(new Date());
+export function localZoneAbbr(at: Date = new Date()): string {
+  // `at` is the instant the time beside it belongs to: a zone's name changes with its daylight saving ("GMT" in January, "BST" in April), so a label read for NOW is wrong beside an event on the other side of a switch.
+  const parts = new Intl.DateTimeFormat(undefined, { timeZoneName: 'short' }).formatToParts(at);
   return parts.find(p => p.type === 'timeZoneName')?.value ?? '';
 }
 
