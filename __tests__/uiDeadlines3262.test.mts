@@ -34,7 +34,7 @@ test('D2. the six Alerts handlers carry a 15 s deadline and each sits in a try w
     const after = src.slice(c!.at, c!.at + 1500); assert.ok(/\} catch/.test(after), `${name}: no catch of its own after the request`); assert.ok(src.lastIndexOf('try {', c!.at) > src.lastIndexOf('\n  const ', c!.at) - 400 || src.lastIndexOf('try {', c!.at) > c!.at - 600, `${name}: the request is not inside a try`);
   }
   const without = calls.filter((c) => !/deadlineSignal\(/.test(c.call));
-  assert.equal(without.length, 3, 'the set of requests without a deadline changed: ' + without.map((c) => url(c.call)).join(', '));
+  assert.ok(without.length <= 3, 'a request without a deadline was ADDED (at most the three known seeding calls may lack one; giving them a deadline is welcome): ' + without.map((c) => url(c.call)).join(', '));
   for (const c of without) assert.ok(/url|alert-prefs/.test(url(c.call)) && /muted: true/.test(c.call) && /seeded|coin:|ema_signal_|marker/.test(c.call) && /\.catch\(\(\) => \{\}\)/.test(src.slice(c.at, c.at + c.call.length + 20)), 'a request without a deadline is not one of the known seeding calls: ' + c.call.slice(0, 80));
   assert.equal(calls.filter((c) => /deadlineSignal\(15_000\)/.test(c.call)).length >= 8, true, 'fewer than eight 15 s deadlines on the Alerts page');
   assert.ok(src.includes("import { deadlineSignal } from '@/lib/deadlineSignal';"));
