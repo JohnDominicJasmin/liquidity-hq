@@ -67,13 +67,16 @@ async function shoot(page: Page, pg: string, state: string, width: number, theme
 }
 const go = async (page: Page, path: string, wait = 9_000) => { await page.goto(path, { waitUntil: 'domcontentloaded', timeout: 90_000 }); await page.waitForTimeout(wait); };
 
-for (const width of [390, 768, 1280]) {
+for (const width of [390, 768, 1280]) {   // journal only below: the Alerts tests of the first run all passed
   for (const theme of ['dark', 'light'] as const) {
     test(`journal ${width} ${theme}`, async ({ browser }) => {
       for (const [state, mode] of [['list', { trades: 'rows' }], ['empty', { trades: 'empty' }], ['loading', { trades: 'hold' }], ['error', { trades: 'error' }]] as const) {
         const { ctx, page } = await world(browser, width, theme, mode);
         try {
           await go(page, '/journal', state === 'loading' ? 6_000 : 9_000);
+          J(`journal ${state} opens on: ${flat(await page.locator('[role=tab][aria-selected=true]').first().innerText().catch(() => 'no selected tab'), 40)}`);
+          await page.getByTestId('journal-tab').filter({ hasText: /history/i }).first().click().catch(() => J('history tab not found'));
+          await page.waitForTimeout(1_500);
           await shoot(page, 'journal', state, width, theme);
           if (state === 'list') {
             const del = page.getByRole('button', { name: /delete trade/i }).first(); await del.scrollIntoViewIfNeeded().catch(() => {}); await del.click().catch(() => J('delete button not found'));
@@ -89,22 +92,6 @@ for (const width of [390, 768, 1280]) {
             await shoot(page, 'journal', 'close-form', width, theme);
           }
           if (state === 'empty') { const lt = page.getByTestId('journal-log-trade').first(); await lt.click().catch(() => J('log trade button not found')); await shoot(page, 'journal', 'log-form', width, theme); }
-        } catch (e) { J(`STOPPED ${state}: ${flat(String(e), 200)}`); }
-        await ctx.close();
-      }
-    });
-    test(`alerts ${width} ${theme}`, async ({ browser }) => {
-      for (const [state, mode] of [['disconnected', {}], ['connected', { telegram: true }], ['empty', { alerts: 'empty' }], ['prefs-error', { prefsError: true }]] as const) {
-        const { ctx, page } = await world(browser, width, theme, mode as Mode);
-        try {
-          await go(page, '/alerts');
-          await shoot(page, 'alerts', state, width, theme);
-          if (state === 'disconnected') {
-            const del = page.getByRole('button', { name: /delete alert|remove alert|✕/i }).first(); await del.scrollIntoViewIfNeeded().catch(() => {}); await del.click().catch(() => J('delete alert button not found'));
-            await shoot(page, 'alerts', 'undo-toast', width, theme);
-            const undo = page.getByRole('button', { name: /^undo$/i }).first(); J(`undo present ${await undo.count()} | toast: ${flat(await page.locator('[role=status]').allInnerTexts().then((a) => a.join(' | ')).catch(() => ''), 200)}`);
-            await undo.click().catch(() => {}); await shoot(page, 'alerts', 'after-undo', width, theme);
-          }
         } catch (e) { J(`STOPPED ${state}: ${flat(String(e), 200)}`); }
         await ctx.close();
       }
