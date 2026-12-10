@@ -94,7 +94,8 @@ export async function DELETE(req: NextRequest) {
   if (!endpoint) return NextResponse.json({ error: 'Missing endpoint' }, { status: 400 });
 
   const admin = getSupabaseAdmin();
-  await admin.from(T.push_subscriptions).delete().match({ user_id: user.id, endpoint });
+  const { error: delError } = await admin.from(T.push_subscriptions).delete().match({ user_id: user.id, endpoint });
+  if (delError) return apiError('push/subscribe', delError);
 
   return NextResponse.json({ ok: true });
 }
