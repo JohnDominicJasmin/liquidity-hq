@@ -34,7 +34,7 @@ export const EXPLAINERS: Record<ExplainerTopic, { title: LabelKey; paras: LabelK
     faq: [{ q: 'SEO_MARKETS_Q1', a: 'SEO_MARKETS_A1' }, { q: 'SEO_MARKETS_Q2', a: 'SEO_MARKETS_A2' }, { q: 'SEO_MARKETS_Q3', a: 'SEO_MARKETS_A3' }, { q: 'SEO_MARKETS_Q4', a: 'SEO_MARKETS_A4' }],
   },
   news: {
-    title: 'SEO_NEWS_TITLE', paras: ['SEO_NEWS_P1', 'SEO_NEWS_P2'],
+    title: 'SEO_NEWS_TITLE', paras: ['SEO_NEWS_P1', 'SEO_NEWS_P2B'],
     faq: [{ q: 'SEO_NEWS_Q1', a: 'SEO_NEWS_A1' }, { q: 'SEO_NEWS_Q2', a: 'SEO_NEWS_A2' }, { q: 'SEO_NEWS_Q3', a: 'SEO_NEWS_A3' }, { q: 'SEO_NEWS_Q4', a: 'SEO_NEWS_A4' }],
   },
 };

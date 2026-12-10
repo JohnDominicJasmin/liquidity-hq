@@ -123,12 +123,42 @@ function remember(token: string, user: TokenUser): void {
 export async function fetchAuthUser(token: string) {
   const sb = userClient(token);
   const { data } = await sb.auth.getUser();
-  return data.user ?? null;
+  const user = data.user ?? null;
+  /* A BAN STOPS THE API AT ONCE (account hunt S7, PM 2026-12-10): Auth's own answer carries banned_until. An account whose ban end is in the future is not a user here, whatever the token still says. */
+  if (user && isBannedUntil((user as { banned_until?: string | null }).banned_until)) return null;
+  return user;
+}
+
+/** True when a `banned_until` timestamp is in the future. Missing, unparseable or past: not banned. */
+export function isBannedUntil(bannedUntil: string | null | undefined, nowMs: number = Date.now()): boolean {
+  if (!bannedUntil) return false;
+  const t = Date.parse(bannedUntil);
+  return Number.isFinite(t) && t > nowMs;
 }
 
 /** The user a bearer token belongs to, or null. Verified locally and cached until the token expires; Auth is asked only for a token that
  *  cannot be verified locally (see the header). */
 export async function userFromToken(token: string | null | undefined): Promise<TokenUser | null> {
+  const u = await verifiedUserFromToken(token);
+  /* A BAN STOPS EVERY API AT ONCE (account hunt S7, PM 2026-12-10): a token that verifies locally stays valid until it expires, so the ban flag is read for the person it names. One indexed read, remembered for
+     BAN_CHECK_TTL_MS per account, so the load the local check removed (#1397) does not come back: a ban bites within that time on any route. */
+  if (u && (await bannedRecently(u.id))) return null;
+  return u;
+}
+
+const BAN_CHECK_TTL_MS = 15_000;
+const banned = new Map<string, { at: number; banned: boolean }>();
+async function bannedRecently(userId: string): Promise<boolean> {
+  const now = Date.now();
+  const hit = banned.get(userId);
+  if (hit && now - hit.at < BAN_CHECK_TTL_MS) return hit.banned;
+  const result = await isAccountBanned(userId);
+  banned.set(userId, { at: now, banned: result });
+  if (banned.size > 2000) { const oldest = banned.keys().next(); if (!oldest.done) banned.delete(oldest.value); }
+  return result;
+}
+
+async function verifiedUserFromToken(token: string | null | undefined): Promise<TokenUser | null> {
   if (!token) return null;
   const now = Date.now();
   const hit = state.verified.get(token);
