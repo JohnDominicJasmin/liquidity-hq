@@ -5,7 +5,7 @@ import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { apiError } from '@/lib/apiError';
 import { classifyNews, GEO_KEYWORDS, hasAnyKeyword } from '@/lib/classify';
 import { fetchAllFeeds, fetchFinnhubCategory } from '@/lib/newsFeeds';
-import { recordApiHealth } from '@/lib/apiHealth';
+import { recordApiHealth, healthError, type HealthReport } from '@/lib/apiHealth';
 import { dedupKey, identitiesOf } from '@/lib/newsDedup';
 import { T } from '@/lib/tables';
 
@@ -35,10 +35,42 @@ function matchesGeo(text: string): boolean {
   return GEO_KEYWORDS.some(g => hasAnyKeyword(text, g.kw));
 }
 
+/* THE ROWS ALREADY HELD, ALL OF THEM OR NONE (hunt N1). A plain read is cut off at 1000 rows by the database, and its error used to be ignored, so a failed or partial read meant "nothing held" and a story already stored
+   under its other identity went in a second time. This pages through the window and answers null when ANY page failed or the window is implausibly large: the caller then stores nothing this run (the feeds still hold
+   the stories a minute later) instead of guessing. */
+const HELD_PAGE = 1000;
+const HELD_MAX_PAGES = 10;
+async function readHeld(sb: ReturnType<typeof getSupabaseAdmin>, fromIso: string): Promise<Set<string> | null> {
+  const held = new Set<string>();
+  for (let page = 0; page < HELD_MAX_PAGES; page++) {
+    const { data, error } = await sb
+      .from(T.news)
+      .select('headline, link')
+      .gte('published_at', fromIso)
+      .order('published_at', { ascending: false })
+      .order('dedup_key')
+      .range(page * HELD_PAGE, page * HELD_PAGE + HELD_PAGE - 1);
+    if (error) return null;
+    for (const r of data ?? []) for (const id of identitiesOf(r.headline ?? '', r.link)) held.add(id);
+    if ((data?.length ?? 0) < HELD_PAGE) return held;
+  }
+  return null;
+}
+
 export async function POST(req: Request) {
   if (!checkCronAuth(req)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+
+  /* HEALTH IS RECORDED AFTER THE STORE, NOT BEFORE IT (hunt N2). It used to be written as soon as the feeds answered, so a failed insert answered 500 while every source still read healthy. The reports are kept
+     here and written once, with a `news:store` row that says whether this run's rows really reached the table (and whose last_ok_at is the freshness the health endpoint reports, H1). */
+  let reports: HealthReport[] = [];
+  let finished = false;   // one store row per run: a throw after the success row must not add a failure row
+  const finish = async (storeOk: boolean, detail: string, items: number): Promise<void> => {
+    if (finished) return;
+    finished = true;
+    await recordApiHealth([...reports, { source: 'news:store', category: 'news', ok: storeOk, detail, items }]);
+  };
 
   try {
     const nowSec = Math.floor(Date.now() / 1000);
@@ -63,7 +95,7 @@ export async function POST(req: Request) {
     // An empty Finnhub array is a failure, not an empty news day: it is what
     // both a missing FINNHUB_KEY and an upstream outage look like, and either
     // is worth surfacing.
-    await recordApiHealth([
+    reports = [
       ...feeds.outcomes.map(o => ({
         source: `rss:${o.source}`,
         category: 'news' as const,
@@ -85,7 +117,7 @@ export async function POST(req: Request) {
         detail: fhGeneral.length > 0 ? `${fhGeneral.length} articles` : 'no articles (key missing or upstream down)',
         items: fhGeneral.length,
       },
-    ]);
+    ];
 
     // Dedup on BOTH identities, not just the stored key. The same article can
     // arrive from RSS with a link (keyed by URL) and from Finnhub without one
@@ -182,14 +214,10 @@ export async function POST(req: Request) {
     // this window can still insert the same story twice, exactly as before.
     // The key still guards the exact-key case, so nothing regresses; this only
     // catches what the key structurally cannot see.
-    const { data: current } = await sb
-      .from(T.news)
-      .select('headline, link')
-      .gte('published_at', new Date(cutoff * 1000).toISOString());
-
-    const held = new Set<string>();
-    for (const r of current ?? []) {
-      for (const id of identitiesOf(r.headline ?? '', r.link)) held.add(id);
+    const held = await readHeld(sb, new Date(cutoff * 1000).toISOString());
+    if (!held) {
+      await finish(false, 'could not read the stored window - nothing stored this run', 0);
+      return apiError('news/ingest', new Error('held read failed'), 500, 'News dedup read failed');
     }
 
     const rows = batch.filter(r => !identitiesOf(r.headline, r.link).some(id => held.has(id)));
@@ -203,16 +231,21 @@ export async function POST(req: Request) {
         .from(T.news)
         .upsert(rows, { onConflict: 'dedup_key', ignoreDuplicates: true })
         .select('dedup_key');
-      if (error) return apiError('news/ingest', error, 500, 'News insert failed');
+      if (error) {
+        await finish(false, `insert failed: ${healthError(error.message)}`, 0);
+        return apiError('news/ingest', error, 500, 'News insert failed');
+      }
       inserted = data?.length ?? 0;
     }
+    await finish(true, `${inserted} new of ${rows.length} checked`, inserted);
 
     // Rows older than the client's display window are unreachable - prune so
     // the table stays a rolling buffer rather than growing forever.
-    await sb
+    const { error: pruneErr } = await sb
       .from(T.news)
       .delete()
       .lt('published_at', new Date((cutoff - MAX_AGE_SEC) * 1000).toISOString());
+    if (pruneErr) console.warn(`[news/ingest] prune failed: ${pruneErr.message}`);   // N3: the table only grows until a later run succeeds; reported, never silent
 
     /* ALREADY-STORED FUTURE ROWS ARE COUNTED AND REPORTED, NEVER DELETED, AND THAT IS DELIBERATE.
 
@@ -226,7 +259,7 @@ export async function POST(req: Request) {
        when our clock is wrong is mild. Deleting FUTURE-stamped content on a wrong clock means a
        server running slow erases current news - a guard whose failure mode is destroying live data
        is worse than the bug it fixes. So this reports and a human decides. */
-    const { count: futureHeld } = await sb
+    const { count: futureHeld, error: futureErr } = await sb
       .from(T.news)
       .select('dedup_key', { count: 'exact', head: true })
       .gt('published_at', new Date((nowSec + MAX_FUTURE_SEC) * 1000).toISOString());
@@ -238,12 +271,16 @@ export async function POST(req: Request) {
        hundred that did not matter. A log line that always fires is not a signal. too_old stays in the
        RETURNED counts, where a caller can read it deliberately. */
     const notable = notableOf(rejected);
-    if (notable.length > 0 || (futureHeld ?? 0) > 0) {
-      console.warn(`[news/ingest] notable=${JSON.stringify(Object.fromEntries(notable))} rejected_total=${rejectedTotal} future_rows_held=${futureHeld ?? 0}`);
+    /* N3: a failed count is UNKNOWN (null), never 0. */
+    const futureKnown = futureErr ? null : (futureHeld ?? 0);
+    if (futureErr) console.warn(`[news/ingest] future-row count failed: ${futureErr.message}`);
+    if (notable.length > 0 || (futureKnown ?? 0) > 0) {
+      console.warn(`[news/ingest] notable=${JSON.stringify(Object.fromEntries(notable))} rejected_total=${rejectedTotal} future_rows_held=${futureKnown ?? 'unknown'}`);
     }
 
-    return NextResponse.json({ ok: true, scanned: rows.length, inserted, rejected, futureHeld: futureHeld ?? 0 });
+    return NextResponse.json({ ok: true, scanned: rows.length, inserted, rejected, futureHeld: futureKnown, pruned: !pruneErr });
   } catch (e) {
+    await finish(false, `ingest threw: ${healthError(e)}`, 0);
     return apiError('news/ingest', e, 500, 'News ingest failed');
   }
 }

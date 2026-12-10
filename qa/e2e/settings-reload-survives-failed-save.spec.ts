@@ -77,7 +77,7 @@ test.describe('settings survive a reload after a failed save (#1201, #1188 part 
       await page.goto('/settings', { waitUntil: 'domcontentloaded' });
       await page.waitForTimeout(4000);
 
-      const input = page.getByLabel('Account Size', { exact: true }).first();
+      const input = page.getByLabel('Account size', { exact: true }).first();
       await expect(input, 'Account Size field never rendered - this run measured nothing').toBeVisible({ timeout: 15_000 });
 
       originalValue = await input.inputValue();
@@ -109,7 +109,7 @@ test.describe('settings survive a reload after a failed save (#1201, #1188 part 
       await page.reload({ waitUntil: 'domcontentloaded' });
       await page.waitForTimeout(4000);
 
-      const afterReload = page.getByLabel('Account Size', { exact: true }).first();
+      const afterReload = page.getByLabel('Account size', { exact: true }).first();
       await expect(afterReload, 'Account Size field did not render after reload').toBeVisible({ timeout: 15_000 });
       const afterValue = await afterReload.inputValue();
 

@@ -16,6 +16,7 @@
 
 import type { Bias } from '@/components/StopLossZone';
 import type { RealYield } from './realYield.ts';
+import type { LabelKey } from './labelKeys.ts';
 
 // Mirrors app/api/econ-calendar/route.ts's CalEvent - kept local rather than imported
 // since that file is a server route (matches the convention in app/econ-calendar/page.tsx).
@@ -89,10 +90,15 @@ export function multiTfRsiFactor(rsi14: number | null, rsi1h: number | null, rsi
   return { kind: 'directional', label: 'Multi-TF RSI Alignment', dir: sum > 0 ? 'bull' : sum < 0 ? 'bear' : 'neutral', weight: 20 };
 }
 
+export interface ReasonPart { key: LabelKey; vars?: Record<string, string | number>; whenKey?: LabelKey; whenN?: number }
+
 /* ── Macro / event risk overlay - separate from the score above ── */
 export interface MacroRisk {
   level: 'none' | 'caution' | 'danger';
   reasons: string[];
+  /* The same reasons as label keys, one per entry of `reasons` and in the same order (null where a reason has no key), so the page can show them in its language (142qe3).
+     `reasons` stays the English text the AI context and the Telegram message use. `whenKey` is a label that fills {when}. */
+  reasonParts?: (ReasonPart | null)[];
   /* True when the verdict was computed from a calendar we cannot vouch for
      (#298). `level: 'none'` then means "nothing found in an incomplete set",
      which is not the same claim as "nothing scheduled" - and the two are
@@ -119,6 +125,7 @@ export function computeMacroRisk(
   stale = false, real10y: RealYield | null = null,
 ): MacroRisk {
   const reasons: string[] = [];
+  const reasonParts: (ReasonPart | null)[] = [];
   let level: MacroRisk['level'] = 'none';
 
   const upcoming = events
@@ -130,12 +137,16 @@ export function computeMacroRisk(
     const { e, ms } = upcoming[0];
     const mins = Math.round(ms / 60_000);
     const when = mins <= 0 ? 'releasing now' : mins < 60 ? `in ${mins}m` : `in ${(mins / 60).toFixed(1)}h`;
+    const whenKeyOf: LabelKey = mins <= 0 ? 'CONFLUENCE_REASON_WHEN_NOW' : mins < 60 ? 'CONFLUENCE_REASON_WHEN_MIN' : 'CONFLUENCE_REASON_WHEN_HOUR';
+    const whenN = mins < 60 ? mins : Number((mins / 60).toFixed(1));
     if (ms <= EVENT_DANGER_MS) {
       level = 'danger';
       reasons.push(`${e.name} ${when} - high-impact event within 30 min`);
+      reasonParts.push({ key: 'CONFLUENCE_REASON_EVENT_DANGER', vars: { name: e.name }, whenKey: whenKeyOf, whenN });
     } else {
       level = 'caution';
       reasons.push(`${e.name} ${when}`);
+      reasonParts.push({ key: 'CONFLUENCE_REASON_EVENT', vars: { name: e.name }, whenKey: whenKeyOf, whenN });
     }
   }
 
@@ -143,9 +154,11 @@ export function computeMacroRisk(
     if (jpyUsd >= 160) {
       level = 'danger';
       reasons.push(`USD/JPY ${jpyUsd.toFixed(1)} - at or above 160`);
+      reasonParts.push({ key: 'CONFLUENCE_REASON_JPY_HIGH', vars: { rate: jpyUsd.toFixed(1) } });
     } else if (jpyUsd >= 158 && level !== 'danger') {
       level = 'caution';
       reasons.push(`USD/JPY ${jpyUsd.toFixed(1)} - between 158 and 160`);
+      reasonParts.push({ key: 'CONFLUENCE_REASON_JPY_MID', vars: { rate: jpyUsd.toFixed(1) } });
     }
   }
 
@@ -167,9 +180,11 @@ export function computeMacroRisk(
     if (real10y.signal === 'tightening') {
       if (level !== 'danger') level = 'caution';
       reasons.push(real10y.note);
+      reasonParts.push(null);
     } else if (real10y.signal === 'unknown') {
       yieldUnknown = true;
       reasons.push(real10y.note);
+      reasonParts.push(null);
     }
   }
 
@@ -184,14 +199,15 @@ export function computeMacroRisk(
      is untouched by it, and `unknown` (the quiet-band flag) still needs the level to be 'none'. */
   const calendarUnknown = stale && upcoming.length === 0;
   if (calendarUnknown) {
+    reasonParts.push({ key: 'CONFLUENCE_REASON_CALENDAR_STALE' });
     reasons.push('Macro risk excludes the event calendar, which is out of date.');   // says what was used, no failure wording (PM 2026-11-20)
   }
 
   // Two independent things can be unmeasurable at once, and the band shows both
   // rather than letting whichever is checked first hide the other.
   if (level === 'none' && (calendarUnknown || yieldUnknown)) {
-    return { level: 'none', unknown: true, reasons };
+    return { level: 'none', unknown: true, reasons, reasonParts };
   }
 
-  return { level, reasons };
+  return { level, reasons, reasonParts };
 }
