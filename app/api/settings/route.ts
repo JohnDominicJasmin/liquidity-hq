@@ -250,8 +250,8 @@ export async function PATCH(req: NextRequest) {
       { onConflict: 'user_id' },
     );
 
-  /* A deploy that lands before the column (migration 20261214t) loses only the range, never the save: the write is tried again without it. */
-  if (error && 'account_range' in acceptedPayload && /account_range/i.test(`${error.message ?? ''} ${(error as { details?: string }).details ?? ''}`)) {
+  /* A deploy that lands before the column and its grant (migration 20261214t) loses only the range, never the save: the write is tried again without it, and if that fails too its error is the one reported. */
+  if (error && 'account_range' in acceptedPayload) {   // a missing column or a missing grant: either way the range is not worth failing the save for
     const { account_range: _dropped, ...rest } = acceptedPayload;
     const { account_range: _ts, ...tsRest } = newFieldTimestamps;
     void _dropped; void _ts;
