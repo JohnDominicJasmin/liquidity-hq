@@ -3,7 +3,8 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/components/AuthProvider';
-import { getWhopCheckoutUrl, getWhopEmbed, isProBuyable, isWhopCheckoutConfiguredAnnual, isWhopCheckoutConfiguredFortnightly, type CheckoutPlan } from '@/lib/checkout';
+import { getWhopCheckoutUrl, getWhopEmbed, isProBuyable, isWhopCheckoutConfiguredAnnual, isWhopCheckoutConfiguredFortnightly, parseCheckoutPlan, type CheckoutPlan } from '@/lib/checkout';
+import { signInWallHref } from '@/lib/signInWall';
 import LoadingState from '@/components/LoadingState';
 import { EntitlementUnknownCard } from '@/components/UpgradeGateModal';
 import { useLabels } from '@/lib/labels';
@@ -237,7 +238,8 @@ export default function UpgradePage() {
      to it afterwards by the account id bound to the link, so a payer with no
      account has nothing to unlock. */
   function choosePlan(plan: CheckoutPlan) {
-    if (!user) { router.push('/login?signup=1&next=/upgrade'); return; }
+    /* The plan the visitor chose travels through the sign-up and the setup, and is chosen again on the way back (?plan=, one of the three, preselected below). */
+    if (!user) { router.push(signInWallHref(`/upgrade?plan=${plan}`, '/upgrade')); return; }
     if (document.activeElement instanceof HTMLElement) panelOpener.current = document.activeElement;
     setEmbedFailed(false);
     setBannersDismissed(true);
@@ -312,6 +314,15 @@ export default function UpgradePage() {
      Undecided reads as NOT ready, deliberately. A crawler missing a button costs nothing; a subscriber being
      offered a purchase they already made costs a refund and a support thread. */
   const purchaseReady = !loading && !(user && entitlementsLoading);
+  /* A PLAN CHOSEN BEFORE SIGNING UP IS CHOSEN AGAIN ON THE WAY BACK (PM 2026-12-11, conversion): ?plan= is allow-listed (lib/checkout.ts parseCheckoutPlan), acts once, and only for an account that can buy. */
+  const planFromLink = parseCheckoutPlan(searchParams.get('plan'));
+  const planPreselected = useRef(false);
+  useEffect(() => {
+    if (planPreselected.current || !planFromLink || !user || !purchaseReady || isPro || !getWhopCheckoutUrl(planFromLink, null)) return;
+    planPreselected.current = true;
+    choosePlan(planFromLink);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [planFromLink, user?.id, purchaseReady, isPro]);
 
 
   /* One button per plan, styled like the monthly one. Shown wherever its link is
