@@ -1546,6 +1546,8 @@
   "LIQ_BIAS_BALANCED_SUB": "Roughly equal liquidation pressure on both sides - no strong directional lean",
   "LIQ_TITLE": "Liquidation Map",
   "LIQ_SUBTITLE": "Estimated liquidation zones · nearest dense cluster",
+  "LIQ_SUBTITLE_PLAIN": "Estimated liquidation levels at common leverage, from today's price",
+  "LIQ_ASSUMPTION": "Where a position opened at today's price would be liquidated at each leverage. These are not measured liquidations: real positions were opened at many different prices.",
   "LIQ_COIN_COUNT": "{count} coins",
   "LIQ_LOADING_SR": "Loading {coin}…",
   "LIQ_NO_OI_DATA": "No open interest data for {coin}",

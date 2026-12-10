@@ -76,6 +76,9 @@ function TPanel({ children, style }: { children: React.ReactNode; style?: React.
   );
 }
 
+/* The leverages the plain ladder lists. */
+const PLAIN_LEVERAGES = new Set(['100x', '50x', '25x', '20x', '10x', '5x', '3x', '2x']);
+
 function BandRow({ b }: { b: Band }) {
   const isLong = b.side === 'long';
   const accent = isLong ? 'var(--red)' : 'var(--green-2)';
@@ -86,9 +89,9 @@ function BandRow({ b }: { b: Band }) {
         {b.distPct < 1 ? b.distPct.toFixed(1) : Math.round(b.distPct)}%
       </span>
       <span className="liq-row-lev" role="cell" style={{ color: accent }}>
-        {b.lev}{b.isMagnet ? ' ◆' : ''}
+        {b.lev}
       </span>
-      <div className="liq-row-bar-wrap" role="cell">
+      <div className="liq-row-bar-wrap" role="cell" hidden>
         {/* #1651: the bar is omitted, not zero-width, when there is no amount. `Math.max(b.barPct, 2)` floors every bar at 2%, so an
             unknown row still painted a stub - which reads as "a little liquidity here", a value, exactly what the fix removes from the
             column beside it. The floor stays for real amounts, where it keeps the smallest tier visible. Caught by rendering it: the
@@ -99,7 +102,7 @@ function BandRow({ b }: { b: Band }) {
           boxShadow: b.isMagnet ? `0 0 10px ${withAlpha(accent, '44')}` : 'none',
         }} />}
       </div>
-      <span className="liq-row-usd" role="cell" style={{ color: b.usdM === null ? 'var(--txt3)' : accent }}>{b.usdM === null ? '' : fmtM(b.usdM)}</span>
+      <span className="liq-row-usd" role="cell" hidden style={{ color: b.usdM === null ? 'var(--txt3)' : accent }}>{b.usdM === null ? '' : fmtM(b.usdM)}</span>
     </div>
   );
 }
@@ -295,8 +298,12 @@ export default function LiqTerminal() {
 
   const bands = useMemo(() => {
     if (!cd?.price || !cd?.oi) return null;
-    return computeBands(cd.price, cd.oi, cd.longRatio ?? null, cd.shortRatio ?? null, rangeConf.maxDist);
-  }, [cd?.price, cd?.oi, cd?.longRatio, cd?.shortRatio, rangeConf.maxDist]);
+    /* PLAIN LEVELS, NO DOLLARS (owner decision B, pending): the ladder is a leverage table applied to TODAY's price, so it carries no amount, no bar and no "densest cluster" (those came from hard-coded tier weights, not from the market).
+       Passing no long/short split makes computeBands leave every amount and the magnet out; only the round leverages are listed. */
+    const b = computeBands(cd.price, cd.oi, null, null, rangeConf.maxDist);
+    const keep = (x: Band) => PLAIN_LEVERAGES.has(x.lev);
+    return { ...b, longs: b.longs.filter(keep), shortsDisplay: b.shortsDisplay.filter(keep) };
+  }, [cd?.price, cd?.oi, rangeConf.maxDist]);
 
   /* No positioning, no bias: "balanced" would be a claim about a split nobody measured. */
   const bias = bands && bands.totalLongM !== null && bands.totalShortM !== null
@@ -314,7 +321,7 @@ export default function LiqTerminal() {
           {t('LIQ_TITLE')}
         </h1>
         <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>
-          {t('LIQ_SUBTITLE')}
+          {t('LIQ_SUBTITLE_PLAIN')}
         </div>
       </div>
 
@@ -580,8 +587,6 @@ export default function LiqTerminal() {
                 <span role="columnheader">{t('LIQ_HEATMAP_COL_PRICE')}</span>
                 <span role="columnheader">{t('LIQ_HEATMAP_COL_PCT_AWAY')}</span>
                 <span role="columnheader"><abbr title={t('LIQ_HEATMAP_COL_LEV_TITLE')}>{t('LIQ_HEATMAP_COL_LEV_ABBR')}</abbr></span>
-                <span role="columnheader">{t('LIQ_HEATMAP_COL_DENSITY')}</span>
-                <span role="columnheader" style={{ textAlign: 'right' }}>{t('LIQ_HEATMAP_COL_EST_USD')}</span>
               </div>
               {bands.shortsDisplay.map((b, i) => <BandRow key={`s${i}`} b={b} />)}
             </div>
@@ -616,14 +621,10 @@ export default function LiqTerminal() {
               <span className="liq-howto-dot" style={{ background: 'var(--red)' }} />
               <span><strong style={{ color: 'var(--red)' }}>{t('LIQ_LEGEND_LONG_BOLD')}</strong> - {t('LIQ_LEGEND_LONG_TEXT')}</span>
             </div>
-            <div className="liq-howto-row">
-              <span style={{ flexShrink: 0 }}>◆</span>
-              <span><strong>{t('LIQ_LEGEND_MAGNET_BOLD')}</strong> - {t('LIQ_LEGEND_MAGNET_TEXT')}</span>
-            </div>
           </div>
 
           <div className="liq-disclaimer">
-            {t('LIQ_DISCLAIMER')}
+            {t('LIQ_ASSUMPTION')}
           </div>
         </>
       )}
