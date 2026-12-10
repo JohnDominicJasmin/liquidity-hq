@@ -62,6 +62,7 @@ import { describeSelection, overlayStates, selectableIds, selectionForPlan } fro
 import { coinLockedForUnpaid, gateSignal, signalPlanFor } from '@/lib/signalCoinGate';
 import CoinMarketSnapshot from '@/components/CoinMarketSnapshot';
 import CoinIcon from '@/components/CoinIcon';
+import PriceAlertReachNote from '@/components/PriceAlertReachNote';
 import { useLabels } from '@/lib/labels';
 import StalePriceAge, { useHeldWhileStale } from '@/components/StalePriceAge';
 import { healthGradeA11y } from '@/lib/healthGradeA11y';
