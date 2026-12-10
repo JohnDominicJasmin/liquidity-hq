@@ -64,6 +64,6 @@ test('P5. no chat linked: not configured, and the plan is never read', async () 
 test('P6. the Settings page turns paused into the paused label and still offers Manage', () => {
   const src = readFileSync(new URL('../app/(main)/settings/page.tsx', import.meta.url), 'utf8');
   assert.match(src, /d\.configured \? \(d\.paused === true \? 'paused' : 'configured'\) : 'not_configured'/, 'only paused === true may pause (anything else is configured)');
-  assert.match(src, /tgStatus === 'paused'\s*\? t\('SETTINGS_TG_PAUSED_PRO'\)/);
-  assert.match(src, /tgStatus === 'configured' \|\| tgStatus === 'paused' \? t\('SETTINGS_TG_MANAGE_LINK'\)/, 'a paused account must still reach Manage alerts (to upgrade)');
+  assert.match(src, /tgStatus === 'paused'\s*\? t\('SETTINGS_TG_PAUSED_PRO2'\)/);
+  assert.match(src, /tgStatus === 'configured' \|\| tgStatus === 'paused' \? t\('SETTINGS_TG_MANAGE_LINK2'\)/, 'a paused account must still reach Manage alerts (to upgrade)');
 });

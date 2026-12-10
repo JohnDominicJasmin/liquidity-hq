@@ -34,6 +34,7 @@ register('data:text/javascript,' + encodeURIComponent(
 const SUPABASE = 'http://supabase.invalid';
 process.env.NEXT_PUBLIC_SUPABASE_URL = SUPABASE; process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'placeholder-anon'; process.env.SUPABASE_SERVICE_ROLE_KEY = 'placeholder-service';
 process.env.GROK_API_KEY = 'placeholder-xai';
+process.env.GROK_SERVER_CHART = '0';   /* #3146 turned the server-built chart ON by default; these tests are about the language of the read through the browser-built chart, so the server chart stays off here (serverChartCandles2844 covers the server one) */
 delete process.env.ANTHROPIC_API_KEY;
 const UID = '77777777-7777-4777-8777-777777777777';
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
