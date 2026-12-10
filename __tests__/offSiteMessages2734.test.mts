@@ -24,7 +24,7 @@ import { createRequire } from 'node:module';
 import * as nodeModule from 'node:module';
 import { buildDailySummaryMessages, topMovers, squeezeSetups, type Mover, type SqueezeRead } from '../lib/dailySummary.ts';
 import { computeDistributionScore } from '../lib/distribution.ts';
-import { classifyNews } from '../lib/classify.ts';
+import { classifyNews, isBreaking } from '../lib/classify.ts';
 import { squeezeEngine } from '../lib/squeezeEngine.ts';
 import { symbolDenominationFactor } from '../lib/coins.ts';
 import { tgKeep, localizeTelegram } from '../lib/telegramI18n.ts';
@@ -201,27 +201,35 @@ test('A3. neither (absent, empty, null, undefined): no figures line at all, no s
 async function newsRun(items: Array<Record<string, unknown>>): Promise<{ sent: string[]; fired: string[] }> {
   const sent: string[] = []; const now = Math.floor(Date.now() / 1000);
   const fn = build<(token: string, recipients: unknown[], muted: Map<string, Set<string>>, stamp: string) => Promise<string[]>>(ALERT, 'checkNews', ['escapeHtml', 'isMutedFor', 'recipientChatIds', 'CD'], {
-    tgKeep, classifyNews, onCooldown: () => false, markSent: () => {}, FINNHUB_KEY: 'k',
+    tgKeep, classifyNews, isBreaking, onCooldown: () => false, markSent: () => {}, FINNHUB_KEY: 'k',
     fetch: async (url: string) => url.includes('category=crypto') ? { ok: true, json: async () => items.map((i) => ({ datetime: now, ...i })) } : { ok: false, json: async () => [] },
     tg: async (_t: string, _to: unknown, text: string) => { sent.push(localizeTelegram(text, 'en', null)); return { sent: 1 }; },   // what the real tg() does to an English message: the tgKeep markers are removed before the send
   });
   const fired = await fn('tok', [{ userId: 'u1', chatId: '111' }], new Map(), STAMP); for (const s of sent) clean(s, 'news alert'); return { sent, fired };
 }
-const H1 = 'Missile attack closes the strait', H2 = 'Troops deploy to the border';
+/* RE-ANCHORED for #3250: a red headline goes out as a Breaking Alert only when it is market-moving (lib/classify.ts isBreaking), so the two headlines carry a market word. */
+const H1 = 'Major exchange hack drains $50M as withdrawals halted', H2 = 'Exchange hack drains funds from hot wallet';
 test('N1. with a source: the Source line is there, exactly', async () => {
   const { sent } = await newsRun([{ id: 1, headline: H1, source: 'Reuters' }]);
-  assert.deepEqual(sent, ['🚨 <b>Breaking Alert</b>\n\n<b>Missile attack closes the strait</b>\nSource: Reuters\n\n<i>Sent 12:00</i>']);
+  assert.deepEqual(sent, ['🚨 <b>Breaking Alert</b>\n\n<b>Major exchange hack drains $50M as withdrawals halted</b>\nSource: Reuters\n\n<i>Sent 12:00</i>']);
 });
 test('N2. a missing source (absent, undefined, null, empty) does not throw: the alert goes out with NO Source line', async () => {
   for (const src of [{}, { source: undefined }, { source: null }, { source: '' }]) {
     const { sent, fired } = await newsRun([{ id: 2, headline: H1, ...src }]);
-    assert.deepEqual(sent, ['🚨 <b>Breaking Alert</b>\n\n<b>Missile attack closes the strait</b>\n\n<i>Sent 12:00</i>'], JSON.stringify(src)); assert.equal(fired.length, 1); assert.doesNotMatch(sent[0], /Source/);
+    assert.deepEqual(sent, ['🚨 <b>Breaking Alert</b>\n\n<b>Major exchange hack drains $50M as withdrawals halted</b>\n\n<i>Sent 12:00</i>'], JSON.stringify(src)); assert.equal(fired.length, 1); assert.doesNotMatch(sent[0], /Source/);
   }
 });
 test('N3. a sourceless item no longer drops the rest of the run: the next items still send, in order', async () => {
   const { sent, fired } = await newsRun([{ id: 3, headline: H1 }, { id: 4, headline: H2, source: 'AP' }, { id: 5, headline: H1 + ' again' }]);
   assert.equal(sent.length, 3, `expected 3 alerts, got ${sent.length}`); assert.equal(fired.length, 3); assert.ok(sent[1].includes('Source: AP') && !sent[0].includes('Source') && !sent[2].includes('Source'));
   assert.equal(classifyNews(H1), 'red', 'CONTROL: the headline is a breaking one'); assert.equal(classifyNews(H2), 'red');
+});
+test('N4. #3250: a red headline with no market word is NOT sent as a Breaking Alert (it stays on the News page); a market-moving one still is. (The route reads only the last 10 minutes, so the one-hour age cap never bites here.)', async () => {
+  const NOT_MARKET = 'Missile attack closes the strait';
+  assert.equal(classifyNews(NOT_MARKET), 'red', 'CONTROL: it is a red headline'); assert.equal(isBreaking('red', NOT_MARKET, 60), false, 'CONTROL: but not a breaking one'); assert.equal(isBreaking('red', H1, 60), true, 'CONTROL: the market one is');
+  const r = await newsRun([{ id: 6, headline: NOT_MARKET, source: 'AP' }, { id: 7, headline: H1, source: 'AP' }]);
+  assert.equal(r.sent.length, 1, 'expected the market headline only, got ' + r.sent.length + ': ' + r.sent.join(' | '));
+  assert.ok(r.sent[0].includes(H1) && !r.sent.some((t) => t.includes('Missile')), 'the wrong item went out'); assert.equal(r.fired.length, 1);
 });
 
 /* ── W: the real whale alert (both venues) ── */
