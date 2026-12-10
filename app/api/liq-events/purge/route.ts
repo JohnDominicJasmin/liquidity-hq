@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { checkCronAuth } from '@/lib/cronAuth';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
+import { deleteOlderInSlices } from '@/lib/sliceDelete';
 
 /* Retention for the liquidation history, run on a schedule with the service role (#1632 item 4).
  *
@@ -69,20 +70,18 @@ export async function POST(req: Request) {
 
   try {
     const admin = getSupabaseAdmin();
-    const { error, count } = await admin
-      .from(T.liq_events)
-      .delete({ count: 'exact' })
-      .lt('ts', cutoff);
+    /* ONE BOUNDED SLICE AT A TIME (hunt L1): an hour of rows per statement, oldest first, so a long gap in the schedule cannot turn the first run into one statement that times out and fails every day after. */
+    const r = await deleteOlderInSlices(admin, T.liq_events, 'ts', cutoff, { sliceMs: 60 * 60_000, toValue: (ms) => ms, fromValue: (v) => Number(v) });
 
-    if (error) {
-      console.error(`[liq-purge] delete failed: ${error.message}`);
-      return NextResponse.json({ error: 'delete_failed' }, { status: 502 });
+    if (r.error) {
+      console.error(`[liq-purge] delete failed after ${r.deleted} rows in ${r.slices} slices: ${r.error}`);
+      return NextResponse.json({ error: 'delete_failed', deleted: r.deleted }, { status: 502 });
     }
 
     /* Logged on every run, including the zero. "Nothing to delete" and "the job stopped running" look
        identical from the table alone, and the table is the only place anyone would look. */
-    console.log(`[liq-purge] deleted=${count ?? 0} older_than=${new Date(cutoff).toISOString()}`);
-    return NextResponse.json({ deleted: count ?? 0, cutoff, retainDays: RETAIN_MS / 86_400_000 });
+    console.log(`[liq-purge] deleted=${r.deleted} older_than=${new Date(cutoff).toISOString()} slices=${r.slices} complete=${r.complete}`);
+    return NextResponse.json({ deleted: r.deleted, cutoff, retainDays: RETAIN_MS / 86_400_000, complete: r.complete });
   } catch (e) {
     console.error(`[liq-purge] threw: ${e instanceof Error ? e.message : String(e)}`);
     return NextResponse.json({ error: 'purge_failed' }, { status: 500 });
