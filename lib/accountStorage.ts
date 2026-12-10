@@ -14,7 +14,7 @@ export const BRIEF_NAME = 'lhq_brief';
 export const BRIEF_AT_NAME = 'lhq_brief_ts';
 
 const NAMES = [THESES_NAME, RULES_NAME, CHAT_HISTORY_NAME, ARENA_RESULTS_NAME];
-/** Kept for the browser tab only, under the account's id like the rest. */
+/** The read history and the briefing: kept in this browser under the account's id (they survive closing the tab) and removed at a deliberate sign-out (142dd). */
 const TAB_NAMES = [ARENA_HISTORY_NAME, BRIEF_NAME, BRIEF_AT_NAME];
 const keyFor = (name: string, userId: string): string => `${name}:${userId}`;
 
@@ -31,30 +31,40 @@ export function adoptDeviceCopies(userId: string): void {
   }
 }
 
+/** Copies kept for the tab only (fixed names, or named by account) move into this account's browser copy, once. */
 function adoptTabCopies(userId: string): void {
   for (const name of TAB_NAMES) {
     try {
-      const old = sessionStorage.getItem(name);
-      if (old === null) continue;
-      if (sessionStorage.getItem(keyFor(name, userId)) === null) sessionStorage.setItem(keyFor(name, userId), old);
-      sessionStorage.removeItem(name);
+      for (const from of [keyFor(name, userId), name]) {
+        const old = sessionStorage.getItem(from);
+        if (old === null) continue;
+        if (localStorage.getItem(keyFor(name, userId)) === null) localStorage.setItem(keyFor(name, userId), old);
+        sessionStorage.removeItem(from);
+      }
     } catch { /* storage blocked or full */ }
   }
 }
 
-/** This account's tab copy. Signed out, only a copy saved before copies were named by account (it is removed at sign-out). */
+/** This account's copy. Signed out, only a tab copy saved before copies were named by account (it is removed at sign-out). */
 export function readTabItem(name: string, userId: string | null | undefined): string | null {
   if (userId) adoptTabCopies(userId);
-  try { return sessionStorage.getItem(userId ? keyFor(name, userId) : name); } catch { return null; }
+  try { return userId ? localStorage.getItem(keyFor(name, userId)) : sessionStorage.getItem(name); } catch { return null; }
 }
 
-/** Keep, or with null drop, this account's tab copy. Does nothing when signed out. */
+/** Keep, or with null drop, this account's copy. Does nothing when signed out. */
 export function writeTabItem(name: string, userId: string | null | undefined, value: string | null): void {
   if (!userId) return;
   try {
-    if (value === null) sessionStorage.removeItem(keyFor(name, userId));
-    else sessionStorage.setItem(keyFor(name, userId), value);
+    if (value === null) localStorage.removeItem(keyFor(name, userId));
+    else localStorage.setItem(keyFor(name, userId), value);
   } catch { /* storage blocked or full */ }
+}
+
+/** A deliberate sign-out removes this account's read history, last results and briefing from this browser (142dd). An idle sign-out does not call this. */
+export function clearReadCopies(userId: string): void {
+  for (const name of [...TAB_NAMES, ARENA_RESULTS_NAME]) {
+    try { localStorage.removeItem(keyFor(name, userId)); sessionStorage.removeItem(keyFor(name, userId)); } catch { /* storage blocked */ }
+  }
 }
 
 export function removeDeviceCopies(): void {
