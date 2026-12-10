@@ -83,7 +83,7 @@ test('S4. a retryable failure still ends in the error status with Try again (nev
   assert.match(src, /if \(!Array\.isArray\(body\.accepted\) \|\| !Array\.isArray\(body\.rejected\)\) return \{ failed: true \};/, 'a 200 without accepted/rejected must count as a failed attempt');
   assert.equal(count(src, "'saved'"), 2, '"saved" is only reachable in the status type and in the success ternary');
   assert.ok(SUCCESS.length > 0 && !/setSaveStatus\('saved'\)/.test(REFUSAL), 'a refusal must never set the saved status');
-  assert.match(src, /const \{ result \} = await retryWithBackoff\(attemptSave, \{\s*maxAttempts: SETTINGS_SAVE_MAX_ATTEMPTS,\s*backoffMs: SETTINGS_SAVE_RETRY_BACKOFF_MS,\s*isCancelled: \(\) => permanentRefusal,/);
+  assert.match(src, /const \{ result \} = await retryWithBackoff\(attemptSave, \{\s*maxAttempts: SETTINGS_SAVE_MAX_ATTEMPTS,\s*backoffMs: SETTINGS_SAVE_RETRY_BACKOFF_MS,\s*isCancelled: \(\) => permanentRefusal \|\| !!signal\?\.aborted,\s*\}\);/);
 });
 
 test('S5. the server-confirmed row advances after a successful save, so a later refusal reverts to what the server holds NOW', () => {

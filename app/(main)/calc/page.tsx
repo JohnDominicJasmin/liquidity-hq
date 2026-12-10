@@ -124,7 +124,7 @@ function CalcPageContent() {
       {tab === 'liquidation' && <LiquidationCalc coin={coin} />}
       {tab === 'pnl'         && <PnLCalc coin={coin} />}
       {tab === 'rr'          && <RiskRewardCalc coin={coin} />}
-      {tab === 'funding'     && <FundingCostCalc />}
+      {tab === 'funding'     && <FundingCostCalc coin={coin} />}
       {tab === 'dca'         && <DcaCalc coin={coin} />}
     </>
   );
