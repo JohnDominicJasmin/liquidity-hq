@@ -277,6 +277,8 @@ export default function GrokChat() {
   const currentIdRef                = useRef<string>(genId());
 
   const [fabVisible,    setFabVisible]    = useState(true);
+  /* On a phone the circle steps aside while it sits over a SMALL control (a show-password eye, a hint's close X): those cannot be reached around it. Checked after a scroll, a resize or a change on the page. */
+  const [fabCovering,   setFabCovering]   = useState(false);
 
   /* The string the badge should PRICE, when it is not the one in the box (#382).
    *
@@ -374,6 +376,47 @@ export default function GrokChat() {
       window.removeEventListener('scroll', onScroll);
       if (scrollTimer.current) clearTimeout(scrollTimer.current);
     };
+  }, []);
+
+  useEffect(() => {
+    let raf = 0;
+    const SMALL = 72;
+    /* THE CIRCLE STEPS ASIDE FROM ANY CONTROL IT HIDES (page 2 round 2, PM 2026-12-10): it used to look under five points and only count a control that was small (72 px or less on both sides), so a footer link
+       the points missed, a list button wider than 72 px ("Delete alert") or a field's edge stayed covered. Now every visible control is tested against the circle's rectangle: it counts when it is small, or
+       when the circle hides at least a quarter of it. Tab bars are left out (they sit under the circle by design). */
+    const CONTROLS = 'a,button,input,select,textarea,[role="button"],[role="checkbox"],[role="switch"],[role="tab"],summary';
+    const check = () => {
+      raf = 0;
+      if (openRef.current) { setFabCovering(false); return; }   // AT EVERY WIDTH: on a desktop the circle used to cover footer links and a list's "Delete alert" (PM 2026-12-10, QA page 2/3)
+      const el = launcherRef.current;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      if (!r.width) { setFabCovering(false); return; }
+      let covers = false;
+      for (const ctl of document.querySelectorAll<HTMLElement>(CONTROLS)) {
+        if (el.contains(ctl) || ctl.contains(el)) continue;
+        const cr = ctl.getBoundingClientRect();
+        if (!cr.width || !cr.height) continue;
+        const ow = Math.min(r.right, cr.right) - Math.max(r.left, cr.left);
+        const oh = Math.min(r.bottom, cr.bottom) - Math.max(r.top, cr.top);
+        if (ow <= 2 || oh <= 2) continue;                                   // not under the circle (or only grazed by it)
+        if (ctl.closest('.tnav-tabs,.tnav-mhead,[hidden],[aria-hidden="true"]')) continue;
+        const style = getComputedStyle(ctl);
+        if (style.visibility === 'hidden' || style.display === 'none' || style.pointerEvents === 'none') continue;
+        const small = cr.width <= SMALL && cr.height <= SMALL;
+        if (small || (ow * oh) / (cr.width * cr.height) >= 0.25) { covers = true; break; }
+      }
+      setFabCovering(prev => (prev === covers ? prev : covers));
+    };
+    /* At most one check per 120 ms: the test reads every control's box, and the page changes all the time. */
+    let wait = 0;
+    const schedule = () => { if (wait) return; wait = window.setTimeout(() => { wait = 0; if (!raf) raf = requestAnimationFrame(check); }, 120); };
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
+    const mo = new MutationObserver(schedule);
+    mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+    schedule();
+    return () => { window.removeEventListener('scroll', schedule); window.removeEventListener('resize', schedule); mo.disconnect(); if (raf) cancelAnimationFrame(raf); if (wait) clearTimeout(wait); };
   }, []);
 
   /* Closing the panel always restores the FAB. Belt and braces alongside the
@@ -689,7 +732,7 @@ export default function GrokChat() {
       <button
         ref={launcherRef}
         data-testid="grok-launcher"
-        className={`gchat-fab${onArena ? ' gchat-fab-arena' : ''}${open ? ' gchat-fab-open' : ''}${!fabVisible ? ' gchat-fab-scrolling' : ''}`}
+        className={`gchat-fab${onArena ? ' gchat-fab-arena' : ''}${open ? ' gchat-fab-open' : ''}${!fabVisible ? ' gchat-fab-scrolling' : ''}${fabCovering ? ' gchat-fab-covering' : ''}`}
         onClick={() => { setOpen(v => !v); if (open) { setExpanded(false); setShowLoginModal(false); } }}
         title={t('GROK_FAB_LABEL')}
         aria-label={t('CHAT_OPEN_AI_CHAT')}
