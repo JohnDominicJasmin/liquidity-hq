@@ -7,6 +7,7 @@ import { useState, useEffect, useMemo, useRef, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { COINS, CoinId } from '@/lib/marketStore';
 import { getLocalNow, getSessionName } from '@/lib/session';
+import { localDateString } from '@/lib/localDate';
 import { trText } from '@/lib/marketReadText';
 import { getSupabase, getAuthToken } from '@/lib/supabase';
 import AuthGate from './AuthGate';
@@ -28,7 +29,7 @@ import AiDisclaimer from '@/components/AiDisclaimer';
 import { shadowPickMade } from '@/lib/shadowStrategy';
 import { dateLocale } from '@/lib/dateLocale';
 import { useRefetchOnResume } from '@/lib/useRefetchOnResume';
-import { computeJournalStats, tradeR, decidedWinRate } from '@/lib/journalStats';
+import { computeJournalStats, tradeR, decidedWinRate, isMissingColumnError } from '@/lib/journalStats';
 
 type Direction = 'LONG' | 'SHORT';
 type TradeResult = 'OPEN' | 'WIN' | 'LOSS' | 'BE';
@@ -100,6 +101,8 @@ function ruleViolated(rule: TradingRule, fields: {
   coin: string; direction: string; setup_type: string; leverage: number; session: string;
 }): boolean {
   if (!rule.enabled) return false;
+  // An unknown is not a violation: an older trade with no stored session cannot break a session rule.
+  if (rule.field === 'session' && !fields.session) return false;
   const raw = rule.field === 'session' ? ruleSessionName(fields.session) : fields[rule.field];
   const vals = rule.value.split(',').map(v => v.trim().toLowerCase());
   const cmp  = String(raw).toLowerCase();
@@ -151,6 +154,7 @@ interface Trade {
   pnl_r?: number | null;
   notes?: string;
   session?: string;
+  closed_at?: string | null;
 }
 
 const SETUPS: SetupType[] = ['Squeeze', 'Breakout', 'Reversal', 'Range', 'News', 'Other'];
@@ -244,7 +248,7 @@ const BIAS_SECTIONS: { key: string; labelKey: LabelKey; color?: string }[] = [
   { key: 'OVERTRADING',        labelKey: 'TRADE_JOURNAL_BIAS_SECTION_OVERTRADING',         color: 'var(--orange)' },
   { key: 'MOMENTUM_CHASING',   labelKey: 'TRADE_JOURNAL_BIAS_SECTION_MOMENTUM_CHASING',    color: 'var(--amber)' },
   { key: 'ANCHORING_BIAS',     labelKey: 'TRADE_JOURNAL_BIAS_SECTION_ANCHORING',           color: 'var(--accent-2)' },
-  { key: 'PNL_IMPACT',         labelKey: 'TRADE_JOURNAL_BIAS_SECTION_PNL_IMPACT',          color: 'var(--accent)' },
+  { key: 'PNL_IMPACT',         labelKey: 'TRADE_JOURNAL_BIAS_SECTION_PNL_IMPACT2',         color: 'var(--accent)' },
   { key: 'PRIORITY_FIX',       labelKey: 'TRADE_JOURNAL_BIAS_SECTION_PRIORITY_FIX',        color: 'var(--green)' },
 ];
 
@@ -303,8 +307,10 @@ function parseThesisSection(text: string, key: string): string {
 }
 
 function extractScore(feedback: string): number | undefined {
-  const m = feedback.match(/Score:\s*(\d+)\s*\/\s*10/i);
-  return m ? parseInt(m[1]) : undefined;
+  const m = feedback.match(/Score:\s*(\d+(?:\.\d+)?)\s*\/\s*10/i);
+  if (!m) return undefined;
+  const n = parseFloat(m[1]);
+  return n >= 0 && n <= 10 ? n : undefined;   // a score outside 0-10 is not one
 }
 
 function loadTheses(userId: string | undefined): TradeThesis[] {
@@ -351,6 +357,7 @@ function Inner() {
   const [loading,   setLoading]   = useState(false);
   const [saving,    setSaving]    = useState(false);
   const [closingId, setClosingId] = useState<string | null>(null);
+  const [exitInvalid, setExitInvalid] = useState(false);
   const [exitInput, setExitInput] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<{ result: TradeResult; exit_price: string; pnl_usd: string; notes: string }>(
@@ -378,7 +385,7 @@ function Inner() {
   const [thesisError, setThesisError] = useState<{ id: string; message: string } | null>(null);
   const [thesisFormSymbol,     setThesisFormSymbol]     = useState('');
   const [thesisFormDirection,  setThesisFormDirection]  = useState<'LONG' | 'SHORT'>('LONG');
-  const [thesisFormDate,       setThesisFormDate]       = useState(() => new Date().toISOString().slice(0, 10));
+  const [thesisFormDate,       setThesisFormDate]       = useState(() => localDateString());
   const [thesisFormText,       setThesisFormText]       = useState('');
   const [thesisFormAssumptions, setThesisFormAssumptions] = useState(['', '', '']);
 
@@ -555,7 +562,7 @@ function Inner() {
             coin:       tr.coin,
             direction:  tr.direction,
             setup_type: tr.setup_type,
-            leverage:   tr.leverage ?? 1,
+            leverage:   tr.leverage ?? NaN,   // a trade with no stored leverage is unknown, not 1x: the number rules skip it
             session:    tr.session ?? '',
           })
         ))
@@ -590,6 +597,7 @@ function Inner() {
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
+        body: JSON.stringify({ locale }),   // the reply language (lib/toolLanguage.ts)
       });
       const json = await res.json() as { analysis?: string; error?: string; count?: number };
       if (!res.ok) {
@@ -598,7 +606,7 @@ function Inner() {
         } else if (json.error === 'NEED_MORE_TRADES') {
           setShadowError(t('TRADE_JOURNAL_SHADOW_NEED_MORE_TRADES', { count: json.count ?? 0 }));
         } else {
-          setShadowError(aiErrorText(t, res, json, 'TRADE_JOURNAL_ANALYSIS_FAILED'));
+          setShadowError(aiErrorText(t, res, json, 'TRADE_JOURNAL_ANALYSIS_FAILED', locale));
         }
       } else {
         setShadowAnalysis(json.analysis ?? null);
@@ -629,6 +637,7 @@ function Inner() {
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
+        body: JSON.stringify({ locale }),   // the reply language (lib/toolLanguage.ts)
       });
       const json = await res.json() as { analysis?: string; error?: string; count?: number };
       if (!res.ok) {
@@ -637,7 +646,7 @@ function Inner() {
         } else if (json.error === 'NEED_MORE_TRADES') {
           setBiasError(t('TRADE_JOURNAL_BIAS_NEED_MORE_TRADES', { count: json.count ?? 0 }));
         } else {
-          setBiasError(aiErrorText(t, res, json, 'TRADE_JOURNAL_ANALYSIS_FAILED'));
+          setBiasError(aiErrorText(t, res, json, 'TRADE_JOURNAL_ANALYSIS_FAILED', locale));
         }
       } else {
         setBiasAnalysis(json.analysis ?? null);
@@ -670,7 +679,7 @@ function Inner() {
     setThesisFormSymbol('');
     setThesisFormText('');
     setThesisFormAssumptions(['', '', '']);
-    setThesisFormDate(new Date().toISOString().slice(0, 10));
+    setThesisFormDate(localDateString());
   };
 
   const deleteThesis = (id: string) => {
@@ -702,6 +711,7 @@ function Inner() {
           entryDate:   thesis.entryDate,
           thesisText:  thesis.thesisText,
           assumptions: thesis.assumptions,
+          locale,
         }),
       });
       const json = await res.json() as { analysis?: string; error?: string };
@@ -710,13 +720,14 @@ function Inner() {
         // #1168: used to `return` here silently - same defect family as
         // loadPriceAlerts/#1107's Binance work, a non-OK response falling
         // through with no visible signal instead of its own branch.
-        setThesisError({ id: thesis.id, message: aiErrorText(t, res, json, 'TRADE_JOURNAL_ANALYSIS_FAILED') });
+        setThesisError({ id: thesis.id, message: aiErrorText(t, res, json, 'TRADE_JOURNAL_ANALYSIS_FAILED', locale) });
         return;
       }
       const feedback = json.analysis ?? '';
       const score    = extractScore(feedback);
       const updated  = theses.map(th => th.id === thesis.id
-        ? { ...th, lastFeedback: feedback, lastScore: score, lastScoreDate: new Date().toISOString().slice(0, 10) }
+        /* NO SCORE IN THE ANSWER CLEARS THE OLD ONE (path 10 hunt): when no assumption could be judged the check says "n/a", and the score from an earlier check must not stay on the card under today's date. */
+        ? { ...th, lastFeedback: feedback, lastScore: score, lastScoreDate: score !== undefined ? localDateString() : undefined }
         : th,
       );
       setTheses(updated);
@@ -784,7 +795,8 @@ function Inner() {
     const db = getSupabase();
     if (!db || !trade.id) return;
     const exitNum = parseFloat(exitInput);
-    if (!exitNum) return;
+    if (!(exitNum > 0)) { setExitInvalid(true); return; }   // 0, empty or negative: say what is needed, keep the form open
+    setExitInvalid(false);
 
     const dir = trade.direction === 'LONG' ? 1 : -1;
     let pnl_usd: number | null = null;
@@ -808,7 +820,11 @@ function Inner() {
     }
 
     setSaveFailed(false);
-    const { error: closeErr } = await db.from(T.trades).update({ exit_price: exitNum, result, pnl_usd, pnl_r }).eq('id', trade.id);
+    /* The close time is recorded from now on (`closed_at`, additive column): the Bias report and the streaks read it. A database that does not have the column yet answers with a missing-column error, and the close is written again
+       without it, so closing a trade never depends on the order of a deploy and a migration. */
+    const closeFields = { exit_price: exitNum, result, pnl_usd, pnl_r };
+    let { error: closeErr } = await db.from(T.trades).update({ ...closeFields, closed_at: new Date().toISOString() }).eq('id', trade.id);
+    if (closeErr && isMissingColumnError(closeErr)) ({ error: closeErr } = await db.from(T.trades).update(closeFields).eq('id', trade.id));
     if (closeErr) { setSaveFailed(true); return; }   // keep the exit price typed and the form open
     setClosingId(null);
     setExitInput('');
@@ -875,8 +891,15 @@ function Inner() {
         patch.pnl_r = null;   // no exit price: no R to report
       }
     }
+    /* Changing an open trade to a closed result records when; changing it back to open clears it. A trade edited while already closed keeps the time it has (or none, for an older one). */
+    if (trade.result === 'OPEN' && editDraft.result !== 'OPEN') patch.closed_at = new Date().toISOString();
+    else if (trade.result !== 'OPEN' && editDraft.result === 'OPEN') patch.closed_at = null;
     setSaveFailed(false);
-    const { error: editErr } = await db.from(T.trades).update(patch).eq('id', trade.id);
+    let { error: editErr } = await db.from(T.trades).update(patch).eq('id', trade.id);
+    if (editErr && 'closed_at' in patch && isMissingColumnError(editErr)) {
+      const { closed_at: _omit, ...withoutCloseTime } = patch; void _omit;
+      ({ error: editErr } = await db.from(T.trades).update(withoutCloseTime).eq('id', trade.id));
+    }
     if (editErr) { setSaveFailed(true); return; }   // keep the edit form and what was typed
     setEditingId(null);
     await loadTrades();
@@ -1273,13 +1296,14 @@ function Inner() {
                         type="number"
                         placeholder={t('TRADE_JOURNAL_HISTORY_EXIT_PRICE_PLACEHOLDER')}
                         value={exitInput}
-                        onChange={e => setExitInput(e.target.value)}
+                        onChange={e => { setExitInput(e.target.value); setExitInvalid(false); }}
                         onKeyDown={e => e.key === 'Enter' && closeTrade(trade)}
                         autoFocus
                       />
                     </div>
                     <button className="tj-confirm-btn" onClick={() => closeTrade(trade)}>✓ {t('TRADE_JOURNAL_HISTORY_CLOSE_CONFIRM_BUTTON')}</button>
-                    <button className="tj-cancel-btn" onClick={() => { setClosingId(null); setExitInput(''); }}>{t('TRADE_JOURNAL_HISTORY_CANCEL_BUTTON')}</button>
+                    <button className="tj-cancel-btn" onClick={() => { setClosingId(null); setExitInput(''); setExitInvalid(false); }}>{t('TRADE_JOURNAL_HISTORY_CANCEL_BUTTON')}</button>
+                    {exitInvalid && <div role="alert" data-testid="journal-exit-invalid" style={{ flexBasis: '100%', fontSize: 'var(--fs-caption)', color: 'var(--red)' }}>{t('TRADE_JOURNAL_CLOSE_EXIT_INVALID')}</div>}
                   </div>
                 ) : (
                   <button className="tj-close-btn" onClick={() => setClosingId(trade.id ?? null)}>
@@ -1753,7 +1777,7 @@ function Inner() {
           <div style={{ padding: '12px 0 16px' }}>
             <div style={{ fontSize: 'var(--fs-data)', fontWeight: 700, color: 'var(--txt)', marginBottom: 4 }}>{t('TRADE_JOURNAL_BIAS_PAGE_TITLE')}</div>
             <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginBottom: 16, maxWidth: 520 }}>
-              {t('TRADE_JOURNAL_BIAS_PAGE_SUBTITLE')}
+              {t('TRADE_JOURNAL_BIAS_PAGE_SUBTITLE2')}
             </div>
             {!biasAnalysis && (
               <button
@@ -1807,7 +1831,7 @@ function Inner() {
             <div>
               <div style={{ fontSize: 'var(--fs-data)', fontWeight: 700, color: 'var(--txt)', marginBottom: 4 }}>{t('TRADE_JOURNAL_THESIS_PAGE_TITLE')}</div>
               <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', maxWidth: 480 }}>
-                {t('TRADE_JOURNAL_THESIS_PAGE_SUBTITLE')}
+                {t('TRADE_JOURNAL_THESIS_PAGE_SUBTITLE2')}
               </div>
             </div>
             <button
@@ -2069,8 +2093,8 @@ function Inner() {
                 </div>
                 <div className="tj-stat">
                   <div className="tj-stat-lbl"><Tip width={230} text={t('TRADE_JOURNAL_STATS_AVG_R_TOOLTIP')}>{t('TRADE_JOURNAL_STATS_AVG_R_LABEL')}</Tip></div>
-                  <div className="tj-stat-val" style={{ color: stats.avgR >= 0 ? 'var(--green-2)' : 'var(--red)' }}>
-                    {stats.avgR >= 0 ? '+' : ''}{stats.avgR.toFixed(2)}R
+                  <div className="tj-stat-val" style={{ color: stats.avgR == null ? 'var(--txt3)' : stats.avgR >= 0 ? 'var(--green-2)' : 'var(--red)' }}>
+                    {stats.avgR == null ? '-' : `${stats.avgR >= 0 ? '+' : ''}${stats.avgR.toFixed(2)}R`}
                   </div>
                 </div>
                 <div className="tj-stat">
@@ -2098,6 +2122,11 @@ function Inner() {
                   </div>
                 </div>
               </div>
+              {stats.noCloseTime > 0 && (
+                <div data-testid="journal-no-close-time-note" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 6 }}>
+                  {t('TRADE_JOURNAL_STATS_NO_CLOSE_TIME_NOTE', { n: stats.noCloseTime })}
+                </div>
+              )}
 
               {/* P&L Equity Curve */}
               {stats.cumPnL.length >= 2 && (() => {

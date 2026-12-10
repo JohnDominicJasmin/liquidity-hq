@@ -95,14 +95,23 @@ test('the overlay label says REALIZED, and no drawing path can omit it', () => {
      REALIZED. `text: \`REALIZED` as a literal prefix also naturally rejects
      UNREALIZED - the R has to be the character right after the backtick. */
   const chart = readFileSync(path.join(ROOT, 'components', 'KLineProChart.tsx'), 'utf8');
-  const drawText = chart.match(/text: `REALIZED[^`]*`/);
-  assert.ok(drawText, 'the liqClusterLine label no longer starts with REALIZED');
+  /* RE-ANCHORED for #3105 (Dev, intentionally): the tag text now comes from the label table, one key per kind and side, read in one place in the chart. The load-bearing property is unchanged: every
+     realized tag STARTS with "Realized" and every estimated tag with "Estimated" (an estimate is never read as an event that happened), and each is drawn through its own key. */
   /* #2397: the tooltip text lives in the label table (CHART_LIQ_TITLE); the chart reads it through the key. */
   const en = JSON.parse(readFileSync(path.join(ROOT, 'lib', 'labelDefaults.en.json'), 'utf8')) as Record<string, string>;
+  for (const k of ['CHART_LIQ_REALIZED_LONGS', 'CHART_LIQ_REALIZED_SHORTS', 'CHART_LIQ_REALIZED_MIXED']) {
+    assert.ok(/^Realized\b/.test(en[k] ?? ''), `${k} no longer starts with "Realized": ${JSON.stringify(en[k])}`);
+    assert.ok(chart.includes(`tl('${k}'`), `the chart no longer draws ${k}`);
+  }
+  for (const k of ['CHART_LIQ_EST_LONGS', 'CHART_LIQ_EST_SHORTS', 'CHART_LIQ_EST_MIXED']) {
+    assert.ok(/^Estimated\b/.test(en[k] ?? ''), `${k} no longer starts with "Estimated": ${JSON.stringify(en[k])}`);
+    assert.ok(chart.includes(`tl('${k}'`), `the chart no longer draws ${k}`);
+  }
+  const drawText = [en.CHART_LIQ_REALIZED_LONGS, en.CHART_LIQ_REALIZED_SHORTS, en.CHART_LIQ_REALIZED_MIXED, en.CHART_LIQ_EST_LONGS, en.CHART_LIQ_EST_SHORTS, en.CHART_LIQ_EST_MIXED].join(' | ');
   assert.ok(/CHART_LIQ_TITLE/.test(chart), 'the Liq toggle no longer reads its tooltip from CHART_LIQ_TITLE');
   assert.ok(/not predicted liquidation levels/i.test(en.CHART_LIQ_TITLE ?? ''),
     'the Liq toggle tooltip no longer says these are not predicted levels');
-  assert.ok(!/PREDICTED LIQ|predicted level[s]? at|liquidation magnet/i.test(drawText[0]),
+  assert.ok(!/PREDICTED LIQ|predicted level[s]? at|liquidation magnet/i.test(drawText),
     'the drawn label implies a forward prediction');
 });
 
