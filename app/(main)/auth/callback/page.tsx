@@ -35,9 +35,18 @@ function CallbackInner() {
     // resolved it off-origin.
     const dest = safeNextPath(params.get('next'), '/arena');
 
-    if (error) { fail(error); return; }
-
     const sb = getSupabase();
+    /* AN ALREADY SIGNED-IN VISITOR IS NOT TOLD THE LINK RAN OUT (#1185 account hunt): a link opened a second time, in a second tab, or by a mail app after the first click used up its one-time code answers with an
+       error although the person is in. The session is looked for first (bounded); only without one is the message shown. */
+    if (error) {
+      const settle = (signedIn: boolean) => { if (signedIn) router.replace(dest); else fail(error); };
+      if (!sb) { settle(false); return; }
+      Promise.race([sb.auth.getSession(), new Promise<null>(resolve => setTimeout(() => resolve(null), 4000))])
+        .then(found => settle(!!found?.data.session))
+        .catch(() => settle(false));
+      return;
+    }
+
     if (!sb) { router.push('/'); return; }
 
     if (code) {
