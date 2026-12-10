@@ -103,6 +103,10 @@ export async function POST(req: NextRequest) {
       const { error } = await db.from(T[table]).delete().eq('user_id', user.id);
       if (error) apiError('account/delete', new Error(`left behind: ${table} for deleted account ${logId(user.id)}: ${error.message}`));
     }
+    /* THE COST LOG HAS NO FOREIGN KEY, SO IT IS DETACHED A SECOND TIME NOW (path 140, PM 2026-12-12): step 2 above ran before the account went, and a call still in flight could have logged a row with the
+       id after it. The spend rows stay; no id links back to the deleted person. */
+    const { error: logErr2 } = await db.from(T.ai_call_log).update({ user_id: null }).eq('user_id', user.id);
+    if (logErr2) apiError('account/delete', new Error(`cost log still names deleted account ${logId(user.id)}: ${logErr2.message}`));
     return NextResponse.json({ deleted: true });
   } catch (e) {
     return apiError('account/delete', e);
