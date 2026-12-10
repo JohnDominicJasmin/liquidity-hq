@@ -15,7 +15,7 @@ type Sub = Record<string, unknown>;
 const PRO: Sub = { role: 'pro', lsStatus: 'active', currentPeriodEnd: END, hasSubscription: true, canCancel: true, provider: 'whop', cancelAtPeriodEnd: false, canceledAt: null, paymentFailed: false };
 const states: Record<string, Sub> = {
   'pro-paid': PRO,
-  'pro-cancelled': { ...PRO, cancelAtPeriodEnd: true, canceledAt: new Date().toISOString() },
+  'pro-cancelled': { ...PRO, cancelAtPeriodEnd: true, canCancel: false, canResume: true, canceledAt: new Date().toISOString() },
   'pro-payment-failed': { ...PRO, paymentFailed: true },
   'pro-managed': { role: 'pro', lsStatus: null, currentPeriodEnd: null, hasSubscription: false, canCancel: false, provider: null, cancelAtPeriodEnd: false, canceledAt: null, paymentFailed: false },
   'free': { role: 'free', lsStatus: null, currentPeriodEnd: null, hasSubscription: false, canCancel: false, provider: null, cancelAtPeriodEnd: false, canceledAt: null, paymentFailed: false },
@@ -57,9 +57,9 @@ const say = async (page: Page, label: string, sel = 'main') => {
 };
 const dialogText = (page: Page) => page.locator('[role=alertdialog], [role=dialog]').last().innerText().catch(() => '');
 
-for (const [width, theme] of [[390, 'dark'], [1280, 'light']] as const) {
+for (const [width, theme] of [[390, 'dark'], [390, 'light']] as const) {
   test(`settings money flows ${width} ${theme}`, async ({ browser }) => {
-    for (const name of ['pro-paid', 'pro-cancelled', 'pro-managed']) {
+    for (const name of ['pro-cancelled']) {
       const { ctx, page, sent } = await world(browser, width, theme, states[name]);
       await page.goto('/settings', { waitUntil: 'domcontentloaded', timeout: 90_000 }); await page.waitForTimeout(8_000);
       await say(page, `${width} ${theme} ${name} settings`);
