@@ -10,6 +10,7 @@ import { track } from '@/lib/analytics';
 import { useAuth } from '@/components/AuthProvider';
 import { friendlyAuthError, isEmailNotConfirmed } from '@/lib/authErrors';
 import { safeNextPath } from '@/lib/safeNext';
+import { isRecentSignIn } from '@/lib/authSession';
 import LoadingState from '@/components/LoadingState';
 import PasswordField from '@/components/PasswordField';
 import { passwordMeetsPolicy } from '@/lib/passwordPolicy';
@@ -28,6 +29,9 @@ function LoginInner() {
   const { user, loading: authLoading } = useAuth();
   const isSignup     = searchParams.get('signup') === '1';
   const nextUrl      = safeNextPath(searchParams.get('next'), '/dashboard');
+  /* SIGN IN AGAIN TO CONTINUE (account hunt S4, PM 2026-12-10): a step that needs the person present (deleting the account, changing the sign-in email, a first password) sends them here with reauth=1. The form stays open for a signed-in
+     visitor until they have signed in again, then they go on to `next`. */
+  const reauth        = searchParams.get('reauth') === '1';
   const [email, setEmail]               = useState('');
   const [emailSent, setEmailSent]       = useState(false);
   const [emailLoading, setEmailLoading] = useState(false);
@@ -90,9 +94,10 @@ function LoginInner() {
 
   // Already signed in - the login form has nothing to offer, go where the
   // user was headed (?next=) or to the dashboard.
+  const settled = !!user && (!reauth || isRecentSignIn(user.last_sign_in_at));
   useEffect(() => {
-    if (!authLoading && user) router.replace(nextUrl);
-  }, [authLoading, user, nextUrl, router]);
+    if (!authLoading && settled) router.replace(nextUrl);
+  }, [authLoading, settled, nextUrl, router]);
 
   // Carry ?next= through the OAuth/magic-link round trip so /auth/callback
   // can land the user where they originally wanted to go.
@@ -238,7 +243,7 @@ function LoginInner() {
 
   // While the session is resolving (or a redirect is in flight), show the
   // spinner card instead of flashing the sign-in form at a signed-in user.
-  if (authLoading || user) return <LoginFallback />;
+  if (authLoading || settled) return <LoginFallback />;
 
   return (
     <div className="login-wrap login-term-wrap">
@@ -247,7 +252,7 @@ function LoginInner() {
 
         {/* Logo */}
         <div className="login-logo">Liquidity<span>HQ</span></div>
-        <p className="login-sub">{isSignup ? t('LOGIN_SUBTITLE_SIGNUP') : t('LOGIN_SUBTITLE_SIGNIN')}</p>
+        <p className="login-sub">{reauth ? t('ACCOUNT_SIGN_IN_AGAIN_TO_CONTINUE') : isSignup ? t('LOGIN_SUBTITLE_SIGNUP') : t('LOGIN_SUBTITLE_SIGNIN')}</p>
 
         {authMethod === 'link' ? (
           emailSent ? (
