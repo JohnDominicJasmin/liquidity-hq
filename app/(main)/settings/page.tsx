@@ -1,4 +1,5 @@
 'use client';
+import { signInReturnHref } from '@/lib/signInWall';
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/components/AuthProvider';
@@ -510,7 +511,7 @@ export default function SettingsPage() {
             }}>
               {t('SETTINGS_CREATE_FREE_ACCOUNT')}
             </Link>
-            <Link href="/login" style={{
+            <Link href={signInReturnHref('/settings')} style={{
               flex: 1, display: 'block', padding: '9px 0', borderRadius: 'var(--radius-card)',
               border: '0.5px solid var(--bdr)', color: 'var(--txt2)',
               fontSize: 'var(--fs-caption)', fontWeight: 600, textAlign: 'center', textDecoration: 'none',
