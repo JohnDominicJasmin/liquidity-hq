@@ -272,8 +272,8 @@ export default function SetupScanner({ coin: coinProp }: { coin?: CoinId }) {
         <div className="scan-filter-dirs">
           {([
             { key: 'all',      label: t('SETUP_SCANNER_FILTER_ALL', { count: readLanded ? rows.length : '…' }) },
-            { key: 'LONG_LIQ', label: t('SETUP_SCANNER_FILTER_LONG_LIQ', { count: readLanded ? counts.LONG_LIQ : '…' }) },
-            { key: 'SHORT_SQ', label: t('SETUP_SCANNER_FILTER_SHORT_SQ', { count: readLanded ? counts.SHORT_SQ : '…' }) },
+            { key: 'LONG_LIQ', label: t('SETUP_SCANNER_FILTER_LONG_HEAVY', { count: readLanded ? counts.LONG_LIQ : '…' }) },
+            { key: 'SHORT_SQ', label: t('SETUP_SCANNER_FILTER_SHORT_HEAVY', { count: readLanded ? counts.SHORT_SQ : '…' }) },
             { key: 'NEUTRAL',  label: t('SETUP_SCANNER_FILTER_NEUTRAL', { count: readLanded ? counts.NEUTRAL : '…' }) },
           ] as { key: FilterDir; label: string }[]).map(f => (
             <button
@@ -339,6 +339,15 @@ export default function SetupScanner({ coin: coinProp }: { coin?: CoinId }) {
             : strongOnly
               ? t('SETUP_SCANNER_NO_MATCH_STRONG')
               : t('SETUP_SCANNER_NO_MATCH_FILTER')}
+          {/* 142ax: the way out is in the message, not a thing to go and find. */}
+          {!search.trim() && strongOnly && (
+            <div style={{ marginTop: 10 }}>
+              <button type="button" data-testid="scanner-show-all" onClick={() => setStrongOnly(false)}
+                style={{ minHeight: 44, padding: '0 14px', background: 'none', border: '1px solid var(--bdr)', color: 'var(--accent-2)', fontSize: 'var(--fs-caption)', cursor: 'pointer' }}>
+                {t('SETUP_SCANNER_SHOW_ALL')}
+              </button>
+            </div>
+          )}
         </div>
       )}
 

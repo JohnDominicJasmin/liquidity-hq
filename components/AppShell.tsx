@@ -33,6 +33,7 @@ const GrokChat = dynamic(() => import('./GrokChat'), { ssr: false });
 import NewsTicker from './NewsTicker';
 import AuthProvider from './AuthProvider';
 import LabelsProvider from './LabelsProvider';
+import SkipToContent from '@/components/SkipToContent';
 import LanguageSync from './LanguageSync';
 import TabTitle from './TabTitle';
 import LanguageNavSwitcher from './LanguageNavSwitcher';
@@ -202,10 +203,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                     <LanguageSync />
                     <TabTitle />
                     <TimezoneSync />
+                    <SkipToContent />
                     <AnnouncementBanner banner={config?.announcementBanner ?? null} />
                     <NavDrawer />
                     <NewsTicker />
-                    <main className="app-content">
+                    <main id="main-content" tabIndex={-1} className="app-content">
                       <FeedStatusChip />
                       <IdleSignOutNotice />
                       <PaymentFailedBanner />
