@@ -378,6 +378,10 @@ export function computeCoinHealth(coin: CoinData | undefined): {
   hasData: boolean;
   /** TRUE WHEN THE SIGNALS THAT SCORED POINT BOTH WAYS (some bullish, some bearish): the grade is capped below A and says so. */
   mixed: boolean;
+  /** TRUE WHEN AN INPUT WAS NOT READ AND ITS POINTS COULD HAVE CHANGED THE LETTER (path 12 hunt): RSI, open interest or CVD missing scored as 0, so a coin whose candles had not loaded read "No clear setup". The letter is then not a verdict: the
+   *  chip draws a dash and the label says the read is partial. `missing` names what was not read. */
+  partial: boolean;
+  missing: Array<'rsi' | 'oi' | 'cvd'>;
 } {
   /* --txt2, not the bare #475569 it was: that hex adapts to neither theme nor
      design, and it is grade F, so it has to invert like the other F. The two
@@ -385,7 +389,7 @@ export function computeCoinHealth(coin: CoinData | undefined): {
      separates "no clear setup" from "no data" for the accessible name. */
   const none = {
     score: 0, grade: 'F' as const, color: 'var(--txt2)', invert: true,
-    label: 'No data', labelKey: healthLabelKey('F', false), hasData: false, mixed: false,
+    label: 'No data', labelKey: healthLabelKey('F', false), hasData: false, mixed: false, partial: false, missing: [] as Array<'rsi' | 'oi' | 'cvd'>,
   };
   if (!coin?.price) return none;
 
@@ -508,7 +512,22 @@ export function computeCoinHealth(coin: CoinData | undefined): {
 
   /* A B-or-better score with the signals pointing both ways says "Signals point both ways", not "Clear signal". */
   const showMixed = mixed && score >= 60;
-  return { score, grade, color, invert: grade === 'F', label: showMixed ? 'Signals point both ways' : label, labelKey: showMixed ? 'COIN_HEALTH_MIXED' : healthLabelKey(grade, true), hasData: true, mixed };
+
+  /* AN INPUT THAT WAS NOT READ IS NOT A ZERO (path 12 hunt, PM 2026-12-12). RSI, open interest and CVD each add points when they read an extreme; unread, they added nothing, so the grade fell with no sign the read was incomplete (the squeeze
+     score already says "Not enough data" for the same case). "Read" means the raw reading arrived (rsi14, oi, cvd), not that it showed a signal: an oiTrend or CVD divergence of null is normal and means nothing notable was seen. The grade is
+     partial only when the unread inputs' best case (20 + 13 + 12 points) would land in a different letter; a coin already as high as it can go, or too low to be lifted, keeps its letter. */
+  const missing: Array<'rsi' | 'oi' | 'cvd'> = [];
+  if (coin.rsi14 == null) missing.push('rsi');
+  if (coin.oi == null) missing.push('oi');
+  if (coin.cvd == null) missing.push('cvd');
+  const headroom = (missing.includes('rsi') ? 20 : 0) + (missing.includes('oi') ? 13 : 0) + (missing.includes('cvd') ? 12 : 0);
+  const gradeOf = (n: number): 'A' | 'B' | 'C' | 'D' | 'F' => n >= 78 ? 'A' : n >= 60 ? 'B' : n >= 42 ? 'C' : n >= 25 ? 'D' : 'F';
+  const best = mixed ? Math.min(77, Math.min(100, pts + headroom)) : Math.min(100, pts + headroom);
+  const partial = missing.length > 0 && gradeOf(best) !== grade;
+  if (partial) {
+    return { score, grade, color: 'var(--txt2)', invert: false, label: 'Partial read', labelKey: 'COIN_HEALTH_PARTIAL', hasData: true, mixed, partial: true, missing };
+  }
+  return { score, grade, color, invert: grade === 'F', label: showMixed ? 'Signals point both ways' : label, labelKey: showMixed ? 'COIN_HEALTH_MIXED' : healthLabelKey(grade, true), hasData: true, mixed, partial: false, missing };
 }
 
 /* ── Fibonacci Levels ── */
