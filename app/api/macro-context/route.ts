@@ -9,6 +9,7 @@ import { pctChange, buildMacroPrompt } from '@/lib/macroContext';
 import { getUserCompatForBilledCall } from '@/lib/authUser';
 import { userClient } from '@/lib/supabase-user';
 import { bearerToken } from '@/lib/bearerToken';
+import { resolveToolLocale, withToolLanguage } from '@/lib/toolLanguage';
 
 const GROK_KEY = process.env.GROK_API_KEY ?? '';
 // DXY/VIX/gold/oil/10Y don't meaningfully shift within a few minutes - cache
@@ -148,9 +149,11 @@ export async function GET(req: NextRequest) {
   if (!plan.ok) return plan.response;
 
   if (!GROK_KEY) return NextResponse.json({ error: 'AI service not configured' }, { status: 503 });
+  /* The reply language, from ?locale= (a fixed list; the cache is per language). */
+  const toolLocale = resolveToolLocale(req.nextUrl.searchParams.get('locale'));
 
   try {
-    const result = await cachedOwn(authData.user.id, 'macro-context', CACHE_TTL, async () => {
+    const result = await cachedOwn(authData.user.id, `macro-context:${toolLocale}`, CACHE_TTL, async () => {
       // Only the cache-miss path actually spends on xAI, so only it needs the
       // daily cap - a cache hit stays free for everyone (same pattern as
       // token-unlock/smc-snapshot).
@@ -198,7 +201,7 @@ export async function GET(req: NextRequest) {
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${GROK_KEY}` },
           body: JSON.stringify({
             model: 'grok-4.3',
-            messages: [{ role: 'user', content: prompt }],
+            messages: [{ role: 'user', content: withToolLanguage(prompt, toolLocale) }],
             max_tokens: 600,
           }),
         });
