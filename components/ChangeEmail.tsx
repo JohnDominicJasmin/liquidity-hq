@@ -89,7 +89,7 @@ export default function ChangeEmail() {
       <button type="button" className="st-save-btn" disabled={busy || !value.trim()} onClick={() => { void submit(); }} style={{ marginTop: 8 }}>
         {t('ACCOUNT_EMAIL_CHANGE_BUTTON')}
       </button>
-      {sentTo && <div className="login-success-desc" role="status" style={{ marginTop: 8 }}>{t('ACCOUNT_EMAIL_CHANGE_SENT2')}</div>}
+      {sentTo && <div className="login-success-desc" role="status" style={{ marginTop: 8 }}>{t('ACCOUNT_EMAIL_CHANGE_SENT3', { email: sentTo })}</div>}
       {!sentTo && pendingEmail && <div className="login-success-desc" data-testid="email-change-pending" role="status" style={{ marginTop: 8 }}>{t('ACCOUNT_EMAIL_CHANGE_PENDING', { email: pendingEmail })}</div>}
       {needsSignIn && (
         <div className="login-error" data-testid="login-error" role="alert" style={{ marginTop: 8 }}>
