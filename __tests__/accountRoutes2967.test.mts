@@ -281,3 +281,21 @@ test('R5. the gate sits after the token check and before the delete: no token is
   freeNoLink(); assert.equal((await call(DELETE_ACCOUNT, { confirm: true }, null)).status, 401);
   w.user = { ...w.user!, last_sign_in_at: new Date(Date.now() - 11 * 60_000).toISOString() }; assert.equal((await call(DELETE_ACCOUNT, {})).status, 403);
 });
+
+/* #3269 (path 140, PM 2026-12-12): the delete sweep also clears the saved journal notes and the refund queue, and the cost log is detached a SECOND time after the account is gone (a call still in flight could have logged the id after the first). */
+test('D16. delete: the sweep covers journal_notes and pending_refunds, by the signed-in id only', async () => {
+  const r = await call(DELETE_ACCOUNT, { confirm: true }); assert.equal(r.status, 200);
+  const swept = deletes().filter((c) => c.path.startsWith('/rest/v1/')).map((c) => ({ table: c.path.replace(/^\/rest\/v1\/(lhq_(dev_)?)?/, ''), query: c.query }));
+  for (const t of ['journal_notes', 'pending_refunds']) { const hit = swept.filter((s) => s.table === t); assert.equal(hit.length, 1, `${t} is swept ${hit.length} times`); assert.equal(hit[0].query, `?user_id=eq.${w.user!.id}`, t); }
+  for (const t of ['trades', 'price_alerts', 'user_settings', 'user_subscriptions']) assert.ok(swept.some((s) => s.table === t), `${t} is no longer swept`);
+});
+
+test('D17. delete: the cost log is detached before the account goes and again after the sweep, never deleted', async () => {
+  const r = await call(DELETE_ACCOUNT, { confirm: true }); assert.equal(r.status, 200);
+  const at = (pred: (c: (typeof w.calls)[number]) => boolean) => w.calls.map((c, i) => (pred(c) ? i : -1)).filter((i) => i >= 0);
+  const detach = at((c) => c.method === 'PATCH' && c.path.endsWith('ai_call_log')); assert.equal(detach.length, 2, `the cost log is detached ${detach.length} times`);
+  for (const i of detach) { assert.equal(w.calls[i].query, `?user_id=eq.${w.user!.id}`); assert.deepEqual(JSON.parse(w.calls[i].body), { user_id: null }); }
+  const account = at((c) => c.method === 'DELETE' && c.path.startsWith('/auth/v1/admin/users/'))[0]; const sweeps = at((c) => c.method === 'DELETE' && c.path.startsWith('/rest/v1/'));
+  assert.ok(detach[0] < account, 'the first detach must come before the account is deleted'); assert.ok(detach[1] > account && detach[1] > Math.max(...sweeps), 'the second detach must come after the account AND the whole sweep');
+  assert.equal(at((c) => c.method === 'DELETE' && c.path.endsWith('ai_call_log')).length, 0, 'the spend record was deleted');
+});
