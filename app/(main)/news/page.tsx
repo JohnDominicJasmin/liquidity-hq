@@ -662,7 +662,7 @@ export default function NewsPage() {
           {!alertsLoaded && alerts.length === 0 && alertsFailed && (
             <div style={{ fontSize: 'var(--fs-label)', color: 'var(--txt3)' }}>
               {t('NEWS_FEED_FAILED')}{' '}
-              <button type="button" data-testid="news-feed-retry" onClick={retryNews} style={{ minHeight: 32, padding: '0 12px', background: 'none', border: '1px solid var(--border-input)', borderRadius: 0, color: 'var(--txt)', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('COMMON_TRY_AGAIN')}</button>
+              <button type="button" data-testid="news-feed-retry" onClick={retryNews} style={{ minHeight: 44, padding: '0 12px', background: 'none', border: '1px solid var(--border-input)', borderRadius: 0, color: 'var(--txt)', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('COMMON_TRY_AGAIN')}</button>
             </div>
           )}
 
@@ -766,7 +766,7 @@ export default function NewsPage() {
                    show - an error over existing content would be a worse lie than stale content. */
                 <div style={{ fontSize: 'var(--fs-label)', color: 'var(--txt3)' }}>
               {t('NEWS_FEED_FAILED')}{' '}
-              <button type="button" data-testid="news-feed-retry" onClick={retryNews} style={{ minHeight: 32, padding: '0 12px', background: 'none', border: '1px solid var(--border-input)', borderRadius: 0, color: 'var(--txt)', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('COMMON_TRY_AGAIN')}</button>
+              <button type="button" data-testid="news-feed-retry" onClick={retryNews} style={{ minHeight: 44, padding: '0 12px', background: 'none', border: '1px solid var(--border-input)', borderRadius: 0, color: 'var(--txt)', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('COMMON_TRY_AGAIN')}</button>
             </div>
               ) : !alertsLoaded ? (
                 /* STILL LOADING - the skeleton is honest here and only here. */
