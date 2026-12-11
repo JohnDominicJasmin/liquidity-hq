@@ -51,7 +51,7 @@ test('B4. a translated line keeps the figures of its English line and is in its 
   for (const l of LANGS) {
     const tr = batch.translations[l].flatMap((g) => g.items); assert.equal(tr.length, en.length, `${l}: line count`);
     tr.forEach((line, i) => {
-      const have = (digits(line).match(/\d+(?:[.,]\d+)?/g) ?? []); const lost = (digits(en[i]).match(/\d+(?:[.,]\d+)?/g) ?? []).filter((n) => !have.includes(n)); if (lost.length) bad.push(`${l}#${i + 1}: figures ${figures(en[i]) || '-'} -> ${figures(line) || '-'} (lost ${lost.join(',')})`);
+      const have: string[] = (digits(line).match(/\d+(?:[.,]\d+)?/g) ?? []) as string[]; const lost = (digits(en[i]).match(/\d+(?:[.,]\d+)?/g) ?? [] as string[]).filter((n) => !have.includes(n)); if (lost.length) bad.push(`${l}#${i + 1}: figures ${figures(en[i]) || '-'} -> ${figures(line) || '-'} (lost ${lost.join(',')})`);
       const letters = (line.match(/\p{L}/gu) ?? []).length; const own = (line.match(SCRIPT[l]) ?? []).length;
       if (line === en[i] || own / Math.max(1, letters) < (l === 'zh' || l === 'ko' ? 0.45 : 0.6)) bad.push(`${l}#${i + 1}: not in its own script (${own}/${letters})`);
     });
