@@ -261,7 +261,7 @@ export default function MultiTFSqueezeView() {
               const icon = sig.rsi == null ? '' : sig.dir === 'FLUSH' ? '↓' : sig.dir === 'SQUEEZE' ? '↑' : '→';   // no RSI for this timeframe: an empty cell (QA review of #2562)
               return (
                 <div key={i} style={{ display: 'flex', justifyContent: 'center' }}>
-                  <div style={{
+                  <div {...(sig.rsi == null ? { title: t('MULTI_TF_ALIGNMENT_BIAS_UNKNOWN'), 'aria-label': t('MULTI_TF_ALIGNMENT_BIAS_UNKNOWN') } : {})} style={{
                     display: 'inline-flex', alignItems: 'center', gap: 2,
                     padding: '2px 6px', borderRadius: 5,
                     background: cols.bg,
@@ -275,7 +275,8 @@ export default function MultiTFSqueezeView() {
                       fontSize: 'var(--fs-caption)', fontWeight: 600, color: sig.rsi != null ? cols.text : 'var(--txt-dim)',
                       fontVariantNumeric: 'tabular-nums',
                     }}>
-                      {sig.rsi != null ? formatRsi(sig.rsi) : ''}
+                      {/* NO RSI FOR THIS TIMEFRAME IS SHOWN AS NOT READ, a dash, not an empty cell that looks like "no lean" (path 12 hunt) */}
+                      {sig.rsi != null ? formatRsi(sig.rsi) : '-'}
                     </span>
                   </div>
                 </div>
@@ -320,9 +321,9 @@ export default function MultiTFSqueezeView() {
 
       {/* Footer legend */}
       <div style={{ padding: '6px 14px', borderTop: '0.5px solid rgba(255,255,255,0.05)', display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-        <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--green-2)' }}>{t('MULTI_TF_SQUEEZE_VIEW_LEGEND_SQUEEZE2')}</span>
-        <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)' }}>{t('MULTI_TF_SQUEEZE_VIEW_LEGEND_FLUSH2')}</span>
-        <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt-dim)' }}>{t('MULTI_TF_SQUEEZE_VIEW_LEGEND_FORMULA')}</span>
+        <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--green-2)' }}>{t('MULTI_TF_SQUEEZE_VIEW_LEGEND_CELL_LOW')}</span>
+        <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)' }}>{t('MULTI_TF_SQUEEZE_VIEW_LEGEND_CELL_HIGH')}</span>
+        <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt-dim)' }}>{t('MULTI_TF_SQUEEZE_VIEW_LEGEND_SHARED')}</span>
       </div>
     </div>
   );
