@@ -2239,20 +2239,8 @@ body.ticker-on .breaking-alert { top: calc(var(--appbar-h) + var(--strip-h) + 32
 
 
 /* ── PRICE ALERTS ── */
-.pa-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 4px; }
 .pa-select { font-size: var(--fs-caption); padding: 6px 10px; border-radius: 8px; border: 0.5px solid var(--bdr2); background: var(--bg2); color: var(--txt); cursor: pointer; }
 /* #1309 item 2: no `outline: none` - see .login-email-input's comment. */
-.pa-input { font-size: var(--fs-caption); padding: 6px 10px; border-radius: 8px; border: 0.5px solid var(--bdr2); background: var(--bg2); color: var(--txt); width: 140px; }
-.pa-input-label { width: 160px; }
-.pa-input::placeholder { color: var(--txt3); }
-.pa-row { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: rgba(255,255,255,0.03); border-radius: 8px; border: 0.5px solid var(--bdr); }
-.pa-coin { font-size: var(--fs-caption); font-weight: 700; color: var(--purple); min-width: 36px; }
-.pa-dir  { font-size: var(--fs-caption); color: var(--txt3); min-width: 14px; }
-.pa-price { font-size: var(--fs-data); font-weight: 600; color: var(--txt); }
-.pa-note { font-size: var(--fs-caption); color: var(--txt3); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pa-del  { font-size: var(--fs-caption); color: var(--txt3); background: none; border: none; cursor: pointer; padding: 2px 6px; border-radius: 4px; margin-left: auto; flex-shrink: 0; transition: color 0.12s; }
-.pa-del:hover { color: var(--red); }
-
 /* ── ARENA ASK BUTTON ── */
 .arena-ask-grok-btn {
   width: auto; padding: 8px 16px; border-radius: 10px; margin-bottom: 0;
@@ -3703,10 +3691,6 @@ html[data-theme="light"] { background: var(--bg0); }
 }
 
 /* ── TRADE JOURNAL ──────────────────────────────────────────────────────── */
-.tj-tabs { display: flex; gap: 6px; margin-bottom: 14px; }
-.tj-tab  { flex: 1; padding: 9px 0; border-radius: 10px; border: 0.5px solid var(--bdr2); background: var(--bg2); color: var(--txt2); font-size: var(--fs-caption); font-weight: 600; cursor: pointer; transition: background .15s, color .15s; }
-.tj-tab:hover:not(.on) { background: var(--bg3); color: var(--txt); }
-.tj-tab.on { background: rgba(26,122,255,.12); border-color: var(--purple-bdr); color: var(--purple); }
 .tj-card { background: var(--bg1); border: 0.5px solid var(--bdr); border-radius: var(--radius-card); padding: 14px; margin-bottom: 10px; }
 .tj-card-lbl { font-size: var(--fs-micro); font-weight: 600; color: var(--txt3); margin-bottom: 10px; }
 .tj-coins { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
@@ -3739,39 +3723,12 @@ html[data-theme="light"] { background: var(--bg0); }
 .tj-submit:not(:disabled):hover { box-shadow: 0 0 16px rgba(26,122,255,.2); }
 .tj-empty-state { text-align: center; padding: 3rem 0; color: var(--txt3); font-size: var(--fs-label); }
 /* Trade cards */
-.tj-trade { background: var(--bg1); border: 0.5px solid var(--bdr); border-radius: 12px; padding: 12px 14px; margin-bottom: 8px; border-left: 3px solid var(--bdr2); }
-.tj-trade-open { border-left-color: #d97706; }
-.tj-trade-win  { border-left-color: var(--green); }
-.tj-trade-loss { border-left-color: var(--red); }
-.tj-trade-be   { border-left-color: var(--txt3); }
-.tj-trade-top  { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px; gap: 8px; }
-.tj-trade-coin { font-size: var(--fs-label); font-weight: 700; color: var(--txt); }
-.tj-trade-dir-tag { font-size: var(--fs-caption); font-weight: 700; padding: 2px 7px; border-radius: 20px; }
-.tj-trade-dir-tag.tj-long  { background: var(--green-bg); color: var(--green); border: 0.5px solid var(--green-bdr); }
-.tj-trade-dir-tag.tj-short { background: var(--red-bg);   color: var(--red);   border: 0.5px solid var(--red-bdr); }
-.tj-trade-setup-tag { font-size: var(--fs-caption); color: var(--txt3); padding: 2px 7px; border-radius: 20px; border: 0.5px solid var(--bdr); }
-.tj-result-badge { font-size: var(--fs-caption); font-weight: 700; padding: 2px 8px; border-radius: 20px; }
-.tj-rb-open { background: rgba(217,119,6,.12); color: var(--amber); border: 0.5px solid rgba(217,119,6,.3); }
-.tj-rb-win  { background: var(--green-bg); color: var(--green); border: 0.5px solid var(--green-bdr); }
-.tj-rb-loss { background: var(--red-bg);   color: var(--red);   border: 0.5px solid var(--red-bdr); }
-.tj-rb-be   { background: var(--bg3); color: var(--txt3); border: 0.5px solid var(--bdr); }
-.tj-del-btn { width: 24px; height: 24px; border-radius: 50%; border: 0.5px solid var(--bdr); background: var(--bg3); color: var(--txt2); font-size: var(--fs-caption); cursor: pointer; display: flex; align-items: center; justify-content: center; }
-.tj-del-btn:hover { background: var(--red-bg); color: var(--red); border-color: var(--red-bdr); }
-.tj-edit-btn { width: 24px; height: 24px; border-radius: 50%; border: 0.5px solid var(--bdr); background: var(--bg3); color: var(--txt2); font-size: var(--fs-label); cursor: pointer; display: flex; align-items: center; justify-content: center; line-height: 1; }
-.tj-edit-btn:hover { background: rgba(26,122,255,.12); color: var(--purple); border-color: var(--purple-bdr); }
 .tj-edit-form { margin-top: 10px; padding-top: 10px; border-top: 0.5px solid var(--bdr); }
 .tj-edit-row  { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
 .tj-edit-field { display: flex; flex-direction: column; gap: 4px; }
 /* #1309 item 2: no `outline: none` - see .login-email-input's comment. */
 .tj-edit-select { background: var(--bg2); border: 0.5px solid var(--bdr2); border-radius: 8px; padding: 0 10px; font-size: var(--fs-caption); color: var(--txt); height: 36px; cursor: pointer; }
 .tj-edit-btns { display: flex; gap: 6px; margin-top: 10px; }
-.tj-trade-prices { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 6px; }
-.tj-tp      { display: flex; flex-direction: column; gap: 1px; }
-.tj-tp-lbl  { font-size: var(--fs-caption); color: var(--txt3); }
-.tj-tp-val  { font-size: var(--fs-data); font-weight: 600; color: var(--txt2); }
-.tj-trade-notes { font-size: var(--fs-caption); color: var(--txt3); margin-bottom: 4px; line-height: 1.5; font-style: italic; }
-.tj-trade-meta  { font-size: var(--fs-caption); color: var(--txt3); margin-top: 4px; }
-.tj-close-btn { margin-top: 8px; padding: 6px 14px; border-radius: 8px; border: 0.5px solid var(--green-bdr); background: var(--green-bg); color: var(--green); font-size: var(--fs-caption); font-weight: 600; cursor: pointer; width: 100%; }
 .tj-close-row { display: flex; gap: 6px; margin-top: 8px; align-items: center; }
 .tj-confirm-btn { padding: 0 12px; height: 36px; border-radius: 8px; border: 0.5px solid var(--green-bdr); background: var(--green-bg); color: var(--green); font-size: var(--fs-caption); font-weight: 700; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
 .tj-cancel-btn  { padding: 0 10px; height: 36px; border-radius: 8px; border: 0.5px solid var(--bdr); background: var(--bg3); color: var(--txt3); font-size: var(--fs-caption); cursor: pointer; flex-shrink: 0; }
@@ -3848,10 +3805,7 @@ html[data-theme="light"] { background: var(--bg0); }
 .tj-lev-warn { font-size: var(--fs-caption); font-weight: 600; margin-top: 10px; line-height: 1.5; }
 
 /* Leverage badge on history cards */
-.tj-lev-tag { font-size: var(--fs-caption); font-weight: 700; padding: 2px 7px; border-radius: 10px; border: 0.5px solid; font-variant-numeric: tabular-nums; }
-
 [data-theme="light"] .tj-card   { background: #fafafa; }
-[data-theme="light"] .tj-trade  { background: #fafafa; }
 [data-theme="light"] .tj-irow   { background: #fff; border-color: #ddd; }
 [data-theme="light"] .tj-affix  { background: #f5f5f5; border-color: #ddd; }
 [data-theme="light"] .tj-notes  { background: #fff; border-color: #ddd; color: #111; }
@@ -4309,6 +4263,18 @@ html[data-sess="1"] .usage-meter-host { min-height: 55px; }
 @media (prefers-reduced-motion: reduce) { .dlg-backdrop, .dlg-sheet { animation: none; } }
 /* The floating setup card and the Ask AI button would show through a dialog's backdrop and sit beside its buttons; they step aside while one is open. */
 body:has(.dlg-backdrop) .ob-checklist, body:has(.dlg-backdrop) .gchat-fab { visibility: hidden; pointer-events: none; }
+/* THE UNDO TOAST (components/UndoToast.tsx): above the floating stack on a phone (tab bar 56 + Ask AI 76 + 64 + a gap), low and centred beside it from 641px. Under a dialog, above the chips. */
+.undo-toast {
+  position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(128px + env(safe-area-inset-bottom, 0px)); z-index: 9996;
+  display: flex; align-items: center; gap: 12px; box-sizing: border-box; max-width: calc(100% - 24px);
+  padding: 4px 6px 4px 16px; background: var(--bg0); border: 0.5px solid var(--bdr); border-radius: 10px; color: var(--txt);
+  box-shadow: 0 8px 30px rgba(0,0,0,0.35); font-size: var(--fs-label);
+}
+.undo-toast-btn { min-height: 44px; padding: 0 14px; background: transparent; border: none; color: var(--accent); font-weight: 700; font-size: inherit; cursor: pointer; }
+.undo-toast-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; }
+@media (min-width: 641px) { .undo-toast { bottom: 20px; } }
+/* On a phone the Undo is a row in the page where the deleted item was: nothing floats over a control (page 1 review, QA at 390 and 360). */
+.undo-inline { display: flex; align-items: center; justify-content: space-between; gap: 12px; box-sizing: border-box; min-height: 44px; padding: 0 6px 0 12px; margin: 6px 0; background: var(--bg2); border-radius: 8px; color: var(--txt); font-size: var(--fs-label); }
 /* A NOTICE AT THE TOP OF THE PAGE (payment failed, trial ended; page 1 review S6): ONE compact row, the same height as the trial countdown banner (its 44px link
    plus 8px above and below), body text 13px on a phone and 14px from 641px, never a taller block. The words and one link, and an x where it can be dismissed. */
 .notice-row {
@@ -4454,7 +4420,8 @@ body:has(.dlg-backdrop) .ob-checklist, body:has(.dlg-backdrop) .gchat-fab { visi
    #1a7aff) is 3.98:1. Only on hover, so axe's resting-state sweep never saw it.
    --accent-solid is the filled-surface token: 5.09:1. */
 .st-save-btn:hover { background: var(--accent-solid); color: var(--on-accent); }
-.st-save-btn:disabled { opacity: 0.5; color: var(--txt3); cursor: not-allowed; }
+/* DISABLED READS AS DISABLED BY ITS SURFACE, NOT BY FADING (QA page 2): at half opacity the label was faint. Full opacity, the muted surface and the secondary text colour (4.5:1 or better in both themes). */
+.st-save-btn:disabled { opacity: 1; background: var(--bg3); border-color: var(--bdr2); color: var(--txt3); cursor: not-allowed; }
 
 /* Sign out */
 .st-signout-btn {
@@ -6436,6 +6403,8 @@ html[lang="ar"] .lp-h1-accent {
 .obw-footer-link {
   font-family: var(--font-mono), monospace; font-size: var(--fs-micro); color: var(--txt2); text-decoration: none;
   transition: color 0.15s;
+  /* A 44 px TARGET (QA page 2: 17 px high); the margin cancels the extra height so the footer keeps its size. */
+  display: inline-flex; align-items: center; min-height: 44px; margin: -12px 0; padding: 0 var(--space-2);
 }
 .obw-footer-link:hover { color: var(--accent); }
 .obw-footer-copy {
@@ -9724,7 +9693,6 @@ html .sms-score-chip,
 html .gex-net-chip,
 html .scan-badge,
 html .ps-dir-pill,
-html .tj-result-badge,
 html .fng-delta-pill {
   background: none !important;
   border-color: transparent !important;
@@ -9788,3 +9756,116 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .gchat-fab { width: 44px !important; height: 44px !important; right: 16px !important; bottom: calc(68px + env(safe-area-inset-bottom, 0px)) !important; }
   body:has(input:focus, textarea:focus, select:focus) .gchat-fab { visibility: hidden; pointer-events: none; }
 }
+
+/* ───────────── JOURNAL AND ALERTS, CLEANER (owner-approved picture, 2026-12-10) ─────────────
+   Same brand tokens in both themes, radius 0, no left stripe, no boxed tags, no middle dots, notes in roman.
+   One block for the shared parts (the tip line, the two buttons, the empty and error blocks), then the journal card, then the alerts panels. */
+.ph-line { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin: 4px 0 0; color: var(--txt2); font-size: var(--fs-caption); line-height: 1.5; }
+.ph-line.pending { visibility: hidden; }
+.ph-line-x { flex: none; width: 44px; height: 44px; margin: -12px -12px -12px 0; display: inline-grid; place-items: center; background: none; border: 0; color: var(--txt3); cursor: pointer; padding: 0; }
+.ph-line-x:hover { color: var(--txt); }
+.ph-replay { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: 0; background: none; border: 0; padding: 0; color: var(--accent-2); font-size: var(--fs-caption); font-weight: 600; cursor: pointer; }
+
+.tjx-primary { flex: none; height: 40px; padding: 0 16px; background: var(--accent-solid); color: var(--on-accent); border: 0; border-radius: 0; font-size: var(--fs-label); font-weight: 600; cursor: pointer; transition: opacity 120ms ease-out; }
+.tjx-primary:hover { opacity: .9; }
+.tjx-primary:disabled { opacity: .45; cursor: not-allowed; }
+.tjx-outline { width: 100%; height: 40px; background: none; color: var(--txt); border: 1px solid var(--txt3); border-radius: 0; font-size: var(--fs-label); font-weight: 600; cursor: pointer; transition: border-color 120ms ease-out; }
+.tjx-outline:hover { border-color: var(--txt2); }
+.tjx-outline.fit { width: auto; padding: 0 16px; }
+.tjx-outline.accent { color: var(--accent-2); border-color: var(--accent); }
+.tjx-outline:disabled { opacity: .45; cursor: not-allowed; }
+.tjx-link { background: none; border: 0; padding: 8px 0; color: var(--accent-2); font-size: var(--fs-caption); font-weight: 600; cursor: pointer; min-height: 44px; }
+.tjx-primary:active, .tjx-outline:active, .tj-edit-btn:active, .tj-del-btn:active, .tj-tab:active { transform: translateY(1px); }
+.tjx-primary:focus-visible, .tjx-outline:focus-visible, .tj-edit-btn:focus-visible, .tj-del-btn:focus-visible, .tj-tab:focus-visible, .tjx-link:focus-visible, .ph-line-x:focus-visible, .ph-replay:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.tjx-empty { margin-top: 16px; padding: 20px 16px; background: var(--bg1); display: grid; gap: 12px; justify-items: start; }
+.tjx-empty h4 { margin: 0; font-size: var(--fs-label); font-weight: 600; color: var(--txt); }
+.tjx-empty p { margin: 0; color: var(--txt2); font-size: var(--fs-caption); line-height: 1.5; }
+.tjx-empty ul { margin: 0; padding-left: 20px; color: var(--txt2); font-size: var(--fs-caption); }
+.tjx-empty.in { margin-top: 4px; background: var(--bg2); }
+.tjx-err { display: grid; gap: 12px; justify-items: start; padding: 12px; background: var(--red-bg); }
+.tjx-err p { margin: 0; color: var(--red-fg); font-size: var(--fs-caption); }
+
+/* the journal: title and its one primary action, then the tabs on one sliding row */
+.tjx-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 1rem 0 0; }
+.tjx-title { margin: 0; min-width: 0; overflow-wrap: break-word; font-size: var(--fs-section); font-weight: 700; color: var(--txt); }
+.tj-tabs { display: flex; gap: 20px; overflow-x: auto; margin: 8px 0 0; border-bottom: 1px solid var(--bdr); scrollbar-width: none; }
+.tj-tabs::-webkit-scrollbar { display: none; }
+.tj-tab { flex: none; min-height: 44px; display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 0; color: var(--txt2); font-size: var(--fs-label); white-space: nowrap; cursor: pointer; }
+.tj-tab:hover { color: var(--txt); }
+.tj-tab.on { color: var(--txt); border-bottom-color: var(--accent); font-weight: 600; }
+.tjx-count { color: var(--accent-2); font-size: var(--fs-caption); font-weight: 700; }
+.tj-tabs + div { margin-top: 16px; }
+
+/* the trade card: coin, side, leverage, result, then the plain icons; meta; a three-column row of figures; the note; the one outline button */
+.tjx-list { display: grid; gap: 8px; margin-top: 16px; }
+.tj-trade { background: var(--bg1); padding: 12px 8px 16px 16px; display: grid; gap: 12px; }
+.tjx-top { display: flex; align-items: center; gap: 8px; margin: -8px 0; }
+.tjx-coin { font-weight: 600; font-size: var(--fs-label); color: var(--txt); }
+.tjx-dir { font-size: var(--fs-caption); font-weight: 600; }
+.tjx-dir.up, .tjx-fig .up { color: var(--green); }
+.tjx-dir.dn, .tjx-fig .dn { color: var(--red-fg); }
+.tjx-lev { font-family: var(--font-mono), monospace; font-variant-numeric: tabular-nums; font-size: var(--fs-caption); color: var(--txt2); }
+.tjx-status { margin-left: auto; padding-right: 4px; font-size: var(--fs-caption); font-weight: 600; }
+.tjx-status.open { color: var(--amber); }
+.tjx-status.win { color: var(--green); }
+.tjx-status.loss { color: var(--red-fg); }
+.tjx-status.be { color: var(--txt3); }
+.tj-edit-btn, .tj-del-btn { width: 40px; height: 40px; display: grid; place-items: center; flex: none; padding: 0; background: none; border: 0; border-radius: 0; color: var(--txt2); cursor: pointer; transition: color 120ms ease-out; }
+.tj-edit-btn:hover, .tj-del-btn:hover { color: var(--txt); }
+.tjx-meta { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: var(--fs-caption); color: var(--txt3); }
+.tjx-rule { color: var(--red-fg); font-weight: 600; }
+.tjx-figs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; padding-right: 8px; }
+.tjx-fig span { display: block; font-size: var(--fs-caption); color: var(--txt3); }
+.tjx-fig b { font-family: var(--font-mono), monospace; font-variant-numeric: tabular-nums; font-size: var(--fs-label); font-weight: 500; color: var(--txt); }
+.tjx-note { margin: 0; padding-right: 8px; color: var(--txt2); font-size: var(--fs-caption); line-height: 1.5; font-style: normal; }
+.tj-trade > .tjx-outline { width: calc(100% - 8px); }
+.tjx-sk { gap: 12px; padding-right: 16px; }
+.tjx-sk i { display: block; height: 12px; background: var(--bdr); }
+.tjx-sk i.w40 { width: 40%; } .tjx-sk i.w70 { width: 70%; } .tjx-sk i.w100 { width: 100%; height: 28px; }
+@media (prefers-reduced-motion: no-preference) { .tjx-sk i { animation: tjx-pulse 1.4s ease-in-out infinite; } }
+@keyframes tjx-pulse { 50% { opacity: .55; } }
+
+/* Alerts panels (same picture): flat panels, a status line with a square marker, labelled fields, saved alerts as rows with their own delete. */
+.alerts-term-wrap .mb-subtitle { margin-bottom: 0; }
+.ax-panel { background: var(--bg1); padding: 16px; display: grid; gap: 12px; margin-top: 12px; }
+.ax-panel h4 { margin: 0; font-size: var(--fs-label); font-weight: 600; color: var(--txt); }
+.ax-status { display: flex; align-items: center; gap: 8px; font-size: var(--fs-label); font-weight: 600; }
+.ax-status i { width: 8px; height: 8px; display: block; }
+.ax-status.off { color: var(--red-fg); } .ax-status.off i { background: var(--red); }
+.ax-status.on { color: var(--green); } .ax-status.on i { background: var(--green); }
+.ax-body { margin: 0; color: var(--txt2); font-size: var(--fs-caption); line-height: 1.5; }
+.ax-small { margin: 0; color: var(--txt3); font-size: var(--fs-caption); line-height: 1.5; }
+.ax-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.tjx-primary.block { width: 100%; }
+.tjx-outline.ok { color: var(--green); border-color: var(--green); }
+.tjx-outline.bad { color: var(--red-fg); border-color: var(--red); }
+.ax-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.ax-field { display: grid; gap: 4px; min-width: 0; }
+.ax-field.wide { grid-column: 1 / -1; }
+.ax-field label { font-size: var(--fs-caption); color: var(--txt3); }
+.ax-ctl { width: 100%; height: 40px; padding: 0 12px; background: var(--bg0); color: var(--txt); border: 1px solid var(--txt3); border-radius: 0; font: inherit; font-size: var(--fs-label); }
+.ax-ctl.mono { font-family: var(--font-mono), monospace; font-variant-numeric: tabular-nums; }
+.ax-ctl::placeholder { color: var(--txt3); }
+.ax-ctl:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ax-rows { display: grid; }
+.ax-row { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--bdr2); min-height: 52px; }
+.ax-row-main { flex: 1; min-width: 0; }
+.ax-coin { font-weight: 600; color: var(--txt); }
+.ax-dir.up { color: var(--green); } .ax-dir.dn { color: var(--red-fg); }
+.ax-row-main b.mono { font-family: var(--font-mono), monospace; font-variant-numeric: tabular-nums; font-weight: 500; color: var(--txt); }
+.ax-row-note { font-size: var(--fs-caption); color: var(--txt3); overflow-wrap: anywhere; }
+/* what is already inside the panels (the second test button, quiet hours, the condition rows and their switches) takes the same button and row style */
+.ax-panel .tg-action-btn { height: 40px; padding: 0 16px; border-radius: 0; background: none; color: var(--txt); border: 1px solid var(--txt3); font-size: var(--fs-label); font-weight: 600; }
+.ax-panel .tg-action-btn:hover:not(:disabled) { background: none; border-color: var(--txt2); }
+.ax-panel .tg-btn-ok { color: var(--green); border-color: var(--green); }
+.ax-panel .tg-btn-err { color: var(--red-fg); border-color: var(--red); }
+.ax-panel .tg-condition-row { border-bottom: 0; border-top: 1px solid var(--bdr2); padding: 12px 0; }
+.ax-panel .tg-cond-dot { border-radius: 0; }
+.ax-panel .st-toggle::before { border-radius: 0; }
+.ax-panel .st-toggle-thumb { border-radius: 0; }
+.ax-panel .pa-select { height: 40px; border-radius: 0; border: 1px solid var(--txt3); background: var(--bg0); }
+/* THE SKIP LINK (components/SkipToContent.tsx): out of sight until a keyboard focuses it, then top left above everything. */
+.skip-link { position: fixed; left: 8px; top: -80px; z-index: 100000; padding: 10px 14px; background: var(--bg0); color: var(--txt); border: 1px solid var(--accent); border-radius: 6px; font-size: var(--fs-label); font-weight: 600; text-decoration: none; }
+.skip-link:focus { top: 8px; }
+#main-content:focus { outline: none; }

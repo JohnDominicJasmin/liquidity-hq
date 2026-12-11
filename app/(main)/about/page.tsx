@@ -1,5 +1,6 @@
 'use client';
 import { useLabels } from '@/lib/labels';
+import Link from 'next/link';
 import EmailLinked from '@/components/EmailLinked';
 import { SHOW_PERFORMANCE_STATS } from '@/lib/flags';
 
@@ -44,6 +45,9 @@ export default function About() {
             <span style={{ color: 'var(--txt2)', textAlign: 'right', maxWidth: '60%' }}>{v}</span>
           </div>
         ))}
+        <div style={{ marginTop: 10, fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>
+          <Link href="/privacy" style={{ color: 'inherit', textDecoration: 'underline' }}>{t('ABOUT_DATA_SOURCES_NOTE')}</Link>
+        </div>
       </div>
 
       <div className="card">
