@@ -40,7 +40,7 @@ test('A2. lib/grok drops the server English for the four refusals and turns a dr
 test('A3. the labels exist in both defaults files and are registered; the unavailable line says a time, not "later"', () => {
   const reg = strip(read('lib/labelKeys.ts'));
   for (const k of NEW_KEYS) { assert.ok(EN[k], `${k} missing from the en defaults`); assert.equal(REST[k], EN[k], `${k} differs between en and rest defaults`); assert.ok(reg.includes(`'${k}'`), `${k} is not registered`); }
-  assert.match(EN.AI_ERR_UNAVAILABLE, /Try again in a few minutes\.$/); assert.equal(REST.AI_ERR_UNAVAILABLE, EN.AI_ERR_UNAVAILABLE); assert.ok(!/later/.test(EN.AI_ERR_UNAVAILABLE));
+  assert.match(EN.AI_ERR_UNAVAILABLE, /Try again in a few minutes\.$/); /* RE-ANCHORED for #3282: dev moved AI_ERR_UNAVAILABLE to the critical defaults and out of the rest list */ assert.equal(REST.AI_ERR_UNAVAILABLE, undefined, 'AI_ERR_UNAVAILABLE is back in the rest list'); assert.equal((JSON.parse(read('lib/labelDefaults.critical.json')) as Record<string, string>).AI_ERR_UNAVAILABLE, EN.AI_ERR_UNAVAILABLE); assert.ok(!/later/.test(EN.AI_ERR_UNAVAILABLE));
   assert.ok(/\{resetTime\}/.test(EN.BRIEFING_LIMIT), 'the reset time placeholder is gone'); assert.equal(EN.ARENA_READ_LIMIT, undefined, 'ARENA_READ_LIMIT came back (it had no reader; the Arena says the limit through aiErrorText)');
 });
 
@@ -73,7 +73,7 @@ test('A5. the held migrations: keys x five locales in PROD and DEV, English equa
 test('A6. the Briefing words its own failures: the daily limit with the reset time, 504 and the 50 s timeout as too slow, a code-less 502 as empty; the server English is never shown', () => {
   const src = strip(read('components/BriefingTerminal.tsx')); const i = src.indexOf("data.code === 'RATE_LIMIT'"); assert.ok(i > 0, 'CONTROL: the briefing error mapping is not there');
   const blk = src.slice(i, i + 700);
-  assert.ok(/data\.code === 'RATE_LIMIT'\s*\? t\('BRIEFING_LIMIT', \{ resetTime: nextResetLocalTime\(\) \}\)/.test(blk), 'the daily limit does not use BRIEFING_LIMIT with the reset time');
+  assert.ok(/data\.code === 'RATE_LIMIT'\s*\? t\('BRIEFING_LIMIT', \{ resetTime: nextResetLocalTime\((locale)?\) \}\)/.test(blk), 'the daily limit does not use BRIEFING_LIMIT with the reset time');
   assert.ok(/res\.status === 504\s*\? t\('BRIEFING_TOO_SLOW'\)/.test(blk), '504 is not "too slow"');
   assert.ok(/res\.status === 502 && !data\.code\s*\? t\('BRIEFING_EMPTY'\)/.test(blk), 'a code-less 502 is not "empty"');
   assert.ok(/apiErrorText\(t, res\.status, data\.code, data\.error, 'BRIEFING_UNKNOWN_ERROR'\)/.test(blk), 'any other failure no longer goes through the shared mapper with the unknown fallback');
