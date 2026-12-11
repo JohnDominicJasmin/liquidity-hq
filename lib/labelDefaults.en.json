@@ -1974,7 +1974,6 @@
   "ALERTS_TEST_FAILED": "✕ Failed",
   "ALERTS_SEND_TEST_BUTTON": "Send test message",
   "ALERTS_SEND_TEST_ALERT_BUTTON": "Send test alert",
-  "ALERTS_SEND_SAMPLE_ALERT_BUTTON": "Send sample alert",
   "ALERTS_TEST_ALERT_SENT": "✓ Test alert sent",
   "ALERTS_TEST_ALERT_SENT2": "Test alert sent",
   "ALERTS_TEST_ALERT_FAILED": "✕ Not sent",
