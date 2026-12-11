@@ -174,7 +174,7 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
       "The limits of 10 coins and 3 timeframes on Alerts also hold on our side, and linking Telegram needs Pro on our side too.",
     ] },
     { title: "AI", items: [
-      "AI reads use the page's words and cut-offs: funding per 8 hours, long-share edges at 58% and 65%, plain readings instead of bullish or bearish labels.",
+      "AI reads use the page's words and cut-offs: funding per 8 hours, long-share edges at 58% and 65%, readings instead of bullish or bearish labels.",
       "Whale trades are read for 47 coins, and the AI is told how long the taker window is.",
       "AI on-chain figures need a recent date, or they are left out of the score.",
       "The Shadow Account uses the Journal's win rate.",
