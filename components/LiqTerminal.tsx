@@ -1,6 +1,6 @@
 'use client';
 import FeedDownNotice from '@/components/FeedDownNotice';
-import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { useMarket, CoinId, COINS, BINANCE_SYMS, BYBIT_SYMS, fmtChg } from '@/lib/marketStore';
 import LiqFeed, { Bucket } from '@/components/LiqFeed';
 import WhaleTradesFeed from '@/components/WhaleTradesFeed';
@@ -11,7 +11,6 @@ import { SkeletonBar } from '@/components/Skeleton';
 import { useLabels } from '@/lib/labels';
 import type { LabelKey } from '@/lib/labelKeys';
 import { useGraceElapsed } from '@/lib/useGrace';
-import { computeBands, type Band } from '@/lib/liqBands';
 import { parseRatioPair } from '@/lib/ratioPair';
 import { useRefetchOnResume } from '@/lib/useRefetchOnResume';
 import { fmtUsdCompactBody } from '@/lib/fmtUsdCompact';
@@ -72,34 +71,6 @@ function TPanel({ children, style }: { children: React.ReactNode; style?: React.
       ...style,
     }}>
       {children}
-    </div>
-  );
-}
-
-function BandRow({ b }: { b: Band }) {
-  const isLong = b.side === 'long';
-  const accent = isLong ? 'var(--red)' : 'var(--green-2)';
-  return (
-    <div className={`liq-row${b.isMagnet ? ' liq-row-magnet' : ''}`} role="row">
-      <span className="liq-row-price" role="cell">{fmtP(b.price)}</span>
-      <span className="liq-row-dist" role="cell" style={{ color: 'var(--txt3)' }}>
-        {b.distPct < 1 ? b.distPct.toFixed(1) : Math.round(b.distPct)}%
-      </span>
-      <span className="liq-row-lev" role="cell" style={{ color: accent }}>
-        {b.lev}{b.isMagnet ? ' ◆' : ''}
-      </span>
-      <div className="liq-row-bar-wrap" role="cell">
-        {/* #1651: the bar is omitted, not zero-width, when there is no amount. `Math.max(b.barPct, 2)` floors every bar at 2%, so an
-            unknown row still painted a stub - which reads as "a little liquidity here", a value, exactly what the fix removes from the
-            column beside it. The floor stays for real amounts, where it keeps the smallest tier visible. Caught by rendering it: the
-            data said barPct 0 and the screen said otherwise. */}
-        {b.usdM !== null && <div className="liq-row-bar" style={{
-          width: Math.max(b.barPct, 2) + '%',
-          background: `linear-gradient(90deg, ${isLong ? 'rgba(248,113,113,0.10)' : 'rgba(52,211,153,0.10)'}, ${isLong ? 'rgba(248,113,113,0.60)' : 'rgba(52,211,153,0.60)'})`,
-          boxShadow: b.isMagnet ? `0 0 10px ${withAlpha(accent, '44')}` : 'none',
-        }} />}
-      </div>
-      <span className="liq-row-usd" role="cell" style={{ color: b.usdM === null ? 'var(--txt3)' : accent }}>{b.usdM === null ? '' : fmtM(b.usdM)}</span>
     </div>
   );
 }
@@ -293,19 +264,10 @@ export default function LiqTerminal() {
   const cd         = store.coins[coin];
   const rangeConf  = RANGES.find(r => r.key === range)!;
 
-  const bands = useMemo(() => {
-    if (!cd?.price || !cd?.oi) return null;
-    return computeBands(cd.price, cd.oi, cd.longRatio ?? null, cd.shortRatio ?? null, rangeConf.maxDist);
-  }, [cd?.price, cd?.oi, cd?.longRatio, cd?.shortRatio, rangeConf.maxDist]);
-
-  /* No positioning, no bias: "balanced" would be a claim about a split nobody measured. */
-  const bias = bands && bands.totalLongM !== null && bands.totalShortM !== null
-    ? bands.totalLongM > bands.totalShortM * 1.15
-      ? { txt: t('LIQ_BIAS_LONG_HEAVY'), sub: t('LIQ_BIAS_LONG_HEAVY_SUB'), col: 'var(--red)' }
-      : bands.totalShortM > bands.totalLongM * 1.15
-      ? { txt: t('LIQ_BIAS_SHORT_HEAVY'), sub: t('LIQ_BIAS_SHORT_HEAVY_SUB'), col: 'var(--green-2)' }
-      : { txt: t('LIQ_BIAS_BALANCED'), sub: t('LIQ_BIAS_BALANCED_SUB'), col: 'var(--txt-dim)' }
-    : null;
+  /* DRAFT A (owner's decision pending): the page shows only levels that really happened, so it carries no leverage table, no estimated dollars and no densest-cluster marker. */
+  const windowClusters = cd?.price
+    ? realClusters.filter(c => c.coin.toLowerCase() === coin && Math.abs(c.price - cd.price) / cd.price <= rangeConf.maxDist).slice(0, 8)
+    : [];
 
   return (
     <div className="liq-term-wrap">
@@ -314,7 +276,7 @@ export default function LiqTerminal() {
           {t('LIQ_TITLE')}
         </h1>
         <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>
-          {t('LIQ_SUBTITLE')}
+          {t('LIQ_SUBTITLE_REALIZED')}
         </div>
       </div>
 
@@ -376,23 +338,16 @@ export default function LiqTerminal() {
       {/* THE MAP'S SPACE IS HELD WHILE IT IS COMING (#2875 item 16). A one-line placeholder let the feed below sit at the top of the screen, then
           the map arrived and pushed it off (layout shift 0.92 on a phone). A screen's height is reserved, so what moves is already out of view.
           One placeholder for every kind of waiting, so there is no gap between them; after the grace period it is left out, as before. */}
-      {!(bands && cd?.price && cd?.oi) && !graceOver && (
+      {!(cd?.price && cd?.oi) && !graceOver && (
         <TPanel style={{ textAlign: 'center', padding: '2rem', minHeight: '100svh' }}>
           <span className="sr-only">{t('LIQ_LOADING_SR', { coin: coin.toUpperCase() })}</span>
           <SkeletonBar width={140} height={14} radius={4} style={{ margin: '0 auto' }} />
         </TPanel>
       )}
 
-      {bands && cd?.price && cd?.oi && (
+      {cd?.price && cd?.oi && (
         <>
-          {bias && (
-            <div className="liq-bias-card" style={{ borderColor: withAlpha(bias.col, '33') }}>
-              <span className="liq-bias-badge" style={{ color: bias.col, background: withAlpha(bias.col, '16') }}>{bias.txt}</span>
-              <span className="liq-bias-sub">{bias.sub}</span>
-            </div>
-          )}
-
-          <RealClusters clusters={realClusters.filter(c => c.coin.toLowerCase() === coin).slice(0, 8)} currentPrice={cd.price} histOnly={histOnly} />
+          <RealClusters clusters={windowClusters} currentPrice={cd.price} histOnly={histOnly} />
 
           <div className="liq-stats-row">
             {/* A SIDE WITH NO ACCOUNT SPLIT AT ALL IS HIDDEN, not drawn as a dash (failure-text audit A14). The block keeps its space so the three columns do not shift. */}
@@ -425,7 +380,6 @@ export default function LiqTerminal() {
               <div className="liq-stat-val" style={{ color: 'var(--accent)', textAlign: 'center' }}>
                 {fmtM(cd.oi / 1e6)}
               </div>
-              <div className="liq-stat-sub" style={{ textAlign: 'center' }}>{t('LIQ_STAT_ZONES_IN_WINDOW', { count: bands.tierCount })}</div>
             </div>
 
             <div className="liq-stat-sep" />
@@ -566,26 +520,6 @@ export default function LiqTerminal() {
           })()}
 
           <div className="liq-card">
-            <div className="liq-section-hdr liq-section-hdr-short" role="heading" aria-level={3}>
-              <span>{wordsOnly(t('LIQ_HEATMAP_SHORT_HEADER'))}</span>
-              {/* #1626 finding 9 (owner, 2026-10-22): these bands are MODELLED - computeBands() above builds them from a leverage table
-                  and open interest, not from exchange data. The "LIVE" tag sits in the current-price bar between the two ladders, where
-                  the price, the change and the OI really are live; this says where that stops. The owner chose labelling the ladder over
-                  moving or removing the badge, because the page already says "Estimated", "(model)" and "Est. USD" elsewhere. */}
-              <span className="liq-section-est">{t('LIQ_HEATMAP_ESTIMATED_TAG')}</span>
-              <span className="liq-section-sub">{t('LIQ_HEATMAP_SHORT_SUB', { range: t(rangeConf.labelKey) })}</span>
-            </div>
-            <div role="table" aria-label={t('LIQ_HEATMAP_SHORT_ARIA')}>
-              <div className="liq-col-hdr" role="row">
-                <span role="columnheader">{t('LIQ_HEATMAP_COL_PRICE')}</span>
-                <span role="columnheader">{t('LIQ_HEATMAP_COL_PCT_AWAY')}</span>
-                <span role="columnheader"><abbr title={t('LIQ_HEATMAP_COL_LEV_TITLE')}>{t('LIQ_HEATMAP_COL_LEV_ABBR')}</abbr></span>
-                <span role="columnheader">{t('LIQ_HEATMAP_COL_DENSITY')}</span>
-                <span role="columnheader" style={{ textAlign: 'right' }}>{t('LIQ_HEATMAP_COL_EST_USD')}</span>
-              </div>
-              {bands.shortsDisplay.map((b, i) => <BandRow key={`s${i}`} b={b} />)}
-            </div>
-
             <div className="liq-current-bar">
               <span className="liq-current-dot" />
               <span className="liq-current-price">{fmtP(cd.price)}</span>
@@ -595,35 +529,10 @@ export default function LiqTerminal() {
               <span className="liq-current-tag">{t('LIQ_HEATMAP_LIVE_TAG')}</span>
               <span className="liq-current-oi">{t('LIQ_HEATMAP_OI_LABEL', { amount: fmtM(cd.oi / 1e6) })}</span>
             </div>
-
-            <div className="liq-section-hdr liq-section-hdr-long" role="heading" aria-level={3}>
-              <span>{wordsOnly(t('LIQ_HEATMAP_LONG_HEADER'))}</span>
-              <span className="liq-section-est">{t('LIQ_HEATMAP_ESTIMATED_TAG')}</span>
-              <span className="liq-section-sub">{t('LIQ_HEATMAP_LONG_SUB', { range: t(rangeConf.labelKey) })}</span>
-            </div>
-            <div role="table" aria-label={t('LIQ_HEATMAP_LONG_ARIA')}>
-              {bands.longs.map((b, i) => <BandRow key={`l${i}`} b={b} />)}
-            </div>
-          </div>
-
-          <div className="liq-howto">
-            <div className="liq-howto-title">{t('LIQ_LEGEND_TITLE')}</div>
-            <div className="liq-howto-row">
-              <span className="liq-howto-dot" style={{ background: 'var(--green-2)' }} />
-              <span><strong style={{ color: 'var(--green-2)' }}>{t('LIQ_LEGEND_SHORT_BOLD')}</strong> - {t('LIQ_LEGEND_SHORT_TEXT')}</span>
-            </div>
-            <div className="liq-howto-row">
-              <span className="liq-howto-dot" style={{ background: 'var(--red)' }} />
-              <span><strong style={{ color: 'var(--red)' }}>{t('LIQ_LEGEND_LONG_BOLD')}</strong> - {t('LIQ_LEGEND_LONG_TEXT')}</span>
-            </div>
-            <div className="liq-howto-row">
-              <span style={{ flexShrink: 0 }}>◆</span>
-              <span><strong>{t('LIQ_LEGEND_MAGNET_BOLD')}</strong> - {t('LIQ_LEGEND_MAGNET_TEXT')}</span>
-            </div>
           </div>
 
           <div className="liq-disclaimer">
-            {t('LIQ_DISCLAIMER')}
+            {t('LIQ_REALIZED_NOTE')}
           </div>
         </>
       )}

@@ -1109,6 +1109,8 @@
   "LIQ_BIAS_BALANCED_SUB": "Roughly equal liquidation pressure on both sides - no strong directional lean",
   "LIQ_TITLE": "Liquidation Map",
   "LIQ_SUBTITLE": "Estimated liquidation zones · nearest dense cluster",
+  "LIQ_SUBTITLE_REALIZED": "Realized liquidation levels, nearest to the price first",
+  "LIQ_REALIZED_NOTE": "Levels come from real liquidations in the last 24h.",
   "LIQ_COIN_COUNT": "{count} coins",
   "LIQ_LOADING_SR": "Loading {coin}…",
   "LIQ_NO_OI_DATA": "No open interest data for {coin}",
