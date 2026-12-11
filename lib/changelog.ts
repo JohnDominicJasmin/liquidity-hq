@@ -355,7 +355,7 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     /* THE BATCH RELEASE ENTRY (text by Dev, DATE AND TAG ARE PLACEHOLDERS: PM sets both at release; the date is the tagged commit's %cs, rule 22). ONE entry for everything user-visible on dev, the payments group and the rest group
-       since v2026.12.10 (the entry below it, already released), plus the funding hotfix if it ships first. It REPLACES the 10-line batch entry of the PROD apply-order PR: only one of them may be merged.
+       since v2026.12.11 (the funding hotfix, released on its own; its entry sits below this one once dev is merged in, and no funding hotfix line is repeated here). It REPLACES the 10-line batch entry of the PROD apply-order PR: only one of them may be merged.
        Grouped (Accuracy, Alerts, AI, Account and billing, Languages), in five languages, no PR numbers. LEFT OUT UNTIL THE OWNER APPROVES THEIR PICTURES: cancel, delete, download and change-email inside Settings, switching to yearly,
        the trial-ended notice, the payment-failed row, email preferences, price-alert editing and warnings, the Report a problem form, install and push repairs, the new sign-in screens, and every flat-style page. */
     date: '2026-12-17',
