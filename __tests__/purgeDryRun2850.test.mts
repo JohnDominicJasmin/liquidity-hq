@@ -32,7 +32,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   if (req.method === 'DELETE') return new Response(null, { status: 204, headers: { 'content-range': '*/0' } });
   if (req.method === 'POST') { writes.push(`insert ${path}`); inserted = await req.json(); return json([], 201); }
   if (path === 'lhq_user_subscriptions') return json([row]);
-  if (path === 'lhq_trial_claims') return json([{ normalized_email: 'a@example.test' }]);
+  if (path === 'lhq_trial_fingerprints') return json([{ fingerprint: 'fp-a' }]);
   return json([]);
 }) as typeof fetch;
 console.log = (...a: unknown[]) => { lines.push(a.join(' ')); }; console.error = (...a: unknown[]) => { lines.push(a.join(' ')); };
@@ -61,11 +61,11 @@ test('D2. unset, empty and 0: the real run', async () => {
   for (const value of [undefined, '', '0', ' 0 ']) {
     const r = await run(value);
     assert.equal(r.status, 200);
-    assert.deepEqual(accountWrites(r.writes), ['delete lhq_user_subscriptions', `delete admin/users/${ID}`, 'delete lhq_trial_claims'], String(value));
+    assert.deepEqual(accountWrites(r.writes), ['delete lhq_user_subscriptions', `delete admin/users/${ID}`, 'delete lhq_trial_fingerprints'], String(value));
     assert.deepEqual(r.log, ['[unconfirmed-accounts] removed=1 failed=0'], String(value));
   }
   assert.equal(queries.lhq_user_subscriptions, `?user_id=eq.${ID}&role=eq.free`);
-  assert.equal(queries.lhq_trial_claims, '?normalized_email=in.(a@example.test)&first_user_id=is.null');
+  assert.equal(queries.lhq_trial_fingerprints, `?fingerprint=in.(fp-a)&first_user_id=eq.${ID}`);
 });
 
 test('D3. the account delete refused: the row goes back, the claim stays', async () => {

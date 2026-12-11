@@ -593,6 +593,14 @@
   "ONBOARDING_FLOW_FOOTER_COPYRIGHT": "© {year} LIQUIDITYHQ",
   "LIQ_HISTORY_PARTIAL": "24 h history incomplete",
   "UNDO_DELETED": "Deleted.",
+  "UNDO_DELETED_THING": "{thing} deleted",
+  "UNDO_THING_ALERT": "Alert",
+  "UNDO_THING_HISTORY": "History",
+  "UNDO_THING_CONVERSATION": "Conversation",
+  "UNDO_THING_CHAT": "Chat",
+  "UNDO_THING_EVIDENCE": "Evidence",
+  "UNDO_THING_RULE": "Rule",
+  "UNDO_THING_THESIS": "Thesis",
   "UNDO_BUTTON": "Undo",
   "TRIAL_BANNER_LABEL": "Pro trial",
   "TRIAL_BANNER_DISMISS": "Dismiss",
@@ -672,6 +680,9 @@
   "COIN_HEALTH_NO_DATA": "No data",
   "COIN_HEALTH_MIXED": "Signals point both ways",
   "TRIAL_ENDED_NOTICE": "Pro trial ended. You're on Free.",
+  "TRIAL_ENDED_UPGRADE": "Upgrade",
+  "PAYMENT_FAILED_BANNER": "Payment failed.",
+  "PAYMENT_FAILED_LINK": "Update card",
   "CHART_SETUP_PRIME_LABEL": "Prime Setup",
   "CHART_SETUP_FORMING_LABEL": "Setup Forming",
   "CHART_SETUP_PRIME_DETAIL_SUPPORT": "Support ({touches}T) + Short Squeeze · Score {score}/100",
@@ -912,5 +923,6 @@
   "OI_1H_SIGNAL_SPIKE_DOWN": "OI spike - unwinding",
   "OI_1H_SIGNAL_STABLE": "Stable",
   "OI_1H_SIGNAL_RISING": "Rising",
-  "OI_1H_SIGNAL_UNWINDING": "Unwinding"
+  "OI_1H_SIGNAL_UNWINDING": "Unwinding",
+  "PAYMENT_FAILED_LINK_LABEL": "Update card (opens Whop billing in a new tab)"
 }
