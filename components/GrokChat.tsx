@@ -1021,7 +1021,8 @@ export default function GrokChat() {
                 <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--red-soft)', display: 'flex', alignItems: 'center', gap: 5 }}><Warn size={12} /> {error}</div>
                 {failedAsk && !loading && (
                   <button type="button" data-testid="chat-try-again" onClick={() => { const f = failedAsk; setInput(''); void sendMsg(f.text, f.coin, f.display); }}
-                    style={{ background: 'none', border: 'none', padding: 0, minHeight: 24, fontSize: 'var(--fs-caption)', color: 'var(--accent-2)', textDecoration: 'underline', cursor: 'pointer' }}>
+                    /* A 44 px HIT AREA (QA page 2): the padding is cancelled by the margin, so the bar looks and measures as before. */
+                    style={{ background: 'none', border: 'none', display: 'inline-flex', alignItems: 'center', minHeight: 44, minWidth: 44, padding: '0 8px', margin: '-10px -8px', fontSize: 'var(--fs-caption)', color: 'var(--accent-2)', textDecoration: 'underline', cursor: 'pointer' }}>
                     {t('COMMON_TRY_AGAIN')}
                   </button>
                 )}
