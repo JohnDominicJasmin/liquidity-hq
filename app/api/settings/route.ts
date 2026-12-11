@@ -97,6 +97,9 @@ export async function PATCH(req: NextRequest) {
   for (const key of ALLOWED) {
     if (key in body) payload[key] = body[key];
   }
+  /* A KEY THE ROUTE DOES NOT STORE IS SAID, NOT DROPPED (path 11 hunt): it used to vanish from the answer, so the page showed "Saved" for a field that was never written. Every key the body carries that is not on the
+     list (and is not the request's own `knownAsOf`) is returned in `rejected`, and the page then reads it as a refused write. */
+  const dropped = Object.keys(body).filter(k => k !== 'knownAsOf' && !ALLOWED.includes(k));
   // #1202: the client's own last-known server timestamp per field it's
   // writing - present only for a field this client has previously read a
   // confirmed value for. Absent (or missing an entry) means "I have never
@@ -235,7 +238,7 @@ export async function PATCH(req: NextRequest) {
     // fresher confirmed write elsewhere. Skip the write entirely (including
     // the whole-row updated_at) rather than touching the row for no reason.
     const { data } = await client.from(T.user_settings).select('*').eq('user_id', user.id).maybeSingle();
-    return NextResponse.json({ ok: true, accepted, rejected, settings: data });
+    return NextResponse.json({ ok: true, accepted, rejected: [...rejected, ...dropped], settings: data });
   }
 
   const { error } = await client
@@ -248,5 +251,5 @@ export async function PATCH(req: NextRequest) {
   if (error) return apiError('settings', error);
 
   const { data } = await client.from(T.user_settings).select('*').eq('user_id', user.id).maybeSingle();
-  return NextResponse.json({ ok: true, accepted, rejected, settings: data });
+  return NextResponse.json({ ok: true, accepted, rejected: [...rejected, ...dropped], settings: data });
 }

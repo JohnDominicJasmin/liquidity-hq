@@ -45,14 +45,16 @@ test('N3. the migration writes the default, five locales, both projects, as an u
 
 test('N4. nothing later overwrites it', () => {
   const dir = new URL('../supabase/migrations/', import.meta.url); const files = readdirSync(dir).sort(); assert.ok(files.includes(MIG_NAME), 'CONTROL: the migration is not in the folder');
-  const touching = files.filter((f) => /NEWS_SOURCE_LIST/.test(readFileSync(new URL(f, dir), 'utf8')));
+  /* RE-ANCHORED for #3250: the header line moved to the new key NEWS_SOURCE_LIST2 (migration 20261214zl); this pin is about the OLD key, so the later migration that sets only the new key is not an overwrite. */
+  const touching = files.filter((f) => /NEWS_SOURCE_LIST(?!2)/.test(readFileSync(new URL(f, dir), 'utf8')));
   assert.ok(touching.length >= 2, 'CONTROL: the older seeds were not found');
   assert.equal(touching[touching.length - 1], MIG_NAME, `a later migration also sets NEWS_SOURCE_LIST: ${touching.slice(touching.indexOf(MIG_NAME) + 1).join(', ')}`);
 });
 
 test('N5. the news page prints the line through the label, twice', () => {
-  const page = read('app/(main)/news/page.tsx'); const uses = page.split('\n').filter((l) => l.includes("t('NEWS_SOURCE_LIST')")); assert.equal(uses.length, 2, 'the line is printed in ' + uses.length + ' places');
+  const page = read('app/(main)/news/page.tsx'); const uses = page.split('\n').filter((l) => l.includes("t('NEWS_SOURCE_LIST2')")); assert.equal(uses.length, 2, 'the line is printed in ' + uses.length + ' places');
   assert.ok(!/Reuters · AP/.test(page), 'a hard-coded old list is still in the page');
+  assert.ok(!page.includes("t('NEWS_SOURCE_LIST')"), 'the page still prints the OLD key (RE-ANCHORED for #3250: the page reads NEWS_SOURCE_LIST2)');
 });
 
 test('N6. CONTROL: the old value is what the PR replaced', () => {

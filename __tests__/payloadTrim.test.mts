@@ -9,8 +9,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import * as nodeModule from 'node:module';
 import { summarizeAggTrades, WHALE_USD_THRESHOLD } from '../lib/aggTradesSummary.ts';
+import { fundingScaleTo8h } from '../lib/fundingInterval.ts';
 import { trimBybitTickers, trimDeribitBook, trimLlamaStables, BYBIT_TICKER_FIELDS, DERIBIT_BOOK_FIELDS } from '../lib/payloadTrim.ts';
 
 /* ── A: the summary ──────────────────────────────────────────────────────────────── */
@@ -69,10 +69,8 @@ test('B1b. every field the page reads off a Bybit ticker is a field the trim kee
 });
 
 test('B1c. a trimmed 4 hour ticker, put through the page\'s own scaling, reads per 8 hours (1 hour x8, 8 hours unchanged)', () => {
-  /* The slice is OUR OWN checked-in source, never input. */
-  const strip = (nodeModule as unknown as { stripTypeScriptTypes: (source: string) => string }).stripTypeScriptTypes;
-  const a = MP.indexOf('function fundingScaleTo8h('); assert.ok(a > 0, 'CONTROL: fundingScaleTo8h not found');
-  const scale = new Function(`return (${strip(MP.slice(a, MP.indexOf('\n}\n', a) + 3)).replace(/^function fundingScaleTo8h/, 'function')});`)() as (h: unknown) => number;
+  /* RE-ANCHORED for #3242: the scaling is ONE shared helper now (lib/fundingInterval.ts), imported rather than sliced out of the page. */
+  const scale = (h: unknown) => fundingScaleTo8h(h as never);
   const list = [['PYTHUSDT', '0.00005', '4'], ['XUSDT', '0.00001', '1'], ['BTCUSDT', '0.00004', '8']].map(([symbol, fundingRate, fundingIntervalHour]) => ({ symbol, fundingRate, fundingIntervalHour, volume24h: '1' }));
   const out = trimBybitTickers({ retCode: 0, result: { list } }) as { result: { list: Array<Record<string, string>> } };
   const per8h = out.result.list.map((t) => Number((parseFloat(t.fundingRate) * scale(t.fundingIntervalHour)).toFixed(8)));
