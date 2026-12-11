@@ -10,6 +10,8 @@ process.env.NEXT_PUBLIC_SUPABASE_URL = 'http://stand-in.invalid';
 process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon_stand_in_key';
 process.env.SUPABASE_SERVICE_ROLE_KEY = 'service_stand_in_key';
 delete process.env.ADMIN_EMAILS;
+/* RE-ANCHORED for #3268: the confirmation link returns to the app's own address (NEXT_PUBLIC_APP_URL), never to the request's Origin header. */
+process.env.NEXT_PUBLIC_APP_URL = 'https://app.example.test';
 register('data:text/javascript,' + encodeURIComponent(`
   export async function resolve(specifier, context, next) {
     if (specifier === '@sentry/nextjs') return { url: 'data:text/javascript,export function captureException(){}', shortCircuit: true };
@@ -63,6 +65,13 @@ test('E4. a recent session asks Auth, AS THE PERSON (their token), to change to 
   assert.equal(p.auth, 'Bearer the-person-token', 'the change must run with the person own token, not the service key');
   assert.deepEqual(JSON.parse(p.body), { email: 'New.Address@Example.test' });
   assert.ok(decodeURIComponent(p.url).includes('redirect_to=https://app.example.test/auth/callback?next=/settings'), p.url);
+});
+test('E4b. (#3268) the redirect never follows the Origin header: a caller-chosen origin is ignored, a trailing slash on the app address is dropped, and with no app address set it is the request own origin, still not the header', async () => {
+  const send = async (origin: string) => { w.calls = []; const res = await POST(new Request('http://localhost/api/account/email', { method: 'POST', headers: { Authorization: 'Bearer t', origin }, body: JSON.stringify({ email: 'x@example.test' }) }) as never); assert.equal(res.status, 200); return decodeURIComponent(puts()[0].url); };
+  assert.ok((await send('https://evil.example')).includes('redirect_to=https://app.example.test/auth/callback?next=/settings'), 'the caller Origin reached the redirect');
+  process.env.NEXT_PUBLIC_APP_URL = 'https://app.example.test///'; assert.ok((await send('https://evil.example')).includes('redirect_to=https://app.example.test/auth/callback?next=/settings'), 'a trailing slash was kept');
+  delete process.env.NEXT_PUBLIC_APP_URL; const u = await send('https://evil.example'); assert.ok(!u.includes('evil.example'), 'with no app address the Origin header was used: ' + u); assert.ok(u.includes('redirect_to=http://localhost/auth/callback?next=/settings'), u);
+  process.env.NEXT_PUBLIC_APP_URL = 'https://app.example.test';
 });
 test('E5. an address that already has an account answers EXACTLY like a free one (same status, same body); other Auth refusals do not look the same', async () => {
   const ok = await call({ email: 'free@example.test' });

@@ -1,14 +1,14 @@
 'use client';
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { BINANCE_SYMS, BYBIT_SYMS, symbolDenominationFactor, venueSymbols } from '@/lib/coins';
-import { liqPerTokenFactor } from '@/lib/liqUnits';
+import { storedPerToken } from '@/lib/liqUnits';
 import { priceText } from '@/lib/numberFormat';
 import { bucketSz } from '@/lib/liqClusters';
 import { getSupabase } from '@/lib/supabase';
-import { Warn } from '@/components/icons';
 import { T } from '@/lib/tables';
 import Tip from '@/components/Tip';
 import { SkeletonBar } from '@/components/Skeleton';
+import { Warn } from '@/components/icons';
 import { useLabels } from '@/lib/labels';
 import { socketNeedsReconnect, dropSocket, onPageResume } from '@/lib/socketResume';
 import { reconnectDelayMs, linkState, onBackOnline } from '@/lib/reconnectDelay';
@@ -76,20 +76,26 @@ function coinFromSym(sym: string): string {
   return sym.replace(/^\d+/, '').replace(/USDT$|BUSD$|USDC$/, '');
 }
 /** The names a coin is stored under in lhq_liq_events: the coin id and the base of each venue's symbol (1000PEPEUSDT -> PEPE), upper case. */
-function storedCoinNames(coinUpper: string): string[] {
+export function storedCoinNames(coinUpper: string): string[] {
   const v = venueSymbols(coinUpper.toLowerCase());
   return [...new Set([coinUpper, v.bybit ? coinFromSym(v.bybit) : '', v.binance ? coinFromSym(v.binance) : ''].filter(Boolean))];
 }
-type StoredRow = { coin: string; side: string; usd: number; price: number; source: string; ts: number };
+export type StoredRow = { coin: string; side: string; usd: number; price: number; source: string; ts: number; per_token?: boolean | null };
 /** Newest-first pages of the stored events of the last 24 h (all coins when `coins` is null), returned oldest first. A page shorter than SB_PAGE ends the read. */
-async function readStored(sb: NonNullable<ReturnType<typeof getSupabase>>, since: number, coins: string[] | null, maxPages: number, onPartial?: () => void): Promise<StoredRow[]> {
+export async function readStored(sb: NonNullable<ReturnType<typeof getSupabase>>, since: number, coins: string[] | null, maxPages: number, onPartial?: () => void): Promise<StoredRow[]> {
   const rows: StoredRow[] = [];
+  /* `per_token` is read when the column exists (migration 20261211x); before it is applied the read drops it and every row is converted by its coin's listing, as before. */
+  let cols = 'coin, side, usd, price, source, ts, per_token';
   for (let page = 0; page < maxPages; page++) {
-    let q = sb.from(T.liq_events).select('coin, side, usd, price, source, ts').gte('ts', since).order('ts', { ascending: false });
-    if (coins) q = q.in('coin', coins);
-    const { data, error } = await q.range(page * SB_PAGE, page * SB_PAGE + SB_PAGE - 1);
+    const run = () => {
+      let q = sb.from(T.liq_events).select(cols).gte('ts', since).order('ts', { ascending: false });
+      if (coins) q = q.in('coin', coins);
+      return q.range(page * SB_PAGE, page * SB_PAGE + SB_PAGE - 1);
+    };
+    let { data, error } = await run();
+    if (error && /per_token/i.test(String(error.message ?? ''))) { cols = 'coin, side, usd, price, source, ts'; ({ data, error } = await run()); }
     if (error || !data) { onPartial?.(); break; }
-    rows.push(...(data as StoredRow[]));
+    rows.push(...(data as unknown as StoredRow[]));
     if (data.length < SB_PAGE) break;
     if (page === maxPages - 1) onPartial?.();   // the last page allowed came back full: older rows were not read
   }
@@ -230,9 +236,9 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
       onHistoryVenues?.(only);   // the /liq ladder and the Arena chart read the same table and say the same thing
     }
     const seen = new Set(historyRef.current.map(e => `${e.ts}_${e.coin}_${e.price}_${e.side}_${e.source}`));
-    /* STORED ROWS KEEP THE VENUE'S RAW PRICE: converted to per-token before they are compared with live events or merged (lib/liqUnits.ts). */
+    /* A STORED ROW IS PER-TOKEN WHEN MARKED, THE VENUE'S RAW PRICE WHEN NOT: converted to per-token before it is compared with live events or merged (lib/liqUnits.ts). */
     const newEvts = data
-      .map(r => ({ ...r, price: r.price * liqPerTokenFactor(r.coin, r.source) }))
+      .map(r => ({ ...r, price: storedPerToken(r) }))
       .filter(r => !seen.has(`${r.ts}_${r.coin}_${r.price}_${r.side}_${r.source}`))
       .map(r => ({
         id: ++idCounter,
@@ -572,9 +578,10 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
             <div className="liqfeed-bias-bar liqfeed-bias-short" style={{ width: `${(stats.shortUsd / totalUsd) * 100}%` }} />
           </div>
           <div className="liqfeed-bias-label">
-            {longDom  && <span style={{ color: 'var(--red)', display: 'inline-flex', alignItems: 'center', gap: 5 }}><Warn /> {t('LIQ_FEED_BIAS_LONG_DOM')}</span>}
-            {shortDom && <span style={{ color: 'var(--green-2)' }}>{t('LIQ_FEED_BIAS_SHORT_DOM')}</span>}
-            {!longDom && !shortDom && <span style={{ color: 'var(--txt3)' }}>{t('LIQ_FEED_BIAS_BALANCED')}</span>}
+            {/* A PLAIN READING OF THE LAST HOUR, not a cause or a direction call (PM 2026-12-11): one side was liquidated more than the other, and that is all it says. */}
+            {longDom  && <span style={{ color: 'var(--red)', display: 'inline-flex', alignItems: 'center', gap: 5 }}><Warn /> {t('LIQ_FEED_BIAS_LONG_DOM2')}</span>}
+            {shortDom && <span style={{ color: 'var(--green-2)' }}>{t('LIQ_FEED_BIAS_SHORT_DOM2')}</span>}
+            {!longDom && !shortDom && <span style={{ color: 'var(--txt3)' }}>{t('LIQ_FEED_BIAS_BALANCED2')}</span>}
           </div>
         </>
       )}
