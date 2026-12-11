@@ -36,6 +36,8 @@ import { onPageResume } from '@/lib/socketResume';
 import { useSettings } from '@/lib/settings';
 import { describeIndicatorSettings, INDICATOR_SETTINGS_RULE } from '@/lib/indicatorSettingsText';
 import { dateLocale } from '@/lib/dateLocale';
+import { ageLabel } from '@/lib/ageLabel';
+import { notableSignals, notableEnglish, type Notable } from '@/lib/briefingSignals';
 
 /* ── helpers (identical to briefing/page.tsx) ── */
 
@@ -94,8 +96,6 @@ function volRatioColor(vr: number | null): string {
   return 'var(--txt3)';
 }
 
-function pad2(n: number) { return String(n).padStart(2, '0'); }
-
 function localNow() { return new Date(); }
 
 function getSignalTags(
@@ -145,21 +145,22 @@ function buildBriefingContext(
   urgentEcon: Array<{ type: string; name: string; h: number; impact: string; dt: Date }>,
   recentGeo:  Array<{ tag: string; headline: string }>,
   nowMs: number,
-  jpyUsd: number | null | undefined,
+  jpy: { rate: number | null; ageMin: number | null; source: string | null },
   indicatorSettings: string | undefined,
   calendarUnavailable = false,
+  /* WHAT THE PAGE SHOWS, GIVEN TO THE AI TOO (path 13 hunt, PM 2026-12-12): the day the Fear & Greed value belongs to, the most-crowded-positioning list and the notable-signals list with their cut-offs. */
+  shown: { fngDate: string | null; topSetups: string[]; notable: string[] } = { fngDate: null, topSetups: [], notable: [] },
 ): string {
   const nowUtc = new Date().toLocaleString('en-GB', {
     timeZone: 'UTC', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
   });
-  const jpyStatus = jpyUsd == null ? '-'
-    : jpyUsd >= 160 ? `${jpyUsd.toFixed(2)} - at or above 160`
-    : jpyUsd >= 158 ? `${jpyUsd.toFixed(2)} - between 158 and 160`
-    : `${jpyUsd.toFixed(2)} - below 158`;
+  /* THE RATE, ITS AGE AND ITS SOURCE ONLY (path 13 hunt): the 158 and 160 bands were fixed constants labelled SAFE and WARNING; neither the page nor the AI carries them now. */
+  const jpyAge = jpy.ageMin == null ? '' : jpy.ageMin < 1 ? 'just now' : jpy.ageMin < 90 ? `${jpy.ageMin} minutes ago` : `${Math.round(jpy.ageMin / 60)} hours ago`;
+  const jpyStatus = jpy.rate == null ? '-' : `${jpy.rate.toFixed(2)}${jpyAge || jpy.source ? ` (rate ${jpyAge ? `as of ${jpyAge}` : ''}${jpyAge && jpy.source ? ', ' : ''}${jpy.source ? `source ${jpy.source}` : ''})` : ''}`;
   const lines = [
     `Time: ${nowUtc} UTC`,
     // ONE MARK FOR "NO READING", "-", the same as the chat's (#1651); the system prompt of /api/briefing names it.
-    `Fear & Greed: ${store.fng != null ? `${store.fng} - ${store.fngLabel ?? '-'}` : '-'}`,
+    `Fear & Greed${shown.fngDate ? ` (daily value, ${shown.fngDate})` : ''}: ${store.fng != null ? `${store.fng} - ${store.fngLabel ?? '-'}` : '-'}`,
     `BTC Dominance: ${store.btcDom != null ? `${store.btcDom.toFixed(1)}%` : '-'}`,
     `DXY: ${store.dxy != null ? `${store.dxy.toFixed(2)} (${store.dxyChg != null ? (store.dxyChg >= 0 ? '+' : '') + store.dxyChg.toFixed(2) + '%' : '-'} 24h)` : '-'}`,
     `USD/JPY (Yen Watch): ${jpyStatus}`,
@@ -175,6 +176,17 @@ function buildBriefingContext(
     const cvd = c.cvdDivergence ?? (c.cvd != null ? 'none' : '-');
     const oi  = c.oiTrend ?? '-';
     lines.push(`${id.toUpperCase()}: ${chg} | FR ${fr} | RSI ${rsi} | CVD ${cvd} | OI trend (60 min) ${oi}`);
+  }
+  /* THE TWO LISTS THE PAGE LEADS WITH, the same ones, so "what stands out" cannot name a reading the page does not show. */
+  if (shown.topSetups.length) {
+    lines.push('', 'MOST CROWDED POSITIONING (squeeze score 40 or more; the score says how one-sided funding, long/short share, taker flow and volume are, not which way price will go):');
+    shown.topSetups.forEach(l => lines.push(`  ${l}`));
+  } else {
+    lines.push('', 'MOST CROWDED POSITIONING: no coin scores 40 or more right now.');
+  }
+  if (shown.notable.length) {
+    lines.push('', 'NOTABLE SIGNALS (the page lists these; cut-offs: 15-minute RSI 70 or above or 30 or below, funding 0.05% or above or -0.03% or below per 8 h, volume 1.5x or more, strong open interest moves over 60 minutes, CVD divergence):');
+    shown.notable.forEach(l => lines.push(`  ${l}`));
   }
   // The trader's own RSI / EMA settings (#1651), the same line the chat gets; absent when all are the defaults.
   if (indicatorSettings) lines.push('', `Trader's chart settings: ${indicatorSettings}.`, INDICATOR_SETTINGS_RULE);
@@ -194,7 +206,7 @@ function buildBriefingContext(
   }
   if (recentGeo.length) {
     lines.push('', 'RECENT MARKET NEWS:');
-    recentGeo.slice(0, 3).forEach(e => lines.push(`  ${e.tag}: ${e.headline}`));
+    recentGeo.slice(0, 4).forEach(e => lines.push(`  ${e.tag}: ${e.headline}`));   // the four the page shows
   }
   return lines.join('\n');
 }
@@ -231,6 +243,7 @@ export default function BriefingTerminal() {
   const [briefErr, setBriefErr] = useState('');
   const [jpyUsd, setJpyUsd]     = useState<number | null>(null);
   const [jpyUpdated, setJpyUpdated] = useState<Date | null>(null);
+  const [jpySource, setJpySource] = useState<string | null>(null);
 
   const [brief, setBriefState] = useState('');
   // The kept briefing belongs to the account that generated it.
@@ -259,9 +272,9 @@ export default function BriefingTerminal() {
     const load = () =>
       fetch('/api/forex/jpy')
         .then(r => r.json())
-        .then((d: { jpy?: number; asOf?: number }) => {
+        .then((d: { jpy?: number; asOf?: number; source?: string }) => {
           /* The age shown is the RATE'S own time (asOf from the route), not the moment this page fetched it. */
-          if (d?.jpy) { setJpyUsd(d.jpy); setJpyUpdated(typeof d.asOf === 'number' && d.asOf > 0 ? new Date(d.asOf) : null); }
+          if (d?.jpy) { setJpyUsd(d.jpy); setJpyUpdated(typeof d.asOf === 'number' && d.asOf > 0 ? new Date(d.asOf) : null); setJpySource(d.source === 'yahoo' ? 'Yahoo Finance' : d.source === 'er-api' ? 'ExchangeRate-API' : null); }
         })
         .catch(() => {});
     load();
@@ -270,11 +283,10 @@ export default function BriefingTerminal() {
     return () => { clearInterval(timer); offResume(); };
   }, []);
 
-  const days   = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
-  const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  const h = now?.getHours() ?? 0, m = now?.getMinutes() ?? 0;
-  const timeStr = now ? `${pad2(h % 12 || 12)}:${pad2(m)} ${h >= 12 ? 'PM' : 'AM'} ${localZoneAbbr()}` : '';
-  const dateStr = now ? `${days[now.getDay()]}, ${months[now.getMonth()]} ${now.getDate()}` : '';
+  /* THE READER'S LANGUAGE AND CLOCK (path 13 hunt): the weekday, month and hour format follow the page language; the zone is the reader's own, named by its abbreviation. */
+  const dl = dateLocale(locale);
+  const timeStr = now ? `${now.toLocaleTimeString(dl, { hour: '2-digit', minute: '2-digit' })} ${localZoneAbbr(now, locale)}` : '';
+  const dateStr = now ? now.toLocaleDateString(dl, { weekday: 'short', month: 'short', day: 'numeric' }) : '';
 
   const coinRows = COINS.map(id => ({
     id,
@@ -299,7 +311,14 @@ export default function BriefingTerminal() {
       // indefinitely.
       const token = await getAuthToken();
       if (!token) { setBriefErr(t('BRIEFING_SESSION_EXPIRED')); setGen(false); return; }
-      const ctx = buildBriefingContext(store, coinRows, urgentEcon, recentGeo, nowMs, jpyUsd, describeIndicatorSettings(settings.strategy_params), econStale || !eventsLoaded);
+      const ctx = buildBriefingContext(store, coinRows, urgentEcon, recentGeo, nowMs,
+        { rate: jpyUsd, ageMin: jpyUpdated ? Math.max(0, Math.round((nowMs - jpyUpdated.getTime()) / 60_000)) : null, source: jpySource },
+        describeIndicatorSettings(settings.strategy_params), econStale || !eventsLoaded,
+        {
+          fngDate: fngDateStr,
+          topSetups: top3Setups.map(({ id, sq }) => `${COIN_LABELS[id]}: ${sq.dir === 'SHORT_SQ' ? 'shorts crowded' : 'longs crowded'}, squeeze score ${sq.score}/100`),
+          notable: notableRows.slice(0, 10).map(r => `${COIN_LABELS[r.id]}: ${r.items.map(notableEnglish).join('; ')}`),
+        });
       const res = await fetch('/api/briefing', {
         method:  'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
@@ -316,8 +335,10 @@ export default function BriefingTerminal() {
         /* The server's own sentence is never shown (English sweep #1185): the code and the status pick the words. */
         setBriefErr(
           data.code === 'RATE_LIMIT'
-            ? t('BRIEFING_LIMIT', { resetTime: nextResetLocalTime() })
-            : res.status === 504
+            ? t('BRIEFING_LIMIT', { resetTime: nextResetLocalTime(locale) })
+            : res.status === 503
+              ? t('AI_ERR_UNAVAILABLE')
+              : res.status === 504
               ? t('BRIEFING_TOO_SLOW')
               : res.status === 502 && !data.code
                 ? t('BRIEFING_EMPTY')
@@ -340,6 +361,13 @@ export default function BriefingTerminal() {
     .sort((a, b) => b.sq.score - a.sq.score)
     .slice(0, 3);
 
+  /* THE NOTABLE SIGNALS, computed once: the chips below and the AI context read the same list (lib/briefingSignals.ts). */
+  const notableRows = coinRows
+    .filter(r => r.c?.price)
+    .map(r => ({ id: r.id, items: notableSignals(r.c!) }))
+    .filter(r => r.items.length > 0)
+    .sort((a, b) => b.items.length - a.items.length);
+
   const urgentEcon = econEvents.filter(e => { const lh = (e.dt.getTime() - nowMs) / 3600000; return lh > -6 && lh < 24; }).slice(0, 8);
   const recentGeo  = geoEvents.slice(0, 4);
 
@@ -356,13 +384,14 @@ export default function BriefingTerminal() {
      exists in the store; its newest date is shown. */
   const etfDate  = store.etfFlowDays?.[0]?.date ?? null;
   /* "2026-11-13" -> "Nov 13" in the reader's language; a value that is not a date is shown as it came. */
-  const dl = dateLocale(locale);
   const fmtEtfDate = (d: string): string => {
     const dt = new Date(`${d}T00:00:00Z`);
     return Number.isFinite(dt.getTime()) ? dt.toLocaleDateString(dl, { month: 'short', day: 'numeric', timeZone: 'UTC' }) : d;
   };
   const etfColor = etfFlow == null || etfFlow === 0 ? 'var(--txt3)' : etfFlow > 0 ? 'var(--green-2)' : 'var(--red)';
 
+  /* THE DAY THE FEAR & GREED VALUE BELONGS TO (path 13 hunt): the index changes once a day, so a figure with no date reads as live. */
+  const fngDateStr = store.fngAsOf != null ? new Date(store.fngAsOf).toLocaleDateString(dateLocale(locale), { month: 'short', day: 'numeric', timeZone: 'UTC' }) : null;
   const dxyChg    = store.dxyChg;
   /* A DXY value whose own time is old (weekend, overnight) says "Fri close" (#1651). */
   const dxyStampDate = macroStampDate(store.macroAsOf.dxy, nowMs);
@@ -399,18 +428,6 @@ export default function BriefingTerminal() {
   const showCalendarNote = false;
   const noEvents = !calendarUnavailable && futureEcon.length === 0 && recentGeo.length === 0 && (!whaleAlerts || whaleAlerts.length === 0);
 
-  const jpyStatus = jpyUsd == null ? null
-    : jpyUsd >= 160
-      ? { label: t('BRIEFING_YEN_DANGER'), color: 'var(--red)', bg: 'rgba(248,113,113,0.08)', border: 'rgba(248,113,113,0.25)',
-          desc: t('BRIEFING_YEN_DANGER_DESC') }
-    : jpyUsd >= 158
-      ? { label: t('BRIEFING_YEN_WARNING'), color: 'var(--amber)', bg: 'rgba(251,191,36,0.06)', border: 'rgba(251,191,36,0.2)',
-          desc: t('BRIEFING_YEN_WARNING_DESC') }
-      : { label: t('BRIEFING_YEN_SAFE'), color: 'var(--green-2)', bg: 'rgba(52,211,153,0.06)', border: 'rgba(52,211,153,0.2)',
-          desc: t('BRIEFING_YEN_SAFE_DESC') };
-  const jpyPct        = jpyUsd != null ? Math.max(0, Math.min(100, ((jpyUsd - 140) / 25) * 100)) : 0;
-  const warn158Pct    = ((158 - 140) / 25) * 100;
-  const danger160Pct  = ((160 - 140) / 25) * 100;
   const jpyMinutesAgo = jpyUpdated ? Math.round((nowMs - jpyUpdated.getTime()) / 60_000) : null;
 
   return (
@@ -425,7 +442,7 @@ export default function BriefingTerminal() {
       <PageHint
         pageKey="briefing"
         title={t('BRIEFING_HINT_TITLE')}
-        body={t('BRIEFING_HINT_BODY2')}
+        body={t('BRIEFING_HINT_BODY3')}
       />
 
       {/* ── Top 3 Setups ── (hidden when no coin has a price once the wait is over: audit B2) */}
@@ -613,6 +630,7 @@ export default function BriefingTerminal() {
             <div className="mb-macro-label"><Tip text={t('BRIEFING_FNG_TIP')}>{t('BRIEFING_FNG_LABEL')}</Tip></div>
             <div className="mb-macro-val" style={{ color: fngColor }}>{fng != null ? fng : <ReadingGap loading={!graceOver} />}</div>
             <div className="mb-macro-sub" style={{ color: fngColor }}>{fngWord(t, store.fngLabel)}</div>
+            {fngDateStr && fng != null && <div className="mb-macro-sub" style={{ color: 'var(--txt3)' }}>{t('BRIEFING_FNG_DATE', { date: fngDateStr })}</div>}
           </div>
           )}
           {(store.btcDom != null || !graceOver) && (
@@ -620,6 +638,7 @@ export default function BriefingTerminal() {
             <div className="mb-macro-label"><Tip text={t('BRIEFING_BTCDOM_TIP')}>{t('BRIEFING_BTCDOM_LABEL')}</Tip></div>
             <div className="mb-macro-val">{store.btcDom != null ? store.btcDom.toFixed(1) + '%' : <ReadingGap loading={!graceOver} />}</div>
             <div className="mb-macro-sub" style={{ color: domTrend?.col ?? 'var(--txt3)' }}>{domTrend ? `${domTrend.txt}, ${domWindow}` : ''}</div>
+            {store.btcDomAt != null && store.btcDom != null && <div className="mb-macro-sub" style={{ color: 'var(--txt3)' }}>{t('BRIEFING_DOM_SOURCE_AGE', { age: ageLabel(Math.max(0, nowMs - store.btcDomAt), t) })}</div>}
           </div>
           )}
           {(store.dxy != null || !graceOver) && (
@@ -649,68 +668,34 @@ export default function BriefingTerminal() {
         </div>
       </TPanel>
 
-      {/* ── Yen Watch ── (hidden until a rate exists once the wait is over: audit B3) */}
+      {/* ── Yen Watch ── the rate, its age and its source only (path 13 hunt): the SAFE / WARNING bands sat on two fixed constants. Hidden until a rate exists once the wait is over (audit B3). */}
       <TPanel style={jpyUsd == null && graceOver ? { display: 'none' } : undefined}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
           <div className="lbl" style={{ margin: 0 }}>{t('BRIEFING_YEN_WATCH_TITLE')}</div>
-          {jpyStatus && (
-            <span style={{
-              fontSize: 'var(--fs-caption)', fontWeight: 700, padding: '2px 9px', borderRadius: 0,
-              color: jpyStatus.color,
-            }}>{jpyStatus.label}</span>
-          )}
         </div>
-
         {jpyUsd == null ? (
           <div>
             {graceOver ? <ReadingGap loading={false} /> : (<>
             <SkeletonBar width="34%" height={16} style={{ marginBottom: 12 }} />
-            <SkeletonBar width="100%" height={6} radius={3} />
             </>)}
             <span className="sr-only">{t('BRIEFING_FETCHING_RATE_SR')}</span>
           </div>
         ) : (
           <>
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 12 }}>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 6 }}>
               <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('BRIEFING_YEN_PAIR_LABEL')}</span>
-              <span style={{ fontSize: '1.75rem', fontWeight: 700, letterSpacing: '-0.5px', color: jpyStatus!.color }}>
+              <span style={{ fontSize: '1.75rem', fontWeight: 700, color: 'var(--txt)' }}>
                 {jpyUsd.toFixed(2)}
               </span>
-            </div>
-
-            <div dir="ltr" style={{ position: 'relative', paddingBottom: 18, marginBottom: 6 }}>
-              <div style={{
-                height: 6, borderRadius: 0, overflow: 'hidden',
-                background: `linear-gradient(to right,
-                  rgba(52,211,153,0.35) 0%, rgba(52,211,153,0.35) ${warn158Pct}%,
-                  rgba(251,191,36,0.45) ${warn158Pct}%, rgba(251,191,36,0.45) ${danger160Pct}%,
-                  rgba(248,113,113,0.45) ${danger160Pct}%, rgba(248,113,113,0.45) 100%)`,
-              }}>
-                <div style={{
-                  position: 'absolute', top: 0, left: `${jpyPct}%`, transform: 'translate(-50%, 0)',
-                  width: 12, height: 12, borderRadius: 0, marginTop: -3,
-                  background: jpyStatus!.color, border: '2px solid #111',
-                  boxShadow: `0 0 8px ${withAlpha(jpyStatus!.color, '88')}`,
-                }} />
-              </div>
-              <span style={{ position: 'absolute', bottom: 0, left: 0, fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>140</span>
-              <span style={{
-                position: 'absolute', bottom: 0, left: `${warn158Pct}%`, transform: 'translateX(-50%)',
-                fontSize: 'var(--fs-caption)', color: 'var(--amber)', fontWeight: 600,
-              }}>158</span>
-              <span style={{
-                position: 'absolute', bottom: 0, left: `${danger160Pct}%`, transform: 'translateX(-50%)',
-                fontSize: 'var(--fs-caption)', color: 'var(--red)', fontWeight: 600,
-              }}>160</span>
-              <span style={{ position: 'absolute', bottom: 0, right: 0, fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>165</span>
-            </div>
-
-            <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', lineHeight: 1.55, marginTop: 4 }}>
-              {jpyStatus!.desc}
             </div>
             {jpyMinutesAgo !== null && (
               <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 5 }}>
                 {t('BRIEFING_YEN_UPDATED', { time: jpyMinutesAgo < 1 ? t('ALERTS_AGO_JUST_NOW') : jpyMinutesAgo < 90 ? t('ALERTS_AGO_MINUTES', { n: jpyMinutesAgo }) : jpyMinutesAgo < 2880 ? t('ALERTS_AGO_HOURS', { n: Math.round(jpyMinutesAgo / 60) }) : t('ALERTS_AGO_DAYS', { n: Math.round(jpyMinutesAgo / 1440) }) })}
+              </div>
+            )}
+            {jpySource && (
+              <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 3 }}>
+                {t('BRIEFING_YEN_SOURCE', { name: jpySource })}
               </div>
             )}
           </>
@@ -720,30 +705,21 @@ export default function BriefingTerminal() {
       {/* ── Notable Signals ── */}
       {(() => {
         type Chip = { text: string; color: string };
-        const byCoins: Array<{ id: CoinId; label: string; chips: Chip[] }> = [];
-
-        for (const { id, c } of coinRows) {
-          if (!c?.price) continue;
-          const chips: Chip[] = [];
-          if (c.rsi14 != null) {
-            if (c.rsi14 >= 70)      chips.push({ text: t('BRIEFING_TAG_RSI', { value: formatRsi(c.rsi14) }), color: 'var(--red)' });
-            else if (c.rsi14 <= 30) chips.push({ text: t('BRIEFING_TAG_RSI', { value: formatRsi(c.rsi14) }), color: 'var(--green-2)' });
+        const chipOf = (n: Notable): Chip => {
+          const v = n.value ?? 0;
+          switch (n.kind) {
+            case 'rsi_high':    return { text: t('BRIEFING_TAG_RSI', { value: formatRsi(v) }), color: 'var(--red)' };
+            case 'rsi_low':     return { text: t('BRIEFING_TAG_RSI', { value: formatRsi(v) }), color: 'var(--green-2)' };
+            case 'funding_pos': return { text: t('BRIEFING_TAG_FR_POS', { value: v.toFixed(3) }), color: 'var(--red)' };
+            case 'funding_neg': return { text: t('BRIEFING_TAG_FR_NEG_VALUE', { value: v.toFixed(3) }), color: 'var(--green-2)' };
+            case 'volume':      return { text: t('BRIEFING_TAG_VOL', { x: v.toFixed(1) }), color: 'var(--accent)' };
+            case 'oi_up':       return { text: t('BRIEFING_TAG_OI_STRONG_UP'), color: 'var(--green-2)' };
+            case 'oi_down':     return { text: t('BRIEFING_TAG_OI_STRONG_DOWN'), color: 'var(--red)' };
+            case 'cvd_bull':    return { text: t('BRIEFING_TAG_CVD_BULL'), color: 'var(--green-2)' };
+            case 'cvd_bear':    return { text: t('BRIEFING_TAG_CVD_BEAR'), color: 'var(--red)' };
           }
-          if (c.fundingRate != null) {
-            const fr = c.fundingRate * 100;
-            if (fr >= 0.05)       chips.push({ text: t('BRIEFING_TAG_FR_POS', { value: fr.toFixed(3) }), color: 'var(--red)' });
-            else if (fr <= -0.03) chips.push({ text: t('BRIEFING_TAG_FR_NEG_VALUE', { value: fr.toFixed(3) }),  color: 'var(--green-2)' });
-          }
-          if (c.volRatio != null && c.volRatio >= 1.5)
-            chips.push({ text: t('BRIEFING_TAG_VOL', { x: c.volRatio.toFixed(1) }), color: 'var(--accent)' });
-          if (c.oiTrend === 'strong_up')        chips.push({ text: t('BRIEFING_TAG_OI_STRONG_UP'),    color: 'var(--green-2)' });
-          else if (c.oiTrend === 'strong_down') chips.push({ text: t('BRIEFING_TAG_OI_STRONG_DOWN'),   color: 'var(--red)' });
-          if (c.cvdDivergence === 'bullish')    chips.push({ text: t('BRIEFING_TAG_CVD_BULL'), color: 'var(--green-2)' });
-          else if (c.cvdDivergence === 'bearish') chips.push({ text: t('BRIEFING_TAG_CVD_BEAR'), color: 'var(--red)' });
-          if (chips.length > 0) byCoins.push({ id, label: COIN_LABELS[id], chips });
-        }
-
-        byCoins.sort((a, b) => b.chips.length - a.chips.length);
+        };
+        const byCoins: Array<{ id: CoinId; label: string; chips: Chip[] }> = notableRows.map(r => ({ id: r.id, label: COIN_LABELS[r.id], chips: r.items.map(chipOf) }));
         const shown = byCoins.slice(0, 10);
         const extra = byCoins.length - shown.length;
 
