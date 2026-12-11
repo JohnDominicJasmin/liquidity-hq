@@ -23,7 +23,7 @@ export default function Disclaimer() {
 
       {/* Header */}
       <div style={{ marginBottom: 48 }}>
-        <h1 style={{ fontSize: '2rem', fontWeight: 800, color: 'var(--txt)', margin: 0, lineHeight: 1.1 }}>
+        <h1 style={{ fontSize: 'clamp(1.625rem, 6.5vw, 2rem)', fontWeight: 800, color: 'var(--txt)', margin: 0, lineHeight: 1.1 }}>
           {t('DISCLAIMER_PAGE_TITLE2')}
         </h1>
       </div>
