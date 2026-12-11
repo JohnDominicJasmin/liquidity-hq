@@ -396,6 +396,7 @@
   "CALC_LIQ_LEVERAGE_LABEL": "Leverage",
   "CALC_LIQ_MAINT_MARGIN_TIP": "Minimum margin your exchange requires, as % of position value. Set per coin and tier; check your exchange.",
   "CALC_LIQ_MAINT_MARGIN_LABEL": "Maintenance Margin",
+  "CALC_LIQ_MMR_SOURCE": "Bybit, first tier",
   "CALC_LIQ_BANNER_LONG": "▲ LONG - Liquidation at {price}",
   "CALC_LIQ_BANNER_SHORT": "▼ SHORT - Liquidation at {price}",
   "CALC_LIQ_RESULT_LIQ_PRICE": "Liquidation Price",
