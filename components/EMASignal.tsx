@@ -283,7 +283,6 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
           fontSize: 'var(--fs-micro)', color: 'var(--amber)',
           marginBottom: 10, lineHeight: 1.4,
         }}>
-          <span aria-hidden style={{ width: 4, height: 4, borderRadius: '50%', background: 'var(--amber)', flexShrink: 0 }} />
           {signal.verdictChangedBySelection ? (
             <span>{t('EMA_SIGNAL_SEL_CHANGED', { selection: signal.selectionLabel ?? '', coin: coin ? coin.toUpperCase() : t('EMA_SIGNAL_THIS_COIN') })}</span>
           ) : (
@@ -302,7 +301,6 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
           fontSize: 'var(--fs-micro)', color: 'var(--txt2)',
           marginBottom: 10, lineHeight: 1.4,
         }}>
-          <span aria-hidden style={{ width: 4, height: 4, borderRadius: '50%', background: 'var(--txt3)', flexShrink: 0 }} />
           <span>{t('EMA_SIGNAL_MARKERS_FILTERED')}</span>
         </div>
       )}
@@ -477,7 +475,6 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
           onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.background = 'color-mix(in srgb, var(--accent-2) 6%, transparent)'; }}
         >
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-            <svg width="12" height="12" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 1.5C10.4 5.2 11.8 6.6 15.5 7 11.8 7.4 10.4 8.8 10 12.5 9.6 8.8 8.2 7.4 4.5 7 8.2 6.6 9.6 5.2 10 1.5Z" fill="currentColor" /></svg>
             {t('EMA_SIGNAL_EXPLAIN')}
           </span>
         </button>
