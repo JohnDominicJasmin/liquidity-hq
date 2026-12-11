@@ -102,7 +102,7 @@ const BASELINE: Record<string, number> = {
   /* #2896 removed tracked capitals from inline styles: Briefing 43 -> 39, Dashboard 15 -> 11, Funding 34 -> 32, Landing 163 -> 117, Liq 54 -> 48, Markets 30 -> 25. */
   /* The page polish drafts (#2875) then took Briefing 39 -> 38 and Landing 117 -> 114. */
   /* 38 -> 29 with #3258: the Yen Watch bar, its 158 / 160 marks and the label chip were removed (the panel is the rate, its age and its source). */
-  'components/BriefingTerminal.tsx': 29,
+  'components/BriefingTerminal.tsx': 26,
   /* 9 -> 7 with #2653: the matrix scale-hint span (fontSize + fontWeight inline) was dropped for a one-line legend. */
   'components/CorrelationTerminal.tsx': 7,
   /* 16 -> 15 with #2131: the VWAP card's value became the vwap itself, so the sub-line that
