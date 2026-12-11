@@ -61,20 +61,20 @@ export default function PerpSpotCard() {
     unknown ? 'var(--txt3)' : 'var(--txt2)';
 
   const verdict =
-    reading.lean === 'perp' ? t('PERP_SPOT_VERDICT_PERP') :
-    reading.lean === 'spot' ? t('PERP_SPOT_VERDICT_SPOT') :
+    reading.lean === 'perp' ? t('PERP_SPOT_VERDICT_PERP2') :
+    reading.lean === 'spot' ? t('PERP_SPOT_VERDICT_SPOT2') :
     reading.lean === 'normal' ? t('PERP_SPOT_VERDICT_NORMAL') :
     t('PERP_SPOT_VERDICT_UNKNOWN');
   /* THE SENTENCES ARE READ FROM LABELS HERE (#1185): lib/perpSpot.ts keeps its English because the Arena's AI prompt reads it verbatim, so this card rebuilds the same sentence, with the same numbers, in the visitor's language. */
   const times = reading.relative != null ? `${reading.relative.toFixed(1)}x` : '';
   const explanation =
-    reading.lean === 'perp' ? t('PERP_SPOT_EXPLAIN_PERP', { times }) :
-    reading.lean === 'spot' ? t('PERP_SPOT_EXPLAIN_SPOT', { times }) :
-    reading.lean === 'normal' ? t('PERP_SPOT_EXPLAIN_NORMAL') :
+    reading.lean === 'perp' ? t('PERP_SPOT_EXPLAIN_PERP2', { times }) :
+    reading.lean === 'spot' ? t('PERP_SPOT_EXPLAIN_SPOT2', { times }) :
+    reading.lean === 'normal' ? t('PERP_SPOT_EXPLAIN_NORMAL2') :
     t('PERP_SPOT_EXPLAIN_UNKNOWN');
   const sp = absorption?.available ? Math.round(absorption.spotTakerPct ?? 0) : 0;
   const pp = absorption?.available ? Math.round(absorption.perpTakerPct ?? 0) : 0;
-  const absorptionText = sp - pp >= 20 ? t('PERP_SPOT_ABSORB_SPOT', { sp, pp }) : sp - pp <= -20 ? t('PERP_SPOT_ABSORB_PERP', { sp, pp }) : t('PERP_SPOT_ABSORB_NORMAL', { sp, pp });
+  const absorptionText = sp - pp >= 20 ? t('PERP_SPOT_ABSORB_SPOT2', { sp, pp }) : sp - pp <= -20 ? t('PERP_SPOT_ABSORB_PERP2', { sp, pp }) : t('PERP_SPOT_ABSORB_NORMAL', { sp, pp });
 
   return (
     <div className="macro-rail-card">

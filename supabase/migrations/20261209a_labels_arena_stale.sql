@@ -1,5 +1,5 @@
 -- NOT YET APPLIED TO ANY DATABASE. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
--- Arena: Run again on the "settings changed" line; the out-of-date line is now only a fallback after the page has reloaded itself once.
+-- Arena: Run again on the "settings changed" line (rest group), and (#2962 142m) an out-of-date page reloads itself and runs the read; the out-of-date line is only a fallback after the page has reloaded itself once.
 
 -- ===================== PROD =====================
 insert into lhq_labels (key, locale, value) values
