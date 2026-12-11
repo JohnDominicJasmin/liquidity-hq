@@ -9,6 +9,7 @@ import { SideCard, fmtPct, fmtR } from '@/components/BacktestStatsUI';
 import EmptyState from '@/components/EmptyState';
 import Tip from '@/components/Tip';
 import LoadingState from '@/components/LoadingState';
+import LoadFailedNotice from '@/components/LoadFailedNotice';
 
 interface LiveSignalRow {
   id: number;
@@ -53,6 +54,8 @@ export default function LiveTrackingPage() {
   type LoadError = { kind: 'not-configured' } | { kind: 'query'; message: string };
   const [error, setError]     = useState<LoadError | null>(null);
   const [loading, setLoading] = useState(true);
+  /* Try again reads the table again. */
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -65,15 +68,16 @@ export default function LiveTrackingPage() {
         .order('signal_time', { ascending: true })
         .limit(5000); // safety cap - this table grows continuously via the tracking cron
       if (cancelled) return;
+      if (err && err.code !== '42501') console.error('[live-tracking] load failed:', err.message);   // the page says it in plain words; the reason stays in the console
       /* 42501: this visitor may not read the table at all (signed out, since anon lost SELECT on it). That is an empty list, as it was
          when row level security simply returned no rows, not a failure to show. */
       if (err?.code === '42501') setRows([]);
-      else if (err) setError({ kind: 'query', message: err.message });
+      else if (err) setError({ kind: 'query', message: String(err.code ?? 'db') });   // the code only: the database's own English text is never shown
       else setRows(data as LiveSignalRow[]);
       setLoading(false);
     })();
     return () => { cancelled = true; };
-  }, []);
+  }, [attempt]);
 
   const trades = (rows ?? []).map(rowToTrade);
   const stats: BacktestStats = computeStats(trades);
@@ -97,13 +101,10 @@ export default function LiveTrackingPage() {
 
       {loading && <LoadingState message={t('LIVE_TRACKING_LOADING')} />}
       {error && (
-        <div style={{ color: 'var(--red)', fontSize: 'var(--fs-caption)' }}>
-          {t('LIVE_TRACKING_ERROR', {
-            message: error.kind === 'not-configured'
-              ? t('LIVE_TRACKING_ERROR_SUPABASE_NOT_CONFIGURED')
-              : error.message,
-          })}
-        </div>
+        <LoadFailedNotice
+          message={error.kind === 'not-configured' ? t('LIVE_TRACKING_ERROR_SUPABASE_NOT_CONFIGURED') : t('LIVE_TRACKING_ERROR_PLAIN')}
+          onRetry={() => { setError(null); setLoading(true); setAttempt(n => n + 1); }}
+        />
       )}
 
       {!loading && !error && rows && rows.length === 0 && (
@@ -135,7 +136,7 @@ export default function LiveTrackingPage() {
                   return (
                     <tr key={coin}>
                       <td style={{ fontWeight: 600 }}>{coin.toUpperCase()}</td>
-                      <td>{s.totalTrades} ({s.wins}W/{s.losses}L/{s.open} open)</td>
+                      <td>{t('LIVE_TRACKING_ROW_SUMMARY', { total: s.totalTrades, wins: s.wins, losses: s.losses, open: s.open })}</td>
                       <td style={{ color: s.winRate >= 0.5 ? 'var(--green-2)' : 'var(--red)' }}>{fmtPct(s.winRate)}</td>
                       <td style={{ color: s.avgR >= 0 ? 'var(--green-2)' : 'var(--red)' }}>{fmtR(s.avgR)}</td>
                       <td>{isFinite(s.profitFactor) ? s.profitFactor.toFixed(2) : '∞'}</td>

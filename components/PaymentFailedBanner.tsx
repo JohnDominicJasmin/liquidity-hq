@@ -32,12 +32,9 @@ export default function PaymentFailedBanner() {
 
   if (!isPro || !userId || failedFor !== userId) return null;
   return (
-    <div role="alert" data-testid="payment-failed-banner"
-         style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', columnGap: 12, padding: '10px 18px',
-                  borderBottom: '2px solid var(--amber)', color: 'var(--txt)', lineHeight: 1.45 }}>
-      <span>{t('PAYMENT_FAILED_BANNER')}</span>
-      <a href={WHOP_MANAGE_URL} target="_blank" rel="noopener noreferrer"
-         style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, color: 'var(--txt)', textDecoration: 'underline', fontWeight: 700 }}>
+    <div role="alert" data-testid="payment-failed-banner" className="notice-row notice-row-warn">
+      <span className="notice-row-text">{t('PAYMENT_FAILED_BANNER')}</span>
+      <a href={WHOP_MANAGE_URL} target="_blank" rel="noopener noreferrer" className="notice-row-link" aria-label={t('PAYMENT_FAILED_LINK_LABEL')}>
         {t('PAYMENT_FAILED_LINK')}
       </a>
     </div>

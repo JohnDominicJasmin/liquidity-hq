@@ -10,6 +10,8 @@ import PasswordField from '@/components/PasswordField';
 import { passwordMeetsPolicy } from '@/lib/passwordPolicy';
 import { useLabels } from '@/lib/labels';
 import { readPasswordSetup, endPasswordSetup, type PasswordSetup } from '@/lib/passwordSetup';
+import SkipToContent from '@/components/SkipToContent';
+import { wipeAuthFragment } from '@/lib/urlTokens';
 
 // Landed on directly from the password-reset email link
 // (resetPasswordForEmail's redirectTo), not routed through /auth/callback -
@@ -76,6 +78,9 @@ export default function ResetPasswordPage() {
     return () => { subscription.unsubscribe(); clearTimeout(timeout); };
   }, []);
 
+  /* The link's session is in the client now: take it out of the address (account hunt S2). */
+  useEffect(() => { if (ready) wipeAuthFragment(); }, [ready]);
+
   const submit = async () => {
     if (!password) return;
     if (password !== confirmPassword) { setError(t('LOGIN_PASSWORD_MISMATCH')); return; }
@@ -104,7 +109,8 @@ export default function ResetPasswordPage() {
   if (invalid) {
     return (
       <div className="login-wrap login-term-wrap">
-        <div className="login-card">
+      <SkipToContent />
+        <div className="login-card" id="main-content" tabIndex={-1}>
           <div className="login-logo">Liquidity<span>HQ</span></div>
           <div className="login-error" data-testid="login-error" style={{ marginTop: 16 }}>{t('RESET_PASSWORD_INVALID_LINK')}</div>
           <Link href="/forgot-password" className="login-back-btn" style={{ display: 'block', marginTop: 14 }}>
@@ -119,8 +125,9 @@ export default function ResetPasswordPage() {
 
   return (
     <div className="login-wrap login-term-wrap">
+      <SkipToContent />
       <h1 className="sr-only">{t('AUTH_H1_RESET')}</h1>
-      <div className="login-card">
+      <div className="login-card" id="main-content" tabIndex={-1}>
         <div className="login-logo">Liquidity<span>HQ</span></div>
         <p className="login-sub">{t(setup ? 'AUTH_CONFIRMED_CHOOSE_PASSWORD' : 'RESET_PASSWORD_SUBTITLE')}</p>
 

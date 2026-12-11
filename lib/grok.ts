@@ -1,5 +1,6 @@
+import { SHARE_EDGES } from './fundingBands.ts';
 import { deadlineSignal } from './deadlineSignal.ts';
-import { extractReadInputs, dropContradictingClauses, dropStructuredContradictions, levelContradictsClose, misreadSides } from './readSanity.ts';
+import { extractReadInputs, dropContradictingClauses, dropStructuredContradictions, levelContradictsClose, misreadSides, priceSupportFromPrompt, dropUnsupportedPrices, unsupportedPrices } from './readSanity.ts';
 import { getAuthToken } from './supabase.ts';
 import { nextResetLocalTime } from './resetTime.ts';
 import { wilderRsiSeries } from './rsi.ts';
@@ -109,7 +110,8 @@ export async function callGrokViaProxy(
     const msg = err.code === 'RATE_LIMIT'
       ? `${err.error ?? 'Rate limit reached.'} Resets at ${nextResetLocalTime()}.`
       : err.error ?? 'The AI read failed. Try again.';  // never the vendor name (product UI says "AI" only)
-    throw Object.assign(new Error(msg), { code: err.code, refunded: err.refunded, usage: err.usage, status: res.status });
+    /* `reason` is which cap was hit (the server's x-ai-reason header), so the page can say it in the customer's language and clock instead of showing the server's English sentence (PM-B65). */
+    throw Object.assign(new Error(msg), { code: err.code, refunded: err.refunded, usage: err.usage, status: res.status, reason: res.headers?.get?.('x-ai-reason') ?? '' });
   }
 
   /* The answer is checked here, once, because every reader downstream (the page's raid alert, the result card, the history, the saved
@@ -149,13 +151,40 @@ export const GROK_UNREADABLE_ANSWER_MESSAGE = 'The AI answer did not give a clea
 /* Re-exported from lib/verdictChecks.ts, which must stay import-free: the Deep canary runs with no
  * `npm ci`, and importing a VALUE from this file drags in lib/supabase.ts and @supabase/supabase-js.
  * That broke the canary's selfcheck job in CI while passing locally. Importers here are unaffected. */
-export { VERDICT_RESTATED_CHECK } from './verdictChecks.ts';
+export { VERDICT_RESTATED_CHECK, READ_MISMATCH_CHECK } from './verdictChecks.ts';
+import { READ_MISMATCH_CHECK } from './verdictChecks.ts';
+
+/** Shown when the answer was stopped at the output limit: a read that ends mid-thought is never shown as a finished one. The use is given back. */
+export const GROK_CUT_SHORT_MESSAGE = 'This read was cut short, so it is not shown. Try again in a moment.';
+
+/** Shown when the read's own sentences all contradicted the market data it was given. The use is given back. */
+export const GROK_MISMATCH_MESSAGE = "This read didn't match the market data, so it isn't shown. Try again in a moment.";
 
 /** The SIGNAL and CONFIDENCE lines, shared by parseVerdict and parseCombinedResponse so the two can never read an answer differently.
  *  `\*{0,2}` after the colon: "**SIGNAL:** BEARISH" (bold label, value outside it) left "**" between the colon and the value after the
  *  line-edge strip, missed the match and was read as FLAT at 0% (#1651 item 3, found by its probe). */
-const SIGNAL_LINE = /SIGNAL:\s*(LEAN BULLISH|LEAN BEARISH|BULLISH|BEARISH|FLAT)/i;
-const CONFIDENCE_LINE = /CONFIDENCE:\s*(\d+)/i;
+/* ANCHORED (#1651 AI read hunt): the label starts a line (after a bullet or a number) or follows a separator, and the value ends at a word boundary, so "SIGNAL: FLATTENING" is not FLAT and a label inside a sentence is not a verdict. */
+const LABEL_START = String.raw`(?:^|[|;])[ \t]*(?:[-*>#]+[ \t]*)?(?:\d+[.)][ \t]*)?`;
+const SIGNAL_LINE = new RegExp(`${LABEL_START}SIGNAL:\\s*(LEAN BULLISH|LEAN BEARISH|BULLISH|BEARISH|FLAT)\\b`, 'im');
+const CONFIDENCE_LINE = new RegExp(`${LABEL_START}CONFIDENCE:[ \\t]*([^\\n|;]*)`, 'im');
+
+/** THE CONFIDENCE AS A WHOLE NUMBER 0-100, OR NULL (#1651 AI read hunt). The scales a model uses are read for what they say: "72", "72%", "0.8" (a share, so 80), "8/10" (80), "85/100". A range ("85-90"), anything
+ *  else after the number, a value outside 0-100 or no number is NOT turned into a number: the caller treats it as unreadable (one restate, then refusal and refund). A wrong number is worse than none. */
+export function parseConfidenceText(raw: string | undefined | null): number | null {
+  if (raw == null) return null;
+  const m = /^\s*(\d+(?:\.\d+)?)\s*(%|\/\s*(\d+(?:\.\d+)?))?\s*(.*)$/.exec(raw);
+  if (!m) return null;
+  if (m[4] && !/^[.)\]]*$/.test(m[4].trim()) && /^(?:-|\u2013|\u2014|~|to\b)\s*\d/i.test(m[4].trim())) return null;   // a range
+  const n = Number(m[1]);
+  let v: number;
+  let scaled = false;   // a share or a ratio turned into a percentage is rounded; a number the model wrote as a percentage keeps its whole part (90.7 reads as 90, as it always did)
+  if (m[3] !== undefined) { const d = Number(m[3]); if (!(d > 0)) return null; v = (n / d) * 100; scaled = true; }
+  else if (m[2] === '%') v = n;
+  else if (m[1].includes('.') && n <= 1) { v = n * 100; scaled = true; }
+  else v = n;
+  if (!Number.isFinite(v) || v < 0 || v > 100) return null;
+  return scaled ? Math.round(v) : Math.floor(v);
+}
 
 /* #1721: markdown is STRIPPED before matching rather than tolerated inside the pattern. `\*{0,2}` used to sit between the colon and
    the whitespace, so "**SIGNAL:** BULLISH" matched and "SIGNAL: **BULLISH**" did not - and bolding the VALUE is the single most
@@ -172,10 +201,9 @@ const stripMarkdown = (line: string) => line.replace(/[*_`]/g, '');
 export function parseVerdict(text: string): { signal: CombinedResult['signal']; confidence: number } | null {
   const clean = normalizeHeaders(text).split('\n').map(stripMarkdown).join('\n');
   const signal = clean.match(SIGNAL_LINE)?.[1]?.toUpperCase();
-  const conf = clean.match(CONFIDENCE_LINE)?.[1];
-  if (!signal || conf == null) return null;
-  const confidence = parseInt(conf, 10);
-  return confidence <= 100 ? { signal: signal as CombinedResult['signal'], confidence } : null;
+  const confidence = parseConfidenceText(clean.match(CONFIDENCE_LINE)?.[1]);
+  if (!signal || confidence === null) return null;
+  return { signal: signal as CombinedResult['signal'], confidence };
 }
 
 /** #1651 item 3: the one retry. It asks the model to restate the verdict its OWN answer reached - not to analyse again, so it needs no
@@ -399,6 +427,11 @@ export function traderRsiLines(emaStrategy: string | undefined): { ob: number; o
   return { ob: Math.min(95, Math.max(50, ob)), os: Math.min(50, Math.max(5, os)) };
 }
 
+/* THE LONG-SHARE EDGES ARE THE APP'S OWN (lib/fundingBands.ts SHARE_EDGES): from 58% a side is leaning, from 65% heavy. The prompt used the ratios 1.8, 1.5, 1.3 and 0.55, which no page shows (path 19). */
+const LS_MILD = Math.round(SHARE_EDGES.mild * 100);
+const LS_HEAVY = Math.round(SHARE_EDGES.heavy * 100);
+const LS_SHORT_HEAVY = 100 - LS_HEAVY;
+
 export function buildPrompt(ctx: GrokContext): string {
   const { ob: rsiOb, os: rsiOs } = traderRsiLines(ctx.emaStrategy);
   const traderEma = /EMA ribbon at the trader's lengths/.test(ctx.emaStrategy ?? '');
@@ -454,12 +487,12 @@ export function buildPrompt(ctx: GrokContext): string {
     `Fibonacci nearest level:  ${ctx.fibNearest}`,
     `Volume Profile POC/VAH/VAL:  ${ctx.pocLine}`,
     `VWAP (last 25 h):  ${ctx.vwap}`,
-    `Taker Buy/Sell ratio (last 5h):  ${ctx.takerRatio}`,
+    `Taker Buy/Sell ratio:  ${ctx.takerRatio}`,
     '',
     '=== DERIVATIVES / POSITIONING ===',
-    `Funding rate (Binance, single): ${ctx.fundingRate}`,
-    `Cross-exchange funding (Binance | Bybit | Avg): ${ctx.crossExchangeFunding}`,
-    '(Divergence between exchanges = different trader bases are positioned differently = potential flow imbalance or arb. Extreme positive = longs overcrowded = flush risk. Extreme negative = shorts overcrowded = squeeze risk.)',
+    `Funding rate (Binance, single, per 8 hours): ${ctx.fundingRate}`,
+    `Cross-exchange funding (Binance | Bybit | Avg, each per 8 hours): ${ctx.crossExchangeFunding}`,
+    '(Funding is the rate per 8 hours, the same unit the app shows. The words beside the numbers use the same bands the app shows: heavy at +0.05% or more and at -0.03% or less. Divergence between exchanges means the two trader bases are positioned differently.)',
     `Open Interest: ${ctx.openInterest}`,
     `OI 1h Change: ${ctx.oi1hChange}`,
     `OI Trend vs Price (over the last 60 minutes, same window for OI and price):  ${ctx.oiTrend}`,
@@ -479,7 +512,7 @@ export function buildPrompt(ctx: GrokContext): string {
       '=== OPTIONS MARKET (DERIBIT) ===',
       `BTC Put/Call Ratio:  ${ctx.pcRatio}`,
       `BTC Max Pain Strike:  ${ctx.maxPain}`,
-      '(Max pain = price where max option value is destroyed at expiry - acts as magnet)',
+      '(Max pain = the strike where the total option payout at expiry is smallest. It is a reading, not a forecast of where price goes.)',
       `BTC Gamma Exposure (GEX):  ${ctx.btcGex}`,
       '(Positive GEX = dealers LONG gamma = buy dips/sell rips = price pins near large strikes. Negative GEX = dealers SHORT gamma = moves amplified = trending conditions. Zero-gamma flip level is key - crossing it changes dealer hedging direction.)',
       /* #1631 D: GEX says HOW price moves, not WHERE. Check 2 had a run read long gamma as "mean-reversion higher". It now decides one
@@ -488,7 +521,7 @@ export function buildPrompt(ctx: GrokContext): string {
       '',
       '=== COINBASE PREMIUM INDEX ===',
       `CB Premium (Coinbase BTC/USD − exchange BTC/USDT converted to USD):  ${ctx.cbPremium}`,
-      '(Positive premium = US buyers paying above Binance = institutional demand = bullish. Negative = US selling = bearish.)',
+      '(Premium = the Coinbase BTC/USD price minus the Binance BTC price in USD. Positive = Coinbase trades above Binance; negative = below. It is a reading, not a verdict.)',
       '',
     ]),
     ...(isBtc ? [] : [`(BTC's options data, GEX and the Coinbase BTC premium are BTC's own market and are not given for ${ctx.coin}. Do not judge ${ctx.coin} by them.)`, '']),
@@ -528,9 +561,9 @@ export function buildPrompt(ctx: GrokContext): string {
     `BTC exchange net flow (24h):  ${ctx.exchangeNetFlow}`,
     `USDT+USDC stablecoin supply:  ${ctx.stablecoinFlow}`,
     `Liquidation cascade (last 4h): ${ctx.cascadeLine}`,
-    '(A liquidation cascade = chain reaction of forced liquidations - often precedes exhaustion reversal OR continuation depending on direction. LONG cascade = over-leveraged longs flushed = potential bottom forming. SHORT cascade = shorts squeezed = potential top forming.)',
+    '(A liquidation cascade = a burst of forced liquidations. A LONG cascade means longs were liquidated; a SHORT cascade means shorts were. What follows it is for you to weigh with the other data, not given here.)',
     `Whale net flow (last 1h, ${ctx.coin}): ${ctx.whaleFlow}`,
-    '(Net whale buying = institutional accumulation signal. Net whale selling = distribution / risk-off. Large single trades >$1M are noted as they happened, not as a forecast.)',
+    '(Net = the dollar value of large buys minus large sells in the last hour, at or above the dollar size stated. Large single trades >$1M are noted as they happened, not as a forecast.)',
     '',
     // RETAIL SENTIMENT (Google Trends) removed 2026-07-31. Google blocks the
     // unofficial endpoint - confirmed failing from Render and locally - so the
@@ -593,13 +626,14 @@ export function buildPrompt(ctx: GrokContext): string {
     `Current session: ${ctx.session}`,
     '',
     '=== MOMENTUM REGIME FILTER - READ THIS BEFORE FORMING ANY BIAS ===',
+    `(The long-share edges here are the app's own: from ${LS_MILD}% a side is leaning, from ${LS_HEAVY}% heavy. Taker 55% and 60%, the 24h move of 8% and the volume ratio are rules of thumb, not readings the app shows.)`,
     'Classify the current regime FIRST. Oscillators (RSI, CVD divergence) only matter INSIDE a regime - they do NOT override it.',
     '',
     'BEARISH MOMENTUM REGIME - present if 3 or more of these are true:',
     `  • 24h change worse than −8% → ${ctx.change24h}`,
     `  • Price below EMA9 AND EMA9 below SMA200 (check chart section below)`,
     `  • OI Trend is strong_down or weak_down → ${ctx.oiTrend}`,
-    `  • Long/Short ratio > 1.8:1 → ${ctx.longShortRatio}`,
+    `  • Long share at or above ${LS_HEAVY}% → ${ctx.longShortRatio}`,
     `  • Taker sell > 55% → ${ctx.takerRatio}`,
     // #1631 B (PM audit): BTC's Coinbase premium is BTC's own market - fenced here too, or an XRP prompt says "not given for XRP" and then
     // counts it toward a bearish regime twenty lines later.
@@ -610,7 +644,7 @@ export function buildPrompt(ctx: GrokContext): string {
     `  • RSI oversold (< ${rsiOs}) = STRONG DOWNSIDE MOMENTUM - NOT a buy signal alone. Combine with exhaustion checklist.`,
     '  • CVD bullish divergence during selloff = absorption signal. Still require reversal candle confirmation before calling BULLISH.',
     '  • Fibonacci support + 3+ exhaustion signals = a BULLISH case even in a bearish regime, once the reversal-candle trigger prints (SIGNAL DECISION GUIDE).',
-    '  • Long/Short ratio > 1.8:1 during selloff = overleveraged longs at FLUSH RISK = one bearish signal, not a bullish one.',
+    `  • Long share at or above ${LS_HEAVY}% during selloff = overleveraged longs at FLUSH RISK = one bearish signal, not a bullish one.`,
     '  • The tier comes from the SIGNAL DECISION GUIDE below; this regime decides which checklist feeds the count. A bullish tier here needs the reversal-candle trigger.',
     '  • "Falling knife" rule: Never buy an asset down >8% in 24h and still accelerating lower - but 3+ exhaustion signals at key support overrides this.',
     '',
@@ -618,12 +652,12 @@ export function buildPrompt(ctx: GrokContext): string {
     `  • 24h change better than +8% → ${ctx.change24h}`,
     `  • Price above EMA9 AND EMA9 above SMA200`,
     `  • OI Trend is strong_up → ${ctx.oiTrend}`,
-    `  • Long/Short ratio < 0.55:1 (crowded shorts = squeeze risk)`,
+    `  • Long share at or below ${LS_SHORT_HEAVY}% (crowded shorts = squeeze risk)`,
     `  • Taker buy > 55% → ${ctx.takerRatio}`,
     '',
     'IF IN BULLISH MOMENTUM REGIME:',
     `  • RSI overbought (> ${rsiOb}) = STRONG UPSIDE MOMENTUM - not automatically a sell signal in a trending move.`,
-    '  • Long/Short ratio < 0.55:1 (shorts outnumber longs 1.8:1) = crowded shorts, squeeze risk = one bullish signal.',
+    `  • Long share at or below ${LS_SHORT_HEAVY}% (crowded shorts) = squeeze risk = one bullish signal.`,
     '',
     'NEUTRAL REGIME: No clear momentum. Apply all signals equally.',
     ...(rsiOb !== 70 || rsiOs !== 30 ? [`(Overbought / oversold use the trader's own RSI lines, ${rsiOb} / ${rsiOs}. The RSI values given are RSI(14).)`] : []),
@@ -635,7 +669,7 @@ export function buildPrompt(ctx: GrokContext): string {
     '',
     'EXHAUSTION SIGNALS - selling may be ending, reversal likely forming:',
     '  ✓ Volume on the LAST 3 candles is LOWER than the 3 candles before them (V field in candle data)',
-    '  ✓ Long/Short ratio has DROPPED below 1.3:1 - overleveraged longs have been flushed, reset complete',
+    `  ✓ Long share has DROPPED back below ${LS_MILD}% - overleveraged longs have been flushed, reset complete`,
     `  ✓ Funding rate turned NEUTRAL or NEGATIVE - overcrowded longs cleared → ${ctx.crossExchangeFunding}`,
     `  ✓ Taker sell ratio DECLINING toward 50% on recent candles → ${ctx.takerRatio}`,
     `  ✓ OI trend = weak_down or flat (long exits nearly complete, not new shorts) → ${ctx.oiTrend}`,
@@ -648,7 +682,7 @@ export function buildPrompt(ctx: GrokContext): string {
     '',
     'CONTINUATION SIGNALS - selling is still in progress:',
     '  ✗ Volume INCREASING on down candles (new sellers entering, not exhaustion)',
-    '  ✗ Long/Short ratio still ABOVE 1.5:1 - longs not flushed yet, more pain ahead',
+    `  ✗ Long share still at or above ${LS_MILD}% - longs not flushed yet, more pain ahead`,
     '  ✗ Funding rate still POSITIVE - longs still paying, flush incomplete',
     '  ✗ Taker sell ratio sustained ABOVE 60% - sellers fully in control',
     '  ✗ OI trend = strong_down - new shorts entering, directional conviction lower',
@@ -681,8 +715,8 @@ export function buildPrompt(ctx: GrokContext): string {
     '   • In BULLISH REGIME: RSI overbought = strong upside momentum. EMA9 > SMA200 = bullish structure.',
     '   • Price vs MA20, EMA cross and volume confirmation still apply.',
     '2. DERIVATIVES: Funding rate direction bias, OI trend vs price, long/short imbalance.',
-    '   • Long/Short ratio > 1.8:1 during a DECLINE = crowded longs at flush risk = BEARISH signal, not bullish.',
-    '   • Long/Short ratio < 0.55:1 during a RALLY = crowded shorts at squeeze risk = BULLISH signal.',
+    `   • Long share at or above ${LS_HEAVY}% during a DECLINE = crowded longs at flush risk = BEARISH signal, not bullish.`,
+    `   • Long share at or below ${LS_SHORT_HEAVY}% during a RALLY = crowded shorts at squeeze risk = BULLISH signal.`,
     '3. MACRO: Oil price direction (risk-on/off signal), bond yields (rising = risk-off), BTC dominance.',
     '4. ETF FLOWS: use the dated SPOT ETF section - net inflows = institutional accumulation (bullish), net outflows = distribution (bearish); large flows can drive 3–8% moves. Say the date of any flow you cite.',
     '5. NEWS & SOCIAL: Fed/FOMC statements, SEC rulings, inflation prints (CPI/PPI), geopolitical risk.',
@@ -691,7 +725,7 @@ export function buildPrompt(ctx: GrokContext): string {
     '8. SESSION: NY session (high liquidity) vs Asia/London.',
     '9. FIBONACCI: In NEUTRAL regime, fib levels (61.8%, 38.2%) are levels where price has often reacted. In BEARISH REGIME, treat fib supports as possible pause zones, not reversals.',
     '10. ORDER FLOW (CVD): Positive CVD = net buying. Negative = selling pressure. In BEARISH REGIME, CVD bullish divergence is often a temporary absorption trap - require price confirmation before treating as reversal.',
-    ...btcOnly(['11. OPTIONS (DERIBIT): P/C ratio > 1.2 = bearish positioning. Max pain acts as price magnet near expiry. Positive basis = healthy bull market.']),
+    ...btcOnly(['11. OPTIONS (DERIBIT): a put/call ratio above 1.2 is a rule of thumb for put-heavy positioning. Max pain is the strike where the total option payout at expiry is smallest. A positive basis is the premium of perps over spot, a reading and not a verdict.']),
     /* Added with #340. Rule 11 gives a bullish reading for positive basis, and
        the activity line can say "leverage-led" at the same instant - both true,
        measuring different things. Without this the model can assert both in one
@@ -704,7 +738,7 @@ export function buildPrompt(ctx: GrokContext): string {
     ...btcOnly(['16. COINBASE PREMIUM: CB premium positive = Coinbase trades above other venues (US demand). Negative = US selling / risk-off.']),
     '17. VWAP: Price above VWAP = institutions paying up (bullish). Price below VWAP = distributing (bearish).',
     '18. OI TREND: OI↑+Price↑ = real trend with conviction. OI↑+Price↓ = new short conviction. OI↓+Price↑ = short covering only (weak). OI↓+Price↓ = long exits (panic).',
-    '19. TAKER RATIO: Taker buy >65% = aggressive buyers = real demand (bullish). Taker sell >65% = sellers dumping into bids = distribution/panic (bearish).',
+    '19. TAKER RATIO: Taker buy >60% = aggressive buyers = real demand (bullish). Taker sell >60% = sellers dumping into bids = distribution/panic (bearish). 55% to 60% is leaning.',
     '',
     /* #1631 D: the ONE place tiers are defined. The ribbon, the regime checklists, GEX and the chart section used to define tiers of their
        own (and the chart section a second table), so the same data produced LEAN in one run and BULLISH in the next. The COUNTED line in
@@ -1063,7 +1097,7 @@ function parseCombinedResponse(rawText: string, tf: string, session: string, now
     : signal === 'LEAN BEARISH' ? 'BEARISH'
     : (biasRaw === 'BULLISH' || biasRaw === 'BEARISH' || biasRaw === 'NEUTRAL') ? biasRaw as CombinedResult['bias']
     : null;
-  const confidence = parseInt(verdictText.match(CONFIDENCE_LINE)?.[1] ?? '0');
+  const confidence = parseConfidenceText(verdictText.match(CONFIDENCE_LINE)?.[1]) ?? 0;
 
   const levels: CombinedResult['levels'] = [];
   const levSect = clean.match(/LEVELS:\s*\n([\s\S]*?)(?=CATALYSTS:|CHART_ANALYSIS:|REASONING:|$)/i)?.[1] ?? '';
@@ -1339,7 +1373,8 @@ export function applyResultChecks(result: CombinedResult, prompt: string, notes:
       if (typeof cur !== 'string' || !cur) continue;
       const { text, dropped } = dropContradictingClauses(cur, inputs);
       if (dropped.length) {
-        (r as unknown as Record<string, string | null>)[field] = text.trim() ? text : (field === 'reasoning' || field === 'chartAnalysis' ? cur : null);
+        (r as unknown as Record<string, string | null>)[field] = text.trim() ? text : (field === 'chartAnalysis' ? '' : null);
+        if (!text.trim() && field === 'reasoning') { r.reasoning = ''; if (!r.checks.includes(READ_MISMATCH_CHECK)) r.checks.push(READ_MISMATCH_CHECK); }
         note2(field, dropped);
       }
     }
@@ -1373,7 +1408,8 @@ export function applyResultChecks(result: CombinedResult, prompt: string, notes:
       if (typeof cur !== 'string' || !cur) continue;
       const { text, dropped } = dropStructuredContradictions(cur, inputs, misread);
       if (dropped.length) {
-        (r as unknown as Record<string, string | null>)[field] = text.trim() ? text : (field === 'reasoning' || field === 'chartAnalysis' ? cur : null);
+        (r as unknown as Record<string, string | null>)[field] = text.trim() ? text : (field === 'chartAnalysis' ? '' : null);
+        if (!text.trim() && field === 'reasoning') { r.reasoning = ''; if (!r.checks.includes(READ_MISMATCH_CHECK)) r.checks.push(READ_MISMATCH_CHECK); }
         note2(field, dropped);
       }
     }
@@ -1461,6 +1497,42 @@ export function applyResultChecks(result: CombinedResult, prompt: string, notes:
   const replaced = applyPlainWords(r);
   if (replaced.length) r.checks.push(`internal names rewritten in plain words: ${replaced.join(', ')}`);
 
+  return r;
+}
+
+/** THE PRICE PASS, run after applyResultChecks (kept out of it so that function's call and signature stay as they were): every price the read's text names must sit near a price we sent (lib/readSanity.ts). */
+export function applyPriceSupport(result: CombinedResult, prompt: string, range: { low: number; high: number } | null = null): CombinedResult {
+  const r: CombinedResult & { checks: string[] } = { ...result, checks: [...(result.checks ?? [])] };
+  const inputs = extractReadInputs(prompt);
+  {
+    /* EVERY PRICE THE TEXT NAMES MUST SIT NEAR A PRICE WE SENT (#1651 AI read hunt, PM 2026-12-10; lib/readSanity.ts). A sentence with a price nothing supports is dropped; a reasoning left empty refuses the read, as above. The catalysts are the one
+       place a price may come from outside the data (a headline's own figure), so they are left alone. */
+    const support = priceSupportFromPrompt(prompt, range, inputs);
+    const note3 = (field: string, dropped: string[]) => r.checks.push(`prose dropped (${field}): a price no sent price supports - "${dropped.join('" / "').slice(0, 160)}"`);
+    for (const field of ['reasoning', 'chartAnalysis', 'waitFor', 'raidTrigger'] as const) {
+      const cur = r[field];
+      if (typeof cur !== 'string' || !cur) continue;
+      const { text, dropped } = dropUnsupportedPrices(cur, support);
+      if (dropped.length) {
+        (r as unknown as Record<string, string | null>)[field] = text.trim() ? text : (field === 'chartAnalysis' ? '' : null);
+        if (!text.trim() && field === 'reasoning') { r.reasoning = ''; if (!r.checks.includes(READ_MISMATCH_CHECK)) r.checks.push(READ_MISMATCH_CHECK); }
+        note3(field, dropped);
+      }
+    }
+    if (Array.isArray(r.why)) {
+      const next: string[] = [];
+      for (const w of r.why) {
+        const { text, dropped } = dropUnsupportedPrices(w, support);
+        if (dropped.length) note3('why', dropped);
+        if (text.trim()) next.push(text);
+      }
+      r.why = next;
+    }
+    if (typeof r.raidTarget === 'string' && r.raidTarget && unsupportedPrices(r.raidTarget, support).length > 0) {
+      r.checks.push(`raid target dropped: a price no sent price supports - "${r.raidTarget.slice(0, 100)}"`);
+      r.raidTarget = null;
+    }
+  }
   return r;
 }
 

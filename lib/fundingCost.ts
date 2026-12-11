@@ -14,7 +14,8 @@ export interface FundingCostResult {
 
 export function calcFundingCost(posSize: number, fundingRate: number, hours: number): FundingCostResult | null {
   if (posSize <= 0 || fundingRate === 0 || hours <= 0) return null;
-  const payments   = hours / 8;
+  /* WHOLE SETTLEMENTS ONLY (path 17): funding is paid at fixed settlement times, so a hold pays a whole number of times (1.5 or 0.5 payments does not exist). The count is the full 8-hour periods in the hold. */
+  const payments   = Math.floor(hours / 8);
   const rate       = fundingRate / 100;
   const totalCost  = posSize * rate * payments;
   const costPerDay = posSize * rate * 3;

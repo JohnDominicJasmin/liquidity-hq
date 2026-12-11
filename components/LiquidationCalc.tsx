@@ -1,35 +1,15 @@
 'use client';
+import { deadlineSignal } from '@/lib/deadlineSignal';
 import { useState, useEffect } from 'react';
 import { useMarket, COIN_LABELS, COIN_DEC, fmtPrice, type CoinId } from '@/lib/marketStore';
 import { Warn } from '@/components/icons';
 import EmptyState from '@/components/EmptyState';
 import Tip from '@/components/Tip';
 import { useLabels } from '@/lib/labels';
+import { calcLiquidation, type LiqDir } from '@/lib/liquidationCalc';
+import { capInput } from '@/lib/calcInput';
 
-type Dir = 'long' | 'short';
-
-interface LiqResult {
-  liqPrice:    number;
-  distUSD:     number;
-  distPct:     number;
-  initMargin:  number;
-  maintMargin: number;
-  notional:    number;
-}
-
-function calc(entry: number, margin: number, lev: number, mmr: number, dir: Dir): LiqResult | null {
-  if (entry <= 0 || margin <= 0 || lev <= 0 || mmr <= 0) return null;
-  const notional   = margin * lev;
-  const initMargin = margin;
-  const maintMargin = notional * (mmr / 100);
-  const liqPrice = dir === 'long'
-    ? entry * (1 - 1 / lev + mmr / 100)
-    : entry * (1 + 1 / lev - mmr / 100);
-  if (liqPrice <= 0) return null;
-  const distUSD = Math.abs(entry - liqPrice);
-  const distPct = (distUSD / entry) * 100;
-  return { liqPrice, distUSD, distPct, initMargin, maintMargin, notional };
-}
+type Dir = LiqDir;
 
 function fmtP(v: number) {
   if (v >= 10000) return '$' + v.toLocaleString('en-US', { maximumFractionDigits: 0 });
@@ -48,6 +28,20 @@ export default function LiquidationCalc({ coin }: { coin: CoinId | '' }) {
   const [margin,   setMargin]   = useState('');
   const [leverage, setLeverage] = useState('10');
   const [mmr,      setMmr]      = useState('0.5');
+  // 142w: the maintenance margin starts as Bybit's first-tier rate for the chosen coin (labelled as such), and stays 0.5 when it cannot be read or once the visitor edits it.
+  const [mmrTyped,  setMmrTyped]  = useState(false);
+  const [mmrSource, setMmrSource] = useState<string | null>(null);
+  useEffect(() => {
+    setMmrSource(null);
+    if (!coin) return;
+    let alive = true;
+    fetch(`/api/market/maintenance-margin?coin=${encodeURIComponent(coin)}`, { signal: deadlineSignal(10_000) })
+      .then(r => (r.ok ? r.json() : null))
+      .then((d: { pct?: number } | null) => { if (alive && d && typeof d.pct === 'number' && d.pct > 0) { if (!mmrTyped) setMmr(String(d.pct)); setMmrSource('bybit'); } })
+      .catch(() => { /* stays at 0.5 */ });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [coin]);
 
   const livePrice = coin ? (store.coins[coin]?.price ?? null) : null;
 
@@ -58,11 +52,12 @@ export default function LiquidationCalc({ coin }: { coin: CoinId | '' }) {
   useEffect(() => {
     if (!coin) return;
     const p = store.coins[coin]?.price;
-    if (p != null) setEntry(String(p));
+    /* THE SAME PRICE THE BADGE SHOWS, rounded to the coin's decimals (QA page 2: the box printed 3503.995727 while the badge read 3,504.10). */
+    if (p != null) setEntry(p.toFixed(COIN_DEC[coin]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [coin]);
 
-  const result = calc(
+  const result = calcLiquidation(
     parseFloat(entry)    || 0,
     parseFloat(margin)   || 0,
     parseFloat(leverage) || 0,
@@ -91,7 +86,7 @@ export default function LiquidationCalc({ coin }: { coin: CoinId | '' }) {
           <div className="ps-coin-row">
             <div className="ps-coin-irow">
               {livePrice != null ? (
-                <button type="button" className="ps-live-btn" onClick={() => setEntry(String(livePrice))} title={t('CALC_LIQ_LIVE_PRICE_TITLE')}>
+                <button type="button" className="ps-live-btn" onClick={() => setEntry(livePrice.toFixed(COIN_DEC[coin]))} title={t('CALC_LIQ_LIVE_PRICE_TITLE')}>
                   <span className="ps-live-dot" /> {COIN_LABELS[coin]} {fmtPrice(livePrice, COIN_DEC[coin])}
                 </button>
               ) : (
@@ -120,16 +115,17 @@ export default function LiquidationCalc({ coin }: { coin: CoinId | '' }) {
           <div className="ps-field ps-field-sm">
             <label className="ps-lbl">{t('CALC_LIQ_LEVERAGE_LABEL')}</label>
             <div className="ps-irow">
-              <input className="ps-inp" aria-label={t('CALC_LIQ_LEVERAGE_LABEL')} type="number" placeholder="10" min="1" max="125" value={leverage} onChange={e => setLeverage(e.target.value)} />
+              <input className="ps-inp" aria-label={t('CALC_LIQ_LEVERAGE_LABEL')} type="number" placeholder="10" min="1" max="125" value={leverage} onChange={e => setLeverage(capInput(e.target.value, 125))} />
               <span className="ps-affix ps-suffix">x</span>
             </div>
           </div>
           <div className="ps-field ps-field-sm">
             <label className="ps-lbl"><Tip text={t('CALC_LIQ_MAINT_MARGIN_TIP')}>{t('CALC_LIQ_MAINT_MARGIN_LABEL')}</Tip></label>
             <div className="ps-irow">
-              <input className="ps-inp" aria-label={t('CALC_LIQ_MAINT_MARGIN_LABEL')} type="number" placeholder="0.5" step="0.01" value={mmr} onChange={e => setMmr(e.target.value)} />
+              <input className="ps-inp" aria-label={t('CALC_LIQ_MAINT_MARGIN_LABEL')} type="number" placeholder="0.5" step="0.01" value={mmr} onChange={e => { setMmrTyped(true); setMmrSource(null); setMmr(e.target.value); }} />
               <span className="ps-affix ps-suffix">%</span>
             </div>
+            {mmrSource && <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 4 }} data-testid="mmr-source">{t('CALC_LIQ_MMR_SOURCE')}</div>}
           </div>
         </div>
         <div className="ps-presets" style={{ marginTop: 10 }}>
@@ -139,7 +135,9 @@ export default function LiquidationCalc({ coin }: { coin: CoinId | '' }) {
         </div>
       </div>
 
-      {result ? (
+      {result === 'over' ? (
+        <div className="ps-warn" data-testid="liq-over-max"><Warn /> {t('CALC_LIQ_OVER_MAX_LEV')}</div>
+      ) : result ? (
         <>
           <div className="ps-banner ps-banner-long" style={{ background: 'var(--red-bg)', color: 'var(--red)', border: '0.5px solid var(--red-bdr)' }}>
             {dir === 'long'
@@ -168,6 +166,7 @@ export default function LiquidationCalc({ coin }: { coin: CoinId | '' }) {
               <div className="ps-rval">{fmtUSD(result.maintMargin)}</div>
             </div>
           </div>
+          <div className="ps-note" data-testid="liq-estimate-note" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 8 }}>{t('CALC_LIQ_ESTIMATE_NOTE')}</div>
           {result.distPct < 5 && (
             <div className="ps-warn"><Warn /> {t('CALC_LIQ_WARN_5PCT')}</div>
           )}
