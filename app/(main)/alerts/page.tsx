@@ -427,6 +427,7 @@ export default function AlertsPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({ key, clearTypeMute: true }),
+        signal: deadlineSignal(15_000),
       });
       const d = await res.json();
       if (!d.ok) { console.warn(`[mute] ${res.status} ${d.error ?? ''}`); throw new Error(String(res.status)); }
