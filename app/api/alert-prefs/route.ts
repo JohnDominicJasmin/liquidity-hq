@@ -5,6 +5,9 @@ import { T } from '@/lib/tables';
 import { fetchAuthUser, getUserCompat } from '@/lib/authUser';
 import { activeTypeMuteKeys, readTypeMutes } from '@/lib/alertTypeMute';
 import { bearerToken } from '@/lib/bearerToken';
+import { COINS } from '@/lib/coins';
+import { ARENA_TFS } from '@/lib/limits';
+import { ALERT_COIN_CAP, ALERT_TF_CAP } from '@/lib/alertCaps';
 
 async function getAuthedUserId(req: NextRequest | Request, askAuth = false): Promise<string | null> {
   const token = bearerToken(req.headers);
@@ -70,6 +73,24 @@ export async function GET(req: NextRequest) {
   }
 }
 
+const COIN_IDS: readonly string[] = COINS;
+const TF_IDS: readonly string[] = ARENA_TFS;
+
+/** The refusal for switching `key` on when its group is already at the cap, or null. A key outside the two groups, or one that is already on, is never refused. */
+async function capRefusal(db: ReturnType<typeof getSupabaseAdmin>, userId: string, key: string): Promise<{ error: 'ALERT_COIN_CAP' | 'ALERT_TF_CAP'; cap: number } | null> {
+  const coin = key.startsWith('coin:') && COIN_IDS.includes(key.slice(5));
+  const tf = key.startsWith('ema_signal_') && TF_IDS.includes(key.slice('ema_signal_'.length));
+  if (!coin && !tf) return null;
+  const { data, error } = await db.from(T.muted_alerts).select('key').eq('user_id', userId);
+  if (error) return null;   // a failed read does not block the user's own switch
+  const mutedKeys = new Set((data ?? []).map(r => String(r.key)));
+  if (!mutedKeys.has(key)) return null;   // already on: nothing changes
+  const group = coin ? COIN_IDS.map(c => `coin:${c}`) : TF_IDS.map(f => `ema_signal_${f}`);
+  const on = group.filter(k => !mutedKeys.has(k)).length;
+  const cap = coin ? ALERT_COIN_CAP : ALERT_TF_CAP;
+  return on >= cap ? { error: coin ? 'ALERT_COIN_CAP' : 'ALERT_TF_CAP', cap } : null;
+}
+
 export async function POST(req: NextRequest) {
   const userId = await getAuthedUserId(req, true);
   if (!userId) {
@@ -86,6 +107,12 @@ export async function POST(req: NextRequest) {
   }
   try {
     const db = getSupabaseAdmin();
+    /* THE CAPS ARE THE SERVER'S TOO (path 18): turning a coin or a timeframe ON past the cap is refused here, not only by the page. A second device, a stale tab or a direct call
+       could go over before; the Help and FAQ sentences say "up to 3 timeframes, 10 coins". Only a switch from off to on is refused: an account already over (it was set before the cap) can still turn things off. */
+    if (!muted) {
+      const refusal = await capRefusal(db, userId, key);
+      if (refusal) return NextResponse.json({ ok: false, error: refusal.error, cap: refusal.cap }, { status: 400 });
+    }
     const res = muted
       ? await db.from(T.muted_alerts).upsert({ user_id: userId, key })
       : await db.from(T.muted_alerts).delete().eq('user_id', userId).eq('key', key);
