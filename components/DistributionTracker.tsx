@@ -31,6 +31,7 @@ function inputsFromCoin(d: CoinData): DistributionInputs {
     change24hPct:   d.change ?? null,
     cvdDivergence:  d.cvdDivergence,
     takerBuyRatio:  d.takerBuyRatio,
+    takerBasis:     d.takerBasis,
     oiTrend:        d.oiTrend,
     whaleLongRatio: d.bnWhaleLongRatio,
     fundingRatePct: d.fundingRate != null ? d.fundingRate * 100 : null,

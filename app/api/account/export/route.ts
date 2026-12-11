@@ -20,7 +20,10 @@ const TABLES = [
   ['price_alerts', 'price_alerts'], ['muted_alerts', 'muted_alerts'], ['journal_trades', 'trades'], ['journal_theses_and_rules', 'journal_notes'],
   ['hypotheses', 'hypotheses'], ['hypothesis_evidence', 'hypothesis_evidence'], ['ai_usage_days', 'grok_usage'], ['push_subscriptions', 'push_subscriptions'],
 ] as const;
-const SECRET_COLUMNS = new Set(['p256dh', 'auth', 'keys', 'auth_key', 'p256dh_key']);
+const SECRET_COLUMNS = new Set(['p256dh', 'auth', 'keys', 'auth_key', 'p256dh_key', 'endpoint']);
+/* Payment-provider and subscription ids (a customer cannot use them, and they are references into another company's records). The plan, status and dates stay. */
+const PROVIDER_ID = /^(ls|whop|boomfi|stripe|membership|payment|customer|checkout|payer)_(.*_)?id$/;
+const hidden = (column: string): boolean => SECRET_COLUMNS.has(column) || PROVIDER_ID.test(column);
 const LIMIT = 5000;
 
 export async function GET(req: NextRequest) {
@@ -37,7 +40,7 @@ export async function GET(req: NextRequest) {
     for (const [name, table] of TABLES) {
       const { data: rows, error } = await db.from(T[table]).select('*').eq('user_id', user.id).limit(LIMIT);
       if (error) { unavailable.push(name); continue; }
-      data[name] = (rows ?? []).map((row) => Object.fromEntries(Object.entries(row as Record<string, unknown>).filter(([k]) => !SECRET_COLUMNS.has(k))));
+      data[name] = (rows ?? []).map((row) => Object.fromEntries(Object.entries(row as Record<string, unknown>).filter(([k]) => !hidden(k))));
     }
 
     const body = {

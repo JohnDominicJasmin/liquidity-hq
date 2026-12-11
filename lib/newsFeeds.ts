@@ -187,15 +187,9 @@ export async function fetchAllFeeds(): Promise<{ items: RSSItem[]; outcomes: Fee
   );
 
   all.sort((a, b) => b.pubDate - a.pubDate);
-  const seen = new Set<string>();
-  const deduped = all.filter(item => {
-    const key = item.title.slice(0, 60).toLowerCase();
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-
-  return { items: deduped.slice(0, 150), outcomes };
+  /* NO DEDUP HERE (path 11 hunt): the ingest job removes duplicates on the story's two identities (lib/newsDedup.ts: the link and the FULL normalised headline). This used to drop any item whose first 60 characters
+     matched an earlier one, BEFORE that check ran, so templated headlines ("... on Monday" and "... on Tuesday") were collapsed again after the headline key had been fixed to keep them. */
+  return { items: all.slice(0, 150), outcomes };
 }
 
 export interface FinnhubArticle {
