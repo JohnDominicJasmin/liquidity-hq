@@ -15,6 +15,8 @@ export interface DistributionInputs {
   change24hPct:   number | null;   // 24h % move - distribution needs prior strength
   cvdDivergence:  'bullish' | 'bearish' | null;  // bearish = price up but net selling
   takerBuyRatio:  number | null;   // 0–1 · low = aggressive sellers hitting bids
+  /** 'trades' = the last-500-trades sample of a Bybit-only coin (seconds to minutes): it is counted as MISSING here, as the squeeze score does (S11). */
+  takerBasis?:    'candles' | 'trades';
   oiTrend:        'strong_up' | 'weak_up' | 'strong_down' | 'weak_down' | null;
   whaleLongRatio: number | null;   // top-trader dollar-weighted long share (0–1)
   fundingRatePct: number | null;   // funding in percent units (0.045 = +0.045%)
@@ -43,6 +45,9 @@ const MIN_RUNUP_PCT = 1.5;
 export function computeDistributionScore(d: DistributionInputs): DistributionScore | null {
   if (d.change24hPct == null || d.change24hPct < MIN_RUNUP_PCT) return null;
 
+  /* A taker ratio from the 500-trade sample is not scored and not counted as present (path 12 hunt): the same rule the squeeze score applies. */
+  const taker = d.takerBasis === 'trades' ? null : d.takerBuyRatio;
+
   let score = 0;
   const reasons: string[] = [];
 
@@ -51,15 +56,15 @@ export function computeDistributionScore(d: DistributionInputs): DistributionSco
   if (d.cvdDivergence === 'bearish') { score += 25; reasons.push('Sellers into strength'); }
 
   // 2 - Aggressive sell flow (max 15): takers hitting bids while price is up
-  if (d.takerBuyRatio != null) {
-    if      (d.takerBuyRatio <= 0.40) { score += 15; reasons.push(`${Math.round((1 - d.takerBuyRatio) * 100)}% taker sells`); }
-    else if (d.takerBuyRatio <= 0.46) { score += 10; reasons.push(`${Math.round((1 - d.takerBuyRatio) * 100)}% taker sells`); }
+  if (taker != null) {
+    if      (taker <= 0.40) { score += 15; reasons.push(`${Math.round((1 - taker) * 100)}% taker sells`); }
+    else if (taker <= 0.46) { score += 10; reasons.push(`${Math.round((1 - taker) * 100)}% taker sells`); }
   }
 
-  // 3 - Positions unwinding (max 20): open interest falling while price rises =
-  //     winners closing longs into the rally, not fresh money entering
-  if      (d.oiTrend === 'weak_up')   { score += 20; reasons.push('Longs exiting into rally'); }
-  else if (d.oiTrend === 'weak_down') { score += 8;  reasons.push('Positions unwinding'); }
+  // 3 - Positions unwinding (max 8): open interest and price BOTH falling over the hour (lib/oiTrend1h.ts 'weak_down' = long exits).
+  //     'weak_up' is open interest falling while price RISES, which that file calls short covering: shorts closing, not longs leaving into strength. It scores
+  //     nothing here (path 12 hunt: it used to score 20 as "Longs exiting into rally", the opposite of what the data says).
+  if (d.oiTrend === 'weak_down') { score += 8; reasons.push('Positions unwinding'); }
 
   // 4 - Whales leaning out (max 15): top-trader dollar-weighted positioning
   if (d.whaleLongRatio != null) {
@@ -76,7 +81,7 @@ export function computeDistributionScore(d: DistributionInputs): DistributionSco
   }
 
   // 6 - Heavy sell-side volume (max 10): volume spike with sellers dominant
-  if (d.volRatio != null && d.volRatio >= 1.5 && d.takerBuyRatio != null && d.takerBuyRatio <= 0.48) {
+  if (d.volRatio != null && d.volRatio >= 1.5 && taker != null && taker <= 0.48) {
     score += 10; reasons.push(`Vol ${d.volRatio.toFixed(1)}x on sells`);
   }
 
@@ -99,7 +104,7 @@ export function computeDistributionScore(d: DistributionInputs): DistributionSco
      NOT RENDERED YET - the presentation of a partial score is the owner's
      ruling. See components/AccumulationTracker.tsx for the twin. */
   const INPUTS = [
-    d.change24hPct, d.cvdDivergence, d.takerBuyRatio, d.oiTrend,
+    d.change24hPct, d.cvdDivergence, taker, d.oiTrend,
     d.whaleLongRatio, d.fundingRatePct, d.volRatio, d.priceBelowVwap,
   ];
   const inputsPresent = INPUTS.filter(v => v != null).length;
@@ -124,11 +129,11 @@ export function computeDistributionScore(d: DistributionInputs): DistributionSco
      staging state rather than the permanent baseline. */
   const scoreableMax = Math.min(100,
     (d.cvdDivergence  != null ? 25 : 0) +
-    (d.takerBuyRatio  != null ? 15 : 0) +
-    (d.oiTrend        != null ? 20 : 0) +
+    (taker            != null ? 15 : 0) +
+    (d.oiTrend        != null ? 8 : 0) +
     (d.whaleLongRatio != null ? 15 : 0) +
     (d.fundingRatePct != null ? 15 : 0) +
-    (d.volRatio != null && d.takerBuyRatio != null ? 10 : 0) +
+    (d.volRatio != null && taker != null ? 10 : 0) +
     (d.priceBelowVwap != null ? 5 : 0),
   );
 
