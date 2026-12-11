@@ -493,7 +493,7 @@ export default function FundingTerminal() {
             </OverviewTitle>
 
             {/* Summary chips: a regime with a count of zero is not drawn (an empty '0 / 0 / 0' block read as a dead panel, #1185) */}
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: shortSignals.length + longSignals.length + arbs.length > 0 ? 10 : 0 }}>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', minHeight: 22, marginBottom: 10 }}>{/* THE SAME 22 + 10 PX AS THE HELD PLACEHOLDER'S CHIP LINE, with or without chips (QA #2998: with no signal the line was 0 and the table below moved up 25 px when the placeholder was replaced) */}
               {shortSignals.length > 0 && (
               <span style={{ fontSize: 'var(--fs-caption)', padding: '2px 7px', borderRadius: 0, background: 'rgba(248,113,113,0.10)', color: 'var(--red)', border: '0.5px solid rgba(248,113,113,0.25)', fontWeight: 700 }}>
                 <Tip iconColor="var(--red)" text={t('FUNDING_CONTRARIAN_SHORT_TIP')}>
