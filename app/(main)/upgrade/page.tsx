@@ -368,7 +368,7 @@ export default function UpgradePage() {
         disabled={isRedirecting}
         aria-label={t('UPGRADE_METHOD_PANEL_CLOSE_ARIA')}
         title={t('UPGRADE_METHOD_PANEL_CLOSE_ARIA')}
-        style={{ position: 'absolute', top: 8, right: 8, width: 32, height: 32, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-body)', lineHeight: 1, color: 'var(--txt3)', background: 'transparent', border: 'none', borderRadius: 8, cursor: isRedirecting ? 'default' : 'pointer' }}
+        style={{ position: 'absolute', top: 4, right: 4, width: 44, height: 44, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-body)', lineHeight: 1, color: 'var(--txt3)', background: 'transparent', border: 'none', borderRadius: 8, cursor: isRedirecting ? 'default' : 'pointer' }}
       >
         ✕
       </button>
@@ -473,13 +473,13 @@ export default function UpgradePage() {
             know why it was ever load-bearing. */}
         <EmailLinked text={t('UPGRADE_SELLER_IDENTITY_NOTE')} />
       </p>
-      {/* inline-flex + minHeight 24: standalone links, so WCAG 2.2 SC 2.5.8's
+      {/* inline-flex + minHeight 44 (page 3 review: touch size): standalone links, so WCAG 2.2 SC 2.5.8's
           inline-in-a-sentence exception does not cover them. */}
       <p style={{ margin: '8px 0 0', display: 'flex', gap: 16, justifyContent: 'center', flexWrap: 'wrap' }}>
-        <Link href="/refund" style={{ color: 'var(--txt3)', textDecoration: 'underline', display: 'inline-flex', alignItems: 'center', minHeight: 24 }}>
+        <Link href="/refund" style={{ color: 'var(--txt3)', textDecoration: 'underline', display: 'inline-flex', alignItems: 'center', minHeight: 44 }}>
           {t('PF_LINK_REFUND')}
         </Link>
-        <Link href="/security" style={{ color: 'var(--txt3)', textDecoration: 'underline', display: 'inline-flex', alignItems: 'center', minHeight: 24 }}>
+        <Link href="/security" style={{ color: 'var(--txt3)', textDecoration: 'underline', display: 'inline-flex', alignItems: 'center', minHeight: 44 }}>
           {t('UPGRADE_LINK_SECURITY_DATA')}
         </Link>
       </p>
