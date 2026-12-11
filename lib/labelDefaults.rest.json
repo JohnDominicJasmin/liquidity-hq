@@ -139,7 +139,6 @@
   "ARENA_READ_FAILED": "The AI read did not finish. Try again in a moment.",
   "STRAT_TF_UNAVAILABLE": "Not available on this timeframe. Use 1m-1d.",
   "DASH_SELECTED_COIN_NO_SIGNAL": "No signal",
-  "LOGIN_CAPTCHA_STUCK_GOOGLE": "You can also use Continue with Google above. It does not need this check.",
   "MARKET_READ_UNAVAILABLE": "Market read unavailable",
   "MARKET_READ_UNAVAILABLE_SUB": "Fear & Greed or funding data did not load, so no read is given. It tries again on its own.",
   "STRAT_UNAVAILABLE": "Read unavailable.",
