@@ -11,12 +11,17 @@ import { exchangeFetch } from '@/lib/exchangeGuard';
 import { BINANCE_SPOT_SYMS } from '@/lib/coins';
 import { bearerToken } from '@/lib/bearerToken';
 import { readJsonCapped } from '@/lib/requestBody';
+import { answerWasCutOff } from '@/lib/xaiAnswer';
+import { dropUnsupportedPricesByLine, priceSupportFromPrompt } from '@/lib/readSanity';
+import { resolveToolLocale, withToolLanguage } from '@/lib/toolLanguage';
 
 const GROK_KEY = process.env.GROK_API_KEY ?? '';
 // Every visitor requesting the same asset+timeframe within this window gets
 // the same candles and the same Grok read - cache per (asset, tf).
 const CACHE_TTL = 2 * 60_000;
 
+/** The answer arrived empty, cut off, or with nothing left after the price check: the read is handed back and nothing is cached. */
+class IncompleteError extends Error {}
 class RateLimitError extends Error {
   constructor(public limit: number, public reason: UsageBlockReason, public blockedUserId?: string) {
     super(rateLimitMessage(reason, limit, 'SMC snapshots'));
@@ -66,6 +71,8 @@ function sb(token: string) {
 
 interface Candle {
   open: number; high: number; low: number; close: number; volume: number;
+  /** Binance's own close time of the candle (ms): a candle whose close time is still ahead is the one FORMING. */
+  closeTime: number;
 }
 
 async function fetchCandles(symbol: string, interval: string, limit: number): Promise<Candle[]> {
@@ -73,11 +80,12 @@ async function fetchCandles(symbol: string, interval: string, limit: number): Pr
     `https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`,
   );
   if (!res.ok) throw new Error(`Binance ${res.status} for ${symbol}`);
-  const raw = (await res.json()) as [number, string, string, string, string, string][];
+  const raw = (await res.json()) as [number, string, string, string, string, string, number][];
   return raw.map(c => ({
     open: parseFloat(c[1]), high: parseFloat(c[2]),
     low:  parseFloat(c[3]), close: parseFloat(c[4]),
     volume: parseFloat(c[5]),
+    closeTime: Number(c[6]),
   }));
 }
 
@@ -89,23 +97,24 @@ function px(n: number): string {
   return a >= 100 ? n.toFixed(2) : a >= 1 ? n.toFixed(4) : n.toPrecision(4);
 }
 
-function buildSMCPrompt(asset: string, tf: string, candles: Candle[]): string {
+function buildSMCPrompt(asset: string, tf: string, candles: Candle[], priceNow: number): string {
+  /* `candles` are CLOSED candles only (the one still forming is dropped by the caller, as on the Arena and the alerts); `priceNow` is the forming candle's last price and is never part of the structure. */
   const last20 = candles.slice(-20);
   const ohlcv  = last20.map(c =>
     `O:${px(c.open)} H:${px(c.high)} L:${px(c.low)} C:${px(c.close)} V:${Math.round(c.volume)}`,
   ).join('\n');
 
-  const cur   = candles[candles.length - 1].close;
+  const cur   = priceNow;
   const hi50  = Math.max(...candles.map(c => c.high));
   const lo50  = Math.min(...candles.map(c => c.low));
 
   return [
     `You are a Smart Money Concepts (SMC) analyst. Analyze the ${tf} price data for ${asset}USDT and identify key SMC structures.`,
     '',
-    `Current price: $${px(cur)}`,
-    `50-candle range: $${px(lo50)} to $${px(hi50)}`,
+    `Price now: $${px(cur)} (the candle still forming is not in the list below)`,
+    `Range of the closed candles read: $${px(lo50)} to $${px(hi50)}`,
     '',
-    'LAST 20 CANDLES (OHLCV):',
+    'LAST 20 CLOSED CANDLES (OHLCV):',
     ohlcv,
     '',
     'Output using EXACTLY these headers (no markdown bold, no extra text before each header):',
@@ -140,7 +149,8 @@ export async function POST(req: NextRequest) {
 
   if (!GROK_KEY) return NextResponse.json({ error: 'AI service not configured' }, { status: 503 });
 
-  const body = ((await readJsonCapped(req, 4_096)).value ?? {}) as { asset?: string; tf?: string };
+  const body = ((await readJsonCapped(req, 4_096)).value ?? {}) as { asset?: string; tf?: string; locale?: string };
+  const toolLocale = resolveToolLocale(body.locale);
   const asset  = String(body.asset ?? 'BTC').toUpperCase().replace(/USDT$/i, '').trim();
   const tf     = body.tf ?? '1h';
 
@@ -190,7 +200,7 @@ export async function POST(req: NextRequest) {
   const reserved: { current: { userId: string; on: string } | null } = { current: null };
 
   try {
-    const result = await cachedOwn(authData.user.id, `smc-snapshot:${asset}:${tf}`, CACHE_TTL, async () => {
+    const result = await cachedOwn(authData.user.id, `smc-snapshot:${asset}:${tf}:${toolLocale}`, CACHE_TTL, async () => {
       // Only the cache-miss path spends on xAI, so only it needs the daily
       // cap - a cache hit within the 2min TTL stays free for everyone.
       const role = plan.tier;
@@ -202,17 +212,20 @@ export async function POST(req: NextRequest) {
       }
       reserved.current = { userId: authData.user.id, on };
 
-      const candles = await fetchCandles(symbol, tf, 50);
-      if (candles.length < 20) throw new Error('Not enough candle data - try a different timeframe');
-
-      const prompt = buildSMCPrompt(asset, tf, candles);
+      const all = await fetchCandles(symbol, tf, 51);
+      /* CLOSED CANDLES ONLY: the last one Binance returns is the candle still forming. */
+      const nowMs = Date.now();
+      const candles = all.filter(c => c.closeTime <= nowMs);
+      const priceNow = all.length ? all[all.length - 1].close : 0;
+      if (candles.length < 20 || !(priceNow > 0)) throw new Error('Not enough candle data - try a different timeframe');
+      const prompt = buildSMCPrompt(asset, tf, candles, priceNow);
 
       const aiRes = await xaiFetch('https://api.x.ai/v1/chat/completions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${GROK_KEY}` },
         body: JSON.stringify({
           model: 'grok-4.3',
-          messages: [{ role: 'user', content: prompt }],
+          messages: [{ role: 'user', content: withToolLanguage(prompt, toolLocale) }],
           max_tokens: 900,
         }),
       });
@@ -234,11 +247,18 @@ export async function POST(req: NextRequest) {
        * Before this line a refund is correct - a network error or a non-2xx from xAI bills nothing
        * and leaves the user with no answer. After it, the charge stands. */
       reserved.current = null;
-
       const aiData = await aiRes.json();
       await recordAiCall({ userId: authData.user.id, callType: 'smc_snapshot', model: aiData.model ?? 'grok-4.3', usage: aiData.usage });
-      const analysis: string = aiData.choices?.[0]?.message?.content ?? '';
-
+      const raw: string = aiData.choices?.[0]?.message?.content ?? '';
+      /* THE LEVELS MUST SIT NEAR A PRICE THE READ WAS GIVEN (path 10 hunt; lib/readSanity.ts, the check the Arena and the chat use): a line that names a price nothing supports is dropped. */
+      const support = priceSupportFromPrompt(prompt, { low: Math.min(...candles.map(c => c.low)), high: Math.max(...candles.map(c => c.high)) }, { close: priceNow, ema9: null, sma200: null, vwapSide: null });
+      support.sent.push(priceNow);
+      const analysis = dropUnsupportedPricesByLine(raw, support).text;
+      /* AN EMPTY OR CUT-OFF ANSWER, OR ONE WITH NOTHING LEFT AFTER THE CHECK, IS NOT A READ: it is handed back (the reservation is opened again for the catch below) and, because the cache stores only what the function returns, it is never cached. */
+      if (!analysis.trim() || answerWasCutOff(aiData)) {
+        reserved.current = { userId: authData.user.id, on };
+        throw new IncompleteError('smc: empty or cut-off answer');
+      }
       return { analysis, asset, tf };
     });
     return NextResponse.json(result);
@@ -262,6 +282,9 @@ export async function POST(req: NextRequest) {
       const n = await refundToolUsage(reserved.current.userId, 'smcSnapshot', reserved.current.on);
       if (n === null) console.warn('[smc-snapshot] the reserved use was NOT given back (daily refund limit reached, or the refund failed)');
       refund = { refunded: n !== null };
+    }
+    if (e instanceof IncompleteError) {
+      return NextResponse.json({ error: refund.refunded ? 'The AI answer was incomplete. Nothing was charged. Try again.' : 'The AI answer was incomplete. Try again.', code: 'AI_INCOMPLETE', refunded: refund.refunded === true }, { status: 502 });
     }
     return apiError('smc-snapshot', e, 502, 'Request failed', refund);
   }
