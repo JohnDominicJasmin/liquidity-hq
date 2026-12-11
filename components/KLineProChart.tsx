@@ -1967,17 +1967,22 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
               });
               const order = ys.map((y, k) => ({ y, k })).filter(q => isFinite(q.y) && (q.k === idx || (q.y >= 0 && q.y <= paneH))).sort((m, n) => m.y - n.y || m.k - n.k);   // a line off the pane has its own edge label and never pushes this one
               /* ONE STACK FOR LINES AND S/R TAGS (PM, QA picture of #3115: the EMA 200 label sat over the "S $68,594" tag): a label that would land within a tag's reach moves down to just under that tag, then the stack carries on from there, so a later label never goes back onto it. */
-              const tags = srTagCenters(chartRef.current, srTagPricesRef.current);
-              let prev = -Infinity;
+              /* NEAREST FREE SPOT, NEVER FAR FROM THE LINE (PM, 2026-12-12, QA picture of #3115: after the stack the EMA 200 label sat about 80 px below its line): the labels are taken in order from the top; each stays where its line ends when that spot is free, and otherwise goes to the nearest spot, below or above, that is clear of the labels already placed (17 px) and of every S/R tag (14 px). A label therefore moves only as far as it must. Every line works the same order out from the same ends, so they agree. */
+              const taken: Array<{ y: number; gap: number }> = srTagCenters(chartRef.current, srTagPricesRef.current).map(tc => ({ y: tc, gap: SR_TAG_APART_PX }));
+              const lo = 10, hi = paneH - 10;
+              const free = (v: number) => taken.every(o => Math.abs(v - o.y) >= o.gap);
               for (const q of order) {
-                let placed = Math.max(q.y, prev + LH);
-                for (let guard = 0; guard < 8; guard++) {
-                  const hit = tags.find(tc => Math.abs(placed - tc) < SR_TAG_APART_PX);
-                  if (hit === undefined) break;
-                  placed = hit + SR_TAG_APART_PX;
+                let placed = Math.min(hi, Math.max(lo, q.y));
+                if (!free(placed)) {
+                  let found = false;
+                  for (let d = 1; d <= hi - lo && !found; d++) {
+                    for (const v of [placed + d, placed - d]) {
+                      if (v >= lo && v <= hi && free(v)) { placed = v; found = true; break; }
+                    }
+                  }
                 }
-                if (q.k === idx) { labelY = Math.min(placed, paneH - 10); break; }
-                prev = placed;
+                if (q.k === idx) { labelY = placed; break; }
+                taken.push({ y: placed, gap: LH });
               }
             }
             // ONE point is a text tag only (the existing ribbon line it labels is already drawn by the chart)
