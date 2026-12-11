@@ -28,7 +28,7 @@ const OLD_KEYS = new Set(prod.rows.keys());   /* the keys of #2638's own migrati
 /* RE-ANCHORED for #3162 (PM 2026-12-10): the app's TG_* labels grew by 20 keys (the alert lines, bot replies and the connected test message the table did not carry). Their five-language rows are in a SECOND held migration
    (20261212p, which also carries en, ko, zh, ru, ar: only its five locales are judged here, the rest by labelMigrationsHeld). The completeness rule is over both files together. */
 /* RE-ANCHORED for #3239 (and #3234): held migrations carry the five bot locales for new TG_* keys. The completeness rule is over ALL of them together (a file that is not in this tree is simply not found). */
-const files2 = readdirSync(dir).filter((f) => /^(20261212p_labels_telegram_gaps|20261214y_labels_push_in_language|20261214za_labels_telegram_connected_no_plan|20261214zb_labels_telegram_bot_lifecycle)\.sql$/.test(f)).sort();
+const files2 = readdirSync(dir).filter((f) => /^(20261212p_labels_telegram_gaps|20261214y_labels_push_in_language|20261214za_labels_telegram_connected_no_plan|20261214zb_labels_telegram_bot_lifecycle|20261214zu_labels_telegram_honest)\.sql$/.test(f)).sort();   /* RE-ANCHORED for #3261: the 23 new bot fragments carry their vi / pt-BR / tr / es / id rows in 20261214zu (it also holds en / ko / zh / ru / ar, judged by labelMigrationsHeld) */
 for (const file2 of files2) {
   const sql2 = readFileSync(new URL(file2, dir), 'utf8').replace(/\r\n/g, '\n');
   const p2 = sql2.indexOf('===================== PROD'), d2 = sql2.indexOf('===================== DEV');
