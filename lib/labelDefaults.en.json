@@ -1413,7 +1413,7 @@
   "SEO_LIQ_Q2": "Is the liquidation map real data?",
   "SEO_LIQ_A2": "Two parts differ. The zone tables are estimates from a model that uses a leverage table and open interest. The live feed and the 24-hour hot levels come from forced closes that Binance and Bybit report, for events over $10K. Each part is labelled.",
   "CHART_LIQ_TITLE_REALIZED": "Toggle liquidation levels. These are liquidations that already happened, over a look-back that grows with the timeframe.",
-  "SEO_LIQ_P2_REALIZED": "The levels on this page are realized: the live feed lists forced closes over $10K that Binance and Bybit report as they happen, and the realized clusters group the last 24 hours of them by price. Pick a coin to see its own levels; the range changes how far from the current price they reach.",
+  "SEO_LIQ_P2_REALIZED": "The levels on this page are realized: the live feed lists forced closes over $10K that Binance and Bybit report as they happen, and the realized clusters group the last 24 hours of them by price. Each level is a price where forced closes already piled up, so it records what happened, not a forecast. Pick a coin to see its own levels; the range changes how far from the current price they reach.",
   "SEO_LIQ_A2_REALIZED": "Yes. The live feed and the realized clusters come from forced closes that Binance and Bybit report, for events over $10K, and the clusters cover the last 24 hours. Nothing on the page is modelled.",
   "SEO_LIQ_Q3": "What does a cascade mean?",
   "SEO_LIQ_A3": "The feed marks a cascade when forced closes on the same side arrive in a burst. A long cascade is a burst of long positions being closed as price falls. A short cascade is the reverse, as price rises.",
