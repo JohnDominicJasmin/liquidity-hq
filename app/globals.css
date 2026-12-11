@@ -9866,3 +9866,9 @@ html .csb2-grade-legend > span { white-space: nowrap; }
 .skip-link { position: fixed; left: 8px; top: -80px; z-index: 100000; padding: 10px 14px; background: var(--bg0); color: var(--txt); border: 1px solid var(--accent); border-radius: 6px; font-size: var(--fs-label); font-weight: 600; text-decoration: none; }
 .skip-link:focus { top: 8px; }
 #main-content:focus { outline: none; }
+
+/* The window and age line under a market-pulse chip on the dashboard (path 13 hunt): a class, not inline typography, so the terminal-only-constants ratchet stays where it was. */
+.dash-pulse-meta { font-size: var(--fs-caption); color: var(--txt3); line-height: 1.2; }
+
+/* The notes under the BTC-alt average on /correlation: how many coins it rests on, how old it is, the rule of thumb (path 17). */
+.corr-note { font-size: var(--fs-caption); color: var(--txt3); margin-top: 4px; }

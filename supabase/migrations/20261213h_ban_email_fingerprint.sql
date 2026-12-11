@@ -82,7 +82,7 @@ begin
        and exists (select 1 from public.lhq_banned_emails where fingerprint = public.lhq_trial_fingerprint(event->'user'->>'email')) then
       return jsonb_build_object('error', jsonb_build_object(
         'http_code', 403,
-        'message', 'Signups not allowed for this address.'));
+        'message', 'New signups are temporarily paused. Please try again later.'));
     end if;
   exception when others then
     null;

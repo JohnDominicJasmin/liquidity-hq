@@ -22,5 +22,8 @@ export function fundingBandOfPct(pct: number): FundingBandId {
   return 'neutral';
 }
 
+/** THE LONG / SHORT SHARE EDGES, one set for every screen that calls an account share crowded: from 58% a side is leaning (mild), from 65% it is heavy (path 13 hunt). */
+export const SHARE_EDGES = { mild: 0.58, heavy: 0.65 } as const;
+
 /** `rate` is the decimal funding rate per 8 hours (0.0001 = 0.01%). */
 export const fundingBandOf = (rate: number): FundingBandId => fundingBandOfPct(rate * 100);
