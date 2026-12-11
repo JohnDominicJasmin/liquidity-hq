@@ -283,7 +283,7 @@ async function j1516a(browser) {
   R.a2_outsideDialogIn40 = out;
   // A3..A5: go to step 05 (clicks), then the failing save from Skip, Escape (focus on Back), Launch
   for (let i = 0; i < 6; i++) {
-    const n = await page.evaluate(STEPNUM); if (/05/.test(n ?? '')) break;
+    const n = await page.evaluate(STEPNUM); const m = /([0-9]+)[ ]*of[ ]*([0-9]+)/i.exec(n ?? ''); if (m ? m[1] === m[2] : /05/.test(n ?? '')) break; /* Step 1 of 2 (#3211) or the old 05 */
     const next = page.locator('.obw-btn-next');
     if (await next.isDisabled()) await page.locator('.obw-step .obw-row, .obw-step .obw-tile, .obw-step .obw-chip').first().click();
     await next.click(); await page.waitForTimeout(400);
