@@ -768,7 +768,8 @@ export default function FundingTerminal() {
                   </div>
                 </div>
 
-                {/* Signal banner */}
+                {/* Signal banner. Its space is held (81 px + the 12 px gap, the banner's height with a two-line description on a phone) while there is no rate yet, so the chart below and the legend do not move when it arrives (QA #2998: 0.033 at 6 s). */}
+                {currentCoin?.fundingRate == null && <div aria-hidden="true" style={{ height: 81, marginBottom: 12 }} />}
                 {currentCoin?.fundingRate != null && (() => {
                   const sig = frSignal(currentCoin.fundingRate);
                   return (
