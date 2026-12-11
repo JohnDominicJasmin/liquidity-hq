@@ -471,13 +471,13 @@ export default function FundingTerminal() {
         const arbs         = liveCoins.filter(c => c.carryArb);
 
         if (!liveCoins.length) {
-          if (!holdOverview) return null;
-          /* PLACEHOLDER OF THE SAME SIZE: the same panel and title, a chip line, and the 220 px list box with rows of the height a real row has (about nine fit). */
+          /* PLACEHOLDER OF THE SAME SIZE: the same panel and title, a chip line, and the 220 px list box with rows of the height a real row has (about nine fit). When the first 10 s pass with no rates, the panel KEEPS its height and says "No data right now" in the list box (PM, 2026-12-12): nothing is removed, so nothing below jumps. */
           return (
             <TPanel style={{ padding: '12px 14px', marginBottom: 12 }}>
               <OverviewTitle>{t('FUNDING_REGIME_OVERVIEW_LABEL')}</OverviewTitle>
-              <div aria-hidden="true" style={{ height: 22, marginBottom: 10 }}><SkeletonBar width="40%" height={22} /></div>
-              <div aria-hidden="true" style={{ height: 220, overflow: 'hidden' }}>
+              <div aria-hidden="true" style={{ height: 22, marginBottom: 10, visibility: holdOverview ? 'visible' : 'hidden' }}><SkeletonBar width="40%" height={22} /></div>
+              {!holdOverview && <div role="status" style={{ height: 220, display: 'grid', placeItems: 'center', fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('HOLD_NO_DATA_NOW')}</div>}
+              <div aria-hidden="true" style={{ height: holdOverview ? 220 : 0, overflow: 'hidden' }}>
                 {Array.from({ length: 9 }, (_, i) => (
                   <div key={i} style={{ padding: '3px 0', borderTop: '0.5px solid var(--bdr)' }}><SkeletonBar width="70%" height={16} /></div>
                 ))}
