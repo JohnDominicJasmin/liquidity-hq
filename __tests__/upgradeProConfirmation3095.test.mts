@@ -26,7 +26,9 @@ test('P2. tap targets: the footer links, the Arena button and the close X are 44
   assert.ok(/data-testid="upgrade-purchase-cta" style=\{\{ minHeight: 44 \}\}/.test(src), 'the confirmation button is below 44');
   const x = src.slice(src.indexOf('data-testid="checkout-method-close"'), src.indexOf('data-testid="checkout-method-close"') + 700); assert.ok(/width: 44, height: 44/.test(x), 'the payment-method close X is below 44x44');
   assert.equal(/width: 32, height: 32/.test(src), false, 'a 32 px target is back on the page');
-  /* The only 24 px targets left are in the "coming soon" box (shown when checkout is not configured: an inline sign-up link in a sentence, and a back link). Reported to Dev, not pinned as right. */
+  /* The only 24 px target left is the sign-up link INSIDE a sentence of the "coming soon" box (inline exception, WCAG 2.5.8); the back link there is 44 (Dev, bd8fb6de0). */
   const soon = src.indexOf("t('UPGRADE_COMING_SOON_TITLE')"); const small = [...src.matchAll(/minHeight: 24/g)].map((m) => m.index!);
   assert.ok(soon > 0 && small.every((i) => i > soon), 'a 24 px target is back outside the coming-soon box');
+  assert.equal(small.length, 1, `${small.length} targets of 24 px: only the sign-up link inside its sentence (the inline exception) may stay`);
+  const back = src.indexOf('href="/arena"', src.indexOf("t('UPGRADE_COMING_SOON_SIGNED_OUT_POST')")); assert.ok(back > 0 && /minHeight: 44/.test(src.slice(back, back + 400)), 'the coming-soon Back to Arena link is below 44');
 });
