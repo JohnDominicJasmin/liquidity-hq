@@ -699,13 +699,16 @@ test('A5. the admin kill switch still wins, and it wins before any ledger read',
 
 /* ── what the user is told ─────────────────────────────────────────────────────────────── */
 
-test('A6. every dollar-cap reason is shown as its own owner-approved message', () => {
+test('A6. every dollar-cap reason is shown as its own owner-approved message; the server makes no reset claim in it (the page says the reset in the customer own clock)', () => {
+  /* RE-ANCHORED for #3241 (OWNER-RULES 27): the server does not know the customer's zone, so rateLimitMessage drops the "It resets at midnight UTC" sentence of the default. pro_daily reads "You've reached today's AI limit." */
+  const noReset = (m: string) => m.replace(/[ ]*It resets at midnight UTC[.]?/i, '');
   for (const reason of REASONS) {
-    assert.equal(rateLimitMessage(reason, 0, 'anything'), defaults[spendCapLabelKey(reason)], `${reason}: wrong message`);
+    assert.equal(rateLimitMessage(reason, 0, 'anything'), noReset(defaults[spendCapLabelKey(reason)]), `${reason}: wrong message`);
+    assert.ok(!/resets at midnight UTC/i.test(rateLimitMessage(reason, 0, 'x')), `${reason}: the server still claims a reset time`);
   }
+  assert.equal(rateLimitMessage('pro_daily' as never, 0, 'x'), "You've reached today's AI limit.");
   assert.equal(new Set(REASONS.map((r) => rateLimitMessage(r, 0, 'x'))).size, 4, 'two reasons show the same words');
 });
-
 test('A7. the older reasons keep their wording (this PR must not change them)', () => {
   assert.equal(rateLimitMessage('user', 5, 'Grok analyses'), 'Daily limit of 5 Grok analyses reached.');
   assert.equal(rateLimitMessage('global', 5, 'x'), 'AI Arena is at capacity right now across all users - try again shortly.');
