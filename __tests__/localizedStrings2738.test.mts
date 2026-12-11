@@ -424,7 +424,7 @@ test('E2. /offline and the /funding loading screen read their labels (client com
   assert.doesNotMatch(off, /You&apos;re offline|Reconnect to resume/, 'offline renders English again'); assert.doesNotMatch(fl, /Loading funding rates/, 'funding loading renders English again');
   assert.match(read('components/AppShell.tsx'), /<LabelsProvider>\s*<AuthProvider>\{children\}<\/AuthProvider>\s*<\/LabelsProvider>/, 'AppShell does not wrap the pages in LabelsProvider'); assert.match(read('components/RootDocument.tsx'), /<AppShell/, 'the (main) root does not mount AppShell');
   assert.equal(newRow(prodRows, 'OFFLINE_PAGE_TITLE', 'en'), "You're offline", 'the en row is not the apostrophe text the page showed');
-  assert.ok(read('app/(main)/settings/page.tsx').includes("alert(t('SETTINGS_PUSH_UNSUPPORTED'))") && read('app/(main)/settings/page.tsx').includes("alert(t('SETTINGS_PUSH_UNAVAILABLE'))"), 'the settings push alerts do not read their keys');
+  assert.ok(read('app/(main)/settings/page.tsx').includes("setPushNote('SETTINGS_PUSH_UNSUPPORTED')") && read('app/(main)/settings/page.tsx').includes("setPushNote('SETTINGS_PUSH_UNAVAILABLE')"), 'the settings push notes do not read their keys (RE-ANCHORED for #2984: the alert boxes are gone, the page shows a note)');
   assert.doesNotMatch(read('app/(main)/settings/page.tsx'), /VAPID key missing|alert\('Push/, 'the settings page still alerts in English / names VAPID');
   assert.equal(newRow(prodRows, 'SETTINGS_PUSH_UNAVAILABLE', 'en'), 'Push notifications are not available right now.');
 });
