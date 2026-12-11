@@ -71,6 +71,7 @@ export default function LiquidityPlaybook() {
             key={c}
             className={`cf cf-${c}${cat === c ? ' on' : ''}`}
             onClick={() => setCat(c)}
+            aria-pressed={cat === c}
           >
             {c === 'all' ? t('PLAYBOOK_CAT_ALL') : c === 'fav' ? (favs.length ? t('PLAYBOOK_CAT_FAV_COUNT', { count: favs.length }) : t('PLAYBOOK_CAT_FAV_EMPTY')) : t(CAT_LABEL_KEYS[c])}
           </button>
@@ -92,6 +93,8 @@ export default function LiquidityPlaybook() {
                     data-testid="playbook-star"
                     className={`pb-star${isFav ? ' on' : ''}`}
                     onClick={() => toggleFav(s.n)}
+                    aria-pressed={isFav}
+                    aria-label={isFav ? t('PLAYBOOK_UNSAVE_TITLE') : t('PLAYBOOK_SAVE_TITLE')}
                     title={isFav ? t('PLAYBOOK_UNSAVE_TITLE') : t('PLAYBOOK_SAVE_TITLE')}
                   >★</button>
                 </span>
