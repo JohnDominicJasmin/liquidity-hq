@@ -1967,23 +1967,33 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
               });
               const order = ys.map((y, k) => ({ y, k })).filter(q => isFinite(q.y) && (q.k === idx || (q.y >= 0 && q.y <= paneH))).sort((m, n) => m.y - n.y || m.k - n.k);   // a line off the pane has its own edge label and never pushes this one
               /* ONE STACK FOR LINES AND S/R TAGS (PM, QA picture of #3115: the EMA 200 label sat over the "S $68,594" tag): a label that would land within a tag's reach moves down to just under that tag, then the stack carries on from there, so a later label never goes back onto it. */
-              /* NEAREST FREE SPOT, NEVER FAR FROM THE LINE (PM, 2026-12-12, QA picture of #3115: after the stack the EMA 200 label sat about 80 px below its line): the labels are taken in order from the top; each stays where its line ends when that spot is free, and otherwise goes to the nearest spot, below or above, that is clear of the labels already placed (17 px) and of every S/R tag (14 px). A label therefore moves only as far as it must. Every line works the same order out from the same ends, so they agree. */
-              const taken: Array<{ y: number; gap: number }> = srTagCenters(chartRef.current, srTagPricesRef.current).map(tc => ({ y: tc, gap: SR_TAG_APART_PX }));
-              const lo = 10, hi = paneH - 10;
-              const free = (v: number) => taken.every(o => Math.abs(v - o.y) >= o.gap);
-              for (const q of order) {
-                let placed = Math.min(hi, Math.max(lo, q.y));
-                if (!free(placed)) {
-                  let found = false;
-                  for (let d = 1; d <= hi - lo && !found; d++) {
-                    for (const v of [placed + d, placed - d]) {
-                      if (v >= lo && v <= hi && free(v)) { placed = v; found = true; break; }
-                    }
-                  }
+              /* SAME ORDER AS THE LINES, EACH AS NEAR ITS LINE AS IT CAN BE (PM, 2026-12-12, QA picture of #3115: with a nearest-spot rule the EMA 200 label jumped to the top of the others, away from its line): the labels keep the top-to-bottom order of their lines and sit at least 17 px apart. Where they are too close, the group is spread about its centre (isotonic least-squares: the smallest total movement that keeps the order and the gaps), so no label goes far from its line. Then a label that lands within 14 px of an S/R tag drops to just under it and the labels after it follow. Every line works out the same layout from the same ends, so they agree. */
+              const n = order.length;
+              const z = order.map((q, r) => q.y - r * LH);
+              const blocks: Array<{ sum: number; cnt: number }> = [];
+              for (const v of z) {
+                blocks.push({ sum: v, cnt: 1 });
+                while (blocks.length > 1 && blocks[blocks.length - 2].sum / blocks[blocks.length - 2].cnt > blocks[blocks.length - 1].sum / blocks[blocks.length - 1].cnt) {
+                  const b = blocks.pop()!; const a = blocks[blocks.length - 1]; a.sum += b.sum; a.cnt += b.cnt;
                 }
-                if (q.k === idx) { labelY = placed; break; }
-                taken.push({ y: placed, gap: LH });
               }
+              const pos: number[] = [];
+              for (const b of blocks) for (let c = 0; c < b.cnt; c++) pos.push(b.sum / b.cnt + pos.length * LH);
+              const lo = 10, hi = paneH - 10;
+              for (let r = 0; r < n; r++) pos[r] = Math.max(lo, pos[r]);
+              for (let r = 1; r < n; r++) pos[r] = Math.max(pos[r], pos[r - 1] + LH);
+              for (let r = n - 2; r >= 0; r--) if (pos[r + 1] > hi) pos[r] = Math.min(pos[r], pos[r + 1] - LH);
+              const tags = srTagCenters(chartRef.current, srTagPricesRef.current);
+              for (let r = 0; r < n; r++) {
+                if (r > 0) pos[r] = Math.max(pos[r], pos[r - 1] + LH);
+                for (let guard = 0; guard < 8; guard++) {
+                  const hit = tags.find(tc => Math.abs(pos[r] - tc) < SR_TAG_APART_PX);
+                  if (hit === undefined) break;
+                  pos[r] = hit + SR_TAG_APART_PX;
+                }
+              }
+              const mine = order.findIndex(q => q.k === idx);
+              if (mine >= 0) labelY = Math.min(pos[mine], hi);
             }
             // ONE point is a text tag only (the existing ribbon line it labels is already drawn by the chart)
             return [
