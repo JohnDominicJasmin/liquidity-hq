@@ -24,6 +24,7 @@ import { Turnstile, type TurnstileInstance } from '@marsidev/react-turnstile';
 import CaptchaStuckHint from '@/components/CaptchaStuckHint';
 import { subscriptionPanelView, type SubPanelView } from '@/lib/subscriptionPanel';
 import { WHOP_MANAGE_URL } from '@/lib/checkout';
+import ChangeEmail from '@/components/ChangeEmail';
 import SubscriptionCancel from '@/components/SubscriptionCancel';
 import DeleteAccount from '@/components/DeleteAccount';
 import EmailPreferences from '@/components/EmailPreferences';
@@ -558,6 +559,8 @@ export default function SettingsPage() {
           <div className="st-field-label">{t('SETTINGS_SIGNED_IN_AS')}</div>
           <div className="st-field-value">{user?.email}</div>
         </div>
+
+        <ChangeEmail />
 
         <div className="st-field">
           <div className="st-field-label">{t('SETTINGS_PASSWORD_LABEL')}</div>
