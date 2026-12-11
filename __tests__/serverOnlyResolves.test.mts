@@ -8,9 +8,10 @@ test('S1. a module that imports server-only loads', async () => {
   assert.equal(m.ok, 42);
 });
 test('S2. the specifier resolves to an empty module wherever it is imported from', async () => {
-  const empty = await import('server-only') as Record<string, unknown>; assert.deepEqual(Object.keys(empty), [], 'server-only is not an empty module here');
+  const specifier = 'server-only'; const empty = await import(specifier) as Record<string, unknown>; assert.deepEqual(Object.keys(empty), [], 'server-only is not an empty module here');
   const viaTs = await import('../lib/tables.ts'); assert.ok(viaTs.T, 'the alias hook broke an ordinary import');
 });
 test('S3. a package that is really missing still fails with its own error', async () => {
-  await assert.rejects(() => import('definitely-not-a-package-qa-pin'), (e: { code?: string }) => e.code === 'ERR_MODULE_NOT_FOUND');
+  const missing = 'definitely-not-a-package-qa-pin';
+  await assert.rejects(() => import(missing), (e: { code?: string }) => e.code === 'ERR_MODULE_NOT_FOUND');
 });
