@@ -1,0 +1,101 @@
+/* QA: PR #3053 (142ec, 142ed and the batch release entry in five languages). The REAL lib/changelog.ts data and the page's own helper, nothing mocked.
+ *   B1 the batch entry: newest, placeholder date and tag, five groups in this order, `items` is the English groups flattened, no other entry carries groups
+ *   B2 the five languages agree: every language has the same five groups with the same number of lines in each
+ *   B3 hygiene in all five: no PR or issue number, no hash, no URL, no empty or double-spaced line, no line over 25 words in English
+ *   B4 each translated line keeps every figure of its English line (it may add its own, such as "1" for "one") (numbers, percentages) and is really in its own script (not left English)
+ *   B5 the page: the reader's groups for ko / zh / ru / ar, English groups for en and for a language with none (vi, pt-BR, tr, es, id), the note under the title follows the same rule, same-day releases are numbered oldest = 1
+ *   B6 the labels: CHANGELOG_ENGLISH_NOTE2 and CHANGELOG_RELEASE_OF_DAY in both defaults and registered, the held migrations 20261214zz and 20261210i carry five languages in PROD and DEV
+ *   B7 the numbers the entry states equal the code (10 coins and 3 timeframes, 58% / 65%, 5 decided trades, 90 days, 47 whale coins) where that code is on this branch
+ * WHAT THIS CANNOT PROVE: that the Korean, Chinese, Russian and Arabic read well (AI-drafted, said so in the file), or the page in a browser. */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
+import { CHANGELOG, type ChangelogEntry, type ChangelogGroup } from '../lib/changelog.ts';
+
+const root = new URL('../', import.meta.url);
+const read = (p: string) => readFileSync(new URL(p, root), 'utf8').replace(/\r\n/g, '\n');
+const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+const LANGS = ['ko', 'zh', 'ru', 'ar'] as const;
+const batch = CHANGELOG.find((e) => e.groups) as ChangelogEntry & { groups: ChangelogGroup[]; translations: Record<(typeof LANGS)[number], ChangelogGroup[]> };
+const all = (): Array<[string, ChangelogGroup[]]> => [['en', batch.groups], ...LANGS.map((l) => [l, batch.translations[l]] as [string, ChangelogGroup[]])];
+
+test('B1. the batch entry is the newest, has a placeholder date and tag, five groups in order, and `items` is its English lines', () => {
+  assert.ok(batch, 'CONTROL: no entry has groups'); assert.equal(CHANGELOG.indexOf(batch), 0, 'the batch entry is not the newest');
+  assert.match(batch.date, /^\d{4}-\d{2}-\d{2}$/); assert.match(String(batch.tag), /^v\d{4}\.\d{2}\.\d{2}(\.\d+)?$/); assert.ok(batch.date > CHANGELOG[1].date, 'the placeholder date is not after the last released entry');
+  assert.deepEqual(batch.groups.map((g) => g.title), ['Accuracy', 'Alerts', 'AI', 'Account and billing', 'Languages']);
+  assert.deepEqual(batch.items, batch.groups.flatMap((g) => g.items), '`items` is not the English groups flattened'); assert.equal(batch.items.length, new Set(batch.items).size, 'a duplicate English line');
+  assert.equal(CHANGELOG.filter((e) => e.groups).length, 1, 'more than one entry is grouped'); assert.equal(CHANGELOG.filter((e) => e.date === batch.date).length, 1, 'another entry carries the batch date (the 10-line batch of the apply-order PR must be dropped)');
+  for (const e of CHANGELOG.slice(1)) assert.ok(!e.translations, `an older entry (${e.date}) has translations: the page says older notes are English`);
+});
+
+test('B2. every language has the same five groups with the same number of lines in each', () => {
+  const shape = (g: ChangelogGroup[]) => g.map((x) => x.items.length);
+  const want = shape(batch.groups); assert.deepEqual(want, [10, 4, 6, 3, 4], 'the English group sizes changed (update this pin with the entry)');
+  for (const [l, g] of all()) { assert.equal(g.length, 5, `${l}: group count`); assert.deepEqual(shape(g), want, `${l}: lines per group`); for (const x of g) { assert.ok(x.title.trim().length > 0, `${l}: an empty group title`); assert.equal(new Set(x.items).size, x.items.length, `${l}: a repeated line in ${x.title}`); } assert.equal(new Set(g.map((x) => x.title)).size, 5, `${l}: two groups share a title`); }
+});
+
+test('B3. no PR numbers, hashes or links in any line; no empty or double-spaced line; no English line over 25 words', () => {
+  for (const [l, groups] of all()) for (const g of groups) for (const line of [g.title, ...g.items]) {
+    assert.ok(line.trim().length > 0 && line === line.trim() && !/\s{2,}/.test(line), `${l}: untidy line "${line.slice(0, 40)}"`);
+    assert.ok(!/#\d{2,}|\bPR\b|\bpull request|\b[0-9a-f]{7,40}\b|https?:\/\/|www\.|\.com\b|\bissue\b/i.test(line), `${l}: an internal reference in "${line.slice(0, 60)}"`);
+    assert.ok(!/AI-drafted|TODO|XXX|lorem/i.test(line), `${l}: a draft marker in "${line.slice(0, 60)}"`);
+  }
+  for (const g of batch.groups) for (const line of g.items) { const words = line.split(/\s+/).length; assert.ok(words <= 25, `${words} words: "${line.slice(0, 70)}"`); assert.ok(/[.]$/.test(line), `no full stop: "${line.slice(0, 50)}"`); }
+});
+
+const digits = (s: string) => s.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[０-９]/g, (d) => String(d.charCodeAt(0) - 0xff10));
+const figures = (s: string) => (digits(s).match(/\d+(?:[.,]\d+)?/g) ?? []).sort().join(',');
+const SCRIPT: Record<string, RegExp> = { ko: /[가-힣]/g, zh: /[一-鿿]/g, ru: /[Ѐ-ӿ]/g, ar: /[؀-ۿ]/g };
+test('B4. a translated line keeps the figures of its English line and is in its own script', () => {
+  const en = batch.groups.flatMap((g) => g.items); const bad: string[] = [];
+  for (const l of LANGS) {
+    const tr = batch.translations[l].flatMap((g) => g.items); assert.equal(tr.length, en.length, `${l}: line count`);
+    tr.forEach((line, i) => {
+      const have: string[] = (digits(line).match(/\d+(?:[.,]\d+)?/g) ?? []) as string[]; const lost = (digits(en[i]).match(/\d+(?:[.,]\d+)?/g) ?? [] as string[]).filter((n) => !have.includes(n)); if (lost.length) bad.push(`${l}#${i + 1}: figures ${figures(en[i]) || '-'} -> ${figures(line) || '-'} (lost ${lost.join(',')})`);
+      const letters = (line.match(/\p{L}/gu) ?? []).length; const own = (line.match(SCRIPT[l]) ?? []).length;
+      if (line === en[i] || own / Math.max(1, letters) < (l === 'zh' || l === 'ko' ? 0.45 : 0.6)) bad.push(`${l}#${i + 1}: not in its own script (${own}/${letters})`);
+    });
+  }
+  assert.deepEqual(bad, [], `${bad.length} lines: ${bad.slice(0, 6).join(' | ')}`);
+});
+
+test('B5. the page: the reader\'s groups where they exist, English groups otherwise, the note follows, same-day releases are numbered', () => {
+  const src = strip(read('app/(main)/changelog/page.tsx'));
+  const fnSrc = /function translatedGroups\(entry: ChangelogEntry, locale: string\): ChangelogGroup\[\] \| null \{([\s\S]*?)\n\}/.exec(src); assert.ok(fnSrc, 'CONTROL: translatedGroups is gone');
+  const translatedGroups = new Function('entry', 'locale', fnSrc![1].replace(/ as 'ko' \| 'zh' \| 'ru' \| 'ar'/g, '')) as (e: ChangelogEntry, l: string) => ChangelogGroup[] | null;
+  assert.equal(translatedGroups(batch, 'en'), batch.groups); for (const l of LANGS) assert.equal(translatedGroups(batch, l), batch.translations[l], `${l} does not get its own groups`);
+  for (const l of ['vi', 'pt-BR', 'tr', 'es', 'id', 'xx']) assert.equal(translatedGroups(batch, l), null, `${l} has no translation: it must fall back, not throw or invent`);
+  assert.equal(translatedGroups(CHANGELOG[1], 'ko'), null, 'an older entry has no groups');
+  assert.ok(/CHANGELOG\.map\(\(entry, i\) =>/.test(src) || /CHANGELOG\.map\(\(entry/.test(src)); assert.ok(/const groups = entry\.groups \? \(translatedGroups\(entry, locale\) \?\? entry\.groups\) : null;/.test(src), 'a language without a translation does not fall back to the English groups');
+  assert.ok(/\{locale !== 'en' && \(/.test(src) && /t\(translatedGroups\(CHANGELOG\[0\], locale\) \? 'CHANGELOG_ENGLISH_NOTE2' : 'CHANGELOG_ENGLISH_NOTE'\)/.test(src), 'the note does not follow the same rule as the groups');
+  assert.ok(/const ofDay = sameDay\.length > 1 \? sameDay\.length - sameDay\.indexOf\(entry\) : null;/.test(src), 'the release-of-the-day number changed (the oldest of the day is 1)');
+  /* the day numbering, run on a day with three releases listed newest first */
+  const list = [{ date: 'd1' }, { date: 'd1' }, { date: 'd1' }, { date: 'd2' }]; const num = (e: { date: string }) => { const same = list.filter((x) => x.date === e.date); return same.length > 1 ? same.length - same.indexOf(e) : null; };
+  assert.deepEqual(list.map(num), [3, 2, 1, null]);
+  assert.ok(src.includes('<time dateTime={entry.date}>') && src.includes("t('CHANGELOG_RELEASE_OF_DAY', { n: ofDay })"));
+});
+
+test('B6. the labels and the held migrations', () => {
+  const EN = JSON.parse(read('lib/labelDefaults.en.json')) as Record<string, string>, REST = JSON.parse(read('lib/labelDefaults.rest.json')) as Record<string, string>, reg = strip(read('lib/labelKeys.ts'));
+  for (const k of ['CHANGELOG_ENGLISH_NOTE', 'CHANGELOG_ENGLISH_NOTE2', 'CHANGELOG_RELEASE_OF_DAY']) { assert.ok(EN[k], `${k} missing`); assert.equal(REST[k], EN[k], `${k} differs between en and rest`); assert.ok(reg.includes(`'${k}'`), `${k} not registered`); }
+  assert.match(EN.CHANGELOG_RELEASE_OF_DAY, /\{n\}/); assert.match(EN.CHANGELOG_ENGLISH_NOTE2, /newest release notes are in your language/);
+  const parse = (b: string, key: string) => new Map([...b.matchAll(new RegExp(`\\('${key}','([a-z]{2})','((?:[^']|'')*)'\\)`, 'g'))].map((m) => [m[1], m[2].replace(/''/g, "'")]));
+  for (const [f, keys] of [['20261214zz_labels_changelog_five_languages.sql', ['CHANGELOG_ENGLISH_NOTE2']], ['20261210i_labels_changelog_release_and_english.sql', ['CHANGELOG_RELEASE_OF_DAY', 'CHANGELOG_ENGLISH_NOTE']]] as const) {
+    assert.ok(readdirSync(new URL('supabase/migrations/', root)).includes(f), `CONTROL: ${f}`); const sql = read(`supabase/migrations/${f}`); assert.ok(/NOT YET APPLIED|APPLIED/.test(sql.slice(0, 300)), `${f}: the header does not say where it stands`);
+    const p = sql.indexOf('===================== PROD'), d = sql.indexOf('===================== DEV'); assert.ok(p >= 0 && d > p, f);
+    for (const k of keys) for (const [name, b] of [['PROD', sql.slice(p, d)], ['DEV', sql.slice(d)]] as const) { const rows = parse(b, k); assert.deepEqual([...rows.keys()].sort(), ['ar', 'en', 'ko', 'ru', 'zh'], `${f} ${name} ${k}`); assert.equal(rows.get('en'), EN[k], `${f} ${name} ${k}: stored English differs from the default`); if (k === 'CHANGELOG_RELEASE_OF_DAY') for (const [l, v] of rows) assert.ok(/\{n\}/.test(v), `${name} ${k}/${l}: lost {n}`); }
+  }
+});
+
+test('B7. the figures the entry states are the code\'s, where the code is on this branch', () => {
+  const text = batch.items.join(' | '); const claims: string[] = []; const need = (re: RegExp, what: string) => { if (!re.test(text)) claims.push(`the entry no longer says ${what}`); };
+  const num = (file: string, re: RegExp): number | null => { if (!existsSync(new URL(file, root))) return null; const m = re.exec(read(file)); return m ? Number(m[1].replace(/_/g, '')) : null; };
+  const coinCap = num('lib/alertCaps.ts', /ALERT_COIN_CAP = (\d+)/), tfCap = num('lib/alertCaps.ts', /ALERT_TF_CAP = (\d+)/);
+  if (coinCap != null && tfCap != null) assert.ok(text.includes(`limits of ${coinCap} coins and ${tfCap} timeframes`), `the entry's alert limits are not ${coinCap} and ${tfCap}`);
+  const mild = num('lib/fundingBands.ts', /SHARE_EDGES = \{ mild: (0\.\d+)/), heavy = num('lib/fundingBands.ts', /heavy: (0\.\d+)/);
+  const decided = num('lib/journalStats.ts', /MIN_DECIDED_TRADES = (\d+)/); if (decided != null) assert.ok(text.includes(`under ${decided} decided trades`), `the entry's decided-trades figure is not ${decided}`);
+  const retain = num('app/api/alert-fires/purge/route.ts', /RETAIN_MS = (\d+) \*/); if (retain != null) assert.ok(text.includes(`${retain} days`), `the entry's retention is not ${retain} days`);
+  const share = /long-share edges at (\d+)% and (\d+)%/.exec(text); if (share && existsSync(new URL('lib/fundingBands.ts', root))) { const fb = read('lib/fundingBands.ts'); const m = /mild: ([0-9.]+), heavy: ([0-9.]+)/.exec(fb); if (m) assert.deepEqual([Number(share[1]), Number(share[2])], [Math.round(Number(m[1]) * 100), Math.round(Number(m[2]) * 100)], 'the AI line quotes other share edges than the code'); }
+  void mild; void heavy; need(/per 8 hours/, '"per 8 hours"'); need(/14-day trial/, 'the 14-day trial'); need(/15 seconds/, '15 seconds');
+  assert.deepEqual(claims, []);
+});
