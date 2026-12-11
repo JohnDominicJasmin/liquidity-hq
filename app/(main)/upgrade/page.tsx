@@ -812,13 +812,13 @@ export default function UpgradePage() {
               </p>
               {/* inline-flex + minHeight, not padding: this is a standalone
                   link rather than one inside a sentence, so WCAG 2.2 SC 2.5.8's
-                  inline exception does not cover it and it needs the real 24px.
+                  inline exception does not cover it and it needs the real 44px (page 3 review).
                   Measured 81x15 before. */}
               <Link
                 href="/arena"
                 style={{
                   fontSize: 'var(--fs-label)', color: 'var(--txt3)', textDecoration: 'underline',
-                  display: 'inline-flex', alignItems: 'center', minHeight: 24,
+                  display: 'inline-flex', alignItems: 'center', minHeight: 44,
                 }}
               >
                 {t('UPGRADE_BACK_TO_ARENA_LINK')}
