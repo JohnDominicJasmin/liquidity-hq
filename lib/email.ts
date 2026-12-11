@@ -32,6 +32,8 @@ interface TrialEndingArgs {
   daysLeft: number;
 }
 
+/* Server only: the build refuses this file in anything the browser loads. */
+import 'server-only';
 import { reportHealth, healthError } from '@/lib/apiHealth';
 import { SUPPORT_EMAIL } from './supportContact.ts';
 

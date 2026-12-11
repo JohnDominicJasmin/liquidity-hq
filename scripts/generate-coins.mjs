@@ -159,6 +159,11 @@ const TRADFI_CAVEAT = new Map([
  * non-crypto instruments (both pairs agree to 0.1%) - and the agreement guard below re-checks every run
  * and refuses the file if either stops agreeing. Binance GIGADEV is Bybit's GIGADEVICE; Binance NOK is
  * Bybit's NOKIA. */
+/* A TRADFI INSTRUMENT WHOSE BYBIT LISTING QUOTES A DIFFERENT UNIT FROM THE OTHER VENUES, so the Bybit leg is dropped and the row is Binance-only (PM, 2026-12-11: never mix a 10x-different quote). The agreement guard below found it on the 2026-12-11 run:
+ *   CYPH   bybit 1.127   binance 11.26   okx 11.21   -> x0.100 on Bybit; the ratio is not 1000 or 10000, and the metadata cannot say whether it is another asset or a 1/10 denomination.
+ * Checked on prod before the drop: 0 price alerts and 0 journal trades on it. Re-measure before removing an entry. */
+const TRADFI_BYBIT_DROP = new Set(['CYPH']);
+
 const BYBIT_NAME_ALIAS = new Map([['GIGADEV', 'GIGADEVICE'], ['NOK', 'NOKIA']]);
 
 const unclassified = [];
@@ -471,7 +476,7 @@ for (const [base, n] of [...bnTradfi.entries()].sort((a, b) => (a[0] < b[0] ? -1
     }
     tradfiCaveat.push(`${base} (${detail})`);
   }
-  const by = bybitTradfi.get(base) ?? bybitTradfi.get(base + 'STOCK')
+  const by = TRADFI_BYBIT_DROP.has(base) ? null : bybitTradfi.get(base) ?? bybitTradfi.get(base + 'STOCK')
     ?? (BYBIT_NAME_ALIAS.has(base) ? bybitTradfi.get(BYBIT_NAME_ALIAS.get(base)) : undefined) ?? null;
   if (by && !bybitTradfi.has(base)) (BYBIT_NAME_ALIAS.has(base) ? tradfiBybitAlias : tradfiBybitSuffix).push(base);
 
