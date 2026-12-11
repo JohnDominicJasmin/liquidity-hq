@@ -64,7 +64,7 @@ const standInFetch = globalThis.fetch;
 const { POST: HYP } = await import('../app/api/hypotheses/[id]/analyze/route.ts');
 /* smc-snapshot declares a class with parameter properties, which this Node's type-stripping cannot load: it goes through jiti, as aiTrackerRoutes1631 does. */
 const { createJiti } = await import('jiti');
-const jiti = createJiti(import.meta.url, { alias: { '@': process.cwd() }, interopDefault: true, moduleCache: false });
+const jiti = createJiti(import.meta.url, { alias: { 'server-only': process.cwd() + '/qa/empty-module.cjs', '@': process.cwd() }, interopDefault: true, moduleCache: false });
 const SMC = ((await jiti.import(fileURLToPath(new URL('../app/api/smc-snapshot/route.ts', import.meta.url)))) as { POST: (r: NextRequest) => Promise<Response> }).POST;
 const MACRO = ((await jiti.import(fileURLToPath(new URL('../app/api/macro-context/route.ts', import.meta.url)))) as { GET: (r: NextRequest) => Promise<Response> }).GET;
 const ONCHAIN = ((await jiti.import(fileURLToPath(new URL('../app/api/onchain/route.ts', import.meta.url)))) as { GET: (r: NextRequest) => Promise<Response> }).GET;
