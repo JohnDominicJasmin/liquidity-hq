@@ -24,6 +24,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { appPath, appRoutes } from './_appPath.mts';
 import path from 'node:path';
+import { GLOSSARY_FLAT } from '../lib/glossary.ts';
 import { fileURLToPath } from 'node:url';
 import {
   screenNameFor, isActive, rendersOwnNav,
@@ -101,7 +102,7 @@ test('N3. every page that shows the bar has a header name - derived from the pag
   assert.deepEqual(unnamed, [], `these pages show the terminal bar with an EMPTY header name on phones: ${unnamed.join(', ')}. Add each to SCREEN_NAMES in lib/navRoutes.ts (or TERMINAL_TABS)`);
   // The one dynamic route family outside /ops is the landing locales, which draw their own nav.
   const dynamicWithBar = ROUTES.filter((r) => r.includes('[') && !r.startsWith('/ops'));
-  assert.deepEqual(dynamicWithBar, ['/[locale]'], `a new dynamic page route exists: ${dynamicWithBar.join(', ')} - decide what its header says, and whether the same name comes out on the server and in the browser`);
+  assert.deepEqual(dynamicWithBar, ['/[locale]', '/learn/[term]'], /* #3081: the glossary term pages are the second dynamic family; their name is pinned by exact slug in N7 */ `a new dynamic page route exists: ${dynamicWithBar.join(', ')} - decide what its header says, and whether the same name comes out on the server and in the browser`);
   assert.equal(rendersOwnNav('/ko') && rendersOwnNav('/zh'), true, 'CONTROL: /ko and /zh no longer draw their own nav');
 });
 
@@ -124,4 +125,11 @@ test('N5. every nav link points at a page that exists - a nav link to a missing 
   const missing = links.filter((l) => !ROUTES.includes(l));
   assert.deepEqual(missing, [], `nav links with no page: ${missing.join(', ')}`);
   assert.ok(existsSync(path.join(ROOT, appPath('app/not-found.tsx'))), 'CONTROL: app/not-found.tsx is gone');
+});
+
+test('N7. (#3081) a glossary term page is named Glossary by its EXACT slug; an unknown slug has no name, the same on the server and in the browser; /learn is unchanged', () => {
+  assert.ok(GLOSSARY_FLAT.length > 20, 'CONTROL: the glossary list is not loaded');
+  for (const e of GLOSSARY_FLAT) assert.equal(screenNameFor(`/learn/${e.slug}`, t), screenNameFor('/learn', t), `/learn/${e.slug} is not named like /learn`);
+  assert.equal(screenNameFor('/learn', t), '<NAV_GLOSSARY>', 'CONTROL: /learn lost its name');
+  for (const u of ['/learn/zz-not-a-term', '/learn/funding-rate/x', '/learn/', '/learn/FUNDING-RATE']) assert.equal(screenNameFor(u, t), screenNameFor(NOT_FOUND, t), `${u} is named differently from the 404 page: a name the server and the browser could disagree on`);
 });
