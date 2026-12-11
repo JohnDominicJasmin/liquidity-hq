@@ -10,6 +10,10 @@ import { apiError } from '@/lib/apiError';
 import { answerWasCutOff } from '@/lib/xaiAnswer';
 import { SHADOW_NO_PICK_TEXT } from '@/lib/shadowStrategy';
 import { bearerToken } from '@/lib/bearerToken';
+import { readJsonCapped } from '@/lib/requestBody';
+import { resolveToolLocale, withToolLanguage } from '@/lib/toolLanguage';
+import { stopLossNumber } from '@/lib/roundPrice';
+import { decidedWinRate } from '@/lib/journalStats';
 
 const GROK_KEY = process.env.GROK_API_KEY ?? '';
 
@@ -25,12 +29,19 @@ function sb(token: string) {
 function buildShadowPrompt(trades: Record<string, unknown>[]): string {
   const closed = trades.filter(t => t.result !== 'OPEN');
   const wins = closed.filter(t => t.result === 'WIN').length;
-  const winRate = closed.length ? ((wins / closed.length) * 100).toFixed(1) : '0';
-  const totalPnL = closed.reduce((s, t) => s + ((t.pnl_usd as number) ?? 0), 0);
+  const losses = closed.filter(t => t.result === 'LOSS').length;
+  /* THE JOURNAL'S OWN WIN RATE (path 19): wins over wins plus losses, break-even trades left out of both sides and shown beside it; "-" when nothing is decided (it printed 0%). */
+  const decided = decidedWinRate(wins, losses);
+  const winRate = decided == null ? '-' : decided.toFixed(1);
+  const breakEven = closed.filter(t => t.result === 'BE').length;
+  /* A trade with no P&L recorded is left out of the total and counted apart, never added as $0 (path 10 hunt). */
+  const pnlKnown = closed.map(t => t.pnl_usd).filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+  const totalPnLText = pnlKnown.length ? `$${pnlKnown.reduce((s, v) => s + v, 0).toFixed(2)}${pnlKnown.length < closed.length ? ` (${closed.length - pnlKnown.length} closed trades have no P&L recorded and are left out)` : ''}` : '-';
   const rTrades = closed.filter(t => t.pnl_r != null);
+  /* "-" when no closed trade has an R recorded: 0R would read as break-even. */
   const avgR = rTrades.length
-    ? (rTrades.reduce((s, t) => s + ((t.pnl_r as number) ?? 0), 0) / rTrades.length).toFixed(2)
-    : '0';
+    ? (rTrades.reduce((s, t) => s + ((t.pnl_r as number) ?? 0), 0) / rTrades.length).toFixed(2) + 'R'
+    : '-';
 
   const tradeLines = closed.map(t => [
     `Date: ${(t.created_at as string)?.slice(0, 10) ?? '-'}`,
@@ -39,7 +50,7 @@ function buildShadowPrompt(trades: Record<string, unknown>[]): string {
     `Setup: ${t.setup_type}`,
     `Entry: $${t.entry_price}`,
     `Exit: ${t.exit_price != null ? '$' + t.exit_price : '-'}`,
-    `SL: $${t.stop_loss}`,
+    `SL: ${stopLossNumber(t.stop_loss) !== null ? '$' + t.stop_loss : 'no stop'}`,
     `Leverage: ${t.leverage ?? 1}x`,
     `Result: ${t.result}`,
     `P&L: ${t.pnl_usd != null ? '$' + (t.pnl_usd as number).toFixed(2) : '-'}`,
@@ -51,7 +62,9 @@ function buildShadowPrompt(trades: Record<string, unknown>[]): string {
   return [
     'You are a trading coach and quantitative analyst specializing in crypto derivatives. Analyze this trader\'s most recent trades (your last 500 trades at most) and produce a Shadow Account report.',
     '',
-    `TRADES (your last 500 at most): ${trades.length} | CLOSED: ${closed.length} | WIN RATE: ${winRate}% | AVG R/TRADE: ${avgR}R | TOTAL P&L: $${totalPnL.toFixed(2)}`,
+    `TRADES (your last 500 at most): ${trades.length} | CLOSED: ${closed.length} | WIN RATE (wins of wins plus losses): ${winRate === '-' ? '-' : winRate + '%'}${breakEven ? ` (${breakEven} break-even trades not counted)` : ''} | AVG R/TRADE: ${avgR} | TOTAL P&L: ${totalPnLText}`,
+    '',
+    `SAMPLE SIZE: ${closed.length} closed trades. ${closed.length < 20 ? 'This is a small sample: say when a pattern rests on few trades, call it an early signal, and do not present a rule as established.' : 'Say when a pattern rests on fewer than about 20 trades.'} A "-" means not available, not zero.`,
     '',
     '=== TRADE HISTORY (closed trades only) ===',
     tradeLines,
@@ -97,6 +110,8 @@ export async function POST(req: NextRequest) {
 
   const { data: authData } = await getUserCompatForBilledCall(token);
   if (!authData.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  /* The reply language, from the page (an empty or older body is English). */
+  const toolLocale = resolveToolLocale(((await readJsonCapped(req, 1_024)).value as { locale?: unknown } | null)?.locale);
 
   // Pro-only. /upgrade sells the one-shot AI tools as a Pro feature
   // (UPGRADE_PRO_FEATURE_TOOL_POOL); this route is one of them. Without this
@@ -140,7 +155,7 @@ export async function POST(req: NextRequest) {
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${GROK_KEY}` },
     body: JSON.stringify({
       model: 'grok-4.3',
-      messages: [{ role: 'user', content: prompt }],
+      messages: [{ role: 'user', content: withToolLanguage(prompt, toolLocale) }],
       max_tokens: 1500,
     }),
     /* A network throw used to escape as a bare 500 with the use kept (#1631). It is given back, and answered like a non-2xx. */
