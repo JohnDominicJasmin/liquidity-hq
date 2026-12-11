@@ -150,24 +150,6 @@ export interface ChangelogEntry {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
-    /* THE BATCH RELEASE ENTRY (text by Dev, DATE AND TAG ARE PLACEHOLDERS: PM sets both at release; the date is the tagged commit's %cs, rule 22). ONE entry, at most 10 lines of 12 words or fewer (QA checks each line), for what a trader notices among everything merged into dev since v2026.12.10 (the sync PRs of the two release groups are NOT in it: when a group lands, PM
-       adds its lines in the same release). Left out on purpose, because a visitor cannot notice them: refund error lines (#3206), the one-way address record (#3176), cron time budgets, outcome timing and signal catch-up (#3154), the docs and test PRs. Tied to: #2978 #2994 #3069 #3096 #3104 #3105 #3107 #3125 #3131 #3132 #3134 #3140 #3141 #3142 #3143 #3145 #3152 #3175 #3185 #3189 #3191 #3192 #3194 #3195 #3196 #3203. Wording rows needed on production: the label migrations of these PRs (PM applies them). */
-    date: '2026-12-17',
-    tag: 'v2026.12.17',
-    items: [
-      "Arena: an out-of-date page reloads itself and runs your read.",
-      "Arena: the liquidation layer follows the timeframe, with estimated levels marked.",
-      "Arena: zones already closed through are no longer drawn.",
-      "Liquidation prices for per-thousand coins like PEPE are shown per token.",
-      "Password change asks for your current password.",
-      "Setup asks two questions and remembers them if you reload.",
-      "The magic-link screen can send the link again.",
-      "Journal: trades record when they closed; streaks and bias use it.",
-      "Funding, News, Research and Glossary text states facts, not trades or forecasts.",
-      "Refund Policy matches the Terms; every page has Skip to content.",
-    ],
-  },
-  {
     /* THE RELEASE ENTRY (text by Dev, DATE AND TAG ARE PLACEHOLDERS: PM sets both at release; the date is the tagged commit's %cs, rule 22). ONE entry for what is MERGED in dev since v2026.12.09.5 (owner's go 2026-12-10: pictures, both groups and every
        unmerged PR stay out, so no line here describes them). It replaces the held 'sixth release' entry (#3076). Tied to: #3097 #3099 #3139 #3117 | #3126 #3122 #3162 #3153 #3157 #3155 #3128 | #3066 #3133 | #3065 #3064 #3092 #3091 #3163 #3161 #3160 #3164 #3093 #3079 | #3116 #3118
        #3119 #3120 #3121 #3138 #3100 #3136 #3127 #3111 #3101 #3135 #3137 #3124 #3129 | #3060. Wording rows needed on production: the held label migrations of these PRs (PM applies them). */
