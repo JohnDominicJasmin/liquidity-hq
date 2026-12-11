@@ -3959,7 +3959,7 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
             className={`klc-tool-btn${showLiq ? ' on' : ''}`}
             aria-pressed={showLiq}
             onClick={() => onShowLiqChange(!showLiq)}
-            title={`${tl('CHART_LIQ_TITLE2')} ${(liqHistDays ?? 1) > 1 ? tl('CHART_LIQ_WINDOW_DAYS', { days: liqHistDays ?? 0 }) : tl('CHART_LIQ_WINDOW_24H')}${liqHistReadAt ? ` ${tl('CHART_LIQ_READ_AT', { time: new Date(liqHistReadAt).toLocaleTimeString(dateLocale(siteLocale), { hour: '2-digit', minute: '2-digit' }) })}` : ''}${liqHistOnly ? ` ${tl('CHART_LIQ_HIST_FROM', { venue: liqHistOnly === 'BN' ? 'Binance' : 'Bybit' })}` : ''}${liqHistPartial ? ` ${tl('LIQ_HISTORY_PARTIAL')}` : ''}${liqHistStatus === 'loading' ? ` ${tl('CHART_LIQ_LOADING', { days: liqHistDays ?? 0 })}` : liqHistStatus === 'unavailable' ? ` ${tl('CHART_LIQ_UNAVAILABLE', { days: liqHistDays ?? 0 })}` : ''}`}
+            title={`${tl('CHART_LIQ_TITLE_REALIZED')} ${(liqHistDays ?? 1) > 1 ? tl('CHART_LIQ_WINDOW_DAYS', { days: liqHistDays ?? 0 }) : tl('CHART_LIQ_WINDOW_24H')}${liqHistReadAt ? ` ${tl('CHART_LIQ_READ_AT', { time: new Date(liqHistReadAt).toLocaleTimeString(dateLocale(siteLocale), { hour: '2-digit', minute: '2-digit' }) })}` : ''}${liqHistOnly ? ` ${tl('CHART_LIQ_HIST_FROM', { venue: liqHistOnly === 'BN' ? 'Binance' : 'Bybit' })}` : ''}${liqHistPartial ? ` ${tl('LIQ_HISTORY_PARTIAL')}` : ''}${liqHistStatus === 'loading' ? ` ${tl('CHART_LIQ_LOADING', { days: liqHistDays ?? 0 })}` : liqHistStatus === 'unavailable' ? ` ${tl('CHART_LIQ_UNAVAILABLE', { days: liqHistDays ?? 0 })}` : ''}`}
           >
             {tl('CHART_LIQ')}{liqHistOnly ? `, ${tl('CHART_LIQ_VENUE_ONLY', { venue: liqHistOnly === 'BN' ? 'Binance' : 'Bybit' })}` : ''}{liqHistStatus === 'loading' ? '…' : liqHistStatus === 'unavailable' ? ` ${tl('CHART_LIQ_NA')}` : ''}
           </button>
@@ -4051,7 +4051,6 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
                 ['MAX PAIN', 'CHART_LEGEND_MAX_PAIN'],
                 ['γ FLIP', 'CHART_LEGEND_GEX_FLIP'],
                 ['REALIZED', 'CHART_LEGEND_REALIZED2'],
-                ['ESTIMATED', 'CHART_LEGEND_ESTIMATED'],
                 ['T · E · S', 'CHART_LEGEND_POSITION'],
                 ['↑ n', 'CHART_LEGEND_SQZ_UP'],
                 ['↓ n', 'CHART_LEGEND_SQZ_DOWN'],
