@@ -1,4 +1,6 @@
 ﻿'use client';
+import { useUndoDelete } from '@/components/UndoToast';
+import { putBack } from '@/lib/undoRestore';
 import SignInAgainLink from '@/components/SignInAgainLink';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { useState, useEffect, useCallback, useRef } from 'react';
@@ -21,7 +23,7 @@ import { SkeletonBar } from '@/components/Skeleton';
 import { useLabels } from '@/lib/labels';
 import { telegramTestErrorText } from '@/lib/aiErrorText';
 import { STRUCTURE_TFS, structureOnKey } from '@/lib/structurePrefs';
-import PageHint from '@/components/PageHint';
+import PageHintLine from '@/components/PageHintLine';
 import { track } from '@/lib/analytics';
 import { SHOW_PERFORMANCE_STATS } from '@/lib/flags';
 import { alertErrorText } from '@/lib/alertErrorText';
@@ -79,6 +81,7 @@ const LOAD_RETRY_MS = [3_000, 10_000, 30_000];
 
 export default function AlertsPage() {
   const { t } = useLabels();
+  const undo = useUndoDelete();
   const { user, entitlementStatus, entitlementsLoading, retryEntitlements, loading: authLoading } = useAuth();
   /* #1309 item 12: `entitlementStatus` reads 'not_entitled' while a signed-in user's subscription is still
      being read, so a Pro/trial account was shown "Unlock Pro" until the read settled. Nothing is claimed
@@ -99,9 +102,6 @@ export default function AlertsPage() {
 
   const [testState, setTestState]   = useState<'idle' | 'sending' | 'ok' | 'err'>('idle');
   const [testErr, setTestErr]       = useState('');
-  const [checkState, setCheckState] = useState<'idle' | 'checking' | 'done' | 'err'>('idle');
-  const [checkResult, setCheckResult] = useState<{ fired: string[]; note?: string } | null>(null);
-  const [checkErr, setCheckErr]       = useState('');
 
   // Connect-Telegram state. The chat ID is never typed here any more - the
   // user proves the chat is theirs by sending a one-time code to the bot.
@@ -493,8 +493,17 @@ export default function AlertsPage() {
     setPaAdding(false);
   };
 
-  const deletePriceAlert = async (id: number) => {
+  const deletePriceAlert = (id: number) => {
     setPaError('');
+    const index = priceAlerts.findIndex(a => a.id === id);
+    const item = priceAlerts[index];
+    if (!item) return;
+    const putItBack = () => setPriceAlerts(prev => putBack(prev, item, index, a => a.id));
+    // Off the screen now; deleted on the server when the Undo time runs out. A refused delete puts it back, with the reason.
+    setPriceAlerts(prev => prev.filter(a => a.id !== id));
+    undo.start(() => removePriceAlert(id, putItBack), putItBack, 'alert');
+  };
+  const removePriceAlert = async (id: number, putItBack: () => void) => {
     try {
       const token = await getAuthToken();
       const res = await fetch(`/api/price-alerts?id=${id}`, {
@@ -502,9 +511,9 @@ export default function AlertsPage() {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       const d = await res.json().catch(() => ({} as { error?: string }));
-      if (!res.ok) { setPaError(alertErrorText(t, res.status, d.error, 'ALERTS_REMOVE_ALERT_FAILED')); return; }
-      setPriceAlerts(prev => prev.filter(a => a.id !== id));
+      if (!res.ok) { putItBack(); setPaError(alertErrorText(t, res.status, d.error, 'ALERTS_REMOVE_ALERT_FAILED')); return; }
     } catch {
+      putItBack();
       setPaError(t('ALERTS_REMOVE_ALERT_FAILED'));
     }
   };
@@ -580,50 +589,6 @@ export default function AlertsPage() {
     setDisconnecting(false);
   };
 
-  // Hits /api/alerts/preview, NOT the alert cron. This used to call
-  // /api/telegram/alert directly, which stopped working the moment the cron
-  // routes were made fail-closed - a browser has no cron secret, so every
-  // press returned 401 and the button showed nothing but its own failure
-  // state. The preview route answers for this user only, sends nothing, and
-  // mutates nothing (see the note at the top of that file for why touching the
-  // cron's dedup state would be worse than the dead button).
-  const checkNow = async () => {
-    setCheckState('checking'); setCheckResult(null); setCheckErr('');
-    /* THE CHECK TRIES AGAIN BY ITSELF (bounty PM-B31): a request that timed out or hit a server error is sent once more before anything is said, so the customer is not asked to wait and retry. */
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const token = await getAuthToken();
-        const res = await fetch('/api/alerts/preview', {
-          method: 'POST',
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-          signal: deadlineSignal(30_000),
-        });
-        if (!res.ok) {
-          const d = await res.json().catch(() => ({}));
-          // Pro gate, not a failure. Without this the button reports the server's
-          // error code as if the request had broken - and fixing the route's
-          // label alone would have made that read "PRO_REQUIRED", which is worse
-          // than the "Pro required" it replaced. Same locked-state handling as
-          // DryPowder, HypothesisTracker and TradeJournal.
-          if (res.status === 403 && d.error === 'PRO_REQUIRED') {
-            setCheckState('idle');
-            setUpgradeGate(t('ALERTS_UPGRADE_GATE_FEATURE_LABEL'));
-            return;
-          }
-          if (res.status >= 500 && attempt === 0) continue;   // a server error: once more before saying so
-          throw new Error(d.error ?? t('ALERTS_SERVER_ERROR', { status: res.status }));
-        }
-        setCheckResult(await res.json());
-        setCheckState('done');
-        return;
-      } catch (e) {
-        if (attempt === 0) continue;   // a timeout or a dropped connection: once more before saying so
-        setCheckErr(e instanceof Error ? e.message : t('ALERTS_CHECK_REQUEST_FAILED'));
-        setCheckState('err');
-      }
-    }
-  };
-
   const botLink = botUsername ? `https://t.me/${botUsername}` : null;
   const botLabel = botUsername ? `@${botUsername}` : t('ALERTS_BOT_FALLBACK_NAME');
 
@@ -666,12 +631,13 @@ export default function AlertsPage() {
 
   return (
     <div className="alerts-term-wrap">
-      <PageHint pageKey="alerts" title={t('ALERTS_HINT_TITLE')} body={t('ALERTS_HINT_BODY')} />
-      {/* Header */}
+      {undo.node}
+      {/* Header: the title, its one-line subtitle, then the tip as one plain line (owner-approved picture, 2026-12-10) */}
       <div className="mb-header">
         <h1 className="mb-title">{t('ALERTS_PAGE_TITLE')}</h1>
         <div className="mb-subtitle">{t('ALERTS_PAGE_SUBTITLE')}</div>
       </div>
+      <PageHintLine pageKey="alerts" body={t('ALERTS_HINT_BODY')} />
 
       {SHOW_PERFORMANCE_STATS && <AlertOutcomes />}
 
@@ -683,7 +649,7 @@ export default function AlertsPage() {
           (same component/pattern as Arena's other Pro-gated cards) instead
           of a form they can look at but not touch. */}
       {entitlementsResolving ? (
-        <div className="card" style={{ marginBottom: 10 }}><SkeletonBar width={160} height={14} /></div>
+        <div className="ax-panel"><SkeletonBar width={160} height={14} /></div>
       ) : !authLoading && entitlementStatus === 'unknown' ? (
         <EntitlementUnknownCard title={t('ALERTS_CONNECT_TELEGRAM_TITLE')} onRetry={retryEntitlements} />
       ) : !authLoading && entitlementStatus !== 'entitled' ? (
@@ -698,31 +664,12 @@ export default function AlertsPage() {
           bot and the webhook writes the chat ID server-side. See
           supabase/migrations/20260807j_telegram_link_codes.sql for why the
           old paste-your-chat-ID form had to go. */
-      <div className="card" style={{ marginBottom: 10 }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
-          <div className="lbl" style={{ margin: 0 }}>{t('ALERTS_CONNECT_TELEGRAM_TITLE')}</div>
-          {settingsLoading ? (
-            <SkeletonBar width={70} height={12} />
-          ) : isConnected ? (
-            <span style={{
-              display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 'var(--fs-caption)', fontWeight: 700,
-              padding: '3px 9px', borderRadius: 20, color: 'var(--green-2)',
-              background: '#34d39914', border: '0.5px solid #34d39944',
-            }}>
-              <span style={{ width: 5, height: 5, borderRadius: '50%', background: '#34d399', boxShadow: '0 0 5px #34d399' }} />
-              {t('ALERTS_STATUS_CONNECTED')}
-            </span>
-          ) : (
-            <span style={{
-              display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 'var(--fs-caption)', fontWeight: 700,
-              padding: '3px 9px', borderRadius: 20, color: 'var(--red)',
-              background: 'transparent', border: '0.5px solid var(--bdr)',
-            }}>
-              <span style={{ width: 5, height: 5, borderRadius: '50%', background: '#f87171' }} />
-              {t('ALERTS_STATUS_NOT_CONNECTED')}
-            </span>
-          )}
-        </div>
+      <section className="ax-panel" aria-label={t('ALERTS_CONNECT_TELEGRAM_TITLE')}>
+        {settingsLoading ? (
+          <SkeletonBar width={70} height={12} />
+        ) : (
+          <div className={`ax-status ${isConnected ? 'on' : 'off'}`}><i aria-hidden="true" />{isConnected ? t('ALERTS_STATUS_CONNECTED') : t('ALERTS_STATUS_NOT_CONNECTED')}</div>
+        )}
 
         {isConnected ? (
           /* ── Connected state ──
@@ -730,12 +677,10 @@ export default function AlertsPage() {
               supplied it and never needs it, and printing it back only
               teaches people it is a value worth copying around. */
           <div>
-            <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', marginBottom: 14, lineHeight: 1.6 }}>
-              {t('ALERTS_CONNECTED_DESC')}
-            </div>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <p className="ax-body">{t('ALERTS_CONNECTED_DESC')}</p>
+            <div className="ax-actions">
               <button
-                className={`tg-action-btn${testState === 'ok' ? ' tg-btn-ok' : testState === 'err' ? ' tg-btn-err' : ''}`}
+                className={`tjx-outline fit${testState === 'ok' ? ' ok' : testState === 'err' ? ' bad' : ''}`}
                 onClick={sendTest}
                 disabled={testState === 'sending'}
               >
@@ -743,7 +688,7 @@ export default function AlertsPage() {
               </button>
               <TelegramTestAlertButton />
               <button
-                className="tg-action-btn tg-btn-secondary"
+                className="tjx-link"
                 onClick={disconnectTelegram}
                 disabled={disconnecting}
               >
@@ -757,9 +702,7 @@ export default function AlertsPage() {
         ) : (
           /* ── Not connected ── */
           <div>
-            <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginBottom: 16, lineHeight: 1.6 }}>
-              {t('ALERTS_WIZARD_INTRO')}
-            </div>
+            <p className="ax-body">{t('ALERTS_WIZARD_INTRO')}</p>
 
             {!webhookOk && (
               <div style={{
@@ -790,10 +733,9 @@ export default function AlertsPage() {
             {!linkCode ? (
               <>
                 <button
-                  className="tg-action-btn"
+                  className="tjx-primary block"
                   onClick={requestLinkCode}
                   disabled={linkIssuing}
-                  style={{ width: '100%' }}
                 >
                   {linkIssuing ? t('ALERTS_CONNECT_PREPARING') : t('ALERTS_CONNECT_TELEGRAM_TITLE')}
                 </button>
@@ -895,7 +837,7 @@ export default function AlertsPage() {
                           /start {linkCode.code}
                         </code>
                         <button
-                          className="tg-action-btn tg-btn-secondary"
+                          className="tjx-outline fit"
                           onClick={copyStartCommand}
                           style={{ flexShrink: 0, whiteSpace: 'nowrap' }}
                         >
@@ -926,7 +868,7 @@ export default function AlertsPage() {
 
                   <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
                     <button
-                      className="tg-action-btn tg-btn-secondary"
+                      className="tjx-outline fit"
                       onClick={requestLinkCode}
                       disabled={linkIssuing}
                     >
@@ -946,7 +888,7 @@ export default function AlertsPage() {
             )}
           </div>
         )}
-      </div>
+      </section>
       )}
 
       {/* ── Price Alerts ─────────────────────────────────────────────────── */}
@@ -955,7 +897,7 @@ export default function AlertsPage() {
         desc={t('ALERTS_AUTHGATE_DESC')}
       >
         {entitlementsResolving ? (
-          <div className="card" style={{ marginBottom: 10 }}><SkeletonBar width={160} height={14} /></div>
+          <div className="ax-panel"><SkeletonBar width={160} height={14} /></div>
         ) : !authLoading && entitlementStatus === 'unknown' ? (
           <EntitlementUnknownCard title={t('ALERTS_PRICE_ALERTS_LABEL')} onRetry={retryEntitlements} />
         ) : !authLoading && entitlementStatus !== 'entitled' ? (
@@ -970,105 +912,82 @@ export default function AlertsPage() {
             onUnlock={() => setUpgradeGate(t('ALERTS_PRICE_ALERTS_LABEL'))}
           />
         ) : (
-        <div className="card" style={{ marginBottom: 10 }}>
-          <div className="lbl" style={{ marginBottom: 12 }}>{t('ALERTS_PRICE_ALERTS_LABEL')}</div>
-          <div className="pa-form">
-            <select className="pa-select" aria-label={t('ALERTS_COIN_ARIA')} value={paCoin} onChange={e => setPaCoin(e.target.value)}>
-              {COIN_OPTIONS.map(c => <option key={c} value={c}>{COIN_LABELS[c]}</option>)}
-            </select>
-            <select className="pa-select" aria-label={t('ALERTS_DIRECTION_ARIA')} value={paDir} onChange={e => setPaDir(e.target.value as 'above' | 'below')}>
-              <option value="above">{t('ALERTS_DIR_ABOVE_OPTION')}</option>
-              <option value="below">{t('ALERTS_DIR_BELOW_OPTION')}</option>
-            </select>
-            <input
-              className="pa-input" aria-label={t('ALERTS_PRICE_ARIA')} type="number" placeholder={t('ALERTS_PRICE_PLACEHOLDER')}
-              value={paPrice} onChange={e => setPaPrice(e.target.value)}
-            />
-            <input
-              className="pa-input pa-input-label" aria-label={t('ALERTS_NOTE_ARIA')} type="text" placeholder={t('ALERTS_NOTE_PLACEHOLDER')}
-              value={paLabel} onChange={e => setPaLabel(e.target.value)}
-            />
-            <button className="tg-action-btn" onClick={addPriceAlert} disabled={paAdding || !paPrice}>
-              {paAdding ? t('ALERTS_ADDING') : t('ALERTS_ADD_ALERT_BUTTON')}
-            </button>
+        <section className="ax-panel">
+          <h4>{t('ALERTS_PRICE_ALERTS_LABEL')}</h4>
+          <div className="ax-form">
+            <div className="ax-field">
+              <label htmlFor="pa-coin">{t('ALERTS_COIN_ARIA')}</label>
+              <select id="pa-coin" className="ax-ctl" value={paCoin} onChange={e => setPaCoin(e.target.value)}>
+                {COIN_OPTIONS.map(c => <option key={c} value={c}>{COIN_LABELS[c]}</option>)}
+              </select>
+            </div>
+            <div className="ax-field">
+              <label htmlFor="pa-dir">{t('ALERTS_DIRECTION_ARIA')}</label>
+              <select id="pa-dir" className="ax-ctl" value={paDir} onChange={e => setPaDir(e.target.value as 'above' | 'below')}>
+                <option value="above">{t('ALERTS_DIR_ABOVE_OPTION')}</option>
+                <option value="below">{t('ALERTS_DIR_BELOW_OPTION')}</option>
+              </select>
+            </div>
+            <div className="ax-field wide">
+              <label htmlFor="pa-price">{t('ALERTS_PRICE_ARIA')}</label>
+              <input id="pa-price" className="ax-ctl mono" type="number" placeholder={t('ALERTS_PRICE_PLACEHOLDER')} value={paPrice} onChange={e => setPaPrice(e.target.value)} />
+            </div>
+            <div className="ax-field wide">
+              <label htmlFor="pa-note">{t('ALERTS_NOTE_ARIA')}</label>
+              <input id="pa-note" className="ax-ctl" type="text" placeholder={t('ALERTS_NOTE_PLACEHOLDER')} value={paLabel} onChange={e => setPaLabel(e.target.value)} />
+            </div>
           </div>
+          <button type="button" className="tjx-outline accent" onClick={addPriceAlert} disabled={paAdding || !paPrice}>
+            {paAdding ? t('ALERTS_ADDING') : t('ALERTS_ADD_ALERT_BUTTON')}
+          </button>
           {paError && <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)', marginTop: 8 }}>{paError}{paError === t('ALERTS_ERR_SIGN_IN') && <SignInAgainLink />}</div>}
+          {undo.inlineFor('alert')}
           {paLoading ? (
             <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 10 }}>{t('ALERTS_LOADING')}</div>
           ) : paLoadFailed ? null : priceAlerts.length === 0 ? (
             /* #1702: nothing is rendered here when the read failed. The error line above is true and already there; "No price alerts"
                would be a claim we cannot make. A friendlier "Couldn't load this - try again" is deliberately NOT added in this change:
                it is new copy, which needs the owner's word and a locale migration, and the lie is removed without it. */
-            <div className="empty-state" style={{ marginTop: 8 }}>
-              <div className="empty-state-title">{t('ALERTS_NO_PRICE_ALERTS_TITLE')}</div>
-              <div className="empty-state-sub">{t('ALERTS_NO_PRICE_ALERTS_SUB')}</div>
+            <div className="tjx-empty in">
+              <h4>{t('ALERTS_NO_PRICE_ALERTS_TITLE')}</h4>
+              <p>{t('ALERTS_NO_PRICE_ALERTS_SUB')}</p>
             </div>
           ) : (
-            <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div className="ax-rows">
               {priceAlerts.map(alert => (
-                <div key={alert.id} className="pa-row">
-                  <span className="pa-coin">{COIN_LABELS[alert.coin] ?? alert.coin.toUpperCase()}</span>
-                  <span className="pa-dir">
-                    <span aria-hidden="true">{alert.direction === 'above' ? '↑' : '↓'}</span>
-                    <span className="sr-only">{alert.direction === 'above' ? t('ALERTS_DIR_ABOVE_SR') : t('ALERTS_DIR_BELOW_SR')}</span>
-                  </span>
-                  <span className="pa-price">${parseFloat(String(alert.target_price)).toLocaleString()}</span>
-                  {alert.label && <span className="pa-note">{alert.label}</span>}
-                  <button className="pa-del" aria-label={t('ALERTS_DELETE_ARIA')} onClick={() => deletePriceAlert(alert.id)}>✕</button>
+                <div key={alert.id} className="ax-row">
+                  <div className="ax-row-main">
+                    <div>
+                      <span className="ax-coin">{COIN_LABELS[alert.coin] ?? alert.coin.toUpperCase()}</span>{' '}
+                      <span className={`ax-dir ${alert.direction === 'above' ? 'up' : 'dn'}`}>
+                        <span aria-hidden="true">{alert.direction === 'above' ? '↑' : '↓'}</span>
+                        <span className="sr-only">{alert.direction === 'above' ? t('ALERTS_DIR_ABOVE_SR') : t('ALERTS_DIR_BELOW_SR')}</span>
+                      </span>{' '}
+                      <b className="mono">${parseFloat(String(alert.target_price)).toLocaleString()}</b>
+                    </div>
+                    {alert.label && <div className="ax-row-note">{alert.label}</div>}
+                  </div>
+                  <button type="button" className="tj-del-btn" aria-label={t('ALERTS_DELETE_ARIA')} onClick={() => deletePriceAlert(alert.id)}>
+                    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinejoin="round" /></svg>
+                  </button>
                 </div>
               ))}
             </div>
           )}
-          <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 10, lineHeight: 1.5 }}>
-            {t('ALERTS_PRICE_ALERT_FOOTER')}
-          </div>
-        </div>
+          <p className="ax-small">{t('ALERTS_PRICE_ALERT_FOOTER')}</p>
+        </section>
         )}
       </AuthGate>
 
-
-      {/* ── Manual Check ─────────────────────────────────────────────────── */}
-      {isConnected && (
-        <div className="card" style={{ marginBottom: 10 }}>
-          <div className="lbl" style={{ marginBottom: 4 }}>{t('ALERTS_MANUAL_CHECK_LABEL')}</div>
-          {/* States the scope. Without it "No conditions active right now"
-              reads as a claim about every alert type, when this only covers
-              the two rules with per-coin/timeframe settings on this page. */}
-          <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginBottom: 10, lineHeight: 1.6 }}>
-            {t('ALERTS_MANUAL_CHECK_DESC')}
-          </div>
-          <button
-            className={`tg-action-btn tg-btn-secondary${checkState === 'err' ? ' tg-btn-err' : ''}`}
-            onClick={checkNow}
-            disabled={checkState === 'checking'}
-          >
-            {checkState === 'checking' ? t('ALERTS_CHECKING') : checkState === 'err' ? t('ALERTS_CHECK_FAILED_RETRY') : t('ALERTS_CHECK_NOW_BUTTON')}
-          </button>
-          {checkState === 'done' && checkResult && (
-            <div style={{ marginTop: 10, fontSize: 'var(--fs-caption)', color: 'var(--txt2)', lineHeight: 1.7 }}>
-              {checkResult.fired?.length === 0
-                ? `${t('ALERTS_NO_CONDITIONS_ACTIVE2')}${checkResult.note ? ` (${checkResult.note})` : ''}`
-                : t('ALERTS_FIRED_LIST', { list: checkResult.fired.join(', ') })}
-            </div>
-          )}
-          {checkState === 'err' && (
-            <div style={{ marginTop: 8, fontSize: 'var(--fs-caption)', color: 'var(--red)' }}>
-              {checkErr || t('ALERTS_CHECK_TIMEOUT_FALLBACK2')}
-            </div>
-          )}
-        </div>
-      )}
 
       {/* ── Alert Conditions ─────────────────────────────────────────────── */}
       {/* Locked state already shown once, above (Telegram card) - repeating
           the same "Unlock Pro" pitch here read as a hard sell, not a second
           real gate. Free/signed-out users just don't see this section at all. */}
       {entitlementStatus === 'entitled' && (
-      <div className="card" style={{ marginBottom: 10 }}>
-        <div className="lbl" style={{ marginBottom: 4 }}>{t('ALERTS_CONDITIONS_LABEL')}</div>
-        <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginBottom: 10 }}>
-          {t('ALERTS_MUTE_HINT_PREFIX')}
-        </div>
+      <section className="ax-panel">
+        <h4>{t('ALERTS_CONDITIONS_LABEL')}</h4>
+        <p className="ax-small">{t('ALERTS_MUTE_HINT_PREFIX')}</p>
         {muteErr && <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)', marginBottom: 8 }}>{muteErr}</div>}
         {/* #1167: distinct from muteErr above - this is "we don't actually know
             your real mute settings yet", not a save failure. The toggles below
@@ -1320,7 +1239,7 @@ export default function AlertsPage() {
           </div>
         </div>
 
-      </div>
+      </section>
       )}
 
       <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', textAlign: 'center', marginBottom: 16 }}>

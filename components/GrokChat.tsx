@@ -1,4 +1,5 @@
 'use client';
+import { useUndoDelete } from '@/components/UndoToast';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { renderChatMarkdown } from '@/lib/renderChatMarkdown';
@@ -19,6 +20,7 @@ import { useGrokUsage } from '@/components/GrokUsageProvider';
 import { Warn } from '@/components/icons';
 import { getAuthToken } from '@/lib/supabase';
 import { nextResetLocalTime } from '@/lib/resetTime';
+import { putBack } from '@/lib/undoRestore';
 import { withAlpha } from '@/lib/color';
 import { computeSectorRotation } from '@/lib/sectorRotation';
 import { latestStructureSignal, describeStructureSignal } from '@/lib/priceAction';
@@ -195,6 +197,7 @@ export default function GrokChat() {
   const { entitlementStatus, entitlementsLoading } = useAuth();
   const { settings, settingsLoadStatus } = useSettings();
   const { t, locale } = useLabels();
+  const undo = useUndoDelete();
 
   const [open,           setOpen]           = useState(false);
   const [expanded,       setExpanded]       = useState(false);
@@ -274,6 +277,8 @@ export default function GrokChat() {
 
   /* conversation history */
   const [convos,     setConvos]     = useState<SavedConvo[]>([]);
+  const convosRef = useRef(convos);
+  useEffect(() => { convosRef.current = convos; }, [convos]);
   const currentIdRef                = useRef<string>(genId());
 
   const [fabVisible,    setFabVisible]    = useState(true);
@@ -404,7 +409,10 @@ export default function GrokChat() {
         const style = getComputedStyle(ctl);
         if (style.visibility === 'hidden' || style.display === 'none' || style.pointerEvents === 'none') continue;
         const small = cr.width <= SMALL && cr.height <= SMALL;
-        if (small || (ow * oh) / (cr.width * cr.height) >= 0.25) { covers = true; break; }
+        /* A FIELD IS COVERED BY ANY REAL OVERLAP (QA page 2): the circle hid the right edge of a full-width select and a number box, which is far under a quarter of a wide field, so it stayed put. 8 px each way is
+           a thumb's width of the field; a grazing edge still does not count (the 2 px test above). */
+        const isField = ctl.matches('input,select,textarea');
+        if (small || (isField && ow >= 8 && oh >= 8) || (ow * oh) / (cr.width * cr.height) >= 0.25) { covers = true; break; }
       }
       setFabCovering(prev => (prev === covers ? prev : covers));
     };
@@ -640,14 +648,17 @@ export default function GrokChat() {
 
   function deleteConvo(id: string, e: React.MouseEvent) {
     e.stopPropagation();
-    const updated = convos.filter(c => c.id !== id);
-    persistHistory(user?.id, updated);
-    setConvos(updated);
+    const index = convos.findIndex(c => c.id === id);
+    const item = convos[index];
+    if (!item) return;
+    setConvos(prev => prev.filter(c => c.id !== id));
+    // Gone from the screen now; what is on screen then is saved when the Undo time runs out. Undo puts back only this conversation.
+    undo.start(() => persistHistory(user?.id, convosRef.current), () => setConvos(prev => putBack(prev, item, index, c => c.id)), 'conversation');
   }
 
   /* ── Misc ── */
   const handleSend   = () => { if (!input.trim() || loading) return; sendMsg(input.trim()); };
-  const clearChat    = () => { setMsgs([]); setError(''); };
+  const clearChat    = () => { const before = msgs; setMsgs([]); setError(''); undo.start(() => {}, () => setMsgs(before), 'chat'); };
   const closeAll     = () => { setOpen(false); setExpanded(false); setHistView(false); setShowLoginModal(false); };
   const toggleExpand = () => setExpanded(v => !v);
   // Refs, not selector strings: __tests__/testIdParity counts the literal data-testid text in the source.
@@ -721,6 +732,7 @@ export default function GrokChat() {
 
   return (
     <>
+      {undo.node}
       {/* ── Backdrop (expanded only) ── */}
       {open && expanded && <div className="gchat-backdrop" onClick={closeAll} aria-hidden />}
 
@@ -846,6 +858,8 @@ export default function GrokChat() {
         </div>
 
         {/* ════ HISTORY VIEW ════ */}
+        {undo.inlineFor('conversation')}
+        {undo.inlineFor('chat')}
         {histView ? (
           <div className="gchat-hist-view">
             {convos.length === 0 ? (
