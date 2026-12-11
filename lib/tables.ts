@@ -11,6 +11,7 @@ export const T = {
   grok_usage:         `${p}grok_usage`,
   global_ai_usage:    `${p}global_ai_usage`,
   liq_events:         `${p}liq_events`,
+  liq_buckets:        `${p}liq_buckets`,   // a FUNCTION (supabase/migrations/20261211i_liq_buckets_rpc.sql), named like the tables
   user_settings:      `${p}user_settings`,
   muted_alerts:       `${p}muted_alerts`,
   user_onboarding:    `${p}user_onboarding`,
@@ -30,6 +31,7 @@ export const T = {
   ls_webhook_events:   `${p}ls_webhook_events`,
   boomfi_webhook_events: `${p}boomfi_webhook_events`,
   whop_webhook_events:   `${p}whop_webhook_events`,
+  pending_refunds:       `${p}pending_refunds`,
   news:                `${p}news`,
   econ_snapshot:       `${p}econ_snapshot`,
   market_snapshot:     `${p}market_snapshot`,

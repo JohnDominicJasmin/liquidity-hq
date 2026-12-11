@@ -47,6 +47,8 @@ import Tip from '@/components/Tip';
 import { SHOW_PERFORMANCE_STATS } from '@/lib/flags';
 import LiqFeed, { type Bucket } from '@/components/LiqFeed';
 import { topClustersForCoin, acceptClusterEmission, formatClustersForPrompt } from '@/lib/liqClusters';
+import { buildLiqLevels, liqProfile } from '@/lib/liqLayers';
+import { useLiqWindow } from '@/lib/useLiqWindow';
 import UsageMeter, { UsageInline } from '@/components/UsageMeter';
 import { useEMAStrategy, strategyToGrokLine, STRATEGY_LOADING, StrategySignal, DEFAULT_FILTER_PARAMS, STRICT_FILTER_PARAMS, SIGNAL_OLD_BARS } from '@/lib/useEMAStrategy';
 import { fetchBybitKlinesRetry } from '@/lib/bybitKlines';
@@ -60,12 +62,12 @@ import { strategyReasonText } from '@/lib/strategies/reason';
 import { publishArenaChatState } from '@/lib/arenaChatState';
 import { AUTO_SET_ID, CUSTOM_SET_ID } from '@/lib/strategyRegistry';
 import { describeSelection, overlayStates, selectableIds, selectionForPlan } from '@/lib/strategyRegistry';
-import { coinLockedForUnpaid, gateSignal, signalPlanFor } from '@/lib/signalCoinGate';
+import { coinLockedForUnpaid, gateSignal, signalPlanFor, FREE_SIGNAL_COINS } from '@/lib/signalCoinGate';
 import CoinMarketSnapshot from '@/components/CoinMarketSnapshot';
 import CoinIcon from '@/components/CoinIcon';
 import { useLabels } from '@/lib/labels';
 import StalePriceAge, { useHeldWhileStale } from '@/components/StalePriceAge';
-import { healthGradeA11y } from '@/lib/healthGradeA11y';
+import { healthGradeA11y, healthGradeName } from '@/lib/healthGradeA11y';
 import type { LabelKey } from '@/lib/labelKeys';
 import { arenaPriceUnit, binanceKlineSource, coinKind, coinLabel, coinCaveat, coinRow, currencyPrefix, TRADFI_CATEGORY_COINS, type CoinKind } from '@/lib/coins';
 import { GATED_TFS as LIMIT_GATED_TFS, FREE_FALLBACK_TF as LIMIT_FREE_FALLBACK_TF, CHART_TFS, ARENA_TFS } from '@/lib/limits';
@@ -77,7 +79,10 @@ import { priceDigits, priceText, signedUsd } from '@/lib/numberFormat';
 import { arenaNumberFields } from '@/lib/arenaContextFields';
 import { announcePageCoin } from '@/lib/pageCoin';
 import { ageText, utcStamp } from '@/lib/promptTime';
+import { WHALE_USD_THRESHOLD } from '@/lib/aggTradesSummary';
+import { fundingBandOf } from '@/lib/fundingBands';
 import AiDisclaimer from '@/components/AiDisclaimer';
+import { dateLocale } from '@/lib/dateLocale';
 
 /* Slowest rate at which realized liquidation clusters are handed to the chart.
    Matches LiqFeed's own EVENTS_EMIT_MS for the same reason: the clusters
@@ -94,6 +99,7 @@ function distInputsFromCoin(d: CoinData, belowVwap?: boolean | null): Distributi
     change24hPct:   d.change ?? null,
     cvdDivergence:  d.cvdDivergence,
     takerBuyRatio:  d.takerBuyRatio,
+    takerBasis:     d.takerBasis,
     oiTrend:        d.oiTrend,
     whaleLongRatio: d.bnWhaleLongRatio,
     fundingRatePct: d.fundingRate != null ? d.fundingRate * 100 : null,
@@ -276,6 +282,11 @@ const ARENA_HIST_KEY = ARENA_HISTORY_NAME;
 const STALE_RERUN_KEY = 'lhq_arena_stale_rerun_v1';
 const STALE_RELOADED_KEY = 'lhq_arena_stale_reloaded_v1';
 const STALE_RELOAD_WINDOW_MS = 120_000;
+/** How long after the page loads a coin or timeframe that differs from the refused one may still be the page arriving (settings seeding), not a change. */
+const STALE_SETTLE_MS = 8000;
+/* THE RE-RUN WAITS FOR THE PAGE'S OWN FIRST READS (QA's console on #2978, run 48447584211): a read started the instant the page mounts competes with the chart's eight or more candle requests, and in that
+   window the read's own candle answer came back with its headers and its body never finished (30 s, no error). Started a moment later, the same read finishes in milliseconds (QA's control run). */
+const STALE_RERUN_MIN_AGE_MS = 3000;
 
 // Fast timeframes are Pro-only (rule lives in lib/limits.ts so Settings and
 // onboarding enforce the same list). Free users are clamped to 30m and up;
@@ -441,6 +452,23 @@ function ArenaContent() {
     () => topClustersForCoin(arenaLiqClusters, selectedCoin),
     [arenaLiqClusters, selectedCoin],
   );
+  /* THE LIQUIDATION LAYER FOLLOWS THE TIMEFRAME (owner bug, 2026-12-10): a longer look-back and a wider price range on the higher timeframes, realized levels from the
+     stored feed plus the estimated ones the Liq map page computes (lib/liqLayers.ts). While the longer read is loading the live 24 h clusters stand in, never an empty
+     layer. The AI read and the strategies keep reading the 24 h clusters above. */
+  const liqProf = useMemo(() => liqProfile(readTf), [readTf]);
+  const liqWin = useLiqWindow(selectedCoin, liqProf.days);
+  const selLiqCoin = store.coins[selectedCoin];
+  const liqHistStatus: 'loading' | 'unavailable' | null = liqProf.days > 1 && !liqWin.buckets ? (liqWin.failed ? 'unavailable' : 'loading') : null;
+  const liqLevels = useMemo(() => {
+    const u = arenaPriceUnit(selectedCoin);
+    /* A LONGER LOOK-BACK THAT HAS NOT ARRIVED DRAWS NO REALIZED LEVELS (data-integrity hunt): the 24 h live clusters used to stand in under the same "Realized" labels on the 2h to 1M charts, which ask for 3 to 7 days, and the
+       lines jumped when the real read landed. The chart's Liq button says "loading" or "n/a" instead (liqHistStatus below). The 1m to 1h charts ask for 24 h and keep the live clusters. */
+    const realized = liqWin.buckets ? (u === 1 ? liqWin.buckets : liqWin.buckets.map(b => ({ ...b, price: b.price * u }))) : (liqProf.days > 1 ? [] : arenaLiqClusters);
+    const market = selLiqCoin?.price && selLiqCoin?.oi
+      ? { price: selLiqCoin.price * u, oi: selLiqCoin.oi, longRatio: selLiqCoin.longRatio ?? null, shortRatio: selLiqCoin.shortRatio ?? null }
+      : null;
+    return buildLiqLevels(realized, selectedCoin, market, liqProf);
+  }, [liqWin.buckets, arenaLiqClusters, selectedCoin, selLiqCoin?.price, selLiqCoin?.oi, selLiqCoin?.longRatio, selLiqCoin?.shortRatio, liqProf]);
   /* THE SETUP CARD CLEARS THE RAIL AT ITS REAL WIDTH (PM, 2026-11-20, QA: between 981 and 1099 px the rail is ~486 px wide, not 320, so a fixed offset left the card on it): the page measures the rail and publishes the distance from its left edge to the right edge of the viewport as --arena-rail-clear on <html>;
      app/globals.css positions the Setup pill and card with it (and falls back to its own calc() until the first measurement). Only from 981 px up (below that the rail is a full-width section); removed when the page unmounts. */
   useEffect(() => {
@@ -1463,7 +1491,7 @@ function ArenaContent() {
     /* Exchange net flow */
     const exchangeNetFlow = store.btcExchangeNetFlow != null
       ? signedUsd(store.btcExchangeNetFlow, 'M', 1)
-        + (store.btcExchangeNetFlow > 50 ? ' (inflow - sell pressure)' : store.btcExchangeNetFlow < -50 ? ' (outflow - accumulation)' : ' (neutral)')
+        + (store.btcExchangeNetFlow > 50 ? ' (net flow into exchanges)' : store.btcExchangeNetFlow < -50 ? ' (net flow out of exchanges)' : ' (near zero)')
       /* Same dead fallback as liqLevels below, and beyond #637's literal
          scope - fixed anyway because leaving one of two identical instances
          in the same function is how the anti-chop toggle ended up with its
@@ -1515,9 +1543,10 @@ function ArenaContent() {
           const h = store.btcDomHistory;
           const trend = h[h.length - 1] - h[0];
           return (store.btcDom?.toFixed(2) ?? '') + '%'
-            + (trend > 0.3 ? ' ↑ rising (alt weakness)' : trend < -0.3 ? ' ↓ falling (alt season)' : ' → flat');
+            + (trend > 0.3 ? ' rising' : trend < -0.3 ? ' falling' : ' flat')
+            + (store.btcDomAt != null ? `, read ${ageText(Date.now() - store.btcDomAt)} ago` : '');
         })()
-      : (store.btcDom != null ? store.btcDom.toFixed(2) + '%' : '-');
+      : (store.btcDom != null ? store.btcDom.toFixed(2) + '%' + (store.btcDomAt != null ? `, read ${ageText(Date.now() - store.btcDomAt)} ago` : '') : '-');
 
     /* Sector rotation - BTC vs the alt complex */
     const sectorRotation = computeSectorRotation(store, selectedCoin).line;
@@ -1529,18 +1558,18 @@ function ArenaContent() {
     const cbPremium = store.cbPremium != null && store.cbPremiumPct != null
       ? signedUsd(store.cbPremium, '', 1)
         + ' (' + (store.cbPremiumPct >= 0 ? '+' : '') + store.cbPremiumPct.toFixed(3) + '%)'
-        + (store.cbPremiumPct > 0.05  ? ' - US institutional buying (BULLISH)'
-        :  store.cbPremiumPct < -0.05 ? ' - US institutional selling (BEARISH)'
-        :                               ' - neutral')
+        + (store.cbPremiumPct > 0.05  ? ' - Coinbase above Binance'
+        :  store.cbPremiumPct < -0.05 ? ' - Coinbase below Binance'
+        :                               ' - near zero')
       : '-';
 
 
     /* OI Trend vs Price */
     const OI_TREND_LABELS: Record<string, string> = {
-      strong_up:   'Open Interest ↑ + Price ↑ - real bullish trend (new money entering longs)',
-      strong_down: 'Open Interest ↑ + Price ↓ - real bearish trend (new money entering shorts)',
-      weak_up:     'Open Interest ↓ + Price ↑ - short covering rally (no conviction, likely fake)',
-      weak_down:   'Open Interest ↓ + Price ↓ - long exits (capitulation, not fresh shorts)',
+      strong_up:   'strong_up: open interest rising while price rises',
+      strong_down: 'strong_down: open interest rising while price falls',
+      weak_up:     'weak_up: open interest falling while price rises',
+      weak_down:   'weak_down: open interest falling while price falls',
     };
     const oiTrend = coin?.oiTrend ? OI_TREND_LABELS[coin.oiTrend] : '-';
 
@@ -1552,9 +1581,9 @@ function ArenaContent() {
       const absN = Math.abs(net);
       const netStr = (net >= 0 ? '+' : '−') + '$' + (absN >= 1e9 ? (absN / 1e9).toFixed(2) + 'B' : (absN / 1e6).toFixed(0) + 'M');
       const regime = net >= 0
-        ? 'Dealers LONG gamma - market pins/mean-reverts near large strikes'
-        : 'Dealers SHORT gamma - moves accelerate, expect trending/explosive vol';
-      const flipStr = flip ? ` | Flip level: $${flip.toLocaleString()} (break = regime shift)` : '';
+        ? 'Dealers net LONG gamma'
+        : 'Dealers net SHORT gamma';
+      const flipStr = flip ? ` | Flip level: $${flip.toLocaleString()}` : '';
       const topStrike = store.btcGexLevels.length > 0
         ? store.btcGexLevels.reduce((a, b) => Math.abs(a.gex) > Math.abs(b.gex) ? a : b)
         : null;
@@ -1616,8 +1645,9 @@ function ArenaContent() {
     const coinSym = selectedCoin.toUpperCase();
     const recentWhales = whaleAlerts.filter(w => w.symbol === coinSym && nowSec - w.ts < 3600);
     const whaleFlow = (() => {
-      if (!['btc', 'eth'].includes(selectedCoin)) return 'Whale monitoring: BTC/ETH only';
-      if (recentWhales.length === 0) return 'No whale trades (>$500K) detected in last 1h';
+      /* THE WHALE FEED COVERS EVERY COIN BINANCE LISTS PLUS HYPE (path 19: this said BTC/ETH only, while the Whale Tracker and the alerts watch 47 coins). */
+      if (!(BINANCE_SYMS as Record<string, string | undefined>)[selectedCoin] && selectedCoin !== 'hype') return 'Whale trades are not collected for this coin';
+      if (recentWhales.length === 0) return `No whale trades (>$${WHALE_USD_THRESHOLD / 1000}K) seen in the last 1h`;
       let buyUsd = 0, sellUsd = 0, buyCount = 0, sellCount = 0;
       recentWhales.forEach(w => {
         if (w.side === 'BUY')  { buyUsd  += w.usdValue; buyCount++;  }
@@ -1625,7 +1655,7 @@ function ArenaContent() {
       });
       const net = buyUsd - sellUsd;
       const f = (v: number) => v >= 1e6 ? `$${(v/1e6).toFixed(1)}M` : `$${(v/1e3).toFixed(0)}K`;
-      return `Net ${net >= 0 ? 'BUY' : 'SELL'} ${f(Math.abs(net))} - ${buyCount} buys (${f(buyUsd)}) vs ${sellCount} sells (${f(sellUsd)}) · ${recentWhales.length} whale trades >$500K in last 1h`;
+      return `Net ${net >= 0 ? 'BUY' : 'SELL'} ${f(Math.abs(net))} - ${buyCount} buys (${f(buyUsd)}) vs ${sellCount} sells (${f(sellUsd)}) · ${recentWhales.length} whale trades >$${WHALE_USD_THRESHOLD / 1000}K in last 1h`;
     })();
 
     /* Cross-exchange funding */
@@ -1637,10 +1667,12 @@ function ArenaContent() {
           const avg  = vals.length ? vals.reduce((s, v) => s + v, 0) / vals.length : null;
           const divergent = avg !== null && [cf.binance, cf.bybit]
             .some(v => v !== null && Math.abs(v - avg) * 100 >= 0.02);
-          const sentiment = avg === null ? '' : avg * 100 >= 0.05 ? ' - extreme long crowding (flush risk)'
-            : avg * 100 >= 0.01 ? ' - longs paying, mild crowding'
-            : avg * 100 <= -0.05 ? ' - extreme short crowding (squeeze risk)'
-            : avg * 100 <= -0.01 ? ' - shorts paying, mild crowding'
+          /* THE APP'S OWN BANDS (lib/fundingBands.ts), the same words as the Funding page: it called +0.01% (the exchanges' default rate) "mild crowding" and waited for -0.05% before "extreme" short crowding (path 19). */
+          const band = avg === null ? null : fundingBandOf(avg);
+          const sentiment = band === null ? '' : band === 'heavyPos' ? ' - longs paying heavily'
+            : band === 'mildPos' ? ' - longs paying'
+            : band === 'heavyNeg' ? ' - shorts paying heavily'
+            : band === 'mildNeg' ? ' - shorts paying'
             : ' - neutral';
           const aged = fundingStaleAt != null ? ` (rates last read ${Math.max(1, Math.round((Date.now() - fundingStaleAt) / 60_000))} min ago)` : '';
           return `Binance ${fmt(cf.binance)} | Bybit ${fmt(cf.bybit)} | Avg ${fmt(avg)}${sentiment}${divergent ? ' · DIVERGENCE: exchanges differ - flow imbalance' : ''}${aged}`;
@@ -1655,7 +1687,7 @@ function ArenaContent() {
       ...numberFields,
       fundingRate: coin?.fundingRate != null ? classifyFunding(coin.fundingRate).label : '-',
       openInterest: coin?.oi != null ? '$' + (coin.oi / 1e9).toFixed(2) + 'B' : '-',
-      fearGreed: store.fng != null ? store.fng + ' (' + store.fngLabel + ')' : '-',
+      fearGreed: store.fng != null ? store.fng + ' (' + store.fngLabel + ')' + (store.fngAsOf != null ? `, read ${ageText(now - store.fngAsOf)} ago` : '') : '-',
       btcDominance: btcDomTrend,
       session, clusters: '-',
       // #1631 A: each headline with its UTC time, age and source, newest first - a catalyst taken from it can be dated and attributed.
@@ -1881,7 +1913,10 @@ function ArenaContent() {
         try {
           const r = await fetch(`/api/market/klines?source=${binanceKlineSource(selectedCoin)}&symbol=${binanceSym}&interval=${readTf}&limit=300`, { signal: deadlineSignal(20_000) });
           if (!r.ok) throw new Error(t('ARENA_ERROR_BINANCE_API'));
-          raw = await r.json();
+          let bodyTimer; // plain JavaScript on purpose: readBybitFallback2679 runs this block as it is written
+          try {
+            raw = await Promise.race([r.json(), new Promise((_, reject) => { bodyTimer = setTimeout(() => reject(new Error(t('ARENA_ERROR_BINANCE_API'))), 12_000); })]);
+          } finally { clearTimeout(bodyTimer); }
         } catch (e) {
           if (!bybitSym) throw e;
           raw = await fromBybit();
@@ -1986,7 +2021,7 @@ function ArenaContent() {
       setDetailIdx(null);
       setHistory(h => [{
         signal: res.signal, confidence: res.confidence,
-        coin: ctx.coin, time: new Date().toLocaleTimeString(),
+        coin: ctx.coin, time: new Date().toLocaleTimeString(dateLocale(locale)),
         reasoning: res.reasoning, session: ctx.session, tf: readTf, mode: mode === 'deep' ? ('deep' as const) : ('quick' as const),
       }, ...h].slice(0, 10));
     } catch (e: unknown) {
@@ -2074,6 +2109,15 @@ function ArenaContent() {
         if (corrected) setGrokUsage(corrected);
         return;
       }
+      /* The upstream call failed or hit the server deadline: the route handed the use back where it could and sends the corrected counter; the line is the same either way and says nothing about the count. */
+      if ((e as { code?: string }).code === 'READ_FAILED') {
+        setReadCanRetry(true);
+        setReadError(t('ARENA_READ_FAILED'));
+        setReadProLocked(false);
+        const corrected = (e as { usage?: GrokUsageInfo }).usage;
+        if (corrected) setGrokUsage(corrected);
+        return;
+      }
       if ((e as { code?: string }).code === 'READ_TIMEOUT') {
         setReadCanRetry(true);
         setReadError(t('ARENA_READ_TIMEOUT'));
@@ -2109,7 +2153,7 @@ function ArenaContent() {
       /* THE DAILY LIMIT IS A LIMIT, NOT A FAILURE (PM-B65): a plain sentence in the customer's language and clock (the same one every other AI surface shows), no Try again (trying again cannot help), and an Upgrade link when the account is not Pro. */
       if ((e as { code?: string }).code === 'RATE_LIMIT') {
         const reason = (e as { reason?: string }).reason ?? '';
-        setReadError(aiErrorText(t, { status: 429, headers: { get: () => reason } }, {}, 'ARENA_ERROR_UNKNOWN'));
+        setReadError(aiErrorText(t, { status: 429, headers: { get: () => reason } }, {}, 'ARENA_ERROR_UNKNOWN', locale));
         setReadCanRetry(false);
         setReadProLocked(!isPro);
         const limitUsage = (e as { usage?: GrokUsageInfo }).usage;
@@ -2217,7 +2261,7 @@ function ArenaContent() {
   };
 
   /* CHART LAYERS GATING (owner, 2026-11-17): S/R and Liq clusters are free only on BTC, ETH and SOL; on every other coin they are Pro. The EMA ribbon and RSI chips stay free. Locked = a confirmed Free (or signed-out) visitor on another coin; while the plan is still being read nothing is locked, so a Pro account never sees a lock flash. A locked layer is not drawn, whatever was saved, and tapping its chip (or the chart's toolbar button) opens the upgrade prompt. */
-  const layersLocked = planKnownFree && !['btc', 'eth', 'sol'].includes(selectedCoin);
+  const layersLocked = planKnownFree && !(FREE_SIGNAL_COINS as readonly string[]).includes(selectedCoin);
   const showSRDrawn = showSR && !layersLocked;
   const showLiqDrawn = showLiq && !layersLocked;
   const openLayersGate = () => setUpgradeGate(t('ARENA_LAYERS_GATE_FEATURE_LABEL'));
@@ -2251,18 +2295,38 @@ function ArenaContent() {
   /* 142m, the second half: after the reload above, run the read that was refused, once, as soon as the page can (signed in, plan known, not busy). Skipped
      when the coin or timeframe is no longer the one that was asked, or the note is older than two minutes. */
   const staleRerunDone = useRef(false);
+  const staleMountedAt = useRef(Date.now());
+  const [, setStaleKick] = useState(0); // a re-render trigger for the effect below, nothing reads it
   useEffect(() => {
     if (staleRerunDone.current || !user || planUnsettled) return;
     let pending: { kind?: string; coin?: string; tf?: string; at?: number } | null = null;
     try { pending = JSON.parse(sessionStorage.getItem(STALE_RERUN_KEY) ?? 'null'); } catch { pending = null; }
     if (!pending) return;
+    /* ONLY A PAGE LOADED AFTER THE NOTE WAS WRITTEN RUNS IT (QA's console on #2978, run 48453221975: the re-run started on the OLD page 40 ms after the refusal, the reload then tore it down, and the reloaded page found the
+       note already used). A note written after this page mounted was written by THIS page, which is about to reload itself: it leaves the note for the page that comes next. */
+    if (typeof pending.at === 'number' && pending.at >= staleMountedAt.current) return;
     const kind = pending.kind === 'quick' || pending.kind === 'deep' ? pending.kind : null;
-    if (!kind || Date.now() - (pending.at ?? 0) > STALE_RELOAD_WINDOW_MS || pending.coin !== selectedCoin || pending.tf !== readTf) {
+    if (!kind || Date.now() - (pending.at ?? 0) > STALE_RELOAD_WINDOW_MS) {
       try { sessionStorage.removeItem(STALE_RERUN_KEY); } catch { /* nothing kept */ }
       staleRerunDone.current = true;
       return;
     }
+    /* THE NOTE WAITS FOR THE PAGE TO SETTLE (QA diagnostic on #2978: the note was gone half a second after the reload and no second request was sent). On a fresh load the coin and timeframe start as the page's defaults
+       and are set from the saved settings a moment later, so a mismatch in the first seconds is the page still arriving, not the trader changing something: the note is kept and checked again on every render. Only a
+       mismatch that is still there after the page has settled (a different coin or timeframe chosen) drops it. */
+    if (pending.coin !== selectedCoin || pending.tf !== readTf) {
+      if (Date.now() - staleMountedAt.current > STALE_SETTLE_MS) {
+        try { sessionStorage.removeItem(STALE_RERUN_KEY); } catch { /* nothing kept */ }
+        staleRerunDone.current = true;
+      }
+      return;
+    }
     if (runGate[kind].locked || runGate[kind].disabled) return; // try again on the next render
+    const age = Date.now() - staleMountedAt.current;
+    if (age < STALE_RERUN_MIN_AGE_MS) {
+      const kick = setTimeout(() => setStaleKick(n => n + 1), STALE_RERUN_MIN_AGE_MS - age + 50);
+      return () => clearTimeout(kick);
+    }
     staleRerunDone.current = true;
     try { sessionStorage.removeItem(STALE_RERUN_KEY); } catch { /* nothing kept */ }
     runStrategy(kind, strategySelection);
@@ -2482,13 +2546,13 @@ function ArenaContent() {
                lean on it - aria-label wins the precedence and is what gets
                announced. */
             return (
-              <span title={t('COIN_HEALTH_GRADE_ARIA', { grade: h.grade, label: t(h.labelKey) })} {...healthGradeA11y(h.grade, h.labelKey, t)} style={{
+              <span title={healthGradeName(h.grade, h.labelKey, t)} {...healthGradeA11y(h.grade, h.labelKey, t)} style={{
                 fontSize: 'var(--fs-caption)', fontWeight: 800, lineHeight: 1,
                 padding: '2px 6px', borderRadius: 6, flexShrink: 0,
                 color: h.color, background: withAlpha(h.color, '22'),
                 border: `0.5px solid ${withAlpha(h.color, '55')}`,
               }}>
-                {h.grade}
+                {h.partial ? '-' : h.grade}
               </span>
             );
           })()}
@@ -3267,7 +3331,7 @@ function ArenaContent() {
         <div role="status" aria-live="polite" data-testid="arena-plan-checking" style={{ margin: '0 0 8px', fontSize: 'var(--fs-caption)', color: 'var(--txt2)' }}>{t('ARENA_PLAN_CHECKING')}</div>
       )}
       {/* ── CHART - KLineChart with auto Entry/SL/TP overlays ── */}
-      <KLineProChart onLiveBars={onLiveBars} coin={selectedCoin} tf={readTf} onTfChange={handleTfChange} result={result} emaSignal={emaSignal} chartAlerts={chartAlerts} onAlertMove={handleAlertMove} gexLevels={selectedCoin === 'btc' ? { flip: store.btcGexFlip, maxPain: store.btcMaxPain } : null} liqClusters={chartLiqClusters} liqHistOnly={liqHistOnly} liqHistPartial={liqHistPartial} onStructure={setChartStructure} indicators={strategySelection} indicatorParams={strategyParams} strategyOverlay={arenaStrategy ? strategyState.result?.overlay ?? null : null} strategyNoSetup={!!arenaStrategy && strategyState.result?.verdict === 'wait' && !(strategyState.result.overlay && (strategyState.result.overlay.levels.length || strategyState.result.overlay.zones.length || strategyState.result.overlay.lines.length))} showSR={showSRDrawn} onShowSRChange={v => (layersLocked ? openLayersGate() : setShowSR(v))} showLiq={showLiqDrawn} onShowLiqChange={v => (layersLocked ? openLayersGate() : setShowLiq(v))} showEma={showEma} showRsi={showRsi} onUnlock={() => setUpgradeGate(t('ARENA_DRAW_STRUCTURE_GATE_FEATURE_LABEL'))} />
+      <KLineProChart onLiveBars={onLiveBars} coin={selectedCoin} tf={readTf} onTfChange={handleTfChange} result={result} emaSignal={emaSignal} chartAlerts={chartAlerts} onAlertMove={handleAlertMove} gexLevels={selectedCoin === 'btc' ? { flip: store.btcGexFlip, maxPain: store.btcMaxPain } : null} liqClusters={chartLiqClusters} liqLevels={liqLevels} liqHistOnly={liqHistOnly} liqHistPartial={liqHistPartial || liqWin.partial} liqHistStatus={liqHistStatus} liqHistDays={liqProf.days} onStructure={setChartStructure} indicators={strategySelection} indicatorParams={strategyParams} strategyOverlay={arenaStrategy ? strategyState.result?.overlay ?? null : null} strategyNoSetup={!!arenaStrategy && strategyState.result?.verdict === 'wait' && !(strategyState.result.overlay && (strategyState.result.overlay.levels.length || strategyState.result.overlay.zones.length || strategyState.result.overlay.lines.length))} showSR={showSRDrawn} onShowSRChange={v => (layersLocked ? openLayersGate() : setShowSR(v))} showLiq={showLiqDrawn} onShowLiqChange={v => (layersLocked ? openLayersGate() : setShowLiq(v))} showEma={showEma} showRsi={showRsi || pickedStrategyId === 'rsi_divergence'} onUnlock={() => setUpgradeGate(t('ARENA_DRAW_STRUCTURE_GATE_FEATURE_LABEL'))} />
       {/* ── Auth / upgrade notice ── BELOW THE CHART (arena layout shift, #1263). It exists only for a signed-out visitor and appears when auth resolves, about half a
           second after first paint. Above the chart it pushed the whole chart workspace down 54 px (QA's element measurement: CLS 0.041 on a CI build, 0.196 on the real network). Down here it can
           only push what is under the chart. */}
@@ -3397,7 +3461,7 @@ function ArenaContent() {
           disables at all for that click, on a signed-in account, during the
           one window this matters. */}
       <div className="arena-ws-strat">
-      <StrategyPanel overlays={overlayStates({ showSR: showSRDrawn, showLiq: showLiqDrawn, showEma, showRsi, hasLiq: (chartLiqClusters?.length ?? 0) > 0, hasGex: selectedCoin === 'btc' && ((store.btcGexFlip != null && isFinite(store.btcGexFlip)) || (store.btcMaxPain != null && isFinite(store.btcMaxPain))) })} layersLocked={layersLocked} onOverlayToggle={id => ((id === 'SR' || id === 'LIQ_CLUSTERS') && layersLocked ? openLayersGate() : id === 'SR' ? setShowSR(!showSR) : id === 'EMA_RIBBON' ? setShowEma(!showEma) : id === 'RSI' ? setShowRsi(!showRsi) : setShowLiq(!showLiq))} status={settingsLoadStatus} onRetry={refreshSettings} selected={strategySelection} onSelectedChange={handleStrategySelectionChange} params={strategyParams} onParamsChange={handleStrategyParamsChange} onRun={runStrategy} runGate={runGate} strategy={arenaStrategy} onStrategyPick={handleStrategyMenuPick} coin={selectedCoin} tf={readTf} strategyState={strategyState} planChecking={planUnsettled} />
+      <StrategyPanel overlays={overlayStates({ showSR: showSRDrawn, showLiq: showLiqDrawn, showEma, showRsi, hasLiq: liqLevels.length > 0, hasGex: selectedCoin === 'btc' && ((store.btcGexFlip != null && isFinite(store.btcGexFlip)) || (store.btcMaxPain != null && isFinite(store.btcMaxPain))) })} layersLocked={layersLocked} onOverlayToggle={id => ((id === 'SR' || id === 'LIQ_CLUSTERS') && layersLocked ? openLayersGate() : id === 'SR' ? setShowSR(!showSR) : id === 'EMA_RIBBON' ? setShowEma(!showEma) : id === 'RSI' ? setShowRsi(!showRsi) : setShowLiq(!showLiq))} status={settingsLoadStatus} onRetry={refreshSettings} selected={strategySelection} onSelectedChange={handleStrategySelectionChange} params={strategyParams} onParamsChange={handleStrategyParamsChange} onRun={runStrategy} runGate={runGate} strategy={arenaStrategy} onStrategyPick={handleStrategyMenuPick} coin={selectedCoin} tf={readTf} strategyState={strategyState} planChecking={planUnsettled} />
       </div>
       {/* ── Market snapshot - VWAP / Open Interest / Funding for the selected coin ── */}
       <div className="av-rail-panel">
