@@ -580,6 +580,12 @@ export function binanceFuturesSymbol(coin: string): string | undefined {
 const FUTURES_ONLY_SYMBOL: Record<string, string> = { xau: 'XAUUSDT', on: 'ONUSDT' };
 const NO_BINANCE_FUTURES = new Set(['anthropic']);
 
+/** The coin's Bybit FUTURES symbol, for FUNDING only (a rate has no price, so no 1000x factor applies). The generated row for `fet` says `bybit: null` because the universe was generated on 2026-11-12, and Bybit listed FETUSDT as a linear perpetual afterwards (status Trading, checked against /v5/market/instruments-info on 2026-12-11), so the Funding table showed a dash for a rate that exists. The name is the correction until the universe is regenerated; the generator then carries it and this entry can go. The charts and prices still read the row as generated. */
+const BYBIT_FUTURES_ONLY_SYMBOL: Record<string, string> = { fet: 'FETUSDT' };
+export function bybitFuturesSymbol(coin: string): string | undefined {
+  return BY_ID.get(coin)?.bybit ?? BYBIT_FUTURES_ONLY_SYMBOL[coin];
+}
+
 export function venueSymbols(coin: string): { bybit: string | null; binance: string | null } {
   const row = BY_ID.get(coin);
   if (!row) return { bybit: null, binance: null };
