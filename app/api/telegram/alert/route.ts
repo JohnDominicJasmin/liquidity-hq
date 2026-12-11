@@ -13,6 +13,7 @@ import { bootstrapReadings, trendBetween } from '@/lib/oiTrendWindow';
 import { isFeatureEnabled } from '@/lib/featureFlags';
 import { checkCronAuth } from '@/lib/cronAuth';
 import { readFng, type FNGData } from '@/lib/fng';
+import { fundingBandOf, SHARE_EDGES } from '@/lib/fundingBands';
 import { selectAllRows } from '@/lib/selectAllRows';
 import { loadHeldUserIds, sendPlanLapseNotices } from '@/lib/telegramAlertHolds';
 import { recordApiHealth, reportHealth, healthError } from '@/lib/apiHealth';
@@ -233,8 +234,8 @@ function recipientChatIds(recipients: Recipient[], mutedByUser: Map<string, Set<
    Canonical/default values - unify with lib/settings.ts DEFAULT_SETTINGS and
    the Telegram cron's own prior hardcoded gates (previously 78/22, now 70/30
    to match what Arena's browser-push channel has used all along). */
-interface UserThresholds { rsiOb: number; rsiOs: number; squeezeThreshold: number; antiChopEnabled: boolean }
-const DEFAULT_THRESHOLDS: UserThresholds = { rsiOb: 70, rsiOs: 30, squeezeThreshold: 70, antiChopEnabled: false };
+interface UserThresholds { rsiOb: number; rsiOs: number; squeezeThreshold: number; antiChopEnabled: boolean; fngFear: number; fngGreed: number }
+const DEFAULT_THRESHOLDS: UserThresholds = { rsiOb: 70, rsiOs: 30, squeezeThreshold: 70, antiChopEnabled: false, fngFear: 15, fngGreed: 85 };
 
 /* UNKNOWN IS NOT "DEFAULT" (B6). A read that failed or took over 5 s used to hand every recipient the canonical thresholds (and, for mutes, an empty set), so a slow database meant users got alerts they had muted
    and the 4 h cooldown was then consumed. The result is now null when it could not be read, and the run does not send signal alerts without it (the caller). */
@@ -246,7 +247,7 @@ async function fetchThresholdsByUser(): Promise<Map<string, UserThresholds> | nu
       // Paged (#1397): one plain read stops at 1000 rows, and every user past
       // that would silently get the defaults instead of their own thresholds.
       const { data, error } = await selectAllRows('alert:thresholds', 'user_id', () =>
-        db.from(T.user_settings).select('user_id, rsi_ob, rsi_os, squeeze_threshold, anti_chop_enabled'));
+        db.from(T.user_settings).select('user_id, rsi_ob, rsi_os, squeeze_threshold, anti_chop_enabled, fng_fear, fng_greed'));
       if (error || !data) return fallback;
       const map = new Map<string, UserThresholds>();
       for (const row of data) {
@@ -256,6 +257,9 @@ async function fetchThresholdsByUser(): Promise<Map<string, UserThresholds> | nu
           /* Capped at the highest score the squeeze engine can produce (lib/alertThresholdRanges.ts): a row saved above it when the field allowed 95 would otherwise never fire. */
           squeezeThreshold: typeof row.squeeze_threshold === 'number' ? Math.min(row.squeeze_threshold, SQUEEZE_SCORE_MAX) : DEFAULT_THRESHOLDS.squeezeThreshold,
           antiChopEnabled: typeof row.anti_chop_enabled === 'boolean' ? row.anti_chop_enabled : DEFAULT_THRESHOLDS.antiChopEnabled,
+          /* THE USER'S OWN FEAR & GREED LEVELS (path 15, PM 2026-12-12): the Telegram alert used a fixed 15 and 85 whatever Settings said. 15 and 85 are also the stored defaults, so an account that never changed them behaves as before. */
+          fngFear: typeof row.fng_fear === 'number' ? row.fng_fear : DEFAULT_THRESHOLDS.fngFear,
+          fngGreed: typeof row.fng_greed === 'number' ? row.fng_greed : DEFAULT_THRESHOLDS.fngGreed,
         });
       }
       return map;
@@ -962,7 +966,7 @@ async function checkRSI(stamp: string, queue: SignalEntry[], recipients: Recipie
         queue.push({
           coin, dir: 'short', ruleKey: 'rsi', name: `${label} RSI overbought (${r})`, price,
           title: `RSI Overbought ${r} (1H)`,
-          body: `⚡ <b>${label} RSI Overbought (1H)</b>\n\nRSI: <b>${r}</b>\nOverbought zone on the 1-hour chart.\n\n<i>${stamp}</i>`,
+          body: `⚡ <b>${label} RSI Overbought (1H)</b>\n\nRSI: <b>${r}</b>\nReached your overbought level on the 1-hour chart.\n\n<i>${stamp}</i>`,
           metricValue: rsi, thresholdKind: 'rsi_ob', canonicalHit: rsi >= DEFAULT_THRESHOLDS.rsiOb,
           cooldown: { key: `rsi_ob_${coin}`, ms: CD.rsi },
         });
@@ -972,7 +976,7 @@ async function checkRSI(stamp: string, queue: SignalEntry[], recipients: Recipie
         queue.push({
           coin, dir: 'long', ruleKey: 'rsi', name: `${label} RSI oversold (${r})`, price,
           title: `RSI Oversold ${r} (1H)`,
-          body: `⚡ <b>${label} RSI Oversold (1H)</b>\n\nRSI: <b>${r}</b>\nOversold zone on the 1-hour chart.\n\n<i>${stamp}</i>`,
+          body: `⚡ <b>${label} RSI Oversold (1H)</b>\n\nRSI: <b>${r}</b>\nReached your oversold level on the 1-hour chart.\n\n<i>${stamp}</i>`,
           metricValue: rsi, thresholdKind: 'rsi_os', canonicalHit: rsi <= DEFAULT_THRESHOLDS.rsiOs,
           cooldown: { key: `rsi_os_${coin}`, ms: CD.rsi },
         });
@@ -1046,13 +1050,13 @@ async function checkRapidMove(stamp: string, queue: SignalEntry[], skipCounts: S
           if (onCooldown(key, CD[cd])) return;
 
           const sign     = pct > 0 ? '+' : '';
-          const emoji    = pct > 0 ? '🚀' : '🔻';
+          const emoji    = pct > 0 ? '📈' : '📉';
 
           queue.push({
             // The move's own direction, so the "Long / Short signals" mutes on /alerts apply to it (a dump is a short signal).
             coin, dir: pct > 0 ? 'long' : 'short', ruleKey: 'rapid_move', name: `${label} rapid ${dir} ${sign}${pct.toFixed(1)}% (${tfLabel})`,
-            title: `Rapid ${pct > 0 ? 'Pump' : 'Dump'} ${sign}${pct.toFixed(1)}% (${tfLabel})`,
-            body: `${emoji} <b>${label} Rapid ${pct > 0 ? 'Pump' : 'Dump'} ${sign}${pct.toFixed(1)}% (${tfLabel})</b>\n\n` +
+            title: `Rapid ${pct > 0 ? 'Rise' : 'Fall'} ${sign}${pct.toFixed(1)}% (${tfLabel})`,
+            body: `${emoji} <b>${label} Rapid ${pct > 0 ? 'Rise' : 'Fall'} ${sign}${pct.toFixed(1)}% (${tfLabel})</b>\n\n` +
               `Price: <b>$${fmtAlertPrice(currClose)}</b>\n` +
               `Candle: ${Math.abs(pct).toFixed(1)}% ${pct > 0 ? 'up' : 'down'}\n` +
               (patternStr ? `Pattern: <b>${patternStr}</b> (${bybitInterval === '60' ? '1h' : bybitInterval + 'm'})\n` : '') +
@@ -1137,10 +1141,10 @@ async function checkWhales(stamp: string, queue: SignalEntry[], skipCounts: Skip
           const priceStr = fmtSignalPrice(price);
           queue.push({
             coin, dir: side === 'BUY' ? 'long' : 'short', ruleKey: 'whales', name: `${label} whale ${side} ${usdFmt}`, price,
-            title: `Whale ${side} ${usdFmt}`,
+            title: `Large ${side} trade ${usdFmt}`,
             body: side === 'BUY'
-              ? `🐋 <b>${label} Whale BUY Detected</b>\n\nSize: <b>${usdFmt}</b> at $${priceStr}\nSignal: Large aggressive buy\n\n<i>${stamp}</i>`
-              : `🐋 <b>${label} Whale SELL Detected</b>\n\nSize: <b>${usdFmt}</b> at $${priceStr}\nSignal: Large aggressive sell\n\n<i>${stamp}</i>`,
+              ? `🔷 <b>${label} Large BUY trade</b>\n\nSize: <b>${usdFmt}</b> at $${priceStr}\nTime: ${alertAtToken(Number(t.time))}\nSignal: Large aggressive buy\n\n<i>${stamp}</i>`
+              : `🔷 <b>${label} Large SELL trade</b>\n\nSize: <b>${usdFmt}</b> at $${priceStr}\nTime: ${alertAtToken(Number(t.time))}\nSignal: Large aggressive sell\n\n<i>${stamp}</i>`,
           });
           markSent(key); fired.push(`${label} whale ${side} ${usdFmt}`); break;
         }
@@ -1174,10 +1178,10 @@ async function checkWhales(stamp: string, queue: SignalEntry[], skipCounts: Skip
           const priceStr = fmtSignalPrice(price);
           queue.push({
             coin, dir: side === 'BUY' ? 'long' : 'short', ruleKey: 'whales', name: `${label} whale ${side} ${usdFmt}`, price,
-            title: `Whale ${side} ${usdFmt}`,
+            title: `Large ${side} trade ${usdFmt}`,
             body: side === 'BUY'
-              ? `🐋 <b>${label} Whale BUY Detected</b>\n\nSize: <b>${usdFmt}</b> at $${priceStr}\nSignal: Large aggressive buy\n\n<i>${stamp}</i>`
-              : `🐋 <b>${label} Whale SELL Detected</b>\n\nSize: <b>${usdFmt}</b> at $${priceStr}\nSignal: Large aggressive sell\n\n<i>${stamp}</i>`,
+              ? `🔷 <b>${label} Large BUY trade</b>\n\nSize: <b>${usdFmt}</b> at $${priceStr}\nTime: ${alertAtToken(t.T)}\nSignal: Large aggressive buy\n\n<i>${stamp}</i>`
+              : `🔷 <b>${label} Large SELL trade</b>\n\nSize: <b>${usdFmt}</b> at $${priceStr}\nTime: ${alertAtToken(t.T)}\nSignal: Large aggressive sell\n\n<i>${stamp}</i>`,
           });
           markSent(key); fired.push(`${label} whale ${side} ${usdFmt}`); break;
         }
@@ -1229,7 +1233,7 @@ async function checkNews(
       const label    = type === 'red' ? 'Breaking Alert' : 'Macro Alert';
       const to = type === 'red' ? chatId : macroChatId;
       if (to.length === 0) continue;
-      await tg(token, to, `${emoji} <b>${label}</b>\n\n<b>${escapeHtml(String(item.headline))}</b>\n${item.source ? `Source: ${escapeHtml(String(item.source))}\n` : ''}\n<i>${stamp}</i>`);   // no source: the line is left out (escapeHtml(undefined) threw and dropped the rest of the run)
+      await tg(token, to, `${emoji} <b>${label}</b>\n\n<b>${escapeHtml(String(item.headline))}</b>\n${item.source ? `Source: ${escapeHtml(String(item.source))}\n` : ''}${Number.isFinite(item.datetime) && item.datetime > 0 ? `Published: ${alertAtToken(item.datetime * 1000)}\n` : ''}\n<i>${stamp}</i>`);   // no source: the line is left out (escapeHtml(undefined) threw and dropped the rest of the run)
       markSent(key); fired.push(`news: ${item.headline.slice(0, 50)}`);
     }
   } catch { /* skip */ }
@@ -1398,7 +1402,7 @@ async function checkCVD(stamp: string, queue: SignalEntry[], skipCounts: SkipCou
         queue.push({
           coin, dir: 'short', ruleKey: 'cvd', name: `${label} bearish CVD divergence`,
           title: `Bearish CVD Divergence`,
-          body: `⚠️ <b>${label} Bearish CVD Divergence</b>\n\nPrice: <b>+${priceChangePct.toFixed(1)}%</b> in 1h\nCVD: <b>Negative</b> - sellers dominating volume\nPrice rose while net taker volume was selling.\n\n<i>${stamp}</i>`,
+          body: `⚠️ <b>${label} Bearish CVD Divergence</b>\n\nPrice: <b>+${priceChangePct.toFixed(1)}%</b> in 1h\nNet taker volume: <b>selling</b> over the same hour\nPrice rose while net taker volume was selling.\n\n<i>${stamp}</i>`,
         });
         markSent(`cvd_bear_${coin}`); fired.push(`${label} bearish CVD divergence`);
       }
@@ -1406,7 +1410,7 @@ async function checkCVD(stamp: string, queue: SignalEntry[], skipCounts: SkipCou
         queue.push({
           coin, dir: 'long', ruleKey: 'cvd', name: `${label} bullish CVD divergence`,
           title: `Bullish CVD Divergence`,
-          body: `⚡ <b>${label} Bullish CVD Divergence</b>\n\nPrice: <b>${priceChangePct.toFixed(1)}%</b> in 1h\nCVD: <b>Positive</b> - buyers absorbing the dip\nPrice fell while net taker volume was buying.\n\n<i>${stamp}</i>`,
+          body: `⚡ <b>${label} Bullish CVD Divergence</b>\n\nPrice: <b>${priceChangePct.toFixed(1)}%</b> in 1h\nNet taker volume: <b>buying</b> over the same hour\nPrice fell while net taker volume was buying.\n\n<i>${stamp}</i>`,
         });
         markSent(`cvd_bull_${coin}`); fired.push(`${label} bullish CVD divergence`);
       }
@@ -1604,11 +1608,11 @@ async function checkPriceAlerts(
    or a fetch stand-in (QA, #1727). The reasoning for the whole-string match lives with it. */
 
 async function checkFearGreed(
-  token: string, recipients: Recipient[], mutedByUser: Map<string, Set<string>>, stamp: string,
+  token: string, recipients: Recipient[], mutedByUser: Map<string, Set<string>>, stamp: string, thresholdsByUser: Map<string, UserThresholds>,
 ): Promise<string[]> {
   const fired: string[] = [];
-  const chatId = recipientChatIds(recipients, mutedByUser, 'fear_greed');
-  if (chatId.length === 0) return fired;
+  const eligible = recipients.filter(r => !isMutedFor(mutedByUser, r.userId, 'fear_greed'));
+  if (eligible.length === 0) return fired;
   try {
     const res  = await fetch('https://api.alternative.me/fng/', { cache: 'no-store', signal: AbortSignal.timeout(7_000) });
     if (!res.ok) return [];
@@ -1619,22 +1623,28 @@ async function checkFearGreed(
     /* The classification line disappears when alternative.me sent no wording, rather than printing
        "Classification: <b></b>" (QA, #1727). The number is the alert; the wording is decoration. */
     const clsLine = read.label ? `Classification: <b>${read.label}</b>\n` : '';
+    /* THE DAY THE VALUE BELONGS TO (path 15): the index changes once a day; the source's own timestamp is the start of that UTC day. */
+    const tsSec = Number((json.data?.[0] as { timestamp?: string } | undefined)?.timestamp);
+    const valueLine = Number.isFinite(tsSec) && tsSec > 0 ? `Value of: ${new Date(tsSec * 1000).toISOString().slice(0, 10)} (UTC)\n` : '';
 
-    if (val <= 15 && !onCooldown('fng_fear', CD.fng)) {
-      await tg(token, chatId,
-        `🩸 <b>Extreme Fear - Fear &amp; Greed: ${val}</b>\n\n` +
-        clsLine +
-        `Signal: Readings this low are often read as peak pessimism, not as a timing signal\n\n` +
-        `<i>${stamp}</i>`);
-      markSent('fng_fear'); fired.push(`Fear & Greed extreme fear (${val})`);
-    }
-    if (val >= 85 && !onCooldown('fng_greed', CD.fng)) {
-      await tg(token, chatId,
-        `🔥 <b>Extreme Greed - Fear &amp; Greed: ${val}</b>\n\n` +
-        clsLine +
-        `Signal: Readings this high are often read as euphoria, not as a timing signal\n\n` +
-        `<i>${stamp}</i>`);
-      markSent('fng_greed'); fired.push(`Fear & Greed extreme greed (${val})`);
+    /* EACH RECIPIENT'S OWN LEVEL (path 15, PM 2026-12-12): "Extreme fear below" and "Extreme greed above" in Settings now drive this alert, with 15 and 85 as the stored defaults. Recipients who share a level share one message, and the
+       cooldown is per chat, so one person's level cannot burn another's alert. */
+    for (const side of ['fear', 'greed'] as const) {
+      const byLevel = new Map<number, string[]>();
+      for (const r of eligible) {
+        const th = thresholdsByUser.get(r.userId) ?? DEFAULT_THRESHOLDS;
+        const level = side === 'fear' ? th.fngFear : th.fngGreed;
+        const hit = side === 'fear' ? val <= level : val >= level;
+        if (!hit || onCooldown(`fng_${side}_${r.chatId}`, CD.fng)) continue;
+        byLevel.set(level, [...(byLevel.get(level) ?? []), r.chatId]);
+      }
+      for (const [level, chats] of byLevel) {
+        await tg(token, chats, side === 'fear'
+          ? `🩸 <b>Fear &amp; Greed: ${val}</b>\n\n` + clsLine + `Your alert: at or below ${level}\n` + valueLine + `\nReadings this low are often read as pessimism, not as a timing signal\n\n<i>${stamp}</i>`
+          : `🔥 <b>Fear &amp; Greed: ${val}</b>\n\n` + clsLine + `Your alert: at or above ${level}\n` + valueLine + `\nReadings this high are often read as optimism, not as a timing signal\n\n<i>${stamp}</i>`);
+        for (const chat of chats) markSent(`fng_${side}_${chat}`);
+      }
+      if (byLevel.size > 0) fired.push(`Fear & Greed ${side} (${val})`);
     }
   } catch { /* skip */ }
   return fired;
@@ -1682,7 +1692,7 @@ async function checkDailySummary(
   const squeezeReads: SqueezeRead[] = COINS.map(coin => {
     const fr = frMap[coin]; const ls = lsMap[coin];
     const { score, dir } = squeezeOf(fr, ls, extras[coin]);
-    return { coin, label: LABELS[coin] ?? coin.toUpperCase(), score, dir, fundingPct: fr != null ? fr * 100 : null, longPct: ls != null ? ls * 100 : null };
+    return { coin, label: LABELS[coin] ?? coin.toUpperCase(), score, dir, fundingPct: fr != null ? fr * 100 : null, longPct: ls != null ? ls * 100 : null, takerBuyPct: extras[coin]?.takerBuyRatio != null ? extras[coin]!.takerBuyRatio! * 100 : null, volRatio: extras[coin]?.volRatio ?? null };
   });
 
   const sent = await Promise.all(due.map(async ({ r, zone }) => {
@@ -1777,11 +1787,13 @@ async function checkSentimentExtremes(
 
     // ── BEARISH EXTREME: F&G greedy + FR long-heavy + L/S long-heavy ──
     // All 3 screaming "longs are overcrowded" → dump risk is elevated
-    if (fng >= 75 && frPct >= 0.04 && longPct >= 60 && !onCooldown('sentiment_bear', CD.sentiment)) {
+    /* THE SHARED BANDS (path 15): funding is heavy at lib/fundingBands.ts and a side at SHARE_EDGES.heavy, the same lines the dashboard's contrarian flag uses. It had its own +0.04% and 60%. */
+    const frBand = fundingBandOf(btcFR);
+    if (fng >= 75 && frBand === 'heavyPos' && longFrac >= SHARE_EDGES.heavy && !onCooldown('sentiment_bear', CD.sentiment)) {
       await tg(token, chatId,
         `🚨 <b>Sentiment Extremes - Greed and Long-Heavy Positioning</b>\n\n` +
         `😱 F&amp;G: <b>${fng}</b>${fngCls}\n` +
-        `💸 BTC funding: <b>+${frPct.toFixed(4)}%</b> - longs paying shorts\n` +
+        `💸 BTC funding: <b>+${frPct.toFixed(4)}%</b> per 8 h - longs paying shorts\n` +
         `📊 L/S Ratio${ratioFromBybit ? ' (Bybit)' : ''}: <b>${longPct.toFixed(1)}% Long</b> / ${shortPct.toFixed(1)}% Short\n\n` +
         `Signal: All 3 sentiment gauges at extremes - <b>long-heavy positioning</b>` +
         `\n\n<i>${stamp}</i>`
@@ -1792,11 +1804,11 @@ async function checkSentimentExtremes(
 
     // ── BULLISH EXTREME (contrarian): F&G fearful + FR short-heavy + L/S short-heavy ──
     // All 3 screaming "shorts are overcrowded" → squeeze / reversal risk
-    if (fng <= 25 && frPct <= -0.02 && longPct <= 40 && !onCooldown('sentiment_bull', CD.sentiment)) {
+    if (fng <= 25 && frBand === 'heavyNeg' && (1 - longFrac) >= SHARE_EDGES.heavy && !onCooldown('sentiment_bull', CD.sentiment)) {
       await tg(token, chatId,
         `🟢 <b>Sentiment Extremes - Fear and Short-Heavy Positioning</b>\n\n` +
         `😨 F&amp;G: <b>${fng}</b>${fngCls}\n` +
-        `💸 BTC FR: <b>${frPct.toFixed(4)}%</b> - Shorts paying\n` +
+        `💸 BTC FR: <b>${frPct.toFixed(4)}%</b> per 8 h - Shorts paying\n` +
         `📊 L/S Ratio${ratioFromBybit ? ' (Bybit)' : ''}: <b>${longPct.toFixed(1)}% Long</b> / ${shortPct.toFixed(1)}% Short\n\n` +
         `Signal: All 3 sentiment gauges at fear extremes - <b>short-heavy positioning</b>` +
         `\n\n<i>${stamp}</i>`
@@ -1923,6 +1935,10 @@ async function checkSqueezeAlerts(
     const canonicalHit = score >= DEFAULT_THRESHOLDS.squeezeThreshold;
     /* A LINE WHOSE SOURCE IS MISSING IS LEFT OUT, NOT PRINTED AS A DASH (off-site failing-text sweep, PM 2026-11-20): with a user threshold below 70 one input can carry the score, so the other read may be absent. */
     const lsLine = longRat != null ? `L/S Ratio: <b>${longPct} long / ${shortPct} short</b>\n` : '';
+    /* THE OTHER TWO INPUTS OF THE SCORE, SAID (path 15): taker flow (the 2-hour candle window) and a volume spike count in the squeeze score, so the lines are here when they were read; a line whose input is missing is left out. */
+    const ex = extras[coin];
+    const extraLines = (ex?.takerBuyRatio != null ? `Taker buys (2 h): <b>${(ex.takerBuyRatio * 100).toFixed(0)}%</b>\n` : '')
+      + (ex?.volRatio != null && ex.volRatio >= 1.2 ? `Volume: ${ex.volRatio.toFixed(1)}x average\n` : '');
 
     if (dir === 'SHORT_SQ') {
       // Shorts overcrowded - expect pump to flush them
@@ -1932,8 +1948,8 @@ async function checkSqueezeAlerts(
         body:
           `⚡ <b>SHORT-HEAVY POSITIONING - ${label}/USDT</b>\n` +
           `Score: <b>${score}/100</b>\n\n` +
-          (fr != null ? `Funding: <b>${frPct}</b> (shorts paying heavily)\n` : '') +
-          lsLine + `\n` +
+          (fr != null ? `Funding: <b>${frPct}</b> per 8 h (shorts paying heavily)\n` : '') +
+          lsLine + extraLines + `\n` +
           `Positioning is short-heavy.\n\n` +
           `<i>${stamp}</i>`,
         metricValue: score, thresholdKind: 'squeeze', canonicalHit,
@@ -1948,8 +1964,8 @@ async function checkSqueezeAlerts(
         body:
           `🔥 <b>LONG-HEAVY POSITIONING - ${label}/USDT</b>\n` +
           `Score: <b>${score}/100</b>\n\n` +
-          (fr != null ? `Funding: <b>${frPct}</b> (longs paying heavily)\n` : '') +
-          lsLine + `\n` +
+          (fr != null ? `Funding: <b>${frPct}</b> per 8 h (longs paying heavily)\n` : '') +
+          lsLine + extraLines + `\n` +
           `Positioning is long-heavy.\n\n` +
           `<i>${stamp}</i>`,
         metricValue: score, thresholdKind: 'squeeze', canonicalHit,
@@ -2116,9 +2132,9 @@ async function checkDistribution(
 
         queue.push({
           coin, dir: 'short', ruleKey: 'distribution', name: `${label} distribution (${res.score}/100)`, price,
-          title: `Distribution Detected - Score ${res.score}/100`,
+          title: `Possible distribution - Score ${res.score}/100`,
           body:
-            `💰 <b>DISTRIBUTION DETECTED - ${label}/USDT</b>\n` +
+            `💰 <b>POSSIBLE DISTRIBUTION - ${label}/USDT</b>\n` +
             `Score: <b>${res.score}/100</b>\n` +
             (res.scoreableMax < 100 ? `Built from inputs worth ${res.scoreableMax} of 100 points.\n` : '') + `\n` +
             `Price still up <b>+${change24hPct.toFixed(1)}%</b> in 24h, while these distribution signs show:\n` +
@@ -2869,7 +2885,7 @@ async function runAlerts(token: string): Promise<NextResponse> {
     checkRapidMove(stamp, signalQueue, skipCounts, prices),
     checkWhales(stamp, signalQueue, skipCounts),
     checkNews(token, recipients, mutedByUser, stamp),                     // global - sends directly
-    checkFearGreed(token, recipients, mutedByUser, stamp),                // global - sends directly
+    checkFearGreed(token, recipients, mutedByUser, stamp, thresholdsByUser),                // global - sends directly
     checkDailySummary(token, recipients, mutedByUser, stamp, frMap, lsMap, thresholdsByUser, squeezeExtras), // per recipient - sends directly
     checkOISpike(stamp, prices, signalQueue, skipCounts),
     checkCVD(stamp, signalQueue, skipCounts),
