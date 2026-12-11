@@ -29,7 +29,7 @@ import AiDisclaimer from '@/components/AiDisclaimer';
 import { shadowPickMade } from '@/lib/shadowStrategy';
 import { dateLocale } from '@/lib/dateLocale';
 import { useRefetchOnResume } from '@/lib/useRefetchOnResume';
-import { computeJournalStats, tradeR, decidedWinRate, isMissingColumnError } from '@/lib/journalStats';
+import { computeJournalStats, tradeR, decidedWinRate, isMissingColumnError, statTone, MIN_DECIDED_TRADES as MIN_DECIDED } from '@/lib/journalStats';
 
 type Direction = 'LONG' | 'SHORT';
 type TradeResult = 'OPEN' | 'WIN' | 'LOSS' | 'BE';
@@ -158,6 +158,12 @@ interface Trade {
 }
 
 const SETUPS: SetupType[] = ['Squeeze', 'Breakout', 'Reversal', 'Range', 'News', 'Other'];
+/* The setup names are stored in English; they are SHOWN in the page's language (path 17). A name this list does not know (an older row) is shown as it is. */
+const SETUP_LABEL_KEYS: Record<string, LabelKey> = {
+  Squeeze: 'TRADE_JOURNAL_SETUP_SQUEEZE', Breakout: 'TRADE_JOURNAL_SETUP_BREAKOUT', Reversal: 'TRADE_JOURNAL_SETUP_REVERSAL',
+  Range: 'TRADE_JOURNAL_SETUP_RANGE', News: 'TRADE_JOURNAL_SETUP_NEWS', Other: 'TRADE_JOURNAL_SETUP_OTHER',
+};
+const TONE_COLOR = { good: 'var(--green-2)', bad: 'var(--red)', none: 'var(--txt3)' } as const;
 
 function fmtUSD(v: number | null | undefined, showSign = true) {
   if (v == null) return '-';
@@ -983,7 +989,7 @@ function Inner() {
             <div className="tj-card-lbl">{t('TRADE_JOURNAL_LOG_SETUP_TYPE_LABEL')}</div>
             <div className="tj-setups">
               {SETUPS.map(s => (
-                <button key={s} className={`tj-setup-btn${setup === s ? ' on' : ''}`} onClick={() => setSetup(s)}>{s}</button>
+                <button key={s} className={`tj-setup-btn${setup === s ? ' on' : ''}`} onClick={() => setSetup(s)}>{SETUP_LABEL_KEYS[s] ? t(SETUP_LABEL_KEYS[s]) : s}</button>
               ))}
             </div>
           </div>
@@ -1229,7 +1235,7 @@ function Inner() {
                       {trade.leverage}×
                     </span>
                   )}
-                  <span className="tj-trade-setup-tag">{trade.setup_type}</span>
+                  <span className="tj-trade-setup-tag">{SETUP_LABEL_KEYS[trade.setup_type] ? t(SETUP_LABEL_KEYS[trade.setup_type]) : trade.setup_type}</span>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <span className={`tj-result-badge tj-rb-${trade.result.toLowerCase()}`}>{trade.result}</span>
@@ -1637,7 +1643,7 @@ function Inner() {
                     style={{ padding: '6px 8px', borderRadius: 6, border: '0.5px solid var(--bdr)', background: 'var(--bg2)', color: 'var(--txt)', fontSize: 'var(--fs-caption)', cursor: 'pointer' }}
                   >
                     <option value="">{t('TRADE_JOURNAL_RULES_SELECT_SETUP_PLACEHOLDER')}</option>
-                    {SETUPS.map(s => <option key={s} value={s}>{s}</option>)}
+                    {SETUPS.map(s => <option key={s} value={s}>{t(SETUP_LABEL_KEYS[s])}</option>)}
                   </select>
                 )}
                 {ruleField === 'session' && (
@@ -2080,7 +2086,7 @@ function Inner() {
               <div className="tj-stats-grid">
                 <div className="tj-stat">
                   <div className="tj-stat-lbl"><Tip width={230} text={t('TRADE_JOURNAL_STATS_WIN_RATE_TOOLTIP')}>{t('TRADE_JOURNAL_STATS_WIN_RATE_LABEL')}</Tip></div>
-                  <div className="tj-stat-val" style={{ color: stats.winRate == null ? 'var(--txt3)' : stats.winRate >= 50 ? 'var(--green-2)' : 'var(--red)' }}>
+                  <div className="tj-stat-val" style={{ color: TONE_COLOR[statTone(stats.wins, stats.losses, stats.rSumAll, stats.rCountAll)] }}>
                     {stats.winRate == null ? '-' : stats.winRate.toFixed(0) + '%'}
                   </div>
                 </div>
@@ -2144,7 +2150,7 @@ function Inner() {
                 return (
                   <div className="tj-breakdown" style={{ marginBottom: 0 }}>
                     <div className="tj-breakdown-title" style={{ display: 'flex', justifyContent: 'space-between' }}>
-                      <span>{t('TRADE_JOURNAL_STATS_EQUITY_CURVE_LABEL')}</span>
+                      <span>{t('TRADE_JOURNAL_STATS_EQUITY_CURVE_LABEL')}{stats.noSize > 0 && <span style={{ fontWeight: 400, color: 'var(--txt3)' }}> - {t('TRADE_JOURNAL_STATS_NO_SIZE_NOTE', { n: stats.noSize })}</span>}</span>
                       <span style={{ color: lastV >= 0 ? 'var(--green-2)' : 'var(--red)', fontWeight: 700 }}>
                         {lastV >= 0 ? '+' : ''}{lastV.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </span>
@@ -2166,8 +2172,8 @@ function Inner() {
 
               {Object.keys(stats.byCoin).length > 0 && (
                 <div className="tj-breakdown">
-                  <div className="tj-breakdown-title">{t('TRADE_JOURNAL_STATS_PERFORMANCE_BY_COIN_LABEL')}</div>
-                  {Object.entries(stats.byCoin).sort(([,a],[,b]) => b.pnl - a.pnl).map(([c, d]) => {
+                  <div className="tj-breakdown-title">{t('TRADE_JOURNAL_STATS_PERFORMANCE_BY_COIN_LABEL')}{stats.noSize > 0 && <span style={{ fontWeight: 400, color: 'var(--txt3)' }}> - {t('TRADE_JOURNAL_STATS_NO_SIZE_NOTE', { n: stats.noSize })}</span>}</div>
+                  {Object.entries(stats.byCoin).sort(([,a],[,b]) => (b.sized > 0 ? b.pnl : -Infinity) - (a.sized > 0 ? a.pnl : -Infinity)).map(([c, d]) => {
                     const wr = decidedWinRate(d.wins, d.losses);
                     return (
                     <div key={c} className="tj-breakdown-row">
@@ -2176,7 +2182,7 @@ function Inner() {
                         <div className="tj-breakdown-bar" style={{ width: `${wr ?? 0}%` }} />
                       </div>
                       <span className="tj-breakdown-sub">{wr == null ? '-' : wr.toFixed(0) + '%'} · {d.wins}/{d.wins + d.losses}</span>
-                      <span className="tj-breakdown-pnl" style={{ color: d.pnl >= 0 ? 'var(--green-2)' : 'var(--red)' }}>{fmtUSD(d.pnl)}</span>
+                      <span className="tj-breakdown-pnl" style={{ color: d.sized === 0 ? 'var(--txt3)' : d.pnl >= 0 ? 'var(--green-2)' : 'var(--red)' }}>{d.sized === 0 ? '-' : fmtUSD(d.pnl)}</span>
                     </div>
                     );
                   })}
@@ -2186,11 +2192,16 @@ function Inner() {
               {Object.keys(stats.bySetup).length > 0 && (
                 <div className="tj-breakdown">
                   <div className="tj-breakdown-title">{t('TRADE_JOURNAL_STATS_PERFORMANCE_BY_SETUP_LABEL')}</div>
-                  {Object.entries(stats.bySetup).sort(([,a],[,b]) => (decidedWinRate(b.wins, b.losses) ?? -1) - (decidedWinRate(a.wins, a.losses) ?? -1)).map(([s, d]) => (
+                  {Object.entries(stats.bySetup).sort(([,a],[,b]) => {
+                    /* NO RANK UNDER 5 DECIDED TRADES (path 17): a setup with one win of one does not outrank twenty of thirty. Rows with a sample are ordered by win rate; the rest follow, by how many trades they have. */
+                    const sa = a.wins + a.losses >= MIN_DECIDED, sb = b.wins + b.losses >= MIN_DECIDED;
+                    if (sa !== sb) return sa ? -1 : 1;
+                    return sa ? (decidedWinRate(b.wins, b.losses) ?? -1) - (decidedWinRate(a.wins, a.losses) ?? -1) : b.total - a.total;
+                  }).map(([s, d]) => (
                     <div key={s} className="tj-breakdown-row">
-                      <span className="tj-breakdown-name">{s}</span>
+                      <span className="tj-breakdown-name">{SETUP_LABEL_KEYS[s] ? t(SETUP_LABEL_KEYS[s]) : s}</span>
                       <span className="tj-breakdown-sub">{t('TRADE_JOURNAL_STATS_TRADES_COUNT', { wins: d.wins, total: d.wins + d.losses })}</span>
-                      <span className="tj-breakdown-pnl" style={{ color: (decidedWinRate(d.wins, d.losses) ?? 0) >= 50 ? 'var(--green-2)' : 'var(--red)' }}>
+                      <span className="tj-breakdown-pnl" style={{ color: TONE_COLOR[statTone(d.wins, d.losses, d.rSum, d.rCount)] }}>
                         {decidedWinRate(d.wins, d.losses) == null ? '-' : t('TRADE_JOURNAL_STATS_WIN_RATE', { pct: decidedWinRate(d.wins, d.losses)!.toFixed(0) })}
                       </span>
                     </div>
