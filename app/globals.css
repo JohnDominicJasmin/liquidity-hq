@@ -4423,7 +4423,8 @@ body:has(.dlg-backdrop) .ob-checklist, body:has(.dlg-backdrop) .gchat-fab { visi
    #1a7aff) is 3.98:1. Only on hover, so axe's resting-state sweep never saw it.
    --accent-solid is the filled-surface token: 5.09:1. */
 .st-save-btn:hover { background: var(--accent-solid); color: var(--on-accent); }
-.st-save-btn:disabled { opacity: 0.5; color: var(--txt3); cursor: not-allowed; }
+/* DISABLED READS AS DISABLED BY ITS SURFACE, NOT BY FADING (QA page 2): at half opacity the label was faint. Full opacity, the muted surface and the secondary text colour (4.5:1 or better in both themes). */
+.st-save-btn:disabled { opacity: 1; background: var(--bg3); border-color: var(--bdr2); color: var(--txt3); cursor: not-allowed; }
 
 /* Sign out */
 .st-signout-btn {
@@ -6405,6 +6406,8 @@ html[lang="ar"] .lp-h1-accent {
 .obw-footer-link {
   font-family: var(--font-mono), monospace; font-size: var(--fs-micro); color: var(--txt2); text-decoration: none;
   transition: color 0.15s;
+  /* A 44 px TARGET (QA page 2: 17 px high); the margin cancels the extra height so the footer keeps its size. */
+  display: inline-flex; align-items: center; min-height: 44px; margin: -12px 0; padding: 0 var(--space-2);
 }
 .obw-footer-link:hover { color: var(--accent); }
 .obw-footer-copy {
