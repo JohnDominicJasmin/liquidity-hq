@@ -1088,6 +1088,8 @@
   "LIQ_CLUSTERS_TITLE2": "Realized liquidation clusters",
   "LIQ_CLUSTERS_LIVE_BADGE": "LIVE DATA",
   "LIQ_CLUSTERS_WINDOW_LABEL": "24h · Binance + Bybit",
+  "LIQ_CLUSTERS_WINDOW_LABEL2": "Last 24h · from $10K · Binance + Bybit",
+  "LIQ_CLUSTERS_READ_AT": "stored history read at {time}",
   "LIQ_CLUSTERS_COL_PRICE": "Price",
   "LIQ_CLUSTERS_COL_VOLUME": "Volume (longs red · shorts green)",
   "LIQ_CLUSTERS_COL_VOLUME2": "Volume (longs red, shorts green)",
