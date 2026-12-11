@@ -29,7 +29,8 @@ export function calcRiskReward(entry: number, sl: number, tp: number, wr: number
   const slPct  = (slDist / entry) * 100;
   const tpPct  = (tpDist / entry) * 100;
   const rr     = tpDist / slDist;
-  const w      = wr / 100;
+  /* A WIN RATE IS 0 TO 100 (F5, math hunt #1651): 150 or -20 typed by mistake gave an expected value on a rate that cannot exist. */
+  const w      = Math.min(100, Math.max(0, wr)) / 100;
   const ev     = w * tpDist - (1 - w) * slDist;
   const breakevenWR = (1 / (1 + rr)) * 100;
   return { isLong, slDist, slPct, tpDist, tpPct, rr, ev, breakevenWR, tpOnWrongSide };

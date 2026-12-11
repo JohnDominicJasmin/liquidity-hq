@@ -192,8 +192,8 @@ test('S1. the chart raises the failure flag in exactly three places, none of the
 
 /* ══ the journal: the real loadTrades, run with stand-ins ═══════════════════════════════════════════════════════════════════ */
 const JOURNAL = read('components/TradeJournal.tsx');
-const LOAD_ANCHOR = 'const loadTrades = async () => {';
-const LOAD_SRC = `async () => {${cutBody(JOURNAL, LOAD_ANCHOR, 'the journal loadTrades')}}`;
+const LOAD_ANCHOR = 'const loadTrades = async (quiet = false) => {';   /* #3121: a quiet flag for the re-read on resume */
+const LOAD_SRC = `async (quiet = false) => {${cutBody(JOURNAL, LOAD_ANCHOR, 'the journal loadTrades')}}`;
 const T1 = { id: 'a', coin: 'btc', direction: 'LONG', setup_type: 'Other', entry_price: 65000, stop_loss: 64000, result: 'OPEN' };
 const T2 = { ...T1, id: 'b' };
 

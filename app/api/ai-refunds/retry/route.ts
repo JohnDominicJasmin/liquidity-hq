@@ -38,7 +38,7 @@ export async function POST(req: Request) {
     const attempts = (row.attempts as number) + 1;
     await db.from(T.pending_refunds).update({ attempts, last_attempt_at: new Date().toISOString() }).eq('id', row.id);
     failed++;
-    if (attempts >= MAX_ATTEMPTS) { stuck++; console.error(`[ai-refunds] REFUND STILL OWED after ${attempts} tries: row=${row.id} column=${row.usage_column} user=${row.user_id} reservedOn=${row.reserved_on}`); }
+    if (attempts >= MAX_ATTEMPTS) { stuck++; console.error(`[ai-refunds] REFUND STILL OWED after ${attempts} tries: row=${row.id} column=${row.usage_column} reservedOn=${row.reserved_on}`); }
   }
   console.log(`[ai-refunds] queue=${data?.length ?? 0} refunded=${done} failed=${failed} gave_up=${stuck}`);
   return NextResponse.json({ checked: data?.length ?? 0, refunded: done, failed, gaveUp: stuck });

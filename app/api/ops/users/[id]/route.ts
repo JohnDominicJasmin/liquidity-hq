@@ -98,6 +98,8 @@ export const GET = withAdmin<[{ params: Promise<{ id: string }> }]>(async (_req,
       billingProvider: paid.provider,
       // #1630 GO-LIVE 4: true only for a Pro with no payment behind it (an admin-set or legacy comp) - the one kind Revoke Pro may end.
       manualGrant: role === 'pro' && !paid.paid,
+      // True for a Pro that pays through a provider: the kind 'End Pro (refund or chargeback)' applies to.
+      providerPaid: role === 'pro' && paid.paid,
     },
     onboarding: { tourSeen: !!checklist?.tour_seen, checklistDone, checklistTotal: 4 },
     pushSubscriptions: pushCount.count ?? 0,
@@ -119,8 +121,11 @@ export const GET = withAdmin<[{ params: Promise<{ id: string }> }]>(async (_req,
    grant, which the owner's rule forbids: Pro comes only from a payment, through the provider's webhook. A request for it now answers "Unknown action".
    'revoke_pro' stays, for a Pro with no payment behind it only: on a paid account it would strip time the buyer has paid for (cancel keeps paid time,
    owner rule), so it is refused there. */
-type UserAction = 'revoke_pro' | 'ban' | 'unban' | 'reset_ai_limit';
-const VALID_ACTIONS: UserAction[] = ['revoke_pro', 'ban', 'unban', 'reset_ai_limit'];
+/* 'end_pro_paid' (owner, 2026-12-10): ops may end Pro by hand for an account that pays through a provider, with a reason (refund or chargeback) and a note, after the money has gone back. The webhook still
+   never revokes; this is a person's explicit action, admin only (withAdmin), and it is audited with who, when, the account, the reason, the note and what the account was before. */
+type UserAction = 'revoke_pro' | 'end_pro_paid' | 'ban' | 'unban' | 'reset_ai_limit';
+const VALID_ACTIONS: UserAction[] = ['revoke_pro', 'end_pro_paid', 'ban', 'unban', 'reset_ai_limit'];
+const END_PRO_REASONS = ['refund', 'chargeback'] as const;
 
 // A near-permanent ban (Supabase requires a finite duration string, not "forever").
 const BAN_DURATION = '876000h'; // 100 years
@@ -142,6 +147,7 @@ export const PATCH = withAdmin<[{ params: Promise<{ id: string }> }]>(async (req
 
   const admin = getSupabaseAdmin();
   let emailSent = false;
+  let endProDetail: Record<string, unknown> | null = null;
 
   /* STAFF CANNOT BAN OR UNBAN AN ADMIN (security audit #1413, S7): any admin could ban or unban any other account, including an owner. An account that is in admin_users (active) or is a
      bootstrap owner email can only be banned or unbanned by an owner. Fails closed if the lookup fails. */
@@ -169,6 +175,21 @@ export const PATCH = withAdmin<[{ params: Promise<{ id: string }> }]>(async (req
         .update({ role: 'free', updated_at: new Date().toISOString() })
         .eq('user_id', id);
       if (error) return apiError('ops/users/[id]', error);
+      break;
+    }
+    case 'end_pro_paid': {
+      const kind = typeof body.reason_kind === 'string' ? body.reason_kind : '';
+      if (!(END_PRO_REASONS as readonly string[]).includes(kind)) return NextResponse.json({ error: 'Pick a reason: refund or chargeback.' }, { status: 400 });
+      const note = typeof body.note === 'string' ? body.note.trim().slice(0, 500) : '';
+      const { data: row, error: readErr } = await admin.from(T.user_subscriptions).select('*').eq('user_id', id).maybeSingle();
+      if (readErr) return apiError('ops/users/[id]', readErr);
+      if (row?.role !== 'pro') return NextResponse.json({ error: 'This account is not on Pro.' }, { status: 400 });
+      if (!paidByProvider(row).paid) return NextResponse.json({ error: 'This Pro has no payment behind it. Use Revoke Pro.' }, { status: 409 });
+      /* The paid time is ended with the role: a later purchase counts from now, not on top of time the money for which went back. */
+      const endedAt = new Date().toISOString();
+      const { error } = await admin.from(T.user_subscriptions).update({ role: 'free', current_period_end: endedAt, updated_at: endedAt }).eq('user_id', id);
+      if (error) return apiError('ops/users/[id]', error);
+      endProDetail = { reason_kind: kind, note: note || null, previous_period_end: row.current_period_end ?? null, previous_plan: row.plan ?? null };
       break;
     }
     case 'ban':
@@ -200,7 +221,7 @@ export const PATCH = withAdmin<[{ params: Promise<{ id: string }> }]>(async (req
     actor_email: user.email,
     action: `user_${action}`,
     target_user_id: id,
-    detail: { ...beforeState, ...(action === 'ban' ? { reason: reason || null, emailSent } : {}), ...(action === 'unban' ? { cleared_reason: beforeState.previous_ban_reason } : {}) },
+    detail: { ...beforeState, ...(endProDetail ?? {}), ...(action === 'ban' ? { reason: reason || null, emailSent } : {}), ...(action === 'unban' ? { cleared_reason: beforeState.previous_ban_reason } : {}) },
   });
 
   // The change is made either way; if the audit row could not be written the caller is told (and it was reported to GlitchTip).

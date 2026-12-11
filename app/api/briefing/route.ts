@@ -1,3 +1,5 @@
+import { dropUnsupportedPricesByLine, priceSupportAnyNumber } from '@/lib/readSanity';
+import { answerWasCutOff } from '@/lib/xaiAnswer';
 import { NextRequest, NextResponse } from 'next/server';
 import { xaiFetch } from '@/lib/xai';
 import { recordAiCall } from '@/lib/aiCallLog';
@@ -20,7 +22,7 @@ const SYSTEM = `You are a pre-session market briefing assistant for a crypto fut
 
 Write exactly 3 short paragraphs:
 1. Overall conditions and sentiment right now, from the fear and greed, dominance, dollar, ETF flow and yen readings
-2. What stands out in the coin data, stated as readings: extreme funding, RSI, CVD divergence or open interest trend
+2. What stands out in the coin data, stated as readings: use the NOTABLE SIGNALS and MOST CROWDED POSITIONING lists in the data (they are the same lists the reader sees on the page) and the cut-offs given there; crowded positioning is how one-sided positioning is, not a direction for price
 3. The scheduled events and news in the data for the next hours; if the data says the calendar is unavailable, or lists no events, say that
 
 Rules:
@@ -137,7 +139,25 @@ export async function POST(req: NextRequest) {
     const data = await res.json();
     billed = true;   // 2xx: the tokens are billed from here
     await recordAiCall({ userId, callType: 'briefing', model: data.model ?? 'grok-4.3', usage: data.usage });
-    const briefing = (data.choices?.[0]?.message?.content ?? '').trim();
+    /* A BRIEFING STOPPED AT THE OUTPUT LIMIT IS NOT SHOWN AS A FINISHED ONE (#1651 AI read hunt): the use goes back and the page says so. */
+    if (answerWasCutOff(data)) {
+      console.error('[briefing] CUT_SHORT');
+      await refundUsageColumn(userId, 'briefing_count', reservedOn);
+      return NextResponse.json({ error: 'The briefing was cut short.', code: 'CUT_SHORT' }, { status: 502 });
+    }
+    let briefing = (data.choices?.[0]?.message?.content ?? '').trim();
+    /* A PRICE IN THE BRIEFING MUST SIT NEAR A NUMBER THE DATA CARRIED (#1651 AI read hunt, PM 2026-12-10; lib/readSanity.ts): a line naming one nothing supports is dropped, paragraph breaks stay; nothing left is refused and the use goes back. */
+    if (briefing) {
+      const cleaned = dropUnsupportedPricesByLine(briefing, priceSupportAnyNumber(context));
+      if (cleaned.dropped.length) {
+        console.error(`[briefing] prices dropped lines=${cleaned.dropped.length}`);
+        briefing = cleaned.text.trim();
+        if (!briefing) {
+          await refundUsageColumn(userId, 'briefing_count', reservedOn);
+          return NextResponse.json({ error: "The briefing didn't match the market data.", code: 'READ_MISMATCH' }, { status: 502 });
+        }
+      }
+    }
     /* AN EMPTY REPLY IS A FAILED ANSWER, not a blank card: the quota is handed back as the Arena does. */
     if (!briefing) {
       await refundUsageColumn(userId, 'briefing_count', reservedOn);

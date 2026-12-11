@@ -156,7 +156,8 @@ test.describe('#1113 onboarding, end to end', () => {
     await expect(name, 'step 1 should offer the display-name field').toBeVisible({ timeout: 30_000 });
     await name.fill('QA Onboarding');
 
-    const countryBtn = p.locator('button[aria-expanded]').first();
+    /* The picker by its own class: the first button[aria-expanded] on the page is now a nav button BEHIND the wizard, which can never be clicked (run 48526364045). */
+    const countryBtn = p.locator('button.obw-select').first();
     await expect(countryBtn, 'step 1 should offer the country picker').toBeVisible();
     await countryBtn.click();
     const search = p.getByPlaceholder('Search country…');
@@ -172,10 +173,11 @@ test.describe('#1113 onboarding, end to end', () => {
     await shot(p, 'onb-02-step1-filled');
     await nextBtn().click();
 
-    // Steps 2-5: one option each. The first row is a deliberate, recorded choice, not an arbitrary
-    // one - the point is that whatever is chosen comes back out of the database unchanged.
+    // Step 2 (the last, #3145: the wizard is TWO steps now - profile, then trading style): one option. The first row is a
+    // deliberate, recorded choice, not an arbitrary one - the point is that whatever is chosen comes back out of the
+    // database unchanged. Experience, challenge and how-you-found-us are not asked any more.
     const chosen: string[] = [];
-    for (let i = 0; i < 4; i += 1) {
+    for (let i = 0; i < 1; i += 1) {
       await expect(rows().first()).toBeVisible({ timeout: 30_000 });
       const first = rows().first();
       chosen.push((await first.innerText()).replace(/\s+/g, ' ').trim().slice(0, 40));
@@ -206,7 +208,8 @@ test.describe('#1113 onboarding, end to end', () => {
     console.log(`first settings response: ${settingsWrite ?? 'NONE'} · first onboarding response: ${onboardingWrite ?? 'NONE'}`);
 
     if (after.onboarding?.profile_complete === true) {
-      expect(after.settings?.trading_experience, 'profile_complete is true, so the answers must be there too — true with NULL answers is the #1113 defect').not.toBeNull();
+      /* #3145: the experience question is gone, so the answer that must have landed is the trading style (step 2) */
+      expect(after.settings?.trading_style, 'profile_complete is true, so the answers must be there too — true with NULL answers is the #1113 defect').not.toBeNull();
       expect(after.settings?.display_name, 'the display name typed into step 1 must have been stored').toBe('QA Onboarding');
       /* `finish()` maps the chosen range through `acctMap`, so "$1k - $5k" is stored as the
          midpoint 2500 rather than as the label. Asserting the mapped number is what proves the
@@ -217,8 +220,8 @@ test.describe('#1113 onboarding, end to end', () => {
     await ctx.close();
   });
 
-  test('restores the fixture to exactly what it was', async () => {
-    expect(existsSync(SNAP), 'no snapshot — the reset test must run first').toBeTruthy();
+  /* THE RESTORE ALSO RUNS WHEN A TEST FAILS. As the third serial test alone it was skipped on a failed walk, and fixture B was left half reset on the shared DEV database (run 48526364045). */
+  async function restore() {
     const prev = JSON.parse(readFileSync(SNAP, 'utf8')) as { onboarding: Record<string, unknown> | null; settings: Record<string, unknown> | null };
     const { sb, uid } = await fixtureDb();
     if (prev.onboarding) {
@@ -233,5 +236,12 @@ test.describe('#1113 onboarding, end to end', () => {
     console.log('RESTORED onboarding:', JSON.stringify(now.onboarding));
     console.log('RESTORED settings  :', JSON.stringify(now.settings));
     expect(now.onboarding?.profile_complete, 'the fixture must leave this run in the state it entered it').toBe(prev.onboarding?.profile_complete);
+  }
+
+  test.afterAll(async () => { if (RESET_OK && existsSync(SNAP)) await restore(); });
+
+  test('restores the fixture to exactly what it was', async () => {
+    expect(existsSync(SNAP), 'no snapshot — the reset test must run first').toBeTruthy();
+    await restore();
   });
 });

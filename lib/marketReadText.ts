@@ -23,12 +23,15 @@ const KEYS: Record<string, LabelKey> = {
   'Bearish': 'MULTI_TF_ALIGNMENT_BIAS_BEARISH',
   'Longs overcrowded': 'MARKET_READ_TXT_LONGS_OVERCROWDED',
   'Reading the market…': 'MARKET_READ_TXT_READING_MARKET',
-  'Most signals agree': 'MARKET_READ_TXT_GOOD_TIME',
-  'Signals are mixed': 'MARKET_READ_TXT_DECENT',
-  'Few signals agree': 'MARKET_READ_TXT_WEAK',
-  'Several signals line up right now.': 'MARKET_READ_TXT_SUB_GOOD',
-  'Signals point different ways right now.': 'MARKET_READ_TXT_SUB_MID',
-  'Few signals line up and momentum is unclear.': 'MARKET_READ_TXT_SUB_WEAK',
+  'Strong conditions': 'MARKET_READ_TXT_COND_GOOD',
+  'Mixed conditions': 'MARKET_READ_TXT_COND_MID',
+  'Weak conditions': 'MARKET_READ_TXT_COND_WEAK',
+  'Time of week, Fear & Greed and funding all score high.': 'MARKET_READ_TXT_SUB2_GOOD',
+  'Some of these readings score high and some do not.': 'MARKET_READ_TXT_SUB2_MID',
+  'Fear & Greed and funding lean opposite ways right now.': 'MARKET_READ_TXT_SUB2_MIXED',
+  'Most of these readings score low right now.': 'MARKET_READ_TXT_SUB2_WEAK',
+  'Session': 'MARKET_READ_TXT_SESSION',
+  'Other hours': 'MARKET_READ_TXT_OTHER_HOURS',
   'Waiting for {items} data before giving a read.': 'MARKET_READ_TXT_WAITING',
   'and': 'MARKET_READ_TXT_AND',
   'Day': 'MARKET_READ_TXT_DAY',
@@ -40,6 +43,7 @@ const KEYS: Record<string, LabelKey> = {
   'High greed': 'MARKET_READ_TXT_FNG_HIGH_GREED',
   'Extreme greed': 'MARKET_READ_TXT_FNG_EXTREME_GREED',
   'Reading…': 'MARKET_READ_TXT_READING',
+  'Not available': 'MARKET_READ_TXT_NOT_AVAILABLE',
   'Leaning bull': 'MARKET_READ_TXT_LEANING_BULL',
   'Leaning bear': 'MARKET_READ_TXT_LEANING_BEAR',
   'Shorts overcrowded': 'MARKET_READ_TXT_SHORTS_OVERCROWDED',
@@ -48,9 +52,9 @@ const KEYS: Record<string, LabelKey> = {
   'All 3 crowd signals show heavy short positioning.': 'MARKET_READ_TXT_CROWD_ALL3_BULL',
   '2 of 3 crowd signals show heavy short positioning.': 'MARKET_READ_TXT_CROWD_LEAN_SHORT',
   'God Tier': 'SESSION_NAME_GOD',
-  'Prime': 'SESSION_NAME_PRIME',
+  'Prime': 'SESSION_NAME_PRIME2',
   'Mon Evening': 'SESSION_NAME_MON_EVE',
-  'NY Session': 'SESSION_NAME_NY',
+  'NY Session': 'SESSION_NAME_NY2',
   'London Open': 'SESSION_NAME_LONDON',
   'Pre-NY': 'SESSION_NAME_PRE_NY',
   'Asia Session': 'SESSION_NAME_ASIA',
@@ -64,6 +68,15 @@ type T = (key: LabelKey, vars?: Record<string, string | number>) => string;
 export function trText(t: T, s: string): string {
   const key = KEYS[s];
   if (key) return t(key);
+  // "Wednesday (UTC)": the weekday translated, the zone name as it is (UTC is the same in every language).
+  const utcDay = s.match(/^(.+) \(UTC\)$/);
+  if (utcDay && KEYS[utcDay[1]]) return `${t(KEYS[utcDay[1]])} (UTC)`;
+  const pts = s.match(/^(\d+) of (\d+) points$/);
+  if (pts) return t('MARKET_READ_TXT_POINTS', { n: pts[1], max: pts[2] });
+  const fngPts = s.match(/^(\d+), (\d+) of (\d+) points$/);
+  if (fngPts) return `${fngPts[1]}, ${t('MARKET_READ_TXT_POINTS', { n: fngPts[2], max: fngPts[3] })}`;
+  const readOf = s.match(/^(\d+) of (\d+) read$/);
+  if (readOf) return t('MARKET_READ_TXT_READ_OF', { n: readOf[1], m: readOf[2] });
   const w = s.match(/^Waiting for (.+) data before giving a read\.$/);
   if (w) {
     const items = w[1].split(' and ').map(x => (x === 'Fear & Greed' ? t('BRIEFING_FNG_LABEL') : x === 'funding' ? t('SETUP_SCANNER_STAT_FUNDING') : x));

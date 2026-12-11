@@ -5,11 +5,13 @@ const p = process.env.NEXT_PUBLIC_APP_ENV === 'dev' ? 'lhq_dev_' : 'lhq_';
 export const T = {
   signals:            `${p}signals`,
   trades:             `${p}trades`,
+  journal_notes:      `${p}journal_notes`,
   clusters:           `${p}clusters`,
   price_alerts:       `${p}price_alerts`,
   grok_usage:         `${p}grok_usage`,
   global_ai_usage:    `${p}global_ai_usage`,
   liq_events:         `${p}liq_events`,
+  liq_buckets:        `${p}liq_buckets`,   // a FUNCTION (supabase/migrations/20261211i_liq_buckets_rpc.sql), named like the tables
   user_settings:      `${p}user_settings`,
   muted_alerts:       `${p}muted_alerts`,
   user_onboarding:    `${p}user_onboarding`,

@@ -1,9 +1,12 @@
 'use client';
+import { fundingBandOf } from './fundingBands.ts';
+import { squeezeEngine } from './squeezeEngine.ts';
 import { createContext, useContext } from 'react';
 import type { CoinId } from './coins.ts';
 import type { RealYield } from './realYield.ts';
 import { healthLabelKey } from './healthGradeA11y.ts';
 import type { HealthLabelKey } from './healthGradeA11y.ts';
+import { fmtUsdCompactBody } from './fmtUsdCompact.ts';
 export type { CoinId } from './coins.ts';
 export { COINS, UNIVERSE_COINS, UNIVERSE_SYM_TO_COIN, BINANCE_SYMS, BYBIT_SYMS, COIN_DEC, COIN_LABELS, coinLabel, venueSymbols } from './coins.ts';
 
@@ -63,6 +66,8 @@ export interface CoinData {
   vwap: number | null;
   /* OI Trend vs Price divergence signal */
   oiTrend: 'strong_up' | 'weak_up' | 'strong_down' | 'weak_down' | null;
+  /** TRUE once the 60-minute trend has been MEASURED (a baseline existed), so a null `oiTrend` then means no strong move and not "not measured yet" (path 13 hunt). */
+  oiTrendAnswered?: boolean;
   /* Taker Buy/Sell ratio - who's being aggressive (buy vol / total vol, 0.0–1.0). The WINDOW depends on the coin (S11): Binance-listed coins read the last 8 x 15m candles' taker-buy volume (about 2 hours, takerBasis 'candles');
      Bybit-only coins (PEPE, BONK, XAU, SPX, HYPE ...) have no taker split in their klines, so it comes from the last 500 trades (seconds to minutes, takerBasis 'trades'). */
   takerBuyRatio: number | null;  // 0.0–1.0 (buy vol / total vol)
@@ -105,16 +110,12 @@ export function fmtChg(c: number | null | undefined): string {
   if (c == null) return '--%';
   return (c >= 0 ? '+' : '') + c.toFixed(2) + '%';
 }
+/* Both go through lib/fmtUsdCompact.ts, so a figure that rounds up to the next unit is written in that unit ("$1.0M", never "$1000.0K"). */
 export function fmtOI(val: number): string {
-  if (val >= 1e9) return '$' + (val / 1e9).toFixed(2) + 'B';
-  if (val >= 1e6) return '$' + (val / 1e6).toFixed(1) + 'M';
-  return '$' + val.toFixed(0);
+  return '$' + (val < 0 ? '-' : '') + fmtUsdCompactBody(Math.abs(val), { b: 2, m: 1, k: null });
 }
 export function fmtVol(v: number): string {
-  if (v >= 1e9) return '$' + (v / 1e9).toFixed(2) + 'B';
-  if (v >= 1e6) return '$' + (v / 1e6).toFixed(1) + 'M';
-  if (v >= 1e3) return '$' + (v / 1e3).toFixed(1) + 'K';
-  return '$' + v.toFixed(0);
+  return '$' + (v < 0 ? '-' : '') + fmtUsdCompactBody(Math.abs(v), { b: 2, m: 1, k: 1 });
 }
 
 export type FundingBand = 'heavyPos' | 'mildPos' | 'neutral' | 'mildNeg' | 'heavyNeg';
@@ -138,11 +139,12 @@ export interface FundingClass {
 }
 
 export function classifyFunding(rate: number): FundingClass {
-  const r = rate * 100;
-  if (r >= 0.05) return { label: 'Heavily positive', cls: 'fund-pos', rpm: 'pos', band: 'heavyPos', note: 'Longs are paying shorts at a high rate.' };
-  if (r >= 0.01) return { label: 'Mildly positive', cls: 'fund-pos', rpm: 'pos', band: 'mildPos', note: 'Longs are paying shorts.' };
-  if (r <= -0.03) return { label: 'Heavily negative', cls: 'fund-neg', rpm: 'neg', band: 'heavyNeg', note: 'Shorts are paying longs at a high rate.' };
-  if (r <= -0.005) return { label: 'Mildly negative', cls: 'fund-neg', rpm: 'neg', band: 'mildNeg', note: 'Shorts are paying longs.' };
+  /* THE ONE BAND SET (lib/fundingBands.ts): mildly positive starts at +0.02% (it was +0.01%, the exchanges' default rate), mildly negative below -0.005%. */
+  const b = fundingBandOf(rate);
+  if (b === 'heavyPos') return { label: 'Heavily positive', cls: 'fund-pos', rpm: 'pos', band: 'heavyPos', note: 'Longs are paying shorts at a high rate.' };
+  if (b === 'mildPos') return { label: 'Mildly positive', cls: 'fund-pos', rpm: 'pos', band: 'mildPos', note: 'Longs are paying shorts.' };
+  if (b === 'heavyNeg') return { label: 'Heavily negative', cls: 'fund-neg', rpm: 'neg', band: 'heavyNeg', note: 'Shorts are paying longs at a high rate.' };
+  if (b === 'mildNeg') return { label: 'Mildly negative', cls: 'fund-neg', rpm: 'neg', band: 'mildNeg', note: 'Shorts are paying longs.' };
   return { label: 'Neutral', cls: 'fund-neu', rpm: 'neu', band: 'neutral', note: 'Funding is near zero: neither side is paying a premium.' };
 }
 
@@ -163,6 +165,10 @@ export type MarketStore = {
   /** The state of the two CoinMarketCap reads behind the dashboard's BTC.D and ALT cells (#1651): 'pending' until the first answer, 'ok', or 'failed'; 'ok' is kept through a later blip. */
   btcDomStatus: ScannerFeedState;
   altSeasonStatus: ScannerFeedState;
+  /** When each pulse reading was taken (epoch ms), so a chip can say how old it is, and the date the Fear & Greed value belongs to (epoch ms of its UTC day). */
+  btcDomAt: number | null;
+  altSeasonAt: number | null;
+  fngAsOf: number | null;
   wsStatus: string;
   /** A PRICE READ FAILED AND NOTHING ARRIVED, which is a different fact from 'still loading'.
    *  Panels that gate on `coins[id].price != null` cannot tell those apart on their own, so they
@@ -256,6 +262,9 @@ export const defaultStore: MarketStore = {
   altSeasonScore: null,
   btcDomStatus: 'pending',
   altSeasonStatus: 'pending',
+  btcDomAt: null,
+  altSeasonAt: null,
+  fngAsOf: null,
   wsStatus: 'Connecting...',
   pricesFailed: false,
   scannerFeed: { universe: 'pending', binanceOnly: 'pending' },
@@ -305,25 +314,14 @@ export function useMarket() {
 }
 
 /* ── Squeeze Score ── */
-// Requires ≥2 independent signals to agree before labeling LONG_LIQ / SHORT_SQ.
-// Single-signal setups (e.g. only L/S ratio or only funding rate slightly off-centre)
-// are returned as NEUTRAL to reduce noise on normal trading days.
-//
-// Three independent signal sources:
-//   1. Funding rate       - are perp traders paying a skewed rate?
-//   2. L/S ratio          - is positioning heavily one-sided?
-//   3. Taker buy/sell     - are takers aggressively selling or buying?
-// Vol spike boosts the score but does NOT count as a direction signal.
+// The rules live in lib/squeezeEngine.ts, shared with the Telegram alert job so a customer's alert threshold is compared with this same number.
+// Here the engine's answer gets the page's colour. Fewer than two of the three inputs (funding, long/short, taker flow) is "Not enough data", not "Balanced".
 export function computeSqueezeScore(coin: CoinData | undefined): {
   score: number;
   dir: 'LONG_LIQ' | 'SHORT_SQ' | 'NEUTRAL';
   label: string;
   color: string;
-  /* HOW MANY OF THE THREE INPUTS ARRIVED (#1651 design A), and their plain-word names. This is DATA
-     PRESENCE, not threshold-crossing (longSignals/shortSignals are that) - the landing hero reads it
-     to show "N of 3 signals" and to withhold the verdict until all three are in, so it needs no
-     assumption about which inputs the public page happens to receive. volRatio is a bonus, not one
-     of the three, so it is not counted. */
+  /* HOW MANY OF THE THREE INPUTS ARRIVED (#1651 design A), and their plain-word names (data presence, not threshold-crossing). volRatio is a bonus, not one of the three. */
   signalsPresent: number;
   present: string[];
   /** TRUE only when at least two of the three inputs arrived, the same floor the Flush / Squeeze gate uses. Below that, `dir` is NEUTRAL only as a placeholder: the coin is UNKNOWN, not balanced, and a caller counting or
@@ -331,71 +329,9 @@ export function computeSqueezeScore(coin: CoinData | undefined): {
   enough: boolean;
 } {
   if (!coin) return { score: 0, dir: 'NEUTRAL', label: 'No data', color: 'var(--txt-dim)', signalsPresent: 0, present: [], enough: false };
-
-  /* The three inputs, counted by PRESENCE (does the datum exist), independent of whether it crossed
-     a threshold - a funding rate of 0.001 has still "arrived". Names are the plain words the hero
-     tooltip shows. */
-  const present: string[] = [];
-  if (coin.fundingRate != null) present.push('funding');
-  if (coin.longRatio != null && coin.shortRatio != null) present.push('long/short');
-  /* The taker input is scored only from the 2-hour candle window. The 500-trade sample (Bybit-only coins) covers seconds to minutes, so the same 0.38 / 0.62 bands are mostly noise on it; it stays on the coin for display but is
-     not a score input (S11). */
-  const takerScored = coin.takerBuyRatio != null && coin.takerBasis !== 'trades';
-  if (takerScored) present.push('taker flow');
-
-  let longRisk = 0;    // longs overleveraged → price dump incoming
-  let shortRisk = 0;   // shorts overleveraged → price pump incoming
-  let longSignals = 0; // count of independent sources confirming long risk
-  let shortSignals = 0;
-
-  // ── Signal 1: Funding rate (max 40 pts) ──────────────────────────────────
-  if (coin.fundingRate != null) {
-    const fr = coin.fundingRate * 100;
-    if (fr >= 0.05)    { longRisk += 40; longSignals++; }
-    else if (fr >= 0.02) { longRisk += 22; longSignals++; }
-    /* The 0.01% and -0.005% rungs are gone (S3): +0.01% per 8 h is the exchanges' BASELINE rate, which classifyFunding itself calls only mildly positive, so counting it as a signal made nearly every coin a 'signal'. Funding counts
-       from the 0.02% rung (22 pts) and the 0.05% rung (40 pts), and negative from -0.015% / -0.03%. */
-    else if (fr <= -0.03)  { shortRisk += 40; shortSignals++; }
-    else if (fr <= -0.015) { shortRisk += 22; shortSignals++; }
-  }
-
-  // ── Signal 2: L/S ratio (max 40 pts) ─────────────────────────────────────
-  if (coin.longRatio != null && coin.shortRatio != null) {
-    if (coin.longRatio >= 0.65)    { longRisk += 40; longSignals++; }
-    else if (coin.longRatio >= 0.58) { longRisk += 22; longSignals++; }
-    /* The 52% rung is gone (S3): a long share of 52% is true of almost every coin all the time and is not positioning. The share counts from 58% (22 pts) and 65% (40 pts). */
-    else if (coin.shortRatio >= 0.65)  { shortRisk += 40; shortSignals++; }
-    else if (coin.shortRatio >= 0.58)  { shortRisk += 22; shortSignals++; }
-  }
-
-  // ── Signal 3: Taker buy/sell ratio - aggressor-side pressure (max 15 pts) ─
-  // takerBuyRatio < 0.40 → sellers are aggressive (long-flush pressure)
-  // takerBuyRatio > 0.60 → buyers are aggressive (short-squeeze pressure)
-  if (takerScored && coin.takerBuyRatio != null) {
-    if (coin.takerBuyRatio <= 0.38)      { longRisk += 15; longSignals++; }
-    else if (coin.takerBuyRatio <= 0.42) { longRisk += 8;  longSignals++; }
-    else if (coin.takerBuyRatio >= 0.62) { shortRisk += 15; shortSignals++; }
-    else if (coin.takerBuyRatio >= 0.58) { shortRisk += 8;  shortSignals++; }
-  }
-
-  // ── Vol spike bonus - amplifies score only, not a direction signal ────────
-  const volBonus = coin.volRatio != null
-    ? (coin.volRatio >= 2 ? 20 : coin.volRatio >= 1.5 ? 12 : coin.volRatio >= 1.2 ? 5 : 0)
-    : 0;
-
-  const dominant = Math.max(longRisk, shortRisk);
-  const score = Math.min(100, dominant + (dominant > 10 ? volBonus : 0));
-
-  // ── Gate: ≥2 independent signals required to label as Flush / Squeeze ─────
-  const signalsPresent = present.length;
-  /* A direction also needs the dominant side at 40 points or more (S3): two weak readings (22 + 8, say) are not a setup. */
-  if (longRisk > shortRisk && longSignals >= 2 && longRisk >= 40)
-    return { score, dir: 'LONG_LIQ', label: 'Long-heavy', color: 'var(--red-soft)', signalsPresent, present, enough: true };
-  if (shortRisk > longRisk && shortSignals >= 2 && shortRisk >= 40)
-    return { score, dir: 'SHORT_SQ', label: 'Short-heavy', color: 'var(--green-soft)', signalsPresent, present, enough: true };
-  /* FEWER THAN TWO INPUTS IS "NOT ENOUGH DATA", NOT "BALANCED" (S2). A price-only coin (the usual state of the ~400 universe coins) used to read Balanced, score 0, and was counted among the Neutral coins. */
-  if (signalsPresent < 2) return { score: 0, dir: 'NEUTRAL', label: 'Not enough data', color: 'var(--txt-dim)', signalsPresent, present, enough: false };
-  return { score, dir: 'NEUTRAL', label: 'Balanced', color: 'var(--txt-dim)', signalsPresent, present, enough: true };
+  const r = squeezeEngine(coin);
+  const color = r.dir === 'LONG_LIQ' ? 'var(--red-soft)' : r.dir === 'SHORT_SQ' ? 'var(--green-soft)' : 'var(--txt-dim)';
+  return { ...r, color };
 }
 
 /* ── Coin Health Score ─────────────────────────────────────────────────────
@@ -438,6 +374,14 @@ export function computeCoinHealth(coin: CoinData | undefined): {
      is translated or reworded, which is the class of coupling this file has
      had to unpick twice. */
   labelKey: HealthLabelKey;
+  /** FALSE WHEN NOTHING WAS MEASURED (no price, or a price with no input at all): the grade is not drawn and the coin sorts last. */
+  hasData: boolean;
+  /** TRUE WHEN THE SIGNALS THAT SCORED POINT BOTH WAYS (some bullish, some bearish): the grade is capped below A and says so. */
+  mixed: boolean;
+  /** TRUE WHEN AN INPUT WAS NOT READ AND ITS POINTS COULD HAVE CHANGED THE LETTER (path 12 hunt): RSI, open interest or CVD missing scored as 0, so a coin whose candles had not loaded read "No clear setup". The letter is then not a verdict: the
+   *  chip draws a dash and the label says the read is partial. `missing` names what was not read. */
+  partial: boolean;
+  missing: Array<'rsi' | 'oi' | 'cvd'>;
 } {
   /* --txt2, not the bare #475569 it was: that hex adapts to neither theme nor
      design, and it is grade F, so it has to invert like the other F. The two
@@ -445,11 +389,19 @@ export function computeCoinHealth(coin: CoinData | undefined): {
      separates "no clear setup" from "no data" for the accessible name. */
   const none = {
     score: 0, grade: 'F' as const, color: 'var(--txt2)', invert: true,
-    label: 'No data', labelKey: healthLabelKey('F', false),
+    label: 'No data', labelKey: healthLabelKey('F', false), hasData: false, mixed: false, partial: false, missing: [] as Array<'rsi' | 'oi' | 'cvd'>,
   };
   if (!coin?.price) return none;
 
   const sq = computeSqueezeScore(coin);
+
+  /* A COIN WITH A PRICE AND NOTHING ELSE IS "NO DATA", NOT AN F (#1651 scanners hunt, PM 2026-12-10): fewer than two squeeze inputs and no RSI, OI trend or CVD read means nothing was measured, and a measured F says "no clear setup, skip it". */
+  if (!sq.enough && coin.rsi14 == null && coin.oiTrend == null && !coin.cvdDivergence) return none;
+
+  /* THE DIRECTION OF EVERY SIGNAL THAT SCORES (#1651 scanners hunt, PM 2026-12-10): an A means the signals point the SAME way. A short squeeze, oversold RSI, rising OI and bullish CVD are bullish; a long flush, overbought RSI,
+     falling OI and bearish CVD are bearish. Some of each is a mixed read: capped below A, and it says so. */
+  let bull = 0, bear = 0;
+  if (sq.dir === 'SHORT_SQ') bull++; else if (sq.dir === 'LONG_LIQ') bear++;
 
   // Base: squeeze score scaled to 55 pts max
   let pts = Math.round(sq.score * 0.55);
@@ -460,16 +412,20 @@ export function computeCoinHealth(coin: CoinData | undefined): {
     if (r >= 70 || r <= 30)        pts += 20;
     else if (r >= 65 || r <= 35)   pts += 12;
     else if (r >= 60 || r <= 40)   pts += 5;
+    if (r >= 60) bear++; else if (r <= 40) bull++;
   }
 
   // OI trend - 0-13 pts
   if (coin.oiTrend === 'strong_up' || coin.oiTrend === 'strong_down') pts += 13;
   else if (coin.oiTrend === 'weak_up' || coin.oiTrend === 'weak_down') pts += 5;
+  if (coin.oiTrend === 'strong_up' || coin.oiTrend === 'weak_up') bull++; else if (coin.oiTrend === 'strong_down' || coin.oiTrend === 'weak_down') bear++;
 
   // CVD divergence confirmed - 0-12 pts
-  if (coin.cvdDivergence) pts += 12;
+  if (coin.cvdDivergence) { pts += 12; if (coin.cvdDivergence === 'bullish') bull++; else bear++; }
 
-  const score = Math.min(100, pts);
+  const mixed = bull > 0 && bear > 0;
+  /* Mixed directions stay below A: the score is capped at 77, one under the A line. */
+  const score = mixed ? Math.min(77, Math.min(100, pts)) : Math.min(100, pts);
 
   const grade: 'A' | 'B' | 'C' | 'D' | 'F' =
     score >= 78 ? 'A' :
@@ -554,7 +510,24 @@ export function computeCoinHealth(coin: CoinData | undefined): {
     grade === 'D' ? 'Weak signal' :
                     'No clear setup';
 
-  return { score, grade, color, invert: grade === 'F', label, labelKey: healthLabelKey(grade, true) };
+  /* A B-or-better score with the signals pointing both ways says "Signals point both ways", not "Clear signal". */
+  const showMixed = mixed && score >= 60;
+
+  /* AN INPUT THAT WAS NOT READ IS NOT A ZERO (path 12 hunt, PM 2026-12-12). RSI, open interest and CVD each add points when they read an extreme; unread, they added nothing, so the grade fell with no sign the read was incomplete (the squeeze
+     score already says "Not enough data" for the same case). "Read" means the raw reading arrived (rsi14, oi, cvd), not that it showed a signal: an oiTrend or CVD divergence of null is normal and means nothing notable was seen. The grade is
+     partial only when the unread inputs' best case (20 + 13 + 12 points) would land in a different letter; a coin already as high as it can go, or too low to be lifted, keeps its letter. */
+  const missing: Array<'rsi' | 'oi' | 'cvd'> = [];
+  if (coin.rsi14 == null) missing.push('rsi');
+  if (coin.oi == null) missing.push('oi');
+  if (coin.cvd == null) missing.push('cvd');
+  const headroom = (missing.includes('rsi') ? 20 : 0) + (missing.includes('oi') ? 13 : 0) + (missing.includes('cvd') ? 12 : 0);
+  const gradeOf = (n: number): 'A' | 'B' | 'C' | 'D' | 'F' => n >= 78 ? 'A' : n >= 60 ? 'B' : n >= 42 ? 'C' : n >= 25 ? 'D' : 'F';
+  const best = mixed ? Math.min(77, Math.min(100, pts + headroom)) : Math.min(100, pts + headroom);
+  const partial = missing.length > 0 && gradeOf(best) !== grade;
+  if (partial) {
+    return { score, grade, color: 'var(--txt2)', invert: false, label: 'Partial read', labelKey: 'COIN_HEALTH_PARTIAL', hasData: true, mixed, partial: true, missing };
+  }
+  return { score, grade, color, invert: grade === 'F', label: showMixed ? 'Signals point both ways' : label, labelKey: showMixed ? 'COIN_HEALTH_MIXED' : healthLabelKey(grade, true), hasData: true, mixed, partial: false, missing };
 }
 
 /* ── Fibonacci Levels ── */

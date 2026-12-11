@@ -5,6 +5,8 @@ import { useAuth } from '@/components/AuthProvider';
 import { useLabels } from '@/lib/labels';
 import { useNow } from '@/lib/useNow';
 import CloseIcon from '@/components/CloseIcon';
+import TrialEndedNotice from '@/components/TrialEndedNotice';
+import { trialDaysLeft } from '@/lib/trialDays';
 
 // Slim in-flow countdown shown to users inside their 14-day Pro trial. Rendered
 // in normal document flow at the top of the content area (NOT position:fixed) so
@@ -25,7 +27,17 @@ function localDay(ms: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+/** The countdown while the trial runs, the one-time notice after it ends (components/TrialEndedNotice.tsx). */
 export default function TrialBanner() {
+  return (
+    <>
+      <TrialEndedNotice />
+      <TrialCountdown />
+    </>
+  );
+}
+
+function TrialCountdown() {
   const { isTrial, trialEndsAt } = useAuth();
   const { t, locale } = useLabels();
   /* ru, ko, zh and ar: the label is NOT set in tracked uppercase. Spaced capitals made the Russian label about 180 px, which is what ran into the pill at 360 to 390 px; these scripts read fine in normal case (ko and zh have no case at all). */
@@ -51,7 +63,7 @@ export default function TrialBanner() {
   /* The day count is derived here, ABOVE the effect and the early returns, because the effect's dependency list needs it and hooks cannot
      sit behind a branch. `msLeft` is 0 when there is no trial, which the early return below turns into no banner at all. */
   const msLeft = trialEndsAt != null ? trialEndsAt - now : 0;
-  const daysLeft = Math.ceil(msLeft / 86_400_000);
+  const daysLeft = trialDaysLeft(msLeft);
   useLayoutEffect(() => {
     const a = labelRef.current, b = countRef.current;
     if (!a || !b) return;

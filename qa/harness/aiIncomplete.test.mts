@@ -15,7 +15,7 @@ import { NextRequest } from 'next/server.js';
  * Source pins are in __tests__/aiRefundRemainingRoutes.test.mts; this file is the behaviour. */
 process.env.GROK_API_KEY = 'qa-harness-not-a-key';
 const root = path.resolve('.'); const stubs = path.join(root, 'qa/harness/aiIncompleteStubs.mjs');
-const jiti = createJiti(import.meta.url, { alias: { '@/lib/aiUsage': stubs, '@/lib/entitlements': stubs, '@/lib/authUser': stubs, '@/lib/supabase-user': stubs, '@/lib/aiCallLog': stubs, '@/lib/apiError': stubs, '@/lib/xai': stubs, '@': root }, interopDefault: true, moduleCache: false });
+const jiti = createJiti(import.meta.url, { alias: { 'server-only': process.cwd() + '/qa/empty-module.cjs', '@/lib/aiUsage': stubs, '@/lib/entitlements': stubs, '@/lib/authUser': stubs, '@/lib/supabase-user': stubs, '@/lib/aiCallLog': stubs, '@/lib/apiError': stubs, '@/lib/xai': stubs, '@': root }, interopDefault: true, moduleCache: false });
 type H = { mode: string; increments: number; refunds: Array<{ tool: string }>; xai: number };
 const hh = () => ((globalThis as unknown as { __aiInc: H }).__aiInc ??= { mode: 'ok', increments: 0, refunds: [], xai: 0 });
 const ROUTES = [
