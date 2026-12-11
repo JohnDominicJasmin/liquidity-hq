@@ -3,6 +3,8 @@ import { useUndoDelete } from '@/components/UndoToast';
 import SignInAgainLink from '@/components/SignInAgainLink';
 import { useLivePrice, priceForInput } from '@/lib/useLivePrice';
 import { deadlineSignal } from '@/lib/deadlineSignal';
+import { ALERT_COIN_CAP, ALERT_TF_CAP } from '@/lib/alertCaps';
+import { FREE_SIGNAL_COINS } from '@/lib/signalCoinGate';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import AuthGate from '@/components/AuthGate';
 import UpgradeGateModal, { LockedFeatureCard, EntitlementUnknownCard } from '@/components/UpgradeGateModal';
@@ -28,13 +30,14 @@ import { track } from '@/lib/analytics';
 import { SHOW_PERFORMANCE_STATS } from '@/lib/flags';
 import { alertErrorText } from '@/lib/alertErrorText';
 import { useFormDraft } from '@/lib/useFormDraft';
+import { dateLocale } from '@/lib/dateLocale';
 
 interface PriceAlert { id: number; coin: string; target_price: number; direction: string; label: string; created_at: string }
 
 const COIN_OPTIONS = COINS;
 const COIN_LABELS: Record<string, string> = Object.fromEntries(COINS.map(c => [c, c.toUpperCase()]));
 
-const ALERT_COIN_CAP = 10; // Alerts is a Pro-only feature - single cap, no free/pro split needed here
+// ALERT_COIN_CAP and ALERT_TF_CAP live in lib/alertCaps.ts: the page, the server's refusal and the Help and FAQ sentences read the same numbers.
 
 // EMA Buy/Sell Signal timeframes - same list Arena's own chart TF picker
 // offers (app/arena/page.tsx), so a user's choice here always matches a
@@ -45,7 +48,6 @@ const EMA_SIGNAL_TFS = ['1m', '5m', '15m', '30m', '1h', '2h', '4h', '1d'] as con
 // so a local copy could drift into offering a toggle for an alert that can
 // never fire. Not covered by ALERT_TF_CAP - that cap exists because eight EMA
 // timeframes at once is unusable, and two is not eight.
-const ALERT_TF_CAP = 3;
 const DEFAULT_ON_TFS: readonly string[] = ['1h', '4h', '1d'];
 
 // "This user has already been given defaults" markers. Stored as ordinary rows
@@ -64,6 +66,7 @@ function markSeeded(token: string, marker: string): Promise<unknown> {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify({ key: marker, muted: true }),
+    signal: deadlineSignal(15_000),
   }).catch(() => {});
 }
 
@@ -80,7 +83,7 @@ const BOT_INFO_RETRY_MS = [4_000, 12_000, 30_000];
 const LOAD_RETRY_MS = [3_000, 10_000, 30_000];
 
 export default function AlertsPage() {
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
   const undo = useUndoDelete();
   const { user, entitlementStatus, entitlementsLoading, retryEntitlements, loading: authLoading } = useAuth();
   /* #1309 item 12: `entitlementStatus` reads 'not_entitled' while a signed-in user's subscription is still
@@ -112,6 +115,7 @@ export default function AlertsPage() {
   const [botStatusUnavailable, setBotStatusUnavailable] = useState(false);
   const [linkCode, setLinkCode]       = useState<{ code: string; deepLink: string | null } | null>(null);
   const [linkSecondsLeft, setLinkSecondsLeft] = useState(0);
+  const linkDeadlineRef = useRef(0);   // the epoch ms the outstanding code stops working
   const [linkIssuing, setLinkIssuing]   = useState(false);
   const [linkError, setLinkError]       = useState('');
   const [codeCopied, setCodeCopied]     = useState(false);
@@ -249,12 +253,13 @@ export default function AlertsPage() {
           // marker is written once and never removed, so "already configured"
           // stays true no matter what the user later turns on or off.
           if (!seeded.has(SEEDED_COINS)) {
-            const toMute = COINS.filter(c => !['btc', 'eth', 'sol'].includes(c));
+            const toMute = COINS.filter(c => !(FREE_SIGNAL_COINS as readonly string[]).includes(c));
             await Promise.all(toMute.map(c =>
               fetch('/api/alert-prefs', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
                 body: JSON.stringify({ key: `coin:${c}`, muted: true }),
+                signal: deadlineSignal(15_000),
               }).catch(() => {})
             ));
             await markSeeded(token, SEEDED_COINS);
@@ -276,6 +281,7 @@ export default function AlertsPage() {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
                 body: JSON.stringify({ key: `ema_signal_${tf}`, muted: true }),
+                signal: deadlineSignal(15_000),
               }).catch(() => {})
             ));
             await markSeeded(token, SEEDED_EMA_TFS);
@@ -343,8 +349,12 @@ export default function AlertsPage() {
   // silent failure the next time the user sends it.
   useEffect(() => {
     if (!linkCode) return;
-    const id = setInterval(() => setLinkSecondsLeft(s => (s > 0 ? s - 1 : 0)), 1000);
-    return () => clearInterval(id);
+    /* THE COUNTDOWN IS READ FROM A DEADLINE, NOT COUNTED DOWN (#1651 hunt): while the customer is in the Telegram app this tab is in the background and a one-second interval runs far slower, so a counted-down number said "6:00 left"
+       for a code that had expired. The deadline is fixed when the code is issued; every tick, and the moment the tab is visible again, shows what is left on the clock. */
+    const tick = () => setLinkSecondsLeft(Math.max(0, Math.ceil((linkDeadlineRef.current - Date.now()) / 1000)));
+    const id = setInterval(tick, 1000);
+    document.addEventListener('visibilitychange', tick);
+    return () => { clearInterval(id); document.removeEventListener('visibilitychange', tick); };
   }, [linkCode]);
 
   /* 142av: the page looks after the connect step itself. An expired code is replaced while the page is open (three times at most, then the button as before), and while the bot
@@ -386,14 +396,23 @@ export default function AlertsPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({ key, muted: willMute }),
+        signal: deadlineSignal(15_000),
       });
       const d = await res.json();
-      if (!d.ok) { console.warn(`[mute] ${res.status} ${d.error ?? ''}`); throw new Error(res.status === 401 ? t('ALERTS_ERR_SIGN_IN') : t('ALERTS_SAVE_FAILED')); }
+      if (!d.ok) {
+        console.warn(`[mute] ${res.status} ${d.error ?? ''}`);
+        /* The server refuses a switch past the cap too (another device or a stale tab); it says which, in the page's own words. */
+        throw new Error(res.status === 401 ? t('ALERTS_ERR_SIGN_IN')
+          : d.error === 'ALERT_COIN_CAP' ? t('ALERTS_COIN_CAP_REACHED_MSG', { cap: Number(d.cap) || ALERT_COIN_CAP })
+          : d.error === 'ALERT_TF_CAP' ? t('ALERTS_TF_CAP_REACHED_MSG', { cap: Number(d.cap) || ALERT_TF_CAP })
+          : t('ALERTS_SAVE_FAILED'));
+      }
     } catch (e) {
       setMuted(prev => { const n = new Set(prev); willMute ? n.delete(key) : n.add(key); return n; });
       // Only the sentences written above reach the screen; a network or parser error is the plain one.
       const said = e instanceof Error ? e.message : '';
-      setMuteErr(said === t('ALERTS_ERR_SIGN_IN') ? said : t('ALERTS_SAVE_FAILED'));
+      const known = said === t('ALERTS_ERR_SIGN_IN') || said === t('ALERTS_COIN_CAP_REACHED_MSG', { cap: ALERT_COIN_CAP }) || said === t('ALERTS_TF_CAP_REACHED_MSG', { cap: ALERT_TF_CAP });
+      setMuteErr(known ? said : t('ALERTS_SAVE_FAILED'));
     }
   };
 
@@ -408,6 +427,7 @@ export default function AlertsPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({ key, clearTypeMute: true }),
+        signal: deadlineSignal(15_000),
       });
       const d = await res.json();
       if (!d.ok) { console.warn(`[mute] ${res.status} ${d.error ?? ''}`); throw new Error(String(res.status)); }
@@ -522,6 +542,7 @@ export default function AlertsPage() {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({ coin: paCoin, target_price: parseFloat(paPrice), direction: paDir, label: paLabel }),
+        signal: deadlineSignal(15_000),
       });
       const d = await res.json().catch(() => ({} as { error?: string }));
       if (!res.ok) { setPaAtLimit(d.error === 'ALERT_LIMIT'); setPaError(alertErrorText(t, res.status, d.error, 'ALERTS_ADD_ALERT_FAILED')); setPaAdding(false); return; }
@@ -551,7 +572,7 @@ export default function AlertsPage() {
     setPaAdding(true); setPaError(''); setPaAtLimit(false);
     try {
       const token = await getAuthToken();
-      const res = await fetch(`/api/price-alerts?id=${oldestAlert.id}`, { method: 'DELETE', headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      const res = await fetch(`/api/price-alerts?id=${oldestAlert.id}`, { method: 'DELETE', headers: token ? { Authorization: `Bearer ${token}` } : {}, signal: deadlineSignal(15_000) });
       if (!res.ok) { setPaError(t('ALERTS_REMOVE_ALERT_FAILED')); setPaAdding(false); return; }
       setPriceAlerts(prev => prev.filter(a => a.id !== oldestAlert.id));
     } catch {
@@ -574,6 +595,7 @@ export default function AlertsPage() {
       const res = await fetch(`/api/price-alerts?id=${id}`, {
         method: 'DELETE',
         headers: token ? { Authorization: `Bearer ${token}` } : {},
+        signal: deadlineSignal(15_000),
       });
       const d = await res.json().catch(() => ({} as { error?: string }));
       if (!res.ok) { setPriceAlerts(before); setPaError(alertErrorText(t, res.status, d.error, 'ALERTS_REMOVE_ALERT_FAILED')); return; }
@@ -589,6 +611,7 @@ export default function AlertsPage() {
       const token = await getAuthToken();
       const res = await fetch('/api/telegram/test', {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
+        signal: deadlineSignal(15_000),
       });
       const d = await res.json();
       if (d.ok) {
@@ -613,10 +636,14 @@ export default function AlertsPage() {
       const res = await fetch('/api/telegram/link-code', {
         method: 'POST',
         headers: token ? { Authorization: `Bearer ${token}` } : {},
+        signal: deadlineSignal(15_000),
       });
-      const d = await res.json() as { code?: string; expires_in_seconds?: number; deep_link?: string | null };
+      const d = await res.json() as { code?: string; expires_in_seconds?: number; deep_link?: string | null; error?: string };
+      /* The server refuses a non-Pro account too: it says what the lock card says (a stale tab after a plan change, or a lapsed trial). */
+      if (res.status === 403 && d.error === 'PRO_REQUIRED') { setLinkError(t('ALERTS_LOCKED_FEATURE_DESC')); setLinkIssuing(false); return; }
       if (!res.ok || !d.code) throw new Error('link code failed');
       setLinkCode({ code: d.code, deepLink: d.deep_link ?? null });
+      linkDeadlineRef.current = Date.now() + (d.expires_in_seconds ?? LINK_CODE_TTL_SEC) * 1000;
       setLinkSecondsLeft(d.expires_in_seconds ?? LINK_CODE_TTL_SEC);
     } catch {
       setLinkError(t('ALERTS_CONNECT_FAILED'));
@@ -645,6 +672,7 @@ export default function AlertsPage() {
       const res = await fetch('/api/telegram/link-code', {
         method: 'DELETE',
         headers: token ? { Authorization: `Bearer ${token}` } : {},
+        signal: deadlineSignal(15_000),
       });
       const d = await res.json() as { ok?: boolean };
       if (!res.ok || !d.ok) throw new Error('disconnect failed');
@@ -670,8 +698,8 @@ export default function AlertsPage() {
       { key: 'whales',   dot: '#1a7aff', title: t('ALERTS_WHALES_TITLE'),        desc: t('ALERTS_WHALES_DESC2') },
       { key: 'oi_spike', dot: 'var(--amber)', title: t('ALERTS_OI_SPIKE_TITLE'), desc: t('ALERTS_OI_SPIKE_DESC2') },
       { key: 'cvd',      dot: 'var(--green-2)', title: t('ALERTS_CVD_TITLE'),      desc: t('ALERTS_CVD_DESC2') },
-      { key: 'squeeze',  dot: '#f43f5e', title: t('ALERTS_SQUEEZE_TITLE'), desc: t('ALERTS_SQUEEZE_DESC2') },
-      { key: 'distribution', dot: '#f97316', title: t('ALERTS_DISTRIBUTION_TITLE'), desc: t('ALERTS_DISTRIBUTION_DESC2') },
+      { key: 'squeeze',  dot: '#f43f5e', title: t('ALERTS_SQUEEZE_TITLE2'), desc: t('ALERTS_SQUEEZE_DESC3') },
+      { key: 'distribution', dot: '#f97316', title: t('ALERTS_DISTRIBUTION_TITLE'), desc: t('ALERTS_DISTRIBUTION_DESC3') },
     ]},
     { section: t('ALERTS_SECTION_NEWS_SENTIMENT'), items: [
       { key: 'news',               dot: 'var(--red)', title: t('ALERTS_NEWS_TITLE'),         desc: t('ALERTS_NEWS_DESC2') },
@@ -994,7 +1022,7 @@ export default function AlertsPage() {
       {/* ── Price Alerts ─────────────────────────────────────────────────── */}
       <AuthGate
         title={t('ALERTS_AUTHGATE_TITLE')}
-        desc={t('ALERTS_AUTHGATE_DESC')}
+        desc={t('ALERTS_AUTHGATE_DESC2')}
       >
         {entitlementsResolving ? (
           <div className="card" style={{ marginBottom: 10 }}><SkeletonBar width={160} height={14} /></div>
@@ -1288,7 +1316,7 @@ export default function AlertsPage() {
                     {/* The server sends only the mutes still running when the page loaded; the line names its end time, so a lapsed one reads correctly too. */}
                     {!isMuted && typeMutes[c.key] && (
                       <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', marginTop: 2 }}>
-                        {t('ALERTS_TYPE_MUTED_UNTIL', { time: new Date(typeMutes[c.key]).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) })}
+                        {t('ALERTS_TYPE_MUTED_UNTIL', { time: new Date(typeMutes[c.key]).toLocaleTimeString(dateLocale(locale), { hour: '2-digit', minute: '2-digit' }) })}
                         {' '}
                         <button type="button" data-testid={`type-unmute-${c.key}`} onClick={() => clearTypeMute(c.key)} aria-label={`${t('ALERTS_UNMUTE_VERB')} ${c.title}`}
                           style={{ background: 'none', border: 'none', padding: '4px 0', minHeight: 24, cursor: 'pointer', color: 'var(--accent)', textDecoration: 'underline', font: 'inherit' }}>
