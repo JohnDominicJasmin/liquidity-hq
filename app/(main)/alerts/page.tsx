@@ -562,7 +562,7 @@ export default function AlertsPage() {
     setPaAdding(true); setPaError(''); setPaAtLimit(false);
     try {
       const token = await getAuthToken();
-      const res = await fetch(`/api/price-alerts?id=${oldestAlert.id}`, { method: 'DELETE', headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      const res = await fetch(`/api/price-alerts?id=${oldestAlert.id}`, { method: 'DELETE', headers: token ? { Authorization: `Bearer ${token}` } : {}, signal: deadlineSignal(15_000) });
       if (!res.ok) { setPaError(t('ALERTS_REMOVE_ALERT_FAILED')); setPaAdding(false); return; }
       setPriceAlerts(prev => prev.filter(a => a.id !== oldestAlert.id));
     } catch {
