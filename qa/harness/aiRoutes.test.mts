@@ -9,7 +9,7 @@ import { NextRequest } from 'next/server.js';
  * same file proves the counter does move (so "unchanged" is the validation, not a dead counter). Nothing is sent anywhere. */
 process.env.GROK_API_KEY = 'qa-harness-not-a-key';
 const root = path.resolve('.'); const stubs = path.join(root, 'qa/harness/aiRouteStubs.mjs');
-const jiti = createJiti(import.meta.url, { alias: { '@/lib/aiUsage': stubs, '@/lib/entitlements': stubs, '@/lib/authUser': stubs, '@/lib/supabase-user': stubs, '@/lib/aiCallLog': stubs, '@/lib/apiError': stubs, '@/lib/xai': stubs, '@': root }, interopDefault: true, moduleCache: false });
+const jiti = createJiti(import.meta.url, { alias: { 'server-only': process.cwd() + '/qa/empty-module.cjs', '@/lib/aiUsage': stubs, '@/lib/entitlements': stubs, '@/lib/authUser': stubs, '@/lib/supabase-user': stubs, '@/lib/aiCallLog': stubs, '@/lib/apiError': stubs, '@/lib/xai': stubs, '@': root }, interopDefault: true, moduleCache: false });
 const hh = () => ((globalThis as unknown as { __aiHarness: { increments: unknown[]; xai: number } }).__aiHarness ??= { increments: [], xai: 0 });
 const call = async (routePath: string, body: unknown) => {
   const mod = await jiti.import(path.join(root, routePath)); hh().increments.length = 0; hh().xai = 0;

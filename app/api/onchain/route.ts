@@ -9,7 +9,7 @@ import { marketSnapshotData } from '@/lib/marketSnapshotData';
 import { incrementToolUsage, rateLimitMessage, blockedResponse, type UsageBlockReason, refundToolUsage, todayUtc } from '@/lib/aiUsage';
 import { getUserCompatForBilledCall } from '@/lib/authUser';
 import { userClient } from '@/lib/supabase-user';
-import { scoreOnchain } from '@/lib/onchainScore';
+import { scoreOnchain, dropStaleMetrics } from '@/lib/onchainScore';
 import { bearerToken } from '@/lib/bearerToken';
 import { resolveToolLocale, withToolLanguage } from '@/lib/toolLanguage';
 
@@ -79,13 +79,13 @@ function buildOnChainPrompt(stats: BlockchainStats | null, btcPrice: number): st
     '  NVT:   <50=90, 50-75=70, 75-110=50, 110-150=25, >150=5',
     '  Average the three sub-scores for valuation_score.',
     '  If a metric is unavailable, return null for it. Never substitute a number for a metric you did not find.',
+    '  Every figure needs the date it was published. A figure with no date, or one more than 3 days old, is dropped by the app and counted as unavailable: return null for it rather than an old number.',
     '',
     'ACTIVITY SCORE (active addresses, weight 25%):',
     '  >1.0M=95, 800k-1M=75, 600-800k=55, 400-600k=35, <400k=15',
     '',
     'CAPITAL FLOW SCORE (exchange net flow, weight 25%):',
-    '  Strong outflow (>5k BTC/day leaving exchanges)=90',
-    '  Mild outflow=70, Neutral=50, Mild inflow=30, Strong inflow=10',
+    '  Net outflow from exchanges=70, near zero=50, net inflow into exchanges=30 (the app scores these three bands, whatever the size)',
     '',
     'WHALE SCORE (large-tx behavior, weight 20%):',
     '  Based on whale exchange deposits, large-tx count, or any whale data you find.',
@@ -100,12 +100,16 @@ function buildOnChainPrompt(stats: BlockchainStats | null, btcPrice: number): st
     '{',
     '  "mvrv": <number or null>,',
     '  "mvrv_source": "<site/account name>",',
+    '  "mvrv_date": "<YYYY-MM-DD the value was published, or null>",',
     '  "sopr": <number or null>,',
     '  "sopr_source": "<site/account name>",',
+    '  "sopr_date": "<YYYY-MM-DD the value was published, or null>",',
     '  "nvt": <number or null>,',
     '  "nvt_source": "<site/account name>",',
+    '  "nvt_date": "<YYYY-MM-DD the value was published, or null>",',
     '  "exchange_flow": "INFLOW" | "OUTFLOW" | "NEUTRAL",',
     '  "exchange_flow_note": "<one sentence>",',
+    '  "exchange_flow_date": "<YYYY-MM-DD the flow figure is for, or null>",',
     '  "active_addresses": <number or null>,',
     '  "valuation_score": <0-100>,',
     '  "activity_score": <0-100>,',
@@ -197,7 +201,8 @@ export async function GET(req: NextRequest) {
       if (!parsed) { await giveBack(); throw new Error(answerWasCutOff(d) ? 'AI answer cut off at the output cap (status incomplete)' : 'Could not parse AI response'); }
 
       /* The scores and the verdict are computed from the metrics in code (lib/onchainScore.ts); the model's own arithmetic is not used. */
-      return { ...parsed, ...scoreOnchain(parsed), blockchain_stats: stats ?? undefined, timestamp: new Date().toISOString() };
+      const fresh = dropStaleMetrics(parsed, Date.now());
+      return { ...fresh, ...scoreOnchain(fresh), blockchain_stats: stats ?? undefined, timestamp: new Date().toISOString() };
     });
     return NextResponse.json(result);
   } catch (e) {

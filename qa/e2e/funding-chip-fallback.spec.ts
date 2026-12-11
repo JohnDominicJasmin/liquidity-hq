@@ -33,6 +33,13 @@ async function arrangeBtc(page: Page, opts: { bybit: 'ok' | '500'; binance: 'sen
       body: JSON.stringify([{ symbol: 'BTCUSDT', lastFundingRate: SENTINEL_RATE, markPrice: '70000', nextFundingTime: Date.now() + 3_600_000 }]),
     });
   });
+  /* RE-ANCHORED for the per-8-hours hotfix (#3244): the chip's Binance figure now comes from /api/funding (scaled to 8 hours by the contract's own interval), not from the raw premium index, so the cell serves the
+     sentinel THERE. The premium-index route above stays (the next-funding estimate still reads it). */
+  await page.route(u => u.pathname === '/api/funding', (r) => {
+    calls.binance++;
+    if (opts.binance === '500') return r.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"stubbed"}' });
+    return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: [{ coin: 'btc', binance: Number(SENTINEL_RATE), bybit: null, binanceHours: 8 }] }) });
+  });
   return calls;
 }
 
