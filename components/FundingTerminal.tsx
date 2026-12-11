@@ -17,6 +17,7 @@ import { useLabels } from '@/lib/labels';
 import { coinMatches } from '@/lib/coinSearch';
 import type { LabelKey } from '@/lib/labelKeys';
 import { useRefetchOnResume } from '@/lib/useRefetchOnResume';
+import { dateLocale } from '@/lib/dateLocale';
 
 /** The Regime Overview's title line, the same in the panel and in the placeholder that holds its space. */
 function OverviewTitle({ children }: { children: React.ReactNode }) {
@@ -86,10 +87,9 @@ function hasPerp(id: CoinId): boolean {
 }
 
 /* ── formatting ── */
+/* THE NUMBER'S COLOUR IS THE COLOUR OF ITS BAND (path 17): it was grey from -0.03% to +0.05%, while the word beside it said "Longs paying" from +0.02%. One band set, so the number and its word agree. */
 function frColor(r: number): string {
-  if (r >= 0.0005) return 'var(--red)';
-  if (r <= -0.0003) return 'var(--green-2)';
-  return 'var(--txt-dim)';
+  return frSignal(r).color;
 }
 function frFmt(r: number): string {
   return (r >= 0 ? '+' : '') + (r * 100).toFixed(4) + '%';
@@ -213,7 +213,7 @@ function drawSparkline(canvas: HTMLCanvasElement, pts: FRPoint[], isLight: boole
 }
 
 /* ── canvas: full chart ── */
-function drawFullChart(canvas: HTMLCanvasElement, pts: FRPoint[], isLight: boolean) {
+function drawFullChart(canvas: HTMLCanvasElement, pts: FRPoint[], isLight: boolean, loc: string | undefined) {
   const PL = 52, PR = 14, PT = 14, PB = 28;
   const W   = canvas.offsetWidth > 50 ? canvas.offsetWidth : 320;
   const H   = 190;
@@ -303,8 +303,8 @@ function drawFullChart(canvas: HTMLCanvasElement, pts: FRPoint[], isLight: boole
   pts.forEach((p, i) => {
     if (i % skip !== 0 && i !== pts.length - 1) return;
     const d   = new Date(p.ts);
-    const mo  = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()];
-    const label = pts.length <= 4 ? `${String(d.getHours()).padStart(2,'0')}:00` : `${mo} ${d.getDate()}`;
+    /* The date is written in the page's language, on the reader's own clock (path 17: the month names were English in every language). */
+    const label = pts.length <= 4 ? `${String(d.getHours()).padStart(2,'0')}:00` : d.toLocaleDateString(loc, { month: 'short', day: 'numeric' });
     ctx.fillText(label, xs(i), PT + CH + 7);
   });
 }
@@ -330,7 +330,7 @@ const FR_RETRY_MS = [5_000, 15_000, 45_000, 120_000];
 
 /* ── component ── */
 export default function FundingTerminal() {
-  const { t }                 = useLabels();
+  const { t, locale }         = useLabels();
   const { store }             = useMarket();
   const { theme }             = useTheme();
   const isLight = theme === 'light';
@@ -420,8 +420,8 @@ export default function FundingTerminal() {
     if (!canvas) return;
     const pts = lastDays(history[selected] ?? [], rangeDays);
     if (pts.length < 2) return;
-    requestAnimationFrame(() => drawFullChart(canvas, pts, isLight));
-  }, [history, selected, rangeDays, isLight]);
+    requestAnimationFrame(() => drawFullChart(canvas, pts, isLight, dateLocale(locale)));
+  }, [history, selected, rangeDays, isLight, locale]);
 
   function getStats(id: CoinId) {
     /* A HISTORY SHORTER THAN THE RANGE HAS NO FIGURE FOR IT (#1651, PM): an "Avg 14d" over eight days is not one. Unknown, not shorter. */
@@ -460,8 +460,8 @@ export default function FundingTerminal() {
           const fr = store.coins[id]?.fundingRate;
           if (fr == null) return null;
           const sig        = frSignal(fr);
-          const p          = fr * 100;
-          const carryArb   = Math.abs(p) > 0.03;
+          /* EXTREME IS THE HEAVY BAND (path 17): +0.05% or more, or -0.03% or less per 8 hours, the same cut-off every other page uses. It was a separate 0.03% line that also caught coins in the mild band. */
+          const carryArb   = sig.band === 'heavyPos' || sig.band === 'heavyNeg';
           const contraShort = sig.id === 'longs_overcrowded' || sig.id === 'longs_heavy';
           const contraLong  = sig.id === 'shorts_overcrowded' || sig.id === 'shorts_crowded';
           return { id, fr, sig, carryArb, contraShort, contraLong };
@@ -498,21 +498,21 @@ export default function FundingTerminal() {
               {shortSignals.length > 0 && (
               <span style={{ fontSize: 'var(--fs-caption)', padding: '2px 7px', borderRadius: 0, background: 'rgba(248,113,113,0.10)', color: 'var(--red)', border: '0.5px solid rgba(248,113,113,0.25)', fontWeight: 700 }}>
                 <Tip iconColor="var(--red)" text={t('FUNDING_CONTRARIAN_SHORT_TIP')}>
-                  {t('FUNDING_CONTRARIAN_SHORT_COUNT', { count: shortSignals.length, plural: shortSignals.length !== 1 ? 's' : '' })}
+                  {t('FUNDING_CONTRARIAN_SHORT_COUNT2', { count: shortSignals.length, plural: shortSignals.length !== 1 ? 's' : '' })}
                 </Tip>
               </span>
               )}
               {longSignals.length > 0 && (
               <span style={{ fontSize: 'var(--fs-caption)', padding: '2px 7px', borderRadius: 0, background: 'rgba(52,211,153,0.10)', color: 'var(--green-2)', border: '0.5px solid rgba(52,211,153,0.25)', fontWeight: 700 }}>
                 <Tip iconColor="var(--green-2)" text={t('FUNDING_CONTRARIAN_LONG_TIP')}>
-                  {t('FUNDING_CONTRARIAN_LONG_COUNT', { count: longSignals.length, plural: longSignals.length !== 1 ? 's' : '' })}
+                  {t('FUNDING_CONTRARIAN_LONG_COUNT3', { count: longSignals.length, plural: longSignals.length !== 1 ? 's' : '' })}
                 </Tip>
               </span>
               )}
               {arbs.length > 0 && (
               <span style={{ fontSize: 'var(--fs-caption)', padding: '2px 7px', borderRadius: 0, background: 'var(--accent-bg)', color: 'var(--accent)', border: '0.5px solid var(--accent-bdr)', fontWeight: 700 }}>
-                <Tip iconColor="var(--accent)" text={t('FUNDING_CARRY_ARB_TIP')}>
-                  {t('FUNDING_CARRY_ARB_COUNT', { count: arbs.length })}
+                <Tip iconColor="var(--accent)" text={t('FUNDING_CARRY_ARB_TIP3')}>
+                  {t('FUNDING_CARRY_ARB_COUNT3', { count: arbs.length })}
                 </Tip>
               </span>
               )}
@@ -540,17 +540,17 @@ export default function FundingTerminal() {
                   <span style={{ flex: 1 }} />
                   {contraShort && (
                     <span style={{ fontSize: 'var(--fs-caption)', padding: '1px 5px', borderRadius: 0, background: 'rgba(248,113,113,0.12)', color: 'var(--red)', fontWeight: 700, flexShrink: 0 }}>
-                      {t('FUNDING_BADGE_SHORT_LABEL')}
+                      {t('FUNDING_BADGE_SHORT_LABEL2')}
                     </span>
                   )}
                   {contraLong && (
                     <span style={{ fontSize: 'var(--fs-caption)', padding: '1px 5px', borderRadius: 0, background: 'rgba(52,211,153,0.12)', color: 'var(--green-2)', fontWeight: 700, flexShrink: 0 }}>
-                      {t('FUNDING_BADGE_LONG_LABEL')}
+                      {t('FUNDING_BADGE_LONG_LABEL2')}
                     </span>
                   )}
                   {carryArb && (
                     <span style={{ fontSize: 'var(--fs-caption)', padding: '1px 5px', borderRadius: 0, background: 'var(--accent-bg)', color: 'var(--accent)', fontWeight: 600, flexShrink: 0 }}>
-                      {t('FUNDING_BADGE_ARB_LABEL')}
+                      {t('FUNDING_BADGE_ARB_LABEL2')}
                     </span>
                   )}
                 </div>
@@ -559,7 +559,7 @@ export default function FundingTerminal() {
 
             {arbs.length > 0 && (
               <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 8, paddingTop: 6, borderTop: '0.5px solid var(--bdr)' }}>
-                {t('FUNDING_CARRY_ARB_FOOTNOTE')}
+                {t('FUNDING_CARRY_ARB_FOOTNOTE3')}
               </div>
             )}
           </TPanel>
@@ -584,7 +584,7 @@ export default function FundingTerminal() {
             worst text on the row to dim. See .lp-footer-ack in globals.css for
             the four earlier instances of the same mistake. */}
         <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginLeft: 4, alignSelf: 'center' }}>
-          {t('FUNDING_RANGE_ROW_HINT')}
+          {t('FUNDING_RANGE_ROW_HINT2')}
         </span>
       </div>
 
@@ -762,7 +762,7 @@ export default function FundingTerminal() {
                       const s = getStats(selected);
                       return s?.extremes ? (
                         <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--amber)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                          <Warn size={12} /> {t('FUNDING_EXTREME_COUNT', { count: s.extremes, plural: s.extremes > 1 ? 's' : '' })}
+                          <Warn size={12} /> {t('FUNDING_EXTREME_COUNT2', { count: s.extremes })}
                         </span>
                       ) : null;
                     })()}

@@ -20,6 +20,8 @@ export default function RiskRewardCalc({ coin }: { coin: CoinId | '' }) {
   const [sl,     setSl]     = useState('');
   const [tp,     setTp]     = useState('');
   const [winRate, setWinRate] = useState('50');
+  /* THE 50 IS A STARTING VALUE, NOT THE READER'S (path 17): until they type or pick a win rate, the verdict says the rate is assumed. */
+  const [winRateChosen, setWinRateChosen] = useState(false);
 
   const livePrice = coin ? (store.coins[coin]?.price ?? null) : null;
 
@@ -98,14 +100,14 @@ export default function RiskRewardCalc({ coin }: { coin: CoinId | '' }) {
           <div className="ps-field ps-field-sm">
             <label className="ps-lbl">{t('CALC_RR_WIN_RATE_LABEL')}</label>
             <div className="ps-irow">
-              <input className="ps-inp" aria-label={t('CALC_RR_WIN_RATE_LABEL')} type="number" placeholder="50" min="0" max="100" value={winRate} onChange={e => setWinRate(capInput(e.target.value, 100))} />
+              <input className="ps-inp" aria-label={t('CALC_RR_WIN_RATE_LABEL')} type="number" placeholder="50" min="0" max="100" value={winRate} onChange={e => { setWinRate(capInput(e.target.value, 100)); setWinRateChosen(true); }} />
               <span className="ps-affix ps-suffix">%</span>
             </div>
           </div>
         </div>
         <div className="ps-presets" style={{ marginTop: 10 }}>
           {['40', '45', '50', '55', '60'].map(w => (
-            <button key={w} className={`ps-preset${winRate === w ? ' on' : ''}`} onClick={() => setWinRate(w)}>{w}%</button>
+            <button key={w} className={`ps-preset${winRate === w ? ' on' : ''}`} onClick={() => { setWinRate(w); setWinRateChosen(true); }}>{w}%</button>
           ))}
         </div>
       </div>
@@ -163,11 +165,11 @@ export default function RiskRewardCalc({ coin }: { coin: CoinId | '' }) {
                 <div className="ps-warn"><Warn /> {t('CALC_RR_WARN_LOW_RR')}</div>
               )}
               {result.ev < 0 && (
-                <div className="ps-warn"><Warn /> {t('CALC_RR_WARN_NEGATIVE_EV2', { winRate })}</div>
+                <div className="ps-warn"><Warn /> {winRateChosen ? t('CALC_RR_WARN_NEGATIVE_EV2', { winRate }) : t('CALC_RR_WARN_NEGATIVE_EV3', { winRate })}</div>
               )}
               {result.rr >= 2 && result.ev > 0 && (
                 <div style={{ background: 'var(--green-bg)', border: '0.5px solid var(--green-bdr)', borderRadius: 8, padding: '8px 12px', fontSize: 'var(--fs-caption)', color: 'var(--green)', marginBottom: 8 }}>
-                  {t('CALC_RR_POSITIVE_EV_BANNER2', { rr: result.rr.toFixed(2) })}
+                  {winRateChosen ? t('CALC_RR_POSITIVE_EV_BANNER2', { rr: result.rr.toFixed(2) }) : t('CALC_RR_POSITIVE_EV_BANNER3', { rr: result.rr.toFixed(2), winRate })}
                 </div>
               )}
             </>
