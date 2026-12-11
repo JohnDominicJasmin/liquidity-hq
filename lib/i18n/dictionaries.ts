@@ -134,7 +134,7 @@ export const en: LandingDict = {
     badge: '50 markets · Signals + alerts',
     h1Line1: 'Read the map.',
     h1Line2: 'See where liquidity sits.',
-    sub: 'Professional-grade crypto intelligence for retail traders. Squeeze scores, whale alerts, AI analysis, and macro events across 50 markets - all in one dashboard.',
+    sub: 'Squeeze scores, whale alerts, AI analysis, and macro events across 50 markets, all in one dashboard.',
     ctaPrimary: 'Start for free',
     ctaGhost: 'See live briefing',
     newToTrading: 'New to trading? Start with the glossary',
@@ -150,7 +150,7 @@ export const en: LandingDict = {
       { title: 'Telegram Alerts', desc: 'A Telegram message when traders crowd one side, a whale trades, or news breaks.', pills: ['Squeeze alerts', 'Whale trades', 'Breaking news'] },
       { title: 'Morning Briefing', desc: "A daily look at the wider market: Bitcoin's share, the dollar, stocks, ETF flows.", pills: ['Macro events', 'ETF flows', 'Hot setups'] },
       { title: 'News Feed', desc: 'BBC, Al Jazeera, Fox News, Politico, CoinDesk, CoinTelegraph and more - all classified and scored. Breaking geo-political news that moves crypto.', pills: ['12+ sources', 'Auto-classify', '~1 min lag'] },
-      { title: 'Whale Tracker', desc: 'Live large-trade feed across Binance and Bybit (7 coins), plus Telegram alerts checked on a timer. Thresholds are fixed, not user-configurable.', pills: ['Binance + Bybit', '7 coins live', 'Telegram alerts'] },
+      { title: 'Whale Tracker', desc: 'Large trades on 47 coins ($500K and up), updated about every 5 minutes, plus Telegram alerts on 48 coins checked on a timer. Thresholds are fixed, not user-configurable.', pills: ['Binance + Bybit', '47 coins', 'Telegram alerts'] },
       { title: 'Squeeze Scanner', desc: 'A 0-100 score for all 50 markets. Higher means traders are crowded on one side.', pills: ['Score 0–100', 'All coins', '4h cooldown'] },
     ],
   },
@@ -220,7 +220,7 @@ export const en: LandingDict = {
     columns: { product: 'Product', analysis: 'Analysis', tools: 'Tools', account: 'Account' },
     links: {
       dashboard: 'Dashboard', arena: 'AI Arena', briefing: 'Briefing', news: 'News',
-      scanner: 'Setup Scanner', liq: 'Liquidation Map', funding: 'FR History', correlation: 'Correlation',
+      scanner: 'Setup Scanner', liq: 'Liquidation Map', funding: 'Funding history', correlation: 'Correlation',
       journal: 'Journal', calc: 'Position Sizer', alerts: 'Alerts', hours: 'Trading Sessions',
       learn: 'Learn',
       signIn: 'Sign In', createAccount: 'Create Account', pricing: 'Pricing', about: 'About', disclaimer: 'Disclaimer',
@@ -253,7 +253,7 @@ export const ko: LandingDict = {
     badge: '50개 마켓 · 신호 + 알림',
     h1Line1: '지도를 읽으세요.',
     h1Line2: '유동성이 어디에 있는지 확인하세요.',
-    sub: '리테일 트레이더를 위한 전문가급 암호화폐 인텔리전스. 스퀴즈 점수, 고래 알림, AI 분석, 매크로 이벤트까지, 50개 마켓을 하나의 대시보드에서 확인하세요.',
+    sub: '스퀴즈 점수, 고래 알림, AI 분석, 매크로 이벤트까지, 50개 마켓을 하나의 대시보드에서 확인하세요.',
     ctaPrimary: '무료로 시작하기',
     ctaGhost: '실시간 브리핑 보기',
     newToTrading: '트레이딩이 처음이신가요? 용어집부터 시작하세요',
@@ -269,7 +269,7 @@ export const ko: LandingDict = {
       { title: '텔레그램 알림', desc: '트레이더가 한쪽에 몰리거나, 고래가 거래하거나, 뉴스가 나오면 텔레그램으로 알림.', pills: ['스퀴즈 알림', '고래 거래', '속보'] },
       { title: '모닝 브리핑', desc: '시장 전체를 매일 한눈에: 비트코인 비중, 달러, 주식, ETF 자금 흐름.', pills: ['매크로 이벤트', 'ETF 자금 흐름', '핫 셋업'] },
       { title: '뉴스 피드', desc: 'BBC, 알자지라, 폭스뉴스, 폴리티코, 코인데스크, 코인텔레그래프 등 - 모두 분류되고 점수화됩니다. 암호화폐를 움직이는 지정학적 속보까지.', pills: ['12개 이상 소스', '자동 분류', '약 1분 지연'] },
-      { title: '고래 트래커', desc: '바이낸스와 바이빗 전반의 대형 거래를 실시간으로 감지합니다(7개 코인). 텔레그램 알림도 주기적으로 확인됩니다. 임계값은 고정되어 있으며 사용자가 설정할 수 없습니다.', pills: ['Binance + Bybit', '7개 코인 실시간', '텔레그램 알림'] },
+      { title: '고래 트래커', desc: '47개 코인의 대형 거래(50만 달러 이상)를 약 5분마다 갱신하며, 코인 48개를 대상으로 한 텔레그램 알림도 주기적으로 확인합니다. 임계값은 고정되어 있으며 사용자가 설정할 수 없습니다.', pills: ['Binance + Bybit', '47개 코인', '텔레그램 알림'] },
       { title: '스퀴즈 스캐너', desc: '50개 마켓 전체의 0~100점 점수. 높을수록 트레이더가 한쪽에 몰려 있습니다.', pills: ['0~100점', '전체 마켓', '4시간 쿨다운'] },
     ],
   },
@@ -362,7 +362,7 @@ export const zh: LandingDict = {
     badge: '50个市场 · 信号 + 提醒',
     h1Line1: '读懂地图。',
     h1Line2: '看清流动性所在。',
-    sub: '为散户交易者打造的专业级加密货币情报系统。挤压评分、巨鲸警报、AI分析和宏观事件，覆盖50个市场--尽在一个仪表盘。',
+    sub: '挤压评分、巨鲸警报、AI分析和宏观事件，覆盖50个市场，尽在一个仪表盘。',
     ctaPrimary: '免费开始',
     ctaGhost: '查看实时简报',
     newToTrading: '刚接触交易？从术语表开始',
@@ -378,7 +378,7 @@ export const zh: LandingDict = {
       { title: 'Telegram提醒', desc: '当交易者扎堆一边、巨鲸成交或新闻发布时,通过Telegram通知你。', pills: ['挤压提醒', '巨鲸交易', '突发新闻'] },
       { title: '晨间简报', desc: '每日市场全景:比特币占比、美元、股市、ETF资金流向。', pills: ['宏观事件', 'ETF资金流', '热门形态'] },
       { title: '新闻资讯', desc: 'BBC、半岛电视台、福克斯新闻、Politico、CoinDesk、CoinTelegraph等--全部经过分类与评分。影响加密市场的地缘政治突发新闻。', pills: ['12+信息源', '自动分类', '约1分钟延迟'] },
-      { title: '巨鲸追踪', desc: '实时侦测币安与Bybit上的大额交易(7种币)。Telegram提醒也会定期检查。阈值固定,用户无法自定义。', pills: ['Binance + Bybit', '7种币实时', 'Telegram提醒'] },
+      { title: '巨鲸追踪', desc: '覆盖47种币的大额交易(50万美元以上),约每5分钟更新一次,另有覆盖48种币的Telegram提醒,定期检查。阈值固定,用户无法自定义。', pills: ['Binance + Bybit', '47种币', 'Telegram提醒'] },
       { title: '挤压扫描器', desc: '为全部50个市场给出0-100分。分数越高,交易者越集中在一边。', pills: ['0-100分', '所有市场', '4小时冷却'] },
     ],
   },
@@ -471,7 +471,7 @@ export const ar: LandingDict = {
     badge: 'مباشر · 50 عملة · إشارات لحظية',
     h1Line1: 'اقرأ الخريطة.',
     h1Line2: 'اصطد نقاط وقف الخسارة.',
-    sub: 'معلومات احترافية عن العملات الرقمية لصالح المتداولين الأفراد. درجات الانضغاط، تنبيهات الحيتان، تحليل الذكاء الاصطناعي، والأحداث الاقتصادية الكلية - كل ذلك في لوحة تحكم واحدة.',
+    sub: 'درجات الانضغاط، تنبيهات الحيتان، تحليل الذكاء الاصطناعي، والأحداث الاقتصادية الكلية - كل ذلك في لوحة تحكم واحدة.',
     ctaPrimary: 'ابدأ مجانًا',
     ctaGhost: 'شاهد الموجز المباشر',
     newToTrading: 'جديد في التداول؟ ابدأ بالقاموس',
@@ -582,7 +582,7 @@ export const ar: LandingDict = {
  * between a working Russian product and a Russian entry point.
  *
  * TRANSLATED WORD FOR WORD IN MEANING, WITH NO NEW CLAIMS. Every number, product name and limit is
- * the English one: 50 markets, 7 coins, 12+ sources, ~1 min lag, 4h cooldown, $49/mo. The
+ * the English one: 50 markets, 47 coins on the whale feed, 12+ sources, updated about every 5 minutes, 4h cooldown, $49/mo. The
  * `{quick}` `{deep}` `{chat}` `{search}` `{tools}` placeholders are untouched - they interpolate from
  * `lib/limits.ts` at render, so a hand-typed number here would be the per-locale drift #1152 removed.
  *
@@ -612,7 +612,7 @@ export const ru: LandingDict = {
     badge: '50 рынков · Сигналы + оповещения',
     h1Line1: 'Читайте карту.',
     h1Line2: 'Смотрите, где сосредоточена ликвидность.',
-    sub: 'Профессиональная крипто-аналитика для частных трейдеров. Оценки сквиза, оповещения о китах, AI-анализ и макрособытия по 50 рынкам - всё в одной панели.',
+    sub: 'Оценки сквиза, оповещения о китах, AI-анализ и макрособытия по 50 рынкам - всё в одной панели.',
     ctaPrimary: 'Начать бесплатно',
     ctaGhost: 'Посмотреть брифинг',
     newToTrading: 'Впервые в трейдинге? Начните со словаря',
@@ -628,7 +628,7 @@ export const ru: LandingDict = {
       { title: 'Оповещения в Telegram', desc: 'Сообщение в Telegram, когда трейдеры скапливаются на одной стороне, кит торгует или выходит новость.', pills: ['Оповещения о сквизе', 'Сделки китов', 'Срочные новости'] },
       { title: 'Утренний брифинг', desc: 'Ежедневный обзор рынка: доля биткоина, доллар, акции, потоки ETF.', pills: ['Макрособытия', 'Потоки ETF', 'Горячие сетапы'] },
       { title: 'Лента новостей', desc: 'BBC, Al Jazeera, Fox News, Politico, CoinDesk, CoinTelegraph и другие - всё классифицировано и оценено. Срочные геополитические новости, которые двигают крипторынок.', pills: ['12+ источников', 'Автоклассификация', 'Задержка ~1 мин'] },
-      { title: 'Трекер китов', desc: 'Живая лента крупных сделок на Binance и Bybit (7 монет) плюс оповещения в Telegram по таймеру. Пороги фиксированные, пользователь их не настраивает.', pills: ['Binance + Bybit', '7 монет онлайн', 'Оповещения в Telegram'] },
+      { title: 'Трекер китов', desc: 'Крупные сделки по 47 монетам (от $500 тыс.), обновляются примерно каждые 5 минут, плюс оповещения в Telegram по 48 монетам по таймеру. Пороги фиксированные, пользователь их не настраивает.', pills: ['Binance + Bybit', '47 монет', 'Оповещения в Telegram'] },
       { title: 'Сканер сквиза', desc: 'Оценка 0–100 для всех 50 рынков. Чем выше, тем сильнее трейдеры на одной стороне.', pills: ['Оценка 0–100', 'Все монеты', 'Пауза 4ч'] },
     ],
   },
