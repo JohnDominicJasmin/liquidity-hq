@@ -89,7 +89,7 @@ const { POST: PINE } = await import('../app/api/pine-script/route.ts');
 const { POST: STRAT } = await import('../app/api/strategy-research/route.ts');
 /* smc-snapshot and draw-structure declare a class with parameter properties, which this Node's type-stripping cannot load: they go through jiti, as qa/harness/aiIncomplete.test.mts does. */
 const { createJiti } = await import('jiti');
-const jiti = createJiti(import.meta.url, { alias: { '@': process.cwd() }, interopDefault: true, moduleCache: false });
+const jiti = createJiti(import.meta.url, { alias: { 'server-only': process.cwd() + '/qa/empty-module.cjs', '@': process.cwd() }, interopDefault: true, moduleCache: false });
 const SMC = ((await jiti.import(fileURLToPath(new URL('../app/api/smc-snapshot/route.ts', import.meta.url)))) as { POST: (r: NextRequest) => Promise<Response> }).POST;
 const DRAW = ((await jiti.import(fileURLToPath(new URL('../app/api/draw-structure/route.ts', import.meta.url)))) as { POST: (r: NextRequest) => Promise<Response> }).POST;
 const { isRoundPrice, stopLossNumber } = await import('../lib/roundPrice.ts');

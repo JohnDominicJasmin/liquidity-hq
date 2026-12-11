@@ -1,4 +1,5 @@
 'use client';
+import { useUndoDelete } from '@/components/UndoToast';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { renderChatMarkdown } from '@/lib/renderChatMarkdown';
@@ -19,6 +20,7 @@ import { useGrokUsage } from '@/components/GrokUsageProvider';
 import { Warn } from '@/components/icons';
 import { getAuthToken } from '@/lib/supabase';
 import { nextResetLocalTime } from '@/lib/resetTime';
+import { putBack } from '@/lib/undoRestore';
 import { withAlpha } from '@/lib/color';
 import { computeSectorRotation } from '@/lib/sectorRotation';
 import { latestStructureSignal, describeStructureSignal } from '@/lib/priceAction';
@@ -195,6 +197,7 @@ export default function GrokChat() {
   const { entitlementStatus, entitlementsLoading } = useAuth();
   const { settings, settingsLoadStatus } = useSettings();
   const { t, locale } = useLabels();
+  const undo = useUndoDelete();
 
   const [open,           setOpen]           = useState(false);
   const [expanded,       setExpanded]       = useState(false);
@@ -274,6 +277,8 @@ export default function GrokChat() {
 
   /* conversation history */
   const [convos,     setConvos]     = useState<SavedConvo[]>([]);
+  const convosRef = useRef(convos);
+  useEffect(() => { convosRef.current = convos; }, [convos]);
   const currentIdRef                = useRef<string>(genId());
 
   const [fabVisible,    setFabVisible]    = useState(true);
@@ -404,7 +409,10 @@ export default function GrokChat() {
         const style = getComputedStyle(ctl);
         if (style.visibility === 'hidden' || style.display === 'none' || style.pointerEvents === 'none') continue;
         const small = cr.width <= SMALL && cr.height <= SMALL;
-        if (small || (ow * oh) / (cr.width * cr.height) >= 0.25) { covers = true; break; }
+        /* A FIELD IS COVERED BY ANY REAL OVERLAP (QA page 2): the circle hid the right edge of a full-width select and a number box, which is far under a quarter of a wide field, so it stayed put. 8 px each way is
+           a thumb's width of the field; a grazing edge still does not count (the 2 px test above). */
+        const isField = ctl.matches('input,select,textarea');
+        if (small || (isField && ow >= 8 && oh >= 8) || (ow * oh) / (cr.width * cr.height) >= 0.25) { covers = true; break; }
       }
       setFabCovering(prev => (prev === covers ? prev : covers));
     };
@@ -476,7 +484,7 @@ export default function GrokChat() {
     setPendingText(text);
 
     const activeCoin = coinOverride ?? coin;
-    const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const ts = new Date().toLocaleTimeString(dateLocale(locale), { hour: '2-digit', minute: '2-digit' });
 
     const userMsg: Msg = { role: 'user', content: text, ts, ...(display ? { display } : {}) };
     const history = [...msgs, userMsg];
@@ -514,6 +522,7 @@ export default function GrokChat() {
           mode:       useSearch ? 'search' : 'chat',
           context,
           minimal:    isEducational(text) && !useSearch,
+          locale,
           messages:   apiMsgs,
           max_tokens: 600,
         }),
@@ -525,7 +534,7 @@ export default function GrokChat() {
           const u = j.usage;
           if (u && usage) setUsage({ ...usage, ...u });
           setRateLimited(true);
-          setError(t('CHAT_RATE_LIMIT_RESETS', { what: useSearch ? t('CHAT_NO_LIVE_SEARCHES_TODAY') : t('CHAT_NO_MESSAGES_TODAY'), time: nextResetLocalTime() }));
+          setError(t('CHAT_RATE_LIMIT_RESETS', { what: useSearch ? t('CHAT_NO_LIVE_SEARCHES_TODAY') : t('CHAT_NO_MESSAGES_TODAY'), time: nextResetLocalTime(locale) }));
           setLoading(false);
           return;
         }
@@ -540,7 +549,7 @@ export default function GrokChat() {
       const reply: string = j.text;
       /* A cut-off answer is shown with a line saying so (it counts as a use: the trader got content). */
       const shown: string = j.cutShort === true ? `${reply}\n\n${t('CHAT_ANSWER_CUT_SHORT')}` : reply;
-      const replyTs = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const replyTs = new Date().toLocaleTimeString(dateLocale(locale), { hour: '2-digit', minute: '2-digit' });
       /* Follow-up chips come with the answer (no second call, #1631 E), and as before only on a substantial answer, not a one-liner. */
       const followUps: string[] = reply.length > 150 && Array.isArray(j.followUps)
         ? j.followUps.filter((q: unknown): q is string => typeof q === 'string').slice(0, 3)
@@ -640,14 +649,17 @@ export default function GrokChat() {
 
   function deleteConvo(id: string, e: React.MouseEvent) {
     e.stopPropagation();
-    const updated = convos.filter(c => c.id !== id);
-    persistHistory(user?.id, updated);
-    setConvos(updated);
+    const index = convos.findIndex(c => c.id === id);
+    const item = convos[index];
+    if (!item) return;
+    setConvos(prev => prev.filter(c => c.id !== id));
+    // Gone from the screen now; what is on screen then is saved when the Undo time runs out. Undo puts back only this conversation.
+    undo.start(() => persistHistory(user?.id, convosRef.current), () => setConvos(prev => putBack(prev, item, index, c => c.id)), 'conversation');
   }
 
   /* ── Misc ── */
   const handleSend   = () => { if (!input.trim() || loading) return; sendMsg(input.trim()); };
-  const clearChat    = () => { setMsgs([]); setError(''); };
+  const clearChat    = () => { const before = msgs; setMsgs([]); setError(''); undo.start(() => {}, () => setMsgs(before), 'chat'); };
   const closeAll     = () => { setOpen(false); setExpanded(false); setHistView(false); setShowLoginModal(false); };
   const toggleExpand = () => setExpanded(v => !v);
   // Refs, not selector strings: __tests__/testIdParity counts the literal data-testid text in the source.
@@ -695,7 +707,7 @@ export default function GrokChat() {
   const counterText     = activeRemaining === null
     ? null
     : activeRemaining <= 0
-      ? t('CHAT_QUOTA_WITH_RESET', { quota: quotaText(activeRemaining, willSearch), time: nextResetLocalTime() })
+      ? t('CHAT_QUOTA_WITH_RESET', { quota: quotaText(activeRemaining, willSearch), time: nextResetLocalTime(locale) })
       : quotaText(activeRemaining, willSearch);
 
   const selectMode = (live: boolean) => {
@@ -721,6 +733,7 @@ export default function GrokChat() {
 
   return (
     <>
+      {undo.node}
       {/* ── Backdrop (expanded only) ── */}
       {open && expanded && <div className="gchat-backdrop" onClick={closeAll} aria-hidden />}
 
@@ -846,6 +859,8 @@ export default function GrokChat() {
         </div>
 
         {/* ════ HISTORY VIEW ════ */}
+        {undo.inlineFor('conversation')}
+        {undo.inlineFor('chat')}
         {histView ? (
           <div className="gchat-hist-view">
             {convos.length === 0 ? (
@@ -935,7 +950,7 @@ export default function GrokChat() {
                         data-testid={`grok-mode-${m.id}`}
                         className={`gchat-mode-opt${m.live ? ' live' : ''}${selected ? ' on' : ''}${disabled ? ' off' : ''}`}
                         onClick={() => selectMode(m.live)}
-                        title={disabled ? t('CHAT_NO_SEARCHES_TITLE', { time: nextResetLocalTime() }) : t(m.titleKey)}
+                        title={disabled ? t('CHAT_NO_SEARCHES_TITLE', { time: nextResetLocalTime(locale) }) : t(m.titleKey)}
                       >
                         {t(m.labelKey)}
                       </button>
@@ -963,7 +978,7 @@ export default function GrokChat() {
               {/* Why the Live half is dead. A control that is present and
                   explains itself beats one that silently refuses. */}
               {searchExhausted && !liveActive && !willSearch && (
-                <span className="gchat-mode-note">{t('CHAT_NO_SEARCHES_RESETS', { time: nextResetLocalTime() })}</span>
+                <span className="gchat-mode-note">{t('CHAT_NO_SEARCHES_RESETS', { time: nextResetLocalTime(locale) })}</span>
               )}
             </div>
             {/* DROPDOWN ONLY (#746). Owner: "this coin selection it should be

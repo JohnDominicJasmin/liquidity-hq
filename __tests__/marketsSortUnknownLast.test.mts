@@ -62,14 +62,18 @@ ${gradeBlock}
  return sortAsc ? cmp : -cmp;
 }`)});`)(computeCoinHealth, GRADE_ORDER) as (da: unknown, db: unknown, asc: boolean) => number;
 test('S5. the Grade column keeps coins with NO PRICE last in both directions (real grade branch sliced from the component, real computeCoinHealth), and priced coins order best-first / worst-first', () => {
-  const C = { price: 1, rsi14: 75, oiTrend: 'strong_up', cvdDivergence: true }, D = { price: 1, rsi14: 75, oiTrend: 'weak_up' }, F = { price: 1, rsi14: 50 };   /* RE-ANCHORED for #3182: a coin with a price and NOTHING else is now "No data" (computeCoinHealth hasData false), so the priced grade-F coin carries one input (RSI) */
+  /* RE-ANCHORED for #3254: a coin whose RSI, open interest or CVD has not been READ (the raw rsi14, oi, cvd) and whose unread points could change its letter is a PARTIAL read and sorts with the unknown, so the three priced fixtures carry all three raw readings; PR is the partial one. */
+  const R3 = { oi: 1, cvd: 1 };
+  const C = { price: 1, rsi14: 75, oiTrend: 'strong_up', cvdDivergence: true, ...R3 }, D = { price: 1, rsi14: 75, oiTrend: 'weak_up', ...R3 }, F = { price: 1, rsi14: 50, ...R3 };
+  const PR = { price: 1, rsi14: 75 };   // RSI read, open interest and CVD not yet: 20 + best case 25 changes the letter, so it is partial   /* RE-ANCHORED for #3182: a coin with a price and NOTHING else is now "No data" (computeCoinHealth hasData false), so the priced grade-F coin carries one input (RSI) */
   const P = { price: 1 };   // a price-only coin: no squeeze input, RSI, OI trend or CVD
   assert.deepEqual([C, D, F].map((c) => computeCoinHealth(c as never).grade), ['C', 'D', 'F'], 'CONTROL: the fixtures no longer grade C, D, F, so the order below measures nothing');
   assert.equal(computeCoinHealth(P as never).hasData, false, 'CONTROL: a price-only coin must be No data'); assert.equal(computeCoinHealth(F as never).hasData, true, 'CONTROL: the grade-F coin must have data (one input)');
-  const rows: [string, unknown][] = [['U1', undefined], ['F', F], ['U2', {}], ['P', P], ['C', C], ['D', D]];
+  assert.equal(computeCoinHealth(PR as never).partial, true, 'CONTROL: the partial fixture must be partial');
+  const rows: [string, unknown][] = [['U1', undefined], ['F', F], ['U2', {}], ['P', P], ['C', C], ['D', D], ['PR', PR]];
   for (const asc of [true, false]) {
     const order = [...rows].sort((x, y) => gradeCmp(x[1], y[1], asc)).map((r) => r[0]);
-    assert.deepEqual(order.slice(3).sort(), ['P', 'U1', 'U2'], `grade ${asc ? 'ascending' : 'descending'}: a no-data coin is not last: ${order.join(',')}`);
+    assert.deepEqual(order.slice(3).sort(), ['P', 'PR', 'U1', 'U2'], `grade ${asc ? 'ascending' : 'descending'}: a no-data coin is not last: ${order.join(',')}`);
     assert.deepEqual(order.slice(0, 3), asc ? ['C', 'D', 'F'] : ['F', 'D', 'C'], `grade ${asc ? 'ascending' : 'descending'}: the priced coins are mis-ordered: ${order.join(',')}`);
   }
   assert.equal(gradeCmp(undefined, {}, true), 0, 'two no-data coins must tie'); assert.equal(gradeCmp(P, undefined, true), 0, 'a price-only coin and a missing coin must tie (both No data)');
