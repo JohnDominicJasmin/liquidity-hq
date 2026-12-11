@@ -143,12 +143,30 @@ export interface ChangelogEntry {
   date: string;
   /** The git tag this came from. Provenance for the next editor; never rendered. */
   tag: string;
-  /** Plain-language, user-visible lines. Never empty - an entry with no items is omitted instead. */
+  /** Plain-language, user-visible lines. Never empty - an entry with no items is omitted instead. For a grouped entry this is the English lines of every group, in order. */
   items: string[];
+  /** The same lines under group headings (English). Present on the release entries written in five languages. */
+  groups?: ChangelogGroup[];
+  /** The groups in Korean, Chinese, Russian and Arabic, AI-drafted (not legal text). A language missing here reads the English groups. */
+  translations?: Partial<Record<'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]>>;
 }
+export interface ChangelogGroup { title: string; items: string[] }
 
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    /* THE FUNDING HOTFIX (text by Dev, date is the tagged commit's %cs, rule 22). Hotfix #3244 went to production on its own (a wrong figure live); this brings the line into the rest group. Five languages; the Korean, Chinese, Russian and Arabic are AI-drafted. No wording rows or database changes. */
+    date: '2026-12-11',
+    tag: 'v2026.12.11',
+    items: ["Funding rates for contracts that settle every 1 or 4 hours are now shown per 8 hours, like every other rate."],
+    groups: [{ title: "Accuracy", items: ["Funding rates for contracts that settle every 1 or 4 hours are now shown per 8 hours, like every other rate."] }],
+    translations: {
+      ko: [{ title: "정확도", items: ["1시간 또는 4시간마다 정산되는 계약의 펀딩 비율도 이제 다른 모든 비율처럼 8시간 기준으로 표시됩니다."] }],
+      zh: [{ title: "准确性", items: ["每 1 小时或每 4 小时结算的合约，其资金费率现在也和其他费率一样按每 8 小时显示。"] }],
+      ru: [{ title: "Точность", items: ["Финансирование по контрактам, которые рассчитываются каждый 1 или 4 часа, теперь показано за 8 часов, как и все остальные ставки."] }],
+      ar: [{ title: "الدقة", items: ["يُعرض التمويل للعقود التي تُسوّى كل ساعة أو كل 4 ساعات الآن لكل 8 ساعات، مثل كل المعدلات الأخرى."] }],
+    },
+  },
   {
     /* THE RELEASE ENTRY (text by Dev, DATE AND TAG ARE PLACEHOLDERS: PM sets both at release; the date is the tagged commit's %cs, rule 22). ONE entry for what is MERGED in dev since v2026.12.09.5 (owner's go 2026-12-10: pictures, both groups and every
        unmerged PR stay out, so no line here describes them). It replaces the held 'sixth release' entry (#3076). Tied to: #3097 #3099 #3139 #3117 | #3126 #3122 #3162 #3153 #3157 #3155 #3128 | #3066 #3133 | #3065 #3064 #3092 #3091 #3163 #3161 #3160 #3164 #3093 #3079 | #3116 #3118
