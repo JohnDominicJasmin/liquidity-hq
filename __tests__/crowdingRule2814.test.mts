@@ -30,9 +30,12 @@ test('K2. the Arena field and the chat line say the same thing', () => {
 });
 
 test('K3. one pair of thresholds in the prompt', () => {
+  /* RE-ANCHORED for #3270 (path 19): the prompt states the crowding rule as the app's own long-SHARE edges (lib/fundingBands.ts SHARE_EDGES: heavy 65%, so crowded shorts at 35% or less), not as the ratios 1.8:1 and 0.55:1, which no page shows. */
   const s = readFileSync(new URL('../lib/grok.ts', import.meta.url), 'utf8');
-  const crowd = s.split('\n').filter((l) => /Long\/Short ratio/.test(l) && /crowded/.test(l));
+  const crowd = s.split('\n').filter((l) => /Long share/.test(l) && /(crowded|FLUSH RISK|squeeze risk)/.test(l));
   assert.ok(crowd.length >= 4, `CONTROL: ${crowd.length} crowding lines found`);
-  for (const l of crowd) assert.ok(/> 1\.8:1/.test(l) || /< 0\.55:1/.test(l), l.trim());
-  assert.equal(/(0\.8|0\.6|0\.5):1[^\n]*crowded/.test(s), false);
+  for (const l of crowd) assert.ok(/at or above \$\{LS_HEAVY\}%/.test(l) || /at or below \$\{LS_SHORT_HEAVY\}%/.test(l), l.trim());
+  assert.ok(s.includes('const LS_HEAVY = Math.round(SHARE_EDGES.heavy * 100);') && s.includes('const LS_SHORT_HEAVY = 100 - LS_HEAVY;'), 'the prompt edges are not read from SHARE_EDGES');
+  assert.equal(/(1\.8|1\.5|1\.3|0\.55|0\.8|0\.6|0\.5):1[^\n]*(crowded|flush|squeeze)/i.test(s), false, 'a ratio form of the crowding rule is back in the prompt');
+  assert.equal(/Long\/Short ratio (>|<) /.test(s), false);
 });
