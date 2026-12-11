@@ -538,6 +538,8 @@
   "NEWS_EVENTS_IMPACT_WORD_HIGH": "High",
   "NEWS_EVENTS_IMPACT_WORD_MED": "Medium",
   "SETUP_SCANNER_STAT_FUNDING": "Funding",
+  "COIN_HEALTH_PARTIAL": "Partial read",
+  "COIN_HEALTH_PARTIAL_ARIA": "Health grade not shown, {label}",
   "MULTI_TF_ALIGNMENT_BIAS_BULLISH": "Bullish",
   "MULTI_TF_ALIGNMENT_BIAS_BEARISH": "Bearish",
   "MARKET_READ_FUND_LONG": "Long-heavy",
