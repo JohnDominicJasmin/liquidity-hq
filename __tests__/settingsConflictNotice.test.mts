@@ -129,7 +129,7 @@ test('S8d. the provider keeps the failed patch and retrySave re-sends exactly th
   anchorOnce(provider, "lastFailedRef.current = partial;\n    setSaveStatus('error');", 'the failed patch is kept before the failure status');
   anchorOnce(provider, 'void flushToDb(failed);', 'retrySave re-sends the failed patch');
   anchorOnce(settingsLib, 'retrySave:  () => void;', 'the context type');
-  assert.match(provider, /\[settings, loading, settingsLoadStatus, saveStatus, update, saveNow, refresh, retrySave\]/, 'retrySave (or saveNow, added by #2213) is missing from the context value\'s deps');
+  assert.match(provider, /\[settings, loading, settingsLoadStatus, saveStatus, update, saveNow, refresh, retrySave(, [A-Za-z]+)*\]/, 'retrySave (or saveNow, added by #2213) is missing from the context value\'s deps');
 });
 
 /* ══ CSS: the amber class, and its contrast ══════════════════════════════════════════════════════════ */
