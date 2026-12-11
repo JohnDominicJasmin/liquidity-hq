@@ -29,6 +29,12 @@ export function tgLocaleOf(language: string | null | undefined): TgLocale {
   return (TG_LOCALES as readonly string[]).includes(language ?? '') ? (language as TgLocale) : 'en';
 }
 
+/** The bot's language for a person whose Telegram app reports `language_code` ("ko", "zh-hans", "ru-RU"): ko, zh or ru, otherwise null (no preference, English). Used only when the chat has no saved account language. */
+export function tgLocaleFromTelegram(code: string | null | undefined): TgLocale | null {
+  const primary = (code ?? '').toLowerCase().split(/[-_]/)[0];
+  return primary === 'ko' || primary === 'zh' || primary === 'ru' ? primary : null;
+}
+
 const DEFAULTS = labelDefaults as Record<string, string>;
 const markupOf = (s: string) => (s.match(/<[^>]*>|&[a-z]+;/g) ?? []).join('');
 const rawMarkup = (s: string) => /[<>&]/.test(s.replace(/<[^>]*>|&[a-z]+;/g, ''));
