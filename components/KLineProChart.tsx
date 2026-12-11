@@ -436,6 +436,9 @@ interface Props {
   liqHistOnly?: 'BN' | 'BB' | null;
   /** The stored 24 h liquidation history behind the clusters is incomplete. */
   liqHistPartial?: boolean;
+  /** The longer look-back (2h to 1M charts) has not arrived ('loading') or could not be read ('unavailable'): no realized levels are drawn and the button says so. `liqHistDays` is the look-back asked for. */
+  liqHistStatus?: 'loading' | 'unavailable' | null;
+  liqHistDays?: number;
   /* Called when a confirmed-Free visitor taps the locked Draw Structure button. The PAGE owns the
      upsell, the same way it owns the fast-timeframe gate - this chart has no router and no opinion
      about what an upgrade prompt looks like, and `onUnlock` is already the established prop name for
@@ -687,7 +690,7 @@ function qaForcedChartFailure(): QaChartFailMode | null {
   return v === 'override-throw' || v === 'create-null' || v === 'create-throw' ? v : null;
 }
 
-export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal, chartAlerts, onAlertMove, gexLevels, liqClusters, liqLevels, liqHistOnly, liqHistPartial, onStructure, onLiveBars, indicators, indicatorParams, showSR, onShowSRChange, showLiq, onShowLiqChange, showEma = true, showRsi = true, onUnlock, strategyOverlay, strategyNoSetup }: Props) {
+export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal, chartAlerts, onAlertMove, gexLevels, liqClusters, liqLevels, liqHistOnly, liqHistPartial, liqHistStatus, liqHistDays, onStructure, onLiveBars, indicators, indicatorParams, showSR, onShowSRChange, showLiq, onShowLiqChange, showEma = true, showRsi = true, onUnlock, strategyOverlay, strategyNoSetup }: Props) {
   const showEmaRef = useRef(showEma);
   showEmaRef.current = showEma;
   /* THE ADJUSTABLE LAYER SETTINGS (owner, 2026-11-17): the four EMA ribbon lengths and the RSI length + overbought / oversold lines. Chart only: the strategy signals keep the standard lengths. Clamped here as well as in the panel, so a stale saved value cannot break the chart. */
@@ -3948,14 +3951,14 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
           {tl('CHART_STRUCTURE')}
         </button>
 
-        {((liqClusters && liqClusters.length > 0) || (liqLevels && liqLevels.length > 0)) && (
+        {((liqClusters && liqClusters.length > 0) || (liqLevels && liqLevels.length > 0) || liqHistStatus) && (
           <button
             className={`klc-tool-btn${showLiq ? ' on' : ''}`}
             aria-pressed={showLiq}
             onClick={() => onShowLiqChange(!showLiq)}
-            title={`${tl('CHART_LIQ_TITLE2')}${liqHistOnly ? ` ${tl('CHART_LIQ_HIST_FROM', { venue: liqHistOnly === 'BN' ? 'Binance' : 'Bybit' })}` : ''}${liqHistPartial ? ` ${tl('LIQ_HISTORY_PARTIAL')}` : ''}`}
+            title={`${tl('CHART_LIQ_TITLE2')}${liqHistOnly ? ` ${tl('CHART_LIQ_HIST_FROM', { venue: liqHistOnly === 'BN' ? 'Binance' : 'Bybit' })}` : ''}${liqHistPartial ? ` ${tl('LIQ_HISTORY_PARTIAL')}` : ''}${liqHistStatus === 'loading' ? ` ${tl('CHART_LIQ_LOADING', { days: liqHistDays ?? 0 })}` : liqHistStatus === 'unavailable' ? ` ${tl('CHART_LIQ_UNAVAILABLE', { days: liqHistDays ?? 0 })}` : ''}`}
           >
-            {tl('CHART_LIQ')}{liqHistOnly ? `, ${tl('CHART_LIQ_VENUE_ONLY', { venue: liqHistOnly === 'BN' ? 'Binance' : 'Bybit' })}` : ''}
+            {tl('CHART_LIQ')}{liqHistOnly ? `, ${tl('CHART_LIQ_VENUE_ONLY', { venue: liqHistOnly === 'BN' ? 'Binance' : 'Bybit' })}` : ''}{liqHistStatus === 'loading' ? '…' : liqHistStatus === 'unavailable' ? ` ${tl('CHART_LIQ_NA')}` : ''}
           </button>
         )}
 
