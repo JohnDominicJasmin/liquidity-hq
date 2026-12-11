@@ -75,6 +75,8 @@ import { priceDigits, priceText, signedUsd } from '@/lib/numberFormat';
 import { arenaNumberFields } from '@/lib/arenaContextFields';
 import { announcePageCoin } from '@/lib/pageCoin';
 import { ageText, utcStamp } from '@/lib/promptTime';
+import { WHALE_USD_THRESHOLD } from '@/lib/aggTradesSummary';
+import { fundingBandOf } from '@/lib/fundingBands';
 import AiDisclaimer from '@/components/AiDisclaimer';
 import { dateLocale } from '@/lib/dateLocale';
 
@@ -1480,7 +1482,7 @@ function ArenaContent() {
     /* Exchange net flow */
     const exchangeNetFlow = store.btcExchangeNetFlow != null
       ? signedUsd(store.btcExchangeNetFlow, 'M', 1)
-        + (store.btcExchangeNetFlow > 50 ? ' (inflow - sell pressure)' : store.btcExchangeNetFlow < -50 ? ' (outflow - accumulation)' : ' (neutral)')
+        + (store.btcExchangeNetFlow > 50 ? ' (net flow into exchanges)' : store.btcExchangeNetFlow < -50 ? ' (net flow out of exchanges)' : ' (near zero)')
       /* Same dead fallback as liqLevels below, and beyond #637's literal
          scope - fixed anyway because leaving one of two identical instances
          in the same function is how the anti-chop toggle ended up with its
@@ -1532,9 +1534,10 @@ function ArenaContent() {
           const h = store.btcDomHistory;
           const trend = h[h.length - 1] - h[0];
           return (store.btcDom?.toFixed(2) ?? '') + '%'
-            + (trend > 0.3 ? ' ↑ rising (alt weakness)' : trend < -0.3 ? ' ↓ falling (alt season)' : ' → flat');
+            + (trend > 0.3 ? ' rising' : trend < -0.3 ? ' falling' : ' flat')
+            + (store.btcDomAt != null ? `, read ${ageText(Date.now() - store.btcDomAt)} ago` : '');
         })()
-      : (store.btcDom != null ? store.btcDom.toFixed(2) + '%' : '-');
+      : (store.btcDom != null ? store.btcDom.toFixed(2) + '%' + (store.btcDomAt != null ? `, read ${ageText(Date.now() - store.btcDomAt)} ago` : '') : '-');
 
     /* Sector rotation - BTC vs the alt complex */
     const sectorRotation = computeSectorRotation(store, selectedCoin).line;
@@ -1546,18 +1549,18 @@ function ArenaContent() {
     const cbPremium = store.cbPremium != null && store.cbPremiumPct != null
       ? signedUsd(store.cbPremium, '', 1)
         + ' (' + (store.cbPremiumPct >= 0 ? '+' : '') + store.cbPremiumPct.toFixed(3) + '%)'
-        + (store.cbPremiumPct > 0.05  ? ' - US institutional buying (BULLISH)'
-        :  store.cbPremiumPct < -0.05 ? ' - US institutional selling (BEARISH)'
-        :                               ' - neutral')
+        + (store.cbPremiumPct > 0.05  ? ' - Coinbase above Binance'
+        :  store.cbPremiumPct < -0.05 ? ' - Coinbase below Binance'
+        :                               ' - near zero')
       : '-';
 
 
     /* OI Trend vs Price */
     const OI_TREND_LABELS: Record<string, string> = {
-      strong_up:   'Open Interest ↑ + Price ↑ - real bullish trend (new money entering longs)',
-      strong_down: 'Open Interest ↑ + Price ↓ - real bearish trend (new money entering shorts)',
-      weak_up:     'Open Interest ↓ + Price ↑ - short covering rally (no conviction, likely fake)',
-      weak_down:   'Open Interest ↓ + Price ↓ - long exits (capitulation, not fresh shorts)',
+      strong_up:   'strong_up: open interest rising while price rises',
+      strong_down: 'strong_down: open interest rising while price falls',
+      weak_up:     'weak_up: open interest falling while price rises',
+      weak_down:   'weak_down: open interest falling while price falls',
     };
     const oiTrend = coin?.oiTrend ? OI_TREND_LABELS[coin.oiTrend] : '-';
 
@@ -1569,9 +1572,9 @@ function ArenaContent() {
       const absN = Math.abs(net);
       const netStr = (net >= 0 ? '+' : '−') + '$' + (absN >= 1e9 ? (absN / 1e9).toFixed(2) + 'B' : (absN / 1e6).toFixed(0) + 'M');
       const regime = net >= 0
-        ? 'Dealers LONG gamma - market pins/mean-reverts near large strikes'
-        : 'Dealers SHORT gamma - moves accelerate, expect trending/explosive vol';
-      const flipStr = flip ? ` | Flip level: $${flip.toLocaleString()} (break = regime shift)` : '';
+        ? 'Dealers net LONG gamma'
+        : 'Dealers net SHORT gamma';
+      const flipStr = flip ? ` | Flip level: $${flip.toLocaleString()}` : '';
       const topStrike = store.btcGexLevels.length > 0
         ? store.btcGexLevels.reduce((a, b) => Math.abs(a.gex) > Math.abs(b.gex) ? a : b)
         : null;
@@ -1633,8 +1636,9 @@ function ArenaContent() {
     const coinSym = selectedCoin.toUpperCase();
     const recentWhales = whaleAlerts.filter(w => w.symbol === coinSym && nowSec - w.ts < 3600);
     const whaleFlow = (() => {
-      if (!['btc', 'eth'].includes(selectedCoin)) return 'Whale monitoring: BTC/ETH only';
-      if (recentWhales.length === 0) return 'No whale trades (>$500K) detected in last 1h';
+      /* THE WHALE FEED COVERS EVERY COIN BINANCE LISTS PLUS HYPE (path 19: this said BTC/ETH only, while the Whale Tracker and the alerts watch 47 coins). */
+      if (!(BINANCE_SYMS as Record<string, string | undefined>)[selectedCoin] && selectedCoin !== 'hype') return 'Whale trades are not collected for this coin';
+      if (recentWhales.length === 0) return `No whale trades (>$${WHALE_USD_THRESHOLD / 1000}K) seen in the last 1h`;
       let buyUsd = 0, sellUsd = 0, buyCount = 0, sellCount = 0;
       recentWhales.forEach(w => {
         if (w.side === 'BUY')  { buyUsd  += w.usdValue; buyCount++;  }
@@ -1642,7 +1646,7 @@ function ArenaContent() {
       });
       const net = buyUsd - sellUsd;
       const f = (v: number) => v >= 1e6 ? `$${(v/1e6).toFixed(1)}M` : `$${(v/1e3).toFixed(0)}K`;
-      return `Net ${net >= 0 ? 'BUY' : 'SELL'} ${f(Math.abs(net))} - ${buyCount} buys (${f(buyUsd)}) vs ${sellCount} sells (${f(sellUsd)}) · ${recentWhales.length} whale trades >$500K in last 1h`;
+      return `Net ${net >= 0 ? 'BUY' : 'SELL'} ${f(Math.abs(net))} - ${buyCount} buys (${f(buyUsd)}) vs ${sellCount} sells (${f(sellUsd)}) · ${recentWhales.length} whale trades >$${WHALE_USD_THRESHOLD / 1000}K in last 1h`;
     })();
 
     /* Cross-exchange funding */
@@ -1654,10 +1658,12 @@ function ArenaContent() {
           const avg  = vals.length ? vals.reduce((s, v) => s + v, 0) / vals.length : null;
           const divergent = avg !== null && [cf.binance, cf.bybit]
             .some(v => v !== null && Math.abs(v - avg) * 100 >= 0.02);
-          const sentiment = avg === null ? '' : avg * 100 >= 0.05 ? ' - extreme long crowding (flush risk)'
-            : avg * 100 >= 0.01 ? ' - longs paying, mild crowding'
-            : avg * 100 <= -0.05 ? ' - extreme short crowding (squeeze risk)'
-            : avg * 100 <= -0.01 ? ' - shorts paying, mild crowding'
+          /* THE APP'S OWN BANDS (lib/fundingBands.ts), the same words as the Funding page: it called +0.01% (the exchanges' default rate) "mild crowding" and waited for -0.05% before "extreme" short crowding (path 19). */
+          const band = avg === null ? null : fundingBandOf(avg);
+          const sentiment = band === null ? '' : band === 'heavyPos' ? ' - longs paying heavily'
+            : band === 'mildPos' ? ' - longs paying'
+            : band === 'heavyNeg' ? ' - shorts paying heavily'
+            : band === 'mildNeg' ? ' - shorts paying'
             : ' - neutral';
           const aged = fundingStaleAt != null ? ` (rates last read ${Math.max(1, Math.round((Date.now() - fundingStaleAt) / 60_000))} min ago)` : '';
           return `Binance ${fmt(cf.binance)} | Bybit ${fmt(cf.bybit)} | Avg ${fmt(avg)}${sentiment}${divergent ? ' · DIVERGENCE: exchanges differ - flow imbalance' : ''}${aged}`;
@@ -1672,7 +1678,7 @@ function ArenaContent() {
       ...numberFields,
       fundingRate: coin?.fundingRate != null ? classifyFunding(coin.fundingRate).label : '-',
       openInterest: coin?.oi != null ? '$' + (coin.oi / 1e9).toFixed(2) + 'B' : '-',
-      fearGreed: store.fng != null ? store.fng + ' (' + store.fngLabel + ')' : '-',
+      fearGreed: store.fng != null ? store.fng + ' (' + store.fngLabel + ')' + (store.fngAsOf != null ? `, read ${ageText(now - store.fngAsOf)} ago` : '') : '-',
       btcDominance: btcDomTrend,
       session, clusters: '-',
       // #1631 A: each headline with its UTC time, age and source, newest first - a catalyst taken from it can be dated and attributed.
