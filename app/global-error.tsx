@@ -60,7 +60,8 @@ export default function GlobalError({
           <h1 style={{ fontSize: 'var(--fs-section)', fontWeight: 700, margin: '0 0 8px' }}>{c.title}</h1>
           <p style={{ color: 'var(--txt2)', margin: '0 0 24px', lineHeight: 1.5 }}>{c.body}</p>
           {/* A real reload (142bh): `reset` only redrew what had just failed. The app's primary button class (.login-email-btn), full width up to 280px. */}
-          <button type="button" className="login-email-btn" onClick={() => window.location.reload()} style={{ width: '100%', maxWidth: 280, margin: '0 auto', minHeight: 48 }}>
+          {/* The offline screen's button look, inline: the .login-email-btn class turns monospace under the terminal design. */}
+          <button type="button" onClick={() => window.location.reload()} style={{ display: 'inline-block', padding: '12px 24px', minHeight: 48, boxSizing: 'border-box', border: 0, borderRadius: 8, background: 'var(--accent-solid)', color: 'var(--on-accent)', fontFamily: 'inherit', fontSize: 'var(--fs-body)', cursor: 'pointer' }}>
             {c.again}
           </button>
           {/* A plain link on purpose: a full load starts the app afresh, which the router that just failed cannot promise. */}
