@@ -13,6 +13,7 @@ import { bearerToken } from '@/lib/bearerToken';
 import { readJsonCapped } from '@/lib/requestBody';
 import { resolveToolLocale, withToolLanguage } from '@/lib/toolLanguage';
 import { stopLossNumber } from '@/lib/roundPrice';
+import { decidedWinRate } from '@/lib/journalStats';
 
 const GROK_KEY = process.env.GROK_API_KEY ?? '';
 
@@ -28,7 +29,11 @@ function sb(token: string) {
 function buildShadowPrompt(trades: Record<string, unknown>[]): string {
   const closed = trades.filter(t => t.result !== 'OPEN');
   const wins = closed.filter(t => t.result === 'WIN').length;
-  const winRate = closed.length ? ((wins / closed.length) * 100).toFixed(1) : '0';
+  const losses = closed.filter(t => t.result === 'LOSS').length;
+  /* THE JOURNAL'S OWN WIN RATE (path 19): wins over wins plus losses, break-even trades left out of both sides and shown beside it; "-" when nothing is decided (it printed 0%). */
+  const decided = decidedWinRate(wins, losses);
+  const winRate = decided == null ? '-' : decided.toFixed(1);
+  const breakEven = closed.filter(t => t.result === 'BE').length;
   /* A trade with no P&L recorded is left out of the total and counted apart, never added as $0 (path 10 hunt). */
   const pnlKnown = closed.map(t => t.pnl_usd).filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
   const totalPnLText = pnlKnown.length ? `$${pnlKnown.reduce((s, v) => s + v, 0).toFixed(2)}${pnlKnown.length < closed.length ? ` (${closed.length - pnlKnown.length} closed trades have no P&L recorded and are left out)` : ''}` : '-';
@@ -57,7 +62,7 @@ function buildShadowPrompt(trades: Record<string, unknown>[]): string {
   return [
     'You are a trading coach and quantitative analyst specializing in crypto derivatives. Analyze this trader\'s most recent trades (your last 500 trades at most) and produce a Shadow Account report.',
     '',
-    `TRADES (your last 500 at most): ${trades.length} | CLOSED: ${closed.length} | WIN RATE: ${winRate}% | AVG R/TRADE: ${avgR} | TOTAL P&L: ${totalPnLText}`,
+    `TRADES (your last 500 at most): ${trades.length} | CLOSED: ${closed.length} | WIN RATE (wins of wins plus losses): ${winRate === '-' ? '-' : winRate + '%'}${breakEven ? ` (${breakEven} break-even trades not counted)` : ''} | AVG R/TRADE: ${avgR} | TOTAL P&L: ${totalPnLText}`,
     '',
     `SAMPLE SIZE: ${closed.length} closed trades. ${closed.length < 20 ? 'This is a small sample: say when a pattern rests on few trades, call it an early signal, and do not present a rule as established.' : 'Say when a pattern rests on fewer than about 20 trades.'} A "-" means not available, not zero.`,
     '',
