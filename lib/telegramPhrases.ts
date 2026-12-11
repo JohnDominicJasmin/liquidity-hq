@@ -2,6 +2,30 @@
  * The English text itself is the key's value in lib/labelDefaults.en.json, so the code literal and the label default are one string. */
 export type TgPhraseKind = 'phrase' | 'start' | 'end' | 'line' | 'key';
 export const TG_PHRASES: ReadonlyArray<readonly [string, TgPhraseKind]> = [
+  /* Path 15 (PM 2026-12-12): the wording changes and the new lines of the Telegram honesty PR. */
+  ['TG_PER_8H', 'phrase'],
+  ['TG_DS_TAKER_BUYS', 'phrase'],
+  ['TG_DS_X_AVG_VOLUME', 'phrase'],
+  ['TG_L_TAKER_2H', 'start'],
+  ['TG_L_TIME', 'start'],
+  ['TG_L_PUBLISHED', 'start'],
+  ['TG_L_VALUE_OF', 'start'],
+  ['TG_L_ALERT_LOW', 'start'],
+  ['TG_L_ALERT_HIGH', 'start'],
+  ['TG_FNG_TITLE', 'phrase'],
+  ['TG_FNG_FEAR_LINE2', 'phrase'],
+  ['TG_FNG_GREED_LINE2', 'phrase'],
+  ['TG_WHALE_BUY_TRADE', 'phrase'],
+  ['TG_WHALE_SELL_TRADE', 'phrase'],
+  ['TG_CVD_NET_SELL_LINE', 'phrase'],
+  ['TG_CVD_NET_BUY_LINE', 'phrase'],
+  ['TG_DIST_POSSIBLE', 'phrase'],
+  ['TG_DIST_POSSIBLE_TITLE', 'phrase'],
+  ['TG_RAPID_RISE', 'phrase'],
+  ['TG_RAPID_FALL', 'phrase'],
+  ['TG_RSI_OB_LINE2', 'phrase'],
+  ['TG_RSI_OS_LINE2', 'phrase'],
+  ['TG_TEST_WORKING2', 'line'],
   /* English sweep #1185, PR-C: fragments the table lacked. */
   ['TG_STRUCT_BREAK_UP', 'phrase'],
   ['TG_STRUCT_BREAK_DOWN', 'phrase'],
