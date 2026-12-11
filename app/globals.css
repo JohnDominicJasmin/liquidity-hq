@@ -2831,6 +2831,8 @@ body.nav-drawer-open .gchat-fab { opacity: 0; pointer-events: none; }
 .liq-row-usd { font-size: var(--fs-caption); font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* Column header matches the 5-col grid */
+/* The plain ladder has three columns: price, distance, leverage (no amount, no bar). */
+.liq-term-wrap .liq-row, .liq-term-wrap .liq-col-hdr { grid-template-columns: 84px 52px 1fr; }
 .liq-col-hdr { display: grid; grid-template-columns: 72px 30px 38px 1fr 48px; align-items: center; gap: 5px; padding: 4px 14px; font-size: var(--fs-micro); font-weight: 700; color: var(--txt3); border-bottom: 0.5px solid var(--bdr); }
 
 .liq-howto { background: var(--bg2); border: 0.5px solid var(--bdr); border-radius: var(--radius-card); padding: 14px 16px; margin-bottom: 10px; }
@@ -9706,3 +9708,6 @@ html .csb2-grade-legend > span { white-space: nowrap; }
 
 /* The window and age line under a market-pulse chip on the dashboard (path 13 hunt): a class, not inline typography, so the terminal-only-constants ratchet stays where it was. */
 .dash-pulse-meta { font-size: var(--fs-caption); color: var(--txt3); line-height: 1.2; }
+
+/* The notes under the BTC-alt average on /correlation: how many coins it rests on, how old it is, the rule of thumb (path 17). */
+.corr-note { font-size: var(--fs-caption); color: var(--txt3); margin-top: 4px; }

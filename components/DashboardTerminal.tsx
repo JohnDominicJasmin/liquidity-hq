@@ -256,7 +256,7 @@ function TCoinSidebar() {
                 border: `1px solid var(--bdr)`,
                 flexShrink: 0,
               }}>
-                {health.grade}
+                {health.partial ? '-' : health.grade}
               </span>
               <span className="csb2-price">
                 {d?.price ? '$' + fmtPrice(d.price, dec) : <QuoteGap coin={id} />}
