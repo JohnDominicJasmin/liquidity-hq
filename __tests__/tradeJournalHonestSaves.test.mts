@@ -19,10 +19,10 @@ const slice = (from: string, to: string, after = 0) => {
 };
 
 /* the saveEdit calculation: from the exitNum line to the call that writes it */
-const editBody = slice('const exitNum = editDraft.exit_price', 'setSaveFailed(false);\n    const { error: editErr }');
+const editBody = slice('const exitNum = editDraft.exit_price', 'setSaveFailed(false);\n    let { error: editErr }');
 /* the closeTrade calculation: from `const dir` to the call that writes it */
 const closeStart = SRC.indexOf('const closeTrade = async');
-const closeBody = slice('const dir = trade.direction', 'setSaveFailed(false);\n    const { error: closeErr }', closeStart);
+const closeBody = slice('const dir = trade.direction', 'setSaveFailed(false);\n    /* The close time is recorded', closeStart);   /* RE-ANCHORED for #3191: the close write is now two statements (with and without closed_at) after a comment; the calculation ends where that comment begins */
 
 type Trade = { direction: 'LONG' | 'SHORT'; entry_price: number; stop_loss: number; exit_price: number | null; pnl_usd: number | null; result: string; position_size_usd: number | null };
 type Draft = { exit_price: string; pnl_usd: string; result: string; notes: string };
