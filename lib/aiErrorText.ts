@@ -12,14 +12,14 @@ const SPEND_CAPS: Record<string, LabelKey> = {
   pro_daily: 'AI_CAP_PRO_DAILY2', pro_monthly: 'AI_CAP_PRO_MONTHLY', free_daily: 'AI_CAP_FREE_DAILY', fuse: 'AI_CAP_FUSE',
 };
 
-export function aiErrorText(t: T, res: { status: number; headers?: { get(name: string): string | null } }, body: AiErrorBody, fallback: LabelKey): string {
+export function aiErrorText(t: T, res: { status: number; headers?: { get(name: string): string | null } }, body: AiErrorBody, fallback: LabelKey, siteLocale?: string): string {
   console.warn(`[ai] ${res.status} ${body.code ?? ''} ${body.error ?? ''}`);
   if (res.status === 401) return t('ALERTS_ERR_SIGN_IN');
   if (body.code === 'AI_INCOMPLETE') return t(body.refunded ? 'AI_ERR_INCOMPLETE_NOT_CHARGED' : 'AI_ERR_INCOMPLETE');
   if (res.status === 429) {
     const reason = res.headers?.get('x-ai-reason') ?? '';
     /* The reset is said in the customer's own clock (PM-B65); the lines that have no time in them ignore the value. */
-    return t(SPEND_CAPS[reason] ?? (reason === 'global' || reason === 'pool' ? 'AI_ERR_BUSY2' : 'AI_ERR_LIMIT_TOOL2'), { time: nextResetLocalTime() });
+    return t(SPEND_CAPS[reason] ?? (reason === 'global' || reason === 'pool' ? 'AI_ERR_BUSY2' : 'AI_ERR_LIMIT_TOOL2'), { time: nextResetLocalTime(siteLocale) });
   }
   if (res.status === 503) return t('AI_ERR_UNAVAILABLE');
   if (body.error === 'NO_TRADES') return t('AI_ERR_NO_TRADES');

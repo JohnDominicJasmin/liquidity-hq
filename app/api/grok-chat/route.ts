@@ -26,9 +26,10 @@ import { AI_LIMITS, type UsageTier } from '@/lib/limits';
 import { incrementUsageColumn, rateLimitMessage, refundUsageColumn, todayUtc, blockedResponse } from '@/lib/aiUsage';
 import { apiError } from '@/lib/apiError';
 import { clampMaxTokens } from '@/lib/grokTokenClamp';
+import { GROK_SERVER_CHAT_MS, GROK_SERVER_CHAT_SEARCH_MS } from '@/lib/grokDeadlines';
 import { getUserCompat, getUserCompatForBilledCall } from '@/lib/authUser';
 import { userClient } from '@/lib/supabase-user';
-import { buildChatSystemPrompt, capChatSelection, parseChatContext, parseChatHistory, splitFollowUps } from '@/lib/chatPrompt';
+import { buildChatSystemPrompt, capChatSelection, parseChatContext, parseChatHistory, resolveChatLocale, splitFollowUps, withChatLanguage } from '@/lib/chatPrompt';
 import { dropUnsupportedPricesByLine, priceSupportFromPrompt } from '@/lib/readSanity';
 import { answerText, answerWasCutOff, searchCitations, searchTools, searchWindow } from '@/lib/xaiAnswer';
 import { bearerToken } from '@/lib/bearerToken';
@@ -145,7 +146,7 @@ export async function POST(req: NextRequest) {
 
   /* The system prompt is written AFTER the plan read: the indicators the trader "is weighing" come from the browser, so a plan the server KNOWS is not entitled names only the first one (Free is one at a time).
      An unknown or failed plan read leaves it as sent. */
-  const messages = [{ role: 'system', content: buildChatSystemPrompt({ ...ctx, selection: capChatSelection(ctx.selection, plan.status === 'not_entitled') }, { search: isSearch, minimal: body.minimal === true }) }, ...history];
+  const messages = [{ role: 'system', content: withChatLanguage(buildChatSystemPrompt({ ...ctx, selection: capChatSelection(ctx.selection, plan.status === 'not_entitled') }, { search: isSearch, minimal: body.minimal === true }), resolveChatLocale(body.locale)) }, ...history];
 
   // Atomic check-and-increment (reserve before spending on xAI) - closes the
   // TOCTOU race the old read-then-upsert pattern had between concurrent requests.
@@ -164,6 +165,9 @@ export async function POST(req: NextRequest) {
   let billed = false;
   const giveBack = () => refundUsageColumn(userId, column, today);
   const xWindow = searchWindow(CHAT_X_DAYS);
+  /* ONE DEADLINE FOR THE WHOLE CALL, UNDER THE CLIENT'S (lib/grokDeadlines.ts), plus the client's own disconnect. The page gives up at 90 s (200 s for live search) while this route used to run to xaiFetch's 180 s floor: a slow
+     answer was billed, thrown away, and the use stayed counted. Aborting lands in the catch below, which hands the use back (nothing is billed before a 2xx), the same rule as /api/grok. */
+  const callSignal = AbortSignal.any([req.signal, AbortSignal.timeout(isSearch ? GROK_SERVER_CHAT_SEARCH_MS : GROK_SERVER_CHAT_MS)]);
   try {
     let data: unknown;
     let status: number;
@@ -171,6 +175,7 @@ export async function POST(req: NextRequest) {
     if (isSearch) {
       // The conversation is the only caller input - model and tools are pinned above.
       const r = await xaiFetch('https://api.x.ai/v1/responses', {
+        signal:  callSignal,
         method:  'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${GROK_KEY}` },
         /* max_output_tokens for the same reason the chat branch below clamps max_tokens, and it was missing
@@ -184,6 +189,7 @@ export async function POST(req: NextRequest) {
       // Model pinned; max_tokens clamped rather than trusted, so a modified client can shrink it but never raise it past the ceiling.
       const maxTokens = clampMaxTokens(body.max_tokens);
       const r = await xaiFetch('https://api.x.ai/v1/chat/completions', {
+        signal:  callSignal,
         method:  'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${GROK_KEY}` },
         body:    JSON.stringify({ model: MODEL, messages, max_tokens: maxTokens }),
@@ -243,7 +249,11 @@ export async function POST(req: NextRequest) {
     await giveBack();
     return apiError('grok-chat', new Error(`xAI answered ${status}`), 502, 'AI service error');
   } catch (e) {
-    if (!billed) await giveBack();   // a throw before the 2xx (network error, the 180 s timeout, a non-JSON body)
-    return apiError('grok-chat', e, 500, 'AI service error');
+    const back = billed ? null : await giveBack();   // a throw before the 2xx (network error, the deadline, a non-JSON body)
+    const fixed = back ?? usageResult.count;
+    return apiError('grok-chat', e, 500, 'AI service error', {
+      code: 'UPSTREAM_FAILED', refunded: back !== null,
+      usage: { chat_used: isSearch ? chatUsed : fixed, chat_limit: chatLimit, search_used: isSearch ? fixed : searchUsed, search_limit: searchLimit },
+    });
   }
 }
