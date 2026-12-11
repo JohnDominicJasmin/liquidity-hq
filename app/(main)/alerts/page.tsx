@@ -157,10 +157,9 @@ export default function AlertsPage() {
   const [paLoading, setPaLoading]     = useState(false);
   const [paCoin, setPaCoin]           = useState('btc');
   const [paPrice, setPaPrice]         = useState('');
-  // 142ab: the box starts with the coin's current price and follows the coin until the visitor types their own.
-  const [paPriceTyped, setPaPriceTyped] = useState(false);
+  /* 142ab, page 2 review: the live price is the placeholder and a helper line ("BTC now $68,058"); the box itself stays EMPTY. A price filled in as the value could be added unchanged and fire at once. */
   const paLive = useLivePrice(paCoin);
-  useEffect(() => { if (paLive != null && !paPriceTyped) setPaPrice(priceForInput(paLive)); }, [paLive, paPriceTyped]);
+  const paNowText = paLive == null ? null : paLive >= 1000 ? paLive.toLocaleString(undefined, { maximumFractionDigits: 0 }) : priceForInput(paLive);
   // 142am: at the limit the error offers one step: remove the oldest alert and add this one.
   const [paAtLimit, setPaAtLimit]       = useState(false);
   const [paDir, setPaDir]             = useState<'above' | 'below'>('above');
@@ -547,7 +546,7 @@ export default function AlertsPage() {
       });
       const d = await res.json().catch(() => ({} as { error?: string }));
       if (!res.ok) { setPaAtLimit(d.error === 'ALERT_LIMIT'); setPaError(alertErrorText(t, res.status, d.error, 'ALERTS_ADD_ALERT_FAILED')); setPaAdding(false); return; }
-      setPaPrice(''); setPaPriceTyped(false); setPaLabel('');
+      setPaPrice(''); setPaLabel('');
       window.dispatchEvent(new CustomEvent('onboarding:done', { detail: 'priceAlert' }));
       track.alertCreated(paCoin, paDir);
       await loadPriceAlerts();
@@ -1016,7 +1015,7 @@ export default function AlertsPage() {
           <div className="ax-form">
             <div className="ax-field">
               <label htmlFor="pa-coin">{t('ALERTS_COIN_ARIA')}</label>
-              <select id="pa-coin" className="ax-ctl" value={paCoin} onChange={e => { setPaCoin(e.target.value); setPaPriceTyped(false); }}>
+              <select id="pa-coin" className="ax-ctl" value={paCoin} onChange={e => setPaCoin(e.target.value)}>
                 {COIN_OPTIONS.map(c => <option key={c} value={c}>{COIN_LABELS[c]}</option>)}
               </select>
             </div>
@@ -1029,7 +1028,8 @@ export default function AlertsPage() {
             </div>
             <div className="ax-field wide">
               <label htmlFor="pa-price">{t('ALERTS_PRICE_ARIA')}</label>
-              <input id="pa-price" className="ax-ctl mono" type="number" placeholder={t('ALERTS_PRICE_PLACEHOLDER')} value={paPrice} onChange={e => { setPaPriceTyped(true); setPaPrice(e.target.value); }} />
+              <input id="pa-price" className="ax-ctl mono" type="number" placeholder={paNowText ?? t('ALERTS_PRICE_PLACEHOLDER')} aria-describedby={paNowText ? 'pa-price-now' : undefined} value={paPrice} onChange={e => setPaPrice(e.target.value)} />
+              {paNowText && <div id="pa-price-now" className="ax-small">{t('ALERTS_PRICE_NOW', { coin: COIN_LABELS[paCoin] ?? paCoin.toUpperCase(), price: paNowText })}</div>}
             </div>
             <div className="ax-field wide">
               <label htmlFor="pa-note">{t('ALERTS_NOTE_ARIA')}</label>

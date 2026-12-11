@@ -750,6 +750,8 @@ function ArenaContent() {
   /* Kept in this browser until sent, per account and per coin (lib/userDraft.ts, #2875 item 12). */
   const alertPriceDraft = useUserDraft(`alert-price-${selectedCoin}`, user?.id);
   const alertPrice = alertPriceDraft.value;
+  const alertNowPrice = store.coins[selectedCoin]?.price;
+  const alertNowText = alertNowPrice ? (alertNowPrice >= 1000 ? alertNowPrice.toLocaleString(undefined, { maximumFractionDigits: 0 }) : String(Number(alertNowPrice.toPrecision(6)))) : null;
   const [alertDir,      setAlertDir]      = useState<'above' | 'below'>('above');
   const alertLabelDraft = useUserDraft('alert-note', user?.id);
   const alertLabel = alertLabelDraft.value;
@@ -774,8 +776,9 @@ function ArenaContent() {
       setUpgradeGate(t('ALERTS_PRICE_ALERTS_LABEL'));
       return;
     }
-    const price = store.coins[selectedCoin]?.price;
-    alertPriceDraft.set(alertPriceDraft.stored() || (price ? String(price) : '')); // an unsent price comes back before the live one
+    /* THE BOX STARTS EMPTY (PM, 2026-12-10, rehearsal decision 2): a live price filled in as the value could be added unchanged and fire at once. Only the visitor's own unsent price comes back;
+       the current price is the placeholder and a helper line below (alertNowText). */
+    alertPriceDraft.set(alertPriceDraft.stored());
     setAlertDir('above');
     alertLabelDraft.set(alertLabelDraft.stored());
     setAlertSuccess(false);
@@ -2998,7 +3001,8 @@ function ArenaContent() {
                     type="number"
                     value={alertPrice}
                     onChange={e => alertPriceDraft.type(e.target.value)}
-                    placeholder={t('ARENA_ALERT_PRICE_PLACEHOLDER')}
+                    placeholder={alertNowText ?? t('ARENA_ALERT_PRICE_PLACEHOLDER')}
+                    aria-describedby={alertNowText ? 'arena-alert-price-now' : undefined}
                     style={{ flex: 1, minWidth: 0, padding: '7px 0', fontSize: 'var(--fs-body)', fontFamily: 'var(--font-mono), monospace', border: 'none', background: 'transparent', color: 'var(--txt)' }}
                   />
                   <span style={{
@@ -3009,6 +3013,7 @@ function ArenaContent() {
                     {displayCoin(selectedCoin)}
                   </span>
                 </div>
+                {alertNowText && <div id="arena-alert-price-now" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 6 }}>{t('ALERTS_PRICE_NOW', { coin: displayCoin(selectedCoin), price: alertNowText })}</div>}
               </div>
 
               {/* Optional label */}

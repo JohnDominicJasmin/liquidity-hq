@@ -2154,6 +2154,7 @@
   "ALERTS_DIR_BELOW_OPTION": "↓ Below",
   "ALERTS_PRICE_ARIA": "Alert price",
   "ALERTS_PRICE_PLACEHOLDER": "Price (e.g. 95000)",
+  "ALERTS_PRICE_NOW": "{coin} now ${price}",
   "ALERTS_NOTE_ARIA": "Alert note",
   "ALERTS_NOTE_PLACEHOLDER": "Note (optional)",
   "ALERTS_DIR_ABOVE_SR": "Triggers above target price",
