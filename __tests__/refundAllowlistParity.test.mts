@@ -111,7 +111,8 @@ function allowlist(): { columns: string[]; file: string } {
   const defining = readdirSync(path.join(ROOT, dir))
     .filter((f) => f.endsWith('.sql'))
     .sort()
-    .filter((f) => /refund_ai_usage_impl/.test(read(`${dir}/${f}`)));
+    /* DEFINES, not mentions: a migration that only names the function (the recorded function settings, #3286, run `alter function` on it) has no guard to read */
+    .filter((f) => /create\s+(or\s+replace\s+)?function\s+(public\.)?refund_ai_usage_impl\b/i.test(read(`${dir}/${f}`)));
   assert.ok(defining.length > 0,
     'no migration defines refund_ai_usage_impl - if the function was removed, delete this cell and '
     + 'say so rather than leaving it passing on an empty set');
