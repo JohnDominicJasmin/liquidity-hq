@@ -55,6 +55,8 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const req = input instanceof Request ? input : new Request(String(input), init);
   const url = new URL(req.url);
   if (url.origin === 'https://api.x.ai') { net.xai.push({ body: JSON.parse(await req.text()) }); return xaiAnswer(); }
+  /* RE-ANCHORED for #3248: thesis-check reads the coin's daily candles BEFORE it charges, so the stand-in answers the exchange kline read with 31 daily candles ending today. */
+  if (/binance|bybit/.test(url.hostname) && /klines?/.test(url.pathname)) { const t0 = Math.floor(Date.now() / 86_400_000) * 86_400_000; return json(200, Array.from({ length: 31 }, (_, i) => [t0 - (30 - i) * 86_400_000, String(99.5 + i), String(101 + i), String(99 + i), String(100 + i), '1000'])); }
   if (url.origin !== SUPABASE) { net.stray.push(url.host); throw new Error(`stray request ${req.method} ${req.url}`); }
   const p = url.pathname;
   const one = (row: unknown) => ((req.headers.get('accept') ?? '').includes('vnd.pgrst.object') ? json(200, row) : json(200, [row]));
