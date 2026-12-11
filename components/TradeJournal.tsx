@@ -1226,7 +1226,7 @@ function Inner() {
                   {trade.direction === 'LONG' ? '▲' : '▼'} {t(trade.direction === 'LONG' ? 'TRADE_JOURNAL_DIR_LONG' : 'TRADE_JOURNAL_DIR_SHORT')}
                 </span>
                 {trade.leverage != null && trade.leverage > 1 && <span className="tjx-lev">{trade.leverage}×</span>}
-                <span className={`tjx-status ${trade.result.toLowerCase()}`}>{t(RESULT_WORD[trade.result])}</span>
+                <span className={`tjx-status ${trade.result.toLowerCase()}`}>{(RESULT_WORD as Record<string, LabelKey | undefined>)[trade.result] ? t((RESULT_WORD as Record<string, LabelKey>)[trade.result]) : String(trade.result ?? "")}</span>
                 <button type="button" className="tj-edit-btn" data-testid="journal-edit" title={t('TRADE_JOURNAL_HISTORY_EDIT_TITLE')} aria-label={t('TRADE_JOURNAL_HISTORY_EDIT_TITLE')} onClick={() => editingId === trade.id ? setEditingId(null) : startEdit(trade)}>
                   <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinejoin="round" /></svg>
                 </button>
