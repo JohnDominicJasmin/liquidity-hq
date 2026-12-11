@@ -97,7 +97,9 @@ export default function MarketsTerminal() {
       if (sort === 'name')   cmp = a.localeCompare(b);
       if (sort === 'grade') {
         /* NO DATA SORTS LAST IN BOTH DIRECTIONS (S5). A coin with no price is graded F (label 'No data'), so reversed it came FIRST among the F's, ahead of coins that were actually graded. Unknown is decided before the direction is applied, like volume and change above. */
-        const unknownA = !computeCoinHealth(da).hasData, unknownB = !computeCoinHealth(db).hasData;
+        const ha = computeCoinHealth(da), hb = computeCoinHealth(db);
+        /* A PARTIAL READ HAS NO LETTER TO SORT BY (path 12 hunt): it sorts with the unknown, last in both directions. */
+        const unknownA = !ha.hasData || ha.partial, unknownB = !hb.hasData || hb.partial;
         if (unknownA || unknownB) return unknownA === unknownB ? 0 : unknownA ? 1 : -1;
         const ga = computeCoinHealth(da).grade;
         const gb = computeCoinHealth(db).grade;
@@ -256,7 +258,7 @@ export default function MarketsTerminal() {
           borderBottom: '0.5px solid var(--bdr)', marginBottom: 2,
         }}>
           <div>
-            <Tip width={250} text={t('MARKETS_GRADE_TIP')}>{t('MARKETS_GRADE_COL_LABEL')}</Tip>
+            <Tip width={250} text={t('MARKETS_GRADE_TIP2')}>{t('MARKETS_GRADE_COL_LABEL')}</Tip>
           </div>
           <div className="mkt-coin-cell" style={{ paddingLeft: 10 }}>{t('MARKETS_COIN_COL_LABEL')}</div>
           <div className="mkt-col-spark" />
@@ -319,7 +321,7 @@ export default function MarketsTerminal() {
                   color: health.color,
                   fontFamily: 'var(--font-mono), monospace',
                 }}>
-                  {health.grade}
+                  {health.partial ? '-' : health.grade}
                 </div>
               ) : <div />}
 

@@ -6,9 +6,11 @@
 
 /** The calendar in an answer, or null when the answer is not one: a non-ok status, a body that is not an object, `source: 'none'` (the
  *  route saying it could not build a calendar, #1625), or no `events` array. An empty array from a real source is a real empty calendar. */
-export function calendarFromResponse<T>(ok: boolean, body: unknown): { events: T[]; source: string } | null {
+export function calendarFromResponse<T>(ok: boolean, body: unknown): { events: T[]; source: string; scheduleReadOn?: string; coversThrough?: string } | null {
   if (!ok || typeof body !== 'object' || body === null) return null;
-  const d = body as { events?: unknown; source?: unknown };
+  const d = body as { events?: unknown; source?: unknown; scheduleReadOn?: unknown; coversThrough?: unknown };
   if (d.source === 'none' || !Array.isArray(d.events)) return null;
-  return { events: d.events as T[], source: typeof d.source === 'string' ? d.source : '' };
+  /* The two day stamps the route sends (when its schedule table was checked against the agencies, and the last day it speaks for); only a plain YYYY-MM-DD is kept. */
+  const day = (v: unknown): string | undefined => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined);
+  return { events: d.events as T[], source: typeof d.source === 'string' ? d.source : '', scheduleReadOn: day(d.scheduleReadOn), coversThrough: day(d.coversThrough) };
 }
