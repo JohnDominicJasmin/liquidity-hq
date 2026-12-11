@@ -14,6 +14,8 @@
 // would mean parsing each endpoint's differently-shaped body in here, and the
 // callers already check their own parse results. This answers "is xAI
 // answering us", not "was the answer any good".
+/* Server only: the build refuses this file in anything the browser loads. */
+import 'server-only';
 import { reportHealth, healthError } from '@/lib/apiHealth';
 import { withGuardrail } from '@/lib/aiGuardrail';
 
