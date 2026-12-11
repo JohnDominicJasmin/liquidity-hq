@@ -738,7 +738,7 @@ export function buildPrompt(ctx: GrokContext): string {
     ...btcOnly(['16. COINBASE PREMIUM: CB premium positive = Coinbase trades above other venues (US demand). Negative = US selling / risk-off.']),
     '17. VWAP: Price above VWAP = institutions paying up (bullish). Price below VWAP = distributing (bearish).',
     '18. OI TREND: OI↑+Price↑ = real trend with conviction. OI↑+Price↓ = new short conviction. OI↓+Price↑ = short covering only (weak). OI↓+Price↓ = long exits (panic).',
-    '19. TAKER RATIO: Taker buy >65% = aggressive buyers = real demand (bullish). Taker sell >65% = sellers dumping into bids = distribution/panic (bearish).',
+    '19. TAKER RATIO: Taker buy >60% = aggressive buyers = real demand (bullish). Taker sell >60% = sellers dumping into bids = distribution/panic (bearish). 55% to 60% is leaning.',
     '',
     /* #1631 D: the ONE place tiers are defined. The ribbon, the regime checklists, GEX and the chart section used to define tiers of their
        own (and the chart section a second table), so the same data produced LEAN in one run and BULLISH in the next. The COUNTED line in
