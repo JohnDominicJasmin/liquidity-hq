@@ -30,20 +30,7 @@ export default function FeedStatusChip({ where = 'top' }: { where?: 'top' | 'foo
     return () => clearTimeout(timer);
   }, [connecting]);
 
-  /* QA CAN FORCE THE STATE FOR A PICTURE (test builds only): set window.__LHQ_QA_FORCE_FEED_STATE__ = 'backup' or 'delayed' on any page (it is read twice a second, so no reload). NEXT_PUBLIC_APP_ENV is
-     inlined at build, so on a production build this is always null and the branch is removed, the same shape as the other forced states. */
-  const [qaForced, setQaForced] = useState<'backup' | 'delayed' | null>(null);
-  useEffect(() => {
-    if (process.env.NEXT_PUBLIC_APP_ENV === 'prod') return;
-    const read = () => {
-      const v = (window as unknown as { __LHQ_QA_FORCE_FEED_STATE__?: unknown }).__LHQ_QA_FORCE_FEED_STATE__;
-      setQaForced(v === 'backup' || v === 'delayed' ? v : null);
-    };
-    read();
-    const id = window.setInterval(read, 500);
-    return () => window.clearInterval(id);
-  }, []);
-  const state = qaForced ?? feedState(store.wsStatus, store.pricesFailed, connecting && waited ? CONNECTING_GRACE_MS : 0);
+  const state = feedState(store.wsStatus, store.pricesFailed, connecting && waited ? CONNECTING_GRACE_MS : 0);
   const time = priceAt != null ? new Date(priceAt).toLocaleTimeString(dateLocale(locale), { hour: '2-digit', minute: '2-digit' }) : null;
 
   /* TWO PLACES (PM-B50): "Delayed" is a fault and stays a chip at the top of the page. "Backup feed" is a working second source (a visitor whose network cannot reach Binance is on it all the time), so it is a plain note at the foot of the page, not a pill above every screen. */
