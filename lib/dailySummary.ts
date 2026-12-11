@@ -38,6 +38,8 @@ export interface SqueezeRead {
   dir: 'LONG_LIQ' | 'SHORT_SQ' | 'NEUTRAL';
   fundingPct: number | null;   // per 8 h, in percent
   longPct: number | null;      // share of accounts long, in percent
+  takerBuyPct?: number | null; // share of the 2-hour taker volume that bought, in percent
+  volRatio?: number | null;    // current volume over its average
 }
 
 const finite = (n: number) => Number.isFinite(n);
@@ -78,8 +80,11 @@ export function moverLines(m: Mover): string {
 export function squeezeLine(s: SqueezeRead): string {
   const side = s.dir === 'LONG_LIQ' ? 'long-heavy' : 'short-heavy';
   const facts: string[] = [];
-  if (s.fundingPct != null && finite(s.fundingPct)) facts.push(`funding ${s.fundingPct >= 0 ? '+' : ''}${s.fundingPct.toFixed(4)}%`);
+  if (s.fundingPct != null && finite(s.fundingPct)) facts.push(`funding ${s.fundingPct >= 0 ? '+' : ''}${s.fundingPct.toFixed(4)}% per 8 h`);
   if (s.longPct != null && finite(s.longPct)) facts.push(`${s.longPct.toFixed(0)}% of accounts long`);
+  /* The other two inputs of the score, when they were read (path 15). */
+  if (s.takerBuyPct != null && finite(s.takerBuyPct)) facts.push(`taker buys ${s.takerBuyPct.toFixed(0)}%`);
+  if (s.volRatio != null && finite(s.volRatio) && s.volRatio >= 1.2) facts.push(`${s.volRatio.toFixed(1)}x average volume`);
   return `• <b>${s.label}</b> ${side} positioning, score ${s.score}/100${facts.length ? ` (${facts.join(', ')})` : ''}`;
 }
 

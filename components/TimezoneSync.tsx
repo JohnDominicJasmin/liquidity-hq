@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import { useSettings } from '@/lib/settings';
 
 // Detects the browser's IANA timezone and persists it to user_settings when it
-// differs from what's stored. Renders nothing - mounted once inside AppShell,
+// is not stored yet. Renders nothing - mounted once inside AppShell,
 // same shape as LanguageSync.
 //
 // Why detect instead of asking: the server has no way to know a user's
@@ -42,7 +42,10 @@ export default function TimezoneSync() {
     } catch {
       return; // No Intl timezone support - leave it null, alerts fall back to UTC.
     }
-    if (!tz || tz === settings.timezone) return;
+    /* WRITTEN ONLY WHEN NONE IS STORED (path 11 hunt, PM 2026-12-12). It used to write whenever the browser's zone differed from the stored one, so every device the account was opened on overwrote the zone: a laptop in
+       one zone and a phone in another, or a VPN, flipped it back and forth, and the quiet hours (whole hours IN that zone), the daily-summary hour and the alert timestamps moved with it without a word. The first
+       device sets it, and from then on the stored zone is the account's. */
+    if (!tz || settings.timezone) return;
 
     update({ timezone: tz });
   }, [settingsLoadStatus, settings.timezone, update]);

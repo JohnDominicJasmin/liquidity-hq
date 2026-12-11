@@ -67,7 +67,7 @@ export async function GET(req: NextRequest) {
 
   const { data: settingsData } = await sb
     .from(T.user_settings)
-    .select('telegram_chat_id, language')
+    .select('telegram_chat_id, language, timezone')
     .eq('user_id', user.id)
     .maybeSingle();
   const lang = tgLocaleOf(settingsData?.language as string | null | undefined);
@@ -85,10 +85,11 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  const now = new Date().toLocaleString(tgDateLocale(lang), {
-    timeZone: 'UTC', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-    day: 'numeric', month: 'short',
-  });
+  /* THE READER'S OWN ZONE (path 15): this stamped UTC for everyone; the test alert already used the saved zone. UTC, said so, when none is saved or the stored name is bad. */
+  const zone = (settingsData?.timezone as string | null | undefined) || null;
+  const fmtAt = (timeZone: string) => new Date().toLocaleString(tgDateLocale(lang), { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23', day: 'numeric', month: 'short', timeZoneName: 'short' });
+  let now: string;
+  try { now = zone ? fmtAt(zone) : `${fmtAt('UTC').replace(/ UTC$/, '')} UTC`; } catch { now = `${fmtAt('UTC').replace(/ UTC$/, '')} UTC`; }
 
   const res = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
     method: 'POST',
@@ -98,12 +99,8 @@ export async function GET(req: NextRequest) {
       parse_mode: 'HTML',
       text: localizeTelegram(
         `✅ <b>LiquidityHQ connected!</b>\n\n` +
-        `Telegram alerts are working. You'll receive push alerts for:\n` +
-        `• Funding rate extremes (longs / shorts overcrowded)\n` +
-        `• RSI overbought / oversold (1H)\n` +
-        `• Whale trades, open interest spikes, rapid moves\n` +
-        `• Price level alerts, and a daily summary at your chosen hour if you turn it on\n\n` +
-        `<i>⏰ ${now} UTC</i>`,
+        `Telegram alerts are working. What reaches you depends on the switches on your Alerts page.\n\n` +
+        `<i>⏰ ${now}</i>`,
         lang, await tgLabelsFor(lang)),   // in the reader's saved language (English when none or unreadable), like the test alert
     }),
     signal: AbortSignal.timeout(10_000),
