@@ -3,6 +3,7 @@ import { Fragment, useState, useEffect, useRef } from 'react';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import MacroStrip from '@/components/MacroStrip';
 import LoadingState from '@/components/LoadingState';
+import LoadFailedNotice from '@/components/LoadFailedNotice';
 import Tip from '@/components/Tip';
 import { COINS, BINANCE_SYMS, BYBIT_SYMS, COIN_LABELS, type CoinId } from '@/lib/marketStore';
 import { binanceKlineSource } from '@/lib/coins';
@@ -12,6 +13,8 @@ import { tintPct } from '@/lib/correlationRamp';
 import type { LabelKey } from '@/lib/labelKeys';
 import { fetchBybitKlinesRetry } from '@/lib/bybitKlines';
 import { useRefetchOnResume } from '@/lib/useRefetchOnResume';
+import { useNow } from '@/lib/useNow';
+import { ageLabel } from '@/lib/ageLabel';
 import { closedCloses, pctReturns, pearson, btcAltAverage, weakestPairs } from '@/lib/correlationMath';
 
 const RANGES = [
@@ -160,12 +163,19 @@ export default function CorrelationTerminal() {
   const [rangeKey, setRangeKey] = useState<RangeKey>('7d');
   const [done, setDone]         = useState<ReadonlySet<CoinId>>(() => new Set());
   const [hovered, setHovered]   = useState<[number, number] | null>(null);
+  /* When the newest returns arrived (path 17): the matrix says how old it is. */
+  const [readAt, setReadAt]     = useState<number | null>(null);
+  const now = useNow(60_000);
   /* Bumped to read every coin again while every read has failed (failure-text audit A22); `retryRef` tells the load effect this run is a retry of the SAME range, so it does not blank the page and flash the loading state again. */
   const [retryTick, setRetryTick] = useState(0);
   const retryRef = useRef(false);
 
   const loading = done.size < COINS.length;   // true while any coin is still being read; the page itself paints at once
   /* EVERY coin settled and none has data (the price feed is down): say so, instead of an alt-season panel and a heatmap of dashes that read as a result (reliability leftover, PM 2026-11-17). */
+  /* QA CAN FORCE THIS STATE FOR A PICTURE (test builds only): set window.__LHQ_QA_FORCE_CORRELATION_FAIL__ = true before the page loads. NEXT_PUBLIC_APP_ENV is inlined at build,
+     so on a production build this constant is false and the branch is removed, the same shape as the forced entitlement and chart failures. */
+  const qaForceFail = process.env.NEXT_PUBLIC_APP_ENV !== 'prod' && typeof window !== 'undefined'
+    && (window as unknown as { __LHQ_QA_FORCE_CORRELATION_FAIL__?: unknown }).__LHQ_QA_FORCE_CORRELATION_FAIL__ === true;
   const allFailed = !loading && Object.keys(rets).length === 0;
   const range = RANGES.find(r => r.key === rangeKey)!;
   const { interval, limit } = range;
@@ -180,7 +190,7 @@ export default function CorrelationTerminal() {
       if (cancelled) return;
       /* The newest bar is still forming, so it is dropped; returns are right-aligned later (lib/correlationMath.ts). */
       const rets = pctReturns(closedCloses(closes));
-      if (rets.length > 0) setRets(prev => ({ ...prev, [id]: rets }));
+      if (rets.length > 0) { setRets(prev => ({ ...prev, [id]: rets })); setReadAt(Date.now()); }
       setDone(prev => new Set(prev).add(id));
     });
     return () => { cancelled = true; };
@@ -217,7 +227,9 @@ export default function CorrelationTerminal() {
     }),
   );
 
-  const avgCorr = btcAltAverage(matrix[0].slice(1), COINS.length - 1);
+  /* THE AVERAGE AND ITS WORD WAIT FOR EVERY COIN (path 17): the first half of the coins to land used to print an average and a word that changed as the rest arrived. When some alts have no usable pair after all have settled, the count says so. */
+  const altsUsable = matrix[0].slice(1).filter(v => v != null).length;
+  const avgCorr = loading ? null : btcAltAverage(matrix[0].slice(1), COINS.length - 1);
   const sig     = altSignal(avgCorr);
 
   const pairs: { a: CoinId; b: CoinId; r: number }[] = [];
@@ -253,7 +265,8 @@ export default function CorrelationTerminal() {
 
       {loading && <LoadingState message={t('CORRELATION_LOADING_MESSAGE')} />}
 
-      {/* EVERY READ FAILED: nothing is drawn (no "couldn't load" sentence, no grid of blanks); the retry above brings it back by itself. */}
+      {/* EVERY READ FAILED: the panels stay out (no grid of blanks) and, because that would leave the whole page empty, one plain line and Try again take their place (#2875 item 10; 142gg). The retry above also runs by itself. */}
+      {(allFailed || qaForceFail) && <LoadFailedNotice message={t('CORRELATION_LOAD_FAILED')} onRetry={() => { retryRef.current = true; setRetryTick(n => n + 1); }} />}
       {!allFailed && (
         <>
           {/* Alt season signal: only with a reading, or while one is still coming. Never "Loading…" for ever when BTC's candles failed (failure-text audit A23). */}
@@ -271,6 +284,14 @@ export default function CorrelationTerminal() {
                 <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', lineHeight: 1.6 }}>
                   {sig.descKey ? t(sig.descKey, { avg: sig.avg != null ? sig.avg.toFixed(2) : '' }) : ''}
                 </div>
+                {loading && <div data-testid="corr-loaded-count" className="corr-note">{t('CORRELATION_AVG_BASIS', { n: done.size, m: COINS.length })}</div>}
+                {!loading && avgCorr != null && (
+                  <div data-testid="corr-basis-note" className="corr-note">
+                    {altsUsable < COINS.length - 1 && <div>{t('CORRELATION_AVG_BASIS', { n: altsUsable, m: COINS.length - 1 })}</div>}
+                    {readAt != null && <div>{t('CORRELATION_AS_OF', { age: ageLabel(now - readAt, t) })}</div>}
+                    <div>{t('CORRELATION_BANDS_NOTE')}</div>
+                  </div>
+                )}
               </div>
             </div>
           </TPanel>}

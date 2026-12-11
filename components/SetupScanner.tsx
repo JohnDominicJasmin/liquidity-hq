@@ -339,6 +339,15 @@ export default function SetupScanner({ coin: coinProp }: { coin?: CoinId }) {
             : strongOnly
               ? t('SETUP_SCANNER_NO_MATCH_STRONG')
               : t('SETUP_SCANNER_NO_MATCH_FILTER')}
+          {/* 142ax: the way out is in the message, not a thing to go and find. */}
+          {!search.trim() && strongOnly && (
+            <div style={{ marginTop: 10 }}>
+              <button type="button" data-testid="scanner-show-all" onClick={() => setStrongOnly(false)}
+                style={{ minHeight: 44, padding: '0 14px', background: 'none', border: '1px solid var(--bdr)', color: 'var(--accent-2)', fontSize: 'var(--fs-caption)', cursor: 'pointer' }}>
+                {t('SETUP_SCANNER_SHOW_ALL')}
+              </button>
+            </div>
+          )}
         </div>
       )}
 
@@ -353,11 +362,11 @@ export default function SetupScanner({ coin: coinProp }: { coin?: CoinId }) {
         <div className="scan-legend-title">{t('SETUP_SCANNER_LEGEND_TITLE')}</div>
         <div className="scan-legend-row">
           <span className="scan-legend-dot" style={{ background: '#f87171' }} />
-          <span><strong style={{ color: 'var(--red)' }}>{t('SETUP_SCANNER_LEGEND_LONG_LABEL')}</strong> - {t('SETUP_SCANNER_LEGEND_LONG_DESC')}</span>
+          <span><strong style={{ color: 'var(--red)' }}>{t('SETUP_SCANNER_LEGEND_LONG_LABEL')}</strong> - {t('SETUP_SCANNER_LEGEND_LONG_DESC2')}</span>
         </div>
         <div className="scan-legend-row">
           <span className="scan-legend-dot" style={{ background: '#34d399' }} />
-          <span><strong style={{ color: 'var(--green-2)' }}>{t('SETUP_SCANNER_LEGEND_SHORT_LABEL')}</strong> - {t('SETUP_SCANNER_LEGEND_SHORT_DESC')}</span>
+          <span><strong style={{ color: 'var(--green-2)' }}>{t('SETUP_SCANNER_LEGEND_SHORT_LABEL')}</strong> - {t('SETUP_SCANNER_LEGEND_SHORT_DESC2')}</span>
         </div>
         <div className="scan-legend-row">
           <span className="scan-legend-dot" style={{ background: '#606060' }} />

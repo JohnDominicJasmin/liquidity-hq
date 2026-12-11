@@ -25,6 +25,7 @@ import CaptchaStuckHint from '@/components/CaptchaStuckHint';
 import { subscriptionPanelView, type SubPanelView } from '@/lib/subscriptionPanel';
 import { WHOP_MANAGE_URL } from '@/lib/checkout';
 import { notificationBlockedKey } from '@/lib/notificationHelp';
+import ChangeEmail from '@/components/ChangeEmail';
 import SubscriptionCancel from '@/components/SubscriptionCancel';
 import DeleteAccount from '@/components/DeleteAccount';
 import EmailPreferences from '@/components/EmailPreferences';
@@ -563,6 +564,8 @@ export default function SettingsPage() {
           <div className="st-field-value">{user?.email}</div>
         </div>
 
+        <ChangeEmail />
+
         <div className="st-field">
           <div className="st-field-label">{t('SETTINGS_PASSWORD_LABEL')}</div>
           <div className="st-desc">{t('SETTINGS_PASSWORD_DESC')}</div>
@@ -852,7 +855,7 @@ export default function SettingsPage() {
 
       {/* ── 4. Notification Thresholds ── */}
       <Section title={t('SETTINGS_SECTION_NOTIFICATIONS2')}>
-        <div className="st-desc">{t('SETTINGS_NOTIF_DESC')}</div>
+        <div className="st-desc">{t('SETTINGS_NOTIF_DESC2')}</div>
 
         {/* Push enable/disable toggle */}
         <div className="st-field" style={{ marginBottom: 4 }}>
@@ -914,11 +917,11 @@ export default function SettingsPage() {
 
         <div className="st-row">
           <div className="st-field st-field-half">
-            <label className="st-field-label">{t('SETTINGS_FIELD_FUNDING_TRIGGER2')}</label>
+            <label className="st-field-label">{t('SETTINGS_FIELD_FUNDING_TRIGGER3')}</label>
             <div className="st-input-wrap">
               <input
                 className="st-input"
-                aria-label={t('SETTINGS_FIELD_FUNDING_TRIGGER2')}
+                aria-label={t('SETTINGS_FIELD_FUNDING_TRIGGER3')}
                 type="number"
                 min={THRESHOLD_RANGES.fr_threshold.min}
                 max={THRESHOLD_RANGES.fr_threshold.max}
@@ -1017,7 +1020,7 @@ export default function SettingsPage() {
         </div>
 
         <div className="st-note">
-          {t('SETTINGS_NOTIF_NOTE')}
+          {t('SETTINGS_NOTIF_NOTE2')}
         </div>
       </Section>
 
