@@ -129,13 +129,12 @@ export function arenaNumberFields(
       ? coin.rsi14.toFixed(1) + (coin.rsi14 >= 70 ? ' (Overbought)' : coin.rsi14 <= 30 ? ' (Oversold)' : ' (Neutral)')
       : '-',
     ma20: coin?.ma20 != null ? priceText(coin.ma20) : '-',
+    /* PLAIN READINGS, NOT PRE-STAMPED VERDICTS (path 19): "bullish" / "bearish" beside a distance is a conclusion the model should draw under its own rules. */
     priceVsMA: coin?.price && coin?.ma20
-      ? coin.price > coin.ma20
-        ? 'ABOVE MA20 (+' + ((coin.price / coin.ma20 - 1) * 100).toFixed(2) + '% - bullish)'
-        : 'BELOW MA20 (' + ((coin.price / coin.ma20 - 1) * 100).toFixed(2) + '% - bearish)'
+      ? 'price ' + Math.abs((coin.price / coin.ma20 - 1) * 100).toFixed(2) + '% ' + (coin.price > coin.ma20 ? 'above' : 'below') + ' the MA20'
       : '-',
     volRatio: coin?.volRatio != null
-      ? coin.volRatio.toFixed(2) + 'x' + (coin.volRatio >= 1.5 ? ' (spike)' : coin.volRatio <= 0.6 ? ' (dry)' : ' (normal)')
+      ? coin.volRatio.toFixed(2) + 'x the average'
       : '-',
     /* THE SAME ACCOUNT RATIO THE SCREEN SHOWS, with its venue named (#1651, PM 2026-11-17): Binance (all accounts, 1h), or Bybit for a coin Binance does not list, so the AI and the page agree and the model knows what the figure is. */
     longShortRatio: (() => {
@@ -156,25 +155,18 @@ export function arenaNumberFields(
       ? priceText(coin.poc)
         + (coin.vah != null ? ' | VAH ' + priceText(coin.vah) : '')
         + (coin.val != null ? ' | VAL ' + priceText(coin.val) : '')
-        + (coin.price && coin.poc ? (coin.price > coin.poc ? ' - price ABOVE POC (bullish)' : ' - price BELOW POC (bearish)') : '')
+        + (coin.price && coin.poc ? ' - price ' + Math.abs((coin.price / coin.poc - 1) * 100).toFixed(2) + '% ' + (coin.price > coin.poc ? 'above' : 'below') + ' the POC' : '')
       : '-',
 
+    /* THE WINDOW IS NAMED (path 19): the prompt said "last 5h". Binance-listed coins read 8 x 15m candles (about 2 hours); a Bybit-only coin reads its last 500 trades, a sample of seconds to minutes. */
     takerRatio: takerBuy != null
       ? `Buy ${Math.round(takerBuy * 100)}% / Sell ${Math.round((1 - takerBuy) * 100)}%`
-        + (takerBuy >= 0.65 ? ' - aggressive buyers hitting asks (BULLISH)'
-        :  takerBuy >= 0.55 ? ' - mild buy pressure'
-        :  takerBuy <= 0.35 ? ' - aggressive sellers hitting bids (BEARISH)'
-        :  takerBuy <= 0.45 ? ' - mild sell pressure'
-        :                     ' - balanced flow')
+        + (coin?.takerBasis === 'trades' ? ' (the last 500 trades only: a short sample, seconds to minutes)' : ' (the last 2 hours of 15m candles)')
       : '-',
 
     vwap: coin?.vwap != null
       ? priceText(coin.vwap)
-        + (coin.price
-          ? (coin.price > coin.vwap
-              ? ' - price ABOVE VWAP (bullish, paying up)'
-              : ' - price BELOW VWAP (bearish, distributing)')
-          : '')
+        + (coin.price ? ' - price ' + Math.abs((coin.price / coin.vwap - 1) * 100).toFixed(2) + '% ' + (coin.price > coin.vwap ? 'above' : 'below') + ' the 25-hour VWAP' : '')
       : '-',
   };
 }

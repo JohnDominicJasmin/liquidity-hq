@@ -24,8 +24,8 @@ test('B1. the batch entry is the newest, has a placeholder date and tag, five gr
   assert.match(batch.date, /^\d{4}-\d{2}-\d{2}$/); assert.match(String(batch.tag), /^v\d{4}\.\d{2}\.\d{2}(\.\d+)?$/); assert.ok(batch.date > CHANGELOG[1].date, 'the placeholder date is not after the last released entry');
   assert.deepEqual(batch.groups.map((g) => g.title), ['Accuracy', 'Alerts', 'AI', 'Account and billing', 'Languages']);
   assert.deepEqual(batch.items, batch.groups.flatMap((g) => g.items), '`items` is not the English groups flattened'); assert.equal(batch.items.length, new Set(batch.items).size, 'a duplicate English line');
-  assert.equal(CHANGELOG.filter((e) => e.groups).length, 1, 'more than one entry is grouped'); assert.equal(CHANGELOG.filter((e) => e.date === batch.date).length, 1, 'another entry carries the batch date (the 10-line batch of the apply-order PR must be dropped)');
-  for (const e of CHANGELOG.slice(1)) assert.ok(!e.translations, `an older entry (${e.date}) has translations: the page says older notes are English`);
+  assert.equal(CHANGELOG.filter((e) => e.groups && e.tag !== 'v2026.12.11').length, 1, 'more than one entry is grouped'); /* RE-ANCHORED: the tagged v2026.12.11 funding entry is grouped on purpose (five languages, same shape) */ assert.ok(CHANGELOG.filter((e) => e.groups).length <= 2, 'more than the batch and the v2026.12.11 entry are grouped'); assert.equal(CHANGELOG.filter((e) => e.date === batch.date).length, 1, 'another entry carries the batch date (the 10-line batch of the apply-order PR must be dropped)');
+  for (const e of CHANGELOG.slice(1).filter((x) => x.tag !== 'v2026.12.11')) assert.ok(!e.translations, `an older entry (${e.date}) has translations: the page says older notes are English`);
 });
 
 test('B2. every language has the same five groups with the same number of lines in each', () => {
@@ -65,7 +65,7 @@ test('B5. the page: the reader\'s groups where they exist, English groups otherw
   const translatedGroups = new Function('entry', 'locale', fnSrc![1].replace(/ as 'ko' \| 'zh' \| 'ru' \| 'ar'/g, '')) as (e: ChangelogEntry, l: string) => ChangelogGroup[] | null;
   assert.equal(translatedGroups(batch, 'en'), batch.groups); for (const l of LANGS) assert.equal(translatedGroups(batch, l), batch.translations[l], `${l} does not get its own groups`);
   for (const l of ['vi', 'pt-BR', 'tr', 'es', 'id', 'xx']) assert.equal(translatedGroups(batch, l), null, `${l} has no translation: it must fall back, not throw or invent`);
-  assert.equal(translatedGroups(CHANGELOG[1], 'ko'), null, 'an older entry has no groups');
+  assert.equal(translatedGroups(CHANGELOG.find((e, i) => i > 0 && !e.groups)!, 'ko'), null, 'an older entry has no groups'); /* RE-ANCHORED: entry [1] may be the grouped v2026.12.11 funding entry */
   assert.ok(/CHANGELOG\.map\(\(entry, i\) =>/.test(src) || /CHANGELOG\.map\(\(entry/.test(src)); assert.ok(/const groups = entry\.groups \? \(translatedGroups\(entry, locale\) \?\? entry\.groups\) : null;/.test(src), 'a language without a translation does not fall back to the English groups');
   assert.ok(/\{locale !== 'en' && \(/.test(src) && /t\(translatedGroups\(CHANGELOG\[0\], locale\) \? 'CHANGELOG_ENGLISH_NOTE2' : 'CHANGELOG_ENGLISH_NOTE'\)/.test(src), 'the note does not follow the same rule as the groups');
   assert.ok(/const ofDay = sameDay\.length > 1 \? sameDay\.length - sameDay\.indexOf\(entry\) : null;/.test(src), 'the release-of-the-day number changed (the oldest of the day is 1)');
