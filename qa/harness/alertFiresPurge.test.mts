@@ -17,7 +17,7 @@ import path from 'node:path';
 const root = path.resolve('.');
 const stubs = path.join(root, 'qa/harness/alertFiresPurgeStubs.mjs');
 const routeFile = process.env.ROUTE_FILE ? path.resolve(process.env.ROUTE_FILE) : path.join(root, 'app/api/alert-fires/purge/route.ts');
-const jiti = createJiti(import.meta.url, { alias: { '@/lib/supabase-admin': stubs, '@': root }, interopDefault: true, moduleCache: false });
+const jiti = createJiti(import.meta.url, { alias: { 'server-only': process.cwd() + '/qa/empty-module.cjs', '@/lib/supabase-admin': stubs, '@': root }, interopDefault: true, moduleCache: false });
 type S = { rows: Array<{ id: number; fired_at: string }>; calls: Array<Record<string, unknown>>; mode: string };
 const st = () => ((globalThis as unknown as { __purge: S }).__purge ??= { rows: [], calls: [], mode: 'ok' });
 const NOW = Date.parse('2026-11-19T12:00:00.000Z');
