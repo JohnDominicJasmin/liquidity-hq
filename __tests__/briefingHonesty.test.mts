@@ -44,7 +44,8 @@ test('C1. a calendar not loaded or stale is "unavailable": the page says so inst
   /* #2693 (owner's zero-failure-text rule, QA signed-out matrix): the PAGE no longer prints "Economic calendar unavailable right now" at all (true, but still failure text); the AI context below keeps the truthful flag. */
   assert.ok(BTc.includes('const showCalendarNote = false;'), 'the page can print the calendar-unavailable sentence again');
   assert.ok(BTc.includes("{showCalendarNote ? t('BRIEFING_CALENDAR_UNAVAILABLE') : t('BRIEFING_NO_EVENTS')}") && BTc.includes('{(showCalendarNote || noEvents) && ('), 'the page does not show the unavailable line');
-  assert.ok(BTc.includes('econStale || !eventsLoaded);') && BTc.includes('if (calendarUnavailable) {'), 'the AI context is not told the calendar is unavailable');
+  /* RE-ANCHORED for #3258: the call passes `econStale || !eventsLoaded,` and then the `shown` object (the page's own lists), so it no longer ends the expression. */
+  assert.ok(BTc.includes('econStale || !eventsLoaded,') && BTc.includes('if (calendarUnavailable) {'), 'the AI context is not told the calendar is unavailable');
   assert.ok(BT.includes('the economic calendar is unavailable right now, so no events are listed (this does not mean none are scheduled).'), 'the AI context wording changed');
 });
 test('S1. Top 3 Setups has a floor of 40', () => {

@@ -372,12 +372,20 @@ export default function AlertsPage() {
         signal: deadlineSignal(15_000),
       });
       const d = await res.json();
-      if (!d.ok) { console.warn(`[mute] ${res.status} ${d.error ?? ''}`); throw new Error(res.status === 401 ? t('ALERTS_ERR_SIGN_IN') : t('ALERTS_SAVE_FAILED')); }
+      if (!d.ok) {
+        console.warn(`[mute] ${res.status} ${d.error ?? ''}`);
+        /* The server refuses a switch past the cap too (another device or a stale tab); it says which, in the page's own words. */
+        throw new Error(res.status === 401 ? t('ALERTS_ERR_SIGN_IN')
+          : d.error === 'ALERT_COIN_CAP' ? t('ALERTS_COIN_CAP_REACHED_MSG', { cap: Number(d.cap) || ALERT_COIN_CAP })
+          : d.error === 'ALERT_TF_CAP' ? t('ALERTS_TF_CAP_REACHED_MSG', { cap: Number(d.cap) || ALERT_TF_CAP })
+          : t('ALERTS_SAVE_FAILED'));
+      }
     } catch (e) {
       setMuted(prev => { const n = new Set(prev); willMute ? n.delete(key) : n.add(key); return n; });
       // Only the sentences written above reach the screen; a network or parser error is the plain one.
       const said = e instanceof Error ? e.message : '';
-      setMuteErr(said === t('ALERTS_ERR_SIGN_IN') ? said : t('ALERTS_SAVE_FAILED'));
+      const known = said === t('ALERTS_ERR_SIGN_IN') || said === t('ALERTS_COIN_CAP_REACHED_MSG', { cap: ALERT_COIN_CAP }) || said === t('ALERTS_TF_CAP_REACHED_MSG', { cap: ALERT_TF_CAP });
+      setMuteErr(known ? said : t('ALERTS_SAVE_FAILED'));
     }
   };
 
@@ -550,7 +558,9 @@ export default function AlertsPage() {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
         signal: deadlineSignal(15_000),
       });
-      const d = await res.json() as { code?: string; expires_in_seconds?: number; deep_link?: string | null };
+      const d = await res.json() as { code?: string; expires_in_seconds?: number; deep_link?: string | null; error?: string };
+      /* The server refuses a non-Pro account too: it says what the lock card says (a stale tab after a plan change, or a lapsed trial). */
+      if (res.status === 403 && d.error === 'PRO_REQUIRED') { setLinkError(t('ALERTS_LOCKED_FEATURE_DESC')); setLinkIssuing(false); return; }
       if (!res.ok || !d.code) throw new Error('link code failed');
       setLinkCode({ code: d.code, deepLink: d.deep_link ?? null });
       linkDeadlineRef.current = Date.now() + (d.expires_in_seconds ?? LINK_CODE_TTL_SEC) * 1000;
