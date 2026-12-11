@@ -157,6 +157,7 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
   en: [
     { title: "Accuracy", items: [
       "The squeeze score counts only when at least two readings agree, and the Dashboard, Scanner and Arena show the same number.",
+      "The Market Read verdict reads Strong, Mixed or Weak conditions, and says about 45 of its 100 points are the time of week.",
       "Funding is shown per 8 hours on every contract, with one set of bands for its colour and words.",
       "The Distribution alert fires at 70% of what the available readings can score, not at a fixed 70.",
       "The Market Read says how much of its score is known, and 'Not available' when too little has loaded.",
@@ -195,6 +196,7 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
   ko: [
     { title: "정확도", items: [
       "스퀴즈 점수는 두 가지 이상의 지표가 일치할 때만 반영되며, 대시보드·스캐너·아레나가 같은 숫자를 보여줍니다.",
+      "시장 읽기 판정이 '강한 여건 / 혼합 여건 / 약한 여건'으로 표시되며, 100점 중 약 45점이 요일과 시간대에서 나온다고 알려줍니다.",
       "펀딩은 모든 계약에서 8시간 기준으로 표시되고, 색과 표현은 하나의 구간 기준을 따릅니다.",
       "분포 알림은 고정 70이 아니라 계산 가능한 지표 점수의 70%에서 울립니다.",
       "시장 읽기는 점수 중 확인된 비율을 알려주고, 데이터가 부족하면 '이용할 수 없음'이라고 표시합니다.",
@@ -233,6 +235,7 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
   zh: [
     { title: "准确性", items: [
       "挤压评分只在至少两个读数一致时才计入，仪表盘、扫描器和 Arena 显示同一个数字。",
+      "市场解读的结论显示为“条件强 / 好坏参半 / 条件弱”，并说明 100 分中约 45 分来自一周中的时间。",
       "所有合约的资金费率都按每 8 小时显示，颜色和文字用同一套区间。",
       "分布提醒在可用读数所能得分的 70% 时触发，而不是固定的 70。",
       "市场解读会说明评分中有多少是已知的，数据加载太少时显示“暂无”。",
@@ -271,6 +274,7 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
   ru: [
     { title: "Точность", items: [
       "Оценка сжатия учитывается, только когда совпадают как минимум два показателя; Dashboard, Scanner и Arena показывают одно число.",
+      "Вердикт Market Read читается как «Сильные / Смешанные / Слабые условия» и говорит, что около 45 из 100 баллов — это время недели.",
       "Финансирование везде показано за 8 часов, цвет и слова берутся из одного набора диапазонов.",
       "Оповещение о распределении срабатывает при 70% от того, что могут набрать доступные показатели, а не при фиксированных 70.",
       "Market Read говорит, какая часть оценки известна, и пишет «Недоступно», если загружено слишком мало.",
@@ -309,6 +313,7 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
   ar: [
     { title: "الدقة", items: [
       "تُحتسب درجة الضغط فقط عندما تتفق قراءتان على الأقل، وتعرض لوحة التحكم والماسح وArena الرقم نفسه.",
+      "يظهر حكم قراءة السوق: ظروف قوية أو متباينة أو ضعيفة، ويذكر أن نحو 45 من 100 نقطة تعود إلى وقت الأسبوع.",
       "يُعرض التمويل لكل 8 ساعات في كل العقود، مع مجموعة نطاقات واحدة للونه وكلماته.",
       "ينطلق تنبيه التوزيع عند 70% مما تستطيع القراءات المتاحة تسجيله، لا عند 70 ثابتة.",
       "تذكر قراءة السوق كم من درجتها معروف، وتكتب «غير متاح» عندما يُحمَّل القليل جدًا.",
