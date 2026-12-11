@@ -1966,9 +1966,16 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
                 return typeof oy === 'number' && isFinite(oy) ? oy : NaN;
               });
               const order = ys.map((y, k) => ({ y, k })).filter(q => isFinite(q.y) && (q.k === idx || (q.y >= 0 && q.y <= paneH))).sort((m, n) => m.y - n.y || m.k - n.k);   // a line off the pane has its own edge label and never pushes this one
+              /* ONE STACK FOR LINES AND S/R TAGS (PM, QA picture of #3115: the EMA 200 label sat over the "S $68,594" tag): a label that would land within a tag's reach moves down to just under that tag, then the stack carries on from there, so a later label never goes back onto it. */
+              const tags = srTagCenters(chartRef.current, srTagPricesRef.current);
               let prev = -Infinity;
               for (const q of order) {
-                const placed = Math.max(q.y, prev + LH);
+                let placed = Math.max(q.y, prev + LH);
+                for (let guard = 0; guard < 8; guard++) {
+                  const hit = tags.find(tc => Math.abs(placed - tc) < SR_TAG_APART_PX);
+                  if (hit === undefined) break;
+                  placed = hit + SR_TAG_APART_PX;
+                }
                 if (q.k === idx) { labelY = Math.min(placed, paneH - 10); break; }
                 prev = placed;
               }
