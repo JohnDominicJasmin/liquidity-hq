@@ -1,21 +1,22 @@
+import { dateLocale } from './dateLocale.ts';
 // Daily usage quotas reset at midnight UTC (server-side fact). This converts that
 // instant into the viewer's own local wall-clock time - never hardcoded to any one
 // timezone - not UTC, and not a single fixed zone - so it's correct for whoever is looking.
-export function nextResetLocalTime(): string {
+export function nextResetLocalTime(siteLocale?: string): string {
   const now = new Date();
   const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0));
   // timeZoneName: 'short' - the value was already correctly localized, but the
   // string alone ("8:00 AM") didn't say which zone that was, ambiguous to the
   // viewer (AUDIT.md AUTH-7). Label it explicitly instead of hardcoding one zone.
-  return next.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
+  return next.toLocaleTimeString(siteLocale ? dateLocale(siteLocale) : undefined, { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
 }
 
 // Converts any fixed UTC clock time (e.g. a cron schedule) into the viewer's local
 // wall-clock time - same principle as nextResetLocalTime, generalized to an arbitrary hour.
-export function utcHourToLocalTime(utcHour: number, utcMinute = 0): string {
+export function utcHourToLocalTime(utcHour: number, utcMinute = 0, siteLocale?: string): string {
   const now = new Date();
   const at = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), utcHour, utcMinute, 0));
-  return at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
+  return at.toLocaleTimeString(siteLocale ? dateLocale(siteLocale) : undefined, { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
 }
 
 /**
@@ -23,8 +24,9 @@ export function utcHourToLocalTime(utcHour: number, utcMinute = 0): string {
  * clock that is already rendering their local time. Replaces a hardcoded zone label
  * suffixes, which claimed one specific zone for a number that was never in it.
  */
-export function localZoneAbbr(): string {
-  const parts = new Intl.DateTimeFormat(undefined, { timeZoneName: 'short' }).formatToParts(new Date());
+export function localZoneAbbr(at: Date = new Date(), siteLocale?: string): string {
+  // `at` is the instant the time beside it belongs to: a zone's name changes with its daylight saving ("GMT" in January, "BST" in April), so a label read for NOW is wrong beside an event on the other side of a switch.
+  const parts = new Intl.DateTimeFormat(siteLocale ? dateLocale(siteLocale) : undefined, { timeZoneName: 'short' }).formatToParts(at);
   return parts.find(p => p.type === 'timeZoneName')?.value ?? '';
 }
 

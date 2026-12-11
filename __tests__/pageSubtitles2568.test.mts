@@ -134,9 +134,11 @@ test('P9. /journal renders no subtitle line: the header has the title only, and 
   const tj = strip(read('components/TradeJournal.tsx'));
   assert.equal(tj.split("t('TRADE_JOURNAL_PAGE_TITLE')").length - 1, 1, 'control: title render');
   assert.doesNotMatch(tj, /TRADE_JOURNAL_PAGE_SUBTITLE/);
-  for (const k of ['TRADE_JOURNAL_RULES_PAGE_SUBTITLE', 'TRADE_JOURNAL_SHADOW_PAGE_SUBTITLE', 'TRADE_JOURNAL_BIAS_PAGE_SUBTITLE', 'TRADE_JOURNAL_THESIS_PAGE_SUBTITLE']) {
+  /* RE-ANCHORED for #3248: the bias and thesis tabs render the reworded keys (*_SUBTITLE2, held migration 20261214zh); the old keys are no longer rendered but keep their text until the migration is applied. */
+  for (const k of ['TRADE_JOURNAL_RULES_PAGE_SUBTITLE', 'TRADE_JOURNAL_SHADOW_PAGE_SUBTITLE', 'TRADE_JOURNAL_BIAS_PAGE_SUBTITLE2', 'TRADE_JOURNAL_THESIS_PAGE_SUBTITLE2']) {
     assert.ok(tj.includes(`'${k}'`), `${k} is no longer rendered anywhere in TradeJournal.tsx`);
   }
+  for (const k of ['TRADE_JOURNAL_BIAS_PAGE_SUBTITLE', 'TRADE_JOURNAL_THESIS_PAGE_SUBTITLE']) assert.ok(!tj.includes(`'${k}'`), `${k} (the old wording: "estimated P&L drag", "still hold") is rendered again`);
 });
 
 test('P10. /alerts, /correlation and /funding still render their subtitle key', () => {

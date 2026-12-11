@@ -34,7 +34,7 @@ const ALL_GLOSSARY: GlossaryCategory[] = [
       {
         slug: 'ema-ribbon',
         term: 'EMA Ribbon',
-        definition: 'A set of exponential moving averages (fast, mid, slow) plotted together. When they fan out in order and price holds above or below all of them, that\'s a clean trend. When they tangle together, price is choppy and directionless. A "ribbon strategy" waits for price to pull back into the ribbon\'s value zone with the trend still intact before entering.',
+        definition: 'A set of exponential moving averages (fast, mid, slow) plotted together. When they fan out in order and price holds above or below all of them, traders often read that as a clean trend. When they tangle together, they often read it as choppy, directionless price. A "ribbon strategy" waits for price to pull back into the ribbon\'s value zone with the trend still intact before entering.',
       },
       {
         slug: 'choppiness-index',
@@ -44,7 +44,7 @@ const ALL_GLOSSARY: GlossaryCategory[] = [
       {
         slug: 'vwap',
         term: 'VWAP (Volume-Weighted Average Price)',
-        definition: 'The average price an asset has traded at today, weighted by how much volume traded at each price. Traders often read price above VWAP as buyers being in control of the session average, and below it as sellers. Often used as a dynamic support/resistance line intraday.',
+        definition: "The average price an asset has traded at, weighted by how much volume traded at each price. LiquidityHQ's VWAP covers the last 25 hours (100 fifteen-minute candles) and does not reset at midnight. Traders often read price above VWAP as buyers being in control of that average, and below it as sellers. Often used as a dynamic support/resistance line.",
       },
     ],
   },
@@ -55,22 +55,22 @@ const ALL_GLOSSARY: GlossaryCategory[] = [
       {
         slug: 'open-interest',
         term: 'Open Interest (OI)',
-        definition: 'The total number of futures/perpetual contracts currently open (not yet closed). Rising OI with rising price means new money is entering long - a real trend. Rising OI with falling price means new shorts are piling in. Falling OI means positions are closing, not opening - a weaker, more fragile move either direction.',
+        definition: 'The total number of futures/perpetual contracts currently open (not yet closed). Traders often read rising OI with rising price as new money entering long, a real trend. Rising OI with falling price is often read as new shorts piling in. Falling OI means positions are closing, not opening, which is often read as a weaker, more fragile move in either direction.',
       },
       {
         slug: 'cvd',
         term: 'CVD (Cumulative Volume Delta)',
-        definition: 'A running total of aggressive buy volume minus aggressive sell volume (market orders that took liquidity, not passive limit orders). When price rises but CVD is flat or falling, buyers are running out of steam even though price hasn\'t caught up yet - a bearish divergence worth watching.',
+        definition: 'A running total of aggressive buy volume minus aggressive sell volume (market orders that took liquidity, not passive limit orders). When price rises but CVD is flat or falling, traders often read it as buyers running out of steam: a bearish divergence worth watching, not a prediction.',
       },
       {
         slug: 'long-short-ratio',
         term: 'Long/Short Ratio',
-        definition: 'The split between long and short positions currently open on an exchange, usually shown as a percentage. A heavy skew toward one side (e.g. 65%+ long) means the crowd is crowded into one trade - which is exactly the setup that gets liquidated when price moves the other way.',
+        definition: 'The split between long and short positions currently open on an exchange, usually shown as a percentage. A heavy skew toward one side (e.g. 65%+ long) means the crowd is crowded into one trade, which traders watch because a crowded trade is what gets liquidated if price moves the other way.',
       },
       {
         slug: 'funding-rate',
         term: 'Funding Rate',
-        definition: 'A periodic payment (typically every 8 hours) between long and short traders on a perpetual futures contract, designed to keep its price tethered to the spot price. Positive funding means longs pay shorts (the market is long-heavy); negative means shorts pay longs (short-heavy). Extreme funding in either direction signals an overcrowded, fragile position that\'s expensive to hold.',
+        definition: "A periodic payment between long and short traders on a perpetual futures contract, designed to keep its price tethered to the spot price. Contracts pay every 8, 4 or 1 hours; LiquidityHQ shows every rate per 8 hours. Positive funding means longs pay shorts (the market is long-heavy); negative means shorts pay longs (short-heavy). Extreme funding in either direction signals an overcrowded, fragile position that's expensive to hold.",
       },
       {
         slug: 'liquidation',
@@ -85,7 +85,7 @@ const ALL_GLOSSARY: GlossaryCategory[] = [
       {
         slug: 'whale-trade',
         term: 'Whale Trade',
-        definition: 'A single large trade (this app flags trades above a per-coin dollar threshold, e.g. $5M+ on BTC) that\'s big enough to move markets or signal institutional intent on its own, distinct from the steady flow of smaller retail orders.',
+        definition: 'A single large trade (this app flags trades above a per-coin dollar threshold, e.g. $5M+ on BTC), distinct from the steady flow of smaller retail orders. A large trade can move the market, but one trade does not show who made it or why.',
       },
       {
         slug: 'accumulation',
@@ -95,7 +95,7 @@ const ALL_GLOSSARY: GlossaryCategory[] = [
       {
         slug: 'distribution',
         term: 'Distribution',
-        definition: 'The mirror of accumulation: price still grinding up, but flow underneath (order book imbalance, weakening taker-buy ratio, open interest unwinding even as price rises) suggests large players may be selling into strength rather than adding. Traders often watch it as a possible warning near a local top; it does not predict one.',
+        definition: "The mirror of accumulation: price still grinding up, but flow underneath (sellers hitting bids, a weakening taker-buy ratio, top traders leaning out) suggests large players may be selling into strength rather than adding. Open interest falling while price rises is usually short covering and is not counted. Traders often watch it as a possible warning near a local top; it does not predict one.",
       },
       {
         slug: 'carry-arb',
@@ -116,12 +116,12 @@ const ALL_GLOSSARY: GlossaryCategory[] = [
       {
         slug: 'btc-dominance',
         term: 'BTC Dominance',
-        definition: 'Bitcoin\'s share of the total crypto market capitalization. Rising dominance usually means capital is rotating out of altcoins and into Bitcoin (a "risk-off" tell within crypto); falling dominance often accompanies altcoin outperformance ("alt season").',
+        definition: 'Bitcoin\'s share of the total crypto market capitalization. It rises when Bitcoin gains faster than the rest of the market, or the rest falls, and falls in the opposite case. Traders often read rising dominance as money rotating out of altcoins into Bitcoin (a "risk-off" tell within crypto) and falling dominance as altcoins outperforming ("alt season"); the number alone does not show where money moved.',
       },
       {
         slug: 'dxy',
         term: 'DXY (US Dollar Index)',
-        definition: 'A measure of the US dollar\'s strength against a basket of other major currencies (heavily weighted toward the Euro and Yen). A strong dollar is generally a headwind for crypto and other risk assets; a weakening dollar is generally supportive. The composition matters - dollar weakness driven by yen strength (a carry-trade unwind) behaves very differently than dollar weakness from broad risk appetite.',
+        definition: 'A measure of the US dollar\'s strength against a basket of other major currencies (heavily weighted toward the Euro and Yen). A strong dollar has often coincided with weaker crypto and other risk assets, and a weakening dollar with stronger ones, but the link is not constant. The composition matters - dollar weakness driven by yen strength (a carry-trade unwind) behaves very differently than dollar weakness from broad risk appetite.',
       },
       {
         slug: 'contrarian-signal',
@@ -131,7 +131,7 @@ const ALL_GLOSSARY: GlossaryCategory[] = [
       {
         slug: 'confluence',
         term: 'Confluence',
-        definition: 'When multiple independent signals point the same direction at the same time (e.g. RSI oversold, funding negative, and a support cluster all aligning). Confluence doesn\'t guarantee a move, but agreement across unrelated signals is a stronger basis for a trade than any single signal alone.',
+        definition: 'When multiple independent signals point the same direction at the same time (e.g. RSI oversold, funding negative, and a support cluster all aligning). Confluence doesn\'t guarantee a move; traders often give agreement across unrelated signals more weight than any single signal, but we have not measured how much more.',
       },
     ],
   },
@@ -152,7 +152,7 @@ const ALL_GLOSSARY: GlossaryCategory[] = [
       {
         slug: 'maintenance-margin',
         term: 'Maintenance Margin',
-        definition: 'The minimum percentage of a position\'s notional value an exchange requires to be kept as collateral at all times. If the account\'s margin falls below this level, the position gets liquidated. SET by the exchange per asset and often tiered by position size.',
+        definition: 'The minimum percentage of a position\'s notional value an exchange requires to be kept as collateral at all times. If the account\'s margin falls below this level, the position gets liquidated. Set by the exchange per asset and often tiered by position size.',
       },
       {
         slug: 'risk-reward-ratio',
@@ -167,7 +167,7 @@ const ALL_GLOSSARY: GlossaryCategory[] = [
       {
         slug: 'breakeven-win-rate',
         term: 'Breakeven Win Rate',
-        definition: 'The minimum win rate a given risk:reward ratio needs just to break even long-term. A 2R setup needs to win only about 33% of the time to break even; a 1R setup needs 50%. Win below this rate and the setup loses money even with more wins than losses lost to a wider stop.',
+        definition: 'The minimum win rate a given risk:reward ratio needs just to break even over many trades. A 2R setup needs to win about 33% of the time to break even; a 1R setup needs 50%. Below that win rate the setup loses money, before fees.',
       },
       {
         slug: 'roe',
@@ -182,13 +182,13 @@ const ALL_GLOSSARY: GlossaryCategory[] = [
     entries: [
       {
         slug: 'raid-probability-meter',
-        term: 'Market Read score',
-        definition: 'The 0-100 score on the Market Read card. It blends session timing, day of week, Fear & Greed and funding to describe how strongly those conditions line up right now, alongside a smart-money factor. It describes conditions; it is not a probability that any move will happen.',
+        term: 'Conditions score',
+        definition: "The 0-100 score on the Market Read card. It adds points for the session window (up to 30), the day of the week (15), Fear & Greed (25) and funding (30), so about 45 of the 100 come from the time of week, not from market data. A smart-money word sits beside it. It describes conditions; it is not a probability that any move will happen.",
       },
       {
         slug: 'smart-money-score',
         term: 'Smart Money Score',
-        definition: 'A composite read of current market positioning (order flow, funding, open interest trend, and related signals together) distilled into a single bullish-to-bearish score, meant to approximate what informed/institutional flow appears to be doing right now.',
+        definition: "A composite read of current market positioning: up to six readings (the Coinbase premium, exchange net flow, taker flow, the open interest trend, funding and the long/short share) each scored from -2 to +2 and added into a word from Bearish to Bullish. The tile says how many of the six were read. It describes positioning; it does not measure what institutions are doing.",
       },
       {
         slug: 'alert-outcome-tracking',
@@ -199,7 +199,7 @@ const ALL_GLOSSARY: GlossaryCategory[] = [
         slug: 'session-windows',
         term: 'Session Windows (Sunday window, US session, London, Quiet hours)',
         // The Sunday window and the quiet hours are fixed in UTC; the US session and London are those markets' own hours and follow their daylight saving (lib/session.ts, lib/sessionClock.ts), so the text states both.
-        definition: 'Recurring windows in the trading day/week that have historically shown different raid/liquidity behavior: the "Sunday window" (Sunday 15:00-19:00 UTC) and the "US session" (daily 14:00-17:00 New York time: 18:00-21:00 UTC in US summer time, 19:00-22:00 UTC in winter) see more historical raid activity, "London" (weekdays 08:00-11:00 London time: 07:00-10:00 UTC in UK summer time, 08:00-11:00 UTC in winter) covers the London open, and the "Quiet hours" (weekdays 04:00-07:00 UTC) tends to be quiet, low-quality chop. Windows named after a market follow that market\'s clock and its daylight saving. See the Hours page to check these against your own local time.',
+        definition: 'Recurring windows in the trading day/week that traders often watch: the "Sunday window" (Sunday 15:00-19:00 UTC) and the "US session" (daily 14:00-17:00 New York time: 18:00-21:00 UTC in US summer time, 19:00-22:00 UTC in winter) for raid and liquidity activity, "London" (weekdays 08:00-11:00 London time: 07:00-10:00 UTC in UK summer time, 08:00-11:00 UTC in winter) for the London open, and the "Quiet hours" (weekdays 04:00-07:00 UTC), which tend to be quiet. We have not measured how much more raid activity falls in these windows. Windows named after a market follow that market\'s clock and its daylight saving. See the Hours page to check these against your own local time.',
       },
     ],
   },
