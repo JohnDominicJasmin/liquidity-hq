@@ -63,7 +63,7 @@ import CoinMarketSnapshot from '@/components/CoinMarketSnapshot';
 import CoinIcon from '@/components/CoinIcon';
 import { useLabels } from '@/lib/labels';
 import StalePriceAge, { useHeldWhileStale } from '@/components/StalePriceAge';
-import { healthGradeA11y } from '@/lib/healthGradeA11y';
+import { healthGradeA11y, healthGradeName } from '@/lib/healthGradeA11y';
 import type { LabelKey } from '@/lib/labelKeys';
 import { arenaPriceUnit, binanceKlineSource, coinKind, coinLabel, coinCaveat, coinRow, currencyPrefix, TRADFI_CATEGORY_COINS, type CoinKind } from '@/lib/coins';
 import { GATED_TFS as LIMIT_GATED_TFS, FREE_FALLBACK_TF as LIMIT_FREE_FALLBACK_TF, CHART_TFS, ARENA_TFS } from '@/lib/limits';
@@ -2515,13 +2515,13 @@ function ArenaContent() {
                lean on it - aria-label wins the precedence and is what gets
                announced. */
             return (
-              <span title={t('COIN_HEALTH_GRADE_ARIA', { grade: h.grade, label: t(h.labelKey) })} {...healthGradeA11y(h.grade, h.labelKey, t)} style={{
+              <span title={healthGradeName(h.grade, h.labelKey, t)} {...healthGradeA11y(h.grade, h.labelKey, t)} style={{
                 fontSize: 'var(--fs-caption)', fontWeight: 800, lineHeight: 1,
                 padding: '2px 6px', borderRadius: 6, flexShrink: 0,
                 color: h.color, background: withAlpha(h.color, '22'),
                 border: `0.5px solid ${withAlpha(h.color, '55')}`,
               }}>
-                {h.grade}
+                {h.partial ? '-' : h.grade}
               </span>
             );
           })()}
