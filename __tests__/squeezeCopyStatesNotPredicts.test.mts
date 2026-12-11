@@ -80,7 +80,8 @@ test('W7. Telegram: squeeze alert titles state positioning; sentiment and Fear &
   assert.equal(/Short Squeeze Building|Long Flush Building|Longs overcrowded|price likely (dumps|pumps)|Tighten stops on longs|Consider tightening stops|reducing position size|long flush risk elevated|contrarian reversal zone/i.test(s), false, 'an old squeeze / sentiment alert wording is still sent');
   assert.ok(/Positioning is long-heavy\./.test(s) && /Positioning is short-heavy\./.test(s), 'the new positioning lines are gone');
   assert.equal((s.match(/Action:/g) ?? []).length, 0, 'an alert carries an Action: line again (advice in a Telegram alert, owner order 2026-11-18)');
-  assert.ok(/Overbought zone on the 1-hour chart./.test(s) && /Oversold zone on the 1-hour chart./.test(s), 'the RSI alerts lost their fact-only wording');
+  /* RE-ANCHORED for #3261: the RSI alerts say the user's own level was reached (they said "Overbought zone" at any threshold). */
+  assert.ok(/Reached your overbought level on the 1-hour chart\./.test(s) && /Reached your oversold level on the 1-hour chart\./.test(s), 'the RSI alerts lost their fact-only wording');
 });
 test('W8. the Market Read keeps its own "Longs overcrowded" wording on its own key', () => {
   assert.equal(en.MARKET_READ_TXT_LONGS_OVERCROWDED, 'Longs overcrowded'); assert.ok(read('lib/marketReadText.ts').includes('MARKET_READ_TXT_LONGS_OVERCROWDED'), 'the Market Read still reads the sidebar key (it would now print "Funding {pct}: longs paying" with no figure)');
