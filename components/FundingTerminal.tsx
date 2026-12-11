@@ -476,7 +476,7 @@ export default function FundingTerminal() {
             <TPanel style={{ padding: '12px 14px', marginBottom: 12 }}>
               <OverviewTitle>{t('FUNDING_REGIME_OVERVIEW_LABEL')}</OverviewTitle>
               <div aria-hidden="true" style={{ height: 22, marginBottom: 10, visibility: holdOverview ? 'visible' : 'hidden' }}><SkeletonBar width="40%" height={22} /></div>
-              {!holdOverview && <div role="status" style={{ height: 220, display: 'grid', placeItems: 'center', fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('HOLD_NO_DATA_NOW')}</div>}
+              {!holdOverview && <div role="status" className="hold-nodata" style={{ height: 220 }}>{t('HOLD_NO_DATA_NOW')}</div>}
               <div aria-hidden="true" style={{ height: holdOverview ? 220 : 0, overflow: 'hidden' }}>
                 {Array.from({ length: 9 }, (_, i) => (
                   <div key={i} style={{ padding: '3px 0', borderTop: '0.5px solid var(--bdr)' }}><SkeletonBar width="70%" height={16} /></div>
@@ -519,7 +519,7 @@ export default function FundingTerminal() {
 
             {/* Coin regime rows */}
             {/* A scroll box with no focusable child cannot be scrolled from the keyboard (axe scrollable-region-focusable, #1185). tabIndex 0 puts it in the tab order; the page-wide :focus-visible ring shows it. The name is the card's own heading, already translated. Same pattern as the history list below. */}
-            <div role="region" tabIndex={0} aria-label={t('FUNDING_REGIME_OVERVIEW_LABEL')} style={{ maxHeight: 220, overflowY: 'auto' }}>
+            <div role="region" tabIndex={0} aria-label={t('FUNDING_REGIME_OVERVIEW_LABEL')} style={{ maxHeight: 220, minHeight: 220, overflowY: 'auto' }}>   {/* THE SAME 220 PX AS THE HELD PLACEHOLDER (QA #2998: on a load with one live coin the list was 29 px and the table below jumped up 216 px when it replaced the held box; the box now keeps its size whatever the count) */}
               {liveCoins.map(({ id, fr, sig, carryArb, contraShort, contraLong }) => (
                 <div key={id} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '3px 0', borderTop: '0.5px solid var(--bdr)' }}>
                   {/* PLAIN TEXT, NOT THE BADGE COLOUR (#734, owner ruling).

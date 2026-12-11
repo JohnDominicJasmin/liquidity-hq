@@ -2973,6 +2973,8 @@ body.nav-drawer-open .gchat-fab { opacity: 0; pointer-events: none; }
 /* ── Macro Correlation Strip ── */
 .macro-strip { background: linear-gradient(135deg, rgba(26,122,255,0.06) 0%, rgba(20,90,220,0.03) 100%); border: 0.5px solid var(--bdr); border-radius: var(--radius-card); padding: 14px 16px 12px; margin-bottom: 8px; }
 .macro-strip-title { font-size: var(--fs-micro); font-weight: 700; color: var(--txt3); margin-bottom: 10px; }
+/* THE LINE A HELD DATA BLOCK SHOWS WHEN NO DATA CAME (#2998): the block keeps its height and says so inside it. */
+.hold-nodata { display: grid; place-items: center; font-size: var(--fs-caption); color: var(--txt3); text-align: center; }
 .macro-strip-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .macro-item { background: var(--bg2); border: 0.5px solid var(--bdr); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
 .macro-item-label { font-size: var(--fs-micro); font-weight: 700; color: var(--txt3); }

@@ -77,7 +77,7 @@ export default function MacroStrip() {
       <div className="macro-strip" style={{ position: 'relative' }}>
         <div className="macro-strip-title">{t('MACRO_STRIP_TITLE')}</div>
         {!holdSpace && (
-          <div role="status" style={{ position: 'absolute', left: 0, right: 0, top: 36, bottom: 0, display: 'grid', placeItems: 'center', fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('HOLD_NO_DATA_NOW')}</div>
+          <div role="status" className="hold-nodata" style={{ position: 'absolute', left: 0, right: 0, top: 36, bottom: 0 }}>{t('HOLD_NO_DATA_NOW')}</div>
         )}
         <div className="macro-strip-row" aria-hidden="true" style={{ visibility: holdSpace ? 'visible' : 'hidden' }}>
           {[0, 1, 2, 3].map(i => (
