@@ -1,5 +1,5 @@
 -- NOT YET APPLIED TO ANY DATABASE. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
--- DRAFT for the owner's decision B (liquidation ladder as plain leverage levels from today's price, no dollars, no densest-cluster marker): the page subtitle, the one assumption line and the two legend lines. 4 keys x 5 languages. Do not apply before the owner chooses B.
+-- DRAFT for the owner's decision B (liquidation ladder as plain leverage levels from today's price, no dollars, no densest-cluster marker): the page subtitle, the one assumption line and the two legend lines. 7 keys x 5 languages. Do not apply before the owner chooses B.
 
 -- ===================== PROD =====================
 insert into lhq_labels (key, locale, value) values
@@ -22,7 +22,22 @@ insert into lhq_labels (key, locale, value) values
 ('LIQ_LEGEND_LONG_TEXT_PLAIN','en','levels below price where longs opened at today''s price with 2x to 100x leverage would be liquidated, not measured.'),
 ('LIQ_LEGEND_LONG_TEXT_PLAIN','ko','현재가보다 아래에서, 오늘 가격에 2배~100배 레버리지로 연 롱이 청산되는 가격입니다. 측정한 값이 아닙니다.'),
 ('LIQ_LEGEND_LONG_TEXT_PLAIN','ru','уровни ниже цены, где лонги, открытые по сегодняшней цене с плечом от 2x до 100x, были бы ликвидированы; это не измерено.'),
-('LIQ_LEGEND_LONG_TEXT_PLAIN','zh','现价下方的价位：在今日价格以 2 至 100 倍杠杆开的多单会在此被爆仓，并非实测。')
+('LIQ_LEGEND_LONG_TEXT_PLAIN','zh','现价下方的价位：在今日价格以 2 至 100 倍杠杆开的多单会在此被爆仓，并非实测。'),
+('CHART_LIQ_TITLE_REALIZED','ar','تبديل مستويات التصفية. هذه تصفيات حدثت فعلاً، وفترة الرجوع تزداد مع الإطار الزمني.'),
+('CHART_LIQ_TITLE_REALIZED','en','Toggle liquidation levels. These are liquidations that already happened, over a look-back that grows with the timeframe.'),
+('CHART_LIQ_TITLE_REALIZED','ko','청산 수준 켜기/끄기. 이미 발생한 청산이며, 조회 기간은 시간대에 따라 길어집니다.'),
+('CHART_LIQ_TITLE_REALIZED','ru','Показать или скрыть уровни ликвидаций. Это уже произошедшие ликвидации; период просмотра растёт вместе с таймфреймом.'),
+('CHART_LIQ_TITLE_REALIZED','zh','切换清算价位。这些是已经发生的清算，回看时长随周期增加。'),
+('SEO_LIQ_P2_PLAIN','ar','جداول المناطق فوق السعر الحالي وتحته تقديرات وليست سجلات من البورصة: كل صف هو السعر الذي تُصفّى عنده صفقة فُتحت بسعر اليوم عند تلك الرافعة، من دون مبالغ، وعليه وسم «تقديري». يعرض الخيط المباشر عمليات الإغلاق القسري التي تزيد عن 10 آلاف دولار كما تبلغ عنها Binance وBybit لحظة وقوعها، وتجمع عناقيد التصفية الفعلية آخر 24 ساعة منها بحسب السعر. اختر عملة لترى خريطتها؛ والنطاق يحدد مدى امتداد المناطق عن السعر الحالي.'),
+('SEO_LIQ_P2_PLAIN','en','The zone tables above and below the current price are estimates, not exchange records: each row is where a position opened at today''s price would be liquidated at that leverage, with no amounts, and carries an Estimated tag. The live feed lists forced closes over $10K that Binance and Bybit report as they happen, and the realized clusters group the last 24 hours of them by price. Pick a coin to see its own map; the range changes how far from the current price the zones reach.'),
+('SEO_LIQ_P2_PLAIN','ko','현재가 위아래의 구간 표는 거래소 기록이 아닌 추정치입니다. 각 행은 오늘 가격에 연 포지션이 그 레버리지에서 청산되는 가격이며, 금액은 없고 ''추정'' 표시가 붙습니다. 실시간 피드는 바이낸스와 바이빗이 보고하는 1만 달러 이상의 강제 청산을 발생 즉시 보여주고, 실제 청산 클러스터는 그중 지난 24시간분을 가격별로 묶습니다. 코인을 고르면 그 코인의 지도를 볼 수 있으며, 범위는 현재가에서 구간이 얼마나 멀리 뻗는지를 정합니다.'),
+('SEO_LIQ_P2_PLAIN','ru','Таблицы зон выше и ниже текущей цены — оценки, а не записи биржи: каждая строка показывает, где была бы ликвидирована позиция, открытая по сегодняшней цене, при этом плече; сумм нет, и у строки есть метка «Оценка». Живая лента показывает принудительные закрытия свыше $10K, о которых Binance и Bybit сообщают по мере их появления, а кластеры реальных ликвидаций группируют по цене последние 24 часа этих событий. Выберите монету, чтобы увидеть её карту; диапазон задаёт, как далеко от текущей цены простираются зоны.'),
+('SEO_LIQ_P2_PLAIN','zh','现价上下的区间表是估算值，不是交易所记录：每一行是在今日价格开仓的仓位在该杠杆下的爆仓价位，不含金额，并带有“估算”标记。实时动态列出 Binance 和 Bybit 实时报告的超过 1 万美元的强制平仓，已实现清算集群则把其中最近 24 小时的记录按价格归并。选择一个币种即可查看它自己的地图；范围决定区间离现价多远。'),
+('SEO_LIQ_A2_PLAIN','ar','هناك جزآن مختلفان. جداول المناطق تقديرات: السعر الذي تُصفّى عنده صفقة فُتحت بسعر اليوم عند كل رافعة، من دون مبالغ. أما الخيط المباشر وعناقيد التصفية الفعلية لآخر 24 ساعة فتأتي من عمليات الإغلاق القسري التي تبلغ عنها Binance وBybit، للأحداث التي تزيد عن 10 آلاف دولار. كل جزء موسوم.'),
+('SEO_LIQ_A2_PLAIN','en','Two parts differ. The zone tables are estimates: where a position opened at today''s price would be liquidated at each leverage, with no amounts. The live feed and the 24-hour realized clusters come from forced closes that Binance and Bybit report, for events over $10K. Each part is labelled.'),
+('SEO_LIQ_A2_PLAIN','ko','두 부분이 다릅니다. 구간 표는 추정치로, 오늘 가격에 연 포지션이 각 레버리지에서 청산되는 가격이며 금액은 없습니다. 실시간 피드와 24시간 실제 청산 클러스터는 바이낸스와 바이빗이 보고한 1만 달러 이상의 강제 청산에서 나옵니다. 각 부분에 표시가 붙어 있습니다.'),
+('SEO_LIQ_A2_PLAIN','ru','Две части различаются. Таблицы зон — оценки: где была бы ликвидирована позиция, открытая по сегодняшней цене, при каждом плече; сумм нет. Живая лента и 24-часовые кластеры реальных ликвидаций строятся по принудительным закрытиям, о которых сообщают Binance и Bybit, для событий свыше $10K. Каждая часть подписана.'),
+('SEO_LIQ_A2_PLAIN','zh','两部分不同。区间表是估算值：在今日价格开仓的仓位在各杠杆下的爆仓价位，不含金额。实时动态和 24 小时已实现清算集群来自 Binance 和 Bybit 报告的、超过 1 万美元的强制平仓。每一部分都有标注。')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
 
 -- ===================== DEV =====================
@@ -46,5 +61,20 @@ insert into lhq_dev_labels (key, locale, value) values
 ('LIQ_LEGEND_LONG_TEXT_PLAIN','en','levels below price where longs opened at today''s price with 2x to 100x leverage would be liquidated, not measured.'),
 ('LIQ_LEGEND_LONG_TEXT_PLAIN','ko','현재가보다 아래에서, 오늘 가격에 2배~100배 레버리지로 연 롱이 청산되는 가격입니다. 측정한 값이 아닙니다.'),
 ('LIQ_LEGEND_LONG_TEXT_PLAIN','ru','уровни ниже цены, где лонги, открытые по сегодняшней цене с плечом от 2x до 100x, были бы ликвидированы; это не измерено.'),
-('LIQ_LEGEND_LONG_TEXT_PLAIN','zh','现价下方的价位：在今日价格以 2 至 100 倍杠杆开的多单会在此被爆仓，并非实测。')
+('LIQ_LEGEND_LONG_TEXT_PLAIN','zh','现价下方的价位：在今日价格以 2 至 100 倍杠杆开的多单会在此被爆仓，并非实测。'),
+('CHART_LIQ_TITLE_REALIZED','ar','تبديل مستويات التصفية. هذه تصفيات حدثت فعلاً، وفترة الرجوع تزداد مع الإطار الزمني.'),
+('CHART_LIQ_TITLE_REALIZED','en','Toggle liquidation levels. These are liquidations that already happened, over a look-back that grows with the timeframe.'),
+('CHART_LIQ_TITLE_REALIZED','ko','청산 수준 켜기/끄기. 이미 발생한 청산이며, 조회 기간은 시간대에 따라 길어집니다.'),
+('CHART_LIQ_TITLE_REALIZED','ru','Показать или скрыть уровни ликвидаций. Это уже произошедшие ликвидации; период просмотра растёт вместе с таймфреймом.'),
+('CHART_LIQ_TITLE_REALIZED','zh','切换清算价位。这些是已经发生的清算，回看时长随周期增加。'),
+('SEO_LIQ_P2_PLAIN','ar','جداول المناطق فوق السعر الحالي وتحته تقديرات وليست سجلات من البورصة: كل صف هو السعر الذي تُصفّى عنده صفقة فُتحت بسعر اليوم عند تلك الرافعة، من دون مبالغ، وعليه وسم «تقديري». يعرض الخيط المباشر عمليات الإغلاق القسري التي تزيد عن 10 آلاف دولار كما تبلغ عنها Binance وBybit لحظة وقوعها، وتجمع عناقيد التصفية الفعلية آخر 24 ساعة منها بحسب السعر. اختر عملة لترى خريطتها؛ والنطاق يحدد مدى امتداد المناطق عن السعر الحالي.'),
+('SEO_LIQ_P2_PLAIN','en','The zone tables above and below the current price are estimates, not exchange records: each row is where a position opened at today''s price would be liquidated at that leverage, with no amounts, and carries an Estimated tag. The live feed lists forced closes over $10K that Binance and Bybit report as they happen, and the realized clusters group the last 24 hours of them by price. Pick a coin to see its own map; the range changes how far from the current price the zones reach.'),
+('SEO_LIQ_P2_PLAIN','ko','현재가 위아래의 구간 표는 거래소 기록이 아닌 추정치입니다. 각 행은 오늘 가격에 연 포지션이 그 레버리지에서 청산되는 가격이며, 금액은 없고 ''추정'' 표시가 붙습니다. 실시간 피드는 바이낸스와 바이빗이 보고하는 1만 달러 이상의 강제 청산을 발생 즉시 보여주고, 실제 청산 클러스터는 그중 지난 24시간분을 가격별로 묶습니다. 코인을 고르면 그 코인의 지도를 볼 수 있으며, 범위는 현재가에서 구간이 얼마나 멀리 뻗는지를 정합니다.'),
+('SEO_LIQ_P2_PLAIN','ru','Таблицы зон выше и ниже текущей цены — оценки, а не записи биржи: каждая строка показывает, где была бы ликвидирована позиция, открытая по сегодняшней цене, при этом плече; сумм нет, и у строки есть метка «Оценка». Живая лента показывает принудительные закрытия свыше $10K, о которых Binance и Bybit сообщают по мере их появления, а кластеры реальных ликвидаций группируют по цене последние 24 часа этих событий. Выберите монету, чтобы увидеть её карту; диапазон задаёт, как далеко от текущей цены простираются зоны.'),
+('SEO_LIQ_P2_PLAIN','zh','现价上下的区间表是估算值，不是交易所记录：每一行是在今日价格开仓的仓位在该杠杆下的爆仓价位，不含金额，并带有“估算”标记。实时动态列出 Binance 和 Bybit 实时报告的超过 1 万美元的强制平仓，已实现清算集群则把其中最近 24 小时的记录按价格归并。选择一个币种即可查看它自己的地图；范围决定区间离现价多远。'),
+('SEO_LIQ_A2_PLAIN','ar','هناك جزآن مختلفان. جداول المناطق تقديرات: السعر الذي تُصفّى عنده صفقة فُتحت بسعر اليوم عند كل رافعة، من دون مبالغ. أما الخيط المباشر وعناقيد التصفية الفعلية لآخر 24 ساعة فتأتي من عمليات الإغلاق القسري التي تبلغ عنها Binance وBybit، للأحداث التي تزيد عن 10 آلاف دولار. كل جزء موسوم.'),
+('SEO_LIQ_A2_PLAIN','en','Two parts differ. The zone tables are estimates: where a position opened at today''s price would be liquidated at each leverage, with no amounts. The live feed and the 24-hour realized clusters come from forced closes that Binance and Bybit report, for events over $10K. Each part is labelled.'),
+('SEO_LIQ_A2_PLAIN','ko','두 부분이 다릅니다. 구간 표는 추정치로, 오늘 가격에 연 포지션이 각 레버리지에서 청산되는 가격이며 금액은 없습니다. 실시간 피드와 24시간 실제 청산 클러스터는 바이낸스와 바이빗이 보고한 1만 달러 이상의 강제 청산에서 나옵니다. 각 부분에 표시가 붙어 있습니다.'),
+('SEO_LIQ_A2_PLAIN','ru','Две части различаются. Таблицы зон — оценки: где была бы ликвидирована позиция, открытая по сегодняшней цене, при каждом плече; сумм нет. Живая лента и 24-часовые кластеры реальных ликвидаций строятся по принудительным закрытиям, о которых сообщают Binance и Bybit, для событий свыше $10K. Каждая часть подписана.'),
+('SEO_LIQ_A2_PLAIN','zh','两部分不同。区间表是估算值：在今日价格开仓的仓位在各杠杆下的爆仓价位，不含金额。实时动态和 24 小时已实现清算集群来自 Binance 和 Bybit 报告的、超过 1 万美元的强制平仓。每一部分都有标注。')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
