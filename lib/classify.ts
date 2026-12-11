@@ -101,6 +101,13 @@ export function tickerEligible(headline: string): { ok: boolean; reason: string 
   return { ok: false, reason: 'no market keyword (politics / war / geo stays in News -> War & Geo)' };
 }
 
+/** A headline is BREAKING only when it is both market-moving (the ticker's own market-keyword list, tickerEligible) and fresh: at most this many seconds old. Before, any headline with one of the severity-red keywords (trump, ban,
+ *  default, battle, ...) carried the badge for up to the 6-hour window. */
+export const BREAKING_MAX_AGE_SEC = 60 * 60;
+export function isBreaking(type: NewsType | null | undefined, headline: string, ageSec: number): boolean {
+  return type === 'red' && ageSec <= BREAKING_MAX_AGE_SEC && tickerEligible(headline).ok;
+}
+
 export function tagLabel(type: NewsType): string {
   if (type === 'red')    return 'Breaking';
   if (type === 'amber')  return 'Macro';
