@@ -14,7 +14,8 @@ import { gotoGuarded } from './_shared';
 
 const BN_PROXY = /\/api\/proxy\?.*type=(binance-24hr|binance-futures-24hr|premium-index)/;
 const PRICED = ['hype', 'fet', 'copper', 'natgas', 'xpd', 'xpt', 'oura', 'strc'];
-const UNAVAILABLE = ['anthropic', 'openai', 'moonshot', 'dis', 'frhc', 'payp', 'hk0625', 'hk0700', 'hk0992', 'hk1810'];
+/* RE-ANCHORED for the regeneration (#3280): anthropic is no longer in the universe */
+const UNAVAILABLE = ['openai', 'moonshot', 'dis', 'frhc', 'payp', 'hk0625', 'hk0700', 'hk0992', 'hk1810'];
 
 async function refuseBinance(ctx: BrowserContext, log?: { bn: number[]; backup: string[] }) {
   await ctx.route(BN_PROXY, async (route) => { log?.bn.push(Date.now()); await route.fulfill({ status: 429, contentType: 'application/json', body: '{"error":"rate limited"}' }); });
