@@ -409,7 +409,10 @@ export default function GrokChat() {
         const style = getComputedStyle(ctl);
         if (style.visibility === 'hidden' || style.display === 'none' || style.pointerEvents === 'none') continue;
         const small = cr.width <= SMALL && cr.height <= SMALL;
-        if (small || (ow * oh) / (cr.width * cr.height) >= 0.25) { covers = true; break; }
+        /* A FIELD IS COVERED BY ANY REAL OVERLAP (QA page 2): the circle hid the right edge of a full-width select and a number box, which is far under a quarter of a wide field, so it stayed put. 8 px each way is
+           a thumb's width of the field; a grazing edge still does not count (the 2 px test above). */
+        const isField = ctl.matches('input,select,textarea');
+        if (small || (isField && ow >= 8 && oh >= 8) || (ow * oh) / (cr.width * cr.height) >= 0.25) { covers = true; break; }
       }
       setFabCovering(prev => (prev === covers ? prev : covers));
     };

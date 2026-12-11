@@ -143,12 +143,227 @@ export interface ChangelogEntry {
   date: string;
   /** The git tag this came from. Provenance for the next editor; never rendered. */
   tag: string;
-  /** Plain-language, user-visible lines. Never empty - an entry with no items is omitted instead. */
+  /** Plain-language, user-visible lines. Never empty - an entry with no items is omitted instead. For a grouped entry this is the English lines of every group, in order. */
   items: string[];
+  /** The same lines under group headings (English). Present on the release entries written in five languages. */
+  groups?: ChangelogGroup[];
+  /** The groups in Korean, Chinese, Russian and Arabic, AI-drafted (not legal text). A language missing here reads the English groups. */
+  translations?: Partial<Record<'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]>>;
 }
+export interface ChangelogGroup { title: string; items: string[] }
+
+/** The batch release entry's text in five languages. The Korean, Chinese, Russian and Arabic are AI-drafted and have not been read by a native speaker (the changelog is not legal text). */
+const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
+  en: [
+    { title: "Accuracy", items: [
+      "The squeeze score counts only when at least two readings agree, and the Dashboard, Scanner and Arena show the same number.",
+      "The Market Read verdict reads Strong, Mixed or Weak conditions, and says about 45 of its 100 points are the time of week.",
+      "Funding is shown per 8 hours on every contract, with one set of bands for its colour and words.",
+      "The Distribution alert fires at 70% of what the available readings can score, not at a fixed 70.",
+      "The Market Read says how much of its score is known, and 'Not available' when too little has loaded.",
+      "Dashboard tiles say what they measure and how old they are; open interest says 'Measuring' until it has a baseline.",
+      "The Journal leaves trades with no size out of profit totals and charts, and ranks nothing under 5 decided trades.",
+      "Correlation waits for every coin and says how many it rests on; the economic calendar says when its schedule was checked.",
+      "The liquidation layer follows the chart timeframe, and zones already closed through are no longer drawn.",
+      "Page text matches what the product does, from the FAQ and Help to the landing page.",
+    ] },
+    { title: "Alerts", items: [
+      "The Fear & Greed alert follows the levels you set, and the squeeze alert needs two readings to agree.",
+      "Telegram alerts state funding per 8 hours, show times in your own time zone and use your language.",
+      "Buttons that wait on the server stop after 15 seconds and say so.",
+      "The limits of 10 coins and 3 timeframes on Alerts also hold on our side, and linking Telegram needs Pro on our side too.",
+    ] },
+    { title: "AI", items: [
+      "AI reads use the page's words and cut-offs: funding per 8 hours, long-share edges at 58% and 65%, readings instead of bullish or bearish labels.",
+      "Whale trades are read for 47 coins, and the AI is told how long the taker window is.",
+      "AI on-chain figures need a recent date, or they are left out of the score.",
+      "The Shadow Account uses the Journal's win rate.",
+      "Help and FAQ state the daily AI numbers for Free, the trial and Pro.",
+      "Research has three AI tools, and the Dry Powder text is written each day in your language.",
+    ] },
+    { title: "Account and billing", items: [
+      "Changing your password asks for the current one and signs out your other devices.",
+      "Help and FAQ say what the 14-day trial includes: one trial per person, signals on BTC, ETH and SOL, and none for disposable emails.",
+      "Problem reports you send are kept for up to 90 days.",
+    ] },
+    { title: "Languages", items: [
+      "AI reads, chat and the research tools answer in your language.",
+      "Telegram alert lines also speak Vietnamese, Portuguese (Brazil), Turkish, Spanish and Indonesian.",
+      "Welcome, trial and account emails are written in your account's language.",
+      "The newest release notes on this page are in your language.",
+    ] },
+  ],
+  ko: [
+    { title: "정확도", items: [
+      "스퀴즈 점수는 두 가지 이상의 지표가 일치할 때만 반영되며, 대시보드·스캐너·아레나가 같은 숫자를 보여줍니다.",
+      "시장 읽기 판정이 '강한 여건 / 혼합 여건 / 약한 여건'으로 표시되며, 100점 중 약 45점이 요일과 시간대에서 나온다고 알려줍니다.",
+      "펀딩은 모든 계약에서 8시간 기준으로 표시되고, 색과 표현은 하나의 구간 기준을 따릅니다.",
+      "분포 알림은 고정 70이 아니라 계산 가능한 지표 점수의 70%에서 울립니다.",
+      "시장 읽기는 점수 중 확인된 비율을 알려주고, 데이터가 부족하면 '이용할 수 없음'이라고 표시합니다.",
+      "대시보드 타일은 무엇을 측정하는지와 얼마나 오래됐는지를 알려주며, 미결제약정은 기준선이 생기기 전까지 '측정 중'으로 표시됩니다.",
+      "저널은 규모가 없는 거래를 손익 합계와 차트에서 제외하고, 확정 거래가 5건 미만이면 순위를 매기지 않습니다.",
+      "상관관계는 모든 코인이 로드될 때까지 기다리고 몇 개 코인에 근거하는지 알려주며, 경제 캘린더는 일정을 확인한 날짜를 표시합니다.",
+      "청산 레이어는 차트 시간대를 따르며, 이미 가격이 지나간 구간은 더 이상 그려지지 않습니다.",
+      "FAQ와 도움말부터 랜딩 페이지까지, 페이지 문구가 제품의 실제 동작과 일치합니다.",
+    ] },
+    { title: "알림", items: [
+      "공포·탐욕 알림은 직접 설정한 수준을 따르고, 스퀴즈 알림은 두 가지 지표가 일치해야 울립니다.",
+      "텔레그램 알림은 펀딩을 8시간 기준으로 표기하고, 시간은 내 시간대로, 언어는 내 언어로 보여줍니다.",
+      "서버를 기다리는 버튼은 15초 후 멈추고 그 사실을 알려줍니다.",
+      "알림 페이지의 코인 10개·시간대 3개 한도가 서버에서도 적용되며, 텔레그램 연결도 서버에서 Pro를 확인합니다.",
+    ] },
+    { title: "AI", items: [
+      "AI 분석은 페이지와 같은 표현과 기준을 사용합니다: 펀딩은 8시간 기준, 롱 비중 기준은 58%와 65%, 강세·약세 라벨 대신 있는 그대로의 수치입니다.",
+      "고래 거래는 47개 코인에 대해 읽고, AI에게 테이커 구간의 길이를 알려줍니다.",
+      "AI의 온체인 수치는 최근 날짜가 있어야 하며, 없으면 점수에서 제외됩니다.",
+      "섀도 계정은 저널과 같은 승률을 사용합니다.",
+      "도움말과 FAQ에 무료, 체험, Pro의 일일 AI 한도 숫자가 명시되어 있습니다.",
+      "리서치에 AI 도구 세 가지가 있으며, 드라이 파우더 설명은 매일 내 언어로 작성됩니다.",
+    ] },
+    { title: "계정 및 결제", items: [
+      "비밀번호를 바꿀 때 현재 비밀번호를 묻고, 다른 기기에서는 로그아웃됩니다.",
+      "도움말과 FAQ가 14일 체험에 포함된 내용을 설명합니다: 1인 1회, BTC·ETH·SOL 신호, 일회용 이메일은 제외.",
+      "보내신 문제 신고는 최대 90일간 보관됩니다.",
+    ] },
+    { title: "언어", items: [
+      "AI 분석, 채팅, 리서치 도구가 내 언어로 답합니다.",
+      "텔레그램 알림 문구가 베트남어, 포르투갈어(브라질), 터키어, 스페인어, 인도네시아어로도 제공됩니다.",
+      "환영, 체험, 계정 이메일이 계정에 설정한 언어로 작성됩니다.",
+      "이 페이지의 최신 릴리스 노트가 내 언어로 제공됩니다.",
+    ] },
+  ],
+  zh: [
+    { title: "准确性", items: [
+      "挤压评分只在至少两个读数一致时才计入，仪表盘、扫描器和 Arena 显示同一个数字。",
+      "市场解读的结论显示为“条件强 / 好坏参半 / 条件弱”，并说明 100 分中约 45 分来自一周中的时间。",
+      "所有合约的资金费率都按每 8 小时显示，颜色和文字用同一套区间。",
+      "分布提醒在可用读数所能得分的 70% 时触发，而不是固定的 70。",
+      "市场解读会说明评分中有多少是已知的，数据加载太少时显示“暂无”。",
+      "仪表盘磁贴会说明衡量什么、数据有多旧；未平仓量在有基准前显示“测量中”。",
+      "日志把没有仓位大小的交易排除在盈亏合计和图表之外，已定结果的交易少于 5 笔时不排名。",
+      "相关性会等所有币种加载完，并说明基于多少个币种；经济日历会说明日程的核对日期。",
+      "清算图层跟随图表周期，价格已穿过的区域不再绘制。",
+      "从 FAQ 和帮助到落地页，页面文字与产品实际功能一致。",
+    ] },
+    { title: "提醒", items: [
+      "恐惧与贪婪提醒遵循你设置的水平，挤压提醒需要两个读数一致才触发。",
+      "Telegram 提醒按每 8 小时表示资金费率，用你的时区显示时间，并使用你的语言。",
+      "等待服务器的按钮会在 15 秒后停止并告知你。",
+      "提醒页面 10 个币种和 3 个周期的上限在服务器端也生效，连接 Telegram 也在服务器端检查 Pro。",
+    ] },
+    { title: "AI", items: [
+      "AI 解读使用页面相同的措辞和界限：资金费率按每 8 小时，多头占比界限为 58% 和 65%，用客观读数代替看涨或看跌标签。",
+      "鲸鱼交易按 47 个币种读取，并告诉 AI 主动成交窗口有多长。",
+      "AI 的链上数据必须带有近期日期，否则不计入评分。",
+      "影子账户使用日志的胜率。",
+      "帮助和 FAQ 写明免费版、试用和 Pro 的每日 AI 次数。",
+      "研究页有三个 AI 工具，干火药（Dry Powder）说明每天用你的语言生成。",
+    ] },
+    { title: "账户与账单", items: [
+      "修改密码时会要求输入当前密码，并让你的其他设备退出登录。",
+      "帮助和 FAQ 说明 14 天试用包含的内容：每人一次，BTC、ETH、SOL 的信号，一次性邮箱不享受。",
+      "你发送的问题报告最多保留 90 天。",
+    ] },
+    { title: "语言", items: [
+      "AI 解读、聊天和研究工具用你的语言回答。",
+      "Telegram 提醒文字新增越南语、巴西葡萄牙语、土耳其语、西班牙语和印尼语。",
+      "欢迎、试用和账户邮件用您账户设置的语言撰写。",
+      "本页最新的发布说明提供您的语言版本。",
+    ] },
+  ],
+  ru: [
+    { title: "Точность", items: [
+      "Оценка сжатия учитывается, только когда совпадают как минимум два показателя; Dashboard, Scanner и Arena показывают одно число.",
+      "Вердикт Market Read читается как «Сильные / Смешанные / Слабые условия» и говорит, что около 45 из 100 баллов — это время недели.",
+      "Финансирование везде показано за 8 часов, цвет и слова берутся из одного набора диапазонов.",
+      "Оповещение о распределении срабатывает при 70% от того, что могут набрать доступные показатели, а не при фиксированных 70.",
+      "Market Read говорит, какая часть оценки известна, и пишет «Недоступно», если загружено слишком мало.",
+      "Плитки на Dashboard говорят, что они измеряют и насколько свежи; открытый интерес пишет «Измеряется», пока нет базы для сравнения.",
+      "Журнал не учитывает сделки без размера в суммах и графиках и не ранжирует то, где меньше 5 закрытых сделок.",
+      "Корреляция ждёт все монеты и говорит, на скольких она основана; экономический календарь указывает, когда проверено расписание.",
+      "Слой ликвидаций следует таймфрейму графика, а зоны, которые цена уже прошла насквозь, больше не рисуются.",
+      "Тексты страниц соответствуют тому, что делает продукт, от FAQ и справки до главной.",
+    ] },
+    { title: "Оповещения", items: [
+      "Оповещение Fear & Greed следует заданным вами уровням, а оповещение о сжатии требует совпадения двух показателей.",
+      "Оповещения в Telegram указывают финансирование за 8 часов, показывают время в вашем часовом поясе и на вашем языке.",
+      "Кнопки, ожидающие сервер, останавливаются через 15 секунд и сообщают об этом.",
+      "Лимиты 10 монет и 3 таймфреймов на странице оповещений действуют и на нашей стороне; подключение Telegram тоже проверяет Pro на сервере.",
+    ] },
+    { title: "AI", items: [
+      "AI-разборы используют слова и границы страниц: финансирование за 8 часов, границы доли лонгов 58% и 65%, обычные показатели вместо меток «бычий» и «медвежий».",
+      "Крупные сделки читаются по 47 монетам, а AI знает длину окна тейкеров.",
+      "Ончейн-данные от AI должны иметь свежую дату, иначе они не входят в оценку.",
+      "Shadow Account использует винрейт журнала.",
+      "Справка и FAQ называют дневные лимиты AI для Free, пробного периода и Pro.",
+      "В Research три AI-инструмента, а текст Dry Powder каждый день пишется на вашем языке.",
+    ] },
+    { title: "Аккаунт и оплата", items: [
+      "При смене пароля спрашивается текущий, а ваши другие устройства выходят из аккаунта.",
+      "Справка и FAQ объясняют, что входит в 14-дневный пробный период: один на человека, сигналы по BTC, ETH и SOL, не для одноразовых адресов почты.",
+      "Отчёты о проблемах, которые вы отправляете, хранятся до 90 дней.",
+    ] },
+    { title: "Языки", items: [
+      "AI-разборы, чат и инструменты Research отвечают на вашем языке.",
+      "Строки оповещений в Telegram теперь есть и на вьетнамском, португальском (Бразилия), турецком, испанском и индонезийском.",
+      "Приветственные письма, письма о пробном периоде и аккаунте написаны на языке вашего аккаунта.",
+      "Заметки о последнем выпуске на этой странице — на вашем языке.",
+    ] },
+  ],
+  ar: [
+    { title: "الدقة", items: [
+      "تُحتسب درجة الضغط فقط عندما تتفق قراءتان على الأقل، وتعرض لوحة التحكم والماسح وArena الرقم نفسه.",
+      "يظهر حكم قراءة السوق: ظروف قوية أو متباينة أو ضعيفة، ويذكر أن نحو 45 من 100 نقطة تعود إلى وقت الأسبوع.",
+      "يُعرض التمويل لكل 8 ساعات في كل العقود، مع مجموعة نطاقات واحدة للونه وكلماته.",
+      "ينطلق تنبيه التوزيع عند 70% مما تستطيع القراءات المتاحة تسجيله، لا عند 70 ثابتة.",
+      "تذكر قراءة السوق كم من درجتها معروف، وتكتب «غير متاح» عندما يُحمَّل القليل جدًا.",
+      "تذكر بطاقات لوحة التحكم ما تقيسه وكم عمر بياناتها؛ ويكتب الفائدة المفتوحة «جارٍ القياس» حتى تتوفر قاعدة للمقارنة.",
+      "يستبعد السجل الصفقات بلا حجم من مجاميع الربح والرسوم، ولا يرتّب أي شيء بأقل من 5 صفقات محسومة.",
+      "ينتظر الارتباط كل العملات ويذكر عدد ما يعتمد عليه؛ ويذكر التقويم الاقتصادي متى فُحص جدوله.",
+      "تتبع طبقة التصفية الإطار الزمني للرسم، ولم تعد المناطق التي اخترقها السعر تُرسم.",
+      "نصوص الصفحات تطابق ما يفعله المنتج، من الأسئلة الشائعة والمساعدة إلى الصفحة الرئيسية.",
+    ] },
+    { title: "التنبيهات", items: [
+      "ينطلق تنبيه الخوف والطمع وفق المستويات التي تضعها، ويتطلب تنبيه الضغط اتفاق قراءتين.",
+      "تذكر تنبيهات Telegram التمويل لكل 8 ساعات، وتعرض الوقت بتوقيتك وبلغتك.",
+      "الأزرار التي تنتظر الخادم تتوقف بعد 15 ثانية وتخبرك بذلك.",
+      "حدّا 10 عملات و3 أطر زمنية في صفحة التنبيهات يسريان على جانبنا أيضًا، وربط Telegram يتحقق من Pro على الخادم كذلك.",
+    ] },
+    { title: "الذكاء الاصطناعي", items: [
+      "تستخدم قراءات الذكاء الاصطناعي كلمات الصفحات وحدودها: التمويل لكل 8 ساعات، وحدود حصة الشراء 58% و65%، وقراءات واضحة بدل تسميات صاعد أو هابط.",
+      "تُقرأ صفقات الحيتان لـ 47 عملة، ويُخبَر الذكاء الاصطناعي بطول نافذة المتعاملين.",
+      "أرقام السلسلة التي يقدمها الذكاء الاصطناعي تحتاج تاريخًا حديثًا وإلا تُستبعد من الدرجة.",
+      "حساب الظل يستخدم نسبة فوز السجل.",
+      "تذكر المساعدة والأسئلة الشائعة أرقام الذكاء الاصطناعي اليومية للمجاني والتجربة وPro.",
+      "في Research ثلاث أدوات ذكاء اصطناعي، ويُكتب نص Dry Powder كل يوم بلغتك.",
+    ] },
+    { title: "الحساب والفواتير", items: [
+      "تغيير كلمة المرور يطلب الحالية ويُخرج أجهزتك الأخرى.",
+      "تذكر المساعدة والأسئلة الشائعة ما تشمله التجربة لمدة 14 يومًا: مرة لكل شخص، وإشارات BTC وETH وSOL، وليست للبريد المؤقت.",
+      "تُحفظ تقارير المشكلات التي ترسلها لمدة تصل إلى 90 يومًا.",
+    ] },
+    { title: "اللغات", items: [
+      "قراءات الذكاء الاصطناعي والدردشة وأدوات Research تجيب بلغتك.",
+      "سطور تنبيهات Telegram متوفرة الآن أيضًا بالفيتنامية والبرتغالية (البرازيل) والتركية والإسبانية والإندونيسية.",
+      "رسائل الترحيب والتجربة والحساب مكتوبة بلغة حسابك.",
+      "ملاحظات الإصدار الأحدث في هذه الصفحة بلغتك.",
+    ] },
+  ],
+};
 
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    /* THE BATCH RELEASE ENTRY (text by Dev, DATE AND TAG ARE PLACEHOLDERS: PM sets both at release; the date is the tagged commit's %cs, rule 22). ONE entry for everything user-visible on dev, the payments group and the rest group
+       since v2026.12.10 (the entry below it, already released), plus the funding hotfix if it ships first. It REPLACES the 10-line batch entry of the PROD apply-order PR: only one of them may be merged.
+       Grouped (Accuracy, Alerts, AI, Account and billing, Languages), in five languages, no PR numbers. LEFT OUT UNTIL THE OWNER APPROVES THEIR PICTURES: cancel, delete, download and change-email inside Settings, switching to yearly,
+       the trial-ended notice, the payment-failed row, email preferences, price-alert editing and warnings, the Report a problem form, install and push repairs, the new sign-in screens, and every flat-style page. */
+    date: '2026-12-17',
+    tag: 'v2026.12.17',
+    items: BATCH.en.flatMap(g => g.items),
+    groups: BATCH.en,
+    translations: { ko: BATCH.ko, zh: BATCH.zh, ru: BATCH.ru, ar: BATCH.ar },
+  },
   {
     /* THE RELEASE ENTRY (text by Dev, DATE AND TAG ARE PLACEHOLDERS: PM sets both at release; the date is the tagged commit's %cs, rule 22). ONE entry for what is MERGED in dev since v2026.12.09.5 (owner's go 2026-12-10: pictures, both groups and every
        unmerged PR stay out, so no line here describes them). It replaces the held 'sixth release' entry (#3076). Tied to: #3097 #3099 #3139 #3117 | #3126 #3122 #3162 #3153 #3157 #3155 #3128 | #3066 #3133 | #3065 #3064 #3092 #3091 #3163 #3161 #3160 #3164 #3093 #3079 | #3116 #3118
