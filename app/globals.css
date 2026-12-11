@@ -5700,8 +5700,8 @@ html[data-landing] body { overflow-x: clip; }
      the rendered four-column preview, and a column present on desktop and absent
      on a phone is the kind of divergence nobody signs off on twice. */
   .ec-grid {
-    /* The country column is 52 px (was 40): its head, "Country", is wider than the two-letter codes under it and ran into the Event head at 390 px (PM-B60). */
-    grid-template-columns: 52px 52px 1fr 62px !important;
+    /* The country column is 52 px (was 40): its head, "Country", is wider than the two-letter codes under it and ran into the Event head at 390 px (PM-B60). The impact column is 84 px (was 62) so the badge is not cut in Russian (QA picture of d6b9be384). */
+    grid-template-columns: 52px 52px 1fr 84px !important;
     min-width: 0 !important; column-gap: 4px !important;
     padding-left: 10px !important; padding-right: 10px !important;
   }
