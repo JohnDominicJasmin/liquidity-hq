@@ -3,7 +3,7 @@
  *
  *   T1  HK0700: the HKD warning shows, "HK$" appears, and no number printed after "HK$" also appears behind a bare "$"
  *   T1b CONTROL: NVDA's page DOES contain a bare "$<price>" - so the scan in T1 can find one
- *   T2  ANTHROPIC and OPENAI: the pre-IPO note AND the "Exchanges disagree" line both show; BTC shows neither warning
+ *   T2  OPENAI (anthropic was dropped with #3280): the pre-IPO note AND the "Exchanges disagree" line both show; BTC shows neither warning
  *   T3  the canvas labels (support/resistance, structure) on HK0700 - a SHOT, because canvas text is not in the DOM
  *   A1  #2197: Set Alert is disabled on HK0700 with the sentence beside it, enabled on BTC
  *   A2  #2197: POST /api/price-alerts for hk0700 answers 400 COIN_NOT_COVERED and the list is unchanged
@@ -75,7 +75,7 @@ test.describe('#2196 shown TradFi rows carry their warning and the right currenc
     await expect(page.getByText(/Priced in Hong Kong dollars/i), 'an ordinary row shows the HKD warning').toHaveCount(0);
   });
 
-  for (const coin of ['anthropic', 'openai']) {
+  for (const coin of ['openai']) { /* RE-ANCHORED for the regeneration (#3280): anthropic is no longer in the universe (Binance lists it as SETTLING; PM decision A), so only openai is a disputed pre-IPO row */
     run(`T2. ${coin.toUpperCase()}: the pre-IPO note and the "Exchanges disagree" line both show`, async (page) => {
       await open(page, coin);
       await expect(page.getByText(/pre-IPO price reference, not a listed share/i).first(), 'the pre-IPO note is missing').toBeVisible();

@@ -5,8 +5,8 @@ import { useAuth } from '@/components/AuthProvider';
 import { useLabels } from '@/lib/labels';
 import { useNow } from '@/lib/useNow';
 import CloseIcon from '@/components/CloseIcon';
-import TrialEndedNotice from '@/components/TrialEndedNotice';
 import { trialDaysLeft } from '@/lib/trialDays';
+import TrialEndedNotice from '@/components/TrialEndedNotice';
 
 // Slim in-flow countdown shown to users inside their 14-day Pro trial. Rendered
 // in normal document flow at the top of the content area (NOT position:fixed) so

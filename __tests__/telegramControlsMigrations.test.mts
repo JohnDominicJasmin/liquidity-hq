@@ -89,5 +89,8 @@ test('Q4. the DEV block is commented out, uses lhq_dev_user_settings and mirrors
 });
 test('Q5. every settings column the code names exists in the migration', () => {
   const used = new Set<string>(); for (const rel of ['app/api/telegram/webhook/route.ts', 'lib/telegramAlertHolds.ts', 'lib/settings.ts', 'app/api/settings/route.ts', 'components/TelegramQuietControls.tsx']) for (const m of read(rel).matchAll(/\b(alert_(?:quiet_start|quiet_end|snooze_until|paused)|telegram_lapse_notified_at|alert_[a-z_]+)\b/g)) used.add(m[1]);
-  const unknown = [...used].filter((c) => !(c in COLS)); assert.deepEqual(unknown, [], `the code names a column the migration does not create: ${unknown.join(', ')}`); assert.ok(used.size >= 5, 'CONTROL: the code references the columns');
+  /* Created by a later migration (20261119w), and only server code may write it: it stays out of the grant above. */
+  assert.match(read('supabase/migrations/20261119w_user_settings_alert_type_mutes.sql'), /^alter table lhq_user_settings add column if not exists alert_type_mutes jsonb;/m, '20261119w no longer creates alert_type_mutes');
+  const later = ['alert_type_mutes'];
+  const unknown = [...used].filter((c) => !(c in COLS) && !later.includes(c)); assert.deepEqual(unknown, [], `the code names a column the migration does not create: ${unknown.join(', ')}`); assert.ok(used.size >= 5, 'CONTROL: the code references the columns');
 });

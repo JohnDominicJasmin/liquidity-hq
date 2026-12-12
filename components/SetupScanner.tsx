@@ -6,6 +6,7 @@ import { SkeletonBar } from './Skeleton';
 import { Warn } from '@/components/icons';
 import { withAlpha } from '@/lib/color';
 import { useLabels } from '@/lib/labels';
+import { coinMatches } from '@/lib/coinSearch';
 import { setupWord } from '@/lib/shortWords';
 import { formatRsi } from '@/lib/rsi';
 
@@ -203,8 +204,7 @@ export default function SetupScanner({ coin: coinProp }: { coin?: CoinId }) {
 
   const searchDisplayed = useMemo(() => {
     if (!search.trim()) return displayed;
-    const q = search.trim().toLowerCase();
-    return displayed.filter(r => r.id.toLowerCase().includes(q));
+    return displayed.filter(r => coinMatches(r.id, search));
   }, [displayed, search]);
 
   // Count by direction
