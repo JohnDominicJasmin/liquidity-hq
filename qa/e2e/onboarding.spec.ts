@@ -152,7 +152,7 @@ test.describe('#1113 onboarding, end to end', () => {
        filled too. Each control is located by the string the app ships, and each is asserted
        rather than skipped-if-absent: a missing control here means the wizard changed shape, and
        silently continuing would produce a confusing failure three steps later. */
-    const name = p.getByPlaceholder('e.g. trader_dom');
+    const name = p.getByPlaceholder('e.g. trader_alex');
     await expect(name, 'step 1 should offer the display-name field').toBeVisible({ timeout: 30_000 });
     await name.fill('QA Onboarding');
 

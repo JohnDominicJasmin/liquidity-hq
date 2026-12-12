@@ -2793,7 +2793,7 @@ body.nav-drawer-open .gchat-fab { opacity: 0; pointer-events: none; }
 .liq-current-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--purple); box-shadow: 0 0 8px var(--purple); flex-shrink: 0; }
 .liq-current-price { font-size: var(--fs-data); font-weight: 700; color: #fff; font-family: var(--font-mono), monospace; font-variant-numeric: tabular-nums; }
 .liq-current-chg { font-size: var(--fs-data); font-weight: 700; font-variant-numeric: tabular-nums; }
-.liq-current-tag { font-size: var(--fs-caption); font-weight: 700; color: var(--purple); background: var(--purple-bg); border: 0.5px solid var(--purple-bdr); padding: 2px 7px; border-radius: 6px; }
+.liq-current-tag { font-size: var(--fs-caption); font-weight: 700; color: var(--txt2); }   /* plain text, not a capsule (#2875 G6) */
 .liq-current-oi { font-size: var(--fs-caption); color: var(--txt3); margin-left: auto; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 /* THE ONE ON /liq THAT IS NOT AN OPACITY BUG (#836).
  *
@@ -6244,8 +6244,7 @@ html[lang="ar"] .lp-h1-accent {
 .obw-seg.is-done .obw-seg-fill   { width: 100%; opacity: 0.45; }
 .obw-seg.is-active .obw-seg-fill { width: 100%; opacity: 1; }
 .obw-seg-label {
-  font-family: var(--font-mono), monospace;
-  font-size: var(--fs-micro); font-weight: 600; text-align: center; white-space: nowrap;
+  font-size: var(--fs-caption); font-weight: 600; text-align: center; white-space: nowrap;
   overflow: hidden; text-overflow: ellipsis; color: var(--txt3);
   transition: color 0.3s;
 }
@@ -6261,20 +6260,17 @@ html[lang="ar"] .lp-h1-accent {
 .obw-step { animation: obw-reveal 0.38s cubic-bezier(0.16,1,0.3,1); }
 @keyframes obw-reveal { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 
+/* THE STEP LINE: plain words in the page's own face and case ("Step 1 of 2"), not tracked capitals or numbering (UI avoid list, PM 2026-12-10). */
 .obw-eyebrow {
-  display: flex; align-items: center; gap: 5px; margin-bottom: var(--space-4);
-  font-family: var(--font-mono), monospace;
-  font-size: var(--fs-micro); font-weight: 700;
+  margin-bottom: var(--space-4);
+  font-size: var(--fs-label); font-weight: 600; color: var(--txt2);
 }
-.obw-eyebrow .k { color: var(--accent); }
-.obw-eyebrow .d { color: var(--txt3); }
 
 .obw-headline {
   font-family: var(--font-sans), system-ui, sans-serif;
   font-size: clamp(1.625rem, 5vw, 2.375rem); line-height: 1.08; font-weight: 800;
-  letter-spacing: -0.02em; color: var(--txt);
+  color: var(--txt);
 }
-.obw-headline .accent { color: var(--accent); }
 .obw-desc {
   font-size: var(--fs-label); color: var(--txt2); line-height: 1.6;
   margin: var(--space-3) 0 var(--space-6);
@@ -9762,7 +9758,11 @@ html .csb2-grade-legend > span { white-space: nowrap; }
 .ph-line.pending { visibility: hidden; }
 .ph-line-x { flex: none; width: 44px; height: 44px; margin: -12px -12px -12px 0; display: inline-grid; place-items: center; background: none; border: 0; color: var(--txt3); cursor: pointer; padding: 0; }
 .ph-line-x:hover { color: var(--txt); }
-.ph-replay { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: 0; background: none; border: 0; padding: 0; color: var(--accent-2); font-size: var(--fs-caption); font-weight: 600; cursor: pointer; }
+.ph-replay { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: 0; background: none; border: 0; padding: 0; color: var(--txt2); text-decoration: underline; text-underline-offset: 2px; font-size: var(--fs-caption); font-weight: 600; cursor: pointer; }
+.ph-replay:hover { color: var(--txt); }
+/* On the pages that open with the tip (every page but Journal and Alerts): the space under it, and a 24 px link (WCAG 2.5.8) instead of 44 so the closed tip does not push the page down. */
+.ph-gap { margin-bottom: 14px; }
+.ph-replay.ph-gap { min-height: 24px; }
 
 .tjx-primary { flex: none; height: 40px; padding: 0 16px; background: var(--accent-solid); color: var(--on-accent); border: 0; border-radius: 0; font-size: var(--fs-label); font-weight: 600; cursor: pointer; transition: opacity 120ms ease-out; }
 .tjx-primary:hover { opacity: .9; }
