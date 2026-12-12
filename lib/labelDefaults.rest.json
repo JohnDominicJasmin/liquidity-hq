@@ -2750,6 +2750,7 @@
   "ONBOARDING_FLOW_HEADLINE_SOURCE_2": "LiquidityHQ?",
   "ONBOARDING_FLOW_DESC_SOURCE": "Optional - helps us know where to invest our energy.",
   "ONBOARDING_FLOW_STEP_PREFIX": "STEP {num}",
+  "ONBOARDING_FLOW_DISPLAY_NAME_PLACEHOLDER": "e.g. trader_dom",
   "ONBOARDING_FLOW_EXP_LT6M_LABEL": "Under 6 months",
   "ONBOARDING_FLOW_EXP_LT6M_SUB": "Just getting started - Beginner Mode enabled",
   "ONBOARDING_FLOW_EXP_6TO12M_LABEL": "6-12 months",

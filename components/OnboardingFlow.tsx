@@ -487,7 +487,7 @@ export default function OnboardingFlow({ onStartTour }: Props) {
                     type="text"
                     value={displayName}
                     onChange={e => setDisplayName(e.target.value)}
-                    placeholder={t('ONBOARDING_FLOW_DISPLAY_NAME_PLACEHOLDER')}
+                    placeholder={t('ONBOARDING_FLOW_DISPLAY_NAME_PLACEHOLDER2')}
                     maxLength={32}
                     className="obw-input"
                   />
