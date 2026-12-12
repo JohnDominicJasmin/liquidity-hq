@@ -65,11 +65,11 @@ function localSegments(offsetHours: number, segsUtc: TimelineSeg[]) {
    isLondon() actually uses 07:00-10:00 UTC.
    utc: [startHour, startMin, endHour, endMin, utcDay?] matching session.ts. */
 const WINDOWS: { cls: string; badgeKey: LabelKey; descKey: LabelKey; name: string }[] = [
-  { cls: 'wp-god',    badgeKey: 'HOURS_WIN_GOD_BADGE'     as LabelKey, descKey: 'HOURS_WIN_GOD_DESC'     as LabelKey, name: 'God Tier' },
+  { cls: 'wp-god',    badgeKey: 'HOURS_WIN_GOD_BADGE2'    as LabelKey, descKey: 'HOURS_WIN_GOD_DESC'     as LabelKey, name: 'God Tier' },
   { cls: 'wp-prime',  badgeKey: 'HOURS_WIN_PRIME_BADGE2'  as LabelKey, descKey: 'HOURS_WIN_PRIME_DESC'   as LabelKey, name: 'Prime' },
-  { cls: 'wp-prime',  badgeKey: 'HOURS_WIN_MON_EVE_BADGE' as LabelKey, descKey: 'HOURS_WIN_MON_EVE_DESC2' as LabelKey, name: 'Mon Evening' },
-  { cls: 'wp-london', badgeKey: 'HOURS_WIN_LONDON_BADGE'  as LabelKey, descKey: 'HOURS_WIN_LONDON_DESC'  as LabelKey, name: 'London Open' },
-  { cls: 'wp-dead',   badgeKey: 'HOURS_WIN_DEAD_BADGE'    as LabelKey, descKey: 'HOURS_WIN_DEAD_DESC'    as LabelKey, name: 'Dead Zone' },
+  { cls: 'wp-prime',  badgeKey: 'HOURS_WIN_MON_EVE_BADGE2'as LabelKey, descKey: 'HOURS_WIN_MON_EVE_DESC2' as LabelKey, name: 'Mon Evening' },
+  { cls: 'wp-london', badgeKey: 'HOURS_WIN_LONDON_BADGE2' as LabelKey, descKey: 'HOURS_WIN_LONDON_DESC'  as LabelKey, name: 'London Open' },
+  { cls: 'wp-dead',   badgeKey: 'HOURS_WIN_DEAD_BADGE2'   as LabelKey, descKey: 'HOURS_WIN_DEAD_DESC'    as LabelKey, name: 'Dead Zone' },
 ];
 
 /** A window's range in the visitor's own clock, read for the day it falls on (the market-named windows move with daylight saving). */
