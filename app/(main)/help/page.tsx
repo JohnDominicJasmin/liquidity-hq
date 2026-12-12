@@ -5,6 +5,7 @@ import { useLabels } from '@/lib/labels';
 import EmailLinked from '@/components/EmailLinked';
 import AnswerLinks from '@/components/AnswerLinks';
 import { HELP_ANSWER_LINKS } from '@/lib/answerLinks';
+import ReportProblem from '@/components/ReportProblem';
 import type { LabelKey } from '@/lib/labelKeys';
 import { planCopyVars } from '@/lib/planCopyVars';
 
@@ -181,6 +182,8 @@ export default function HelpPage() {
           <EmailLinked text={t('HELP_STUCK_BODY')} />
         </div>
       </div>
+
+      <ReportProblem />
 
     </div>
   );
