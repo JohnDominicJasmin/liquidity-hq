@@ -194,9 +194,6 @@ export default function MarketsTerminal() {
       `}</style>
 
       <div style={{ maxWidth: 860, margin: '0 auto', padding: '0 12px 80px' }}>
-        {/* For screen readers and search engines only, same as /calc: the visible title below is a styled div,
-            so without this the page had no heading that names it. */}
-        <h1 className="sr-only">{t('MARKETS_PAGE_TITLE')}</h1>
 
         {/* Header */}
         <div className="mkt-top" style={{
@@ -206,20 +203,11 @@ export default function MarketsTerminal() {
           marginBottom: 12, position: 'sticky', top: 52,
           background: 'var(--bg)', zIndex: 10,
         }}>
-          <button
-            onClick={() => router.back()}
-            style={{
-              fontSize: 'var(--fs-caption)', color: 'var(--txt3)', padding: '4px 10px',
-              border: '0.5px solid var(--bdr)', borderRadius: 0,
-              background: 'none', cursor: 'pointer', flexShrink: 0,
-            }}
-          >
-            {t('MARKETS_BACK_BUTTON')}
-          </button>
           <div>
-            <div style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--txt)' }}>
+            {/* THE ONE HEADING (bounty PM-B19): the page name was printed three times (a hidden heading, this title and the header's screen name), and a Back button went to wherever the reader had been. This title is now the page's h1; navigation is the nav's job. */}
+            <h1 style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--txt)', margin: 0 }}>
               {t('MARKETS_PAGE_TITLE')}
-            </div>
+            </h1>
             {!feedDown && (
               <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 1 }}>
                 {t('MARKETS_COINS_LIVE_SUFFIX', { count: countText(liveCount) })}
