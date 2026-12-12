@@ -9702,6 +9702,11 @@ html .csb2-grade-legend { display: flex; flex-wrap: wrap; gap: 2px 14px; }
 html .csb2-grade-legend > span { white-space: nowrap; }
 
 
+/* DASHBOARD slop polish (M6 item 8): the flag line in the Market read card and the tiles in the Coin signals card lose their boxes; the flag tag is plain text. */
+html .mr-flag { border: 0; background: none; padding: 0; }
+html .mr-flag-tag { background: none; padding: 0; border-radius: 0; }
+html #tour-coin-signals .edge-card { border: 0; border-radius: 0; background: none; padding: 0; }
+
 /* ARENA polish (#2875 PR 3, these four only): the "updated" pill is plain small text. */
 html .av-updated { background: none; border-color: transparent; padding-inline: 0; font-weight: 400; color: var(--txt3); }
 
