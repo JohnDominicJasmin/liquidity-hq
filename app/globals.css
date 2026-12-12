@@ -2793,7 +2793,7 @@ body.nav-drawer-open .gchat-fab { opacity: 0; pointer-events: none; }
 .liq-current-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--purple); box-shadow: 0 0 8px var(--purple); flex-shrink: 0; }
 .liq-current-price { font-size: var(--fs-data); font-weight: 700; color: #fff; font-family: var(--font-mono), monospace; font-variant-numeric: tabular-nums; }
 .liq-current-chg { font-size: var(--fs-data); font-weight: 700; font-variant-numeric: tabular-nums; }
-.liq-current-tag { font-size: var(--fs-caption); font-weight: 700; color: var(--purple); background: var(--purple-bg); border: 0.5px solid var(--purple-bdr); padding: 2px 7px; border-radius: 6px; }
+.liq-current-tag { font-size: var(--fs-caption); font-weight: 700; color: var(--txt2); }   /* plain text, not a capsule (#2875 G6) */
 .liq-current-oi { font-size: var(--fs-caption); color: var(--txt3); margin-left: auto; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 /* THE ONE ON /liq THAT IS NOT AN OPACITY BUG (#836).
  *
@@ -3533,11 +3533,11 @@ html[data-theme="light"] { background: var(--bg0); }
    Pulling the offset negative draws the SAME global ring INSIDE the input's
    own box instead, which the row's overflow can't touch. */
 .ps-inp:focus-visible { outline-offset: -2px; }
-.ps-inp-stop:focus { box-shadow: inset 0 0 0 1px rgba(248,113,113,.3); }
-.ps-inp-tp:focus   { box-shadow: inset 0 0 0 1px rgba(52,211,153,.3); }
+.ps-inp-stop:focus { box-shadow: inset 0 0 0 1px var(--red-bdr); }
+.ps-inp-tp:focus   { box-shadow: inset 0 0 0 1px var(--green-bdr); }
 .ps-presets { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
 .ps-preset  { flex: 0 0 auto; padding: 4px 12px; border-radius: 20px; border: 0.5px solid var(--bdr2); background: var(--bg3); color: var(--txt2); font-size: var(--fs-caption); font-weight: 600; cursor: pointer; }
-.ps-preset.on { background: rgba(26,122,255,.12); border-color: var(--purple-bdr); color: var(--purple); }
+.ps-preset.on { background: var(--accent-bg); border-color: var(--purple-bdr); color: var(--purple); }
 .ps-risk-line { font-size: var(--fs-caption); color: var(--txt3); margin-top: 8px; }
 /* Direction is a computed status, not a control - render it as a compact pill
    inside the results grid (not a full-width bar that reads as a button). */
@@ -3566,7 +3566,7 @@ html[data-theme="light"] { background: var(--bg0); }
    falls through to the global `*:focus-visible` ring (line 331) instead;
    the open-state box-shadow/border-color stays exactly as it was for
    aria-expanded (that's an "is this open" cue, not the focus indicator). */
-.ps-coin-trigger[aria-expanded="true"] { border-color: var(--accent-bdr); box-shadow: 0 0 0 3px var(--accent-bg); }
+.ps-coin-trigger[aria-expanded="true"] { border-color: var(--accent-bdr); }
 .ps-coin-trigger-dot   { width: 18px; height: 18px; border-radius: 50%; flex-shrink: 0; background: var(--bg3); border: 0.5px solid var(--bdr2); }
 .ps-coin-trigger-label { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ps-coin-chevron       { flex-shrink: 0; color: var(--txt3); transition: transform .15s; }
@@ -3575,7 +3575,7 @@ html[data-theme="light"] { background: var(--bg0); }
   position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 30;
   max-height: 260px; overflow-y: auto;
   background: var(--bg1); border: 0.5px solid var(--bdr2); border-radius: 10px;
-  padding: 4px; box-shadow: 0 12px 32px rgba(0,0,0,0.35);
+  padding: 4px;
 }
 .ps-coin-opt {
   width: 100%; display: flex; align-items: center; gap: 8px; text-align: left;
@@ -3588,15 +3588,15 @@ html[data-theme="light"] { background: var(--bg0); }
 .ps-live-btn    { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; padding: 0 14px; border-radius: 10px;
   border: 0.5px solid var(--accent-bdr); background: var(--accent-bg); color: var(--accent); font-size: var(--fs-label); font-weight: 700;
   cursor: pointer; font-variant-numeric: tabular-nums; transition: background 0.15s, border-color 0.15s; }
-.ps-live-btn:hover { background: rgba(26,122,255,0.12); border-color: var(--accent); }
-.ps-live-dot    { width: 6px; height: 6px; border-radius: 50%; background: var(--green); box-shadow: 0 0 6px var(--green); flex-shrink: 0; }
+.ps-live-btn:hover { border-color: var(--accent); }
+.ps-live-dot    { width: 6px; height: 6px; border-radius: 50%; background: var(--green); flex-shrink: 0; }
 .ps-live-wait   { display: inline-flex; align-items: center; padding: 0 12px; font-size: var(--fs-caption); color: var(--txt3); white-space: nowrap; }
 .ps-results { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
 .ps-result  { background: var(--bg1); border: 0.5px solid var(--bdr); border-radius: var(--radius-card); padding: 10px 12px; }
 .ps-result-risk   { border-color: var(--red-bdr);   background: var(--red-bg); }
 .ps-result-profit { border-color: var(--green-bdr); background: var(--green-bg); }
 .ps-result-good   { border-color: var(--green-bdr); }
-.ps-result-warn   { border-color: rgba(217,119,6,.3); }
+.ps-result-warn   { border-color: var(--amber-bdr); }
 .ps-result-danger { border-color: var(--red-bdr); }
 .ps-rlbl { font-size: var(--fs-caption); color: var(--txt3); margin-bottom: 3px; }
 .ps-rval { font-size: var(--fs-label); font-weight: 700; color: var(--txt); }
@@ -9733,6 +9733,8 @@ html .ntab-count { background: none; color: inherit; padding: 0; font-weight: 40
 html .mb-macro-item { background: none; border: 0; padding: 0; }
 html .mb-macro-row { gap: 16px; }
 html .mb-page .lbl { font-family: var(--font-sans); font-size: var(--fs-label); color: var(--txt2); }
+/* CALCULATOR LABELS IN THE PAGE'S OWN FACE (UI avoid list, item 118, PM 2026-12-10): the section labels are not monospace. */
+html .calc-term-wrap .lbl { font-family: var(--font-sans); font-size: var(--fs-label); color: var(--txt2); }
 
 
 /* MARKETS polish (#2875 PR 8): the grade key spaced instead of dot-joined. */
@@ -9762,7 +9764,11 @@ html .csb2-grade-legend > span { white-space: nowrap; }
 .ph-line.pending { visibility: hidden; }
 .ph-line-x { flex: none; width: 44px; height: 44px; margin: -12px -12px -12px 0; display: inline-grid; place-items: center; background: none; border: 0; color: var(--txt3); cursor: pointer; padding: 0; }
 .ph-line-x:hover { color: var(--txt); }
-.ph-replay { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: 0; background: none; border: 0; padding: 0; color: var(--accent-2); font-size: var(--fs-caption); font-weight: 600; cursor: pointer; }
+.ph-replay { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: 0; background: none; border: 0; padding: 0; color: var(--txt2); text-decoration: underline; text-underline-offset: 2px; font-size: var(--fs-caption); font-weight: 600; cursor: pointer; }
+.ph-replay:hover { color: var(--txt); }
+/* On the pages that open with the tip (every page but Journal and Alerts): the space under it, and a 24 px link (WCAG 2.5.8) instead of 44 so the closed tip does not push the page down. */
+.ph-gap { margin-bottom: 14px; }
+.ph-replay.ph-gap { min-height: 24px; }
 
 .tjx-primary { flex: none; height: 40px; padding: 0 16px; background: var(--accent-solid); color: var(--on-accent); border: 0; border-radius: 0; font-size: var(--fs-label); font-weight: 600; cursor: pointer; transition: opacity 120ms ease-out; }
 .tjx-primary:hover { opacity: .9; }
