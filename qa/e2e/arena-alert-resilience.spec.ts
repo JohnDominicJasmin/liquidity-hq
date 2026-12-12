@@ -25,7 +25,8 @@ import { installPaidAiFence } from './_no-paid-ai';
 
 const OPEN_ALERT_FORM = { name: 'Set Alert', exact: true };
 const SAVE_CTA        = /Set Alert - /;
-const PRICE_INPUT     = '0.00';
+/* RE-ANCHORED for the empty price box (PM, #2989): the box's placeholder is now the live price ("BTC now $X"), not "0.00", so the field is found by its label, the way a person finds it. */
+const priceField = (p: import('@playwright/test').Page) => p.getByText('Target price', { exact: true }).locator('xpath=following::input[@type="number"][1]');
 
 async function installPriceAlertsSave(
   page: Page,
@@ -75,7 +76,7 @@ test.describe('arena price-alert save resilience (#1176, #1168)', () => {
       await armOnboardingDoneWatch(page);
 
       await page.getByRole('button', OPEN_ALERT_FORM).click();
-      await page.getByPlaceholder(PRICE_INPUT).fill('999999');
+      await priceField(page).fill('999999');
       await page.getByRole('button', { name: SAVE_CTA }).click();
 
       await expect.poll(() => fixture.posts(), {
@@ -88,7 +89,7 @@ test.describe('arena price-alert save resilience (#1176, #1168)', () => {
       expect(fired, 'onboarding:done must fire on a real save').toBe(true);
 
       // 1.5s auto-close, per saveArenaAlert()'s own setTimeout.
-      await expect(page.getByPlaceholder(PRICE_INPUT), 'the form should auto-close after a real save').toHaveCount(0, { timeout: 5_000 });
+      await expect(priceField(page), 'the form should auto-close after a real save').toHaveCount(0, { timeout: 5_000 });
     } finally {
       await ctx.close();
     }
@@ -107,7 +108,7 @@ test.describe('arena price-alert save resilience (#1176, #1168)', () => {
       await armOnboardingDoneWatch(page);
 
       await page.getByRole('button', OPEN_ALERT_FORM).click();
-      await page.getByPlaceholder(PRICE_INPUT).fill('999999');
+      await priceField(page).fill('999999');
       await page.getByRole('button', { name: SAVE_CTA }).click();
 
       await expect.poll(() => fixture.posts(), {
@@ -128,9 +129,9 @@ test.describe('arena price-alert save resilience (#1176, #1168)', () => {
 
       // The form must still be open, and the price the user typed must not
       // have been thrown away, since nothing was actually saved.
-      await expect(page.getByPlaceholder(PRICE_INPUT),
+      await expect(priceField(page),
         'a failed save must not auto-close the form - #1176').toBeVisible();
-      await expect(page.getByPlaceholder(PRICE_INPUT)).toHaveValue('999999');
+      await expect(priceField(page)).toHaveValue('999999');
     } finally {
       await ctx.close();
     }
