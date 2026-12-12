@@ -805,7 +805,8 @@ export default function SettingsPage() {
         {settings.account_size > 0 && settings.risk_pct > 0 && (
           <div className="st-at-risk">
             {t('SETTINGS_AT_RISK_PREFIX')}{' '}
-            <strong style={{ color: 'var(--red)' }}>
+            {/* BODY COLOUR, NOT RED (#2875 P5): the amount you chose to risk is not an error. */}
+            <strong style={{ color: 'var(--txt)' }}>
               ${(settings.account_size * settings.risk_pct / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </strong>
           </div>
