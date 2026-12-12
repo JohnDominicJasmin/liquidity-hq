@@ -2,7 +2,7 @@ import type { LabelKey } from '@/lib/labelKeys';
 
 /* THE EXPLAINERS' KEY LISTS, on their own (#2902 item 1): the on-page block runs in the browser, and importing them from lib/seoExplainers.ts
    brought the whole English table into the first load of every page that shows one. Keep this file free of any wording file. */
-export type ExplainerTopic = 'liq' | 'funding' | 'scanner' | 'calc' | 'hours' | 'econ' | 'markets' | 'news';
+export type ExplainerTopic = 'liq' | 'funding' | 'scanner' | 'calc' | 'hours' | 'econ' | 'markets' | 'news' | 'correlation';
 type Faq = { q: LabelKey; a: LabelKey };
 export const EXPLAINERS: Record<ExplainerTopic, { title: LabelKey; paras: LabelKey[]; faq: Faq[] }> = {
   liq: {
@@ -36,5 +36,9 @@ export const EXPLAINERS: Record<ExplainerTopic, { title: LabelKey; paras: LabelK
   news: {
     title: 'SEO_NEWS_TITLE', paras: ['SEO_NEWS_P1', 'SEO_NEWS_P2B'],
     faq: [{ q: 'SEO_NEWS_Q1', a: 'SEO_NEWS_A1' }, { q: 'SEO_NEWS_Q2', a: 'SEO_NEWS_A2' }, { q: 'SEO_NEWS_Q3', a: 'SEO_NEWS_A3' }, { q: 'SEO_NEWS_Q4', a: 'SEO_NEWS_A4' }],
+  },
+  correlation: {
+    title: 'SEO_CORRELATION_TITLE', paras: ['SEO_CORRELATION_P1', 'SEO_CORRELATION_P2'],
+    faq: [{ q: 'SEO_CORRELATION_Q1', a: 'SEO_CORRELATION_A1' }, { q: 'SEO_CORRELATION_Q2', a: 'SEO_CORRELATION_A2' }, { q: 'SEO_CORRELATION_Q3', a: 'SEO_CORRELATION_A3' }, { q: 'SEO_CORRELATION_Q4', a: 'SEO_CORRELATION_A4' }],
   },
 };
