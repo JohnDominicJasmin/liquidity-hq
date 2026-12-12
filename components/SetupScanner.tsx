@@ -6,6 +6,7 @@ import { SkeletonBar } from './Skeleton';
 import { Warn } from '@/components/icons';
 import { withAlpha } from '@/lib/color';
 import { useLabels } from '@/lib/labels';
+import { coinMatches } from '@/lib/coinSearch';
 import { setupWord } from '@/lib/shortWords';
 import { formatRsi } from '@/lib/rsi';
 
@@ -203,8 +204,7 @@ export default function SetupScanner({ coin: coinProp }: { coin?: CoinId }) {
 
   const searchDisplayed = useMemo(() => {
     if (!search.trim()) return displayed;
-    const q = search.trim().toLowerCase();
-    return displayed.filter(r => r.id.toLowerCase().includes(q));
+    return displayed.filter(r => coinMatches(r.id, search));
   }, [displayed, search]);
 
   // Count by direction
@@ -339,6 +339,15 @@ export default function SetupScanner({ coin: coinProp }: { coin?: CoinId }) {
             : strongOnly
               ? t('SETUP_SCANNER_NO_MATCH_STRONG')
               : t('SETUP_SCANNER_NO_MATCH_FILTER')}
+          {/* 142ax: the way out is in the message, not a thing to go and find. */}
+          {!search.trim() && strongOnly && (
+            <div style={{ marginTop: 10 }}>
+              <button type="button" data-testid="scanner-show-all" onClick={() => setStrongOnly(false)}
+                style={{ minHeight: 44, padding: '0 14px', background: 'none', border: '1px solid var(--bdr)', color: 'var(--accent-2)', fontSize: 'var(--fs-caption)', cursor: 'pointer' }}>
+                {t('SETUP_SCANNER_SHOW_ALL')}
+              </button>
+            </div>
+          )}
         </div>
       )}
 
