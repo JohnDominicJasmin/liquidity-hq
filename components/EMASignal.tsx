@@ -4,7 +4,6 @@ import { StrategySignal, StrategyVerdict, SIGNAL_OLD_BARS } from '@/lib/useEMASt
 import { CoinId } from '@/lib/marketStore';
 import { currencyPrefix } from '@/lib/coins';
 import { ROUND_TRIP_COST_PCT, TAKER_FEE_PCT, SLIPPAGE_PCT } from '@/lib/backtestEngine';
-import { withAlpha } from '@/lib/color';
 import { SkeletonBar } from '@/components/Skeleton';
 import { activatable } from '@/lib/activatable';
 import { useLabels } from '@/lib/labels';
@@ -336,7 +335,6 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
             /* An amber caution row (counter-trend): not a pass and not a fail, so it takes neither green nor red. */
             const warn = c.warn === true;
             const col  = warn ? 'var(--amber)' : pass === true ? 'var(--green-fg)' : pass === false ? 'var(--red)' : 'var(--txt-dim)';
-            const bg   = warn ? 'color-mix(in srgb, var(--amber) 8%, transparent)' : pass === true ? 'color-mix(in srgb, var(--green-2) 7%, transparent)' : pass === false ? 'color-mix(in srgb, var(--red) 7%, transparent)' : 'rgba(255,255,255,0.02)';
             const icon = warn ? '!' : pass === true ? '✓' : pass === false ? '✗' : '';   // an undetermined row has no mark (QA signed-out matrix: a bare dash)
             return (
               /* #939: the explain action was click-only. Spread conditionally -
@@ -350,8 +348,8 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
                   : {})}
                 style={{
                   display: 'flex', alignItems: 'center', gap: 6,
-                  padding: '5px 8px', borderRadius: 6,
-                  background: bg, border: `0.5px solid ${withAlpha(col, '22')}`,
+                  /* NEUTRAL ROW, COLOUR ONLY ON THE MARK (#2875 G8): the row used to be tinted and bordered red, green or amber; now only the tick or cross carries the colour. */
+                  padding: '5px 0',
                   cursor: canExplain ? 'pointer' : 'default',
                   transition: 'opacity 0.15s',
                 }}
