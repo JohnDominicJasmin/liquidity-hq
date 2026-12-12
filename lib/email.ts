@@ -36,6 +36,8 @@ interface TrialEndingArgs {
   locale?: Locale;
 }
 
+/* Server only: the build refuses this file in anything the browser loads. */
+import 'server-only';
 import { reportHealth, healthError } from '@/lib/apiHealth';
 import { WHOP_MANAGE_URL } from './checkout.ts';
 import { SUPPORT_EMAIL } from './supportContact.ts';
