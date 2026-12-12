@@ -1,6 +1,7 @@
 'use client';
 import { useLabels } from '@/lib/labels';
 import EmailLinked from '@/components/EmailLinked';
+import ReportProblemLink from '@/components/ReportProblemLink';
 
 const SECTIONS = [
   { titleKey: 'REFUND_SECTION_NO_REFUNDS_TITLE2', bodyKey: 'REFUND_SECTION_NO_REFUNDS_BODY2' },
@@ -82,6 +83,8 @@ export default function RefundPolicy() {
           </div>
         ))}
       </div>
+
+      <div style={{ marginBottom: 40 }}><ReportProblemLink topic="billing" /></div>
 
       <div style={{
         borderTop: '1px solid var(--bdr)',
