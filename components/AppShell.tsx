@@ -54,6 +54,7 @@ import CookieConsent from './CookieConsent';
 import MaintenanceScreen from './MaintenanceScreen';
 import AnnouncementBanner from './AnnouncementBanner';
 import TrialBanner from './TrialBanner';
+import PaymentFailedBanner from './PaymentFailedBanner';
 import { ProLockProvider } from './UpgradeGateModal';
 import { useAppConfig } from '@/lib/useAppConfig';
 import { MARKET_DATA_NEEDED_EVENT } from '@/lib/marketDataNeeded';
@@ -199,6 +200,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                     <main id="main-content" tabIndex={-1} className="app-content">
                       <FeedStatusChip />
                       <IdleSignOutNotice />
+                      <PaymentFailedBanner />
                       <TrialBanner />
                       <ProLockProvider key={pathname}><OnboardingGate>{children}</OnboardingGate></ProLockProvider>
                       <PlatformFooter />
