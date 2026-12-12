@@ -9773,7 +9773,8 @@ html .csb2-grade-legend > span { white-space: nowrap; }
 .tjx-outline.fit { width: auto; padding: 0 16px; }
 .tjx-outline.accent { color: var(--accent-2); border-color: var(--accent); }
 .tjx-outline:disabled { opacity: .45; cursor: not-allowed; }
-.tjx-link { background: none; border: 0; padding: 8px 0; color: var(--accent-2); font-size: var(--fs-caption); font-weight: 600; cursor: pointer; min-height: 44px; }
+.tjx-link { background: none; border: 0; padding: 8px 0; color: var(--txt2); text-decoration: underline; text-underline-offset: 2px; font-size: var(--fs-caption); font-weight: 600; cursor: pointer; min-height: 44px; }   /* a link is neutral and underlined, gold is for the one main action (#2875 G2) */
+.tjx-link:hover { color: var(--txt); }
 .tjx-primary:active, .tjx-outline:active, .tj-edit-btn:active, .tj-del-btn:active, .tj-tab:active { transform: translateY(1px); }
 .tjx-primary:focus-visible, .tjx-outline:focus-visible, .tj-edit-btn:focus-visible, .tj-del-btn:focus-visible, .tj-tab:focus-visible, .tjx-link:focus-visible, .ph-line-x:focus-visible, .ph-replay:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
