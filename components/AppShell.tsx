@@ -203,6 +203,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                       <PaymentFailedBanner />
                       <TrialBanner />
                       <ProLockProvider key={pathname}><OnboardingGate>{children}</OnboardingGate></ProLockProvider>
+                      <FeedStatusChip where="footer" />
                       <PlatformFooter />
                     </main>
                     <GrokChat />
