@@ -639,6 +639,8 @@
   "NOTIFS_BLOCKED_FIREFOX": "Notifications are blocked for this site. Click the lock icon next to the address, clear the blocked Notifications permission, then turn this on again.",
   "NOTIFS_BLOCKED_SAFARI": "Notifications are blocked for this site. Open Safari > Settings > Websites > Notifications, allow this site, then turn this on again.",
   "NOTIFS_BLOCKED_OTHER": "Notifications are blocked for this site. Allow them in your browser's site settings, then turn this on again.",
+  "NOTIFS_BLOCKED_ANDROID": "Notifications are blocked for this site. Tap the lock icon or the menu, open Site settings, set Notifications to Allow, then turn this on again.",
+  "NOTIFS_BLOCKED_IOS": "Notifications are blocked for this site. Open Settings > Notifications, find this app or your browser, turn on Allow Notifications, then turn this on again.",
   "ARENA_ALERT_NOTIFS_DENIED": "Notification permission denied. Enable in browser settings.",
   "ARENA_NOTIF_FUNDING_TITLE": "{coin} Extreme Funding",
   "ARENA_NOTIF_FUNDING_BODY": "{pct}% - {suffix}",
