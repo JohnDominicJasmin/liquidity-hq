@@ -995,12 +995,6 @@ body::after {
 .dash-section-hot::after {
   background: linear-gradient(90deg, rgba(52,211,153,0.2) 0%, transparent 100%);
 }
-.dash-section-hot::before {
-  content: '';
-  width: 5px; height: 5px; border-radius: 50%; flex-shrink: 0;
-  background: var(--green);
-  box-shadow: 0 0 5px var(--green);
-}
 
 /* ── CONTEXT SECTION DIVIDER - separates live signals from timing/macro ── */
 
@@ -2793,7 +2787,7 @@ body.nav-drawer-open .gchat-fab { opacity: 0; pointer-events: none; }
 .liq-current-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--purple); box-shadow: 0 0 8px var(--purple); flex-shrink: 0; }
 .liq-current-price { font-size: var(--fs-data); font-weight: 700; color: #fff; font-family: var(--font-mono), monospace; font-variant-numeric: tabular-nums; }
 .liq-current-chg { font-size: var(--fs-data); font-weight: 700; font-variant-numeric: tabular-nums; }
-.liq-current-tag { font-size: var(--fs-caption); font-weight: 700; color: var(--purple); background: var(--purple-bg); border: 0.5px solid var(--purple-bdr); padding: 2px 7px; border-radius: 6px; }
+.liq-current-tag { font-size: var(--fs-caption); font-weight: 700; color: var(--txt2); }   /* plain text, not a capsule (#2875 G6) */
 .liq-current-oi { font-size: var(--fs-caption); color: var(--txt3); margin-left: auto; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 /* THE ONE ON /liq THAT IS NOT AN OPACITY BUG (#836).
  *
@@ -7300,9 +7294,6 @@ body.nav-drawer-open .mobile-tab-bar { display: none !important; }
 [data-design="terminal"] .tnav-session {
   display: flex; align-items: center; gap: 6px; color: var(--txt2);
 }
-[data-design="terminal"] .tnav-session-dot {
-  width: 5px; height: 5px; background: var(--green); flex-shrink: 0;
-}
 /* #1114: .tnav overflows its own container from 768px (its own min-width
    breakpoint) up to ~900px. Hiding .tnav-session alone (the original fix
    here) was NOT enough - PM/DevOps audited the actual screenshots rather
@@ -8984,7 +8975,6 @@ main.app-content[data-chrome="none"] {
 [data-design="terminal"] .st-tg-dot,
 [data-design="terminal"] .tg-cond-dot,
 [data-design="terminal"] .cascade-dot,
-[data-design="terminal"] .dash-section-hot::before,
 [data-design="terminal"] .session-pill-dot,
 [data-design="terminal"] .liqfeed-dot,
 [data-design="terminal"] .fng-marker,
@@ -9762,7 +9752,11 @@ html .csb2-grade-legend > span { white-space: nowrap; }
 .ph-line.pending { visibility: hidden; }
 .ph-line-x { flex: none; width: 44px; height: 44px; margin: -12px -12px -12px 0; display: inline-grid; place-items: center; background: none; border: 0; color: var(--txt3); cursor: pointer; padding: 0; }
 .ph-line-x:hover { color: var(--txt); }
-.ph-replay { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: 0; background: none; border: 0; padding: 0; color: var(--accent-2); font-size: var(--fs-caption); font-weight: 600; cursor: pointer; }
+.ph-replay { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: 0; background: none; border: 0; padding: 0; color: var(--txt2); text-decoration: underline; text-underline-offset: 2px; font-size: var(--fs-caption); font-weight: 600; cursor: pointer; }
+.ph-replay:hover { color: var(--txt); }
+/* On the pages that open with the tip (every page but Journal and Alerts): the space under it, and a 24 px link (WCAG 2.5.8) instead of 44 so the closed tip does not push the page down. */
+.ph-gap { margin-bottom: 14px; }
+.ph-replay.ph-gap { min-height: 24px; }
 
 .tjx-primary { flex: none; height: 40px; padding: 0 16px; background: var(--accent-solid); color: var(--on-accent); border: 0; border-radius: 0; font-size: var(--fs-label); font-weight: 600; cursor: pointer; transition: opacity 120ms ease-out; }
 .tjx-primary:hover { opacity: .9; }
