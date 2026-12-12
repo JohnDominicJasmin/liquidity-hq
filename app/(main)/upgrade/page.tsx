@@ -537,7 +537,7 @@ export default function UpgradePage() {
         {/* #1606: where Whop sent the buyer back from the embedded checkout. Says only what is known: the payment arrived (Pro follows from the webhook),
             or it did not go through. It never says "you are Pro" from the URL: once the ACCOUNT reads Pro, the banner below takes over (142ba). */}
         {returnStatus && !isPro && (
-          <div role="status" data-testid="upgrade-return-banner" data-status={returnStatus} style={{ maxWidth: 520, margin: '0 auto 28px', padding: '14px 18px', borderRadius: 12, border: `1px solid ${returnStatus === 'succeeded' ? 'var(--accent)' : 'var(--bdr3)'}`, background: returnStatus === 'succeeded' ? 'var(--accent-bg)' : 'var(--bg1)', color: 'var(--txt)', fontSize: 'var(--fs-label)', lineHeight: 1.5, textAlign: 'center' }}>
+          <div role="status" data-testid="upgrade-return-banner" data-status={returnStatus} style={{ maxWidth: 520, margin: '0 auto 28px', padding: '14px 18px', color: 'var(--txt)', fontSize: 'var(--fs-label)', lineHeight: 1.5, textAlign: 'center' }}>
             {paidSignedOut ? t('UPGRADE_RETURN_SIGNED_OUT') : returnStatus === 'succeeded' ? t(checkGaveUp ? 'UPGRADE_PURCHASE_PENDING_LATE' : 'UPGRADE_RETURN_PENDING') : returnStatus === 'failed' ? t('UPGRADE_RETURN_FAILED') : t('UPGRADE_RETURN_CANCELED')}
             {paidSignedOut && (
               <div style={{ marginTop: 12, display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
@@ -566,7 +566,7 @@ export default function UpgradePage() {
             role="status"
             data-testid="upgrade-purchase-banner"
             data-state={isPro ? 'pro' : user ? 'pending' : 'signed-out'}
-            style={{ maxWidth: 520, margin: '0 auto 28px', padding: '14px 18px', borderRadius: 12, border: `1px solid ${isPro ? 'var(--accent)' : 'var(--bdr3)'}`, background: isPro ? 'var(--accent-bg)' : 'var(--bg1)', color: 'var(--txt)', fontSize: 'var(--fs-label)', lineHeight: 1.5, textAlign: 'center' }}
+            style={{ maxWidth: 520, margin: '0 auto 28px', padding: '14px 18px', color: 'var(--txt)', fontSize: 'var(--fs-label)', lineHeight: 1.5, textAlign: 'center' }}
           >
             {isPro ? t('UPGRADE_PURCHASE_PRO') : user ? t(checkGaveUp ? 'UPGRADE_PURCHASE_PENDING_LATE' : 'UPGRADE_PURCHASE_PENDING') : t('UPGRADE_PURCHASE_SIGNED_OUT')}
             {isPro && (
