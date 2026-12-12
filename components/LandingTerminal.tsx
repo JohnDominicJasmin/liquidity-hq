@@ -411,9 +411,7 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
 
       {/* ── FEATURES ── */}
       <section style={{ padding: isDesktop ? '64px 40px' : '30px 18px' }}>
-        <div style={{ fontSize: 10, fontFamily: 'var(--font-mono), monospace', color: 'var(--accent)' }}>
-          {dict.features.label}
-        </div>
+        {/* NO EYEBROW above the heading (owner's avoid list, #2875 P7). */}
         <h2 style={{ fontSize: isDesktop ? 34 : 24, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)', marginTop: 14, lineHeight: isDesktop ? undefined : 1.15 }}>
           {dict.features.h2}
         </h2>
@@ -498,9 +496,7 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
 
       {/* ── PRICING ── */}
       <section id="pricing" style={{ padding: isDesktop ? '64px 40px' : '30px 18px' }}>
-        <div style={{ fontSize: 10, fontFamily: 'var(--font-mono), monospace', color: 'var(--accent)' }}>
-          {dict.pricing.label}
-        </div>
+        {/* NO EYEBROW above the heading (owner's avoid list, #2875 P7). */}
         <h2 style={{ fontSize: isDesktop ? 34 : 24, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)', marginTop: 14 }}>
           {dict.pricing.h2}
         </h2>
