@@ -1809,6 +1809,8 @@ export const LABEL_KEYS = [
   'CHANGELOG_RELEASE_OF_DAY',
   'CHANGELOG_ENGLISH_NOTE',
   'CHANGELOG_ENGLISH_NOTE2',
+  // kept from this branch
+  'PWA_INSTALL_APPLE_HELP', 'SETTINGS_PUSH_IOS_HOMESCREEN', 'SETTINGS_TEST_PUSH_NOT_DELIVERED',
 ] as const;
 
 export type LabelKey = (typeof LABEL_KEYS)[number];

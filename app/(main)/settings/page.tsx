@@ -18,6 +18,7 @@ import { formatPlanDate } from '@/lib/planDate';
 import { playPing, unlockAudio, previewSound, SOUND_IDS, type SoundId } from '@/lib/arenaSound';
 import { normaliseSoundPrefs, type ArenaSoundPrefs } from '@/lib/arenaSoundPrefs';
 import type { LabelKey } from '@/lib/labelKeys';
+import InstallAppRow from '@/components/InstallAppRow';
 import { getAuthToken } from '@/lib/supabase';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { Turnstile, type TurnstileInstance } from '@marsidev/react-turnstile';
@@ -415,6 +416,9 @@ export default function SettingsPage() {
         // requestPermission method - feature-detect it rather than assume,
         // same as app/arena/page.tsx.
         if (!('Notification' in window) || typeof Notification.requestPermission !== 'function') {
+          // 142ci: an iPhone or iPad gets push only from the Home Screen copy of the app; "not supported" was the whole answer.
+          const appleTouch = /iPhone|iPad|iPod/.test(navigator.userAgent) && !window.matchMedia('(display-mode: standalone)').matches;
+          if (appleTouch) { setPushNote('SETTINGS_PUSH_IOS_HOMESCREEN'); return; }
           setPushNote('SETTINGS_PUSH_UNSUPPORTED');
           return;
         }
@@ -451,6 +455,7 @@ export default function SettingsPage() {
     }
   }
 
+  /* A subscription the push service no longer takes is renewed here and tried once more, rather than asking the person to switch it off and on. */
   async function handleTestPush() {
     setTestResult('idle');
     setTestWhy(null);
@@ -796,7 +801,8 @@ export default function SettingsPage() {
         {settings.account_size > 0 && settings.risk_pct > 0 && (
           <div className="st-at-risk">
             {t('SETTINGS_AT_RISK_PREFIX')}{' '}
-            <strong style={{ color: 'var(--red)' }}>
+            {/* BODY COLOUR, NOT RED (#2875 P5): the amount you chose to risk is not an error. */}
+            <strong style={{ color: 'var(--txt)' }}>
               ${(settings.account_size * settings.risk_pct / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </strong>
           </div>
@@ -912,6 +918,8 @@ export default function SettingsPage() {
             {t(testWhy === 'rate' ? 'SETTINGS_TEST_PUSH_WHY_RATE' : testWhy === 'nosub' ? 'SETTINGS_TEST_PUSH_WHY_NOSUB' : testWhy === 'down' ? 'SETTINGS_TEST_PUSH_WHY_DOWN' : 'SETTINGS_TEST_PUSH_WHY_OTHER')}
           </div>
         )}
+
+        <InstallAppRow />
 
         <div style={{ height: 1, background: 'var(--bdr)', margin: '4px 0 16px' }} />
 
