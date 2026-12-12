@@ -463,27 +463,51 @@ export async function applyWhopDelivery(
     if (applied) return { kind: 'ignored', reason: 'payment_already_counted' };
   }
 
-  // Same prefix switch as lib/tables.ts: the function that exists on prod is not the one that exists on dev (qa uses the dev database).
-  const fn = process.env.NEXT_PUBLIC_APP_ENV === 'dev' ? 'lhq_dev_user_id_by_email' : 'lhq_user_id_by_email';
-  const { data: accountId, error: idErr } = await sb.rpc(fn, { p_email: decision.payerEmail });
-  if (idErr) return { kind: 'error', what: 'account lookup by email', err: idErr };
-  if (typeof accountId !== 'string' || !accountId) {
-    // Paid, for one of our plans, and nobody to give it to YET: leave a pending claim (claimed at sign-up / sign-in by the same rules).
-    const r = await recordPendingClaim(sb, { paymentId, deliveryHash: i.payloadHash, payerEmail: decision.payerEmail, reason: 'no_account_for_payer_email' });
-    return { kind: 'review', reason: 'no_account_for_payer_email', paymentId, claimError: r.ok ? undefined : r.error, ...(r.created ? { tellPayer: { email: decision.payerEmail, why: 'no_account' as const } } : {}) };
+  /* A RENEWAL FOLLOWS THE MEMBERSHIP, NOT THE ADDRESS (money and access hunt, PM 2026-12-11). The first payment is matched to its account by the payer's email; from then on the membership link written at that grant
+     says whose subscription this is. A customer who changed the sign-in email since (Change email), or whose account differs from the address typed at checkout, used to have the next renewal find nobody: a pending claim
+     and a "Pro is waiting" email while Pro lapsed after the period they had paid for. Now a payment whose membership has a link row goes to that account when it still exists and is confirmed; with no link, or a link
+     to an account that is gone or unconfirmed, the email lookup below decides exactly as before. */
+  let accountId: string | null = null;
+  let acct: Awaited<ReturnType<Admin['auth']['admin']['getUserById']>>['data'] | null = null;
+  let viaLink = false;
+  if (decision.membershipId) {
+    const { data: linkRow, error: linkErr } = await sb.from(T.whop_webhook_events).select('body').eq('payload_hash', membershipHash(decision.membershipId)).maybeSingle();
+    if (linkErr) return { kind: 'error', what: 'membership link read', err: linkErr };
+    const linkedId = (linkRow?.body as MembershipLinkBody | null | undefined)?.account_id;
+    if (typeof linkedId === 'string' && linkedId) {
+      const { data: linkedUser, error: linkedUserErr } = await sb.auth.admin.getUserById(linkedId);
+      if (linkedUserErr && !/not found/i.test(linkedUserErr.message ?? '')) return { kind: 'error', what: 'linked account read', err: linkedUserErr };
+      if (linkedUser?.user && linkedUser.user.email_confirmed_at) { accountId = linkedId; acct = linkedUser; viaLink = true; }
+    }
   }
-
-  const { data: acct, error: acctErr } = await sb.auth.admin.getUserById(accountId);
-  if (acctErr && !/not found/i.test(acctErr.message ?? '')) return { kind: 'error', what: 'account read', err: acctErr };
+  if (!accountId) {
+    // Same prefix switch as lib/tables.ts: the function that exists on prod is not the one that exists on dev (qa uses the dev database).
+    const fn = process.env.NEXT_PUBLIC_APP_ENV === 'dev' ? 'lhq_dev_user_id_by_email' : 'lhq_user_id_by_email';
+    const { data: idByEmail, error: idErr } = await sb.rpc(fn, { p_email: decision.payerEmail });
+    if (idErr) return { kind: 'error', what: 'account lookup by email', err: idErr };
+    if (typeof idByEmail !== 'string' || !idByEmail) {
+      // Paid, for one of our plans, and nobody to give it to YET: leave a pending claim (claimed at sign-up / sign-in by the same rules).
+      const r = await recordPendingClaim(sb, { paymentId, deliveryHash: i.payloadHash, payerEmail: decision.payerEmail, reason: 'no_account_for_payer_email' });
+      return { kind: 'review', reason: 'no_account_for_payer_email', paymentId, claimError: r.ok ? undefined : r.error, ...(r.created ? { tellPayer: { email: decision.payerEmail, why: 'no_account' as const } } : {}) };
+    }
+    accountId = idByEmail;
+    const { data: byEmailUser, error: acctErr } = await sb.auth.admin.getUserById(accountId);
+    if (acctErr && !/not found/i.test(acctErr.message ?? '')) return { kind: 'error', what: 'account read', err: acctErr };
+    acct = byEmailUser;
+  }
   if (!acct?.user) return { kind: 'review', reason: 'account_not_found', paymentId };
-  if (!payerOwnsAccount(decision.payerEmail, acct.user.email)) return { kind: 'review', reason: 'payer_email_does_not_match_account', paymentId };
+  if (!viaLink && !payerOwnsAccount(decision.payerEmail, acct.user.email)) return { kind: 'review', reason: 'payer_email_does_not_match_account', paymentId };
   // Only a confirmed address can receive a payment's Pro (an unconfirmed sign-up could be someone squatting the address).
   if (!acct.user.email_confirmed_at) {
     const r = await recordPendingClaim(sb, { paymentId, deliveryHash: i.payloadHash, payerEmail: decision.payerEmail, reason: 'account_email_not_confirmed' });
     return { kind: 'review', reason: 'account_email_not_confirmed', paymentId, claimError: r.ok ? undefined : r.error, ...(r.created ? { tellPayer: { email: decision.payerEmail, why: 'unconfirmed' as const } } : {}) };
   }
 
-  const res = await grantOnce(sb, paymentId, accountId, decision, receivedAt === undefined ? now : paidAt(receivedAt, now, decision.add));
+  /* THE PERIOD COUNTS FROM THE PAYMENT, NOT FROM THE DELIVERY (same hunt): Whop retries a failed delivery for up to 71 hours, and a renewal delivered late used to count from the day it arrived, so the customer lost
+     those hours at the end of the period they paid for. The payment's own paid time is used when the body carries one and it is not in the future; paidAt() still never forfeits paid time (a period that has fully elapsed
+     counts from now), and a replay counts from the payment's time, else from the stored receipt, as before. */
+  const countFrom = paidAt(payment?.paidAt ?? receivedAt, now, decision.add);
+  const res = await grantOnce(sb, paymentId, accountId, decision, countFrom);
   if (res.kind === 'granted') {
     if (res.plan === 'annual') await stopSupersededMemberships(sb, accountId, env).catch((e) => apiError('whop/grant', e));
     return { kind: 'granted', plan: res.plan, periodEnd: res.periodEnd };
