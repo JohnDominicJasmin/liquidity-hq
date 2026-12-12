@@ -516,7 +516,7 @@
   "CHAT_ANSWER_CUT_SHORT": "This answer was cut short. Ask a follow-up to continue.",
   "LOGIN_BAN_REASON": "{message} Reason: {reason}",
   "ALERTS_ERR_SIGN_IN": "Sign in again to continue.",
-  "AI_ERR_UNAVAILABLE": "AI is unavailable right now. Nothing was charged. Try again later.",
+  "AI_ERR_UNAVAILABLE": "AI is unavailable right now. Nothing was charged. Try again in a few minutes.",
   "ACCOUNT_SIGN_IN_AGAIN_TO_CONTINUE": "Sign in again to continue",
   "ALERTS_AGO_JUST_NOW": "just now",
   "ALERTS_AGO_MINUTES": "{n}m ago",
