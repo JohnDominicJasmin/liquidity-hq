@@ -35,14 +35,15 @@ export default function ChangeEmail() {
   const pendingEmail = (user as { new_email?: string | null } | null)?.new_email ?? null;
   const providers = (user?.app_metadata as { providers?: string[]; provider?: string } | undefined);
   const usesEmail = providers?.providers ? providers.providers.includes('email') : providers?.provider === 'email';
-  if (!user?.email || !usesEmail) return null;
+  /* Once a link has been sent this block stays, whatever the user object does next: the confirmation is the answer to the press. */
+  if ((!user?.email || !usesEmail) && !sentTo) return null;
 
   const submit = async () => {
     const next = value.trim();
     setError(null);
     setSentTo(null);
     if (!EMAIL.test(next)) { setError(t('ACCOUNT_EMAIL_CHANGE_INVALID')); return; }
-    if (next.toLowerCase() === (user.email ?? '').toLowerCase()) { setError(t('ACCOUNT_EMAIL_CHANGE_SAME')); return; }
+    if (next.toLowerCase() === (user?.email ?? '').toLowerCase()) { setError(t('ACCOUNT_EMAIL_CHANGE_SAME')); return; }
     setBusy(true);
     setNeedsSignIn(false);
     try {
@@ -69,10 +70,12 @@ export default function ChangeEmail() {
 
   return (
     <div className="st-field" data-testid="change-email">
-      <div className="st-field-label">{t('ACCOUNT_EMAIL_CHANGE_LABEL')}</div>
+      <label className="st-field-label" htmlFor={inputId}>{t('ACCOUNT_EMAIL_CHANGE_LABEL')}</label>
       <input
+        id={inputId}
         type="email"
-        className="st-input"
+        className="login-email-input"
+        aria-describedby={helpId}
         autoComplete="email"
         inputMode="email"
         placeholder={t('ACCOUNT_EMAIL_CHANGE_PLACEHOLDER')}
@@ -80,12 +83,13 @@ export default function ChangeEmail() {
         value={value}
         onChange={(e) => setValue(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && !busy) void submit(); }}
-        style={{ marginTop: 6 }}
+        style={{ marginTop: 6, minHeight: 48 }}
       />
+      <div id={helpId} className="st-desc" style={{ marginTop: 6 }}>{t('ACCOUNT_EMAIL_CHANGE_HELP')}</div>
       <button type="button" className="st-save-btn" disabled={busy || !value.trim()} onClick={() => { void submit(); }} style={{ marginTop: 8 }}>
         {t('ACCOUNT_EMAIL_CHANGE_BUTTON')}
       </button>
-      {sentTo && <div className="login-success-desc" role="status" style={{ marginTop: 8 }}>{t('ACCOUNT_EMAIL_CHANGE_SENT2')}</div>}
+      {sentTo && <div className="login-success-desc" role="status" style={{ marginTop: 8 }}>{t('ACCOUNT_EMAIL_CHANGE_SENT3', { email: sentTo })}</div>}
       {!sentTo && pendingEmail && <div className="login-success-desc" data-testid="email-change-pending" role="status" style={{ marginTop: 8 }}>{t('ACCOUNT_EMAIL_CHANGE_PENDING', { email: pendingEmail })}</div>}
       {needsSignIn && (
         <div className="login-error" data-testid="login-error" role="alert" style={{ marginTop: 8 }}>

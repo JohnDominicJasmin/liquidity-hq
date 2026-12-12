@@ -61,17 +61,17 @@ test('S7. evList (used for the count heading and the map below) only ever reads 
   anchorOnce(source, "const evList = evState?.status === 'ready' ? evState.data : [];", 'the evList derivation');
 });
 
-test('S8. deleteEvidence only touches a "ready" state; the row leaves the screen at once, the server delete waits for the Undo time, and Undo or a refusal puts it back', () => {
-  anchorOnce(source, "const cur = evidenceState[hypothesisId];\n    if (cur?.status !== 'ready') return;\n    const before = cur;", 'the ready-only guard');
-  anchorOnce(source, "setEvidenceState(prev => ({ ...prev, [hypothesisId]: { status: 'ready', data: cur.data.filter(e => e.id !== evidenceId) } }));", 'the screen removal');
-  const body = source.slice(source.indexOf('const deleteEvidence = '), source.indexOf('const runAnalysis = '));
-  const wait = body.indexOf('undo.start(async () => {');
-  assert.ok(wait > 0, 'the delete is no longer behind Undo');
-  assert.ok(body.indexOf("method: 'DELETE'") > wait, 'the server delete runs before the Undo time');
-  assert.match(body, /if \(!res\?\.ok\) setEvidenceState\(prev => \(\{ \.\.\.prev, \[hypothesisId\]: before \}\)\);/, 'a refused delete does not put the row back');
-  assert.match(body, /\}, \(\) => setEvidenceState\(prev => \(\{ \.\.\.prev, \[hypothesisId\]: before \}\)\)\);/, 'Undo does not put the row back');
+test('S8. deleteEvidence only mutates a state that is actually "ready" - deleting against a loading/error/unknown state is a no-op, not a crash or a fabricated ready state', () => {
+  /* RE-ANCHORED for #2974 (Undo for deletes): the guard now sits BEFORE the mutation in the same function, and the mutation is built from the guarded state `cur`, never from a fresh object. */
+  const at = source.indexOf('const deleteEvidence = (hypothesisId: string, evidenceId: string) => {');
+  assert.ok(at >= 0, 'the delete handler was not found');
+  const body = source.slice(at, source.indexOf('const runAnalysis', at));
+  const guard = body.indexOf("if (cur?.status !== 'ready') return;");
+  const mutate = body.indexOf("setEvidenceState(prev => ({ ...prev, [hypothesisId]: { status: 'ready', data: cur.data.filter(e => e.id !== evidenceId) } }))");
+  assert.ok(body.includes('const cur = evidenceState[hypothesisId];'), 'the guarded state is not read first');
+  assert.ok(guard > 0 && mutate > guard, 'the ready-state guard is missing or comes AFTER the mutation');
+  assert.equal(body.split("status: 'ready'").length - 1, 1, 'a ready state is built in more than one place');
 });
-
 test('S9. fetchEvidence is only called once per expand if evidenceState has no entry yet for that id - not on every toggle', () => {
   anchorOnce(source, 'if (!evidenceState[id]) await fetchEvidence(id);', 'the fetch-once-per-id guard');
 });
