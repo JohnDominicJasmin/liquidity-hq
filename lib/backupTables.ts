@@ -70,6 +70,8 @@ export interface BackupTable {
 export const BACKUP_TABLES: readonly BackupTable[] = [
   { table: T.user_subscriptions,    why: 'who has paid and what plan - the payment record', orderBy: ['user_id'] },
   { table: T.whop_webhook_events,   why: 'payment audit trail from the live processor', orderBy: ['payload_hash'] },
+  { table: T.email_optouts,         why: 'who asked not to be emailed (fingerprints only); losing it would email them again', orderBy: ['fingerprint'] },
+  { table: T.email_optout_key,      why: 'the key those fingerprints are made with; a new key would make every opt-out stop matching', orderBy: ['id'] },
   { table: T.ls_webhook_events,     why: 'payment audit trail, Lemon Squeezy era', orderBy: ['payload_hash'] },
   { table: T.boomfi_webhook_events, why: 'payment audit trail, BoomFi era', orderBy: ['payload_hash'] },
   { table: T.user_settings,         why: 'per-user configuration, including telegram_chat_id', orderBy: ['user_id'] },
@@ -80,6 +82,7 @@ export const BACKUP_TABLES: readonly BackupTable[] = [
   { table: T.push_subscriptions,    why: 'browser push endpoints - cannot be re-derived', orderBy: ['id'] },
   { table: T.hypotheses,            why: 'user-written research', orderBy: ['id'] },
   { table: T.hypothesis_evidence,   why: 'user-written research', orderBy: ['id'] },
+  { table: T.journal_notes,         why: 'user-written journal theses and trading rules', orderBy: ['user_id', 'kind'] },
   { table: T.labels,                why: 'live copy; rows exist that no migration inserted', orderBy: ['key', 'locale'] },
   { table: T.app_config,            why: 'feature flags and kill switches as actually set', orderBy: ['key'] },
   { table: T.admin_users,           why: 'who can reach /ops', orderBy: ['user_id'] },
