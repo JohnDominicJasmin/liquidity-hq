@@ -2793,7 +2793,7 @@ body.nav-drawer-open .gchat-fab { opacity: 0; pointer-events: none; }
 .liq-current-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--purple); box-shadow: 0 0 8px var(--purple); flex-shrink: 0; }
 .liq-current-price { font-size: var(--fs-data); font-weight: 700; color: #fff; font-family: var(--font-mono), monospace; font-variant-numeric: tabular-nums; }
 .liq-current-chg { font-size: var(--fs-data); font-weight: 700; font-variant-numeric: tabular-nums; }
-.liq-current-tag { font-size: var(--fs-caption); font-weight: 700; color: var(--purple); background: var(--purple-bg); border: 0.5px solid var(--purple-bdr); padding: 2px 7px; border-radius: 6px; }
+.liq-current-tag { font-size: var(--fs-caption); font-weight: 700; color: var(--txt2); }   /* plain text, not a capsule (#2875 G6) */
 .liq-current-oi { font-size: var(--fs-caption); color: var(--txt3); margin-left: auto; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 /* THE ONE ON /liq THAT IS NOT AN OPACITY BUG (#836).
  *
@@ -6589,7 +6589,10 @@ body.nav-drawer-open .mobile-tab-bar { display: none !important; }
      everywhere else, so it costs nothing on Android or in a desktop viewport. */
   /* PAGE 1 REVIEW: the floating stack (Ask AI at bottom 76 + 64, the setup card beside it) reaches 140px up from the bottom, so the reserve is the tab bar AND that stack: the last control of a page
      (Delete my account, Download my data, a Subscription heading) is never under either. */
-  .app-content { padding-bottom: calc(136px + env(safe-area-inset-bottom, 0px)); }
+  /* QA on the Journal (390, loading state): a short page is 100vh tall, so the footer sat where the Ask AI circle floats and could not be scrolled out from under it. 156 px is the stack (140) and a 16 px gap; the extra minimum height
+     gives a short page that much scroll room, so its last line can always be lifted clear of the circle and the Setup row. */
+  .app-content { padding-bottom: calc(156px + env(safe-area-inset-bottom, 0px)); }
+  .app-content:has(.journal-term-wrap, .alerts-term-wrap) { min-height: calc(100vh + 156px); }
   [data-theme="light"] .mobile-tab-bar { background: #ffffff; border-top-color: rgba(0,0,0,0.10); }
   /* On phones the bottom bar owns navigation; the top hamburger would just be
      a redundant second opener for the same drawer, so hide it here. Tablet
@@ -9762,7 +9765,11 @@ html .csb2-grade-legend > span { white-space: nowrap; }
 .ph-line.pending { visibility: hidden; }
 .ph-line-x { flex: none; width: 44px; height: 44px; margin: -12px -12px -12px 0; display: inline-grid; place-items: center; background: none; border: 0; color: var(--txt3); cursor: pointer; padding: 0; }
 .ph-line-x:hover { color: var(--txt); }
-.ph-replay { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: 0; background: none; border: 0; padding: 0; color: var(--accent-2); font-size: var(--fs-caption); font-weight: 600; cursor: pointer; }
+.ph-replay { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: 0; background: none; border: 0; padding: 0; color: var(--txt2); text-decoration: underline; text-underline-offset: 2px; font-size: var(--fs-caption); font-weight: 600; cursor: pointer; }
+.ph-replay:hover { color: var(--txt); }
+/* On the pages that open with the tip (every page but Journal and Alerts): the space under it, and a 24 px link (WCAG 2.5.8) instead of 44 so the closed tip does not push the page down. */
+.ph-gap { margin-bottom: 14px; }
+.ph-replay.ph-gap { min-height: 24px; }
 
 .tjx-primary { flex: none; height: 40px; padding: 0 16px; background: var(--accent-solid); color: var(--on-accent); border: 0; border-radius: 0; font-size: var(--fs-label); font-weight: 600; cursor: pointer; transition: opacity 120ms ease-out; }
 .tjx-primary:hover { opacity: .9; }
@@ -9819,10 +9826,18 @@ html .csb2-grade-legend > span { white-space: nowrap; }
 .tjx-fig b { font-family: var(--font-mono), monospace; font-variant-numeric: tabular-nums; font-size: var(--fs-label); font-weight: 500; color: var(--txt); }
 .tjx-note { margin: 0; padding-right: 8px; color: var(--txt2); font-size: var(--fs-caption); line-height: 1.5; font-style: normal; }
 .tj-trade > .tjx-outline { width: calc(100% - 8px); }
+/* From 768 px up (PM, picture review): the figures keep a fixed column width, left-aligned, so Entry, Stop and TP read as one group instead of spreading over the whole card; the tip's close x sits at the end of its line, not at the far edge of the page. */
+@media (min-width: 768px) {
+  .tjx-figs { grid-template-columns: repeat(3, 160px); padding-right: 0; }
+  .ph-line { justify-content: flex-start; }
+  .ph-line-x { margin: -12px 0 -12px -4px; }
+}
 .tjx-sk { gap: 12px; padding-right: 16px; }
 .tjx-sk i { display: block; height: 12px; background: var(--bdr); }
 .tjx-sk i.w40 { width: 40%; } .tjx-sk i.w70 { width: 70%; } .tjx-sk i.w100 { width: 100%; height: 28px; }
 @media (prefers-reduced-motion: no-preference) { .tjx-sk i { animation: tjx-pulse 1.4s ease-in-out infinite; } }
+/* FROM 768 the Journal and Alerts pages end with the same room the phone has, so the last content scrolls clear of the floating Ask AI and Setup pair (PM sign-off on the 768/1280 shots, 2026-12-11). */
+@media (min-width: 768px) { .app-content:has(.journal-term-wrap, .alerts-term-wrap) { padding-bottom: 120px; } }
 @keyframes tjx-pulse { 50% { opacity: .55; } }
 
 /* Alerts panels (same picture): flat panels, a status line with a square marker, labelled fields, saved alerts as rows with their own delete. */
@@ -9864,6 +9879,12 @@ html .csb2-grade-legend > span { white-space: nowrap; }
 .ax-panel .st-toggle::before { border-radius: 0; }
 .ax-panel .st-toggle-thumb { border-radius: 0; }
 .ax-panel .pa-select { height: 40px; border-radius: 0; border: 1px solid var(--txt3); background: var(--bg0); }
+/* FROM 768 (PM sign-off on the 768/1280 shots, 2026-12-11): the panels' content is a column of about 640 px, left-aligned, and the buttons size to their label (200 px at least) instead of running the full card width. The phone stays as it is. */
+@media (min-width: 768px) {
+  .ax-panel > * { max-width: 640px; }
+  .ax-panel > .tjx-primary, .ax-panel > .tjx-outline, .ax-panel .tjx-primary.block { width: auto; min-width: 200px; justify-self: start; }
+  .ax-panel .ax-actions .tjx-outline, .ax-panel .ax-actions .tjx-primary { min-width: 200px; }
+}
 /* THE SKIP LINK (components/SkipToContent.tsx): out of sight until a keyboard focuses it, then top left above everything. */
 .skip-link { position: fixed; left: 8px; top: -80px; z-index: 100000; padding: 10px 14px; background: var(--bg0); color: var(--txt); border: 1px solid var(--accent); border-radius: 6px; font-size: var(--fs-label); font-weight: 600; text-decoration: none; }
 .skip-link:focus { top: 8px; }
