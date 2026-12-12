@@ -200,14 +200,12 @@ test.describe('accessibility (signed in)', () => {
     try {
       await gotoGuarded(page, '/journal', { waitUntil: 'domcontentloaded' });
       await page.waitForSelector('[data-testid="journal-tab"]', { state: 'visible', timeout: 40_000 });
-      await page.evaluate(() => {
-        const b = [...document.querySelectorAll('[data-testid="journal-tab"]')]
-          .find(x => /history/i.test((x as HTMLElement).innerText || ''));
-        (b as HTMLElement | undefined)?.click();
-      });
+      /* RE-ANCHORED for the Journal redesign (bf764d980): the page opens on the Log tab, and a click made before hydration (domcontentloaded) is a silent no-op on the server-rendered button, so the
+         click is REPEATED until the history's edit button shows. Clicking History again when it is already open changes nothing. */
+      const historyTab = page.locator('[data-testid="journal-tab"]').filter({ hasText: /history/i }).first();
       // Needs account A's fixture trade to exist. If it does not, this fails
       // rather than passing on an empty history - which would be a false green.
-      await page.waitForSelector('[data-testid="journal-edit"]', { state: 'visible', timeout: 40_000 });
+      await expect.poll(async () => { await historyTab.click({ timeout: 5_000 }).catch(() => {}); return page.locator('[data-testid="journal-edit"]:visible').count(); }, { message: 'the History tab never showed an edit button for the fixture trade', timeout: 40_000, intervals: [500, 1_000, 2_000] }).toBeGreaterThan(0);
       await page.evaluate(() => (document.querySelector('[data-testid="journal-edit"]') as HTMLElement).click());
       await page.waitForSelector('[data-testid="journal-edit-form"]', { state: 'visible', timeout: 20_000 });
 
