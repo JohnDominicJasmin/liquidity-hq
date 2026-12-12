@@ -181,7 +181,7 @@ export function glossaryGraph(): JsonLdGraph {
       '@id': `${url}#${entry.slug}`,
       name: entry.term,
       description: entry.definition,
-      url: `${url}#${entry.slug}`,
+      url: `${url}/${entry.slug}`,
       inDefinedTermSet: url,
     })),
   };
@@ -195,6 +195,38 @@ export function breadcrumbGraph(name: string, path: string): JsonLdGraph {
     itemListElement: [
       { '@type': 'ListItem', position: 1, name: 'Home', item: BASE_URL },
       { '@type': 'ListItem', position: 2, name, item: `${BASE_URL}${path}` },
+    ],
+  };
+}
+
+/** One glossary term on its own page (/learn/<term>): a `DefinedTerm` that belongs to the glossary's `DefinedTermSet`. Name and description are the term and its definition
+ *  as the page shows them (the English the server renders). Built from `GLOSSARY_FLAT` like `glossaryGraph`, so it cannot describe a term the page does not show. */
+export function glossaryTermGraph(slug: string): JsonLdGraph | null {
+  const entry = GLOSSARY_FLAT.find((e) => e.slug === slug);
+  if (!entry) return null;
+  const setUrl = `${BASE_URL}/learn`;
+  const url = `${setUrl}/${entry.slug}`;
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'DefinedTerm',
+    '@id': url,
+    name: entry.term,
+    description: entry.definition,
+    url,
+    inLanguage: 'en',
+    inDefinedTermSet: { '@type': 'DefinedTermSet', '@id': setUrl, name: 'Crypto Trading Glossary', url: setUrl },
+  };
+}
+
+/** Home > Glossary > <term>. */
+export function glossaryTermBreadcrumbGraph(termName: string, slug: string): JsonLdGraph {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Home', item: BASE_URL },
+      { '@type': 'ListItem', position: 2, name: 'Crypto Trading Glossary', item: `${BASE_URL}/learn` },
+      { '@type': 'ListItem', position: 3, name: termName, item: `${BASE_URL}/learn/${slug}` },
     ],
   };
 }
