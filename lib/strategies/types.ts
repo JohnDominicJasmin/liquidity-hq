@@ -81,6 +81,8 @@ export interface StrategyDef {
   /** The indicator chips the strategy menu switches on when this strategy is picked. ONLY chips that actually draw (SELECTABLE_INDICATOR_IDS: SMA, SAR, MACD, BOLL): the EMA ribbon, RSI,
    *  S/R and liquidity clusters are always-on chart layers, not chips, and VWAP / Divergence have no chart calculation yet, so a strategy that reads only those maps to none. */
   chips: readonly string[];
+  /** The moving-average periods this strategy draws. On 1w and 1M it has no call (analysis stays on 1d and below), but these lines are still drawn for as much history as the chart holds. */
+  lineOnlyPeriods?: readonly number[];
   /** Timeframes the server logs it on (the card works on any timeframe the Arena offers). */
   logTfs: readonly string[];
   /** `candles` are CLOSED candles, oldest first. */

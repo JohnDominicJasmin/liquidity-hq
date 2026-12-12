@@ -1937,7 +1937,7 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
           ...base, name: 'strategyPolyline',
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           createPointFigures: ({ overlay, coordinates, bounding }: { overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
-            const { role, text, slot } = overlay.extendData as { role: string; text: string; slot?: number };
+            const { role, text, slot, ends, idx } = overlay.extendData as { role: string; text: string; slot?: number; ends?: number[]; idx?: number };
             const pts = coordinates.filter(c => c && isFinite(c.x) && isFinite(c.y));
             if (pts.length < 1) return [];
             const ink = roleInk(role);
@@ -1954,10 +1954,51 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
               return [{ type: 'text', attrs: { x: (bounding?.width ?? 9999) - 6, y: wholeAbove ? 12 + (slot ?? 0) * 17 : paneH - 12 - (slot ?? 0) * 17, text: `${text} ${wholeAbove ? '↑' : '↓'}`, align: 'right', baseline: wholeAbove ? 'top' : 'bottom' }, styles: labelStyles(roleInk(role)) }];
             }
             const end = pts[pts.length - 1];
+            /* ONE RULE, NO OVERLAP: the labels of this strategy's lines are put in order from the top of the screen down; when a label would sit within one label's height (17 px) of the one above it, it moves down to just under it. Every line works out the same stack from the same ends, so they agree. A label pushed below the pane is clamped to the pane's foot. */
+            let labelY = end.y;
+            if (ends && idx != null && ends.length > 1 && chartRef.current) {
+              const LH = 17;
+              const ys = ends.map((v, k) => {
+                if (k === idx) return end.y;
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                const o = Number.isFinite(v) ? (chartRef.current as any).convertToPixel?.({ value: v }, { paneId: 'candle_pane' }) : null;
+                const oy = Array.isArray(o) ? o[0]?.y : o?.y;
+                return typeof oy === 'number' && isFinite(oy) ? oy : NaN;
+              });
+              const order = ys.map((y, k) => ({ y, k })).filter(q => isFinite(q.y) && (q.k === idx || (q.y >= 0 && q.y <= paneH))).sort((m, n) => m.y - n.y || m.k - n.k);   // a line off the pane has its own edge label and never pushes this one
+              /* ONE STACK FOR LINES AND S/R TAGS (PM, QA picture of #3115: the EMA 200 label sat over the "S $68,594" tag): a label that would land within a tag's reach moves down to just under that tag, then the stack carries on from there, so a later label never goes back onto it. */
+              /* SAME ORDER AS THE LINES, EACH AS NEAR ITS LINE AS IT CAN BE (PM, 2026-12-12, QA picture of #3115: with a nearest-spot rule the EMA 200 label jumped to the top of the others, away from its line): the labels keep the top-to-bottom order of their lines and sit at least 17 px apart. Where they are too close, the group is spread about its centre (isotonic least-squares: the smallest total movement that keeps the order and the gaps), so no label goes far from its line. Then a label that lands within 14 px of an S/R tag drops to just under it and the labels after it follow. Every line works out the same layout from the same ends, so they agree. */
+              const n = order.length;
+              const z = order.map((q, r) => q.y - r * LH);
+              const blocks: Array<{ sum: number; cnt: number }> = [];
+              for (const v of z) {
+                blocks.push({ sum: v, cnt: 1 });
+                while (blocks.length > 1 && blocks[blocks.length - 2].sum / blocks[blocks.length - 2].cnt > blocks[blocks.length - 1].sum / blocks[blocks.length - 1].cnt) {
+                  const b = blocks.pop()!; const a = blocks[blocks.length - 1]; a.sum += b.sum; a.cnt += b.cnt;
+                }
+              }
+              const pos: number[] = [];
+              for (const b of blocks) for (let c = 0; c < b.cnt; c++) pos.push(b.sum / b.cnt + pos.length * LH);
+              const lo = 10, hi = paneH - 10;
+              for (let r = 0; r < n; r++) pos[r] = Math.max(lo, pos[r]);
+              for (let r = 1; r < n; r++) pos[r] = Math.max(pos[r], pos[r - 1] + LH);
+              for (let r = n - 2; r >= 0; r--) if (pos[r + 1] > hi) pos[r] = Math.min(pos[r], pos[r + 1] - LH);
+              const tags = srTagCenters(chartRef.current, srTagPricesRef.current);
+              for (let r = 0; r < n; r++) {
+                if (r > 0) pos[r] = Math.max(pos[r], pos[r - 1] + LH);
+                for (let guard = 0; guard < 8; guard++) {
+                  const hit = tags.find(tc => Math.abs(pos[r] - tc) < SR_TAG_APART_PX);
+                  if (hit === undefined) break;
+                  pos[r] = hit + SR_TAG_APART_PX;
+                }
+              }
+              const mine = order.findIndex(q => q.k === idx);
+              if (mine >= 0) labelY = Math.min(pos[mine], hi);
+            }
             // ONE point is a text tag only (the existing ribbon line it labels is already drawn by the chart)
             return [
               ...(pts.length >= 2 ? [{ type: 'line', attrs: { coordinates: pts }, styles: { style: 'solid', color: ink, size: 1.25 } }] : []),
-              { type: 'text', attrs: { x: end.x + 4, y: end.y, text, align: 'left', baseline: 'middle' }, styles: labelStyles(ink) },
+              { type: 'text', attrs: { x: end.x + 4, y: labelY, text, align: 'left', baseline: 'middle' }, styles: labelStyles(ink) },
             ];
           },
         });
@@ -3146,7 +3187,10 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
       const series = computeEmaSeries(emaBarsRef.current, n);
       return series.length >= 2 ? series.map(q => ({ timestamp: q.timestamp, value: q.value })) : null;
     };
-    ov.lines.forEach((l, li) => add('strategyPolyline', fullEma(l) ?? l.points.map(p => ({ timestamp: p.ts, value: p.price * unit })), { role: l.role, text: tl(l.labelKey, l.labelParams), slot: li }));
+    /* LINE LABELS NEVER OVERLAP (owner, #1263 item 145; QA picture of #3115, BTC 1w 390: the EMA 20 and EMA 50 labels sat on each other at the right end): every polyline is built first, and each carries the last value of ALL the lines so its label can find where the others' labels sit. */
+    const lineSeries = ov.lines.map(l => fullEma(l) ?? l.points.map(p => ({ timestamp: p.ts, value: p.price * unit })));
+    const lineEnds = lineSeries.map(q => (q.length ? q[q.length - 1].value : NaN));
+    ov.lines.forEach((l, li) => add('strategyPolyline', lineSeries[li], { role: l.role, text: tl(l.labelKey, l.labelParams), slot: li, ends: lineEnds, idx: li }));
     const byPrice = [...ov.levels].sort((a, b) => a.price - b.price);
     const prices = byPrice.map(l => l.price * unit);
     ov.levels.forEach(l => add('strategyLevelLine', [{ timestamp: l.fromTs, value: l.price * unit }], { role: l.role, prices, rank: byPrice.indexOf(l), slotBase: ov.lines.length, text: `${tl(l.labelKey, l.labelParams)} ${px}${fmtPx(l.price * unit)}` }));
