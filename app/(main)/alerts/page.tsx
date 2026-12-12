@@ -31,6 +31,7 @@ import { track } from '@/lib/analytics';
 import { SHOW_PERFORMANCE_STATS } from '@/lib/flags';
 import { alertErrorText } from '@/lib/alertErrorText';
 import { useFormDraft } from '@/lib/useFormDraft';
+import { TEXT_LIMITS } from '@/lib/ownRowLimits';
 import { dateLocale } from '@/lib/dateLocale';
 
 interface PriceAlert { id: number; coin: string; target_price: number; direction: string; label: string; created_at: string }
@@ -94,7 +95,7 @@ export default function AlertsPage() {
      read in this, the cards fell through to the Pro "Connect Telegram" form
      while auth loaded, and a Free visitor saw it switch to locked. */
   const entitlementsResolving = authLoading || (!!user && entitlementsLoading);
-  const { settings, loading: settingsLoading, refresh: refreshSettings } = useSettings();
+  const { settings, loading: settingsLoading, settingsLoadStatus, refresh: refreshSettings } = useSettings();
   const [upgradeGate, setUpgradeGate] = useState<string | null>(null);
 
   // The daily summary is opt-in and goes out at the user's chosen hour in their own timezone (lib/dailySummary.ts). A saved setting, so
@@ -557,6 +558,18 @@ export default function AlertsPage() {
     setPaAdding(false);
   };
 
+  /* 142ca: a price alert goes out over Telegram only, and only with its switch on. Both were accepted without a word and then never sent. Said only once the
+     read has answered: a failed read must not claim either. */
+  const paNotConnected = settingsLoadStatus === 'ready' && !settings.telegram_chat_id;
+  const paTurnedOff = mutedLoaded && !muteLoadFailed && muted.has('price_alerts');
+  /* 142cb: a level the price has already passed fires on the next check. Said before saving, with the other direction one tap away. */
+  const paTarget = parseFloat(paPrice);
+  const paPassed = paLive != null && paTarget > 0 && (paDir === 'above' ? paLive >= paTarget : paLive <= paTarget);
+  const connectForPriceAlerts = () => {
+    document.getElementById('connect-telegram')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (!linkCode && !linkIssuing) void requestLinkCode();
+  };
+
   const oldestAlert = priceAlerts.length ? priceAlerts.reduce((a, b) => (new Date(b.created_at).getTime() < new Date(a.created_at).getTime() ? b : a)) : null;
   const removeOldestAndAdd = async () => {
     if (!oldestAlert) return;
@@ -571,6 +584,38 @@ export default function AlertsPage() {
     }
     setPaAdding(false);
     await addPriceAlert();
+  };
+
+  /* 142cc: a saved alert is changed where it is, not deleted and typed again. Only what was changed is sent, so a new note alone does not re-arm it. */
+  const [paEdit, setPaEdit] = useState<{ id: number; price: string; dir: 'above' | 'below'; label: string; saving: boolean } | null>(null);
+  const savePriceAlertEdit = async () => {
+    if (!paEdit || paEdit.saving) return;
+    const before = priceAlerts.find(a => a.id === paEdit.id);
+    const price = parseFloat(paEdit.price);
+    if (!before || !(price > 0)) { setPaError(t('ALERTS_ERR_INVALID')); return; }
+    const change: { target_price?: number; direction?: 'above' | 'below'; label?: string } = {};
+    if (price !== Number(before.target_price)) change.target_price = price;
+    if (paEdit.dir !== before.direction) change.direction = paEdit.dir;
+    if (paEdit.label !== (before.label ?? '')) change.label = paEdit.label;
+    if (Object.keys(change).length === 0) { setPaEdit(null); return; }
+    setPaError('');
+    setPaEdit({ ...paEdit, saving: true });
+    try {
+      const token = await getAuthToken();
+      const res = await fetch(`/api/price-alerts?id=${paEdit.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify(change),
+        signal: deadlineSignal(15_000),
+      });
+      const d = await res.json().catch(() => ({} as { error?: string }));
+      if (!res.ok) { setPaError(alertErrorText(t, res.status, d.error, 'ALERTS_SAVE_FAILED')); setPaEdit({ ...paEdit, saving: false }); return; }
+      setPriceAlerts(prev => prev.map(a => (a.id === before.id ? { ...a, ...change } : a)));
+      setPaEdit(null);
+    } catch {
+      setPaError(t('ALERTS_SAVE_FAILED'));
+      setPaEdit({ ...paEdit, saving: false });
+    }
   };
 
   const deletePriceAlert = (id: number) => {
@@ -754,7 +799,7 @@ export default function AlertsPage() {
           bot and the webhook writes the chat ID server-side. See
           supabase/migrations/20260807j_telegram_link_codes.sql for why the
           old paste-your-chat-ID form had to go. */
-      <section className="ax-panel" aria-label={t('ALERTS_CONNECT_TELEGRAM_TITLE')}>
+      <section className="ax-panel" id="connect-telegram" aria-label={t('ALERTS_CONNECT_TELEGRAM_TITLE')}>
         {settingsLoading ? (
           <SkeletonBar width={70} height={12} />
         ) : (
@@ -1033,18 +1078,43 @@ export default function AlertsPage() {
             </div>
             <div className="ax-field wide">
               <label htmlFor="pa-note">{t('ALERTS_NOTE_ARIA')}</label>
-              <input id="pa-note" className="ax-ctl" type="text" placeholder={t('ALERTS_NOTE_PLACEHOLDER')} value={paLabel} onChange={e => setPaLabel(e.target.value)} />
+              <input id="pa-note" className="ax-ctl" type="text" maxLength={TEXT_LIMITS.alertLabel} placeholder={t('ALERTS_NOTE_PLACEHOLDER')} value={paLabel} onChange={e => setPaLabel(e.target.value)} />
             </div>
           </div>
           <button type="button" className="tjx-outline accent" onClick={addPriceAlert} disabled={paAdding || !paPrice}>
             {paAdding ? t('ALERTS_ADDING') : t('ALERTS_ADD_ALERT_BUTTON')}
           </button>
+          <div role="status">
+            {paPassed && (
+              <div data-testid="price-alert-passed" className="ax-small" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 12px', marginTop: 10 }}>
+                <span style={{ color: 'var(--txt2)' }}>{t(paDir === 'above' ? 'ALERTS_PA_ALREADY_ABOVE' : 'ALERTS_PA_ALREADY_BELOW')}</span>
+                <button type="button" className="tjx-outline fit" data-testid="price-alert-flip" onClick={() => setPaDir(paDir === 'above' ? 'below' : 'above')}>
+                  {t(paDir === 'above' ? 'ALERTS_PA_USE_BELOW' : 'ALERTS_PA_USE_ABOVE')}
+                </button>
+              </div>
+            )}
+          </div>
           {paError && <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)', marginTop: 8 }}>{paError}{paError === t('ALERTS_ERR_SIGN_IN') && <SignInAgainLink />}</div>}
           {paAtLimit && oldestAlert && (
             <button type="button" className="tjx-outline fit" data-testid="remove-oldest-and-add" disabled={paAdding} onClick={() => { void removeOldestAndAdd(); }} style={{ marginTop: 8, minHeight: 44 }}>
               {t('ALERTS_REMOVE_OLDEST_AND_ADD', { alert: `${oldestAlert.coin.toUpperCase()} ${oldestAlert.direction === 'above' ? t('ALERTS_DIR_ABOVE_OPTION') : t('ALERTS_DIR_BELOW_OPTION')} ${oldestAlert.target_price}` })}
             </button>
           )}
+          {/* Under the form and above the saved alerts, so it is read both when saving one and beside the ones already saved. Plain lines, the button is the one action (#2875 G2, G3). */}
+          <div role="status">
+            {paNotConnected && (
+              <div data-testid="price-alert-unreachable" className="ax-small" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 12px', marginTop: 10 }}>
+                <span style={{ color: 'var(--txt2)' }}>{t('ALERTS_PA_NOT_CONNECTED')}</span>
+                <button type="button" className="tjx-outline fit" data-testid="price-alert-connect" onClick={connectForPriceAlerts}>{t('ALERTS_CONNECT_TELEGRAM_TITLE')}</button>
+              </div>
+            )}
+            {paTurnedOff && (
+              <div data-testid="price-alert-unreachable" className="ax-small" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 12px', marginTop: 10 }}>
+                <span style={{ color: 'var(--txt2)' }}>{t('ALERTS_PA_TURNED_OFF')}</span>
+                <button type="button" className="tjx-outline fit" data-testid="price-alert-turn-on" onClick={() => { void toggleMute('price_alerts'); }}>{t('ALERTS_PA_TURN_ON')}</button>
+              </div>
+            )}
+          </div>
           {undo.inlineFor('alert')}
           {paLoading ? (
             <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 10 }}>{t('ALERTS_LOADING')}</div>
@@ -1058,7 +1128,29 @@ export default function AlertsPage() {
             </div>
           ) : (
             <div className="ax-rows">
-              {priceAlerts.map(alert => (
+              {priceAlerts.map(alert => paEdit?.id === alert.id ? (
+                <div key={alert.id} className="ax-form" data-testid="price-alert-edit">
+                  <div className="ax-field">
+                    <label htmlFor="pa-edit-dir">{t('ALERTS_DIRECTION_ARIA')}</label>
+                    <select id="pa-edit-dir" className="ax-ctl" value={paEdit.dir} onChange={e => setPaEdit({ ...paEdit, dir: e.target.value as 'above' | 'below' })}>
+                      <option value="above">{t('ALERTS_DIR_ABOVE_OPTION')}</option>
+                      <option value="below">{t('ALERTS_DIR_BELOW_OPTION')}</option>
+                    </select>
+                  </div>
+                  <div className="ax-field">
+                    <label htmlFor="pa-edit-price">{t('ALERTS_PRICE_ARIA')}</label>
+                    <input id="pa-edit-price" className="ax-ctl mono" type="number" value={paEdit.price} onChange={e => setPaEdit({ ...paEdit, price: e.target.value })} autoFocus />
+                  </div>
+                  <div className="ax-field wide">
+                    <label htmlFor="pa-edit-note">{t('ALERTS_NOTE_ARIA')}</label>
+                    <input id="pa-edit-note" className="ax-ctl" type="text" maxLength={TEXT_LIMITS.alertLabel} placeholder={t('ALERTS_NOTE_PLACEHOLDER')} value={paEdit.label} onChange={e => setPaEdit({ ...paEdit, label: e.target.value })} />
+                  </div>
+                  <div className="ax-field wide" style={{ display: 'flex', gap: 8 }}>
+                    <button type="button" className="tjx-outline accent" disabled={paEdit.saving} onClick={() => { void savePriceAlertEdit(); }}>{t('TRADE_JOURNAL_HISTORY_SAVE_BUTTON')}</button>
+                    <button type="button" className="tjx-outline" disabled={paEdit.saving} onClick={() => { setPaEdit(null); setPaError(''); }}>{t('TRADE_JOURNAL_HISTORY_CANCEL_BUTTON')}</button>
+                  </div>
+                </div>
+              ) : (
                 <div key={alert.id} className="ax-row">
                   <div className="ax-row-main">
                     <div>
@@ -1071,6 +1163,7 @@ export default function AlertsPage() {
                     </div>
                     {alert.label && <div className="ax-row-note">{alert.label}</div>}
                   </div>
+                  <button type="button" className="tjx-outline fit" data-testid="price-alert-edit-open" onClick={() => { setPaError(''); setPaEdit({ id: alert.id, price: String(alert.target_price), dir: alert.direction === 'below' ? 'below' : 'above', label: alert.label ?? '', saving: false }); }}>{t('TRADE_JOURNAL_HISTORY_EDIT_TITLE')}</button>
                   <button type="button" className="tj-del-btn" aria-label={t('ALERTS_DELETE_ARIA')} onClick={() => deletePriceAlert(alert.id)}>
                     <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinejoin="round" /></svg>
                   </button>

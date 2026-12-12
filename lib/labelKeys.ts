@@ -807,7 +807,7 @@ export const LABEL_KEYS = [
   // distinct from the form's ARIA keys above, which label the form controls
   // that CREATE an alert, not the glyph-only markers on each already-saved one.
   'ALERTS_DIR_ABOVE_SR', 'ALERTS_DIR_BELOW_SR', 'ALERTS_DELETE_ARIA',
-  'ALERTS_NO_PRICE_ALERTS_TITLE', 'ALERTS_NO_PRICE_ALERTS_SUB', 'ALERTS_PRICE_ALERT_FOOTER',
+  'ALERTS_NO_PRICE_ALERTS_TITLE', 'ALERTS_NO_PRICE_ALERTS_SUB', 'ALERTS_PRICE_ALERT_FOOTER', 'ALERTS_PA_NOT_CONNECTED', 'ALERTS_PA_TURNED_OFF', 'ALERTS_PA_TURN_ON',
   // ALERTS_RECENTLY_FIRED_LABEL, ALERTS_REFRESH_BUTTON, ALERTS_NO_HISTORY_*,
   // ALERTS_AGO_* and ALERTS_AUTO_REFRESH_NOTE lived here for the "Recently
   // Fired" card, which was removed because it rendered an app-wide, in-memory
@@ -1809,6 +1809,7 @@ export const LABEL_KEYS = [
   'CHANGELOG_RELEASE_OF_DAY',
   'CHANGELOG_ENGLISH_NOTE',
   'CHANGELOG_ENGLISH_NOTE2',
+  'ALERTS_PA_ALREADY_ABOVE', 'ALERTS_PA_ALREADY_BELOW', 'ALERTS_PA_USE_BELOW', 'ALERTS_PA_USE_ABOVE',
 ] as const;
 
 export type LabelKey = (typeof LABEL_KEYS)[number];
