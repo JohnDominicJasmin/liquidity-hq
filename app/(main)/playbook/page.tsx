@@ -5,6 +5,9 @@ import { SECRET_LABEL_KEYS, framedPlayText } from '@/lib/secretsLabels';
 import { useLabels } from '@/lib/labels';
 import type { LabelKey } from '@/lib/labelKeys';
 import PageHint from '@/components/PageHint';
+import { useAuth } from '@/components/AuthProvider';
+import { PLAYS_NAME } from '@/lib/accountStorage';
+import { adoptIntoAccount, useAccountNotes } from '@/lib/useAccountNotes';
 
 type Cat = 'all' | 'hunt' | 'time' | 'trap' | 'psych' | 'fav';
 
@@ -12,23 +15,45 @@ const CAT_LABEL_KEYS: Record<string, LabelKey> = {
   hunt: 'PLAYBOOK_CAT_HUNT', time: 'PLAYBOOK_CAT_TIME', trap: 'PLAYBOOK_CAT_TRAP', psych: 'PLAYBOOK_CAT_PSYCH',
 };
 const CAT_CLS: Record<string, string>    = { hunt: 'cat-hunt', time: 'cat-time', trap: 'cat-trap', psych: 'cat-psych' };
+/** Starred plays of a visitor who is not signed in, and where every star lived before 142cm. */
+const DEVICE_STARS = 'pb-favs';
+
+function deviceStars(): number[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(DEVICE_STARS) ?? '[]') as unknown;
+    return Array.isArray(v) ? v.filter((n): n is number => Number.isInteger(n)) : [];
+  } catch {
+    return [];
+  }
+}
 
 export default function LiquidityPlaybook() {
   const { t }                = useLabels();
   const [query, setQuery]   = useState('');
   const [cat, setCat]       = useState<Cat>('all');
-  const [favs, setFavs]     = useState<number[]>([]);
+  const { user }            = useAuth();
+  const [local, setLocal]   = useState<number[]>([]);
 
+  /* 142cm: signed in, the stars are saved to the account. The ones starred in this browser before are added to it once. This runs BEFORE the account list is read
+     (effects run in the order written), so they are part of that read. */
   useEffect(() => {
-    try { setFavs(JSON.parse(localStorage.getItem('pb-favs') ?? '[]')); } catch { /* ignore */ }
-  }, []);
+    if (!user?.id) { setLocal(deviceStars()); return; }
+    const old = deviceStars();
+    if (old.length === 0) return;
+    adoptIntoAccount('plays', PLAYS_NAME, user.id, old.map(n => ({ id: String(n) })));
+    try { localStorage.removeItem(DEVICE_STARS); } catch { /* storage blocked */ }
+  }, [user?.id]);
+  const { notes, save, saveFailed, retry } = useAccountNotes<{ id: string }>('plays', PLAYS_NAME, user?.id);
+  const favs = user ? notes.map(n => Number(n.id)) : local;
 
   const toggleFav = (n: number) => {
-    setFavs(prev => {
-      const next = prev.includes(n) ? prev.filter(x => x !== n) : [...prev, n];
-      try { localStorage.setItem('pb-favs', JSON.stringify(next)); } catch { /* ignore */ }
-      return next;
-    });
+    if (user) {
+      save(favs.includes(n) ? notes.filter(x => x.id !== String(n)) : [...notes, { id: String(n) }]);
+      return;
+    }
+    const next = local.includes(n) ? local.filter(x => x !== n) : [...local, n];
+    setLocal(next);
+    try { localStorage.setItem(DEVICE_STARS, JSON.stringify(next)); } catch { /* storage blocked */ }
   };
 
   // The name and text a visitor reads are the translated ones, and so is what the search looks through.
@@ -76,6 +101,13 @@ export default function LiquidityPlaybook() {
           </button>
         ))}
       </div>
+
+      {saveFailed && (
+        <div role="alert" style={{ fontSize: 'var(--fs-caption)', color: 'var(--amber)', padding: '6px 0' }}>
+          {t('TRADE_JOURNAL_NOTES_NOT_SAVED')}{' '}
+          <button type="button" onClick={retry} style={{ background: 'none', border: 'none', padding: '4px 0', minHeight: 24, cursor: 'pointer', color: 'var(--accent)', textDecoration: 'underline', font: 'inherit' }}>{t('COMMON_TRY_AGAIN')}</button>
+        </div>
+      )}
 
       {filtered.length === 0 ? (
         <div className="empty">{cat === 'fav' ? t('PLAYBOOK_NO_FAVS') : t('PLAYBOOK_NO_MATCHES')}</div>
