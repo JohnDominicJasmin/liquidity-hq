@@ -1102,6 +1102,7 @@
   "CHAT_NO_LIVE_SEARCHES_TODAY": "No live searches left today",
   "CHAT_RATE_LIMIT_RESETS": "{what} - resets at {time}.",
   "CHAT_UNKNOWN_ERROR": "Unknown error",
+  "CHAT_NOT_ANSWERED": "Your question wasn't answered. It's still in the box.",
   "CHAT_QUICK_1": "Full analysis now",
   "CHAT_QUICK_2": "Best entry zone?",
   "CHAT_QUICK_3": "Key risks?",
