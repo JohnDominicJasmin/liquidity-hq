@@ -263,9 +263,8 @@ test('P1. who asks Auth: telegram/status and admin-auth on auth.getUser(); the w
   assert.deepEqual(getUserCallers, ['app/api/telegram/status/route.ts']);
   assert.ok(count('lib/admin-auth.ts', /\.auth\.getUser\(/g) > 0, 'lib/admin-auth.ts no longer asks Auth');
   // #1657: welcome-email and the claim check the token locally and ask Auth only when they have work (an unsent email, a waiting claim)
-  /* #2959, #2967, #2976, #3175 and the email preferences: an account deletion, a password change, a cancel and an email switch ask Auth, like the other write handlers; #2990: so does the problem report (it names the signed-in account on the report). */
-  assert.deepEqual(fetchAuthCallers, ['app/api/account/delete/route.ts', 'app/api/account/export/route.ts', 'app/api/account/password/route.ts', 'app/api/alert-prefs/route.ts', 'app/api/auth/welcome-email/route.ts', 'app/api/email/preferences/route.ts',
-    'app/api/push/subscribe/route.ts', 'app/api/push/test/route.ts', 'app/api/report-problem/route.ts', 'app/api/subscription/cancel/route.ts', 'app/api/telegram/link-code/route.ts', 'app/api/whop/claim/route.ts']);
+  /* #2959, #2967, #2976, #3175, the email preferences and #3219: an account deletion, an email switch, a password change, a cancel and the preferences ask Auth like the other write handlers; the problem report asks too. */
+  assert.deepEqual(fetchAuthCallers, ['app/api/account/delete/route.ts', 'app/api/account/email/route.ts', 'app/api/account/export/route.ts', 'app/api/account/password/route.ts', 'app/api/alert-prefs/route.ts', 'app/api/auth/welcome-email/route.ts', 'app/api/email/preferences/route.ts', 'app/api/push/subscribe/route.ts', 'app/api/push/test/route.ts', 'app/api/report-problem/route.ts', 'app/api/subscription/cancel/route.ts', 'app/api/telegram/link-code/route.ts', 'app/api/whop/claim/route.ts']);
   assert.equal(count('app/api/telegram/link-code/route.ts', /\bfetchAuthUser\(/g), 2, 'link-code create and unlink should both ask Auth');
 });
 
