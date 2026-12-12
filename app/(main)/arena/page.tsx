@@ -677,6 +677,21 @@ function ArenaContent() {
   const readError = readErrorCoin === selectedCoin ? readErrorRaw : '';
   /* Only a failure that running again could fix gets a retry: a lock or an untracked coin would just fail the same way (#2875 item 11). */
   const [readCanRetry, setReadCanRetry] = useState(false);
+  /* 142ha: the page is older than the server, and it already reloaded once a moment ago. The line says a newer version is ready and Update now reloads and runs the read again. */
+  const readStale = readError !== '' && readError === t('ARENA_READ_STALE_CLIENT2');
+  /* QA CAN FORCE THIS LINE FOR A PICTURE (test builds only): set window.__LHQ_QA_FORCE_ARENA_STALE__ = true before the page loads. NEXT_PUBLIC_APP_ENV is inlined at build, so on a
+     production build the condition is false and the effect body is removed. */
+  useEffect(() => {
+    if (process.env.NEXT_PUBLIC_APP_ENV === 'prod') return;
+    if ((window as unknown as { __LHQ_QA_FORCE_ARENA_STALE__?: unknown }).__LHQ_QA_FORCE_ARENA_STALE__ === true) setReadError(t('ARENA_READ_STALE_CLIENT2'));
+  }, [t]);
+  const updateNow = () => {
+    try {
+      sessionStorage.setItem(STALE_RERUN_KEY, JSON.stringify({ kind: readMode, coin: selectedCoin, tf: readTf, at: Date.now() }));
+      sessionStorage.setItem(STALE_RELOADED_KEY, String(Date.now()));
+    } catch { /* storage blocked: the page still reloads, the read is run by hand */ }
+    window.location.reload();
+  };
   // The read was refused as Pro-only (#1263): the error banner adds an Upgrade link.
   const [readProLocked, setReadProLocked] = useState(false);
   const [readMode,  setReadMode]      = useState<'quick' | 'deep'>('deep');
@@ -1833,7 +1848,7 @@ function ArenaContent() {
     // while one call was already in flight started a second paid AI call.
     // Guarding here, not just on a button's `disabled` prop, protects every
     // caller of readMarket, not only the ones a reviewer remembers to check.
-    if (readInFlightRef.current) return;
+    if (readInFlightRef.current) { console.info('[arena] read skipped: another read is in flight'); return; }
     readInFlightRef.current = true;
     const binanceSym = BINANCE_SYMS[selectedCoin] as string | undefined;
       /* BYBIT FROM THE UNIVERSE, BINANCE LEFT ON THE EDITORIAL MAP, and the asymmetry is the point
@@ -1889,11 +1904,13 @@ function ArenaContent() {
           : 0;
         if (ageSecs < getCacheTTL() / 1000 && pricePct < PRICE_MOVE_PCT && entry.result.tf === readTf) {
           readInFlightRef.current = false;
+          console.info('[arena] read served from the cached one (fresh, price within 0.5%)');
           return; // serve cache silently - no banner, no state change
         }
       }
     }
 
+    console.info(`[arena] read: started (${mode})`);
     /* THE PRICE THE READ WAS ASKED AT, not where it ended: a Deep read takes up to 200 s, and counting its own move as zero hid exactly the move the card should report (#1651 AI read hunt). */
     const priceAtStart = store.coins[selectedCoin]?.price ?? 0;
     setReadMode(mode); setReadErrorCoin(selectedCoin);
@@ -1953,6 +1970,7 @@ function ArenaContent() {
         detectedPatterns: detectedPatterns || undefined,
       };
 
+      console.info(`[arena] read: chart candles in (${candles.length})`);
       // Step 1.5 - fetch daily RSI (parallel, silent fail)
       let rsiDailyStr = '-';
       try {
@@ -1981,6 +1999,7 @@ function ArenaContent() {
         }
       } catch { /* silent */ }
 
+      console.info('[arena] read: daily RSI step done');
       // Step 2 - gather 34 market signals
       setReadStep(t('ARENA_STEP_READING_MARKET'));
       const ctx = { ...gatherContext(emaLoading), rsiDaily: rsiDailyStr, structureBreak };
@@ -2012,6 +2031,7 @@ function ArenaContent() {
          from. The indicator selection goes as identifiers; the sentences that tell the model to weigh them
          are instructions and live on the server with the rest of the prompt. */
       /* The picked strategy goes as its id only; the server computes its call from its own candles (owner order 2026-11-19). */
+      console.info(`[arena] read: asking /api/grok (${mode})`);
       const { result: res, usage } = await callGrokViaProxy(ctx, chartData, mode, selection, locale, strategy);
       if (usage) setGrokUsage(usage);
       track.arenaAnalysis(mode, selectedCoin);
@@ -2033,6 +2053,7 @@ function ArenaContent() {
          timeframe. A locked feature, not a failure: a labelled line plus an Upgrade link
          (PM-approved copy), instead of the raw code. /api/grok sends PRO_REQUIRED for fast
          timeframes only, which is why the line names them. */
+      console.info('[arena] read ended with', (e as { code?: string }).code ?? (e instanceof Error ? e.message.slice(0, 80) : 'error'));
       if ((e as { code?: string }).code === 'PRO_REQUIRED') {
         setReadError(t('ARENA_READ_FAST_TF_PRO_REQUIRED'));
         setReadProLocked(true);
@@ -2053,7 +2074,7 @@ function ArenaContent() {
             return;
           }
         } catch { /* storage blocked: fall through to the line */ }
-        setReadError(t('ARENA_READ_STALE_CLIENT'));
+        setReadError(t('ARENA_READ_STALE_CLIENT2'));
         return;
       }
       /* #1596: the server refuses Quick/Deep on a coin outside BTC/ETH/SOL for an account that has not paid (403 COIN_LOCKED). Reachable
@@ -2224,7 +2245,7 @@ function ArenaContent() {
        reach this directly. The server's own `isArenaTf` guard (lib/arenaContext.ts) would refuse a
        weekly `chart.tf` anyway; this turns that server refusal into a no-op instead of a spent click
        and an error banner. */
-    if (aboveAnalysisCeiling) return;
+    if (aboveAnalysisCeiling) { console.info('[arena] run stopped: the timeframe is above the analysis ceiling'); return; }
     if (kind === 'ask') {
       window.dispatchEvent(new CustomEvent('grok-chat', {
         detail: {
@@ -2255,10 +2276,11 @@ function ArenaContent() {
       }));
       return;
     }
-    if (!user) { window.location.href = '/login'; return; }
-    if (coinLocked) return; // #1596: Quick and Deep do not run on a locked coin (the server refuses it too)
+    if (!user) { console.info('[arena] run stopped: no signed-in user'); window.location.href = '/login'; return; }
+    if (coinLocked) { console.info('[arena] run stopped: the coin is locked for this plan'); return; } // #1596: Quick and Deep do not run on a locked coin (the server refuses it too)
     const entry = resultsCache[selectedCoin];
     const force = !!(entry && entryLocale(entry) === locale && entry.mode === kind && entry.result.tf === readTf && Date.now() - entry.result.analyzedAt > 30_000);
+    console.info(`[arena] run: calling the read (${kind}, force ${force})`);
     readMarket(selection, kind, force, emaSignal.loading, pickedStrategyId);
     window.dispatchEvent(new CustomEvent('onboarding:done', { detail: 'grok' }));
   };
@@ -2332,6 +2354,7 @@ function ArenaContent() {
     }
     staleRerunDone.current = true;
     try { sessionStorage.removeItem(STALE_RERUN_KEY); } catch { /* nothing kept */ }
+    console.info(`[arena] stale re-run: running ${kind}`);
     runStrategy(kind, strategySelection);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   });
@@ -3075,7 +3098,10 @@ function ArenaContent() {
           {readProLocked && (
             <>{' '}<Link href="/upgrade" style={{ color: 'inherit', fontWeight: 600, textDecoration: 'underline' }}>{entitlementStatus === 'entitled' ? t('TRIAL_BANNER_CTA') : t('TNAV_UPGRADE_LABEL')}</Link></>
           )}
-          {readCanRetry && (
+          {readStale && (
+            <>{' '}<button type="button" data-testid="arena-update-now" onClick={updateNow} style={{ minHeight: 44, display: 'inline-flex', alignItems: 'center', padding: '0 12px', background: 'var(--bg3)', border: 'none', borderRadius: 6, color: 'var(--txt)', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('ARENA_UPDATE_NOW')}</button></>
+          )}
+          {readCanRetry && !readStale && (
             <>{' '}<button type="button" data-testid="arena-read-retry" onClick={() => (runGate[readMode].locked ? runGate[readMode].onLocked() : runStrategy(readMode, strategySelection))} disabled={runGate[readMode].disabled} style={{ minHeight: 28, padding: '0 10px', background: 'none', border: '1px solid currentColor', borderRadius: 6, color: 'inherit', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('COMMON_TRY_AGAIN')}</button></>
           )}
         </div>
