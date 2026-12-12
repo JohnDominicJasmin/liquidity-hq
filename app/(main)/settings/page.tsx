@@ -198,6 +198,11 @@ function testWhyMs(res: Response | null): number { return res?.ok ? 3000 : 8000;
 
 const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? '';
 
+/* The range picked at setup, in the words the setup used (components/OnboardingFlow.tsx). */
+const ACCOUNT_RANGE_LABELS: Record<string, LabelKey> = {
+  '1k5k': 'ONBOARDING_FLOW_ACCT_1K_5K', '5k25k': 'ONBOARDING_FLOW_ACCT_5K_25K', '25k100k': 'ONBOARDING_FLOW_ACCT_25K_100K', '100kplus': 'ONBOARDING_FLOW_ACCT_100K_PLUS',
+};
+
 export default function SettingsPage() {
   const { t, locale } = useLabels();
   const { user, loading: authLoading, signOut, signOutAllDevices, entitlementStatus: authEntitlement, entitlementsLoading } = useAuth();
@@ -758,6 +763,9 @@ export default function SettingsPage() {
                 onChange={e => update({ account_size: num(e.target.value) })}
               />
             </div>
+            {settings.account_range && ACCOUNT_RANGE_LABELS[settings.account_range] && (
+              <div className="st-desc" data-testid="account-range-picked">{t('SETTINGS_ACCOUNT_RANGE_PICKED', { range: t(ACCOUNT_RANGE_LABELS[settings.account_range]) })}</div>
+            )}
           </div>
           <div className="st-field st-field-half">
             <label className="st-field-label">{t('SETTINGS_FIELD_RISK_PER_TRADE2')}</label>
@@ -796,7 +804,8 @@ export default function SettingsPage() {
         {settings.account_size > 0 && settings.risk_pct > 0 && (
           <div className="st-at-risk">
             {t('SETTINGS_AT_RISK_PREFIX')}{' '}
-            <strong style={{ color: 'var(--red)' }}>
+            {/* BODY COLOUR, NOT RED (#2875 P5): the amount you chose to risk is not an error. */}
+            <strong style={{ color: 'var(--txt)' }}>
               ${(settings.account_size * settings.risk_pct / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </strong>
           </div>

@@ -7,6 +7,7 @@ import { isValidSummaryHour } from '@/lib/dailySummaryPrefs';
 export interface UserSettings {
   // Trading profile
   account_size:       number;
+  account_range:      string | null;   // the range picked at setup ('1k5k' | '5k25k' | '25k100k' | '100kplus'); never a dollar figure
   risk_pct:           number;
   // Onboarding profile answers
   display_name:       string | null;
@@ -70,6 +71,7 @@ export interface UserSettings {
 
 export const DEFAULT_SETTINGS: UserSettings = {
   account_size:       1000,
+  account_range:      null,
   risk_pct:           1.5,
   display_name:       null,
   country:            null,
@@ -335,6 +337,7 @@ const isHour = (v: unknown): v is number => typeof v === 'number' && Number.isIn
 export function rowToSettings(row: Record<string, unknown>): UserSettings {
   return {
     account_size:       +(row.account_size    ?? DEFAULT_SETTINGS.account_size),
+    account_range:      (row.account_range      as string | null) ?? null,
     risk_pct:           +(row.risk_pct        ?? DEFAULT_SETTINGS.risk_pct),
     display_name:       (row.display_name       as string | null) ?? null,
     country:            (row.country            as string | null) ?? null,
