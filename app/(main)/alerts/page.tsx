@@ -30,6 +30,7 @@ import PageHintLine from '@/components/PageHintLine';
 import { track } from '@/lib/analytics';
 import { SHOW_PERFORMANCE_STATS } from '@/lib/flags';
 import { alertErrorText } from '@/lib/alertErrorText';
+import { ACTIVE_ALERT_CAP } from '@/lib/ownRowLimits';
 import { useFormDraft } from '@/lib/useFormDraft';
 import { dateLocale } from '@/lib/dateLocale';
 
@@ -1039,12 +1040,18 @@ export default function AlertsPage() {
           <button type="button" className="tjx-outline accent" onClick={addPriceAlert} disabled={paAdding || !paPrice}>
             {paAdding ? t('ALERTS_ADDING') : t('ALERTS_ADD_ALERT_BUTTON')}
           </button>
-          {paError && <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)', marginTop: 8 }}>{paError}{paError === t('ALERTS_ERR_SIGN_IN') && <SignInAgainLink />}</div>}
           {paAtLimit && oldestAlert && (
-            <button type="button" className="tjx-outline fit" data-testid="remove-oldest-and-add" disabled={paAdding} onClick={() => { void removeOldestAndAdd(); }} style={{ marginTop: 8, minHeight: 44 }}>
-              {t('ALERTS_REMOVE_OLDEST_AND_ADD', { alert: `${oldestAlert.coin.toUpperCase()} ${oldestAlert.direction === 'above' ? t('ALERTS_DIR_ABOVE_OPTION') : t('ALERTS_DIR_BELOW_OPTION')} ${oldestAlert.target_price}` })}
-            </button>
+            <div style={{ marginTop: 8 }}>
+              <button type="button" className="tjx-outline fit" data-testid="remove-oldest-and-add" aria-describedby="pa-replace-note" disabled={paAdding} onClick={() => { void removeOldestAndAdd(); }}>
+                {t('ALERTS_REPLACE_OLDEST_BUTTON')}
+              </button>
+              <div id="pa-replace-note" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 6 }}>
+                {t('ALERTS_REPLACE_OLDEST_NOTE', { alert: `${oldestAlert.coin.toUpperCase()} ${oldestAlert.direction === 'above' ? t('ALERTS_DIR_ABOVE_OPTION') : t('ALERTS_DIR_BELOW_OPTION')} ${oldestAlert.target_price}` })}
+              </div>
+            </div>
           )}
+          {/* At the limit the line is body colour (it is guidance, next to the button that fixes it) and says both ways out (#2875 G2). */}
+          {paError && <div style={{ fontSize: 'var(--fs-caption)', color: paAtLimit ? 'var(--txt2)' : 'var(--red)', marginTop: 8 }}>{paAtLimit ? t('ALERTS_ERR_LIMIT2', { max: ACTIVE_ALERT_CAP }) : paError}{paError === t('ALERTS_ERR_SIGN_IN') && <SignInAgainLink />}</div>}
           {undo.inlineFor('alert')}
           {paLoading ? (
             <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 10 }}>{t('ALERTS_LOADING')}</div>
