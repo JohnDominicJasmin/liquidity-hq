@@ -5,6 +5,7 @@ import { getCurrentWindow, isDead, getActiveHolidays, type Window as SessionWind
 import { withAlpha } from '@/lib/color';
 import { useLabels } from '@/lib/labels';
 import { fmtDuration } from '@/lib/durationText';
+import { sentenceCase } from '@/lib/sentenceCase';
 
 /* ── helpers ── */
 function pad(n: number) { return String(n).padStart(2, '0'); }
@@ -88,8 +89,8 @@ export default function SessionCountdown() {
       <div className="sc-row-main">
         <div suppressHydrationWarning className="sc-badge" style={{ color: statusCol, background: statusBg, borderColor: withAlpha(statusCol, '44') }}>
           {!mounted ? '-'
-            : current ? trText(t, current.name).toUpperCase()
-            : dead ? t('SESSION_COUNTDOWN_DEAD_ZONE') : t('SESSION_COUNTDOWN_OFF_PEAK')}
+            : current ? trText(t, current.name)
+            : sentenceCase(dead ? t('SESSION_COUNTDOWN_DEAD_ZONE') : t('SESSION_COUNTDOWN_OFF_PEAK'))}
         </div>
 
         {mounted && current && (
