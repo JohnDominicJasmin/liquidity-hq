@@ -15,7 +15,8 @@ test('G1. the gate asks for a confirmed Free plan only', () => {
 });
 
 test('G2. the gate comes first, and only the button opens the form', () => {
-  assert.ok(body.indexOf('setUpgradeGate') < body.indexOf('const price = store.coins[selectedCoin]?.price;'));
+  assert.ok(body.indexOf('alertPriceDraft.set(') > 0, 'CONTROL: the form set-up line moved'); /* RE-ANCHORED for #2989: the box starts empty, so the first form set-up line is the price draft, no longer the live price */
+  assert.ok(body.indexOf('setUpgradeGate') < body.indexOf('alertPriceDraft.set('));
   assert.equal(page.split('openAlertForm()').length - 1, 2, 'CONTROL: the declaration and the one button');
   assert.equal(page.split('setAlertFormOpen(true)').length - 1, 1, 'another way into the form skips the gate');
 });

@@ -2827,6 +2827,8 @@ body.nav-drawer-open .gchat-fab { opacity: 0; pointer-events: none; }
 .liq-row-usd { font-size: var(--fs-caption); font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* Column header matches the 5-col grid */
+/* The plain ladder has three columns: price, distance, leverage (no amount, no bar). */
+.liq-term-wrap .liq-row, .liq-term-wrap .liq-col-hdr { grid-template-columns: 84px 52px 1fr; }
 .liq-col-hdr { display: grid; grid-template-columns: 72px 30px 38px 1fr 48px; align-items: center; gap: 5px; padding: 4px 14px; font-size: var(--fs-micro); font-weight: 700; color: var(--txt3); border-bottom: 0.5px solid var(--bdr); }
 
 .liq-howto { background: var(--bg2); border: 0.5px solid var(--bdr); border-radius: var(--radius-card); padding: 14px 16px; margin-bottom: 10px; }
@@ -9777,7 +9779,8 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 .tjx-outline:hover { border-color: var(--txt2); }
 .tjx-outline.fit { width: auto; padding: 0 16px; }
 .tjx-outline.accent { color: var(--accent-2); border-color: var(--accent); }
-.tjx-outline:disabled { opacity: .45; cursor: not-allowed; }
+/* DISABLED READS AS DISABLED BY ITS BORDER AND TEXT COLOUR, NOT BY FADING (QA page 2): the label was faint at 45% opacity. Full opacity, the secondary text colour (4.5:1 or better in both themes) and a quiet border. */
+.tjx-outline:disabled { opacity: 1; color: var(--txt3); border-color: var(--bdr2); cursor: not-allowed; }
 .tjx-link { background: none; border: 0; padding: 8px 0; color: var(--accent-2); font-size: var(--fs-caption); font-weight: 600; cursor: pointer; min-height: 44px; }
 .tjx-primary:active, .tjx-outline:active, .tj-edit-btn:active, .tj-del-btn:active, .tj-tab:active { transform: translateY(1px); }
 .tjx-primary:focus-visible, .tjx-outline:focus-visible, .tj-edit-btn:focus-visible, .tj-del-btn:focus-visible, .tj-tab:focus-visible, .tjx-link:focus-visible, .ph-line-x:focus-visible, .ph-replay:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
