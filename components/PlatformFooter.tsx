@@ -1,4 +1,5 @@
 'use client';
+import { sentenceCase } from '@/lib/sentenceCase';
 import { Fragment, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -30,7 +31,7 @@ export default function PlatformFooter() {
   // .pf-footer), so its mark must track the real theme rather than a fixed
   // tone - the one surface in this rollout where that's actually true.
   const { theme } = useTheme();
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
   const { user, loading: authLoading } = useAuth();
   const { loaded: onboardingLoaded, loadError: onboardingFailed } = useOnboarding();
   /* The translated landing pages (/ko, /zh, /ru) carry their own footer too, and showed both. */
@@ -106,7 +107,7 @@ export default function PlatformFooter() {
 
       {/* Risk disclosure section label */}
       <div className="pf-footer-divider">
-        <span className="pf-footer-divider-label">{t('PF_RISK_LABEL')}</span>
+        <span className="pf-footer-divider-label">{sentenceCase(t('PF_RISK_LABEL'), locale)}</span>
         <div className="pf-footer-divider-line" />
       </div>
 
