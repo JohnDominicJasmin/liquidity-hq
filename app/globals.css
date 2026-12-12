@@ -4039,7 +4039,8 @@ html[data-theme="light"] { background: var(--bg0); }
 .frh-detail-sticky { position: sticky; top: 70px; }
 @media (max-width: 640px) {
   .frh-split        { grid-template-columns: 1fr; }
-  .frh-list-scroll  { max-height: 320px; }
+  /* The list is 320 px while the coins load (every coin has a row); a coin with nothing to show is then left out. Without a floor the box shrank and the detail chart below it moved up (QA #2998, 0.033 at 6.5 s on a phone). */
+  .frh-list-scroll  { max-height: 320px; min-height: 320px; }
   .frh-detail-sticky { position: static; }
 }
 

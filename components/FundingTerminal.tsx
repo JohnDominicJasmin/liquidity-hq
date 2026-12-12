@@ -20,7 +20,8 @@ import { dateLocale } from '@/lib/dateLocale';
 
 /** The Regime Overview's title line, the same in the panel and in the placeholder that holds its space. */
 function OverviewTitle({ children }: { children: React.ReactNode }) {
-  return <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 8 }}>{children}</div>;
+  /* 24 PX LINE IN BOTH (QA #2998, 7 px at 5.5 s on a phone): the panel's title carries the info icon, a 24 px touch target, so its line is 24 px tall; the placeholder's plain text was 17 px, and the range row and the table moved down 7 px when the panel replaced it. */
+  return <div style={{ display: 'flex', alignItems: 'center', minHeight: 24, fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 8 }}>{children}</div>;
 }
 
 /* ── types ── */
