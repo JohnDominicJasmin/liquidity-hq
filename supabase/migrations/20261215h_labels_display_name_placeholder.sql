@@ -11,7 +11,7 @@ insert into lhq_labels (key, locale, value) values
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
 
 -- ===================== DEV =====================
-insert into lhq_labels (key, locale, value) values
+insert into lhq_dev_labels (key, locale, value) values
 ('ONBOARDING_FLOW_DISPLAY_NAME_PLACEHOLDER2','ar','مثال: trader_alex'),
 ('ONBOARDING_FLOW_DISPLAY_NAME_PLACEHOLDER2','en','e.g. trader_alex'),
 ('ONBOARDING_FLOW_DISPLAY_NAME_PLACEHOLDER2','ko','예: trader_alex'),
