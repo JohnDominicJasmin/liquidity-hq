@@ -3678,6 +3678,7 @@
   "LOGIN_PASSWORD_NEW_PLACEHOLDER": "New password",
   "LOGIN_PASSWORD_PLACEHOLDER": "Password",
   "LOGIN_PASSWORD_CONFIRM_PLACEHOLDER": "Confirm password",
+  "LOGIN_SIGNUP_PASSWORD_LATER": "You choose your password after you confirm your email.",
   "LOGIN_CREATE_ACCOUNT_BUTTON": "Create account",
   "AUTH_TERMINAL_LIVE_TAG": "LIVE",
   "USAGE_METER_RESET_FACT": "Resets {time}",

@@ -621,6 +621,7 @@
   "LOGIN_PASSWORD_NEW_PLACEHOLDER": "New password",
   "LOGIN_PASSWORD_PLACEHOLDER": "Password",
   "LOGIN_PASSWORD_CONFIRM_PLACEHOLDER": "Confirm password",
+  "LOGIN_SIGNUP_PASSWORD_LATER": "You choose your password after you confirm your email.",
   "LOGIN_CREATE_ACCOUNT_BUTTON": "Create account",
   "LOGIN_SIGNIN_BUTTON": "Sign in",
   "LOGIN_FORGOT_PASSWORD_LINK": "Forgot password?",
