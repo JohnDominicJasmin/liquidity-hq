@@ -1,0 +1,46 @@
+'use client';
+import { useEffect, useState, type RefObject } from 'react';
+
+/* A FLOATING ELEMENT THAT STEPS ASIDE FROM ANY CONTROL IT WOULD HIDE (#1651 page review, PM 2026-12-10; the Ask AI circle does the same in components/GrokChat.tsx).
+ * True while the element's box covers a visible control that is small (72 px or less on both sides) or of which it hides at least a quarter. Tab bars and the mobile header are left out (they sit under
+ * floating things by design). Checked at most once per 120 ms on scroll, resize and page changes. Pure browser measurement, nothing stored. */
+const CONTROLS = 'a,button,input,select,textarea,[role="button"],[role="checkbox"],[role="switch"],[role="tab"],summary';
+const SMALL = 72;
+
+export function useCoversControl(ref: RefObject<HTMLElement | null>, active: boolean): boolean {
+  const [covering, setCovering] = useState(false);
+  useEffect(() => {
+    if (!active) { setCovering(false); return; }
+    let raf = 0;
+    let wait = 0;
+    const check = () => {
+      raf = 0;
+      const el = ref.current;
+      if (!el) { setCovering(false); return; }
+      const r = el.getBoundingClientRect();
+      if (!r.width) { setCovering(false); return; }
+      let covers = false;
+      for (const ctl of document.querySelectorAll<HTMLElement>(CONTROLS)) {
+        if (el.contains(ctl) || ctl.contains(el)) continue;
+        const cr = ctl.getBoundingClientRect();
+        if (!cr.width || !cr.height) continue;
+        const ow = Math.min(r.right, cr.right) - Math.max(r.left, cr.left);
+        const oh = Math.min(r.bottom, cr.bottom) - Math.max(r.top, cr.top);
+        if (ow <= 2 || oh <= 2) continue;
+        if (ctl.closest('.tnav-tabs,.tnav-mhead,[hidden],[aria-hidden="true"]')) continue;
+        const style = getComputedStyle(ctl);
+        if (style.visibility === 'hidden' || style.display === 'none' || style.pointerEvents === 'none') continue;
+        if ((cr.width <= SMALL && cr.height <= SMALL) || (ow * oh) / (cr.width * cr.height) >= 0.25) { covers = true; break; }
+      }
+      setCovering(prev => (prev === covers ? prev : covers));
+    };
+    const schedule = () => { if (wait) return; wait = window.setTimeout(() => { wait = 0; if (!raf) raf = requestAnimationFrame(check); }, 120); };
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
+    const mo = new MutationObserver(schedule);
+    mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+    schedule();
+    return () => { window.removeEventListener('scroll', schedule); window.removeEventListener('resize', schedule); mo.disconnect(); if (raf) cancelAnimationFrame(raf); if (wait) clearTimeout(wait); };
+  }, [ref, active]);
+  return covering;
+}
