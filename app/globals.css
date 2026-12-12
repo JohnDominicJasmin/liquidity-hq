@@ -859,7 +859,7 @@ body::after {
 .nav-group-label {
   padding: 16px 20px 4px;
   font-size: var(--fs-label); font-weight: 700;
-  color: var(--txt3); opacity: 0.45;
+  color: var(--txt3);   /* no opacity: the muted token already clears 4.5:1 in every theme; fading it again put it under (#2875 G9) */
   pointer-events: none; user-select: none;
 }
 
@@ -1578,7 +1578,7 @@ body.ticker-on .breaking-alert { top: calc(var(--appbar-h) + var(--strip-h) + 32
 .news-banner       { margin-bottom: 14px; }
 .news-header       { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; gap: 6px; }
 .news-title        { font-size: var(--fs-micro); font-weight: 600; color: var(--txt3); }
-.news-scroll-hint  { font-size: var(--fs-caption); color: var(--txt3); opacity: 0.55; flex: 1; }
+.news-scroll-hint  { font-size: var(--fs-caption); color: var(--txt3); flex: 1; }
 .news-toggle       { font-size: var(--fs-caption); color: var(--txt3); cursor: pointer; padding: 2px 8px; border-radius: 10px; border: 0.5px solid var(--bdr); background: none; flex-shrink: 0; }
 .news-toggle:hover { color: var(--txt); }
 /* Scroll container with right-edge fade to signal more content */
@@ -1661,7 +1661,7 @@ body.ticker-on .breaking-alert { top: calc(var(--appbar-h) + var(--strip-h) + 32
 .scanner-flyout-rows { max-height: 380px; overflow-y: auto; }
 /* The count beside a chip label: its own gap, smaller and muted, so it never reads as part of the word. A chip with no match is muted as a whole. */
 .scanner-cat-n { margin-left: 6px; font-size: var(--fs-micro); font-variant-numeric: tabular-nums; color: var(--txt3); }
-.scanner-cat-chip[data-empty="true"] { opacity: 0.5; color: var(--txt3); }
+.scanner-cat-chip[data-empty="true"] { color: var(--txt3); }
 /* The header and the rows share one column gap, so STATUS and SCORE do not touch at 390. */
 .scanner-flyout-grid { column-gap: 6px; }
 /* A grid item's min-width is `auto`, so a long unbreakable word in one column can widen a `1fr` track past the screen (Russian at 390). Items may shrink; the cell text wraps or clips inside its own column. */
@@ -6309,7 +6309,7 @@ html[lang="ar"] .lp-h1-accent {
 .obw-row-label { font-size: var(--fs-label); font-weight: 600; color: var(--txt); line-height: 1.3; }
 .obw-row.is-selected .obw-row-label { color: var(--accent); }
 .obw-row-sub { font-size: var(--fs-micro); color: var(--txt3); margin-top: 3px; line-height: 1.4; }
-.obw-row.is-selected .obw-row-sub { color: var(--accent); opacity: 0.75; }
+.obw-row.is-selected .obw-row-sub { color: var(--txt2); }
 
 /* Square selection indicator */
 .obw-ind {
@@ -6467,14 +6467,14 @@ html[lang="ar"] .lp-h1-accent {
   transition: background 0.12s;
 }
 .ob-cl-row:hover:not(.done) { background: var(--bg2); }
-.ob-cl-row.done { opacity: 0.45; cursor: default; }
+.ob-cl-row.done { cursor: default; }   /* a done row is muted by colour, not faded: its words keep 4.5:1 (#2875 G9) */
 .ob-cl-chk {
   font-size: var(--fs-caption); width: 14px; text-align: center; flex-shrink: 0;
   color: var(--green); font-weight: 700;
 }
 .ob-cl-row:not(.done) .ob-cl-chk { color: var(--txt3); }
 .ob-cl-lbl { font-size: var(--fs-caption); color: var(--txt2); flex: 1; line-height: 1.3; }
-.ob-cl-row.done .ob-cl-lbl { text-decoration: line-through; }
+.ob-cl-row.done .ob-cl-lbl { text-decoration: line-through; color: var(--txt3); }
 .ob-cl-arrow { font-size: 0.6875rem; color: var(--txt3); flex-shrink: 0; }
 
 /* Mini / collapsed - sits in the same bottom row as the Ask AI FAB (just to
@@ -9878,3 +9878,6 @@ html .csb2-grade-legend > span { white-space: nowrap; }
 
 /* The notes under the BTC-alt average on /correlation: how many coins it rests on, how old it is, the rule of thumb (path 17). */
 .corr-note { font-size: var(--fs-caption); color: var(--txt3); margin-top: 4px; }
+
+/* ONE MUTED SHADE FOR PLACEHOLDERS (#2875 G9): a field with no rule of its own showed the browser's grey (about 4:1 on the dark panels). The muted text token clears 4.5:1 on every surface in both themes; opacity 1 stops the browser fading it again. */
+::placeholder { color: var(--txt3); opacity: 1; }
