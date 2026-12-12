@@ -604,7 +604,8 @@ export default function UpgradePage() {
 
         {/* Header */}
         <div style={{ textAlign: 'center', marginBottom: 48 }}>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--accent)', background: 'var(--accent-bg)', border: '0.5px solid var(--accent-bdr)', borderRadius: 20, padding: '4px 14px', marginBottom: 20 }}>
+          {/* PLAIN TEXT, NOT A CAPSULE (#2875 G6) */}
+          <div style={{ fontSize: 'var(--fs-caption)', fontWeight: 600, color: 'var(--txt2)', marginBottom: 20 }}>
             {t('UPGRADE_EYEBROW')}
           </div>
           <h1 style={{ fontSize: 'clamp(1.75rem, 5vw, 2.75rem)', fontWeight: 900, letterSpacing: '-.03em', margin: '0 0 14px', lineHeight: 1.1 }}>
