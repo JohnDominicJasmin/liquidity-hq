@@ -580,6 +580,11 @@ export function binanceFuturesSymbol(coin: string): string | undefined {
 const FUTURES_ONLY_SYMBOL: Record<string, string> = { xau: 'XAUUSDT', on: 'ONUSDT' };
 const NO_BINANCE_FUTURES = new Set(['anthropic']);
 
+/** The coin's Bybit FUTURES symbol, from the universe row. A named function (not `BYBIT_SYMS`) so the Funding table reads the whole universe row, the same way `binanceFuturesSymbol` does. */
+export function bybitFuturesSymbol(coin: string): string | undefined {
+  return BY_ID.get(coin)?.bybit ?? undefined;
+}
+
 export function venueSymbols(coin: string): { bybit: string | null; binance: string | null } {
   const row = BY_ID.get(coin);
   if (!row) return { bybit: null, binance: null };
