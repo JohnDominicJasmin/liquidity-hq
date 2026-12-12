@@ -327,7 +327,7 @@ export default function HypothesisTracker() {
       {/* Header */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
         <div>
-          <div style={{ fontSize: 'var(--fs-section)', fontWeight: 700, color: 'var(--txt)', letterSpacing: '-0.2px' }}>
+          <div style={{ fontSize: 'var(--fs-section)', fontWeight: 700, color: 'var(--txt)' }}>
             {t('HYPOTHESIS_TRACKER_TITLE')}
           </div>
           <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 2 }}>
@@ -650,7 +650,7 @@ export default function HypothesisTracker() {
                       {t('HYPOTHESIS_TRACKER_EVIDENCE_HEADING', { count: evList.length })}
                     </div>
                     {isConfirmedEmpty(evState) ? (
-                      <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', fontStyle: 'italic' }}>
+                      <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>
                         {t('HYPOTHESIS_TRACKER_NO_EVIDENCE')}
                       </div>
                     ) : (

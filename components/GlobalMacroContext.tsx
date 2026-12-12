@@ -338,7 +338,7 @@ export default function GlobalMacroContext({ frame = false }: { frame?: boolean 
                       {stampDate && <span data-testid="macro-stamp" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('MACRO_STRIP_CLOSE_STAMP', { day: stampDate.toLocaleDateString(dateLocale(locale), { weekday: 'short' }) })}</span>}
                     </>
                   ) : (
-                    <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--txt3)', fontStyle: 'italic' }}>{t('GLOBAL_MACRO_CONTEXT_ROW_UNAVAILABLE')}</span>
+                    <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--txt3)' }}>{t('GLOBAL_MACRO_CONTEXT_ROW_UNAVAILABLE')}</span>
                   )}
                 </div>
                 );
