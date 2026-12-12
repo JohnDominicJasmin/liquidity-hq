@@ -7,6 +7,7 @@ import { isValidSummaryHour } from '@/lib/dailySummaryPrefs';
 export interface UserSettings {
   // Trading profile
   account_size:       number;
+  account_range:      string | null;   // the range picked at setup ('1k5k' | '5k25k' | '25k100k' | '100kplus'); never a dollar figure
   risk_pct:           number;
   // Onboarding profile answers
   display_name:       string | null;
@@ -70,6 +71,7 @@ export interface UserSettings {
 
 export const DEFAULT_SETTINGS: UserSettings = {
   account_size:       1000,
+  account_range:      null,
   risk_pct:           1.5,
   display_name:       null,
   country:            null,
@@ -164,6 +166,9 @@ export interface SettingsContextValue {
   // The save toast's "Try again" (owner, 2026-10-01, #1498): re-sends the
   // last save that failed on every attempt. A no-op when nothing failed.
   retrySave:  () => void;
+  /* THE FIELDS THAT HAVE BEEN SET (path 11 hunt, S1): a field is chosen once a write of it has been stored (its per-field timestamp exists) or the person has edited it on this device. Everything else holds a
+     default (DEFAULT_SETTINGS) that the page must not show as the person's own number. */
+  chosen:     ReadonlySet<string>;
 }
 
 export const SettingsContext = createContext<SettingsContextValue>({
@@ -175,6 +180,7 @@ export const SettingsContext = createContext<SettingsContextValue>({
   saveNow:    async () => false,
   refresh:    async () => {},
   retrySave:  () => {},
+  chosen:     new Set<string>(),
 });
 
 export function useSettings(): SettingsContextValue {
@@ -335,6 +341,7 @@ const isHour = (v: unknown): v is number => typeof v === 'number' && Number.isIn
 export function rowToSettings(row: Record<string, unknown>): UserSettings {
   return {
     account_size:       +(row.account_size    ?? DEFAULT_SETTINGS.account_size),
+    account_range:      (row.account_range      as string | null) ?? null,
     risk_pct:           +(row.risk_pct        ?? DEFAULT_SETTINGS.risk_pct),
     display_name:       (row.display_name       as string | null) ?? null,
     country:            (row.country            as string | null) ?? null,
