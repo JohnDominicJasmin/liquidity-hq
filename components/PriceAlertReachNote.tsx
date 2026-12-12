@@ -45,21 +45,22 @@ export default function PriceAlertReachNote({ onProblem }: { onProblem: (has: bo
     }
   };
 
-  const line = { fontSize: 'var(--fs-caption)', color: 'var(--amber)' } as const;
+  /* Plain lines in body colour and the one action as a button, no box inside the form's box (#2875 G2, G3). */
+  const line = { fontSize: 'var(--fs-caption)', color: 'var(--txt2)' } as const;
   return (
     <div role="status">
       {(notConnected || off) && (
-        <div data-testid="price-alert-unreachable" style={{ padding: '8px 12px', background: 'var(--amber-bg)', display: 'grid', gap: 8, justifyItems: 'start' }}>
+        <div data-testid="price-alert-unreachable" style={{ display: 'grid', gap: 8, justifyItems: 'start' }}>
           {notConnected && (
             <>
               <span style={line}>{t('ALERTS_PA_NOT_CONNECTED')}</span>
-              <Link href="/alerts#connect-telegram" className="tg-action-btn" data-testid="price-alert-connect">{t('ALERTS_CONNECT_TELEGRAM_TITLE')}</Link>
+              <Link href="/alerts#connect-telegram" className="tjx-outline fit" data-testid="price-alert-connect">{t('ALERTS_CONNECT_TELEGRAM_TITLE')}</Link>
             </>
           )}
           {off && (
             <>
               <span style={line}>{t('ALERTS_PA_TURNED_OFF')}</span>
-              <button type="button" className="tg-action-btn" data-testid="price-alert-turn-on" onClick={() => { void turnOn(); }}>{t('ALERTS_PA_TURN_ON')}</button>
+              <button type="button" className="tjx-outline fit" data-testid="price-alert-turn-on" onClick={() => { void turnOn(); }}>{t('ALERTS_PA_TURN_ON')}</button>
               {saveFailed && <span style={{ ...line, color: 'var(--red)' }}>{t('ALERTS_SAVE_FAILED')}</span>}
             </>
           )}
