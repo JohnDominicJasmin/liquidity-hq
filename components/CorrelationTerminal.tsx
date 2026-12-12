@@ -271,7 +271,7 @@ export default function CorrelationTerminal() {
       {!allFailed && (
         <>
           {/* Alt season signal: only with a reading, or while one is still coming. Never "Loading…" for ever when BTC's candles failed (failure-text audit A23). */}
-          {(avgCorr != null || loading) && <TPanel style={{ border: `0.5px solid ${withAlpha(sig.color, '55')}`, background: sig.bg, borderRadius: 0 }}>
+          {(avgCorr != null || loading) && <TPanel style={{ border: 'none', background: sig.bg, borderRadius: 0 }}>
             <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
               <div>
                 <div style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: sig.color, marginBottom: 4 }}>

@@ -231,7 +231,6 @@ export default function EconCalendarPage() {
           <div style={{
             display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
             background: 'var(--bg1)', border: `0.5px solid var(--bdr)`,
-            borderLeft: `3px solid ${ic.accent}`,
             borderRadius: 10, padding: '12px 16px', marginBottom: 20,
           }}>
             <div>
@@ -255,7 +254,7 @@ export default function EconCalendarPage() {
               </div>
             </div>
             <div style={{ textAlign: 'right', flexShrink: 0 }}>
-              <div style={{ fontSize: '1.5rem', fontWeight: 800, color: ic.color, lineHeight: 1, letterSpacing: '-0.5px' }}>{ct}</div>
+              <div style={{ fontSize: '1.5rem', fontWeight: 800, color: ic.color, lineHeight: 1 }}>{ct}</div>
               {!released && <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 2 }}>{t('ECON_CALENDAR_COUNTDOWN_AWAY')}</div>}
             </div>
           </div>
@@ -275,7 +274,7 @@ export default function EconCalendarPage() {
         <div key={dateKey} style={{ marginBottom: 28 }}>
 
           {/* Date header */}
-          <div style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--txt)', marginBottom: 10, letterSpacing: '-.01em' }}>
+          <div style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--txt)', marginBottom: 10 }}>
             {fmtHeaderDate(dayEvents[0].isoDate, t, locale)}
           </div>
 
@@ -314,7 +313,6 @@ export default function EconCalendarPage() {
                     style={{
                       display: 'grid', gridTemplateColumns: COLS, gap: 8,
                       padding: '11px 16px', alignItems: 'center',
-                      borderLeft: `3px solid ${econImpactKey(e.impact) === 'HIGH' ? ic.accent : 'transparent'}`,
                       borderBottom: i < dayEvents.length - 1 ? '0.5px solid var(--bdr)' : 'none',
                       /* #684: the overlay that composites this row up is what
                          put --txt3 at 4.46 in dark - four cells, dev's
@@ -425,11 +423,8 @@ export default function EconCalendarPage() {
 
                     {/* IMPACT */}
                     <div>
-                      <span style={{
-                        display: 'inline-block',
-                        fontSize: 'var(--fs-caption)', fontWeight: 700, padding: '3px 8px', borderRadius: 4,
-                        color: ic.color, background: ic.bg, border: `0.5px solid ${ic.border}`,
-                      }}>
+                      {/* PLAIN COLOURED TEXT, NO BOX (#2875 G6): the impact word is not a button, so it is not drawn as one. */}
+                      <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: ic.color }}>
                         {econImpactWordKey(e.impact) ? t(econImpactWordKey(e.impact)!) : '-'}
                       </span>
                     </div>

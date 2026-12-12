@@ -3,7 +3,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useSettings } from '@/lib/settings';
 import { useMarket, COIN_LABELS, COIN_DEC, fmtPrice, type CoinId } from '@/lib/marketStore';
-import { Warn } from '@/components/icons';
+import { Warn, IconCheck, IconCross } from '@/components/icons';
 import EmptyState from '@/components/EmptyState';
 import Tip from '@/components/Tip';
 import { useLabels } from '@/lib/labels';
@@ -235,7 +235,7 @@ export default function PositionSizer({ coin }: { coin: CoinId | '' }) {
               <div className={`ps-result${result.rrRatio >= 2 ? ' ps-result-good' : result.rrRatio < 1.5 ? ' ps-result-danger' : ''}`}>
                 <div className="ps-rlbl"><Tip text={t('CALC_SIZER_RR_TIP')}>{t('CALC_SIZER_RR_LABEL')}</Tip></div>
                 <div className="ps-rval">
-                  {result.rrRatio.toFixed(2)}R&nbsp;{result.rrRatio >= 2 ? '✓' : result.rrRatio < 1.5 ? '✗' : ''}
+                  {result.rrRatio.toFixed(2)}R&nbsp;{result.rrRatio >= 2 ? <IconCheck style={{ verticalAlign: '-2px' }} /> : result.rrRatio < 1.5 ? <IconCross style={{ verticalAlign: '-2px' }} /> : null}
                 </div>
               </div>
             )}
