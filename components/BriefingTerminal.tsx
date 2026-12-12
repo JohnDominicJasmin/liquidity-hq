@@ -501,7 +501,7 @@ export default function BriefingTerminal() {
                   padding: '11px 0',
                   borderBottom: isLast ? 'none' : '0.5px solid var(--bdr)',
                 }}>
-                  <div style={{ fontSize: 'var(--fs-label)', fontWeight: 800, color: 'var(--txt)', minWidth: 46, letterSpacing: '-0.3px' }}>
+                  <div style={{ fontSize: 'var(--fs-label)', fontWeight: 800, color: 'var(--txt)', minWidth: 46 }}>
                     {COIN_LABELS[id]}
                   </div>
                   <span style={{
@@ -525,7 +525,7 @@ export default function BriefingTerminal() {
                     ))}
                   </div>
                   <div style={{ flexShrink: 0, display: 'flex', alignItems: 'baseline', gap: 1 }}>
-                    <span style={{ fontSize: 'var(--fs-data)', fontWeight: 800, color: sq.color, letterSpacing: '-0.5px' }}>
+                    <span style={{ fontSize: 'var(--fs-data)', fontWeight: 800, color: sq.color }}>
                       {sq.score}
                     </span>
                     <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', fontWeight: 500 }}>/100</span>
@@ -748,7 +748,7 @@ export default function BriefingTerminal() {
                 {shown.map(({ id, label, chips }, i) => (
                   <Link key={id} href={`/arena?coin=${id}`} style={{ textDecoration: 'none', display: 'block', borderBottom: i < shown.length - 1 ? '0.5px solid var(--bdr)' : 'none' }}>
                     <div className="nbs-row">
-                      <div style={{ fontSize: 'var(--fs-label)', fontWeight: 800, color: 'var(--txt)', minWidth: 48, letterSpacing: '-0.3px' }}>
+                      <div style={{ fontSize: 'var(--fs-label)', fontWeight: 800, color: 'var(--txt)', minWidth: 48 }}>
                         {label}
                       </div>
                       <div style={{ display: 'flex', gap: 5, flex: 1, flexWrap: 'wrap' }}>

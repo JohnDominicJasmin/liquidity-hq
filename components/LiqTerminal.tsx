@@ -99,8 +99,7 @@ function BandRow({ b }: { b: Band }) {
             data said barPct 0 and the screen said otherwise. */}
         {b.usdM !== null && <div className="liq-row-bar" style={{
           width: Math.max(b.barPct, 2) + '%',
-          background: `linear-gradient(90deg, ${isLong ? 'rgba(248,113,113,0.10)' : 'rgba(52,211,153,0.10)'}, ${isLong ? 'rgba(248,113,113,0.60)' : 'rgba(52,211,153,0.60)'})`,
-          boxShadow: b.isMagnet ? `0 0 10px ${withAlpha(accent, '44')}` : 'none',
+          background: isLong ? 'color-mix(in srgb, var(--red) 45%, transparent)' : 'color-mix(in srgb, var(--green) 45%, transparent)',
         }} />}
       </div>
       <span className="liq-row-usd" role="cell" hidden style={{ color: b.usdM === null ? 'var(--txt3)' : accent }}>{b.usdM === null ? '' : fmtM(b.usdM)}</span>
