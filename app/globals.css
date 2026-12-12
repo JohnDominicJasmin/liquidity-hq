@@ -1018,7 +1018,7 @@ body::after {
 .mr-eyebrow-q { color: var(--txt3); }
 .mr-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
 .mr-lead { min-width: 0; }
-.mr-verdict { font-size: 1.2rem; font-weight: 800; letter-spacing: -.01em; color: var(--mr);
+.mr-verdict { font-size: 1.2rem; font-weight: 800; letter-spacing: -.01em; color: var(--txt);   /* the heading is neutral; the band colour stays on the score and the fill (#2875 G2) */
   text-wrap: balance; }
 .mr-sub { font-size: var(--fs-caption); color: var(--txt2); margin-top: 5px; max-width: 52ch;
   line-height: 1.5; }
@@ -2793,7 +2793,7 @@ body.nav-drawer-open .gchat-fab { opacity: 0; pointer-events: none; }
 .liq-current-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--purple); box-shadow: 0 0 8px var(--purple); flex-shrink: 0; }
 .liq-current-price { font-size: var(--fs-data); font-weight: 700; color: #fff; font-family: var(--font-mono), monospace; font-variant-numeric: tabular-nums; }
 .liq-current-chg { font-size: var(--fs-data); font-weight: 700; font-variant-numeric: tabular-nums; }
-.liq-current-tag { font-size: var(--fs-caption); font-weight: 700; color: var(--purple); background: var(--purple-bg); border: 0.5px solid var(--purple-bdr); padding: 2px 7px; border-radius: 6px; }
+.liq-current-tag { font-size: var(--fs-caption); font-weight: 700; color: var(--txt2); }   /* plain text, not a capsule (#2875 G6) */
 .liq-current-oi { font-size: var(--fs-caption); color: var(--txt3); margin-left: auto; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 /* THE ONE ON /liq THAT IS NOT AN OPACITY BUG (#836).
  *
@@ -6039,11 +6039,9 @@ html[lang="ko"] .lp-hero-h1 { word-break: keep-all; }
 .pf-footer-link:hover { color: var(--txt); }
 .pf-footer-divider { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
 .pf-footer-divider-label {
-  font-family: var(--font-mono, monospace);
   font-size: var(--fs-label); font-weight: 600;
-  /* --accent at 0.6 alpha computed to #124c9d = 2.44:1. --accent-2 is the
-     lighter tint of the same blue and needs no alpha to sit back: 7.89:1. */
-  color: var(--accent-2); white-space: nowrap;
+  /* Body face and body colour, not a gold mono caption (#2875 G2, G5). */
+  color: var(--txt2); white-space: nowrap;
 }
 .pf-footer-divider-line { flex: 1; height: 1px; background: var(--bdr); }
 .pf-footer-disclaimer {
@@ -6059,10 +6057,11 @@ html[lang="ko"] .lp-hero-h1 { word-break: keep-all; }
   display: inline-flex; align-items: center; gap: 5px;
   background: none; border: none; cursor: pointer; padding: 3px 0;
   min-height: 24px;
-  font-size: var(--fs-caption); font-weight: 600; color: var(--accent);
+  font-size: var(--fs-caption); font-weight: 600; color: var(--txt2);
+  text-decoration: underline; text-underline-offset: 2px;
   margin-bottom: 24px;
 }
-.pf-footer-expand:hover { opacity: 0.8; }
+.pf-footer-expand:hover { color: var(--txt); }
 .pf-footer-expand-chevron { display: inline-block; font-size: 0.625rem; transition: transform 0.15s; }
 .pf-footer-expand-chevron.up { transform: rotate(180deg); }
 .pf-footer-grid {
@@ -9762,7 +9761,11 @@ html .csb2-grade-legend > span { white-space: nowrap; }
 .ph-line.pending { visibility: hidden; }
 .ph-line-x { flex: none; width: 44px; height: 44px; margin: -12px -12px -12px 0; display: inline-grid; place-items: center; background: none; border: 0; color: var(--txt3); cursor: pointer; padding: 0; }
 .ph-line-x:hover { color: var(--txt); }
-.ph-replay { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: 0; background: none; border: 0; padding: 0; color: var(--accent-2); font-size: var(--fs-caption); font-weight: 600; cursor: pointer; }
+.ph-replay { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: 0; background: none; border: 0; padding: 0; color: var(--txt2); text-decoration: underline; text-underline-offset: 2px; font-size: var(--fs-caption); font-weight: 600; cursor: pointer; }
+.ph-replay:hover { color: var(--txt); }
+/* On the pages that open with the tip (every page but Journal and Alerts): the space under it, and a 24 px link (WCAG 2.5.8) instead of 44 so the closed tip does not push the page down. */
+.ph-gap { margin-bottom: 14px; }
+.ph-replay.ph-gap { min-height: 24px; }
 
 .tjx-primary { flex: none; height: 40px; padding: 0 16px; background: var(--accent-solid); color: var(--on-accent); border: 0; border-radius: 0; font-size: var(--fs-label); font-weight: 600; cursor: pointer; transition: opacity 120ms ease-out; }
 .tjx-primary:hover { opacity: .9; }
@@ -9773,7 +9776,8 @@ html .csb2-grade-legend > span { white-space: nowrap; }
 .tjx-outline.accent { color: var(--accent-2); border-color: var(--accent); }
 /* DISABLED READS AS DISABLED BY ITS BORDER AND TEXT COLOUR, NOT BY FADING (QA page 2): the label was faint at 45% opacity. Full opacity, the secondary text colour (4.5:1 or better in both themes) and a quiet border. */
 .tjx-outline:disabled { opacity: 1; color: var(--txt3); border-color: var(--bdr2); cursor: not-allowed; }
-.tjx-link { background: none; border: 0; padding: 8px 0; color: var(--accent-2); font-size: var(--fs-caption); font-weight: 600; cursor: pointer; min-height: 44px; }
+.tjx-link { background: none; border: 0; padding: 8px 0; color: var(--txt2); text-decoration: underline; text-underline-offset: 2px; font-size: var(--fs-caption); font-weight: 600; cursor: pointer; min-height: 44px; }   /* a link is neutral and underlined, gold is for the one main action (#2875 G2) */
+.tjx-link:hover { color: var(--txt); }
 .tjx-primary:active, .tjx-outline:active, .tj-edit-btn:active, .tj-del-btn:active, .tj-tab:active { transform: translateY(1px); }
 .tjx-primary:focus-visible, .tjx-outline:focus-visible, .tj-edit-btn:focus-visible, .tj-del-btn:focus-visible, .tj-tab:focus-visible, .tjx-link:focus-visible, .ph-line-x:focus-visible, .ph-replay:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
