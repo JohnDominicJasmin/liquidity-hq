@@ -1720,7 +1720,7 @@ body.ticker-on .breaking-alert { top: calc(var(--appbar-h) + var(--strip-h) + 32
 
 /* ── BIBLE ── */
 .bible-search { width: 100%; padding: 9px 14px; border-radius: 12px; border: 0.5px solid var(--bdr); background: var(--bg2); color: var(--txt); font-size: var(--fs-label); margin-bottom: 10px; outline: none; box-shadow: var(--nm-inset); }
-.bible-search:focus { border-color: var(--purple-bdr); }
+.bible-search:focus { border-color: var(--accent); }   /* the focused border is the accent itself: the faint tint was under 3:1 (AUD-3) */
 .cat-filter { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
 .cf    { font-size: var(--fs-caption); font-weight: 600; padding: 4px 10px; border-radius: 20px; cursor: pointer; border: 0.5px solid var(--bdr2); background: var(--bg2); color: var(--txt2); }
 .cf.on { background: var(--purple-bg); color: var(--purple); border-color: var(--purple-bdr); }
@@ -2659,7 +2659,7 @@ body.nav-drawer-open .gchat-fab { opacity: 0; pointer-events: none; }
    composites to ~3.17:1 against --bg2. */
 /* #1309 item 1: no `outline: none` - see .login-email-input's comment. */
 .gchat-input { flex: 1; padding: 9px 12px; border-radius: 12px; font-size: var(--fs-label); border: 0.5px solid rgba(255,255,255,0.35); background: var(--bg2); color: var(--txt); transition: border-color 0.15s; font-family: inherit; resize: none; overflow-y: auto; min-height: 38px; max-height: 120px; line-height: 1.5; }
-.gchat-input:focus { border-color: var(--purple-bdr); }
+.gchat-input:focus { border-color: var(--accent); }   /* same (AUD-3) */
 .gchat-input:disabled { opacity: 0.5; color: var(--txt3); cursor: not-allowed; }
 .gchat-send { width: 36px; height: 36px; border-radius: 10px; flex-shrink: 0; background: var(--accent-bg); border: 0.5px solid var(--accent-bdr); color: var(--accent); font-size: 1rem; font-weight: 700; cursor: pointer; transition: color 0.15s, background-color 0.15s, border-color 0.15s, box-shadow 0.15s, opacity 0.15s, transform 0.15s; display: flex; align-items: center; justify-content: center; }
 .gchat-send:hover:not(:disabled) { box-shadow: var(--glow-accent); }
