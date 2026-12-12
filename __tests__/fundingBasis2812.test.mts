@@ -73,9 +73,9 @@ const call = async (qs: string) => (await routeP).GET(new NextRequest(`http://lo
 test('R1. Bybit first; Binance only for no Bybit market, an empty list or a failure', async () => {
   const res = await call('limit=200'); assert.equal(res.status, 200);
   const body = await res.json() as { data: Record<string, Array<{ fundingRate: string; fundingTime: number }>>; viaFallback?: string[] };
-  assert.deepEqual([...(body.viaFallback ?? [])].sort(), ['ETHUSDT', 'FETUSDT', 'SOLUSDT']);
-  assert.deepEqual([...asked.binance].sort(), ['ETHUSDT', 'FETUSDT', 'SOLUSDT'], 'Binance was asked for a coin Bybit answered');
-  assert.ok(asked.bybit.includes('BTCUSDT') && !asked.bybit.includes('FETUSDT'));
+  assert.deepEqual([...(body.viaFallback ?? [])].sort(), ['ETHUSDT', 'SOLUSDT']);
+  assert.deepEqual([...asked.binance].sort(), ['ETHUSDT', 'SOLUSDT'], 'Binance was asked for a coin Bybit answered');
+  assert.ok(asked.bybit.includes('BTCUSDT') && asked.bybit.includes('FETUSDT')); /* RE-ANCHORED for the regeneration (#3280): FET now has a Bybit market, so it is asked of Bybit first and is no longer a fallback coin; the empty list (ETH) and the failure (SOL) still cover the fallback */
   assert.equal(body.data.BTCUSDT[0].fundingRate, '0.0002'); assert.equal(body.data.ETHUSDT[0].fundingRate, '0.0005');
   assert.deepEqual([...asked.limits], ['200']);
   for (const [sym, rows] of Object.entries(body.data)) {
