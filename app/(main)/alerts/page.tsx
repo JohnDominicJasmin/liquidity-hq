@@ -755,7 +755,7 @@ export default function AlertsPage() {
           bot and the webhook writes the chat ID server-side. See
           supabase/migrations/20260807j_telegram_link_codes.sql for why the
           old paste-your-chat-ID form had to go. */
-      <section className="ax-panel" aria-label={t('ALERTS_CONNECT_TELEGRAM_TITLE')}>
+      <section className="ax-panel" id="alerts-telegram" aria-label={t('ALERTS_CONNECT_TELEGRAM_TITLE')}>
         {settingsLoading ? (
           <SkeletonBar width={70} height={12} />
         ) : (
@@ -1013,6 +1013,16 @@ export default function AlertsPage() {
         ) : (
         <section className="ax-panel">
           <h4>{t('ALERTS_PRICE_ALERTS_LABEL')}</h4>
+          {/* A PRICE ALERT ARRIVES ON TELEGRAM ONLY (first-hour bug hunt #1): with no chat linked it would be saved and never sent, so the form says so and carries the way to connect. */}
+          {!settingsLoading && !isConnected && (
+            <>
+              <p className="ax-body" data-testid="price-alert-needs-telegram">{t('ALERTS_PRICE_NEEDS_TELEGRAM')}</p>
+              <button type="button" className="tjx-primary" disabled={linkIssuing}
+                onClick={() => { document.getElementById('alerts-telegram')?.scrollIntoView({ block: 'start' }); if (!linkCode) void requestLinkCode(); }}>
+                {t('ALERTS_CONNECT_TELEGRAM_TITLE')}
+              </button>
+            </>
+          )}
           <div className="ax-form">
             <div className="ax-field">
               <label htmlFor="pa-coin">{t('ALERTS_COIN_ARIA')}</label>
