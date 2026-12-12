@@ -44,6 +44,16 @@ export async function GET(req: NextRequest) {
      MAX_ALERTS is a sanity bound on one response, not a product limit:
      10,000 is far past any real account (production has none today), and
      `truncated` says so if it is ever reached instead of silently cutting. */
+  /* 142cd: the last few that fired, so a fired alert does not just vanish. A deleted one has no triggered_at and is not among them. */
+  if (new URL(req.url).searchParams.get('fired') === '1') {
+    const { data, error } = await sb(token).from(T.price_alerts)
+      .select('id, coin, target_price, direction, label, triggered_at')
+      .eq('user_id', user.id).eq('active', false).not('triggered_at', 'is', null)
+      .order('triggered_at', { ascending: false }).limit(5);
+    if (error) return apiError('price-alerts', error);
+    return NextResponse.json({ fired: data ?? [] });
+  }
+
   const PAGE = 1000;
   const MAX_ALERTS = 10_000;
   const alerts: unknown[] = [];
@@ -166,10 +176,15 @@ export async function PATCH(req: NextRequest) {
     if (body.direction !== 'above' && body.direction !== 'below') return NextResponse.json({ error: 'INVALID_INPUT', message: 'direction must be above or below.' }, { status: 400 });
     patch.direction = body.direction;
   }
+  // The note can be edited too (142cc), under the same limit as at creation. A note alone does not re-arm the alert.
+  if (body.label !== undefined) {
+    if (typeof body.label !== 'string' || body.label.length > TEXT_LIMITS.alertLabel) return NextResponse.json({ error: 'TOO_LONG', message: `The note can be at most ${TEXT_LIMITS.alertLabel} characters.` }, { status: 400 });
+    patch.label = body.label;
+  }
   if (Object.keys(patch).length === 0) return NextResponse.json({ error: 'nothing to update' }, { status: 400 });
   /* AN EDITED ALERT IS ARMED AGAIN FROM THE EDIT (B5). The evaluator treats created_at as "set after": a wick from before the alert was set must not fire it. Editing the target or direction changes what the alert is, so a
      1-minute candle that touched the NEW level before the edit must not fire it either. */
-  patch.created_at = new Date().toISOString();
+  if (patch.target_price !== undefined || patch.direction !== undefined) patch.created_at = new Date().toISOString();
 
   /* maybeSingle, not single - see the same fix in app/api/hypotheses/[id].
      .eq('user_id') is the ownership filter, so patching someone else's alert
