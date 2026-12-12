@@ -1378,6 +1378,7 @@
   "MARKET_STRUCTURE_AGO_D": "~{d}d ago",
   "OFFLINE_PAGE_TITLE": "You're offline",
   "OFFLINE_PAGE_BODY": "Reconnect to resume live data feeds.",
+  "OFFLINE_PAGE_BODY_RELOADS": "This page reloads by itself when you're back.",
   "FUNDING_PAGE_LOADING": "Loading funding rates…",
   "AUTH_ERR_EMAIL_NOT_CONFIRMED": "Please confirm your email first. Check your inbox, or resend the confirmation email.",
   "AUTH_ERR_TIMED_OUT": "Sign-in is taking too long. Check your connection, then try again.",

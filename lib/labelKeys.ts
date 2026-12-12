@@ -1809,6 +1809,8 @@ export const LABEL_KEYS = [
   'CHANGELOG_RELEASE_OF_DAY',
   'CHANGELOG_ENGLISH_NOTE',
   'CHANGELOG_ENGLISH_NOTE2',
+  // kept from this branch
+  'OFFLINE_PAGE_BODY_RELOADS',
 ] as const;
 
 export type LabelKey = (typeof LABEL_KEYS)[number];
