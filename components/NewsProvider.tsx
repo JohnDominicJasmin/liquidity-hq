@@ -272,7 +272,7 @@ export default function NewsProvider({ children }: { children: React.ReactNode }
     const ageMs = Date.now() - ts * 1000;
     if (notify && 'Notification' in window && Notification.permission === 'granted' && ageMs < 15 * 60 * 1000) {
       const shown = new Notification(headline, {
-        body: source + ' · ' + timeAgo(ts, tRef.current),
+        body: source + ', ' + timeAgo(ts, tRef.current),
         requireInteraction: type === 'red',
         tag: key,
       });
