@@ -217,6 +217,8 @@ test('A1-CONTROL. a function that ignores t, always calls t, translates without 
 /* RE-ANCHORED for #3175: the Settings password change moved to POST /api/account/password, which answers codes the page turns into its own label keys, so Settings no longer calls friendlyAuthError (S1 below pins that its codes are labelled) */
 const PAGES: Array<[string, number]> = [
   ['app/(main)/login/page.tsx', 5], ['app/(main)/forgot-password/page.tsx', 1], ['app/(main)/reset-password/page.tsx', 1], ['app/(main)/auth/callback/page.tsx', 1],
+  /* RE-ANCHORED for #2977: the Settings change-email block (its own component) is a fifth caller; its call ends with t and t is in scope. */
+  /* RE-ANCHORED for #3284: components/ChangeEmail.tsx is no longer a caller. The merged component posts to /api/account/email and words the answer through labels; it makes no client-side friendlyAuthError call. */
 ];
 /** call-site violations of `name` in `src`: wrong count, a call whose last argument is not `lastArg`, or a call outside a function that declares t from useLabels */
 function siteViolations(src: string, name: string, want: number, lastArg: string, scoped: boolean, third?: RegExp): string[] {
@@ -424,7 +426,9 @@ test('E2. /offline and the /funding loading screen read their labels (client com
   assert.doesNotMatch(off, /You&apos;re offline|Reconnect to resume/, 'offline renders English again'); assert.doesNotMatch(fl, /Loading funding rates/, 'funding loading renders English again');
   assert.match(read('components/AppShell.tsx'), /<LabelsProvider>\s*<AuthProvider>\{children\}<\/AuthProvider>\s*<\/LabelsProvider>/, 'AppShell does not wrap the pages in LabelsProvider'); assert.match(read('components/RootDocument.tsx'), /<AppShell/, 'the (main) root does not mount AppShell');
   assert.equal(newRow(prodRows, 'OFFLINE_PAGE_TITLE', 'en'), "You're offline", 'the en row is not the apostrophe text the page showed');
-  assert.ok(read('app/(main)/settings/page.tsx').includes("alert(t('SETTINGS_PUSH_UNSUPPORTED'))") && read('app/(main)/settings/page.tsx').includes("alert(t('SETTINGS_PUSH_UNAVAILABLE'))"), 'the settings push alerts do not read their keys');
+  const settings = read('app/(main)/settings/page.tsx');
+  assert.ok(settings.includes("setPushNote('SETTINGS_PUSH_UNSUPPORTED')") && settings.includes("setPushNote('SETTINGS_PUSH_UNAVAILABLE')"), 'the settings push messages do not use their keys');
+  assert.equal(/(^|[^\w.])alert\(/m.test(settings.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')), false, 'a browser alert() box is back on Settings (142u)');
   assert.doesNotMatch(read('app/(main)/settings/page.tsx'), /VAPID key missing|alert\('Push/, 'the settings page still alerts in English / names VAPID');
   assert.equal(newRow(prodRows, 'SETTINGS_PUSH_UNAVAILABLE', 'en'), 'Push notifications are not available right now.');
 });

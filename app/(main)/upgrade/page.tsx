@@ -322,6 +322,10 @@ export default function UpgradePage() {
      Undecided reads as NOT ready, deliberately. A crawler missing a button costs nothing; a subscriber being
      offered a purchase they already made costs a refund and a support thread. */
   const purchaseReady = !loading && !(user && entitlementsLoading);
+  /* 142bb: no plan is offered to an account that has Pro, or while a payment it just made is still being recorded. If the wait ends without Pro the buttons come back under
+     the line that says what to do, so nobody is stuck. Signed out, the banner offers sign in and create account instead (142qa2). */
+  const nothingToSell = isPro || (returnStatus === 'succeeded' && !checkGaveUp);
+  const paidSignedOut = returnStatus === 'succeeded' && !loading && !user;
 
 
   /* One button per plan, styled like the monthly one. Shown wherever its link is
@@ -531,10 +535,16 @@ export default function UpgradePage() {
       <div style={{ maxWidth: 860, margin: '0 auto', padding: '56px 24px 80px' }}>
 
         {/* #1606: where Whop sent the buyer back from the embedded checkout. Says only what is known: the payment arrived (Pro follows from the webhook),
-            or it did not go through. Never "you are Pro". */}
-        {returnStatus && (
+            or it did not go through. It never says "you are Pro" from the URL: once the ACCOUNT reads Pro, the banner below takes over (142ba). */}
+        {returnStatus && !isPro && (
           <div role="status" data-testid="upgrade-return-banner" data-status={returnStatus} style={{ maxWidth: 520, margin: '0 auto 28px', padding: '14px 18px', borderRadius: 12, border: `1px solid ${returnStatus === 'succeeded' ? 'var(--accent)' : 'var(--bdr3)'}`, background: returnStatus === 'succeeded' ? 'var(--accent-bg)' : 'var(--bg1)', color: 'var(--txt)', fontSize: 'var(--fs-label)', lineHeight: 1.5, textAlign: 'center' }}>
-            {returnStatus === 'succeeded' ? t('UPGRADE_RETURN_PENDING') : returnStatus === 'failed' ? t('UPGRADE_RETURN_FAILED') : t('UPGRADE_RETURN_CANCELED')}
+            {paidSignedOut ? t('UPGRADE_RETURN_SIGNED_OUT') : returnStatus === 'succeeded' ? t(checkGaveUp ? 'UPGRADE_PURCHASE_PENDING_LATE' : 'UPGRADE_RETURN_PENDING') : returnStatus === 'failed' ? t('UPGRADE_RETURN_FAILED') : t('UPGRADE_RETURN_CANCELED')}
+            {paidSignedOut && (
+              <div style={{ marginTop: 12, display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
+                <Link href={`/login?next=${encodeURIComponent('/upgrade?purchase=whop')}`} className="lp-btn-primary" data-testid="upgrade-return-signin">{t('UPGRADE_PURCHASE_SIGN_IN_CTA')}</Link>
+                <Link href={`/login?signup=1&next=${encodeURIComponent('/upgrade?purchase=whop')}`} className="lp-btn-primary" data-testid="upgrade-return-signup">{t('LOGIN_CREATE_ACCOUNT_BUTTON')}</Link>
+              </div>
+            )}
           </div>
         )}
         {/* #1630: the hosted checkout's own confirmation. Three states, and which one shows is decided
@@ -550,7 +560,8 @@ export default function UpgradePage() {
             otherwise flash at a Pro buyer for the moment before their plan resolves - telling them to
             wait a few minutes for something they already have. `returnStatus` takes precedence: a
             buyer with a real payment id gets the stronger banner above and does not need this. */}
-        {arrivedFromPurchase && !bannersDismissed && !returnStatus && purchaseReady && (
+        {/* A Pro account only gets this far on a return from a checkout, so it sees this confirmation whichever way it came back. */}
+        {(isPro || (arrivedFromPurchase && !bannersDismissed && !returnStatus)) && purchaseReady && (
           <div
             role="status"
             data-testid="upgrade-purchase-banner"
@@ -613,7 +624,7 @@ export default function UpgradePage() {
           <div style={{ borderRadius: 16, padding: '24px 28px', border: '0.5px solid var(--bdr)', background: 'var(--bg1)' }}>
             {/* #1309 item 22: "Current plan" is only true for a signed-in visitor on Free; a signed-out visitor has no plan, so the
                 caption is left empty (a non-breaking space, so the cards keep their height). */}
-            <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 6 }}>{user ? t('UPGRADE_FREE_CARD_EYEBROW') : ' '}</div>
+            <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 6 }}>{user && !isPro ? t('UPGRADE_FREE_CARD_EYEBROW') : ' '}</div>
             <div style={{ fontSize: 'var(--fs-label)', fontWeight: 800, color: 'var(--txt)', marginBottom: 2 }}>{t('UPGRADE_FREE_CARD_NAME')}</div>
             <div style={{ fontSize: '2rem', fontWeight: 900, letterSpacing: '-.04em', marginBottom: 20 }}>$0<span style={{ fontSize: 'var(--fs-body)', fontWeight: 400, color: 'var(--txt3)' }}>{t('UPGRADE_PRICE_SUFFIX_MONTHLY')}</span></div>
             <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 9 }}>
@@ -658,7 +669,7 @@ export default function UpgradePage() {
             <div style={{ position: 'absolute', top: -11, left: '50%', transform: 'translateX(-50%)', fontSize: 'var(--fs-micro)', fontWeight: 700, background: 'var(--accent-solid)', color: 'var(--on-accent)', padding: '3px 14px', borderRadius: 20, whiteSpace: 'nowrap' }}>
               {t('UPGRADE_PRO_CARD_BADGE')}
             </div>
-            <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--accent)', marginBottom: 6 }}>{t('UPGRADE_PRO_CARD_EYEBROW')}</div>
+            <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--accent)', marginBottom: 6 }}>{t(isPro ? 'UPGRADE_FREE_CARD_EYEBROW' : 'UPGRADE_PRO_CARD_EYEBROW')}</div>
             <div style={{ fontSize: 'var(--fs-label)', fontWeight: 800, color: 'var(--txt)', marginBottom: 2 }}>{t('UPGRADE_PRO_CARD_NAME')}</div>
             <div style={{ fontSize: '2rem', fontWeight: 900, letterSpacing: '-.04em', marginBottom: 20 }}>{t('UPGRADE_PRICE_MONTHLY')}<span style={{ fontSize: 'var(--fs-body)', fontWeight: 400, color: 'var(--txt3)' }}>{t('UPGRADE_PRICE_SUFFIX_MONTHLY')}</span></div>
             <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 9 }}>
@@ -672,6 +683,7 @@ export default function UpgradePage() {
                 something to buy: in the "launching soon" state this is not rendered, so that page keeps
                 zero buttons. It reveals, it does not navigate or charge. */}
             {/* NO CHECKOUT CONTROL UNTIL THE PLAN IS KNOWN (#1185 B3, QA run 43570726437): while auth or the entitlement read is outstanding this slot is a quiet placeholder, not a disabled "Upgrade to Pro" button, so a Pro account never sees an offer it already holds before the redirect fires. Signed-out visitors get the button as soon as auth settles. */}
+            {!nothingToSell && <>
             {CHECKOUT_CONFIGURED && !purchaseReady && (
               <div data-testid="upgrade-plans-pending" role="status" aria-busy="true" style={{ width: '100%', minHeight: 48, marginTop: 20, borderRadius: 12, background: 'var(--bg3)', opacity: 0.5 }}>
                 <span className="sr-only">{t('UPGRADE_LOADING')}</span>
@@ -696,6 +708,7 @@ export default function UpgradePage() {
                 {t('UPGRADE_GATE_CTA')}
               </button>
             )}
+            </>}
           </div>
         </div>
 
@@ -703,7 +716,7 @@ export default function UpgradePage() {
         <div style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}>
           {CHECKOUT_CONFIGURED && CHECKOUT_ANNUAL_CONFIGURED ? (
             /* State 1: both plans available — show monthly + annual side by side */
-            plansOpen && <>
+            !nothingToSell && plansOpen && <>
               <div id="billing-choices" ref={billingChoicesRef} style={BILLING_CHOICES_COLUMN}>
                 {fortnightlyButton}
                 <button
@@ -750,7 +763,7 @@ export default function UpgradePage() {
             </>
           ) : CHECKOUT_CONFIGURED ? (
             /* State 2: monthly only — pixel-identical to today unless the two-weekly link is also set */
-            plansOpen && <>
+            !nothingToSell && plansOpen && <>
               <div id="billing-choices" ref={billingChoicesRef} style={BILLING_CHOICES_COLUMN}>
               {fortnightlyButton}
               <button

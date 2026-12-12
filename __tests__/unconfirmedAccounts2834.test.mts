@@ -40,7 +40,7 @@ function world(users: AuthAccount[], tables: Record<string, Row[]> = {}, o: { ca
           w.tables.user_subscriptions = w.tables.user_subscriptions.filter((r) => r.user_id !== id);
         }
         w.log.push(`account ${id}`); w.users = w.users.filter((x) => x.id !== id);
-        if (w.tables.trial_claims) w.tables.trial_claims = w.tables.trial_claims.map((r) => (r.first_user_id === id ? { ...r, first_user_id: null } : r));
+        /* The fingerprint table has no key to the account, so deleting the account leaves its row naming it. */
         return { error: null };
       },
     } },
@@ -104,28 +104,28 @@ test('A3. only the untouched sign-up row lets an account go', async () => {
 
 test('A4. a failed read or a missing count removes nothing', async () => {
   for (const [fail, noCount] of [['list', ''], ['user_subscriptions', ''], ...OWN.map(([t]) => [t, '']), ...OWN.map(([t]) => ['', t])] as Array<[string, string]>) {
-    const s = world([stale('a')], { trial_claims: [{ first_user_id: 'a' }] }); s.w.fail = [fail]; s.w.noCount = noCount;
+    const s = world([stale('a')], { trial_fingerprints: [{ first_user_id: 'a' }] }); s.w.fail = [fail]; s.w.noCount = noCount;
     await assert.rejects(s.run(), `${fail || noCount}: it carried on`);
     assert.deepEqual(s.w.log, [], fail || noCount);
   }
 });
 
 test('A5. confirmed between the listing and the delete: kept, claim and all', async () => {
-  const s = world([stale('a')], { trial_claims: [{ first_user_id: 'a' }] }); s.w.confirmOnReread = 'a';
+  const s = world([stale('a')], { trial_fingerprints: [{ first_user_id: 'a' }] }); s.w.confirmOnReread = 'a';
   const r = await s.run();
-  assert.deepEqual([r.removed, r.failed, s.w.log.length, s.w.tables.trial_claims.length], [0, 0, 0, 1]);
+  assert.deepEqual([r.removed, r.failed, s.w.log.length, s.w.tables.trial_fingerprints.length], [0, 0, 0, 1]);
 });
 
-const claims = (): Row[] => [{ normalized_email: 'a@x', first_user_id: 'a' }, { normalized_email: 'other@x', first_user_id: 'someone-else' }, { normalized_email: 'old@x', first_user_id: null }];
-const full = (o: { cascade?: boolean } = {}) => world([stale('a')], { trial_claims: claims(), user_subscriptions: [signupRow('a'), signupRow('someone-else')] }, o);
+const claims = (): Row[] => [{ fingerprint: 'fp-a', first_user_id: 'a' }, { fingerprint: 'fp-other', first_user_id: 'someone-else' }, { fingerprint: 'fp-old', first_user_id: null }];
+const full = (o: { cascade?: boolean } = {}) => world([stale('a')], { trial_fingerprints: claims(), user_subscriptions: [signupRow('a'), signupRow('someone-else')] }, o);
 const ROW_OUT = 'delete user_subscriptions eq user_id=a & eq role=free';
 
 test('A6. the sign-up row, then the account, then its claim, under either database rule', async () => {
   for (const cascade of [false, true]) {
     const s = full({ cascade }); const r = await s.run();
     assert.deepEqual([r.removed, r.failed], [1, 0], `cascade=${cascade}`);
-    assert.deepEqual(s.w.log, [ROW_OUT, 'account a', 'delete trial_claims in normalized_email=a@x & is first_user_id=null']);
-    assert.deepEqual(s.w.tables.trial_claims, claims().slice(1), "only this account's claim; another blank one stays");
+    assert.deepEqual(s.w.log, [ROW_OUT, 'account a', 'delete trial_fingerprints in fingerprint=fp-a & eq first_user_id=a']);
+    assert.deepEqual(s.w.tables.trial_fingerprints, claims().slice(1), "only this account's claim; another blank one stays");
     assert.deepEqual(s.w.tables.user_subscriptions.map((x) => x.user_id), ['someone-else']);
   }
 });
@@ -134,7 +134,7 @@ test('A6b. a refused delete puts the row back as it was and keeps the claim', as
   const s = full(); s.w.fail = ['delete account']; const r = await s.run();
   assert.deepEqual([r.removed, r.failed, s.w.users.length], [0, 1, 1]);
   assert.deepEqual(s.w.log, [ROW_OUT, 'insert user_subscriptions a']);
-  assert.deepEqual(s.w.tables.trial_claims, claims());
+  assert.deepEqual(s.w.tables.trial_fingerprints, claims());
   assert.deepEqual(s.w.tables.user_subscriptions.find((x) => x.user_id === 'a'), signupRow('a'));
   const lost = full(); lost.w.fail = ['delete account', 'insert user_subscriptions'];
   const said: string[] = []; const real = console.error; console.error = (...a: unknown[]) => { said.push(a.join(' ')); };
@@ -143,14 +143,14 @@ test('A6b. a refused delete puts the row back as it was and keeps the claim', as
 });
 
 test('A6c. any step that fails before the delete leaves everything; a claim left behind is counted', async () => {
-  for (const fail of ['trial_claims', 'one user_subscriptions', 'delete user_subscriptions']) {
+  for (const fail of ['trial_fingerprints', 'one user_subscriptions', 'delete user_subscriptions']) {
     const s = full(); s.w.fail = [fail]; const r = await s.run();
     assert.deepEqual([r.removed, r.failed, s.w.users.length, s.w.log], [0, 1, 1, []], fail);
   }
-  const left = full(); left.w.fail = ['delete trial_claims'];
+  const left = full(); left.w.fail = ['delete trial_fingerprints'];
   const real = console.error; console.error = () => {};
   try { const l = await left.run(); assert.deepEqual([l.removed, l.failed, left.w.users.length], [1, 1, 0]); } finally { console.error = real; }
-  assert.deepEqual(left.w.tables.trial_claims[0], { normalized_email: 'a@x', first_user_id: null });
+  assert.deepEqual(left.w.tables.trial_fingerprints[0], { fingerprint: 'fp-a', first_user_id: 'a' });
 });
 
 test('A6d. a row used between the listing and the removal keeps the account', async () => {
