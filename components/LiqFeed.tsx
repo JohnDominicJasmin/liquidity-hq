@@ -523,7 +523,6 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
       <div className="liqfeed-header">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 'var(--fs-card-title)', fontWeight: 700, color: 'var(--txt)' }}>
-            <svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M11 1.5 3.5 11.5H9L8 18.5 16 8H10.5L11 1.5Z" fill="currentColor" /></svg>
             <Tip text={t('LIQ_FEED_TOOLTIP')}>{t('LIQ_FEED_TITLE')}</Tip>
           </span>
           <span className={`liqfeed-dot liqfeed-dot-${bnStatus}`} title={t('LIQ_FEED_BINANCE_STATUS_TITLE', { status: bnStatus })} />
