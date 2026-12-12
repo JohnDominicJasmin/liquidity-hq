@@ -9,7 +9,7 @@ interface Props {
   body: string;
 }
 
-export default function PageHint({ pageKey, title, body }: Props) {
+export default function PageHint({ pageKey, body }: Props) {
   const key = `lhq_hint_${pageKey}`;
   /* Three states, not two: 'pending' matters.
    *
@@ -50,72 +50,23 @@ export default function PageHint({ pageKey, title, body }: Props) {
     setState('show');
   }
 
+  /* NO BOX (#2875 G2, G3, G4): the tip is one plain line with a close button, the look the Journal and Alerts already have (PageHintLine), and a closed tip is a plain underlined "How this page works" link. The gold-bordered box that opened every page is gone; the marker is still per page in this browser. The title is not drawn (the page title above it says the same). */
   if (state === 'collapsed') {
     return (
-      <button
-        data-page-hint={pageKey}
-        onClick={reopen}
-        style={{
-          display: 'inline-flex', alignItems: 'center', gap: 6,
-          background: 'var(--accent-bg)',
-          borderRadius: 8, padding: '4px 10px', marginBottom: 14, cursor: 'pointer',
-          color: 'var(--accent)', fontSize: 'var(--fs-caption)', fontWeight: 700,
-          minHeight: 24,
-        }}
-        aria-label={t('PAGE_HINT_REPLAY_LABEL')}
-      >
-        <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 800, color: 'var(--accent)', background: 'var(--accent-bg)', borderRadius: '50%', width: 16, height: 16, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>?</span>
-        {t('PAGE_HINT_REPLAY_LABEL')}
+      <button type="button" data-page-hint={pageKey} className="ph-replay ph-gap" onClick={reopen} aria-label={t('PAGE_HINT_REPLAY_LABEL')}>
+        <span aria-hidden="true">?</span> {t('PAGE_HINT_REPLAY_LABEL')}
       </button>
     );
   }
 
   /* data-page-hint marks the hint's root in both states, so a layout check can
      find it and ask what its parent does with it (#1487: inside the dashboard's
-     grid it took a column track and broke the page). */
+     grid it took a column track and broke the page). The line keeps its full height (hidden) until the marker is read, so nothing moves when it arrives. */
   return (
-    <div data-page-hint={pageKey} style={{
-      /* Invisible but occupying its full height until the localStorage read
-         resolves, so the hint arrives in space that was already reserved
-         rather than inserting itself and pushing the page down. */
-      visibility: state === 'pending' ? 'hidden' : 'visible',
-      display: 'flex',
-      alignItems: 'flex-start',
-      gap: 10,
-      background: 'var(--accent-bg)',
-      borderRadius: 10,
-      padding: '10px 12px',
-      marginBottom: 14,
-    }}>
-      <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 800, color: 'var(--accent)', background: 'var(--accent-bg)', borderRadius: '50%', width: 18, height: 18, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, letterSpacing: 0 }}>i</span>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--accent)', marginBottom: 3 }}>{title}</div>
-        <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', lineHeight: 1.55 }}>{body}</div>
-      </div>
-      <button
-        onClick={dismiss}
-        style={{
-          background: 'none',
-          border: 'none',
-          cursor: 'pointer',
-          /* Same icon, size and colour as the trial banner's x (owner, #1673 item 3) - so no 0.6 opacity, which the banner's x never had. */
-          color: 'var(--txt3)',
-          padding: 0,
-          flexShrink: 0,
-          /* A 44x44 hit area, the trial banner's, that does not make the hint taller: the negative margins reach into the box's 10px top /
-             bottom and 12px end padding, so the button takes 24px of the row's height (the old 24px minimum, WCAG 2.2 SC 2.5.8) and the
-             rest of its hit area overlaps padding, not text. */
-          width: 44,
-          height: 44,
-          margin: '-10px -10px -10px -6px',
-          borderRadius: 8,
-          display: 'inline-flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-        aria-label={t('PAGE_HINT_DISMISS_LABEL')}
-      ><CloseIcon /></button>
-    </div>
+    <p data-page-hint={pageKey} className={`ph-line ph-gap${state === 'pending' ? ' pending' : ''}`}>
+      <span>{body}</span>
+      <button type="button" className="ph-line-x" onClick={dismiss} aria-label={t('PAGE_HINT_DISMISS_LABEL')}><CloseIcon /></button>
+    </p>
   );
 }
 
@@ -129,22 +80,20 @@ export function PageHintLink({ pageKey, onClick, open }: { pageKey: string; onCl
       data-page-hint={pageKey}
       onClick={onClick}
       aria-expanded={open}
-      style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'none', border: 'none', cursor: 'pointer', color: 'var(--accent)', fontSize: 'var(--fs-caption)', fontWeight: 700, minHeight: 24, padding: 0, whiteSpace: 'nowrap', flexShrink: 1, minWidth: 0 }}
+      className="ph-replay"
+      style={{ minHeight: 24, whiteSpace: 'nowrap', flexShrink: 1, minWidth: 0 }}
     >
       <span aria-hidden="true">?</span>
       <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{t('PAGE_HINT_REPLAY_LABEL')}</span>
     </button>
   );
 }
-export function PageHintBox({ title, body, onClose }: { title: string; body: string; onClose: () => void }) {
+export function PageHintBox({ body, onClose }: { title?: string; body: string; onClose: () => void }) {
   const { t } = useLabels();
   return (
-    <div role="note" style={{ display: 'flex', alignItems: 'flex-start', gap: 10, background: 'var(--accent-bg)', borderRadius: 10, padding: '10px 12px', marginBottom: 10 }}>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--accent)', marginBottom: 3 }}>{title}</div>
-        <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', lineHeight: 1.55 }}>{body}</div>
-      </div>
-      <button onClick={onClose} aria-label={t('PAGE_HINT_DISMISS_LABEL')} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--txt3)', padding: 0, flexShrink: 0, width: 24, height: 24, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><CloseIcon /></button>
-    </div>
+    <p role="note" className="ph-line" style={{ marginBottom: 10 }}>
+      <span>{body}</span>
+      <button type="button" className="ph-line-x" onClick={onClose} aria-label={t('PAGE_HINT_DISMISS_LABEL')}><CloseIcon /></button>
+    </p>
   );
 }
