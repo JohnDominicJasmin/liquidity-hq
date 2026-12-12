@@ -52,7 +52,8 @@ export default function LiquidationCalc({ coin }: { coin: CoinId | '' }) {
   useEffect(() => {
     if (!coin) return;
     const p = store.coins[coin]?.price;
-    if (p != null) setEntry(String(p));
+    /* THE SAME PRICE THE BADGE SHOWS, rounded to the coin's decimals (QA page 2: the box printed 3503.995727 while the badge read 3,504.10). */
+    if (p != null) setEntry(p.toFixed(COIN_DEC[coin]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [coin]);
 
@@ -85,7 +86,7 @@ export default function LiquidationCalc({ coin }: { coin: CoinId | '' }) {
           <div className="ps-coin-row">
             <div className="ps-coin-irow">
               {livePrice != null ? (
-                <button type="button" className="ps-live-btn" onClick={() => setEntry(String(livePrice))} title={t('CALC_LIQ_LIVE_PRICE_TITLE')}>
+                <button type="button" className="ps-live-btn" onClick={() => setEntry(livePrice.toFixed(COIN_DEC[coin]))} title={t('CALC_LIQ_LIVE_PRICE_TITLE')}>
                   <span className="ps-live-dot" /> {COIN_LABELS[coin]} {fmtPrice(livePrice, COIN_DEC[coin])}
                 </button>
               ) : (
