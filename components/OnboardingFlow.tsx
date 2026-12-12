@@ -242,6 +242,21 @@ export default function OnboardingFlow({ onStartTour }: Props) {
   const [stillSaving, setStillSaving] = useState(false);
   const [displayName, setDisplayName]= useState('');
   const [country,     setCountry]    = useState('');
+  /* 142v: the country starts as the one the browser says (its language's region, e.g. en-GB -> United Kingdom), when it is in the list; the customer can change it. Nothing is
+     assumed when the browser gives no region. Set once, only while the field is still empty. */
+  useEffect(() => {
+    setCountry(prev => {
+      if (prev) return prev;
+      try {
+        for (const lang of navigator.languages ?? [navigator.language]) {
+          const region = new Intl.Locale(lang).region;   // only a region the browser really names ("en" alone says none)
+          const hit = region ? COUNTRIES.find(c => c.code === region) : undefined;
+          if (hit) return hit.name;
+        }
+      } catch { /* no usable language: the field stays empty */ }
+      return prev;
+    });
+  }, []);
   const [acct,        setAcct]       = useState<Acct | null>(null);
   const [tradeStyle,  setTradeStyle] = useState<TradeStyle | null>(null);
 

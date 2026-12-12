@@ -1,4 +1,7 @@
 'use client';
+import { useUndoDelete } from '@/components/UndoToast';
+import { putBack } from '@/lib/undoRestore';
+import ConfirmDialog from '@/components/ConfirmDialog';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from './AuthProvider';
@@ -81,6 +84,7 @@ export default function HypothesisTracker() {
   const [loading, setLoading] = useState(true);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [evidenceState, setEvidenceState] = useState<Record<string, FetchState<Evidence[]>>>({});
+  const undo = useUndoDelete();
   const [showCreate, setShowCreate] = useState(false);
   const [analyzingId, setAnalyzingId] = useState<string | null>(null);
   // Set when the server refuses the analysis with a Pro gate, so entitlement
@@ -188,6 +192,13 @@ export default function HypothesisTracker() {
     if (!evidenceState[id]) await fetchEvidence(id);
   }, [expandedId, evidenceState, fetchEvidence]);
 
+  /* 142cn: a half-written piece of evidence comes back too, with its hypothesis open. */
+  useFormDraft('hypothesis-evidence', user?.id, { id: expandedId, type: evType, content: evContent, source: evSource }, !expandedId || (!evContent && !evSource), kept => {
+    if (!kept.id) return;
+    setExpandedId(kept.id); setEvType(kept.type); setEvContent(kept.content); setEvSource(kept.source);
+    void fetchEvidence(kept.id);
+  });
+
   const createHypothesis = async () => {
     if (!cfTitle.trim() || !cfHypothesis.trim()) return;
     setCfSaving(true);
@@ -215,8 +226,10 @@ export default function HypothesisTracker() {
     } finally { setCfSaving(false); }
   };
 
-  const deleteHypothesis = async (id: string) => {
-    if (!confirm(t('HYPOTHESIS_TRACKER_DELETE_CONFIRM'))) return;
+  // Asked first with our own dialog (OWNER-RULES 30); the delete itself runs when it is confirmed.
+  const [confirmHypothesisId, setConfirmHypothesisId] = useState<string | null>(null);
+  const deleteHypothesis = (id: string) => setConfirmHypothesisId(id);
+  const doDeleteHypothesis = async (id: string) => {
     const res = await apiFetch(`/api/hypotheses/${id}`, { method: 'DELETE' });
     if (res.ok) {
       setHypotheses(prev => prev.filter(h => h.id !== id));
@@ -249,15 +262,23 @@ export default function HypothesisTracker() {
     } finally { setEvSaving(false); }
   };
 
-  const deleteEvidence = async (hypothesisId: string, evidenceId: string) => {
-    const res = await apiFetch(`/api/hypotheses/${hypothesisId}/evidence?evidenceId=${evidenceId}`, { method: 'DELETE' });
-    if (res.ok) {
-      setEvidenceState(prev => {
-        const cur = prev[hypothesisId];
-        if (cur?.status !== 'ready') return prev;
-        return { ...prev, [hypothesisId]: { status: 'ready', data: cur.data.filter(e => e.id !== evidenceId) } };
-      });
-    }
+  const deleteEvidence = (hypothesisId: string, evidenceId: string) => {
+    const cur = evidenceState[hypothesisId];
+    if (cur?.status !== 'ready') return;
+    const index = cur.data.findIndex(e => e.id === evidenceId);
+    const item = cur.data[index];
+    if (!item) return;
+    // Only this row goes back (at its old place) when it is undone or the server refuses; evidence added in the meantime stays.
+    const putItBack = () => setEvidenceState(prev => {
+      const now = prev[hypothesisId];
+      return now?.status === 'ready' ? { ...prev, [hypothesisId]: { ...now, data: putBack(now.data, item, index, e => e.id) } } : prev;
+    });
+    // Off the screen now; deleted on the server when the Undo time runs out. A refused delete puts it back.
+    setEvidenceState(prev => ({ ...prev, [hypothesisId]: { status: 'ready', data: cur.data.filter(e => e.id !== evidenceId) } }));
+    undo.start(async () => {
+      const res = await apiFetch(`/api/hypotheses/${hypothesisId}/evidence?evidenceId=${evidenceId}`, { method: 'DELETE' }).catch(() => null);
+      if (!res?.ok) putItBack();
+    }, putItBack, 'evidence');
   };
 
   const runAnalysis = async (id: string) => {
@@ -294,6 +315,15 @@ export default function HypothesisTracker() {
     // lhq-private: the user's own written hypotheses - same class of content as
     // a trade's notes. Masked in session replay, see lib/sessionRecording.ts.
     <div className="lhq-private">
+      {undo.node}
+      <ConfirmDialog
+        open={confirmHypothesisId !== null}
+        title={t('HYPOTHESIS_TRACKER_DELETE_CONFIRM')}
+        keepLabel={t('HYPOTHESIS_TRACKER_CONFIRM_KEEP_BUTTON')}
+        confirmLabel={t('HYPOTHESIS_TRACKER_CONFIRM_DELETE_BUTTON')}
+        onCancel={() => setConfirmHypothesisId(null)}
+        onConfirm={() => { const id = confirmHypothesisId; setConfirmHypothesisId(null); if (id) void doDeleteHypothesis(id); }}
+      />
       {/* Header */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
         <div>
