@@ -11,7 +11,7 @@ insert into lhq_labels (key, locale, value) values
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
 
 -- ===================== DEV =====================
-insert into lhq_labels (key, locale, value) values
+insert into lhq_dev_labels (key, locale, value) values
 ('ALERTS_ERR_LIMIT2','ar','يمكنك الاحتفاظ بما يصل إلى {max} تنبيه سعر نشط. احذف واحدًا أو استبدل الأقدم.'),
 ('ALERTS_ERR_LIMIT2','en','You can have up to {max} active price alerts. Delete one or replace the oldest.'),
 ('ALERTS_ERR_LIMIT2','ko','활성 가격 알림은 최대 {max}개입니다. 하나를 삭제하거나 가장 오래된 것을 바꾸세요.'),
