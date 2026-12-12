@@ -41,7 +41,7 @@ function collisions(rows: readonly Pick<CoinRow, 'id' | 'binance' | 'bybit'>[]) 
 }
 
 test('U1. no two rows share an id, a Binance symbol or a Bybit symbol', () => {
-  assert.equal(COIN_UNIVERSE.length, 698, 'the universe size changed - update the PR counts deliberately, do not let it drift');
+  assert.equal(COIN_UNIVERSE.length, 716, 'the universe size changed - update the PR counts deliberately, do not let it drift');
   assert.deepEqual(collisions(COIN_UNIVERSE), { id: [], binance: [], bybit: [] });
 });
 
@@ -86,10 +86,10 @@ test('U4. every kind is one of six, TradFi rows are on Binance and never a 1000x
      Bybit's own type (`on` stock, `xau` commodity), so 231 - 2 = 229. 'asset' is the neutral kind for a
      Bybit twin that is neither an equity nor a fund (never a guess at 'stock'). */
   assert.deepEqual({ stock: by('stock'), etf: by('etf'), commodity: by('commodity'), fx: by('fx'), preipo: by('preipo'), asset: by('asset') },
-    { stock: 175, etf: 41, commodity: 8, fx: 1, preipo: 4, asset: 8 });
-  /* 698 = 463 crypto + 235 new: the 229 above plus the six that were held and are shown again (owner, 2026-11-13). */
-  assert.equal(tagged.length - 2, 235, '235 new TradFi rows (698 - 463)');
-  assert.equal(COIN_UNIVERSE.length - 463, 235);
+    { stock: 182, etf: 51, commodity: 8, fx: 1, preipo: 3, asset: 10 }); /* RE-ANCHORED for the regeneration #3280 (716 rows; anthropic dropped, PM decision A) */
+  /* 716 = 463 crypto + 253 new (regeneration #3280; it was 698 = 463 + 235 before). */
+  assert.equal(tagged.length - 2, 253, '253 new TradFi rows (716 - 463)');
+  assert.equal(COIN_UNIVERSE.length - 463, 253);
 });
 
 test('U5. the crypto-pipeline rows Bybit says are not crypto are tagged from Bybit, and are single-venue', () => {
@@ -125,9 +125,10 @@ test('S1. source pins: the generator hard-stops on a collision, an empty TradFi 
   assert.ok(/ARENA_TRADFI_NOTE_PREIPO/.test(arena) && /preipo/.test(arena), 'the Arena no longer chooses the pre-IPO note by kind');
 });
 
-test('H1. the six rows once held are SHOWN, each carrying a caveat, and no other row carries one (owner, 2026-11-13)', () => {
+test('H1. the five held rows that are still listed are SHOWN, each carrying a caveat, and no other row carries one (owner, 2026-11-13); anthropic is not listed (#3280, PM decision A: Binance status SETTLING)', () => {
+  assert.equal(COIN_UNIVERSE.some(r => r.id === 'anthropic'), false, 'anthropic is back in the universe: Binance does not list it as TRADING');
   const want: Record<string, { caveat: 'hkd' | 'disputed'; kind: string }> = {
-    anthropic: { caveat: 'disputed', kind: 'preipo' }, openai: { caveat: 'disputed', kind: 'preipo' },
+    openai: { caveat: 'disputed', kind: 'preipo' },
     hk0700: { caveat: 'hkd', kind: 'asset' }, hk1810: { caveat: 'hkd', kind: 'asset' },
     hk0992: { caveat: 'hkd', kind: 'asset' }, hk0625: { caveat: 'hkd', kind: 'asset' },
   };
@@ -144,7 +145,7 @@ test('H1. the six rows once held are SHOWN, each carrying a caveat, and no other
     assert.ok(r, `${stay} was dropped`);
     assert.equal(r!.caveat, undefined, `${stay} agrees with OKX within 0.5% and must carry no caveat`);
   }
-  assert.equal(COIN_UNIVERSE.filter(r => r.kind === 'preipo').length, 4, 'pre-IPO set: MOONSHOT, OURA, ANTHROPIC, OPENAI');
+  assert.deepEqual(COIN_UNIVERSE.filter(r => r.kind === 'preipo').map(r => r.id).sort(), ['moonshot', 'openai', 'oura'], 'pre-IPO set: MOONSHOT, OURA, OPENAI');
   const gen = read('scripts/generate-coins.mjs');
   for (const b of ['ANTHROPIC', 'OPENAI']) assert.ok(gen.includes(`['${b}', { caveat: 'disputed'`), `${b} is no longer in TRADFI_CAVEAT as disputed`);
   for (const b of ['HK0700', 'HK1810', 'HK0992', 'HK0625']) assert.ok(gen.includes(`['${b}', { caveat: 'hkd'`), `${b} is no longer in TRADFI_CAVEAT as hkd`);
@@ -174,9 +175,9 @@ test('H2. the warning copy: HKD says HK$ and not US dollars, disputed says rough
 test('H3. currencyPrefix is HK$ for the four hkd rows and $ for everything else, including a disputed row', async () => {
   const { currencyPrefix, coinCaveat } = await import('../lib/coins.ts');
   for (const id of ['hk0700', 'hk1810', 'hk0992', 'hk0625']) assert.equal(currencyPrefix(id as never), 'HK$', `${id} must print HK$`);
-  for (const id of ['btc', 'nvda', 'anthropic', 'openai', 'moonshot']) assert.equal(currencyPrefix(id as never), '$', `${id} must print a plain $`);
+  for (const id of ['btc', 'nvda', 'openai', 'moonshot']) assert.equal(currencyPrefix(id as never), '$', `${id} must print a plain $`);
   assert.equal(coinCaveat('hk0700' as never), 'hkd');
-  assert.equal(coinCaveat('anthropic' as never), 'disputed');
+  assert.equal(coinCaveat('openai' as never), 'disputed'); /* the disputed row left is openai (anthropic is dropped, #3280) */
   assert.equal(coinCaveat('btc' as never), undefined);
 });
 
@@ -198,6 +199,6 @@ test('H4. the files that print a selected coin\'s price write no literal "$" str
 });
 
 test('A1. the neutral `asset` kind: exactly the four Bybit twins that are neither stock nor fund, and none is guessed as a stock', () => {
-  assert.deepEqual(COIN_UNIVERSE.filter(r => r.kind === 'asset').map(r => r.id).sort(), ['dis', 'frhc', 'hk0625', 'hk0700', 'hk0992', 'hk1810', 'payp', 'strc']);
+  assert.deepEqual(COIN_UNIVERSE.filter(r => r.kind === 'asset').map(r => r.id).sort(), ['ccj', 'cyph', 'frhc', 'hk0625', 'hk0700', 'hk0992', 'hk1810', 'hk1888', 'payp', 'strc']);
   assert.ok(/stock', 'asset', 'preipo'/.test(read('lib/coins.ts')), 'the Stocks tab no longer includes the asset kind');
 });

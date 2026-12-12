@@ -20,6 +20,7 @@ import { useGrokUsage } from '@/components/GrokUsageProvider';
 import { Warn } from '@/components/icons';
 import { getAuthToken } from '@/lib/supabase';
 import { nextResetLocalTime } from '@/lib/resetTime';
+import { putBack } from '@/lib/undoRestore';
 import { withAlpha } from '@/lib/color';
 import { computeSectorRotation } from '@/lib/sectorRotation';
 import { latestStructureSignal, describeStructureSignal } from '@/lib/priceAction';
@@ -276,6 +277,8 @@ export default function GrokChat() {
 
   /* conversation history */
   const [convos,     setConvos]     = useState<SavedConvo[]>([]);
+  const convosRef = useRef(convos);
+  useEffect(() => { convosRef.current = convos; }, [convos]);
   const currentIdRef                = useRef<string>(genId());
 
   const [fabVisible,    setFabVisible]    = useState(true);
@@ -381,37 +384,47 @@ export default function GrokChat() {
   }, []);
 
   useEffect(() => {
-    const mq = window.matchMedia('(max-width: 639px)');
     let raf = 0;
     const SMALL = 72;
+    /* THE CIRCLE STEPS ASIDE FROM ANY CONTROL IT HIDES (page 2 round 2, PM 2026-12-10): it used to look under five points and only count a control that was small (72 px or less on both sides), so a footer link
+       the points missed, a list button wider than 72 px ("Delete alert") or a field's edge stayed covered. Now every visible control is tested against the circle's rectangle: it counts when it is small, or
+       when the circle hides at least a quarter of it. Tab bars are left out (they sit under the circle by design). */
+    const CONTROLS = 'a,button,input,select,textarea,[role="button"],[role="checkbox"],[role="switch"],[role="tab"],summary';
     const check = () => {
       raf = 0;
-      if (!mq.matches || openRef.current) { setFabCovering(false); return; }
+      if (openRef.current) { setFabCovering(false); return; }   // AT EVERY WIDTH: on a desktop the circle used to cover footer links and a list's "Delete alert" (PM 2026-12-10, QA page 2/3)
       const el = launcherRef.current;
       if (!el) return;
       const r = el.getBoundingClientRect();
       if (!r.width) { setFabCovering(false); return; }
-      const pts: Array<[number, number]> = [[0.5, 0.5], [0.15, 0.15], [0.85, 0.15], [0.15, 0.85], [0.85, 0.85]];
       let covers = false;
-      for (const [fx, fy] of pts) {
-        for (const under of document.elementsFromPoint(r.left + r.width * fx, r.top + r.height * fy)) {
-          if (el.contains(under)) continue;
-          const ctl = under.closest<HTMLElement>('a,button,input,select,textarea,[role="button"],[role="checkbox"],[role="switch"]');
-          if (!ctl || el.contains(ctl) || ctl.closest('.tnav-tabs,.tnav-mhead')) continue;
-          const cr = ctl.getBoundingClientRect();
-          if (cr.width <= SMALL && cr.height <= SMALL) { covers = true; break; }
-        }
-        if (covers) break;
+      for (const ctl of document.querySelectorAll<HTMLElement>(CONTROLS)) {
+        if (el.contains(ctl) || ctl.contains(el)) continue;
+        const cr = ctl.getBoundingClientRect();
+        if (!cr.width || !cr.height) continue;
+        const ow = Math.min(r.right, cr.right) - Math.max(r.left, cr.left);
+        const oh = Math.min(r.bottom, cr.bottom) - Math.max(r.top, cr.top);
+        if (ow <= 2 || oh <= 2) continue;                                   // not under the circle (or only grazed by it)
+        if (ctl.closest('.tnav-tabs,.tnav-mhead,[hidden],[aria-hidden="true"]')) continue;
+        const style = getComputedStyle(ctl);
+        if (style.visibility === 'hidden' || style.display === 'none' || style.pointerEvents === 'none') continue;
+        const small = cr.width <= SMALL && cr.height <= SMALL;
+        /* A FIELD IS COVERED BY ANY REAL OVERLAP (QA page 2): the circle hid the right edge of a full-width select and a number box, which is far under a quarter of a wide field, so it stayed put. 8 px each way is
+           a thumb's width of the field; a grazing edge still does not count (the 2 px test above). */
+        const isField = ctl.matches('input,select,textarea');
+        if (small || (isField && ow >= 8 && oh >= 8) || (ow * oh) / (cr.width * cr.height) >= 0.25) { covers = true; break; }
       }
       setFabCovering(prev => (prev === covers ? prev : covers));
     };
-    const schedule = () => { if (!raf) raf = requestAnimationFrame(check); };
+    /* At most one check per 120 ms: the test reads every control's box, and the page changes all the time. */
+    let wait = 0;
+    const schedule = () => { if (wait) return; wait = window.setTimeout(() => { wait = 0; if (!raf) raf = requestAnimationFrame(check); }, 120); };
     window.addEventListener('scroll', schedule, { passive: true });
     window.addEventListener('resize', schedule);
     const mo = new MutationObserver(schedule);
     mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
     schedule();
-    return () => { window.removeEventListener('scroll', schedule); window.removeEventListener('resize', schedule); mo.disconnect(); if (raf) cancelAnimationFrame(raf); };
+    return () => { window.removeEventListener('scroll', schedule); window.removeEventListener('resize', schedule); mo.disconnect(); if (raf) cancelAnimationFrame(raf); if (wait) clearTimeout(wait); };
   }, []);
 
   /* Closing the panel always restores the FAB. Belt and braces alongside the
@@ -650,16 +663,17 @@ export default function GrokChat() {
 
   function deleteConvo(id: string, e: React.MouseEvent) {
     e.stopPropagation();
-    const before = convos;
-    const updated = convos.filter(c => c.id !== id);
-    setConvos(updated);
-    // Gone from the screen now; removed from storage when the Undo time runs out.
-    undo.start(() => persistHistory(user?.id, updated), () => setConvos(before));
+    const index = convos.findIndex(c => c.id === id);
+    const item = convos[index];
+    if (!item) return;
+    setConvos(prev => prev.filter(c => c.id !== id));
+    // Gone from the screen now; what is on screen then is saved when the Undo time runs out. Undo puts back only this conversation.
+    undo.start(() => persistHistory(user?.id, convosRef.current), () => setConvos(prev => putBack(prev, item, index, c => c.id)), 'conversation');
   }
 
   /* ── Misc ── */
   const handleSend   = () => { if (!input.trim() || loading) return; sendMsg(input.trim()); };
-  const clearChat    = () => { const before = msgs; setMsgs([]); setError(''); setFailedAsk(null); undo.start(() => {}, () => setMsgs(before)); };
+  const clearChat    = () => { const before = msgs; setMsgs([]); setError(''); setFailedAsk(null); undo.start(() => {}, () => setMsgs(before), 'chat'); };
   const closeAll     = () => { setOpen(false); setExpanded(false); setHistView(false); setShowLoginModal(false); };
   const toggleExpand = () => setExpanded(v => !v);
   // Refs, not selector strings: __tests__/testIdParity counts the literal data-testid text in the source.
@@ -859,6 +873,8 @@ export default function GrokChat() {
         </div>
 
         {/* ════ HISTORY VIEW ════ */}
+        {undo.inlineFor('conversation')}
+        {undo.inlineFor('chat')}
         {histView ? (
           <div className="gchat-hist-view">
             {convos.length === 0 ? (
