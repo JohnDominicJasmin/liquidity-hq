@@ -24,7 +24,6 @@ import { Turnstile, type TurnstileInstance } from '@marsidev/react-turnstile';
 import CaptchaStuckHint from '@/components/CaptchaStuckHint';
 import { subscriptionPanelView, type SubPanelView } from '@/lib/subscriptionPanel';
 import { WHOP_MANAGE_URL } from '@/lib/checkout';
-import { notificationBlockedKey } from '@/lib/notificationHelp';
 import DownloadMyData from '@/components/DownloadMyData';
 import ChangeEmail from '@/components/ChangeEmail';
 import { notificationBlockedKey } from '@/lib/notificationHelp';
