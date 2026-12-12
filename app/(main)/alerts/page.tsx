@@ -27,6 +27,7 @@ import PageHintLine from '@/components/PageHintLine';
 import { track } from '@/lib/analytics';
 import { SHOW_PERFORMANCE_STATS } from '@/lib/flags';
 import { alertErrorText } from '@/lib/alertErrorText';
+import { ACTIVE_ALERT_CAP } from '@/lib/ownRowLimits';
 import { useFormDraft } from '@/lib/useFormDraft';
 
 interface PriceAlert { id: number; coin: string; target_price: number; direction: string; label: string; created_at: string }
@@ -969,7 +970,8 @@ export default function AlertsPage() {
               </div>
             </div>
           )}
-          {paError && <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)', marginTop: 8 }}>{paError}{paError === t('ALERTS_ERR_SIGN_IN') && <SignInAgainLink />}</div>}
+          {/* At the limit the line is body colour (it is guidance, next to the button that fixes it) and says both ways out (#2875 G2). */}
+          {paError && <div style={{ fontSize: 'var(--fs-caption)', color: paAtLimit ? 'var(--txt2)' : 'var(--red)', marginTop: 8 }}>{paAtLimit ? t('ALERTS_ERR_LIMIT2', { max: ACTIVE_ALERT_CAP }) : paError}{paError === t('ALERTS_ERR_SIGN_IN') && <SignInAgainLink />}</div>}
           {undo.inlineFor('alert')}
           {paLoading ? (
             <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 10 }}>{t('ALERTS_LOADING')}</div>
