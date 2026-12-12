@@ -1801,7 +1801,7 @@ body.ticker-on .breaking-alert { top: calc(var(--appbar-h) + var(--strip-h) + 32
   border: 0.5px solid var(--accent-bdr); background: var(--accent-bg);
   color: var(--accent); font-size: var(--fs-label); font-weight: 700; cursor: pointer; margin-bottom: 0; transition: color 0.15s, background-color 0.15s, border-color 0.15s, box-shadow 0.15s, opacity 0.15s, transform 0.15s;
 }
-.arena-fire-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+button.arena-fire-btn:disabled { opacity: 1; background: var(--bg3); border-color: var(--bdr2); color: var(--txt3); cursor: not-allowed; }
 .arena-fire-btn:not(:disabled):hover { background: rgba(26,122,255,0.12); border-color: var(--accent); }
 .arena-fire-btn:not(:disabled):active { transform: scale(0.98); }
 /* Quick mode button (#513): was a green tint, which reads as a bullish signal
@@ -2228,7 +2228,7 @@ body.ticker-on .breaking-alert { top: calc(var(--appbar-h) + var(--strip-h) + 32
 
 .tg-action-btn { font-size: var(--fs-label); font-weight: 700; padding: 8px 16px; border-radius: 8px; cursor: pointer; background: var(--accent-bg); color: var(--accent); border: 0.5px solid var(--accent-bdr); transition: color 0.15s, background-color 0.15s, border-color 0.15s, box-shadow 0.15s, opacity 0.15s, transform 0.15s; }
 .tg-action-btn:hover:not(:disabled) { background: rgba(26,122,255,0.12); border-color: var(--accent); }
-.tg-action-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+button.tg-action-btn:disabled { opacity: 1; background: var(--bg3); border-color: var(--bdr2); color: var(--txt3); cursor: not-allowed; }
 .tg-btn-ok  { background: rgba(52,211,153,0.1); color: var(--green); border-color: rgba(52,211,153,0.3); }
 .tg-btn-err { background: rgba(248,113,113,0.1); color: var(--red);   border-color: rgba(248,113,113,0.3); }
 .tg-btn-secondary { background: rgba(255,255,255,0.04); color: var(--txt2); border-color: var(--bdr2); }
@@ -2652,7 +2652,7 @@ body.nav-drawer-open .gchat-fab { opacity: 0; pointer-events: none; }
 .gchat-quick-row::-webkit-scrollbar { display: none; }
 .gchat-quick { font-size: var(--fs-caption); font-weight: 600; padding: 4px 10px; border-radius: 20px; flex-shrink: 0; border: 0.5px solid var(--bdr); background: var(--bg2); color: var(--txt3); cursor: pointer; white-space: nowrap; transition: color 0.12s, background-color 0.12s, border-color 0.12s, box-shadow 0.12s, opacity 0.12s, transform 0.12s; }
 .gchat-quick:hover:not(:disabled) { color: var(--purple); border-color: var(--purple-bdr); background: var(--purple-bg); }
-.gchat-quick:disabled { opacity: 0.4; cursor: not-allowed; }
+button.gchat-quick:disabled { opacity: 1; background: var(--bg3); border-color: var(--bdr2); color: var(--txt3); cursor: not-allowed; }
 .gchat-input-row { display: flex; gap: 8px; padding: 8px 14px 12px; flex-shrink: 0; border-top: 0.5px solid var(--bdr); }
 /* #520: was border: var(--bdr) (rgba(255,255,255,0.08)) - a hairline divider
    token, not built for a 3:1 UI-component boundary. rgba(255,255,255,0.35)
@@ -2663,7 +2663,7 @@ body.nav-drawer-open .gchat-fab { opacity: 0; pointer-events: none; }
 .gchat-input:disabled { opacity: 0.5; color: var(--txt3); cursor: not-allowed; }
 .gchat-send { width: 36px; height: 36px; border-radius: 10px; flex-shrink: 0; background: var(--accent-bg); border: 0.5px solid var(--accent-bdr); color: var(--accent); font-size: 1rem; font-weight: 700; cursor: pointer; transition: color 0.15s, background-color 0.15s, border-color 0.15s, box-shadow 0.15s, opacity 0.15s, transform 0.15s; display: flex; align-items: center; justify-content: center; }
 .gchat-send:hover:not(:disabled) { box-shadow: var(--glow-accent); }
-.gchat-send:disabled { opacity: 0.35; cursor: not-allowed; }
+button.gchat-send:disabled { opacity: 1; background: var(--bg3); border-color: var(--bdr2); color: var(--txt3); cursor: not-allowed; }
 
 /* ── GrokChat: history + quote additions ── */
 /* New chat button */
@@ -2793,7 +2793,7 @@ body.nav-drawer-open .gchat-fab { opacity: 0; pointer-events: none; }
 .liq-current-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--purple); box-shadow: 0 0 8px var(--purple); flex-shrink: 0; }
 .liq-current-price { font-size: var(--fs-data); font-weight: 700; color: #fff; font-family: var(--font-mono), monospace; font-variant-numeric: tabular-nums; }
 .liq-current-chg { font-size: var(--fs-data); font-weight: 700; font-variant-numeric: tabular-nums; }
-.liq-current-tag { font-size: var(--fs-caption); font-weight: 700; color: var(--purple); background: var(--purple-bg); border: 0.5px solid var(--purple-bdr); padding: 2px 7px; border-radius: 6px; }
+.liq-current-tag { font-size: var(--fs-caption); font-weight: 700; color: var(--txt2); }   /* plain text, not a capsule (#2875 G6) */
 .liq-current-oi { font-size: var(--fs-caption); color: var(--txt3); margin-left: auto; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 /* THE ONE ON /liq THAT IS NOT AN OPACITY BUG (#836).
  *
@@ -3928,7 +3928,7 @@ html[data-theme="light"] { background: var(--bg0); }
 .mb-brief-btn     { padding: 9px 16px; border-radius: 20px; font-size: var(--fs-caption); font-weight: 700; cursor: pointer; border: 0.5px solid var(--purple-bdr); background: var(--purple-bg); color: var(--purple); transition: color 0.15s, background-color 0.15s, border-color 0.15s, box-shadow 0.15s, opacity 0.15s, transform 0.15s; white-space: nowrap; min-height: 36px; display: inline-flex; align-items: center; }
 .mb-brief-btn:hover:not(:disabled) { background: rgba(26,122,255,0.18); }
 .mb-brief-btn.loading  { opacity: 0.6; cursor: wait; }
-.mb-brief-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+button.mb-brief-btn:disabled:not(.loading) { opacity: 1; background: var(--bg3); border-color: var(--bdr2); color: var(--txt3); cursor: not-allowed; }
 .mb-brief-empty   { font-size: var(--fs-caption); color: var(--txt3); line-height: 1.6; }
 .mb-brief-text    { display: flex; flex-direction: column; gap: 10px; }
 .mb-brief-para    { font-size: var(--fs-label); color: var(--txt2); line-height: 1.7; margin: 0; }
@@ -4940,7 +4940,7 @@ body:has(.dlg-backdrop) .ob-checklist, body:has(.dlg-backdrop) .gchat-fab { visi
   transition: color 0.15s, background-color 0.15s, border-color 0.15s, box-shadow 0.15s, opacity 0.15s, transform 0.15s; font-family: inherit; letter-spacing: -0.1px;
 }
 .login-google-btn:hover:not(:disabled) { background: rgba(255,255,255,0.1); border-color: rgba(255,255,255,0.24); }
-.login-google-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+button.login-google-btn:disabled { opacity: 1; background: var(--bg3); border-color: var(--bdr2); color: var(--txt3); cursor: not-allowed; }
 
 /* Divider */
 .login-divider {
@@ -4979,7 +4979,7 @@ body:has(.dlg-backdrop) .ob-checklist, body:has(.dlg-backdrop) .gchat-fab { visi
   display: flex; align-items: center; justify-content: center; gap: 8px;
 }
 .login-email-btn:hover:not(:disabled) { background: var(--accent-2); border-color: var(--accent-2); }
-.login-email-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+button.login-email-btn:disabled { opacity: 1; background: var(--bg3); border-color: var(--bdr2); color: var(--txt3); cursor: not-allowed; }
 
 /* Field label. Follows the app's existing .lbl idiom (mono, uppercase, micro,
    tracked) rather than inventing a second label style, but with a 5px gap
@@ -9762,7 +9762,11 @@ html .csb2-grade-legend > span { white-space: nowrap; }
 .ph-line.pending { visibility: hidden; }
 .ph-line-x { flex: none; width: 44px; height: 44px; margin: -12px -12px -12px 0; display: inline-grid; place-items: center; background: none; border: 0; color: var(--txt3); cursor: pointer; padding: 0; }
 .ph-line-x:hover { color: var(--txt); }
-.ph-replay { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: 0; background: none; border: 0; padding: 0; color: var(--accent-2); font-size: var(--fs-caption); font-weight: 600; cursor: pointer; }
+.ph-replay { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: 0; background: none; border: 0; padding: 0; color: var(--txt2); text-decoration: underline; text-underline-offset: 2px; font-size: var(--fs-caption); font-weight: 600; cursor: pointer; }
+.ph-replay:hover { color: var(--txt); }
+/* On the pages that open with the tip (every page but Journal and Alerts): the space under it, and a 24 px link (WCAG 2.5.8) instead of 44 so the closed tip does not push the page down. */
+.ph-gap { margin-bottom: 14px; }
+.ph-replay.ph-gap { min-height: 24px; }
 
 .tjx-primary { flex: none; height: 40px; padding: 0 16px; background: var(--accent-solid); color: var(--on-accent); border: 0; border-radius: 0; font-size: var(--fs-label); font-weight: 600; cursor: pointer; transition: opacity 120ms ease-out; }
 .tjx-primary:hover { opacity: .9; }
