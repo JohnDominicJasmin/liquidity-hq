@@ -14,6 +14,7 @@ import { useHoldSpace } from '@/lib/useHoldSpace';
 import Tip from '@/components/Tip';
 import CoinIcon from '@/components/CoinIcon';
 import { useLabels } from '@/lib/labels';
+import { coinMatches } from '@/lib/coinSearch';
 import type { LabelKey } from '@/lib/labelKeys';
 import { useRefetchOnResume } from '@/lib/useRefetchOnResume';
 import { dateLocale } from '@/lib/dateLocale';
@@ -656,7 +657,7 @@ export default function FundingTerminal() {
                     </tr>
                   </thead>
                   <tbody>
-                    {COINS.filter(id => !frSearch || id.toLowerCase().includes(frSearch.toLowerCase())).map(id => {
+                    {COINS.filter(id => coinMatches(id, frSearch)).map(id => {
                       const stats   = getStats(id);
                       const current = store.coins[id]?.fundingRate ?? null;
                       const pts     = lastDays(history[id] ?? [], rangeDays);
@@ -732,7 +733,7 @@ export default function FundingTerminal() {
                       );
                     })}
                     {/* A search that leaves no row says so, instead of an empty table (#2875, QA audit 116). */}
-                    {frSearch && !COINS.some(id => id.toLowerCase().includes(frSearch.toLowerCase())
+                    {frSearch && !COINS.some(id => coinMatches(id, frSearch)
                       && (loading || (hasPerp(id) && (store.coins[id]?.fundingRate != null || lastDays(history[id] ?? [], rangeDays).length >= 2)))) && (
                       <tr><td colSpan={5} role="status" style={{ padding: '18px 8px', textAlign: 'center', color: 'var(--txt3)' }}>
                         {t('FUNDING_NO_MATCH', { search: frSearch })}

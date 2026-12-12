@@ -188,7 +188,8 @@ export default function AccumulationTracker() {
           the store now carries `pricesFailed` (#1263), so all three cases are distinguishable: this separates "no data yet"
           from "data arrived and found nothing", which is the reachable half. */}
       {rows.length === 0 && !COINS.some(id => store.coins[id]?.price != null) ? (
-        <div className="empty-state"><SkeletonBar width={180} height={13} style={{ margin: '0 auto' }} /></div>
+        /* THE SAME 245 PX AS THE EMPTY RESULT BELOW (#2902, /scanner CLS 0.18 phone, 0.34 laptop): this waiting card was about 72 px, and when the prices landed it grew to the 245 px the card already reserves for an empty result (or about 277 with rows), moving every card under it. Measured sizes are in the comment below. */
+        <div className="empty-state" style={{ minHeight: 245 }}><SkeletonBar width={180} height={13} style={{ margin: '0 auto' }} /></div>
       ) : rows.length === 0 ? (
         /* minHeight holds the space the rows will occupy.
 
