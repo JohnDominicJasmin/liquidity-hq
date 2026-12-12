@@ -98,6 +98,16 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const config = useAppConfig();
   const [marketNeeded, setMarketNeeded] = useState(false);
+  /* A TEST-ONLY WAY TO SEE THE SITE-WIDE ERROR SCREEN AFTER THE APP HAS LOADED (QA page 3, #3021): set window.__LHQ_QA_FORCE_GLOBAL_ERROR__ = true on any page, then reload nothing: the shell throws on its next render and
+     the error screen is drawn on the client, the case its theme fix is for. Off on the production build. */
+  const [forcedError, setForcedError] = useState(false);
+  useEffect(() => {
+    if (process.env.NEXT_PUBLIC_APP_ENV === 'prod') return;
+    const check = () => { if ((window as unknown as { __LHQ_QA_FORCE_GLOBAL_ERROR__?: unknown }).__LHQ_QA_FORCE_GLOBAL_ERROR__ === true) setForcedError(true); };
+    const id = window.setInterval(check, 500);
+    return () => window.clearInterval(id);
+  }, []);
+  if (forcedError) throw new Error('Forced by QA: the site-wide error screen');
   /* THE LANDING PAGE STARTS ITS MARKET FEEDS AFTER FIRST PAINT (speed audit 2026-11-17: '/' fired about 40 data requests before the page had painted, on a connection that moves about 50 KB a second, and they delayed the one stylesheet the text waits for). Other pages are unchanged. */
   const [landingFeedsReady, setLandingFeedsReady] = useState(false);
   useEffect(() => {
