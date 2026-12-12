@@ -28,7 +28,6 @@ const SIMPLE_PAGES = [
   /* `file` is resolved at declaration rather than at each use: it is read AND reported in
      failure messages, so one resolution keeps both pointing at the real file. */
   { file: appPath('app/news/page.tsx'), wrap: 'news-term-wrap', pageKey: 'news', titleKey: 'NEWS_HINT_TITLE', bodyKey: 'NEWS_HINT_BODY' },
-  { file: appPath('app/alerts/page.tsx'), wrap: 'alerts-term-wrap', pageKey: 'alerts', titleKey: 'ALERTS_HINT_TITLE', bodyKey: 'ALERTS_HINT_BODY' },
   { file: appPath('app/hours/page.tsx'), wrap: 'hours-term-wrap', pageKey: 'hours', titleKey: 'HOURS_HINT_TITLE', bodyKey: 'HOURS_HINT_BODY' },
   { file: appPath('app/playbook/page.tsx'), wrap: 'playbook-term-wrap', pageKey: 'playbook', titleKey: 'PLAYBOOK_HINT_TITLE', bodyKey: 'PLAYBOOK_HINT_BODY' },
   { file: 'components/DashboardTerminal.tsx', wrap: 'dashboard-grid', pageKey: 'dashboard', titleKey: 'DASHBOARD_HINT_TITLE', bodyKey: 'DASHBOARD_HINT_BODY' },
@@ -44,6 +43,15 @@ for (const p of SIMPLE_PAGES) {
     assert.ok(hintAt - wrapAt < 200, `PageHint is not the first thing inside the ${p.wrap} div (${hintAt - wrapAt} chars away) - something was inserted between the wrapper and the hint`);
   });
 }
+
+/* RE-ANCHORED for the Journal and Alerts redesign (#2974): Alerts shows its tip as ONE line under the header (PageHintLine, no title), not a PageHint box as the first child. */
+test('S1. alerts: the tip is one PageHintLine after the page title, with its own key and body, and no PageHint box', () => {
+  const source = stripComments(read(appPath('app/alerts/page.tsx')));
+  const lineAt = anchorOnce(source, `<PageHintLine pageKey="alerts" body={t('ALERTS_HINT_BODY')} />`, 'the alerts hint line');
+  assert.ok(!source.includes('<PageHint '), 'the old PageHint box is back on Alerts');
+  assert.ok(lineAt > source.indexOf('<h1'), 'the hint comes before the page title');
+  assert.ok(!source.includes('ALERTS_HINT_TITLE'), 'the hint title is still used');
+});
 
 /* ══ calc: PageHint replaces the old subtitle entirely ══ */
 
@@ -147,7 +155,7 @@ test('S7. the retired Step2Visual/Step3Visual/Step4Visual functions are actually
 /* ══ Labels ═════════════════════════════════════════════════════════════════════════════════════════ */
 
 const defaults = JSON.parse(read('lib/labelDefaults.en.json')) as Record<string, string>;
-const ALL_KEYS = [...SIMPLE_PAGES, { titleKey: 'CALC_HINT_TITLE', bodyKey: 'CALC_HINT_BODY' }, { titleKey: 'SETTINGS_HINT_TITLE', bodyKey: 'SETTINGS_HINT_BODY' }, { titleKey: 'ECON_CALENDAR_HINT_TITLE', bodyKey: 'ECON_CALENDAR_HINT_BODY' }]
+const ALL_KEYS = [...SIMPLE_PAGES, { titleKey: 'ALERTS_HINT_TITLE', bodyKey: 'ALERTS_HINT_BODY' }, { titleKey: 'CALC_HINT_TITLE', bodyKey: 'CALC_HINT_BODY' }, { titleKey: 'SETTINGS_HINT_TITLE', bodyKey: 'SETTINGS_HINT_BODY' }, { titleKey: 'ECON_CALENDAR_HINT_TITLE', bodyKey: 'ECON_CALENDAR_HINT_BODY' }]
   .flatMap((p) => [p.titleKey, p.bodyKey]);
 
 test('L1. all 16 new hint keys are registered and have a non-empty English default', () => {
