@@ -15,6 +15,7 @@ import LoadingState from '@/components/LoadingState';
 import PasswordField from '@/components/PasswordField';
 import { passwordMeetsPolicy } from '@/lib/passwordPolicy';
 import { useLabels } from '@/lib/labels';
+import { focusOnDesktop } from '@/lib/focusOnDesktop';
 import SkipToContent from '@/components/SkipToContent';
 
 // Only rendered once NEXT_PUBLIC_TURNSTILE_SITE_KEY is set - until then the
@@ -347,7 +348,7 @@ function LoginInner() {
                     onChange={e => setEmail(e.target.value)}
                     onKeyDown={e => e.key === 'Enter' && sendMagicLink()}
                     autoComplete="email"
-                    autoFocus
+                    ref={focusOnDesktop}
                   />
                 </div>
                 <button
@@ -465,7 +466,7 @@ function LoginInner() {
                     value={pwEmail}
                     onChange={e => setPwEmail(e.target.value)}
                     autoComplete="email"
-                    autoFocus
+                    ref={focusOnDesktop}
                   />
                 </div>
                 <PasswordField
