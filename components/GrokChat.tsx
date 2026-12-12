@@ -397,8 +397,10 @@ export default function GrokChat() {
       if (!el) return;
       const r = el.getBoundingClientRect();
       if (!r.width) { setFabCovering(false); return; }
-      let covers = false;
-      for (const ctl of document.querySelectorAll<HTMLElement>(CONTROLS)) {
+      /* WHILE A FIELD HAS FOCUS THE CIRCLE STEPS ASIDE (#2875 G1): someone typing in a form does not need a floating button over it, on a phone least of all. */
+      const typing = document.activeElement;
+      let covers = !!typing && typing.matches('input,select,textarea') && !el.contains(typing);
+      for (const ctl of covers ? [] : document.querySelectorAll<HTMLElement>(CONTROLS)) {
         if (el.contains(ctl) || ctl.contains(el)) continue;
         const cr = ctl.getBoundingClientRect();
         if (!cr.width || !cr.height) continue;
@@ -421,10 +423,12 @@ export default function GrokChat() {
     const schedule = () => { if (wait) return; wait = window.setTimeout(() => { wait = 0; if (!raf) raf = requestAnimationFrame(check); }, 120); };
     window.addEventListener('scroll', schedule, { passive: true });
     window.addEventListener('resize', schedule);
+    document.addEventListener('focusin', schedule);
+    document.addEventListener('focusout', schedule);
     const mo = new MutationObserver(schedule);
     mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
     schedule();
-    return () => { window.removeEventListener('scroll', schedule); window.removeEventListener('resize', schedule); mo.disconnect(); if (raf) cancelAnimationFrame(raf); if (wait) clearTimeout(wait); };
+    return () => { window.removeEventListener('scroll', schedule); window.removeEventListener('resize', schedule); document.removeEventListener('focusin', schedule); document.removeEventListener('focusout', schedule); mo.disconnect(); if (raf) cancelAnimationFrame(raf); if (wait) clearTimeout(wait); };
   }, []);
 
   /* Closing the panel always restores the FAB. Belt and braces alongside the

@@ -3,6 +3,8 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useLabels } from '@/lib/labels';
 import EmailLinked from '@/components/EmailLinked';
+import AnswerLinks from '@/components/AnswerLinks';
+import { HELP_ANSWER_LINKS } from '@/lib/answerLinks';
 import ReportProblem from '@/components/ReportProblem';
 import type { LabelKey } from '@/lib/labelKeys';
 import { planCopyVars } from '@/lib/planCopyVars';
@@ -163,6 +165,7 @@ export default function HelpPage() {
                   }}>
                     {t(item.aKey, planVars)}
                   </p>
+                  {open && <AnswerLinks links={HELP_ANSWER_LINKS[item.id]} />}
                 </div>
               );
             })}

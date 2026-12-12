@@ -2,6 +2,8 @@
 import { useState } from 'react';
 import { useLabels } from '@/lib/labels';
 import type { LabelKey } from '@/lib/labelKeys';
+import AnswerLinks from '@/components/AnswerLinks';
+import { FAQ_ANSWER_LINKS } from '@/lib/answerLinks';
 import { planCopyVars } from '@/lib/planCopyVars';
 
 interface FaqItem { id: string; qKey: LabelKey; aKey: LabelKey }
@@ -111,6 +113,7 @@ export default function FaqPage() {
                   }}>
                     {t(item.aKey, planVars)}
                   </p>
+                  {open && <AnswerLinks links={FAQ_ANSWER_LINKS[item.id]} />}
                 </div>
               );
             })}
