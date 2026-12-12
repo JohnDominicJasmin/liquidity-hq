@@ -10,8 +10,7 @@ import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
 import { isQuietHour } from '@/lib/alertQuiet';
 import { planKindOfRow } from '@/lib/paidPeriod';
-import { appButtonRows } from '@/lib/telegramButtons';
-import { BOT_HELP, BOT_NOT_LINKED, BOT_PAUSED, BOT_RESUMED, BOT_RESUMED_NO_PLAN, BOT_SAVE_FAILED, BOT_READ_FAILED, botStatusText } from '@/lib/telegramBotText';
+import { BOT_HELP, BOT_NOT_LINKED, BOT_PAUSED, BOT_RESUMED, BOT_RESUMED_NO_PLAN, BOT_SAVE_FAILED, BOT_READ_FAILED, BOT_PLAN_FREE, botStatusText } from '@/lib/telegramBotText';
 import { readJsonCapped, MAX_API_BODY_BYTES } from '@/lib/requestBody';
 
 export const dynamic = 'force-dynamic';
@@ -91,16 +90,13 @@ const tgCall = (token: string, method: string, body: Record<string, unknown>) =>
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-/** 142aw: a reply that says "open Alerts in the app" carries the way there. The button reads as the address, so it needs no translation. Telegram refuses a whole message over a bad URL,
+/** 142aw: a reply that sends the person to a page of the app carries the way there. The button reads as the address, so it needs no translation. Telegram refuses a whole message over a bad URL,
  *  so there is no button unless the site's address is a real https one. */
-function alertsButton(): Record<string, unknown> {
-  const m = appButtonRows(['/alerts']);
-  return m ? { reply_markup: m } : {};
-}
-/** The same for a reply that sends the customer to the plans page. */
-function upgradeButton(): Record<string, unknown> {
-  const m = appButtonRows(['/upgrade']);
-  return m ? { reply_markup: m } : {};
+function pageButton(path: '/alerts' | '/upgrade'): Record<string, unknown> {
+  const base = (process.env.NEXT_PUBLIC_APP_URL ?? '').replace(/\/$/, '');
+  if (!base.startsWith('https://')) return {};
+  const url = `${base}${path}`;
+  return { reply_markup: { inline_keyboard: [[{ text: url.slice('https://'.length), url }]] } };
 }
 
 /** "mi***@gmail.com": enough for the account's owner to recognise it, not enough to identify it to anyone else. */
@@ -130,7 +126,7 @@ async function handleMessage(token: string, message: NonNullable<TgUpdate['messa
     await getSupabaseAdmin().from(T.user_settings)
       .update({ telegram_chat_id: null, updated_at: new Date().toISOString() })
       .eq('telegram_chat_id', String(chat.id));
-    await say('Disconnected. This chat will not receive LiquidityHQ alerts. Open Alerts in the app and press Connect Telegram to link it again.', alertsButton());
+    await say('Disconnected. This chat will not receive LiquidityHQ alerts. Open Alerts in the app and press Connect Telegram to link it again.', pageButton('/alerts'));
     return;
   }
 
@@ -139,7 +135,11 @@ async function handleMessage(token: string, message: NonNullable<TgUpdate['messa
   const cmd = /^\/([a-z]+)(@\w+)?(\s|$)/i.exec(text)?.[1]?.toLowerCase() ?? null;
   if (cmd === 'status' || cmd === 'pause' || cmd === 'resume') {
     const answer = await chatControl(cmd, String(chat.id), lang);
-    await say(answer, answer === BOT_NOT_LINKED ? alertsButton() : answer === BOT_RESUMED_NO_PLAN ? upgradeButton() : {});
+    // A failed command is put under the reply, where Telegram makes it a tap: nothing to retype (142bl). A Free account gets the plan page (142bj).
+    const failed = answer === BOT_SAVE_FAILED || answer === BOT_READ_FAILED;
+    const needsPro = answer === BOT_RESUMED_NO_PLAN || answer.endsWith(BOT_PLAN_FREE);
+    await say(failed ? `${answer}
+/${cmd}` : answer, answer === BOT_NOT_LINKED ? pageButton('/alerts') : needsPro ? pageButton('/upgrade') : {});
     return;
   }
   if (cmd !== 'start') {
@@ -162,8 +162,7 @@ async function handleMessage(token: string, message: NonNullable<TgUpdate['messa
     await say(
       `👋 Welcome to <b>LiquidityHQ</b>!\n\n` +
       `To connect this chat, open Alerts in the app and press Connect Telegram. ` +
-      `It gives you a link that finishes the setup.`,
-      alertsButton());
+      `It gives you a link that finishes the setup.`, pageButton('/alerts'));
     return;
   }
 
@@ -180,7 +179,7 @@ async function handleMessage(token: string, message: NonNullable<TgUpdate['messa
     .maybeSingle();
 
   if (!row?.user_id) {
-    await say('⚠️ That link has expired or was already used. Press Connect Telegram in the app for a new one.', alertsButton());
+    await say('⚠️ That link has expired or was already used. Press Connect Telegram in the app for a new one.', pageButton('/alerts'));
     return;
   }
   let email: string | null = null;
@@ -221,7 +220,7 @@ async function handleMyChatMember(token: string, m: NonNullable<TgUpdate['my_cha
     const { data: linked } = await admin.from(T.user_settings).select('user_id').eq('telegram_chat_id', String(chat.id)).limit(1);
     if (linked?.length) return;
     const L = await speaker(await chatLocale(chat.id, m.from?.language_code));
-    await tgCall(token, 'sendMessage', { chat_id: chat.id, parse_mode: 'HTML', text: L.tr('Welcome back. This chat is not connected, so no alerts will arrive. Open Alerts in the app and press Connect Telegram to connect it again.'), ...alertsButton() });
+    await tgCall(token, 'sendMessage', { chat_id: chat.id, parse_mode: 'HTML', text: L.tr('Welcome back. This chat is not connected, so no alerts will arrive. Open Alerts in the app and press Connect Telegram to connect it again.'), ...pageButton('/alerts') });
   }
 }
 
@@ -229,7 +228,8 @@ async function handleMyChatMember(token: string, m: NonNullable<TgUpdate['my_cha
 async function chatControl(cmd: 'status' | 'pause' | 'resume', chatId: string, lang: TgLocale = 'en'): Promise<string> {
   const admin = getSupabaseAdmin();
   if (cmd === 'pause' || cmd === 'resume') {
-    const patch = cmd === 'pause' ? { alert_paused: true } : { alert_paused: false, alert_snooze_until: null };
+    // /resume turns everything back on, the 1 h / 4 h mutes from an alert's buttons included: it was the one thing nothing could undo (142bk).
+    const patch = cmd === 'pause' ? { alert_paused: true } : { alert_paused: false, alert_snooze_until: null, alert_type_mutes: null };
     const { data, error } = await admin.from(T.user_settings)
       .update({ ...patch, updated_at: new Date().toISOString() })
       .eq('telegram_chat_id', chatId)
@@ -282,7 +282,7 @@ async function connectedReply(admin: ReturnType<typeof getSupabaseAdmin>, userId
   try {
     const { data: sub, error } = await admin.from(T.user_subscriptions).select('role, trial_ends_at, current_period_end').eq('user_id', userId).maybeSingle();
     if (!error && planKindOfRow(sub, Date.now()) === 'free') {
-      return { text: '✅ Connected. Your plan does not include Telegram alerts, so none will arrive until you upgrade to Pro.', extra: upgradeButton() };
+      return { text: '✅ Connected. Your plan does not include Telegram alerts, so none will arrive until you upgrade to Pro.', extra: pageButton('/upgrade') };
     }
   } catch { /* fall through to the plain reply */ }
   return { text: withStop ? '✅ Connected. Alerts for your LiquidityHQ account will arrive here. Send /stop to disconnect.' : '✅ Connected. Alerts for your LiquidityHQ account will arrive here.', extra: {} };
@@ -321,7 +321,7 @@ async function handleConfirm(token: string, cb: NonNullable<TgUpdate['callback_q
     }
     await answer();
     if (already && codeRow?.user_id) { const r = await connectedReply(admin, codeRow.user_id, false); await finish(r.text, r.extra); }
-    else await finish('⚠️ That link has expired or was already used. Press Connect Telegram in the app for a new one.', alertsButton());
+    else await finish('⚠️ That link has expired or was already used. Press Connect Telegram in the app for a new one.', pageButton('/alerts'));
     return;
   }
 
@@ -337,7 +337,7 @@ async function handleConfirm(token: string, cb: NonNullable<TgUpdate['callback_q
     // Do not leave the user with a burned code and no link: put the code back so Confirm can be pressed again.
     await admin.from(T.telegram_link_codes).update({ used_at: null }).eq('code', code);
     await answer(L.tr('Could not finish connecting. Try again.'));
-    await finish('⚠️ Could not finish connecting. Press Confirm again, or start again from the app.');
+    await finish('⚠️ Could not finish connecting. Press Confirm again, or start again from the app.', pageButton('/alerts'));
     return;
   }
   /* ONE CHAT, ONE ACCOUNT (C2). Two accounts linked to the same chat made the alert run skip the second one (it keeps the first chat id it sees), so the second account's signals were dropped and the first account's mutes
