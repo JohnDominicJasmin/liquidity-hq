@@ -2008,17 +2008,14 @@ body.ticker-on .breaking-alert { top: calc(var(--appbar-h) + var(--strip-h) + 32
 .ntab-bar::-webkit-scrollbar { display: none; }
 .ntab-btn {
   display: flex; align-items: center; gap: 5px;
-  font-size: var(--fs-caption); font-weight: 600; padding: 9px 14px; border-radius: 20px; flex-shrink: 0;
+  font-size: var(--fs-caption); font-weight: 600; padding: 9px 14px; border-radius: 0; flex-shrink: 0;
   border: 0.5px solid var(--bdr); background: var(--bg1); color: var(--txt3);
   cursor: pointer; white-space: nowrap; transition: color 0.15s, background-color 0.15s, border-color 0.15s, box-shadow 0.15s, opacity 0.15s, transform 0.15s; min-height: 36px;
 }
 .ntab-btn:hover { color: var(--txt2); border-color: var(--bdr2); }
 .ntab-btn.on { background: var(--purple-bg); color: var(--purple); border-color: var(--purple-bdr); }
-/* Muted red, not the raw --red danger token - that's tuned for alert/error
-   states and reads as an aggressive, saturated dot on a count badge
-   (especially light theme's #B91C1C + black text). Same softened tone in
-   both themes instead of swinging harsh-light/soft-dark. */
-.ntab-count { font-size: var(--fs-data); font-weight: 700; padding: 1px 5px; border-radius: 10px; background: #c0392b; color: #fff; line-height: 1.4; }
+/* The count uses the red tokens (tint, hairline, text), not a hard-coded fill: square, no radius (UI avoid list, PM 2026-12-10). */
+.ntab-count { font-size: var(--fs-data); font-weight: 700; padding: 1px 6px; border-radius: 0; background: var(--red-bg); border: 0.5px solid var(--red-bdr); color: var(--red-fg); line-height: 1.4; }
 
 /* ── NEWS FEED ── */
 .nfeed { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; align-items: start; }
@@ -2031,18 +2028,15 @@ body.ticker-on .breaking-alert { top: calc(var(--appbar-h) + var(--strip-h) + 32
   position: relative;
   background: var(--bg1);
   border: 0.5px solid rgba(255,255,255,0.08);
-  border-radius: 12px;
+  border-radius: 0;
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 2px 10px rgba(0,0,0,0.18), inset 0 0.5px 0 rgba(255,255,255,0.07);
-  transition: background 0.2s, border-color 0.2s, transform 0.14s, box-shadow 0.2s;
+  transition: background 0.2s, border-color 0.2s;
 }
 .ncard-grid:hover {
   background: var(--bg2);
   border-color: rgba(255,255,255,0.13);
-  transform: translateY(-2px);
-  box-shadow: 0 4px 16px rgba(0,0,0,0.22), inset 0 0.5px 0 rgba(255,255,255,0.1);
 }
 .ncard-grid:focus-within { border-color: var(--accent-bdr); }
 .ncard-grid-hero  { grid-column: 1 / -1; }
@@ -2068,7 +2062,7 @@ body.ticker-on .breaking-alert { top: calc(var(--appbar-h) + var(--strip-h) + 32
 .ncard-tags          { display: flex; align-items: center; gap: 6px 8px; flex-wrap: wrap; min-width: 0; }
 .ncard-grid-headline {
   font-size: var(--fs-label); font-weight: 600; color: var(--txt); line-height: 1.5;
-  letter-spacing: -0.1px; margin: 0 0 10px; flex: 1;
+  margin: 0 0 10px; flex: 1;
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
 }
 .ncard-grid-hero .ncard-grid-headline  { font-size: var(--fs-card-title); font-weight: 700; -webkit-line-clamp: 2; }
@@ -2105,7 +2099,7 @@ body.ticker-on .breaking-alert { top: calc(var(--appbar-h) + var(--strip-h) + 32
   display: inline-flex; align-items: center; gap: 5px;
   background: var(--accent-bg); border: 0.5px solid var(--accent-bdr);
   color: var(--accent); font-size: var(--fs-caption); font-weight: 700;
-  padding: 5px 11px; border-radius: 20px; cursor: pointer;
+  padding: 5px 11px; border-radius: 0; cursor: pointer;
   min-height: 30px; letter-spacing: 0; white-space: nowrap;
   transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
@@ -2117,7 +2111,7 @@ body.ticker-on .breaking-alert { top: calc(var(--appbar-h) + var(--strip-h) + 32
   display: inline-flex; align-items: center; gap: 5px;
   background: transparent; border: 0.5px solid var(--bdr2);
   color: var(--txt2); font-size: var(--fs-micro); font-weight: 600;
-  padding: 5px 11px; border-radius: 20px; cursor: pointer;
+  padding: 5px 11px; border-radius: 0; cursor: pointer;
   min-height: 30px; letter-spacing: 0; white-space: nowrap;
   text-decoration: none;
   transition: background 0.15s, border-color 0.15s, color 0.15s;
@@ -2793,7 +2787,7 @@ body.nav-drawer-open .gchat-fab { opacity: 0; pointer-events: none; }
 .liq-current-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--purple); box-shadow: 0 0 8px var(--purple); flex-shrink: 0; }
 .liq-current-price { font-size: var(--fs-data); font-weight: 700; color: #fff; font-family: var(--font-mono), monospace; font-variant-numeric: tabular-nums; }
 .liq-current-chg { font-size: var(--fs-data); font-weight: 700; font-variant-numeric: tabular-nums; }
-.liq-current-tag { font-size: var(--fs-caption); font-weight: 700; color: var(--purple); background: var(--purple-bg); border: 0.5px solid var(--purple-bdr); padding: 2px 7px; border-radius: 6px; }
+.liq-current-tag { font-size: var(--fs-caption); font-weight: 700; color: var(--txt2); }   /* plain text, not a capsule (#2875 G6) */
 .liq-current-oi { font-size: var(--fs-caption); color: var(--txt3); margin-left: auto; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 /* THE ONE ON /liq THAT IS NOT AN OPACITY BUG (#836).
  *
@@ -9762,7 +9756,11 @@ html .csb2-grade-legend > span { white-space: nowrap; }
 .ph-line.pending { visibility: hidden; }
 .ph-line-x { flex: none; width: 44px; height: 44px; margin: -12px -12px -12px 0; display: inline-grid; place-items: center; background: none; border: 0; color: var(--txt3); cursor: pointer; padding: 0; }
 .ph-line-x:hover { color: var(--txt); }
-.ph-replay { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: 0; background: none; border: 0; padding: 0; color: var(--accent-2); font-size: var(--fs-caption); font-weight: 600; cursor: pointer; }
+.ph-replay { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: 0; background: none; border: 0; padding: 0; color: var(--txt2); text-decoration: underline; text-underline-offset: 2px; font-size: var(--fs-caption); font-weight: 600; cursor: pointer; }
+.ph-replay:hover { color: var(--txt); }
+/* On the pages that open with the tip (every page but Journal and Alerts): the space under it, and a 24 px link (WCAG 2.5.8) instead of 44 so the closed tip does not push the page down. */
+.ph-gap { margin-bottom: 14px; }
+.ph-replay.ph-gap { min-height: 24px; }
 
 .tjx-primary { flex: none; height: 40px; padding: 0 16px; background: var(--accent-solid); color: var(--on-accent); border: 0; border-radius: 0; font-size: var(--fs-label); font-weight: 600; cursor: pointer; transition: opacity 120ms ease-out; }
 .tjx-primary:hover { opacity: .9; }
