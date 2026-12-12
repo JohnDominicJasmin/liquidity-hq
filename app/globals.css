@@ -2793,7 +2793,7 @@ body.nav-drawer-open .gchat-fab { opacity: 0; pointer-events: none; }
 .liq-current-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--purple); box-shadow: 0 0 8px var(--purple); flex-shrink: 0; }
 .liq-current-price { font-size: var(--fs-data); font-weight: 700; color: #fff; font-family: var(--font-mono), monospace; font-variant-numeric: tabular-nums; }
 .liq-current-chg { font-size: var(--fs-data); font-weight: 700; font-variant-numeric: tabular-nums; }
-.liq-current-tag { font-size: var(--fs-caption); font-weight: 700; color: var(--purple); background: var(--purple-bg); border: 0.5px solid var(--purple-bdr); padding: 2px 7px; border-radius: 6px; }
+.liq-current-tag { font-size: var(--fs-caption); font-weight: 700; color: var(--txt2); }   /* plain text, not a capsule (#2875 G6) */
 .liq-current-oi { font-size: var(--fs-caption); color: var(--txt3); margin-left: auto; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 /* THE ONE ON /liq THAT IS NOT AN OPACITY BUG (#836).
  *
@@ -9588,7 +9588,9 @@ html[data-sess="1"]:not([data-strat]):not([data-strat-none]) .strat-call-host { 
   .mkt-sig-full { display: none; }
   .mkt-sig-short { display: inline; }
   /* A word longer than its column is hyphenated at a syllable instead of sticking out (QA #2269 cell Y1, /markets ru 390: "Новые покупатели" ran 7 px past the cell and the page was 397 px). The column already has min-width 0 and the cell overflow is visible, so only the break is missing. overflow-wrap stays normal on purpose: `anywhere` chopped words mid-syllable. The cell's title= carries the full text. */
-  .mkt-signal, .mkt-sig-short { overflow-wrap: normal; hyphens: auto; }
+  /* HYPHENS ONLY WHERE WORDS ARE LONG (PM-B51, /markets en 390: "No signal" read "No sig-nal"). `hyphens: auto` split an ordinary short English word at a syllable to save one line; a word breaks at a syllable only in Russian, whose words overflowed the cell (QA #2269 cell Y1), and nowhere else. */
+  .mkt-signal, .mkt-sig-short { overflow-wrap: normal; hyphens: manual; }
+  html:lang(ru) .mkt-signal, html:lang(ru) .mkt-sig-short { hyphens: auto; }
 }
 /* Ask AI on the Arena, on a phone: the floating button is hidden. It covered the chart's price axis and the panel's own ASK AI run button, and the page already has Ask LiquidityAI at the top and ASK AI in the run row. */
 @media (max-width: 768px) {
@@ -9762,7 +9764,11 @@ html .csb2-grade-legend > span { white-space: nowrap; }
 .ph-line.pending { visibility: hidden; }
 .ph-line-x { flex: none; width: 44px; height: 44px; margin: -12px -12px -12px 0; display: inline-grid; place-items: center; background: none; border: 0; color: var(--txt3); cursor: pointer; padding: 0; }
 .ph-line-x:hover { color: var(--txt); }
-.ph-replay { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: 0; background: none; border: 0; padding: 0; color: var(--accent-2); font-size: var(--fs-caption); font-weight: 600; cursor: pointer; }
+.ph-replay { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: 0; background: none; border: 0; padding: 0; color: var(--txt2); text-decoration: underline; text-underline-offset: 2px; font-size: var(--fs-caption); font-weight: 600; cursor: pointer; }
+.ph-replay:hover { color: var(--txt); }
+/* On the pages that open with the tip (every page but Journal and Alerts): the space under it, and a 24 px link (WCAG 2.5.8) instead of 44 so the closed tip does not push the page down. */
+.ph-gap { margin-bottom: 14px; }
+.ph-replay.ph-gap { min-height: 24px; }
 
 .tjx-primary { flex: none; height: 40px; padding: 0 16px; background: var(--accent-solid); color: var(--on-accent); border: 0; border-radius: 0; font-size: var(--fs-label); font-weight: 600; cursor: pointer; transition: opacity 120ms ease-out; }
 .tjx-primary:hover { opacity: .9; }
