@@ -1018,7 +1018,7 @@ body::after {
 .mr-eyebrow-q { color: var(--txt3); }
 .mr-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
 .mr-lead { min-width: 0; }
-.mr-verdict { font-size: 1.2rem; font-weight: 800; letter-spacing: -.01em; color: var(--mr);
+.mr-verdict { font-size: 1.2rem; font-weight: 800; letter-spacing: -.01em; color: var(--txt);   /* the heading is neutral; the band colour stays on the score and the fill (#2875 G2) */
   text-wrap: balance; }
 .mr-sub { font-size: var(--fs-caption); color: var(--txt2); margin-top: 5px; max-width: 52ch;
   line-height: 1.5; }
@@ -6037,11 +6037,9 @@ html[lang="ko"] .lp-hero-h1 { word-break: keep-all; }
 .pf-footer-link:hover { color: var(--txt); }
 .pf-footer-divider { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
 .pf-footer-divider-label {
-  font-family: var(--font-mono, monospace);
   font-size: var(--fs-label); font-weight: 600;
-  /* --accent at 0.6 alpha computed to #124c9d = 2.44:1. --accent-2 is the
-     lighter tint of the same blue and needs no alpha to sit back: 7.89:1. */
-  color: var(--accent-2); white-space: nowrap;
+  /* Body face and body colour, not a gold mono caption (#2875 G2, G5). */
+  color: var(--txt2); white-space: nowrap;
 }
 .pf-footer-divider-line { flex: 1; height: 1px; background: var(--bdr); }
 .pf-footer-disclaimer {
@@ -6057,10 +6055,11 @@ html[lang="ko"] .lp-hero-h1 { word-break: keep-all; }
   display: inline-flex; align-items: center; gap: 5px;
   background: none; border: none; cursor: pointer; padding: 3px 0;
   min-height: 24px;
-  font-size: var(--fs-caption); font-weight: 600; color: var(--accent);
+  font-size: var(--fs-caption); font-weight: 600; color: var(--txt2);
+  text-decoration: underline; text-underline-offset: 2px;
   margin-bottom: 24px;
 }
-.pf-footer-expand:hover { opacity: 0.8; }
+.pf-footer-expand:hover { color: var(--txt); }
 .pf-footer-expand-chevron { display: inline-block; font-size: 0.625rem; transition: transform 0.15s; }
 .pf-footer-expand-chevron.up { transform: rotate(180deg); }
 .pf-footer-grid {
