@@ -8,7 +8,6 @@ import { calendarFromResponse } from '@/lib/econCalendarFeed';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { GEO_KEYWORDS, ECON_NOTES, getCoinsInHeadline, hasAnyKeyword, econImpactKey, isBreaking } from '@/lib/classify';
 import { isSafeHttpUrl } from '@/lib/safeUrl';
-import { withAlpha } from '@/lib/color';
 import LoadingState from '@/components/LoadingState';
 import { SkeletonBar } from '@/components/Skeleton';
 import { useLabels } from '@/lib/labels';
@@ -154,9 +153,6 @@ function SentimentBadge({ headline }: { headline: string }) {
     : { bg: 'rgba(248,113,113,0.08)', border: 'rgba(248,113,113,0.3)',  color: 'var(--red-soft)', label: t('NEWS_SENTIMENT_BEARISH', { prefix }) };
   return (
     <span title={t('NEWS_FROM_KEYWORDS')} style={{
-      display: 'inline-flex', alignItems: 'center',
-      padding: '2px 7px', borderRadius: 20,
-      background: cfg.bg, border: `0.5px solid ${cfg.border}`,
       fontSize: 'var(--fs-caption)', color: cfg.color, fontWeight: 700,
       lineHeight: 1.6, whiteSpace: 'nowrap',
     }}>
@@ -190,8 +186,6 @@ function CoinBuzzBar({ mentions }: { mentions: { symbol: string; total: number; 
         return (
           <span key={m.symbol} style={{
             display: 'inline-flex', alignItems: 'center', gap: 3,
-            padding: '3px 8px', borderRadius: 20,
-            background: withAlpha(col, '14'), border: `0.5px solid ${withAlpha(col, '44')}`,
             fontSize: 'var(--fs-caption)', color: col, fontWeight: 700,
             whiteSpace: 'nowrap', flexShrink: 0,
           }}>
@@ -281,8 +275,6 @@ function ImpactChip({ note, color }: { note: string; color: string }) {
   return (
     <span style={{
       display: 'inline-flex', alignItems: 'center', gap: 4,
-      padding: '2px 7px', borderRadius: 20,
-      background: withAlpha(color, '18'), border: `0.5px solid ${withAlpha(color, '44')}`,
       fontSize: 'var(--fs-caption)', color, fontWeight: 600,
       lineHeight: 1.6, whiteSpace: 'nowrap',
       maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis',
@@ -868,16 +860,13 @@ export default function NewsPage() {
                   const past = e.h < 0;
                   const timeLocal = e.dt.toLocaleTimeString(dl, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
                   const note = ECON_NOTES[e.type];
-                  const borderColor = urgent ? 'var(--red)' : soon ? 'var(--amber)' : 'var(--purple)';
                   return (
                     <div key={ei} className="ne-row" style={{
                       padding: '10px 8px',
-                      borderLeft: `3px solid ${past && !urgent ? 'var(--bdr)' : borderColor}`,
                       borderBottom: '1px solid var(--bdr)',
-                      opacity: past && !urgent ? 0.55 : 1,
                       alignItems: 'start',
                     }}>
-                      <span style={{ fontSize: 'var(--fs-caption)', color: urgent ? 'var(--red)' : soon ? 'var(--amber)' : 'var(--txt2)', fontWeight: 600, paddingTop: 1 }}>
+                      <span style={{ fontSize: 'var(--fs-caption)', color: urgent ? 'var(--red)' : soon ? 'var(--amber)' : past ? 'var(--txt3)' : 'var(--txt2)', fontWeight: 600, paddingTop: 1 }}>
                         {urgent ? t('NEWS_EVENTS_NOW_BADGE') : timeLocal}
                       </span>
                       <div>

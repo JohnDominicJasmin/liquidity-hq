@@ -509,8 +509,8 @@ export default function HypothesisTracker() {
                   <span style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 3 }}>
                     <span style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--txt)' }}>{h.title}</span>
                     <span style={{
-                      fontSize: 'var(--fs-caption)', fontWeight: 700, padding: '2px 7px', borderRadius: 20,
-                      background: sm.bg, color: sm.col,
+                      fontSize: 'var(--fs-caption)', fontWeight: 700,
+                      color: sm.col,
                     }}>{t(sm.labelKey)}</span>
                     {vm && (
                       <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: vm.col }}>
