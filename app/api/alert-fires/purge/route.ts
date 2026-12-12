@@ -64,6 +64,19 @@ export async function POST(req: Request) {
     console.error(`[alert-fires-purge] threw: ${historyError}`);
   }
 
+  /* PROBLEM REPORTS ARE KEPT 90 DAYS (path 140, PM 2026-12-12): a signed-out sender's reply address is in the row. The same cutoff as the alert history. A table that is not there yet (the
+     migration is held) is not a failure of the job: it is logged and skipped. */
+  let reportsFailed = false;
+  /* NOT tied to UNCONFIRMED_PURGE_DRY_RUN: that switch is for the account purge only. The 90 days are a promise in the Privacy text, so this runs on every run. */
+  try {
+    const { error, count } = await admin.from(T.problem_reports).delete({ count: 'exact' }).lt('created_at', cutoff);
+    if (error && (error.code === '42P01' || error.code === 'PGRST205')) console.log('[problem-reports-purge] table not present yet: skipped');
+    else if (error) { reportsFailed = true; console.error(`[problem-reports-purge] delete failed: ${error.message}`); }
+    else console.log(`[problem-reports-purge] deleted=${count ?? 0} older_than=${cutoff}`);
+  } catch (e) {
+    reportsFailed = true;
+    console.error(`[problem-reports-purge] threw: ${e instanceof Error ? e.message : String(e)}`);
+  }
   let accountsFailed = false;
   try {
     const dryRun = !['', '0'].includes((process.env.UNCONFIRMED_PURGE_DRY_RUN ?? '').trim());
@@ -77,8 +90,8 @@ export async function POST(req: Request) {
     console.error(`[unconfirmed-accounts] threw: ${e instanceof Error ? e.message : String(e)}`);
   }
 
-  if (historyError || accountsFailed) {
-    return NextResponse.json({ error: historyError ? 'delete_failed' : 'accounts_purge_failed', deleted, historyFailed: !!historyError, accountsFailed }, { status: 502 });
+  if (historyError || accountsFailed || reportsFailed) {
+    return NextResponse.json({ error: historyError ? 'delete_failed' : accountsFailed ? 'accounts_purge_failed' : 'reports_purge_failed', deleted, historyFailed: !!historyError, accountsFailed, reportsFailed }, { status: 502 });
   }
   return NextResponse.json({ deleted, cutoff, retainDays: RETAIN_MS / 86_400_000 });
 }

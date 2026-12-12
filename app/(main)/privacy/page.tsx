@@ -1,14 +1,16 @@
 'use client';
 import { useLabels } from '@/lib/labels';
 import EmailLinked from '@/components/EmailLinked';
+import type { LabelKey } from '@/lib/labelKeys';
 
-const SECTIONS = [
+/* `extraKey` is one more sentence appended to the section's paragraph (so a sentence can be added without re-translating the paragraph). */
+const SECTIONS: Array<{ titleKey: LabelKey; bodyKey: LabelKey; extraKey?: LabelKey }> = [
   { titleKey: 'PRIVACY_SECTION_INFO_COLLECTED_TITLE', bodyKey: 'PRIVACY_SECTION_INFO_COLLECTED_BODY' },
   { titleKey: 'PRIVACY_SECTION_HOW_WE_USE_TITLE', bodyKey: 'PRIVACY_SECTION_HOW_WE_USE_BODY' },
   { titleKey: 'PRIVACY_SECTION_DATA_STORAGE_TITLE', bodyKey: 'PRIVACY_SECTION_DATA_STORAGE_BODY' },
   { titleKey: 'PRIVACY_SECTION_THIRD_PARTY_TITLE', bodyKey: 'PRIVACY_SECTION_THIRD_PARTY_BODY' },
   { titleKey: 'PRIVACY_SECTION_COOKIES_TITLE', bodyKey: 'PRIVACY_SECTION_COOKIES_BODY' },
-  { titleKey: 'PRIVACY_SECTION_DATA_RETENTION_TITLE', bodyKey: 'PRIVACY_SECTION_DATA_RETENTION_BODY' },
+  { titleKey: 'PRIVACY_SECTION_DATA_RETENTION_TITLE', bodyKey: 'PRIVACY_SECTION_DATA_RETENTION_BODY', extraKey: 'PRIVACY_PROBLEM_REPORTS_RETENTION' },
   { titleKey: 'PRIVACY_SECTION_SHARING_TITLE', bodyKey: 'PRIVACY_SECTION_SHARING_BODY' },
   { titleKey: 'PRIVACY_SECTION_YOUR_RIGHTS_TITLE', bodyKey: 'PRIVACY_SECTION_YOUR_RIGHTS_BODY' },
   { titleKey: 'PRIVACY_SECTION_CHILDRENS_PRIVACY_TITLE', bodyKey: 'PRIVACY_SECTION_CHILDRENS_PRIVACY_BODY' },
@@ -44,7 +46,7 @@ export default function PrivacyPolicy() {
               {t(s.titleKey)}
             </div>
             <div style={{ fontSize: 'var(--fs-label)', color: 'var(--txt2)', lineHeight: 1.75, overflowWrap: 'anywhere' }}>
-              {s.bodyKey === 'PRIVACY_SECTION_CONTACT_BODY' ? <EmailLinked text={t(s.bodyKey)} /> : t(s.bodyKey)}
+              {s.bodyKey === 'PRIVACY_SECTION_CONTACT_BODY' ? <EmailLinked text={t(s.bodyKey)} /> : s.extraKey ? `${t(s.bodyKey)} ${t(s.extraKey)}` : t(s.bodyKey)}
             </div>
           </div>
         ))}
