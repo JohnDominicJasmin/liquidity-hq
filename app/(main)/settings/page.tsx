@@ -24,11 +24,12 @@ import { Turnstile, type TurnstileInstance } from '@marsidev/react-turnstile';
 import CaptchaStuckHint from '@/components/CaptchaStuckHint';
 import { subscriptionPanelView, type SubPanelView } from '@/lib/subscriptionPanel';
 import { WHOP_MANAGE_URL } from '@/lib/checkout';
+import DownloadMyData from '@/components/DownloadMyData';
 import ChangeEmail from '@/components/ChangeEmail';
+import { notificationBlockedKey } from '@/lib/notificationHelp';
 import SubscriptionCancel from '@/components/SubscriptionCancel';
 import DeleteAccount from '@/components/DeleteAccount';
 import EmailPreferences from '@/components/EmailPreferences';
-import DownloadMyData from '@/components/DownloadMyData';
 import PasswordField from '@/components/PasswordField';
 import { passwordMeetsPolicy } from '@/lib/passwordPolicy';
 import { Lock } from '@/components/icons';
@@ -219,6 +220,8 @@ export default function SettingsPage() {
   const tgLinkRef  = useRef<HTMLAnchorElement>(null);
   // #1309 item 21: the push toggle used to flip to "on" whatever the server said.
   const [pushError,    setPushError]    = useState(false);
+  // 142u: what used to be a browser alert() box, as a line under the toggle.
+  const [pushNote,     setPushNote]     = useState<LabelKey | null>(null);
   // #1309 item 27: what the risk % field is showing while it is being edited, as TEXT.
   // null = follow the saved number. A number-only value can't hold "0" on the way to
   // "0.5": `settings.risk_pct || ''` blanked the field the moment a 0 was typed.
@@ -387,6 +390,7 @@ export default function SettingsPage() {
     if (pushWorking) return;
     setPushWorking(true);
     setPushError(false);
+    setPushNote(null);
     // The caption says "Couldn't turn on", so only a failed turn-ON may show it
     // (QA, #1499). A failed turn-off leaves the toggle on, which is the truth.
     const turningOn = !pushEnabled;
@@ -411,13 +415,13 @@ export default function SettingsPage() {
         // requestPermission method - feature-detect it rather than assume,
         // same as app/arena/page.tsx.
         if (!('Notification' in window) || typeof Notification.requestPermission !== 'function') {
-          alert(t('SETTINGS_PUSH_UNSUPPORTED'));
+          setPushNote('SETTINGS_PUSH_UNSUPPORTED');
           return;
         }
         const permission = await Notification.requestPermission();
-        if (permission !== 'granted') return;
+        if (permission !== 'granted') { if (permission === 'denied') setPushNote(notificationBlockedKey()); return; }
         const vapidKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
-        if (!vapidKey) { alert(t('SETTINGS_PUSH_UNAVAILABLE')); return; }
+        if (!vapidKey) { setPushNote('SETTINGS_PUSH_UNAVAILABLE'); return; }
         const reg = await navigator.serviceWorker.ready;
         const sub = await reg.pushManager.subscribe({
           userVisibleOnly: true,
@@ -792,7 +796,8 @@ export default function SettingsPage() {
         {settings.account_size > 0 && settings.risk_pct > 0 && (
           <div className="st-at-risk">
             {t('SETTINGS_AT_RISK_PREFIX')}{' '}
-            <strong style={{ color: 'var(--red)' }}>
+            {/* BODY COLOUR, NOT RED (#2875 P5): the amount you chose to risk is not an error. */}
+            <strong style={{ color: 'var(--txt)' }}>
               ${(settings.account_size * settings.risk_pct / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </strong>
           </div>
@@ -864,6 +869,7 @@ export default function SettingsPage() {
                   : pushEnabled ? t('SETTINGS_PUSH_ACTIVE')
                     : entitlementStatus === 'not_entitled' ? t('UPGRADE_GATE_PRO_FEATURE_LABEL') : t('SETTINGS_PUSH_INACTIVE')}
               </div>
+              {pushNote && <div role="alert" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', marginTop: 4, lineHeight: 1.5 }}>{t(pushNote)}</div>}
             </div>
             {/* aria-label was missing here while the Analytics toggle directly
                 below had one - Chrome computed this switch's accessible name as

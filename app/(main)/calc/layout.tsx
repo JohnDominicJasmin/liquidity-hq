@@ -16,7 +16,10 @@ export const metadata: Metadata = {
 export default function CalcLayout({ children }: { children: React.ReactNode }) {
   return (
     <>
-      {children}
+      {/* The page's own content is drawn after the scripts run (the data arrives, or the calculator mounts), and it used to push the explainer below it off the screen
+          (QA #115, #1185: CLS 0.59 on /calc, 0.55 on /econ-calendar on a phone). The page area is held at one screen high, so the explainer starts below the first screen and
+          nothing visible moves when the content arrives. */}
+      <div style={{ minHeight: '100svh' }}>{children}</div>
       <SeoExplainer topic="calc" />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: faqJsonLd('calc') }} />
     </>
