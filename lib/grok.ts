@@ -1,3 +1,4 @@
+import { SHARE_EDGES } from './fundingBands.ts';
 import { deadlineSignal } from './deadlineSignal.ts';
 import { extractReadInputs, dropContradictingClauses, dropStructuredContradictions, levelContradictsClose, misreadSides, priceSupportFromPrompt, dropUnsupportedPrices, unsupportedPrices } from './readSanity.ts';
 import { getAuthToken } from './supabase.ts';
@@ -70,6 +71,8 @@ export async function callGrokViaProxy(
     });
   } catch (e) {
     if (e instanceof DOMException && e.name === 'TimeoutError') throw Object.assign(new Error('READ_TIMEOUT'), { code: 'READ_TIMEOUT' });
+    // 142qc1: a connection that dropped is a TypeError whose text ("Failed to fetch") is the browser's own. Passed on as a code so the page says it in words.
+    if (e instanceof TypeError) throw Object.assign(new Error('READ_DROPPED'), { code: 'READ_DROPPED' });
     throw e;
   }
 
@@ -105,6 +108,10 @@ export async function callGrokViaProxy(
     if (res.status >= 500) {
       const code = typeof err.code === 'string' && /^[A-Z_]{1,32}$/.test(err.code) ? err.code : 'none';
       console.error(`[read] POST /api/grok ${res.status} ${type} ${code}`);
+    }
+    /* 142fa: refusals the page words itself. The server's English line (one of them asked for a reload) is never shown. */
+    if (err.code === 'PLAN_UNKNOWN' || err.code === 'UNAVAILABLE' || err.code === 'MARKET_UNAVAILABLE' || err.code === 'COIN_REQUIRED') {
+      throw Object.assign(new Error(err.code), { code: err.code, usage: err.usage });
     }
     const msg = err.code === 'RATE_LIMIT'
       ? `${err.error ?? 'Rate limit reached.'} Resets at ${nextResetLocalTime()}.`
@@ -426,6 +433,11 @@ export function traderRsiLines(emaStrategy: string | undefined): { ob: number; o
   return { ob: Math.min(95, Math.max(50, ob)), os: Math.min(50, Math.max(5, os)) };
 }
 
+/* THE LONG-SHARE EDGES ARE THE APP'S OWN (lib/fundingBands.ts SHARE_EDGES): from 58% a side is leaning, from 65% heavy. The prompt used the ratios 1.8, 1.5, 1.3 and 0.55, which no page shows (path 19). */
+const LS_MILD = Math.round(SHARE_EDGES.mild * 100);
+const LS_HEAVY = Math.round(SHARE_EDGES.heavy * 100);
+const LS_SHORT_HEAVY = 100 - LS_HEAVY;
+
 export function buildPrompt(ctx: GrokContext): string {
   const { ob: rsiOb, os: rsiOs } = traderRsiLines(ctx.emaStrategy);
   const traderEma = /EMA ribbon at the trader's lengths/.test(ctx.emaStrategy ?? '');
@@ -481,12 +493,12 @@ export function buildPrompt(ctx: GrokContext): string {
     `Fibonacci nearest level:  ${ctx.fibNearest}`,
     `Volume Profile POC/VAH/VAL:  ${ctx.pocLine}`,
     `VWAP (last 25 h):  ${ctx.vwap}`,
-    `Taker Buy/Sell ratio (last 5h):  ${ctx.takerRatio}`,
+    `Taker Buy/Sell ratio:  ${ctx.takerRatio}`,
     '',
     '=== DERIVATIVES / POSITIONING ===',
-    `Funding rate (Binance, single): ${ctx.fundingRate}`,
-    `Cross-exchange funding (Binance | Bybit | Avg): ${ctx.crossExchangeFunding}`,
-    '(Divergence between exchanges = different trader bases are positioned differently = potential flow imbalance or arb. Extreme positive = longs overcrowded = flush risk. Extreme negative = shorts overcrowded = squeeze risk.)',
+    `Funding rate (Binance, single, per 8 hours): ${ctx.fundingRate}`,
+    `Cross-exchange funding (Binance | Bybit | Avg, each per 8 hours): ${ctx.crossExchangeFunding}`,
+    '(Funding is the rate per 8 hours, the same unit the app shows. The words beside the numbers use the same bands the app shows: heavy at +0.05% or more and at -0.03% or less. Divergence between exchanges means the two trader bases are positioned differently.)',
     `Open Interest: ${ctx.openInterest}`,
     `OI 1h Change: ${ctx.oi1hChange}`,
     `OI Trend vs Price (over the last 60 minutes, same window for OI and price):  ${ctx.oiTrend}`,
@@ -506,7 +518,7 @@ export function buildPrompt(ctx: GrokContext): string {
       '=== OPTIONS MARKET (DERIBIT) ===',
       `BTC Put/Call Ratio:  ${ctx.pcRatio}`,
       `BTC Max Pain Strike:  ${ctx.maxPain}`,
-      '(Max pain = price where max option value is destroyed at expiry - acts as magnet)',
+      '(Max pain = the strike where the total option payout at expiry is smallest. It is a reading, not a forecast of where price goes.)',
       `BTC Gamma Exposure (GEX):  ${ctx.btcGex}`,
       '(Positive GEX = dealers LONG gamma = buy dips/sell rips = price pins near large strikes. Negative GEX = dealers SHORT gamma = moves amplified = trending conditions. Zero-gamma flip level is key - crossing it changes dealer hedging direction.)',
       /* #1631 D: GEX says HOW price moves, not WHERE. Check 2 had a run read long gamma as "mean-reversion higher". It now decides one
@@ -515,7 +527,7 @@ export function buildPrompt(ctx: GrokContext): string {
       '',
       '=== COINBASE PREMIUM INDEX ===',
       `CB Premium (Coinbase BTC/USD − exchange BTC/USDT converted to USD):  ${ctx.cbPremium}`,
-      '(Positive premium = US buyers paying above Binance = institutional demand = bullish. Negative = US selling = bearish.)',
+      '(Premium = the Coinbase BTC/USD price minus the Binance BTC price in USD. Positive = Coinbase trades above Binance; negative = below. It is a reading, not a verdict.)',
       '',
     ]),
     ...(isBtc ? [] : [`(BTC's options data, GEX and the Coinbase BTC premium are BTC's own market and are not given for ${ctx.coin}. Do not judge ${ctx.coin} by them.)`, '']),
@@ -555,9 +567,9 @@ export function buildPrompt(ctx: GrokContext): string {
     `BTC exchange net flow (24h):  ${ctx.exchangeNetFlow}`,
     `USDT+USDC stablecoin supply:  ${ctx.stablecoinFlow}`,
     `Liquidation cascade (last 4h): ${ctx.cascadeLine}`,
-    '(A liquidation cascade = chain reaction of forced liquidations - often precedes exhaustion reversal OR continuation depending on direction. LONG cascade = over-leveraged longs flushed = potential bottom forming. SHORT cascade = shorts squeezed = potential top forming.)',
+    '(A liquidation cascade = a burst of forced liquidations. A LONG cascade means longs were liquidated; a SHORT cascade means shorts were. What follows it is for you to weigh with the other data, not given here.)',
     `Whale net flow (last 1h, ${ctx.coin}): ${ctx.whaleFlow}`,
-    '(Net whale buying = institutional accumulation signal. Net whale selling = distribution / risk-off. Large single trades >$1M are noted as they happened, not as a forecast.)',
+    '(Net = the dollar value of large buys minus large sells in the last hour, at or above the dollar size stated. Large single trades >$1M are noted as they happened, not as a forecast.)',
     '',
     // RETAIL SENTIMENT (Google Trends) removed 2026-07-31. Google blocks the
     // unofficial endpoint - confirmed failing from Render and locally - so the
@@ -620,13 +632,14 @@ export function buildPrompt(ctx: GrokContext): string {
     `Current session: ${ctx.session}`,
     '',
     '=== MOMENTUM REGIME FILTER - READ THIS BEFORE FORMING ANY BIAS ===',
+    `(The long-share edges here are the app's own: from ${LS_MILD}% a side is leaning, from ${LS_HEAVY}% heavy. Taker 55% and 60%, the 24h move of 8% and the volume ratio are rules of thumb, not readings the app shows.)`,
     'Classify the current regime FIRST. Oscillators (RSI, CVD divergence) only matter INSIDE a regime - they do NOT override it.',
     '',
     'BEARISH MOMENTUM REGIME - present if 3 or more of these are true:',
     `  • 24h change worse than −8% → ${ctx.change24h}`,
     `  • Price below EMA9 AND EMA9 below SMA200 (check chart section below)`,
     `  • OI Trend is strong_down or weak_down → ${ctx.oiTrend}`,
-    `  • Long/Short ratio > 1.8:1 → ${ctx.longShortRatio}`,
+    `  • Long share at or above ${LS_HEAVY}% → ${ctx.longShortRatio}`,
     `  • Taker sell > 55% → ${ctx.takerRatio}`,
     // #1631 B (PM audit): BTC's Coinbase premium is BTC's own market - fenced here too, or an XRP prompt says "not given for XRP" and then
     // counts it toward a bearish regime twenty lines later.
@@ -637,7 +650,7 @@ export function buildPrompt(ctx: GrokContext): string {
     `  • RSI oversold (< ${rsiOs}) = STRONG DOWNSIDE MOMENTUM - NOT a buy signal alone. Combine with exhaustion checklist.`,
     '  • CVD bullish divergence during selloff = absorption signal. Still require reversal candle confirmation before calling BULLISH.',
     '  • Fibonacci support + 3+ exhaustion signals = a BULLISH case even in a bearish regime, once the reversal-candle trigger prints (SIGNAL DECISION GUIDE).',
-    '  • Long/Short ratio > 1.8:1 during selloff = overleveraged longs at FLUSH RISK = one bearish signal, not a bullish one.',
+    `  • Long share at or above ${LS_HEAVY}% during selloff = overleveraged longs at FLUSH RISK = one bearish signal, not a bullish one.`,
     '  • The tier comes from the SIGNAL DECISION GUIDE below; this regime decides which checklist feeds the count. A bullish tier here needs the reversal-candle trigger.',
     '  • "Falling knife" rule: Never buy an asset down >8% in 24h and still accelerating lower - but 3+ exhaustion signals at key support overrides this.',
     '',
@@ -645,12 +658,12 @@ export function buildPrompt(ctx: GrokContext): string {
     `  • 24h change better than +8% → ${ctx.change24h}`,
     `  • Price above EMA9 AND EMA9 above SMA200`,
     `  • OI Trend is strong_up → ${ctx.oiTrend}`,
-    `  • Long/Short ratio < 0.55:1 (crowded shorts = squeeze risk)`,
+    `  • Long share at or below ${LS_SHORT_HEAVY}% (crowded shorts = squeeze risk)`,
     `  • Taker buy > 55% → ${ctx.takerRatio}`,
     '',
     'IF IN BULLISH MOMENTUM REGIME:',
     `  • RSI overbought (> ${rsiOb}) = STRONG UPSIDE MOMENTUM - not automatically a sell signal in a trending move.`,
-    '  • Long/Short ratio < 0.55:1 (shorts outnumber longs 1.8:1) = crowded shorts, squeeze risk = one bullish signal.',
+    `  • Long share at or below ${LS_SHORT_HEAVY}% (crowded shorts) = squeeze risk = one bullish signal.`,
     '',
     'NEUTRAL REGIME: No clear momentum. Apply all signals equally.',
     ...(rsiOb !== 70 || rsiOs !== 30 ? [`(Overbought / oversold use the trader's own RSI lines, ${rsiOb} / ${rsiOs}. The RSI values given are RSI(14).)`] : []),
@@ -662,7 +675,7 @@ export function buildPrompt(ctx: GrokContext): string {
     '',
     'EXHAUSTION SIGNALS - selling may be ending, reversal likely forming:',
     '  ✓ Volume on the LAST 3 candles is LOWER than the 3 candles before them (V field in candle data)',
-    '  ✓ Long/Short ratio has DROPPED below 1.3:1 - overleveraged longs have been flushed, reset complete',
+    `  ✓ Long share has DROPPED back below ${LS_MILD}% - overleveraged longs have been flushed, reset complete`,
     `  ✓ Funding rate turned NEUTRAL or NEGATIVE - overcrowded longs cleared → ${ctx.crossExchangeFunding}`,
     `  ✓ Taker sell ratio DECLINING toward 50% on recent candles → ${ctx.takerRatio}`,
     `  ✓ OI trend = weak_down or flat (long exits nearly complete, not new shorts) → ${ctx.oiTrend}`,
@@ -675,7 +688,7 @@ export function buildPrompt(ctx: GrokContext): string {
     '',
     'CONTINUATION SIGNALS - selling is still in progress:',
     '  ✗ Volume INCREASING on down candles (new sellers entering, not exhaustion)',
-    '  ✗ Long/Short ratio still ABOVE 1.5:1 - longs not flushed yet, more pain ahead',
+    `  ✗ Long share still at or above ${LS_MILD}% - longs not flushed yet, more pain ahead`,
     '  ✗ Funding rate still POSITIVE - longs still paying, flush incomplete',
     '  ✗ Taker sell ratio sustained ABOVE 60% - sellers fully in control',
     '  ✗ OI trend = strong_down - new shorts entering, directional conviction lower',
@@ -708,8 +721,8 @@ export function buildPrompt(ctx: GrokContext): string {
     '   • In BULLISH REGIME: RSI overbought = strong upside momentum. EMA9 > SMA200 = bullish structure.',
     '   • Price vs MA20, EMA cross and volume confirmation still apply.',
     '2. DERIVATIVES: Funding rate direction bias, OI trend vs price, long/short imbalance.',
-    '   • Long/Short ratio > 1.8:1 during a DECLINE = crowded longs at flush risk = BEARISH signal, not bullish.',
-    '   • Long/Short ratio < 0.55:1 during a RALLY = crowded shorts at squeeze risk = BULLISH signal.',
+    `   • Long share at or above ${LS_HEAVY}% during a DECLINE = crowded longs at flush risk = BEARISH signal, not bullish.`,
+    `   • Long share at or below ${LS_SHORT_HEAVY}% during a RALLY = crowded shorts at squeeze risk = BULLISH signal.`,
     '3. MACRO: Oil price direction (risk-on/off signal), bond yields (rising = risk-off), BTC dominance.',
     '4. ETF FLOWS: use the dated SPOT ETF section - net inflows = institutional accumulation (bullish), net outflows = distribution (bearish); large flows can drive 3–8% moves. Say the date of any flow you cite.',
     '5. NEWS & SOCIAL: Fed/FOMC statements, SEC rulings, inflation prints (CPI/PPI), geopolitical risk.',
@@ -718,7 +731,7 @@ export function buildPrompt(ctx: GrokContext): string {
     '8. SESSION: NY session (high liquidity) vs Asia/London.',
     '9. FIBONACCI: In NEUTRAL regime, fib levels (61.8%, 38.2%) are levels where price has often reacted. In BEARISH REGIME, treat fib supports as possible pause zones, not reversals.',
     '10. ORDER FLOW (CVD): Positive CVD = net buying. Negative = selling pressure. In BEARISH REGIME, CVD bullish divergence is often a temporary absorption trap - require price confirmation before treating as reversal.',
-    ...btcOnly(['11. OPTIONS (DERIBIT): P/C ratio > 1.2 = bearish positioning. Max pain acts as price magnet near expiry. Positive basis = healthy bull market.']),
+    ...btcOnly(['11. OPTIONS (DERIBIT): a put/call ratio above 1.2 is a rule of thumb for put-heavy positioning. Max pain is the strike where the total option payout at expiry is smallest. A positive basis is the premium of perps over spot, a reading and not a verdict.']),
     /* Added with #340. Rule 11 gives a bullish reading for positive basis, and
        the activity line can say "leverage-led" at the same instant - both true,
        measuring different things. Without this the model can assert both in one
@@ -731,7 +744,7 @@ export function buildPrompt(ctx: GrokContext): string {
     ...btcOnly(['16. COINBASE PREMIUM: CB premium positive = Coinbase trades above other venues (US demand). Negative = US selling / risk-off.']),
     '17. VWAP: Price above VWAP = institutions paying up (bullish). Price below VWAP = distributing (bearish).',
     '18. OI TREND: OI↑+Price↑ = real trend with conviction. OI↑+Price↓ = new short conviction. OI↓+Price↑ = short covering only (weak). OI↓+Price↓ = long exits (panic).',
-    '19. TAKER RATIO: Taker buy >65% = aggressive buyers = real demand (bullish). Taker sell >65% = sellers dumping into bids = distribution/panic (bearish).',
+    '19. TAKER RATIO: Taker buy >60% = aggressive buyers = real demand (bullish). Taker sell >60% = sellers dumping into bids = distribution/panic (bearish). 55% to 60% is leaning.',
     '',
     /* #1631 D: the ONE place tiers are defined. The ribbon, the regime checklists, GEX and the chart section used to define tiers of their
        own (and the chart section a second table), so the same data produced LEAN in one run and BULLISH in the next. The COUNTED line in

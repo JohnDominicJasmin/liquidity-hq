@@ -192,6 +192,13 @@ export default function HypothesisTracker() {
     if (!evidenceState[id]) await fetchEvidence(id);
   }, [expandedId, evidenceState, fetchEvidence]);
 
+  /* 142cn: a half-written piece of evidence comes back too, with its hypothesis open. */
+  useFormDraft('hypothesis-evidence', user?.id, { id: expandedId, type: evType, content: evContent, source: evSource }, !expandedId || (!evContent && !evSource), kept => {
+    if (!kept.id) return;
+    setExpandedId(kept.id); setEvType(kept.type); setEvContent(kept.content); setEvSource(kept.source);
+    void fetchEvidence(kept.id);
+  });
+
   const createHypothesis = async () => {
     if (!cfTitle.trim() || !cfHypothesis.trim()) return;
     setCfSaving(true);
@@ -285,7 +292,7 @@ export default function HypothesisTracker() {
     if (confirmedNotEntitled) { setProLocked(true); return; }
     setAnalyzingId(id);
     try {
-      const res = await apiFetch(`/api/hypotheses/${id}/analyze`, { method: 'POST' });
+      const res = await apiFetch(`/api/hypotheses/${id}/analyze`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ locale }) });
       const json = await res.json() as { verdict?: string; status?: string; error?: string };
       if (res.status === 403 && json.error === 'PRO_REQUIRED') { setProLocked(true); return; }
       if (json.verdict) {
