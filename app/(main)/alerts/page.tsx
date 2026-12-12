@@ -531,6 +531,7 @@ export default function AlertsPage() {
 
   const addPriceAlert = async () => {
     // 142qb2: 0 or a price that is not a number says what is wrong and sends nothing; everything typed stays.
+    if (!paPrice) return;   // nothing typed: nothing is added and nothing is said (the button is off anyway)
     if (!(parseFloat(paPrice) > 0)) { setPaAtLimit(false); setPaError(t('ALERTS_PA_PRICE_ABOVE_ZERO')); return; }
     setPaAdding(true);
     setPaError('');
