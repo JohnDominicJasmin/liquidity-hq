@@ -1,5 +1,7 @@
 ﻿'use client';
 import { useUndoDelete } from '@/components/UndoToast';
+import { useNoticeToast } from '@/components/NoticeToast';
+import { notificationBlockedKey } from '@/lib/notificationHelp';
 import { useUserDraft } from '@/lib/userDraft';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { useState, useEffect, useMemo, useRef, useCallback, useDeferredValue, Suspense } from 'react';
@@ -20,6 +22,7 @@ import { getSessionName, plainSessionName } from '@/lib/session';
 import { aiErrorText } from '@/lib/aiErrorText';
 import { useNews } from '@/components/NewsProvider';
 import { getAuthToken } from '@/lib/supabase';
+import { coinMatches } from '@/lib/coinSearch';
 import { ARENA_HISTORY_NAME, ARENA_RESULTS_NAME, readAccountItem, readTabItem, writeAccountItem, writeTabItem } from '@/lib/accountStorage';
 import { useAuth } from '@/components/AuthProvider';
 import { useSettings } from '@/lib/settings';
@@ -59,12 +62,12 @@ import { strategyReasonText } from '@/lib/strategies/reason';
 import { publishArenaChatState } from '@/lib/arenaChatState';
 import { AUTO_SET_ID, CUSTOM_SET_ID } from '@/lib/strategyRegistry';
 import { describeSelection, overlayStates, selectableIds, selectionForPlan } from '@/lib/strategyRegistry';
-import { coinLockedForUnpaid, gateSignal, signalPlanFor } from '@/lib/signalCoinGate';
+import { coinLockedForUnpaid, gateSignal, signalPlanFor, FREE_SIGNAL_COINS } from '@/lib/signalCoinGate';
 import CoinMarketSnapshot from '@/components/CoinMarketSnapshot';
 import CoinIcon from '@/components/CoinIcon';
 import { useLabels } from '@/lib/labels';
 import StalePriceAge, { useHeldWhileStale } from '@/components/StalePriceAge';
-import { healthGradeA11y } from '@/lib/healthGradeA11y';
+import { healthGradeA11y, healthGradeName } from '@/lib/healthGradeA11y';
 import type { LabelKey } from '@/lib/labelKeys';
 import { arenaPriceUnit, binanceKlineSource, coinKind, coinLabel, coinCaveat, coinRow, currencyPrefix, TRADFI_CATEGORY_COINS, type CoinKind } from '@/lib/coins';
 import { GATED_TFS as LIMIT_GATED_TFS, FREE_FALLBACK_TF as LIMIT_FREE_FALLBACK_TF, CHART_TFS, ARENA_TFS } from '@/lib/limits';
@@ -76,7 +79,10 @@ import { priceDigits, priceText, signedUsd } from '@/lib/numberFormat';
 import { arenaNumberFields } from '@/lib/arenaContextFields';
 import { announcePageCoin } from '@/lib/pageCoin';
 import { ageText, utcStamp } from '@/lib/promptTime';
+import { WHALE_USD_THRESHOLD } from '@/lib/aggTradesSummary';
+import { fundingBandOf } from '@/lib/fundingBands';
 import AiDisclaimer from '@/components/AiDisclaimer';
+import { dateLocale } from '@/lib/dateLocale';
 
 /* Slowest rate at which realized liquidation clusters are handed to the chart.
    Matches LiqFeed's own EVENTS_EMIT_MS for the same reason: the clusters
@@ -93,6 +99,7 @@ function distInputsFromCoin(d: CoinData, belowVwap?: boolean | null): Distributi
     change24hPct:   d.change ?? null,
     cvdDivergence:  d.cvdDivergence,
     takerBuyRatio:  d.takerBuyRatio,
+    takerBasis:     d.takerBasis,
     oiTrend:        d.oiTrend,
     whaleLongRatio: d.bnWhaleLongRatio,
     fundingRatePct: d.fundingRate != null ? d.fundingRate * 100 : null,
@@ -264,6 +271,9 @@ interface HistItem {
   entry?: string;
   reasoning?: string;
   session?: string;
+  /** 142de: which read it was. Absent on lines saved before this. */
+  tf?: string;
+  mode?: 'quick' | 'deep';
 }
 
 const ARENA_HIST_KEY = ARENA_HISTORY_NAME;
@@ -448,9 +458,12 @@ function ArenaContent() {
   const liqProf = useMemo(() => liqProfile(readTf), [readTf]);
   const liqWin = useLiqWindow(selectedCoin, liqProf.days);
   const selLiqCoin = store.coins[selectedCoin];
+  const liqHistStatus: 'loading' | 'unavailable' | null = liqProf.days > 1 && !liqWin.buckets ? (liqWin.failed ? 'unavailable' : 'loading') : null;
   const liqLevels = useMemo(() => {
     const u = arenaPriceUnit(selectedCoin);
-    const realized = liqWin.buckets ? (u === 1 ? liqWin.buckets : liqWin.buckets.map(b => ({ ...b, price: b.price * u }))) : arenaLiqClusters;
+    /* A LONGER LOOK-BACK THAT HAS NOT ARRIVED DRAWS NO REALIZED LEVELS (data-integrity hunt): the 24 h live clusters used to stand in under the same "Realized" labels on the 2h to 1M charts, which ask for 3 to 7 days, and the
+       lines jumped when the real read landed. The chart's Liq button says "loading" or "n/a" instead (liqHistStatus below). The 1m to 1h charts ask for 24 h and keep the live clusters. */
+    const realized = liqWin.buckets ? (u === 1 ? liqWin.buckets : liqWin.buckets.map(b => ({ ...b, price: b.price * u }))) : (liqProf.days > 1 ? [] : arenaLiqClusters);
     const market = selLiqCoin?.price && selLiqCoin?.oi
       ? { price: selLiqCoin.price * u, oi: selLiqCoin.oi, longRatio: selLiqCoin.longRatio ?? null, shortRatio: selLiqCoin.shortRatio ?? null }
       : null;
@@ -737,6 +750,8 @@ function ArenaContent() {
   /* Kept in this browser until sent, per account and per coin (lib/userDraft.ts, #2875 item 12). */
   const alertPriceDraft = useUserDraft(`alert-price-${selectedCoin}`, user?.id);
   const alertPrice = alertPriceDraft.value;
+  const alertNowPrice = store.coins[selectedCoin]?.price;
+  const alertNowText = alertNowPrice ? (alertNowPrice >= 1000 ? alertNowPrice.toLocaleString(undefined, { maximumFractionDigits: 0 }) : String(Number(alertNowPrice.toPrecision(6)))) : null;
   const [alertDir,      setAlertDir]      = useState<'above' | 'below'>('above');
   const alertLabelDraft = useUserDraft('alert-note', user?.id);
   const alertLabel = alertLabelDraft.value;
@@ -761,8 +776,9 @@ function ArenaContent() {
       setUpgradeGate(t('ALERTS_PRICE_ALERTS_LABEL'));
       return;
     }
-    const price = store.coins[selectedCoin]?.price;
-    alertPriceDraft.set(alertPriceDraft.stored() || (price ? String(price) : '')); // an unsent price comes back before the live one
+    /* THE BOX STARTS EMPTY (PM, 2026-12-10, rehearsal decision 2): a live price filled in as the value could be added unchanged and fire at once. Only the visitor's own unsent price comes back;
+       the current price is the placeholder and a helper line below (alertNowText). */
+    alertPriceDraft.set(alertPriceDraft.stored());
     setAlertDir('above');
     alertLabelDraft.set(alertLabelDraft.stored());
     setAlertSuccess(false);
@@ -1286,28 +1302,29 @@ function ArenaContent() {
     if ('Notification' in window && Notification.permission === 'granted') setNotifEnabled(true);
   }, []);
 
+  const notice = useNoticeToast();
   const enableNotifications = async () => {
     // #1042: an anti-fingerprinting extension's Notification stub passes
     // 'Notification' in window but has no requestPermission method - feature-
     // detect the method too, not just the object, same as app/settings/page.tsx.
     if (!('Notification' in window) || typeof Notification.requestPermission !== 'function') {
-      alert(t('ARENA_ALERT_NOTIFS_UNSUPPORTED')); return;
+      notice.show(t('ARENA_ALERT_NOTIFS_UNSUPPORTED')); return;
     }
     if (Notification.permission === 'granted') { setNotifEnabled(true); return; }
     const perm = await Notification.requestPermission();
     if (perm === 'granted') setNotifEnabled(true);
-    else alert(t('ARENA_ALERT_NOTIFS_DENIED'));
+    else notice.show(t(notificationBlockedKey()));
   };
 
   const fireNotif = useCallback(async (title: string, body: string) => {
     if (!notifEnabled) return;
     try {
       const reg = await navigator.serviceWorker.ready;
-      reg.showNotification(title, { body, icon: '/icons/icon-192.png' });
+      reg.showNotification(title, { body, icon: '/icons/icon-192.png', data: { url: `/arena?coin=${selectedCoin}` } });
     } catch {
-      try { new Notification(title, { body }); } catch { /* */ }
+      try { new Notification(title, { body }).onclick = () => window.focus(); } catch { /* */ }
     }
-  }, [notifEnabled]);
+  }, [notifEnabled, selectedCoin]);
 
   useEffect(() => {
     if (!notifEnabled) return;
@@ -1477,7 +1494,7 @@ function ArenaContent() {
     /* Exchange net flow */
     const exchangeNetFlow = store.btcExchangeNetFlow != null
       ? signedUsd(store.btcExchangeNetFlow, 'M', 1)
-        + (store.btcExchangeNetFlow > 50 ? ' (inflow - sell pressure)' : store.btcExchangeNetFlow < -50 ? ' (outflow - accumulation)' : ' (neutral)')
+        + (store.btcExchangeNetFlow > 50 ? ' (net flow into exchanges)' : store.btcExchangeNetFlow < -50 ? ' (net flow out of exchanges)' : ' (near zero)')
       /* Same dead fallback as liqLevels below, and beyond #637's literal
          scope - fixed anyway because leaving one of two identical instances
          in the same function is how the anti-chop toggle ended up with its
@@ -1529,9 +1546,10 @@ function ArenaContent() {
           const h = store.btcDomHistory;
           const trend = h[h.length - 1] - h[0];
           return (store.btcDom?.toFixed(2) ?? '') + '%'
-            + (trend > 0.3 ? ' ↑ rising (alt weakness)' : trend < -0.3 ? ' ↓ falling (alt season)' : ' → flat');
+            + (trend > 0.3 ? ' rising' : trend < -0.3 ? ' falling' : ' flat')
+            + (store.btcDomAt != null ? `, read ${ageText(Date.now() - store.btcDomAt)} ago` : '');
         })()
-      : (store.btcDom != null ? store.btcDom.toFixed(2) + '%' : '-');
+      : (store.btcDom != null ? store.btcDom.toFixed(2) + '%' + (store.btcDomAt != null ? `, read ${ageText(Date.now() - store.btcDomAt)} ago` : '') : '-');
 
     /* Sector rotation - BTC vs the alt complex */
     const sectorRotation = computeSectorRotation(store, selectedCoin).line;
@@ -1543,18 +1561,18 @@ function ArenaContent() {
     const cbPremium = store.cbPremium != null && store.cbPremiumPct != null
       ? signedUsd(store.cbPremium, '', 1)
         + ' (' + (store.cbPremiumPct >= 0 ? '+' : '') + store.cbPremiumPct.toFixed(3) + '%)'
-        + (store.cbPremiumPct > 0.05  ? ' - US institutional buying (BULLISH)'
-        :  store.cbPremiumPct < -0.05 ? ' - US institutional selling (BEARISH)'
-        :                               ' - neutral')
+        + (store.cbPremiumPct > 0.05  ? ' - Coinbase above Binance'
+        :  store.cbPremiumPct < -0.05 ? ' - Coinbase below Binance'
+        :                               ' - near zero')
       : '-';
 
 
     /* OI Trend vs Price */
     const OI_TREND_LABELS: Record<string, string> = {
-      strong_up:   'Open Interest ↑ + Price ↑ - real bullish trend (new money entering longs)',
-      strong_down: 'Open Interest ↑ + Price ↓ - real bearish trend (new money entering shorts)',
-      weak_up:     'Open Interest ↓ + Price ↑ - short covering rally (no conviction, likely fake)',
-      weak_down:   'Open Interest ↓ + Price ↓ - long exits (capitulation, not fresh shorts)',
+      strong_up:   'strong_up: open interest rising while price rises',
+      strong_down: 'strong_down: open interest rising while price falls',
+      weak_up:     'weak_up: open interest falling while price rises',
+      weak_down:   'weak_down: open interest falling while price falls',
     };
     const oiTrend = coin?.oiTrend ? OI_TREND_LABELS[coin.oiTrend] : '-';
 
@@ -1566,9 +1584,9 @@ function ArenaContent() {
       const absN = Math.abs(net);
       const netStr = (net >= 0 ? '+' : '−') + '$' + (absN >= 1e9 ? (absN / 1e9).toFixed(2) + 'B' : (absN / 1e6).toFixed(0) + 'M');
       const regime = net >= 0
-        ? 'Dealers LONG gamma - market pins/mean-reverts near large strikes'
-        : 'Dealers SHORT gamma - moves accelerate, expect trending/explosive vol';
-      const flipStr = flip ? ` | Flip level: $${flip.toLocaleString()} (break = regime shift)` : '';
+        ? 'Dealers net LONG gamma'
+        : 'Dealers net SHORT gamma';
+      const flipStr = flip ? ` | Flip level: $${flip.toLocaleString()}` : '';
       const topStrike = store.btcGexLevels.length > 0
         ? store.btcGexLevels.reduce((a, b) => Math.abs(a.gex) > Math.abs(b.gex) ? a : b)
         : null;
@@ -1630,8 +1648,9 @@ function ArenaContent() {
     const coinSym = selectedCoin.toUpperCase();
     const recentWhales = whaleAlerts.filter(w => w.symbol === coinSym && nowSec - w.ts < 3600);
     const whaleFlow = (() => {
-      if (!['btc', 'eth'].includes(selectedCoin)) return 'Whale monitoring: BTC/ETH only';
-      if (recentWhales.length === 0) return 'No whale trades (>$500K) detected in last 1h';
+      /* THE WHALE FEED COVERS EVERY COIN BINANCE LISTS PLUS HYPE (path 19: this said BTC/ETH only, while the Whale Tracker and the alerts watch 47 coins). */
+      if (!(BINANCE_SYMS as Record<string, string | undefined>)[selectedCoin] && selectedCoin !== 'hype') return 'Whale trades are not collected for this coin';
+      if (recentWhales.length === 0) return `No whale trades (>$${WHALE_USD_THRESHOLD / 1000}K) seen in the last 1h`;
       let buyUsd = 0, sellUsd = 0, buyCount = 0, sellCount = 0;
       recentWhales.forEach(w => {
         if (w.side === 'BUY')  { buyUsd  += w.usdValue; buyCount++;  }
@@ -1639,7 +1658,7 @@ function ArenaContent() {
       });
       const net = buyUsd - sellUsd;
       const f = (v: number) => v >= 1e6 ? `$${(v/1e6).toFixed(1)}M` : `$${(v/1e3).toFixed(0)}K`;
-      return `Net ${net >= 0 ? 'BUY' : 'SELL'} ${f(Math.abs(net))} - ${buyCount} buys (${f(buyUsd)}) vs ${sellCount} sells (${f(sellUsd)}) · ${recentWhales.length} whale trades >$500K in last 1h`;
+      return `Net ${net >= 0 ? 'BUY' : 'SELL'} ${f(Math.abs(net))} - ${buyCount} buys (${f(buyUsd)}) vs ${sellCount} sells (${f(sellUsd)}) · ${recentWhales.length} whale trades >$${WHALE_USD_THRESHOLD / 1000}K in last 1h`;
     })();
 
     /* Cross-exchange funding */
@@ -1651,10 +1670,12 @@ function ArenaContent() {
           const avg  = vals.length ? vals.reduce((s, v) => s + v, 0) / vals.length : null;
           const divergent = avg !== null && [cf.binance, cf.bybit]
             .some(v => v !== null && Math.abs(v - avg) * 100 >= 0.02);
-          const sentiment = avg === null ? '' : avg * 100 >= 0.05 ? ' - extreme long crowding (flush risk)'
-            : avg * 100 >= 0.01 ? ' - longs paying, mild crowding'
-            : avg * 100 <= -0.05 ? ' - extreme short crowding (squeeze risk)'
-            : avg * 100 <= -0.01 ? ' - shorts paying, mild crowding'
+          /* THE APP'S OWN BANDS (lib/fundingBands.ts), the same words as the Funding page: it called +0.01% (the exchanges' default rate) "mild crowding" and waited for -0.05% before "extreme" short crowding (path 19). */
+          const band = avg === null ? null : fundingBandOf(avg);
+          const sentiment = band === null ? '' : band === 'heavyPos' ? ' - longs paying heavily'
+            : band === 'mildPos' ? ' - longs paying'
+            : band === 'heavyNeg' ? ' - shorts paying heavily'
+            : band === 'mildNeg' ? ' - shorts paying'
             : ' - neutral';
           const aged = fundingStaleAt != null ? ` (rates last read ${Math.max(1, Math.round((Date.now() - fundingStaleAt) / 60_000))} min ago)` : '';
           return `Binance ${fmt(cf.binance)} | Bybit ${fmt(cf.bybit)} | Avg ${fmt(avg)}${sentiment}${divergent ? ' · DIVERGENCE: exchanges differ - flow imbalance' : ''}${aged}`;
@@ -1669,7 +1690,7 @@ function ArenaContent() {
       ...numberFields,
       fundingRate: coin?.fundingRate != null ? classifyFunding(coin.fundingRate).label : '-',
       openInterest: coin?.oi != null ? '$' + (coin.oi / 1e9).toFixed(2) + 'B' : '-',
-      fearGreed: store.fng != null ? store.fng + ' (' + store.fngLabel + ')' : '-',
+      fearGreed: store.fng != null ? store.fng + ' (' + store.fngLabel + ')' + (store.fngAsOf != null ? `, read ${ageText(now - store.fngAsOf)} ago` : '') : '-',
       btcDominance: btcDomTrend,
       session, clusters: '-',
       // #1631 A: each headline with its UTC time, age and source, newest first - a catalyst taken from it can be dated and attributed.
@@ -2003,8 +2024,8 @@ function ArenaContent() {
       setDetailIdx(null);
       setHistory(h => [{
         signal: res.signal, confidence: res.confidence,
-        coin: ctx.coin, time: new Date().toLocaleTimeString(),
-        reasoning: res.reasoning, session: ctx.session,
+        coin: ctx.coin, time: new Date().toLocaleTimeString(dateLocale(locale)),
+        reasoning: res.reasoning, session: ctx.session, tf: readTf, mode: mode === 'deep' ? ('deep' as const) : ('quick' as const),
       }, ...h].slice(0, 10));
     } catch (e: unknown) {
       /* #1263: the server refuses a fast-timeframe read for a free account (403 PRO_REQUIRED) -
@@ -2091,9 +2112,34 @@ function ArenaContent() {
         if (corrected) setGrokUsage(corrected);
         return;
       }
+      /* The upstream call failed or hit the server deadline: the route handed the use back where it could and sends the corrected counter; the line is the same either way and says nothing about the count. */
+      if ((e as { code?: string }).code === 'READ_FAILED') {
+        setReadCanRetry(true);
+        setReadError(t('ARENA_READ_FAILED'));
+        setReadProLocked(false);
+        const corrected = (e as { usage?: GrokUsageInfo }).usage;
+        if (corrected) setGrokUsage(corrected);
+        return;
+      }
       if ((e as { code?: string }).code === 'READ_TIMEOUT') {
         setReadCanRetry(true);
         setReadError(t('ARENA_READ_TIMEOUT'));
+        setReadProLocked(false);
+        return;
+      }
+      {
+        const code = (e as { code?: string }).code;
+        const sentence = code === 'PLAN_UNKNOWN' || code === 'UNAVAILABLE' ? 'ARENA_READ_PLAN_UNKNOWN' : code === 'MARKET_UNAVAILABLE' ? 'ARENA_READ_MARKET_UNAVAILABLE' : code === 'COIN_REQUIRED' ? 'ARENA_READ_COIN_REQUIRED' : null;
+        if (sentence) {
+          setReadCanRetry(true);
+          setReadError(t(sentence));
+          setReadProLocked(false);
+          return;
+        }
+      }
+      if ((e as { code?: string }).code === 'READ_DROPPED') {
+        setReadCanRetry(true);
+        setReadError(t('ARENA_READ_DROPPED'));
         setReadProLocked(false);
         return;
       }
@@ -2110,7 +2156,7 @@ function ArenaContent() {
       /* THE DAILY LIMIT IS A LIMIT, NOT A FAILURE (PM-B65): a plain sentence in the customer's language and clock (the same one every other AI surface shows), no Try again (trying again cannot help), and an Upgrade link when the account is not Pro. */
       if ((e as { code?: string }).code === 'RATE_LIMIT') {
         const reason = (e as { reason?: string }).reason ?? '';
-        setReadError(aiErrorText(t, { status: 429, headers: { get: () => reason } }, {}, 'ARENA_ERROR_UNKNOWN'));
+        setReadError(aiErrorText(t, { status: 429, headers: { get: () => reason } }, {}, 'ARENA_ERROR_UNKNOWN', locale));
         setReadCanRetry(false);
         setReadProLocked(!isPro);
         const limitUsage = (e as { usage?: GrokUsageInfo }).usage;
@@ -2218,7 +2264,7 @@ function ArenaContent() {
   };
 
   /* CHART LAYERS GATING (owner, 2026-11-17): S/R and Liq clusters are free only on BTC, ETH and SOL; on every other coin they are Pro. The EMA ribbon and RSI chips stay free. Locked = a confirmed Free (or signed-out) visitor on another coin; while the plan is still being read nothing is locked, so a Pro account never sees a lock flash. A locked layer is not drawn, whatever was saved, and tapping its chip (or the chart's toolbar button) opens the upgrade prompt. */
-  const layersLocked = planKnownFree && !['btc', 'eth', 'sol'].includes(selectedCoin);
+  const layersLocked = planKnownFree && !(FREE_SIGNAL_COINS as readonly string[]).includes(selectedCoin);
   const showSRDrawn = showSR && !layersLocked;
   const showLiqDrawn = showLiq && !layersLocked;
   const openLayersGate = () => setUpgradeGate(t('ARENA_LAYERS_GATE_FEATURE_LABEL'));
@@ -2347,7 +2393,7 @@ function ArenaContent() {
   /* SEARCH AND CATEGORY COMBINE. `scannerRows` is already narrowed to the active category; the search narrows it further. Typing never touches the
      category and choosing a category never touches the search. The name a trader sees (NVDA) is matched as well as the id. */
   const scannerQ = scannerSearch.trim().toLowerCase();
-  const scannerMatches = (c: CoinId) => !scannerQ || c.toLowerCase().includes(scannerQ) || displayCoin(c).toLowerCase().includes(scannerQ);
+  const scannerMatches = (c: CoinId) => !scannerQ || coinMatches(c, scannerQ) || displayCoin(c).toLowerCase().includes(scannerQ);
   const visibleScannerRows = scannerQ ? scannerRows.filter(r => scannerMatches(r.c)) : scannerRows;
   /* Live count per chip for the CURRENT search, so the trader sees where the matches are. Only while the list is open. */
   const catCounts: Record<CoinCategory, number> | null = scannerOpen
@@ -2503,18 +2549,19 @@ function ArenaContent() {
                lean on it - aria-label wins the precedence and is what gets
                announced. */
             return (
-              <span title={t('COIN_HEALTH_GRADE_ARIA', { grade: h.grade, label: t(h.labelKey) })} {...healthGradeA11y(h.grade, h.labelKey, t)} style={{
+              <span title={healthGradeName(h.grade, h.labelKey, t)} {...healthGradeA11y(h.grade, h.labelKey, t)} style={{
                 fontSize: 'var(--fs-caption)', fontWeight: 800, lineHeight: 1,
                 padding: '2px 6px', borderRadius: 6, flexShrink: 0,
                 color: h.color, background: withAlpha(h.color, '22'),
                 border: `0.5px solid ${withAlpha(h.color, '55')}`,
               }}>
-                {h.grade}
+                {h.partial ? '-' : h.grade}
               </span>
             );
           })()}
           </button>
 
+          {notice.node}
           {/* Notification bell - now a SIBLING of the trigger button, not a
               child of it. Kept as div[role=button] rather than reverted to a
               real <button> only because the surrounding markup has not changed
@@ -2883,6 +2930,12 @@ function ArenaContent() {
         )}
         {/* The daily counts, on this row at 1024 px and wider (hidden below; the usage bar under the row is hidden above). */}
         <UsageInline />
+        {/* 142db: why Quick and Deep are greyed, in sight: a phone has no hover to show the button's own hint. */}
+        {aboveAnalysisCeiling && (
+          <span data-testid="analysis-ceiling-note" role="note" style={{ alignSelf: 'center', fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>
+            {t('ARENA_ANALYSIS_CEILING_TITLE')}
+          </span>
+        )}
         {/* The reason, in plain sight: a disabled control with its explanation only in a tooltip is a silent no. */}
         {user && !alertCoinCovered && (
           <span data-testid="alert-main-coins-only" role="note" style={{ alignSelf: 'center', fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>
@@ -2948,7 +3001,8 @@ function ArenaContent() {
                     type="number"
                     value={alertPrice}
                     onChange={e => alertPriceDraft.type(e.target.value)}
-                    placeholder={t('ARENA_ALERT_PRICE_PLACEHOLDER')}
+                    placeholder={alertNowText ?? t('ARENA_ALERT_PRICE_PLACEHOLDER')}
+                    aria-describedby={alertNowText ? 'arena-alert-price-now' : undefined}
                     style={{ flex: 1, minWidth: 0, padding: '7px 0', fontSize: 'var(--fs-body)', fontFamily: 'var(--font-mono), monospace', border: 'none', background: 'transparent', color: 'var(--txt)' }}
                   />
                   <span style={{
@@ -2959,6 +3013,7 @@ function ArenaContent() {
                     {displayCoin(selectedCoin)}
                   </span>
                 </div>
+                {alertNowText && <div id="arena-alert-price-now" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 6 }}>{t('ALERTS_PRICE_NOW', { coin: displayCoin(selectedCoin), price: alertNowText })}</div>}
               </div>
 
               {/* Optional label */}
@@ -3018,7 +3073,7 @@ function ArenaContent() {
         <div className="arena-err">
           {readError}
           {readProLocked && (
-            <>{' '}<Link href="/upgrade" style={{ color: 'inherit', fontWeight: 600, textDecoration: 'underline' }}>{t('TNAV_UPGRADE_LABEL')}</Link></>
+            <>{' '}<Link href="/upgrade" style={{ color: 'inherit', fontWeight: 600, textDecoration: 'underline' }}>{entitlementStatus === 'entitled' ? t('TRIAL_BANNER_CTA') : t('TNAV_UPGRADE_LABEL')}</Link></>
           )}
           {readCanRetry && (
             <>{' '}<button type="button" data-testid="arena-read-retry" onClick={() => (runGate[readMode].locked ? runGate[readMode].onLocked() : runStrategy(readMode, strategySelection))} disabled={runGate[readMode].disabled} style={{ minHeight: 28, padding: '0 10px', background: 'none', border: '1px solid currentColor', borderRadius: 6, color: 'inherit', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('COMMON_TRY_AGAIN')}</button></>
@@ -3163,7 +3218,7 @@ function ArenaContent() {
 
             {/* #985 gap 3: selection changed since this read was computed */}
             {selectionChanged && (
-              <div className="arena-override-notice">{t('ARENA_STALE_SETTINGS_NOTICE')}</div>
+              <div className="arena-override-notice">{t('ARENA_STALE_SETTINGS_NOTICE')} <button type="button" data-testid="arena-stale-run-again" onClick={() => (runGate[readMode].locked ? runGate[readMode].onLocked() : runStrategy(readMode, strategySelection))} disabled={runGate[readMode].disabled} style={{ minHeight: 28, padding: '0 10px', background: 'none', border: '1px solid currentColor', borderRadius: 6, color: 'inherit', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('ARENA_STALE_RUN_AGAIN')}</button></div>
             )}
 
             {/* THE WHY LINES GO THROUGH ReasoningText, never a bare string (#1263): both the WHY bullets (`result.why`) and their
@@ -3281,7 +3336,7 @@ function ArenaContent() {
         <div role="status" aria-live="polite" data-testid="arena-plan-checking" style={{ margin: '0 0 8px', fontSize: 'var(--fs-caption)', color: 'var(--txt2)' }}>{t('ARENA_PLAN_CHECKING')}</div>
       )}
       {/* ── CHART - KLineChart with auto Entry/SL/TP overlays ── */}
-      <KLineProChart onLiveBars={onLiveBars} coin={selectedCoin} tf={readTf} onTfChange={handleTfChange} result={result} emaSignal={emaSignal} chartAlerts={chartAlerts} onAlertMove={handleAlertMove} gexLevels={selectedCoin === 'btc' ? { flip: store.btcGexFlip, maxPain: store.btcMaxPain } : null} liqClusters={chartLiqClusters} liqLevels={liqLevels} liqHistOnly={liqHistOnly} liqHistPartial={liqHistPartial || liqWin.partial} onStructure={setChartStructure} indicators={strategySelection} indicatorParams={strategyParams} strategyOverlay={arenaStrategy ? strategyState.result?.overlay ?? null : null} strategyNoSetup={!!arenaStrategy && strategyState.result?.verdict === 'wait' && !(strategyState.result.overlay && (strategyState.result.overlay.levels.length || strategyState.result.overlay.zones.length || strategyState.result.overlay.lines.length))} showSR={showSRDrawn} onShowSRChange={v => (layersLocked ? openLayersGate() : setShowSR(v))} showLiq={showLiqDrawn} onShowLiqChange={v => (layersLocked ? openLayersGate() : setShowLiq(v))} showEma={showEma} showRsi={showRsi || pickedStrategyId === 'rsi_divergence'} onUnlock={() => setUpgradeGate(t('ARENA_DRAW_STRUCTURE_GATE_FEATURE_LABEL'))} />
+      <KLineProChart onLiveBars={onLiveBars} coin={selectedCoin} tf={readTf} onTfChange={handleTfChange} result={result} emaSignal={emaSignal} chartAlerts={chartAlerts} onAlertMove={handleAlertMove} gexLevels={selectedCoin === 'btc' ? { flip: store.btcGexFlip, maxPain: store.btcMaxPain } : null} liqClusters={chartLiqClusters} liqLevels={liqLevels} liqHistOnly={liqHistOnly} liqHistPartial={liqHistPartial || liqWin.partial} liqHistStatus={liqHistStatus} liqHistDays={liqProf.days} liqHistReadAt={liqWin.at} onStructure={setChartStructure} indicators={strategySelection} indicatorParams={strategyParams} strategyOverlay={arenaStrategy ? strategyState.result?.overlay ?? null : null} strategyNoSetup={!!arenaStrategy && strategyState.result?.verdict === 'wait' && !(strategyState.result.overlay && (strategyState.result.overlay.levels.length || strategyState.result.overlay.zones.length || strategyState.result.overlay.lines.length))} showSR={showSRDrawn} onShowSRChange={v => (layersLocked ? openLayersGate() : setShowSR(v))} showLiq={showLiqDrawn} onShowLiqChange={v => (layersLocked ? openLayersGate() : setShowLiq(v))} showEma={showEma} showRsi={showRsi || pickedStrategyId === 'rsi_divergence'} onUnlock={() => setUpgradeGate(t('ARENA_DRAW_STRUCTURE_GATE_FEATURE_LABEL'))} />
       {/* ── Auth / upgrade notice ── BELOW THE CHART (arena layout shift, #1263). It exists only for a signed-out visitor and appears when auth resolves, about half a
           second after first paint. Above the chart it pushed the whole chart workspace down 54 px (QA's element measurement: CLS 0.041 on a CI build, 0.196 on the real network). Down here it can
           only push what is under the chart. */}
@@ -3330,7 +3385,7 @@ function ArenaContent() {
               "no marker at all" half of the audit's finding. Same labels,
               same condition, not a second wording for the same fact. */}
           {selectionChanged && (
-            <div className="arena-override-notice" style={{ margin: '0 0 10px' }}>{t('ARENA_STALE_SETTINGS_NOTICE')}</div>
+            <div className="arena-override-notice" style={{ margin: '0 0 10px' }}>{t('ARENA_STALE_SETTINGS_NOTICE')} <button type="button" onClick={() => (runGate[readMode].locked ? runGate[readMode].onLocked() : runStrategy(readMode, strategySelection))} disabled={runGate[readMode].disabled} style={{ minHeight: 28, padding: '0 10px', background: 'none', border: '1px solid currentColor', borderRadius: 6, color: 'inherit', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('ARENA_STALE_RUN_AGAIN')}</button></div>
           )}
           {/* THE PLAIN SUMMARY LINE moved to the top of the read card (above the reasons); this block is its detail: the chart read, the patterns and the reasoning, closed behind "More details" (owner rule 22). */}
           <details className="arena-more-details" data-testid="arena-more-details">
@@ -3575,7 +3630,7 @@ function ArenaContent() {
                   </span>
                   <span style={{ display: 'block' }}>
                     <span className="arena-hist-pair" style={{ display: 'block' }}>{h.coin}</span>
-                    <span className="arena-hist-time" style={{ display: 'block' }}>{h.time}{h.session ? `, ${h.session}` : ''}</span>
+                    <span className="arena-hist-time" style={{ display: 'block' }}>{h.time}{h.session ? `, ${h.session}` : ''}{h.tf ? `, ${h.tf}` : ''}{h.mode ? `, ${t(h.mode === 'deep' ? 'USAGE_METER_DEEP_LABEL' : 'USAGE_METER_QUICK_LABEL')}` : ''}</span>
                   </span>
                 </span>
                 <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>

@@ -216,7 +216,7 @@ Alternative.me Fear & Greed score polled every 24h, surfaced as an extremes aler
 
 ### Liquidation Heatmap / Feed
 Real-time liquidation event stream from Binance futures WebSocket, rendered as both a live feed and a price-level heatmap overlay on the Arena chart.
-**Files:** `app/liq/page.tsx`, `components/LiqHeatmap.tsx`, `components/LiqFeed.tsx`
+**Files:** `app/liq/page.tsx`, `components/LiqFeed.tsx`
 **Cost:** 🔌 WebSocket + 🔵 DB (`lhq_liq_events` for historical persistence)
 
 ### GEX Table (Options Gamma Exposure)

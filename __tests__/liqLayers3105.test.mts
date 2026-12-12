@@ -2,7 +2,8 @@
  * WHAT THIS CANNOT PROVE: the drawn chart (see QA's runner pictures on the PR), or the database function against real rows. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { liqProfile, buildLiqLevels, placeLiqLabels, LIQ_REALIZED_LINES, LIQ_ESTIMATED_PER_SIDE } from '../lib/liqLayers.ts';
+import { readFileSync } from 'node:fs';
+import { liqProfile, buildLiqLevels, placeLiqLabels, LIQ_REALIZED_LINES } from '../lib/liqLayers.ts';
 
 test('P1. the look-back and the price range grow with the timeframe', () => {
   const got = ['15m', '1h', '4h', '1d', '1w', '1M'].map((tf) => { const p = liqProfile(tf); return [tf, p.days, p.maxDist]; });
@@ -18,14 +19,17 @@ test('P2. far levels are cut BEFORE the heaviest are taken, so a heavy far clust
   assert.deepEqual(out.map((l) => l.price), [101]);
 });
 
-test('P3. estimated levels: at most two a side, inside the range; none when the long/short split was not measured', () => {
+test('P3. RE-ANCHORED for owner decision B (#3246): no estimated levels are drawn at all, with a measured split or without one; the file no longer reads the leverage table', () => {
   const p = liqProfile('1d');
-  const est = buildLiqLevels([], 'btc', market, p).filter((l) => l.kind === 'estimated');
-  assert.ok(est.length > 0, 'CONTROL: no estimate with a measured split');
-  for (const side of ['long', 'short']) assert.ok(est.filter((l) => l.side === side).length <= LIQ_ESTIMATED_PER_SIDE, side);
-  for (const l of est) assert.ok(Math.abs(l.price - 100) / 100 <= p.maxDist + 1e-9, `outside the range: ${l.price}`);
-  const unknown = buildLiqLevels([], 'btc', { price: 100, oi: 1e9, longRatio: null, shortRatio: null }, p);
-  assert.deepEqual(unknown, [], 'an unknown split was drawn as if it were known');
+  for (const m of [market, { price: 100, oi: 1e9, longRatio: null, shortRatio: null }, { price: 100, oi: 1e9, longRatio: 0.9, shortRatio: 0.1 }]) {
+    assert.deepEqual(buildLiqLevels([], 'btc', m, p), [], `an estimated level was drawn for ${JSON.stringify(m)}`);
+    assert.equal(buildLiqLevels([], 'btc', m, p).filter((l) => l.kind === 'estimated').length, 0);
+  }
+  /* CONTROL: realized levels are still drawn next to the same market, so the empty answer above is "no estimate", not "nothing works" */
+  const out = buildLiqLevels([c(101, 5), c(99, 7)], 'btc', market, p);
+  assert.deepEqual(out.map((l) => l.kind), ['realized', 'realized'], 'CONTROL: the realized levels went with the estimated ones');
+  const src = readFileSync(new URL('../lib/liqLayers.ts', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+  assert.equal(/computeBands|liqBands/.test(src), false, 'liqLayers still reads the leverage table');
 });
 
 const lv = (y: number, kind: 'realized' | 'estimated', usd = 1, side: 'long' | 'short' = 'long') => ({ y, kind, side, usd });
