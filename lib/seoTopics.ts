@@ -6,8 +6,8 @@ export type ExplainerTopic = 'liq' | 'funding' | 'scanner' | 'calc' | 'hours' | 
 type Faq = { q: LabelKey; a: LabelKey };
 export const EXPLAINERS: Record<ExplainerTopic, { title: LabelKey; paras: LabelKey[]; faq: Faq[] }> = {
   liq: {
-    title: 'SEO_LIQ_TITLE', paras: ['SEO_LIQ_P1', 'SEO_LIQ_P2'],
-    faq: [{ q: 'SEO_LIQ_Q1', a: 'SEO_LIQ_A1' }, { q: 'SEO_LIQ_Q2', a: 'SEO_LIQ_A2' }, { q: 'SEO_LIQ_Q3', a: 'SEO_LIQ_A3' }, { q: 'SEO_LIQ_Q4', a: 'SEO_LIQ_A4' }],
+    title: 'SEO_LIQ_TITLE', paras: ['SEO_LIQ_P1', 'SEO_LIQ_P2_PLAIN'],
+    faq: [{ q: 'SEO_LIQ_Q1', a: 'SEO_LIQ_A1' }, { q: 'SEO_LIQ_Q2', a: 'SEO_LIQ_A2_PLAIN' }, { q: 'SEO_LIQ_Q3', a: 'SEO_LIQ_A3' }, { q: 'SEO_LIQ_Q4', a: 'SEO_LIQ_A4' }],
   },
   funding: {
     title: 'SEO_FUNDING_TITLE', paras: ['SEO_FUNDING_P1_V2', 'SEO_FUNDING_P2'],
