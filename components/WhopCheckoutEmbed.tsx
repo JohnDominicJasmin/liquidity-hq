@@ -3,6 +3,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { WhopElements, Checkout, CheckoutElement } from '@whop/elements-react';
 import { loadWhop } from '@whop/elements';
 import { useLabels } from '@/lib/labels';
+import { getAuthToken } from '@/lib/supabase';
+import { deadlineSignal } from '@/lib/deadlineSignal';
 
 /* The Whop checkout, embedded on /upgrade (#1606, owner 2026-10-21), built on Whop Elements (@whop/elements-react 1.9.0), not the legacy
  * @whop/checkout embed.
@@ -44,6 +46,28 @@ const COMPACT_CLASSES = {
 };
 
 const LOAD_TIMEOUT_MS = 15_000;
+const CONFIG_TIMEOUT_MS = 15_000;
+
+/* THE CHECKOUT OUR SERVER MAKES FOR THIS ACCOUNT (#1630 item 37). Before the element opens, the page asks /api/whop/checkout for a checkout configuration that carries the
+ * signed-in account's id; the payment then goes to that account even when the buyer pays with another email. Any failure (no key on this host, Whop refusing, a slow answer,
+ * signed out) resolves to null and the element opens from the plan id exactly as before, with the email filled and locked: the payer's email stays the fallback. */
+async function requestConfiguration(planId: string, returnUrl: string): Promise<string | null> {
+  try {
+    const token = await getAuthToken();
+    if (!token) return null;
+    const r = await fetch('/api/whop/checkout', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ planId, returnUrl }),
+      signal: deadlineSignal(CONFIG_TIMEOUT_MS),
+    });
+    if (!r.ok) return null;
+    const j = (await r.json().catch(() => null)) as { configurationId?: unknown } | null;
+    return typeof j?.configurationId === 'string' && /^ch_[A-Za-z0-9]+$/.test(j.configurationId) ? j.configurationId : null;
+  } catch {
+    return null;
+  }
+}
 
 export default function WhopCheckoutEmbed({ planId, email, environment, returnUrl, onFailed, compact = false }: WhopCheckoutEmbedProps) {
   const { t } = useLabels();
@@ -55,11 +79,22 @@ export default function WhopCheckoutEmbed({ planId, email, environment, returnUr
   const loadedRef = useRef(false);
   const failedRef = useRef(false);
   const fail = () => { if (failedRef.current) return; failedRef.current = true; onFailed(); };
+  // undefined = still asking; null = no configuration (open from the plan id); a `ch_` id = open from our server's checkout.
+  const [configurationId, setConfigurationId] = useState<string | null | undefined>(undefined);
   useEffect(() => {
+    let alive = true;
+    void requestConfiguration(planId, returnUrl).then((id) => { if (alive) setConfigurationId(id); });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const settled = configurationId !== undefined;
+  // The load clock starts when the element is shown, not while our own server is being asked.
+  useEffect(() => {
+    if (!settled) return;
     const id = window.setTimeout(() => { if (!loadedRef.current) fail(); }, LOAD_TIMEOUT_MS);
     return () => window.clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [settled]);
   useEffect(() => {
     const read = () => setTheme(document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark');
     read();
@@ -68,8 +103,16 @@ export default function WhopCheckoutEmbed({ planId, email, environment, returnUr
     return () => obs.disconnect();
   }, []);
 
+  if (!settled) {
+    return (
+      <div data-testid="whop-checkout-embed" data-plan-id={planId} data-environment={environment} style={{ width: '100%', minHeight: 120 }}>
+        <p data-testid="whop-checkout-embed-loading" style={{ margin: 0, padding: '24px 0', textAlign: 'center', fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('UPGRADE_WHOP_EMBED_LOADING')}</p>
+      </div>
+    );
+  }
+
   return (
-    <div data-testid="whop-checkout-embed" data-plan-id={planId} data-environment={environment} style={{ width: '100%', minHeight: 120 }}>
+    <div data-testid="whop-checkout-embed" data-plan-id={planId} data-environment={environment} data-by-account={configurationId ? '1' : '0'} style={{ width: '100%', minHeight: 120 }}>
       <WhopElements
         elements={elements}
         environment={environment}
@@ -77,7 +120,7 @@ export default function WhopCheckoutEmbed({ planId, email, environment, returnUr
         onLoadError={() => fail()}
       >
         <Checkout
-          plan={planId}
+          {...(configurationId ? { checkoutConfiguration: configurationId } : { plan: planId })}
           returnUrl={returnUrl}
           onLoadingChange={(loading) => { if (!loading) loadedRef.current = true; }}
           fallback={<p data-testid="whop-checkout-embed-loading" style={{ margin: 0, padding: '24px 0', textAlign: 'center', fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('UPGRADE_WHOP_EMBED_LOADING')}</p>}

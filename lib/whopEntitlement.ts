@@ -141,7 +141,14 @@ export interface WhopPayment {
    *  grant time because it is the ONLY id a later cancellation can be matched on: `membership.updated` carries the membership, not the
    *  payment and not our account. Null when the body does not carry it, which costs nothing but the ability to show a cancel state. */
   membershipId: string | null;
+  /** The LiquidityHQ account id that OUR server wrote into the checkout's metadata (WHOP_ACCOUNT_METADATA_KEY), when the checkout was made by
+   *  app/api/whop/checkout. Null for a checkout opened from a plain link or an older page: the payer's email then decides, as before. */
+  accountRef?: string | null;
 }
+
+/** The metadata key our server sets on a checkout it makes for a signed-in account (lib/whopCheckoutConfig.ts). */
+export const WHOP_ACCOUNT_METADATA_KEY = 'lhq_account_id';
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type WhopDecision =
   | { kind: 'grant'; plan: WhopPlan; add: { months?: number; days?: number }; paymentId: string; payerEmail: string; planId: string; membershipId: string | null }
@@ -273,8 +280,9 @@ export function readWhopPayment(event: Record<string, unknown>): WhopPayment | n
          EMPTY because we never populate it. Putting our own user id in the checkout metadata and
          joining on that removes a payer-controlled key from the identity path entirely and makes
          email the fallback. QA proposed it and an automated review reached the same place from the
-         security side. Tracked on #1630; not done here, because whether the embedded checkout
-         surface carries metadata has to be measured on a real body and we have exactly one. */
+         security side. DONE (#1630 item 37): app/api/whop/checkout now makes the checkout with our account id in its metadata, `accountRef` below reads it, and
+         lib/whopGrant.ts grants to that account first, with this email as the fallback. Whether Whop copies the metadata onto the payment body is measured in the
+         sandbox before this ships (the PR's How to test). */
       payerEmail: str(data?.customer_email) ?? str(user?.email),
       /* `data.account_id` added ahead of the envelope fallback: it is present on the dev endpoint's
          body (`biz_...`) where `data.company` is absent. Prod's body HAS `data.company.id`, so that
@@ -283,6 +291,10 @@ export function readWhopPayment(event: Record<string, unknown>): WhopPayment | n
       /* `data.membership_id` (flat, dev endpoint) or `data.membership.id` (object, prod endpoint).
          Not used by any access decision - it is the only id a later cancellation can be matched on. */
       membershipId: str(data?.membership_id) ?? str(membership?.id),
+      /* The account our own server named at checkout. Only a uuid is accepted, so anything else a payer could type into a metadata field
+         reads as "none" and the email decides. WHAT THIS CAN AND CANNOT DO: it chooses WHICH account receives a payment's Pro, so a payer who
+         forged it could only pay for another account's Pro, the same bound as the email path above (nothing is taken from anybody). */
+      accountRef: (() => { const v = str(obj(data?.metadata)?.[WHOP_ACCOUNT_METADATA_KEY]); return v && UUID.test(v) ? v.toLowerCase() : null; })(),
     };
   } catch {
     return null;
