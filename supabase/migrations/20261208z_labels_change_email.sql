@@ -37,7 +37,12 @@ insert into lhq_labels (key, locale, value) values
 ('ACCOUNT_EMAIL_CHANGE_ERROR','en','We couldn''t send the link. Try again.'),
 ('ACCOUNT_EMAIL_CHANGE_ERROR','ko','링크를 보내지 못했습니다. 다시 시도하세요.'),
 ('ACCOUNT_EMAIL_CHANGE_ERROR','ru','Не удалось отправить ссылку. Попробуйте ещё раз.'),
-('ACCOUNT_EMAIL_CHANGE_ERROR','zh','无法发送链接。请重试。')
+('ACCOUNT_EMAIL_CHANGE_ERROR','zh','无法发送链接。请重试。'),
+('ACCOUNT_EMAIL_CHANGE_HELP','ar','سنرسل رابطًا إلى العنوان الجديد. يتغير بريدك الإلكتروني عند النقر عليه.'),
+('ACCOUNT_EMAIL_CHANGE_HELP','en','We''ll send a link to the new address. Your email changes when you click it.'),
+('ACCOUNT_EMAIL_CHANGE_HELP','ko','새 주소로 링크를 보내 드립니다. 링크를 누르면 이메일이 변경됩니다.'),
+('ACCOUNT_EMAIL_CHANGE_HELP','ru','Мы отправим ссылку на новый адрес. Адрес изменится, когда вы перейдёте по ссылке.'),
+('ACCOUNT_EMAIL_CHANGE_HELP','zh','我们会向新地址发送一条链接。点击链接后，您的邮箱才会更改。')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
 
 -- ===================== DEV =====================
@@ -76,5 +81,10 @@ insert into lhq_dev_labels (key, locale, value) values
 ('ACCOUNT_EMAIL_CHANGE_ERROR','en','We couldn''t send the link. Try again.'),
 ('ACCOUNT_EMAIL_CHANGE_ERROR','ko','링크를 보내지 못했습니다. 다시 시도하세요.'),
 ('ACCOUNT_EMAIL_CHANGE_ERROR','ru','Не удалось отправить ссылку. Попробуйте ещё раз.'),
-('ACCOUNT_EMAIL_CHANGE_ERROR','zh','无法发送链接。请重试。')
+('ACCOUNT_EMAIL_CHANGE_ERROR','zh','无法发送链接。请重试。'),
+('ACCOUNT_EMAIL_CHANGE_HELP','ar','سنرسل رابطًا إلى العنوان الجديد. يتغير بريدك الإلكتروني عند النقر عليه.'),
+('ACCOUNT_EMAIL_CHANGE_HELP','en','We''ll send a link to the new address. Your email changes when you click it.'),
+('ACCOUNT_EMAIL_CHANGE_HELP','ko','새 주소로 링크를 보내 드립니다. 링크를 누르면 이메일이 변경됩니다.'),
+('ACCOUNT_EMAIL_CHANGE_HELP','ru','Мы отправим ссылку на новый адрес. Адрес изменится, когда вы перейдёте по ссылке.'),
+('ACCOUNT_EMAIL_CHANGE_HELP','zh','我们会向新地址发送一条链接。点击链接后，您的邮箱才会更改。')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
