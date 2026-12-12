@@ -263,3 +263,21 @@ export function NavAbout({ size = 20, style }: IconProps) {
     <circle cx="10" cy="6.3" r="1" fill="currentColor" />
   </>);
 }
+
+/** A check mark, single line, in the colour of its text. Decorative: the row beside it says what it is. */
+export function IconCheck({ size = 14, style }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true" focusable="false" style={{ display: 'inline-block', flexShrink: 0, ...style }}>
+      <path d="m3.5 8.5 3 3 6-7" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** A cross, single line, in the colour of its text. Decorative unless it is given a `label` (then it is an image with that name, for "Not included"). */
+export function IconCross({ size = 14, style, label }: IconProps & { label?: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })} focusable="false" style={{ display: 'inline-block', flexShrink: 0, ...style }}>
+      <path d="m4.5 4.5 7 7m0-7-7 7" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  );
+}
