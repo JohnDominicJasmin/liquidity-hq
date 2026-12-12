@@ -34,7 +34,9 @@ function anchorOnce(src: string, needle: string, label: string): number {
 
 test('J1. the Log card renders the shared dropdown in SINGLE mode with the current coin, and no chip grid is left', () => {
   anchorOnce(journal, '<CoinMultiSelect single value={[coin]}', 'the Log card picker');
-  assert.match(journal, /onChange=\{\(\[c\]\) => \{ if \(c\) \{ setCoin\(c as CoinId\); setEntryTyped\(false\); \} \}\}/, 'picking a coin no longer sets the Log tab\'s coin, or keeps a typed entry price for the old coin');
+  /* RE-ANCHORED for the integration #3284 (PM: the Entry box stays empty, the live price is only its placeholder): there is no "typed" flag any more, so nothing resets on a coin change */
+  assert.match(journal, /onChange=\{\(\[c\]\) => \{ if \(c\) setCoin\(c as CoinId\); \}\}/, 'picking a coin no longer sets the Log tab\'s coin');
+  assert.equal(/setEntryTyped|entryTyped/.test(journal), false, 'the typed-price flag is back');
   /* The wall of chips the owner objected to: a button per coin, each with its badge dot. */
   assert.equal(/className=\{`tj-coin\$\{/.test(journal), false, 'the coin chip grid is back in the Log card');
   assert.equal(journal.includes('<div className="tj-coins">'), false, 'the chip container is back in the Log card');
