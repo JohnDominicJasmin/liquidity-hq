@@ -303,6 +303,8 @@ export default function HypothesisTracker() {
     } finally { setAnalyzingId(null); }
   };
 
+  /* WHILE THE SESSION IS BEING READ THE TRACKER SAYS NOTHING (it held the user as 'no user' and told a signed-in visitor to sign in until the read ended): the space is held, the words come only when the answer is no. */
+  if (authLoading && !user) return <div aria-busy="true" style={{ minHeight: 96 }} />;
   if (!user) {
     return (
       <div style={{ padding: '24px 0', textAlign: 'center', color: 'var(--txt3)', fontSize: 'var(--fs-label)' }}>
