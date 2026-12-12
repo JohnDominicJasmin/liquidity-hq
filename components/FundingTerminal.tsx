@@ -21,7 +21,8 @@ import { dateLocale } from '@/lib/dateLocale';
 
 /** The Regime Overview's title line, the same in the panel and in the placeholder that holds its space. */
 function OverviewTitle({ children }: { children: React.ReactNode }) {
-  return <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 8 }}>{children}</div>;
+  /* 24 PX LINE IN BOTH (QA #2998, 7 px at 5.5 s on a phone): the panel's title carries the info icon, a 24 px touch target, so its line is 24 px tall; the placeholder's plain text was 17 px, and the range row and the table moved down 7 px when the panel replaced it. */
+  return <div style={{ display: 'flex', alignItems: 'center', minHeight: 24, fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 8 }}>{children}</div>;
 }
 
 /* ── types ── */
@@ -472,13 +473,13 @@ export default function FundingTerminal() {
         const arbs         = liveCoins.filter(c => c.carryArb);
 
         if (!liveCoins.length) {
-          if (!holdOverview) return null;
-          /* PLACEHOLDER OF THE SAME SIZE: the same panel and title, a chip line, and the 220 px list box with rows of the height a real row has (about nine fit). */
+          /* PLACEHOLDER OF THE SAME SIZE: the same panel and title, a chip line, and the 220 px list box with rows of the height a real row has (about nine fit). When the first 10 s pass with no rates, the panel KEEPS its height and says "No data right now" in the list box (PM, 2026-12-12): nothing is removed, so nothing below jumps. */
           return (
             <TPanel style={{ padding: '12px 14px', marginBottom: 12 }}>
               <OverviewTitle>{t('FUNDING_REGIME_OVERVIEW_LABEL')}</OverviewTitle>
-              <div aria-hidden="true" style={{ height: 22, marginBottom: 10 }}><SkeletonBar width="40%" height={22} /></div>
-              <div aria-hidden="true" style={{ height: 220, overflow: 'hidden' }}>
+              <div aria-hidden="true" style={{ height: 22, marginBottom: 10, visibility: holdOverview ? 'visible' : 'hidden' }}><SkeletonBar width="40%" height={22} /></div>
+              {!holdOverview && <div role="status" className="hold-nodata" style={{ height: 220 }}>{t('HOLD_NO_DATA_NOW')}</div>}
+              <div aria-hidden="true" style={{ height: holdOverview ? 220 : 0, overflow: 'hidden' }}>
                 {Array.from({ length: 9 }, (_, i) => (
                   <div key={i} style={{ padding: '3px 0', borderTop: '0.5px solid var(--bdr)' }}><SkeletonBar width="70%" height={16} /></div>
                 ))}
@@ -494,7 +495,7 @@ export default function FundingTerminal() {
             </OverviewTitle>
 
             {/* Summary chips: a regime with a count of zero is not drawn (an empty '0 / 0 / 0' block read as a dead panel, #1185) */}
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: shortSignals.length + longSignals.length + arbs.length > 0 ? 10 : 0 }}>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', minHeight: 22, marginBottom: 10 }}>{/* THE SAME 22 + 10 PX AS THE HELD PLACEHOLDER'S CHIP LINE, with or without chips (QA #2998: with no signal the line was 0 and the table below moved up 25 px when the placeholder was replaced) */}
               {shortSignals.length > 0 && (
               <span style={{ fontSize: 'var(--fs-caption)', padding: '2px 7px', borderRadius: 0, background: 'rgba(248,113,113,0.10)', color: 'var(--red)', border: '0.5px solid rgba(248,113,113,0.25)', fontWeight: 700 }}>
                 <Tip iconColor="var(--red)" text={t('FUNDING_CONTRARIAN_SHORT_TIP')}>
@@ -520,7 +521,7 @@ export default function FundingTerminal() {
 
             {/* Coin regime rows */}
             {/* A scroll box with no focusable child cannot be scrolled from the keyboard (axe scrollable-region-focusable, #1185). tabIndex 0 puts it in the tab order; the page-wide :focus-visible ring shows it. The name is the card's own heading, already translated. Same pattern as the history list below. */}
-            <div role="region" tabIndex={0} aria-label={t('FUNDING_REGIME_OVERVIEW_LABEL')} style={{ maxHeight: 220, overflowY: 'auto' }}>
+            <div role="region" tabIndex={0} aria-label={t('FUNDING_REGIME_OVERVIEW_LABEL')} style={{ maxHeight: 220, minHeight: 220, overflowY: 'auto' }}>   {/* THE SAME 220 PX AS THE HELD PLACEHOLDER (QA #2998: on a load with one live coin the list was 29 px and the table below jumped up 216 px when it replaced the held box; the box now keeps its size whatever the count) */}
               {liveCoins.map(({ id, fr, sig, carryArb, contraShort, contraLong }) => (
                 <div key={id} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '3px 0', borderTop: '0.5px solid var(--bdr)' }}>
                   {/* PLAIN TEXT, NOT THE BADGE COLOUR (#734, owner ruling).
@@ -769,7 +770,8 @@ export default function FundingTerminal() {
                   </div>
                 </div>
 
-                {/* Signal banner */}
+                {/* Signal banner. Its space is held (81 px + the 12 px gap, the banner's height with a two-line description on a phone) while there is no rate yet, so the chart below and the legend do not move when it arrives (QA #2998: 0.033 at 6 s). */}
+                {currentCoin?.fundingRate == null && <div aria-hidden="true" style={{ height: 81, marginBottom: 12 }} />}
                 {currentCoin?.fundingRate != null && (() => {
                   const sig = frSignal(currentCoin.fundingRate);
                   return (

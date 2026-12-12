@@ -72,12 +72,14 @@ export default function MacroStrip() {
 
   /* NOTHING TO SHOW: the strip is left out instead of a title over an empty row (failure-text audit A25). It appears when the first quote lands. */
   if (jpyUsd == null && items.every(i => i.price == null)) {
-    if (!holdSpace) return null;
-    /* PLACEHOLDER OF THE SAME SIZE: the strip's own box and title, and the four cards it fills with (DXY, SPX, gold, JPY), each with the lines a real one has. */
+    /* PLACEHOLDER OF THE SAME SIZE: the strip's own box and title, and the four cards it fills with (DXY, SPX, gold, JPY), each with the lines a real one has. When the first 10 s pass with no quote, the box KEEPS its height and says "No data right now" inside it (PM, 2026-12-12): nothing is removed, so nothing below jumps. */
     return (
-      <div className="macro-strip">
+      <div className="macro-strip" style={{ position: 'relative' }}>
         <div className="macro-strip-title">{t('MACRO_STRIP_TITLE')}</div>
-        <div className="macro-strip-row" aria-hidden="true">
+        {!holdSpace && (
+          <div role="status" className="hold-nodata" style={{ position: 'absolute', left: 0, right: 0, top: 36, bottom: 0 }}>{t('HOLD_NO_DATA_NOW')}</div>
+        )}
+        <div className="macro-strip-row" aria-hidden="true" style={{ visibility: holdSpace ? 'visible' : 'hidden' }}>
           {[0, 1, 2, 3].map(i => (
             <div key={i} className="macro-item">
               <SkeletonBar width="30%" height={14} />
