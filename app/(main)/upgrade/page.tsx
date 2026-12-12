@@ -372,7 +372,7 @@ export default function UpgradePage() {
         disabled={isRedirecting}
         aria-label={t('UPGRADE_METHOD_PANEL_CLOSE_ARIA')}
         title={t('UPGRADE_METHOD_PANEL_CLOSE_ARIA')}
-        style={{ position: 'absolute', top: 8, right: 8, width: 32, height: 32, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-body)', lineHeight: 1, color: 'var(--txt3)', background: 'transparent', border: 'none', borderRadius: 8, cursor: isRedirecting ? 'default' : 'pointer' }}
+        style={{ position: 'absolute', top: 4, right: 4, width: 44, height: 44, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-body)', lineHeight: 1, color: 'var(--txt3)', background: 'transparent', border: 'none', borderRadius: 8, cursor: isRedirecting ? 'default' : 'pointer' }}
       >
         ✕
       </button>
@@ -477,13 +477,13 @@ export default function UpgradePage() {
             know why it was ever load-bearing. */}
         <EmailLinked text={t('UPGRADE_SELLER_IDENTITY_NOTE')} />
       </p>
-      {/* inline-flex + minHeight 24: standalone links, so WCAG 2.2 SC 2.5.8's
+      {/* inline-flex + minHeight 44 (page 3 review: touch size): standalone links, so WCAG 2.2 SC 2.5.8's
           inline-in-a-sentence exception does not cover them. */}
       <p style={{ margin: '8px 0 0', display: 'flex', gap: 16, justifyContent: 'center', flexWrap: 'wrap' }}>
-        <Link href="/refund" style={{ color: 'var(--txt3)', textDecoration: 'underline', display: 'inline-flex', alignItems: 'center', minHeight: 24 }}>
+        <Link href="/refund" style={{ color: 'var(--txt3)', textDecoration: 'underline', display: 'inline-flex', alignItems: 'center', minHeight: 44 }}>
           {t('PF_LINK_REFUND')}
         </Link>
-        <Link href="/security" style={{ color: 'var(--txt3)', textDecoration: 'underline', display: 'inline-flex', alignItems: 'center', minHeight: 24 }}>
+        <Link href="/security" style={{ color: 'var(--txt3)', textDecoration: 'underline', display: 'inline-flex', alignItems: 'center', minHeight: 44 }}>
           {t('UPGRADE_LINK_SECURITY_DATA')}
         </Link>
       </p>
@@ -580,7 +580,7 @@ export default function UpgradePage() {
             {isPro ? t('UPGRADE_PURCHASE_PRO') : user ? t(checkGaveUp ? 'UPGRADE_PURCHASE_PENDING_LATE' : 'UPGRADE_PURCHASE_PENDING') : t('UPGRADE_PURCHASE_SIGNED_OUT')}
             {isPro && (
               <div style={{ marginTop: 12 }}>
-                <Link href="/arena" className="lp-btn-primary" data-testid="upgrade-purchase-cta">
+                <Link href="/arena" className="lp-btn-primary" data-testid="upgrade-purchase-cta" style={{ minHeight: 44 }}>
                   {t('UPGRADE_PURCHASE_PRO_CTA')}
                 </Link>
               </div>
@@ -603,6 +603,7 @@ export default function UpgradePage() {
                   href={`/login?next=${encodeURIComponent('/upgrade?purchase=whop')}`}
                   className="lp-btn-primary"
                   data-testid="upgrade-purchase-signin"
+                  style={{ minHeight: 44 }}
                 >
                   {t('UPGRADE_PURCHASE_SIGN_IN_CTA')}
                 </Link>
@@ -611,6 +612,9 @@ export default function UpgradePage() {
           </div>
         )}
 
+        {/* A Pro account sees the confirmation above and nothing to buy: no hero, plan cards or prices (page 3 review, #3020). */}
+        {!isPro && (
+          <>
         {/* Header */}
         <div style={{ textAlign: 'center', marginBottom: 48 }}>
           <h1 style={{ fontSize: 'clamp(1.75rem, 5vw, 2.75rem)', fontWeight: 900, margin: '0 0 14px', lineHeight: 1.1 }}>
@@ -811,13 +815,13 @@ export default function UpgradePage() {
               </p>
               {/* inline-flex + minHeight, not padding: this is a standalone
                   link rather than one inside a sentence, so WCAG 2.2 SC 2.5.8's
-                  inline exception does not cover it and it needs the real 24px.
+                  inline exception does not cover it and it needs the real 44px (page 3 review).
                   Measured 81x15 before. */}
               <Link
                 href="/arena"
                 style={{
                   fontSize: 'var(--fs-label)', color: 'var(--txt3)', textDecoration: 'underline',
-                  display: 'inline-flex', alignItems: 'center', minHeight: 24,
+                  display: 'inline-flex', alignItems: 'center', minHeight: 44,
                 }}
               >
                 {t('UPGRADE_BACK_TO_ARENA_LINK')}
@@ -826,6 +830,8 @@ export default function UpgradePage() {
           )}
         </div>
 
+          </>
+        )}
       </div>
     </div>
   );

@@ -82,7 +82,7 @@ test('U5b. the close X: closes the panel, is disabled while redirecting, is labe
   assert.match(tag, /disabled=\{isRedirecting\}/, 'the X stays clickable while the payment page is loading');
   assert.match(tag, /aria-label=\{t\('UPGRADE_METHOD_PANEL_CLOSE_ARIA'\)\}/, 'the X has no accessible name from the label system');
   assert.equal(/payWithWhop|window\.location/.test(tag), false, 'the X can start a payment');
-  assert.match(tag, /width: 32, height: 32/, 'the X hit area shrank below 32x32 (SC 2.5.8 needs 24)');
+  assert.match(tag, /width: 44, height: 44/, 'the X hit area shrank below 44x44 (RE-ANCHORED for #3095: the tap target is 44, was 32)');
 });
 
 test('U5c. closePanel clears the plan and returns focus to the button that opened it; the opener is recorded when a plan is chosen', () => {
