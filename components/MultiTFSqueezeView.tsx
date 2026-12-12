@@ -308,7 +308,7 @@ export default function MultiTFSqueezeView() {
         }}
         aria-expanded={expanded}
         style={{
-          width: '100%', padding: '9px 0', background: 'none', border: 'none',
+          width: '100%', padding: '9px 0', minHeight: 44, background: 'none', border: 'none',
           borderTop: '0.5px solid rgba(255,255,255,0.05)', cursor: 'pointer',
           fontSize: 'var(--fs-caption)', color: 'var(--txt-dim)', fontWeight: 600,
           transition: 'color 0.15s',

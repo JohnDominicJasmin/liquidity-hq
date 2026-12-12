@@ -1,4 +1,5 @@
 ﻿'use client';
+import { useUndoDelete } from '@/components/UndoToast';
 import { useUserDraft } from '@/lib/userDraft';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { useState, useEffect, useMemo, useRef, useCallback, useDeferredValue, Suspense } from 'react';
@@ -686,6 +687,7 @@ function ArenaContent() {
   // (#278). Clearing on finish is what makes the sentence true.
   const [dismissedResults, setDismissedResults] = useState<Set<CoinId>>(new Set());
   const [history, setHistory]         = useState<HistItem[]>([]);
+  const undo = useUndoDelete();
   const [detailIdx, setDetailIdx]     = useState<number | null>(null);
   const [notifEnabled, setNotifEnabled] = useState(false);
   const [ctxOpen, setCtxOpen]         = useState(false);
@@ -3559,10 +3561,17 @@ function ArenaContent() {
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
             <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 600, color: 'var(--txt-dim)' }}>{t('ARENA_SESSION_HISTORY_HEADER')}</div>
             <button
-              onClick={() => { setHistory([]); setDetailIdx(null); writeTabItem(ARENA_HIST_KEY, user?.id, null); }}
+              onClick={() => {
+                const before = history;
+                setHistory([]); setDetailIdx(null);
+                // Off the screen now; removed from storage when the Undo time runs out.
+                undo.start(() => writeTabItem(ARENA_HIST_KEY, user?.id, null), () => setHistory(before), 'history');
+              }}
               style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt-dim)', background: 'none', border: 'none', cursor: 'pointer', padding: '2px 6px' }}
             >{t('ARENA_SESSION_HISTORY_CLEAR_BUTTON')}</button>
+            {undo.node}
           </div>
+          {undo.inlineFor('history')}
 
           {history.map((h, i) => (
             <div key={i}>

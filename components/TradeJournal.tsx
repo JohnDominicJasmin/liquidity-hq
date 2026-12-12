@@ -1,4 +1,6 @@
 'use client';
+import { useUndoDelete } from '@/components/UndoToast';
+import ConfirmDialog from '@/components/ConfirmDialog';
 import { useUserDraft } from '@/lib/userDraft';
 import { useSessionKept } from '@/lib/useSessionKept';
 import { useFormDraft } from '@/lib/useFormDraft';
@@ -21,6 +23,8 @@ import { withAlpha } from '@/lib/color';
 import { T } from '@/lib/tables';
 import { coinBadgeColor } from '@/lib/coinBadge';
 import LoadingState from '@/components/LoadingState';
+import PageHintLine from '@/components/PageHintLine';
+import { putBack } from '@/lib/undoRestore';
 import { useLabels } from '@/lib/labels';
 import { aiErrorText } from '@/lib/aiErrorText';
 import type { LabelKey } from '@/lib/labelKeys';
@@ -33,6 +37,8 @@ import { computeJournalStats, tradeR, decidedWinRate, isMissingColumnError, stat
 
 type Direction = 'LONG' | 'SHORT';
 type TradeResult = 'OPEN' | 'WIN' | 'LOSS' | 'BE';
+/** The words for a result, sentence case, in the reader's language. */
+const RESULT_WORD = { OPEN: 'TRADE_JOURNAL_HISTORY_RESULT_OPEN', WIN: 'TRADE_JOURNAL_HISTORY_RESULT_WIN', LOSS: 'TRADE_JOURNAL_HISTORY_RESULT_LOSS', BE: 'TRADE_JOURNAL_HISTORY_RESULT_BE' } as const;
 type SetupType = 'Squeeze' | 'Breakout' | 'Reversal' | 'Range' | 'News' | 'Other';
 
 /* ── Rule Engine types ── */
@@ -383,6 +389,8 @@ function Inner() {
 
   /* Thesis Tracker state */
   const [theses,           setTheses]           = useState<TradeThesis[]>([]);
+  const thesesRef = useRef(theses);
+  useEffect(() => { thesesRef.current = theses; }, [theses]);
   const [showThesisForm,   setShowThesisForm]   = useState(false);
   const [checkingThesisId, setCheckingThesisId] = useState<string | null>(null);
   // #1168: checkThesisHealth used to fail silently on a non-403 !res.ok (a
@@ -402,6 +410,10 @@ function Inner() {
 
   /* Rule Engine state */
   const [rules,        setRules]        = useState<TradingRule[]>([]);
+  /* the latest lists, read when an Undo time runs out (what is saved is what is on screen then, not what was there when the delete was clicked) */
+  const rulesRef = useRef(rules);
+  useEffect(() => { rulesRef.current = rules; }, [rules]);
+  const undo = useUndoDelete();
   const [ruleField,    setRuleField]    = useState<RuleField>('coin');
   const [ruleOp,       setRuleOp]       = useState<RuleOperator>('is');
   const [ruleValue,    setRuleValue]    = useState('');
@@ -519,7 +531,14 @@ function Inner() {
     persistRules([...rules, { ...partial, id: Date.now().toString() }]);
   };
 
-  const deleteRule = (id: string) => persistRules(rules.filter(r => r.id !== id));
+  const deleteRule = (id: string) => {
+    const index = rules.findIndex(r => r.id === id);
+    const item = rules[index];
+    if (!item) return;
+    setRules(prev => prev.filter(r => r.id !== id));
+    // When the Undo time runs out the CURRENT list is saved (a rule added in the meantime is kept); Undo puts back only this rule.
+    undo.start(() => persistRules(rulesRef.current), () => setRules(prev => putBack(prev, item, index, r => r.id)), 'rule');
+  };
 
   const toggleRule = (id: string) =>
     persistRules(rules.map(r => r.id === id ? { ...r, enabled: !r.enabled } : r));
@@ -689,9 +708,11 @@ function Inner() {
   };
 
   const deleteThesis = (id: string) => {
-    const updated = theses.filter(th => th.id !== id);
-    setTheses(updated);
-    saveTheses(user?.id, updated);
+    const index = theses.findIndex(th => th.id === id);
+    const item = theses[index];
+    if (!item) return;
+    setTheses(prev => prev.filter(th => th.id !== id));
+    undo.start(() => saveTheses(user?.id, thesesRef.current), () => setTheses(prev => putBack(prev, item, index, th => th.id)), 'thesis');
   };
 
   const checkThesisHealth = async (thesis: TradeThesis) => {
@@ -843,10 +864,12 @@ function Inner() {
   const [deleteFailed, setDeleteFailed] = useState(false);
   /* J2: a failed save, close or edit used to look like it worked (the form cleared, the list reloaded, the trade silently stayed as it was). Only a write the database confirmed closes the form; a failure says so and keeps what was typed. */
   const [saveFailed, setSaveFailed] = useState(false);
-  const deleteTrade = async (id: string) => {
+  // Asked first with our own dialog (OWNER-RULES 30); the delete itself runs when it is confirmed.
+  const [confirmTradeId, setConfirmTradeId] = useState<string | null>(null);
+  const deleteTrade = (id: string) => setConfirmTradeId(id);
+  const doDeleteTrade = async (id: string) => {
     const db = getSupabase();
     if (!db) return;
-    if (!confirm(t('TRADE_JOURNAL_CONFIRM_DELETE_TRADE'))) return;
     setDeleteFailed(false);
     const { error } = await db.from(T.trades).delete().eq('id', id);
     if (error) { setDeleteFailed(true); return; }
@@ -939,31 +962,33 @@ function Inner() {
     // lhq-private: every rendered figure below is this user's own trading data.
     // Masked wholesale in session replay - see lib/sessionRecording.ts.
     <div className="lhq-private">
-      {/* Header */}
-      <div style={{ padding: '1rem 0 0.75rem' }}>
-        <h1 style={{ fontSize: 'var(--fs-section)', fontWeight: 700, color: 'var(--txt)', marginBottom: 2 }}>{t('TRADE_JOURNAL_PAGE_TITLE')}</h1>
+      {undo.node}
+      <ConfirmDialog
+        open={confirmTradeId !== null}
+        title={t('TRADE_JOURNAL_CONFIRM_DELETE_TRADE')}
+        body={t('TRADE_JOURNAL_CONFIRM_DELETE_TRADE_BODY')}
+        keepLabel={t('TRADE_JOURNAL_KEEP_TRADE_BUTTON')}
+        confirmLabel={t('TRADE_JOURNAL_DELETE_TRADE_BUTTON')}
+        onCancel={() => setConfirmTradeId(null)}
+        onConfirm={() => { const id = confirmTradeId; setConfirmTradeId(null); if (id) void doDeleteTrade(id); }}
+      />
+      {/* Header: the title with the one primary action beside it, the tip as one line, the tabs on one row that slides sideways (owner-approved picture, 2026-12-10) */}
+      <div className="tjx-head">
+        <h1 className="tjx-title">{t('TRADE_JOURNAL_PAGE_TITLE')}</h1>
+        <button type="button" className="tjx-primary" data-testid="journal-log-trade" onClick={() => setTab('log')}>{t('TRADE_JOURNAL_TAB_LOG')}</button>
       </div>
+      <PageHintLine pageKey="journal" body={t('JOURNAL_HINT_BODY')} />
 
-      {/* Tabs */}
-      <div className="tj-tabs">
-        <button data-testid="journal-tab" className={`tj-tab${tab === 'log' ? ' on' : ''}`} onClick={() => setTab('log')}>{t('TRADE_JOURNAL_TAB_LOG')}</button>
-        <button data-testid="journal-tab" className={`tj-tab${tab === 'history' ? ' on' : ''}`} onClick={() => setTab('history')}>{t('TRADE_JOURNAL_TAB_HISTORY', { count: trades.length })}</button>
-        <button data-testid="journal-tab" className={`tj-tab${tab === 'stats' ? ' on' : ''}`} onClick={() => setTab('stats')}>{t('TRADE_JOURNAL_TAB_STATS')}</button>
-        <button data-testid="journal-tab" className={`tj-tab${tab === 'rules' ? ' on' : ''}`} onClick={() => setTab('rules')} style={{ position: 'relative' }}>
-          {t('TRADE_JOURNAL_TAB_RULES')}{rules.filter(r => r.enabled).length > 0 && (
-            <span style={{
-              marginLeft: 5, fontSize: 'var(--fs-caption)', fontWeight: 700,
-              background: 'var(--accent-solid)', color: 'var(--on-accent)',
-              borderRadius: 10, padding: '1px 5px',
-            }}>{rules.filter(r => r.enabled).length}</span>
-          )}
+      <div className="tj-tabs" role="tablist">
+        <button role="tab" aria-selected={tab === 'history'} data-testid="journal-tab" className={`tj-tab${tab === 'history' ? ' on' : ''}`} onClick={() => setTab('history')}>{t('TRADE_JOURNAL_TAB_HISTORY', { count: trades.length })}</button>
+        <button role="tab" aria-selected={tab === 'stats'} data-testid="journal-tab" className={`tj-tab${tab === 'stats' ? ' on' : ''}`} onClick={() => setTab('stats')}>{t('TRADE_JOURNAL_TAB_STATS')}</button>
+        <button role="tab" aria-selected={tab === 'rules'} data-testid="journal-tab" className={`tj-tab${tab === 'rules' ? ' on' : ''}`} onClick={() => setTab('rules')}>
+          {t('TRADE_JOURNAL_TAB_RULES')}{rules.filter(r => r.enabled).length > 0 && <span className="tjx-count">{rules.filter(r => r.enabled).length}</span>}
         </button>
-        <button data-testid="journal-tab" className={`tj-tab${tab === 'shadow' ? ' on' : ''}`} onClick={() => setTab('shadow')}>{t('TRADE_JOURNAL_TAB_SHADOW')}</button>
-        <button data-testid="journal-tab" className={`tj-tab${tab === 'bias' ? ' on' : ''}`} onClick={() => setTab('bias')}>{t('TRADE_JOURNAL_TAB_BIAS')}</button>
-        <button data-testid="journal-tab" className={`tj-tab${tab === 'thesis' ? ' on' : ''}`} onClick={() => setTab('thesis')} style={{ position: 'relative' }}>
-          {t('TRADE_JOURNAL_TAB_THESIS')}{theses.length > 0 && (
-            <span style={{ marginLeft: 5, fontSize: 'var(--fs-caption)', fontWeight: 700, background: 'var(--accent-solid)', color: 'var(--on-accent)', borderRadius: 10, padding: '1px 5px' }}>{theses.length}</span>
-          )}
+        <button role="tab" aria-selected={tab === 'shadow'} data-testid="journal-tab" className={`tj-tab${tab === 'shadow' ? ' on' : ''}`} onClick={() => setTab('shadow')}>{t('TRADE_JOURNAL_TAB_SHADOW')}</button>
+        <button role="tab" aria-selected={tab === 'bias'} data-testid="journal-tab" className={`tj-tab${tab === 'bias' ? ' on' : ''}`} onClick={() => setTab('bias')}>{t('TRADE_JOURNAL_TAB_BIAS')}</button>
+        <button role="tab" aria-selected={tab === 'thesis'} data-testid="journal-tab" className={`tj-tab${tab === 'thesis' ? ' on' : ''}`} onClick={() => setTab('thesis')}>
+          {t('TRADE_JOURNAL_TAB_THESIS')}{theses.length > 0 && <span className="tjx-count">{theses.length}</span>}
         </button>
       </div>
 
@@ -1165,130 +1190,74 @@ function Inner() {
               {t('TRADE_JOURNAL_NETWORK_ERROR')}
             </div>
           )}
-          {loading && <LoadingState message={t('TRADE_JOURNAL_HISTORY_LOADING_MESSAGE')} />}
+          {loading && (
+            <>
+              <LoadingState message={t('TRADE_JOURNAL_HISTORY_LOADING_MESSAGE')} />
+              <div className="tjx-list" aria-hidden="true">
+                {[0, 1].map(i => <div key={i} className="tj-trade tjx-sk"><i className="w40" /><i className="w70" /><i className="w100" /></div>)}
+              </div>
+            </>
+          )}
           {/* #1342: a read error shows retry, NOT the "no trades yet" empty state. */}
           {!loading && tradesError && (
-            <div style={{
-              border: '0.5px solid var(--bdr)', borderRadius: 10,
-              padding: '24px 20px', margin: '8px 0', textAlign: 'center',
-            }}>
-              <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', lineHeight: 1.65, marginBottom: 12, maxWidth: 320, margin: '0 auto 12px' }}>
-                {t('TRADE_JOURNAL_HISTORY_LOAD_FAILED')}
-              </div>
-              <button
-                onClick={() => { void loadTrades(); }}
-                style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', background: 'transparent', border: '0.5px solid var(--bdr)', borderRadius: 4, padding: '3px 8px', cursor: 'pointer' }}
-              >
-                {t('TRADE_JOURNAL_HISTORY_LOAD_RETRY')}
-              </button>
+            <div className="tjx-empty">
+              <p>{t('TRADE_JOURNAL_HISTORY_LOAD_FAILED')}</p>
+              <button type="button" className="tjx-outline fit" onClick={() => { void loadTrades(); }}>{t('TRADE_JOURNAL_HISTORY_LOAD_RETRY')}</button>
             </div>
           )}
           {!loading && !tradesError && trades.length === 0 && (
-            <div style={{
-              border: '0.5px solid var(--bdr)', borderRadius: 10,
-              padding: '24px 20px', margin: '8px 0', textAlign: 'center',
-            }}>
-              <div style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--txt)', marginBottom: 8 }}>
-                {t('TRADE_JOURNAL_HISTORY_EMPTY_TITLE')}
-              </div>
-              <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', lineHeight: 1.65, marginBottom: 16, maxWidth: 320, margin: '0 auto 16px' }}>
-                {t('TRADE_JOURNAL_HISTORY_EMPTY_DESC')}
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'center', gap: 16, marginBottom: 18, flexWrap: 'wrap' }}>
+            <div className="tjx-empty">
+              <h4>{t('TRADE_JOURNAL_HISTORY_EMPTY_TITLE')}</h4>
+              <p>{t('TRADE_JOURNAL_HISTORY_EMPTY_DESC')}</p>
+              <ul>
                 {(['TRADE_JOURNAL_HISTORY_EMPTY_BULLET_PNL', 'TRADE_JOURNAL_HISTORY_EMPTY_BULLET_WINRATE', 'TRADE_JOURNAL_HISTORY_EMPTY_BULLET_BIAS'] as const).map(bulletKey => (
-                  <span key={bulletKey} style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', display: 'flex', alignItems: 'center', gap: 5 }}>
-                    <span style={{ width: 5, height: 5, borderRadius: '50%', background: 'var(--accent-solid)', display: 'inline-block', flexShrink: 0 }} />
-                    {t(bulletKey)}
-                  </span>
+                  <li key={bulletKey}>{t(bulletKey)}</li>
                 ))}
-              </div>
-              <button
-                onClick={() => setTab('log')}
-                style={{
-                  background: 'var(--accent-bg)', border: '0.5px solid var(--accent-bdr)',
-                  color: 'var(--accent)', borderRadius: 8,
-                  padding: '9px 20px', fontSize: 'var(--fs-caption)', fontWeight: 700,
-                  cursor: 'pointer',
-                }}
-              >
-                {t('TRADE_JOURNAL_HISTORY_EMPTY_CTA')} →
-              </button>
+              </ul>
+              <button type="button" className="tjx-primary" onClick={() => setTab('log')}>{t('TRADE_JOURNAL_HISTORY_EMPTY_CTA')}</button>
             </div>
           )}
+          <div className="tjx-list">
           {pagedTrades.map(trade => (
-            <div key={trade.id} className={`tj-trade tj-trade-${trade.result.toLowerCase()}`}>
-              <div className="tj-trade-top">
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <span className="tj-trade-coin" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                    <span style={{ width: 6, height: 6, borderRadius: '50%', flexShrink: 0, background: coinBadgeColor(trade.coin) }} />
-                    {trade.coin.toUpperCase()}
-                  </span>
-                  <span className={`tj-trade-dir-tag ${trade.direction === 'LONG' ? 'tj-long' : 'tj-short'}`}>
-                    {trade.direction === 'LONG' ? '▲' : '▼'} {trade.direction}
-                  </span>
-                  {trade.leverage != null && trade.leverage > 1 && (
-                    <span className="tj-lev-tag" style={{
-                      color:       trade.leverage >= 25 ? 'var(--red)' : trade.leverage >= 10 ? 'var(--amber)' : 'var(--green-2)',
-                      background:  withAlpha(trade.leverage >= 25 ? '#f87171' : trade.leverage >= 10 ? '#fbbf24' : '#34d399', '14'),
-                      borderColor: withAlpha(trade.leverage >= 25 ? '#f87171' : trade.leverage >= 10 ? '#fbbf24' : '#34d399', '40'),
-                    }}>
-                      {trade.leverage}×
-                    </span>
-                  )}
-                  <span className="tj-trade-setup-tag">{SETUP_LABEL_KEYS[trade.setup_type] ? t(SETUP_LABEL_KEYS[trade.setup_type]) : trade.setup_type}</span>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <span className={`tj-result-badge tj-rb-${trade.result.toLowerCase()}`}>{trade.result}</span>
-                  {trade.id && violatingTradeIds.has(trade.id) && (
-                    <span title={t('TRADE_JOURNAL_HISTORY_RULE_VIOLATION_TITLE')} style={{
-                      fontSize: 'var(--fs-caption)', fontWeight: 700,
-                      background: 'rgba(248,113,113,0.12)', color: 'var(--red)',
-                      border: '0.5px solid rgba(248,113,113,0.3)',
-                      borderRadius: 4, padding: '2px 5px',
-                    }}>{t('TRADE_JOURNAL_HISTORY_RULE_BADGE')}</span>
-                  )}
-                  <button className="tj-edit-btn" data-testid="journal-edit" title={t('TRADE_JOURNAL_HISTORY_EDIT_TITLE')} aria-label={t('TRADE_JOURNAL_HISTORY_EDIT_TITLE')} onClick={() => editingId === trade.id ? setEditingId(null) : startEdit(trade)}>✎</button>
-                  <button className="tj-del-btn" aria-label={t('A11Y_DELETE_TRADE')} onClick={() => trade.id && deleteTrade(trade.id)}>✕</button>
-                </div>
+            <div key={trade.id} className="tj-trade">
+              <div className="tjx-top">
+                <span className="tjx-coin">{trade.coin.toUpperCase()}</span>
+                <span className={`tjx-dir ${trade.direction === 'LONG' ? 'up' : 'dn'}`}>
+                  {trade.direction === 'LONG' ? '▲' : '▼'} {t(trade.direction === 'LONG' ? 'TRADE_JOURNAL_DIR_LONG' : 'TRADE_JOURNAL_DIR_SHORT')}
+                </span>
+                {trade.leverage != null && trade.leverage > 1 && <span className="tjx-lev">{trade.leverage}×</span>}
+                <span className={`tjx-status ${trade.result.toLowerCase()}`}>{(RESULT_WORD as Record<string, LabelKey | undefined>)[trade.result] ? t((RESULT_WORD as Record<string, LabelKey>)[trade.result]) : String(trade.result ?? "")}</span>
+                <button type="button" className="tj-edit-btn" data-testid="journal-edit" title={t('TRADE_JOURNAL_HISTORY_EDIT_TITLE')} aria-label={t('TRADE_JOURNAL_HISTORY_EDIT_TITLE')} onClick={() => editingId === trade.id ? setEditingId(null) : startEdit(trade)}>
+                  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinejoin="round" /></svg>
+                </button>
+                <button type="button" className="tj-del-btn" aria-label={t('A11Y_DELETE_TRADE')} onClick={() => trade.id && deleteTrade(trade.id)}>
+                  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinejoin="round" /></svg>
+                </button>
               </div>
 
-              <div className="tj-trade-prices">
-                <div className="tj-tp"><span className="tj-tp-lbl">{t('TRADE_JOURNAL_HISTORY_TP_ENTRY_LABEL')}</span><span className="tj-tp-val">${trade.entry_price.toLocaleString()}</span></div>
-                <div className="tj-tp"><span className="tj-tp-lbl">{t('TRADE_JOURNAL_HISTORY_TP_STOP_LABEL')}</span><span className="tj-tp-val" style={{ color: 'var(--red)' }}>${trade.stop_loss.toLocaleString()}</span></div>
-                {trade.take_profit != null && (
-                  <div className="tj-tp"><span className="tj-tp-lbl">{t('TRADE_JOURNAL_HISTORY_TP_TP_LABEL')}</span><span className="tj-tp-val" style={{ color: 'var(--green-2)' }}>${trade.take_profit.toLocaleString()}</span></div>
-                )}
-                {trade.exit_price != null && (
-                  <div className="tj-tp"><span className="tj-tp-lbl">{t('TRADE_JOURNAL_HISTORY_TP_EXIT_LABEL')}</span><span className="tj-tp-val">${trade.exit_price.toLocaleString()}</span></div>
-                )}
+              <div className="tjx-meta">
+                {trade.setup_type && <span>{SETUP_LABEL_KEYS[trade.setup_type] ? t(SETUP_LABEL_KEYS[trade.setup_type]) : trade.setup_type}</span>}
+                {trade.created_at && <span>{fmtDate(trade.created_at, dateLocale(locale))}</span>}
+                {trade.session && <span>{trText(t, trade.session)}</span>}
+                {trade.id && violatingTradeIds.has(trade.id) && <span className="tjx-rule" title={t('TRADE_JOURNAL_HISTORY_RULE_VIOLATION_TITLE')}>{t('TRADE_JOURNAL_HISTORY_RULE_BADGE')}</span>}
+              </div>
+
+              <div className="tjx-figs">
+                <div className="tjx-fig"><span>{t('TRADE_JOURNAL_HISTORY_TP_ENTRY_LABEL')}</span><b>${trade.entry_price.toLocaleString()}</b></div>
+                <div className="tjx-fig"><span>{t('TRADE_JOURNAL_HISTORY_TP_STOP_LABEL')}</span><b className="dn">${trade.stop_loss.toLocaleString()}</b></div>
+                {trade.take_profit != null && <div className="tjx-fig"><span>{t('TRADE_JOURNAL_HISTORY_TP_TP_LABEL')}</span><b className="up">${trade.take_profit.toLocaleString()}</b></div>}
+                {trade.exit_price != null && <div className="tjx-fig"><span>{t('TRADE_JOURNAL_HISTORY_TP_EXIT_LABEL')}</span><b>${trade.exit_price.toLocaleString()}</b></div>}
                 {trade.pnl_usd != null && (
-                  <div className="tj-tp">
-                    <span className="tj-tp-lbl">{t('TRADE_JOURNAL_HISTORY_TP_PNL_LABEL')}</span>
-                    <span className="tj-tp-val" style={{ color: trade.pnl_usd >= 0 ? 'var(--green-2)' : 'var(--red)' }}>
-                      {fmtUSD(trade.pnl_usd)}
-                    </span>
-                  </div>
+                  <div className="tjx-fig"><span>{t('TRADE_JOURNAL_HISTORY_TP_PNL_LABEL')}</span><b className={trade.pnl_usd >= 0 ? 'up' : 'dn'}>{fmtUSD(trade.pnl_usd)}</b></div>
                 )}
                 {(() => {
                   const r = tradeR(trade);
                   if (r == null || Math.abs(r) < 0.005) return null;
-                  return (
-                    <div className="tj-tp">
-                      <span className="tj-tp-lbl">{t('TRADE_JOURNAL_HISTORY_TP_R_LABEL')}</span>
-                      <span className="tj-tp-val" style={{ color: r >= 0 ? 'var(--green-2)' : 'var(--red)' }}>
-                        {r >= 0 ? '+' : ''}{r.toFixed(2)}R
-                      </span>
-                    </div>
-                  );
+                  return <div className="tjx-fig"><span>{t('TRADE_JOURNAL_HISTORY_TP_R_LABEL')}</span><b className={r >= 0 ? 'up' : 'dn'}>{r >= 0 ? '+' : ''}{r.toFixed(2)}R</b></div>;
                 })()}
               </div>
 
-              {trade.notes && <div className="tj-trade-notes">{trade.notes}</div>}
-
-              <div className="tj-trade-meta">
-                {trade.created_at && <span>{fmtDate(trade.created_at, dateLocale(locale))}</span>}
-                {trade.session && <span> · {trText(t, trade.session)}</span>}
-              </div>
+              {trade.notes && <p className="tjx-note">{trade.notes}</p>}
 
               {/* Close trade */}
               {trade.result === 'OPEN' && (
@@ -1312,8 +1281,8 @@ function Inner() {
                     {exitInvalid && <div role="alert" data-testid="journal-exit-invalid" style={{ flexBasis: '100%', fontSize: 'var(--fs-caption)', color: 'var(--red)' }}>{t('TRADE_JOURNAL_CLOSE_EXIT_INVALID')}</div>}
                   </div>
                 ) : (
-                  <button className="tj-close-btn" onClick={() => setClosingId(trade.id ?? null)}>
-                    {t('TRADE_JOURNAL_HISTORY_CLOSE_TRADE_BUTTON')} →
+                  <button type="button" className="tjx-outline" onClick={() => setClosingId(trade.id ?? null)}>
+                    {t('TRADE_JOURNAL_HISTORY_CLOSE_TRADE_BUTTON')}
                   </button>
                 )
               )}
@@ -1392,6 +1361,7 @@ function Inner() {
               )}
             </div>
           ))}
+          </div>
 
           {/* Pagination */}
           {trades.length > HISTORY_PAGE_SIZE && (
@@ -1512,6 +1482,7 @@ function Inner() {
               <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 8 }}>
                 {t('TRADE_JOURNAL_RULES_ACTIVE_RULES_LABEL', { enabled: rules.filter(r => r.enabled).length, total: rules.length })}
               </div>
+              {undo.inlineFor('rule')}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {rules.map(r => (
                   <div key={r.id} style={{
@@ -1944,6 +1915,7 @@ function Inner() {
             <div className="tj-empty-state" style={{ marginTop: 16 }}>{t('TRADE_JOURNAL_THESIS_EMPTY_STATE')}</div>
           )}
 
+          {undo.inlineFor('thesis')}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 8 }}>
             {theses.map(thesis => {
               const score     = thesis.lastScore;

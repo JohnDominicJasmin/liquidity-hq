@@ -5,6 +5,7 @@ const p = process.env.NEXT_PUBLIC_APP_ENV === 'dev' ? 'lhq_dev_' : 'lhq_';
 export const T = {
   signals:            `${p}signals`,
   trades:             `${p}trades`,
+  journal_notes:      `${p}journal_notes`,
   clusters:           `${p}clusters`,
   price_alerts:       `${p}price_alerts`,
   grok_usage:         `${p}grok_usage`,
@@ -30,6 +31,8 @@ export const T = {
   ls_webhook_events:   `${p}ls_webhook_events`,
   boomfi_webhook_events: `${p}boomfi_webhook_events`,
   whop_webhook_events:   `${p}whop_webhook_events`,
+  email_optouts:       `${p}email_optouts`,
+  email_optout_key:    `${p}email_optout_key`,
   pending_refunds:       `${p}pending_refunds`,
   news:                `${p}news`,
   econ_snapshot:       `${p}econ_snapshot`,
