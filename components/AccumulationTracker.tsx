@@ -46,6 +46,9 @@ function scoreCoin(id: CoinId, d: CoinData | undefined): AccumRow | null {
   // Already moving hard - the accumulation window is over
   if (chg > 3.5) return null;
 
+  /* A taker ratio from the 500-trade sample (Bybit-only coins, seconds to minutes long) is not scored and not counted as read, as in the squeeze score (path 12 hunt). */
+  const taker = d.takerBasis === 'trades' ? null : d.takerBuyRatio;
+
   let score = 0;
   let footprints = 0;
   const reasons: string[] = [];
@@ -57,9 +60,9 @@ function scoreCoin(id: CoinId, d: CoinData | undefined): AccumRow | null {
 
   // 2 - Smart buying (max 30): someone absorbing sells / lifting offers
   if (d.cvdDivergence === 'bullish') { score += 18; footprints++; reasons.push('CVD absorption'); }
-  if (d.takerBuyRatio != null) {
-    if      (d.takerBuyRatio >= 0.60) { score += 12; footprints++; reasons.push(`${Math.round(d.takerBuyRatio * 100)}% taker buys`); }
-    else if (d.takerBuyRatio >= 0.55) { score += 8;  footprints++; reasons.push(`${Math.round(d.takerBuyRatio * 100)}% taker buys`); }
+  if (taker != null) {
+    if      (taker >= 0.60) { score += 12; footprints++; reasons.push(`${Math.round(taker * 100)}% taker buys`); }
+    else if (taker >= 0.55) { score += 8;  footprints++; reasons.push(`${Math.round(taker * 100)}% taker buys`); }
   }
 
   // 3 - Positions building (max 20): open interest rising into flat price
@@ -98,7 +101,7 @@ function scoreCoin(id: CoinId, d: CoinData | undefined): AccumRow | null {
      Not withheld and not re-weighted - a partial score keeps its signal while
      admitting the gap. The chip appears only when present < total. */
   /* INPUTS ARE COUNTED BY THE DATA THAT ARRIVED, NOT BY THE SIGNAL (#1651 scanners hunt): cvdDivergence and oiTrend are null in their normal quiet state, so counting them said "partial" on almost every row. The CVD and open-interest readings themselves are the inputs. */
-  const INPUTS = [d.change, d.cvd, d.takerBuyRatio, d.oi, d.fundingRate, d.bnWhaleLongRatio, d.volRatio];
+  const INPUTS = [d.change, d.cvd, taker, d.oi, d.fundingRate, d.bnWhaleLongRatio, d.volRatio];
   const inputsPresent = INPUTS.filter(v => v != null).length;
 
   return {
@@ -185,7 +188,8 @@ export default function AccumulationTracker() {
           the store now carries `pricesFailed` (#1263), so all three cases are distinguishable: this separates "no data yet"
           from "data arrived and found nothing", which is the reachable half. */}
       {rows.length === 0 && !COINS.some(id => store.coins[id]?.price != null) ? (
-        <div className="empty-state"><SkeletonBar width={180} height={13} style={{ margin: '0 auto' }} /></div>
+        /* THE SAME 245 PX AS THE EMPTY RESULT BELOW (#2902, /scanner CLS 0.18 phone, 0.34 laptop): this waiting card was about 72 px, and when the prices landed it grew to the 245 px the card already reserves for an empty result (or about 277 with rows), moving every card under it. Measured sizes are in the comment below. */
+        <div className="empty-state" style={{ minHeight: 245 }}><SkeletonBar width={180} height={13} style={{ margin: '0 auto' }} /></div>
       ) : rows.length === 0 ? (
         /* minHeight holds the space the rows will occupy.
 

@@ -8,7 +8,6 @@
  * Both are cut to the price range the timeframe cares about, so a 1d chart is not left with a thin band beside the price.
  *
  * Pure: no React, no DOM, so a test can call exactly what the chart calls. */
-import { computeBands } from './liqBands.ts';
 import { bucketSz, topClustersForCoin } from './liqClusters.ts';
 
 export interface LiqProfile {
@@ -81,17 +80,7 @@ export function buildLiqLevels(
   for (const b of topClustersForCoin(inRange, coin, LIQ_REALIZED_LINES)) {
     out.push({ price: b.price, kind: 'realized', side: b.longUsd > b.shortUsd ? 'long' : b.shortUsd > b.longUsd ? 'short' : 'mixed', usd: b.total });
   }
-  if (market && market.price > 0 && market.oi > 0) {
-    const bands = computeBands(market.price, market.oi, market.longRatio, market.shortRatio, profile.maxDist);
-    const take = (list: typeof bands.longs, side: 'long' | 'short') => {
-      list.filter(b => b.usdM !== null && b.usdM > 0)
-        .sort((a, b) => (b.usdM ?? 0) - (a.usdM ?? 0))
-        .slice(0, LIQ_ESTIMATED_PER_SIDE)
-        .forEach(b => out.push({ price: b.price, kind: 'estimated', side, usd: (b.usdM ?? 0) * 1e6 }));
-    };
-    take(bands.longs, 'long');
-    take([...bands.shortsDisplay], 'short');
-  }
+  /* OWNER DECISION B (pending): no estimated lines. They were the leverage table's two heaviest tiers (always 20x and 10x) at fixed offsets from today's price, with dollar figures that came from hard-coded tier weights. */
   return out;
 }
 
