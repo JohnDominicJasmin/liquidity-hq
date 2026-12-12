@@ -15,6 +15,7 @@ import LoadingState from '@/components/LoadingState';
 import PasswordField from '@/components/PasswordField';
 import { passwordMeetsPolicy } from '@/lib/passwordPolicy';
 import { useLabels } from '@/lib/labels';
+import { focusOnDesktop } from '@/lib/focusOnDesktop';
 import SkipToContent from '@/components/SkipToContent';
 
 // Only rendered once NEXT_PUBLIC_TURNSTILE_SITE_KEY is set - until then the
@@ -347,7 +348,7 @@ function LoginInner() {
                     onChange={e => setEmail(e.target.value)}
                     onKeyDown={e => e.key === 'Enter' && sendMagicLink()}
                     autoComplete="email"
-                    autoFocus
+                    ref={focusOnDesktop}
                   />
                 </div>
                 <button
@@ -361,7 +362,7 @@ function LoginInner() {
 
               {/* CAPTCHA - only rendered once a site key is configured, so the
                   form works unchanged until Turnstile is actually set up. */}
-              {TURNSTILE_SITE_KEY && <CaptchaStuckHint waiting={!captchaToken} widgetId="cf-turnstile-magiclink" errored={captchaErr} rendered={magicCap.rendered} interactive={magicCap.interactive} onRetry={() => { setCaptchaErr(false); setCaptchaToken(''); magicCap.reset(); setCaptchaTry(n => n + 1); }} />}
+              {TURNSTILE_SITE_KEY && <CaptchaStuckHint waiting={!captchaToken} widgetId="cf-turnstile-magiclink" errored={captchaErr} rendered={magicCap.rendered} interactive={magicCap.interactive} onRetry={() => { setCaptchaErr(false); setCaptchaToken(''); magicCap.reset(); setCaptchaTry(n => n + 1); }} googleAbove />}
               {TURNSTILE_SITE_KEY && (
                 <Turnstile
                   key={captchaTry}
@@ -465,7 +466,7 @@ function LoginInner() {
                     value={pwEmail}
                     onChange={e => setPwEmail(e.target.value)}
                     autoComplete="email"
-                    autoFocus
+                    ref={focusOnDesktop}
                   />
                 </div>
                 <PasswordField
@@ -504,7 +505,7 @@ function LoginInner() {
                 </Link>
               )}
 
-              {TURNSTILE_SITE_KEY && <CaptchaStuckHint waiting={!pwCaptchaToken} widgetId="cf-turnstile-password" errored={pwCaptchaErr} rendered={pwCap.rendered} interactive={pwCap.interactive} onRetry={() => { setPwCaptchaErr(false); setPwCaptchaToken(''); pwCap.reset(); setPwCaptchaTry(n => n + 1); }} />}
+              {TURNSTILE_SITE_KEY && <CaptchaStuckHint waiting={!pwCaptchaToken} widgetId="cf-turnstile-password" errored={pwCaptchaErr} rendered={pwCap.rendered} interactive={pwCap.interactive} onRetry={() => { setPwCaptchaErr(false); setPwCaptchaToken(''); pwCap.reset(); setPwCaptchaTry(n => n + 1); }} googleAbove />}
               {TURNSTILE_SITE_KEY && (
                 <Turnstile
                   key={pwCaptchaTry}
