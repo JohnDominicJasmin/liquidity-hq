@@ -2293,6 +2293,7 @@
   "BRIEFING_LOADING_MARKET_SR": "Loading market data…",
   "BRIEFING_NO_SETUPS": "No strong setups right now - market positioning is balanced.",
   "BRIEFING_NO_SETUPS2": "No coin is strongly crowded right now. Positioning is balanced.",
+  "BRIEFING_NO_SETUPS_DATA": "Positioning data is not in yet.",
   "BRIEFING_DIR_LONG": "Long ↑",
   "BRIEFING_DIR_LONG2": "Shorts crowded",
   "BRIEFING_DIR_SHORT": "Short ↓",
