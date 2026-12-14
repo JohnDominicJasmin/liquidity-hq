@@ -1,5 +1,5 @@
 'use client';
-import { fmtPrice } from './marketStore';
+import { fmtPrice } from './marketStore.ts';
 import { deadlineSignal } from './deadlineSignal.ts';
 import { useState, useEffect, useRef } from 'react';
 import { CoinId, venueSymbols } from './marketStore.ts';
