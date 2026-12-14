@@ -19,8 +19,9 @@ test('T1. a 30 s interval plus a visibility refresh, both cleaned up', () => {
   assert.doesNotMatch(src, /const \[mounted, setMounted\]/, 'the old mount flag (a clock only read on re-render) is back');
 });
 
+/* RE-ANCHORED for #3238: the clock follows the visitor's language, dateLocale(locale), instead of the browser default. */
 test('T2. the markup prints the stored tick, in h23, and is blank before mount or on a failed price read', () => {
-  const m = /\{clockMs !== null && !store\.pricesFailed \? new Date\(clockMs\)\.toLocaleTimeString\(undefined, \{ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' \}\) : ''\}/.exec(src);
+  const m = /\{clockMs !== null && !store\.pricesFailed \? new Date\(clockMs\)\.toLocaleTimeString\(dateLocale\(locale\), \{ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' \}\) : ''\}/.exec(src);
   assert.ok(m, 'the clock expression changed: it must print clockMs, h23, and be blank before mount / when pricesFailed');
   assert.doesNotMatch(src.slice(at + 700), /new Date\(\)\.toLocaleTimeString/, 'a fresh new Date() in the markup (the server clock on first render) is back');
 });

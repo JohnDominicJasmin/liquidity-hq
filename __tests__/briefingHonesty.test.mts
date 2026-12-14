@@ -27,13 +27,14 @@ test('H1. hToHM: 25 minutes reads in minutes, whole hours and hours-and-minutes 
   assert.notEqual(hToHM(25 / 60), '0h'); assert.match(hToHM(25 / 60), /^25\s?m/);
   assert.match(hToHM(2), /^2\s?h/); assert.match(hToHM(2.5), /^2\s?h\s?30\s?m/); assert.match(hToHM(0.02), /\d+\s?m/);
 });
+/* RE-ANCHORED for #3241: the zone abbreviation is also written in the site language (localZoneAbbr(new Date(iso), loc)). */
 /* RE-ANCHORED for #3189: the zone label is the one for the EVENT'S date (localZoneAbbr(new Date(iso))), not for today: a London viewer in January saw a March event as GMT when it is BST. Z1b runs the real function in two zones. */
 test('Z1. the time is in the viewer\'s zone with its abbreviation and a 24-hour cycle that never prints 24:xx; the real option is exercised on midnight', () => {
   assert.ok(localZoneAbbr().length > 0, 'localZoneAbbr is empty: the time would show no zone');
   const midnight = new Date(Date.UTC(2026, 0, 1, 0, 30));
   assert.equal(midnight.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'UTC' }), '00:30', 'h23 prints midnight as 00:30');
   for (const f of ['components/EconCalendarWidget.tsx', 'app/(main)/econ-calendar/page.tsx']) {
-    const s = strip(read(f)); assert.ok(s.includes("hourCycle: 'h23' }) + ' ' + localZoneAbbr(new Date(iso))"), `${f}: the time lost its zone or its 24-hour cycle`); assert.equal(/hour12:\s*false/.test(s), false, `${f}: hour12:false is back (prints 24:30 in some engines)`);
+    const s = strip(read(f)); assert.ok(s.includes("hourCycle: 'h23' }) + ' ' + localZoneAbbr(new Date(iso), loc)"), `${f}: the time lost its zone, its 24-hour cycle or the site language`); assert.equal(/hour12:\s*false/.test(s), false, `${f}: hour12:false is back (prints 24:30 in some engines)`);
   }
 });
 test('C1. a calendar not loaded or stale is "unavailable": the page says so instead of "Clean macro backdrop", and the AI context says so instead of dropping the macro block', () => {
@@ -43,7 +44,8 @@ test('C1. a calendar not loaded or stale is "unavailable": the page says so inst
   /* #2693 (owner's zero-failure-text rule, QA signed-out matrix): the PAGE no longer prints "Economic calendar unavailable right now" at all (true, but still failure text); the AI context below keeps the truthful flag. */
   assert.ok(BTc.includes('const showCalendarNote = false;'), 'the page can print the calendar-unavailable sentence again');
   assert.ok(BTc.includes("{showCalendarNote ? t('BRIEFING_CALENDAR_UNAVAILABLE') : t('BRIEFING_NO_EVENTS')}") && BTc.includes('{(showCalendarNote || noEvents) && ('), 'the page does not show the unavailable line');
-  assert.ok(BTc.includes('econStale || !eventsLoaded);') && BTc.includes('if (calendarUnavailable) {'), 'the AI context is not told the calendar is unavailable');
+  /* RE-ANCHORED for #3258: the call passes `econStale || !eventsLoaded,` and then the `shown` object (the page's own lists), so it no longer ends the expression. */
+  assert.ok(BTc.includes('econStale || !eventsLoaded,') && BTc.includes('if (calendarUnavailable) {'), 'the AI context is not told the calendar is unavailable');
   assert.ok(BT.includes('the economic calendar is unavailable right now, so no events are listed (this does not mean none are scheduled).'), 'the AI context wording changed');
 });
 test('S1. Top 3 Setups has a floor of 40', () => {

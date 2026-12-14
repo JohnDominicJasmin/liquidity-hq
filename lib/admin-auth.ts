@@ -8,6 +8,8 @@
 // The app has no server session/cookie and no proxy(middleware), so every admin
 // route validates the bearer token via Supabase Auth, then resolves the user's
 // role BEFORE any privileged work. Passwords live in Supabase Auth, never here.
+/* Server only: the build refuses this file in anything the browser loads. */
+import 'server-only';
 import { NextResponse } from 'next/server';
 import type { User } from '@supabase/supabase-js';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';

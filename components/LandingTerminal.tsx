@@ -31,6 +31,7 @@ import type { LandingDict, Locale } from '@/lib/i18n/dictionaries';
 import { FREE_PLAN_FEATURES, PRO_PLAN_FEATURES } from '@/lib/planFeatures';
 import { interpolate } from '@/lib/labels';
 import { SUPPORT_EMAIL, SUPPORT_MAILTO } from '@/lib/supportContact';
+import { dateLocale } from '@/lib/dateLocale';
 
 interface Props {
   dict: LandingDict;
@@ -93,7 +94,7 @@ const FEATURE_ICONS: ReactNode[] = [
   <g key="f"><circle cx="12" cy="12" r="7" /><circle cx="12" cy="12" r="2.5" /><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21" /></g>,
 ];
 
-function LiveReadPanel({ mobile, dict }: { mobile: boolean; dict: LandingDict }) {
+function LiveReadPanel({ mobile, dict, locale }: { mobile: boolean; dict: LandingDict; locale: Locale }) {
   const { store } = useMarket();
   const d = store.coins[LIVE_READ_COIN];
   const oi1h = useOI1h(LIVE_READ_COIN);
@@ -218,7 +219,7 @@ function LiveReadPanel({ mobile, dict }: { mobile: boolean; dict: LandingDict })
           {dict.liveRead.title}, {LIVE_READ_COIN.toUpperCase()}
         </span>
         <span style={{ marginLeft: 'auto', fontSize: 10, fontFamily: 'var(--font-mono), monospace', color: 'var(--txt3)' }}>
-          {clockMs !== null && !store.pricesFailed ? new Date(clockMs).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : ''}
+          {clockMs !== null && !store.pricesFailed ? new Date(clockMs).toLocaleTimeString(dateLocale(locale), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : ''}
         </span>
       </div>
 
@@ -404,7 +405,7 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
             )}
           </div>
 
-          <LiveReadPanel mobile={!heroWide} dict={dict} />
+          <LiveReadPanel mobile={!heroWide} dict={dict} locale={locale} />
         </div>
       </section>
 

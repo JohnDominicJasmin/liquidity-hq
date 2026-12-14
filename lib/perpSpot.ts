@@ -29,6 +29,7 @@
  */
 
 import { dropForming } from './candles.ts';
+import { fmtUsdCompactBody } from './fmtUsdCompact.ts';
 
 export interface OHLCVLike {
   time: number;
@@ -89,11 +90,7 @@ function median(xs: number[]): number | null {
 
 /** Compact money for display: 444100000 -> "$444.1M". */
 export function fmtVol(v: number): string {
-  const abs = Math.abs(v);
-  if (abs >= 1e9) return `$${(v / 1e9).toFixed(1)}B`;
-  if (abs >= 1e6) return `$${(v / 1e6).toFixed(1)}M`;
-  if (abs >= 1e3) return `$${(v / 1e3).toFixed(0)}K`;
-  return `$${v.toFixed(0)}`;
+  return '$' + (v < 0 ? '-' : '') + fmtUsdCompactBody(Math.abs(v), { b: 1, m: 1, k: 0 });
 }
 
 const UNAVAILABLE: PerpSpotReading = {

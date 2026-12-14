@@ -31,8 +31,11 @@ test('P3. THE #2457 MACRO ANCHOR: the macro prompt describes conditions and past
   assert.ok(MACRO.includes('Do NOT advise increasing, holding or reducing exposure or position size, and do not tell the reader to buy, sell or wait.'), 'the no-advice rule is gone');
   none(MACRO, /Position sizing implication|Expected BTC behavior in this macro regime/, 'the macro prompt');
 });
-test('P4. the thesis-check prompt has no recommendation ask and says there is no live data; an older stored RECOMMENDATION section still parses', () => {
-  assert.ok(THESIS.includes('You have no live price or market data here.') && THESIS.includes('say "cannot tell" where you cannot judge an assumption without current data. Do not tell the trader to hold, reduce or exit.'), 'the no-live-data / cannot-tell rule is gone');
+test('P4. the thesis-check prompt has no recommendation ask and judges ONLY against the market data it is handed (CANNOT TELL for anything the data does not show); an older stored RECOMMENDATION section still parses', () => {
+  /* RE-ANCHORED for #3248: the old "You have no live price or market data here" sentence is gone because the server now reads the daily candles and hands them in. */
+  assert.ok(THESIS.includes('Judge each assumption ONLY against the market data above.') && THESIS.includes('answer CANNOT TELL for it: that is a correct answer, not a failure.'), 'the data-only / CANNOT TELL instruction changed');
+  assert.ok(!THESIS.includes('You have no live price or market data here.'), 'the old no-live-data sentence is back');
+  assert.ok(THESIS.includes('Do not tell the trader to hold, reduce or exit: describe what the data shows and leave the decision to'), 'the no-advice instruction was dropped from the thesis prompt (it was restored after QA found it missing on #3248)');
   none(THESIS, /RECOMMENDATION:|Should the trader hold, reduce exposure, or exit|Using your current knowledge/, 'the thesis prompt');
   const tj = read('components/TradeJournal.tsx');
   const sections = /THESIS_CHECK_SECTIONS[^=]*=\s*\[([\s\S]*?)\n\];/.exec(tj)?.[1] ?? '';

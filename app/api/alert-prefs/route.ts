@@ -3,8 +3,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
 import { fetchAuthUser, getUserCompat } from '@/lib/authUser';
-import { activeTypeMuteKeys, readTypeMutes } from '@/lib/alertTypeMute';
+import { activeTypeMuteKeys, isTypeMuteRuleKey, readTypeMutes } from '@/lib/alertTypeMute';
 import { bearerToken } from '@/lib/bearerToken';
+import { COINS } from '@/lib/coins';
+import { ARENA_TFS } from '@/lib/limits';
+import { ALERT_COIN_CAP, ALERT_TF_CAP } from '@/lib/alertCaps';
 
 async function getAuthedUserId(req: NextRequest | Request, askAuth = false): Promise<string | null> {
   const token = bearerToken(req.headers);
@@ -70,22 +73,57 @@ export async function GET(req: NextRequest) {
   }
 }
 
+const COIN_IDS: readonly string[] = COINS;
+const TF_IDS: readonly string[] = ARENA_TFS;
+
+/** The refusal for switching `key` on when its group is already at the cap, or null. A key outside the two groups, or one that is already on, is never refused. */
+async function capRefusal(db: ReturnType<typeof getSupabaseAdmin>, userId: string, key: string): Promise<{ error: 'ALERT_COIN_CAP' | 'ALERT_TF_CAP'; cap: number } | null> {
+  const coin = key.startsWith('coin:') && COIN_IDS.includes(key.slice(5));
+  const tf = key.startsWith('ema_signal_') && TF_IDS.includes(key.slice('ema_signal_'.length));
+  if (!coin && !tf) return null;
+  const { data, error } = await db.from(T.muted_alerts).select('key').eq('user_id', userId);
+  if (error) return null;   // a failed read does not block the user's own switch
+  const mutedKeys = new Set((data ?? []).map(r => String(r.key)));
+  if (!mutedKeys.has(key)) return null;   // already on: nothing changes
+  const group = coin ? COIN_IDS.map(c => `coin:${c}`) : TF_IDS.map(f => `ema_signal_${f}`);
+  const on = group.filter(k => !mutedKeys.has(k)).length;
+  const cap = coin ? ALERT_COIN_CAP : ALERT_TF_CAP;
+  return on >= cap ? { error: coin ? 'ALERT_COIN_CAP' : 'ALERT_TF_CAP', cap } : null;
+}
+
 export async function POST(req: NextRequest) {
   const userId = await getAuthedUserId(req, true);
   if (!userId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
-  let body: { key?: string; muted?: boolean };
+  let body: { key?: string; muted?: boolean; clearTypeMute?: boolean };
   const capped = await readJsonCapped(req, BODY_CAPS.alertPrefs);
   if (capped.tooLarge) return NextResponse.json({ error: 'Request body too large' }, { status: 413 });
   if (!capped.value || typeof capped.value !== 'object') return NextResponse.json({ ok: false, error: 'Invalid JSON' }, { status: 400 });
-  body = capped.value as { key?: string; muted?: boolean };
-  const { key, muted } = body;
+  body = capped.value as { key?: string; muted?: boolean; clearTypeMute?: boolean };
+  const { key, muted, clearTypeMute } = body;
   if (!key || typeof key !== 'string' || key.length > 64) {
     return NextResponse.json({ ok: false, error: 'key required' }, { status: 400 });
   }
   try {
     const db = getSupabaseAdmin();
+    /* Ending a 1 h / 4 h mute set from a Telegram alert (lib/alertTypeMute.ts). Only this user's row, only that type; the others keep their time. */
+    if (clearTypeMute === true) {
+      if (!isTypeMuteRuleKey(key)) return NextResponse.json({ ok: false, error: 'key required' }, { status: 400 });
+      const { data: s, error: readErr } = await db.from(T.user_settings).select('alert_type_mutes').eq('user_id', userId).maybeSingle();
+      if (readErr) { console.error('[alert-prefs] POST:', readErr.message); return NextResponse.json({ ok: false, error: 'Failed to update' }, { status: 500 }); }
+      const left = readTypeMutes(s?.alert_type_mutes);
+      delete left[key];
+      const { error: writeErr } = await db.from(T.user_settings).update({ alert_type_mutes: Object.keys(left).length > 0 ? left : null }).eq('user_id', userId);
+      if (writeErr) { console.error('[alert-prefs] POST:', writeErr.message); return NextResponse.json({ ok: false, error: 'Failed to update' }, { status: 500 }); }
+      return NextResponse.json({ ok: true });
+    }
+    /* THE CAPS ARE THE SERVER'S TOO (path 18): turning a coin or a timeframe ON past the cap is refused here, not only by the page. A second device, a stale tab or a direct call
+       could go over before; the Help and FAQ sentences say "up to 3 timeframes, 10 coins". Only a switch from off to on is refused: an account already over (it was set before the cap) can still turn things off. */
+    if (!muted) {
+      const refusal = await capRefusal(db, userId, key);
+      if (refusal) return NextResponse.json({ ok: false, error: refusal.error, cap: refusal.cap }, { status: 400 });
+    }
     const res = muted
       ? await db.from(T.muted_alerts).upsert({ user_id: userId, key })
       : await db.from(T.muted_alerts).delete().eq('user_id', userId).eq('key', key);

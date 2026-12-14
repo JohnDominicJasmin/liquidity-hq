@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { apiError } from '@/lib/apiError';
 import { getDryPowderNumbersOrSaved } from '@/lib/dryPowderSeries';
 import { readDryPowderAnalysis, readLatestDryPowderAnalysis } from '@/lib/dryPowderAnalysis';
+import { resolveToolLocale } from '@/lib/toolLanguage';
 import { hasProFeatures } from '@/lib/entitlements';
 import { getUserCompatForBilledCall } from '@/lib/authUser';
 import { bearerToken } from '@/lib/bearerToken';
@@ -42,9 +43,11 @@ async function handle(req: NextRequest, marks: { auth?: number; plan?: number },
       const { numbers, savedDay } = await getDryPowderNumbersOrSaved();
       return NextResponse.json({ ...numbers, ...(savedDay ? { from: savedDay } : {}) });
     }
-    const stored = await readDryPowderAnalysis();
+    /* THE READER'S LANGUAGE (path 19): the text is stored once a day in each of five; a language not written yet reads the English text rather than waiting. */
+    const loc = resolveToolLocale(req.nextUrl.searchParams.get('locale'));
+    const stored = (await readDryPowderAnalysis(Date.now(), loc)) ?? (loc !== 'en' ? await readDryPowderAnalysis(Date.now(), 'en') : null);
     /* Today's text is not written yet (or the day's write is late): the most recent stored text, with the day it was written, so the card shows it dated instead of a gap. Only when nothing was ever stored is the answer "pending". */
-    const latest = stored ?? await readLatestDryPowderAnalysis();
+    const latest = stored ?? (await readLatestDryPowderAnalysis(loc)) ?? (loc !== 'en' ? await readLatestDryPowderAnalysis('en') : null);
     if (!latest) {
       return NextResponse.json({ pending: true }, { status: 202 });
     }
