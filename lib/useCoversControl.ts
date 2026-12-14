@@ -30,7 +30,9 @@ export function useCoversControl(ref: RefObject<HTMLElement | null>, active: boo
         if (ctl.closest('.tnav-tabs,.tnav-mhead,[hidden],[aria-hidden="true"]')) continue;
         const style = getComputedStyle(ctl);
         if (style.visibility === 'hidden' || style.display === 'none' || style.pointerEvents === 'none') continue;
-        if ((cr.width <= SMALL && cr.height <= SMALL) || (ow * oh) / (cr.width * cr.height) >= 0.25) { covers = true; break; }
+        /* A FIELD IS COVERED BY ANY REAL OVERLAP (QA page 5, the same rule as the Ask AI circle): the chip hid the edge of a number box and a plan list, far under a quarter of a wide field. 8 px each way is a thumb's width of the field. */
+        const isField = ctl.matches('input,select,textarea');
+        if ((cr.width <= SMALL && cr.height <= SMALL) || (isField && ow >= 8 && oh >= 8) || (ow * oh) / (cr.width * cr.height) >= 0.25) { covers = true; break; }
       }
       setCovering(prev => (prev === covers ? prev : covers));
     };
