@@ -1,4 +1,5 @@
 'use client';
+import { IconMail } from '@/components/icons';
 import { withSignInLimit } from '@/lib/signInDeadline';
 import { useState, useEffect, useRef, Suspense } from 'react';
 import Link from 'next/link';
@@ -275,7 +276,7 @@ function LoginInner() {
           emailSent ? (
             /* ── Magic link sent ── */
             <div className="login-success">
-              <div className="login-success-icon">✉️</div>
+              <div className="login-success-icon"><IconMail /></div>
               <div className="login-success-title">{t('LOGIN_SUCCESS_TITLE')}</div>
               <div className="login-success-desc">
                 {t('LOGIN_SUCCESS_DESC_PRE')} <strong>{email}</strong>.<br />
@@ -366,7 +367,7 @@ function LoginInner() {
 
               {/* CAPTCHA - only rendered once a site key is configured, so the
                   form works unchanged until Turnstile is actually set up. */}
-              {TURNSTILE_SITE_KEY && <CaptchaStuckHint waiting={!captchaToken} widgetId="cf-turnstile-magiclink" errored={captchaErr} rendered={magicCap.rendered} interactive={magicCap.interactive} onRetry={() => { setCaptchaErr(false); setCaptchaToken(''); magicCap.reset(); setCaptchaTry(n => n + 1); }} />}
+              {TURNSTILE_SITE_KEY && <CaptchaStuckHint waiting={!captchaToken} widgetId="cf-turnstile-magiclink" errored={captchaErr} rendered={magicCap.rendered} interactive={magicCap.interactive} onRetry={() => { setCaptchaErr(false); setCaptchaToken(''); magicCap.reset(); setCaptchaTry(n => n + 1); }} googleAbove />}
               {TURNSTILE_SITE_KEY && (
                 <Turnstile
                   key={captchaTry}
@@ -408,7 +409,7 @@ function LoginInner() {
           confirmEmailSent ? (
             /* ── Sign-up confirmation email sent ── */
             <div className="login-success">
-              <div className="login-success-icon">✉️</div>
+              <div className="login-success-icon"><IconMail /></div>
               <div className="login-success-title">{t('LOGIN_CONFIRM_EMAIL_TITLE')}</div>
               <div className="login-success-desc" data-testid="signup-neutral">
                 {t('AUTH_SIGNUP_NEUTRAL_SENT')}<br />
@@ -509,7 +510,7 @@ function LoginInner() {
                 </Link>
               )}
 
-              {TURNSTILE_SITE_KEY && <CaptchaStuckHint waiting={!pwCaptchaToken} widgetId="cf-turnstile-password" errored={pwCaptchaErr} rendered={pwCap.rendered} interactive={pwCap.interactive} onRetry={() => { setPwCaptchaErr(false); setPwCaptchaToken(''); pwCap.reset(); setPwCaptchaTry(n => n + 1); }} />}
+              {TURNSTILE_SITE_KEY && <CaptchaStuckHint waiting={!pwCaptchaToken} widgetId="cf-turnstile-password" errored={pwCaptchaErr} rendered={pwCap.rendered} interactive={pwCap.interactive} onRetry={() => { setPwCaptchaErr(false); setPwCaptchaToken(''); pwCap.reset(); setPwCaptchaTry(n => n + 1); }} googleAbove />}
               {TURNSTILE_SITE_KEY && (
                 <Turnstile
                   key={pwCaptchaTry}
