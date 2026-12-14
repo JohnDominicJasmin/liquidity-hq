@@ -576,7 +576,7 @@ export default function NewsPage() {
       <PageHint pageKey="news" title={t('NEWS_HINT_TITLE')} body={t('NEWS_HINT_BODY')} />
       {/* ── Header ── */}
       <div style={{ padding: '1rem 0 0.5rem' }}>
-        <h1 style={{ fontSize: 'var(--fs-section)', fontWeight: 700, color: 'var(--txt)', marginBottom: 2, letterSpacing: '-0.3px' }}>
+        <h1 style={{ fontSize: 'var(--fs-section)', fontWeight: 700, color: 'var(--txt)', marginBottom: 2 }}>
           {t('NEWS_PAGE_TITLE')}
         </h1>
         <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginBottom: 12 }}>
@@ -644,7 +644,7 @@ export default function NewsPage() {
         <div className="nfeed nfeed-held">
           {foryouFallback && (
             <div style={{
-              padding: '8px 12px', borderRadius: 10, marginBottom: 8,
+              padding: '8px 12px', borderRadius: 0, marginBottom: 8,
               background: 'var(--bg2)', border: '0.5px solid var(--bdr)',
               fontSize: 'var(--fs-caption)', color: 'var(--txt3)', lineHeight: 1.5,
             }}>
@@ -659,7 +659,7 @@ export default function NewsPage() {
           {!alertsLoaded && alerts.length === 0 && alertsFailed && (
             <div style={{ fontSize: 'var(--fs-label)', color: 'var(--txt3)' }}>
               {t('NEWS_FEED_FAILED')}{' '}
-              <button type="button" data-testid="news-feed-retry" onClick={retryNews} style={{ minHeight: 32, padding: '0 12px', background: 'none', border: '1px solid var(--border-input)', borderRadius: 6, color: 'var(--txt)', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('COMMON_TRY_AGAIN')}</button>
+              <button type="button" data-testid="news-feed-retry" onClick={retryNews} style={{ minHeight: 44, padding: '0 12px', background: 'none', border: '1px solid var(--border-input)', borderRadius: 0, color: 'var(--txt)', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('COMMON_TRY_AGAIN')}</button>
             </div>
           )}
 
@@ -763,7 +763,7 @@ export default function NewsPage() {
                    show - an error over existing content would be a worse lie than stale content. */
                 <div style={{ fontSize: 'var(--fs-label)', color: 'var(--txt3)' }}>
               {t('NEWS_FEED_FAILED')}{' '}
-              <button type="button" data-testid="news-feed-retry" onClick={retryNews} style={{ minHeight: 32, padding: '0 12px', background: 'none', border: '1px solid var(--border-input)', borderRadius: 6, color: 'var(--txt)', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('COMMON_TRY_AGAIN')}</button>
+              <button type="button" data-testid="news-feed-retry" onClick={retryNews} style={{ minHeight: 44, padding: '0 12px', background: 'none', border: '1px solid var(--border-input)', borderRadius: 0, color: 'var(--txt)', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('COMMON_TRY_AGAIN')}</button>
             </div>
               ) : !alertsLoaded ? (
                 /* STILL LOADING - the skeleton is honest here and only here. */
