@@ -351,7 +351,7 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
                         ) : condLabel(c.label)}
                       </td>
                       <td style={{ ...cell, color: 'var(--txt2)', paddingInline: 8 }}>{read(c.reading)}</td>
-                      <td style={{ ...cell, textAlign: 'end', fontWeight: 600, whiteSpace: 'nowrap', color: tone(c.pass) }}>
+                      <td style={{ ...cell, textAlign: 'end', fontWeight: 600, color: tone(c.pass) }}>
                         {t(c.pass === true ? 'EMA_VERDICT_AGREES' : c.pass === false ? 'EMA_VERDICT_AGAINST' : 'MULTI_TF_ALIGNMENT_VERDICT_NO_DATA')}
                       </td>
                     </tr>
