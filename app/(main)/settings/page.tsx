@@ -766,6 +766,8 @@ export default function SettingsPage() {
                 placeholder={t('SETTINGS_EXAMPLE', { value: DEFAULT_SETTINGS.account_size })}
                 value={chosen.has('account_size') ? settings.account_size || '' : ''}
                 onChange={e => update({ account_size: num(e.target.value) })}
+                /* 142eb: a negative size is brought back to 0 (blank) when the box is left, as the alert thresholds are. */
+                onBlur={() => { if (settings.account_size < 0) update({ account_size: 0 }); }}
               />
             </div>
             {settings.account_range && ACCOUNT_RANGE_LABELS[settings.account_range] && (
@@ -785,7 +787,14 @@ export default function SettingsPage() {
                 placeholder={t('SETTINGS_EXAMPLE', { value: DEFAULT_SETTINGS.risk_pct })}
                 value={riskDraft ?? (chosen.has('risk_pct') ? settings.risk_pct || '' : '')}
                 onChange={e => { setRiskDraft(e.target.value); update({ risk_pct: num(e.target.value) }); }}
-                onBlur={() => setRiskDraft(null)}
+                /* 142eb: the field's own limits (0.1 to 10) hold when it is left, as the alert thresholds do. */
+                onBlur={() => {
+                  setRiskDraft(null);
+                  const r = settings.risk_pct;
+                  if (r > 10) update({ risk_pct: 10 });
+                  else if (r > 0 && r < 0.1) update({ risk_pct: 0.1 });
+                  else if (r < 0) update({ risk_pct: 0 });
+                }}
               />
               <span className="st-affix st-suffix">%</span>
             </div>
@@ -865,6 +874,13 @@ export default function SettingsPage() {
               );
             }); })()}
           </div>
+          {/* 142ea: why a chip is greyed, in sight (a hover hint is not there on a phone), and the way to the plan page. */}
+          {!planResolving && entitlementStatus !== 'entitled' && (
+            <div className="st-desc" data-testid="settings-tf-pro-note" style={{ marginTop: 6 }}>
+              {t('SETTINGS_TF_PRO_ONLY')}{' '}
+              <Link href="/upgrade" style={{ color: 'var(--accent)' }}>{t('TNAV_UPGRADE_LABEL')}</Link>
+            </div>
+          )}
         </div>
       </Section>
 
