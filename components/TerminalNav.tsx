@@ -35,6 +35,7 @@
  * tab bar is repeat(5,1fr) and silent about that gap, and a divergence
  * belongs where the design is silent, never where it is specific. */
 
+import { signInReturnHref } from '@/lib/signInWall';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { useState, useEffect, useRef } from 'react';
@@ -242,7 +243,7 @@ export default function TerminalNav({ onOpenDrawer }: TerminalNavProps) {
               radius 0 is the design's blanket rule; compact is BrandMark's
               own guidance for <=24px, where three thin bars turn to mush. */}
           <BrandMark size={20} tone="dark" radiusPct={0} compact />
-          <span className="tnav-wordmark">{t('TNAV_WORDMARK')}</span>
+          <span className="tnav-wordmark">{t('TNAV_WORDMARK2')}</span>
         </Link>
 
         <nav className="tnav-items" aria-label={t('TNAV_ARIA_LABEL')}>
@@ -334,7 +335,6 @@ export default function TerminalNav({ onOpenDrawer }: TerminalNavProps) {
               a value that is about to appear. */}
           {session && (
             <span className="tnav-session" title={t('TNAV_SESSION_TIP')} suppressHydrationWarning>
-              <span className="tnav-session-dot" />
               {session.left != null
                 ? `${trText(t, session.name)}, ${formatRemaining(t, session.left)}`
                 : trText(t, session.name)}
@@ -370,7 +370,7 @@ export default function TerminalNav({ onOpenDrawer }: TerminalNavProps) {
               to someone already signed in, for the frame before auth resolves,
               is worse than rendering nothing. */}
           {!authLoading && !user && (
-            <Link href="/login" className="tnav-signin">{t('NAV_SIGN_IN')}</Link>
+            <Link href={signInReturnHref(pathname)} className="tnav-signin">{t('NAV_SIGN_IN')}</Link>
           )}
           {/* The avatar carries no behaviour again (#731).
               It was wired to open the drawer because hiding .app-bar for
