@@ -8807,8 +8807,6 @@ main.app-content[data-chrome="none"] {
 [data-design="terminal"] .frh-range-btn    { border-radius: 0; }
 [data-design="terminal"] .frh-summary-bar  { border-radius: 0; }
 [data-design="terminal"] .frh-sig-chip     { border-radius: 0; }
-/* In the light terminal look the signal word is body colour: the chip's own tint and border carry the signal, and the coloured word on a tinted chip on a tinted selected row measured 4.37 and 4.44:1 (AUD-4). */
-[data-design="terminal"][data-theme="light"] .frh-sig-crowd { color: var(--txt) !important; }
 [data-design="terminal"] .frh-signal       { border-radius: 0; }
 /* correlation */
 [data-design="terminal"] .corr-cell          { border-radius: 0; }
