@@ -2413,7 +2413,7 @@ body.ticker-on .breaking-alert { top: calc(var(--appbar-h) + var(--strip-h) + 32
 /* ── GROK CHAT FLOATING WIDGET ── */
 .gchat-fab {
   position: fixed; bottom: 24px; right: 20px; z-index: 9995;
-  width: 64px; height: 64px; border-radius: 50%;
+  width: 48px; height: 48px; border-radius: 50%;
   /* OPAQUE (#1185). `--accent-bg` is a 7% blue tint, so on its own this button was see-through in dark:
      whatever scrolled under it - the Strategy panel's "Always on" text - showed through the button, while
      the light theme (below) was already solid. The tint is kept, laid over a solid surface, so the colour
@@ -2454,6 +2454,8 @@ body.ticker-on .breaking-alert { top: calc(var(--appbar-h) + var(--strip-h) + 32
 .gchat-fab-scrolling { opacity: 0; transform: scale(0.75) translateY(8px); pointer-events: none; }
 /* Steps aside, at every width, while over a control it would hide (components/GrokChat.tsx). Not display:none: the button stays in the layout and the tree. */
 .gchat-fab-covering { opacity: 0; transform: scale(0.75); pointer-events: none; }
+/* A keyboard user who tabs to it gets it back. */
+.gchat-fab.gchat-fab-covering:focus-visible, .gchat-fab.gchat-fab-scrolling:focus-visible { opacity: 1; transform: none; pointer-events: auto; }
 /* The FAB sits above the mobile nav drawer (z-index 9995 vs 999) and otherwise
    covers the bottom nav links, eating their taps - hide it while the drawer is open. */
 body.nav-drawer-open .gchat-fab { opacity: 0; pointer-events: none; }
@@ -9085,7 +9087,7 @@ main.app-content[data-chrome="none"] {
    place this control's radius is decided, not two rules fighting. If a
    future conformance sweep flags gchat-fab's radius, it is not a regression -
    check here and #526/#546 first. */
-[data-design="terminal"] .gchat-fab { --_c6-tag: gchat-fab; border-radius: 16px !important; }
+[data-design="terminal"] .gchat-fab { --_c6-tag: gchat-fab; border-radius: 50% !important; }
 [data-design="terminal"] .gchat-panel { --_c6-tag: gchat-panel; border-radius: 0 !important; }
 [data-design="terminal"] .gchat-panel * { --_c6-tag: gchat-panel-d; border-radius: 0 !important; }
 [data-design="terminal"] .ob-checklist { --_c6-tag: ob-checklist; border-radius: 0 !important; }
@@ -9744,7 +9746,7 @@ html .csb2-grade-legend > span { white-space: nowrap; }
   .setup-row-next { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--txt2); }
   .setup-row-x { flex: none; width: 44px; height: 44px; background: transparent; border: none; color: var(--txt3); font-size: 1.25rem; cursor: pointer; }
   .setup-row-link:focus-visible, .setup-row-x:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
-  .gchat-fab { width: 44px !important; height: 44px !important; right: 16px !important; bottom: calc(68px + env(safe-area-inset-bottom, 0px)) !important; }
+  .gchat-fab { width: 48px !important; height: 48px !important; right: 16px !important; bottom: calc(68px + env(safe-area-inset-bottom, 0px)) !important; }
   body:has(input:focus, textarea:focus, select:focus) .gchat-fab { visibility: hidden; pointer-events: none; }
 }
 
