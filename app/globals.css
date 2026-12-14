@@ -9881,3 +9881,16 @@ html .csb2-grade-legend > span { white-space: nowrap; }
 
 /* The notes under the BTC-alt average on /correlation: how many coins it rests on, how old it is, the rule of thumb (path 17). */
 .corr-note { font-size: var(--fs-caption); color: var(--txt3); margin-top: 4px; }
+
+/* ASK AI IN THE TAB BAR ON PHONES (owner, 2026-12-14): no floating button there, so nothing is covered. Desktop keeps the floating one.
+   A label too long for a sixth of a narrow screen wraps between words, and below 361 px all six step down together; none is cut. */
+@media (max-width: 767px) {
+  [data-design="terminal"] .gchat-fab { display: none !important; }
+  [data-design="terminal"] .tnav-tab { min-width: 0; padding: 0 2px; }
+  [data-design="terminal"] .tnav-tab-label { text-align: center; line-height: 1.15; max-width: 100%; }
+  [data-design="terminal"] button.tnav-tab-ai { background: none; border: 0; cursor: pointer; font: inherit; }
+  [data-design="terminal"] .ob-checklist.ob-checklist-mini { right: 16px !important; }
+}
+@media (max-width: 360px) {
+  [data-design="terminal"] .tnav-tab-label { font-size: 8px; }
+}
