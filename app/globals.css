@@ -4001,7 +4001,7 @@ button.mb-brief-btn:disabled:not(.loading) { opacity: 1; background: var(--bg3);
    the counts either side, which --txt at 14-18 would not. */
 .frh-summary-sep     { color: var(--txt2); font-size: var(--fs-caption); }
 
-.frh-chart-card     { overflow: hidden; }
+.frh-chart-card     { overflow: hidden; padding: 14px; }   /* its panel has none: the legend and the coin line sat on the edge (owner, page 9) */
 .frh-chart-header   { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
 .frh-current-badge  { font-size: var(--fs-caption); font-weight: 700; font-variant-numeric: tabular-nums; }
 .frh-legend         { font-size: var(--fs-caption); color: var(--txt3); padding: 8px 0 0; border-top: 0.5px solid var(--bdr); margin-top: 8px; line-height: 1.7; }
