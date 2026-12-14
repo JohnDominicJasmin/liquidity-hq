@@ -1,4 +1,5 @@
 'use client';
+import { signInWallHref } from '@/lib/signInWall';
 import { useUndoDelete } from '@/components/UndoToast';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { useState, useRef, useEffect, useCallback } from 'react';
@@ -817,7 +818,7 @@ export default function GrokChat() {
               {t('CHAT_LOGIN_BODY')}
             </div>
             <Link
-              href="/login"
+              href={signInWallHref(typeof window === 'undefined' ? null : window.location.pathname + window.location.search)}
               className="auth-gate-btn"
               onClick={() => setShowLoginModal(false)}
             >
