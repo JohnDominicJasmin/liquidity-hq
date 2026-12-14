@@ -18,6 +18,7 @@ import { selectedIndicatorReadings } from './indicatorReadings.ts';
 import { describeSelection } from './strategyRegistry.ts';
 import { simulateTrades } from './backtestEngine.ts';
 import { TF_MS, CLOSE_SKEW_MS, dropForming, msUntilNextClose, sameCandle } from './candles.ts';
+import { liveCandleFor, type LiveBar, type FormingSignal } from './formingMarker.ts';
 import { getWaveTrendConfirmation } from './waveTrend.ts';
 import { fetchBybitKlinesRetry } from './bybitKlines.ts';
 import { firstVenueThatAnswers } from './venueFallback.ts';
@@ -75,8 +76,10 @@ export interface StrategySignal {
   /* Markers are on the ARM candle (the EMA9/20 cross) again, and a signal still holding its hold is drawn hollow with
      `pending` set (owner, 2026-10-07, after trying fill-candle placement on qa: "massive delay, selling at the bottom").
      `pendingSetup` is the same signal as text under the chart. */
-  signalLongs:  Array<{ timestamp: number; anchorPrice: number; pending: boolean }>;
-  signalShorts: Array<{ timestamp: number; anchorPrice: number; pending: boolean }>;
+  signalLongs:  Array<{ timestamp: number; anchorPrice: number; pending: boolean; firedAt?: number }>;
+  signalShorts: Array<{ timestamp: number; anchorPrice: number; pending: boolean; firedAt?: number }>;
+  /** The signal the live candle would fire if it closed now (lib/formingMarker.ts), for the chart's hollow marker only. */
+  formingFrom?: (bars: readonly LiveBar[]) => FormingSignal[];
   /* #985/#1263: true when a selected indicator filtered the chart markers this render - at least
      one marker-participating indicator (SMA, Bollinger, PSAR, MACD; RSI is advisory and never
      filters) is selected, so `signalLongs`/`signalShorts` below are the base signals MINUS the
@@ -926,24 +929,41 @@ export function useEMAStrategy(
            warm-up bar from silently emptying the early chart. An EMPTY (or RSI-only) selection filters
            nothing: the base markers, unchanged - which is also what Telegram/push fire on, since the
            alert route builds its own signal server-side and never sees the selection. */
-        const smaSeries  = smaSelected  ? smaArr(cl4, 12)             : null;
-        const bollSeries = bollSelected ? bollingerBandsArr(cl4, 20, 2) : null;
-        const psarSeries = psarSelected ? psarArr(cRibbon, 0.02, 0.02, 0.2) : null;
-        const macdSeries = macdSelected ? macdArr(cl4, 12, 26, 9)     : null;
-        const markersFilteredBySelection = smaSelected || bollSelected || psarSelected || macdSelected;
-        const markerAgrees = (i: number, dir: 'long' | 'short'): boolean => {
-          if (smaSeries) { const v = smaSeries[i]; if (v != null && isFinite(v) && (dir === 'long' ? cl4[i] <= v : cl4[i] >= v)) return false; }
-          if (bollSeries) { const b = bollSeries[i]; if (b != null && (dir === 'long' ? cl4[i] <= b.mid : cl4[i] >= b.mid)) return false; }
-          if (psarSeries) { const p = psarSeries[i]; if (p != null && isFinite(p) && (dir === 'long' ? cl4[i] <= p : cl4[i] >= p)) return false; }
-          if (macdSeries) { const m = macdSeries[i]; if (m != null && isFinite(m.dif) && isFinite(m.dea) && (dir === 'long' ? m.dif <= m.dea : m.dif >= m.dea)) return false; }
-          return true;
+        const markerFilterFor = (candles: typeof cRibbon) => {
+          const closes = candles.map(c => c.close);
+          const smaSeries  = smaSelected  ? smaArr(closes, 12)             : null;
+          const bollSeries = bollSelected ? bollingerBandsArr(closes, 20, 2) : null;
+          const psarSeries = psarSelected ? psarArr(candles, 0.02, 0.02, 0.2) : null;
+          const macdSeries = macdSelected ? macdArr(closes, 12, 26, 9)     : null;
+          const markerAgrees = (i: number, dir: 'long' | 'short'): boolean => {
+            if (smaSeries) { const v = smaSeries[i]; if (v != null && isFinite(v) && (dir === 'long' ? closes[i] <= v : closes[i] >= v)) return false; }
+            if (bollSeries) { const b = bollSeries[i]; if (b != null && (dir === 'long' ? closes[i] <= b.mid : closes[i] >= b.mid)) return false; }
+            if (psarSeries) { const p = psarSeries[i]; if (p != null && isFinite(p) && (dir === 'long' ? closes[i] <= p : closes[i] >= p)) return false; }
+            if (macdSeries) { const m = macdSeries[i]; if (m != null && isFinite(m.dif) && isFinite(m.dea) && (dir === 'long' ? m.dif <= m.dea : m.dif >= m.dea)) return false; }
+            return true;
+          };
+          return markerAgrees;
         };
+        const markersFilteredBySelection = smaSelected || bollSelected || psarSelected || macdSelected;
+        const markerAgrees = markerFilterFor(cRibbon);
         const keepLong  = (s: { armIndex: number }) => !markersFilteredBySelection || markerAgrees(s.armIndex, 'long');
         const keepShort = (s: { armIndex: number }) => !markersFilteredBySelection || markerAgrees(s.armIndex, 'short');
         const keptLongs  = detected.signalLongs.filter(keepLong);
         const keptShorts = detected.signalShorts.filter(keepShort);
-        const signalLongs  = keptLongs.map(s => ({ timestamp: s.timestamp, anchorPrice: s.anchorPrice, pending: s.pending }));
-        const signalShorts = keptShorts.map(s => ({ timestamp: s.timestamp, anchorPrice: s.anchorPrice, pending: s.pending }));
+        const signalLongs  = keptLongs.map(s => ({ timestamp: s.timestamp, anchorPrice: s.anchorPrice, pending: s.pending, firedAt: cRibbon[s.index].time }));
+        const signalShorts = keptShorts.map(s => ({ timestamp: s.timestamp, anchorPrice: s.anchorPrice, pending: s.pending, firedAt: cRibbon[s.index].time }));
+        /* The same rule and the same selected indicators, with the live candle added. */
+        const formingFrom = (bars: readonly LiveBar[]): FormingSignal[] => {
+          const live = liveCandleFor(cRibbon, bars);
+          if (!live) return [];
+          const series = [...cRibbon, live];
+          const n = series.length - 1;
+          const found = detectEMASignals(series, tf, filterParams);
+          const agrees = markerFilterFor(series);
+          return [...found.signalLongs, ...found.signalShorts]
+            .filter(s => s.index === n && agrees(s.armIndex, s.dir))
+            .map(s => ({ timestamp: live.time, dir: s.dir }));
+        };
         /* pendingSetup mirrors a LIVE marker, so it is derived from the FILTERED set: a pending setup
            whose marker a selected indicator just removed must not linger as text under a chart that no
            longer shows it. `lockedMarkers` and the recent record below stay on the BASE detection -
@@ -990,7 +1010,7 @@ export function useEMAStrategy(
           volMA20: volma20, lastVol, priceInValueZone: inValueZone,
           sl, tp, loading: false, error: null,
           signalTimestamp, signalAnchorPrice, signalDir, signalBarsAgo,
-          signalLongs, signalShorts, markersFilteredBySelection, pendingSetup, lockedMarkers, counterTrend,
+          signalLongs, signalShorts, formingFrom, markersFilteredBySelection, pendingSetup, lockedMarkers, counterTrend,
           chopIndex, chopRegime,
           reversalWarnings,
           atrLast, ema50Slope,

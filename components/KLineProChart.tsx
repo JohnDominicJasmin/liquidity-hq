@@ -19,6 +19,7 @@ import { drawStructureAvailable, DRAW_STRUCTURE_NOISY_TFS, type DrawableStructur
 import { computeSRLevels, type SRLevel } from '@/lib/srLevels';
 import { detectChannel, SR_BAND_PCT } from '@/lib/strategies/channel';
 import { psarArr, smaArr, type OHLCV } from '@/lib/strategyCore';
+import type { FormingSignal } from '@/lib/formingMarker';
 import Tip from '@/components/Tip';
 import { barsAfter, TF_MS } from '@/lib/candles';
 import { fetchBybitKlinesRetry } from '@/lib/bybitKlines';
@@ -1412,14 +1413,11 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
             }
           },
           createPointFigures: ({ overlay, coordinates }: { overlay: any; coordinates: Array<{ x: number; y: number }> }) => {
-            const { dir, price, hovered } = overlay.extendData as {
+            const { dir, pending, price, hovered } = overlay.extendData as {
               dir: 'long' | 'short' | 'locked'; pending: boolean; price?: number; hovered?: boolean;
             };
-            /* An unconfirmed (pending) marker is drawn EXACTLY like a confirmed one: solid, white "Buy" / "Sell", same colours, same price tag
-               (owner, 2026-10-22, #1673 item 6: "just put sell indicator here not this dotted sell design", then "apply buy too"). It was hollow
-               and dashed. The owner chose "solid, identical" knowing a pending signal can still disappear if price crosses back before its hold
-               completes. `pending` stays in extendData and in the signal data: the backtest and the hold-progress line under the chart
-               ("Sell setup pending: N of M candles held", EMASignal.tsx) still read it, and that line is now the only cue that it is unconfirmed. */
+            /* HOLLOW UNTIL THE RULE CONFIRMS (owner, 2026-12-15, #1263; it replaces the 2026-10-22 "solid, identical" choice): a signal still forming on the live candle, or
+               still holding its persistence check, is an outline; it turns solid when confirmed and goes away if it fails. */
             const coord = coordinates[0];
             if (!coord || !isFinite(coord.x) || !isFinite(coord.y) || coord.x < 0 || coord.y < 0) return [];
             const x = coord.x;
@@ -1435,53 +1433,28 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
 
             // Sits on the far side of the marker from the candle - below a Buy,
             // above a Sell - so it never lands on top of the price action.
+            const col = dir === 'long' ? '#22c55e' : '#ef4444';
             const priceTag = (): any[] => {
               if (!hovered || price == null || !isFinite(price)) return [];
-              const isLong = dir === 'long';
-              const tagY = isLong ? y + 40 : y - 40;
-              const col = isLong ? '#22c55e' : '#ef4444';
               return [{
                 type: 'text',
-                // Trailing zeros stripped: an alt priced at 0.00001234 and BTC
-                // at 67000 cannot share a fixed precision, and toPrecision
-                // leaves "67000.0000" style noise on the large ones.
-                attrs: {
-                  x, y: tagY,
-                  text: '$' + Number(price.toPrecision(6)).toString(),
-                  align: 'center', baseline: 'middle',
-                },
-                styles: {
-                  color: '#ffffff', size: 10, weight: 'bold',
-                  paddingLeft: 5, paddingRight: 5, paddingTop: 3, paddingBottom: 3,
-                  borderRadius: 3, backgroundColor: col,
-                },
+                // Trailing zeros stripped: an alt priced at 0.00001234 and BTC at 67000 cannot share a fixed precision.
+                attrs: { x: x - 27, y: dir === 'long' ? y + 18 : y - 18, text: '$' + Number(price.toPrecision(6)).toString(), align: 'center', baseline: 'middle' },
+                styles: { color: '#ffffff', size: 10, weight: 'bold', paddingLeft: 5, paddingRight: 5, paddingTop: 3, paddingBottom: 3, borderRadius: 3, backgroundColor: col },
               }];
             };
-            if (dir === 'long') {
-              return [
-                {
-                  type: 'polygon',
-                  attrs: { coordinates: [{ x, y: y + 4 }, { x: x - 14, y: y + 28 }, { x: x + 14, y: y + 28 }] },
-                  styles: { style: 'fill', color: '#22c55e' },
-                },
-                {
-                  type: 'text',
-                  attrs: { x, y: y + 20, text: 'Buy', align: 'center', baseline: 'middle' },
-                  styles: { color: '#ffffff', size: 9, weight: 'bold', backgroundColor: 'transparent' },
-                },
-                ...priceTag(),
-              ];
-            }
+            /* The arrow points at the fired price, with a short line from its tip to the candle. */
             return [
+              { type: 'line', attrs: { coordinates: [{ x: x - 8, y }, { x, y }] }, styles: { color: col, size: 1.5 } },
               {
                 type: 'polygon',
-                attrs: { coordinates: [{ x, y: y - 4 }, { x: x - 14, y: y - 28 }, { x: x + 14, y: y - 28 }] },
-                styles: { style: 'fill', color: '#ef4444' },
+                attrs: { coordinates: [{ x: x - 8, y }, { x: x - 15, y: y - 7 }, { x: x - 40, y: y - 7 }, { x: x - 40, y: y + 7 }, { x: x - 15, y: y + 7 }] },
+                styles: pending ? { style: 'stroke', borderColor: col, borderSize: 1.5 } : { style: 'fill', color: col },
               },
               {
                 type: 'text',
-                attrs: { x, y: y - 20, text: 'Sell', align: 'center', baseline: 'middle' },
-                styles: { color: '#ffffff', size: 9, weight: 'bold', backgroundColor: 'transparent' },
+                attrs: { x: x - 26, y, text: dir === 'long' ? 'Buy' : 'Sell', align: 'center', baseline: 'middle' },
+                styles: { color: pending ? col : '#ffffff', size: 9, weight: 'bold', backgroundColor: 'transparent' },
               },
               ...priceTag(),
             ];
@@ -2078,17 +2051,18 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
           ...base, name: 'strategyMarker',
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           createPointFigures: ({ overlay, coordinates }: { overlay: any; coordinates: Array<{ x: number; y: number }> }) => {
-            const { dir, past } = overlay.extendData as { dir: 'long' | 'short'; past?: boolean };
+            const { dir, past, forming } = overlay.extendData as { dir: 'long' | 'short'; past?: boolean; forming?: boolean };
             const c = coordinates[0];
             if (!c || !isFinite(c.x) || !isFinite(c.y) || c.y < 0) return [];
             const solid = resolveCssColor(dir === 'long' ? 'var(--green)' : 'var(--red)');
             // a PAST signal's arrow is smaller and lighter than the live call's, so the one that is current still reads first (owner, 2026-11-19: a trader sees the strategy working on the candles)
             const ink = past ? withAlpha(solid, 0.6) : solid;
-            const half = past ? 4.5 : 6, tip = past ? 5 : 6, depth = past ? 13 : 18;
-            // a triangle pointing at the candle: below a long's low, above a short's high
-            const tipY = dir === 'long' ? c.y + tip : c.y - tip;
-            const baseY = dir === 'long' ? c.y + depth : c.y - depth;
-            return [{ type: 'polygon', attrs: { coordinates: [{ x: c.x, y: tipY }, { x: c.x - half, y: baseY }, { x: c.x + half, y: baseY }] }, styles: { style: 'stroke_fill', color: ink, borderColor: ink, borderSize: 1 } }];
+            const half = past ? 4 : 5.5, gap = 6, depth = past ? 13 : 16;
+            // an arrow pointing at the price the signal fired at, with a short line to the candle; hollow while it is only forming
+            return [
+              { type: 'line', attrs: { coordinates: [{ x: c.x - gap, y: c.y }, { x: c.x, y: c.y }] }, styles: { color: ink, size: 1.5 } },
+              { type: 'polygon', attrs: { coordinates: [{ x: c.x - gap, y: c.y }, { x: c.x - depth, y: c.y - half }, { x: c.x - depth, y: c.y + half }] }, styles: forming ? { style: 'stroke', borderColor: ink, borderSize: 1.5 } : { style: 'stroke_fill', color: ink, borderColor: ink, borderSize: 1 } },
+            ];
           },
         });
       }
@@ -3071,6 +3045,25 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
     analysisIds.current = [];
   }, [result]);
 
+  /* ── The forming marker: what the live candle would fire if it closed now (lib/formingMarker.ts). Read every 5 s and when the signal or the strategy changes;
+     the price is in the key so the marker follows the live price. ── */
+  const [forming, setForming] = useState<{ key: string; ema: FormingSignal[]; strategy: FormingSignal[] }>({ key: '', ema: [], strategy: [] });
+  const formingSources = useRef({ emaSignal, strategyOverlay });
+  formingSources.current = { emaSignal, strategyOverlay };
+  const readForming = useCallback(() => {
+    const bars = chartRef.current?.getDataList() ?? [];
+    const { emaSignal: e, strategyOverlay: o } = formingSources.current;
+    const ema = bars.length && e && !e.loading ? e.formingFrom?.(bars.slice(-3)) ?? [] : [];
+    const strategy = bars.length ? o?.formingFrom?.(bars.slice(-3)) ?? [] : [];
+    const key = ema.length || strategy.length ? JSON.stringify([ema, strategy, bars[bars.length - 1].close]) : '';
+    setForming(prev => (prev.key === key ? prev : { key, ema, strategy }));
+  }, []);
+  useEffect(() => {
+    readForming();
+    const id = setInterval(readForming, 5000);
+    return () => clearInterval(id);
+  }, [readForming, emaSignal, strategyOverlay, chartReady, barsTick]);
+
   // ── EMA signal markers - all significant crosses in the loaded data ──────────────
   useEffect(() => {
     const chart = chartRef.current;
@@ -3079,6 +3072,9 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
     chart.removeOverlay({ name: 'emaSignal' });
     if (!emaSignal || emaSignal.loading) return;
 
+    /* A SIGNAL SITS AT THE PRICE IT FIRED AT (owner, 2026-12-15, #1263): the close of the candle the rule fired on, read from the chart's own bars so a 1000x
+       contract is in the chart's unit. A locked (direction-less) marker stays where it was. */
+    const closeAt = new Map(chart.getDataList().map(b => [b.timestamp, b.close]));
     const place = (dir: 'long' | 'short' | 'locked', ts: number, price: number, pending: boolean) => {
       chart.createOverlay({
         // lock stays on. In klinecharts it only gates mouse-down and
@@ -3098,9 +3094,11 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
 
     /* Locked coin (lib/signalCoinGate.ts): the buy/sell markers are replaced by a direction-less padlock where each signal was. */
     for (const m of emaSignal.lockedMarkers ?? []) if (emaSignal.signalLock) place('locked', m.timestamp, m.anchorPrice, false);
-    for (const sig of emaSignal.signalLongs)  place('long',  sig.timestamp, sig.anchorPrice, sig.pending ?? false);
-    for (const sig of emaSignal.signalShorts) place('short', sig.timestamp, sig.anchorPrice, sig.pending ?? false);
-  }, [emaSignal, chartReady]); // eslint-disable-line react-hooks/exhaustive-deps
+    const atFired = (dir: 'long' | 'short', ts: number, pending: boolean) => { const close = closeAt.get(ts); if (close !== undefined) place(dir, ts, close, pending); };
+    for (const sig of emaSignal.signalLongs)  atFired('long',  sig.firedAt ?? sig.timestamp, sig.pending ?? false);
+    for (const sig of emaSignal.signalShorts) atFired('short', sig.firedAt ?? sig.timestamp, sig.pending ?? false);
+    for (const f of forming.ema) atFired(f.dir, f.timestamp, true);
+  }, [emaSignal, chartReady, forming, barsTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Reversal warnings - RSI divergence, a leading heads-up distinct from the
   //     ribbon's confirmed buy/sell markers above ─────────────────────────────
@@ -3220,7 +3218,7 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
     ov.levels.forEach(l => add('strategyLevelLine', [{ timestamp: l.fromTs, value: l.price * unit }], { role: l.role, prices, rank: byPrice.indexOf(l), slotBase: ov.lines.length, text: `${tl(l.labelKey, l.labelParams)} ${px}${fmtPx(l.price * unit)}` }));
     if (ov.marker) {
       const bar = chart.getDataList().find(b => b.timestamp === ov.marker!.ts);
-      if (bar) add('strategyMarker', [{ timestamp: bar.timestamp, value: ov.marker.dir === 'long' ? bar.low : bar.high }], { dir: ov.marker.dir });
+      if (bar) add('strategyMarker', [{ timestamp: bar.timestamp, value: bar.close }], { dir: ov.marker.dir });
     }
     // the strategy's last few PAST signals on the candles in view (lib/strategies/chartDrawings.ts recentSignals): the same detector run on the earlier candles
     if (ov.history?.length) {
@@ -3228,10 +3226,24 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
       const byTs = new Map(bars.map(b => [b.timestamp, b]));
       for (const h of ov.history) {
         const bar = byTs.get(h.ts);
-        if (bar) add('strategyMarker', [{ timestamp: bar.timestamp, value: h.dir === 'long' ? bar.low : bar.high }], { dir: h.dir, past: true });
+        if (bar) add('strategyMarker', [{ timestamp: bar.timestamp, value: bar.close }], { dir: h.dir, past: true });
       }
     }
   }, [strategyOverlay, chartReady, themeInk, ovLabelProbe, barsTick]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ── The picked strategy's forming arrow, redrawn as the live price moves ──
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart || !chartReady) return;
+    const ids: string[] = [];
+    for (const f of forming.strategy) {
+      const bar = chart.getDataList().find(b => b.timestamp === f.timestamp);
+      if (!bar) continue;
+      const id = chart.createOverlay({ name: 'strategyMarker', lock: true, points: [{ timestamp: bar.timestamp, value: bar.close }], extendData: { dir: f.dir, forming: true } } as OverlayCreate);
+      if (typeof id === 'string') ids.push(id);
+    }
+    return () => ids.forEach(id => chart.removeOverlay({ id }));
+  }, [forming, chartReady]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Publish the newest structure break upward. Separate from the drawing effect
   // below so it is not gated on showPA - a consumer scoring the market wants the
