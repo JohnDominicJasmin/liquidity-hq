@@ -308,14 +308,17 @@ function drawFullChart(canvas: HTMLCanvasElement, pts: FRPoint[], isLight: boole
   };
   const end = pts.length - 1;
   const lastLabel = end >= 0 ? labelAt(pts[end].ts) : '';
-  const lastLeft = end >= 0 ? xs(end) - ctx.measureText(lastLabel).width / 2 : 0;
+  const lastHalf = ctx.measureText(lastLabel).width / 2;
+  const lastLeft = end >= 0 ? Math.min(xs(end), W - lastHalf - 1) - lastHalf : 0;
   let right = -Infinity, before = '';
   pts.forEach((p, i) => {
     const label = i === end ? lastLabel : labelAt(p.ts);
     const half = ctx.measureText(label).width / 2;
     if (i !== end && (label === before || label === lastLabel || xs(i) - half < right + 10 || xs(i) + half + 10 > lastLeft)) return;
-    ctx.fillText(label, xs(i), PT + CH + 7);
-    right = xs(i) + half; before = label;
+    /* Held inside the drawing: the last date was cut at its right edge. */
+    const at = Math.min(xs(i), W - half - 1);
+    ctx.fillText(label, at, PT + CH + 7);
+    right = at + half; before = label;
   });
 }
 
@@ -532,10 +535,10 @@ export default function FundingTerminal() {
             {/* A scroll box with no focusable child cannot be scrolled from the keyboard (axe scrollable-region-focusable, #1185). tabIndex 0 puts it in the tab order; the page-wide :focus-visible ring shows it. The name is the card's own heading, already translated. Same pattern as the history list below. */}
             <div role="region" tabIndex={0} aria-label={t('FUNDING_REGIME_OVERVIEW_LABEL')} style={{ maxHeight: 220, minHeight: 220, overflowY: 'auto' }}>   {/* THE SAME 220 PX AS THE HELD PLACEHOLDER (QA #2998: on a load with one live coin the list was 29 px and the table below jumped up 216 px when it replaced the held box; the box now keeps its size whatever the count) */}
               {/* ONE BLOCK, CENTRED IN THE PANEL, its columns aligned (owner, page 9). */}
-              {/* The columns are the block's own, shared by every row, so it is only as wide as its words and sits in the middle. */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'auto auto auto', justifyContent: 'center', columnGap: 16 }}>
+              {/* A centred block, and each row spread across it: coin at the left, rate in the middle, state at the right edge (PM, page 9). */}
+              <div style={{ width: 'min(100%, 420px)', margin: '0 auto' }}>
               {liveCoins.map(({ id, fr, sig, carryArb, contraShort, contraLong }) => (
-                <div key={id} style={{ display: 'grid', gridTemplateColumns: 'subgrid', gridColumn: '1 / -1', alignItems: 'center', padding: '4px 0', borderTop: '0.5px solid var(--bdr)' }}>
+                <div key={id} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto minmax(0, 1fr)', columnGap: 10, alignItems: 'center', padding: '4px 0', borderTop: '0.5px solid var(--bdr)' }}>
                   {/* PLAIN TEXT, NOT THE BADGE COLOUR (#734, owner ruling).
                       Same change as app/funding/page.tsx and for the same
                       reason - the badge hue is written for a dot at the 3:1
@@ -544,10 +547,10 @@ export default function FundingTerminal() {
                   <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 800, color: 'var(--txt)', fontFamily: 'var(--font-mono), monospace' }}>
                     {id.toUpperCase()}
                   </span>
-                  <span style={{ fontSize: 'var(--fs-caption)', color: frColor(fr), fontFamily: 'var(--font-mono), monospace', textAlign: 'right' }}>
+                  <span style={{ fontSize: 'var(--fs-caption)', color: frColor(fr), fontFamily: 'var(--font-mono), monospace', textAlign: 'center' }}>
                     {frFmt(fr)}
                   </span>
-                  <span style={{ display: 'flex', flexWrap: 'wrap', columnGap: 8, fontSize: 'var(--fs-caption)', color: sig.color, fontWeight: 600 }}>
+                  <span style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', textAlign: 'end', columnGap: 8, fontSize: 'var(--fs-caption)', color: sig.color, fontWeight: 600 }}>
                     {fundingWord(t, sig.band)}
                   
 
