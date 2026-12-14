@@ -9937,10 +9937,12 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .frh-under { display: block; font-size: var(--fs-micro); font-weight: 500; }
   .frh-list-scroll { overflow-x: hidden; }
   .frh-table { table-layout: fixed; }
-  .frh-table th, .frh-table td { padding: 5px 4px; white-space: normal; overflow-wrap: break-word; }
-  .frh-table th:first-child, .frh-table td:first-child { padding-left: 10px; width: 29%; }
-  .frh-table th:nth-child(2) { width: 25%; }
-  .frh-table th:nth-child(4) { width: 22%; }
+  .frh-table th, .frh-table td { padding: 5px 4px; white-space: normal; }
+  .frh-table th { overflow-wrap: normal; word-break: keep-all; hyphens: none; }   /* a head wraps between words, never inside one */
+  .frh-table td { overflow-wrap: break-word; }
+  .frh-table th:first-child, .frh-table td:first-child { padding-left: 10px; width: 26%; }
+  .frh-table th:nth-child(2) { width: 24%; }
+  .frh-table th:nth-child(4) { width: 21%; }
   .frh-table th:nth-child(3), .frh-table td:nth-child(3), .frh-sig-hint { display: none; }
   .frh-spark-th, .frh-spark-cell { min-width: 0; width: auto; }
   .frh-table th:last-child, .frh-table td:last-child { padding: 3px 10px 3px 4px !important; }
@@ -9953,4 +9955,10 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 @media (max-width: 360px) {
   .mr-top { flex-direction: column; gap: 8px; }
   .mr-score-block { text-align: start; }
+}
+
+/* ONE COLUMN UP TO A TABLET (owner pictures, 768): side by side the table got half the width and lost its last column. */
+@media (min-width: 641px) and (max-width: 1023px) {
+  .frh-split { grid-template-columns: 1fr; }
+  .frh-detail-sticky { position: static; }
 }
