@@ -7,6 +7,9 @@ import { useAuth } from '@/components/AuthProvider';
 import { isGatedTf } from '@/lib/limits';
 import { formatRsi } from '@/lib/rsi';
 
+/* A stored capital label shown in sentence case (M6 item 1). Kept local: this file's test loads it with a fixed list of modules. */
+const sentenceCase = (s: string): string => s.charAt(0) + s.slice(1).toLowerCase();
+
 /* 'unknown' IS NOT 'neutral' (#1185). An absent RSI used to return 'neutral', which is also what a
    real 43-57 reading returns - so the badge said "Neutral" whether the market was balanced or we
    had no number at all, and those are different facts. The bar was already honest (it renders
@@ -280,8 +283,8 @@ export default function MultiTFAlignment({ coin: coinProp }: { coin?: string }) 
       }}>
         <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', fontWeight: 600 }}>{t('MULTI_TF_ALIGNMENT_COL_TF')}</span>
         <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', fontWeight: 600 }}>{t('MULTI_TF_ALIGNMENT_COL_RSI')}</span>
-        <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', fontWeight: 600, textAlign: 'right' }}>{t('MULTI_TF_ALIGNMENT_COL_VAL')}</span>
-        <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', fontWeight: 600, textAlign: 'right' }}>{t('MULTI_TF_ALIGNMENT_COL_BIAS')}</span>
+        <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', fontWeight: 600, textAlign: 'right' }}>{sentenceCase(t('MULTI_TF_ALIGNMENT_COL_VAL'))}</span>
+        <span style={{ fontSize: 'var(--fs-micro)', color: 'var(--txt3)', fontWeight: 600, textAlign: 'right' }}>{sentenceCase(t('MULTI_TF_ALIGNMENT_COL_BIAS'))}</span>
       </div>
 
       <RsiRow tf="5m"  rsi={rsi5m} bias={bias5m} locked={locked('5m')} />
