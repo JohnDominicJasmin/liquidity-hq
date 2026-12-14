@@ -369,7 +369,7 @@ test('D2. LandingTerminal reads the dictionary for the footer words and builds t
 });
 
 /* ═════════════════════════ E. global-error and the two screens ═════════════════════════ */
-type Copy = Record<string, { title: string; body: string; again: string; home: string; dir?: string }>;
+type Copy = Record<string, { title: string; body: string; again: string; home: string; report: string; dir?: string }>;
 const geSrc = read('app/global-error.tsx');
 function loadCopy(src: string): Copy {
   const s = src.indexOf('const COPY'); assert.ok(s >= 0, 'CONTROL: COPY not found');
