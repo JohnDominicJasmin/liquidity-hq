@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useAuth } from '@/components/AuthProvider';
 import { getWhopCheckoutUrl, getWhopEmbed, isProBuyable, isWhopCheckoutConfiguredAnnual, isWhopCheckoutConfiguredFortnightly, type CheckoutPlan } from '@/lib/checkout';
 import LoadingState from '@/components/LoadingState';
+import ProWelcome from '@/components/ProWelcome';
 import { EntitlementUnknownCard } from '@/components/UpgradeGateModal';
 import { useLabels } from '@/lib/labels';
 import { FREE_PLAN_FEATURES, PRO_PLAN_FEATURES } from '@/lib/planFeatures';
@@ -522,7 +523,8 @@ export default function UpgradePage() {
   return (
     <div className="upgrade-term-wrap" style={{ minHeight: '100vh', background: 'var(--bg)', color: 'var(--txt)', fontFamily: 'inherit' }}>
 
-      {/* Nav */}
+      {/* Nav. Not on the welcome screen: a second bordered bar inside the app's own header was a box in a box (page 3). */}
+      {!isPro && (
       <nav style={{ position: 'sticky', top: 0, zIndex: 100, background: 'var(--bg)', padding: '0 24px', height: 52, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         {/* minHeight for WCAG 2.2 SC 2.5.8 - a standalone back link, not one
             inside a sentence, so the inline exception does not apply. Was 44x20. */}
@@ -534,6 +536,7 @@ export default function UpgradePage() {
         </span>
         <div style={{ width: 48 }} />
       </nav>
+      )}
 
       {/* Page body */}
       <div style={{ maxWidth: 860, margin: '0 auto', padding: '56px 24px 80px' }}>
@@ -575,16 +578,9 @@ export default function UpgradePage() {
             role="status"
             data-testid="upgrade-purchase-banner"
             data-state={isPro ? 'pro' : user ? 'pending' : 'signed-out'}
-            style={{ maxWidth: 520, margin: '0 auto 28px', padding: '14px 18px', color: 'var(--txt)', fontSize: 'var(--fs-label)', lineHeight: 1.5, textAlign: 'center' }}
+            style={isPro ? { margin: '0 auto' } : { maxWidth: 520, margin: '0 auto 28px', padding: '14px 18px', color: 'var(--txt)', fontSize: 'var(--fs-label)', lineHeight: 1.5, textAlign: 'center' }}
           >
-            {isPro ? t('UPGRADE_PURCHASE_PRO') : user ? t(checkGaveUp ? 'UPGRADE_PURCHASE_PENDING_LATE' : 'UPGRADE_PURCHASE_PENDING') : t('UPGRADE_PURCHASE_SIGNED_OUT')}
-            {isPro && (
-              <div style={{ marginTop: 12 }}>
-                <Link href="/arena" className="lp-btn-primary" data-testid="upgrade-purchase-cta" style={{ minHeight: 44 }}>
-                  {t('UPGRADE_PURCHASE_PRO_CTA')}
-                </Link>
-              </div>
-            )}
+            {isPro ? <ProWelcome /> : user ? t(checkGaveUp ? 'UPGRADE_PURCHASE_PENDING_LATE' : 'UPGRADE_PURCHASE_PENDING') : t('UPGRADE_PURCHASE_SIGNED_OUT')}
             {/* PM's review of #2068: the line told them to sign in and gave them nowhere to click.
                 `next` carries the MARKER back, not a bare /upgrade, so after signing in they land on
                 this same banner in whichever state their plan then puts them - Pro, or pending with
