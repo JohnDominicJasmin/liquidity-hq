@@ -391,7 +391,7 @@ export default function GrokChat() {
        when the circle hides at least a quarter of it. Tab bars are left out (they sit under the circle by design). */
     const CONTROLS = 'a,button,input,select,textarea,[role="button"],[role="checkbox"],[role="switch"],[role="tab"],summary';
     /* TABLE DATA COUNTS TOO (owner, 2026-12-14: the button sat on the calendar's Impact column): a cell under the circle tucks it away like a field does. */
-    const CONTENT = 'td,th,.ec-row > *,.ne-row > *,.ecw-impact-chip,.ncard-grid-headline,.ncard-impact-text,.ncard-meta,.sotd-text,.ax-body,.ax-small,.ph-line';
+    const CONTENT = 'td,th,.ec-row > *,.ne-row > *,.ecw-impact-chip,.ncard-grid-headline,.ncard-impact-text,.ncard-meta,.sotd-text,.ax-body,.ax-small,.ph-line,.s-name,.s-text,.macro-item-price';
     const check = () => {
       raf = 0;
       if (openRef.current) { setFabCovering(false); return; }   // AT EVERY WIDTH: on a desktop the circle used to cover footer links and a list's "Delete alert" (PM 2026-12-10, QA page 2/3)
