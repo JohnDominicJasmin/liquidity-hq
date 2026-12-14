@@ -1751,6 +1751,7 @@
   "HOURS_SEG_DEAD": "Quiet",
   "HOURS_SEG_LONDON": "London",
   "ALERTS_PRICE_ALERT_FOOTER": "Fires once when price crosses your target, then deactivates automatically.",
+  "ALERTS_PRICE_NEEDS_TELEGRAM": "Price alerts arrive on Telegram. Connect Telegram to receive them.",
   "ALERTS_PA_NOT_CONNECTED": "Telegram is not connected, so price alerts cannot reach you.",
   "ALERTS_PA_TURNED_OFF": "Price alerts are switched off, so none will be sent.",
   "ALERTS_PA_TURN_ON": "Turn on price alerts",
