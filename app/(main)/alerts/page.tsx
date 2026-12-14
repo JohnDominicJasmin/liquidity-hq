@@ -562,6 +562,9 @@ export default function AlertsPage() {
      read has answered: a failed read must not claim either. */
   const paNotConnected = settingsLoadStatus === 'ready' && !settings.telegram_chat_id;
   const paTurnedOff = mutedLoaded && !muteLoadFailed && muted.has('price_alerts');
+  /* 142cb: a level the price has already passed fires on the next check. Said before saving, with the other direction one tap away. */
+  const paTarget = parseFloat(paPrice);
+  const paPassed = paLive != null && paTarget > 0 && (paDir === 'above' ? paLive >= paTarget : paLive <= paTarget);
   const connectForPriceAlerts = () => {
     document.getElementById('connect-telegram')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     if (!linkCode && !linkIssuing) void requestLinkCode();
@@ -1049,6 +1052,16 @@ export default function AlertsPage() {
           <button type="button" className="tjx-outline accent" onClick={addPriceAlert} disabled={paAdding || !paPrice}>
             {paAdding ? t('ALERTS_ADDING') : t('ALERTS_ADD_ALERT_BUTTON')}
           </button>
+          <div role="status">
+            {paPassed && (
+              <div data-testid="price-alert-passed" className="ax-small" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 12px', marginTop: 10 }}>
+                <span style={{ color: 'var(--txt2)' }}>{t(paDir === 'above' ? 'ALERTS_PA_ALREADY_ABOVE' : 'ALERTS_PA_ALREADY_BELOW')}</span>
+                <button type="button" className="tjx-outline fit" data-testid="price-alert-flip" onClick={() => setPaDir(paDir === 'above' ? 'below' : 'above')}>
+                  {t(paDir === 'above' ? 'ALERTS_PA_USE_BELOW' : 'ALERTS_PA_USE_ABOVE')}
+                </button>
+              </div>
+            )}
+          </div>
           {paError && <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)', marginTop: 8 }}>{paError}{paError === t('ALERTS_ERR_SIGN_IN') && <SignInAgainLink />}</div>}
           {paAtLimit && oldestAlert && (
             <button type="button" className="tjx-outline fit" data-testid="remove-oldest-and-add" disabled={paAdding} onClick={() => { void removeOldestAndAdd(); }} style={{ marginTop: 8, minHeight: 44 }}>
