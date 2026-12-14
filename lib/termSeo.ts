@@ -1,0 +1,32 @@
+/* The search title and description of a glossary term's own page (/learn/<term>). Pure, so a test can run it over every term.
+   The root layout's template appends " - LiquidityHQ" (14 characters), so the part here stays at 45 or fewer: a long term loses its parenthetical ("Session Windows (Sunday window...)"
+   becomes "Session Windows"); the full term is still the page heading. */
+export function termPageTitle(term: string): string {
+  const full = `What is ${term}?`;
+  if (full.length <= 45) return full;
+  const short = term.replace(/\s*\(.*$/, '').trim();
+  return `What is ${short}?`.slice(0, 45);
+}
+
+/** The first sentences of the definition that fit in 155 characters (a snippet shows about 160); a first sentence longer than that is cut at a word. */
+export function termPageDescription(definition: string): string {
+  const text = definition.replace(/\s+/g, ' ').trim();
+  if (text.length <= 155) return text;
+  /* "vs." and "e.g." end no sentence: hide their stops while the sentences are found. */
+  const hidden = text.replace(/\b(vs|e\.g|i\.e)\./g, (m) => m.replace(/\./g, '\0'));
+  const sentences = hidden.match(/[^.!?]+[.!?]+(?:\s|$)/g) ?? [];
+  let out = '';
+  for (const s of sentences) {
+    if ((out + s).trim().length > 155) break;
+    out += s;
+  }
+  if (out.trim().length >= 40) return out.replace(/\0/g, '.').trim();
+  let cut = text.slice(0, 154);
+  cut = cut.slice(0, cut.lastIndexOf(' '));
+  /* prefer a clause end over a dangling word */
+  const clause = Math.max(cut.lastIndexOf(', '), cut.lastIndexOf(': '), cut.lastIndexOf(' - '));
+  if (clause >= 70) cut = cut.slice(0, clause);
+  /* never end inside an open bracket */
+  if (cut.lastIndexOf('(') > cut.lastIndexOf(')')) cut = cut.slice(0, cut.lastIndexOf('(')).trim();
+  return cut.trim();
+}
