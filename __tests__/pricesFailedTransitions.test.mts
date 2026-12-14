@@ -16,7 +16,6 @@ const one = (re: RegExp, what: string): string => {
   assert.equal(hits.length, 1, `${what}: expected the setter exactly once, found ${hits.length}`);
   return hits[0][1];
 };
-// eslint-disable-next-line @typescript-eslint/no-implied-eval
 const fn = (args: string[], expr: string) => new Function(...args, `return (${expr});`) as (...a: unknown[]) => unknown;
 
 test('P1. the store starts with no failure: nothing has been asked yet', () => {
