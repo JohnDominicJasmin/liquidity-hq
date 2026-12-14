@@ -144,7 +144,7 @@ export const en: LandingDict = {
   },
   features: {
     label: 'What you get',
-    h2: 'Everything a serious trader needs',
+    h2: 'What you get',
     sub: 'Live signals, alerts, and analysis - each tool built to answer one specific question.',
     openLabel: 'Open',
     cards: [
@@ -263,7 +263,7 @@ export const ko: LandingDict = {
   },
   features: {
     label: '제공 기능',
-    h2: '진지한 트레이더에게 필요한 모든 것',
+    h2: '제공하는 기능',
     sub: '신호, 알림, 분석까지 - 각 도구는 하나의 질문에 답하도록 만들어졌습니다.',
     openLabel: '열기',
     cards: [
@@ -379,7 +379,7 @@ export const zh: LandingDict = {
   },
   features: {
     label: '您将获得',
-    h2: '专业交易者所需的一切',
+    h2: '你能获得什么',
     sub: '信号、提醒与分析--每个工具只为回答一个特定问题而生。',
     openLabel: '打开',
     cards: [
@@ -495,7 +495,7 @@ export const ar: LandingDict = {
   },
   features: {
     label: 'ما ستحصل عليه',
-    h2: 'كل ما يحتاجه المتداول الجاد',
+    h2: 'ما الذي تحصل عليه',
     sub: 'إشارات وتنبيهات وتحليلات مباشرة - كل أداة مصمّمة للإجابة عن سؤال محدد بدقة تفوق أي بديل آخر. كل ذلك متاح مجانًا.',
     openLabel: 'افتح',
     cards: [
@@ -636,7 +636,7 @@ export const ru: LandingDict = {
   },
   features: {
     label: 'Что вы получаете',
-    h2: 'Всё, что нужно серьёзному трейдеру',
+    h2: 'Что вы получаете',
     sub: 'Сигналы, оповещения и анализ в реальном времени - каждый инструмент отвечает на один конкретный вопрос.',
     openLabel: 'Открыть',
     cards: [
