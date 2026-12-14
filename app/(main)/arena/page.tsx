@@ -1,5 +1,8 @@
 ﻿'use client';
+import { signInWallHref } from '@/lib/signInWall';
 import { useUndoDelete } from '@/components/UndoToast';
+import { useNoticeToast } from '@/components/NoticeToast';
+import { notificationBlockedKey } from '@/lib/notificationHelp';
 import { useUserDraft } from '@/lib/userDraft';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { useState, useEffect, useMemo, useRef, useCallback, useDeferredValue, Suspense } from 'react';
@@ -20,6 +23,7 @@ import { getSessionName, plainSessionName } from '@/lib/session';
 import { aiErrorText } from '@/lib/aiErrorText';
 import { useNews } from '@/components/NewsProvider';
 import { getAuthToken } from '@/lib/supabase';
+import { coinMatches } from '@/lib/coinSearch';
 import { ARENA_HISTORY_NAME, ARENA_RESULTS_NAME, readAccountItem, readTabItem, writeAccountItem, writeTabItem } from '@/lib/accountStorage';
 import { useAuth } from '@/components/AuthProvider';
 import { useSettings } from '@/lib/settings';
@@ -268,6 +272,9 @@ interface HistItem {
   entry?: string;
   reasoning?: string;
   session?: string;
+  /** 142de: which read it was. Absent on lines saved before this. */
+  tf?: string;
+  mode?: 'quick' | 'deep';
 }
 
 const ARENA_HIST_KEY = ARENA_HISTORY_NAME;
@@ -744,6 +751,8 @@ function ArenaContent() {
   /* Kept in this browser until sent, per account and per coin (lib/userDraft.ts, #2875 item 12). */
   const alertPriceDraft = useUserDraft(`alert-price-${selectedCoin}`, user?.id);
   const alertPrice = alertPriceDraft.value;
+  const alertNowPrice = store.coins[selectedCoin]?.price;
+  const alertNowText = alertNowPrice ? (alertNowPrice >= 1000 ? alertNowPrice.toLocaleString(undefined, { maximumFractionDigits: 0 }) : String(Number(alertNowPrice.toPrecision(6)))) : null;
   const [alertDir,      setAlertDir]      = useState<'above' | 'below'>('above');
   const alertLabelDraft = useUserDraft('alert-note', user?.id);
   const alertLabel = alertLabelDraft.value;
@@ -768,8 +777,9 @@ function ArenaContent() {
       setUpgradeGate(t('ALERTS_PRICE_ALERTS_LABEL'));
       return;
     }
-    const price = store.coins[selectedCoin]?.price;
-    alertPriceDraft.set(alertPriceDraft.stored() || (price ? String(price) : '')); // an unsent price comes back before the live one
+    /* THE BOX STARTS EMPTY (PM, 2026-12-10, rehearsal decision 2): a live price filled in as the value could be added unchanged and fire at once. Only the visitor's own unsent price comes back;
+       the current price is the placeholder and a helper line below (alertNowText). */
+    alertPriceDraft.set(alertPriceDraft.stored());
     setAlertDir('above');
     alertLabelDraft.set(alertLabelDraft.stored());
     setAlertSuccess(false);
@@ -1293,28 +1303,29 @@ function ArenaContent() {
     if ('Notification' in window && Notification.permission === 'granted') setNotifEnabled(true);
   }, []);
 
+  const notice = useNoticeToast();
   const enableNotifications = async () => {
     // #1042: an anti-fingerprinting extension's Notification stub passes
     // 'Notification' in window but has no requestPermission method - feature-
     // detect the method too, not just the object, same as app/settings/page.tsx.
     if (!('Notification' in window) || typeof Notification.requestPermission !== 'function') {
-      alert(t('ARENA_ALERT_NOTIFS_UNSUPPORTED')); return;
+      notice.show(t('ARENA_ALERT_NOTIFS_UNSUPPORTED')); return;
     }
     if (Notification.permission === 'granted') { setNotifEnabled(true); return; }
     const perm = await Notification.requestPermission();
     if (perm === 'granted') setNotifEnabled(true);
-    else alert(t('ARENA_ALERT_NOTIFS_DENIED'));
+    else notice.show(t(notificationBlockedKey()));
   };
 
   const fireNotif = useCallback(async (title: string, body: string) => {
     if (!notifEnabled) return;
     try {
       const reg = await navigator.serviceWorker.ready;
-      reg.showNotification(title, { body, icon: '/icons/icon-192.png' });
+      reg.showNotification(title, { body, icon: '/icons/icon-192.png', data: { url: `/arena?coin=${selectedCoin}` } });
     } catch {
-      try { new Notification(title, { body }); } catch { /* */ }
+      try { new Notification(title, { body }).onclick = () => window.focus(); } catch { /* */ }
     }
-  }, [notifEnabled]);
+  }, [notifEnabled, selectedCoin]);
 
   useEffect(() => {
     if (!notifEnabled) return;
@@ -1473,7 +1484,8 @@ function ArenaContent() {
 
     /* Squeeze score */
     const sq = computeSqueezeScore(coin);
-    const squeezeScore = sq.score + '/100 - ' + sq.label;
+    /* AN UNKNOWN SCORE IS NOT 0 (data integrity): fewer than two inputs sends the word, never "0/100". */
+    const squeezeScore = sq.enough ? sq.score + '/100 - ' + sq.label : 'unavailable';
 
     /* Options */
     const pcRatio = store.btcPcRatio != null
@@ -1720,7 +1732,7 @@ function ArenaContent() {
         const cvdChip = coin?.cvdDivergence === 'bullish' ? 'CVD ↑' : coin?.cvdDivergence === 'bearish' ? 'CVD ↓' : 'CVD -';
         const tkr     = coin?.takerBuyRatio != null ? 'Tkr ' + (coin.takerBuyRatio * 100).toFixed(0) + '%' : 'Tkr -';
         const rsi     = coin?.rsi14 != null ? 'RSI ' + Math.round(coin.rsi14) : 'RSI -';
-        return `Score ${sq.score}/100 · ${sq.label} · ${oiChip}, ${cvdChip}, ${tkr}, ${rsi}`;
+        return `${sq.enough ? `Score ${sq.score}/100 · ${sq.label}` : 'Score unavailable'} · ${oiChip}, ${cvdChip}, ${tkr}, ${rsi}`;
       })(),
       oi1hChange: (() => {
         const { coin: stampedCoin, pct, signal } = oi1hDataRef.current;
@@ -2015,7 +2027,7 @@ function ArenaContent() {
       setHistory(h => [{
         signal: res.signal, confidence: res.confidence,
         coin: ctx.coin, time: new Date().toLocaleTimeString(dateLocale(locale)),
-        reasoning: res.reasoning, session: ctx.session,
+        reasoning: res.reasoning, session: ctx.session, tf: readTf, mode: mode === 'deep' ? ('deep' as const) : ('quick' as const),
       }, ...h].slice(0, 10));
     } catch (e: unknown) {
       /* #1263: the server refuses a fast-timeframe read for a free account (403 PRO_REQUIRED) -
@@ -2114,6 +2126,22 @@ function ArenaContent() {
       if ((e as { code?: string }).code === 'READ_TIMEOUT') {
         setReadCanRetry(true);
         setReadError(t('ARENA_READ_TIMEOUT'));
+        setReadProLocked(false);
+        return;
+      }
+      {
+        const code = (e as { code?: string }).code;
+        const sentence = code === 'PLAN_UNKNOWN' || code === 'UNAVAILABLE' ? 'ARENA_READ_PLAN_UNKNOWN' : code === 'MARKET_UNAVAILABLE' ? 'ARENA_READ_MARKET_UNAVAILABLE' : code === 'COIN_REQUIRED' ? 'ARENA_READ_COIN_REQUIRED' : null;
+        if (sentence) {
+          setReadCanRetry(true);
+          setReadError(t(sentence));
+          setReadProLocked(false);
+          return;
+        }
+      }
+      if ((e as { code?: string }).code === 'READ_DROPPED') {
+        setReadCanRetry(true);
+        setReadError(t('ARENA_READ_DROPPED'));
         setReadProLocked(false);
         return;
       }
@@ -2229,7 +2257,7 @@ function ArenaContent() {
       }));
       return;
     }
-    if (!user) { window.location.href = '/login'; return; }
+    if (!user) { window.location.href = signInWallHref(`/arena?coin=${selectedCoin}&tf=${readTf}`, '/arena'); return; }
     if (coinLocked) return; // #1596: Quick and Deep do not run on a locked coin (the server refuses it too)
     const entry = resultsCache[selectedCoin];
     const force = !!(entry && entryLocale(entry) === locale && entry.mode === kind && entry.result.tf === readTf && Date.now() - entry.result.analyzedAt > 30_000);
@@ -2246,7 +2274,7 @@ function ArenaContent() {
   /* ONE GATING STATE for the run buttons, read by BOTH the top Quick/Deep/Ask buttons and the Strategy panel's run row (owner-reported 2026-11-17: on a locked coin the top buttons showed the lock while the panel's QUICK was filled and clickable). Locked = signed out or a coin not on the plan's list; disabled adds the ceiling, a read in flight, auth/plan still being read and the daily allowance used up. */
   /* A LOCKED CONTROL IS NOT INERT (owner rule, PM 2026-11-17: lock icon, tap opens the shared upgrade sheet). It keeps its locked look and aria-disabled, but a click or Enter opens the sheet ("Quick Research on HYPE is part of Pro."); a signed-out visitor is sent to sign in as before. Only the states that are really unavailable (plan being read, a read running, the daily allowance used up, above the analysis ceiling) stay disabled. */
   const lockedClick = (feature: string) => {
-    if (!user) { window.location.href = '/login'; return; }
+    if (!user) { window.location.href = signInWallHref(`/arena?coin=${selectedCoin}&tf=${readTf}`, '/arena'); return; }
     setUpgradeGate(t('ARENA_GATE_FEATURE_ON_COIN', { feature, coin: selectedCoin.toUpperCase() }));
   };
   const runGate = {
@@ -2367,7 +2395,7 @@ function ArenaContent() {
   /* SEARCH AND CATEGORY COMBINE. `scannerRows` is already narrowed to the active category; the search narrows it further. Typing never touches the
      category and choosing a category never touches the search. The name a trader sees (NVDA) is matched as well as the id. */
   const scannerQ = scannerSearch.trim().toLowerCase();
-  const scannerMatches = (c: CoinId) => !scannerQ || c.toLowerCase().includes(scannerQ) || displayCoin(c).toLowerCase().includes(scannerQ);
+  const scannerMatches = (c: CoinId) => !scannerQ || coinMatches(c, scannerQ) || displayCoin(c).toLowerCase().includes(scannerQ);
   const visibleScannerRows = scannerQ ? scannerRows.filter(r => scannerMatches(r.c)) : scannerRows;
   /* Live count per chip for the CURRENT search, so the trader sees where the matches are. Only while the list is open. */
   const catCounts: Record<CoinCategory, number> | null = scannerOpen
@@ -2535,6 +2563,7 @@ function ArenaContent() {
           })()}
           </button>
 
+          {notice.node}
           {/* Notification bell - now a SIBLING of the trigger button, not a
               child of it. Kept as div[role=button] rather than reverted to a
               real <button> only because the surrounding markup has not changed
@@ -2903,6 +2932,12 @@ function ArenaContent() {
         )}
         {/* The daily counts, on this row at 1024 px and wider (hidden below; the usage bar under the row is hidden above). */}
         <UsageInline />
+        {/* 142db: why Quick and Deep are greyed, in sight: a phone has no hover to show the button's own hint. */}
+        {aboveAnalysisCeiling && (
+          <span data-testid="analysis-ceiling-note" role="note" style={{ alignSelf: 'center', fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>
+            {t('ARENA_ANALYSIS_CEILING_TITLE')}
+          </span>
+        )}
         {/* The reason, in plain sight: a disabled control with its explanation only in a tooltip is a silent no. */}
         {user && !alertCoinCovered && (
           <span data-testid="alert-main-coins-only" role="note" style={{ alignSelf: 'center', fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>
@@ -2968,7 +3003,8 @@ function ArenaContent() {
                     type="number"
                     value={alertPrice}
                     onChange={e => alertPriceDraft.type(e.target.value)}
-                    placeholder={t('ARENA_ALERT_PRICE_PLACEHOLDER')}
+                    placeholder={alertNowText ?? t('ARENA_ALERT_PRICE_PLACEHOLDER')}
+                    aria-describedby={alertNowText ? 'arena-alert-price-now' : undefined}
                     style={{ flex: 1, minWidth: 0, padding: '7px 0', fontSize: 'var(--fs-body)', fontFamily: 'var(--font-mono), monospace', border: 'none', background: 'transparent', color: 'var(--txt)' }}
                   />
                   <span style={{
@@ -2979,6 +3015,7 @@ function ArenaContent() {
                     {displayCoin(selectedCoin)}
                   </span>
                 </div>
+                {alertNowText && <div id="arena-alert-price-now" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 6 }}>{t('ALERTS_PRICE_NOW', { coin: displayCoin(selectedCoin), price: alertNowText })}</div>}
               </div>
 
               {/* Optional label */}
@@ -3038,7 +3075,7 @@ function ArenaContent() {
         <div className="arena-err">
           {readError}
           {readProLocked && (
-            <>{' '}<Link href="/upgrade" style={{ color: 'inherit', fontWeight: 600, textDecoration: 'underline' }}>{t('TNAV_UPGRADE_LABEL')}</Link></>
+            <>{' '}<Link href="/upgrade" style={{ color: 'inherit', fontWeight: 600, textDecoration: 'underline' }}>{entitlementStatus === 'entitled' ? t('TRIAL_BANNER_CTA') : t('TNAV_UPGRADE_LABEL')}</Link></>
           )}
           {readCanRetry && (
             <>{' '}<button type="button" data-testid="arena-read-retry" onClick={() => (runGate[readMode].locked ? runGate[readMode].onLocked() : runStrategy(readMode, strategySelection))} disabled={runGate[readMode].disabled} style={{ minHeight: 28, padding: '0 10px', background: 'none', border: '1px solid currentColor', borderRadius: 6, color: 'inherit', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('COMMON_TRY_AGAIN')}</button></>
@@ -3183,7 +3220,7 @@ function ArenaContent() {
 
             {/* #985 gap 3: selection changed since this read was computed */}
             {selectionChanged && (
-              <div className="arena-override-notice">{t('ARENA_STALE_SETTINGS_NOTICE')}</div>
+              <div className="arena-override-notice">{t('ARENA_STALE_SETTINGS_NOTICE')} <button type="button" data-testid="arena-stale-run-again" onClick={() => (runGate[readMode].locked ? runGate[readMode].onLocked() : runStrategy(readMode, strategySelection))} disabled={runGate[readMode].disabled} style={{ minHeight: 28, padding: '0 10px', background: 'none', border: '1px solid currentColor', borderRadius: 6, color: 'inherit', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('ARENA_STALE_RUN_AGAIN')}</button></div>
             )}
 
             {/* THE WHY LINES GO THROUGH ReasoningText, never a bare string (#1263): both the WHY bullets (`result.why`) and their
@@ -3301,14 +3338,14 @@ function ArenaContent() {
         <div role="status" aria-live="polite" data-testid="arena-plan-checking" style={{ margin: '0 0 8px', fontSize: 'var(--fs-caption)', color: 'var(--txt2)' }}>{t('ARENA_PLAN_CHECKING')}</div>
       )}
       {/* ── CHART - KLineChart with auto Entry/SL/TP overlays ── */}
-      <KLineProChart onLiveBars={onLiveBars} coin={selectedCoin} tf={readTf} onTfChange={handleTfChange} result={result} emaSignal={emaSignal} chartAlerts={chartAlerts} onAlertMove={handleAlertMove} gexLevels={selectedCoin === 'btc' ? { flip: store.btcGexFlip, maxPain: store.btcMaxPain } : null} liqClusters={chartLiqClusters} liqLevels={liqLevels} liqHistOnly={liqHistOnly} liqHistPartial={liqHistPartial || liqWin.partial} liqHistStatus={liqHistStatus} liqHistDays={liqProf.days} onStructure={setChartStructure} indicators={strategySelection} indicatorParams={strategyParams} strategyOverlay={arenaStrategy ? strategyState.result?.overlay ?? null : null} strategyNoSetup={!!arenaStrategy && strategyState.result?.verdict === 'wait' && !(strategyState.result.overlay && (strategyState.result.overlay.levels.length || strategyState.result.overlay.zones.length || strategyState.result.overlay.lines.length))} showSR={showSRDrawn} onShowSRChange={v => (layersLocked ? openLayersGate() : setShowSR(v))} showLiq={showLiqDrawn} onShowLiqChange={v => (layersLocked ? openLayersGate() : setShowLiq(v))} showEma={showEma} showRsi={showRsi || pickedStrategyId === 'rsi_divergence'} onUnlock={() => setUpgradeGate(t('ARENA_DRAW_STRUCTURE_GATE_FEATURE_LABEL'))} />
+      <KLineProChart onLiveBars={onLiveBars} coin={selectedCoin} tf={readTf} onTfChange={handleTfChange} result={result} emaSignal={emaSignal} chartAlerts={chartAlerts} onAlertMove={handleAlertMove} gexLevels={selectedCoin === 'btc' ? { flip: store.btcGexFlip, maxPain: store.btcMaxPain } : null} liqClusters={chartLiqClusters} liqLevels={liqLevels} liqHistOnly={liqHistOnly} liqHistPartial={liqHistPartial || liqWin.partial} liqHistStatus={liqHistStatus} liqHistDays={liqProf.days} liqHistReadAt={liqWin.at} onStructure={setChartStructure} indicators={strategySelection} indicatorParams={strategyParams} strategyOverlay={arenaStrategy ? strategyState.result?.overlay ?? null : null} strategyNoSetup={!!arenaStrategy && strategyState.result?.verdict === 'wait' && !(strategyState.result.overlay && (strategyState.result.overlay.levels.length || strategyState.result.overlay.zones.length || strategyState.result.overlay.lines.length))} showSR={showSRDrawn} onShowSRChange={v => (layersLocked ? openLayersGate() : setShowSR(v))} showLiq={showLiqDrawn} onShowLiqChange={v => (layersLocked ? openLayersGate() : setShowLiq(v))} showEma={showEma} showRsi={showRsi || pickedStrategyId === 'rsi_divergence'} onUnlock={() => setUpgradeGate(t('ARENA_DRAW_STRUCTURE_GATE_FEATURE_LABEL'))} />
       {/* ── Auth / upgrade notice ── BELOW THE CHART (arena layout shift, #1263). It exists only for a signed-out visitor and appears when auth resolves, about half a
           second after first paint. Above the chart it pushed the whole chart workspace down 54 px (QA's element measurement: CLS 0.041 on a CI build, 0.196 on the real network). Down here it can
           only push what is under the chart. */}
       {!user && !authLoading && (
         <div className="usage-auth-notice">
           {t('ARENA_AUTH_NOTICE')}{' '}
-          <Link href="/login" className="usage-auth-link">{t('ARENA_AUTH_SIGN_IN_LINK2')}</Link>
+          <Link href={signInWallHref(`/arena?coin=${selectedCoin}&tf=${readTf}`, '/arena')} className="usage-auth-link">{t('ARENA_AUTH_SIGN_IN_LINK2')}</Link>
         </div>
       )}
       {/* THE EMA RIBBON'S STRICTER-SIGNALS SWITCH (owner, 2026-11-17): one compact line directly under the chart (so before the Strategy panel on a phone and before the EMA ribbon card on a desktop), no longer a card with a description line. It only
@@ -3350,7 +3387,7 @@ function ArenaContent() {
               "no marker at all" half of the audit's finding. Same labels,
               same condition, not a second wording for the same fact. */}
           {selectionChanged && (
-            <div className="arena-override-notice" style={{ margin: '0 0 10px' }}>{t('ARENA_STALE_SETTINGS_NOTICE')}</div>
+            <div className="arena-override-notice" style={{ margin: '0 0 10px' }}>{t('ARENA_STALE_SETTINGS_NOTICE')} <button type="button" onClick={() => (runGate[readMode].locked ? runGate[readMode].onLocked() : runStrategy(readMode, strategySelection))} disabled={runGate[readMode].disabled} style={{ minHeight: 28, padding: '0 10px', background: 'none', border: '1px solid currentColor', borderRadius: 6, color: 'inherit', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('ARENA_STALE_RUN_AGAIN')}</button></div>
           )}
           {/* THE PLAIN SUMMARY LINE moved to the top of the read card (above the reasons); this block is its detail: the chart read, the patterns and the reasoning, closed behind "More details" (owner rule 22). */}
           <details className="arena-more-details" data-testid="arena-more-details">
@@ -3595,7 +3632,7 @@ function ArenaContent() {
                   </span>
                   <span style={{ display: 'block' }}>
                     <span className="arena-hist-pair" style={{ display: 'block' }}>{h.coin}</span>
-                    <span className="arena-hist-time" style={{ display: 'block' }}>{h.time}{h.session ? `, ${h.session}` : ''}</span>
+                    <span className="arena-hist-time" style={{ display: 'block' }}>{h.time}{h.session ? `, ${h.session}` : ''}{h.tf ? `, ${h.tf}` : ''}{h.mode ? `, ${t(h.mode === 'deep' ? 'USAGE_METER_DEEP_LABEL' : 'USAGE_METER_QUICK_LABEL')}` : ''}</span>
                   </span>
                 </span>
                 <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
