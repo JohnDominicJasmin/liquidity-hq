@@ -192,6 +192,13 @@ export default function HypothesisTracker() {
     if (!evidenceState[id]) await fetchEvidence(id);
   }, [expandedId, evidenceState, fetchEvidence]);
 
+  /* 142cn: a half-written piece of evidence comes back too, with its hypothesis open. */
+  useFormDraft('hypothesis-evidence', user?.id, { id: expandedId, type: evType, content: evContent, source: evSource }, !expandedId || (!evContent && !evSource), kept => {
+    if (!kept.id) return;
+    setExpandedId(kept.id); setEvType(kept.type); setEvContent(kept.content); setEvSource(kept.source);
+    void fetchEvidence(kept.id);
+  });
+
   const createHypothesis = async () => {
     if (!cfTitle.trim() || !cfHypothesis.trim()) return;
     setCfSaving(true);
@@ -296,6 +303,8 @@ export default function HypothesisTracker() {
     } finally { setAnalyzingId(null); }
   };
 
+  /* WHILE THE SESSION IS BEING READ THE TRACKER SAYS NOTHING (it held the user as 'no user' and told a signed-in visitor to sign in until the read ended): the space is held, the words come only when the answer is no. */
+  if (authLoading && !user) return <div aria-busy="true" style={{ minHeight: 96 }} />;
   if (!user) {
     return (
       <div style={{ padding: '24px 0', textAlign: 'center', color: 'var(--txt3)', fontSize: 'var(--fs-label)' }}>

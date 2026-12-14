@@ -2827,6 +2827,8 @@ button.gchat-send:disabled { opacity: 1; background: var(--bg3); border-color: v
 .liq-row-usd { font-size: var(--fs-caption); font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* Column header matches the 5-col grid */
+/* The plain ladder has three columns: price, distance, leverage (no amount, no bar). */
+.liq-term-wrap .liq-row, .liq-term-wrap .liq-col-hdr { grid-template-columns: 84px 52px 1fr; }
 .liq-col-hdr { display: grid; grid-template-columns: 72px 30px 38px 1fr 48px; align-items: center; gap: 5px; padding: 4px 14px; font-size: var(--fs-micro); font-weight: 700; color: var(--txt3); border-bottom: 0.5px solid var(--bdr); }
 
 .liq-howto { background: var(--bg2); border: 0.5px solid var(--bdr); border-radius: var(--radius-card); padding: 14px 16px; margin-bottom: 10px; }
@@ -6088,6 +6090,9 @@ html[lang="ko"] .lp-hero-h1 { word-break: keep-all; }
 /* A 24 PX HIT AREA WITHOUT A VISIBLE CHANGE (#1185, QA: the three legal links in the footer note measured 15 px tall at every width). Inline-block with 5 px of padding above and below and the same amount of negative margin: the line height and the look are unchanged, the clickable box is 25 px. */
 .pf-footer-bottom-link, .lt-inline-hit { display: inline-block; padding-block: 5px; margin-block: -5px; }
 /* Landing Learn entry points (#1113): typography lives here, not inline (terminal-only ratchet). */
+/* SIGN IN AND GET STARTED ARE 44 PX TAP TARGETS, SAME LOOK (QA page 5: 37 px high at 390). The visible buttons keep their size; an invisible layer around each widens the area a thumb can hit, 4 px above and below (the bar is 52 px tall, so it stays inside it). */
+.lt-signin-btn, .lt-start-btn { position: relative; }
+.lt-signin-btn::after, .lt-start-btn::after { content: ''; position: absolute; inset: -4px -1px; }
 .lt-nav-learn { font-family: var(--font-mono), monospace; font-size: 11.5px; color: var(--txt2); padding: 9px 10px; text-decoration: none; white-space: nowrap; flex-shrink: 0; display: none; }
 @media (min-width: 768px) { .lt-nav-learn { display: inline-block; } }
 .lt-hero-learn { margin: 0; }
@@ -9773,7 +9778,8 @@ html .csb2-grade-legend > span { white-space: nowrap; }
 .tjx-outline:hover { border-color: var(--txt2); }
 .tjx-outline.fit { width: auto; padding: 0 16px; }
 .tjx-outline.accent { color: var(--accent-2); border-color: var(--accent); }
-.tjx-outline:disabled { opacity: .45; cursor: not-allowed; }
+/* DISABLED READS AS DISABLED BY ITS BORDER AND TEXT COLOUR, NOT BY FADING (QA page 2): the label was faint at 45% opacity. Full opacity, the secondary text colour (4.5:1 or better in both themes) and a quiet border. */
+.tjx-outline:disabled { opacity: 1; color: var(--txt3); border-color: var(--bdr2); cursor: not-allowed; }
 .tjx-link { background: none; border: 0; padding: 8px 0; color: var(--accent-2); font-size: var(--fs-caption); font-weight: 600; cursor: pointer; min-height: 44px; }
 .tjx-primary:active, .tjx-outline:active, .tj-edit-btn:active, .tj-del-btn:active, .tj-tab:active { transform: translateY(1px); }
 .tjx-primary:focus-visible, .tjx-outline:focus-visible, .tj-edit-btn:focus-visible, .tj-del-btn:focus-visible, .tj-tab:focus-visible, .tjx-link:focus-visible, .ph-line-x:focus-visible, .ph-replay:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
