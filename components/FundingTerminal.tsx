@@ -495,23 +495,23 @@ export default function FundingTerminal() {
             </OverviewTitle>
 
             {/* Summary chips: a regime with a count of zero is not drawn (an empty '0 / 0 / 0' block read as a dead panel, #1185) */}
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', minHeight: 22, marginBottom: 10 }}>{/* THE SAME 22 + 10 PX AS THE HELD PLACEHOLDER'S CHIP LINE, with or without chips (QA #2998: with no signal the line was 0 and the table below moved up 25 px when the placeholder was replaced) */}
+            <div style={{ display: 'flex', justifyContent: 'center', columnGap: 16, rowGap: 4, flexWrap: 'wrap', textAlign: 'center', minHeight: 22, marginBottom: 10 }}>{/* THE SAME 22 + 10 PX AS THE HELD PLACEHOLDER'S CHIP LINE, with or without chips (QA #2998: with no signal the line was 0 and the table below moved up 25 px when the placeholder was replaced) */}
               {shortSignals.length > 0 && (
-              <span style={{ fontSize: 'var(--fs-caption)', padding: '2px 7px', borderRadius: 0, background: 'var(--red-bg)', color: 'var(--red)', border: '0.5px solid var(--red-bdr)', fontWeight: 700 }}>
+              <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)', fontWeight: 700 }}>
                 <Tip iconColor="var(--red)" text={t('FUNDING_CONTRARIAN_SHORT_TIP')}>
                   {t('FUNDING_CONTRARIAN_SHORT_COUNT2', { count: shortSignals.length, plural: shortSignals.length !== 1 ? 's' : '' })}
                 </Tip>
               </span>
               )}
               {longSignals.length > 0 && (
-              <span style={{ fontSize: 'var(--fs-caption)', padding: '2px 7px', borderRadius: 0, background: 'var(--green-bg)', color: 'var(--green-2)', border: '0.5px solid var(--green-bdr)', fontWeight: 700 }}>
+              <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--green-2)', fontWeight: 700 }}>
                 <Tip iconColor="var(--green-2)" text={t('FUNDING_CONTRARIAN_LONG_TIP')}>
                   {t('FUNDING_CONTRARIAN_LONG_COUNT3', { count: longSignals.length, plural: longSignals.length !== 1 ? 's' : '' })}
                 </Tip>
               </span>
               )}
               {arbs.length > 0 && (
-              <span style={{ fontSize: 'var(--fs-caption)', padding: '2px 7px', borderRadius: 0, background: 'var(--accent-bg)', color: 'var(--accent)', border: '0.5px solid var(--accent-bdr)', fontWeight: 700 }}>
+              <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--accent)', fontWeight: 700 }}>
                 <Tip iconColor="var(--accent)" text={t('FUNDING_CARRY_ARB_TIP3')}>
                   {t('FUNDING_CARRY_ARB_COUNT3', { count: arbs.length })}
                 </Tip>
@@ -522,40 +522,44 @@ export default function FundingTerminal() {
             {/* Coin regime rows */}
             {/* A scroll box with no focusable child cannot be scrolled from the keyboard (axe scrollable-region-focusable, #1185). tabIndex 0 puts it in the tab order; the page-wide :focus-visible ring shows it. The name is the card's own heading, already translated. Same pattern as the history list below. */}
             <div role="region" tabIndex={0} aria-label={t('FUNDING_REGIME_OVERVIEW_LABEL')} style={{ maxHeight: 220, minHeight: 220, overflowY: 'auto' }}>   {/* THE SAME 220 PX AS THE HELD PLACEHOLDER (QA #2998: on a load with one live coin the list was 29 px and the table below jumped up 216 px when it replaced the held box; the box now keeps its size whatever the count) */}
+              {/* ONE BLOCK, CENTRED IN THE PANEL, its columns aligned (owner, page 9). */}
+              <div style={{ width: 'min(100%, 340px)', margin: '0 auto' }}>
               {liveCoins.map(({ id, fr, sig, carryArb, contraShort, contraLong }) => (
-                <div key={id} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '3px 0', borderTop: '0.5px solid var(--bdr)' }}>
+                <div key={id} style={{ display: 'grid', gridTemplateColumns: '48px 84px minmax(0, 1fr) auto', alignItems: 'center', columnGap: 10, padding: '4px 0', borderTop: '0.5px solid var(--bdr)' }}>
                   {/* PLAIN TEXT, NOT THE BADGE COLOUR (#734, owner ruling).
                       Same change as app/funding/page.tsx and for the same
                       reason - the badge hue is written for a dot at the 3:1
                       graphics bar, and reached 1.38:1 as 12px text. The dot
                       itself, the CoinIcon below, keeps its colour. */}
-                  <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 800, color: 'var(--txt)', minWidth: 32, flexShrink: 0, fontFamily: 'var(--font-mono), monospace' }}>
+                  <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 800, color: 'var(--txt)', fontFamily: 'var(--font-mono), monospace' }}>
                     {id.toUpperCase()}
                   </span>
-                  <span style={{ fontSize: 'var(--fs-caption)', color: frColor(fr), fontFamily: 'var(--font-mono), monospace', minWidth: 64, flexShrink: 0 }}>
+                  <span style={{ fontSize: 'var(--fs-caption)', color: frColor(fr), fontFamily: 'var(--font-mono), monospace', textAlign: 'right' }}>
                     {frFmt(fr)}
                   </span>
-                  <span style={{ fontSize: 'var(--fs-caption)', padding: '1px 5px', borderRadius: 0, background: sig.bg, color: sig.color, border: `0.5px solid ${withAlpha(sig.color, '33')}`, fontWeight: 600, flexShrink: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 120 }}>
+                  <span style={{ fontSize: 'var(--fs-caption)', color: sig.color, fontWeight: 600, minWidth: 0 }}>
                     {fundingWord(t, sig.band)}
                   </span>
-                  <span style={{ flex: 1 }} />
+                  <span style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
                   {contraShort && (
-                    <span style={{ fontSize: 'var(--fs-caption)', padding: '1px 5px', borderRadius: 0, background: 'rgba(248,113,113,0.12)', color: 'var(--red)', fontWeight: 700, flexShrink: 0 }}>
+                    <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)', fontWeight: 700, flexShrink: 0 }}>
                       {t('FUNDING_BADGE_SHORT_LABEL2')}
                     </span>
                   )}
                   {contraLong && (
-                    <span style={{ fontSize: 'var(--fs-caption)', padding: '1px 5px', borderRadius: 0, background: 'rgba(52,211,153,0.12)', color: 'var(--green-2)', fontWeight: 700, flexShrink: 0 }}>
+                    <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--green-2)', fontWeight: 700, flexShrink: 0 }}>
                       {t('FUNDING_BADGE_LONG_LABEL2')}
                     </span>
                   )}
                   {carryArb && (
-                    <span style={{ fontSize: 'var(--fs-caption)', padding: '1px 5px', borderRadius: 0, background: 'var(--accent-bg)', color: 'var(--accent)', fontWeight: 600, flexShrink: 0 }}>
+                    <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--accent)', fontWeight: 600, flexShrink: 0 }}>
                       {t('FUNDING_BADGE_ARB_LABEL2')}
                     </span>
                   )}
+                  </span>
                 </div>
               ))}
+              </div>
             </div>
 
             {arbs.length > 0 && (
@@ -578,16 +582,10 @@ export default function FundingTerminal() {
             {t(RANGE_LABEL_KEYS[r.key])}
           </button>
         ))}
-        {/* No `opacity` (#836). `--txt3` is already tuned to just above 4.5:1,
-            so 0.6 of it computed to #9b9d9f = 2.51:1 light and #4d5157 = 2.52:1
-            dark. This is a hint telling the reader what the range buttons do -
-            the copy people read when they do not already know - so it is the
-            worst text on the row to dim. See .lp-footer-ack in globals.css for
-            the four earlier instances of the same mistake. */}
-        <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginLeft: 4, alignSelf: 'center' }}>
-          {t('FUNDING_RANGE_ROW_HINT2')}
-        </span>
+
       </div>
+      {/* The hint is one line under the control, full strength (no opacity: #836). */}
+      <p style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', margin: '0 0 10px', textAlign: 'center' }}>{t('FUNDING_RANGE_ROW_HINT2')}</p>
 
       {/* The loading card that sat here took its own height and then left, moving the summary bar and the table up. The table below is already on screen, so the status is now spoken only (screen readers), and nothing moves. */}
       {loading && <div className="sr-only" role="status">{t('FUNDING_LOADING_MESSAGE')}</div>}
@@ -711,7 +709,7 @@ export default function FundingTerminal() {
                               ? (() => {
                                   const sig = frSignal(current);
                                   return (
-                                    <span className="frh-sig-chip" style={{ borderColor: withAlpha(sig.color, '44'), background: sig.bg }}>
+                                    <span className="frh-sig-chip">
                                       <span className="frh-sig-crowd" style={{ color: sig.color }}>{fundingWord(t, sig.band)}</span>
                                       <span className="frh-sig-hint">→ {t(sig.hintKey)}</span>
                                     </span>
