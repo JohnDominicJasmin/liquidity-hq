@@ -9706,6 +9706,10 @@ html .csb2-grade-legend > span { white-space: nowrap; }
 html .mr-flag { border: 0; background: none; padding: 0; }
 html .mr-flag-tag { background: none; padding: 0; border-radius: 0; }
 html #tour-coin-signals .edge-card { border: 0; border-radius: 0; background: none; padding: 0; }
+/* TEXT NEVER ON A PANEL'S EDGE (owner, page 9): the cells lost their boxes and with them their padding, so the panel keeps the calendar's 16 px, and the panel titles the same. */
+html #tour-coin-signals { padding: 0 16px 12px; }
+html #tour-coin-signals .edge-grid { column-gap: 16px; margin-bottom: 0; }
+html #tour-best-setup > .dash-section { padding-inline: 16px; }
 
 /* ARENA polish (#2875 PR 3, these four only): the "updated" pill is plain small text. */
 html .av-updated { background: none; border-color: transparent; padding-inline: 0; font-weight: 400; color: var(--txt3); }
