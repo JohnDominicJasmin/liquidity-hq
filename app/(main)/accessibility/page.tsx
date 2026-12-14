@@ -1,6 +1,7 @@
 'use client';
 import { useLabels } from '@/lib/labels';
 import EmailLinked from '@/components/EmailLinked';
+import ReportProblemLink from '@/components/ReportProblemLink';
 
 /* #1810 items 5 and 7. The European Accessibility Act has applied since June
    2025 and this product sells into the EU; before this page there were zero
@@ -81,6 +82,8 @@ export default function AccessibilityPage() {
           </div>
         ))}
       </div>
+
+      <div style={{ marginBottom: 40 }}><ReportProblemLink topic="accessibility" /></div>
 
     </div>
   );
