@@ -1,4 +1,5 @@
 ﻿'use client';
+import { signInWallHref } from '@/lib/signInWall';
 import { useUndoDelete } from '@/components/UndoToast';
 import { useNoticeToast } from '@/components/NoticeToast';
 import { notificationBlockedKey } from '@/lib/notificationHelp';
@@ -65,6 +66,7 @@ import { describeSelection, overlayStates, selectableIds, selectionForPlan } fro
 import { coinLockedForUnpaid, gateSignal, signalPlanFor, FREE_SIGNAL_COINS } from '@/lib/signalCoinGate';
 import CoinMarketSnapshot from '@/components/CoinMarketSnapshot';
 import CoinIcon from '@/components/CoinIcon';
+import PriceAlertReachNote from '@/components/PriceAlertReachNote';
 import { useLabels } from '@/lib/labels';
 import StalePriceAge, { useHeldWhileStale } from '@/components/StalePriceAge';
 import { healthGradeA11y, healthGradeName } from '@/lib/healthGradeA11y';
@@ -82,6 +84,10 @@ import { ageText, utcStamp } from '@/lib/promptTime';
 import { WHALE_USD_THRESHOLD } from '@/lib/aggTradesSummary';
 import { fundingBandOf } from '@/lib/fundingBands';
 import AiDisclaimer from '@/components/AiDisclaimer';
+import { sentenceCase } from '@/lib/sentenceCase';
+
+/* The history badge labels are stored as "▲ BULLISH", "↗ LEAN BULLISH", "- FLAT": the glyph and the capitals are dropped where they are shown, the colour of the badge carries the direction (M6 items 1 and 3). */
+const histBadgeText = (s: string): string => sentenceCase(s.replace(/^[\s▲▼↗↘\-–]+/, ''));
 import { dateLocale } from '@/lib/dateLocale';
 
 /* Slowest rate at which realized liquidation clusters are handed to the chart.
@@ -677,6 +683,21 @@ function ArenaContent() {
   const readError = readErrorCoin === selectedCoin ? readErrorRaw : '';
   /* Only a failure that running again could fix gets a retry: a lock or an untracked coin would just fail the same way (#2875 item 11). */
   const [readCanRetry, setReadCanRetry] = useState(false);
+  /* 142ha: the page is older than the server, and it already reloaded once a moment ago. The line says a newer version is ready and Update now reloads and runs the read again. */
+  const readStale = readError !== '' && readError === t('ARENA_READ_STALE_CLIENT2');
+  /* QA CAN FORCE THIS LINE FOR A PICTURE (test builds only): set window.__LHQ_QA_FORCE_ARENA_STALE__ = true before the page loads. NEXT_PUBLIC_APP_ENV is inlined at build, so on a
+     production build the condition is false and the effect body is removed. */
+  useEffect(() => {
+    if (process.env.NEXT_PUBLIC_APP_ENV === 'prod') return;
+    if ((window as unknown as { __LHQ_QA_FORCE_ARENA_STALE__?: unknown }).__LHQ_QA_FORCE_ARENA_STALE__ === true) setReadError(t('ARENA_READ_STALE_CLIENT2'));
+  }, [t]);
+  const updateNow = () => {
+    try {
+      sessionStorage.setItem(STALE_RERUN_KEY, JSON.stringify({ kind: readMode, coin: selectedCoin, tf: readTf, at: Date.now() }));
+      sessionStorage.setItem(STALE_RELOADED_KEY, String(Date.now()));
+    } catch { /* storage blocked: the page still reloads, the read is run by hand */ }
+    window.location.reload();
+  };
   // The read was refused as Pro-only (#1263): the error banner adds an Upgrade link.
   const [readProLocked, setReadProLocked] = useState(false);
   const [readMode,  setReadMode]      = useState<'quick' | 'deep'>('deep');
@@ -758,6 +779,9 @@ function ArenaContent() {
   const [alertSaving,   setAlertSaving]   = useState(false);
   const [alertSuccess,  setAlertSuccess]  = useState(false);
   const [alertError,    setAlertError]    = useState('');
+  // 142ca: while the alert could not be delivered, the form stays open with the warning instead of closing on "Alert set".
+  const alertUnreachable = useRef(false);
+  const noteAlertReach = useCallback((has: boolean) => { alertUnreachable.current = has; }, []);
   const [chartAlerts,   setChartAlerts]   = useState<ChartAlert[]>([]);
   /* #1347 item 11 (`if (!res.ok || cancelled) return;`): which coin the alert lines above belong to. A
      ChartAlert carries no coin, so when the coin changed and the fetch for the new one failed, the previous
@@ -817,7 +841,7 @@ function ArenaContent() {
       setAlertSuccess(true);
       alertPriceDraft.clear();
       alertLabelDraft.clear();
-      setTimeout(() => { setAlertFormOpen(false); setAlertSuccess(false); }, 1500);
+      setTimeout(() => { if (alertUnreachable.current) return; setAlertFormOpen(false); setAlertSuccess(false); }, 1500);
     } catch {
       // #1309 item 21: a fetch that REJECTS (offline, DNS, a dropped connection) skipped every branch above
       // and left the form looking as if nothing had happened. Same message the token/non-OK paths use.
@@ -1834,7 +1858,7 @@ function ArenaContent() {
     // while one call was already in flight started a second paid AI call.
     // Guarding here, not just on a button's `disabled` prop, protects every
     // caller of readMarket, not only the ones a reviewer remembers to check.
-    if (readInFlightRef.current) return;
+    if (readInFlightRef.current) { console.info('[arena] read skipped: another read is in flight'); return; }
     readInFlightRef.current = true;
     const binanceSym = BINANCE_SYMS[selectedCoin] as string | undefined;
       /* BYBIT FROM THE UNIVERSE, BINANCE LEFT ON THE EDITORIAL MAP, and the asymmetry is the point
@@ -1890,11 +1914,13 @@ function ArenaContent() {
           : 0;
         if (ageSecs < getCacheTTL() / 1000 && pricePct < PRICE_MOVE_PCT && entry.result.tf === readTf) {
           readInFlightRef.current = false;
+          console.info('[arena] read served from the cached one (fresh, price within 0.5%)');
           return; // serve cache silently - no banner, no state change
         }
       }
     }
 
+    console.info(`[arena] read: started (${mode})`);
     /* THE PRICE THE READ WAS ASKED AT, not where it ended: a Deep read takes up to 200 s, and counting its own move as zero hid exactly the move the card should report (#1651 AI read hunt). */
     const priceAtStart = store.coins[selectedCoin]?.price ?? 0;
     setReadMode(mode); setReadErrorCoin(selectedCoin);
@@ -1954,6 +1980,7 @@ function ArenaContent() {
         detectedPatterns: detectedPatterns || undefined,
       };
 
+      console.info(`[arena] read: chart candles in (${candles.length})`);
       // Step 1.5 - fetch daily RSI (parallel, silent fail)
       let rsiDailyStr = '-';
       try {
@@ -1982,6 +2009,7 @@ function ArenaContent() {
         }
       } catch { /* silent */ }
 
+      console.info('[arena] read: daily RSI step done');
       // Step 2 - gather 34 market signals
       setReadStep(t('ARENA_STEP_READING_MARKET'));
       const ctx = { ...gatherContext(emaLoading), rsiDaily: rsiDailyStr, structureBreak };
@@ -2013,6 +2041,7 @@ function ArenaContent() {
          from. The indicator selection goes as identifiers; the sentences that tell the model to weigh them
          are instructions and live on the server with the rest of the prompt. */
       /* The picked strategy goes as its id only; the server computes its call from its own candles (owner order 2026-11-19). */
+      console.info(`[arena] read: asking /api/grok (${mode})`);
       const { result: res, usage } = await callGrokViaProxy(ctx, chartData, mode, selection, locale, strategy);
       if (usage) setGrokUsage(usage);
       track.arenaAnalysis(mode, selectedCoin);
@@ -2034,6 +2063,7 @@ function ArenaContent() {
          timeframe. A locked feature, not a failure: a labelled line plus an Upgrade link
          (PM-approved copy), instead of the raw code. /api/grok sends PRO_REQUIRED for fast
          timeframes only, which is why the line names them. */
+      console.info('[arena] read ended with', (e as { code?: string }).code ?? (e instanceof Error ? e.message.slice(0, 80) : 'error'));
       if ((e as { code?: string }).code === 'PRO_REQUIRED') {
         setReadError(t('ARENA_READ_FAST_TF_PRO_REQUIRED'));
         setReadProLocked(true);
@@ -2054,7 +2084,7 @@ function ArenaContent() {
             return;
           }
         } catch { /* storage blocked: fall through to the line */ }
-        setReadError(t('ARENA_READ_STALE_CLIENT'));
+        setReadError(t('ARENA_READ_STALE_CLIENT2'));
         return;
       }
       /* #1596: the server refuses Quick/Deep on a coin outside BTC/ETH/SOL for an account that has not paid (403 COIN_LOCKED). Reachable
@@ -2225,7 +2255,7 @@ function ArenaContent() {
        reach this directly. The server's own `isArenaTf` guard (lib/arenaContext.ts) would refuse a
        weekly `chart.tf` anyway; this turns that server refusal into a no-op instead of a spent click
        and an error banner. */
-    if (aboveAnalysisCeiling) return;
+    if (aboveAnalysisCeiling) { console.info('[arena] run stopped: the timeframe is above the analysis ceiling'); return; }
     if (kind === 'ask') {
       window.dispatchEvent(new CustomEvent('grok-chat', {
         detail: {
@@ -2256,10 +2286,11 @@ function ArenaContent() {
       }));
       return;
     }
-    if (!user) { window.location.href = '/login'; return; }
-    if (coinLocked) return; // #1596: Quick and Deep do not run on a locked coin (the server refuses it too)
+    if (!user) { console.info('[arena] run stopped: no signed-in user'); window.location.href = signInWallHref(`/arena?coin=${selectedCoin}&tf=${readTf}`, '/arena'); return; }
+    if (coinLocked) { console.info('[arena] run stopped: the coin is locked for this plan'); return; } // #1596: Quick and Deep do not run on a locked coin (the server refuses it too)
     const entry = resultsCache[selectedCoin];
     const force = !!(entry && entryLocale(entry) === locale && entry.mode === kind && entry.result.tf === readTf && Date.now() - entry.result.analyzedAt > 30_000);
+    console.info(`[arena] run: calling the read (${kind}, force ${force})`);
     readMarket(selection, kind, force, emaSignal.loading, pickedStrategyId);
     window.dispatchEvent(new CustomEvent('onboarding:done', { detail: 'grok' }));
   };
@@ -2273,7 +2304,7 @@ function ArenaContent() {
   /* ONE GATING STATE for the run buttons, read by BOTH the top Quick/Deep/Ask buttons and the Strategy panel's run row (owner-reported 2026-11-17: on a locked coin the top buttons showed the lock while the panel's QUICK was filled and clickable). Locked = signed out or a coin not on the plan's list; disabled adds the ceiling, a read in flight, auth/plan still being read and the daily allowance used up. */
   /* A LOCKED CONTROL IS NOT INERT (owner rule, PM 2026-11-17: lock icon, tap opens the shared upgrade sheet). It keeps its locked look and aria-disabled, but a click or Enter opens the sheet ("Quick Research on HYPE is part of Pro."); a signed-out visitor is sent to sign in as before. Only the states that are really unavailable (plan being read, a read running, the daily allowance used up, above the analysis ceiling) stay disabled. */
   const lockedClick = (feature: string) => {
-    if (!user) { window.location.href = '/login'; return; }
+    if (!user) { window.location.href = signInWallHref(`/arena?coin=${selectedCoin}&tf=${readTf}`, '/arena'); return; }
     setUpgradeGate(t('ARENA_GATE_FEATURE_ON_COIN', { feature, coin: selectedCoin.toUpperCase() }));
   };
   const runGate = {
@@ -2333,6 +2364,7 @@ function ArenaContent() {
     }
     staleRerunDone.current = true;
     try { sessionStorage.removeItem(STALE_RERUN_KEY); } catch { /* nothing kept */ }
+    console.info(`[arena] stale re-run: running ${kind}`);
     runStrategy(kind, strategySelection);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   });
@@ -2962,6 +2994,7 @@ function ArenaContent() {
           border: '0.5px solid var(--bdr)', background: 'var(--bg2)',
           display: 'flex', flexDirection: 'column', gap: 12,
         }}>
+          <PriceAlertReachNote onProblem={noteAlertReach} />
           {alertSuccess ? (
             <div style={{ fontSize: 'var(--fs-label)', fontWeight: 600, textAlign: 'center', padding: '4px 0', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 14 }}>
               <span style={{ color: 'var(--accent-2)' }}>{t('ARENA_ALERT_SET_SUCCESS', { coin: selectedCoin.toUpperCase() })}</span>
@@ -3076,7 +3109,10 @@ function ArenaContent() {
           {readProLocked && (
             <>{' '}<Link href="/upgrade" style={{ color: 'inherit', fontWeight: 600, textDecoration: 'underline' }}>{entitlementStatus === 'entitled' ? t('TRIAL_BANNER_CTA') : t('TNAV_UPGRADE_LABEL')}</Link></>
           )}
-          {readCanRetry && (
+          {readStale && (
+            <>{' '}<button type="button" data-testid="arena-update-now" onClick={updateNow} style={{ minHeight: 44, display: 'inline-flex', alignItems: 'center', padding: '0 12px', background: 'var(--bg3)', border: 'none', borderRadius: 6, color: 'var(--txt)', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('ARENA_UPDATE_NOW')}</button></>
+          )}
+          {readCanRetry && !readStale && (
             <>{' '}<button type="button" data-testid="arena-read-retry" onClick={() => (runGate[readMode].locked ? runGate[readMode].onLocked() : runStrategy(readMode, strategySelection))} disabled={runGate[readMode].disabled} style={{ minHeight: 28, padding: '0 10px', background: 'none', border: '1px solid currentColor', borderRadius: 6, color: 'inherit', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('COMMON_TRY_AGAIN')}</button></>
           )}
         </div>
@@ -3219,7 +3255,7 @@ function ArenaContent() {
 
             {/* #985 gap 3: selection changed since this read was computed */}
             {selectionChanged && (
-              <div className="arena-override-notice">{t('ARENA_STALE_SETTINGS_NOTICE')} <button type="button" data-testid="arena-stale-run-again" onClick={() => (runGate[readMode].locked ? runGate[readMode].onLocked() : runStrategy(readMode, strategySelection))} disabled={runGate[readMode].disabled} style={{ minHeight: 28, padding: '0 10px', background: 'none', border: '1px solid currentColor', borderRadius: 6, color: 'inherit', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('ARENA_STALE_RUN_AGAIN')}</button></div>
+              <div className="arena-override-notice">{t('ARENA_STALE_SETTINGS_NOTICE')} <button type="button" data-testid="arena-stale-run-again" onClick={() => (runGate[readMode].locked ? runGate[readMode].onLocked() : runStrategy(readMode, strategySelection))} disabled={runGate[readMode].disabled} style={{ minHeight: 44, padding: '0 10px', background: 'none', border: '1px solid currentColor', borderRadius: 6, color: 'inherit', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('ARENA_STALE_RUN_AGAIN')}</button></div>
             )}
 
             {/* THE WHY LINES GO THROUGH ReasoningText, never a bare string (#1263): both the WHY bullets (`result.why`) and their
@@ -3344,7 +3380,7 @@ function ArenaContent() {
       {!user && !authLoading && (
         <div className="usage-auth-notice">
           {t('ARENA_AUTH_NOTICE')}{' '}
-          <Link href="/login" className="usage-auth-link">{t('ARENA_AUTH_SIGN_IN_LINK2')}</Link>
+          <Link href={signInWallHref(`/arena?coin=${selectedCoin}&tf=${readTf}`, '/arena')} className="usage-auth-link">{t('ARENA_AUTH_SIGN_IN_LINK2')}</Link>
         </div>
       )}
       {/* THE EMA RIBBON'S STRICTER-SIGNALS SWITCH (owner, 2026-11-17): one compact line directly under the chart (so before the Strategy panel on a phone and before the EMA ribbon card on a desktop), no longer a card with a description line. It only
@@ -3386,7 +3422,7 @@ function ArenaContent() {
               "no marker at all" half of the audit's finding. Same labels,
               same condition, not a second wording for the same fact. */}
           {selectionChanged && (
-            <div className="arena-override-notice" style={{ margin: '0 0 10px' }}>{t('ARENA_STALE_SETTINGS_NOTICE')} <button type="button" onClick={() => (runGate[readMode].locked ? runGate[readMode].onLocked() : runStrategy(readMode, strategySelection))} disabled={runGate[readMode].disabled} style={{ minHeight: 28, padding: '0 10px', background: 'none', border: '1px solid currentColor', borderRadius: 6, color: 'inherit', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('ARENA_STALE_RUN_AGAIN')}</button></div>
+            <div className="arena-override-notice" style={{ margin: '0 0 10px' }}>{t('ARENA_STALE_SETTINGS_NOTICE')} <button type="button" onClick={() => (runGate[readMode].locked ? runGate[readMode].onLocked() : runStrategy(readMode, strategySelection))} disabled={runGate[readMode].disabled} style={{ minHeight: 44, padding: '0 10px', background: 'none', border: '1px solid currentColor', borderRadius: 6, color: 'inherit', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('ARENA_STALE_RUN_AGAIN')}</button></div>
           )}
           {/* THE PLAIN SUMMARY LINE moved to the top of the read card (above the reasons); this block is its detail: the chart read, the patterns and the reasoning, closed behind "More details" (owner rule 22). */}
           <details className="arena-more-details" data-testid="arena-more-details">
@@ -3627,7 +3663,7 @@ function ArenaContent() {
               >
                 <span className="arena-hist-left" style={{ display: 'flex' }}>
                   <span className={`arena-hist-badge tag ${h.signal === 'BULLISH' || h.signal === 'LEAN BULLISH' ? 'tg' : h.signal === 'BEARISH' || h.signal === 'LEAN BEARISH' ? 'tr' : 'tp'}`}>
-                    {h.signal === 'BULLISH' ? t('ARENA_HIST_BADGE_LONG') : h.signal === 'LEAN BULLISH' ? t('ARENA_HIST_BADGE_LEAN_LONG') : h.signal === 'BEARISH' ? t('ARENA_HIST_BADGE_SHORT') : h.signal === 'LEAN BEARISH' ? t('ARENA_HIST_BADGE_LEAN_SHORT') : t('ARENA_HIST_BADGE_FLAT')}
+                    {histBadgeText(h.signal === 'BULLISH' ? t('ARENA_HIST_BADGE_LONG') : h.signal === 'LEAN BULLISH' ? t('ARENA_HIST_BADGE_LEAN_LONG') : h.signal === 'BEARISH' ? t('ARENA_HIST_BADGE_SHORT') : h.signal === 'LEAN BEARISH' ? t('ARENA_HIST_BADGE_LEAN_SHORT') : t('ARENA_HIST_BADGE_FLAT'))}
                   </span>
                   <span style={{ display: 'block' }}>
                     <span className="arena-hist-pair" style={{ display: 'block' }}>{h.coin}</span>
@@ -3646,7 +3682,7 @@ function ArenaContent() {
                 <div className={`arena-hist-detail sig-${h.signal.toLowerCase().replace(' ', '-')}`}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
                     <span className={`arena-sig-badge badge-${h.signal.toLowerCase().replace(' ', '-')}`} style={{ fontSize: 'var(--fs-caption)' }}>
-                      {h.signal === 'BULLISH' ? t('ARENA_HIST_BADGE_LONG') : h.signal === 'LEAN BULLISH' ? t('ARENA_HIST_BADGE_LEAN_LONG') : h.signal === 'BEARISH' ? t('ARENA_HIST_BADGE_SHORT') : h.signal === 'LEAN BEARISH' ? t('ARENA_HIST_BADGE_LEAN_SHORT') : t('ARENA_HIST_BADGE_FLAT')}
+                      {histBadgeText(h.signal === 'BULLISH' ? t('ARENA_HIST_BADGE_LONG') : h.signal === 'LEAN BULLISH' ? t('ARENA_HIST_BADGE_LEAN_LONG') : h.signal === 'BEARISH' ? t('ARENA_HIST_BADGE_SHORT') : h.signal === 'LEAN BEARISH' ? t('ARENA_HIST_BADGE_LEAN_SHORT') : t('ARENA_HIST_BADGE_FLAT'))}
                     </span>
                     <div style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--accent-2)' }}>{t('ARENA_HIST_CONFIDENCE_PCT', { pct: h.confidence })}</div>
                   </div>

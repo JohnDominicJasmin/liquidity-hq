@@ -1,9 +1,10 @@
 'use client';
+import { signInReturnHref } from '@/lib/signInWall';
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/components/AuthProvider';
 import { isGatedTf, FREE_FALLBACK_TF } from '@/lib/limits';
-import { useSettings } from '@/lib/settings';
+import { useSettings, DEFAULT_SETTINGS } from '@/lib/settings';
 import { THRESHOLD_RANGES, clampThreshold, type ThresholdField } from '@/lib/alertThresholdRanges';
 import CoinMultiSelect from '@/components/CoinMultiSelect';
 import ThemeChips from '@/components/ThemeChips';
@@ -18,6 +19,7 @@ import { formatPlanDate } from '@/lib/planDate';
 import { playPing, unlockAudio, previewSound, SOUND_IDS, type SoundId } from '@/lib/arenaSound';
 import { normaliseSoundPrefs, type ArenaSoundPrefs } from '@/lib/arenaSoundPrefs';
 import type { LabelKey } from '@/lib/labelKeys';
+import InstallAppRow from '@/components/InstallAppRow';
 import { getAuthToken } from '@/lib/supabase';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { Turnstile, type TurnstileInstance } from '@marsidev/react-turnstile';
@@ -198,6 +200,11 @@ function testWhyMs(res: Response | null): number { return res?.ok ? 3000 : 8000;
 
 const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? '';
 
+/* The range picked at setup, in the words the setup used (components/OnboardingFlow.tsx). */
+const ACCOUNT_RANGE_LABELS: Record<string, LabelKey> = {
+  '1k5k': 'ONBOARDING_FLOW_ACCT_1K_5K', '5k25k': 'ONBOARDING_FLOW_ACCT_5K_25K', '25k100k': 'ONBOARDING_FLOW_ACCT_25K_100K', '100kplus': 'ONBOARDING_FLOW_ACCT_100K_PLUS',
+};
+
 export default function SettingsPage() {
   const { t, locale } = useLabels();
   const { user, loading: authLoading, signOut, signOutAllDevices, entitlementStatus: authEntitlement, entitlementsLoading } = useAuth();
@@ -206,7 +213,7 @@ export default function SettingsPage() {
   const planResolving = authLoading || (!!user && entitlementsLoading);
   /* the status as this page reads it: 'loading' while the plan resolves, so the saved-timeframe expression below (pinned by arenaSoundPrefs F2) shows no chip selected until the plan is known */
   const entitlementStatus: typeof authEntitlement | 'loading' = planResolving ? 'loading' : authEntitlement;
-  const { settings, update } = useSettings();
+  const { settings, update, chosen } = useSettings();
   // Held WITH the account it was read for (QA, #1499): when the signed-in user changes, the
   // previous account's answer used to stay on screen until the new read landed. Anyone
   // else's answer now reads as 'loading'.
@@ -440,6 +447,9 @@ export default function SettingsPage() {
         // requestPermission method - feature-detect it rather than assume,
         // same as app/arena/page.tsx.
         if (!('Notification' in window) || typeof Notification.requestPermission !== 'function') {
+          // 142ci: an iPhone or iPad gets push only from the Home Screen copy of the app; "not supported" was the whole answer.
+          const appleTouch = /iPhone|iPad|iPod/.test(navigator.userAgent) && !window.matchMedia('(display-mode: standalone)').matches;
+          if (appleTouch) { setPushNote('SETTINGS_PUSH_IOS_HOMESCREEN'); return; }
           setPushNote('SETTINGS_PUSH_UNSUPPORTED');
           return;
         }
@@ -476,6 +486,7 @@ export default function SettingsPage() {
     }
   }
 
+  /* A subscription the push service no longer takes is renewed here and tried once more, rather than asking the person to switch it off and on. */
   async function handleTestPush() {
     setTestResult('idle');
     setTestWhy(null);
@@ -496,7 +507,7 @@ export default function SettingsPage() {
   if (!authLoading && !user) {
     const LOCKED = [
       t('SETTINGS_SECTION_ACCOUNT'), t('SETTINGS_SECTION_WATCHLIST2'), t('SETTINGS_SECTION_TRADING_PROFILE2'),
-      t('SETTINGS_SECTION_ARENA_DEFAULTS2'), t('SETTINGS_SECTION_NOTIFICATIONS2'), t('SETTINGS_SECTION_DASHBOARD_SECTIONS2'),
+      t('SETTINGS_SECTION_ARENA_DEFAULTS2'), t('SETTINGS_SECTION_NOTIFICATIONS2'),
       t('SETTINGS_SECTION_TELEGRAM2'),
     ];
     return (
@@ -545,7 +556,7 @@ export default function SettingsPage() {
             }}>
               {t('SETTINGS_CREATE_FREE_ACCOUNT')}
             </Link>
-            <Link href="/login" style={{
+            <Link href={signInReturnHref('/settings')} style={{
               flex: 1, display: 'block', padding: '9px 0', borderRadius: 'var(--radius-card)',
               border: '0.5px solid var(--bdr)', color: 'var(--txt2)',
               fontSize: 'var(--fs-caption)', fontWeight: 600, textAlign: 'center', textDecoration: 'none',
@@ -778,11 +789,16 @@ export default function SettingsPage() {
                 aria-label={t('SETTINGS_FIELD_ACCOUNT_SIZE2')}
                 type="number"
                 min="0"
-                placeholder="1000"
-                value={settings.account_size || ''}
+                placeholder={t('SETTINGS_EXAMPLE', { value: DEFAULT_SETTINGS.account_size })}
+                value={chosen.has('account_size') ? settings.account_size || '' : ''}
                 onChange={e => update({ account_size: num(e.target.value) })}
+                /* 142eb: a negative size is brought back to 0 (blank) when the box is left, as the alert thresholds are. */
+                onBlur={() => { if (settings.account_size < 0) update({ account_size: 0 }); }}
               />
             </div>
+            {settings.account_range && ACCOUNT_RANGE_LABELS[settings.account_range] && (
+              <div className="st-desc" data-testid="account-range-picked">{t('SETTINGS_ACCOUNT_RANGE_PICKED', { range: t(ACCOUNT_RANGE_LABELS[settings.account_range]) })}</div>
+            )}
           </div>
           <div className="st-field st-field-half">
             <label className="st-field-label">{t('SETTINGS_FIELD_RISK_PER_TRADE2')}</label>
@@ -794,10 +810,17 @@ export default function SettingsPage() {
                 min="0.1"
                 max="10"
                 step="any"
-                placeholder="1.5"
-                value={riskDraft ?? (settings.risk_pct || '')}
+                placeholder={t('SETTINGS_EXAMPLE', { value: DEFAULT_SETTINGS.risk_pct })}
+                value={riskDraft ?? (chosen.has('risk_pct') ? settings.risk_pct || '' : '')}
                 onChange={e => { setRiskDraft(e.target.value); update({ risk_pct: num(e.target.value) }); }}
-                onBlur={() => setRiskDraft(null)}
+                /* 142eb: the field's own limits (0.1 to 10) hold when it is left, as the alert thresholds do. */
+                onBlur={() => {
+                  setRiskDraft(null);
+                  const r = settings.risk_pct;
+                  if (r > 10) update({ risk_pct: 10 });
+                  else if (r > 0 && r < 0.1) update({ risk_pct: 0.1 });
+                  else if (r < 0) update({ risk_pct: 0 });
+                }}
               />
               <span className="st-affix st-suffix">%</span>
             </div>
@@ -809,8 +832,8 @@ export default function SettingsPage() {
           {RISK_PRESETS.map(p => (
             <button
               key={p}
-              className={`st-preset${String(settings.risk_pct) === p || settings.risk_pct === parseFloat(p) ? ' on' : ''}`}
-              aria-pressed={String(settings.risk_pct) === p || settings.risk_pct === parseFloat(p)}
+              className={`st-preset${chosen.has('risk_pct') && (String(settings.risk_pct) === p || settings.risk_pct === parseFloat(p)) ? ' on' : ''}`}
+              aria-pressed={chosen.has('risk_pct') && (String(settings.risk_pct) === p || settings.risk_pct === parseFloat(p))}
               onClick={() => { setRiskDraft(null); update({ risk_pct: parseFloat(p) }); }}
             >
               {p}%
@@ -818,10 +841,12 @@ export default function SettingsPage() {
           ))}
         </div>
 
-        {settings.account_size > 0 && settings.risk_pct > 0 && (
+        {/* THE RISK LINE COMES FROM CHOSEN VALUES ONLY (path 11 hunt, S1): never from the defaults. */}
+        {chosen.has('account_size') && chosen.has('risk_pct') && settings.account_size > 0 && settings.risk_pct > 0 && (
           <div className="st-at-risk">
             {t('SETTINGS_AT_RISK_PREFIX')}{' '}
-            <strong style={{ color: 'var(--red)' }}>
+            {/* BODY COLOUR, NOT RED (#2875 P5): the amount you chose to risk is not an error. */}
+            <strong style={{ color: 'var(--txt)' }}>
               ${(settings.account_size * settings.risk_pct / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </strong>
           </div>
@@ -875,6 +900,13 @@ export default function SettingsPage() {
               );
             }); })()}
           </div>
+          {/* 142ea: why a chip is greyed, in sight (a hover hint is not there on a phone), and the way to the plan page. */}
+          {!planResolving && entitlementStatus !== 'entitled' && (
+            <div className="st-desc" data-testid="settings-tf-pro-note" style={{ marginTop: 6 }}>
+              {t('SETTINGS_TF_PRO_ONLY')}{' '}
+              <Link href="/upgrade" style={{ color: 'var(--accent)' }}>{t('TNAV_UPGRADE_LABEL')}</Link>
+            </div>
+          )}
         </div>
       </Section>
 
@@ -890,8 +922,9 @@ export default function SettingsPage() {
               <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>
                 {pushError
                   ? <span role="alert" style={{ color: 'var(--red)' }}>{t('SETTINGS_PUSH_ENABLE_FAILED')}</span>
-                  : pushEnabled ? t('SETTINGS_PUSH_ACTIVE')
-                    : entitlementStatus === 'not_entitled' ? t('UPGRADE_GATE_PRO_FEATURE_LABEL') : t('SETTINGS_PUSH_INACTIVE')}
+                  /* THE PLAN COMES FIRST (alerts hunt, PM 2026-12-11): with the plan ended the alert job sends no push, so "Push active" was a false status; the browser's own subscription is not what decides. */
+                  : entitlementStatus === 'not_entitled' ? t('UPGRADE_GATE_PRO_FEATURE_LABEL')
+                    : pushEnabled ? t('SETTINGS_PUSH_ACTIVE') : t('SETTINGS_PUSH_INACTIVE')}
               </div>
               {pushNote && <div role="alert" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', marginTop: 4, lineHeight: 1.5 }}>{t(pushNote)}</div>}
             </div>
@@ -938,8 +971,13 @@ export default function SettingsPage() {
           </div>
         )}
 
+        <InstallAppRow />
+
         <div style={{ height: 1, background: 'var(--bdr)', margin: '4px 0 16px' }} />
 
+        {(['fr_threshold', 'fng_fear', 'fng_greed', 'rsi_ob', 'rsi_os', 'squeeze_threshold'] as const).some(k => !chosen.has(k)) && (
+          <div className="st-desc" data-testid="thresholds-default-note">{t('SETTINGS_THRESHOLDS_DEFAULT_NOTE')}</div>
+        )}
         <div className="st-row">
           <div className="st-field st-field-half">
             <label className="st-field-label">{t('SETTINGS_FIELD_FUNDING_TRIGGER3')}</label>
@@ -951,7 +989,8 @@ export default function SettingsPage() {
                 min={THRESHOLD_RANGES.fr_threshold.min}
                 max={THRESHOLD_RANGES.fr_threshold.max}
                 step="0.01"
-                value={settings.fr_threshold}
+                placeholder={t('SETTINGS_EXAMPLE', { value: DEFAULT_SETTINGS.fr_threshold })}
+                value={chosen.has('fr_threshold') ? settings.fr_threshold : ''}
                 onChange={e => update({ fr_threshold: num(e.target.value) })}
                 onBlur={clampOnBlur('fr_threshold')}
               />
@@ -970,7 +1009,8 @@ export default function SettingsPage() {
                 type="number"
                 min={THRESHOLD_RANGES.fng_fear.min}
                 max={THRESHOLD_RANGES.fng_fear.max}
-                value={settings.fng_fear}
+                placeholder={t('SETTINGS_EXAMPLE', { value: DEFAULT_SETTINGS.fng_fear })}
+                value={chosen.has('fng_fear') ? settings.fng_fear : ''}
                 onChange={e => update({ fng_fear: num(e.target.value) })}
                 onBlur={clampOnBlur('fng_fear')}
               />
@@ -985,7 +1025,8 @@ export default function SettingsPage() {
                 type="number"
                 min={THRESHOLD_RANGES.fng_greed.min}
                 max={THRESHOLD_RANGES.fng_greed.max}
-                value={settings.fng_greed}
+                placeholder={t('SETTINGS_EXAMPLE', { value: DEFAULT_SETTINGS.fng_greed })}
+                value={chosen.has('fng_greed') ? settings.fng_greed : ''}
                 onChange={e => update({ fng_greed: num(e.target.value) })}
                 onBlur={clampOnBlur('fng_greed')}
               />
@@ -1003,7 +1044,8 @@ export default function SettingsPage() {
                 type="number"
                 min={THRESHOLD_RANGES.rsi_ob.min}
                 max={THRESHOLD_RANGES.rsi_ob.max}
-                value={settings.rsi_ob}
+                placeholder={t('SETTINGS_EXAMPLE', { value: DEFAULT_SETTINGS.rsi_ob })}
+                value={chosen.has('rsi_ob') ? settings.rsi_ob : ''}
                 onChange={e => update({ rsi_ob: num(e.target.value) })}
                 onBlur={clampOnBlur('rsi_ob')}
               />
@@ -1018,7 +1060,8 @@ export default function SettingsPage() {
                 type="number"
                 min={THRESHOLD_RANGES.rsi_os.min}
                 max={THRESHOLD_RANGES.rsi_os.max}
-                value={settings.rsi_os}
+                placeholder={t('SETTINGS_EXAMPLE', { value: DEFAULT_SETTINGS.rsi_os })}
+                value={chosen.has('rsi_os') ? settings.rsi_os : ''}
                 onChange={e => update({ rsi_os: num(e.target.value) })}
                 onBlur={clampOnBlur('rsi_os')}
               />
@@ -1036,7 +1079,8 @@ export default function SettingsPage() {
                 type="number"
                 min={THRESHOLD_RANGES.squeeze_threshold.min}
                 max={THRESHOLD_RANGES.squeeze_threshold.max}
-                value={settings.squeeze_threshold}
+                placeholder={t('SETTINGS_EXAMPLE', { value: DEFAULT_SETTINGS.squeeze_threshold })}
+                value={chosen.has('squeeze_threshold') ? settings.squeeze_threshold : ''}
                 onChange={e => update({ squeeze_threshold: num(e.target.value) })}
                 onBlur={clampOnBlur('squeeze_threshold')}
               />
