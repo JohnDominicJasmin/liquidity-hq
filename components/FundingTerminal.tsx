@@ -723,7 +723,7 @@ export default function FundingTerminal() {
                                   return (
                                     <span className="frh-sig-chip">
                                       <span className="frh-sig-crowd" style={{ color: sig.color }}>{fundingWord(t, sig.band)}</span>
-                                      <span className="frh-sig-hint">→ {t(sig.hintKey)}</span>
+                                      <span className="frh-sig-hint">{t(sig.hintKey)}</span>
                                     </span>
                                   );
                                 })()
@@ -789,7 +789,7 @@ export default function FundingTerminal() {
                       <div style={{ flex: 1 }}>
                         <div className="frh-signal-top">
                           <span className="frh-signal-label" style={{ color: sig.color }}>{fundingWord(t, sig.band)}</span>
-                          <span className="frh-signal-action" style={{ color: sig.color }}>→ {t(sig.actionKey)}</span>
+                          <span className="frh-signal-action" style={{ color: sig.color }}>{t(sig.actionKey)}</span>
                         </div>
                         <div className="frh-signal-desc">{t(sig.descKey)}</div>
                       </div>
