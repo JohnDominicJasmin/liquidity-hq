@@ -1,4 +1,5 @@
 'use client';
+import { signInReturnHref } from '@/lib/signInWall';
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/components/AuthProvider';
@@ -24,11 +25,12 @@ import { Turnstile, type TurnstileInstance } from '@marsidev/react-turnstile';
 import CaptchaStuckHint from '@/components/CaptchaStuckHint';
 import { subscriptionPanelView, type SubPanelView } from '@/lib/subscriptionPanel';
 import { WHOP_MANAGE_URL } from '@/lib/checkout';
+import DownloadMyData from '@/components/DownloadMyData';
 import ChangeEmail from '@/components/ChangeEmail';
+import { notificationBlockedKey } from '@/lib/notificationHelp';
 import SubscriptionCancel from '@/components/SubscriptionCancel';
 import DeleteAccount from '@/components/DeleteAccount';
 import EmailPreferences from '@/components/EmailPreferences';
-import DownloadMyData from '@/components/DownloadMyData';
 import PasswordField from '@/components/PasswordField';
 import { passwordMeetsPolicy } from '@/lib/passwordPolicy';
 import { Lock } from '@/components/icons';
@@ -219,6 +221,8 @@ export default function SettingsPage() {
   const tgLinkRef  = useRef<HTMLAnchorElement>(null);
   // #1309 item 21: the push toggle used to flip to "on" whatever the server said.
   const [pushError,    setPushError]    = useState(false);
+  // 142u: what used to be a browser alert() box, as a line under the toggle.
+  const [pushNote,     setPushNote]     = useState<LabelKey | null>(null);
   // #1309 item 27: what the risk % field is showing while it is being edited, as TEXT.
   // null = follow the saved number. A number-only value can't hold "0" on the way to
   // "0.5": `settings.risk_pct || ''` blanked the field the moment a 0 was typed.
@@ -341,6 +345,29 @@ export default function SettingsPage() {
     }).catch(() => {});
   }, []);
 
+  /* A SUBSCRIPTION THIS BROWSER ALREADY HOLDS BELONGS TO WHOEVER IS SIGNED IN HERE (alerts hunt, PM 2026-12-11). Once per account on this page, when the plan allows push and the permission is granted, the browser's subscription is sent again: the
+     server moves a row to the caller only when the keys match, which is this same browser, so "Push active" is true for this account and alerts reach it. */
+  const pushClaimedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!user || authEntitlement !== 'entitled' || pushClaimedFor.current === user.id) return;
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    pushClaimedFor.current = user.id;
+    void (async () => {
+      try {
+        const reg = await navigator.serviceWorker.ready;
+        const sub = await reg.pushManager.getSubscription();
+        if (!sub) return;
+        const token = await getAuthToken();
+        const res = await fetch('/api/push/subscribe', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+          body: JSON.stringify(sub.toJSON()),
+        });
+        if (res.ok) setPushEnabled(true);
+      } catch { /* the toggle keeps what the browser says; the next visit tries again */ }
+    })();
+  }, [user?.id, authEntitlement]);  // eslint-disable-line react-hooks/exhaustive-deps
+
   async function savePassword() {
     if (!pwNew || pwLoading) return;   // Enter on the confirm field is not the button: no second request while one runs
     if (pwNew !== pwConfirm) { setPwError(t('SETTINGS_PASSWORD_MISMATCH')); return; }
@@ -387,6 +414,7 @@ export default function SettingsPage() {
     if (pushWorking) return;
     setPushWorking(true);
     setPushError(false);
+    setPushNote(null);
     // The caption says "Couldn't turn on", so only a failed turn-ON may show it
     // (QA, #1499). A failed turn-off leaves the toggle on, which is the truth.
     const turningOn = !pushEnabled;
@@ -397,12 +425,14 @@ export default function SettingsPage() {
         const sub = await reg.pushManager.getSubscription();
         if (sub) {
           const token = await getAuthToken();
-          await fetch('/api/push/subscribe', {
+          const del = await fetch('/api/push/subscribe', {
             method: 'DELETE',
             headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
             body: JSON.stringify({ endpoint: sub.endpoint }),
           });
-          await sub.unsubscribe();
+          /* Both answers are read: the server must have dropped the row AND the browser its subscription, or the toggle stays on (it says what is true). */
+          if (!del.ok) throw new Error(`push unsubscribe rejected: HTTP ${del.status}`);
+          if (!(await sub.unsubscribe())) throw new Error('push unsubscribe refused by the browser');
         }
         setPushEnabled(false);
       } else {
@@ -411,13 +441,13 @@ export default function SettingsPage() {
         // requestPermission method - feature-detect it rather than assume,
         // same as app/arena/page.tsx.
         if (!('Notification' in window) || typeof Notification.requestPermission !== 'function') {
-          alert(t('SETTINGS_PUSH_UNSUPPORTED'));
+          setPushNote('SETTINGS_PUSH_UNSUPPORTED');
           return;
         }
         const permission = await Notification.requestPermission();
-        if (permission !== 'granted') return;
+        if (permission !== 'granted') { if (permission === 'denied') setPushNote(notificationBlockedKey()); return; }
         const vapidKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
-        if (!vapidKey) { alert(t('SETTINGS_PUSH_UNAVAILABLE')); return; }
+        if (!vapidKey) { setPushNote('SETTINGS_PUSH_UNAVAILABLE'); return; }
         const reg = await navigator.serviceWorker.ready;
         const sub = await reg.pushManager.subscribe({
           userVisibleOnly: true,
@@ -516,7 +546,7 @@ export default function SettingsPage() {
             }}>
               {t('SETTINGS_CREATE_FREE_ACCOUNT')}
             </Link>
-            <Link href="/login" style={{
+            <Link href={signInReturnHref('/settings')} style={{
               flex: 1, display: 'block', padding: '9px 0', borderRadius: 'var(--radius-card)',
               border: '0.5px solid var(--bdr)', color: 'var(--txt2)',
               fontSize: 'var(--fs-caption)', fontWeight: 600, textAlign: 'center', textDecoration: 'none',
@@ -752,6 +782,8 @@ export default function SettingsPage() {
                 placeholder="1000"
                 value={settings.account_size || ''}
                 onChange={e => update({ account_size: num(e.target.value) })}
+                /* 142eb: a negative size is brought back to 0 (blank) when the box is left, as the alert thresholds are. */
+                onBlur={() => { if (settings.account_size < 0) update({ account_size: 0 }); }}
               />
             </div>
           </div>
@@ -768,7 +800,14 @@ export default function SettingsPage() {
                 placeholder="1.5"
                 value={riskDraft ?? (settings.risk_pct || '')}
                 onChange={e => { setRiskDraft(e.target.value); update({ risk_pct: num(e.target.value) }); }}
-                onBlur={() => setRiskDraft(null)}
+                /* 142eb: the field's own limits (0.1 to 10) hold when it is left, as the alert thresholds do. */
+                onBlur={() => {
+                  setRiskDraft(null);
+                  const r = settings.risk_pct;
+                  if (r > 10) update({ risk_pct: 10 });
+                  else if (r > 0 && r < 0.1) update({ risk_pct: 0.1 });
+                  else if (r < 0) update({ risk_pct: 0 });
+                }}
               />
               <span className="st-affix st-suffix">%</span>
             </div>
@@ -847,6 +886,13 @@ export default function SettingsPage() {
               );
             }); })()}
           </div>
+          {/* 142ea: why a chip is greyed, in sight (a hover hint is not there on a phone), and the way to the plan page. */}
+          {!planResolving && entitlementStatus !== 'entitled' && (
+            <div className="st-desc" data-testid="settings-tf-pro-note" style={{ marginTop: 6 }}>
+              {t('SETTINGS_TF_PRO_ONLY')}{' '}
+              <Link href="/upgrade" style={{ color: 'var(--accent)' }}>{t('TNAV_UPGRADE_LABEL')}</Link>
+            </div>
+          )}
         </div>
       </Section>
 
@@ -862,9 +908,11 @@ export default function SettingsPage() {
               <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>
                 {pushError
                   ? <span role="alert" style={{ color: 'var(--red)' }}>{t('SETTINGS_PUSH_ENABLE_FAILED')}</span>
-                  : pushEnabled ? t('SETTINGS_PUSH_ACTIVE')
-                    : entitlementStatus === 'not_entitled' ? t('UPGRADE_GATE_PRO_FEATURE_LABEL') : t('SETTINGS_PUSH_INACTIVE')}
+                  /* THE PLAN COMES FIRST (alerts hunt, PM 2026-12-11): with the plan ended the alert job sends no push, so "Push active" was a false status; the browser's own subscription is not what decides. */
+                  : entitlementStatus === 'not_entitled' ? t('UPGRADE_GATE_PRO_FEATURE_LABEL')
+                    : pushEnabled ? t('SETTINGS_PUSH_ACTIVE') : t('SETTINGS_PUSH_INACTIVE')}
               </div>
+              {pushNote && <div role="alert" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', marginTop: 4, lineHeight: 1.5 }}>{t(pushNote)}</div>}
             </div>
             {/* aria-label was missing here while the Analytics toggle directly
                 below had one - Chrome computed this switch's accessible name as

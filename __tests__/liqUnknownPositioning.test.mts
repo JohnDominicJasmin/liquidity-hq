@@ -155,5 +155,8 @@ test('S1. the component passes the real ratios through, with NO 0.5 fallback lef
   assert.equal(/longRatio\s*\?\?\s*0\.5|shortRatio\s*\?\?\s*0\.5/.test(src), false,
     'the `?? 0.5` fallback is back: an unmeasured split would again be shown as an even one');
   /* No /s flag: this project's tsc target predates es2018 and rejects it (TS1501). None is needed - [^)] already matches newlines. */
-  assert.match(src, /computeBands\([^)]*longRatio[^)]*shortRatio[^)]*\)/, 'the call site no longer passes both ratios');
+  /* RE-ANCHORED for owner decision B (#3246): the ladder is plain levels with NO amounts, so the call site passes NO split at all (null, null) and
+     does not read the ratios: a split read here would bring the dollar figures back. S1b below holds the other half. */
+  assert.match(src, /computeBands\(\s*cd\.price,\s*cd\.oi,\s*null,\s*null,\s*rangeConf\.maxDist\s*\)/, 'the ladder call no longer passes (null, null): a split would bring the dollar figures back');
+  assert.equal(/computeBands\([^)]*(longRatio|shortRatio)/.test(src), false, 'the ladder call reads a long/short ratio again');
 });

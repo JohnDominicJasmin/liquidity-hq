@@ -21,6 +21,8 @@ export const BOT_RESUMED_NO_PLAN = 'Pause cleared, but alerts stay off: your pla
 export const BOT_SAVE_FAILED = 'Could not save that. Try again.';
 export const BOT_READ_FAILED = 'Could not read your settings. Try again.';
 
+export const BOT_PLAN_FREE = 'Free (Telegram alerts need Pro)';
+
 export type BotPlan = 'pro' | 'trial' | 'free';
 export type BotAlertState = 'on' | 'paused' | 'snoozed';
 
@@ -33,11 +35,11 @@ export function botStatusText(o: {
   snoozeUntil?: string | null;
   quiet: { start: number; end: number; timeZone: string } | null;
 }): string {
-  const plan = o.plan === 'pro' ? 'Pro' : o.plan === 'trial' ? 'Pro trial' : 'Free (Telegram alerts need Pro)';
+  const plan = o.plan === 'pro' ? 'Pro' : o.plan === 'trial' ? 'Pro trial' : BOT_PLAN_FREE;
   /* A Free account gets nothing from the cron whatever its pause says, so it is never told "on". */
   const alerts = o.plan === 'free' ? 'off (your plan does not include Telegram alerts)'
     : o.alerts === 'paused' ? 'paused (send /resume)'
-    : o.alerts === 'snoozed' ? `snoozed until ${o.snoozeUntil ?? 'later'}`
+    : o.alerts === 'snoozed' ? `snoozed until ${o.snoozeUntil ?? 'later'} (/resume)`
     : 'on';
   const quiet = o.quiet ? `${two(o.quiet.start)}:00-${two(o.quiet.end)}:00 (${o.quiet.timeZone})` : 'off';
   return `<b>Connected</b>\nAlerts: ${alerts}\nQuiet hours: ${quiet}\nPlan: ${plan}`;

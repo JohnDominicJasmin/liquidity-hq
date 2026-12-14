@@ -40,6 +40,8 @@ export async function POST(req: NextRequest) {
 
     const user = await fetchAuthUser(token);
     if (!user?.email || user.id !== local.id) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    /* ONLY A CONFIRMED ADDRESS IS MAILED: the first sign-in of an account whose address is not confirmed yet gets no email, and its claim stays free, so the email goes out at the first sign-in after the address is confirmed. */
+    if (!(user as { email_confirmed_at?: string | null }).email_confirmed_at) return NextResponse.json({ ok: true, sent: false, outcome: 'unconfirmed' });
     // The signup trigger (lhq_grant_signup_trial) inserts this row in the same
     // transaction as auth.users, so by the time a client can be signed in and
     // calling this route, the row already exists - .maybeSingle() still guards
