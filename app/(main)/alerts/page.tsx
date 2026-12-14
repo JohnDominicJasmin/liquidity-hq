@@ -1206,7 +1206,7 @@ export default function AlertsPage() {
                         <span aria-hidden="true">{a.direction === 'above' ? '↑' : '↓'}</span>
                         <span className="sr-only">{a.direction === 'above' ? t('ALERTS_DIR_ABOVE_SR') : t('ALERTS_DIR_BELOW_SR')}</span>
                       </span>{' '}
-                      <b className="mono">${parseFloat(String(a.target_price)).toLocaleString()}</b>
+                      <b className="mono">${fmtAlertPrice(Number(a.target_price))}</b>
                     </div>
                     <div className="ax-row-note">{new Date(a.triggered_at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</div>
                   </div>
