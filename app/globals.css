@@ -7743,6 +7743,8 @@ body.nav-drawer-open .mobile-tab-bar { display: none !important; }
     font-size: 10px; color: var(--txt2);
     flex-shrink: 0; white-space: nowrap;
   }
+  /* 5px SQUARE, per the nav spec - the design has no round elements at all. */
+  [data-design="terminal"] .tnav-mdot { width: 5px; height: 5px; background: var(--green); }
 }
 
 /* ══ Landing, Monochrome Terminal — Landing 7a.dc.html · 7a (#413) ═════════

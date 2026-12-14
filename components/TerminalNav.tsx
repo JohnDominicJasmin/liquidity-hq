@@ -484,6 +484,7 @@ export default function TerminalNav({ onOpenDrawer }: TerminalNavProps) {
         <span className="tnav-mscreen" />
         {session && (
           <span className="tnav-mstatus" suppressHydrationWarning>
+            <span className="tnav-mdot" />
             {trText(t, session.name)}
           </span>
         )}
