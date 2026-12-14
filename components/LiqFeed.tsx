@@ -140,7 +140,7 @@ function fmtEventPrice(price: number): string {
  *  The live event ticker goes with it. The owner was offered "keep the ticker,
  *  drop the duplicated bars" and chose to hide the card - recorded here so it
  *  does not come back as an oversight. */
-export default function LiqFeed({ onClusters, coinFilter, headless = false, onHistoryVenues, onHistoryPartial }: { onClusters?: (clusters: Bucket[]) => void; coinFilter: string; headless?: boolean; onHistoryVenues?: (only: 'BN' | 'BB' | null) => void; onHistoryPartial?: (partial: boolean) => void }) {
+export default function LiqFeed({ onClusters, coinFilter, headless = false, onHistoryVenues, onHistoryPartial, onHistoryReadAt }: { onClusters?: (clusters: Bucket[]) => void; coinFilter: string; headless?: boolean; onHistoryVenues?: (only: 'BN' | 'BB' | null) => void; onHistoryPartial?: (partial: boolean) => void; onHistoryReadAt?: (at: number | null) => void }) {
   const { t } = useLabels();
   const [feed,     setFeed]     = useState<LiqEvent[]>([]);
   const [stats,    setStats]    = useState<Stats>({ longUsd: 0, shortUsd: 0, count: 0 });
@@ -262,6 +262,10 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
   const [partialBy, setPartialBy] = useState<Record<string, boolean>>({});
   const historyPartial = partialBy[coinFilter] ?? partialBy.ALL ?? false;
   useEffect(() => { onHistoryPartial?.(historyPartial); }, [historyPartial, onHistoryPartial]);
+  /* WHEN THE STORED HISTORY WAS READ (the age of the clusters' stored part: the live events join it as they arrive), per coin read with the all-coins read standing for a coin that has not had its own. */
+  const [readAtBy, setReadAtBy] = useState<Record<string, number>>({});
+  const historyReadAt = readAtBy[coinFilter] ?? readAtBy.ALL ?? null;
+  useEffect(() => { onHistoryReadAt?.(historyReadAt); }, [historyReadAt, onHistoryReadAt]);
 
   /* THE 1h FIGURES ARE SHOWN ONLY ONCE THE STORED HOUR IS IN (#1651): a panel opened seconds ago used to read $0 and 0 events beside
      "waiting", which is a claim nothing had been read to support. Per read, keyed like `partialBy`: undefined while it runs. */
@@ -280,7 +284,7 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
     loadedCoinsRef.current.add(cf);
     let partial = false;
     readStored(sb, Date.now() - SB_WIN_MS, storedCoinNames(cf), SB_PAGES_COIN, () => { partial = true; })
-      .then(rows => { setPartialBy(m => ({ ...m, [cf]: partial })); mergeStored(rows, true); setHourBy(m => ({ ...m, [cf]: coversStatsWindow(rows, partial) })); })
+      .then(rows => { setPartialBy(m => ({ ...m, [cf]: partial })); setReadAtBy(m => ({ ...m, [cf]: Date.now() })); mergeStored(rows, true); setHourBy(m => ({ ...m, [cf]: coversStatsWindow(rows, partial) })); })
       .catch(() => { loadedCoinsRef.current.delete(cf); setHourBy(m => ({ ...m, [cf]: false })); });
   }, [coinFilter, mergeStored]);
 
@@ -476,7 +480,7 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
       const since = Date.now() - SB_WIN_MS;
       let partial = false;
       readStored(sb, since, null, SB_PAGES_ALL, () => { partial = true; })
-        .then(rows => { setPartialBy(m => ({ ...m, ALL: partial })); mergeStored(rows, false); setHourBy(m => ({ ...m, ALL: coversStatsWindow(rows, partial) })); })
+        .then(rows => { setPartialBy(m => ({ ...m, ALL: partial })); setReadAtBy(m => ({ ...m, ALL: Date.now() })); mergeStored(rows, false); setHourBy(m => ({ ...m, ALL: coversStatsWindow(rows, partial) })); })
         .catch(() => { setPartialBy(m => ({ ...m, ALL: true })); setHourBy(m => ({ ...m, ALL: false })); /* the live feed and the coin read still run */ });
 
       /* The browser no longer saves liquidations (#1632 item 4): the server process collects them (lib/liqCollector.ts). The tab still READS the last 24 h above and shows its own live events. */
