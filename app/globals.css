@@ -9758,6 +9758,10 @@ html .calc-term-wrap .lbl { font-family: var(--font-sans); font-size: var(--fs-l
 html .csb2-grade-legend { display: flex; flex-wrap: wrap; gap: 2px 14px; }
 html .csb2-grade-legend > span { white-space: nowrap; }
 
+/* THE OFFLINE SCREEN IS JUST THE MESSAGE AND ITS BUTTON (page 3 review, #3024): no full footer, and the floating chat and setup buttons step aside so nothing covers Try again. */
+body:has([data-offline-page]) .pf-footer { display: none; }
+body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-checklist { visibility: hidden; pointer-events: none; }
+
 /* ON A PHONE NOTHING FLOATS OVER THE PAGE'S CONTROLS (PM decision, 2026-12-10, QA at 390 and 360: the Setup card sat over Replace oldest alert and Sign out, Ask AI over a hint's close x and over the Journal's Entry
    and Stop Loss fields). Under 641px: (1) the floating Setup card is gone; its progress is one row at the top of the Dashboard (components/SetupProgressRow.tsx); (2) Ask AI is a 44px circle at the bottom right,
    and it steps aside while a field is focused (the keyboard is open); (3) every page keeps bottom padding for the tab bar and that circle (.app-content above). From 641px up nothing changes. */
