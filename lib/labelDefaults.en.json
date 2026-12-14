@@ -1245,6 +1245,7 @@
   "ARENA_LEANING_BULLISH": "Leaning bullish",
   "ARENA_DIRECTIONAL_READ": "Directional read",
   "ARENA_CONFIDENCE_LABEL": "Confidence",
+  "ARENA_CONFIDENCE_TIP": "The AI's own estimate, not a measured hit rate.",
   "ARENA_OVERRIDE_NOTICE_PRE": "Deep overrides Quick - web search found a catalyst that shifted the signal from",
   "ARENA_OVERRIDE_NOTICE_TO": "to",
   "ARENA_OVERRIDE_NOTICE_POST": ". See Catalysts below.",
