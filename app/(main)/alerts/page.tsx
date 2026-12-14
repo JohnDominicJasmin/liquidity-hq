@@ -531,7 +531,9 @@ export default function AlertsPage() {
   }, [paFailTick, loadPriceAlerts]);
 
   const addPriceAlert = async () => {
-    if (!paPrice || isNaN(parseFloat(paPrice))) return;
+    if (!paPrice || isNaN(parseFloat(paPrice))) return;   // nothing (usable) typed: nothing is added and nothing is said (the button is off anyway)
+    // 142qb2: a typed 0 or a negative price says what is wrong and sends nothing; everything typed stays.
+    if (!(parseFloat(paPrice) > 0)) { setPaAtLimit(false); setPaError(t('ALERTS_PA_PRICE_ABOVE_ZERO')); return; }
     setPaAdding(true);
     setPaError('');
     setPaAtLimit(false);
@@ -593,7 +595,7 @@ export default function AlertsPage() {
     if (!paEdit || paEdit.saving) return;
     const before = priceAlerts.find(a => a.id === paEdit.id);
     const price = parseFloat(paEdit.price);
-    if (!before || !(price > 0)) { setPaError(t('ALERTS_ERR_INVALID')); return; }
+    if (!before || !(price > 0)) { setPaError(t('ALERTS_PA_PRICE_ABOVE_ZERO')); return; }
     const change: { target_price?: number; direction?: 'above' | 'below'; label?: string } = {};
     if (price !== Number(before.target_price)) change.target_price = price;
     if (paEdit.dir !== before.direction) change.direction = paEdit.dir;
@@ -617,6 +619,26 @@ export default function AlertsPage() {
       setPaError(t('ALERTS_SAVE_FAILED'));
       setPaEdit({ ...paEdit, saving: false });
     }
+  };
+
+  /* 142cd: what fired lately, each one set again with a tap. A failed read just shows no list. */
+  const [paFired, setPaFired] = useState<{ id: number; coin: string; target_price: number; direction: string; label: string; triggered_at: string }[]>([]);
+  useEffect(() => {
+    if (!user?.id) { setPaFired([]); return; }
+    let live = true;
+    (async () => {
+      const token = await getAuthToken();
+      if (!token) return;
+      const res = await fetch('/api/price-alerts?fired=1', { headers: { Authorization: `Bearer ${token}` }, signal: deadlineSignal(15_000) });
+      if (!res.ok) return;
+      const d = await res.json() as { fired?: typeof paFired };
+      if (live) setPaFired(d.fired ?? []);
+    })().catch(() => { /* no list */ });
+    return () => { live = false; };
+  }, [user?.id, priceAlerts.length]);
+  const setAlertAgain = (a: { coin: string; target_price: number; direction: string; label: string }) => {
+    setPaCoin(a.coin); setPaPrice(String(a.target_price)); setPaDir(a.direction === 'below' ? 'below' : 'above'); setPaLabel(a.label ?? '');
+    document.getElementById('price-alert-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
 
   const deletePriceAlert = (id: number) => {
@@ -1058,7 +1080,7 @@ export default function AlertsPage() {
         ) : (
         <section className="ax-panel">
           <h4>{t('ALERTS_PRICE_ALERTS_LABEL')}</h4>
-          <div className="ax-form">
+          <div className="ax-form" id="price-alert-form">
             <div className="ax-field">
               <label htmlFor="pa-coin">{t('ALERTS_COIN_ARIA')}</label>
               <select id="pa-coin" className="ax-ctl" value={paCoin} onChange={e => setPaCoin(e.target.value)}>
@@ -1168,6 +1190,27 @@ export default function AlertsPage() {
                   <button type="button" className="tj-del-btn" aria-label={t('ALERTS_DELETE_ARIA')} onClick={() => deletePriceAlert(alert.id)}>
                     <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinejoin="round" /></svg>
                   </button>
+                </div>
+              ))}
+            </div>
+          )}
+          {paFired.length > 0 && (
+            <div data-testid="price-alerts-fired" className="ax-rows" style={{ marginTop: 14 }}>
+              <div className="ax-small" style={{ fontWeight: 600 }}>{t('ALERTS_PA_FIRED_TITLE')}</div>
+              {paFired.map(a => (
+                <div key={a.id} className="ax-row">
+                  <div className="ax-row-main">
+                    <div>
+                      <span className="ax-coin">{COIN_LABELS[a.coin] ?? a.coin.toUpperCase()}</span>{' '}
+                      <span className={`ax-dir ${a.direction === 'above' ? 'up' : 'dn'}`}>
+                        <span aria-hidden="true">{a.direction === 'above' ? '↑' : '↓'}</span>
+                        <span className="sr-only">{a.direction === 'above' ? t('ALERTS_DIR_ABOVE_SR') : t('ALERTS_DIR_BELOW_SR')}</span>
+                      </span>{' '}
+                      <b className="mono">${fmtAlertPrice(Number(a.target_price))}</b>
+                    </div>
+                    <div className="ax-row-note">{new Date(a.triggered_at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</div>
+                  </div>
+                  <button type="button" className="tjx-outline fit" onClick={() => setAlertAgain(a)}>{t('ALERTS_PA_SET_AGAIN')}</button>
                 </div>
               ))}
             </div>

@@ -3461,7 +3461,8 @@ export const LABEL_KEYS = [
   /* #1740: the category -> tool link row. `{tool}` is filled from the EXISTING nav label, so the
      tool's name arrives already translated and only this sentence is new copy. */
   'LEARN_CONTENT_CATEGORY_TOOL_LINK',
-  'LEARN_TERM_WHERE', 'LEARN_TERM_RELATED',
+  'LEARN_TERM_WHERE',
+  'LEARN_TERM_RELATED',
 
   // Wave 11: OnboardingFlow
   'ONBOARDING_FLOW_STEP_PROFILE',
@@ -5379,6 +5380,9 @@ export const LABEL_KEYS = [
   'ALERTS_PA_ALREADY_BELOW',
   'ALERTS_PA_USE_BELOW',
   'ALERTS_PA_USE_ABOVE',
+  'ALERTS_PA_FIRED_TITLE',
+  'ALERTS_PA_SET_AGAIN',
+  'ALERTS_PA_PRICE_ABOVE_ZERO',
   // kept from this branch
   'SEO_ARENA_TITLE',
   'SEO_ARENA_P1',
