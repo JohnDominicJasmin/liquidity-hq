@@ -271,11 +271,17 @@ export default function NewsProvider({ children }: { children: React.ReactNode }
     // Only notify for articles < 15 min old - prevents stale articles re-firing on page refresh
     const ageMs = Date.now() - ts * 1000;
     if (notify && 'Notification' in window && Notification.permission === 'granted' && ageMs < 15 * 60 * 1000) {
-      new Notification(headline, {
+      const shown = new Notification(headline, {
         body: source + ' · ' + timeAgo(ts, tRef.current),
         requireInteraction: type === 'red',
         tag: key,
       });
+      // 142cg: the tap brings the app forward on the News page.
+      shown.onclick = () => {
+        window.focus();
+        if (window.location.pathname !== '/news') window.location.assign('/news');
+        shown.close();
+      };
     }
   }, []);
 
