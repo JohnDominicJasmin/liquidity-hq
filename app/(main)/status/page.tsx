@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useLabels } from '@/lib/labels';
 import EmailLinked from '@/components/EmailLinked';
+import ReportProblemLink from '@/components/ReportProblemLink';
 import type { LabelKey } from '@/lib/labelKeys';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { dateLocale } from '@/lib/dateLocale';
@@ -149,7 +150,7 @@ export default function StatusPage() {
     <div className="refund-term-wrap" style={{ maxWidth: 860, margin: '0 auto', padding: '48px 24px 80px' }}>
 
       <div style={{ marginBottom: 40 }}>
-        <h1 style={{ fontSize: '2.625rem', fontWeight: 800, color: 'var(--txt)', margin: 0, lineHeight: 1.1 }}>
+        <h1 style={{ fontSize: 'clamp(1.75rem, 7vw, 2.625rem)', fontWeight: 800, color: 'var(--txt)', margin: 0, lineHeight: 1.1, overflowWrap: 'anywhere' }}>
           {t('STATUS_PAGE_TITLE2')}
         </h1>
         <p style={{ fontSize: 'var(--fs-label)', color: 'var(--txt3)', marginTop: 16, lineHeight: 1.7 }}>
@@ -234,6 +235,7 @@ export default function StatusPage() {
         <div style={{ fontSize: 'var(--fs-label)', color: 'var(--txt2)', lineHeight: 1.7 }}>
           <EmailLinked text={t('STATUS_REPORT_BODY')} />
         </div>
+        <div style={{ marginTop: 10 }}><ReportProblemLink topic="status" /></div>
       </div>
 
     </div>
