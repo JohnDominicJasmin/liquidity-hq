@@ -111,7 +111,7 @@ export default function MacroStrip() {
               <div className="macro-item-chg" style={{
                 color: chg == null ? 'var(--txt3)' : chg >= 0 ? 'var(--green)' : 'var(--red)',
               }}>
-                {chg != null ? (chg >= 0 ? '↑ +' : '↓ ') + chg.toFixed(2) + '%' : ''}
+                {chg != null ? (chg >= 0 ? '+' : '') + chg.toFixed(2) + '%' : ''}
               </div>
               {sig && (
                 <div className="macro-item-signal" style={{ color: sig.col }}>{sig.txt}</div>
@@ -131,6 +131,8 @@ export default function MacroStrip() {
           {jpySig && (
             <div className="macro-item-signal" style={{ color: jpySig.col }}>{jpySig.txt}</div>
           )}
+          {/* WHY IT MATTERS, only when the level is a warning (PM-B62). */}
+          {jpyUsd >= 158 && <div className="macro-item-why">{t('MACRO_STRIP_JPY_WHY')}</div>}
         </div>}
       </div>
     </div>

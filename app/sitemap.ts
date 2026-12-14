@@ -1,4 +1,5 @@
 import type { MetadataRoute } from 'next';
+import { GLOSSARY_FLAT } from '@/lib/glossary';
 import { CHANGELOG } from '@/lib/changelog';
 
 // Public, unauthenticated, SEO-relevant routes only - not the ~30 authenticated
@@ -17,6 +18,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
        landing locale is added - see the hreflang comment in app/(main)/page.tsx. */
     { url: `${BASE}/ru`, changeFrequency: 'weekly', priority: 0.8 },
     { url: `${BASE}/learn`, changeFrequency: 'weekly', priority: 0.9 },
+    /* One page per glossary term (the same terms /learn shows). */
+    ...GLOSSARY_FLAT.map((e) => ({ url: `${BASE}/learn/${e.slug}`, changeFrequency: 'monthly' as const, priority: 0.5 })),
     { url: `${BASE}/about`, changeFrequency: 'monthly', priority: 0.5 },
     { url: `${BASE}/contact`, changeFrequency: 'monthly', priority: 0.5 },
     { url: `${BASE}/faq`, changeFrequency: 'monthly', priority: 0.6 },
