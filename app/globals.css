@@ -3985,8 +3985,8 @@ button.mb-brief-btn:disabled:not(.loading) { opacity: 1; background: var(--bg3);
 .frh-coin        { font-weight: 700; color: var(--txt) !important; font-size: var(--fs-caption); white-space: nowrap; }
 .frh-row         { cursor: pointer; transition: background 0.1s, box-shadow 0.1s; }
 .frh-row:hover   { background: rgba(255,255,255,0.04); }
-.frh-row.on      { background: rgba(26,122,255,0.11) !important; box-shadow: inset 3px 0 0 #1a7aff !important; }
-.frh-row.on .frh-coin { color: var(--purple) !important; }
+.frh-row.on      { background: var(--accent-bg) !important; }   /* the selected row is the accent's own tint, not a fixed blue, and has no left stripe (AUD-4, #2875 G7) */
+.frh-row.on .frh-coin { color: var(--txt) !important; }
 /* #1309 item 6: the coin cell's real button. Looks exactly like the bare text it replaced;
    the only visible difference is the focus ring, which is the point. */
 .frh-coin-btn { background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; text-align: left; min-height: 24px; }
@@ -4034,7 +4034,7 @@ button.mb-brief-btn:disabled:not(.loading) { opacity: 1; background: var(--bg3);
 .frh-signal-desc   { font-size: var(--fs-caption); color: var(--txt2); line-height: 1.6; }
 
 [data-theme="light"] .frh-row:hover { background: rgba(0,0,0,0.03) !important; }
-[data-theme="light"] .frh-row.on    { background: var(--purple-bg) !important; box-shadow: inset 3px 0 0 var(--accent) !important; }
+[data-theme="light"] .frh-row.on    { background: var(--accent-bg) !important; box-shadow: none !important; }
 
 .frh-split        { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 12px; align-items: start; margin-bottom: 10px; }
 .frh-list-scroll  { max-height: 500px; overflow-y: auto; overflow-x: auto; }
