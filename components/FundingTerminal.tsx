@@ -494,23 +494,23 @@ export default function FundingTerminal() {
             </OverviewTitle>
 
             {/* Summary chips: a regime with a count of zero is not drawn (an empty '0 / 0 / 0' block read as a dead panel, #1185) */}
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: shortSignals.length + longSignals.length + arbs.length > 0 ? 10 : 0 }}>
+            <div style={{ display: 'flex', columnGap: 16, rowGap: 4, flexWrap: 'wrap', marginBottom: shortSignals.length + longSignals.length + arbs.length > 0 ? 10 : 0 }}>
               {shortSignals.length > 0 && (
-              <span style={{ fontSize: 'var(--fs-caption)', padding: '2px 7px', borderRadius: 0, background: 'rgba(248,113,113,0.10)', color: 'var(--red)', border: '0.5px solid rgba(248,113,113,0.25)', fontWeight: 700 }}>
+              <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)', fontWeight: 700 }}>
                 <Tip iconColor="var(--red)" text={t('FUNDING_CONTRARIAN_SHORT_TIP')}>
                   {t('FUNDING_CONTRARIAN_SHORT_COUNT2', { count: shortSignals.length, plural: shortSignals.length !== 1 ? 's' : '' })}
                 </Tip>
               </span>
               )}
               {longSignals.length > 0 && (
-              <span style={{ fontSize: 'var(--fs-caption)', padding: '2px 7px', borderRadius: 0, background: 'rgba(52,211,153,0.10)', color: 'var(--green-2)', border: '0.5px solid rgba(52,211,153,0.25)', fontWeight: 700 }}>
+              <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--green-2)', fontWeight: 700 }}>
                 <Tip iconColor="var(--green-2)" text={t('FUNDING_CONTRARIAN_LONG_TIP')}>
                   {t('FUNDING_CONTRARIAN_LONG_COUNT3', { count: longSignals.length, plural: longSignals.length !== 1 ? 's' : '' })}
                 </Tip>
               </span>
               )}
               {arbs.length > 0 && (
-              <span style={{ fontSize: 'var(--fs-caption)', padding: '2px 7px', borderRadius: 0, background: 'var(--accent-bg)', color: 'var(--accent)', border: '0.5px solid var(--accent-bdr)', fontWeight: 700 }}>
+              <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--accent)', fontWeight: 700 }}>
                 <Tip iconColor="var(--accent)" text={t('FUNDING_CARRY_ARB_TIP3')}>
                   {t('FUNDING_CARRY_ARB_COUNT3', { count: arbs.length })}
                 </Tip>
@@ -534,22 +534,22 @@ export default function FundingTerminal() {
                   <span style={{ fontSize: 'var(--fs-caption)', color: frColor(fr), fontFamily: 'var(--font-mono), monospace', minWidth: 64, flexShrink: 0 }}>
                     {frFmt(fr)}
                   </span>
-                  <span style={{ fontSize: 'var(--fs-caption)', padding: '1px 5px', borderRadius: 0, background: sig.bg, color: sig.color, border: `0.5px solid ${withAlpha(sig.color, '33')}`, fontWeight: 600, flexShrink: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 120 }}>
+                  <span style={{ fontSize: 'var(--fs-caption)', color: sig.color, fontWeight: 600, flexShrink: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 120 }}>
                     {fundingWord(t, sig.band)}
                   </span>
                   <span style={{ flex: 1 }} />
                   {contraShort && (
-                    <span style={{ fontSize: 'var(--fs-caption)', padding: '1px 5px', borderRadius: 0, background: 'rgba(248,113,113,0.12)', color: 'var(--red)', fontWeight: 700, flexShrink: 0 }}>
+                    <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)', fontWeight: 700, flexShrink: 0 }}>
                       {t('FUNDING_BADGE_SHORT_LABEL2')}
                     </span>
                   )}
                   {contraLong && (
-                    <span style={{ fontSize: 'var(--fs-caption)', padding: '1px 5px', borderRadius: 0, background: 'rgba(52,211,153,0.12)', color: 'var(--green-2)', fontWeight: 700, flexShrink: 0 }}>
+                    <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--green-2)', fontWeight: 700, flexShrink: 0 }}>
                       {t('FUNDING_BADGE_LONG_LABEL2')}
                     </span>
                   )}
                   {carryArb && (
-                    <span style={{ fontSize: 'var(--fs-caption)', padding: '1px 5px', borderRadius: 0, background: 'var(--accent-bg)', color: 'var(--accent)', fontWeight: 600, flexShrink: 0 }}>
+                    <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--accent)', fontWeight: 600, flexShrink: 0 }}>
                       {t('FUNDING_BADGE_ARB_LABEL2')}
                     </span>
                   )}
@@ -674,7 +674,6 @@ export default function FundingTerminal() {
                           key={id}
                           className={`frh-row${selected === id ? ' on' : ''}`}
                           onClick={() => { if (!noData) setSelected(id); }}
-                          style={selected !== id && current != null ? { boxShadow: `inset 3px 0 0 ${withAlpha(frSignal(current).color, '44')}` } : undefined}
                         >
                           <td className="frh-coin">
                             {/* #1309 item 6: the row's onClick was the ONLY way to choose a coin, and a <tr>
@@ -710,7 +709,7 @@ export default function FundingTerminal() {
                               ? (() => {
                                   const sig = frSignal(current);
                                   return (
-                                    <span className="frh-sig-chip" style={{ borderColor: withAlpha(sig.color, '44'), background: sig.bg }}>
+                                    <span className="frh-sig-chip">
                                       <span className="frh-sig-crowd" style={{ color: sig.color }}>{fundingWord(t, sig.band)}</span>
                                       <span className="frh-sig-hint">→ {t(sig.hintKey)}</span>
                                     </span>

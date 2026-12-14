@@ -53,7 +53,7 @@ export default function ReportProblem() {
       <textarea
         className="st-input" rows={5} maxLength={2000} value={message} onChange={(e) => setMessage(e.target.value)}
         aria-label={t('REPORT_PROBLEM_LABEL')} placeholder={t('REPORT_PROBLEM_PLACEHOLDER')}
-        style={{ width: '100%', resize: 'vertical', minHeight: 100, boxSizing: 'border-box' }}
+        style={{ width: '100%', resize: 'vertical', minHeight: 120, height: 'auto', padding: '10px 12px', lineHeight: 1.5, boxSizing: 'border-box' }}
       />
       {!user && (
         <input className="st-input" type="email" autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)}

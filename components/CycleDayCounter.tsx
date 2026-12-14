@@ -60,8 +60,7 @@ export default function CycleDayCounter() {
         </div>
         <span suppressHydrationWarning style={{
           fontSize: 'var(--fs-micro)', fontWeight: 700,
-          color: dotColor, background: withAlpha(dotColor, '18'), border: `0.5px solid ${withAlpha(dotColor, '44')}`,
-          padding: '2px 7px', borderRadius: 20,
+          color: dotColor,
         }}>{label}</span>
       </div>
 
