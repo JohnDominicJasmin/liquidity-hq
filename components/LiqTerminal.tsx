@@ -119,7 +119,7 @@ function BandRow({ b }: { b: Band }) {
    #635 and #661 both ruled against. The component takes plain props, so a
    harness can mount it with whatever rows it likes and nothing synthetic ever
    reaches a visitor. */
-export function RealClusters({ clusters, currentPrice, histOnly = null, readAt = null }: { clusters: Bucket[]; currentPrice: number; histOnly?: 'BN' | 'BB' | null; readAt?: number | null }) {
+export function RealClusters({ clusters, currentPrice, histOnly = null, readAt = null, partial = false }: { clusters: Bucket[]; currentPrice: number; histOnly?: 'BN' | 'BB' | null; readAt?: number | null; partial?: boolean }) {
   const { t, locale } = useLabels();
   /* NO CLUSTERS YET: the card is left out, not a "building, takes a few minutes" notice that stays for ever when the sockets never connect (failure-text audit A16). */
   if (clusters.length === 0) return null;
@@ -150,7 +150,7 @@ export function RealClusters({ clusters, currentPrice, histOnly = null, readAt =
             color: 'var(--green-2)',
           }}>{sentence(t('LIQ_CLUSTERS_LIVE_BADGE'))}</span>
         </div>
-        <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('LIQ_CLUSTERS_WINDOW_LABEL2')}{readAt != null && <>, {t('LIQ_CLUSTERS_READ_AT', { time: new Date(readAt).toLocaleTimeString(dateLocale(locale), { hour: '2-digit', minute: '2-digit' }) })}</>}{histOnly && <>, {t('LIQ_FEED_HISTORY_ONE_VENUE', { venue: histOnly === 'BN' ? 'Binance' : 'Bybit' })}</>}</span>
+        <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('LIQ_CLUSTERS_WINDOW_LABEL2')}{readAt != null && <>, {t('LIQ_CLUSTERS_READ_AT', { time: new Date(readAt).toLocaleTimeString(dateLocale(locale), { hour: '2-digit', minute: '2-digit' }) })}</>}{histOnly && <>, {t('LIQ_FEED_HISTORY_ONE_VENUE', { venue: histOnly === 'BN' ? 'Binance' : 'Bybit' })}</>}{partial && <>, {t('LIQ_HISTORY_PARTIAL')}</>}</span>
       </div>
 
       <div style={{
@@ -219,6 +219,8 @@ export default function LiqTerminal() {
   const [histReadAt, setHistReadAt] = useState<number | null>(null);
   const handleClusters = useCallback((c: Bucket[]) => setRealClusters(c), []);
   const [histOnly, setHistOnly] = useState<'BN' | 'BB' | null>(null);
+  /* The feed knows when the stored history it read is not the whole 24 h; the cluster table is built from it (#1185 AUD-10). */
+  const [histPartial, setHistPartial] = useState(false);
   const [whalePos, setWhalePos] = useState<{ longRatio: number; shortRatio: number } | null>(null);
   const [retailPos, setRetailPos] = useState<{ longRatio: number; shortRatio: number } | null>(null);
   const [bybitPos, setBybitPos] = useState<{ longRatio: number; shortRatio: number } | null>(null);
@@ -401,7 +403,7 @@ export default function LiqTerminal() {
             </div>
           )}
 
-          <RealClusters clusters={realClusters.filter(c => c.coin.toLowerCase() === coin).slice(0, 8)} currentPrice={cd.price} histOnly={histOnly} readAt={histReadAt} />
+          <RealClusters clusters={realClusters.filter(c => c.coin.toLowerCase() === coin).slice(0, 8)} currentPrice={cd.price} histOnly={histOnly} readAt={histReadAt} partial={histPartial} />
 
           <div className="liq-stats-row">
             {/* A SIDE WITH NO ACCOUNT SPLIT AT ALL IS HIDDEN, not drawn as a dash (failure-text audit A14). The block keeps its space so the three columns do not shift. */}
@@ -633,7 +635,7 @@ export default function LiqTerminal() {
         </>
       )}
 
-      <LiqFeed onClusters={handleClusters} onHistoryVenues={setHistOnly} onHistoryReadAt={setHistReadAt} coinFilter={coin.toUpperCase()} />
+      <LiqFeed onClusters={handleClusters} onHistoryVenues={setHistOnly} onHistoryReadAt={setHistReadAt} onHistoryPartial={setHistPartial} coinFilter={coin.toUpperCase()} />
       <WhaleTradesFeed />
       <GexTable />
     </div>
