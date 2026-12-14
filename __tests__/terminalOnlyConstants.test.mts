@@ -117,7 +117,7 @@ const BASELINE: Record<string, number> = {
   /* 33 -> 30 with #943: the coin name became a <button> and its three
      inline typography values moved to .mkt-row-btn in globals.css.
      Lowered because the ratchet only holds if an improvement resets it. */
-  'components/MarketsTerminal.tsx': 25,
+  'components/MarketsTerminal.tsx': 24,
   'components/ScannerTerminal.tsx': 0,
 };
 
