@@ -309,7 +309,8 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
         const checks = signal.conditions.filter(c => !c.warn);
         /* What the verdict column says: the check's own answer, or, where something was read and it has none, the reading judged for the same side.
            The check's own answer is kept beside it for the explain question. */
-        const rows = checks.map(c => ({ ...c, raw: c.pass, pass: c.pass ?? c.judged ?? null }));
+        const explain = (c: StrategyCondition) => fireExplain(buildConditionPrompt(c.label, c.pass, c.detail, coin!, tf), coin!);
+        const rows = checks.map(c => ({ ...c, pass: c.pass ?? c.judged ?? null }));
         const agree = rows.filter(c => c.pass === true).length;
         const against = rows.filter(c => c.pass === false).length;
         const lean = agree > against ? signal.lean ?? null : null;
@@ -345,7 +346,7 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
                     <tr key={i} title={title}>
                       <td style={{ ...cell, color: 'var(--txt)' }}>
                         {canExplain ? (
-                          <button type="button" onClick={() => fireExplain(buildConditionPrompt(c.label, c.raw, c.detail, coin!, tf), coin!)}
+                          <button type="button" onClick={() => explain(checks[i])}
                             style={{ display: 'block', background: 'none', border: 0, padding: 0, margin: 0, font: 'inherit', lineHeight: 'inherit', color: 'inherit', textAlign: 'start', cursor: 'pointer' }}>{condLabel(c.label)}</button>
                         ) : condLabel(c.label)}
                       </td>
