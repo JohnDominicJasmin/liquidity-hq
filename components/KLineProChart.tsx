@@ -1,4 +1,5 @@
 'use client';
+import { useUndoDelete } from '@/components/UndoToast';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { useEffect, useLayoutEffect, useRef, useState, useCallback, useId } from 'react';
 import type { Chart as KChart, DataLoader, OverlayCreate, Period } from 'klinecharts';
@@ -29,6 +30,7 @@ import { resumeAction } from '@/lib/chartResume';
 import { reconnectDelayMs, linkState } from '@/lib/reconnectDelay';
 import { emaInk, lineInk, type EmaPeriod } from '@/lib/chartInk';
 import type { StrategyOverlay } from '@/lib/strategies/types';
+import { dateLocale } from '@/lib/dateLocale';
 
 // ── v10 Period mapping ────────────────────────────────────────────────────
 
@@ -157,6 +159,26 @@ function loadDrawings(coin: CoinId): PersistedOverlay[] {
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
   } catch { return []; }
+}
+
+/** Draw saved drawings on the chart, each keeping itself saved; returns the new overlay ids. */
+/** `owner` is the coin the drawings belong to; nothing is saved while `swapping` is set (the coin change removing the old ones is not the trader editing them). */
+function drawSaved(chart: KChart, list: PersistedOverlay[], owner: CoinId, swapping: { current: boolean }): string[] {
+  const ids: string[] = [];
+  for (const p of list) {
+    const id = chart.createOverlay({
+      name: p.name,
+      groupId: DRAWING_GROUP,
+      points: p.points,
+      styles: p.styles,
+      lock: p.lock ?? false,
+      onDrawEnd: () => { if (!swapping.current) saveDrawings(chart, owner); },
+      onRemoved: ({ overlay }: { overlay?: { id?: string } }) => { if (!swapping.current) saveDrawings(chart, owner, overlay?.id); },
+      onPressedMoveEnd: () => { if (!swapping.current) saveDrawings(chart, owner); },
+    } as OverlayCreate);
+    if (typeof id === 'string') ids.push(id);
+  }
+  return ids;
 }
 
 // ── Theme configs - use setStyles after init to avoid deep-type gymnastics ──
@@ -439,6 +461,8 @@ interface Props {
   /** The longer look-back (2h to 1M charts) has not arrived ('loading') or could not be read ('unavailable'): no realized levels are drawn and the button says so. `liqHistDays` is the look-back asked for. */
   liqHistStatus?: 'loading' | 'unavailable' | null;
   liqHistDays?: number;
+  /** When the stored look-back was read (ms), for the tooltip; null for the 24 h live clusters. */
+  liqHistReadAt?: number | null;
   /* Called when a confirmed-Free visitor taps the locked Draw Structure button. The PAGE owns the
      upsell, the same way it owns the fast-timeframe gate - this chart has no router and no opinion
      about what an upgrade prompt looks like, and `onUnlock` is already the established prop name for
@@ -690,7 +714,7 @@ function qaForcedChartFailure(): QaChartFailMode | null {
   return v === 'override-throw' || v === 'create-null' || v === 'create-throw' ? v : null;
 }
 
-export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal, chartAlerts, onAlertMove, gexLevels, liqClusters, liqLevels, liqHistOnly, liqHistPartial, liqHistStatus, liqHistDays, onStructure, onLiveBars, indicators, indicatorParams, showSR, onShowSRChange, showLiq, onShowLiqChange, showEma = true, showRsi = true, onUnlock, strategyOverlay, strategyNoSetup }: Props) {
+export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal, chartAlerts, onAlertMove, gexLevels, liqClusters, liqLevels, liqHistOnly, liqHistPartial, liqHistStatus, liqHistDays, liqHistReadAt, onStructure, onLiveBars, indicators, indicatorParams, showSR, onShowSRChange, showLiq, onShowLiqChange, showEma = true, showRsi = true, onUnlock, strategyOverlay, strategyNoSetup }: Props) {
   const showEmaRef = useRef(showEma);
   showEmaRef.current = showEma;
   /* THE ADJUSTABLE LAYER SETTINGS (owner, 2026-11-17): the four EMA ribbon lengths and the RSI length + overbought / oversold lines. Chart only: the strategy signals keep the standard lengths. Clamped here as well as in the panel, so a stale saved value cannot break the chart. */
@@ -932,7 +956,7 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
     };
   }, [onResizeMove, onResizeEnd]);
   const { store } = useMarket();
-  const { t: tl } = useLabels();
+  const { t: tl, locale: siteLocale } = useLabels();
   const { entitlementStatus, entitlementsLoading } = useAuth();
   const coinData = store.coins[coin];
   const srOverlayIds              = useRef<string[]>([]);
@@ -2104,6 +2128,15 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
                  says it has no more history, and `forward: false` stops the chart asking again. */
               if (stale()) return;   // the coin or timeframe changed while the page was being read: these candles belong to the old series and must not be prepended to the new one
               const bars = older.filter(b => Number.isFinite(b.timestamp) && b.timestamp < timestamp);
+              /* THE RIBBON'S OWN BAR LIST GETS THE OLDER PAGE TOO (owner bug, 2026-12-10: scrolled back, the EMA ribbon drew only at the far right while the SMA, which klinecharts
+                 computes from its own list, covered the whole history). The ribbon is an overlay computed from `emaBarsRef`, which only the first load and the live ticks fed. The page
+                 is prepended in order, and the four lines are recomputed from the longest history now held, so each starts as soon as it has `period` candles and not before. */
+              if (bars.length) {
+                const have = emaBarsRef.current;
+                const first = have.length ? have[0].timestamp : Infinity;
+                const add = bars.filter(x => x.timestamp < first).map(x => ({ timestamp: x.timestamp, close: x.close }));
+                if (add.length) { emaBarsRef.current = [...add, ...have]; syncEmaRibbon(); setBarsTick(n => n + 1); }
+              }
               callback(bars, { forward: bars.length > 0 });
             } catch {
               /* A failed page is not the end of the history, so the door stays open: the next scroll
@@ -3128,7 +3161,16 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
       if (typeof id === 'string') strategyOverlayIds.current.push(id);
     };
     ov.zones.forEach((z, zi) => add('strategyZone', [{ timestamp: z.fromTs, value: z.top * unit }, { timestamp: z.toTs, value: z.bottom * unit }], { kind: z.kind, text: tl(z.labelKey), priceText: `${px}${fmtPx(((z.top + z.bottom) / 2) * unit)}`, slot: zi }));
-    ov.lines.forEach((l, li) => add('strategyPolyline', l.points.map(p => ({ timestamp: p.ts, value: p.price * unit })), { role: l.role, text: tl(l.labelKey, l.labelParams), slot: li }));
+    /* A STRATEGY'S MOVING-AVERAGE LINE IS DRAWN OVER THE WHOLE HISTORY HELD, like the ribbon (PM, 2026-12-10: scrolled back, the EMA stack's four EMAs and the cross's 50 and 200 stopped at the
+       strategy's own recent window). Those lines are recomputed here from the chart's bar list, which scroll-back extends; every other line (a channel rail, a swing) is the strategy's own points. */
+    const fullEma = (l: { labelKey: string; labelParams?: Record<string, string | number> }): Array<{ timestamp: number; value: number }> | null => {
+      if (l.labelKey !== 'STRAT_OV_EMA') return null;
+      const n = Number(l.labelParams?.n);
+      if (!Number.isFinite(n) || n < 2) return null;
+      const series = computeEmaSeries(emaBarsRef.current, n);
+      return series.length >= 2 ? series.map(q => ({ timestamp: q.timestamp, value: q.value })) : null;
+    };
+    ov.lines.forEach((l, li) => add('strategyPolyline', fullEma(l) ?? l.points.map(p => ({ timestamp: p.ts, value: p.price * unit })), { role: l.role, text: tl(l.labelKey, l.labelParams), slot: li }));
     const byPrice = [...ov.levels].sort((a, b) => a.price - b.price);
     const prices = byPrice.map(l => l.price * unit);
     ov.levels.forEach(l => add('strategyLevelLine', [{ timestamp: l.fromTs, value: l.price * unit }], { role: l.role, prices, rank: byPrice.indexOf(l), slotBase: ov.lines.length, text: `${tl(l.labelKey, l.labelParams)} ${px}${fmtPx(l.price * unit)}` }));
@@ -3422,20 +3464,7 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
       userDrawOverlayIds.current.forEach(id => chart.removeOverlay({ id }));
       userDrawOverlayIds.current = [];
 
-      const owner = coin;
-      for (const p of loadDrawings(coin)) {
-        const id = chart.createOverlay({
-          name: p.name,
-          groupId: DRAWING_GROUP,
-          points: p.points,
-          styles: p.styles,
-          lock: p.lock ?? false,
-          onDrawEnd: () => { if (!drawingsSwapRef.current) saveDrawings(chart, owner); },
-          onRemoved: ({ overlay }: { overlay?: { id?: string } }) => { if (!drawingsSwapRef.current) saveDrawings(chart, owner, overlay?.id); },
-          onPressedMoveEnd: () => { if (!drawingsSwapRef.current) saveDrawings(chart, owner); },
-        } as OverlayCreate);
-        if (typeof id === 'string') userDrawOverlayIds.current.push(id);
-      }
+      userDrawOverlayIds.current = drawSaved(chart, loadDrawings(coin), coin, drawingsSwapRef);
     } finally {
       drawingsSwapRef.current = false;
     }
@@ -3704,12 +3733,23 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
     }
   };
 
+  /* 142h: "Clear all" can be taken back for 8 seconds. The drawings go at once (as before); Undo saves them again and, if the same coin is still showing, draws them. */
+  const undo = useUndoDelete();
+  const putBack = (forCoin: CoinId, before: PersistedOverlay[]) => {
+    try { localStorage.setItem(drawingsKey(forCoin), JSON.stringify([...before, ...loadDrawings(forCoin)])); } catch { /* storage unavailable */ }
+    const chart = chartRef.current;
+    if (chart && coinRef.current === forCoin) userDrawOverlayIds.current.push(...drawSaved(chart, before, forCoin, drawingsSwapRef));
+  };
+
   const handleClear = () => {
+    const forCoin = coin;
+    const before = loadDrawings(forCoin); // read before removing: each removal saves what is left
     chartRef.current?.removeOverlay();
     analysisIds.current = [];
     userDrawOverlayIds.current = [];
     setActiveTool(null);
     try { localStorage.removeItem(drawingsKey(coin)); } catch { /* ignore */ }
+    if (before.length) undo.start(() => {}, () => putBack(forCoin, before));
   };
 
   /* ── Setup Quality: price near strong S/R + squeeze forming ── */
@@ -3956,7 +3996,7 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
             className={`klc-tool-btn${showLiq ? ' on' : ''}`}
             aria-pressed={showLiq}
             onClick={() => onShowLiqChange(!showLiq)}
-            title={`${tl('CHART_LIQ_TITLE2')}${liqHistOnly ? ` ${tl('CHART_LIQ_HIST_FROM', { venue: liqHistOnly === 'BN' ? 'Binance' : 'Bybit' })}` : ''}${liqHistPartial ? ` ${tl('LIQ_HISTORY_PARTIAL')}` : ''}${liqHistStatus === 'loading' ? ` ${tl('CHART_LIQ_LOADING', { days: liqHistDays ?? 0 })}` : liqHistStatus === 'unavailable' ? ` ${tl('CHART_LIQ_UNAVAILABLE', { days: liqHistDays ?? 0 })}` : ''}`}
+            title={`${tl('CHART_LIQ_TITLE_REALIZED')} ${(liqHistDays ?? 1) > 1 ? tl('CHART_LIQ_WINDOW_DAYS', { days: liqHistDays ?? 0 }) : tl('CHART_LIQ_WINDOW_24H')}${liqHistReadAt ? ` ${tl('CHART_LIQ_READ_AT', { time: new Date(liqHistReadAt).toLocaleTimeString(dateLocale(siteLocale), { hour: '2-digit', minute: '2-digit' }) })}` : ''}${liqHistOnly ? ` ${tl('CHART_LIQ_HIST_FROM', { venue: liqHistOnly === 'BN' ? 'Binance' : 'Bybit' })}` : ''}${liqHistPartial ? ` ${tl('LIQ_HISTORY_PARTIAL')}` : ''}${liqHistStatus === 'loading' ? ` ${tl('CHART_LIQ_LOADING', { days: liqHistDays ?? 0 })}` : liqHistStatus === 'unavailable' ? ` ${tl('CHART_LIQ_UNAVAILABLE', { days: liqHistDays ?? 0 })}` : ''}`}
           >
             {tl('CHART_LIQ')}{liqHistOnly ? `, ${tl('CHART_LIQ_VENUE_ONLY', { venue: liqHistOnly === 'BN' ? 'Binance' : 'Bybit' })}` : ''}{liqHistStatus === 'loading' ? '…' : liqHistStatus === 'unavailable' ? ` ${tl('CHART_LIQ_NA')}` : ''}
           </button>
@@ -4048,7 +4088,6 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
                 ['MAX PAIN', 'CHART_LEGEND_MAX_PAIN'],
                 ['γ FLIP', 'CHART_LEGEND_GEX_FLIP'],
                 ['REALIZED', 'CHART_LEGEND_REALIZED2'],
-                ['ESTIMATED', 'CHART_LEGEND_ESTIMATED'],
                 ['T · E · S', 'CHART_LEGEND_POSITION'],
                 ['↑ n', 'CHART_LEGEND_SQZ_UP'],
                 ['↓ n', 'CHART_LEGEND_SQZ_DOWN'],
@@ -4123,22 +4162,6 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
           opacity: 0,
           pointerEvents: 'none',
         }} />
-        {/* PRICE-ALERT CHIPS, AN OVERLAY (not toolbar content). Absolutely positioned at the chart's top-left, below the corner badges (rows at top 8 to 30 px); the container takes no pointer events and the chips are display-only, so the chart stays draggable beneath them. It cannot move anything when it appears, whatever the toolbar's width. Kept to the left of the price scale and the S/R tags, which are on the right. */}
-        {chartAlerts && chartAlerts.length > 0 && (
-          <div className="klc-legend klc-legend-overlay" data-testid="chart-alert-chips">
-            {chartAlerts.map(alert => (
-              <span
-                key={alert.id}
-                className="klc-price-chip"
-                style={{ color: 'var(--amber)', background: 'rgba(245,158,11,0.08)', borderColor: 'rgba(245,158,11,0.2)', cursor: 'default' }}
-                title={tl('CHART_ALERT_CHIP_TITLE', { direction: String(alert.direction), price: `${currencyPrefix(coin)}${fmtPx(alert.target_price)}`, label: alert.label ? `, ${alert.label}` : '' })}
-              >
-                {alert.direction === 'above' ? '↑' : '↓'} {currencyPrefix(coin)}{fmtPx(alert.target_price)}
-                {alert.label ? <>&nbsp;·&nbsp;{alert.label}</> : null}
-              </span>
-            ))}
-          </div>
-        )}
         {/* While a new timeframe loads the chart still holds the previous one's candles (klinecharts keeps the list until the load calls back),
             so say which timeframe is loading. Text only, theme tokens, no layout change; gone the moment the load lands or fails (#1572). */}
         {loadingTf && (
@@ -4156,18 +4179,42 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
             {tl('CHART_LOADING_TF', { tf: loadingTf.toUpperCase() })}
           </div>
         )}
-        {/* THE CHART SAYS THE MARKERS ARE FILTERED (#1263/#985, owner 2026-11-12). When a selected
-            indicator is removing buy/sell markers, a reader must be told - a marker that silently
-            vanishes reads as "no signal here" rather than "your selection hid it". Hidden while a
-            timeframe loads so it never stacks with the loading label; top-left, clear of the
-            centre loading label and the price-anchored countdown. Reads the flag the EMA hook
-            sets, so it can never disagree with whether the markers were actually filtered. */}
+        {/* THE TOP-LEFT NOTICES ARE ONE COLUMN (owner bug, 2026-12-10: the "Bybit (Binance unreachable)" badge printed on top of the "Markers filtered by your selection" chip). Each used to be
+            positioned on its own at nearly the same corner. They now stack, whichever are showing, with the price-alert chips last; nothing here takes the pointer. */}
+        <div className="klc-topleft" data-testid="chart-topleft" style={{ position: 'absolute', top: 8, left: 8, zIndex: 3, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4, pointerEvents: 'none', maxWidth: 'calc(100% - 96px)' }}>
+        {/* #1077: the rare double-fallback case (Bybit AND Binance-spot both
+            failed for this chart, and the server's own Binance-futures
+            attempt also got refused by Binance and silently retried against
+            Bybit) - honest label so Bybit-sourced candles are never shown
+            under an implied Binance source. Same treatment
+            components/WhaleTradesFeed.tsx got in #1228.
+
+            Contrast (#1185): this badge and the "Couldn't draw" one below were
+            .65 white on a .72 pill - 3.87:1 over a white chart ground, 4.16:1
+            over the light theme's --bg1, under the 4.5:1 floor. They now use
+            the .80-on-.88 pair the history-failed notice above already uses,
+            which is 8.06:1 on white (the worst case: the ground behind a
+            translucent pill is whatever the chart drew there, so the lightest
+            ground is the one that has to pass) and 8.34:1 on --bg1. */}
+        {historyViaServerBybitFallback && (
+          <div>
+            <div style={{
+              fontSize: 'var(--fs-caption)',
+              color: 'rgba(255,255,255,0.80)',
+              background: 'rgba(30,30,30,0.88)',
+              border: '1px solid rgba(255,255,255,0.10)',
+              borderRadius: 4,
+              padding: '3px 8px',
+            }}>
+              {tl('CHART_BYBIT_FALLBACK')}
+            </div>
+          </div>
+        )}
         {strategyNoSetup && !loadingTf && (
           <div
             role="status"
             data-testid="chart-strategy-no-setup"
             style={{
-              position: 'absolute', top: emaSignal?.markersFilteredBySelection ? 38 : 10, left: 10,
               padding: '3px 10px', borderRadius: 4, pointerEvents: 'none', whiteSpace: 'nowrap',
               fontSize: 'var(--fs-caption)', fontWeight: 600,
               color: 'var(--txt2)', background: 'var(--bg1)', border: '1px solid var(--bdr3)',
@@ -4182,7 +4229,6 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
             aria-live="polite"
             data-testid="chart-markers-filtered"
             style={{
-              position: 'absolute', top: 10, left: 10,
               padding: '3px 10px', borderRadius: 4, pointerEvents: 'none', whiteSpace: 'nowrap',
               fontSize: 'var(--fs-caption)', fontWeight: 600,
               color: 'var(--txt2)', background: 'var(--bg1)', border: '1px solid var(--bdr3)',
@@ -4191,6 +4237,29 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
             {tl('CHART_MARKERS_FILTERED')}
           </div>
         )}
+        {/* PRICE-ALERT CHIPS, AN OVERLAY (not toolbar content). Absolutely positioned at the chart's top-left, below the corner badges (rows at top 8 to 30 px); the container takes no pointer events and the chips are display-only, so the chart stays draggable beneath them. It cannot move anything when it appears, whatever the toolbar's width. Kept to the left of the price scale and the S/R tags, which are on the right. */}
+        {chartAlerts && chartAlerts.length > 0 && (
+          <div className="klc-legend klc-legend-overlay" data-testid="chart-alert-chips">
+            {chartAlerts.map(alert => (
+              <span
+                key={alert.id}
+                className="klc-price-chip"
+                style={{ color: 'var(--amber)', background: 'rgba(245,158,11,0.08)', borderColor: 'rgba(245,158,11,0.2)', cursor: 'default' }}
+                title={tl('CHART_ALERT_CHIP_TITLE', { direction: String(alert.direction), price: `${currencyPrefix(coin)}${fmtPx(alert.target_price)}`, label: alert.label ? `, ${alert.label}` : '' })}
+              >
+                {alert.direction === 'above' ? '↑' : '↓'} {currencyPrefix(coin)}{fmtPx(alert.target_price)}
+                {alert.label ? <>&nbsp;·&nbsp;{alert.label}</> : null}
+              </span>
+            ))}
+          </div>
+        )}
+        </div>
+        {/* THE CHART SAYS THE MARKERS ARE FILTERED (#1263/#985, owner 2026-11-12). When a selected
+            indicator is removing buy/sell markers, a reader must be told - a marker that silently
+            vanishes reads as "no signal here" rather than "your selection hid it". Hidden while a
+            timeframe loads so it never stacks with the loading label; top-left, clear of the
+            centre loading label and the price-anchored countdown. Reads the flag the EMA hook
+            sets, so it can never disagree with whether the markers were actually filtered. */}
         {/* Drag-to-resize handle - grab and drag to set chart height (Bybit-style),
             persisted. Hidden in fullscreen (height is fixed to the viewport there). */}
         {!fullscreen && (
@@ -4295,34 +4364,6 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
           </div>
         )}
 
-        {/* #1077: the rare double-fallback case (Bybit AND Binance-spot both
-            failed for this chart, and the server's own Binance-futures
-            attempt also got refused by Binance and silently retried against
-            Bybit) - honest label so Bybit-sourced candles are never shown
-            under an implied Binance source. Same treatment
-            components/WhaleTradesFeed.tsx got in #1228.
-
-            Contrast (#1185): this badge and the "Couldn't draw" one below were
-            .65 white on a .72 pill - 3.87:1 over a white chart ground, 4.16:1
-            over the light theme's --bg1, under the 4.5:1 floor. They now use
-            the .80-on-.88 pair the history-failed notice above already uses,
-            which is 8.06:1 on white (the worst case: the ground behind a
-            translucent pill is whatever the chart drew there, so the lightest
-            ground is the one that has to pass) and 8.34:1 on --bg1. */}
-        {historyViaServerBybitFallback && (
-          <div style={{ position: 'absolute', top: 8, left: 8, pointerEvents: 'none' }}>
-            <div style={{
-              fontSize: 'var(--fs-caption)',
-              color: 'rgba(255,255,255,0.80)',
-              background: 'rgba(30,30,30,0.88)',
-              border: '1px solid rgba(255,255,255,0.10)',
-              borderRadius: 4,
-              padding: '3px 8px',
-            }}>
-              {tl('CHART_BYBIT_FALLBACK')}
-            </div>
-          </div>
-        )}
 
         {/* #1347 item 11: an indicator the chip list still shows as selected
             that failed to draw or failed to pick up a param edit, surfaced
@@ -4345,6 +4386,7 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
           </div>
         )}
       </div>
+      {undo.node}
     </div>
   );
 }
