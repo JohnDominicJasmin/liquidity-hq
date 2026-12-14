@@ -1,4 +1,5 @@
 'use client';
+import { QuietFeed } from '@/components/StateArt';
 import { useState, useEffect, useMemo } from 'react';
 import { eventName } from '@/lib/eventName';
 import { useNews, type CalEvent, type EconEvent } from '@/components/NewsProvider';
@@ -677,6 +678,7 @@ export default function NewsPage() {
               this fix reaches dev, qa and staging only. */}
           {foryouEmpty && alertsLoaded && (
             <div className="nfeed-empty">
+              <div style={{ marginBottom: 12 }}><QuietFeed /></div>
 
               <div style={{ fontSize: 'var(--fs-body)', color: 'var(--txt2)', fontWeight: 600, marginBottom: 4 }}>{t('NEWS_FORYOU_EMPTY_TITLE')}</div>
               <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('NEWS_FORYOU_EMPTY_BODY')}</div>
