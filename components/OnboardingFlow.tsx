@@ -57,9 +57,9 @@ const COUNTRIES: { flag: string; name: string; code?: string }[] = [
   { flag: '🌐', name: 'Other' },
 ];
 
-const STEP_COPY: { headlineKeys: [LabelKey, LabelKey]; descKey: LabelKey }[] = [
-  { headlineKeys: ['ONBOARDING_FLOW_HEADLINE_PROFILE_1',    'ONBOARDING_FLOW_HEADLINE_PROFILE_2'],    descKey: 'ONBOARDING_FLOW_DESC_PROFILE'    },
-  { headlineKeys: ['ONBOARDING_FLOW_HEADLINE_STYLE_1',      'ONBOARDING_FLOW_HEADLINE_STYLE_2'],      descKey: 'ONBOARDING_FLOW_DESC_STYLE'      },
+const STEP_COPY: { titleKey: LabelKey; descKey: LabelKey }[] = [
+  { titleKey: 'ONBOARDING_FLOW_TITLE_PROFILE', descKey: 'ONBOARDING_FLOW_DESC_PROFILE' },
+  { titleKey: 'ONBOARDING_FLOW_TITLE_STYLE', descKey: 'ONBOARDING_FLOW_DESC_STYLE' },
 ];
 
 /* ── Reusable check glyph for selection indicators ── */
@@ -340,7 +340,6 @@ export default function OnboardingFlow({ onStartTour }: Props) {
     );
   }
 
-  const meta   = STEP_META[step];
   const isLast = step === STEP_META.length - 1;
   const copy   = STEP_COPY[step];
 
@@ -467,19 +466,11 @@ export default function OnboardingFlow({ onStartTour }: Props) {
           <div key={step} ref={stepRef} className="obw-step">
             {/* Step meta */}
             <div className="obw-eyebrow">
-              <span className="k">{t('ONBOARDING_FLOW_STEP_PREFIX', { num: String(step + 1).padStart(2, '0') })}</span>
-              <span className="d">/ {String(STEP_META.length).padStart(2, '0')}</span>
-              <span className="d">- {t(meta.labelKey).toUpperCase()}</span>
+              <span className="k">{t('ONBOARDING_FLOW_STEP_COUNT', { num: String(step + 1), total: String(STEP_META.length) })}</span>
             </div>
 
             {/* Headline */}
-            <h1 className="obw-headline">
-              {copy.headlineKeys.map((k, i) => (
-                <span key={i} style={{ display: 'block' }} className={i === copy.headlineKeys.length - 1 ? 'accent' : undefined}>
-                  {t(k)}
-                </span>
-              ))}
-            </h1>
+            <h1 className="obw-headline">{t(copy.titleKey)}</h1>
             <div className="obw-desc">{t(copy.descKey)}</div>
 
             {/* ── Step 0: Profile ── */}
@@ -496,7 +487,7 @@ export default function OnboardingFlow({ onStartTour }: Props) {
                     type="text"
                     value={displayName}
                     onChange={e => setDisplayName(e.target.value)}
-                    placeholder={t('ONBOARDING_FLOW_DISPLAY_NAME_PLACEHOLDER')}
+                    placeholder={t('ONBOARDING_FLOW_DISPLAY_NAME_PLACEHOLDER2')}
                     maxLength={32}
                     className="obw-input"
                   />
