@@ -91,7 +91,7 @@ export default function TermsOfUse() {
         <p>
           {t('TERMS_FOOTER_ACKNOWLEDGEMENT')}
         </p>
-        <p style={{ marginTop: 12 }}>{t('TERMS_FOOTER_COPYRIGHT', { year: new Date().getFullYear() })}</p>
+        <p style={{ marginTop: 12 }}>{t('TERMS_FOOTER_COPYRIGHT2', { year: new Date().getFullYear() })}</p>
       </div>
 
     </div>

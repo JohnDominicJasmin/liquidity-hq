@@ -3,7 +3,8 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/components/AuthProvider';
-import { getWhopCheckoutUrl, getWhopEmbed, isProBuyable, isWhopCheckoutConfiguredAnnual, isWhopCheckoutConfiguredFortnightly, type CheckoutPlan } from '@/lib/checkout';
+import { getWhopCheckoutUrl, getWhopEmbed, isProBuyable, isWhopCheckoutConfiguredAnnual, isWhopCheckoutConfiguredFortnightly, parseCheckoutPlan, type CheckoutPlan } from '@/lib/checkout';
+import { signInWallHref } from '@/lib/signInWall';
 import LoadingState from '@/components/LoadingState';
 import { EntitlementUnknownCard } from '@/components/UpgradeGateModal';
 import { useLabels } from '@/lib/labels';
@@ -237,7 +238,8 @@ export default function UpgradePage() {
      to it afterwards by the account id bound to the link, so a payer with no
      account has nothing to unlock. */
   function choosePlan(plan: CheckoutPlan) {
-    if (!user) { router.push('/login?signup=1&next=/upgrade'); return; }
+    /* The plan the visitor chose travels through the sign-up and the setup, and is chosen again on the way back (?plan=, one of the three, preselected below). */
+    if (!user) { router.push(signInWallHref(`/upgrade?plan=${plan}`, '/upgrade')); return; }
     if (document.activeElement instanceof HTMLElement) panelOpener.current = document.activeElement;
     setEmbedFailed(false);
     setBannersDismissed(true);
@@ -322,6 +324,15 @@ export default function UpgradePage() {
      Undecided reads as NOT ready, deliberately. A crawler missing a button costs nothing; a subscriber being
      offered a purchase they already made costs a refund and a support thread. */
   const purchaseReady = !loading && !(user && entitlementsLoading);
+  /* A PLAN CHOSEN BEFORE SIGNING UP IS CHOSEN AGAIN ON THE WAY BACK (PM 2026-12-11, conversion): ?plan= is allow-listed (lib/checkout.ts parseCheckoutPlan), acts once, and only for an account that can buy. */
+  const planFromLink = parseCheckoutPlan(searchParams.get('plan'));
+  const planPreselected = useRef(false);
+  useEffect(() => {
+    if (planPreselected.current || !planFromLink || !user || !purchaseReady || isPro || !getWhopCheckoutUrl(planFromLink, null)) return;
+    planPreselected.current = true;
+    choosePlan(planFromLink);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [planFromLink, user?.id, purchaseReady, isPro]);
   /* 142bb: no plan is offered to an account that has Pro, or while a payment it just made is still being recorded. If the wait ends without Pro the buttons come back under
      the line that says what to do, so nobody is stuck. Signed out, the banner offers sign in and create account instead (142qa2). */
   const nothingToSell = isPro || (returnStatus === 'succeeded' && !checkGaveUp);
@@ -537,7 +548,7 @@ export default function UpgradePage() {
         {/* #1606: where Whop sent the buyer back from the embedded checkout. Says only what is known: the payment arrived (Pro follows from the webhook),
             or it did not go through. It never says "you are Pro" from the URL: once the ACCOUNT reads Pro, the banner below takes over (142ba). */}
         {returnStatus && !isPro && (
-          <div role="status" data-testid="upgrade-return-banner" data-status={returnStatus} style={{ maxWidth: 520, margin: '0 auto 28px', padding: '14px 18px', borderRadius: 12, border: `1px solid ${returnStatus === 'succeeded' ? 'var(--accent)' : 'var(--bdr3)'}`, background: returnStatus === 'succeeded' ? 'var(--accent-bg)' : 'var(--bg1)', color: 'var(--txt)', fontSize: 'var(--fs-label)', lineHeight: 1.5, textAlign: 'center' }}>
+          <div role="status" data-testid="upgrade-return-banner" data-status={returnStatus} style={{ maxWidth: 520, margin: '0 auto 28px', padding: '14px 18px', color: 'var(--txt)', fontSize: 'var(--fs-label)', lineHeight: 1.5, textAlign: 'center' }}>
             {paidSignedOut ? t('UPGRADE_RETURN_SIGNED_OUT') : returnStatus === 'succeeded' ? t(checkGaveUp ? 'UPGRADE_PURCHASE_PENDING_LATE' : 'UPGRADE_RETURN_PENDING') : returnStatus === 'failed' ? t('UPGRADE_RETURN_FAILED') : t('UPGRADE_RETURN_CANCELED')}
             {paidSignedOut && (
               <div style={{ marginTop: 12, display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
@@ -566,7 +577,7 @@ export default function UpgradePage() {
             role="status"
             data-testid="upgrade-purchase-banner"
             data-state={isPro ? 'pro' : user ? 'pending' : 'signed-out'}
-            style={{ maxWidth: 520, margin: '0 auto 28px', padding: '14px 18px', borderRadius: 12, border: `1px solid ${isPro ? 'var(--accent)' : 'var(--bdr3)'}`, background: isPro ? 'var(--accent-bg)' : 'var(--bg1)', color: 'var(--txt)', fontSize: 'var(--fs-label)', lineHeight: 1.5, textAlign: 'center' }}
+            style={{ maxWidth: 520, margin: '0 auto 28px', padding: '14px 18px', color: 'var(--txt)', fontSize: 'var(--fs-label)', lineHeight: 1.5, textAlign: 'center' }}
           >
             {isPro ? t('UPGRADE_PURCHASE_PRO') : user ? t(checkGaveUp ? 'UPGRADE_PURCHASE_PENDING_LATE' : 'UPGRADE_PURCHASE_PENDING') : t('UPGRADE_PURCHASE_SIGNED_OUT')}
             {isPro && (
@@ -604,7 +615,8 @@ export default function UpgradePage() {
 
         {/* Header */}
         <div style={{ textAlign: 'center', marginBottom: 48 }}>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--accent)', background: 'var(--accent-bg)', border: '0.5px solid var(--accent-bdr)', borderRadius: 20, padding: '4px 14px', marginBottom: 20 }}>
+          {/* PLAIN TEXT, NOT A CAPSULE (#2875 G6) */}
+          <div style={{ fontSize: 'var(--fs-caption)', fontWeight: 600, color: 'var(--txt2)', marginBottom: 20 }}>
             {t('UPGRADE_EYEBROW')}
           </div>
           <h1 style={{ fontSize: 'clamp(1.75rem, 5vw, 2.75rem)', fontWeight: 900, letterSpacing: '-.03em', margin: '0 0 14px', lineHeight: 1.1 }}>
