@@ -391,13 +391,17 @@ export default function GrokChat() {
        when the circle hides at least a quarter of it. Tab bars are left out (they sit under the circle by design). */
     const CONTROLS = 'a,button,input,select,textarea,[role="button"],[role="checkbox"],[role="switch"],[role="tab"],summary';
     /* TABLE DATA COUNTS TOO (owner, 2026-12-14: the button sat on the calendar's Impact column): a cell under the circle tucks it away like a field does. */
-    const CONTENT = 'td,th,.ec-row > *,.ne-row > *,.ecw-impact-chip';
+    const CONTENT = 'td,th,.ec-row > *,.ne-row > *,.ecw-impact-chip,.ncard-grid-headline,.ncard-impact-text,.ncard-meta,.sotd-text,.ax-body,.ax-small,.ph-line';
     const check = () => {
       raf = 0;
       if (openRef.current) { setFabCovering(false); return; }   // AT EVERY WIDTH: on a desktop the circle used to cover footer links and a list's "Delete alert" (PM 2026-12-10, QA page 2/3)
       const el = launcherRef.current;
       if (!el) return;
-      const r = el.getBoundingClientRect();
+      /* THE CIRCLE'S OWN SIZE, NOT ITS DRAWN ONE: tucked away it is scaled down, and measuring that made it come back, cover again and flicker. */
+      const drawn = el.getBoundingClientRect();
+      const w = el.offsetWidth || drawn.width, h = el.offsetHeight || drawn.height;
+      const cx = drawn.left + drawn.width / 2, cy = drawn.top + drawn.height / 2;
+      const r = { left: cx - w / 2, right: cx + w / 2, top: cy - h / 2, bottom: cy + h / 2, width: drawn.width };
       if (!r.width) { setFabCovering(false); return; }
       /* WHILE A FIELD HAS FOCUS THE CIRCLE STEPS ASIDE (#2875 G1): someone typing in a form does not need a floating button over it, on a phone least of all. */
       const typing = document.activeElement;
@@ -415,8 +419,7 @@ export default function GrokChat() {
         const small = cr.width <= SMALL && cr.height <= SMALL;
         /* A FIELD IS COVERED BY ANY REAL OVERLAP (QA page 2): the circle hid the right edge of a full-width select and a number box, which is far under a quarter of a wide field, so it stayed put. 8 px each way is
            a thumb's width of the field; a grazing edge still does not count (the 2 px test above). */
-        const isField = ctl.matches('input,select,textarea') || ctl.matches(CONTENT);
-        if (small || (isField && ow >= 8 && oh >= 8) || (ow * oh) / (cr.width * cr.height) >= 0.25) { covers = true; break; }
+        if (small || (ow >= 8 && oh >= 8)) { covers = true; break; }   // ANY REAL OVERLAP (owner, page 9: a wide button or a headline under it stayed covered); a grazing edge still does not count
       }
       setFabCovering(prev => (prev === covers ? prev : covers));
     };
