@@ -71,12 +71,16 @@ test('UP4. the Free and Pro lists come from lib/planFeatures.ts, not from string
   }
 });
 
-test('UP5. Monthly has its price badge and the recommended tag, from existing labels', () => {
+test('UP5. Monthly has its price badge; "Recommended" is the Pro card caption, once (owner pick U4, #3068)', () => {
   const at = UPGRADE.indexOf('data-testid="checkout-cta-monthly"');
   assert.ok(at > 0, 'CONTROL: the monthly button is gone');
   const near = UPGRADE.slice(at, at + 1700);
   assert.match(near, /<span style=\{PRICE_BADGE\}>\{t\('UPGRADE_PRICE_MONTHLY'\)\}\{t\('UPGRADE_PRICE_SUFFIX_MONTHLY'\)\}<\/span>/, 'the Monthly button lost its price badge');
-  assert.match(near, /<span style=\{PLAN_RECOMMENDED_TAG\}>\{t\('UPGRADE_PRO_CARD_BADGE'\)\}<\/span>/, 'the Monthly button lost its "Recommended" tag');
+  /* U4: the tag on the Monthly button is gone, and so is its constant; the word is the caption line of the Pro card, for a viewer who is neither Pro nor on trial. */
+  assert.doesNotMatch(near, /PLAN_RECOMMENDED_TAG/, 'the Recommended tag is back on the Monthly button');
+  assert.equal(UPGRADE.includes('PLAN_RECOMMENDED_TAG'), false, 'the Recommended tag constant is back');
+  assert.match(UPGRADE, /\{trialEnds \? t\('UPGRADE_PRO_CARD_TRIAL', \{ date: trialEnds \}\) : t\(isPro \? 'UPGRADE_FREE_CARD_EYEBROW' : 'UPGRADE_PRO_CARD_BADGE'\)\}/, 'the Pro card caption no longer shows Recommended for a viewer who is neither Pro nor on trial');
+  assert.equal(UPGRADE.split('UPGRADE_PRO_CARD_BADGE').length - 1, 1, 'the Recommended label is not used exactly once');
   for (const key of ['UPGRADE_PRICE_MONTHLY', 'UPGRADE_PRICE_SUFFIX_MONTHLY', 'UPGRADE_PRO_CARD_BADGE', 'UPGRADE_GATE_CTA']) {
     assert.ok(typeof defaults[key] === 'string' && defaults[key].trim().length > 0, `${key} has no English default`);
   }
