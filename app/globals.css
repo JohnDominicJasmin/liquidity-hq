@@ -3285,6 +3285,8 @@ html[data-theme="light"] { background: var(--bg0); }
 
 /* Bible */
 [data-theme="light"] .bible-search { background: var(--bg1); border-color: var(--bdr2); color: var(--txt); }
+/* The light rule above ties the focus rule in weight and comes later, so it erased the focus border: say it again for light (AUD-3). */
+[data-theme="light"] .bible-search:focus { border-color: var(--accent); }
 
 /* Macro strip warm gradient in light */
 [data-theme="light"] .macro-strip {
