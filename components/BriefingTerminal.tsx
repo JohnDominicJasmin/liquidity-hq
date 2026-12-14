@@ -328,25 +328,34 @@ export default function BriefingTerminal() {
       });
       const data = await res.json() as {
         briefing?: string; error?: string; code?: string;
+        usage?: { briefing_used: number; briefing_limit: number };
         _usage?: { briefing_used: number; briefing_limit: number };
       };
       if (!res.ok || data.error) {
         /* The server's own sentence is never shown (English sweep #1185): the code and the status pick the words. */
         setBriefErr(
           data.code === 'RATE_LIMIT'
-            ? t('BRIEFING_RATE_LIMIT_MSG', { error: t('BRIEFING_RATE_LIMIT_DEFAULT'), resetTime: nextResetLocalTime(locale) })
-            : res.status === 503 ? t('AI_ERR_UNAVAILABLE') : apiErrorText(t, res.status, data.code, data.error, 'BRIEFING_UNKNOWN_ERROR')
+            ? t('BRIEFING_LIMIT', { resetTime: nextResetLocalTime(locale) })
+            : res.status === 503
+              ? t('AI_ERR_UNAVAILABLE')
+              : res.status === 504
+              ? t('BRIEFING_TOO_SLOW')
+              : res.status === 502 && !data.code
+                ? t('BRIEFING_EMPTY')
+                : apiErrorText(t, res.status, data.code, data.error, 'BRIEFING_UNKNOWN_ERROR')
         );
       } else {
         setBrief(data.briefing ?? '');
         if (data._usage && usage) setUsage({ ...usage, ...data._usage });
       }
     } catch (e) {
-      setBriefErr(t('BRIEFING_UNKNOWN_ERROR'));   // a timeout or a network failure reads as one translated line, never a raw exception text (audit B5)
+      setBriefErr(t(e instanceof Error && e.name === 'TimeoutError' ? 'BRIEFING_TOO_SLOW' : 'BRIEFING_UNKNOWN_ERROR'));   // a timeout or a network failure reads as one translated line, never a raw exception text (audit B5)
     }
     setGen(false);
   }
 
+  /* "BALANCED" IS ONLY SAID WHEN SOMETHING WAS MEASURED (data integrity): with no priced coin that has at least two of the three inputs (funding, long/short share, taker flow) the engine answers "not enough data", so an empty list means the data is not in yet, not that positioning is balanced. The store keeps refreshing, so the line gives way to the list by itself. */
+  const positioningRead = coinRows.some(r => r.c?.price != null && r.c.price > 0 && r.sq.enough);
   const top3Setups = coinRows
     /* A FLOOR (PM audit A4). Any coin whose direction was not NEUTRAL entered, so a 20/100 reading (funding at the exchange default plus a 52% long
        share) was listed as a Long or Short setup. Only readings of 40 or more are listed. */
@@ -441,7 +450,7 @@ export default function BriefingTerminal() {
       {/* ── Top 3 Setups ── (hidden when no coin has a price once the wait is over: audit B2) */}
       <TPanel style={!pricesLoaded && graceOver ? { display: 'none' } : undefined}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-          <div className="lbl" style={{ margin: 0 }}>{t('BRIEFING_TOP3_TITLE2')} {t('BRIEFING_TOP_SETUPS_QUALIFY', { n: top3Setups.length })}</div>
+          <div className="lbl" style={{ margin: 0 }}>{t('BRIEFING_TOP3_TITLE2')}{positioningRead || top3Setups.length > 0 ? ` ${t('BRIEFING_TOP_SETUPS_QUALIFY', { n: top3Setups.length })}` : ''}</div>
           <Link href="/arena" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', minHeight: 24 }}>
             {t('BRIEFING_SEE_ALL_ARENA2')}
           </Link>
@@ -457,7 +466,7 @@ export default function BriefingTerminal() {
           </div>
         ) : top3Setups.length === 0 ? (
           <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', padding: '4px 0' }}>
-            {t('BRIEFING_NO_SETUPS2')}
+            {positioningRead ? t('BRIEFING_NO_SETUPS2') : t('BRIEFING_NO_SETUPS_DATA')}
           </div>
         ) : (
           top3Setups.map(({ id, c, sq }, i) => {

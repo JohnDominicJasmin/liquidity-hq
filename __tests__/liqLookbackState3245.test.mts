@@ -18,7 +18,7 @@ test('L1. formatClustersForPrompt: a cluster of 999,960 reads $1.0M (never $1000
 });
 test('L2. useLiqWindow: returns `failed` (true only when no entry arrived and the read failed), at 1 day or less it is a plain no-read, and a failed paged read and a missing client both set failed', () => {
   const s = read('lib/useLiqWindow.ts');
-  assert.ok(s.includes('failed: boolean }') && s.includes('if (days <= 1) return { buckets: null, partial: false, loading: false, failed: false };'), 'the return shape or the 1-day no-read changed');
+  assert.ok(s.includes('failed: boolean; at: number | null }') && s.includes('if (days <= 1) return { buckets: null, partial: false, loading: false, failed: false, at: null };'), 'the return shape or the 1-day no-read changed');
   assert.ok(s.includes('failed: !entry && mine?.failed === true'), 'failed must be true only without an entry');
   assert.ok(s.includes('if (!sb) { setState({ key, entry: null, failed: true }); return; }'), 'a missing client is a failed read');
   assert.ok(s.includes('const fail = () => { if (!cancelled) setState({ key, entry: null, failed: true }); };') && s.includes('.catch(fail);'), 'the paged read failure no longer sets failed');
