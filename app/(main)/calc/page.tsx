@@ -24,6 +24,9 @@ const TABS = [
 function CalcPageContent() {
   const searchParams = useSearchParams();
   const [tab, setTab] = useState('sizer');
+  // 142dh: a calculator, once opened, stays on the page and is only hidden, so what was typed in it is there on the way back.
+  const [opened, setOpened] = useState<readonly string[]>(['sizer']);
+  const openTab = (id: string) => { setTab(id); setOpened(prev => (prev.includes(id) ? prev : [...prev, id])); };
   const { t } = useLabels();
 
   // Coin selection lives here, one level above the tabs, so it survives
@@ -61,7 +64,7 @@ function CalcPageContent() {
 
       <div className="ps-presets" style={{ marginBottom: 12, flexWrap: 'wrap' }}>
         {TABS.map(tabDef => (
-          <button key={tabDef.id} className={`ps-preset${tab === tabDef.id ? ' on' : ''}`} onClick={() => setTab(tabDef.id)}>
+          <button key={tabDef.id} className={`ps-preset${tab === tabDef.id ? ' on' : ''}`} onClick={() => openTab(tabDef.id)}>
             {t(tabDef.key)}
           </button>
         ))}
@@ -120,12 +123,12 @@ function CalcPageContent() {
         </div>
       </div>
 
-      {tab === 'sizer'       && <PositionSizer coin={coin} />}
-      {tab === 'liquidation' && <LiquidationCalc coin={coin} />}
-      {tab === 'pnl'         && <PnLCalc coin={coin} />}
-      {tab === 'rr'          && <RiskRewardCalc coin={coin} />}
-      {tab === 'funding'     && <FundingCostCalc coin={coin} />}
-      {tab === 'dca'         && <DcaCalc coin={coin} />}
+      {opened.includes('sizer')       && <div hidden={tab !== 'sizer'}><PositionSizer coin={coin} /></div>}
+      {opened.includes('liquidation') && <div hidden={tab !== 'liquidation'}><LiquidationCalc coin={coin} /></div>}
+      {opened.includes('pnl')         && <div hidden={tab !== 'pnl'}><PnLCalc coin={coin} /></div>}
+      {opened.includes('rr')          && <div hidden={tab !== 'rr'}><RiskRewardCalc coin={coin} /></div>}
+      {opened.includes('funding')     && <div hidden={tab !== 'funding'}><FundingCostCalc coin={coin} /></div>}
+      {opened.includes('dca')         && <div hidden={tab !== 'dca'}><DcaCalc coin={coin} /></div>}
     </>
   );
 }
