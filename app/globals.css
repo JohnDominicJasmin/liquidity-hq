@@ -951,7 +951,7 @@ body::after {
 
 /* ── PRIMARY ACTION BUTTON - shared base for all confirm/submit actions ── */
 
-.lbl { font-family: var(--font-mono), monospace; font-size: var(--fs-micro); font-weight: 600; color: var(--txt3); margin-bottom: 10px; }
+.lbl { font-size: var(--fs-micro); font-weight: 600; color: var(--txt3); margin-bottom: 10px; }
 /* #1272. A <Tip> title followed by a sub-label ("Session map" + "Your local time..."). Tip's
    wrapper is inline-flex with a 24px-minimum icon, i.e. a 24px-tall box sharing an inline line
    with ~12px text; QA's text-under-control probe found the sub-label's box overlapping it.
@@ -3536,9 +3536,9 @@ html[data-theme="light"] { background: var(--bg0); }
 .ps-risk-line { font-size: var(--fs-caption); color: var(--txt3); margin-top: 8px; }
 /* Direction is a computed status, not a control - render it as a compact pill
    inside the results grid (not a full-width bar that reads as a button). */
-.ps-dir-pill  { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 6px; font-size: var(--fs-caption); font-weight: 700; }
-.ps-dir-long  { background: var(--green-bg); color: var(--green); border: 0.5px solid var(--green-bdr); }
-.ps-dir-short { background: var(--red-bg);   color: var(--red);   border: 0.5px solid var(--red-bdr); }
+.ps-dir-pill  { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-caption); font-weight: 700; }
+.ps-dir-long  { color: var(--green); }
+.ps-dir-short { color: var(--red); }
 
 /* Optional coin selector - auto-fills entry with the live price */
 .ps-coin-row    { margin-bottom: 12px; }
@@ -4009,7 +4009,7 @@ button.mb-brief-btn:disabled:not(.loading) { opacity: 1; background: var(--bg3);
 .frh-current-badge  { font-size: var(--fs-caption); font-weight: 700; font-variant-numeric: tabular-nums; }
 .frh-legend         { font-size: var(--fs-caption); color: var(--txt3); padding: 8px 0 0; border-top: 0.5px solid var(--bdr); margin-top: 8px; line-height: 1.7; }
 
-.frh-sig-chip    { display: inline-flex; flex-direction: column; gap: 1px; padding: 4px 9px; border-radius: 7px; border: 0.5px solid; white-space: nowrap; }
+.frh-sig-chip    { display: inline-flex; flex-direction: column; gap: 1px; white-space: nowrap; }
 .frh-sig-crowd   { font-size: var(--fs-caption); font-weight: 700; line-height: 1.3; }
 .frh-sig-hint    { font-size: var(--fs-caption); font-weight: 500; color: rgba(255,255,255,0.6); line-height: 1.3; }
 [data-theme="light"] .frh-sig-hint { color: var(--txt2); }
@@ -4489,6 +4489,8 @@ body:has(.dlg-backdrop) .ob-checklist, body:has(.dlg-backdrop) .gchat-fab { visi
 /* The price feed chip (#1651): in the page's flow, only while prices are not live. Empty, the region takes no room. */
 /* The backup-feed note: plain muted text at the foot of the page, in the page's flow; empty, the region takes no room (PM-B50). */
 .feed-note { margin: 12px 0 0; font-size: var(--fs-caption); color: var(--txt3); }
+/* The landing page has no content padding of its own, so the note sat on the screen edge there. */
+body.landing .feed-note, html[data-landing] .feed-note { padding: 0 16px 12px; }
 .feed-status-chip { display: inline-flex; align-items: center; gap: 4px; margin: 0 0 8px; padding: 3px 10px; border-radius: 999px;
   border: 0.5px solid var(--amber); background: linear-gradient(var(--amber-bg), var(--amber-bg)), var(--bg2); color: var(--txt);
   font-size: var(--fs-caption); }

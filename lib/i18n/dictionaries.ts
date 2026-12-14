@@ -50,7 +50,7 @@ export interface LandingDict {
     ctaGhost: string;
     /** One line under the hero buttons pointing a beginner at the glossary (/learn). */
     newToTrading: string;
-    stats: { coins: string; ai: string; telegram: string };
+    stats: { coins: string; scan: string; languages: string };
   };
   features: {
     label: string;
@@ -140,7 +140,7 @@ export const en: LandingDict = {
     ctaPrimary: 'Start for free',
     ctaGhost: 'See live briefing',
     newToTrading: 'New to trading? Start with the glossary',
-    stats: { coins: 'Markets tracked', ai: 'AI analysis', telegram: 'Telegram alerts' },
+    stats: { coins: 'Markets tracked', scan: 'Live scanning', languages: 'Languages' },
   },
   features: {
     label: 'What you get',
@@ -160,9 +160,9 @@ export const en: LandingDict = {
     label: 'How it works',
     h2: 'From raw data to a clear read',
     steps: [
-      { title: 'Connect Telegram', desc: 'Link Telegram on the Alerts page. Alerts then arrive on their own.' },
       { title: 'Pick your coins', desc: 'Choose from 50 markets across majors, alts, meme and gold. The Squeeze Scanner scores all of them live while you have it open, and alerts watch the coins you pick (up to 10).' },
       { title: 'Run AI analysis', desc: 'Open AI Arena, select a coin, hit Quick or Deep. The AI reads dozens of live signals and gives you a plain-language read of where the market is leaning.' },
+      { title: 'Connect Telegram', desc: 'With Pro, link Telegram on the Alerts page. Alerts then arrive on their own.' },
     ],
   },
   // #1152: the Free AND Pro feature rows now come from lib/planFeatures.ts, the
@@ -259,7 +259,7 @@ export const ko: LandingDict = {
     ctaPrimary: '무료로 시작하기',
     ctaGhost: '실시간 브리핑 보기',
     newToTrading: '트레이딩이 처음이신가요? 용어집부터 시작하세요',
-    stats: { coins: '추적 마켓', ai: 'AI 분석', telegram: '텔레그램 알림' },
+    stats: { coins: '추적 마켓', scan: '실시간 스캔', languages: '언어' },
   },
   features: {
     label: '제공 기능',
@@ -271,7 +271,7 @@ export const ko: LandingDict = {
       { title: '텔레그램 알림', desc: '트레이더가 한쪽에 몰리거나, 고래가 거래하거나, 뉴스가 나오면 텔레그램으로 알림.', pills: ['스퀴즈 알림', '고래 거래', '속보'] },
       { title: '모닝 브리핑', desc: '시장 전체를 매일 한눈에: 비트코인 비중, 달러, 주식, ETF 자금 흐름.', pills: ['매크로 이벤트', 'ETF 자금 흐름', '핫 셋업'] },
       { title: '뉴스 피드', desc: 'BBC, 알자지라, 폭스뉴스, 폴리티코, 코인데스크, 코인텔레그래프 등 - 모두 분류되고 점수화됩니다. 암호화폐를 움직이는 지정학적 속보까지.', pills: ['12개 이상 소스', '자동 분류', '약 1분 지연'] },
-      { title: '고래 트래커', desc: '47개 코인의 대형 거래를 약 5분마다 갱신하며, 코인 48개를 대상으로 한 텔레그램 알림도 주기적으로 확인합니다. 임계값은 고정되어 있으며 사용자가 설정할 수 없습니다.', pills: ['Binance + Bybit', '47개 코인', '텔레그램 알림'] },
+      { title: '고래 트래커', desc: '47개 코인의 대형 거래를 약 5분마다 갱신하며, 코인 48개를 대상으로 한 텔레그램 알림도 주기적으로 확인합니다.', pills: ['Binance + Bybit', '47개 코인', '텔레그램 알림'] },
       { title: '스퀴즈 스캐너', desc: '50개 마켓 전체의 0~100점 점수. 높을수록 트레이더가 한쪽에 몰려 있습니다.', pills: ['0~100점', '전체 마켓', '4시간 쿨다운'] },
     ],
   },
@@ -279,9 +279,9 @@ export const ko: LandingDict = {
     label: '이용 방법',
     h2: '원시 데이터에서 명확한 해석까지',
     steps: [
-      { title: '텔레그램 연결', desc: '알림 페이지에서 텔레그램을 연결하세요. 이후 알림이 자동으로 도착합니다.' },
       { title: '마켓 선택', desc: '메이저, 알트, 밈, 금까지 50개 마켓 중에서 선택하세요. 스퀴즈 스캐너는 열어 둔 동안 모든 마켓의 점수를 실시간으로 매기고, 알림은 선택한 코인(최대 10개)을 감시합니다.' },
       { title: 'AI 분석 실행', desc: 'AI 아레나를 열고 마켓을 선택한 뒤 퀵 또는 딥을 누르세요. AI가 수십 개의 신호를 읽고 시장이 어느 쪽으로 기울어 있는지 쉬운 말로 설명합니다.' },
+      { title: '텔레그램 연결', desc: 'Pro에서는 알림 페이지에서 텔레그램을 연결하세요. 이후 알림이 자동으로 도착합니다.' },
     ],
   },
   pricing: {
@@ -375,7 +375,7 @@ export const zh: LandingDict = {
     ctaPrimary: '免费开始',
     ctaGhost: '查看实时简报',
     newToTrading: '刚接触交易？从术语表开始',
-    stats: { coins: '追踪市场', ai: 'AI分析', telegram: 'Telegram提醒' },
+    stats: { coins: '追踪市场', scan: '实时扫描', languages: '语言' },
   },
   features: {
     label: '您将获得',
@@ -387,7 +387,7 @@ export const zh: LandingDict = {
       { title: 'Telegram提醒', desc: '当交易者扎堆一边、巨鲸成交或新闻发布时,通过Telegram通知你。', pills: ['挤压提醒', '巨鲸交易', '突发新闻'] },
       { title: '晨间简报', desc: '每日市场全景:比特币占比、美元、股市、ETF资金流向。', pills: ['宏观事件', 'ETF资金流', '热门形态'] },
       { title: '新闻资讯', desc: 'BBC、半岛电视台、福克斯新闻、Politico、CoinDesk、CoinTelegraph等--全部经过分类与评分。影响加密市场的地缘政治突发新闻。', pills: ['12+信息源', '自动分类', '约1分钟延迟'] },
-      { title: '巨鲸追踪', desc: '覆盖47种币的大额交易,约每5分钟更新一次,另有覆盖48种币的Telegram提醒,定期检查。阈值固定,用户无法自定义。', pills: ['Binance + Bybit', '47种币', 'Telegram提醒'] },
+      { title: '巨鲸追踪', desc: '覆盖47种币的大额交易,约每5分钟更新一次,另有覆盖48种币的Telegram提醒,定期检查。', pills: ['Binance + Bybit', '47种币', 'Telegram提醒'] },
       { title: '挤压扫描器', desc: '为全部50个市场给出0-100分。分数越高,交易者越集中在一边。', pills: ['0-100分', '所有市场', '4小时冷却'] },
     ],
   },
@@ -395,9 +395,9 @@ export const zh: LandingDict = {
     label: '使用方法',
     h2: '从原始数据到清晰解读',
     steps: [
-      { title: '连接Telegram', desc: '在提醒页面连接Telegram。之后提醒会自动送达。' },
       { title: '选择市场', desc: '从主流币、山寨币、meme币到黄金,共50个市场可供选择。挤压扫描器在您打开时实时为全部市场评分,提醒则监控您选择的币种(最多10个)。' },
       { title: '运行AI分析', desc: '打开AI Arena,选择市场,点击快速或深度分析。AI读取数十个信号,用通俗的语言说明市场目前的倾向。' },
+      { title: '连接Telegram', desc: 'Pro 版可在提醒页面连接Telegram。之后提醒会自动送达。' },
     ],
   },
   pricing: {
@@ -491,7 +491,7 @@ export const ar: LandingDict = {
     ctaPrimary: 'ابدأ مجانًا',
     ctaGhost: 'شاهد الموجز المباشر',
     newToTrading: 'جديد في التداول؟ ابدأ بالقاموس',
-    stats: { coins: 'عملات متتبعة', ai: 'تحليل الذكاء الاصطناعي', telegram: 'تنبيهات تيليجرام' },
+    stats: { coins: 'عملات متتبعة', scan: 'مسح مباشر', languages: 'لغات' },
   },
   features: {
     label: 'ما ستحصل عليه',
@@ -511,9 +511,9 @@ export const ar: LandingDict = {
     label: 'كيف يعمل',
     h2: 'من الإشارة إلى الصفقة في ثوانٍ',
     steps: [
-      { title: 'اربط تيليجرام', desc: 'اربط تيليجرام من صفحة التنبيهات. بعدها تصل التنبيهات تلقائيًا.' },
       { title: 'اختر عملاتك', desc: 'اختر من بين 50 عملة تشمل العملات الرئيسية والبديلة وعملات الميم. يقيّم ماسح الانضغاط جميعها مباشرة طالما كان مفتوحًا لديك، وتراقب التنبيهات العملات التي تختارها (حتى 10).' },
-      { title: 'شغّل تحليل الذكاء الاصطناعي', desc: 'افتح AI Arena، اختر عملة، واضغط تحليل. يقرأ الذكاء الاصطناعي 35 إشارة مباشرة ويمنحك اتجاه تداول واضحًا وقابلاً للتنفيذ.' },
+      { title: 'شغّل تحليل الذكاء الاصطناعي', desc: 'افتح AI Arena، اختر عملة، واضغط سريع أو عميق. يقرأ الذكاء الاصطناعي عشرات الإشارات المباشرة ويقدّم لك قراءة بلغة بسيطة لاتجاه ميل السوق.' },
+      { title: 'اربط تيليجرام', desc: 'مع Pro، اربط تيليجرام من صفحة التنبيهات. بعدها تصل التنبيهات تلقائيًا.' },
     ],
   },
   pricing: {
@@ -632,7 +632,7 @@ export const ru: LandingDict = {
     ctaPrimary: 'Начать бесплатно',
     ctaGhost: 'Посмотреть брифинг',
     newToTrading: 'Впервые в трейдинге? Начните со словаря',
-    stats: { coins: 'Отслеживаемых рынков', ai: 'AI-анализ', telegram: 'Оповещения в Telegram' },
+    stats: { coins: 'Отслеживаемых рынков', scan: 'Сканирование в реальном времени', languages: 'Языков' },
   },
   features: {
     label: 'Что вы получаете',
@@ -644,7 +644,7 @@ export const ru: LandingDict = {
       { title: 'Оповещения в Telegram', desc: 'Сообщение в Telegram, когда трейдеры скапливаются на одной стороне, кит торгует или выходит новость.', pills: ['Оповещения о сквизе', 'Сделки китов', 'Срочные новости'] },
       { title: 'Утренний брифинг', desc: 'Ежедневный обзор рынка: доля биткоина, доллар, акции, потоки ETF.', pills: ['Макрособытия', 'Потоки ETF', 'Горячие сетапы'] },
       { title: 'Лента новостей', desc: 'BBC, Al Jazeera, Fox News, Politico, CoinDesk, CoinTelegraph и другие - всё классифицировано и оценено. Срочные геополитические новости, которые двигают крипторынок.', pills: ['12+ источников', 'Автоклассификация', 'Задержка ~1 мин'] },
-      { title: 'Трекер китов', desc: 'Крупные сделки по 47 монетам обновляются примерно каждые 5 минут, плюс оповещения в Telegram по 48 монетам по таймеру. Пороги фиксированные, пользователь их не настраивает.', pills: ['Binance + Bybit', '47 монет', 'Оповещения в Telegram'] },
+      { title: 'Трекер китов', desc: 'Крупные сделки по 47 монетам обновляются примерно каждые 5 минут, плюс оповещения в Telegram по 48 монетам по таймеру.', pills: ['Binance + Bybit', '47 монет', 'Оповещения в Telegram'] },
       { title: 'Сканер сквиза', desc: 'Оценка 0–100 для всех 50 рынков. Чем выше, тем сильнее трейдеры на одной стороне.', pills: ['Оценка 0–100', 'Все монеты', 'Пауза 4ч'] },
     ],
   },
@@ -652,9 +652,9 @@ export const ru: LandingDict = {
     label: 'Как это работает',
     h2: 'От сырых данных к ясной картине',
     steps: [
-      { title: 'Подключите Telegram', desc: 'Привяжите Telegram на странице оповещений. Дальше оповещения приходят сами.' },
       { title: 'Выберите монеты', desc: 'Выберите из 50 рынков: мейджоры, альты, мемкоины и золото. Сканер сквиза оценивает их все в реальном времени, пока он у вас открыт, а оповещения следят за выбранными вами монетами (до 10).' },
       { title: 'Запустите AI-анализ', desc: 'Откройте AI Арену, выберите монету, нажмите Quick или Deep. AI читает десятки живых сигналов и даёт понятную картину того, куда склоняется рынок.' },
+      { title: 'Подключите Telegram', desc: 'В Pro привяжите Telegram на странице оповещений. Дальше оповещения приходят сами.' },
     ],
   },
   pricing: {

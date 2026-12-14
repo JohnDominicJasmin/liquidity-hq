@@ -1215,6 +1215,7 @@ export const LABEL_KEYS = [
   'LOGIN_CAPTCHA_STUCK',
   'MARKET_READ_UNAVAILABLE',
   'MARKET_READ_UNAVAILABLE_SUB',
+  'ARENA_STALE_RUN_AGAIN',
   'LOGIN_RESEND_LINK_BUTTON',
   'LOGIN_RESEND_LINK_SENT',
 
@@ -1511,7 +1512,6 @@ export const LABEL_KEYS = [
   'ARENA_STALE_SELECTION_POST',
   'ARENA_STALE_SELECTION_CLEARED',
   'ARENA_STALE_SETTINGS_NOTICE',
-  'ARENA_STALE_RUN_AGAIN',
   'ARENA_MORE_DETAILS',
   'ARENA_READ_PRICE_MOVED', 
   'ARENA_COPY_ENTRY_TITLE',
@@ -2347,12 +2347,16 @@ export const LABEL_KEYS = [
   'HOURS_NO_WINDOWS',
   'HOURS_ALL_WINDOWS',
   'HOURS_WIN_GOD_BADGE',
+  'HOURS_WIN_GOD_BADGE2',
   'HOURS_WIN_GOD_DESC',
   'HOURS_WIN_PRIME_BADGE',
   'HOURS_WIN_PRIME_BADGE2',
   'HOURS_WIN_PRIME_DESC',
   'HOURS_WIN_MON_EVE_BADGE',
+  'HOURS_WIN_MON_EVE_BADGE2',
   'HOURS_WIN_MON_EVE_DESC',
+  
+  
   'HOURS_WIN_MON_EVE_DESC2',
   /* HOURS_WIN_LONDON_TIME WAS HERE and was deleted 2026-10-31, not renamed. Its value was the
      last string in this file naming the operator's timezone, and the owner's instruction was to
@@ -2360,8 +2364,10 @@ export const LABEL_KEYS = [
      as `utc:` arrays and formats them in the VIEWER's zone (#1327), which is what made every
      HOURS_WIN_*_TIME key dead - the other four went in that round and this one was missed. */
   'HOURS_WIN_LONDON_BADGE',
+  'HOURS_WIN_LONDON_BADGE2',
   'HOURS_WIN_LONDON_DESC',
   'HOURS_WIN_DEAD_BADGE',
+  'HOURS_WIN_DEAD_BADGE2',
   'HOURS_WIN_DEAD_DESC',
 
   // Briefing
@@ -3455,6 +3461,8 @@ export const LABEL_KEYS = [
   /* #1740: the category -> tool link row. `{tool}` is filled from the EXISTING nav label, so the
      tool's name arrives already translated and only this sentence is new copy. */
   'LEARN_CONTENT_CATEGORY_TOOL_LINK',
+  'LEARN_TERM_WHERE',
+  'LEARN_TERM_RELATED',
 
   // Wave 11: OnboardingFlow
   'ONBOARDING_FLOW_STEP_PROFILE',
@@ -5376,6 +5384,17 @@ export const LABEL_KEYS = [
   'ALERTS_PA_SET_AGAIN',
   'ALERTS_PA_PRICE_ABOVE_ZERO',
   // kept from this branch
+  'SEO_ARENA_TITLE',
+  'SEO_ARENA_P1',
+  'SEO_ARENA_P2',
+  'SEO_ARENA_Q1',
+  'SEO_ARENA_A1',
+  'SEO_ARENA_Q2',
+  'SEO_ARENA_A2',
+  'SEO_ARENA_Q3',
+  'SEO_ARENA_A3',
+  'SEO_ARENA_Q4',
+  'SEO_ARENA_A4',
   'ARENA_READ_STALE_CLIENT2',
   'ARENA_UPDATE_NOW',
   'REPORT_PROBLEM_TOPIC',
