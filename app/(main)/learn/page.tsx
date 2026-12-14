@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import LearnContent from '@/components/LearnContent';
+import StructuredData from '@/components/StructuredData';
+import { glossaryGraph, breadcrumbGraph } from '@/lib/structuredData';
 import { OG_IMAGES } from '@/lib/seo';
 
 export const metadata: Metadata = {
@@ -21,6 +23,13 @@ export const metadata: Metadata = {
   },
 };
 
+/* The glossary's structured data lives here, not in a layout: a layout would also wrap every /learn/<term> page, which carries its own term and breadcrumb. */
 export default function LearnPage() {
-  return <LearnContent />;
+  return (
+    <>
+      <StructuredData graph={glossaryGraph()} />
+      <StructuredData graph={breadcrumbGraph('Crypto Trading Glossary', '/learn')} />
+      <LearnContent />
+    </>
+  );
 }

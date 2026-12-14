@@ -49,31 +49,29 @@ test('X2. the icon is decorative and the BUTTON keeps the accessible name', () =
   assert.match(hint, /aria-label=\{t\('PAGE_HINT_DISMISS_LABEL'\)\}/, 'the hint x lost its accessible name');
 });
 
-test('X3. the hint x reaches 44x44 WITHOUT making the box taller: every negative margin stays inside the box padding', () => {
-  /* The box is `padding: '10px 12px'` and the button `margin: '-10px -10px -10px -6px'`. The invariant, computed from the source rather
-     than written twice: each negative margin is no larger than the padding it reaches into, so the hit area grows into the box's own
-     padding and the gap - never over the text, and never past the border, which would make the box grow. */
-  /* Scoped to the hint BOX, from its own marker to the end of the file. The first version of this test searched the whole source and
-     matched the collapsed chip's `padding: '4px 10px'` twenty lines earlier - so it measured one element's padding against another's
-     margin and failed for a reason that had nothing to do with the hint box. It would equally have PASSED had those numbers happened to
-     line up, which is the worse half. The marker alone is not enough either: `data-page-hint` marks the root in BOTH states, so the
-     anchor is the expanded box's opening tag, and anchorOnce refused the ambiguous version rather than silently taking the first. */
-  const boxAt = anchorOnce(hint, '<div data-page-hint={pageKey} style={{', 'the hint box');
-  const box = hint.slice(boxAt);
-  const pad = /padding: '(\d+)px (\d+)px'/.exec(box);
-  assert.ok(pad, 'the hint box padding moved - re-read PageHint');
-  const [padY, padX] = [Number(pad[1]), Number(pad[2])];
-  const marg = /margin: '(-?\d+)px (-?\d+)px (-?\d+)px (-?\d+)px'/.exec(box);
-  assert.ok(marg, 'the dismiss button margin moved - re-read PageHint');
-  const [mTop, mRight, mBottom, mLeft] = marg.slice(1, 5).map(Number);
-  assert.ok(-mTop <= padY, `top margin ${mTop} reaches ${-mTop - padY}px past the box's ${padY}px padding: the box will grow`);
-  assert.ok(-mBottom <= padY, `bottom margin ${mBottom} reaches past the box's ${padY}px padding: the box will grow`);
-  assert.ok(-mRight <= padX, `end margin ${mRight} reaches past the box's ${padX}px padding`);
-  const gap = Number(/gap: (\d+),/.exec(box)?.[1] ?? NaN);
-  assert.ok(Number.isFinite(gap), 'the hint row gap moved - re-read PageHint');
+test('X3. the tip x reaches 44x44 WITHOUT making the line taller: its negative margins pull the extra height back, and nothing reaches over the text', () => {
+  /* Since #3297 the tip is a plain line (`.ph-line`), no box and no padding, and the x is `.ph-line-x` in globals.css. The old pin measured the
+     button's negative margins against the box's padding; there is no padding now, so the invariant moves to the line itself: the button's
+     OUTER height (its 44 px plus its vertical margins) must stay at or under 24 px, the WCAG 2.2 SC 2.5.8 minimum, so the row is still
+     a single small line, and the margin toward the text may not exceed the row gap. Read from the CSS rules, not written twice. */
+  const css = read('app/globals.css');
+  const rule = (sel: string) => {
+    const hits = css.split(/\r?\n/).filter((l) => l.startsWith(sel + ' {') || l.startsWith(sel + '{'));
+    assert.equal(hits.length, 1, `${sel}: rule occurs ${hits.length} time(s), expected exactly 1 - re-read globals.css`);
+    return hits[0];
+  };
+  const line = rule('.ph-line'), x = rule('.ph-line-x');
+  const px = (s: string, prop: string) => { const m = new RegExp('(?:^|[{;\\s])' + prop + ':\\s*(\\d+)px').exec(s); assert.ok(m, `${prop} moved - re-read the rule`); return Number(m[1]); };
+  assert.equal(px(x, 'width'), 44, 'the tip x is no longer 44 px wide');
+  assert.equal(px(x, 'height'), 44, 'the tip x is no longer 44 px tall');
+  const marg = /margin:\s*(-?\d+)px\s+(-?\d+)px\s+(-?\d+)px\s+(-?\d+)(?:px)?[;\s]/.exec(x);
+  assert.ok(marg, 'the tip x margin moved - re-read the rule');
+  const [mTop, , mBottom, mLeft] = marg.slice(1, 5).map(Number);
+  const outer = 44 + mTop + mBottom;
+  assert.ok(outer <= 24, `the tip x occupies ${outer}px of line height (44 + ${mTop} + ${mBottom}); over 24px it makes the one-line tip taller`);
+  const gap = px(line, 'gap');
   assert.ok(-mLeft <= gap, `start margin ${mLeft} reaches ${-mLeft - gap}px past the ${gap}px gap and over the text`);
-  const target = /width: 44,\s*height: 44,/.exec(box);
-  assert.ok(target, 'the hint x is no longer a 44x44 target (WCAG 2.2 SC 2.5.8 asks 24; the owner chose the banner x as the standard)');
+  assert.match(hint, /className="ph-line-x"[^>]*aria-label=\{t\('PAGE_HINT_DISMISS_LABEL'\)\}/, 'the tip x is no longer the .ph-line-x button with its accessible name');
 });
 
 /* ── item 2: one row on a phone ───────────────────────────────────────────── */
