@@ -77,7 +77,11 @@ test('F1. /upgrade hides the Ask AI button inside the embedded-checkout branch o
   assert.equal(src.split('.gchat-fab{display:none').length - 1, 1, 'the hide rule appears more than once on /upgrade');
 });
 
-test('F2. nothing global hides the Ask AI button: the only display:none for .gchat-fab is the /upgrade one', () => {
+test('F2. the floating Ask AI button is hidden only where the tab bar carries it: the phone media block (under 768 px), never globally', () => {
+  /* RE-PINNED for #3320 (owner, 2026-12-14): on phones Ask AI is the sixth tab, so the floating button is off there. Anywhere else a hidden button means no way to the chat. */
   const css = read(appPath('app/globals.css')).replace(/\/\*[\s\S]*?\*\//g, '');
-  assert.ok(!/\.gchat-fab\s*\{[^}]*display\s*:\s*none/.test(css), 'globals.css hides .gchat-fab everywhere');
+  const phone = /@media \(max-width: 767px\) \{\s*\[data-design="terminal"\] \.gchat-fab \{ display: none !important; \}/;
+  assert.equal((css.match(new RegExp(phone.source, 'g')) ?? []).length, 1, 'the phone rule that hands Ask AI to the tab bar is gone or doubled');
+  assert.ok(!/\.gchat-fab\s*\{[^}]*display\s*:\s*none/.test(css.replace(phone, '@media (max-width: 767px) {')), 'globals.css hides .gchat-fab outside the phone block');
+  assert.match(read('components/TerminalNav.tsx'), /data-testid="tab-ask-ai"/, 'the floating button is hidden on phones and the tab bar has no Ask AI');
 });
