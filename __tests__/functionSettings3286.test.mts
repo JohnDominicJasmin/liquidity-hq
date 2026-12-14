@@ -16,7 +16,7 @@ const noComments = sql.split('\n').filter((l) => !l.trim().startsWith('--')).joi
 const blocks = [...noComments.matchAll(/do \$\$[\s\S]*?end \$\$;/g)].map((m) => m[0]);
 const namesOf = (b: string) => [...b.matchAll(/'([a-z_0-9]+)'/g)].map((m) => m[1]).filter((n) => /[a-z]/.test(n) && !['f', 'public', 'UTC'].includes(n) && n !== n.toUpperCase());
 const created = (n: string) => new RegExp('function\\s+(public\\.)?"?' + n + '"?\\s*\\(', 'i').test(others);
-const DEV_ONLY = ['lhq_dev_ai_spend_all_since', 'lhq_dev_ai_spend_user_since', 'lhq_dev_enforce_active_alert_cap', 'lhq_dev_enforce_row_cap', 'lhq_dev_record_api_health', 'lhq_dev_trial_fingerprint'];
+const DEV_ONLY = ['lhq_dev_ai_spend_all_since', 'lhq_dev_ai_spend_user_since', 'lhq_dev_enforce_active_alert_cap', 'lhq_dev_enforce_row_cap', 'lhq_dev_record_api_health'];
 
 test('F1. shape: not applied header, comments outside, a PROD block then a DEV block, one do-block each', () => {
   assert.match(sql.split('\n')[0], /NOT YET APPLIED/); assert.equal(blocks.length, 2, `${blocks.length} do-blocks`);
@@ -41,7 +41,7 @@ test('F3. lookup: by name, in schema public, plain functions, the function\'s ow
   }
 });
 
-test('F4. names: created by another migration, except the six dev-only ones; DEV mirrors PROD', () => {
+test('F4. names: created by another migration, except the five dev-only ones; DEV mirrors PROD', () => {
   const prod = namesOf(blocks[0]), dev = namesOf(blocks[1]); assert.ok(prod.length >= 17 && dev.length >= 17, `${prod.length} / ${dev.length} names`);
   assert.deepEqual(prod.filter((n) => !created(n)), [], 'a PROD name is not created by any migration');
   assert.deepEqual(dev.filter((n) => !created(n)).sort(), [...DEV_ONLY].sort(), 'the DEV names that no migration creates changed');
