@@ -384,16 +384,16 @@ function copyViolations(c: Copy): string[] {
   const keys = (o: object) => Object.keys(o).filter((k) => k !== 'dir').sort().join();
   for (const l of want) {
     const e = c[l]; if (!e) continue;
-    if (keys(e) !== 'again,body,home,title') v.push(`${l}: keys ${keys(e)}`);
-    for (const k of ['title', 'body', 'again', 'home'] as const) { if (typeof e[k] !== 'string' || !e[k].trim()) v.push(`${l}.${k} empty`); else if (l !== 'en' && e[k] === c.en?.[k]) v.push(`${l}.${k} equals English`); else if (l !== 'en' && !DSCRIPT[l].test(e[k])) v.push(`${l}.${k} has no ${l} script`); }
+    if (keys(e) !== 'again,body,home,report,title') v.push(`${l}: keys ${keys(e)}`);
+    for (const k of ['title', 'body', 'again', 'home', 'report'] as const) { if (typeof e[k] !== 'string' || !e[k].trim()) v.push(`${l}.${k} empty`); else if (l !== 'en' && e[k] === c.en?.[k]) v.push(`${l}.${k} equals English`); else if (l !== 'en' && !DSCRIPT[l].test(e[k])) v.push(`${l}.${k} has no ${l} script`); }
     if ((l === 'ar') !== (e.dir === 'rtl')) v.push(`${l}: dir ${e.dir} (only ar is rtl)`);
   }
   return v;
 }
-test('E1. global-error COPY (cut from the real file): en / ko / zh / ru / ar, the same four keys, each in its own script, ar rtl; the stored language drives it', () => {
+test('E1. global-error COPY (cut from the real file): en / ko / zh / ru / ar, the same five keys, each in its own script, ar rtl; the stored language drives it', () => {
   const copy = loadCopy(geSrc);
   assert.deepEqual(copyViolations(copy), []);
-  assert.deepEqual(copy.en, { title: 'Something went wrong', body: "This page didn't load.", again: 'Try again', home: 'Go to the home page' }, 'the English text of the site-wide error screen changed');
+  assert.deepEqual(copy.en, { title: 'Something went wrong', body: "This page didn't load.", again: 'Try again', home: 'Go to Dashboard', report: 'Report a problem' }, 'the English text of the site-wide error screen changed');
   /* the language read: the key global-error reads is the key the app writes, and a stored value without an entry stays English */
   const labelsSrc = read('lib/labels.ts');
   assert.match(labelsSrc, /const LS_KEY = 'lhq_lang_v1'/, 'the app stores the language under another key than global-error reads');
@@ -406,7 +406,8 @@ test('E1. global-error COPY (cut from the real file): en / ko / zh / ru / ar, th
   assert.ok(geSrc.includes('<html lang={lang} dir={c.dir} data-theme=') /* the tag goes on with the theme and design attributes (#3021, owner page 2) */ && geSrc.includes('{c.title}') && geSrc.includes('{c.body}') && geSrc.includes('{c.again}') && geSrc.includes('{c.home}'), 'the screen does not render the chosen entry');
   /* #3021: the button really reloads (reset only redrew what had failed) and there is a way out that does not need the router. */
   assert.ok(geSrc.includes('onClick={() => window.location.reload()}'), 'Try again no longer reloads the page');
-  assert.match(geSrc, /<a href="\/"[^>]*>\{c\.home\}<\/a>/, 'the home link is gone');
+  assert.match(geSrc, /<a href="\/dashboard"[^>]*>\{c\.home\}<\/a>/, 'the dashboard link is gone');
+  assert.match(geSrc, /<a href="\/contact"[^>]*>\{c\.report\}<\/a>/, 'the report link is gone');
   assert.doesNotMatch(geSrc, />\s*(Something went wrong|Try again)\s*</, 'an English literal is rendered again');
 });
 test('E1-CONTROL. a COPY without ar, with a missing key, an empty value, English left in a language, or ar not rtl is flagged', () => {
