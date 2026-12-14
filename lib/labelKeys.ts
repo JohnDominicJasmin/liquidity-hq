@@ -1113,6 +1113,7 @@ export const LABEL_KEYS = [
   // bars - OVERVIEW in the desktop nav, DESK in the mobile tab bar. The other
   // four use one label in both places.
   'TNAV_WORDMARK',
+  'TNAV_WORDMARK2',
   'TNAV_ARIA_LABEL',
   'TNAV_MORE_ARIA',
   'TNAV_SESSION_TIP',
