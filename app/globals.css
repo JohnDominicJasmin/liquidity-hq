@@ -9873,3 +9873,5 @@ html .csb2-grade-legend > span { white-space: nowrap; }
 
 /* The notes under the BTC-alt average on /correlation: how many coins it rests on, how old it is, the rule of thumb (path 17). */
 .corr-note { font-size: var(--fs-caption); color: var(--txt3); margin-top: 4px; }
+
+.macro-item-why { font-size: var(--fs-micro); color: var(--txt3); margin-top: 2px; }
