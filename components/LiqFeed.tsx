@@ -12,6 +12,7 @@ import { Warn } from '@/components/icons';
 import { useLabels } from '@/lib/labels';
 import { socketNeedsReconnect, dropSocket, onPageResume } from '@/lib/socketResume';
 import { reconnectDelayMs, linkState, onBackOnline } from '@/lib/reconnectDelay';
+import { sentenceCase } from '@/lib/sentenceCase';
 
 /* ── Types ── */
 interface LiqEvent {
@@ -531,8 +532,8 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
         </div>
         <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>
           {t('LIQ_FEED_SOURCES_LINE', { status: msgCount > 0 ? t('LIQ_FEED_EVENTS_COUNT', { count: msgCount }) : t('LIQ_FEED_WAITING') })}
-          {histOnly && <> · {t('LIQ_FEED_HISTORY_ONE_VENUE', { venue: histOnly === 'BN' ? 'Binance' : 'Bybit' })}</>}
-          {historyPartial && <> · {t('LIQ_HISTORY_PARTIAL')}</>}
+          {histOnly && <>, {t('LIQ_FEED_HISTORY_ONE_VENUE', { venue: histOnly === 'BN' ? 'Binance' : 'Bybit' })}</>}
+          {historyPartial && <>, {t('LIQ_HISTORY_PARTIAL')}</>}
         </span>
       </div>
 
@@ -550,7 +551,7 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
               {' '}{t('LIQ_FEED_CASCADE_WIPED', { amount: fmtUSD(cascade.totalUsd) })}
             </span>
             {cascade.coins.length > 0 && (
-              <span className="liq-cascade-coins"> · {cascade.coins.join(', ')}</span>
+              <span className="liq-cascade-coins">, {cascade.coins.join(', ')}</span>
             )}
           </div>
         </div>
