@@ -5388,6 +5388,17 @@ export const LABEL_KEYS = [
   'REPORT_PROBLEM_REPLY_TO',
   'ARENA_READ_STALE_CLIENT2',
   'ARENA_UPDATE_NOW',
+  'SEO_ARENA_TITLE',
+  'SEO_ARENA_P1',
+  'SEO_ARENA_P2',
+  'SEO_ARENA_Q1',
+  'SEO_ARENA_A1',
+  'SEO_ARENA_Q2',
+  'SEO_ARENA_A2',
+  'SEO_ARENA_Q3',
+  'SEO_ARENA_A3',
+  'SEO_ARENA_Q4',
+  'SEO_ARENA_A4',
 ] as const;
 
 export type LabelKey = (typeof LABEL_KEYS)[number];
