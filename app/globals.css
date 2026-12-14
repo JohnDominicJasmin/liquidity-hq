@@ -9897,7 +9897,7 @@ html .csb2-grade-legend > span { white-space: nowrap; }
 /* The explainer under the chart is words, not a box (owner, page 10). */
 .frh-signal { border: 0 !important; background: none !important; padding: 0 !important; }
 @media (max-width: 767px) {
-  .frh-under { display: block; font-size: var(--fs-micro); }
+  .frh-under { display: block; font-size: var(--fs-micro); font-weight: 500; }
   .frh-list-scroll { overflow-x: hidden; }
   .frh-table { table-layout: fixed; }
   .frh-table th, .frh-table td { padding: 5px 4px; white-space: normal; overflow-wrap: break-word; }

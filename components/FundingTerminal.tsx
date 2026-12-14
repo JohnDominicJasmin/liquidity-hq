@@ -710,7 +710,7 @@ export default function FundingTerminal() {
                             {current != null ? frFmt(current)
                               : pts.length ? <span title={new Date(pts[pts.length - 1].ts).toLocaleString()}>{frFmt(pts[pts.length - 1].rate)}</span>
                               : gap}
-                            {stats ? <span className="frh-under" style={{ color: frColor(stats.avg), fontWeight: 500 }}>{frFmt(stats.avg)}</span> : null}
+                            {stats ? <span className="frh-under" style={{ color: frColor(stats.avg) }}>{frFmt(stats.avg)}</span> : null}
                           </td>
                           <td style={{ color: stats ? frColor(stats.avg) : 'var(--txt3)' }}>
                             {/* No history yet: the cell stays empty, not "No data" (failure-text audit A20). */}
