@@ -9,12 +9,20 @@ import { useTheme } from '@/lib/theme';
 import { coinBadgeColor } from '@/lib/coinBadge';
 import { withAlpha } from '@/lib/color';
 import { Warn } from '@/components/icons';
-import LoadingState from '@/components/LoadingState';
+import { SkeletonBar } from '@/components/Skeleton';
+import { useHoldSpace } from '@/lib/useHoldSpace';
 import Tip from '@/components/Tip';
 import CoinIcon from '@/components/CoinIcon';
 import { useLabels } from '@/lib/labels';
+import { coinMatches } from '@/lib/coinSearch';
 import type { LabelKey } from '@/lib/labelKeys';
 import { useRefetchOnResume } from '@/lib/useRefetchOnResume';
+import { dateLocale } from '@/lib/dateLocale';
+
+/** The Regime Overview's title line, the same in the panel and in the placeholder that holds its space. */
+function OverviewTitle({ children }: { children: React.ReactNode }) {
+  return <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 8 }}>{children}</div>;
+}
 
 /* ── types ── */
 /* `rate` is per 8 hours and `hours` is the interval the row covered (lib/fundingHistory.ts). */
@@ -79,10 +87,9 @@ function hasPerp(id: CoinId): boolean {
 }
 
 /* ── formatting ── */
+/* THE NUMBER'S COLOUR IS THE COLOUR OF ITS BAND (path 17): it was grey from -0.03% to +0.05%, while the word beside it said "Longs paying" from +0.02%. One band set, so the number and its word agree. */
 function frColor(r: number): string {
-  if (r >= 0.0005) return 'var(--red)';
-  if (r <= -0.0003) return 'var(--green-2)';
-  return 'var(--txt-dim)';
+  return frSignal(r).color;
 }
 function frFmt(r: number): string {
   return (r >= 0 ? '+' : '') + (r * 100).toFixed(4) + '%';
@@ -206,7 +213,7 @@ function drawSparkline(canvas: HTMLCanvasElement, pts: FRPoint[], isLight: boole
 }
 
 /* ── canvas: full chart ── */
-function drawFullChart(canvas: HTMLCanvasElement, pts: FRPoint[], isLight: boolean) {
+function drawFullChart(canvas: HTMLCanvasElement, pts: FRPoint[], isLight: boolean, loc: string | undefined) {
   const PL = 52, PR = 14, PT = 14, PB = 28;
   const W   = canvas.offsetWidth > 50 ? canvas.offsetWidth : 320;
   const H   = 190;
@@ -296,8 +303,8 @@ function drawFullChart(canvas: HTMLCanvasElement, pts: FRPoint[], isLight: boole
   pts.forEach((p, i) => {
     if (i % skip !== 0 && i !== pts.length - 1) return;
     const d   = new Date(p.ts);
-    const mo  = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()];
-    const label = pts.length <= 4 ? `${String(d.getHours()).padStart(2,'0')}:00` : `${mo} ${d.getDate()}`;
+    /* The date is written in the page's language, on the reader's own clock (path 17: the month names were English in every language). */
+    const label = pts.length <= 4 ? `${String(d.getHours()).padStart(2,'0')}:00` : d.toLocaleDateString(loc, { month: 'short', day: 'numeric' });
     ctx.fillText(label, xs(i), PT + CH + 7);
   });
 }
@@ -323,7 +330,7 @@ const FR_RETRY_MS = [5_000, 15_000, 45_000, 120_000];
 
 /* ── component ── */
 export default function FundingTerminal() {
-  const { t }                 = useLabels();
+  const { t, locale }         = useLabels();
   const { store }             = useMarket();
   const { theme }             = useTheme();
   const isLight = theme === 'light';
@@ -331,6 +338,8 @@ export default function FundingTerminal() {
   const [selected, setSelected] = useState<CoinId>('btc');
   const [rangeKey, setRangeKey] = useState<RangeKey>('7d');
   const [loading, setLoading]   = useState(true);
+  /* The regime overview below is left out until the first live rates land and would push the whole table down when it does: its space is held for the first 10 s (lib/useHoldSpace.ts). */
+  const holdOverview = useHoldSpace(10_000);
   /* Coins whose funding history is Bybit's, the venue of the Current column. A row with history from Binance instead says so. */
   const [bybitCoins, setBybitCoins] = useState<CoinId[]>([]);
   const [frSearch, setFrSearch] = useState('');
@@ -411,8 +420,8 @@ export default function FundingTerminal() {
     if (!canvas) return;
     const pts = lastDays(history[selected] ?? [], rangeDays);
     if (pts.length < 2) return;
-    requestAnimationFrame(() => drawFullChart(canvas, pts, isLight));
-  }, [history, selected, rangeDays, isLight]);
+    requestAnimationFrame(() => drawFullChart(canvas, pts, isLight, dateLocale(locale)));
+  }, [history, selected, rangeDays, isLight, locale]);
 
   function getStats(id: CoinId) {
     /* A HISTORY SHORTER THAN THE RANGE HAS NO FIGURE FOR IT (#1651, PM): an "Avg 14d" over eight days is not one. Unknown, not shorter. */
@@ -451,8 +460,8 @@ export default function FundingTerminal() {
           const fr = store.coins[id]?.fundingRate;
           if (fr == null) return null;
           const sig        = frSignal(fr);
-          const p          = fr * 100;
-          const carryArb   = Math.abs(p) > 0.03;
+          /* EXTREME IS THE HEAVY BAND (path 17): +0.05% or more, or -0.03% or less per 8 hours, the same cut-off every other page uses. It was a separate 0.03% line that also caught coins in the mild band. */
+          const carryArb   = sig.band === 'heavyPos' || sig.band === 'heavyNeg';
           const contraShort = sig.id === 'longs_overcrowded' || sig.id === 'longs_heavy';
           const contraLong  = sig.id === 'shorts_overcrowded' || sig.id === 'shorts_crowded';
           return { id, fr, sig, carryArb, contraShort, contraLong };
@@ -462,13 +471,27 @@ export default function FundingTerminal() {
         const longSignals  = liveCoins.filter(c => c.contraLong);
         const arbs         = liveCoins.filter(c => c.carryArb);
 
-        if (!liveCoins.length) return null;
+        if (!liveCoins.length) {
+          if (!holdOverview) return null;
+          /* PLACEHOLDER OF THE SAME SIZE: the same panel and title, a chip line, and the 220 px list box with rows of the height a real row has (about nine fit). */
+          return (
+            <TPanel style={{ padding: '12px 14px', marginBottom: 12 }}>
+              <OverviewTitle>{t('FUNDING_REGIME_OVERVIEW_LABEL')}</OverviewTitle>
+              <div aria-hidden="true" style={{ height: 22, marginBottom: 10 }}><SkeletonBar width="40%" height={22} /></div>
+              <div aria-hidden="true" style={{ height: 220, overflow: 'hidden' }}>
+                {Array.from({ length: 9 }, (_, i) => (
+                  <div key={i} style={{ padding: '3px 0', borderTop: '0.5px solid var(--bdr)' }}><SkeletonBar width="70%" height={16} /></div>
+                ))}
+              </div>
+            </TPanel>
+          );
+        }
 
         return (
           <TPanel style={{ padding: '12px 14px', marginBottom: 12 }}>
-            <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 8 }}>
+            <OverviewTitle>
               <Tip width={250} text={t('FUNDING_REGIME_OVERVIEW_TIP')}>{t('FUNDING_REGIME_OVERVIEW_LABEL')}</Tip>
-            </div>
+            </OverviewTitle>
 
             {/* Summary chips: a regime with a count of zero is not drawn (an empty '0 / 0 / 0' block read as a dead panel, #1185) */}
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: shortSignals.length + longSignals.length + arbs.length > 0 ? 10 : 0 }}>
@@ -482,14 +505,14 @@ export default function FundingTerminal() {
               {longSignals.length > 0 && (
               <span style={{ fontSize: 'var(--fs-caption)', padding: '2px 7px', borderRadius: 0, background: 'rgba(52,211,153,0.10)', color: 'var(--green-2)', border: '0.5px solid rgba(52,211,153,0.25)', fontWeight: 700 }}>
                 <Tip iconColor="var(--green-2)" text={t('FUNDING_CONTRARIAN_LONG_TIP')}>
-                  {t('FUNDING_CONTRARIAN_LONG_COUNT2', { count: longSignals.length, plural: longSignals.length !== 1 ? 's' : '' })}
+                  {t('FUNDING_CONTRARIAN_LONG_COUNT3', { count: longSignals.length, plural: longSignals.length !== 1 ? 's' : '' })}
                 </Tip>
               </span>
               )}
               {arbs.length > 0 && (
               <span style={{ fontSize: 'var(--fs-caption)', padding: '2px 7px', borderRadius: 0, background: 'var(--accent-bg)', color: 'var(--accent)', border: '0.5px solid var(--accent-bdr)', fontWeight: 700 }}>
-                <Tip iconColor="var(--accent)" text={t('FUNDING_CARRY_ARB_TIP2')}>
-                  {t('FUNDING_CARRY_ARB_COUNT2', { count: arbs.length })}
+                <Tip iconColor="var(--accent)" text={t('FUNDING_CARRY_ARB_TIP3')}>
+                  {t('FUNDING_CARRY_ARB_COUNT3', { count: arbs.length })}
                 </Tip>
               </span>
               )}
@@ -536,7 +559,7 @@ export default function FundingTerminal() {
 
             {arbs.length > 0 && (
               <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 8, paddingTop: 6, borderTop: '0.5px solid var(--bdr)' }}>
-                {t('FUNDING_CARRY_ARB_FOOTNOTE2')}
+                {t('FUNDING_CARRY_ARB_FOOTNOTE3')}
               </div>
             )}
           </TPanel>
@@ -565,7 +588,8 @@ export default function FundingTerminal() {
         </span>
       </div>
 
-      {loading && <LoadingState message={t('FUNDING_LOADING_MESSAGE')} />}
+      {/* The loading card that sat here took its own height and then left, moving the summary bar and the table up. The table below is already on screen, so the status is now spoken only (screen readers), and nothing moves. */}
+      {loading && <div className="sr-only" role="status">{t('FUNDING_LOADING_MESSAGE')}</div>}
 
       {(() => {
         let longCnt = 0, shortCnt = 0, neutralCnt = 0;
@@ -632,7 +656,7 @@ export default function FundingTerminal() {
                     </tr>
                   </thead>
                   <tbody>
-                    {COINS.filter(id => !frSearch || id.toLowerCase().includes(frSearch.toLowerCase())).map(id => {
+                    {COINS.filter(id => coinMatches(id, frSearch)).map(id => {
                       const stats   = getStats(id);
                       const current = store.coins[id]?.fundingRate ?? null;
                       const pts     = lastDays(history[id] ?? [], rangeDays);
@@ -708,7 +732,7 @@ export default function FundingTerminal() {
                       );
                     })}
                     {/* A search that leaves no row says so, instead of an empty table (#2875, QA audit 116). */}
-                    {frSearch && !COINS.some(id => id.toLowerCase().includes(frSearch.toLowerCase())
+                    {frSearch && !COINS.some(id => coinMatches(id, frSearch)
                       && (loading || (hasPerp(id) && (store.coins[id]?.fundingRate != null || lastDays(history[id] ?? [], rangeDays).length >= 2)))) && (
                       <tr><td colSpan={5} role="status" style={{ padding: '18px 8px', textAlign: 'center', color: 'var(--txt3)' }}>
                         {t('FUNDING_NO_MATCH', { search: frSearch })}
@@ -738,7 +762,7 @@ export default function FundingTerminal() {
                       const s = getStats(selected);
                       return s?.extremes ? (
                         <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--amber)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                          <Warn size={12} /> {t('FUNDING_EXTREME_COUNT', { count: s.extremes, plural: s.extremes > 1 ? 's' : '' })}
+                          <Warn size={12} /> {t('FUNDING_EXTREME_COUNT2', { count: s.extremes })}
                         </span>
                       ) : null;
                     })()}

@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react';
 import { eventName } from '@/lib/eventName';
 import { useNow } from '@/lib/useNow';
 import LoadingState from '@/components/LoadingState';
+import LoadFailedNotice from '@/components/LoadFailedNotice';
 import { useLabels } from '@/lib/labels';
 import type { LabelKey } from '@/lib/labelKeys';
 import { econImpactKey, econImpactWordKey, type EconImpact } from '@/lib/classify';
@@ -35,7 +36,7 @@ type TFn = (key: LabelKey, vars?: Record<string, string | number>) => string;
 /* The time is shown in the viewer's own zone and now says which (PM audit A11); hour12:false could print midnight as "24:30" in some engines, so the
    24-hour cycle is requested explicitly. */
 function fmtTime(iso: string, loc: string | undefined): string {
-  return new Date(iso).toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) + ' ' + localZoneAbbr(new Date(iso));
+  return new Date(iso).toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) + ' ' + localZoneAbbr(new Date(iso), loc);
 }
 
 /* The string app/api/econ-calendar/route.ts sends as `source` (and a saved last-good copy may hold): shown through a label so ko / zh / ru read it in their language; agency names stay as they are. */
@@ -50,6 +51,10 @@ function fmtHeaderDate(iso: string, t: TFn, locale: string): string {
   return isToday ? t('ECON_CALENDAR_TODAY_PREFIX', { date: label }) : label;
 }
 
+/* A plain day (YYYY-MM-DD) in the page's language, the same calendar day for every reader: it is a date, not an instant. */
+function fmtDay(day: string, loc: string | undefined): string {
+  return new Date(`${day}T00:00:00Z`).toLocaleDateString(loc, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
+}
 function fmtDateKey(iso: string): string {
   return new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: '2-digit', day: '2-digit' });
 }
@@ -129,6 +134,8 @@ export default function EconCalendarPage() {
   const { t, locale } = useLabels();
   const [events, setEvents]   = useState<CalEvent[]>([]);
   const [source, setSource]   = useState('');
+  /* When the checked-in schedule was last checked against the agencies, and the last day it covers (path 17): both come with the calendar. */
+  const [schedule, setSchedule] = useState<{ read: string; through: string } | null>(null);
   const [loading, setLoading] = useState(true);
   // A flag, not a translated string. Building the message inside the effect
   // meant `t` had to be an effect dependency - and including it would have
@@ -139,6 +146,8 @@ export default function EconCalendarPage() {
   const [failed, setFailed]   = useState(false);
   /* Set while the rows on screen are the saved ones (not a read from this visit): when they were read. */
   const [savedTs, setSavedTs] = useState<number | null>(null);
+  /* Try again now: the same read as the automatic ones, started by the visitor. */
+  const [retryNow, setRetryNow] = useState(0);
   const now = useNow();
 
   useEffect(() => {
@@ -146,10 +155,11 @@ export default function EconCalendarPage() {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let attempt = 0;
 
-    const saved = readLastGood<{ events: CalEvent[]; source: string }>(LAST_GOOD_KEY);
+    const saved = readLastGood<{ events: CalEvent[]; source: string; schedule?: { read: string; through: string } | null }>(LAST_GOOD_KEY);
     if (saved && Array.isArray(saved.v.events) && saved.v.events.length > 0 && Date.now() - saved.ts < LAST_GOOD_MAX_AGE_MS) {
       setEvents(saved.v.events);
       setSource(saved.v.source ?? '');
+      setSchedule(saved.v.schedule ?? null);
       setSavedTs(saved.ts);
       setLoading(false);
     }
@@ -162,8 +172,9 @@ export default function EconCalendarPage() {
           /* Not a calendar - source 'none' (#1625), a 429 or 500, a body without events (#1637): never "no events" as if nothing were scheduled.
              The saved calendar stays on screen with its age, and the read is retried. */
           if (!cal) { scheduleRetry(); return; }
-          setEvents(cal.events); setSource(cal.source); setSavedTs(null); setFailed(false);
-          if (cal.events.length > 0) writeLastGood(LAST_GOOD_KEY, { events: cal.events, source: cal.source });
+          const sched = cal.scheduleReadOn && cal.coversThrough ? { read: cal.scheduleReadOn, through: cal.coversThrough } : null;
+          setEvents(cal.events); setSource(cal.source); setSchedule(sched); setSavedTs(null); setFailed(false);
+          if (cal.events.length > 0) writeLastGood(LAST_GOOD_KEY, { events: cal.events, source: cal.source, schedule: sched });
         })
         .catch(() => { if (!cancelled) scheduleRetry(); })
         .finally(() => { if (!cancelled) setLoading(false); });
@@ -176,7 +187,7 @@ export default function EconCalendarPage() {
     load();
 
     return () => { cancelled = true; if (timer) clearTimeout(timer); };
-  }, []);
+  }, [retryNow]);
 
   const sorted = [...events].sort((a, b) => new Date(a.isoDate).getTime() - new Date(b.isoDate).getTime());
   /* THE BANNER NAMES THE NEXT HIGH-IMPACT EVENT (#1185: it said "Next high-impact event: Retail Sales" for a medium one). When no high-impact event is ahead it shows the next event of any impact under its own
@@ -208,6 +219,8 @@ export default function EconCalendarPage() {
         </div>
       )}
 
+      {/* WHEN THE SCHEDULE WAS CHECKED, AND WHERE IT ENDS (path 17): the dates are the agencies' published ones, read into the app on that day. */}
+      {schedule && <div data-testid="econ-schedule-note" style={{ marginTop: -8, marginBottom: 16, fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('ECON_CALENDAR_SCHEDULE_NOTE', { read: fmtDay(schedule.read, dateLocale(locale)), through: fmtDay(schedule.through, dateLocale(locale)) })}</div>}
       {/* Next event banner */}
       {next && (() => {
         const ic  = IMPACT_CFG[econImpactKey(next.impact)];
@@ -251,7 +264,7 @@ export default function EconCalendarPage() {
 
       {loading && <LoadingState message={t('ECON_CALENDAR_LOADING')} />}
       {failed && sorted.length === 0 && (
-        <div style={{ color: 'var(--red)', fontSize: 'var(--fs-label)', padding: '20px 0', textAlign: 'center' }}>{t('ECON_CALENDAR_LOAD_ERROR')}</div>
+        <LoadFailedNotice message={t('ECON_CALENDAR_LOAD_ERROR')} onRetry={() => { setFailed(false); setLoading(true); setRetryNow(n => n + 1); }} />
       )}
       {!loading && !failed && sorted.length === 0 && (
         <div style={{ color: 'var(--txt3)', fontSize: 'var(--fs-label)', padding: '40px 0', textAlign: 'center' }}>{t('ECON_CALENDAR_NO_EVENTS')}</div>

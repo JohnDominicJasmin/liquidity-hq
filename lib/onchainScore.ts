@@ -42,3 +42,20 @@ export function scoreOnchain(m: Record<string, unknown>): OnchainScores {
   const verdict = composite == null ? null : composite >= 65 ? 'BULLISH' : composite <= 40 ? 'BEARISH' : 'NEUTRAL';
   return { valuation_score: valuation, activity_score: activity, capital_flow_score: flow, whale_score: whale, composite_score: composite, verdict };
 }
+
+/** THE MODEL'S FIGURES MUST BE DATED AND RECENT (path 19, PM 2026-12-12): MVRV, SOPR, NVT and the exchange flow come from the model's own web search. One with no valid
+ *  YYYY-MM-DD date, a date in the future, or a date older than `maxAgeDays` becomes unavailable (null), so the scores average only what is current, as for a metric not found. */
+export function dropStaleMetrics(m: Record<string, unknown>, nowMs: number, maxAgeDays = 3): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...m };
+  const fresh = (d: unknown): boolean => {
+    if (typeof d !== 'string' || !/^\d{4}-\d{2}-\d{2}/.test(d)) return false;
+    const t = Date.parse(d.slice(0, 10) + 'T00:00:00Z');
+    if (!Number.isFinite(t)) return false;
+    const ageDays = (nowMs - t) / 86_400_000;
+    return ageDays <= maxAgeDays + 1 && ageDays >= -1;   // today's date counts as fresh up to the end of that UTC day
+  };
+  for (const k of ['mvrv', 'sopr', 'nvt', 'exchange_flow'] as const) {
+    if (out[k] != null && !fresh(out[`${k}_date`])) out[k] = null;
+  }
+  return out;
+}

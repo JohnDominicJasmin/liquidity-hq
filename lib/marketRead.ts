@@ -12,7 +12,8 @@
 //  - Contrarian flag: fires only at sentiment extremes (was SentimentExtremesAlert)
 import type { MarketStore } from '@/lib/marketStore';
 import { fngWordFrom } from '@/lib/fng';
-import { isGodTier, isPrime, isMonEvening, isLondon, isDead } from '@/lib/session';
+import { fundingBandOf, SHARE_EDGES } from '@/lib/fundingBands';
+import { isGodTier, isPrime, isMonEvening, isLondon, isDead, getCurrentWindow } from '@/lib/session';
 
 export type Band = 'good' | 'mid' | 'weak';
 export type FundingSide = 'pos' | 'neg' | 'neu';
@@ -50,7 +51,8 @@ export function computeSmartMoney(store: MarketStore) {
   const flow = store.btcExchangeNetFlow;
   if (flow != null) s.push(flow > 100 ? -2 : flow > 50 ? -1 : flow < -100 ? 2 : flow < -50 ? 1 : 0);
 
-  const taker = coin?.takerBuyRatio;
+  /* A taker ratio from the 500-trade sample (Bybit-only coins) is not a reading here, as in the squeeze score (path 12). */
+  const taker = coin?.takerBasis === 'trades' ? null : coin?.takerBuyRatio;
   if (taker != null) { const b = Math.round(taker * 100); s.push(b >= 65 ? 2 : b >= 55 ? 1 : b <= 35 ? -2 : b <= 45 ? -1 : 0); }
 
   const oi = coin?.oiTrend;
@@ -65,19 +67,24 @@ export function computeSmartMoney(store: MarketStore) {
   const total = s.reduce((a, b) => a + b, 0);
   const max = s.length * 2 || 12;
   /* NO INPUT LOADED IS NOT NEUTRAL (F14, PM 2026-12-10): with none of the six readings in, the total is 0 and the label used to be "Neutral", which is what a real even market reads. */
-  if (s.length === 0) return { total, max, label: 'Not available', available: false };
-  const label = total >= 5 ? 'Bullish' : total >= 2 ? 'Leaning bull'
-    : total <= -5 ? 'Bearish' : total <= -2 ? 'Leaning bear' : 'Neutral';
-  return { total, max, label, available: true };
+  /* ONE READING IS NOT ENOUGH FOR A WORD (QA, #3256): a single mild reading is a share of -50% of a possible 2, which would read "Bearish" under "1 of 6 read". Fewer than two readings say Not available, and the tile still says how many were read. */
+  if (s.length < 2) return { total, max, label: 'Not available', available: false, read: s.length, of: 6 };
+  /* THE LABEL SCALES TO THE READINGS THAT ARRIVED (path 13 hunt): the cut-offs were +-2 and +-5 whatever the count, so with two readings "Bullish" could never show and with six it could. The same shares of the possible total now apply (5 of 12 and 2 of 12),
+     and the tile says how many of the six were read. */
+  const share = total / max;
+  const label = share >= 5 / 12 ? 'Bullish' : share >= 2 / 12 ? 'Leaning bull'
+    : share <= -5 / 12 ? 'Bearish' : share <= -2 / 12 ? 'Leaning bear' : 'Neutral';
+  return { total, max, label, available: true, read: s.length, of: 6 };
 }
 
 /* ── Contrarian flag (from SentimentExtremesAlert, fires at 2/3+) ── */
 export function computeContrarian(store: MarketStore): Contrarian | null {
   const coin = store.coins[store.selectedCoin];
   if (!coin || store.fng == null || coin.fundingRate == null || coin.longRatio == null) return null;
-  const fng = store.fng, fr = coin.fundingRate * 100, longPct = coin.longRatio * 100;
-  const bear = [fng >= 75, fr >= 0.04, longPct >= 60].filter(Boolean).length;
-  const bull = [fng <= 25, fr <= -0.02, longPct <= 40].filter(Boolean).length;
+  /* THE SHARED BANDS (path 13 hunt): funding is "heavy" at the edges lib/fundingBands.ts defines (+0.05% / -0.03%) and an account share at SHARE_EDGES.heavy (65%), the same ones the squeeze score and the sidebar use. It used its own 0.04 / -0.02 and 60 / 40. */
+  const fng = store.fng, band = fundingBandOf(coin.fundingRate), longShare = coin.longRatio, shortShare = 1 - coin.longRatio;
+  const bear = [fng >= 75, band === 'heavyPos', longShare >= SHARE_EDGES.heavy].filter(Boolean).length;
+  const bull = [fng <= 25, band === 'heavyNeg', shortShare >= SHARE_EDGES.heavy].filter(Boolean).length;
   if (bear < 2 && bull < 2) return null;
   const isBear = bear >= bull, count = isBear ? bear : bull;
   return {
@@ -132,6 +139,8 @@ export function computeMarketRead(store: MarketStore, manualFund: FundingSide | 
   // and not a second copy.
   const now = new Date();
   let timeScore = 10;
+  /* THE SESSION NAME THE POINTS CAME FROM (path 13 hunt): the same ladder that scores it, so the tile can say which window the 30 points are. A window that scores the default 10 (NY, Pre-NY, Asia) shows its own name; hours in none show "Other hours". */
+  const sessionName = isGodTier(now) ? 'God Tier' : isPrime(now) ? 'Prime' : isMonEvening(now) ? 'Mon Evening' : isLondon(now) ? 'London Open' : isDead(now) ? 'Dead Zone' : (getCurrentWindow(now)?.name ?? 'Other hours');
   if (isGodTier(now))         timeScore = 30;
   else if (isPrime(now))      timeScore = 26;
   else if (isMonEvening(now)) timeScore = 22;
@@ -172,28 +181,34 @@ export function computeMarketRead(store: MarketStore, manualFund: FundingSide | 
   const mixed = fngLean * fundLean === -1;
   const rawBand: Band | null = score == null ? null : score >= 70 ? 'good' : score >= 45 ? 'mid' : 'weak';
   const band: Band | null = rawBand === 'good' && mixed ? 'mid' : rawBand;
+  /* THE WORDS NAME THE SCORE FOR WHAT IT IS (path 13 hunt, PM 2026-12-12): a conditions score (time of week, Fear & Greed, funding), not a count of signals that agree. 45 of its 100 points are the clock. */
   const verdict = band == null ? 'Reading the market…'
-    : band === 'good' ? 'Most signals agree'
-    : band === 'mid' ? 'Signals are mixed'
-    : 'Few signals agree';
+    : band === 'good' ? 'Strong conditions'
+    : band === 'mid' ? 'Mixed conditions'
+    : 'Weak conditions';
   const sub = band == null
     ? `Waiting for ${waiting.map(m => (m === 'fng' ? 'Fear & Greed' : 'funding')).join(' and ')} data before giving a read.`
     : band === 'good'
-    ? 'Several signals line up right now.'
+    ? 'Time of week, Fear & Greed and funding all score high.'
+    : mixed
+    ? 'Fear & Greed and funding lean opposite ways right now.'
     : band === 'mid'
-    ? 'Signals point different ways right now.'
-    : 'Few signals line up and momentum is unclear.';
+    ? 'Some of these readings score high and some do not.'
+    : 'Most of these readings score low right now.';
 
   const sm = computeSmartMoney(store);
 
   const factors: Factor[] = [];
-  factors.push({ key: 'fng', label: 'Fear & Greed', value: fngLabel, sub: fng == null ? undefined : String(fng) });
+  /* EVERY FACTOR SAYS ITS SHARE OF THE 100 (path 13 hunt): session 30, day 15, Fear & Greed 25, funding 30. */
+  factors.push({ key: 'session', label: 'Session', value: sessionName, sub: `${timeScore} of 30 points` });
+  factors.push({ key: 'fng', label: 'Fear & Greed', value: fngLabel, sub: fng == null ? undefined : `${fng}, ${fngScore} of 25 points` });
   /* The sub says how much the weekday adds to the score (out of 15 points), in words, so the tile states what the number is (#1185, PM-B55: a bare 10/15 did not say). */
   // The weekday is the UTC weekday (the score table and the session windows are UTC), so the tile says so: 06:00 on a Thursday in Manila is still Wednesday here.
   factors.push({ key: 'day', label: 'Day', value: `${dayLabel} (UTC)`, sub: `${dayScore} of 15 points` });
-  if (!fundingLeftOut) factors.push({ key: 'fund', label: 'Funding', value: fundLabel });
+  if (!fundingLeftOut) factors.push({ key: 'fund', label: 'Funding', value: fundLabel, sub: missing.includes('funding') ? undefined : `${fundScore} of 30 points` });
   /* A WORD ONLY, no "+1/10" (#1185, PM audit 2026-11-17): the denominator changed from one read to the next and nothing said what was counted. */
-  factors.push({ key: 'sm', label: 'Smart money', value: sm.label });
+  /* HOW MANY OF THE SIX READINGS ARRIVED, said under the word (path 13 hunt). */
+  factors.push({ key: 'sm', label: 'Smart money', value: sm.label, sub: `${sm.read} of ${sm.of} read` });
 
   return { pending, missing: waiting, score, band, verdict, sub, factors, fundingSide, autoFundingSide, contrarian: computeContrarian(store), mixed };
 }

@@ -31,9 +31,9 @@ test('N1. order walls change nothing in the read', (t) => {
 test('N2. four factors, three without funding, and none of them is a wall', (t) => {
   pinClock(t);
   const full = computeMarketRead(store(50, { fundingRate: 0, ...walls(99.9, 100.1) }));
-  assert.deepEqual(full.factors.map((f) => f.key), ['fng', 'day', 'fund', 'sm']);
+  assert.deepEqual(full.factors.map((f) => f.key), ['session', 'fng', 'day', 'fund', 'sm']);   /* RE-ANCHORED for #3256: the Session factor is new */
   const partial = computeMarketRead(store(50, { fundingRate: null, ...walls(99.9, 100.1) }), null, { partial: true });
-  assert.deepEqual(partial.factors.map((f) => f.key), ['fng', 'day', 'sm']);
+  assert.deepEqual(partial.factors.map((f) => f.key), ['session', 'fng', 'day', 'sm']);
   assert.equal([...full.factors, ...partial.factors].some((f) => /wall/i.test(`${f.label} ${f.value} ${f.sub ?? ''}`)), false);
 });
 

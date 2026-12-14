@@ -79,7 +79,7 @@ export default function MarketRead() {
   return (
     <section className="mr" data-band={read.band ?? 'pending'} aria-busy={read.pending || undefined}>
       <div className="mr-eyebrow">
-        <Tip width={280} text={t('MARKET_READ_TIP')}>
+        <Tip width={280} text={t('MARKET_READ_TIP2')}>
           {t('MARKET_READ_TITLE')}
         </Tip>
         <span className="mr-eyebrow-q">{t('MARKET_READ_EYEBROW_Q')}</span>
@@ -91,7 +91,7 @@ export default function MarketRead() {
           <p suppressHydrationWarning className="mr-sub">{trText(t, read.sub)}{showingLast && last && <span data-testid="mr-age">{', '}{ageLabel(now - last.at, t)}</span>}</p>
         </div>
         <div className="mr-score-block">
-          <div className="mr-score-label">{t('MARKET_READ_CONDITIONS_LABEL')}</div>
+          <div className="mr-score-label">{t('MARKET_READ_CONDITIONS_LABEL2')}</div>
           {/* A dash, not a number, until the read has its inputs (#1494). */}
           <div suppressHydrationWarning className="mr-score">{read.score ?? '-'}<small>/100</small></div>
           {/* THE SCORE SAYS HOW GOOD THE CONDITIONS ARE, NOT WHICH WAY (#1185, PM 2026-11-17): a direction line beside it from the selected coin's own RSI on three timeframes (the same 57 / 43 lean the Arena's Multi-timeframe card uses). Omitted while a reading is missing. */}

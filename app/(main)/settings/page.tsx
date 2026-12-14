@@ -14,6 +14,7 @@ import PageHint from '@/components/PageHint';
 import { SkeletonBar } from '@/components/Skeleton';
 import LanguageSelect from '@/components/LanguageSelect';
 import { useLabels } from '@/lib/labels';
+import { formatPlanDate } from '@/lib/planDate';
 import { playPing, unlockAudio, previewSound, SOUND_IDS, type SoundId } from '@/lib/arenaSound';
 import { normaliseSoundPrefs, type ArenaSoundPrefs } from '@/lib/arenaSoundPrefs';
 import type { LabelKey } from '@/lib/labelKeys';
@@ -23,6 +24,12 @@ import { Turnstile, type TurnstileInstance } from '@marsidev/react-turnstile';
 import CaptchaStuckHint from '@/components/CaptchaStuckHint';
 import { subscriptionPanelView, type SubPanelView } from '@/lib/subscriptionPanel';
 import { WHOP_MANAGE_URL } from '@/lib/checkout';
+import DownloadMyData from '@/components/DownloadMyData';
+import ChangeEmail from '@/components/ChangeEmail';
+import { notificationBlockedKey } from '@/lib/notificationHelp';
+import SubscriptionCancel from '@/components/SubscriptionCancel';
+import DeleteAccount from '@/components/DeleteAccount';
+import EmailPreferences from '@/components/EmailPreferences';
 import PasswordField from '@/components/PasswordField';
 import { passwordMeetsPolicy } from '@/lib/passwordPolicy';
 import { Lock } from '@/components/icons';
@@ -44,7 +51,7 @@ const RISK_PRESETS = ['0.25', '0.5', '1', '1.5', '2'];
    onConsentChange feeds back into state here, so the stored value stays the
    single source of truth and this toggle cannot drift from PostHogProvider. */
 function AnalyticsConsentToggle() {
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
   const [state, setState] = useState<ConsentState>('unknown');
 
   useEffect(() => {
@@ -192,7 +199,7 @@ function testWhyMs(res: Response | null): number { return res?.ok ? 3000 : 8000;
 const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? '';
 
 export default function SettingsPage() {
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
   const { user, loading: authLoading, signOut, signOutAllDevices, entitlementStatus: authEntitlement, entitlementsLoading } = useAuth();
   const [confirmAll, setConfirmAll] = useState(false);
   /* the plan is not known yet (#1651): the default-timeframe chips are not drawn locked, and a Pro-only saved value is not shown selected, until it is */
@@ -213,6 +220,8 @@ export default function SettingsPage() {
   const tgLinkRef  = useRef<HTMLAnchorElement>(null);
   // #1309 item 21: the push toggle used to flip to "on" whatever the server said.
   const [pushError,    setPushError]    = useState(false);
+  // 142u: what used to be a browser alert() box, as a line under the toggle.
+  const [pushNote,     setPushNote]     = useState<LabelKey | null>(null);
   // #1309 item 27: what the risk % field is showing while it is being edited, as TEXT.
   // null = follow the saved number. A number-only value can't hold "0" on the way to
   // "0.5": `settings.risk_pct || ''` blanked the field the moment a 0 was typed.
@@ -229,7 +238,7 @@ export default function SettingsPage() {
 
   // ── Subscription / cancel-a-plan (#1396) ──
   // `provider` and `cancelAtPeriodEnd` are #1630 Step 1: which processor the row is on, and whether it is set to stop renewing.
-  type SubState = { role: string; lsStatus: string | null; currentPeriodEnd: string | null; hasSubscription: boolean; canCancel: boolean; provider?: string | null; cancelAtPeriodEnd?: boolean };
+  type SubState = { role: string; lsStatus: string | null; currentPeriodEnd: string | null; hasSubscription: boolean; canCancel: boolean; provider?: string | null; cancelAtPeriodEnd?: boolean; canResume?: boolean; testMode?: boolean; plan?: string | null };
   const [sub, setSub] = useState<SubState | null>(null);
 
   useEffect(() => {
@@ -335,6 +344,29 @@ export default function SettingsPage() {
     }).catch(() => {});
   }, []);
 
+  /* A SUBSCRIPTION THIS BROWSER ALREADY HOLDS BELONGS TO WHOEVER IS SIGNED IN HERE (alerts hunt, PM 2026-12-11). Once per account on this page, when the plan allows push and the permission is granted, the browser's subscription is sent again: the
+     server moves a row to the caller only when the keys match, which is this same browser, so "Push active" is true for this account and alerts reach it. */
+  const pushClaimedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!user || authEntitlement !== 'entitled' || pushClaimedFor.current === user.id) return;
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    pushClaimedFor.current = user.id;
+    void (async () => {
+      try {
+        const reg = await navigator.serviceWorker.ready;
+        const sub = await reg.pushManager.getSubscription();
+        if (!sub) return;
+        const token = await getAuthToken();
+        const res = await fetch('/api/push/subscribe', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+          body: JSON.stringify(sub.toJSON()),
+        });
+        if (res.ok) setPushEnabled(true);
+      } catch { /* the toggle keeps what the browser says; the next visit tries again */ }
+    })();
+  }, [user?.id, authEntitlement]);  // eslint-disable-line react-hooks/exhaustive-deps
+
   async function savePassword() {
     if (!pwNew || pwLoading) return;   // Enter on the confirm field is not the button: no second request while one runs
     if (pwNew !== pwConfirm) { setPwError(t('SETTINGS_PASSWORD_MISMATCH')); return; }
@@ -381,6 +413,7 @@ export default function SettingsPage() {
     if (pushWorking) return;
     setPushWorking(true);
     setPushError(false);
+    setPushNote(null);
     // The caption says "Couldn't turn on", so only a failed turn-ON may show it
     // (QA, #1499). A failed turn-off leaves the toggle on, which is the truth.
     const turningOn = !pushEnabled;
@@ -391,12 +424,14 @@ export default function SettingsPage() {
         const sub = await reg.pushManager.getSubscription();
         if (sub) {
           const token = await getAuthToken();
-          await fetch('/api/push/subscribe', {
+          const del = await fetch('/api/push/subscribe', {
             method: 'DELETE',
             headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
             body: JSON.stringify({ endpoint: sub.endpoint }),
           });
-          await sub.unsubscribe();
+          /* Both answers are read: the server must have dropped the row AND the browser its subscription, or the toggle stays on (it says what is true). */
+          if (!del.ok) throw new Error(`push unsubscribe rejected: HTTP ${del.status}`);
+          if (!(await sub.unsubscribe())) throw new Error('push unsubscribe refused by the browser');
         }
         setPushEnabled(false);
       } else {
@@ -405,13 +440,13 @@ export default function SettingsPage() {
         // requestPermission method - feature-detect it rather than assume,
         // same as app/arena/page.tsx.
         if (!('Notification' in window) || typeof Notification.requestPermission !== 'function') {
-          alert(t('SETTINGS_PUSH_UNSUPPORTED'));
+          setPushNote('SETTINGS_PUSH_UNSUPPORTED');
           return;
         }
         const permission = await Notification.requestPermission();
-        if (permission !== 'granted') return;
+        if (permission !== 'granted') { if (permission === 'denied') setPushNote(notificationBlockedKey()); return; }
         const vapidKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
-        if (!vapidKey) { alert(t('SETTINGS_PUSH_UNAVAILABLE')); return; }
+        if (!vapidKey) { setPushNote('SETTINGS_PUSH_UNAVAILABLE'); return; }
         const reg = await navigator.serviceWorker.ready;
         const sub = await reg.pushManager.subscribe({
           userVisibleOnly: true,
@@ -554,6 +589,8 @@ export default function SettingsPage() {
           <div className="st-field-value">{user?.email}</div>
         </div>
 
+        <ChangeEmail />
+
         <div className="st-field">
           <div className="st-field-label">{t('SETTINGS_PASSWORD_LABEL')}</div>
           <div className="st-desc">{t('SETTINGS_PASSWORD_DESC')}</div>
@@ -613,6 +650,10 @@ export default function SettingsPage() {
           {pwSaved && <div className="login-success-desc">{t('SETTINGS_PASSWORD_SAVED')}</div>}
         </div>
 
+        <EmailPreferences />
+
+        <DownloadMyData />
+
         <button
           className="st-signout-btn"
           disabled={signingOut}
@@ -670,28 +711,35 @@ export default function SettingsPage() {
         </div>
       </Section>
 
-      {/* ── Subscription (#1396). Shown only to users who have a plan to see; free/trial users get nothing here. There is no in-product
-             cancel: the only one called the switched-off Lemon Squeezy route, which no customer can need (#1630). ── */}
+      {/* ── Subscription (#1396). Shown only to users who have a plan to see; free/trial users get nothing here. A Whop subscriber
+             cancels here when this host can (components/SubscriptionCancel.tsx), and on Whop otherwise. ── */}
       {subView && subView.kind !== 'hidden' && (
         <Section title={t('SETTINGS_SECTION_SUBSCRIPTION')}>
           <div className="st-field">
             <div className="st-field-label">{t('SETTINGS_SUB_PLAN_PRO')}</div>
-            {subView.kind === 'cancelled' ? (
+            {sub?.provider === 'whop' && (subView.kind === 'cancellable' || (subView.kind === 'cancelled' && sub.canResume)) ? (
+              <SubscriptionCancel
+                cancelled={subView.kind === 'cancelled'}
+                untilDate={subView.untilDate}
+                testMode={sub.testMode === true}
+                plan={sub.plan ?? null}
+                onChanged={(off) => setSub((s) => (s ? { ...s, cancelAtPeriodEnd: off, canCancel: !off, canResume: off } : s))}
+              />
+            ) : subView.kind === 'cancelled' ? (
               <div className="st-field-value">
                 {subView.untilDate
-                  ? t('SETTINGS_SUB_CANCELLED_UNTIL2', { date: new Date(subView.untilDate).toLocaleDateString() })
+                  ? t('SETTINGS_SUB_CANCELLED_UNTIL2', { date: formatPlanDate(subView.untilDate, locale) })
                   : t('SETTINGS_SUB_CANCELLED_NO_DATE2')}
               </div>
             ) : subView.kind === 'providerManaged' ? (
               /* A Whop subscriber: status, the real renewal date, and where to cancel. Before this they were shown "Managed by
-                 support" - the admin-grant branch - because they have no Lemon Squeezy id and never will. The cancel itself is on
-                 Whop's own Orders page, which keeps paid time to the period end exactly as the Terms say; an in-product button needs
-                 a Whop API key the product does not have (#1630 Step 2). */
+                 support" - the admin-grant branch. This is the view without in-app cancel (no key on this host, or no linked
+                 membership): the cancel is then on Whop's own Orders page, which keeps paid time to the period end. */
               <>
                 <div className="st-field-value">{t('SETTINGS_SUB_ACTIVE')}</div>
                 {subView.untilDate && (
                   <div className="st-desc" style={{ marginTop: 4 }}>
-                    {t('SETTINGS_SUB_RENEWS_ON', { date: new Date(subView.untilDate).toLocaleDateString() })}
+                    {t('SETTINGS_SUB_RENEWS_ON', { date: formatPlanDate(subView.untilDate, locale) })}
                   </div>
                 )}
                 <a className="st-signout-btn" href={WHOP_MANAGE_URL} target="_blank" rel="noopener noreferrer" style={{ marginTop: 8, display: 'inline-block' }}>
@@ -832,7 +880,7 @@ export default function SettingsPage() {
 
       {/* ── 4. Notification Thresholds ── */}
       <Section title={t('SETTINGS_SECTION_NOTIFICATIONS2')}>
-        <div className="st-desc">{t('SETTINGS_NOTIF_DESC')}</div>
+        <div className="st-desc">{t('SETTINGS_NOTIF_DESC2')}</div>
 
         {/* Push enable/disable toggle */}
         <div className="st-field" style={{ marginBottom: 4 }}>
@@ -846,6 +894,7 @@ export default function SettingsPage() {
                   : entitlementStatus === 'not_entitled' ? t('UPGRADE_GATE_PRO_FEATURE_LABEL')
                     : pushEnabled ? t('SETTINGS_PUSH_ACTIVE') : t('SETTINGS_PUSH_INACTIVE')}
               </div>
+              {pushNote && <div role="alert" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', marginTop: 4, lineHeight: 1.5 }}>{t(pushNote)}</div>}
             </div>
             {/* aria-label was missing here while the Analytics toggle directly
                 below had one - Chrome computed this switch's accessible name as
@@ -894,11 +943,11 @@ export default function SettingsPage() {
 
         <div className="st-row">
           <div className="st-field st-field-half">
-            <label className="st-field-label">{t('SETTINGS_FIELD_FUNDING_TRIGGER2')}</label>
+            <label className="st-field-label">{t('SETTINGS_FIELD_FUNDING_TRIGGER3')}</label>
             <div className="st-input-wrap">
               <input
                 className="st-input"
-                aria-label={t('SETTINGS_FIELD_FUNDING_TRIGGER2')}
+                aria-label={t('SETTINGS_FIELD_FUNDING_TRIGGER3')}
                 type="number"
                 min={THRESHOLD_RANGES.fr_threshold.min}
                 max={THRESHOLD_RANGES.fr_threshold.max}
@@ -997,7 +1046,7 @@ export default function SettingsPage() {
         </div>
 
         <div className="st-note">
-          {t('SETTINGS_NOTIF_NOTE')}
+          {t('SETTINGS_NOTIF_NOTE2')}
         </div>
       </Section>
 
@@ -1052,6 +1101,11 @@ export default function SettingsPage() {
             {tgStatus === 'configured' || tgStatus === 'paused' ? t('SETTINGS_TG_MANAGE_LINK2') : t('SETTINGS_TG_SETUP_LINK2')}
           </Link>
         )}
+      </Section>
+
+      {/* Its own last section, apart from Sign out (page 1 review): a destructive control does not sit under a routine one. */}
+      <Section title={t('ACCOUNT_DELETE_SECTION')}>
+        <DeleteAccount paying={sub?.role === 'pro' && sub?.provider === 'whop'} />
       </Section>
 
     </div>

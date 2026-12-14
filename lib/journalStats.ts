@@ -39,8 +39,16 @@ export function isMissingColumnError(e: { code?: string | null; message?: string
   return e.code === '42703' || e.code === 'PGRST204' || /closed_at/i.test(e.message ?? '');
 }
 
-export interface CoinStat { total: number; wins: number; losses: number; pnl: number }
-export interface SetupStat { total: number; wins: number; losses: number }
+/* A WIN RATE OR AN R NEEDS A SAMPLE (path 17): under this many decided trades a row has no colour and takes no place in the ranking. */
+export const MIN_DECIDED_TRADES = 5;
+/** `pnl` sums only trades that have a P&L (a position size); `sized` counts them, so a coin with none shows a dash and not $0. `rSum` / `rCount` are the known R-multiples. */
+export interface CoinStat { total: number; wins: number; losses: number; pnl: number; sized: number; rSum: number; rCount: number }
+export interface SetupStat { total: number; wins: number; losses: number; rSum: number; rCount: number }
+/** The colour of a win rate: by EXPECTANCY (the average R) where R is known, not by a 50% win rate (a 45% rate with 2R wins earns money). Neutral under MIN_DECIDED_TRADES decided trades or with no R. */
+export function statTone(wins: number, losses: number, rSum: number, rCount: number): 'good' | 'bad' | 'none' {
+  if (wins + losses < MIN_DECIDED_TRADES || rCount === 0) return 'none';
+  return rSum / rCount >= 0 ? 'good' : 'bad';
+}
 
 export function computeJournalStats(trades: StatTrade[]) {
   const closed = trades.filter(tr => tr.result !== 'OPEN');
@@ -58,20 +66,25 @@ export function computeJournalStats(trades: StatTrade[]) {
 
   const byCoin: Record<string, CoinStat> = {};
   closed.forEach(tr => {
-    if (!byCoin[tr.coin]) byCoin[tr.coin] = { total: 0, wins: 0, losses: 0, pnl: 0 };
+    if (!byCoin[tr.coin]) byCoin[tr.coin] = { total: 0, wins: 0, losses: 0, pnl: 0, sized: 0, rSum: 0, rCount: 0 };
     byCoin[tr.coin].total++;
     if (tr.result === 'WIN') byCoin[tr.coin].wins++;
     if (tr.result === 'LOSS') byCoin[tr.coin].losses++;
-    byCoin[tr.coin].pnl += tr.pnl_usd ?? 0;
+    /* A trade with no position size has no P&L: it is left out, as Total P&L leaves it out, never added as $0 (path 17). */
+    if (tr.pnl_usd != null) { byCoin[tr.coin].pnl += tr.pnl_usd; byCoin[tr.coin].sized++; }
+    const rr = tradeR(tr);
+    if (rr != null) { byCoin[tr.coin].rSum += rr; byCoin[tr.coin].rCount++; }
   });
 
   const bySetup: Record<string, SetupStat> = {};
   closed.forEach(tr => {
     const s = tr.setup_type || 'Other';
-    if (!bySetup[s]) bySetup[s] = { total: 0, wins: 0, losses: 0 };
+    if (!bySetup[s]) bySetup[s] = { total: 0, wins: 0, losses: 0, rSum: 0, rCount: 0 };
     bySetup[s].total++;
     if (tr.result === 'WIN') bySetup[s].wins++;
     if (tr.result === 'LOSS') bySetup[s].losses++;
+    const rs = tradeR(tr);
+    if (rs != null) { bySetup[s].rSum += rs; bySetup[s].rCount++; }
   });
 
   // Streaks - closed trades in the order they were CLOSED when the close time is known (recorded from 2026-12 on), and by when they were OPENED for the older ones (F9, PM 2026-12-10); the page says so.
@@ -84,8 +97,8 @@ export function computeJournalStats(trades: StatTrade[]) {
   let running = 0;
   for (let i = 0; i < chronological.length; i++) {
     const tr = chronological[i];
-    running += tr.pnl_usd ?? 0;
-    cumPnL.push({ idx: i, value: running });
+    /* The equity curve counts only trades that have a P&L (path 17); the trades with no size are said to be left out. */
+    if (tr.pnl_usd != null) { running += tr.pnl_usd; cumPnL.push({ idx: cumPnL.length, value: running }); }
 
     // BE trades are neutral - skip them for streak tracking
     if (tr.result === 'BE') continue;
@@ -102,5 +115,5 @@ export function computeJournalStats(trades: StatTrade[]) {
   }
   const streak = { current: curStreak, dir: curDir, bestWin, bestLoss };
 
-  return { winRate, totalPnL, noSize, noCloseTime, avgR, total: trades.length, closed: closed.length, wins, losses, be, byCoin, bySetup, streak, cumPnL };
+  return { winRate, decided: wins + losses, rSumAll: rValues.reduce((s, r) => s + r, 0), rCountAll: rValues.length, totalPnL, noSize, noCloseTime, avgR, total: trades.length, closed: closed.length, wins, losses, be, byCoin, bySetup, streak, cumPnL };
 }
