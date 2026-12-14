@@ -1,3 +1,4 @@
+import type { LiveBar, FormingSignal } from '../formingMarker.ts';
 import type { OHLCV } from '../strategyCore.ts';
 import type { LabelKey } from '../labelKeys.ts';
 
@@ -43,6 +44,8 @@ export interface StrategyOverlay {
   marker: { ts: number; dir: 'long' | 'short' } | null;
   /** Arrows on the strategy's last few PAST signals (lib/strategies/chartDrawings.ts recentSignals), newest first; the current call keeps its own `marker`. Added after the first paint, so a slow replay never delays the call. */
   history?: Array<{ ts: number; dir: 'long' | 'short' }>;
+  /** The signal the live candle would fire if it closed now, for the chart's hollow marker only (lib/formingMarker.ts). */
+  formingFrom?: (bars: readonly LiveBar[]) => FormingSignal[];
 }
 export const EMPTY_OVERLAY: StrategyOverlay = { levels: [], zones: [], lines: [], marker: null };
 
