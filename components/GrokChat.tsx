@@ -390,6 +390,8 @@ export default function GrokChat() {
        the points missed, a list button wider than 72 px ("Delete alert") or a field's edge stayed covered. Now every visible control is tested against the circle's rectangle: it counts when it is small, or
        when the circle hides at least a quarter of it. Tab bars are left out (they sit under the circle by design). */
     const CONTROLS = 'a,button,input,select,textarea,[role="button"],[role="checkbox"],[role="switch"],[role="tab"],summary';
+    /* TABLE DATA COUNTS TOO (owner, 2026-12-14: the button sat on the calendar's Impact column): a cell under the circle tucks it away like a field does. */
+    const CONTENT = 'td,th,.ec-row > *,.ne-row > *,.ecw-impact-chip';
     const check = () => {
       raf = 0;
       if (openRef.current) { setFabCovering(false); return; }   // AT EVERY WIDTH: on a desktop the circle used to cover footer links and a list's "Delete alert" (PM 2026-12-10, QA page 2/3)
@@ -400,7 +402,7 @@ export default function GrokChat() {
       /* WHILE A FIELD HAS FOCUS THE CIRCLE STEPS ASIDE (#2875 G1): someone typing in a form does not need a floating button over it, on a phone least of all. */
       const typing = document.activeElement;
       let covers = !!typing && typing.matches('input,select,textarea') && !el.contains(typing);
-      for (const ctl of covers ? [] : document.querySelectorAll<HTMLElement>(CONTROLS)) {
+      for (const ctl of covers ? [] : document.querySelectorAll<HTMLElement>(`${CONTROLS},${CONTENT}`)) {
         if (el.contains(ctl) || ctl.contains(el)) continue;
         const cr = ctl.getBoundingClientRect();
         if (!cr.width || !cr.height) continue;
@@ -413,7 +415,7 @@ export default function GrokChat() {
         const small = cr.width <= SMALL && cr.height <= SMALL;
         /* A FIELD IS COVERED BY ANY REAL OVERLAP (QA page 2): the circle hid the right edge of a full-width select and a number box, which is far under a quarter of a wide field, so it stayed put. 8 px each way is
            a thumb's width of the field; a grazing edge still does not count (the 2 px test above). */
-        const isField = ctl.matches('input,select,textarea');
+        const isField = ctl.matches('input,select,textarea') || ctl.matches(CONTENT);
         if (small || (isField && ow >= 8 && oh >= 8) || (ow * oh) / (cr.width * cr.height) >= 0.25) { covers = true; break; }
       }
       setFabCovering(prev => (prev === covers ? prev : covers));
@@ -767,17 +769,15 @@ export default function GrokChat() {
         className={`gchat-fab${onArena ? ' gchat-fab-arena' : ''}${open ? ' gchat-fab-open' : ''}${!fabVisible ? ' gchat-fab-scrolling' : ''}${fabCovering ? ' gchat-fab-covering' : ''}`}
         onClick={() => { setOpen(v => !v); if (open) { setExpanded(false); setShowLoginModal(false); } }}
         title={t('GROK_FAB_LABEL')}
-        aria-label={t('CHAT_OPEN_AI_CHAT')}
+        aria-label={t('GROK_FAB_LABEL')}
         aria-expanded={open}
         aria-controls="gchat-panel"
       >
-        <span style={{ lineHeight: 0 }}>
-          <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-            <path d="M10 1.5C10.4 5.2 11.8 6.6 15.5 7 11.8 7.4 10.4 8.8 10 12.5 9.6 8.8 8.2 7.4 4.5 7 8.2 6.6 9.6 5.2 10 1.5Z" fill="currentColor" />
-            <path d="M15.6 12.6C15.8 14 16.2 14.4 17.6 14.6 16.2 14.8 15.8 15.2 15.6 16.6 15.4 15.2 15 14.8 13.6 14.6 15 14.4 15.4 14 15.6 12.6Z" fill="currentColor" opacity="0.65" />
-          </svg>
-        </span>
-        <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'inherit' }}>{t('GROK_FAB_LABEL')}</span>
+        {/* ONE ICON, NO WORDS (owner, 2026-12-14: the label spilled out of the circle). A chat bubble with a chart line, ours; the name is the aria-label. */}
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M4 4.5H20V16.5H11L6.5 20.5V16.5H4Z" />
+          <path d="M7.5 13L10.5 9.5L13.5 12L17 8" />
+        </svg>
       </button>
 
       {/* ── Chat panel ── */}
