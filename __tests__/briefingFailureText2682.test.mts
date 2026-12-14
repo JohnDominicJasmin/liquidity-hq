@@ -47,6 +47,7 @@ test('P3. the panels hide only after the wait and only when there is truly nothi
 test('P4. Regenerate keeps the previous briefing and shows one translated error line', () => {
   const fn = must(src, /async function generateBriefing\(\) \{([\s\S]*?)\n  \}\n/, 'generateBriefing').replace(/\/\*[\s\S]*?\*\//g, '');
   const start = fn.slice(0, fn.indexOf('try {')); assert.match(start, /setGen\(true\); setBriefErr\(''\);/); assert.equal(/setBrief\(''\)/.test(start), false, 'the previous briefing is wiped up front again (a failed Regenerate would leave nothing)');
-  const catchAt = fn.lastIndexOf('catch'); const tail = fn.slice(catchAt); assert.match(tail, /setBriefErr\(t\('BRIEFING_UNKNOWN_ERROR'\)\);/, 'a thrown error is not one translated line'); assert.equal(/String\(e\)|e\.message|e instanceof Error/.test(tail.slice(0, tail.indexOf('finally') > 0 ? tail.indexOf('finally') : undefined)), false, 'a raw exception text can reach the screen');
+  const catchAt = fn.lastIndexOf('catch'); const tail = fn.slice(catchAt); /* RE-ANCHORED for #3055: the browser's own 50 s timeout (a TimeoutError) reads "too slow"; every other thrown error is still the one unknown line. The exception's text is still never shown. */
+  assert.match(tail, /setBriefErr\(t\(e instanceof Error && e\.name === 'TimeoutError' \? 'BRIEFING_TOO_SLOW' : 'BRIEFING_UNKNOWN_ERROR'\)\);/, 'a thrown error is not one translated line'); assert.equal(/String\(e\)|e\.message/.test(tail.slice(0, tail.indexOf('finally') > 0 ? tail.indexOf('finally') : undefined)), false, 'a raw exception text can reach the screen');
   assert.equal((fn.match(/setBrief\(''\)/g) ?? []).length, 0, 'the briefing text is cleared somewhere in the handler');
 });

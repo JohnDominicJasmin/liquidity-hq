@@ -17,7 +17,7 @@ const TTL_MS = 5 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** `days` above 1 reads the stored window; 1 or less returns null (the live feed already covers 24 h). Buckets are per-token, like the live feed's. */
-export function useLiqWindow(coin: string, days: number): { buckets: LiqWindowBucket[] | null; partial: boolean; loading: boolean; failed: boolean } {
+export function useLiqWindow(coin: string, days: number): { buckets: LiqWindowBucket[] | null; partial: boolean; loading: boolean; failed: boolean; at: number | null } {
   const key = `${coin}:${days}`;
   const [state, setState] = useState<{ key: string; entry: Entry | null; failed: boolean }>({ key: '', entry: null, failed: false });
 
@@ -62,10 +62,10 @@ export function useLiqWindow(coin: string, days: number): { buckets: LiqWindowBu
     return () => { cancelled = true; };
   }, [key, coin, days]);
 
-  if (days <= 1) return { buckets: null, partial: false, loading: false, failed: false };
+  if (days <= 1) return { buckets: null, partial: false, loading: false, failed: false, at: null };
   const cached = CACHE.get(key);
   const fresh = cached && Date.now() - cached.at < TTL_MS ? cached : null;
   const mine = state.key === key ? state : null;
   const entry = fresh ?? mine?.entry ?? null;
-  return { buckets: entry?.buckets ?? null, partial: entry?.partial ?? false, loading: !fresh && !mine, failed: !entry && mine?.failed === true };
+  return { buckets: entry?.buckets ?? null, partial: entry?.partial ?? false, loading: !fresh && !mine, failed: !entry && mine?.failed === true, at: entry?.at ?? null };
 }

@@ -23,7 +23,7 @@ mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 10, 23, 14, 0, 0) });
 const tick = (ms: number) => mock.timers.tick(ms);
 const MIN = 60_000, TTL = 30_000;
 
-const REQ = ['ANTHROPICUSDT', 'COPPERUSDT', 'DISUSDT', 'FRHCUSDT', 'HK0625USDT', 'HK0700USDT', 'HK0992USDT', 'HK1810USDT', 'MOONSHOTUSDT', 'NATGASUSDT', 'OPENAIUSDT', 'OURAUSDT', 'PAYPUSDT', 'STRCUSDT', 'XPDUSDT', 'XPTUSDT'];
+const REQ = ['CCJUSDT', 'COPPERUSDT', 'DISUSDT', 'FRHCUSDT', 'HK0625USDT', 'HK0700USDT', 'HK0992USDT', 'HK1810USDT', 'MOONSHOTUSDT', 'NATGASUSDT', 'OPENAIUSDT', 'OURAUSDT', 'PAYPUSDT', 'STRCUSDT', 'XPDUSDT', 'XPTUSDT'];
 const NOT_LISTED = 'DISUSDT';
 /* the whole market: 801 filler symbols and the 15 listed requested ones, interleaved, each item with extra fields so "byte-identical" means something */
 const item = (symbol: string, i: number) => ({ symbol, priceChange: `${i}.5`, priceChangePercent: `${(i % 9) + 0.25}`, weightedAvgPrice: `${100 + i}`, lastPrice: `${100 + i}.125`, lastQty: '3', openPrice: `${99 + i}`, highPrice: `${101 + i}`, lowPrice: `${98 + i}`, volume: `${1000 + i}`, quoteVolume: `${50000 + i}`, openTime: 1_795_000_000_000 + i, closeTime: 1_795_086_400_000 + i, firstId: i, lastId: i + 10, count: 77 + i });

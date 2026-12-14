@@ -40,8 +40,9 @@ const SRC = (rel: string) => readFileSync(new URL('../' + rel, import.meta.url),
 test('U5. every delete with an Undo puts its one row back with putBack, never the snapshot list', () => {
   const want: Array<[string, RegExp]> = [
     [appPath('app/alerts/page.tsx'), /setPriceAlerts\(prev => putBack\(prev, item, index, a => a\.id\)\)/],
-    ['components/TradeJournal.tsx', /setRules\(prev => putBack\(prev, item, index, r => r\.id\)\)/],
-    ['components/TradeJournal.tsx', /setTheses\(prev => putBack\(prev, item, index, th => th\.id\)\)/],
+    /* RE-ANCHORED for the integration #3284: the Journal saves rules and theses through the account-notes helpers, so the one row goes back into the CURRENT list (not a snapshot) and that list is saved */
+    ['components/TradeJournal.tsx', /persistRules\(putBack\(currentRules\(\), item, index, r => r\.id\)\)/],
+    ['components/TradeJournal.tsx', /saveTheses\(putBack\(currentTheses\(\), item, index, th => th\.id\)\)/],
     ['components/GrokChat.tsx', /setConvos\(prev => putBack\(prev, item, index, c => c\.id\)\)/],
     ['components/HypothesisTracker.tsx', /putBack\(now\.data, item, index, e => e\.id\)/],
   ];
