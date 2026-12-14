@@ -1,4 +1,6 @@
 import PageH1 from '@/components/PageH1';
+import SeoExplainer from '@/components/SeoExplainer';
+import { faqJsonLd } from '@/lib/seoExplainers';
 import LabelsSeed from '@/components/LabelsSeed';
 import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
@@ -24,7 +26,8 @@ const SEED_WAIT_MS = 600;
    Reading the cookie makes THIS ROUTE ONLY dynamic. It is not read in a root layout, which would make every page dynamic (app/(intl)/[locale]/layout.tsx records why that was rejected). /arena is a
    live app page, so it gives up no shared edge cache. English visitors (no cookie) get the page exactly as before. */
 export default async function ArenaLayout({ children }: { children: React.ReactNode }) {
-  const body = <><PageH1 labelKey="PAGE_H1_ARENA" />{children}</>;
+  /* The explainer and its FAQPage data sit under the page, in the server HTML a crawler reads (search, PM 2026-12-10). */
+  const body = <><PageH1 labelKey="PAGE_H1_ARENA" />{children}<SeoExplainer topic="arena" /><script type="application/ld+json" dangerouslySetInnerHTML={{ __html: faqJsonLd('arena') }} /></>;
   const locale = resolveOfferedLocale((await cookies()).get('lhq_lang')?.value);
   if (locale === 'en') return body;
   const table = await Promise.race([

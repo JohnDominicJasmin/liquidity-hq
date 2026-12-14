@@ -174,7 +174,9 @@ test('S1. hypotheses/[id]/analyze reserves only AFTER the hypothesis is found, a
   const s = src('app/api/hypotheses/[id]/analyze/route.ts');
   const notFound = s.indexOf("'Hypothesis not found'"), reserve = s.indexOf("incrementToolUsage(authData.user.id, 'hypothesisAnalyze'");
   assert.ok(notFound > 0 && reserve > notFound, 'the use is reserved before the 404 check (a bad id is charged)');
-  assert.equal(s.split("refundToolUsage(authData.user.id, 'hypothesisAnalyze', reservedOn)").length - 1, 2, 'expected exactly two refund sites (non-2xx, throw)');
+  /* RE-ANCHORED for #3249: a third refund site, the empty or cut-off 2xx answer (nothing is stored; it is behaviourally pinned by researchAiHonesty3249 H1). */
+  assert.equal(s.split("refundToolUsage(authData.user.id, 'hypothesisAnalyze', reservedOn)").length - 1, 3, 'expected exactly three refund sites (non-2xx, empty or cut-off answer, throw)');
+  assert.ok(s.indexOf('answerWasCutOff(d)') > s.indexOf('billed = true'), 'the empty/cut-off check must come after the 2xx');
   assert.ok(s.indexOf('billed = true') > s.indexOf('if (!r.ok) {'), 'billed is set before the non-2xx check');
   assert.ok(/if \(!billed\) await refundToolUsage/.test(s), 'the catch refunds unconditionally (a billed answer would be refunded)');
 });

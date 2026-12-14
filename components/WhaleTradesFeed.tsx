@@ -8,6 +8,8 @@ import { nextSource, stableEnoughToSwitchBack, connectTimedOut } from '@/lib/exc
 import { signOf } from '@/lib/numberFormat';
 import { socketNeedsReconnect, dropSocket, onPageResume } from '@/lib/socketResume';
 import { reconnectDelayMs, linkState, onBackOnline } from '@/lib/reconnectDelay';
+import { sentenceCase } from '@/lib/sentenceCase';
+import { dateLocale } from '@/lib/dateLocale';
 
 /* ── Binance futures combined aggTrade stream, Bybit publicTrade on failover ──
    #1059: client-side failover - a browser that cannot reach Binance (blocked
@@ -72,12 +74,12 @@ function fmtUSD(v: number): string {
   return '$' + v.toFixed(0);
 }
 
-function fmtTime(ts: number): string {
-  return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+function fmtTime(ts: number, locale: string): string {
+  return new Date(ts).toLocaleTimeString(dateLocale(locale), { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
 }
 
 export default function WhaleTradesFeed() {
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
   const [feed,     setFeed]     = useState<WhaleTrade[]>([]);
   const [stats,    setStats]    = useState<Stats>({ buyUsd: 0, sellUsd: 0, count: 0 });
   const [status,   setStatus]   = useState<'connecting' | 'live' | 'error'>('connecting');
@@ -342,9 +344,6 @@ export default function WhaleTradesFeed() {
           <span className="wf-stat-lbl">{t('WHALE_TRADES_FEED_STAT_NET_FLOW')}</span>
           <span className="wf-stat-val" style={{ color: netFlow >= 0 ? 'var(--green)' : 'var(--red)' }}>
             {signOf(netFlow)}{fmtUSD(Math.abs(netFlow))}
-            <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt-dim)', marginLeft: 3 }}>
-              {netFlow >= 0 ? '↑' : '↓'}
-            </span>
           </span>
         </div>
         <div className="wf-stat-sep" />
@@ -410,12 +409,12 @@ export default function WhaleTradesFeed() {
               style={{ borderLeftColor: accent }}
             >
               <span className="wf-row-coin"  style={{ color: accent }}>{trade.coin}</span>
-              <span className={`wf-row-side wf-row-side-${isBuy ? 'buy' : 'sell'}`}>{badge}</span>
+              <span className={`wf-row-side wf-row-side-${isBuy ? 'buy' : 'sell'}`}>{sentenceCase(badge)}</span>
               <span className="wf-row-usd"   style={{ color: isBig ? accent : 'var(--txt-dim)' }}>
                 {fmtUSD(trade.usd)}
               </span>
               <span className="wf-row-price">${trade.price.toLocaleString('en-US', { maximumFractionDigits: 2 })}</span>
-              <span className="wf-row-time">{fmtTime(trade.ts)}</span>
+              <span className="wf-row-time">{fmtTime(trade.ts, locale)}</span>
             </div>
           );
         })}

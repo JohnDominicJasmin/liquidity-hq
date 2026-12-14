@@ -15,11 +15,19 @@ test('R1. the constants: a two minute loop guard, an eight second settle, a thre
 });
 
 test('R2. the refusal reloads at most once inside the window, and writes what to run BEFORE it reloads', () => {
-  const refusal = SRC.slice(at("sessionStorage.getItem(STALE_RELOADED_KEY)"), at("window.location.reload();") + 40);
+  const from = at("sessionStorage.getItem(STALE_RELOADED_KEY)"); /* RE-ANCHORED for #3075: the reload that follows the guard is the NEXT one after it (the Update now button has its own, earlier in the file) */
+  const refusal = SRC.slice(from, SRC.indexOf('window.location.reload();', from) + 40); assert.ok(SRC.indexOf('window.location.reload();', from) > from, 'no reload after the loop guard');
   assert.match(refusal, /if \(!\(Date\.now\(\) - last < STALE_RELOAD_WINDOW_MS\)\)/, 'the loop guard is gone');
   const note = refusal.indexOf('sessionStorage.setItem(STALE_RERUN_KEY'), mark = refusal.indexOf('sessionStorage.setItem(STALE_RELOADED_KEY'), reload = refusal.indexOf('window.location.reload()');
   assert.ok(note > 0 && mark > note && reload > mark, 'the note, the loop mark and the reload are not in that order');
   assert.match(refusal, /kind: mode, coin: selectedCoin, tf: readTf, at: Date\.now\(\)/, 'the note does not say which read, coin and timeframe');
+});
+
+test('R2b. (#3075) Update now writes the note and the loop mark BEFORE it reloads, with the same note as the automatic reload', () => {
+  const u = SRC.slice(at('const updateNow = () => {'), at('const updateNow = () => {') + 600);
+  const note = u.indexOf('sessionStorage.setItem(STALE_RERUN_KEY'), mark = u.indexOf('sessionStorage.setItem(STALE_RELOADED_KEY'), reload = u.indexOf('window.location.reload()');
+  assert.ok(note > 0 && mark > note && reload > mark, 'Update now: the note, the loop mark and the reload are not in that order');
+  assert.match(u, /kind: readMode, coin: selectedCoin, tf: readTf, at: Date\.now\(\)/, 'the Update now note does not say which read, coin and timeframe');
 });
 
 const effect = SRC.slice(at('const staleRerunDone = useRef(false);'), at('const staleRerunDone = useRef(false);') + 4500);

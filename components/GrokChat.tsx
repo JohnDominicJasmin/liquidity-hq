@@ -1,4 +1,5 @@
 'use client';
+import { signInWallHref } from '@/lib/signInWall';
 import { useUndoDelete } from '@/components/UndoToast';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { useState, useRef, useEffect, useCallback } from 'react';
@@ -163,7 +164,7 @@ function buildChatContext(
     ma20: c?.ma20, volRatio: c?.volRatio, cvd: c?.cvd,
     funding: fr?.label,
     oi: c?.oi, longRatio: accountRatio(c)?.long, shortRatio: accountRatio(c)?.short, ratioVenue: accountRatio(c)?.venue,
-    squeeze: sq.score + '/100 - ' + sq.label,
+    squeeze: sq.enough ? sq.score + '/100 - ' + sq.label : 'unavailable',
     basisPct: c?.perpPrice && c.price ? (c.perpPrice - c.price) / c.price * 100 : undefined,
     bidWalls: c?.orderBidWalls?.map(w => w.price),
     fng: store.fng ?? undefined, fngLabel: store.fngLabel, btcDom: store.btcDom || undefined,
@@ -471,6 +472,9 @@ export default function GrokChat() {
   }, [open, histView]);
 
   /* ── Send message ── */
+  /* 142ar: a question that was not answered is not the customer's to retype. It goes back into the box and out of the thread, and Try again sends it as it was. */
+  const [failedAsk, setFailedAsk] = useState<{ text: string; coin?: CoinId; display?: string } | null>(null);
+
   const sendMsg = useCallback(async (text: string, coinOverride?: CoinId, display?: string) => {
     /* ── Auth gate: show login modal if not signed in ── */
     // #1342: wait for auth to resolve before deciding. Branching on `!user`
@@ -488,7 +492,7 @@ export default function GrokChat() {
     setPendingText(text);
 
     const activeCoin = coinOverride ?? coin;
-    const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const ts = new Date().toLocaleTimeString(dateLocale(locale), { hour: '2-digit', minute: '2-digit' });
 
     const userMsg: Msg = { role: 'user', content: text, ts, ...(display ? { display } : {}) };
     const history = [...msgs, userMsg];
@@ -498,6 +502,13 @@ export default function GrokChat() {
     setLoading(true);
     setError('');
     setRateLimited(false);
+    setFailedAsk(null);
+    const putBack = (canRetry: boolean) => {
+      setMsgs(prev => prev.filter(m => m !== userMsg));
+      // A prompt the app wrote for them (display) is not typed text: only Try again brings it back.
+      if (!display) setInput(typed => typed || text);
+      if (canRetry) setFailedAsk({ text, coin: coinOverride, display });
+    };
 
     /* Get auth token for server-side proxy */
     const token = await getAuthToken();
@@ -526,18 +537,20 @@ export default function GrokChat() {
           mode:       useSearch ? 'search' : 'chat',
           context,
           minimal:    isEducational(text) && !useSearch,
+          locale,
           messages:   apiMsgs,
           max_tokens: 600,
         }),
       });
       const j = await res.json().catch(() => ({}));
       if (!res.ok) {
-        if (j?.code === 'AUTH_REQUIRED') { setShowLoginModal(true); setLoading(false); return; }
+        if (j?.code === 'AUTH_REQUIRED') { putBack(true); setShowLoginModal(true); setLoading(false); return; }
         if (j?.code === 'RATE_LIMIT') {
           const u = j.usage;
           if (u && usage) setUsage({ ...usage, ...u });
           setRateLimited(true);
-          setError(t('CHAT_RATE_LIMIT_RESETS', { what: useSearch ? t('CHAT_NO_LIVE_SEARCHES_TODAY') : t('CHAT_NO_MESSAGES_TODAY'), time: nextResetLocalTime() }));
+          putBack(false);
+          setError(t('CHAT_RATE_LIMIT_RESETS', { what: useSearch ? t('CHAT_NO_LIVE_SEARCHES_TODAY') : t('CHAT_NO_MESSAGES_TODAY'), time: nextResetLocalTime(locale) }));
           setLoading(false);
           return;
         }
@@ -552,13 +565,14 @@ export default function GrokChat() {
       const reply: string = j.text;
       /* A cut-off answer is shown with a line saying so (it counts as a use: the trader got content). */
       const shown: string = j.cutShort === true ? `${reply}\n\n${t('CHAT_ANSWER_CUT_SHORT')}` : reply;
-      const replyTs = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const replyTs = new Date().toLocaleTimeString(dateLocale(locale), { hour: '2-digit', minute: '2-digit' });
       /* Follow-up chips come with the answer (no second call, #1631 E), and as before only on a substantial answer, not a one-liner. */
       const followUps: string[] = reply.length > 150 && Array.isArray(j.followUps)
         ? j.followUps.filter((q: unknown): q is string => typeof q === 'string').slice(0, 3)
         : [];
       setMsgs(prev => [...prev, { role: 'assistant', content: shown, ts: replyTs, ...(followUps.length ? { followUps } : {}) }]);
     } catch (e) {
+      putBack(true);
       setError(e instanceof DOMException && e.name === 'TimeoutError' ? t('CHAT_TIMEOUT') : e instanceof LocalizedError ? e.message : t('CHAT_UNKNOWN_ERROR'));
     } finally {
       setLoading(false);
@@ -636,6 +650,7 @@ export default function GrokChat() {
   /* ── History actions ── */
   function newChat() {
     currentIdRef.current = genId();
+    setFailedAsk(null);
     setMsgs([]);
     setError('');
     setHistView(false);
@@ -643,6 +658,7 @@ export default function GrokChat() {
 
   function loadConvo(c: SavedConvo) {
     currentIdRef.current = c.id;
+    setFailedAsk(null);
     coinPinnedRef.current = true;
     setCoin(c.coin);
     setMsgs(c.messages);
@@ -662,7 +678,7 @@ export default function GrokChat() {
 
   /* ── Misc ── */
   const handleSend   = () => { if (!input.trim() || loading) return; sendMsg(input.trim()); };
-  const clearChat    = () => { const before = msgs; setMsgs([]); setError(''); undo.start(() => {}, () => setMsgs(before), 'chat'); };
+  const clearChat    = () => { const before = msgs; setMsgs([]); setError(''); setFailedAsk(null); undo.start(() => {}, () => setMsgs(before), 'chat'); };
   const closeAll     = () => { setOpen(false); setExpanded(false); setHistView(false); setShowLoginModal(false); };
   const toggleExpand = () => setExpanded(v => !v);
   // Refs, not selector strings: __tests__/testIdParity counts the literal data-testid text in the source.
@@ -710,7 +726,7 @@ export default function GrokChat() {
   const counterText     = activeRemaining === null
     ? null
     : activeRemaining <= 0
-      ? t('CHAT_QUOTA_WITH_RESET', { quota: quotaText(activeRemaining, willSearch), time: nextResetLocalTime() })
+      ? t('CHAT_QUOTA_WITH_RESET', { quota: quotaText(activeRemaining, willSearch), time: nextResetLocalTime(locale) })
       : quotaText(activeRemaining, willSearch);
 
   const selectMode = (live: boolean) => {
@@ -799,7 +815,7 @@ export default function GrokChat() {
               {t('CHAT_LOGIN_BODY')}
             </div>
             <Link
-              href="/login"
+              href={signInWallHref(typeof window === 'undefined' ? null : window.location.pathname + window.location.search)}
               className="auth-gate-btn"
               onClick={() => setShowLoginModal(false)}
             >
@@ -953,7 +969,7 @@ export default function GrokChat() {
                         data-testid={`grok-mode-${m.id}`}
                         className={`gchat-mode-opt${m.live ? ' live' : ''}${selected ? ' on' : ''}${disabled ? ' off' : ''}`}
                         onClick={() => selectMode(m.live)}
-                        title={disabled ? t('CHAT_NO_SEARCHES_TITLE', { time: nextResetLocalTime() }) : t(m.titleKey)}
+                        title={disabled ? t('CHAT_NO_SEARCHES_TITLE', { time: nextResetLocalTime(locale) }) : t(m.titleKey)}
                       >
                         {t(m.labelKey)}
                       </button>
@@ -981,7 +997,7 @@ export default function GrokChat() {
               {/* Why the Live half is dead. A control that is present and
                   explains itself beats one that silently refuses. */}
               {searchExhausted && !liveActive && !willSearch && (
-                <span className="gchat-mode-note">{t('CHAT_NO_SEARCHES_RESETS', { time: nextResetLocalTime() })}</span>
+                <span className="gchat-mode-note">{t('CHAT_NO_SEARCHES_RESETS', { time: nextResetLocalTime(locale) })}</span>
               )}
             </div>
             {/* DROPDOWN ONLY (#746). Owner: "this coin selection it should be
@@ -1023,6 +1039,12 @@ export default function GrokChat() {
             {error && (
               <div style={{ padding: '6px 14px', borderBottom: '1px solid rgba(255,255,255,0.06)', background: 'rgba(255,154,146,0.06)', lineHeight: 1.6 }}>
                 <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--red-soft)', display: 'flex', alignItems: 'center', gap: 5 }}><Warn size={12} /> {error}</div>
+                {failedAsk && !loading && (
+                  <button type="button" data-testid="chat-try-again" onClick={() => { const f = failedAsk; setInput(''); void sendMsg(f.text, f.coin, f.display); }}
+                    style={{ background: 'none', border: 'none', padding: 0, minHeight: 24, fontSize: 'var(--fs-caption)', color: 'var(--accent-2)', textDecoration: 'underline', cursor: 'pointer' }}>
+                    {t('COMMON_TRY_AGAIN')}
+                  </button>
+                )}
                 {rateLimited && (
                   <Link href="/upgrade" style={{ fontSize: 'var(--fs-caption)', color: 'var(--accent-2)', textDecoration: 'underline' }}>
                     {t('CHAT_UPGRADE_LIMITS2')}

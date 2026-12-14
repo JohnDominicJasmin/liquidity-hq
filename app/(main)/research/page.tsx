@@ -8,6 +8,7 @@ import VolatilityRegime from '@/components/VolatilityRegime';
 import DryPowder from '@/components/DryPowder';
 import GlobalMacroContext from '@/components/GlobalMacroContext';
 import OnChainScore from '@/components/OnChainScore';
+import ResearchAiTools from '@/components/ResearchAiTools';
 import { useLabels } from '@/lib/labels';
 
 export default function ResearchPage() {
@@ -29,6 +30,8 @@ export default function ResearchPage() {
       <div style={{ marginBottom: 10 }}><GlobalMacroContext /></div>
       <div style={{ marginBottom: 10 }}><OnChainScore /></div>
       <div style={{ marginBottom: 10 }}><CycleChart /></div>
+
+      <ResearchAiTools />
 
       <div style={{ marginTop: 24 }}>
         <div style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--txt)', marginBottom: 10, padding: '0 2px' }}>

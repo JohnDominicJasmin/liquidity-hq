@@ -218,7 +218,7 @@ test('A1-CONTROL. a function that ignores t, always calls t, translates without 
 const PAGES: Array<[string, number]> = [
   ['app/(main)/login/page.tsx', 5], ['app/(main)/forgot-password/page.tsx', 1], ['app/(main)/reset-password/page.tsx', 1], ['app/(main)/auth/callback/page.tsx', 1],
   /* RE-ANCHORED for #2977: the Settings change-email block (its own component) is a fifth caller; its call ends with t and t is in scope. */
-  ['components/ChangeEmail.tsx', 1],
+  /* RE-ANCHORED for #3284: components/ChangeEmail.tsx is no longer a caller. The merged component posts to /api/account/email and words the answer through labels; it makes no client-side friendlyAuthError call. */
 ];
 /** call-site violations of `name` in `src`: wrong count, a call whose last argument is not `lastArg`, or a call outside a function that declares t from useLabels */
 function siteViolations(src: string, name: string, want: number, lastArg: string, scoped: boolean, third?: RegExp): string[] {
@@ -242,7 +242,7 @@ function walk(dir: URL, out: string[] = []): string[] {
   for (const n of readdirSync(dir)) { const u = new URL(n + (statSync(new URL(n, dir)).isDirectory() ? '/' : ''), dir); if (n === 'node_modules' || n === '.next') continue; if (u.pathname.endsWith('/')) walk(u, out); else if (/\.(ts|tsx)$/.test(n)) out.push(fileURLToPath(u).replace(/\\/g, '/')); }
   return out;
 }
-test('A2. login (5), forgot-password (1), reset-password (1), auth/callback (1), change-email (1): every friendlyAuthError call ends with t, and t is in scope', () => {
+test('A2. login (5), forgot-password (1), reset-password (1), auth/callback (1): every friendlyAuthError call ends with t, and t is in scope', () => {
   for (const [f, n] of PAGES) assert.deepEqual(siteViolations(read(f), 'friendlyAuthError', n, 't', true), [], f);
   /* the five are ALL the callers: a sixth page that calls it with one argument keeps English for ko / zh / ru and nothing here would see it */
   const callers = ['app', 'components', 'lib'].flatMap((d) => walk(new URL(`../${d}/`, import.meta.url))).filter((p) => /friendlyAuthError\(/.test(readFileSync(p, 'utf8')) && !/lib\/authErrors\.ts$/.test(p)).map((p) => p.replace(/^.*\/(app|components|lib)\//, '$1/')).sort();
@@ -346,20 +346,29 @@ test('D1-CONTROL. a locale without a slot, with a doubled slot, an empty link, E
   mut((d) => { delete (d.ru.footer as { ack?: string }).ack; }, 'ru without ack');
   mut((d) => { d.ko.footer.ack = 'LiquidityHQ {disclaimer}{terms}{privacy}'; }, 'ko ack in English');
 });
-test('D2. LandingTerminal reads the dictionary for the footer words and builds the ack as three working links; the disclaimer paragraph and the six disclosure bodies stay English (PM)', () => {
+test('D2. LandingTerminal reads the dictionary for the footer words and builds the ack as three working links; the notice headings come from the dictionary, ko/zh/ru show their own five notices whole, every other language keeps the English bodies under its headings, the AI notice stays the legal string (PM)', () => {
   const s = read('components/LandingTerminal.tsx');
   assert.match(s, /dict\.footer\.ack\.split\(\/\(\\\{disclaimer\\\}\|\\\{terms\\\}\|\\\{privacy\\\}\)\/\)/, 'the ack is no longer split on its three slots');
   for (const [href, key] of [['/disclaimer', 'disclaimer'], ['/terms', 'terms'], ['/privacy', 'privacy'], ['/contact', 'contact']] as const) assert.ok(s.includes(`['${href}', dict.footer.links.${key}]`) || s.includes(`href="${href}"`) && s.includes(`dict.footer.links.${key}`), `${href} is not wired to dict.footer.links.${key}`);
   assert.ok(s.includes('{dict.footer.riskTitle}'), 'the "Risk disclosure" heading is not read from the dictionary');
   assert.doesNotMatch(s, /'Terms of Use'|'Privacy Policy'|>Risk disclosure<|>Disclaimer<\/Link>|>Terms of Use<|>Privacy Policy<|>Contact<\/Link>|you acknowledge that you understand/, 'a footer word is hardcoded in English again');
   /* RE-ANCHORED for #3160 (#3, PM): the six disclosure HEADINGS now read in the visitor's language from the dictionary; the six BODIES still stay English (literals in the component, the legal wording is not machine-translated), and the file still reads no labels. */
+  /* RE-ANCHORED for #3054 (PM, 2026-12-10): the notices go through noticesFor(): a language with its own five (ko, zh, ru) shows them whole; any other keeps the English bodies under translated headings; the AI notice is the legal string in every language. */
+  assert.ok(s.includes('noticesFor(dict.footer.notices, aiAnalysisBody, dict.footer.disclosureHeads)'), 'the notices no longer go through noticesFor with the dictionary, the legal AI body and the headings');
   for (const key of ['educational', 'risk', 'advice', 'ai', 'sources', 'affiliation'] as const) {
-    assert.ok(s.includes(`label: dict.footer.disclosureHeads.${key},`), `the disclosure heading ${key} is no longer read from the dictionary`);
+    assert.ok(s.includes(`heads.${key}`), `the notice heading ${key} is not read from the headings handed in`);
     for (const l of ['ko', 'zh', 'ru', 'ar']) {
       const heads = (ALL_DICTS[l] as unknown as { footer: { disclosureHeads: Record<string, string> } }).footer.disclosureHeads;
       assert.ok(heads[key] && heads[key] !== (dEn as unknown as { footer: { disclosureHeads: Record<string, string> } }).footer.disclosureHeads[key], `${l}: the ${key} heading is empty or still the English one`);
     }
   }
+  const own = (l: string) => (ALL_DICTS[l] as unknown as { footer: { notices?: { label: string; text: string }[] } }).footer.notices;
+  const EN_STARTS = ['All content - signals, scores', 'Crypto trading involves substantial risk', 'We are not a registered investment advisor', 'Price, funding, and OI data sourced from', 'LiquidityHQ is not affiliated with'];
+  for (const l of ['ko', 'zh', 'ru']) {
+    const n = own(l); assert.ok(n && n.length === 5, `${l}: the five own notices are missing`);
+    n!.forEach((x, i) => { assert.ok(x.label && x.text, `${l} notice ${i} is empty`); assert.ok(!x.text.startsWith(EN_STARTS[i]), `${l} notice ${i} is still the English body`); });
+  }
+  for (const l of Object.keys(ALL_DICTS).filter((k) => !['ko', 'zh', 'ru'].includes(k))) assert.ok(own(l) === undefined || own(l)!.length === 5, `${l}: a notices list that is not exactly five`);
   for (const body of ['All content - signals, scores', 'Crypto trading involves substantial risk', 'We are not a registered investment advisor', 'Price, funding, and OI data sourced from', 'LiquidityHQ is not affiliated with']) assert.ok(s.includes(`text: '${body}`), `the disclosure body "${body}..." moved: the "bodies stay English" premise changed`);
   assert.doesNotMatch(s, /useLabels/, 'the landing terminal now reads the labels provider (landingReadsNoLabels owns that rule)');
   /* the split, run on every locale, gives the slot order that locale wrote and every slot maps to a real href */
@@ -431,7 +440,9 @@ test('E2. /offline and the /funding loading screen read their labels (client com
   assert.doesNotMatch(off, /You&apos;re offline|Reconnect to resume/, 'offline renders English again'); assert.doesNotMatch(fl, /Loading funding rates/, 'funding loading renders English again');
   assert.match(read('components/AppShell.tsx'), /<LabelsProvider>\s*<AuthProvider>\{children\}<\/AuthProvider>\s*<\/LabelsProvider>/, 'AppShell does not wrap the pages in LabelsProvider'); assert.match(read('components/RootDocument.tsx'), /<AppShell/, 'the (main) root does not mount AppShell');
   assert.equal(newRow(prodRows, 'OFFLINE_PAGE_TITLE', 'en'), "You're offline", 'the en row is not the apostrophe text the page showed');
-  assert.ok(read('app/(main)/settings/page.tsx').includes("alert(t('SETTINGS_PUSH_UNSUPPORTED'))") && read('app/(main)/settings/page.tsx').includes("alert(t('SETTINGS_PUSH_UNAVAILABLE'))"), 'the settings push alerts do not read their keys');
+  const settings = read('app/(main)/settings/page.tsx');
+  assert.ok(settings.includes("setPushNote('SETTINGS_PUSH_UNSUPPORTED')") && settings.includes("setPushNote('SETTINGS_PUSH_UNAVAILABLE')"), 'the settings push messages do not use their keys');
+  assert.equal(/(^|[^\w.])alert\(/m.test(settings.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')), false, 'a browser alert() box is back on Settings (142u)');
   assert.doesNotMatch(read('app/(main)/settings/page.tsx'), /VAPID key missing|alert\('Push/, 'the settings page still alerts in English / names VAPID');
   assert.equal(newRow(prodRows, 'SETTINGS_PUSH_UNAVAILABLE', 'en'), 'Push notifications are not available right now.');
 });
@@ -586,7 +597,10 @@ test('T2. every call of the time helpers passes t; the alert source id and the s
   assert.match(SRC.provider, /const tRef = useRef\(t\);\n\s*tRef\.current = t;/, 'NewsProvider does not read t through a ref');
   assert.equal(/const pushAlert = useCallback\([\s\S]*?\n  \}, (\[[^\]]*\])\);/.exec(SRC.provider)?.[1], '[]', 'pushAlert has dependencies again (it would rebuild on a language change)');
   assert.ok(SRC.chat.includes("t('CHAT_HISTORY_MESSAGES', { n: c.messages.length })"), 'the chat history row does not read its message-count key');
-  assert.doesNotMatch(SRC.chat + SRC.briefing + SRC.ms + SRC.ticker, /\bjust now'|\}m ago`|\}h ago`|\}d ago`|'m ago'|'h ago'/, 'an English relative-time literal is back');
+  /* RE-ANCHORED for #3258: the briefing's AI CONTEXT builder writes the yen rate's age in English on purpose (it is a prompt for the model, not page text), so it is cut out of the page source before the scan; every page-text site is still covered. */
+  const pageBriefing = SRC.briefing.slice(0, SRC.briefing.indexOf('function buildBriefingContext(')) + SRC.briefing.slice(SRC.briefing.indexOf('/* ── flat panel ── */'));
+  assert.ok(SRC.briefing.includes('function buildBriefingContext(') && pageBriefing.length < SRC.briefing.length && SRC.briefing.indexOf('/* ── flat panel ── */') > 0, 'CONTROL: the context builder was not cut out');
+  assert.doesNotMatch(SRC.chat + pageBriefing + SRC.ms + SRC.ticker, /\bjust now'|\}m ago`|\}h ago`|\}d ago`|'m ago'|'h ago'/, 'an English relative-time literal is back');
   assert.match(SRC.briefing, /mb-event-time[\s\S]{0,300}isPast \? t\('ALERTS_AGO_MINUTES'/, 'the event row moved');
 });
 test('T2-CONTROL. a call without t, a wrong count and a wrong second argument are flagged', () => {

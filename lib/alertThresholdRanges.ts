@@ -2,13 +2,13 @@
  * server's check (app/api/settings/route.ts) read the same table, so the page cannot offer a value the server stores differently.
  *
  * Each range only holds values the alert checks can actually reach:
- *   squeeze_threshold  40-80  the Telegram cron's calcSqueezeScore tops out at 80 (40 funding + 40 long/short). The field allowed 95, and any
- *                             value above 80 could never fire (#2560 open list). Below 40 is a single weak input, not a squeeze.
+ *   squeeze_threshold  40-100 the one squeeze engine (lib/squeezeEngine.ts, shared by the page and the Telegram cron) tops out at 100 (40 funding + 40 long/short
+ *                             + 15 taker flow, + a 20-point volume bonus, capped). Below 40 is a single weak input, not a squeeze.
  *   rsi_ob / rsi_os    60-90 / 10-40  RSI(14) spans 0-100; both ends are reachable.
  *   fng_fear / fng_greed  1-40 / 60-99  the Fear & Greed index spans 0-100.
  *   fr_threshold       0.01-0.5 (%)   funding per 8 h; real extremes reach these.
  * Unchanged from the page's previous min / max except squeeze. */
-export const SQUEEZE_SCORE_MAX = 80;
+export const SQUEEZE_SCORE_MAX = 100;
 
 export const THRESHOLD_RANGES = {
   fr_threshold:      { min: 0.01, max: 0.5 },

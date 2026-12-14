@@ -355,7 +355,7 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     /* THE BATCH RELEASE ENTRY (text by Dev, DATE AND TAG ARE PLACEHOLDERS: PM sets both at release; the date is the tagged commit's %cs, rule 22). ONE entry for everything user-visible on dev, the payments group and the rest group
-       since v2026.12.10 (the entry below it, already released), plus the funding hotfix if it ships first. It REPLACES the 10-line batch entry of the PROD apply-order PR: only one of them may be merged.
+       since v2026.12.11 (the funding hotfix, released on its own; its entry sits below this one, and no funding hotfix line is repeated here). It REPLACES the 10-line batch entry of the PROD apply-order PR: only one of them may be merged.
        Grouped (Accuracy, Alerts, AI, Account and billing, Languages), in five languages, no PR numbers. LEFT OUT UNTIL THE OWNER APPROVES THEIR PICTURES: cancel, delete, download and change-email inside Settings, switching to yearly,
        the trial-ended notice, the payment-failed row, email preferences, price-alert editing and warnings, the Report a problem form, install and push repairs, the new sign-in screens, and every flat-style page. */
     date: '2026-12-17',
@@ -363,6 +363,19 @@ export const CHANGELOG: ChangelogEntry[] = [
     items: BATCH.en.flatMap(g => g.items),
     groups: BATCH.en,
     translations: { ko: BATCH.ko, zh: BATCH.zh, ru: BATCH.ru, ar: BATCH.ar },
+  },
+  {
+    /* THE FUNDING HOTFIX (text by Dev, date is the tagged commit's %cs, rule 22). Hotfix #3244 went to production on its own (a wrong figure live); this back-merge brings the line into dev. Five languages; the Korean, Chinese, Russian and Arabic are AI-drafted. No wording rows or database changes. */
+    date: '2026-12-11',
+    tag: 'v2026.12.11',
+    items: ["Funding rates for contracts that settle every 1 or 4 hours are now shown per 8 hours, like every other rate."],
+    groups: [{ title: "Accuracy", items: ["Funding rates for contracts that settle every 1 or 4 hours are now shown per 8 hours, like every other rate."] }],
+    translations: {
+      ko: [{ title: "정확도", items: ["1시간 또는 4시간마다 정산되는 계약의 펀딩 비율도 이제 다른 모든 비율처럼 8시간 기준으로 표시됩니다."] }],
+      zh: [{ title: "准确性", items: ["每 1 小时或每 4 小时结算的合约，其资金费率现在也和其他费率一样按每 8 小时显示。"] }],
+      ru: [{ title: "Точность", items: ["Финансирование по контрактам, которые рассчитываются каждый 1 или 4 часа, теперь показано за 8 часов, как и все остальные ставки."] }],
+      ar: [{ title: "الدقة", items: ["يُعرض التمويل للعقود التي تُسوّى كل ساعة أو كل 4 ساعات الآن لكل 8 ساعات، مثل كل المعدلات الأخرى."] }],
+    },
   },
   {
     /* THE RELEASE ENTRY (text by Dev, DATE AND TAG ARE PLACEHOLDERS: PM sets both at release; the date is the tagged commit's %cs, rule 22). ONE entry for what is MERGED in dev since v2026.12.09.5 (owner's go 2026-12-10: pictures, both groups and every

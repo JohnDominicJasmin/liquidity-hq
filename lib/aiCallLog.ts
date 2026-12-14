@@ -13,6 +13,8 @@
 // user id, an email, or a byte of prompt or completion text. The row itself
 // carries user_id because the whole point is per-account cost; that is data in
 // the database, not a log line.
+/* Server only: the build refuses this file in anything the browser loads. */
+import 'server-only';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
 import { parseAiUsage, type AiCallType } from '@/lib/aiCost';

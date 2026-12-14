@@ -88,6 +88,7 @@ broken most often, in short — the full text and the rest are in that file:
 - **UI AVOID LIST (OWNER-RULES 29).** No tags/pills, excessive italics, Instrument Serif, negative kerning, over-detailed UI, overused dividers, many shades/opacities, bordered containers, over-detailed diagrams, verbose text, code breadcrumbs, section numbering, eyebrows, dithering, ASCII art, squircles, excessive monospace, ALL-CAPS subtitles, gradient backgrounds, periods in titles. Every screen handles the 10 UI states.
 - **MOCKUP FIRST (OWNER-RULES 31).** No redesign, restyle or new screen is built until the owner approves an Artifact mockup of it. Picking a target is not approval.
 - **BIG BATCHES, NOT SMALL RELEASES (OWNER-RULES 32).** Merged work waits and ships as one batch with real customer impact (a whole group, or everything approved since the last release): one gate, one release PR, one deploy. Only a broken production, a security hole, a false claim live, or wrong charges ship alone as a hotfix.
+- **DEV AND QA NEVER ASK THE OWNER ANYTHING (OWNER-RULES 33).** Every question, approval or choice, including a tool permission prompt, goes to PM; PM decides or asks him. Set 2026-12-10.
 - **Short messages to him.** Under 80 words, bullets or a table, answer first.
   When asking him anything, give **clickable options with a recommendation**.
 

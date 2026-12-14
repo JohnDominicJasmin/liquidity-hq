@@ -3,7 +3,11 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useLabels } from '@/lib/labels';
 import EmailLinked from '@/components/EmailLinked';
+import AnswerLinks from '@/components/AnswerLinks';
+import { HELP_ANSWER_LINKS } from '@/lib/answerLinks';
+import ReportProblem from '@/components/ReportProblem';
 import type { LabelKey } from '@/lib/labelKeys';
+import { planCopyVars } from '@/lib/planCopyVars';
 
 /* #1810 item 3. /learn is a glossary and /playbook is strategy; neither answers
    "how do I use this feature", which is what this page is for.
@@ -28,7 +32,7 @@ const CATEGORIES: HelpCategory[] = [
     titleKey: 'HELP_CAT_GETTING_STARTED',
     items: [
       { id: 'start',      qKey: 'HELP_Q_START_Q',      aKey: 'HELP_Q_START_A' },
-      { id: 'trial',      qKey: 'HELP_Q_TRIAL_Q',      aKey: 'HELP_Q_TRIAL_A' },
+      { id: 'trial',      qKey: 'HELP_Q_TRIAL_Q',      aKey: 'HELP_Q_TRIAL_A2' },
       { id: 'first-look', qKey: 'HELP_Q_FIRST_LOOK_Q', aKey: 'HELP_Q_FIRST_LOOK_A' },
     ],
   },
@@ -43,7 +47,7 @@ const CATEGORIES: HelpCategory[] = [
   {
     titleKey: 'HELP_CAT_ALERTS',
     items: [
-      { id: 'set-alerts',    qKey: 'HELP_Q_SET_ALERTS_Q',    aKey: 'HELP_Q_SET_ALERTS_A' },
+      { id: 'set-alerts',    qKey: 'HELP_Q_SET_ALERTS_Q',    aKey: 'HELP_Q_SET_ALERTS_A2' },
       { id: 'telegram',      qKey: 'HELP_Q_TELEGRAM_Q',      aKey: 'HELP_Q_TELEGRAM_A' },
       { id: 'mute',          qKey: 'HELP_Q_MUTE_Q',          aKey: 'HELP_Q_MUTE_A' },
       /* THE 90-DAY ALERT RETENTION ANSWER BELONGS HERE AND IS DELIBERATELY ABSENT.
@@ -64,7 +68,7 @@ const CATEGORIES: HelpCategory[] = [
     titleKey: 'HELP_CAT_ARENA',
     items: [
       { id: 'arena-what', qKey: 'HELP_Q_ARENA_WHAT_Q', aKey: 'HELP_Q_ARENA_WHAT_A' },
-      { id: 'ai-limit',   qKey: 'HELP_Q_AI_LIMIT_Q',   aKey: 'HELP_Q_AI_LIMIT_A' },
+      { id: 'ai-limit',   qKey: 'HELP_Q_AI_LIMIT_Q',   aKey: 'HELP_Q_AI_LIMIT_A2' },
     ],
   },
   {
@@ -85,14 +89,15 @@ const CATEGORIES: HelpCategory[] = [
 ];
 
 export default function HelpPage() {
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
+  const planVars = planCopyVars(locale);   // the limits the answers state, read from the code that enforces them
   const [openId, setOpenId] = useState<string | null>(null);
 
   return (
     <div className="faq-term-wrap" style={{ maxWidth: 860, margin: '0 auto', padding: '48px 24px 80px' }}>
 
       <div style={{ marginBottom: 40 }}>
-        <h1 style={{ fontSize: '2.625rem', fontWeight: 800, color: 'var(--txt)', margin: 0, lineHeight: 1.1 }}>
+        <h1 style={{ fontSize: 'clamp(1.75rem, 7vw, 2.625rem)', fontWeight: 800, color: 'var(--txt)', margin: 0, lineHeight: 1.1, overflowWrap: 'anywhere' }}>
           {t('HELP_PAGE_TITLE')}
         </h1>
         <p style={{ fontSize: 'var(--fs-label)', color: 'var(--txt3)', marginTop: 16, lineHeight: 1.7 }}>
@@ -158,8 +163,9 @@ export default function HelpPage() {
                     margin: 0, padding: '0 20px 18px', fontSize: 'var(--fs-label)',
                     color: 'var(--txt2)', lineHeight: 1.75,
                   }}>
-                    {t(item.aKey)}
+                    {t(item.aKey, planVars)}
                   </p>
+                  {open && <AnswerLinks links={HELP_ANSWER_LINKS[item.id]} />}
                 </div>
               );
             })}
@@ -176,6 +182,8 @@ export default function HelpPage() {
           <EmailLinked text={t('HELP_STUCK_BODY')} />
         </div>
       </div>
+
+      <ReportProblem />
 
     </div>
   );

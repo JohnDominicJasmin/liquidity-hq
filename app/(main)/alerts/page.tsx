@@ -1,8 +1,12 @@
 ﻿'use client';
+import { fmtAlertPrice } from '@/lib/alertPrice';
 import { useUndoDelete } from '@/components/UndoToast';
 import { putBack } from '@/lib/undoRestore';
 import SignInAgainLink from '@/components/SignInAgainLink';
+import { useLivePrice, priceForInput } from '@/lib/useLivePrice';
 import { deadlineSignal } from '@/lib/deadlineSignal';
+import { ALERT_COIN_CAP, ALERT_TF_CAP } from '@/lib/alertCaps';
+import { FREE_SIGNAL_COINS } from '@/lib/signalCoinGate';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import AuthGate from '@/components/AuthGate';
 import UpgradeGateModal, { LockedFeatureCard, EntitlementUnknownCard } from '@/components/UpgradeGateModal';
@@ -28,13 +32,15 @@ import { track } from '@/lib/analytics';
 import { SHOW_PERFORMANCE_STATS } from '@/lib/flags';
 import { alertErrorText } from '@/lib/alertErrorText';
 import { useFormDraft } from '@/lib/useFormDraft';
+import { TEXT_LIMITS } from '@/lib/ownRowLimits';
+import { dateLocale } from '@/lib/dateLocale';
 
 interface PriceAlert { id: number; coin: string; target_price: number; direction: string; label: string; created_at: string }
 
 const COIN_OPTIONS = COINS;
 const COIN_LABELS: Record<string, string> = Object.fromEntries(COINS.map(c => [c, c.toUpperCase()]));
 
-const ALERT_COIN_CAP = 10; // Alerts is a Pro-only feature - single cap, no free/pro split needed here
+// ALERT_COIN_CAP and ALERT_TF_CAP live in lib/alertCaps.ts: the page, the server's refusal and the Help and FAQ sentences read the same numbers.
 
 // EMA Buy/Sell Signal timeframes - same list Arena's own chart TF picker
 // offers (app/arena/page.tsx), so a user's choice here always matches a
@@ -45,7 +51,6 @@ const EMA_SIGNAL_TFS = ['1m', '5m', '15m', '30m', '1h', '2h', '4h', '1d'] as con
 // so a local copy could drift into offering a toggle for an alert that can
 // never fire. Not covered by ALERT_TF_CAP - that cap exists because eight EMA
 // timeframes at once is unusable, and two is not eight.
-const ALERT_TF_CAP = 3;
 const DEFAULT_ON_TFS: readonly string[] = ['1h', '4h', '1d'];
 
 // "This user has already been given defaults" markers. Stored as ordinary rows
@@ -64,6 +69,7 @@ function markSeeded(token: string, marker: string): Promise<unknown> {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify({ key: marker, muted: true }),
+    signal: deadlineSignal(15_000),
   }).catch(() => {});
 }
 
@@ -80,7 +86,7 @@ const BOT_INFO_RETRY_MS = [4_000, 12_000, 30_000];
 const LOAD_RETRY_MS = [3_000, 10_000, 30_000];
 
 export default function AlertsPage() {
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
   const undo = useUndoDelete();
   const { user, entitlementStatus, entitlementsLoading, retryEntitlements, loading: authLoading } = useAuth();
   /* #1309 item 12: `entitlementStatus` reads 'not_entitled' while a signed-in user's subscription is still
@@ -90,7 +96,7 @@ export default function AlertsPage() {
      read in this, the cards fell through to the Pro "Connect Telegram" form
      while auth loaded, and a Free visitor saw it switch to locked. */
   const entitlementsResolving = authLoading || (!!user && entitlementsLoading);
-  const { settings, loading: settingsLoading, refresh: refreshSettings } = useSettings();
+  const { settings, loading: settingsLoading, settingsLoadStatus, refresh: refreshSettings } = useSettings();
   const [upgradeGate, setUpgradeGate] = useState<string | null>(null);
 
   // The daily summary is opt-in and goes out at the user's chosen hour in their own timezone (lib/dailySummary.ts). A saved setting, so
@@ -153,6 +159,11 @@ export default function AlertsPage() {
   const [paLoading, setPaLoading]     = useState(false);
   const [paCoin, setPaCoin]           = useState('btc');
   const [paPrice, setPaPrice]         = useState('');
+  /* 142ab, page 2 review: the live price is the placeholder and a helper line ("BTC now $68,058"); the box itself stays EMPTY. A price filled in as the value could be added unchanged and fire at once. */
+  const paLive = useLivePrice(paCoin);
+  const paNowText = paLive == null ? null : paLive >= 1000 ? paLive.toLocaleString(undefined, { maximumFractionDigits: 0 }) : priceForInput(paLive);
+  // 142am: at the limit the error offers one step: remove the oldest alert and add this one.
+  const [paAtLimit, setPaAtLimit]       = useState(false);
   const [paDir, setPaDir]             = useState<'above' | 'below'>('above');
   const [paLabel, setPaLabel]         = useState('');
   // 142ay: an unsent price alert comes back after leaving the page or a reload.
@@ -244,12 +255,13 @@ export default function AlertsPage() {
           // marker is written once and never removed, so "already configured"
           // stays true no matter what the user later turns on or off.
           if (!seeded.has(SEEDED_COINS)) {
-            const toMute = COINS.filter(c => !['btc', 'eth', 'sol'].includes(c));
+            const toMute = COINS.filter(c => !(FREE_SIGNAL_COINS as readonly string[]).includes(c));
             await Promise.all(toMute.map(c =>
               fetch('/api/alert-prefs', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
                 body: JSON.stringify({ key: `coin:${c}`, muted: true }),
+                signal: deadlineSignal(15_000),
               }).catch(() => {})
             ));
             await markSeeded(token, SEEDED_COINS);
@@ -271,6 +283,7 @@ export default function AlertsPage() {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
                 body: JSON.stringify({ key: `ema_signal_${tf}`, muted: true }),
+                signal: deadlineSignal(15_000),
               }).catch(() => {})
             ));
             await markSeeded(token, SEEDED_EMA_TFS);
@@ -346,6 +359,27 @@ export default function AlertsPage() {
     return () => { clearInterval(id); document.removeEventListener('visibilitychange', tick); };
   }, [linkCode]);
 
+  /* 142av: the page looks after the connect step itself. An expired code is replaced while the page is open (three times at most, then the button as before), and while the bot
+     is not answering the status is read again every 30 s so the warning goes by itself. */
+  const autoRenewals = useRef(0);
+  useEffect(() => {
+    if (!linkCode || linkSecondsLeft > 0 || isConnected || autoRenewals.current >= 3 || document.visibilityState !== 'visible') return;
+    autoRenewals.current += 1;
+    void requestLinkCode();
+    // requestLinkCode is declared below and only reads fresh state; this runs when the countdown reaches zero.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkCode, linkSecondsLeft, isConnected]);
+  useEffect(() => {
+    if (webhookOk) return;
+    const id = setInterval(() => {
+      fetch('/api/telegram/bot-info', { signal: deadlineSignal(10_000) })
+        .then(r => r.json())
+        .then((d: { webhook_ok?: boolean }) => { if (d.webhook_ok !== false) setWebhookOk(true); })
+        .catch(() => { /* asked again in 30 s */ });
+    }, 30_000);
+    return () => clearInterval(id);
+  }, [webhookOk]);
+
   // Connection landed - drop the code panel and show the connected state.
   useEffect(() => {
     if (isConnected && linkCode) {
@@ -364,14 +398,44 @@ export default function AlertsPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({ key, muted: willMute }),
+        signal: deadlineSignal(15_000),
       });
       const d = await res.json();
-      if (!d.ok) { console.warn(`[mute] ${res.status} ${d.error ?? ''}`); throw new Error(res.status === 401 ? t('ALERTS_ERR_SIGN_IN') : t('ALERTS_SAVE_FAILED')); }
+      if (!d.ok) {
+        console.warn(`[mute] ${res.status} ${d.error ?? ''}`);
+        /* The server refuses a switch past the cap too (another device or a stale tab); it says which, in the page's own words. */
+        throw new Error(res.status === 401 ? t('ALERTS_ERR_SIGN_IN')
+          : d.error === 'ALERT_COIN_CAP' ? t('ALERTS_COIN_CAP_REACHED_MSG', { cap: Number(d.cap) || ALERT_COIN_CAP })
+          : d.error === 'ALERT_TF_CAP' ? t('ALERTS_TF_CAP_REACHED_MSG', { cap: Number(d.cap) || ALERT_TF_CAP })
+          : t('ALERTS_SAVE_FAILED'));
+      }
     } catch (e) {
       setMuted(prev => { const n = new Set(prev); willMute ? n.delete(key) : n.add(key); return n; });
       // Only the sentences written above reach the screen; a network or parser error is the plain one.
       const said = e instanceof Error ? e.message : '';
-      setMuteErr(said === t('ALERTS_ERR_SIGN_IN') ? said : t('ALERTS_SAVE_FAILED'));
+      const known = said === t('ALERTS_ERR_SIGN_IN') || said === t('ALERTS_COIN_CAP_REACHED_MSG', { cap: ALERT_COIN_CAP }) || said === t('ALERTS_TF_CAP_REACHED_MSG', { cap: ALERT_TF_CAP });
+      setMuteErr(known ? said : t('ALERTS_SAVE_FAILED'));
+    }
+  };
+
+  /* 142bk: ends a mute set from a Telegram alert's buttons before its time. */
+  const clearTypeMute = async (key: string) => {
+    const until = typeMutes[key];
+    setTypeMutes(prev => { const n = { ...prev }; delete n[key]; return n; });
+    setMuteErr('');
+    try {
+      const token = await getAuthToken();
+      const res = await fetch('/api/alert-prefs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify({ key, clearTypeMute: true }),
+        signal: deadlineSignal(15_000),
+      });
+      const d = await res.json();
+      if (!d.ok) { console.warn(`[mute] ${res.status} ${d.error ?? ''}`); throw new Error(String(res.status)); }
+    } catch (e) {
+      setTypeMutes(prev => ({ ...prev, [key]: until }));
+      setMuteErr(e instanceof Error && e.message === '401' ? t('ALERTS_ERR_SIGN_IN') : t('ALERTS_SAVE_FAILED'));
     }
   };
 
@@ -467,9 +531,12 @@ export default function AlertsPage() {
   }, [paFailTick, loadPriceAlerts]);
 
   const addPriceAlert = async () => {
-    if (!paPrice || isNaN(parseFloat(paPrice))) return;
+    if (!paPrice || isNaN(parseFloat(paPrice))) return;   // nothing (usable) typed: nothing is added and nothing is said (the button is off anyway)
+    // 142qb2: a typed 0 or a negative price says what is wrong and sends nothing; everything typed stays.
+    if (!(parseFloat(paPrice) > 0)) { setPaAtLimit(false); setPaError(t('ALERTS_PA_PRICE_ABOVE_ZERO')); return; }
     setPaAdding(true);
     setPaError('');
+    setPaAtLimit(false);
     try {
       const token = await getAuthToken();
       const res = await fetch('/api/price-alerts', {
@@ -479,9 +546,10 @@ export default function AlertsPage() {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({ coin: paCoin, target_price: parseFloat(paPrice), direction: paDir, label: paLabel }),
+        signal: deadlineSignal(15_000),
       });
       const d = await res.json().catch(() => ({} as { error?: string }));
-      if (!res.ok) { setPaError(alertErrorText(t, res.status, d.error, 'ALERTS_ADD_ALERT_FAILED')); setPaAdding(false); return; }
+      if (!res.ok) { setPaAtLimit(d.error === 'ALERT_LIMIT'); setPaError(alertErrorText(t, res.status, d.error, 'ALERTS_ADD_ALERT_FAILED')); setPaAdding(false); return; }
       setPaPrice(''); setPaLabel('');
       window.dispatchEvent(new CustomEvent('onboarding:done', { detail: 'priceAlert' }));
       track.alertCreated(paCoin, paDir);
@@ -491,6 +559,86 @@ export default function AlertsPage() {
       setPaError(t('ALERTS_ADD_ALERT_FAILED'));
     }
     setPaAdding(false);
+  };
+
+  /* 142ca: a price alert goes out over Telegram only, and only with its switch on. Both were accepted without a word and then never sent. Said only once the
+     read has answered: a failed read must not claim either. */
+  const paNotConnected = settingsLoadStatus === 'ready' && !settings.telegram_chat_id;
+  const paTurnedOff = mutedLoaded && !muteLoadFailed && muted.has('price_alerts');
+  /* 142cb: a level the price has already passed fires on the next check. Said before saving, with the other direction one tap away. */
+  const paTarget = parseFloat(paPrice);
+  const paPassed = paLive != null && paTarget > 0 && (paDir === 'above' ? paLive >= paTarget : paLive <= paTarget);
+  const connectForPriceAlerts = () => {
+    document.getElementById('connect-telegram')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (!linkCode && !linkIssuing) void requestLinkCode();
+  };
+
+  const oldestAlert = priceAlerts.length ? priceAlerts.reduce((a, b) => (new Date(b.created_at).getTime() < new Date(a.created_at).getTime() ? b : a)) : null;
+  const removeOldestAndAdd = async () => {
+    if (!oldestAlert) return;
+    setPaAdding(true); setPaError(''); setPaAtLimit(false);
+    try {
+      const token = await getAuthToken();
+      const res = await fetch(`/api/price-alerts?id=${oldestAlert.id}`, { method: 'DELETE', headers: token ? { Authorization: `Bearer ${token}` } : {}, signal: deadlineSignal(15_000) });
+      if (!res.ok) { setPaError(t('ALERTS_REMOVE_ALERT_FAILED')); setPaAdding(false); return; }
+      setPriceAlerts(prev => prev.filter(a => a.id !== oldestAlert.id));
+    } catch {
+      setPaError(t('ALERTS_REMOVE_ALERT_FAILED')); setPaAdding(false); return;
+    }
+    setPaAdding(false);
+    await addPriceAlert();
+  };
+
+  /* 142cc: a saved alert is changed where it is, not deleted and typed again. Only what was changed is sent, so a new note alone does not re-arm it. */
+  const [paEdit, setPaEdit] = useState<{ id: number; price: string; dir: 'above' | 'below'; label: string; saving: boolean } | null>(null);
+  const savePriceAlertEdit = async () => {
+    if (!paEdit || paEdit.saving) return;
+    const before = priceAlerts.find(a => a.id === paEdit.id);
+    const price = parseFloat(paEdit.price);
+    if (!before || !(price > 0)) { setPaError(t('ALERTS_PA_PRICE_ABOVE_ZERO')); return; }
+    const change: { target_price?: number; direction?: 'above' | 'below'; label?: string } = {};
+    if (price !== Number(before.target_price)) change.target_price = price;
+    if (paEdit.dir !== before.direction) change.direction = paEdit.dir;
+    if (paEdit.label !== (before.label ?? '')) change.label = paEdit.label;
+    if (Object.keys(change).length === 0) { setPaEdit(null); return; }
+    setPaError('');
+    setPaEdit({ ...paEdit, saving: true });
+    try {
+      const token = await getAuthToken();
+      const res = await fetch(`/api/price-alerts?id=${paEdit.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify(change),
+        signal: deadlineSignal(15_000),
+      });
+      const d = await res.json().catch(() => ({} as { error?: string }));
+      if (!res.ok) { setPaError(alertErrorText(t, res.status, d.error, 'ALERTS_SAVE_FAILED')); setPaEdit({ ...paEdit, saving: false }); return; }
+      setPriceAlerts(prev => prev.map(a => (a.id === before.id ? { ...a, ...change } : a)));
+      setPaEdit(null);
+    } catch {
+      setPaError(t('ALERTS_SAVE_FAILED'));
+      setPaEdit({ ...paEdit, saving: false });
+    }
+  };
+
+  /* 142cd: what fired lately, each one set again with a tap. A failed read just shows no list. */
+  const [paFired, setPaFired] = useState<{ id: number; coin: string; target_price: number; direction: string; label: string; triggered_at: string }[]>([]);
+  useEffect(() => {
+    if (!user?.id) { setPaFired([]); return; }
+    let live = true;
+    (async () => {
+      const token = await getAuthToken();
+      if (!token) return;
+      const res = await fetch('/api/price-alerts?fired=1', { headers: { Authorization: `Bearer ${token}` }, signal: deadlineSignal(15_000) });
+      if (!res.ok) return;
+      const d = await res.json() as { fired?: typeof paFired };
+      if (live) setPaFired(d.fired ?? []);
+    })().catch(() => { /* no list */ });
+    return () => { live = false; };
+  }, [user?.id, priceAlerts.length]);
+  const setAlertAgain = (a: { coin: string; target_price: number; direction: string; label: string }) => {
+    setPaCoin(a.coin); setPaPrice(String(a.target_price)); setPaDir(a.direction === 'below' ? 'below' : 'above'); setPaLabel(a.label ?? '');
+    document.getElementById('price-alert-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
 
   const deletePriceAlert = (id: number) => {
@@ -509,6 +657,7 @@ export default function AlertsPage() {
       const res = await fetch(`/api/price-alerts?id=${id}`, {
         method: 'DELETE',
         headers: token ? { Authorization: `Bearer ${token}` } : {},
+        signal: deadlineSignal(15_000),
       });
       const d = await res.json().catch(() => ({} as { error?: string }));
       if (!res.ok) { putItBack(); setPaError(alertErrorText(t, res.status, d.error, 'ALERTS_REMOVE_ALERT_FAILED')); return; }
@@ -524,6 +673,7 @@ export default function AlertsPage() {
       const token = await getAuthToken();
       const res = await fetch('/api/telegram/test', {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
+        signal: deadlineSignal(15_000),
       });
       const d = await res.json();
       if (d.ok) {
@@ -548,8 +698,11 @@ export default function AlertsPage() {
       const res = await fetch('/api/telegram/link-code', {
         method: 'POST',
         headers: token ? { Authorization: `Bearer ${token}` } : {},
+        signal: deadlineSignal(15_000),
       });
-      const d = await res.json() as { code?: string; expires_in_seconds?: number; deep_link?: string | null };
+      const d = await res.json() as { code?: string; expires_in_seconds?: number; deep_link?: string | null; error?: string };
+      /* The server refuses a non-Pro account too: it says what the lock card says (a stale tab after a plan change, or a lapsed trial). */
+      if (res.status === 403 && d.error === 'PRO_REQUIRED') { setLinkError(t('ALERTS_LOCKED_FEATURE_DESC')); setLinkIssuing(false); return; }
       if (!res.ok || !d.code) throw new Error('link code failed');
       setLinkCode({ code: d.code, deepLink: d.deep_link ?? null });
       linkDeadlineRef.current = Date.now() + (d.expires_in_seconds ?? LINK_CODE_TTL_SEC) * 1000;
@@ -569,7 +722,11 @@ export default function AlertsPage() {
     } catch { /* no clipboard access - the code is on screen anyway */ }
   };
 
+  /* 142au: one tap used to unlink, and reconnecting is the whole flow again. */
+  const [confirmDisconnect, setConfirmDisconnect] = useState(false);
+
   const disconnectTelegram = async () => {
+    setConfirmDisconnect(false);
     setDisconnecting(true);
     setDisconnectError('');
     try {
@@ -577,6 +734,7 @@ export default function AlertsPage() {
       const res = await fetch('/api/telegram/link-code', {
         method: 'DELETE',
         headers: token ? { Authorization: `Bearer ${token}` } : {},
+        signal: deadlineSignal(15_000),
       });
       const d = await res.json() as { ok?: boolean };
       if (!res.ok || !d.ok) throw new Error('disconnect failed');
@@ -602,8 +760,8 @@ export default function AlertsPage() {
       { key: 'whales',   dot: '#1a7aff', title: t('ALERTS_WHALES_TITLE'),        desc: t('ALERTS_WHALES_DESC2') },
       { key: 'oi_spike', dot: 'var(--amber)', title: t('ALERTS_OI_SPIKE_TITLE'), desc: t('ALERTS_OI_SPIKE_DESC2') },
       { key: 'cvd',      dot: 'var(--green-2)', title: t('ALERTS_CVD_TITLE'),      desc: t('ALERTS_CVD_DESC2') },
-      { key: 'squeeze',  dot: '#f43f5e', title: t('ALERTS_SQUEEZE_TITLE'), desc: t('ALERTS_SQUEEZE_DESC2') },
-      { key: 'distribution', dot: '#f97316', title: t('ALERTS_DISTRIBUTION_TITLE'), desc: t('ALERTS_DISTRIBUTION_DESC2') },
+      { key: 'squeeze',  dot: '#f43f5e', title: t('ALERTS_SQUEEZE_TITLE2'), desc: t('ALERTS_SQUEEZE_DESC3') },
+      { key: 'distribution', dot: '#f97316', title: t('ALERTS_DISTRIBUTION_TITLE'), desc: t('ALERTS_DISTRIBUTION_DESC3') },
     ]},
     { section: t('ALERTS_SECTION_NEWS_SENTIMENT'), items: [
       { key: 'news',               dot: 'var(--red)', title: t('ALERTS_NEWS_TITLE'),         desc: t('ALERTS_NEWS_DESC2') },
@@ -664,7 +822,7 @@ export default function AlertsPage() {
           bot and the webhook writes the chat ID server-side. See
           supabase/migrations/20260807j_telegram_link_codes.sql for why the
           old paste-your-chat-ID form had to go. */
-      <section className="ax-panel" aria-label={t('ALERTS_CONNECT_TELEGRAM_TITLE')}>
+      <section className="ax-panel" id="connect-telegram" aria-label={t('ALERTS_CONNECT_TELEGRAM_TITLE')}>
         {settingsLoading ? (
           <SkeletonBar width={70} height={12} />
         ) : (
@@ -689,13 +847,21 @@ export default function AlertsPage() {
               <TelegramTestAlertButton />
               <button
                 className="tjx-link"
-                onClick={disconnectTelegram}
+                onClick={() => setConfirmDisconnect(true)}
                 disabled={disconnecting}
+                aria-expanded={confirmDisconnect}
               >
                 {disconnecting ? t('ALERTS_DISCONNECTING') : t('ALERTS_DISCONNECT_BUTTON')}
               </button>
             </div>
             {testState === 'err' && <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)', marginTop: 8 }}>{testErr}</div>}
+            {confirmDisconnect && (
+              <div data-testid="telegram-disconnect-confirm" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 10 }}>
+                <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)' }}>{t('ALERTS_DISCONNECT_CONFIRM')}</span>
+                <button type="button" className="tg-action-btn" onClick={() => setConfirmDisconnect(false)}>{t('ALERTS_DISCONNECT_KEEP')}</button>
+                <button type="button" className="tg-action-btn tg-btn-secondary" onClick={() => { void disconnectTelegram(); }}>{t('ALERTS_DISCONNECT_BUTTON')}</button>
+              </div>
+            )}
             {disconnectError && <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)', marginTop: 8 }}>{disconnectError}</div>}
             <TelegramQuietControls />
           </div>
@@ -894,7 +1060,7 @@ export default function AlertsPage() {
       {/* ── Price Alerts ─────────────────────────────────────────────────── */}
       <AuthGate
         title={t('ALERTS_AUTHGATE_TITLE')}
-        desc={t('ALERTS_AUTHGATE_DESC')}
+        desc={t('ALERTS_AUTHGATE_DESC2')}
       >
         {entitlementsResolving ? (
           <div className="ax-panel"><SkeletonBar width={160} height={14} /></div>
@@ -914,7 +1080,7 @@ export default function AlertsPage() {
         ) : (
         <section className="ax-panel">
           <h4>{t('ALERTS_PRICE_ALERTS_LABEL')}</h4>
-          <div className="ax-form">
+          <div className="ax-form" id="price-alert-form">
             <div className="ax-field">
               <label htmlFor="pa-coin">{t('ALERTS_COIN_ARIA')}</label>
               <select id="pa-coin" className="ax-ctl" value={paCoin} onChange={e => setPaCoin(e.target.value)}>
@@ -930,17 +1096,48 @@ export default function AlertsPage() {
             </div>
             <div className="ax-field wide">
               <label htmlFor="pa-price">{t('ALERTS_PRICE_ARIA')}</label>
-              <input id="pa-price" className="ax-ctl mono" type="number" placeholder={t('ALERTS_PRICE_PLACEHOLDER')} value={paPrice} onChange={e => setPaPrice(e.target.value)} />
+              <input id="pa-price" className="ax-ctl mono" type="number" placeholder={paNowText ?? t('ALERTS_PRICE_PLACEHOLDER')} aria-describedby={paNowText ? 'pa-price-now' : undefined} value={paPrice} onChange={e => setPaPrice(e.target.value)} />
+              {paNowText && <div id="pa-price-now" className="ax-small">{t('ALERTS_PRICE_NOW', { coin: COIN_LABELS[paCoin] ?? paCoin.toUpperCase(), price: paNowText })}</div>}
             </div>
             <div className="ax-field wide">
               <label htmlFor="pa-note">{t('ALERTS_NOTE_ARIA')}</label>
-              <input id="pa-note" className="ax-ctl" type="text" placeholder={t('ALERTS_NOTE_PLACEHOLDER')} value={paLabel} onChange={e => setPaLabel(e.target.value)} />
+              <input id="pa-note" className="ax-ctl" type="text" maxLength={TEXT_LIMITS.alertLabel} placeholder={t('ALERTS_NOTE_PLACEHOLDER')} value={paLabel} onChange={e => setPaLabel(e.target.value)} />
             </div>
           </div>
           <button type="button" className="tjx-outline accent" onClick={addPriceAlert} disabled={paAdding || !paPrice}>
             {paAdding ? t('ALERTS_ADDING') : t('ALERTS_ADD_ALERT_BUTTON')}
           </button>
+          <div role="status">
+            {paPassed && (
+              <div data-testid="price-alert-passed" className="ax-small" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 12px', marginTop: 10 }}>
+                <span style={{ color: 'var(--txt2)' }}>{t(paDir === 'above' ? 'ALERTS_PA_ALREADY_ABOVE' : 'ALERTS_PA_ALREADY_BELOW')}</span>
+                <button type="button" className="tjx-outline fit" data-testid="price-alert-flip" onClick={() => setPaDir(paDir === 'above' ? 'below' : 'above')}>
+                  {t(paDir === 'above' ? 'ALERTS_PA_USE_BELOW' : 'ALERTS_PA_USE_ABOVE')}
+                </button>
+              </div>
+            )}
+          </div>
           {paError && <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)', marginTop: 8 }}>{paError}{paError === t('ALERTS_ERR_SIGN_IN') && <SignInAgainLink />}</div>}
+          {paAtLimit && oldestAlert && (
+            <button type="button" className="tjx-outline fit" data-testid="remove-oldest-and-add" disabled={paAdding} onClick={() => { void removeOldestAndAdd(); }} style={{ marginTop: 8, minHeight: 44 }}>
+              {t('ALERTS_REMOVE_OLDEST_AND_ADD', { alert: `${oldestAlert.coin.toUpperCase()} ${oldestAlert.direction === 'above' ? t('ALERTS_DIR_ABOVE_OPTION') : t('ALERTS_DIR_BELOW_OPTION')} ${oldestAlert.target_price}` })}
+            </button>
+          )}
+          {/* Under the form and above the saved alerts, so it is read both when saving one and beside the ones already saved. Plain lines, the button is the one action (#2875 G2, G3). */}
+          <div role="status">
+            {paNotConnected && (
+              <div data-testid="price-alert-unreachable" className="ax-small" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 12px', marginTop: 10 }}>
+                <span style={{ color: 'var(--txt2)' }}>{t('ALERTS_PA_NOT_CONNECTED')}</span>
+                <button type="button" className="tjx-outline fit" data-testid="price-alert-connect" onClick={connectForPriceAlerts}>{t('ALERTS_CONNECT_TELEGRAM_TITLE')}</button>
+              </div>
+            )}
+            {paTurnedOff && (
+              <div data-testid="price-alert-unreachable" className="ax-small" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 12px', marginTop: 10 }}>
+                <span style={{ color: 'var(--txt2)' }}>{t('ALERTS_PA_TURNED_OFF')}</span>
+                <button type="button" className="tjx-outline fit" data-testid="price-alert-turn-on" onClick={() => { void toggleMute('price_alerts'); }}>{t('ALERTS_PA_TURN_ON')}</button>
+              </div>
+            )}
+          </div>
           {undo.inlineFor('alert')}
           {paLoading ? (
             <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 10 }}>{t('ALERTS_LOADING')}</div>
@@ -954,7 +1151,29 @@ export default function AlertsPage() {
             </div>
           ) : (
             <div className="ax-rows">
-              {priceAlerts.map(alert => (
+              {priceAlerts.map(alert => paEdit?.id === alert.id ? (
+                <div key={alert.id} className="ax-form" data-testid="price-alert-edit">
+                  <div className="ax-field">
+                    <label htmlFor="pa-edit-dir">{t('ALERTS_DIRECTION_ARIA')}</label>
+                    <select id="pa-edit-dir" className="ax-ctl" value={paEdit.dir} onChange={e => setPaEdit({ ...paEdit, dir: e.target.value as 'above' | 'below' })}>
+                      <option value="above">{t('ALERTS_DIR_ABOVE_OPTION')}</option>
+                      <option value="below">{t('ALERTS_DIR_BELOW_OPTION')}</option>
+                    </select>
+                  </div>
+                  <div className="ax-field">
+                    <label htmlFor="pa-edit-price">{t('ALERTS_PRICE_ARIA')}</label>
+                    <input id="pa-edit-price" className="ax-ctl mono" type="number" value={paEdit.price} onChange={e => setPaEdit({ ...paEdit, price: e.target.value })} autoFocus />
+                  </div>
+                  <div className="ax-field wide">
+                    <label htmlFor="pa-edit-note">{t('ALERTS_NOTE_ARIA')}</label>
+                    <input id="pa-edit-note" className="ax-ctl" type="text" maxLength={TEXT_LIMITS.alertLabel} placeholder={t('ALERTS_NOTE_PLACEHOLDER')} value={paEdit.label} onChange={e => setPaEdit({ ...paEdit, label: e.target.value })} />
+                  </div>
+                  <div className="ax-field wide" style={{ display: 'flex', gap: 8 }}>
+                    <button type="button" className="tjx-outline accent" disabled={paEdit.saving} onClick={() => { void savePriceAlertEdit(); }}>{t('TRADE_JOURNAL_HISTORY_SAVE_BUTTON')}</button>
+                    <button type="button" className="tjx-outline" disabled={paEdit.saving} onClick={() => { setPaEdit(null); setPaError(''); }}>{t('TRADE_JOURNAL_HISTORY_CANCEL_BUTTON')}</button>
+                  </div>
+                </div>
+              ) : (
                 <div key={alert.id} className="ax-row">
                   <div className="ax-row-main">
                     <div>
@@ -963,13 +1182,35 @@ export default function AlertsPage() {
                         <span aria-hidden="true">{alert.direction === 'above' ? '↑' : '↓'}</span>
                         <span className="sr-only">{alert.direction === 'above' ? t('ALERTS_DIR_ABOVE_SR') : t('ALERTS_DIR_BELOW_SR')}</span>
                       </span>{' '}
-                      <b className="mono">${parseFloat(String(alert.target_price)).toLocaleString()}</b>
+                      <b className="mono">${fmtAlertPrice(Number(alert.target_price))}</b>
                     </div>
                     {alert.label && <div className="ax-row-note">{alert.label}</div>}
                   </div>
+                  <button type="button" className="tjx-outline fit" data-testid="price-alert-edit-open" onClick={() => { setPaError(''); setPaEdit({ id: alert.id, price: String(alert.target_price), dir: alert.direction === 'below' ? 'below' : 'above', label: alert.label ?? '', saving: false }); }}>{t('TRADE_JOURNAL_HISTORY_EDIT_TITLE')}</button>
                   <button type="button" className="tj-del-btn" aria-label={t('ALERTS_DELETE_ARIA')} onClick={() => deletePriceAlert(alert.id)}>
                     <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinejoin="round" /></svg>
                   </button>
+                </div>
+              ))}
+            </div>
+          )}
+          {paFired.length > 0 && (
+            <div data-testid="price-alerts-fired" className="ax-rows" style={{ marginTop: 14 }}>
+              <div className="ax-small" style={{ fontWeight: 600 }}>{t('ALERTS_PA_FIRED_TITLE')}</div>
+              {paFired.map(a => (
+                <div key={a.id} className="ax-row">
+                  <div className="ax-row-main">
+                    <div>
+                      <span className="ax-coin">{COIN_LABELS[a.coin] ?? a.coin.toUpperCase()}</span>{' '}
+                      <span className={`ax-dir ${a.direction === 'above' ? 'up' : 'dn'}`}>
+                        <span aria-hidden="true">{a.direction === 'above' ? '↑' : '↓'}</span>
+                        <span className="sr-only">{a.direction === 'above' ? t('ALERTS_DIR_ABOVE_SR') : t('ALERTS_DIR_BELOW_SR')}</span>
+                      </span>{' '}
+                      <b className="mono">${fmtAlertPrice(Number(a.target_price))}</b>
+                    </div>
+                    <div className="ax-row-note">{new Date(a.triggered_at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</div>
+                  </div>
+                  <button type="button" className="tjx-outline fit" onClick={() => setAlertAgain(a)}>{t('ALERTS_PA_SET_AGAIN')}</button>
                 </div>
               ))}
             </div>
@@ -1173,7 +1414,12 @@ export default function AlertsPage() {
                     {/* The server sends only the mutes still running when the page loaded; the line names its end time, so a lapsed one reads correctly too. */}
                     {!isMuted && typeMutes[c.key] && (
                       <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', marginTop: 2 }}>
-                        {t('ALERTS_TYPE_MUTED_UNTIL', { time: new Date(typeMutes[c.key]).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) })}
+                        {t('ALERTS_TYPE_MUTED_UNTIL', { time: new Date(typeMutes[c.key]).toLocaleTimeString(dateLocale(locale), { hour: '2-digit', minute: '2-digit' }) })}
+                        {' '}
+                        <button type="button" data-testid={`type-unmute-${c.key}`} onClick={() => clearTypeMute(c.key)} aria-label={`${t('ALERTS_UNMUTE_VERB')} ${c.title}`}
+                          style={{ background: 'none', border: 'none', padding: '4px 0', minHeight: 24, cursor: 'pointer', color: 'var(--accent)', textDecoration: 'underline', font: 'inherit' }}>
+                          {t('ALERTS_UNMUTE_VERB')}
+                        </button>
                       </div>
                     )}
                     {c.optIn && !isMuted && <DailySummaryHourPicker />}
