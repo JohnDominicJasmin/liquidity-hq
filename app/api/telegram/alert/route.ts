@@ -42,7 +42,7 @@ import { TF_MS } from '@/lib/candles';
 import { activeTypeMuteKeys, isTypeMuteRuleKey, typeMuteKeyboard } from '@/lib/alertTypeMute';
 import { loadTypeMutesByUser } from '@/lib/telegramTypeMute';
 import { appButtonRows } from '@/lib/telegramButtons';
-import { localizeTelegram, localizeKeyboard, tgLocaleOf, tgDateLocale, tgKeep, type TgLocale } from '@/lib/telegramI18n';
+import { localizeTelegram, localizeKeyboard, tgLocaleOf, tgDateLocale, tgKeep, tgText, type TgLocale } from '@/lib/telegramI18n';
 import { tgLabelsForAll } from '@/lib/telegramLabels';
 import { SQUEEZE_SCORE_MAX } from '@/lib/alertThresholdRanges';
 import { squeezeEngine } from '@/lib/squeezeEngine';
@@ -2279,6 +2279,18 @@ async function dispatchPush(queue: SignalEntry[], mutedByUser: Map<string, Set<s
 
   webpush.setVapidDetails(email, pubKey, privKey);
 
+  /* THE PUSH SPEAKS THE SUBSCRIBER'S LANGUAGE (alerts hunt, PM 2026-12-11), through the same label tables as the Telegram alert. A failed read leaves English. */
+  const pushLang = new Map<string, TgLocale>();
+  let pushLabels = new Map<TgLocale, Record<string, string> | null>();
+  try {
+    const userIds = [...new Set(subs.map(s => s.user_id))];
+    for (let i = 0; i < userIds.length; i += 200) {
+      const { data: langRows } = await admin.from(T.user_settings).select('user_id, language').in('user_id', userIds.slice(i, i + 200));
+      for (const row of langRows ?? []) pushLang.set(row.user_id as string, tgLocaleOf(row.language as string | null | undefined));
+    }
+    pushLabels = await tgLabelsForAll(pushLang.values());
+  } catch { /* English */ }
+
   // Group by coin - same logic as flushSignals
   const byCoin = new Map<string, SignalEntry[]>();
   for (const e of queue) {
@@ -2303,9 +2315,11 @@ async function dispatchPush(queue: SignalEntry[], mutedByUser: Map<string, Set<s
         // multi-signal line already covers several rule types (not just
         // ema_signal_*) and naming one of them here would misrepresent it as
         // covering the whole notification the way the single-signal body does.
+        const lang = pushLang.get(sub.user_id) ?? 'en';
+        const labels = pushLabels.get(lang) ?? null;
         const body = eligible.length === 1
-          ? `${label}: ${eligible[0].title}${eligible[0].ruleKey.startsWith('ema_signal_') ? ' · standard EMA' : ''}`
-          : `${label}: ${eligible.slice(0, 3).map(e => e.title).join(', ')}${eligible.length > 3 ? ` +${eligible.length - 3}` : ''}`;
+          ? localizeTelegram(`${label}: ${eligible[0].title}${eligible[0].ruleKey.startsWith('ema_signal_') ? ` · ${tgText('TG_PUSH_STANDARD_EMA', labels)}` : ''}`, lang, labels)
+          : tgText('TG_PUSH_ALIGNED', labels, { label, n: eligible.length });
         // The tap opens the coin the push is about (142cf).
         const payload = JSON.stringify({ title: 'LiquidityHQ', body, tag: `lhq-${coin}`, url: `/arena?coin=${encodeURIComponent(coin)}` });
         /* Re-checked at SEND time, not only at subscribe time (security audit #1413): a stored row that is not an https URL on a known push service is skipped, never called. Skipped is not a delivery failure, so it does not touch pushFailed. */
