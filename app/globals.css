@@ -9910,14 +9910,12 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 /* ONE MUTED SHADE FOR PLACEHOLDERS (#2875 G9): a field with no rule of its own showed the browser's grey (about 4:1 on the dark panels). The muted text token clears 4.5:1 on every surface in both themes; opacity 1 stops the browser fading it again. */
 ::placeholder { color: var(--txt3); opacity: 1; }
 /* ASK AI IN THE TAB BAR ON PHONES (owner, 2026-12-14): no floating button there, so nothing is covered. Desktop keeps the floating one.
-   A label too long for a sixth of a narrow screen wraps between words, and below 361 px all six step down together; none is cut. */
+   The labels are 10 px at least; one too long for a sixth of a narrow screen wraps to a second line and the bar grows to hold it, none is shrunk or cut. */
 @media (max-width: 767px) {
   [data-design="terminal"] .gchat-fab { display: none !important; }
-  [data-design="terminal"] .tnav-tab { min-width: 0; padding: 0 2px; }
-  [data-design="terminal"] .tnav-tab-label { text-align: center; line-height: 1.15; max-width: 100%; }
+  [data-design="terminal"] .tnav-tabs { height: auto; min-height: 60px; }
+  [data-design="terminal"] .tnav-tab { min-width: 0; padding: 4px 2px; gap: 4px; }
+  [data-design="terminal"] .tnav-tab-label { font-size: 10px; text-align: center; line-height: 1.15; max-width: 100%; overflow-wrap: anywhere; }
   [data-design="terminal"] button.tnav-tab-ai { background: none; border: 0; cursor: pointer; font: inherit; }
   [data-design="terminal"] .ob-checklist.ob-checklist-mini { right: 16px !important; }
-}
-@media (max-width: 360px) {
-  [data-design="terminal"] .tnav-tab-label { font-size: 8px; }
 }
