@@ -2244,6 +2244,9 @@ export const LABEL_KEYS = [
   'ALERTS_NO_PRICE_ALERTS_TITLE',
   'ALERTS_NO_PRICE_ALERTS_SUB',
   'ALERTS_PRICE_ALERT_FOOTER',
+  'ALERTS_PA_NOT_CONNECTED',
+  'ALERTS_PA_TURNED_OFF',
+  'ALERTS_PA_TURN_ON',
   // ALERTS_RECENTLY_FIRED_LABEL, ALERTS_REFRESH_BUTTON, ALERTS_NO_HISTORY_*,
   // ALERTS_AGO_* and ALERTS_AUTO_REFRESH_NOTE lived here for the "Recently
   // Fired" card, which was removed because it rendered an app-wide, in-memory
