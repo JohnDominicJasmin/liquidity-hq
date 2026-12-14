@@ -6,6 +6,7 @@ import { Turnstile, type TurnstileInstance } from '@marsidev/react-turnstile';
 import { getSupabase } from '@/lib/supabase';
 import { friendlyAuthError } from '@/lib/authErrors';
 import { useLabels } from '@/lib/labels';
+import { focusOnDesktop } from '@/lib/focusOnDesktop';
 import SkipToContent from '@/components/SkipToContent';
 
 const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? '';
@@ -87,7 +88,7 @@ export default function ForgotPasswordPage() {
                   onChange={e => setEmail(e.target.value)}
                   onKeyDown={e => e.key === 'Enter' && submit()}
                   autoComplete="email"
-                  autoFocus
+                  ref={focusOnDesktop}
                 />
               </div>
               <button

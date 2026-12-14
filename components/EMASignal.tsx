@@ -4,7 +4,6 @@ import { StrategySignal, StrategyVerdict, SIGNAL_OLD_BARS } from '@/lib/useEMASt
 import { CoinId } from '@/lib/marketStore';
 import { currencyPrefix } from '@/lib/coins';
 import { ROUND_TRIP_COST_PCT, TAKER_FEE_PCT, SLIPPAGE_PCT } from '@/lib/backtestEngine';
-import { withAlpha } from '@/lib/color';
 import { SkeletonBar } from '@/components/Skeleton';
 import { activatable } from '@/lib/activatable';
 import { useLabels } from '@/lib/labels';
@@ -13,6 +12,7 @@ import Link from 'next/link';
 import { Lock } from '@/components/icons';
 import { ProRow, useProLock } from '@/components/UpgradeGateModal';
 import { signalLockCopy } from '@/lib/signalCoinGate';
+import { planCopyVars } from '@/lib/planCopyVars';
 import { phaseI18n } from '@/lib/emaPhaseI18n';
 import { SHOW_PERFORMANCE_STATS } from '@/lib/flags';
 
@@ -117,7 +117,7 @@ function FreeLockedSignal({ coin }: { coin?: string }) {
 }
 
 function LockedSignal({ lock, coin }: { lock: 'signed_out' | 'free'; coin?: string }) {
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
   const base = signalLockCopy(lock);
   // Free and trial, and the signed-out line and button (#1263): labelled in every language.
   /* FREE: one line, no button (owner, 2026-11-17): "EMA signals for HYPE - Pro" with the lock icon. Signed out keeps its sign-up link. */
@@ -126,7 +126,7 @@ function LockedSignal({ lock, coin }: { lock: 'signed_out' | 'free'; coin?: stri
   return (
     <div data-testid="signal-locked" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '10px 12px', border: '0.5px solid var(--bdr)', background: 'var(--bg2)' }}>
       <Lock size={14} style={{ color: 'var(--txt3)' }} />
-      <span style={{ fontSize: 'var(--fs-label)', color: 'var(--txt2)' }}>{t('ARENA_SIGNED_OUT_LOCK_LINE')}</span>
+      <span style={{ fontSize: 'var(--fs-label)', color: 'var(--txt2)' }}>{t('ARENA_SIGNED_OUT_LOCK_LINE2', planCopyVars(locale))}</span>
       <Link href={copy.href} data-testid="signal-locked-link" style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '0 14px', border: '1px solid var(--accent)', color: 'var(--accent)', fontSize: 'var(--fs-label)', fontWeight: 700, textDecoration: 'none' }}>{t('ARENA_SIGNED_OUT_LOCK_CTA')}</Link>
     </div>
   );
@@ -336,7 +336,6 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
             /* An amber caution row (counter-trend): not a pass and not a fail, so it takes neither green nor red. */
             const warn = c.warn === true;
             const col  = warn ? 'var(--amber)' : pass === true ? 'var(--green-fg)' : pass === false ? 'var(--red)' : 'var(--txt-dim)';
-            const bg   = warn ? 'color-mix(in srgb, var(--amber) 8%, transparent)' : pass === true ? 'color-mix(in srgb, var(--green-2) 7%, transparent)' : pass === false ? 'color-mix(in srgb, var(--red) 7%, transparent)' : 'rgba(255,255,255,0.02)';
             const icon = warn ? '!' : pass === true ? '✓' : pass === false ? '✗' : '';   // an undetermined row has no mark (QA signed-out matrix: a bare dash)
             return (
               /* #939: the explain action was click-only. Spread conditionally -
@@ -350,8 +349,8 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
                   : {})}
                 style={{
                   display: 'flex', alignItems: 'center', gap: 6,
-                  padding: '5px 8px', borderRadius: 6,
-                  background: bg, border: `0.5px solid ${withAlpha(col, '22')}`,
+                  /* NEUTRAL ROW, COLOUR ONLY ON THE MARK (#2875 G8): the row used to be tinted and bordered red, green or amber; now only the tick or cross carries the colour. */
+                  padding: '5px 0',
                   cursor: canExplain ? 'pointer' : 'default',
                   transition: 'opacity 0.15s',
                 }}

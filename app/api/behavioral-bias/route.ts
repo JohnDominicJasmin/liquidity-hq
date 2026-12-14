@@ -11,6 +11,9 @@ import { answerWasCutOff } from '@/lib/xaiAnswer';
 import { isRoundPrice, stopLossNumber } from '@/lib/roundPrice';
 import { bearerToken } from '@/lib/bearerToken';
 import { localDateTime } from '@/lib/dailySummaryPrefs';
+import { flaggedBiasSets, flaggedBlock } from '@/lib/biasFlags';
+import { readJsonCapped } from '@/lib/requestBody';
+import { resolveToolLocale, withToolLanguage } from '@/lib/toolLanguage';
 
 const GROK_KEY = process.env.GROK_API_KEY ?? '';
 
@@ -31,12 +34,11 @@ function buildBiasPrompt(trades: Record<string, unknown>[], timeZone: string | n
   const losses = closed.filter(t => t.result === 'LOSS');
 
   /* An average of nothing is "-" (not available), never $0.00 or 0R: a model reads 0R as break-even. */
-  const avgWinUsd  = wins.length
-    ? wins.reduce((s, t) => s + ((t.pnl_usd as number) ?? 0), 0) / wins.length
-    : null;
-  const avgLossUsd = losses.length
-    ? Math.abs(losses.reduce((s, t) => s + ((t.pnl_usd as number) ?? 0), 0) / losses.length)
-    : null;
+  /* A TRADE WITH NO P&L RECORDED IS LEFT OUT OF THE AVERAGE, never counted as $0 (path 10 hunt): a $0 in the denominator pulled every average toward zero, while the R averages below already skipped them. */
+  const winsUsd   = wins.map(t => t.pnl_usd).filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+  const lossesUsd = losses.map(t => t.pnl_usd).filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+  const avgWinUsd  = winsUsd.length ? winsUsd.reduce((s, v) => s + v, 0) / winsUsd.length : null;
+  const avgLossUsd = lossesUsd.length ? Math.abs(lossesUsd.reduce((s, v) => s + v, 0) / lossesUsd.length) : null;
   const avgWinR    = wins.filter(t => t.pnl_r != null).length
     ? wins.reduce((s, t) => s + ((t.pnl_r as number) ?? 0), 0) / wins.filter(t => t.pnl_r != null).length
     : null;
@@ -82,7 +84,7 @@ function buildBiasPrompt(trades: Record<string, unknown>[], timeZone: string | n
     `Direction: ${t.direction}`,
     `Setup: ${t.setup_type}`,
     `Entry: $${t.entry_price}`,
-    `SL: $${t.stop_loss}`,
+    `SL: ${stopLossNumber(t.stop_loss) !== null ? '$' + t.stop_loss : 'no stop'}`,
     `Exit: ${t.exit_price != null ? '$' + t.exit_price : '-'}`,
     `Leverage: ${t.leverage ?? 1}x`,
     `Result: ${t.result}`,
@@ -99,6 +101,8 @@ function buildBiasPrompt(trades: Record<string, unknown>[], timeZone: string | n
     `Avg win: ${usd(avgWinUsd)} (${rr(avgWinR)}) | Avg loss: ${usd(avgLossUsd)} (${rr(avgLossR)}). A "-" means not available (no such trades, or no R recorded), not zero.`,
     `Round-number stop losses (two or fewer significant digits, e.g. 64000, 3500, 2.5, 0.12): ${roundStops} trades | Same-day trades after a loss: ${revengeCount} (${afterLossKnownClose} placed after the loss had closed, ${afterLossUnknownClose} after a trade whose close time is not recorded)`,
     `Losses larger than 1R (lost more than the planned stop): ${beyondStop}`,
+    '',
+    flaggedBlock(flaggedBiasSets(closed, t => dayOf(t.created_at, timeZone))),
     '',
     '=== TRADE LOG ===',
     tradeLines,
@@ -127,9 +131,9 @@ function buildBiasPrompt(trades: Record<string, unknown>[], timeZone: string | n
     '   - Are take-profits or targets placed at psychologically round numbers?',
     '   - Does the trader\'s stop loss placement appear based on $ amounts rather than price structure?',
     '',
-    '5. PNL_IMPACT - For each bias found, the trades you cited as evidence and the sum of their actual P&L from the log. Which bias\'s cited trades lost the most?',
-    '   Format: "Cited trades: [Disposition Effect: N trades, $X] [Overtrading: N trades, $Y] [Momentum Chasing: N trades, $Z] [Anchoring: N trades, $W]"',
-    '   These are sums of logged P&L, not what the trader would have made without the bias. Do not estimate that.',
+    '5. PNL_IMPACT - Report the FLAGGED TRADES figures above for each bias exactly as given (the server added them up: do not recompute, round or estimate them). Say which flagged set has the lowest logged P&L.',
+    '   Format: "Flagged trades: [Disposition Effect: N trades, $X] [Overtrading: N trades, $Y] [Momentum Chasing: N trades, $Z] [Anchoring: N trades, $W]"',
+    '   These are the logged P&L of the flagged trades, not what any bias cost the trader and not what the trader would have made without it. Never use the words cost or drag. The sets overlap: never add them together.',
     '',
     '6. PRIORITY_FIX - The one behavioral fix that would most improve results. Specific and actionable.',
     '',
@@ -143,7 +147,7 @@ function buildBiasPrompt(trades: Record<string, unknown>[], timeZone: string | n
     'ANCHORING_BIAS:',
     '[analysis + specific examples]',
     'PNL_IMPACT:',
-    '[cited trades and the sum of their logged P&L, per bias]',
+    '[the flagged trades and their logged P&L, per bias, as given above]',
     'PRIORITY_FIX:',
     '[the single highest-impact behavioral change with specific instructions]',
   ].join('\n');
@@ -155,6 +159,8 @@ export async function POST(req: NextRequest) {
 
   const { data: authData } = await getUserCompatForBilledCall(token);
   if (!authData.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  /* The reply language, from the page (an empty or older body is English). */
+  const toolLocale = resolveToolLocale(((await readJsonCapped(req, 1_024)).value as { locale?: unknown } | null)?.locale);
 
   // Pro-only. /upgrade sells the one-shot AI tools as a Pro feature
   // (UPGRADE_PRO_FEATURE_TOOL_POOL); this route is one of them. Without this
@@ -204,7 +210,7 @@ export async function POST(req: NextRequest) {
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${GROK_KEY}` },
     body: JSON.stringify({
       model: 'grok-4.3',
-      messages: [{ role: 'user', content: prompt }],
+      messages: [{ role: 'user', content: withToolLanguage(prompt, toolLocale) }],
       max_tokens: 1400,
     }),
     /* A network throw used to escape as a bare 500 with the use kept (#1631). It is given back, and answered like a non-2xx. */

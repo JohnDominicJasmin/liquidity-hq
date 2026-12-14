@@ -194,7 +194,7 @@ export default function BestHours() {
           {/* The clock has always shown the VIEWER'S own time (getLocalNow() is
               just new Date()), but the label named a single fixed zone - so a trader in
               London read their own 9am under someone else's label. Show the real zone. */}
-          {mounted && <span suppressHydrationWarning style={{ fontSize: 'var(--fs-body)', color: 'var(--txt3)', marginLeft: 8 }}>{locale === 'en' ? ampm + ' ' : ''}{localZoneAbbr()}</span>}
+          {mounted && <span suppressHydrationWarning style={{ fontSize: 'var(--fs-body)', color: 'var(--txt3)', marginLeft: 8 }}>{locale === 'en' ? ampm + ' ' : ''}{localZoneAbbr(new Date(), locale)}</span>}
         </div>
         <div suppressHydrationWarning style={{ fontSize: 'var(--fs-label)', color: 'var(--txt3)', marginTop: 4 }}>
           {mounted ? <>{days[localNow.getDay()]}, {months[localNow.getMonth()]} {localNow.getDate()} {localNow.getFullYear()}</> : ' '}
@@ -356,7 +356,7 @@ export default function BestHours() {
 
         {/* Current position label */}
         <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', textAlign: 'center' }}>
-          {t('HOURS_NOW_PREFIX')}<span suppressHydrationWarning style={{ color: 'var(--txt2)', fontWeight: 600 }}>{mounted ? <>{locale === 'en' ? <>{pad(h12)}:{pad(m)} {ampm}</> : <>{pad(h)}:{pad(m)}</>} {localZoneAbbr()}</> : '--:--'}</span>
+          {t('HOURS_NOW_PREFIX')}<span suppressHydrationWarning style={{ color: 'var(--txt2)', fontWeight: 600 }}>{mounted ? <>{locale === 'en' ? <>{pad(h12)}:{pad(m)} {ampm}</> : <>{pad(h)}:{pad(m)}</>} {localZoneAbbr(new Date(), locale)}</> : '--:--'}</span>
           {mounted && win && <span className="hours-now-win" style={{ marginLeft: 8, color: win.color, fontWeight: 600 }}>{t('HOURS_DOT_SEPARATOR')} {trText(t, win.name)}</span>}
           {mounted && dead && <span style={{ marginLeft: 8, color: 'var(--red)', fontWeight: 600 }}>{t('HOURS_DOT_DEAD_ZONE')}</span>}
         </div>

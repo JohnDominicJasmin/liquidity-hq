@@ -40,7 +40,8 @@ const WED_NOON_UTC = Date.UTC(2026, 8, 30, 12, 0, 0);
 const pinClock = (t: TestContext) => t.mock.timers.enable({ apis: ['Date'], now: WED_NOON_UTC });
 
 /* #2665 (#1185): the card DESCRIBES what the data shows, it never advises. The three banded verdicts were "Good time to trade" / "Decent conditions - be selective" / "Weak setup - better to wait". */
-const BANDED_VERDICTS = ['Most signals agree', 'Signals are mixed', 'Few signals agree'];
+/* RE-ANCHORED for #3256: the verdict words name the score for what it is (conditions), the sub-lines say what scored, and every factor says its points; the score arithmetic and the bands are unchanged. */
+const BANDED_VERDICTS = ['Strong conditions', 'Mixed conditions', 'Weak conditions'];
 
 function coin(overrides: Partial<CoinData> = {}): CoinData {
   return {
@@ -116,7 +117,7 @@ test('M2. Fear & Greed loaded, coin loaded (price streaming) but funding rate st
   assert.equal(r.band, null);
   assert.ok(!BANDED_VERDICTS.includes(r.verdict));
   assert.equal(factor(r, 'fund').value, 'Reading…', 'the Funding cell names a side ("Neutral") for a rate that has not loaded');
-  assert.equal(factor(r, 'fng').sub, '62', 'the Fear & Greed that DID load is not shown');
+  assert.equal(factor(r, 'fng').sub, '62, 18 of 25 points', 'the Fear & Greed that DID load is not shown, with its points');
 });
 
 test('M3. funding loaded, Fear & Greed still null: pending on Fear & Greed alone, and the Fear & Greed cell shows no number - before the fix it showed the invented "50"', (t) => {
@@ -139,7 +140,7 @@ test('M4. both loaded (F&G 62, funding +0.03%, no walls): the read resolves with
   assert.deepEqual(r.missing, []);
   assert.equal(r.score, 68);
   assert.equal(r.band, 'mid');
-  assert.equal(r.verdict, 'Signals are mixed');
+  assert.equal(r.verdict, 'Mixed conditions');
   assert.equal(factor(r, 'fund').value, 'Long-heavy');
 });
 
@@ -167,7 +168,7 @@ test('M7. CONTROL: a REAL neutral market (F&G 50, funding exactly 0) still score
   assert.deepEqual(r.missing, []);
   assert.equal(r.score, 40);
   assert.equal(r.band, 'weak');
-  assert.equal(r.verdict, 'Few signals agree');
+  assert.equal(r.verdict, 'Weak conditions');
 });
 
 test('M8. boundary: a Fear & Greed of 0 is a real reading (Extreme fear), not a missing one - the check is "== null", not falsy', (t) => {

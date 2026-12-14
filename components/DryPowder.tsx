@@ -103,7 +103,7 @@ export default function DryPowder() {
 
       const headers = { Authorization: `Bearer ${token}` };
       /* TWO REQUESTS, STARTED TOGETHER: the supply figures (about a second, no AI) and the AI text (up to 25 s on the server). The card shows the figures as soon as they arrive and fills the text in after. */
-      const askAi = () => fetch('/api/dry-powder', { headers }).then(r => r.json().then(j => ({ ok: r.ok, status: r.status, json: j as { analysis?: string; error?: string; pending?: boolean; from?: string } }))).catch(() => null);
+      const askAi = () => fetch(`/api/dry-powder?locale=${encodeURIComponent(locale)}`, { headers }).then(r => r.json().then(j => ({ ok: r.ok, status: r.status, json: j as { analysis?: string; error?: string; pending?: boolean; from?: string } }))).catch(() => null);
       const aiReq = askAi();
       const res  = await fetch('/api/dry-powder?part=numbers', { headers });
       const json = await res.json() as {

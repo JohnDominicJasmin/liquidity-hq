@@ -9,6 +9,9 @@ import { TEXT_LIMITS, clip } from '@/lib/ownRowLimits';
 import { getUserCompatForBilledCall } from '@/lib/authUser';
 import { userClient } from '@/lib/supabase-user';
 import { bearerToken } from '@/lib/bearerToken';
+import { answerWasCutOff } from '@/lib/xaiAnswer';
+import { readJsonCapped } from '@/lib/requestBody';
+import { resolveToolLocale, withToolLanguage } from '@/lib/toolLanguage';
 
 const GROK_KEY = process.env.GROK_API_KEY ?? '';
 
@@ -113,6 +116,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!GROK_KEY) return NextResponse.json({ error: 'AI service not configured' }, { status: 503 });
 
   const { id } = await params;
+  /* The reply language, from the page (an empty body, as an older tab sends, is English). */
+  const toolLocale = resolveToolLocale(((await readJsonCapped(req, 1_024)).value as { locale?: unknown } | null)?.locale);
 
   const [{ data: hyp }, { data: evs }] = await Promise.all([
     sb(token).from(T.hypotheses).select('*').eq('id', id).eq('user_id', authData.user.id).single(),
@@ -139,7 +144,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${GROK_KEY}` },
       body: JSON.stringify({
         model: 'grok-4.3',
-        messages: [{ role: 'user', content: prompt }],
+        messages: [{ role: 'user', content: withToolLanguage(prompt, toolLocale) }],
         max_tokens: 800,
       }),
       signal: AbortSignal.timeout(30000),
@@ -147,12 +152,18 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (!r.ok) {
       await refundToolUsage(authData.user.id, 'hypothesisAnalyze', reservedOn);
       const e = await r.json().catch(() => ({})) as { error?: string };
-      return NextResponse.json({ error: e.error ?? 'AI error' }, { status: 502 });
+      /* The provider's own error text is logged, never shown (#1631), as on the other AI tool routes. */
+      return apiError('hypotheses/[id]/analyze', e.error ?? 'upstream AI error', 502, 'AI service error');
     }
     const d = await r.json();
     billed = true;   // 2xx: the tokens are billed from here
     await recordAiCall({ userId: authData.user.id, callType: 'hypothesis_analyze', model: d.model ?? 'grok-4.3', usage: d.usage });
     analysis = d.choices?.[0]?.message?.content ?? '';
+    /* AN EMPTY OR CUT-OFF ANSWER IS NOT AN ANALYSIS: it is handed back and nothing is stored (it used to be parsed to an UNCLEAR verdict, written to the hypothesis and kept as a use). */
+    if (!analysis.trim() || answerWasCutOff(d)) {
+      const refunded = (await refundToolUsage(authData.user.id, 'hypothesisAnalyze', reservedOn)) !== null;
+      return NextResponse.json({ error: refunded ? 'The AI answer was incomplete. Nothing was charged. Try again.' : 'The AI answer was incomplete. Try again.', code: 'AI_INCOMPLETE', refunded }, { status: 502 });
+    }
   } catch (e) {
     if (!billed) await refundToolUsage(authData.user.id, 'hypothesisAnalyze', reservedOn);
     return apiError('hypotheses/[id]/analyze', e, 500, 'Request failed');
@@ -182,7 +193,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     : 'active';
 
   // #1632 H1: the database limits these columns (migration 20261021e); an over-long AI answer is cut, never refused (a refused update loses the analysis).
-  await sb(token).from(T.hypotheses).update({
+  const { error: saveError } = await sb(token).from(T.hypotheses).update({
     grok_verdict: normalizedVerdict,
     grok_reasoning: clip(reasoning, TEXT_LIMITS.aiLong),
     grok_evidence_assessment: clip(analysis, TEXT_LIMITS.aiLong),
@@ -192,8 +203,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     status: newStatus,
     updated_at: new Date().toISOString(),
   }).eq('id', id).eq('user_id', authData.user.id);
-
+  /* THE WRITE IS CHECKED: the answer is shown either way (the use is spent), and `saved: false` says it was not stored, so the page does not pretend the card was updated. */
+  if (saveError) console.error(`[hypotheses/analyze] verdict not saved: ${saveError.message}`);
   return NextResponse.json({
+    saved: !saveError,
     verdict: normalizedVerdict,
     evidence_assessment: reasoning,
     confidence,

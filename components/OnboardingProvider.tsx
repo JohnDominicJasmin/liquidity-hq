@@ -51,6 +51,22 @@ const DB_COL: Record<OnboardingKey, string> = {
   coins:           'checklist_coins',
 };
 
+/* A TICK THAT COULD NOT BE SAVED IS KEPT ON THIS DEVICE AND SENT AGAIN ON THE NEXT LOAD (first-hour bug hunt, PM 2026-12-11). markDone used to ignore a failed save: the tick showed, then was gone after a reload,
+   and nothing said why. Now a failed save is tried once more by itself; if that fails too, the key is remembered here, the tick stays on screen, and the next load of the same account sends it. No message. */
+const PENDING_KEY = 'lhq_onb_pending_v1';
+function readPending(userId: string): OnboardingKey[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(`${PENDING_KEY}:${userId}`) ?? '[]');
+    return Array.isArray(raw) ? raw.filter((k): k is OnboardingKey => typeof k === 'string' && k in DB_COL) : [];
+  } catch { return []; }
+}
+function writePending(userId: string, keys: OnboardingKey[]): void {
+  try {
+    if (keys.length === 0) localStorage.removeItem(`${PENDING_KEY}:${userId}`);
+    else localStorage.setItem(`${PENDING_KEY}:${userId}`, JSON.stringify([...new Set(keys)]));
+  } catch { /* storage blocked: the tick is only on screen */ }
+}
+
 export default function OnboardingProvider({ children }: { children: React.ReactNode }) {
   const { user, loading: authLoading } = useAuth();
   /* The Telegram tick is DERIVED, not stored - see `telegram` in the context value below. Safe to
@@ -101,6 +117,14 @@ export default function OnboardingProvider({ children }: { children: React.React
         } else {
           await sb.from(T.user_onboarding).upsert({ user_id: user.id }, { onConflict: 'user_id', ignoreDuplicates: true });
         }
+        // Ticks that could not be saved last time: shown now, sent again, forgotten once the save lands.
+        const pending = readPending(user.id);
+        if (pending.length > 0) {
+          setState(prev => ({ ...prev, ...Object.fromEntries(pending.map(k => [k, true])) }));
+          const { error: resyncErr } = await sb.from(T.user_onboarding).upsert(
+            { user_id: user.id, ...Object.fromEntries(pending.map(k => [DB_COL[k], true])), updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+          if (!resyncErr) writePending(user.id, []);
+        }
       } catch {
         setLoadError(true);
       } finally {
@@ -118,9 +142,15 @@ export default function OnboardingProvider({ children }: { children: React.React
     });
     const sb = getSupabase();
     if (!sb || !user) return;
-    sb.from(T.user_onboarding)
-      .upsert({ user_id: user.id, [DB_COL[key]]: true, updated_at: new Date().toISOString() }, { onConflict: 'user_id' })
-      .then(() => {});
+    const userId = user.id;
+    const save = () => Promise.resolve(sb.from(T.user_onboarding)
+      .upsert({ user_id: userId, [DB_COL[key]]: true, updated_at: new Date().toISOString() }, { onConflict: 'user_id' }))
+      .then(r => !r.error, () => false);
+    void save().then(async ok => {
+      if (ok) return;
+      await new Promise(r => setTimeout(r, 2000));   // once more, by itself
+      if (!(await save())) writePending(userId, [...readPending(userId), key]);
+    });
   }, [user]);
 
   // Global event bridge - any page can fire: window.dispatchEvent(new CustomEvent('onboarding:done', { detail: 'grok' }))

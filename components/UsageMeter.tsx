@@ -34,14 +34,14 @@ function StatBlock({ label, used, limit }: { label: string; used: number; limit:
 export function UsageInline() {
   const { user } = useAuth();
   const { usage } = useGrokUsage();
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
   const [resetTime, setResetTime] = useState<string | null>(null);
   useEffect(() => {
-    const tick = () => setResetTime(nextResetLocalTime());
+    const tick = () => setResetTime(nextResetLocalTime(locale));
     tick();
     const id = setInterval(tick, 5 * 60_000);
     return () => clearInterval(id);
-  }, []);
+  }, [locale]);
   if (!user || !usage) return null;
   const color = (u: number, l: number) => (l > 0 && u / l >= 1 ? 'var(--red)' : l > 0 && u / l >= 0.8 ? 'var(--amber)' : 'var(--txt2)');
   return (
@@ -57,17 +57,17 @@ export function UsageInline() {
 export default function UsageMeter() {
   const { user, isPro } = useAuth();
   const { usage } = useGrokUsage();
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
   const [resetTime, setResetTime] = useState<string | null>(null);
 
   useEffect(() => {
-    const tick = () => setResetTime(nextResetLocalTime());
+    const tick = () => setResetTime(nextResetLocalTime(locale));
     tick();
     // Just keeps the clock-time string correct if the tab is left open past
     // midnight - not a countdown, so it doesn't need to be frequent.
     const id = setInterval(tick, 5 * 60_000);
     return () => clearInterval(id);
-  }, []);
+  }, [locale]);
 
   if (!user) return null;
   /* ONE HEIGHT FOR EVERY ACCOUNT, from first paint (PM audit of #2368): the plan is unknown until the subscription read settles, so a per-tier slot shifts. The Free row used to be 62 px because the Upgrade

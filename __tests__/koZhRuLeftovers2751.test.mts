@@ -41,7 +41,7 @@ test('R2. the source line: label for the exact API string, anything else as sent
 /* RE-ANCHORED for #3185 (B54): the badge tooltip now says the grade AND the words (the same COIN_HEALTH_GRADE_ARIA sentence as the accessible name), built from the label by key; the two count chips got a tooltip and an accessible name. */
 test('R3. the coin-health badge tooltip says the grade and the label by key, never the English field', () => {
   const lines = ARENA.split(/\r?\n/).filter((l) => l.includes('healthGradeA11y(h.grade, h.labelKey, t)')); assert.equal(lines.length, 1, 'the badge span is not found exactly once');
-  assert.ok(lines[0].includes("title={t('COIN_HEALTH_GRADE_ARIA', { grade: h.grade, label: t(h.labelKey) })}"), 'the tooltip is not the grade sentence built from t(h.labelKey)'); assert.ok(!ARENA.includes('title={h.label}'), 'the English label field is a tooltip again');
+  assert.ok(lines[0].includes('title={healthGradeName(h.grade, h.labelKey, t)}'), 'the tooltip is not the grade sentence built from the label key (RE-ANCHORED for #3254: through healthGradeName, which names a partial read without its letter)'); assert.ok(!ARENA.includes('title={h.label}'), 'the English label field is a tooltip again');
 });
 test('R3b. #3185 the up and down count chips on the coin bar say what they count, in the tooltip and the accessible name', () => {
   for (const [key, count] of [['ARENA_COUNT_SHORT_HEAVY_TIP', 'sqzCount'], ['ARENA_COUNT_LONG_HEAVY_TIP', 'flushCount']] as const) {

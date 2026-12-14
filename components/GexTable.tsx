@@ -3,13 +3,12 @@ import { useMarket } from '@/lib/marketStore';
 import { SkeletonBar } from '@/components/Skeleton';
 import { useLabels } from '@/lib/labels';
 import { useGraceElapsed } from '@/lib/useGrace';
+import { fmtUsdCompactBody } from '@/lib/fmtUsdCompact';
 
 function fmtGex(v: number): string {
   const abs = Math.abs(v);
   const sign = v >= 0 ? '+' : '−';
-  if (abs >= 1e9) return sign + '$' + (abs / 1e9).toFixed(2) + 'B';
-  if (abs >= 1e6) return sign + '$' + (abs / 1e6).toFixed(0) + 'M';
-  return sign + '$' + abs.toFixed(0);
+  return sign + '$' + fmtUsdCompactBody(abs, { b: 2, m: 0, k: null });
 }
 
 export default function GexTable() {
