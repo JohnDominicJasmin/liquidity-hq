@@ -62,7 +62,7 @@ export default function Disclaimer() {
           {t('DISCLAIMER_FOOTER_ACKNOWLEDGEMENT')}
         </p>
         <p style={{ marginTop: 20, display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'center' }}>
-          <span>{t('DISCLAIMER_FOOTER_COPYRIGHT', { year: new Date().getFullYear() })}</span>
+          <span>{t('DISCLAIMER_FOOTER_COPYRIGHT2', { year: new Date().getFullYear() })}</span>
           <Link href="/about" style={{ color: 'var(--txt3)', textDecoration: 'underline', display: 'inline-flex', alignItems: 'center', minHeight: 24 }}>{t('DISCLAIMER_FOOTER_ABOUT_LINK')}</Link>
         </p>
       </div>

@@ -141,6 +141,8 @@ export interface WhopPayment {
    *  grant time because it is the ONLY id a later cancellation can be matched on: `membership.updated` carries the membership, not the
    *  payment and not our account. Null when the body does not carry it, which costs nothing but the ability to show a cancel state. */
   membershipId: string | null;
+  /** WHEN THE MONEY WAS PAID, from the payment's own `paid_at` (else `created_at`), as an ISO string, or null. Not used to decide WHETHER to grant, only to count the period from the payment and not from the day Whop's retry was delivered. */
+  paidAt: string | null;
 }
 
 export type WhopDecision =
@@ -247,9 +249,11 @@ export function readWhopPayment(event: Record<string, unknown>): WhopPayment | n
     const contradicted = substatus !== null && substatus !== 'succeeded';
     const paid = status === null ? null : status === 'paid' && !contradicted;
 
+    const paidAtRaw = str(data?.paid_at) ?? str(data?.created_at);
     return {
       kind,
       eventName: type,
+      paidAt: paidAtRaw && Number.isFinite(Date.parse(paidAtRaw)) ? new Date(paidAtRaw).toISOString() : null,
       paymentId: str(data?.id),
       planId,
       amount,
