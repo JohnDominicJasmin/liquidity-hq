@@ -1539,7 +1539,7 @@ body.ticker-on .breaking-alert { top: calc(var(--appbar-h) + var(--strip-h) + 32
 .sc-next-timer { font-size: var(--fs-data); font-weight: 700; color: var(--txt2); font-variant-numeric: tabular-nums; }
 
 /* ── Notable Signals rows ── */
-.nbs-row          { display: flex; align-items: center; gap: 10px; padding: 9px 8px; margin: 0 -8px; border-radius: 8px; transition: background 0.12s; cursor: pointer; }
+.nbs-row          { display: flex; align-items: center; gap: 10px; padding: 9px 8px; margin: 0 -8px; border-radius: 0; transition: background 0.12s; cursor: pointer; }
 .nbs-row:hover    { background: var(--bg2); }
 .nbs-arrow        { font-size: 1.25rem; color: var(--txt2); flex-shrink: 0; line-height: 1; transition: color 0.12s, transform 0.12s; }
 .nbs-row:hover .nbs-arrow { color: #fff; transform: translateX(2px); }
@@ -2779,7 +2779,7 @@ button.gchat-send:disabled { opacity: 1; background: var(--bg3); border-color: v
    in the current design's light block, so both current-design renders are
    byte-identical. */
 .liq-current-bar { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: color-mix(in srgb, var(--accent-2) 9%, transparent); border-top: 1px solid color-mix(in srgb, var(--accent-2) 28%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--accent-2) 28%, transparent); border-left: 3px solid var(--accent-2); margin: 2px 0; }
-.liq-current-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--purple); box-shadow: 0 0 8px var(--purple); flex-shrink: 0; }
+.liq-current-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--purple); flex-shrink: 0; }
 .liq-current-price { font-size: var(--fs-data); font-weight: 700; color: #fff; font-family: var(--font-mono), monospace; font-variant-numeric: tabular-nums; }
 .liq-current-chg { font-size: var(--fs-data); font-weight: 700; font-variant-numeric: tabular-nums; }
 .liq-current-tag { font-size: var(--fs-caption); font-weight: 700; color: var(--txt2); }   /* plain text, not a capsule (#2875 G6) */
@@ -2962,10 +2962,10 @@ button.gchat-send:disabled { opacity: 1; background: var(--bg3); border-color: v
 .gex-flip-row span { color: var(--txt3); font-weight: 600; }
 
 /* ── Macro Correlation Strip ── */
-.macro-strip { background: linear-gradient(135deg, rgba(26,122,255,0.06) 0%, rgba(20,90,220,0.03) 100%); border: 0.5px solid var(--bdr); border-radius: var(--radius-card); padding: 14px 16px 12px; margin-bottom: 8px; }
+.macro-strip { background: var(--accent-bg); border: 0.5px solid var(--bdr); border-radius: var(--radius-card); padding: 14px 16px 12px; margin-bottom: 8px; }
 .macro-strip-title { font-size: var(--fs-micro); font-weight: 700; color: var(--txt3); margin-bottom: 10px; }
 .macro-strip-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.macro-item { background: var(--bg2); border: 0.5px solid var(--bdr); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.macro-item { background: var(--bg2); border: 0.5px solid var(--bdr); border-radius: 0; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
 .macro-item-label { font-size: var(--fs-micro); font-weight: 700; color: var(--txt3); }
 .macro-item-price { font-size: var(--fs-data); font-weight: 700; color: var(--txt); font-variant-numeric: tabular-nums; }
 .macro-item-chg { font-size: var(--fs-data); font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -3938,7 +3938,7 @@ button.mb-brief-btn:disabled:not(.loading) { opacity: 1; background: var(--bg3);
 .corr-grid-outer::after {
   content: ''; position: absolute; right: 0; top: 0; bottom: 0; width: 32px;
   background: linear-gradient(to right, transparent, var(--bg1));
-  pointer-events: none; border-radius: 0 12px 12px 0;
+  pointer-events: none;
 }
 .corr-grid-wrap  { overflow-x: auto; margin-bottom: 4px; -webkit-overflow-scrolling: touch; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.15) transparent; }
 .corr-scroll-hint { font-size: var(--fs-caption); color: var(--txt3); text-align: right; margin-bottom: 8px; display: none; }
@@ -9701,6 +9701,15 @@ html .csb2-grade-legend { display: flex; flex-wrap: wrap; gap: 2px 14px; }
 html .csb2-grade-legend > span { white-space: nowrap; }
 
 
+/* DASHBOARD slop polish (M6 item 8): the flag line in the Market read card and the tiles in the Coin signals card lose their boxes; the flag tag is plain text. */
+html .mr-flag { border: 0; background: none; padding: 0; }
+html .mr-flag-tag { background: none; padding: 0; border-radius: 0; }
+html #tour-coin-signals .edge-card { border: 0; border-radius: 0; background: none; padding: 0; }
+/* TEXT NEVER ON A PANEL'S EDGE (owner, page 9): the cells lost their boxes and with them their padding, so the panel keeps the calendar's 16 px, and the panel titles the same. */
+html #tour-coin-signals { padding: 0 16px 12px; }
+html #tour-coin-signals .edge-grid { column-gap: 16px; margin-bottom: 0; }
+html #tour-best-setup > .dash-section { padding-inline: 16px; }
+
 /* ARENA polish (#2875 PR 3, these four only): the "updated" pill is plain small text. */
 html .av-updated { background: none; border-color: transparent; padding-inline: 0; font-weight: 400; color: var(--txt3); }
 
@@ -9722,6 +9731,11 @@ html .ntab-count { background: none; color: inherit; padding: 0; font-weight: 40
 html .mb-macro-item { background: none; border: 0; padding: 0; }
 html .mb-macro-row { gap: 16px; }
 html .mb-page .lbl { font-family: var(--font-sans); font-size: var(--fs-label); color: var(--txt2); }
+/* HOURS IN THE PAGE'S OWN FACE, FLAT (UI avoid list, item 118, PM 2026-12-10): the section labels are not monospace, the rule after a section name is gone, and an upcoming window is a plain row, not a bordered box inside the card. */
+html .hours-term-wrap .lbl,
+html .hours-term-wrap .dash-section { font-family: var(--font-sans); font-size: var(--fs-label); color: var(--txt2); }
+html .hours-term-wrap .dash-section::after { display: none; }
+html .hours-term-wrap .nw-row { padding: 6px 0; background: none; border: 0; }
 
 
 /* MARKETS polish (#2875 PR 8): the grade key spaced instead of dot-joined. */
@@ -9867,3 +9881,5 @@ html .csb2-grade-legend > span { white-space: nowrap; }
 
 /* The notes under the BTC-alt average on /correlation: how many coins it rests on, how old it is, the rule of thumb (path 17). */
 .corr-note { font-size: var(--fs-caption); color: var(--txt3); margin-top: 4px; }
+
+.macro-item-why { font-size: var(--fs-micro); color: var(--txt3); margin-top: 2px; }
