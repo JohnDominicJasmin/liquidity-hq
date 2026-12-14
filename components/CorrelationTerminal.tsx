@@ -263,7 +263,8 @@ export default function CorrelationTerminal() {
         ))}
       </div>
 
-      {loading && <LoadingState message={t('CORRELATION_LOADING_MESSAGE')} />}
+      {/* The loading card that sat here took its own height and then left, moving the grid and the pair lists up. The grid below is already on screen, so the status is now spoken only (screen readers), and nothing moves. */}
+      {loading && <div className="sr-only" role="status">{t('CORRELATION_LOADING_MESSAGE')}</div>}
 
       {/* EVERY READ FAILED: the panels stay out (no grid of blanks) and, because that would leave the whole page empty, one plain line and Try again take their place (#2875 item 10; 142gg). The retry above also runs by itself. */}
       {(allFailed || qaForceFail) && <LoadFailedNotice message={t('CORRELATION_LOAD_FAILED')} onRetry={() => { retryRef.current = true; setRetryTick(n => n + 1); }} />}
