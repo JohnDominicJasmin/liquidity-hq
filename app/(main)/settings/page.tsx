@@ -1,4 +1,5 @@
 'use client';
+import { signInReturnHref } from '@/lib/signInWall';
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/components/AuthProvider';
@@ -344,6 +345,29 @@ export default function SettingsPage() {
     }).catch(() => {});
   }, []);
 
+  /* A SUBSCRIPTION THIS BROWSER ALREADY HOLDS BELONGS TO WHOEVER IS SIGNED IN HERE (alerts hunt, PM 2026-12-11). Once per account on this page, when the plan allows push and the permission is granted, the browser's subscription is sent again: the
+     server moves a row to the caller only when the keys match, which is this same browser, so "Push active" is true for this account and alerts reach it. */
+  const pushClaimedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!user || authEntitlement !== 'entitled' || pushClaimedFor.current === user.id) return;
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    pushClaimedFor.current = user.id;
+    void (async () => {
+      try {
+        const reg = await navigator.serviceWorker.ready;
+        const sub = await reg.pushManager.getSubscription();
+        if (!sub) return;
+        const token = await getAuthToken();
+        const res = await fetch('/api/push/subscribe', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+          body: JSON.stringify(sub.toJSON()),
+        });
+        if (res.ok) setPushEnabled(true);
+      } catch { /* the toggle keeps what the browser says; the next visit tries again */ }
+    })();
+  }, [user?.id, authEntitlement]);  // eslint-disable-line react-hooks/exhaustive-deps
+
   async function savePassword() {
     if (!pwNew || pwLoading) return;   // Enter on the confirm field is not the button: no second request while one runs
     if (pwNew !== pwConfirm) { setPwError(t('SETTINGS_PASSWORD_MISMATCH')); return; }
@@ -401,12 +425,14 @@ export default function SettingsPage() {
         const sub = await reg.pushManager.getSubscription();
         if (sub) {
           const token = await getAuthToken();
-          await fetch('/api/push/subscribe', {
+          const del = await fetch('/api/push/subscribe', {
             method: 'DELETE',
             headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
             body: JSON.stringify({ endpoint: sub.endpoint }),
           });
-          await sub.unsubscribe();
+          /* Both answers are read: the server must have dropped the row AND the browser its subscription, or the toggle stays on (it says what is true). */
+          if (!del.ok) throw new Error(`push unsubscribe rejected: HTTP ${del.status}`);
+          if (!(await sub.unsubscribe())) throw new Error('push unsubscribe refused by the browser');
         }
         setPushEnabled(false);
       } else {
@@ -520,7 +546,7 @@ export default function SettingsPage() {
             }}>
               {t('SETTINGS_CREATE_FREE_ACCOUNT')}
             </Link>
-            <Link href="/login" style={{
+            <Link href={signInReturnHref('/settings')} style={{
               flex: 1, display: 'block', padding: '9px 0', borderRadius: 'var(--radius-card)',
               border: '0.5px solid var(--bdr)', color: 'var(--txt2)',
               fontSize: 'var(--fs-caption)', fontWeight: 600, textAlign: 'center', textDecoration: 'none',
@@ -882,8 +908,9 @@ export default function SettingsPage() {
               <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>
                 {pushError
                   ? <span role="alert" style={{ color: 'var(--red)' }}>{t('SETTINGS_PUSH_ENABLE_FAILED')}</span>
-                  : pushEnabled ? t('SETTINGS_PUSH_ACTIVE')
-                    : entitlementStatus === 'not_entitled' ? t('UPGRADE_GATE_PRO_FEATURE_LABEL') : t('SETTINGS_PUSH_INACTIVE')}
+                  /* THE PLAN COMES FIRST (alerts hunt, PM 2026-12-11): with the plan ended the alert job sends no push, so "Push active" was a false status; the browser's own subscription is not what decides. */
+                  : entitlementStatus === 'not_entitled' ? t('UPGRADE_GATE_PRO_FEATURE_LABEL')
+                    : pushEnabled ? t('SETTINGS_PUSH_ACTIVE') : t('SETTINGS_PUSH_INACTIVE')}
               </div>
               {pushNote && <div role="alert" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', marginTop: 4, lineHeight: 1.5 }}>{t(pushNote)}</div>}
             </div>
