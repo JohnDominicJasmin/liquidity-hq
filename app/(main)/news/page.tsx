@@ -733,7 +733,7 @@ export default function NewsPage() {
                 </div>
                 <h3 className="ncard-grid-headline">{decodeEntities(g.headline)}</h3>
                 <div className="ncard-grid-actions">
-                  <ImpactChip note={g.note} color="var(--accent)" />
+                  <ImpactChip note={g.note} color="var(--txt3)" />
                   <button className="ncard-ask-btn" onClick={() => askGrok({ headline: g.headline, source: g.source, ts: g.ts, type: 'amber' }, t, nowMs)}>{t('NEWS_ASK_AI_BUTTON')}</button>
                 </div>
               </div>

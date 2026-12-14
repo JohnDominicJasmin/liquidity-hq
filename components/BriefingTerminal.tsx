@@ -15,7 +15,6 @@ import SessionCountdown from '@/components/SessionCountdown';
 import { useAuth } from '@/components/AuthProvider';
 import { BRIEF_AT_NAME, BRIEF_NAME, readTabItem, writeTabItem } from '@/lib/accountStorage';
 import { useGrokUsage } from '@/components/GrokUsageProvider';
-import { withAlpha } from '@/lib/color';
 import { accountRatio } from '@/lib/accountRatioVenue';
 import { getAuthToken } from '@/lib/supabase';
 import { nextResetLocalTime, localZoneAbbr } from '@/lib/resetTime';
@@ -751,12 +750,9 @@ export default function BriefingTerminal() {
                       <div style={{ fontSize: 'var(--fs-label)', fontWeight: 800, color: 'var(--txt)', minWidth: 48, letterSpacing: '-0.3px' }}>
                         {label}
                       </div>
-                      <div style={{ display: 'flex', gap: 5, flex: 1, flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', columnGap: 14, rowGap: 4, flex: 1, flexWrap: 'wrap' }}>
                         {chips.map(chip => (
-                          <span key={chip.text} style={{
-                            fontSize: 'var(--fs-caption)', fontWeight: 700, padding: '2px 7px', borderRadius: 0, flexShrink: 0,
-                            color: chip.color, background: withAlpha(chip.color, '18'), border: `0.5px solid ${withAlpha(chip.color, '50')}`,
-                          }}>{chip.text}</span>
+                          <span key={chip.text} style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, flexShrink: 0, color: chip.color }}>{chip.text}</span>
                         ))}
                       </div>
                       <span className="nbs-arrow">›</span>
