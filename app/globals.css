@@ -3987,9 +3987,9 @@ button.mb-brief-btn:disabled:not(.loading) { opacity: 1; background: var(--bg3);
 .frh-spark-th    { min-width: 120px; }
 .frh-spark-cell  { min-width: 120px; width: 160px; padding: 3px 8px !important; }
 
-.frh-summary-bar     { display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: rgba(255,255,255,0.03); border: 0.5px solid var(--bdr); border-radius: 8px; margin-bottom: 10px; flex-wrap: wrap; }
-.frh-summary-heading { font-size: var(--fs-micro); font-weight: 600; color: var(--txt3); margin-right: 2px; }
-.frh-summary-item    { font-size: var(--fs-caption); font-weight: 500; display: flex; align-items: center; gap: 4px; }
+.frh-summary-bar     { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 8px; padding: 8px 14px; margin-bottom: 10px; }   /* three equal columns, the number over its word (owner, page 10) */
+.frh-summary-heading { grid-column: 1 / -1; font-size: var(--fs-micro); font-weight: 600; color: var(--txt3); }
+.frh-summary-item    { font-size: var(--fs-caption); font-weight: 500; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; }
 .frh-summary-count   { font-size: var(--fs-data); font-weight: 800; font-variant-numeric: tabular-nums; }
 /* --txt2, not --bdr2 (#761). A BORDER token as a text colour is a category
    error: --bdr2 is a hairline, so it is defined to sit about a shade from its
@@ -9928,4 +9928,21 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 .gchat-meta-row { flex-wrap: wrap; }
 @media (max-width: 767px) {
   .arena-run-row > button { white-space: normal !important; text-overflow: clip !important; line-height: 1.2; min-height: 44px; }
+/* THE FUNDING TABLE FITS A PHONE (owner, page 10): coin, current with its average under it, one signal word and the line; no sideways scroll. */
+.frh-under { display: none; }
+/* The explainer under the chart is words, not a box (owner, page 10). */
+.frh-signal { border: 0 !important; background: none !important; padding: 0 !important; }
+@media (max-width: 767px) {
+  .frh-under { display: block; font-size: var(--fs-micro); font-weight: 500; }
+  .frh-list-scroll { overflow-x: hidden; }
+  .frh-table { table-layout: fixed; }
+  .frh-table th, .frh-table td { padding: 5px 4px; white-space: normal; overflow-wrap: break-word; }
+  .frh-table th:first-child, .frh-table td:first-child { padding-left: 10px; width: 29%; }
+  .frh-table th:nth-child(2) { width: 25%; }
+  .frh-table th:nth-child(4) { width: 22%; }
+  .frh-table th:nth-child(3), .frh-table td:nth-child(3), .frh-sig-hint { display: none; }
+  .frh-spark-th, .frh-spark-cell { min-width: 0; width: auto; }
+  .frh-table th:last-child, .frh-table td:last-child { padding: 3px 10px 3px 4px !important; }
+  .frh-coin { white-space: normal; }
+  .frh-coin .frh-venue { display: block; margin-left: 0 !important; }
 }

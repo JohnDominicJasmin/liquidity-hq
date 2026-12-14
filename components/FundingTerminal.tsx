@@ -625,11 +625,9 @@ export default function FundingTerminal() {
             <span className="frh-summary-item" style={{ color: 'var(--red)' }}>
               <span className="frh-summary-count">{leanGap ?? longCnt}</span> {t('FUNDING_LONG_HEAVY_LABEL')}
             </span>
-            <span className="frh-summary-sep">·</span>
             <span className="frh-summary-item" style={{ color: 'var(--green-2)' }}>
               <span className="frh-summary-count">{leanGap ?? shortCnt}</span> {t('FUNDING_SHORT_HEAVY_LABEL')}
             </span>
-            <span className="frh-summary-sep">·</span>
             <span className="frh-summary-item" style={{ color: 'var(--txt3)' }}>
               <span className="frh-summary-count" style={{ color: 'var(--txt2)' }}>{leanGap ?? neutralCnt}</span> {t('FUNDING_NEUTRAL_LABEL')}
             </span>
@@ -664,7 +662,7 @@ export default function FundingTerminal() {
                   <thead>
                     <tr>
                       <th>{t('FUNDING_TABLE_COIN_COL')}</th>
-                      <th>{t('FUNDING_TABLE_CURRENT_COL')}</th>
+                      <th>{t('FUNDING_TABLE_CURRENT_COL')}<span className="frh-under">{t('FUNDING_TABLE_AVG_COL', { range: t(RANGE_LABEL_KEYS[rangeKey]) })}</span></th>
                       <th>{t('FUNDING_TABLE_AVG_COL', { range: t(RANGE_LABEL_KEYS[rangeKey]) })}</th>
                       <th>{t('FUNDING_TABLE_SIGNAL_COL')}</th>
                       <th className="frh-spark-th">{t('FUNDING_TABLE_LAST_COL', { range: t(RANGE_LABEL_KEYS[rangeKey]) })}</th>
@@ -706,7 +704,7 @@ export default function FundingTerminal() {
                               <CoinIcon coin={id} size={16} color={coinBadgeColor(id)} bg={withAlpha(coinBadgeColor(id), '24')} decorative />
                               {COIN_LABELS[id]}
                               {/* The history is normally Bybit's, like the Current column. A row whose history came from Binance says so, one word. */}
-                              {(history[id]?.length ?? 0) > 0 && !bybitCoins.includes(id) && <span data-testid="funding-venue-binance" style={{ marginLeft: 6, fontSize: 'var(--fs-caption)', color: 'var(--txt-dim)' }}>Binance</span>}
+                              {(history[id]?.length ?? 0) > 0 && !bybitCoins.includes(id) && <span data-testid="funding-venue-binance" className="frh-venue" style={{ marginLeft: 6, fontSize: 'var(--fs-caption)', color: 'var(--txt-dim)' }}>Binance</span>}
                             </button>
                           </td>
                           <td style={{ color: current != null ? frColor(current) : 'var(--txt3)', fontWeight: 700 }}>
@@ -714,6 +712,7 @@ export default function FundingTerminal() {
                             {current != null ? frFmt(current)
                               : pts.length ? <span title={new Date(pts[pts.length - 1].ts).toLocaleString()}>{frFmt(pts[pts.length - 1].rate)}</span>
                               : gap}
+                            {stats ? <span className="frh-under" style={{ color: frColor(stats.avg) }}>{frFmt(stats.avg)}</span> : null}
                           </td>
                           <td style={{ color: stats ? frColor(stats.avg) : 'var(--txt3)' }}>
                             {/* No history yet: the cell stays empty, not "No data" (failure-text audit A20). */}
