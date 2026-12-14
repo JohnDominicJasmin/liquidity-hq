@@ -1,8 +1,9 @@
 'use client';
+import { fmtPrice } from './marketStore';
 import { deadlineSignal } from './deadlineSignal.ts';
 import { useState, useEffect, useRef } from 'react';
 import { CoinId, venueSymbols } from './marketStore.ts';
-import { OKX_SYMS } from './coins.ts';
+import { OKX_SYMS, COIN_DEC } from './coins.ts';
 import { okxBarForBinanceInterval } from './okx.ts';
 import { symbolDenominationFactor, currencyPrefix, arenaPriceUnit } from './coins.ts';
 import { fundingDetail } from './fundingDetail.ts';
@@ -42,6 +43,9 @@ export type RowReading = { key: LabelKey; vars?: Record<string, string | number>
 
 export interface StrategyCondition {
   reading?: RowReading;
+  /** What the ledger's verdict column says when `pass` is null but something WAS read (no ribbon side, or no setup yet): the reading
+   *  judged against the side the checks use. Display only: the verdict, the gates and the AI context keep reading `pass`. */
+  judged?: boolean;
   label: string;
   pass: boolean | null; // null = not yet relevant / n/a
   detail: string;
@@ -656,10 +660,11 @@ export function useEMAStrategy(
         const fmt = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 4 });
         /* "$" for dollars, "HK$" for a Hong Kong dollar row - see currencyPrefix in lib/coins.ts. */
         const cur = currencyPrefix(coin);
+        const money = (n: number) => `${cur}${fmtPrice(n, COIN_DEC[coin])}`;   // the chart's own price format, not 4 decimals
         const conditions: StrategyCondition[] = [
           {
             label: '200 SMA Filter (Daily)',
-            reading: (!have200D || sma200 === null ? { key: 'EMA_READ_NOT_IN' } : { key: above200D ? 'EMA_READ_ABOVE_VALUE' : 'EMA_READ_BELOW_VALUE', vars: { value: `${cur}${fmt(sma200)}` } }) as RowReading,
+            reading: (!have200D || sma200 === null ? { key: 'EMA_READ_NOT_IN' } : { key: above200D ? 'EMA_READ_ABOVE_VALUE' : 'EMA_READ_BELOW_VALUE', vars: { value: money(sma200) } }) as RowReading,
             pass:  !have200D ? null : (judged.setupDir ? !counterTrend : above200D),
             detail: !have200D
               ? 'Insufficient daily history - ribbon used as trend proxy'
@@ -701,7 +706,7 @@ export function useEMAStrategy(
           },
           {
             label: 'Close vs EMA 50',
-            reading: ({ key: price > ema50 ? 'EMA_READ_ABOVE_VALUE' : 'EMA_READ_BELOW_VALUE', vars: { value: `${cur}${fmt(ema50)}` } }) as RowReading,
+            reading: ({ key: price > ema50 ? 'EMA_READ_ABOVE_VALUE' : 'EMA_READ_BELOW_VALUE', vars: { value: money(ema50) } }) as RowReading,
             pass:  judgeLong ? price > ema50 : price < ema50,
             detail: judgeLong
               ? (price > ema50
@@ -714,6 +719,7 @@ export function useEMAStrategy(
           },
           {
             label: 'Price in Value Zone',
+            judged: inValueZone,
             reading: ({ key: inValueZone ? 'EMA_READ_INSIDE' : 'EMA_READ_OUTSIDE' }) as RowReading,
             pass:  (verdict === 'LONG_SETUP' || verdict === 'SHORT_SETUP') ? inValueZone : null,
             detail: inValueZone
@@ -723,6 +729,7 @@ export function useEMAStrategy(
           },
           {
             label: 'Funding Rate',
+            judged: fundingRate == null ? undefined : judgeLong ? fundingRate <= 0.0005 : fundingRate >= -0.0005,
             reading: (fundingRate == null ? { key: 'EMA_READ_NOT_IN' } : { text: `${fundingRate >= 0 ? '+' : ''}${(fundingRate * 100).toFixed(4)}%` }) as RowReading,
             pass:  fundingOK,
             /* #1651: three states, not two - see lib/fundingDetail.ts. `pass` was
@@ -755,6 +762,7 @@ export function useEMAStrategy(
           },
           {
             label: 'WaveTrend Confirming',
+            judged: wtConfirm.wt1Last == null || wtConfirm.wt2Last == null ? undefined : judgeLong ? wtConfirm.wt1Last > wtConfirm.wt2Last : wtConfirm.wt1Last < wtConfirm.wt2Last,
             reading: (wtConfirm.wt1Last == null || wtConfirm.wt2Last == null ? { key: 'EMA_READ_NOT_IN' } : { key: wtConfirm.wt1Last > wtConfirm.wt2Last ? 'EMA_READ_ABOVE_SIGNAL' : 'EMA_READ_BELOW_SIGNAL' }) as RowReading,
             pass:  wtConfirm.pass,
             detail: wtConfirm.detail,
@@ -765,6 +773,7 @@ export function useEMAStrategy(
           // selected" is represented.
           ...(rsiSelected ? [{
             label: 'RSI Confirming',
+            judged: rsiLast == null || !isFinite(rsiLast) ? undefined : judgeLong ? rsiLast > 50 : rsiLast < 50,
             reading: (rsiLast == null || !isFinite(rsiLast) ? { key: 'EMA_READ_NOT_IN' } : { text: rsiLast.toFixed(1) }) as RowReading,
             pass: (rsiLast == null || !isFinite(rsiLast)) ? null
               : (ribbonBull ? rsiLast > 50 : ribbonBear ? rsiLast < 50 : null),
@@ -787,7 +796,8 @@ export function useEMAStrategy(
           // happen. Present whenever selected, not only when it fires.
           ...(smaSelected ? [{
             label: 'SMA Confirming',
-            reading: (!smaValid ? { key: 'EMA_READ_NOT_IN' } : { key: price > smaLast! ? 'EMA_READ_ABOVE_VALUE' : 'EMA_READ_BELOW_VALUE', vars: { value: `${cur}${fmt(smaLast!)}` } }) as RowReading,
+            judged: !smaValid ? undefined : judgeLong ? price > smaLast! : price < smaLast!,
+            reading: (!smaValid ? { key: 'EMA_READ_NOT_IN' } : { key: price > smaLast! ? 'EMA_READ_ABOVE_VALUE' : 'EMA_READ_BELOW_VALUE', vars: { value: money(smaLast!) } }) as RowReading,
             pass: !smaValid ? null
               : (ribbonBull ? price > smaLast! : ribbonBear ? price < smaLast! : null),
             detail: !smaValid
@@ -805,6 +815,7 @@ export function useEMAStrategy(
           }] : []),
           ...(bollSelected ? [{
             label: 'Bollinger Confirming',
+            judged: !bollValid ? undefined : judgeLong ? price > bollLast!.mid : price < bollLast!.mid,
             reading: (!bollValid ? { key: 'EMA_READ_NOT_IN' } : { key: price > bollLast!.mid ? 'EMA_READ_ABOVE_MID' : 'EMA_READ_BELOW_MID' }) as RowReading,
             pass: !bollValid ? null
               : (ribbonBull ? price > bollLast!.mid : ribbonBear ? price < bollLast!.mid : null),
@@ -823,6 +834,7 @@ export function useEMAStrategy(
           }] : []),
           ...(psarSelected ? [{
             label: 'PSAR Confirming',
+            judged: !psarValid ? undefined : judgeLong ? price > psarLast! : price < psarLast!,
             reading: (!psarValid ? { key: 'EMA_READ_NOT_IN' } : { key: price > psarLast! ? 'EMA_READ_DOT_BELOW' : 'EMA_READ_DOT_ABOVE' }) as RowReading,
             pass: !psarValid ? null
               : (ribbonBull ? price > psarLast! : ribbonBear ? price < psarLast! : null),
@@ -841,6 +853,7 @@ export function useEMAStrategy(
           }] : []),
           ...(macdSelected ? [{
             label: 'MACD Confirming',
+            judged: !macdValid ? undefined : judgeLong ? macdLast!.dif > macdLast!.dea : macdLast!.dif < macdLast!.dea,
             reading: (!macdValid ? { key: 'EMA_READ_NOT_IN' } : { key: macdLast!.dif > macdLast!.dea ? 'EMA_READ_LINE_ABOVE' : 'EMA_READ_LINE_BELOW' }) as RowReading,
             pass: !macdValid ? null
               : (ribbonBull ? macdLast!.dif > macdLast!.dea : ribbonBear ? macdLast!.dif < macdLast!.dea : null),

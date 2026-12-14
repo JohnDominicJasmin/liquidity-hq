@@ -307,14 +307,17 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
       {/* THE LEDGER (owner picked design A, 2026-12-14): the score and the side it leans, one cell per check, then each check with what it read and its verdict. */}
       {signal.conditions.length > 0 && (() => {
         const checks = signal.conditions.filter(c => !c.warn);
-        const agree = checks.filter(c => c.pass === true).length;
-        const against = checks.filter(c => c.pass === false).length;
+        /* What the verdict column says: the check's own answer, or, where something was read and it has none, the reading judged for the same side.
+           The check's own answer is kept beside it for the explain question. */
+        const rows = checks.map(c => ({ ...c, raw: c.pass, pass: c.pass ?? c.judged ?? null }));
+        const agree = rows.filter(c => c.pass === true).length;
+        const against = rows.filter(c => c.pass === false).length;
         const lean = agree > against ? signal.lean ?? null : null;
         const tone = (p: boolean | null) => (p === true ? 'var(--green-fg)' : p === false ? 'var(--red)' : 'var(--txt3)');
         const condLabel = (l: string) => { const k = COND_LABEL_KEYS[l]; return k ? t(k) : l; };
         const read = (r: StrategyCondition['reading']) => (!r ? '' : 'text' in r ? r.text : t(r.key, r.vars));
         const head: React.CSSProperties = { fontSize: 'var(--fs-micro)', fontWeight: 600, color: 'var(--txt3)', textAlign: 'start', padding: '0 0 8px' };
-        const cell: React.CSSProperties = { padding: '11px 0', borderTop: '1px solid var(--bdr)', verticalAlign: 'baseline' };
+        const cell: React.CSSProperties = { padding: '11px 0', borderTop: '1px solid var(--bdr)', verticalAlign: 'top', lineHeight: 1.4 };
         return (
           <div style={{ fontVariantNumeric: 'tabular-nums', marginBottom: isSetup ? 10 : 0 }}>
             <div style={{ fontSize: 'var(--fs-label)', fontWeight: 600, color: 'var(--txt2)' }}>{t('EMA_CHECKLIST_TITLE')}</div>
@@ -328,7 +331,7 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
               </div>
             </div>
             <div aria-hidden="true" style={{ display: 'grid', gridTemplateColumns: `repeat(${checks.length}, minmax(0, 1fr))`, gap: 4, margin: '16px 0 4px' }}>
-              {checks.map((c, i) => <i key={i} style={{ height: 4, background: c.pass === null ? 'var(--bdr2)' : tone(c.pass) }} />)}
+              {rows.map((c, i) => <i key={i} style={{ height: 4, background: c.pass === null ? 'var(--bdr2)' : tone(c.pass) }} />)}
             </div>
             {signal.conditions.filter(c => c.warn).map((c, i) => (
               <div key={i} style={{ fontSize: 'var(--fs-caption)', color: 'var(--amber)', marginTop: 8, lineHeight: 1.45 }}>{c.detailKey ? t(c.detailKey) : c.detail}</div>
@@ -336,14 +339,14 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
             <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: 16, fontSize: 'var(--fs-caption)' }}>
               <thead><tr><th scope="col" style={head}>{t('EMA_COL_CHECK')}</th><th scope="col" style={{ ...head, paddingInline: 8 }}>{t('EMA_COL_READING')}</th><th scope="col" style={{ ...head, textAlign: 'end' }}>{t('EMA_COL_VERDICT')}</th></tr></thead>
               <tbody>
-                {checks.map((c, i) => {
+                {rows.map((c, i) => {
                   const title = canExplain ? t('EMA_SIGNAL_COND_EXPLAIN_TITLE', { label: condLabel(c.label) }) : (c.detailKey ? t(c.detailKey, c.detailVars) : c.detail);
                   return (
                     <tr key={i} title={title}>
                       <td style={{ ...cell, color: 'var(--txt)' }}>
                         {canExplain ? (
-                          <button type="button" onClick={() => fireExplain(buildConditionPrompt(c.label, c.pass, c.detail, coin!, tf), coin!)}
-                            style={{ background: 'none', border: 0, padding: 0, margin: 0, font: 'inherit', color: 'inherit', textAlign: 'start', cursor: 'pointer', minHeight: 24 }}>{condLabel(c.label)}</button>
+                          <button type="button" onClick={() => fireExplain(buildConditionPrompt(c.label, c.raw, c.detail, coin!, tf), coin!)}
+                            style={{ display: 'block', background: 'none', border: 0, padding: 0, margin: 0, font: 'inherit', lineHeight: 'inherit', color: 'inherit', textAlign: 'start', cursor: 'pointer' }}>{condLabel(c.label)}</button>
                         ) : condLabel(c.label)}
                       </td>
                       <td style={{ ...cell, color: 'var(--txt2)', paddingInline: 8 }}>{read(c.reading)}</td>
