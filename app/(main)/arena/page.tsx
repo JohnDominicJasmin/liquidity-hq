@@ -1483,7 +1483,8 @@ function ArenaContent() {
 
     /* Squeeze score */
     const sq = computeSqueezeScore(coin);
-    const squeezeScore = sq.score + '/100 - ' + sq.label;
+    /* AN UNKNOWN SCORE IS NOT 0 (data integrity): fewer than two inputs sends the word, never "0/100". */
+    const squeezeScore = sq.enough ? sq.score + '/100 - ' + sq.label : 'unavailable';
 
     /* Options */
     const pcRatio = store.btcPcRatio != null
@@ -1730,7 +1731,7 @@ function ArenaContent() {
         const cvdChip = coin?.cvdDivergence === 'bullish' ? 'CVD ↑' : coin?.cvdDivergence === 'bearish' ? 'CVD ↓' : 'CVD -';
         const tkr     = coin?.takerBuyRatio != null ? 'Tkr ' + (coin.takerBuyRatio * 100).toFixed(0) + '%' : 'Tkr -';
         const rsi     = coin?.rsi14 != null ? 'RSI ' + Math.round(coin.rsi14) : 'RSI -';
-        return `Score ${sq.score}/100 · ${sq.label} · ${oiChip}, ${cvdChip}, ${tkr}, ${rsi}`;
+        return `${sq.enough ? `Score ${sq.score}/100 · ${sq.label}` : 'Score unavailable'} · ${oiChip}, ${cvdChip}, ${tkr}, ${rsi}`;
       })(),
       oi1hChange: (() => {
         const { coin: stampedCoin, pct, signal } = oi1hDataRef.current;
