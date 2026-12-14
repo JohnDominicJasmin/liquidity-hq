@@ -11,7 +11,7 @@ import { installMarketFixtures } from './_fixtures';
 import { installPaidAiFence } from './_no-paid-ai';
 
 test.skip(!AUTH_READY, AUTH_SKIP_REASON);
-/* The flag is raised by the backup poll, which starts after more than five socket closures with growing waits: about 30 s at least. */
+/* The blocked case shows the notice within seconds; the with-prices case waits 45 s so that a flag raised late would still be caught. */
 test.describe.configure({ timeout: 150_000 });
 
 const PAGES = ['/scanner', '/markets', '/liq'] as const;
@@ -43,7 +43,7 @@ for (const path of PAGES) {
     await installPaidAiFence(page);
     await installMarketFixtures(page, 'as-recorded', { socket: 'synthetic' });
     await page.goto(path);
-    /* Longer than the earliest moment the flag can rise, so "absent" is not just "not yet". */
+    /* Long enough for a later backup poll to have run, so "absent" is not just "not yet". */
     await page.waitForTimeout(45_000);
     await expect(page.getByTestId('feed-down-notice')).toHaveCount(0);
     await ctx.close();
