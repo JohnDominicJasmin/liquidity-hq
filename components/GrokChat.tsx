@@ -1,4 +1,5 @@
 'use client';
+import { signInWallHref } from '@/lib/signInWall';
 import { useUndoDelete } from '@/components/UndoToast';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { useState, useRef, useEffect, useCallback } from 'react';
@@ -163,7 +164,7 @@ function buildChatContext(
     ma20: c?.ma20, volRatio: c?.volRatio, cvd: c?.cvd,
     funding: fr?.label,
     oi: c?.oi, longRatio: accountRatio(c)?.long, shortRatio: accountRatio(c)?.short, ratioVenue: accountRatio(c)?.venue,
-    squeeze: sq.score + '/100 - ' + sq.label,
+    squeeze: sq.enough ? sq.score + '/100 - ' + sq.label : 'unavailable',
     basisPct: c?.perpPrice && c.price ? (c.perpPrice - c.price) / c.price * 100 : undefined,
     bidWalls: c?.orderBidWalls?.map(w => w.price),
     fng: store.fng ?? undefined, fngLabel: store.fngLabel, btcDom: store.btcDom || undefined,
@@ -814,7 +815,7 @@ export default function GrokChat() {
               {t('CHAT_LOGIN_BODY')}
             </div>
             <Link
-              href="/login"
+              href={signInWallHref(typeof window === 'undefined' ? null : window.location.pathname + window.location.search)}
               className="auth-gate-btn"
               onClick={() => setShowLoginModal(false)}
             >

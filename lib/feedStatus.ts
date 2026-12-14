@@ -12,6 +12,12 @@ export type FeedState = 'backup' | 'delayed' | null;
  * @param connectingFor  how long the status has been 'Connecting...', in ms
  */
 export function feedState(wsStatus: string, pricesFailed: boolean, connectingFor: number): FeedState {
+  /* QA CAN FORCE THE STATE FOR A PICTURE (test builds only): set window.__LHQ_QA_FORCE_FEED_STATE__ = 'backup' or 'delayed' (it applies on the next price update, or set it before the page loads).
+     NEXT_PUBLIC_APP_ENV is inlined at build, so on a production build this branch is removed, the same shape as the other forced states. */
+  if (process.env.NEXT_PUBLIC_APP_ENV !== 'prod' && typeof window !== 'undefined') {
+    const forced = (window as unknown as { __LHQ_QA_FORCE_FEED_STATE__?: unknown }).__LHQ_QA_FORCE_FEED_STATE__;
+    if (forced === 'backup' || forced === 'delayed') return forced;
+  }
   if (wsStatus === 'Idle') return null;
   if (pricesFailed) return 'delayed';
   if (wsStatus === 'Live · backup feed') return 'backup';

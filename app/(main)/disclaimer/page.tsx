@@ -23,7 +23,7 @@ export default function Disclaimer() {
 
       {/* Header */}
       <div style={{ marginBottom: 48 }}>
-        <h1 style={{ fontSize: '2rem', fontWeight: 800, color: 'var(--txt)', margin: 0, lineHeight: 1.1 }}>
+        <h1 style={{ fontSize: 'clamp(1.625rem, 6.5vw, 2rem)', fontWeight: 800, color: 'var(--txt)', margin: 0, lineHeight: 1.1, overflowWrap: 'anywhere' }}>
           {t('DISCLAIMER_PAGE_TITLE2')}
         </h1>
       </div>
@@ -62,7 +62,7 @@ export default function Disclaimer() {
           {t('DISCLAIMER_FOOTER_ACKNOWLEDGEMENT')}
         </p>
         <p style={{ marginTop: 20, display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'center' }}>
-          <span>{t('DISCLAIMER_FOOTER_COPYRIGHT', { year: new Date().getFullYear() })}</span>
+          <span>{t('DISCLAIMER_FOOTER_COPYRIGHT2', { year: new Date().getFullYear() })}</span>
           <Link href="/about" style={{ color: 'var(--txt3)', textDecoration: 'underline', display: 'inline-flex', alignItems: 'center', minHeight: 24 }}>{t('DISCLAIMER_FOOTER_ABOUT_LINK')}</Link>
         </p>
       </div>
