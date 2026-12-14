@@ -74,6 +74,18 @@ const SYM_MAP: Record<string, CoinId> = Object.fromEntries(
   Object.entries(BINANCE_SYMS).map(([id, sym]) => [sym, id as CoinId])
 );
 
+/* One tick from the live socket or its REST backup. A figure that is missing or unreadable is LEFT OUT, so the last good one stays
+   and nothing is stored as NaN (the price bar drew "NaN%"). A change of exactly 0 is a real reading and is kept. */
+function tickPatch(last?: string, pct?: string, high?: string, low?: string): { price?: number; change?: number; high?: number; low?: number } {
+  const price = parseFloat(last ?? ''), change = parseFloat(pct ?? ''), hi = parseFloat(high ?? ''), lo = parseFloat(low ?? '');
+  return {
+    ...(Number.isFinite(price) && price > 0 ? { price } : {}),
+    ...(Number.isFinite(change) ? { change } : {}),
+    ...(Number.isFinite(hi) && hi > 0 ? { high: hi } : {}),
+    ...(Number.isFinite(lo) && lo > 0 ? { low: lo } : {}),
+  };
+}
+
 /* computeRSI14 moved to lib/rsi so app/api/market/rsi computes the identical
    number - see that file for why two copies would drift silently. */
 
@@ -230,12 +242,7 @@ export default function MarketProvider(
       data.forEach((d: Record<string, string>) => {
         const id = SYM_MAP[d.symbol];
         if (!id) return;
-        updateCoin(id, {
-          price: parseFloat(d.lastPrice),
-          change: parseFloat(d.priceChangePercent),
-          high: parseFloat(d.highPrice),
-          low: parseFloat(d.lowPrice),
-        });
+        updateCoin(id, tickPatch(d.lastPrice, d.priceChangePercent, d.highPrice, d.lowPrice));
       });
       setStore(s => ({ ...s, wsStatus: 'Live · backup feed' }));
     } catch { setStore(s => ({ ...s, pricesFailed: true })); }
@@ -279,12 +286,7 @@ export default function MarketProvider(
         const d = msg.data;
         const id = SYM_MAP[d.s];
         if (!id) return;
-        updateCoin(id, {
-          price: parseFloat(d.c),
-          change: parseFloat(d.P),
-          high: parseFloat(d.h),
-          low: parseFloat(d.l),
-        });
+        updateCoin(id, tickPatch(d.c, d.P, d.h, d.l));
       } catch { /* */ }
     };
 
