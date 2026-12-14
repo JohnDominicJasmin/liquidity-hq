@@ -91,5 +91,11 @@ test('H7. CONTROLS: every pin fires on a planted old header', () => {
   const shrinkTitle = PAGE.replace("whiteSpace: 'nowrap', flexShrink: 0 }}>{t('ARENA_PAGE_TITLE')}", "}}>{t('ARENA_PAGE_TITLE')}");
   assert.ok(checkHeader(shrinkTitle, HINT).some((x) => x.startsWith('H1')), 'H1 did not catch a shrinkable title');
   assert.ok(checkHeader(PAGE, HINT.split('minHeight: 24').join('minHeight: 16')).some((x) => x.startsWith('H3')), 'H3 did not catch a small target');
-  assert.ok(checkHeader(PAGE, HINT.replace('<span aria-hidden="true">?</span>', '<span>?</span>')).some((x) => x.startsWith('H3')), 'H3 did not catch an unhidden "?"');
+  /* The planted "?" must land INSIDE PageHintLink. PageHint's collapsed chip carries the same span earlier in the file (since #3297 gave it its own button),
+     so a bare .replace() hit the chip, left the link untouched and the control reported "H3 did not catch" for a defect it never planted. */
+  const linkAt = HINT.indexOf('export function PageHintLink');
+  assert.ok(linkAt > 0, 'PageHintLink anchor moved');
+  const unhidden = HINT.slice(0, linkAt) + HINT.slice(linkAt).replace('<span aria-hidden="true">?</span>', '<span>?</span>');
+  assert.notEqual(unhidden, HINT, 'the planted unhidden "?" changed nothing: the control is not testing anything');
+  assert.ok(checkHeader(PAGE, unhidden).some((x) => x.startsWith('H3')), 'H3 did not catch an unhidden "?"');
 });
