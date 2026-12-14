@@ -3536,9 +3536,9 @@ html[data-theme="light"] { background: var(--bg0); }
 .ps-risk-line { font-size: var(--fs-caption); color: var(--txt3); margin-top: 8px; }
 /* Direction is a computed status, not a control - render it as a compact pill
    inside the results grid (not a full-width bar that reads as a button). */
-.ps-dir-pill  { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 6px; font-size: var(--fs-caption); font-weight: 700; }
-.ps-dir-long  { background: var(--green-bg); color: var(--green); border: 0.5px solid var(--green-bdr); }
-.ps-dir-short { background: var(--red-bg);   color: var(--red);   border: 0.5px solid var(--red-bdr); }
+.ps-dir-pill  { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-caption); font-weight: 700; }
+.ps-dir-long  { color: var(--green); }
+.ps-dir-short { color: var(--red); }
 
 /* Optional coin selector - auto-fills entry with the live price */
 .ps-coin-row    { margin-bottom: 12px; }
@@ -5697,7 +5697,8 @@ html[data-landing] body { overflow-x: clip; }
      the rendered four-column preview, and a column present on desktop and absent
      on a phone is the kind of divergence nobody signs off on twice. */
   .ec-grid {
-    grid-template-columns: 52px 40px 1fr 62px !important;
+    /* The country column is 52 px (was 40): its head, "Country", is wider than the two-letter codes under it and ran into the Event head at 390 px (PM-B60). The impact column is 84 px (was 62) so the badge is not cut in Russian (QA picture of d6b9be384). */
+    grid-template-columns: 52px 52px 1fr 84px !important;
     min-width: 0 !important; column-gap: 4px !important;
     padding-left: 10px !important; padding-right: 10px !important;
   }
