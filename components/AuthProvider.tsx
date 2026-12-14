@@ -2,6 +2,7 @@
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import { getSupabase, noStoredSession } from '@/lib/supabase';
+import { releasePushOnThisBrowser } from '@/lib/pushRelease';
 import { forceSignOut, IDLE_SIGNOUT_EVENT, IDLE_SIGNOUT_KEY, INACTIVITY_MS, LAST_ACTIVE_KEY } from '@/lib/authSession';
 import { clearUserDrafts } from '@/lib/userDraft';
 import { adoptDeviceCopies, clearReadCopies, removeDeviceCopies } from '@/lib/accountStorage';
@@ -345,6 +346,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
         // that has outlived its window, so it failing quietly would keep the
         // user signed in past the expiry it is enforcing (#304).
         /* scope 'local': this device's own stale session ends; the user's other devices (one they are using right now) are not signed out with it. */
+        await withTimeout(releasePushOnThisBrowser(async () => data?.session?.access_token ?? null));
         await withTimeout(forceSignOut(sb, { scope: 'local' }));
         localStorage.removeItem(LAST_ACTIVE_KEY);
         /* Said on the next screen (#2875 item 12). Drafts are deliberately kept: they come back when the same account signs in. */
@@ -626,6 +628,8 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
   /* SIGN OUT IS THIS DEVICE (PM 2026-12-10): the library's default ended the session on every device and said nothing. `scope: 'local'` ends this one; ending all of them is its own button in Settings (signOutAllDevices). */
   const signOutWithScope = async (scope: 'local' | 'global') => {
     const sb = getSupabase();
+    /* This browser's push subscription goes with the sign-out (lib/pushRelease.ts), asked while the session can still say who is asking. */
+    await releasePushOnThisBrowser(async () => (await sb?.auth.getSession())?.data.session?.access_token ?? null);
     localStorage.removeItem(LAST_ACTIVE_KEY);
     clearUserDrafts(); // signing out on purpose leaves nothing typed behind
     if (user) adoptDeviceCopies(user.id);

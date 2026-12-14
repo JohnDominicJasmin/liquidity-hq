@@ -40,6 +40,8 @@ function withExtension(url) {
 }
 
 async function resolveInner(specifier, context, next) {
+  /* `server-only` throws when plain Node imports it (it exists to make a bundler refuse a client import). A helper marked with it must still load in a unit test, so it resolves to an empty module here, ahead of every other branch (Dev, hardening PR; the real build aliases it itself). */
+  if (specifier === 'server-only') return { url: 'data:text/javascript,', shortCircuit: true, format: 'module' };
   // `@/lib/x` -> <repo>/lib/x, matching tsconfig's `"@/*": ["./*"]`.
   if (specifier.startsWith('@/')) {
     const mapped = new URL(specifier.slice(2), ROOT).href;

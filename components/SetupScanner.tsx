@@ -6,6 +6,7 @@ import { SkeletonBar } from './Skeleton';
 import { Warn } from '@/components/icons';
 import { withAlpha } from '@/lib/color';
 import { useLabels } from '@/lib/labels';
+import { coinMatches } from '@/lib/coinSearch';
 import { setupWord } from '@/lib/shortWords';
 import { formatRsi } from '@/lib/rsi';
 
@@ -203,8 +204,7 @@ export default function SetupScanner({ coin: coinProp }: { coin?: CoinId }) {
 
   const searchDisplayed = useMemo(() => {
     if (!search.trim()) return displayed;
-    const q = search.trim().toLowerCase();
-    return displayed.filter(r => r.id.toLowerCase().includes(q));
+    return displayed.filter(r => coinMatches(r.id, search));
   }, [displayed, search]);
 
   // Count by direction
@@ -362,11 +362,11 @@ export default function SetupScanner({ coin: coinProp }: { coin?: CoinId }) {
         <div className="scan-legend-title">{t('SETUP_SCANNER_LEGEND_TITLE')}</div>
         <div className="scan-legend-row">
           <span className="scan-legend-dot" style={{ background: '#f87171' }} />
-          <span><strong style={{ color: 'var(--red)' }}>{t('SETUP_SCANNER_LEGEND_LONG_LABEL')}</strong> - {t('SETUP_SCANNER_LEGEND_LONG_DESC')}</span>
+          <span><strong style={{ color: 'var(--red)' }}>{t('SETUP_SCANNER_LEGEND_LONG_LABEL')}</strong> - {t('SETUP_SCANNER_LEGEND_LONG_DESC2')}</span>
         </div>
         <div className="scan-legend-row">
           <span className="scan-legend-dot" style={{ background: '#34d399' }} />
-          <span><strong style={{ color: 'var(--green-2)' }}>{t('SETUP_SCANNER_LEGEND_SHORT_LABEL')}</strong> - {t('SETUP_SCANNER_LEGEND_SHORT_DESC')}</span>
+          <span><strong style={{ color: 'var(--green-2)' }}>{t('SETUP_SCANNER_LEGEND_SHORT_LABEL')}</strong> - {t('SETUP_SCANNER_LEGEND_SHORT_DESC2')}</span>
         </div>
         <div className="scan-legend-row">
           <span className="scan-legend-dot" style={{ background: '#606060' }} />

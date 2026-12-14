@@ -44,7 +44,7 @@ const SHOW_AGE_AFTER_MS = 30 * 60_000;
 /* The time is shown in the viewer's own zone and now says which (PM audit A11); hour12:false could print midnight as "24:30" in some engines, so the
    24-hour cycle is requested explicitly. */
 function fmtTime(iso: string, loc: string | undefined): string {
-  return new Date(iso).toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) + ' ' + localZoneAbbr(new Date(iso));
+  return new Date(iso).toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) + ' ' + localZoneAbbr(new Date(iso), loc);
 }
 
 function fmtDateHeader(iso: string, t: TFn, now: number, loc: string | undefined): string {

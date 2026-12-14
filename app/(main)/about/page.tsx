@@ -4,6 +4,9 @@ import Link from 'next/link';
 import EmailLinked from '@/components/EmailLinked';
 import { SHOW_PERFORMANCE_STATS } from '@/lib/flags';
 
+/* The steps name the pages; the name is the link (142gd), in the same weight and colour as before, underlined. */
+const STEP_LINK: React.CSSProperties = { color: 'var(--txt)', fontWeight: 700, textDecoration: 'underline' };
+
 export default function About() {
   const { t } = useLabels();
 
@@ -30,11 +33,11 @@ export default function About() {
         {[
           [t('ABOUT_DATA_SOURCE_PRICES_LABEL'), t('ABOUT_DATA_SOURCE_PRICES_VALUE')],
           [t('ABOUT_DATA_SOURCE_ALTCOINS_LABEL'), t('ABOUT_DATA_SOURCE_ALTCOINS_VALUE')],
-          [t('ABOUT_DATA_SOURCE_FUNDING_OI_LABEL'), t('ABOUT_DATA_SOURCE_FUNDING_OI_VALUE')],
-          [t('ABOUT_DATA_SOURCE_LONG_SHORT_LABEL'), t('ABOUT_DATA_SOURCE_LONG_SHORT_VALUE')],
+          [t('ABOUT_DATA_SOURCE_FUNDING_OI_LABEL'), t('ABOUT_DATA_SOURCE_FUNDING_OI_VALUE2')],
+          [t('ABOUT_DATA_SOURCE_LONG_SHORT_LABEL'), t('ABOUT_DATA_SOURCE_LONG_SHORT_VALUE2')],
           [t('ABOUT_DATA_SOURCE_FEAR_GREED_LABEL'), t('ABOUT_DATA_SOURCE_FEAR_GREED_VALUE')],
           [t('ABOUT_DATA_SOURCE_BTC_DOMINANCE_LABEL'), t('ABOUT_DATA_SOURCE_BTC_DOMINANCE_VALUE')],
-          [t('ABOUT_DATA_SOURCE_BREAKING_NEWS_LABEL'), t('ABOUT_DATA_SOURCE_BREAKING_NEWS_VALUE')],
+          [t('ABOUT_DATA_SOURCE_BREAKING_NEWS_LABEL'), t('ABOUT_DATA_SOURCE_BREAKING_NEWS_VALUE2')],
           [t('ABOUT_DATA_SOURCE_CRYPTO_NEWS_LABEL'), t('ABOUT_DATA_SOURCE_CRYPTO_NEWS_VALUE')],
           [t('ABOUT_DATA_SOURCE_ECON_CALENDAR_LABEL'), t('ABOUT_DATA_SOURCE_ECON_CALENDAR_VALUE')],
           [t('ABOUT_DATA_SOURCE_MORE_LABEL'), t('ABOUT_DATA_SOURCE_MORE_VALUE')],
@@ -59,7 +62,7 @@ export default function About() {
           4. <strong style={{ color: 'var(--txt)' }}>{t('ABOUT_STEP4_BOLD')}</strong> - {t('ABOUT_STEP4_TEXT2')}<br />
           5. <strong style={{ color: 'var(--txt)' }}>{t('ABOUT_STEP5_BOLD')}</strong> - {t('ABOUT_STEP5_TEXT')}
           {/* Step 6 points at Signal Accuracy, which is hidden while SHOW_PERFORMANCE_STATS is off (owner, 2026-10-16, #1574). */}
-          {SHOW_PERFORMANCE_STATS && <><br />6. <strong style={{ color: 'var(--txt)' }}>{t('ABOUT_STEP6_BOLD')}</strong> {t('ABOUT_STEP6_TEXT')}</>}
+          {SHOW_PERFORMANCE_STATS && <><br />6. <Link href="/journal" style={STEP_LINK}>{t('ABOUT_STEP6_BOLD')}</Link> - {t('ABOUT_STEP6_TEXT')}</>}
         </div>
       </div>
 

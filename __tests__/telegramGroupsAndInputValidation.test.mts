@@ -80,30 +80,30 @@ const priv = (id: number, text: string) => ({ message: { chat: { id, type: 'priv
 const group = (id: number, text: string) => ({ message: { chat: { id, type: 'group' }, text } });
 
 test('C9a. /start@Bot CODE reads the code exactly like /start CODE (a command from a menu or a group)', async () => {
-  code('ABC123');
-  for (const text of ['/start@LiquidityHQ_bot ABC123', '/START@LiquidityHQ_bot abc123', '/start ABC123']) {
+  code('ABCDEFGH23');
+  for (const text of ['/start@LiquidityHQ_bot ABCDEFGH23', '/START@LiquidityHQ_bot abcdefgh23', '/start ABCDEFGH23']) {
     db.tg = []; await send(priv(555, text)); const [m] = sent(); assert.ok(m, `${text}: no reply`); assert.match(textOf(m), /mi\*\*\*@example\.test/, `${text}: the code was not read`);
   }
 });
 test('C9b. "/startfoo", "/starting" and "/start-x" are not the start command: nothing is linked or looked up and no Confirm button is offered; since #2567 a private chat is answered with the /help list instead of silence', async () => {
-  code('ABC123');
-  for (const text of ['/startfoo ABC123', '/starting', '/start-x ABC123']) {
+  code('ABCDEFGH23');
+  for (const text of ['/startfoo ABCDEFGH23', '/starting', '/start-x ABCDEFGH23']) {
     db.tg = []; await send(priv(555, text)); const m = sent(); assert.equal(m.length, 1, `${text}: one reply (the /help list) expected, got ${m.length}`);
     assert.match(textOf(m[0]), /^Commands:/, `${text}: was treated as /start or answered with something other than /help: ${textOf(m[0])}`); assert.equal(m[0].reply_markup, undefined, `${text}: a Confirm button was offered`);
     assert.doesNotMatch(textOf(m[0]), /Connect this chat|Welcome to|mi\*\*\*@/);
   }
-  assert.equal(db.settings.size, 0, 'a chat was linked'); assert.equal(db.codes.get('ABC123')!.used_at, null, 'the code was spent');
+  assert.equal(db.settings.size, 0, 'a chat was linked'); assert.equal(db.codes.get('ABCDEFGH23')!.used_at, null, 'the code was spent');
 });
 test('C9c. THE DEFECT: /start CODE from a GROUP links nothing, looks nothing up, and says to open a private chat (a group id would receive one account\'s alerts for everyone in the group)', async () => {
-  code('ABC123');
-  for (const text of ['/start ABC123', '/start@LiquidityHQ_bot ABC123']) { db.tg = []; await send(group(-100200, text)); assert.match(textOf(sent().at(-1)!), /private chat/i, `${text}: no private-chat instruction`); assert.equal(sent().at(-1)!.reply_markup, undefined, 'a Confirm button was offered in a group'); }
-  await send({ message: { chat: { id: -100200, type: 'supergroup' }, text: '/start ABC123' } }); assert.match(textOf(sent().at(-1)!), /private chat/i);
-  assert.equal(db.settings.size, 0); assert.equal(db.codes.get('ABC123')!.used_at, null);
+  code('ABCDEFGH23');
+  for (const text of ['/start ABCDEFGH23', '/start@LiquidityHQ_bot ABCDEFGH23']) { db.tg = []; await send(group(-100200, text)); assert.match(textOf(sent().at(-1)!), /private chat/i, `${text}: no private-chat instruction`); assert.equal(sent().at(-1)!.reply_markup, undefined, 'a Confirm button was offered in a group'); }
+  await send({ message: { chat: { id: -100200, type: 'supergroup' }, text: '/start ABCDEFGH23' } }); assert.match(textOf(sent().at(-1)!), /private chat/i);
+  assert.equal(db.settings.size, 0); assert.equal(db.codes.get('ABCDEFGH23')!.used_at, null);
   db.tg = []; await send(group(-100200, '/start')); assert.match(textOf(sent().at(-1)!), /Welcome to/i, 'a bare /start in a group lost its welcome');
 });
 test('C9d. a private chat (and an update with no chat type) still links through Confirm', async () => {
-  code('ABC123'); await send({ message: { chat: { id: 555 }, text: '/start ABC123' } }); assert.match(textOf(sent().at(-1)!), /Connect this chat to/);
-  await send({ callback_query: { id: 'cb1', data: 'link:ABC123', message: { chat: { id: 555, type: 'private' }, message_id: 7 } } }); assert.equal(db.settings.get(U1)?.telegram_chat_id, '555');
+  code('ABCDEFGH23'); await send({ message: { chat: { id: 555 }, text: '/start ABCDEFGH23' } }); assert.match(textOf(sent().at(-1)!), /Connect this chat to/);
+  await send({ callback_query: { id: 'cb1', data: 'link:ABCDEFGH23', message: { chat: { id: 555, type: 'private' }, message_id: 7 } } }); assert.equal(db.settings.get(U1)?.telegram_chat_id, '555');
 });
 test('C10. /api/telegram/status without a session is 401 and does not say whether the owner\'s own chat id is set', async () => {
   process.env.TELEGRAM_CHAT_ID = 'owner-chat';

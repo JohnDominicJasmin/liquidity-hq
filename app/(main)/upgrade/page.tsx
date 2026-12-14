@@ -3,13 +3,15 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/components/AuthProvider';
-import { getWhopCheckoutUrl, getWhopEmbed, isProBuyable, isWhopCheckoutConfiguredAnnual, isWhopCheckoutConfiguredFortnightly, type CheckoutPlan } from '@/lib/checkout';
+import { getWhopCheckoutUrl, getWhopEmbed, isProBuyable, isWhopCheckoutConfiguredAnnual, isWhopCheckoutConfiguredFortnightly, parseCheckoutPlan, type CheckoutPlan } from '@/lib/checkout';
+import { signInWallHref } from '@/lib/signInWall';
 import LoadingState from '@/components/LoadingState';
 import ProWelcome from '@/components/ProWelcome';
 import { EntitlementUnknownCard } from '@/components/UpgradeGateModal';
 import { useLabels } from '@/lib/labels';
 import { FREE_PLAN_FEATURES, PRO_PLAN_FEATURES } from '@/lib/planFeatures';
 import EmailLinked from '@/components/EmailLinked';
+import { IconCheck, IconCross } from '@/components/icons';
 
 /* #1606: the embedded Whop checkout. Loaded only when a plan is picked (client only), so the Whop SDK is not part of this page's first load. */
 const WhopCheckoutEmbed = lazy(() => import('@/components/WhopCheckoutEmbed'));
@@ -49,7 +51,7 @@ const TRUST_LABELS = ['UPGRADE_TRUST_SECURE_CHECKOUT'] as const;
    "$20" on one line and "/2 weeks" on the next. Now it never breaks: the button
    lays out as a wrapping row, so on a narrow screen the badge drops whole onto
    its own line, centred under the label, and on a wide one it sits beside it. */
-const PRICE_BADGE: React.CSSProperties = { fontSize: 'var(--fs-caption)', fontWeight: 600, background: 'rgba(0,0,0,0.18)', borderRadius: 6, padding: '2px 7px', whiteSpace: 'nowrap' };
+const PRICE_BADGE: React.CSSProperties = { fontSize: 'var(--fs-caption)', fontWeight: 600, whiteSpace: 'nowrap' };
 const PRICE_BUTTON_LAYOUT: React.CSSProperties = { display: 'inline-flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: 8, rowGap: 6 };
 
 /* The three billing buttons share one shape (Danivy's recommendation, #861): the same width, the same
@@ -62,11 +64,10 @@ const PLAN_BUTTON_SHAPE: React.CSSProperties = { width: '100%', minHeight: 76, b
    not fill it. outlineOffset keeps the keyboard focus ring clear of the border, so the ring never reads as "selected". */
 const PLAN_BUTTON_OUTLINED: React.CSSProperties = { color: 'var(--txt)', background: 'transparent', border: '1px solid var(--bdr3)', outlineOffset: 4 };
 const PLAN_BUTTON_SELECTED: React.CSSProperties = { color: 'var(--txt)', background: 'var(--accent-bg)', border: '1px solid var(--accent)', boxShadow: 'inset 0 0 0 1px var(--accent)', outlineOffset: 4 };
-const PLAN_RECOMMENDED_TAG: React.CSSProperties = { position: 'absolute', top: -10, right: 14, fontSize: 'var(--fs-micro)', fontWeight: 700, background: 'var(--accent-solid)', color: 'var(--on-accent)', border: '1px solid var(--bg)', padding: '2px 10px', borderRadius: 'var(--radius-data)', whiteSpace: 'nowrap' };
 const BILLING_CHOICES_COLUMN: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 12, width: '100%', maxWidth: 440 };
 
 export default function UpgradePage() {
-  const { user, loading, isPro, entitlementsLoading, entitlementStatus, retryEntitlements } = useAuth();
+  const { user, loading, isPro, isTrial, trialEndsAt, entitlementsLoading, entitlementStatus, retryEntitlements } = useAuth();
   const router = useRouter();
   /* READ IN A MOUNT EFFECT, GUARDED - superseding the two headings below, which say the opposite and
      are kept because the race they describe is real and the guard exists to answer it. The sequence was:
@@ -188,7 +189,9 @@ export default function UpgradePage() {
      them: nothing is chosen, charged or navigated until a plan button is pressed. */
   const [plansOpen, setPlansOpen] = useState(false);
   const billingChoicesRef = useRef<HTMLDivElement | null>(null);
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
+  /* A trial account is on Pro features, not on Free: the Free card must not call Free its plan, and the Pro card says so with the end date in the visitor's own clock and language. The buy buttons stay, so they can pay before the trial ends. */
+  const trialEnds = isTrial && trialEndsAt ? new Date(trialEndsAt).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
   useEffect(() => {
     if (plansOpen) billingChoicesRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
   }, [plansOpen]);
@@ -238,7 +241,8 @@ export default function UpgradePage() {
      to it afterwards by the account id bound to the link, so a payer with no
      account has nothing to unlock. */
   function choosePlan(plan: CheckoutPlan) {
-    if (!user) { router.push('/login?signup=1&next=/upgrade'); return; }
+    /* The plan the visitor chose travels through the sign-up and the setup, and is chosen again on the way back (?plan=, one of the three, preselected below). */
+    if (!user) { router.push(signInWallHref(`/upgrade?plan=${plan}`, '/upgrade')); return; }
     if (document.activeElement instanceof HTMLElement) panelOpener.current = document.activeElement;
     setEmbedFailed(false);
     setBannersDismissed(true);
@@ -323,6 +327,15 @@ export default function UpgradePage() {
      Undecided reads as NOT ready, deliberately. A crawler missing a button costs nothing; a subscriber being
      offered a purchase they already made costs a refund and a support thread. */
   const purchaseReady = !loading && !(user && entitlementsLoading);
+  /* A PLAN CHOSEN BEFORE SIGNING UP IS CHOSEN AGAIN ON THE WAY BACK (PM 2026-12-11, conversion): ?plan= is allow-listed (lib/checkout.ts parseCheckoutPlan), acts once, and only for an account that can buy. */
+  const planFromLink = parseCheckoutPlan(searchParams.get('plan'));
+  const planPreselected = useRef(false);
+  useEffect(() => {
+    if (planPreselected.current || !planFromLink || !user || !purchaseReady || isPro || !getWhopCheckoutUrl(planFromLink, null)) return;
+    planPreselected.current = true;
+    choosePlan(planFromLink);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [planFromLink, user?.id, purchaseReady, isPro]);
   /* 142bb: no plan is offered to an account that has Pro, or while a payment it just made is still being recorded. If the wait ends without Pro the buttons come back under
      the line that says what to do, so nobody is stuck. Signed out, the banner offers sign in and create account instead (142qa2). */
   const nothingToSell = isPro || (returnStatus === 'succeeded' && !checkGaveUp);
@@ -521,13 +534,13 @@ export default function UpgradePage() {
 
       {/* Nav. Not on the welcome screen: a second bordered bar inside the app's own header was a box in a box (page 3). */}
       {!isPro && (
-      <nav style={{ position: 'sticky', top: 0, zIndex: 100, background: 'var(--bg)', borderBottom: '0.5px solid var(--bdr)', padding: '0 24px', height: 52, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+      <nav style={{ position: 'sticky', top: 0, zIndex: 100, background: 'var(--bg)', padding: '0 24px', height: 52, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         {/* minHeight for WCAG 2.2 SC 2.5.8 - a standalone back link, not one
             inside a sentence, so the inline exception does not apply. Was 44x20. */}
         <Link href="/arena" style={{ fontSize: 'var(--fs-label)', color: 'var(--txt3)', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 6, minHeight: 44 }}>
           {t('UPGRADE_BACK_LABEL')}
         </Link>
-        <span style={{ fontSize: 'var(--fs-card-title)', fontWeight: 800, letterSpacing: '-.02em', color: 'var(--txt)' }}>
+        <span style={{ fontSize: 'var(--fs-card-title)', fontWeight: 800, color: 'var(--txt)' }}>
           LiquidityHQ
         </span>
         <div style={{ width: 48 }} />
@@ -604,11 +617,7 @@ export default function UpgradePage() {
           <>
         {/* Header */}
         <div style={{ textAlign: 'center', marginBottom: 48 }}>
-          {/* PLAIN TEXT, NOT A CAPSULE (#2875 G6) */}
-          <div style={{ fontSize: 'var(--fs-caption)', fontWeight: 600, color: 'var(--txt2)', marginBottom: 20 }}>
-            {t('UPGRADE_EYEBROW')}
-          </div>
-          <h1 style={{ fontSize: 'clamp(1.75rem, 5vw, 2.75rem)', fontWeight: 900, letterSpacing: '-.03em', margin: '0 0 14px', lineHeight: 1.1 }}>
+          <h1 style={{ fontSize: 'clamp(1.75rem, 5vw, 2.75rem)', fontWeight: 900, margin: '0 0 14px', lineHeight: 1.1 }}>
             {t('UPGRADE_HERO_TITLE')}
           </h1>
           {/* The owner's quote (2026-11-17): one small italic muted line under the headline, nothing else around it changed. */}
@@ -622,12 +631,12 @@ export default function UpgradePage() {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16, marginBottom: 36 }}>
 
           {/* Free card */}
-          <div style={{ borderRadius: 16, padding: '24px 28px', border: '0.5px solid var(--bdr)', background: 'var(--bg1)' }}>
+          <div style={{ borderRadius: 16, padding: '24px 28px', background: 'var(--bg3)' }}>
             {/* #1309 item 22: "Current plan" is only true for a signed-in visitor on Free; a signed-out visitor has no plan, so the
                 caption is left empty (a non-breaking space, so the cards keep their height). */}
-            <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 6 }}>{user && !isPro ? t('UPGRADE_FREE_CARD_EYEBROW') : ' '}</div>
+            <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 6 }}>{user && !isPro && !trialEnds ? t('UPGRADE_FREE_CARD_EYEBROW') : ' '}</div>
             <div style={{ fontSize: 'var(--fs-label)', fontWeight: 800, color: 'var(--txt)', marginBottom: 2 }}>{t('UPGRADE_FREE_CARD_NAME')}</div>
-            <div style={{ fontSize: '2rem', fontWeight: 900, letterSpacing: '-.04em', marginBottom: 20 }}>$0<span style={{ fontSize: 'var(--fs-body)', fontWeight: 400, color: 'var(--txt3)' }}>{t('UPGRADE_PRICE_SUFFIX_MONTHLY')}</span></div>
+            <div style={{ fontSize: '2rem', fontWeight: 900, marginBottom: 20 }}>$0<span style={{ fontSize: 'var(--fs-body)', fontWeight: 400, color: 'var(--txt3)' }}>{t('UPGRADE_PRICE_SUFFIX_MONTHLY')}</span></div>
             <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 9 }}>
               {FREE_PLAN_FEATURES.map(({ id, labelKey, vars, included }) => (
                 /* #1152: excluded rows (no Telegram/price alerts) now render here
@@ -653,9 +662,9 @@ export default function UpgradePage() {
     theme, and both light themes land it on a light ground. Dark passed in both
     designs, which is why seven checkmarks sat at under 2:1 without anyone
     noticing. */
-                    <span style={{ color: 'var(--green)', fontWeight: 700, flexShrink: 0, marginTop: 1 }}>✓</span>
+                    <IconCheck style={{ color: 'var(--green)', marginTop: 3 }} />
                   ) : (
-                    <span style={{ color: 'var(--txt4)', fontWeight: 700, flexShrink: 0, marginTop: 1 }} aria-hidden="true">✗</span>
+                    <IconCross style={{ color: 'var(--txt4)', marginTop: 3 }} label={t('UPGRADE_FEATURE_NOT_INCLUDED')} />
                   )}
                   {/* The ✗ is aria-hidden, so a screen reader heard an excluded row as if it were included (PM UI audit, #1185): the exclusion is said in words, visually hidden. */}
                   {!included && <span className="sr-only">{t('UPGRADE_FREE_NOT_INCLUDED_SR')}{' '}</span>}
@@ -666,17 +675,14 @@ export default function UpgradePage() {
           </div>
 
           {/* Pro card */}
-          <div style={{ borderRadius: 16, padding: '24px 28px', border: '0.5px solid var(--accent-bdr)', background: 'linear-gradient(160deg, var(--accent-bg) 0%, var(--bg1) 60%)', position: 'relative' }}>
-            <div style={{ position: 'absolute', top: -11, left: '50%', transform: 'translateX(-50%)', fontSize: 'var(--fs-micro)', fontWeight: 700, background: 'var(--accent-solid)', color: 'var(--on-accent)', padding: '3px 14px', borderRadius: 20, whiteSpace: 'nowrap' }}>
-              {t('UPGRADE_PRO_CARD_BADGE')}
-            </div>
-            <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--accent)', marginBottom: 6 }}>{t(isPro ? 'UPGRADE_FREE_CARD_EYEBROW' : 'UPGRADE_PRO_CARD_EYEBROW')}</div>
+          <div style={{ borderRadius: 16, padding: '24px 28px', background: 'var(--accent-bg)', position: 'relative' }}>
+            <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--accent)', marginBottom: 6 }}>{trialEnds ? t('UPGRADE_PRO_CARD_TRIAL', { date: trialEnds }) : t(isPro ? 'UPGRADE_FREE_CARD_EYEBROW' : 'UPGRADE_PRO_CARD_BADGE')}</div>
             <div style={{ fontSize: 'var(--fs-label)', fontWeight: 800, color: 'var(--txt)', marginBottom: 2 }}>{t('UPGRADE_PRO_CARD_NAME')}</div>
-            <div style={{ fontSize: '2rem', fontWeight: 900, letterSpacing: '-.04em', marginBottom: 20 }}>{t('UPGRADE_PRICE_MONTHLY')}<span style={{ fontSize: 'var(--fs-body)', fontWeight: 400, color: 'var(--txt3)' }}>{t('UPGRADE_PRICE_SUFFIX_MONTHLY')}</span></div>
+            <div style={{ fontSize: '2rem', fontWeight: 900, marginBottom: 20 }}>{t('UPGRADE_PRICE_MONTHLY')}<span style={{ fontSize: 'var(--fs-body)', fontWeight: 400, color: 'var(--txt3)' }}>{t('UPGRADE_PRICE_SUFFIX_MONTHLY')}</span></div>
             <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 9 }}>
               {PRO_PLAN_FEATURES.map(({ id, labelKey, vars }) => (
                 <li key={id} style={{ fontSize: 'var(--fs-label)', color: 'var(--txt2)', display: 'flex', alignItems: 'flex-start', gap: 8 }}>
-                  <span style={{ color: 'var(--accent)', fontWeight: 700, flexShrink: 0, marginTop: 1 }}>✓</span> {t(labelKey, vars)}
+                  <IconCheck style={{ color: 'var(--accent)', marginTop: 3 }} /> {t(labelKey, vars)}
                 </li>
               ))}
             </ul>
@@ -730,7 +736,7 @@ export default function UpgradePage() {
                   onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.transform = 'translateY(0)'; }}
                 >
                   {redirecting === 'monthly' ? t('UPGRADE_CHECKOUT_BUTTON_REDIRECTING') : (
-                    <><span style={PLAN_RECOMMENDED_TAG}>{t('UPGRADE_PRO_CARD_BADGE')}</span><span>{t('UPGRADE_MONTHLY_CHECKOUT_BUTTON_CTA')}</span><span style={PRICE_BADGE}>{t('UPGRADE_PRICE_MONTHLY')}{t('UPGRADE_PRICE_SUFFIX_MONTHLY')}</span></>
+                    <><span>{t('UPGRADE_MONTHLY_CHECKOUT_BUTTON_CTA')}</span><span style={PRICE_BADGE}>{t('UPGRADE_PRICE_MONTHLY')}{t('UPGRADE_PRICE_SUFFIX_MONTHLY')}</span></>
                   )}
                 </button>
                 <button
@@ -756,7 +762,7 @@ export default function UpgradePage() {
                     it; this now matches. */}
                 {TRUST_LABELS.map(label => (
                   <span key={label} style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', display: 'flex', alignItems: 'center', gap: 5 }}>
-                    <span style={{ color: 'var(--green)', fontSize: '0.6875rem' }}>✓</span> {t(label)}
+                    <IconCheck size={12} style={{ color: 'var(--green)' }} /> {t(label)}
                   </span>
                 ))}
               </div>
@@ -783,7 +789,7 @@ export default function UpgradePage() {
               <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap', justifyContent: 'center' }}>
                 {TRUST_LABELS.map(label => (
                   <span key={label} style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', display: 'flex', alignItems: 'center', gap: 5 }}>
-                    <span style={{ color: 'var(--green)', fontSize: '0.6875rem' }}>✓</span> {t(label)}
+                    <IconCheck size={12} style={{ color: 'var(--green)' }} /> {t(label)}
                   </span>
                 ))}
               </div>
@@ -791,7 +797,7 @@ export default function UpgradePage() {
             </>
           ) : (
             /* State 3: neither configured — existing coming-soon block */
-            <div style={{ borderRadius: 14, padding: '28px 36px', border: '0.5px solid var(--accent-bdr)', background: 'var(--accent-bg)', maxWidth: 400, width: '100%' }}>
+            <div style={{ borderRadius: 14, padding: '28px 36px', background: 'var(--accent-bg)', maxWidth: 400, width: '100%' }}>
               
               <div style={{ fontSize: 'var(--fs-data)', fontWeight: 700, color: 'var(--txt)', marginBottom: 8 }}>
                 {t('UPGRADE_COMING_SOON_TITLE')}

@@ -65,11 +65,11 @@ function localSegments(offsetHours: number, segsUtc: TimelineSeg[]) {
    isLondon() actually uses 07:00-10:00 UTC.
    utc: [startHour, startMin, endHour, endMin, utcDay?] matching session.ts. */
 const WINDOWS: { cls: string; badgeKey: LabelKey; descKey: LabelKey; name: string }[] = [
-  { cls: 'wp-god',    badgeKey: 'HOURS_WIN_GOD_BADGE'     as LabelKey, descKey: 'HOURS_WIN_GOD_DESC'     as LabelKey, name: 'God Tier' },
+  { cls: 'wp-god',    badgeKey: 'HOURS_WIN_GOD_BADGE2'    as LabelKey, descKey: 'HOURS_WIN_GOD_DESC'     as LabelKey, name: 'God Tier' },
   { cls: 'wp-prime',  badgeKey: 'HOURS_WIN_PRIME_BADGE2'  as LabelKey, descKey: 'HOURS_WIN_PRIME_DESC'   as LabelKey, name: 'Prime' },
-  { cls: 'wp-prime',  badgeKey: 'HOURS_WIN_MON_EVE_BADGE' as LabelKey, descKey: 'HOURS_WIN_MON_EVE_DESC2' as LabelKey, name: 'Mon Evening' },
-  { cls: 'wp-london', badgeKey: 'HOURS_WIN_LONDON_BADGE'  as LabelKey, descKey: 'HOURS_WIN_LONDON_DESC'  as LabelKey, name: 'London Open' },
-  { cls: 'wp-dead',   badgeKey: 'HOURS_WIN_DEAD_BADGE'    as LabelKey, descKey: 'HOURS_WIN_DEAD_DESC'    as LabelKey, name: 'Dead Zone' },
+  { cls: 'wp-prime',  badgeKey: 'HOURS_WIN_MON_EVE_BADGE2'as LabelKey, descKey: 'HOURS_WIN_MON_EVE_DESC2' as LabelKey, name: 'Mon Evening' },
+  { cls: 'wp-london', badgeKey: 'HOURS_WIN_LONDON_BADGE2' as LabelKey, descKey: 'HOURS_WIN_LONDON_DESC'  as LabelKey, name: 'London Open' },
+  { cls: 'wp-dead',   badgeKey: 'HOURS_WIN_DEAD_BADGE2'   as LabelKey, descKey: 'HOURS_WIN_DEAD_DESC'    as LabelKey, name: 'Dead Zone' },
 ];
 
 /** A window's range in the visitor's own clock, read for the day it falls on (the market-named windows move with daylight saving). */
@@ -189,12 +189,12 @@ export default function BestHours() {
             correcting it - so the build time showed until the first tick, and the
             build DATE until the day changed. A dashed placeholder holds the same
             line until mount. */}
-        <div suppressHydrationWarning style={{ fontSize: '2.25rem', fontWeight: 700, fontFamily: 'monospace', color: 'var(--txt)', letterSpacing: -1 }}>
+        <div suppressHydrationWarning style={{ fontSize: '2.25rem', fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: 'var(--txt)' }}>
           {mounted ? <>{locale === 'en' ? pad(h12) : pad(h)}:{pad(m)}:{pad(s)}</> : '--:--:--'}
           {/* The clock has always shown the VIEWER'S own time (getLocalNow() is
               just new Date()), but the label named a single fixed zone - so a trader in
               London read their own 9am under someone else's label. Show the real zone. */}
-          {mounted && <span suppressHydrationWarning style={{ fontSize: 'var(--fs-body)', color: 'var(--txt3)', marginLeft: 8 }}>{locale === 'en' ? ampm + ' ' : ''}{localZoneAbbr()}</span>}
+          {mounted && <span suppressHydrationWarning style={{ fontSize: 'var(--fs-body)', color: 'var(--txt3)', marginLeft: 8 }}>{locale === 'en' ? ampm + ' ' : ''}{localZoneAbbr(new Date(), locale)}</span>}
         </div>
         <div suppressHydrationWarning style={{ fontSize: 'var(--fs-label)', color: 'var(--txt3)', marginTop: 4 }}>
           {mounted ? <>{days[localNow.getDay()]}, {months[localNow.getMonth()]} {localNow.getDate()} {localNow.getFullYear()}</> : ' '}
@@ -313,17 +313,9 @@ export default function BestHours() {
                   background: 'var(--accent-solid)',
                   borderRadius: 2,
                   transform: 'translateX(-1px)',
-                  boxShadow: '0 0 6px var(--accent)',
                   zIndex: 10,
                   pointerEvents: 'none',
                 }} />
-                <div style={{
-                  position: 'absolute', top: -16,
-                  left: `${pct}%`,
-                  transform: 'translateX(-50%)',
-                  fontSize: '0.625rem', color: 'var(--accent)', lineHeight: 1,
-                  pointerEvents: 'none',
-                }}>▼</div>
               </>
             );
           })()}
@@ -356,7 +348,7 @@ export default function BestHours() {
 
         {/* Current position label */}
         <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', textAlign: 'center' }}>
-          {t('HOURS_NOW_PREFIX')}<span suppressHydrationWarning style={{ color: 'var(--txt2)', fontWeight: 600 }}>{mounted ? <>{locale === 'en' ? <>{pad(h12)}:{pad(m)} {ampm}</> : <>{pad(h)}:{pad(m)}</>} {localZoneAbbr()}</> : '--:--'}</span>
+          {t('HOURS_NOW_PREFIX')}<span suppressHydrationWarning style={{ color: 'var(--txt2)', fontWeight: 600 }}>{mounted ? <>{locale === 'en' ? <>{pad(h12)}:{pad(m)} {ampm}</> : <>{pad(h)}:{pad(m)}</>} {localZoneAbbr(new Date(), locale)}</> : '--:--'}</span>
           {mounted && win && <span className="hours-now-win" style={{ marginLeft: 8, color: win.color, fontWeight: 600 }}>{t('HOURS_DOT_SEPARATOR')} {trText(t, win.name)}</span>}
           {mounted && dead && <span style={{ marginLeft: 8, color: 'var(--red)', fontWeight: 600 }}>{t('HOURS_DOT_DEAD_ZONE')}</span>}
         </div>
