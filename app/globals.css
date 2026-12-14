@@ -9887,8 +9887,18 @@ html .csb2-grade-legend > span { white-space: nowrap; }
 @media (max-width: 767px) {
   [data-design="terminal"] .gchat-fab { display: none !important; }
   [data-design="terminal"] .tnav-tabs { height: auto; min-height: 60px; }
-  [data-design="terminal"] .tnav-tab { min-width: 0; padding: 4px 2px; gap: 4px; }
-  [data-design="terminal"] .tnav-tab-label { font-size: 10px; text-align: center; line-height: 1.15; max-width: 100%; overflow-wrap: anywhere; }
+  /* Each tab as wide as its own word needs, so six fit at 320: equal sixths cut "Dashboard" in two. */
+  [data-design="terminal"] .tnav-tab { flex: 1 1 auto; min-width: 44px; padding: 4px 0; gap: 4px; }
+  [data-design="terminal"] .tnav-tab-label { font-size: 10px; text-align: center; line-height: 1.15; max-width: 100%; word-break: keep-all; overflow-wrap: normal; hyphens: none; }   /* never a split word */
   [data-design="terminal"] button.tnav-tab-ai { background: none; border: 0; cursor: pointer; font: inherit; }
   [data-design="terminal"] .ob-checklist.ob-checklist-mini { right: 16px !important; }
+}
+/* The page's name wins the phone header: below 361 px the session chip goes before the title is ever cut (PM). */
+@media (max-width: 360px) {
+  [data-design="terminal"] .tnav-mstatus { display: none; }
+}
+/* Long words in other languages wrap on the chat's count line and the Arena's read buttons, never cut. */
+.gchat-meta-row { flex-wrap: wrap; }
+@media (max-width: 767px) {
+  .arena-run-row > button { white-space: normal !important; text-overflow: clip !important; line-height: 1.2; min-height: 44px; }
 }

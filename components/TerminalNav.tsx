@@ -216,12 +216,12 @@ export default function TerminalNav({ onOpenDrawer }: TerminalNavProps) {
         );
       })}
       {/* ASK AI IS THE SIXTH TAB ON PHONES (owner, 2026-12-14): a floating button either covered the page or hid from it. It opens the same panel (components/GrokChat.tsx). */}
-      <button type="button" className="tnav-tab tnav-tab-ai" data-testid="tab-ask-ai" onClick={() => window.dispatchEvent(new CustomEvent('grok-chat', { detail: {} }))}>
+      <button type="button" className="tnav-tab tnav-tab-ai" data-testid="tab-ask-ai" aria-label={t('GROK_FAB_LABEL')} onClick={() => window.dispatchEvent(new CustomEvent('grok-chat', { detail: {} }))}>
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M4 4.5H20V16.5H11L6.5 20.5V16.5H4Z" />
           <path d="M7.5 13L10.5 9.5L13.5 12L17 8" />
         </svg>
-        <span className="tnav-tab-label">{t('GROK_FAB_LABEL')}</span>
+        <span className="tnav-tab-label">{t('TNAV_ASK_AI_TAB_LABEL')}</span>
       </button>
     </nav>
   );
