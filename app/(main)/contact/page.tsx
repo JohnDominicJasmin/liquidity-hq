@@ -1,6 +1,7 @@
 'use client';
 import { useLabels } from '@/lib/labels';
 import EmailLinked from '@/components/EmailLinked';
+import ReportProblem from '@/components/ReportProblem';
 
 /* The contact page (owner, 2026-10-07: /contact was a 404 and reviewers look for contact details). It reuses the About page's
    Contact card and its label keys, so it already exists in all five locales and says nothing the About page does not: the address
@@ -17,6 +18,7 @@ export default function Contact() {
           <EmailLinked text={t('ABOUT_CONTACT_BODY')} />
         </div>
       </div>
+      <ReportProblem />
     </div>
   );
 }

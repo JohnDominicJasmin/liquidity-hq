@@ -65,7 +65,14 @@ test('S7. the collapsed early return sits BEFORE the component\'s own final `ret
 });
 
 test('S8. the main hint\'s visibility toggle only distinguishes pending from show (collapsed never reaches it, since it already returned)', () => {
-  anchorOnce(source, "visibility: state === 'pending' ? 'hidden' : 'visible'", 'the visibility toggle');
+  /* Since #3297 the expanded tip is a plain line: the toggle is the class `pending`, and the CSS rule hides it. Both halves are pinned,
+     because the class alone hides nothing and the rule alone never applies. The class is added for 'pending' and for nothing else. */
+  anchorOnce(source, "className={`ph-line ph-gap${state === 'pending' ? ' pending' : ''}`}", 'the pending class toggle');
+  const css = read('app/globals.css');
+  const rules = css.split(/\r?\n/).filter((l) => /^\.ph-line\.pending\s*\{/.test(l));
+  assert.equal(rules.length, 1, `.ph-line.pending rule occurs ${rules.length} time(s), expected exactly 1`);
+  assert.match(rules[0], /visibility:\s*hidden/, 'the .ph-line.pending rule no longer hides the line, so the tip would show before the seen-marker is read');
+  assert.equal(/display:\s*none/.test(rules[0]), false, 'the pending line must keep its height (visibility, not display): nothing may move when the tip arrives');
 });
 
 /* ── labels ── */
