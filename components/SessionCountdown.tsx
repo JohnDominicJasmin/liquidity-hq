@@ -38,7 +38,7 @@ function findSessionEndMs(nowMs: number, name: string): number {
 
 /* ── component ── */
 export default function SessionCountdown() {
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
   // This page is statically prerendered, so "which session is active" in the
   // server HTML reflects whenever the last build ran, not the real current
   // time - sessions change several times a day, so that snapshot is stale
@@ -90,7 +90,7 @@ export default function SessionCountdown() {
         <div suppressHydrationWarning className="sc-badge" style={{ color: statusCol, background: statusBg, borderColor: withAlpha(statusCol, '44') }}>
           {!mounted ? '-'
             : current ? trText(t, current.name)
-            : sentenceCase(dead ? t('SESSION_COUNTDOWN_DEAD_ZONE') : t('SESSION_COUNTDOWN_OFF_PEAK'))}
+            : sentenceCase(dead ? t('SESSION_COUNTDOWN_DEAD_ZONE') : t('SESSION_COUNTDOWN_OFF_PEAK'), locale)}
         </div>
 
         {mounted && current && (

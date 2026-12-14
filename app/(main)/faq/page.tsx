@@ -2,6 +2,8 @@
 import { useState } from 'react';
 import { useLabels } from '@/lib/labels';
 import type { LabelKey } from '@/lib/labelKeys';
+import AnswerLinks from '@/components/AnswerLinks';
+import { FAQ_ANSWER_LINKS } from '@/lib/answerLinks';
 import { planCopyVars } from '@/lib/planCopyVars';
 
 interface FaqItem { id: string; qKey: LabelKey; aKey: LabelKey }
@@ -55,7 +57,7 @@ export default function FaqPage() {
     <div className="faq-term-wrap" style={{ maxWidth: 860, margin: '0 auto', padding: '48px 24px 80px' }}>
 
       <div style={{ marginBottom: 40 }}>
-        <h1 style={{ fontSize: '2.625rem', fontWeight: 800, color: 'var(--txt)', margin: 0, lineHeight: 1.1 }}>
+        <h1 style={{ fontSize: 'clamp(1.75rem, 7vw, 2.625rem)', fontWeight: 800, color: 'var(--txt)', margin: 0, lineHeight: 1.1, overflowWrap: 'anywhere' }}>
           {t('FAQ_PAGE_TITLE')}
         </h1>
         <p style={{ fontSize: 'var(--fs-label)', color: 'var(--txt3)', marginTop: 16, lineHeight: 1.7 }}>
@@ -111,6 +113,7 @@ export default function FaqPage() {
                   }}>
                     {t(item.aKey, planVars)}
                   </p>
+                  {open && <AnswerLinks links={FAQ_ANSWER_LINKS[item.id]} />}
                 </div>
               );
             })}
