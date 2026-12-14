@@ -112,12 +112,12 @@ const BASELINE: Record<string, number> = {
      room to regress into. */
   'components/DashboardTerminal.tsx': 11,
   'components/FundingTerminal.tsx': 32,
-  'components/LandingTerminal.tsx': 114,
+  'components/LandingTerminal.tsx': 106,
   'components/LiqTerminal.tsx': 48,
   /* 33 -> 30 with #943: the coin name became a <button> and its three
      inline typography values moved to .mkt-row-btn in globals.css.
      Lowered because the ratchet only holds if an improvement resets it. */
-  'components/MarketsTerminal.tsx': 24,
+  'components/MarketsTerminal.tsx': 23,
   'components/ScannerTerminal.tsx': 0,
 };
 
