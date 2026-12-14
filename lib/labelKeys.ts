@@ -5423,6 +5423,7 @@ export const LABEL_KEYS = [
   'SEO_CORRELATION_A3',
   'SEO_CORRELATION_Q4',
   'SEO_CORRELATION_A4',
+  'OFFLINE_PAGE_BODY_RELOADS',
 ] as const;
 
 export type LabelKey = (typeof LABEL_KEYS)[number];
