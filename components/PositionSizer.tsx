@@ -262,7 +262,7 @@ export default function PositionSizer({ coin }: { coin: CoinId | '' }) {
           </button>
         </>
       ) : (
-        <EmptyState dashed title={t('CALC_SIZER_EMPTY_TITLE')} />
+        <EmptyState dashed title={t(account && riskPct && entry && stop ? 'CALC_CHECK_VALUES' : 'CALC_SIZER_EMPTY_TITLE')} />
       )}
     </div>
   );

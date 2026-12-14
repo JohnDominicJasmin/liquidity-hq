@@ -3,6 +3,9 @@
 // Read from the database project's own metrics page with the service key, so it needs no function in the database. The figure is cached:
 // the page is large (about 450 KB) and the size moves slowly. A read that fails is UNKNOWN (null), never 0.
 
+/* Server only: the build refuses this file in anything the browser loads. */
+import 'server-only';
+
 /** The free plan's database limit. */
 export const DB_CAP_MB = 500;
 

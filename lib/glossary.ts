@@ -44,7 +44,7 @@ const ALL_GLOSSARY: GlossaryCategory[] = [
       {
         slug: 'vwap',
         term: 'VWAP (Volume-Weighted Average Price)',
-        definition: 'The average price an asset has traded at today, weighted by how much volume traded at each price. Traders often read price above VWAP as buyers being in control of the session average, and below it as sellers. Often used as a dynamic support/resistance line intraday.',
+        definition: "The average price an asset has traded at, weighted by how much volume traded at each price. LiquidityHQ's VWAP covers the last 25 hours (100 fifteen-minute candles) and does not reset at midnight. Traders often read price above VWAP as buyers being in control of that average, and below it as sellers. Often used as a dynamic support/resistance line.",
       },
     ],
   },
@@ -70,7 +70,7 @@ const ALL_GLOSSARY: GlossaryCategory[] = [
       {
         slug: 'funding-rate',
         term: 'Funding Rate',
-        definition: 'A periodic payment (typically every 8 hours) between long and short traders on a perpetual futures contract, designed to keep its price tethered to the spot price. Positive funding means longs pay shorts (the market is long-heavy); negative means shorts pay longs (short-heavy). Extreme funding in either direction means one side is paying a lot to hold its position, which traders read as a crowded trade.',
+        definition: "A periodic payment between long and short traders on a perpetual futures contract, designed to keep its price tethered to the spot price. Contracts pay every 8, 4 or 1 hours; LiquidityHQ shows every rate per 8 hours. Positive funding means longs pay shorts (the market is long-heavy); negative means shorts pay longs (short-heavy). Extreme funding in either direction signals an overcrowded, fragile position that's expensive to hold.",
       },
       {
         slug: 'liquidation',
@@ -95,7 +95,7 @@ const ALL_GLOSSARY: GlossaryCategory[] = [
       {
         slug: 'distribution',
         term: 'Distribution',
-        definition: 'The mirror of accumulation: price still grinding up, but flow underneath (order book imbalance, weakening taker-buy ratio, open interest unwinding even as price rises) suggests large players may be selling into strength rather than adding. Traders often watch it as a possible warning near a local top; it does not predict one.',
+        definition: "The mirror of accumulation: price still grinding up, but flow underneath (sellers hitting bids, a weakening taker-buy ratio, top traders leaning out) suggests large players may be selling into strength rather than adding. Open interest falling while price rises is usually short covering and is not counted. Traders often watch it as a possible warning near a local top; it does not predict one.",
       },
       {
         slug: 'carry-arb',
@@ -182,13 +182,13 @@ const ALL_GLOSSARY: GlossaryCategory[] = [
     entries: [
       {
         slug: 'raid-probability-meter',
-        term: 'Market Read score',
-        definition: 'The 0-100 score on the Market Read card. It blends session timing, day of week, Fear & Greed and funding to describe how strongly those conditions line up right now, alongside a smart-money factor. It describes conditions; it is not a probability that any move will happen.',
+        term: 'Conditions score',
+        definition: "The 0-100 score on the Market Read card. It adds points for the session window (up to 30), the day of the week (15), Fear & Greed (25) and funding (30), so about 45 of the 100 come from the time of week, not from market data. A smart-money word sits beside it. It describes conditions; it is not a probability that any move will happen.",
       },
       {
         slug: 'smart-money-score',
         term: 'Smart Money Score',
-        definition: 'A composite read of current market positioning (order flow, funding, open interest trend, and related signals together) distilled into a single bullish-to-bearish score. It is built from public positioning data and is meant to approximate what informed flow might be doing; it cannot see who is trading.',
+        definition: "A composite read of current market positioning: up to six readings (the Coinbase premium, exchange net flow, taker flow, the open interest trend, funding and the long/short share) each scored from -2 to +2 and added into a word from Bearish to Bullish. The tile says how many of the six were read. It describes positioning; it does not measure what institutions are doing.",
       },
       {
         slug: 'alert-outcome-tracking',

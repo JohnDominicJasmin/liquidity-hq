@@ -2,38 +2,51 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-/* QA's cells for #2323: /privacy must not imply a self-serve delete-account control (there is none): "If you ask us to delete your account", in the English default and in the migration's five locales, both projects. */
-const read = (rel: string) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
-const KEY = 'PRIVACY_SECTION_DATA_RETENTION_BODY';
+/* #2323, then #2967: /privacy must say what is true about deleting an account. It used to be "if you ASK us" (there was no control); Settings now has one, so the retention and
+   rights paragraphs say you delete it yourself, in the English default and in the migration's five locales, both projects. */
+const read = (rel: string) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const RETENTION = 'PRIVACY_SECTION_DATA_RETENTION_BODY';
+const RIGHTS = 'PRIVACY_SECTION_YOUR_RIGHTS_BODY';
 const en = JSON.parse(read('lib/labelDefaults.en.json')) as Record<string, string>;
-const sql = read('supabase/migrations/20261114n_labels_privacy_deletion_request.sql');
-const rows = (block: string) => Object.fromEntries([...block.matchAll(/\('PRIVACY_SECTION_DATA_RETENTION_BODY','([a-z]{2})','((?:[^']|'')*)'\)/g)].map(m => [m[1], m[2].replace(/''/g, "'")]));
-const prod = rows(sql.slice(0, sql.indexOf('-- ============ DEV')));
-const dev = rows(sql.slice(sql.indexOf('-- ============ DEV')));
+const sql = read('supabase/migrations/20261208o_labels_delete_account.sql');
+const devAt = sql.indexOf('= DEV =');
+const sqlY = read('supabase/migrations/20261208y_labels_download_data.sql');   // the rights paragraph's LAST row (it follows 20261208o)
+const devAtY = sqlY.indexOf('= DEV =');
+const rows = (block: string, key: string) => Object.fromEntries([...block.matchAll(new RegExp(`\\('${key}','([a-z]{2})','((?:[^']|'')*)'\\)`, 'g'))].map((m) => [m[1], m[2].replace(/''/g, "'")]));
 const LOCALES = ['ar', 'en', 'ko', 'ru', 'zh'];
 
-test('P1. the English default says "if you ASK us to delete", never "if you delete", and keeps the 30-day commitment and the legal-retention carve-out', () => {
-  assert.match(en[KEY], /If you ask us to delete your account/); assert.doesNotMatch(en[KEY], /If you delete your account/);
-  assert.match(en[KEY], /within 30 days/); assert.match(en[KEY], /required by law/);
+test('P1. the English text says you delete it yourself in Settings, names what is kept, and no longer says to ask us', () => {
+  assert.match(en[RETENTION], /You can delete your account yourself in Settings/);
+  assert.doesNotMatch(en[RETENTION], /ask us to delete/i);
+  assert.match(en[RETENTION], /tax law/); assert.match(en[RETENTION], /fingerprint of the email address/);
+  /* RE-ANCHORED for #3204: Download my data ships in the same group, so the rights paragraph names both (row in 20261208y). */
+  assert.match(en[RIGHTS], /You can download your data and delete your account yourself in Settings/);
+  assert.match(en[RIGHTS], /within 30 days/);
 });
-test('P2. the migration has the key for en, ko, zh, ru and ar in BOTH the prod and the dev block, and the two blocks carry the same text', () => {
-  assert.deepEqual(Object.keys(prod).sort(), LOCALES); assert.deepEqual(Object.keys(dev).sort(), LOCALES);
-  for (const l of LOCALES) { assert.ok(prod[l].length > 60, `${l} prod row is empty or tiny`); assert.equal(prod[l], dev[l], `${l}: prod and dev differ`); }
+
+test('P2. the migration has both keys for en, ko, zh, ru and ar in BOTH blocks, with the same text', () => {
+  assert.ok(devAt > 0, 'CONTROL: the DEV block was found');
+  for (const key of [RETENTION, RIGHTS]) {
+    const prod = rows(sql.slice(0, devAt), key); const dev = rows(sql.slice(devAt), key);
+    assert.deepEqual(Object.keys(prod).sort(), LOCALES, key); assert.deepEqual(Object.keys(dev).sort(), LOCALES, key);
+    for (const l of LOCALES) { assert.ok(prod[l].length > 60, `${key} ${l} is empty or tiny`); assert.equal(prod[l], dev[l], `${key} ${l}: prod and dev differ`); }
+    for (const l of ['ko', 'zh', 'ru', 'ar']) assert.notEqual(prod[l], prod.en, `${key} ${l} is a copy of English`);
+  }
 });
-test('P3. the migration English row equals the shipped English default (a stale DB row would keep the old sentence on screen)', () => {
-  assert.equal(prod.en, en[KEY]);
+
+test('P3. the migration English rows equal the shipped English defaults (a stale database row would keep the old sentence on screen)', () => {
+  assert.equal(rows(sql.slice(0, devAt), RETENTION).en, en[RETENTION], RETENTION);
+  assert.ok(devAtY > 0, 'CONTROL: the DEV block of 20261208y was found');
+  assert.equal(rows(sqlY.slice(0, devAtY), RIGHTS).en, en[RIGHTS], RIGHTS);   // the later migration decides what the database holds
+  assert.equal(rows(sqlY.slice(devAtY), RIGHTS).en, en[RIGHTS], `${RIGHTS} (DEV block)`);
+  for (const l of ['ko', 'zh', 'ru', 'ar']) assert.equal(rows(sqlY.slice(0, devAtY), RIGHTS)[l], rows(sqlY.slice(devAtY), RIGHTS)[l], `${RIGHTS} ${l}: prod and dev differ in 20261208y`);
 });
-test('P4. every locale keeps the 30-day figure; the five texts are different languages (no locale is a copy of English); ru has Cyrillic, ko Hangul, zh Han, ar Arabic', () => {
-  assert.match(prod.ko, /30일/); assert.match(prod.zh, /30\s*天/); assert.match(prod.ru, /30 дн/); assert.match(prod.ar, /30\s*يوم/);
-  for (const l of ['ko', 'zh', 'ru', 'ar']) assert.notEqual(prod[l], prod.en, l);
-  assert.match(prod.ru, /[\u0400-\u04FF]{4,}/); assert.match(prod.ko, /[\uAC00-\uD7AF]{4,}/); assert.match(prod.zh, /[\u4E00-\u9FFF]{4,}/); assert.match(prod.ar, /[\u0600-\u06FF]{4,}/);
-});
-test('P5. the migration upserts only this key and is not destructive', () => {
+
+test('P4. the migration is not destructive', () => {
   assert.doesNotMatch(sql, /\bdelete\s+from\b|\bdrop\s+table\b|\btruncate\b/i);
-  const keys = new Set([...sql.matchAll(/\('([A-Z_]+)','[a-z]{2}'/g)].map(m => m[1])); assert.deepEqual([...keys], [KEY]);
-  assert.equal((sql.match(/on conflict \(key, locale\) do update/g) || []).length, 2);
 });
-test('P6. no other shipped default still says the user deletes the account themselves', () => {
-  const hits = Object.entries(en).filter(([k, v]) => k !== KEY && /\bif you delete your account\b/i.test(v)).map(([k]) => k);
-  assert.deepEqual(hits, [], `still implies a delete control: ${hits.join(', ')}`);
+
+test('P5. the promise has a control behind it: Settings offers the delete and the server route exists', () => {
+  assert.match(read('app/(main)/settings/page.tsx'), /<DeleteAccount\b/);
+  assert.match(read('app/api/account/delete/route.ts'), /export async function POST/);
 });

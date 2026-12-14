@@ -246,7 +246,8 @@ export function rateLimitMessage(
 ): string {
   if (SPEND_REASONS.includes(reason)) {
     const defaults = labelDefaults as Record<string, string>;
-    return defaults[spendCapLabelKey(reason as SpendReason)] || 'You have reached your AI usage limit for now.';
+    /* The server does not know the customer's zone, so its sentence makes no reset claim: the old default said "midnight UTC" (OWNER-RULES 27). The page says the reset in the customer's own clock (lib/aiErrorText.ts). */
+    return (defaults[spendCapLabelKey(reason as SpendReason)] || 'You have reached your AI usage limit for now.').replace(/\s*It resets at midnight UTC\.?/i, '');
   }
   if (reason === 'disabled') {
     return 'AI features are temporarily disabled.';

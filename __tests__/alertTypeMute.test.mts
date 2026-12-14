@@ -79,21 +79,21 @@ test('A5. the keyboard: one type = two buttons; none = null; several = one row p
 test('T1. the threshold ranges and the clamp', () => {
   assert.deepEqual(THRESHOLD_RANGES, {
     fr_threshold: { min: 0.01, max: 0.5 }, fng_fear: { min: 1, max: 40 }, fng_greed: { min: 60, max: 99 },
-    rsi_ob: { min: 60, max: 90 }, rsi_os: { min: 10, max: 40 }, squeeze_threshold: { min: 40, max: 80 },
+    rsi_ob: { min: 60, max: 90 }, rsi_os: { min: 10, max: 40 }, squeeze_threshold: { min: 40, max: 100 },   /* RE-ANCHORED for #3253: the one squeeze engine reaches 100 */
   });
-  assert.equal(SQUEEZE_SCORE_MAX, 80);
-  assert.equal(clampThreshold('squeeze_threshold', 95), 80); assert.equal(clampThreshold('squeeze_threshold', 80), 80); assert.equal(clampThreshold('squeeze_threshold', 81), 80); assert.equal(clampThreshold('squeeze_threshold', 39), 40); assert.equal(clampThreshold('squeeze_threshold', 70), 70);
+  assert.equal(SQUEEZE_SCORE_MAX, 100);
+  assert.equal(clampThreshold('squeeze_threshold', 95), 95); assert.equal(clampThreshold('squeeze_threshold', 100), 100); assert.equal(clampThreshold('squeeze_threshold', 101), 100); assert.equal(clampThreshold('squeeze_threshold', 39), 40); assert.equal(clampThreshold('squeeze_threshold', 70), 70);
   assert.equal(clampThreshold('rsi_ob', 100), 90); assert.equal(clampThreshold('rsi_os', 0), 10); assert.equal(clampThreshold('fr_threshold', 0), 0.01); assert.equal(clampThreshold('fng_greed', 100), 99);
   for (const bad of ['70', null, undefined, NaN, Infinity, -Infinity, {}, [], true]) assert.equal(clampThreshold('squeeze_threshold', bad), null, `${String(bad)} is refused`);
   assert.equal(isThresholdField('squeeze_threshold'), true); for (const k of ['__proto__', 'constructor', 'toString', 'hasOwnProperty', 'telegram_chat_id', 'alert_type_mutes', '']) assert.equal(isThresholdField(k), false, k);
 });
 
-test('T2. a squeeze threshold stored ABOVE the new max (95, saved when the field allowed it): the page shows 80, the cron uses 80 (source pin)', async () => {
+test('T2. a squeeze threshold stored ABOVE the max (120): the page shows 100, the cron uses 100 (source pin); 95 and 80 stay as stored (RE-ANCHORED for #3253)', async () => {
   const { rowToSettings, DEFAULT_SETTINGS } = await import('../lib/settings.ts');
-  assert.equal(rowToSettings({ squeeze_threshold: 95 }).squeeze_threshold, 80, 'the page would show a value no alert can reach');
+  assert.equal(rowToSettings({ squeeze_threshold: 120 }).squeeze_threshold, 100, 'the page would show a value no alert can reach'); assert.equal(rowToSettings({ squeeze_threshold: 95 }).squeeze_threshold, 95);
   assert.equal(rowToSettings({ squeeze_threshold: 80 }).squeeze_threshold, 80); assert.equal(rowToSettings({ squeeze_threshold: 55 }).squeeze_threshold, 55);
   assert.equal(rowToSettings({}).squeeze_threshold, DEFAULT_SETTINGS.squeeze_threshold);
   const { readFileSync } = await import('node:fs');
   const cron = readFileSync('app/api/telegram/alert/route.ts', 'utf8');
-  assert.match(cron, /squeezeThreshold: typeof row\.squeeze_threshold === 'number' \? Math\.min\(row\.squeeze_threshold, SQUEEZE_SCORE_MAX\)/, 'the cron no longer caps a stored 95 at 80');
+  assert.match(cron, /squeezeThreshold: typeof row\.squeeze_threshold === 'number' \? Math\.min\(row\.squeeze_threshold, SQUEEZE_SCORE_MAX\)/, 'the cron no longer caps a stored 120 at 100');
 });

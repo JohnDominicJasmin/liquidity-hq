@@ -1,3 +1,5 @@
+/* Server only: the build refuses this file in anything the browser loads. */
+import 'server-only';
 import { createClient } from '@supabase/supabase-js';
 import { fetchWithDeadline } from './supabase.ts';
 

@@ -228,7 +228,7 @@ test('/liq "Estimated" label reaches 4.5:1 in all four themes, with no opacity d
 
 test('/news For-you caption: no opacity on the source list line, and --txt3 clears 4.5:1 on every base surface', () => {
   const src = read('app/(main)/news/page.tsx');
-  const i = src.indexOf("{t('NEWS_SOURCE_LIST')}", src.indexOf('NEWS_FORYOU_EMPTY_BODY'));
+  const i = src.indexOf("{t('NEWS_SOURCE_LIST2')}", src.indexOf('NEWS_FORYOU_EMPTY_BODY'));
   assert.ok(i > 0, 'For-you source list line not found');
   const opener = src.slice(src.lastIndexOf('<div', i), i);
   assert.doesNotMatch(opener, /opacity/, 'the For-you caption must not be dimmed with opacity');

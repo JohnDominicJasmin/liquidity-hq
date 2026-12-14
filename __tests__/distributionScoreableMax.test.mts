@@ -22,36 +22,35 @@ const FULL: DistributionInputs = {
   change24hPct:   5,          // clears MIN_RUNUP_PCT
   cvdDivergence:  'bearish',  // 25
   takerBuyRatio:  0.35,       // 15, and enables the vol pair
-  oiTrend:        'weak_up',  // 20
+  oiTrend:        'weak_down', // 8  (RE-ANCHORED for #3253: weak_up scores nothing now and the OI section is worth 8, so the sections sum to 93 and the headroom under the cap of 100 is gone)
   whaleLongRatio: 0.40,       // 15
   fundingRatePct: 0.05,       // 15
   volRatio:       2,          // 10 with takerBuyRatio <= 0.48
   priceBelowVwap: true,       // 5
 };
 
-test('with every input present, scoreableMax is 100 and the gate is the old fixed 70', () => {
+test('with every input present, scoreableMax is 93 (the sections sum to 93 since #3253) and the scaled gate is 65.1, no longer the old fixed 70', () => {
   const res = computeDistributionScore(FULL);
   assert.ok(res);
-  assert.equal(res.scoreableMax, 100);
-  assert.equal(res.scoreableMax * 0.70, 70,
-    'at full data the scaled gate must equal the constant it replaced, or this is a behaviour change rather than a fix');
+  assert.equal(res.scoreableMax, 93, '25 + 15 + 8 + 15 + 15 + 10 + 5');
+  assert.equal(Number((res.scoreableMax * 0.70).toFixed(1)), 65.1, 'the gate follows the reachable maximum: 70% of 93');
 });
 
-test('the section maxima sum past the cap, so losing VWAP alone changes nothing', () => {
+test('the section maxima no longer sum past the cap (93 of 100), so losing VWAP alone now moves the maximum to 88', () => {
   /* 25+15+20+15+15+10+5 = 105 against a cap of 100. That 5 points of headroom
      is why this defect was invisible: the Telegram caller has passed
      priceBelowVwap: null since it was written and was still scoring out of a
      true 100. #673 as first filed said 95, and that was wrong. */
   const res = computeDistributionScore({ ...FULL, priceBelowVwap: null });
   assert.ok(res);
-  assert.equal(res.scoreableMax, 100);
+  assert.equal(res.scoreableMax, 88, '93 - 5: there is no headroom under the cap any more');
 });
 
-test('the gate only moves once a second input drops', () => {
+test('losing two inputs moves the maximum by both (RE-ANCHORED for #3253: it used to take a second drop to move it)', () => {
   const res = computeDistributionScore({ ...FULL, priceBelowVwap: null, whaleLongRatio: null });
   assert.ok(res);
-  assert.equal(res.scoreableMax, 85, '105 - 5 (vwap) - 15 (whale) = 85');
-  assert.equal(Number((res.scoreableMax * 0.70).toFixed(1)), 59.5);
+  assert.equal(res.scoreableMax, 73, '93 - 5 (vwap) - 15 (whale) = 73');
+  assert.equal(Number((res.scoreableMax * 0.70).toFixed(1)), 51.1);
 });
 
 test('a score the fixed 70 would swallow clears the scaled gate', () => {
@@ -69,12 +68,12 @@ test('a score the fixed 70 would swallow clears the scaled gate', () => {
     ...FULL,
     priceBelowVwap: null,   // server-side caller never has it
     whaleLongRatio: null,   // lsr unavailable
-    fundingRatePct: 0,      // a real reading, below the +0.01 tier - scores 0
+    fundingRatePct: 0.02,   // a real reading in the +0.01 tier: scores 8 (RE-ANCHORED for #3253: the OI section is 8 now, so the case needs one more section to stay a real near-miss)
     volRatio:       1.0,    // below the 1.5 spike tier - the pair scores 0
   });
   assert.ok(res);
-  assert.equal(res.scoreableMax, 85, 'funding and volRatio are PRESENT but unscoring - still reachable points');
-  assert.equal(res.score, 60, 'cvd 25 + taker 15 + oi 20');
+  assert.equal(res.scoreableMax, 73, 'funding and volRatio are PRESENT - their points are still reachable');
+  assert.equal(res.score, 56, 'cvd 25 + taker 15 + oi 8 + funding 8');
   assert.ok(res.score < 70, 'the fixed gate swallows it');
   assert.ok(res.score >= res.scoreableMax * 0.70,
     `${res.score} must clear the scaled gate ${(res.scoreableMax * 0.70).toFixed(1)}`);
@@ -84,9 +83,9 @@ test('the vol-pair section needs BOTH of its inputs', () => {
   const noVol   = computeDistributionScore({ ...FULL, volRatio: null });
   const noTaker = computeDistributionScore({ ...FULL, takerBuyRatio: null });
   assert.ok(noVol && noTaker);
-  assert.equal(noVol.scoreableMax, 95, 'losing volRatio costs the 10-point pair: 105 - 10, capped at 100 -> 95');
-  /* takerBuyRatio gates its own 15 AND the 10-point pair: 105 - 15 - 10 = 80. */
-  assert.equal(noTaker.scoreableMax, 80);
+  assert.equal(noVol.scoreableMax, 83, 'losing volRatio costs the 10-point pair: 93 - 10');
+  /* takerBuyRatio gates its own 15 AND the 10-point pair: 93 - 15 - 10 = 68. */
+  assert.equal(noTaker.scoreableMax, 68);
 });
 
 test('scoreableMax never exceeds 100 and never goes negative', () => {

@@ -69,8 +69,4 @@ export const track = {
   /** User signed out */
   signOut: () =>
     capture('sign_out'),
-
-  /** Page navigation (called from PostHogProvider - don't call manually) */
-  pageView: (url: string) =>
-    capture('$pageview', { $current_url: url }),
 };

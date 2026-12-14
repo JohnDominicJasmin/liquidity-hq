@@ -20,7 +20,7 @@ const DURATION_PRESETS = [
   { label: '30d',  hours: 720  },
 ];
 
-export default function FundingCostCalc({ coin }: { coin: CoinId | '' }) {
+export default function FundingCostCalc({ coin = '' }: { coin?: CoinId | '' }) {
   const { t } = useLabels();
   const { store } = useMarket();
   const [posSize,     setPosSize]     = useState('');
@@ -142,12 +142,13 @@ export default function FundingCostCalc({ coin }: { coin: CoinId | '' }) {
               </div>
             )}
           </div>
+          <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 8 }} data-testid="funding-assumes-note">{t('CALC_FUNDING_ASSUMES_NOTE')}</div>
           {isHighFundingRateWarning(result.annualRate, isPaying) && (
             <div className="ps-warn"><Warn /> {t('CALC_FUNDING_WARN_HIGH_RATE')}</div>
           )}
         </>
       ) : (
-        <EmptyState dashed title={t('CALC_FUNDING_EMPTY_TITLE')} />
+        <EmptyState dashed title={t(posSize && fundingRate && hours ? 'CALC_CHECK_VALUES' : 'CALC_FUNDING_EMPTY_TITLE')} />
       )}
     </div>
   );
