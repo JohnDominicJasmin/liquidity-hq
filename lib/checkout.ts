@@ -76,6 +76,11 @@ export function getWhopEmbed(plan: CheckoutPlan, env?: Record<string, string | u
 
 export type CheckoutPlan = 'monthly' | 'annual' | 'fortnightly';
 
+/** A plan named in an address (?plan=): one of the three plans or null. Nothing else is ever carried into a link or a checkout. */
+export function parseCheckoutPlan(raw: string | null | undefined): CheckoutPlan | null {
+  return raw === 'monthly' || raw === 'annual' || raw === 'fortnightly' ? raw : null;
+}
+
 /** Where a Whop customer cancels or manages their own subscription (#1630 Step 1).
  *
  *  Whop's documented self-serve path: sign in at whop.com, Profile -> Orders, pick the subscription, "Cancel membership"
