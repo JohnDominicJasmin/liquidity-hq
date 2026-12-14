@@ -37,7 +37,11 @@ export type StrategyVerdict =
   | 'FREEZE'
   | 'LOADING';
 
+/** What a check read, for the ledger's middle column: a phrase by label key, or a figure as it is. Never a number the rule did not use. */
+export type RowReading = { key: LabelKey; vars?: Record<string, string | number> } | { text: string };
+
 export interface StrategyCondition {
+  reading?: RowReading;
   label: string;
   pass: boolean | null; // null = not yet relevant / n/a
   detail: string;
@@ -54,6 +58,8 @@ export interface StrategySignal {
   verdict:           StrategyVerdict;
   phase:             string;
   conditions:        StrategyCondition[];
+  /** The side the checks were judged for; null when the ribbon gives none. */
+  lean?:             'long' | 'short' | null;
   ema9_4h:           number | null;
   ema20_4h:          number | null;
   ema50_4h:          number | null;
@@ -653,6 +659,7 @@ export function useEMAStrategy(
         const conditions: StrategyCondition[] = [
           {
             label: '200 SMA Filter (Daily)',
+            reading: (!have200D || sma200 === null ? { key: 'EMA_READ_NOT_IN' } : { key: above200D ? 'EMA_READ_ABOVE_VALUE' : 'EMA_READ_BELOW_VALUE', vars: { value: `${cur}${fmt(sma200)}` } }) as RowReading,
             pass:  !have200D ? null : (judged.setupDir ? !counterTrend : above200D),
             detail: !have200D
               ? 'Insufficient daily history - ribbon used as trend proxy'
@@ -670,6 +677,7 @@ export function useEMAStrategy(
           } as StrategyCondition] : []),
           {
             label: 'Ribbon Aligned',
+            reading: ({ key: ribbonBull ? 'EMA_READ_FAST_OVER_SLOW' : ribbonBear ? 'EMA_READ_SLOW_OVER_FAST' : 'EMA_READ_MIXED' }) as RowReading,
             pass:  ribbonBull || ribbonBear,
             detail: ribbonBull
               ? `Bullish: EMA9 ${fmt(ema9)} > EMA20 ${fmt(ema20)} > EMA50 ${fmt(ema50)}`
@@ -680,6 +688,7 @@ export function useEMAStrategy(
           },
           {
             label: 'Trend Signal (fast/slow cross)',
+            reading: ({ key: ema9 > ema20 ? 'EMA_READ_FAST_ABOVE_MID' : 'EMA_READ_FAST_BELOW_MID' }) as RowReading,
             pass:  judgeLong ? ema9 > ema20 : ema9 < ema20,
             detail: judgeLong
               ? (ema9 > ema20
@@ -692,6 +701,7 @@ export function useEMAStrategy(
           },
           {
             label: 'Close vs EMA 50',
+            reading: ({ key: price > ema50 ? 'EMA_READ_ABOVE_VALUE' : 'EMA_READ_BELOW_VALUE', vars: { value: `${cur}${fmt(ema50)}` } }) as RowReading,
             pass:  judgeLong ? price > ema50 : price < ema50,
             detail: judgeLong
               ? (price > ema50
@@ -704,6 +714,7 @@ export function useEMAStrategy(
           },
           {
             label: 'Price in Value Zone',
+            reading: ({ key: inValueZone ? 'EMA_READ_INSIDE' : 'EMA_READ_OUTSIDE' }) as RowReading,
             pass:  (verdict === 'LONG_SETUP' || verdict === 'SHORT_SETUP') ? inValueZone : null,
             detail: inValueZone
               ? `Price in EMA9–EMA20 zone`
@@ -712,6 +723,7 @@ export function useEMAStrategy(
           },
           {
             label: 'Funding Rate',
+            reading: (fundingRate == null ? { key: 'EMA_READ_NOT_IN' } : { text: `${fundingRate >= 0 ? '+' : ''}${(fundingRate * 100).toFixed(4)}%` }) as RowReading,
             pass:  fundingOK,
             /* #1651: three states, not two - see lib/fundingDetail.ts. `pass` was
                already correct (null for unknown); it was this TEXT that asserted
@@ -725,6 +737,7 @@ export function useEMAStrategy(
           },
           {
             label: 'Open Interest Confirming',
+            reading: (oiPct == null ? { key: 'EMA_READ_NOT_IN' } : { text: `${oiPct >= 0 ? '+' : ''}${oiPct.toFixed(2)}% 1h` }) as RowReading,
             pass:  oiOK,
             detail: oiPct == null
               ? 'Open interest data unavailable'
@@ -733,6 +746,7 @@ export function useEMAStrategy(
           },
           {
             label: 'Volume Above MA',
+            reading: (volma20 > 0 ? { key: 'EMA_READ_OF_AVERAGE', vars: { pct: Math.round((lastVol / volma20) * 100) } } : { key: 'EMA_READ_NOT_IN' }) as RowReading,
             pass:  volAboveMA,
             detail: volma20 > 0
               ? `Candle vol ${(lastVol / 1e6).toFixed(2)}M vs MA ${(volma20 / 1e6).toFixed(2)}M (${(lastVol / volma20 * 100).toFixed(0)}%)`
@@ -741,6 +755,7 @@ export function useEMAStrategy(
           },
           {
             label: 'WaveTrend Confirming',
+            reading: (wtConfirm.wt1Last == null || wtConfirm.wt2Last == null ? { key: 'EMA_READ_NOT_IN' } : { key: wtConfirm.wt1Last > wtConfirm.wt2Last ? 'EMA_READ_ABOVE_SIGNAL' : 'EMA_READ_BELOW_SIGNAL' }) as RowReading,
             pass:  wtConfirm.pass,
             detail: wtConfirm.detail,
             ...(wtConfirm.detailKey ? { detailKey: wtConfirm.detailKey, detailVars: wtConfirm.detailVars } : {}),
@@ -750,6 +765,7 @@ export function useEMAStrategy(
           // selected" is represented.
           ...(rsiSelected ? [{
             label: 'RSI Confirming',
+            reading: (rsiLast == null || !isFinite(rsiLast) ? { key: 'EMA_READ_NOT_IN' } : { text: rsiLast.toFixed(1) }) as RowReading,
             pass: (rsiLast == null || !isFinite(rsiLast)) ? null
               : (ribbonBull ? rsiLast > 50 : ribbonBear ? rsiLast < 50 : null),
             detail: (rsiLast == null || !isFinite(rsiLast))
@@ -771,6 +787,7 @@ export function useEMAStrategy(
           // happen. Present whenever selected, not only when it fires.
           ...(smaSelected ? [{
             label: 'SMA Confirming',
+            reading: (!smaValid ? { key: 'EMA_READ_NOT_IN' } : { key: price > smaLast! ? 'EMA_READ_ABOVE_VALUE' : 'EMA_READ_BELOW_VALUE', vars: { value: `${cur}${fmt(smaLast!)}` } }) as RowReading,
             pass: !smaValid ? null
               : (ribbonBull ? price > smaLast! : ribbonBear ? price < smaLast! : null),
             detail: !smaValid
@@ -788,6 +805,7 @@ export function useEMAStrategy(
           }] : []),
           ...(bollSelected ? [{
             label: 'Bollinger Confirming',
+            reading: (!bollValid ? { key: 'EMA_READ_NOT_IN' } : { key: price > bollLast!.mid ? 'EMA_READ_ABOVE_MID' : 'EMA_READ_BELOW_MID' }) as RowReading,
             pass: !bollValid ? null
               : (ribbonBull ? price > bollLast!.mid : ribbonBear ? price < bollLast!.mid : null),
             detail: !bollValid
@@ -805,6 +823,7 @@ export function useEMAStrategy(
           }] : []),
           ...(psarSelected ? [{
             label: 'PSAR Confirming',
+            reading: (!psarValid ? { key: 'EMA_READ_NOT_IN' } : { key: price > psarLast! ? 'EMA_READ_DOT_BELOW' : 'EMA_READ_DOT_ABOVE' }) as RowReading,
             pass: !psarValid ? null
               : (ribbonBull ? price > psarLast! : ribbonBear ? price < psarLast! : null),
             detail: !psarValid
@@ -822,6 +841,7 @@ export function useEMAStrategy(
           }] : []),
           ...(macdSelected ? [{
             label: 'MACD Confirming',
+            reading: (!macdValid ? { key: 'EMA_READ_NOT_IN' } : { key: macdLast!.dif > macdLast!.dea ? 'EMA_READ_LINE_ABOVE' : 'EMA_READ_LINE_BELOW' }) as RowReading,
             pass: !macdValid ? null
               : (ribbonBull ? macdLast!.dif > macdLast!.dea : ribbonBear ? macdLast!.dif < macdLast!.dea : null),
             detail: !macdValid
@@ -987,6 +1007,7 @@ export function useEMAStrategy(
         setSig({
           verdict, phase, conditions,
           ema9_4h: ema9, ema20_4h: ema20, ema50_4h: ema50, sma200_1d: sma200,
+          lean: ribbonBull || ribbonBear || judged.setupDir ? (judgeLong ? 'long' : 'short') : null,
           volMA20: volma20, lastVol, priceInValueZone: inValueZone,
           sl, tp, loading: false, error: null,
           signalTimestamp, signalAnchorPrice, signalDir, signalBarsAgo,
