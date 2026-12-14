@@ -235,7 +235,7 @@ export default function TerminalNav({ onOpenDrawer }: TerminalNavProps) {
               radius 0 is the design's blanket rule; compact is BrandMark's
               own guidance for <=24px, where three thin bars turn to mush. */}
           <BrandMark size={20} tone="dark" radiusPct={0} compact />
-          <span className="tnav-wordmark">{t('TNAV_WORDMARK')}</span>
+          <span className="tnav-wordmark">{t('TNAV_WORDMARK2')}</span>
         </Link>
 
         <nav className="tnav-items" aria-label={t('TNAV_ARIA_LABEL')}>
@@ -327,7 +327,6 @@ export default function TerminalNav({ onOpenDrawer }: TerminalNavProps) {
               a value that is about to appear. */}
           {session && (
             <span className="tnav-session" title={t('TNAV_SESSION_TIP')} suppressHydrationWarning>
-              <span className="tnav-session-dot" />
               {session.left != null
                 ? `${trText(t, session.name)}, ${formatRemaining(t, session.left)}`
                 : trText(t, session.name)}
