@@ -8,6 +8,7 @@ import { fetchAuthUser } from '@/lib/authUser';
 import { bearerToken } from '@/lib/bearerToken';
 import { readJsonCapped } from '@/lib/requestBody';
 import { sendProblemReportEmail } from '@/lib/email';
+import { parseReportTopic } from '@/lib/reportTopics';
 import { reportHealth } from '@/lib/apiHealth';
 
 export const dynamic = 'force-dynamic';
@@ -50,8 +51,10 @@ export async function POST(req: NextRequest) {
     const replyTo = accountEmail ?? (/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(contact) ? contact : null);
     /* A signed-out sender's address is whatever they typed: support is told before replying (subject and body). */
     const unverifiedReply = !accountEmail && replyTo !== null;
+    const topic = parseReportTopic(body.topic);
 
     const meta: Record<string, string> = {
+      ...(topic ? { 'Topic': topic } : {}),
       'Account': accountId ?? 'not signed in',
       'Plan': plan,
       ...(unverifiedReply ? { 'Reply address': 'unverified (not signed in)' } : {}),
@@ -90,7 +93,7 @@ export async function POST(req: NextRequest) {
       reportHealth('report-problem:mail', 'delivery', false, `${waiting} reports stored, not mailed today (daily mail cap ${DAILY_MAIL_CAP} reached)`, waiting);
       return NextResponse.json({ sent: true });
     }
-    const ok = await sendProblemReportEmail({ replyTo, unverifiedReply, message, meta });
+    const ok = await sendProblemReportEmail({ replyTo, unverifiedReply, message, topic, meta });
     if (!ok) { reportHealth('report-problem:mail', 'delivery', false, 'a problem report could not be mailed (the mail service refused it)'); return NextResponse.json({ error: 'not_sent' }, { status: 502 }); }
     reportHealth('report-problem:mail', 'delivery', true, 'reports are being mailed');
     if (reportId !== null) await db.from(T.problem_reports).update({ mailed: true }).eq('id', reportId);
