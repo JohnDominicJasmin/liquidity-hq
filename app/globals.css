@@ -3962,15 +3962,17 @@ button.mb-brief-btn:disabled:not(.loading) { opacity: 1; background: var(--bg3);
 .corr-pair-val        { font-size: var(--fs-data); font-weight: 700; width: 42px; text-align: right; font-variant-numeric: tabular-nums; flex-shrink: 0; }
 
 /* ── FUNDING RATE HISTORY ──────────────────────────────────────────────── */
-.frh-range-row   { display: flex; gap: 6px; margin-bottom: 10px; }
-.frh-range-btn   { padding: 6px 16px; border-radius: 20px; font-size: var(--fs-caption); font-weight: 600; border: 0.5px solid var(--bdr2); background: var(--bg2); color: var(--txt3); cursor: pointer; transition: color 0.12s, background-color 0.12s, border-color 0.12s, box-shadow 0.12s, opacity 0.12s, transform 0.12s; }
-.frh-range-btn:hover { color: var(--txt2); border-color: var(--bdr2); }
-.frh-range-btn.on    { background: var(--purple-bg); color: var(--purple); border-color: var(--purple-bdr); }
+.frh-range-row   { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--bdr2); margin-bottom: 6px; }   /* one control across the row (owner, page 9) */
+.frh-range-btn   { min-height: 44px; padding: 6px 4px; font-size: var(--fs-caption); font-weight: 600; border: 0; background: none; color: var(--txt3); cursor: pointer; transition: color 0.15s, background 0.15s; }
+.frh-range-btn:hover { color: var(--txt); }
+.frh-range-btn.on    { background: var(--accent-bg); color: var(--accent); }
 
 .frh-table       { width: 100%; border-collapse: collapse; font-size: var(--fs-caption); }
 .frh-table th    { text-align: left; color: var(--txt3); font-weight: 600; padding: 3px 8px 7px; border-bottom: 0.5px solid var(--bdr); font-size: var(--fs-micro); white-space: nowrap; }
 .frh-table td    { padding: 5px 8px; border-bottom: 0.5px solid var(--bdr); color: var(--txt2); font-variant-numeric: tabular-nums; vertical-align: middle; }
 .frh-table tr:last-child td { border-bottom: none; }
+.frh-table th:first-child, .frh-table td:first-child { padding-left: 14px; }   /* the panel's edges, as above the table */
+.frh-table th:last-child, .frh-table td:last-child { padding-right: 14px; }
 .frh-coin        { font-weight: 700; color: var(--txt) !important; font-size: var(--fs-caption); white-space: nowrap; }
 .frh-row         { cursor: pointer; transition: background 0.1s, box-shadow 0.1s; }
 .frh-row:hover   { background: rgba(255,255,255,0.04); }
@@ -4004,7 +4006,7 @@ button.mb-brief-btn:disabled:not(.loading) { opacity: 1; background: var(--bg3);
 .frh-current-badge  { font-size: var(--fs-caption); font-weight: 700; font-variant-numeric: tabular-nums; }
 .frh-legend         { font-size: var(--fs-caption); color: var(--txt3); padding: 8px 0 0; border-top: 0.5px solid var(--bdr); margin-top: 8px; line-height: 1.7; }
 
-.frh-sig-chip    { display: inline-flex; flex-direction: column; gap: 1px; white-space: nowrap; }
+.frh-sig-chip    { display: inline-flex; flex-direction: column; gap: 1px; }   /* plain words that wrap, no box (owner, page 9) */
 .frh-sig-crowd   { font-size: var(--fs-caption); font-weight: 700; line-height: 1.3; }
 .frh-sig-hint    { font-size: var(--fs-caption); font-weight: 500; color: rgba(255,255,255,0.6); line-height: 1.3; }
 [data-theme="light"] .frh-sig-hint { color: var(--txt2); }
