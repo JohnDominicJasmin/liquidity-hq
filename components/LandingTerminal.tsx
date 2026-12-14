@@ -84,7 +84,7 @@ function EmptyValue() { return <span style={{ color: 'var(--txt2)' }}>-</span>; 
    duplicated per-design. Kept local rather than importing from
    LandingContent.tsx (a component should not import another component's
    internals); if a third design needs it, that is when it moves to lib/. */
-const FEATURE_ROUTES = ['/arena', '/settings', '/briefing', '/news', '/dashboard', '/scanner'];
+const FEATURE_ROUTES = ['/arena', '/settings', '/briefing', '/news', '/liq', '/scanner'];
 const FEATURE_ICONS: ReactNode[] = [
   <path key="a" d="M3 12h3l2-7 4 14 2-7h7" />,
   <path key="b" d="M12 4a5 5 0 0 0-5 5v3.2c0 .5-.2 1-.5 1.4L5 16h14l-1.5-2.4c-.3-.4-.5-.9-.5-1.4V9a5 5 0 0 0-5-5Zm-2.5 14a2.5 2.5 0 0 0 5 0" />,
@@ -265,6 +265,23 @@ function LiveReadPanel({ mobile, dict, locale }: { mobile: boolean; dict: Landin
   );
 }
 
+/* 142ee: the risk notices under the footer links. The AI notice is a legal string and stays as it is in every language; the other five come from the language's own dictionary when it has them. */
+const EN_NOTICES: { label: string; text: string }[] = [
+  { label: 'Educational Use', text: 'All content - signals, scores, alerts, and AI commentary - is for informational purposes only. Nothing constitutes a recommendation to buy, sell, or hold any asset.' },
+  { label: 'Trading Risk', text: 'Crypto trading involves substantial risk. Prices are volatile, leverage magnifies losses, and most active traders lose money. Only trade with money you can afford to lose.' },
+  { label: 'No Investment Advice', text: 'We are not a registered investment advisor, and we do not execute trades or hold customer funds. You are solely responsible for your own trading decisions. Consult a licensed professional before making any investment decision.' },
+  { label: 'Data Sources', text: 'Price, funding, and OI data sourced from Binance and Bybit. News from Finnhub, Fear & Greed from Alternative.me. We do not guarantee accuracy, completeness, or availability of third-party feeds.' },
+  { label: 'No Affiliation', text: 'LiquidityHQ is not affiliated with, endorsed by, or sponsored by any exchange or data provider referenced here. All trademarks belong to their respective owners.' },
+];
+function noticesFor(own: { label: string; text: string }[] | undefined, aiAnalysisBody: string, heads: { educational: string; risk: string; advice: string; ai: string; sources: string; affiliation: string }): { label: string; text: string }[] {
+  /* a language with its own five notices shows them whole (142ee); any other keeps the English bodies under the headings in its language */
+  const five = own && own.length === 5 ? own : [
+    { label: heads.educational, text: EN_NOTICES[0].text }, { label: heads.risk, text: EN_NOTICES[1].text }, { label: heads.advice, text: EN_NOTICES[2].text },
+    { label: heads.sources, text: EN_NOTICES[3].text }, { label: heads.affiliation, text: EN_NOTICES[4].text },
+  ];
+  return [five[0], five[1], five[2], { label: heads.ai, text: aiAnalysisBody }, five[3], five[4]];
+}
+
 export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: Props) {
   const isDesktop = useIsDesktop();
   const heroWide = useHeroWide();
@@ -382,10 +399,10 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
 
             {heroWide ? (
               <div className="lp-hero-stats-wide" style={{ display: 'flex', marginTop: 40, borderTop: '1px solid var(--bdr)', paddingTop: 24 }}>
-                {[dict.hero.stats.coins, dict.hero.stats.ai, dict.hero.stats.telegram].map((label, i) => (
+                {[dict.hero.stats.coins, dict.hero.stats.scan, dict.hero.stats.languages].map((label, i) => (
                   <div key={label} className="lp-hero-stat" style={{ paddingRight: 38, marginRight: 38, borderRight: i < 2 ? '1px solid var(--bdr)' : undefined }}>
                     <div style={{ fontSize: 26, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)', lineHeight: 1 }}>
-                      {['50', 'AI', 'Auto'][i]}
+                      {['50', '24/7', '5'][i]}
                     </div>
                     <div style={{ fontSize: 9.5, fontFamily: 'var(--font-mono), monospace', color: 'var(--txt3)', marginTop: 8 }}>{label}</div>
                   </div>
@@ -393,10 +410,10 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
               </div>
             ) : (
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 1, background: 'var(--bdr)', marginTop: 40 }}>
-                {[dict.hero.stats.coins, dict.hero.stats.ai, dict.hero.stats.telegram].map((label, i) => (
+                {[dict.hero.stats.coins, dict.hero.stats.scan, dict.hero.stats.languages].map((label, i) => (
                   <div key={label} style={{ background: 'var(--bg0)', padding: '13px 14px' }}>
                     <div style={{ fontSize: 20, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)', lineHeight: 1 }}>
-                      {['50', 'AI', 'Auto'][i]}
+                      {['50', '24/7', '5'][i]}
                     </div>
                     <div style={{ fontSize: 8.5, fontFamily: 'var(--font-mono), monospace', color: 'var(--txt3)', marginTop: 8 }}>{label}</div>
                   </div>
@@ -684,14 +701,7 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
           display: isDesktop ? 'grid' : 'flex', gridTemplateColumns: isDesktop ? 'repeat(3, 1fr)' : undefined,
           flexDirection: isDesktop ? undefined : 'column', gap: isDesktop ? '24px 40px' : 16, marginTop: 22,
         }}>
-          {[
-            { label: dict.footer.disclosureHeads.educational, text: 'All content - signals, scores, alerts, and AI commentary - is for informational purposes only. Nothing constitutes a recommendation to buy, sell, or hold any asset.' },
-            { label: dict.footer.disclosureHeads.risk, text: 'Crypto trading involves substantial risk. Prices are volatile, leverage magnifies losses, and most active traders lose money. Only trade with money you can afford to lose.' },
-            { label: dict.footer.disclosureHeads.advice, text: 'We are not a registered investment advisor, and we do not execute trades or hold customer funds. You are solely responsible for your own trading decisions. Consult a licensed professional before making any investment decision.' },
-            { label: dict.footer.disclosureHeads.ai, text: aiAnalysisBody },
-            { label: dict.footer.disclosureHeads.sources, text: 'Price, funding, and OI data sourced from Binance and Bybit. News from Finnhub, Fear & Greed from Alternative.me. We do not guarantee accuracy, completeness, or availability of third-party feeds.' },
-            { label: dict.footer.disclosureHeads.affiliation, text: 'LiquidityHQ is not affiliated with, endorsed by, or sponsored by any exchange or data provider referenced here. All trademarks belong to their respective owners.' },
-          ].map(item => (
+          {noticesFor(dict.footer.notices, aiAnalysisBody, dict.footer.disclosureHeads).map(item => (
             <div key={item.label}>
               <div style={{ fontSize: isDesktop ? 10 : 9.5, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt2)' }}>{item.label}</div>
               <p style={{ fontSize: isDesktop ? 12.5 : 12, lineHeight: 1.6, color: 'var(--txt3)', marginTop: 7 }}>{item.text}</p>

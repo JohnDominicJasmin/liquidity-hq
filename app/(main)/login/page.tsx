@@ -50,7 +50,9 @@ function LoginInner() {
   // 142k: "Try again" on a security check that did not load builds the widget again (a new key), instead of asking the visitor to reload the page.
   const [captchaTry, setCaptchaTry] = useState(0);
   const [pwCaptchaTry, setPwCaptchaTry] = useState(0);
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
+  /* The page's language goes to the account with the sign-in email request, so the auth email template can speak it (data.lang is the new user's metadata). English is the template's own language, so it is not sent. */
+  const langData = locale !== 'en' ? { data: { lang: locale } } : {};
 
   // ── Password auth - an alternative to the default magic-link flow above,
   // not a replacement. 'link' is the default every existing user already
@@ -151,6 +153,7 @@ function LoginInner() {
       email: trimmed,
       options: {
         emailRedirectTo: callbackUrl(),
+        ...langData,
         ...(captchaToken ? { captchaToken } : {}),
       },
     }));
@@ -171,7 +174,7 @@ function LoginInner() {
     setLinkResend('sending');
     const { error } = await withSignInLimit(sb.auth.signInWithOtp({
       email: trimmed,
-      options: { emailRedirectTo: callbackUrl(), ...(captchaToken ? { captchaToken } : {}) },
+      options: { emailRedirectTo: callbackUrl(), ...langData, ...(captchaToken ? { captchaToken } : {}) },
     }));
     turnstileRef.current?.reset();
     setCaptchaToken('');
@@ -200,6 +203,7 @@ function LoginInner() {
         password: randomSignupPassword(),
         options: {
           emailRedirectTo: passwordCallbackUrl(),
+          ...langData,
           ...(pwCaptchaToken ? { captchaToken: pwCaptchaToken } : {}),
         },
       }));
