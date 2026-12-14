@@ -313,7 +313,6 @@ export default function BestHours() {
                   background: 'var(--accent-solid)',
                   borderRadius: 2,
                   transform: 'translateX(-1px)',
-                  boxShadow: '0 0 6px var(--accent)',
                   zIndex: 10,
                   pointerEvents: 'none',
                 }} />
