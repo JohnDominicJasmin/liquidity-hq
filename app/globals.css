@@ -2080,7 +2080,7 @@ body.ticker-on .breaking-alert { top: calc(var(--appbar-h) + var(--strip-h) + 32
 /* Actions sit above the stretched headline link; make the row itself
    click-through so only the button is interactive and the empty space beside
    it still opens the article. */
-.ncard-grid-actions  { display: flex; align-items: center; gap: 8px; margin-top: auto; padding-top: 2px; position: relative; z-index: 1; pointer-events: none; }
+.ncard-grid-actions  { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: auto; padding-top: 2px; position: relative; z-index: 1; pointer-events: none; }
 .ncard-grid-actions .ncard-ask-btn,
 .ncard-grid-actions .ncard-open-btn { pointer-events: auto; }
 
@@ -9713,7 +9713,7 @@ html .av-updated { background: none; border-color: transparent; padding-inline: 
 
 /* NEWS polish (#2875 PR 4): a text card fills its row; the tab count is plain text after the word. */
 .ncard-grid-text { align-self: stretch; }
-html .ntab-count { background: none; color: inherit; padding: 0; font-weight: 400; margin-inline-start: 4px; }
+html .ntab-count { background: none; border: 0; color: inherit; padding: 0; font-weight: 400; margin-inline-start: 4px; }
 
 
 /* SCANNER polish (#2875 PR 5). Item 4: on a phone the fixed columns left the reasons no room and they drew over the inputs mark. */

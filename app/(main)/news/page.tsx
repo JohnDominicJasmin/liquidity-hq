@@ -274,10 +274,10 @@ function ImpactChip({ note, color }: { note: string; color: string }) {
   const short = note.split(' ').slice(0, 7).join(' ').replace(/-.*/, '').trim();
   return (
     <span style={{
-      display: 'inline-flex', alignItems: 'center', gap: 4,
+      /* A LINE OF ITS OWN above the buttons, whole (owner, page 9: it was cut beside Ask AI). */
+      flex: '1 0 100%', minWidth: 0,
       fontSize: 'var(--fs-caption)', color, fontWeight: 600,
-      lineHeight: 1.6, whiteSpace: 'nowrap',
-      maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis',
+      lineHeight: 1.6,
     }}>
       {short}
     </span>
