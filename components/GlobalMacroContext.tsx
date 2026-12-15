@@ -314,7 +314,7 @@ export default function GlobalMacroContext({ frame = false }: { frame?: boolean 
                 actually was, more than any single section. */}
 
             {/* Signal badge */}
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '3px 10px', borderRadius: 20, marginBottom: 6, background: sm.bg, border: `0.5px solid ${sm.bdr}` }}>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, marginBottom: 6 }}>
               <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 800, color: sm.col }}>{t(sm.labelKey)}</span>
             </div>
 
@@ -338,7 +338,7 @@ export default function GlobalMacroContext({ frame = false }: { frame?: boolean 
                       {stampDate && <span data-testid="macro-stamp" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('MACRO_STRIP_CLOSE_STAMP', { day: stampDate.toLocaleDateString(dateLocale(locale), { weekday: 'short' }) })}</span>}
                     </>
                   ) : (
-                    <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--txt3)', fontStyle: 'italic' }}>{t('GLOBAL_MACRO_CONTEXT_ROW_UNAVAILABLE')}</span>
+                    <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--txt3)' }}>{t('GLOBAL_MACRO_CONTEXT_ROW_UNAVAILABLE')}</span>
                   )}
                 </div>
                 );
