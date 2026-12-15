@@ -139,18 +139,17 @@ export function RealClusters({ clusters, currentPrice, histOnly = null, readAt =
       <div style={{
         padding: '10px 14px 8px',
         borderBottom: '0.5px solid rgba(255,255,255,0.06)',
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        display: 'flex', flexDirection: 'column', gap: 2,
       }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        {/* THE HEADER STACKS ON ONE COLUMN (owner, page 14): the title on its own full-width line with the live marker as one word beside it; under it one muted line saying what the table covers; the incomplete-history line only when it is true, on its own line. */}
+        <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 8 }}>
           <span style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--txt)' }}>
             {t('LIQ_CLUSTERS_TITLE2')}
           </span>
-          <span style={{
-            fontSize: 'var(--fs-caption)', fontWeight: 700,
-            color: 'var(--green-2)',
-          }}>{sentence(t('LIQ_CLUSTERS_LIVE_BADGE'))}</span>
+          <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--green-2)' }}>{t('LIQ_CLUSTERS_LIVE_BADGE2')}</span>
         </div>
-        <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('LIQ_CLUSTERS_WINDOW_LABEL2')}{readAt != null && <>, {t('LIQ_CLUSTERS_READ_AT', { time: new Date(readAt).toLocaleTimeString(dateLocale(locale), { hour: '2-digit', minute: '2-digit' }) })}</>}{histOnly && <>, {t('LIQ_FEED_HISTORY_ONE_VENUE', { venue: histOnly === 'BN' ? 'Binance' : 'Bybit' })}</>}{partial && <>, {t('LIQ_HISTORY_PARTIAL')}</>}</span>
+        <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('LIQ_CLUSTERS_WINDOW_LABEL3')}{readAt != null && <>, {t('LIQ_CLUSTERS_READ_AT', { time: new Date(readAt).toLocaleTimeString(dateLocale(locale), { hour: '2-digit', minute: '2-digit' }) })}</>}{histOnly && <>, {t('LIQ_FEED_HISTORY_ONE_VENUE', { venue: histOnly === 'BN' ? 'Binance' : 'Bybit' })}</>}</span>
+        {partial && <span className="liq-cl-note">{t('LIQ_HISTORY_PARTIAL')}</span>}
       </div>
 
       <div style={{
@@ -159,7 +158,7 @@ export function RealClusters({ clusters, currentPrice, histOnly = null, readAt =
         padding: '6px 72px 4px 14px',
         gap: 8,
       }}>
-        {([[t('LIQ_CLUSTERS_COL_PRICE'), 'left'], [t('LIQ_CLUSTERS_COL_VOLUME2'), 'left'], [t('LIQ_CLUSTERS_COL_TOTAL'), 'right'], [t('LIQ_CLUSTERS_COL_SIDE'), 'right']] as [string, string][]).map(([h, a]) => (
+        {([[t('LIQ_CLUSTERS_COL_PRICE'), 'left'], [t('LIQ_CLUSTERS_COL_VOLUME3'), 'left'], [t('LIQ_CLUSTERS_COL_TOTAL'), 'right'], [t('LIQ_CLUSTERS_COL_SIDE'), 'right']] as [string, string][]).map(([h, a]) => (
           <span key={h} style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', textAlign: a as 'left' | 'right' }}>{h}</span>
         ))}
       </div>
