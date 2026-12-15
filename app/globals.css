@@ -9972,3 +9972,6 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .frh-detail-sticky { position: static; }
 }
 .macro-item-why { font-size: var(--fs-micro); color: var(--txt3); margin-top: 2px; }
+
+/* A muted line of the Realized liquidation clusters header (owner, page 14). */
+.liq-cl-note { font-size: var(--fs-caption); color: var(--txt3); }
