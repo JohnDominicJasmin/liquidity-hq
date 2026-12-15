@@ -15,6 +15,7 @@ import { useLabels } from '@/lib/labels';
 import { coinMatches } from '@/lib/coinSearch';
 import { healthGradeA11y } from '@/lib/healthGradeA11y';
 import type { LabelKey } from '@/lib/labelKeys';
+import DataAge from './DataAge';
 
 type SortKey = 'volume' | 'change' | 'grade' | 'signal' | 'name';
 
@@ -213,6 +214,7 @@ export default function MarketsTerminal() {
                 {t('MARKETS_COINS_LIVE_SUFFIX', { count: countText(liveCount) })}
               </div>
             )}
+            {!feedDown && <DataAge style={{ marginTop: 1 }} />}
           </div>
           {!feedDown && (
             <div className="mkt-mono mkt-counts" style={{ marginLeft: 'auto', display: 'flex', gap: 14, fontSize: 'var(--fs-caption)' }}>
