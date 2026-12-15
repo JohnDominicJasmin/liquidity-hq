@@ -859,7 +859,7 @@ body::after {
 .nav-group-label {
   padding: 16px 20px 4px;
   font-size: var(--fs-label); font-weight: 700;
-  color: var(--txt3); opacity: 0.45;
+  color: var(--txt3);   /* no opacity: the muted token already clears 4.5:1 in every theme; fading it again put it under (#2875 G9) */
   pointer-events: none; user-select: none;
 }
 
@@ -916,16 +916,13 @@ body::after {
 .nav-tile {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 7px; min-height: 68px; padding: 11px 4px;
-  background: var(--bg1); border: 0.5px solid transparent; border-radius: 12px;
+  background: none; border: 0;
   color: var(--txt3); text-decoration: none; cursor: pointer;
-  font-family: inherit; transition: background 0.15s, color 0.15s;
+  font-family: inherit; transition: color 0.15s;
   text-align: center;
 }
-.nav-tile:hover { background: rgba(255,255,255,0.05); color: var(--txt); }
-.nav-tile.on {
-  color: var(--accent); background: var(--purple-bg);
-  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
-}
+.nav-tile:hover { color: var(--txt); }
+.nav-tile.on { color: var(--accent); }
 .nav-tile-icon { display: flex; align-items: center; justify-content: center; line-height: 1; }
 .nav-tile-label {
   font-size: var(--fs-caption); font-weight: 600; letter-spacing: -0.1px;
@@ -938,8 +935,6 @@ body::after {
 }
 [data-theme="light"] .nav-search-bar { background: #FFFFFF; }
 [data-theme="light"] .nav-search-wrap { background: rgba(0,0,0,0.04); border-color: rgba(0,0,0,0.1); }
-[data-theme="light"] .nav-tile { background: rgba(0,0,0,0.05); }
-[data-theme="light"] .nav-tile:hover { background: rgba(0,0,0,0.07); color: var(--txt); }
 
 /* ── CARDS ── */
 .card {
@@ -951,7 +946,7 @@ body::after {
 
 /* ── PRIMARY ACTION BUTTON - shared base for all confirm/submit actions ── */
 
-.lbl { font-family: var(--font-mono), monospace; font-size: var(--fs-micro); font-weight: 600; color: var(--txt3); margin-bottom: 10px; }
+.lbl { font-size: var(--fs-micro); font-weight: 600; color: var(--txt3); margin-bottom: 10px; }
 /* #1272. A <Tip> title followed by a sub-label ("Session map" + "Your local time..."). Tip's
    wrapper is inline-flex with a 24px-minimum icon, i.e. a 24px-tall box sharing an inline line
    with ~12px text; QA's text-under-control probe found the sub-label's box overlapping it.
@@ -995,12 +990,6 @@ body::after {
 .dash-section-hot::after {
   background: linear-gradient(90deg, rgba(52,211,153,0.2) 0%, transparent 100%);
 }
-.dash-section-hot::before {
-  content: '';
-  width: 5px; height: 5px; border-radius: 50%; flex-shrink: 0;
-  background: var(--green);
-  box-shadow: 0 0 5px var(--green);
-}
 
 /* ── CONTEXT SECTION DIVIDER - separates live signals from timing/macro ── */
 
@@ -1018,7 +1007,7 @@ body::after {
 .mr-eyebrow-q { color: var(--txt3); }
 .mr-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
 .mr-lead { min-width: 0; }
-.mr-verdict { font-size: 1.2rem; font-weight: 800; letter-spacing: -.01em; color: var(--mr);
+.mr-verdict { font-size: 1.2rem; font-weight: 800; letter-spacing: -.01em; color: var(--txt);   /* the heading is neutral; the band colour stays on the score and the fill (#2875 G2) */
   text-wrap: balance; }
 .mr-sub { font-size: var(--fs-caption); color: var(--txt2); margin-top: 5px; max-width: 52ch;
   line-height: 1.5; }
@@ -1545,7 +1534,7 @@ body.ticker-on .breaking-alert { top: calc(var(--appbar-h) + var(--strip-h) + 32
 .sc-next-timer { font-size: var(--fs-data); font-weight: 700; color: var(--txt2); font-variant-numeric: tabular-nums; }
 
 /* ── Notable Signals rows ── */
-.nbs-row          { display: flex; align-items: center; gap: 10px; padding: 9px 8px; margin: 0 -8px; border-radius: 8px; transition: background 0.12s; cursor: pointer; }
+.nbs-row          { display: flex; align-items: center; gap: 10px; padding: 9px 8px; margin: 0 -8px; border-radius: 0; transition: background 0.12s; cursor: pointer; }
 .nbs-row:hover    { background: var(--bg2); }
 .nbs-arrow        { font-size: 1.25rem; color: var(--txt2); flex-shrink: 0; line-height: 1; transition: color 0.12s, transform 0.12s; }
 .nbs-row:hover .nbs-arrow { color: #fff; transform: translateX(2px); }
@@ -1578,7 +1567,7 @@ body.ticker-on .breaking-alert { top: calc(var(--appbar-h) + var(--strip-h) + 32
 .news-banner       { margin-bottom: 14px; }
 .news-header       { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; gap: 6px; }
 .news-title        { font-size: var(--fs-micro); font-weight: 600; color: var(--txt3); }
-.news-scroll-hint  { font-size: var(--fs-caption); color: var(--txt3); opacity: 0.55; flex: 1; }
+.news-scroll-hint  { font-size: var(--fs-caption); color: var(--txt3); flex: 1; }
 .news-toggle       { font-size: var(--fs-caption); color: var(--txt3); cursor: pointer; padding: 2px 8px; border-radius: 10px; border: 0.5px solid var(--bdr); background: none; flex-shrink: 0; }
 .news-toggle:hover { color: var(--txt); }
 /* Scroll container with right-edge fade to signal more content */
@@ -1661,7 +1650,7 @@ body.ticker-on .breaking-alert { top: calc(var(--appbar-h) + var(--strip-h) + 32
 .scanner-flyout-rows { max-height: 380px; overflow-y: auto; }
 /* The count beside a chip label: its own gap, smaller and muted, so it never reads as part of the word. A chip with no match is muted as a whole. */
 .scanner-cat-n { margin-left: 6px; font-size: var(--fs-micro); font-variant-numeric: tabular-nums; color: var(--txt3); }
-.scanner-cat-chip[data-empty="true"] { opacity: 0.5; color: var(--txt3); }
+.scanner-cat-chip[data-empty="true"] { color: var(--txt3); }
 /* The header and the rows share one column gap, so STATUS and SCORE do not touch at 390. */
 .scanner-flyout-grid { column-gap: 6px; }
 /* A grid item's min-width is `auto`, so a long unbreakable word in one column can widen a `1fr` track past the screen (Russian at 390). Items may shrink; the cell text wraps or clips inside its own column. */
@@ -1720,7 +1709,7 @@ body.ticker-on .breaking-alert { top: calc(var(--appbar-h) + var(--strip-h) + 32
 
 /* ── BIBLE ── */
 .bible-search { width: 100%; padding: 9px 14px; border-radius: 12px; border: 0.5px solid var(--bdr); background: var(--bg2); color: var(--txt); font-size: var(--fs-label); margin-bottom: 10px; outline: none; box-shadow: var(--nm-inset); }
-.bible-search:focus { border-color: var(--purple-bdr); }
+.bible-search:focus { border-color: var(--accent); }   /* the focused border is the accent itself: the faint tint was under 3:1 (AUD-3) */
 .cat-filter { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
 .cf    { font-size: var(--fs-caption); font-weight: 600; padding: 4px 10px; border-radius: 20px; cursor: pointer; border: 0.5px solid var(--bdr2); background: var(--bg2); color: var(--txt2); }
 .cf.on { background: var(--purple-bg); color: var(--purple); border-color: var(--purple-bdr); }
@@ -1801,7 +1790,7 @@ body.ticker-on .breaking-alert { top: calc(var(--appbar-h) + var(--strip-h) + 32
   border: 0.5px solid var(--accent-bdr); background: var(--accent-bg);
   color: var(--accent); font-size: var(--fs-label); font-weight: 700; cursor: pointer; margin-bottom: 0; transition: color 0.15s, background-color 0.15s, border-color 0.15s, box-shadow 0.15s, opacity 0.15s, transform 0.15s;
 }
-.arena-fire-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+button.arena-fire-btn:disabled { opacity: 1; background: var(--bg3); border-color: var(--bdr2); color: var(--txt3); cursor: not-allowed; }
 .arena-fire-btn:not(:disabled):hover { background: rgba(26,122,255,0.12); border-color: var(--accent); }
 .arena-fire-btn:not(:disabled):active { transform: scale(0.98); }
 /* Quick mode button (#513): was a green tint, which reads as a bullish signal
@@ -2008,17 +1997,14 @@ body.ticker-on .breaking-alert { top: calc(var(--appbar-h) + var(--strip-h) + 32
 .ntab-bar::-webkit-scrollbar { display: none; }
 .ntab-btn {
   display: flex; align-items: center; gap: 5px;
-  font-size: var(--fs-caption); font-weight: 600; padding: 9px 14px; border-radius: 20px; flex-shrink: 0;
+  font-size: var(--fs-caption); font-weight: 600; padding: 9px 14px; border-radius: 0; flex-shrink: 0;
   border: 0.5px solid var(--bdr); background: var(--bg1); color: var(--txt3);
   cursor: pointer; white-space: nowrap; transition: color 0.15s, background-color 0.15s, border-color 0.15s, box-shadow 0.15s, opacity 0.15s, transform 0.15s; min-height: 36px;
 }
 .ntab-btn:hover { color: var(--txt2); border-color: var(--bdr2); }
 .ntab-btn.on { background: var(--purple-bg); color: var(--purple); border-color: var(--purple-bdr); }
-/* Muted red, not the raw --red danger token - that's tuned for alert/error
-   states and reads as an aggressive, saturated dot on a count badge
-   (especially light theme's #B91C1C + black text). Same softened tone in
-   both themes instead of swinging harsh-light/soft-dark. */
-.ntab-count { font-size: var(--fs-data); font-weight: 700; padding: 1px 5px; border-radius: 10px; background: #c0392b; color: #fff; line-height: 1.4; }
+/* The count uses the red tokens (tint, hairline, text), not a hard-coded fill: square, no radius (UI avoid list, PM 2026-12-10). */
+.ntab-count { font-size: var(--fs-data); font-weight: 700; padding: 1px 6px; border-radius: 0; background: var(--red-bg); border: 0.5px solid var(--red-bdr); color: var(--red-fg); line-height: 1.4; }
 
 /* ── NEWS FEED ── */
 .nfeed { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; align-items: start; }
@@ -2031,18 +2017,15 @@ body.ticker-on .breaking-alert { top: calc(var(--appbar-h) + var(--strip-h) + 32
   position: relative;
   background: var(--bg1);
   border: 0.5px solid rgba(255,255,255,0.08);
-  border-radius: 12px;
+  border-radius: 0;
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 2px 10px rgba(0,0,0,0.18), inset 0 0.5px 0 rgba(255,255,255,0.07);
-  transition: background 0.2s, border-color 0.2s, transform 0.14s, box-shadow 0.2s;
+  transition: background 0.2s, border-color 0.2s;
 }
 .ncard-grid:hover {
   background: var(--bg2);
   border-color: rgba(255,255,255,0.13);
-  transform: translateY(-2px);
-  box-shadow: 0 4px 16px rgba(0,0,0,0.22), inset 0 0.5px 0 rgba(255,255,255,0.1);
 }
 .ncard-grid:focus-within { border-color: var(--accent-bdr); }
 .ncard-grid-hero  { grid-column: 1 / -1; }
@@ -2068,7 +2051,7 @@ body.ticker-on .breaking-alert { top: calc(var(--appbar-h) + var(--strip-h) + 32
 .ncard-tags          { display: flex; align-items: center; gap: 6px 8px; flex-wrap: wrap; min-width: 0; }
 .ncard-grid-headline {
   font-size: var(--fs-label); font-weight: 600; color: var(--txt); line-height: 1.5;
-  letter-spacing: -0.1px; margin: 0 0 10px; flex: 1;
+  margin: 0 0 10px; flex: 1;
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
 }
 .ncard-grid-hero .ncard-grid-headline  { font-size: var(--fs-card-title); font-weight: 700; -webkit-line-clamp: 2; }
@@ -2085,7 +2068,7 @@ body.ticker-on .breaking-alert { top: calc(var(--appbar-h) + var(--strip-h) + 32
 /* Actions sit above the stretched headline link; make the row itself
    click-through so only the button is interactive and the empty space beside
    it still opens the article. */
-.ncard-grid-actions  { display: flex; align-items: center; gap: 8px; margin-top: auto; padding-top: 2px; position: relative; z-index: 1; pointer-events: none; }
+.ncard-grid-actions  { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: auto; padding-top: 2px; position: relative; z-index: 1; pointer-events: none; }
 .ncard-grid-actions .ncard-ask-btn,
 .ncard-grid-actions .ncard-open-btn { pointer-events: auto; }
 
@@ -2105,7 +2088,7 @@ body.ticker-on .breaking-alert { top: calc(var(--appbar-h) + var(--strip-h) + 32
   display: inline-flex; align-items: center; gap: 5px;
   background: var(--accent-bg); border: 0.5px solid var(--accent-bdr);
   color: var(--accent); font-size: var(--fs-caption); font-weight: 700;
-  padding: 5px 11px; border-radius: 20px; cursor: pointer;
+  padding: 5px 11px; border-radius: 0; cursor: pointer;
   min-height: 30px; letter-spacing: 0; white-space: nowrap;
   transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
@@ -2117,7 +2100,7 @@ body.ticker-on .breaking-alert { top: calc(var(--appbar-h) + var(--strip-h) + 32
   display: inline-flex; align-items: center; gap: 5px;
   background: transparent; border: 0.5px solid var(--bdr2);
   color: var(--txt2); font-size: var(--fs-micro); font-weight: 600;
-  padding: 5px 11px; border-radius: 20px; cursor: pointer;
+  padding: 5px 11px; border-radius: 0; cursor: pointer;
   min-height: 30px; letter-spacing: 0; white-space: nowrap;
   text-decoration: none;
   transition: background 0.15s, border-color 0.15s, color 0.15s;
@@ -2228,7 +2211,7 @@ body.ticker-on .breaking-alert { top: calc(var(--appbar-h) + var(--strip-h) + 32
 
 .tg-action-btn { font-size: var(--fs-label); font-weight: 700; padding: 8px 16px; border-radius: 8px; cursor: pointer; background: var(--accent-bg); color: var(--accent); border: 0.5px solid var(--accent-bdr); transition: color 0.15s, background-color 0.15s, border-color 0.15s, box-shadow 0.15s, opacity 0.15s, transform 0.15s; }
 .tg-action-btn:hover:not(:disabled) { background: rgba(26,122,255,0.12); border-color: var(--accent); }
-.tg-action-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+button.tg-action-btn:disabled { opacity: 1; background: var(--bg3); border-color: var(--bdr2); color: var(--txt3); cursor: not-allowed; }
 .tg-btn-ok  { background: rgba(52,211,153,0.1); color: var(--green); border-color: rgba(52,211,153,0.3); }
 .tg-btn-err { background: rgba(248,113,113,0.1); color: var(--red);   border-color: rgba(248,113,113,0.3); }
 .tg-btn-secondary { background: rgba(255,255,255,0.04); color: var(--txt2); border-color: var(--bdr2); }
@@ -2309,6 +2292,7 @@ body.ticker-on .breaking-alert { top: calc(var(--appbar-h) + var(--strip-h) + 32
 }
 /* The alert chips as an overlay on the chart canvas: out of the toolbar's flow, so their late arrival can never wrap the toolbar (CLS). The container ignores the pointer; each chip is display-only. A solid-ish ground so the amber text reads over candles in both themes. */
 .klc-legend-overlay { position: absolute; top: 34px; left: 8px; z-index: 3; pointer-events: none; flex-wrap: wrap; gap: 4px; max-width: calc(100% - 96px); }
+.klc-topleft .klc-legend-overlay { position: static; max-width: none; }
 .klc-legend-overlay .klc-price-chip { background: color-mix(in srgb, var(--bg1) 88%, rgba(245,158,11,0.12)) !important; }
 .klc-ws-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--txt3); flex-shrink: 0; }
 /* The fullscreen button and the feed dot: the dot is positioned OUTSIDE the button's right edge, so it adds no width to the toolbar row and can never wrap onto a row of its own (the 13 px chart push). */
@@ -2418,7 +2402,7 @@ body.ticker-on .breaking-alert { top: calc(var(--appbar-h) + var(--strip-h) + 32
 /* ── GROK CHAT FLOATING WIDGET ── */
 .gchat-fab {
   position: fixed; bottom: 24px; right: 20px; z-index: 9995;
-  width: 64px; height: 64px; border-radius: 50%;
+  width: 48px; height: 48px; border-radius: 50%;
   /* OPAQUE (#1185). `--accent-bg` is a 7% blue tint, so on its own this button was see-through in dark:
      whatever scrolled under it - the Strategy panel's "Always on" text - showed through the button, while
      the light theme (below) was already solid. The tint is kept, laid over a solid surface, so the colour
@@ -2459,6 +2443,8 @@ body.ticker-on .breaking-alert { top: calc(var(--appbar-h) + var(--strip-h) + 32
 .gchat-fab-scrolling { opacity: 0; transform: scale(0.75) translateY(8px); pointer-events: none; }
 /* Steps aside, at every width, while over a control it would hide (components/GrokChat.tsx). Not display:none: the button stays in the layout and the tree. */
 .gchat-fab-covering { opacity: 0; transform: scale(0.75); pointer-events: none; }
+/* A keyboard user who tabs to it gets it back. */
+.gchat-fab.gchat-fab-covering:focus-visible, .gchat-fab.gchat-fab-scrolling:focus-visible { opacity: 1; transform: none; pointer-events: auto; }
 /* The FAB sits above the mobile nav drawer (z-index 9995 vs 999) and otherwise
    covers the bottom nav links, eating their taps - hide it while the drawer is open. */
 body.nav-drawer-open .gchat-fab { opacity: 0; pointer-events: none; }
@@ -2652,18 +2638,18 @@ body.nav-drawer-open .gchat-fab { opacity: 0; pointer-events: none; }
 .gchat-quick-row::-webkit-scrollbar { display: none; }
 .gchat-quick { font-size: var(--fs-caption); font-weight: 600; padding: 4px 10px; border-radius: 20px; flex-shrink: 0; border: 0.5px solid var(--bdr); background: var(--bg2); color: var(--txt3); cursor: pointer; white-space: nowrap; transition: color 0.12s, background-color 0.12s, border-color 0.12s, box-shadow 0.12s, opacity 0.12s, transform 0.12s; }
 .gchat-quick:hover:not(:disabled) { color: var(--purple); border-color: var(--purple-bdr); background: var(--purple-bg); }
-.gchat-quick:disabled { opacity: 0.4; cursor: not-allowed; }
+button.gchat-quick:disabled { opacity: 1; background: var(--bg3); border-color: var(--bdr2); color: var(--txt3); cursor: not-allowed; }
 .gchat-input-row { display: flex; gap: 8px; padding: 8px 14px 12px; flex-shrink: 0; border-top: 0.5px solid var(--bdr); }
 /* #520: was border: var(--bdr) (rgba(255,255,255,0.08)) - a hairline divider
    token, not built for a 3:1 UI-component boundary. rgba(255,255,255,0.35)
    composites to ~3.17:1 against --bg2. */
 /* #1309 item 1: no `outline: none` - see .login-email-input's comment. */
 .gchat-input { flex: 1; padding: 9px 12px; border-radius: 12px; font-size: var(--fs-label); border: 0.5px solid rgba(255,255,255,0.35); background: var(--bg2); color: var(--txt); transition: border-color 0.15s; font-family: inherit; resize: none; overflow-y: auto; min-height: 38px; max-height: 120px; line-height: 1.5; }
-.gchat-input:focus { border-color: var(--purple-bdr); }
+.gchat-input:focus { border-color: var(--accent); }   /* same (AUD-3) */
 .gchat-input:disabled { opacity: 0.5; color: var(--txt3); cursor: not-allowed; }
 .gchat-send { width: 36px; height: 36px; border-radius: 10px; flex-shrink: 0; background: var(--accent-bg); border: 0.5px solid var(--accent-bdr); color: var(--accent); font-size: 1rem; font-weight: 700; cursor: pointer; transition: color 0.15s, background-color 0.15s, border-color 0.15s, box-shadow 0.15s, opacity 0.15s, transform 0.15s; display: flex; align-items: center; justify-content: center; }
 .gchat-send:hover:not(:disabled) { box-shadow: var(--glow-accent); }
-.gchat-send:disabled { opacity: 0.35; cursor: not-allowed; }
+button.gchat-send:disabled { opacity: 1; background: var(--bg3); border-color: var(--bdr2); color: var(--txt3); cursor: not-allowed; }
 
 /* ── GrokChat: history + quote additions ── */
 /* New chat button */
@@ -2790,7 +2776,7 @@ body.nav-drawer-open .gchat-fab { opacity: 0; pointer-events: none; }
    in the current design's light block, so both current-design renders are
    byte-identical. */
 .liq-current-bar { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: color-mix(in srgb, var(--accent-2) 9%, transparent); border-top: 1px solid color-mix(in srgb, var(--accent-2) 28%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--accent-2) 28%, transparent); border-left: 3px solid var(--accent-2); margin: 2px 0; }
-.liq-current-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--purple); box-shadow: 0 0 8px var(--purple); flex-shrink: 0; }
+.liq-current-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--purple); flex-shrink: 0; }
 .liq-current-price { font-size: var(--fs-data); font-weight: 700; color: #fff; font-family: var(--font-mono), monospace; font-variant-numeric: tabular-nums; }
 .liq-current-chg { font-size: var(--fs-data); font-weight: 700; font-variant-numeric: tabular-nums; }
 .liq-current-tag { font-size: var(--fs-caption); font-weight: 700; color: var(--txt2); }   /* plain text, not a capsule (#2875 G6) */
@@ -2973,10 +2959,12 @@ body.nav-drawer-open .gchat-fab { opacity: 0; pointer-events: none; }
 .gex-flip-row span { color: var(--txt3); font-weight: 600; }
 
 /* ── Macro Correlation Strip ── */
-.macro-strip { background: linear-gradient(135deg, rgba(26,122,255,0.06) 0%, rgba(20,90,220,0.03) 100%); border: 0.5px solid var(--bdr); border-radius: var(--radius-card); padding: 14px 16px 12px; margin-bottom: 8px; }
+.macro-strip { background: var(--accent-bg); border: 0.5px solid var(--bdr); border-radius: var(--radius-card); padding: 14px 16px 12px; margin-bottom: 8px; }
 .macro-strip-title { font-size: var(--fs-micro); font-weight: 700; color: var(--txt3); margin-bottom: 10px; }
+/* THE LINE A HELD DATA BLOCK SHOWS WHEN NO DATA CAME (#2998): the block keeps its height and says so inside it. */
+.hold-nodata { display: grid; place-items: center; font-size: var(--fs-caption); color: var(--txt3); text-align: center; }
 .macro-strip-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.macro-item { background: var(--bg2); border: 0.5px solid var(--bdr); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.macro-item { background: var(--bg2); border: 0.5px solid var(--bdr); border-radius: 0; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
 .macro-item-label { font-size: var(--fs-micro); font-weight: 700; color: var(--txt3); }
 .macro-item-price { font-size: var(--fs-data); font-weight: 700; color: var(--txt); font-variant-numeric: tabular-nums; }
 .macro-item-chg { font-size: var(--fs-data); font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -3285,6 +3273,8 @@ html[data-theme="light"] { background: var(--bg0); }
 
 /* Bible */
 [data-theme="light"] .bible-search { background: var(--bg1); border-color: var(--bdr2); color: var(--txt); }
+/* The light rule above ties the focus rule in weight and comes later, so it erased the focus border: say it again for light (AUD-3). */
+[data-theme="light"] .bible-search:focus { border-color: var(--accent); }
 
 /* Macro strip warm gradient in light */
 [data-theme="light"] .macro-strip {
@@ -3533,17 +3523,17 @@ html[data-theme="light"] { background: var(--bg0); }
    Pulling the offset negative draws the SAME global ring INSIDE the input's
    own box instead, which the row's overflow can't touch. */
 .ps-inp:focus-visible { outline-offset: -2px; }
-.ps-inp-stop:focus { box-shadow: inset 0 0 0 1px rgba(248,113,113,.3); }
-.ps-inp-tp:focus   { box-shadow: inset 0 0 0 1px rgba(52,211,153,.3); }
+.ps-inp-stop:focus { box-shadow: inset 0 0 0 1px var(--red-bdr); }
+.ps-inp-tp:focus   { box-shadow: inset 0 0 0 1px var(--green-bdr); }
 .ps-presets { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
 .ps-preset  { flex: 0 0 auto; padding: 4px 12px; border-radius: 20px; border: 0.5px solid var(--bdr2); background: var(--bg3); color: var(--txt2); font-size: var(--fs-caption); font-weight: 600; cursor: pointer; }
-.ps-preset.on { background: rgba(26,122,255,.12); border-color: var(--purple-bdr); color: var(--purple); }
+.ps-preset.on { background: var(--accent-bg); border-color: var(--purple-bdr); color: var(--purple); }
 .ps-risk-line { font-size: var(--fs-caption); color: var(--txt3); margin-top: 8px; }
 /* Direction is a computed status, not a control - render it as a compact pill
    inside the results grid (not a full-width bar that reads as a button). */
-.ps-dir-pill  { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 6px; font-size: var(--fs-caption); font-weight: 700; }
-.ps-dir-long  { background: var(--green-bg); color: var(--green); border: 0.5px solid var(--green-bdr); }
-.ps-dir-short { background: var(--red-bg);   color: var(--red);   border: 0.5px solid var(--red-bdr); }
+.ps-dir-pill  { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-caption); font-weight: 700; }
+.ps-dir-long  { color: var(--green); }
+.ps-dir-short { color: var(--red); }
 
 /* Optional coin selector - auto-fills entry with the live price */
 .ps-coin-row    { margin-bottom: 12px; }
@@ -3566,7 +3556,7 @@ html[data-theme="light"] { background: var(--bg0); }
    falls through to the global `*:focus-visible` ring (line 331) instead;
    the open-state box-shadow/border-color stays exactly as it was for
    aria-expanded (that's an "is this open" cue, not the focus indicator). */
-.ps-coin-trigger[aria-expanded="true"] { border-color: var(--accent-bdr); box-shadow: 0 0 0 3px var(--accent-bg); }
+.ps-coin-trigger[aria-expanded="true"] { border-color: var(--accent-bdr); }
 .ps-coin-trigger-dot   { width: 18px; height: 18px; border-radius: 50%; flex-shrink: 0; background: var(--bg3); border: 0.5px solid var(--bdr2); }
 .ps-coin-trigger-label { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ps-coin-chevron       { flex-shrink: 0; color: var(--txt3); transition: transform .15s; }
@@ -3575,7 +3565,7 @@ html[data-theme="light"] { background: var(--bg0); }
   position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 30;
   max-height: 260px; overflow-y: auto;
   background: var(--bg1); border: 0.5px solid var(--bdr2); border-radius: 10px;
-  padding: 4px; box-shadow: 0 12px 32px rgba(0,0,0,0.35);
+  padding: 4px;
 }
 .ps-coin-opt {
   width: 100%; display: flex; align-items: center; gap: 8px; text-align: left;
@@ -3588,15 +3578,15 @@ html[data-theme="light"] { background: var(--bg0); }
 .ps-live-btn    { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; padding: 0 14px; border-radius: 10px;
   border: 0.5px solid var(--accent-bdr); background: var(--accent-bg); color: var(--accent); font-size: var(--fs-label); font-weight: 700;
   cursor: pointer; font-variant-numeric: tabular-nums; transition: background 0.15s, border-color 0.15s; }
-.ps-live-btn:hover { background: rgba(26,122,255,0.12); border-color: var(--accent); }
-.ps-live-dot    { width: 6px; height: 6px; border-radius: 50%; background: var(--green); box-shadow: 0 0 6px var(--green); flex-shrink: 0; }
+.ps-live-btn:hover { border-color: var(--accent); }
+.ps-live-dot    { width: 6px; height: 6px; border-radius: 50%; background: var(--green); flex-shrink: 0; }
 .ps-live-wait   { display: inline-flex; align-items: center; padding: 0 12px; font-size: var(--fs-caption); color: var(--txt3); white-space: nowrap; }
 .ps-results { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
 .ps-result  { background: var(--bg1); border: 0.5px solid var(--bdr); border-radius: var(--radius-card); padding: 10px 12px; }
 .ps-result-risk   { border-color: var(--red-bdr);   background: var(--red-bg); }
 .ps-result-profit { border-color: var(--green-bdr); background: var(--green-bg); }
 .ps-result-good   { border-color: var(--green-bdr); }
-.ps-result-warn   { border-color: rgba(217,119,6,.3); }
+.ps-result-warn   { border-color: var(--amber-bdr); }
 .ps-result-danger { border-color: var(--red-bdr); }
 .ps-rlbl { font-size: var(--fs-caption); color: var(--txt3); margin-bottom: 3px; }
 .ps-rval { font-size: var(--fs-label); font-weight: 700; color: var(--txt); }
@@ -3928,7 +3918,7 @@ html[data-theme="light"] { background: var(--bg0); }
 .mb-brief-btn     { padding: 9px 16px; border-radius: 20px; font-size: var(--fs-caption); font-weight: 700; cursor: pointer; border: 0.5px solid var(--purple-bdr); background: var(--purple-bg); color: var(--purple); transition: color 0.15s, background-color 0.15s, border-color 0.15s, box-shadow 0.15s, opacity 0.15s, transform 0.15s; white-space: nowrap; min-height: 36px; display: inline-flex; align-items: center; }
 .mb-brief-btn:hover:not(:disabled) { background: rgba(26,122,255,0.18); }
 .mb-brief-btn.loading  { opacity: 0.6; cursor: wait; }
-.mb-brief-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+button.mb-brief-btn:disabled:not(.loading) { opacity: 1; background: var(--bg3); border-color: var(--bdr2); color: var(--txt3); cursor: not-allowed; }
 .mb-brief-empty   { font-size: var(--fs-caption); color: var(--txt3); line-height: 1.6; }
 .mb-brief-text    { display: flex; flex-direction: column; gap: 10px; }
 .mb-brief-para    { font-size: var(--fs-label); color: var(--txt2); line-height: 1.7; margin: 0; }
@@ -3949,7 +3939,7 @@ html[data-theme="light"] { background: var(--bg0); }
 .corr-grid-outer::after {
   content: ''; position: absolute; right: 0; top: 0; bottom: 0; width: 32px;
   background: linear-gradient(to right, transparent, var(--bg1));
-  pointer-events: none; border-radius: 0 12px 12px 0;
+  pointer-events: none;
 }
 .corr-grid-wrap  { overflow-x: auto; margin-bottom: 4px; -webkit-overflow-scrolling: touch; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.15) transparent; }
 .corr-scroll-hint { font-size: var(--fs-caption); color: var(--txt3); text-align: right; margin-bottom: 8px; display: none; }
@@ -3972,20 +3962,22 @@ html[data-theme="light"] { background: var(--bg0); }
 .corr-pair-val        { font-size: var(--fs-data); font-weight: 700; width: 42px; text-align: right; font-variant-numeric: tabular-nums; flex-shrink: 0; }
 
 /* ── FUNDING RATE HISTORY ──────────────────────────────────────────────── */
-.frh-range-row   { display: flex; gap: 6px; margin-bottom: 10px; }
-.frh-range-btn   { padding: 6px 16px; border-radius: 20px; font-size: var(--fs-caption); font-weight: 600; border: 0.5px solid var(--bdr2); background: var(--bg2); color: var(--txt3); cursor: pointer; transition: color 0.12s, background-color 0.12s, border-color 0.12s, box-shadow 0.12s, opacity 0.12s, transform 0.12s; }
-.frh-range-btn:hover { color: var(--txt2); border-color: var(--bdr2); }
-.frh-range-btn.on    { background: var(--purple-bg); color: var(--purple); border-color: var(--purple-bdr); }
+.frh-range-row   { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--bdr2); margin-bottom: 6px; }   /* one control across the row (owner, page 9) */
+.frh-range-btn   { min-height: 44px; padding: 6px 4px; font-size: var(--fs-caption); font-weight: 600; border: 0; background: none; color: var(--txt3); cursor: pointer; transition: color 0.15s, background 0.15s; }
+.frh-range-btn:hover { color: var(--txt); }
+.frh-range-btn.on    { background: var(--accent-bg); color: var(--accent); }
 
 .frh-table       { width: 100%; border-collapse: collapse; font-size: var(--fs-caption); }
 .frh-table th    { text-align: left; color: var(--txt3); font-weight: 600; padding: 3px 8px 7px; border-bottom: 0.5px solid var(--bdr); font-size: var(--fs-micro); white-space: nowrap; }
 .frh-table td    { padding: 5px 8px; border-bottom: 0.5px solid var(--bdr); color: var(--txt2); font-variant-numeric: tabular-nums; vertical-align: middle; }
 .frh-table tr:last-child td { border-bottom: none; }
+.frh-table th:first-child, .frh-table td:first-child { padding-left: 14px; }   /* the panel's edges, as above the table */
+.frh-table th:last-child, .frh-table td:last-child { padding-right: 14px; }
 .frh-coin        { font-weight: 700; color: var(--txt) !important; font-size: var(--fs-caption); white-space: nowrap; }
 .frh-row         { cursor: pointer; transition: background 0.1s, box-shadow 0.1s; }
 .frh-row:hover   { background: rgba(255,255,255,0.04); }
-.frh-row.on      { background: rgba(26,122,255,0.11) !important; box-shadow: inset 3px 0 0 #1a7aff !important; }
-.frh-row.on .frh-coin { color: var(--purple) !important; }
+.frh-row.on      { background: var(--accent-bg) !important; }   /* the selected row is the accent's own tint, not a fixed blue, and has no left stripe (AUD-4, #2875 G7) */
+.frh-row.on .frh-coin { color: var(--txt) !important; }
 /* #1309 item 6: the coin cell's real button. Looks exactly like the bare text it replaced;
    the only visible difference is the focus ring, which is the point. */
 .frh-coin-btn { background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; text-align: left; min-height: 24px; }
@@ -3995,9 +3987,9 @@ html[data-theme="light"] { background: var(--bg0); }
 .frh-spark-th    { min-width: 120px; }
 .frh-spark-cell  { min-width: 120px; width: 160px; padding: 3px 8px !important; }
 
-.frh-summary-bar     { display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: rgba(255,255,255,0.03); border: 0.5px solid var(--bdr); border-radius: 8px; margin-bottom: 10px; flex-wrap: wrap; }
-.frh-summary-heading { font-size: var(--fs-micro); font-weight: 600; color: var(--txt3); margin-right: 2px; }
-.frh-summary-item    { font-size: var(--fs-caption); font-weight: 500; display: flex; align-items: center; gap: 4px; }
+.frh-summary-bar     { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 8px; padding: 8px 14px; margin-bottom: 10px; }   /* three equal columns, the number over its word (owner, page 10) */
+.frh-summary-heading { grid-column: 1 / -1; font-size: var(--fs-micro); font-weight: 600; color: var(--txt3); }
+.frh-summary-item    { font-size: var(--fs-caption); font-weight: 500; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; }
 .frh-summary-count   { font-size: var(--fs-data); font-weight: 800; font-variant-numeric: tabular-nums; }
 /* --txt2, not --bdr2 (#761). A BORDER token as a text colour is a category
    error: --bdr2 is a hairline, so it is defined to sit about a shade from its
@@ -4009,12 +4001,13 @@ html[data-theme="light"] { background: var(--bg0); }
    the counts either side, which --txt at 14-18 would not. */
 .frh-summary-sep     { color: var(--txt2); font-size: var(--fs-caption); }
 
-.frh-chart-card     { overflow: hidden; }
+.frh-chart-card     { overflow: hidden; padding: 14px; }   /* its panel has none: the legend and the coin line sat on the edge (owner, page 9) */
 .frh-chart-header   { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
 .frh-current-badge  { font-size: var(--fs-caption); font-weight: 700; font-variant-numeric: tabular-nums; }
 .frh-legend         { font-size: var(--fs-caption); color: var(--txt3); padding: 8px 0 0; border-top: 0.5px solid var(--bdr); margin-top: 8px; line-height: 1.7; }
 
-.frh-sig-chip    { display: inline-flex; flex-direction: column; gap: 1px; padding: 4px 9px; border-radius: 7px; border: 0.5px solid; white-space: nowrap; }
+.frh-sig-chip    { display: inline-flex; flex-direction: column; gap: 1px; }   /* plain words that wrap, no box (owner, page 9) */
+.frh-sig-chip    { display: inline-flex; flex-direction: column; gap: 1px; white-space: nowrap; }
 .frh-sig-crowd   { font-size: var(--fs-caption); font-weight: 700; line-height: 1.3; }
 .frh-sig-hint    { font-size: var(--fs-caption); font-weight: 500; color: rgba(255,255,255,0.6); line-height: 1.3; }
 [data-theme="light"] .frh-sig-hint { color: var(--txt2); }
@@ -4032,14 +4025,15 @@ html[data-theme="light"] { background: var(--bg0); }
 .frh-signal-desc   { font-size: var(--fs-caption); color: var(--txt2); line-height: 1.6; }
 
 [data-theme="light"] .frh-row:hover { background: rgba(0,0,0,0.03) !important; }
-[data-theme="light"] .frh-row.on    { background: var(--purple-bg) !important; box-shadow: inset 3px 0 0 var(--accent) !important; }
+[data-theme="light"] .frh-row.on    { background: var(--accent-bg) !important; box-shadow: none !important; }
 
 .frh-split        { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 12px; align-items: start; margin-bottom: 10px; }
 .frh-list-scroll  { max-height: 500px; overflow-y: auto; overflow-x: auto; }
 .frh-detail-sticky { position: sticky; top: 70px; }
 @media (max-width: 640px) {
   .frh-split        { grid-template-columns: 1fr; }
-  .frh-list-scroll  { max-height: 320px; }
+  /* The list is 320 px while the coins load (every coin has a row); a coin with nothing to show is then left out. Without a floor the box shrank and the detail chart below it moved up (QA #2998, 0.033 at 6.5 s on a phone). */
+  .frh-list-scroll  { max-height: 320px; min-height: 320px; }
   .frh-detail-sticky { position: static; }
 }
 
@@ -4302,7 +4296,7 @@ body:has(.dlg-backdrop) .ob-checklist, body:has(.dlg-backdrop) .gchat-fab { visi
   display: flex; align-items: center; gap: 0;
   padding: 1rem 0 0.75rem;
 }
-.st-header-title { font-size: var(--fs-section); font-weight: 700; color: var(--txt); letter-spacing: -0.3px; }
+.st-header-title { font-size: var(--fs-section); font-weight: 700; color: var(--txt); }
 
 /* Section card */
 .st-section {
@@ -4312,7 +4306,7 @@ body:has(.dlg-backdrop) .ob-checklist, body:has(.dlg-backdrop) .gchat-fab { visi
 .st-section-title {
   display: flex; align-items: center; gap: 7px;
   font-size: var(--fs-card-title); font-weight: 700; color: var(--txt2);
-  margin-bottom: 16px; padding-bottom: 10px; border-bottom: 0.5px solid var(--bdr);
+  margin-bottom: 14px;
 }
 /* Field layout */
 .st-row { display: flex; gap: 10px; }
@@ -4428,7 +4422,7 @@ body:has(.dlg-backdrop) .ob-checklist, body:has(.dlg-backdrop) .gchat-fab { visi
 /* Sign out */
 .st-signout-btn {
   min-height: 44px; margin-top: 10px; padding: 8px 16px; border-radius: 8px;
-  background: rgba(248,113,113,0.1); border: 0.5px solid rgba(248,113,113,0.3);
+  background: var(--red-bg); border: 0.5px solid var(--red-bdr);
   color: var(--red); font-size: var(--fs-caption); font-weight: 600; cursor: pointer;
 }
 .st-signout-btn:hover { background: rgba(248,113,113,0.18); }
@@ -4492,6 +4486,10 @@ body:has(.dlg-backdrop) .ob-checklist, body:has(.dlg-backdrop) .gchat-fab { visi
 /* The offline notice stays up, so it needs an opaque base under the translucent amber (the page showed through the text), (its placement over the Arena chart toolbar is PM's visual call: the owner rejected a bottom/right corner for toasts). */
 .offline-notice-region .st-save-toast { background: linear-gradient(var(--amber-bg), var(--amber-bg)), var(--bg2); }
 /* The price feed chip (#1651): in the page's flow, only while prices are not live. Empty, the region takes no room. */
+/* The backup-feed note: plain muted text at the foot of the page, in the page's flow; empty, the region takes no room (PM-B50). */
+.feed-note { margin: 12px 0 0; font-size: var(--fs-caption); color: var(--txt3); }
+/* The landing page has no content padding of its own, so the note sat on the screen edge there. */
+body.landing .feed-note, html[data-landing] .feed-note { padding: 0 16px 12px; }
 .feed-status-chip { display: inline-flex; align-items: center; gap: 4px; margin: 0 0 8px; padding: 3px 10px; border-radius: 999px;
   border: 0.5px solid var(--amber); background: linear-gradient(var(--amber-bg), var(--amber-bg)), var(--bg2); color: var(--txt);
   font-size: var(--fs-caption); }
@@ -4588,7 +4586,7 @@ body:has(.dlg-backdrop) .ob-checklist, body:has(.dlg-backdrop) .gchat-fab { visi
 }
 .cms-list { flex: 1; overflow-y: auto; padding: 0 6px 6px; }
 .cms-row {
-  display: flex; align-items: center; gap: 8px;
+  display: flex; align-items: center; gap: 8px; min-height: 44px;   /* the whole row is the tap target (QA page 5: 32 px high at 390); the look is the same */
   padding: 7px 8px; border-radius: 6px; cursor: pointer;
   font-size: var(--fs-caption); color: var(--txt2);
 }
@@ -4926,7 +4924,7 @@ body:has(.dlg-backdrop) .ob-checklist, body:has(.dlg-backdrop) .gchat-fab { visi
 .auth-shell-lang { position: absolute; top: 16px; right: 16px; z-index: 2; }
 .login-logo {
   font-size: var(--fs-section); font-weight: 800; color: var(--txt);
-  letter-spacing: -0.5px; margin-bottom: 5px;
+  margin-bottom: 5px;
 }
 .login-logo span { color: var(--purple); }
 .login-sub { font-size: var(--fs-caption); color: var(--txt3); margin-bottom: 22px; }
@@ -4937,10 +4935,10 @@ body:has(.dlg-backdrop) .ob-checklist, body:has(.dlg-backdrop) .gchat-fab { visi
   width: 100%; padding: 11px 16px; border-radius: 12px;
   background: rgba(255,255,255,0.06); border: 0.5px solid rgba(255,255,255,0.14);
   color: var(--txt); font-size: var(--fs-label); font-weight: 500; cursor: pointer;
-  transition: color 0.15s, background-color 0.15s, border-color 0.15s, box-shadow 0.15s, opacity 0.15s, transform 0.15s; font-family: inherit; letter-spacing: -0.1px;
+  transition: color 0.15s, background-color 0.15s, border-color 0.15s, box-shadow 0.15s, opacity 0.15s, transform 0.15s; font-family: inherit;
 }
 .login-google-btn:hover:not(:disabled) { background: rgba(255,255,255,0.1); border-color: rgba(255,255,255,0.24); }
-.login-google-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+button.login-google-btn:disabled { opacity: 1; background: var(--bg3); border-color: var(--bdr2); color: var(--txt3); cursor: not-allowed; }
 
 /* Divider */
 .login-divider {
@@ -4975,11 +4973,11 @@ body:has(.dlg-backdrop) .ob-checklist, body:has(.dlg-backdrop) .gchat-fab { visi
      declaration sits on a different line from the background. The test found
      it; the grep did not. */
   color: var(--on-accent); font-size: var(--fs-label); font-weight: 600; cursor: pointer;
-  transition: color 0.15s, background-color 0.15s, border-color 0.15s, box-shadow 0.15s, opacity 0.15s, transform 0.15s; font-family: inherit; letter-spacing: -0.1px;
+  transition: color 0.15s, background-color 0.15s, border-color 0.15s, box-shadow 0.15s, opacity 0.15s, transform 0.15s; font-family: inherit;
   display: flex; align-items: center; justify-content: center; gap: 8px;
 }
 .login-email-btn:hover:not(:disabled) { background: var(--accent-2); border-color: var(--accent-2); }
-.login-email-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+button.login-email-btn:disabled { opacity: 1; background: var(--bg3); border-color: var(--bdr2); color: var(--txt3); cursor: not-allowed; }
 
 /* Field label. Follows the app's existing .lbl idiom (mono, uppercase, micro,
    tracked) rather than inventing a second label style, but with a 5px gap
@@ -4991,7 +4989,7 @@ body:has(.dlg-backdrop) .ob-checklist, body:has(.dlg-backdrop) .gchat-fab { visi
    half-filled form. */
 .login-field { display: flex; flex-direction: column; gap: 5px; }
 .login-field-label {
-  font-family: var(--font-mono), monospace; font-size: var(--fs-micro);
+  font-size: var(--fs-micro);
   font-weight: 600;
   color: var(--txt3);
 }
@@ -5081,7 +5079,7 @@ body:has(.dlg-backdrop) .ob-checklist, body:has(.dlg-backdrop) .gchat-fab { visi
 
 /* Magic link sent success */
 .login-success { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 8px 0; }
-.login-success-icon { font-size: 2rem; }
+.login-success-icon { color: var(--txt2); line-height: 0; }
 .login-success-title { font-size: var(--fs-card-title); font-weight: 700; color: var(--txt); }
 .login-success-desc { font-size: var(--fs-caption); color: var(--txt2); line-height: 1.65; }
 .login-success-desc strong { color: var(--txt); }
@@ -5702,7 +5700,8 @@ html[data-landing] body { overflow-x: clip; }
      the rendered four-column preview, and a column present on desktop and absent
      on a phone is the kind of divergence nobody signs off on twice. */
   .ec-grid {
-    grid-template-columns: 52px 40px 1fr 62px !important;
+    /* The country column is 52 px (was 40): its head, "Country", is wider than the two-letter codes under it and ran into the Event head at 390 px (PM-B60). The impact column is 84 px (was 62) so the badge is not cut in Russian (QA picture of d6b9be384). */
+    grid-template-columns: 52px 52px 1fr 84px !important;
     min-width: 0 !important; column-gap: 4px !important;
     padding-left: 10px !important; padding-right: 10px !important;
   }
@@ -6039,11 +6038,9 @@ html[lang="ko"] .lp-hero-h1 { word-break: keep-all; }
 .pf-footer-link:hover { color: var(--txt); }
 .pf-footer-divider { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
 .pf-footer-divider-label {
-  font-family: var(--font-mono, monospace);
   font-size: var(--fs-label); font-weight: 600;
-  /* --accent at 0.6 alpha computed to #124c9d = 2.44:1. --accent-2 is the
-     lighter tint of the same blue and needs no alpha to sit back: 7.89:1. */
-  color: var(--accent-2); white-space: nowrap;
+  /* Body face and body colour, not a gold mono caption (#2875 G2, G5). */
+  color: var(--txt2); white-space: nowrap;
 }
 .pf-footer-divider-line { flex: 1; height: 1px; background: var(--bdr); }
 .pf-footer-disclaimer {
@@ -6059,10 +6056,11 @@ html[lang="ko"] .lp-hero-h1 { word-break: keep-all; }
   display: inline-flex; align-items: center; gap: 5px;
   background: none; border: none; cursor: pointer; padding: 3px 0;
   min-height: 24px;
-  font-size: var(--fs-caption); font-weight: 600; color: var(--accent);
+  font-size: var(--fs-caption); font-weight: 600; color: var(--txt2);
+  text-decoration: underline; text-underline-offset: 2px;
   margin-bottom: 24px;
 }
-.pf-footer-expand:hover { opacity: 0.8; }
+.pf-footer-expand:hover { color: var(--txt); }
 .pf-footer-expand-chevron { display: inline-block; font-size: 0.625rem; transition: transform 0.15s; }
 .pf-footer-expand-chevron.up { transform: rotate(180deg); }
 .pf-footer-grid {
@@ -6090,6 +6088,9 @@ html[lang="ko"] .lp-hero-h1 { word-break: keep-all; }
 /* A 24 PX HIT AREA WITHOUT A VISIBLE CHANGE (#1185, QA: the three legal links in the footer note measured 15 px tall at every width). Inline-block with 5 px of padding above and below and the same amount of negative margin: the line height and the look are unchanged, the clickable box is 25 px. */
 .pf-footer-bottom-link, .lt-inline-hit { display: inline-block; padding-block: 5px; margin-block: -5px; }
 /* Landing Learn entry points (#1113): typography lives here, not inline (terminal-only ratchet). */
+/* SIGN IN AND GET STARTED ARE 44 PX TAP TARGETS, SAME LOOK (QA page 5: 37 px high at 390). The visible buttons keep their size; an invisible layer around each widens the area a thumb can hit, 4 px above and below (the bar is 52 px tall, so it stays inside it). */
+.lt-signin-btn, .lt-start-btn { position: relative; }
+.lt-signin-btn::after, .lt-start-btn::after { content: ''; position: absolute; inset: -4px -1px; }
 .lt-nav-learn { font-family: var(--font-mono), monospace; font-size: 11.5px; color: var(--txt2); padding: 9px 10px; text-decoration: none; white-space: nowrap; flex-shrink: 0; display: none; }
 @media (min-width: 768px) { .lt-nav-learn { display: inline-block; } }
 .lt-hero-learn { margin: 0; }
@@ -6244,8 +6245,7 @@ html[lang="ar"] .lp-h1-accent {
 .obw-seg.is-done .obw-seg-fill   { width: 100%; opacity: 0.45; }
 .obw-seg.is-active .obw-seg-fill { width: 100%; opacity: 1; }
 .obw-seg-label {
-  font-family: var(--font-mono), monospace;
-  font-size: var(--fs-micro); font-weight: 600; text-align: center; white-space: nowrap;
+  font-size: var(--fs-caption); font-weight: 600; text-align: center; white-space: nowrap;
   overflow: hidden; text-overflow: ellipsis; color: var(--txt3);
   transition: color 0.3s;
 }
@@ -6261,20 +6261,17 @@ html[lang="ar"] .lp-h1-accent {
 .obw-step { animation: obw-reveal 0.38s cubic-bezier(0.16,1,0.3,1); }
 @keyframes obw-reveal { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 
+/* THE STEP LINE: plain words in the page's own face and case ("Step 1 of 2"), not tracked capitals or numbering (UI avoid list, PM 2026-12-10). */
 .obw-eyebrow {
-  display: flex; align-items: center; gap: 5px; margin-bottom: var(--space-4);
-  font-family: var(--font-mono), monospace;
-  font-size: var(--fs-micro); font-weight: 700;
+  margin-bottom: var(--space-4);
+  font-size: var(--fs-label); font-weight: 600; color: var(--txt2);
 }
-.obw-eyebrow .k { color: var(--accent); }
-.obw-eyebrow .d { color: var(--txt3); }
 
 .obw-headline {
   font-family: var(--font-sans), system-ui, sans-serif;
   font-size: clamp(1.625rem, 5vw, 2.375rem); line-height: 1.08; font-weight: 800;
-  letter-spacing: -0.02em; color: var(--txt);
+  color: var(--txt);
 }
-.obw-headline .accent { color: var(--accent); }
 .obw-desc {
   font-size: var(--fs-label); color: var(--txt2); line-height: 1.6;
   margin: var(--space-3) 0 var(--space-6);
@@ -6310,7 +6307,7 @@ html[lang="ar"] .lp-h1-accent {
 .obw-row-label { font-size: var(--fs-label); font-weight: 600; color: var(--txt); line-height: 1.3; }
 .obw-row.is-selected .obw-row-label { color: var(--accent); }
 .obw-row-sub { font-size: var(--fs-micro); color: var(--txt3); margin-top: 3px; line-height: 1.4; }
-.obw-row.is-selected .obw-row-sub { color: var(--accent); opacity: 0.75; }
+.obw-row.is-selected .obw-row-sub { color: var(--txt2); }
 
 /* Square selection indicator */
 .obw-ind {
@@ -6468,14 +6465,14 @@ html[lang="ar"] .lp-h1-accent {
   transition: background 0.12s;
 }
 .ob-cl-row:hover:not(.done) { background: var(--bg2); }
-.ob-cl-row.done { opacity: 0.45; cursor: default; }
+.ob-cl-row.done { cursor: default; }   /* a done row is muted by colour, not faded: its words keep 4.5:1 (#2875 G9) */
 .ob-cl-chk {
   font-size: var(--fs-caption); width: 14px; text-align: center; flex-shrink: 0;
   color: var(--green); font-weight: 700;
 }
 .ob-cl-row:not(.done) .ob-cl-chk { color: var(--txt3); }
 .ob-cl-lbl { font-size: var(--fs-caption); color: var(--txt2); flex: 1; line-height: 1.3; }
-.ob-cl-row.done .ob-cl-lbl { text-decoration: line-through; }
+.ob-cl-row.done .ob-cl-lbl { text-decoration: line-through; color: var(--txt3); }
 .ob-cl-arrow { font-size: 0.6875rem; color: var(--txt3); flex-shrink: 0; }
 
 /* Mini / collapsed - sits in the same bottom row as the Ask AI FAB (just to
@@ -7153,9 +7150,9 @@ body.nav-drawer-open .mobile-tab-bar { display: none !important; }
 [data-design="terminal"] .tnav-brand {
   text-decoration: none; display: inline-flex; align-items: center; gap: 9px;
 }
+/* THE NAME AS WRITTEN, IN NORMAL SPACING (UI avoid list, PM 2026-12-10): "LiquidityHQ" in the page's own face, not tracked capitals. The logo mark beside it is unchanged. */
 [data-design="terminal"] .tnav-wordmark {
-  font-family: var(--font-mono), monospace;
-  font-size: 12px; font-weight: 700; letter-spacing: .14em;
+  font-size: var(--fs-card-title); font-weight: 700;
   color: var(--txt);
 }
 [data-design="terminal"] .tnav-items { display: flex; align-items: center; gap: 2px; }
@@ -7303,9 +7300,6 @@ body.nav-drawer-open .mobile-tab-bar { display: none !important; }
 [data-design="terminal"] .tnav-session {
   display: flex; align-items: center; gap: 6px; color: var(--txt2);
 }
-[data-design="terminal"] .tnav-session-dot {
-  width: 5px; height: 5px; background: var(--green); flex-shrink: 0;
-}
 /* #1114: .tnav overflows its own container from 768px (its own min-width
    breakpoint) up to ~900px. Hiding .tnav-session alone (the original fix
    here) was NOT enough - PM/DevOps audited the actual screenshots rather
@@ -7421,7 +7415,6 @@ body.nav-drawer-open .mobile-tab-bar { display: none !important; }
   html[data-design="terminal"]:lang(ru) .tnav-item {
     padding-left: 5px; padding-right: 5px; font-size: 10px;
   }
-  html[data-design="terminal"]:lang(ru) .tnav-wordmark { letter-spacing: .06em; }
 }
 /* #1185 (width audit 1024-1160): THE BAR IN ENGLISH FROM 945 TO 1279 PX. The English trims above stop at 944 px (and the Russian ones at 1279 are sized for Russian labels), but from 1024 px the Free badge also
    shows its "Upgrade" word (about 133 px against 55 for "FREE", the .plan-badge-upgrade rule), so the signed-in bar adds up to roughly 1150 px of brand, six items, the session pill, theme and language buttons,
@@ -7731,8 +7724,8 @@ body.nav-drawer-open .mobile-tab-bar { display: none !important; }
      natural width, and the other three properties turn that shrink into an
      ellipsis instead of a visual overflow or wrap. */
   [data-design="terminal"] .tnav-mbrand {
-    font-family: var(--font-mono), monospace;
-    font-size: 11px; font-weight: 700; letter-spacing: .14em; color: var(--txt);
+    /* the page name in normal spacing and the page's own face (UI avoid list, PM 2026-12-10: tracked letters read as "J o u r n a l") */
+    font-size: var(--fs-label); font-weight: 700; color: var(--txt);
     min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   /* UNUSED as text (#1094). TerminalNav.tsx mounts this as an empty span -
@@ -8809,7 +8802,6 @@ main.app-content[data-chrome="none"] {
 /* funding */
 [data-design="terminal"] .frh-range-btn    { border-radius: 0; }
 [data-design="terminal"] .frh-summary-bar  { border-radius: 0; }
-[data-design="terminal"] .frh-sig-chip     { border-radius: 0; }
 [data-design="terminal"] .frh-signal       { border-radius: 0; }
 /* correlation */
 [data-design="terminal"] .corr-cell          { border-radius: 0; }
@@ -8987,7 +8979,6 @@ main.app-content[data-chrome="none"] {
 [data-design="terminal"] .st-tg-dot,
 [data-design="terminal"] .tg-cond-dot,
 [data-design="terminal"] .cascade-dot,
-[data-design="terminal"] .dash-section-hot::before,
 [data-design="terminal"] .session-pill-dot,
 [data-design="terminal"] .liqfeed-dot,
 [data-design="terminal"] .fng-marker,
@@ -9095,7 +9086,7 @@ main.app-content[data-chrome="none"] {
    place this control's radius is decided, not two rules fighting. If a
    future conformance sweep flags gchat-fab's radius, it is not a regression -
    check here and #526/#546 first. */
-[data-design="terminal"] .gchat-fab { --_c6-tag: gchat-fab; border-radius: 16px !important; }
+[data-design="terminal"] .gchat-fab { --_c6-tag: gchat-fab; border-radius: 50% !important; }
 [data-design="terminal"] .gchat-panel { --_c6-tag: gchat-panel; border-radius: 0 !important; }
 [data-design="terminal"] .gchat-panel * { --_c6-tag: gchat-panel-d; border-radius: 0 !important; }
 [data-design="terminal"] .ob-checklist { --_c6-tag: ob-checklist; border-radius: 0 !important; }
@@ -9591,7 +9582,9 @@ html[data-sess="1"]:not([data-strat]):not([data-strat-none]) .strat-call-host { 
   .mkt-sig-full { display: none; }
   .mkt-sig-short { display: inline; }
   /* A word longer than its column is hyphenated at a syllable instead of sticking out (QA #2269 cell Y1, /markets ru 390: "Новые покупатели" ran 7 px past the cell and the page was 397 px). The column already has min-width 0 and the cell overflow is visible, so only the break is missing. overflow-wrap stays normal on purpose: `anywhere` chopped words mid-syllable. The cell's title= carries the full text. */
-  .mkt-signal, .mkt-sig-short { overflow-wrap: normal; hyphens: auto; }
+  /* HYPHENS ONLY WHERE WORDS ARE LONG (PM-B51, /markets en 390: "No signal" read "No sig-nal"). `hyphens: auto` split an ordinary short English word at a syllable to save one line; a word breaks at a syllable only in Russian, whose words overflowed the cell (QA #2269 cell Y1), and nowhere else. */
+  .mkt-signal, .mkt-sig-short { overflow-wrap: normal; hyphens: manual; }
+  html:lang(ru) .mkt-signal, html:lang(ru) .mkt-sig-short { hyphens: auto; }
 }
 /* Ask AI on the Arena, on a phone: the floating button is hidden. It covered the chart's price axis and the panel's own ASK AI run button, and the page already has Ask LiquidityAI at the top and ASK AI in the run row. */
 @media (max-width: 768px) {
@@ -9715,13 +9708,22 @@ html .csb2-grade-legend { display: flex; flex-wrap: wrap; gap: 2px 14px; }
 html .csb2-grade-legend > span { white-space: nowrap; }
 
 
+/* DASHBOARD slop polish (M6 item 8): the flag line in the Market read card and the tiles in the Coin signals card lose their boxes; the flag tag is plain text. */
+html .mr-flag { border: 0; background: none; padding: 0; }
+html .mr-flag-tag { background: none; padding: 0; border-radius: 0; }
+html #tour-coin-signals .edge-card { border: 0; border-radius: 0; background: none; padding: 0; }
+/* TEXT NEVER ON A PANEL'S EDGE (owner, page 9): the cells lost their boxes and with them their padding, so the panel keeps the calendar's 16 px, and the panel titles the same. */
+html #tour-coin-signals { padding: 0 16px 12px; }
+html #tour-coin-signals .edge-grid { column-gap: 16px; margin-bottom: 0; }
+html #tour-best-setup > .dash-section { padding-inline: 16px; }
+
 /* ARENA polish (#2875 PR 3, these four only): the "updated" pill is plain small text. */
 html .av-updated { background: none; border-color: transparent; padding-inline: 0; font-weight: 400; color: var(--txt3); }
 
 
 /* NEWS polish (#2875 PR 4): a text card fills its row; the tab count is plain text after the word. */
 .ncard-grid-text { align-self: stretch; }
-html .ntab-count { background: none; color: inherit; padding: 0; font-weight: 400; margin-inline-start: 4px; }
+html .ntab-count { background: none; border: 0; color: inherit; padding: 0; font-weight: 400; margin-inline-start: 4px; }
 
 
 /* SCANNER polish (#2875 PR 5). Item 4: on a phone the fixed columns left the reasons no room and they drew over the inputs mark. */
@@ -9736,11 +9738,22 @@ html .ntab-count { background: none; color: inherit; padding: 0; font-weight: 40
 html .mb-macro-item { background: none; border: 0; padding: 0; }
 html .mb-macro-row { gap: 16px; }
 html .mb-page .lbl { font-family: var(--font-sans); font-size: var(--fs-label); color: var(--txt2); }
+/* HOURS IN THE PAGE'S OWN FACE, FLAT (UI avoid list, item 118, PM 2026-12-10): the section labels are not monospace, the rule after a section name is gone, and an upcoming window is a plain row, not a bordered box inside the card. */
+html .hours-term-wrap .lbl,
+html .hours-term-wrap .dash-section { font-family: var(--font-sans); font-size: var(--fs-label); color: var(--txt2); }
+html .hours-term-wrap .dash-section::after { display: none; }
+html .hours-term-wrap .nw-row { padding: 6px 0; background: none; border: 0; }
+/* CALCULATOR LABELS IN THE PAGE'S OWN FACE (UI avoid list, item 118, PM 2026-12-10): the section labels are not monospace. */
+html .calc-term-wrap .lbl { font-family: var(--font-sans); font-size: var(--fs-label); color: var(--txt2); }
 
 
 /* MARKETS polish (#2875 PR 8): the grade key spaced instead of dot-joined. */
 html .csb2-grade-legend { display: flex; flex-wrap: wrap; gap: 2px 14px; }
 html .csb2-grade-legend > span { white-space: nowrap; }
+
+/* THE OFFLINE SCREEN IS JUST THE MESSAGE AND ITS BUTTON (page 3 review, #3024): no full footer, and the floating chat and setup buttons step aside so nothing covers Try again. */
+body:has([data-offline-page]) .pf-footer { display: none; }
+body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-checklist { visibility: hidden; pointer-events: none; }
 
 /* ON A PHONE NOTHING FLOATS OVER THE PAGE'S CONTROLS (PM decision, 2026-12-10, QA at 390 and 360: the Setup card sat over Replace oldest alert and Sign out, Ask AI over a hint's close x and over the Journal's Entry
    and Stop Loss fields). Under 641px: (1) the floating Setup card is gone; its progress is one row at the top of the Dashboard (components/SetupProgressRow.tsx); (2) Ask AI is a 44px circle at the bottom right,
@@ -9754,7 +9767,7 @@ html .csb2-grade-legend > span { white-space: nowrap; }
   .setup-row-next { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--txt2); }
   .setup-row-x { flex: none; width: 44px; height: 44px; background: transparent; border: none; color: var(--txt3); font-size: 1.25rem; cursor: pointer; }
   .setup-row-link:focus-visible, .setup-row-x:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
-  .gchat-fab { width: 44px !important; height: 44px !important; right: 16px !important; bottom: calc(68px + env(safe-area-inset-bottom, 0px)) !important; }
+  .gchat-fab { width: 48px !important; height: 48px !important; right: 16px !important; bottom: calc(68px + env(safe-area-inset-bottom, 0px)) !important; }
   body:has(input:focus, textarea:focus, select:focus) .gchat-fab { visibility: hidden; pointer-events: none; }
 }
 
@@ -9780,7 +9793,8 @@ html .csb2-grade-legend > span { white-space: nowrap; }
 .tjx-outline.accent { color: var(--accent-2); border-color: var(--accent); }
 /* DISABLED READS AS DISABLED BY ITS BORDER AND TEXT COLOUR, NOT BY FADING (QA page 2): the label was faint at 45% opacity. Full opacity, the secondary text colour (4.5:1 or better in both themes) and a quiet border. */
 .tjx-outline:disabled { opacity: 1; color: var(--txt3); border-color: var(--bdr2); cursor: not-allowed; }
-.tjx-link { background: none; border: 0; padding: 8px 0; color: var(--accent-2); font-size: var(--fs-caption); font-weight: 600; cursor: pointer; min-height: 44px; }
+.tjx-link { background: none; border: 0; padding: 8px 0; color: var(--txt2); text-decoration: underline; text-underline-offset: 2px; font-size: var(--fs-caption); font-weight: 600; cursor: pointer; min-height: 44px; }   /* a link is neutral and underlined, gold is for the one main action (#2875 G2) */
+.tjx-link:hover { color: var(--txt); }
 .tjx-primary:active, .tjx-outline:active, .tj-edit-btn:active, .tj-del-btn:active, .tj-tab:active { transform: translateY(1px); }
 .tjx-primary:focus-visible, .tjx-outline:focus-visible, .tj-edit-btn:focus-visible, .tj-del-btn:focus-visible, .tj-tab:focus-visible, .tjx-link:focus-visible, .ph-line-x:focus-visible, .ph-replay:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
@@ -9895,3 +9909,60 @@ html .csb2-grade-legend > span { white-space: nowrap; }
 
 /* The notes under the BTC-alt average on /correlation: how many coins it rests on, how old it is, the rule of thumb (path 17). */
 .corr-note { font-size: var(--fs-caption); color: var(--txt3); margin-top: 4px; }
+
+/* ONE MUTED SHADE FOR PLACEHOLDERS (#2875 G9): a field with no rule of its own showed the browser's grey (about 4:1 on the dark panels). The muted text token clears 4.5:1 on every surface in both themes; opacity 1 stops the browser fading it again. */
+::placeholder { color: var(--txt3); opacity: 1; }
+/* ASK AI IN THE TAB BAR ON PHONES (owner, 2026-12-14): no floating button there, so nothing is covered. Desktop keeps the floating one.
+   The labels are 10 px at least; one too long for a sixth of a narrow screen wraps to a second line and the bar grows to hold it, none is shrunk or cut. */
+@media (max-width: 767px) {
+  [data-design="terminal"] .gchat-fab { display: none !important; }
+  [data-design="terminal"] .tnav-tabs { height: auto; min-height: 60px; }
+  /* Each tab as wide as its own word needs, so six fit at 320: equal sixths cut "Dashboard" in two. */
+  [data-design="terminal"] .tnav-tab { flex: 1 1 auto; min-width: 44px; padding: 4px 0; gap: 4px; }
+  [data-design="terminal"] .tnav-tab-label { font-size: 10px; text-align: center; line-height: 1.15; max-width: 100%; word-break: keep-all; overflow-wrap: normal; hyphens: none; }   /* never a split word */
+  [data-design="terminal"] button.tnav-tab-ai { background: none; border: 0; cursor: pointer; font: inherit; }
+  [data-design="terminal"] .ob-checklist.ob-checklist-mini { right: 16px !important; }
+}
+/* The page's name wins the phone header: below 361 px the session chip goes before the title is ever cut (PM). */
+@media (max-width: 360px) {
+  [data-design="terminal"] .tnav-mstatus { display: none; }
+}
+/* Long words in other languages wrap on the chat's count line and the Arena's read buttons, never cut. */
+.gchat-meta-row { flex-wrap: wrap; }
+@media (max-width: 767px) {
+  .arena-run-row > button { white-space: normal !important; text-overflow: clip !important; line-height: 1.2; min-height: 44px; }
+}
+/* KOREAN BREAKS AT SPACES, NOT INSIDE A WORD (owner pictures, 320): on buttons and links the default split "질문하기" in two. */
+:lang(ko) button, :lang(ko) a { word-break: keep-all; }
+/* MARKET READ ON A NARROW PHONE: the score column squeezed a long verdict to one word a line, so below 361 px the verdict has the full width and the score sits under it. */
+@media (max-width: 360px) {
+  .mr-top { flex-direction: column; gap: 8px; }
+  .mr-score-block { text-align: start; }
+}
+/* THE FUNDING TABLE FITS A PHONE (owner, page 10): coin, current with its average under it, one signal word and the line; no sideways scroll. */
+.frh-under { display: none; }
+/* The explainer under the chart is words, not a box (owner, page 10). */
+.frh-signal { border: 0 !important; background: none !important; padding: 0 !important; }
+@media (max-width: 767px) {
+  .frh-under { display: block; font-size: var(--fs-micro); font-weight: 500; }
+  .frh-list-scroll { overflow-x: hidden; }
+  .frh-table { table-layout: fixed; }
+  .frh-table th, .frh-table td { padding: 5px 4px; white-space: normal; }
+  .frh-table th { overflow-wrap: normal; word-break: keep-all; hyphens: none; }   /* a head wraps between words, never inside one */
+  .frh-table td { overflow-wrap: break-word; }
+  .frh-table th:first-child, .frh-table td:first-child { padding-left: 10px; width: 26%; }
+  .frh-table th:nth-child(2) { width: 24%; }
+  .frh-table th:nth-child(4) { width: 21%; }
+  .frh-table th:nth-child(3), .frh-table td:nth-child(3), .frh-sig-hint { display: none; }
+  .frh-spark-th, .frh-spark-cell { min-width: 0; width: auto; }
+  .frh-table th:last-child, .frh-table td:last-child { padding: 3px 10px 3px 4px !important; }
+  .frh-coin { white-space: normal; }
+  .frh-coin .frh-venue { display: block; margin-left: 0 !important; }
+}
+
+/* ONE COLUMN UP TO A TABLET (owner pictures, 768): side by side the table got half the width and lost its last column. */
+@media (min-width: 641px) and (max-width: 1023px) {
+  .frh-split { grid-template-columns: 1fr; }
+  .frh-detail-sticky { position: static; }
+}
+.macro-item-why { font-size: var(--fs-micro); color: var(--txt3); margin-top: 2px; }

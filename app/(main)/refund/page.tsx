@@ -1,6 +1,7 @@
 'use client';
 import { useLabels } from '@/lib/labels';
 import EmailLinked from '@/components/EmailLinked';
+import ReportProblemLink from '@/components/ReportProblemLink';
 
 const SECTIONS = [
   { titleKey: 'REFUND_SECTION_NO_REFUNDS_TITLE2', bodyKey: 'REFUND_SECTION_NO_REFUNDS_BODY2' },
@@ -45,7 +46,7 @@ export default function RefundPolicy() {
     <div className="refund-term-wrap" style={{ maxWidth: 1100, margin: '0 auto', padding: '48px 24px 80px' }}>
 
       <div style={{ marginBottom: 48 }}>
-        <h1 style={{ fontSize: '2.625rem', fontWeight: 800, color: 'var(--txt)', margin: 0, lineHeight: 1.1 }}>
+        <h1 style={{ fontSize: 'clamp(1.75rem, 7vw, 2.625rem)', fontWeight: 800, color: 'var(--txt)', margin: 0, lineHeight: 1.1, overflowWrap: 'anywhere' }}>
           {t('REFUND_PAGE_TITLE2')}
         </h1>
         <p style={{ fontSize: 'var(--fs-label)', color: 'var(--txt3)', marginTop: 16, lineHeight: 1.7 }}>
@@ -82,6 +83,8 @@ export default function RefundPolicy() {
           </div>
         ))}
       </div>
+
+      <div style={{ marginBottom: 40 }}><ReportProblemLink topic="billing" /></div>
 
       <div style={{
         borderTop: '1px solid var(--bdr)',
