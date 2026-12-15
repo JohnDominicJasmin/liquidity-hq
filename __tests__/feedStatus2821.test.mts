@@ -27,7 +27,7 @@ test('F3. delayed after ten seconds of connecting, or on a failed read', () => {
 test('F4. the chip: Delayed stays a chip at the top, Backup feed is a note in the footer, both live regions stay mounted', () => {
   /* RE-ANCHORED for #3147 (PM-B50): Delayed is a fault and stays a chip with its live region at the top; Backup feed is a working second source and is a plain note in the footer (where=footer), in its own always-mounted live region. */
   const s = read('components/FeedStatusChip.tsx');
-  assert.match(s, /<div role="status" className="feed-status-region" data-testid="feed-status-region">[^<]*[{]state === 'delayed' && [(]/, 'the top live region must stay mounted with only the Delayed chip inside it');
+  assert.match(s, /<div role="status" className="feed-status-region" data-testid="feed-status-region">[^<]*[{]state === 'delayed' && !onOwnLinePage && [(]/, 'the top live region must stay mounted with only the Delayed chip inside it (hidden where the page says Delayed on its own line, #3336)');
   assert.match(s, /<div role="status" className="feed-note-region" data-testid="feed-note-region">[^<]*[{]state === 'backup' && <p className="feed-note"/, 'the footer live region must stay mounted with only the Backup note inside it');
   assert.ok(s.includes("if (where === 'footer') {") && s.indexOf("if (where === 'footer') {") < s.indexOf('feed-status-region'), 'the footer variant must be chosen before the top chip is built');
   assert.ok(s.includes("{time != null && <> {t('FEED_STATUS_AS_OF', { time })}</>}"), 'the Delayed chip no longer carries the as-of time');
