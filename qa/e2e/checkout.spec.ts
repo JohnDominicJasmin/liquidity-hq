@@ -48,7 +48,8 @@ test.describe('checkout hand-off, signed out', () => {
       const landed = new URL(page.url());
       expect(landed.pathname, `a signed-out click on the monthly button landed on ${landed.pathname}${landed.search}, not the signup page`).toBe('/login');
       expect(landed.searchParams.get('signup')).toBe('1');
-      expect(landed.searchParams.get('next'), 'signup does not return the visitor to /upgrade').toBe('/upgrade');
+      /* since the payments group the plan the visitor clicked rides along, so signup returns to the same choice */
+      expect(landed.searchParams.get('next'), 'signup does not return the visitor to /upgrade with the plan they chose').toBe('/upgrade?plan=monthly');
       await expect(page.getByTestId('checkout-method-panel'), 'the payment-method panel opened for a signed-out visitor').toHaveCount(0);
     } finally { await ctx.close(); }
   });

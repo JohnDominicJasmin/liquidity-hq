@@ -17,8 +17,8 @@ const count = (s: string, needle: string) => s.split(needle).length - 1;
    route, how a refund is written there, how many refund sites (non-2xx, throw, an unparseable / empty / cut-off 2xx) */
 const ROUTES: { file: string; reserve: string; refund: string; sites: number; why: string }[] = [
   { file: 'app/api/briefing/route.ts', reserve: 'incrementUsageColumn(', refund: "refundUsageColumn(userId, 'briefing_count', reservedOn)", sites: 5, why: 'non-2xx, an EMPTY 2xx reply (#2509: a blank card is a failed answer), a CUT-OFF 2xx (answerWasCutOff, #3179), a READ_MISMATCH (every line named a price nobody sent, #3180: 502, handed back), and a throw before the 2xx (a billed flag guards the throw)' },
-  { file: 'app/api/token-unlock/route.ts', reserve: "incrementToolUsage(authData.user.id, 'tokenUnlock'", refund: 'giveBack()', sites: 2, why: 'throw and non-2xx, inside the cache miss' },
-  { file: 'app/api/onchain/route.ts', reserve: "incrementToolUsage(authData.user.id, 'onchain'", refund: 'giveBack()', sites: 3, why: 'throw, non-2xx and an unparseable / cut-off 2xx (the user got nothing)' },
+  { file: 'app/api/token-unlock/route.ts', reserve: "incrementToolUsage(authData.user.id, 'tokenUnlock'", refund: 'giveBack()', sites: 3, why: 'throw, non-2xx and a 2xx whose body is not JSON (#3334), inside the cache miss' },
+  { file: 'app/api/onchain/route.ts', reserve: "incrementToolUsage(authData.user.id, 'onchain'", refund: 'giveBack()', sites: 4, why: 'throw, non-2xx, an unparseable / cut-off 2xx (the user got nothing) and a 2xx whose body is not JSON (#3334)' },
   { file: 'app/api/thesis-check/route.ts', reserve: "incrementToolUsage(authData.user.id, 'thesisCheck'", refund: "refundToolUsage(authData.user.id, 'thesisCheck', reservedOn)", sites: 4, why: 'network throw (now answered as 502 JSON, #2742), non-2xx, a 2xx whose body is NOT JSON (#2742), and an EMPTY or CUT-OFF 2xx answer (#2559: a blank or half answer is a failed answer)' },
   { file: 'app/api/strategy-research/route.ts', reserve: "incrementToolUsage(authData.user.id, 'strategyResearch'", refund: "refundToolUsage(authData.user.id, 'strategyResearch', reservedOn)", sites: 4, why: 'network throw (now answered as 502 JSON, #2742), non-2xx, a 2xx whose body is NOT JSON (#2742), and an EMPTY or CUT-OFF 2xx answer (#2559: a blank or half answer is a failed answer)' },
   { file: 'app/api/pine-script/route.ts', reserve: "incrementToolUsage(authData.user.id, 'pineScript'", refund: "refundToolUsage(authData.user.id, 'pineScript', reservedOn)", sites: 4, why: 'network throw (now answered as 502 JSON, #2742), non-2xx, a 2xx whose body is NOT JSON (#2742), and an EMPTY or CUT-OFF 2xx answer (#2559: a blank or half answer is a failed answer)' },
@@ -67,4 +67,12 @@ test('U4e. (#2559) token-unlock says UNAVAILABLE (503) BEFORE any reservation or
   assert.ok(guard < s.indexOf("incrementToolUsage(authData.user.id, 'tokenUnlock'"), 'the guard sits AFTER the reservation: a use is spent on an unavailable answer');
   assert.ok(guard < s.indexOf('xaiFetch('), 'the guard sits after the paid call');
   assert.ok(/code: 'UNAVAILABLE' \}, \{ status: 503 \}/.test(s), 'the guard does not answer UNAVAILABLE / 503');
+});
+
+test('U4f. (#3334) a 2xx whose body is not JSON gives the use back on onchain and token-unlock: the read of the answer\'s body is wrapped', () => {
+  for (const [file, res, out] of [['app/api/token-unlock/route.ts', 'aiRes', 'aiData'], ['app/api/onchain/route.ts', 'r', 'd']] as const) {
+    const s = src(file);
+    const wrapped = `const ${out} = await ${res}.json().catch(async (e: unknown) => { await giveBack(); throw e; });`;
+    assert.equal(count(s, wrapped), 1, `${file}: the 2xx answer's .json() is not wrapped to give the use back before rethrowing`);
+  }
 });

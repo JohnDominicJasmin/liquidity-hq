@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { useLabels } from '@/lib/labels';
 import { useMarket } from '@/lib/marketStore';
 import { feedState, CONNECTING_GRACE_MS } from '@/lib/feedStatus';
@@ -10,6 +11,8 @@ import { dateLocale } from '@/lib/dateLocale';
 export default function FeedStatusChip({ where = 'top' }: { where?: 'top' | 'footer' }) {
   const { t, locale } = useLabels();
   const { store } = useMarket();
+  /* THE SCANNER AND MARKETS SAY "DELAYED, AS OF ..." ON THEIR OWN LINE under the title (components/DataAge.tsx); the chip at the top would say it a second time (owner, page 14). */
+  const onOwnLinePage = /^\/(markets|scanner)(\/|$)/.test(usePathname() ?? '');
 
   /* When a price last changed while this page was open. */
   const prices = Object.values(store.coins).map(c => c?.price ?? '').join('|');
@@ -43,7 +46,7 @@ export default function FeedStatusChip({ where = 'top' }: { where?: 'top' | 'foo
   }
   return (
     <div role="status" className="feed-status-region" data-testid="feed-status-region">
-      {state === 'delayed' && (
+      {state === 'delayed' && !onOwnLinePage && (
         <div className="feed-status-chip" data-testid="feed-status" data-state={state}>
           {t('FEED_STATUS_DELAYED')}
           {time != null && <> {t('FEED_STATUS_AS_OF', { time })}</>}
