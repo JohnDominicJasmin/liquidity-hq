@@ -31,6 +31,7 @@ import PageHintLine from '@/components/PageHintLine';
 import { track } from '@/lib/analytics';
 import { SHOW_PERFORMANCE_STATS } from '@/lib/flags';
 import { alertErrorText } from '@/lib/alertErrorText';
+import { ACTIVE_ALERT_CAP } from '@/lib/ownRowLimits';
 import { useFormDraft } from '@/lib/useFormDraft';
 import { TEXT_LIMITS } from '@/lib/ownRowLimits';
 import { dateLocale } from '@/lib/dateLocale';
@@ -1100,9 +1101,14 @@ export default function AlertsPage() {
           </div>
           {paError && <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)', marginTop: 8 }}>{paError}{paError === t('ALERTS_ERR_SIGN_IN') && <SignInAgainLink />}</div>}
           {paAtLimit && oldestAlert && (
-            <button type="button" className="tjx-outline fit" data-testid="remove-oldest-and-add" disabled={paAdding} onClick={() => { void removeOldestAndAdd(); }} style={{ marginTop: 8, minHeight: 44 }}>
-              {t('ALERTS_REMOVE_OLDEST_AND_ADD', { alert: `${oldestAlert.coin.toUpperCase()} ${oldestAlert.direction === 'above' ? t('ALERTS_DIR_ABOVE_OPTION') : t('ALERTS_DIR_BELOW_OPTION')} ${oldestAlert.target_price}` })}
-            </button>
+            <div style={{ marginTop: 8 }}>
+              <button type="button" className="tjx-outline fit" data-testid="remove-oldest-and-add" aria-describedby="pa-replace-note" disabled={paAdding} onClick={() => { void removeOldestAndAdd(); }}>
+                {t('ALERTS_REPLACE_OLDEST_BUTTON')}
+              </button>
+              <div id="pa-replace-note" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 6 }}>
+                {t('ALERTS_REPLACE_OLDEST_NOTE', { alert: `${oldestAlert.coin.toUpperCase()} ${oldestAlert.direction === 'above' ? t('ALERTS_DIR_ABOVE_OPTION') : t('ALERTS_DIR_BELOW_OPTION')} ${oldestAlert.target_price}` })}
+              </div>
+            </div>
           )}
           {/* Under the form and above the saved alerts, so it is read both when saving one and beside the ones already saved. Plain lines, the button is the one action (#2875 G2, G3). */}
           <div role="status">
