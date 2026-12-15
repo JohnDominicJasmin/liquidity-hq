@@ -3,6 +3,7 @@ import { useMemo, useRef, useState } from 'react';
 import { scoredAccountRatio } from '@/lib/accountRatioVenue';
 import { useMarket, COINS, CoinId, CoinData, computeSqueezeScore, classifyFunding } from '@/lib/marketStore';
 import { SkeletonBar } from './Skeleton';
+import DataAge from './DataAge';
 import { Warn } from '@/components/icons';
 import { withAlpha } from '@/lib/color';
 import { useLabels } from '@/lib/labels';
@@ -241,6 +242,7 @@ export default function SetupScanner({ coin: coinProp }: { coin?: CoinId }) {
         <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>
           {t('SETUP_SCANNER_SUBTITLE', { count: COINS.length })}
         </div>
+        <DataAge style={{ marginTop: 2 }} />
       </div>
 
       {/* Alert bar */}
