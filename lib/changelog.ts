@@ -170,6 +170,7 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
       "The EMA strategies draw their lines on weekly and monthly charts, and say which ones need more history.",
       "Coins without a live feed refresh their price every minute.",
       "The market sessions page has China's 2027 holiday dates, as published by the State Council.",
+      "The Briefing says when positioning data is not in yet.",
     ] },
     { title: "Alerts", items: [
       "The Fear & Greed alert follows the levels you set, and the squeeze alert needs two readings to agree.",
@@ -191,6 +192,7 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
       "The Arena says why a read cannot run, and which read a line in the history was.",
       "The Arena offers Run again when your settings changed, and Update now when a newer version is ready.",
       "The confidence figure and the on-chain card say they are the AI's own estimate.",
+      "The Arena's signal checklist is a table of Check, Reading and Verdict, with how many checks agree.",
     ] },
     { title: "Account and billing", items: [
       "Changing your password asks for the current one and signs out your other devices.",
@@ -203,6 +205,12 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
       "A Pro account sees only its confirmation on the Upgrade page, and a late payment is not offered again.",
       "A payment you made is drawn as a receipt, and the Upgrade page keeps checking for it by itself.",
       "The trial-ending email lists only what you can open today.",
+      "Cancelling your subscription inside Settings asks first, keeps your access until the paid period ends, and can be undone.",
+      "Deleting your account is a button with a clear question that says what goes.",
+      "You can download everything we hold about your account as one file.",
+      "A failed renewal and an ended trial are each said once at the top of the page, with the way to fix it.",
+      "After you pay, a Welcome to Pro screen shows what you just unlocked.",
+      "Research no longer shows a sign-in line to signed-in visitors while the page loads.",
     ] },
     { title: "Languages", items: [
       "AI reads, chat and the research tools answer in your language.",
@@ -211,6 +219,7 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
       "The newest release notes on this page are in your language.",
       "Your page language is saved when you first sign in.",
       "The risk notices on the landing page are in the page's language.",
+      "The Korean footer line on Disclaimer, Privacy and Terms is now in Korean.",
     ] },
     { title: "Everyday use", items: [
       "Deleting a trade or a hypothesis asks first, and deletes that had no question can be undone.",
@@ -226,6 +235,9 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
       "On phones the calendar time stays on one line, short words are not split, and page titles scale down.",
       "The landing page has plain section headings, real facts in the hero row and 44 pixel tap areas.",
       "An empty News page draws a quiet feed instead of a blank.",
+      "The error screen and the offline screen have a small drawing.",
+      "The Funding page fits a phone: a one-word signal, the market lean in three columns, no sideways scrolling.",
+      "Dashboard panels have even margins.",
     ] },
   ],
   ko: [
@@ -244,6 +256,7 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
       "EMA 전략은 주봉과 월봉 차트에도 선을 그리고, 어떤 전략에 더 많은 기록이 필요한지 알려줍니다.",
       "실시간 피드가 없는 코인은 가격을 1분마다 새로 고칩니다.",
       "시장 세션 페이지에 국무원이 발표한 중국의 2027년 휴일 일정이 반영되었습니다.",
+      "브리핑은 포지셔닝 데이터가 아직 들어오지 않았을 때 그렇다고 알려줍니다.",
     ] },
     { title: "알림", items: [
       "공포·탐욕 알림은 직접 설정한 수준을 따르고, 스퀴즈 알림은 두 가지 지표가 일치해야 울립니다.",
@@ -265,6 +278,7 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
       "아레나는 분석을 실행할 수 없는 이유와 기록의 한 줄이 어떤 분석이었는지 알려줍니다.",
       "아레나는 설정이 바뀌면 다시 실행을, 새 버전이 준비되면 지금 업데이트를 제안합니다.",
       "신뢰도 수치와 온체인 카드는 AI 자체 추정치라고 알려줍니다.",
+      "아레나의 신호 체크리스트는 확인 항목, 수치, 판정으로 이루어진 표이며 몇 개 항목이 일치하는지 보여줍니다.",
     ] },
     { title: "계정 및 결제", items: [
       "비밀번호를 바꿀 때 현재 비밀번호를 묻고, 다른 기기에서는 로그아웃됩니다.",
@@ -277,6 +291,12 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
       "Pro 계정은 업그레이드 페이지에서 확인 화면만 보고, 늦게 도착한 결제는 다시 권유하지 않습니다.",
       "결제하면 영수증이 표시되고, 업그레이드 페이지가 스스로 결제를 계속 확인합니다.",
       "체험 종료 이메일에는 지금 열 수 있는 기능만 나옵니다.",
+      "설정에서 구독을 취소하기 전에 먼저 확인하고, 결제 기간이 끝날 때까지 이용할 수 있으며, 취소를 되돌릴 수 있습니다.",
+      "계정 삭제는 무엇이 사라지는지 알려주는 분명한 질문이 있는 버튼입니다.",
+      "계정에 저장된 모든 정보를 파일 하나로 내려받을 수 있습니다.",
+      "갱신 실패와 체험 종료는 페이지 맨 위에 한 번만 표시되고 해결 방법도 함께 나옵니다.",
+      "결제하면 방금 열린 기능을 보여주는 Pro 환영 화면이 나옵니다.",
+      "리서치는 페이지를 불러오는 동안 로그인한 방문자에게 로그인 안내를 더 이상 보여주지 않습니다.",
     ] },
     { title: "언어", items: [
       "AI 분석, 채팅, 리서치 도구가 내 언어로 답합니다.",
@@ -285,6 +305,7 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
       "이 페이지의 최신 릴리스 노트가 내 언어로 제공됩니다.",
       "처음 로그인할 때 페이지 언어가 저장됩니다.",
       "랜딩 페이지의 위험 고지가 페이지 언어로 표시됩니다.",
+      "면책, 개인정보, 이용약관 페이지의 한국어 하단 문구가 이제 한국어로 표시됩니다.",
     ] },
     { title: "일상 사용", items: [
       "거래나 가설을 삭제하기 전에 먼저 확인하고, 확인이 없던 삭제는 되돌릴 수 있습니다.",
@@ -300,6 +321,9 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
       "휴대폰에서 캘린더 시간은 한 줄로 유지되고, 짧은 단어는 쪼개지지 않으며, 페이지 제목은 화면에 맞게 줄어듭니다.",
       "랜딩 페이지는 담백한 섹션 제목, 실제 사실을 담은 히어로 줄, 44픽셀 터치 영역을 갖췄습니다.",
       "비어 있는 뉴스 페이지에는 빈 화면 대신 조용한 피드 그림이 나타납니다.",
+      "오류 화면과 오프라인 화면에 작은 그림이 들어갑니다.",
+      "펀딩 페이지가 휴대폰에 맞습니다: 한 단어 신호, 세 칸으로 나뉜 시장 쏠림, 가로 스크롤 없음.",
+      "대시보드 패널의 여백이 고르게 맞춰졌습니다.",
     ] },
   ],
   zh: [
@@ -318,6 +342,7 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
       "EMA 策略在周线和月线图上也会画出线条，并说明哪些需要更多历史数据。",
       "没有实时数据源的币种每分钟刷新一次价格。",
       "市场时段页面加入了国务院公布的中国 2027 年节假日日期。",
+      "简报会在持仓数据尚未到达时说明这一点。",
     ] },
     { title: "提醒", items: [
       "恐惧与贪婪提醒遵循你设置的水平，挤压提醒需要两个读数一致才触发。",
@@ -339,6 +364,7 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
       "Arena 会说明某个解读为何无法运行，以及历史中的某一行是哪种解读。",
       "设置更改后 Arena 提供“再次运行”，有新版本时提供“立即更新”。",
       "置信度数字和链上卡片会说明这是 AI 自己的估计。",
+      "Arena 的信号清单是由检查项、读数和判定组成的表格，并显示有几项一致。",
     ] },
     { title: "账户与账单", items: [
       "修改密码时会要求输入当前密码，并让你的其他设备退出登录。",
@@ -351,6 +377,12 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
       "Pro 账户在升级页面只会看到确认信息，迟到的付款不会再次被推荐。",
       "你完成的付款会显示为收据，升级页面会自行持续检查付款。",
       "试用结束邮件只列出你现在能打开的功能。",
+      "在设置中取消订阅前会先询问，付费期结束前仍可使用，并且可以撤销。",
+      "删除账户是一个带有清晰提问的按钮，会说明哪些内容会被删除。",
+      "你可以把我们保存的账户全部数据下载为一个文件。",
+      "续费失败和试用结束各会在页面顶部提示一次，并附上解决办法。",
+      "付款后会出现“欢迎使用 Pro”页面，显示你刚刚解锁的功能。",
+      "研究页面在加载时不再向已登录的访客显示登录提示。",
     ] },
     { title: "语言", items: [
       "AI 解读、聊天和研究工具用你的语言回答。",
@@ -359,6 +391,7 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
       "本页最新的发布说明提供您的语言版本。",
       "首次登录时会保存你的页面语言。",
       "首页的风险提示使用页面语言显示。",
+      "免责声明、隐私和条款页面的韩语页脚现在是韩语。",
     ] },
     { title: "日常使用", items: [
       "删除交易或假设前会先询问，原本没有询问的删除可以撤销。",
@@ -374,6 +407,9 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
       "在手机上，日历时间保持在一行，短词不会被拆开，页面标题会随屏幕缩小。",
       "首页有简洁的分区标题、真实的数据行，以及 44 像素的点击区域。",
       "空的新闻页面会画出安静的信息流，而不是一片空白。",
+      "错误页面和离线页面配有一幅小插图。",
+      "资金费率页面适配手机：一个词的信号、分为三列的市场倾向，无需横向滚动。",
+      "仪表盘面板的边距保持一致。",
     ] },
   ],
   ru: [
@@ -392,6 +428,7 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
       "Стратегии EMA рисуют линии и на недельных и месячных графиках и сообщают, каким нужно больше истории.",
       "Монеты без живой ленты обновляют цену раз в минуту.",
       "На странице рыночных сессий есть праздничные даты Китая на 2027 год, опубликованные Госсоветом.",
+      "Брифинг сообщает, когда данных о позиционировании ещё нет.",
     ] },
     { title: "Оповещения", items: [
       "Оповещение Fear & Greed следует заданным вами уровням, а оповещение о сжатии требует совпадения двух показателей.",
@@ -413,6 +450,7 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
       "Arena объясняет, почему разбор не может выполниться и каким был разбор в строке истории.",
       "Arena предлагает «Запустить снова», когда настройки изменились, и «Обновить сейчас», когда готова новая версия.",
       "Показатель уверенности и карточка ончейна сообщают, что это собственная оценка ИИ.",
+      "Чек-лист сигнала в Arena — таблица из проверки, показания и вердикта, с числом совпавших проверок.",
     ] },
     { title: "Аккаунт и оплата", items: [
       "При смене пароля спрашивается текущий, а ваши другие устройства выходят из аккаунта.",
@@ -425,6 +463,12 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
       "Аккаунт Pro видит на странице тарифов только подтверждение, а опоздавший платёж больше не предлагается снова.",
       "Ваш платёж показывается как квитанция, а страница тарифов сама продолжает его проверять.",
       "Письмо об окончании пробного периода перечисляет только то, что вам доступно сегодня.",
+      "Отмена подписки в настройках сначала спрашивает, сохраняет доступ до конца оплаченного периода и может быть отменена.",
+      "Удаление аккаунта — кнопка с понятным вопросом, который говорит, что исчезнет.",
+      "Всё, что мы храним об аккаунте, можно скачать одним файлом.",
+      "Неудачное продление и закончившийся пробный период сообщаются один раз вверху страницы вместе со способом это исправить.",
+      "После оплаты экран «Добро пожаловать в Pro» показывает, что вы только что открыли.",
+      "Research больше не показывает строку входа вошедшим посетителям, пока страница загружается.",
     ] },
     { title: "Языки", items: [
       "AI-разборы, чат и инструменты Research отвечают на вашем языке.",
@@ -433,6 +477,7 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
       "Заметки о последнем выпуске на этой странице — на вашем языке.",
       "Язык страницы сохраняется при первом входе.",
       "Предупреждения о рисках на главной странице написаны на языке страницы.",
+      "Корейская строка внизу страниц Disclaimer, Privacy и Terms теперь на корейском.",
     ] },
     { title: "Повседневное использование", items: [
       "Перед удалением сделки или гипотезы спрашивается подтверждение, а удаления без вопроса можно отменить.",
@@ -448,6 +493,9 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
       "На телефоне время в календаре остаётся в одной строке, короткие слова не разрываются, а заголовки страниц уменьшаются.",
       "На главной странице простые заголовки разделов, реальные факты в верхней строке и области нажатия по 44 пикселя.",
       "Пустая страница новостей рисует тихую ленту вместо пустоты.",
+      "Экран ошибки и экран без сети получили небольшой рисунок.",
+      "Страница Фандинг подходит для телефона: сигнал одним словом, перекос рынка в три колонки, без горизонтальной прокрутки.",
+      "У панелей на дашборде ровные поля.",
     ] },
   ],
   ar: [
@@ -466,6 +514,7 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
       "استراتيجيات EMA ترسم خطوطها على المخططات الأسبوعية والشهرية، وتذكر أيها يحتاج إلى سجل أطول.",
       "العملات التي لا يتوفر لها بث مباشر يتجدد سعرها كل دقيقة.",
       "تتضمن صفحة جلسات السوق تواريخ عطلات الصين لعام 2027 كما نشرها مجلس الدولة.",
+      "يذكر الملخص عندما لا تكون بيانات التموضع قد وصلت بعد.",
     ] },
     { title: "التنبيهات", items: [
       "ينطلق تنبيه الخوف والطمع وفق المستويات التي تضعها، ويتطلب تنبيه الضغط اتفاق قراءتين.",
@@ -487,6 +536,7 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
       "يوضح Arena لماذا لا يمكن تشغيل قراءة، وأي قراءة كان سطر في السجل.",
       "يقدّم Arena «شغّل مرة أخرى» عند تغيّر إعداداتك و«حدّث الآن» عند جاهزية نسخة أحدث.",
       "رقم الثقة وبطاقة السلسلة يذكران أنه تقدير الذكاء الاصطناعي نفسه.",
+      "قائمة فحص الإشارة في Arena جدول من الفحص والقراءة والحكم، مع عدد الفحوص المتفقة.",
     ] },
     { title: "الحساب والفواتير", items: [
       "تغيير كلمة المرور يطلب الحالية ويُخرج أجهزتك الأخرى.",
@@ -499,6 +549,12 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
       "حساب Pro يرى تأكيده فقط في صفحة الترقية، ولا يُعرض عليه دفع متأخر مرة أخرى.",
       "الدفعة التي أجريتها تُعرض كإيصال، وصفحة الترقية تواصل التحقق منها بنفسها.",
       "بريد انتهاء التجربة يذكر فقط ما يمكنك فتحه اليوم.",
+      "إلغاء الاشتراك من الإعدادات يسأل أولًا، ويُبقي وصولك حتى انتهاء المدة المدفوعة، ويمكن التراجع عنه.",
+      "حذف الحساب زر بسؤال واضح يذكر ما سيُحذف.",
+      "يمكنك تنزيل كل ما نحتفظ به عن حسابك في ملف واحد.",
+      "فشل التجديد وانتهاء التجربة يُذكر كل منهما مرة واحدة أعلى الصفحة مع طريقة الإصلاح.",
+      "بعد الدفع تعرض شاشة «مرحبًا بك في Pro» ما فتحته للتو.",
+      "لم يعد البحث يعرض سطر تسجيل الدخول للزوار المسجّلين أثناء تحميل الصفحة.",
     ] },
     { title: "اللغات", items: [
       "قراءات الذكاء الاصطناعي والدردشة وأدوات Research تجيب بلغتك.",
@@ -507,6 +563,7 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
       "ملاحظات الإصدار الأحدث في هذه الصفحة بلغتك.",
       "تُحفظ لغة الصفحة عند أول تسجيل دخول.",
       "إشعارات المخاطر في الصفحة الرئيسية بلغة الصفحة.",
+      "سطر التذييل الكوري في صفحات إخلاء المسؤولية والخصوصية والشروط أصبح بالكورية.",
     ] },
     { title: "الاستخدام اليومي", items: [
       "حذف صفقة أو فرضية يسأل أولًا، ويمكن التراجع عن الحذف الذي لم يكن يسأل.",
@@ -522,6 +579,9 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
       "على الهاتف يبقى وقت التقويم في سطر واحد، ولا تُقسَّم الكلمات القصيرة، وتصغر عناوين الصفحات.",
       "للصفحة الرئيسية عناوين أقسام بسيطة، وحقائق حقيقية في صف البطل، ومساحات نقر بحجم 44 بكسل.",
       "صفحة الأخبار الفارغة ترسم تغذية هادئة بدلًا من فراغ.",
+      "شاشة الخطأ وشاشة عدم الاتصال فيهما رسم صغير.",
+      "صفحة التمويل تناسب الهاتف: إشارة بكلمة واحدة، وميل السوق في ثلاثة أعمدة، دون تمرير أفقي.",
+      "لوحات لوحة المعلومات ذات هوامش متساوية.",
     ] },
   ],
 };
@@ -531,7 +591,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     /* THE BATCH RELEASE ENTRY (text by Dev, DATE AND TAG ARE PLACEHOLDERS: PM sets both at release; the date is the tagged commit's %cs, rule 22). ONE entry for everything user-visible on dev, the payments group and the rest group
        since v2026.12.11 (the funding hotfix, released on its own; its entry sits below this one, and no funding hotfix line is repeated here). It REPLACES the 10-line batch entry of the PROD apply-order PR: only one of them may be merged.
-       Grouped (Accuracy, Alerts, AI, Account and billing, Languages), in five languages, no PR numbers. UPDATED 2026-12-15 with everything the owner approved on pictures pages 4 to 13 and merged since. STILL LEFT OUT (not approved or not shown): cancel, download and change-email inside Settings, switching to yearly,
+       Grouped (Accuracy, Alerts, AI, Account and billing, Languages), in five languages, no PR numbers. UPDATED 2026-12-15 with everything the owner approved on pictures pages 4 to 13 and merged since (cancel, delete account, download my data, the trial-ended notice and the failed-renewal notice are in). STILL LEFT OUT: change-email inside Settings (in dev, never shown on a picture), switching to yearly (its picture is open),
        the trial-ended notice, the payment-failed row, email preferences, price-alert editing and warnings, the Report a problem form, install and push repairs, the new sign-in screens, and every flat-style page. */
     date: '2026-12-17',
     tag: 'v2026.12.17',
