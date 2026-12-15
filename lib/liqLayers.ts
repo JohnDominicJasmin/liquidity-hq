@@ -62,6 +62,8 @@ export interface LiqLevel {
 }
 
 export const LIQ_REALIZED_LINES = 8;
+/** At most this many realized levels per side (longs, shorts, level), the ones nearest the price: five tags stacked into one blob read as noise (owner item 145, PM 2026-12-12). */
+export const LIQ_REALIZED_PER_SIDE = 3;
 export const LIQ_ESTIMATED_PER_SIDE = 2;
 
 /** The levels the chart draws for a profile. `realized` is the coin's stored clusters (any coin: filtered here); `market` is its price, open interest
@@ -77,8 +79,14 @@ export function buildLiqLevels(
   const near = (p: number) => !(px > 0) || Math.abs(p - px) / px <= profile.maxDist;
   // Filter to the range FIRST, then take the heaviest: a heavy cluster far away must not push out the ones near the price.
   const inRange = (realized ?? []).filter(b => near(b.price));
-  for (const b of topClustersForCoin(inRange, coin, LIQ_REALIZED_LINES)) {
-    out.push({ price: b.price, kind: 'realized', side: b.longUsd > b.shortUsd ? 'long' : b.shortUsd > b.longUsd ? 'short' : 'mixed', usd: b.total });
+  const realizedAll = topClustersForCoin(inRange, coin, LIQ_REALIZED_LINES).map(b => ({
+    price: b.price, kind: 'realized' as const, side: (b.longUsd > b.shortUsd ? 'long' : b.shortUsd > b.longUsd ? 'short' : 'mixed') as LiqLevel['side'], usd: b.total,
+  }));
+  for (const side of ['long', 'short', 'mixed'] as const) {
+    realizedAll.filter(l => l.side === side)
+      .sort((a, b) => (px > 0 ? Math.abs(a.price - px) - Math.abs(b.price - px) : b.usd - a.usd))   // the nearest to the price (the heaviest when the price is unknown)
+      .slice(0, LIQ_REALIZED_PER_SIDE)
+      .forEach(l => out.push(l));
   }
   /* OWNER DECISION B (pending): no estimated lines. They were the leverage table's two heaviest tiers (always 20x and 10x) at fixed offsets from today's price, with dollar figures that came from hard-coded tier weights. */
   return out;
@@ -119,18 +127,28 @@ export function placeLiqLabels(
     return { y, kind: g.kind, side, usd, count: g.items.length };
   }).sort((a, b) => a.y - b.y);
 
-  const taken = [...obstacles];
-  const clear = (v: number) => v >= lo && v <= hi && !taken.some(t => Math.abs(t - v) < step);
-  return merged.map(m => {
-    const want = m.y - 3;
-    let labelY = want;
-    for (let k = 0; k < 60 && !clear(labelY); k++) {
-      const d = Math.ceil((k + 1) / 2) * step;
-      const cand = k % 2 === 0 ? want - d : want + d;
-      if (clear(cand)) { labelY = cand; break; }
-      if (k === 59) labelY = Math.min(hi, Math.max(lo, want));
+  /* ONE STACK, SAME ORDER AS THE LINES (the rule the EMA labels and the S/R tags follow): the tags keep their top-to-bottom order and each sits as near its own line as it can,
+     moved only as far as the tag spacing needs (pool-adjacent-violators on the positions), then a tag that still lands on another layer's tag steps just below it. */
+  const n = merged.length;
+  const pos: number[] = [];
+  const blocks: Array<{ sum: number; cnt: number }> = [];
+  for (let r = 0; r < n; r++) {
+    blocks.push({ sum: merged[r].y - 3 - r * step, cnt: 1 });
+    while (blocks.length > 1 && blocks[blocks.length - 2].sum / blocks[blocks.length - 2].cnt > blocks[blocks.length - 1].sum / blocks[blocks.length - 1].cnt) {
+      const b = blocks.pop()!; const a = blocks[blocks.length - 1]; a.sum += b.sum; a.cnt += b.cnt;
     }
-    taken.push(labelY);
-    return { ...m, labelY };
-  });
+  }
+  for (const b of blocks) for (let c = 0; c < b.cnt; c++) pos.push(b.sum / b.cnt + pos.length * step);
+  for (let r = 0; r < n; r++) pos[r] = Math.max(lo, pos[r]);
+  for (let r = 1; r < n; r++) pos[r] = Math.max(pos[r], pos[r - 1] + step);
+  for (let r = n - 1; r >= 0; r--) { const cap = r === n - 1 ? hi : pos[r + 1] - step; if (pos[r] > cap) pos[r] = Math.max(lo, cap); }
+  for (let r = 0; r < n; r++) {
+    if (r > 0) pos[r] = Math.max(pos[r], pos[r - 1] + step);
+    for (let guard = 0; guard < 8; guard++) {
+      const hit = obstacles.find(o => Math.abs(pos[r] - o) < step);
+      if (hit === undefined) break;
+      pos[r] = hit + step;
+    }
+  }
+  return merged.map((m, r) => ({ ...m, labelY: Number.isFinite(hi) ? Math.min(pos[r], hi) : pos[r] }));
 }

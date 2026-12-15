@@ -2,6 +2,7 @@
 import FeedDownNotice from '@/components/FeedDownNotice';
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { useMarket, CoinId, COINS, BINANCE_SYMS, BYBIT_SYMS, fmtChg } from '@/lib/marketStore';
+import { sentenceCase } from '@/lib/sentenceCase';
 import LiqFeed, { Bucket } from '@/components/LiqFeed';
 import WhaleTradesFeed from '@/components/WhaleTradesFeed';
 import GexTable from '@/components/GexTable';
@@ -44,7 +45,7 @@ const RANGES: { key: TimeRange; labelKey: LabelKey; maxDist: number; hintKey: La
 ];
 
 /* The stored label is in capitals; shown in sentence case (#2875 Liq item 1). Scripts without case are unchanged. */
-const sentence = (s: string) => s.charAt(0) + s.slice(1).toLowerCase();
+const sentence = sentenceCase;
 /* These labels already say the direction in words, so their arrow goes here and only here (#2875 Liq item 3). */
 const wordsOnly = (s: string) => s.replace(/^[↑↓] */, '');
 
@@ -99,8 +100,7 @@ function BandRow({ b }: { b: Band }) {
             data said barPct 0 and the screen said otherwise. */}
         {b.usdM !== null && <div className="liq-row-bar" style={{
           width: Math.max(b.barPct, 2) + '%',
-          background: `linear-gradient(90deg, ${isLong ? 'rgba(248,113,113,0.10)' : 'rgba(52,211,153,0.10)'}, ${isLong ? 'rgba(248,113,113,0.60)' : 'rgba(52,211,153,0.60)'})`,
-          boxShadow: b.isMagnet ? `0 0 10px ${withAlpha(accent, '44')}` : 'none',
+          background: isLong ? 'color-mix(in srgb, var(--red) 45%, transparent)' : 'color-mix(in srgb, var(--green) 45%, transparent)',
         }} />}
       </div>
       <span className="liq-row-usd" role="cell" hidden style={{ color: b.usdM === null ? 'var(--txt3)' : accent }}>{b.usdM === null ? '' : fmtM(b.usdM)}</span>
@@ -599,9 +599,9 @@ export default function LiqTerminal() {
               <span className="liq-current-dot" />
               <span className="liq-current-price">{fmtP(cd.price)}</span>
               <span className="liq-current-chg" style={{ color: (cd.change ?? 0) >= 0 ? 'var(--green-fg)' : 'var(--red)' }}>
-                <span aria-hidden="true">{(cd.change ?? 0) >= 0 ? '▲' : '▼'}</span>{fmtChg(cd.change ?? 0)}
+                {fmtChg(cd.change ?? 0)}
               </span>
-              <span className="liq-current-tag">{t('LIQ_HEATMAP_LIVE_TAG')}</span>
+              <span className="liq-current-tag">{sentence(t('LIQ_HEATMAP_LIVE_TAG'))}</span>
               <span className="liq-current-oi">{t('LIQ_HEATMAP_OI_LABEL', { amount: fmtM(cd.oi / 1e6) })}</span>
             </div>
 

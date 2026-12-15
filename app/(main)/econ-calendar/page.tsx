@@ -127,7 +127,7 @@ const RETRY_DELAYS_MS = [5_000, 15_000, 45_000];   // then every RETRY_STEADY_MS
 const RETRY_STEADY_MS = 60_000;
 
 const COL_LABEL_KEYS: LabelKey[] = [
-  'ECON_CALENDAR_COL_TIME', 'ECON_CALENDAR_COL_COUNTRY', 'ECON_CALENDAR_COL_EVENT', 'ECON_CALENDAR_COL_IMPACT',
+  'ECON_CALENDAR_COL_TIME2', 'ECON_CALENDAR_COL_COUNTRY2', 'ECON_CALENDAR_COL_EVENT2', 'ECON_CALENDAR_COL_IMPACT2',
 ];
 
 export default function EconCalendarPage() {
@@ -231,7 +231,6 @@ export default function EconCalendarPage() {
           <div style={{
             display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
             background: 'var(--bg1)', border: `0.5px solid var(--bdr)`,
-            borderLeft: `3px solid ${ic.accent}`,
             borderRadius: 10, padding: '12px 16px', marginBottom: 20,
           }}>
             <div>
@@ -255,7 +254,7 @@ export default function EconCalendarPage() {
               </div>
             </div>
             <div style={{ textAlign: 'right', flexShrink: 0 }}>
-              <div style={{ fontSize: '1.5rem', fontWeight: 800, color: ic.color, lineHeight: 1, letterSpacing: '-0.5px' }}>{ct}</div>
+              <div style={{ fontSize: '1.5rem', fontWeight: 800, color: ic.color, lineHeight: 1 }}>{ct}</div>
               {!released && <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 2 }}>{t('ECON_CALENDAR_COUNTDOWN_AWAY')}</div>}
             </div>
           </div>
@@ -275,7 +274,7 @@ export default function EconCalendarPage() {
         <div key={dateKey} style={{ marginBottom: 28 }}>
 
           {/* Date header */}
-          <div style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--txt)', marginBottom: 10, letterSpacing: '-.01em' }}>
+          <div style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--txt)', marginBottom: 10 }}>
             {fmtHeaderDate(dayEvents[0].isoDate, t, locale)}
           </div>
 
@@ -314,7 +313,6 @@ export default function EconCalendarPage() {
                     style={{
                       display: 'grid', gridTemplateColumns: COLS, gap: 8,
                       padding: '11px 16px', alignItems: 'center',
-                      borderLeft: `3px solid ${econImpactKey(e.impact) === 'HIGH' ? ic.accent : 'transparent'}`,
                       borderBottom: i < dayEvents.length - 1 ? '0.5px solid var(--bdr)' : 'none',
                       /* #684: the overlay that composites this row up is what
                          put --txt3 at 4.46 in dark - four cells, dev's
@@ -401,13 +399,13 @@ export default function EconCalendarPage() {
                           terminal light. A scheduled row gets nothing: silence
                           is the correct signal for the accurate case. */}
                       {e.estimated && (
-                        <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700,
+                        <div className="ec-under-time" style={{ fontSize: 'var(--fs-micro)', fontWeight: 700,
                                       color: 'var(--amber)', marginTop: 1 }}>
                           {t('ECON_ESTIMATED')}
                         </div>
                       )}
                       {!isPast && !ctObj.released && (
-                        <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--ec-muted)', marginTop: 1 }}>{t('ECON_CALENDAR_IN_COUNTDOWN', { countdown: ct })}</div>
+                        <div className="ec-under-time" style={{ fontSize: 'var(--fs-caption)', color: 'var(--ec-muted)', marginTop: 1 }}>{t('ECON_CALENDAR_IN_COUNTDOWN', { countdown: ct })}</div>
                       )}
                     </div>
 
@@ -421,15 +419,18 @@ export default function EconCalendarPage() {
                       <div style={{ fontSize: 'var(--fs-caption)', fontWeight: 600, color: 'var(--txt)', lineHeight: 1.3 }}>
                         {eventName(e.name, t)}
                       </div>
+                      {/* ON A PHONE the estimate word and the countdown sit under the name, so the time stays on one line (PM-B61). */}
+                      {(e.estimated || (!isPast && !ctObj.released)) && (
+                        <div className="ec-under-event" style={{ fontSize: 'var(--fs-micro)', color: 'var(--ec-muted)', marginTop: 2 }}>
+                          {e.estimated && <span style={{ color: 'var(--amber)', fontWeight: 700 }}>{t('ECON_ESTIMATED')}</span>}{e.estimated && !isPast && !ctObj.released ? ' · ' : ''}{!isPast && !ctObj.released ? t('ECON_CALENDAR_IN_COUNTDOWN', { countdown: ct }) : ''}
+                        </div>
+                      )}
                     </div>
 
                     {/* IMPACT */}
                     <div>
-                      <span style={{
-                        display: 'inline-block',
-                        fontSize: 'var(--fs-caption)', fontWeight: 700, padding: '3px 8px', borderRadius: 4,
-                        color: ic.color, background: ic.bg, border: `0.5px solid ${ic.border}`,
-                      }}>
+                      {/* PLAIN COLOURED TEXT, NO BOX (#2875 G6): the impact word is not a button, so it is not drawn as one. */}
+                      <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: ic.color }}>
                         {econImpactWordKey(e.impact) ? t(econImpactWordKey(e.impact)!) : '-'}
                       </span>
                     </div>

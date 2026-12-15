@@ -47,5 +47,6 @@ test('E4. the counter-trend row detail keys equal the engine sentence for above/
   assert.ok(src.includes("Counter-trend: price is ${above200D ? 'above' : 'below'} the daily 200 SMA, so this ${judged.setupDir === 'short' ? 'short' : 'long'} is against the daily trend."), 'the engine detail template changed: the four keys must follow');
   for (const [k, side, dir] of [['EMA_DETAIL_CT_ABOVE_SHORT', 'above', 'short'], ['EMA_DETAIL_CT_ABOVE_LONG', 'above', 'long'], ['EMA_DETAIL_CT_BELOW_SHORT', 'below', 'short'], ['EMA_DETAIL_CT_BELOW_LONG', 'below', 'long']] as const)
     assert.equal(en[k], `Counter-trend: price is ${side} the daily 200 SMA, so this ${dir} is against the daily trend.`, k);
-  assert.ok(read('components/EMASignal.tsx').includes('{warn ? (c.detailKey ? t(c.detailKey) : c.detail) : condLabel(c.label)}'), 'the card no longer shows the translated detail on the warning row');
+  /* RE-ANCHORED for #3290 (the ledger): warning rows are their own lines above the table, still showing the translated detail */
+  assert.ok(/signal\.conditions\.filter\(c => c\.warn\)\.map\(\(c, i\) => \(\s*<div[^\n]*\{c\.detailKey \? t\(c\.detailKey\) : c\.detail\}<\/div>/.test(read('components/EMASignal.tsx')), 'the card no longer shows the translated detail on the warning row');
 });

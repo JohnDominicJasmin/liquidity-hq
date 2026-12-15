@@ -160,41 +160,17 @@ const HOLIDAYS_BY_YEAR: Record<string, Record<HolidayRegion, HolidayRange[]>> = 
       { start: '2027-11-03', end: '2027-11-03', name: 'Culture Day' },
       { start: '2027-11-23', end: '2027-11-23', name: 'Labor Thanksgiving Day' },
     ],
-    /* CHINA 2027 IS INCOMPLETE ON PURPOSE AND WILL UNDERSTATE EVERY WINDOW.
-     *
-     * China's holiday LENGTHS are not law. They are an arrangement the State
-     * Council publishes each November or December for the year ahead, with
-     * make-up weekend workdays attached. As of 2026-11-05 the 2027 notice is
-     * NOT OUT: sources put the Spring Festival break at 5, 9 or 11 February
-     * and none of them is official.
-     *
-     * So these are the statutory days whose DATES are fixed - the lunar new
-     * year itself, the solar terms and the two civil dates - and nothing about
-     * how far the breaks extend around them. A reader will see an ordinary
-     * trading day inside a real Golden Week.
-     *
-     * WHY NOT LEAVE IT EMPTY: 6 February 2027 is the lunar new year, the
-     * largest liquidity event in the Chinese calendar, and an empty list would
-     * print "open" on it. Understating a window is a smaller error than
-     * denying the day.
-     *
-     * WHY NOT GUESS THE WINDOWS: a fabricated 7-day range is indistinguishable
-     * from a sourced one to the next reader, and this file already carries real
-     * ranges from the 2026 notice. A wrong range that looks sourced is worse
-     * than a short one that says it is short.
-     *
-     * TWO LUNAR HOLIDAYS ARE ABSENT ENTIRELY - Dragon Boat and Mid-Autumn.
-     * Their dates come off the lunar calendar and I could not source them for
-     * 2027, so they are omitted rather than approximated.
-     *
-     * REVISIT IN DECEMBER 2026 once the notice is published. Until then this
-     * block is the one part of the 2027 table that is not sourced end to end. */
+    /* CHINA 2027, from the State Council General Office notice of 5 November 2026 (《国务院办公厅关于2027年部分节假日安排的通知》,
+     * gov.cn/zhengce/content/202611/content_7085101.htm). The windows are the days off, make-up workdays are not listed.
+     * It replaces the statutory-only dates this table carried until the notice was out. */
     China: [
-      { start: '2027-01-01', end: '2027-01-01', name: "New Year's Day" },
-      { start: '2027-02-06', end: '2027-02-06', name: 'Spring Festival' },
-      { start: '2027-04-05', end: '2027-04-05', name: 'Qingming Festival' },
-      { start: '2027-05-01', end: '2027-05-02', name: 'Labour Day' },
-      { start: '2027-10-01', end: '2027-10-03', name: 'National Day' },
+      { start: '2027-01-01', end: '2027-01-03', name: "New Year's Day" },
+      { start: '2027-02-05', end: '2027-02-13', name: 'Spring Festival' },
+      { start: '2027-04-03', end: '2027-04-05', name: 'Qingming Festival' },
+      { start: '2027-05-01', end: '2027-05-05', name: 'Labour Day' },
+      { start: '2027-06-09', end: '2027-06-09', name: 'Dragon Boat Festival' },
+      { start: '2027-09-15', end: '2027-09-15', name: 'Mid-Autumn Festival' },
+      { start: '2027-10-01', end: '2027-10-07', name: 'National Day Golden Week' },
     ],
   },
 };

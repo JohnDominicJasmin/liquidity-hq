@@ -1,8 +1,9 @@
 'use client';
+import { fmtPrice } from './marketStore.ts';
 import { deadlineSignal } from './deadlineSignal.ts';
 import { useState, useEffect, useRef } from 'react';
 import { CoinId, venueSymbols } from './marketStore.ts';
-import { OKX_SYMS } from './coins.ts';
+import { OKX_SYMS, COIN_DEC } from './coins.ts';
 import { okxBarForBinanceInterval } from './okx.ts';
 import { symbolDenominationFactor, currencyPrefix, arenaPriceUnit } from './coins.ts';
 import { fundingDetail } from './fundingDetail.ts';
@@ -18,6 +19,7 @@ import { selectedIndicatorReadings } from './indicatorReadings.ts';
 import { describeSelection } from './strategyRegistry.ts';
 import { simulateTrades } from './backtestEngine.ts';
 import { TF_MS, CLOSE_SKEW_MS, dropForming, msUntilNextClose, sameCandle } from './candles.ts';
+import { liveCandleFor, type LiveBar, type FormingSignal } from './formingMarker.ts';
 import { getWaveTrendConfirmation } from './waveTrend.ts';
 import { fetchBybitKlinesRetry } from './bybitKlines.ts';
 import { firstVenueThatAnswers } from './venueFallback.ts';
@@ -37,7 +39,14 @@ export type StrategyVerdict =
   | 'FREEZE'
   | 'LOADING';
 
+/** What a check read, for the ledger's middle column: a phrase by label key, or a figure as it is. Never a number the rule did not use. */
+export type RowReading = { key: LabelKey; vars?: Record<string, string | number> } | { text: string };
+
 export interface StrategyCondition {
+  reading?: RowReading;
+  /** What the ledger's verdict column says when `pass` is null but something WAS read (no ribbon side, or no setup yet): the reading
+   *  judged against the side the checks use. Display only: the verdict, the gates and the AI context keep reading `pass`. */
+  judged?: boolean;
   label: string;
   pass: boolean | null; // null = not yet relevant / n/a
   detail: string;
@@ -54,6 +63,8 @@ export interface StrategySignal {
   verdict:           StrategyVerdict;
   phase:             string;
   conditions:        StrategyCondition[];
+  /** The side the checks were judged for; null when the ribbon gives none. */
+  lean?:             'long' | 'short' | null;
   ema9_4h:           number | null;
   ema20_4h:          number | null;
   ema50_4h:          number | null;
@@ -75,8 +86,10 @@ export interface StrategySignal {
   /* Markers are on the ARM candle (the EMA9/20 cross) again, and a signal still holding its hold is drawn hollow with
      `pending` set (owner, 2026-10-07, after trying fill-candle placement on qa: "massive delay, selling at the bottom").
      `pendingSetup` is the same signal as text under the chart. */
-  signalLongs:  Array<{ timestamp: number; anchorPrice: number; pending: boolean }>;
-  signalShorts: Array<{ timestamp: number; anchorPrice: number; pending: boolean }>;
+  signalLongs:  Array<{ timestamp: number; anchorPrice: number; pending: boolean; firedAt?: number }>;
+  signalShorts: Array<{ timestamp: number; anchorPrice: number; pending: boolean; firedAt?: number }>;
+  /** The signal the live candle would fire if it closed now (lib/formingMarker.ts), for the chart's hollow marker only. */
+  formingFrom?: (bars: readonly LiveBar[]) => FormingSignal[];
   /* #985/#1263: true when a selected indicator filtered the chart markers this render - at least
      one marker-participating indicator (SMA, Bollinger, PSAR, MACD; RSI is advisory and never
      filters) is selected, so `signalLongs`/`signalShorts` below are the base signals MINUS the
@@ -650,9 +663,11 @@ export function useEMAStrategy(
         const fmt = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 4 });
         /* "$" for dollars, "HK$" for a Hong Kong dollar row - see currencyPrefix in lib/coins.ts. */
         const cur = currencyPrefix(coin);
+        const money = (n: number) => `${cur}${fmtPrice(n, COIN_DEC[coin])}`;   // the chart's own price format, not 4 decimals
         const conditions: StrategyCondition[] = [
           {
             label: '200 SMA Filter (Daily)',
+            reading: (!have200D || sma200 === null ? { key: 'EMA_READ_NOT_IN' } : { key: above200D ? 'EMA_READ_ABOVE_VALUE' : 'EMA_READ_BELOW_VALUE', vars: { value: money(sma200) } }) as RowReading,
             pass:  !have200D ? null : (judged.setupDir ? !counterTrend : above200D),
             detail: !have200D
               ? 'Insufficient daily history - ribbon used as trend proxy'
@@ -670,6 +685,7 @@ export function useEMAStrategy(
           } as StrategyCondition] : []),
           {
             label: 'Ribbon Aligned',
+            reading: ({ key: ribbonBull ? 'EMA_READ_FAST_OVER_SLOW' : ribbonBear ? 'EMA_READ_SLOW_OVER_FAST' : 'EMA_READ_MIXED' }) as RowReading,
             pass:  ribbonBull || ribbonBear,
             detail: ribbonBull
               ? `Bullish: EMA9 ${fmt(ema9)} > EMA20 ${fmt(ema20)} > EMA50 ${fmt(ema50)}`
@@ -680,6 +696,7 @@ export function useEMAStrategy(
           },
           {
             label: 'Trend Signal (fast/slow cross)',
+            reading: ({ key: ema9 > ema20 ? 'EMA_READ_FAST_ABOVE_MID' : 'EMA_READ_FAST_BELOW_MID' }) as RowReading,
             pass:  judgeLong ? ema9 > ema20 : ema9 < ema20,
             detail: judgeLong
               ? (ema9 > ema20
@@ -692,6 +709,7 @@ export function useEMAStrategy(
           },
           {
             label: 'Close vs EMA 50',
+            reading: ({ key: price > ema50 ? 'EMA_READ_ABOVE_VALUE' : 'EMA_READ_BELOW_VALUE', vars: { value: money(ema50) } }) as RowReading,
             pass:  judgeLong ? price > ema50 : price < ema50,
             detail: judgeLong
               ? (price > ema50
@@ -704,6 +722,8 @@ export function useEMAStrategy(
           },
           {
             label: 'Price in Value Zone',
+            judged: inValueZone,
+            reading: ({ key: inValueZone ? 'EMA_READ_INSIDE' : 'EMA_READ_OUTSIDE' }) as RowReading,
             pass:  (verdict === 'LONG_SETUP' || verdict === 'SHORT_SETUP') ? inValueZone : null,
             detail: inValueZone
               ? `Price in EMA9–EMA20 zone`
@@ -712,6 +732,8 @@ export function useEMAStrategy(
           },
           {
             label: 'Funding Rate',
+            judged: fundingRate == null ? undefined : judgeLong ? fundingRate <= 0.0005 : fundingRate >= -0.0005,
+            reading: (fundingRate == null ? { key: 'EMA_READ_NOT_IN' } : { text: `${fundingRate >= 0 ? '+' : ''}${(fundingRate * 100).toFixed(4)}%` }) as RowReading,
             pass:  fundingOK,
             /* #1651: three states, not two - see lib/fundingDetail.ts. `pass` was
                already correct (null for unknown); it was this TEXT that asserted
@@ -725,6 +747,7 @@ export function useEMAStrategy(
           },
           {
             label: 'Open Interest Confirming',
+            reading: (oiPct == null ? { key: 'EMA_READ_NOT_IN' } : { text: `${oiPct >= 0 ? '+' : ''}${oiPct.toFixed(2)}% 1h` }) as RowReading,
             pass:  oiOK,
             detail: oiPct == null
               ? 'Open interest data unavailable'
@@ -733,6 +756,7 @@ export function useEMAStrategy(
           },
           {
             label: 'Volume Above MA',
+            reading: (volma20 > 0 ? { key: 'EMA_READ_OF_AVERAGE', vars: { pct: Math.round((lastVol / volma20) * 100) } } : { key: 'EMA_READ_NOT_IN' }) as RowReading,
             pass:  volAboveMA,
             detail: volma20 > 0
               ? `Candle vol ${(lastVol / 1e6).toFixed(2)}M vs MA ${(volma20 / 1e6).toFixed(2)}M (${(lastVol / volma20 * 100).toFixed(0)}%)`
@@ -741,6 +765,8 @@ export function useEMAStrategy(
           },
           {
             label: 'WaveTrend Confirming',
+            judged: wtConfirm.wt1Last == null || wtConfirm.wt2Last == null ? undefined : judgeLong ? wtConfirm.wt1Last > wtConfirm.wt2Last : wtConfirm.wt1Last < wtConfirm.wt2Last,
+            reading: (wtConfirm.wt1Last == null || wtConfirm.wt2Last == null ? { key: 'EMA_READ_NOT_IN' } : { key: wtConfirm.wt1Last > wtConfirm.wt2Last ? 'EMA_READ_ABOVE_SIGNAL' : 'EMA_READ_BELOW_SIGNAL' }) as RowReading,
             pass:  wtConfirm.pass,
             detail: wtConfirm.detail,
             ...(wtConfirm.detailKey ? { detailKey: wtConfirm.detailKey, detailVars: wtConfirm.detailVars } : {}),
@@ -750,6 +776,8 @@ export function useEMAStrategy(
           // selected" is represented.
           ...(rsiSelected ? [{
             label: 'RSI Confirming',
+            judged: rsiLast == null || !isFinite(rsiLast) ? undefined : judgeLong ? rsiLast > 50 : rsiLast < 50,
+            reading: (rsiLast == null || !isFinite(rsiLast) ? { key: 'EMA_READ_NOT_IN' } : { text: rsiLast.toFixed(1) }) as RowReading,
             pass: (rsiLast == null || !isFinite(rsiLast)) ? null
               : (ribbonBull ? rsiLast > 50 : ribbonBear ? rsiLast < 50 : null),
             detail: (rsiLast == null || !isFinite(rsiLast))
@@ -771,6 +799,8 @@ export function useEMAStrategy(
           // happen. Present whenever selected, not only when it fires.
           ...(smaSelected ? [{
             label: 'SMA Confirming',
+            judged: !smaValid ? undefined : judgeLong ? price > smaLast! : price < smaLast!,
+            reading: (!smaValid ? { key: 'EMA_READ_NOT_IN' } : { key: price > smaLast! ? 'EMA_READ_ABOVE_VALUE' : 'EMA_READ_BELOW_VALUE', vars: { value: money(smaLast!) } }) as RowReading,
             pass: !smaValid ? null
               : (ribbonBull ? price > smaLast! : ribbonBear ? price < smaLast! : null),
             detail: !smaValid
@@ -788,6 +818,8 @@ export function useEMAStrategy(
           }] : []),
           ...(bollSelected ? [{
             label: 'Bollinger Confirming',
+            judged: !bollValid ? undefined : judgeLong ? price > bollLast!.mid : price < bollLast!.mid,
+            reading: (!bollValid ? { key: 'EMA_READ_NOT_IN' } : { key: price > bollLast!.mid ? 'EMA_READ_ABOVE_MID' : 'EMA_READ_BELOW_MID' }) as RowReading,
             pass: !bollValid ? null
               : (ribbonBull ? price > bollLast!.mid : ribbonBear ? price < bollLast!.mid : null),
             detail: !bollValid
@@ -805,6 +837,8 @@ export function useEMAStrategy(
           }] : []),
           ...(psarSelected ? [{
             label: 'PSAR Confirming',
+            judged: !psarValid ? undefined : judgeLong ? price > psarLast! : price < psarLast!,
+            reading: (!psarValid ? { key: 'EMA_READ_NOT_IN' } : { key: price > psarLast! ? 'EMA_READ_DOT_BELOW' : 'EMA_READ_DOT_ABOVE' }) as RowReading,
             pass: !psarValid ? null
               : (ribbonBull ? price > psarLast! : ribbonBear ? price < psarLast! : null),
             detail: !psarValid
@@ -822,6 +856,8 @@ export function useEMAStrategy(
           }] : []),
           ...(macdSelected ? [{
             label: 'MACD Confirming',
+            judged: !macdValid ? undefined : judgeLong ? macdLast!.dif > macdLast!.dea : macdLast!.dif < macdLast!.dea,
+            reading: (!macdValid ? { key: 'EMA_READ_NOT_IN' } : { key: macdLast!.dif > macdLast!.dea ? 'EMA_READ_LINE_ABOVE' : 'EMA_READ_LINE_BELOW' }) as RowReading,
             pass: !macdValid ? null
               : (ribbonBull ? macdLast!.dif > macdLast!.dea : ribbonBear ? macdLast!.dif < macdLast!.dea : null),
             detail: !macdValid
@@ -926,24 +962,41 @@ export function useEMAStrategy(
            warm-up bar from silently emptying the early chart. An EMPTY (or RSI-only) selection filters
            nothing: the base markers, unchanged - which is also what Telegram/push fire on, since the
            alert route builds its own signal server-side and never sees the selection. */
-        const smaSeries  = smaSelected  ? smaArr(cl4, 12)             : null;
-        const bollSeries = bollSelected ? bollingerBandsArr(cl4, 20, 2) : null;
-        const psarSeries = psarSelected ? psarArr(cRibbon, 0.02, 0.02, 0.2) : null;
-        const macdSeries = macdSelected ? macdArr(cl4, 12, 26, 9)     : null;
-        const markersFilteredBySelection = smaSelected || bollSelected || psarSelected || macdSelected;
-        const markerAgrees = (i: number, dir: 'long' | 'short'): boolean => {
-          if (smaSeries) { const v = smaSeries[i]; if (v != null && isFinite(v) && (dir === 'long' ? cl4[i] <= v : cl4[i] >= v)) return false; }
-          if (bollSeries) { const b = bollSeries[i]; if (b != null && (dir === 'long' ? cl4[i] <= b.mid : cl4[i] >= b.mid)) return false; }
-          if (psarSeries) { const p = psarSeries[i]; if (p != null && isFinite(p) && (dir === 'long' ? cl4[i] <= p : cl4[i] >= p)) return false; }
-          if (macdSeries) { const m = macdSeries[i]; if (m != null && isFinite(m.dif) && isFinite(m.dea) && (dir === 'long' ? m.dif <= m.dea : m.dif >= m.dea)) return false; }
-          return true;
+        const markerFilterFor = (candles: typeof cRibbon) => {
+          const closes = candles.map(c => c.close);
+          const smaSeries  = smaSelected  ? smaArr(closes, 12)             : null;
+          const bollSeries = bollSelected ? bollingerBandsArr(closes, 20, 2) : null;
+          const psarSeries = psarSelected ? psarArr(candles, 0.02, 0.02, 0.2) : null;
+          const macdSeries = macdSelected ? macdArr(closes, 12, 26, 9)     : null;
+          const markerAgrees = (i: number, dir: 'long' | 'short'): boolean => {
+            if (smaSeries) { const v = smaSeries[i]; if (v != null && isFinite(v) && (dir === 'long' ? closes[i] <= v : closes[i] >= v)) return false; }
+            if (bollSeries) { const b = bollSeries[i]; if (b != null && (dir === 'long' ? closes[i] <= b.mid : closes[i] >= b.mid)) return false; }
+            if (psarSeries) { const p = psarSeries[i]; if (p != null && isFinite(p) && (dir === 'long' ? closes[i] <= p : closes[i] >= p)) return false; }
+            if (macdSeries) { const m = macdSeries[i]; if (m != null && isFinite(m.dif) && isFinite(m.dea) && (dir === 'long' ? m.dif <= m.dea : m.dif >= m.dea)) return false; }
+            return true;
+          };
+          return markerAgrees;
         };
+        const markersFilteredBySelection = smaSelected || bollSelected || psarSelected || macdSelected;
+        const markerAgrees = markerFilterFor(cRibbon);
         const keepLong  = (s: { armIndex: number }) => !markersFilteredBySelection || markerAgrees(s.armIndex, 'long');
         const keepShort = (s: { armIndex: number }) => !markersFilteredBySelection || markerAgrees(s.armIndex, 'short');
         const keptLongs  = detected.signalLongs.filter(keepLong);
         const keptShorts = detected.signalShorts.filter(keepShort);
-        const signalLongs  = keptLongs.map(s => ({ timestamp: s.timestamp, anchorPrice: s.anchorPrice, pending: s.pending }));
-        const signalShorts = keptShorts.map(s => ({ timestamp: s.timestamp, anchorPrice: s.anchorPrice, pending: s.pending }));
+        const signalLongs  = keptLongs.map(s => ({ timestamp: s.timestamp, anchorPrice: s.anchorPrice, pending: s.pending, firedAt: cRibbon[s.index].time }));
+        const signalShorts = keptShorts.map(s => ({ timestamp: s.timestamp, anchorPrice: s.anchorPrice, pending: s.pending, firedAt: cRibbon[s.index].time }));
+        /* The same rule and the same selected indicators, with the live candle added. */
+        const formingFrom = (bars: readonly LiveBar[]): FormingSignal[] => {
+          const live = liveCandleFor(cRibbon, bars);
+          if (!live) return [];
+          const series = [...cRibbon, live];
+          const n = series.length - 1;
+          const found = detectEMASignals(series, tf, filterParams);
+          const agrees = markerFilterFor(series);
+          return [...found.signalLongs, ...found.signalShorts]
+            .filter(s => s.index === n && agrees(s.armIndex, s.dir))
+            .map(s => ({ timestamp: live.time, dir: s.dir }));
+        };
         /* pendingSetup mirrors a LIVE marker, so it is derived from the FILTERED set: a pending setup
            whose marker a selected indicator just removed must not linger as text under a chart that no
            longer shows it. `lockedMarkers` and the recent record below stay on the BASE detection -
@@ -987,10 +1040,11 @@ export function useEMAStrategy(
         setSig({
           verdict, phase, conditions,
           ema9_4h: ema9, ema20_4h: ema20, ema50_4h: ema50, sma200_1d: sma200,
+          lean: ribbonBull || ribbonBear || judged.setupDir ? (judgeLong ? 'long' : 'short') : null,
           volMA20: volma20, lastVol, priceInValueZone: inValueZone,
           sl, tp, loading: false, error: null,
           signalTimestamp, signalAnchorPrice, signalDir, signalBarsAgo,
-          signalLongs, signalShorts, markersFilteredBySelection, pendingSetup, lockedMarkers, counterTrend,
+          signalLongs, signalShorts, formingFrom, markersFilteredBySelection, pendingSetup, lockedMarkers, counterTrend,
           chopIndex, chopRegime,
           reversalWarnings,
           atrLast, ema50Slope,

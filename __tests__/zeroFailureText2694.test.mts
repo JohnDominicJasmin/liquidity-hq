@@ -10,11 +10,12 @@ const code = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\{\s*\/\
 const must = (s: string, re: RegExp, what: string) => { const m = re.exec(s); assert.ok(m, `CONTROL: ${what} not found`); return m![1]; };
 const ev = (expr: string, v: Record<string, unknown>) => new Function(...Object.keys(v), `return (${expr});`)(...Object.values(v));
 
-test('K1. the EMA condition mark: tick, cross, warning, and NOTHING when undetermined (never a dash); the mark keeps its width', () => {
-  const src = rd('components/EMASignal.tsx'); const expr = must(src.replace(/\/\/[^\n]*/g, ''), /const icon = (warn \? '!' : pass === true \? '✓' : pass === false \? '✗' : '');/, 'icon expression');
-  for (const [warn, pass, want] of [[true, true, '!'], [true, null, '!'], [false, true, '✓'], [false, false, '✗'], [false, null, ''], [false, undefined, '']] as const) assert.equal(ev(expr, { warn, pass }), want, JSON.stringify({ warn, pass }));
-  assert.equal(/\? '-'|'-'\s*;/.test(expr), false, 'a dash is the fallback again');
-  assert.match(code(src), /color: col, flexShrink: 0, minWidth: 10 \}\}>\{icon\}<\/span>/, 'the mark lost its minimum width: rows with no mark would shift the text left');
+test('K1. the checklist verdict (ledger, #3290): Agrees, Against, or "No data" when undetermined, never a dash; warnings are not counted as checks', () => {
+  const src = rd('components/EMASignal.tsx'); const expr = must(code(src), /\{t\((c\.pass === true \? 'EMA_VERDICT_AGREES' : c\.pass === false \? 'EMA_VERDICT_AGAINST' : 'MULTI_TF_ALIGNMENT_VERDICT_NO_DATA')\)\}/, 'verdict expression');
+  for (const [pass, want] of [[true, 'EMA_VERDICT_AGREES'], [false, 'EMA_VERDICT_AGAINST'], [null, 'MULTI_TF_ALIGNMENT_VERDICT_NO_DATA'], [undefined, 'MULTI_TF_ALIGNMENT_VERDICT_NO_DATA']] as const) assert.equal(ev(expr, { c: { pass } }), want, String(pass));
+  const en = JSON.parse(rd('lib/labelDefaults.en.json')) as Record<string, string>;
+  for (const k of ['EMA_VERDICT_AGREES', 'EMA_VERDICT_AGAINST', 'MULTI_TF_ALIGNMENT_VERDICT_NO_DATA']) assert.ok((en[k] ?? '').trim().length > 2, `${k} is empty or a bare mark: "${en[k]}"`);
+  assert.match(code(src), /const checks = signal\.conditions\.filter\(c => !c\.warn\);/, 'warnings are counted as checks');
 });
 test('K2. the dashboard long/short block: hidden (display none, no content, no "Unavailable") when unavailable; drawn when there is a split', () => {
   const src = rd('components/MarketConditionsWidget.tsx'), c = code(src);
