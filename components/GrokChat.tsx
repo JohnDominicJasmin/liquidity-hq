@@ -1208,7 +1208,6 @@ export default function GrokChat() {
                 ref={inputRef}
                 className="gchat-input"
                 aria-label={t('CHAT_ASK_ARIA')}
-                rows={1}
                 value={input}
                 onChange={e => {
                   setInput(e.target.value);
@@ -1218,6 +1217,7 @@ export default function GrokChat() {
                 onKeyDown={e => {
                   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); }
                 }}
+                rows={user ? 1 : 2}
                 placeholder={user ? t('CHAT_PLACEHOLDER', { coin: coin.toUpperCase() }) : t('CHAT_SIGNIN_USE')}
                 disabled={loading}
               />

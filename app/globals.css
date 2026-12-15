@@ -9896,6 +9896,26 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 /* The notes under the BTC-alt average on /correlation: how many coins it rests on, how old it is, the rule of thumb (path 17). */
 .corr-note { font-size: var(--fs-caption); color: var(--txt3); margin-top: 4px; }
 
+/* ASK AI IN THE TAB BAR ON PHONES (owner, 2026-12-14): no floating button there, so nothing is covered. Desktop keeps the floating one.
+   The labels are 10 px at least; one too long for a sixth of a narrow screen wraps to a second line and the bar grows to hold it, none is shrunk or cut. */
+@media (max-width: 767px) {
+  [data-design="terminal"] .gchat-fab { display: none !important; }
+  [data-design="terminal"] .tnav-tabs { height: auto; min-height: 60px; }
+  /* Each tab as wide as its own word needs, so six fit at 320: equal sixths cut "Dashboard" in two. */
+  [data-design="terminal"] .tnav-tab { flex: 1 1 auto; min-width: 44px; padding: 4px 0; gap: 4px; }
+  [data-design="terminal"] .tnav-tab-label { font-size: 10px; text-align: center; line-height: 1.15; max-width: 100%; word-break: keep-all; overflow-wrap: normal; hyphens: none; }   /* never a split word */
+  [data-design="terminal"] button.tnav-tab-ai { background: none; border: 0; cursor: pointer; font: inherit; }
+  [data-design="terminal"] .ob-checklist.ob-checklist-mini { right: 16px !important; }
+}
+/* The page's name wins the phone header: below 361 px the session chip goes before the title is ever cut (PM). */
+@media (max-width: 360px) {
+  [data-design="terminal"] .tnav-mstatus { display: none; }
+}
+/* Long words in other languages wrap on the chat's count line and the Arena's read buttons, never cut. */
+.gchat-meta-row { flex-wrap: wrap; }
+@media (max-width: 767px) {
+  .arena-run-row > button { white-space: normal !important; text-overflow: clip !important; line-height: 1.2; min-height: 44px; }
+}
 /* KOREAN BREAKS AT SPACES, NOT INSIDE A WORD (owner pictures, 320): on buttons and links the default split "질문하기" in two. */
 :lang(ko) button, :lang(ko) a { word-break: keep-all; }
 /* MARKET READ ON A NARROW PHONE: the score column squeezed a long verdict to one word a line, so below 361 px the verdict has the full width and the score sits under it. */
