@@ -1,5 +1,5 @@
 /* PINS FOR #2785 (Dev's list), the Setup Scanner filter chips: until a coin has a price the four chips show the loading mark where the count goes ("All (…)"), never "(0)"; the counts return with the first price. Signed out, a runner build of the head; nothing written.
- *   CH1 every market read failing (snapshot, proxy, klines, news aborted, sockets closed): the four chips read All (…) / Long Liq (…) / Short Squeeze (…) / Neutral (…), and none reads (0)
+ *   CH1 every market read failing (snapshot, proxy, klines, news aborted, sockets closed): the four chips read All (…) / Long-heavy (…) / Short-heavy (…) / Neutral (…), and none reads (0)
  *   CH2 reads working: the "All" chip carries a count above 0 and no chip shows the loading mark */
 import { test, expect, type Page } from '@playwright/test';
 import { installPaidAiFence } from './_no-paid-ai';
@@ -9,7 +9,7 @@ async function failReads(page: Page) {
   const ws = (page as unknown as { routeWebSocket?: (u: RegExp, h: (w: { close: () => void }) => void) => Promise<void> }).routeWebSocket;
   if (ws) await ws.call(page, /.*/, (w) => w.close());
 }
-const chipTexts = (page: Page) => page.evaluate(() => (document.body.innerText || '').replace(/\s+/g, ' ').match(/(All|Long Liq|Short Squeeze|Neutral) \([^)]{1,6}\)/g) ?? []);
+const chipTexts = (page: Page) => page.evaluate(() => (document.body.innerText || '').replace(/\s+/g, ' ').match(/(All|Long-heavy|Short-heavy|Neutral) \([^)]{1,6}\)/g) ?? []);
 
 for (const [id, fail] of [['CH1', true], ['CH2', false]] as const) {
   test(`${id} /scanner chips with ${fail ? 'every read failing' : 'the reads working'}`, async ({ browser }) => {

@@ -152,7 +152,8 @@ async function arrangeFreshRead(browser: Browser, firstPick: string[]) {
 
   const askAi = async (): Promise<{ userPrompt: string; selection: string }> => {
     const before = chatBodies.length;
-    await page.getByRole('button', { name: /^ask ai$/i }).click();
+    /* scoped to the page: the floating Ask AI button (and the phone tab) carry the same name since #3320 */
+    await page.locator('#main-content').getByRole('button', { name: /^ask ai$/i }).click();
     // #1668 (owner, 2026-10-21): the click fills the question in and sends NOTHING - no AI use is spent until Send.
     await expect(page.locator('textarea').first(), 'ASK AI did not fill the question into the chat input').not.toHaveValue('', { timeout: 5_000 });
     await page.waitForTimeout(1_500);
