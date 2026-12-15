@@ -259,14 +259,21 @@ No variable is required that production does not already have.
 
 ## Database: apply BEFORE the deploy
 
-The ordered list is on **#3208** (comment 7729071840 and the notes under it): 11 structural migrations in order, then 158 label files in file-name order, each with its PROD-block md5; 22 label files are already on production (skip). Read-only on production, verified 15 December. Not for this release without the owner: change-email rows, switch-to-yearly rows, the "Get Pro" wording row if its picture is not approved. Also add `20261215r` (the "Updated N s ago" line) and rerun the two `update` statements of `20261211x` after the deploy. Set up the hourly cron-job.org call to `/api/ai-refunds/retry` (header `x-cron-secret`) after the deploy.
+The ordered list is on **#3208** (comment 7729071840 and the notes under it): 11 structural migrations in order, then 158 label files in file-name order, each with its PROD-block md5; 22 label files are already on production (skip). Read-only on production, verified 15 December. Not for this release without the owner: change-email rows, switch-to-yearly rows, the "Get Pro" wording row if its picture is not approved. Also add `20261215r` (the "Updated N s ago" line) and rerun the two `update` statements of `20261211x` after the deploy. The hourly refund-retry call is the owner's to add after the deploy (see "Owner, at release").
+
+## Owner, at release (his own accounts)
+
+These live in accounts only the owner holds. Nothing here needs a secret value in writing.
+
+- [ ] **cron-job.org, add one job** (after the deploy, for the refund retry): URL `https://liquidity-hq.com/api/ai-refunds/retry`, method POST, every hour, one request header named `x-cron-secret` whose value is the production `CRON_SECRET` (copy it from the production environment settings; never paste it anywhere else).
+- [ ] **Whop dashboard, webhook events:** the production webhook must be set to SEND `payment.failed` (today it sends only `membership.activated`, `membership.updated` and `payment.succeeded`), so the failed-renewal notice can appear. Check it is ticked; no code change.
+- [ ] The go for the merge to `main` and for the production deploy.
 
 ## After the deploy (PM)
 
 - [ ] `/api/version` on liquidity-hq.com reports the new commit and branch `main` (quote the output on this PR).
 - [ ] In-app cancel on the live site with a test membership: Settings, Subscription, Cancel: asks first, access stays until the period ends, Undo works. (The key is set; the call itself has never run live.)
-- [ ] A small test payment or the sandbox checkout reaches Pro (webhook, renewal, late-payment screen).
-- [ ] The Whop webhook is set to SEND `payment.failed` (a Whop dashboard setting), so the failed-renewal notice can appear.
+- [ ] The payment path is checked with the $1 test plan (`WHOP_TEST_PLAN_ID`) only with the owner's go; otherwise on the sandbox on the dev site. No test payment is made with the owner's money without his go.
 - [ ] `/changelog` shows the batch entry with the real date; set the date and tag to the tagged commit's `%cs`.
 - [ ] Tag `main` (`vYYYY.MM.DD`) and confirm the drift check goes quiet.
 - [ ] Spot check on production, signed out and signed in: Dashboard, Arena (a marker on the 5m chart), Alerts, Journal, Upgrade, Settings, /changelog in English and one other language.
