@@ -16,12 +16,12 @@ const EN = JSON.parse(read('lib/labelDefaults.en.json')) as Record<string, strin
 const NEW = ['LIQ_FEED_BIAS_LONG_DOM2', 'LIQ_FEED_BIAS_SHORT_DOM2', 'LIQ_FEED_BIAS_BALANCED2'] as const;
 const OLD = ['LIQ_FEED_BIAS_LONG_DOM', 'LIQ_FEED_BIAS_SHORT_DOM', 'LIQ_FEED_BIAS_BALANCED'] as const;
 
-test('F1. the card uses the three new keys, keeps the 1.2 thresholds, shows the warning icon on the long line only, and reads no old key', () => {
+test('F1. the card uses the three new keys, keeps the 1.2 thresholds, shows no warning icon (#3312), and reads no old key', () => {
   const src = strip(read('components/LiqFeed.tsx'));
-  assert.ok(/\{longDom\s+&& <span style=\{\{ color: 'var\(--red\)', display: 'inline-flex', alignItems: 'center', gap: 5 \}\}><Warn \/> \{t\('LIQ_FEED_BIAS_LONG_DOM2'\)\}<\/span>\}/.test(src), 'the long line is not the new key with the warning icon');
+  assert.ok(/\{longDom\s+&& <span style=\{\{ color: 'var\(--red\)' \}\}>\{t\('LIQ_FEED_BIAS_LONG_DOM2'\)\}<\/span>\}/.test(src), 'the long-dominated line is not the new key in red');
   assert.ok(/\{shortDom && <span style=\{\{ color: 'var\(--green-2\)' \}\}>\{t\('LIQ_FEED_BIAS_SHORT_DOM2'\)\}<\/span>\}/.test(src), 'the short line is not the new key (and must have no icon)');
   assert.ok(/\{!longDom && !shortDom && <span style=\{\{ color: 'var\(--txt3\)' \}\}>\{t\('LIQ_FEED_BIAS_BALANCED2'\)\}<\/span>\}/.test(src), 'the balanced line is not the new key');
-  assert.equal((src.match(/<Warn \/>/g) ?? []).length >= 1, true); const block = src.slice(src.indexOf('LIQ_FEED_BIAS_LONG_DOM2') - 260, src.indexOf('LIQ_FEED_BIAS_BALANCED2') + 80); assert.equal((block.match(/<Warn \/>/g) ?? []).length, 1, 'the warning icon is on more than the long line');
+  assert.equal(/<Warn\b/.test(src), false, 'a warning icon is back on the feed');
   for (const k of OLD) assert.equal(new RegExp(`'${k}'\\)`).test(src), false, `${k} is still read`);
   assert.ok(/const longDom\s+= stats\.longUsd\s+> stats\.shortUsd \* 1\.2;/.test(src) && /const shortDom\s+= stats\.shortUsd > stats\.longUsd\s+\* 1\.2;/.test(src), 'the 1.2 threshold changed');
 });
