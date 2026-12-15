@@ -5651,7 +5651,7 @@ html[data-landing] body { overflow-x: clip; }
   /* Give the SIGNAL column ~1.7x the coin column and let it wrap to 2 lines
      instead of truncating to "..." (was 1fr + nowrap → every signal clipped). */
   /* /markets at 390 (#1185, QA run 43495290194): the 28 px grade column was narrower than its own head ("GRADE" ran into "COIN"), the coin column was narrower than icon + name ("PEPE" ran into the price), and a cell wider than its track pushed some rows past the edge so their divider stopped short. Wider grade and price columns, a coin column with a floor, every cell allowed to shrink (min-width: 0) and every head clipped inside its own cell. */
-  .mkt-row, .mkt-hdr-row { grid-template-columns: 62px minmax(68px, 0.9fr) 74px 62px minmax(0, 1.4fr) !important; column-gap: 2px; /* grade 56 px: its head is the word plus the 24 px info icon (QA shots21: the icon sat on the C of COIN at 40 px); the 16 px come from the price column and the gaps, so the signal column keeps its width */ align-items: center; min-width: 0; }
+  .mkt-row, .mkt-hdr-row { grid-template-columns: 38px minmax(64px, 0.8fr) 74px 62px minmax(0, 1.65fr) !important; column-gap: 2px;   /* THE GRADE COLUMN IS NARROW (owner, page 14): one letter needs 38 px; its head is the word with the info icon under it. The freed 24 px go to the signal, so "Longs exiting" and "Short covering" fit on one line where they can. */ /* grade 56 px: its head is the word plus the 24 px info icon (QA shots21: the icon sat on the C of COIN at 40 px); the 16 px come from the price column and the gaps, so the signal column keeps its width */ align-items: center; min-width: 0; }
   .mkt-row > *, .mkt-hdr-row > * { min-width: 0; }
   /* HEADS STAY ON ONE LINE AND ARE NOT CLIPPED (QA shots19, shots20): clipping cut '24 HOURS' to '24 HO...', and wrapping anywhere stacked GRADE and SIGNAL letter by letter in a 40 px cell. One line, tighter tracking (.02em), nothing hidden: every head fits its column in English, and the columns above were widened for it. */
   .mkt-hdr-row > * { white-space: nowrap; overflow-wrap: normal; line-height: 1.15; }
@@ -5665,7 +5665,7 @@ html[data-landing] body { overflow-x: clip; }
   /* The title row wraps and the bull/bear/neutral counters take their own line: in Russian the three counters pushed the page to 401 px at 390. */
   .mkt-top { flex-wrap: wrap; }
   .mkt-counts { margin-left: 0 !important; width: 100%; flex-wrap: wrap; gap: 4px 12px !important; }
-  .mkt-coin-cell { padding-left: 6px !important; }
+  .mkt-coin-cell { padding-left: 3px !important; }
   .mkt-price { white-space: nowrap; }
   /* "Нет данных" / "No data" in the price cell wraps under itself instead of running left into the coin symbol (QA run 43541923030, 360 ru: "HYPEНет данных"). */
   .mkt-price.mkt-price-gap { white-space: normal; line-height: 1.1; overflow-wrap: break-word; }
@@ -9494,7 +9494,7 @@ main.app-content[data-chrome="none"] {
    /markets: the five columns plus the two 10 px row paddings needed about 28 px more than 360 leaves, and the SIGNAL head ran past the edge. Tighter columns and 6 px row padding here, and the last head is clipped inside its own cell as a safety net (Russian is longer).
    /dashboard: a rail panel is allowed to shrink below its content and clips the overflow rather than widening the page. */
 @media (max-width: 380px) {
-  .mkt-row, .mkt-hdr-row { grid-template-columns: 62px minmax(60px, 1fr) 76px 54px !important; padding-left: 4px !important; padding-right: 4px !important; }
+  .mkt-row, .mkt-hdr-row { grid-template-columns: 38px minmax(60px, 1fr) 76px 54px !important; padding-left: 4px !important; padding-right: 4px !important; }
   /* NO CLIPPED HEADING (PM, QA run 43539950327: "Signal ⓘ" was 83 px of text in a 42 px cell): the last head wraps, and breaks inside a word only if the word itself does not fit. */
   .mkt-hdr-row > :last-child { white-space: normal; overflow: visible; overflow-wrap: break-word; padding-left: 2px !important; line-height: 1.1; }
   /* A LONG LIVE PRICE ("$0.00000424", PEPE) NEEDS ROOM AT 360 (QA live run, #1185): the price column is 76 px, not 60, and the coin column keeps a 60 px floor (symbol, 18 px icon and padding), so a 5-letter symbol and a 10-character price ("$66,844.40" at the caption size, "$0.00000424" at the small size) keep a gap at 360. The signal column gives the width back and wraps. */
@@ -9634,7 +9634,7 @@ html[data-sess="1"]:not([data-strat]):not([data-strat-none]) .strat-call-host { 
 
 /* MARKETS, NOTHING QUALIFIES (#1185): with no derivatives signal anywhere the Signal column is dropped on a phone (its cell, its head and the fifth grid column), and the banner above the table says it once. */
 @media (max-width: 480px) {
-  .mkt-nosig.mkt-row, .mkt-nosig.mkt-hdr-row { grid-template-columns: 62px minmax(60px, 1fr) 76px 62px !important; }
+  .mkt-nosig.mkt-row, .mkt-nosig.mkt-hdr-row { grid-template-columns: 38px minmax(60px, 1fr) 76px 62px !important; }
   .mkt-nosig.mkt-row > .mkt-signal, .mkt-nosig.mkt-hdr-row > :last-child { display: none !important; }
 }
 /* ECON CALENDAR: the COUNTRY head is never clipped (#1185). The column is 88 px (page.tsx COLS) and its head may use all of it. */
