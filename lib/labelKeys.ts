@@ -5469,6 +5469,7 @@ export const LABEL_KEYS = [
   'REPORT_PROBLEM_TOPIC_ACCESSIBILITY',
   'REPORT_PROBLEM_TOPIC_STATUS',
   'REPORT_PROBLEM_REPLY_TO',
+  'CHAT_NOT_ANSWERED',
 ] as const;
 
 export type LabelKey = (typeof LABEL_KEYS)[number];
