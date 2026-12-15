@@ -291,6 +291,8 @@ export default function OnChainScore() {
             flexDirection: 'column',
             gap: 4,
           }}>
+            {/* The figures are the AI's reading of public pages, not a data feed (#1185 PIC-4). */}
+            <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('ON_CHAIN_SCORE_AI_ESTIMATED')}</div>
             <MetricPill label={t('ON_CHAIN_SCORE_MVRV')} value={data.mvrv} source={data.mvrv_source} />
             <MetricPill label={t('ON_CHAIN_SCORE_SOPR')} value={data.sopr} source={data.sopr_source} />
             <MetricPill label={t('ON_CHAIN_SCORE_NVT')}  value={data.nvt}  source={data.nvt_source}  />

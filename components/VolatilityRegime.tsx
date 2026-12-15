@@ -1,7 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
 import Tip from './Tip';
-import { withAlpha } from '@/lib/color';
 import { SkeletonBar } from '@/components/Skeleton';
 import { useLabels } from '@/lib/labels';
 import type { LabelKey } from '@/lib/labelKeys';
@@ -101,8 +100,8 @@ function HVRow({ label, state }: { label: string; state: LoadState }) {
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 7 }}>
         <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--txt2)', minWidth: 28, flexShrink: 0 }}>{label}</span>
         <span style={{
-          fontSize: 'var(--fs-caption)', fontWeight: 700, padding: '2px 7px', borderRadius: 20,
-          background: m.bg, color: m.col, border: `0.5px solid ${m.bdr}`,
+          fontSize: 'var(--fs-caption)', fontWeight: 700,
+          color: m.col,
         }}>
           {t(m.labelKey)}
         </span>
@@ -135,7 +134,6 @@ function HVRow({ label, state }: { label: string; state: LoadState }) {
           width: 9, height: 9, borderRadius: '50%',
           background: m.col, border: '1.5px solid var(--bg2)',
           left: `${data.percentile}%`,
-          boxShadow: `0 0 6px ${withAlpha(m.col, '66')}`,
         }} />
       </div>
 

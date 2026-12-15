@@ -1,6 +1,6 @@
 /* QA: PR #3053 (142ec, 142ed and the batch release entry in five languages). The REAL lib/changelog.ts data and the page's own helper, nothing mocked.
- *   B1 the batch entry: newest, placeholder date and tag, five groups in this order, `items` is the English groups flattened, no other entry carries groups
- *   B2 the five languages agree: every language has the same five groups with the same number of lines in each
+ *   B1 the batch entry: newest, placeholder date and tag, seven groups in this order, `items` is the English groups flattened, no other entry carries groups
+ *   B2 the five languages agree: every language has the same seven groups with the same number of lines in each
  *   B3 hygiene in all five: no PR or issue number, no hash, no URL, no empty or double-spaced line, no line over 25 words in English
  *   B4 each translated line keeps every figure of its English line (it may add its own, such as "1" for "one") (numbers, percentages) and is really in its own script (not left English)
  *   B5 the page: the reader's groups for ko / zh / ru / ar, English groups for en and for a language with none (vi, pt-BR, tr, es, id), the note under the title follows the same rule, same-day releases are numbered oldest = 1
@@ -19,10 +19,10 @@ const LANGS = ['ko', 'zh', 'ru', 'ar'] as const;
 const batch = CHANGELOG.find((e) => e.groups) as ChangelogEntry & { groups: ChangelogGroup[]; translations: Record<(typeof LANGS)[number], ChangelogGroup[]> };
 const all = (): Array<[string, ChangelogGroup[]]> => [['en', batch.groups], ...LANGS.map((l) => [l, batch.translations[l]] as [string, ChangelogGroup[]])];
 
-test('B1. the batch entry is the newest, has a placeholder date and tag, five groups in order, and `items` is its English lines', () => {
+test('B1. the batch entry is the newest, has a placeholder date and tag, seven groups in order, and `items` is its English lines', () => {
   assert.ok(batch, 'CONTROL: no entry has groups'); assert.equal(CHANGELOG.indexOf(batch), 0, 'the batch entry is not the newest');
   assert.match(batch.date, /^\d{4}-\d{2}-\d{2}$/); assert.match(String(batch.tag), /^v\d{4}\.\d{2}\.\d{2}(\.\d+)?$/); assert.ok(batch.date > CHANGELOG[1].date, 'the placeholder date is not after the last released entry');
-  assert.deepEqual(batch.groups.map((g) => g.title), ['Accuracy', 'Alerts', 'AI', 'Account and billing', 'Languages']);
+  assert.deepEqual(batch.groups.map((g) => g.title), ['Accuracy', 'Alerts', 'AI', 'Account and billing', 'Languages', 'Everyday use', 'Look and feel']);
   assert.deepEqual(batch.items, batch.groups.flatMap((g) => g.items), '`items` is not the English groups flattened'); assert.equal(batch.items.length, new Set(batch.items).size, 'a duplicate English line');
   assert.equal(CHANGELOG.filter((e) => e.groups && e.tag !== 'v2026.12.11').length, 1, 'more than one entry is grouped'); /* RE-ANCHORED: the tagged v2026.12.11 funding entry is grouped on purpose (five languages, same shape) */ assert.ok(CHANGELOG.filter((e) => e.groups).length <= 2, 'more than the batch and the v2026.12.11 entry are grouped'); assert.equal(CHANGELOG.filter((e) => e.date === batch.date).length, 1, 'another entry carries the batch date (the 10-line batch of the apply-order PR must be dropped)');
   for (const e of CHANGELOG.slice(1).filter((x) => x.tag !== 'v2026.12.11')) assert.ok(!e.translations, `an older entry (${e.date}) has translations: the page says older notes are English`);
@@ -30,8 +30,8 @@ test('B1. the batch entry is the newest, has a placeholder date and tag, five gr
 
 test('B2. every language has the same five groups with the same number of lines in each', () => {
   const shape = (g: ChangelogGroup[]) => g.map((x) => x.items.length);
-  const want = shape(batch.groups); assert.deepEqual(want, [10, 4, 6, 3, 4], 'the English group sizes changed (update this pin with the entry)');
-  for (const [l, g] of all()) { assert.equal(g.length, 5, `${l}: group count`); assert.deepEqual(shape(g), want, `${l}: lines per group`); for (const x of g) { assert.ok(x.title.trim().length > 0, `${l}: an empty group title`); assert.equal(new Set(x.items).size, x.items.length, `${l}: a repeated line in ${x.title}`); } assert.equal(new Set(g.map((x) => x.title)).size, 5, `${l}: two groups share a title`); }
+  const want = shape(batch.groups); assert.deepEqual(want, [15, 8, 10, 16, 7, 6, 8], 'the English group sizes changed (update this pin with the entry)');
+  for (const [l, g] of all()) { assert.equal(g.length, 7, `${l}: group count`); assert.deepEqual(shape(g), want, `${l}: lines per group`); for (const x of g) { assert.ok(x.title.trim().length > 0, `${l}: an empty group title`); assert.equal(new Set(x.items).size, x.items.length, `${l}: a repeated line in ${x.title}`); } assert.equal(new Set(g.map((x) => x.title)).size, 7, `${l}: two groups share a title`); }
 });
 
 test('B3. no PR numbers, hashes or links in any line; no empty or double-spaced line; no English line over 25 words', () => {

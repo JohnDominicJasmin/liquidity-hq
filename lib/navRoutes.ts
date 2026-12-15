@@ -24,6 +24,7 @@
 /* Type-only, and a relative `.ts` path: node:test imports this module directly
    and resolves neither the `@/` alias nor an extensionless path. */
 import type { LabelKey } from './labelKeys.ts';
+import { GLOSSARY_FLAT } from './glossary.ts';
 
 export const PRIMARY = [
   { path: '/dashboard', labelKey: 'NAV_DASHBOARD' as const },
@@ -256,10 +257,17 @@ function titleCase(s: string): string {
  * never show this bar at all, so they need no entry.) */
 export const URL_NAMED_ROUTES = new Set(['/admin', '/offline']);
 
+/* A GLOSSARY TERM PAGE (/learn/<term>, #3081) TAKES THE GLOSSARY'S NAME, BY AN EXACT SLUG MATCH (QA, N3: the bar showed only the mark on a phone). Exact, like every match here: an unknown /learn/zzz is a 404, which the server renders as `/_not-found` and the browser as the real address, so a pattern such as /learn/* would name it on one side and not the other. The slugs are the glossary's own, the same list the page's generateStaticParams reads. */
+const LEARN_TERM_SLUGS: ReadonlySet<string> = new Set(GLOSSARY_FLAT.map((e) => e.slug));
+export function isLearnTermPath(pathname: string): boolean {
+  return pathname.startsWith('/learn/') && LEARN_TERM_SLUGS.has(pathname.slice('/learn/'.length));
+}
+
 export function screenNameFor(pathname: string, t: (k: LabelKey) => string): string {
   const item = TERMINAL_TABS.find(i => pathname === i.href);
   if (item) return t(item.tabLabelKey);
   if (pathname in SCREEN_NAMES) return t(SCREEN_NAMES[pathname]);
+  if (isLearnTermPath(pathname)) return t('NAV_GLOSSARY');
   if (!URL_NAMED_ROUTES.has(pathname)) return '';
   const seg = pathname.split('/').filter(Boolean).pop();
   return seg ? titleCase(seg.replace(/-/g, ' ')) : '';
