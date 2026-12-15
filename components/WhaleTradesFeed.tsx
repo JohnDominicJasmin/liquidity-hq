@@ -374,8 +374,8 @@ export default function WhaleTradesFeed() {
       {/* Feed states */}
       {feed.length === 0 && status !== 'live' && connectWaited && (
         <div style={{ padding: '10px 14px' }} role="status" aria-live="polite">
-          {/* The socket keeps retrying by itself: the space is held and says nothing, instead of a "could not connect" sentence (failure-text audit A17). */}
-          <div data-testid="whale-feed-connect-failed" style={{ minHeight: 106 }} />
+          {/* The socket keeps retrying by itself: it says what the card is waiting for, one short line, no reserved height, instead of a "could not connect" sentence (failure-text audit A17; owner, page 14: no tall empty area). */}
+          <div data-testid="whale-feed-connect-failed" style={{ color: 'var(--txt3)', fontSize: 'var(--fs-caption)' }}>{t('WHALE_TRADES_FEED_WAITING_FOR_TRADES')}</div>
         </div>
       )}
       {feed.length === 0 && status === 'connecting' && !connectWaited && (
@@ -390,8 +390,8 @@ export default function WhaleTradesFeed() {
       )}
       {feed.length === 0 && status === 'live' && (
         <div style={{ padding: '10px 14px' }} role="status" aria-live="polite">
-          {/* A connected feed with no whale trade yet is a quiet market, not a loading one. Same height as the skeleton, so nothing below moves. */}
-          <div style={{ minHeight: 106, color: 'var(--txt3)', fontSize: 'var(--fs-caption)' }}>{t('WHALE_TRADES_FEED_SR_WATCHING')}</div>
+          {/* A connected feed with no whale trade yet is a quiet market, not a loading one: one muted line and no reserved height; the list grows when trades arrive (owner, page 14). */}
+          <div style={{ color: 'var(--txt3)', fontSize: 'var(--fs-caption)' }}>{t('WHALE_TRADES_FEED_WAITING_FOR_TRADES')}</div>
         </div>
       )}
 

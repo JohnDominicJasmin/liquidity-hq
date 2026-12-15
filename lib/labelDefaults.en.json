@@ -2757,6 +2757,7 @@
   "LIQ_FEED_CONNECT_FAILED": "Could not connect to the live liquidation feed. Retrying…",
   "WHALE_TRADES_FEED_CONNECT_FAILED": "Could not connect to the live trades feed. Retrying…",
   "WHALE_TRADES_FEED_SR_WATCHING": "Watching for trades > $50K…",
+  "WHALE_TRADES_FEED_WAITING_FOR_TRADES": "Waiting for trades over $50K",
   "WHALE_TRADES_FEED_BADGE_MEGA": "MEGA",
   "WHALE_TRADES_FEED_BADGE_WHALE": "WHALE",
   "WHALE_TRADES_FEED_BYBIT_FALLBACK": "(Bybit - Binance unreachable)",
