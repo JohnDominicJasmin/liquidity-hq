@@ -358,7 +358,8 @@ function Inner() {
   const toolsLocked  = proLocked || confirmedNotEntitled;
   const toolsUnknown = !proLocked && !authLoading && entitlementStatus === 'unknown';
 
-  const [tab,       setTab]       = useState<'log' | 'history' | 'stats' | 'rules' | 'shadow' | 'bias' | 'thesis'>('log');
+  /* Opens on History (the owner-approved picture). A link can ask for another tab by name (?tab=log, ?tab=stats ...): see the effect below. */
+  const [tab,       setTab]       = useState<'log' | 'history' | 'stats' | 'rules' | 'shadow' | 'bias' | 'thesis'>('history');
   const [trades,    setTrades]    = useState<Trade[]>([]);
   const [loading,   setLoading]   = useState(false);
   const [saving,    setSaving]    = useState(false);
@@ -746,6 +747,11 @@ function Inner() {
 
   /* Go to log tab if pre-filled from calc */
   useEffect(() => { if (sp.get('entry')) setTab('log'); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  /* A link that names a tab opens it (?tab=log, stats, rules, shadow, bias, thesis); anything else stays on History. */
+  useEffect(() => {
+    const asked = sp.get('tab');
+    if (asked === 'log' || asked === 'stats' || asked === 'rules' || asked === 'shadow' || asked === 'bias' || asked === 'thesis') setTab(asked);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* Save new trade */
   const saveTrade = async () => {
@@ -753,7 +759,11 @@ function Inner() {
     if (!db || !user) return;
     const entryNum = parseFloat(entry);
     const stopNum  = parseFloat(stopLoss);
-    if (!entryNum || !stopNum) return;
+    /* SAY WHAT IS WRONG, KEEP THE FORM (paying customer bug hunt, PM 2026-12-11): a zero or empty price used to do nothing at all, and a stop on the wrong side of the entry was saved, so its risk and R read as a
+       normal trade. The line sits under the fields and the typed numbers stay. */
+    if (!(entryNum > 0) || !(stopNum > 0)) { setLogError('prices'); return; }
+    if (direction === 'LONG' ? stopNum >= entryNum : stopNum <= entryNum) { setLogError(direction === 'LONG' ? 'stopLong' : 'stopShort'); return; }
+    setLogError(null);
 
     const localNow     = getLocalNow();
     const session = getSessionName(localNow);
@@ -842,6 +852,8 @@ function Inner() {
   const [deleteFailed, setDeleteFailed] = useState(false);
   /* J2: a failed save, close or edit used to look like it worked (the form cleared, the list reloaded, the trade silently stayed as it was). Only a write the database confirmed closes the form; a failure says so and keeps what was typed. */
   const [saveFailed, setSaveFailed] = useState(false);
+  const [logError, setLogError] = useState<null | 'prices' | 'stopLong' | 'stopShort'>(null);
+  useEffect(() => { setLogError(null); }, [entry, stopLoss, direction]);
   // Asked first with our own dialog (OWNER-RULES 30); the delete itself runs when it is confirmed.
   const [confirmTradeId, setConfirmTradeId] = useState<string | null>(null);
   const deleteTrade = (id: string) => setConfirmTradeId(id);
@@ -920,6 +932,16 @@ function Inner() {
 
   /* Stats */
   const stats = useMemo(() => computeJournalStats(trades), [trades]);
+
+  /* 142dl: too few closed trades is said before a button is pressed, with the way to add or close one. Five is what both analyses need. */
+  const tooFewForAnalysis = !!user && !loading && !tradesError && stats.closed < 5;
+  const stepStyle = { minHeight: 32, padding: '0 12px', background: 'var(--bg3)', border: 'none', borderRadius: 6, color: 'var(--txt2)', fontSize: 'var(--fs-caption)', cursor: 'pointer' } as const;
+  const tradeSteps = (
+    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center', marginTop: 8 }}>
+      <button type="button" style={stepStyle} onClick={() => setTab('log')}>{t('TRADE_JOURNAL_TAB_LOG')}</button>
+      {trades.length > 0 && <button type="button" style={stepStyle} onClick={() => setTab('history')}>{t('TRADE_JOURNAL_TAB_HISTORY', { count: trades.length })}</button>}
+    </div>
+  );
 
   /* No Supabase */
   if (noDb) return (
@@ -1036,6 +1058,11 @@ function Inner() {
                 </div>
               </div>
             </div>
+            {logError && (
+              <div className="tj-autofill" role="alert" data-testid="journal-log-error" style={{ color: 'var(--red-fg)' }}>
+                {t(logError === 'prices' ? 'TRADE_JOURNAL_LOG_ERR_PRICES' : logError === 'stopLong' ? 'TRADE_JOURNAL_LOG_ERR_STOP_LONG' : 'TRADE_JOURNAL_LOG_ERR_STOP_SHORT')}
+              </div>
+            )}
             {riskUsd != null && (
               <div className="tj-autofill">
                 {t('TRADE_JOURNAL_LOG_RISK_LINE', { amount: riskUsd.toFixed(2) })}{riskFromLevels == null ? ` ${t('TRADE_JOURNAL_LOG_RISK_AUTO_SUFFIX')}` : ''}
@@ -1689,7 +1716,7 @@ function Inner() {
             {!shadowAnalysis && (
               <button
                 onClick={runShadowAccount}
-                disabled={shadowLoading}
+                disabled={shadowLoading || tooFewForAnalysis}
                 style={{
                   background: shadowLoading ? 'rgba(255,255,255,0.06)' : 'rgba(26,122,255,0.12)',
                   color: shadowLoading ? 'var(--txt3)' : 'var(--accent)',
@@ -1717,6 +1744,9 @@ function Inner() {
             )}
             {shadowError && (
               <div style={{ color: 'var(--red)', fontSize: 'var(--fs-caption)', marginTop: 8 }}>{shadowError}</div>
+            )}
+            {tooFewForAnalysis && !shadowAnalysis && (
+              <div style={{ color: 'var(--txt2)', fontSize: 'var(--fs-caption)', marginTop: 8 }}>{t('TRADE_JOURNAL_SHADOW_NEED_MORE_TRADES', { count: stats.closed })}{tradeSteps}</div>
             )}
           </div>
 
@@ -1749,7 +1779,7 @@ function Inner() {
             {!biasAnalysis && (
               <button
                 onClick={runBiasAnalysis}
-                disabled={biasLoading}
+                disabled={biasLoading || tooFewForAnalysis}
                 style={{
                   background: biasLoading ? 'rgba(255,255,255,0.06)' : 'rgba(26,122,255,0.12)',
                   color: biasLoading ? 'var(--txt3)' : 'var(--accent)',
@@ -1772,6 +1802,9 @@ function Inner() {
             )}
             {biasError && (
               <div style={{ color: 'var(--red)', fontSize: 'var(--fs-caption)', marginTop: 8 }}>{biasError}</div>
+            )}
+            {tooFewForAnalysis && !biasAnalysis && (
+              <div style={{ color: 'var(--txt2)', fontSize: 'var(--fs-caption)', marginTop: 8 }}>{t('TRADE_JOURNAL_BIAS_NEED_MORE_TRADES', { count: stats.closed })}{tradeSteps}</div>
             )}
           </div>
           {biasAnalysis && <BiasResult text={biasAnalysis} />}
@@ -2018,7 +2051,7 @@ function Inner() {
               </button>
             </div>
           ) : stats.closed === 0 ? (
-            <div className="tj-empty-state">{t('TRADE_JOURNAL_STATS_EMPTY_STATE')}</div>
+            <div className="tj-empty-state">{t('TRADE_JOURNAL_STATS_EMPTY_STATE')}{tradeSteps}</div>
           ) : (
             <>
               {complianceScore && (
