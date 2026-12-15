@@ -8,6 +8,7 @@ import { nextSource, stableEnoughToSwitchBack, connectTimedOut } from '@/lib/exc
 import { signOf } from '@/lib/numberFormat';
 import { socketNeedsReconnect, dropSocket, onPageResume } from '@/lib/socketResume';
 import { reconnectDelayMs, linkState, onBackOnline } from '@/lib/reconnectDelay';
+import { sentenceCase } from '@/lib/sentenceCase';
 import { dateLocale } from '@/lib/dateLocale';
 
 /* ── Binance futures combined aggTrade stream, Bybit publicTrade on failover ──
@@ -344,11 +345,8 @@ export default function WhaleTradesFeed() {
         <div className="wf-stat-sep" />
         <div className="wf-stat" style={{ textAlign: 'center' }}>
           <span className="wf-stat-lbl">{t('WHALE_TRADES_FEED_STAT_NET_FLOW')}</span>
-          <span className="wf-stat-val" style={{ color: !statsKnown ? 'var(--txt3)' : netFlow >= 0 ? 'var(--green)' : 'var(--red)' }}>
-            {statsKnown ? <>{signOf(netFlow)}{fmtUSD(Math.abs(netFlow))}
-            <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt-dim)', marginLeft: 3 }}>
-              {netFlow >= 0 ? '↑' : '↓'}
-            </span></> : statGap}
+          <span className="wf-stat-val" style={{ color: !statsKnown ? 'var(--txt3)' : netFlow >= 0 ? 'var(--green)' : 'var(--red)' }}>
+            {statsKnown ? <>{signOf(netFlow)}{fmtUSD(Math.abs(netFlow))}</> : statGap}
           </span>
         </div>
         <div className="wf-stat-sep" />
@@ -414,7 +412,7 @@ export default function WhaleTradesFeed() {
               style={{ borderLeftColor: accent }}
             >
               <span className="wf-row-coin"  style={{ color: accent }}>{trade.coin}</span>
-              <span className={`wf-row-side wf-row-side-${isBuy ? 'buy' : 'sell'}`}>{badge}</span>
+              <span className={`wf-row-side wf-row-side-${isBuy ? 'buy' : 'sell'}`}>{sentenceCase(badge)}</span>
               <span className="wf-row-usd"   style={{ color: isBig ? accent : 'var(--txt-dim)' }}>
                 {fmtUSD(trade.usd)}
               </span>

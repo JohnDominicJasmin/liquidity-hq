@@ -663,8 +663,9 @@ export default function MarketProvider(
         ticker?: Record<string, { price: number; change: number; high?: number; low?: number; vol24: number }>;
         klines?: Record<string, Record<string, unknown>>;
         lsr?: Record<string, Record<string, number>>;
+        stale?: boolean;
       };
-      /* vol24 always; price only as a FIRST paint.
+      /* vol24 always; price only as a FIRST paint for a coin the live socket carries.
 
          The socket owns price, change, high and low - they arrive live and are
          correct to the second. Applying the cached ticker on every poll would
@@ -677,13 +678,18 @@ export default function MarketProvider(
          from data already in this response removes that call entirely. The
          null check is what keeps it a seed rather than a stomp - once a coin
          has any price, the socket owns it and this never touches it again.
-         restPoll still exists for the socket-down fallback path. */
+         restPoll still exists for the socket-down fallback path.
+
+         A COIN THE SOCKET DOES NOT CARRY is the exception (#1185 AUD-10): the socket streams Binance SPOT, so a coin with no spot
+         symbol never ticks and its price moved only with the 8-minute fetchBybit (SPX not at all). Those take every fresh snapshot.
+         A `stale` answer (the last good one, up to 10 minutes old) never replaces a price. */
       for (const [coin, v] of Object.entries(body.ticker ?? {})) {
         if (!v) continue;
         const id = coin as CoinId;
         const patch: Partial<CoinData> = {};
         if (v.vol24 != null) patch.vol24 = v.vol24;
-        if (storeRef.current.coins[id]?.price == null && v.price) {
+        const noLiveFeed = !(id in BINANCE_SPOT_SYMS) && !body.stale;
+        if ((noLiveFeed || storeRef.current.coins[id]?.price == null) && v.price) {
           patch.price = v.price; patch.change = v.change;
           if (v.high != null && v.low != null) { patch.high = v.high; patch.low = v.low; }
         }

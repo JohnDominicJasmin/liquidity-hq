@@ -13,12 +13,13 @@ export default function Contact() {
       <div style={{ padding: '1rem 0 0.5rem' }}>
         <h1 style={{ fontSize: 'var(--fs-section)', fontWeight: 700, color: 'var(--txt)', margin: '0 0 14px' }}>{t('ABOUT_CONTACT_LABEL')}</h1>
       </div>
-      <div className="card">
+      {/* The form first, the address second (PM-B37). */}
+      <ReportProblem />
+      <div className="card" style={{ marginTop: 16 }}>
         <div style={{ fontSize: 'var(--fs-label)', color: 'var(--txt2)', lineHeight: 1.7 }} data-testid="contact-body">
           <EmailLinked text={t('ABOUT_CONTACT_BODY')} />
         </div>
       </div>
-      <ReportProblem />
     </div>
   );
 }
