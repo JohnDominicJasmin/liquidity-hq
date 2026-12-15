@@ -6,6 +6,7 @@ import { useAuth } from '@/components/AuthProvider';
 import { getWhopCheckoutUrl, getWhopEmbed, isProBuyable, isWhopCheckoutConfiguredAnnual, isWhopCheckoutConfiguredFortnightly, parseCheckoutPlan, type CheckoutPlan } from '@/lib/checkout';
 import { signInWallHref } from '@/lib/signInWall';
 import LoadingState from '@/components/LoadingState';
+import ProWelcome from '@/components/ProWelcome';
 import { EntitlementUnknownCard } from '@/components/UpgradeGateModal';
 import { useLabels } from '@/lib/labels';
 import { FREE_PLAN_FEATURES, PRO_PLAN_FEATURES } from '@/lib/planFeatures';
@@ -337,7 +338,9 @@ export default function UpgradePage() {
   }, [planFromLink, user?.id, purchaseReady, isPro]);
   /* 142bb: no plan is offered to an account that has Pro, or while a payment it just made is still being recorded. If the wait ends without Pro the buttons come back under
      the line that says what to do, so nobody is stuck. Signed out, the banner offers sign in and create account instead (142qa2). */
-  const nothingToSell = isPro || (returnStatus === 'succeeded' && !checkGaveUp);
+  /* FIRST-HOUR BUG HUNT #5 (PM 2026-12-11): a payment that came back as succeeded (it carries Whop's payment id) and has not unlocked Pro after the whole wait is NOT offered again: the buttons used to return
+     under the line, and a buyer who followed them paid twice. The banner says so and offers Contact support; the account is matched by a person. */
+  const nothingToSell = isPro || returnStatus === 'succeeded';
   const paidSignedOut = returnStatus === 'succeeded' && !loading && !user;
 
 
@@ -381,7 +384,7 @@ export default function UpgradePage() {
         disabled={isRedirecting}
         aria-label={t('UPGRADE_METHOD_PANEL_CLOSE_ARIA')}
         title={t('UPGRADE_METHOD_PANEL_CLOSE_ARIA')}
-        style={{ position: 'absolute', top: 8, right: 8, width: 32, height: 32, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-body)', lineHeight: 1, color: 'var(--txt3)', background: 'transparent', border: 'none', borderRadius: 8, cursor: isRedirecting ? 'default' : 'pointer' }}
+        style={{ position: 'absolute', top: 4, right: 4, width: 44, height: 44, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--fs-body)', lineHeight: 1, color: 'var(--txt3)', background: 'transparent', border: 'none', borderRadius: 8, cursor: isRedirecting ? 'default' : 'pointer' }}
       >
         ✕
       </button>
@@ -486,13 +489,13 @@ export default function UpgradePage() {
             know why it was ever load-bearing. */}
         <EmailLinked text={t('UPGRADE_SELLER_IDENTITY_NOTE')} />
       </p>
-      {/* inline-flex + minHeight 24: standalone links, so WCAG 2.2 SC 2.5.8's
+      {/* inline-flex + minHeight 44 (page 3 review: touch size): standalone links, so WCAG 2.2 SC 2.5.8's
           inline-in-a-sentence exception does not cover them. */}
       <p style={{ margin: '8px 0 0', display: 'flex', gap: 16, justifyContent: 'center', flexWrap: 'wrap' }}>
-        <Link href="/refund" style={{ color: 'var(--txt3)', textDecoration: 'underline', display: 'inline-flex', alignItems: 'center', minHeight: 24 }}>
+        <Link href="/refund" style={{ color: 'var(--txt3)', textDecoration: 'underline', display: 'inline-flex', alignItems: 'center', minHeight: 44 }}>
           {t('PF_LINK_REFUND')}
         </Link>
-        <Link href="/security" style={{ color: 'var(--txt3)', textDecoration: 'underline', display: 'inline-flex', alignItems: 'center', minHeight: 24 }}>
+        <Link href="/security" style={{ color: 'var(--txt3)', textDecoration: 'underline', display: 'inline-flex', alignItems: 'center', minHeight: 44 }}>
           {t('UPGRADE_LINK_SECURITY_DATA')}
         </Link>
       </p>
@@ -531,7 +534,8 @@ export default function UpgradePage() {
   return (
     <div className="upgrade-term-wrap" style={{ minHeight: '100vh', background: 'var(--bg)', color: 'var(--txt)', fontFamily: 'inherit' }}>
 
-      {/* Nav */}
+      {/* Nav. Not on the welcome screen: a second bordered bar inside the app's own header was a box in a box (page 3). */}
+      {!isPro && (
       <nav style={{ position: 'sticky', top: 0, zIndex: 100, background: 'var(--bg)', padding: '0 24px', height: 52, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         {/* minHeight for WCAG 2.2 SC 2.5.8 - a standalone back link, not one
             inside a sentence, so the inline exception does not apply. Was 44x20. */}
@@ -543,6 +547,7 @@ export default function UpgradePage() {
         </span>
         <div style={{ width: 48 }} />
       </nav>
+      )}
 
       {/* Page body */}
       <div style={{ maxWidth: 860, margin: '0 auto', padding: '56px 24px 80px' }}>
@@ -551,7 +556,12 @@ export default function UpgradePage() {
             or it did not go through. It never says "you are Pro" from the URL: once the ACCOUNT reads Pro, the banner below takes over (142ba). */}
         {returnStatus && !isPro && (
           <div role="status" data-testid="upgrade-return-banner" data-status={returnStatus} style={{ maxWidth: 520, margin: '0 auto 28px', padding: '14px 18px', color: 'var(--txt)', fontSize: 'var(--fs-label)', lineHeight: 1.5, textAlign: 'center' }}>
-            {paidSignedOut ? t('UPGRADE_RETURN_SIGNED_OUT') : returnStatus === 'succeeded' ? t(checkGaveUp ? 'UPGRADE_PURCHASE_PENDING_LATE' : 'UPGRADE_RETURN_PENDING') : returnStatus === 'failed' ? t('UPGRADE_RETURN_FAILED') : t('UPGRADE_RETURN_CANCELED')}
+            {paidSignedOut ? t('UPGRADE_RETURN_SIGNED_OUT') : returnStatus === 'succeeded' ? t(checkGaveUp ? 'UPGRADE_PURCHASE_PENDING_LATE2' : 'UPGRADE_RETURN_PENDING') : returnStatus === 'failed' ? t('UPGRADE_RETURN_FAILED') : t('UPGRADE_RETURN_CANCELED')}
+            {returnStatus === 'succeeded' && checkGaveUp && !paidSignedOut && (
+              <div style={{ marginTop: 12, display: 'flex', justifyContent: 'center' }}>
+                <Link href="/contact" className="lp-btn-primary" data-testid="upgrade-return-contact">{t('UPGRADE_PURCHASE_CONTACT_LINK')}</Link>
+              </div>
+            )}
             {paidSignedOut && (
               <div style={{ marginTop: 12, display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
                 <Link href={`/login?next=${encodeURIComponent('/upgrade?purchase=whop')}`} className="lp-btn-primary" data-testid="upgrade-return-signin">{t('UPGRADE_PURCHASE_SIGN_IN_CTA')}</Link>
@@ -579,16 +589,9 @@ export default function UpgradePage() {
             role="status"
             data-testid="upgrade-purchase-banner"
             data-state={isPro ? 'pro' : user ? 'pending' : 'signed-out'}
-            style={{ maxWidth: 520, margin: '0 auto 28px', padding: '14px 18px', color: 'var(--txt)', fontSize: 'var(--fs-label)', lineHeight: 1.5, textAlign: 'center' }}
+            style={isPro ? { margin: '0 auto' } : { maxWidth: 520, margin: '0 auto 28px', padding: '14px 18px', color: 'var(--txt)', fontSize: 'var(--fs-label)', lineHeight: 1.5, textAlign: 'center' }}
           >
-            {isPro ? t('UPGRADE_PURCHASE_PRO') : user ? t(checkGaveUp ? 'UPGRADE_PURCHASE_PENDING_LATE' : 'UPGRADE_PURCHASE_PENDING') : t('UPGRADE_PURCHASE_SIGNED_OUT')}
-            {isPro && (
-              <div style={{ marginTop: 12 }}>
-                <Link href="/arena" className="lp-btn-primary" data-testid="upgrade-purchase-cta">
-                  {t('UPGRADE_PURCHASE_PRO_CTA')}
-                </Link>
-              </div>
-            )}
+            {isPro ? <ProWelcome /> : user ? t(checkGaveUp ? 'UPGRADE_PURCHASE_PENDING_LATE' : 'UPGRADE_PURCHASE_PENDING') : t('UPGRADE_PURCHASE_SIGNED_OUT')}
             {/* PM's review of #2068: the line told them to sign in and gave them nowhere to click.
                 `next` carries the MARKER back, not a bare /upgrade, so after signing in they land on
                 this same banner in whichever state their plan then puts them - Pro, or pending with
@@ -607,6 +610,7 @@ export default function UpgradePage() {
                   href={`/login?next=${encodeURIComponent('/upgrade?purchase=whop')}`}
                   className="lp-btn-primary"
                   data-testid="upgrade-purchase-signin"
+                  style={{ minHeight: 44 }}
                 >
                   {t('UPGRADE_PURCHASE_SIGN_IN_CTA')}
                 </Link>
@@ -615,6 +619,9 @@ export default function UpgradePage() {
           </div>
         )}
 
+        {/* A Pro account sees the confirmation above and nothing to buy: no hero, plan cards or prices (page 3 review, #3020). */}
+        {!isPro && (
+          <>
         {/* Header */}
         <div style={{ textAlign: 'center', marginBottom: 48 }}>
           <h1 style={{ fontSize: 'clamp(1.75rem, 5vw, 2.75rem)', fontWeight: 900, margin: '0 0 14px', lineHeight: 1.1 }}>
@@ -815,13 +822,13 @@ export default function UpgradePage() {
               </p>
               {/* inline-flex + minHeight, not padding: this is a standalone
                   link rather than one inside a sentence, so WCAG 2.2 SC 2.5.8's
-                  inline exception does not cover it and it needs the real 24px.
+                  inline exception does not cover it and it needs the real 44px (page 3 review).
                   Measured 81x15 before. */}
               <Link
                 href="/arena"
                 style={{
                   fontSize: 'var(--fs-label)', color: 'var(--txt3)', textDecoration: 'underline',
-                  display: 'inline-flex', alignItems: 'center', minHeight: 24,
+                  display: 'inline-flex', alignItems: 'center', minHeight: 44,
                 }}
               >
                 {t('UPGRADE_BACK_TO_ARENA_LINK')}
@@ -830,6 +837,8 @@ export default function UpgradePage() {
           )}
         </div>
 
+          </>
+        )}
       </div>
     </div>
   );
