@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { StrategySignal, StrategyVerdict, SIGNAL_OLD_BARS } from '@/lib/useEMAStrategy';
+import { StrategySignal, StrategyVerdict, SIGNAL_OLD_BARS, type StrategyCondition } from '@/lib/useEMAStrategy';
 import { CoinId } from '@/lib/marketStore';
 import { currencyPrefix } from '@/lib/coins';
 import { ROUND_TRIP_COST_PCT, TAKER_FEE_PCT, SLIPPAGE_PCT } from '@/lib/backtestEngine';
@@ -282,7 +282,6 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
           fontSize: 'var(--fs-micro)', color: 'var(--amber)',
           marginBottom: 10, lineHeight: 1.4,
         }}>
-          <span aria-hidden style={{ width: 4, height: 4, borderRadius: '50%', background: 'var(--amber)', flexShrink: 0 }} />
           {signal.verdictChangedBySelection ? (
             <span>{t('EMA_SIGNAL_SEL_CHANGED', { selection: signal.selectionLabel ?? '', coin: coin ? coin.toUpperCase() : t('EMA_SIGNAL_THIS_COIN') })}</span>
           ) : (
@@ -301,71 +300,68 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
           fontSize: 'var(--fs-micro)', color: 'var(--txt2)',
           marginBottom: 10, lineHeight: 1.4,
         }}>
-          <span aria-hidden style={{ width: 4, height: 4, borderRadius: '50%', background: 'var(--txt3)', flexShrink: 0 }} />
           <span>{t('EMA_SIGNAL_MARKERS_FILTERED')}</span>
         </div>
       )}
 
-      {/* Conditions grid - each chip clickable to explain */}
-      {signal.conditions.length > 0 && (
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))',
-          gap: 5,
-          marginBottom: isSetup ? 10 : 0,
-        }}>
-          {signal.conditions.map((c, i) => {
-            const pass = c.pass;
-            const condLabel = (l: string) => { const k = COND_LABEL_KEYS[l]; return k ? t(k) : l; };
-            /* --green-fg for the PASS text, not --green-2 (#738). The row is a
-               7% wash of its own signal colour, and in terminal light --green
-               (#14702c) on that wash measures 4.66 by token arithmetic, 4.41
-               rendered - QA's figure, seven of these on /arena. --green-fg is
-               6.29 there and aliases --green in the other three contexts, so
-               nothing else moves.
-               `col` also feeds the row's border via withAlpha(col,'22'), which
-               is a 13% line rather than text, so it is unaffected by the swap
-               in every practical sense.
-               RED IS LEFT ALONE, and measured rather than assumed: --red on
-               its 7% wash is 6.84 / 5.75 / 4.89 / 5.92 across the four
-               contexts. It passes. --red-fg would raise the worst to 7.50,
-               but tokenising a passing colour to match a pattern is exactly
-               what dropped .scan-badge from 4.85 to 4.47 on this issue's
-               sibling - so it needs its own measurement and its own decision,
-               not this commit. */
-            /* An amber caution row (counter-trend): not a pass and not a fail, so it takes neither green nor red. */
-            const warn = c.warn === true;
-            const col  = warn ? 'var(--amber)' : pass === true ? 'var(--green-fg)' : pass === false ? 'var(--red)' : 'var(--txt-dim)';
-            const icon = warn ? '!' : pass === true ? '✓' : pass === false ? '✗' : '';   // an undetermined row has no mark (QA signed-out matrix: a bare dash)
-            return (
-              /* #939: the explain action was click-only. Spread conditionally -
-                 a row that cannot explain must not advertise a role or take
-                 focus, or the keyboard tab order fills with dead stops. */
-              <div
-                key={i}
-                title={canExplain ? t('EMA_SIGNAL_COND_EXPLAIN_TITLE', { label: condLabel(c.label) }) : (c.detailKey ? t(c.detailKey, c.detailVars) : c.detail)}
-                {...(canExplain
-                  ? activatable(() => fireExplain(buildConditionPrompt(c.label, c.pass, c.detail, coin!, tf), coin!))
-                  : {})}
-                style={{
-                  display: 'flex', alignItems: 'center', gap: 6,
-                  /* NEUTRAL ROW, COLOUR ONLY ON THE MARK (#2875 G8): the row used to be tinted and bordered red, green or amber; now only the tick or cross carries the colour. */
-                  padding: '5px 0',
-                  cursor: canExplain ? 'pointer' : 'default',
-                  transition: 'opacity 0.15s',
-                }}
-                onMouseEnter={e => { if (canExplain) (e.currentTarget as HTMLDivElement).style.opacity = '0.75'; }}
-                onMouseLeave={e => { (e.currentTarget as HTMLDivElement).style.opacity = '1'; }}
-              >
-                <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: col, flexShrink: 0, minWidth: 10 }}>{icon}</span>
-                <span style={{ fontSize: 'var(--fs-caption)', color: warn ? 'var(--txt2)' : pass === null ? 'var(--txt-dim)' : 'var(--txt2)', lineHeight: 1.2 }}>
-                  {warn ? (c.detailKey ? t(c.detailKey) : c.detail) : condLabel(c.label)}
-                </span>
+      {/* THE LEDGER (owner picked design A, 2026-12-14): the score and the side it leans, one cell per check, then each check with what it read and its verdict. */}
+      {signal.conditions.length > 0 && (() => {
+        const checks = signal.conditions.filter(c => !c.warn);
+        /* What the verdict column says: the check's own answer, or, where something was read and it has none, the reading judged for the same side.
+           The check's own answer is kept beside it for the explain question. */
+        const explain = (c: StrategyCondition) => fireExplain(buildConditionPrompt(c.label, c.pass, c.detail, coin!, tf), coin!);
+        const rows = checks.map(c => ({ ...c, pass: c.pass ?? c.judged ?? null }));
+        const agree = rows.filter(c => c.pass === true).length;
+        const against = rows.filter(c => c.pass === false).length;
+        const lean = agree > against ? signal.lean ?? null : null;
+        const tone = (p: boolean | null) => (p === true ? 'var(--green-fg)' : p === false ? 'var(--red)' : 'var(--txt3)');
+        const condLabel = (l: string) => { const k = COND_LABEL_KEYS[l]; return k ? t(k) : l; };
+        const read = (r: StrategyCondition['reading']) => (!r ? '' : 'text' in r ? r.text : t(r.key, r.vars));
+        const head: React.CSSProperties = { fontSize: 'var(--fs-micro)', fontWeight: 600, color: 'var(--txt3)', textAlign: 'start', padding: '0 0 8px' };
+        const cell: React.CSSProperties = { padding: '11px 0', borderTop: '1px solid var(--bdr)', verticalAlign: 'top', lineHeight: 1.4 };
+        return (
+          <div style={{ fontVariantNumeric: 'tabular-nums', marginBottom: isSetup ? 10 : 0 }}>
+            <div style={{ fontSize: 'var(--fs-label)', fontWeight: 600, color: 'var(--txt2)' }}>{t('EMA_CHECKLIST_TITLE')}</div>
+            <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, marginTop: 8 }}>
+              <div style={{ fontSize: '2.4rem', fontWeight: 700, lineHeight: 1, color: 'var(--txt)' }} dir="ltr">{agree}<span style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--txt3)' }}>/{checks.length}</span></div>
+              <div style={{ textAlign: 'end', fontSize: 'var(--fs-caption)', color: 'var(--txt2)' }}>
+                {t('EMA_CHECKLIST_AGREE')}
+                <b style={{ display: 'block', fontSize: 'var(--fs-body)', color: lean === 'long' ? 'var(--green-fg)' : lean === 'short' ? 'var(--red)' : 'var(--txt2)' }}>
+                  {t(lean === 'long' ? 'EMA_LEAN_LONG' : lean === 'short' ? 'EMA_LEAN_SHORT' : 'EMA_LEAN_NONE')}
+                </b>
               </div>
-            );
-          })}
-        </div>
-      )}
+            </div>
+            <div aria-hidden="true" style={{ display: 'grid', gridTemplateColumns: `repeat(${checks.length}, minmax(0, 1fr))`, gap: 4, margin: '16px 0 4px' }}>
+              {rows.map((c, i) => <i key={i} style={{ height: 4, background: c.pass === null ? 'var(--bdr2)' : tone(c.pass) }} />)}
+            </div>
+            {signal.conditions.filter(c => c.warn).map((c, i) => (
+              <div key={i} style={{ fontSize: 'var(--fs-caption)', color: 'var(--amber)', marginTop: 8, lineHeight: 1.45 }}>{c.detailKey ? t(c.detailKey) : c.detail}</div>
+            ))}
+            <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: 16, fontSize: 'var(--fs-caption)' }}>
+              <thead><tr><th scope="col" style={head}>{t('EMA_COL_CHECK')}</th><th scope="col" style={{ ...head, paddingInline: 8 }}>{t('EMA_COL_READING')}</th><th scope="col" style={{ ...head, textAlign: 'end' }}>{t('EMA_COL_VERDICT')}</th></tr></thead>
+              <tbody>
+                {rows.map((c, i) => {
+                  const title = canExplain ? t('EMA_SIGNAL_COND_EXPLAIN_TITLE', { label: condLabel(c.label) }) : (c.detailKey ? t(c.detailKey, c.detailVars) : c.detail);
+                  return (
+                    <tr key={i} title={title}>
+                      <td style={{ ...cell, color: 'var(--txt)' }}>
+                        {canExplain ? (
+                          <button type="button" onClick={() => explain(checks[i])}
+                            style={{ display: 'block', background: 'none', border: 0, padding: 0, margin: 0, font: 'inherit', lineHeight: 'inherit', color: 'inherit', textAlign: 'start', cursor: 'pointer' }}>{condLabel(c.label)}</button>
+                        ) : condLabel(c.label)}
+                      </td>
+                      <td style={{ ...cell, color: 'var(--txt2)', paddingInline: 8 }}>{read(c.reading)}</td>
+                      <td style={{ ...cell, textAlign: 'end', fontWeight: 600, color: tone(c.pass) }}>
+                        {t(c.pass === true ? 'EMA_VERDICT_AGREES' : c.pass === false ? 'EMA_VERDICT_AGAINST' : 'MULTI_TF_ALIGNMENT_VERDICT_NO_DATA')}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        );
+      })()}
 
       {/* SL / TP - only for actionable setups */}
       {isSetup && signal.sl && signal.tp && (
@@ -475,7 +471,6 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
           onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.background = 'color-mix(in srgb, var(--accent-2) 6%, transparent)'; }}
         >
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-            <svg width="12" height="12" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 1.5C10.4 5.2 11.8 6.6 15.5 7 11.8 7.4 10.4 8.8 10 12.5 9.6 8.8 8.2 7.4 4.5 7 8.2 6.6 9.6 5.2 10 1.5Z" fill="currentColor" /></svg>
             {t('EMA_SIGNAL_EXPLAIN')}
           </span>
         </button>

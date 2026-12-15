@@ -51,8 +51,7 @@ export default function CycleDayCounter() {
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
           <span style={{
-            width: 7, height: 7, borderRadius: '50%', background: dotColor,
-            boxShadow: `0 0 6px ${withAlpha(dotColor, '88')}`, flexShrink: 0,
+            width: 7, height: 7, borderRadius: '50%', background: dotColor, flexShrink: 0,
           }} />
           <span style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)' }}>
             {t('CYCLE_DAY_COUNTER_HEADER')}
@@ -60,8 +59,7 @@ export default function CycleDayCounter() {
         </div>
         <span suppressHydrationWarning style={{
           fontSize: 'var(--fs-micro)', fontWeight: 700,
-          color: dotColor, background: withAlpha(dotColor, '18'), border: `0.5px solid ${withAlpha(dotColor, '44')}`,
-          padding: '2px 7px', borderRadius: 20,
+          color: dotColor,
         }}>{label}</span>
       </div>
 
