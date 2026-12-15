@@ -63,7 +63,7 @@ export default function GexTable() {
       </div>
 
       {/* Plain one-liner: what this whole panel is, for someone new to options */}
-      <div className="gex-subtitle" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', lineHeight: 1.5, margin: '2px 0 8px' }}>
+      <div className="gex-subtitle" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', lineHeight: 1.5, margin: '2px 0 8px', padding: '0 14px' }}>
         {t('GEX_TABLE_SUBTITLE')}
       </div>
 

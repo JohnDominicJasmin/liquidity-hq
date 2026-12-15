@@ -31,6 +31,7 @@ import PageHintLine from '@/components/PageHintLine';
 import { track } from '@/lib/analytics';
 import { SHOW_PERFORMANCE_STATS } from '@/lib/flags';
 import { alertErrorText } from '@/lib/alertErrorText';
+import { ACTIVE_ALERT_CAP } from '@/lib/ownRowLimits';
 import { useFormDraft } from '@/lib/useFormDraft';
 import { TEXT_LIMITS } from '@/lib/ownRowLimits';
 import { dateLocale } from '@/lib/dateLocale';
@@ -845,21 +846,27 @@ export default function AlertsPage() {
                 {testState === 'sending' ? t('ALERTS_TEST_SENDING') : testState === 'ok' ? t('ALERTS_TEST_SENT_OK2') : testState === 'err' ? t('ALERTS_TEST_FAILED') : t('ALERTS_SEND_TEST_BUTTON')}
               </button>
               <TelegramTestAlertButton />
-              <button
-                className="tjx-link"
-                onClick={() => setConfirmDisconnect(true)}
-                disabled={disconnecting}
-                aria-expanded={confirmDisconnect}
-              >
-                {disconnecting ? t('ALERTS_DISCONNECTING') : t('ALERTS_DISCONNECT_BUTTON')}
-              </button>
+              {/* While the question is open the confirm row below IS the Disconnect control; a second Disconnect above it would read as two (page 2 review). */}
+              {!confirmDisconnect && (
+                <button
+                  className="tjx-link"
+                  onClick={() => setConfirmDisconnect(true)}
+                  disabled={disconnecting}
+                  aria-expanded={false}
+                >
+                  {disconnecting ? t('ALERTS_DISCONNECTING') : t('ALERTS_DISCONNECT_TELEGRAM_BUTTON')}
+                </button>
+              )}
             </div>
             {testState === 'err' && <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)', marginTop: 8 }}>{testErr}</div>}
             {confirmDisconnect && (
-              <div data-testid="telegram-disconnect-confirm" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 10 }}>
-                <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)' }}>{t('ALERTS_DISCONNECT_CONFIRM')}</span>
-                <button type="button" className="tg-action-btn" onClick={() => setConfirmDisconnect(false)}>{t('ALERTS_DISCONNECT_KEEP')}</button>
-                <button type="button" className="tg-action-btn tg-btn-secondary" onClick={() => { void disconnectTelegram(); }}>{t('ALERTS_DISCONNECT_BUTTON')}</button>
+              <div data-testid="telegram-disconnect-confirm" role="group" aria-label={t('ALERTS_DISCONNECT_CONFIRM2')}
+                   onKeyDown={e => { if (e.key === 'Escape') setConfirmDisconnect(false); }}
+                   style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 10 }}>
+                <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', flexBasis: '100%' }}>{t('ALERTS_DISCONNECT_CONFIRM2')}</span>
+                {/* Cancel is the safe choice and takes focus; Escape cancels. Disconnect is the only red control here (owner, page 14: no "Keep connected"). */}
+                <button type="button" className="tg-action-btn" autoFocus disabled={disconnecting} style={{ minHeight: 44 }} onClick={() => setConfirmDisconnect(false)}>{t('ALERTS_DISCONNECT_CANCEL')}</button>
+                <button type="button" className="tg-action-btn tg-btn-danger" disabled={disconnecting} style={{ minHeight: 44 }} onClick={() => { void disconnectTelegram(); }}>{t(disconnecting ? 'ALERTS_DISCONNECTING' : 'ALERTS_DISCONNECT_BUTTON')}</button>
               </div>
             )}
             {disconnectError && <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)', marginTop: 8 }}>{disconnectError}</div>}
@@ -1119,9 +1126,14 @@ export default function AlertsPage() {
           </div>
           {paError && <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)', marginTop: 8 }}>{paError}{paError === t('ALERTS_ERR_SIGN_IN') && <SignInAgainLink />}</div>}
           {paAtLimit && oldestAlert && (
-            <button type="button" className="tjx-outline fit" data-testid="remove-oldest-and-add" disabled={paAdding} onClick={() => { void removeOldestAndAdd(); }} style={{ marginTop: 8, minHeight: 44 }}>
-              {t('ALERTS_REMOVE_OLDEST_AND_ADD', { alert: `${oldestAlert.coin.toUpperCase()} ${oldestAlert.direction === 'above' ? t('ALERTS_DIR_ABOVE_OPTION') : t('ALERTS_DIR_BELOW_OPTION')} ${oldestAlert.target_price}` })}
-            </button>
+            <div style={{ marginTop: 8 }}>
+              <button type="button" className="tjx-outline fit" data-testid="remove-oldest-and-add" aria-describedby="pa-replace-note" disabled={paAdding} onClick={() => { void removeOldestAndAdd(); }}>
+                {t('ALERTS_REPLACE_OLDEST_BUTTON')}
+              </button>
+              <div id="pa-replace-note" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 6 }}>
+                {t('ALERTS_REPLACE_OLDEST_NOTE', { alert: `${oldestAlert.coin.toUpperCase()} ${oldestAlert.direction === 'above' ? t('ALERTS_DIR_ABOVE_OPTION') : t('ALERTS_DIR_BELOW_OPTION')} ${oldestAlert.target_price}` })}
+              </div>
+            </div>
           )}
           {/* Under the form and above the saved alerts, so it is read both when saving one and beside the ones already saved. Plain lines, the button is the one action (#2875 G2, G3). */}
           <div role="status">

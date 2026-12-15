@@ -33,6 +33,25 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
   /* Which fields are CHOSEN (lib/settings.ts `chosen`): the keys the server holds a write timestamp for, plus the ones edited on this device. */
   const [chosen, setChosen] = useState<ReadonlySet<string>>(() => new Set<string>());
   const noteChosen = useCallback((keys: string[]) => { if (keys.length) setChosen(prev => (keys.every(k => prev.has(k)) ? prev : new Set([...prev, ...keys]))); }, []);
+  /* THE CHOSEN FIELDS ARE KEPT IN THIS BROWSER, PER ACCOUNT (DATA-1 / QA's settings run): without it a reload showed an empty field for about a second until the settings row came back, and a customer who sees an
+     empty box thinks it was lost. The browser's copy of the values is already shown at once; this says which of them are the customer's own. The server's list is still read and wins on the next load. */
+  const chosenOwnerRef = useRef<string | null>(null);
+  const skipChosenWrite = useRef(false);   // the pass right after an account change still holds the OLD account's set: it must not be written under the new key
+  useEffect(() => {
+    const id = user?.id ?? null;
+    if (id === chosenOwnerRef.current) return;
+    chosenOwnerRef.current = id;
+    skipChosenWrite.current = true;
+    let kept: string[] = [];
+    if (id) { try { const j = JSON.parse(localStorage.getItem(`lhq_settings_chosen_v1:${id}`) ?? '[]'); if (Array.isArray(j)) kept = j.filter((k): k is string => typeof k === 'string'); } catch { /* unreadable: nothing kept */ } }
+    setChosen(new Set(kept));
+  }, [user?.id]);
+  useEffect(() => {
+    const id = user?.id;
+    if (skipChosenWrite.current) { skipChosenWrite.current = false; return; }
+    if (!id || chosenOwnerRef.current !== id || chosen.size === 0) return;
+    try { localStorage.setItem(`lhq_settings_chosen_v1:${id}`, JSON.stringify([...chosen])); } catch { /* ignore */ }
+  }, [chosen, user?.id]);
   // #1246/#1347: see lib/settings.ts's own comment on why this is separate
   // from `loading` and why it's a tri-state, not a boolean. 'loading' until
   // the authoritative source (DB row for a signed-in user, or a confirmed

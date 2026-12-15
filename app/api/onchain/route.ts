@@ -187,7 +187,8 @@ export async function GET(req: NextRequest) {
         const e = await r.json().catch(() => ({})) as { error?: string };
         throw new Error(e.error ?? 'AI error');
       }
-      const d = await r.json();
+      /* A 2xx WHOSE BODY IS NOT JSON is a failed answer: the use is given back, as for the other failures here (DATA-1). */
+      const d = await r.json().catch(async (e: unknown) => { await giveBack(); throw e; });
       /* Not awaited: accounting only; recordAiCall swallows and reports its own errors. */
       void recordAiCall({ userId: authData.user.id, callType: 'onchain', model: d.model ?? 'grok-4.3', usage: d.usage });
       const msg = (d.output as Array<{ type: string; content?: Array<{ text: string }> }>)
