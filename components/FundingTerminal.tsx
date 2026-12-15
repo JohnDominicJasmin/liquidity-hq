@@ -263,7 +263,7 @@ function drawFullChart(canvas: HTMLCanvasElement, pts: FRPoint[], isLight: boole
     ctx.stroke();
     ctx.fillStyle = g === 0
       ? (isLight ? 'rgba(0,0,0,0.6)' : 'rgba(255,255,255,0.5)')
-      : (isLight ? 'rgba(0,0,0,0.35)' : 'rgba(255,255,255,0.22)');
+      : (isLight ? 'rgba(0,0,0,0.62)' : 'rgba(255,255,255,0.55)');   // axis words are read, so 4.5:1 or better on either ground (design review)
     ctx.fillText((g * 100).toFixed(3) + '%', PL - 5, y);
   });
 
@@ -312,7 +312,7 @@ function drawFullChart(canvas: HTMLCanvasElement, pts: FRPoint[], isLight: boole
 
   ctx.textAlign    = 'center';
   ctx.textBaseline = 'top';
-  ctx.fillStyle    = isLight ? 'rgba(0,0,0,0.4)' : 'rgba(255,255,255,0.25)';
+  ctx.fillStyle    = isLight ? 'rgba(0,0,0,0.62)' : 'rgba(255,255,255,0.55)';
   /* A date is written only where it fits (owner, page 9: "Dec 13" printed into "Dec 14"): clear of the one before it and of the last, which is always shown. */
   const labelAt = (ts: number) => {
     const d = new Date(ts);
