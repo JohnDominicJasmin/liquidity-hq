@@ -57,9 +57,9 @@ const COUNTRIES: { flag: string; name: string; code?: string }[] = [
   { flag: '🌐', name: 'Other' },
 ];
 
-const STEP_COPY: { headlineKeys: [LabelKey, LabelKey]; descKey: LabelKey }[] = [
-  { headlineKeys: ['ONBOARDING_FLOW_HEADLINE_PROFILE_1',    'ONBOARDING_FLOW_HEADLINE_PROFILE_2'],    descKey: 'ONBOARDING_FLOW_DESC_PROFILE'    },
-  { headlineKeys: ['ONBOARDING_FLOW_HEADLINE_STYLE_1',      'ONBOARDING_FLOW_HEADLINE_STYLE_2'],      descKey: 'ONBOARDING_FLOW_DESC_STYLE'      },
+const STEP_COPY: { titleKey: LabelKey; descKey: LabelKey }[] = [
+  { titleKey: 'ONBOARDING_FLOW_TITLE_PROFILE', descKey: 'ONBOARDING_FLOW_DESC_PROFILE' },
+  { titleKey: 'ONBOARDING_FLOW_TITLE_STYLE', descKey: 'ONBOARDING_FLOW_DESC_STYLE' },
 ];
 
 /* ── Reusable check glyph for selection indicators ── */
@@ -340,7 +340,6 @@ export default function OnboardingFlow({ onStartTour }: Props) {
     );
   }
 
-  const meta   = STEP_META[step];
   const isLast = step === STEP_META.length - 1;
   const copy   = STEP_COPY[step];
 
@@ -385,9 +384,6 @@ export default function OnboardingFlow({ onStartTour }: Props) {
     const tfMap: Record<TradeStyle, '1m' | '5m' | '15m' | '30m' | '1h' | '4h' | '1d'> = {
       scalp: '5m', swing: '4h', both: '15m', learning: '15m',
     };
-    const acctMap: Record<Acct, number> = {
-      '1k5k': 2500, '5k25k': 10000, '25k100k': 50000, '100kplus': 150000,
-    };
     /* THE ANSWERS ARE SAVED FIRST, AND THE PROFILE IS MARKED COMPLETE ONLY IF THAT SUCCEEDED (#1113, QA).
        This used to call `update()`, which returns at once and saves 800ms later, and then wrote `profile_complete: true` straight away.
        So a failed settings save left the account marked done with every answer missing: the wizard never came back and the answers
@@ -400,7 +396,8 @@ export default function OnboardingFlow({ onStartTour }: Props) {
         display_name:       displayName || null,
         country:            country     || null,
         trading_style:      tradeStyle  ?? null,
-        ...(acct       ? { account_size: acctMap[acct]      } : {}),
+        /* the RANGE the person picked, not a dollar figure made up from it (first-hour bug hunt #3) */
+        ...(acct       ? { account_range: acct              } : {}),
         ...(tradeStyle ? { default_tf:   tfMap[tradeStyle]  } : {}),
       }, signal));
       if (!saved) {
@@ -467,19 +464,11 @@ export default function OnboardingFlow({ onStartTour }: Props) {
           <div key={step} ref={stepRef} className="obw-step">
             {/* Step meta */}
             <div className="obw-eyebrow">
-              <span className="k">{t('ONBOARDING_FLOW_STEP_PREFIX', { num: String(step + 1).padStart(2, '0') })}</span>
-              <span className="d">/ {String(STEP_META.length).padStart(2, '0')}</span>
-              <span className="d">- {t(meta.labelKey).toUpperCase()}</span>
+              <span className="k">{t('ONBOARDING_FLOW_STEP_COUNT', { num: String(step + 1), total: String(STEP_META.length) })}</span>
             </div>
 
             {/* Headline */}
-            <h1 className="obw-headline">
-              {copy.headlineKeys.map((k, i) => (
-                <span key={i} style={{ display: 'block' }} className={i === copy.headlineKeys.length - 1 ? 'accent' : undefined}>
-                  {t(k)}
-                </span>
-              ))}
-            </h1>
+            <h1 className="obw-headline">{t(copy.titleKey)}</h1>
             <div className="obw-desc">{t(copy.descKey)}</div>
 
             {/* ── Step 0: Profile ── */}
@@ -496,7 +485,7 @@ export default function OnboardingFlow({ onStartTour }: Props) {
                     type="text"
                     value={displayName}
                     onChange={e => setDisplayName(e.target.value)}
-                    placeholder={t('ONBOARDING_FLOW_DISPLAY_NAME_PLACEHOLDER')}
+                    placeholder={t('ONBOARDING_FLOW_DISPLAY_NAME_PLACEHOLDER2')}
                     maxLength={32}
                     className="obw-input"
                   />

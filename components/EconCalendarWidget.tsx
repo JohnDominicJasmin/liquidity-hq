@@ -9,7 +9,6 @@ import type { LabelKey } from '@/lib/labelKeys';
 import { getAuthToken } from '@/lib/supabase';
 import { econImpactKey, econImpactWordKey, type EconImpact } from '@/lib/classify';
 import { localZoneAbbr } from '@/lib/resetTime';
-import { withAlpha } from '@/lib/color';
 import { calendarFromResponse } from '@/lib/econCalendarFeed';
 import { useNews } from '@/components/NewsProvider';
 import { ageLabel } from '@/lib/ageLabel';
@@ -188,8 +187,8 @@ export default function EconCalendarWidget() {
               {/* No chip for an impact the classifier does not know, rather than a dash (#1185 D17). */}
               {econImpactWordKey(e.impact) && (
                 <span className="ecw-impact-chip" style={{
-                  fontSize: 'var(--fs-micro)', fontWeight: 700, padding: '2px 6px',
-                  color: col, background: withAlpha(col, '22'), flexShrink: 0,
+                  fontSize: 'var(--fs-micro)', fontWeight: 700,
+                  color: col, flexShrink: 0,
                 }}>
                   {t(econImpactWordKey(e.impact)!)}
                 </span>
