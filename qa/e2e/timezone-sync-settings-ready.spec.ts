@@ -50,6 +50,15 @@ test.skip(!AUTH_READY, AUTH_SKIP_REASON);
 
 writesAccountA(test);
 
+async function storedTimezone(page: import('@playwright/test').Page): Promise<string | null> {
+  return page.evaluate(async () => {
+    const raw = Object.keys(localStorage).find(k => k.startsWith('sb-') && k.endsWith('-auth-token'));
+    const token = raw ? JSON.parse(localStorage.getItem(raw)!).access_token : null;
+    const res = await fetch('/api/settings', { headers: { Authorization: `Bearer ${token}` } });
+    const body = await res.json() as { settings?: { timezone?: string | null }; timezone?: string | null };
+    return body.settings?.timezone ?? body.timezone ?? null;
+  });
+}
 async function resetTimezone(page: import('@playwright/test').Page, timezone: string) {
   const result = await page.evaluate(async (tz) => {
     const raw = Object.keys(localStorage).find(k => k.startsWith('sb-') && k.endsWith('-auth-token'));
@@ -105,27 +114,22 @@ test.describe('TimezoneSync must not write before settings are ready, and must s
     }
   });
 
-  test('a successful read with a real mismatch fires exactly one correcting PATCH', async ({ browser }) => {
+  test('a successful read with a stored zone that differs from the browser\'s leaves it alone: zero PATCHes, the stored zone stays', async ({ browser }) => {
     const ctx = await signedInContext(browser, 'a');
     const page = await ctx.newPage();
     await installPaidAiFence(page);   // #1632: refuse any paid AI path this spec has not stubbed
     try {
-      // Seed an obviously-wrong saved timezone so any real browser locale
-      // counts as a mismatch, deterministically.
       await gotoSignedIn(page, '/about');
       await resetTimezone(page, 'Pacific/Kiritimati');
 
       const tracker = trackTimezonePatches(page);
       await page.goto('/about');
+      await page.waitForTimeout(8_000);   // longer than the old correcting write took, so zero is not "not yet"
 
-      await expect.poll(tracker.count, {
-        message: 'the corrected timezone PATCH never fired after a successful read with a real mismatch',
-        timeout: 10_000,
-      }).toBeGreaterThan(0);
-
-      expect(tracker.count(), `expected exactly one correcting PATCH, got ${tracker.count()}: ${JSON.stringify(tracker.bodies)}`).toBe(1);
-      expect(tracker.bodies[0], 'the PATCH must not still carry the seeded mismatched value').not.toContain('Pacific/Kiritimati');
+      expect(tracker.count(), `a stored zone was overwritten by the browser's: ${JSON.stringify(tracker.bodies)}`).toBe(0);
+      expect(await storedTimezone(page), 'the stored zone changed').toBe('Pacific/Kiritimati');
     } finally {
+      await resetTimezone(page, 'UTC').catch(() => {});   // leave the shared fixture with a plain zone
       await ctx.close();
     }
   });
@@ -152,24 +156,17 @@ test.describe('TimezoneSync must not write before settings are ready, and must s
     }
   });
 
-  test('sticky-ready: a failed background refresh does not stop a real mismatch from correcting afterward', async ({ browser }) => {
+  test('a failed background refresh does not make the sync overwrite a stored zone', async ({ browser }) => {
     const ctx = await signedInContext(browser, 'a');
     const page = await ctx.newPage();
     await installPaidAiFence(page);   // #1632: refuse any paid AI path this spec has not stubbed
     try {
-      // Reach 'ready' first with a real mismatch already seeded, so the
-      // FIRST load's own correction is expected and not part of what this
-      // test is checking - only the SECOND mismatch, introduced after a
-      // background failure, is the actual assertion.
       await gotoSignedIn(page, '/about');
       await resetTimezone(page, 'Pacific/Kiritimati');
-      const firstLoadTracker = trackTimezonePatches(page);
       await page.goto('/about');
-      await expect.poll(firstLoadTracker.count, { timeout: 10_000 }).toBeGreaterThan(0);
+      await page.waitForTimeout(4_000);
 
-      // Inject a background failure and trigger a real refresh() via the
-      // same mechanism as arena-sticky-ready-background-refresh.spec.ts -
-      // the Alerts page's Telegram-link poll.
+      // Inject a background failure and trigger a real refresh() via the same mechanism as arena-sticky-ready-background-refresh.spec.ts - the Alerts page's Telegram-link poll.
       await page.route(`${SUPABASE_URL}/rest/v1/**`, route => {
         const url = route.request().url();
         if (!/user_settings/.test(url)) return route.fallback();
@@ -179,25 +176,20 @@ test.describe('TimezoneSync must not write before settings are ready, and must s
       const connectBtn = page.getByRole('button', { name: /connect telegram/i });
       const alreadyLinked = await connectBtn.isVisible({ timeout: 5_000 }).catch(() => false);
       if (!alreadyLinked) {
-        test.info().annotations.push({ type: 'result', description: 'SKIPPED MECHANISM: account already has Telegram linked, same fallback as arena-sticky-ready-background-refresh.spec.ts - not independently exercised this run.' });
+        test.info().annotations.push({ type: 'result', description: 'SKIPPED MECHANISM: account already has Telegram linked, same fallback as arena-sticky-ready-background-refresh.spec.ts - not independently exercised' });
         return;
       }
       await connectBtn.click();
       await page.waitForTimeout(4_000); // one poll tick against the injected failure
 
-      // Now seed a NEW mismatch, clear the injected failure, and confirm a
-      // fresh correcting PATCH still fires - proving settingsLoadStatus
-      // never got stuck at 'error' from the background failure.
       await page.unroute(`${SUPABASE_URL}/rest/v1/**`);
-      await resetTimezone(page, 'Pacific/Kiritimati');
-      const secondTracker = trackTimezonePatches(page);
+      const tracker = trackTimezonePatches(page);
       await page.goto('/about');
-
-      await expect.poll(secondTracker.count, {
-        message: 'no correcting PATCH fired after the background failure - sticky-ready may have regressed, silently stopping this sync',
-        timeout: 10_000,
-      }).toBeGreaterThan(0);
+      await page.waitForTimeout(8_000);
+      expect(tracker.count(), `after a failed background refresh the sync overwrote the stored zone: ${JSON.stringify(tracker.bodies)}`).toBe(0);
+      expect(await storedTimezone(page), 'the stored zone changed').toBe('Pacific/Kiritimati');
     } finally {
+      await resetTimezone(page, 'UTC').catch(() => {});
       await ctx.close();
     }
   });
