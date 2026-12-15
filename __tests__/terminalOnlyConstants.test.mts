@@ -102,7 +102,7 @@ const BASELINE: Record<string, number> = {
   /* #2896 removed tracked capitals from inline styles: Briefing 43 -> 39, Dashboard 15 -> 11, Funding 34 -> 32, Landing 163 -> 117, Liq 54 -> 48, Markets 30 -> 25. */
   /* The page polish drafts (#2875) then took Briefing 39 -> 38 and Landing 117 -> 114. */
   /* 38 -> 29 with #3258: the Yen Watch bar, its 158 / 160 marks and the label chip were removed (the panel is the rate, its age and its source). */
-  'components/BriefingTerminal.tsx': 29,
+  'components/BriefingTerminal.tsx': 26,
   /* 9 -> 7 with #2653: the matrix scale-hint span (fontSize + fontWeight inline) was dropped for a one-line legend. */
   'components/CorrelationTerminal.tsx': 7,
   /* 16 -> 15 with #2131: the VWAP card's value became the vwap itself, so the sub-line that
@@ -112,12 +112,12 @@ const BASELINE: Record<string, number> = {
      room to regress into. */
   'components/DashboardTerminal.tsx': 11,
   'components/FundingTerminal.tsx': 32,
-  'components/LandingTerminal.tsx': 114,
+  'components/LandingTerminal.tsx': 106,
   'components/LiqTerminal.tsx': 48,
   /* 33 -> 30 with #943: the coin name became a <button> and its three
      inline typography values moved to .mkt-row-btn in globals.css.
      Lowered because the ratchet only holds if an improvement resets it. */
-  'components/MarketsTerminal.tsx': 24,
+  'components/MarketsTerminal.tsx': 23,
   'components/ScannerTerminal.tsx': 0,
 };
 

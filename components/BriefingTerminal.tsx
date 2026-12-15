@@ -15,7 +15,6 @@ import SessionCountdown from '@/components/SessionCountdown';
 import { useAuth } from '@/components/AuthProvider';
 import { BRIEF_AT_NAME, BRIEF_NAME, readTabItem, writeTabItem } from '@/lib/accountStorage';
 import { useGrokUsage } from '@/components/GrokUsageProvider';
-import { withAlpha } from '@/lib/color';
 import { accountRatio } from '@/lib/accountRatioVenue';
 import { getAuthToken } from '@/lib/supabase';
 import { nextResetLocalTime, localZoneAbbr } from '@/lib/resetTime';
@@ -471,27 +470,7 @@ export default function BriefingTerminal() {
         ) : (
           top3Setups.map(({ id, c, sq }, i) => {
             const isLong   = sq.dir === 'SHORT_SQ';
-            /* --red-fg for SHORT, --green-2 for LONG, and the asymmetry is
-               the measurement rather than an oversight (#775 cause 3).
-               The badge is a signal colour on a FIXED literal wash - the two
-               rgba() values below are the current design's red and green and
-               do not move with the theme - so the ground changes only with
-               --bg1 while the text changes with the palette. Measured on that
-               ground, all four contexts:
-
-                 SHORT  --red     6.43 / 5.76 / 4.45 / 6.01   terminal dark FAILS
-                        --red-fg  6.43 / 5.76 / 6.82 / 8.02
-                 LONG   --green-2 8.87 / 6.00 / 5.80 / 4.80   passes everywhere
-                        --green-fg                     6.48
-
-               So red takes the -fg token and green does not. On #738 it was the
-               other way round - green needed it, red passed - which is the
-               point: the -fg pattern belongs to a GROUND, not to a colour, and
-               applying it by symmetry is what took .scan-badge from 4.85 to
-               4.47. Green at 4.80 is thin but passing, and changing a passing
-               colour to tidy the expression is the same mistake.
-               The washes are left alone deliberately: tokenising them would
-               move the ground these numbers were measured against. */
+            /* --red-fg for SHORT, --green-2 for LONG (#775 cause 3): plain --red fails 4.5:1 on the dark panel. Plain words, no box (PM, page 9). */
             const dirColor = isLong ? 'var(--green-2)' : 'var(--red-fg)';
             const dirLabel = isLong ? t('BRIEFING_DIR_LONG2') : t('BRIEFING_DIR_SHORT2');
             const tags     = c ? getSignalTags(c, sq.dir as 'LONG_LIQ' | 'SHORT_SQ', t) : [];
@@ -503,31 +482,27 @@ export default function BriefingTerminal() {
                   padding: '11px 0',
                   borderBottom: isLast ? 'none' : '0.5px solid var(--bdr)',
                 }}>
-                  <div style={{ fontSize: 'var(--fs-label)', fontWeight: 800, color: 'var(--txt)', minWidth: 46, letterSpacing: '-0.3px' }}>
+                  <div style={{ fontSize: 'var(--fs-label)', fontWeight: 800, color: 'var(--txt)', minWidth: 46 }}>
                     {COIN_LABELS[id]}
                   </div>
                   <span style={{
-                    fontSize: 'var(--fs-caption)', fontWeight: 700, padding: '3px 9px', borderRadius: 0,
+                    fontSize: 'var(--fs-caption)', fontWeight: 700,
                     flexShrink: 0,
                     color: dirColor,
-                    background: isLong ? 'rgba(52,211,153,0.12)' : 'rgba(248,113,113,0.12)',
-                    border: `0.5px solid ${isLong ? 'rgba(52,211,153,0.35)' : 'rgba(248,113,113,0.35)'}`,
                   }}>
                     {dirLabel}
                   </span>
-                  <div style={{ display: 'flex', gap: 5, flex: 1, flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', columnGap: 12, rowGap: 4, flex: 1, flexWrap: 'wrap' }}>
                     {tags.map(tag => (
                       <span key={tag} style={{
                         fontSize: 'var(--fs-caption)', fontWeight: 600, color: 'var(--txt3)',
-                        background: 'var(--bg2)', borderRadius: 0,
-                        padding: '2px 6px',
                       }}>
                         {tag}
                       </span>
                     ))}
                   </div>
                   <div style={{ flexShrink: 0, display: 'flex', alignItems: 'baseline', gap: 1 }}>
-                    <span style={{ fontSize: 'var(--fs-data)', fontWeight: 800, color: sq.color, letterSpacing: '-0.5px' }}>
+                    <span style={{ fontSize: 'var(--fs-data)', fontWeight: 800, color: sq.color }}>
                       {sq.score}
                     </span>
                     <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', fontWeight: 500 }}>/100</span>
@@ -750,15 +725,12 @@ export default function BriefingTerminal() {
                 {shown.map(({ id, label, chips }, i) => (
                   <Link key={id} href={`/arena?coin=${id}`} style={{ textDecoration: 'none', display: 'block', borderBottom: i < shown.length - 1 ? '0.5px solid var(--bdr)' : 'none' }}>
                     <div className="nbs-row">
-                      <div style={{ fontSize: 'var(--fs-label)', fontWeight: 800, color: 'var(--txt)', minWidth: 48, letterSpacing: '-0.3px' }}>
+                      <div style={{ fontSize: 'var(--fs-label)', fontWeight: 800, color: 'var(--txt)', minWidth: 48 }}>
                         {label}
                       </div>
-                      <div style={{ display: 'flex', gap: 5, flex: 1, flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', columnGap: 14, rowGap: 4, flex: 1, flexWrap: 'wrap' }}>
                         {chips.map(chip => (
-                          <span key={chip.text} style={{
-                            fontSize: 'var(--fs-caption)', fontWeight: 700, padding: '2px 7px', borderRadius: 0, flexShrink: 0,
-                            color: chip.color, background: withAlpha(chip.color, '18'), border: `0.5px solid ${withAlpha(chip.color, '50')}`,
-                          }}>{chip.text}</span>
+                          <span key={chip.text} style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, flexShrink: 0, color: chip.color }}>{chip.text}</span>
                         ))}
                       </div>
                       <span className="nbs-arrow">›</span>
