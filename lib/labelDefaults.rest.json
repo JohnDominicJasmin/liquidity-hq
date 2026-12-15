@@ -2517,6 +2517,7 @@
   "LIQ_HEATMAP_LONG_SECTION_LABEL": "Long liquidations below",
   "ON_CHAIN_SCORE_TITLE": "On-Chain Composite Score",
   "ON_CHAIN_SCORE_SUBTITLE": "MVRV · SOPR · NVT · Exchange Flows · Whale Activity",
+  "ON_CHAIN_SCORE_AI_ESTIMATED": "AI-estimated from public sources",
   "ON_CHAIN_SCORE_UPDATED": "Updated {time}",
   "ON_CHAIN_SCORE_ANALYZE": "Analyze",
   "ON_CHAIN_SCORE_REANALYZE": "Re-analyze",
