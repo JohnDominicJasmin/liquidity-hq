@@ -3,7 +3,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useSettings } from '@/lib/settings';
 import { useMarket, COIN_LABELS, COIN_DEC, fmtPrice, type CoinId } from '@/lib/marketStore';
-import { Warn } from '@/components/icons';
+import { Warn, IconCheck, IconCross } from '@/components/icons';
 import EmptyState from '@/components/EmptyState';
 import Tip from '@/components/Tip';
 import { useLabels } from '@/lib/labels';
@@ -16,7 +16,7 @@ function fmtUSD(v: number) {
 export default function PositionSizer({ coin }: { coin: CoinId | '' }) {
   const router = useRouter();
   const { store } = useMarket();
-  const { settings, loading: settingsLoading, update: updateSettings } = useSettings();
+  const { settings, loading: settingsLoading, update: updateSettings, chosen } = useSettings();
   const { t } = useLabels();
   const searchParams = useSearchParams();
   const [account, setAccount] = useState(() => searchParams.get('acc') ?? '');
@@ -64,8 +64,9 @@ export default function PositionSizer({ coin }: { coin: CoinId | '' }) {
     if (settingsLoading || seededRef.current) return;
     seededRef.current = true;
     const urlParams = new URLSearchParams(window.location.search);
-    if (!urlParams.has('acc')  && settings.account_size) setAccount(String(settings.account_size));
-    if (!urlParams.has('risk') && settings.risk_pct)      setRiskPct(String(settings.risk_pct));
+    /* ONLY A CHOSEN FIGURE SEEDS THE CALCULATOR (path 11 hunt, S1): a default is not the person's account. */
+    if (!urlParams.has('acc')  && chosen.has('account_size') && settings.account_size) setAccount(String(settings.account_size));
+    if (!urlParams.has('risk') && chosen.has('risk_pct') && settings.risk_pct)      setRiskPct(String(settings.risk_pct));
   }, [settingsLoading, settings.account_size, settings.risk_pct]);
 
   /* Sync every input to the URL so the setup - entry, stop, TP, account,
@@ -235,7 +236,7 @@ export default function PositionSizer({ coin }: { coin: CoinId | '' }) {
               <div className={`ps-result${result.rrRatio >= 2 ? ' ps-result-good' : result.rrRatio < 1.5 ? ' ps-result-danger' : ''}`}>
                 <div className="ps-rlbl"><Tip text={t('CALC_SIZER_RR_TIP')}>{t('CALC_SIZER_RR_LABEL')}</Tip></div>
                 <div className="ps-rval">
-                  {result.rrRatio.toFixed(2)}R&nbsp;{result.rrRatio >= 2 ? '✓' : result.rrRatio < 1.5 ? '✗' : ''}
+                  {result.rrRatio.toFixed(2)}R&nbsp;{result.rrRatio >= 2 ? <IconCheck style={{ verticalAlign: '-2px' }} /> : result.rrRatio < 1.5 ? <IconCross style={{ verticalAlign: '-2px' }} /> : null}
                 </div>
               </div>
             )}
