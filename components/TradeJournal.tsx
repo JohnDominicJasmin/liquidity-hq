@@ -358,7 +358,8 @@ function Inner() {
   const toolsLocked  = proLocked || confirmedNotEntitled;
   const toolsUnknown = !proLocked && !authLoading && entitlementStatus === 'unknown';
 
-  const [tab,       setTab]       = useState<'log' | 'history' | 'stats' | 'rules' | 'shadow' | 'bias' | 'thesis'>('log');
+  /* Opens on History (the owner-approved picture). A link can ask for another tab by name (?tab=log, ?tab=stats ...): see the effect below. */
+  const [tab,       setTab]       = useState<'log' | 'history' | 'stats' | 'rules' | 'shadow' | 'bias' | 'thesis'>('history');
   const [trades,    setTrades]    = useState<Trade[]>([]);
   const [loading,   setLoading]   = useState(false);
   const [saving,    setSaving]    = useState(false);
@@ -746,6 +747,11 @@ function Inner() {
 
   /* Go to log tab if pre-filled from calc */
   useEffect(() => { if (sp.get('entry')) setTab('log'); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  /* A link that names a tab opens it (?tab=log, stats, rules, shadow, bias, thesis); anything else stays on History. */
+  useEffect(() => {
+    const asked = sp.get('tab');
+    if (asked === 'log' || asked === 'stats' || asked === 'rules' || asked === 'shadow' || asked === 'bias' || asked === 'thesis') setTab(asked);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* Save new trade */
   const saveTrade = async () => {
