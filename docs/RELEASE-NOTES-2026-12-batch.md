@@ -21,12 +21,12 @@ Nothing here is deployed. The release itself (merge to `main`, production deploy
 | Look and feel | One plain style across News, Hours, Calculator, Funding, Markets, Briefing, Liquidation map, Correlation and Research. No decorative dots or symbols. The error and offline screens and the empty News page have a small drawing. On phones Ask AI is the sixth tab, with no floating button, and the calendar time stays on one line. The Funding page fits a phone. Dashboard panels have even margins. Landing page: plain headings, real facts in the hero, 44 px tap areas. |
 | Data | The Briefing says when positioning data is not in yet. China's 2027 holiday dates from the State Council notice. Coins without a live feed refresh their price every minute. The Korean footer line on Disclaimer, Privacy and Terms is in Korean. |
 
-## Before this goes live (PM)
+## Before and after the deploy (PM)
 
 | Item | Detail |
 |---|---|
-| In-app cancel needs the Whop API key on production | Cancel in Settings only works where `WHOP_API_KEY` (with permission to cancel memberships) is set. Without it Settings keeps today's link to Whop, so the cancel lines above would not be true on production. Set it before the release deploy, or take the cancel line out of the changelog. |
-| Change email in Settings | It is in dev (Settings, Account; a confirmation link goes to the new address; hidden for Google accounts) but was never on a picture. The owner decides: show it on a picture, or switch it off for this release. The changelog does not mention it. |
+| After the deploy: confirm in-app cancel | `WHOP_API_KEY` is already set on production (created 8 December, with permission to cancel memberships). After the deploy PM confirms the cancel on the live site with a test membership. |
+| Change email in Settings | It is in dev (Settings, Account; a confirmation link goes to the new address; hidden for Google accounts) but was never on a picture. It goes on the owner's last small page. The changelog does not mention it until he has seen it. |
 | Wording rows | The held label migrations on the apply list on #3208. |
 
 ## Not in this batch
@@ -41,7 +41,7 @@ Nothing here is deployed. The release itself (merge to `main`, production deploy
 | Decision | Who |
 |---|---|
 | Go for the release: merge to `main` and the production deploy | Owner |
-| Change email: show it or switch it off | Owner |
+| Change email: approve it on the last small page, or switch it off | Owner |
 | Everything else (wording rows on production, tag, the changelog date) | PM |
 
 ## Checks
