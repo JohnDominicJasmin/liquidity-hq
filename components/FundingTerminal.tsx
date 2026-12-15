@@ -228,17 +228,20 @@ function drawFullChart(canvas: HTMLCanvasElement, pts: FRPoint[], isLight: boole
   const CW    = W - PL - PR;
   const CH    = H - PT - PB;
   const rates = pts.map(p => p.rate);
-  /* THE VERTICAL RANGE FITS THE DATA (owner, page 14: the plot left a big empty band above the line): from the lowest to the highest rate, zero always inside, a margin of 12% of the span, and a
-     floor of 0.004% on the span so a flat line does not look like noise. The old range was symmetric around zero, which left half the plot empty whenever the rates sat on one side. */
+  /* THE VERTICAL RANGE IS THE DATA'S OWN (owner, page 14, twice: the plot left a big empty band above the line): the top is the highest rate plus 10% of the data's span, the bottom the lowest minus 10%.
+     Nothing forces zero into the range or makes it symmetric around zero: a line that sits wholly below zero must not carry an empty upper half. Zero is a reference line only when it falls inside. A span under
+     0.004% is widened evenly around the data's middle so a flat line does not look like noise. */
   const MIN_SPAN = 0.00004;
-  let lo = Math.min(0, ...rates), hi = Math.max(0, ...rates);
-  if (hi - lo < MIN_SPAN) { const grow = (MIN_SPAN - (hi - lo)) / 2; lo -= grow; hi += grow; }
-  const margin = (hi - lo) * 0.12;
-  lo -= margin; hi += margin;
+  let lo = Math.min(...rates), hi = Math.max(...rates);
+  if (hi - lo < MIN_SPAN) { const mid = (hi + lo) / 2; lo = mid - MIN_SPAN / 2; hi = mid + MIN_SPAN / 2; }
+  const pad = (hi - lo) * 0.10;
+  lo -= pad; hi += pad;
   const yScale = CH / (hi - lo);
-  const yMid   = PT + hi * yScale;   // where zero is drawn
+  const ys0 = (r: number) => PT + (hi - r) * yScale;
+  /* Where the fills start: zero when it is inside the range, else the plot edge nearest to zero. */
+  const yMid = ys0(Math.min(Math.max(0, lo), hi));
   const xs = (i: number) => PL + (i / Math.max(rates.length - 1, 1)) * CW;
-  const ys = (r: number) => yMid - r * yScale;
+  const ys = (r: number) => ys0(r);
 
   ctx.font = '10px Inter, system-ui, sans-serif';
   ctx.textBaseline = 'middle';
