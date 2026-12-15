@@ -9989,5 +9989,6 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 .tg-card-title { font-size: var(--fs-label); font-weight: 700; color: var(--txt); margin-bottom: 2px; }
 .tg-disconnect-link { justify-self: start; min-height: 44px; padding: 0; background: none; border: 0; color: var(--red-fg); font-size: var(--fs-caption); font-weight: 600; cursor: pointer; }
 .tg-disconnect-link:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 2px; }
+.tg-disconnect-link:active:not(:disabled) { opacity: .75; }
 .tg-disconnect-link:disabled { opacity: .5; cursor: not-allowed; }
 .tg-disconnect-link:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
