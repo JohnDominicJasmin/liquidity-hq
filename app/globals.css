@@ -1714,7 +1714,7 @@ body.ticker-on .breaking-alert { top: calc(var(--appbar-h) + var(--strip-h) + 32
 
 /* ── BIBLE ── */
 .bible-search { width: 100%; padding: 9px 14px; border-radius: 12px; border: 0.5px solid var(--bdr); background: var(--bg2); color: var(--txt); font-size: var(--fs-label); margin-bottom: 10px; outline: none; box-shadow: var(--nm-inset); }
-.bible-search:focus { border-color: var(--purple-bdr); }
+.bible-search:focus { border-color: var(--accent); }   /* the focused border is the accent itself: the faint tint was under 3:1 (AUD-3) */
 .cat-filter { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
 .cf    { font-size: var(--fs-caption); font-weight: 600; padding: 4px 10px; border-radius: 20px; cursor: pointer; border: 0.5px solid var(--bdr2); background: var(--bg2); color: var(--txt2); }
 .cf.on { background: var(--purple-bg); color: var(--purple); border-color: var(--purple-bdr); }
@@ -2002,17 +2002,14 @@ button.arena-fire-btn:disabled { opacity: 1; background: var(--bg3); border-colo
 .ntab-bar::-webkit-scrollbar { display: none; }
 .ntab-btn {
   display: flex; align-items: center; gap: 5px;
-  font-size: var(--fs-caption); font-weight: 600; padding: 9px 14px; border-radius: 20px; flex-shrink: 0;
+  font-size: var(--fs-caption); font-weight: 600; padding: 9px 14px; border-radius: 0; flex-shrink: 0;
   border: 0.5px solid var(--bdr); background: var(--bg1); color: var(--txt3);
   cursor: pointer; white-space: nowrap; transition: color 0.15s, background-color 0.15s, border-color 0.15s, box-shadow 0.15s, opacity 0.15s, transform 0.15s; min-height: 36px;
 }
 .ntab-btn:hover { color: var(--txt2); border-color: var(--bdr2); }
 .ntab-btn.on { background: var(--purple-bg); color: var(--purple); border-color: var(--purple-bdr); }
-/* Muted red, not the raw --red danger token - that's tuned for alert/error
-   states and reads as an aggressive, saturated dot on a count badge
-   (especially light theme's #B91C1C + black text). Same softened tone in
-   both themes instead of swinging harsh-light/soft-dark. */
-.ntab-count { font-size: var(--fs-data); font-weight: 700; padding: 1px 5px; border-radius: 10px; background: #c0392b; color: #fff; line-height: 1.4; }
+/* The count uses the red tokens (tint, hairline, text), not a hard-coded fill: square, no radius (UI avoid list, PM 2026-12-10). */
+.ntab-count { font-size: var(--fs-data); font-weight: 700; padding: 1px 6px; border-radius: 0; background: var(--red-bg); border: 0.5px solid var(--red-bdr); color: var(--red-fg); line-height: 1.4; }
 
 /* ── NEWS FEED ── */
 .nfeed { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; align-items: start; }
@@ -2025,18 +2022,15 @@ button.arena-fire-btn:disabled { opacity: 1; background: var(--bg3); border-colo
   position: relative;
   background: var(--bg1);
   border: 0.5px solid rgba(255,255,255,0.08);
-  border-radius: 12px;
+  border-radius: 0;
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 2px 10px rgba(0,0,0,0.18), inset 0 0.5px 0 rgba(255,255,255,0.07);
-  transition: background 0.2s, border-color 0.2s, transform 0.14s, box-shadow 0.2s;
+  transition: background 0.2s, border-color 0.2s;
 }
 .ncard-grid:hover {
   background: var(--bg2);
   border-color: rgba(255,255,255,0.13);
-  transform: translateY(-2px);
-  box-shadow: 0 4px 16px rgba(0,0,0,0.22), inset 0 0.5px 0 rgba(255,255,255,0.1);
 }
 .ncard-grid:focus-within { border-color: var(--accent-bdr); }
 .ncard-grid-hero  { grid-column: 1 / -1; }
@@ -2062,7 +2056,7 @@ button.arena-fire-btn:disabled { opacity: 1; background: var(--bg3); border-colo
 .ncard-tags          { display: flex; align-items: center; gap: 6px 8px; flex-wrap: wrap; min-width: 0; }
 .ncard-grid-headline {
   font-size: var(--fs-label); font-weight: 600; color: var(--txt); line-height: 1.5;
-  letter-spacing: -0.1px; margin: 0 0 10px; flex: 1;
+  margin: 0 0 10px; flex: 1;
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
 }
 .ncard-grid-hero .ncard-grid-headline  { font-size: var(--fs-card-title); font-weight: 700; -webkit-line-clamp: 2; }
@@ -2099,7 +2093,7 @@ button.arena-fire-btn:disabled { opacity: 1; background: var(--bg3); border-colo
   display: inline-flex; align-items: center; gap: 5px;
   background: var(--accent-bg); border: 0.5px solid var(--accent-bdr);
   color: var(--accent); font-size: var(--fs-caption); font-weight: 700;
-  padding: 5px 11px; border-radius: 20px; cursor: pointer;
+  padding: 5px 11px; border-radius: 0; cursor: pointer;
   min-height: 30px; letter-spacing: 0; white-space: nowrap;
   transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
@@ -2111,7 +2105,7 @@ button.arena-fire-btn:disabled { opacity: 1; background: var(--bg3); border-colo
   display: inline-flex; align-items: center; gap: 5px;
   background: transparent; border: 0.5px solid var(--bdr2);
   color: var(--txt2); font-size: var(--fs-micro); font-weight: 600;
-  padding: 5px 11px; border-radius: 20px; cursor: pointer;
+  padding: 5px 11px; border-radius: 0; cursor: pointer;
   min-height: 30px; letter-spacing: 0; white-space: nowrap;
   text-decoration: none;
   transition: background 0.15s, border-color 0.15s, color 0.15s;
@@ -2654,7 +2648,7 @@ button.gchat-quick:disabled { opacity: 1; background: var(--bg3); border-color: 
    composites to ~3.17:1 against --bg2. */
 /* #1309 item 1: no `outline: none` - see .login-email-input's comment. */
 .gchat-input { flex: 1; padding: 9px 12px; border-radius: 12px; font-size: var(--fs-label); border: 0.5px solid rgba(255,255,255,0.35); background: var(--bg2); color: var(--txt); transition: border-color 0.15s; font-family: inherit; resize: none; overflow-y: auto; min-height: 38px; max-height: 120px; line-height: 1.5; }
-.gchat-input:focus { border-color: var(--purple-bdr); }
+.gchat-input:focus { border-color: var(--accent); }   /* same (AUD-3) */
 .gchat-input:disabled { opacity: 0.5; color: var(--txt3); cursor: not-allowed; }
 .gchat-send { width: 36px; height: 36px; border-radius: 10px; flex-shrink: 0; background: var(--accent-bg); border: 0.5px solid var(--accent-bdr); color: var(--accent); font-size: 1rem; font-weight: 700; cursor: pointer; transition: color 0.15s, background-color 0.15s, border-color 0.15s, box-shadow 0.15s, opacity 0.15s, transform 0.15s; display: flex; align-items: center; justify-content: center; }
 .gchat-send:hover:not(:disabled) { box-shadow: var(--glow-accent); }
@@ -2970,6 +2964,8 @@ button.gchat-send:disabled { opacity: 1; background: var(--bg3); border-color: v
 /* ── Macro Correlation Strip ── */
 .macro-strip { background: var(--accent-bg); border: 0.5px solid var(--bdr); border-radius: var(--radius-card); padding: 14px 16px 12px; margin-bottom: 8px; }
 .macro-strip-title { font-size: var(--fs-micro); font-weight: 700; color: var(--txt3); margin-bottom: 10px; }
+/* THE LINE A HELD DATA BLOCK SHOWS WHEN NO DATA CAME (#2998): the block keeps its height and says so inside it. */
+.hold-nodata { display: grid; place-items: center; font-size: var(--fs-caption); color: var(--txt3); text-align: center; }
 .macro-strip-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .macro-item { background: var(--bg2); border: 0.5px solid var(--bdr); border-radius: 0; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
 .macro-item-label { font-size: var(--fs-micro); font-weight: 700; color: var(--txt3); }
@@ -3280,6 +3276,8 @@ html[data-theme="light"] { background: var(--bg0); }
 
 /* Bible */
 [data-theme="light"] .bible-search { background: var(--bg1); border-color: var(--bdr2); color: var(--txt); }
+/* The light rule above ties the focus rule in weight and comes later, so it erased the focus border: say it again for light (AUD-3). */
+[data-theme="light"] .bible-search:focus { border-color: var(--accent); }
 
 /* Macro strip warm gradient in light */
 [data-theme="light"] .macro-strip {
@@ -3528,11 +3526,11 @@ html[data-theme="light"] { background: var(--bg0); }
    Pulling the offset negative draws the SAME global ring INSIDE the input's
    own box instead, which the row's overflow can't touch. */
 .ps-inp:focus-visible { outline-offset: -2px; }
-.ps-inp-stop:focus { box-shadow: inset 0 0 0 1px rgba(248,113,113,.3); }
-.ps-inp-tp:focus   { box-shadow: inset 0 0 0 1px rgba(52,211,153,.3); }
+.ps-inp-stop:focus { box-shadow: inset 0 0 0 1px var(--red-bdr); }
+.ps-inp-tp:focus   { box-shadow: inset 0 0 0 1px var(--green-bdr); }
 .ps-presets { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
 .ps-preset  { flex: 0 0 auto; padding: 4px 12px; border-radius: 20px; border: 0.5px solid var(--bdr2); background: var(--bg3); color: var(--txt2); font-size: var(--fs-caption); font-weight: 600; cursor: pointer; }
-.ps-preset.on { background: rgba(26,122,255,.12); border-color: var(--purple-bdr); color: var(--purple); }
+.ps-preset.on { background: var(--accent-bg); border-color: var(--purple-bdr); color: var(--purple); }
 .ps-risk-line { font-size: var(--fs-caption); color: var(--txt3); margin-top: 8px; }
 /* Direction is a computed status, not a control - render it as a compact pill
    inside the results grid (not a full-width bar that reads as a button). */
@@ -3561,7 +3559,7 @@ html[data-theme="light"] { background: var(--bg0); }
    falls through to the global `*:focus-visible` ring (line 331) instead;
    the open-state box-shadow/border-color stays exactly as it was for
    aria-expanded (that's an "is this open" cue, not the focus indicator). */
-.ps-coin-trigger[aria-expanded="true"] { border-color: var(--accent-bdr); box-shadow: 0 0 0 3px var(--accent-bg); }
+.ps-coin-trigger[aria-expanded="true"] { border-color: var(--accent-bdr); }
 .ps-coin-trigger-dot   { width: 18px; height: 18px; border-radius: 50%; flex-shrink: 0; background: var(--bg3); border: 0.5px solid var(--bdr2); }
 .ps-coin-trigger-label { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ps-coin-chevron       { flex-shrink: 0; color: var(--txt3); transition: transform .15s; }
@@ -3570,7 +3568,7 @@ html[data-theme="light"] { background: var(--bg0); }
   position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 30;
   max-height: 260px; overflow-y: auto;
   background: var(--bg1); border: 0.5px solid var(--bdr2); border-radius: 10px;
-  padding: 4px; box-shadow: 0 12px 32px rgba(0,0,0,0.35);
+  padding: 4px;
 }
 .ps-coin-opt {
   width: 100%; display: flex; align-items: center; gap: 8px; text-align: left;
@@ -3583,15 +3581,15 @@ html[data-theme="light"] { background: var(--bg0); }
 .ps-live-btn    { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; padding: 0 14px; border-radius: 10px;
   border: 0.5px solid var(--accent-bdr); background: var(--accent-bg); color: var(--accent); font-size: var(--fs-label); font-weight: 700;
   cursor: pointer; font-variant-numeric: tabular-nums; transition: background 0.15s, border-color 0.15s; }
-.ps-live-btn:hover { background: rgba(26,122,255,0.12); border-color: var(--accent); }
-.ps-live-dot    { width: 6px; height: 6px; border-radius: 50%; background: var(--green); box-shadow: 0 0 6px var(--green); flex-shrink: 0; }
+.ps-live-btn:hover { border-color: var(--accent); }
+.ps-live-dot    { width: 6px; height: 6px; border-radius: 50%; background: var(--green); flex-shrink: 0; }
 .ps-live-wait   { display: inline-flex; align-items: center; padding: 0 12px; font-size: var(--fs-caption); color: var(--txt3); white-space: nowrap; }
 .ps-results { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
 .ps-result  { background: var(--bg1); border: 0.5px solid var(--bdr); border-radius: var(--radius-card); padding: 10px 12px; }
 .ps-result-risk   { border-color: var(--red-bdr);   background: var(--red-bg); }
 .ps-result-profit { border-color: var(--green-bdr); background: var(--green-bg); }
 .ps-result-good   { border-color: var(--green-bdr); }
-.ps-result-warn   { border-color: rgba(217,119,6,.3); }
+.ps-result-warn   { border-color: var(--amber-bdr); }
 .ps-result-danger { border-color: var(--red-bdr); }
 .ps-rlbl { font-size: var(--fs-caption); color: var(--txt3); margin-bottom: 3px; }
 .ps-rval { font-size: var(--fs-label); font-weight: 700; color: var(--txt); }
@@ -3967,20 +3965,22 @@ button.mb-brief-btn:disabled:not(.loading) { opacity: 1; background: var(--bg3);
 .corr-pair-val        { font-size: var(--fs-data); font-weight: 700; width: 42px; text-align: right; font-variant-numeric: tabular-nums; flex-shrink: 0; }
 
 /* ── FUNDING RATE HISTORY ──────────────────────────────────────────────── */
-.frh-range-row   { display: flex; gap: 6px; margin-bottom: 10px; }
-.frh-range-btn   { padding: 6px 16px; border-radius: 20px; font-size: var(--fs-caption); font-weight: 600; border: 0.5px solid var(--bdr2); background: var(--bg2); color: var(--txt3); cursor: pointer; transition: color 0.12s, background-color 0.12s, border-color 0.12s, box-shadow 0.12s, opacity 0.12s, transform 0.12s; }
-.frh-range-btn:hover { color: var(--txt2); border-color: var(--bdr2); }
-.frh-range-btn.on    { background: var(--purple-bg); color: var(--purple); border-color: var(--purple-bdr); }
+.frh-range-row   { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--bdr2); margin-bottom: 6px; }   /* one control across the row (owner, page 9) */
+.frh-range-btn   { min-height: 44px; padding: 6px 4px; font-size: var(--fs-caption); font-weight: 600; border: 0; background: none; color: var(--txt3); cursor: pointer; transition: color 0.15s, background 0.15s; }
+.frh-range-btn:hover { color: var(--txt); }
+.frh-range-btn.on    { background: var(--accent-bg); color: var(--accent); }
 
 .frh-table       { width: 100%; border-collapse: collapse; font-size: var(--fs-caption); }
 .frh-table th    { text-align: left; color: var(--txt3); font-weight: 600; padding: 3px 8px 7px; border-bottom: 0.5px solid var(--bdr); font-size: var(--fs-micro); white-space: nowrap; }
 .frh-table td    { padding: 5px 8px; border-bottom: 0.5px solid var(--bdr); color: var(--txt2); font-variant-numeric: tabular-nums; vertical-align: middle; }
 .frh-table tr:last-child td { border-bottom: none; }
+.frh-table th:first-child, .frh-table td:first-child { padding-left: 14px; }   /* the panel's edges, as above the table */
+.frh-table th:last-child, .frh-table td:last-child { padding-right: 14px; }
 .frh-coin        { font-weight: 700; color: var(--txt) !important; font-size: var(--fs-caption); white-space: nowrap; }
 .frh-row         { cursor: pointer; transition: background 0.1s, box-shadow 0.1s; }
 .frh-row:hover   { background: rgba(255,255,255,0.04); }
-.frh-row.on      { background: rgba(26,122,255,0.11) !important; box-shadow: inset 3px 0 0 #1a7aff !important; }
-.frh-row.on .frh-coin { color: var(--purple) !important; }
+.frh-row.on      { background: var(--accent-bg) !important; }   /* the selected row is the accent's own tint, not a fixed blue, and has no left stripe (AUD-4, #2875 G7) */
+.frh-row.on .frh-coin { color: var(--txt) !important; }
 /* #1309 item 6: the coin cell's real button. Looks exactly like the bare text it replaced;
    the only visible difference is the focus ring, which is the point. */
 .frh-coin-btn { background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; text-align: left; min-height: 24px; }
@@ -3990,9 +3990,9 @@ button.mb-brief-btn:disabled:not(.loading) { opacity: 1; background: var(--bg3);
 .frh-spark-th    { min-width: 120px; }
 .frh-spark-cell  { min-width: 120px; width: 160px; padding: 3px 8px !important; }
 
-.frh-summary-bar     { display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: rgba(255,255,255,0.03); border: 0.5px solid var(--bdr); border-radius: 8px; margin-bottom: 10px; flex-wrap: wrap; }
-.frh-summary-heading { font-size: var(--fs-micro); font-weight: 600; color: var(--txt3); margin-right: 2px; }
-.frh-summary-item    { font-size: var(--fs-caption); font-weight: 500; display: flex; align-items: center; gap: 4px; }
+.frh-summary-bar     { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 8px; padding: 8px 14px; margin-bottom: 10px; }   /* three equal columns, the number over its word (owner, page 10) */
+.frh-summary-heading { grid-column: 1 / -1; font-size: var(--fs-micro); font-weight: 600; color: var(--txt3); }
+.frh-summary-item    { font-size: var(--fs-caption); font-weight: 500; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; }
 .frh-summary-count   { font-size: var(--fs-data); font-weight: 800; font-variant-numeric: tabular-nums; }
 /* --txt2, not --bdr2 (#761). A BORDER token as a text colour is a category
    error: --bdr2 is a hairline, so it is defined to sit about a shade from its
@@ -4004,11 +4004,12 @@ button.mb-brief-btn:disabled:not(.loading) { opacity: 1; background: var(--bg3);
    the counts either side, which --txt at 14-18 would not. */
 .frh-summary-sep     { color: var(--txt2); font-size: var(--fs-caption); }
 
-.frh-chart-card     { overflow: hidden; }
+.frh-chart-card     { overflow: hidden; padding: 14px; }   /* its panel has none: the legend and the coin line sat on the edge (owner, page 9) */
 .frh-chart-header   { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
 .frh-current-badge  { font-size: var(--fs-caption); font-weight: 700; font-variant-numeric: tabular-nums; }
 .frh-legend         { font-size: var(--fs-caption); color: var(--txt3); padding: 8px 0 0; border-top: 0.5px solid var(--bdr); margin-top: 8px; line-height: 1.7; }
 
+.frh-sig-chip    { display: inline-flex; flex-direction: column; gap: 1px; }   /* plain words that wrap, no box (owner, page 9) */
 .frh-sig-chip    { display: inline-flex; flex-direction: column; gap: 1px; white-space: nowrap; }
 .frh-sig-crowd   { font-size: var(--fs-caption); font-weight: 700; line-height: 1.3; }
 .frh-sig-hint    { font-size: var(--fs-caption); font-weight: 500; color: rgba(255,255,255,0.6); line-height: 1.3; }
@@ -4027,14 +4028,15 @@ button.mb-brief-btn:disabled:not(.loading) { opacity: 1; background: var(--bg3);
 .frh-signal-desc   { font-size: var(--fs-caption); color: var(--txt2); line-height: 1.6; }
 
 [data-theme="light"] .frh-row:hover { background: rgba(0,0,0,0.03) !important; }
-[data-theme="light"] .frh-row.on    { background: var(--purple-bg) !important; box-shadow: inset 3px 0 0 var(--accent) !important; }
+[data-theme="light"] .frh-row.on    { background: var(--accent-bg) !important; box-shadow: none !important; }
 
 .frh-split        { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 12px; align-items: start; margin-bottom: 10px; }
 .frh-list-scroll  { max-height: 500px; overflow-y: auto; overflow-x: auto; }
 .frh-detail-sticky { position: sticky; top: 70px; }
 @media (max-width: 640px) {
   .frh-split        { grid-template-columns: 1fr; }
-  .frh-list-scroll  { max-height: 320px; }
+  /* The list is 320 px while the coins load (every coin has a row); a coin with nothing to show is then left out. Without a floor the box shrank and the detail chart below it moved up (QA #2998, 0.033 at 6.5 s on a phone). */
+  .frh-list-scroll  { max-height: 320px; min-height: 320px; }
   .frh-detail-sticky { position: static; }
 }
 
@@ -4297,7 +4299,7 @@ body:has(.dlg-backdrop) .ob-checklist, body:has(.dlg-backdrop) .gchat-fab { visi
   display: flex; align-items: center; gap: 0;
   padding: 1rem 0 0.75rem;
 }
-.st-header-title { font-size: var(--fs-section); font-weight: 700; color: var(--txt); letter-spacing: -0.3px; }
+.st-header-title { font-size: var(--fs-section); font-weight: 700; color: var(--txt); }
 
 /* Section card */
 .st-section {
@@ -4307,7 +4309,7 @@ body:has(.dlg-backdrop) .ob-checklist, body:has(.dlg-backdrop) .gchat-fab { visi
 .st-section-title {
   display: flex; align-items: center; gap: 7px;
   font-size: var(--fs-card-title); font-weight: 700; color: var(--txt2);
-  margin-bottom: 16px; padding-bottom: 10px; border-bottom: 0.5px solid var(--bdr);
+  margin-bottom: 14px;
 }
 /* Field layout */
 .st-row { display: flex; gap: 10px; }
@@ -4423,7 +4425,7 @@ body:has(.dlg-backdrop) .ob-checklist, body:has(.dlg-backdrop) .gchat-fab { visi
 /* Sign out */
 .st-signout-btn {
   min-height: 44px; margin-top: 10px; padding: 8px 16px; border-radius: 8px;
-  background: rgba(248,113,113,0.1); border: 0.5px solid rgba(248,113,113,0.3);
+  background: var(--red-bg); border: 0.5px solid var(--red-bdr);
   color: var(--red); font-size: var(--fs-caption); font-weight: 600; cursor: pointer;
 }
 .st-signout-btn:hover { background: rgba(248,113,113,0.18); }
@@ -9742,11 +9744,17 @@ html .hours-term-wrap .lbl,
 html .hours-term-wrap .dash-section { font-family: var(--font-sans); font-size: var(--fs-label); color: var(--txt2); }
 html .hours-term-wrap .dash-section::after { display: none; }
 html .hours-term-wrap .nw-row { padding: 6px 0; background: none; border: 0; }
+/* CALCULATOR LABELS IN THE PAGE'S OWN FACE (UI avoid list, item 118, PM 2026-12-10): the section labels are not monospace. */
+html .calc-term-wrap .lbl { font-family: var(--font-sans); font-size: var(--fs-label); color: var(--txt2); }
 
 
 /* MARKETS polish (#2875 PR 8): the grade key spaced instead of dot-joined. */
 html .csb2-grade-legend { display: flex; flex-wrap: wrap; gap: 2px 14px; }
 html .csb2-grade-legend > span { white-space: nowrap; }
+
+/* THE OFFLINE SCREEN IS JUST THE MESSAGE AND ITS BUTTON (page 3 review, #3024): no full footer, and the floating chat and setup buttons step aside so nothing covers Try again. */
+body:has([data-offline-page]) .pf-footer { display: none; }
+body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-checklist { visibility: hidden; pointer-events: none; }
 
 /* ON A PHONE NOTHING FLOATS OVER THE PAGE'S CONTROLS (PM decision, 2026-12-10, QA at 390 and 360: the Setup card sat over Replace oldest alert and Sign out, Ask AI over a hint's close x and over the Journal's Entry
    and Stop Loss fields). Under 641px: (1) the floating Setup card is gone; its progress is one row at the top of the Dashboard (components/SetupProgressRow.tsx); (2) Ask AI is a 44px circle at the bottom right,
@@ -9888,4 +9896,37 @@ html .csb2-grade-legend > span { white-space: nowrap; }
 /* The notes under the BTC-alt average on /correlation: how many coins it rests on, how old it is, the rule of thumb (path 17). */
 .corr-note { font-size: var(--fs-caption); color: var(--txt3); margin-top: 4px; }
 
+/* KOREAN BREAKS AT SPACES, NOT INSIDE A WORD (owner pictures, 320): on buttons and links the default split "질문하기" in two. */
+:lang(ko) button, :lang(ko) a { word-break: keep-all; }
+/* MARKET READ ON A NARROW PHONE: the score column squeezed a long verdict to one word a line, so below 361 px the verdict has the full width and the score sits under it. */
+@media (max-width: 360px) {
+  .mr-top { flex-direction: column; gap: 8px; }
+  .mr-score-block { text-align: start; }
+}
+/* THE FUNDING TABLE FITS A PHONE (owner, page 10): coin, current with its average under it, one signal word and the line; no sideways scroll. */
+.frh-under { display: none; }
+/* The explainer under the chart is words, not a box (owner, page 10). */
+.frh-signal { border: 0 !important; background: none !important; padding: 0 !important; }
+@media (max-width: 767px) {
+  .frh-under { display: block; font-size: var(--fs-micro); font-weight: 500; }
+  .frh-list-scroll { overflow-x: hidden; }
+  .frh-table { table-layout: fixed; }
+  .frh-table th, .frh-table td { padding: 5px 4px; white-space: normal; }
+  .frh-table th { overflow-wrap: normal; word-break: keep-all; hyphens: none; }   /* a head wraps between words, never inside one */
+  .frh-table td { overflow-wrap: break-word; }
+  .frh-table th:first-child, .frh-table td:first-child { padding-left: 10px; width: 26%; }
+  .frh-table th:nth-child(2) { width: 24%; }
+  .frh-table th:nth-child(4) { width: 21%; }
+  .frh-table th:nth-child(3), .frh-table td:nth-child(3), .frh-sig-hint { display: none; }
+  .frh-spark-th, .frh-spark-cell { min-width: 0; width: auto; }
+  .frh-table th:last-child, .frh-table td:last-child { padding: 3px 10px 3px 4px !important; }
+  .frh-coin { white-space: normal; }
+  .frh-coin .frh-venue { display: block; margin-left: 0 !important; }
+}
+
+/* ONE COLUMN UP TO A TABLET (owner pictures, 768): side by side the table got half the width and lost its last column. */
+@media (min-width: 641px) and (max-width: 1023px) {
+  .frh-split { grid-template-columns: 1fr; }
+  .frh-detail-sticky { position: static; }
+}
 .macro-item-why { font-size: var(--fs-micro); color: var(--txt3); margin-top: 2px; }

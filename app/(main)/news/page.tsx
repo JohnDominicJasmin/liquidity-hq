@@ -1,4 +1,5 @@
 'use client';
+import { QuietFeed } from '@/components/StateArt';
 import { useState, useEffect, useMemo } from 'react';
 import { eventName } from '@/lib/eventName';
 import { useNews, type CalEvent, type EconEvent } from '@/components/NewsProvider';
@@ -156,7 +157,7 @@ function SentimentBadge({ headline }: { headline: string }) {
   return (
     <span title={t('NEWS_FROM_KEYWORDS')} style={{
       display: 'inline-flex', alignItems: 'center',
-      padding: '2px 7px', borderRadius: 20,
+      padding: '2px 7px', borderRadius: 0,
       background: cfg.bg, border: `0.5px solid ${cfg.border}`,
       fontSize: 'var(--fs-caption)', color: cfg.color, fontWeight: 700,
       lineHeight: 1.6, whiteSpace: 'nowrap',
@@ -191,8 +192,8 @@ function CoinBuzzBar({ mentions }: { mentions: { symbol: string; total: number; 
         const arrow = sentiment === 'bull' ? '↗' : sentiment === 'bear' ? '↘' : '';
         return (
           <span key={m.symbol} style={{
-            display: 'inline-flex', alignItems: 'center', gap: 3,
-            padding: '3px 8px', borderRadius: 20,
+            display: 'inline-flex', alignItems: 'center', gap: 6,
+            padding: '3px 8px', borderRadius: 0,
             background: withAlpha(col, '14'), border: `0.5px solid ${withAlpha(col, '44')}`,
             fontSize: 'var(--fs-caption)', color: col, fontWeight: 700,
             whiteSpace: 'nowrap', flexShrink: 0,
@@ -285,7 +286,7 @@ function ImpactChip({ note, color }: { note: string; color: string }) {
   return (
     <span style={{
       display: 'inline-flex', alignItems: 'center', gap: 4,
-      padding: '2px 7px', borderRadius: 20,
+      padding: '2px 7px', borderRadius: 0,
       background: withAlpha(color, '18'), border: `0.5px solid ${withAlpha(color, '44')}`,
       fontSize: 'var(--fs-caption)', color, fontWeight: 600,
       lineHeight: 1.6, whiteSpace: 'nowrap',
@@ -584,7 +585,7 @@ export default function NewsPage() {
       <PageHint pageKey="news" title={t('NEWS_HINT_TITLE')} body={t('NEWS_HINT_BODY')} />
       {/* ── Header ── */}
       <div style={{ padding: '1rem 0 0.5rem' }}>
-        <h1 style={{ fontSize: 'var(--fs-section)', fontWeight: 700, color: 'var(--txt)', marginBottom: 2, letterSpacing: '-0.3px' }}>
+        <h1 style={{ fontSize: 'var(--fs-section)', fontWeight: 700, color: 'var(--txt)', marginBottom: 2 }}>
           {t('NEWS_PAGE_TITLE')}
         </h1>
         <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginBottom: 12 }}>
@@ -652,7 +653,7 @@ export default function NewsPage() {
         <div className="nfeed nfeed-held">
           {foryouFallback && (
             <div style={{
-              padding: '8px 12px', borderRadius: 10, marginBottom: 8,
+              padding: '8px 12px', borderRadius: 0, marginBottom: 8,
               background: 'var(--bg2)', border: '0.5px solid var(--bdr)',
               fontSize: 'var(--fs-caption)', color: 'var(--txt3)', lineHeight: 1.5,
             }}>
@@ -667,7 +668,7 @@ export default function NewsPage() {
           {!alertsLoaded && alerts.length === 0 && alertsFailed && (
             <div style={{ fontSize: 'var(--fs-label)', color: 'var(--txt3)' }}>
               {t('NEWS_FEED_FAILED')}{' '}
-              <button type="button" data-testid="news-feed-retry" onClick={retryNews} style={{ minHeight: 32, padding: '0 12px', background: 'none', border: '1px solid var(--border-input)', borderRadius: 6, color: 'var(--txt)', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('COMMON_TRY_AGAIN')}</button>
+              <button type="button" data-testid="news-feed-retry" onClick={retryNews} style={{ minHeight: 44, padding: '0 12px', background: 'none', border: '1px solid var(--border-input)', borderRadius: 0, color: 'var(--txt)', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('COMMON_TRY_AGAIN')}</button>
             </div>
           )}
 
@@ -685,6 +686,7 @@ export default function NewsPage() {
               this fix reaches dev, qa and staging only. */}
           {foryouEmpty && alertsLoaded && (
             <div className="nfeed-empty">
+              <div style={{ marginBottom: 12 }}><QuietFeed /></div>
 
               <div style={{ fontSize: 'var(--fs-body)', color: 'var(--txt2)', fontWeight: 600, marginBottom: 4 }}>{t('NEWS_FORYOU_EMPTY_TITLE')}</div>
               <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('NEWS_FORYOU_EMPTY_BODY')}</div>
@@ -771,7 +773,7 @@ export default function NewsPage() {
                    show - an error over existing content would be a worse lie than stale content. */
                 <div style={{ fontSize: 'var(--fs-label)', color: 'var(--txt3)' }}>
               {t('NEWS_FEED_FAILED')}{' '}
-              <button type="button" data-testid="news-feed-retry" onClick={retryNews} style={{ minHeight: 32, padding: '0 12px', background: 'none', border: '1px solid var(--border-input)', borderRadius: 6, color: 'var(--txt)', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('COMMON_TRY_AGAIN')}</button>
+              <button type="button" data-testid="news-feed-retry" onClick={retryNews} style={{ minHeight: 44, padding: '0 12px', background: 'none', border: '1px solid var(--border-input)', borderRadius: 0, color: 'var(--txt)', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('COMMON_TRY_AGAIN')}</button>
             </div>
               ) : !alertsLoaded ? (
                 /* STILL LOADING - the skeleton is honest here and only here. */
