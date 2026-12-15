@@ -526,7 +526,7 @@ export default function UpgradePage() {
     return (
       <div className="upgrade-term-wrap" style={{ minHeight: '100vh', background: 'var(--bg)', color: 'var(--txt)', padding: '56px 24px' }}>
         <div style={{ maxWidth: 560, margin: '0 auto' }}>
-          <EntitlementUnknownCard title={t('UPGRADE_HERO_TITLE')} onRetry={retryEntitlements} />
+          <EntitlementUnknownCard title={t('UPGRADE_HERO_TITLE2')} onRetry={retryEntitlements} />
         </div>
       </div>
     );
@@ -627,12 +627,12 @@ export default function UpgradePage() {
         {/* Header */}
         <div style={{ textAlign: 'center', marginBottom: 48 }}>
           <h1 style={{ fontSize: 'clamp(1.75rem, 5vw, 2.75rem)', fontWeight: 900, margin: '0 0 14px', lineHeight: 1.1 }}>
-            {t('UPGRADE_HERO_TITLE')}
+            {t('UPGRADE_HERO_TITLE2')}
           </h1>
           {/* The owner's quote (2026-11-17): one small italic muted line under the headline, nothing else around it changed. */}
           <p style={{ fontSize: 'var(--fs-caption)', fontStyle: 'italic', color: 'var(--txt3)', margin: '0 0 12px', lineHeight: 1.5 }}>{t('UPGRADE_HERO_QUOTE')}</p>
           <p style={{ fontSize: 'var(--fs-body)', color: 'var(--txt2)', margin: 0, lineHeight: 1.65, maxWidth: 440, marginInline: 'auto' }}>
-            {t('UPGRADE_HERO_SUBTITLE')}
+            {t('UPGRADE_HERO_SUBTITLE2')}
           </p>
         </div>
 
@@ -758,7 +758,7 @@ export default function UpgradePage() {
                   onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.transform = 'translateY(0)'; }}
                 >
                   {redirecting === 'annual' ? t('UPGRADE_CHECKOUT_BUTTON_REDIRECTING') : (
-                    <><span>{t('UPGRADE_ANNUAL_CHECKOUT_BUTTON_CTA')}</span><span style={PRICE_BADGE}>{t('UPGRADE_PRICE_ANNUAL')}{t('UPGRADE_PRICE_SUFFIX_ANNUAL')}, {t('UPGRADE_ANNUAL_SAVE_BADGE')}</span></>
+                    <><span>{t('UPGRADE_ANNUAL_CHECKOUT_BUTTON_CTA2')}</span><span style={PRICE_BADGE}>{t('UPGRADE_PRICE_ANNUAL')}{t('UPGRADE_PRICE_SUFFIX_ANNUAL')}, {t('UPGRADE_ANNUAL_SAVE_BADGE')}</span></>
                   )}
                 </button>
               </div>
