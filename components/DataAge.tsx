@@ -42,8 +42,9 @@ export default function DataAge({ style }: { style?: React.CSSProperties }) {
     return () => { clearInterval(id); document.removeEventListener('visibilitychange', tick); };
   }, []);
 
-  if (priceAt == null) return null;
   const state = feedState(store.wsStatus, store.pricesFailed, connecting && waited ? CONNECTING_GRACE_MS : 0);
+  /* The feed chip is not drawn on the pages that carry this line, so a feed that never delivered a price still says "Delayed" here (without a time). */
+  if (priceAt == null) return state === 'delayed' ? <div className="data-age" data-testid="data-age" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', ...style }}>{t('FEED_STATUS_DELAYED')}</div> : null;
   const clock = new Date(priceAt).toLocaleTimeString(dateLocale(locale), { hour: '2-digit', minute: '2-digit' });
   const age = ageWords(now - priceAt);
   const text = state === 'delayed'

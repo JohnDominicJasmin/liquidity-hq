@@ -854,18 +854,18 @@ export default function AlertsPage() {
                   disabled={disconnecting}
                   aria-expanded={false}
                 >
-                  {disconnecting ? t('ALERTS_DISCONNECTING') : t('ALERTS_DISCONNECT_BUTTON')}
+                  {disconnecting ? t('ALERTS_DISCONNECTING') : t('ALERTS_DISCONNECT_TELEGRAM_BUTTON')}
                 </button>
               )}
             </div>
             {testState === 'err' && <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)', marginTop: 8 }}>{testErr}</div>}
             {confirmDisconnect && (
-              <div data-testid="telegram-disconnect-confirm" role="group" aria-label={t('ALERTS_DISCONNECT_CONFIRM')}
+              <div data-testid="telegram-disconnect-confirm" role="group" aria-label={t('ALERTS_DISCONNECT_CONFIRM2')}
                    onKeyDown={e => { if (e.key === 'Escape') setConfirmDisconnect(false); }}
                    style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 10 }}>
-                <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', flexBasis: '100%' }}>{t('ALERTS_DISCONNECT_CONFIRM')}</span>
-                {/* Keep connected is the safe choice and takes focus; Escape keeps. Disconnect is the only red control here. */}
-                <button type="button" className="tg-action-btn" autoFocus disabled={disconnecting} style={{ minHeight: 44 }} onClick={() => setConfirmDisconnect(false)}>{t('ALERTS_DISCONNECT_KEEP')}</button>
+                <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', flexBasis: '100%' }}>{t('ALERTS_DISCONNECT_CONFIRM2')}</span>
+                {/* Cancel is the safe choice and takes focus; Escape cancels. Disconnect is the only red control here (owner, page 14: no "Keep connected"). */}
+                <button type="button" className="tg-action-btn" autoFocus disabled={disconnecting} style={{ minHeight: 44 }} onClick={() => setConfirmDisconnect(false)}>{t('ALERTS_DISCONNECT_CANCEL')}</button>
                 <button type="button" className="tg-action-btn tg-btn-danger" disabled={disconnecting} style={{ minHeight: 44 }} onClick={() => { void disconnectTelegram(); }}>{t(disconnecting ? 'ALERTS_DISCONNECTING' : 'ALERTS_DISCONNECT_BUTTON')}</button>
               </div>
             )}
