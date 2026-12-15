@@ -601,6 +601,7 @@ export default function LiqTerminal() {
                 <span className="liq-current-chg" style={{ color: cd.change >= 0 ? 'var(--green-fg)' : 'var(--red)' }}>
                 {fmtChg(cd.change)}
               </span>
+              )}
               <span className="liq-current-tag">{sentence(t('LIQ_HEATMAP_LIVE_TAG'))}</span>
               <span className="liq-current-oi">{t('LIQ_HEATMAP_OI_LABEL', { amount: fmtM(cd.oi / 1e6) })}</span>
             </div>
