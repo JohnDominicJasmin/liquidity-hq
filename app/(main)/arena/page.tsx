@@ -652,7 +652,7 @@ function ArenaContent() {
      none and the panel says so. Empty marker arrays rather than a loading flag, so nothing spins. */
   const emaSignal = useMemo(
     () => (aboveAnalysisCeiling
-      ? { ...gatedEmaSignal, loading: false, signalLongs: [], signalShorts: [], lockedMarkers: [], reversalWarnings: [], signalLock: null }
+      ? { ...gatedEmaSignal, loading: false, signalLongs: [], signalShorts: [], formingFrom: undefined, lockedMarkers: [], reversalWarnings: [], signalLock: null }
       : gatedEmaSignal),
     [gatedEmaSignal, aboveAnalysisCeiling],
   );

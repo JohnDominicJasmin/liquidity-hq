@@ -4,11 +4,13 @@ import type { CoinId } from './marketStore.ts';
 import { fetchOHLCV, TF_BN, TF_BY } from './useEMAStrategy.ts';
 import { TF_MS, dropForming, msUntilNextClose } from './candles.ts';
 import { findStrategy, type StrategyResult } from './strategies/index.ts';
+import { EMPTY_OVERLAY } from './strategies/types.ts';
 import { coinKind } from './coins.ts';
 import { usCashOpen } from './marketHours.ts';
 import { strategyUnavailable, type Unavailable } from './strategies/availability.ts';
 import { fetchFundingHistory, fetchOiRelative, fetchTakerMap, fundingClassRelative } from './strategies/liveInputs.ts';
 import { recentSignals, withWatchedDrawing } from './strategies/chartDrawings.ts';
+import { liveCandleFor, type LiveBar, type FormingSignal } from './formingMarker.ts';
 
 export interface StrategySignalState {
   result: StrategyResult | null;
@@ -95,14 +97,23 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
           const ctx = { coin, tf, tfMs, liqLevels: liqRef.current, btcCandles, ...(fc ?? {}), oiChange6Pct: oi?.oiChange6Pct ?? null, oiExtreme: oi?.oiExtreme ?? null, taker };
           /* THE CALL FIRST, THE PICTURE AFTER (owner, 2026-11-19: show it on the chart): the verdict and what a WAIT is watching are drawn at once; the arrows of the strategy's past signals come from replaying the
              same detector over the earlier candles, which can take a moment, so they are added in a second step and never delay the call. */
-          const first = withWatchedDrawing(def, def.detect(closed, ctx), closed, ctx);
+          const read = withWatchedDrawing(def, def.detect(closed, ctx), closed, ctx);
+          /* The same detector with the live candle added: a signal it fires on that candle is drawn hollow. It never changes the call above. */
+          const formingFrom = (bars: readonly LiveBar[]): FormingSignal[] => {
+            const live = liveCandleFor(closed, bars);
+            if (!live) return [];
+            const r = def.detect([...closed, live], ctx);
+            const m = r.overlay?.marker;
+            return m && m.ts === live.time && r.verdict !== 'wait' ? [{ timestamp: live.time, dir: m.dir }] : [];
+          };
+          const first = { ...read, overlay: { ...(read.overlay ?? EMPTY_OVERLAY), formingFrom } };
           lastOkAt = Date.now();
           setState({ result: first, loading: false, error: false, ...(shut ? { marketClosed: { lastClose: closed[closed.length - 1].close } } : {}) });
           setTimeout(() => {
             if (cancelled) return;
             const past = recentSignals(def, closed, ctx);
             if (cancelled || !past.length) return;
-            setState(prev => (prev.result === first ? { ...prev, result: { ...first, overlay: { levels: [], zones: [], lines: [], marker: null, ...(first.overlay ?? {}), history: past } } } : prev));
+            setState(prev => (prev.result === first ? { ...prev, result: { ...first, overlay: { ...first.overlay, history: past } } } : prev));
           }, 0);
         }
       /* A FAILED REFRESH KEEPS THE PREVIOUS CALL (audit A10, owner's feature-freeze order: last good value with its age, not a failure line). Only when there never was a call does the unavailable state show. */
