@@ -217,7 +217,7 @@ function drawSparkline(canvas: HTMLCanvasElement, pts: FRPoint[], isLight: boole
 function drawFullChart(canvas: HTMLCanvasElement, pts: FRPoint[], isLight: boolean, loc: string | undefined) {
   const PL = 52, PR = 14, PT = 14, PB = 28;
   const W   = canvas.offsetWidth > 50 ? canvas.offsetWidth : 320;
-  const H   = 190;
+  const H   = W < 480 ? 150 : 190;   /* shorter on a phone: the plot no longer leaves a tall empty band (owner, page 14) */
   const dpr = window.devicePixelRatio || 1;
   canvas.width  = W * dpr;
   canvas.height = H * dpr;
@@ -228,16 +228,29 @@ function drawFullChart(canvas: HTMLCanvasElement, pts: FRPoint[], isLight: boole
   const CW    = W - PL - PR;
   const CH    = H - PT - PB;
   const rates = pts.map(p => p.rate);
-  const maxAbs = Math.max(Math.max(...rates.map(Math.abs)), 0.00005) * 1.2;
-  const yMid   = PT + CH / 2;
-  const yScale = (CH / 2) / maxAbs;
+  /* THE VERTICAL RANGE IS THE DATA'S OWN (owner, page 14, twice: the plot left a big empty band above the line): the top is the highest rate plus 10% of the data's span, the bottom the lowest minus 10%.
+     Nothing forces zero into the range or makes it symmetric around zero: a line that sits wholly below zero must not carry an empty upper half. Zero is a reference line only when it falls inside. A span under
+     0.004% is widened evenly around the data's middle so a flat line does not look like noise. */
+  const MIN_SPAN = 0.00004;
+  let lo = Math.min(...rates), hi = Math.max(...rates);
+  if (hi - lo < MIN_SPAN) { const mid = (hi + lo) / 2; lo = mid - MIN_SPAN / 2; hi = mid + MIN_SPAN / 2; }
+  const pad = (hi - lo) * 0.10;
+  lo -= pad; hi += pad;
+  const yScale = CH / (hi - lo);
+  const ys0 = (r: number) => PT + (hi - r) * yScale;
+  /* Where the fills start: zero when it is inside the range, else the plot edge nearest to zero. */
+  const yMid = ys0(Math.min(Math.max(0, lo), hi));
   const xs = (i: number) => PL + (i / Math.max(rates.length - 1, 1)) * CW;
-  const ys = (r: number) => yMid - r * yScale;
+  const ys = (r: number) => ys0(r);
 
   ctx.font = '10px Inter, system-ui, sans-serif';
   ctx.textBaseline = 'middle';
   ctx.textAlign    = 'right';
-  const gridVals = [-0.001, -0.0005, 0, 0.0005, 0.001];
+  /* A few round gridlines inside the range, zero always one of them. */
+  const STEPS = [0.00001, 0.00002, 0.00005, 0.0001, 0.0002, 0.0005, 0.001];
+  const step = STEPS.find(sv => (hi - lo) / sv <= 5) ?? STEPS[STEPS.length - 1];
+  const gridVals: number[] = [];
+  for (let g = Math.ceil(lo / step) * step; g <= hi + 1e-12; g += step) gridVals.push(Math.abs(g) < step / 1000 ? 0 : g);
   gridVals.forEach(g => {
     const y = ys(g);
     if (y < PT - 4 || y > PT + CH + 4) return;
@@ -250,7 +263,7 @@ function drawFullChart(canvas: HTMLCanvasElement, pts: FRPoint[], isLight: boole
     ctx.stroke();
     ctx.fillStyle = g === 0
       ? (isLight ? 'rgba(0,0,0,0.6)' : 'rgba(255,255,255,0.5)')
-      : (isLight ? 'rgba(0,0,0,0.35)' : 'rgba(255,255,255,0.22)');
+      : (isLight ? 'rgba(0,0,0,0.62)' : 'rgba(255,255,255,0.55)');   // axis words are read, so 4.5:1 or better on either ground (design review)
     ctx.fillText((g * 100).toFixed(3) + '%', PL - 5, y);
   });
 
@@ -299,7 +312,7 @@ function drawFullChart(canvas: HTMLCanvasElement, pts: FRPoint[], isLight: boole
 
   ctx.textAlign    = 'center';
   ctx.textBaseline = 'top';
-  ctx.fillStyle    = isLight ? 'rgba(0,0,0,0.4)' : 'rgba(255,255,255,0.25)';
+  ctx.fillStyle    = isLight ? 'rgba(0,0,0,0.62)' : 'rgba(255,255,255,0.55)';
   /* A date is written only where it fits (owner, page 9: "Dec 13" printed into "Dec 14"): clear of the one before it and of the last, which is always shown. */
   const labelAt = (ts: number) => {
     const d = new Date(ts);
@@ -604,29 +617,32 @@ export default function FundingTerminal() {
       {loading && <div className="sr-only" role="status">{t('FUNDING_LOADING_MESSAGE')}</div>}
 
       {(() => {
-        let longCnt = 0, shortCnt = 0, neutralCnt = 0;
+        let longCnt = 0, shortCnt = 0, neutralCnt = 0, seenRates = 0;
         COINS.forEach(id => {
           const fr = store.coins[id]?.fundingRate;
           if (fr == null) return;
+          seenRates++;
           const fb = fundingBandOf(fr);   // the one band set (lib/fundingBands.ts): the lean counts follow the same bands as the rows
           if (fb === 'heavyPos' || fb === 'mildPos') longCnt++;
           else if (fb === 'heavyNeg' || fb === 'mildNeg') shortCnt++;
           else neutralCnt++;
         });
+        /* A COUNT IS SHOWN ONLY ONCE A RATE IS IN (data integrity): "0 long heavy, 0 short heavy, 0 neutral" before any rate landed read as a measured market. Same gap mark as Live Liquidations. */
+        const leanGap = seenRates > 0 ? null : (loading ? '…' : t('ARENA_SCANNER_UNAVAILABLE_NARROW'));
         return (
         <>
 
           {/* Market lean summary */}
           <div className="frh-summary-bar">
             <span className="frh-summary-heading">{t('FUNDING_MARKET_LEAN_HEADING')}</span>
-            <span className="frh-summary-item" style={{ color: 'var(--red)' }}>
-              <span className="frh-summary-count">{longCnt}</span> {t('FUNDING_LONG_HEAVY_LABEL')}
+            <span className="frh-summary-item" style={{ color: leanGap ? 'var(--txt3)' : 'var(--red)' }}>   {/* A MISSING VALUE IS GREY: colour only on real numbers (owner, page 14) */}
+              <span className="frh-summary-count">{leanGap ?? longCnt}</span> {t('FUNDING_LONG_HEAVY_LABEL')}
             </span>
-            <span className="frh-summary-item" style={{ color: 'var(--green-2)' }}>
-              <span className="frh-summary-count">{shortCnt}</span> {t('FUNDING_SHORT_HEAVY_LABEL')}
+            <span className="frh-summary-item" style={{ color: leanGap ? 'var(--txt3)' : 'var(--green-2)' }}>
+              <span className="frh-summary-count">{leanGap ?? shortCnt}</span> {t('FUNDING_SHORT_HEAVY_LABEL')}
             </span>
             <span className="frh-summary-item" style={{ color: 'var(--txt3)' }}>
-              <span className="frh-summary-count" style={{ color: 'var(--txt2)' }}>{neutralCnt}</span> {t('FUNDING_NEUTRAL_LABEL')}
+              <span className="frh-summary-count" style={{ color: leanGap ? 'var(--txt3)' : 'var(--txt2)' }}>{leanGap ?? neutralCnt}</span> {t('FUNDING_NEUTRAL_LABEL')}
             </span>
           </div>
 

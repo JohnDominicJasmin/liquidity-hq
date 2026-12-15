@@ -23,8 +23,8 @@ test('C2. WhaleTradesFeed: the same rule on its own status, and the failure line
   assert.ok(WHALE.includes("feed.length === 0 && status === 'connecting' && !connectWaited"), 'the skeletons are no longer limited to the first 8 s');
 });
 test('C3. no layout shift (same 106 px height), the test ids exist, and both keys have English text that says it is retrying', () => {
-  assert.equal((LIQ.match(/data-testid="liq-feed-connect-failed" style=\{\{ minHeight: 106/g) ?? []).length, 1); assert.equal((WHALE.match(/data-testid="whale-feed-connect-failed" style=\{\{ minHeight: 106/g) ?? []).length, 1);
-  for (const k of ['LIQ_FEED_CONNECT_FAILED', 'WHALE_TRADES_FEED_CONNECT_FAILED']) { assert.match(en[k] ?? '', /could not connect/i, `${k}: no English text`); assert.match(en[k], /retry/i, `${k} does not say it is retrying`); }
+  assert.equal((LIQ.match(/data-testid="liq-feed-connect-failed" style=\{\{ minHeight: 106/g) ?? []).length, 1); assert.equal((WHALE.match(/data-testid="whale-feed-connect-failed" style=\{\{ color: 'var\(--txt3\)', fontSize: 'var\(--fs-caption\)' \}\}>\{t\('WHALE_TRADES_FEED_WAITING_FOR_TRADES'\)\}/g) ?? []).length, 1, 'the whale card is no longer one muted waiting line (#3306)');
+  assert.match(en.LIQ_FEED_CONNECT_FAILED ?? '', /could not connect/i, 'LIQ_FEED_CONNECT_FAILED: no English text'); assert.match(en.LIQ_FEED_CONNECT_FAILED, /retry/i, 'LIQ_FEED_CONNECT_FAILED does not say it is retrying'); assert.match(en.WHALE_TRADES_FEED_WAITING_FOR_TRADES ?? '', /waiting for trades/i, 'the whale waiting line has no English text');
 });
 test('C4. a connected, quiet market keeps the existing "Watching" copy (the connect-failed line is only after the wait AND while not live)', () => {
   assert.ok(LIQ.includes("anyLive ? t('LIQ_FEED_SR_WATCHING'"), 'the Watching line was lost');
