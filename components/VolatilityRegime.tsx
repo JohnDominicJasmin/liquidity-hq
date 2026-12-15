@@ -1,7 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
 import Tip from './Tip';
-import { withAlpha } from '@/lib/color';
 import { SkeletonBar } from '@/components/Skeleton';
 import { useLabels } from '@/lib/labels';
 import type { LabelKey } from '@/lib/labelKeys';
@@ -135,7 +134,6 @@ function HVRow({ label, state }: { label: string; state: LoadState }) {
           width: 9, height: 9, borderRadius: '50%',
           background: m.col, border: '1.5px solid var(--bg2)',
           left: `${data.percentile}%`,
-          boxShadow: `0 0 6px ${withAlpha(m.col, '66')}`,
         }} />
       </div>
 

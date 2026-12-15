@@ -38,6 +38,9 @@ loadEnvFile('.env.local');
 export const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
 export const SUPABASE_ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? '';
 
+/* A and B, the two every entitlement claim rests on (pinned further down, checked by entitlements.spec.ts):
+ *   A = role 'pro',  no trial date: the Pro side of every gate.
+ *   B = role 'free', no trial date: the Free side. A spec that needs a trial or a purchase uses T or C, never these. */
 export const FIXTURES = {
   aEmail: process.env.E2E_USER_A_EMAIL ?? '',
   aPassword: process.env.E2E_USER_A_PASSWORD ?? '',
