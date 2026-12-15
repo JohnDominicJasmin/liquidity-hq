@@ -6,6 +6,8 @@ import { useEffect, useState, type RefObject } from 'react';
  * floating things by design). Checked at most once per 120 ms on scroll, resize and page changes. Pure browser measurement, nothing stored. */
 const CONTROLS = 'a,button,input,select,textarea,[role="button"],[role="checkbox"],[role="switch"],[role="tab"],summary';
 const SMALL = 72;
+/* TEXT AND FIGURES TOO (owner pictures): the chip sat on a watchlist price and on a chart's explanation. Any real overlap with one of these counts. */
+const CONTENT = 'p,td,th,.csb2-price,.csb2-chg,.frh-legend,.sotd-text,.ax-body,.ax-small,.ph-line,.s-text';
 
 export function useCoversControl(ref: RefObject<HTMLElement | null>, active: boolean): boolean {
   const [covering, setCovering] = useState(false);
@@ -20,7 +22,7 @@ export function useCoversControl(ref: RefObject<HTMLElement | null>, active: boo
       const r = el.getBoundingClientRect();
       if (!r.width) { setCovering(false); return; }
       let covers = false;
-      for (const ctl of document.querySelectorAll<HTMLElement>(CONTROLS)) {
+      for (const ctl of document.querySelectorAll<HTMLElement>(`${CONTROLS},${CONTENT}`)) {
         if (el.contains(ctl) || ctl.contains(el)) continue;
         const cr = ctl.getBoundingClientRect();
         if (!cr.width || !cr.height) continue;
@@ -30,7 +32,10 @@ export function useCoversControl(ref: RefObject<HTMLElement | null>, active: boo
         if (ctl.closest('.tnav-tabs,.tnav-mhead,[hidden],[aria-hidden="true"]')) continue;
         const style = getComputedStyle(ctl);
         if (style.visibility === 'hidden' || style.display === 'none' || style.pointerEvents === 'none') continue;
-        if ((cr.width <= SMALL && cr.height <= SMALL) || (ow * oh) / (cr.width * cr.height) >= 0.25) { covers = true; break; }
+        /* A FIELD IS COVERED BY ANY REAL OVERLAP (QA page 5, the same rule as the Ask AI circle): the chip hid the edge of a number box and a plan list, far under a quarter of a wide field. 8 px each way is a thumb's width of the field. */
+        const isField = ctl.matches('input,select,textarea');
+        if (ctl.matches(CONTENT) && ow >= 8 && oh >= 8) { covers = true; break; }
+        if ((cr.width <= SMALL && cr.height <= SMALL) || (isField && ow >= 8 && oh >= 8) || (ow * oh) / (cr.width * cr.height) >= 0.25) { covers = true; break; }
       }
       setCovering(prev => (prev === covers ? prev : covers));
     };
