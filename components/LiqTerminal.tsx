@@ -119,7 +119,7 @@ function BandRow({ b }: { b: Band }) {
    #635 and #661 both ruled against. The component takes plain props, so a
    harness can mount it with whatever rows it likes and nothing synthetic ever
    reaches a visitor. */
-export function RealClusters({ clusters, currentPrice, histOnly = null, readAt = null }: { clusters: Bucket[]; currentPrice: number; histOnly?: 'BN' | 'BB' | null; readAt?: number | null }) {
+export function RealClusters({ clusters, currentPrice, histOnly = null, readAt = null, partial = false }: { clusters: Bucket[]; currentPrice: number; histOnly?: 'BN' | 'BB' | null; readAt?: number | null; partial?: boolean }) {
   const { t, locale } = useLabels();
   /* NO CLUSTERS YET: the card is left out, not a "building, takes a few minutes" notice that stays for ever when the sockets never connect (failure-text audit A16). */
   if (clusters.length === 0) return null;
@@ -139,32 +139,30 @@ export function RealClusters({ clusters, currentPrice, histOnly = null, readAt =
       <div style={{
         padding: '10px 14px 8px',
         borderBottom: '0.5px solid rgba(255,255,255,0.06)',
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        display: 'flex', flexDirection: 'column', gap: 2,
       }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        {/* THE HEADER STACKS ON ONE COLUMN (owner, page 14): the title on its own full-width line with the live marker as one word beside it; under it one muted line saying what the table covers; the incomplete-history line only when it is true, on its own line. */}
+        <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 8 }}>
           <span style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--txt)' }}>
             {t('LIQ_CLUSTERS_TITLE2')}
           </span>
-          <span style={{
-            fontSize: 'var(--fs-caption)', fontWeight: 700,
-            color: 'var(--green-2)',
-          }}>{sentence(t('LIQ_CLUSTERS_LIVE_BADGE'))}</span>
+          <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--green-2)' }}>{t('LIQ_CLUSTERS_LIVE_BADGE2')}</span>
         </div>
-        <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('LIQ_CLUSTERS_WINDOW_LABEL2')}{readAt != null && <>, {t('LIQ_CLUSTERS_READ_AT', { time: new Date(readAt).toLocaleTimeString(dateLocale(locale), { hour: '2-digit', minute: '2-digit' }) })}</>}{histOnly && <>, {t('LIQ_FEED_HISTORY_ONE_VENUE', { venue: histOnly === 'BN' ? 'Binance' : 'Bybit' })}</>}</span>
+        <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('LIQ_CLUSTERS_WINDOW_LABEL3')}{readAt != null && <>, {t('LIQ_CLUSTERS_READ_AT', { time: new Date(readAt).toLocaleTimeString(dateLocale(locale), { hour: '2-digit', minute: '2-digit' }) })}</>}{histOnly && <>, {t('LIQ_FEED_HISTORY_ONE_VENUE', { venue: histOnly === 'BN' ? 'Binance' : 'Bybit' })}</>}</span>
+        {partial && <span className="liq-cl-note">{t('LIQ_HISTORY_PARTIAL')}</span>}
       </div>
 
-      <div style={{
+      <div className="liq-cl-head" style={{
         display: 'grid', gridTemplateColumns: '80px 1fr 60px 44px',
-        /* RIGHT GUTTER 72px (#1185): the fixed Ask AI button owns the rightmost 84px of the viewport and the Total column sat under it ("$76..." clipped at 1280). Same remedy as the Chart Layers list (#2190, #2207); the header and the rows share it so the columns stay aligned. */
-        padding: '6px 72px 4px 14px',
+        /* The right gutter (72 px at 768 and up, 14 px on a phone) is in the stylesheet, shared with the rows so the columns stay aligned: see .liq-cl-head and .liq-cl-body. */
         gap: 8,
       }}>
-        {([[t('LIQ_CLUSTERS_COL_PRICE'), 'left'], [t('LIQ_CLUSTERS_COL_VOLUME2'), 'left'], [t('LIQ_CLUSTERS_COL_TOTAL'), 'right'], [t('LIQ_CLUSTERS_COL_SIDE'), 'right']] as [string, string][]).map(([h, a]) => (
+        {([[t('LIQ_CLUSTERS_COL_PRICE'), 'left'], [t('LIQ_CLUSTERS_COL_VOLUME3'), 'left'], [t('LIQ_CLUSTERS_COL_TOTAL'), 'right'], [t('LIQ_CLUSTERS_COL_SIDE'), 'right']] as [string, string][]).map(([h, a]) => (
           <span key={h} style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', textAlign: a as 'left' | 'right' }}>{h}</span>
         ))}
       </div>
 
-      <div style={{ padding: '0 72px 10px 14px' }}>
+      <div className="liq-cl-body">
         {sorted.map(c => {
           const longPct  = maxTotal > 0 ? (c.longUsd  / maxTotal) * 100 : 0;
           const shortPct = maxTotal > 0 ? (c.shortUsd / maxTotal) * 100 : 0;
@@ -219,6 +217,8 @@ export default function LiqTerminal() {
   const [histReadAt, setHistReadAt] = useState<number | null>(null);
   const handleClusters = useCallback((c: Bucket[]) => setRealClusters(c), []);
   const [histOnly, setHistOnly] = useState<'BN' | 'BB' | null>(null);
+  /* The feed knows when the stored history it read is not the whole 24 h; the cluster table is built from it (#1185 AUD-10). */
+  const [histPartial, setHistPartial] = useState(false);
   const [whalePos, setWhalePos] = useState<{ longRatio: number; shortRatio: number } | null>(null);
   const [retailPos, setRetailPos] = useState<{ longRatio: number; shortRatio: number } | null>(null);
   const [bybitPos, setBybitPos] = useState<{ longRatio: number; shortRatio: number } | null>(null);
@@ -401,7 +401,7 @@ export default function LiqTerminal() {
             </div>
           )}
 
-          <RealClusters clusters={realClusters.filter(c => c.coin.toLowerCase() === coin).slice(0, 8)} currentPrice={cd.price} histOnly={histOnly} readAt={histReadAt} />
+          <RealClusters clusters={realClusters.filter(c => c.coin.toLowerCase() === coin).slice(0, 8)} currentPrice={cd.price} histOnly={histOnly} readAt={histReadAt} partial={histPartial} />
 
           <div className="liq-stats-row">
             {/* A SIDE WITH NO ACCOUNT SPLIT AT ALL IS HIDDEN, not drawn as a dash (failure-text audit A14). The block keeps its space so the three columns do not shift. */}
@@ -631,7 +631,7 @@ export default function LiqTerminal() {
         </>
       )}
 
-      <LiqFeed onClusters={handleClusters} onHistoryVenues={setHistOnly} onHistoryReadAt={setHistReadAt} coinFilter={coin.toUpperCase()} />
+      <LiqFeed onClusters={handleClusters} onHistoryVenues={setHistOnly} onHistoryReadAt={setHistReadAt} onHistoryPartial={setHistPartial} coinFilter={coin.toUpperCase()} />
       <WhaleTradesFeed />
       <GexTable />
     </div>

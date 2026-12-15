@@ -9969,3 +9969,14 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .frh-detail-sticky { position: static; }
 }
 .macro-item-why { font-size: var(--fs-micro); color: var(--txt3); margin-top: 2px; }
+
+/* A muted line of the Realized liquidation clusters header (owner, page 14). */
+.liq-cl-note { font-size: var(--fs-caption); color: var(--txt3); }
+
+/* THE CLUSTER TABLE'S GUTTER (#1185, moved here from inline styles for the phone): the fixed Ask AI button owns the rightmost 84 px of a wide viewport and the Total column sat under it ("$76..." clipped at 1280), so the table keeps a 72 px right gutter from 768 up. On a phone Ask AI is a tab in the bar, not a floating button, so the gutter is 14 px and the volume bar keeps its width at 320 (owner page 14, QA's 320 shot: the bar had shrunk to nothing). Header and rows share it. */
+.liq-cl-head { padding: 6px 72px 4px 14px; }
+.liq-cl-body { padding: 0 72px 10px 14px; }
+@media (max-width: 767px) {
+  .liq-cl-head { padding-right: 14px; }
+  .liq-cl-body { padding-right: 14px; }
+}
