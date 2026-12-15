@@ -9980,6 +9980,8 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 .tg-disconnect-link { justify-self: start; min-height: 44px; padding: 0; background: none; border: 0; color: var(--red-fg); font-size: var(--fs-caption); font-weight: 600; cursor: pointer; }
 .tg-disconnect-link:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 2px; }
 .tg-disconnect-link:active:not(:disabled) { opacity: .75; }
+/* The card's two buttons are 44 px tall on a phone (QA's design review: they were 40). */
+#connect-telegram .tg-action-btn, #connect-telegram .tjx-primary { height: 44px; }
 .tg-disconnect-link:disabled { opacity: .5; cursor: not-allowed; }
 .tg-disconnect-link:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
 /* A muted line of the Realized liquidation clusters header (owner, page 14). */
