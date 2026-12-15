@@ -80,7 +80,7 @@ export async function PATCH(req: NextRequest) {
 
   // Sanitize - only allow known fields through
   const ALLOWED = [
-    'account_size', 'risk_pct', 'default_coin', 'default_tf',
+    'account_size', 'account_range', 'risk_pct', 'default_coin', 'default_tf',
     'fr_threshold', 'fng_fear', 'fng_greed', 'rsi_ob', 'rsi_os', 'squeeze_threshold',
     'anti_chop_enabled',
 
@@ -195,6 +195,11 @@ export async function PATCH(req: NextRequest) {
     payload[key] = v;
   }
 
+  /* The account size range picked at setup (never a dollar figure): one of the four ranges, or null. */
+  if ('account_range' in payload && payload.account_range !== null && !['1k5k', '5k25k', '25k100k', '100kplus'].includes(String(payload.account_range))) {
+    return NextResponse.json({ error: 'Invalid account_range' }, { status: 400 });
+  }
+
   const client = sb(token);
 
   /* #1202: per-field optimistic concurrency. Read-then-write, not a single
@@ -241,12 +246,23 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ ok: true, accepted, rejected: [...rejected, ...dropped], settings: data });
   }
 
-  const { error } = await client
+  let { error } = await client
     .from(T.user_settings)
     .upsert(
       { user_id: user.id, updated_at: nowIso, field_updated_at: newFieldTimestamps, ...acceptedPayload },
       { onConflict: 'user_id' },
     );
+
+  /* A deploy that lands before the column and its grant (migration 20261214t) loses only the range, never the save: the write is tried again without it, and if that fails too its error is the one reported. */
+  if (error && 'account_range' in acceptedPayload) {   // a missing column or a missing grant: either way the range is not worth failing the save for
+    const { account_range: _dropped, ...rest } = acceptedPayload;
+    const { account_range: _ts, ...tsRest } = newFieldTimestamps;
+    void _dropped; void _ts;
+    ({ error } = await client.from(T.user_settings).upsert(
+      { user_id: user.id, updated_at: nowIso, field_updated_at: tsRest, ...rest },
+      { onConflict: 'user_id' },
+    ));
+  }
 
   if (error) return apiError('settings', error);
 

@@ -84,7 +84,7 @@ function EmptyValue() { return <span style={{ color: 'var(--txt2)' }}>-</span>; 
    duplicated per-design. Kept local rather than importing from
    LandingContent.tsx (a component should not import another component's
    internals); if a third design needs it, that is when it moves to lib/. */
-const FEATURE_ROUTES = ['/arena', '/alerts', '/briefing', '/news', '/dashboard', '/scanner'];
+const FEATURE_ROUTES = ['/arena', '/settings', '/briefing', '/news', '/liq', '/scanner'];
 const FEATURE_ICONS: ReactNode[] = [
   <path key="a" d="M3 12h3l2-7 4 14 2-7h7" />,
   <path key="b" d="M12 4a5 5 0 0 0-5 5v3.2c0 .5-.2 1-.5 1.4L5 16h14l-1.5-2.4c-.3-.4-.5-.9-.5-1.4V9a5 5 0 0 0-5-5Zm-2.5 14a2.5 2.5 0 0 0 5 0" />,
@@ -399,10 +399,10 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
 
             {heroWide ? (
               <div className="lp-hero-stats-wide" style={{ display: 'flex', marginTop: 40, borderTop: '1px solid var(--bdr)', paddingTop: 24 }}>
-                {[dict.hero.stats.coins, dict.hero.stats.ai, dict.hero.stats.telegram].map((label, i) => (
+                {[dict.hero.stats.coins, dict.hero.stats.scan, dict.hero.stats.languages].map((label, i) => (
                   <div key={label} className="lp-hero-stat" style={{ paddingRight: 38, marginRight: 38, borderRight: i < 2 ? '1px solid var(--bdr)' : undefined }}>
                     <div style={{ fontSize: 26, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)', lineHeight: 1 }}>
-                      {['50', 'AI', 'Auto'][i]}
+                      {['50', '24/7', '5'][i]}
                     </div>
                     <div style={{ fontSize: 9.5, fontFamily: 'var(--font-mono), monospace', color: 'var(--txt3)', marginTop: 8 }}>{label}</div>
                   </div>
@@ -410,10 +410,10 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
               </div>
             ) : (
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 1, background: 'var(--bdr)', marginTop: 40 }}>
-                {[dict.hero.stats.coins, dict.hero.stats.ai, dict.hero.stats.telegram].map((label, i) => (
+                {[dict.hero.stats.coins, dict.hero.stats.scan, dict.hero.stats.languages].map((label, i) => (
                   <div key={label} style={{ background: 'var(--bg0)', padding: '13px 14px' }}>
                     <div style={{ fontSize: 20, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)', lineHeight: 1 }}>
-                      {['50', 'AI', 'Auto'][i]}
+                      {['50', '24/7', '5'][i]}
                     </div>
                     <div style={{ fontSize: 8.5, fontFamily: 'var(--font-mono), monospace', color: 'var(--txt3)', marginTop: 8 }}>{label}</div>
                   </div>
@@ -428,9 +428,7 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
 
       {/* ── FEATURES ── */}
       <section style={{ padding: isDesktop ? '64px 40px' : '30px 18px' }}>
-        <div style={{ fontSize: 10, fontFamily: 'var(--font-mono), monospace', color: 'var(--accent)' }}>
-          {dict.features.label}
-        </div>
+        {/* NO EYEBROW above the heading (owner's avoid list, #2875 P7). */}
         <h2 style={{ fontSize: isDesktop ? 34 : 24, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)', marginTop: 14, lineHeight: isDesktop ? undefined : 1.15 }}>
           {dict.features.h2}
         </h2>
@@ -498,23 +496,15 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
 
       {/* ── HOW IT WORKS ── */}
       <section style={{ background: 'var(--bg1)', padding: isDesktop ? '60px 40px' : '30px 18px' }}>
-        <div style={{ fontSize: 10, fontFamily: 'var(--font-mono), monospace', color: 'var(--accent)' }}>
-          {dict.howItWorks.label}
-        </div>
+        {/* NO EYEBROW above the heading (owner's avoid list, #2875 P7). */}
         <h2 style={{ fontSize: isDesktop ? 34 : 24, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)', marginTop: 14 }}>
           {dict.howItWorks.h2}
         </h2>
         <div style={{ display: 'flex', flexDirection: isDesktop ? 'row' : 'column', gap: isDesktop ? 14 : 16, marginTop: 34 }}>
           {dict.howItWorks.steps.map((step, i) => (
             <div key={i} style={{ flex: isDesktop ? 1 : undefined, paddingRight: isDesktop ? 22 : undefined }}>
-              <div style={{
-                width: isDesktop ? 34 : 30, height: isDesktop ? 34 : 30, border: '1px solid var(--accent)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                fontFamily: 'var(--font-mono), monospace', fontSize: isDesktop ? 14 : 13, fontWeight: 700, color: 'var(--accent)',
-              }}>
-                {i + 1}
-              </div>
-              <h3 style={{ fontSize: isDesktop ? 14 : 13, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)', marginTop: 14 }}>{step.title}</h3>
+              {/* The step number is plain text in the heading line, no box (#2875 P7). */}
+              <h3 style={{ fontSize: isDesktop ? 14 : 13, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)' }}>{i + 1}. {step.title}</h3>
               <p style={{ fontSize: isDesktop ? 13.5 : 13, lineHeight: 1.6, color: 'var(--txt2)', marginTop: isDesktop ? 9 : 6 }}>{step.desc}</p>
             </div>
           ))}
@@ -523,9 +513,7 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
 
       {/* ── PRICING ── */}
       <section id="pricing" style={{ padding: isDesktop ? '64px 40px' : '30px 18px' }}>
-        <div style={{ fontSize: 10, fontFamily: 'var(--font-mono), monospace', color: 'var(--accent)' }}>
-          {dict.pricing.label}
-        </div>
+        {/* NO EYEBROW above the heading (owner's avoid list, #2875 P7). */}
         <h2 style={{ fontSize: isDesktop ? 34 : 24, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)', marginTop: 14 }}>
           {dict.pricing.h2}
         </h2>

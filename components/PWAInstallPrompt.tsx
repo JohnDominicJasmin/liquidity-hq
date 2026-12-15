@@ -16,6 +16,9 @@ export default function PWAInstallPrompt() {
 
     const handler = (e: Event) => {
       e.preventDefault();
+      // 142cj: kept for the Settings row, so closing the offer once does not take installing away for good.
+      window.__lhqInstall = e as BeforeInstallPromptEvent;
+      window.dispatchEvent(new Event('lhq:install-ready'));
       try {
         const count = parseInt(localStorage.getItem('lhq_visit_count') || '0', 10);
         const dismissed = localStorage.getItem('lhq_pwa_dismissed');
@@ -126,6 +129,7 @@ export default function PWAInstallPrompt() {
 
 // Augment the global Window interface
 declare global {
+  interface Window { __lhqInstall?: BeforeInstallPromptEvent | null }
   interface BeforeInstallPromptEvent extends Event {
     prompt(): Promise<void>;
     userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
