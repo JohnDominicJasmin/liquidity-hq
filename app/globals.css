@@ -859,7 +859,7 @@ body::after {
 .nav-group-label {
   padding: 16px 20px 4px;
   font-size: var(--fs-label); font-weight: 700;
-  color: var(--txt3); opacity: 0.45;
+  color: var(--txt3);   /* no opacity: the muted token already clears 4.5:1 in every theme; fading it again put it under (#2875 G9) */
   pointer-events: none; user-select: none;
 }
 
@@ -916,16 +916,13 @@ body::after {
 .nav-tile {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 7px; min-height: 68px; padding: 11px 4px;
-  background: var(--bg1); border: 0.5px solid transparent; border-radius: 12px;
+  background: none; border: 0;
   color: var(--txt3); text-decoration: none; cursor: pointer;
-  font-family: inherit; transition: background 0.15s, color 0.15s;
+  font-family: inherit; transition: color 0.15s;
   text-align: center;
 }
-.nav-tile:hover { background: rgba(255,255,255,0.05); color: var(--txt); }
-.nav-tile.on {
-  color: var(--accent); background: var(--purple-bg);
-  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
-}
+.nav-tile:hover { color: var(--txt); }
+.nav-tile.on { color: var(--accent); }
 .nav-tile-icon { display: flex; align-items: center; justify-content: center; line-height: 1; }
 .nav-tile-label {
   font-size: var(--fs-caption); font-weight: 600; letter-spacing: -0.1px;
@@ -938,8 +935,6 @@ body::after {
 }
 [data-theme="light"] .nav-search-bar { background: #FFFFFF; }
 [data-theme="light"] .nav-search-wrap { background: rgba(0,0,0,0.04); border-color: rgba(0,0,0,0.1); }
-[data-theme="light"] .nav-tile { background: rgba(0,0,0,0.05); }
-[data-theme="light"] .nav-tile:hover { background: rgba(0,0,0,0.07); color: var(--txt); }
 
 /* ── CARDS ── */
 .card {
@@ -1572,7 +1567,7 @@ body.ticker-on .breaking-alert { top: calc(var(--appbar-h) + var(--strip-h) + 32
 .news-banner       { margin-bottom: 14px; }
 .news-header       { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; gap: 6px; }
 .news-title        { font-size: var(--fs-micro); font-weight: 600; color: var(--txt3); }
-.news-scroll-hint  { font-size: var(--fs-caption); color: var(--txt3); opacity: 0.55; flex: 1; }
+.news-scroll-hint  { font-size: var(--fs-caption); color: var(--txt3); flex: 1; }
 .news-toggle       { font-size: var(--fs-caption); color: var(--txt3); cursor: pointer; padding: 2px 8px; border-radius: 10px; border: 0.5px solid var(--bdr); background: none; flex-shrink: 0; }
 .news-toggle:hover { color: var(--txt); }
 /* Scroll container with right-edge fade to signal more content */
@@ -1655,7 +1650,7 @@ body.ticker-on .breaking-alert { top: calc(var(--appbar-h) + var(--strip-h) + 32
 .scanner-flyout-rows { max-height: 380px; overflow-y: auto; }
 /* The count beside a chip label: its own gap, smaller and muted, so it never reads as part of the word. A chip with no match is muted as a whole. */
 .scanner-cat-n { margin-left: 6px; font-size: var(--fs-micro); font-variant-numeric: tabular-nums; color: var(--txt3); }
-.scanner-cat-chip[data-empty="true"] { opacity: 0.5; color: var(--txt3); }
+.scanner-cat-chip[data-empty="true"] { color: var(--txt3); }
 /* The header and the rows share one column gap, so STATUS and SCORE do not touch at 390. */
 .scanner-flyout-grid { column-gap: 6px; }
 /* A grid item's min-width is `auto`, so a long unbreakable word in one column can widen a `1fr` track past the screen (Russian at 390). Items may shrink; the cell text wraps or clips inside its own column. */
@@ -2073,7 +2068,7 @@ button.arena-fire-btn:disabled { opacity: 1; background: var(--bg3); border-colo
 /* Actions sit above the stretched headline link; make the row itself
    click-through so only the button is interactive and the empty space beside
    it still opens the article. */
-.ncard-grid-actions  { display: flex; align-items: center; gap: 8px; margin-top: auto; padding-top: 2px; position: relative; z-index: 1; pointer-events: none; }
+.ncard-grid-actions  { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: auto; padding-top: 2px; position: relative; z-index: 1; pointer-events: none; }
 .ncard-grid-actions .ncard-ask-btn,
 .ncard-grid-actions .ncard-open-btn { pointer-events: auto; }
 
@@ -2407,7 +2402,7 @@ button.tg-action-btn:disabled { opacity: 1; background: var(--bg3); border-color
 /* ── GROK CHAT FLOATING WIDGET ── */
 .gchat-fab {
   position: fixed; bottom: 24px; right: 20px; z-index: 9995;
-  width: 64px; height: 64px; border-radius: 50%;
+  width: 48px; height: 48px; border-radius: 50%;
   /* OPAQUE (#1185). `--accent-bg` is a 7% blue tint, so on its own this button was see-through in dark:
      whatever scrolled under it - the Strategy panel's "Always on" text - showed through the button, while
      the light theme (below) was already solid. The tint is kept, laid over a solid surface, so the colour
@@ -2448,6 +2443,8 @@ button.tg-action-btn:disabled { opacity: 1; background: var(--bg3); border-color
 .gchat-fab-scrolling { opacity: 0; transform: scale(0.75) translateY(8px); pointer-events: none; }
 /* Steps aside, at every width, while over a control it would hide (components/GrokChat.tsx). Not display:none: the button stays in the layout and the tree. */
 .gchat-fab-covering { opacity: 0; transform: scale(0.75); pointer-events: none; }
+/* A keyboard user who tabs to it gets it back. */
+.gchat-fab.gchat-fab-covering:focus-visible, .gchat-fab.gchat-fab-scrolling:focus-visible { opacity: 1; transform: none; pointer-events: auto; }
 /* The FAB sits above the mobile nav drawer (z-index 9995 vs 999) and otherwise
    covers the bottom nav links, eating their taps - hide it while the drawer is open. */
 body.nav-drawer-open .gchat-fab { opacity: 0; pointer-events: none; }
@@ -6310,7 +6307,7 @@ html[lang="ar"] .lp-h1-accent {
 .obw-row-label { font-size: var(--fs-label); font-weight: 600; color: var(--txt); line-height: 1.3; }
 .obw-row.is-selected .obw-row-label { color: var(--accent); }
 .obw-row-sub { font-size: var(--fs-micro); color: var(--txt3); margin-top: 3px; line-height: 1.4; }
-.obw-row.is-selected .obw-row-sub { color: var(--accent); opacity: 0.75; }
+.obw-row.is-selected .obw-row-sub { color: var(--txt2); }
 
 /* Square selection indicator */
 .obw-ind {
@@ -6468,14 +6465,14 @@ html[lang="ar"] .lp-h1-accent {
   transition: background 0.12s;
 }
 .ob-cl-row:hover:not(.done) { background: var(--bg2); }
-.ob-cl-row.done { opacity: 0.45; cursor: default; }
+.ob-cl-row.done { cursor: default; }   /* a done row is muted by colour, not faded: its words keep 4.5:1 (#2875 G9) */
 .ob-cl-chk {
   font-size: var(--fs-caption); width: 14px; text-align: center; flex-shrink: 0;
   color: var(--green); font-weight: 700;
 }
 .ob-cl-row:not(.done) .ob-cl-chk { color: var(--txt3); }
 .ob-cl-lbl { font-size: var(--fs-caption); color: var(--txt2); flex: 1; line-height: 1.3; }
-.ob-cl-row.done .ob-cl-lbl { text-decoration: line-through; }
+.ob-cl-row.done .ob-cl-lbl { text-decoration: line-through; color: var(--txt3); }
 .ob-cl-arrow { font-size: 0.6875rem; color: var(--txt3); flex-shrink: 0; }
 
 /* Mini / collapsed - sits in the same bottom row as the Ask AI FAB (just to
@@ -8802,7 +8799,6 @@ main.app-content[data-chrome="none"] {
 /* funding */
 [data-design="terminal"] .frh-range-btn    { border-radius: 0; }
 [data-design="terminal"] .frh-summary-bar  { border-radius: 0; }
-[data-design="terminal"] .frh-sig-chip     { border-radius: 0; }
 [data-design="terminal"] .frh-signal       { border-radius: 0; }
 /* correlation */
 [data-design="terminal"] .corr-cell          { border-radius: 0; }
@@ -9087,7 +9083,7 @@ main.app-content[data-chrome="none"] {
    place this control's radius is decided, not two rules fighting. If a
    future conformance sweep flags gchat-fab's radius, it is not a regression -
    check here and #526/#546 first. */
-[data-design="terminal"] .gchat-fab { --_c6-tag: gchat-fab; border-radius: 16px !important; }
+[data-design="terminal"] .gchat-fab { --_c6-tag: gchat-fab; border-radius: 50% !important; }
 [data-design="terminal"] .gchat-panel { --_c6-tag: gchat-panel; border-radius: 0 !important; }
 [data-design="terminal"] .gchat-panel * { --_c6-tag: gchat-panel-d; border-radius: 0 !important; }
 [data-design="terminal"] .ob-checklist { --_c6-tag: ob-checklist; border-radius: 0 !important; }
@@ -9724,7 +9720,7 @@ html .av-updated { background: none; border-color: transparent; padding-inline: 
 
 /* NEWS polish (#2875 PR 4): a text card fills its row; the tab count is plain text after the word. */
 .ncard-grid-text { align-self: stretch; }
-html .ntab-count { background: none; color: inherit; padding: 0; font-weight: 400; margin-inline-start: 4px; }
+html .ntab-count { background: none; border: 0; color: inherit; padding: 0; font-weight: 400; margin-inline-start: 4px; }
 
 
 /* SCANNER polish (#2875 PR 5). Item 4: on a phone the fixed columns left the reasons no room and they drew over the inputs mark. */
@@ -9768,7 +9764,7 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .setup-row-next { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--txt2); }
   .setup-row-x { flex: none; width: 44px; height: 44px; background: transparent; border: none; color: var(--txt3); font-size: 1.25rem; cursor: pointer; }
   .setup-row-link:focus-visible, .setup-row-x:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
-  .gchat-fab { width: 44px !important; height: 44px !important; right: 16px !important; bottom: calc(68px + env(safe-area-inset-bottom, 0px)) !important; }
+  .gchat-fab { width: 48px !important; height: 48px !important; right: 16px !important; bottom: calc(68px + env(safe-area-inset-bottom, 0px)) !important; }
   body:has(input:focus, textarea:focus, select:focus) .gchat-fab { visibility: hidden; pointer-events: none; }
 }
 
@@ -9794,7 +9790,8 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 .tjx-outline.accent { color: var(--accent-2); border-color: var(--accent); }
 /* DISABLED READS AS DISABLED BY ITS BORDER AND TEXT COLOUR, NOT BY FADING (QA page 2): the label was faint at 45% opacity. Full opacity, the secondary text colour (4.5:1 or better in both themes) and a quiet border. */
 .tjx-outline:disabled { opacity: 1; color: var(--txt3); border-color: var(--bdr2); cursor: not-allowed; }
-.tjx-link { background: none; border: 0; padding: 8px 0; color: var(--accent-2); font-size: var(--fs-caption); font-weight: 600; cursor: pointer; min-height: 44px; }
+.tjx-link { background: none; border: 0; padding: 8px 0; color: var(--txt2); text-decoration: underline; text-underline-offset: 2px; font-size: var(--fs-caption); font-weight: 600; cursor: pointer; min-height: 44px; }   /* a link is neutral and underlined, gold is for the one main action (#2875 G2) */
+.tjx-link:hover { color: var(--txt); }
 .tjx-primary:active, .tjx-outline:active, .tj-edit-btn:active, .tj-del-btn:active, .tj-tab:active { transform: translateY(1px); }
 .tjx-primary:focus-visible, .tjx-outline:focus-visible, .tj-edit-btn:focus-visible, .tj-del-btn:focus-visible, .tj-tab:focus-visible, .tjx-link:focus-visible, .ph-line-x:focus-visible, .ph-replay:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
@@ -9896,6 +9893,8 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 /* The notes under the BTC-alt average on /correlation: how many coins it rests on, how old it is, the rule of thumb (path 17). */
 .corr-note { font-size: var(--fs-caption); color: var(--txt3); margin-top: 4px; }
 
+/* ONE MUTED SHADE FOR PLACEHOLDERS (#2875 G9): a field with no rule of its own showed the browser's grey (about 4:1 on the dark panels). The muted text token clears 4.5:1 on every surface in both themes; opacity 1 stops the browser fading it again. */
+::placeholder { color: var(--txt3); opacity: 1; }
 /* ASK AI IN THE TAB BAR ON PHONES (owner, 2026-12-14): no floating button there, so nothing is covered. Desktop keeps the floating one.
    The labels are 10 px at least; one too long for a sixth of a narrow screen wraps to a second line and the bar grows to hold it, none is shrunk or cut. */
 @media (max-width: 767px) {

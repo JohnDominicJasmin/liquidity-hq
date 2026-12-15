@@ -382,7 +382,6 @@
   "CHAT_CLOSE": "Close",
   "CHAT_DELETE": "Delete conversation",
   "CHAT_TITLE_CONVOS": "Conversations",
-  "CHAT_OPEN_AI_CHAT": "Open AI chat",
   "CHAT_RESPONSE_MODE": "Response mode",
   "CHAT_ASK_ARIA": "Ask LiquidityAI",
   "CHAT_PLACEHOLDER": "Ask about {coin}…",

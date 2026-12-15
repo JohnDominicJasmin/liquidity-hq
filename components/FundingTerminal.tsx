@@ -684,7 +684,6 @@ export default function FundingTerminal() {
                           key={id}
                           className={`frh-row${selected === id ? ' on' : ''}`}
                           onClick={() => { if (!noData) setSelected(id); }}
-                          style={selected !== id && current != null ? { boxShadow: `inset 3px 0 0 ${withAlpha(frSignal(current).color, '44')}` } : undefined}
                         >
                           <td className="frh-coin">
                             {/* #1309 item 6: the row's onClick was the ONLY way to choose a coin, and a <tr>

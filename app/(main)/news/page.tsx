@@ -9,7 +9,6 @@ import { calendarFromResponse } from '@/lib/econCalendarFeed';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { GEO_KEYWORDS, ECON_NOTES, getCoinsInHeadline, hasAnyKeyword, econImpactKey, isBreaking } from '@/lib/classify';
 import { isSafeHttpUrl } from '@/lib/safeUrl';
-import { withAlpha } from '@/lib/color';
 import LoadingState from '@/components/LoadingState';
 import { SkeletonBar } from '@/components/Skeleton';
 import { useLabels } from '@/lib/labels';
@@ -156,9 +155,6 @@ function SentimentBadge({ headline }: { headline: string }) {
     : { bg: 'rgba(248,113,113,0.08)', border: 'rgba(248,113,113,0.3)',  color: 'var(--red-soft)', label: t('NEWS_SENTIMENT_BEARISH', { prefix }) };
   return (
     <span title={t('NEWS_FROM_KEYWORDS')} style={{
-      display: 'inline-flex', alignItems: 'center',
-      padding: '2px 7px', borderRadius: 0,
-      background: cfg.bg, border: `0.5px solid ${cfg.border}`,
       fontSize: 'var(--fs-caption)', color: cfg.color, fontWeight: 700,
       lineHeight: 1.6, whiteSpace: 'nowrap',
     }}>
@@ -192,9 +188,7 @@ function CoinBuzzBar({ mentions }: { mentions: { symbol: string; total: number; 
         const arrow = sentiment === 'bull' ? '↗' : sentiment === 'bear' ? '↘' : '';
         return (
           <span key={m.symbol} style={{
-            display: 'inline-flex', alignItems: 'center', gap: 6,
-            padding: '3px 8px', borderRadius: 0,
-            background: withAlpha(col, '14'), border: `0.5px solid ${withAlpha(col, '44')}`,
+            display: 'inline-flex', alignItems: 'center', gap: 3,
             fontSize: 'var(--fs-caption)', color: col, fontWeight: 700,
             whiteSpace: 'nowrap', flexShrink: 0,
           }}>
@@ -285,12 +279,10 @@ function ImpactChip({ note, color }: { note: string; color: string }) {
   const short = note.split(' ').slice(0, 7).join(' ').replace(/-.*/, '').trim();
   return (
     <span style={{
-      display: 'inline-flex', alignItems: 'center', gap: 4,
-      padding: '2px 7px', borderRadius: 0,
-      background: withAlpha(color, '18'), border: `0.5px solid ${withAlpha(color, '44')}`,
+      /* A LINE OF ITS OWN above the buttons, whole (owner, page 9: it was cut beside Ask AI). */
+      flex: '1 0 100%', minWidth: 0,
       fontSize: 'var(--fs-caption)', color, fontWeight: 600,
-      lineHeight: 1.6, whiteSpace: 'nowrap',
-      maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis',
+      lineHeight: 1.6,
     }}>
       {short}
     </span>
@@ -747,7 +739,7 @@ export default function NewsPage() {
                 </div>
                 <h3 className="ncard-grid-headline">{decodeEntities(g.headline)}</h3>
                 <div className="ncard-grid-actions">
-                  <ImpactChip note={g.note} color="var(--accent)" />
+                  <ImpactChip note={g.note} color="var(--txt3)" />
                   <button className="ncard-ask-btn" onClick={() => askGrok({ headline: g.headline, source: g.source, ts: g.ts, type: 'amber' }, t, nowMs)}>{t('NEWS_ASK_AI_BUTTON')}</button>
                 </div>
               </div>
@@ -874,16 +866,13 @@ export default function NewsPage() {
                   const past = e.h < 0;
                   const timeLocal = e.dt.toLocaleTimeString(dl, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
                   const note = ECON_NOTES[e.type];
-                  const borderColor = urgent ? 'var(--red)' : soon ? 'var(--amber)' : 'var(--purple)';
                   return (
                     <div key={ei} className="ne-row" style={{
                       padding: '10px 8px',
-                      borderLeft: `3px solid ${past && !urgent ? 'var(--bdr)' : borderColor}`,
                       borderBottom: '1px solid var(--bdr)',
-                      opacity: past && !urgent ? 0.55 : 1,
                       alignItems: 'start',
                     }}>
-                      <span style={{ fontSize: 'var(--fs-caption)', color: urgent ? 'var(--red)' : soon ? 'var(--amber)' : 'var(--txt2)', fontWeight: 600, paddingTop: 1 }}>
+                      <span style={{ fontSize: 'var(--fs-caption)', color: urgent ? 'var(--red)' : soon ? 'var(--amber)' : past ? 'var(--txt3)' : 'var(--txt2)', fontWeight: 600, paddingTop: 1 }}>
                         {urgent ? t('NEWS_EVENTS_NOW_BADGE') : timeLocal}
                       </span>
                       <div>

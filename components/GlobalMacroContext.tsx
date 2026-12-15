@@ -314,7 +314,7 @@ export default function GlobalMacroContext({ frame = false }: { frame?: boolean 
                 actually was, more than any single section. */}
 
             {/* Signal badge */}
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '3px 10px', borderRadius: 20, marginBottom: 6, background: sm.bg, border: `0.5px solid ${sm.bdr}` }}>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, marginBottom: 6 }}>
               <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 800, color: sm.col }}>{t(sm.labelKey)}</span>
             </div>
 
