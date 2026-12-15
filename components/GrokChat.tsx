@@ -189,6 +189,15 @@ function buildChatContext(
 }
 
 /* ─────────────────────────────────────────────────────────────── */
+/* AN OPEN REQUEST THAT ARRIVES BEFORE THE PANEL LISTENS IS HELD, NOT LOST (QA's Arena run, PM 2026-12-15: "Ask AI" clicked while the chat was still mounting left the box empty). This listener is
+   installed when the module loads, which is before the component's own (it registers in an effect), so it sees every `grok-chat` event first: it keeps the latest one, the component's handler clears it
+   when it takes the event itself, and a panel that starts listening later takes what is still waiting (if it is under ten seconds old). */
+type ChatOpenDetail = { coin?: string; prompt?: string; selection?: readonly string[]; prefillOnly?: boolean };
+let waitingOpen: { detail: ChatOpenDetail; at: number } | null = null;
+if (typeof window !== 'undefined') {
+  window.addEventListener('grok-chat', e => { waitingOpen = { detail: ((e as CustomEvent<ChatOpenDetail>).detail ?? {}) as ChatOpenDetail, at: Date.now() }; });
+}
+
 export default function GrokChat() {
   /* On the Arena, on a phone, the floating button is hidden (the page has its own Ask AI entries; PM audit 2026-11-17; globals.css .gchat-fab-arena). */
   const onArena = usePathname() === '/arena';
@@ -588,6 +597,7 @@ export default function GrokChat() {
   /* ── Open-with-prompt event from Arena ── */
   useEffect(() => {
     const handler = (e: Event) => {
+      waitingOpen = null;   // taken: nothing is left waiting
       const ev = e as CustomEvent<{ coin?: string; prompt?: string; selection?: readonly string[]; prefillOnly?: boolean }>;
       /* QA's review of #1665: the opener's coin is checked like the page coin. The server now refuses a coin it does not track (400), so a
          future opener sending 'bitcoin' or 'BTCUSDT' would have shown that error in the chat; such a coin is ignored and the chat keeps its
@@ -629,6 +639,10 @@ export default function GrokChat() {
       setTimeout(() => sendMsg(prompt, evCoin), 200);
     };
     window.addEventListener('grok-chat', handler);
+    /* An open request that came in before this listener existed (see waitingOpen above) is taken now. */
+    const held = waitingOpen;
+    if (held && Date.now() - held.at < 10_000) handler(new CustomEvent('grok-chat', { detail: held.detail }));
+    waitingOpen = null;
     return () => window.removeEventListener('grok-chat', handler);
   }, [sendMsg]);
 
