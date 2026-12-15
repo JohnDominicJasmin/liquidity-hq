@@ -4007,6 +4007,7 @@ button.mb-brief-btn:disabled:not(.loading) { opacity: 1; background: var(--bg3);
 .frh-legend         { font-size: var(--fs-caption); color: var(--txt3); padding: 8px 0 0; border-top: 0.5px solid var(--bdr); margin-top: 8px; line-height: 1.7; }
 
 .frh-sig-chip    { display: inline-flex; flex-direction: column; gap: 1px; }   /* plain words that wrap, no box (owner, page 9) */
+.frh-sig-chip    { display: inline-flex; flex-direction: column; gap: 1px; white-space: nowrap; }
 .frh-sig-crowd   { font-size: var(--fs-caption); font-weight: 700; line-height: 1.3; }
 .frh-sig-hint    { font-size: var(--fs-caption); font-weight: 500; color: rgba(255,255,255,0.6); line-height: 1.3; }
 [data-theme="light"] .frh-sig-hint { color: var(--txt2); }
@@ -4487,6 +4488,8 @@ body:has(.dlg-backdrop) .ob-checklist, body:has(.dlg-backdrop) .gchat-fab { visi
 /* The price feed chip (#1651): in the page's flow, only while prices are not live. Empty, the region takes no room. */
 /* The backup-feed note: plain muted text at the foot of the page, in the page's flow; empty, the region takes no room (PM-B50). */
 .feed-note { margin: 12px 0 0; font-size: var(--fs-caption); color: var(--txt3); }
+/* The landing page has no content padding of its own, so the note sat on the screen edge there. */
+body.landing .feed-note, html[data-landing] .feed-note { padding: 0 16px 12px; }
 .feed-status-chip { display: inline-flex; align-items: center; gap: 4px; margin: 0 0 8px; padding: 3px 10px; border-radius: 999px;
   border: 0.5px solid var(--amber); background: linear-gradient(var(--amber-bg), var(--amber-bg)), var(--bg2); color: var(--txt);
   font-size: var(--fs-caption); }
@@ -5698,7 +5701,7 @@ html[data-landing] body { overflow-x: clip; }
      on a phone is the kind of divergence nobody signs off on twice. */
   .ec-grid {
     /* The country column is 52 px (was 40): its head, "Country", is wider than the two-letter codes under it and ran into the Event head at 390 px (PM-B60). The impact column is 84 px (was 62) so the badge is not cut in Russian (QA picture of d6b9be384). */
-    grid-template-columns: 52px 52px 1fr 84px !important;
+    grid-template-columns: 64px 52px 1fr 76px !important;   /* 64: "~10:30 PM" on one line (PM-B61) */
     min-width: 0 !important; column-gap: 4px !important;
     padding-left: 10px !important; padding-right: 10px !important;
   }
@@ -5706,7 +5709,10 @@ html[data-landing] body { overflow-x: clip; }
   .ec-grid > *:nth-child(4) { overflow: hidden; white-space: nowrap; }
   /* Header labels: drop tracking + shrink so COUNTRY and IMPACT do not collide */
   .ec-hdr > div { font-size: 0.6875rem !important; letter-spacing: 0 !important; overflow: hidden; }
+  .ec-grid .ec-under-time { display: none; }
+  .ec-grid .ec-under-event { display: block !important; }
 }
+.ec-under-event { display: none; }
 
 /* ── DASHBOARD - mobile fixes ────────────────────────────────────────── */
 @media (max-width: 480px) {
@@ -9929,6 +9935,13 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 @media (max-width: 767px) {
   .arena-run-row > button { white-space: normal !important; text-overflow: clip !important; line-height: 1.2; min-height: 44px; }
 }
+/* KOREAN BREAKS AT SPACES, NOT INSIDE A WORD (owner pictures, 320): on buttons and links the default split "질문하기" in two. */
+:lang(ko) button, :lang(ko) a { word-break: keep-all; }
+/* MARKET READ ON A NARROW PHONE: the score column squeezed a long verdict to one word a line, so below 361 px the verdict has the full width and the score sits under it. */
+@media (max-width: 360px) {
+  .mr-top { flex-direction: column; gap: 8px; }
+  .mr-score-block { text-align: start; }
+}
 /* THE FUNDING TABLE FITS A PHONE (owner, page 10): coin, current with its average under it, one signal word and the line; no sideways scroll. */
 .frh-under { display: none; }
 /* The explainer under the chart is words, not a box (owner, page 10). */
@@ -9949,16 +9962,10 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .frh-coin { white-space: normal; }
   .frh-coin .frh-venue { display: block; margin-left: 0 !important; }
 }
-/* KOREAN BREAKS AT SPACES, NOT INSIDE A WORD (owner pictures, 320): on buttons and links the default split "질문하기" in two. */
-:lang(ko) button, :lang(ko) a { word-break: keep-all; }
-/* MARKET READ ON A NARROW PHONE: the score column squeezed a long verdict to one word a line, so below 361 px the verdict has the full width and the score sits under it. */
-@media (max-width: 360px) {
-  .mr-top { flex-direction: column; gap: 8px; }
-  .mr-score-block { text-align: start; }
-}
 
 /* ONE COLUMN UP TO A TABLET (owner pictures, 768): side by side the table got half the width and lost its last column. */
 @media (min-width: 641px) and (max-width: 1023px) {
   .frh-split { grid-template-columns: 1fr; }
   .frh-detail-sticky { position: static; }
 }
+.macro-item-why { font-size: var(--fs-micro); color: var(--txt3); margin-top: 2px; }

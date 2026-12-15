@@ -216,8 +216,6 @@ export default function SetupScanner({ coin: coinProp }: { coin?: CoinId }) {
 
   /* A COUNT IS A READING, AND NO READING IS NOT ZERO (QA, #1185): while no coin has a price - a read still coming, or every read failing - each chip shows the loading mark where its count goes, never "(0)". The counts return with the first price. */
   const readLanded = COINS.some(id => store.coins[id]?.price != null);
-  /* THE DIRECTION COUNTS NEED INPUTS, NOT ONLY PRICES (data integrity): with prices in but no coin holding two of funding, long/short and taker flow, every count is 0 because nothing could be scored, not because nothing is heavy. */
-  const countsKnown = readLanded && sorted.some(r => !(r.dir === 'NEUTRAL' && !r.enough));
   const rsiAnswered = COINS.some(id => store.coins[id]?.rsi1h != null);
   const highestLongLiq = sorted.find(r => r.dir === 'LONG_LIQ');
   const highestShortSq = sorted.find(r => r.dir === 'SHORT_SQ');
@@ -274,9 +272,9 @@ export default function SetupScanner({ coin: coinProp }: { coin?: CoinId }) {
         <div className="scan-filter-dirs">
           {([
             { key: 'all',      label: t('SETUP_SCANNER_FILTER_ALL', { count: readLanded ? rows.length : '…' }) },
-            { key: 'LONG_LIQ', label: t('SETUP_SCANNER_FILTER_LONG_HEAVY', { count: countsKnown ? counts.LONG_LIQ : '…' }) },
-            { key: 'SHORT_SQ', label: t('SETUP_SCANNER_FILTER_SHORT_HEAVY', { count: countsKnown ? counts.SHORT_SQ : '…' }) },
-            { key: 'NEUTRAL',  label: t('SETUP_SCANNER_FILTER_NEUTRAL', { count: countsKnown ? counts.NEUTRAL : '…' }) },
+            { key: 'LONG_LIQ', label: t('SETUP_SCANNER_FILTER_LONG_HEAVY', { count: readLanded ? counts.LONG_LIQ : '…' }) },
+            { key: 'SHORT_SQ', label: t('SETUP_SCANNER_FILTER_SHORT_HEAVY', { count: readLanded ? counts.SHORT_SQ : '…' }) },
+            { key: 'NEUTRAL',  label: t('SETUP_SCANNER_FILTER_NEUTRAL', { count: readLanded ? counts.NEUTRAL : '…' }) },
           ] as { key: FilterDir; label: string }[]).map(f => (
             <button
               key={f.key}

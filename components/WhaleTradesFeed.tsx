@@ -315,9 +315,6 @@ export default function WhaleTradesFeed() {
   const totalUsd = stats.buyUsd + stats.sellUsd;
   const netBull  = totalUsd > 0 && netFlow > totalUsd * 0.2;
   const netBear  = totalUsd > 0 && netFlow < -(totalUsd * 0.2);
-  /* A TOTAL IS SHOWN ONLY ONCE THE FEED IS IN (data integrity): a feed still connecting, or one that failed, used to read "$0" for buys, sells and net flow, a claim nothing had been read to support. A live feed with no whale trade yet really is $0. Same gap mark as Live Liquidations. */
-  const statsKnown = status === 'live' || feed.length > 0;
-  const statGap = status === 'connecting' && !connectWaited ? '…' : t('ARENA_SCANNER_UNAVAILABLE_NARROW');
 
   return (
     <div className="wf-wrap">
@@ -340,19 +337,19 @@ export default function WhaleTradesFeed() {
       <div className="wf-stats">
         <div className="wf-stat">
           <span className="wf-stat-lbl">{t('WHALE_TRADES_FEED_STAT_BUYS')}</span>
-          <span className="wf-stat-val" style={{ color: statsKnown ? 'var(--green)' : 'var(--txt3)' }}>{statsKnown ? fmtUSD(stats.buyUsd) : statGap}</span>
+          <span className="wf-stat-val" style={{ color: 'var(--green)' }}>{fmtUSD(stats.buyUsd)}</span>
         </div>
         <div className="wf-stat-sep" />
         <div className="wf-stat" style={{ textAlign: 'center' }}>
           <span className="wf-stat-lbl">{t('WHALE_TRADES_FEED_STAT_NET_FLOW')}</span>
-          <span className="wf-stat-val" style={{ color: !statsKnown ? 'var(--txt3)' : netFlow >= 0 ? 'var(--green)' : 'var(--red)' }}>
-            {statsKnown ? <>{signOf(netFlow)}{fmtUSD(Math.abs(netFlow))}</> : statGap}
+          <span className="wf-stat-val" style={{ color: netFlow >= 0 ? 'var(--green)' : 'var(--red)' }}>
+            {signOf(netFlow)}{fmtUSD(Math.abs(netFlow))}
           </span>
         </div>
         <div className="wf-stat-sep" />
         <div className="wf-stat" style={{ textAlign: 'right' }}>
           <span className="wf-stat-lbl">{t('WHALE_TRADES_FEED_STAT_SELLS')}</span>
-          <span className="wf-stat-val" style={{ color: statsKnown ? 'var(--red)' : 'var(--txt3)' }}>{statsKnown ? fmtUSD(stats.sellUsd) : statGap}</span>
+          <span className="wf-stat-val" style={{ color: 'var(--red)' }}>{fmtUSD(stats.sellUsd)}</span>
         </div>
       </div>
 

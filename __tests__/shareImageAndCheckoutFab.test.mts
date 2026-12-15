@@ -77,11 +77,21 @@ test('F1. /upgrade hides the Ask AI button inside the embedded-checkout branch o
   assert.equal(src.split('.gchat-fab{display:none').length - 1, 1, 'the hide rule appears more than once on /upgrade');
 });
 
-test('F2. the floating Ask AI button is hidden only where the tab bar carries it: the phone media block (under 768 px), never globally', () => {
-  /* RE-PINNED for #3320 (owner, 2026-12-14): on phones Ask AI is the sixth tab, so the floating button is off there. Anywhere else a hidden button means no way to the chat. */
-  const css = read(appPath('app/globals.css')).replace(/\/\*[\s\S]*?\*\//g, '');
-  const phone = /@media \(max-width: 767px\) \{\s*\[data-design="terminal"\] \.gchat-fab \{ display: none !important; \}/;
-  assert.equal((css.match(new RegExp(phone.source, 'g')) ?? []).length, 1, 'the phone rule that hands Ask AI to the tab bar is gone or doubled');
-  assert.ok(!/\.gchat-fab\s*\{[^}]*display\s*:\s*none/.test(css.replace(phone, '@media (max-width: 767px) {')), 'globals.css hides .gchat-fab outside the phone block');
-  assert.match(read('components/TerminalNav.tsx'), /data-testid="tab-ask-ai"/, 'the floating button is hidden on phones and the tab bar has no Ask AI');
+test('F2. the floating Ask AI button is hidden nowhere except below 768 px, where the tab bar carries Ask AI', () => {
+  /* The owner's option B (#3320): on phones Ask AI is the sixth tab, so the floating button is off there. Remove every
+     `@media (max-width: 767px) { ... }` block, then nothing left may hide .gchat-fab. */
+  const raw = read(appPath('app/globals.css')).replace(/\/\*[\s\S]*?\*\//g, '');
+  let css = ''; let at = 0;
+  for (;;) {
+    const m = /@media \(max-width: 767px\) \{/g; m.lastIndex = at; const hit = m.exec(raw);
+    if (!hit) { css += raw.slice(at); break; }
+    css += raw.slice(at, hit.index);
+    let depth = 1; let k = hit.index + hit[0].length;
+    while (depth > 0 && k < raw.length) { if (raw[k] === '{') depth++; else if (raw[k] === '}') depth--; k++; }
+    assert.equal(depth, 0, 'an @media (max-width: 767px) block never closes');
+    at = k;
+  }
+  assert.ok(!/\.gchat-fab\s*\{[^}]*display\s*:\s*none/.test(css), 'globals.css hides .gchat-fab outside the below-768 blocks');
+  assert.ok(/\.gchat-fab(?![-\w])\s*\{[^}]*display\s*:\s*none/.test(raw), 'the below-768 rule that hands Ask AI to the tab bar is gone');
+  assert.match(read('components/TerminalNav.tsx'), /data-testid="tab-ask-ai"/, 'the floating button is hidden below 768 px and the tab bar has no Ask AI');
 });

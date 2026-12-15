@@ -604,18 +604,15 @@ export default function FundingTerminal() {
       {loading && <div className="sr-only" role="status">{t('FUNDING_LOADING_MESSAGE')}</div>}
 
       {(() => {
-        let longCnt = 0, shortCnt = 0, neutralCnt = 0, seenRates = 0;
+        let longCnt = 0, shortCnt = 0, neutralCnt = 0;
         COINS.forEach(id => {
           const fr = store.coins[id]?.fundingRate;
           if (fr == null) return;
-          seenRates++;
           const fb = fundingBandOf(fr);   // the one band set (lib/fundingBands.ts): the lean counts follow the same bands as the rows
           if (fb === 'heavyPos' || fb === 'mildPos') longCnt++;
           else if (fb === 'heavyNeg' || fb === 'mildNeg') shortCnt++;
           else neutralCnt++;
         });
-        /* A COUNT IS SHOWN ONLY ONCE A RATE IS IN (data integrity): "0 long heavy, 0 short heavy, 0 neutral" before any rate landed read as a measured market. Same gap mark as Live Liquidations. */
-        const leanGap = seenRates > 0 ? null : (loading ? '…' : t('ARENA_SCANNER_UNAVAILABLE_NARROW'));
         return (
         <>
 
@@ -623,13 +620,13 @@ export default function FundingTerminal() {
           <div className="frh-summary-bar">
             <span className="frh-summary-heading">{t('FUNDING_MARKET_LEAN_HEADING')}</span>
             <span className="frh-summary-item" style={{ color: 'var(--red)' }}>
-              <span className="frh-summary-count">{leanGap ?? longCnt}</span> {t('FUNDING_LONG_HEAVY_LABEL')}
+              <span className="frh-summary-count">{longCnt}</span> {t('FUNDING_LONG_HEAVY_LABEL')}
             </span>
             <span className="frh-summary-item" style={{ color: 'var(--green-2)' }}>
-              <span className="frh-summary-count">{leanGap ?? shortCnt}</span> {t('FUNDING_SHORT_HEAVY_LABEL')}
+              <span className="frh-summary-count">{shortCnt}</span> {t('FUNDING_SHORT_HEAVY_LABEL')}
             </span>
             <span className="frh-summary-item" style={{ color: 'var(--txt3)' }}>
-              <span className="frh-summary-count" style={{ color: 'var(--txt2)' }}>{leanGap ?? neutralCnt}</span> {t('FUNDING_NEUTRAL_LABEL')}
+              <span className="frh-summary-count" style={{ color: 'var(--txt2)' }}>{neutralCnt}</span> {t('FUNDING_NEUTRAL_LABEL')}
             </span>
           </div>
 

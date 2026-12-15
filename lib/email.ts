@@ -401,10 +401,9 @@ export async function sendTrialEndingEmail(args: TrialEndingArgs): Promise<boole
       <h2 style="margin:0 0 12px;font-size:18px">${c('EMAIL_TRIAL_TITLE', { when })}</h2>
       <p style="margin:0 0 12px">${c('EMAIL_TRIAL_INTRO')}</p>
       <ul style="margin:0 0 12px;padding-left:20px">
-        <li>${c('EMAIL_TRIAL_LOCK_AI')}</li>
+        <li>${c('EMAIL_TRIAL_LOCK_AI2')}</li>
         <li>${c('EMAIL_TRIAL_LOCK_CONFLUENCE')}</li>
         <li>${c('EMAIL_TRIAL_LOCK_TIMEFRAMES')}</li>
-        <li>${c('EMAIL_TRIAL_LOCK_BACKTEST')}</li>
         <li>${c('EMAIL_TRIAL_LOCK_ONCHAIN')}</li>
         <li>${c('EMAIL_TRIAL_LOCK_ALERTS')}</li>
         <li>${c('EMAIL_TRIAL_LOCK_PRICE_ALERTS')}</li>

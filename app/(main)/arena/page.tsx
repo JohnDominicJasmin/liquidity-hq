@@ -3142,10 +3142,6 @@ function ArenaContent() {
         const tfBias = (r: number | null | undefined) => r == null ? 0 : r > 57 ? 1 : r < 43 ? -1 : 0;
         const tfArr = [coinD?.rsi14, coinD?.rsi1h, coinD?.rsi4h].map(tfBias);
         const tfBull = tfArr.filter(x => x > 0).length, tfBear = tfArr.filter(x => x < 0).length;
-        /* A CHIP SPEAKS ONLY WHEN ITS INPUT ARRIVED (data integrity): without it Squeeze said "Quiet", Multi-TF "Mixed" and Whale CVD "Flat" for what was only missing. Loading mark, then the chip is left out, as the funding chip already does. */
-        const sqzKnown = scannerRows.some(x => x.sq.enough);
-        const tfKnown  = [coinD?.rsi14, coinD?.rsi1h, coinD?.rsi4h].some(r => r != null);
-        const cvdKnown = coinD?.cvd != null;
         // Ribbon chip reads relative to the verdict (agrees/opposes/neutral), not as its
         // own absolute up/down claim - "Trend down" next to a LONG verdict read like the
         // page was contradicting itself, when really it's one input the AI weighed against
@@ -3179,11 +3175,11 @@ function ArenaContent() {
              old vote looked exactly like a coin with no signal at all. */
           /* Chip names and value words are labels (PM ru sign-off 2026-11-18: these were English in every locale). `id` is the React key, so it does not change with the language. */
           { id: 'ribbon',  k: t('ARENA_FCHIP_RIBBON'),    v: ribbonRel === 'agrees' ? t('ARENA_FCHIP_V_AGREES') : ribbonRel === 'opposes' ? t('ARENA_FCHIP_V_OPPOSES') : ribbonRel === 'stale' ? t('ARENA_FCHIP_V_NO_RECENT') : t('ARENA_FCHIP_V_NEUTRAL'), c: ribbonRel === 'agrees' ? GC : ribbonRel === 'opposes' ? RC : NC, a: ribbonRel === 'agrees' ? '✓' : ribbonRel === 'opposes' ? '✗' : '•' /* agreement with the READ, not a market direction: a green up arrow on a BEARISH read was wrong (PM audit 2026-11-17) */ },
-          ...(!sqzKnown && feedGraceOver ? [] : [{ ...({ id: 'squeeze', k: t('ARENA_FCHIP_SQUEEZE'),   v: !sqzKnown ? t('ARENA_FCHIP_V_LOADING') : sqzCount > 0 ? t('ARENA_FCHIP_V_BUILDING') : flushCount > 0 ? t('ARENA_FCHIP_V_FLUSH_RISK') : t('ARENA_FCHIP_V_QUIET'), c: sqzCount > 0 ? GC : flushCount > 0 ? RC : NC, a: sqzCount > 0 ? '↑' : flushCount > 0 ? '↓' : '•' }), ...(!sqzKnown ? { c: NC, a: '•' } : {}) }]),
+          { id: 'squeeze', k: t('ARENA_FCHIP_SQUEEZE'),   v: sqzCount > 0 ? t('ARENA_FCHIP_V_BUILDING') : flushCount > 0 ? t('ARENA_FCHIP_V_FLUSH_RISK') : t('ARENA_FCHIP_V_QUIET'), c: sqzCount > 0 ? GC : flushCount > 0 ? RC : NC, a: sqzCount > 0 ? '↑' : flushCount > 0 ? '↓' : '•' },
           /* No funding reading once the grace period is over: the chip is not drawn at all (owner's no-"unavailable" order, PM 2026-11-18). */
           ...(frPct == null && feedGraceOver ? [] : [{ id: 'funding', k: t('ARENA_FCHIP_FUNDING'),   v: frPct == null ? t('ARENA_FCHIP_V_LOADING') : frPct >= 0.03 ? t('ARENA_FCHIP_V_LONG_HEAVY') : frPct <= -0.02 ? t('ARENA_FCHIP_V_SHORT_HEAVY') : t('ARENA_FCHIP_V_NEUTRAL'), c: frPct == null ? NC : frPct >= 0.03 ? RC : frPct <= -0.02 ? GC : NC, a: '•' }]),
-          ...(!tfKnown && feedGraceOver ? [] : [{ ...({ id: 'multitf', k: t('ARENA_FCHIP_MULTI_TF'),  v: !tfKnown ? t('ARENA_FCHIP_V_LOADING') : tfBull >= 2 ? t('ARENA_FCHIP_V_TF_UP', { n: tfBull }) : tfBear >= 2 ? t('ARENA_FCHIP_V_TF_DOWN', { n: tfBear }) : (tfBull > 0 && tfBear > 0) ? t('ARENA_FCHIP_V_CONFLICTING') : t('ARENA_FCHIP_V_MIXED'), c: tfBull >= 2 ? GC : tfBear >= 2 ? RC : NC, a: tfBull >= 2 ? '↑' : tfBear >= 2 ? '↓' : '•' }), ...(!tfKnown ? { c: NC, a: '•' } : {}) }]),
-          ...(!cvdKnown && feedGraceOver ? [] : [{ ...({ id: 'cvd',     k: t('ARENA_FCHIP_WHALE_CVD'), v: !cvdKnown ? t('ARENA_FCHIP_V_LOADING') : coinD?.cvdDivergence === 'bullish' ? t('ARENA_FCHIP_V_BULLISH') : coinD?.cvdDivergence === 'bearish' ? t('ARENA_FCHIP_V_BEARISH') : t('ARENA_FCHIP_V_FLAT'), c: coinD?.cvdDivergence === 'bullish' ? GC : coinD?.cvdDivergence === 'bearish' ? RC : NC, a: coinD?.cvdDivergence === 'bullish' ? '↑' : coinD?.cvdDivergence === 'bearish' ? '↓' : '•' }), ...(!cvdKnown ? { c: NC, a: '•' } : {}) }]),
+          { id: 'multitf', k: t('ARENA_FCHIP_MULTI_TF'),  v: tfBull >= 2 ? t('ARENA_FCHIP_V_TF_UP', { n: tfBull }) : tfBear >= 2 ? t('ARENA_FCHIP_V_TF_DOWN', { n: tfBear }) : (tfBull > 0 && tfBear > 0) ? t('ARENA_FCHIP_V_CONFLICTING') : t('ARENA_FCHIP_V_MIXED'), c: tfBull >= 2 ? GC : tfBear >= 2 ? RC : NC, a: tfBull >= 2 ? '↑' : tfBear >= 2 ? '↓' : '•' },
+          { id: 'cvd',     k: t('ARENA_FCHIP_WHALE_CVD'), v: coinD?.cvdDivergence === 'bullish' ? t('ARENA_FCHIP_V_BULLISH') : coinD?.cvdDivergence === 'bearish' ? t('ARENA_FCHIP_V_BEARISH') : t('ARENA_FCHIP_V_FLAT'), c: coinD?.cvdDivergence === 'bullish' ? GC : coinD?.cvdDivergence === 'bearish' ? RC : NC, a: coinD?.cvdDivergence === 'bullish' ? '↑' : coinD?.cvdDivergence === 'bearish' ? '↓' : '•' },
         ];
         const prevQuickSignal = quickSignals[selectedCoin];
         const showOverride = !!(
