@@ -30,7 +30,7 @@ export default function PrivacyPolicy() {
           {t('PRIVACY_PAGE_TITLE2')}
         </h1>
         <p style={{ fontSize: 'var(--fs-label)', color: 'var(--txt3)', marginTop: 16, lineHeight: 1.7 }}>
-          {t('PRIVACY_LAST_UPDATED')}
+          {t('PRIVACY_LAST_UPDATED2')}
         </p>
       </div>
 

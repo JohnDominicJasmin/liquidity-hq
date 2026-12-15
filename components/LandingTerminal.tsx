@@ -428,9 +428,7 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
 
       {/* ── FEATURES ── */}
       <section style={{ padding: isDesktop ? '64px 40px' : '30px 18px' }}>
-        <div style={{ fontSize: 10, fontFamily: 'var(--font-mono), monospace', color: 'var(--accent)' }}>
-          {dict.features.label}
-        </div>
+        {/* NO EYEBROW above the heading (owner's avoid list, #2875 P7). */}
         <h2 style={{ fontSize: isDesktop ? 34 : 24, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)', marginTop: 14, lineHeight: isDesktop ? undefined : 1.15 }}>
           {dict.features.h2}
         </h2>
@@ -498,23 +496,15 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
 
       {/* ── HOW IT WORKS ── */}
       <section style={{ background: 'var(--bg1)', padding: isDesktop ? '60px 40px' : '30px 18px' }}>
-        <div style={{ fontSize: 10, fontFamily: 'var(--font-mono), monospace', color: 'var(--accent)' }}>
-          {dict.howItWorks.label}
-        </div>
+        {/* NO EYEBROW above the heading (owner's avoid list, #2875 P7). */}
         <h2 style={{ fontSize: isDesktop ? 34 : 24, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)', marginTop: 14 }}>
           {dict.howItWorks.h2}
         </h2>
         <div style={{ display: 'flex', flexDirection: isDesktop ? 'row' : 'column', gap: isDesktop ? 14 : 16, marginTop: 34 }}>
           {dict.howItWorks.steps.map((step, i) => (
             <div key={i} style={{ flex: isDesktop ? 1 : undefined, paddingRight: isDesktop ? 22 : undefined }}>
-              <div style={{
-                width: isDesktop ? 34 : 30, height: isDesktop ? 34 : 30, border: '1px solid var(--accent)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                fontFamily: 'var(--font-mono), monospace', fontSize: isDesktop ? 14 : 13, fontWeight: 700, color: 'var(--accent)',
-              }}>
-                {i + 1}
-              </div>
-              <h3 style={{ fontSize: isDesktop ? 14 : 13, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)', marginTop: 14 }}>{step.title}</h3>
+              {/* The step number is plain text in the heading line, no box (#2875 P7). */}
+              <h3 style={{ fontSize: isDesktop ? 14 : 13, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)' }}>{i + 1}. {step.title}</h3>
               <p style={{ fontSize: isDesktop ? 13.5 : 13, lineHeight: 1.6, color: 'var(--txt2)', marginTop: isDesktop ? 9 : 6 }}>{step.desc}</p>
             </div>
           ))}
@@ -523,9 +513,7 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
 
       {/* ── PRICING ── */}
       <section id="pricing" style={{ padding: isDesktop ? '64px 40px' : '30px 18px' }}>
-        <div style={{ fontSize: 10, fontFamily: 'var(--font-mono), monospace', color: 'var(--accent)' }}>
-          {dict.pricing.label}
-        </div>
+        {/* NO EYEBROW above the heading (owner's avoid list, #2875 P7). */}
         <h2 style={{ fontSize: isDesktop ? 34 : 24, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)', marginTop: 14 }}>
           {dict.pricing.h2}
         </h2>
