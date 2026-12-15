@@ -3230,7 +3230,7 @@ function ArenaContent() {
                 </div>
                 <div className="av-conf">
                   <div className="av-conf-num">{result.confidence}<span>%</span></div>
-                  <div className="av-conf-lbl">{t('ARENA_CONFIDENCE_LABEL')}</div>
+                  <div className="av-conf-lbl"><Tip width={220} text={t('ARENA_CONFIDENCE_TIP')}>{t('ARENA_CONFIDENCE_LABEL')}</Tip></div>
                   <div className="av-conf-bar"><div style={{ width: result.confidence + '%', background: sigCol }} /></div>
                 </div>
               </div>
@@ -3684,7 +3684,7 @@ function ArenaContent() {
                     <span className={`arena-sig-badge badge-${h.signal.toLowerCase().replace(' ', '-')}`} style={{ fontSize: 'var(--fs-caption)' }}>
                       {histBadgeText(h.signal === 'BULLISH' ? t('ARENA_HIST_BADGE_LONG') : h.signal === 'LEAN BULLISH' ? t('ARENA_HIST_BADGE_LEAN_LONG') : h.signal === 'BEARISH' ? t('ARENA_HIST_BADGE_SHORT') : h.signal === 'LEAN BEARISH' ? t('ARENA_HIST_BADGE_LEAN_SHORT') : t('ARENA_HIST_BADGE_FLAT'))}
                     </span>
-                    <div style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--accent-2)' }}>{t('ARENA_HIST_CONFIDENCE_PCT', { pct: h.confidence })}</div>
+                    <div style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--accent-2)' }}><Tip width={220} text={t('ARENA_CONFIDENCE_TIP')}>{t('ARENA_HIST_CONFIDENCE_PCT', { pct: h.confidence })}</Tip></div>
                   </div>
                   {h.entry && (
                     <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10 }}>
