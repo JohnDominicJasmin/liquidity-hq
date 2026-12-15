@@ -22,7 +22,17 @@ insert into lhq_labels (key, locale, value) values
 ('NOTIFS_BLOCKED_OTHER','en','Notifications are blocked for this site. Allow them in your browser''s site settings, then turn this on again.'),
 ('NOTIFS_BLOCKED_OTHER','ko','이 사이트의 알림이 차단되어 있습니다. 브라우저의 사이트 설정에서 허용한 뒤 다시 켜 주세요.'),
 ('NOTIFS_BLOCKED_OTHER','ru','Уведомления для этого сайта заблокированы. Разрешите их в настройках сайтов вашего браузера и включите это снова.'),
-('NOTIFS_BLOCKED_OTHER','zh','此网站的通知已被屏蔽。请在浏览器的网站设置中允许，然后再次开启。')
+('NOTIFS_BLOCKED_OTHER','zh','此网站的通知已被屏蔽。请在浏览器的网站设置中允许，然后再次开启。'),
+('NOTIFS_BLOCKED_ANDROID','ar','الإشعارات محظورة لهذا الموقع. اضغط على أيقونة القفل أو القائمة، وافتح إعدادات الموقع، واضبط الإشعارات على السماح، ثم فعّلها مرة أخرى.'),
+('NOTIFS_BLOCKED_ANDROID','en','Notifications are blocked for this site. Tap the lock icon or the menu, open Site settings, set Notifications to Allow, then turn this on again.'),
+('NOTIFS_BLOCKED_ANDROID','ko','이 사이트의 알림이 차단되어 있습니다. 자물쇠 아이콘이나 메뉴를 눌러 사이트 설정을 열고 알림을 허용으로 바꾼 뒤 다시 켜세요.'),
+('NOTIFS_BLOCKED_ANDROID','ru','Уведомления для этого сайта заблокированы. Нажмите на значок замка или меню, откройте «Настройки сайта», разрешите уведомления и включите их снова.'),
+('NOTIFS_BLOCKED_ANDROID','zh','此网站的通知已被阻止。点按锁形图标或菜单，打开“网站设置”，将通知设为“允许”，然后再次开启。'),
+('NOTIFS_BLOCKED_IOS','ar','الإشعارات محظورة لهذا الموقع. افتح الإعدادات > الإشعارات، وابحث عن هذا التطبيق أو متصفحك، وفعّل السماح بالإشعارات، ثم فعّلها مرة أخرى.'),
+('NOTIFS_BLOCKED_IOS','en','Notifications are blocked for this site. Open Settings > Notifications, find this app or your browser, turn on Allow Notifications, then turn this on again.'),
+('NOTIFS_BLOCKED_IOS','ko','이 사이트의 알림이 차단되어 있습니다. 설정 > 알림에서 이 앱이나 브라우저를 찾아 알림 허용을 켠 뒤 다시 켜세요.'),
+('NOTIFS_BLOCKED_IOS','ru','Уведомления для этого сайта заблокированы. Откройте «Настройки» > «Уведомления», найдите это приложение или браузер, включите «Допуск уведомлений» и включите их снова.'),
+('NOTIFS_BLOCKED_IOS','zh','此网站的通知已被阻止。打开“设置”>“通知”，找到此应用或您的浏览器，开启“允许通知”，然后再次开启。')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
 
 -- ===================== DEV =====================
@@ -46,5 +56,15 @@ insert into lhq_dev_labels (key, locale, value) values
 ('NOTIFS_BLOCKED_OTHER','en','Notifications are blocked for this site. Allow them in your browser''s site settings, then turn this on again.'),
 ('NOTIFS_BLOCKED_OTHER','ko','이 사이트의 알림이 차단되어 있습니다. 브라우저의 사이트 설정에서 허용한 뒤 다시 켜 주세요.'),
 ('NOTIFS_BLOCKED_OTHER','ru','Уведомления для этого сайта заблокированы. Разрешите их в настройках сайтов вашего браузера и включите это снова.'),
-('NOTIFS_BLOCKED_OTHER','zh','此网站的通知已被屏蔽。请在浏览器的网站设置中允许，然后再次开启。')
+('NOTIFS_BLOCKED_OTHER','zh','此网站的通知已被屏蔽。请在浏览器的网站设置中允许，然后再次开启。'),
+('NOTIFS_BLOCKED_ANDROID','ar','الإشعارات محظورة لهذا الموقع. اضغط على أيقونة القفل أو القائمة، وافتح إعدادات الموقع، واضبط الإشعارات على السماح، ثم فعّلها مرة أخرى.'),
+('NOTIFS_BLOCKED_ANDROID','en','Notifications are blocked for this site. Tap the lock icon or the menu, open Site settings, set Notifications to Allow, then turn this on again.'),
+('NOTIFS_BLOCKED_ANDROID','ko','이 사이트의 알림이 차단되어 있습니다. 자물쇠 아이콘이나 메뉴를 눌러 사이트 설정을 열고 알림을 허용으로 바꾼 뒤 다시 켜세요.'),
+('NOTIFS_BLOCKED_ANDROID','ru','Уведомления для этого сайта заблокированы. Нажмите на значок замка или меню, откройте «Настройки сайта», разрешите уведомления и включите их снова.'),
+('NOTIFS_BLOCKED_ANDROID','zh','此网站的通知已被阻止。点按锁形图标或菜单，打开“网站设置”，将通知设为“允许”，然后再次开启。'),
+('NOTIFS_BLOCKED_IOS','ar','الإشعارات محظورة لهذا الموقع. افتح الإعدادات > الإشعارات، وابحث عن هذا التطبيق أو متصفحك، وفعّل السماح بالإشعارات، ثم فعّلها مرة أخرى.'),
+('NOTIFS_BLOCKED_IOS','en','Notifications are blocked for this site. Open Settings > Notifications, find this app or your browser, turn on Allow Notifications, then turn this on again.'),
+('NOTIFS_BLOCKED_IOS','ko','이 사이트의 알림이 차단되어 있습니다. 설정 > 알림에서 이 앱이나 브라우저를 찾아 알림 허용을 켠 뒤 다시 켜세요.'),
+('NOTIFS_BLOCKED_IOS','ru','Уведомления для этого сайта заблокированы. Откройте «Настройки» > «Уведомления», найдите это приложение или браузер, включите «Допуск уведомлений» и включите их снова.'),
+('NOTIFS_BLOCKED_IOS','zh','此网站的通知已被阻止。打开“设置”>“通知”，找到此应用或您的浏览器，开启“允许通知”，然后再次开启。')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
