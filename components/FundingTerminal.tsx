@@ -217,7 +217,7 @@ function drawSparkline(canvas: HTMLCanvasElement, pts: FRPoint[], isLight: boole
 function drawFullChart(canvas: HTMLCanvasElement, pts: FRPoint[], isLight: boolean, loc: string | undefined) {
   const PL = 52, PR = 14, PT = 14, PB = 28;
   const W   = canvas.offsetWidth > 50 ? canvas.offsetWidth : 320;
-  const H   = 190;
+  const H   = W < 480 ? 150 : 190;   /* shorter on a phone: the plot no longer leaves a tall empty band (owner, page 14) */
   const dpr = window.devicePixelRatio || 1;
   canvas.width  = W * dpr;
   canvas.height = H * dpr;
@@ -228,16 +228,26 @@ function drawFullChart(canvas: HTMLCanvasElement, pts: FRPoint[], isLight: boole
   const CW    = W - PL - PR;
   const CH    = H - PT - PB;
   const rates = pts.map(p => p.rate);
-  const maxAbs = Math.max(Math.max(...rates.map(Math.abs)), 0.00005) * 1.2;
-  const yMid   = PT + CH / 2;
-  const yScale = (CH / 2) / maxAbs;
+  /* THE VERTICAL RANGE FITS THE DATA (owner, page 14: the plot left a big empty band above the line): from the lowest to the highest rate, zero always inside, a margin of 12% of the span, and a
+     floor of 0.004% on the span so a flat line does not look like noise. The old range was symmetric around zero, which left half the plot empty whenever the rates sat on one side. */
+  const MIN_SPAN = 0.00004;
+  let lo = Math.min(0, ...rates), hi = Math.max(0, ...rates);
+  if (hi - lo < MIN_SPAN) { const grow = (MIN_SPAN - (hi - lo)) / 2; lo -= grow; hi += grow; }
+  const margin = (hi - lo) * 0.12;
+  lo -= margin; hi += margin;
+  const yScale = CH / (hi - lo);
+  const yMid   = PT + hi * yScale;   // where zero is drawn
   const xs = (i: number) => PL + (i / Math.max(rates.length - 1, 1)) * CW;
   const ys = (r: number) => yMid - r * yScale;
 
   ctx.font = '10px Inter, system-ui, sans-serif';
   ctx.textBaseline = 'middle';
   ctx.textAlign    = 'right';
-  const gridVals = [-0.001, -0.0005, 0, 0.0005, 0.001];
+  /* A few round gridlines inside the range, zero always one of them. */
+  const STEPS = [0.00001, 0.00002, 0.00005, 0.0001, 0.0002, 0.0005, 0.001];
+  const step = STEPS.find(sv => (hi - lo) / sv <= 5) ?? STEPS[STEPS.length - 1];
+  const gridVals: number[] = [];
+  for (let g = Math.ceil(lo / step) * step; g <= hi + 1e-12; g += step) gridVals.push(Math.abs(g) < step / 1000 ? 0 : g);
   gridVals.forEach(g => {
     const y = ys(g);
     if (y < PT - 4 || y > PT + CH + 4) return;
@@ -604,29 +614,32 @@ export default function FundingTerminal() {
       {loading && <div className="sr-only" role="status">{t('FUNDING_LOADING_MESSAGE')}</div>}
 
       {(() => {
-        let longCnt = 0, shortCnt = 0, neutralCnt = 0;
+        let longCnt = 0, shortCnt = 0, neutralCnt = 0, seenRates = 0;
         COINS.forEach(id => {
           const fr = store.coins[id]?.fundingRate;
           if (fr == null) return;
+          seenRates++;
           const fb = fundingBandOf(fr);   // the one band set (lib/fundingBands.ts): the lean counts follow the same bands as the rows
           if (fb === 'heavyPos' || fb === 'mildPos') longCnt++;
           else if (fb === 'heavyNeg' || fb === 'mildNeg') shortCnt++;
           else neutralCnt++;
         });
+        /* A COUNT IS SHOWN ONLY ONCE A RATE IS IN (data integrity): "0 long heavy, 0 short heavy, 0 neutral" before any rate landed read as a measured market. Same gap mark as Live Liquidations. */
+        const leanGap = seenRates > 0 ? null : (loading ? '…' : t('ARENA_SCANNER_UNAVAILABLE_NARROW'));
         return (
         <>
 
           {/* Market lean summary */}
           <div className="frh-summary-bar">
             <span className="frh-summary-heading">{t('FUNDING_MARKET_LEAN_HEADING')}</span>
-            <span className="frh-summary-item" style={{ color: 'var(--red)' }}>
-              <span className="frh-summary-count">{longCnt}</span> {t('FUNDING_LONG_HEAVY_LABEL')}
+            <span className="frh-summary-item" style={{ color: leanGap ? 'var(--txt3)' : 'var(--red)' }}>   {/* A MISSING VALUE IS GREY: colour only on real numbers (owner, page 14) */}
+              <span className="frh-summary-count">{leanGap ?? longCnt}</span> {t('FUNDING_LONG_HEAVY_LABEL')}
             </span>
-            <span className="frh-summary-item" style={{ color: 'var(--green-2)' }}>
-              <span className="frh-summary-count">{shortCnt}</span> {t('FUNDING_SHORT_HEAVY_LABEL')}
+            <span className="frh-summary-item" style={{ color: leanGap ? 'var(--txt3)' : 'var(--green-2)' }}>
+              <span className="frh-summary-count">{leanGap ?? shortCnt}</span> {t('FUNDING_SHORT_HEAVY_LABEL')}
             </span>
             <span className="frh-summary-item" style={{ color: 'var(--txt3)' }}>
-              <span className="frh-summary-count" style={{ color: 'var(--txt2)' }}>{neutralCnt}</span> {t('FUNDING_NEUTRAL_LABEL')}
+              <span className="frh-summary-count" style={{ color: leanGap ? 'var(--txt3)' : 'var(--txt2)' }}>{leanGap ?? neutralCnt}</span> {t('FUNDING_NEUTRAL_LABEL')}
             </span>
           </div>
 

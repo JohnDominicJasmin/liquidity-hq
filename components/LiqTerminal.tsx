@@ -597,8 +597,9 @@ export default function LiqTerminal() {
             <div className="liq-current-bar">
               <span className="liq-current-dot" />
               <span className="liq-current-price">{fmtP(cd.price)}</span>
-              <span className="liq-current-chg" style={{ color: (cd.change ?? 0) >= 0 ? 'var(--green-fg)' : 'var(--red)' }}>
-                {fmtChg(cd.change ?? 0)}
+              {cd.change != null && (
+                <span className="liq-current-chg" style={{ color: cd.change >= 0 ? 'var(--green-fg)' : 'var(--red)' }}>
+                {fmtChg(cd.change)}
               </span>
               <span className="liq-current-tag">{sentence(t('LIQ_HEATMAP_LIVE_TAG'))}</span>
               <span className="liq-current-oi">{t('LIQ_HEATMAP_OI_LABEL', { amount: fmtM(cd.oi / 1e6) })}</span>

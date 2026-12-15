@@ -133,9 +133,11 @@ export default function MarketProvider(
   useEffect(() => { storeRef.current = store; }, [store]);
 
   const updateCoin = useCallback((id: CoinId, patch: Partial<MarketStore['coins'][CoinId]>) => {
+    /* A FIGURE THAT COULD NOT BE READ IS LEFT OUT, so the last good one stays: a NaN from any feed drew "NaN%" in the price bar. A 0 is a real reading and is kept. */
+    const read = Object.fromEntries(Object.entries(patch ?? {}).filter(([, v]) => typeof v !== 'number' || Number.isFinite(v))) as typeof patch;
     setStore(s => ({
       ...s,
-      coins: { ...s.coins, [id]: { ...s.coins[id], ...patch } as MarketStore['coins'][CoinId] },
+      coins: { ...s.coins, [id]: { ...s.coins[id], ...read } as MarketStore['coins'][CoinId] },
       /* CLEARED AT THE FUNNEL, not in each caller: every price passes through here whichever
          source produced it, so the WebSocket, the REST fallback and the universe pass all heal the
          display without any of them knowing the flag exists. */
