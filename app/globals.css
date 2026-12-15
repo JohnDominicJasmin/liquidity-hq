@@ -5701,7 +5701,7 @@ html[data-landing] body { overflow-x: clip; }
      on a phone is the kind of divergence nobody signs off on twice. */
   .ec-grid {
     /* The country column is 52 px (was 40): its head, "Country", is wider than the two-letter codes under it and ran into the Event head at 390 px (PM-B60). The impact column is 84 px (was 62) so the badge is not cut in Russian (QA picture of d6b9be384). */
-    grid-template-columns: 52px 52px 1fr 84px !important;
+    grid-template-columns: 64px 52px 1fr 76px !important;   /* 64: "~10:30 PM" on one line (PM-B61) */
     min-width: 0 !important; column-gap: 4px !important;
     padding-left: 10px !important; padding-right: 10px !important;
   }
@@ -5709,7 +5709,10 @@ html[data-landing] body { overflow-x: clip; }
   .ec-grid > *:nth-child(4) { overflow: hidden; white-space: nowrap; }
   /* Header labels: drop tracking + shrink so COUNTRY and IMPACT do not collide */
   .ec-hdr > div { font-size: 0.6875rem !important; letter-spacing: 0 !important; overflow: hidden; }
+  .ec-grid .ec-under-time { display: none; }
+  .ec-grid .ec-under-event { display: block !important; }
 }
+.ec-under-event { display: none; }
 
 /* ── DASHBOARD - mobile fixes ────────────────────────────────────────── */
 @media (max-width: 480px) {

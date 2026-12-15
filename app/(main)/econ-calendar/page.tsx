@@ -399,13 +399,13 @@ export default function EconCalendarPage() {
                           terminal light. A scheduled row gets nothing: silence
                           is the correct signal for the accurate case. */}
                       {e.estimated && (
-                        <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700,
+                        <div className="ec-under-time" style={{ fontSize: 'var(--fs-micro)', fontWeight: 700,
                                       color: 'var(--amber)', marginTop: 1 }}>
                           {t('ECON_ESTIMATED')}
                         </div>
                       )}
                       {!isPast && !ctObj.released && (
-                        <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--ec-muted)', marginTop: 1 }}>{t('ECON_CALENDAR_IN_COUNTDOWN', { countdown: ct })}</div>
+                        <div className="ec-under-time" style={{ fontSize: 'var(--fs-caption)', color: 'var(--ec-muted)', marginTop: 1 }}>{t('ECON_CALENDAR_IN_COUNTDOWN', { countdown: ct })}</div>
                       )}
                     </div>
 
@@ -419,6 +419,12 @@ export default function EconCalendarPage() {
                       <div style={{ fontSize: 'var(--fs-caption)', fontWeight: 600, color: 'var(--txt)', lineHeight: 1.3 }}>
                         {eventName(e.name, t)}
                       </div>
+                      {/* ON A PHONE the estimate word and the countdown sit under the name, so the time stays on one line (PM-B61). */}
+                      {(e.estimated || (!isPast && !ctObj.released)) && (
+                        <div className="ec-under-event" style={{ fontSize: 'var(--fs-micro)', color: 'var(--ec-muted)', marginTop: 2 }}>
+                          {e.estimated && <span style={{ color: 'var(--amber)', fontWeight: 700 }}>{t('ECON_ESTIMATED')}</span>}{e.estimated && !isPast && !ctObj.released ? ' · ' : ''}{!isPast && !ctObj.released ? t('ECON_CALENDAR_IN_COUNTDOWN', { countdown: ct }) : ''}
+                        </div>
+                      )}
                     </div>
 
                     {/* IMPACT */}
