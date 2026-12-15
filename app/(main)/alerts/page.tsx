@@ -727,7 +727,7 @@ export default function AlertsPage() {
     setDisconnectPending(false);
   };
 
-  /* The sheet's Disconnect: the card changes now, the real disconnect runs when the six seconds are up. Undo puts the card back, nothing was sent. */
+  /* The sheet's Disconnect: the card changes now, the real disconnect runs when the six seconds are up. Undo puts the card back, nothing was sent; so does Connect Telegram while the toast is up (PM: it keeps the existing connection and burns no new code). */
   const confirmDisconnectNow = () => {
     setConfirmDisconnect(false);
     setDisconnectError('');
@@ -882,8 +882,8 @@ export default function AlertsPage() {
               <>
                 <button
                   className="tjx-primary block"
-                  onClick={requestLinkCode}
-                  disabled={linkIssuing || disconnectPending}
+                  onClick={disconnectPending ? undo.undoNow : requestLinkCode}
+                  disabled={linkIssuing}
                 >
                   {linkIssuing ? t('ALERTS_CONNECT_PREPARING') : t('ALERTS_CONNECT_TELEGRAM_TITLE')}
                 </button>

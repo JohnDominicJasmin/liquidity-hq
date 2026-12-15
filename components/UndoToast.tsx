@@ -37,7 +37,7 @@ function usePhone(): boolean {
   return phone;
 }
 
-export function useUndoDelete(): { start: (commit: () => void | Promise<void>, restore: () => void, thing?: UndoThing) => void; node: ReactNode; inlineFor: (thing: UndoThing) => ReactNode } {
+export function useUndoDelete(): { start: (commit: () => void | Promise<void>, restore: () => void, thing?: UndoThing) => void; node: ReactNode; inlineFor: (thing: UndoThing) => ReactNode; undoNow: () => void } {
   const { t } = useLabels();
   const [shown, setShown] = useState<UndoThing | 'plain' | null>(null);
   const phone = usePhone();
@@ -108,5 +108,6 @@ export function useUndoDelete(): { start: (commit: () => void | Promise<void>, r
   /* The inline row, in the page where the deleted row was (phone only). */
   const inlineFor = (thing: UndoThing): ReactNode => (shown === thing && phone && INLINE_ON_PHONE.includes(thing) ? body('undo-inline', false) : null);
 
-  return { start, node, inlineFor };
+  /* The same as tapping Undo, for a control elsewhere on the page that means the same thing (Connect Telegram during the Undo of a disconnect). */
+  return { start, node, inlineFor, undoNow: undo };
 }
