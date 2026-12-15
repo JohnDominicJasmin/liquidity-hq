@@ -283,7 +283,8 @@ test('R9. wiring: each row spreads its own helper; the explain/AI paths still re
   /* the English detail strings the prompt is built from are still literal text in the hook */
   for (const s of ['Insufficient daily history - ribbon used as trend proxy', 'Not aligned - ribbon tangled', 'Open interest data unavailable', 'Volume data unavailable']) assert.ok(src.includes(s), `engine English sentence gone: ${s}`);
   const comp = read('../components/EMASignal.tsx');
-  assert.match(comp, /title=\{canExplain \? t\('EMA_SIGNAL_COND_EXPLAIN_TITLE', \{ label: condLabel\(c\.label\) \}\) : \(c\.detailKey \? t\(c\.detailKey, c\.detailVars\) : c\.detail\)\}/, 'title: explain label when explainable, else t(detailKey, detailVars), English detail only as fallback');
+  assert.match(comp, /<tr key=\{i\} title=\{title\}>/, 'the row lost its title');
+  assert.match(comp, /const title = canExplain \? t\('EMA_SIGNAL_COND_EXPLAIN_TITLE', \{ label: condLabel\(c\.label\) \}\) : \(c\.detailKey \? t\(c\.detailKey, c\.detailVars\) : c\.detail\);/, 'title: explain label when explainable, else t(detailKey, detailVars), English detail only as fallback');
   assert.match(comp, /buildConditionPrompt\(c\.label, c\.pass, c\.detail, coin!, tf\)/, 'explain prompt must still be built from the English detail');
   assert.match(comp, /\$\{c\.label\}: \$\{c\.detail\}/, 'context lines must still use the English detail');
   assert.match(read('../app/(main)/arena/page.tsx'), /\$\{c\.detail\}/, 'arena AI context must still use the English detail');

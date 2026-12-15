@@ -346,20 +346,29 @@ test('D1-CONTROL. a locale without a slot, with a doubled slot, an empty link, E
   mut((d) => { delete (d.ru.footer as { ack?: string }).ack; }, 'ru without ack');
   mut((d) => { d.ko.footer.ack = 'LiquidityHQ {disclaimer}{terms}{privacy}'; }, 'ko ack in English');
 });
-test('D2. LandingTerminal reads the dictionary for the footer words and builds the ack as three working links; the disclaimer paragraph and the six disclosure bodies stay English (PM)', () => {
+test('D2. LandingTerminal reads the dictionary for the footer words and builds the ack as three working links; the notice headings come from the dictionary, ko/zh/ru show their own five notices whole, every other language keeps the English bodies under its headings, the AI notice stays the legal string (PM)', () => {
   const s = read('components/LandingTerminal.tsx');
   assert.match(s, /dict\.footer\.ack\.split\(\/\(\\\{disclaimer\\\}\|\\\{terms\\\}\|\\\{privacy\\\}\)\/\)/, 'the ack is no longer split on its three slots');
   for (const [href, key] of [['/disclaimer', 'disclaimer'], ['/terms', 'terms'], ['/privacy', 'privacy'], ['/contact', 'contact']] as const) assert.ok(s.includes(`['${href}', dict.footer.links.${key}]`) || s.includes(`href="${href}"`) && s.includes(`dict.footer.links.${key}`), `${href} is not wired to dict.footer.links.${key}`);
   assert.ok(s.includes('{dict.footer.riskTitle}'), 'the "Risk disclosure" heading is not read from the dictionary');
   assert.doesNotMatch(s, /'Terms of Use'|'Privacy Policy'|>Risk disclosure<|>Disclaimer<\/Link>|>Terms of Use<|>Privacy Policy<|>Contact<\/Link>|you acknowledge that you understand/, 'a footer word is hardcoded in English again');
   /* RE-ANCHORED for #3160 (#3, PM): the six disclosure HEADINGS now read in the visitor's language from the dictionary; the six BODIES still stay English (literals in the component, the legal wording is not machine-translated), and the file still reads no labels. */
+  /* RE-ANCHORED for #3054 (PM, 2026-12-10): the notices go through noticesFor(): a language with its own five (ko, zh, ru) shows them whole; any other keeps the English bodies under translated headings; the AI notice is the legal string in every language. */
+  assert.ok(s.includes('noticesFor(dict.footer.notices, aiAnalysisBody, dict.footer.disclosureHeads)'), 'the notices no longer go through noticesFor with the dictionary, the legal AI body and the headings');
   for (const key of ['educational', 'risk', 'advice', 'ai', 'sources', 'affiliation'] as const) {
-    assert.ok(s.includes(`label: dict.footer.disclosureHeads.${key},`), `the disclosure heading ${key} is no longer read from the dictionary`);
+    assert.ok(s.includes(`heads.${key}`), `the notice heading ${key} is not read from the headings handed in`);
     for (const l of ['ko', 'zh', 'ru', 'ar']) {
       const heads = (ALL_DICTS[l] as unknown as { footer: { disclosureHeads: Record<string, string> } }).footer.disclosureHeads;
       assert.ok(heads[key] && heads[key] !== (dEn as unknown as { footer: { disclosureHeads: Record<string, string> } }).footer.disclosureHeads[key], `${l}: the ${key} heading is empty or still the English one`);
     }
   }
+  const own = (l: string) => (ALL_DICTS[l] as unknown as { footer: { notices?: { label: string; text: string }[] } }).footer.notices;
+  const EN_STARTS = ['All content - signals, scores', 'Crypto trading involves substantial risk', 'We are not a registered investment advisor', 'Price, funding, and OI data sourced from', 'LiquidityHQ is not affiliated with'];
+  for (const l of ['ko', 'zh', 'ru']) {
+    const n = own(l); assert.ok(n && n.length === 5, `${l}: the five own notices are missing`);
+    n!.forEach((x, i) => { assert.ok(x.label && x.text, `${l} notice ${i} is empty`); assert.ok(!x.text.startsWith(EN_STARTS[i]), `${l} notice ${i} is still the English body`); });
+  }
+  for (const l of Object.keys(ALL_DICTS).filter((k) => !['ko', 'zh', 'ru'].includes(k))) assert.ok(own(l) === undefined || own(l)!.length === 5, `${l}: a notices list that is not exactly five`);
   for (const body of ['All content - signals, scores', 'Crypto trading involves substantial risk', 'We are not a registered investment advisor', 'Price, funding, and OI data sourced from', 'LiquidityHQ is not affiliated with']) assert.ok(s.includes(`text: '${body}`), `the disclosure body "${body}..." moved: the "bodies stay English" premise changed`);
   assert.doesNotMatch(s, /useLabels/, 'the landing terminal now reads the labels provider (landingReadsNoLabels owns that rule)');
   /* the split, run on every locale, gives the slot order that locale wrote and every slot maps to a real href */
@@ -369,7 +378,7 @@ test('D2. LandingTerminal reads the dictionary for the footer words and builds t
 });
 
 /* ═════════════════════════ E. global-error and the two screens ═════════════════════════ */
-type Copy = Record<string, { title: string; body: string; again: string; dir?: string }>;
+type Copy = Record<string, { title: string; body: string; again: string; home: string; report: string; dir?: string }>;
 const geSrc = read('app/global-error.tsx');
 function loadCopy(src: string): Copy {
   const s = src.indexOf('const COPY'); assert.ok(s >= 0, 'CONTROL: COPY not found');
@@ -384,16 +393,16 @@ function copyViolations(c: Copy): string[] {
   const keys = (o: object) => Object.keys(o).filter((k) => k !== 'dir').sort().join();
   for (const l of want) {
     const e = c[l]; if (!e) continue;
-    if (keys(e) !== 'again,body,title') v.push(`${l}: keys ${keys(e)}`);
-    for (const k of ['title', 'body', 'again'] as const) { if (typeof e[k] !== 'string' || !e[k].trim()) v.push(`${l}.${k} empty`); else if (l !== 'en' && e[k] === c.en?.[k]) v.push(`${l}.${k} equals English`); else if (l !== 'en' && !DSCRIPT[l].test(e[k])) v.push(`${l}.${k} has no ${l} script`); }
+    if (keys(e) !== 'again,body,home,report,title') v.push(`${l}: keys ${keys(e)}`);
+    for (const k of ['title', 'body', 'again', 'home', 'report'] as const) { if (typeof e[k] !== 'string' || !e[k].trim()) v.push(`${l}.${k} empty`); else if (l !== 'en' && e[k] === c.en?.[k]) v.push(`${l}.${k} equals English`); else if (l !== 'en' && !DSCRIPT[l].test(e[k])) v.push(`${l}.${k} has no ${l} script`); }
     if ((l === 'ar') !== (e.dir === 'rtl')) v.push(`${l}: dir ${e.dir} (only ar is rtl)`);
   }
   return v;
 }
-test('E1. global-error COPY (cut from the real file): en / ko / zh / ru / ar, the same three keys, each in its own script, ar rtl; the stored language drives it', () => {
+test('E1. global-error COPY (cut from the real file): en / ko / zh / ru / ar, the same five keys, each in its own script, ar rtl; the stored language drives it', () => {
   const copy = loadCopy(geSrc);
   assert.deepEqual(copyViolations(copy), []);
-  assert.deepEqual(copy.en, { title: 'Something went wrong', body: 'Try reloading the page. If this keeps happening, please try again in a few minutes.', again: 'Try again' }, 'the English text changed from what the screen said before the PR');
+  assert.deepEqual(copy.en, { title: 'Something went wrong', body: "This page didn't load.", again: 'Try again', home: 'Go to Dashboard', report: 'Report a problem' }, 'the English text of the site-wide error screen changed');
   /* the language read: the key global-error reads is the key the app writes, and a stored value without an entry stays English */
   const labelsSrc = read('lib/labels.ts');
   assert.match(labelsSrc, /const LS_KEY = 'lhq_lang_v1'/, 'the app stores the language under another key than global-error reads');
@@ -403,7 +412,11 @@ test('E1. global-error COPY (cut from the real file): en / ko / zh / ru / ar, th
   const pick = (stored: string | null | 'THROW') => { let lang = 'en'; const localStorage = { getItem: () => { if (stored === 'THROW') throw new Error('blocked'); return stored; } }; new Function('localStorage', 'COPY', 'setLang', line![0])(localStorage, copy, (l: string) => { lang = l; }); return lang; };
   assert.deepEqual(['ko', 'zh', 'ru', 'ar', 'en'].map((l) => pick(l)), ['ko', 'zh', 'ru', 'ar', 'en']);
   for (const other of [null, '', 'vi', 'pt-BR', 'tr', 'es', 'id', 'THROW', 'constructor', '__proto__', 'toString', 'hasOwnProperty'] as const) assert.equal(pick(other), 'en', `stored ${other} must read English`);
-  assert.ok(geSrc.includes('<html lang={lang} dir={c.dir}>') && geSrc.includes('{c.title}') && geSrc.includes('{c.body}') && geSrc.includes('{c.again}'), 'the screen does not render the chosen entry');
+  assert.ok(geSrc.includes('<html lang={lang} dir={c.dir} data-theme=') /* the tag goes on with the theme and design attributes (#3021, owner page 2) */ && geSrc.includes('{c.title}') && geSrc.includes('{c.body}') && geSrc.includes('{c.again}') && geSrc.includes('{c.home}'), 'the screen does not render the chosen entry');
+  /* #3021: the button really reloads (reset only redrew what had failed) and there is a way out that does not need the router. */
+  assert.ok(geSrc.includes('onClick={() => window.location.reload()}'), 'Try again no longer reloads the page');
+  assert.match(geSrc, /<a href="\/dashboard"[^>]*>\{c\.home\}<\/a>/, 'the dashboard link is gone');
+  assert.match(geSrc, /<a href="\/contact"[^>]*>\{c\.report\}<\/a>/, 'the report link is gone');
   assert.doesNotMatch(geSrc, />\s*(Something went wrong|Try again)\s*</, 'an English literal is rendered again');
 });
 test('E1-CONTROL. a COPY without ar, with a missing key, an empty value, English left in a language, or ar not rtl is flagged', () => {
@@ -412,6 +425,7 @@ test('E1-CONTROL. a COPY without ar, with a missing key, an empty value, English
   const mut = (f: (c: Copy) => void, why: string) => { const c = clone(); f(c); assert.ok(copyViolations(c).length, `${why}: not flagged`); };
   mut((c) => { delete c.ar; }, 'no ar');
   mut((c) => { delete (c.ko as { again?: string }).again; }, 'ko without again');
+  mut((c) => { delete (c.ru as { home?: string }).home; }, 'ru without home');
   mut((c) => { c.ru.body = ' '; }, 'ru empty body');
   mut((c) => { c.zh.title = c.en.title; }, 'zh title left English');
   mut((c) => { delete c.ar.dir; }, 'ar not rtl');
@@ -421,7 +435,7 @@ test('E1-CONTROL. a COPY without ar, with a missing key, an empty value, English
 test('E2. /offline and the /funding loading screen read their labels (client components under the labels provider)', () => {
   const off = read('app/(main)/offline/page.tsx'); const fl = read('app/(main)/funding/loading.tsx');
   for (const [name, s] of [['offline', off], ['funding/loading', fl]] as const) { assert.match(s, /^'use client';/, `${name}: not a client component, useLabels would fail`); assert.match(s, /const \{ t \} = useLabels\(\);/, `${name}: no t`); }
-  assert.ok(off.includes("{t('OFFLINE_PAGE_TITLE')}") && off.includes("{t('OFFLINE_PAGE_BODY')}"), 'offline does not read its two keys');
+  assert.ok(off.includes("{t('OFFLINE_PAGE_TITLE')}") && (off.includes("{t('OFFLINE_PAGE_BODY')}") || off.includes("{t('OFFLINE_PAGE_BODY_RELOADS')}")), 'offline does not read its two keys'); /* #3024: the body line is the one that says the page reloads by itself */
   assert.ok(fl.includes("message={t('FUNDING_PAGE_LOADING')}") && fl.includes('fullPage'), 'funding loading does not read its key into the full-page state');
   assert.doesNotMatch(off, /You&apos;re offline|Reconnect to resume/, 'offline renders English again'); assert.doesNotMatch(fl, /Loading funding rates/, 'funding loading renders English again');
   assert.match(read('components/AppShell.tsx'), /<LabelsProvider>\s*<AuthProvider>\{children\}<\/AuthProvider>\s*<\/LabelsProvider>/, 'AppShell does not wrap the pages in LabelsProvider'); assert.match(read('components/RootDocument.tsx'), /<AppShell/, 'the (main) root does not mount AppShell');
