@@ -24,15 +24,17 @@ test('D1. deadlineSignal aborts after its time with a TimeoutError, on the nativ
   } finally { (AbortSignal as unknown as { timeout: unknown }).timeout = orig; }
 });
 
-test('D2. the six Alerts handlers carry a 15 s deadline and each sits in a try with a catch; every other Alerts fetch has one too, but the three seeding calls', () => {
+test('D2. the five Alerts handlers carry a 15 s deadline and each sits in a try with a catch; every other Alerts fetch has one too, but the three seeding calls', () => {
   const src = read('app/(main)/alerts/page.tsx'); const calls = fetchCalls(src);
   const url = (c: string) => /fetch\((['`][^'`]*['`])/.exec(c)?.[1] ?? '?';
-  const six: Array<[string, RegExp]> = [['mute toggle', /key, muted: willMute/], ['add price alert', /target_price: parseFloat\(paPrice\)/], ['delete price alert', /method: 'DELETE',[\s\S]*price-alerts|price-alerts\?id=/], ['send test', /['`]\/api\/telegram\/test['`]/], ['get link code', /link-code['`], \{\s*method: 'POST'/], ['disconnect', /link-code['`], \{\s*method: 'DELETE'/]];
+  const six: Array<[string, RegExp]> = [['mute toggle', /key, muted: willMute/], ['add price alert', /target_price: parseFloat\(paPrice\)/], ['delete price alert', /method: 'DELETE',[\s\S]*price-alerts|price-alerts\?id=/], ['get link code', /link-code['`], \{\s*method: 'POST'/], ['disconnect', /link-code['`], \{\s*method: 'DELETE'/]];
   for (const [name, re] of six) {
     const c = calls.find((x) => re.test(x.call)); assert.ok(c, `CONTROL: the ${name} request was not found`);
     assert.ok(c!.call.includes('signal: deadlineSignal(15_000)'), `${name}: no 15 s deadline`);
     const after = src.slice(c!.at, c!.at + 1500); assert.ok(/\} catch/.test(after), `${name}: no catch of its own after the request`); assert.ok(src.lastIndexOf('try {', c!.at) > src.lastIndexOf('\n  const ', c!.at) - 400 || src.lastIndexOf('try {', c!.at) > c!.at - 600, `${name}: the request is not inside a try`);
   }
+  /* RE-ANCHORED for #3007 (owner mockup): the page no longer has its own 'Check connection' request (/api/telegram/test); the connected card's 'Send a test alert' lives in TelegramTestAlertButton. */
+  assert.equal(calls.some((c) => /['`]\/api\/telegram\/test['`]/.test(c.call)), false, 'the removed Check connection request is back on the Alerts page');
   const without = calls.filter((c) => !/deadlineSignal\(/.test(c.call));
   /* RE-ANCHORED (Dev, ff825c539): the three first-visit seeding calls carry the deadline too, so EVERY fetch on the Alerts page now has one. */
   assert.deepEqual(without.map((c) => url(c.call)), [], 'an Alerts request has no deadline');
