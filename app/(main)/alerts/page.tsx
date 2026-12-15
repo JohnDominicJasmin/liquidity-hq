@@ -25,7 +25,7 @@ import CoinMultiSelect from '@/components/CoinMultiSelect';
 import TelegramQuietControls from '@/components/TelegramQuietControls';
 import { SkeletonBar } from '@/components/Skeleton';
 import { useLabels } from '@/lib/labels';
-import { telegramTestErrorText } from '@/lib/aiErrorText';
+import DialogShell from '@/components/DialogShell';
 import { STRUCTURE_TFS, structureOnKey } from '@/lib/structurePrefs';
 import PageHintLine from '@/components/PageHintLine';
 import { track } from '@/lib/analytics';
@@ -105,10 +105,10 @@ export default function AlertsPage() {
   const dailySummaryLocalTime = formatSummaryHour(summaryHour(settings.daily_summary_hour));
 
   // Derived from settings - no separate API call needed
-  const isConnected = !settingsLoading && !!settings.telegram_chat_id;
-
-  const [testState, setTestState]   = useState<'idle' | 'sending' | 'ok' | 'err'>('idle');
-  const [testErr, setTestErr]       = useState('');
+  /* DISCONNECTING IS TAKEN BACK WITHIN SIX SECONDS (owner mockup, page 15): the card shows "Not connected" at once and the real disconnect waits for the Undo to run
+     out, so Undo costs nothing and needs no server change. */
+  const [disconnectPending, setDisconnectPending] = useState(false);
+  const isConnected = !settingsLoading && !!settings.telegram_chat_id && !disconnectPending;
 
   // Connect-Telegram state. The chat ID is never typed here any more - the
   // user proves the chat is theirs by sending a one-time code to the bot.
@@ -668,25 +668,6 @@ export default function AlertsPage() {
     }
   };
 
-  const sendTest = async () => {
-    setTestState('sending'); setTestErr('');
-    try {
-      const token = await getAuthToken();
-      const res = await fetch('/api/telegram/test', {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-        signal: deadlineSignal(15_000),
-      });
-      const d = await res.json();
-      if (d.ok) {
-        setTestState('ok');
-        setTimeout(() => setTestState('idle'), 3000);
-        window.dispatchEvent(new CustomEvent('onboarding:done', { detail: 'telegram' }));
-      } else {
-        setTestState('err'); setTestErr(telegramTestErrorText(t, res.status, d.error));
-      }
-    } catch { setTestState('err'); setTestErr(t('ALERTS_NETWORK_ERROR')); }
-  };
-
   // Ask the server for a one-time code. The user hands it to the bot, the bot
   // webhook writes the chat ID - the browser never supplies it, which is the
   // whole point (see supabase/migrations/20260807j_telegram_link_codes.sql).
@@ -727,7 +708,6 @@ export default function AlertsPage() {
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
 
   const disconnectTelegram = async () => {
-    setConfirmDisconnect(false);
     setDisconnecting(true);
     setDisconnectError('');
     try {
@@ -740,12 +720,19 @@ export default function AlertsPage() {
       const d = await res.json() as { ok?: boolean };
       if (!res.ok || !d.ok) throw new Error('disconnect failed');
       await refreshSettings();
-      setTestState('idle');
-      setTestErr('');
     } catch {
       setDisconnectError(t('ALERTS_DISCONNECT_FAILED'));
     }
     setDisconnecting(false);
+    setDisconnectPending(false);
+  };
+
+  /* The sheet's Disconnect: the card changes now, the real disconnect runs when the six seconds are up. Undo puts the card back, nothing was sent. */
+  const confirmDisconnectNow = () => {
+    setConfirmDisconnect(false);
+    setDisconnectError('');
+    setDisconnectPending(true);
+    undo.start(disconnectTelegram, () => setDisconnectPending(false), 'telegram');
   };
 
   const botLink = botUsername ? `https://t.me/${botUsername}` : null;
@@ -791,6 +778,11 @@ export default function AlertsPage() {
   return (
     <div className="alerts-term-wrap">
       {undo.node}
+      {/* The same sheet as delete trade and cancel subscription (DialogShell): Cancel is the safe one and takes focus. */}
+      <DialogShell open={confirmDisconnect} title={t('ALERTS_DISCONNECT_DIALOG_TITLE')} safeLabel={t('ALERTS_DISCONNECT_CANCEL')} actionLabel={t('ALERTS_DISCONNECT_BUTTON')} tone="danger"
+                   onSafe={() => setConfirmDisconnect(false)} onAction={confirmDisconnectNow} testId="telegram-disconnect-confirm">
+        {t('ALERTS_DISCONNECT_DIALOG_BODY')}
+      </DialogShell>
       {/* Header: the title, its one-line subtitle, then the tip as one plain line (owner-approved picture, 2026-12-10) */}
       <div className="mb-header">
         <h1 className="mb-title">{t('ALERTS_PAGE_TITLE')}</h1>
@@ -824,11 +816,20 @@ export default function AlertsPage() {
           supabase/migrations/20260807j_telegram_link_codes.sql for why the
           old paste-your-chat-ID form had to go. */
       <section className="ax-panel" id="connect-telegram" aria-label={t('ALERTS_CONNECT_TELEGRAM_TITLE')}>
-        {settingsLoading ? (
-          <SkeletonBar width={70} height={12} />
-        ) : (
-          <div className={`ax-status ${isConnected ? 'on' : 'off'}`}><i aria-hidden="true" />{isConnected ? t('ALERTS_STATUS_CONNECTED') : t('ALERTS_STATUS_NOT_CONNECTED')}</div>
-        )}
+        <div className="tg-card-head">
+          <svg className="tg-card-mark" width="36" height="36" viewBox="0 0 32 32" aria-hidden="true">
+            <circle cx="16" cy="16" r="15" fill="none" stroke="currentColor" strokeWidth="1.8" />
+            <path d="M8.5 15.5l14-5.4c.7-.3 1.3.2 1.1 1l-2.4 11.3c-.2.8-.7 1-1.4.6l-3.7-2.7-1.8 1.7c-.2.2-.4.3-.7.3l.3-3.8 6.9-6.2c.3-.3-.1-.4-.5-.2l-8.5 5.4-3.7-1.1c-.8-.3-.8-.8.1-1.1z" fill="currentColor" />
+          </svg>
+          <div>
+            <div className="tg-card-title">{t('ALERTS_TELEGRAM_CARD_TITLE')}</div>
+            {settingsLoading ? (
+              <SkeletonBar width={70} height={12} />
+            ) : (
+              <div className={`ax-status ${isConnected ? 'on' : 'off'}`}><i aria-hidden="true" />{isConnected ? t('ALERTS_STATUS_CONNECTED') : t('ALERTS_STATUS_NOT_CONNECTED')}</div>
+            )}
+          </div>
+        </div>
 
         {isConnected ? (
           /* ── Connected state ──
@@ -836,46 +837,20 @@ export default function AlertsPage() {
               supplied it and never needs it, and printing it back only
               teaches people it is a value worth copying around. */
           <div>
-            <p className="ax-body">{t('ALERTS_CONNECTED_DESC')}</p>
+            <p className="ax-body">{t('ALERTS_CONNECTED_DESC2')}</p>
             <div className="ax-actions">
-              <button
-                className={`tjx-outline fit${testState === 'ok' ? ' ok' : testState === 'err' ? ' bad' : ''}`}
-                onClick={sendTest}
-                disabled={testState === 'sending'}
-              >
-                {testState === 'sending' ? t('ALERTS_TEST_SENDING') : testState === 'ok' ? t('ALERTS_TEST_SENT_OK2') : testState === 'err' ? t('ALERTS_TEST_FAILED') : t('ALERTS_SEND_TEST_BUTTON')}
-              </button>
               <TelegramTestAlertButton />
-              {/* While the question is open the confirm row below IS the Disconnect control; a second Disconnect above it would read as two (page 2 review). */}
-              {!confirmDisconnect && (
-                <button
-                  className="tjx-link"
-                  onClick={() => setConfirmDisconnect(true)}
-                  disabled={disconnecting}
-                  aria-expanded={false}
-                >
-                  {disconnecting ? t('ALERTS_DISCONNECTING') : t('ALERTS_DISCONNECT_TELEGRAM_BUTTON')}
-                </button>
-              )}
             </div>
-            {testState === 'err' && <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)', marginTop: 8 }}>{testErr}</div>}
-            {confirmDisconnect && (
-              <div data-testid="telegram-disconnect-confirm" role="group" aria-label={t('ALERTS_DISCONNECT_CONFIRM2')}
-                   onKeyDown={e => { if (e.key === 'Escape') setConfirmDisconnect(false); }}
-                   style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 10 }}>
-                <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', flexBasis: '100%' }}>{t('ALERTS_DISCONNECT_CONFIRM2')}</span>
-                {/* Cancel is the safe choice and takes focus; Escape cancels. Disconnect is the only red control here (owner, page 14: no "Keep connected"). */}
-                <button type="button" className="tg-action-btn" autoFocus disabled={disconnecting} style={{ minHeight: 44 }} onClick={() => setConfirmDisconnect(false)}>{t('ALERTS_DISCONNECT_CANCEL')}</button>
-                <button type="button" className="tg-action-btn tg-btn-danger" disabled={disconnecting} style={{ minHeight: 44 }} onClick={() => { void disconnectTelegram(); }}>{t(disconnecting ? 'ALERTS_DISCONNECTING' : 'ALERTS_DISCONNECT_BUTTON')}</button>
-              </div>
-            )}
+            <button type="button" className="tg-disconnect-link" onClick={() => setConfirmDisconnect(true)} disabled={disconnecting} aria-haspopup="dialog">
+              {disconnecting ? t('ALERTS_DISCONNECTING') : t('ALERTS_DISCONNECT_TELEGRAM_BUTTON')}
+            </button>
             {disconnectError && <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)', marginTop: 8 }}>{disconnectError}</div>}
             <TelegramQuietControls />
           </div>
         ) : (
           /* ── Not connected ── */
           <div>
-            <p className="ax-body">{t('ALERTS_WIZARD_INTRO')}</p>
+            <p className="ax-body">{t('ALERTS_WIZARD_INTRO2')}</p>
 
             {!webhookOk && (
               <div style={{
@@ -908,7 +883,7 @@ export default function AlertsPage() {
                 <button
                   className="tjx-primary block"
                   onClick={requestLinkCode}
-                  disabled={linkIssuing}
+                  disabled={linkIssuing || disconnectPending}
                 >
                   {linkIssuing ? t('ALERTS_CONNECT_PREPARING') : t('ALERTS_CONNECT_TELEGRAM_TITLE')}
                 </button>

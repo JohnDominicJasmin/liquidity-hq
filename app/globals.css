@@ -9983,3 +9983,11 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .liq-cl-head { padding-right: 14px; }
   .liq-cl-body { padding-right: 14px; }
 }
+/* THE TELEGRAM CARD (owner-approved mockup, page 15): the mark and name over the status, and Disconnect as a quiet red text link at the bottom (the question is the sheet, not the page). */
+.tg-card-head { display: flex; align-items: center; gap: 12px; }
+.tg-card-mark { flex: none; color: var(--accent-2); }
+.tg-card-title { font-size: var(--fs-label); font-weight: 700; color: var(--txt); margin-bottom: 2px; }
+.tg-disconnect-link { justify-self: start; min-height: 44px; padding: 0; background: none; border: 0; color: var(--red-fg); font-size: var(--fs-caption); font-weight: 600; cursor: pointer; }
+.tg-disconnect-link:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 2px; }
+.tg-disconnect-link:disabled { opacity: .5; cursor: not-allowed; }
+.tg-disconnect-link:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }

@@ -11,10 +11,12 @@ import type { LabelKey } from '@/lib/labelKeys';
 const UNDO_MS = 6000;
 
 /** What was deleted, so the toast says "Alert deleted" and not a bare "Deleted". */
-export type UndoThing = 'alert' | 'history' | 'conversation' | 'chat' | 'evidence' | 'rule' | 'thesis';
+export type UndoThing = 'alert' | 'history' | 'conversation' | 'chat' | 'evidence' | 'rule' | 'thesis' | 'telegram';
 const THING_KEY: Record<UndoThing, LabelKey> = {
   alert: 'UNDO_THING_ALERT', history: 'UNDO_THING_HISTORY', conversation: 'UNDO_THING_CONVERSATION', chat: 'UNDO_THING_CHAT',
   evidence: 'UNDO_THING_EVIDENCE', rule: 'UNDO_THING_RULE', thesis: 'UNDO_THING_THESIS',
+  /* not a deleted thing: its own whole line ("Telegram disconnected") */
+  telegram: 'UNDO_TELEGRAM_DISCONNECTED',
 };
 
 interface Pending { id: number; commit: () => void | Promise<void>; restore: () => void; timer: number | null; left: number; since: number; thing?: UndoThing }
@@ -92,7 +94,7 @@ export function useUndoDelete(): { start: (commit: () => void | Promise<void>, r
     return () => { window.removeEventListener('pagehide', onHide); flush(); };
   }, [flush]);
 
-  const line = shown ? (shown === 'plain' ? t('UNDO_DELETED') : t('UNDO_DELETED_THING', { thing: t(THING_KEY[shown]) })) : '';
+  const line = shown ? (shown === 'plain' ? t('UNDO_DELETED') : shown === 'telegram' ? t('UNDO_TELEGRAM_DISCONNECTED') : t('UNDO_DELETED_THING', { thing: t(THING_KEY[shown]) })) : '';
   const body = (cls: string, portal: boolean) => (
     <div role="status" data-testid={portal ? 'undo-toast' : 'undo-inline'} className={cls}
          onMouseEnter={pause} onMouseLeave={resume} onFocus={pause} onBlur={resume}>
