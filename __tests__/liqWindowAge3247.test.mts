@@ -29,9 +29,9 @@ test('W1. the range buttons and the ladder sub-lines read the price band from th
 });
 
 test('W2. the clusters panel: window and floor always, the read time only once the stored history was read', () => {
-  assert.ok(TERM.includes("t('LIQ_CLUSTERS_WINDOW_LABEL2')") && TERM.includes('readAt != null &&') && TERM.includes("t('LIQ_CLUSTERS_READ_AT'"), 'the panel does not print window + gated read time');
+  assert.ok(TERM.includes("t('LIQ_CLUSTERS_WINDOW_LABEL3')") && TERM.includes('readAt != null &&') && TERM.includes("t('LIQ_CLUSTERS_READ_AT'"), 'the panel does not print window + gated read time');
   assert.equal(TERM.includes("t('LIQ_CLUSTERS_WINDOW_LABEL')"), false, 'the old window label (no floor) is still read');
-  assert.ok(/Last 24h/.test(EN.LIQ_CLUSTERS_WINDOW_LABEL2) && /\$10K/.test(EN.LIQ_CLUSTERS_WINDOW_LABEL2), 'the label does not name the 24 h window and the $10K floor'); assert.ok(/\{time\}/.test(EN.LIQ_CLUSTERS_READ_AT));
+  assert.ok(/Last 24 ?h/.test(EN.LIQ_CLUSTERS_WINDOW_LABEL3) && /\$10K/.test(EN.LIQ_CLUSTERS_WINDOW_LABEL3), 'the label does not name the 24 h window and the $10K floor'); assert.ok(/\{time\}/.test(EN.LIQ_CLUSTERS_READ_AT));
   assert.ok(TERM.includes('onHistoryReadAt={setHistReadAt}') && TERM.includes('readAt={histReadAt}'), 'the page does not carry the read time from the feed to the panel');
   /* the feed stamps the time only when a stored read ARRIVED (inside the .then), per coin, the all-coins read standing for a coin without its own */
   assert.equal([...FEED.matchAll(/setReadAtBy\(m => \(\{ \.\.\.m, (\[cf\]|ALL): Date\.now\(\) \}\)\)/g)].length, 2, 'the read time is not stamped on both reads');
@@ -67,5 +67,5 @@ test('W4. the held migrations zf and zg: NOT YET APPLIED, same keys in PROD and 
     }
     assert.deepEqual(sets[0], sets[1], `${f}: PROD and DEV carry different keys`); assert.deepEqual(sets[0], want, `${f}: the key list`);
   }
-  for (const k of ['LIQ_CLUSTERS_WINDOW_LABEL2', 'LIQ_CLUSTERS_READ_AT', 'CHART_LIQ_WINDOW_24H', 'CHART_LIQ_WINDOW_DAYS', 'CHART_LIQ_READ_AT']) assert.ok(KEYS.includes(`'${k}'`), `${k} is not registered in labelKeys.ts`);
+  for (const k of ['LIQ_CLUSTERS_WINDOW_LABEL3', 'LIQ_CLUSTERS_READ_AT', 'CHART_LIQ_WINDOW_24H', 'CHART_LIQ_WINDOW_DAYS', 'CHART_LIQ_READ_AT']) assert.ok(KEYS.includes(`'${k}'`), `${k} is not registered in labelKeys.ts`);
 });
