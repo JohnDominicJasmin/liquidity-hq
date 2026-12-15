@@ -152,10 +152,9 @@ export function RealClusters({ clusters, currentPrice, histOnly = null, readAt =
         {partial && <span className="liq-cl-note">{t('LIQ_HISTORY_PARTIAL')}</span>}
       </div>
 
-      <div style={{
+      <div className="liq-cl-head" style={{
         display: 'grid', gridTemplateColumns: '80px 1fr 60px 44px',
-        /* RIGHT GUTTER 72px (#1185): the fixed Ask AI button owns the rightmost 84px of the viewport and the Total column sat under it ("$76..." clipped at 1280). Same remedy as the Chart Layers list (#2190, #2207); the header and the rows share it so the columns stay aligned. */
-        padding: '6px 72px 4px 14px',
+        /* The right gutter (72 px at 768 and up, 14 px on a phone) is in the stylesheet, shared with the rows so the columns stay aligned: see .liq-cl-head and .liq-cl-body. */
         gap: 8,
       }}>
         {([[t('LIQ_CLUSTERS_COL_PRICE'), 'left'], [t('LIQ_CLUSTERS_COL_VOLUME3'), 'left'], [t('LIQ_CLUSTERS_COL_TOTAL'), 'right'], [t('LIQ_CLUSTERS_COL_SIDE'), 'right']] as [string, string][]).map(([h, a]) => (
@@ -163,7 +162,7 @@ export function RealClusters({ clusters, currentPrice, histOnly = null, readAt =
         ))}
       </div>
 
-      <div style={{ padding: '0 72px 10px 14px' }}>
+      <div className="liq-cl-body">
         {sorted.map(c => {
           const longPct  = maxTotal > 0 ? (c.longUsd  / maxTotal) * 100 : 0;
           const shortPct = maxTotal > 0 ? (c.shortUsd / maxTotal) * 100 : 0;
