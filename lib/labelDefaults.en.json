@@ -2224,6 +2224,7 @@
   "ALERTS_PRICE_NOW": "{coin} now ${price}",
   "ALERTS_NOTE_ARIA": "Alert note",
   "ALERTS_NOTE_PLACEHOLDER": "Note (optional)",
+  "ALERTS_NOTE_CHARS_LEFT": "{n} left",
   "ALERTS_DIR_ABOVE_SR": "Triggers above target price",
   "ALERTS_DIR_BELOW_SR": "Triggers below target price",
   "ALERTS_DELETE_ARIA": "Delete alert",
