@@ -562,7 +562,7 @@ export default function GrokChat() {
         if (j?.usage && usage) setUsage({ ...usage, ...j.usage });   // a refused-and-handed-back answer carries the corrected counts
         if (res.status === 503) throw new LocalizedError(t('AI_ERR_UNAVAILABLE'));   // the service is off: say so in the customer's words, never "AI is not configured"
         /* The server's own sentence, or the translated fallback: never a bare status code like "502 - ..." (owner sweep 2026-11-18). */
-        throw new LocalizedError(apiErrorText(t, res.status, j?.code, j?.error, 'CHAT_UNKNOWN_ERROR'));
+        throw new LocalizedError(apiErrorText(t, res.status, j?.code, j?.error, 'CHAT_NOT_ANSWERED'));
       }
       if (j._usage && usage) setUsage({ ...usage, ...j._usage });
       /* The server answers an empty or cut-off reply with an error (and hands the use back), so a 200 without text is not shown as an answer. */
@@ -1044,7 +1044,8 @@ export default function GrokChat() {
                 <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--red-soft)', display: 'flex', alignItems: 'center', gap: 5 }}><Warn size={12} /> {error}</div>
                 {failedAsk && !loading && (
                   <button type="button" data-testid="chat-try-again" onClick={() => { const f = failedAsk; setInput(''); void sendMsg(f.text, f.coin, f.display); }}
-                    style={{ background: 'none', border: 'none', padding: 0, minHeight: 24, fontSize: 'var(--fs-caption)', color: 'var(--accent-2)', textDecoration: 'underline', cursor: 'pointer' }}>
+                    /* A 44 px HIT AREA (QA page 2): the padding is cancelled by the margin, so the bar looks and measures as before. */
+                    style={{ background: 'none', border: 'none', display: 'inline-flex', alignItems: 'center', minHeight: 44, minWidth: 44, padding: '0 8px', margin: '-10px -8px', fontSize: 'var(--fs-caption)', color: 'var(--accent-2)', textDecoration: 'underline', cursor: 'pointer' }}>
                     {t('COMMON_TRY_AGAIN')}
                   </button>
                 )}
@@ -1236,7 +1237,7 @@ export default function GrokChat() {
                 and the reasoning holds: a chat already frames itself as a model (the user opened it, every answer carries a GROK
                 byline), so a fifth footnote adds nothing - and a disclaimer repeated until it is wallpaper stops being read on the
                 Arena panel, where a verdict with a confidence number genuinely can be mistaken for an instrument reading. */}
-            <AiDisclaimer style={{ marginTop: 8 }} />
+            <AiDisclaimer style={{ marginTop: 8, padding: '0 14px 8px' }} />
           </>
         )}
       </div>
