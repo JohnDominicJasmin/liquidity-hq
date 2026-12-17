@@ -135,8 +135,8 @@ test.describe('no duplicate controls on a converted screen', () => {
         return out;
       });
 
-      /* DECIDED (PM, 2026-12-17): a signed-out page has two Sign In entry points in different places, the top bar and the page's own gate. That pair is normal. Their hrefs differ only because the gate keeps the ?design=terminal query this spec adds and the bar does not (Dev makes the bar keep it, next batch). Only THIS pair is exempt: a third Sign In, or any other label, still fails. */
-      const SIGN_IN_PAIR = /^"Sign In" in (tnav-signin AND auth-gate-btn|auth-gate-btn AND tnav-signin) \(hrefs: [^)]*\)$/;
+      /* DECIDED (PM, 2026-12-17): a signed-out page has two Sign In entry points in different places, the top bar (tnav-signin on desktop, the nav-item in the phone drawer) and the page's own gate. That pair is normal. Their hrefs differ only because the gate keeps the ?design=terminal query this spec adds and the bar does not (Dev makes the bar keep it, next batch). Only THIS pair is exempt: a third Sign In, or any other label, still fails. */
+      const SIGN_IN_PAIR = /^"Sign In" in ((tnav-signin|nav-item) AND auth-gate-btn|auth-gate-btn AND (tnav-signin|nav-item)) \(hrefs: [^)]*\)$/;
       const real = dupes.filter(d => !SIGN_IN_PAIR.test(d)).filter(d => ![...ALLOWED_REPEATS].some(a => a && d.startsWith(`"${a}"`)));
 
       expect(real,
