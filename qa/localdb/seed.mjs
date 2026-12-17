@@ -59,7 +59,7 @@ await insert('lhq_dev_admin_users', { user_id: ids.ADMIN, email: env.E2E_USER_AD
 /* Onboarding done for every account, or OnboardingGate shows the wizard on every route instead of the page. A display name and country are what the profile step asks for. */
 for (const [k] of accounts) {
   await insert('lhq_dev_user_onboarding', { user_id: ids[k], tour_seen: true, profile_complete: true, checklist_telegram: true, checklist_price_alert: true, checklist_grok: true, checklist_coins: true });
-  await insert('lhq_dev_user_settings', { user_id: ids[k], display_name: `QA ${k}`, country: 'US', trading_experience: 'intermediate', trading_style: 'swing', how_heard: 'test', language: 'en', timezone: 'UTC' });
+  await insert('lhq_dev_user_settings', { user_id: ids[k], display_name: `QA ${k}`, country: 'US', trading_experience: 'intermediate', trading_style: 'swing', how_heard: 'test', language: 'en', timezone: 'UTC', field_updated_at: { account_size: new Date().toISOString(), risk_pct: new Date().toISOString() } });  /* a field with no timestamp reads as "nobody set it" and shows empty (#3252), so the two the specs edit carry one */
 }
 
 /* A's rows, one per table under test; B's one price alert (inserted second so the ids are 1 and 2 on a fresh database). */
