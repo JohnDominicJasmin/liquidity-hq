@@ -12,7 +12,7 @@ import { detectStructureSignals, type PASignal } from '@/lib/priceAction';
 import { Lock, Warn } from '@/components/icons';
 import { isGatedTf } from '@/lib/limits';
 import { useLabels } from '@/lib/labels';
-import { reportShownError } from '@/lib/shownErrors';
+import { reportShownError, reportShownHttp } from '@/lib/shownErrors';
 import type { LabelKey } from '@/lib/labelKeys';
 import { useAuth } from '@/components/AuthProvider';
 import { getAuthToken } from '@/lib/supabase';
@@ -3709,6 +3709,7 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
         const msg = typeof data.message === 'string' ? data.message
           : typeof data.error === 'string' ? data.error
           : tl('DRAW_STRUCTURE_FAILED');
+        reportShownHttp('chart', 'DRAW_STRUCTURE_FAILED', res.status, { coin: String(coinRef.current).toLowerCase(), tf });
         setDsError(msg);
         return;
       }
@@ -3758,6 +3759,7 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
          user has no other way of seeing. */
       setDsNone(list.length === 0);
     } catch {
+      reportShownHttp('chart', 'DRAW_STRUCTURE_FAILED', null, { coin: String(coinRef.current).toLowerCase(), tf });
       setDsError(tl('DRAW_STRUCTURE_FAILED'));
     } finally {
       setDsLoading(false);

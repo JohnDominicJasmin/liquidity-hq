@@ -10,6 +10,7 @@ import { PaymentReceived } from '@/components/StateArt';
 import ProWelcome from '@/components/ProWelcome';
 import { EntitlementUnknownCard } from '@/components/UpgradeGateModal';
 import { useLabels } from '@/lib/labels';
+import { reportShownError } from '@/lib/shownErrors';
 import { FREE_PLAN_FEATURES, PRO_PLAN_FEATURES } from '@/lib/planFeatures';
 import EmailLinked from '@/components/EmailLinked';
 import { IconCheck, IconCross } from '@/components/icons';
@@ -283,6 +284,8 @@ export default function UpgradePage() {
   /* OWNER-RULES 30 (142d): the page does the checking, for as long as a payment can reasonably take: every 6 s for 2 minutes, then every 30 s for 10 more.
      Only then does it say so and name the one thing that can still be wrong (a payment made with another email address). */
   const [checkGaveUp, setCheckGaveUp] = useState(false);
+  /* The customer paid and the account still does not read Pro after the checks: the worst "couldn't" this page can show, so we are told (lib/shownErrors.ts). */
+  useEffect(() => { if (checkGaveUp) reportShownError('payments', 'UPGRADE_PURCHASE_PENDING_LATE2', { source: 'server' }); }, [checkGaveUp]);
   useEffect(() => {
     if (!user || isPro) return;
     if (returnStatus !== 'succeeded' && !arrivedFromPurchase) return;
