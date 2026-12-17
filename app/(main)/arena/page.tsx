@@ -1929,7 +1929,7 @@ function ArenaContent() {
 
     /* EVERY ERROR THE CUSTOMER SEES REACHES US (lib/shownErrors.ts): the read catches its own failures and only draws them, so GlitchTip heard nothing when production showed "Bybit data unavailable". The key is the label of the line drawn. A limit or a plan lock is the customer's own situation, not a failure, and is not reported. */
     const shown = (key: string, source?: string) => reportShownError('arena-read', key, { coin: selectedCoin, tf: readTf, source });
-    const shownError = (key: string, source: string) => Object.assign(new Error(t(key)), { shownKey: key, shownSource: source });
+    const shownError = (key: LabelKey, source: string) => Object.assign(new Error(t(key)), { shownKey: key, shownSource: source });
     try {
       // Step 1 - fetch candles (Binance preferred; fall back to Bybit for HYPE etc.)
       setReadStep(t('ARENA_STEP_READING_CHART'));
