@@ -9,7 +9,7 @@ on:
     inputs:
       spec:
         description: 'Spec filter (letters, digits and _ . / - | only)'
-        default: 'zz-localdb-diag2'
+        default: 'checkout|timezone|settings|payment|subscription|whop|upgrade|billing|account|cancel|trial'
       project:
         description: 'Playwright project'
         default: 'desktop'
@@ -72,7 +72,7 @@ jobs:
           npm run test:e2e -- --project=${{ inputs.project || 'desktop' }} --workers=1 --trace=off "$QA_SPEC"
         env:
           CI: true
-          QA_SPEC: ${{ inputs.spec || 'zz-localdb-diag2' }}
+          QA_SPEC: ${{ inputs.spec || 'checkout|timezone|settings|payment|subscription|whop|upgrade|billing|account|cancel|trial' }}
           NODE_OPTIONS: '--import ./qa/server-intercept.mjs'
           QA_INTERCEPT_UPSTREAM: '1'
           NEXT_PUBLIC_SUPABASE_URL: ${{ env.LOCAL_API_URL }}
