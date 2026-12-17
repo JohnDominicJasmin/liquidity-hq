@@ -537,7 +537,7 @@ No variable is required that production does not already have.
 
 - `WHOP_API_KEY` (optional, enables the in-app cancel): already set on production (created 8 December, with permission to cancel memberships).
 - `TELEGRAM_BOT_OWN` (new, optional): leave UNSET on production; set it to 1 only on a service that has its own bot token. `qa` and `staging` share the bot and must not set it.
-- `NEXT_PUBLIC_WHOP_CHECKOUT_ANNUAL`: only for the switch-to-yearly picture on the dev site; not needed on production for this release.
+- `NEXT_PUBLIC_WHOP_CHECKOUT_ANNUAL`: already set on `liquidity-hq-prod` (checked by name on Render, 17 Dec). Switch to yearly is IN this release (owner), and it renders only when this link is inlined at build time, so the deploy's own build must carry it; the after-deploy check on #3208 confirms the button shows for a monthly Pro account.
 
 ## Database: apply BEFORE the deploy
 
