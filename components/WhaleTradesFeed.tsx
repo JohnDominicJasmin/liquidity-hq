@@ -403,7 +403,9 @@ export default function WhaleTradesFeed() {
           const isBig  = trade.usd >= BIG_USD;
           const accent = isBuy ? 'var(--green)' : 'var(--red)';
           /* THE SIDE IS ALWAYS WRITTEN (#1185): a big trade used to show only MEGA or WHALE, so buy and sell differed by colour alone. */
-          const badge  = isMega ? `${t('WHALE_TRADES_FEED_BADGE_MEGA')} ${trade.side}` : isBig ? `${t('WHALE_TRADES_FEED_BADGE_WHALE')} ${trade.side}` : trade.side;
+          /* The side word is the reader's own (QA #74: "Buy"/"Sell" and "고래 buy" stayed English on /liq in Korean): the same two labels the News whale line uses. */
+          const sideWord = t(isBuy ? 'NEWS_WHALE_SIDE_BUY' : 'NEWS_WHALE_SIDE_SELL');
+          const badge  = isMega ? `${t('WHALE_TRADES_FEED_BADGE_MEGA')} ${sideWord}` : isBig ? `${t('WHALE_TRADES_FEED_BADGE_WHALE')} ${sideWord}` : sideWord;
 
           return (
             <div
