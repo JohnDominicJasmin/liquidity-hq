@@ -134,6 +134,8 @@ export const OVERLAY_LINE_INK = {
     gexMaxPain:   { bg: '#a78bfa', text: '#000000' },
     gexFlip:      { bg: '#22d3ee', text: '#000000' },
     liqCluster:   { bg: '#db2777', text: '#ffffff' },
+    /* ESTIMATED liquidation levels (computed from open interest, not events that happened): their own orange so they are never read as realized. */
+    liqEstimated: { bg: '#fb923c', text: '#000000' },
   },
   light: {
     srResistance: { bg: '#f52c2c', text: '#000000' },
@@ -145,6 +147,7 @@ export const OVERLAY_LINE_INK = {
        black by 0.03 (4.60 against 4.57). Retune the chip and that coin-toss has
        to be re-made for no accessibility gain. */
     liqCluster:   { bg: '#db2777', text: '#ffffff' },
+    liqEstimated: { bg: '#a35f27', text: '#ffffff' },
   },
 } as const;
 

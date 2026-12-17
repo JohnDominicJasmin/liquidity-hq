@@ -28,7 +28,8 @@ test('U2. step 1 - a plan button only CHOOSES: signed out it goes to sign-up and
   const at = UPGRADE.indexOf('function choosePlan(');
   assert.ok(at >= 0, 'choosePlan not found - re-derive this test');
   const body = UPGRADE.slice(at, UPGRADE.indexOf('\n  }', at));
-  assert.match(body, /if \(!user\) \{ router\.push\('\/login\?signup=1&next=\/upgrade'\); return; \}/, 'the signed-out guard changed or no longer returns before choosing');
+  /* RE-ANCHORED for #3224: the signed-out line goes through the sign-in wall helper and carries the plan (?plan=, allow-listed on the way back). */
+  assert.ok(body.includes("if (!user) { router.push(signInWallHref(`/upgrade?plan=${plan}`, '/upgrade')); return; }"), 'the signed-out guard changed or no longer returns before choosing');
   assert.ok(body.indexOf('return;') < body.indexOf('setSelectedPlan(plan)'), 'the plan is set before the signed-out return - a signed-out visitor would reach the payment step with no account to credit');
   assert.equal(/window\.location|getWhopCheckoutUrl/.test(body), false, 'choosePlan navigates or reads a link - step 1 must not leave the page');
 });
@@ -82,7 +83,7 @@ test('U5b. the close X: closes the panel, is disabled while redirecting, is labe
   assert.match(tag, /disabled=\{isRedirecting\}/, 'the X stays clickable while the payment page is loading');
   assert.match(tag, /aria-label=\{t\('UPGRADE_METHOD_PANEL_CLOSE_ARIA'\)\}/, 'the X has no accessible name from the label system');
   assert.equal(/payWithWhop|window\.location/.test(tag), false, 'the X can start a payment');
-  assert.match(tag, /width: 32, height: 32/, 'the X hit area shrank below 32x32 (SC 2.5.8 needs 24)');
+  assert.match(tag, /width: 44, height: 44/, 'the X hit area shrank below 44x44 (RE-ANCHORED for #3095: the tap target is 44, was 32)');
 });
 
 test('U5c. closePanel clears the plan and returns focus to the button that opened it; the opener is recorded when a plan is chosen', () => {

@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import { exchangeFetch, _resetExchangeGuard, _setExchangeBreakerStore, BYBIT_SECOND_MAX, BYBIT_WINDOW_MAX, BYBIT_WINDOW_MS } from '../lib/exchangeGuard.ts';
 
 let starts: number[] = [];
+/* Node loads Response on first use. Left to the stub, that stall lands inside the first batch and pushes its timestamps towards the second one. */
+new Response('');
 const realFetch = globalThis.fetch;
 globalThis.fetch = (async () => { starts.push(Date.now()); return new Response('{"retCode":0}', { status: 200 }); }) as typeof fetch;
 /* The cap applies to the running server only; Next sets NEXT_RUNTIME there (node_modules/next/dist/build/define-env.js). */

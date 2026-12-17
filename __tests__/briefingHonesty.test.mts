@@ -27,12 +27,14 @@ test('H1. hToHM: 25 minutes reads in minutes, whole hours and hours-and-minutes 
   assert.notEqual(hToHM(25 / 60), '0h'); assert.match(hToHM(25 / 60), /^25\s?m/);
   assert.match(hToHM(2), /^2\s?h/); assert.match(hToHM(2.5), /^2\s?h\s?30\s?m/); assert.match(hToHM(0.02), /\d+\s?m/);
 });
+/* RE-ANCHORED for #3241: the zone abbreviation is also written in the site language (localZoneAbbr(new Date(iso), loc)). */
+/* RE-ANCHORED for #3189: the zone label is the one for the EVENT'S date (localZoneAbbr(new Date(iso))), not for today: a London viewer in January saw a March event as GMT when it is BST. Z1b runs the real function in two zones. */
 test('Z1. the time is in the viewer\'s zone with its abbreviation and a 24-hour cycle that never prints 24:xx; the real option is exercised on midnight', () => {
   assert.ok(localZoneAbbr().length > 0, 'localZoneAbbr is empty: the time would show no zone');
   const midnight = new Date(Date.UTC(2026, 0, 1, 0, 30));
   assert.equal(midnight.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'UTC' }), '00:30', 'h23 prints midnight as 00:30');
   for (const f of ['components/EconCalendarWidget.tsx', 'app/(main)/econ-calendar/page.tsx']) {
-    const s = strip(read(f)); assert.ok(s.includes("hourCycle: 'h23' }) + ' ' + localZoneAbbr()"), `${f}: the time lost its zone or its 24-hour cycle`); assert.equal(/hour12:\s*false/.test(s), false, `${f}: hour12:false is back (prints 24:30 in some engines)`);
+    const s = strip(read(f)); assert.ok(s.includes("hourCycle: 'h23' }) + ' ' + localZoneAbbr(new Date(iso), loc)"), `${f}: the time lost its zone, its 24-hour cycle or the site language`); assert.equal(/hour12:\s*false/.test(s), false, `${f}: hour12:false is back (prints 24:30 in some engines)`);
   }
 });
 test('C1. a calendar not loaded or stale is "unavailable": the page says so instead of "Clean macro backdrop", and the AI context says so instead of dropping the macro block', () => {
@@ -42,7 +44,8 @@ test('C1. a calendar not loaded or stale is "unavailable": the page says so inst
   /* #2693 (owner's zero-failure-text rule, QA signed-out matrix): the PAGE no longer prints "Economic calendar unavailable right now" at all (true, but still failure text); the AI context below keeps the truthful flag. */
   assert.ok(BTc.includes('const showCalendarNote = false;'), 'the page can print the calendar-unavailable sentence again');
   assert.ok(BTc.includes("{showCalendarNote ? t('BRIEFING_CALENDAR_UNAVAILABLE') : t('BRIEFING_NO_EVENTS')}") && BTc.includes('{(showCalendarNote || noEvents) && ('), 'the page does not show the unavailable line');
-  assert.ok(BTc.includes('econStale || !eventsLoaded);') && BTc.includes('if (calendarUnavailable) {'), 'the AI context is not told the calendar is unavailable');
+  /* RE-ANCHORED for #3258: the call passes `econStale || !eventsLoaded,` and then the `shown` object (the page's own lists), so it no longer ends the expression. */
+  assert.ok(BTc.includes('econStale || !eventsLoaded,') && BTc.includes('if (calendarUnavailable) {'), 'the AI context is not told the calendar is unavailable');
   assert.ok(BT.includes('the economic calendar is unavailable right now, so no events are listed (this does not mean none are scheduled).'), 'the AI context wording changed');
 });
 test('S1. Top 3 Setups has a floor of 40', () => {
@@ -66,4 +69,16 @@ test('M1. a failed macro read makes DXY, S&P, gold, oil and yen unavailable (nul
 test('K1. the new keys have English text', () => {
   const en = JSON.parse(read('lib/labelDefaults.en.json')) as Record<string, string>;
   assert.match(en.BRIEFING_CALENDAR_UNAVAILABLE ?? '', /unavailable/i); assert.equal(en.BRIEFING_ETF_FLAT, 'Flat');
+});
+
+test('Z1b. #3189 localZoneAbbr(at) names the zone of THAT instant: London and New York, winter against summer, whatever today is', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const code = "import('./lib/resetTime.ts').then(m=>{const a=(s)=>m.localZoneAbbr(new Date(s));console.log('ABBR '+JSON.stringify([a('2027-01-05T12:00:00Z'),a('2027-03-31T12:30:00Z'),a('2026-07-08T12:00:00Z'),a('2026-12-10T12:00:00Z'),a('2027-03-16T12:00:00Z')]))})";
+  for (const TZ of ['Europe/London', 'America/New_York']) {
+    const out = execFileSync(process.execPath, ['--no-warnings', '--import', './qa/alias-register.mjs', '-e', code], { env: { ...process.env, TZ }, encoding: 'utf8', cwd: new URL('..', import.meta.url) });
+    const [jan, mar31, jul, dec, mar16] = JSON.parse(out.slice(out.indexOf('ABBR ') + 5)) as string[];
+    assert.ok(jan && mar31 && jul && dec && mar16, TZ + ': an empty label');
+    if (TZ === 'Europe/London') { assert.notEqual(mar31, jan, 'London: a 31 March event is on summer time and a January one is not: ' + jan + ' vs ' + mar31); assert.equal(jul, mar31, 'London: any summer date carries the summer label'); assert.equal(dec, jan, 'London: any winter date carries the winter label'); }
+    else { assert.notEqual(mar16, dec, 'New York: a mid-March event (after the US change) is summer time and a December one is not: ' + dec + ' vs ' + mar16); assert.equal(jul, mar16, 'New York: any summer date carries the summer label'); assert.equal(jan, dec, 'New York: any winter date carries the winter label'); }
+  }
 });

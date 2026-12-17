@@ -81,7 +81,7 @@ export function aiCoinAllowed(tier: UsageTier, coin: unknown): boolean {
  *  (ARENA_COIN_LOCK_*); this is the signed-out line and the fallback. */
 export function signalLockCopy(plan: 'signed_out' | 'free'): { text: string; href: string; cta: string } {
   return plan === 'signed_out'
-    ? { text: 'Sign up free to see signals on more coins', href: '/login?signup=1&next=/arena', cta: 'Sign up' }
+    ? { text: `Signed out, signals cover ${SIGNED_OUT_SIGNAL_COINS.map(c => c.toUpperCase()).join(', ')} only. Sign up free for ${FREE_SIGNAL_COINS.map(c => c.toUpperCase()).join(', ')}`, href: '/login?signup=1&next=/arena', cta: 'Sign up' }
     : { text: 'Upgrade to Pro for signals on every coin', href: '/upgrade', cta: 'Upgrade' };
 }
 
@@ -106,6 +106,7 @@ export function gateSignal(sig: StrategySignal, plan: SignalPlan | null, coin: s
     sl: null, tp: null,
     signalTimestamp: null, signalAnchorPrice: null, signalDir: null,
     signalLongs: [], signalShorts: [], pendingSetup: null,
+    ...(sig.formingFrom ? { formingFrom: undefined } : {}),
     reversalWarnings: [],
     recentStats: null, weakEdge: false,
     verdictChangedBySelection: false,

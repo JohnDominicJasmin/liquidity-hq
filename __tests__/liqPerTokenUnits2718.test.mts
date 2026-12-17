@@ -15,7 +15,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as nodeModule from 'node:module';
 import { coinRow, venueSymbols, arenaPriceUnit, UNIVERSE_COINS, symbolDenominationFactor } from '../lib/coins.ts';
-import { liqPerTokenFactor } from '../lib/liqUnits.ts';
+import { liqPerTokenFactor, storedPerToken } from '../lib/liqUnits.ts';
 import { bucketSz, formatClustersForPrompt, topClustersForCoin } from '../lib/liqClusters.ts';
 
 const stripTypeScriptTypes = (nodeModule as unknown as { stripTypeScriptTypes: (code: string) => string }).stripTypeScriptTypes;
@@ -70,7 +70,12 @@ test('U4. the Arena page converts only the selected coin once and no longer gate
 
 test('U5. LiqFeed converts a live event by its symbol, a stored row by its venue, and ignores the v2 raw-unit cache', () => {
   const f = read('components/LiqFeed.tsx');
-  assert.match(f, /price: price \* symbolDenominationFactor\(sym\)/, 'a live event is not converted by its own symbol'); assert.match(f, /r\.price \* liqPerTokenFactor\(r\.coin, r\.source\)/, 'a stored row is not converted before it is compared or merged');
+  assert.match(f, /price: price \* symbolDenominationFactor\(sym\)/, 'a live event is not converted by its own symbol'); assert.match(f, /price: storedPerToken\(r\)/, 'a stored row is not converted before it is compared or merged');
+  /* RE-ANCHORED for #3131: rows written since 20261211x are marked per_token and must NOT be converted a second time; unmarked ones still are. */
+  const raw = { coin: 'PEPE', source: 'BB', price: 8 };
+  assert.ok(near(storedPerToken(raw), 8 * liqPerTokenFactor('PEPE', 'BB')) && storedPerToken(raw) < 1, 'an unmarked row is no longer converted');
+  assert.ok(near(storedPerToken({ ...raw, per_token: false }), storedPerToken(raw)), 'per_token false is not treated as unmarked');
+  assert.equal(storedPerToken({ ...raw, price: 0.008, per_token: true }), 0.008, 'a marked row is converted twice');
   assert.match(f, /STORAGE_KEY\s*=\s*'liq-events-v3'/, 'the cache key must move to v3 (v2 holds raw contract-unit prices)');
 });
 

@@ -109,13 +109,16 @@ test('OS6. the panel is given overlays derived by overlayStates() from the same 
   assert.match(PAGE, /<KLineProChart [^>]*\bshowSR=\{showSRDrawn\}/, 'the chart is not handed the drawn S/R state');
   const chartTag = PAGE.slice(PAGE.indexOf('<KLineProChart'), PAGE.indexOf('<KLineProChart') + 4000);   // the props contain arrow functions, so a [^>]* match would stop early
   assert.ok(chartTag.includes('showLiq={showLiqDrawn}'), 'the chart is not handed the drawn Liq state');
-  assert.ok(chartTag.includes('showEma={showEma}') && chartTag.includes('showRsi={showRsi}'), 'the chart is not handed the EMA ribbon and RSI switches');
+  assert.ok(chartTag.includes('showEma={showEma}'), 'the chart is not handed the EMA ribbon switch');
+  /* RE-ANCHORED for #3096: picking RSI divergence shows the RSI pane without changing the saved switch. Any other widening of the switch is still red. */
+  assert.ok(chartTag.includes('showRsi={showRsi || pickedStrategyId === \x27rsi_divergence\x27}'), 'the chart is not handed the RSI switch (forced on only for RSI divergence)');
   assert.equal(/overlays=\{\{/.test(PAGE), false, 'a hand-built overlays object is passed to the panel');
 });
 
 test('OS7. the chart draws S/R and Liq from the switch it was given, and its toolbar buttons flip that same switch', () => {
   anchorOnce(CHART, 'if (!showSR || !srLevels.length) return;', 'S/R is drawn only when showSR is on');
-  anchorOnce(CHART, 'if (!showLiq || !liqClusters?.length) return;', 'Liq is drawn only when showLiq is on');
+  /* #3105: the layer draws from the levels the page builds (realized + estimated, liqLevels), not the raw clusters; the switch gate is unchanged */
+  anchorOnce(CHART, 'if (!showLiq || !liqLevels?.length) return;', 'Liq is drawn only when showLiq is on');
   anchorOnce(CHART, 'onClick={() => onShowSRChange(!showSR)}', 'the S/R toolbar button flips showSR');
   anchorOnce(CHART, 'onClick={() => onShowLiqChange(!showLiq)}', 'the Liq toolbar button flips showLiq');
 });

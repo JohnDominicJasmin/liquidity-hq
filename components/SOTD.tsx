@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { SECRETS, getDailySecret, Secret } from '@/lib/secrets';
-import { SECRET_LABEL_KEYS } from '@/lib/secretsLabels';
+import { SECRET_LABEL_KEYS, framedPlayText } from '@/lib/secretsLabels';
 import { useLabels } from '@/lib/labels';
 
 export default function SOTD() {
@@ -43,7 +43,7 @@ export default function SOTD() {
         <button className="sotd-refresh" onClick={newSecret}>{t('SOTD_NEW_PLAY_BUTTON')}</button>
       </div>
       <div suppressHydrationWarning className="sotd-name">{keys ? t(keys.name) : secret.name}</div>
-      <div ref={textRef} suppressHydrationWarning className={`sotd-text${open ? '' : ' sotd-text-clamped'}`} id="sotd-text">{keys ? t(keys.text) : secret.text}</div>
+      <div ref={textRef} suppressHydrationWarning className={`sotd-text${open ? '' : ' sotd-text-clamped'}`} id="sotd-text">{framedPlayText(secret.n, keys ? t(keys.text) : secret.text, t('PLAYBOOK_FRAMING'))}</div>
       {(canExpand || open) && (
         <button type="button" className="sotd-more" aria-expanded={open} aria-controls="sotd-text" onClick={() => setOpen(v => !v)}>
           {open ? t('CHAT_COLLAPSE') : t('ARENA_MORE_DETAILS')}

@@ -21,6 +21,7 @@
  * this feeds must say realized.
  */
 import { priceText } from './numberFormat.ts';
+import { fmtUsdCompactBody } from './fmtUsdCompact.ts';
 
 export const LIQ_CLUSTER_LINES = 8;
 
@@ -47,9 +48,7 @@ export function formatClustersForPrompt<T extends { coin: string; price: number;
   if (top.length === 0) return 'Not available';
   return top
     .map(b => {
-      const usd = b.total >= 1_000_000 ? `$${(b.total / 1_000_000).toFixed(1)}M`
-                : b.total >= 1_000     ? `$${Math.round(b.total / 1_000)}K`
-                : `$${Math.round(b.total)}`;
+      const usd = '$' + fmtUsdCompactBody(b.total, { b: 1, m: 1, k: 0 });   // the one shared ladder: a figure that rounds up reads in the next unit ("$1.0M", never "$1000K")
       const side = b.longUsd > b.shortUsd ? 'longs' : b.shortUsd > b.longUsd ? 'shorts' : 'mixed';
       // #1631 B: decimals by size. toLocaleString keeps at most 3, so a PEPE-sized cluster read "$0".
       return `${priceText(b.price)} ${usd} ${side}`;

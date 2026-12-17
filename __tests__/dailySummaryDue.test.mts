@@ -65,12 +65,31 @@ test('D2. a 5-minute cron over several days: exactly one send per local date, in
   }
 });
 
-test('D3. DST: the repeated hour (fall-back) sends once; the missing hour (spring-forward) sends nothing that day and resumes the next', () => {
+/* RE-ANCHORED for #3189 (time hunt #6): the missing hour on the spring-forward day is no longer a lost summary. A summary chosen for 02:00 sends in the first hour that exists (03:00-03:30 New York on 2027-03-14), still once a local day; the repeated hour on fall-back still sends once. */
+function sendsAt(tz: string | null, hour: number, fromIso: string, days: number): number[] {
+  const out: number[] = []; let last: number | undefined;
+  for (let ms = t(fromIso); ms < t(fromIso) + days * 86_400_000; ms += 5 * 60_000) if (summaryDueNow(last, hour, tz, ms)) { last = ms; out.push(ms); }
+  return out;
+}
+test('D3. DST: the repeated hour (fall-back) sends once; the missing hour (spring-forward) sends in the first hour that exists, once, and the next day is normal', () => {
   const fall = simulate('America/New_York', 1, '2026-10-31T00:00:00Z', 3);   // 2026-11-01 01:00-02:00 happens twice in New York
   assert.equal(fall.get('2026-11-01'), 1, 'fall-back day: the repeated hour sent more or less than once');
-  const spring = simulate('America/New_York', 2, '2027-03-12T00:00:00Z', 5);   // 2027-03-14 has no 02:xx in New York
-  assert.equal(spring.get('2027-03-14') ?? 0, 0, 'spring-forward day: a send for an hour that does not exist');
-  assert.equal(spring.get('2027-03-13'), 1); assert.equal(spring.get('2027-03-15'), 1, 'the day after resumes');
+  const sends = sendsAt('America/New_York', 2, '2027-03-12T00:00:00Z', 5);   // 2027-03-14 has no 02:xx in New York
+  const local = sends.map((ms) => localDateTime('America/New_York', ms));
+  const spring = local.filter((l) => l.date === '2027-03-14');
+  assert.equal(spring.length, 1, 'spring-forward day: expected exactly one send (in the first hour that exists)');
+  assert.equal(spring[0].hour, 3, 'the spring-forward summary went out at hour ' + spring[0].hour + ', not the first hour that exists (3)'); assert.ok(spring[0].min <= 30, 'it must go out inside the usual 30 minutes');
+  assert.equal(local.filter((l) => l.date === '2027-03-13').map((l) => l.hour).join(), '2', 'the day before: the chosen hour, once');
+  assert.equal(local.filter((l) => l.date === '2027-03-15').map((l) => l.hour).join(), '2', 'the day after: the chosen hour again (normal)');
+  const late = sendsAt('America/New_York', 23, '2027-03-12T00:00:00Z', 5).map((ms) => localDateTime('America/New_York', ms));
+  assert.ok(late.length >= 4 && late.every((l) => l.hour === 23), 'hour 23 is unaffected by the missing hour');
+  assert.equal(sendsAt('UTC', 2, '2027-03-12T00:00:00Z', 5).length >= 4, true, 'a zone without DST is unaffected');
+  /* the catch-up is for the MISSING hour only: on an ordinary day a missed window (the cron was down at 02:xx) is NOT made up an hour later, on the spring-forward day the first hour that exists is due */
+  const yesterday = t('2027-03-15T07:10:00Z') - 86_400_000;   // an earlier local date
+  assert.equal(summaryDueNow(yesterday, 2, 'America/New_York', t('2027-03-16T07:10:00Z')), false, 'an ordinary day: 03:10 is not the chosen hour 02 and nothing is made up');
+  assert.equal(summaryDueNow(t('2027-03-13T07:10:00Z'), 2, 'America/New_York', t('2027-03-14T07:10:00Z')), true, 'spring-forward day: 03:10 EDT is due when the last send was an earlier date');
+  assert.equal(summaryDueNow(t('2027-03-14T07:05:00Z'), 2, 'America/New_York', t('2027-03-14T07:20:00Z')), false, 'spring-forward day: already sent at 03:05, not again at 03:20');
+  assert.equal(summaryDueNow(t('2027-03-13T07:10:00Z'), 2, 'America/New_York', t('2027-03-14T07:40:00Z')), false, 'spring-forward day: 03:40 is past the 30-minute window');
 });
 
 test('D4. localDateTime reads the zone: date, hour and minute', () => {

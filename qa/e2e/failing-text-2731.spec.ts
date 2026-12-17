@@ -171,8 +171,10 @@ async function stubTrades(page: Page, world: TradesWorld) {
   });
 }
 
+const tab = (page: Page, name: RegExp) => page.locator('[data-testid="journal-tab"]').filter({ hasText: name }).first();
 const historyCount = async (page: Page): Promise<number | null> => {
-  const txt = (await page.locator('[data-testid="journal-tab"]').nth(1).innerText().catch(() => '')) || '';
+  /* RE-ANCHORED for the Journal redesign (bf764d980): "+ Log Trade" is no longer a tab, so History is no longer nth(1); the tab is found by its text, which works on both layouts */
+  const txt = (await tab(page, /^history/i).innerText().catch(() => '')) || '';
   const m = /\((\d+)\)/.exec(txt);
   return m ? Number(m[1]) : null;
 };
@@ -197,7 +199,8 @@ test.describe('Journal: a failed re-read keeps the loaded trades and shows no er
       expect(failedText, 'TRADE_JOURNAL_HISTORY_LOAD_FAILED is in neither the served labels nor the shipped defaults').toBeTruthy();
       const card = page.getByText(failedText);
 
-      await gotoSignedIn(page, '/journal');
+      /* RE-ANCHORED 2026-12-17 (9a6dd0dc8, 17ba7b241): the Journal opens on History; the log form is on the Log tab, which ?tab=log opens. The History tab label still carries the count, so the poll below works from the Log tab. */
+      await gotoSignedIn(page, '/journal?tab=log');
       await expect.poll(() => historyCount(page), { message: 'the journal never showed a trade count above 0 from the first read (a real read, or the stand-in row when the account has none)', timeout: 60_000 }).toBeGreaterThan(0);
       const n0 = (await historyCount(page))!;
       console.log(`[J1] first read: ${n0} trade(s)${world.substituted ? ' (account had none: one stand-in row was substituted into the READ)' : ' (the account\'s real rows)'}`);
@@ -214,12 +217,13 @@ test.describe('Journal: a failed re-read keeps the loaded trades and shows no er
       expect(world.writes[0], 'the one write was not the insert the save makes').toMatch(/^POST /);
       await expect.poll(() => world.readsFailed, { message: 'the re-read after the save never ran, so no failed re-read happened', timeout: 60_000 }).toBeGreaterThanOrEqual(3);
 
-      // the save moves to the History tab once its re-read has finished (the page retries a failed read twice first, about 8 s)
+      // the save moves to the History tab once its re-read has finished (the page retries a failed read twice first, about 8 s); opening History again when it is already open changes nothing
+      await tab(page, /^history/i).click();
       await expect(page.locator('.tj-trade').first(), 'the loaded trades are gone after a failed re-read').toBeVisible({ timeout: 60_000 });
       await expect(card, 'a failed RE-read showed "Couldn\'t load your trades" over trades that are on screen (History tab)').toHaveCount(0);
       expect(await historyCount(page), 'the History count changed after a failed re-read').toBe(n0);
 
-      await page.locator('[data-testid="journal-tab"]').nth(2).click();   // Stats
+      await tab(page, /^stats/i).click();   // Stats
       await page.waitForTimeout(1_500);
       await expect(card, 'a failed re-read showed "Couldn\'t load your trades" on the Stats tab').toHaveCount(0);
       expect(world.writes, 'something other than the one stubbed insert was written').toHaveLength(1);
@@ -237,7 +241,7 @@ test.describe('Journal: a failed re-read keeps the loaded trades and shows no er
       const failedText = labels.TRADE_JOURNAL_HISTORY_LOAD_FAILED, retryText = labels.TRADE_JOURNAL_HISTORY_LOAD_RETRY;
       expect(failedText && retryText, 'the journal failure labels are in neither the served labels nor the shipped defaults').toBeTruthy();
       await gotoSignedIn(page, '/journal');
-      await page.locator('[data-testid="journal-tab"]').nth(1).click();   // History
+      await tab(page, /^history/i).click();   // History
       const card = page.getByText(failedText);
       await expect(card.first(), 'a first read that failed with no trades must say so: the "Couldn\'t load your trades" card did not appear').toBeVisible({ timeout: 90_000 });
       expect(world.readsFailed, 'the control never reached the failing stub').toBeGreaterThanOrEqual(3);

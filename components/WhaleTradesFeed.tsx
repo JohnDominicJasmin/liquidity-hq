@@ -8,6 +8,8 @@ import { nextSource, stableEnoughToSwitchBack, connectTimedOut } from '@/lib/exc
 import { signOf } from '@/lib/numberFormat';
 import { socketNeedsReconnect, dropSocket, onPageResume } from '@/lib/socketResume';
 import { reconnectDelayMs, linkState, onBackOnline } from '@/lib/reconnectDelay';
+import { sentenceCase } from '@/lib/sentenceCase';
+import { dateLocale } from '@/lib/dateLocale';
 
 /* ── Binance futures combined aggTrade stream, Bybit publicTrade on failover ──
    #1059: client-side failover - a browser that cannot reach Binance (blocked
@@ -72,12 +74,12 @@ function fmtUSD(v: number): string {
   return '$' + v.toFixed(0);
 }
 
-function fmtTime(ts: number): string {
-  return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+function fmtTime(ts: number, locale: string): string {
+  return new Date(ts).toLocaleTimeString(dateLocale(locale), { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
 }
 
 export default function WhaleTradesFeed() {
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
   const [feed,     setFeed]     = useState<WhaleTrade[]>([]);
   const [stats,    setStats]    = useState<Stats>({ buyUsd: 0, sellUsd: 0, count: 0 });
   const [status,   setStatus]   = useState<'connecting' | 'live' | 'error'>('connecting');
@@ -313,6 +315,9 @@ export default function WhaleTradesFeed() {
   const totalUsd = stats.buyUsd + stats.sellUsd;
   const netBull  = totalUsd > 0 && netFlow > totalUsd * 0.2;
   const netBear  = totalUsd > 0 && netFlow < -(totalUsd * 0.2);
+  /* A TOTAL IS SHOWN ONLY ONCE THE FEED IS IN (data integrity): a feed still connecting, or one that failed, used to read "$0" for buys, sells and net flow, a claim nothing had been read to support. A live feed with no whale trade yet really is $0. Same gap mark as Live Liquidations. */
+  const statsKnown = status === 'live' || feed.length > 0;
+  const statGap = status === 'connecting' && !connectWaited ? '…' : t('ARENA_SCANNER_UNAVAILABLE_NARROW');
 
   return (
     <div className="wf-wrap">
@@ -335,22 +340,19 @@ export default function WhaleTradesFeed() {
       <div className="wf-stats">
         <div className="wf-stat">
           <span className="wf-stat-lbl">{t('WHALE_TRADES_FEED_STAT_BUYS')}</span>
-          <span className="wf-stat-val" style={{ color: 'var(--green)' }}>{fmtUSD(stats.buyUsd)}</span>
+          <span className="wf-stat-val" style={{ color: statsKnown ? 'var(--green)' : 'var(--txt3)' }}>{statsKnown ? fmtUSD(stats.buyUsd) : statGap}</span>
         </div>
         <div className="wf-stat-sep" />
         <div className="wf-stat" style={{ textAlign: 'center' }}>
           <span className="wf-stat-lbl">{t('WHALE_TRADES_FEED_STAT_NET_FLOW')}</span>
-          <span className="wf-stat-val" style={{ color: netFlow >= 0 ? 'var(--green)' : 'var(--red)' }}>
-            {signOf(netFlow)}{fmtUSD(Math.abs(netFlow))}
-            <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt-dim)', marginLeft: 3 }}>
-              {netFlow >= 0 ? '↑' : '↓'}
-            </span>
+          <span className="wf-stat-val" style={{ color: !statsKnown ? 'var(--txt3)' : netFlow >= 0 ? 'var(--green)' : 'var(--red)' }}>
+            {statsKnown ? <>{signOf(netFlow)}{fmtUSD(Math.abs(netFlow))}</> : statGap}
           </span>
         </div>
         <div className="wf-stat-sep" />
         <div className="wf-stat" style={{ textAlign: 'right' }}>
           <span className="wf-stat-lbl">{t('WHALE_TRADES_FEED_STAT_SELLS')}</span>
-          <span className="wf-stat-val" style={{ color: 'var(--red)' }}>{fmtUSD(stats.sellUsd)}</span>
+          <span className="wf-stat-val" style={{ color: statsKnown ? 'var(--red)' : 'var(--txt3)' }}>{statsKnown ? fmtUSD(stats.sellUsd) : statGap}</span>
         </div>
       </div>
 
@@ -372,8 +374,8 @@ export default function WhaleTradesFeed() {
       {/* Feed states */}
       {feed.length === 0 && status !== 'live' && connectWaited && (
         <div style={{ padding: '10px 14px' }} role="status" aria-live="polite">
-          {/* The socket keeps retrying by itself: the space is held and says nothing, instead of a "could not connect" sentence (failure-text audit A17). */}
-          <div data-testid="whale-feed-connect-failed" style={{ minHeight: 106 }} />
+          {/* The socket keeps retrying by itself: it says what the card is waiting for, one short line, no reserved height, instead of a "could not connect" sentence (failure-text audit A17; owner, page 14: no tall empty area). */}
+          <div data-testid="whale-feed-connect-failed" style={{ color: 'var(--txt3)', fontSize: 'var(--fs-caption)' }}>{t('WHALE_TRADES_FEED_WAITING_FOR_TRADES')}</div>
         </div>
       )}
       {feed.length === 0 && status === 'connecting' && !connectWaited && (
@@ -388,8 +390,8 @@ export default function WhaleTradesFeed() {
       )}
       {feed.length === 0 && status === 'live' && (
         <div style={{ padding: '10px 14px' }} role="status" aria-live="polite">
-          {/* A connected feed with no whale trade yet is a quiet market, not a loading one. Same height as the skeleton, so nothing below moves. */}
-          <div style={{ minHeight: 106, color: 'var(--txt3)', fontSize: 'var(--fs-caption)' }}>{t('WHALE_TRADES_FEED_SR_WATCHING')}</div>
+          {/* A connected feed with no whale trade yet is a quiet market, not a loading one: one muted line and no reserved height; the list grows when trades arrive (owner, page 14). */}
+          <div style={{ color: 'var(--txt3)', fontSize: 'var(--fs-caption)' }}>{t('WHALE_TRADES_FEED_WAITING_FOR_TRADES')}</div>
         </div>
       )}
 
@@ -410,12 +412,12 @@ export default function WhaleTradesFeed() {
               style={{ borderLeftColor: accent }}
             >
               <span className="wf-row-coin"  style={{ color: accent }}>{trade.coin}</span>
-              <span className={`wf-row-side wf-row-side-${isBuy ? 'buy' : 'sell'}`}>{badge}</span>
+              <span className={`wf-row-side wf-row-side-${isBuy ? 'buy' : 'sell'}`}>{sentenceCase(badge)}</span>
               <span className="wf-row-usd"   style={{ color: isBig ? accent : 'var(--txt-dim)' }}>
                 {fmtUSD(trade.usd)}
               </span>
               <span className="wf-row-price">${trade.price.toLocaleString('en-US', { maximumFractionDigits: 2 })}</span>
-              <span className="wf-row-time">{fmtTime(trade.ts)}</span>
+              <span className="wf-row-time">{fmtTime(trade.ts, locale)}</span>
             </div>
           );
         })}

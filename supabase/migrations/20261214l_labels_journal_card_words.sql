@@ -1,0 +1,71 @@
+-- NOT YET APPLIED TO ANY DATABASE. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
+-- PAYMENTS GROUP (owner-approved Journal redesign, 2026-12-10): the trade card says Long, Short, Open, Win, Loss and Breakeven in sentence case, in plain words, five languages.
+-- Keys: TRADE_JOURNAL_DIR_LONG, TRADE_JOURNAL_DIR_SHORT (new), TRADE_JOURNAL_HISTORY_RESULT_OPEN / _WIN / _LOSS / _BE (reworded). The hint title key JOURNAL_HINT_TITLE is no longer read. Idempotent upsert.
+
+-- ===================== PROD =====================
+insert into lhq_labels (key, locale, value) values
+('TRADE_JOURNAL_HISTORY_RESULT_OPEN','ar','مفتوحة'),
+('TRADE_JOURNAL_HISTORY_RESULT_OPEN','en','Open'),
+('TRADE_JOURNAL_HISTORY_RESULT_OPEN','ko','진행 중'),
+('TRADE_JOURNAL_HISTORY_RESULT_OPEN','ru','Открыта'),
+('TRADE_JOURNAL_HISTORY_RESULT_OPEN','zh','持仓中'),
+('TRADE_JOURNAL_HISTORY_RESULT_WIN','ar','ربح'),
+('TRADE_JOURNAL_HISTORY_RESULT_WIN','en','Win'),
+('TRADE_JOURNAL_HISTORY_RESULT_WIN','ko','승'),
+('TRADE_JOURNAL_HISTORY_RESULT_WIN','ru','Прибыль'),
+('TRADE_JOURNAL_HISTORY_RESULT_WIN','zh','盈利'),
+('TRADE_JOURNAL_HISTORY_RESULT_LOSS','ar','خسارة'),
+('TRADE_JOURNAL_HISTORY_RESULT_LOSS','en','Loss'),
+('TRADE_JOURNAL_HISTORY_RESULT_LOSS','ko','패'),
+('TRADE_JOURNAL_HISTORY_RESULT_LOSS','ru','Убыток'),
+('TRADE_JOURNAL_HISTORY_RESULT_LOSS','zh','亏损'),
+('TRADE_JOURNAL_HISTORY_RESULT_BE','ar','تعادل'),
+('TRADE_JOURNAL_HISTORY_RESULT_BE','en','Breakeven'),
+('TRADE_JOURNAL_HISTORY_RESULT_BE','ko','본전'),
+('TRADE_JOURNAL_HISTORY_RESULT_BE','ru','Безубыток'),
+('TRADE_JOURNAL_HISTORY_RESULT_BE','zh','持平'),
+('TRADE_JOURNAL_DIR_LONG','ar','شراء'),
+('TRADE_JOURNAL_DIR_LONG','en','Long'),
+('TRADE_JOURNAL_DIR_LONG','ko','롱'),
+('TRADE_JOURNAL_DIR_LONG','ru','Лонг'),
+('TRADE_JOURNAL_DIR_LONG','zh','做多'),
+('TRADE_JOURNAL_DIR_SHORT','ar','بيع'),
+('TRADE_JOURNAL_DIR_SHORT','en','Short'),
+('TRADE_JOURNAL_DIR_SHORT','ko','숏'),
+('TRADE_JOURNAL_DIR_SHORT','ru','Шорт'),
+('TRADE_JOURNAL_DIR_SHORT','zh','做空')
+on conflict (key, locale) do update set value = excluded.value, updated_at = now();
+
+-- ===================== DEV =====================
+insert into lhq_dev_labels (key, locale, value) values
+('TRADE_JOURNAL_HISTORY_RESULT_OPEN','ar','مفتوحة'),
+('TRADE_JOURNAL_HISTORY_RESULT_OPEN','en','Open'),
+('TRADE_JOURNAL_HISTORY_RESULT_OPEN','ko','진행 중'),
+('TRADE_JOURNAL_HISTORY_RESULT_OPEN','ru','Открыта'),
+('TRADE_JOURNAL_HISTORY_RESULT_OPEN','zh','持仓中'),
+('TRADE_JOURNAL_HISTORY_RESULT_WIN','ar','ربح'),
+('TRADE_JOURNAL_HISTORY_RESULT_WIN','en','Win'),
+('TRADE_JOURNAL_HISTORY_RESULT_WIN','ko','승'),
+('TRADE_JOURNAL_HISTORY_RESULT_WIN','ru','Прибыль'),
+('TRADE_JOURNAL_HISTORY_RESULT_WIN','zh','盈利'),
+('TRADE_JOURNAL_HISTORY_RESULT_LOSS','ar','خسارة'),
+('TRADE_JOURNAL_HISTORY_RESULT_LOSS','en','Loss'),
+('TRADE_JOURNAL_HISTORY_RESULT_LOSS','ko','패'),
+('TRADE_JOURNAL_HISTORY_RESULT_LOSS','ru','Убыток'),
+('TRADE_JOURNAL_HISTORY_RESULT_LOSS','zh','亏损'),
+('TRADE_JOURNAL_HISTORY_RESULT_BE','ar','تعادل'),
+('TRADE_JOURNAL_HISTORY_RESULT_BE','en','Breakeven'),
+('TRADE_JOURNAL_HISTORY_RESULT_BE','ko','본전'),
+('TRADE_JOURNAL_HISTORY_RESULT_BE','ru','Безубыток'),
+('TRADE_JOURNAL_HISTORY_RESULT_BE','zh','持平'),
+('TRADE_JOURNAL_DIR_LONG','ar','شراء'),
+('TRADE_JOURNAL_DIR_LONG','en','Long'),
+('TRADE_JOURNAL_DIR_LONG','ko','롱'),
+('TRADE_JOURNAL_DIR_LONG','ru','Лонг'),
+('TRADE_JOURNAL_DIR_LONG','zh','做多'),
+('TRADE_JOURNAL_DIR_SHORT','ar','بيع'),
+('TRADE_JOURNAL_DIR_SHORT','en','Short'),
+('TRADE_JOURNAL_DIR_SHORT','ko','숏'),
+('TRADE_JOURNAL_DIR_SHORT','ru','Шорт'),
+('TRADE_JOURNAL_DIR_SHORT','zh','做空')
+on conflict (key, locale) do update set value = excluded.value, updated_at = now();

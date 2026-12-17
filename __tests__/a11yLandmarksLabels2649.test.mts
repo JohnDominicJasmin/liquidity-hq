@@ -179,7 +179,7 @@ test('Ask AI: the panel is a region named from the "Ask AI" label, the launcher 
   assert.ok(at > 0, 'launcher has aria-controls');
   const launcher = src.slice(src.lastIndexOf('<button', at), src.indexOf('>', at));
   assert.match(launcher, /aria-expanded=\{open\}/, 'launcher exposes expanded/collapsed');
-  assert.match(launcher, /aria-label=\{t\('CHAT_OPEN_AI_CHAT'\)\}/, 'launcher keeps its own name');
+  assert.match(launcher, /aria-label=\{t\('GROK_FAB_LABEL'\)\}/, 'launcher keeps its own name');
   const idAt = src.indexOf('id="gchat-panel"');
   assert.ok(idAt > 0);
   const panel = src.slice(src.lastIndexOf('<div', idAt), src.indexOf('>', src.indexOf('aria-hidden', idAt)));

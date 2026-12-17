@@ -1,3 +1,4 @@
+import type { LiveBar, FormingSignal } from '../formingMarker.ts';
 import type { OHLCV } from '../strategyCore.ts';
 import type { LabelKey } from '../labelKeys.ts';
 
@@ -43,6 +44,8 @@ export interface StrategyOverlay {
   marker: { ts: number; dir: 'long' | 'short' } | null;
   /** Arrows on the strategy's last few PAST signals (lib/strategies/chartDrawings.ts recentSignals), newest first; the current call keeps its own `marker`. Added after the first paint, so a slow replay never delays the call. */
   history?: Array<{ ts: number; dir: 'long' | 'short' }>;
+  /** The signal the live candle would fire if it closed now, for the chart's hollow marker only (lib/formingMarker.ts). */
+  formingFrom?: (bars: readonly LiveBar[]) => FormingSignal[];
 }
 export const EMPTY_OVERLAY: StrategyOverlay = { levels: [], zones: [], lines: [], marker: null };
 
@@ -81,6 +84,8 @@ export interface StrategyDef {
   /** The indicator chips the strategy menu switches on when this strategy is picked. ONLY chips that actually draw (SELECTABLE_INDICATOR_IDS: SMA, SAR, MACD, BOLL): the EMA ribbon, RSI,
    *  S/R and liquidity clusters are always-on chart layers, not chips, and VWAP / Divergence have no chart calculation yet, so a strategy that reads only those maps to none. */
   chips: readonly string[];
+  /** The moving-average periods this strategy draws. On 1w and 1M it has no call (analysis stays on 1d and below), but these lines are still drawn for as much history as the chart holds. */
+  lineOnlyPeriods?: readonly number[];
   /** Timeframes the server logs it on (the card works on any timeframe the Arena offers). */
   logTfs: readonly string[];
   /** `candles` are CLOSED candles, oldest first. */

@@ -9,7 +9,7 @@ const SECTIONS = [
   { titleKey: 'DISCLAIMER_SECTION_NOT_FINANCIAL_ADVICE_TITLE', bodyKey: 'DISCLAIMER_SECTION_NOT_FINANCIAL_ADVICE_BODY' },
   { titleKey: 'DISCLAIMER_SECTION_NO_TRADE_EXECUTION_TITLE', bodyKey: 'DISCLAIMER_SECTION_NO_TRADE_EXECUTION_BODY' },
   { titleKey: 'DISCLAIMER_SECTION_AI_ANALYSIS_TITLE', bodyKey: 'DISCLAIMER_SECTION_AI_ANALYSIS_BODY' },
-  { titleKey: 'DISCLAIMER_SECTION_DATA_PROVIDERS_TITLE', bodyKey: 'DISCLAIMER_SECTION_DATA_PROVIDERS_BODY' },
+  { titleKey: 'DISCLAIMER_SECTION_DATA_PROVIDERS_TITLE', bodyKey: 'DISCLAIMER_SECTION_DATA_PROVIDERS_BODY2' },
   { titleKey: 'DISCLAIMER_SECTION_BACKTESTS_TITLE', bodyKey: 'DISCLAIMER_SECTION_BACKTESTS_BODY' },
   { titleKey: 'DISCLAIMER_SECTION_NO_LIABILITY_TITLE', bodyKey: 'DISCLAIMER_SECTION_NO_LIABILITY_BODY' },
   { titleKey: 'DISCLAIMER_SECTION_PLATFORM_IDENTITY_TITLE', bodyKey: 'DISCLAIMER_SECTION_PLATFORM_IDENTITY_BODY' },
@@ -23,14 +23,8 @@ export default function Disclaimer() {
 
       {/* Header */}
       <div style={{ marginBottom: 48 }}>
-        <div style={{
-          fontSize: 'var(--fs-micro)', fontWeight: 700,
-          color: 'var(--txt3)', marginBottom: 14,
-        }}>
-          {t('DISCLAIMER_EYEBROW')}
-        </div>
-        <h1 style={{ fontSize: '2rem', fontWeight: 800, color: 'var(--txt)', margin: 0, lineHeight: 1.1 }}>
-          {t('DISCLAIMER_PAGE_TITLE')}
+        <h1 style={{ fontSize: 'clamp(1.625rem, 6.5vw, 2rem)', fontWeight: 800, color: 'var(--txt)', margin: 0, lineHeight: 1.1, overflowWrap: 'anywhere' }}>
+          {t('DISCLAIMER_PAGE_TITLE2')}
         </h1>
       </div>
 
@@ -68,7 +62,7 @@ export default function Disclaimer() {
           {t('DISCLAIMER_FOOTER_ACKNOWLEDGEMENT')}
         </p>
         <p style={{ marginTop: 20, display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'center' }}>
-          <span>{t('DISCLAIMER_FOOTER_COPYRIGHT', { year: new Date().getFullYear() })}</span>
+          <span>{t('DISCLAIMER_FOOTER_COPYRIGHT2', { year: new Date().getFullYear() })}</span>
           <Link href="/about" style={{ color: 'var(--txt3)', textDecoration: 'underline', display: 'inline-flex', alignItems: 'center', minHeight: 24 }}>{t('DISCLAIMER_FOOTER_ABOUT_LINK')}</Link>
         </p>
       </div>

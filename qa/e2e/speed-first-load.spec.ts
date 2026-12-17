@@ -65,7 +65,10 @@ test('SP:chat-button', async ({ browser }) => {
     const t0 = Date.now(); await page.goto('/about', { waitUntil: 'domcontentloaded', timeout: 60_000 });
     const btn = page.locator('button, a').filter({ hasText: /ask (ai|liquidityai)|✦/i }).or(page.locator('[aria-label*="chat" i], [aria-label*="ask" i]')).first();
     await btn.waitFor({ state: 'visible', timeout: 30_000 }); const appearedAfter = Date.now() - t0;
-    await btn.click(); const row = page.locator('.gchat-quick-row, [class*=gchat]').first(); await row.waitFor({ state: 'visible', timeout: 15_000 });
+    /* RE-ANCHORED 2026-12-17: the chat is mounted after the page (#2505) and a tap before it listens opens nothing, so wait for its panel to exist first. */
+    await page.locator('#gchat-panel').waitFor({ state: 'attached', timeout: 30_000 });
+    await btn.click(); /* RE-ANCHORED (group): opening the chat focuses its textarea, and `body:has(textarea:focus) .gchat-fab { visibility: hidden }` hides the launcher, which the old union selector matched first; the panel itself is what must show */
+    const row = page.locator('#gchat-panel.gchat-open').first(); await row.waitFor({ state: 'visible', timeout: 15_000 });
     console.log(`[SPEED] ${JSON.stringify({ title: 'SP:chat-button', buttonVisibleAfterMs: appearedAfter, opened: true })}`);
     await expect(row).toBeVisible();
   } finally { await ctx.close(); }

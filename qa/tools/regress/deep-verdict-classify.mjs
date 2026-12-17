@@ -19,6 +19,8 @@ export const PRODUCT_FAILURE_CODES = {
   BAD_ANSWER: 'the model was called and returned nothing the app accepts as a verdict',
   CUT_SHORT: 'the model was called and its answer stopped at the output limit: the read was refused and the use handed back',
   READ_MISMATCH: 'the model was called and its read contradicted the chart numbers it was given: the read was refused and the use handed back',
+  /* #3241: the route's own catch around the whole read answers 500 READ_FAILED (with refunded and the corrected usage). The model was called and the read did not come back, so it is a failed read, not a can-not-run: a monitor that sees it reports it, as it reported this case under the catch-all before the code existed. */
+  READ_FAILED: 'the read threw after the model was called: the use was handed back and the page says the read failed',
 };
 export const CANNOT_RUN_CODES = {
   /* Found by the control cell in __tests__/deepVerdictMonitorClassification.test.mts on its FIRST run, not by reading: I enumerated

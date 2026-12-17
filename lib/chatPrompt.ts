@@ -182,6 +182,19 @@ function arenaLines(a: ChatArena): string[] {
   return out;
 }
 
+/* THE LANGUAGE OF A CHAT REPLY (path 8 hunt). The Arena read states its language; the chat did not, so a Korean, Chinese or Russian customer got whatever language the model guessed from the data. The locale comes from the
+   request body and only selects one of these fixed names: nothing the client sends reaches the prompt as text. English adds nothing. */
+const CHAT_LANGUAGE_NAMES: Record<string, string> = { ko: 'Korean', zh: 'Simplified Chinese', ru: 'Russian', ar: 'Arabic' };
+export function resolveChatLocale(v: unknown): string {
+  return typeof v === 'string' && Object.prototype.hasOwnProperty.call(CHAT_LANGUAGE_NAMES, v) ? v : 'en';
+}
+export function withChatLanguage(prompt: string, locale: string): string {
+  const name = Object.prototype.hasOwnProperty.call(CHAT_LANGUAGE_NAMES, locale) ? CHAT_LANGUAGE_NAMES[locale] : undefined;   // an own key only: '__proto__' and 'toString' are not languages
+  return name
+    ? `${prompt}\n\nWrite your reply in ${name}, unless the trader's question is clearly written in another language, in which case reply in theirs. Keep ticker symbols, numbers, prices and indicator names as they are.`
+    : prompt;
+}
+
 /** The system prompt for one chat turn. `search` = Live mode (the model has web and X search); `minimal` = an educational question. */
 export function buildChatSystemPrompt(ctx: ChatContext, opts: { search: boolean; minimal: boolean }): string {
   const c = ctx.coin.toUpperCase();
