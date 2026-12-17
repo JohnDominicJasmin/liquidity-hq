@@ -347,7 +347,7 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
                       <td style={{ ...cell, color: 'var(--txt)' }}>
                         {canExplain ? (
                           <button type="button" onClick={() => explain(checks[i])}
-                            style={{ display: 'block', background: 'none', border: 0, padding: 0, margin: 0, font: 'inherit', lineHeight: 'inherit', color: 'inherit', textAlign: 'start', cursor: 'pointer' }}>{condLabel(c.label)}</button>
+                            style={{ display: 'block', background: 'none', border: 0, padding: '4px 0', margin: '-4px 0', font: 'inherit', lineHeight: 'inherit', color: 'inherit', textAlign: 'start', cursor: 'pointer' }}>{condLabel(c.label)}</button>
                         ) : condLabel(c.label)}
                       </td>
                       <td style={{ ...cell, color: 'var(--txt2)', paddingInline: 8 }}>{read(c.reading)}</td>
