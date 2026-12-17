@@ -11,7 +11,7 @@ Run it: Actions > "Local database e2e (QA)" > Run workflow (input `spec`, defaul
 - `seed.mjs` : creates the five fixture accounts through the auth admin API with passwords generated per run (never stored, masked in the log), their rows (A Pro with a trade, a hypothesis and a price alert; B Free with one price alert; C; T with a trial date; ADMIN owner), and writes the `E2E_*` values the specs read. Refuses any URL that is not loopback.
 
 ## The app side
-`NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321` needs the CSP to allow plain http/ws for a loopback URL (PR #3375). Until that is in, `QA_LOCAL_DB=1` turns CSP enforcement off for the test browsers (playwright.config.ts); remove it once #3375 is on the branch under test.
+`NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321` works under the real CSP: next.config.ts builds http/ws connect-src entries for a loopback http URL only (#3375, pinned by `cspSupabaseLocal3375`). The CLI is pinned (`version: 3.7.0` in the workflow) so a release cannot change what a run proves.
 
 ## Regenerating the snapshot
 When the dev schema changes: run the catalog queries below on the dev project (read-only) and replace the snapshot file. Tables: `format_type` per column with defaults/identity; constraints with `pg_get_constraintdef` (primary/unique/check first, foreign keys last); `pg_indexes.indexdef` for indexes that are not constraints; `pg_policies`; `pg_get_functiondef` for `public` functions; `pg_get_triggerdef` for public and `auth.users` triggers; the `supabase_realtime` publication tables.

@@ -41,7 +41,7 @@ jobs:
         run: npx playwright install-deps chromium
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.7.0
       - name: Start the local Supabase stack
         run: |
           supabase start --workdir qa/localdb -x studio,imgproxy,mailpit,edge-runtime,logflare,vector,postgres-meta,supavisor,storage-api
@@ -70,7 +70,6 @@ jobs:
           QA_SPEC: ${{ inputs.spec || 'bola|a11y-auth' }}
           NODE_OPTIONS: '--import ./qa/server-intercept.mjs'
           QA_INTERCEPT_UPSTREAM: '1'
-          QA_LOCAL_DB: '1'
           NEXT_PUBLIC_SUPABASE_URL: ${{ env.LOCAL_API_URL }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ env.LOCAL_ANON_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ env.LOCAL_SERVICE_ROLE_KEY }}
