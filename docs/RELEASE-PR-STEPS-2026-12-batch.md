@@ -1,6 +1,6 @@
 # Release steps per pull request: December 2026 batch (full text)
 
-The long form of the per-area list in `docs/RELEASE-PR-BODY-2026-12-batch.md` (a pull request body is capped at 65,536 characters, so the body carries short lines and this file carries the full ones). Candidate `8a524f1b9`.
+The long form of the per-area list in `docs/RELEASE-PR-BODY-2026-12-batch.md` (a pull request body is capped at 65,536 characters, so the body carries short lines and this file carries the full ones). Candidate `cb5ec7c0e`. The eight pull requests added after `8a524f1b9` (#3350, #3357, #3361, #3364, #3372, #3373, #3375, #3376) carry their full steps in the pull request itself.
 
 ## By area
 

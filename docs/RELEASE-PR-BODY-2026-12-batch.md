@@ -4,13 +4,13 @@ Paste this as the body of the release PR when staging is ready. The owner approv
 
 ## Summary
 
-The December batch: everything in `qa` that is not in `main`, candidate head `8a524f1b9` (`git log main..qa`, 235 pull requests; `main` is still the `v2026.12.11` hotfix, so this includes what `dev` has carried since 8 December): the pictures the owner approved on pages 4 to 16, the payments group and the rest group that landed with them, and QA's tests. Plain-words version for the owner: `docs/RELEASE-NOTES-2026-12-batch.md`; public version: the batch entry in `/changelog` (date and tag are placeholders until release day).
+The December batch: everything in `qa` that is not in `main`, candidate head `cb5ec7c0e` (`git log main..qa`, 249 pull requests; `main` is still the `v2026.12.11` hotfix, so this includes what `dev` has carried since 8 December): the pictures the owner approved on pages 4 to 16, the payments group and the rest group that landed with them, and QA's tests. Plain-words version for the owner: `docs/RELEASE-NOTES-2026-12-batch.md`; public version: the batch entry in `/changelog` (date and tag are placeholders until release day).
 
 Left out on purpose: switching from monthly to yearly (its picture is still open) and change email in Settings (never shown on a picture) unless the owner approves them on the last page. Their label rows are on the apply list under "waiting".
 
 ## What changed, and how to test it (QA), by area
 
-One line per merged pull request; the full steps are in each PR and, longer, in `docs/RELEASE-PR-STEPS-2026-12-batch.md`. 211 pull requests below; 25 test, docs and chore PRs are left out (they change no screen). Scope: everything in `qa` that is not in `main` (`git log main..qa`), 235 pull requests in all, because `main` is still at the `v2026.12.11` hotfix and `dev` has carried the rest since 8 December. The two group merges (#3283 payments group, #3284 rest group) carried many smaller PRs: each one's steps are in that PR.
+One line per merged pull request; the full steps are in each PR and, longer, in `docs/RELEASE-PR-STEPS-2026-12-batch.md`. 219 pull requests below; the rest are test, docs and chore PRs and are left out (they change no screen). Scope: everything in `qa` that is not in `main` (`git log main..qa`), 249 pull requests in all, because `main` is still at the `v2026.12.11` hotfix and `dev` has carried the rest since 8 December. The two group merges (#3283 payments group, #3284 rest group) carried many smaller PRs: each one's steps are in that PR.
 
 ### Arena and AI
 - **#2978** fix(arena): an out-of-date page reloads itself; Run again on the stale-settings line, for pictures (142m, 142n, #2962)  
@@ -444,6 +444,24 @@ One line per merged pull request; the full steps are in each PR and, longer, in 
 - **#3339** fix(chat): a question sent before the chat panel listens is held, not lost  
   Test: Slow the chat's mount (a throttled CPU, or dispatch `grok-chat` with a prompt before the panel exists): ...
 
+### Cost and test infrastructure (owner order 17 December: the free Supabase organisation passed its monthly data allowance)
+- **#3372** fix(api): screen text is read from the database once every 10 minutes, not every minute  
+  Test: Open any page twice within a minute: the second read is served from the server's copy (no new read of the label table in the dev project's logs). A server started in the dev environment loads English only; production still loads every language. Change a label row on dev: it shows within 10 minutes, or at once after `POST /api/ops/labels-refresh` as an admin (a normal account gets 401/403).
+- **#3373** feat(ops): a daily check emails the owner at 70% of a Supabase limit (needs the token and a cron-job, see "Owner, at release")  
+  Test: With `SUPABASE_MGMT_TOKEN` unset, `GET /api/usage-alarm` with the `x-cron-secret` header answers `{"ok":true,"skipped":...}` and sends nothing; without the header it answers 401. With the token set, one call either sends nothing (all limits under 70%) or one email naming the limit; if Supabase cannot be read the email says what could not be read. Not verified with a real token (the usage figure comes from the dashboard's own endpoint, which Supabase does not document).
+- **#3375** fix(api): the page's connection rules allow a local test database over http  
+  Test: The page's `connect-src` for a production or dev Supabase address is unchanged (https and wss only); only a `http://localhost` or `http://127.0.0.1` address adds http and ws. Pinned by QA.
+- **#3376** test(infra): the end-to-end tests run on a Supabase started on the runner (QA)  
+  Test: Dispatch "Local database e2e (QA)": 16 specs pass with no cloud Supabase secret in the job.
+- **#3350** fix(markets): the Grade head has room in Russian and Arabic on a phone  
+  Test: Markets at 390 px in Russian and Arabic: the Grade heading is not clipped.
+- **#3357** fix(a11y): 24 px hit areas on the glossary term links, the Arena checklist names and the About note link  
+  Test: The glossary term links, the Arena checklist check names and the About "Every data provider we use is listed in the Privacy Policy" link are each at least 24 px tall; layout around them does not move.
+- **#3361** fix(chart): the channel box's target and stop labels stay on their own side of the entry  
+  Test: Draw a channel box on the Arena chart, long and short: the target label stays above (long) or below (short) the entry and the stop label on the other side, also after moving the box past the entry.
+- **#3364** fix(dashboard): the Ask AI circle gets its own strip beside the coin rail on desktop  
+  Test: Dashboard at 1280 px and wider: the Ask AI circle is a full 48 px, visible, opens the chat, and nothing sits under it; the conditions row stacks up to 1129 px.
+
 ## Risk level
 
 **Medium to high overall:** two groups merged, payments paths changed (renewals follow the membership, in-app cancel, checkout return, late payments), eleven structural database migrations, and a large wording change. Everything below is what was NOT verified locally, per pull request:
@@ -528,6 +546,9 @@ One line per merged pull request; the full steps are in each PR and, longer, in 
 - #3337: Low. Not seen in a browser.
 - #3338: Low. Not seen in a browser.
 - #3339: Low. Not seen in a browser.
+- #3372: Low. A label change takes up to 10 minutes to show unless an admin calls the flush route; a restart re-reads at once.
+- #3373: Low. New cron-only route; does nothing until the token is set. The dashboard usage endpoint it reads is undocumented and unverified with a real token; if its shape is different the owner gets a "could not read" email, never silence.
+- #3375, #3376, #3350, #3357, #3361, #3364: Low.
 
 Also not verified by anyone yet: the in-app cancel against the live Whop account (see the post-deploy checks), and the Korean, Chinese, Russian and Arabic wording (AI-drafted, not read by a native speaker).
 
@@ -536,6 +557,7 @@ Also not verified by anyone yet: the in-app cancel against the live Whop account
 No variable is required that production does not already have.
 
 - `WHOP_API_KEY` (optional, enables the in-app cancel): already set on production (created 8 December, with permission to cancel memberships).
+- `SUPABASE_MGMT_TOKEN` (new, optional, production only): a Supabase personal access token for the daily usage alarm (#3373). Unset, the alarm does nothing. The owner sets it himself on `liquidity-hq-prod`; never copy it to `qa` or `staging`.
 - `TELEGRAM_BOT_OWN` (new, optional): leave UNSET on production; set it to 1 only on a service that has its own bot token. `qa` and `staging` share the bot and must not set it.
 - `NEXT_PUBLIC_WHOP_CHECKOUT_ANNUAL`: already set on `liquidity-hq-prod` (checked by name on Render, 17 Dec). Switch to yearly is IN this release (owner), and it renders only when this link is inlined at build time, so the deploy's own build must carry it; the after-deploy check on #3208 confirms the button shows for a monthly Pro account.
 
@@ -555,6 +577,7 @@ Full md5s for the files listed only by a short prefix (20261211a, 20261214n, 202
 These live in accounts only the owner holds. Nothing here needs a secret value in writing.
 
 - [ ] **cron-job.org, add one job** (after the deploy, for the refund retry): URL `https://liquidity-hq.com/api/ai-refunds/retry`, method POST, every hour, one request header named `x-cron-secret` whose value is the production `CRON_SECRET` (copy it from the production environment settings; never paste it anywhere else).
+- [ ] **cron-job.org, add a second job** (after the deploy, for the Supabase usage alarm): URL `https://liquidity-hq.com/api/usage-alarm`, method GET, once a day, the same `x-cron-secret` header. Needs `SUPABASE_MGMT_TOKEN` set on production first (created at supabase.com/dashboard/account/tokens, then pasted into the service's environment settings); without it the job answers `skipped`.
 - [ ] **Whop dashboard, webhook events:** the production webhook must be set to SEND `payment.failed` (today it sends only `membership.activated`, `membership.updated` and `payment.succeeded`), so the failed-renewal notice can appear. Check it is ticked; no code change.
 - [ ] The go for the merge to `main` and for the production deploy.
 
@@ -572,4 +595,4 @@ These live in accounts only the owner holds. Nothing here needs a secret value i
 
 Render, `liquidity-hq-prod`, Deploys, "Rollback to this deploy" (this reverts the build, not git). The label rows and additive migrations stay; none of them is destructive. If anything destructive is added later, there is no recovery path (production has no backups).
 
-<!-- Source: `git log main..8a524f1b9` (candidate on qa), 235 pull requests, regenerated 2026-12-17 (the last one is #3346, the changelog and owner notes). Skipped (tests, docs, chores): 25. Missing data: none -->
+<!-- Source: `git log main..cb5ec7c0e` (candidate on qa), 249 pull requests, regenerated 2026-12-17 (the last one is #3376). Skipped (tests, docs, chores): 30. Missing data: none -->
