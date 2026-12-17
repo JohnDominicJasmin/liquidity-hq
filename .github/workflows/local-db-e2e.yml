@@ -9,14 +9,14 @@ on:
     inputs:
       spec:
         description: 'Spec filter (letters, digits and _ . / - | only)'
-        default: 'bola|a11y-auth'
+        default: 'checkout|timezone|settings|payment|subscription|whop|upgrade|billing|account|cancel|trial'
       project:
         description: 'Playwright project'
         default: 'desktop'
 jobs:
   e2e-local-db:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -59,6 +59,11 @@ jobs:
         env:
           LOCAL_SUPABASE_URL: ${{ env.LOCAL_API_URL }}
           LOCAL_SERVICE_ROLE_KEY: ${{ env.LOCAL_SERVICE_ROLE_KEY }}
+      - name: Seed the label rows (public endpoint of the live site, read-only)
+        run: node qa/localdb/seed-labels.mjs
+        env:
+          LOCAL_SUPABASE_URL: ${{ env.LOCAL_API_URL }}
+          LOCAL_SERVICE_ROLE_KEY: ${{ env.LOCAL_SERVICE_ROLE_KEY }}
       - name: Run the specs against the local database
         run: |
           set -euo pipefail
@@ -67,7 +72,7 @@ jobs:
           npm run test:e2e -- --project=${{ inputs.project || 'desktop' }} --workers=1 --trace=off "$QA_SPEC"
         env:
           CI: true
-          QA_SPEC: ${{ inputs.spec || 'bola|a11y-auth' }}
+          QA_SPEC: ${{ inputs.spec || 'checkout|timezone|settings|payment|subscription|whop|upgrade|billing|account|cancel|trial' }}
           NODE_OPTIONS: '--import ./qa/server-intercept.mjs'
           QA_INTERCEPT_UPSTREAM: '1'
           NEXT_PUBLIC_SUPABASE_URL: ${{ env.LOCAL_API_URL }}
