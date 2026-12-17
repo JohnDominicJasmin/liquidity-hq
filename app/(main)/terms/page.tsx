@@ -26,7 +26,7 @@ const SECTIONS = [
   { titleKey: 'TERMS_SECTION_REFUNDS_TITLE', bodyKey: 'TERMS_SECTION_REFUNDS_BODY' },
   { titleKey: 'TERMS_SECTION_PROHIBITED_USES_TITLE', bodyKey: 'TERMS_SECTION_PROHIBITED_USES_BODY' },
   { titleKey: 'TERMS_SECTION_IP_TITLE', bodyKey: 'TERMS_SECTION_IP_BODY' },
-  { titleKey: 'TERMS_SECTION_THIRD_PARTY_DATA_TITLE', bodyKey: 'TERMS_SECTION_THIRD_PARTY_DATA_BODY' },
+  { titleKey: 'TERMS_SECTION_THIRD_PARTY_DATA_TITLE', bodyKey: 'TERMS_SECTION_THIRD_PARTY_DATA_BODY2' },
   // Sits immediately before Limitation of Liability on purpose: the warranty
   // disclaimer says what is not promised, the liability cap says what is not
   // owed when it goes wrong. /disclaimer already covers this in substance
@@ -47,17 +47,11 @@ export default function TermsOfUse() {
     <div className="terms-term-wrap" style={{ maxWidth: 1100, margin: '0 auto', padding: '48px 24px 80px' }}>
 
       <div style={{ marginBottom: 48 }}>
-        <div style={{
-          fontSize: 'var(--fs-micro)', fontWeight: 700,
-          color: 'var(--txt3)', marginBottom: 14,
-        }}>
-          {t('TERMS_EYEBROW')}
-        </div>
-        <h1 style={{ fontSize: '2.625rem', fontWeight: 800, color: 'var(--txt)', margin: 0, lineHeight: 1.1 }}>
-          {t('TERMS_PAGE_TITLE')}
+        <h1 style={{ fontSize: 'clamp(1.75rem, 7vw, 2.625rem)', fontWeight: 800, color: 'var(--txt)', margin: 0, lineHeight: 1.1, overflowWrap: 'anywhere' }}>
+          {t('TERMS_PAGE_TITLE2')}
         </h1>
         <p style={{ fontSize: 'var(--fs-label)', color: 'var(--txt3)', marginTop: 16, lineHeight: 1.7 }}>
-          {t('TERMS_LAST_UPDATED')}
+          {t('TERMS_LAST_UPDATED2')}
         </p>
       </div>
 
@@ -71,16 +65,16 @@ export default function TermsOfUse() {
 
       <div style={{
         display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(min(260px, 100%), 1fr))',
         gap: '40px 52px',
         marginBottom: 64,
       }}>
         {SECTIONS.map(s => (
           <div key={s.titleKey}>
-            <div style={{ fontSize: 'var(--fs-card-title)', fontWeight: 700, color: 'var(--txt)', marginBottom: 10, lineHeight: 1.3 }}>
+            <div style={{ fontSize: 'var(--fs-card-title)', fontWeight: 700, color: 'var(--txt)', marginBottom: 10, lineHeight: 1.3, overflowWrap: 'anywhere' }}>
               {t(s.titleKey)}
             </div>
-            <div style={{ fontSize: 'var(--fs-label)', color: 'var(--txt2)', lineHeight: 1.75 }}>
+            <div style={{ fontSize: 'var(--fs-label)', color: 'var(--txt2)', lineHeight: 1.75, overflowWrap: 'anywhere' }}>
               {s.bodyKey === 'TERMS_SECTION_CONTACT_BODY' ? <EmailLinked text={t(s.bodyKey)} /> : t(s.bodyKey)}
             </div>
           </div>
@@ -97,7 +91,7 @@ export default function TermsOfUse() {
         <p>
           {t('TERMS_FOOTER_ACKNOWLEDGEMENT')}
         </p>
-        <p style={{ marginTop: 12 }}>{t('TERMS_FOOTER_COPYRIGHT', { year: new Date().getFullYear() })}</p>
+        <p style={{ marginTop: 12 }}>{t('TERMS_FOOTER_COPYRIGHT2', { year: new Date().getFullYear() })}</p>
       </div>
 
     </div>

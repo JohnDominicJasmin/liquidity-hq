@@ -53,7 +53,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     .eq('id', id)
     .eq('user_id', userId)
     .maybeSingle();
-  if (hypErr) return NextResponse.json({ error: hypErr.message }, { status: 500 });
+  if (hypErr) return apiError('hypotheses/[id]/evidence', hypErr);
   if (!hyp) return NextResponse.json({ error: 'Hypothesis not found' }, { status: 404 });
 
   const capped = await readJsonCapped(req, BODY_CAPS.evidence);

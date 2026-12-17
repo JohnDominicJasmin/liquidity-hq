@@ -9,7 +9,6 @@ import type { LabelKey } from '@/lib/labelKeys';
 import { getAuthToken } from '@/lib/supabase';
 import { econImpactKey, econImpactWordKey, type EconImpact } from '@/lib/classify';
 import { localZoneAbbr } from '@/lib/resetTime';
-import { withAlpha } from '@/lib/color';
 import { calendarFromResponse } from '@/lib/econCalendarFeed';
 import { useNews } from '@/components/NewsProvider';
 import { ageLabel } from '@/lib/ageLabel';
@@ -44,7 +43,7 @@ const SHOW_AGE_AFTER_MS = 30 * 60_000;
 /* The time is shown in the viewer's own zone and now says which (PM audit A11); hour12:false could print midnight as "24:30" in some engines, so the
    24-hour cycle is requested explicitly. */
 function fmtTime(iso: string, loc: string | undefined): string {
-  return new Date(iso).toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) + ' ' + localZoneAbbr();
+  return new Date(iso).toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) + ' ' + localZoneAbbr(new Date(iso), loc);
 }
 
 function fmtDateHeader(iso: string, t: TFn, now: number, loc: string | undefined): string {
@@ -188,8 +187,8 @@ export default function EconCalendarWidget() {
               {/* No chip for an impact the classifier does not know, rather than a dash (#1185 D17). */}
               {econImpactWordKey(e.impact) && (
                 <span className="ecw-impact-chip" style={{
-                  fontSize: 'var(--fs-micro)', fontWeight: 700, padding: '2px 6px',
-                  color: col, background: withAlpha(col, '22'), flexShrink: 0,
+                  fontSize: 'var(--fs-micro)', fontWeight: 700,
+                  color: col, flexShrink: 0,
                 }}>
                   {t(econImpactWordKey(e.impact)!)}
                 </span>

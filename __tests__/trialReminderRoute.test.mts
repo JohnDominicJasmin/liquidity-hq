@@ -19,8 +19,8 @@ const U1 = '11111111-1111-4111-8111-111111111111', U2 = '22222222-2222-4222-8222
 
 type Sub = { user_id: string; role: string; trial_ends_at: string; trial_reminder_sent_at: string | null };
 type AuthUser = { id: string; email: string; email_confirmed_at: string | null; banned_until: string | null };
-const db = { subs: new Map<string, Sub>(), users: new Map<string, AuthUser>(), brevo: [] as { to: string }[], brevoOk: true, stray: [] as string[] };
-const reset = () => { db.subs.clear(); db.users.clear(); db.brevo = []; db.brevoOk = true; db.stray = []; };
+const db = { subs: new Map<string, Sub>(), users: new Map<string, AuthUser>(), brevo: [] as { to: string }[], brevoOk: true, stray: [] as string[], optOut: 'no' as 'no' | 'yes' | 'unreadable' };
+const reset = () => { db.subs.clear(); db.users.clear(); db.brevo = []; db.brevoOk = true; db.stray = []; db.optOut = 'no'; };
 const addUser = (id: string, over: Partial<AuthUser> = {}, subOver: Partial<Sub> = {}) => {
   db.users.set(id, { id, email: `${id}@example.test`, email_confirmed_at: new Date(Date.now() - 5 * DAY).toISOString(), banned_until: null, ...over });
   db.subs.set(id, { user_id: id, role: 'free', trial_ends_at: new Date(Date.now() + 1 * DAY).toISOString(), trial_reminder_sent_at: null, ...subOver });
@@ -38,6 +38,8 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   if (url.origin !== SUPABASE) { db.stray.push(url.host); throw new Error(`stray request ${req.method} ${req.url}`); }
   const one = (row: unknown) => ((req.headers.get('accept') ?? '').includes('vnd.pgrst.object') ? json(200, row) : json(200, row == null ? [] : [row]));
   if (p.startsWith('/auth/v1/admin/users/')) { const u = db.users.get(p.split('/').pop()!); return u ? json(200, u) : json(404, { message: 'User not found' }); }
+  if (p.endsWith('email_optout_key')) return one({ key: String.raw`\x` + 'ab'.repeat(32) });
+  if (p.endsWith('email_optouts')) return db.optOut === 'unreadable' ? json(500, { message: 'down', code: 'XX000' }) : one(db.optOut === 'yes' ? { fingerprint: 'f' } : null);
   if (p.endsWith('user_subscriptions')) {
     if (req.method === 'GET') {
       const now = Date.now();
@@ -94,6 +96,18 @@ test('E4. Brevo FAILS -> the claim goes back to null (retried next run); a later
 test('E5. a claim another run already took is not sent twice', async () => {
   addUser(U5, {}, { trial_reminder_sent_at: new Date().toISOString() });
   await run(); assert.equal(db.brevo.length, 0);
+});
+test('E6. the opt-out list cannot be read -> no mail AND the claim goes back, so the reminder is not lost; it goes out once the list answers', async () => {
+  addUser(U4); db.optOut = 'unreadable';
+  const r = await run(); const b = await r.json() as { sent?: number };
+  assert.equal(db.brevo.length, 0, 'a mail went out without knowing whether the person opted out'); assert.equal(b.sent, 0);
+  assert.equal(db.subs.get(U4)!.trial_reminder_sent_at, null, 'the claim was kept: this reminder is lost');
+  db.optOut = 'no'; await run(); assert.equal(db.brevo.length, 1);
+});
+test('E7. a person who opted out is not mailed, and is not tried again', async () => {
+  addUser(U5); db.optOut = 'yes';
+  await run(); assert.equal(db.brevo.length, 0, 'an opted-out address was mailed');
+  assert.notEqual(db.subs.get(U5)!.trial_reminder_sent_at, null, 'it would be looked at again on every run');
 });
 test('W1. the welcome email releases its claim when the send fails (source anchor)', () => {
   const s = readFileSync(new URL('../app/api/auth/welcome-email/route.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n');

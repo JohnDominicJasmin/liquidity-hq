@@ -7,6 +7,7 @@ import { isFeatureEnabled } from '@/lib/featureFlags';
 import { selectAllRows } from '@/lib/selectAllRows';
 import { planKindOfRow } from '@/lib/paidPeriod';
 import { loadHeldUserIds } from '@/lib/telegramAlertHolds';
+import { loadSent, saveSent, pendingChats, pruneSent, type SentMap } from '@/lib/macroAlertSent';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,10 +24,14 @@ const IMPACT_EMOJI: Record<string, string> = {
   MACRO:  '🌐',
 };
 
-// Module-level dedup cache: key → sent timestamp
-// Survives within a single server process lifetime - acceptable for cron use.
-const SENT: Map<string, number> = new Map();
-const SENT_TTL = 4 * 60 * 60 * 1000; // 4h - prune old entries
+/* WHO WAS SENT WHICH EVENT is kept in the database (lib/macroAlertSent.ts), so a restart or a deploy inside an event's window does not resend it to everyone. This
+   in-memory copy is only the fallback for a run where that record could not be read: it is what this route used before, and it never resends more than that did. */
+const memSent: SentMap = {};
+/* SENDS ARE BATCHED AND TIMED (hunt D7). One chat at a time with no limit passed Render's 30 s at a few hundred chats and the run was killed before it marked anything.
+   Five chats at once like the main alert route; no new batch starts after the deadline (each send has its own 8 s timeout), and a chat not reached is released
+   so a later run inside the window sends it. */
+const SEND_BATCH = 5;
+const SEND_DEADLINE_MS = 18_000;
 
 function telegramText(value: unknown): string {
   return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -34,17 +39,6 @@ function telegramText(value: unknown): string {
 
 function dedupKey(type: string, isoDate: string): string {
   return `${type}_${isoDate}`;
-}
-
-function alreadySent(key: string): boolean {
-  const ts = SENT.get(key);
-  if (!ts) return false;
-  if (Date.now() - ts > SENT_TTL) { SENT.delete(key); return false; }
-  return true;
-}
-
-function markSent(key: string) {
-  SENT.set(key, Date.now());
 }
 
 // The event time is printed in each reader's saved timezone, UTC when none is saved (lib/macroAlertPrefs.ts eventTimeIn).
@@ -146,7 +140,18 @@ export async function GET(req: Request) {
   // Fetch upcoming events
   const events = await fetchUpcomingEvents();
   const now = Date.now();
+  const startedAt = now;
   const fired: string[] = [];
+  let cutShort = false;
+
+  /* The record of who was already sent what: from the database when it can be read, else the in-memory copy (see memSent). */
+  const stored = await loadSent(now);
+  const sent: SentMap = stored ?? pruneSent(memSent, now);
+  const persist = async () => {
+    for (const k of Object.keys(memSent)) delete memSent[k];
+    Object.assign(memSent, sent);
+    await saveSent(sent, Date.now());
+  };
 
   for (const event of events) {
     const eventMs = new Date(event.isoDate).getTime();
@@ -156,7 +161,8 @@ export async function GET(req: Request) {
     if (minsAway < 55 || minsAway > 85) continue;
 
     const key = dedupKey(event.type, event.isoDate);
-    if (alreadySent(key)) continue;
+    const todo = pendingChats(sent[key], recipients);
+    if (todo.length === 0) continue;
 
     const emoji = IMPACT_EMOJI[event.type] ?? '📌';
     const minsStr = Math.round(minsAway);
@@ -173,17 +179,29 @@ export async function GET(req: Request) {
       return msg;
     };
 
-    let anyOk = false;
-    for (const chatId of recipients) {
-      const ok = await sendTelegram(token, chatId, msgIn(prefs.tzByChat.get(chatId) ?? null));
-      if (ok) anyOk = true;
-    }
+    /* CLAIM THEN SEND: the chats are written into the record BEFORE any message goes out, so a second run (a restart, an overlapping trigger) sees them as reached.
+       Those that fail or are not reached are released again below so a later run inside the window retries them. */
+    const entry = (sent[key] ??= { at: now, chats: [] });
+    entry.chats.push(...todo);
+    await persist();
 
-    if (anyOk) {
-      markSent(key);
-      fired.push(event.name);
+    const failed: string[] = [];
+    let ok = 0;
+    let i = 0;
+    for (; i < todo.length; i += SEND_BATCH) {
+      if (Date.now() - startedAt > SEND_DEADLINE_MS) { cutShort = true; break; }
+      const part = todo.slice(i, i + SEND_BATCH);
+      const results = await Promise.all(part.map(chatId => sendTelegram(token, chatId, msgIn(prefs.tzByChat.get(chatId) ?? null))));
+      results.forEach((good, j) => { if (good) ok++; else failed.push(part[j]); });
     }
+    const release = new Set([...failed, ...todo.slice(i)]);
+    if (release.size > 0) entry.chats = entry.chats.filter(c => !release.has(c));
+    if (entry.chats.length === 0) delete sent[key];
+    await persist();
+
+    if (ok > 0) fired.push(event.name);
+    if (cutShort) break;
   }
 
-  return NextResponse.json({ ok: true, fired, checked: events.length });
+  return NextResponse.json({ ok: true, fired, checked: events.length, ...(cutShort ? { note: 'time guard: some chats not reached, left for the next run in the window' } : {}) });
 }

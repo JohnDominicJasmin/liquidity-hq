@@ -51,7 +51,10 @@ export function detectFundingOiSqueeze(candles: readonly OHLCV[], ctx: StrategyC
       params: { fr: ctx.fundingPct ?? 0, oi: ctx.oiChange6Pct ?? 0, swing: crowdLong ? low.p : hi.p, ...(near.length ? { liq: true } : {}) },
     });
   }
-  return { ...WAIT, params: { why: WHY_TRIGGER } };
+  /* CROWDED AND WAITING: it is waiting for a close through the swing against the crowd, so that swing is drawn (owner, 2026-12-10). */
+  const sw = swingPivots3(candles.slice(0, n - 1), 20);
+  const against = crowdLong ? sw.lows[sw.lows.length - 1] : sw.highs[sw.highs.length - 1];
+  return { ...WAIT, params: { why: WHY_TRIGGER }, ...(against ? { overlay: { levels: [{ price: against.p, role: 'watch' as const, fromTs: candles[against.i].time, labelKey: 'STRAT_OV_BREAK' as const }], zones: [], lines: [], marker: null } } : {}) };
 }
 
 export const FUNDING_OI_SQUEEZE: StrategyDef = {

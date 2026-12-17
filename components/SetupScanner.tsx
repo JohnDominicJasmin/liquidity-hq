@@ -6,6 +6,7 @@ import { SkeletonBar } from './Skeleton';
 import { Warn } from '@/components/icons';
 import { withAlpha } from '@/lib/color';
 import { useLabels } from '@/lib/labels';
+import { coinMatches } from '@/lib/coinSearch';
 import { setupWord } from '@/lib/shortWords';
 import { formatRsi } from '@/lib/rsi';
 
@@ -203,8 +204,7 @@ export default function SetupScanner({ coin: coinProp }: { coin?: CoinId }) {
 
   const searchDisplayed = useMemo(() => {
     if (!search.trim()) return displayed;
-    const q = search.trim().toLowerCase();
-    return displayed.filter(r => r.id.toLowerCase().includes(q));
+    return displayed.filter(r => coinMatches(r.id, search));
   }, [displayed, search]);
 
   // Count by direction
@@ -216,6 +216,8 @@ export default function SetupScanner({ coin: coinProp }: { coin?: CoinId }) {
 
   /* A COUNT IS A READING, AND NO READING IS NOT ZERO (QA, #1185): while no coin has a price - a read still coming, or every read failing - each chip shows the loading mark where its count goes, never "(0)". The counts return with the first price. */
   const readLanded = COINS.some(id => store.coins[id]?.price != null);
+  /* THE DIRECTION COUNTS NEED INPUTS, NOT ONLY PRICES (data integrity): with prices in but no coin holding two of funding, long/short and taker flow, every count is 0 because nothing could be scored, not because nothing is heavy. */
+  const countsKnown = readLanded && sorted.some(r => !(r.dir === 'NEUTRAL' && !r.enough));
   const rsiAnswered = COINS.some(id => store.coins[id]?.rsi1h != null);
   const highestLongLiq = sorted.find(r => r.dir === 'LONG_LIQ');
   const highestShortSq = sorted.find(r => r.dir === 'SHORT_SQ');
@@ -272,9 +274,9 @@ export default function SetupScanner({ coin: coinProp }: { coin?: CoinId }) {
         <div className="scan-filter-dirs">
           {([
             { key: 'all',      label: t('SETUP_SCANNER_FILTER_ALL', { count: readLanded ? rows.length : '…' }) },
-            { key: 'LONG_LIQ', label: t('SETUP_SCANNER_FILTER_LONG_LIQ', { count: readLanded ? counts.LONG_LIQ : '…' }) },
-            { key: 'SHORT_SQ', label: t('SETUP_SCANNER_FILTER_SHORT_SQ', { count: readLanded ? counts.SHORT_SQ : '…' }) },
-            { key: 'NEUTRAL',  label: t('SETUP_SCANNER_FILTER_NEUTRAL', { count: readLanded ? counts.NEUTRAL : '…' }) },
+            { key: 'LONG_LIQ', label: t('SETUP_SCANNER_FILTER_LONG_HEAVY', { count: countsKnown ? counts.LONG_LIQ : '…' }) },
+            { key: 'SHORT_SQ', label: t('SETUP_SCANNER_FILTER_SHORT_HEAVY', { count: countsKnown ? counts.SHORT_SQ : '…' }) },
+            { key: 'NEUTRAL',  label: t('SETUP_SCANNER_FILTER_NEUTRAL', { count: countsKnown ? counts.NEUTRAL : '…' }) },
           ] as { key: FilterDir; label: string }[]).map(f => (
             <button
               key={f.key}
@@ -339,6 +341,15 @@ export default function SetupScanner({ coin: coinProp }: { coin?: CoinId }) {
             : strongOnly
               ? t('SETUP_SCANNER_NO_MATCH_STRONG')
               : t('SETUP_SCANNER_NO_MATCH_FILTER')}
+          {/* 142ax: the way out is in the message, not a thing to go and find. */}
+          {!search.trim() && strongOnly && (
+            <div style={{ marginTop: 10 }}>
+              <button type="button" data-testid="scanner-show-all" onClick={() => setStrongOnly(false)}
+                style={{ minHeight: 44, padding: '0 14px', background: 'none', border: '1px solid var(--bdr)', color: 'var(--accent-2)', fontSize: 'var(--fs-caption)', cursor: 'pointer' }}>
+                {t('SETUP_SCANNER_SHOW_ALL')}
+              </button>
+            </div>
+          )}
         </div>
       )}
 
@@ -353,11 +364,11 @@ export default function SetupScanner({ coin: coinProp }: { coin?: CoinId }) {
         <div className="scan-legend-title">{t('SETUP_SCANNER_LEGEND_TITLE')}</div>
         <div className="scan-legend-row">
           <span className="scan-legend-dot" style={{ background: '#f87171' }} />
-          <span><strong style={{ color: 'var(--red)' }}>{t('SETUP_SCANNER_LEGEND_LONG_LABEL')}</strong> - {t('SETUP_SCANNER_LEGEND_LONG_DESC')}</span>
+          <span><strong style={{ color: 'var(--red)' }}>{t('SETUP_SCANNER_LEGEND_LONG_LABEL')}</strong> - {t('SETUP_SCANNER_LEGEND_LONG_DESC2')}</span>
         </div>
         <div className="scan-legend-row">
           <span className="scan-legend-dot" style={{ background: '#34d399' }} />
-          <span><strong style={{ color: 'var(--green-2)' }}>{t('SETUP_SCANNER_LEGEND_SHORT_LABEL')}</strong> - {t('SETUP_SCANNER_LEGEND_SHORT_DESC')}</span>
+          <span><strong style={{ color: 'var(--green-2)' }}>{t('SETUP_SCANNER_LEGEND_SHORT_LABEL')}</strong> - {t('SETUP_SCANNER_LEGEND_SHORT_DESC2')}</span>
         </div>
         <div className="scan-legend-row">
           <span className="scan-legend-dot" style={{ background: '#606060' }} />

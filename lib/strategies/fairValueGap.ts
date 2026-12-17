@@ -1,6 +1,6 @@
 import type { OHLCV } from '../strategyCore.ts';
 import { atr14, nearestLevel, srPrices, tradeCall } from './shared.ts';
-import { WAIT, type StrategyContext, type StrategyDef, type StrategyResult } from './types.ts';
+import { WAIT, type OverlayZone, type StrategyContext, type StrategyDef, type StrategyResult } from './types.ts';
 
 /* FAIR VALUE GAP (owner decision 2026-11-17, #1263). Closed candles only.
  *  A BULLISH GAP: candle i-2's high is below candle i's low; the gap is [i-2 high, i low]. A BEARISH gap is the mirror (i-2's low above i's high; the gap is [i high, i-2 low]).
@@ -36,6 +36,8 @@ export function detectFairValueGap(candles: readonly OHLCV[], _ctx: StrategyCont
   const n = candles.length;
   if (n < MIN_CANDLES) return WAIT;
   const k = n - 1;
+  /* The newest gap price has NOT come back into yet: what the strategy is waiting for, drawn while it waits (owner, 2026-12-10). */
+  let pending: OverlayZone | null = null;
   for (let i = k - 1; i >= Math.max(2, k - LOOKBACK); i--) {
     const bull = candles[i - 2].high < candles[i].low;
     const bear = candles[i - 2].low > candles[i].high;
@@ -48,6 +50,7 @@ export function detectFairValueGap(candles: readonly OHLCV[], _ctx: StrategyCont
       if (bull ? candles[j].close < bot : candles[j].close > top) { filled = true; break; }
       if (first < 0 && (bull ? candles[j].low <= top : candles[j].high >= bot)) first = j;
     }
+    if (!filled && first < 0 && !pending) pending = { top, bottom: bot, fromTs: candles[i].time, toTs: candles[k].time, kind: bull ? 'demand' : 'supply', labelKey: 'STRAT_OV_FVG' };
     if (filled || first !== k) continue;
     const last = candles[k], entry = last.close;
     const atrK = atr14(candles.slice(Math.max(0, k - 14), k + 1), 14);
@@ -59,7 +62,7 @@ export function detectFairValueGap(candles: readonly OHLCV[], _ctx: StrategyCont
       return tradeCall({ ts: last.time, dir: 'short', entry, stop: top, target: gapTarget(candles, i, entry, top, 'short'), params: { gapLo: bot, gapHi: top }, zones: [zone] });
     }
   }
-  return WAIT;
+  return pending ? { ...WAIT, overlay: { levels: [], zones: [pending], lines: [], marker: null } } : WAIT;
 }
 
 export const FAIR_VALUE_GAP: StrategyDef = {

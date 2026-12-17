@@ -9,11 +9,11 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { tabTitle, tabTitleKey } from '../lib/tabTitle';
 
 const read = (rel: string) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-const listed = [...read('lib/tabTitle.ts').matchAll(/'(\/[a-z-]*)': '([A-Z_]+)'/g)].map((m) => [m[1], m[2]] as const);
+const listed = [...read('lib/tabTitle.ts').matchAll(/'(\/[a-z-]*)': '([A-Z0-9_]+)'/g)].map((m) => [m[1], m[2]] as const);
 
 test('T1. exact paths only', () => {
   assert.equal(tabTitleKey('/arena'), 'NAV_ARENA');
-  assert.equal(tabTitleKey('/funding'), 'NAV_FR_HISTORY');
+  assert.equal(tabTitleKey('/funding'), 'NAV_FR_HISTORY2');   /* RE-ANCHORED for #3132: the new name of the funding page */
   for (const p of [null, '', '/', '/ko', '/arena/BTC', '/calc/leverage', '/learn/funding-rate', '/upgrade', 'constructor', 'toString', '__proto__']) assert.equal(tabTitleKey(p), null, String(p));
 });
 

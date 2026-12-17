@@ -1,4 +1,6 @@
 'use client';
+import { signInWallHref } from '@/lib/signInWall';
+import { useUndoDelete } from '@/components/UndoToast';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { renderChatMarkdown } from '@/lib/renderChatMarkdown';
@@ -19,6 +21,7 @@ import { useGrokUsage } from '@/components/GrokUsageProvider';
 import { Warn } from '@/components/icons';
 import { getAuthToken } from '@/lib/supabase';
 import { nextResetLocalTime } from '@/lib/resetTime';
+import { putBack } from '@/lib/undoRestore';
 import { withAlpha } from '@/lib/color';
 import { computeSectorRotation } from '@/lib/sectorRotation';
 import { latestStructureSignal, describeStructureSignal } from '@/lib/priceAction';
@@ -161,7 +164,7 @@ function buildChatContext(
     ma20: c?.ma20, volRatio: c?.volRatio, cvd: c?.cvd,
     funding: fr?.label,
     oi: c?.oi, longRatio: accountRatio(c)?.long, shortRatio: accountRatio(c)?.short, ratioVenue: accountRatio(c)?.venue,
-    squeeze: sq.score + '/100 - ' + sq.label,
+    squeeze: sq.enough ? sq.score + '/100 - ' + sq.label : 'unavailable',
     basisPct: c?.perpPrice && c.price ? (c.perpPrice - c.price) / c.price * 100 : undefined,
     bidWalls: c?.orderBidWalls?.map(w => w.price),
     fng: store.fng ?? undefined, fngLabel: store.fngLabel, btcDom: store.btcDom || undefined,
@@ -186,6 +189,15 @@ function buildChatContext(
 }
 
 /* ─────────────────────────────────────────────────────────────── */
+/* AN OPEN REQUEST THAT ARRIVES BEFORE THE PANEL LISTENS IS HELD, NOT LOST (QA's Arena run, PM 2026-12-15: "Ask AI" clicked while the chat was still mounting left the box empty). This listener is
+   installed when the module loads, which is before the component's own (it registers in an effect), so it sees every `grok-chat` event first: it keeps the latest one, the component's handler clears it
+   when it takes the event itself, and a panel that starts listening later takes what is still waiting (if it is under ten seconds old). */
+type ChatOpenDetail = { coin?: string; prompt?: string; selection?: readonly string[]; prefillOnly?: boolean };
+let waitingOpen: { detail: ChatOpenDetail; at: number } | null = null;
+if (typeof window !== 'undefined') {
+  window.addEventListener('grok-chat', e => { waitingOpen = { detail: ((e as CustomEvent<ChatOpenDetail>).detail ?? {}) as ChatOpenDetail, at: Date.now() }; });
+}
+
 export default function GrokChat() {
   /* On the Arena, on a phone, the floating button is hidden (the page has its own Ask AI entries; PM audit 2026-11-17; globals.css .gchat-fab-arena). */
   const onArena = usePathname() === '/arena';
@@ -195,6 +207,7 @@ export default function GrokChat() {
   const { entitlementStatus, entitlementsLoading } = useAuth();
   const { settings, settingsLoadStatus } = useSettings();
   const { t, locale } = useLabels();
+  const undo = useUndoDelete();
 
   const [open,           setOpen]           = useState(false);
   const [expanded,       setExpanded]       = useState(false);
@@ -274,9 +287,13 @@ export default function GrokChat() {
 
   /* conversation history */
   const [convos,     setConvos]     = useState<SavedConvo[]>([]);
+  const convosRef = useRef(convos);
+  useEffect(() => { convosRef.current = convos; }, [convos]);
   const currentIdRef                = useRef<string>(genId());
 
   const [fabVisible,    setFabVisible]    = useState(true);
+  /* On a phone the circle steps aside while it sits over a SMALL control (a show-password eye, a hint's close X): those cannot be reached around it. Checked after a scroll, a resize or a change on the page. */
+  const [fabCovering,   setFabCovering]   = useState(false);
 
   /* The string the badge should PRICE, when it is not the one in the box (#382).
    *
@@ -376,6 +393,59 @@ export default function GrokChat() {
     };
   }, []);
 
+  useEffect(() => {
+    let raf = 0;
+    const SMALL = 72;
+    /* THE CIRCLE STEPS ASIDE FROM ANY CONTROL IT HIDES (page 2 round 2, PM 2026-12-10): it used to look under five points and only count a control that was small (72 px or less on both sides), so a footer link
+       the points missed, a list button wider than 72 px ("Delete alert") or a field's edge stayed covered. Now every visible control is tested against the circle's rectangle: it counts when it is small, or
+       when the circle hides at least a quarter of it. Tab bars are left out (they sit under the circle by design). */
+    const CONTROLS = 'a,button,input,select,textarea,[role="button"],[role="checkbox"],[role="switch"],[role="tab"],summary';
+    /* TABLE DATA COUNTS TOO (owner, 2026-12-14: the button sat on the calendar's Impact column): a cell under the circle tucks it away like a field does. */
+    const CONTENT = 'td,th,.ec-row > *,.ne-row > *,.ecw-impact-chip,.ncard-grid-headline,.ncard-impact-text,.ncard-meta,.sotd-text,.ax-body,.ax-small,.ph-line,.s-name,.s-text,.macro-item-price,.csb2-price,.csb2-chg,.frh-legend';
+    const check = () => {
+      raf = 0;
+      if (openRef.current) { setFabCovering(false); return; }   // AT EVERY WIDTH: on a desktop the circle used to cover footer links and a list's "Delete alert" (PM 2026-12-10, QA page 2/3)
+      const el = launcherRef.current;
+      if (!el) return;
+      /* THE CIRCLE'S OWN SIZE, NOT ITS DRAWN ONE: tucked away it is scaled down, and measuring that made it come back, cover again and flicker. */
+      const drawn = el.getBoundingClientRect();
+      const w = el.offsetWidth || drawn.width, h = el.offsetHeight || drawn.height;
+      const cx = drawn.left + drawn.width / 2, cy = drawn.top + drawn.height / 2;
+      const r = { left: cx - w / 2, right: cx + w / 2, top: cy - h / 2, bottom: cy + h / 2, width: drawn.width };
+      if (!r.width) { setFabCovering(false); return; }
+      /* WHILE A FIELD HAS FOCUS THE CIRCLE STEPS ASIDE (#2875 G1): someone typing in a form does not need a floating button over it, on a phone least of all. */
+      const typing = document.activeElement;
+      let covers = !!typing && typing.matches('input,select,textarea') && !el.contains(typing);
+      for (const ctl of covers ? [] : document.querySelectorAll<HTMLElement>(`${CONTROLS},${CONTENT}`)) {
+        if (el.contains(ctl) || ctl.contains(el)) continue;
+        const cr = ctl.getBoundingClientRect();
+        if (!cr.width || !cr.height) continue;
+        const ow = Math.min(r.right, cr.right) - Math.max(r.left, cr.left);
+        const oh = Math.min(r.bottom, cr.bottom) - Math.max(r.top, cr.top);
+        if (ow <= 2 || oh <= 2) continue;                                   // not under the circle (or only grazed by it)
+        if (ctl.closest('.tnav-tabs,.tnav-mhead,[hidden],[aria-hidden="true"]')) continue;
+        const style = getComputedStyle(ctl);
+        if (style.visibility === 'hidden' || style.display === 'none' || style.pointerEvents === 'none') continue;
+        const small = cr.width <= SMALL && cr.height <= SMALL;
+        /* A FIELD IS COVERED BY ANY REAL OVERLAP (QA page 2): the circle hid the right edge of a full-width select and a number box, which is far under a quarter of a wide field, so it stayed put. 8 px each way is
+           a thumb's width of the field; a grazing edge still does not count (the 2 px test above). */
+        if (small || (ow >= 8 && oh >= 8)) { covers = true; break; }   // ANY REAL OVERLAP (owner, page 9: a wide button or a headline under it stayed covered); a grazing edge still does not count
+      }
+      setFabCovering(prev => (prev === covers ? prev : covers));
+    };
+    /* At most one check per 120 ms: the test reads every control's box, and the page changes all the time. */
+    let wait = 0;
+    const schedule = () => { if (wait) return; wait = window.setTimeout(() => { wait = 0; if (!raf) raf = requestAnimationFrame(check); }, 120); };
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
+    document.addEventListener('focusin', schedule);
+    document.addEventListener('focusout', schedule);
+    const mo = new MutationObserver(schedule);
+    mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+    schedule();
+    return () => { window.removeEventListener('scroll', schedule); window.removeEventListener('resize', schedule); document.removeEventListener('focusin', schedule); document.removeEventListener('focusout', schedule); mo.disconnect(); if (raf) cancelAnimationFrame(raf); if (wait) clearTimeout(wait); };
+  }, []);
+
   /* Closing the panel always restores the FAB. Belt and braces alongside the
    * ref above: whatever else happened, the button must be reachable once the
    * thing it opens is shut. */
@@ -416,6 +486,9 @@ export default function GrokChat() {
   }, [open, histView]);
 
   /* ── Send message ── */
+  /* 142ar: a question that was not answered is not the customer's to retype. It goes back into the box and out of the thread, and Try again sends it as it was. */
+  const [failedAsk, setFailedAsk] = useState<{ text: string; coin?: CoinId; display?: string } | null>(null);
+
   const sendMsg = useCallback(async (text: string, coinOverride?: CoinId, display?: string) => {
     /* ── Auth gate: show login modal if not signed in ── */
     // #1342: wait for auth to resolve before deciding. Branching on `!user`
@@ -433,7 +506,7 @@ export default function GrokChat() {
     setPendingText(text);
 
     const activeCoin = coinOverride ?? coin;
-    const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const ts = new Date().toLocaleTimeString(dateLocale(locale), { hour: '2-digit', minute: '2-digit' });
 
     const userMsg: Msg = { role: 'user', content: text, ts, ...(display ? { display } : {}) };
     const history = [...msgs, userMsg];
@@ -443,6 +516,13 @@ export default function GrokChat() {
     setLoading(true);
     setError('');
     setRateLimited(false);
+    setFailedAsk(null);
+    const putBack = (canRetry: boolean) => {
+      setMsgs(prev => prev.filter(m => m !== userMsg));
+      // A prompt the app wrote for them (display) is not typed text: only Try again brings it back.
+      if (!display) setInput(typed => typed || text);
+      if (canRetry) setFailedAsk({ text, coin: coinOverride, display });
+    };
 
     /* Get auth token for server-side proxy */
     const token = await getAuthToken();
@@ -471,24 +551,27 @@ export default function GrokChat() {
           mode:       useSearch ? 'search' : 'chat',
           context,
           minimal:    isEducational(text) && !useSearch,
+          locale,
           messages:   apiMsgs,
           max_tokens: 600,
         }),
       });
       const j = await res.json().catch(() => ({}));
       if (!res.ok) {
-        if (j?.code === 'AUTH_REQUIRED') { setShowLoginModal(true); setLoading(false); return; }
+        if (j?.code === 'AUTH_REQUIRED') { putBack(true); setShowLoginModal(true); setLoading(false); return; }
         if (j?.code === 'RATE_LIMIT') {
           const u = j.usage;
           if (u && usage) setUsage({ ...usage, ...u });
           setRateLimited(true);
-          setError(t('CHAT_RATE_LIMIT_RESETS', { what: useSearch ? t('CHAT_NO_LIVE_SEARCHES_TODAY') : t('CHAT_NO_MESSAGES_TODAY'), time: nextResetLocalTime() }));
+          putBack(false);
+          setError(t('CHAT_RATE_LIMIT_RESETS', { what: useSearch ? t('CHAT_NO_LIVE_SEARCHES_TODAY') : t('CHAT_NO_MESSAGES_TODAY'), time: nextResetLocalTime(locale) }));
           setLoading(false);
           return;
         }
         if (j?.usage && usage) setUsage({ ...usage, ...j.usage });   // a refused-and-handed-back answer carries the corrected counts
+        if (res.status === 503) throw new LocalizedError(t('AI_ERR_UNAVAILABLE'));   // the service is off: say so in the customer's words, never "AI is not configured"
         /* The server's own sentence, or the translated fallback: never a bare status code like "502 - ..." (owner sweep 2026-11-18). */
-        throw new LocalizedError(apiErrorText(t, res.status, j?.code, j?.error, 'CHAT_UNKNOWN_ERROR'));
+        throw new LocalizedError(apiErrorText(t, res.status, j?.code, j?.error, 'CHAT_NOT_ANSWERED'));
       }
       if (j._usage && usage) setUsage({ ...usage, ...j._usage });
       /* The server answers an empty or cut-off reply with an error (and hands the use back), so a 200 without text is not shown as an answer. */
@@ -496,13 +579,14 @@ export default function GrokChat() {
       const reply: string = j.text;
       /* A cut-off answer is shown with a line saying so (it counts as a use: the trader got content). */
       const shown: string = j.cutShort === true ? `${reply}\n\n${t('CHAT_ANSWER_CUT_SHORT')}` : reply;
-      const replyTs = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const replyTs = new Date().toLocaleTimeString(dateLocale(locale), { hour: '2-digit', minute: '2-digit' });
       /* Follow-up chips come with the answer (no second call, #1631 E), and as before only on a substantial answer, not a one-liner. */
       const followUps: string[] = reply.length > 150 && Array.isArray(j.followUps)
         ? j.followUps.filter((q: unknown): q is string => typeof q === 'string').slice(0, 3)
         : [];
       setMsgs(prev => [...prev, { role: 'assistant', content: shown, ts: replyTs, ...(followUps.length ? { followUps } : {}) }]);
     } catch (e) {
+      putBack(true);
       setError(e instanceof DOMException && e.name === 'TimeoutError' ? t('CHAT_TIMEOUT') : e instanceof LocalizedError ? e.message : t('CHAT_UNKNOWN_ERROR'));
     } finally {
       setLoading(false);
@@ -513,6 +597,7 @@ export default function GrokChat() {
   /* ── Open-with-prompt event from Arena ── */
   useEffect(() => {
     const handler = (e: Event) => {
+      waitingOpen = null;   // taken: nothing is left waiting
       const ev = e as CustomEvent<{ coin?: string; prompt?: string; selection?: readonly string[]; prefillOnly?: boolean }>;
       /* QA's review of #1665: the opener's coin is checked like the page coin. The server now refuses a coin it does not track (400), so a
          future opener sending 'bitcoin' or 'BTCUSDT' would have shown that error in the chat; such a coin is ignored and the chat keeps its
@@ -554,6 +639,10 @@ export default function GrokChat() {
       setTimeout(() => sendMsg(prompt, evCoin), 200);
     };
     window.addEventListener('grok-chat', handler);
+    /* An open request that came in before this listener existed (see waitingOpen above) is taken now. */
+    const held = waitingOpen;
+    if (held && Date.now() - held.at < 10_000) handler(new CustomEvent('grok-chat', { detail: held.detail }));
+    waitingOpen = null;
     return () => window.removeEventListener('grok-chat', handler);
   }, [sendMsg]);
 
@@ -580,6 +669,7 @@ export default function GrokChat() {
   /* ── History actions ── */
   function newChat() {
     currentIdRef.current = genId();
+    setFailedAsk(null);
     setMsgs([]);
     setError('');
     setHistView(false);
@@ -587,6 +677,7 @@ export default function GrokChat() {
 
   function loadConvo(c: SavedConvo) {
     currentIdRef.current = c.id;
+    setFailedAsk(null);
     coinPinnedRef.current = true;
     setCoin(c.coin);
     setMsgs(c.messages);
@@ -596,14 +687,17 @@ export default function GrokChat() {
 
   function deleteConvo(id: string, e: React.MouseEvent) {
     e.stopPropagation();
-    const updated = convos.filter(c => c.id !== id);
-    persistHistory(user?.id, updated);
-    setConvos(updated);
+    const index = convos.findIndex(c => c.id === id);
+    const item = convos[index];
+    if (!item) return;
+    setConvos(prev => prev.filter(c => c.id !== id));
+    // Gone from the screen now; what is on screen then is saved when the Undo time runs out. Undo puts back only this conversation.
+    undo.start(() => persistHistory(user?.id, convosRef.current), () => setConvos(prev => putBack(prev, item, index, c => c.id)), 'conversation');
   }
 
   /* ── Misc ── */
   const handleSend   = () => { if (!input.trim() || loading) return; sendMsg(input.trim()); };
-  const clearChat    = () => { setMsgs([]); setError(''); };
+  const clearChat    = () => { const before = msgs; setMsgs([]); setError(''); setFailedAsk(null); undo.start(() => {}, () => setMsgs(before), 'chat'); };
   const closeAll     = () => { setOpen(false); setExpanded(false); setHistView(false); setShowLoginModal(false); };
   const toggleExpand = () => setExpanded(v => !v);
   // Refs, not selector strings: __tests__/testIdParity counts the literal data-testid text in the source.
@@ -651,7 +745,7 @@ export default function GrokChat() {
   const counterText     = activeRemaining === null
     ? null
     : activeRemaining <= 0
-      ? t('CHAT_QUOTA_WITH_RESET', { quota: quotaText(activeRemaining, willSearch), time: nextResetLocalTime() })
+      ? t('CHAT_QUOTA_WITH_RESET', { quota: quotaText(activeRemaining, willSearch), time: nextResetLocalTime(locale) })
       : quotaText(activeRemaining, willSearch);
 
   const selectMode = (live: boolean) => {
@@ -677,6 +771,7 @@ export default function GrokChat() {
 
   return (
     <>
+      {undo.node}
       {/* ── Backdrop (expanded only) ── */}
       {open && expanded && <div className="gchat-backdrop" onClick={closeAll} aria-hidden />}
 
@@ -689,20 +784,18 @@ export default function GrokChat() {
       <button
         ref={launcherRef}
         data-testid="grok-launcher"
-        className={`gchat-fab${onArena ? ' gchat-fab-arena' : ''}${open ? ' gchat-fab-open' : ''}${!fabVisible ? ' gchat-fab-scrolling' : ''}`}
+        className={`gchat-fab${onArena ? ' gchat-fab-arena' : ''}${open ? ' gchat-fab-open' : ''}${!fabVisible ? ' gchat-fab-scrolling' : ''}${fabCovering ? ' gchat-fab-covering' : ''}`}
         onClick={() => { setOpen(v => !v); if (open) { setExpanded(false); setShowLoginModal(false); } }}
         title={t('GROK_FAB_LABEL')}
-        aria-label={t('CHAT_OPEN_AI_CHAT')}
+        aria-label={t('GROK_FAB_LABEL')}
         aria-expanded={open}
         aria-controls="gchat-panel"
       >
-        <span style={{ lineHeight: 0 }}>
-          <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-            <path d="M10 1.5C10.4 5.2 11.8 6.6 15.5 7 11.8 7.4 10.4 8.8 10 12.5 9.6 8.8 8.2 7.4 4.5 7 8.2 6.6 9.6 5.2 10 1.5Z" fill="currentColor" />
-            <path d="M15.6 12.6C15.8 14 16.2 14.4 17.6 14.6 16.2 14.8 15.8 15.2 15.6 16.6 15.4 15.2 15 14.8 13.6 14.6 15 14.4 15.4 14 15.6 12.6Z" fill="currentColor" opacity="0.65" />
-          </svg>
-        </span>
-        <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'inherit' }}>{t('GROK_FAB_LABEL')}</span>
+        {/* ONE ICON, NO WORDS (owner, 2026-12-14: the label spilled out of the circle). A chat bubble with a chart line, ours; the name is the aria-label. */}
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M4 4.5H20V16.5H11L6.5 20.5V16.5H4Z" />
+          <path d="M7.5 13L10.5 9.5L13.5 12L17 8" />
+        </svg>
       </button>
 
       {/* ── Chat panel ── */}
@@ -739,7 +832,7 @@ export default function GrokChat() {
               {t('CHAT_LOGIN_BODY')}
             </div>
             <Link
-              href="/login"
+              href={signInWallHref(typeof window === 'undefined' ? null : window.location.pathname + window.location.search)}
               className="auth-gate-btn"
               onClick={() => setShowLoginModal(false)}
             >
@@ -802,6 +895,8 @@ export default function GrokChat() {
         </div>
 
         {/* ════ HISTORY VIEW ════ */}
+        {undo.inlineFor('conversation')}
+        {undo.inlineFor('chat')}
         {histView ? (
           <div className="gchat-hist-view">
             {convos.length === 0 ? (
@@ -891,7 +986,7 @@ export default function GrokChat() {
                         data-testid={`grok-mode-${m.id}`}
                         className={`gchat-mode-opt${m.live ? ' live' : ''}${selected ? ' on' : ''}${disabled ? ' off' : ''}`}
                         onClick={() => selectMode(m.live)}
-                        title={disabled ? t('CHAT_NO_SEARCHES_TITLE', { time: nextResetLocalTime() }) : t(m.titleKey)}
+                        title={disabled ? t('CHAT_NO_SEARCHES_TITLE', { time: nextResetLocalTime(locale) }) : t(m.titleKey)}
                       >
                         {t(m.labelKey)}
                       </button>
@@ -919,7 +1014,7 @@ export default function GrokChat() {
               {/* Why the Live half is dead. A control that is present and
                   explains itself beats one that silently refuses. */}
               {searchExhausted && !liveActive && !willSearch && (
-                <span className="gchat-mode-note">{t('CHAT_NO_SEARCHES_RESETS', { time: nextResetLocalTime() })}</span>
+                <span className="gchat-mode-note">{t('CHAT_NO_SEARCHES_RESETS', { time: nextResetLocalTime(locale) })}</span>
               )}
             </div>
             {/* DROPDOWN ONLY (#746). Owner: "this coin selection it should be
@@ -961,6 +1056,13 @@ export default function GrokChat() {
             {error && (
               <div style={{ padding: '6px 14px', borderBottom: '1px solid rgba(255,255,255,0.06)', background: 'rgba(255,154,146,0.06)', lineHeight: 1.6 }}>
                 <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--red-soft)', display: 'flex', alignItems: 'center', gap: 5 }}><Warn size={12} /> {error}</div>
+                {failedAsk && !loading && (
+                  <button type="button" data-testid="chat-try-again" onClick={() => { const f = failedAsk; setInput(''); void sendMsg(f.text, f.coin, f.display); }}
+                    /* A 44 px HIT AREA (QA page 2): the padding is cancelled by the margin, so the bar looks and measures as before. */
+                    style={{ background: 'none', border: 'none', display: 'inline-flex', alignItems: 'center', minHeight: 44, minWidth: 44, padding: '0 8px', margin: '-10px -8px', fontSize: 'var(--fs-caption)', color: 'var(--accent-2)', textDecoration: 'underline', cursor: 'pointer' }}>
+                    {t('COMMON_TRY_AGAIN')}
+                  </button>
+                )}
                 {rateLimited && (
                   <Link href="/upgrade" style={{ fontSize: 'var(--fs-caption)', color: 'var(--accent-2)', textDecoration: 'underline' }}>
                     {t('CHAT_UPGRADE_LIMITS2')}
@@ -1124,7 +1226,6 @@ export default function GrokChat() {
                 ref={inputRef}
                 className="gchat-input"
                 aria-label={t('CHAT_ASK_ARIA')}
-                rows={1}
                 value={input}
                 onChange={e => {
                   setInput(e.target.value);
@@ -1134,6 +1235,7 @@ export default function GrokChat() {
                 onKeyDown={e => {
                   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); }
                 }}
+                rows={user ? 1 : 2}
                 placeholder={user ? t('CHAT_PLACEHOLDER', { coin: coin.toUpperCase() }) : t('CHAT_SIGNIN_USE')}
                 disabled={loading}
               />
@@ -1149,7 +1251,7 @@ export default function GrokChat() {
                 and the reasoning holds: a chat already frames itself as a model (the user opened it, every answer carries a GROK
                 byline), so a fifth footnote adds nothing - and a disclaimer repeated until it is wallpaper stops being read on the
                 Arena panel, where a verdict with a confidence number genuinely can be mistaken for an instrument reading. */}
-            <AiDisclaimer style={{ marginTop: 8 }} />
+            <AiDisclaimer style={{ marginTop: 8, padding: '0 14px 8px' }} />
           </>
         )}
       </div>

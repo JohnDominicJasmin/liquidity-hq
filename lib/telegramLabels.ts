@@ -3,7 +3,7 @@
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
 import { getLabels } from '@/lib/labelsServer';
-import { tgLocaleOf, type TgLocale } from '@/lib/telegramI18n';
+import { tgLocaleOf, tgLocaleFromTelegram, type TgLocale } from '@/lib/telegramI18n';
 
 /** The label table for a Telegram locale; null for English (the code's own text) or when the table cannot be read. */
 export async function tgLabelsFor(locale: TgLocale): Promise<Record<string, string> | null> {
@@ -23,14 +23,17 @@ export async function tgLabelsForAll(locales: Iterable<TgLocale>): Promise<Map<T
   return out;
 }
 
-/** The saved app language of the account linked to this chat (user_settings.language); English when none or unreadable. */
-export async function chatLocale(chatId: string | number | null | undefined): Promise<TgLocale> {
-  if (chatId == null || chatId === '') return 'en';
+/** The saved app language of the account linked to this chat (user_settings.language). When the chat is not linked, or its account has saved no language, the language the person's Telegram app reports
+ *  (`telegramLanguage`, lib/telegramI18n.ts tgLocaleFromTelegram) is used when it is one the bot speaks; otherwise English. Unreadable is English. */
+export async function chatLocale(chatId: string | number | null | undefined, telegramLanguage?: string | null): Promise<TgLocale> {
+  const hint = tgLocaleFromTelegram(telegramLanguage) ?? 'en';
+  if (chatId == null || chatId === '') return hint;
   try {
     const { data } = await getSupabaseAdmin().from(T.user_settings).select('language').eq('telegram_chat_id', String(chatId)).limit(1).maybeSingle();
-    return tgLocaleOf(data?.language as string | null | undefined);
+    const saved = data?.language as string | null | undefined;
+    return typeof saved === 'string' && saved ? tgLocaleOf(saved) : hint;
   } catch {
-    return 'en';
+    return hint;
   }
 }
 

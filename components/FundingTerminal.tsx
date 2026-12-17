@@ -9,12 +9,21 @@ import { useTheme } from '@/lib/theme';
 import { coinBadgeColor } from '@/lib/coinBadge';
 import { withAlpha } from '@/lib/color';
 import { Warn } from '@/components/icons';
-import LoadingState from '@/components/LoadingState';
+import { SkeletonBar } from '@/components/Skeleton';
+import { useHoldSpace } from '@/lib/useHoldSpace';
 import Tip from '@/components/Tip';
 import CoinIcon from '@/components/CoinIcon';
 import { useLabels } from '@/lib/labels';
+import { coinMatches } from '@/lib/coinSearch';
 import type { LabelKey } from '@/lib/labelKeys';
 import { useRefetchOnResume } from '@/lib/useRefetchOnResume';
+import { dateLocale } from '@/lib/dateLocale';
+
+/** The Regime Overview's title line, the same in the panel and in the placeholder that holds its space. */
+function OverviewTitle({ children }: { children: React.ReactNode }) {
+  /* 24 PX LINE IN BOTH (QA #2998, 7 px at 5.5 s on a phone): the panel's title carries the info icon, a 24 px touch target, so its line is 24 px tall; the placeholder's plain text was 17 px, and the range row and the table moved down 7 px when the panel replaced it. */
+  return <div style={{ display: 'flex', alignItems: 'center', minHeight: 24, fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 8 }}>{children}</div>;
+}
 
 /* ── types ── */
 /* `rate` is per 8 hours and `hours` is the interval the row covered (lib/fundingHistory.ts). */
@@ -79,10 +88,9 @@ function hasPerp(id: CoinId): boolean {
 }
 
 /* ── formatting ── */
+/* THE NUMBER'S COLOUR IS THE COLOUR OF ITS BAND (path 17): it was grey from -0.03% to +0.05%, while the word beside it said "Longs paying" from +0.02%. One band set, so the number and its word agree. */
 function frColor(r: number): string {
-  if (r >= 0.0005) return 'var(--red)';
-  if (r <= -0.0003) return 'var(--green-2)';
-  return 'var(--txt-dim)';
+  return frSignal(r).color;
 }
 function frFmt(r: number): string {
   return (r >= 0 ? '+' : '') + (r * 100).toFixed(4) + '%';
@@ -206,10 +214,10 @@ function drawSparkline(canvas: HTMLCanvasElement, pts: FRPoint[], isLight: boole
 }
 
 /* ── canvas: full chart ── */
-function drawFullChart(canvas: HTMLCanvasElement, pts: FRPoint[], isLight: boolean) {
+function drawFullChart(canvas: HTMLCanvasElement, pts: FRPoint[], isLight: boolean, loc: string | undefined) {
   const PL = 52, PR = 14, PT = 14, PB = 28;
   const W   = canvas.offsetWidth > 50 ? canvas.offsetWidth : 320;
-  const H   = 190;
+  const H   = W < 480 ? 150 : 190;   /* shorter on a phone: the plot no longer leaves a tall empty band (owner, page 14) */
   const dpr = window.devicePixelRatio || 1;
   canvas.width  = W * dpr;
   canvas.height = H * dpr;
@@ -220,16 +228,29 @@ function drawFullChart(canvas: HTMLCanvasElement, pts: FRPoint[], isLight: boole
   const CW    = W - PL - PR;
   const CH    = H - PT - PB;
   const rates = pts.map(p => p.rate);
-  const maxAbs = Math.max(Math.max(...rates.map(Math.abs)), 0.00005) * 1.2;
-  const yMid   = PT + CH / 2;
-  const yScale = (CH / 2) / maxAbs;
+  /* THE VERTICAL RANGE IS THE DATA'S OWN (owner, page 14, twice: the plot left a big empty band above the line): the top is the highest rate plus 10% of the data's span, the bottom the lowest minus 10%.
+     Nothing forces zero into the range or makes it symmetric around zero: a line that sits wholly below zero must not carry an empty upper half. Zero is a reference line only when it falls inside. A span under
+     0.004% is widened evenly around the data's middle so a flat line does not look like noise. */
+  const MIN_SPAN = 0.00004;
+  let lo = Math.min(...rates), hi = Math.max(...rates);
+  if (hi - lo < MIN_SPAN) { const mid = (hi + lo) / 2; lo = mid - MIN_SPAN / 2; hi = mid + MIN_SPAN / 2; }
+  const pad = (hi - lo) * 0.10;
+  lo -= pad; hi += pad;
+  const yScale = CH / (hi - lo);
+  const ys0 = (r: number) => PT + (hi - r) * yScale;
+  /* Where the fills start: zero when it is inside the range, else the plot edge nearest to zero. */
+  const yMid = ys0(Math.min(Math.max(0, lo), hi));
   const xs = (i: number) => PL + (i / Math.max(rates.length - 1, 1)) * CW;
-  const ys = (r: number) => yMid - r * yScale;
+  const ys = (r: number) => ys0(r);
 
   ctx.font = '10px Inter, system-ui, sans-serif';
   ctx.textBaseline = 'middle';
   ctx.textAlign    = 'right';
-  const gridVals = [-0.001, -0.0005, 0, 0.0005, 0.001];
+  /* A few round gridlines inside the range, zero always one of them. */
+  const STEPS = [0.00001, 0.00002, 0.00005, 0.0001, 0.0002, 0.0005, 0.001];
+  const step = STEPS.find(sv => (hi - lo) / sv <= 5) ?? STEPS[STEPS.length - 1];
+  const gridVals: number[] = [];
+  for (let g = Math.ceil(lo / step) * step; g <= hi + 1e-12; g += step) gridVals.push(Math.abs(g) < step / 1000 ? 0 : g);
   gridVals.forEach(g => {
     const y = ys(g);
     if (y < PT - 4 || y > PT + CH + 4) return;
@@ -242,7 +263,7 @@ function drawFullChart(canvas: HTMLCanvasElement, pts: FRPoint[], isLight: boole
     ctx.stroke();
     ctx.fillStyle = g === 0
       ? (isLight ? 'rgba(0,0,0,0.6)' : 'rgba(255,255,255,0.5)')
-      : (isLight ? 'rgba(0,0,0,0.35)' : 'rgba(255,255,255,0.22)');
+      : (isLight ? 'rgba(0,0,0,0.62)' : 'rgba(255,255,255,0.55)');   // axis words are read, so 4.5:1 or better on either ground (design review)
     ctx.fillText((g * 100).toFixed(3) + '%', PL - 5, y);
   });
 
@@ -291,14 +312,26 @@ function drawFullChart(canvas: HTMLCanvasElement, pts: FRPoint[], isLight: boole
 
   ctx.textAlign    = 'center';
   ctx.textBaseline = 'top';
-  ctx.fillStyle    = isLight ? 'rgba(0,0,0,0.4)' : 'rgba(255,255,255,0.25)';
-  const skip = Math.max(1, Math.ceil(pts.length / 7));
+  ctx.fillStyle    = isLight ? 'rgba(0,0,0,0.62)' : 'rgba(255,255,255,0.55)';
+  /* A date is written only where it fits (owner, page 9: "Dec 13" printed into "Dec 14"): clear of the one before it and of the last, which is always shown. */
+  const labelAt = (ts: number) => {
+    const d = new Date(ts);
+    /* The date is written in the page's language, on the reader's own clock (path 17: the month names were English in every language). */
+    return pts.length <= 4 ? `${String(d.getHours()).padStart(2,'0')}:00` : d.toLocaleDateString(loc, { month: 'short', day: 'numeric' });
+  };
+  const end = pts.length - 1;
+  const lastLabel = end >= 0 ? labelAt(pts[end].ts) : '';
+  const lastHalf = ctx.measureText(lastLabel).width / 2;
+  const lastLeft = end >= 0 ? Math.min(xs(end), W - lastHalf - 1) - lastHalf : 0;
+  let right = -Infinity, before = '';
   pts.forEach((p, i) => {
-    if (i % skip !== 0 && i !== pts.length - 1) return;
-    const d   = new Date(p.ts);
-    const mo  = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()];
-    const label = pts.length <= 4 ? `${String(d.getHours()).padStart(2,'0')}:00` : `${mo} ${d.getDate()}`;
-    ctx.fillText(label, xs(i), PT + CH + 7);
+    const label = i === end ? lastLabel : labelAt(p.ts);
+    const half = ctx.measureText(label).width / 2;
+    if (i !== end && (label === before || label === lastLabel || xs(i) - half < right + 10 || xs(i) + half + 10 > lastLeft)) return;
+    /* Held inside the drawing: the last date was cut at its right edge. */
+    const at = Math.min(xs(i), W - half - 1);
+    ctx.fillText(label, at, PT + CH + 7);
+    right = at + half; before = label;
   });
 }
 
@@ -323,7 +356,7 @@ const FR_RETRY_MS = [5_000, 15_000, 45_000, 120_000];
 
 /* ── component ── */
 export default function FundingTerminal() {
-  const { t }                 = useLabels();
+  const { t, locale }         = useLabels();
   const { store }             = useMarket();
   const { theme }             = useTheme();
   const isLight = theme === 'light';
@@ -331,6 +364,8 @@ export default function FundingTerminal() {
   const [selected, setSelected] = useState<CoinId>('btc');
   const [rangeKey, setRangeKey] = useState<RangeKey>('7d');
   const [loading, setLoading]   = useState(true);
+  /* The regime overview below is left out until the first live rates land and would push the whole table down when it does: its space is held for the first 10 s (lib/useHoldSpace.ts). */
+  const holdOverview = useHoldSpace(10_000);
   /* Coins whose funding history is Bybit's, the venue of the Current column. A row with history from Binance instead says so. */
   const [bybitCoins, setBybitCoins] = useState<CoinId[]>([]);
   const [frSearch, setFrSearch] = useState('');
@@ -411,8 +446,8 @@ export default function FundingTerminal() {
     if (!canvas) return;
     const pts = lastDays(history[selected] ?? [], rangeDays);
     if (pts.length < 2) return;
-    requestAnimationFrame(() => drawFullChart(canvas, pts, isLight));
-  }, [history, selected, rangeDays, isLight]);
+    requestAnimationFrame(() => drawFullChart(canvas, pts, isLight, dateLocale(locale)));
+  }, [history, selected, rangeDays, isLight, locale]);
 
   function getStats(id: CoinId) {
     /* A HISTORY SHORTER THAN THE RANGE HAS NO FIGURE FOR IT (#1651, PM): an "Avg 14d" over eight days is not one. Unknown, not shorter. */
@@ -451,8 +486,8 @@ export default function FundingTerminal() {
           const fr = store.coins[id]?.fundingRate;
           if (fr == null) return null;
           const sig        = frSignal(fr);
-          const p          = fr * 100;
-          const carryArb   = Math.abs(p) > 0.03;
+          /* EXTREME IS THE HEAVY BAND (path 17): +0.05% or more, or -0.03% or less per 8 hours, the same cut-off every other page uses. It was a separate 0.03% line that also caught coins in the mild band. */
+          const carryArb   = sig.band === 'heavyPos' || sig.band === 'heavyNeg';
           const contraShort = sig.id === 'longs_overcrowded' || sig.id === 'longs_heavy';
           const contraLong  = sig.id === 'shorts_overcrowded' || sig.id === 'shorts_crowded';
           return { id, fr, sig, carryArb, contraShort, contraLong };
@@ -462,34 +497,48 @@ export default function FundingTerminal() {
         const longSignals  = liveCoins.filter(c => c.contraLong);
         const arbs         = liveCoins.filter(c => c.carryArb);
 
-        if (!liveCoins.length) return null;
+        if (!liveCoins.length) {
+          /* PLACEHOLDER OF THE SAME SIZE: the same panel and title, a chip line, and the 220 px list box with rows of the height a real row has (about nine fit). When the first 10 s pass with no rates, the panel KEEPS its height and says "No data right now" in the list box (PM, 2026-12-12): nothing is removed, so nothing below jumps. */
+          return (
+            <TPanel style={{ padding: '12px 14px', marginBottom: 12 }}>
+              <OverviewTitle>{t('FUNDING_REGIME_OVERVIEW_LABEL')}</OverviewTitle>
+              <div aria-hidden="true" style={{ height: 22, marginBottom: 10, visibility: holdOverview ? 'visible' : 'hidden' }}><SkeletonBar width="40%" height={22} /></div>
+              {!holdOverview && <div role="status" className="hold-nodata" style={{ height: 220 }}>{t('HOLD_NO_DATA_NOW')}</div>}
+              <div aria-hidden="true" style={{ height: holdOverview ? 220 : 0, overflow: 'hidden' }}>
+                {Array.from({ length: 9 }, (_, i) => (
+                  <div key={i} style={{ padding: '3px 0', borderTop: '0.5px solid var(--bdr)' }}><SkeletonBar width="70%" height={16} /></div>
+                ))}
+              </div>
+            </TPanel>
+          );
+        }
 
         return (
           <TPanel style={{ padding: '12px 14px', marginBottom: 12 }}>
-            <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 8 }}>
+            <OverviewTitle>
               <Tip width={250} text={t('FUNDING_REGIME_OVERVIEW_TIP')}>{t('FUNDING_REGIME_OVERVIEW_LABEL')}</Tip>
-            </div>
+            </OverviewTitle>
 
             {/* Summary chips: a regime with a count of zero is not drawn (an empty '0 / 0 / 0' block read as a dead panel, #1185) */}
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: shortSignals.length + longSignals.length + arbs.length > 0 ? 10 : 0 }}>
+            <div style={{ display: 'flex', justifyContent: 'center', columnGap: 16, rowGap: 4, flexWrap: 'wrap', textAlign: 'center', minHeight: 22, marginBottom: 10 }}>{/* THE SAME 22 + 10 PX AS THE HELD PLACEHOLDER'S CHIP LINE, with or without chips (QA #2998: with no signal the line was 0 and the table below moved up 25 px when the placeholder was replaced) */}
               {shortSignals.length > 0 && (
-              <span style={{ fontSize: 'var(--fs-caption)', padding: '2px 7px', borderRadius: 0, background: 'rgba(248,113,113,0.10)', color: 'var(--red)', border: '0.5px solid rgba(248,113,113,0.25)', fontWeight: 700 }}>
+              <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)', fontWeight: 700 }}>
                 <Tip iconColor="var(--red)" text={t('FUNDING_CONTRARIAN_SHORT_TIP')}>
-                  {t('FUNDING_CONTRARIAN_SHORT_COUNT', { count: shortSignals.length, plural: shortSignals.length !== 1 ? 's' : '' })}
+                  {t('FUNDING_CONTRARIAN_SHORT_COUNT2', { count: shortSignals.length, plural: shortSignals.length !== 1 ? 's' : '' })}
                 </Tip>
               </span>
               )}
               {longSignals.length > 0 && (
-              <span style={{ fontSize: 'var(--fs-caption)', padding: '2px 7px', borderRadius: 0, background: 'rgba(52,211,153,0.10)', color: 'var(--green-2)', border: '0.5px solid rgba(52,211,153,0.25)', fontWeight: 700 }}>
+              <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--green-2)', fontWeight: 700 }}>
                 <Tip iconColor="var(--green-2)" text={t('FUNDING_CONTRARIAN_LONG_TIP')}>
-                  {t('FUNDING_CONTRARIAN_LONG_COUNT', { count: longSignals.length, plural: longSignals.length !== 1 ? 's' : '' })}
+                  {t('FUNDING_CONTRARIAN_LONG_COUNT3', { count: longSignals.length, plural: longSignals.length !== 1 ? 's' : '' })}
                 </Tip>
               </span>
               )}
               {arbs.length > 0 && (
-              <span style={{ fontSize: 'var(--fs-caption)', padding: '2px 7px', borderRadius: 0, background: 'var(--accent-bg)', color: 'var(--accent)', border: '0.5px solid var(--accent-bdr)', fontWeight: 700 }}>
-                <Tip iconColor="var(--accent)" text={t('FUNDING_CARRY_ARB_TIP')}>
-                  {t('FUNDING_CARRY_ARB_COUNT', { count: arbs.length })}
+              <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--accent)', fontWeight: 700 }}>
+                <Tip iconColor="var(--accent)" text={t('FUNDING_CARRY_ARB_TIP3')}>
+                  {t('FUNDING_CARRY_ARB_COUNT3', { count: arbs.length })}
                 </Tip>
               </span>
               )}
@@ -497,46 +546,51 @@ export default function FundingTerminal() {
 
             {/* Coin regime rows */}
             {/* A scroll box with no focusable child cannot be scrolled from the keyboard (axe scrollable-region-focusable, #1185). tabIndex 0 puts it in the tab order; the page-wide :focus-visible ring shows it. The name is the card's own heading, already translated. Same pattern as the history list below. */}
-            <div role="region" tabIndex={0} aria-label={t('FUNDING_REGIME_OVERVIEW_LABEL')} style={{ maxHeight: 220, overflowY: 'auto' }}>
+            <div role="region" tabIndex={0} aria-label={t('FUNDING_REGIME_OVERVIEW_LABEL')} style={{ maxHeight: 220, minHeight: 220, overflowY: 'auto' }}>   {/* THE SAME 220 PX AS THE HELD PLACEHOLDER (QA #2998: on a load with one live coin the list was 29 px and the table below jumped up 216 px when it replaced the held box; the box now keeps its size whatever the count) */}
+              {/* ONE BLOCK, CENTRED IN THE PANEL, its columns aligned (owner, page 9). */}
+              {/* A centred block, and each row spread across it: coin at the left, rate in the middle, state at the right edge (PM, page 9). */}
+              <div style={{ width: 'min(100%, 420px)', margin: '0 auto' }}>
               {liveCoins.map(({ id, fr, sig, carryArb, contraShort, contraLong }) => (
-                <div key={id} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '3px 0', borderTop: '0.5px solid var(--bdr)' }}>
+                <div key={id} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto minmax(0, 1fr)', columnGap: 10, alignItems: 'center', padding: '4px 0', borderTop: '0.5px solid var(--bdr)' }}>
                   {/* PLAIN TEXT, NOT THE BADGE COLOUR (#734, owner ruling).
                       Same change as app/funding/page.tsx and for the same
                       reason - the badge hue is written for a dot at the 3:1
                       graphics bar, and reached 1.38:1 as 12px text. The dot
                       itself, the CoinIcon below, keeps its colour. */}
-                  <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 800, color: 'var(--txt)', minWidth: 32, flexShrink: 0, fontFamily: 'var(--font-mono), monospace' }}>
+                  <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 800, color: 'var(--txt)', fontFamily: 'var(--font-mono), monospace' }}>
                     {id.toUpperCase()}
                   </span>
-                  <span style={{ fontSize: 'var(--fs-caption)', color: frColor(fr), fontFamily: 'var(--font-mono), monospace', minWidth: 64, flexShrink: 0 }}>
+                  <span style={{ fontSize: 'var(--fs-caption)', color: frColor(fr), fontFamily: 'var(--font-mono), monospace', textAlign: 'center' }}>
                     {frFmt(fr)}
                   </span>
-                  <span style={{ fontSize: 'var(--fs-caption)', padding: '1px 5px', borderRadius: 0, background: sig.bg, color: sig.color, border: `0.5px solid ${withAlpha(sig.color, '33')}`, fontWeight: 600, flexShrink: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 120 }}>
+                  <span style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', textAlign: 'end', columnGap: 8, fontSize: 'var(--fs-caption)', color: sig.color, fontWeight: 600 }}>
                     {fundingWord(t, sig.band)}
-                  </span>
-                  <span style={{ flex: 1 }} />
+                  
+
                   {contraShort && (
-                    <span style={{ fontSize: 'var(--fs-caption)', padding: '1px 5px', borderRadius: 0, background: 'rgba(248,113,113,0.12)', color: 'var(--red)', fontWeight: 700, flexShrink: 0 }}>
-                      {t('FUNDING_BADGE_SHORT_LABEL')}
+                    <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)', fontWeight: 700, flexShrink: 0 }}>
+                      {t('FUNDING_BADGE_SHORT_LABEL2')}
                     </span>
                   )}
                   {contraLong && (
-                    <span style={{ fontSize: 'var(--fs-caption)', padding: '1px 5px', borderRadius: 0, background: 'rgba(52,211,153,0.12)', color: 'var(--green-2)', fontWeight: 700, flexShrink: 0 }}>
-                      {t('FUNDING_BADGE_LONG_LABEL')}
+                    <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--green-2)', fontWeight: 700, flexShrink: 0 }}>
+                      {t('FUNDING_BADGE_LONG_LABEL2')}
                     </span>
                   )}
                   {carryArb && (
-                    <span style={{ fontSize: 'var(--fs-caption)', padding: '1px 5px', borderRadius: 0, background: 'var(--accent-bg)', color: 'var(--accent)', fontWeight: 600, flexShrink: 0 }}>
-                      {t('FUNDING_BADGE_ARB_LABEL')}
+                    <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--accent)', fontWeight: 600, flexShrink: 0 }}>
+                      {t('FUNDING_BADGE_ARB_LABEL2')}
                     </span>
                   )}
+                  </span>
                 </div>
               ))}
+              </div>
             </div>
 
             {arbs.length > 0 && (
               <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 8, paddingTop: 6, borderTop: '0.5px solid var(--bdr)' }}>
-                {t('FUNDING_CARRY_ARB_FOOTNOTE')}
+                {t('FUNDING_CARRY_ARB_FOOTNOTE3')}
               </div>
             )}
           </TPanel>
@@ -554,45 +608,41 @@ export default function FundingTerminal() {
             {t(RANGE_LABEL_KEYS[r.key])}
           </button>
         ))}
-        {/* No `opacity` (#836). `--txt3` is already tuned to just above 4.5:1,
-            so 0.6 of it computed to #9b9d9f = 2.51:1 light and #4d5157 = 2.52:1
-            dark. This is a hint telling the reader what the range buttons do -
-            the copy people read when they do not already know - so it is the
-            worst text on the row to dim. See .lp-footer-ack in globals.css for
-            the four earlier instances of the same mistake. */}
-        <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginLeft: 4, alignSelf: 'center' }}>
-          {t('FUNDING_RANGE_ROW_HINT')}
-        </span>
-      </div>
 
-      {loading && <LoadingState message={t('FUNDING_LOADING_MESSAGE')} />}
+      </div>
+      {/* The hint is one line under the control, full strength (no opacity: #836). */}
+      <p style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', margin: '0 0 10px', textAlign: 'center' }}>{t('FUNDING_RANGE_ROW_HINT2')}</p>
+
+      {/* The loading card that sat here took its own height and then left, moving the summary bar and the table up. The table below is already on screen, so the status is now spoken only (screen readers), and nothing moves. */}
+      {loading && <div className="sr-only" role="status">{t('FUNDING_LOADING_MESSAGE')}</div>}
 
       {(() => {
-        let longCnt = 0, shortCnt = 0, neutralCnt = 0;
+        let longCnt = 0, shortCnt = 0, neutralCnt = 0, seenRates = 0;
         COINS.forEach(id => {
           const fr = store.coins[id]?.fundingRate;
           if (fr == null) return;
+          seenRates++;
           const fb = fundingBandOf(fr);   // the one band set (lib/fundingBands.ts): the lean counts follow the same bands as the rows
           if (fb === 'heavyPos' || fb === 'mildPos') longCnt++;
           else if (fb === 'heavyNeg' || fb === 'mildNeg') shortCnt++;
           else neutralCnt++;
         });
+        /* A COUNT IS SHOWN ONLY ONCE A RATE IS IN (data integrity): "0 long heavy, 0 short heavy, 0 neutral" before any rate landed read as a measured market. Same gap mark as Live Liquidations. */
+        const leanGap = seenRates > 0 ? null : (loading ? '…' : t('ARENA_SCANNER_UNAVAILABLE_NARROW'));
         return (
         <>
 
           {/* Market lean summary */}
           <div className="frh-summary-bar">
             <span className="frh-summary-heading">{t('FUNDING_MARKET_LEAN_HEADING')}</span>
-            <span className="frh-summary-item" style={{ color: 'var(--red)' }}>
-              <span className="frh-summary-count">{longCnt}</span> {t('FUNDING_LONG_HEAVY_LABEL')}
+            <span className="frh-summary-item" style={{ color: leanGap ? 'var(--txt3)' : 'var(--red)' }}>   {/* A MISSING VALUE IS GREY: colour only on real numbers (owner, page 14) */}
+              <span className="frh-summary-count">{leanGap ?? longCnt}</span> {t('FUNDING_LONG_HEAVY_LABEL')}
             </span>
-            <span className="frh-summary-sep">·</span>
-            <span className="frh-summary-item" style={{ color: 'var(--green-2)' }}>
-              <span className="frh-summary-count">{shortCnt}</span> {t('FUNDING_SHORT_HEAVY_LABEL')}
+            <span className="frh-summary-item" style={{ color: leanGap ? 'var(--txt3)' : 'var(--green-2)' }}>
+              <span className="frh-summary-count">{leanGap ?? shortCnt}</span> {t('FUNDING_SHORT_HEAVY_LABEL')}
             </span>
-            <span className="frh-summary-sep">·</span>
             <span className="frh-summary-item" style={{ color: 'var(--txt3)' }}>
-              <span className="frh-summary-count" style={{ color: 'var(--txt2)' }}>{neutralCnt}</span> {t('FUNDING_NEUTRAL_LABEL')}
+              <span className="frh-summary-count" style={{ color: leanGap ? 'var(--txt3)' : 'var(--txt2)' }}>{leanGap ?? neutralCnt}</span> {t('FUNDING_NEUTRAL_LABEL')}
             </span>
           </div>
 
@@ -625,14 +675,14 @@ export default function FundingTerminal() {
                   <thead>
                     <tr>
                       <th>{t('FUNDING_TABLE_COIN_COL')}</th>
-                      <th>{t('FUNDING_TABLE_CURRENT_COL')}</th>
+                      <th>{t('FUNDING_TABLE_CURRENT_COL')}<span className="frh-under">{t('FUNDING_TABLE_AVG_COL', { range: t(RANGE_LABEL_KEYS[rangeKey]) })}</span></th>
                       <th>{t('FUNDING_TABLE_AVG_COL', { range: t(RANGE_LABEL_KEYS[rangeKey]) })}</th>
                       <th>{t('FUNDING_TABLE_SIGNAL_COL')}</th>
                       <th className="frh-spark-th">{t('FUNDING_TABLE_LAST_COL', { range: t(RANGE_LABEL_KEYS[rangeKey]) })}</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {COINS.filter(id => !frSearch || id.toLowerCase().includes(frSearch.toLowerCase())).map(id => {
+                    {COINS.filter(id => coinMatches(id, frSearch)).map(id => {
                       const stats   = getStats(id);
                       const current = store.coins[id]?.fundingRate ?? null;
                       const pts     = lastDays(history[id] ?? [], rangeDays);
@@ -650,7 +700,6 @@ export default function FundingTerminal() {
                           key={id}
                           className={`frh-row${selected === id ? ' on' : ''}`}
                           onClick={() => { if (!noData) setSelected(id); }}
-                          style={selected !== id && current != null ? { boxShadow: `inset 3px 0 0 ${withAlpha(frSignal(current).color, '44')}` } : undefined}
                         >
                           <td className="frh-coin">
                             {/* #1309 item 6: the row's onClick was the ONLY way to choose a coin, and a <tr>
@@ -668,7 +717,7 @@ export default function FundingTerminal() {
                               <CoinIcon coin={id} size={16} color={coinBadgeColor(id)} bg={withAlpha(coinBadgeColor(id), '24')} decorative />
                               {COIN_LABELS[id]}
                               {/* The history is normally Bybit's, like the Current column. A row whose history came from Binance says so, one word. */}
-                              {(history[id]?.length ?? 0) > 0 && !bybitCoins.includes(id) && <span data-testid="funding-venue-binance" style={{ marginLeft: 6, fontSize: 'var(--fs-caption)', color: 'var(--txt-dim)' }}>Binance</span>}
+                              {(history[id]?.length ?? 0) > 0 && !bybitCoins.includes(id) && <span data-testid="funding-venue-binance" className="frh-venue" style={{ marginLeft: 6, fontSize: 'var(--fs-caption)', color: 'var(--txt-dim)' }}>Binance</span>}
                             </button>
                           </td>
                           <td style={{ color: current != null ? frColor(current) : 'var(--txt3)', fontWeight: 700 }}>
@@ -676,6 +725,7 @@ export default function FundingTerminal() {
                             {current != null ? frFmt(current)
                               : pts.length ? <span title={new Date(pts[pts.length - 1].ts).toLocaleString()}>{frFmt(pts[pts.length - 1].rate)}</span>
                               : gap}
+                            {stats ? <span className="frh-under" style={{ color: frColor(stats.avg) }}>{frFmt(stats.avg)}</span> : null}
                           </td>
                           <td style={{ color: stats ? frColor(stats.avg) : 'var(--txt3)' }}>
                             {/* No history yet: the cell stays empty, not "No data" (failure-text audit A20). */}
@@ -686,9 +736,9 @@ export default function FundingTerminal() {
                               ? (() => {
                                   const sig = frSignal(current);
                                   return (
-                                    <span className="frh-sig-chip" style={{ borderColor: withAlpha(sig.color, '44'), background: sig.bg }}>
+                                    <span className="frh-sig-chip">
                                       <span className="frh-sig-crowd" style={{ color: sig.color }}>{fundingWord(t, sig.band)}</span>
-                                      <span className="frh-sig-hint">→ {t(sig.hintKey)}</span>
+                                      <span className="frh-sig-hint">{t(sig.hintKey)}</span>
                                     </span>
                                   );
                                 })()
@@ -708,7 +758,7 @@ export default function FundingTerminal() {
                       );
                     })}
                     {/* A search that leaves no row says so, instead of an empty table (#2875, QA audit 116). */}
-                    {frSearch && !COINS.some(id => id.toLowerCase().includes(frSearch.toLowerCase())
+                    {frSearch && !COINS.some(id => coinMatches(id, frSearch)
                       && (loading || (hasPerp(id) && (store.coins[id]?.fundingRate != null || lastDays(history[id] ?? [], rangeDays).length >= 2)))) && (
                       <tr><td colSpan={5} role="status" style={{ padding: '18px 8px', textAlign: 'center', color: 'var(--txt3)' }}>
                         {t('FUNDING_NO_MATCH', { search: frSearch })}
@@ -726,7 +776,7 @@ export default function FundingTerminal() {
                 <div className="frh-chart-header">
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <span style={{ fontSize: 'var(--fs-label)', fontWeight: 800, color: 'var(--accent)', fontFamily: "'JetBrains Mono', monospace" }}>{COIN_LABELS[selected]}</span>
-                    <span style={{ color: 'var(--txt3)', fontSize: 'var(--fs-caption)' }}>· {rangeKey.toUpperCase()} {t('FUNDING_CHART_SUFFIX')}</span>
+                    <span style={{ color: 'var(--txt3)', fontSize: 'var(--fs-caption)' }}>{rangeKey.toUpperCase()} {t('FUNDING_CHART_SUFFIX')}</span>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                     {currentCoin?.fundingRate != null && (
@@ -738,14 +788,15 @@ export default function FundingTerminal() {
                       const s = getStats(selected);
                       return s?.extremes ? (
                         <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--amber)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                          <Warn size={12} /> {t('FUNDING_EXTREME_COUNT', { count: s.extremes, plural: s.extremes > 1 ? 's' : '' })}
+                          <Warn size={12} /> {t('FUNDING_EXTREME_COUNT2', { count: s.extremes })}
                         </span>
                       ) : null;
                     })()}
                   </div>
                 </div>
 
-                {/* Signal banner */}
+                {/* Signal banner. Its space is held (81 px + the 12 px gap, the banner's height with a two-line description on a phone) while there is no rate yet, so the chart below and the legend do not move when it arrives (QA #2998: 0.033 at 6 s). */}
+                {currentCoin?.fundingRate == null && <div aria-hidden="true" style={{ height: 81, marginBottom: 12 }} />}
                 {currentCoin?.fundingRate != null && (() => {
                   const sig = frSignal(currentCoin.fundingRate);
                   return (
@@ -753,7 +804,7 @@ export default function FundingTerminal() {
                       <div style={{ flex: 1 }}>
                         <div className="frh-signal-top">
                           <span className="frh-signal-label" style={{ color: sig.color }}>{fundingWord(t, sig.band)}</span>
-                          <span className="frh-signal-action" style={{ color: sig.color }}>→ {t(sig.actionKey)}</span>
+                          <span className="frh-signal-action" style={{ color: sig.color }}>{t(sig.actionKey)}</span>
                         </div>
                         <div className="frh-signal-desc">{t(sig.descKey)}</div>
                       </div>

@@ -112,7 +112,8 @@ export async function POST(req: NextRequest) {
         throw new Error(err.error ?? 'AI error');
       }
 
-      const aiData = await aiRes.json();
+      /* A 2xx WHOSE BODY IS NOT JSON is a failed answer: the use is given back, as for the other failures here (DATA-1). */
+      const aiData = await aiRes.json().catch(async (e: unknown) => { await giveBack(); throw e; });
       await recordAiCall({ userId: authData.user.id, callType: 'token_unlock', model: aiData.model ?? 'grok-4.3', usage: aiData.usage });
       const analysis: string = aiData.choices?.[0]?.message?.content ?? '';
 

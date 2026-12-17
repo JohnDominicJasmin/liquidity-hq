@@ -48,17 +48,17 @@ export function detectSupplyDemand(candles: readonly OHLCV[], ctx: StrategyConte
     const up = c.close > c.open;
     if (up ? !(c.close > base.high) : !(c.close < base.low)) continue;
     const zHi = base.high, zLo = base.low;
-    let broken = false;
     for (let k = j + 1; k < n; k++) {
       const x = candles[k];
-      if (up ? x.close < zLo : x.close > zHi) { broken = true; break; }  // zone broken
+      if (up ? x.close < zLo : x.close > zHi) break;  // zone broken
       const touched = up ? x.low <= zHi : x.high >= zLo;
       if (!touched) continue;
       const rejected = up ? x.close > zHi : x.close < zLo;               // first touch decides: used once
       if (rejected && k >= n - FRESH_BARS && (!best || k > best.k)) best = { k, up, zHi, zLo, baseTs: base.time };
       break;
     }
-    if (!broken && !alive) alive = { up, zHi, zLo, baseTs: base.time };
+    /* the loop above stops at the first touch, so a zone used once and closed through LATER is checked here: a dead zone is never drawn as one being watched */
+    if (!alive && !candles.slice(j + 1).some(x => (up ? x.close < zLo : x.close > zHi))) alive = { up, zHi, zLo, baseTs: base.time };
   }
   const lastTs = candles[n - 1].time;
   const zoneOf = (z: { up: boolean; zHi: number; zLo: number; baseTs: number }): StrategyOverlay['zones'][number] => ({ top: z.zHi, bottom: z.zLo, fromTs: z.baseTs, toTs: lastTs, kind: z.up ? 'demand' : 'supply', labelKey: z.up ? 'STRAT_OV_DEMAND' : 'STRAT_OV_SUPPLY' });

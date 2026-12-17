@@ -73,9 +73,9 @@ test('L2. PerpSpotCard: no English literal left, same cut and lean mapping as th
   for (const lit of ['Perps vs Spot', 'FUTURES ACTIVITY VS NORMAL', 'FUTURES LEADING', 'SPOT LEADING', 'CANNOT MEASURE', 'Spot Absorption', "'NORMAL'"]) assert.ok(!src.includes(lit), `English literal still in the card: ${lit}`);
   assert.doesNotMatch(src, /reading\.explanation|absorption\.observation/, 'the card still renders the library English, which would stay English in ru/ko/zh/ar');
   const delta = /const delta = sp - pp;[\s\S]*?delta >= (\d+)[\s\S]*?delta <= -(\d+)/.exec(lib); assert.ok(delta, 'control: the library cut was not found');
-  assert.match(src, new RegExp(`sp - pp >= ${delta![1]} \\? t\\('PERP_SPOT_ABSORB_SPOT'`), 'the card spot-led cut differs from the library');
-  assert.match(src, new RegExp(`sp - pp <= -${delta![2]} \\? t\\('PERP_SPOT_ABSORB_PERP'`), 'the card perp-led cut differs from the library');
-  for (const [lean, k] of [['perp', 'PERP_SPOT_VERDICT_PERP'], ['spot', 'PERP_SPOT_VERDICT_SPOT'], ['normal', 'PERP_SPOT_VERDICT_NORMAL']]) assert.match(src, new RegExp(`reading\\.lean === '${lean}' \\? t\\('${k}'\\)`), `verdict for ${lean} is not ${k}`);
+  assert.match(src, new RegExp(`sp - pp >= ${delta![1]} \\? t\\('PERP_SPOT_ABSORB_SPOT2'`), 'the card spot-led cut differs from the library');   /* RE-ANCHORED for #3257: the verdict and absorption keys are the ...2 ones (Futures share high / low; no cause named) */
+  assert.match(src, new RegExp(`sp - pp <= -${delta![2]} \\? t\\('PERP_SPOT_ABSORB_PERP2'`), 'the card perp-led cut differs from the library');
+  for (const [lean, k] of [['perp', 'PERP_SPOT_VERDICT_PERP2'], ['spot', 'PERP_SPOT_VERDICT_SPOT2'], ['normal', 'PERP_SPOT_VERDICT_NORMAL']]) assert.match(src, new RegExp(`reading\\.lean === '${lean}' \\? t\\('${k}'\\)`), `verdict for ${lean} is not ${k}`);
   assert.match(src, /t\('PERP_SPOT_VERDICT_UNKNOWN'\)/); assert.match(src, /t\('PERP_SPOT_TITLE', \{ coin: coin\.toUpperCase\(\) \}\)/);
   assert.match(src, /absorption\?\.available && \(/, 'the Spot Absorption block must stay hidden when the data is unavailable');
   assert.ok(lib.includes("'Spot data unavailable for this coin"), 'control: the library still carries the English the AI reads');

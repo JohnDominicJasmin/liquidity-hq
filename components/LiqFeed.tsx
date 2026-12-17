@@ -1,17 +1,17 @@
 'use client';
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { BINANCE_SYMS, BYBIT_SYMS, symbolDenominationFactor, venueSymbols } from '@/lib/coins';
-import { liqPerTokenFactor } from '@/lib/liqUnits';
+import { storedPerToken } from '@/lib/liqUnits';
 import { priceText } from '@/lib/numberFormat';
 import { bucketSz } from '@/lib/liqClusters';
 import { getSupabase } from '@/lib/supabase';
-import { Warn } from '@/components/icons';
 import { T } from '@/lib/tables';
 import Tip from '@/components/Tip';
 import { SkeletonBar } from '@/components/Skeleton';
 import { useLabels } from '@/lib/labels';
 import { socketNeedsReconnect, dropSocket, onPageResume } from '@/lib/socketResume';
 import { reconnectDelayMs, linkState, onBackOnline } from '@/lib/reconnectDelay';
+import { sentenceCase } from '@/lib/sentenceCase';
 
 /* ── Types ── */
 interface LiqEvent {
@@ -76,20 +76,26 @@ function coinFromSym(sym: string): string {
   return sym.replace(/^\d+/, '').replace(/USDT$|BUSD$|USDC$/, '');
 }
 /** The names a coin is stored under in lhq_liq_events: the coin id and the base of each venue's symbol (1000PEPEUSDT -> PEPE), upper case. */
-function storedCoinNames(coinUpper: string): string[] {
+export function storedCoinNames(coinUpper: string): string[] {
   const v = venueSymbols(coinUpper.toLowerCase());
   return [...new Set([coinUpper, v.bybit ? coinFromSym(v.bybit) : '', v.binance ? coinFromSym(v.binance) : ''].filter(Boolean))];
 }
-type StoredRow = { coin: string; side: string; usd: number; price: number; source: string; ts: number };
+export type StoredRow = { coin: string; side: string; usd: number; price: number; source: string; ts: number; per_token?: boolean | null };
 /** Newest-first pages of the stored events of the last 24 h (all coins when `coins` is null), returned oldest first. A page shorter than SB_PAGE ends the read. */
-async function readStored(sb: NonNullable<ReturnType<typeof getSupabase>>, since: number, coins: string[] | null, maxPages: number, onPartial?: () => void): Promise<StoredRow[]> {
+export async function readStored(sb: NonNullable<ReturnType<typeof getSupabase>>, since: number, coins: string[] | null, maxPages: number, onPartial?: () => void): Promise<StoredRow[]> {
   const rows: StoredRow[] = [];
+  /* `per_token` is read when the column exists (migration 20261211x); before it is applied the read drops it and every row is converted by its coin's listing, as before. */
+  let cols = 'coin, side, usd, price, source, ts, per_token';
   for (let page = 0; page < maxPages; page++) {
-    let q = sb.from(T.liq_events).select('coin, side, usd, price, source, ts').gte('ts', since).order('ts', { ascending: false });
-    if (coins) q = q.in('coin', coins);
-    const { data, error } = await q.range(page * SB_PAGE, page * SB_PAGE + SB_PAGE - 1);
+    const run = () => {
+      let q = sb.from(T.liq_events).select(cols).gte('ts', since).order('ts', { ascending: false });
+      if (coins) q = q.in('coin', coins);
+      return q.range(page * SB_PAGE, page * SB_PAGE + SB_PAGE - 1);
+    };
+    let { data, error } = await run();
+    if (error && /per_token/i.test(String(error.message ?? ''))) { cols = 'coin, side, usd, price, source, ts'; ({ data, error } = await run()); }
     if (error || !data) { onPartial?.(); break; }
-    rows.push(...(data as StoredRow[]));
+    rows.push(...(data as unknown as StoredRow[]));
     if (data.length < SB_PAGE) break;
     if (page === maxPages - 1) onPartial?.();   // the last page allowed came back full: older rows were not read
   }
@@ -134,7 +140,7 @@ function fmtEventPrice(price: number): string {
  *  The live event ticker goes with it. The owner was offered "keep the ticker,
  *  drop the duplicated bars" and chose to hide the card - recorded here so it
  *  does not come back as an oversight. */
-export default function LiqFeed({ onClusters, coinFilter, headless = false, onHistoryVenues, onHistoryPartial }: { onClusters?: (clusters: Bucket[]) => void; coinFilter: string; headless?: boolean; onHistoryVenues?: (only: 'BN' | 'BB' | null) => void; onHistoryPartial?: (partial: boolean) => void }) {
+export default function LiqFeed({ onClusters, coinFilter, headless = false, onHistoryVenues, onHistoryPartial, onHistoryReadAt }: { onClusters?: (clusters: Bucket[]) => void; coinFilter: string; headless?: boolean; onHistoryVenues?: (only: 'BN' | 'BB' | null) => void; onHistoryPartial?: (partial: boolean) => void; onHistoryReadAt?: (at: number | null) => void }) {
   const { t } = useLabels();
   const [feed,     setFeed]     = useState<LiqEvent[]>([]);
   const [stats,    setStats]    = useState<Stats>({ longUsd: 0, shortUsd: 0, count: 0 });
@@ -230,9 +236,9 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
       onHistoryVenues?.(only);   // the /liq ladder and the Arena chart read the same table and say the same thing
     }
     const seen = new Set(historyRef.current.map(e => `${e.ts}_${e.coin}_${e.price}_${e.side}_${e.source}`));
-    /* STORED ROWS KEEP THE VENUE'S RAW PRICE: converted to per-token before they are compared with live events or merged (lib/liqUnits.ts). */
+    /* A STORED ROW IS PER-TOKEN WHEN MARKED, THE VENUE'S RAW PRICE WHEN NOT: converted to per-token before it is compared with live events or merged (lib/liqUnits.ts). */
     const newEvts = data
-      .map(r => ({ ...r, price: r.price * liqPerTokenFactor(r.coin, r.source) }))
+      .map(r => ({ ...r, price: storedPerToken(r) }))
       .filter(r => !seen.has(`${r.ts}_${r.coin}_${r.price}_${r.side}_${r.source}`))
       .map(r => ({
         id: ++idCounter,
@@ -256,6 +262,10 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
   const [partialBy, setPartialBy] = useState<Record<string, boolean>>({});
   const historyPartial = partialBy[coinFilter] ?? partialBy.ALL ?? false;
   useEffect(() => { onHistoryPartial?.(historyPartial); }, [historyPartial, onHistoryPartial]);
+  /* WHEN THE STORED HISTORY WAS READ (the age of the clusters' stored part: the live events join it as they arrive), per coin read with the all-coins read standing for a coin that has not had its own. */
+  const [readAtBy, setReadAtBy] = useState<Record<string, number>>({});
+  const historyReadAt = readAtBy[coinFilter] ?? readAtBy.ALL ?? null;
+  useEffect(() => { onHistoryReadAt?.(historyReadAt); }, [historyReadAt, onHistoryReadAt]);
 
   /* THE 1h FIGURES ARE SHOWN ONLY ONCE THE STORED HOUR IS IN (#1651): a panel opened seconds ago used to read $0 and 0 events beside
      "waiting", which is a claim nothing had been read to support. Per read, keyed like `partialBy`: undefined while it runs. */
@@ -274,7 +284,7 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
     loadedCoinsRef.current.add(cf);
     let partial = false;
     readStored(sb, Date.now() - SB_WIN_MS, storedCoinNames(cf), SB_PAGES_COIN, () => { partial = true; })
-      .then(rows => { setPartialBy(m => ({ ...m, [cf]: partial })); mergeStored(rows, true); setHourBy(m => ({ ...m, [cf]: coversStatsWindow(rows, partial) })); })
+      .then(rows => { setPartialBy(m => ({ ...m, [cf]: partial })); setReadAtBy(m => ({ ...m, [cf]: Date.now() })); mergeStored(rows, true); setHourBy(m => ({ ...m, [cf]: coversStatsWindow(rows, partial) })); })
       .catch(() => { loadedCoinsRef.current.delete(cf); setHourBy(m => ({ ...m, [cf]: false })); });
   }, [coinFilter, mergeStored]);
 
@@ -470,7 +480,7 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
       const since = Date.now() - SB_WIN_MS;
       let partial = false;
       readStored(sb, since, null, SB_PAGES_ALL, () => { partial = true; })
-        .then(rows => { setPartialBy(m => ({ ...m, ALL: partial })); mergeStored(rows, false); setHourBy(m => ({ ...m, ALL: coversStatsWindow(rows, partial) })); })
+        .then(rows => { setPartialBy(m => ({ ...m, ALL: partial })); setReadAtBy(m => ({ ...m, ALL: Date.now() })); mergeStored(rows, false); setHourBy(m => ({ ...m, ALL: coversStatsWindow(rows, partial) })); })
         .catch(() => { setPartialBy(m => ({ ...m, ALL: true })); setHourBy(m => ({ ...m, ALL: false })); /* the live feed and the coin read still run */ });
 
       /* The browser no longer saves liquidations (#1632 item 4): the server process collects them (lib/liqCollector.ts). The tab still READS the last 24 h above and shows its own live events. */
@@ -513,7 +523,6 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
       <div className="liqfeed-header">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 'var(--fs-card-title)', fontWeight: 700, color: 'var(--txt)' }}>
-            <svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M11 1.5 3.5 11.5H9L8 18.5 16 8H10.5L11 1.5Z" fill="currentColor" /></svg>
             <Tip text={t('LIQ_FEED_TOOLTIP')}>{t('LIQ_FEED_TITLE')}</Tip>
           </span>
           <span className={`liqfeed-dot liqfeed-dot-${bnStatus}`} title={t('LIQ_FEED_BINANCE_STATUS_TITLE', { status: bnStatus })} />
@@ -521,8 +530,8 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
         </div>
         <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>
           {t('LIQ_FEED_SOURCES_LINE', { status: msgCount > 0 ? t('LIQ_FEED_EVENTS_COUNT', { count: msgCount }) : t('LIQ_FEED_WAITING') })}
-          {histOnly && <> · {t('LIQ_FEED_HISTORY_ONE_VENUE', { venue: histOnly === 'BN' ? 'Binance' : 'Bybit' })}</>}
-          {historyPartial && <> · {t('LIQ_HISTORY_PARTIAL')}</>}
+          {histOnly && <>, {t('LIQ_FEED_HISTORY_ONE_VENUE', { venue: histOnly === 'BN' ? 'Binance' : 'Bybit' })}</>}
+          {historyPartial && <>, {t('LIQ_HISTORY_PARTIAL')}</>}
         </span>
       </div>
 
@@ -540,7 +549,7 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
               {' '}{t('LIQ_FEED_CASCADE_WIPED', { amount: fmtUSD(cascade.totalUsd) })}
             </span>
             {cascade.coins.length > 0 && (
-              <span className="liq-cascade-coins"> · {cascade.coins.join(', ')}</span>
+              <span className="liq-cascade-coins">, {cascade.coins.join(', ')}</span>
             )}
           </div>
         </div>
@@ -572,9 +581,10 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
             <div className="liqfeed-bias-bar liqfeed-bias-short" style={{ width: `${(stats.shortUsd / totalUsd) * 100}%` }} />
           </div>
           <div className="liqfeed-bias-label">
-            {longDom  && <span style={{ color: 'var(--red)', display: 'inline-flex', alignItems: 'center', gap: 5 }}><Warn /> {t('LIQ_FEED_BIAS_LONG_DOM')}</span>}
-            {shortDom && <span style={{ color: 'var(--green-2)' }}>{t('LIQ_FEED_BIAS_SHORT_DOM')}</span>}
-            {!longDom && !shortDom && <span style={{ color: 'var(--txt3)' }}>{t('LIQ_FEED_BIAS_BALANCED')}</span>}
+            {/* A PLAIN READING OF THE LAST HOUR, not a cause or a direction call (PM 2026-12-11): one side was liquidated more than the other, and that is all it says. */}
+            {longDom  && <span style={{ color: 'var(--red)' }}>{t('LIQ_FEED_BIAS_LONG_DOM2')}</span>}
+            {shortDom && <span style={{ color: 'var(--green-2)' }}>{t('LIQ_FEED_BIAS_SHORT_DOM2')}</span>}
+            {!longDom && !shortDom && <span style={{ color: 'var(--txt3)' }}>{t('LIQ_FEED_BIAS_BALANCED2')}</span>}
           </div>
         </>
       )}

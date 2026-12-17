@@ -24,14 +24,14 @@ import { AUTH_READY, AUTH_SKIP_REASON, signedInContext, gotoSignedIn } from './_
  * So the fixture is built so the two bars DISAGREE BY CONSTRUCTION:
  *
  *     166 closed bars   ratio 10   the baseline
- *     last closed bar   ratio 14   relative 1.40x  -> FUTURES LEADING
+ *     last closed bar   ratio 14   relative 1.40x  -> FUTURES SHARE HIGH
  *     forming bar       ratio 10   relative 1.00x  -> NORMAL
  *
- * Reading the closed bar gives FUTURES LEADING. Reading the forming bar gives
+ * Reading the closed bar gives FUTURES SHARE HIGH. Reading the forming bar gives
  * NORMAL. One fixture, two possible answers, and only one of them is right.
  *
  * VERIFIED BY WATCHING IT FAIL, which is the only evidence a regression test
- * works: this reported NORMAL against the pre-fix build and FUTURES LEADING
+ * works: this reported NORMAL against the pre-fix build and FUTURES SHARE HIGH
  * after. I shipped a test earlier today that passed on a build without the fix
  * in it, so that check is now the standard rather than the exception.
  */
@@ -120,7 +120,7 @@ test.describe('Perps vs Spot reads the last CLOSED hour', () => {
     const ctx = await signedInContext(browser, 'a');
     const page = await ctx.newPage();
     try {
-      /* Closed bar ratio 14 -> relative 1.40 -> FUTURES LEADING.
+      /* Closed bar ratio 14 -> relative 1.40 -> FUTURES SHARE HIGH.
          Forming bar ratio 10 -> relative 1.00 -> NORMAL. */
       await pinBars(page, { perpLast: 140_000_000, perpForming: 3_000_000 });
       const text = await cardText(page);
@@ -130,23 +130,23 @@ test.describe('Perps vs Spot reads the last CLOSED hour', () => {
         `own normal, which is past the 1.30 threshold the owner approved, but the card reports ` +
         `what the incomplete bar says. At two minutes past the hour that bar holds ~3% of an ` +
         `hour's volume. Card: ${text}`)
-        .toMatch(/FUTURES LEADING/i);
+        .toMatch(/FUTURES SHARE HIGH/i);
     } finally { await ctx.close(); }
   });
 
-  test('THE MIRROR: it is not just always saying FUTURES LEADING', async ({ browser }) => {
+  test('THE MIRROR: it is not just always saying FUTURES SHARE HIGH', async ({ browser }) => {
     const ctx = await signedInContext(browser, 'a');
     const page = await ctx.newPage();
     try {
       /* Same shape, opposite direction. Closed bar ratio 7 -> relative 0.70 ->
-         SPOT LEADING, under the 0.75 threshold. Without this, a build that
-         hardcoded "FUTURES LEADING" would pass the test above. */
+         FUTURES SHARE LOW, under the 0.75 threshold. Without this, a build that
+         hardcoded "FUTURES SHARE HIGH" would pass the test above. */
       await pinBars(page, { perpLast: 70_000_000, perpForming: 100_000_000 });
       const text = await cardText(page);
       expect(text,
         `a closed bar at 0.70x its own normal is past the SPOT_LED_AT threshold and should ` +
-        `read SPOT LEADING. Card: ${text}`)
-        .toMatch(/SPOT LEADING/i);
+        `read FUTURES SHARE LOW. Card: ${text}`)
+        .toMatch(/FUTURES SHARE LOW/i);
     } finally { await ctx.close(); }
   });
 
@@ -162,7 +162,7 @@ test.describe('Perps vs Spot reads the last CLOSED hour', () => {
       expect(text,
         `nothing is happening in this series and the card claims a lean. Card: ${text}`)
         .toMatch(/NORMAL/i);
-      expect(text, 'a quiet series produced a lean verdict').not.toMatch(/FUTURES LEADING|SPOT LEADING/i);
+      expect(text, 'a quiet series produced a lean verdict').not.toMatch(/FUTURES SHARE (HIGH|LOW)|FUTURES LEADING|SPOT LEADING/i);
     } finally { await ctx.close(); }
   });
 

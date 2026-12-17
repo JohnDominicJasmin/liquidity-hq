@@ -1,9 +1,10 @@
 'use client';
+import { signInReturnHref } from '@/lib/signInWall';
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/components/AuthProvider';
 import { isGatedTf, FREE_FALLBACK_TF } from '@/lib/limits';
-import { useSettings } from '@/lib/settings';
+import { useSettings, DEFAULT_SETTINGS } from '@/lib/settings';
 import { THRESHOLD_RANGES, clampThreshold, type ThresholdField } from '@/lib/alertThresholdRanges';
 import CoinMultiSelect from '@/components/CoinMultiSelect';
 import ThemeChips from '@/components/ThemeChips';
@@ -14,15 +15,23 @@ import PageHint from '@/components/PageHint';
 import { SkeletonBar } from '@/components/Skeleton';
 import LanguageSelect from '@/components/LanguageSelect';
 import { useLabels } from '@/lib/labels';
+import { formatPlanDate } from '@/lib/planDate';
 import { playPing, unlockAudio, previewSound, SOUND_IDS, type SoundId } from '@/lib/arenaSound';
 import { normaliseSoundPrefs, type ArenaSoundPrefs } from '@/lib/arenaSoundPrefs';
 import type { LabelKey } from '@/lib/labelKeys';
-import { getSupabase, getAuthToken } from '@/lib/supabase';
+import InstallAppRow from '@/components/InstallAppRow';
+import { getAuthToken } from '@/lib/supabase';
 import { deadlineSignal } from '@/lib/deadlineSignal';
-import { friendlyAuthError } from '@/lib/authErrors';
-import { updatePassword } from '@/lib/authSession';
+import { Turnstile, type TurnstileInstance } from '@marsidev/react-turnstile';
+import CaptchaStuckHint from '@/components/CaptchaStuckHint';
 import { subscriptionPanelView, type SubPanelView } from '@/lib/subscriptionPanel';
 import { WHOP_MANAGE_URL } from '@/lib/checkout';
+import DownloadMyData from '@/components/DownloadMyData';
+import ChangeEmail from '@/components/ChangeEmail';
+import { notificationBlockedKey } from '@/lib/notificationHelp';
+import SubscriptionCancel from '@/components/SubscriptionCancel';
+import DeleteAccount from '@/components/DeleteAccount';
+import EmailPreferences from '@/components/EmailPreferences';
 import PasswordField from '@/components/PasswordField';
 import { passwordMeetsPolicy } from '@/lib/passwordPolicy';
 import { Lock } from '@/components/icons';
@@ -44,7 +53,7 @@ const RISK_PRESETS = ['0.25', '0.5', '1', '1.5', '2'];
    onConsentChange feeds back into state here, so the stored value stays the
    single source of truth and this toggle cannot drift from PostHogProvider. */
 function AnalyticsConsentToggle() {
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
   const [state, setState] = useState<ConsentState>('unknown');
 
   useEffect(() => {
@@ -189,15 +198,22 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 /** How long the failed-test state stays: the reason is a sentence, so it stays longer than the plain result. */
 function testWhyMs(res: Response | null): number { return res?.ok ? 3000 : 8000; }
 
+const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? '';
+
+/* The range picked at setup, in the words the setup used (components/OnboardingFlow.tsx). */
+const ACCOUNT_RANGE_LABELS: Record<string, LabelKey> = {
+  '1k5k': 'ONBOARDING_FLOW_ACCT_1K_5K', '5k25k': 'ONBOARDING_FLOW_ACCT_5K_25K', '25k100k': 'ONBOARDING_FLOW_ACCT_25K_100K', '100kplus': 'ONBOARDING_FLOW_ACCT_100K_PLUS',
+};
+
 export default function SettingsPage() {
-  const { t } = useLabels();
+  const { t, locale } = useLabels();
   const { user, loading: authLoading, signOut, signOutAllDevices, entitlementStatus: authEntitlement, entitlementsLoading } = useAuth();
   const [confirmAll, setConfirmAll] = useState(false);
   /* the plan is not known yet (#1651): the default-timeframe chips are not drawn locked, and a Pro-only saved value is not shown selected, until it is */
   const planResolving = authLoading || (!!user && entitlementsLoading);
   /* the status as this page reads it: 'loading' while the plan resolves, so the saved-timeframe expression below (pinned by arenaSoundPrefs F2) shows no chip selected until the plan is known */
   const entitlementStatus: typeof authEntitlement | 'loading' = planResolving ? 'loading' : authEntitlement;
-  const { settings, update } = useSettings();
+  const { settings, update, chosen } = useSettings();
   // Held WITH the account it was read for (QA, #1499): when the signed-in user changes, the
   // previous account's answer used to stay on screen until the new read landed. Anyone
   // else's answer now reads as 'loading'.
@@ -211,6 +227,8 @@ export default function SettingsPage() {
   const tgLinkRef  = useRef<HTMLAnchorElement>(null);
   // #1309 item 21: the push toggle used to flip to "on" whatever the server said.
   const [pushError,    setPushError]    = useState(false);
+  // 142u: what used to be a browser alert() box, as a line under the toggle.
+  const [pushNote,     setPushNote]     = useState<LabelKey | null>(null);
   // #1309 item 27: what the risk % field is showing while it is being edited, as TEXT.
   // null = follow the saved number. A number-only value can't hold "0" on the way to
   // "0.5": `settings.risk_pct || ''` blanked the field the moment a 0 was typed.
@@ -227,7 +245,7 @@ export default function SettingsPage() {
 
   // ── Subscription / cancel-a-plan (#1396) ──
   // `provider` and `cancelAtPeriodEnd` are #1630 Step 1: which processor the row is on, and whether it is set to stop renewing.
-  type SubState = { role: string; lsStatus: string | null; currentPeriodEnd: string | null; hasSubscription: boolean; canCancel: boolean; provider?: string | null; cancelAtPeriodEnd?: boolean };
+  type SubState = { role: string; lsStatus: string | null; currentPeriodEnd: string | null; hasSubscription: boolean; canCancel: boolean; provider?: string | null; cancelAtPeriodEnd?: boolean; canResume?: boolean; testMode?: boolean; plan?: string | null };
   const [sub, setSub] = useState<SubState | null>(null);
 
   useEffect(() => {
@@ -263,6 +281,12 @@ export default function SettingsPage() {
   // generic "set/update" action rather than trying to branch copy on
   // account type. updateUser() works identically either way. ──
   const [pwNew, setPwNew]           = useState('');
+  const [pwCurrent, setPwCurrent]   = useState('');
+  const [pwNeedsSignIn, setPwNeedsSignIn] = useState(false);
+  const [pwCaptcha, setPwCaptcha]     = useState('');
+  const [pwCaptchaErr, setPwCaptchaErr] = useState(false);
+  const [pwCaptchaTry, setPwCaptchaTry] = useState(0);
+  const pwTurnstileRef = useRef<TurnstileInstance>(null);
   const [pwConfirm, setPwConfirm]   = useState('');
   const [pwLoading, setPwLoading]   = useState(false);
   const [pwError, setPwError]       = useState('');
@@ -327,21 +351,67 @@ export default function SettingsPage() {
     }).catch(() => {});
   }, []);
 
+  /* A SUBSCRIPTION THIS BROWSER ALREADY HOLDS BELONGS TO WHOEVER IS SIGNED IN HERE (alerts hunt, PM 2026-12-11). Once per account on this page, when the plan allows push and the permission is granted, the browser's subscription is sent again: the
+     server moves a row to the caller only when the keys match, which is this same browser, so "Push active" is true for this account and alerts reach it. */
+  const pushClaimedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!user || authEntitlement !== 'entitled' || pushClaimedFor.current === user.id) return;
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    pushClaimedFor.current = user.id;
+    void (async () => {
+      try {
+        const reg = await navigator.serviceWorker.ready;
+        const sub = await reg.pushManager.getSubscription();
+        if (!sub) return;
+        const token = await getAuthToken();
+        const res = await fetch('/api/push/subscribe', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+          body: JSON.stringify(sub.toJSON()),
+        });
+        if (res.ok) setPushEnabled(true);
+      } catch { /* the toggle keeps what the browser says; the next visit tries again */ }
+    })();
+  }, [user?.id, authEntitlement]);  // eslint-disable-line react-hooks/exhaustive-deps
+
   async function savePassword() {
-    if (!pwNew) return;
+    if (!pwNew || pwLoading) return;   // Enter on the confirm field is not the button: no second request while one runs
     if (pwNew !== pwConfirm) { setPwError(t('SETTINGS_PASSWORD_MISMATCH')); return; }
     if (!passwordMeetsPolicy(pwNew)) { setPwError(t('LOGIN_PASSWORD_POLICY_ERROR')); return; }
-    const sb = getSupabase();
-    if (!sb) return;
+    if (pwCurrent && TURNSTILE_SITE_KEY && !pwCaptcha) { setPwError(t('LOGIN_ERROR_COMPLETE_VERIFICATION')); return; }
     setPwLoading(true);
     setPwError('');
+    setPwNeedsSignIn(false);
     setPwSaved(false);
-    // Bounded (#1173): a stale session whose refresh never answers left this
-    // button spinning forever.
-    const { error } = await updatePassword(sb, pwNew);
+    /* THROUGH THE SERVER (account hunt S3): it checks the current password with Auth (or a sign-in within 10 minutes when none was set), changes the password and ends every other session. Bounded. */
+    try {
+      const token = await getAuthToken();
+      const r = await fetch('/api/account/password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify({ newPassword: pwNew, ...(pwCurrent ? { currentPassword: pwCurrent } : {}), ...(pwCaptcha ? { captchaToken: pwCaptcha } : {}) }),
+        signal: deadlineSignal(30_000),
+      });
+      if (pwCurrent && TURNSTILE_SITE_KEY) { pwTurnstileRef.current?.reset(); setPwCaptcha(''); }   // a check token is single-use
+      if (!r.ok) {
+        const code = ((await r.json().catch(() => null)) as { error?: string } | null)?.error;
+        if (code === 'recent_signin_required') setPwNeedsSignIn(true);
+        else if (code === 'wrong_current_password') setPwError(t('SETTINGS_PASSWORD_WRONG_CURRENT'));
+        else if (code === 'same_password') setPwError(t('AUTH_ERR_SAME_PASSWORD'));
+        else if (code === 'weak_password') setPwError(t('LOGIN_PASSWORD_POLICY_ERROR'));
+        else if (code === 'captcha_failed') setPwError(t('LOGIN_ERROR_COMPLETE_VERIFICATION'));
+        else if (code === 'rate_limited') setPwError(t('AUTH_ERR_RATE_LIMIT'));
+        else setPwError(t('AUTH_ERR_NETWORK'));
+        setPwLoading(false);
+        return;
+      }
+    } catch {
+      setPwError(t('AUTH_ERR_NETWORK'));
+      setPwLoading(false);
+      return;
+    }
     setPwLoading(false);
-    if (error) { setPwError(friendlyAuthError(error.message, t)); return; }
-    setPwNew(''); setPwConfirm('');
+    setPwNew(''); setPwConfirm(''); setPwCurrent('');
     setPwSaved(true);
     setTimeout(() => setPwSaved(false), 3000);
   }
@@ -350,6 +420,7 @@ export default function SettingsPage() {
     if (pushWorking) return;
     setPushWorking(true);
     setPushError(false);
+    setPushNote(null);
     // The caption says "Couldn't turn on", so only a failed turn-ON may show it
     // (QA, #1499). A failed turn-off leaves the toggle on, which is the truth.
     const turningOn = !pushEnabled;
@@ -360,12 +431,14 @@ export default function SettingsPage() {
         const sub = await reg.pushManager.getSubscription();
         if (sub) {
           const token = await getAuthToken();
-          await fetch('/api/push/subscribe', {
+          const del = await fetch('/api/push/subscribe', {
             method: 'DELETE',
             headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
             body: JSON.stringify({ endpoint: sub.endpoint }),
           });
-          await sub.unsubscribe();
+          /* Both answers are read: the server must have dropped the row AND the browser its subscription, or the toggle stays on (it says what is true). */
+          if (!del.ok) throw new Error(`push unsubscribe rejected: HTTP ${del.status}`);
+          if (!(await sub.unsubscribe())) throw new Error('push unsubscribe refused by the browser');
         }
         setPushEnabled(false);
       } else {
@@ -374,13 +447,16 @@ export default function SettingsPage() {
         // requestPermission method - feature-detect it rather than assume,
         // same as app/arena/page.tsx.
         if (!('Notification' in window) || typeof Notification.requestPermission !== 'function') {
-          alert(t('SETTINGS_PUSH_UNSUPPORTED'));
+          // 142ci: an iPhone or iPad gets push only from the Home Screen copy of the app; "not supported" was the whole answer.
+          const appleTouch = /iPhone|iPad|iPod/.test(navigator.userAgent) && !window.matchMedia('(display-mode: standalone)').matches;
+          if (appleTouch) { setPushNote('SETTINGS_PUSH_IOS_HOMESCREEN'); return; }
+          setPushNote('SETTINGS_PUSH_UNSUPPORTED');
           return;
         }
         const permission = await Notification.requestPermission();
-        if (permission !== 'granted') return;
+        if (permission !== 'granted') { if (permission === 'denied') setPushNote(notificationBlockedKey()); return; }
         const vapidKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
-        if (!vapidKey) { alert(t('SETTINGS_PUSH_UNAVAILABLE')); return; }
+        if (!vapidKey) { setPushNote('SETTINGS_PUSH_UNAVAILABLE'); return; }
         const reg = await navigator.serviceWorker.ready;
         const sub = await reg.pushManager.subscribe({
           userVisibleOnly: true,
@@ -410,6 +486,7 @@ export default function SettingsPage() {
     }
   }
 
+  /* A subscription the push service no longer takes is renewed here and tried once more, rather than asking the person to switch it off and on. */
   async function handleTestPush() {
     setTestResult('idle');
     setTestWhy(null);
@@ -430,7 +507,7 @@ export default function SettingsPage() {
   if (!authLoading && !user) {
     const LOCKED = [
       t('SETTINGS_SECTION_ACCOUNT'), t('SETTINGS_SECTION_WATCHLIST2'), t('SETTINGS_SECTION_TRADING_PROFILE2'),
-      t('SETTINGS_SECTION_ARENA_DEFAULTS2'), t('SETTINGS_SECTION_NOTIFICATIONS2'), t('SETTINGS_SECTION_DASHBOARD_SECTIONS2'),
+      t('SETTINGS_SECTION_ARENA_DEFAULTS2'), t('SETTINGS_SECTION_NOTIFICATIONS2'),
       t('SETTINGS_SECTION_TELEGRAM2'),
     ];
     return (
@@ -479,7 +556,7 @@ export default function SettingsPage() {
             }}>
               {t('SETTINGS_CREATE_FREE_ACCOUNT')}
             </Link>
-            <Link href="/login" style={{
+            <Link href={signInReturnHref('/settings')} style={{
               flex: 1, display: 'block', padding: '9px 0', borderRadius: 'var(--radius-card)',
               border: '0.5px solid var(--bdr)', color: 'var(--txt2)',
               fontSize: 'var(--fs-caption)', fontWeight: 600, textAlign: 'center', textDecoration: 'none',
@@ -523,9 +600,33 @@ export default function SettingsPage() {
           <div className="st-field-value">{user?.email}</div>
         </div>
 
+        <ChangeEmail />
+
         <div className="st-field">
           <div className="st-field-label">{t('SETTINGS_PASSWORD_LABEL')}</div>
           <div className="st-desc">{t('SETTINGS_PASSWORD_DESC')}</div>
+          <PasswordField
+            label={t('SETTINGS_PASSWORD_CURRENT_LABEL')}
+            value={pwCurrent}
+            onChange={setPwCurrent}
+            autoComplete="current-password"
+          />
+          <div className="st-desc" style={{ marginTop: 4, marginBottom: 8 }}>{t('SETTINGS_PASSWORD_CURRENT_HINT')}</div>
+          {TURNSTILE_SITE_KEY && !!pwCurrent && (
+            <>
+              <CaptchaStuckHint waiting={!pwCaptcha} widgetId="cf-turnstile-settings-password" errored={pwCaptchaErr} onRetry={() => { setPwCaptchaErr(false); setPwCaptcha(''); setPwCaptchaTry(n => n + 1); }} />
+              <Turnstile
+                key={pwCaptchaTry}
+                id="cf-turnstile-settings-password"
+                ref={pwTurnstileRef}
+                siteKey={TURNSTILE_SITE_KEY}
+                onSuccess={tok => { setPwCaptchaErr(false); setPwCaptcha(tok); }}
+                onExpire={() => setPwCaptcha('')}
+                onError={() => { setPwCaptcha(''); setPwCaptchaErr(true); }}
+                className="login-turnstile"
+              />
+            </>
+          )}
           <PasswordField
             label={t('LOGIN_PASSWORD_NEW_PLACEHOLDER')}
             value={pwNew}
@@ -550,8 +651,19 @@ export default function SettingsPage() {
             {pwLoading ? <span className="login-spinner" /> : t('SETTINGS_PASSWORD_SAVE_BUTTON')}
           </button>
           {pwError && <div className="login-error" data-testid="login-error">{pwError}</div>}
+          {pwNeedsSignIn && (
+            <div className="login-error" data-testid="login-error" role="alert">
+              {t('ACCOUNT_SIGN_IN_AGAIN_TO_CONTINUE')}{' '}
+              {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+              <a href={`/login?reauth=1&next=${encodeURIComponent('/settings')}`} data-testid="password-sign-in-again" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, color: 'inherit', fontWeight: 700, textDecoration: 'underline' }}>{t('SIGN_IN_AGAIN_LINK')}</a>
+            </div>
+          )}
           {pwSaved && <div className="login-success-desc">{t('SETTINGS_PASSWORD_SAVED')}</div>}
         </div>
+
+        <EmailPreferences />
+
+        <DownloadMyData />
 
         <button
           className="st-signout-btn"
@@ -610,28 +722,35 @@ export default function SettingsPage() {
         </div>
       </Section>
 
-      {/* ── Subscription (#1396). Shown only to users who have a plan to see; free/trial users get nothing here. There is no in-product
-             cancel: the only one called the switched-off Lemon Squeezy route, which no customer can need (#1630). ── */}
+      {/* ── Subscription (#1396). Shown only to users who have a plan to see; free/trial users get nothing here. A Whop subscriber
+             cancels here when this host can (components/SubscriptionCancel.tsx), and on Whop otherwise. ── */}
       {subView && subView.kind !== 'hidden' && (
         <Section title={t('SETTINGS_SECTION_SUBSCRIPTION')}>
           <div className="st-field">
             <div className="st-field-label">{t('SETTINGS_SUB_PLAN_PRO')}</div>
-            {subView.kind === 'cancelled' ? (
+            {sub?.provider === 'whop' && (subView.kind === 'cancellable' || (subView.kind === 'cancelled' && sub.canResume)) ? (
+              <SubscriptionCancel
+                cancelled={subView.kind === 'cancelled'}
+                untilDate={subView.untilDate}
+                testMode={sub.testMode === true}
+                plan={sub.plan ?? null}
+                onChanged={(off) => setSub((s) => (s ? { ...s, cancelAtPeriodEnd: off, canCancel: !off, canResume: off } : s))}
+              />
+            ) : subView.kind === 'cancelled' ? (
               <div className="st-field-value">
                 {subView.untilDate
-                  ? t('SETTINGS_SUB_CANCELLED_UNTIL2', { date: new Date(subView.untilDate).toLocaleDateString() })
+                  ? t('SETTINGS_SUB_CANCELLED_UNTIL2', { date: formatPlanDate(subView.untilDate, locale) })
                   : t('SETTINGS_SUB_CANCELLED_NO_DATE2')}
               </div>
             ) : subView.kind === 'providerManaged' ? (
               /* A Whop subscriber: status, the real renewal date, and where to cancel. Before this they were shown "Managed by
-                 support" - the admin-grant branch - because they have no Lemon Squeezy id and never will. The cancel itself is on
-                 Whop's own Orders page, which keeps paid time to the period end exactly as the Terms say; an in-product button needs
-                 a Whop API key the product does not have (#1630 Step 2). */
+                 support" - the admin-grant branch. This is the view without in-app cancel (no key on this host, or no linked
+                 membership): the cancel is then on Whop's own Orders page, which keeps paid time to the period end. */
               <>
                 <div className="st-field-value">{t('SETTINGS_SUB_ACTIVE')}</div>
                 {subView.untilDate && (
                   <div className="st-desc" style={{ marginTop: 4 }}>
-                    {t('SETTINGS_SUB_RENEWS_ON', { date: new Date(subView.untilDate).toLocaleDateString() })}
+                    {t('SETTINGS_SUB_RENEWS_ON', { date: formatPlanDate(subView.untilDate, locale) })}
                   </div>
                 )}
                 <a className="st-signout-btn" href={WHOP_MANAGE_URL} target="_blank" rel="noopener noreferrer" style={{ marginTop: 8, display: 'inline-block' }}>
@@ -670,11 +789,16 @@ export default function SettingsPage() {
                 aria-label={t('SETTINGS_FIELD_ACCOUNT_SIZE2')}
                 type="number"
                 min="0"
-                placeholder="1000"
-                value={settings.account_size || ''}
+                placeholder={t('SETTINGS_EXAMPLE', { value: DEFAULT_SETTINGS.account_size })}
+                value={chosen.has('account_size') ? settings.account_size || '' : ''}
                 onChange={e => update({ account_size: num(e.target.value) })}
+                /* 142eb: a negative size is brought back to 0 (blank) when the box is left, as the alert thresholds are. */
+                onBlur={() => { if (settings.account_size < 0) update({ account_size: 0 }); }}
               />
             </div>
+            {settings.account_range && ACCOUNT_RANGE_LABELS[settings.account_range] && (
+              <div className="st-desc" data-testid="account-range-picked">{t('SETTINGS_ACCOUNT_RANGE_PICKED', { range: t(ACCOUNT_RANGE_LABELS[settings.account_range]) })}</div>
+            )}
           </div>
           <div className="st-field st-field-half">
             <label className="st-field-label">{t('SETTINGS_FIELD_RISK_PER_TRADE2')}</label>
@@ -686,10 +810,17 @@ export default function SettingsPage() {
                 min="0.1"
                 max="10"
                 step="any"
-                placeholder="1.5"
-                value={riskDraft ?? (settings.risk_pct || '')}
+                placeholder={t('SETTINGS_EXAMPLE', { value: DEFAULT_SETTINGS.risk_pct })}
+                value={riskDraft ?? (chosen.has('risk_pct') ? settings.risk_pct || '' : '')}
                 onChange={e => { setRiskDraft(e.target.value); update({ risk_pct: num(e.target.value) }); }}
-                onBlur={() => setRiskDraft(null)}
+                /* 142eb: the field's own limits (0.1 to 10) hold when it is left, as the alert thresholds do. */
+                onBlur={() => {
+                  setRiskDraft(null);
+                  const r = settings.risk_pct;
+                  if (r > 10) update({ risk_pct: 10 });
+                  else if (r > 0 && r < 0.1) update({ risk_pct: 0.1 });
+                  else if (r < 0) update({ risk_pct: 0 });
+                }}
               />
               <span className="st-affix st-suffix">%</span>
             </div>
@@ -701,8 +832,8 @@ export default function SettingsPage() {
           {RISK_PRESETS.map(p => (
             <button
               key={p}
-              className={`st-preset${String(settings.risk_pct) === p || settings.risk_pct === parseFloat(p) ? ' on' : ''}`}
-              aria-pressed={String(settings.risk_pct) === p || settings.risk_pct === parseFloat(p)}
+              className={`st-preset${chosen.has('risk_pct') && (String(settings.risk_pct) === p || settings.risk_pct === parseFloat(p)) ? ' on' : ''}`}
+              aria-pressed={chosen.has('risk_pct') && (String(settings.risk_pct) === p || settings.risk_pct === parseFloat(p))}
               onClick={() => { setRiskDraft(null); update({ risk_pct: parseFloat(p) }); }}
             >
               {p}%
@@ -710,10 +841,12 @@ export default function SettingsPage() {
           ))}
         </div>
 
-        {settings.account_size > 0 && settings.risk_pct > 0 && (
+        {/* THE RISK LINE COMES FROM CHOSEN VALUES ONLY (path 11 hunt, S1): never from the defaults. */}
+        {chosen.has('account_size') && chosen.has('risk_pct') && settings.account_size > 0 && settings.risk_pct > 0 && (
           <div className="st-at-risk">
             {t('SETTINGS_AT_RISK_PREFIX')}{' '}
-            <strong style={{ color: 'var(--red)' }}>
+            {/* BODY COLOUR, NOT RED (#2875 P5): the amount you chose to risk is not an error. */}
+            <strong style={{ color: 'var(--txt)' }}>
               ${(settings.account_size * settings.risk_pct / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </strong>
           </div>
@@ -767,12 +900,19 @@ export default function SettingsPage() {
               );
             }); })()}
           </div>
+          {/* 142ea: why a chip is greyed, in sight (a hover hint is not there on a phone), and the way to the plan page. */}
+          {!planResolving && entitlementStatus !== 'entitled' && (
+            <div className="st-desc" data-testid="settings-tf-pro-note" style={{ marginTop: 6 }}>
+              {t('SETTINGS_TF_PRO_ONLY')}{' '}
+              <Link href="/upgrade" style={{ color: 'var(--accent)' }}>{t('TNAV_UPGRADE_LABEL')}</Link>
+            </div>
+          )}
         </div>
       </Section>
 
       {/* ── 4. Notification Thresholds ── */}
       <Section title={t('SETTINGS_SECTION_NOTIFICATIONS2')}>
-        <div className="st-desc">{t('SETTINGS_NOTIF_DESC')}</div>
+        <div className="st-desc">{t('SETTINGS_NOTIF_DESC2')}</div>
 
         {/* Push enable/disable toggle */}
         <div className="st-field" style={{ marginBottom: 4 }}>
@@ -782,9 +922,11 @@ export default function SettingsPage() {
               <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>
                 {pushError
                   ? <span role="alert" style={{ color: 'var(--red)' }}>{t('SETTINGS_PUSH_ENABLE_FAILED')}</span>
-                  : pushEnabled ? t('SETTINGS_PUSH_ACTIVE')
-                    : entitlementStatus === 'not_entitled' ? t('UPGRADE_GATE_PRO_FEATURE_LABEL') : t('SETTINGS_PUSH_INACTIVE')}
+                  /* THE PLAN COMES FIRST (alerts hunt, PM 2026-12-11): with the plan ended the alert job sends no push, so "Push active" was a false status; the browser's own subscription is not what decides. */
+                  : entitlementStatus === 'not_entitled' ? t('UPGRADE_GATE_PRO_FEATURE_LABEL')
+                    : pushEnabled ? t('SETTINGS_PUSH_ACTIVE') : t('SETTINGS_PUSH_INACTIVE')}
               </div>
+              {pushNote && <div role="alert" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', marginTop: 4, lineHeight: 1.5 }}>{t(pushNote)}</div>}
             </div>
             {/* aria-label was missing here while the Analytics toggle directly
                 below had one - Chrome computed this switch's accessible name as
@@ -814,8 +956,8 @@ export default function SettingsPage() {
             onClick={handleTestPush}
             style={{
               width: '100%', padding: '9px 0', borderRadius: 8, marginBottom: 16,
-              background: testResult === 'sent' ? 'rgba(74,222,128,0.1)' : testResult === 'error' ? 'rgba(248,113,113,0.1)' : 'rgba(26,122,255,0.08)',
-              border: `0.5px solid ${testResult === 'sent' ? 'rgba(74,222,128,0.3)' : testResult === 'error' ? 'rgba(248,113,113,0.3)' : 'var(--bdr)'}`,
+              background: testResult === 'sent' ? 'var(--green-bg)' : testResult === 'error' ? 'var(--red-bg)' : 'var(--accent-bg)',
+              border: `0.5px solid ${testResult === 'sent' ? 'var(--green-bdr)' : testResult === 'error' ? 'var(--red-bdr)' : 'var(--bdr)'}`,
               color: testResult === 'sent' ? 'var(--green)' : testResult === 'error' ? 'var(--red)' : 'var(--txt2)',
               fontSize: 'var(--fs-caption)', fontWeight: 600, cursor: 'pointer', transition: 'background-color 0.2s, border-color 0.2s, color 0.2s, opacity 0.2s, transform 0.2s',
             }}
@@ -829,20 +971,26 @@ export default function SettingsPage() {
           </div>
         )}
 
+        <InstallAppRow />
+
         <div style={{ height: 1, background: 'var(--bdr)', margin: '4px 0 16px' }} />
 
+        {(['fr_threshold', 'fng_fear', 'fng_greed', 'rsi_ob', 'rsi_os', 'squeeze_threshold'] as const).some(k => !chosen.has(k)) && (
+          <div className="st-desc" data-testid="thresholds-default-note">{t('SETTINGS_THRESHOLDS_DEFAULT_NOTE')}</div>
+        )}
         <div className="st-row">
           <div className="st-field st-field-half">
-            <label className="st-field-label">{t('SETTINGS_FIELD_FUNDING_TRIGGER2')}</label>
+            <label className="st-field-label">{t('SETTINGS_FIELD_FUNDING_TRIGGER3')}</label>
             <div className="st-input-wrap">
               <input
                 className="st-input"
-                aria-label={t('SETTINGS_FIELD_FUNDING_TRIGGER2')}
+                aria-label={t('SETTINGS_FIELD_FUNDING_TRIGGER3')}
                 type="number"
                 min={THRESHOLD_RANGES.fr_threshold.min}
                 max={THRESHOLD_RANGES.fr_threshold.max}
                 step="0.01"
-                value={settings.fr_threshold}
+                placeholder={t('SETTINGS_EXAMPLE', { value: DEFAULT_SETTINGS.fr_threshold })}
+                value={chosen.has('fr_threshold') ? settings.fr_threshold : ''}
                 onChange={e => update({ fr_threshold: num(e.target.value) })}
                 onBlur={clampOnBlur('fr_threshold')}
               />
@@ -861,7 +1009,8 @@ export default function SettingsPage() {
                 type="number"
                 min={THRESHOLD_RANGES.fng_fear.min}
                 max={THRESHOLD_RANGES.fng_fear.max}
-                value={settings.fng_fear}
+                placeholder={t('SETTINGS_EXAMPLE', { value: DEFAULT_SETTINGS.fng_fear })}
+                value={chosen.has('fng_fear') ? settings.fng_fear : ''}
                 onChange={e => update({ fng_fear: num(e.target.value) })}
                 onBlur={clampOnBlur('fng_fear')}
               />
@@ -876,7 +1025,8 @@ export default function SettingsPage() {
                 type="number"
                 min={THRESHOLD_RANGES.fng_greed.min}
                 max={THRESHOLD_RANGES.fng_greed.max}
-                value={settings.fng_greed}
+                placeholder={t('SETTINGS_EXAMPLE', { value: DEFAULT_SETTINGS.fng_greed })}
+                value={chosen.has('fng_greed') ? settings.fng_greed : ''}
                 onChange={e => update({ fng_greed: num(e.target.value) })}
                 onBlur={clampOnBlur('fng_greed')}
               />
@@ -894,7 +1044,8 @@ export default function SettingsPage() {
                 type="number"
                 min={THRESHOLD_RANGES.rsi_ob.min}
                 max={THRESHOLD_RANGES.rsi_ob.max}
-                value={settings.rsi_ob}
+                placeholder={t('SETTINGS_EXAMPLE', { value: DEFAULT_SETTINGS.rsi_ob })}
+                value={chosen.has('rsi_ob') ? settings.rsi_ob : ''}
                 onChange={e => update({ rsi_ob: num(e.target.value) })}
                 onBlur={clampOnBlur('rsi_ob')}
               />
@@ -909,7 +1060,8 @@ export default function SettingsPage() {
                 type="number"
                 min={THRESHOLD_RANGES.rsi_os.min}
                 max={THRESHOLD_RANGES.rsi_os.max}
-                value={settings.rsi_os}
+                placeholder={t('SETTINGS_EXAMPLE', { value: DEFAULT_SETTINGS.rsi_os })}
+                value={chosen.has('rsi_os') ? settings.rsi_os : ''}
                 onChange={e => update({ rsi_os: num(e.target.value) })}
                 onBlur={clampOnBlur('rsi_os')}
               />
@@ -927,7 +1079,8 @@ export default function SettingsPage() {
                 type="number"
                 min={THRESHOLD_RANGES.squeeze_threshold.min}
                 max={THRESHOLD_RANGES.squeeze_threshold.max}
-                value={settings.squeeze_threshold}
+                placeholder={t('SETTINGS_EXAMPLE', { value: DEFAULT_SETTINGS.squeeze_threshold })}
+                value={chosen.has('squeeze_threshold') ? settings.squeeze_threshold : ''}
                 onChange={e => update({ squeeze_threshold: num(e.target.value) })}
                 onBlur={clampOnBlur('squeeze_threshold')}
               />
@@ -936,7 +1089,7 @@ export default function SettingsPage() {
         </div>
 
         <div className="st-note">
-          {t('SETTINGS_NOTIF_NOTE')}
+          {t('SETTINGS_NOTIF_NOTE2')}
         </div>
       </Section>
 
@@ -991,6 +1144,11 @@ export default function SettingsPage() {
             {tgStatus === 'configured' || tgStatus === 'paused' ? t('SETTINGS_TG_MANAGE_LINK2') : t('SETTINGS_TG_SETUP_LINK2')}
           </Link>
         )}
+      </Section>
+
+      {/* Its own last section, apart from Sign out (page 1 review): a destructive control does not sit under a routine one. */}
+      <Section title={t('ACCOUNT_DELETE_SECTION')}>
+        <DeleteAccount paying={sub?.role === 'pro' && sub?.provider === 'whop'} />
       </Section>
 
     </div>

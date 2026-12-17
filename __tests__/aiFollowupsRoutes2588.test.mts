@@ -44,6 +44,10 @@ let trades: Record<string, unknown>[] = [];
 const net = { xai: [] as { body: Record<string, unknown> }[], inc: [] as { column: string }[], refunds: [] as { column: string }[], stray: [] as string[] };
 let refundMode: RefundMode = 'lands'; let refundValue = 1;
 let incrementBlocked = false;
+/* #2994: a refund that did not land is written to a queue table first; the in-memory tries are only the fallback for a queue write that fails. 'down' is the default so the cells below keep measuring that fallback. */
+let queueMode: 'down' | 'up' = 'down';
+type QueueRow = { id: number; user_id: string; usage_column: string; reserved_on: string; attempts: number };
+const queue = { inserted: [] as Record<string, unknown>[], rows: [] as QueueRow[], deleted: [] as string[], updated: [] as { id: string; body: Record<string, unknown> }[] };
 let xaiAnswer: () => Response = () => chatOk('A fine answer.');
 const chatOk = (content: unknown, extra: Record<string, unknown> = {}) => json(200, { model: 'grok-4.3', usage: { prompt_tokens: 10, completion_tokens: 20 }, choices: [{ message: { role: 'assistant', content }, ...extra }] });
 const realFetch = globalThis.fetch;
@@ -51,6 +55,8 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const req = input instanceof Request ? input : new Request(String(input), init);
   const url = new URL(req.url);
   if (url.origin === 'https://api.x.ai') { net.xai.push({ body: JSON.parse(await req.text()) }); return xaiAnswer(); }
+  /* RE-ANCHORED for #3248: thesis-check reads the coin's daily candles BEFORE it charges, so the stand-in answers the exchange kline read with 31 daily candles ending today. */
+  if (/binance|bybit/.test(url.hostname) && /klines?/.test(url.pathname)) { const t0 = Math.floor(Date.now() / 86_400_000) * 86_400_000; return json(200, Array.from({ length: 31 }, (_, i) => [t0 - (30 - i) * 86_400_000, String(99.5 + i), String(101 + i), String(99 + i), String(100 + i), '1000'])); }
   if (url.origin !== SUPABASE) { net.stray.push(url.host); throw new Error(`stray request ${req.method} ${req.url}`); }
   const p = url.pathname;
   const one = (row: unknown) => ((req.headers.get('accept') ?? '').includes('vnd.pgrst.object') ? json(200, row) : json(200, [row]));
@@ -62,6 +68,12 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     if (refundMode === 'http500' || (refundMode === 'fails-once' && net.refunds.length === 1)) return json(500, { message: 'refund exploded', code: 'XX000' });
     if (refundMode === 'missing') return json(404, { message: 'no function', code: 'PGRST202' });
     return json(200, refundMode === 'lands' || refundMode === 'fails-once' ? refundValue : null);
+  }
+  if (p.endsWith('pending_refunds')) {
+    if (req.method === 'POST') { if (queueMode === 'down') return json(500, { message: 'no table', code: '42P01' }); queue.inserted.push(JSON.parse(await req.text())); return new Response(null, { status: 201 }); }
+    if (req.method === 'GET') return json(200, queue.rows);
+    if (req.method === 'DELETE') { queue.deleted.push(url.searchParams.get('id') ?? ''); return new Response(null, { status: 204 }); }
+    if (req.method === 'PATCH') { queue.updated.push({ id: url.searchParams.get('id') ?? '', body: JSON.parse(await req.text()) }); return new Response(null, { status: 204 }); }
   }
   if (p.endsWith('trades') && req.method === 'GET') return json(200, trades);
   if (p.startsWith('/rest/v1/rpc/lhq_ai_spend_')) return json(200, 0);
@@ -92,7 +104,7 @@ const { POST: STRAT } = await import('../app/api/strategy-research/route.ts');
 const { POST: SHADOW } = await import('../app/api/shadow-account/route.ts');
 const { stripCodeFence } = await import('../lib/codeFence.ts');
 const { _resetApiHealthQueue } = await import('../lib/apiHealth.ts');
-beforeEach(() => { quick = []; late = []; net.xai = []; net.inc = []; net.refunds = []; net.stray = []; trades = []; refundMode = 'lands'; refundValue = 1; incrementBlocked = false; xaiAnswer = () => chatOk('A fine answer.'); _resetApiHealthQueue(); });
+beforeEach(() => { queueMode = 'down'; queue.inserted = []; queue.rows = []; queue.deleted = []; queue.updated = []; quick = []; late = []; net.xai = []; net.inc = []; net.refunds = []; net.stray = []; trades = []; refundMode = 'lands'; refundValue = 1; incrementBlocked = false; xaiAnswer = () => chatOk('A fine answer.'); _resetApiHealthQueue(); });
 
 const TOK = await token();
 const call = (fn: (r: NextRequest) => Promise<Response>, path: string, body: unknown = {}) => fn(new NextRequest(`http://localhost${path}`, {
@@ -165,6 +177,13 @@ for (const r of ROUTES) {
     xaiAnswer = () => chatOk(''); refundMode = 'http500'; await run(r);
     refundMode = 'lands'; late[0].fire(); await settle();
     assert.equal(net.refunds.length, 4); assert.equal(late.length, 1);
+  });
+
+  test(`R1g. ${r.name}: still failing and the queue write works -> one queued row, no in-memory timer, answer says not refunded`, async () => {
+    xaiAnswer = () => chatOk(''); refundMode = 'http500'; queueMode = 'up'; const o = await run(r);
+    assert.equal(o.b.refunded, false, o.text); assert.equal(net.refunds.length, 3, 'the quick tries changed');
+    assert.equal(queue.inserted.length, 1, 'not queued exactly once'); assert.equal(late.length, 0, 'queued AND scheduled in memory: it would be given back twice');
+    const row = queue.inserted[0]; assert.equal(row.user_id, UID); assert.equal(row.usage_column, r.col); assert.equal(row.reserved_on, new Date().toISOString().slice(0, 10));
   });
 
   test(`R2. ${r.name}: the cap is hit (the reserve is never made) -> no AI call, no refund, no "refunded" key, no claim of non-charge`, async () => {
@@ -342,3 +361,33 @@ for (const r of ROUTES) for (const v of [0, 1, 2, 7]) {
     assert.strictEqual(o.b.refunded, true, o.text); assert.match(o.b.error ?? '', /Nothing was charged/); assert.equal(net.refunds.length, 1);
   });
 }
+
+/* ---- #2994: the hourly route that finishes the queue ---- */
+process.env.CRON_SECRET = 'placeholder-cron';
+const { POST: RETRY } = await import('../app/api/ai-refunds/retry/route.ts');
+const retry = (secret?: string) => RETRY(new Request('http://localhost/api/ai-refunds/retry', { method: 'POST', headers: secret ? { 'x-cron-secret': secret } : {} }));
+const queued = (id: number, attempts: number): QueueRow => ({ id, user_id: UID, usage_column: 'pine_script_count', reserved_on: '2026-12-01', attempts });
+
+test('Q1. without the cron secret nothing is read or refunded', async () => {
+  queue.rows = [queued(1, 0)];
+  for (const secret of [undefined, 'wrong']) assert.equal((await retry(secret)).status, 401);
+  assert.equal(net.refunds.length, 0); assert.equal(queue.deleted.length, 0);
+});
+
+test('Q2. a refund that lands removes its row; each row is tried once', async () => {
+  queue.rows = [queued(1, 0), queued(2, 5)];
+  const res = await retry('placeholder-cron'); assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { checked: 2, refunded: 2, failed: 0, gaveUp: 0 });
+  assert.equal(net.refunds.length, 2); assert.deepEqual(queue.deleted, ['eq.1', 'eq.2']); assert.equal(queue.updated.length, 0);
+});
+
+test('Q3. a refund that fails keeps its row and counts the attempt; the 24th failure is reported as still owed', async () => {
+  queue.rows = [queued(1, 0), queued(2, 23)]; refundMode = 'http500';
+  const errors: string[] = []; const real = console.error; console.error = (...a: unknown[]) => { errors.push(a.join(' ')); };
+  let body: unknown;
+  try { body = await (await retry('placeholder-cron')).json(); } finally { console.error = real; }
+  assert.deepEqual(body, { checked: 2, refunded: 0, failed: 2, gaveUp: 1 });
+  assert.equal(queue.deleted.length, 0, 'a refund that did not land was removed from the queue');
+  assert.deepEqual(queue.updated.map((u) => [u.id, u.body.attempts]), [['eq.1', 1], ['eq.2', 24]]);
+  assert.equal(errors.filter((e) => e.includes('REFUND STILL OWED')).length, 1);
+});
