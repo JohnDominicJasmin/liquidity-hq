@@ -24,7 +24,7 @@
  * an error message through it by accident. */
 
 export const SHOWN_ERROR_AREAS = [
-  'arena-read', 'arena-chart', 'chart', 'calendar', 'tracking', 'journal', 'alerts', 'ai-chat', 'briefing', 'indicators', 'payments', 'dashboard', 'other',
+  'arena-read', 'arena-chart', 'chart', 'calendar', 'tracking', 'journal', 'alerts', 'ai-chat', 'briefing', 'indicators', 'payments', 'account', 'dashboard', 'other',
 ] as const;
 export type ShownErrorArea = (typeof SHOWN_ERROR_AREAS)[number];
 
@@ -73,6 +73,18 @@ export function admitShownError(seen: Set<string>, e: CleanShownError): boolean 
 }
 
 const seenThisPage = new Set<string>();
+
+/** The HTTP status named at the end of a thrown message such as `price-alerts 503`, or null when the failure had none (the request never got an answer). */
+export function shownStatusOf(e: unknown): number | null {
+  const m = e instanceof Error ? /(\d{3})$/.exec(e.message) : null;
+  return m ? Number(m[1]) : null;
+}
+
+/** For a request that failed: a server failure (500 and up) or no answer at all (null) is the product's fault and is reported; a 4xx is the customer's own situation (signed out, a limit, a rule) and is not. */
+export function reportShownHttp(area: ShownErrorArea, key: string, status: number | null, ctx: ShownErrorContext = {}): void {
+  if (status != null && status < 500) return;
+  reportShownError(area, key, { ...ctx, source: ctx.source ?? (status == null ? 'network' : 'server'), ...(status != null ? { status } : {}) });
+}
 
 /** Report an error the customer can see on screen. `key` is the label key of the line shown (e.g. ARENA_ERROR_BYBIT_API). */
 export function reportShownError(area: ShownErrorArea, key: string, ctx: ShownErrorContext = {}): void {

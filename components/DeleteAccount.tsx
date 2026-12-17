@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { useLabels } from '@/lib/labels';
+import { reportShownHttp } from '@/lib/shownErrors';
 import DialogShell from '@/components/DialogShell';
 import { getAuthToken } from '@/lib/supabase';
 import { deadlineSignal } from '@/lib/deadlineSignal';
@@ -40,6 +41,7 @@ export default function DeleteAccount({ paying }: { paying: boolean }) {
       if (!r.ok) {
         const code = ((await r.json().catch(() => null)) as { error?: string } | null)?.error;
         if (code === 'recent_signin_required') { try { sessionStorage.setItem(REOPEN_KEY, 'delete'); } catch { /* storage blocked */ } }
+        if (code !== 'recent_signin_required' && code !== 'cancel_first') reportShownHttp('account', code === 'cancel_failed' ? 'ACCOUNT_DELETE_CANCEL_FAILED' : 'ACCOUNT_DELETE_FAILED', r.status);
         setError(code === 'recent_signin_required' ? 'signin' : code === 'cancel_failed' || code === 'cancel_first' ? 'cancel' : 'delete');
         setBusy(false);
         return;
@@ -54,6 +56,7 @@ export default function DeleteAccount({ paying }: { paying: boolean }) {
       }
       setTimeout(() => window.location.assign('/login'), 1800);
     } catch {
+      reportShownHttp('account', 'ACCOUNT_DELETE_FAILED', null);
       setError('delete');
       setBusy(false);
     }
