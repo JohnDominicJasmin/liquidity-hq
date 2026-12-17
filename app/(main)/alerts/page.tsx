@@ -585,10 +585,10 @@ export default function AlertsPage() {
     try {
       const token = await getAuthToken();
       const res = await fetch(`/api/price-alerts?id=${oldestAlert.id}`, { method: 'DELETE', headers: token ? { Authorization: `Bearer ${token}` } : {}, signal: deadlineSignal(15_000) });
-      if (!res.ok) { reportShownHttp('alerts', 'ALERTS_REMOVE_ALERT_FAILED', res.status); setPaError(t('ALERTS_REMOVE_ALERT_FAILED')); setPaAdding(false); return; }
+      if (!res.ok) reportShownHttp('alerts', 'ALERTS_REMOVE_ALERT_FAILED', res.status);
+      if (!res.ok) { setPaError(t('ALERTS_REMOVE_ALERT_FAILED')); setPaAdding(false); return; }
       setPriceAlerts(prev => prev.filter(a => a.id !== oldestAlert.id));
     } catch {
-      reportShownHttp('alerts', 'ALERTS_REMOVE_ALERT_FAILED', null);
       setPaError(t('ALERTS_REMOVE_ALERT_FAILED')); setPaAdding(false); return;
     }
     setPaAdding(false);
@@ -667,11 +667,11 @@ export default function AlertsPage() {
         signal: deadlineSignal(15_000),
       });
       const d = await res.json().catch(() => ({} as { error?: string }));
-      if (!res.ok) { reportShownHttp('alerts', 'ALERTS_REMOVE_ALERT_FAILED', res.status); putItBack(); setPaError(alertErrorText(t, res.status, d.error, 'ALERTS_REMOVE_ALERT_FAILED')); return; }
+      if (!res.ok) { putItBack(); setPaError(alertErrorText(t, res.status, d.error, 'ALERTS_REMOVE_ALERT_FAILED')); reportShownHttp('alerts', 'ALERTS_REMOVE_ALERT_FAILED', res.status); return; }
     } catch {
-      reportShownHttp('alerts', 'ALERTS_REMOVE_ALERT_FAILED', null);
       putItBack();
       setPaError(t('ALERTS_REMOVE_ALERT_FAILED'));
+      reportShownHttp('alerts', 'ALERTS_REMOVE_ALERT_FAILED', null);
     }
   };
 

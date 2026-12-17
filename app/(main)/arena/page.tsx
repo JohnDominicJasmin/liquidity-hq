@@ -1929,7 +1929,6 @@ function ArenaContent() {
 
     /* EVERY ERROR THE CUSTOMER SEES REACHES US (lib/shownErrors.ts): the read catches its own failures and only draws them, so GlitchTip heard nothing when production showed "Bybit data unavailable". The key is the label of the line drawn. A limit or a plan lock is the customer's own situation, not a failure, and is not reported. */
     const shown = (key: string, source?: string) => reportShownError('arena-read', key, { coin: selectedCoin, tf: readTf, source });
-    const shownError = (key: LabelKey, source: string) => Object.assign(new Error(t(key)), { shownKey: key, shownSource: source });
     try {
       // Step 1 - fetch candles (Binance preferred; fall back to Bybit for HYPE etc.)
       setReadStep(t('ARENA_STEP_READING_CHART'));
@@ -1939,17 +1938,17 @@ function ArenaContent() {
         const bybitInterval = readTf === '1m' ? '1' : readTf === '5m' ? '5' : readTf === '30m' ? '30' : readTf === '15m' ? '15' : readTf === '1h' ? '60' : readTf === '2h' ? '120' : readTf === '4h' ? '240' : 'D';
         if (!bybitSym) throw new Error(t('ARENA_ERROR_NO_DATA_SOURCE', { coin: selectedCoin.toUpperCase() }));
         const d = await fetchBybitKlinesRetry(bybitSym, bybitInterval, 300, { attemptTimeoutMs: 20_000 });
-        if (d === null) throw shownError('ARENA_ERROR_BYBIT_API', 'bybit');
+        if (d === null) throw Object.assign(new Error(t('ARENA_ERROR_BYBIT_API')), { shownKey: 'ARENA_ERROR_BYBIT_API', shownSource: 'bybit' });
         return [...(d.result?.list ?? [])].reverse(); // oldest-first to match Binance
       };
       if (binanceSym) {
         /* A BAD BINANCE ANSWER TRIES BYBIT BEFORE GIVING UP (audit A4, owner's feature-freeze order): the chart and the EMA card already fall back across venues; the read used to throw "Binance data unavailable" with a working Bybit symbol on hand. */
         try {
           const r = await fetch(`/api/market/klines?source=${binanceKlineSource(selectedCoin)}&symbol=${binanceSym}&interval=${readTf}&limit=300`, { signal: deadlineSignal(20_000) });
-          if (!r.ok) throw shownError('ARENA_ERROR_BINANCE_API', binanceKlineSource(selectedCoin));
+          if (!r.ok) throw Object.assign(new Error(t('ARENA_ERROR_BINANCE_API')), { shownKey: 'ARENA_ERROR_BINANCE_API', shownSource: binanceKlineSource(selectedCoin) });
           let bodyTimer; // plain JavaScript on purpose: readBybitFallback2679 runs this block as it is written
           try {
-            raw = await Promise.race([r.json(), new Promise((_, reject) => { bodyTimer = setTimeout(() => reject(shownError('ARENA_ERROR_BINANCE_API', binanceKlineSource(selectedCoin))), 12_000); })]);
+            raw = await Promise.race([r.json(), new Promise((_, reject) => { bodyTimer = setTimeout(() => reject(Object.assign(new Error(t('ARENA_ERROR_BINANCE_API')), { shownKey: 'ARENA_ERROR_BINANCE_API', shownSource: binanceKlineSource(selectedCoin) })), 12_000); })]);
           } finally { clearTimeout(bodyTimer); }
         } catch (e) {
           if (!bybitSym) throw e;
@@ -2137,10 +2136,15 @@ function ArenaContent() {
          where no refund was ever attempted, and a dropped field should understate what we gave back
          rather than promise a refund that did not happen. */
       /* A READ THAT WAS CUT OFF, OR WHOSE EVERY SENTENCE CONTRADICTED THE MARKET DATA, IS NOT SHOWN (#1651 AI read hunt): a labelled line, the use handed back (the sentence follows what the server says it did), and Try again. */
+      /* One place for every coded failure the customer is shown below (kept apart from the branches so each keeps its own shape): the line drawn and where it came from. The daily limit, the plan lock and a missing coin are not failures, so they are not here. */
+      {
+        const c = (e as { code?: string }).code;
+        const drawn = c === 'CUT_SHORT' ? 'ARENA_READ_CUT_SHORT' : c === 'READ_MISMATCH' ? 'ARENA_READ_MISMATCH' : c === 'READ_TIMEOUT' ? 'ARENA_READ_TIMEOUT' : c === 'PLAN_UNKNOWN' || c === 'UNAVAILABLE' ? 'ARENA_READ_PLAN_UNKNOWN' : c === 'MARKET_UNAVAILABLE' ? 'ARENA_READ_MARKET_UNAVAILABLE' : c === 'READ_DROPPED' ? 'ARENA_READ_DROPPED' : c === 'BAD_ANSWER' ? 'ARENA_READ_BAD_ANSWER' : '';
+        if (drawn) shown(drawn, c === 'READ_TIMEOUT' ? 'timeout' : c === 'READ_DROPPED' ? 'network' : 'server');
+      }
       if ((e as { code?: string }).code === 'CUT_SHORT' || (e as { code?: string }).code === 'READ_MISMATCH') {
         const cut = (e as { code?: string }).code === 'CUT_SHORT';
         const back = (e as { refunded?: boolean }).refunded === true;
-        shown(cut ? 'ARENA_READ_CUT_SHORT' : 'ARENA_READ_MISMATCH', 'server');
         setReadCanRetry(true);
         setReadError(t(cut ? (back ? 'ARENA_READ_CUT_SHORT' : 'ARENA_READ_CUT_SHORT_COUNTED') : (back ? 'ARENA_READ_MISMATCH' : 'ARENA_READ_MISMATCH_COUNTED')));
         setReadProLocked(false);
@@ -2159,7 +2163,6 @@ function ArenaContent() {
         return;
       }
       if ((e as { code?: string }).code === 'READ_TIMEOUT') {
-        shown('ARENA_READ_TIMEOUT', 'timeout');
         setReadCanRetry(true);
         setReadError(t('ARENA_READ_TIMEOUT'));
         setReadProLocked(false);
@@ -2169,7 +2172,6 @@ function ArenaContent() {
         const code = (e as { code?: string }).code;
         const sentence = code === 'PLAN_UNKNOWN' || code === 'UNAVAILABLE' ? 'ARENA_READ_PLAN_UNKNOWN' : code === 'MARKET_UNAVAILABLE' ? 'ARENA_READ_MARKET_UNAVAILABLE' : code === 'COIN_REQUIRED' ? 'ARENA_READ_COIN_REQUIRED' : null;
         if (sentence) {
-          if (sentence !== 'ARENA_READ_COIN_REQUIRED') shown(sentence, 'server');
           setReadCanRetry(true);
           setReadError(t(sentence));
           setReadProLocked(false);
@@ -2177,14 +2179,12 @@ function ArenaContent() {
         }
       }
       if ((e as { code?: string }).code === 'READ_DROPPED') {
-        shown('ARENA_READ_DROPPED', 'network');
         setReadCanRetry(true);
         setReadError(t('ARENA_READ_DROPPED'));
         setReadProLocked(false);
         return;
       }
       if ((e as { code?: string }).code === 'BAD_ANSWER') {
-        shown('ARENA_READ_BAD_ANSWER', 'server');
         setReadCanRetry(true);
         setReadError(t((e as { refunded?: boolean }).refunded === true
           ? 'ARENA_READ_BAD_ANSWER'

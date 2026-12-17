@@ -3,6 +3,7 @@ import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
 import { cleanShownError } from '@/lib/shownErrors';
 import { rateLimit, getClientIp } from '@/lib/rateLimit';
+import { readJsonCapped } from '@/lib/requestBody';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,12 +13,14 @@ export const dynamic = 'force-dynamic';
  * whatever happened, so it cannot be used to probe anything. The caller's address is used for the limit and is not stored.
  * Old rows are pruned now and then by whichever request lands (about 1 in 50), so the table cannot grow without bound. */
 const KEEP_DAYS = 30;
+/* The whole body is six short fixed-list fields; 2 KB is far above that. */
+const MAX_BODY_BYTES = 2_048;
 
 export async function POST(req: NextRequest) {
   const ip = getClientIp(req);
   if (!rateLimit(`shown-error:${ip}`, 30, 60_000)) return new NextResponse(null, { status: 204 });
-  let body: unknown;
-  try { body = await req.json(); } catch { return new NextResponse(null, { status: 204 }); }
+  const { tooLarge, value: body } = await readJsonCapped(req, MAX_BODY_BYTES);
+  if (tooLarge) return new NextResponse(null, { status: 204 });
   const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
   const e = cleanShownError(b.area, b.key, b);
   if (!e) return new NextResponse(null, { status: 204 });
