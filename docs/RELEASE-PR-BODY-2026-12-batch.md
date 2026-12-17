@@ -546,7 +546,7 @@ The ordered list is on **#3208** (comment 7729071840 and the notes under it). Ch
 | File | PROD-block md5 now | Rows |
 |---|---|---|
 | 20261209d_labels_notifications_blocked | 2375efbd7c19f8bedf15d45de8b1df46 | 30 |
-| 20261209i_labels_alert_limit_one_step | 94d841d2bd25e77df2bf2e48788052a5 | 10 |
+| 20261209i_labels_alert_limit_one_step | 94d841d2bd25e77df2bf2e48788052a5 | 15 |
 
 Full md5s for the files listed only by a short prefix (20261211a, 20261214n, 20261215g, 20261215r, 20261215s, 20261215t, 20261215u, 20261215v) are in the same comment. 20261215d is a no-op on production. `20261215q` is the trial email, Privacy date and yen line labels. Not for this release without the owner: change-email rows, switch-to-yearly rows. PM applies, before the deploy; nothing is applied from this PR.
 
