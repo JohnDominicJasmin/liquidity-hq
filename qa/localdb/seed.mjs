@@ -56,6 +56,12 @@ await patch('lhq_dev_user_subscriptions', `user_id=eq.${ids.T}`, { trial_ends_at
 env.E2E_USER_T_TRIAL_ENDS = tEnds;
 await insert('lhq_dev_admin_users', { user_id: ids.ADMIN, email: env.E2E_USER_ADMIN_EMAIL, role: 'owner', active: true });
 
+/* Onboarding done for every account, or OnboardingGate shows the wizard on every route instead of the page. A display name and country are what the profile step asks for. */
+for (const [k] of accounts) {
+  await insert('lhq_dev_user_onboarding', { user_id: ids[k], tour_seen: true, profile_complete: true, checklist_telegram: true, checklist_price_alert: true, checklist_grok: true, checklist_coins: true });
+  await insert('lhq_dev_user_settings', { user_id: ids[k], display_name: `QA ${k}`, country: 'US', trading_experience: 'intermediate', trading_style: 'swing', how_heard: 'test', language: 'en', timezone: 'UTC' });
+}
+
 /* A's rows, one per table under test; B's one price alert (inserted second so the ids are 1 and 2 on a fresh database). */
 const trade = await insert('lhq_dev_trades', { user_id: ids.A, coin: 'btc', direction: 'SHORT', setup_type: 'liquidity-sweep', entry_price: 62000, exit_price: 59000, stop_loss: 61000, take_profit: 65000, position_size_usd: 1000, risk_usd: 16, result: 'win', pnl_usd: 300, pnl_r: 3, session: 'london', leverage: 5, notes: 'E2E fixture - owned by qa.user.a. Any other account reading this is a BOLA finding.', closed_at: new Date(now - 86_400_000).toISOString() });
 const hyp = await insert('lhq_dev_hypotheses', { user_id: ids.A, title: 'E2E fixture hypothesis', hypothesis: 'E2E fixture - owned by qa.user.a. Any other account reading this is a BOLA finding.', acceptance_criteria: [] });
