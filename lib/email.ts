@@ -198,6 +198,57 @@ export async function sendAiCapAlertEmail(args: { kind: 'global_free' | 'global'
   }
 }
 
+/* Sent by app/api/ops/usage-alarm once a day while a Supabase limit is at 70% or more, or while the usage check cannot read the numbers. Same fixed owner list as the other operations notices. */
+export async function sendUsageAlarmEmail(args: {
+  over: Array<{ org: string; metric: string; usage: number; limit: number; fraction: number }>;
+  problems: string[];
+  requests: Array<{ ref: string; name: string; count: number | null }>;
+  fraction: number;
+}): Promise<boolean> {
+  const apiKey = process.env.BREVO_API_KEY;
+  const from = process.env.BREVO_SENDER_EMAIL;
+  const to = spikeAlertRecipients();
+  if (!apiKey || !from || to.length === 0) return false;
+
+  const { formatUsage } = await import('@/lib/supabaseUsage');
+  const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const top = args.over[0];
+  const subject = top
+    ? `${APP_NAME}: Supabase ${top.metric.toLowerCase().replace(/_/g, ' ')} at ${Math.round(top.fraction * 100)}% of its limit`
+    : `${APP_NAME}: the Supabase usage check could not read the numbers`;
+  const rows = args.over.map(r => `
+    <tr>
+      <td style="padding:6px 10px 6px 0"><b>${esc(r.metric)}</b></td>
+      <td style="padding:6px 10px 6px 0">${esc(formatUsage(r.metric, r.usage))} of ${esc(formatUsage(r.metric, r.limit))}</td>
+      <td style="padding:6px 0;color:#b91c1c"><b>${Math.round(r.fraction * 100)}%</b></td>
+    </tr>`).join('');
+  const reqs = args.requests.filter(r => r.count !== null).map(r => `${esc(r.name)}: ${(r.count as number).toLocaleString('en-US')}`).join(', ');
+  const html = `
+    <div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5;color:#111;max-width:560px">
+      ${args.over.length ? `
+        <h2 style="margin:0 0 12px;font-size:18px">Supabase usage at ${Math.round(args.fraction * 100)}% or more</h2>
+        <table style="border-collapse:collapse;font-size:14px;margin:0 0 16px">${rows}</table>
+        <p style="margin:0 0 12px;color:#444">Past 100% of the free limit the organisation is restricted until the next billing period.</p>` : ''}
+      ${args.problems.length ? `
+        <h2 style="margin:0 0 8px;font-size:16px">Could not be read</h2>
+        <ul style="margin:0 0 16px;padding-left:20px">${args.problems.map(p => `<li>${esc(p)}</li>`).join('')}</ul>` : ''}
+      ${reqs ? `<p style="margin:0 0 12px;color:#444">API requests, last 24 h: ${reqs}.</p>` : ''}
+      <p style="margin:0;color:#666;font-size:13px">Sent once a day while this holds. The dashboard's organisation usage page has the full figures.</p>
+    </div>`;
+
+  try {
+    const res = await brevoFetch({
+      method: 'POST',
+      headers: { 'api-key': apiKey, 'Content-Type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({ sender: { name: `${APP_NAME} Ops`, email: from }, to: to.map(email => ({ email })), subject, htmlContent: html }),
+      signal: AbortSignal.timeout(8000),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 // Owner-only warning: today's xAI call volume crossed 80% of the global
 // daily cap (app/api/ops/spike-alert/route.ts). Fixed recipient list, not
 // per-user - see spikeAlertRecipients() above.
