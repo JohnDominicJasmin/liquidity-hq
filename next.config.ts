@@ -6,6 +6,12 @@ import type { NextConfig } from "next";
 const supabaseHost = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? '')
   .replace(/^https?:\/\//, '')
   .replace(/\/$/, '');
+/* A LOOPBACK http URL IS A LOCAL DATABASE (CI runs the tests against a Supabase started on the runner, http://127.0.0.1:54321): its connect-src entries must be http and ws, or the browser blocks every read.
+   Every other URL keeps https and wss. No deployed site uses a loopback address. */
+const supabaseLocal = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/.test(process.env.NEXT_PUBLIC_SUPABASE_URL ?? '');
+const supabaseConnect = supabaseHost
+  ? (supabaseLocal ? `http://${supabaseHost} ws://${supabaseHost}` : `https://${supabaseHost} wss://${supabaseHost}`)
+  : '';
 
 // PostHog host (defaults to US cloud if not overridden)
 const posthogHost = (process.env.NEXT_PUBLIC_POSTHOG_HOST ?? 'https://us.i.posthog.com')
@@ -42,7 +48,7 @@ const csp = [
   "font-src 'self' data: https://fonts.gstatic.com",
   [
     "connect-src 'self'",
-    supabaseHost ? `https://${supabaseHost} wss://${supabaseHost}` : "",
+    supabaseConnect,
     // Binance WebSocket streams (spot + futures)
     "wss://stream.binance.com wss://stream.binance.com:9443",
     "wss://fstream.binance.com",
