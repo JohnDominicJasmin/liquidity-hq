@@ -18,7 +18,10 @@ import { SUPPORTED_LOCALES, type Locale } from '@/lib/locales';
 import { T } from '@/lib/tables';
 import { reportHealth, healthError } from '@/lib/apiHealth';
 
-export const LABELS_TTL_MS = 60_000;
+/* A SERVER READS THE WHOLE TABLE ONCE PER TTL PER LOCALE (Supabase egress, 2026-12-17). At 60 s a running server re-read 5,000 to 10,000 rows every minute: on the DEV project that was about 2 GB a day of JSON
+   (1,369 English reads, 276 Russian, 205 Chinese, 184 Korean, 154 Arabic and about 140 of each other language in 24 h) and pushed the organisation over its monthly data allowance. Screen text changes through a
+   release or a migration, not by the minute, so 10 minutes is the price of cutting that reading by ten. A change still shows at once on a server that is restarted or told to flush (clearLabelsCache, below). */
+export const LABELS_TTL_MS = 10 * 60_000;
 const FAILURE_BACKOFF_MS = 10_000;
 const PAGE_SIZE = 1000;   // PostgREST's db-max-rows on this project: a client-requested range cannot exceed it
 
@@ -98,6 +101,11 @@ function refresh(locale: Locale): Promise<Record<string, string> | null> {
   return p;
 }
 
+/** Forget every cached table, so the next request reads the database again. For the admin "refresh screen text" action only; never called on a public path. */
+export function clearLabelsCache(): void {
+  store.cache.clear(); store.lastFailure.clear();
+}
+
 export type LabelsState = 'fresh' | 'stale' | 'miss' | 'failed';
 
 /** The label table for a locale and how it was obtained. `failed` carries {} and means NO good table has ever been loaded for it. */
@@ -117,10 +125,12 @@ export async function getLabels(locale: Locale): Promise<{ data: Record<string, 
   return data ? { data, state: 'miss' } : { data: {}, state: 'failed' };
 }
 
-/** Load every locale once, at server start (instrumentation.ts), one after another. Never throws: a failed warm leaves the cache cold and the first request pays the read as before. */
+/** Load the languages once, at server start (instrumentation.ts), one after another. Production loads all of them; every other site (dev, qa, staging, a test server) loads English only and reads the others when
+ *  someone asks (a start used to read ten tables of about 0.5 to 1.1 MB each, and test servers start many times a day). Never throws: a failed warm leaves the cache cold and the first request pays the read as before. */
 export function warmLabels(): void {
+  const all = process.env.NEXT_PUBLIC_APP_ENV !== 'dev';
   void (async () => {
-    for (const locale of ['en', ...SUPPORTED_LOCALES] as Locale[]) {
+    for (const locale of (all ? ['en', ...SUPPORTED_LOCALES] : ['en']) as Locale[]) {
       try { await refresh(locale); } catch { /* refresh never rejects; belt and braces */ }
     }
   })();
