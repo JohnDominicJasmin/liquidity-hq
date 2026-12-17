@@ -198,7 +198,7 @@ export async function sendAiCapAlertEmail(args: { kind: 'global_free' | 'global'
   }
 }
 
-/* Sent by app/api/ops/usage-alarm once a day while a Supabase limit is at 70% or more, or while the usage check cannot read the numbers. Same fixed owner list as the other operations notices. */
+/* Sent by app/api/usage-alarm once a day while a Supabase limit is at 70% or more, or while the usage check cannot read the numbers. Same fixed owner list as the other operations notices. */
 export async function sendUsageAlarmEmail(args: {
   over: Array<{ org: string; metric: string; usage: number; limit: number; fraction: number }>;
   problems: string[];

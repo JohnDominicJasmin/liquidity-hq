@@ -1915,9 +1915,9 @@ different reasons, read the field that tells you which reason, before reporting 
 elsewhere); a scoped measurement has its scope. The fix in every row above was not more care - it
 was one more field, read before the claim was made.
 
-### `app/api/ops/usage-alarm` - the daily Supabase usage check (added 2026-12-17)
+### `app/api/usage-alarm` - the daily Supabase usage check (added 2026-12-17)
 
-Cron-only (`x-cron-secret`, like the others), **one scheduled GET a day** from cron-job.org: `https://liquidity-hq.com/api/ops/usage-alarm`. It emails the owner (`SPIKE_ALERT_RECIPIENTS`) when any Supabase
+Cron-only (`x-cron-secret`, like the others), **one scheduled GET a day** from cron-job.org: `https://liquidity-hq.com/api/usage-alarm`. It emails the owner (`SPIKE_ALERT_RECIPIENTS`) when any Supabase
 organisation limit is at 70% or more, or when it cannot read the numbers (fail loud). It needs `SUPABASE_MGMT_TOKEN` (a personal access token, set by the owner on `liquidity-hq-prod` only); with
 the variable unset the route returns `skipped` and does nothing. Supabase's public Management API has no organisation-usage endpoint, so the exact figure comes from the dashboard's undocumented
 `/platform/organizations/{slug}/usage`, with the documented per-project request count as a floor (`lib/supabaseUsage.ts`). **This route looks cron-only with no in-app caller: it is not dead, it is not yet scheduled until the cron-job.org job exists.**
