@@ -1,10 +1,10 @@
 # Release steps per pull request: December 2026 batch (full text)
 
-The long form of the per-area list in `docs/RELEASE-PR-BODY-2026-12-batch.md` (a pull request body is capped at 65,536 characters, so the body carries short lines and this file carries the full ones). Candidate `87bac91d9`.
+The long form of the per-area list in `docs/RELEASE-PR-BODY-2026-12-batch.md` (a pull request body is capped at 65,536 characters, so the body carries short lines and this file carries the full ones). Candidate `8a524f1b9`.
 
 ## By area
 
-One line per merged pull request; the full steps are in each PR. 211 pull requests below; 24 test, docs and chore PRs are left out (they change no screen). Scope: everything in `qa` that is not in `main` (`git log main..qa`), 234 pull requests in all, because `main` is still at the `v2026.12.11` hotfix and `dev` has carried the rest since 8 December. The two group merges (#3283 payments group, #3284 rest group) carried many smaller PRs: each one's steps are in that PR.
+One line per merged pull request; the full steps are in each PR. 211 pull requests below; 25 test, docs and chore PRs are left out (they change no screen). Scope: everything in `qa` that is not in `main` (`git log main..qa`), 235 pull requests in all, because `main` is still at the `v2026.12.11` hotfix and `dev` has carried the rest since 8 December. The two group merges (#3283 payments group, #3284 rest group) carried many smaller PRs: each one's steps are in that PR.
 
 ### Arena and AI
 - **#2978** fix(arena): an out-of-date page reloads itself; Run again on the stale-settings line, for pictures (142m, 142n, #2962)  

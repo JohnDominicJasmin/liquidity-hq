@@ -4,13 +4,13 @@ Paste this as the body of the release PR when staging is ready. The owner approv
 
 ## Summary
 
-The December batch: everything in `qa` that is not in `main`, candidate head `87bac91d9` (`git log main..qa`; `main` is still the `v2026.12.11` hotfix, so this includes what `dev` has carried since 8 December): the pictures the owner approved on pages 4 to 16, the payments group and the rest group that landed with them, and QA's tests. Plain-words version for the owner: `docs/RELEASE-NOTES-2026-12-batch.md`; public version: the batch entry in `/changelog` (date and tag are placeholders until release day).
+The December batch: everything in `qa` that is not in `main`, candidate head `8a524f1b9` (`git log main..qa`, 235 pull requests; `main` is still the `v2026.12.11` hotfix, so this includes what `dev` has carried since 8 December): the pictures the owner approved on pages 4 to 16, the payments group and the rest group that landed with them, and QA's tests. Plain-words version for the owner: `docs/RELEASE-NOTES-2026-12-batch.md`; public version: the batch entry in `/changelog` (date and tag are placeholders until release day).
 
 Left out on purpose: switching from monthly to yearly (its picture is still open) and change email in Settings (never shown on a picture) unless the owner approves them on the last page. Their label rows are on the apply list under "waiting".
 
 ## What changed, and how to test it (QA), by area
 
-One line per merged pull request; the full steps are in each PR and, longer, in `docs/RELEASE-PR-STEPS-2026-12-batch.md`. 211 pull requests below; 24 test, docs and chore PRs are left out (they change no screen). Scope: everything in `qa` that is not in `main` (`git log main..qa`), 234 pull requests in all, because `main` is still at the `v2026.12.11` hotfix and `dev` has carried the rest since 8 December. The two group merges (#3283 payments group, #3284 rest group) carried many smaller PRs: each one's steps are in that PR.
+One line per merged pull request; the full steps are in each PR and, longer, in `docs/RELEASE-PR-STEPS-2026-12-batch.md`. 211 pull requests below; 25 test, docs and chore PRs are left out (they change no screen). Scope: everything in `qa` that is not in `main` (`git log main..qa`), 235 pull requests in all, because `main` is still at the `v2026.12.11` hotfix and `dev` has carried the rest since 8 December. The two group merges (#3283 payments group, #3284 rest group) carried many smaller PRs: each one's steps are in that PR.
 
 ### Arena and AI
 - **#2978** fix(arena): an out-of-date page reloads itself; Run again on the stale-settings line, for pictures (142m, 142n, #2962)  
@@ -572,4 +572,4 @@ These live in accounts only the owner holds. Nothing here needs a secret value i
 
 Render, `liquidity-hq-prod`, Deploys, "Rollback to this deploy" (this reverts the build, not git). The label rows and additive migrations stay; none of them is destructive. If anything destructive is added later, there is no recovery path (production has no backups).
 
-<!-- Source: `git log main..87bac91d9` (candidate on qa), 234 pull requests, regenerated 2026-12-17. Skipped (tests, docs, chores): 24. Missing data: none -->
+<!-- Source: `git log main..8a524f1b9` (candidate on qa), 235 pull requests, regenerated 2026-12-17 (the last one is #3346, the changelog and owner notes). Skipped (tests, docs, chores): 25. Missing data: none -->
