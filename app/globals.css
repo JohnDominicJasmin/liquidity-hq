@@ -9994,3 +9994,17 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .liq-cl-head { padding-right: 14px; }
   .liq-cl-body { padding-right: 14px; }
 }
+
+/* THE MARKETS GRADE HEAD HAS ROOM IN RUSSIAN AND ARABIC (QA, Landing group run 49953160994, layout-2268-2269 Y1 "/markets at 390 in ru"): the grade column was narrowed to 38 px for one letter (owner, page 14), but the head WORD is wider in these two languages
+   ("Оценка" is about 44 px at 12 px), so its right edge (85 px) passed the start of the Coin head (81 px) by 4 px. These two languages get a 50 px grade column on a phone: 6 px of clearance at 390, and the same at 360 and 320. English, Korean and Chinese keep 38 px.
+   `html[data-lang]` is the pre-paint marker of the stored language (RootDocument). Same specificity order as the three rules above, so these come last. */
+@media (max-width: 480px) {
+  html[data-lang="ru"] .mkt-row, html[data-lang="ru"] .mkt-hdr-row,
+  html[data-lang="ar"] .mkt-row, html[data-lang="ar"] .mkt-hdr-row { grid-template-columns: 50px minmax(64px, 0.8fr) 74px 62px minmax(0, 1.65fr) !important; }
+  html[data-lang="ru"] .mkt-nosig.mkt-row, html[data-lang="ru"] .mkt-nosig.mkt-hdr-row,
+  html[data-lang="ar"] .mkt-nosig.mkt-row, html[data-lang="ar"] .mkt-nosig.mkt-hdr-row { grid-template-columns: 50px minmax(60px, 1fr) 76px 62px !important; }
+}
+@media (max-width: 380px) {
+  html[data-lang="ru"] .mkt-row, html[data-lang="ru"] .mkt-hdr-row,
+  html[data-lang="ar"] .mkt-row, html[data-lang="ar"] .mkt-hdr-row { grid-template-columns: 50px minmax(60px, 1fr) 76px 54px !important; }
+}
