@@ -228,6 +228,15 @@
   --red:     #f87171;
   --red-bg:  rgba(248,113,113,0.08);
   --red-bdr: rgba(248,113,113,0.22);
+  /* THE ALERTS PAGE'S OWN COLOURS, lifted out of its inline styles with the SAME values (design-skill lint, floor rule 48): the webhook warning's tint and line, the three
+     alert-group dots, and Telegram's brand pair for the Open Telegram button (darkened until white reads on it, #786). Nothing on screen changes. */
+  --alerts-warn-tint: #f8717114;
+  --alerts-warn-line: #f8717144;
+  --alerts-dot-green: #4ade80;
+  --alerts-dot-sky: #38bdf8;
+  --alerts-dot-indigo: #818cf8;
+  --tg-brand-a: #007ab8;
+  --tg-brand-b: #1b7ba9;
   --red-soft: #fca5a5;
   /* CoinHeatmap's red ramp text (#835). PER CONTEXT, because the tile is a
      tint of --red over that context's ground: light text works on a dark

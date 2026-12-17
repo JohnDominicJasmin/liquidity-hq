@@ -855,7 +855,7 @@ export default function AlertsPage() {
             {!webhookOk && (
               <div style={{
                 fontSize: 'var(--fs-caption)', color: 'var(--red)', marginBottom: 14, padding: '8px 12px',
-                background: '#f8717114', borderRadius: 6, border: '0.5px solid #f8717144',
+                background: 'var(--alerts-warn-tint)', borderRadius: 6, border: '0.5px solid var(--alerts-warn-line)',
               }}>
                 <Warn /> {t('ALERTS_CONNECT_WEBHOOK_WARNING')}
               </div>
@@ -902,7 +902,7 @@ export default function AlertsPage() {
                       style={{
                         display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6,
                         /* TELEGRAM'S BRAND BLUE, DARKENED UNTIL WHITE READS
-                           ON IT (#786). The brand pair #0088cc -> #229ed9
+                           ON IT (issue 786). The brand pair #0088cc -> #229ed9
                            measures 3.89 and 3.02 against white, and
                            --fs-caption at 700 is small text, so the bar is
                            4.5. WCAG 1.4.3 exempts logotypes; it does not
@@ -920,7 +920,7 @@ export default function AlertsPage() {
                            and checking two endpoints is not checking a
                            gradient. This pair's worst is 4.69, at 0%. */
                         fontSize: 'var(--fs-caption)', fontWeight: 700, color: '#fff',
-                        background: 'linear-gradient(135deg, #007ab8 0%, #1b7ba9 100%)',
+                        background: 'linear-gradient(135deg, var(--tg-brand-a) 0%, var(--tg-brand-b) 100%)',
                         padding: '10px 18px', borderRadius: 8, textDecoration: 'none',
                       }}
                     >
@@ -1283,7 +1283,7 @@ export default function AlertsPage() {
         {/* ── EMA Buy/Sell Signal - real chart-parity signal, capped timeframe picker ── */}
         <div style={{ marginBottom: 10, paddingBottom: 10, borderBottom: '0.5px solid var(--bdr)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 2 }}>
-            <span className="tg-cond-dot" style={{ background: '#4ade80' }} />
+            <span className="tg-cond-dot" style={{ background: 'var(--alerts-dot-green)' }} />
             <div style={{ fontSize: 'var(--fs-caption)', fontWeight: 600, color: 'var(--txt)' }}>{t('ALERTS_EMA_SIGNAL_TITLE')}</div>
           </div>
           <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginBottom: 8, paddingLeft: 14 }}>
@@ -1343,7 +1343,7 @@ export default function AlertsPage() {
             different systems here as well as on the chart. */}
         <div style={{ marginTop: 18 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-            <span className="tg-cond-dot" style={{ background: '#38bdf8' }} />
+            <span className="tg-cond-dot" style={{ background: 'var(--alerts-dot-sky)' }} />
             <div style={{ fontSize: 'var(--fs-caption)', fontWeight: 600, color: 'var(--txt)' }}>
               {t('ALERTS_STRUCTURE_TITLE')}
             </div>
@@ -1427,7 +1427,7 @@ export default function AlertsPage() {
           </div>
         ))}
         <div className="tg-condition-row" style={{ borderBottom: 'none' }}>
-          <span className="tg-cond-dot" style={{ background: '#818cf8' }} />
+          <span className="tg-cond-dot" style={{ background: 'var(--alerts-dot-indigo)' }} />
           <div style={{ flex: 1 }}>
             <div style={{ fontSize: 'var(--fs-caption)', fontWeight: 600, color: 'var(--txt)' }}>
               {t('ALERTS_CONFLUENCE_ALERT_TITLE')} <span style={{ marginLeft: 4, fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--txt3)' }}>{t('ALERTS_ALWAYS_ON_BADGE')}</span>
