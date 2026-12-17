@@ -72,6 +72,7 @@ import StalePriceAge, { useHeldWhileStale } from '@/components/StalePriceAge';
 import { healthGradeA11y, healthGradeName } from '@/lib/healthGradeA11y';
 import type { LabelKey } from '@/lib/labelKeys';
 import { arenaPriceUnit, binanceKlineSource, coinKind, coinLabel, coinCaveat, coinRow, currencyPrefix, TRADFI_CATEGORY_COINS, type CoinKind } from '@/lib/coins';
+import { reportShownError } from '@/lib/shownErrors';
 import { GATED_TFS as LIMIT_GATED_TFS, FREE_FALLBACK_TF as LIMIT_FREE_FALLBACK_TF, CHART_TFS, ARENA_TFS } from '@/lib/limits';
 import { computeSectorRotation } from '@/lib/sectorRotation';
 import { latestStructureSignal, describeStructureSignal, type PASignal } from '@/lib/priceAction';
@@ -1926,6 +1927,9 @@ function ArenaContent() {
     setReadMode(mode); setReadErrorCoin(selectedCoin);
     setReadLoading(true); setReadError(''); setReadProLocked(false); setReadCanRetry(false);
 
+    /* EVERY ERROR THE CUSTOMER SEES REACHES US (lib/shownErrors.ts): the read catches its own failures and only draws them, so GlitchTip heard nothing when production showed "Bybit data unavailable". The key is the label of the line drawn. A limit or a plan lock is the customer's own situation, not a failure, and is not reported. */
+    const shown = (key: string, source?: string) => reportShownError('arena-read', key, { coin: selectedCoin, tf: readTf, source });
+    const shownError = (key: string, source: string) => Object.assign(new Error(t(key)), { shownKey: key, shownSource: source });
     try {
       // Step 1 - fetch candles (Binance preferred; fall back to Bybit for HYPE etc.)
       setReadStep(t('ARENA_STEP_READING_CHART'));
@@ -1934,18 +1938,18 @@ function ArenaContent() {
       const fromBybit = async (): Promise<(string|number)[][]> => {
         const bybitInterval = readTf === '1m' ? '1' : readTf === '5m' ? '5' : readTf === '30m' ? '30' : readTf === '15m' ? '15' : readTf === '1h' ? '60' : readTf === '2h' ? '120' : readTf === '4h' ? '240' : 'D';
         if (!bybitSym) throw new Error(t('ARENA_ERROR_NO_DATA_SOURCE', { coin: selectedCoin.toUpperCase() }));
-        const d = await fetchBybitKlinesRetry(bybitSym, bybitInterval, 300, { attemptTimeoutMs: 15_000 });
-        if (d === null) throw new Error(t('ARENA_ERROR_BYBIT_API'));
+        const d = await fetchBybitKlinesRetry(bybitSym, bybitInterval, 300, { attemptTimeoutMs: 20_000 });
+        if (d === null) throw shownError('ARENA_ERROR_BYBIT_API', 'bybit');
         return [...(d.result?.list ?? [])].reverse(); // oldest-first to match Binance
       };
       if (binanceSym) {
         /* A BAD BINANCE ANSWER TRIES BYBIT BEFORE GIVING UP (audit A4, owner's feature-freeze order): the chart and the EMA card already fall back across venues; the read used to throw "Binance data unavailable" with a working Bybit symbol on hand. */
         try {
           const r = await fetch(`/api/market/klines?source=${binanceKlineSource(selectedCoin)}&symbol=${binanceSym}&interval=${readTf}&limit=300`, { signal: deadlineSignal(20_000) });
-          if (!r.ok) throw new Error(t('ARENA_ERROR_BINANCE_API'));
+          if (!r.ok) throw shownError('ARENA_ERROR_BINANCE_API', binanceKlineSource(selectedCoin));
           let bodyTimer; // plain JavaScript on purpose: readBybitFallback2679 runs this block as it is written
           try {
-            raw = await Promise.race([r.json(), new Promise((_, reject) => { bodyTimer = setTimeout(() => reject(new Error(t('ARENA_ERROR_BINANCE_API'))), 12_000); })]);
+            raw = await Promise.race([r.json(), new Promise((_, reject) => { bodyTimer = setTimeout(() => reject(shownError('ARENA_ERROR_BINANCE_API', binanceKlineSource(selectedCoin))), 12_000); })]);
           } finally { clearTimeout(bodyTimer); }
         } catch (e) {
           if (!bybitSym) throw e;
@@ -2000,7 +2004,7 @@ function ArenaContent() {
           // this block sits inside the same function as the outer try at
           // the top of this handler, so `return` here would exit the whole
           // read early instead of just skipping the daily-RSI line.
-          const d = await fetchBybitKlinesRetry(bybitSym, 'D', 121, { attemptTimeoutMs: 15_000 });
+          const d = await fetchBybitKlinesRetry(bybitSym, 'D', 121, { attemptTimeoutMs: 20_000 });
           if (d === null) throw new Error('Bybit daily RSI klines failed after retry');
           // Newest-first, and the first row is today's forming candle: drop it.
           const dc = [...(d.result?.list ?? [])].slice(1).reverse().map(k => parseFloat(k[4]));
@@ -2136,6 +2140,7 @@ function ArenaContent() {
       if ((e as { code?: string }).code === 'CUT_SHORT' || (e as { code?: string }).code === 'READ_MISMATCH') {
         const cut = (e as { code?: string }).code === 'CUT_SHORT';
         const back = (e as { refunded?: boolean }).refunded === true;
+        shown(cut ? 'ARENA_READ_CUT_SHORT' : 'ARENA_READ_MISMATCH', 'server');
         setReadCanRetry(true);
         setReadError(t(cut ? (back ? 'ARENA_READ_CUT_SHORT' : 'ARENA_READ_CUT_SHORT_COUNTED') : (back ? 'ARENA_READ_MISMATCH' : 'ARENA_READ_MISMATCH_COUNTED')));
         setReadProLocked(false);
@@ -2145,6 +2150,7 @@ function ArenaContent() {
       }
       /* The upstream call failed or hit the server deadline: the route handed the use back where it could and sends the corrected counter; the line is the same either way and says nothing about the count. */
       if ((e as { code?: string }).code === 'READ_FAILED') {
+        shown('ARENA_READ_FAILED', 'server');
         setReadCanRetry(true);
         setReadError(t('ARENA_READ_FAILED'));
         setReadProLocked(false);
@@ -2153,6 +2159,7 @@ function ArenaContent() {
         return;
       }
       if ((e as { code?: string }).code === 'READ_TIMEOUT') {
+        shown('ARENA_READ_TIMEOUT', 'timeout');
         setReadCanRetry(true);
         setReadError(t('ARENA_READ_TIMEOUT'));
         setReadProLocked(false);
@@ -2162,6 +2169,7 @@ function ArenaContent() {
         const code = (e as { code?: string }).code;
         const sentence = code === 'PLAN_UNKNOWN' || code === 'UNAVAILABLE' ? 'ARENA_READ_PLAN_UNKNOWN' : code === 'MARKET_UNAVAILABLE' ? 'ARENA_READ_MARKET_UNAVAILABLE' : code === 'COIN_REQUIRED' ? 'ARENA_READ_COIN_REQUIRED' : null;
         if (sentence) {
+          if (sentence !== 'ARENA_READ_COIN_REQUIRED') shown(sentence, 'server');
           setReadCanRetry(true);
           setReadError(t(sentence));
           setReadProLocked(false);
@@ -2169,12 +2177,14 @@ function ArenaContent() {
         }
       }
       if ((e as { code?: string }).code === 'READ_DROPPED') {
+        shown('ARENA_READ_DROPPED', 'network');
         setReadCanRetry(true);
         setReadError(t('ARENA_READ_DROPPED'));
         setReadProLocked(false);
         return;
       }
       if ((e as { code?: string }).code === 'BAD_ANSWER') {
+        shown('ARENA_READ_BAD_ANSWER', 'server');
         setReadCanRetry(true);
         setReadError(t((e as { refunded?: boolean }).refunded === true
           ? 'ARENA_READ_BAD_ANSWER'
@@ -2195,6 +2205,7 @@ function ArenaContent() {
         return;
       }
       const msg = e instanceof Error ? e.message : t('ARENA_ERROR_UNKNOWN');
+      shown((e as { shownKey?: string }).shownKey ?? 'ARENA_ERROR_UNKNOWN', (e as { shownSource?: string }).shownSource ?? 'network');
       setReadError(msg);
       setReadCanRetry(true);
       // If rate limit error, update usage display so the chip reflects the limit

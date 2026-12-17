@@ -1,0 +1,32 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { getSupabaseAdmin } from '@/lib/supabase-admin';
+import { T } from '@/lib/tables';
+import { cleanShownError } from '@/lib/shownErrors';
+import { rateLimit, getClientIp } from '@/lib/rateLimit';
+
+export const dynamic = 'force-dynamic';
+
+/* Records one error a customer SAW on screen, for the admin "Customer-facing errors, last 24 h" count (lib/shownErrors.ts).
+ * Public on purpose: the person who sees the error may be signed out. So it is closed three ways: every field is checked
+ * against a fixed list or pattern (nothing free-form is stored), one address may send 30 a minute, and the answer is 204
+ * whatever happened, so it cannot be used to probe anything. The caller's address is used for the limit and is not stored.
+ * Old rows are pruned now and then by whichever request lands (about 1 in 50), so the table cannot grow without bound. */
+const KEEP_DAYS = 30;
+
+export async function POST(req: NextRequest) {
+  const ip = getClientIp(req);
+  if (!rateLimit(`shown-error:${ip}`, 30, 60_000)) return new NextResponse(null, { status: 204 });
+  let body: unknown;
+  try { body = await req.json(); } catch { return new NextResponse(null, { status: 204 }); }
+  const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+  const e = cleanShownError(b.area, b.key, b);
+  if (!e) return new NextResponse(null, { status: 204 });
+  try {
+    const admin = getSupabaseAdmin();
+    await admin.from(T.shown_errors).insert({ area: e.area, error_key: e.key, coin: e.coin, tf: e.tf, source: e.source, status: e.status });
+    if (Math.random() < 0.02) {
+      await admin.from(T.shown_errors).delete().lt('created_at', new Date(Date.now() - KEEP_DAYS * 86_400_000).toISOString());
+    }
+  } catch { /* a missed count is not worth an error on the customer's screen */ }
+  return new NextResponse(null, { status: 204 });
+}

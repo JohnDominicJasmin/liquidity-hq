@@ -13,6 +13,7 @@ import EmptyState from '@/components/EmptyState';
 import { withAlpha } from '@/lib/color';
 import LoadingState from '@/components/LoadingState';
 import { useLabels } from '@/lib/labels';
+import { reportShownError } from '@/lib/shownErrors';
 import { apiErrorText } from '@/lib/apiErrorText';
 import type { LabelKey } from '@/lib/labelKeys';
 import { TEXT_LIMITS } from '@/lib/ownRowLimits';
@@ -138,6 +139,7 @@ export default function HypothesisTracker() {
         hypAttempt.current += 1;
         return true;
       }
+      reportShownError('tracking', 'HYPOTHESIS_TRACKER_NETWORK_ERROR', { source: 'network' });
       setHypError(t('HYPOTHESIS_TRACKER_NETWORK_ERROR'));
       return false;
     };

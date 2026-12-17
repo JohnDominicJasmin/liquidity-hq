@@ -12,6 +12,7 @@ import { detectStructureSignals, type PASignal } from '@/lib/priceAction';
 import { Lock, Warn } from '@/components/icons';
 import { isGatedTf } from '@/lib/limits';
 import { useLabels } from '@/lib/labels';
+import { reportShownError } from '@/lib/shownErrors';
 import type { LabelKey } from '@/lib/labelKeys';
 import { useAuth } from '@/components/AuthProvider';
 import { getAuthToken } from '@/lib/supabase';
@@ -972,6 +973,8 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
   /* A LONE LIVE CANDLE ON A FAILED FIRST LOAD (PM, 2026-11-20, QA's failing-text-2731 C2): the websocket handlers below called `callback(bar)` on every frame with no regard for the history, so when every kline request failed the chart still drew the one live bar next to the "Couldn't load price history" line. A live frame is now used only once the history of THIS load generation has been delivered (deliveredGenRef === loadGenRef; before that the frame is dropped, the next one a second later is used), and never over an empty chart whose history failed (historyFailedRef, kept in step with the failure state by markHistoryFailed). A refresh that fails but keeps the last good candles is unchanged (the chart still has bars); a legitimately empty history (nothing failed) still lets the first live frame start the chart. */
   const historyFailedRef = useRef(false);
   const markHistoryFailed = (v: boolean) => { historyFailedRef.current = v; setHistoryFailed(v); };
+  /* The "couldn't load" line below is on screen: tell us (lib/shownErrors.ts). */
+  useEffect(() => { if (historyFailed) reportShownError('chart', 'CHART_HISTORY_FAILED', { coin: coin.toLowerCase() }); }, [historyFailed, coin]);
   const liveFrameAllowed = (): boolean =>
     deliveredGenRef.current === loadGenRef.current
     && !(historyFailedRef.current && (chartRef.current?.getDataList().length ?? 0) === 0);

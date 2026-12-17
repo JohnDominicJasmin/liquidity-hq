@@ -7,6 +7,7 @@ import { symbolDenominationFactor, binanceKlineSource, arenaPriceUnit } from '@/
 import { withAlpha } from '@/lib/color';
 import { SkeletonBar } from '@/components/Skeleton';
 import { useLabels } from '@/lib/labels';
+import { reportShownError } from '@/lib/shownErrors';
 import type { LabelKey } from '@/lib/labelKeys';
 import { detectStructureSignals, structureState, type PACandle } from '@/lib/priceAction';
 import { fetchBybitKlinesRetry } from '@/lib/bybitKlines';
@@ -132,6 +133,7 @@ export default function MarketStructure({ coin, onData }: Props) {
   const [data,    setData]    = useState<MSData | null>(null);
   const [loading, setLoading] = useState(true);
   const [err,     setErr]     = useState('');
+  useEffect(() => { if (err) reportShownError('indicators', 'MARKET_STRUCTURE_FAILED', { coin: String(coin).toLowerCase() }); }, [err, coin]);
   const cbRef = useRef(onData);
   useEffect(() => { cbRef.current = onData; }, [onData]);
 
