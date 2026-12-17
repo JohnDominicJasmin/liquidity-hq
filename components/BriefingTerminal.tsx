@@ -22,6 +22,7 @@ import PageHint from '@/components/PageHint';
 import Tip from '@/components/Tip';
 import { SkeletonBar } from '@/components/Skeleton';
 import { useLabels } from '@/lib/labels';
+import { reportShownError } from '@/lib/shownErrors';
 import { apiErrorText } from '@/lib/apiErrorText';
 import { fngWord } from '@/lib/shortWords';
 import type { LabelKey } from '@/lib/labelKeys';
@@ -348,6 +349,7 @@ export default function BriefingTerminal() {
         if (data._usage && usage) setUsage({ ...usage, ...data._usage });
       }
     } catch (e) {
+      reportShownError('briefing', e instanceof Error && e.name === 'TimeoutError' ? 'BRIEFING_TOO_SLOW' : 'BRIEFING_UNKNOWN_ERROR', { source: e instanceof Error && e.name === 'TimeoutError' ? 'timeout' : 'network' });
       setBriefErr(t(e instanceof Error && e.name === 'TimeoutError' ? 'BRIEFING_TOO_SLOW' : 'BRIEFING_UNKNOWN_ERROR'));   // a timeout or a network failure reads as one translated line, never a raw exception text (audit B5)
     }
     setGen(false);

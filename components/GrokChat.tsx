@@ -12,6 +12,7 @@ import {
 import { getSessionName, plainSessionName } from '@/lib/session';
 import { readAccountItem, writeAccountItem, CHAT_HISTORY_NAME } from '@/lib/accountStorage';
 import { useLabels } from '@/lib/labels';
+import { reportShownError } from '@/lib/shownErrors';
 import { apiErrorText, LocalizedError } from '@/lib/apiErrorText';
 import type { LabelKey } from '@/lib/labelKeys';
 import { useNews, GeoEvent } from '@/components/NewsProvider';
@@ -587,6 +588,10 @@ export default function GrokChat() {
       setMsgs(prev => [...prev, { role: 'assistant', content: shown, ts: replyTs, ...(followUps.length ? { followUps } : {}) }]);
     } catch (e) {
       putBack(true);
+      /* Only the product failing is reported: a timeout, an unreadable answer, or the service being off. A plain limit or a plan lock is the customer's own situation. */
+      if (e instanceof DOMException && e.name === 'TimeoutError') reportShownError('ai-chat', 'CHAT_TIMEOUT', { source: 'timeout' });
+      else if (!(e instanceof LocalizedError)) reportShownError('ai-chat', 'CHAT_UNKNOWN_ERROR', { source: 'network' });
+      else if (e.message === t('AI_ERR_UNAVAILABLE')) reportShownError('ai-chat', 'AI_ERR_UNAVAILABLE', { source: 'server' });
       setError(e instanceof DOMException && e.name === 'TimeoutError' ? t('CHAT_TIMEOUT') : e instanceof LocalizedError ? e.message : t('CHAT_UNKNOWN_ERROR'));
     } finally {
       setLoading(false);

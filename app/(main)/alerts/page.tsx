@@ -25,6 +25,7 @@ import CoinMultiSelect from '@/components/CoinMultiSelect';
 import TelegramQuietControls from '@/components/TelegramQuietControls';
 import { SkeletonBar } from '@/components/Skeleton';
 import { useLabels } from '@/lib/labels';
+import { reportShownHttp, shownStatusOf } from '@/lib/shownErrors';
 import DialogShell from '@/components/DialogShell';
 import { STRUCTURE_TFS, structureOnKey } from '@/lib/structurePrefs';
 import PageHintLine from '@/components/PageHintLine';
@@ -415,6 +416,7 @@ export default function AlertsPage() {
       // Only the sentences written above reach the screen; a network or parser error is the plain one.
       const said = e instanceof Error ? e.message : '';
       const known = said === t('ALERTS_ERR_SIGN_IN') || said === t('ALERTS_COIN_CAP_REACHED_MSG', { cap: ALERT_COIN_CAP }) || said === t('ALERTS_TF_CAP_REACHED_MSG', { cap: ALERT_TF_CAP });
+      if (!known) reportShownHttp('alerts', 'ALERTS_SAVE_FAILED', null);
       setMuteErr(known ? said : t('ALERTS_SAVE_FAILED'));
     }
   };
@@ -513,7 +515,8 @@ export default function AlertsPage() {
       setPaLoadFailed(false);
       setPaError('');
       paFailTickRef.current = 0; setPaFailTick(0);
-    } catch {
+    } catch (e) {
+      reportShownHttp('alerts', 'ALERTS_LIST_LOAD_FAILED', shownStatusOf(e));
       /* A failed LOAD prints nothing (no server text, no "Network error"): the list that was already on screen stays, and the read is retried quietly
          by the effect below. `paError` is left for add, delete and test, which are the user's own actions. */
       setPaLoadFailed(true);
@@ -550,13 +553,14 @@ export default function AlertsPage() {
         signal: deadlineSignal(15_000),
       });
       const d = await res.json().catch(() => ({} as { error?: string }));
-      if (!res.ok) { setPaAtLimit(d.error === 'ALERT_LIMIT'); setPaError(alertErrorText(t, res.status, d.error, 'ALERTS_ADD_ALERT_FAILED')); setPaAdding(false); return; }
+      if (!res.ok) { reportShownHttp('alerts', 'ALERTS_ADD_ALERT_FAILED', res.status); setPaAtLimit(d.error === 'ALERT_LIMIT'); setPaError(alertErrorText(t, res.status, d.error, 'ALERTS_ADD_ALERT_FAILED')); setPaAdding(false); return; }
       setPaPrice(''); setPaLabel('');
       window.dispatchEvent(new CustomEvent('onboarding:done', { detail: 'priceAlert' }));
       track.alertCreated(paCoin, paDir);
       await loadPriceAlerts();
     } catch {
       // A request that never got an answer: the browser's own English message is not shown.
+      reportShownHttp('alerts', 'ALERTS_ADD_ALERT_FAILED', null);
       setPaError(t('ALERTS_ADD_ALERT_FAILED'));
     }
     setPaAdding(false);
@@ -581,6 +585,7 @@ export default function AlertsPage() {
     try {
       const token = await getAuthToken();
       const res = await fetch(`/api/price-alerts?id=${oldestAlert.id}`, { method: 'DELETE', headers: token ? { Authorization: `Bearer ${token}` } : {}, signal: deadlineSignal(15_000) });
+      if (!res.ok) reportShownHttp('alerts', 'ALERTS_REMOVE_ALERT_FAILED', res.status);
       if (!res.ok) { setPaError(t('ALERTS_REMOVE_ALERT_FAILED')); setPaAdding(false); return; }
       setPriceAlerts(prev => prev.filter(a => a.id !== oldestAlert.id));
     } catch {
@@ -613,10 +618,11 @@ export default function AlertsPage() {
         signal: deadlineSignal(15_000),
       });
       const d = await res.json().catch(() => ({} as { error?: string }));
-      if (!res.ok) { setPaError(alertErrorText(t, res.status, d.error, 'ALERTS_SAVE_FAILED')); setPaEdit({ ...paEdit, saving: false }); return; }
+      if (!res.ok) { reportShownHttp('alerts', 'ALERTS_SAVE_FAILED', res.status); setPaError(alertErrorText(t, res.status, d.error, 'ALERTS_SAVE_FAILED')); setPaEdit({ ...paEdit, saving: false }); return; }
       setPriceAlerts(prev => prev.map(a => (a.id === before.id ? { ...a, ...change } : a)));
       setPaEdit(null);
     } catch {
+      reportShownHttp('alerts', 'ALERTS_SAVE_FAILED', null);
       setPaError(t('ALERTS_SAVE_FAILED'));
       setPaEdit({ ...paEdit, saving: false });
     }
@@ -661,10 +667,11 @@ export default function AlertsPage() {
         signal: deadlineSignal(15_000),
       });
       const d = await res.json().catch(() => ({} as { error?: string }));
-      if (!res.ok) { putItBack(); setPaError(alertErrorText(t, res.status, d.error, 'ALERTS_REMOVE_ALERT_FAILED')); return; }
+      if (!res.ok) { putItBack(); setPaError(alertErrorText(t, res.status, d.error, 'ALERTS_REMOVE_ALERT_FAILED')); reportShownHttp('alerts', 'ALERTS_REMOVE_ALERT_FAILED', res.status); return; }
     } catch {
       putItBack();
       setPaError(t('ALERTS_REMOVE_ALERT_FAILED'));
+      reportShownHttp('alerts', 'ALERTS_REMOVE_ALERT_FAILED', null);
     }
   };
 
@@ -690,6 +697,7 @@ export default function AlertsPage() {
       linkDeadlineRef.current = Date.now() + (d.expires_in_seconds ?? LINK_CODE_TTL_SEC) * 1000;
       setLinkSecondsLeft(d.expires_in_seconds ?? LINK_CODE_TTL_SEC);
     } catch {
+      reportShownHttp('alerts', 'ALERTS_CONNECT_FAILED', null);
       setLinkError(t('ALERTS_CONNECT_FAILED'));
     }
     setLinkIssuing(false);
@@ -721,6 +729,7 @@ export default function AlertsPage() {
       if (!res.ok || !d.ok) throw new Error('disconnect failed');
       await refreshSettings();
     } catch {
+      reportShownHttp('alerts', 'ALERTS_DISCONNECT_FAILED', null);
       setDisconnectError(t('ALERTS_DISCONNECT_FAILED'));
     }
     setDisconnecting(false);
