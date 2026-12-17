@@ -159,7 +159,8 @@ test.describe('accessibility (signed in)', () => {
     const ctx = await signedInContext(browser, 'a');
     const page = await ctx.newPage();
     try {
-      await gotoGuarded(page, '/journal', { waitUntil: 'domcontentloaded' });
+      /* RE-ANCHORED 2026-12-17 (9a6dd0dc8, 17ba7b241): the Journal opens on History; the log-trade fields are on the Log tab, opened by ?tab=log. */
+      await gotoGuarded(page, '/journal?tab=log', { waitUntil: 'domcontentloaded' });
       await page.waitForSelector('[data-testid="journal-input"]', { state: 'visible', timeout: 40_000 });
 
       const pairs = await page.evaluate(() =>
