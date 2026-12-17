@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 
 /* Records one error a customer SAW on screen, for the admin "Customer-facing errors, last 24 h" count (lib/shownErrors.ts).
  * Public on purpose: the person who sees the error may be signed out. So it is closed three ways: every field is checked
- * against a fixed list or pattern (nothing free-form is stored), one address may send 30 a minute, and the answer is 204
+ * against a fixed list or pattern (nothing free-form is stored), one address may send 30 a minute (300 in all and 100 per area on top of that), and the answer is 204
  * whatever happened, so it cannot be used to probe anything. The caller's address is used for the limit and is not stored.
  * Old rows are pruned now and then by whichever request lands (about 1 in 50), so the table cannot grow without bound. */
 const KEEP_DAYS = 30;
@@ -21,6 +21,8 @@ export async function POST(req: NextRequest) {
   const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
   const e = cleanShownError(b.area, b.key, b);
   if (!e) return new NextResponse(null, { status: 204 });
+  /* A global and a per-area ceiling on top of the per-address one, so a spread of addresses cannot swamp the admin count (security review 2026-12-17). Per server instance, which is enough for a count that is read by a person. */
+  if (!rateLimit('shown-error:all', 300, 60_000) || !rateLimit(`shown-error:area:${e.area}`, 100, 60_000)) return new NextResponse(null, { status: 204 });
   try {
     const admin = getSupabaseAdmin();
     await admin.from(T.shown_errors).insert({ area: e.area, error_key: e.key, coin: e.coin, tf: e.tf, source: e.source, status: e.status });
