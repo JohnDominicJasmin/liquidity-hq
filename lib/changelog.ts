@@ -757,7 +757,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     /* THE BATCH RELEASE ENTRY (text by Dev, DATE AND TAG ARE PLACEHOLDERS: PM sets both at release; the date is the tagged commit's %cs, rule 22). ONE entry for everything user-visible on dev, the payments group and the rest group
        since v2026.12.11 (the funding hotfix, released on its own; its entry sits below this one, and no funding hotfix line is repeated here). It REPLACES the 10-line batch entry of the PROD apply-order PR: only one of them may be merged.
        Grouped (Accuracy, Alerts, AI, Account and billing, Languages), in five languages, no PR numbers. UPDATED 2026-12-15 with everything the owner approved on pictures pages 4 to 13 and merged since (cancel, delete account, download my data, the trial-ended notice and the failed-renewal notice are in). UPDATED 2026-12-17 with the 8 to 11 December changes it had missed and the owner's decision that change-email and switch-to-yearly are IN this release. Scope is everything in qa that is not in main (main is still the v2026.12.11 hotfix). nothing the owner approved; owner-gated pictures that are still open stay out until he has seen them. */
-    date: '2026-12-17',
+    date: '2026-12-18',
     tag: 'v2026.12.17',
     items: BATCH.en.flatMap(g => g.items),
     groups: BATCH.en,
