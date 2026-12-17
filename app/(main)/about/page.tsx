@@ -49,7 +49,7 @@ export default function About() {
           </div>
         ))}
         <div style={{ marginTop: 10, fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>
-          <Link href="/privacy" style={{ color: 'inherit', textDecoration: 'underline' }}>{t('ABOUT_DATA_SOURCES_NOTE')}</Link>
+          <Link href="/privacy" style={{ color: 'inherit', textDecoration: 'underline', display: 'inline-block', padding: '5px 0', margin: '-5px 0' }}>{t('ABOUT_DATA_SOURCES_NOTE')}</Link>
         </div>
       </div>
 
