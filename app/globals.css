@@ -4281,6 +4281,9 @@ body:has(.dlg-backdrop) .ob-checklist, body:has(.dlg-backdrop) .gchat-fab { visi
 .undo-toast-btn { min-height: 44px; padding: 0 14px; background: transparent; border: none; color: var(--accent); font-weight: 700; font-size: inherit; cursor: pointer; }
 .undo-toast-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; }
 @media (min-width: 641px) { .undo-toast { bottom: 20px; } }
+/* WHILE THE COOKIE BAR IS UP the toast sits above it, not under it (QA, 142h: at 1440x900 the bar, z-index 10000 and y 817-900, covered the Undo button at y 826-880, so a click could not land). --consent-top is the measured distance from the viewport bottom to the bar's top (components/CookieConsent.tsx), so one rule holds on both breakpoints; with the bar gone it is unset and the rule above applies. */
+body.consent-open .undo-toast { bottom: max(calc(128px + env(safe-area-inset-bottom, 0px)), calc(var(--consent-top, 0px) + 12px)); }
+@media (min-width: 641px) { body.consent-open .undo-toast { bottom: calc(var(--consent-top, 0px) + 12px); } }
 /* On a phone the Undo is a row in the page where the deleted item was: nothing floats over a control (page 1 review, QA at 390 and 360). */
 .undo-inline { display: flex; align-items: center; justify-content: space-between; gap: 12px; box-sizing: border-box; min-height: 44px; padding: 0 6px 0 12px; margin: 6px 0; background: var(--bg2); border-radius: 8px; color: var(--txt); font-size: var(--fs-label); }
 /* A NOTICE AT THE TOP OF THE PAGE (payment failed, trial ended; page 1 review S6): ONE compact row, the same height as the trial countdown banner (its 44px link
