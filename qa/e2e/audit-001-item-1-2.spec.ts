@@ -296,7 +296,8 @@ for (const theme of ['dark', 'light'] as const) {
             `${settingsResult.contrast.toFixed(2)}:1, below the 3:1 floor`).toBeGreaterThanOrEqual(3);
         }
 
-        await gotoGuarded(page, '/journal');
+        /* RE-ANCHORED 2026-12-17 (9a6dd0dc8, 17ba7b241): the Journal opens on History; the log form (journal-input) is on the Log tab, which a link opens with ?tab=log. */
+        await gotoGuarded(page, '/journal?tab=log');
         await setTheme(page, theme); // reapply - full navigation resets any runtime attribute
         const journalInput = page.locator('[data-testid="journal-input"]').first();
         await expect(journalInput, 'no [data-testid="journal-input"] rendered on /journal').toBeVisible({ timeout: 15_000 });

@@ -168,6 +168,8 @@ async function measure(page: Page, path: string): Promise<Surface> {
         if (el.matches('.offline-notice-region') && !el.textContent?.trim()) return false;
         /* The price-feed chip's region is the same pattern (#2821): empty and zero-height while prices are live. */
         if (el.matches('.feed-status-region') && !el.textContent?.trim()) return false;
+        /* The footer note's region is the same pattern (PM-B50, #2821): an empty role=status that is zero-height until the page is on the backup feed. */
+        if (el.matches('.feed-note-region') && !el.textContent?.trim()) return false;
         return r.width > 100 && r.height === 0 && getComputedStyle(el).display !== 'none';
       }).slice(0, 8).map(name);
 
