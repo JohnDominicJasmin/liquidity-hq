@@ -30,7 +30,7 @@ test('B1. the batch entry is the newest, has a placeholder date and tag, seven g
 
 test('B2. every language has the same five groups with the same number of lines in each', () => {
   const shape = (g: ChangelogGroup[]) => g.map((x) => x.items.length);
-  const want = shape(batch.groups); assert.deepEqual(want, [15, 8, 10, 16, 7, 6, 8], 'the English group sizes changed (update this pin with the entry)');
+  const want = shape(batch.groups); assert.deepEqual(want, [24, 14, 14, 19, 7, 16, 9], 'the English group sizes changed (update this pin with the entry)');
   for (const [l, g] of all()) { assert.equal(g.length, 7, `${l}: group count`); assert.deepEqual(shape(g), want, `${l}: lines per group`); for (const x of g) { assert.ok(x.title.trim().length > 0, `${l}: an empty group title`); assert.equal(new Set(x.items).size, x.items.length, `${l}: a repeated line in ${x.title}`); } assert.equal(new Set(g.map((x) => x.title)).size, 7, `${l}: two groups share a title`); }
 });
 
