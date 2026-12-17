@@ -2026,6 +2026,8 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
                the channel tags). A Target or Stop label never sits closer than APART_PX to the entry line: it is pushed outward, away from the entry, to that distance. */
             const APART_PX = 14;
             const apart = (y: number, outward: 1 | -1): number => (Math.abs(y - e.y) >= APART_PX ? y : Math.min(H - 10, Math.max(10, e.y + outward * APART_PX)));   // clamped inside the pane: a pushed label stays on the pane, so only an OFF-pane level gets the arrow (the 2026-11-18 rule)
+            /* A TARGET OR STOP LABEL STAYS ON ITS OWN SIDE OF THE ENTRY, WHATEVER THE TAGS DO (QA staging full run, channel-box CB3:390: a SELL stop label printed BELOW the entry label, y 541 against 534). clearOfSrTags walks a label to the nearest spot clear of every S/R and liquidation tag, in either direction, and on a short phone chart that spot can be across the entry line. The result is held to the side its price is on, at least APART_PX from the entry: an overlap with a tag is the lesser fault than a stop drawn under the entry. */
+            const keepSide = (y: number, above: boolean): number => above ? Math.max(10, Math.min(y, e.y - APART_PX)) : Math.min(H - 4, Math.max(y, e.y + APART_PX));
             const pin = (y: number, text: string, short: string): { y: number; text: string } => {
               if (y < 10) return { y: 10, text: `${text} ↑` };
               if (y > H - 10) return { y: H - 10, text: `${text} ↓` };
@@ -2034,11 +2036,11 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
             if (d.hasTarget && t && [t.x, t.y].every(isFinite)) {
               out.push({ type: 'rect', attrs: { x: x0, y: Math.min(e.y, t.y), width: x1 - x0, height: Math.max(Math.abs(e.y - t.y), 1) }, styles: { style: 'stroke_fill', color: withAlpha(green, 0.16), borderColor: green, borderSize: 1 } });
               const tp = pin(apart(t.y < e.y ? t.y + 3 : t.y - 3, t.y < e.y ? -1 : 1), d.targetText, 'T');
-              out.push({ type: 'text', attrs: { x: x1 - 4, y: clearOfSrTags(tp.y, t.y < e.y ? 6 : -6, tagC, 10, H - 4), text: tp.text, align: 'right', baseline: t.y < e.y ? 'top' : 'bottom' }, styles: { color: green, size: 10, weight: '700' } });
+              out.push({ type: 'text', attrs: { x: x1 - 4, y: keepSide(clearOfSrTags(tp.y, t.y < e.y ? 6 : -6, tagC, 10, H - 4), t.y < e.y), text: tp.text, align: 'right', baseline: t.y < e.y ? 'top' : 'bottom' }, styles: { color: green, size: 10, weight: '700' } });
             }
             out.push({ type: 'rect', attrs: { x: x0, y: Math.min(e.y, s.y), width: x1 - x0, height: Math.max(Math.abs(e.y - s.y), 1) }, styles: { style: 'stroke_fill', color: withAlpha(red, 0.16), borderColor: red, borderSize: 1 } });
             const sp = pin(apart(s.y > e.y ? s.y - 3 : s.y + 3, s.y > e.y ? 1 : -1), d.stopText, 'S');
-            out.push({ type: 'text', attrs: { x: x1 - 4, y: clearOfSrTags(sp.y, s.y > e.y ? -6 : 6, tagC, 10, H - 4), text: sp.text, align: 'right', baseline: s.y > e.y ? 'bottom' : 'top' }, styles: { color: red, size: 10, weight: '700' } });
+            out.push({ type: 'text', attrs: { x: x1 - 4, y: keepSide(clearOfSrTags(sp.y, s.y > e.y ? -6 : 6, tagC, 10, H - 4), s.y < e.y), text: sp.text, align: 'right', baseline: s.y > e.y ? 'bottom' : 'top' }, styles: { color: red, size: 10, weight: '700' } });
             out.push({ type: 'line', attrs: { coordinates: [{ x: x0, y: e.y }, { x: x1, y: e.y }] }, styles: { style: 'solid', color: ink, size: 1 } });
             if (!d.entryLabelled) out.push({ type: 'text', attrs: { x: x0 + 4, y: clearOfSrTags(e.y - 3, -6, tagC, 10, H - 4), text: narrow ? 'E' : d.entryText, align: 'left', baseline: 'bottom' }, styles: { color: ink, size: 10, weight: '700' } });
             if (d.rrText) out.push({ type: 'text', attrs: { x: x0 + 4, y: clearOfSrTags(e.y + 3, 6, tagC, 10, H - 4), text: d.rrText, align: 'left', baseline: 'top' }, styles: { color: ink, size: 10, weight: '700' } });
