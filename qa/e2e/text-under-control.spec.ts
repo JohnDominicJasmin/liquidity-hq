@@ -467,7 +467,8 @@ test.describe('text is not silently tappable as a control', () => {
        * route. Assert the subtree is actually live before trusting a zero. */
       /* RE-ANCHORED 2026-12-17 (#3320): below 768 px the floating button is display:none and the Ask AI tab in the bottom bar opens the chat; above it the button still does. */
       const opener = (await page.locator('.gchat-fab').first().isVisible()) ? page.locator('.gchat-fab').first() : page.getByTestId('tab-ask-ai');
-      await opener.click();
+      /* A SHORT click timeout on purpose: if something covers the launcher, the failure must say what intercepts the pointer (Playwright names it) instead of waiting out the whole 4-minute test timeout. */
+      await opener.click({ timeout: 15_000 });
       await page.locator('.gchat-panel.gchat-open').waitFor({ state: 'visible', timeout: 15_000 });
       await settleForGeometry(page);
 
