@@ -10013,3 +10013,9 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 @media (min-width: 900px) {
   .dashboard-grid { margin-right: 60px; }
 }
+
+/* A LONG ALERT NOTE READS IN FULL, IN PLACE (#1185 PIC-2, owner picture option A). The note already wraps whole (no ellipsis), but on a phone it was squeezed into the narrow column left beside the Edit and Delete buttons: 200 characters became a tall thin strip. Under 768 px the note takes the full row width and the buttons drop to a line of their own under it, nothing hidden and no new control. From 768 px the row is unchanged: one line, buttons on the right. */
+@media (max-width: 767px) {
+  .ax-row { flex-wrap: wrap; row-gap: 6px; }
+  .ax-row-main { flex: 1 1 100%; }
+}
