@@ -36,6 +36,7 @@ import { ACTIVE_ALERT_CAP } from '@/lib/ownRowLimits';
 import { useFormDraft } from '@/lib/useFormDraft';
 import { TEXT_LIMITS } from '@/lib/ownRowLimits';
 import CharsLeft from '@/components/CharsLeft';
+import GrowNote from '@/components/GrowNote';
 import { dateLocale } from '@/lib/dateLocale';
 
 interface PriceAlert { id: number; coin: string; target_price: number; direction: string; label: string; created_at: string }
@@ -1093,7 +1094,7 @@ export default function AlertsPage() {
             </div>
             <div className="ax-field wide">
               <label htmlFor="pa-note">{t('ALERTS_NOTE_ARIA')}</label>
-              <input id="pa-note" className="ax-ctl" type="text" maxLength={TEXT_LIMITS.alertLabel} placeholder={t('ALERTS_NOTE_PLACEHOLDER')} value={paLabel} onChange={e => setPaLabel(e.target.value)} aria-describedby="pa-note-left" />
+              <GrowNote id="pa-note" maxLength={TEXT_LIMITS.alertLabel} placeholder={t('ALERTS_NOTE_PLACEHOLDER')} value={paLabel} onValue={setPaLabel} describedBy="pa-note-left" />
               <CharsLeft id="pa-note-left" length={paLabel.length} max={TEXT_LIMITS.alertLabel} />
             </div>
           </div>
@@ -1164,7 +1165,7 @@ export default function AlertsPage() {
                   </div>
                   <div className="ax-field wide">
                     <label htmlFor="pa-edit-note">{t('ALERTS_NOTE_ARIA')}</label>
-                    <input id="pa-edit-note" className="ax-ctl" type="text" maxLength={TEXT_LIMITS.alertLabel} placeholder={t('ALERTS_NOTE_PLACEHOLDER')} value={paEdit.label} onChange={e => setPaEdit({ ...paEdit, label: e.target.value })} aria-describedby="pa-edit-note-left" />
+                    <GrowNote id="pa-edit-note" maxLength={TEXT_LIMITS.alertLabel} placeholder={t('ALERTS_NOTE_PLACEHOLDER')} value={paEdit.label} onValue={v => setPaEdit({ ...paEdit, label: v })} describedBy="pa-edit-note-left" />
                     <CharsLeft id="pa-edit-note-left" length={paEdit.label.length} max={TEXT_LIMITS.alertLabel} />
                   </div>
                   <div className="ax-field wide" style={{ display: 'flex', gap: 8 }}>
