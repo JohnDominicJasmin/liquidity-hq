@@ -1,6 +1,6 @@
 'use client';
 import FeedDownNotice from '@/components/FeedDownNotice';
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { fundingBandOf } from '@/lib/fundingBands';
 import { useMarket, COINS, COIN_DEC, fmtPrice, computeCoinHealth } from '@/lib/marketStore';
@@ -12,8 +12,10 @@ import Tip from '@/components/Tip';
 import { MemoCoinIcon as CoinIcon } from '@/components/CoinIcon';
 import { SkeletonBar } from '@/components/Skeleton';
 import { useLabels } from '@/lib/labels';
+import { coinMatches } from '@/lib/coinSearch';
 import { healthGradeA11y } from '@/lib/healthGradeA11y';
 import type { LabelKey } from '@/lib/labelKeys';
+import DataAge from './DataAge';
 
 type SortKey = 'volume' | 'change' | 'grade' | 'signal' | 'name';
 
@@ -66,6 +68,8 @@ const PAGE_SIZE = 20;
 /* The grade column is 66 px, not 48 (#1185, QA/PM at 1280): its head is the word GRADE plus the 24 px info icon, and at 48 px the icon touched COIN. The two 1fr columns give the 18 px back. */
 const ROW_COLS = '66px 1fr 40px 96px 58px 92px 1fr';
 
+const VIEW_KEY = 'lhq_markets_view';
+
 export default function MarketsTerminal() {
   const { t } = useLabels();
   const { store, selectCoin } = useMarket();
@@ -81,7 +85,7 @@ export default function MarketsTerminal() {
   const [page, setPage] = useState(0);
 
   const rows = useMemo(() => {
-    const filtered = COINS.filter(id => id.toLowerCase().includes(query.toLowerCase()));
+    const filtered = COINS.filter(id => coinMatches(id, query));
     return filtered.sort((a, b) => {
       const da = store.coins[a];
       const db = store.coins[b];
@@ -115,7 +119,20 @@ export default function MarketsTerminal() {
     });
   }, [store.coins, query, sort, sortAsc]);
 
-  useEffect(() => { setPage(0); }, [query, sort, sortAsc]);
+  /* 142cl: the search, sort and page are where they were left after opening a coin and coming back (this tab only). A new search or sort still starts at page one. */
+  const viewKept = useRef(false);
+  useEffect(() => {
+    try {
+      const v = JSON.parse(sessionStorage.getItem(VIEW_KEY) ?? 'null') as { query?: string; sort?: SortKey; sortAsc?: boolean; page?: number } | null;
+      if (!v) return;
+      setQuery(v.query ?? ''); setSort(v.sort ?? 'volume'); setSortAsc(v.sortAsc === true); setPage(v.page ?? 0);
+    } catch { /* storage blocked or unreadable: the default view */ }
+  }, []);
+  useEffect(() => {
+    // The first pass holds the defaults, before the kept view has been applied.
+    if (!viewKept.current) { viewKept.current = true; return; }
+    try { sessionStorage.setItem(VIEW_KEY, JSON.stringify({ query, sort, sortAsc, page })); } catch { /* storage blocked */ }
+  }, [query, sort, sortAsc, page]);
 
   const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const pageSafe  = Math.min(page, pageCount - 1);
@@ -134,6 +151,7 @@ export default function MarketsTerminal() {
   const noSignals = liveCount > 0 && COINS.every(id => topSignal(store.coins[id]).key === 'MARKETS_SIGNAL_NONE');
 
   function handleSort(key: SortKey) {
+    setPage(0);
     if (sort === key) setSortAsc(v => !v);
     /* THE FIRST CLICK ON A NEW COLUMN SORTS THE USEFUL WAY (S5). Every column started descending, which put grade F (and every no-data coin, graded F) first, bearish rows first, and Name from Z to A. Name, Grade (best first) and Signal
        (bullish first) start ascending in their own order; Volume and Change start with the largest. */
@@ -177,9 +195,6 @@ export default function MarketsTerminal() {
       `}</style>
 
       <div style={{ maxWidth: 860, margin: '0 auto', padding: '0 12px 80px' }}>
-        {/* For screen readers and search engines only, same as /calc: the visible title below is a styled div,
-            so without this the page had no heading that names it. */}
-        <h1 className="sr-only">{t('MARKETS_PAGE_TITLE')}</h1>
 
         {/* Header */}
         <div className="mkt-top" style={{
@@ -189,25 +204,17 @@ export default function MarketsTerminal() {
           marginBottom: 12, position: 'sticky', top: 52,
           background: 'var(--bg)', zIndex: 10,
         }}>
-          <button
-            onClick={() => router.back()}
-            style={{
-              fontSize: 'var(--fs-caption)', color: 'var(--txt3)', padding: '4px 10px',
-              border: '0.5px solid var(--bdr)', borderRadius: 0,
-              background: 'none', cursor: 'pointer', flexShrink: 0,
-            }}
-          >
-            {t('MARKETS_BACK_BUTTON')}
-          </button>
           <div>
-            <div style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--txt)' }}>
+            {/* THE ONE HEADING (bounty PM-B19): the page name was printed three times (a hidden heading, this title and the header's screen name), and a Back button went to wherever the reader had been. This title is now the page's h1; navigation is the nav's job. */}
+            <h1 style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--txt)', margin: 0 }}>
               {t('MARKETS_PAGE_TITLE')}
-            </div>
+            </h1>
             {!feedDown && (
               <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 1 }}>
                 {t('MARKETS_COINS_LIVE_SUFFIX', { count: countText(liveCount) })}
               </div>
             )}
+            {!feedDown && <DataAge style={{ marginTop: 1 }} />}
           </div>
           {!feedDown && (
             <div className="mkt-mono mkt-counts" style={{ marginLeft: 'auto', display: 'flex', gap: 14, fontSize: 'var(--fs-caption)' }}>
@@ -222,7 +229,7 @@ export default function MarketsTerminal() {
         <div style={{ display: 'flex', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
           <input
             value={query}
-            onChange={e => setQuery(e.target.value)}
+            onChange={e => { setQuery(e.target.value); setPage(0); }}
             placeholder={t('MARKETS_SEARCH_PLACEHOLDER')}
             style={{
               flex: 1, minWidth: 120,
@@ -244,7 +251,7 @@ export default function MarketsTerminal() {
                 textDecoration: sort === key ? 'underline' : 'none',
                 textUnderlineOffset: 4,
                 color: sort === key ? 'var(--accent-2)' : 'var(--txt3)',
-                cursor: 'pointer', textTransform: 'capitalize',
+                cursor: 'pointer',
               }}
             >
               {t(SORT_LABEL_KEYS[key])} {sort === key ? (sortAsc ? '↑' : '↓') : ''}

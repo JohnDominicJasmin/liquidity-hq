@@ -263,14 +263,15 @@ export default function CorrelationTerminal() {
         ))}
       </div>
 
-      {loading && <LoadingState message={t('CORRELATION_LOADING_MESSAGE')} />}
+      {/* The loading card that sat here took its own height and then left, moving the grid and the pair lists up. The grid below is already on screen, so the status is now spoken only (screen readers), and nothing moves. */}
+      {loading && <div className="sr-only" role="status">{t('CORRELATION_LOADING_MESSAGE')}</div>}
 
       {/* EVERY READ FAILED: the panels stay out (no grid of blanks) and, because that would leave the whole page empty, one plain line and Try again take their place (#2875 item 10; 142gg). The retry above also runs by itself. */}
       {(allFailed || qaForceFail) && <LoadFailedNotice message={t('CORRELATION_LOAD_FAILED')} onRetry={() => { retryRef.current = true; setRetryTick(n => n + 1); }} />}
       {!allFailed && (
         <>
           {/* Alt season signal: only with a reading, or while one is still coming. Never "Loading…" for ever when BTC's candles failed (failure-text audit A23). */}
-          {(avgCorr != null || loading) && <TPanel style={{ border: `0.5px solid ${withAlpha(sig.color, '55')}`, background: sig.bg, borderRadius: 0 }}>
+          {(avgCorr != null || loading) && <TPanel style={{ border: 'none', background: sig.bg, borderRadius: 0 }}>
             <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
               <div>
                 <div style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: sig.color, marginBottom: 4 }}>

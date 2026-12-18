@@ -80,6 +80,7 @@ interface ChatTurn { role: string; content: string }
 async function arrangeFreshRead(browser: Browser, firstPick: string[]) {
   const ctx = await signedInContext(browser, 'a');
   const page = await ctx.newPage();
+  page.on('console', (m) => { const x = m.text(); if (/GROKCHAT|\[arena\]|ask ai|run stopped/i.test(x)) console.log('[PAGE] ' + x.slice(0, 300)); });   // probe for Dev
   const grokPosts: string[] = [];
   const chatBodies: Array<{ turns: ChatTurn[]; selection: string }> = [];
 
@@ -152,7 +153,10 @@ async function arrangeFreshRead(browser: Browser, firstPick: string[]) {
 
   const askAi = async (): Promise<{ userPrompt: string; selection: string }> => {
     const before = chatBodies.length;
-    await page.getByRole('button', { name: /^ask ai$/i }).click();
+    /* PROBE (2026-12-16, for Dev): does the 'grok-chat' event fire, and what is its prompt; and what does the Arena log when it refuses */
+    await page.evaluate(() => { window.addEventListener('grok-chat', (e) => console.log('GROKCHAT ' + JSON.stringify((e as CustomEvent).detail).slice(0, 300))); }).catch(() => {});
+    /* scoped to the page: the floating Ask AI button (and the phone tab) carry the same name since #3320 */
+    await page.locator('#main-content').getByRole('button', { name: /^ask ai$/i }).click();
     // #1668 (owner, 2026-10-21): the click fills the question in and sends NOTHING - no AI use is spent until Send.
     await expect(page.locator('textarea').first(), 'ASK AI did not fill the question into the chat input').not.toHaveValue('', { timeout: 5_000 });
     await page.waitForTimeout(1_500);

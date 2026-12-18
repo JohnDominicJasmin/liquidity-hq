@@ -42,11 +42,13 @@
  * does not exist. C2 therefore checks the newest TAGGED entry. The pending date is verified by this
  * same cell on the first run after the tag is cut — so a wrong date is caught one run later, not
  * never. That residual gap is the price of being able to ship at all, and it is why whoever tags
- * confirms with `git log -1 --format=%cs <tag>`.
+ * confirms with `git log -1 --format=%ct <tag>` read as a UTC date.
  *
- * `%cs` RENDERS IN THE COMMIT'S OWN STORED OFFSET, not the viewer's timezone — measured on
- * v2026.11.07 under UTC, Asia/Manila and America/New_York, all three give 2026-11-07. So CI and a
- * local run agree, and an entry dated from the committer's calendar day is right in both.
+ * THE DATE IS THE TAG'S UTC DATE (team clock, OWNER-RULES 27; changed 2026-12-17). `%cs` renders in the
+ * COMMIT'S OWN STORED OFFSET, not the viewer's timezone: v2026.12.17 was committed at 16:10 UTC on 17 Dec,
+ * which is 00:10 on 18 Dec in the committer's +08:00, so `%cs` said 2026-12-18 and this cell failed a
+ * correctly dated entry. The commit time in epoch seconds (`%ct`) is the same instant everywhere; read as
+ * UTC it gives the same date on every machine.
  *
  * WHAT THIS FILE STILL DOES NOT DO: it cannot tell whether the entry's TEXT describes what shipped.
  * `CONTRIBUTING.md`'s rule 2 — only user-visible changes — and rule 3 — a release with nothing
@@ -145,9 +147,10 @@ export function reconcile(e: Entry[], tags: string[]): Reconciled {
   return { ok: true, mode: 'pending', datedEntry: e[1], againstTag: newestTag };
 }
 
-/** The date `git` records for the commit a tag points at, in that commit's own stored offset. */
+/** The UTC date of the commit a tag points at (from its commit time in epoch seconds, so the committer's offset cannot move it). */
 function tagDate(tag: string): string {
-  return execFileSync('git', ['log', '-1', '--format=%cs', tag], { cwd: ROOT, encoding: 'utf8' }).trim();
+  const secs = Number(execFileSync('git', ['log', '-1', '--format=%ct', tag], { cwd: ROOT, encoding: 'utf8' }).trim());
+  return Number.isFinite(secs) && secs > 0 ? new Date(secs * 1000).toISOString().slice(0, 10) : '';
 }
 
 test('C1. the newest changelog entry names the newest release tag, or is the one release in flight', () => {

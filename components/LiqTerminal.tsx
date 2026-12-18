@@ -2,6 +2,7 @@
 import FeedDownNotice from '@/components/FeedDownNotice';
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { useMarket, CoinId, COINS, BINANCE_SYMS, BYBIT_SYMS, fmtChg } from '@/lib/marketStore';
+import { sentenceCase } from '@/lib/sentenceCase';
 import LiqFeed, { Bucket } from '@/components/LiqFeed';
 import WhaleTradesFeed from '@/components/WhaleTradesFeed';
 import GexTable from '@/components/GexTable';
@@ -15,6 +16,7 @@ import { computeBands, type Band } from '@/lib/liqBands';
 import { parseRatioPair } from '@/lib/ratioPair';
 import { useRefetchOnResume } from '@/lib/useRefetchOnResume';
 import { fmtUsdCompactBody } from '@/lib/fmtUsdCompact';
+import { dateLocale } from '@/lib/dateLocale';
 
 type TimeRange = '12h' | '24h' | '48h' | '3d' | '1w';
 
@@ -43,7 +45,7 @@ const RANGES: { key: TimeRange; labelKey: LabelKey; maxDist: number; hintKey: La
 ];
 
 /* The stored label is in capitals; shown in sentence case (#2875 Liq item 1). Scripts without case are unchanged. */
-const sentence = (s: string) => s.charAt(0) + s.slice(1).toLowerCase();
+const sentence = sentenceCase;
 /* These labels already say the direction in words, so their arrow goes here and only here (#2875 Liq item 3). */
 const wordsOnly = (s: string) => s.replace(/^[↑↓] */, '');
 
@@ -76,6 +78,9 @@ function TPanel({ children, style }: { children: React.ReactNode; style?: React.
   );
 }
 
+/* The leverages the plain ladder lists. */
+const PLAIN_LEVERAGES = new Set(['100x', '50x', '25x', '20x', '10x', '5x', '3x', '2x']);
+
 function BandRow({ b }: { b: Band }) {
   const isLong = b.side === 'long';
   const accent = isLong ? 'var(--red)' : 'var(--green-2)';
@@ -86,20 +91,19 @@ function BandRow({ b }: { b: Band }) {
         {b.distPct < 1 ? b.distPct.toFixed(1) : Math.round(b.distPct)}%
       </span>
       <span className="liq-row-lev" role="cell" style={{ color: accent }}>
-        {b.lev}{b.isMagnet ? ' ◆' : ''}
+        {b.lev}
       </span>
-      <div className="liq-row-bar-wrap" role="cell">
+      <div className="liq-row-bar-wrap" role="cell" hidden>
         {/* #1651: the bar is omitted, not zero-width, when there is no amount. `Math.max(b.barPct, 2)` floors every bar at 2%, so an
             unknown row still painted a stub - which reads as "a little liquidity here", a value, exactly what the fix removes from the
             column beside it. The floor stays for real amounts, where it keeps the smallest tier visible. Caught by rendering it: the
             data said barPct 0 and the screen said otherwise. */}
         {b.usdM !== null && <div className="liq-row-bar" style={{
           width: Math.max(b.barPct, 2) + '%',
-          background: `linear-gradient(90deg, ${isLong ? 'rgba(248,113,113,0.10)' : 'rgba(52,211,153,0.10)'}, ${isLong ? 'rgba(248,113,113,0.60)' : 'rgba(52,211,153,0.60)'})`,
-          boxShadow: b.isMagnet ? `0 0 10px ${withAlpha(accent, '44')}` : 'none',
+          background: isLong ? 'color-mix(in srgb, var(--red) 45%, transparent)' : 'color-mix(in srgb, var(--green) 45%, transparent)',
         }} />}
       </div>
-      <span className="liq-row-usd" role="cell" style={{ color: b.usdM === null ? 'var(--txt3)' : accent }}>{b.usdM === null ? '' : fmtM(b.usdM)}</span>
+      <span className="liq-row-usd" role="cell" hidden style={{ color: b.usdM === null ? 'var(--txt3)' : accent }}>{b.usdM === null ? '' : fmtM(b.usdM)}</span>
     </div>
   );
 }
@@ -115,8 +119,8 @@ function BandRow({ b }: { b: Band }) {
    #635 and #661 both ruled against. The component takes plain props, so a
    harness can mount it with whatever rows it likes and nothing synthetic ever
    reaches a visitor. */
-export function RealClusters({ clusters, currentPrice, histOnly = null }: { clusters: Bucket[]; currentPrice: number; histOnly?: 'BN' | 'BB' | null }) {
-  const { t } = useLabels();
+export function RealClusters({ clusters, currentPrice, histOnly = null, readAt = null, partial = false }: { clusters: Bucket[]; currentPrice: number; histOnly?: 'BN' | 'BB' | null; readAt?: number | null; partial?: boolean }) {
+  const { t, locale } = useLabels();
   /* NO CLUSTERS YET: the card is left out, not a "building, takes a few minutes" notice that stays for ever when the sockets never connect (failure-text audit A16). */
   if (clusters.length === 0) return null;
 
@@ -135,32 +139,30 @@ export function RealClusters({ clusters, currentPrice, histOnly = null }: { clus
       <div style={{
         padding: '10px 14px 8px',
         borderBottom: '0.5px solid rgba(255,255,255,0.06)',
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        display: 'flex', flexDirection: 'column', gap: 2,
       }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        {/* THE HEADER STACKS ON ONE COLUMN (owner, page 14): the title on its own full-width line with the live marker as one word beside it; under it one muted line saying what the table covers; the incomplete-history line only when it is true, on its own line. */}
+        <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 8 }}>
           <span style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--txt)' }}>
             {t('LIQ_CLUSTERS_TITLE2')}
           </span>
-          <span style={{
-            fontSize: 'var(--fs-caption)', fontWeight: 700,
-            color: 'var(--green-2)',
-          }}>{sentence(t('LIQ_CLUSTERS_LIVE_BADGE'))}</span>
+          <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--green-2)' }}>{t('LIQ_CLUSTERS_LIVE_BADGE2')}</span>
         </div>
-        <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('LIQ_CLUSTERS_WINDOW_LABEL')}{histOnly && <>, {t('LIQ_FEED_HISTORY_ONE_VENUE', { venue: histOnly === 'BN' ? 'Binance' : 'Bybit' })}</>}</span>
+        <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('LIQ_CLUSTERS_WINDOW_LABEL3')}{readAt != null && <>, {t('LIQ_CLUSTERS_READ_AT', { time: new Date(readAt).toLocaleTimeString(dateLocale(locale), { hour: '2-digit', minute: '2-digit' }) })}</>}{histOnly && <>, {t('LIQ_FEED_HISTORY_ONE_VENUE', { venue: histOnly === 'BN' ? 'Binance' : 'Bybit' })}</>}</span>
+        {partial && <span className="liq-cl-note">{t('LIQ_HISTORY_PARTIAL')}</span>}
       </div>
 
-      <div style={{
+      <div className="liq-cl-head" style={{
         display: 'grid', gridTemplateColumns: '80px 1fr 60px 44px',
-        /* RIGHT GUTTER 72px (#1185): the fixed Ask AI button owns the rightmost 84px of the viewport and the Total column sat under it ("$76..." clipped at 1280). Same remedy as the Chart Layers list (#2190, #2207); the header and the rows share it so the columns stay aligned. */
-        padding: '6px 72px 4px 14px',
+        /* The right gutter (72 px at 768 and up, 14 px on a phone) is in the stylesheet, shared with the rows so the columns stay aligned: see .liq-cl-head and .liq-cl-body. */
         gap: 8,
       }}>
-        {([[t('LIQ_CLUSTERS_COL_PRICE'), 'left'], [t('LIQ_CLUSTERS_COL_VOLUME2'), 'left'], [t('LIQ_CLUSTERS_COL_TOTAL'), 'right'], [t('LIQ_CLUSTERS_COL_SIDE'), 'right']] as [string, string][]).map(([h, a]) => (
+        {([[t('LIQ_CLUSTERS_COL_PRICE'), 'left'], [t('LIQ_CLUSTERS_COL_VOLUME3'), 'left'], [t('LIQ_CLUSTERS_COL_TOTAL'), 'right'], [t('LIQ_CLUSTERS_COL_SIDE'), 'right']] as [string, string][]).map(([h, a]) => (
           <span key={h} style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', textAlign: a as 'left' | 'right' }}>{h}</span>
         ))}
       </div>
 
-      <div style={{ padding: '0 72px 10px 14px' }}>
+      <div className="liq-cl-body">
         {sorted.map(c => {
           const longPct  = maxTotal > 0 ? (c.longUsd  / maxTotal) * 100 : 0;
           const shortPct = maxTotal > 0 ? (c.shortUsd / maxTotal) * 100 : 0;
@@ -212,8 +214,11 @@ export default function LiqTerminal() {
   const [coin, setCoin]   = useState<CoinId>('btc');
   const [range, setRange] = useState<TimeRange>('24h');
   const [realClusters, setRealClusters] = useState<Bucket[]>([]);
+  const [histReadAt, setHistReadAt] = useState<number | null>(null);
   const handleClusters = useCallback((c: Bucket[]) => setRealClusters(c), []);
   const [histOnly, setHistOnly] = useState<'BN' | 'BB' | null>(null);
+  /* The feed knows when the stored history it read is not the whole 24 h; the cluster table is built from it (#1185 AUD-10). */
+  const [histPartial, setHistPartial] = useState(false);
   const [whalePos, setWhalePos] = useState<{ longRatio: number; shortRatio: number } | null>(null);
   const [retailPos, setRetailPos] = useState<{ longRatio: number; shortRatio: number } | null>(null);
   const [bybitPos, setBybitPos] = useState<{ longRatio: number; shortRatio: number } | null>(null);
@@ -295,8 +300,12 @@ export default function LiqTerminal() {
 
   const bands = useMemo(() => {
     if (!cd?.price || !cd?.oi) return null;
-    return computeBands(cd.price, cd.oi, cd.longRatio ?? null, cd.shortRatio ?? null, rangeConf.maxDist);
-  }, [cd?.price, cd?.oi, cd?.longRatio, cd?.shortRatio, rangeConf.maxDist]);
+    /* PLAIN LEVELS, NO DOLLARS (owner decision B, pending): the ladder is a leverage table applied to TODAY's price, so it carries no amount, no bar and no "densest cluster" (those came from hard-coded tier weights, not from the market).
+       Passing no long/short split makes computeBands leave every amount and the magnet out; only the round leverages are listed. */
+    const b = computeBands(cd.price, cd.oi, null, null, rangeConf.maxDist);
+    const keep = (x: Band) => PLAIN_LEVERAGES.has(x.lev);
+    return { ...b, longs: b.longs.filter(keep), shortsDisplay: b.shortsDisplay.filter(keep) };
+  }, [cd?.price, cd?.oi, rangeConf.maxDist]);
 
   /* No positioning, no bias: "balanced" would be a claim about a split nobody measured. */
   const bias = bands && bands.totalLongM !== null && bands.totalShortM !== null
@@ -314,7 +323,7 @@ export default function LiqTerminal() {
           {t('LIQ_TITLE')}
         </h1>
         <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>
-          {t('LIQ_SUBTITLE')}
+          {t('LIQ_SUBTITLE_PLAIN')}
         </div>
       </div>
 
@@ -357,7 +366,7 @@ export default function LiqTerminal() {
       <div className="liq-range-row">
         {RANGES.map(r => (
           <button key={r.key} className={`liq-range-btn${range === r.key ? ' on' : ''}`} onClick={() => setRange(r.key)}>
-            {t(r.labelKey)}
+            {`±${Math.round(r.maxDist * 100)}%`}
           </button>
         ))}
       </div>
@@ -392,7 +401,7 @@ export default function LiqTerminal() {
             </div>
           )}
 
-          <RealClusters clusters={realClusters.filter(c => c.coin.toLowerCase() === coin).slice(0, 8)} currentPrice={cd.price} histOnly={histOnly} />
+          <RealClusters clusters={realClusters.filter(c => c.coin.toLowerCase() === coin).slice(0, 8)} currentPrice={cd.price} histOnly={histOnly} readAt={histReadAt} partial={histPartial} />
 
           <div className="liq-stats-row">
             {/* A SIDE WITH NO ACCOUNT SPLIT AT ALL IS HIDDEN, not drawn as a dash (failure-text audit A14). The block keeps its space so the three columns do not shift. */}
@@ -573,15 +582,13 @@ export default function LiqTerminal() {
                   the price, the change and the OI really are live; this says where that stops. The owner chose labelling the ladder over
                   moving or removing the badge, because the page already says "Estimated", "(model)" and "Est. USD" elsewhere. */}
               <span className="liq-section-est">{t('LIQ_HEATMAP_ESTIMATED_TAG')}</span>
-              <span className="liq-section-sub">{t('LIQ_HEATMAP_SHORT_SUB', { range: t(rangeConf.labelKey) })}</span>
+              <span className="liq-section-sub">{t('LIQ_HEATMAP_SHORT_SUB', { range: `±${Math.round(rangeConf.maxDist * 100)}%` })}</span>
             </div>
             <div role="table" aria-label={t('LIQ_HEATMAP_SHORT_ARIA')}>
               <div className="liq-col-hdr" role="row">
                 <span role="columnheader">{t('LIQ_HEATMAP_COL_PRICE')}</span>
                 <span role="columnheader">{t('LIQ_HEATMAP_COL_PCT_AWAY')}</span>
                 <span role="columnheader"><abbr title={t('LIQ_HEATMAP_COL_LEV_TITLE')}>{t('LIQ_HEATMAP_COL_LEV_ABBR')}</abbr></span>
-                <span role="columnheader">{t('LIQ_HEATMAP_COL_DENSITY')}</span>
-                <span role="columnheader" style={{ textAlign: 'right' }}>{t('LIQ_HEATMAP_COL_EST_USD')}</span>
               </div>
               {bands.shortsDisplay.map((b, i) => <BandRow key={`s${i}`} b={b} />)}
             </div>
@@ -589,17 +596,19 @@ export default function LiqTerminal() {
             <div className="liq-current-bar">
               <span className="liq-current-dot" />
               <span className="liq-current-price">{fmtP(cd.price)}</span>
-              <span className="liq-current-chg" style={{ color: (cd.change ?? 0) >= 0 ? 'var(--green-fg)' : 'var(--red)' }}>
-                <span aria-hidden="true">{(cd.change ?? 0) >= 0 ? '▲' : '▼'}</span>{fmtChg(cd.change ?? 0)}
+              {cd.change != null && (
+                <span className="liq-current-chg" style={{ color: cd.change >= 0 ? 'var(--green-fg)' : 'var(--red)' }}>
+                {fmtChg(cd.change)}
               </span>
-              <span className="liq-current-tag">{t('LIQ_HEATMAP_LIVE_TAG')}</span>
+              )}
+              <span className="liq-current-tag">{sentence(t('LIQ_HEATMAP_LIVE_TAG'))}</span>
               <span className="liq-current-oi">{t('LIQ_HEATMAP_OI_LABEL', { amount: fmtM(cd.oi / 1e6) })}</span>
             </div>
 
             <div className="liq-section-hdr liq-section-hdr-long" role="heading" aria-level={3}>
               <span>{wordsOnly(t('LIQ_HEATMAP_LONG_HEADER'))}</span>
               <span className="liq-section-est">{t('LIQ_HEATMAP_ESTIMATED_TAG')}</span>
-              <span className="liq-section-sub">{t('LIQ_HEATMAP_LONG_SUB', { range: t(rangeConf.labelKey) })}</span>
+              <span className="liq-section-sub">{t('LIQ_HEATMAP_LONG_SUB', { range: `±${Math.round(rangeConf.maxDist * 100)}%` })}</span>
             </div>
             <div role="table" aria-label={t('LIQ_HEATMAP_LONG_ARIA')}>
               {bands.longs.map((b, i) => <BandRow key={`l${i}`} b={b} />)}
@@ -610,25 +619,21 @@ export default function LiqTerminal() {
             <div className="liq-howto-title">{t('LIQ_LEGEND_TITLE')}</div>
             <div className="liq-howto-row">
               <span className="liq-howto-dot" style={{ background: 'var(--green-2)' }} />
-              <span><strong style={{ color: 'var(--green-2)' }}>{t('LIQ_LEGEND_SHORT_BOLD')}</strong> - {t('LIQ_LEGEND_SHORT_TEXT')}</span>
+              <span><strong style={{ color: 'var(--green-2)' }}>{t('LIQ_LEGEND_SHORT_BOLD')}</strong> - {t('LIQ_LEGEND_SHORT_TEXT_PLAIN')}</span>
             </div>
             <div className="liq-howto-row">
               <span className="liq-howto-dot" style={{ background: 'var(--red)' }} />
-              <span><strong style={{ color: 'var(--red)' }}>{t('LIQ_LEGEND_LONG_BOLD')}</strong> - {t('LIQ_LEGEND_LONG_TEXT')}</span>
-            </div>
-            <div className="liq-howto-row">
-              <span style={{ flexShrink: 0 }}>◆</span>
-              <span><strong>{t('LIQ_LEGEND_MAGNET_BOLD')}</strong> - {t('LIQ_LEGEND_MAGNET_TEXT')}</span>
+              <span><strong style={{ color: 'var(--red)' }}>{t('LIQ_LEGEND_LONG_BOLD')}</strong> - {t('LIQ_LEGEND_LONG_TEXT_PLAIN')}</span>
             </div>
           </div>
 
           <div className="liq-disclaimer">
-            {t('LIQ_DISCLAIMER')}
+            {t('LIQ_ASSUMPTION')}
           </div>
         </>
       )}
 
-      <LiqFeed onClusters={handleClusters} onHistoryVenues={setHistOnly} coinFilter={coin.toUpperCase()} />
+      <LiqFeed onClusters={handleClusters} onHistoryVenues={setHistOnly} onHistoryReadAt={setHistReadAt} onHistoryPartial={setHistPartial} coinFilter={coin.toUpperCase()} />
       <WhaleTradesFeed />
       <GexTable />
     </div>

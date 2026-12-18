@@ -1,10 +1,12 @@
 'use client';
 import { useUndoDelete } from '@/components/UndoToast';
 import ConfirmDialog from '@/components/ConfirmDialog';
+import { useLivePrice, priceForInput } from '@/lib/useLivePrice';
 import { useUserDraft } from '@/lib/userDraft';
 import { useSessionKept } from '@/lib/useSessionKept';
+import { THESES_NAME, RULES_NAME } from '@/lib/accountStorage';
+import { useAccountNotes } from '@/lib/useAccountNotes';
 import { useFormDraft } from '@/lib/useFormDraft';
-import { readAccountItem, writeAccountItem, THESES_NAME, RULES_NAME } from '@/lib/accountStorage';
 import { useState, useEffect, useMemo, useRef, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { COINS, CoinId } from '@/lib/marketStore';
@@ -26,6 +28,7 @@ import LoadingState from '@/components/LoadingState';
 import PageHintLine from '@/components/PageHintLine';
 import { putBack } from '@/lib/undoRestore';
 import { useLabels } from '@/lib/labels';
+import { reportShownError } from '@/lib/shownErrors';
 import { aiErrorText } from '@/lib/aiErrorText';
 import type { LabelKey } from '@/lib/labelKeys';
 import { TEXT_LIMITS } from '@/lib/ownRowLimits';
@@ -325,14 +328,6 @@ function extractScore(feedback: string): number | undefined {
   return n >= 0 && n <= 10 ? n : undefined;   // a score outside 0-10 is not one
 }
 
-function loadTheses(userId: string | undefined): TradeThesis[] {
-  try { return JSON.parse(readAccountItem(THESES_NAME, userId) ?? '[]') as TradeThesis[]; }
-  catch { return []; }
-}
-
-function saveTheses(userId: string | undefined, ts: TradeThesis[]) {
-  writeAccountItem(THESES_NAME, userId, JSON.stringify(ts));
-}
 
 /* ── inner component (needs useSearchParams) ── */
 function Inner() {
@@ -364,7 +359,8 @@ function Inner() {
   const toolsLocked  = proLocked || confirmedNotEntitled;
   const toolsUnknown = !proLocked && !authLoading && entitlementStatus === 'unknown';
 
-  const [tab,       setTab]       = useState<'log' | 'history' | 'stats' | 'rules' | 'shadow' | 'bias' | 'thesis'>('log');
+  /* Opens on History (the owner-approved picture). A link can ask for another tab by name (?tab=log, ?tab=stats ...): see the effect below. */
+  const [tab,       setTab]       = useState<'log' | 'history' | 'stats' | 'rules' | 'shadow' | 'bias' | 'thesis'>('history');
   const [trades,    setTrades]    = useState<Trade[]>([]);
   const [loading,   setLoading]   = useState(false);
   const [saving,    setSaving]    = useState(false);
@@ -380,6 +376,7 @@ function Inner() {
   // Without this the History/Stats tabs render "no trades yet" on a read error -
   // the same confident-empty defect as loadPriceAlerts (#1165).
   const [tradesError, setTradesError] = useState(false);
+  useEffect(() => { if (tradesError) reportShownError('journal', 'TRADE_JOURNAL_HISTORY_LOAD_FAILED'); }, [tradesError]);
   const [historyPage, setHistoryPage] = useState(0);
 
   /* Behavioral Bias state */
@@ -388,9 +385,8 @@ function Inner() {
   const [biasError,    setBiasError]    = useState<string | null>(null);
 
   /* Thesis Tracker state */
-  const [theses,           setTheses]           = useState<TradeThesis[]>([]);
-  const thesesRef = useRef(theses);
-  useEffect(() => { thesesRef.current = theses; }, [theses]);
+  /* Saved to the account, with the browser copy as the offline cache (lib/useAccountNotes.ts). */
+  const { notes: theses, save: saveTheses, saveFailed: thesesUnsaved, retry: retryTheses, show: showTheses, current: currentTheses } = useAccountNotes<TradeThesis>('theses', THESES_NAME, user?.id);
   const [showThesisForm,   setShowThesisForm]   = useState(false);
   const [checkingThesisId, setCheckingThesisId] = useState<string | null>(null);
   // #1168: checkThesisHealth used to fail silently on a non-403 !res.ok (a
@@ -409,10 +405,7 @@ function Inner() {
   const [shadowError,    setShadowError]    = useState<string | null>(null);
 
   /* Rule Engine state */
-  const [rules,        setRules]        = useState<TradingRule[]>([]);
-  /* the latest lists, read when an Undo time runs out (what is saved is what is on screen then, not what was there when the delete was clicked) */
-  const rulesRef = useRef(rules);
-  useEffect(() => { rulesRef.current = rules; }, [rules]);
+  const { notes: rules, save: persistRules, saveFailed: rulesUnsaved, retry: retryRules, show: showRules, current: currentRules } = useAccountNotes<TradingRule>('rules', RULES_NAME, user?.id);
   const undo = useUndoDelete();
   const [ruleField,    setRuleField]    = useState<RuleField>('coin');
   const [ruleOp,       setRuleOp]       = useState<RuleOperator>('is');
@@ -429,17 +422,21 @@ function Inner() {
   const [direction, setDirection] = useState<Direction>((sp.get('dir') as Direction) || 'LONG');
   const [setup,     setSetup]     = useState<SetupType>('Squeeze');
   const [entry,     setEntry]     = useState(sp.get('entry') || '');
+  // 142ac (PM, 2026-12-10): the entry price box stays EMPTY. The coin's current price is its placeholder, never its value, so a hurried save cannot record a wrong entry price into the stats.
   const [stopLoss,  setStopLoss]  = useState(sp.get('stop') || '');
   const [tpPrice,   setTpPrice]   = useState(sp.get('tp') || '');
   const [posUSD,    setPosUSD]    = useState('');
   const [leverage,  setLeverage]  = useState(8);
+  const entryLive = useLivePrice(coin);
   const notesDraft = useUserDraft('journal-note', user?.id);
   const notes = notesDraft.value;
 
   /* 142at: what is typed and not yet sent is kept (the note has its own draft above). A link from the position sizer carries its own numbers, which win. */
-  useFormDraft('journal-trade', user?.id, { coin, direction, setup, entry, stopLoss, tpPrice, posUSD, leverage }, !entry && !stopLoss && !tpPrice && !posUSD, kept => {
+  // The entry box starts empty (the live price is only its placeholder), so what is in it is the customer's own text and is kept.
+  const typedEntry = entry;
+  useFormDraft('journal-trade', user?.id, { coin, direction, setup, entry: typedEntry, stopLoss, tpPrice, posUSD, leverage }, !typedEntry && !stopLoss && !tpPrice && !posUSD, kept => {
     if (sp.get('entry')) return;
-    setCoin(kept.coin); setDirection(kept.direction); setSetup(kept.setup); setEntry(kept.entry); setStopLoss(kept.stopLoss); setTpPrice(kept.tpPrice); setPosUSD(kept.posUSD); setLeverage(kept.leverage);
+    setCoin(kept.coin); setDirection(kept.direction); setSetup(kept.setup); if (kept.entry) setEntry(kept.entry); setStopLoss(kept.stopLoss); setTpPrice(kept.tpPrice); setPosUSD(kept.posUSD); setLeverage(kept.leverage);
   });
   useFormDraft('journal-thesis', user?.id,
     { symbol: thesisFormSymbol, direction: thesisFormDirection, date: thesisFormDate, text: thesisFormText, assumptions: thesisFormAssumptions },
@@ -508,19 +505,6 @@ function Inner() {
   useEffect(() => { if (accountReadTick > 0) loadTrades(); }, [accountReadTick]); // eslint-disable-line react-hooks/exhaustive-deps
   useRefetchOnResume(() => { void loadTrades(true); }, 60_000);
 
-  /* Theses and rules are this account's own (lib/accountStorage.ts): read again whenever the account changes, and empty when signed out. */
-  useEffect(() => {
-    setTheses(loadTheses(user?.id));
-    try {
-      const saved = readAccountItem(RULES_NAME, user?.id);
-      setRules(saved ? JSON.parse(saved) as TradingRule[] : []);
-    } catch { setRules([]); }
-  }, [user?.id]);
-
-  const persistRules = (next: TradingRule[]) => {
-    setRules(next);
-    writeAccountItem(RULES_NAME, user?.id, JSON.stringify(next));
-  };
 
   const addRule = (partial: Omit<TradingRule, 'id'>) => {
     // Date.now() as an id source is impure by definition - that is the entire
@@ -535,9 +519,9 @@ function Inner() {
     const index = rules.findIndex(r => r.id === id);
     const item = rules[index];
     if (!item) return;
-    setRules(prev => prev.filter(r => r.id !== id));
-    // When the Undo time runs out the CURRENT list is saved (a rule added in the meantime is kept); Undo puts back only this rule.
-    undo.start(() => persistRules(rulesRef.current), () => setRules(prev => putBack(prev, item, index, r => r.id)), 'rule');
+    showRules(rules.filter(r => r.id !== id));
+    // Off the screen now; the CURRENT list is saved when the Undo time runs out (a rule added meanwhile is kept); Undo puts back only this rule, at its old place.
+    undo.start(() => persistRules(currentRules()), () => persistRules(putBack(currentRules(), item, index, r => r.id)), 'rule');
   };
 
   const toggleRule = (id: string) =>
@@ -612,7 +596,6 @@ function Inner() {
     if (confirmedNotEntitled) { setProLocked(true); return; }
     setShadowLoading(true);
     setShadowError(null);
-    setShadowAnalysis(null);
     try {
       // getAuthToken(), not a raw getSession() - #1168.
       const token = await getAuthToken();
@@ -637,6 +620,7 @@ function Inner() {
         setShadowAnalysis(json.analysis ?? null);
       }
     } catch {
+      reportShownError('journal', 'TRADE_JOURNAL_NETWORK_ERROR', { source: 'network' });
       setShadowError(t('TRADE_JOURNAL_NETWORK_ERROR'));
     } finally {
       setShadowLoading(false);
@@ -652,7 +636,6 @@ function Inner() {
     if (confirmedNotEntitled) { setProLocked(true); return; }
     setBiasLoading(true);
     setBiasError(null);
-    setBiasAnalysis(null);
     try {
       // getAuthToken(), not a raw getSession() - #1168.
       const token = await getAuthToken();
@@ -677,6 +660,7 @@ function Inner() {
         setBiasAnalysis(json.analysis ?? null);
       }
     } catch {
+      reportShownError('journal', 'TRADE_JOURNAL_NETWORK_ERROR', { source: 'network' });
       setBiasError(t('TRADE_JOURNAL_NETWORK_ERROR'));
     } finally {
       setBiasLoading(false);
@@ -698,8 +682,7 @@ function Inner() {
       createdAt:   new Date().toISOString(),
     };
     const updated = [thesis, ...theses];
-    setTheses(updated);
-    saveTheses(user?.id, updated);
+    saveTheses(updated);
     setShowThesisForm(false);
     setThesisFormSymbol('');
     setThesisFormText('');
@@ -711,8 +694,9 @@ function Inner() {
     const index = theses.findIndex(th => th.id === id);
     const item = theses[index];
     if (!item) return;
-    setTheses(prev => prev.filter(th => th.id !== id));
-    undo.start(() => saveTheses(user?.id, thesesRef.current), () => setTheses(prev => putBack(prev, item, index, th => th.id)), 'thesis');
+    // Off the screen now, saved when the Undo time runs out (what is on screen then, so anything added meanwhile is kept); Undo puts back only this thesis.
+    showTheses(theses.filter(th => th.id !== id));
+    undo.start(() => saveTheses(currentTheses()), () => saveTheses(putBack(currentTheses(), item, index, th => th.id)), 'thesis');
   };
 
   const checkThesisHealth = async (thesis: TradeThesis) => {
@@ -757,8 +741,7 @@ function Inner() {
         ? { ...th, lastFeedback: feedback, lastScore: score, lastScoreDate: score !== undefined ? localDateString() : undefined }
         : th,
       );
-      setTheses(updated);
-      saveTheses(user?.id, updated);
+      saveTheses(updated);
     } catch {
       setThesisError({ id: thesis.id, message: t('TRADE_JOURNAL_NETWORK_ERROR') });
     } finally {
@@ -768,6 +751,11 @@ function Inner() {
 
   /* Go to log tab if pre-filled from calc */
   useEffect(() => { if (sp.get('entry')) setTab('log'); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  /* A link that names a tab opens it (?tab=log, stats, rules, shadow, bias, thesis); anything else stays on History. */
+  useEffect(() => {
+    const asked = sp.get('tab');
+    if (asked === 'log' || asked === 'stats' || asked === 'rules' || asked === 'shadow' || asked === 'bias' || asked === 'thesis') setTab(asked);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* Save new trade */
   const saveTrade = async () => {
@@ -775,7 +763,11 @@ function Inner() {
     if (!db || !user) return;
     const entryNum = parseFloat(entry);
     const stopNum  = parseFloat(stopLoss);
-    if (!entryNum || !stopNum) return;
+    /* SAY WHAT IS WRONG, KEEP THE FORM (paying customer bug hunt, PM 2026-12-11): a zero or empty price used to do nothing at all, and a stop on the wrong side of the entry was saved, so its risk and R read as a
+       normal trade. The line sits under the fields and the typed numbers stay. */
+    if (!(entryNum > 0) || !(stopNum > 0)) { setLogError('prices'); return; }
+    if (direction === 'LONG' ? stopNum >= entryNum : stopNum <= entryNum) { setLogError(direction === 'LONG' ? 'stopLong' : 'stopShort'); return; }
+    setLogError(null);
 
     const localNow     = getLocalNow();
     const session = getSessionName(localNow);
@@ -864,6 +856,8 @@ function Inner() {
   const [deleteFailed, setDeleteFailed] = useState(false);
   /* J2: a failed save, close or edit used to look like it worked (the form cleared, the list reloaded, the trade silently stayed as it was). Only a write the database confirmed closes the form; a failure says so and keeps what was typed. */
   const [saveFailed, setSaveFailed] = useState(false);
+  const [logError, setLogError] = useState<null | 'prices' | 'stopLong' | 'stopShort'>(null);
+  useEffect(() => { setLogError(null); }, [entry, stopLoss, direction]);
   // Asked first with our own dialog (OWNER-RULES 30); the delete itself runs when it is confirmed.
   const [confirmTradeId, setConfirmTradeId] = useState<string | null>(null);
   const deleteTrade = (id: string) => setConfirmTradeId(id);
@@ -943,6 +937,16 @@ function Inner() {
   /* Stats */
   const stats = useMemo(() => computeJournalStats(trades), [trades]);
 
+  /* 142dl: too few closed trades is said before a button is pressed, with the way to add or close one. Five is what both analyses need. */
+  const tooFewForAnalysis = !!user && !loading && !tradesError && stats.closed < 5;
+  const stepStyle = { minHeight: 32, padding: '0 12px', background: 'var(--bg3)', border: 'none', borderRadius: 6, color: 'var(--txt2)', fontSize: 'var(--fs-caption)', cursor: 'pointer' } as const;
+  const tradeSteps = (
+    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center', marginTop: 8 }}>
+      <button type="button" style={stepStyle} onClick={() => setTab('log')}>{t('TRADE_JOURNAL_TAB_LOG')}</button>
+      {trades.length > 0 && <button type="button" style={stepStyle} onClick={() => setTab('history')}>{t('TRADE_JOURNAL_TAB_HISTORY', { count: trades.length })}</button>}
+    </div>
+  );
+
   /* No Supabase */
   if (noDb) return (
     <div style={{ padding: '2rem 0', textAlign: 'center', color: 'var(--txt3)', fontSize: 'var(--fs-label)' }}>
@@ -978,6 +982,16 @@ function Inner() {
         <button type="button" className="tjx-primary" data-testid="journal-log-trade" onClick={() => setTab('log')}>{t('TRADE_JOURNAL_TAB_LOG')}</button>
       </div>
       <PageHintLine pageKey="journal" body={t('JOURNAL_HINT_BODY')} />
+
+      {(thesesUnsaved || rulesUnsaved) && (
+        <div role="alert" data-testid="journal-notes-unsaved" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 10, fontSize: 'var(--fs-caption)', color: 'var(--red)' }}>
+          {t('TRADE_JOURNAL_NOTES_NOT_SAVED')}
+          <button type="button" onClick={() => { if (thesesUnsaved) retryTheses(); if (rulesUnsaved) retryRules(); }}
+            style={{ background: 'none', border: 'none', padding: 0, minHeight: 44, color: 'var(--accent-2)', textDecoration: 'underline', cursor: 'pointer', fontSize: 'var(--fs-caption)' }}>
+            {t('COMMON_TRY_AGAIN')}
+          </button>
+        </div>
+      )}
 
       <div className="tj-tabs" role="tablist">
         <button role="tab" aria-selected={tab === 'history'} data-testid="journal-tab" className={`tj-tab${tab === 'history' ? ' on' : ''}`} onClick={() => setTab('history')}>{t('TRADE_JOURNAL_TAB_HISTORY', { count: trades.length })}</button>
@@ -1026,7 +1040,7 @@ function Inner() {
               <div className="tj-field" data-testid="journal-field">
                 <label className="tj-lbl">{t('TRADE_JOURNAL_LOG_ENTRY_LABEL')}</label>
                 <div className="tj-irow"><span className="tj-affix">$</span>
-                  <input className="tj-inp" data-testid="journal-input" aria-label={t('TRADE_JOURNAL_LOG_ENTRY_ARIA')} type="number" placeholder="0.00" value={entry} onChange={e => setEntry(e.target.value)} />
+                  <input className="tj-inp" data-testid="journal-input" aria-label={t('TRADE_JOURNAL_LOG_ENTRY_ARIA')} type="number" placeholder={entryLive != null ? priceForInput(entryLive) : '0.00'} value={entry} onChange={e => setEntry(e.target.value)} />
                 </div>
               </div>
               <div className="tj-field" data-testid="journal-field">
@@ -1048,6 +1062,11 @@ function Inner() {
                 </div>
               </div>
             </div>
+            {logError && (
+              <div className="tj-autofill" role="alert" data-testid="journal-log-error" style={{ color: 'var(--red-fg)' }}>
+                {t(logError === 'prices' ? 'TRADE_JOURNAL_LOG_ERR_PRICES' : logError === 'stopLong' ? 'TRADE_JOURNAL_LOG_ERR_STOP_LONG' : 'TRADE_JOURNAL_LOG_ERR_STOP_SHORT')}
+              </div>
+            )}
             {riskUsd != null && (
               <div className="tj-autofill">
                 {t('TRADE_JOURNAL_LOG_RISK_LINE', { amount: riskUsd.toFixed(2) })}{riskFromLevels == null ? ` ${t('TRADE_JOURNAL_LOG_RISK_AUTO_SUFFIX')}` : ''}
@@ -1226,7 +1245,7 @@ function Inner() {
                   {trade.direction === 'LONG' ? '▲' : '▼'} {t(trade.direction === 'LONG' ? 'TRADE_JOURNAL_DIR_LONG' : 'TRADE_JOURNAL_DIR_SHORT')}
                 </span>
                 {trade.leverage != null && trade.leverage > 1 && <span className="tjx-lev">{trade.leverage}×</span>}
-                <span className={`tjx-status ${trade.result.toLowerCase()}`}>{t(RESULT_WORD[trade.result])}</span>
+                <span className={`tjx-status ${trade.result.toLowerCase()}`}>{(RESULT_WORD as Record<string, LabelKey | undefined>)[trade.result] ? t((RESULT_WORD as Record<string, LabelKey>)[trade.result]) : String(trade.result ?? "")}</span>
                 <button type="button" className="tj-edit-btn" data-testid="journal-edit" title={t('TRADE_JOURNAL_HISTORY_EDIT_TITLE')} aria-label={t('TRADE_JOURNAL_HISTORY_EDIT_TITLE')} onClick={() => editingId === trade.id ? setEditingId(null) : startEdit(trade)}>
                   <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinejoin="round" /></svg>
                 </button>
@@ -1701,7 +1720,7 @@ function Inner() {
             {!shadowAnalysis && (
               <button
                 onClick={runShadowAccount}
-                disabled={shadowLoading}
+                disabled={shadowLoading || tooFewForAnalysis}
                 style={{
                   background: shadowLoading ? 'rgba(255,255,255,0.06)' : 'rgba(26,122,255,0.12)',
                   color: shadowLoading ? 'var(--txt3)' : 'var(--accent)',
@@ -1715,18 +1734,23 @@ function Inner() {
             )}
             {shadowAnalysis && (
               <button
-                onClick={() => { setShadowAnalysis(null); setShadowError(null); }}
+                // 142dk: it runs. It used to only erase the answer on screen.
+                onClick={runShadowAccount}
+                disabled={shadowLoading}
                 style={{
                   background: 'transparent', color: 'var(--txt3)',
                   border: '0.5px solid var(--bdr)', borderRadius: 6,
                   padding: '6px 12px', fontSize: 'var(--fs-caption)', cursor: 'pointer', marginBottom: 16,
                 }}
               >
-                {t('TRADE_JOURNAL_SHADOW_RERUN_BUTTON')}
+                {shadowLoading ? t('TRADE_JOURNAL_SHADOW_ANALYZING_BUTTON') : t('TRADE_JOURNAL_SHADOW_RERUN_BUTTON')}
               </button>
             )}
             {shadowError && (
               <div style={{ color: 'var(--red)', fontSize: 'var(--fs-caption)', marginTop: 8 }}>{shadowError}</div>
+            )}
+            {tooFewForAnalysis && !shadowAnalysis && (
+              <div style={{ color: 'var(--txt2)', fontSize: 'var(--fs-caption)', marginTop: 8 }}>{t('TRADE_JOURNAL_SHADOW_NEED_MORE_TRADES', { count: stats.closed })}{tradeSteps}</div>
             )}
           </div>
 
@@ -1759,7 +1783,7 @@ function Inner() {
             {!biasAnalysis && (
               <button
                 onClick={runBiasAnalysis}
-                disabled={biasLoading}
+                disabled={biasLoading || tooFewForAnalysis}
                 style={{
                   background: biasLoading ? 'rgba(255,255,255,0.06)' : 'rgba(26,122,255,0.12)',
                   color: biasLoading ? 'var(--txt3)' : 'var(--accent)',
@@ -1773,14 +1797,18 @@ function Inner() {
             )}
             {biasAnalysis && (
               <button
-                onClick={() => { setBiasAnalysis(null); setBiasError(null); }}
+                onClick={runBiasAnalysis}
+                disabled={biasLoading}
                 style={{ background: 'transparent', color: 'var(--txt3)', border: '0.5px solid var(--bdr)', borderRadius: 6, padding: '6px 12px', fontSize: 'var(--fs-caption)', cursor: 'pointer', marginBottom: 16 }}
               >
-                {t('TRADE_JOURNAL_BIAS_RERUN_BUTTON')}
+                {biasLoading ? t('TRADE_JOURNAL_BIAS_ANALYZING_BUTTON') : t('TRADE_JOURNAL_BIAS_RERUN_BUTTON')}
               </button>
             )}
             {biasError && (
               <div style={{ color: 'var(--red)', fontSize: 'var(--fs-caption)', marginTop: 8 }}>{biasError}</div>
+            )}
+            {tooFewForAnalysis && !biasAnalysis && (
+              <div style={{ color: 'var(--txt2)', fontSize: 'var(--fs-caption)', marginTop: 8 }}>{t('TRADE_JOURNAL_BIAS_NEED_MORE_TRADES', { count: stats.closed })}{tradeSteps}</div>
             )}
           </div>
           {biasAnalysis && <BiasResult text={biasAnalysis} />}
@@ -2027,7 +2055,7 @@ function Inner() {
               </button>
             </div>
           ) : stats.closed === 0 ? (
-            <div className="tj-empty-state">{t('TRADE_JOURNAL_STATS_EMPTY_STATE')}</div>
+            <div className="tj-empty-state">{t('TRADE_JOURNAL_STATS_EMPTY_STATE')}{tradeSteps}</div>
           ) : (
             <>
               {complianceScore && (

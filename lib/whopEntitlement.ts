@@ -144,6 +144,8 @@ export interface WhopPayment {
   /** The LiquidityHQ account id that OUR server wrote into the checkout's metadata (WHOP_ACCOUNT_METADATA_KEY), when the checkout was made by
    *  app/api/whop/checkout. Null for a checkout opened from a plain link or an older page: the payer's email then decides, as before. */
   accountRef?: string | null;
+  /** WHEN THE MONEY WAS PAID, from the payment's own `paid_at` (else `created_at`), as an ISO string, or null. Not used to decide WHETHER to grant, only to count the period from the payment and not from the day Whop's retry was delivered. */
+  paidAt: string | null;
 }
 
 /** The metadata key our server sets on a checkout it makes for a signed-in account (lib/whopCheckoutConfig.ts). */
@@ -254,9 +256,11 @@ export function readWhopPayment(event: Record<string, unknown>): WhopPayment | n
     const contradicted = substatus !== null && substatus !== 'succeeded';
     const paid = status === null ? null : status === 'paid' && !contradicted;
 
+    const paidAtRaw = str(data?.paid_at) ?? str(data?.created_at);
     return {
       kind,
       eventName: type,
+      paidAt: paidAtRaw && Number.isFinite(Date.parse(paidAtRaw)) ? new Date(paidAtRaw).toISOString() : null,
       paymentId: str(data?.id),
       planId,
       amount,

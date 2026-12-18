@@ -11,6 +11,8 @@ import { AUTH_READY, AUTH_SKIP_REASON, signedInContext, gotoSignedIn } from './_
 test.skip(!AUTH_READY, AUTH_SKIP_REASON);
 
 const field = (page: Page) => page.getByLabel('Account size', { exact: true }).first();
+/* After a load or reload the field is EMPTY for about a second by design (#3252: a field nobody set shows empty until the settings row is loaded). Every read waits for a value. */
+const settled = async (page: Page): Promise<string> => { await expect.poll(async () => field(page).inputValue(), { message: 'the field never received its saved value', timeout: 10_000, intervals: [250, 500, 1000] }).not.toBe(''); return field(page).inputValue(); };
 async function setValue(page: Page, v: string) { const f = field(page); await f.fill(v); await f.blur(); }
 
 test('C1. two overlapping saves of one field run one after the other and the second value wins', async ({ browser }) => {
@@ -32,7 +34,7 @@ test('C1. two overlapping saves of one field run one after the other and the sec
   try {
     await gotoSignedIn(page, '/settings');
     await expect(field(page), 'Account Size never rendered: this run measured nothing').toBeVisible({ timeout: 20_000 });
-    original = await field(page).inputValue();
+    original = await settled(page);
     const a = String((Number(original) || 10_000) + 111), b = String((Number(original) || 10_000) + 222);
     await setValue(page, a);
     await expect.poll(() => log.length, { message: 'the first save never left: the overlap was not exercised', timeout: 20_000 }).toBe(1);
@@ -42,7 +44,7 @@ test('C1. two overlapping saves of one field run one after the other and the sec
     expect(log.map((l) => l.status), 'a save was rejected (a conflict reverts the newer edit)').toEqual([200, 200]);
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(field(page)).toBeVisible({ timeout: 20_000 });
-    expect(await field(page).inputValue(), 'the account kept the OLDER value').toBe(b);
+    expect(await settled(page), 'the account kept the OLDER value').toBe(b);
   } finally {
     await page.unroute('**/api/settings').catch(() => {});
     try { if (original) { await setValue(page, original); await page.waitForTimeout(3000); } } catch { /* best effort */ }
@@ -63,7 +65,7 @@ test('C4. a patch the server REFUSES (400) is sent once, not retried, and a relo
   try {
     await gotoSignedIn(page, '/settings');
     await expect(field(page)).toBeVisible({ timeout: 20_000 });
-    const original = await field(page).inputValue();
+    const original = await settled(page);
     const changed = String((Number(original) || 10_000) + 333);
     await setValue(page, changed);
     await expect.poll(() => patches, { message: 'the save never left: the refusal was not exercised', timeout: 20_000 }).toBeGreaterThan(0);
@@ -72,7 +74,7 @@ test('C4. a patch the server REFUSES (400) is sent once, not retried, and a relo
     await page.unroute('**/api/settings');
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(field(page)).toBeVisible({ timeout: 20_000 });
-    const first = await field(page).inputValue(); const t0 = Date.now();
+    const first = await field(page).inputValue(); const t0 = Date.now();   // printed as it is: empty is expected for the first moment
     /* is the refused value only shown until the server read arrives (a cache moment), or does it stay? Poll 20 s and print both */
     await expect.poll(async () => field(page).inputValue(), { timeout: 20_000, intervals: [500, 1000, 2000] }).toBe(original).catch(() => {});
     const last = await field(page).inputValue();

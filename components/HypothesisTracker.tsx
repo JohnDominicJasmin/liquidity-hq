@@ -13,6 +13,7 @@ import EmptyState from '@/components/EmptyState';
 import { withAlpha } from '@/lib/color';
 import LoadingState from '@/components/LoadingState';
 import { useLabels } from '@/lib/labels';
+import { reportShownError } from '@/lib/shownErrors';
 import { apiErrorText } from '@/lib/apiErrorText';
 import type { LabelKey } from '@/lib/labelKeys';
 import { TEXT_LIMITS } from '@/lib/ownRowLimits';
@@ -113,6 +114,8 @@ export default function HypothesisTracker() {
   const [cfSaving, setCfSaving] = useState(false);
   const [cfError, setCfError] = useState('');
   const [hypError, setHypError] = useState('');
+  /* Reported from here, not from the retry helper: the network line is the only one this page words itself (the others are the server's own text), and it shows only after the quiet retries gave up. */
+  useEffect(() => { if (hypError && hypError === t('HYPOTHESIS_TRACKER_NETWORK_ERROR')) reportShownError('tracking', 'HYPOTHESIS_TRACKER_NETWORK_ERROR', { source: 'network' }); }, [hypError, t]);
 
   // Evidence form state
   const [evType, setEvType] = useState<'supporting' | 'against' | 'neutral'>('supporting');
@@ -191,6 +194,13 @@ export default function HypothesisTracker() {
     setEvSource('');
     if (!evidenceState[id]) await fetchEvidence(id);
   }, [expandedId, evidenceState, fetchEvidence]);
+
+  /* 142cn: a half-written piece of evidence comes back too, with its hypothesis open. */
+  useFormDraft('hypothesis-evidence', user?.id, { id: expandedId, type: evType, content: evContent, source: evSource }, !expandedId || (!evContent && !evSource), kept => {
+    if (!kept.id) return;
+    setExpandedId(kept.id); setEvType(kept.type); setEvContent(kept.content); setEvSource(kept.source);
+    void fetchEvidence(kept.id);
+  });
 
   const createHypothesis = async () => {
     if (!cfTitle.trim() || !cfHypothesis.trim()) return;
@@ -296,6 +306,8 @@ export default function HypothesisTracker() {
     } finally { setAnalyzingId(null); }
   };
 
+  /* WHILE THE SESSION IS BEING READ THE TRACKER SAYS NOTHING (it held the user as 'no user' and told a signed-in visitor to sign in until the read ended): the space is held, the words come only when the answer is no. */
+  if (authLoading && !user) return <div aria-busy="true" style={{ minHeight: 96 }} />;
   if (!user) {
     return (
       <div style={{ padding: '24px 0', textAlign: 'center', color: 'var(--txt3)', fontSize: 'var(--fs-label)' }}>
@@ -320,7 +332,7 @@ export default function HypothesisTracker() {
       {/* Header */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
         <div>
-          <div style={{ fontSize: 'var(--fs-section)', fontWeight: 700, color: 'var(--txt)', letterSpacing: '-0.2px' }}>
+          <div style={{ fontSize: 'var(--fs-section)', fontWeight: 700, color: 'var(--txt)' }}>
             {t('HYPOTHESIS_TRACKER_TITLE')}
           </div>
           <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 2 }}>
@@ -502,8 +514,8 @@ export default function HypothesisTracker() {
                   <span style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 3 }}>
                     <span style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--txt)' }}>{h.title}</span>
                     <span style={{
-                      fontSize: 'var(--fs-caption)', fontWeight: 700, padding: '2px 7px', borderRadius: 20,
-                      background: sm.bg, color: sm.col,
+                      fontSize: 'var(--fs-caption)', fontWeight: 700,
+                      color: sm.col,
                     }}>{t(sm.labelKey)}</span>
                     {vm && (
                       <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: vm.col }}>
@@ -643,7 +655,7 @@ export default function HypothesisTracker() {
                       {t('HYPOTHESIS_TRACKER_EVIDENCE_HEADING', { count: evList.length })}
                     </div>
                     {isConfirmedEmpty(evState) ? (
-                      <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', fontStyle: 'italic' }}>
+                      <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>
                         {t('HYPOTHESIS_TRACKER_NO_EVIDENCE')}
                       </div>
                     ) : (

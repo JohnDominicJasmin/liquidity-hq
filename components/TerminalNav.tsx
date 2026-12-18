@@ -35,6 +35,7 @@
  * tab bar is repeat(5,1fr) and silent about that gap, and a divergence
  * belongs where the design is silent, never where it is specific. */
 
+import { signInReturnHref } from '@/lib/signInWall';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { useState, useEffect, useRef } from 'react';
@@ -128,6 +129,9 @@ interface TerminalNavProps {
 
 export default function TerminalNav({ onOpenDrawer }: TerminalNavProps) {
   const pathname = usePathname();
+  /* THE SIGN-IN LINK KEEPS THE PAGE'S QUERY, LIKE THE SIGN-IN WALL (QA, staging full run, no-duplicate-controls): the wall's button already returned to path + query (a prefilled trade, a coin); this link dropped the query, so two "Sign In" controls on one page went to two different places. Read after mount so the server and the first render agree. */
+  const [search, setSearch] = useState('');
+  useEffect(() => { setSearch(window.location.search); }, [pathname]);
   const { t } = useLabels();
   const { user, loading: authLoading, signOut } = useAuth();
   const showFreeUpgrade = useShowFreeUpgrade();
@@ -215,6 +219,14 @@ export default function TerminalNav({ onOpenDrawer }: TerminalNavProps) {
           </Link>
         );
       })}
+      {/* ASK AI IS THE SIXTH TAB ON PHONES (owner, 2026-12-14): a floating button either covered the page or hid from it. It opens the same panel (components/GrokChat.tsx). */}
+      <button type="button" className="tnav-tab tnav-tab-ai" data-testid="tab-ask-ai" aria-label={t('GROK_FAB_LABEL')} onClick={() => window.dispatchEvent(new CustomEvent('grok-chat', { detail: {} }))}>
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M4 4.5H20V16.5H11L6.5 20.5V16.5H4Z" />
+          <path d="M7.5 13L10.5 9.5L13.5 12L17 8" />
+        </svg>
+        <span className="tnav-tab-label">{t('TNAV_ASK_AI_TAB_LABEL')}</span>
+      </button>
     </nav>
   );
 
@@ -234,7 +246,7 @@ export default function TerminalNav({ onOpenDrawer }: TerminalNavProps) {
               radius 0 is the design's blanket rule; compact is BrandMark's
               own guidance for <=24px, where three thin bars turn to mush. */}
           <BrandMark size={20} tone="dark" radiusPct={0} compact />
-          <span className="tnav-wordmark">{t('TNAV_WORDMARK')}</span>
+          <span className="tnav-wordmark">{t('TNAV_WORDMARK2')}</span>
         </Link>
 
         <nav className="tnav-items" aria-label={t('TNAV_ARIA_LABEL')}>
@@ -326,7 +338,6 @@ export default function TerminalNav({ onOpenDrawer }: TerminalNavProps) {
               a value that is about to appear. */}
           {session && (
             <span className="tnav-session" title={t('TNAV_SESSION_TIP')} suppressHydrationWarning>
-              <span className="tnav-session-dot" />
               {session.left != null
                 ? `${trText(t, session.name)}, ${formatRemaining(t, session.left)}`
                 : trText(t, session.name)}
@@ -362,7 +373,7 @@ export default function TerminalNav({ onOpenDrawer }: TerminalNavProps) {
               to someone already signed in, for the frame before auth resolves,
               is worse than rendering nothing. */}
           {!authLoading && !user && (
-            <Link href="/login" className="tnav-signin">{t('NAV_SIGN_IN')}</Link>
+            <Link href={signInReturnHref(pathname ? pathname + search : pathname)} className="tnav-signin">{t('NAV_SIGN_IN')}</Link>
           )}
           {/* The avatar carries no behaviour again (#731).
               It was wired to open the drawer because hiding .app-bar for

@@ -4,6 +4,8 @@ import { useMarket } from '@/lib/marketStore';
 import { useLabels } from '@/lib/labels';
 import { macroStampDate } from '@/lib/macroStamp';
 import { onPageResume } from '@/lib/socketResume';
+import { SkeletonBar } from '@/components/Skeleton';
+import { useHoldSpace } from '@/lib/useHoldSpace';
 import { dateLocale } from '@/lib/dateLocale';
 
 export default function MacroStrip() {
@@ -11,6 +13,8 @@ export default function MacroStrip() {
   const { t, locale } = useLabels();
   const [jpyUsd, setJpyUsd] = useState<number | null>(null);
   const [jpyAsOf, setJpyAsOf] = useState<number | null>(null);
+  /* The strip is left out until the first quote lands and then pushed the whole page down (QA #115, /correlation CLS 0.22): its space is held for the first 10 s (lib/useHoldSpace.ts). */
+  const holdSpace = useHoldSpace(10_000);
 
   useEffect(() => {
     const load = () =>
@@ -67,7 +71,27 @@ export default function MacroStrip() {
   ];
 
   /* NOTHING TO SHOW: the strip is left out instead of a title over an empty row (failure-text audit A25). It appears when the first quote lands. */
-  if (jpyUsd == null && items.every(i => i.price == null)) return null;
+  if (jpyUsd == null && items.every(i => i.price == null)) {
+    /* PLACEHOLDER OF THE SAME SIZE: the strip's own box and title, and the four cards it fills with (DXY, SPX, gold, JPY), each with the lines a real one has. When the first 10 s pass with no quote, the box KEEPS its height and says "No data right now" inside it (PM, 2026-12-12): nothing is removed, so nothing below jumps. */
+    return (
+      <div className="macro-strip" style={{ position: 'relative' }}>
+        <div className="macro-strip-title">{t('MACRO_STRIP_TITLE')}</div>
+        {!holdSpace && (
+          <div role="status" className="hold-nodata" style={{ position: 'absolute', left: 0, right: 0, top: 36, bottom: 0 }}>{t('HOLD_NO_DATA_NOW')}</div>
+        )}
+        <div className="macro-strip-row" aria-hidden="true" style={{ visibility: holdSpace ? 'visible' : 'hidden' }}>
+          {[0, 1, 2, 3].map(i => (
+            <div key={i} className="macro-item">
+              <SkeletonBar width="30%" height={14} />
+              <SkeletonBar width="60%" height={20} />
+              <SkeletonBar width="45%" height={20} />
+              <SkeletonBar width="70%" height={17} />
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="macro-strip">
@@ -89,7 +113,7 @@ export default function MacroStrip() {
               <div className="macro-item-chg" style={{
                 color: chg == null ? 'var(--txt3)' : chg >= 0 ? 'var(--green)' : 'var(--red)',
               }}>
-                {chg != null ? (chg >= 0 ? '↑ +' : '↓ ') + chg.toFixed(2) + '%' : ''}
+                {chg != null ? (chg >= 0 ? '+' : '') + chg.toFixed(2) + '%' : ''}
               </div>
               {sig && (
                 <div className="macro-item-signal" style={{ color: sig.col }}>{sig.txt}</div>
@@ -109,6 +133,8 @@ export default function MacroStrip() {
           {jpySig && (
             <div className="macro-item-signal" style={{ color: jpySig.col }}>{jpySig.txt}</div>
           )}
+          {/* WHY IT MATTERS, only when the level is a warning (PM-B62). */}
+          {jpyUsd >= 158 && <div className="macro-item-why">{t('MACRO_STRIP_JPY_WHY')}</div>}
         </div>}
       </div>
     </div>
