@@ -393,6 +393,17 @@ on:
         type: boolean
         default: false
 
+      # ── THE DATABASE THE BROWSER SUITE USES (owner order 2026-12-17: stop e2e traffic to the cloud dev project) ──
+      #
+      # DEFAULT = A LOCAL SUPABASE STACK STARTED ON THE RUNNER (qa/localdb: schema snapshot, seed, label rows), for every run that BUILDS the app itself: the release PR run and every
+      # group dispatch. It costs the cloud project nothing. `cloud_db` is the explicit opt-in back to the cloud dev project and its fixture secrets, for a run that needs data only
+      # that project holds. A run with `base_url` set tests a DEPLOYED site, which has its own database, so it is unchanged. Measured on the runner with this stack (QA and Dev runs,
+      # 2026-12-18): Payments 13 pass, News and alerts 93 pass, Landing 156 pass, AI 18 pass, Arena desktop 150 pass and mobile 109 pass.
+      cloud_db:
+        description: 'Use the CLOUD dev database and its fixture secrets instead of the local one started on the runner (costs cloud quota). Off = local.'
+        type: boolean
+        default: false
+
 # Without this, every push to a PR stacked another run and the superseded one
 # carried on to completion. Nothing was ever cancelled. Costs no coverage.
 #
@@ -864,6 +875,8 @@ jobs:
       #   auth/v1/token -> 000  => UNHEALTHY, exit 1   (the refusal path)
       #   rest/v1/      -> 401  => HEALTHY,   exit 0   (the positive control)
       - name: Preflight - a REAL sign-in must succeed
+        # Only when the CLOUD dev database is used: a deployed site (base_url) or the explicit cloud_db opt-in. The default run uses the local stack started below, which has nothing to preflight.
+        if: ${{ inputs.base_url != '' || inputs.cloud_db }}
         env:
           SUPABASE_URL: ${{ secrets.E2E_SUPABASE_URL }}
           ANON_KEY: ${{ secrets.E2E_SUPABASE_ANON_KEY }}
@@ -920,6 +933,40 @@ jobs:
           cache: npm
 
       - run: npm ci
+
+      # ── THE LOCAL DATABASE (default; see the `cloud_db` input) ─────────────
+      # Same steps as .github/workflows/local-db-e2e.yml, which proved them on the Payments, News, Landing, AI and Arena groups. The seed prints nothing secret: passwords are random per run
+      # and masked, and every value lands in $GITHUB_ENV for the Run E2E step below.
+      - uses: supabase/setup-cli@v1
+        if: ${{ inputs.base_url == '' && !inputs.cloud_db }}
+        with:
+          version: 3.7.0
+
+      - name: Start the local Supabase stack
+        if: ${{ inputs.base_url == '' && !inputs.cloud_db }}
+        run: |
+          supabase start --workdir qa/localdb -x studio,imgproxy,mailpit,edge-runtime,logflare,vector,postgres-meta,supavisor,storage-api
+          supabase status --workdir qa/localdb -o env > status.env
+          grep -E '^(API_URL|ANON_KEY|SERVICE_ROLE_KEY)=' status.env | sed 's/"//g' > status.clean
+          while IFS='=' read -r k v; do
+            case "$k" in ANON_KEY|SERVICE_ROLE_KEY) echo "::add-mask::$v" ;; esac
+            echo "LOCAL_$k=$v" >> "$GITHUB_ENV"
+          done < status.clean
+
+      - name: Seed the fixture accounts, rows and label rows
+        if: ${{ inputs.base_url == '' && !inputs.cloud_db }}
+        run: |
+          set -euo pipefail
+          # GUARD (Dev review of #3385): the Run E2E step falls back to the CLOUD secrets when these are empty. A stack that came up without printing its URL or keys must stop the run, not quietly test the cloud project.
+          test -n "$LOCAL_API_URL" && test -n "$LOCAL_ANON_KEY" && test -n "$LOCAL_SERVICE_ROLE_KEY" || { echo '::error::local stack vars missing, refusing to fall back to the cloud project'; exit 1; }
+          node qa/localdb/seed.mjs e2e-local.env
+          cat e2e-local.env >> "$GITHUB_ENV"
+          node qa/localdb/seed-labels.mjs
+        env:
+          LOCAL_SUPABASE_URL: ${{ env.LOCAL_API_URL }}
+          LOCAL_SERVICE_ROLE_KEY: ${{ env.LOCAL_SERVICE_ROLE_KEY }}
+          LOCAL_API_URL: ${{ env.LOCAL_API_URL }}
+          LOCAL_ANON_KEY: ${{ env.LOCAL_ANON_KEY }}
 
       # Chromium only. Firefox and WebKit roughly triple install time, and this
       # app ships as a Chromium-based PWA plus a Capacitor Android shell, so
@@ -1080,6 +1127,10 @@ jobs:
           QA_FIXTURE_RESET: ${{ (github.event_name == 'workflow_dispatch' && inputs.fixture_reset) && '1' || '' }}
           QA_SHOTS: ${{ (github.event_name == 'workflow_dispatch' && inputs.screenshots) && '1' || '' }}
 
+          # The ops routes want a second factor (#1632, lib/admin-auth.ts requireAdmin) that a password sign-in cannot give, so the "admits an admin" cells need the app's own break-glass switch. '1' ONLY on the local-database
+          # leg (no base_url and cloud_db off): a throwaway runner app on a throwaway database. Empty for a deployed target or the cloud dev database. Never set it in a deployed config; the gate itself is pinned by opsSecondFactor2803.
+          OPS_SECOND_FACTOR_OFF: ${{ (inputs.base_url == '' && !inputs.cloud_db) && '1' || '' }}
+
           # Empty on every automatic event, because the `inputs` context is empty
           # outside a dispatch - so the release gate keeps building the candidate's
           # own commit locally. Set it on a dispatch to test a deployed host and
@@ -1178,8 +1229,8 @@ jobs:
           # touched by this change depends on them.
           NODE_OPTIONS: '--import ./qa/server-intercept.mjs'
           QA_INTERCEPT_UPSTREAM: '1'
-          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.E2E_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.E2E_SUPABASE_ANON_KEY }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ env.LOCAL_API_URL || secrets.E2E_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ env.LOCAL_ANON_KEY || secrets.E2E_SUPABASE_ANON_KEY }}
 
           # #1021/#1027-hang root cause: this used to be secrets.E2E_TURNSTILE_SITE_KEY
           # - the real, Managed-mode production widget. Managed mode can present an
@@ -1236,14 +1287,14 @@ jobs:
           # Absent, bola.spec.ts SKIPS with a stated reason rather than passing.
           # A BOLA test that runs without fixtures proves nothing, and a vacuous
           # pass is indistinguishable from a real one.
-          E2E_USER_A_EMAIL: ${{ secrets.E2E_USER_A_EMAIL }}
-          E2E_USER_A_PASSWORD: ${{ secrets.E2E_USER_A_PASSWORD }}
-          E2E_USER_A_ID: ${{ secrets.E2E_USER_A_ID }}
-          E2E_USER_B_EMAIL: ${{ secrets.E2E_USER_B_EMAIL }}
-          E2E_USER_B_PASSWORD: ${{ secrets.E2E_USER_B_PASSWORD }}
-          E2E_USER_B_ID: ${{ secrets.E2E_USER_B_ID }}
-          E2E_A_TRADE_ID: ${{ secrets.E2E_A_TRADE_ID }}
-          E2E_A_HYPOTHESIS_ID: ${{ secrets.E2E_A_HYPOTHESIS_ID }}
+          E2E_USER_A_EMAIL: ${{ env.E2E_USER_A_EMAIL || secrets.E2E_USER_A_EMAIL }}
+          E2E_USER_A_PASSWORD: ${{ env.E2E_USER_A_PASSWORD || secrets.E2E_USER_A_PASSWORD }}
+          E2E_USER_A_ID: ${{ env.E2E_USER_A_ID || secrets.E2E_USER_A_ID }}
+          E2E_USER_B_EMAIL: ${{ env.E2E_USER_B_EMAIL || secrets.E2E_USER_B_EMAIL }}
+          E2E_USER_B_PASSWORD: ${{ env.E2E_USER_B_PASSWORD || secrets.E2E_USER_B_PASSWORD }}
+          E2E_USER_B_ID: ${{ env.E2E_USER_B_ID || secrets.E2E_USER_B_ID }}
+          E2E_A_TRADE_ID: ${{ env.E2E_A_TRADE_ID || secrets.E2E_A_TRADE_ID }}
+          E2E_A_HYPOTHESIS_ID: ${{ env.E2E_A_HYPOTHESIS_ID || secrets.E2E_A_HYPOTHESIS_ID }}
           # A VARIABLE, not a secret, and deliberately. lhq_dev_price_alerts
           # uses an integer primary key where trades and hypotheses use UUIDs,
           # and this fixture is the only row in the table - so the value is the
@@ -1261,7 +1312,7 @@ jobs:
           #
           # If a future fixture id is genuinely sensitive, make it a secret AND
           # give it a value that cannot collide with ordinary text.
-          E2E_A_PRICE_ALERT_ID: ${{ vars.E2E_A_PRICE_ALERT_ID }}
+          E2E_A_PRICE_ALERT_ID: ${{ env.E2E_A_PRICE_ALERT_ID || vars.E2E_A_PRICE_ALERT_ID }}
           # B's own price alert, seeded 2026-08-08. A variable for the same
           # reason as A's, and it is `2` - a second single digit, so as a secret
           # it would redact every literal 2 in the log exactly as `1` did.
@@ -1272,7 +1323,7 @@ jobs:
           # ownership was reached - the test passed and proved nothing. The
           # cross-account attempt now runs as A, who is Pro, against a row A
           # does not own.
-          E2E_B_PRICE_ALERT_ID: ${{ vars.E2E_B_PRICE_ALERT_ID }}
+          E2E_B_PRICE_ALERT_ID: ${{ env.E2E_B_PRICE_ALERT_ID || vars.E2E_B_PRICE_ALERT_ID }}
 
           # ── WHOP FAKES, because their ABSENCE was being read as a product defect ──
           #
@@ -1341,7 +1392,7 @@ jobs:
           # IF THE SECRET IS ABSENT the three tests SKIP with a stated reason
           # rather than pass. That is deliberate and it is the part to preserve:
           # a skip is legible, a vacuous pass is not.
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.E2E_SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ env.LOCAL_SERVICE_ROLE_KEY || secrets.E2E_SUPABASE_SERVICE_ROLE_KEY }}
 
       # failure() only. This used to upload on every green run too - ~15s and
       # storage for a report nobody opens. failure() still excludes

@@ -261,8 +261,8 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
           color: signal.signalBarsAgo >= SIGNAL_OLD_BARS ? 'var(--amber)' : 'var(--txt3)',
         }}>
           {signal.signalBarsAgo >= SIGNAL_OLD_BARS
-            ? t('EMA_SIGNAL_AGE_OLD', { dir: signal.signalDir, bars: String(signal.signalBarsAgo) })
-            : t('EMA_SIGNAL_AGE', { dir: signal.signalDir, bars: String(signal.signalBarsAgo) })}
+            ? t('EMA_SIGNAL_AGE_OLD', { dir: t(signal.signalDir === 'long' ? 'CALC_SIZER_LONG_WORD' : 'CALC_SIZER_SHORT_WORD'), bars: String(signal.signalBarsAgo) })
+            : t('EMA_SIGNAL_AGE', { dir: t(signal.signalDir === 'long' ? 'CALC_SIZER_LONG_WORD' : 'CALC_SIZER_SHORT_WORD'), bars: String(signal.signalBarsAgo) })}
         </div>
       )}
 

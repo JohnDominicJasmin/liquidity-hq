@@ -548,6 +548,8 @@
   "MARKET_READ_FUND_LONG": "Long-heavy",
   "MARKET_READ_FUND_SHORT": "Short-heavy",
   "AI_DISCLAIMER": "Not financial advice. You're still the one who decides your trades.",
+  "CHART_EMA_MARK_BUY": "Buy",
+  "CHART_EMA_MARK_SELL": "Sell",
   "LEARN_CONTENT_HEADING_MAIN": "Crypto Trading",
   "ONBOARDING_FLOW_STEP_PROFILE": "Profile",
   "ONBOARDING_FLOW_STEP_STYLE": "Style",

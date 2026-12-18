@@ -16,6 +16,7 @@ import { coinMatches } from '@/lib/coinSearch';
 import { healthGradeA11y } from '@/lib/healthGradeA11y';
 import type { LabelKey } from '@/lib/labelKeys';
 import DataAge from './DataAge';
+import PageHintLine from './PageHintLine';
 
 type SortKey = 'volume' | 'change' | 'grade' | 'signal' | 'name';
 
@@ -258,6 +259,9 @@ export default function MarketsTerminal() {
             </button>
           ))}
         </div>
+
+        {/* THE ONE-LINE PAGE TIP, ABOVE THE TABLE, NAMING THE TWO COLUMNS A NEW CUSTOMER CANNOT READ (#1185 PIC-1, owner picture option B): the same line, close and replay link Arena, Scanner, Journal and Alerts carry, read with the columns in view. */}
+        {!feedDown && <PageHintLine pageKey="markets" body={t('MARKETS_HINT_BODY')} />}
 
         {/* THE LETTERS HAVE WORDS HERE TOO (#1185, PM 2026-11-17): the same one-line legend /dashboard carries, so the Grade column is readable without the tooltip. */}
         {!feedDown && (
