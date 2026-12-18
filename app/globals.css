@@ -10026,3 +10026,13 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 @media (min-width: 768px) {
   .dashboard-grid { margin-right: 60px; }
 }
+
+/* THE SETUP TEXT ON THE COIN RAIL READS IN FULL (#1185 PIC-5, owner picture option B). Two faults in the row grid. (1) The chip was capped at 130 px with an ellipsis while 243 px (rail) / 241 px (phone) are free beside the change and the sparkline: "Tight consolidation, 15m" ended in an ellipsis at every width. (2) A coin with no price change drops the change element, so the sparkline moved into the first column and the chip into the 36 px sparkline column: "Tig...". Each cell now has its own column (change 1, sparkline 2, chip 3), so a missing change leaves its slot empty and the sparkline and chip keep their places (what #401 wanted). The chip takes the free width and wraps to a second line when its text needs it; it is never cut. Measured on the real rail (run 50044822277): the widest text in English is 179 px, Arabic 194, Chinese 147, Korean 131; only the Russian "Lower highs + lower lows, 15m" (260 px) needs two lines. Under 320 CSS px (a 390 px phone at 200% zoom) the chip takes its own line so it never becomes a 60 px column. Hover still shows the whole text as the title. */
+.csb2-bottom > .csb2-chg { grid-column: 1; }
+.csb2-bottom > :not(.csb2-chg):not(.csb2-sig) { grid-column: 2; }
+.csb2-bottom > .csb2-sig { grid-column: 3; }
+.csb2-sig { max-width: none; min-width: 0; justify-self: start; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+@media (max-width: 319px) {
+  .csb2-bottom { row-gap: 4px; }
+  .csb2-bottom > .csb2-sig { grid-column: 1 / -1; }
+}
