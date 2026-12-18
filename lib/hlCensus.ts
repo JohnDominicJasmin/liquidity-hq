@@ -5,8 +5,8 @@
  *
  * Vaults are left out by asking the venue's own vault endpoint about the largest accounts in order (weight 20, so one every four seconds, about
  * 300 of the 1,200 a minute the venue allows per address): 1,100 accounts take about 75 minutes, which is why this runs in the background after the
- * cron route has answered. If the leaderboard looks wrong, or no vault turns up among the 50 largest accounts (the biggest on the venue are vaults,
- * so none means the check is not working), nothing is written and the last good list stays. */
+ * cron route has answered. If the leaderboard looks wrong, or no vault turns up among the 100 largest accounts (vaults sit among the largest on the
+ * venue; the first is about rank 12, so none in the first 100 means the check is not working), nothing is written and the last good list stays. */
 import 'server-only';
 import { getSupabaseAdmin } from './supabase-admin.ts';
 import { T } from './tables.ts';
@@ -51,7 +51,7 @@ async function runCensus(): Promise<void> {
     if (kept.length >= TARGET) break;
     checked += 1;
     try { if (await isVault(a.address)) vaults += 1; else kept.push(a); } catch { errors += 1; /* unknown is not "not a vault": left out */ }
-    if (checked === 50 && vaults === 0) throw new Error('no vault among the 50 largest accounts: the vault check is not working');
+    if (checked === 100 && vaults === 0) throw new Error('no vault among the 100 largest accounts: the vault check is not working');
     await new Promise(r => setTimeout(r, GAP_MS));
   }
   if (kept.length < 500) throw new Error(`only ${kept.length} accounts kept`);

@@ -42,7 +42,8 @@ export default function HlBands({ chartRef, ready, coin, show }: {
 
   useEffect(() => {
     const chart = chartRef.current;
-    const bands = show && data?.ready ? data.bands : [];
+    /* A failed poll drops the bands: old levels are not shown as current beside a "not available" line. */
+    const bands = show && failed !== sym && data?.ready ? data.bands : [];
     if (!ready || !chart || bands.length === 0) { setPlaced([]); return; }
     const compute = () => {
       try {
@@ -65,7 +66,7 @@ export default function HlBands({ chartRef, ready, coin, show }: {
     events.forEach(ev => chart.subscribeAction?.(ev, compute));
     const poll = setInterval(compute, 1500);
     return () => { events.forEach(ev => chart.unsubscribeAction?.(ev, compute)); clearInterval(poll); };
-  }, [ready, show, data, chartRef]);
+  }, [ready, show, data, failed, sym, chartRef]);
 
   if (!show) return null;
   const max = placed.reduce((m, p) => Math.max(m, p.band.usd), 0);
