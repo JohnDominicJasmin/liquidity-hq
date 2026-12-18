@@ -41,4 +41,5 @@ export const T = {
   shown_errors:        `${p}shown_errors`,
   ai_call_log:         `${p}ai_call_log`,
   problem_reports:     `${p}problem_reports`,
+  hl_census:           `${p}hl_census`,   // the tracked Hyperliquid accounts (supabase/migrations/20261218c_hl_census_and_labels.sql)
 } as const;

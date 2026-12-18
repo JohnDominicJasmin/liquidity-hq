@@ -1,0 +1,106 @@
+'use client';
+import { useEffect, useState, type MutableRefObject } from 'react';
+import { useLabels } from '@/lib/labels';
+import { fmtHlUsd, hlStepOf, type HlBand } from '@/lib/hlLevels';
+
+/* The Arena chart's liquidation bands: where positions on the Hyperliquid accounts we track could be liquidated, from /api/hl-levels. They show
+ * when the chart's Liq button is on and are absent when it is off. A band is a see-through strip of the accent colour (five steps by size) with
+ * NO text on it; hovering, tapping or focusing one shows its amount and nothing else. When the data cannot be read, one short line says so.
+ *
+ * The strips are placed with the chart's own price scale, so they follow zoom and scroll, and they sit above the canvas without touching its
+ * layout. Only the strips take the pointer; the rest of the layer lets it through to the chart. */
+const OPACITY = [10, 18, 28, 40, 55];
+const POLL_MS = 60_000;
+
+interface Placed { top: number; height: number; band: HlBand }
+
+export default function HlBands({ chartRef, ready, coin, show }: {
+  /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
+  chartRef: MutableRefObject<any>; ready: boolean; coin: string; show: boolean;
+}) {
+  const { t } = useLabels();
+  const [got, setGot] = useState<{ coin: string; ready: boolean; bands: HlBand[] } | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const sym = coin.toUpperCase();
+  /* An answer for another coin (the coin was just changed) is no answer yet. */
+  const data = got && got.coin === sym ? got : null;
+  const [placed, setPlaced] = useState<Placed[]>([]);
+  const [width, setWidth] = useState(0);
+  const [active, setActive] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!show) return;
+    const ctl = new AbortController();
+    const load = () => fetch(`/api/hl-levels?coin=${encodeURIComponent(sym)}`, { signal: ctl.signal })
+      .then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then(j => { setGot({ ...j, coin: sym }); setFailed(null); })
+      .catch(() => { if (!ctl.signal.aborted) setFailed(sym); });
+    load();
+    const poll = setInterval(load, POLL_MS);
+    return () => { ctl.abort(); clearInterval(poll); };
+  }, [sym, show]);
+
+  useEffect(() => {
+    const chart = chartRef.current;
+    const bands = show && data?.ready ? data.bands : [];
+    if (!ready || !chart || bands.length === 0) { setPlaced([]); return; }
+    const compute = () => {
+      try {
+        const size = chart.getSize?.('candle_pane', 'main');
+        const h = size?.height ?? 0;
+        setWidth(size?.width ?? 0);
+        const out: Placed[] = [];
+        for (const b of bands) {
+          const a = chart.convertToPixel?.({ value: b.hi }, { paneId: 'candle_pane' });
+          const z = chart.convertToPixel?.({ value: b.lo }, { paneId: 'candle_pane' });
+          if (!a || !z || !Number.isFinite(a.y) || !Number.isFinite(z.y)) continue;
+          if (z.y < 0 || a.y > h) continue;
+          out.push({ top: a.y, height: Math.max(3, z.y - a.y), band: b });
+        }
+        setPlaced(out);
+      } catch { /* the chart is mid-redraw: the next tick places them */ }
+    };
+    compute();
+    const events = ['onVisibleRangeChange', 'onScroll', 'onZoom'] as const;
+    events.forEach(ev => chart.subscribeAction?.(ev, compute));
+    const poll = setInterval(compute, 1500);
+    return () => { events.forEach(ev => chart.unsubscribeAction?.(ev, compute)); clearInterval(poll); };
+  }, [ready, show, data, chartRef]);
+
+  if (!show) return null;
+  const max = placed.reduce((m, p) => Math.max(m, p.band.usd), 0);
+  return (
+    <>
+      <div style={{ position: 'absolute', left: 0, top: 0, width, height: 0, pointerEvents: 'none' }}>
+        {placed.map((p, i) => (
+          <button
+            key={`${p.band.side}${p.band.lo}`}
+            type="button"
+            aria-label={fmtHlUsd(p.band.usd)}
+            onMouseEnter={() => setActive(i)}
+            onMouseLeave={() => setActive(a => (a === i ? null : a))}
+            onFocus={() => setActive(i)}
+            onBlur={() => setActive(a => (a === i ? null : a))}
+            onClick={() => setActive(a => (a === i ? null : i))}
+            style={{
+              position: 'absolute', left: 0, width: '100%', top: p.top, height: p.height, padding: 0, border: 0, borderRadius: 0, cursor: 'default',
+              background: `color-mix(in srgb, var(--accent) ${OPACITY[hlStepOf(p.band.usd, max) - 1]}%, transparent)`, pointerEvents: 'auto',
+            }}
+          >
+            {active === i && (
+              <span style={{
+                position: 'absolute', right: 8, ...(p.top < 26 ? { top: '100%' } : { bottom: '100%' }), padding: '2px 6px',
+                background: 'var(--bg)', color: 'var(--txt)', fontSize: 'var(--fs-caption)', lineHeight: 1.3, whiteSpace: 'nowrap', pointerEvents: 'none',
+              }}>{fmtHlUsd(p.band.usd)}</span>
+            )}
+          </button>
+        ))}
+      </div>
+      {(failed === sym || (data && !data.ready)) && (
+        <span style={{ position: 'absolute', left: 8, bottom: 8, color: 'var(--txt3)', fontSize: 'var(--fs-caption)', pointerEvents: 'none' }}>
+          {t('CHART_LIQ_HL_UNAVAILABLE')}
+        </span>
+      )}
+    </>
+  );
+}

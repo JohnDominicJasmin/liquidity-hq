@@ -2130,6 +2130,7 @@
   "NEWS_WHALE_NOTE_SELL": "Distribution signal - sell pressure incoming",
   "NEWS_WHALE_NOTE_SELL2": "Large sell-side activity",
   "NEWS_WHALE_ASK_PROMPT": "A whale just {action} {usd} of {symbol} at ${price}. What does this mean for the next 1-4 hours?",
+  "CHART_LIQ_HL_UNAVAILABLE": "Hyperliquid levels are not available right now",
   "NEWS_GEO_EMPTY": "No war/conflict alerts yet",
   "NEWS_CRYPTO_EMPTY": "No crypto news yet",
   "NEWS_ALL_LOADING_SR": "Fetching news - feeds loading…",

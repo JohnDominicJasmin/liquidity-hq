@@ -33,6 +33,7 @@ import { reconnectDelayMs, linkState } from '@/lib/reconnectDelay';
 import { emaInk, lineInk, type EmaPeriod } from '@/lib/chartInk';
 import type { StrategyOverlay } from '@/lib/strategies/types';
 import { dateLocale } from '@/lib/dateLocale';
+import HlBands from './HlBands';
 
 // ── v10 Period mapping ────────────────────────────────────────────────────
 
@@ -4220,6 +4221,8 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
           aria-label={`${coin.toUpperCase()}/USDT ${tf}`}
           style={chartHeight != null && !fullscreen ? { height: chartHeight } : undefined}
         />
+        {/* The Hyperliquid liquidation bands: drawn only while the Liq button is on, no text on them, the amount on hover, tap or focus. */}
+        <HlBands chartRef={chartRef} ready={chartReady} coin={coin} show={showLiq} />
         {/* Screenshot crossfade - holds old chart image while new data loads, then fades out */}
         <div ref={canvasFadeRef} style={{
           position: 'absolute', inset: 0,
