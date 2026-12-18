@@ -13,6 +13,7 @@ import EmptyState from '@/components/EmptyState';
 import { withAlpha } from '@/lib/color';
 import LoadingState from '@/components/LoadingState';
 import { useLabels } from '@/lib/labels';
+import { reportShownError } from '@/lib/shownErrors';
 import { apiErrorText } from '@/lib/apiErrorText';
 import type { LabelKey } from '@/lib/labelKeys';
 import { TEXT_LIMITS } from '@/lib/ownRowLimits';
@@ -113,6 +114,8 @@ export default function HypothesisTracker() {
   const [cfSaving, setCfSaving] = useState(false);
   const [cfError, setCfError] = useState('');
   const [hypError, setHypError] = useState('');
+  /* Reported from here, not from the retry helper: the network line is the only one this page words itself (the others are the server's own text), and it shows only after the quiet retries gave up. */
+  useEffect(() => { if (hypError && hypError === t('HYPOTHESIS_TRACKER_NETWORK_ERROR')) reportShownError('tracking', 'HYPOTHESIS_TRACKER_NETWORK_ERROR', { source: 'network' }); }, [hypError, t]);
 
   // Evidence form state
   const [evType, setEvType] = useState<'supporting' | 'against' | 'neutral'>('supporting');

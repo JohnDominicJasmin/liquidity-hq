@@ -754,6 +754,113 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    /* THE v2026.12.18 RELEASE ENTRY (text by Dev, from the release paperwork draft; date is the tag's UTC %cs, rule 22). Everything user-visible merged into dev since v2026.12.17: the Undo toast above the cookie bar, Ask AI on tablets, Sign In keeps the page,
+       the whale and signal-age words and the chart Buy/Sell marks in the reader's language, the growing alert note, a long note on a phone, Undo after Clear on the Arena and after the last Journal rule, the Markets first-visit tip, the coin card setup text in full.
+       Work with no customer-visible change (error reporting, the usage alarm, tests, docs) is left out on purpose. Five languages; the Korean, Chinese, Russian and Arabic are AI-drafted and have not been read by a native speaker (the changelog is not legal text). */
+    date: '2026-12-18',
+    tag: 'v2026.12.18',
+    items: [
+      "The Undo button after you delete an alert is no longer hidden behind the cookie bar.",
+      "The note on a price alert grows as you type, up to four lines, and says how many characters are left.",
+      "A long note on a saved alert reads in full on a phone, with Edit and Delete below it.",
+      "Ask AI is one tap away on tablets too.",
+      "Signing in from the top bar brings you back to the same page, with the coin and settings you had open.",
+      "The whale trade side, the whale tag in the Briefing and how old a signal is now read in your language instead of English.",
+      "The Buy and Sell marks on the Arena chart are in your language.",
+      "Undo now shows after you clear the session history.",
+      "Undo shows on a phone after you delete your last rule.",
+      "A short tip above the list explains Grade and Signal on your first visit.",
+      "The setup text on a coin card reads in full instead of ending in three dots.",
+    ],
+    groups: [
+      { title: "Alerts", items: [
+        "The Undo button after you delete an alert is no longer hidden behind the cookie bar.",
+        "The note on a price alert grows as you type, up to four lines, and says how many characters are left.",
+        "A long note on a saved alert reads in full on a phone, with Edit and Delete below it.",
+      ] },
+      { title: "AI", items: ["Ask AI is one tap away on tablets too."] },
+      { title: "Account and billing", items: ["Signing in from the top bar brings you back to the same page, with the coin and settings you had open."] },
+      { title: "Languages", items: [
+        "The whale trade side, the whale tag in the Briefing and how old a signal is now read in your language instead of English.",
+        "The Buy and Sell marks on the Arena chart are in your language.",
+      ] },
+      { title: "Arena", items: ["Undo now shows after you clear the session history."] },
+      { title: "Journal", items: ["Undo shows on a phone after you delete your last rule."] },
+      { title: "Markets", items: ["A short tip above the list explains Grade and Signal on your first visit."] },
+      { title: "Dashboard", items: ["The setup text on a coin card reads in full instead of ending in three dots."] },
+    ],
+    translations: {
+      ko: [
+        { title: "알림", items: [
+          "알림을 삭제한 뒤 나오는 되돌리기 버튼이 더 이상 쿠키 안내 바에 가려지지 않습니다.",
+          "가격 알림의 메모 칸이 입력에 따라 최대 네 줄까지 늘어나고, 남은 글자 수를 알려 줍니다.",
+          "저장된 알림의 긴 메모가 휴대폰에서도 전체가 보이고, 수정·삭제 버튼은 그 아래에 있습니다.",
+        ] },
+        { title: "AI", items: ["태블릿에서도 AI에게 묻기를 한 번에 열 수 있습니다."] },
+        { title: "계정 및 결제", items: ["상단 바에서 로그인하면 보고 있던 페이지로 코인과 설정 그대로 돌아옵니다."] },
+        { title: "언어", items: [
+          "고래 거래 방향, 브리핑의 고래 표시, 시그널이 나온 지 얼마나 됐는지가 이제 영어 대신 내 언어로 표시됩니다.",
+          "아레나 차트의 매수·매도 표시가 내 언어로 나옵니다.",
+        ] },
+        { title: "아레나", items: ["세션 기록을 지운 뒤에도 되돌리기가 나옵니다."] },
+        { title: "저널", items: ["휴대폰에서 마지막 규칙을 삭제한 뒤에도 되돌리기가 나옵니다."] },
+        { title: "마켓", items: ["처음 방문하면 목록 위의 짧은 안내가 등급과 신호를 설명합니다."] },
+        { title: "대시보드", items: ["코인 카드의 설정 문구가 점 세 개로 잘리지 않고 전체가 보입니다."] },
+      ],
+      zh: [
+        { title: "提醒", items: [
+          "删除提醒后出现的“撤销”按钮不再被 Cookie 提示条挡住。",
+          "价格提醒的备注框会随输入增高，最多四行，并显示还剩多少字。",
+          "已保存提醒里的长备注在手机上完整显示，编辑和删除按钮在其下方。",
+        ] },
+        { title: "AI", items: ["平板上也能一键打开“问 AI”。"] },
+        { title: "账户与计费", items: ["从顶部栏登录后，会回到刚才的页面，币种和设置都保留。"] },
+        { title: "语言", items: [
+          "巨鲸交易方向、简报里的巨鲸标签，以及信号已经出现多久，现在都用你的语言显示，不再是英文。",
+          "Arena 图表上的买入、卖出标记会用你的语言显示。",
+        ] },
+        { title: "Arena", items: ["清除会话记录后现在会出现“撤销”。"] },
+        { title: "日志", items: ["在手机上删除最后一条规则后会出现“撤销”。"] },
+        { title: "行情", items: ["首次访问时，列表上方有一条简短提示，解释评级和信号。"] },
+        { title: "仪表盘", items: ["币种卡片上的设置说明完整显示，不再以省略号结尾。"] },
+      ],
+      ru: [
+        { title: "Алерты", items: [
+          "Кнопка «Отменить» после удаления алерта больше не скрыта под панелью cookie.",
+          "Поле заметки к ценовому алерту растёт по мере ввода, до четырёх строк, и показывает, сколько символов осталось.",
+          "Длинная заметка сохранённого алерта целиком читается на телефоне, кнопки «Изменить» и «Удалить» ниже.",
+        ] },
+        { title: "AI", items: ["«Спросить AI» теперь в одно касание и на планшетах."] },
+        { title: "Аккаунт и оплата", items: ["Вход через верхнюю панель возвращает на ту же страницу, с той же монетой и настройками."] },
+        { title: "Языки", items: [
+          "Сторона сделки кита, метка кита в Брифинге и возраст сигнала теперь показаны на вашем языке, а не на английском.",
+          "Метки покупки и продажи на графике Арены показаны на вашем языке (в русском это «Лонг» и «Шорт»).",
+        ] },
+        { title: "Арена", items: ["«Отменить» теперь появляется после очистки истории сессий."] },
+        { title: "Журнал", items: ["«Отменить» появляется на телефоне после удаления последнего правила."] },
+        { title: "Рынки", items: ["При первом визите короткая подсказка над списком объясняет Оценку и Сигнал."] },
+        { title: "Дашборд", items: ["Текст сетапа на карточке монеты читается целиком, а не обрывается многоточием."] },
+      ],
+      ar: [
+        { title: "التنبيهات", items: [
+          "زر التراجع بعد حذف تنبيه لم يعد مخفيًا خلف شريط ملفات تعريف الارتباط.",
+          "حقل الملاحظة في تنبيه السعر يكبر أثناء الكتابة حتى أربعة أسطر ويُظهر عدد الأحرف المتبقية.",
+          "الملاحظة الطويلة في التنبيه المحفوظ تظهر كاملة على الهاتف، وأزرار التعديل والحذف تحتها.",
+        ] },
+        { title: "الذكاء الاصطناعي", items: ["اسأل الذكاء الاصطناعي بنقرة واحدة على الأجهزة اللوحية أيضًا."] },
+        { title: "الحساب والفوترة", items: ["تسجيل الدخول من الشريط العلوي يعيدك إلى الصفحة نفسها بالعملة والإعدادات نفسها."] },
+        { title: "اللغات", items: [
+          "اتجاه صفقة الحيتان ووسم الحيتان في الإيجاز وعمر الإشارة تظهر الآن بلغتك بدل الإنجليزية.",
+          "علامات الشراء والبيع على مخطط الساحة تظهر بلغتك.",
+        ] },
+        { title: "الساحة", items: ["يظهر زر التراجع الآن بعد مسح سجل الجلسة."] },
+        { title: "اليوميات", items: ["يظهر زر التراجع على الهاتف بعد حذف آخر قاعدة."] },
+        { title: "الأسواق", items: ["نصيحة قصيرة فوق القائمة تشرح التقييم والإشارة في زيارتك الأولى."] },
+        { title: "لوحة التحكم", items: ["نص الإعداد على بطاقة العملة يظهر كاملًا بدل أن ينتهي بثلاث نقاط."] },
+      ],
+    },
+  },
+  {
     /* THE BATCH RELEASE ENTRY (text by Dev, DATE AND TAG ARE PLACEHOLDERS: PM sets both at release; the date is the tagged commit's %cs, rule 22). ONE entry for everything user-visible on dev, the payments group and the rest group
        since v2026.12.11 (the funding hotfix, released on its own; its entry sits below this one, and no funding hotfix line is repeated here). It REPLACES the 10-line batch entry of the PROD apply-order PR: only one of them may be merged.
        Grouped (Accuracy, Alerts, AI, Account and billing, Languages), in five languages, no PR numbers. UPDATED 2026-12-15 with everything the owner approved on pictures pages 4 to 13 and merged since (cancel, delete account, download my data, the trial-ended notice and the failed-renewal notice are in). UPDATED 2026-12-17 with the 8 to 11 December changes it had missed and the owner's decision that change-email and switch-to-yearly are IN this release. Scope is everything in qa that is not in main (main is still the v2026.12.11 hotfix). nothing the owner approved; owner-gated pictures that are still open stay out until he has seen them. */

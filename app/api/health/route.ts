@@ -4,7 +4,7 @@ import { T } from '@/lib/tables';
 import { _exchangeGuardStats, exchangeDegraded } from '@/lib/exchangeGuard';
 import { checkCronAuth } from '@/lib/cronAuth';
 import { databaseSize } from '@/lib/dbSize';
-import { dataAges } from '@/lib/dataFreshness';
+import { dataAges, usageAlarmAge } from '@/lib/dataFreshness';
 
 export const dynamic = 'force-dynamic';
 
@@ -45,7 +45,7 @@ export const dynamic = 'force-dynamic';
  * `db_size` is { size_mb, cap_mb, percent } of the database plan's limit, or null when it
  * could not be read (lib/dbSize.ts, cached for an hour). It never changes `ok`.
  *
- * `data_age` is { news_s, econ_s, market_s }: seconds since the scheduled jobs last wrote each, or null when it could not be read
+ * `data_age` is { news_s, econ_s, market_s, alarm_s } (alarm_s: the daily usage alarm): seconds since the scheduled jobs last wrote each, or null when it could not be read
  * (lib/dataFreshness.ts, read once a minute). It never changes `ok`: the site is serving. .github/workflows/data-freshness.yml watches it.
  *
  * ONE READ PER 30 s, whoever calls. The result is cached in this process and
@@ -117,7 +117,7 @@ function currentCheck(): Promise<Check> {
 }
 
 export async function GET(req: Request) {
-  const [check, dbSize, ages] = await Promise.all([currentCheck(), databaseSize(), dataAges()]);
+  const [check, dbSize, ages, alarmS] = await Promise.all([currentCheck(), databaseSize(), dataAges(), usageAlarmAge()]);
 
   /* #1649: the exchange breakers, read AT REQUEST TIME and never cached. A cached breaker state reads as current, which is worse
      than no instrument at all - it would have reported "healthy" through the whole of today's Bybit cooldown, and a blip shorter
@@ -140,7 +140,7 @@ export async function GET(req: Request) {
     checked_at: new Date(now).toISOString(),
     db_age_ms: dbAgeMs,
     db_size: dbSize,
-    data_age: ages,
+    data_age: { ...ages, alarm_s: alarmS },
     exchanges,
     /* The detailed view is credentialed. /api/health is public, and strikes + cooling window + last upstream status together map
        how close this server is to being rate-limited and how long it stays down - coarse in public, detail behind the secret. */

@@ -41,5 +41,5 @@ test('B2. the Bybit leg: symbol, retry helper, 300 candles, the written interval
   assert.deepEqual((await run({ binance: 'http500', bybit: 'ok', binanceSym: 'ETHUSDT', bybitSym: 'ETHUSDT' })).raw, [...BIN_RAW].sort((a, b) => Number(a[0]) - Number(b[0])), 'oldest-first');
 });
 test('B3. source: Binance is asked once inside the try, the catch rethrows without a Bybit symbol, and the shared retry helper is used', () => {
-  assert.equal((block.match(/\/api\/market\/klines\?source=/g) ?? []).length, 1, 'a second Binance call'); assert.match(block, /try \{\s*const r = await fetch\([\s\S]*?\} catch \(e\) \{\s*if \(!bybitSym\) throw e;\s*raw = await fromBybit\(\);\s*\}/, 'the try/catch shape changed'); assert.match(block, /fetchBybitKlinesRetry\(bybitSym, bybitInterval, 300, \{ attemptTimeoutMs: 15_000 \}\)/, 'the shared retry helper or its budget changed');
+  assert.equal((block.match(/\/api\/market\/klines\?source=/g) ?? []).length, 1, 'a second Binance call'); assert.match(block, /try \{\s*const r = await fetch\([\s\S]*?\} catch \(e\) \{\s*if \(!bybitSym\) throw e;\s*raw = await fromBybit\(\);\s*\}/, 'the try/catch shape changed'); assert.match(block, /fetchBybitKlinesRetry\(bybitSym, bybitInterval, 300, \{ attemptTimeoutMs: 20_000 \}\)/, 'the shared retry helper or its budget changed');
 });

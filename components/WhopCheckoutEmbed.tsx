@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { WhopElements, Checkout, CheckoutElement } from '@whop/elements-react';
 import { loadWhop } from '@whop/elements';
 import { useLabels } from '@/lib/labels';
+import { reportShownError } from '@/lib/shownErrors';
 
 /* The Whop checkout, embedded on /upgrade (#1606, owner 2026-10-21), built on Whop Elements (@whop/elements-react 1.9.0), not the legacy
  * @whop/checkout embed.
@@ -54,7 +55,8 @@ export default function WhopCheckoutEmbed({ planId, email, environment, returnUr
      loading after LOAD_TIMEOUT_MS the page is told, so it shows the hosted link instead of a spinner. */
   const loadedRef = useRef(false);
   const failedRef = useRef(false);
-  const fail = () => { if (failedRef.current) return; failedRef.current = true; onFailed(); };
+  /* The checkout could not open: the page shows the hosted link instead, and we are told (lib/shownErrors.ts). */
+  const fail = () => { if (failedRef.current) return; failedRef.current = true; reportShownError('payments', 'CHECKOUT_EMBED_FAILED', { source: 'network' }); onFailed(); };
   useEffect(() => {
     const id = window.setTimeout(() => { if (!loadedRef.current) fail(); }, LOAD_TIMEOUT_MS);
     return () => window.clearTimeout(id);

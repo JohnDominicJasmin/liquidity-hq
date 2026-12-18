@@ -25,6 +25,7 @@ import CoinMultiSelect from '@/components/CoinMultiSelect';
 import TelegramQuietControls from '@/components/TelegramQuietControls';
 import { SkeletonBar } from '@/components/Skeleton';
 import { useLabels } from '@/lib/labels';
+import { reportShownHttp, shownStatusOf } from '@/lib/shownErrors';
 import DialogShell from '@/components/DialogShell';
 import { STRUCTURE_TFS, structureOnKey } from '@/lib/structurePrefs';
 import PageHintLine from '@/components/PageHintLine';
@@ -34,6 +35,8 @@ import { alertErrorText } from '@/lib/alertErrorText';
 import { ACTIVE_ALERT_CAP } from '@/lib/ownRowLimits';
 import { useFormDraft } from '@/lib/useFormDraft';
 import { TEXT_LIMITS } from '@/lib/ownRowLimits';
+import CharsLeft from '@/components/CharsLeft';
+import GrowNote from '@/components/GrowNote';
 import { dateLocale } from '@/lib/dateLocale';
 
 interface PriceAlert { id: number; coin: string; target_price: number; direction: string; label: string; created_at: string }
@@ -415,6 +418,7 @@ export default function AlertsPage() {
       // Only the sentences written above reach the screen; a network or parser error is the plain one.
       const said = e instanceof Error ? e.message : '';
       const known = said === t('ALERTS_ERR_SIGN_IN') || said === t('ALERTS_COIN_CAP_REACHED_MSG', { cap: ALERT_COIN_CAP }) || said === t('ALERTS_TF_CAP_REACHED_MSG', { cap: ALERT_TF_CAP });
+      if (!known) reportShownHttp('alerts', 'ALERTS_SAVE_FAILED', null);
       setMuteErr(known ? said : t('ALERTS_SAVE_FAILED'));
     }
   };
@@ -513,7 +517,8 @@ export default function AlertsPage() {
       setPaLoadFailed(false);
       setPaError('');
       paFailTickRef.current = 0; setPaFailTick(0);
-    } catch {
+    } catch (e) {
+      reportShownHttp('alerts', 'ALERTS_LIST_LOAD_FAILED', shownStatusOf(e));
       /* A failed LOAD prints nothing (no server text, no "Network error"): the list that was already on screen stays, and the read is retried quietly
          by the effect below. `paError` is left for add, delete and test, which are the user's own actions. */
       setPaLoadFailed(true);
@@ -550,13 +555,14 @@ export default function AlertsPage() {
         signal: deadlineSignal(15_000),
       });
       const d = await res.json().catch(() => ({} as { error?: string }));
-      if (!res.ok) { setPaAtLimit(d.error === 'ALERT_LIMIT'); setPaError(alertErrorText(t, res.status, d.error, 'ALERTS_ADD_ALERT_FAILED')); setPaAdding(false); return; }
+      if (!res.ok) { reportShownHttp('alerts', 'ALERTS_ADD_ALERT_FAILED', res.status); setPaAtLimit(d.error === 'ALERT_LIMIT'); setPaError(alertErrorText(t, res.status, d.error, 'ALERTS_ADD_ALERT_FAILED')); setPaAdding(false); return; }
       setPaPrice(''); setPaLabel('');
       window.dispatchEvent(new CustomEvent('onboarding:done', { detail: 'priceAlert' }));
       track.alertCreated(paCoin, paDir);
       await loadPriceAlerts();
     } catch {
       // A request that never got an answer: the browser's own English message is not shown.
+      reportShownHttp('alerts', 'ALERTS_ADD_ALERT_FAILED', null);
       setPaError(t('ALERTS_ADD_ALERT_FAILED'));
     }
     setPaAdding(false);
@@ -581,6 +587,7 @@ export default function AlertsPage() {
     try {
       const token = await getAuthToken();
       const res = await fetch(`/api/price-alerts?id=${oldestAlert.id}`, { method: 'DELETE', headers: token ? { Authorization: `Bearer ${token}` } : {}, signal: deadlineSignal(15_000) });
+      if (!res.ok) reportShownHttp('alerts', 'ALERTS_REMOVE_ALERT_FAILED', res.status);
       if (!res.ok) { setPaError(t('ALERTS_REMOVE_ALERT_FAILED')); setPaAdding(false); return; }
       setPriceAlerts(prev => prev.filter(a => a.id !== oldestAlert.id));
     } catch {
@@ -613,10 +620,11 @@ export default function AlertsPage() {
         signal: deadlineSignal(15_000),
       });
       const d = await res.json().catch(() => ({} as { error?: string }));
-      if (!res.ok) { setPaError(alertErrorText(t, res.status, d.error, 'ALERTS_SAVE_FAILED')); setPaEdit({ ...paEdit, saving: false }); return; }
+      if (!res.ok) { reportShownHttp('alerts', 'ALERTS_SAVE_FAILED', res.status); setPaError(alertErrorText(t, res.status, d.error, 'ALERTS_SAVE_FAILED')); setPaEdit({ ...paEdit, saving: false }); return; }
       setPriceAlerts(prev => prev.map(a => (a.id === before.id ? { ...a, ...change } : a)));
       setPaEdit(null);
     } catch {
+      reportShownHttp('alerts', 'ALERTS_SAVE_FAILED', null);
       setPaError(t('ALERTS_SAVE_FAILED'));
       setPaEdit({ ...paEdit, saving: false });
     }
@@ -661,10 +669,11 @@ export default function AlertsPage() {
         signal: deadlineSignal(15_000),
       });
       const d = await res.json().catch(() => ({} as { error?: string }));
-      if (!res.ok) { putItBack(); setPaError(alertErrorText(t, res.status, d.error, 'ALERTS_REMOVE_ALERT_FAILED')); return; }
+      if (!res.ok) { putItBack(); setPaError(alertErrorText(t, res.status, d.error, 'ALERTS_REMOVE_ALERT_FAILED')); reportShownHttp('alerts', 'ALERTS_REMOVE_ALERT_FAILED', res.status); return; }
     } catch {
       putItBack();
       setPaError(t('ALERTS_REMOVE_ALERT_FAILED'));
+      reportShownHttp('alerts', 'ALERTS_REMOVE_ALERT_FAILED', null);
     }
   };
 
@@ -690,6 +699,7 @@ export default function AlertsPage() {
       linkDeadlineRef.current = Date.now() + (d.expires_in_seconds ?? LINK_CODE_TTL_SEC) * 1000;
       setLinkSecondsLeft(d.expires_in_seconds ?? LINK_CODE_TTL_SEC);
     } catch {
+      reportShownHttp('alerts', 'ALERTS_CONNECT_FAILED', null);
       setLinkError(t('ALERTS_CONNECT_FAILED'));
     }
     setLinkIssuing(false);
@@ -721,6 +731,7 @@ export default function AlertsPage() {
       if (!res.ok || !d.ok) throw new Error('disconnect failed');
       await refreshSettings();
     } catch {
+      reportShownHttp('alerts', 'ALERTS_DISCONNECT_FAILED', null);
       setDisconnectError(t('ALERTS_DISCONNECT_FAILED'));
     }
     setDisconnecting(false);
@@ -855,7 +866,7 @@ export default function AlertsPage() {
             {!webhookOk && (
               <div style={{
                 fontSize: 'var(--fs-caption)', color: 'var(--red)', marginBottom: 14, padding: '8px 12px',
-                background: '#f8717114', borderRadius: 6, border: '0.5px solid #f8717144',
+                background: 'var(--alerts-warn-tint)', borderRadius: 6, border: '0.5px solid var(--alerts-warn-line)',
               }}>
                 <Warn /> {t('ALERTS_CONNECT_WEBHOOK_WARNING')}
               </div>
@@ -902,7 +913,7 @@ export default function AlertsPage() {
                       style={{
                         display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6,
                         /* TELEGRAM'S BRAND BLUE, DARKENED UNTIL WHITE READS
-                           ON IT (#786). The brand pair #0088cc -> #229ed9
+                           ON IT (issue 786). The brand pair #0088cc -> #229ed9
                            measures 3.89 and 3.02 against white, and
                            --fs-caption at 700 is small text, so the bar is
                            4.5. WCAG 1.4.3 exempts logotypes; it does not
@@ -920,7 +931,7 @@ export default function AlertsPage() {
                            and checking two endpoints is not checking a
                            gradient. This pair's worst is 4.69, at 0%. */
                         fontSize: 'var(--fs-caption)', fontWeight: 700, color: '#fff',
-                        background: 'linear-gradient(135deg, #007ab8 0%, #1b7ba9 100%)',
+                        background: 'linear-gradient(135deg, var(--tg-brand-a) 0%, var(--tg-brand-b) 100%)',
                         padding: '10px 18px', borderRadius: 8, textDecoration: 'none',
                       }}
                     >
@@ -1083,7 +1094,8 @@ export default function AlertsPage() {
             </div>
             <div className="ax-field wide">
               <label htmlFor="pa-note">{t('ALERTS_NOTE_ARIA')}</label>
-              <input id="pa-note" className="ax-ctl" type="text" maxLength={TEXT_LIMITS.alertLabel} placeholder={t('ALERTS_NOTE_PLACEHOLDER')} value={paLabel} onChange={e => setPaLabel(e.target.value)} />
+              <GrowNote id="pa-note" maxLength={TEXT_LIMITS.alertLabel} placeholder={t('ALERTS_NOTE_PLACEHOLDER')} value={paLabel} onValue={setPaLabel} describedBy="pa-note-left" />
+              <CharsLeft id="pa-note-left" length={paLabel.length} max={TEXT_LIMITS.alertLabel} />
             </div>
           </div>
           <button type="button" className="tjx-outline accent" onClick={addPriceAlert} disabled={paAdding || !paPrice}>
@@ -1153,7 +1165,8 @@ export default function AlertsPage() {
                   </div>
                   <div className="ax-field wide">
                     <label htmlFor="pa-edit-note">{t('ALERTS_NOTE_ARIA')}</label>
-                    <input id="pa-edit-note" className="ax-ctl" type="text" maxLength={TEXT_LIMITS.alertLabel} placeholder={t('ALERTS_NOTE_PLACEHOLDER')} value={paEdit.label} onChange={e => setPaEdit({ ...paEdit, label: e.target.value })} />
+                    <GrowNote id="pa-edit-note" maxLength={TEXT_LIMITS.alertLabel} placeholder={t('ALERTS_NOTE_PLACEHOLDER')} value={paEdit.label} onValue={v => setPaEdit({ ...paEdit, label: v })} describedBy="pa-edit-note-left" />
+                    <CharsLeft id="pa-edit-note-left" length={paEdit.label.length} max={TEXT_LIMITS.alertLabel} />
                   </div>
                   <div className="ax-field wide" style={{ display: 'flex', gap: 8 }}>
                     <button type="button" className="tjx-outline accent" disabled={paEdit.saving} onClick={() => { void savePriceAlertEdit(); }}>{t('TRADE_JOURNAL_HISTORY_SAVE_BUTTON')}</button>
@@ -1283,7 +1296,7 @@ export default function AlertsPage() {
         {/* ── EMA Buy/Sell Signal - real chart-parity signal, capped timeframe picker ── */}
         <div style={{ marginBottom: 10, paddingBottom: 10, borderBottom: '0.5px solid var(--bdr)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 2 }}>
-            <span className="tg-cond-dot" style={{ background: '#4ade80' }} />
+            <span className="tg-cond-dot" style={{ background: 'var(--alerts-dot-green)' }} />
             <div style={{ fontSize: 'var(--fs-caption)', fontWeight: 600, color: 'var(--txt)' }}>{t('ALERTS_EMA_SIGNAL_TITLE')}</div>
           </div>
           <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginBottom: 8, paddingLeft: 14 }}>
@@ -1343,7 +1356,7 @@ export default function AlertsPage() {
             different systems here as well as on the chart. */}
         <div style={{ marginTop: 18 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-            <span className="tg-cond-dot" style={{ background: '#38bdf8' }} />
+            <span className="tg-cond-dot" style={{ background: 'var(--alerts-dot-sky)' }} />
             <div style={{ fontSize: 'var(--fs-caption)', fontWeight: 600, color: 'var(--txt)' }}>
               {t('ALERTS_STRUCTURE_TITLE')}
             </div>
@@ -1427,7 +1440,7 @@ export default function AlertsPage() {
           </div>
         ))}
         <div className="tg-condition-row" style={{ borderBottom: 'none' }}>
-          <span className="tg-cond-dot" style={{ background: '#818cf8' }} />
+          <span className="tg-cond-dot" style={{ background: 'var(--alerts-dot-indigo)' }} />
           <div style={{ flex: 1 }}>
             <div style={{ fontSize: 'var(--fs-caption)', fontWeight: 600, color: 'var(--txt)' }}>
               {t('ALERTS_CONFLUENCE_ALERT_TITLE')} <span style={{ marginLeft: 4, fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--txt3)' }}>{t('ALERTS_ALWAYS_ON_BADGE')}</span>

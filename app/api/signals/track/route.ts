@@ -59,6 +59,8 @@ async function fetchBybitKlines(sym: string, interval: string, limit: number): P
  * MEASURED, because "has a fallback now" is worth less than how much of the route it covers: all 8 of
  * the 8 TRACKED_COINS carry BOTH a Binance and a Bybit symbol, so 100% of this route's fetches were
  * single-venue and all 8 gain a second one. There is no coin here for which this changes nothing. */
+const FAILOVER_REPORT_EVERY_MS = 60 * 60_000;
+const lastFailoverReportAt = new Map<string, number>();
 async function fetchOHLCV(coin: CoinId, tf: string, limit: number): Promise<OHLCV[]> {
   const bnSym = BINANCE_SYMS[coin];
   const bySym = BYBIT_SYMS[coin];
@@ -67,6 +69,12 @@ async function fetchOHLCV(coin: CoinId, tf: string, limit: number): Promise<OHLC
     bySym ? { venue: 'Bybit',           run: () => fetchBybitKlines(bySym, TF_BY[tf], limit) } : null,
   ], `${coin}/${tf}`, (failed, _err, next) => {
     /* THE FAILOVER IS COUNTED (#1651): 'intermittent' becomes a rate. FIXED TEXT, tags only for the two venue names: nothing from the request, the coin or the error body leaves the process. */
+    /* ONCE AN HOUR PER PAIR (#1651 triage): one outage sent 160 events and the error tracker's plan holds 1,000 a month. Every failover is still a log line. */
+    console.warn(`[signals-track] venue failover: ${failed} -> ${next}`);
+    const key = `${failed}>${next}`;
+    const now = Date.now();
+    if (now - (lastFailoverReportAt.get(key) ?? 0) < FAILOVER_REPORT_EVERY_MS) return;
+    lastFailoverReportAt.set(key, now);
     Sentry.captureMessage('signals-track venue failover', { level: 'warning', tags: { route: 'signals-track', failed, next } });
   });
 }
@@ -100,16 +108,23 @@ async function runTracking(): Promise<{ logged: string[]; resolved: string[]; er
         const lastMs = lastRow?.[0]?.signal_time ? Date.parse(lastRow[0].signal_time as string) : null;
         const floor = catchUpFloor(lastMs, Date.now(), TF_MS[tf]);
 
-        for (const sig of confirmed.filter(x => x.timestamp >= floor)) {
-          const { error } = await admin.from(T.live_signals).insert({
-            coin, tf, dir: sig.dir,
-            entry_price: sig.entryPrice, sl: sig.sl, tp: sig.tp,
-            signal_time: new Date(sig.timestamp).toISOString(),
-            anti_chop_enabled: true,
-          });
-          // The (coin,tf,dir,signal_time) unique constraint rejects re-detection of the
-          // same signal on a later run - that's expected, not an error worth surfacing.
-          if (!error) logged.push(`${coin}/${tf}/${sig.dir}`);
+        /* ONE REQUEST PER COIN AND TIMEFRAME, AND A SIGNAL THE TABLE ALREADY HOLDS IS SKIPPED BY THE DATABASE, NOT REFUSED (PM 2026-12-17, #1185 AUD-19, the 409s of #1282).
+           It was one INSERT per signal, and the (coin,tf,dir,signal_time) unique constraint answered "409 Conflict" to each one it already held: on prod, in a day, 23 of 30 inserts were 409s, at every
+           15-minute tick (:03 :18 :33 :48) while a signal stayed in the window, and every one was a line in the database log for a thing that was working as designed. This is INSERT ... ON CONFLICT DO NOTHING
+           (resolution=ignore-duplicates): a held signal is skipped quietly, nothing is lost and nothing is written twice. `.select()` returns only the rows that were really written, so `logged`
+           counts those, not the attempts. A real failure (not a duplicate) used to be swallowed with the duplicates; it is reported now. */
+        const fresh = confirmed.filter(x => x.timestamp >= floor);
+        if (fresh.length > 0) {
+          const { data: written, error: insErr } = await admin.from(T.live_signals)
+            .upsert(fresh.map(sig => ({
+              coin, tf, dir: sig.dir,
+              entry_price: sig.entryPrice, sl: sig.sl, tp: sig.tp,
+              signal_time: new Date(sig.timestamp).toISOString(),
+              anti_chop_enabled: true,
+            })), { onConflict: 'coin,tf,dir,signal_time', ignoreDuplicates: true })
+            .select('dir');
+          if (insErr) errors.push(`${coin}/${tf}: log signals: ${healthError(insErr.message)}`);
+          else for (const r of written ?? []) logged.push(`${coin}/${tf}/${r.dir}`);
         }
       } catch (err) {
         errors.push(`${coin}/${tf}: ${String(err)}`);

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { checkCronAuth } from '@/lib/cronAuth';
 import { readSupabaseUsage, rowsOverThreshold, USAGE_ALARM_FRACTION } from '@/lib/supabaseUsage';
 import { sendUsageAlarmEmail } from '@/lib/email';
+import { recordApiHealth } from '@/lib/apiHealth';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,10 +12,18 @@ export const dynamic = 'force-dynamic';
 export async function GET(req: NextRequest) {
   if (!checkCronAuth(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const token = process.env.SUPABASE_MGMT_TOKEN;
-  if (!token) return NextResponse.json({ ok: true, skipped: 'SUPABASE_MGMT_TOKEN not set' });
+  /* EVERY RUN LEAVES ONE ROW (api_health, source 'usage-alarm'; /ops shows it, /api/health reports its age as data_age.alarm_s). A quiet day sent nothing and logged nothing, so a dead schedule and a quiet month looked the same. */
+  if (!token) {
+    await recordApiHealth([{ source: 'usage-alarm', category: 'other', ok: false, detail: 'skipped: no token' }]);
+    return NextResponse.json({ ok: true, skipped: 'SUPABASE_MGMT_TOKEN not set' });
+  }
 
   const reading = await readSupabaseUsage(token);
   const over = rowsOverThreshold(reading.rows);
+  await recordApiHealth([{
+    source: 'usage-alarm', category: 'other', ok: reading.problems.length === 0,
+    detail: reading.problems.length > 0 ? 'read failed' : `checked ${reading.rows.length}, over ${over.length}`, items: reading.rows.length,
+  }]);
   if (over.length === 0 && reading.problems.length === 0) {
     return NextResponse.json({ ok: true, over: [], checked: reading.rows.length });
   }
