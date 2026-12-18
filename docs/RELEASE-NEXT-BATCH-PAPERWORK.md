@@ -14,6 +14,7 @@ Nothing here is deployed or approved. Base is `main` at `b83492d` (v2026.12.17, 
 | #3344 | Alerts page colours are tokens, same values (no visible change) | `/alerts` looks identical before and after in dark, light and terminal. |
 | #3349 | A live signal the table already holds is skipped, not a 409 (cron, no visible change) | `POST /api/signals/track` twice with the cron secret: the second run logs nothing new, no `duplicate key` line, `logged` empty. |
 | #3368 | Every error a customer sees on screen reaches GlitchTip and the admin count (internal) | Block `/api/market/klines` on `/arena` and press a read: one `shown_errors` row, `/ops` shows 1; the same failure twice on one load is still one row. Table `20261217a` is already on PROD (PM). |
+| #3381 | Whale side, the Briefing whale tag and the Arena signal age read in the reader's language; chart Buy/Sell words in five languages (customer-visible). Merged 2026-12-18. Needs migration `20261218a` on PROD first. | Account language ko or ru, Pro: the Arena EMA sentence has no English long/short; `/api/labels` serves `CHART_EMA_MARK_BUY/SELL` and `NEWS_WHALE_SIDE` in the language. QA measured this on the local DB (run 50200846372); the marker words drawn on the chart itself were not seen (no EMA cross in the fixture window). |
 | #3374 | Owner rules 34-37 (docs) | Read `docs/OWNER-RULES.md` sections 34-37. |
 | #3382 | Infra and handover docs (docs) | Read the new rows and sections; no secret value, address or customer data (public repo). |
 | #3348 | The Ready for QA issue body stays under GitHub's 65,536 characters (CI) | Run `scripts/ready-for-qa-body.py` on synthetic input; output stays under the limit, all PRs listed. |
@@ -27,7 +28,6 @@ Nothing here is deployed or approved. Base is `main` at `b83492d` (v2026.12.17, 
 | #3369 PIC-5 rail setup text | OPEN, held | Out until approved. |
 | #3370 PIC-2 long alert note | OPEN, held | Out until approved. |
 | #3371 PIC-1 Markets tip | OPEN, held | Out until approved. Needs migration `20261217b`. |
-| #3381 words in your language and chart Buy/Sell | OPEN, waits for QA's OK | In the body only once merged. Needs migration `20261218a`. |
 | #3186 checkout made by our server for the signed-in account | OPEN, check green, PM decides its batch | Needs the Whop key scope `checkout_configuration:create` before it goes live. |
 | #3386, #3387, #3388 GlitchTip triage (proxy upstream tag, alert run phase, failover reported once an hour) | OPEN, next batch, QA pins pending | Internal, no customer-visible line. |
 
@@ -42,7 +42,7 @@ The md5 is of the migration file as committed (LF line endings), plus the md5 of
 | Order | Migration | State | Rows | File md5 | PROD block md5 |
 |---|---|---|---|---|---|
 | 1 | `20261217a_shown_errors.sql` (table for PR #3368) | Already applied to PROD (per PM). Nothing to do. | table | not recomputed | not applicable |
-| 2 | `20261218a_labels_chart_marker_words.sql` (PR #3381: new keys `CHART_EMA_MARK_BUY`, `CHART_EMA_MARK_SELL`, 5 languages) | DEV applied 2026-12-18. PROD not applied. Needed only if #3381 ships. | 10 | `6d2d9060c06fb0ac85e82fafda95c595` | `f8f6f23320cafab48efc03d7353d0712` |
+| 2 | `20261218a_labels_chart_marker_words.sql` (PR #3381: new keys `CHART_EMA_MARK_BUY`, `CHART_EMA_MARK_SELL`, 5 languages) | DEV applied 2026-12-18. PROD not applied. #3381 is merged, so it is needed for this release. | 10 | `6d2d9060c06fb0ac85e82fafda95c595` | `f8f6f23320cafab48efc03d7353d0712` |
 | 3 | `20261216a_labels_alert_note_chars_left.sql` (PR #3342) | Applied nowhere. Only if its picture is approved. | 5 | `02114271e14a131fca52a4d5ec1a2fb5` | `872fa2986d6e64b44d7399dae6c28a3d` |
 | 4 | `20261217b_labels_markets_hint.sql` (PR #3371) | DEV applied 2026-12-17. PROD not applied. Only if its picture is approved. | 5 | `601ca6d2f53514376db0941dc84f9d92` | `4f5350240c3a3a583ad7590f537d6cce` |
 
@@ -52,7 +52,7 @@ The ar, ko, ru, zh words in 2, 3 and 4 are a draft that still needs a native rea
 
 ## 3. Changelog entry draft
 
-For `lib/changelog.ts`, one new entry above `v2026.12.17`. Date and tag are placeholders for PM (the tagged commit's `%cs`). Plain words, no PR numbers, only what the product does today. Groups follow the existing ones. The "Languages" lines and the chart markers depend on #3381 being merged and its migration applied; drop them if it does not ship. The #3342, #3369, #3370 and #3371 lines are not written: they are held.
+For `lib/changelog.ts`, one new entry above `v2026.12.17`. Date and tag are placeholders for PM (the tagged commit's `%cs`). Plain words, no PR numbers, only what the product does today. Groups follow the existing ones. The "Languages" lines and the chart markers depend on migration `20261218a` being applied on PROD; drop them if it is not. The #3342, #3369, #3370 and #3371 lines are not written: they are held.
 
 All four non-English versions are drafts for a native reader.
 
