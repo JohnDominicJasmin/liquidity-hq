@@ -9,7 +9,8 @@
  * The signup trial trigger gives every new account a 14-day trial, so the accounts that must not have one get it cleared. */
 import { randomBytes } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
-
+
+import { mutedAlertRows } from './seed/muted-alerts.mjs';
 const URL_ = (process.env.LOCAL_SUPABASE_URL || 'http://127.0.0.1:54321').replace(/\/$/, '');
 const KEY = process.env.LOCAL_SERVICE_ROLE_KEY || '';
 const OUT = process.argv[2] || 'e2e-local.env';
@@ -59,12 +60,14 @@ await insert('lhq_dev_admin_users', { user_id: ids.ADMIN, email: env.E2E_USER_AD
 /* Onboarding done for every account, or OnboardingGate shows the wizard on every route instead of the page. A display name and country are what the profile step asks for. */
 for (const [k] of accounts) {
   await insert('lhq_dev_user_onboarding', { user_id: ids[k], tour_seen: true, profile_complete: true, checklist_telegram: true, checklist_price_alert: true, checklist_grok: true, checklist_coins: true });
-  await insert('lhq_dev_user_settings', { user_id: ids[k], display_name: `QA ${k}`, country: 'US', trading_experience: 'intermediate', trading_style: 'swing', how_heard: 'test', language: 'en', timezone: 'UTC' });
+  await insert('lhq_dev_user_settings', { user_id: ids[k], display_name: `QA ${k}`, country: 'US', trading_experience: 'intermediate', trading_style: 'swing', how_heard: 'test', language: 'en', timezone: 'UTC', field_updated_at: { account_size: new Date().toISOString(), risk_pct: new Date().toISOString() } });  /* a field with no timestamp reads as "nobody set it" and shows empty (#3252), so the two the specs edit carry one */
 }
 
 /* A's rows, one per table under test; B's one price alert (inserted second so the ids are 1 and 2 on a fresh database). */
 const trade = await insert('lhq_dev_trades', { user_id: ids.A, coin: 'btc', direction: 'SHORT', setup_type: 'liquidity-sweep', entry_price: 62000, exit_price: 59000, stop_loss: 61000, take_profit: 65000, position_size_usd: 1000, risk_usd: 16, result: 'win', pnl_usd: 300, pnl_r: 3, session: 'london', leverage: 5, notes: 'E2E fixture - owned by qa.user.a. Any other account reading this is a BOLA finding.', closed_at: new Date(now - 86_400_000).toISOString() });
 const hyp = await insert('lhq_dev_hypotheses', { user_id: ids.A, title: 'E2E fixture hypothesis', hypothesis: 'E2E fixture - owned by qa.user.a. Any other account reading this is a BOLA finding.', acceptance_criteria: [] });
+/* the two marker rows that make account A an already-seeded alerts account (the alerts page seeds 54 default mutes for an account without them; qa/e2e/alert-prefs-load-failure.spec.ts asserts zero POSTs) */
+for (const row of mutedAlertRows(ids.A)) await insert('lhq_dev_muted_alerts', row);
 const alertA = await insert('lhq_dev_price_alerts', { user_id: ids.A, coin: 'btc', target_price: 4200, direction: 'above', label: 'E2E fixture - owned by qa.user.a' });
 const alertB = await insert('lhq_dev_price_alerts', { user_id: ids.B, coin: 'eth', target_price: 1000, direction: 'below', label: 'E2E fixture - owned by qa.user.b' });
 env.E2E_A_TRADE_ID = trade.id; env.E2E_A_HYPOTHESIS_ID = hyp.id; env.E2E_A_PRICE_ALERT_ID = String(alertA.id); env.E2E_B_PRICE_ALERT_ID = String(alertB.id);
