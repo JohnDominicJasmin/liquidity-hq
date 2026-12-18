@@ -261,8 +261,8 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
           color: signal.signalBarsAgo >= SIGNAL_OLD_BARS ? 'var(--amber)' : 'var(--txt3)',
         }}>
           {signal.signalBarsAgo >= SIGNAL_OLD_BARS
-            ? t('EMA_SIGNAL_AGE_OLD', { dir: signal.signalDir, bars: String(signal.signalBarsAgo) })
-            : t('EMA_SIGNAL_AGE', { dir: signal.signalDir, bars: String(signal.signalBarsAgo) })}
+            ? t('EMA_SIGNAL_AGE_OLD', { dir: t(signal.signalDir === 'long' ? 'CALC_SIZER_LONG_WORD' : 'CALC_SIZER_SHORT_WORD'), bars: String(signal.signalBarsAgo) })
+            : t('EMA_SIGNAL_AGE', { dir: t(signal.signalDir === 'long' ? 'CALC_SIZER_LONG_WORD' : 'CALC_SIZER_SHORT_WORD'), bars: String(signal.signalBarsAgo) })}
         </div>
       )}
 
@@ -347,7 +347,7 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
                       <td style={{ ...cell, color: 'var(--txt)' }}>
                         {canExplain ? (
                           <button type="button" onClick={() => explain(checks[i])}
-                            style={{ display: 'block', background: 'none', border: 0, padding: 0, margin: 0, font: 'inherit', lineHeight: 'inherit', color: 'inherit', textAlign: 'start', cursor: 'pointer' }}>{condLabel(c.label)}</button>
+                            style={{ display: 'block', background: 'none', border: 0, padding: '4px 0', margin: '-4px 0', font: 'inherit', lineHeight: 'inherit', color: 'inherit', textAlign: 'start', cursor: 'pointer' }}>{condLabel(c.label)}</button>
                         ) : condLabel(c.label)}
                       </td>
                       <td style={{ ...cell, color: 'var(--txt2)', paddingInline: 8 }}>{read(c.reading)}</td>

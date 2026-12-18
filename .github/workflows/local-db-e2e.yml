@@ -1,0 +1,92 @@
+name: Local database e2e (QA)
+# The e2e tests on a database that is NOT the cloud dev project (owner order 2026-12-17, the free org was over its data allowance): a Supabase stack started ON THE RUNNER (supabase CLI, workdir qa/localdb),
+# seeded with the fixture accounts, the app built against it, and a few specs run. Nothing in this workflow reads a cloud Supabase secret, so it sends 0 bytes to the cloud project.
+# Runs on a push to a test/local-supabase-* branch, or by hand. Spec filter is an input.
+on:
+  push:
+    branches: ['test/local-supabase-*']
+  workflow_dispatch:
+    inputs:
+      spec:
+        description: 'Spec filter (letters, digits and _ . / - | only)'
+        default: 'bola|a11y-auth'
+      project:
+        description: 'Playwright project'
+        default: 'desktop'
+jobs:
+  e2e-local-db:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Resolve Playwright version
+        id: pw
+        run: echo "v=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Cache Chromium
+        id: pwcache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: pw-${{ runner.os }}-${{ steps.pw.outputs.v }}
+      - name: Install Chromium
+        if: steps.pwcache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+      - name: Install Chromium system deps
+        if: steps.pwcache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.7.0
+      - name: Start the local Supabase stack
+        run: |
+          supabase start --workdir qa/localdb -x studio,imgproxy,mailpit,edge-runtime,logflare,vector,postgres-meta,supavisor,storage-api
+          supabase status --workdir qa/localdb -o env > status.env
+          grep -E '^(API_URL|ANON_KEY|SERVICE_ROLE_KEY)=' status.env | sed 's/"//g' > status.clean
+          while IFS='=' read -r k v; do
+            case "$k" in ANON_KEY|SERVICE_ROLE_KEY) echo "::add-mask::$v" ;; esac
+            echo "LOCAL_$k=$v" >> "$GITHUB_ENV"
+          done < status.clean
+      - name: Seed the fixture accounts and rows
+        run: |
+          set -euo pipefail
+          node qa/localdb/seed.mjs e2e-local.env
+          cat e2e-local.env >> "$GITHUB_ENV"
+        env:
+          LOCAL_SUPABASE_URL: ${{ env.LOCAL_API_URL }}
+          LOCAL_SERVICE_ROLE_KEY: ${{ env.LOCAL_SERVICE_ROLE_KEY }}
+      - name: Run the specs against the local database
+        run: |
+          set -euo pipefail
+          case "$QA_SPEC" in *[!A-Za-z0-9_./|-]*) echo "::error::spec input rejected"; exit 1 ;; esac
+          echo "local-db run: $QA_SPEC on ${{ inputs.project || 'desktop' }}"
+          npm run test:e2e -- --project=${{ inputs.project || 'desktop' }} --workers=1 --trace=off "$QA_SPEC"
+        env:
+          CI: true
+          QA_SPEC: ${{ inputs.spec || 'bola|a11y-auth' }}
+          NODE_OPTIONS: '--import ./qa/server-intercept.mjs'
+          QA_INTERCEPT_UPSTREAM: '1'
+          NEXT_PUBLIC_SUPABASE_URL: ${{ env.LOCAL_API_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ env.LOCAL_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ env.LOCAL_SERVICE_ROLE_KEY }}
+          E2E_SUPABASE_URL: ${{ env.LOCAL_API_URL }}
+          NEXT_PUBLIC_TURNSTILE_SITE_KEY: '1x00000000000000000000AA'
+          NEXT_PUBLIC_APP_ENV: dev
+          NEXT_PUBLIC_WHOP_CHECKOUT_MONTHLY: https://whop.example.com/checkout/ci-fake-monthly-not-a-real-store
+          NEXT_PUBLIC_WHOP_CHECKOUT_ANNUAL: https://whop.example.com/checkout/ci-fake-annual-not-a-real-store
+      - name: Local stack logs on failure
+        if: failure()
+        run: |
+          docker ps --format '{{.Names}} {{.Status}}' || true
+          supabase status --workdir qa/localdb || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: local-db-report
+          path: qa/e2e-report/
+          retention-days: 3
+          if-no-files-found: warn

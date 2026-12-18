@@ -191,20 +191,27 @@ jobs:
             echo "\`liquidity-hq-staging\`, then open the \`staging\` -> \`main\` release PR."
             echo "**This issue closes itself** when \`staging\` moves."
             echo
-          } > /tmp/body.md
+          } > /tmp/head.md
+
+          # THE BODY IS ASSEMBLED AT THE END BY scripts/ready-for-qa-body.py, WHICH KEEPS IT UNDER GITHUB'S 65,536-CHARACTER LIMIT.
+          # This step writes the pieces: the opening (head.md), one title file and one how-to file per PR (pr/N.*.md), and everything
+          # that comes after the PR list (tail.md). Appending it all to one file had no ceiling, and on 2026-12-17 a 235-PR promotion
+          # failed with "Body is too long" - the announcement itself did not happen. The PR LIST is never cut; the how-to text is.
+          mkdir -p /tmp/pr
+          : > /tmp/tail.md
 
           if [ -s /tmp/prs.txt ]; then
-            echo "## What is waiting" >> /tmp/body.md
-            echo >> /tmp/body.md
             while read -r N; do
               [ -n "$N" ] || continue
               TITLE=$(gh pr view "$N" --repo "$REPO" --json title --jq .title 2>/dev/null || echo "(could not read PR)")
-              echo "### #$N — $TITLE" >> /tmp/body.md
-              echo >> /tmp/body.md
-              # THE PR IS ALREADY ON qa (#1413): its "How to test" often says to check out its branch, which is stale advice here.
-              # SINGLE QUOTES: backticks inside double quotes are command substitution, which would run a command called qa.
-              echo '_This PR is already on `qa`: test it there, and skip any step below that says to check out its branch._' >> /tmp/body.md
-              echo >> /tmp/body.md
+              {
+                echo "### #$N — $TITLE"
+                echo
+                # THE PR IS ALREADY ON qa (#1413): its "How to test" often says to check out its branch, which is stale advice here.
+                # SINGLE QUOTES: backticks inside double quotes are command substitution, which would run a command called qa.
+                echo '_This PR is already on `qa`: test it there, and skip any step below that says to check out its branch._'
+                echo
+              } > "/tmp/pr/$N.title.md"
               # Pull the PR's own "How to test (QA)" section through verbatim.
               # That section is the dev->QA handoff and it is otherwise buried in
               # a closed PR by the time the work reaches you.
@@ -212,11 +219,10 @@ jobs:
                 | awk '/^#+ *How to test/{f=1; next} /^#+ /{if(f) exit} f' \
                 | sed '/^[[:space:]]*$/d' > /tmp/howto.md || true
               if [ -s /tmp/howto.md ]; then
-                cat /tmp/howto.md >> /tmp/body.md
+                cp /tmp/howto.md "/tmp/pr/$N.howto.md"
               else
-                echo "_No \"How to test (QA)\" section in that PR — ask dev before testing it._" >> /tmp/body.md
+                echo "_No \"How to test (QA)\" section in that PR — ask dev before testing it._" > "/tmp/pr/$N.howto.md"
               fi
-              echo >> /tmp/body.md
             done < /tmp/prs.txt
           fi
 
@@ -233,16 +239,16 @@ jobs:
               echo
               sed 's/^/- /' /tmp/unmatched.txt
               echo
-            } >> /tmp/body.md
+            } >> /tmp/tail.md
           fi
 
           # Commits that arrived without a PR are the ones most worth surfacing:
           # nothing else records them anywhere QA would look.
           if ! [ -s /tmp/prs.txt ]; then
-            echo "## Commits on \`qa\` (no merge commits found — direct pushes?)" >> /tmp/body.md
-            echo >> /tmp/body.md
-            sed 's/^/- /' /tmp/subjects.txt >> /tmp/body.md
-            echo >> /tmp/body.md
+            echo "## Commits on \`qa\` (no merge commits found — direct pushes?)" >> /tmp/tail.md
+            echo >> /tmp/tail.md
+            sed 's/^/- /' /tmp/subjects.txt >> /tmp/tail.md
+            echo >> /tmp/tail.md
           fi
 
           {
@@ -253,7 +259,7 @@ jobs:
             echo "${{ steps.pending.outputs.unmatched }} merge(s) with no readable PR number."
             echo "Computed from the branch range rather than the push event, so it stays"
             echo "correct across force-pushes, re-runs and several promotions in a row."
-          } >> /tmp/body.md
+          } >> /tmp/tail.md
 
           # WHAT THE SITE IS SERVING, which is a different question from what the branch says.
           # Quoted rather than summarised: `/api/version` reports the RUNNING build, and this
@@ -262,7 +268,7 @@ jobs:
             echo
             echo "**What \`liquidity-hq-qa\` is serving right now:** \`$SERVED_COMMIT\`"
             echo "on branch \`$SERVED_BRANCH\`."
-          } >> /tmp/body.md
+          } >> /tmp/tail.md
 
           # Three outcomes, and each gets its own sentence, because "0" and "could not tell"
           # must never read the same way.
@@ -273,20 +279,20 @@ jobs:
               echo "> within 90s. This is a MISSING MEASUREMENT, not a sign that anything is wrong:"
               echo "> the service is on the free plan and may have been asleep. **Check it yourself"
               echo "> before deploying** rather than treating this line as a result."
-            } >> /tmp/body.md
+            } >> /tmp/tail.md
           elif [ "$SERVED_BEHIND" = NOT_IN_HISTORY ]; then
             {
               echo
               echo "> The deployed commit is **not in this clone's history of \`origin/qa\`**, so how"
               echo "> far behind it is cannot be stated. That happens after a force-push, or when the"
               echo "> running build came from a branch since deleted. Worth a look before you deploy."
-            } >> /tmp/body.md
+            } >> /tmp/tail.md
           elif [ "$SERVED_BEHIND" = "0" ]; then
             {
               echo
               echo "> Already serving the tip of \`qa\`, so **this promotion is deployed** and the"
               echo "> list above is live on the site."
-            } >> /tmp/body.md
+            } >> /tmp/tail.md
           else
             {
               echo
@@ -294,8 +300,11 @@ jobs:
               echo "> behind \`qa\`**. Deploy \`liquidity-hq-qa\` before testing, or you will be testing"
               echo "> a build that does not contain the work listed above. If that number is larger"
               echo "> than this promotion, an EARLIER one was never deployed either."
-            } >> /tmp/body.md
+            } >> /tmp/tail.md
           fi
+
+          # ASSEMBLE, UNDER THE LIMIT. Prints how many characters the body has and whether any how-to text was cut.
+          python3 scripts/ready-for-qa-body.py
 
       - name: Open or update the Ready-for-QA issue
         if: steps.pending.outputs.commits != '0'

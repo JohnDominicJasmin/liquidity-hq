@@ -62,3 +62,21 @@ export async function dataAges(now: number = Date.now()): Promise<DataAges> {
   const age = (at: number | null): number | null => (at === null ? null : Math.max(0, Math.round((Date.now() - at) / 1000)));
   return { news_s: age(stamps.news), econ_s: age(stamps.econ), market_s: age(stamps.market) };
 }
+
+/** Seconds since the daily usage alarm last ran and READ its numbers (api_health source 'usage-alarm', last_ok_at), or null when it never has or the read failed. A separate read so data_age's other three
+ *  figures keep their shape. Cached for a minute like the rest. */
+let alarmCached: { at: number; stamp: number | null } | null = null;
+/* ONE READ IN FLIGHT: /api/health is public, so concurrent requests at the moment the cache expires share one query (same single-flight as dataAges). */
+let alarmReading: Promise<number | null> | null = null;
+export async function usageAlarmAge(now: number = Date.now()): Promise<number | null> {
+  let stamp: number | null;
+  if (alarmCached && now - alarmCached.at < CACHE_MS) {
+    stamp = alarmCached.stamp;
+  } else {
+    alarmReading ??= newest(T.api_health, 'last_ok_at', undefined, 'usage-alarm')
+      .then((s) => { alarmCached = { at: Date.now(), stamp: s }; return s; })
+      .finally(() => { alarmReading = null; });
+    stamp = await alarmReading;
+  }
+  return stamp === null ? null : Math.max(0, Math.round((Date.now() - stamp) / 1000));
+}

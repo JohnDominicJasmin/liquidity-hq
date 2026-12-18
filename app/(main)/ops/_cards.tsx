@@ -279,6 +279,36 @@ export function AccuracyCard() {
   );
 }
 
+interface ShownErrorsData { total: number; areas: { area: string; count: number }[]; generatedAt: string }
+
+// Errors a customer saw on screen ("couldn't load ..."), by area, last 24 h. Written by lib/shownErrors.ts through
+// /api/shown-error, so this is a true count, not GlitchTip's grouped one.
+export function ShownErrorsCard() {
+  const { t } = useLabels();
+  const { data, error, loading, reload } = useAdminResource<ShownErrorsData>('/api/ops/shown-errors');
+  return (
+    <CardShell title={t('OPS_CARDS_SHOWN_ERRORS_TITLE')} onReload={reload} loading={loading} error={error} hasData={!!data}>
+      {data && (
+        <>
+          <div className={styles.stats} style={{ gridTemplateColumns: '1fr' }}>
+            <Stat label={t('OPS_CARDS_SHOWN_ERRORS_TOTAL')} val={fmtInt(data.total)} cls={data.total > 0 ? styles.warn : styles.good} />
+          </div>
+          <div className={styles.rows} style={{ marginTop: 12 }}>
+            {data.areas.length === 0 && <div className={styles.rowSub}>{t('OPS_CARDS_SHOWN_ERRORS_EMPTY')}</div>}
+            {data.areas.map(a => (
+              <div className={styles.row} key={a.area}>
+                <span className={styles.rowLabel}><span className={styles.rowName}>{a.area}</span></span>
+                <span className={styles.rowVal}>{fmtInt(a.count)}</span>
+              </div>
+            ))}
+          </div>
+          <p className={styles.note}>{t('OPS_CARDS_SHOWN_ERRORS_NOTE')}</p>
+        </>
+      )}
+    </CardShell>
+  );
+}
+
 interface ApiHealthSource {
   source: string; category: string;
   status: 'ok' | 'warn' | 'down';

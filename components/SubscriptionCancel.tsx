@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { useLabels } from '@/lib/labels';
+import { reportShownHttp, shownStatusOf } from '@/lib/shownErrors';
 import { formatPlanDate } from '@/lib/planDate';
 import DialogShell from '@/components/DialogShell';
 import { getAuthToken } from '@/lib/supabase';
@@ -43,9 +44,10 @@ export default function SubscriptionCancel({ cancelled, untilDate, testMode, pla
         body: JSON.stringify(resume ? { resume: true } : {}),
         signal: deadlineSignal(45_000),
       });
-      if (!r.ok) throw new Error('cancel request failed');
+      if (!r.ok) throw new Error(`cancel request failed ${r.status}`);
       onChanged(!resume);
-    } catch {
+    } catch (e) {
+      reportShownHttp('payments', resume ? 'SUBSCRIPTION_RESUME_FAILED' : 'SUBSCRIPTION_CANCEL_FAILED', shownStatusOf(e));
       setFailed(true);
     }
     setBusy(false);

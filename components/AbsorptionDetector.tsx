@@ -6,6 +6,7 @@ import { binanceKlineSource } from '@/lib/coins';
 import { withAlpha } from '@/lib/color';
 import { SkeletonBar } from '@/components/Skeleton';
 import { useLabels } from '@/lib/labels';
+import { reportShownError } from '@/lib/shownErrors';
 import type { LabelKey } from '@/lib/labelKeys';
 import { fetchBybitKlinesRetry } from '@/lib/bybitKlines';
 import { priceText } from '@/lib/numberFormat';
@@ -213,6 +214,7 @@ export default function AbsorptionDetector({ coin, onData }: Props) {
   const [data, setData]           = useState<AbsorptionData | null>(null);
   const [loading, setLoading]     = useState(true);
   const [err, setErr]             = useState('');
+  useEffect(() => { if (err) reportShownError('indicators', 'ABSORPTION_DETECTOR_FAILED', { coin: String(coin).toLowerCase() }); }, [err, coin]);
   const cbRef   = useRef(onData);
   const storeRef = useRef(store);
   useEffect(() => { cbRef.current   = onData; },  [onData]);

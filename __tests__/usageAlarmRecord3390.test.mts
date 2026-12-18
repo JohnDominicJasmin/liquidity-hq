@@ -1,0 +1,137 @@
+/* #3390: every daily usage-alarm run leaves one api_health row, and a dead alarm is visible in /api/health (data_age.alarm_s) and in the freshness watch.
+ * The REAL route, lib/dataFreshness.ts and /api/health run over a stand-in database and a stand-in Supabase management API; the clock is moved by hand.
+ *   A1  the route writes exactly ONE row per run, source 'usage-alarm', category 'other': no token -> ok:false 'skipped: no token'; a clean read -> ok:true 'checked N, over M'; a failed read -> ok:false 'read failed'; a 401 without the cron secret writes nothing
+ *   A2  usageAlarmAge: seconds since last_ok_at of the 'usage-alarm' row ONLY (another source does not count), null (never 0) for no row / no last_ok_at / a failed read, counts up inside the one-minute cache, concurrent callers share one read
+ *   A3  /api/health: data_age carries alarm_s beside the three old keys, the old three keep their values, and an unreadable alarm is null without changing ok or the status
+ *   A4  /api/ops/api-health: 'usage-alarm' is stale after 26 h (not 30 min); every other source still 30 min
+ *   A5  the freshness workflow: alarm_s absent -> skipped (a build that does not report it), null -> UNKNOWN usage-alarm, 93600 s -> OK, 93601 s -> STALE usage-alarm
+ * WHAT IT CANNOT PROVE: that cron-job.org calls the route daily, the real Supabase management API, or the SQL function that stores the row. */
+import test, { after, mock } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { NextRequest } from 'next/server';
+
+const SUPABASE = 'http://supabase.invalid';
+process.env.NEXT_PUBLIC_SUPABASE_URL = SUPABASE; process.env.SUPABASE_SERVICE_ROLE_KEY = 'qa_fixture_service_role_key_not_real'; process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'qa_fixture_anon_key_not_real';
+const T0 = Date.parse('2026-12-18T12:00:00Z');
+const ago = (s: number) => new Date(T0 - s * 1000).toISOString();
+const src = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+const GB = 1024 ** 3;
+
+type Row = Record<string, string | null>;
+let apiHealth: Row[] | 'error' = [];
+let rpcRows: Record<string, unknown>[][] = [];
+let mgmt: 'clean' | 'refused' = 'clean';
+let reads = 0;
+const realFetch = globalThis.fetch;
+globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  const req = input instanceof Request ? input : new Request(String(input), init);
+  const url = new URL(req.url);
+  if (url.host === 'api.supabase.com') {
+    if (mgmt === 'refused') return json(401, { message: 'no' });
+    if (url.pathname.endsWith('/organizations')) return json(200, [{ slug: 'acme', name: 'Acme' }]);
+    if (url.pathname.endsWith('/usage')) return json(200, { usages: [{ metric: 'EGRESS', usage: 1 * GB, pricing_free_units: 5 * GB }] });
+    if (url.pathname.endsWith('/projects')) return json(200, []);
+    return json(404, {});
+  }
+  if (url.origin !== SUPABASE) return json(500, { stray: req.url });
+  if (url.pathname.includes('/rpc/')) { rpcRows.push(((JSON.parse(await req.text()) as { p_rows: Record<string, unknown>[] }).p_rows)); return new Response(null, { status: 204 }); }
+  const table = url.pathname.split('/').pop()!.replace(/^lhq_(dev_)?/, '');
+  if (table !== 'api_health') return json(200, [{ id: 1 }]);
+  reads++;
+  if (apiHealth === 'error') return json(500, { message: 'boom' });
+  let rows = [...apiHealth];
+  const only = url.searchParams.get('source'); if (only?.startsWith('eq.')) rows = rows.filter((r) => r.source === only.slice(3));
+  const [col, dir] = (url.searchParams.get('order') ?? '').split('.');
+  if (col) rows.sort((a, b) => String(a[col]).localeCompare(String(b[col])) * (dir === 'desc' ? -1 : 1));
+  return json(200, rows.slice(0, Number(url.searchParams.get('limit') ?? rows.length)));
+}) as typeof fetch;
+after(() => { globalThis.fetch = realFetch; mock.timers.reset(); });
+const clock = () => { mock.timers.reset(); mock.timers.enable({ apis: ['Date'], now: T0 }); reads = 0; };
+let copy = 0;
+const freshAge = async () => ((await import(`../lib/dataFreshness.ts?qa=${++copy}`)) as typeof import('../lib/dataFreshness.ts')).usageAlarmAge;
+
+test('A1 the route leaves exactly one record per run, three shapes, nothing for an unauthorised call', async () => {
+  const saved = { cron: process.env.CRON_SECRET, tok: process.env.SUPABASE_MGMT_TOKEN };
+  const { GET } = await import('../app/api/usage-alarm/route.ts');
+  const ask = (secret?: string) => GET(new NextRequest('https://liquidity-hq.com/api/usage-alarm', { headers: secret ? { 'x-cron-secret': secret } : {} }));
+  const quiet = async <T,>(f: () => Promise<T>) => { const e = console.error; console.error = () => {}; try { return await f(); } finally { console.error = e; } };
+  try {
+    process.env.CRON_SECRET = 'right-secret';
+    delete process.env.SUPABASE_MGMT_TOKEN; rpcRows = [];
+    assert.equal((await ask('wrong')).status, 401); assert.equal(rpcRows.length, 0, 'an unauthorised call must write nothing');
+    await ask('right-secret');
+    assert.deepEqual(rpcRows, [[{ source: 'usage-alarm', category: 'other', ok: false, detail: 'skipped: no token' }]]);
+    process.env.SUPABASE_MGMT_TOKEN = 'tok'; rpcRows = []; mgmt = 'clean';
+    const clean = await ask('right-secret'); assert.equal(clean.status, 200);
+    assert.deepEqual(rpcRows, [[{ source: 'usage-alarm', category: 'other', ok: true, detail: 'checked 1, over 0', items: 1 }]]);
+    rpcRows = []; mgmt = 'refused';
+    await quiet(() => ask('right-secret'));
+    assert.equal(rpcRows.length, 1, 'a failed read must still leave exactly one record'); assert.equal(rpcRows[0].length, 1);
+    assert.deepEqual({ ...rpcRows[0][0], items: undefined }, { source: 'usage-alarm', category: 'other', ok: false, detail: 'read failed', items: undefined });
+  } finally { for (const [k, v] of [['CRON_SECRET', saved.cron], ['SUPABASE_MGMT_TOKEN', saved.tok]] as const) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } mgmt = 'clean'; }
+});
+
+test('A2 usageAlarmAge: last_ok_at of the usage-alarm row only; null never 0; cached a minute; one read for concurrent callers', async () => {
+  clock(); apiHealth = [{ source: 'usage-alarm', last_ok_at: ago(7200) }, { source: 'news:store', last_ok_at: ago(5) }];
+  const age = await freshAge();
+  assert.equal(await age(), 7200, 'must be the usage-alarm row, not the newer news:store row');
+  clock(); apiHealth = [{ source: 'news:store', last_ok_at: ago(5) }]; assert.equal(await (await freshAge())(), null, 'another source must not stand in');
+  for (const [name, rows] of [['no row', []], ['no last_ok_at', [{ source: 'usage-alarm', last_ok_at: null }]], ['a failed read', 'error']] as const) {
+    clock(); apiHealth = rows === 'error' ? 'error' : [...rows]; assert.equal(await (await freshAge())(), null, `${name} must be null, never 0`);
+  }
+  clock(); apiHealth = [{ source: 'usage-alarm', last_ok_at: ago(100) }]; const a = await freshAge();
+  const six = await Promise.all([1, 2, 3, 4, 5, 6].map(() => a())); assert.equal(reads, 1, `six concurrent callers made ${reads} reads`); assert.equal(six[5], 100);
+  mock.timers.tick(30_000); assert.equal(await a(), 130, 'inside the minute the age still counts up'); assert.equal(reads, 1, 'a call inside the minute read again');
+  mock.timers.tick(31_000); await a(); assert.equal(reads, 2, 'after the minute it must read again');
+});
+
+test('A3 /api/health carries alarm_s beside the three old keys and an unreadable alarm never changes ok or the status', async () => {
+  clock(); apiHealth = [{ source: 'usage-alarm', last_ok_at: ago(4000) }];
+  const { GET } = (await import(`../app/api/health/route.ts?qa=${++copy}`)) as typeof import('../app/api/health/route.ts');
+  const body = (await (await GET(new Request('http://localhost/api/health'))).json()) as { ok: boolean; data_age: Record<string, unknown> };
+  assert.deepEqual(Object.keys(body.data_age).sort(), ['alarm_s', 'econ_s', 'market_s', 'news_s'], 'data_age must be exactly the three old keys plus alarm_s');
+  assert.equal(body.data_age.alarm_s, 4000);
+  clock(); mock.timers.tick(120_000); apiHealth = 'error';   /* past the one-minute cache the route's own module keeps */
+  const { GET: GET2 } = (await import(`../app/api/health/route.ts?qa=${++copy}`)) as typeof import('../app/api/health/route.ts');
+  const res = await GET2(new Request('http://localhost/api/health')); const b2 = (await res.json()) as { ok: boolean; data_age: Record<string, unknown> };
+  assert.equal(res.status, 200); assert.equal(b2.ok, true, 'a dead alarm must not take /api/health down'); assert.equal(b2.data_age.alarm_s, null);
+});
+
+test('A4 ops api-health: the usage alarm is stale after 26 h, everything else after 30 min', () => {
+  const s = src('app/api/ops/api-health/route.ts');
+  const m = s.match(/const STALE_MS_BY_SOURCE: Record<string, number> = (\{[^}]*\});/); assert.ok(m, 'STALE_MS_BY_SOURCE not found');
+  const by = new Function(`return ${m![1]};`)() as Record<string, number>;
+  assert.deepEqual(Object.keys(by), ['usage-alarm'], 'only the daily alarm gets a longer window'); assert.equal(by['usage-alarm'], 26 * 3_600_000);
+  assert.match(s, /const STALE_MS = 30 \* 60_000;/); assert.ok(s.includes('(STALE_MS_BY_SOURCE[r.source] ?? STALE_MS)'), 'the stale test no longer falls back to 30 min for the other sources');
+});
+
+/* ── A5 the workflow ── */
+const yml = src('.github/workflows/data-freshness.yml');
+const script = (step: string) => {
+  const from = yml.indexOf(`- name: ${step}`); assert.ok(from >= 0, `no step called ${step}`);
+  const run = yml.indexOf('        run: |\n', from); const rest = yml.slice(run + '        run: |\n'.length).split('\n');
+  const end = rest.findIndex((l) => l.trim() !== '' && !l.startsWith('          '));
+  return rest.slice(0, end < 0 ? rest.length : end).map((l) => l.slice(10)).join('\n');
+};
+const dir = mkdtempSync(join(tmpdir(), 'qa-alarm-')).replace(/\\/g, '/');
+const hasJq = spawnSync('bash', ['-c', 'command -v jq']).status === 0;
+function probe(dataAge: Record<string, number | null>): { state: string; what: string } {
+  writeFileSync(`${dir}/answer.json`, JSON.stringify({ ok: true, data_age: dataAge })); writeFileSync(`${dir}/out`, '');
+  const stubs = `sleep() { :; }\ncurl() { local o; while [ $# -gt 0 ]; do [ "$1" = "-o" ] && o="$2"; shift; done; cp "${dir}/answer.json" "$o"; }\n`;
+  execFileSync('bash', ['-c', stubs + script('Probe and classify').replace(/\/tmp\//g, `${dir}/`)], { env: { ...process.env, GITHUB_OUTPUT: `${dir}/out`, URL: 'http://health.invalid' }, encoding: 'utf8' });
+  const out = Object.fromEntries(readFileSync(`${dir}/out`, 'utf8').trim().split('\n').map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]));
+  return { state: out.state, what: out.what };
+}
+test('A5 the freshness probe: alarm key absent is skipped, null is UNKNOWN, 26 h is OK, past it is STALE', { skip: hasJq ? false : 'jq is not installed here (CI has it)' }, () => {
+  const base = { news_s: 10, econ_s: 10, market_s: 10 };
+  assert.deepEqual(probe(base), { state: 'OK', what: '' }, 'a build that does not report alarm_s must be skipped, not flagged');
+  assert.equal(probe({ ...base, alarm_s: null }).state, 'UNKNOWN', 'an alarm that never ran (null) must read as unknown');
+  assert.match(probe({ ...base, alarm_s: null }).what, /usage-alarm/);
+  assert.equal(probe({ ...base, alarm_s: 0 }).state, 'OK'); assert.equal(probe({ ...base, alarm_s: 93_600 }).state, 'OK');
+  const late = probe({ ...base, alarm_s: 93_601 }); assert.equal(late.state, 'STALE'); assert.match(late.what, /usage-alarm/);
+});

@@ -22,6 +22,7 @@ import PageHint from '@/components/PageHint';
 import Tip from '@/components/Tip';
 import { SkeletonBar } from '@/components/Skeleton';
 import { useLabels } from '@/lib/labels';
+import { reportShownError } from '@/lib/shownErrors';
 import { apiErrorText } from '@/lib/apiErrorText';
 import { fngWord } from '@/lib/shortWords';
 import type { LabelKey } from '@/lib/labelKeys';
@@ -348,6 +349,7 @@ export default function BriefingTerminal() {
         if (data._usage && usage) setUsage({ ...usage, ...data._usage });
       }
     } catch (e) {
+      reportShownError('briefing', e instanceof Error && e.name === 'TimeoutError' ? 'BRIEFING_TOO_SLOW' : 'BRIEFING_UNKNOWN_ERROR', { source: e instanceof Error && e.name === 'TimeoutError' ? 'timeout' : 'network' });
       setBriefErr(t(e instanceof Error && e.name === 'TimeoutError' ? 'BRIEFING_TOO_SLOW' : 'BRIEFING_UNKNOWN_ERROR'));   // a timeout or a network failure reads as one translated line, never a raw exception text (audit B5)
     }
     setGen(false);
@@ -808,7 +810,7 @@ export default function BriefingTerminal() {
               background: w.side === 'BUY' ? 'rgba(52,211,153,0.12)' : 'rgba(248,113,113,0.08)',
               color: w.side === 'BUY' ? 'var(--green-2)' : 'var(--red)',
             }}>
-              {t('BRIEFING_WHALE_PREFIX', { side: w.side })}
+              {t('BRIEFING_WHALE_PREFIX', { side: t(w.side === 'BUY' ? 'NEWS_WHALE_SIDE_BUY' : 'NEWS_WHALE_SIDE_SELL') })}
             </div>
             <div className="mb-event-name">
               {w.symbol}, ${(w.usdValue / 1_000_000).toFixed(1)}M @ ${w.price.toLocaleString()}

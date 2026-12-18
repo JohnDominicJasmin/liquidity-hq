@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { useLabels } from '@/lib/labels';
+import { reportShownHttp, shownStatusOf } from '@/lib/shownErrors';
 import { getAuthToken } from '@/lib/supabase';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 
@@ -16,7 +17,7 @@ export default function DownloadMyData() {
     try {
       const token = await getAuthToken();
       const r = await fetch('/api/account/export', { headers: token ? { Authorization: `Bearer ${token}` } : {}, signal: deadlineSignal(60_000) });
-      if (!r.ok) throw new Error('export failed');
+      if (!r.ok) throw new Error(`export failed ${r.status}`);
       const url = URL.createObjectURL(await r.blob());
       const a = document.createElement('a');
       a.href = url;
@@ -25,7 +26,8 @@ export default function DownloadMyData() {
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
-    } catch {
+    } catch (e) {
+      reportShownHttp('account', 'ACCOUNT_EXPORT_FAILED', shownStatusOf(e));
       setFailed(true);
     }
     setBusy(false);

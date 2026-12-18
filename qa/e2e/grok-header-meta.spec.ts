@@ -85,7 +85,9 @@ async function openArenaChat(
    * the race instead of out-waiting it. */
   await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
 
-  await page.locator('.gchat-fab').click();
+  /* RE-ANCHORED 2026-12-17 (#3320): below 768 px the floating button is display:none and the Ask AI tab opens the chat. */
+  const opener = (await page.locator('.gchat-fab').first().isVisible()) ? page.locator('.gchat-fab').first() : page.getByTestId('tab-ask-ai');
+  await opener.click();
   await page.waitForSelector('.gchat-header', { timeout: 10_000 });
 
   return { page, close: () => ctx.close() };

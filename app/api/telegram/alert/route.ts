@@ -2668,7 +2668,11 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ ok: true, fired: [], note: 'a run is already in progress' });
   }
   alertRunStartedAt = Date.now();
-  const run = runAlerts(token).finally(() => { alertRunStartedAt = null; });
+  alertPhase = 'start';
+  const run = runAlerts(token)
+    /* A throw that escapes the run is reported WITH its phase (and answered 500 as before), instead of reaching Next as an unhandled error with no frames of ours. */
+    .catch(e => apiError('telegram-alert', new Error(`run failed in phase "${alertPhase}": ${e instanceof Error ? `${e.name}: ${e.message}` : String(e)}`, { cause: e }), 500, 'Alert run failed'))
+    .finally(() => { alertRunStartedAt = null; });
   const result = await Promise.race([run, timeout]);
   clearTimeout(timerId!);
   return result;
@@ -2676,6 +2680,8 @@ export async function GET(req: NextRequest) {
 
 const ALERT_RUN_LOCK_MS = 5 * 60_000;
 let alertRunStartedAt: number | null = null;
+/* Where the current run is, so a throw that escapes the run says WHERE (GlitchTip showed an unhandled TimeoutError with only Node internals as frames). */
+let alertPhase = 'start';
 
 async function runAlerts(token: string): Promise<NextResponse> {
   const runStartedAt = Date.now();
@@ -2708,6 +2714,7 @@ async function runAlerts(token: string): Promise<NextResponse> {
     }
     void sendPlanLapseNotices(token, data ?? [], now); // one "plan ended" message per lapse (lib/planLapse.ts); never throws
   } catch { /* admin key not configured - allChatIds falls back to the env var below */ }
+  alertPhase = 'held-users';
   HELD_USERS = await loadHeldUserIds(Date.now());
 
   // Collect Pro users who have connected their Telegram
@@ -2743,6 +2750,7 @@ async function runAlerts(token: string): Promise<NextResponse> {
   const envChatId = process.env.TELEGRAM_CHAT_ID;
   if (envChatId && !allChatIds.includes(envChatId)) allChatIds.push(envChatId);
   // The label tables for the languages present this run (one read each; English needs none). A failed read leaves that language in English.
+  alertPhase = 'labels';
   TG_LABELS = await tgLabelsForAll(CHAT_LANG.values());
 
   if (allChatIds.length === 0 && HELD_USERS.size === 0) // everyone held is not "no recipients": the run goes on and sends nothing
@@ -2769,6 +2777,7 @@ async function runAlerts(token: string): Promise<NextResponse> {
   // Restore EMA signal dedup state from its last persisted snapshot before any
   // checkEMASignal call runs - no-op after the first call in this process's
   // lifetime (see hydrateEMASignalDedup).
+  alertPhase = 'hydrate';
   await hydrateEMASignalDedup();
   // Same restart problem, same DB-backed fix - a fresh process must not treat
   // an existing structure break as brand new and re-announce it.
@@ -2809,6 +2818,7 @@ async function runAlerts(token: string): Promise<NextResponse> {
   resetRunCounters(); // #1651: klines requests made, cache reads and the per-pass open-interest memo
 
   // Fetch shared data once (+ per-user muted alert groups + threshold settings)
+  alertPhase = 'market-reads';
   const [frMap, prices, lsMap, mutedRaw, thresholdsRaw] = await Promise.all([
     fetchAllFR(skipCounts), fetchSpotPrices(skipCounts), fetchAllLSR(skipCounts), fetchMutedKeysByUser(), fetchThresholdsByUser(),
   ]);
@@ -2824,6 +2834,7 @@ async function runAlerts(token: string): Promise<NextResponse> {
   const mutedByUser = mutedRaw;
   const thresholdsByUser = thresholdsRaw;
   /* THE TAKER FLOW AND VOLUME THE SQUEEZE SCORE USES, read only once the mutes and thresholds are known (path 12): while either is unreadable this run stops above, so nothing here may queue a health report or take time before that stop. */
+  alertPhase = 'squeeze-extras';
   const squeezeExtras = await fetchSqueezeExtras();
 
   /* #1630 GO-LIVE 2: a trial gets signals on BTC / ETH / SOL only (owner rule, #1596), the same ladder as Free - paid Pro gets every coin. The page
@@ -2893,6 +2904,7 @@ async function runAlerts(token: string): Promise<NextResponse> {
     return p;
   };
 
+  alertPhase = 'checks';
   const results = await Promise.allSettled([
     checkRSI(stamp, signalQueue, recipients, thresholdsByUser, skipCounts, prices),
     checkRapidMove(stamp, signalQueue, skipCounts, prices),
@@ -2917,6 +2929,7 @@ async function runAlerts(token: string): Promise<NextResponse> {
   await persistStructureDedup();
   // Flush: single signals → send as-is, 2+ same coin → confluence alert.
   // Per-recipient coin:/dir:/ruleKey eligibility is decided inside.
+  alertPhase = 'flush';
   const eligible = await flushSignals(token, recipients, mutedByUser, thresholdsByUser, stamp, signalQueue);
 
   /* THE COOLDOWNS ARE CONSUMED ONLY IF THE RUN DELIVERED (B2). markSent calls from every check above were staged (lib/alertCooldown.ts). Nothing reached anyone and sends failed or were paused (a 429/5xx, an outage, the /ops pause):
@@ -2929,6 +2942,7 @@ async function runAlerts(token: string): Promise<NextResponse> {
     commitStagedMarks();
   }
   // #1278: the committed ledger is persisted so a restart between now and the next tick hydrates from here (this ran BEFORE the flush; it now follows the commit).
+  alertPhase = 'persist';
   await persistAlertCooldown();
 
   // Web Push - fire-and-forget, never let it block or throw
@@ -2991,6 +3005,7 @@ async function runAlerts(token: string): Promise<NextResponse> {
         thresholdKind: e.thresholdKind,
       };
     });
+  alertPhase = 'fire-log';
   const fireLog = await persistAlertFires(outcomeFires);
   /* ONE HEALTH ROW FOR THE FIRE LOG (#1651 "coin flip"), only when something was attempted: a quiet scan is not evidence that logging works. A failed insert shows on /ops instead of vanishing. */
   if (fireLog.attempted > 0) {

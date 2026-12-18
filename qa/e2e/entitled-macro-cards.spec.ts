@@ -120,7 +120,7 @@ test.describe('macro cards, entitled branch', () => {
     const card = page.getByTestId('perp-spot-card');
     await expect(card).toBeVisible();
 
-    const VERDICTS = ['NORMAL', 'SPOT LEADING', 'FUTURES LEADING', 'CANNOT MEASURE'];
+    const VERDICTS = ['NORMAL', 'FUTURES SHARE LOW', 'FUTURES SHARE HIGH', 'CANNOT MEASURE'];
     const wrapped: string[] = [];
 
     for (const verdict of VERDICTS) {

@@ -11,6 +11,22 @@ file.**
 
 ---
 
+> ### Added 2026-12-18 (Dev, for PM): what changed on release night. Read with the block below.
+>
+> **Production is `v2026.12.17`** (`/api/version` says commit `b83492d`; check it, not this line). The next batch is open on `dev`; nothing is promoted to `qa` until PM says.
+>
+> **New scheduled jobs (cron-job.org, both with the `x-cron-secret` header, no value in the repo).** `LiquidityHQ - usage alarm`: daily GET `/api/usage-alarm`. `LiquidityHQ - AI refund retry`: hourly POST `/api/ai-refunds/retry`. Both are listed in `docs/INFRASTRUCTURE.md` section 2. A route that looks cron-only with no caller in the code is scheduled there, not dead.
+>
+> **New prod variable.** `SUPABASE_MGMT_TOKEN` on `liquidity-hq-prod`: a read-only organisation token (billing and usage, no expiry). Without it the usage alarm answers `skipped`.
+>
+> **Labels.** The server caches them for 10 minutes; `POST /api/ops/labels-refresh` (admin) clears the cache. After a prod label migration, call it once.
+>
+> **Tests cost nothing in the cloud now.** `local-db-e2e.yml` and `qa/localdb` run the browser specs on a Supabase started on the runner (0 cloud egress). Every group has run there: Payments, News and alerts, AI, Arena, Landing. One News spec (`alert-prefs-load-failure`) was still being looked at when this was written.
+>
+> **Why:** the free Supabase organisation hit 119% of its egress allowance in December 2026; the biggest source was label re-reads, then the cloud test runs. Details and the lesson are at the end of `docs/INFRASTRUCTURE.md`.
+>
+> **Held for the owner's picture yes, do not merge:** PRs #3342, #3369, #3370, #3371. **Held migration, DEV applied, PROD not:** `20261218a` (chart Buy/Sell words), with PR #3381.
+
 > ### State on 2026-12-10 (Dev, for PM). Read this first; everything below it is older.
 >
 > **Production.** `v2026.12.09.5` (`/api/version` says commit `c35ec1a`). Check `/api/version`, not this line. Payments are live (Whop only).

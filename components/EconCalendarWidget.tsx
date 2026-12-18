@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { SkeletonBar } from '@/components/Skeleton';
 import { useLabels } from '@/lib/labels';
+import { reportShownError } from '@/lib/shownErrors';
 import type { LabelKey } from '@/lib/labelKeys';
 import { getAuthToken } from '@/lib/supabase';
 import { econImpactKey, econImpactWordKey, type EconImpact } from '@/lib/classify';
@@ -98,6 +99,7 @@ export default function EconCalendarWidget() {
         .catch(() => {
           if (cancelled) return;
           failures += 1;
+          reportShownError('calendar', 'CALENDAR_LOAD_FAILED');
           setError(true);
           timer = setTimeout(load, Math.min(RETRY_MIN_MS * 2 ** (failures - 1), RETRY_MAX_MS));
         });

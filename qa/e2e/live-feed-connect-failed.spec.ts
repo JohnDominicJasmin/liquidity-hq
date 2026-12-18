@@ -24,9 +24,10 @@ test('F1. every socket refused: skeletons first, then the held space says nothin
   await expect(liq, 'no held space after the sockets were refused: the feed sits on skeletons for ever').toBeVisible({ timeout: 14_000 });
   await expect(liq, 'the held space prints a sentence: the A17 rule is that a feed that retries by itself says nothing').toHaveText('');
   await expect(page.getByText(/could not connect/i), 'a "could not connect" sentence is on /liq').toHaveCount(0);
+  /* RE-ANCHORED 2026-12-17 (#3306, missing data shows a gap): the whale card is now ONE muted line, "Waiting for trades over $50K" (it used to hold an empty space). The rule that matters is unchanged: no "could not connect" sentence (asserted above). */
   const whale = page.getByTestId('whale-feed-connect-failed');
   if (await whale.count() === 0) test.info().annotations.push({ type: 'note', description: 'the whale feed does not render on /liq in this build: only the liquidation half was measured' });
-  else await expect(whale).toHaveText('');
+  else await expect(whale, 'the whale feed prints something other than its one muted waiting line (the card says "Waiting for trades over $50K" and no connect-failed sentence, #3306)').toHaveText(/^Waiting for trades over \$\d+[KM]?$/i);
 });
 
 test('F2. sockets that open and stay quiet: no "could not connect" line (a quiet market is not a failure)', async ({ page }) => {

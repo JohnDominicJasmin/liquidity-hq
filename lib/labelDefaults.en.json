@@ -3154,6 +3154,8 @@
   "HIGHER_TF_MOVE_BADGE_DUMPED": "dumped",
   "HIGHER_TF_MOVE_BADGE_MOVE_TEXT": "4-hour chart: {direction} {pct}% in about 24 hours",
   "HIGHER_TF_MOVE_BADGE_BUY": "buy",
+  "CHART_EMA_MARK_BUY": "Buy",
+  "CHART_EMA_MARK_SELL": "Sell",
   "HIGHER_TF_MOVE_BADGE_SELL": "sell",
   "HIGHER_TF_MOVE_BADGE_AGREES_TEXT": " - this {side} signal is chasing the same direction. Could be continuation, could be relief-rally chop.",
   "SESSION_COUNTDOWN_DEAD_ZONE": "QUIET HOURS",
