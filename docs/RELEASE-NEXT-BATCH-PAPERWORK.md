@@ -37,14 +37,14 @@ Env vars: none new in this list. Migrations: labels rows only (below), all addit
 
 ## 2. PROD apply list
 
-**Left to apply on PROD before the deploy: only row 2 (`20261218a`).** Rows 1, 3 and 4 are already on PROD. Prod project `qdpwhnvmhqgzijuwopso`. Apply the PROD block only, before the deploy that needs it. Dev applied everything noted. I have written nothing to PROD.
+**Left to apply on PROD before the deploy: NOTHING. The list is empty.** All four rows are already on PROD (per PM: row 2 applied 2026-12-18, 10 rows verified, #3208 comment 7826942107). Prod project `qdpwhnvmhqgzijuwopso`. Apply the PROD block only, before the deploy that needs it. Dev applied everything noted. I have written nothing to PROD.
 
 The md5 is of the migration file as committed (LF line endings), plus the md5 of the PROD block alone, so the dry-run text can be compared byte for byte. I did not run a separate dry-run against PROD, so there is no dry-run md5 to quote: compare these against yours.
 
 | Order | Migration | State | Rows | File md5 | PROD block md5 |
 |---|---|---|---|---|---|
 | 1 | `20261217a_shown_errors.sql` (table for PR #3368) | Already applied to PROD (per PM). Nothing to do. | table | not recomputed | not applicable |
-| 2 | `20261218a_labels_chart_marker_words.sql` (PR #3381: new keys `CHART_EMA_MARK_BUY`, `CHART_EMA_MARK_SELL`, 5 languages) | DEV applied 2026-12-18. PROD not applied. #3381 is merged, so it is needed for this release. | 10 | `6d2d9060c06fb0ac85e82fafda95c595` | `f8f6f23320cafab48efc03d7353d0712` |
+| 2 | `20261218a_labels_chart_marker_words.sql` (PR #3381: new keys `CHART_EMA_MARK_BUY`, `CHART_EMA_MARK_SELL`, 5 languages) | DEV applied 2026-12-18. APPLIED to PROD by PM 2026-12-18, 10 rows verified (per PM). Nothing to do. | 10 | `6d2d9060c06fb0ac85e82fafda95c595` | `f8f6f23320cafab48efc03d7353d0712` |
 | 3 | `20261216a_labels_alert_note_chars_left.sql` (PR #3342, merged) | APPLIED to PROD by PM (2026-12-18, per PM). Nothing to do. | 5 | `02114271e14a131fca52a4d5ec1a2fb5` | `872fa2986d6e64b44d7399dae6c28a3d` |
 | 4 | `20261217b_labels_markets_hint.sql` (PR #3371, merged) | DEV applied 2026-12-17. APPLIED to PROD (per PM, 5 rows verified). Nothing to do. | 5 | `601ca6d2f53514376db0941dc84f9d92` | `4f5350240c3a3a583ad7590f537d6cce` |
 
@@ -54,7 +54,7 @@ The ar, ko, ru, zh words in 2, 3 and 4 are a draft that still needs a native rea
 
 ## 3. Changelog entry draft
 
-For `lib/changelog.ts`, one new entry above `v2026.12.17`. Date and tag are placeholders for PM (the tagged commit's `%cs`). Plain words, no PR numbers, only what the product does today. Groups follow the existing ones. The "Languages" lines and the chart markers depend on migration `20261218a` being applied on PROD; drop them if it is not. The note box, long-note, Markets tip, rail text and Undo lines are in, because their PRs are merged and their PROD label rows are applied (`20261216a`, `20261217b`).
+For `lib/changelog.ts`, one new entry above `v2026.12.17`. Date and tag are placeholders for PM (the tagged commit's `%cs`). Plain words, no PR numbers, only what the product does today. Groups follow the existing ones. The "Languages" lines and the chart markers depend on migration `20261218a`, which is applied on PROD (per PM), so they stay. The note box, long-note, Markets tip, rail text and Undo lines are in, because their PRs are merged and their PROD label rows are applied (`20261216a`, `20261217b`).
 
 All four non-English versions are drafts for a native reader.
 
