@@ -2570,20 +2570,6 @@ function ArenaContent() {
           </span>
           {/* Spacer */}
           <span style={{ flex: 1 }} />
-          {/* Active signal chips */}
-          {sqzCount > 0 && (
-            <span title={t('ARENA_COUNT_SHORT_HEAVY_TIP', { n: sqzCount })} role="img" aria-label={t('ARENA_COUNT_SHORT_HEAVY_TIP', { n: sqzCount })} style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--green-2)', background: 'color-mix(in srgb, var(--green-2) 10%, transparent)', padding: '1px 7px', borderRadius: 20, border: '0.5px solid color-mix(in srgb, var(--green-2) 20%, transparent)' }}>
-              ↑ {sqzCount}
-            </span>
-          )}
-          {flushCount > 0 && (
-            <span title={t('ARENA_COUNT_LONG_HEAVY_TIP', { n: flushCount })} role="img" aria-label={t('ARENA_COUNT_LONG_HEAVY_TIP', { n: flushCount })} style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--red)', background: 'color-mix(in srgb, var(--red) 10%, transparent)', padding: '1px 7px', borderRadius: 20, border: '0.5px solid color-mix(in srgb, var(--red) 20%, transparent)' }}>
-              ↓ {flushCount}
-            </span>
-          )}
-          {sqzCount === 0 && flushCount === 0 && (
-            <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt-dim)' }}>{t('ARENA_ALL_NEUTRAL')}</span>
-          )}
           {/* Coin Health grade badge */}
           {(() => {
             const h = computeCoinHealth(store.coins[selectedCoin]);

@@ -470,6 +470,9 @@ body::after {
      monitor so it doesn't sit as a narrow island with big empty side margins.
      Scoped via :has so every other page keeps the 1340 reading width. */
   .app-content:has(.dashboard-grid) { max-width: 1500px; }
+  /* The Arena runs the full width of the screen (owner, 2026-12-18): the page and the bar lift the 1340 cap, nothing else does. */
+  .app-content:has(.arena-ws) { max-width: none; }
+  body:has(.arena-ws) .app-bar-inner { max-width: none; }
 
   .dashboard-grid {
     display: grid;
