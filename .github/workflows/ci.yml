@@ -957,12 +957,16 @@ jobs:
         if: ${{ inputs.base_url == '' && !inputs.cloud_db }}
         run: |
           set -euo pipefail
+          # GUARD (Dev review of #3385): the Run E2E step falls back to the CLOUD secrets when these are empty. A stack that came up without printing its URL or keys must stop the run, not quietly test the cloud project.
+          test -n "$LOCAL_API_URL" && test -n "$LOCAL_ANON_KEY" && test -n "$LOCAL_SERVICE_ROLE_KEY" || { echo '::error::local stack vars missing, refusing to fall back to the cloud project'; exit 1; }
           node qa/localdb/seed.mjs e2e-local.env
           cat e2e-local.env >> "$GITHUB_ENV"
           node qa/localdb/seed-labels.mjs
         env:
           LOCAL_SUPABASE_URL: ${{ env.LOCAL_API_URL }}
           LOCAL_SERVICE_ROLE_KEY: ${{ env.LOCAL_SERVICE_ROLE_KEY }}
+          LOCAL_API_URL: ${{ env.LOCAL_API_URL }}
+          LOCAL_ANON_KEY: ${{ env.LOCAL_ANON_KEY }}
 
       # Chromium only. Firefox and WebKit roughly triple install time, and this
       # app ships as a Chromium-based PWA plus a Capacitor Android shell, so
