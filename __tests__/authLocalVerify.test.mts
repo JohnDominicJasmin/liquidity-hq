@@ -319,8 +319,9 @@ test('B5. #3172 signedInRecently: the token\'s own newest sign-in time decides (
   assert.equal(RECENT_SIGN_IN_MS, 600_000);
   const at = (m: number) => sign(claims({ amr: [{ method: 'password', timestamp: minutesAgoS(m) }] }));
   assert.equal(await signedInRecently(await at(9)), true, '9 minutes ago must be recent'); assert.equal(await signedInRecently(await at(11)), false, '11 minutes ago must not be');
-  const both = await sign(claims({ amr: [{ method: 'otp', timestamp: minutesAgoS(2) }, { method: 'password', timestamp: minutesAgoS(60) }] }));
-  assert.equal(await signedInRecently(both), true, 'the NEWEST entry decides'); assert.equal(authTimeMs(both), (minutesAgoS(2)) * 1000);
+  const twoMinAgo = minutesAgoS(2);   /* read the clock ONCE: calling minutesAgoS(2) again below crossed a second boundary now and then and failed by 1000 ms (PR check on #3405) */
+  const both = await sign(claims({ amr: [{ method: 'otp', timestamp: twoMinAgo }, { method: 'password', timestamp: minutesAgoS(60) }] }));
+  assert.equal(await signedInRecently(both), true, 'the NEWEST entry decides'); assert.equal(authTimeMs(both), twoMinAgo * 1000);
   assert.equal(authTimeMs(await sign(claims())), null, 'a token with no amr has no sign-in time');
   assert.equal(authTimeMs('not-a-token'), null);
   assert.equal(await signedInRecently(await at(9), 5 * 60_000), false, 'a shorter window is honoured');
