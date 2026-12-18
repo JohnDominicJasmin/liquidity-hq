@@ -463,14 +463,24 @@ export async function applyWhopDelivery(
     if (applied) return { kind: 'ignored', reason: 'payment_already_counted' };
   }
 
+  /* THE ACCOUNT OUR OWN CHECKOUT NAMED (#1630 item 37). A checkout made by app/api/whop/checkout carries the signed-in account's id in its metadata,
+     so the payment goes to that account whatever email the payer typed or Whop remembered. It counts only for an account that exists and has a
+     confirmed email (the same bar as the email path); otherwise the membership link and then the email decide, exactly as before. It is the first
+     thing asked: it is the account the buyer was signed in to when paying. */
+  let accountId: string | null = null;
+  let acct: Awaited<ReturnType<Admin['auth']['admin']['getUserById']>>['data'] | null = null;
+  let viaLink = false;
+  let viaNamed = false;
+  if (payment?.accountRef) {
+    const { data: named, error: namedErr } = await sb.auth.admin.getUserById(payment.accountRef);
+    if (namedErr && !/not found/i.test(namedErr.message ?? '')) return { kind: 'error', what: 'named account read', err: namedErr };
+    if (named?.user?.email_confirmed_at) { accountId = named.user.id; acct = named; viaNamed = true; }
+  }
   /* A RENEWAL FOLLOWS THE MEMBERSHIP, NOT THE ADDRESS (money and access hunt, PM 2026-12-11). The first payment is matched to its account by the payer's email; from then on the membership link written at that grant
      says whose subscription this is. A customer who changed the sign-in email since (Change email), or whose account differs from the address typed at checkout, used to have the next renewal find nobody: a pending claim
      and a "Pro is waiting" email while Pro lapsed after the period they had paid for. Now a payment whose membership has a link row goes to that account when it still exists and is confirmed; with no link, or a link
      to an account that is gone or unconfirmed, the email lookup below decides exactly as before. */
-  let accountId: string | null = null;
-  let acct: Awaited<ReturnType<Admin['auth']['admin']['getUserById']>>['data'] | null = null;
-  let viaLink = false;
-  if (decision.membershipId) {
+  if (!accountId && decision.membershipId) {
     const { data: linkRow, error: linkErr } = await sb.from(T.whop_webhook_events).select('body').eq('payload_hash', membershipHash(decision.membershipId)).maybeSingle();
     if (linkErr) return { kind: 'error', what: 'membership link read', err: linkErr };
     const linkedId = (linkRow?.body as MembershipLinkBody | null | undefined)?.account_id;
@@ -496,7 +506,7 @@ export async function applyWhopDelivery(
     acct = byEmailUser;
   }
   if (!acct?.user) return { kind: 'review', reason: 'account_not_found', paymentId };
-  if (!viaLink && !payerOwnsAccount(decision.payerEmail, acct.user.email)) return { kind: 'review', reason: 'payer_email_does_not_match_account', paymentId };
+  if (!viaLink && !viaNamed && !payerOwnsAccount(decision.payerEmail, acct.user.email)) return { kind: 'review', reason: 'payer_email_does_not_match_account', paymentId };
   // Only a confirmed address can receive a payment's Pro (an unconfirmed sign-up could be someone squatting the address).
   if (!acct.user.email_confirmed_at) {
     const r = await recordPendingClaim(sb, { paymentId, deliveryHash: i.payloadHash, payerEmail: decision.payerEmail, reason: 'account_email_not_confirmed' });

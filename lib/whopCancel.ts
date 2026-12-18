@@ -11,7 +11,7 @@
  * The qa and staging links point at Whop's sandbox, so the API host follows the configured checkout link. */
 import { whopCheckoutBase } from './checkout.ts';
 
-const API_VERSION_DATE = '2026-12-08-1';
+export const API_VERSION_DATE = '2026-12-08-1';
 const TIMEOUT_MS = 15_000;
 
 type Env = Record<string, string | undefined>;
