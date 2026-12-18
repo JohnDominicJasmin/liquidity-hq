@@ -16,5 +16,8 @@ Run it: Actions > "Local database e2e (QA)" > Run workflow (input `spec`, defaul
 ## Regenerating the snapshot
 When the dev schema changes: run the catalog queries below on the dev project (read-only) and replace the snapshot file. Tables: `format_type` per column with defaults/identity; constraints with `pg_get_constraintdef` (primary/unique/check first, foreign keys last); `pg_indexes.indexdef` for indexes that are not constraints; `pg_policies`; `pg_get_functiondef` for `public` functions; `pg_get_triggerdef` for public and `auth.users` triggers; the `supabase_realtime` publication tables.
 
+## Grants
+The snapshot carries NO grant or revoke statements, and the local Supabase image gives anon, authenticated and service_role ALL on every public table. `supabase/migrations/20260101000001_local_grants_match_dev.sql` mirrors the dev anon revokes (20261023c, 20261115a): anon loses insert, update, delete and truncate everywhere, then gets back the one deliberate write, a bounded insert on liq_events (policy liq_events_insert_bounded). `authenticated` is left as the image has it, as on dev. anon SELECT stays at the image default, which is wider than dev (20261130e narrows it); the specs run here do not depend on that.
+
 ## Not covered yet
 Label rows (the app falls back to the English defaults, so English renders; other languages exist only as database rows), liquidation events, news and market snapshots. Specs that depend on those need them seeded.
