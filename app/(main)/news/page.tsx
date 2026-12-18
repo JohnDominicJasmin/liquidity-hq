@@ -8,6 +8,7 @@ import { useGraceElapsed } from '@/lib/useGrace';
 import { calendarFromResponse } from '@/lib/econCalendarFeed';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { GEO_KEYWORDS, ECON_NOTES, getCoinsInHeadline, hasAnyKeyword, econImpactKey, isBreaking } from '@/lib/classify';
+import { GEO_TAG_KEYS, GEO_NOTE_KEYS, ECON_NOTE_KEYS } from '@/lib/newsGeoLabels';
 import { isSafeHttpUrl } from '@/lib/safeUrl';
 import LoadingState from '@/components/LoadingState';
 import { SkeletonBar } from '@/components/Skeleton';
@@ -274,9 +275,9 @@ const TYPE_CFG: Record<'red' | 'amber' | 'purple', { dot: string; labelKey: Labe
 };
 
 /* ── Market impact chip - first 6 words of note ── */
-function ImpactChip({ note, color }: { note: string; color: string }) {
-  // derive a very short label: first 5 words
-  const short = note.split(' ').slice(0, 7).join(' ').replace(/-.*/, '').trim();
+function ImpactChip({ note, color, whole }: { note: string; color: string; whole?: boolean }) {
+  // derive a very short label: first 5 words. A translated note is a whole sentence of its own, so the caller can ask for it unshortened.
+  const short = whole ? note : note.split(' ').slice(0, 7).join(' ').replace(/-.*/, '').trim();
   return (
     <span style={{
       /* A LINE OF ITS OWN above the buttons, whole (owner, page 9: it was cut beside Ask AI). */
@@ -307,6 +308,10 @@ const isLogo = (url: string) => /\/logo\/|[_-]logo\.[a-z]+($|\?)/i.test(url);
 const usablePhoto = (a: AlertItem): string | null => (a.image && isSafeHttpUrl(a.image) && !isLogo(a.image) ? a.image : null);
 
 /* Category words arrive in capitals; shown in sentence case, names kept (#2875 News item 3). */
+/** The tag as the reader's language writes it; a tag with no label keeps the English words it always had. */
+const geoTagText = (tag: string, t: (k: LabelKey) => string) => { const k = GEO_TAG_KEYS[tag]; return k ? t(k) : categoryWords(tag); };
+const geoNoteText = (tag: string, note: string, t: (k: LabelKey) => string) => { const k = GEO_NOTE_KEYS[tag]; return k ? t(k) : note; };
+
 const categoryWords = (tag: string) => tag.split(' ').map((w, i) => (['FED', 'OPEC', 'US', 'EU'].includes(w) ? w : i === 0 ? w.charAt(0) + w.slice(1).toLowerCase() : w.toLowerCase())).join(' ');
 
 /* ────────────────────────────────────────────────
@@ -317,7 +322,7 @@ function HeroCard({ a, nowMs }: { a: AlertItem; nowMs: number }) {
   const cfg   = TYPE_CFG[a.type];
   const geo   = getGeoMeta(a.headline);
   /* THE BREAKING BADGE NEEDS A MARKET-MOVING HEADLINE AND AN AGE OF AT MOST AN HOUR (lib/classify.ts isBreaking); an older or non-market red headline reads "News". */
-  const label = geo ? categoryWords(geo.tag) : a.type === 'red' && !isBreaking(a.type, a.headline, nowMs / 1000 - a.ts) ? t('NEWS_TYPE_BADGE_GENERAL') : t(cfg.labelKey);
+  const label = geo ? geoTagText(geo.tag, t) : a.type === 'red' && !isBreaking(a.type, a.headline, nowMs / 1000 - a.ts) ? t('NEWS_TYPE_BADGE_GENERAL') : t(cfg.labelKey);
   const photo = usablePhoto(a);
   const title = decodeEntities(a.headline);
 
@@ -367,7 +372,7 @@ function NewsCard({ a, nowMs, hero = false }: { a: AlertItem & { geo?: { tag: st
 
   const cfg    = TYPE_CFG[a.type];
   const geo    = getGeoMeta(a.headline);
-  const label  = geo ? categoryWords(geo.tag) : a.type === 'red' && !isBreaking(a.type, a.headline, nowMs / 1000 - a.ts) ? t('NEWS_TYPE_BADGE_GENERAL') : t(cfg.labelKey);
+  const label  = geo ? geoTagText(geo.tag, t) : a.type === 'red' && !isBreaking(a.type, a.headline, nowMs / 1000 - a.ts) ? t('NEWS_TYPE_BADGE_GENERAL') : t(cfg.labelKey);
   const photo  = usablePhoto(a);
   const title  = decodeEntities(a.headline);
 
@@ -732,14 +737,14 @@ export default function NewsPage() {
               <div className="ncard-grid-body">
                 <div className="ncard-grid-top">
                   <div className="ncard-tags">
-                    <span className="ncard-type-badge" style={{ color: 'var(--accent)' }}>{categoryWords(g.tag)}</span>
+                    <span className="ncard-type-badge" style={{ color: 'var(--accent)' }}>{geoTagText(g.tag, t)}</span>
                     <SourcePill source={g.source} />
                   </div>
                   <span className="ncard-meta">{g.timeStr}</span>
                 </div>
                 <h3 className="ncard-grid-headline">{decodeEntities(g.headline)}</h3>
                 <div className="ncard-grid-actions">
-                  <ImpactChip note={g.note} color="var(--txt3)" />
+                  <ImpactChip note={geoNoteText(g.tag, g.note, t)} color="var(--txt3)" whole />
                   <button className="ncard-ask-btn" onClick={() => askGrok({ headline: g.headline, source: g.source, ts: g.ts, type: 'amber' }, t, nowMs)}>{t('NEWS_ASK_AI_BUTTON')}</button>
                 </div>
               </div>
@@ -865,7 +870,8 @@ export default function NewsPage() {
                   const soon = e.h < 24;
                   const past = e.h < 0;
                   const timeLocal = e.dt.toLocaleTimeString(dl, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-                  const note = ECON_NOTES[e.type];
+                  const noteKey = ECON_NOTE_KEYS[e.type];
+                  const note = noteKey ? t(noteKey) : ECON_NOTES[e.type];
                   return (
                     <div key={ei} className="ne-row" style={{
                       padding: '10px 8px',
@@ -877,7 +883,7 @@ export default function NewsPage() {
                       </span>
                       <div>
                         <div style={{ fontSize: 'var(--fs-label)', fontWeight: 600, color: 'var(--txt)', marginBottom: note ? 4 : 0 }}>{eventName(decodeEntities(e.name), t)}</div>
-                        {note && <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', lineHeight: 1.4 }}>{note.split('.')[0]}.</div>}
+                        {note && <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', lineHeight: 1.4 }}>{noteKey ? note : `${note.split('.')[0]}.`}</div>}
                       </div>
                       <span className="ne-prev" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', textAlign: 'right', paddingTop: 1 }}>{e.previous ?? '-'}</span>
                       <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', textAlign: 'right', paddingTop: 1 }}>{e.estimate ?? '-'}</span>
