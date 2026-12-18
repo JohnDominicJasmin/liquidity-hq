@@ -14,7 +14,10 @@ import { HL_INFO_URL } from './hyperliquid.ts';
 import { topLeaderboard, type Account } from './hlLeaderboard.ts';
 
 const LEADERBOARD = 'https://stats-data.hyperliquid.xyz/Mainnet/leaderboard';
-const TARGET = 1100;
+/* Production keeps the top 1,100 (about 75 minutes of vault checks). Every other service keeps 50 (about 4 minutes): dev is a free service that sleeps when idle and would kill a longer run, and it only ever sweeps 20 of them (lib/hlSweep.ts). */
+const PROD = process.env.NEXT_PUBLIC_APP_ENV === 'prod';
+const TARGET = PROD ? 1100 : 50;
+const MIN_KEPT = PROD ? 500 : 20;
 const CANDIDATES = 1500;
 const GAP_MS = 4000;
 const MIN_ROWS = 5000;
@@ -54,7 +57,7 @@ async function runCensus(): Promise<void> {
     if (checked === 100 && vaults === 0) throw new Error('no vault among the 100 largest accounts: the vault check is not working');
     await new Promise(r => setTimeout(r, GAP_MS));
   }
-  if (kept.length < 500) throw new Error(`only ${kept.length} accounts kept`);
+  if (kept.length < MIN_KEPT) throw new Error(`only ${kept.length} accounts kept`);
   const db = getSupabaseAdmin();
   const startedAt = new Date().toISOString();
   const up = await db.from(T.hl_census).upsert(kept.map(a => ({ address: a.address, balance_usd: a.balance, updated_at: startedAt })), { onConflict: 'address' });
