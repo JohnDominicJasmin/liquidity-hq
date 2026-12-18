@@ -1,11 +1,11 @@
 /* QA: PR #3053 (142ec, 142ed and the batch release entry in five languages). The REAL lib/changelog.ts data and the page's own helper, nothing mocked.
- *   B1 the batch entry: newest, placeholder date and tag, seven groups in this order, `items` is the English groups flattened, no other entry carries groups
- *   B2 the five languages agree: every language has the same seven groups with the same number of lines in each
+ *   B1 the batch entry (v2026.12.18, 11 lines): newest, date and tag, eight groups in this order, `items` is the English groups flattened; the only other grouped entries are the older v2026.12.17 and v2026.12.11 (they carry the translations the page shows for them)
+ *   B2 the five languages agree: every language has the same eight groups with the same number of lines in each [3, 1, 1, 2, 1, 1, 1, 1]
  *   B3 hygiene in all five: no PR or issue number, no hash, no URL, no empty or double-spaced line, no line over 25 words in English
  *   B4 each translated line keeps every figure of its English line (it may add its own, such as "1" for "one") (numbers, percentages) and is really in its own script (not left English)
  *   B5 the page: the reader's groups for ko / zh / ru / ar, English groups for en and for a language with none (vi, pt-BR, tr, es, id), the note under the title follows the same rule, same-day releases are numbered oldest = 1
  *   B6 the labels: CHANGELOG_ENGLISH_NOTE2 and CHANGELOG_RELEASE_OF_DAY in both defaults and registered, the held migrations 20261214zz and 20261210i carry five languages in PROD and DEV
- *   B7 the numbers the entry states equal the code (10 coins and 3 timeframes, 58% / 65%, 5 decided trades, 90 days, 47 whale coins) where that code is on this branch
+ *   B7 the numbers the entry states equal the code (10 coins and 3 timeframes, 58% / 65%, 5 decided trades, 90 days, 47 whale coins) where that code is on this branch; those lines moved with the v2026.12.17 batch, so B7 reads that entry
  * WHAT THIS CANNOT PROVE: that the Korean, Chinese, Russian and Arabic read well (AI-drafted, said so in the file), or the page in a browser. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -16,22 +16,24 @@ const root = new URL('../', import.meta.url);
 const read = (p: string) => readFileSync(new URL(p, root), 'utf8').replace(/\r\n/g, '\n');
 const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
 const LANGS = ['ko', 'zh', 'ru', 'ar'] as const;
+/* RE-ANCHORED 2026-12-18 (#3393): v2026.12.18 is the newest grouped entry; v2026.12.17 (the former batch) and v2026.12.11 stay grouped with their translations. */
+const OLDER_GROUPED = ['v2026.12.17', 'v2026.12.11'];
 const batch = CHANGELOG.find((e) => e.groups) as ChangelogEntry & { groups: ChangelogGroup[]; translations: Record<(typeof LANGS)[number], ChangelogGroup[]> };
 const all = (): Array<[string, ChangelogGroup[]]> => [['en', batch.groups], ...LANGS.map((l) => [l, batch.translations[l]] as [string, ChangelogGroup[]])];
 
-test('B1. the batch entry is the newest, has a placeholder date and tag, seven groups in order, and `items` is its English lines', () => {
+test('B1. the batch entry is the newest, has a date and tag, eight groups in order, and `items` is its English lines', () => {
   assert.ok(batch, 'CONTROL: no entry has groups'); assert.equal(CHANGELOG.indexOf(batch), 0, 'the batch entry is not the newest');
-  assert.match(batch.date, /^\d{4}-\d{2}-\d{2}$/); assert.match(String(batch.tag), /^v\d{4}\.\d{2}\.\d{2}(\.\d+)?$/); assert.ok(batch.date > CHANGELOG[1].date, 'the placeholder date is not after the last released entry');
-  assert.deepEqual(batch.groups.map((g) => g.title), ['Accuracy', 'Alerts', 'AI', 'Account and billing', 'Languages', 'Everyday use', 'Look and feel']);
+  assert.match(batch.date, /^\d{4}-\d{2}-\d{2}$/); assert.match(String(batch.tag), /^v\d{4}\.\d{2}\.\d{2}(\.\d+)?$/); assert.ok(batch.date > CHANGELOG[1].date, 'the batch date is not after the last released entry');
+  assert.equal(batch.tag, 'v2026.12.18'); assert.equal(batch.items.length, 11, 'the batch is 11 English lines'); assert.deepEqual(batch.groups.map((g) => g.title), ['Alerts', 'AI', 'Account and billing', 'Languages', 'Arena', 'Journal', 'Markets', 'Dashboard']);
   assert.deepEqual(batch.items, batch.groups.flatMap((g) => g.items), '`items` is not the English groups flattened'); assert.equal(batch.items.length, new Set(batch.items).size, 'a duplicate English line');
-  assert.equal(CHANGELOG.filter((e) => e.groups && e.tag !== 'v2026.12.11').length, 1, 'more than one entry is grouped'); /* RE-ANCHORED: the tagged v2026.12.11 funding entry is grouped on purpose (five languages, same shape) */ assert.ok(CHANGELOG.filter((e) => e.groups).length <= 2, 'more than the batch and the v2026.12.11 entry are grouped'); assert.equal(CHANGELOG.filter((e) => e.date === batch.date).length, 1, 'another entry carries the batch date (the 10-line batch of the apply-order PR must be dropped)');
-  for (const e of CHANGELOG.slice(1).filter((x) => x.tag !== 'v2026.12.11')) assert.ok(!e.translations, `an older entry (${e.date}) has translations: the page says older notes are English`);
+  assert.equal(CHANGELOG.filter((e) => e.groups && !OLDER_GROUPED.includes(String(e.tag))).length, 1, 'more than one new entry is grouped'); assert.ok(CHANGELOG.filter((e) => e.groups).length <= 3, 'more than the batch and the v2026.12.17 and v2026.12.11 entries are grouped'); assert.equal(CHANGELOG.filter((e) => e.date === batch.date).length, 1, 'another entry carries the batch date (the 10-line batch of the apply-order PR must be dropped)');
+  for (const e of CHANGELOG.slice(1).filter((x) => !OLDER_GROUPED.includes(String(x.tag)))) assert.ok(!e.translations, `an older entry (${e.date}) has translations: the page says older notes are English`);
 });
 
-test('B2. every language has the same five groups with the same number of lines in each', () => {
+test('B2. every language has the same eight groups with the same number of lines in each', () => {
   const shape = (g: ChangelogGroup[]) => g.map((x) => x.items.length);
-  const want = shape(batch.groups); assert.deepEqual(want, [24, 14, 14, 19, 7, 16, 9], 'the English group sizes changed (update this pin with the entry)');
-  for (const [l, g] of all()) { assert.equal(g.length, 7, `${l}: group count`); assert.deepEqual(shape(g), want, `${l}: lines per group`); for (const x of g) { assert.ok(x.title.trim().length > 0, `${l}: an empty group title`); assert.equal(new Set(x.items).size, x.items.length, `${l}: a repeated line in ${x.title}`); } assert.equal(new Set(g.map((x) => x.title)).size, 7, `${l}: two groups share a title`); }
+  const want = shape(batch.groups); assert.deepEqual(want, [3, 1, 1, 2, 1, 1, 1, 1], 'the English group sizes changed (update this pin with the entry)');
+  for (const [l, g] of all()) { assert.equal(g.length, 8, `${l}: group count`); assert.deepEqual(shape(g), want, `${l}: lines per group`); for (const x of g) { assert.ok(x.title.trim().length > 0, `${l}: an empty group title`); assert.equal(new Set(x.items).size, x.items.length, `${l}: a repeated line in ${x.title}`); } assert.equal(new Set(g.map((x) => x.title)).size, 8, `${l}: two groups share a title`); }
 });
 
 test('B3. no PR numbers, hashes or links in any line; no empty or double-spaced line; no English line over 25 words', () => {
@@ -88,7 +90,7 @@ test('B6. the labels and the held migrations', () => {
 });
 
 test('B7. the figures the entry states are the code\'s, where the code is on this branch', () => {
-  const text = batch.items.join(' | '); const claims: string[] = []; const need = (re: RegExp, what: string) => { if (!re.test(text)) claims.push(`the entry no longer says ${what}`); };
+  const figEntry = CHANGELOG.find((e) => e.tag === 'v2026.12.17'); assert.ok(figEntry, 'CONTROL: the v2026.12.17 entry is gone'); const text = figEntry!.items.join(' | '); const claims: string[] = []; const need = (re: RegExp, what: string) => { if (!re.test(text)) claims.push(`the entry no longer says ${what}`); };
   const num = (file: string, re: RegExp): number | null => { if (!existsSync(new URL(file, root))) return null; const m = re.exec(read(file)); return m ? Number(m[1].replace(/_/g, '')) : null; };
   const coinCap = num('lib/alertCaps.ts', /ALERT_COIN_CAP = (\d+)/), tfCap = num('lib/alertCaps.ts', /ALERT_TF_CAP = (\d+)/);
   if (coinCap != null && tfCap != null) assert.ok(text.includes(`limits of ${coinCap} coins and ${tfCap} timeframes`), `the entry's alert limits are not ${coinCap} and ${tfCap}`);
