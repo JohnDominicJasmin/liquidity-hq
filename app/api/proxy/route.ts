@@ -625,7 +625,7 @@ export async function GET(req: NextRequest) {
         const status = (e as Error & { status?: number }).status;
         return apiError('proxy', e, 502, status
           ? `${type} upstream returned ${status}`
-          : 'Upstream unavailable');
+          : 'Upstream unavailable', {}, { upstream: String(type).slice(0, 40) });
       }
     }
 
