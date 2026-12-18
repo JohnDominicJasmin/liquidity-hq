@@ -1,0 +1,57 @@
+# LOCAL e2e database (QA). `supabase start --workdir qa/localdb` runs it on the GitHub runner; a full browser run then sends no traffic to the cloud project.
+# Deliberately NOT the repo-root supabase/ folder: that holds 607 hand-run PROD files the CLI must not auto-apply. The schema here is the snapshot in migrations/.
+project_id = "lhq-e2e"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+shadow_port = 54320
+major_version = 17
+
+[db.seed]
+enabled = true
+sql_paths = ["./seed.sql"]
+
+[realtime]
+enabled = true
+
+[studio]
+enabled = false
+
+[local_smtp]
+enabled = false
+
+[storage]
+enabled = false
+
+[edge_runtime]
+enabled = false
+
+[analytics]
+enabled = false
+
+[auth]
+enabled = true
+site_url = "http://localhost:3100"
+additional_redirect_urls = ["http://localhost:3100", "http://127.0.0.1:3100"]
+jwt_expiry = 3600
+enable_signup = true
+enable_anonymous_sign_ins = false
+
+[auth.email]
+enable_signup = true
+double_confirm_changes = false
+enable_confirmations = false
+
+# captcha is OFF locally (no [auth.captcha] block): the app is built with Cloudflare's always-pass test key and the token is not checked.
+
+# The signup velocity hook the dev project has (fail-open; reads lhq_dev_app_config 'signups').
+[auth.hook.before_user_created]
+enabled = true
+uri = "pg-functions://postgres/public/hook_restrict_signup_velocity"

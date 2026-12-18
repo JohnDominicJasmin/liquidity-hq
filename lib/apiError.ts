@@ -26,9 +26,11 @@ export function apiError(
   clientMessage = 'Something went wrong. Please try again.',
   /** Fields merged into the body beside `error`, e.g. an AI tool route's `refunded` flag (#1631 U9). Never a cause or detail. */
   extra: Record<string, unknown> = {},
+  /** Extra GlitchTip tags (short strings), so one row can say WHICH upstream or step failed. Never a user value. */
+  moreTags: Record<string, string> = {},
 ): NextResponse {
   const detail = cause instanceof Error ? cause.message : String(cause);
   console.error(`[${tag}] ${detail}`);
-  Sentry.captureException(cause instanceof Error ? cause : new Error(detail), { tags: { route: tag } });
+  Sentry.captureException(cause instanceof Error ? cause : new Error(detail), { tags: { ...moreTags, route: tag } });
   return NextResponse.json({ ...extra, error: clientMessage }, { status });
 }

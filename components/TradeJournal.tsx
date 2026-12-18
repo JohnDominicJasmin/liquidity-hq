@@ -28,6 +28,7 @@ import LoadingState from '@/components/LoadingState';
 import PageHintLine from '@/components/PageHintLine';
 import { putBack } from '@/lib/undoRestore';
 import { useLabels } from '@/lib/labels';
+import { reportShownError } from '@/lib/shownErrors';
 import { aiErrorText } from '@/lib/aiErrorText';
 import type { LabelKey } from '@/lib/labelKeys';
 import { TEXT_LIMITS } from '@/lib/ownRowLimits';
@@ -375,6 +376,7 @@ function Inner() {
   // Without this the History/Stats tabs render "no trades yet" on a read error -
   // the same confident-empty defect as loadPriceAlerts (#1165).
   const [tradesError, setTradesError] = useState(false);
+  useEffect(() => { if (tradesError) reportShownError('journal', 'TRADE_JOURNAL_HISTORY_LOAD_FAILED'); }, [tradesError]);
   const [historyPage, setHistoryPage] = useState(0);
 
   /* Behavioral Bias state */
@@ -618,6 +620,7 @@ function Inner() {
         setShadowAnalysis(json.analysis ?? null);
       }
     } catch {
+      reportShownError('journal', 'TRADE_JOURNAL_NETWORK_ERROR', { source: 'network' });
       setShadowError(t('TRADE_JOURNAL_NETWORK_ERROR'));
     } finally {
       setShadowLoading(false);
@@ -657,6 +660,7 @@ function Inner() {
         setBiasAnalysis(json.analysis ?? null);
       }
     } catch {
+      reportShownError('journal', 'TRADE_JOURNAL_NETWORK_ERROR', { source: 'network' });
       setBiasError(t('TRADE_JOURNAL_NETWORK_ERROR'));
     } finally {
       setBiasLoading(false);
@@ -1491,6 +1495,8 @@ function Inner() {
             </div>
           </div>
 
+          {/* Deleting the LAST rule empties the list and the block below unmounts with the phone Undo row inside it (QA, 142h): the row is shown here instead while the list is empty. */}
+          {rules.length === 0 && undo.inlineFor('rule') ? <div style={{ marginBottom: 16 }}>{undo.inlineFor('rule')}</div> : null}
           {/* Active rules list */}
           {rules.length > 0 && (
             <div style={{ marginBottom: 16 }}>

@@ -12,6 +12,7 @@ import { detectStructureSignals, type PASignal } from '@/lib/priceAction';
 import { Lock, Warn } from '@/components/icons';
 import { isGatedTf } from '@/lib/limits';
 import { useLabels } from '@/lib/labels';
+import { reportShownError, reportShownHttp } from '@/lib/shownErrors';
 import type { LabelKey } from '@/lib/labelKeys';
 import { useAuth } from '@/components/AuthProvider';
 import { getAuthToken } from '@/lib/supabase';
@@ -972,6 +973,8 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
   /* A LONE LIVE CANDLE ON A FAILED FIRST LOAD (PM, 2026-11-20, QA's failing-text-2731 C2): the websocket handlers below called `callback(bar)` on every frame with no regard for the history, so when every kline request failed the chart still drew the one live bar next to the "Couldn't load price history" line. A live frame is now used only once the history of THIS load generation has been delivered (deliveredGenRef === loadGenRef; before that the frame is dropped, the next one a second later is used), and never over an empty chart whose history failed (historyFailedRef, kept in step with the failure state by markHistoryFailed). A refresh that fails but keeps the last good candles is unchanged (the chart still has bars); a legitimately empty history (nothing failed) still lets the first live frame start the chart. */
   const historyFailedRef = useRef(false);
   const markHistoryFailed = (v: boolean) => { historyFailedRef.current = v; setHistoryFailed(v); };
+  /* The "couldn't load" line below is on screen: tell us (lib/shownErrors.ts). */
+  useEffect(() => { if (historyFailed) reportShownError('chart', 'CHART_HISTORY_FAILED', { coin: coin.toLowerCase() }); }, [historyFailed, coin]);
   const liveFrameAllowed = (): boolean =>
     deliveredGenRef.current === loadGenRef.current
     && !(historyFailedRef.current && (chartRef.current?.getDataList().length ?? 0) === 0);
@@ -1413,8 +1416,8 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
             }
           },
           createPointFigures: ({ overlay, coordinates }: { overlay: any; coordinates: Array<{ x: number; y: number }> }) => {
-            const { dir, pending, price, hovered } = overlay.extendData as {
-              dir: 'long' | 'short' | 'locked'; pending: boolean; price?: number; hovered?: boolean;
+            const { dir, pending, price, hovered, word } = overlay.extendData as {
+              dir: 'long' | 'short' | 'locked'; pending: boolean; price?: number; hovered?: boolean; word?: string;
             };
             /* HOLLOW UNTIL THE RULE CONFIRMS (owner, 2026-12-15, #1263; it replaces the 2026-10-22 "solid, identical" choice): a signal still forming on the live candle, or
                still holding its persistence check, is an outline; it turns solid when confirmed and goes away if it fails. */
@@ -1453,7 +1456,7 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
               },
               {
                 type: 'text',
-                attrs: { x: x - 26, y, text: dir === 'long' ? 'Buy' : 'Sell', align: 'center', baseline: 'middle' },
+                attrs: { x: x - 26, y, text: word ?? (dir === 'long' ? 'Buy' : 'Sell'), align: 'center', baseline: 'middle' },
                 styles: { color: pending ? col : '#ffffff', size: 9, weight: 'bold', backgroundColor: 'transparent' },
               },
               ...priceTag(),
@@ -3073,6 +3076,9 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
 
     chart.removeOverlay({ name: 'emaSignal' });
     if (!emaSignal || emaSignal.loading) return;
+    /* The marker's own word, in the reader's language (QA #74); the arrow keeps its size. */
+    const markBuy = tl('CHART_EMA_MARK_BUY');
+    const markSell = tl('CHART_EMA_MARK_SELL');
 
     /* A SIGNAL SITS AT THE PRICE IT FIRED AT (owner, 2026-12-15, #1263): the close of the candle the rule fired on, read from the chart's own bars so a 1000x
        contract is in the chart's unit. A locked (direction-less) marker stays where it was. */
@@ -3089,7 +3095,7 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
         // price is carried in extendData as well as in the point, because
         // createPointFigures only receives screen coordinates - by the time it
         // runs, the price behind the y pixel is gone.
-        extendData: { dir, pending, price, hovered: false },
+        extendData: { dir, pending, price, hovered: false, word: dir === 'long' ? markBuy : markSell },
         points: [{ timestamp: ts, value: price }],
       } as OverlayCreate);
     };
@@ -3100,7 +3106,7 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
     for (const sig of emaSignal.signalLongs)  atFired('long',  sig.firedAt ?? sig.timestamp, sig.pending ?? false);
     for (const sig of emaSignal.signalShorts) atFired('short', sig.firedAt ?? sig.timestamp, sig.pending ?? false);
     for (const f of forming.ema) atFired(f.dir, f.timestamp, true);
-  }, [emaSignal, chartReady, forming, barsTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [emaSignal, chartReady, forming, barsTick, siteLocale, tl('CHART_EMA_MARK_BUY')]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Reversal warnings - RSI divergence, a leading heads-up distinct from the
   //     ribbon's confirmed buy/sell markers above ─────────────────────────────
@@ -3706,6 +3712,7 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
         const msg = typeof data.message === 'string' ? data.message
           : typeof data.error === 'string' ? data.error
           : tl('DRAW_STRUCTURE_FAILED');
+        reportShownHttp('chart', 'DRAW_STRUCTURE_FAILED', res.status, { coin: String(coinRef.current).toLowerCase(), tf });
         setDsError(msg);
         return;
       }
@@ -3755,6 +3762,7 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
          user has no other way of seeing. */
       setDsNone(list.length === 0);
     } catch {
+      reportShownHttp('chart', 'DRAW_STRUCTURE_FAILED', null, { coin: String(coinRef.current).toLowerCase(), tf });
       setDsError(tl('DRAW_STRUCTURE_FAILED'));
     } finally {
       setDsLoading(false);

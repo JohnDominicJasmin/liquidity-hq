@@ -228,6 +228,15 @@
   --red:     #f87171;
   --red-bg:  rgba(248,113,113,0.08);
   --red-bdr: rgba(248,113,113,0.22);
+  /* THE ALERTS PAGE'S OWN COLOURS, lifted out of its inline styles with the SAME values (design-skill lint, floor rule 48): the webhook warning's tint and line, the three
+     alert-group dots, and Telegram's brand pair for the Open Telegram button (darkened until white reads on it, #786). Nothing on screen changes. */
+  --alerts-warn-tint: #f8717114;
+  --alerts-warn-line: #f8717144;
+  --alerts-dot-green: #4ade80;
+  --alerts-dot-sky: #38bdf8;
+  --alerts-dot-indigo: #818cf8;
+  --tg-brand-a: #007ab8;
+  --tg-brand-b: #1b7ba9;
   --red-soft: #fca5a5;
   /* CoinHeatmap's red ramp text (#835). PER CONTEXT, because the tile is a
      tint of --red over that context's ground: light text works on a dark
@@ -4272,6 +4281,9 @@ body:has(.dlg-backdrop) .ob-checklist, body:has(.dlg-backdrop) .gchat-fab { visi
 .undo-toast-btn { min-height: 44px; padding: 0 14px; background: transparent; border: none; color: var(--accent); font-weight: 700; font-size: inherit; cursor: pointer; }
 .undo-toast-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; }
 @media (min-width: 641px) { .undo-toast { bottom: 20px; } }
+/* WHILE THE COOKIE BAR IS UP the toast sits above it, not under it (QA, 142h: at 1440x900 the bar, z-index 10000 and y 817-900, covered the Undo button at y 826-880, so a click could not land). --consent-top is the measured distance from the viewport bottom to the bar's top (components/CookieConsent.tsx), so one rule holds on both breakpoints; with the bar gone it is unset and the rule above applies. */
+body.consent-open .undo-toast { bottom: max(calc(128px + env(safe-area-inset-bottom, 0px)), calc(var(--consent-top, 0px) + 12px)); }
+@media (min-width: 641px) { body.consent-open .undo-toast { bottom: calc(var(--consent-top, 0px) + 12px); } }
 /* On a phone the Undo is a row in the page where the deleted item was: nothing floats over a control (page 1 review, QA at 390 and 360). */
 .undo-inline { display: flex; align-items: center; justify-content: space-between; gap: 12px; box-sizing: border-box; min-height: 44px; padding: 0 6px 0 12px; margin: 6px 0; background: var(--bg2); border-radius: 8px; color: var(--txt); font-size: var(--fs-label); }
 /* A NOTICE AT THE TOP OF THE PAGE (payment failed, trial ended; page 1 review S6): ONE compact row, the same height as the trial countdown banner (its 44px link
@@ -10009,8 +10021,9 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   html[data-lang="ar"] .mkt-row, html[data-lang="ar"] .mkt-hdr-row { grid-template-columns: 50px minmax(60px, 1fr) 76px 54px !important; }
 }
 
-/* THE ASK AI CIRCLE HAS ITS OWN STRIP BESIDE THE DASHBOARD'S RAIL (owner 2026-12-17: "lift it above prices", desktop only; QA, staging full run, text-under-control: on the desktop Dashboard the circle could not be clicked). The rail is a column of coin cards that runs the whole height of the page, each with its price at the top right, so no height clears it; the circle, fixed at the bottom right, sat over the prices at every scroll position and the tuck-away rule (GrokChat.tsx) then hid it for good, with no other way to open the chat on a desktop. The grid now stops 60 px short of the right edge, the circle's 48 px plus a 12 px gap, so the circle sits beside the rail and covers nothing. The tuck-away rule is unchanged for every other page and for the phone, where the Ask AI tab is the entry. Two-column widths only (900 px and up): below that the dashboard is one column. The main column gives up the same 60 px, so the conditions row stacks up to 1129 px (it needs 654 px, the rule above). */
-@media (min-width: 900px) {
+/* THE ASK AI CIRCLE HAS ITS OWN STRIP BESIDE THE DASHBOARD'S RAIL (owner 2026-12-17: "lift it above prices", desktop only; QA, staging full run, text-under-control: on the desktop Dashboard the circle could not be clicked). The rail is a column of coin cards that runs the whole height of the page, each with its price at the top right, so no height clears it; the circle, fixed at the bottom right, sat over the prices at every scroll position and the tuck-away rule (GrokChat.tsx) then hid it for good, with no other way to open the chat on a desktop. The grid now stops 60 px short of the right edge, the circle's 48 px plus a 12 px gap, so the circle sits beside the rail and covers nothing. The tuck-away rule is unchanged for every other page and for the phone, where the Ask AI tab is the entry. From 768 px up (see below); the phone's Ask AI tab is the entry under 768. The main column gives up the same 60 px, so the conditions row stacks up to 1129 px (it needs 654 px, the rule above). */
+/* FROM 768 PX, WHERE THE PHONE'S ASK AI TAB ENDS (#1185 TAB-1): the tab bar is a phone thing (up to 767 px), and the lane used to start at 900, so the Dashboard at 768-899 px had no way into the chat: the circle was tucked away over the stacked cards and there was no tab. The lane now starts where the tab ends, so every width has one way in. */
+@media (min-width: 768px) {
   .dashboard-grid { margin-right: 60px; }
 }
 
@@ -10018,4 +10031,14 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 @media (max-width: 767px) {
   .ax-row { flex-wrap: wrap; row-gap: 6px; }
   .ax-row-main { flex: 1 1 100%; }
+}
+
+/* THE SETUP TEXT ON THE COIN RAIL READS IN FULL (#1185 PIC-5, owner picture option B). Two faults in the row grid. (1) The chip was capped at 130 px with an ellipsis while 243 px (rail) / 241 px (phone) are free beside the change and the sparkline: "Tight consolidation, 15m" ended in an ellipsis at every width. (2) A coin with no price change drops the change element, so the sparkline moved into the first column and the chip into the 36 px sparkline column: "Tig...". Each cell now has its own column (change 1, sparkline 2, chip 3), so a missing change leaves its slot empty and the sparkline and chip keep their places (what #401 wanted). The chip takes the free width and wraps to a second line when its text needs it; it is never cut. Measured on the real rail (run 50044822277): the widest text in English is 179 px, Arabic 194, Chinese 147, Korean 131; only the Russian "Lower highs + lower lows, 15m" (260 px) needs two lines. Under 320 CSS px (a 390 px phone at 200% zoom) the chip takes its own line so it never becomes a 60 px column. Hover still shows the whole text as the title. */
+.csb2-bottom > .csb2-chg { grid-column: 1; }
+.csb2-bottom > :not(.csb2-chg):not(.csb2-sig) { grid-column: 2; }
+.csb2-bottom > .csb2-sig { grid-column: 3; }
+.csb2-sig { max-width: none; min-width: 0; justify-self: start; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+@media (max-width: 319px) {
+  .csb2-bottom { row-gap: 4px; }
+  .csb2-bottom > .csb2-sig { grid-column: 1 / -1; }
 }

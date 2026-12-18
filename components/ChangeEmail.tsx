@@ -2,6 +2,7 @@
 import { useEffect, useId, useState } from 'react';
 import { useAuth } from '@/components/AuthProvider';
 import { useLabels } from '@/lib/labels';
+import { reportShownHttp } from '@/lib/shownErrors';
 import { getAuthToken } from '@/lib/supabase';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { isRecentSignIn } from '@/lib/authSession';
@@ -60,9 +61,10 @@ export default function ChangeEmail() {
         if (code === 'recent_signin_required') { try { sessionStorage.setItem(REOPEN_KEY, `email:${next}`); } catch { /* storage blocked */ } setNeedsSignIn(true); }
         else if (code === 'bad_email') setError(t('ACCOUNT_EMAIL_CHANGE_INVALID'));
         else if (code === 'same_email') setError(t('ACCOUNT_EMAIL_CHANGE_SAME'));
-        else setError(t('ACCOUNT_EMAIL_CHANGE_ERROR'));
+        else { reportShownHttp('account', 'ACCOUNT_EMAIL_CHANGE_ERROR', r.status); setError(t('ACCOUNT_EMAIL_CHANGE_ERROR')); }
       }
     } catch {
+      reportShownHttp('account', 'ACCOUNT_EMAIL_CHANGE_ERROR', null);
       setError(t('ACCOUNT_EMAIL_CHANGE_ERROR'));
     }
     setBusy(false);

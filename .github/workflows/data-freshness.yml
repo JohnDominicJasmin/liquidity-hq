@@ -57,13 +57,18 @@ jobs:
             curl -s -o /tmp/health.json --max-time 45 "$URL" || true
             if ! jq -e '.data_age' /tmp/health.json >/dev/null 2>&1; then
               STATE=UNKNOWN; UNKNOWN="health"
-              NEWS=""; ECON=""; MARKET=""
+              NEWS=""; ECON=""; MARKET=""; ALARM=""
             else
               NEWS=$(jq -r '.data_age.news_s // empty' /tmp/health.json)
               ECON=$(jq -r '.data_age.econ_s // empty' /tmp/health.json)
               MARKET=$(jq -r '.data_age.market_s // empty' /tmp/health.json)
+              ALARM=$(jq -r '.data_age.alarm_s // empty' /tmp/health.json)
               if [ -z "$NEWS" ]; then UNKNOWN="news"; elif [ "$NEWS" -gt 7200 ]; then STALE="news"; fi
               if [ -z "$ECON" ]; then UNKNOWN="$UNKNOWN calendar"; elif [ "$ECON" -gt 10800 ]; then STALE="$STALE calendar"; fi
+              # The daily usage alarm: no successful run for 26 h = dead. Skipped when this build does not report it at all (key absent); a key that is null means the alarm has never run or could not be read.
+              if jq -e '.data_age | has("alarm_s")' /tmp/health.json >/dev/null 2>&1; then
+                if [ -z "$ALARM" ]; then UNKNOWN="$UNKNOWN usage-alarm"; elif [ "$ALARM" -gt 93600 ]; then STALE="$STALE usage-alarm"; fi
+              fi
               if [ -n "$STALE" ]; then STATE=STALE; elif [ -n "$UNKNOWN" ]; then STATE=UNKNOWN; fi
             fi
             [ "$STATE" = "OK" ] && break
@@ -71,7 +76,7 @@ jobs:
           done
 
           mins() { if [ -n "$1" ]; then echo "$(( $1 / 60 )) min"; else echo "unknown"; fi; }
-          AGES="news $(mins "$NEWS"), calendar $(mins "$ECON"), market $(mins "$MARKET")"
+          AGES="news $(mins "$NEWS"), calendar $(mins "$ECON"), market $(mins "$MARKET"), usage alarm $(mins "$ALARM")"
           WHAT=$(echo "$STALE $UNKNOWN" | xargs)
           echo "state=$STATE" >> "$GITHUB_OUTPUT"
           echo "what=$WHAT"   >> "$GITHUB_OUTPUT"
