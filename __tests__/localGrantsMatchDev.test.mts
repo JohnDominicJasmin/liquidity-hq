@@ -1,7 +1,8 @@
 /* The local e2e database (qa/localdb) must behave like dev for the two things the full suite got wrong on it (run 50269304490, 11 mobile failures):
  *   H1  anon writes: the local migration revokes insert/update/delete/truncate on every public table from anon FIRST, then grants back exactly one thing, insert on lhq_dev_liq_events
  *   H2  the ops second factor switch (OPS_SECOND_FACTOR_OFF=1) is set in the local-db e2e workflow's "Run the specs" step
- *   H3  ...and NOWHERE ELSE that is deployed or shared: no other workflow, render.yaml, env template, package script or next.config sets it (it is the production break-glass flag in lib/admin-auth.ts)
+ *   H3  ...and NOWHERE ELSE that is deployed or shared: no other workflow, render.yaml, env template, package script or next.config sets it (it is the production break-glass flag in lib/admin-auth.ts).
+ *       The one other place is ci.yml's Run E2E step, and only as the exact expression that is '1' when base_url is empty AND cloud_db is off (the local-database leg), empty otherwise
  *   H4  the checkers themselves: each planted defect is caught
  * WHAT IT CANNOT PROVE: that the specs pass. That is the local-database run. The MFA gate itself is pinned by opsSecondFactor2803. */
 import test from 'node:test';
@@ -47,11 +48,23 @@ export function workflowProblems(wf: string): string[] {
   return out;
 }
 
-/** Every file that could ship or share the flag, other than the local workflow. */
+/** The only line ci.yml may carry: '1' for the local-database leg, empty for a deployed target or the cloud dev database. */
+export const CI_LINE = `OPS_SECOND_FACTOR_OFF: \${{ (inputs.base_url == '' && !inputs.cloud_db) && '1' || '' }}`;
+
+export function ciProblems(ci: string): string[] {
+  const sets = setsFlag(ci);
+  const at = ci.indexOf('- name: Run E2E');
+  const out: string[] = [];
+  if (sets.length !== 1 || sets[0].trim() !== CI_LINE) out.push(`ci.yml must set the switch exactly once, as: ${CI_LINE}; found ${JSON.stringify(sets.map((s) => s.trim()))}`);
+  else if (at < 0 || ci.indexOf(sets[0]) < at) out.push('the switch in ci.yml is not inside the Run E2E step');
+  return out;
+}
+
+/** Every file that could ship or share the flag, other than the two e2e workflows. */
 function elsewhere(): string[] {
   const hits: string[] = [];
   const files = ['render.yaml', '.env.example', '.env.local.example', 'next.config.ts', 'package.json', 'Dockerfile', 'playwright.config.ts'];
-  for (const d of ['.github/workflows']) for (const f of readdirSync(new URL(`../${d}/`, import.meta.url))) if (f !== 'local-db-e2e.yml' && /\.ya?ml$/.test(f)) files.push(`${d}/${f}`);
+  for (const d of ['.github/workflows']) for (const f of readdirSync(new URL(`../${d}/`, import.meta.url))) if (f !== 'local-db-e2e.yml' && f !== 'ci.yml' && /\.ya?ml$/.test(f)) files.push(`${d}/${f}`);
   for (const f of files) if (existsSync(new URL(`../${f}`, import.meta.url)) && setsFlag(read(f)).length) hits.push(f);
   return hits;
 }
@@ -64,8 +77,9 @@ test('H2 the local-db e2e Run step sets the ops second factor switch, once', () 
   assert.deepEqual(workflowProblems(read(LOCAL_WF)), []);
 });
 
-test('H3 no deployed or shared config sets the ops second factor switch', () => {
+test('H3 no deployed or shared config sets the ops second factor switch, and ci.yml only for the local-database leg', () => {
   assert.deepEqual(elsewhere(), []);
+  assert.deepEqual(ciProblems(read('.github/workflows/ci.yml')), []);
 });
 
 test('H4 the checkers fail on each planted defect', () => {
@@ -88,6 +102,12 @@ test('H4 the checkers fail on each planted defect', () => {
   must(wf, `${FLAG}: '1'`, '', 'flag removed from the Run step', (s) => workflowProblems(s).some((m) => /must set/.test(m)));
   must(wf, `${FLAG}: '1'`, `${FLAG}: '0'`, 'flag set to 0', (s) => workflowProblems(s).some((m) => /must set/.test(m)));
   must(wf, '      - name: Run the specs against the local database', `      - name: Elsewhere\n        env:\n          ${FLAG}: '1'\n      - name: Run the specs against the local database`, 'flag set in another step', (s) => workflowProblems(s).some((m) => /outside the Run step/.test(m)));
+  // ci.yml
+  const ci = read('.github/workflows/ci.yml');
+  must(ci, CI_LINE, '', 'ci.yml no longer sets the switch', (s) => ciProblems(s).some((m) => /exactly once/.test(m)));
+  must(ci, CI_LINE, `${FLAG}: '1'`, 'ci.yml sets it for every run, deployed target included', (s) => ciProblems(s).some((m) => /exactly once/.test(m)));
+  must(ci, CI_LINE, `${FLAG}: \${{ (inputs.base_url == '') && '1' || '' }}`, 'ci.yml ignores cloud_db', (s) => ciProblems(s).some((m) => /exactly once/.test(m)));
+  must(ci, CI_LINE, `${CI_LINE}\n          ${FLAG}: '1'`, 'ci.yml sets it twice', (s) => ciProblems(s).some((m) => /exactly once/.test(m)));
   assert.deepEqual(setsFlag(`# ${FLAG}: '1'\n  // ${FLAG}=1`), [], 'a comment counted as setting the flag');
   assert.equal(setsFlag(`env:\n  ${FLAG}: '1'`).length, 1, 'a real mapping was not seen');
   assert.equal(setsFlag(`${FLAG}=1 next start`).length, 1, 'a shell assignment was not seen');

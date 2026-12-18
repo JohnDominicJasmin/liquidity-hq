@@ -1127,6 +1127,10 @@ jobs:
           QA_FIXTURE_RESET: ${{ (github.event_name == 'workflow_dispatch' && inputs.fixture_reset) && '1' || '' }}
           QA_SHOTS: ${{ (github.event_name == 'workflow_dispatch' && inputs.screenshots) && '1' || '' }}
 
+          # The ops routes want a second factor (#1632, lib/admin-auth.ts requireAdmin) that a password sign-in cannot give, so the "admits an admin" cells need the app's own break-glass switch. '1' ONLY on the local-database
+          # leg (no base_url and cloud_db off): a throwaway runner app on a throwaway database. Empty for a deployed target or the cloud dev database. Never set it in a deployed config; the gate itself is pinned by opsSecondFactor2803.
+          OPS_SECOND_FACTOR_OFF: ${{ (inputs.base_url == '' && !inputs.cloud_db) && '1' || '' }}
+
           # Empty on every automatic event, because the `inputs` context is empty
           # outside a dispatch - so the release gate keeps building the candidate's
           # own commit locally. Set it on a dispatch to test a deployed host and
