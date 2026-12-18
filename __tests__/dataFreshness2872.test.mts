@@ -108,7 +108,8 @@ test('/api/health carries data_age, and stale or unreadable data never changes o
     const res = await GET(new Request('http://localhost/api/health'));
     const body = (await res.json()) as { ok: boolean; data_age: Record<string, unknown> };
     assert.equal(res.status, 200); assert.equal(body.ok, true);
-    assert.deepEqual(body.data_age, { news_s: null, econ_s: 900_000, market_s: 300 });
+    /* RE-ANCHORED for #3390: data_age carries alarm_s too; this stand-in has no api_health table, so it is unreadable, which is null (the alarm's own values are pinned in usageAlarmRecord3390.test.mts). */
+    assert.deepEqual(body.data_age, { news_s: null, econ_s: 900_000, market_s: 300, alarm_s: null });
   } finally { globalThis.fetch = inner; }
 });
 

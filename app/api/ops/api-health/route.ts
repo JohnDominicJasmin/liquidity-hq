@@ -15,6 +15,8 @@ export const dynamic = 'force-dynamic';
 // has stopped being written at all is itself a signal: it means the job that
 // reports it is no longer running.
 const STALE_MS = 30 * 60_000;
+/* A source that reports once a day is not stale after 30 minutes: the daily usage alarm gets a day and two hours. */
+const STALE_MS_BY_SOURCE: Record<string, number> = { 'usage-alarm': 26 * 3_600_000 };
 
 interface Row {
   source: string;
@@ -47,7 +49,7 @@ export const GET = withAdmin(async () => {
     const samples = r.recent?.length ?? 0;
     const successes = r.recent?.filter(Boolean).length ?? 0;
     const rate = samples > 0 ? (successes / samples) * 100 : null;
-    const stale = now - new Date(r.updated_at).getTime() > STALE_MS;
+    const stale = now - new Date(r.updated_at).getTime() > (STALE_MS_BY_SOURCE[r.source] ?? STALE_MS);
 
     /* Status derivation and the known-blocked registry live in
        lib/apiHealthStatus.ts so both are testable without a database, and so
