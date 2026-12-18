@@ -81,7 +81,7 @@ export function bucketHlBands(all: readonly HlPos[], coin: string, mark: number,
 /** The amount on a tooltip: $2.1M, $850K. Nothing else is printed on or beside a band. */
 export function fmtHlUsd(n: number): string {
   if (!Number.isFinite(n)) return '';
-  if (n >= 1_000_000) return '$' + (n / 1_000_000).toFixed(1) + 'M';
+  if (n >= 999_500) return '$' + (n / 1_000_000).toFixed(1) + 'M'; // from 999,500 the K branch would round up to "$1000K"
   if (n >= 1_000) return '$' + Math.round(n / 1_000) + 'K';
   return '$' + Math.round(n);
 }
