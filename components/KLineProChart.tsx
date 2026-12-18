@@ -1416,8 +1416,8 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
             }
           },
           createPointFigures: ({ overlay, coordinates }: { overlay: any; coordinates: Array<{ x: number; y: number }> }) => {
-            const { dir, pending, price, hovered } = overlay.extendData as {
-              dir: 'long' | 'short' | 'locked'; pending: boolean; price?: number; hovered?: boolean;
+            const { dir, pending, price, hovered, word } = overlay.extendData as {
+              dir: 'long' | 'short' | 'locked'; pending: boolean; price?: number; hovered?: boolean; word?: string;
             };
             /* HOLLOW UNTIL THE RULE CONFIRMS (owner, 2026-12-15, #1263; it replaces the 2026-10-22 "solid, identical" choice): a signal still forming on the live candle, or
                still holding its persistence check, is an outline; it turns solid when confirmed and goes away if it fails. */
@@ -1456,7 +1456,7 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
               },
               {
                 type: 'text',
-                attrs: { x: x - 26, y, text: dir === 'long' ? 'Buy' : 'Sell', align: 'center', baseline: 'middle' },
+                attrs: { x: x - 26, y, text: word ?? (dir === 'long' ? 'Buy' : 'Sell'), align: 'center', baseline: 'middle' },
                 styles: { color: pending ? col : '#ffffff', size: 9, weight: 'bold', backgroundColor: 'transparent' },
               },
               ...priceTag(),
@@ -3076,6 +3076,9 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
 
     chart.removeOverlay({ name: 'emaSignal' });
     if (!emaSignal || emaSignal.loading) return;
+    /* The marker's own word, in the reader's language (QA #74); the arrow keeps its size. */
+    const markBuy = tl('CHART_EMA_MARK_BUY');
+    const markSell = tl('CHART_EMA_MARK_SELL');
 
     /* A SIGNAL SITS AT THE PRICE IT FIRED AT (owner, 2026-12-15, #1263): the close of the candle the rule fired on, read from the chart's own bars so a 1000x
        contract is in the chart's unit. A locked (direction-less) marker stays where it was. */
@@ -3092,7 +3095,7 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
         // price is carried in extendData as well as in the point, because
         // createPointFigures only receives screen coordinates - by the time it
         // runs, the price behind the y pixel is gone.
-        extendData: { dir, pending, price, hovered: false },
+        extendData: { dir, pending, price, hovered: false, word: dir === 'long' ? markBuy : markSell },
         points: [{ timestamp: ts, value: price }],
       } as OverlayCreate);
     };
@@ -3103,7 +3106,7 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
     for (const sig of emaSignal.signalLongs)  atFired('long',  sig.firedAt ?? sig.timestamp, sig.pending ?? false);
     for (const sig of emaSignal.signalShorts) atFired('short', sig.firedAt ?? sig.timestamp, sig.pending ?? false);
     for (const f of forming.ema) atFired(f.dir, f.timestamp, true);
-  }, [emaSignal, chartReady, forming, barsTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [emaSignal, chartReady, forming, barsTick, siteLocale, tl('CHART_EMA_MARK_BUY')]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Reversal warnings - RSI divergence, a leading heads-up distinct from the
   //     ribbon's confirmed buy/sell markers above ─────────────────────────────

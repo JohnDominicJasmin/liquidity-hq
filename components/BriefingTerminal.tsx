@@ -810,7 +810,7 @@ export default function BriefingTerminal() {
               background: w.side === 'BUY' ? 'rgba(52,211,153,0.12)' : 'rgba(248,113,113,0.08)',
               color: w.side === 'BUY' ? 'var(--green-2)' : 'var(--red)',
             }}>
-              {t('BRIEFING_WHALE_PREFIX', { side: w.side })}
+              {t('BRIEFING_WHALE_PREFIX', { side: t(w.side === 'BUY' ? 'NEWS_WHALE_SIDE_BUY' : 'NEWS_WHALE_SIDE_SELL') })}
             </div>
             <div className="mb-event-name">
               {w.symbol}, ${(w.usdValue / 1_000_000).toFixed(1)}M @ ${w.price.toLocaleString()}
