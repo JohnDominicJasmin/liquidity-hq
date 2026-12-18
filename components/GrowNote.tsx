@@ -28,6 +28,7 @@ export default function GrowNote({ id, value, onValue, maxLength, placeholder, d
       id={id}
       className="ax-ctl ax-grow"
       rows={1}
+      enterKeyHint="done"
       maxLength={maxLength}
       placeholder={placeholder}
       value={value}
