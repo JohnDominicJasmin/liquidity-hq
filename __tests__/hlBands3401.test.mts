@@ -1,0 +1,267 @@
+/* QA: PR #3401, the Arena's liquidation bands from real Hyperliquid positions. The pure parts run for real; every expected value is worked out by hand
+ * from the rule in the file header, not read back from the function. Wiring is read from source where the real thing needs a server or a browser.
+ *   P1 parseHlPositions: a position is kept only with a size, a positive notional and a positive liquidation price; the sign of the size is the side
+ *   B1 hlStep: half a percent of the mark, two significant digits
+ *   B2 bucketHlBands: long below the mark, short above, wrong side dropped, 15% window, top 40, sums and account counts per bucket, other coins ignored
+ *   B3 hlStepOf and fmtHlUsd: the five see-through steps and the amount text, including the unit edge
+ *   L1 topLeaderboard: the same answer whatever the chunk size (1 byte, 7, 64, whole), braces and quotes inside strings, a bare array, bad rows dropped
+ *   R1 /api/hl-census: no secret configured or no/wrong header is refused, the real checkCronAuth, and the route asks before it starts anything
+ *   R2 /api/hl-levels: nothing older than 30 minutes is "ready", a bad coin is a 400
+ *   C1 the chart layer: nothing when Liq is off (no request), no text on a band, the amount only on hover, tap or focus, bands dropped when the poll failed
+ *   M1 planted defects in hlLevels.ts / hlLeaderboard.ts, each turned red */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
+import * as lv from '../lib/hlLevels.ts';
+import * as lbm from '../lib/hlLeaderboard.ts';
+import { checkCronAuth } from '../lib/cronAuth.ts';
+
+const read = (rel: string) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const close = (a: number, b: number, eps = 1e-9) => Math.abs(a - b) <= eps * Math.max(1, Math.abs(b));
+
+type Lv = Pick<typeof lv, 'parseHlPositions' | 'hlStep' | 'bucketHlBands' | 'hlStepOf' | 'fmtHlUsd'>;
+type Lb = Pick<typeof lbm, 'topLeaderboard'>;
+
+const pos = (coin: string, szi: string, usd: string, liq: string | null) => ({ position: { coin, szi, positionValue: usd, liquidationPx: liq } });
+
+/* ---------- levels ---------- */
+function levelProblems(m: Lv): string[] {
+  const bad: string[] = [];
+  const eq = (name: string, got: unknown, want: unknown) => { if (JSON.stringify(got) !== JSON.stringify(want)) bad.push(`${name}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`); };
+
+  /* P1 */
+  const body = { assetPositions: [
+    pos('BTC', '1.5', '150000.0', '90000.0'),        // long, kept
+    pos('BTC', '-2', '200000', '120000'),            // short, kept
+    pos('ETH', '10', '35000', null),                 // no liquidation price: dropped, never drawn at 0 or the mark
+    pos('ETH', '10', '35000', ''),                   // empty string is missing, not zero
+    pos('ETH', '10', '35000', '0'),                  // zero is not a price
+    pos('ETH', '10', '35000', '-5'),                 // negative is not a price
+    pos('SOL', '0', '1000', '100'),                  // flat position
+    pos('SOL', '5', '0', '100'),                     // no notional
+    pos('SOL', 'abc', '1000', '100'),                // size not a number
+    { position: null }, null, 7, { position: { coin: 5, szi: '1', positionValue: '1', liquidationPx: '1' } },
+  ] };
+  eq('P1 kept', m.parseHlPositions(body), [{ coin: 'BTC', side: 'long', usd: 150000, liq: 90000 }, { coin: 'BTC', side: 'short', usd: 200000, liq: 120000 }]);
+  eq('P1 other bodies', [m.parseHlPositions(null), m.parseHlPositions({}), m.parseHlPositions({ assetPositions: 'x' }), m.parseHlPositions('nope')], [[], [], [], []]);
+
+  /* B1: 100000 -> 500; 3500 -> 17.5 -> 18; 140 -> 0.7; 0.5 -> 0.0025 */
+  if (!close(m.hlStep(100000), 500)) bad.push(`B1 step(100000): ${m.hlStep(100000)}`);
+  if (!close(m.hlStep(3500), 18)) bad.push(`B1 step(3500): ${m.hlStep(3500)}`);
+  if (!close(m.hlStep(140), 0.7)) bad.push(`B1 step(140): ${m.hlStep(140)}`);
+  if (!close(m.hlStep(0.5), 0.0025)) bad.push(`B1 step(0.5): ${m.hlStep(0.5)}`);
+
+  /* B2: mark 100000, step 500, window 85000..115000 */
+  const all = [
+    { coin: 'BTC', side: 'long' as const, usd: 1_000_000, liq: 90_100 },   // bucket floor(90100/500)=180 -> 90000..90500
+    { coin: 'BTC', side: 'long' as const, usd: 500_000, liq: 90_400 },     // same bucket
+    { coin: 'BTC', side: 'long' as const, usd: 700_000, liq: 99_900 },     // 99500..100000
+    { coin: 'BTC', side: 'short' as const, usd: 2_000_000, liq: 110_250 }, // 110000..110500
+    { coin: 'BTC', side: 'long' as const, usd: 9_000_000, liq: 100_500 },  // long ABOVE the mark: stale, dropped
+    { coin: 'BTC', side: 'short' as const, usd: 9_000_000, liq: 99_000 },  // short BELOW the mark: stale, dropped
+    { coin: 'BTC', side: 'long' as const, usd: 9_000_000, liq: 80_000 },   // outside the 15% window
+    { coin: 'BTC', side: 'short' as const, usd: 9_000_000, liq: 120_000 }, // outside the window
+    { coin: 'ETH', side: 'long' as const, usd: 9_000_000, liq: 90_100 },   // another coin
+    { coin: 'BTC', side: 'long' as const, usd: 100, liq: 100_000 },        // exactly on the mark: not below it
+  ];
+  const got = m.bucketHlBands(all, 'BTC', 100_000);
+  eq('B2 bands', got.map((b) => [b.side, b.lo, b.hi, b.usd, b.n]), [['short', 110000, 110500, 2_000_000, 1], ['long', 90000, 90500, 1_500_000, 2], ['long', 99500, 100000, 700_000, 1]]);
+  /* a bucket that straddles the mark (mark 100250, step 500, bucket 100000..100500): a long at 100100 and a short at 100400 stay two bands, never one */
+  const straddle = m.bucketHlBands([{ coin: 'BTC', side: 'long', usd: 1_000_000, liq: 100_100 }, { coin: 'BTC', side: 'short', usd: 2_000_000, liq: 100_400 }], 'BTC', 100_250);
+  eq('B2 straddle', straddle.map((b) => [b.side, b.lo, b.hi, b.usd, b.n]), [['short', 100000, 100500, 2_000_000, 1], ['long', 100000, 100500, 1_000_000, 1]]);
+  eq('B2 bad mark', [m.bucketHlBands(all, 'BTC', 0), m.bucketHlBands(all, 'BTC', -5), m.bucketHlBands(all, 'BTC', NaN)], [[], [], []]);
+  eq('B2 unknown coin', m.bucketHlBands(all, 'DOGE', 100_000), []);
+  /* top 40 by size: 60 distinct buckets of rising size keep the 40 biggest */
+  /* mark 100000, step 500, a 50% window so 60 buckets 500 apart all fit: bucket i holds (i+1)*1000, the 40 biggest are i = 20..59 */
+  const many = Array.from({ length: 60 }, (_v, i) => ({ coin: 'BTC', side: 'short' as const, usd: (i + 1) * 1000, liq: 100_250 + i * 500 }));
+  const top = m.bucketHlBands(many, 'BTC', 100_000, 0.5);
+  eq('B2 top 40 count', top.length, 40);
+  eq('B2 top 40 smallest kept', Math.min(...top.map((b) => b.usd)), 21_000);
+  eq('B2 sorted biggest first', top.every((b, i) => i === 0 || top[i - 1].usd >= b.usd), true);
+
+  /* B3 */
+  eq('B3 steps', [m.hlStepOf(100, 100), m.hlStepOf(81, 100), m.hlStepOf(80, 100), m.hlStepOf(56, 100), m.hlStepOf(55, 100), m.hlStepOf(31, 100), m.hlStepOf(30, 100), m.hlStepOf(13, 100), m.hlStepOf(12, 100), m.hlStepOf(1, 100), m.hlStepOf(50, 0), m.hlStepOf(50, NaN)], [5, 5, 4, 4, 3, 3, 2, 2, 1, 1, 1, 1]);
+  eq('B3 amounts', [m.fmtHlUsd(2_100_000), m.fmtHlUsd(850_000), m.fmtHlUsd(1_000_000), m.fmtHlUsd(950), m.fmtHlUsd(12), m.fmtHlUsd(NaN), m.fmtHlUsd(1_250_000_000)], ['$2.1M', '$850K', '$1.0M', '$950', '$12', '', '$1250.0M']);
+  eq('B3 unit edge: just under a million rounds up into the next unit, not "$1000K"', m.fmtHlUsd(999_600), '$1.0M');
+  return bad;
+}
+
+test('P1, B1-B3. parse, step, buckets, steps and amounts give the hand-worked answers', () => {
+  assert.deepEqual(levelProblems(lv), []);
+});
+
+/* ---------- leaderboard ---------- */
+const A = (n: number) => '0x' + n.toString(16).padStart(40, '0');
+const row = (n: number, bal: number | string, extra = '') => `{"ethAddress":"${A(n)}","accountValue":"${bal}","windowPerformances":[["day",{"pnl":"1","roi":"0.1","vlm":"2"}],["week",{"pnl":"3"}]],"prize":0,"displayName":"x}{\\"y"${extra}}`;
+
+async function viaChunks(m: Lb, text: string, size: number, keep: number) {
+  const bytes = new TextEncoder().encode(text);
+  const stream = new ReadableStream<Uint8Array>({ start(c) { for (let i = 0; i < bytes.length; i += size) c.enqueue(bytes.slice(i, i + size)); c.close(); } });
+  return m.topLeaderboard(stream, keep);
+}
+
+async function leaderboardProblems(m: Lb): Promise<string[]> {
+  const bad: string[] = [];
+  const rows = [row(1, 500), row(2, 9000.5), row(3, 20), row(4, 70000), row(5, 1), row(6, 123456.78), row(7, 0), row(8, 'abc'), `{"ethAddress":"0xnothex","accountValue":"99999999"}`, `{"ethAddress":"${A(9)}"}`, row(10, 30)];
+  const forms: Array<[string, string]> = [
+    ['object', `{"leaderboardRows":[${rows.join(',')}]}`],
+    ['bare array', `[${rows.join(',')}]`],
+    ['object with other keys first', `{"meta":{"a":[1,{"b":2}]},"leaderboardRows":[${rows.join(',')}],"tail":[{"c":3}]}`],
+  ];
+  /* usable rows: 1,2,3,4,5,6,10 (7 has balance 0, 8 is not a number, one has a bad address, one has no balance) = 7; the three largest: 6, 4, 2 */
+  for (const [name, text] of forms) for (const size of [1, 2, 7, 64, 100000]) {
+    const r = await viaChunks(m, text, size, 3);
+    const want = [A(6), A(4), A(2)];
+    if (JSON.stringify(r.top.map((a) => a.address)) !== JSON.stringify(want)) bad.push(`L1 ${name} chunk ${size}: top ${JSON.stringify(r.top.map((a) => a.address.slice(-2)))}`);
+    if (r.rows !== 7) bad.push(`L1 ${name} chunk ${size}: rows ${r.rows}, want 7`);
+    if (r.top[0]?.balance !== 123456.78) bad.push(`L1 ${name} chunk ${size}: first balance ${r.top[0]?.balance}`);
+  }
+  /* upper-case hex is lower-cased */
+  const up = await viaChunks(m, `[{"ethAddress":"0x${'AB'.repeat(20)}","accountValue":"5"}]`, 5, 3);
+  if (up.top[0]?.address !== '0x' + 'ab'.repeat(20)) bad.push('L1 address not lower-cased');
+  /* nothing usable */
+  const none = await viaChunks(m, '{"leaderboardRows":[]}', 3, 3);
+  if (none.top.length !== 0 || none.rows !== 0) bad.push('L1 empty body');
+  /* keep bound with pruning: 100 rows keep 5 */
+  const hundred = `[${Array.from({ length: 100 }, (_v, i) => row(i + 1, i + 1)).join(',')}]`;
+  const k5 = await viaChunks(m, hundred, 13, 5);
+  if (JSON.stringify(k5.top.map((a) => a.balance)) !== '[100,99,98,97,96]' || k5.rows !== 100) bad.push(`L1 keep 5 of 100: ${JSON.stringify(k5.top.map((a) => a.balance))} rows ${k5.rows}`);
+  return bad;
+}
+
+test('L1. topLeaderboard gives one answer whatever the chunk size and body form', async () => {
+  assert.deepEqual(await leaderboardProblems(lbm), []);
+});
+
+/* ---------- routes ---------- */
+test('R1. /api/hl-census is closed without the secret, and asks before it starts anything', () => {
+  const saved = process.env.CRON_SECRET;
+  try {
+    delete process.env.CRON_SECRET;
+    assert.equal(checkCronAuth(new Request('http://x/api/hl-census', { method: 'POST', headers: { 'x-cron-secret': 'anything' } })), false, 'no secret configured must refuse');
+    process.env.CRON_SECRET = 'right-secret';
+    assert.equal(checkCronAuth(new Request('http://x', { method: 'POST' })), false, 'no header');
+    assert.equal(checkCronAuth(new Request('http://x', { method: 'POST', headers: { 'x-cron-secret': 'wrong-secret' } })), false, 'wrong header');
+    assert.equal(checkCronAuth(new Request('http://x?x-cron-secret=right-secret', { method: 'POST' })), false, 'a secret in the address is not read');
+    assert.equal(checkCronAuth(new Request('http://x', { method: 'POST', headers: { 'x-cron-secret': 'right-secret' } })), true, 'the right header passes');
+  } finally { if (saved === undefined) delete process.env.CRON_SECRET; else process.env.CRON_SECRET = saved; }
+  const src = read('app/api/hl-census/route.ts');
+  const auth = src.indexOf('checkCronAuth(req)'), start = src.indexOf('startCensus()');
+  assert.ok(auth > 0 && start > auth, 'the secret is checked BEFORE the census starts');
+  assert.match(src, /if \(!checkCronAuth\(req\)\) return NextResponse\.json\(\{ error: 'unauthorized' \}, \{ status: 401 \}\);/);
+  assert.match(src, /export async function POST\(/);
+  assert.ok(!/export async function GET\(/.test(src), 'a GET must not start a 75-minute job');
+});
+
+test('R2. /api/hl-levels: stale means not ready, a bad coin is a 400', () => {
+  const src = read('app/api/hl-levels/route.ts');
+  assert.match(src, /const STALE_MS = 30 \* 60 \* 1000;/);
+  assert.match(src, /if \(!snap \|\| Date\.now\(\) - snap\.at > STALE_MS \|\| mult === null \|\| !mark\) return NextResponse\.json\(\{ ready: false, bands: \[\] \}\);/);
+  assert.match(src, /if \(!\/\^\[A-Z0-9\]\{2,12\}\$\/\.test\(coin\)\) return NextResponse\.json\(\{ ready: false, bands: \[\] \}, \{ status: 400 \}\);/);
+  assert.ok(src.indexOf('STALE_MS') < src.indexOf('bucketHlBands('), 'the age is judged before any band is built');
+  assert.match(src, /'cache-control': 'public, s-maxage=30'/);
+  assert.ok(!/s-maxage[^\n]*\n[^\n]*ready: false/.test(src), 'a not-ready answer is not cached');
+});
+
+/* ---------- chart layer ---------- */
+function chartProblems(src: string): string[] {
+  const bad: string[] = [];
+  if (!/if \(!show\) return;\n\s*const ctl = new AbortController\(\);/.test(src)) bad.push('with Liq off the component still makes a request');
+  if (!/if \(!show\) return null;/.test(src)) bad.push('with Liq off the component still draws');
+  if (!/const bands = show && failed !== sym && data\?\.ready \? data\.bands : \[\];/.test(src)) bad.push('bands are not dropped when the poll failed or the layer is off or not ready');
+  if (!/const data = got && got\.coin === sym \? got : null;/.test(src)) bad.push('an answer for another coin is used');
+  /* no text on a band: the only text inside the button is the tooltip, shown for the active band, and it is the amount and nothing else */
+  const btn = src.match(/<button[\s\S]*?<\/button>/);
+  if (!btn) bad.push('no band button found');
+  else {
+    const inner = btn[0].replace(/style=\{\{[\s\S]*?\}\}\n?\s*>/, '>');
+    const texts = [...inner.matchAll(/\{([^{}]*)\}/g)].map((m) => m[1]);
+    if (!/\{active === i && \(/.test(btn[0])) bad.push('the tooltip is not limited to the active band');
+    if (!/\}>\{fmtHlUsd\(p\.band\.usd\)\}<\/span>/.test(btn[0])) bad.push('the tooltip is not the amount alone');
+    if (/t\('/.test(btn[0])) bad.push('a label is printed on or in a band');
+    const kids = btn[0].match(/\n\s*>\n([\s\S]*?)<\/button>/)?.[1] ?? null;
+    if (kids === null) bad.push('the band button children were not found');
+    else if (!/^\s*\{active === i && \([\s\S]*\)\}\s*$/.test(kids)) bad.push('something other than the hover/tap/focus tooltip is inside the band');
+    if (!texts.some((x) => x.includes('fmtHlUsd'))) bad.push('no amount anywhere');
+  }
+  for (const h of ['onMouseEnter', 'onMouseLeave', 'onFocus', 'onBlur', 'onClick']) if (!src.includes(h + '=')) bad.push(`${h} missing: hover, tap and focus must all show the amount`);
+  if (!/aria-label=\{fmtHlUsd\(p\.band\.usd\)\}/.test(src)) bad.push('the band has no accessible name');
+  if (!/\(failed === sym \|\| \(data && !data\.ready\)\) && \(/.test(src)) bad.push('the not-available line condition changed');
+  return bad;
+}
+
+test('C1. the chart layer: nothing when Liq is off, no text on a band, the amount on hover, tap or focus', () => {
+  assert.deepEqual(chartProblems(read('components/HlBands.tsx')), []);
+  const chart = read('components/KLineProChart.tsx');
+  assert.match(chart, /<HlBands chartRef=\{chartRef\} ready=\{chartReady\} coin=\{coin\} show=\{showLiq\} \/>/, 'the layer is fed the Liq button state');
+});
+
+/* ---------- planted defects ---------- */
+test('M1. planted defects are caught', async () => {
+  const dir = new URL('./.mut-hl3401/', import.meta.url);
+  mkdirSync(dir, { recursive: true });
+  try {
+    const lvSrc = read('lib/hlLevels.ts');
+    const lbSrc = read('lib/hlLeaderboard.ts');
+    const lvMuts: Array<[string, string, string]> = [
+      ['long on the wrong side kept', 'p.side === \'long\' ? p.liq >= mark : p.liq <= mark', 'false'],
+      ['sides swapped', 'p.side === \'long\' ? p.liq >= mark : p.liq <= mark', 'p.side === \'long\' ? p.liq <= mark : p.liq >= mark'],
+      ['window ignored', 'if (p.liq < lo || p.liq > hi) continue;', ''],
+      ['window 30%', 'windowPct = 0.15', 'windowPct = 0.30'],
+      ['top 5 not 40', 'max = 40', 'max = 5'],
+      ['smallest kept', '.sort((a, b) => b.usd - a.usd)', '.sort((a, b) => a.usd - b.usd)'],
+      ['missing price counts as zero', 'const liq = pos(p.liquidationPx);', 'const liq = Number(p.liquidationPx) || 1;'],
+      /* "v.trim() === ''" is not mutated: Number('') is 0, which the positive-number test refuses anyway, so removing it changes no answer (an equivalent mutant) */
+      ['flat position kept', 'szi === 0 || ', ''],
+      ['sign of size read backwards', "szi > 0 ? 'long' : 'short'", "szi > 0 ? 'short' : 'long'"],
+      ['step is 1%', 'mark * 0.005', 'mark * 0.01'],
+      ['accounts not counted', 'b.n += 1;', ''],
+      ['buckets mix sides', 'const key = `${p.side}:${k}`;', 'const key = `${k}`;'],
+      ['step 5 from 70%', 'r > 0.8 ? 5', 'r > 0.7 ? 5'],
+    ];
+    for (const [name, from, to] of lvMuts) {
+      const out = lvSrc.replace(from, () => to);
+      assert.notEqual(out, lvSrc, `mutation did not apply: ${name}`);
+      const f = new URL(`./lv-${name.replace(/\W+/g, '-')}.mts`, dir);
+      writeFileSync(f, out);
+      const m = (await import(f.href)) as Lv;
+      let caught = false;
+      try { caught = levelProblems(m).length > 0; } catch { caught = true; }
+      assert.ok(caught, `NOT caught: ${name}`);
+    }
+    const lbMuts: Array<[string, string, string]> = [
+      ['strings not tracked', "if (c === '\"') { inStr = true; continue; }", ''],
+      ['escapes not tracked', "else if (c === '\\\\') esc = true;", ''],
+      ['row cut lost across chunks', 'if (buf !== null) { buf += chunk.slice(from); from = 0; }', ''],
+      ['keeps the smallest', 'top.sort((a, b) => b.balance - a.balance).slice(0, keep)', 'top.sort((a, b) => a.balance - b.balance).slice(0, keep)'],
+      ['address not validated', 'ADDRESS.test(r.ethAddress)', 'true'],
+      ['zero balance counted', 'Number.isFinite(balance) && balance > 0', 'Number.isFinite(balance)'],
+      ['no lower-casing', 'r.ethAddress.toLowerCase()', 'r.ethAddress'],
+    ];
+    for (const [name, from, to] of lbMuts) {
+      const out = lbSrc.replace(from, () => to);
+      assert.notEqual(out, lbSrc, `mutation did not apply: ${name}`);
+      const f = new URL(`./lb-${name.replace(/\W+/g, '-')}.mts`, dir);
+      writeFileSync(f, out);
+      const m = (await import(f.href)) as Lb;
+      let caught = false;
+      try { caught = (await leaderboardProblems(m)).length > 0; } catch { caught = true; }
+      assert.ok(caught, `NOT caught: ${name}`);
+    }
+    const chart = read('components/HlBands.tsx');
+    const chartMuts: Array<[string, string, string]> = [
+      ['request made with Liq off', 'if (!show) return;\n    const ctl', 'const ctl'],
+      ['drawn with Liq off', 'if (!show) return null;', ''],
+      ['old bands kept after a failed poll', 'show && failed !== sym && data?.ready', 'show && data?.ready'],
+      ['another coin answer used', 'got && got.coin === sym ? got : null', 'got'],
+      ['text printed on the band', '{active === i && (', "{'Long'}{active === i && ("],
+      ['hover missing', 'onMouseEnter={() => setActive(i)}', ''],
+      ['focus missing', 'onFocus={() => setActive(i)}', ''],
+    ];
+    for (const [name, from, to] of chartMuts) {
+      const out = chart.replace(from, () => to);
+      assert.notEqual(out, chart, `mutation did not apply: ${name}`);
+      assert.notDeepEqual(chartProblems(out), [], `NOT caught: ${name}`);
+    }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
