@@ -3,8 +3,8 @@
  * The venue's leaderboard is one undocumented JSON file of about 40 MB. The web service has 512 MB, so it is never held whole and never passed to
  * JSON.parse: lib/hlLeaderboard.ts reads it in chunks and keeps only the largest accounts. Memory stays at one chunk plus a few thousand small records.
  *
- * Vaults are left out by asking the venue's own vault endpoint about the largest accounts in order (weight 20, so one every two seconds, about
- * 600 of the 1,200 a minute the venue allows per address): 1,100 accounts take about 37 minutes, which is why this runs in the background after the
+ * Vaults are left out by asking the venue's own vault endpoint about the largest accounts in order (weight 20, so one every four seconds, about
+ * 300 of the 1,200 a minute the venue allows per address): 1,100 accounts take about 75 minutes, which is why this runs in the background after the
  * cron route has answered. If the leaderboard looks wrong, or no vault turns up among the 50 largest accounts (the biggest on the venue are vaults,
  * so none means the check is not working), nothing is written and the last good list stays. */
 import 'server-only';
@@ -16,7 +16,7 @@ import { topLeaderboard, type Account } from './hlLeaderboard.ts';
 const LEADERBOARD = 'https://stats-data.hyperliquid.xyz/Mainnet/leaderboard';
 const TARGET = 1100;
 const CANDIDATES = 1500;
-const GAP_MS = 2000;
+const GAP_MS = 4000;
 const MIN_ROWS = 5000;
 
 async function isVault(address: string): Promise<boolean> {
