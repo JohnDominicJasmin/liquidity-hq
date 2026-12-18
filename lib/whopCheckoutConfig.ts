@@ -16,7 +16,7 @@ import { getWhopEmbed, type CheckoutPlan } from './checkout.ts';
 import { API_VERSION_DATE, whopApiBase, whopApiKey } from './whopCancel.ts';
 import { WHOP_ACCOUNT_METADATA_KEY } from './whopEntitlement.ts';
 
-const TIMEOUT_MS = 12_000;
+const TIMEOUT_MS = 6_000;
 type Env = Record<string, string | undefined>;
 
 /** The plan ids this host sells, from its own checkout links. A plan id that is not one of them is never sent to Whop. */

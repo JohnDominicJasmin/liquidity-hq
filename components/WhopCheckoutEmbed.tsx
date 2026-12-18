@@ -47,7 +47,7 @@ const COMPACT_CLASSES = {
 };
 
 const LOAD_TIMEOUT_MS = 15_000;
-const CONFIG_TIMEOUT_MS = 15_000;
+const CONFIG_TIMEOUT_MS = 8_000;
 
 /* THE CHECKOUT OUR SERVER MAKES FOR THIS ACCOUNT (#1630 item 37). Before the element opens, the page asks /api/whop/checkout for a checkout configuration that carries the
  * signed-in account's id; the payment then goes to that account even when the buyer pays with another email. Any failure (no key on this host, Whop refusing, a slow answer,
