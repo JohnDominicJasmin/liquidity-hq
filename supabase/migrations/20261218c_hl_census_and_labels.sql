@@ -1,5 +1,5 @@
 -- NOT YET APPLIED TO ANY DATABASE. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso (PM, before the release deploy); DEV on wdtjhrilakoitfcezxpx.
--- The tracked Hyperliquid accounts behind the Arena's liquidation bands (written daily by .github/workflows/hl-census.yml through /api/hl-census,
+-- The tracked Hyperliquid accounts behind the Arena's liquidation bands (rebuilt daily by /api/hl-census, called by cron-job.org,
 -- read by lib/hlSweep.ts), and the one label the chart shows when the bands cannot be read. Additive. Idempotent.
 -- Row-level security stays ON with no policy: only the service role (the server) reads or writes the list. Addresses are public on-chain, but nothing
 -- needs a browser to read them.

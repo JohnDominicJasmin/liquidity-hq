@@ -1,6 +1,6 @@
 /* Server only. Keeps the latest positions of the tracked Hyperliquid accounts in memory and refreshes them in the background.
  *
- * WHO IS TRACKED. The census table (lhq_hl_census), written once a day by the hl-census workflow: the largest accounts on the venue's leaderboard
+ * WHO IS TRACKED. The census table (lhq_hl_census), rebuilt once a day by /api/hl-census: the largest accounts on the venue's leaderboard
  * with vaults taken out. Production sweeps all of them; every other service sweeps 20, because dev, qa and staging share one outbound address and
  * the venue's limit is per address (1,200 weight a minute; one account is weight 2).
  *
