@@ -1495,6 +1495,8 @@ function Inner() {
             </div>
           </div>
 
+          {/* Deleting the LAST rule empties the list and the block below unmounts with the phone Undo row inside it (QA, 142h): the row is shown here instead while the list is empty. */}
+          {rules.length === 0 && undo.inlineFor('rule') ? <div style={{ marginBottom: 16 }}>{undo.inlineFor('rule')}</div> : null}
           {/* Active rules list */}
           {rules.length > 0 && (
             <div style={{ marginBottom: 16 }}>

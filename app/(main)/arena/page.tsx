@@ -3643,6 +3643,9 @@ function ArenaContent() {
           look more trustworthy than it is. Only shows on 1m/5m/15m/30m. */}
       <HigherTfMoveBadge coin={selectedCoin} tf={readTf} signalDir={activeSignal.signalDir} />
       {/* ── SESSION HISTORY ── */}
+      {/* The Undo toast and the phone Undo row are mounted OUTSIDE the history gate (QA, 142h): Clear empties the list, and a host inside the gate left with it, so nothing offered Undo while the clear still went through after 6 s. */}
+      {undo.node}
+      {history.length === 0 && <div style={{ marginTop: 20 }}>{undo.inlineFor('history')}</div>}
       {history.length > 0 && (
         <div style={{ marginTop: 20 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
@@ -3656,7 +3659,6 @@ function ArenaContent() {
               }}
               style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt-dim)', background: 'none', border: 'none', cursor: 'pointer', padding: '2px 6px' }}
             >{t('ARENA_SESSION_HISTORY_CLEAR_BUTTON')}</button>
-            {undo.node}
           </div>
           {undo.inlineFor('history')}
 
