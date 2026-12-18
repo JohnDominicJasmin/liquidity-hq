@@ -51,11 +51,12 @@ jobs:
             case "$k" in ANON_KEY|SERVICE_ROLE_KEY) echo "::add-mask::$v" ;; esac
             echo "LOCAL_$k=$v" >> "$GITHUB_ENV"
           done < status.clean
-      - name: Seed the fixture accounts and rows
+      - name: Seed the fixture accounts rows and label rows
         run: |
           set -euo pipefail
           node qa/localdb/seed.mjs e2e-local.env
           cat e2e-local.env >> "$GITHUB_ENV"
+          node qa/localdb/seed-labels.mjs
         env:
           LOCAL_SUPABASE_URL: ${{ env.LOCAL_API_URL }}
           LOCAL_SERVICE_ROLE_KEY: ${{ env.LOCAL_SERVICE_ROLE_KEY }}
