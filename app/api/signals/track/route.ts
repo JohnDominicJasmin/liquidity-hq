@@ -59,6 +59,8 @@ async function fetchBybitKlines(sym: string, interval: string, limit: number): P
  * MEASURED, because "has a fallback now" is worth less than how much of the route it covers: all 8 of
  * the 8 TRACKED_COINS carry BOTH a Binance and a Bybit symbol, so 100% of this route's fetches were
  * single-venue and all 8 gain a second one. There is no coin here for which this changes nothing. */
+const FAILOVER_REPORT_EVERY_MS = 60 * 60_000;
+const lastFailoverReportAt = new Map<string, number>();
 async function fetchOHLCV(coin: CoinId, tf: string, limit: number): Promise<OHLCV[]> {
   const bnSym = BINANCE_SYMS[coin];
   const bySym = BYBIT_SYMS[coin];
@@ -67,6 +69,12 @@ async function fetchOHLCV(coin: CoinId, tf: string, limit: number): Promise<OHLC
     bySym ? { venue: 'Bybit',           run: () => fetchBybitKlines(bySym, TF_BY[tf], limit) } : null,
   ], `${coin}/${tf}`, (failed, _err, next) => {
     /* THE FAILOVER IS COUNTED (#1651): 'intermittent' becomes a rate. FIXED TEXT, tags only for the two venue names: nothing from the request, the coin or the error body leaves the process. */
+    /* ONCE AN HOUR PER PAIR (#1651 triage): one outage sent 160 events and the error tracker's plan holds 1,000 a month. Every failover is still a log line. */
+    console.warn(`[signals-track] venue failover: ${failed} -> ${next}`);
+    const key = `${failed}>${next}`;
+    const now = Date.now();
+    if (now - (lastFailoverReportAt.get(key) ?? 0) < FAILOVER_REPORT_EVERY_MS) return;
+    lastFailoverReportAt.set(key, now);
     Sentry.captureMessage('signals-track venue failover', { level: 'warning', tags: { route: 'signals-track', failed, next } });
   });
 }
