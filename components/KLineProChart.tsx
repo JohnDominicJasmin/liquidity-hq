@@ -4478,7 +4478,7 @@ function fmtPx(n: number): string {
    harder ($4.2M, $840K) than the feed's two-decimal version. */
 function fmtLiqUsd(n: number): string {
   if (!Number.isFinite(n)) return '';
-  if (n >= 1_000_000) return '$' + (n / 1_000_000).toFixed(1) + 'M';
+  if (n >= 999_500) return '$' + (n / 1_000_000).toFixed(1) + 'M'; // from 999,500 the K line below would round up to "$1000K"
   if (n >= 1_000)     return '$' + Math.round(n / 1_000) + 'K';
   return '$' + Math.round(n);
 }
