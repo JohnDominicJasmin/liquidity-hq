@@ -754,6 +754,59 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    /* THE NEXT RELEASE ENTRY (text by Dev, DATE AND TAG ARE PLACEHOLDERS: PM sets both at release; the date is the tagged commit's UTC date, rule 22). What is merged in dev since v2026.12.18 and customer-visible: the Arena at the full width of the screen, the liquidation bands behind the chart's Liq button (the largest Hyperliquid accounts we track; the amount on hover, tap or focus), the short-heavy and long-heavy counts gone from the Arena coin bar, and the News war and geopolitics tags and the Events notes in the reader's language. Nothing customer-visible is left out. Five languages; the Korean, Chinese, Russian and Arabic are AI-drafted and have not been read by a native speaker (the changelog is not legal text). */
+    date: '2026-12-19',
+    tag: 'v2026.12.19',
+    items: [
+      "The Arena runs the full width of your screen, so the chart is bigger on wide monitors.",
+      "Turn on Liq on the Arena chart to see where positions on the largest Hyperliquid accounts we track could be liquidated, as soft bands on the price. Hover over a band, or tap it, to see its size.",
+      "The coin bar on the Arena no longer shows the short-heavy and long-heavy counts.",
+      "The war and geopolitics tags on News, and the short notes under each event, read in your language instead of English.",
+    ],
+    groups: [
+      { title: "Arena", items: [
+        "The Arena runs the full width of your screen, so the chart is bigger on wide monitors.",
+        "Turn on Liq on the Arena chart to see where positions on the largest Hyperliquid accounts we track could be liquidated, as soft bands on the price. Hover over a band, or tap it, to see its size.",
+        "The coin bar on the Arena no longer shows the short-heavy and long-heavy counts.",
+      ] },
+      { title: "Languages", items: ["The war and geopolitics tags on News, and the short notes under each event, read in your language instead of English."] },
+    ],
+    translations: {
+      ko: [
+        { title: "아레나", items: [
+          "아레나가 화면 전체 너비로 표시되어 넓은 모니터에서 차트가 더 크게 보입니다.",
+          "아레나 차트에서 Liq를 켜면, 우리가 추적하는 대형 Hyperliquid 계정의 포지션이 청산될 수 있는 가격대가 가격 위에 옅은 띠로 표시됩니다. 띠에 마우스를 올리거나 탭하면 규모가 나옵니다.",
+          "아레나의 코인 바에서 숏 쏠림·롱 쏠림 개수가 더 이상 표시되지 않습니다.",
+        ] },
+        { title: "언어", items: ["뉴스의 전쟁·지정학 태그와 이벤트 아래의 짧은 설명이 이제 영어 대신 내 언어로 표시됩니다."] },
+      ],
+      zh: [
+        { title: "Arena", items: [
+          "Arena 现在占满屏幕全宽，宽屏上的图表更大。",
+          "在 Arena 图表上打开 Liq，就能看到我们追踪的大型 Hyperliquid 账户的仓位可能在哪些价位被清算，以淡色色带叠在价格上。把鼠标移到色带上或点按，即可看到其规模。",
+          "Arena 的币种栏不再显示偏空和偏多的数量。",
+        ] },
+        { title: "语言", items: ["新闻里的战争和地缘政治标签，以及每个事件下方的简短说明，现在用你的语言显示，不再是英文。"] },
+      ],
+      ru: [
+        { title: "Арена", items: [
+          "Арена теперь занимает всю ширину экрана, поэтому на широких мониторах график больше.",
+          "Включите Liq на графике Арены, чтобы увидеть, где могут быть ликвидированы позиции крупнейших отслеживаемых нами аккаунтов Hyperliquid: это мягкие полосы поверх цены. Наведите курсор на полосу или коснитесь её, чтобы увидеть размер.",
+          "Панель монеты на Арене больше не показывает число перекосов в шорт и в лонг.",
+        ] },
+        { title: "Языки", items: ["Теги войны и геополитики в Новостях и короткие пояснения под событиями теперь на вашем языке, а не на английском."] },
+      ],
+      ar: [
+        { title: "الساحة", items: [
+          "تعرض الساحة الآن بعرض الشاشة كاملًا، فيكبر المخطط على الشاشات العريضة.",
+          "فعّل Liq على مخطط الساحة لترى الأسعار التي قد تُصفّى عندها مراكز أكبر حسابات Hyperliquid التي نتتبعها، على هيئة نطاقات خفيفة فوق السعر. مرّر المؤشر فوق النطاق أو المسه لترى حجمه.",
+          "شريط العملة في الساحة لم يعد يعرض عدد الميل إلى البيع وإلى الشراء.",
+        ] },
+        { title: "اللغات", items: ["وسوم الحرب والجيوسياسة في الأخبار والملاحظات القصيرة تحت كل حدث تظهر الآن بلغتك بدل الإنجليزية."] },
+      ],
+    },
+  },
+  {
     /* THE v2026.12.18 RELEASE ENTRY (text by Dev, from the release paperwork draft; date is the tag's UTC %cs, rule 22). Everything user-visible merged into dev since v2026.12.17: the Undo toast above the cookie bar, Ask AI on tablets, Sign In keeps the page,
        the whale and signal-age words and the chart Buy/Sell marks in the reader's language, the growing alert note, a long note on a phone, Undo after Clear on the Arena and after the last Journal rule, the Markets first-visit tip, the coin card setup text in full.
        Work with no customer-visible change (error reporting, the usage alarm, tests, docs) is left out on purpose. Five languages; the Korean, Chinese, Russian and Arabic are AI-drafted and have not been read by a native speaker (the changelog is not legal text). */
