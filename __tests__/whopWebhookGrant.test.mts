@@ -56,11 +56,12 @@ type Fail = null | 'rpc' | 'auth' | 'subsRead' | 'earliest' | 'subsWrite';
 const db = {
   events: new Map<string, Record<string, unknown>>(), subs: new Map<string, Record<string, unknown>>(),
   users: new Map<string, { id: string; email: string; email_confirmed_at: string | null }>(),
+  authFailFor: new Set<string>(),
   writes: [] as string[], tables: new Set<string>(), fail: null as Fail, seq: 0, failDelete: false as false | 'delivery' | 'all',
   /* #2320: how the atomic extend answers. null = the function is not installed (404 PGRST202), so the old read-compute-write path runs; the rest are what the database function can say. */
   extend: null as null | 'granted' | 'admin' | 'error', extendArgs: [] as Record<string, unknown>[],
   reset() {
-    this.events.clear(); this.subs.clear(); this.users.clear(); this.writes = []; this.tables.clear(); this.fail = null; this.failDelete = false; this.seq = 0; this.extend = null; this.extendArgs = [];
+    this.events.clear(); this.subs.clear(); this.users.clear(); this.writes = []; this.tables.clear(); this.fail = null; this.failDelete = false; this.seq = 0; this.extend = null; this.extendArgs = []; this.authFailFor.clear();
     this.users.set(USER_ID, { id: USER_ID, email: USER_EMAIL, email_confirmed_at: '2026-01-01T00:00:00Z' });
   },
 };
@@ -80,6 +81,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const adm = p.match(/^\/auth\/v1\/admin\/users\/(.+)$/);
   if (adm) {
     if (db.fail === 'auth') return json(500, { message: 'auth boom' });
+    if (db.authFailFor.has(adm[1])) return json(500, { message: 'auth boom for one id' });   /* #3186: only the NAMED account's read fails */
     const u = db.users.get(adm[1]); return u ? json(200, u) : json(404, { message: 'User not found' });
   }
 
@@ -707,4 +709,47 @@ test('M8. a payment with no paid_at, or an unreadable one, counts as before (fro
   fresh(); await POST(req(pay({}, { id: 'pay_m8b', paid_at: 'not a date' }))); const d2 = daysFromNow(db.subs.get(USER_ID)!.current_period_end); assert.ok(d2 > 28 && d2 < 32, `unreadable paid_at: ${d2}`);
   fresh(); const paid = new Date(Date.now() - 3600_000).toISOString(); await POST(req(pay({}, { id: 'pay_m8c', paid_at: paid }))); const first = endOf(USER_ID);
   await POST(req(pay({}, { id: 'pay_m8c', paid_at: paid }), { id: 'msg_replay_1' })); assert.equal(endOf(USER_ID), first, 'a replay of the same payment counted again');
+});
+
+/* ═══ #3186: the account our own checkout named is asked first ═══ */
+const B_ID = '55555555-5555-4555-8555-555555555555'; const B_EMAIL = 'second@example.test';
+const named = (id: unknown) => ({ metadata: { lhq_account_id: id } });
+test('Q1. a payment that names an account in its metadata grants THAT account, whatever email the payer paid with, with no pending claim and no review', async () => {
+  const POST = await load(); fresh();
+  db.users.set(A_ID, { id: A_ID, email: A_EMAIL, email_confirmed_at: '2026-01-01T00:00:00Z' });
+  const res = await POST(req(pay({}, { id: 'pay_q1', ...named(A_ID), user: { id: 'user_w', email: 'someone.else@example.test' } })));
+  assert.equal(res.status, 200); assert.equal(db.subs.get(A_ID)?.role, 'pro', 'the named account was not granted');
+  assert.equal(db.subs.has(USER_ID), false, 'the payer-email account was granted too'); assert.equal(claims(), 0); assert.equal(reviews().length, 0, 'the email-equals-account check ran on the named path');
+});
+test('Q2. the named account beats the membership link, and the link beats the email (order: named, link, email)', async () => {
+  const POST = await load(); fresh();
+  db.users.set(A_ID, { id: A_ID, email: A_EMAIL, email_confirmed_at: '2026-01-01T00:00:00Z' }); db.users.set(B_ID, { id: B_ID, email: B_EMAIL, email_confirmed_at: '2026-01-01T00:00:00Z' });
+  linkTo('mem_q2', A_ID);
+  await POST(req(pay({}, { id: 'pay_q2', membership_id: 'mem_q2', ...named(B_ID) })));
+  assert.equal(db.subs.get(B_ID)?.role, 'pro', 'the named account lost to the link'); assert.equal(db.subs.has(A_ID), false, 'the linked account was granted although the checkout named another'); assert.equal(db.subs.has(USER_ID), false);
+  fresh(); db.users.set(A_ID, { id: A_ID, email: A_EMAIL, email_confirmed_at: '2026-01-01T00:00:00Z' }); linkTo('mem_q2b', A_ID);
+  await POST(req(pay({}, { id: 'pay_q2b', membership_id: 'mem_q2b' })));
+  assert.equal(db.subs.get(A_ID)?.role, 'pro', 'with no name the link no longer decides'); assert.equal(db.subs.has(USER_ID), false, 'the email beat the link');
+});
+test('Q3. a named account that is gone or unconfirmed is not granted; the link, then the email, decide as before', async () => {
+  const POST = await load(); fresh();
+  const U_ID = '66666666-6666-4666-8666-666666666666'; db.users.set(U_ID, { id: U_ID, email: 'unc@example.test', email_confirmed_at: null }); db.users.set(A_ID, { id: A_ID, email: A_EMAIL, email_confirmed_at: '2026-01-01T00:00:00Z' }); linkTo('mem_q3', A_ID);
+  await POST(req(pay({}, { id: 'pay_q3a', membership_id: 'mem_q3', ...named(U_ID) })));
+  assert.equal(db.subs.has(U_ID), false, 'an unconfirmed named account was granted'); assert.equal(db.subs.get(A_ID)?.role, 'pro', 'the link did not decide after an unusable name');
+  fresh(); await POST(req(pay({}, { id: 'pay_q3b', ...named('77777777-7777-4777-8777-777777777777') })));
+  assert.equal(db.subs.get(USER_ID)?.role, 'pro', 'a name that is no account must fall back to the payer email'); assert.equal(db.subs.has('77777777-7777-4777-8777-777777777777'), false);
+});
+test('Q4. metadata that is not a uuid is "none": the payer email decides, and the email-equals-account check still applies to it', async () => {
+  const POST = await load();
+  for (const bad of ['not-a-uuid', '', 12345, null, { x: 1 }]) {
+    fresh(); await POST(req(pay({}, { id: 'pay_q4', ...named(bad) })));
+    assert.equal(db.subs.get(USER_ID)?.role, 'pro', `${JSON.stringify(bad)}: the email path did not grant the payer`);
+  }
+  fresh(); await POST(req(pay({}, { id: 'pay_q4x', ...named('not-a-uuid'), user: { id: 'user_w', email: 'nobody@example.test' } })));
+  assert.equal(db.subs.size, 0, 'a bad name plus an unknown email was granted'); assert.equal(claims(), 1, 'it must wait as a pending claim');
+});
+test('Q5. the named account\'s own read failing is an error, never a grant to the payer-email account or anyone else', async () => {
+  const POST = await load(); fresh(); const NAMED = '88888888-8888-4888-8888-888888888888'; db.authFailFor.add(NAMED);
+  const res = await POST(req(pay({}, { id: 'pay_q5', ...named(NAMED) })));
+  assert.ok(res.status >= 500, `an unreadable named account answered ${res.status}`); assert.equal(db.subs.size, 0, 'someone was granted although the named account could not be read');
 });
