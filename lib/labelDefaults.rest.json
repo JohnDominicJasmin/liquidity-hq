@@ -2130,7 +2130,6 @@
   "NEWS_WHALE_NOTE_SELL": "Distribution signal - sell pressure incoming",
   "NEWS_WHALE_NOTE_SELL2": "Large sell-side activity",
   "NEWS_WHALE_ASK_PROMPT": "A whale just {action} {usd} of {symbol} at ${price}. What does this mean for the next 1-4 hours?",
-  "CHART_LIQ_HL_UNAVAILABLE": "Hyperliquid levels are not available right now",
   "NEWS_GEO_EMPTY": "No war/conflict alerts yet",
   "NEWS_GEO_TAG_FED_SPEECH": "Fed speech",
   "NEWS_GEO_TAG_TRUMP_TARIFF": "Trump/tariff",

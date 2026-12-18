@@ -538,6 +538,7 @@
   "NEWS_TIME_JUST_NOW": "just now",
   "NEWS_TIME_MINUTES_AGO": "{n}m ago",
   "NEWS_TIME_HOURS_AGO": "{n}h ago",
+  "CHART_LIQ_HL_UNAVAILABLE": "Hyperliquid levels are not available right now",
   "NEWS_EVENTS_IMPACT_WORD_HIGH": "High",
   "NEWS_EVENTS_IMPACT_WORD_MED": "Medium",
   "SETUP_SCANNER_STAT_FUNDING": "Funding",
