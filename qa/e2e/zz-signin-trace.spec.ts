@@ -3,6 +3,7 @@
  * Each leg records every main-frame URL (history changes included) until it settles, and says where it ended. No secret is printed: the fixture password is never logged,
  * the new account's password is generated here. Emails are example.test. */
 import { test, type Page, type Browser, type BrowserContext } from '@playwright/test';
+import { signedInContext } from './_auth';
 
 const BASE = 'http://localhost:3100';
 const MAIL = process.env.QA_MAILPIT || 'http://127.0.0.1:54324';
@@ -37,7 +38,11 @@ async function describePage(page: Page, label: string) {
   const embed = await page.getByTestId('whop-checkout-embed').count();
   const planAttr = embed ? await page.getByTestId('whop-checkout-embed').first().getAttribute('data-plan-id') : null;
   const panel = await page.locator('[data-plan]').first().getAttribute('data-plan').catch(() => null);
-  say(`${label}: url=${short(page.url())} h1="${h1}" checkout-embed=${embed ? 'open plan=' + planAttr : 'none'} data-plan=${panel}`);
+  const panelN = await page.getByTestId('checkout-method-panel').count();
+  const banner = await page.getByTestId('upgrade-purchase-banner').first().getAttribute('data-state').catch(() => null);
+  const reveal = await page.getByTestId('upgrade-reveal-plans').count();
+  const choices = await page.locator('#billing-choices').count();
+  say(`${label}: url=${short(page.url())} h1="${h1}" checkout-embed=${embed ? 'open plan=' + planAttr : 'none'} method-panel=${panelN} (data-plan=${panel}) reveal-button=${reveal} plan-buttons-open=${choices} banner=${banner}`);
 }
 
 async function mailFor(to: string, tries = 40): Promise<string | null> {
@@ -67,7 +72,15 @@ async function openPasswordForm(page: Page) {
 
 for (const [vname, vp, touch] of VIEWPORTS) {
   test.describe(`sign-in trace on ${vname}`, () => {
-    test.describe.configure({ timeout: 240_000 });
+    test.describe.configure({ timeout: 150_000, retries: 0 });
+
+    test(`${vname} L0: CONTROL, already signed in, open /upgrade?plan=annual directly`, async ({ browser }) => {
+      const ctx = await signedInContext(browser, 'b', { viewport: vp }); const page = await ctx.newPage(); const w = watch(page);
+      try {
+        await page.goto(`${BASE}/upgrade?plan=annual`, { waitUntil: 'load', timeout: 60_000 }); await w.poll(20_000);
+        say(`${vname} L0 hops: ${w.hops.join('  ->  ')}`); await describePage(page, `${vname} L0 END +20s`);
+      } finally { await ctx.close(); }
+    });
 
     test(`${vname} L1: existing account, password sign-in`, async ({ browser }) => {
       const ctx = await newCtx(browser, vp, touch); const page = await ctx.newPage(); const w = watch(page);
@@ -79,7 +92,8 @@ for (const [vname, vp, touch] of VIEWPORTS) {
         await page.getByRole('button', { name: /^sign in$/i }).last().click();
         await w.poll(12_000);
         say(`${vname} L1 hops: ${w.hops.join('  ->  ')}`);
-        await describePage(page, `${vname} L1 END`);
+        await describePage(page, `${vname} L1 +12s`);
+        await w.poll(20_000); await describePage(page, `${vname} L1 END +32s`);
       } finally { await ctx.close(); }
     });
 
@@ -95,7 +109,7 @@ for (const [vname, vp, touch] of VIEWPORTS) {
         const link = await mailFor(email);
         say(`${vname} L2 confirmation mail: ${link ? 'found, redirect_to=' + decodeURIComponent((link.match(/redirect_to=([^&]+)/) ?? [])[1] ?? '(none)').replace(/token[^&]*/g, '<hidden>') : 'NOT FOUND'}`);
         if (!link) return;
-        await page.goto(link, { waitUntil: 'load' }); await w.poll(8_000); await describePage(page, `${vname} L2 after the mail link`);
+        await page.goto(link, { waitUntil: 'commit', timeout: 30_000 }).catch(() => {}); await w.poll(20_000); await describePage(page, `${vname} L2 after the mail link`);
         /* the first-password step: fill every password box with one generated value and submit */
         const boxes = page.locator('input[type="password"]');
         if (await boxes.count()) {
@@ -119,7 +133,7 @@ for (const [vname, vp, touch] of VIEWPORTS) {
         const link = await mailFor(process.env.E2E_USER_B_EMAIL ?? '');
         say(`${vname} L3 magic-link mail: ${link ? 'found, redirect_to=' + decodeURIComponent((link.match(/redirect_to=([^&]+)/) ?? [])[1] ?? '(none)').replace(/token[^&]*/g, '<hidden>') : 'NOT FOUND'}`);
         if (!link) return;
-        await page.goto(link, { waitUntil: 'load' }); await w.poll(10_000);
+        await page.goto(link, { waitUntil: 'commit', timeout: 30_000 }).catch(() => {}); await w.poll(20_000);
         say(`${vname} L3 hops: ${w.hops.join('  ->  ')}`);
         await describePage(page, `${vname} L3 END`);
       } finally { await ctx.close(); }
