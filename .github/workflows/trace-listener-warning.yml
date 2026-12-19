@@ -1,0 +1,46 @@
+# ONE-OFF DIAGNOSTIC, NOT FOR MERGE (PM 2026-12-19, #1651). Prod logs show "MaxListenersExceededWarning: 11 close listeners added to [ServerResponse]" with no stack. This builds the app, starts it with
+# NODE_OPTIONS=--trace-warnings, fires a burst of parallel /api/proxy calls like the one seen on prod, and prints the warning with its stack. Runs only when this file itself changes (pull request), on a GitHub runner, no secrets.
+name: trace-listener-warning
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/trace-listener-warning.yml'
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Start with --trace-warnings
+        run: |
+          NODE_OPTIONS=--trace-warnings npx next start -p 3100 > server.log 2>&1 &
+          for i in $(seq 1 60); do curl -s -o /dev/null http://localhost:3100/api/version && break; sleep 2; done
+          curl -s http://localhost:3100/api/version | head -c 300; echo
+      - name: Burst of parallel proxy calls (30 at a time, five rounds, two connection styles)
+        run: |
+          types="oi-hist bybit-tickers fng deribit-book recent-trade premium-index depth etf llama-stables"
+          urls=""
+          for t in $types; do urls="$urls http://localhost:3100/api/proxy?type=$t&symbol=BTCUSDT&limit=50"; done
+          urls="$urls http://localhost:3100/api/cmc?type=global http://localhost:3100/api/cmc?type=altseason"
+          for round in 1 2 3 4 5; do
+            # one keep-alive connection pipelined through curl's parallel mode, then many separate connections
+            for k in 1 2 3; do echo $urls; done | tr ' ' '\n' | grep . | xargs -P 30 -n 1 curl -s -o /dev/null -w "%{http_code} " --max-time 25
+            echo
+          done
+          curl -s --max-time 60 -Z --parallel-max 30 $(for k in 1 2 3; do echo $urls; done | tr '\n' ' ') -o /dev/null -w "%{http_code} " ; echo
+          sleep 5
+      - name: What the server said
+        if: always()
+        run: |
+          echo "---- warning lines ----"; grep -c "MaxListenersExceededWarning" server.log || true
+          echo "---- first warning with its stack ----"; grep -n -A18 "MaxListenersExceededWarning" server.log | head -60 || true
+          echo "---- other warnings or errors (first 20) ----"; grep -n -i "warn\|error" server.log | grep -v MaxListeners | head -20 || true
+          echo "---- tail ----"; tail -n 15 server.log
