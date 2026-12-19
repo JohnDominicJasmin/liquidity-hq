@@ -1,10 +1,11 @@
 import type { LabelKey } from '@/lib/labelKeys';
+import { isHiddenRoute } from './hiddenRoutes.ts';
 
 /* The app pages each glossary term is shown on or calculated by (the per-term pages at /learn/<term>, #1185 SEO backlog). Named with the navigation's own labels, so the
    link text is already translated. A term with no entry here links only to its category's tool. Every target is a public, indexable page. */
 export type TermAppLink = { path: string; labelKey: LabelKey };
 
-export const TERM_APP_LINKS: Record<string, TermAppLink[]> = {
+const ALL_TERM_APP_LINKS: Record<string, TermAppLink[]> = {
   rsi: [{ path: '/arena', labelKey: 'NAV_ARENA' }, { path: '/scanner', labelKey: 'NAV_SETUP_SCANNER' }],
   'ema-ribbon': [{ path: '/arena', labelKey: 'NAV_ARENA' }],
   'choppiness-index': [{ path: '/arena', labelKey: 'NAV_ARENA' }],
@@ -36,3 +37,8 @@ export const TERM_APP_LINKS: Record<string, TermAppLink[]> = {
   'alert-outcome-tracking': [{ path: '/alerts', labelKey: 'NAV_ALERTS' }],
   'session-windows': [{ path: '/hours', labelKey: 'NAV_BEST_HOURS' }],
 };
+
+/* A hidden page (lib/hiddenRoutes.ts) is never linked; a term left with no link falls back to its category's tool. */
+export const TERM_APP_LINKS: Record<string, TermAppLink[]> = Object.fromEntries(
+  Object.entries(ALL_TERM_APP_LINKS).map(([slug, links]) => [slug, links.filter(l => !isHiddenRoute(l.path))] as const).filter(([, links]) => links.length > 0),
+);

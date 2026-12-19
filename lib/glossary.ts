@@ -8,6 +8,7 @@ import { SHOW_PERFORMANCE_STATS } from './flags.ts';
 // Type-only, so this module stays runtime-dependency-free: it keeps `t()`'s guarantee that a
 // label key which does not exist is a build error rather than a raw key on screen.
 import type { LabelKey } from './labelKeys.ts';
+import { isHiddenRoute } from './hiddenRoutes.ts';
 
 export interface GlossaryEntry {
   slug: string;
@@ -228,12 +229,17 @@ export const GLOSSARY: GlossaryCategory[] = SHOW_PERFORMANCE_STATS
  *
  *  `labelKey` is an EXISTING nav label, so the tool's name arrives already translated into ko, zh and
  *  ru. Only the sentence around it is new copy. */
-export const CATEGORY_TOOL: Record<string, { path: string; labelKey: LabelKey }> = {
+const ALL_CATEGORY_TOOL: Record<string, { path: string; labelKey: LabelKey }> = {
   momentum:     { path: '/scanner',       labelKey: 'NAV_SETUP_SCANNER' },
   'order-flow': { path: '/liq',           labelKey: 'NAV_LIQUIDATION_MAP' },
   sentiment:    { path: '/econ-calendar', labelKey: 'NAV_ECON_CALENDAR' },
   risk:         { path: '/calc',          labelKey: 'NAV_CALCULATORS' },
   lhq:          { path: '/playbook',      labelKey: 'NAV_PLAYBOOK' },
 };
+
+/* A category whose tool page is hidden (lib/hiddenRoutes.ts) shows no tool link. */
+export const CATEGORY_TOOL: Record<string, { path: string; labelKey: LabelKey }> = Object.fromEntries(
+  Object.entries(ALL_CATEGORY_TOOL).filter(([, tool]) => !isHiddenRoute(tool.path)),
+);
 
 export const GLOSSARY_FLAT: GlossaryEntry[] = GLOSSARY.flatMap(c => c.entries);

@@ -32,12 +32,13 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { analyticsHeaders, analyticsTarget, isAnalyticsPath } from '@/lib/analyticsProxy';
 import { getClientIp, rateLimit } from '@/lib/rateLimit';
+import { HIDDEN_ROUTES } from '@/lib/hiddenRoutes';
 import { SITE_GATE_COOKIE, SITE_GATE_COOKIE_MAX_AGE_S, SITE_GATE_REALM, SITE_GATE_ROBOTS_TAG, SITE_GATE_ROBOTS_TXT, siteGateBasicOk, siteGateCookieValue, siteGateDecision } from '@/lib/siteGate';
 
 /** Exact paths only. A future /backtest/results should be a deliberate decision,
  *  not something that silently inherits this one — same reasoning as
  *  `isChromeless` and the (now removed) market-data exemption in AppShell. */
-const BLOCKED = new Set(['/backtest', '/live-tracking']);
+const BLOCKED = new Set(HIDDEN_ROUTES);
 
 /* A CEILING FOR EVERY API ADDRESS (#2903 item 3). Routes keep their own, tighter limits; this one only means no /api/ address is without
    a limit. It sits well above the highest of those (market klines, 1200 a minute), so ordinary use never reaches it. Counted in the memory
