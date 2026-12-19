@@ -9,7 +9,7 @@ on:
     inputs:
       spec:
         description: 'Spec filter (letters, digits and _ . / - | only)'
-        default: 'bola|a11y-auth'
+        default: 'zz-shots'
       project:
         description: 'Playwright project'
         default: 'desktop'
@@ -65,10 +65,12 @@ jobs:
           set -euo pipefail
           case "$QA_SPEC" in *[!A-Za-z0-9_./|-]*) echo "::error::spec input rejected"; exit 1 ;; esac
           echo "local-db run: $QA_SPEC on ${{ inputs.project || 'desktop' }}"
-          npm run test:e2e -- --project=${{ inputs.project || 'desktop' }} --workers=1 --trace=off "$QA_SPEC"
+          npm run test:e2e -- --project=${{ inputs.project || 'desktop' }} --workers=1 --trace=off --reporter=list "$QA_SPEC"
         env:
           CI: true
-          QA_SPEC: ${{ inputs.spec || 'bola|a11y-auth' }}
+          QA_SPEC: ${{ inputs.spec || 'zz-shots' }}
+          QA_SHOT_SET: '3417'
+          QA_SHOT_LABEL: 'after'
           # The ops routes ask for a second factor (#1632, lib/admin-auth.ts requireAdmin) and a password sign-in is aal1, so every "admits an admin" cell got 403 MFA_REQUIRED. This is the app's own documented
           # break-glass switch, set ONLY here, on a throwaway runner against a throwaway database. It must never appear in a deployed config; the gate itself is pinned by opsSecondFactor2803 and localGrantsMatchDev.
           OPS_SECOND_FACTOR_OFF: '1'
@@ -87,6 +89,14 @@ jobs:
         run: |
           docker ps --format '{{.Names}} {{.Status}}' || true
           supabase status --workdir qa/localdb || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots-3417-after
+          path: qa/.shots/
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         if: always()
         with:
