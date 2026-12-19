@@ -237,7 +237,7 @@ export default function SettingsPage() {
   const [pushWorking,  setPushWorking]  = useState(false);
   const [testResult,   setTestResult]   = useState<'idle' | 'sent' | 'error'>('idle');
   /* WHY the test notification did not go (bounty PM-B28): the reason the server gave, in words, so "Test failed" never stands alone. */
-  const [testWhy,      setTestWhy]      = useState<'rate' | 'nosub' | 'down' | 'other' | null>(null);
+  const [testWhy,      setTestWhy]      = useState<'rate' | 'nosub' | 'down' | 'undelivered' | 'other' | null>(null);
   // #1149: signOut()'s network call can be slow, not just fail - without
   // this the button gave no indication anything was happening, same shape
   // as pwLoading below.
@@ -486,7 +486,7 @@ export default function SettingsPage() {
     }
   }
 
-  /* A subscription the push service no longer takes is renewed here and tried once more, rather than asking the person to switch it off and on. */
+  /* The server answers 502 when no push service took the test: the page then says to check the device's notification settings (142ch), not that the test never reached the server. */
   async function handleTestPush() {
     setTestResult('idle');
     setTestWhy(null);
@@ -499,7 +499,7 @@ export default function SettingsPage() {
       });
     } catch { /* offline or blocked: reported below as "other" */ }
     setTestResult(res?.ok ? 'sent' : 'error');
-    setTestWhy(res?.ok ? null : !res ? 'other' : res.status === 429 ? 'rate' : res.status === 404 ? 'nosub' : res.status === 503 ? 'down' : 'other');
+    setTestWhy(res?.ok ? null : !res ? 'other' : res.status === 429 ? 'rate' : res.status === 404 ? 'nosub' : res.status === 503 ? 'down' : res.status === 502 ? 'undelivered' : 'other');
     setTimeout(() => { setTestResult('idle'); setTestWhy(null); }, testWhyMs(res));
   }
 
@@ -967,7 +967,7 @@ export default function SettingsPage() {
         )}
         {pushEnabled && testResult === 'error' && testWhy && (
           <div role="status" style={{ marginTop: -8, marginBottom: 16, fontSize: 'var(--fs-caption)', color: 'var(--txt2)' }}>
-            {t(testWhy === 'rate' ? 'SETTINGS_TEST_PUSH_WHY_RATE' : testWhy === 'nosub' ? 'SETTINGS_TEST_PUSH_WHY_NOSUB' : testWhy === 'down' ? 'SETTINGS_TEST_PUSH_WHY_DOWN' : 'SETTINGS_TEST_PUSH_WHY_OTHER')}
+            {t(testWhy === 'rate' ? 'SETTINGS_TEST_PUSH_WHY_RATE' : testWhy === 'nosub' ? 'SETTINGS_TEST_PUSH_WHY_NOSUB' : testWhy === 'down' ? 'SETTINGS_TEST_PUSH_WHY_DOWN' : testWhy === 'undelivered' ? 'SETTINGS_TEST_PUSH_NOT_DELIVERED' : 'SETTINGS_TEST_PUSH_WHY_OTHER')}
           </div>
         )}
 
