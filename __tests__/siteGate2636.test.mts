@@ -4,6 +4,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { NextRequest } from 'next/server';
 import { siteGateDecision, basicPassword, safeEqual, SITE_GATE_EXEMPT_PATHS, SITE_GATE_ROBOTS_TXT, SITE_GATE_ROBOTS_TAG, SITE_GATE_REALM } from '../lib/siteGate.ts';
 import { proxy } from '../proxy.ts';
+import { HIDDEN_ROUTES } from '../lib/hiddenRoutes.ts';
 
 /* #2636 THE TEAM-ONLY GATE (dev, qa and staging behind a password; production never sets it). Rules from the PR text, as literals:
  *   - SITE_GATE_PASSWORD unset or empty = NO gate: no 401, no WWW-Authenticate, no X-Robots-Tag, /robots.txt is left to the app, /backtest and /live-tracking still redirect 307 to /dashboard, everything else passes untouched
@@ -39,8 +40,8 @@ test('G2. gate OFF (variable unset or empty): no 401, no gate headers, /robots.t
     setEnv(gate, CRON);
     for (const p of ['/arena', '/', '/api/market/snapshot', '/api/version', '/dashboard']) { const r = proxy(req(p)); assert.equal(passes(r), true, `${JSON.stringify(gate)}: ${p} must pass untouched`); assert.equal(r.headers.get('x-robots-tag'), null, `${JSON.stringify(gate)}: ${p} carries X-Robots-Tag with the gate off`); assert.equal(r.headers.get('www-authenticate'), null); }
     const robots = proxy(req('/robots.txt')); assert.equal(passes(robots), true, 'with the gate off /robots.txt is the app\'s own, not the gate\'s'); assert.equal(robots.headers.get('content-type'), null);
-    for (const p of ['/backtest', '/live-tracking']) { const r = proxy(req(p)); assert.equal(r.status, 307); assert.equal(new URL(r.headers.get('location')!).pathname, '/dashboard'); assert.equal(r.headers.get('x-robots-tag'), null); }
-    assert.equal(passes(proxy(req('/backtest/results'))), true, 'only the two exact paths are blocked');
+    for (const p of ['/backtest', '/live-tracking', '/calc', '/journal', '/scanner', '/funding']) { const r = proxy(req(p)); assert.equal(r.status, 307); assert.equal(new URL(r.headers.get('location')!).pathname, '/dashboard'); assert.equal(r.headers.get('x-robots-tag'), null); }
+    assert.equal(passes(proxy(req('/backtest/results'))), true, 'only the exact hidden paths are blocked');
   }
 });
 test('G3. gate ON: 401 + challenge + noindex without the password; 200 + noindex with it; robots.txt disallows all; the exempt paths and the right cron secret pass; a wrong secret is refused', () => {
@@ -63,7 +64,7 @@ test('G4. the compare is constant-time and used for both secrets; the matcher sk
   const lib = readFileSync(new URL('../lib/siteGate.ts', import.meta.url), 'utf8'), px = readFileSync(new URL('../proxy.ts', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
   assert.ok(/timingSafeEqual\(digest\(a\), digest\(b\)\)/.test(lib), 'the compare is not constant-time'); assert.ok(/safeEqual\(req\.cronSecretHeader, env\.cronSecret\)/.test(lib) && /safeEqual\(given, env\.password\)/.test(lib), 'a secret is compared with === or not through safeEqual');
   const m = px.match(/matcher:\s*\[([^\]]*)\]/); assert.ok(m); assert.deepEqual([...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]), ['/((?!_next/static|_next/image|favicon.ico).*)'], 'the matcher changed');
-  assert.deepEqual([...(px.match(/new Set\(\[([^\]]*)\]\)/)?.[1] ?? '').matchAll(/'([^']+)'/g)].map((x) => x[1]), ['/backtest', '/live-tracking'], 'the blocked pages changed');
+  assert.ok(/const BLOCKED = new Set\(HIDDEN_ROUTES\);/.test(px), 'the proxy no longer blocks exactly the hidden-routes list'); assert.deepEqual([...HIDDEN_ROUTES], ['/backtest', '/live-tracking', '/calc', '/journal', '/scanner', '/funding'], 'the hidden pages changed (lib/hiddenRoutes.ts)');
   /* #2882: the one allowed request-header rewrite is inside routeAnalytics, which answers /ingest/* only and sends to the analytics host. It tags nothing an app page can read back (#1434). */
   const analytics = px.match(/function routeAnalytics\([\s\S]*?\r?\n\}/)?.[0] ?? '';
   assert.ok(analytics.includes('if (!isAnalyticsPath(url.pathname)) return null;'), 'routeAnalytics no longer stops at everything outside /ingest');
