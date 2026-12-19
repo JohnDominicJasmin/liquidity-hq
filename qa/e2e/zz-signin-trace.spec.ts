@@ -36,10 +36,10 @@ async function pickAnnualSignedOut(page: Page) {
 async function describePage(page: Page, label: string) {
   const h1 = (await page.locator('h1').first().innerText({ timeout: 3000 }).catch(() => '(no h1)')).slice(0, 80);
   const embed = await page.getByTestId('whop-checkout-embed').count();
-  const planAttr = embed ? await page.getByTestId('whop-checkout-embed').first().getAttribute('data-plan-id') : null;
-  const panel = await page.locator('[data-plan]').first().getAttribute('data-plan').catch(() => null);
+  const planAttr = embed ? await page.getByTestId('whop-checkout-embed').first().getAttribute('data-plan-id', { timeout: 1500 }) : null;
+  const panel = await page.locator('[data-plan]').first().getAttribute('data-plan', { timeout: 1500 }).catch(() => null);
   const panelN = await page.getByTestId('checkout-method-panel').count();
-  const banner = await page.getByTestId('upgrade-purchase-banner').first().getAttribute('data-state').catch(() => null);
+  const banner = await page.getByTestId('upgrade-purchase-banner').first().getAttribute('data-state', { timeout: 1500 }).catch(() => null);
   const reveal = await page.getByTestId('upgrade-reveal-plans').count();
   const choices = await page.locator('#billing-choices').count();
   say(`${label}: url=${short(page.url())} h1="${h1}" checkout-embed=${embed ? 'open plan=' + planAttr : 'none'} method-panel=${panelN} (data-plan=${panel}) reveal-button=${reveal} plan-buttons-open=${choices} banner=${banner}`);
