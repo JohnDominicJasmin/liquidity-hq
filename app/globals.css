@@ -469,7 +469,9 @@ body::after {
   /* Dashboard is the one dense, multi-column page - let it use more of a wide
      monitor so it doesn't sit as a narrow island with big empty side margins.
      Scoped via :has so every other page keeps the 1340 reading width. */
-  .app-content:has(.dashboard-grid) { max-width: 1500px; }
+  /* The Dashboard runs the full width of the screen like the Arena (owner, 2026-12-19; picture-gated): the 1500 cap goes, and from 1500 px the main column holds two columns of cards instead of stretching one. */
+  .app-content:has(.dashboard-grid) { max-width: none; }
+  body:has(.dashboard-grid) .app-bar-inner { max-width: none; }
   /* The Arena runs the full width of the screen (owner, 2026-12-18): the page and the bar lift the 1340 cap, nothing else does. */
   .app-content:has(.arena-ws) { max-width: none; }
   body:has(.arena-ws) .app-bar-inner { max-width: none; }
@@ -548,6 +550,14 @@ body::after {
   .dash-right { position: static; }
 
   /* Hide mobile-only elements on desktop */
+}
+
+/* WIDE SCREENS (≥1500px): the Dashboard's main column is two columns of cards; the Market Read, the coin signals table and the conditions row keep the full width, the best setup and the selected coin sit side by side. */
+@media (min-width: 1500px) {
+  .dash-main { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+  .dash-main > * { grid-column: 1 / -1; min-width: 0; }
+  .dash-main > #tour-best-setup { grid-column: 1; }
+  .dash-main > #tour-best-setup + * { grid-column: 2; }
 }
 
 /* Hide sidebar + stack everything on PHONES only (<900px).
