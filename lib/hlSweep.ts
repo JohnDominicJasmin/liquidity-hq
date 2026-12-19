@@ -57,7 +57,8 @@ async function sweep(): Promise<void> {
     const wait = 1000 - (Date.now() - started);
     if (wait > 0) await new Promise(r => setTimeout(r, wait));
   }
-  if (ok > 0) snap = { at: Date.now(), marks, positions, accounts: ok };
+  /* A sweep that reached fewer than half of the tracked accounts (the venue's limit was hit, or it was down) is NOT shown as current: the bands would draw a fraction of the money as if it were all of it. The last good sweep stays until it is too old (app/api/hl-levels/route.ts). */
+  if (ok >= Math.ceil(list.length / 2)) snap = { at: Date.now(), marks, positions, accounts: ok };
 }
 
 /** The latest snapshot (or null while the first sweep runs), starting a sweep when it is old and none is running. */
