@@ -94,7 +94,7 @@ test('A3 /api/health carries alarm_s beside the three old keys and an unreadable
   clock(); apiHealth = [{ source: 'usage-alarm', last_ok_at: ago(4000) }];
   const { GET } = (await import(`../app/api/health/route.ts?qa=${++copy}`)) as typeof import('../app/api/health/route.ts');
   const body = (await (await GET(new Request('http://localhost/api/health'))).json()) as { ok: boolean; data_age: Record<string, unknown> };
-  assert.deepEqual(Object.keys(body.data_age).sort(), ['alarm_s', 'econ_s', 'market_s', 'news_s'], 'data_age must be exactly the three old keys plus alarm_s');
+  assert.deepEqual(Object.keys(body.data_age).sort(), ['alarm_s', 'alert_s', 'econ_s', 'market_s', 'news_s', 'signals_s'], 'data_age must be exactly the three old keys plus alarm_s, alert_s and signals_s');
   assert.equal(body.data_age.alarm_s, 4000);
   clock(); mock.timers.tick(120_000); apiHealth = 'error';   /* past the one-minute cache the route's own module keeps */
   const { GET: GET2 } = (await import(`../app/api/health/route.ts?qa=${++copy}`)) as typeof import('../app/api/health/route.ts');
@@ -134,4 +134,32 @@ test('A5 the freshness probe: alarm key absent is skipped, null is UNKNOWN, 26 h
   assert.match(probe({ ...base, alarm_s: null }).what, /usage-alarm/);
   assert.equal(probe({ ...base, alarm_s: 0 }).state, 'OK'); assert.equal(probe({ ...base, alarm_s: 93_600 }).state, 'OK');
   const late = probe({ ...base, alarm_s: 93_601 }); assert.equal(late.state, 'STALE'); assert.match(late.what, /usage-alarm/);
+});
+
+/* #3420: the alert scanner's and the signal tracker's heartbeat ages in /api/health (data_age.alert_s, signals_s), and the freshness watch alarms on the scanner only. */
+const scanOf = async () => ((await import(`../lib/dataFreshness.ts?qa=${++copy}`)) as typeof import('../lib/dataFreshness.ts')).scanAges;
+
+test('A6 scanAges: the heartbeat (updated_at) of alert:pass and signals-track, null never 0, cached a minute, one read pair for concurrent callers', async () => {
+  clock(); apiHealth = [{ source: 'alert:pass', updated_at: ago(120), last_ok_at: ago(99999) }, { source: 'signals-track', updated_at: ago(900), last_ok_at: ago(88888) }, { source: 'usage-alarm', updated_at: ago(1), last_ok_at: ago(1) }];
+  const scan = await scanOf();
+  assert.deepEqual(await scan(), { alert_s: 120, signals_s: 900 }, 'the age is the heartbeat (updated_at), not last_ok_at and not another source');
+  clock(); apiHealth = [{ source: 'alert:pass', updated_at: ago(60) }];
+  assert.deepEqual(await (await scanOf())(), { alert_s: 60, signals_s: null }, 'a job with no row is null, never 0, and the other is unaffected');
+  clock(); apiHealth = [{ source: 'signals-track', updated_at: ago(30) }];
+  assert.deepEqual(await (await scanOf())(), { alert_s: null, signals_s: 30 });
+  clock(); apiHealth = 'error'; assert.deepEqual(await (await scanOf())(), { alert_s: null, signals_s: null }, 'an unreadable table is null for both');
+  clock(); apiHealth = []; assert.deepEqual(await (await scanOf())(), { alert_s: null, signals_s: null });
+  clock(); apiHealth = [{ source: 'alert:pass', updated_at: ago(100) }, { source: 'signals-track', updated_at: ago(200) }]; const a = await scanOf();
+  const six = await Promise.all([1, 2, 3, 4, 5, 6].map(() => a())); assert.equal(reads, 2, `six concurrent callers made ${reads} reads, expected one per job (2)`); assert.deepEqual(six[5], { alert_s: 100, signals_s: 200 });
+  mock.timers.tick(30_000); assert.deepEqual(await a(), { alert_s: 130, signals_s: 230 }, 'inside the minute the ages still count up'); assert.equal(reads, 2, 'a call inside the minute read again');
+  mock.timers.tick(31_000); await a(); assert.equal(reads, 4, 'after the minute it must read again');
+});
+
+test('A7 the freshness watch: alert scan absent = skipped, null = UNKNOWN, over 1 h = STALE; the signal tracker is shown and never alarmed', () => {
+  const wf = src('.github/workflows/data-freshness.yml');
+  assert.ok(wf.includes(`ALERT=$(jq -r '.data_age.alert_s // empty' /tmp/health.json)`), 'the scanner age is not read from data_age.alert_s');
+  assert.ok(wf.includes(`if jq -e '.data_age | has("alert_s")' /tmp/health.json`), 'a build that does not report alert_s is no longer skipped');
+  assert.ok(wf.includes(`if [ -z "$ALERT" ]; then UNKNOWN="$UNKNOWN alert-scan"; elif [ "$ALERT" -gt 3600 ]; then STALE="$STALE alert-scan"; fi`), 'the rule is not: null UNKNOWN, over 3600 s STALE');
+  assert.ok(!/STALE="\$STALE signal/.test(wf) && !/UNKNOWN="\$UNKNOWN signal/.test(wf), 'the signal tracker must be shown only, never alarmed (its cron job is to be switched off)');
+  assert.ok(wf.includes('alert scan $(mins "$ALERT"), signal tracker $(mins "$SIGNALS")'), 'both ages are shown in the summary line');
 });
