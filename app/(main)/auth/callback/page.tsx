@@ -66,7 +66,8 @@ function CallbackInner() {
           const userId = found?.data.session?.user.id;
           if (!userId) { router.replace(dest); return; }
           startPasswordSetup({ userId, next: dest });
-          router.replace('/reset-password');
+          /* The way on is also carried in the address, so a screen opened where this tab's storage is not kept (a mail app's own browser, another tab) still knows where to go. */
+          router.replace(`/reset-password?next=${encodeURIComponent(dest)}`);
         })
         .catch(() => { wipeAuthFragment(); router.replace(dest); });
     } else {
