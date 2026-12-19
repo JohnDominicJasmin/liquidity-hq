@@ -390,8 +390,8 @@ test('L1. the four landing cards and the Connect step: no jargon token, no vendo
     const dict = (d as any)[loc];
     const all: Array<{ title: string; desc: string }> = [...dict.features.cards, ...dict.howItWorks.steps];
     assert.ok(all.length >= 9, `${loc}: found only ${all.length} cards/steps: the dictionary shape moved`);
-    const target = all.filter((c) => /AI Arena|AI 아레나|AI Арена|Telegram|텔레그램|Утренн|Morning|모닝|晨间|Squeeze Scanner|스퀴즈 스캐너|挤压扫描器|Сканер/.test(c.title));
-    assert.equal(target.length, 5, `${loc}: matched ${target.map((c) => c.title)} (want the 4 cards + the Connect step)`);
+    const target = all.filter((c) => /AI Arena|AI 아레나|AI Арена|Telegram|텔레그램|Утренн|Morning|모닝|晨间|Trading Sessions|거래 세션|交易时段|Торговые сессии/.test(c.title));
+    assert.equal(target.length, 5, `${loc}: matched ${target.map((c) => c.title)} (want the AI Arena, Telegram, Morning Briefing and Trading Sessions cards + the Connect step; the Squeeze Scanner card left the landing page with #3415)`);
     for (const c of target) {
       if (JARGON.test(c.desc)) bad.push(`${loc} "${c.title}": jargon ${JARGON.exec(c.desc)![0]}`);
       if (VENDOR.test(c.desc)) bad.push(`${loc} "${c.title}": vendor ${VENDOR.exec(c.desc)![0]}`);

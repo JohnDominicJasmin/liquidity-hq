@@ -72,13 +72,6 @@ const CATEGORIES: HelpCategory[] = [
     ],
   },
   {
-    titleKey: 'HELP_CAT_TOOLS',
-    items: [
-      { id: 'journal', qKey: 'HELP_Q_JOURNAL_Q', aKey: 'HELP_Q_JOURNAL_A' },
-      { id: 'sizing',  qKey: 'HELP_Q_SIZING_Q',  aKey: 'HELP_Q_SIZING_A' },
-    ],
-  },
-  {
     titleKey: 'HELP_CAT_ACCOUNT',
     items: [
       { id: 'password', qKey: 'HELP_Q_PASSWORD_Q', aKey: 'HELP_Q_PASSWORD_A' },
