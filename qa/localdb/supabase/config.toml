@@ -25,7 +25,7 @@ enabled = true
 enabled = false
 
 [local_smtp]
-enabled = false
+enabled = true
 
 [storage]
 enabled = false
@@ -39,7 +39,7 @@ enabled = false
 [auth]
 enabled = true
 site_url = "http://localhost:3100"
-additional_redirect_urls = ["http://localhost:3100", "http://127.0.0.1:3100"]
+additional_redirect_urls = ["http://localhost:3100", "http://127.0.0.1:3100", "http://localhost:3100/**", "http://127.0.0.1:3100/**"]
 jwt_expiry = 3600
 enable_signup = true
 enable_anonymous_sign_ins = false
@@ -47,7 +47,7 @@ enable_anonymous_sign_ins = false
 [auth.email]
 enable_signup = true
 double_confirm_changes = false
-enable_confirmations = false
+enable_confirmations = true
 
 # captcha is OFF locally (no [auth.captcha] block): the app is built with Cloudflare's always-pass test key and the token is not checked.
 
