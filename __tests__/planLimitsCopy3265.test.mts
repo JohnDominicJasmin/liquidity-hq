@@ -74,12 +74,14 @@ test('L5. the held migration 20261214zw: nine keys x five locales in PROD and DE
   const sql = read(`supabase/migrations/${f}`); assert.ok(/NOT YET APPLIED TO ANY DATABASE/.test(sql), 'the header must say it is held');
   const p = sql.indexOf('===================== PROD'), d = sql.indexOf('===================== DEV'); assert.ok(p >= 0 && d > p);
   const parse = (b: string) => { const m = new Map<string, Map<string, string>>(); for (const r of b.matchAll(/\('([A-Z0-9_]+)','([a-z]{2})',(E?)'((?:[^']|'')*)'\)/g)) { if (!m.has(r[1])) m.set(r[1], new Map()); const k = m.get(r[1])!; assert.equal(k.has(r[2]), false, `${r[1]}/${r[2]} twice`); k.set(r[2], r[4].replace(/''/g, "'")); } return m; };
+  /* RE-ANCHORED for #3415 (2026-12-19): this migration is held, and a LATER held migration (20261219b, hidden-pages wording) rewrites some of its keys. The default is then the LATER migration's English; this one's stays as the history it is. */
+  const laterEnglish = (key: string): string[] | undefined => { let out: string[] | undefined; for (const g of readdirSync(new URL('supabase/migrations/', root)).filter((x) => x > f!).sort()) { const t = read(`supabase/migrations/${g}`); const m = [...t.matchAll(new RegExp(`\\('${key}','en',E?'((?:[^']|'')*)'\\)`, 'g'))]; if (m.length) out = m.map((x) => x[1].replace(/''/g, "'")); } return out; };
   const prod = parse(sql.slice(p, d)), dev = parse(sql.slice(d)); const migKeys = [...prod.keys()].sort();
   assert.equal(migKeys.length, 9, `the migration carries ${migKeys.length} keys (the PR body says 11 but names 9): ${migKeys.join(', ')}`);
   for (const k of KEYS) assert.ok(migKeys.includes(k), `${k} has no rows in the migration`);
   for (const [name, b] of [['PROD', prod], ['DEV', dev]] as const) {
     assert.deepEqual([...b.keys()].sort(), migKeys, `${name}: keys differ from PROD`);
-    for (const k of migKeys) { const loc = b.get(k)!; assert.deepEqual([...loc.keys()].sort(), ['ar', 'en', 'ko', 'ru', 'zh'], `${name} ${k}: locales`); if (EN[k]) assert.equal(loc.get('en'), EN[k], `${name} ${k}: stored English differs from the default`); const want = holders(loc.get('en')!); for (const [l, v] of loc) { assert.ok(v.trim().length > 0, `${k}/${l} empty`); assert.equal(holders(v), want, `${name} ${k}/${l}: placeholders ${want} -> ${holders(v)}`); } }
+    for (const k of migKeys) { const loc = b.get(k)!; assert.deepEqual([...loc.keys()].sort(), ['ar', 'en', 'ko', 'ru', 'zh'], `${name} ${k}: locales`); if (EN[k]) { const later = laterEnglish(k); if (later === undefined) assert.equal(loc.get('en'), EN[k], `${name} ${k}: stored English differs from the default`); else for (const e of later) assert.equal(e, EN[k], `${name} ${k}: a LATER migration rewrites this key (PROD and DEV rows) and its English differs from the default`); } const want = holders(loc.get('en')!); for (const [l, v] of loc) { assert.ok(v.trim().length > 0, `${k}/${l} empty`); assert.equal(holders(v), want, `${name} ${k}/${l}: placeholders ${want} -> ${holders(v)}`); } }
   }
   for (const [k, loc] of prod) for (const [l, v] of loc) assert.equal(dev.get(k)?.get(l), v, `${k}/${l} differs between PROD and DEV`);
 });
