@@ -1,5 +1,5 @@
 -- NOT YET APPLIED TO ANY DATABASE. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso (PM, at release); DEV on wdtjhrilakoitfcezxpx (after merge).
--- Wording that named the hidden pages (Setup Scanner, Journal, Calculators) as available: the About steps and intro, the Help "first look" answer and the Free vs Pro answer. 5 keys x 5 languages. The Korean, Chinese, Russian and Arabic are AI-drafted, not native-reviewed.
+-- Wording that named the hidden pages (Setup Scanner, Journal, Calculators) as available: the About steps and intro, the Help "first look" answer and the Free vs Pro answer. 6 keys x 5 languages (the Free plan row "Squeeze score on every tracked coin" is the sixth). The Korean, Chinese, Russian and Arabic are AI-drafted, not native-reviewed.
 -- The first four keys are rows that exist; the Arabic row of HELP_Q_FIRST_LOOK_A is new. Idempotent upsert.
 
 -- ===================== PROD =====================
@@ -28,7 +28,12 @@ insert into lhq_labels (key, locale, value) values
 ('FAQ_Q_FREE_VS_PRO_A3','ko','무료 플랜에는 대시보드, 브리핑, 뉴스, 30분 이상 시간대의 차트, {coins}의 신호, 그리고 하루 퀵 AI 분석 {fq}회·딥 {fd}회, 채팅 {fc}회, 실시간 검색 {fs}회, 브리핑 {fb}회가 포함됩니다. Pro는 더 빠른 시간대, 모든 코인의 신호, 컨플루언스 점수, 온체인·거시 데이터, 텔레그램 알림, 활성 가격 알림 최대 {alerts}개, 훨씬 큰 AI 한도를 더합니다.'),
 ('FAQ_Q_FREE_VS_PRO_A3','zh','免费版包括仪表盘、简报、新闻、30 分钟及以上周期的图表、{coins} 的信号，以及每天 {fq} 次快速和 {fd} 次深度 AI 分析、{fc} 条聊天消息、{fs} 次实时搜索和 {fb} 份简报。Pro 增加更快的周期、所有币种的信号、共振评分、链上与宏观数据、Telegram 提醒、最多 {alerts} 个有效价格提醒，以及大得多的 AI 额度。'),
 ('FAQ_Q_FREE_VS_PRO_A3','ru','Бесплатный план включает Dashboard, брифинг, новости, графики на таймфреймах от 30 минут, сигналы по {coins} и {fq} быстрых и {fd} глубоких AI-разборов, {fc} сообщений чата, {fs} веб-поисков и {fb} брифингов в день. Pro добавляет более быстрые таймфреймы, сигналы по всем монетам, Confluence Score, ончейн- и макроданные, уведомления в Telegram, до {alerts} активных ценовых оповещений и гораздо больший лимит AI.'),
-('FAQ_Q_FREE_VS_PRO_A3','ar','تشمل الخطة المجانية لوحة التحكم والملخص والأخبار والرسوم البيانية بأطر 30 دقيقة فأكثر وإشارات {coins}، بالإضافة إلى {fq} تحليلات سريعة و{fd} معمّقة و{fc} رسالة دردشة و{fs} عمليات بحث مباشر و{fb} ملخصات يوميًا. يضيف Pro الأطر الأسرع وإشارات كل العملات ودرجة التقاء المؤشرات وبيانات السلسلة والاقتصاد الكلي وتنبيهات Telegram وحتى {alerts} تنبيه سعر نشط وحدًا أكبر بكثير للذكاء الاصطناعي.')
+('FAQ_Q_FREE_VS_PRO_A3','ar','تشمل الخطة المجانية لوحة التحكم والملخص والأخبار والرسوم البيانية بأطر 30 دقيقة فأكثر وإشارات {coins}، بالإضافة إلى {fq} تحليلات سريعة و{fd} معمّقة و{fc} رسالة دردشة و{fs} عمليات بحث مباشر و{fb} ملخصات يوميًا. يضيف Pro الأطر الأسرع وإشارات كل العملات ودرجة التقاء المؤشرات وبيانات السلسلة والاقتصاد الكلي وتنبيهات Telegram وحتى {alerts} تنبيه سعر نشط وحدًا أكبر بكثير للذكاء الاصطناعي.'),
+('UPGRADE_FREE_FEATURE_SCANNER','en','Squeeze score on every tracked coin'),
+('UPGRADE_FREE_FEATURE_SCANNER','ko','추적하는 모든 코인의 스퀴즈 점수'),
+('UPGRADE_FREE_FEATURE_SCANNER','zh','每个追踪币种的挤压评分'),
+('UPGRADE_FREE_FEATURE_SCANNER','ru','Оценка сквиза по каждой отслеживаемой монете'),
+('UPGRADE_FREE_FEATURE_SCANNER','ar','درجة الانضغاط لكل عملة متتبَّعة')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
 
 -- ===================== DEV =====================
@@ -57,5 +62,10 @@ insert into lhq_dev_labels (key, locale, value) values
 ('FAQ_Q_FREE_VS_PRO_A3','ko','무료 플랜에는 대시보드, 브리핑, 뉴스, 30분 이상 시간대의 차트, {coins}의 신호, 그리고 하루 퀵 AI 분석 {fq}회·딥 {fd}회, 채팅 {fc}회, 실시간 검색 {fs}회, 브리핑 {fb}회가 포함됩니다. Pro는 더 빠른 시간대, 모든 코인의 신호, 컨플루언스 점수, 온체인·거시 데이터, 텔레그램 알림, 활성 가격 알림 최대 {alerts}개, 훨씬 큰 AI 한도를 더합니다.'),
 ('FAQ_Q_FREE_VS_PRO_A3','zh','免费版包括仪表盘、简报、新闻、30 分钟及以上周期的图表、{coins} 的信号，以及每天 {fq} 次快速和 {fd} 次深度 AI 分析、{fc} 条聊天消息、{fs} 次实时搜索和 {fb} 份简报。Pro 增加更快的周期、所有币种的信号、共振评分、链上与宏观数据、Telegram 提醒、最多 {alerts} 个有效价格提醒，以及大得多的 AI 额度。'),
 ('FAQ_Q_FREE_VS_PRO_A3','ru','Бесплатный план включает Dashboard, брифинг, новости, графики на таймфреймах от 30 минут, сигналы по {coins} и {fq} быстрых и {fd} глубоких AI-разборов, {fc} сообщений чата, {fs} веб-поисков и {fb} брифингов в день. Pro добавляет более быстрые таймфреймы, сигналы по всем монетам, Confluence Score, ончейн- и макроданные, уведомления в Telegram, до {alerts} активных ценовых оповещений и гораздо больший лимит AI.'),
-('FAQ_Q_FREE_VS_PRO_A3','ar','تشمل الخطة المجانية لوحة التحكم والملخص والأخبار والرسوم البيانية بأطر 30 دقيقة فأكثر وإشارات {coins}، بالإضافة إلى {fq} تحليلات سريعة و{fd} معمّقة و{fc} رسالة دردشة و{fs} عمليات بحث مباشر و{fb} ملخصات يوميًا. يضيف Pro الأطر الأسرع وإشارات كل العملات ودرجة التقاء المؤشرات وبيانات السلسلة والاقتصاد الكلي وتنبيهات Telegram وحتى {alerts} تنبيه سعر نشط وحدًا أكبر بكثير للذكاء الاصطناعي.')
+('FAQ_Q_FREE_VS_PRO_A3','ar','تشمل الخطة المجانية لوحة التحكم والملخص والأخبار والرسوم البيانية بأطر 30 دقيقة فأكثر وإشارات {coins}، بالإضافة إلى {fq} تحليلات سريعة و{fd} معمّقة و{fc} رسالة دردشة و{fs} عمليات بحث مباشر و{fb} ملخصات يوميًا. يضيف Pro الأطر الأسرع وإشارات كل العملات ودرجة التقاء المؤشرات وبيانات السلسلة والاقتصاد الكلي وتنبيهات Telegram وحتى {alerts} تنبيه سعر نشط وحدًا أكبر بكثير للذكاء الاصطناعي.'),
+('UPGRADE_FREE_FEATURE_SCANNER','en','Squeeze score on every tracked coin'),
+('UPGRADE_FREE_FEATURE_SCANNER','ko','추적하는 모든 코인의 스퀴즈 점수'),
+('UPGRADE_FREE_FEATURE_SCANNER','zh','每个追踪币种的挤压评分'),
+('UPGRADE_FREE_FEATURE_SCANNER','ru','Оценка сквиза по каждой отслеживаемой монете'),
+('UPGRADE_FREE_FEATURE_SCANNER','ar','درجة الانضغاط لكل عملة متتبَّعة')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
