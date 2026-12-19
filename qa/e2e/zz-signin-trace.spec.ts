@@ -110,14 +110,14 @@ for (const [vname, vp, touch] of VIEWPORTS) {
         say(`${vname} L2 confirmation mail: ${link ? 'found, redirect_to=' + decodeURIComponent((link.match(/redirect_to=([^&]+)/) ?? [])[1] ?? '(none)').replace(/token[^&]*/g, '<hidden>') : 'NOT FOUND'}`);
         if (!link) return;
         await page.goto(link, { waitUntil: 'commit', timeout: 30_000 }).catch(() => {}); await w.poll(20_000); await describePage(page, `${vname} L2 after the mail link`);
-        /* the first-password step: fill every password box with one generated value and submit */
-        const boxes = page.locator('input[type="password"]');
+        /* the first-password step: two boxes (new, confirm), one button */
+        const boxes = page.locator('input[autocomplete="new-password"]');
         if (await boxes.count()) {
           const pw = 'Tr' + Math.random().toString(36).slice(2, 12) + 'Aa1!';
           for (let i = 0; i < await boxes.count(); i++) await boxes.nth(i).fill(pw);
-          await page.locator('button[type="submit"], form button').last().click().catch(() => {});
-          await w.poll(10_000); await describePage(page, `${vname} L2 after the first password`);
-        }
+          await page.locator('.login-email-btn').first().click({ timeout: 10_000 });
+          await w.poll(20_000); await describePage(page, `${vname} L2 after the first password`);
+        } else { say(`${vname} L2: no password boxes on ${short(page.url())}`); }
         say(`${vname} L2 hops: ${w.hops.join('  ->  ')}`);
         await describePage(page, `${vname} L2 END`);
       } finally { await ctx.close(); }
