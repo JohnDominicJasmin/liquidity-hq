@@ -80,3 +80,21 @@ export async function usageAlarmAge(now: number = Date.now()): Promise<number | 
   }
   return stamp === null ? null : Math.max(0, Math.round((Date.now() - stamp) / 1000));
 }
+
+/** Seconds since the alert scanner (api_health source 'alert:pass') and the signal tracker (source 'signals-track') LAST RAN, or null for one that has no row or could not be read. THE HEARTBEAT, NOT THE NEWEST FIRE OR SIGNAL: a quiet market writes no fire or signal for hours
+ *  (measured on prod 12-07 to 12-19: signals up to 28 hours apart, 49 gaps over an hour; fires up to 54 minutes apart), so those would raise an alarm on a healthy job. Both jobs write their health row on every run (at most every 30 s), ok or not, and `updated_at` moves
+ *  with it. Added after 2026-11-30, when the scheduler stopped both for six days and nothing said so (#1651). A separate read, cached for a minute, one in flight. */
+export type ScanAges = { alert_s: number | null; signals_s: number | null };
+let scanCached: { at: number; stamps: { alert: number | null; signals: number | null } } | null = null;
+let scanReading: Promise<{ alert: number | null; signals: number | null }> | null = null;
+export async function scanAges(now: number = Date.now()): Promise<ScanAges> {
+  let stamps = scanCached && now - scanCached.at < CACHE_MS ? scanCached.stamps : null;
+  if (!stamps) {
+    scanReading ??= Promise.all([newest(T.api_health, 'updated_at', undefined, 'alert:pass'), newest(T.api_health, 'updated_at', undefined, 'signals-track')])
+      .then(([alert, signals]) => { const s = { alert, signals }; scanCached = { at: Date.now(), stamps: s }; return s; })
+      .finally(() => { scanReading = null; });
+    stamps = await scanReading;
+  }
+  const age = (at: number | null): number | null => (at === null ? null : Math.max(0, Math.round((Date.now() - at) / 1000)));
+  return { alert_s: age(stamps.alert), signals_s: age(stamps.signals) };
+}
