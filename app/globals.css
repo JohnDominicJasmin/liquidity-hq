@@ -7271,7 +7271,7 @@ body.nav-drawer-open .mobile-tab-bar { display: none !important; }
 [data-design="terminal"] .tnav-cog {
   display: flex; align-items: center; justify-content: center;
   width: 28px; height: 28px; flex-shrink: 0;
-  color: var(--txt3); transition: color .12s;
+  color: var(--txt2); transition: color .12s;
 }
 [data-design="terminal"] .tnav-cog:hover,
 [data-design="terminal"] .tnav-cog.on { color: var(--txt); }

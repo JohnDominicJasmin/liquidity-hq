@@ -270,6 +270,13 @@ export function NavHours({ size = 20, style }: IconProps) {
 export function NavPlaybook({ size = 20, style }: IconProps) {
   return svg(size, style, <path d="M10 5.2C8.4 3.9 6.4 3.4 3.5 3.4v11c2.9 0 4.9.5 6.5 1.8 1.6-1.3 3.6-1.8 6.5-1.8v-11c-2.9 0-4.9.5-6.5 1.8Zm0 0v10.6" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" />);
 }
+/** A gear: the Settings cog in the top bar. A real gear outline, not the sun-like ring of rays NavSettings draws (the owner's picture read that one as a sun). Same stroke style as the bar's other icons; drawn on a 24 grid and scaled to this file's 20 grid. */
+export function IconGear({ size = 18, style }: IconProps) {
+  return svg(size, style, <g transform="scale(0.8333)" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="12" cy="12" r="3" />
+    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
+  </g>);
+}
 export function NavSettings({ size = 20, style }: IconProps) {
   return svg(size, style, <>
     <circle cx="10" cy="10" r="2.6" stroke="currentColor" strokeWidth="1.5" />
