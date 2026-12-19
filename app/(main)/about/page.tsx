@@ -59,10 +59,8 @@ export default function About() {
           1. <strong style={{ color: 'var(--txt)' }}>{t('ABOUT_STEP1_BOLD')}</strong> - {t('ABOUT_STEP1_TEXT')}<br />
           2. <strong style={{ color: 'var(--txt)' }}>{t('ABOUT_STEP2_BOLD')}</strong> - {t('ABOUT_STEP2_TEXT')}<br />
           3. <strong style={{ color: 'var(--txt)' }}>{t('ABOUT_STEP3_BOLD')}</strong> - {t('ABOUT_STEP3_TEXT2')}<br />
-          4. <strong style={{ color: 'var(--txt)' }}>{t('ABOUT_STEP4_BOLD')}</strong> - {t('ABOUT_STEP4_TEXT2')}<br />
-          5. <strong style={{ color: 'var(--txt)' }}>{t('ABOUT_STEP5_BOLD')}</strong> - {t('ABOUT_STEP5_TEXT')}
-          {/* Step 6 points at Signal Accuracy, which is hidden while SHOW_PERFORMANCE_STATS is off (owner, 2026-10-16, #1574). */}
-          {SHOW_PERFORMANCE_STATS && <><br />6. <Link href="/journal" style={STEP_LINK}>{t('ABOUT_STEP6_BOLD')}</Link> - {t('ABOUT_STEP6_TEXT')}</>}
+          4. <strong style={{ color: 'var(--txt)' }}>{t('ABOUT_STEP4_BOLD')}</strong> - {t('ABOUT_STEP4_TEXT2')}
+          {/* Steps 5 (size the position) and 6 (the Journal) are left out while the Calculators and the Journal are hidden (lib/hiddenRoutes.ts). */}
         </div>
       </div>
 

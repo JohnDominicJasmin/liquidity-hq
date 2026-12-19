@@ -221,7 +221,7 @@
   "UPGRADE_FREE_FEATURE_DASHBOARD": "Dashboard + market overview",
   "UPGRADE_FREE_FEATURE_BRIEFING": "Market briefing",
   "UPGRADE_FREE_FEATURE_NEWS": "News feed",
-  "UPGRADE_FREE_FEATURE_SCANNER": "Squeeze scanner on every tracked coin",
+  "UPGRADE_FREE_FEATURE_SCANNER": "Squeeze score on every tracked coin",
   "UPGRADE_FREE_FEATURE_CHARTS": "Charts + signals on 30 minute and higher timeframes",
   "UPGRADE_FREE_FEATURE_STRATEGY_MAJORS": "Strategy signals on BTC, ETH and SOL",
   "UPGRADE_FREE_FEATURE_LAYERS_MAJORS": "Support/resistance and liquidation layers on BTC, ETH, SOL",

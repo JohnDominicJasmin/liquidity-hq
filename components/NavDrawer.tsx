@@ -15,6 +15,7 @@ import {
 import { useLabels } from '@/lib/labels';
 import { useIsDesktop } from '@/lib/useIsDesktop';
 import { rendersOwnNav } from '@/lib/navRoutes';
+import { isHiddenRoute } from '@/lib/hiddenRoutes';
 import { useDialogFocusTrap } from '@/lib/useDialogFocusTrap';
 import type { LabelKey } from '@/lib/labelKeys';
 import type { ComponentType } from 'react';
@@ -26,7 +27,7 @@ type NavIcon = ComponentType<{ size?: number }>;
 type NavDest = { path: string; labelKey: LabelKey; Icon: NavIcon };
 type NavSection = { headerKey: LabelKey; items: NavDest[] };
 
-const NAV_SECTIONS: NavSection[] = [
+const NAV_SECTIONS: NavSection[] = ([
   { headerKey: 'NAV_SECTION_MAIN', items: [
     { path: '/dashboard', labelKey: 'NAV_DASHBOARD', Icon: NavDashboard },
     { path: '/briefing',  labelKey: 'NAV_BRIEFING',  Icon: NavBriefing },
@@ -75,7 +76,7 @@ const NAV_SECTIONS: NavSection[] = [
     { path: '/settings', labelKey: 'NAV_SETTINGS_LABEL', Icon: NavSettings },
     { path: '/about',    labelKey: 'NAV_ABOUT',          Icon: NavAbout },
   ] },
-];
+] as NavSection[]).map(sec => ({ ...sec, items: sec.items.filter(i => !isHiddenRoute(i.path)) }));
 
 const ALL_DESTS: NavDest[] = NAV_SECTIONS.flatMap(s => s.items);
 
