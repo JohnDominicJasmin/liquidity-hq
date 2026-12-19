@@ -7267,6 +7267,21 @@ body.nav-drawer-open .mobile-tab-bar { display: none !important; }
 }
 [data-design="terminal"] .tnav-icon-btn:hover { color: var(--txt); }
 
+/* SETTINGS COG, top right (owner: Settings was only in the profile menu). A link, not a button: it goes to /settings. */
+[data-design="terminal"] .tnav-cog {
+  display: flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; flex-shrink: 0;
+  color: var(--txt2); transition: color .12s;
+}
+[data-design="terminal"] .tnav-cog:hover,
+[data-design="terminal"] .tnav-cog.on { color: var(--txt); }
+[data-design="terminal"] .tnav-cog.on { color: var(--accent); }
+/* Phone: a 44 px target inside the 38 px header (the box overflows 3 px above and below, which is transparent). */
+@media (max-width: 767px) {
+  [data-design="terminal"] .tnav-mhead .tnav-cog { width: 44px; height: 44px; margin: -3px -6px -3px 0; color: var(--txt2); }
+  [data-design="terminal"] .tnav-mhead .tnav-cog.on { color: var(--accent); }
+}
+
 [data-design="terminal"] .tnav-signin {
   font-family: var(--font-mono), monospace;
   font-size: 11px; font-weight: 500;
