@@ -31,7 +31,7 @@ import type { LandingDict, Locale } from '@/lib/i18n/dictionaries';
 import { FREE_PLAN_FEATURES, PRO_PLAN_FEATURES } from '@/lib/planFeatures';
 import { interpolate } from '@/lib/labels';
 import { SUPPORT_EMAIL, SUPPORT_MAILTO } from '@/lib/supportContact';
-import { dateLocale } from '@/lib/dateLocale';
+import { dateLocale } from '@/lib/dateLocale';
 import { isHiddenRoute } from '@/lib/hiddenRoutes';
 
 interface Props {
