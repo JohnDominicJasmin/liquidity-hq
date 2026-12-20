@@ -203,6 +203,10 @@ function chartProblems(src: string): string[] {
     else if (!/^\s*\{active === i && \([\s\S]*\)\}\s*$/.test(kids)) bad.push('something other than the hover/tap/focus tooltip is inside the band');
     if (!texts.some((x) => x.includes('fmtHlUsd'))) bad.push('no amount anywhere');
   }
+  /* #3426: a click (a phone tap fires the emulated mouseenter, which opens it, and then the click) must KEEP the amount open, never toggle it back off */
+  if (!src.includes('onClick={() => setActive(i)}')) bad.push('a click does not simply open the amount (setActive(i))');
+  if (/onClick=\{[^}]*a === i \? null/.test(src)) bad.push('a click toggles the amount off again: a tap would open it on mouseenter and close it on click');
+  if (!src.includes('onMouseLeave={() => setActive(a => (a === i ? null : a))}') || !src.includes('onBlur={() => setActive(a => (a === i ? null : a))}')) bad.push('the amount no longer closes on leave and blur');
   for (const h of ['onMouseEnter', 'onMouseLeave', 'onFocus', 'onBlur', 'onClick']) if (!src.includes(h + '=')) bad.push(`${h} missing: hover, tap and focus must all show the amount`);
   if (!/aria-label=\{fmtHlUsd\(p\.band\.usd\)\}/.test(src)) bad.push('the band has no accessible name');
   if (!/\(failed === sym \|\| \(data && !data\.ready\)\) && \(/.test(src)) bad.push('the not-available line condition changed');
@@ -275,6 +279,8 @@ test('M1. planted defects are caught', async () => {
       ['another coin answer used', 'got && got.coin === sym ? got : null', 'got'],
       ['text printed on the band', '{active === i && (', "{'Long'}{active === i && ("],
       ['hover missing', 'onMouseEnter={() => setActive(i)}', ''],
+      ['a click toggles the amount off', 'onClick={() => setActive(i)}', 'onClick={() => setActive(a => (a === i ? null : i))}'],
+      ['never closes on leave', 'onMouseLeave={() => setActive(a => (a === i ? null : a))}', ''],
       ['layer under the canvas (no zIndex)', "pointerEvents: 'none', zIndex: 3 }}>", "pointerEvents: 'none' }}>"],
       ['wrapper takes the pointer', "height: 0, pointerEvents: 'none', zIndex: 3", "height: 0, pointerEvents: 'auto', zIndex: 3"],
       ['not-available line under the canvas', "bottom: 8, zIndex: 3, color", "bottom: 8, color"],
