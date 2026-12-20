@@ -195,18 +195,29 @@ function chartProblems(src: string): string[] {
   else {
     const inner = btn[0].replace(/style=\{\{[\s\S]*?\}\}\n?\s*>/, '>');
     const texts = [...inner.matchAll(/\{([^{}]*)\}/g)].map((m) => m[1]);
-    if (!/\{active === i && \(/.test(btn[0])) bad.push('the tooltip is not limited to the active band');
+    if (!/\{active === bandKey\(p\.band\) && \(/.test(btn[0])) bad.push('the tooltip is not limited to the active band');
     if (!/\}>\{fmtHlUsd\(p\.band\.usd\)\}<\/span>/.test(btn[0])) bad.push('the tooltip is not the amount alone');
     if (/t\('/.test(btn[0])) bad.push('a label is printed on or in a band');
     const kids = btn[0].match(/\n\s*>\n([\s\S]*?)<\/button>/)?.[1] ?? null;
     if (kids === null) bad.push('the band button children were not found');
-    else if (!/^\s*\{active === i && \([\s\S]*\)\}\s*$/.test(kids)) bad.push('something other than the hover/tap/focus tooltip is inside the band');
+    else if (!/^\s*\{active === bandKey\(p\.band\) && \([\s\S]*\)\}\s*$/.test(kids)) bad.push('something other than the hover/tap/focus tooltip is inside the band');
     if (!texts.some((x) => x.includes('fmtHlUsd'))) bad.push('no amount anywhere');
   }
   /* #3426: a click (a phone tap fires the emulated mouseenter, which opens it, and then the click) must KEEP the amount open, never toggle it back off */
-  if (!src.includes('onClick={() => setActive(i)}')) bad.push('a click does not simply open the amount (setActive(i))');
-  if (/onClick=\{[^}]*a === i \? null/.test(src)) bad.push('a click toggles the amount off again: a tap would open it on mouseenter and close it on click');
-  if (!src.includes('onMouseLeave={() => setActive(a => (a === i ? null : a))}') || !src.includes('onBlur={() => setActive(a => (a === i ? null : a))}')) bad.push('the amount no longer closes on leave and blur');
+  /* #3427: the open amount is tracked by the band's KEY (side + lower edge), never by position; a click only opens; touch ignores mouseleave (the emulation sends one 8 ms after the click) and closes on a tap elsewhere, Escape or after 4 s */
+  if (!src.includes('const bandKey = (b: { side: string; lo: number }): string => `${b.side}${b.lo}`;')) bad.push('the band key is not side + lower edge');
+  if (!src.includes('const [active, setActive] = useState<string | null>(null);')) bad.push('the open amount is not tracked by key');
+  if (/setActive\((i|p\.band\.lo)\)|a === i/.test(src)) bad.push('the open amount is tracked by position again');
+  if (!src.includes('onClick={() => setActive(bandKey(p.band))}')) bad.push('a click does not simply open the amount');
+  if (/onClick=\{[^}]*\? null/.test(src)) bad.push('a click toggles the amount off again');
+  if (!src.includes('onPointerDown={e => { pointerKind.current = e.pointerType; }}')) bad.push('the kind of pointer is not remembered');
+  if (!src.includes("onMouseLeave={() => { if (pointerKind.current !== 'touch') setActive(a => (a === bandKey(p.band) ? null : a)); }}")) bad.push('mouseleave is not ignored for touch (the emulation closes the amount 8 ms after a tap) or no longer closes it for a mouse');
+  if (!src.includes('onBlur={() => setActive(a => (a === bandKey(p.band) ? null : a))}')) bad.push('the amount no longer closes on blur');
+  if (!src.includes('data-hl-band=""')) bad.push('the bands are not marked, so a tap on one counts as outside');
+  if (!/document\.addEventListener\('pointerdown', outside, true\)/.test(src) || !src.includes("closest?.('[data-hl-band]')")) bad.push('a tap outside the bands does not close the amount');
+  if (!src.includes("if (e.key === 'Escape') setActive(null);")) bad.push('Escape does not close the amount');
+  if (!src.includes("pointerKind.current === 'touch' ? setTimeout(() => setActive(null), 4000) : undefined")) bad.push('a touch-opened amount no longer closes after 4 s');
+  if (!/return \(\) => \{ document\.removeEventListener\('pointerdown', outside, true\); document\.removeEventListener\('keydown', esc\); if \(timer\) clearTimeout\(timer\); \};/.test(src)) bad.push('the listeners and the timer are not cleaned up');
   for (const h of ['onMouseEnter', 'onMouseLeave', 'onFocus', 'onBlur', 'onClick']) if (!src.includes(h + '=')) bad.push(`${h} missing: hover, tap and focus must all show the amount`);
   if (!/aria-label=\{fmtHlUsd\(p\.band\.usd\)\}/.test(src)) bad.push('the band has no accessible name');
   if (!/\(failed === sym \|\| \(data && !data\.ready\)\) && \(/.test(src)) bad.push('the not-available line condition changed');
@@ -277,14 +288,21 @@ test('M1. planted defects are caught', async () => {
       ['drawn with Liq off', 'if (!show) return null;', ''],
       ['old bands kept after a failed poll', 'show && failed !== sym && data?.ready', 'show && data?.ready'],
       ['another coin answer used', 'got && got.coin === sym ? got : null', 'got'],
-      ['text printed on the band', '{active === i && (', "{'Long'}{active === i && ("],
-      ['hover missing', 'onMouseEnter={() => setActive(i)}', ''],
-      ['a click toggles the amount off', 'onClick={() => setActive(i)}', 'onClick={() => setActive(a => (a === i ? null : i))}'],
-      ['never closes on leave', 'onMouseLeave={() => setActive(a => (a === i ? null : a))}', ''],
+      ['text printed on the band', '{active === bandKey(p.band) && (', "{'Long'}{active === bandKey(p.band) && ("],
+      ['hover missing', 'onMouseEnter={() => setActive(bandKey(p.band))}', ''],
+      ['a click toggles the amount off', 'onClick={() => setActive(bandKey(p.band))}', 'onClick={() => setActive(a => (a === bandKey(p.band) ? null : bandKey(p.band)))}'],
+      ['tracked by position again', 'active === bandKey(p.band) && (', 'active === 0 && ('],
+      ['touch no longer ignores mouseleave', "if (pointerKind.current !== 'touch') setActive", 'setActive'],
+      ['pointer kind not remembered', 'pointerKind.current = e.pointerType;', ''],
+      ['no close on a tap elsewhere', "document.addEventListener('pointerdown', outside, true);", ''],
+      ['no Escape', "if (e.key === 'Escape') setActive(null);", ''],
+      ['no 4 s close', 'setTimeout(() => setActive(null), 4000)', 'undefined'],
+      ['bands not marked', 'data-hl-band=""', ''],
+      ['never closes on blur', 'onBlur={() => setActive(a => (a === bandKey(p.band) ? null : a))}', ''],
       ['layer under the canvas (no zIndex)', "pointerEvents: 'none', zIndex: 3 }}>", "pointerEvents: 'none' }}>"],
       ['wrapper takes the pointer', "height: 0, pointerEvents: 'none', zIndex: 3", "height: 0, pointerEvents: 'auto', zIndex: 3"],
       ['not-available line under the canvas', "bottom: 8, zIndex: 3, color", "bottom: 8, color"],
-      ['focus missing', 'onFocus={() => setActive(i)}', ''],
+      ['focus missing', 'onFocus={() => setActive(bandKey(p.band))}', ''],
     ];
     const kRead = read('components/KLineProChart.tsx');
     const mutK = (from: string, to: string) => { const o = kRead.replace(from, () => to); assert.notEqual(o, kRead, 'mutation did not apply: ' + from); return o; };
