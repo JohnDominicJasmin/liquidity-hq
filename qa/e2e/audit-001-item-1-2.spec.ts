@@ -279,6 +279,7 @@ for (const theme of ['dark', 'light'] as const) {
     });
 
     test(`focus is visible on a settings input and a journal input (${theme})`, async ({ browser }) => {
+      test.skip(true, "hidden page (#3415, 2026-12-19): it redirects to /dashboard, so this test cannot measure it; bring it back with the page (hidden-routes.spec.ts asserts the redirect)");
       const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
       const page = await ctx.newPage();
       try {

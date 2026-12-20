@@ -156,6 +156,7 @@ test.describe('accessibility (signed in)', () => {
    * no field ends up with both an aria-label and a real label association.
    */
   test('U2: TradeJournal log-trade fields keep exactly one source of name', async ({ browser }) => {
+    test.skip(true, "hidden page (#3415, 2026-12-19): it redirects to /dashboard, so this test cannot measure it; bring it back with the page (hidden-routes.spec.ts asserts the redirect)");
     const ctx = await signedInContext(browser, 'a');
     const page = await ctx.newPage();
     try {
