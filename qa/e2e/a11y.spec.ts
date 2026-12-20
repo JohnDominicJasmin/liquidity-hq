@@ -178,6 +178,8 @@ test.describe('accessibility', () => {
       .sort((a, b) => b[1] - a[1]).slice(0, n)
       .map(([k, c]) => `    ${String(c).padStart(4)}  ${k}`).join('\n');
 
+    /* PRINTED ON A PASS TOO (2026-12-17): the run only said pass or fail, so nobody could tell when the count had dropped and BASELINE could be lowered. */
+    console.log(`[TAP24] count=${found.length} baseline=${BASELINE.tapTargetsUnder24} by route: ${[...byRoute.entries()].sort((x, y) => y[1] - x[1]).map(([k, c]) => `${k}=${c}`).join(' ')}`);
     expect(
       found.length,
       `Tap targets under 24px went ${found.length > BASELINE.tapTargetsUnder24 ? 'UP' : 'DOWN'} ` +

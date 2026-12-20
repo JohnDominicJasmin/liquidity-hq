@@ -211,8 +211,10 @@ export const BASELINE = {
    * this +1 is not explained either, and is not licence to widen further.
    *
    * 92 -> 8 (QA, 2026-11-14): measured 8 on the live qa build AND on a local CI build of the same tree (runs 43570644015 and 43572464978), after #2254/#2287/#2286:
-   * /markets 4 (button.mkt-row-btn), /about 1, /disclaimer 1, /refund 1 (a.support-mail-link x2 and one bare <a>), /dashboard 1 (button.csb2-name-btn). #2309 fixes those; lower again then. */
-  tapTargetsUnder24: 8,
+   * /markets 4 (button.mkt-row-btn), /about 1, /disclaimer 1, /refund 1 (a.support-mail-link x2 and one bare <a>), /dashboard 1 (button.csb2-name-btn). #2309 fixes those; lower again then.
+   *
+   * 8 -> 0 (QA, 2026-12-17): the sweep now prints its count ([TAP24]) and it reads 0 on dev after #3357 (run 50018332951); the same sweep read 38 on the full staging run 49985849709 before #3357, so it does measure. Any new control under 24px fails from here. */
+  tapTargetsUnder24: 0,
   /**
    * SC 2.5.8 failures per axe-core's own `target-size` rule, which models BOTH
    * exceptions (spacing and inline) rather than re-deriving them by hand.
