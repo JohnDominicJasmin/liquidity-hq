@@ -246,6 +246,12 @@ test('A-MUT. the behavioural checks go red on each mutated copy of the function'
 });
 
 /* ───────────────────────── R reset-password submit(), run ───────────────────────── */
+/* RE-ANCHORED for #3424: submit() ends on `goTo`, a const the page declares beside its state (address next, then the stored copy, then the dashboard); it is cut from the same source and handed to the extracted function. */
+function goToDecl(src: string): string {
+  const m = src.match(/const goTo = [^;\n]+;/);
+  assert.ok(m, 'goTo not found in reset-password/page.tsx');
+  return m[0];
+}
 function submitBody(src: string): string {
   const from = src.indexOf('const submit = async () => {');
   const to = src.indexOf('\n  if (invalid) {', from);
@@ -254,7 +260,7 @@ function submitBody(src: string): string {
 }
 async function resetRun(src: string): Promise<string[]> {
   const p: string[] = [];
-  const mod = await loadTs(`export default async function run(d: any) { const { password, confirmPassword, t, passwordMeetsPolicy, getSupabase, setLoading, setError, setDone, updatePassword, signOutOtherSessions, friendlyAuthError, router, setTimeout, console, setup, endPasswordSetup } = d; ${submitBody(src)}\n return submit(); }`);
+  const mod = await loadTs(`export default async function run(d: any) { const { password, confirmPassword, t, passwordMeetsPolicy, getSupabase, setLoading, setError, setDone, updatePassword, signOutOtherSessions, friendlyAuthError, router, setTimeout, console, setup, urlNext, endPasswordSetup } = d; ${goToDecl(src)} ${submitBody(src)}\n return submit(); }`);
   const make = (upd: { message: string } | null, others: unknown, setup: { userId: string; next: string } | null = null) => {
     const log: string[] = [];
     return {
@@ -266,7 +272,7 @@ async function resetRun(src: string): Promise<string[]> {
         signOutOtherSessions: async () => { log.push('others'); if (others === 'REJECT') throw new Error('boom'); return others; },
         /* RE-PINNED 2026-11-20 for #2738: the stand-in accepts the second argument the page now passes (t) and ignores it; the text is the same. */ friendlyAuthError: (m: string, _t?: unknown) => 'friendly:' + m, router: { push: (u: string) => log.push('push:' + u) },
         setTimeout: (f: () => void) => { f(); }, console: { error: (...a: unknown[]) => log.push('console.error:' + String(a[0]).slice(0, 12)) },
-        setup, endPasswordSetup: () => log.push('end-setup'),
+        setup, urlNext: '', endPasswordSetup: () => log.push('end-setup'),
       },
     };
   };
@@ -291,6 +297,13 @@ async function resetRun(src: string): Promise<string[]> {
   m = make({ message: 'weak' }, null, { userId: 'u1', next: '/arena' });
   await mod.default(m.d);
   must(!m.log.includes('end-setup'), 'a failed save used up the pass', p);
+  // #3424: the destination in the address wins, and works with no stored copy at all (a link opened where this tab's storage is not kept)
+  m = make(null, null, null); (m.d as { urlNext: string }).urlNext = '/upgrade?plan=annual';
+  await mod.default(m.d);
+  must(m.log.includes('push:/upgrade?plan=annual') && !m.log.includes('push:/dashboard'), 'the destination in the address was not used', p);
+  m = make(null, null, { userId: 'u1', next: '/arena' }); (m.d as { urlNext: string }).urlNext = '/upgrade?plan=annual';
+  await mod.default(m.d);
+  must(m.log.includes('push:/upgrade?plan=annual') && !m.log.includes('push:/arena'), 'the stored copy beat the address', p);
   // others-call returns an error: logged, not shown, form still finishes
   m = make(null, new Error('403'));
   await mod.default(m.d);
@@ -390,8 +403,8 @@ test('L1. the four landing cards and the Connect step: no jargon token, no vendo
     const dict = (d as any)[loc];
     const all: Array<{ title: string; desc: string }> = [...dict.features.cards, ...dict.howItWorks.steps];
     assert.ok(all.length >= 9, `${loc}: found only ${all.length} cards/steps: the dictionary shape moved`);
-    const target = all.filter((c) => /AI Arena|AI 아레나|AI Арена|Telegram|텔레그램|Утренн|Morning|모닝|晨间|Squeeze Scanner|스퀴즈 스캐너|挤压扫描器|Сканер/.test(c.title));
-    assert.equal(target.length, 5, `${loc}: matched ${target.map((c) => c.title)} (want the 4 cards + the Connect step)`);
+    const target = all.filter((c) => /AI Arena|AI 아레나|AI Арена|Telegram|텔레그램|Утренн|Morning|모닝|晨间|Trading Sessions|거래 세션|交易时段|Торговые сессии/.test(c.title));
+    assert.equal(target.length, 5, `${loc}: matched ${target.map((c) => c.title)} (want the AI Arena, Telegram, Morning Briefing and Trading Sessions cards + the Connect step; the Squeeze Scanner card left the landing page with #3415)`);
     for (const c of target) {
       if (JARGON.test(c.desc)) bad.push(`${loc} "${c.title}": jargon ${JARGON.exec(c.desc)![0]}`);
       if (VENDOR.test(c.desc)) bad.push(`${loc} "${c.title}": vendor ${VENDOR.exec(c.desc)![0]}`);

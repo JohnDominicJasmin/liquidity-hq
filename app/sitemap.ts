@@ -1,6 +1,7 @@
 import type { MetadataRoute } from 'next';
 import { GLOSSARY_FLAT } from '@/lib/glossary';
 import { CHANGELOG } from '@/lib/changelog';
+import { isHiddenRoute } from '@/lib/hiddenRoutes';
 
 // Public, unauthenticated, SEO-relevant routes only - not the ~30 authenticated
 // app pages (dashboard, journal, etc.), which Google shouldn't index
@@ -8,7 +9,8 @@ import { CHANGELOG } from '@/lib/changelog';
 const BASE = 'https://liquidity-hq.com';
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  return [
+  /* A hidden page (lib/hiddenRoutes.ts) is not offered to search engines: the edge redirects it. */
+  const entries: MetadataRoute.Sitemap = [
     { url: BASE, changeFrequency: 'weekly', priority: 1 },
     /* The translated landing pages. Both are public and return 200. The hreflang links between them and `/`
        are already on the pages themselves (app/(main)/page.tsx and app/(intl)/[locale]/page.tsx). */
@@ -68,4 +70,5 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${BASE}/hours`,         changeFrequency: 'monthly', priority: 0.5 },
     { url: `${BASE}/calc`,          changeFrequency: 'monthly', priority: 0.5 },
   ];
+  return entries.filter(e => !isHiddenRoute(new URL(e.url).pathname));
 }

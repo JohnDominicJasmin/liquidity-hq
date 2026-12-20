@@ -39,7 +39,7 @@ import { test, expect, type Page } from '@playwright/test';
  * PR comment) that was in the original five. / (landing -> BeamsBackground) and /funding
  * (-> FundingTerminal) are added here so canvas rendering - precisely where engines are
  * most likely to differ - is actually covered on all three surfaces, not one of three. */
-const PAGES = ['/dashboard', '/scanner', '/arena', '/upgrade', '/about', '/', '/funding'] as const;
+const PAGES = ['/dashboard', '/arena', '/upgrade', '/about', '/'] as const;
 
 interface Surface {
   url: string;

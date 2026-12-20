@@ -706,9 +706,6 @@ export default function BriefingTerminal() {
           <TPanel style={!pricesLoaded && graceOver ? { display: 'none' } : undefined}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: shown.length > 0 ? 10 : 0 }}>
               <div className="lbl" style={{ margin: 0 }}>{t('BRIEFING_NOTABLE_SIGNALS_TITLE')}</div>
-              <Link href="/scanner" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', minHeight: 24 }}>
-                {t('BRIEFING_FULL_SCANNER_LINK2')}
-              </Link>
             </div>
             {!pricesLoaded ? (
               <div style={{ padding: '4px 0' }}>
@@ -740,11 +737,11 @@ export default function BriefingTerminal() {
                   </Link>
                 ))}
                 {extra > 0 && (
-                  <Link href="/scanner" style={{ textDecoration: 'none', display: 'block', paddingTop: 8, borderTop: '0.5px solid var(--bdr)', marginTop: 2 }}>
+                  <div style={{ display: 'block', paddingTop: 8, borderTop: '0.5px solid var(--bdr)', marginTop: 2 }}>
                     <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', textAlign: 'center' }}>
                       {t('BRIEFING_MORE_SIGNALS2', { count: extra })}
                     </div>
-                  </Link>
+                  </div>
                 )}
               </>
             )}

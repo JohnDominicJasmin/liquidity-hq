@@ -33,6 +33,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import path from 'node:path';
+import { HIDDEN_ROUTES } from '../lib/hiddenRoutes.ts';
 import { appPath, appFiles, isGroupSegment, ROOT } from './_appPath.mts';
 const read = (rel: string) => readFileSync(path.join(ROOT, rel), 'utf8').replace(/^﻿/, '').split(/\r?\n/).join('\n');
 const code = (rel: string) => read(rel).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
@@ -179,9 +180,8 @@ test('N4. proxy.ts rewrites no request header and reads no headers(); with the g
   const matcher = src.match(/matcher:\s*\[([^\]]*)\]/);
   assert.ok(matcher, 'proxy.ts has no matcher');
   assert.deepEqual([...matcher[1].matchAll(/'([^']+)'/g)].map((m) => m[1]), ['/((?!_next/static|_next/image|favicon.ico).*)'], 'the proxy matcher changed: it must see every page and API request for the gate and skip only Next\'s static assets');
-  const blocked = src.match(/new Set\(\[([^\]]*)\]\)/);
-  assert.ok(blocked);
-  assert.deepEqual([...blocked[1].matchAll(/'([^']+)'/g)].map((m) => m[1]), ['/backtest', '/live-tracking'], 'the blocked list changed');
+  assert.match(src, /const BLOCKED = new Set\(HIDDEN_ROUTES\);/, 'the blocked list is no longer the hidden-routes list');
+  assert.deepEqual([...HIDDEN_ROUTES], ['/backtest', '/live-tracking', '/calc', '/journal', '/scanner', '/funding'], 'the blocked list changed (lib/hiddenRoutes.ts)');
   /* #2882: the one allowed request-header rewrite is inside routeAnalytics, which answers /ingest/* only and sends to the analytics host. It tags nothing an app page can read back (#1434). */
   const analytics = src.match(/function routeAnalytics\([\s\S]*?\n\}/)?.[0] ?? '';
   assert.ok(analytics.includes('if (!isAnalyticsPath(url.pathname)) return null;'), 'routeAnalytics no longer stops at everything outside /ingest');

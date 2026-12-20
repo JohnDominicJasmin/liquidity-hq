@@ -24,7 +24,7 @@ import test, { after } from 'node:test';
 import { register } from 'node:module';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import fs, { readFileSync } from 'node:fs';
 import { NextRequest } from 'next/server';
 import { configuredFlags } from '../lib/configured.ts';
 import { extendedPeriodEnd, whopPlanTable } from '../lib/whopEntitlement.ts';
@@ -35,11 +35,16 @@ const stripTsComments = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replac
 /* Sentry, stood in for: under plain Node its package entry has no captureException (it is built for Next's bundler), so lib/apiError.ts
  * would throw where it reports in the app. The stand-in records the calls, which is also how the tests see a "needs manual review" report. */
 const sentryStub = 'export const captureException = (...a) => { (globalThis.__qaSentry ??= []).push(a); }; export default { captureException };';
+/* The mail module, stood in for (142y): the route only needs the two senders. The stand-in records every call to sendProWaitingEmail and answers as the test says (globalThis.__qaMailMode: 'false' is what the real one returns when no Brevo key is set, 'true' is a sent mail, 'throw' is a mail service that blows up). */
+const mailStub = "export const sendPaymentFailedEmail = async () => false; export const sendProWaitingEmail = async (a) => { (globalThis.__qaMail ??= []).push(a); const m = globalThis.__qaMailMode ?? 'false'; if (m === 'throw') throw new Error('mail boom'); return m === 'true'; };";
 register('data:text/javascript,' + encodeURIComponent(
   `export async function resolve(specifier, context, next) {
      if (specifier === '@sentry/nextjs') return { url: 'data:text/javascript,' + encodeURIComponent(${JSON.stringify(sentryStub)}), shortCircuit: true };
+     if (specifier === '@/lib/email') return { url: 'data:text/javascript,' + encodeURIComponent(${JSON.stringify(mailStub)}), shortCircuit: true };
      return next(specifier, context);
    }`));
+const mail = () => ((globalThis as unknown as { __qaMail?: Array<{ to: string; why: string }> }).__qaMail ??= []);
+const mailMode = (m: 'false' | 'true' | 'throw') => { (globalThis as unknown as { __qaMailMode?: string }).__qaMailMode = m; };
 const sentry = () => ((globalThis as unknown as { __qaSentry?: unknown[][] }).__qaSentry ??= []);
 
 const SUPABASE = 'http://supabase.invalid';
@@ -198,7 +203,7 @@ const reviews = () => sentry().filter((a) => /NEEDS MANUAL REVIEW/.test(String((
    before every grant) and 'lhq.retry' (left for a settings refusal), next to the existing 'lhq.pending_claim'. "One record" in N2b and N6 means
    one DELIVERY record, so they count deliveries only. */
 const deliveries = () => [...db.events.values()].filter((r) => !String(r.event ?? '').startsWith('lhq.')).length;
-const fresh = () => { db.reset(); sentry().length = 0; };
+const fresh = () => { db.reset(); sentry().length = 0; mail().length = 0; mailMode('false'); };
 const body = async (r: Response) => r.json();
 const addDays = (d: number) => Date.now() + d * 86400_000;
 const daysFromNow = (iso: unknown) => (new Date(String(iso)).getTime() - Date.now()) / 86400_000;
@@ -707,4 +712,85 @@ test('M8. a payment with no paid_at, or an unreadable one, counts as before (fro
   fresh(); await POST(req(pay({}, { id: 'pay_m8b', paid_at: 'not a date' }))); const d2 = daysFromNow(db.subs.get(USER_ID)!.current_period_end); assert.ok(d2 > 28 && d2 < 32, `unreadable paid_at: ${d2}`);
   fresh(); const paid = new Date(Date.now() - 3600_000).toISOString(); await POST(req(pay({}, { id: 'pay_m8c', paid_at: paid }))); const first = endOf(USER_ID);
   await POST(req(pay({}, { id: 'pay_m8c', paid_at: paid }), { id: 'msg_replay_1' })); assert.equal(endOf(USER_ID), first, 'a replay of the same payment counted again');
+});
+
+/* ═══ 142y (#2962): the payer is told ONCE that Pro is waiting, by the delivery that made the claim ═══
+   The three halves: (1) recordPendingClaim answers created only for the call that inserted; (2) applyWhopDelivery carries tellPayer only then, and never for a
+   confirmed account; (3) the route sends the mail once per payment, never on a replay, and a mail that fails or throws leaves the answer to Whop as it was. */
+const { recordPendingClaim, applyWhopDelivery } = await import('../lib/whopGrant.ts');
+const adminClient = async () => { await load(); const { getSupabaseAdmin } = await import('../lib/supabase-admin.ts'); return getSupabaseAdmin(); };
+const bodyOf = (payId: string, dataOver: Record<string, unknown> = {}) => JSON.parse(pay({}, { id: payId, ...dataOver })) as Record<string, unknown>;
+const WAIT_EMAIL = 'waiting@example.test';
+
+test('W1. recordPendingClaim: created is true only for the call that inserted; a repeat for the same payment is ok and not created; a real failure is not ok', async () => {
+  const sb = await adminClient(); fresh();
+  const a = await recordPendingClaim(sb, { paymentId: 'pay_w1', deliveryHash: 'h1', payerEmail: WAIT_EMAIL, reason: 'no_account_for_payer_email' });
+  assert.deepEqual([a.ok, a.created], [true, true], 'the inserting call must say created');
+  const b = await recordPendingClaim(sb, { paymentId: 'pay_w1', deliveryHash: 'h2', payerEmail: WAIT_EMAIL, reason: 'no_account_for_payer_email' });
+  assert.deepEqual([b.ok, b.created], [true, false], 'a repeat for the same payment must be ok and NOT created');
+  assert.equal(claims(), 1, 'one claim per payment');
+  const c = await recordPendingClaim(sb, { paymentId: 'pay_w1_other', deliveryHash: 'h3', payerEmail: WAIT_EMAIL, reason: 'account_email_not_confirmed' });
+  assert.deepEqual([c.ok, c.created], [true, true], 'another payment is its own claim'); assert.equal(claims(), 2);
+  /* an insert the database refuses for any reason other than a duplicate is reported, not claimed */
+  const realInsertFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => { const r = input instanceof Request ? input : new Request(String(input), init); return r.method === 'POST' && /whop_webhook_events/.test(r.url) ? json(500, { code: 'XX000', message: 'insert boom' }) : realInsertFetch(input, init); }) as typeof fetch;
+  try { const d = await recordPendingClaim(sb, { paymentId: 'pay_w1_fail', deliveryHash: 'h4', payerEmail: WAIT_EMAIL, reason: 'x' }); assert.equal(d.ok, false); assert.ok(d.error); assert.notEqual(d.created, true, 'a failed insert must never read as created'); } finally { globalThis.fetch = realInsertFetch; }
+});
+
+test('W2. applyWhopDelivery: tellPayer only on the delivery that created the claim, with the right reason; none for a confirmed account or another refusal', async () => {
+  const sb = await adminClient(); fresh();
+  const run = (payId: string, hash: string, dataOver: Record<string, unknown> = {}) => applyWhopDelivery(sb, { event: bodyOf(payId, dataOver), payloadHash: hash, eventName: 'payment.succeeded' }, process.env, new Date(), undefined);
+  /* no account for the payer address */
+  const n1 = await run('pay_w2a', 'ha1', { user: { id: 'u', email: WAIT_EMAIL } }); assert.equal(n1.kind, 'review');
+  assert.deepEqual((n1 as { tellPayer?: unknown }).tellPayer, { email: WAIT_EMAIL, why: 'no_account' }, 'the first delivery must tell the payer, no_account');
+  const n2 = await run('pay_w2a', 'ha2', { user: { id: 'u', email: WAIT_EMAIL } }); assert.equal(n2.kind, 'review');
+  assert.equal((n2 as { tellPayer?: unknown }).tellPayer, undefined, 'a second delivery of the same payment must NOT tell again');
+  /* an account that exists but is not confirmed */
+  const U = '55555555-5555-4555-8555-555555555555'; db.users.set(U, { id: U, email: WAIT_EMAIL.replace('waiting', 'unconf'), email_confirmed_at: null });
+  const u1 = await run('pay_w2b', 'hb1', { user: { id: 'u', email: 'unconf@example.test' } });
+  assert.deepEqual((u1 as { tellPayer?: unknown }).tellPayer, { email: 'unconf@example.test', why: 'unconfirmed' });
+  const u2 = await run('pay_w2b', 'hb2', { user: { id: 'u', email: 'unconf@example.test' } }); assert.equal((u2 as { tellPayer?: unknown }).tellPayer, undefined);
+  /* a confirmed account is granted and nobody is told Pro is waiting */
+  const g = await run('pay_w2c', 'hc1'); assert.equal(g.kind, 'granted'); assert.equal((g as { tellPayer?: unknown }).tellPayer, undefined, 'a granted payment must not carry a waiting notice');
+  /* a payment for a plan that is not ours is never claimed, so nobody is told Pro is waiting */
+  const o = await run('pay_w2d', 'hd1', { user: { id: 'u', email: WAIT_EMAIL }, plan: { id: 'plan_not_ours' } });
+  assert.notEqual(o.kind, 'granted'); assert.equal((o as { tellPayer?: unknown }).tellPayer, undefined, 'a plan that is not ours must not say Pro is waiting');
+  assert.equal(claims(), 2, 'only the two real claims exist (no account, unconfirmed)');
+});
+
+test('W3. the route mails the payer once per payment, never on a replay, and a mail that fails or throws leaves the answer to Whop unchanged', async () => {
+  const POST = await load(); fresh(); mailMode('true');
+  const body = pay({}, { id: 'pay_w3', user: { id: 'u', email: WAIT_EMAIL } });
+  const first = await POST(req(body, { id: 'msg_w3_a' })); const firstJson = await first.json();
+  assert.equal(first.status, 200); assert.equal(firstJson.review, 'no_account_for_payer_email'); assert.deepEqual(mail(), [{ to: WAIT_EMAIL, why: 'no_account' }], 'the first delivery sends exactly one mail');
+  /* Whop sends the SAME delivery again (same webhook id, same body): a replay */
+  const replay = await POST(req(body, { id: 'msg_w3_a' })); assert.equal(replay.status, 200); assert.equal(mail().length, 1, 'a replay of the delivery must not send another mail');
+  /* the same payment under a new delivery id: the claim already exists, so it is not created again and nothing is sent */
+  const again = await POST(req(body, { id: 'msg_w3_b' })); assert.equal(again.status, 200); assert.equal(mail().length, 1, 'a second delivery of the same payment must not send another mail');
+  assert.equal(claims(), 1);
+  /* an unconfirmed account is told the other thing */
+  const U = '66666666-6666-4666-8666-666666666666'; db.users.set(U, { id: U, email: 'unconf2@example.test', email_confirmed_at: null });
+  await POST(req(pay({}, { id: 'pay_w3b', user: { id: 'u', email: 'unconf2@example.test' } }), { id: 'msg_w3_c' }));
+  assert.deepEqual(mail()[1], { to: 'unconf2@example.test', why: 'unconfirmed' }); assert.equal(mail().length, 2);
+  /* a granted payment mails nobody */
+  const before = mail().length; await POST(req(pay({}, { id: 'pay_w3c' }), { id: 'msg_w3_d' })); assert.equal(mail().length, before, 'a granted payment must not send the waiting mail');
+  /* the answer to Whop is the same whether the mail worked, returned false, or threw */
+  const answers: unknown[] = [];
+  for (const mode of ['true', 'false', 'throw'] as const) {
+    fresh(); mailMode(mode); const sentryBefore = sentry().length;
+    const r = await POST(req(pay({}, { id: 'pay_w3_' + mode, user: { id: 'u', email: 'mode-' + mode + '@example.test' } }), { id: 'msg_w3_' + mode }));
+    answers.push([r.status, await r.json()]); assert.equal(mail().length, 1, mode + ': the mail was attempted once');
+    if (mode === 'throw') assert.ok(sentry().length > sentryBefore, 'a throwing mail service is reported, not swallowed silently');
+    assert.equal(claims(), 1, mode + ': the claim stays');
+  }
+  assert.deepEqual(answers[1], answers[0], 'a mail that returned false changed the answer to Whop'); assert.deepEqual(answers[2], answers[0], 'a mail that threw changed the answer to Whop');
+});
+
+test('W4. only the webhook route sends the waiting mail: the hourly retry and sign-up claim never do', () => {
+  const owners: string[] = [];
+  const walk = (dir: string) => { for (const e of fs.readdirSync(new URL('../' + dir + '/', import.meta.url), { withFileTypes: true })) { if (e.name === 'node_modules' || e.name.startsWith('.')) continue; const rel = dir + '/' + e.name; if (e.isDirectory()) walk(rel); else if (/\.(ts|tsx)$/.test(e.name)) { const t = read(rel); if (/sendProWaitingEmail|tellPayer/.test(stripTsComments(t))) owners.push(rel); } } };
+  for (const d of ['app', 'lib', 'components']) walk(d);
+  assert.deepEqual(owners.sort(), ['app/api/whop/webhook/route.ts', 'lib/email.ts', 'lib/whopGrant.ts'], 'something else sends or reads the waiting notice: ' + owners.join(', '));
+  const route = stripTsComments(read('app/api/whop/webhook/route.ts'));
+  assert.match(route, /if \(outcome\.tellPayer && firstSeen\) \{/, 'the route must send only for the first delivery that carries a notice');
 });

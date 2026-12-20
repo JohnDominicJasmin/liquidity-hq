@@ -186,6 +186,8 @@ export const PROD_READONLY_SPECS: ReadonlyArray<{ spec: string; needs: Needs; no
 /** Every other spec, and why it is kept off production. A spec must appear in exactly one
  *  of the two lists; the unit test enforces it. */
 export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
+  'settings-cog': 'signs in as the B fixture (a dev-project account that does not exist on production); a local-build check (#3416)',
+  'upgrade-plan-link': 'signs in as the A and B fixtures (dev-project accounts that do not exist on production); a local-build check (#3422)',
   'feed-down-notice': 'blocks every price source and signs in the Pro fixture; a local-build check (AUD-15)',
   'cls-arena-gate': 'signs in as the A and B fixtures (DEV-project accounts that do not exist on production); staging and CI',
 

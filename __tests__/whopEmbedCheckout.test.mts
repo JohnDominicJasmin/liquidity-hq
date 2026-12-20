@@ -137,3 +137,36 @@ test('P1. both Whop packages are pinned to one exact version, the same one', () 
   const a = pkg.dependencies['@whop/elements']; const b = pkg.dependencies['@whop/elements-react'];
   assert.match(a, /^\d+\.\d+\.\d+$/, '@whop/elements is not an exact version'); assert.match(b, /^\d+\.\d+\.\d+$/, '@whop/elements-react is not an exact version'); assert.equal(a, b);
 });
+
+/* #3413 (HIGH, payments): Whop's Checkout opens its session for the plan it FIRST got and does not reload when the plan prop changes, so a second pick on /upgrade left the card on one plan
+   and the payment on another. The page now mounts the embed per plan (key). There is no DOM renderer in this repo, so the three links of the chain are pinned: each plan has its OWN id, the
+   page keys the embed by that id, and the embed writes the id it was given (data-plan-id) and passes the same id to Whop. */
+function keyProblems(pageSrc: string, embedSrc: string, ids: Record<string, string | undefined>): string[] {
+  const bad: string[] = [];
+  const set = new Set(Object.values(ids));
+  if (set.size !== 3 || [...set].some((x) => !x)) bad.push('the three plans do not each have their own embed plan id: ' + JSON.stringify(ids));
+  if (!/<WhopCheckoutEmbed key=\{embed\.planId\} planId=\{embed\.planId\} /.test(pageSrc)) bad.push('the embed is not keyed by the plan id it is given (a second pick would keep the first plan)');
+  if (!/const embed = selectedPlan \? getWhopEmbed\(selectedPlan\) : null;/.test(pageSrc)) bad.push('the embed no longer follows the selected plan');
+  if ((pageSrc.match(/<WhopCheckoutEmbed /g) ?? []).length !== 1) bad.push('more than one place mounts the embed');
+  if (!/data-testid="whop-checkout-embed" data-plan-id=\{planId\}/.test(embedSrc)) bad.push('the embed does not publish the plan id it was given (data-plan-id)');
+  if (!/<Checkout\s+plan=\{planId\}/.test(embedSrc)) bad.push('the plan id shown is not the plan id passed to Whop');
+  return bad;
+}
+
+test('K1. #3413 the embed is keyed by the selected plan, each plan has its own id, and the id shown is the id sent to Whop', async () => {
+  const c = await loadCheckout();
+  const ids = { monthly: c.getWhopEmbed('monthly')?.planId, annual: c.getWhopEmbed('annual')?.planId, fortnightly: c.getWhopEmbed('fortnightly')?.planId };
+  const page = read('app/(main)/upgrade/page.tsx'), embed = read('components/WhopCheckoutEmbed.tsx');
+  assert.deepEqual(keyProblems(page, embed, ids), []);
+  const mut = (src: string, from: string, to: string) => { const o = src.replace(from, () => to); assert.notEqual(o, src, 'mutation did not apply: ' + from); return o; };
+  const cases: Array<[string, string, string, Record<string, string | undefined>]> = [
+    ['key removed', mut(page, '<WhopCheckoutEmbed key={embed.planId} ', '<WhopCheckoutEmbed '), embed, ids],
+    ['key is a constant', mut(page, 'key={embed.planId}', 'key="embed"'), embed, ids],
+    ['embed ignores the selected plan', mut(page, 'const embed = selectedPlan ? getWhopEmbed(selectedPlan) : null;', "const embed = getWhopEmbed('monthly');"), embed, ids],
+    ['a second mount without the key', mut(page, '<WhopCheckoutEmbed key={embed.planId}', '<WhopCheckoutEmbed planId={embed.planId} /><WhopCheckoutEmbed key={embed.planId}'), embed, ids],
+    ['data-plan-id dropped', page, mut(embed, 'data-plan-id={planId}', ''), ids],
+    ['Whop gets another plan', page, mut(embed, '<Checkout\n          plan={planId}', '<Checkout\n          plan={"plan_x"}'), ids],
+    ['two plans share an id', page, embed, { ...ids, annual: ids.monthly }],
+  ];
+  for (const [name, p, e, i] of cases) assert.notDeepEqual(keyProblems(p, e, i), [], 'NOT caught: ' + name);
+});

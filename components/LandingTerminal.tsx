@@ -32,6 +32,7 @@ import { FREE_PLAN_FEATURES, PRO_PLAN_FEATURES } from '@/lib/planFeatures';
 import { interpolate } from '@/lib/labels';
 import { SUPPORT_EMAIL, SUPPORT_MAILTO } from '@/lib/supportContact';
 import { dateLocale } from '@/lib/dateLocale';
+import { isHiddenRoute } from '@/lib/hiddenRoutes';
 
 interface Props {
   dict: LandingDict;
@@ -84,7 +85,7 @@ function EmptyValue() { return <span style={{ color: 'var(--txt2)' }}>-</span>; 
    duplicated per-design. Kept local rather than importing from
    LandingContent.tsx (a component should not import another component's
    internals); if a third design needs it, that is when it moves to lib/. */
-const FEATURE_ROUTES = ['/arena', '/settings', '/briefing', '/news', '/liq', '/scanner'];
+const FEATURE_ROUTES = ['/arena', '/settings', '/briefing', '/news', '/liq', '/hours'];
 const FEATURE_ICONS: ReactNode[] = [
   <path key="a" d="M3 12h3l2-7 4 14 2-7h7" />,
   <path key="b" d="M12 4a5 5 0 0 0-5 5v3.2c0 .5-.2 1-.5 1.4L5 16h14l-1.5-2.4c-.3-.4-.5-.9-.5-1.4V9a5 5 0 0 0-5-5Zm-2.5 14a2.5 2.5 0 0 0 5 0" />,
@@ -666,7 +667,7 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
                   {col.title}
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: isDesktop ? 9 : 7, marginTop: 14 }}>
-                  {col.links.map(([href, label]) => (
+                  {col.links.filter(([href]) => !isHiddenRoute(href)).map(([href, label]) => (
                     /* lt-foot-link carries the 24px hit area (#641). These are
                        column links in a flex stack, not prose - SC 2.5.8's
                        Inline exception does NOT cover them, unlike the

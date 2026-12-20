@@ -25,6 +25,7 @@
    and resolves neither the `@/` alias nor an extensionless path. */
 import type { LabelKey } from './labelKeys.ts';
 import { GLOSSARY_FLAT } from './glossary.ts';
+import { isHiddenRoute } from './hiddenRoutes.ts';
 
 export const PRIMARY = [
   { path: '/dashboard', labelKey: 'NAV_DASHBOARD' as const },
@@ -38,7 +39,7 @@ export const SCANNERS = [
   { path: '/liq',           labelKey: 'NAV_LIQUIDATION_MAP' as const },
   { path: '/funding',       labelKey: 'NAV_FR_HISTORY2'    as const },
   { path: '/correlation',   labelKey: 'NAV_CORRELATION'    as const },
-];
+].filter(i => !isHiddenRoute(i.path));
 
 export const TOOLS = [
   { path: '/journal',       labelKey: 'NAV_JOURNAL'       as const },
@@ -48,7 +49,7 @@ export const TOOLS = [
   { path: '/alerts',        labelKey: 'NAV_ALERTS'        as const },
   { path: '/hours',         labelKey: 'NAV_BEST_HOURS'    as const },
   { path: '/playbook',      labelKey: 'NAV_PLAYBOOK'      as const },
-];
+].filter(i => !isHiddenRoute(i.path));
 
 export const TAIL = [
   { path: '/news', labelKey: 'NAV_NEWS' as const },
@@ -160,13 +161,13 @@ export interface TerminalTab {
   tabLabelKey: LabelKey;
 }
 
-export const TERMINAL_TABS: TerminalTab[] = [
+export const TERMINAL_TABS: TerminalTab[] = ([
   { key: 'desk',  href: '/dashboard', labelKey: 'TNAV_DESK_LABEL',  tabLabelKey: 'TNAV_DESK_TAB_LABEL' },
   { key: 'arena', href: '/arena',     labelKey: 'TNAV_ARENA_LABEL', tabLabelKey: 'TNAV_ARENA_LABEL' },
   { key: 'scan',  href: '/scanner',   labelKey: 'TNAV_SCAN_LABEL',  tabLabelKey: 'TNAV_SCAN_LABEL' },
   { key: 'flow',  href: '/funding',   labelKey: 'TNAV_FLOW_LABEL',  tabLabelKey: 'TNAV_FLOW_LABEL' },
   { key: 'book',  href: '/journal',   labelKey: 'TNAV_BOOK_LABEL',  tabLabelKey: 'TNAV_BOOK_LABEL' },
-];
+] as TerminalTab[]).filter(i => !isHiddenRoute(i.href));
 
 /** "Desk", "Arena", … for one of the five; otherwise the route's own last
  *  path segment. Derived from the URL rather than a hand-kept table, so a

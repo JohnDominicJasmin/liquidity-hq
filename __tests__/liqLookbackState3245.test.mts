@@ -43,7 +43,8 @@ test('L3. Arena liqLevels: a look-back above 1 day with no buckets draws NO real
 test('L4. KLineProChart: the Liq button shows for a status alone, says "…" while loading and the n/a label when unavailable, and its tooltip carries the look-back days', () => {
   const s = read('components/KLineProChart.tsx');
   assert.ok(s.includes("liqHistStatus?: 'loading' | 'unavailable' | null;") && s.includes('liqHistDays?: number;'), 'the props are gone');
-  assert.ok(s.includes('|| (liqLevels && liqLevels.length > 0) || liqHistStatus) && ('), 'the button is hidden when only a status exists');
+  /* RE-ANCHORED for #3426: the button's condition is the named const liqButtonShown, which the Hyperliquid layer follows too */
+  assert.ok(s.includes('|| (liqLevels && liqLevels.length > 0) || liqHistStatus);') && s.includes('{liqButtonShown && ('), 'the button is hidden when only a status exists');
   assert.ok(s.includes("{liqHistStatus === 'loading' ? '…' : liqHistStatus === 'unavailable' ? ` ${tl('CHART_LIQ_NA')}` : ''}"), 'the button text rule changed');
   assert.ok(s.includes("liqHistStatus === 'loading' ? ` ${tl('CHART_LIQ_LOADING', { days: liqHistDays ?? 0 })}` : liqHistStatus === 'unavailable' ? ` ${tl('CHART_LIQ_UNAVAILABLE', { days: liqHistDays ?? 0 })}` : ''"), 'the tooltip rule changed');
 });

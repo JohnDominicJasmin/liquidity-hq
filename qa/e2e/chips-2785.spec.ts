@@ -13,6 +13,7 @@ const chipTexts = (page: Page) => page.evaluate(() => (document.body.innerText |
 
 for (const [id, fail] of [['CH1', true], ['CH2', false]] as const) {
   test(`${id} /scanner chips with ${fail ? 'every read failing' : 'the reads working'}`, async ({ browser }) => {
+    test.skip(true, "hidden page (#3415, 2026-12-19): it redirects to /dashboard, so this test cannot measure it; bring it back with the page (hidden-routes.spec.ts asserts the redirect)");
     test.setTimeout(120_000);
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     await ctx.addInitScript(() => { try { localStorage.setItem('lhq_lang_v1', 'en'); localStorage.setItem('lhq_analytics_consent_v1', 'denied'); } catch { /* private */ } });
