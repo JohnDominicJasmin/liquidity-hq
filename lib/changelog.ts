@@ -755,8 +755,8 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     /* THE NEXT RELEASE ENTRY (text by Dev, DATE AND TAG ARE PLACEHOLDERS: PM sets both at release; the date is the tagged commit's UTC date, rule 22). What is merged in dev since v2026.12.18 and customer-visible: the Arena at the full width of the screen, the liquidation bands behind the chart's Liq button (the Hyperliquid positions we track; the amount on hover, tap or focus), the short-heavy and long-heavy counts gone from the Arena coin bar, the News war and geopolitics tags and the Events notes in the reader's language, the checkout reloading for the plan you switch to, the Arena's "How to read" text aligned left, and the bands never showing a partly loaded reading as complete. The hidden pages get no line on purpose. Nothing else customer-visible is left out. Five languages; the Korean, Chinese, Russian and Arabic are AI-drafted and have not been read by a native speaker (the changelog is not legal text). */
-    date: '2026-12-19',
-    tag: 'v2026.12.19',
+    date: '2026-12-20',
+    tag: 'v2026.12.20',
     items: [
       "The Arena runs the full width of your screen, so the chart is bigger on wide monitors.",
       "See where tracked Hyperliquid positions could be liquidated: turn on Liq on the Arena chart. Hover or tap a soft band for its size.",
