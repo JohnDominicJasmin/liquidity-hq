@@ -362,6 +362,7 @@ for (const theme of ['dark', 'light'] as const) {
      * the input's own box. Both should currently FAIL the `visible` check
      * even though `hasIndicator` alone would pass. */
     test(`focus is visible on the calculators' suffix and prefix inputs (${theme})`, async ({ browser }) => {
+      test.skip(true, "hidden page (#3415, 2026-12-19): it redirects to /dashboard, so this test cannot measure it; bring it back with the page (hidden-routes.spec.ts asserts the redirect)");
       const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
       const page = await ctx.newPage();
       try {

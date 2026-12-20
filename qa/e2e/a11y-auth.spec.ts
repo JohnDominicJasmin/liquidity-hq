@@ -196,6 +196,7 @@ test.describe('accessibility (signed in)', () => {
 
   // ── U3 ──────────────────────────────────────────────────────────────────
   test('U3: TradeJournal inline-edit controls have accessible names', async ({ browser }, testInfo) => {
+    test.skip(true, "hidden page (#3415, 2026-12-19): it redirects to /dashboard, so this test cannot measure it; bring it back with the page (hidden-routes.spec.ts asserts the redirect)");
     const ctx = await signedInContext(browser, 'a');
     const page = await ctx.newPage();
     try {
@@ -224,6 +225,7 @@ test.describe('accessibility (signed in)', () => {
 
   // ── U4 ──────────────────────────────────────────────────────────────────
   test('U4: TradeJournal rule-builder selects have accessible names', async ({ browser }, testInfo) => {
+    test.skip(true, "hidden page (#3415, 2026-12-19): it redirects to /dashboard, so this test cannot measure it; bring it back with the page (hidden-routes.spec.ts asserts the redirect)");
     const ctx = await signedInContext(browser, 'a');
     const page = await ctx.newPage();
     try {
