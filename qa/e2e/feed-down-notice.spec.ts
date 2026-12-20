@@ -14,7 +14,7 @@ test.skip(!AUTH_READY, AUTH_SKIP_REASON);
 /* The blocked case shows the notice within seconds; the with-prices case waits 45 s so that a flag raised late would still be caught. */
 test.describe.configure({ timeout: 150_000 });
 
-const PAGES = ['/scanner', '/markets', '/liq'] as const;
+const PAGES = ['/markets', '/liq'] as const;
 
 /** Every way a price can reach the page, closed: the direct sockets and hosts, and the app's own market routes. */
 async function blockPrices(page: Page): Promise<void> {

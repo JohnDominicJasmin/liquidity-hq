@@ -24,6 +24,7 @@ test.describe('market data scenarios', () => {
   });
 
   test('fixtures are actually served (guards against a vacuous pass)', async ({ page }) => {
+    test.skip(true, "hidden page (#3415, 2026-12-19): it redirects to /dashboard, so this test cannot measure it; bring it back with the page (hidden-routes.spec.ts asserts the redirect)");
     const served = await installMarketFixtures(page, 'as-recorded');
     await gotoGuarded(page, '/funding', { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(6000);
@@ -129,6 +130,7 @@ test.describe('market data scenarios', () => {
    * the collector could not see the values it asserted on. This fails if either
    * is ever true again. */
   test('funding-positive puts POSITIVE rates on screen', async ({ page }) => {
+    test.skip(true, "hidden page (#3415, 2026-12-19): it redirects to /dashboard, so this test cannot measure it; bring it back with the page (hidden-routes.spec.ts asserts the redirect)");
     const served = await installMarketFixtures(page, 'funding-positive');
     await gotoGuarded(page, '/funding', { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(10000);
@@ -144,6 +146,7 @@ test.describe('market data scenarios', () => {
   });
 
   test('funding-negative puts NO positive rate on screen', async ({ page }) => {
+    test.skip(true, "hidden page (#3415, 2026-12-19): it redirects to /dashboard, so this test cannot measure it; bring it back with the page (hidden-routes.spec.ts asserts the redirect)");
     const served = await installMarketFixtures(page, 'funding-negative');
     await gotoGuarded(page, '/funding', { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(10000);
@@ -160,6 +163,7 @@ test.describe('market data scenarios', () => {
   });
 
   test('an upstream 500 does not blank the page', async ({ page }) => {
+    test.skip(true, "hidden page (#3415, 2026-12-19): it redirects to /dashboard, so this test cannot measure it; bring it back with the page (hidden-routes.spec.ts asserts the redirect)");
     const served = await installMarketFixtures(page, 'upstream-500');
     const pageErrors: string[] = [];
     page.on('pageerror', e => pageErrors.push(String(e).slice(0, 200)));

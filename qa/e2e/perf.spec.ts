@@ -20,7 +20,7 @@ import { settle, CLS_BUDGET, CLS_GOOD, CLS_UNSTABLE, gotoGuarded } from './_shar
 // disproved that.
 // If you add a route to the app, add it here too; the cost is a few seconds per
 // run.
-const KEY_ROUTES = ['/', '/login', '/arena', '/dashboard', '/markets', '/briefing', '/scanner'];
+const KEY_ROUTES = ['/', '/login', '/arena', '/dashboard', '/markets', '/briefing'];
 
 test.describe('performance', () => {
   /* ONE RETRY IN CI, NOT A LOOSER BUDGET (PM, 2026-11-12). The app code is identical to the run

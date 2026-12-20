@@ -4,9 +4,9 @@ import type { Page, Browser } from '@playwright/test';
 import { signedInContext } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
 
-export const PAGES = ['/', '/dashboard', '/arena', '/markets', '/liq', '/scanner', '/funding', '/correlation', '/news', '/research', '/briefing', '/hours', '/econ-calendar', '/calc', '/journal', '/alerts', '/settings', '/playbook', '/upgrade', '/learn', '/faq', '/help', '/about', '/changelog', '/status', '/login'] as const;
+export const PAGES = ['/', '/dashboard', '/arena', '/markets', '/liq', '/correlation', '/news', '/research', '/briefing', '/hours', '/econ-calendar', '/alerts', '/settings', '/playbook', '/upgrade', '/learn', '/faq', '/help', '/about', '/changelog', '/status', '/login'] as const;
 /** the 12 main app pages (languages, widths, plans, upstream-down, accessibility) */
-export const MAIN12 = ['/', '/dashboard', '/arena', '/markets', '/liq', '/scanner', '/funding', '/correlation', '/news', '/research', '/briefing', '/upgrade'] as const;
+export const MAIN12 = ['/', '/dashboard', '/arena', '/markets', '/liq', '/correlation', '/news', '/research', '/briefing', '/upgrade'] as const;
 export type Persona = 'out' | 'free' | 'pro' | 'trial' | 'checking';
 export const PROD = process.env.E2E_ALLOW_PRODUCTION === '1';
 export const slug = (path: string) => (path === '/' ? 'home' : path.replace(/\//g, '_').replace(/^_/, '') || 'root');
