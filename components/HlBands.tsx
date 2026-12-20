@@ -83,7 +83,8 @@ export default function HlBands({ chartRef, ready, coin, show }: {
             onMouseLeave={() => setActive(a => (a === i ? null : a))}
             onFocus={() => setActive(i)}
             onBlur={() => setActive(a => (a === i ? null : a))}
-            onClick={() => setActive(a => (a === i ? null : i))}
+            /* A click only ever OPENS: a mouse hover has already opened it, and a phone tap fires the emulated hover and then the click, so a toggle here closed what the hover had just shown. It closes on leaving, on blur and on a tap elsewhere. */
+            onClick={() => setActive(i)}
             style={{
               position: 'absolute', left: 0, width: '100%', top: p.top, height: p.height, padding: 0, border: 0, borderRadius: 0, cursor: 'default',
               background: `color-mix(in srgb, var(--accent) ${OPACITY[hlStepOf(p.band.usd, max) - 1]}%, transparent)`, pointerEvents: 'auto',
