@@ -4,7 +4,7 @@
  *   X1  STRUCTURE: every topic has a title, two paragraphs of 150-300 words together, four questions ending in "?" with non-empty answers, every key a non-empty English default with no placeholder braces
  *   X2  THE JSON-LD: parses, is a FAQPage, carries the topic's four questions and answers equal to the defaults character for character, and has no raw `<` (script-safe)
  *   X3  COPY RULES: no AI vendor or model name, no Reuters / AP / Bloomberg, no promise wording
- *   X4  WIRING: each topic is rendered by exactly one route file as <SeoExplainer topic="T" /> next to a JSON-LD script built for the SAME topic, in a file that is not a client component; the terminal / page is still rendered; no topic is unrouted and no route renders an unknown topic
+ *   X4  WIRING: each topic is rendered by exactly one route file as <SeoExplainer topic="T" /> (the Arena adds the `left` prop, #3414) next to a JSON-LD script built for the SAME topic, in a file that is not a client component; the terminal / page is still rendered; no topic is unrouted and no route renders an unknown topic
  *   X5  THE HELD MIGRATIONS: each key has en / ko / zh / ru once in the PROD block and once in the DEV block; the en value is the default, character for character; ko / zh / ru differ from English; together the files cover every SEO_* default and invent none; each says NOT YET APPLIED
  *   X6  CONTROLS: the word counter, the apostrophe un-escaper and the key census are exercised on known inputs, so a green above is not an artefact
  * WHAT THIS CANNOT PROVE: how the page looks (a browser cell on a deployed build), that the rows are applied before the release deploy (PM's step), or the quality of the ko / zh / ru drafts (AI-drafted, not native-reviewed, as the PRs say). */
@@ -59,7 +59,7 @@ test('X4. each topic is rendered by exactly one server route, next to a JSON-LD 
   const rendered = new Map<string, string[]>();
   for (const t of TOPICS) {
     const rel = appPath(ROUTE[t]); const src = read(rel); assert.ok(!/^\s*['"]use client['"]/.test(src), `${ROUTE[t]} is a client component (the explainer would not be in the server HTML)`);
-    assert.match(src, new RegExp(`<SeoExplainer topic="${t}"\\s*/>`), `${ROUTE[t]} does not render the ${t} explainer`); assert.match(src, new RegExp(`faqJsonLd\\('${t}'\\)`), `${ROUTE[t]} builds JSON-LD for another topic`); assert.match(src, /type="application\/ld\+json"/);
+    assert.match(src, new RegExp(`<SeoExplainer topic="${t}"( left)?\\s*/>`), `${ROUTE[t]} does not render the ${t} explainer`); assert.match(src, new RegExp(`faqJsonLd\\('${t}'\\)`), `${ROUTE[t]} builds JSON-LD for another topic`); assert.match(src, /type="application\/ld\+json"/);
     const topics = [...src.matchAll(/<SeoExplainer topic="(\w+)"/g)].map((m) => m[1]); assert.deepEqual(topics, [t], `${ROUTE[t]} renders ${JSON.stringify(topics)}`); rendered.set(t, topics);
   }
   assert.ok(/<LiqTerminal\s*\/>/.test(read(appPath('app/liq/page.tsx'))) || !TOPICS.includes('liq'), '/liq no longer renders its terminal'); assert.ok(!TOPICS.includes('funding') || /<\w*Funding\w*\s*\/>/.test(read(appPath('app/funding/page.tsx'))), '/funding no longer renders its terminal');
@@ -90,10 +90,28 @@ test('X7. a page wrapped by a layout keeps its own content first, the explainer 
   for (const t of TOPICS) {
     if (!ROUTE[t].endsWith('/layout.tsx')) continue;
     const src = read(appPath(ROUTE[t]));
-    const kids = src.indexOf('{children}'); const exp = src.indexOf('<SeoExplainer topic="' + t + '" />');
+    const kids = src.indexOf('{children}'); const exp = src.search(new RegExp('<SeoExplainer topic="' + t + '"( left)?\\s*/>'));
     assert.ok(kids > 0 && exp > kids, ROUTE[t] + ': the explainer must come AFTER {children}, so the page content is unchanged above it');
     assert.equal(src.split('application/ld+json').length - 1, 1, ROUTE[t] + ': not exactly one application/ld+json script');
     assert.ok(src.indexOf('application/ld+json') > exp, ROUTE[t] + ': the FAQPage script comes before the explainer it describes');
   }
   assert.ok(TOPICS.some((t) => ROUTE[t].endsWith('/layout.tsx')), 'CONTROL: no layout-wrapped topic was checked');
+});
+
+/* #3414: the Arena runs the full width of the screen, so its explainer sits on the left edge; every other page keeps it centred under its column. */
+test('X8. the left prop moves the explainer to the left edge on the Arena only, and the default is the centred layout the other pages have', () => {
+  const comp = readFileSync(new URL('../components/SeoExplainer.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const arena = read(appPath(ROUTE.arena));
+  const style = (src: string) => {
+    const left = /SeoExplainer\(\{ topic, left = false \}/.test(src), margin = /margin: left \? '32px 0 40px' : '32px auto 40px'/.test(src), pad = /padding: left \? 0 : '0 16px'/.test(src), max = /maxWidth: 820/.test(src);
+    const bad: string[] = []; if (!left) bad.push('left is not an optional prop defaulting to false'); if (!margin) bad.push('left does not drop the auto margins (and the default keep them)'); if (!pad) bad.push('left does not drop the side padding (and the default keep it)'); if (!max) bad.push('the 820 reading width is gone'); return bad;
+  };
+  assert.deepEqual(style(comp), []);
+  const mut = (from: string, to: string) => { const o = comp.replace(from, () => to); assert.notEqual(o, comp, 'mutation did not apply: ' + from); return o; };
+  for (const [name, src] of [['default is left', mut('left = false', 'left = true')], ['margin always auto', mut("left ? '32px 0 40px' : '32px auto 40px'", "'32px auto 40px'")], ['margin always left', mut("left ? '32px 0 40px' : '32px auto 40px'", "'32px 0 40px'")], ['padding always zero', mut("left ? 0 : '0 16px'", '0')], ['width lost', mut('maxWidth: 820', 'maxWidth: 1200')]] as const) assert.notDeepEqual(style(src), [], 'NOT caught: ' + name);
+  /* only the Arena passes it: every other route file renders the explainer without it */
+  const users: string[] = [];
+  for (const [t, rel] of Object.entries(ROUTE)) { const src = read(appPath(rel)); if (/<SeoExplainer topic="\w+" left/.test(src)) users.push(t); }
+  assert.deepEqual(users, ['arena'], 'which routes pass left: ' + users.join(','));
+  assert.match(arena, /<SeoExplainer topic="arena" left \/>/);
 });

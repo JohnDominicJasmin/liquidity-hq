@@ -4,7 +4,7 @@
 # site kept answering, so nothing said so for a week. This reads the ages /api/health reports and keeps ONE labelled issue.
 #
 #   OK       the issue is closed
-#   STALE    news older than 2 h, or the calendar older than 3 h
+#   STALE    news older than 2 h, the calendar older than 3 h, or the alert scanner last ran over 1 h ago (it runs every 5 minutes)
 #   UNKNOWN  no answer, or an age that could not be read: never closes the issue
 #
 # The market snapshot's age is shown and not alarmed on. GitHub runs a schedule from the default branch only, so this starts once it
@@ -57,17 +57,24 @@ jobs:
             curl -s -o /tmp/health.json --max-time 45 "$URL" || true
             if ! jq -e '.data_age' /tmp/health.json >/dev/null 2>&1; then
               STATE=UNKNOWN; UNKNOWN="health"
-              NEWS=""; ECON=""; MARKET=""; ALARM=""
+              NEWS=""; ECON=""; MARKET=""; ALARM=""; ALERT=""; SIGNALS=""
             else
               NEWS=$(jq -r '.data_age.news_s // empty' /tmp/health.json)
               ECON=$(jq -r '.data_age.econ_s // empty' /tmp/health.json)
               MARKET=$(jq -r '.data_age.market_s // empty' /tmp/health.json)
               ALARM=$(jq -r '.data_age.alarm_s // empty' /tmp/health.json)
+              ALERT=$(jq -r '.data_age.alert_s // empty' /tmp/health.json)
+              SIGNALS=$(jq -r '.data_age.signals_s // empty' /tmp/health.json)
               if [ -z "$NEWS" ]; then UNKNOWN="news"; elif [ "$NEWS" -gt 7200 ]; then STALE="news"; fi
               if [ -z "$ECON" ]; then UNKNOWN="$UNKNOWN calendar"; elif [ "$ECON" -gt 10800 ]; then STALE="$STALE calendar"; fi
               # The daily usage alarm: no successful run for 26 h = dead. Skipped when this build does not report it at all (key absent); a key that is null means the alarm has never run or could not be read.
               if jq -e '.data_age | has("alarm_s")' /tmp/health.json >/dev/null 2>&1; then
                 if [ -z "$ALARM" ]; then UNKNOWN="$UNKNOWN usage-alarm"; elif [ "$ALARM" -gt 93600 ]; then STALE="$STALE usage-alarm"; fi
+              fi
+              # The alert scanner (every 5 min): the time it LAST RAN, not the newest fire (a quiet market writes none for an hour or more). Skipped when this build does not report it (key absent); null = never ran or unreadable.
+              # The signal tracker's age (every 15 min) is SHOWN and NOT alarmed on: its cron job is to be switched off with the hidden Live Tracking page (PM, 2026-12-19), and an alarm on a job that is off on purpose would never close. To alarm on it, add the same two lines for $SIGNALS with the limit 3600.
+              if jq -e '.data_age | has("alert_s")' /tmp/health.json >/dev/null 2>&1; then
+                if [ -z "$ALERT" ]; then UNKNOWN="$UNKNOWN alert-scan"; elif [ "$ALERT" -gt 3600 ]; then STALE="$STALE alert-scan"; fi
               fi
               if [ -n "$STALE" ]; then STATE=STALE; elif [ -n "$UNKNOWN" ]; then STATE=UNKNOWN; fi
             fi
@@ -76,7 +83,7 @@ jobs:
           done
 
           mins() { if [ -n "$1" ]; then echo "$(( $1 / 60 )) min"; else echo "unknown"; fi; }
-          AGES="news $(mins "$NEWS"), calendar $(mins "$ECON"), market $(mins "$MARKET"), usage alarm $(mins "$ALARM")"
+          AGES="news $(mins "$NEWS"), calendar $(mins "$ECON"), market $(mins "$MARKET"), usage alarm $(mins "$ALARM"), alert scan $(mins "$ALERT"), signal tracker $(mins "$SIGNALS")"
           WHAT=$(echo "$STALE $UNKNOWN" | xargs)
           echo "state=$STATE" >> "$GITHUB_OUTPUT"
           echo "what=$WHAT"   >> "$GITHUB_OUTPUT"

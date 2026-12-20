@@ -337,6 +337,8 @@ export default function UpgradePage() {
   useEffect(() => {
     if (planPreselected.current || !planFromLink || !user || !purchaseReady || isPro || !getWhopCheckoutUrl(planFromLink, null)) return;
     planPreselected.current = true;
+    /* The plan buttons and the checkout panel are only drawn once the Get Pro button has opened them (`plansOpen`). Choosing the plan alone left the panel out of the page, so a visitor sent back from sign-in saw no checkout. */
+    setPlansOpen(true);
     choosePlan(planFromLink);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [planFromLink, user?.id, purchaseReady, isPro]);
@@ -419,7 +421,8 @@ export default function UpgradePage() {
               #1606 review). Scoped to this page and this state with an inline rule, so nothing global changes. */}
           <style>{'.gchat-fab{display:none !important}'}</style>
           <Suspense fallback={<p style={{ margin: 0, padding: '24px 0', textAlign: 'center', fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('UPGRADE_WHOP_EMBED_LOADING')}</p>}>
-            <WhopCheckoutEmbed planId={embed.planId} email={accountEmail} environment={embed.environment} returnUrl={embedReturnUrl} onFailed={() => setEmbedFailed(true)} compact={narrow} />
+            {/* key: Whop's Checkout opens its session for the plan it first got and does not reload when the plan prop changes, so a second pick left the card on one plan and the payment on another. A new plan is a new mount. */}
+            <WhopCheckoutEmbed key={embed.planId} planId={embed.planId} email={accountEmail} environment={embed.environment} returnUrl={embedReturnUrl} onFailed={() => setEmbedFailed(true)} compact={narrow} />
           </Suspense>
           {/* Near the Join button (owner, #1606): the payment is made in the element above, so it is not "finish on Whop" here. */}
           <p data-testid="checkout-method-whop-final-note" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', margin: 0, lineHeight: 1.6, textAlign: 'center', padding: embedPhone ? '0 12px' : 0 }}>

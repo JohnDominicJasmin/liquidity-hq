@@ -43,12 +43,18 @@ test('R3. the coin-health badge tooltip says the grade and the label by key, nev
   const lines = ARENA.split(/\r?\n/).filter((l) => l.includes('healthGradeA11y(h.grade, h.labelKey, t)')); assert.equal(lines.length, 1, 'the badge span is not found exactly once');
   assert.ok(lines[0].includes('title={healthGradeName(h.grade, h.labelKey, t)}'), 'the tooltip is not the grade sentence built from the label key (RE-ANCHORED for #3254: through healthGradeName, which names a partial read without its letter)'); assert.ok(!ARENA.includes('title={h.label}'), 'the English label field is a tooltip again');
 });
-test('R3b. #3185 the up and down count chips on the coin bar say what they count, in the tooltip and the accessible name', () => {
+/* RE-ANCHORED for #3400 (owner, 2026-12-18): the up and down count chips (and the all-neutral note) were taken OUT of the coin bar, so R3b now pins the removal instead of their tooltip.
+   The keys stay in the label table, unused, so nothing in the database or the dictionaries has to move. The counts themselves are still read elsewhere on the page (the live dot and the squeeze chip). */
+test('R3b. #3400 the coin bar no longer shows the up and down count chips or the all-neutral note; their labels stay defined but unused', () => {
   for (const [key, count] of [['ARENA_COUNT_SHORT_HEAVY_TIP', 'sqzCount'], ['ARENA_COUNT_LONG_HEAVY_TIP', 'flushCount']] as const) {
-    const call = `t('${key}', { n: ${count} })`;
-    assert.ok(ARENA.includes(`<span title={${call}} role="img" aria-label={${call}}`), `${key}: the chip lost its tooltip or accessible name`);
-    assert.ok(EN[key] && EN[key].includes('{n}'), `${key}: no English default with the count`);
+    assert.ok(!ARENA.includes(`t('${key}'`), `${key}: the chip is rendered again`);
+    assert.ok(!new RegExp(`↑ \\{${count}\\}|↓ \\{${count}\\}`).test(ARENA), `${count}: an arrow chip prints the count again`);
+    assert.ok(EN[key] && EN[key].includes('{n}'), `${key}: the English default is gone (it stays, unused, on purpose)`);
   }
+  assert.ok(!ARENA.includes("t('ARENA_ALL_NEUTRAL')"), 'the all-neutral note is rendered again');
+  assert.ok(EN.ARENA_ALL_NEUTRAL, 'ARENA_ALL_NEUTRAL lost its English default');
+  /* control: the counts still drive the feed dot and the squeeze chip, so removing the chips did not remove the data */
+  assert.ok(/sqzCount > 0/.test(ARENA) && /flushCount > 0/.test(ARENA), 'the counts are no longer read anywhere');
 });
 
 test('R4. the chart feed dot: tooltip equals its aria-label, from three translated labels', () => {

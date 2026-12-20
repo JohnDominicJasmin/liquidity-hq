@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { getSupabase } from '@/lib/supabase';
 import { friendlyAuthError } from '@/lib/authErrors';
-import { updatePassword, signOutOtherSessions } from '@/lib/authSession';
+import { updatePassword, signOutOtherSessions, isRecentSignIn } from '@/lib/authSession';
 import LoadingState from '@/components/LoadingState';
 import PasswordField from '@/components/PasswordField';
 import { passwordMeetsPolicy } from '@/lib/passwordPolicy';
@@ -13,6 +13,7 @@ import { useLabels } from '@/lib/labels';
 import { readPasswordSetup, endPasswordSetup, type PasswordSetup } from '@/lib/passwordSetup';
 import SkipToContent from '@/components/SkipToContent';
 import { wipeAuthFragment } from '@/lib/urlTokens';
+import { safeNextPath } from '@/lib/safeNext';
 
 // Landed on directly from the password-reset email link
 // (resetPasswordForEmail's redirectTo), not routed through /auth/callback -
@@ -33,8 +34,12 @@ export default function ResetPasswordPage() {
   const [done, setDone]       = useState(false);
   /** Set when the visitor came from confirming their address rather than from a reset email. */
   const [setup, setSetup]     = useState<PasswordSetup | null>(null);
+  /** Where the confirmation sends the visitor next, from the address (?next=, a same-site path only). Read before the tab's stored copy: that one is missing when the link was opened in a different browser or tab. '' for a reset email, which has none. */
+  const [urlNext, setUrlNext] = useState('');
+  const goTo = urlNext || setup?.next || '/dashboard';
 
   useEffect(() => {
+    setUrlNext(safeNextPath(new URLSearchParams(window.location.search).get('next'), ''));
     const sb = getSupabase();
     if (!sb) { setInvalid(true); return; }
 
@@ -50,7 +55,19 @@ export default function ResetPasswordPage() {
     if (!isRecoveryRedirect) {
       // The other way in: this tab has just confirmed an address, and the session is that same account's.
       const pending = readPasswordSetup();
-      if (!pending) { setInvalid(true); return; }
+      if (!pending) {
+        /* NO STORED PASS (a mail app's own browser, a tab with storage off): the address still says this is a sign-up confirmation (?pw=1, put there by /auth/callback), and the session in this tab must be the one the link just made: an address confirmed, and a sign-in within the last 10 minutes (the same recent-sign-in rule Settings applies before a first password). A session left behind on a shared device is neither, and ?next= alone proves nothing. A reset email carries type=recovery and never gets here. */
+        if (new URLSearchParams(window.location.search).get('pw') !== '1') { setInvalid(true); return; }
+        const fallbackLimit = setTimeout(() => setReady(r => { if (!r) setInvalid(true); return r; }), 4000);
+        sb.auth.getSession().then(({ data }) => {
+          const u = data.session?.user;
+          if (u && u.email_confirmed_at && isRecentSignIn(u.last_sign_in_at)) {
+            setSetup({ userId: u.id, next: safeNextPath(new URLSearchParams(window.location.search).get('next'), '/dashboard') });
+            setReady(true);
+          } else setInvalid(true);
+        });
+        return () => clearTimeout(fallbackLimit);
+      }
       const limit = setTimeout(() => setReady(r => { if (!r) setInvalid(true); return r; }), 4000);
       sb.auth.getSession().then(({ data }) => {
         if (data.session?.user.id === pending.userId) { setSetup(pending); setReady(true); }
@@ -104,7 +121,7 @@ export default function ResetPasswordPage() {
     setLoading(false);
     setDone(true);
     endPasswordSetup();
-    setTimeout(() => router.push(setup?.next ?? '/dashboard'), 1500);
+    setTimeout(() => router.push(goTo), 1500);
   };
 
   if (invalid) {
@@ -137,7 +154,7 @@ export default function ResetPasswordPage() {
             <div className="login-success-icon"><IconDone /></div>
             <div className="login-success-title">{t('RESET_PASSWORD_SUCCESS_TITLE')}</div>
             {/* It names the dashboard, so it is shown only when that is where the visitor goes. */}
-            {(!setup || setup.next === '/dashboard') && <div className="login-success-desc">{t('RESET_PASSWORD_SUCCESS_DESC')}</div>}
+            {goTo === '/dashboard' && <div className="login-success-desc">{t('RESET_PASSWORD_SUCCESS_DESC')}</div>}
           </div>
         ) : (
           <>

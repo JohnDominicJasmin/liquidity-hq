@@ -44,7 +44,7 @@ import { useAuth } from './AuthProvider';
 import { track } from '@/lib/analytics';
 import UsageModal from './UsageModal';
 import { useTheme } from '@/lib/theme';
-import { IconSun, IconMoon } from './icons';
+import { IconSun, IconMoon, IconGear } from './icons';
 import LanguageNavSwitcher from './LanguageNavSwitcher';
 import PlanBadge from './PlanBadge';
 import { useLabels } from '@/lib/labels';
@@ -485,6 +485,8 @@ export default function TerminalNav({ onOpenDrawer }: TerminalNavProps) {
               )}
             </div>
           )}
+          {/* SETTINGS COG (owner: "Settings is very hidden"): one tap from the bar for a signed-in visitor; the account menu keeps its Settings item too. */}
+          {!authLoading && user && <Link href="/settings" className={`tnav-cog${isActive(pathname, '/settings') ? ' on' : ''}`} aria-label={t('NAV_SETTINGS_LABEL')} title={t('NAV_SETTINGS_LABEL')} aria-current={isActive(pathname, '/settings') ? 'page' : undefined} data-testid="tnav-settings-cog"><IconGear size={18} /></Link>}
         </div>
       </header>
 
@@ -506,6 +508,7 @@ export default function TerminalNav({ onOpenDrawer }: TerminalNavProps) {
             to a paying customer, the exact ambiguity PlanBadge exists to
             remove. */}
         <PlanBadge />
+        {!authLoading && user && <Link href="/settings" className={`tnav-cog${isActive(pathname, '/settings') ? ' on' : ''}`} aria-label={t('NAV_SETTINGS_LABEL')} title={t('NAV_SETTINGS_LABEL')} aria-current={isActive(pathname, '/settings') ? 'page' : undefined} data-testid="tnav-settings-cog"><IconGear size={18} /></Link>}
         <button type="button" className="tnav-mmore" onClick={onOpenDrawer} aria-label={t('TNAV_MORE_ARIA')}>
           <svg width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true">
             <path d="M3 6h14M3 10h14M3 14h14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />

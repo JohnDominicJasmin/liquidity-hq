@@ -11,6 +11,7 @@ const setup = async (page: Page, theme: 'dark' | 'light') => { await page.addIni
 
 for (const theme of ['dark', 'light'] as const) for (const width of [390, 1280] as const) {
   test(`FS:${theme}:${width} /funding regime list is a keyboard region and axe is clean`, async ({ browser }) => {
+    test.skip(true, "hidden page (#3415, 2026-12-19): it redirects to /dashboard, so this test cannot measure it; bring it back with the page (hidden-routes.spec.ts asserts the redirect)");
     test.setTimeout(120_000);
     const ctx = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 900 } }); const page = await ctx.newPage();
     try {
