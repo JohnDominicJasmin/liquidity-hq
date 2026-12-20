@@ -20,7 +20,7 @@ test('N1. safeNextPath: same-site paths pass, everything else falls back', () =>
 
 function problems(reset: string, cb: string): string[] {
   const bad: string[] = [];
-  if (!/router\.replace\(`\/reset-password\?next=\$\{encodeURIComponent\(dest\)\}`\);/.test(cb)) bad.push('the callback no longer carries dest to /reset-password in the address, encoded');
+  if (!/router\.replace\(`\/reset-password\?next=\$\{encodeURIComponent\(dest\)\}&pw=1`\);/.test(cb)) bad.push('the callback no longer carries dest and pw=1 to /reset-password in the address, encoded');
   if (!/startPasswordSetup\(\{ userId, next: dest \}\);/.test(cb)) bad.push('the callback no longer stores the destination in the tab');
   if (!/const dest = safeNextPath\(params\.get\('next'\), '\/arena'\);/.test(cb)) bad.push('the callback destination is no longer a same-site path');
   const expr = reset.match(/const goTo = ([^;\n]+);/)?.[1];
@@ -35,7 +35,13 @@ function problems(reset: string, cb: string): string[] {
   if (!/setTimeout\(\(\) => router\.push\(goTo\), 1500\);/.test(reset)) bad.push('the page does not go to goTo after the password is saved');
   if (!/\{goTo === '\/dashboard' && <div className="login-success-desc">\{t\('RESET_PASSWORD_SUCCESS_DESC'\)\}<\/div>\}/.test(reset)) bad.push('the dashboard sentence is not limited to a dashboard destination');
   if (!/const isRecoveryRedirect = window\.location\.hash\.includes\('type=recovery'\);/.test(reset)) bad.push('the recovery-link gate changed');
-  if (!/const pending = readPasswordSetup\(\);\n\s*if \(!pending\) \{ setInvalid\(true\); return; \}/.test(reset)) bad.push('a visit with neither a recovery marker nor a stored setup is no longer refused');
+  /* decision B (PM, 2020-12-19 evening): no stored pass is accepted ONLY for a sign-up confirmation (?pw=1) whose session is confirmed and signed in within 10 minutes */
+  const nopass = reset.slice(reset.indexOf('const pending = readPasswordSetup();'), reset.indexOf('const pending = readPasswordSetup();') + 1400);
+  if (!/if \(new URLSearchParams\(window\.location\.search\)\.get\('pw'\) !== '1'\) \{ setInvalid\(true\); return; \}/.test(nopass)) bad.push('a visit with no stored pass and no ?pw=1 is no longer refused');
+  if (!/if \(u && u\.email_confirmed_at && isRecentSignIn\(u\.last_sign_in_at\)\) \{/.test(nopass)) bad.push('the no-pass form is not limited to a confirmed account that signed in within 10 minutes');
+  if (!/setSetup\(\{ userId: u\.id, next: safeNextPath\(new URLSearchParams\(window\.location\.search\)\.get\('next'\), '\/dashboard'\) \}\);/.test(nopass)) bad.push('the no-pass destination is not the validated address next with the dashboard as fallback');
+  if (!/\} else setInvalid\(true\);/.test(nopass)) bad.push('a session that does not qualify is no longer refused');
+  if (!/import \{[^}]*isRecentSignIn[^}]*\} from '@\/lib\/authSession';/.test(reset)) bad.push('the 10 minute rule is not the app\'s own isRecentSignIn');
   return bad;
 }
 
@@ -47,7 +53,7 @@ test('N5. planted defects are caught', () => {
   const mR = (from: string | RegExp, to: string) => { const o = RESET.replace(from, () => to); assert.notEqual(o, RESET, `mutation did not apply: ${String(from)}`); return o; };
   const mC = (from: string | RegExp, to: string) => { const o = CALLBACK.replace(from, () => to); assert.notEqual(o, CALLBACK, `mutation did not apply: ${String(from)}`); return o; };
   for (const [name, r, c] of [
-    ['next not carried in the address', RESET, mC('router.replace(`/reset-password?next=${encodeURIComponent(dest)}`);', "router.replace('/reset-password');")],
+    ['next not carried in the address', RESET, mC('router.replace(`/reset-password?next=${encodeURIComponent(dest)}&pw=1`);', "router.replace('/reset-password');")],
     ['next carried unencoded', RESET, mC('encodeURIComponent(dest)', 'dest')],
     ['stored copy first', mR('const goTo = urlNext || setup?.next || \'/dashboard\';', "const goTo = setup?.next || urlNext || '/dashboard';"), CALLBACK],
     ['no dashboard fallback', mR("urlNext || setup?.next || '/dashboard'", "urlNext || setup?.next || '/arena'"), CALLBACK],
@@ -56,6 +62,20 @@ test('N5. planted defects are caught', () => {
     ['pushes the stored copy only', mR('router.push(goTo)', "router.push(setup?.next ?? '/dashboard')"), CALLBACK],
     ['dashboard sentence always', mR("{goTo === '/dashboard' && <div", '{true && <div'), CALLBACK],
     ['recovery gate removed', mR("window.location.hash.includes('type=recovery')", 'true'), CALLBACK],
-    ['no stored setup is accepted', mR('if (!pending) { setInvalid(true); return; }', ''), CALLBACK],
+    ['no-pass form without pw=1', mR("get('pw') !== '1'", "get('pw') === '2'"), CALLBACK],
+    ['no-pass form for an unconfirmed account', mR('u && u.email_confirmed_at && isRecentSignIn', 'u && isRecentSignIn'), CALLBACK],
+    ['no-pass form for an old sign-in', mR('u.email_confirmed_at && isRecentSignIn(u.last_sign_in_at)', 'u.email_confirmed_at'), CALLBACK],
+    ['no-pass destination unvalidated', mR("safeNextPath(new URLSearchParams(window.location.search).get('next'), '/dashboard')", "new URLSearchParams(window.location.search).get('next') ?? '/dashboard'"), CALLBACK],
+    ['a non-qualifying session is let through', mR('} else setInvalid(true);', '} else { setReady(true); }'), CALLBACK],
+    ['callback drops pw=1', RESET, mC('&pw=1`);', '`);')],
   ] as const) assert.notDeepEqual(problems(r, c), [], `NOT caught: ${name}`);
+});
+
+test('N6. the 10 minute rule, run for real: a sign-in 9 minutes ago qualifies, 11 minutes ago does not, an unreadable time does not', async () => {
+  const { isRecentSignIn } = await import('../lib/authSession.ts');
+  const now = Date.parse('2026-12-20T12:00:00Z');
+  assert.equal(isRecentSignIn('2026-12-20T11:51:00Z', undefined, now), true, '9 minutes ago');
+  assert.equal(isRecentSignIn('2026-12-20T11:50:00Z', undefined, now), true, 'exactly 10 minutes');
+  assert.equal(isRecentSignIn('2026-12-20T11:49:00Z', undefined, now), false, '11 minutes ago');
+  for (const v of [null, undefined, '', 'garbage']) assert.equal(isRecentSignIn(v as string | null | undefined, undefined, now), false, String(v));
 });
