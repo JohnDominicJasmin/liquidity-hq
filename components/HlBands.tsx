@@ -14,6 +14,8 @@ const POLL_MS = 60_000;
 
 interface Placed { top: number; height: number; band: HlBand }
 
+const bandKey = (b: { side: string; lo: number }): string => `${b.side}${b.lo}`;
+
 export default function HlBands({ chartRef, ready, coin, show }: {
   /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
   chartRef: MutableRefObject<any>; ready: boolean; coin: string; show: boolean;
@@ -26,7 +28,8 @@ export default function HlBands({ chartRef, ready, coin, show }: {
   const data = got && got.coin === sym ? got : null;
   const [placed, setPlaced] = useState<Placed[]>([]);
   const [width, setWidth] = useState(0);
-  const [active, setActive] = useState<number | null>(null);
+  /* The open amount is tracked by the band's own key (side and lower edge), not by its position in the list: when the chart re-lays out and the order changes, the same band stays open. */
+  const [active, setActive] = useState<string | null>(null);
 
   useEffect(() => {
     if (!show) return;
@@ -74,23 +77,23 @@ export default function HlBands({ chartRef, ready, coin, show }: {
     <>
       {/* zIndex 3: above the chart's own canvases (1 and 2), which otherwise take the pointer from the bands, and below its pane separator (20) and the legend row (3, later in the page, so on top). The wrapper takes no pointer events; only the band buttons do, so panning and zooming work everywhere else. */}
       <div style={{ position: 'absolute', left: 0, top: 0, width, height: 0, pointerEvents: 'none', zIndex: 3 }}>
-        {placed.map((p, i) => (
+        {placed.map((p) => (
           <button
-            key={`${p.band.side}${p.band.lo}`}
+            key={bandKey(p.band)}
             type="button"
             aria-label={fmtHlUsd(p.band.usd)}
-            onMouseEnter={() => setActive(i)}
-            onMouseLeave={() => setActive(a => (a === i ? null : a))}
-            onFocus={() => setActive(i)}
-            onBlur={() => setActive(a => (a === i ? null : a))}
+            onMouseEnter={() => setActive(bandKey(p.band))}
+            onMouseLeave={() => setActive(a => (a === bandKey(p.band) ? null : a))}
+            onFocus={() => setActive(bandKey(p.band))}
+            onBlur={() => setActive(a => (a === bandKey(p.band) ? null : a))}
             /* A click only ever OPENS: a mouse hover has already opened it, and a phone tap fires the emulated hover and then the click, so a toggle here closed what the hover had just shown. It closes on leaving, on blur and on a tap elsewhere. */
-            onClick={() => setActive(i)}
+            onClick={() => setActive(bandKey(p.band))}
             style={{
               position: 'absolute', left: 0, width: '100%', top: p.top, height: p.height, padding: 0, border: 0, borderRadius: 0, cursor: 'default',
               background: `color-mix(in srgb, var(--accent) ${OPACITY[hlStepOf(p.band.usd, max) - 1]}%, transparent)`, pointerEvents: 'auto',
             }}
           >
-            {active === i && (
+            {active === bandKey(p.band) && (
               <span style={{
                 position: 'absolute', right: 8, ...(p.top < 26 ? { top: '100%' } : { bottom: '100%' }), padding: '2px 6px',
                 background: 'var(--bg)', color: 'var(--txt)', fontSize: 'var(--fs-caption)', lineHeight: 1.3, whiteSpace: 'nowrap', pointerEvents: 'none',
