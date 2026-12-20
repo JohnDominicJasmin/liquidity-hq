@@ -164,8 +164,27 @@ test('R2. /api/hl-levels: stale means not ready, a bad coin is a 400', () => {
 });
 
 /* ---------- chart layer ---------- */
+/* #3426: the bands sit ABOVE the chart's canvases (which took the pointer: hover and tap never reached a band), take no pointer except on the bands themselves, and follow the Liq button: no button, no layer, no line. */
+function chartFileProblems(src: string): string[] {
+  const bad: string[] = [];
+  if (!/const liqButtonShown = !!\(\(liqClusters && liqClusters\.length > 0\) \|\| \(liqLevels && liqLevels\.length > 0\) \|\| liqHistStatus\);/.test(src)) bad.push('liqButtonShown is no longer the Liq button condition');
+  if (!/\{liqButtonShown && \(\s*<button/.test(src)) bad.push('the Liq button does not use liqButtonShown');
+  if (!/<HlBands chartRef=\{chartRef\} ready=\{chartReady\} coin=\{coin\} show=\{showLiq && liqButtonShown\} \/>/.test(src)) bad.push('the layer is not shown only with the Liq button on');
+  return bad;
+}
+
+function layerProblems(src: string): string[] {
+  const bad: string[] = [];
+  if (!/<div style=\{\{ position: 'absolute', left: 0, top: 0, width, height: 0, pointerEvents: 'none', zIndex: 3 \}\}>/.test(src)) bad.push('the band layer is not above the chart canvases (zIndex 3) with a wrapper that takes no pointer');
+  if (!/pointerEvents: 'auto',\n?\s*\}\}/.test(src) && !/pointerEvents: 'auto'/.test(src)) bad.push('the band buttons do not take the pointer');
+  if (!/position: 'absolute', left: 8, bottom: 8, zIndex: 3, color: 'var\(--txt3\)', fontSize: 'var\(--fs-caption\)', pointerEvents: 'none'/.test(src)) bad.push('the not-available line is not above the canvas and pointer-free');
+  if ((src.match(/pointerEvents: 'auto'/g) ?? []).length !== 1) bad.push('more than one element takes the pointer in the band layer');
+  return bad;
+}
+
 function chartProblems(src: string): string[] {
   const bad: string[] = [];
+  bad.push(...layerProblems(src));
   if (!/if \(!show\) return;\n\s*const ctl = new AbortController\(\);/.test(src)) bad.push('with Liq off the component still makes a request');
   if (!/if \(!show\) return null;/.test(src)) bad.push('with Liq off the component still draws');
   if (!/const bands = show && failed !== sym && data\?\.ready \? data\.bands : \[\];/.test(src)) bad.push('bands are not dropped when the poll failed or the layer is off or not ready');
@@ -184,6 +203,10 @@ function chartProblems(src: string): string[] {
     else if (!/^\s*\{active === i && \([\s\S]*\)\}\s*$/.test(kids)) bad.push('something other than the hover/tap/focus tooltip is inside the band');
     if (!texts.some((x) => x.includes('fmtHlUsd'))) bad.push('no amount anywhere');
   }
+  /* #3426: a click (a phone tap fires the emulated mouseenter, which opens it, and then the click) must KEEP the amount open, never toggle it back off */
+  if (!src.includes('onClick={() => setActive(i)}')) bad.push('a click does not simply open the amount (setActive(i))');
+  if (/onClick=\{[^}]*a === i \? null/.test(src)) bad.push('a click toggles the amount off again: a tap would open it on mouseenter and close it on click');
+  if (!src.includes('onMouseLeave={() => setActive(a => (a === i ? null : a))}') || !src.includes('onBlur={() => setActive(a => (a === i ? null : a))}')) bad.push('the amount no longer closes on leave and blur');
   for (const h of ['onMouseEnter', 'onMouseLeave', 'onFocus', 'onBlur', 'onClick']) if (!src.includes(h + '=')) bad.push(`${h} missing: hover, tap and focus must all show the amount`);
   if (!/aria-label=\{fmtHlUsd\(p\.band\.usd\)\}/.test(src)) bad.push('the band has no accessible name');
   if (!/\(failed === sym \|\| \(data && !data\.ready\)\) && \(/.test(src)) bad.push('the not-available line condition changed');
@@ -193,7 +216,7 @@ function chartProblems(src: string): string[] {
 test('C1. the chart layer: nothing when Liq is off, no text on a band, the amount on hover, tap or focus', () => {
   assert.deepEqual(chartProblems(read('components/HlBands.tsx')), []);
   const chart = read('components/KLineProChart.tsx');
-  assert.match(chart, /<HlBands chartRef=\{chartRef\} ready=\{chartReady\} coin=\{coin\} show=\{showLiq\} \/>/, 'the layer is fed the Liq button state');
+  assert.deepEqual(chartFileProblems(chart), []);
 });
 
 /* ---------- planted defects ---------- */
@@ -256,8 +279,16 @@ test('M1. planted defects are caught', async () => {
       ['another coin answer used', 'got && got.coin === sym ? got : null', 'got'],
       ['text printed on the band', '{active === i && (', "{'Long'}{active === i && ("],
       ['hover missing', 'onMouseEnter={() => setActive(i)}', ''],
+      ['a click toggles the amount off', 'onClick={() => setActive(i)}', 'onClick={() => setActive(a => (a === i ? null : i))}'],
+      ['never closes on leave', 'onMouseLeave={() => setActive(a => (a === i ? null : a))}', ''],
+      ['layer under the canvas (no zIndex)', "pointerEvents: 'none', zIndex: 3 }}>", "pointerEvents: 'none' }}>"],
+      ['wrapper takes the pointer', "height: 0, pointerEvents: 'none', zIndex: 3", "height: 0, pointerEvents: 'auto', zIndex: 3"],
+      ['not-available line under the canvas', "bottom: 8, zIndex: 3, color", "bottom: 8, color"],
       ['focus missing', 'onFocus={() => setActive(i)}', ''],
     ];
+    const kRead = read('components/KLineProChart.tsx');
+    const mutK = (from: string, to: string) => { const o = kRead.replace(from, () => to); assert.notEqual(o, kRead, 'mutation did not apply: ' + from); return o; };
+    for (const [name, src] of [['layer shown without the button', mutK('show={showLiq && liqButtonShown}', 'show={showLiq}')], ['button not using the shared condition', mutK('{liqButtonShown && (', '{true && (')], ['condition changed', mutK('|| liqHistStatus);', ');')]] as const) assert.notDeepEqual(chartFileProblems(src), [], 'NOT caught: chart ' + name);
     for (const [name, from, to] of chartMuts) {
       const out = chart.replace(from, () => to);
       assert.notEqual(out, chart, `mutation did not apply: ${name}`);

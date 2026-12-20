@@ -72,7 +72,8 @@ export default function HlBands({ chartRef, ready, coin, show }: {
   const max = placed.reduce((m, p) => Math.max(m, p.band.usd), 0);
   return (
     <>
-      <div style={{ position: 'absolute', left: 0, top: 0, width, height: 0, pointerEvents: 'none' }}>
+      {/* zIndex 3: above the chart's own canvases (1 and 2), which otherwise take the pointer from the bands, and below its pane separator (20) and the legend row (3, later in the page, so on top). The wrapper takes no pointer events; only the band buttons do, so panning and zooming work everywhere else. */}
+      <div style={{ position: 'absolute', left: 0, top: 0, width, height: 0, pointerEvents: 'none', zIndex: 3 }}>
         {placed.map((p, i) => (
           <button
             key={`${p.band.side}${p.band.lo}`}
@@ -82,7 +83,8 @@ export default function HlBands({ chartRef, ready, coin, show }: {
             onMouseLeave={() => setActive(a => (a === i ? null : a))}
             onFocus={() => setActive(i)}
             onBlur={() => setActive(a => (a === i ? null : a))}
-            onClick={() => setActive(a => (a === i ? null : i))}
+            /* A click only ever OPENS: a mouse hover has already opened it, and a phone tap fires the emulated hover and then the click, so a toggle here closed what the hover had just shown. It closes on leaving, on blur and on a tap elsewhere. */
+            onClick={() => setActive(i)}
             style={{
               position: 'absolute', left: 0, width: '100%', top: p.top, height: p.height, padding: 0, border: 0, borderRadius: 0, cursor: 'default',
               background: `color-mix(in srgb, var(--accent) ${OPACITY[hlStepOf(p.band.usd, max) - 1]}%, transparent)`, pointerEvents: 'auto',
@@ -98,7 +100,7 @@ export default function HlBands({ chartRef, ready, coin, show }: {
         ))}
       </div>
       {(failed === sym || (data && !data.ready)) && (
-        <span style={{ position: 'absolute', left: 8, bottom: 8, color: 'var(--txt3)', fontSize: 'var(--fs-caption)', pointerEvents: 'none' }}>
+        <span style={{ position: 'absolute', left: 8, bottom: 8, zIndex: 3, color: 'var(--txt3)', fontSize: 'var(--fs-caption)', pointerEvents: 'none' }}>
           {t('CHART_LIQ_HL_UNAVAILABLE')}
         </span>
       )}
