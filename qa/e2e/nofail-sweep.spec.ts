@@ -6,7 +6,7 @@ import { test } from '@playwright/test';
 import { collect } from './_nofail';
 test.skip(!process.env.E2E_BASE_URL, 'dispatch-only: measures a deployed site (-f base_url=<site>); on the runner build the default suite must not run it (a long sweep once hit the 2 h cap)');
 
-const OUT_PAGES = ['/', '/about', '/faq', '/markets', '/dashboard', '/briefing', '/correlation', '/scanner', '/news', '/funding', '/liq', '/hours', '/upgrade', '/changelog', '/login', '/arena?coin=btc', '/arena?coin=hype'];
+const OUT_PAGES = ['/', '/about', '/faq', '/markets', '/dashboard', '/briefing', '/correlation', '/news', '/liq', '/hours', '/upgrade', '/changelog', '/login', '/arena?coin=btc', '/arena?coin=hype'];
 for (const width of [390, 1280]) {
   for (const path of OUT_PAGES) {
     test(`NF-out ${path} ${width}`, async ({ browser }) => {

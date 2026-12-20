@@ -337,6 +337,8 @@ export default function UpgradePage() {
   useEffect(() => {
     if (planPreselected.current || !planFromLink || !user || !purchaseReady || isPro || !getWhopCheckoutUrl(planFromLink, null)) return;
     planPreselected.current = true;
+    /* The plan buttons and the checkout panel are only drawn once the Get Pro button has opened them (`plansOpen`). Choosing the plan alone left the panel out of the page, so a visitor sent back from sign-in saw no checkout. */
+    setPlansOpen(true);
     choosePlan(planFromLink);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [planFromLink, user?.id, purchaseReady, isPro]);

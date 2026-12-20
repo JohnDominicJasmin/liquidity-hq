@@ -34,7 +34,7 @@ import { test, expect } from '@playwright/test';
  * assert nothing.
  */
 
-const APP_ROUTES = ['/dashboard', '/arena', '/liq', '/scanner'];
+const APP_ROUTES = ['/dashboard', '/arena', '/liq'];
 
 /** The attribute the terminal stylesheet keys off, or null when absent.
  *

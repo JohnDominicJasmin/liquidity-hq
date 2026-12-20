@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState, type MutableRefObject } from 'react';
+import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { useLabels } from '@/lib/labels';
 import { fmtHlUsd, hlStepOf, type HlBand } from '@/lib/hlLevels';
 
@@ -14,6 +14,8 @@ const POLL_MS = 60_000;
 
 interface Placed { top: number; height: number; band: HlBand }
 
+const bandKey = (b: { side: string; lo: number }): string => `${b.side}${b.lo}`;
+
 export default function HlBands({ chartRef, ready, coin, show }: {
   /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
   chartRef: MutableRefObject<any>; ready: boolean; coin: string; show: boolean;
@@ -26,7 +28,19 @@ export default function HlBands({ chartRef, ready, coin, show }: {
   const data = got && got.coin === sym ? got : null;
   const [placed, setPlaced] = useState<Placed[]>([]);
   const [width, setWidth] = useState(0);
-  const [active, setActive] = useState<number | null>(null);
+  /* The open amount is tracked by the band's own key (side and lower edge), not by its position in the list: when the chart re-lays out and the order changes, the same band stays open. */
+  const [active, setActive] = useState<string | null>(null);
+  /* TOUCH: a phone tap fires the emulated mouse events too, and the emulation sends mouseleave a few milliseconds after the click, which closed the amount the tap had just opened. So the kind of pointer that last touched a band is remembered: for touch, mouseleave is ignored and the amount stays until a tap elsewhere, Escape, or 4 seconds; for a mouse nothing changes. */
+  const pointerKind = useRef<string>('mouse');
+  useEffect(() => {
+    if (active === null) return;
+    const outside = (e: PointerEvent) => { if (!(e.target as Element | null)?.closest?.('[data-hl-band]')) setActive(null); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setActive(null); };
+    document.addEventListener('pointerdown', outside, true);
+    document.addEventListener('keydown', esc);
+    const timer = pointerKind.current === 'touch' ? setTimeout(() => setActive(null), 4000) : undefined;
+    return () => { document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', esc); if (timer) clearTimeout(timer); };
+  }, [active]);
 
   useEffect(() => {
     if (!show) return;
@@ -72,23 +86,27 @@ export default function HlBands({ chartRef, ready, coin, show }: {
   const max = placed.reduce((m, p) => Math.max(m, p.band.usd), 0);
   return (
     <>
-      <div style={{ position: 'absolute', left: 0, top: 0, width, height: 0, pointerEvents: 'none' }}>
-        {placed.map((p, i) => (
+      {/* zIndex 3: above the chart's own canvases (1 and 2), which otherwise take the pointer from the bands, and below its pane separator (20) and the legend row (3, later in the page, so on top). The wrapper takes no pointer events; only the band buttons do, so panning and zooming work everywhere else. */}
+      <div style={{ position: 'absolute', left: 0, top: 0, width, height: 0, pointerEvents: 'none', zIndex: 3 }}>
+        {placed.map((p) => (
           <button
-            key={`${p.band.side}${p.band.lo}`}
+            key={bandKey(p.band)}
             type="button"
+            data-hl-band=""
             aria-label={fmtHlUsd(p.band.usd)}
-            onMouseEnter={() => setActive(i)}
-            onMouseLeave={() => setActive(a => (a === i ? null : a))}
-            onFocus={() => setActive(i)}
-            onBlur={() => setActive(a => (a === i ? null : a))}
-            onClick={() => setActive(a => (a === i ? null : i))}
+            onPointerDown={e => { pointerKind.current = e.pointerType; }}
+            onMouseEnter={() => setActive(bandKey(p.band))}
+            onMouseLeave={() => { if (pointerKind.current !== 'touch') setActive(a => (a === bandKey(p.band) ? null : a)); }}
+            onFocus={() => setActive(bandKey(p.band))}
+            onBlur={() => setActive(a => (a === bandKey(p.band) ? null : a))}
+            /* A click only ever OPENS: a mouse hover has already opened it, and a phone tap fires the emulated hover and then the click, so a toggle here closed what the hover had just shown. It closes on leaving, on blur and on a tap elsewhere. */
+            onClick={() => setActive(bandKey(p.band))}
             style={{
               position: 'absolute', left: 0, width: '100%', top: p.top, height: p.height, padding: 0, border: 0, borderRadius: 0, cursor: 'default',
               background: `color-mix(in srgb, var(--accent) ${OPACITY[hlStepOf(p.band.usd, max) - 1]}%, transparent)`, pointerEvents: 'auto',
             }}
           >
-            {active === i && (
+            {active === bandKey(p.band) && (
               <span style={{
                 position: 'absolute', right: 8, ...(p.top < 26 ? { top: '100%' } : { bottom: '100%' }), padding: '2px 6px',
                 background: 'var(--bg)', color: 'var(--txt)', fontSize: 'var(--fs-caption)', lineHeight: 1.3, whiteSpace: 'nowrap', pointerEvents: 'none',
@@ -98,7 +116,7 @@ export default function HlBands({ chartRef, ready, coin, show }: {
         ))}
       </div>
       {(failed === sym || (data && !data.ready)) && (
-        <span style={{ position: 'absolute', left: 8, bottom: 8, color: 'var(--txt3)', fontSize: 'var(--fs-caption)', pointerEvents: 'none' }}>
+        <span style={{ position: 'absolute', left: 8, bottom: 8, zIndex: 3, color: 'var(--txt3)', fontSize: 'var(--fs-caption)', pointerEvents: 'none' }}>
           {t('CHART_LIQ_HL_UNAVAILABLE')}
         </span>
       )}

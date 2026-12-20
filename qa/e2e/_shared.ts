@@ -36,10 +36,10 @@ async function findFreePort(): Promise<number> {
  * in both directions. */
 export const ROUTES = [
   '/', '/about', '/login', '/forgot-password', '/faq', '/learn', '/disclaimer',
-  '/privacy', '/terms', '/refund', '/upgrade', '/markets', '/news', '/calc',
-  '/hours', '/econ-calendar', '/playbook', '/arena', '/dashboard', '/scanner',
-  '/correlation', '/funding', '/liq', '/research', '/briefing',
-  '/journal', '/alerts', '/settings', '/offline', '/ops/login',
+  '/privacy', '/terms', '/refund', '/upgrade', '/markets', '/news',
+  '/hours', '/econ-calendar', '/playbook', '/arena', '/dashboard',
+  '/correlation', '/liq', '/research', '/briefing',
+  '/alerts', '/settings', '/offline', '/ops/login',
   /* added 2026-11-26 (#1185 item 82): shipped 2026-10-30 and swept by nothing until now */
   '/help', '/changelog', '/security', '/status', '/accessibility',
 ] as const;
@@ -47,7 +47,7 @@ export const ROUTES = [
 /* Hidden behind a redirect, and asserted as such by `hidden-routes.spec.ts`.
  * Kept as a named list so "which routes are hidden" has one answer rather than
  * living in a redirect config, a nav component and a test file separately. */
-export const HIDDEN_ROUTES = ['/backtest', '/live-tracking'] as const;
+export const HIDDEN_ROUTES = ['/backtest', '/live-tracking', '/calc', '/journal', '/scanner', '/funding'] as const;   // the last four hidden 2026-12-19 (#3415): the pages stay in app/, the redirect and this list move together
 
 /**
  * BASELINES — known-failing counts as of the 2026-08-04 audit.
@@ -211,8 +211,10 @@ export const BASELINE = {
    * this +1 is not explained either, and is not licence to widen further.
    *
    * 92 -> 8 (QA, 2026-11-14): measured 8 on the live qa build AND on a local CI build of the same tree (runs 43570644015 and 43572464978), after #2254/#2287/#2286:
-   * /markets 4 (button.mkt-row-btn), /about 1, /disclaimer 1, /refund 1 (a.support-mail-link x2 and one bare <a>), /dashboard 1 (button.csb2-name-btn). #2309 fixes those; lower again then. */
-  tapTargetsUnder24: 8,
+   * /markets 4 (button.mkt-row-btn), /about 1, /disclaimer 1, /refund 1 (a.support-mail-link x2 and one bare <a>), /dashboard 1 (button.csb2-name-btn). #2309 fixes those; lower again then.
+   *
+   * 8 -> 0 (QA, 2026-12-17): the sweep now prints its count ([TAP24]) and it reads 0 on dev after #3357 (run 50018332951); the same sweep read 38 on the full staging run 49985849709 before #3357, so it does measure. Any new control under 24px fails from here. */
+  tapTargetsUnder24: 0,
   /**
    * SC 2.5.8 failures per axe-core's own `target-size` rule, which models BOTH
    * exceptions (spacing and inline) rather than re-deriving them by hand.
@@ -587,7 +589,7 @@ export const CLS_BUDGET: Record<string, number> = {
      cold worst case with headroom and is still ~9x tighter than the ~2.0 a
      ceiling would have needed before the fix.
      Lower it to CLS_GOOD (delete this line) if cold-start ever measures <0.1. */
-  '/scanner': 0.25,
+  /* '/scanner': 0.25 left with the page (hidden 2026-12-19, #3415); put it back with the page. */
 };
 
 /** The "good" CLS threshold every route not in CLS_BUDGET must meet. */

@@ -74,7 +74,7 @@ test.describe('Arena funding chip - Binance fallback (#2186)', () => {
 
   /* RE-PINNED 2026-11-20 for #2732: F2 used to expect the word "Unavailable" at ~12 s. The Bybit tickers read that feeds the chip is a scanner-feed read, and its failure now keeps the feed PENDING (the loading ellipsis) until the two capped retries (30 s, 60 s) have run; the chip says the word only after them. At ~12 s it must show the ellipsis (not a number, not 0, not the word); the word is awaited up to ~165 s and must come after at least the two retry reads of bybit-tickers (3 reads in all). */
   test('F2: both venues 500 -> the chip stays unknown, not 0: the ellipsis while the retries run, Unavailable only after them', async ({ page }) => {
-    test.setTimeout(260_000);
+    test.setTimeout(420_000); /* 2026-12-20: was 260 s. Calm runs show the word at about 90 s (1.6 and 1.7 min whole test); in run 50425057728 (mobile) the chip was still the ellipsis at 162 s, one of the runner stalls that also took layout, M3 and LB3 to 2-3x their calm time. The retries are page timers (30 s, 60 s), so a stalled runner delays them. */
     const calls = await arrangeBtc(page, { bybit: '500', binance: '500' });
     await gotoGuarded(page, '/arena');
     await page.waitForTimeout(12_000);
@@ -82,7 +82,13 @@ test.describe('Arena funding chip - Binance fallback (#2186)', () => {
     console.log(`[funding F2] at ~12 s chip=${v} bybit500Calls=${calls.bybit} premiumIndexCalls=${calls.binance}`);
     expect(calls.bybit, 'bybit-tickers was never requested').toBeGreaterThan(0);
     expect(v, 'with both venues failing the chip shows the loading ellipsis at ~12 s: not a number, not 0 and not the word before the retries were used').toBe('\u2026');
-    await expect.poll(async () => fundingValue(page), { timeout: 150_000, intervals: [5_000], message: 'the chip never said Unavailable after both venues kept failing and the retries were used (about 90 s)' }).toBe('Unavailable');
+    /* Wait up to 300 s, and if the word still never shows, say how many reads each venue saw: 3 bybit reads means the retries ran and the page failed to settle (a product defect); fewer means the page timers never fired (a stalled runner). The old message could not tell the two apart. */
+    const t0 = Date.now();
+    try {
+      await expect.poll(async () => fundingValue(page), { timeout: 300_000, intervals: [5_000], message: 'the chip never said Unavailable after both venues kept failing and the retries were used (about 90 s)' }).toBe('Unavailable');
+    } catch (e) {
+      throw new Error(`F2: no "Unavailable" ${Math.round((Date.now() - t0) / 1000) + 12} s after load; bybit-tickers reads=${calls.bybit} (3 = both retries ran), premium-index reads=${calls.binance}. ${(e as Error).message}`);
+    }
     console.log(`[funding F2] when the word showed: bybit500Calls=${calls.bybit} premiumIndexCalls=${calls.binance}`);
     expect(calls.bybit, 'the word showed before the two retries (30 s and 60 s) had each re-read bybit-tickers').toBeGreaterThanOrEqual(3);
   });

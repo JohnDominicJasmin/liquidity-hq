@@ -190,6 +190,7 @@ async function openJournal(browser: Browser, world: TradesWorld) {
 
 test.describe('Journal: a failed re-read keeps the loaded trades and shows no error card; a failed first read shows it (#2731)', () => {
   test('J1. trades loaded, a save is made (stand-in write), the re-read fails: the trades stay, no "Couldn\'t load your trades" card', async ({ browser }) => {
+    test.skip(true, "hidden page (#3415, 2026-12-19): it redirects to /dashboard, so this test cannot measure it; bring it back with the page (hidden-routes.spec.ts asserts the redirect)");
     test.setTimeout(240_000);
     const world: TradesWorld = { mode: 'ok', reads: 0, readsFailed: 0, writes: [], substituted: false };
     const { ctx, page } = await openJournal(browser, world);
@@ -233,6 +234,7 @@ test.describe('Journal: a failed re-read keeps the loaded trades and shows no er
   });
 
   test('J2. CONTROL: the first trades read fails with nothing on screen: the card IS shown with its retry, and the retry recovers', async ({ browser }) => {
+    test.skip(true, "hidden page (#3415, 2026-12-19): it redirects to /dashboard, so this test cannot measure it; bring it back with the page (hidden-routes.spec.ts asserts the redirect)");
     test.setTimeout(240_000);
     const world: TradesWorld = { mode: 'fail', reads: 0, readsFailed: 0, writes: [], substituted: false };
     const { ctx, page } = await openJournal(browser, world);

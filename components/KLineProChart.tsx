@@ -3857,6 +3857,8 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
     };
   })();
 
+  /* The Liq button exists only when there is something to turn on; the Hyperliquid bands and their "not available" line follow the same rule, so the line can never show with no button to switch it off. */
+  const liqButtonShown = !!((liqClusters && liqClusters.length > 0) || (liqLevels && liqLevels.length > 0) || liqHistStatus);
   return (
     <div className="klc-wrap" ref={wrapRef}>
       {/* Toolbar */}
@@ -4058,7 +4060,7 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
           {tl('CHART_STRUCTURE')}
         </button>
 
-        {((liqClusters && liqClusters.length > 0) || (liqLevels && liqLevels.length > 0) || liqHistStatus) && (
+        {liqButtonShown && (
           <button
             className={`klc-tool-btn${showLiq ? ' on' : ''}`}
             aria-pressed={showLiq}
@@ -4222,7 +4224,7 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
           style={chartHeight != null && !fullscreen ? { height: chartHeight } : undefined}
         />
         {/* The Hyperliquid liquidation bands: drawn only while the Liq button is on, no text on them, the amount on hover, tap or focus. */}
-        <HlBands chartRef={chartRef} ready={chartReady} coin={coin} show={showLiq} />
+        <HlBands chartRef={chartRef} ready={chartReady} coin={coin} show={showLiq && liqButtonShown} />
         {/* Screenshot crossfade - holds old chart image while new data loads, then fades out */}
         <div ref={canvasFadeRef} style={{
           position: 'absolute', inset: 0,
