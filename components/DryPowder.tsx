@@ -9,6 +9,7 @@ import { SkeletonBar } from '@/components/Skeleton';
 import { useLabels } from '@/lib/labels';
 import { lastGoodAge, readLastGood, writeLastGood } from '@/lib/lastGoodAge';
 import { dateLocale } from '@/lib/dateLocale';
+import { planWasPro, rememberPlan } from '@/lib/lastKnownPlan';
 
 interface DPData {
   current:   number;
@@ -162,6 +163,10 @@ export default function DryPowder() {
   }, []);
 
   useEffect(() => {
+    if (user && !authLoading && !entitlementsLoading && entitlementStatus !== 'unknown') rememberPlan(entitlementStatus === 'entitled');
+  }, [user, authLoading, entitlementsLoading, entitlementStatus]);
+
+  useEffect(() => {
     // Wait for the role to resolve, and skip entirely for a non-entitled
     // user - this is Pro-gated server-side (403 PRO_REQUIRED), so fetching
     // anyway just burns a round trip to show the locked-card branch below.
@@ -169,7 +174,8 @@ export default function DryPowder() {
     // trip would 403 anyway if it turns out they really aren't entitled.
     /* SENT AS SOON AS AUTH IS KNOWN, NOT AFTER THE PLAN (QA L103, #1651: the request left 2.1-4.9 s after navigation because it waited for the entitlement): the server answers 403 PRO_REQUIRED to a non-Pro account (handled below as the locked state), so a Pro visit starts its read at once. A CONFIRMED non-Pro or unknown plan still does not fetch. Once per mount. */
     if (authLoading) return;
-    if (!entitlementsLoading && entitlementStatus !== 'entitled') return;
+    /* THE EARLY START IS FOR SOMEONE PROBABLY PRO (QA phone sweep: a Free account's visit got a 403 and a console error): while the plan is unknown the read starts only if this browser last saw a Pro plan (lib/lastKnownPlan.ts). Anyone else waits for the plan, and a confirmed non-Pro account sends nothing. */
+    if (entitlementsLoading ? !planWasPro() : entitlementStatus !== 'entitled') return;
     if (startedRef.current) return;
     startedRef.current = true;
     try {
@@ -317,6 +323,7 @@ export default function DryPowder() {
             {/* Refresh button */}
             <button
               onClick={fetchData}
+              className="hit44"
               style={{
                 display: 'block', marginTop: 8,
                 fontSize: 'var(--fs-caption)', color: 'var(--txt3)', background: 'transparent',

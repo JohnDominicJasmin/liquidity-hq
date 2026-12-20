@@ -10082,3 +10082,8 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .csb2-bottom { row-gap: 4px; }
   .csb2-bottom > .csb2-sig { grid-column: 1 / -1; }
 }
+
+/* 44 PX HIT AREAS, THE LOOK UNCHANGED (QA phone sweep, #1185; PM: enlarge the hit area, not the visual). A transparent box centred on the control is at least 44 x 44 px; nothing is drawn, no padding or size changes, so no layout moves. Used on the Research Refresh buttons, the information icon, the Playbook stars and the coin-name buttons on Markets and the Dashboard. The coin rows and the stars are far enough apart, or are whole-row links to the same place, that the larger box takes no tap from a neighbour. */
+/* A coin name button sits inside a row that is already one link to the same page, so its larger box can only open the page it already opens. */
+.hit44, .tip-icon, .pb-star, .mkt-row-btn, .csb2-name-btn { position: relative; }
+.hit44::after, .tip-icon::after, .pb-star::after, .mkt-row-btn::after, .csb2-name-btn::after { content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
