@@ -10042,6 +10042,12 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .dashboard-grid { margin-right: 60px; }
 }
 
+/* WIDE SCREENS (≥1500px, PM 2026-12-20, picture-gated with the full-width Dashboard): the rail reaches the right edge like the Arena's, with no empty strip beside it. The strip existed to keep the Ask AI circle off the coin prices; the clearance now sits INSIDE each rail block instead (its border and background run to the edge, its content stops short of the circle), so the circle still covers nothing. The circle is 48 px wide and 20 px from the edge, the page keeps its 20 px padding, so the content needs 56 px. */
+@media (min-width: 1500px) {
+  [data-design="terminal"] .dashboard-grid { margin-right: 0; }
+  [data-design="terminal"] .dashboard-grid > .dash-right > * { padding-right: 56px; }
+}
+
 /* A LONG ALERT NOTE READS IN FULL, IN PLACE (#1185 PIC-2, owner picture option A). The note already wraps whole (no ellipsis), but on a phone it was squeezed into the narrow column left beside the Edit and Delete buttons: 200 characters became a tall thin strip. Under 768 px the note takes the full row width and the buttons drop to a line of their own under it, nothing hidden and no new control. From 768 px the row is unchanged: one line, buttons on the right. */
 @media (max-width: 767px) {
   .ax-row { flex-wrap: wrap; row-gap: 6px; }
