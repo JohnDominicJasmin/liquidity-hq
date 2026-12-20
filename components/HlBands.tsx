@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState, type MutableRefObject } from 'react';
+import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { useLabels } from '@/lib/labels';
 import { fmtHlUsd, hlStepOf, type HlBand } from '@/lib/hlLevels';
 
@@ -30,6 +30,17 @@ export default function HlBands({ chartRef, ready, coin, show }: {
   const [width, setWidth] = useState(0);
   /* The open amount is tracked by the band's own key (side and lower edge), not by its position in the list: when the chart re-lays out and the order changes, the same band stays open. */
   const [active, setActive] = useState<string | null>(null);
+  /* TOUCH: a phone tap fires the emulated mouse events too, and the emulation sends mouseleave a few milliseconds after the click, which closed the amount the tap had just opened. So the kind of pointer that last touched a band is remembered: for touch, mouseleave is ignored and the amount stays until a tap elsewhere, Escape, or 4 seconds; for a mouse nothing changes. */
+  const pointerKind = useRef<string>('mouse');
+  useEffect(() => {
+    if (active === null) return;
+    const outside = (e: PointerEvent) => { if (!(e.target as Element | null)?.closest?.('[data-hl-band]')) setActive(null); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setActive(null); };
+    document.addEventListener('pointerdown', outside, true);
+    document.addEventListener('keydown', esc);
+    const timer = pointerKind.current === 'touch' ? setTimeout(() => setActive(null), 4000) : undefined;
+    return () => { document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', esc); if (timer) clearTimeout(timer); };
+  }, [active]);
 
   useEffect(() => {
     if (!show) return;
@@ -81,9 +92,11 @@ export default function HlBands({ chartRef, ready, coin, show }: {
           <button
             key={bandKey(p.band)}
             type="button"
+            data-hl-band=""
             aria-label={fmtHlUsd(p.band.usd)}
+            onPointerDown={e => { pointerKind.current = e.pointerType; }}
             onMouseEnter={() => setActive(bandKey(p.band))}
-            onMouseLeave={() => setActive(a => (a === bandKey(p.band) ? null : a))}
+            onMouseLeave={() => { if (pointerKind.current !== 'touch') setActive(a => (a === bandKey(p.band) ? null : a)); }}
             onFocus={() => setActive(bandKey(p.band))}
             onBlur={() => setActive(a => (a === bandKey(p.band) ? null : a))}
             /* A click only ever OPENS: a mouse hover has already opened it, and a phone tap fires the emulated hover and then the click, so a toggle here closed what the hover had just shown. It closes on leaving, on blur and on a tap elsewhere. */
