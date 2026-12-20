@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { getSupabase } from '@/lib/supabase';
 import { friendlyAuthError } from '@/lib/authErrors';
-import { updatePassword, signOutOtherSessions } from '@/lib/authSession';
+import { updatePassword, signOutOtherSessions, isRecentSignIn } from '@/lib/authSession';
 import LoadingState from '@/components/LoadingState';
 import PasswordField from '@/components/PasswordField';
 import { passwordMeetsPolicy } from '@/lib/passwordPolicy';
@@ -55,7 +55,19 @@ export default function ResetPasswordPage() {
     if (!isRecoveryRedirect) {
       // The other way in: this tab has just confirmed an address, and the session is that same account's.
       const pending = readPasswordSetup();
-      if (!pending) { setInvalid(true); return; }
+      if (!pending) {
+        /* NO STORED PASS (a mail app's own browser, a tab with storage off): the address still says this is a sign-up confirmation (?pw=1, put there by /auth/callback), and the session in this tab must be the one the link just made: an address confirmed, and a sign-in within the last 10 minutes (the same recent-sign-in rule Settings applies before a first password). A session left behind on a shared device is neither, and ?next= alone proves nothing. A reset email carries type=recovery and never gets here. */
+        if (new URLSearchParams(window.location.search).get('pw') !== '1') { setInvalid(true); return; }
+        const fallbackLimit = setTimeout(() => setReady(r => { if (!r) setInvalid(true); return r; }), 4000);
+        sb.auth.getSession().then(({ data }) => {
+          const u = data.session?.user;
+          if (u && u.email_confirmed_at && isRecentSignIn(u.last_sign_in_at)) {
+            setSetup({ userId: u.id, next: safeNextPath(new URLSearchParams(window.location.search).get('next'), '/dashboard') });
+            setReady(true);
+          } else setInvalid(true);
+        });
+        return () => clearTimeout(fallbackLimit);
+      }
       const limit = setTimeout(() => setReady(r => { if (!r) setInvalid(true); return r; }), 4000);
       sb.auth.getSession().then(({ data }) => {
         if (data.session?.user.id === pending.userId) { setSetup(pending); setReady(true); }
