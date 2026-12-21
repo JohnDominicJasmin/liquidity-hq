@@ -641,13 +641,18 @@ test.describe('layout', () => {
       browser, testInfo.project.use.viewport ?? { width: 1440, height: 900 }, 'first-visit',
     );
     const found = new Set<string>();
+    /* 2026-12-21: every route prints a start and a done line (same as the two halves of the sweep above), so a stall in this test names its page too. */
+    const t0 = Date.now(); let step = 0;
     try {
       for (const route of ROUTES) {
+        const t1 = Date.now(); step++;
+        console.log(`[layout] ${testInfo.project.name} first visit route ${step}/${ROUTES.length} ${route} start (${Math.round((t1 - t0) / 1000)}s in)`);
         await gotoGuarded(page, route, { waitUntil: 'domcontentloaded' });
         await settleForGeometry(page);
         expectServed(page, route);
         const { obscured } = await findLayoutDefects(page);
         for (const o of obscured) found.add(`${route}: ${o}`);
+        console.log(`[layout] ${testInfo.project.name} first visit route ${step}/${ROUTES.length} ${route} done in ${Math.round((Date.now() - t1) / 1000)}s`);
       }
       testInfo.attach('first-visit-obscured.txt', {
         body: [...found].sort().join('\n') || '(none)',

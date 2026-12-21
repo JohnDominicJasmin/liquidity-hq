@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import type { Browser, Page } from '@playwright/test';
 import { ROUTES, BASELINE, gotoGuarded, expectServed } from './_shared';
 import { installMarketFixtures } from './_fixtures';
-import { guardedSweep } from './_stall';
+import { guardedSweep, timed } from './_stall';
 
 /**
  * Colour contrast — WCAG 2.2 SC 1.4.3, Level AA — on BOTH themes.
@@ -385,17 +385,17 @@ test.describe('colour contrast', () => {
     // local one - that is the mistake that produced both the 90 and this 10.
     test.setTimeout(1_200_000);
     /* 2026-12-20: each route has a 180 s deadline (qa/e2e/_stall.ts). Run 50425057728 had this sweep sit 20.4 min with no answer where a calm run takes 2 min (a frozen renderer: page.evaluate has no timeout of its own), then retry the whole thing. A stalled route now gets a fresh page and one retry; a second stall fails naming the route. */
-    const session = await themedPage(browser, 'dark');
+    const session = await timed('contrast dark', 'open page', () => themedPage(browser, 'dark'));
     const all: Violation[] = [];
     const skipped: string[] = [];
     try {
-      const { results, recovered } = await guardedSweep({ session, routes: ROUTES, open: () => themedPage(browser, 'dark'), step: (page, route) => measure(page, 'dark', route) });
+      const { results, recovered } = await guardedSweep({ session, label: 'contrast dark', routes: ROUTES, open: () => themedPage(browser, 'dark'), step: (page, route) => measure(page, 'dark', route) });
       for (const [route, found] of results) {
         if (found === null) { skipped.push(route); continue; }
         all.push(...found);
       }
       if (recovered.length) console.log(`[contrast] dark: ${recovered.length} route(s) stalled and were re-measured on a fresh page: ${recovered.join(', ')}`);
-    } finally { await session.close(); }
+    } finally { await timed('contrast sweep', 'close page', () => session.close()); }
 
     expect(skipped,
       `These routes were NOT measured, so this run is invalid rather than clean: ${skipped.join(', ')}.
@@ -499,17 +499,17 @@ This is NOT automatically a regression. It is either:
     // local one - that is the mistake that produced both the 90 and this 10.
     test.setTimeout(1_200_000);
     /* 2026-12-20: each route has a 180 s deadline (qa/e2e/_stall.ts). Run 50425057728 had this sweep sit 20.4 min with no answer where a calm run takes 2 min (a frozen renderer: page.evaluate has no timeout of its own), then retry the whole thing. A stalled route now gets a fresh page and one retry; a second stall fails naming the route. */
-    const session = await themedPage(browser, 'light');
+    const session = await timed('contrast light', 'open page', () => themedPage(browser, 'light'));
     const all: Violation[] = [];
     const skipped: string[] = [];
     try {
-      const { results, recovered } = await guardedSweep({ session, routes: ROUTES, open: () => themedPage(browser, 'light'), step: (page, route) => measure(page, 'light', route) });
+      const { results, recovered } = await guardedSweep({ session, label: 'contrast light', routes: ROUTES, open: () => themedPage(browser, 'light'), step: (page, route) => measure(page, 'light', route) });
       for (const [route, found] of results) {
         if (found === null) { skipped.push(route); continue; }
         all.push(...found);
       }
       if (recovered.length) console.log(`[contrast] light: ${recovered.length} route(s) stalled and were re-measured on a fresh page: ${recovered.join(', ')}`);
-    } finally { await session.close(); }
+    } finally { await timed('contrast sweep', 'close page', () => session.close()); }
 
     expect(skipped,
       `These routes were NOT measured, so this run is invalid rather than clean: ${skipped.join(', ')}.
