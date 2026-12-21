@@ -1,6 +1,6 @@
 /* QA: PR #3446 (#1630 item 37, 142y): a payment made on /upgrade names the ACCOUNT that opened the checkout, by a signed binding in the payment's metadata (lhq_uid, lhq_exp, lhq_sig).
  *   U1 verifiedBinding accepts ONLY a binding this server signed: every wrong or missing piece is null (signature, uid, expiry, shapes, secret, other secret), a payment paid after the expiry is null, a late delivery of an in-time payment is not
- *   U2 bindingFor: needs a secret and a real UUID, expires 2 h after it was made, lower-cases the id, and what it makes verifies
+ *   U2 bindingFor: needs a secret and a real UUID, expires 12 h after it was made (PM 2026-12-21, #3448: a checkout left open must not silently fall back to the email rule), lower-cases the id, and what it makes verifies
  *   R1 the route /api/whop/binding (the real route, a token signed here): 401 without or with a bad token, the id is the TOKEN'S (the body cannot choose), no secret = { metadata: null }, 429 after 20 calls a minute
  *   P1 the payment reader returns data.metadata as an object, and null for anything else
  *   S1 source: the page asks once for a signed-in buyer, hands the three values to the embed and the embed to Whop's Checkout as \`metadata\`; the grant takes a binding only when no membership link already named the account, and still needs the account to exist with a confirmed address
@@ -21,9 +21,9 @@ const made = () => bindingFor(UID, ENV, NOW)!;
 const sigOf = (m: Record<string, string>) => m[BINDING_SIG];
 const flip = (hex: string) => (hex[0] === 'a' ? 'b' : 'a') + hex.slice(1);
 
-test('U2. bindingFor: a secret and a UUID are needed; it expires 2 h after it was made; what it makes verifies; a different secret does not', () => {
+test('U2. bindingFor: a secret and a UUID are needed; it expires 12 h after it was made; what it makes verifies; a different secret does not', () => {
   const b = made();
-  assert.equal(b[BINDING_UID], UID); assert.equal(Number(b[BINDING_EXP]), Math.floor(NOW / 1000) + BINDING_TTL_S); assert.equal(BINDING_TTL_S, 7200); assert.match(b[BINDING_SIG], /^[0-9a-f]{64}$/);
+  assert.equal(b[BINDING_UID], UID); assert.equal(Number(b[BINDING_EXP]), Math.floor(NOW / 1000) + BINDING_TTL_S); assert.equal(BINDING_TTL_S, 12 * 3600); assert.match(b[BINDING_SIG], /^[0-9a-f]{64}$/);
   assert.equal(bindingFor(UID, {}, NOW), null, 'no secret must mean no binding'); assert.equal(bindingFor(UID, { WHOP_WEBHOOK_SECRET: '   ' }, NOW), null, 'a blank secret must mean no binding');
   assert.equal(bindingFor('not-a-uuid', ENV, NOW), null); assert.equal(bindingFor('', ENV, NOW), null);
   assert.equal(bindingFor(UID.toUpperCase(), ENV, NOW)![BINDING_UID], UID, 'the id is lower-cased');
@@ -48,6 +48,7 @@ test('U1. verifiedBinding accepts only its own signature and shapes; the expiry 
   for (const [what, md] of bad) assert.equal(verifiedBinding(md, NOW, ENV), null, `${what} was accepted`);
   assert.equal(verifiedBinding(b, NOW, {}), null, 'no secret: nothing verifies');
   /* the expiry against the payment's own time */
+  assert.equal(verifiedBinding(b, NOW + 11.9 * 3600_000, ENV), UID, 'a payment 11.9 h into a 12 h binding must match (a checkout left open all day)'); assert.equal(verifiedBinding(b, NOW + 12.1 * 3600_000, ENV), null, 'a payment 12.1 h in must not');
   assert.equal(verifiedBinding(b, exp, ENV), UID, 'paid exactly at the expiry is still in time'); assert.equal(verifiedBinding(b, exp + 1, ENV), null, 'paid 1 ms after the expiry must not match');
   assert.equal(verifiedBinding(b, NOW - 70 * 3600_000, ENV), UID, 'a LATE DELIVERY (the payment was made long ago, in time) must still match: the expiry is not compared with the delivery clock');
   assert.equal(verifiedBinding(b, Number.NaN, ENV), null, 'an unreadable paid time must not match'); assert.equal(verifiedBinding(b, Number.POSITIVE_INFINITY, ENV), null);
@@ -90,7 +91,7 @@ test('R1. /api/whop/binding: 401 without or with a bad token; the id is the toke
   const { metadata } = await ok.json() as { metadata: Record<string, string> | null };
   assert.ok(metadata, 'a signed-in caller got no binding'); assert.equal(metadata![BINDING_UID], UID, 'the id came from somewhere other than the token');
   assert.equal(verifiedBinding(metadata, Date.now(), { WHOP_WEBHOOK_SECRET: SECRET }), UID, 'the binding the route made does not verify');
-  assert.ok(Number(metadata![BINDING_EXP]) * 1000 > Date.now() + 7000_000 && Number(metadata![BINDING_EXP]) * 1000 < Date.now() + 7400_000, 'the expiry is not about 2 h away');
+  assert.ok(Number(metadata![BINDING_EXP]) * 1000 > Date.now() + 43_000_000 && Number(metadata![BINDING_EXP]) * 1000 < Date.now() + 43_400_000, 'the expiry is not about 12 h away');
   assert.deepEqual(Object.keys(await (await POST(call(tok))).json()), ['metadata']);
   const NO = await loadRoute(undefined); const none = await NO(call(await jwt(UID)));
   assert.equal(none.status, 200); assert.deepEqual(await none.json(), { metadata: null }, 'no secret must mean no binding');
