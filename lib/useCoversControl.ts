@@ -19,8 +19,12 @@ export function useCoversControl(ref: RefObject<HTMLElement | null>, active: boo
       raf = 0;
       const el = ref.current;
       if (!el) { setCovering(false); return; }
-      const r = el.getBoundingClientRect();
-      if (!r.width) { setCovering(false); return; }
+      /* MEASURE THE BOX THE ELEMENT HAS WHEN IT IS SHOWN, NOT THE ONE IT HAS RIGHT NOW. The covering style shrinks it (scale 0.9), and getBoundingClientRect() follows the transform: shrunk, the box clears a control it overlapped by a few px, so the hook said "not covering", the element grew back, overlapped again, and it blinked about four times a second (the Setup chip, owner picture). offsetWidth/offsetHeight ignore transforms; a scale is about the centre, so the centre is the same either way. */
+      const br = el.getBoundingClientRect();
+      const w = el.offsetWidth, h = el.offsetHeight;
+      if (!w || !h) { setCovering(false); return; }
+      const cx = br.left + br.width / 2, cy = br.top + br.height / 2;
+      const r = { left: cx - w / 2, right: cx + w / 2, top: cy - h / 2, bottom: cy + h / 2 };
       let covers = false;
       for (const ctl of document.querySelectorAll<HTMLElement>(`${CONTROLS},${CONTENT}`)) {
         if (el.contains(ctl) || ctl.contains(el)) continue;
