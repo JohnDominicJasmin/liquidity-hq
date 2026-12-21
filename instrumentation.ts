@@ -25,6 +25,15 @@ export async function register() {
   // client exists. See lib/envCheck.ts for why only one rule throws.
   if (process.env.NEXT_RUNTIME === 'nodejs') {
     reportEnv(checkEnv());
+    /* #1185: prod logs "MaxListenersExceededWarning: 11 close listeners added to [ServerResponse]" about every 6 s with no stack, and Node only prints the stack under --trace-warnings (an env change on the
+       prod service, not made). The warning object carries its own stack, taken where the 11th listener was added, so this prints it, plus the request's METHOD and PATH (no query, no headers) the
+       response belongs to. This one warning only, at most 20 times per process, so it cannot flood the log. Reading only: nothing is changed or suppressed, and the default warning line still prints. */
+    let listenerWarnings = 0;
+    process.on('warning', (w: Error & { emitter?: { req?: { method?: string; url?: string } }; type?: string; count?: number }) => {
+      if (w.name !== 'MaxListenersExceededWarning' || ++listenerWarnings > 20) return;
+      const req = w.emitter?.req;
+      console.warn(`[listener-leak] ${req?.method ?? '?'} ${(req?.url ?? '?').split('?')[0].slice(0, 120)} type=${w.type ?? '?'} count=${w.count ?? '?'}\n${w.stack ?? '(no stack)'}`);
+    });
     // #1397: a memory line in the log every 10 minutes (lib/memWatch.ts), so a rise in the instance's memory names what grew.
     const { startMemWatch } = await import('@/lib/memWatch');
     startMemWatch();
