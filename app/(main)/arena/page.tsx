@@ -1064,6 +1064,13 @@ function ArenaContent() {
   const settingsSig = JSON.stringify([strategyParams, antiChopEnabled]);
   /* The picked strategy as the read request sends it: a saved id the registry no longer knows is none, as everywhere else on the page. */
   const pickedStrategyId = findStrategy(arenaStrategy)?.id ?? null;
+  /* THE PICKED STRATEGY'S LIVE CALL FOR THE CHART'S POSITION BOX: `key` names the call (coin, strategy, signal candle, side) and is empty on a wait or while loading; `name` is the strategy's name for "From strategy", null when there is no call or "Clear from chart" cleared this one. */
+  const strategyBox = (() => {
+    const sr = pickedStrategyId ? strategyState.result : null;
+    const sdef = findStrategy(pickedStrategyId);
+    const key = sr && sdef && sr.verdict !== 'wait' && !strategyState.loading ? `${selectedCoin}:${sdef.id}:${sr.signalTimestamp}:${sr.signalDir}` : '';
+    return { key, name: key && key !== clearedDraw.call && sdef ? t(sdef.nameKey) : null };
+  })();
   const selectionChanged = (() => {
     /* #1347 item 9: two "we cannot tell" cases must read as NOT changed, not as changed. (1) the selection
        has not been seeded yet (cold load), (2) the entry predates `selectionAtAnalysis` - it was NOT computed
@@ -3390,10 +3397,7 @@ function ArenaContent() {
       )}
       {/* ── CHART - KLineChart with auto Entry/SL/TP overlays ── */}
       {(() => {
-        const sr = pickedStrategyId ? strategyState.result : null;
-        const sdef = findStrategy(pickedStrategyId);
-        const callKey = sr && sdef && sr.verdict !== 'wait' && !strategyState.loading ? `${selectedCoin}:${sdef.id}:${sr.signalTimestamp}:${sr.signalDir}` : '';
-        const boxName = callKey && callKey !== clearedDraw.call && sdef ? t(sdef.nameKey) : null;
+        const boxName = strategyBox.name;
         const readSource = readDrawing && cacheEntry ? t(cacheEntry.mode === 'deep' ? 'READ_DRAW_DEEP' : 'READ_DRAW_QUICK') : null;
         if (!readSource && !boxName) return null;
         return (
@@ -3403,12 +3407,12 @@ function ArenaContent() {
               {readSource && boxName ? ' ' : null}
               {boxName ? t('READ_DRAW_FROM_STRATEGY', { name: boxName }) : null}
             </span>
-            <button type="button" className="arena-drawn-clear" data-testid="clear-from-chart" onClick={() => setClearedDraw({ read: readDrawKey, call: callKey })}>{t('READ_DRAW_CLEAR')}</button>
+            <button type="button" className="arena-drawn-clear" data-testid="clear-from-chart" onClick={() => setClearedDraw({ read: readDrawKey, call: strategyBox.key })}>{t('READ_DRAW_CLEAR')}</button>
           </div>
         );
       })()}
       <div data-arena-part="chart" data-strategy={arenaStrategy ?? ''}>
-      <KLineProChart onLiveBars={onLiveBars} coin={selectedCoin} tf={readTf} onTfChange={handleTfChange} result={result} emaSignal={emaSignal} chartAlerts={chartAlerts} onAlertMove={handleAlertMove} gexLevels={selectedCoin === 'btc' ? { flip: store.btcGexFlip, maxPain: store.btcMaxPain } : null} liqClusters={chartLiqClusters} liqLevels={liqLevels} liqHistOnly={liqHistOnly} liqHistPartial={liqHistPartial || liqWin.partial} liqHistStatus={liqHistStatus} liqHistDays={liqProf.days} liqHistReadAt={liqWin.at} onStructure={setChartStructure} indicators={strategySelection} indicatorParams={strategyParams} strategyOverlay={arenaStrategy ? strategyState.result?.overlay ?? null : null} readDrawing={readDrawing} strategyBoxName={(() => { const sr = pickedStrategyId ? strategyState.result : null; const sdef = findStrategy(pickedStrategyId); const k = sr && sdef && sr.verdict !== 'wait' && !strategyState.loading ? `${selectedCoin}:${sdef.id}:${sr.signalTimestamp}:${sr.signalDir}` : ''; return k && k !== clearedDraw.call && sdef ? t(sdef.nameKey) : null; })()} strategyNoSetup={!!arenaStrategy && strategyState.result?.verdict === 'wait' && !(strategyState.result.overlay && (strategyState.result.overlay.levels.length || strategyState.result.overlay.zones.length || strategyState.result.overlay.lines.length))} showSR={showSRDrawn} onShowSRChange={v => (layersLocked ? openLayersGate() : setShowSR(v))} showLiq={showLiqDrawn} onShowLiqChange={v => (layersLocked ? openLayersGate() : setShowLiq(v))} showEma={showEma} showRsi={showRsi || pickedStrategyId === 'rsi_divergence'} onUnlock={() => setUpgradeGate(t('ARENA_DRAW_STRUCTURE_GATE_FEATURE_LABEL'))} />
+      <KLineProChart onLiveBars={onLiveBars} coin={selectedCoin} tf={readTf} onTfChange={handleTfChange} result={result} emaSignal={emaSignal} chartAlerts={chartAlerts} onAlertMove={handleAlertMove} gexLevels={selectedCoin === 'btc' ? { flip: store.btcGexFlip, maxPain: store.btcMaxPain } : null} liqClusters={chartLiqClusters} liqLevels={liqLevels} liqHistOnly={liqHistOnly} liqHistPartial={liqHistPartial || liqWin.partial} liqHistStatus={liqHistStatus} liqHistDays={liqProf.days} liqHistReadAt={liqWin.at} onStructure={setChartStructure} indicators={strategySelection} indicatorParams={strategyParams} strategyOverlay={arenaStrategy ? strategyState.result?.overlay ?? null : null} readDrawing={readDrawing} strategyBoxName={strategyBox.name} strategyNoSetup={!!arenaStrategy && strategyState.result?.verdict === 'wait' && !(strategyState.result.overlay && (strategyState.result.overlay.levels.length || strategyState.result.overlay.zones.length || strategyState.result.overlay.lines.length))} showSR={showSRDrawn} onShowSRChange={v => (layersLocked ? openLayersGate() : setShowSR(v))} showLiq={showLiqDrawn} onShowLiqChange={v => (layersLocked ? openLayersGate() : setShowLiq(v))} showEma={showEma} showRsi={showRsi || pickedStrategyId === 'rsi_divergence'} onUnlock={() => setUpgradeGate(t('ARENA_DRAW_STRUCTURE_GATE_FEATURE_LABEL'))} />
       </div>
       {/* ── Auth / upgrade notice ── BELOW THE CHART (arena layout shift, #1263). It exists only for a signed-out visitor and appears when auth resolves, about half a
           second after first paint. Above the chart it pushed the whole chart workspace down 54 px (QA's element measurement: CLS 0.041 on a CI build, 0.196 on the real network). Down here it can

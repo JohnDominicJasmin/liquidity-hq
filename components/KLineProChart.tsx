@@ -2036,7 +2036,7 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
           ...base, name: 'positionBox', totalStep: 3,
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           createPointFigures: ({ overlay, coordinates, bounding }: { overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
-            const d = overlay.extendData as { hasTarget: boolean; targetText: string; entryText: string; stopText: string; rrText: string; caption: string; entryLabelled?: boolean; outside?: boolean; grey?: boolean; status?: string };
+            const d = overlay.extendData as { hasTarget: boolean; targetText: string; entryText: string; stopText: string; rrText: string; caption: string; entryLabelled?: boolean; outside?: boolean; grey?: boolean; status?: string; outEntry?: string; outRr?: string };
             const e = coordinates[0], t = coordinates[1], s = coordinates[2];
             if (!e || !s || ![e.x, e.y, s.x, s.y].every(isFinite)) return [];
             const w = bounding?.width ?? 9999;
@@ -2075,9 +2075,12 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
             const sp = pin(apart(s.y > e.y ? s.y - 3 : s.y + 3, s.y > e.y ? 1 : -1), d.stopText, 'S');
             out.push({ type: 'text', attrs: { x: outLab ? x1 + 6 : x1 - 4, y: keepSide(clearOfSrTags(sp.y, s.y > e.y ? -6 : 6, tagC, 10, H - 4), s.y < e.y), text: sp.text, align: outLab ? 'left' : 'right', baseline: s.y > e.y ? 'bottom' : 'top' }, styles: { color: red, size: 10, weight: '700' } });
             out.push({ type: 'line', attrs: { coordinates: [{ x: outLab ? Math.max(0, x0 - 120) : x0, y: e.y }, { x: x1, y: e.y }] }, styles: { style: 'solid', color: ink, size: 1 } });
-            if (!d.entryLabelled) out.push({ type: 'text', attrs: { x: outLab ? x1 + 6 : x0 + 4, y: clearOfSrTags(e.y - 3, -6, tagC, 10, H - 4), text: narrow ? 'E' : d.entryText, align: 'left', baseline: 'bottom' }, styles: { color: ink, size: 10, weight: '700' } });
-            if (d.rrText) out.push({ type: 'text', attrs: { x: outLab ? x1 + 6 : x0 + 4, y: clearOfSrTags(e.y + 3, 6, tagC, 10, H - 4), text: d.rrText, align: 'left', baseline: 'top' }, styles: { color: ink, size: 10, weight: '700' } });
+            if (!d.entryLabelled) out.push({ type: 'text', attrs: { x: x0 + 4, y: clearOfSrTags(e.y - 3, -6, tagC, 10, H - 4), text: narrow ? 'E' : d.entryText, align: 'left', baseline: 'bottom' }, styles: { color: ink, size: 10, weight: '700' } });
+            if (d.rrText) out.push({ type: 'text', attrs: { x: x0 + 4, y: clearOfSrTags(e.y + 3, 6, tagC, 10, H - 4), text: d.rrText, align: 'left', baseline: 'top' }, styles: { color: ink, size: 10, weight: '700' } });
             out.push({ type: 'text', attrs: { x: 6, y: (bounding?.height ?? 300) - 6, text: d.caption, align: 'left', baseline: 'bottom' }, styles: { color: ink, size: 10, weight: '400' } });
+            /* THE STRATEGY'S BOX WRITES ITS OWN ENTRY AND R:R TEXT (the two lines above are left as they were for the Draw Structure box, which sets entryLabelled and rrText the old way): to the right of the box when the labels sit outside it, at the left of the entry line otherwise. */
+            if (d.outEntry) out.push({ type: 'text', attrs: { x: outLab ? x1 + 6 : x0 + 4, y: clearOfSrTags(e.y - 3, -6, tagC, 10, H - 4), text: narrow ? 'E' : d.outEntry, align: 'left', baseline: 'bottom' }, styles: { color: ink, size: 10, weight: '700' } });
+            if (d.outRr) out.push({ type: 'text', attrs: { x: outLab ? x1 + 6 : x0 + 4, y: clearOfSrTags(e.y + 3, 6, tagC, 10, H - 4), text: d.outRr, align: 'left', baseline: 'top' }, styles: { color: ink, size: 10, weight: '700' } });
             if (d.status) out.push({ type: 'text', attrs: { x: 6, y: (bounding?.height ?? 300) - 20, text: d.status, align: 'left', baseline: 'bottom' }, styles: { color: ink, size: 10, weight: '700' } });
             return out;
           },
@@ -3330,10 +3333,12 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
       extendData: {
         hasTarget: target != null,
         targetText: target != null ? `${tl('STRAT_OV_TARGET')} ${px}${fmtPx(target)} (${pct(target)})` : '',
-        entryText: `${tl('STRAT_OV_ENTRY')} ${px}${fmtPx(entry)}`,
-        entryLabelled: false,
+        entryText: '',
+        entryLabelled: true,
+        outEntry: `${tl('STRAT_OV_ENTRY')} ${px}${fmtPx(entry)}`,
         stopText: `${tl('STRAT_OV_STOP')} ${px}${fmtPx(stop)} (${pct(stop)})`,
-        rrText: target != null && strategyCall.rr != null ? tl('CHANNEL_BOX_RR', { rr: strategyCall.rr.toFixed(1) }) : '',
+        rrText: '',
+        outRr: target != null && strategyCall.rr != null ? tl('CHANNEL_BOX_RR', { rr: strategyCall.rr.toFixed(1) }) : '',
         caption: tl('READ_DRAW_FROM_STRATEGY', { name: strategyBoxName }),
         outside: true,
         grey: boxStatus !== 'open',
