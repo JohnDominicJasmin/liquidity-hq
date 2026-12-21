@@ -85,6 +85,7 @@ import { ageText, utcStamp } from '@/lib/promptTime';
 import { WHALE_USD_THRESHOLD } from '@/lib/aggTradesSummary';
 import { fundingBandOf } from '@/lib/fundingBands';
 import AiDisclaimer from '@/components/AiDisclaimer';
+import ArenaAskEntry from '@/components/ArenaAskEntry';
 import { ArenaStrategyRow, ArenaStrategyLine, ArenaTabs, higherTrend, type ArenaTabId, type ArenaWideTabId } from '@/components/ArenaPhoneControls';
 import { sentenceCase } from '@/lib/sentenceCase';
 
@@ -2968,7 +2969,10 @@ function ArenaContent() {
         <div className="arena-strat-wrap" data-arena-part="strategy-picker">
           <ArenaStrategyRow coin={selectedCoin} tf={readTf} strategy={arenaStrategy} disabled={planUnsettled || settingsLoadStatus !== 'ready'} layersOpen={layersOpen} onPick={handleStrategyMenuPick} onLayers={() => setLayersOpen(v => !v)} />
         </div>
-        <ArenaTabs variant="narrow" tab={ptab} onTab={setPtab} />
+        <div className="arena-tabs-row">
+          <ArenaTabs variant="narrow" tab={ptab} onTab={setPtab} />
+          <ArenaAskEntry coin={selectedCoin} variant="dock" />
+        </div>
         <ArenaTabs variant="wide" tab={dtab} onTab={setDtab} />
       {/* ── Strategy (#930) ── First in the rail, per the owner-approved layout.
 
@@ -3741,6 +3745,7 @@ function ArenaContent() {
           the 4h has already moved a lot, so a same-direction lower-TF signal doesn't
           look more trustworthy than it is. Only shows on 1m/5m/15m/30m. */}
       <div className="arena-pane" data-pane="ai-read" data-seq="4"><HigherTfMoveBadge coin={selectedCoin} tf={readTf} signalDir={activeSignal.signalDir} /></div>
+        <ArenaAskEntry coin={selectedCoin} variant="rail" />
         </aside>
       </div>
 
