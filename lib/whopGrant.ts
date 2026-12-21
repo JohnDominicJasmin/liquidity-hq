@@ -485,7 +485,8 @@ export async function applyWhopDelivery(
      to that account, whatever address the payer typed or was signed in to Whop with. A missing, wrong or forged signature is simply no binding, and the email rule below decides exactly as before. The account must
      still exist and have a confirmed address, the same bar as the other two routes in. */
   if (!accountId) {
-    const boundId = verifiedBinding(payment?.metadata, env);
+    const paidMs = payment?.paidAt ? Date.parse(payment.paidAt) : NaN;
+    const boundId = verifiedBinding(payment?.metadata, Number.isFinite(paidMs) ? paidMs : now.getTime(), env);
     if (boundId) {
       const { data: boundUser, error: boundErr } = await sb.auth.admin.getUserById(boundId);
       if (boundErr && !/not found/i.test(boundErr.message ?? '')) return { kind: 'error', what: 'bound account read', err: boundErr };
