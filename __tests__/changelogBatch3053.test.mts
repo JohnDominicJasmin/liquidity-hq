@@ -17,22 +17,22 @@ const read = (p: string) => readFileSync(new URL(p, root), 'utf8').replace(/\r\n
 const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
 const LANGS = ['ko', 'zh', 'ru', 'ar'] as const;
 /* RE-ANCHORED 2026-12-18 (#3393): v2026.12.18 is the newest grouped entry; v2026.12.17 (the former batch) and v2026.12.11 stay grouped with their translations. */
-const OLDER_GROUPED = ['v2026.12.18', 'v2026.12.17', 'v2026.12.11'];   /* RE-ANCHORED 2026-12-19 (#3402): the newest grouped entry is the next release (Arena full width, Liq bands); v2026.12.18 joins the older grouped ones */
+const OLDER_GROUPED = ['v2026.12.20', 'v2026.12.18', 'v2026.12.17', 'v2026.12.11'];   /* RE-ANCHORED 2026-12-21 (#3442): the newest grouped entry is v2026.12.21 (Dashboard full width, setup chip, phone taps, Free accounts); v2026.12.20 joins the older grouped ones */   /* RE-ANCHORED 2026-12-19 (#3402): the newest grouped entry is the next release (Arena full width, Liq bands); v2026.12.18 joins the older grouped ones */
 const batch = CHANGELOG.find((e) => e.groups) as ChangelogEntry & { groups: ChangelogGroup[]; translations: Record<(typeof LANGS)[number], ChangelogGroup[]> };
 const all = (): Array<[string, ChangelogGroup[]]> => [['en', batch.groups], ...LANGS.map((l) => [l, batch.translations[l]] as [string, ChangelogGroup[]])];
 
 test('B1. the batch entry is the newest, has a date and tag, eight groups in order, and `items` is its English lines', () => {
   assert.ok(batch, 'CONTROL: no entry has groups'); assert.equal(CHANGELOG.indexOf(batch), 0, 'the batch entry is not the newest');
   assert.match(batch.date, /^\d{4}-\d{2}-\d{2}$/); assert.match(String(batch.tag), /^v\d{4}\.\d{2}\.\d{2}(\.\d+)?$/); assert.ok(batch.date > CHANGELOG[1].date, 'the batch date is not after the last released entry');
-  assert.equal(batch.items.length, 7, 'the batch is 7 English lines'); assert.deepEqual(batch.groups.map((g) => g.title), ['Arena', 'Account and billing', 'Languages']);
+  assert.equal(batch.items.length, 4, 'the batch is 4 English lines'); assert.deepEqual(batch.groups.map((g) => g.title), ['Dashboard', 'Phones', 'Free accounts']);
   assert.deepEqual(batch.items, batch.groups.flatMap((g) => g.items), '`items` is not the English groups flattened'); assert.equal(batch.items.length, new Set(batch.items).size, 'a duplicate English line');
-  assert.equal(CHANGELOG.filter((e) => e.groups && !OLDER_GROUPED.includes(String(e.tag))).length, 1, 'more than one new entry is grouped'); assert.ok(CHANGELOG.filter((e) => e.groups).length <= 4, 'more than the batch and the v2026.12.17 and v2026.12.11 entries are grouped'); assert.equal(CHANGELOG.filter((e) => e.date === batch.date).length, 1, 'another entry carries the batch date (the 10-line batch of the apply-order PR must be dropped)');
+  assert.equal(CHANGELOG.filter((e) => e.groups && !OLDER_GROUPED.includes(String(e.tag))).length, 1, 'more than one new entry is grouped'); assert.ok(CHANGELOG.filter((e) => e.groups).length <= 5, 'more than the batch and the v2026.12.17 and v2026.12.11 entries are grouped'); assert.equal(CHANGELOG.filter((e) => e.date === batch.date).length, 1, 'another entry carries the batch date (the 10-line batch of the apply-order PR must be dropped)');
   for (const e of CHANGELOG.slice(1).filter((x) => !OLDER_GROUPED.includes(String(x.tag)))) assert.ok(!e.translations, `an older entry (${e.date}) has translations: the page says older notes are English`);
 });
 
 test('B2. every language has the same eight groups with the same number of lines in each', () => {
   const shape = (g: ChangelogGroup[]) => g.map((x) => x.items.length);
-  const want = shape(batch.groups); assert.deepEqual(want, [5, 1, 1], 'the English group sizes changed (update this pin with the entry)');
+  const want = shape(batch.groups); assert.deepEqual(want, [2, 1, 1], 'the English group sizes changed (update this pin with the entry)');
   for (const [l, g] of all()) { assert.equal(g.length, want.length, `${l}: group count`); assert.deepEqual(shape(g), want, `${l}: lines per group`); for (const x of g) { assert.ok(x.title.trim().length > 0, `${l}: an empty group title`); assert.equal(new Set(x.items).size, x.items.length, `${l}: a repeated line in ${x.title}`); } assert.equal(new Set(g.map((x) => x.title)).size, want.length, `${l}: two groups share a title`); }
 });
 

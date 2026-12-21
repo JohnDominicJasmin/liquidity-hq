@@ -754,6 +754,59 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    /* THE v2026.12.21 RELEASE ENTRY (text by Dev at PM's request; the date is the tag's UTC date, rule 22). Everything customer-visible merged since v2026.12.20: the Dashboard at the full width of the screen, larger tap areas on phones, the setup progress box no longer flickering, and Free accounts no longer asking for Pro-only data (no speed claim: only the removed requests were measured). Tests and QA tooling are left out on purpose. Five languages; the Korean, Chinese, Russian and Arabic are AI-drafted and have not been read by a native speaker (the changelog is not legal text). */
+    date: '2026-12-21',
+    tag: 'v2026.12.21',
+    items: [
+      "The Dashboard uses the full width of your screen.",
+      "The setup progress box no longer flickers.",
+      "Buttons and icons are easier to tap on phones.",
+      "Free accounts no longer ask for Pro-only data.",
+    ],
+    groups: [
+      { title: "Dashboard", items: [
+        "The Dashboard uses the full width of your screen.",
+        "The setup progress box no longer flickers.",
+      ] },
+      { title: "Phones", items: ["Buttons and icons are easier to tap on phones."] },
+      { title: "Free accounts", items: ["Free accounts no longer ask for Pro-only data."] },
+    ],
+    translations: {
+      ko: [
+        { title: "대시보드", items: [
+          "대시보드가 화면 전체 너비로 표시됩니다.",
+          "설정 진행 상자가 더 이상 깜박이지 않습니다.",
+        ] },
+        { title: "휴대폰", items: ["휴대폰에서 버튼과 아이콘을 더 쉽게 누를 수 있습니다."] },
+        { title: "무료 계정", items: ["무료 계정이 더 이상 Pro 전용 데이터를 요청하지 않습니다."] },
+      ],
+      zh: [
+        { title: "仪表盘", items: [
+          "仪表盘现在占满屏幕全宽。",
+          "设置进度框不再闪烁。",
+        ] },
+        { title: "手机", items: ["在手机上，按钮和图标更容易点按。"] },
+        { title: "免费账户", items: ["免费账户不再请求仅限 Pro 的数据。"] },
+      ],
+      ru: [
+        { title: "Dashboard", items: [
+          "Dashboard теперь занимает всю ширину экрана.",
+          "Блок с ходом настройки больше не мерцает.",
+        ] },
+        { title: "Телефоны", items: ["На телефонах кнопки и значки стало легче нажимать."] },
+        { title: "Бесплатные аккаунты", items: ["Бесплатные аккаунты больше не запрашивают данные только для Pro."] },
+      ],
+      ar: [
+        { title: "لوحة التحكم", items: [
+          "تعرض لوحة التحكم الآن بعرض الشاشة كاملًا.",
+          "مربع تقدّم الإعداد لم يعد يومض.",
+        ] },
+        { title: "الهواتف", items: ["صار الضغط على الأزرار والأيقونات أسهل على الهواتف."] },
+        { title: "الحسابات المجانية", items: ["الحسابات المجانية لم تعد تطلب بيانات خاصة بـ Pro."] },
+      ],
+    },
+  },
+  {
     /* THE NEXT RELEASE ENTRY (text by Dev, DATE AND TAG ARE PLACEHOLDERS: PM sets both at release; the date is the tagged commit's UTC date, rule 22). What is merged in dev since v2026.12.18 and customer-visible: the Arena at the full width of the screen, the liquidation bands behind the chart's Liq button (the Hyperliquid positions we track; the amount on hover, tap or focus), the short-heavy and long-heavy counts gone from the Arena coin bar, the News war and geopolitics tags and the Events notes in the reader's language, the checkout reloading for the plan you switch to, the Arena's "How to read" text aligned left, and the bands never showing a partly loaded reading as complete. The hidden pages get no line on purpose. Nothing else customer-visible is left out. Five languages; the Korean, Chinese, Russian and Arabic are AI-drafted and have not been read by a native speaker (the changelog is not legal text). */
     date: '2026-12-20',
     tag: 'v2026.12.20',
