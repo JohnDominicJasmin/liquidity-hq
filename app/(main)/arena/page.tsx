@@ -85,6 +85,7 @@ import { ageText, utcStamp } from '@/lib/promptTime';
 import { WHALE_USD_THRESHOLD } from '@/lib/aggTradesSummary';
 import { fundingBandOf } from '@/lib/fundingBands';
 import AiDisclaimer from '@/components/AiDisclaimer';
+import { ArenaStrategyRow, ArenaStrategyLine, ArenaTabs, sideOfEma, type ArenaTabId } from '@/components/ArenaPhoneControls';
 import { sentenceCase } from '@/lib/sentenceCase';
 
 /* The history badge labels are stored as "▲ BULLISH", "↗ LEAN BULLISH", "- FLAT": the glyph and the capitals are dropped where they are shown, the colour of the badge carries the direction (M6 items 1 and 3). */
@@ -715,6 +716,9 @@ function ArenaContent() {
   // (#278). Clearing on finish is what makes the sentence true.
   const [dismissedResults, setDismissedResults] = useState<Set<CoinId>>(new Set());
   const [history, setHistory]         = useState<HistItem[]>([]);
+  /* PHONE OPTION A (owner, 2026-12-21; below 641 px only): which block the tabs under the strategy line show, and whether the Strategy panel (the Layers button's content) is open. Local to the page, not saved. */
+  const [ptab, setPtab] = useState<ArenaTabId>('ai-read');
+  const [layersOpen, setLayersOpen] = useState(false);
   const undo = useUndoDelete();
   const [detailIdx, setDetailIdx]     = useState<number | null>(null);
   const [notifEnabled, setNotifEnabled] = useState(false);
@@ -2467,12 +2471,12 @@ function ArenaContent() {
   };
 
   return (
-    <div className="arena-term-wrap">
+    <div className="arena-term-wrap" data-ptab={ptab} data-layers={layersOpen ? '1' : undefined}>
 
       {/* ── PAGE HEADER ── */}
       {/* ONE ROW (owner, PM spec 2026-11-18): the title and the help link only. The "LIVE · web + X" badge (jargon, and true only for Deep reads) and the subtitle
           (it repeated what the four buttons say) are gone; the hint box below still explains Quick vs Deep. Measured 37 px at 390, 40 px at 768 and 1280, en and ru (was ~75 at 1280). */}
-      <div style={{ padding: '0.375rem 0 0.25rem' }}>
+      <div data-arena-part="title-howto" style={{ padding: '0.375rem 0 0.25rem' }}>
         {/* ONE ROW, NEVER TWO, SO THE FREE UPGRADE PILL ARRIVING MOVES NOTHING (CLS gate, QA run 43686322083: +0.316 at 1280 and +0.041 at 390, Free accounts only). The pill used to be 44 px tall in a row of about
             30 px, and on a phone it wrapped onto a row of its own when the plan resolved. Now the row does not wrap, the pill is 28 px (its 44 px touch target is the link around it, UpgradePillLink `tap`), and the live badge
             gives way (ellipsis) instead of the row growing. */}
@@ -2483,7 +2487,7 @@ function ArenaContent() {
         </div>
       </div>
 
-      {arenaHintOpen && <PageHintBox title={t('ARENA_HINT_TITLE')} body={t('ARENA_HINT_BODY')} onClose={() => setArenaHintOpen(false)} />}
+      {arenaHintOpen && <div data-arena-part="first-visit-hint"><PageHintBox title={t('ARENA_HINT_TITLE')} body={t('ARENA_HINT_BODY')} onClose={() => setArenaHintOpen(false)} /></div>}
 
       {unknownCoinParam && (
         <div role="status" style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '0 0 8px', padding: '2px 4px 2px 12px', border: '0.5px solid var(--bdr)', background: 'var(--bg2)', fontSize: 'var(--fs-caption)', color: 'var(--txt2)' }}>
@@ -2544,6 +2548,7 @@ function ArenaContent() {
           {/* The actual control: carries the accessible name and aria-expanded,
               and fills the bar so the click target is unchanged. */}
           <button
+            data-arena-part="coin-picker"
             aria-expanded={scannerOpen}
             style={{
               flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 8,
@@ -2579,7 +2584,7 @@ function ArenaContent() {
                lean on it - aria-label wins the precedence and is what gets
                announced. */
             return (
-              <span title={healthGradeName(h.grade, h.labelKey, t)} {...healthGradeA11y(h.grade, h.labelKey, t)} style={{
+              <span data-arena-part="coin-grade" title={healthGradeName(h.grade, h.labelKey, t)} {...healthGradeA11y(h.grade, h.labelKey, t)} style={{
                 fontSize: 'var(--fs-caption)', fontWeight: 800, lineHeight: 1,
                 padding: '2px 6px', borderRadius: 6, flexShrink: 0,
                 color: h.color, background: withAlpha(h.color, '22'),
@@ -2600,6 +2605,7 @@ function ArenaContent() {
               bar's onClick, so without it enabling notifications would also
               toggle the scanner panel. */}
           <div
+            data-arena-part="coin-alert-bell"
             role="button"
             tabIndex={0}
             onClick={e => { e.stopPropagation(); enableNotifications(); }}
@@ -2883,8 +2889,8 @@ function ArenaContent() {
       )}
 
       {/* ── AI READ · answer-first hero ── */}
-      <div className="arena-below-chart">
-      <div className="arena-run-row" style={{ display: 'flex', gap: 6, marginBottom: 10, flexWrap: 'wrap' }}>
+      <div className="arena-below-chart" data-pane="ai-read" data-seq="2">
+      <div className="arena-run-row" data-arena-part="read-buttons" style={{ display: 'flex', gap: 6, marginBottom: 10, flexWrap: 'wrap' }}>
         {/* Quick button - requires sign-in.
             #1347 item 11: #1338 fixed `disabled` to also check `authLoading`
             (a click before sign-in resolves must not bounce a signed-in
@@ -2980,13 +2986,13 @@ function ArenaContent() {
           #usage-meter so it scrolls straight here instead of dumping the user
           at the top of the whole Arena page - scroll-margin-top clears the
           sticky ticker+nav bar so the meter doesn't land hidden under them. */}
-      <div id="usage-meter" className="usage-meter-host" style={{ scrollMarginTop: 90 }}>
+      <div id="usage-meter" data-arena-part="read-counts" className="usage-meter-host" style={{ scrollMarginTop: 90 }}>
         <UsageMeter />
       </div>
 
       {/* ── Price alert inline form - buy/sell-panel styling ── */}
       {alertFormOpen && user && alertCoinCovered && (
-        <div style={{
+        <div data-arena-part="price-alert-form" style={{
           margin: '8px 0', padding: 16, borderRadius: 14,
           border: '0.5px solid var(--bdr)', background: 'var(--bg2)',
           display: 'flex', flexDirection: 'column', gap: 12,
@@ -3125,7 +3131,7 @@ function ArenaContent() {
           Hiding via the dismiss set would conflate "the user hid this" with "a
           read is running", and the two have opposite endings: one persists, the
           other must not. */}
-      {result && !readLoading && !dismissedResults.has(selectedCoin) && nowMs - result.analyzedAt < CACHE_MAX_AGE_MS && (() => {
+      {result && !readLoading && !dismissedResults.has(selectedCoin) && nowMs - result.analyzedAt < CACHE_MAX_AGE_MS && (<div data-arena-part="read-result">{(() => {
         const sigCol = result.signal === 'BULLISH' ? 'var(--green-2)' : result.signal === 'LEAN BULLISH' ? 'var(--green-soft)' : result.signal === 'BEARISH' ? 'var(--red)' : result.signal === 'LEAN BEARISH' ? 'var(--red-soft)' : 'var(--txt3)';
         const verdictWord = result.signal === 'BULLISH' ? t('ARENA_VERDICT_LONG') : result.signal === 'LEAN BULLISH' ? t('ARENA_VERDICT_LEAN_LONG') : result.signal === 'BEARISH' ? t('ARENA_VERDICT_SHORT') : result.signal === 'LEAN BEARISH' ? t('ARENA_VERDICT_LEAN_SHORT') : t('ARENA_VERDICT_WAIT');
         const sigGrad = result.signal.includes('BULLISH') ? 'linear-gradient(160deg,#5ff0b0,#34d399)'
@@ -3361,7 +3367,7 @@ function ArenaContent() {
 
           </div>
         );
-      })()}
+      })()}</div>)}
       </div>
 
       {/* ── Workspace: chart (left) + evidence rail (right) ── */}
@@ -3374,19 +3380,21 @@ function ArenaContent() {
         <div role="status" aria-live="polite" data-testid="arena-plan-checking" style={{ margin: '0 0 8px', fontSize: 'var(--fs-caption)', color: 'var(--txt2)' }}>{t('ARENA_PLAN_CHECKING')}</div>
       )}
       {/* ── CHART - KLineChart with auto Entry/SL/TP overlays ── */}
+      <div data-arena-part="chart" data-strategy={arenaStrategy ?? ''}>
       <KLineProChart onLiveBars={onLiveBars} coin={selectedCoin} tf={readTf} onTfChange={handleTfChange} result={result} emaSignal={emaSignal} chartAlerts={chartAlerts} onAlertMove={handleAlertMove} gexLevels={selectedCoin === 'btc' ? { flip: store.btcGexFlip, maxPain: store.btcMaxPain } : null} liqClusters={chartLiqClusters} liqLevels={liqLevels} liqHistOnly={liqHistOnly} liqHistPartial={liqHistPartial || liqWin.partial} liqHistStatus={liqHistStatus} liqHistDays={liqProf.days} liqHistReadAt={liqWin.at} onStructure={setChartStructure} indicators={strategySelection} indicatorParams={strategyParams} strategyOverlay={arenaStrategy ? strategyState.result?.overlay ?? null : null} strategyNoSetup={!!arenaStrategy && strategyState.result?.verdict === 'wait' && !(strategyState.result.overlay && (strategyState.result.overlay.levels.length || strategyState.result.overlay.zones.length || strategyState.result.overlay.lines.length))} showSR={showSRDrawn} onShowSRChange={v => (layersLocked ? openLayersGate() : setShowSR(v))} showLiq={showLiqDrawn} onShowLiqChange={v => (layersLocked ? openLayersGate() : setShowLiq(v))} showEma={showEma} showRsi={showRsi || pickedStrategyId === 'rsi_divergence'} onUnlock={() => setUpgradeGate(t('ARENA_DRAW_STRUCTURE_GATE_FEATURE_LABEL'))} />
+      </div>
       {/* ── Auth / upgrade notice ── BELOW THE CHART (arena layout shift, #1263). It exists only for a signed-out visitor and appears when auth resolves, about half a
           second after first paint. Above the chart it pushed the whole chart workspace down 54 px (QA's element measurement: CLS 0.041 on a CI build, 0.196 on the real network). Down here it can
           only push what is under the chart. */}
       {!user && !authLoading && (
-        <div className="usage-auth-notice">
+        <div className="usage-auth-notice" data-arena-part="signin-notice">
           {t('ARENA_AUTH_NOTICE')}{' '}
           <Link href={signInWallHref(`/arena?coin=${selectedCoin}&tf=${readTf}`, '/arena')} className="usage-auth-link">{t('ARENA_AUTH_SIGN_IN_LINK2')}</Link>
         </div>
       )}
       {/* THE EMA RIBBON'S STRICTER-SIGNALS SWITCH (owner, 2026-11-17): one compact line directly under the chart (so before the Strategy panel on a phone and before the EMA ribbon card on a desktop), no longer a card with a description line. It only
           changes the EMA ribbon signal (useEMAStrategy's filter params); no other strategy reads it. The setting key (anti_chop_enabled) and its default (off) are unchanged. The Tip sits OUTSIDE the button (Tip is focusable; nesting it would be a control inside a control). */}
-      <div className="arena-antichop-row" style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '6px 0 8px' }}>
+      <div className="arena-antichop-row" data-arena-part="ema-strict" style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '6px 0 8px' }}>
         <button
           type="button"
           role="switch"
@@ -3413,6 +3421,7 @@ function ArenaContent() {
           says it "sits directly under the chart"; that was true and is no
           longer, and the owner asked for this order explicitly. */}
       {/* AI long-form reasoning / chart read / patterns - only when a read has run */}
+      <div className="arena-pane" data-pane="ai-read" data-seq="3">
       {result && (
         <>
           {/* #1347 item 4: the banner in the signal card (above, in a
@@ -3466,11 +3475,15 @@ function ArenaContent() {
           <AiDisclaimer />
         </>
       )}
+      </div>
 
       {/* EMA Ribbon Strategy card - sits directly under the chart so it reads as
           the explanation of the chart's own Buy/Sell markers, not a stray card
           four sections down. */}
+      <div className="arena-pane" data-pane="signals" data-seq="1" role="tabpanel" aria-labelledby="arena-tab-signals">
+      <div data-arena-part="ema-ribbon">
       <EMASignal signal={emaSignal} tf={readTf} coin={selectedCoin} aboveCeiling={aboveAnalysisCeiling} />
+      </div>
       {/* Owner-directed (screenshots, "put the multi timeframe inside of it"):
           the rail (.arena-ws-rail) runs longer than this left column - Strategy
           panel, market snapshot, Confluence Score - and .arena-ws uses
@@ -3480,6 +3493,7 @@ function ArenaContent() {
           pullback warning) to fill that gap - not a redesign, the grid and the
           rail are untouched. */}
       <MultiTFAlignment coin={selectedCoin} />
+      </div>
       {/* Data collectors - run hooks for Grok context, render nothing.
           AbsorptionDetector is Pro-only: for free users it is not mounted at
           all, so its data never reaches the AI context either. */}
@@ -3489,6 +3503,13 @@ function ArenaContent() {
       </div>
         </div>
         </div>
+        <div className="arena-phone-only arena-phone-strat" data-arena-part="strategy-picker">
+          <ArenaStrategyRow coin={selectedCoin} tf={readTf} strategy={arenaStrategy} disabled={planUnsettled || settingsLoadStatus !== 'ready'} layersOpen={layersOpen} onPick={handleStrategyMenuPick} onLayers={() => setLayersOpen(v => !v)} />
+        </div>
+        <div className="arena-phone-only arena-phone-line" data-arena-part="strategy-vs-market">
+          <ArenaStrategyLine def={findStrategy(arenaStrategy)} state={strategyState} market={sideOfEma(emaSignal.verdict, emaSignal.loading, !!emaSignal.error)} />
+        </div>
+        <ArenaTabs tab={ptab} onTab={setPtab} />
         <aside className="arena-ws-rail">
       {/* ── Strategy (#930) ── First in the rail, per the owner-approved layout.
 
@@ -3507,7 +3528,7 @@ function ArenaContent() {
       <StrategyPanel overlays={overlayStates({ showSR: showSRDrawn, showLiq: showLiqDrawn, showEma, showRsi, hasLiq: liqLevels.length > 0, hasGex: selectedCoin === 'btc' && ((store.btcGexFlip != null && isFinite(store.btcGexFlip)) || (store.btcMaxPain != null && isFinite(store.btcMaxPain))) })} layersLocked={layersLocked} onOverlayToggle={id => ((id === 'SR' || id === 'LIQ_CLUSTERS') && layersLocked ? openLayersGate() : id === 'SR' ? setShowSR(!showSR) : id === 'EMA_RIBBON' ? setShowEma(!showEma) : id === 'RSI' ? setShowRsi(!showRsi) : setShowLiq(!showLiq))} status={settingsLoadStatus} onRetry={refreshSettings} selected={strategySelection} onSelectedChange={handleStrategySelectionChange} params={strategyParams} onParamsChange={handleStrategyParamsChange} onRun={runStrategy} runGate={runGate} strategy={arenaStrategy} onStrategyPick={handleStrategyMenuPick} coin={selectedCoin} tf={readTf} strategyState={strategyState} planChecking={planUnsettled} />
       </div>
       {/* ── Market snapshot - VWAP / Open Interest / Funding for the selected coin ── */}
-      <div className="av-rail-panel">
+      <div className="av-rail-panel" data-arena-part="market-snapshot" data-pane="market" data-seq="1" role="tabpanel" aria-labelledby="arena-tab-market">
         <div className="av-rail-panel-h">{t('ARENA_MARKET_SNAPSHOT_HEADER')}</div>
         <CoinMarketSnapshot coin={selectedCoin} />
       </div>
@@ -3526,6 +3547,7 @@ function ArenaContent() {
           by name), so it gets the full 3-way treatment - 'unknown' shows the
           "couldn't verify" card, never LockedFeatureCard's confirmed-free
           copy. */}
+      <div className="arena-pane" data-pane="signals" data-seq="2" data-arena-part="confluence">
       {authLoading || entitlementStatus === 'entitled' ? (
         <ConfluenceScore coin={selectedCoin} emaSignal={emaSignal} jpyUsd={jpyUsd} structure={chartStructure} />
       ) : !!user && entitlementsLoading ? (
@@ -3540,15 +3562,18 @@ function ArenaContent() {
           onUnlock={() => setUpgradeGate(t('ARENA_CONFLUENCE_GATE_FEATURE_LABEL'))}
         />
       )}
+      </div>
       {/* THE FIRST-VISIT SOUND QUESTION is the LAST thing in the rail. It appears only after settings load: above the chart it pushed the whole chart down (CLS 0.164, release run 43595134120), and directly under
           the Strategy card it still pushed Market snapshot and the panels beneath it while they were on screen (QA gate on qa 5b9d1ad, FREE 1280). At the end of the rail there is nothing beneath it in the rail. */}
+      <div className="arena-pane" data-pane="ai-read" data-seq="1" role="tabpanel" aria-labelledby="arena-tab-ai-read">
       <ArenaSoundPrompt />
       <ArenaSoundLockChip enabled={settingsLoadStatus === 'ready' && settings.arena_sound === true} />
+      </div>
         </aside>
       </div>
 
       {/* ── Evidence + advanced (full width, below the workspace) ── */}
-      <div className="arena-below-chart">
+      <div className="arena-below-chart arena-below-lower">
       {/* The source of the chart's realized-cluster lines above (#766), running
           headless since #811 — mounted and streaming, rendering nothing.
 
@@ -3575,7 +3600,9 @@ function ArenaContent() {
           What replaces it is not the same claim. The heatmap showed PREDICTED
           liquidation levels bought from a vendor; this shows REALIZED ones
           streamed from Binance and Bybit - keyless, free, and not BTC-only. */}
+      <div className="arena-pane" data-pane="market" data-seq="3" data-arena-part="liq-feed">
       <LiqFeed onClusters={handleLiqClusters} onHistoryVenues={setLiqHistOnly} onHistoryPartial={setLiqHistPartial} coinFilter={selectedCoin.toUpperCase()} headless />
+      </div>
       {/* GEX / Options Market Pressure table removed here 2026-07-25
           (signal-overload pass): biggest single block on the page (~456px),
           BTC-only, and max-pain/net-gamma is background context rather than a
@@ -3584,6 +3611,7 @@ function ArenaContent() {
           anyone who wants the raw numbers. */}
       {/* ── Pullback warning - reuses the Distribution score for the selected coin.
           "This pump is getting weaker" made explicit as text, not just a header chip. ── */}
+      <div className="arena-pane" data-pane="market" data-seq="2" data-arena-part="pullback-warning">
       {(() => {
         const d = store.coins[selectedCoin];
         const res = d?.price ? computeDistributionScore(distInputsFromCoin(d, belowVwapHeld)) : null;
@@ -3616,6 +3644,7 @@ function ArenaContent() {
           </div>
         );
       })()}
+      </div>
       {/* ── Full breakdown - always visible (was collapsible, user asked for it
           up front rather than an extra click to drill in). Granular technical
           cards (higher-timeframe context, stop zone) plus the AI's long-form
@@ -3627,10 +3656,11 @@ function ArenaContent() {
       {/* Informational only (not a filter - see component header for why): flags when
           the 4h has already moved a lot, so a same-direction lower-TF signal doesn't
           look more trustworthy than it is. Only shows on 1m/5m/15m/30m. */}
-      <HigherTfMoveBadge coin={selectedCoin} tf={readTf} signalDir={activeSignal.signalDir} />
+      <div className="arena-pane" data-pane="ai-read" data-seq="4"><HigherTfMoveBadge coin={selectedCoin} tf={readTf} signalDir={activeSignal.signalDir} /></div>
       {/* ── SESSION HISTORY ── */}
       {/* The Undo toast and the phone Undo row are mounted OUTSIDE the history gate (QA, 142h): Clear empties the list, and a host inside the gate left with it, so nothing offered Undo while the clear still went through after 6 s. */}
       {undo.node}
+      <div className="arena-pane" data-pane="history" data-seq="1" data-arena-part="session-history" role="tabpanel" aria-labelledby="arena-tab-history">
       {history.length === 0 && <div style={{ marginTop: 20 }}>{undo.inlineFor('history')}</div>}
       {history.length > 0 && (
         <div style={{ marginTop: 20 }}>
@@ -3713,6 +3743,7 @@ function ArenaContent() {
           ))}
         </div>
       )}
+      </div>
 
       </div> {/* end arena-below-chart */}
 

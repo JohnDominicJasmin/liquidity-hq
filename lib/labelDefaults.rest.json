@@ -4004,5 +4004,20 @@
   "UPGRADE_LINK_SECURITY_DATA": "Security & data",
   "SETTINGS_SUB_DIALOG_BACK": "Keep subscription",
   "SETTINGS_SUB_DIALOG_CONFIRM": "Cancel subscription",
-  "ACCOUNT_DELETE_SECTION": "Delete account"
+  "ACCOUNT_DELETE_SECTION": "Delete account",
+  "ARENA_TAB_AI": "AI read",
+  "ARENA_TAB_SIGNALS": "Signals",
+  "ARENA_TAB_MARKET": "Market",
+  "ARENA_TAB_HISTORY": "History",
+  "ARENA_TABS_LABEL": "Arena sections",
+  "ARENA_STRATEGY_ROW_LABEL": "Strategies",
+  "ARENA_STRATEGY_LAYERS": "Layers",
+  "ARENA_LINE_STRATEGY": "{name}:",
+  "ARENA_LINE_MARKET": "Market",
+  "ARENA_LINE_LONG": "Long",
+  "ARENA_LINE_SHORT": "Short",
+  "ARENA_LINE_WAIT": "Wait",
+  "ARENA_LINE_UNKNOWN": "not known yet",
+  "ARENA_LINE_IN_LINE": "In line",
+  "ARENA_LINE_NOT_IN_LINE": "Not in line"
 }

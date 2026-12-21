@@ -3862,7 +3862,7 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
   return (
     <div className="klc-wrap" ref={wrapRef}>
       {/* Toolbar */}
-      <div className="klc-toolbar">
+      <div className="klc-toolbar" data-arena-part="chart-controls">
         {/* Scale badge for the 1000-denominated meme perps (PEPE, BONK).
             Those two plot Bybit's raw 1000-token contract price, because
             klinecharts cannot render a ~2e-8 axis without collapsing it - see
