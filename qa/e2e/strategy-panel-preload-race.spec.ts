@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { signedInContext, gotoSignedIn, AUTH_READY, AUTH_SKIP_REASON, SUPABASE_URL } from './_auth';
+import { signedInContext, gotoSignedIn, openStrategyPanel, AUTH_READY, AUTH_SKIP_REASON, SUPABASE_URL } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
 import { chip } from './_shared';
 import { writesAccountA } from './_one-at-a-time';
@@ -58,7 +58,7 @@ test.describe('Strategy Panel pre-load write race (#1253)', () => {
     const page = await ctx.newPage();
     await installPaidAiFence(page);   // #1632: refuse any paid AI path this spec has not stubbed
     try {
-      await gotoSignedIn(page, '/arena?coin=btc&tf=1h');
+      await gotoSignedIn(page, '/arena?coin=btc&tf=1h'); await openStrategyPanel(page);
       await resetStrategySelection(page, []);
 
       let settingsPatchCount = 0;
@@ -74,7 +74,7 @@ test.describe('Strategy Panel pre-load write race (#1253)', () => {
         return route.fallback();
       });
 
-      await page.reload();
+      await page.reload(); await openStrategyPanel(page);
 
       // 1. Skeleton, not bare unselected-looking chips, while loading.
       const skeleton = page.locator('[role="status"][aria-live="polite"]', { hasText: /loading your saved strategy/i });

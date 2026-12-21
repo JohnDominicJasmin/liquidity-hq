@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { signedInContext, gotoSignedIn, AUTH_READY, AUTH_SKIP_REASON, SUPABASE_URL } from './_auth';
+import { signedInContext, gotoSignedIn, openStrategyPanel, AUTH_READY, AUTH_SKIP_REASON, SUPABASE_URL } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
 import { chip } from './_shared';
 import { writesAccountA } from './_one-at-a-time';
@@ -95,7 +95,7 @@ test.describe('Arena seed effect restores a REAL saved strategy selection after 
         return route.fallback();
       });
 
-      await page.goto('/arena');
+      await page.goto('/arena'); await openStrategyPanel(page);
 
       // Confirm the panel genuinely passes through its loading state first -
       // a test that never observes loading at all could pass by hitting a
@@ -145,7 +145,7 @@ test.describe('Arena seed effect restores a REAL saved strategy selection after 
         return route.fallback();
       });
 
-      await page.goto('/arena');
+      await page.goto('/arena'); await openStrategyPanel(page);
 
       const skeleton = page.locator('[role="status"][aria-live="polite"]', { hasText: /loading your saved strategy/i });
       await expect(skeleton).toBeVisible({ timeout: DELAY_MS - 200 });

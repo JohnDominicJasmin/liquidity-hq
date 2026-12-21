@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { installSyntheticSocket } from './_fixtures';
-import { AUTH_READY, AUTH_SKIP_REASON, signedInContext, gotoSignedIn } from './_auth';
+import { AUTH_READY, AUTH_SKIP_REASON, signedInContext, gotoSignedIn, openStrategyPanel } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
 
 /* #1347 item 6 (#1362, fix by Dev Team) - the Strategy Panel's `entitled`
@@ -52,7 +52,7 @@ test.describe('Strategy Panel does not assert a free plan while entitlement is u
     await installSyntheticSocket(page); // deterministic prices with no Binance from a US runner
     await installPaidAiFence(page);   // #1632: refuse any paid AI path this spec has not stubbed
     try {
-      await gotoSignedIn(page, '/arena');
+      await gotoSignedIn(page, '/arena'); await openStrategyPanel(page);
       const panel = page.locator(PANEL);
       await expect(panel, 'the Strategy Panel never rendered on /arena - this run measured nothing').toBeVisible({ timeout: 15_000 });
 
@@ -84,7 +84,7 @@ test.describe('Strategy Panel does not assert a free plan while entitlement is u
     await installSyntheticSocket(page); // deterministic prices with no Binance from a US runner
     await installPaidAiFence(page);   // #1632: refuse any paid AI path this spec has not stubbed
     try {
-      await gotoSignedIn(page, '/arena');
+      await gotoSignedIn(page, '/arena'); await openStrategyPanel(page);
       const panel = page.locator(PANEL);
       await expect(panel.locator(UNKNOWN_CARD)).toBeVisible({ timeout: 15_000 });
 
@@ -120,7 +120,7 @@ test.describe('Strategy Panel does not assert a free plan while entitlement is u
     await installSyntheticSocket(page); // deterministic prices with no Binance from a US runner
     await installPaidAiFence(page);   // #1632: refuse any paid AI path this spec has not stubbed
     try {
-      await gotoSignedIn(page, '/arena');
+      await gotoSignedIn(page, '/arena'); await openStrategyPanel(page);
       const panel = page.locator(PANEL);
       await expect(panel).toBeVisible({ timeout: 15_000 });
       await expect(panel.locator('button.strat-ind-chip').first(),
@@ -137,7 +137,7 @@ test.describe('Strategy Panel does not assert a free plan while entitlement is u
     await installSyntheticSocket(page); // deterministic prices with no Binance from a US runner
     await installPaidAiFence(page);   // #1632: refuse any paid AI path this spec has not stubbed
     try {
-      await gotoSignedIn(page, '/arena');
+      await gotoSignedIn(page, '/arena'); await openStrategyPanel(page);
       const panel = page.locator(PANEL);
       await expect(panel).toBeVisible({ timeout: 15_000 });
       await expect(panel.locator('button.strat-ind-chip').first(), 'a confirmed-Pro account must get the chip grid').toBeVisible({ timeout: 15_000 });
@@ -169,7 +169,7 @@ test.describe('Strategy Panel does not assert a free plan while entitlement is u
         writes.push(`${q.method()} ${(q.postData() ?? '').slice(0, 120)}`);
         return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ accepted: [], rejected: [], settings: null }) });
       });
-      await gotoSignedIn(page, '/arena');
+      await gotoSignedIn(page, '/arena'); await openStrategyPanel(page);
 
       const panel = page.locator(PANEL);
       await expect(panel).toBeVisible({ timeout: 15_000 });
