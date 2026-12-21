@@ -43,8 +43,14 @@ async function arrangeBtc(page: Page, opts: { bybit: 'ok' | '500'; binance: 'sen
   return calls;
 }
 
-/** The funding card's value on /arena (CoinMarketSnapshot): the card whose label mentions funding. */
+/* The Arena shows one pane at a time (Phone A / Desktop B): press the market tab (wide row at 981 px and up, narrow row below) when it is there. */
+async function pressMarket(page: Page) {
+  for (const sel of ['[data-arena-tab-wide="market"]', '[data-arena-tab="market"]']) { const t = page.locator(sel).first(); if (await t.isVisible().catch(() => false)) { await t.click(); await page.waitForTimeout(600); return; } }
+}
+
+/** The funding card's value on /arena (CoinMarketSnapshot, in the Market pane): the card whose label mentions funding. */
 const fundingValue = async (page: Page) => {
+  await pressMarket(page);
   const card = page.locator('.edge-card').filter({ has: page.locator('.edge-card-label', { hasText: /funding/i }) }).first();
   await card.waitFor({ state: 'visible', timeout: 30_000 });
   return (await card.locator('.edge-card-value').first().innerText()).trim();

@@ -7,6 +7,7 @@
  *   P4 layout shift over a load plus every tab and three strategies <= 0.1
  *   P5 the chosen strategy is live in the picker, the chart, a Quick read request and the saved settings (which the alerts follow) (the AI route is stubbed: nothing is billed)
  *   P6 desktop at 1280 unchanged: the [ARENA1280] fingerprint and the screenshots equal the build before Phone A (qa/tools/arena-1280-diff.mjs compares two runs) */
+import { installSyntheticSocket } from './_fixtures';
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { signedInContext, gotoSignedIn } from './_auth';
 import { installPaidAiFence, assertNoUnstubbedPaidAi, isPaidAiPath } from './_no-paid-ai';
@@ -30,13 +31,13 @@ const init = () => { try { localStorage.setItem('lhq_analytics_consent_v1', 'den
 async function openAs(browser: Browser, w: number, h: number, theme: 'dark' | 'light', who: 'a' | 'visitor' = 'a', coin = 'btc'): Promise<{ ctx: BrowserContext; page: Page }> {
   const ctx = who === 'a' ? await signedInContext(browser, 'a', { viewport: { width: w, height: h }, theme }) : await browser.newContext({ viewport: { width: w, height: h } });
   await ctx.addInitScript(init);
-  const page = await ctx.newPage();
+  const page = await ctx.newPage(); await installSyntheticSocket(page);   /* a live feed: with the runner's blocked sockets the feed-status chip appears after ~7 s and shifts the page 35 px, which is not what these cases measure */
   await installPaidAiFence(page);
   if (who === 'a') await gotoSignedIn(page, `/arena?coin=${coin}&tf=15m`); else await page.goto(`/arena?coin=${coin}&tf=15m`, { waitUntil: 'domcontentloaded', timeout: 90_000 });
   return { ctx, page };
 }
 async function needsBuild(page: Page) {
-  await expect(page.locator('[role="tablist"] [role="tab"]').first(), 'the Arena has no phone tabs at this width: the Phone A build is not on this branch (qa/ARENA_PHONE_A.md)').toBeVisible({ timeout: 60_000 });
+  await expect(page.locator('[data-testid="arena-tabs"] [role="tab"]').first(), 'the Arena has no phone tabs at this width: the Phone A build is not on this branch (qa/ARENA_PHONE_A.md)').toBeVisible({ timeout: 60_000 });
   await expect(part(page, 'chart')).toBeVisible({ timeout: 60_000 });
 }
 const rect = async (page: Page, id: string) => page.evaluate((sel) => { const e = document.querySelector(sel); if (!e) return null; const r = e.getBoundingClientRect(); return { t: r.top + scrollY, b: r.bottom + scrollY, l: r.left, r: r.right, w: r.width, h: r.height, vt: r.top, vb: r.bottom }; }, `[data-arena-part="${id}"]`);
@@ -53,7 +54,7 @@ test.describe('Arena Phone A', () => {
       try {
         await needsBuild(page);
         /* the four tabs, in order */
-        const names = await page.locator('[role="tablist"] [role="tab"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-arena-tab')));
+        const names = await page.locator('[data-testid="arena-tabs"] [role="tab"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-arena-tab')));
         expect(names, 'the tabs, in order').toEqual([...TABS]);
         /* the first-visit hint is at the top and shows once (a fresh context is a first visit) */
         const bar = await rect(page, 'coin-picker'); expect(bar, 'coin-picker').not.toBeNull();
@@ -66,7 +67,7 @@ test.describe('Arena Phone A', () => {
         expect(r['chart-controls'].t, 'the chart toolbar is above the chart box').toBeGreaterThanOrEqual(r['chart'].t - 2); expect(r['chart-controls'].t, 'the chart toolbar is not at the top of the chart box').toBeLessThanOrEqual(r['chart'].t + 70); above('chart', 'strategy-picker'); above('strategy-picker', 'strategy-vs-market');
         for (const id of ['coin-grade', 'coin-alert-bell']) expect(Math.abs(r[id].t - r['coin-picker'].t), `${id} is not in the coin bar row`).toBeLessThan(60);
         expect(Math.abs(r['chart-layers'].t - r['strategy-picker'].t), 'the Layers button is not on the strategy row').toBeLessThan(80);
-        const tablist = (await page.locator('[role="tablist"]').first().evaluate((e) => { const x = e.getBoundingClientRect(); return { t: x.top + scrollY }; }));
+        const tablist = (await page.locator('[data-testid="arena-tabs"]').first().evaluate((e) => { const x = e.getBoundingClientRect(); return { t: x.top + scrollY }; }));
         expect(tablist.t, 'the tabs must sit under the strategy line').toBeGreaterThanOrEqual(r['strategy-vs-market'].b - 2);
         for (const id of NON_TAB) if (id !== 'chart-layers') expect(r[id].r, `${id} runs past the right edge`).toBeLessThanOrEqual(w + 1);   // the Layers button is the end of the strategy row, which scrolls inside itself
         /* each tab: its parts visible, the other tabs' parts not */
@@ -194,26 +195,5 @@ test.describe('Arena Phone A', () => {
     } finally { await ctx.close().catch(() => {}); }
   });
 
-  for (const theme of THEMES) {
-    test(`P6 desktop 1280 ${theme}: fingerprint and screenshot for the comparison with the build before Phone A`, async ({ browser }, ti) => {
-      const { ctx, page } = await openAs(browser, 1280, 900, theme);
-      try {
-        await page.waitForTimeout(9000);
-        /* SAME STATE ON BOTH BUILDS: the account keeps its saved strategy between tests, and a saved strategy reserves the call box's height from the first paint (html[data-strat="1"]), so the fingerprint is taken with the menu on "Let the read choose" after a reload (Dev, #3449) */
-        const sel = page.locator('[data-testid="strategy-set-select"]'); await sel.waitFor({ state: 'visible', timeout: 30_000 });
-        if ((await sel.inputValue()) !== 'auto') { await sel.selectOption('auto'); await page.waitForTimeout(2500); await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForTimeout(9000); }
-        const stratState = await page.evaluate(() => document.documentElement.getAttribute('data-strat'));
-        const fp = await page.evaluate(() => {
-          const sels = ['.arena-term-wrap', '.arena-ws', '.arena-ws-chart', '.arena-ws-a', '.arena-ws-b', '.arena-ws-rail', '.arena-ws-strat', '.arena-below-chart', '.arena-run-row', '.arena-antichop-row', '[data-testid="tradfi-note"]'];
-          const o: Record<string, number[] | null> = {};
-          for (const s of sels) { const els = Array.from(document.querySelectorAll(s)); o[s] = els.length ? els.slice(0, 3).flatMap((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top + scrollY), Math.round(r.width), Math.round(r.height)]; }) : null; }
-          const strat = document.querySelector('.arena-ws-strat'); o['.arena-ws-strat children (top, height)'] = strat ? Array.from(strat.children).flatMap((c) => { const r = c.getBoundingClientRect(); return [Math.round(r.top + scrollY), Math.round(r.height)]; }) : null;
-          o.__page = [document.documentElement.scrollWidth, document.documentElement.scrollHeight]; return o;
-        });
-        console.log(`[ARENA1280] ${theme} ${JSON.stringify(fp)}`); console.log(`[ARENAPHONE] data-strat on the page at 1280 ${theme}: ${stratState}`);
-        await ti.attach(`arena-1280-${theme}.png`, { body: await page.screenshot({ fullPage: true, animations: 'disabled', caret: 'hide' }), contentType: 'image/png' });
-        expect(fp.__page![0], 'sideways scroll at 1280').toBeLessThanOrEqual(1280);
-      } finally { await ctx.close().catch(() => {}); }
-    });
-  }
+  /* P6 (the 1280 fingerprint against the build before Phone A) is retired: Phone A is merged, and Desktop B changes the desktop layout on purpose (arena-desktop-b.spec.ts covers it). */
 });
