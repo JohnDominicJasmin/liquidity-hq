@@ -794,3 +794,77 @@ test('W4. only the webhook route sends the waiting mail: the hourly retry and si
   const route = stripTsComments(read('app/api/whop/webhook/route.ts'));
   assert.match(route, /if \(outcome\.tellPayer && firstSeen\) \{/, 'the route must send only for the first delivery that carries a notice');
 });
+
+/* ── #3446: a payment made on /upgrade names its account (metadata lhq_uid / lhq_exp / lhq_sig, lib/whopAccountBinding.ts) ──
+ * THE ORDER: membership link (a renewal), then a VERIFIED binding, then the payer's address. A bound account must exist and have a confirmed address; a bad binding is no binding and the address rule decides exactly as before. */
+const { bindingFor } = await import('../lib/whopAccountBinding.ts');
+const BENV = { WHOP_WEBHOOK_SECRET: SECRET };
+const bound = (uid: string, madeMs = Date.now()) => bindingFor(uid, BENV, madeMs)!;
+const STRANGER = { id: 'user_w', email: 'stranger@example.test' };   // a payer whose address belongs to no account
+const confirmedA = () => db.users.set(A_ID, { id: A_ID, email: A_EMAIL, email_confirmed_at: '2026-01-01T00:00:00Z' });
+
+test('BG1. a payment with a valid binding for confirmed account A grants A, whatever address the payer typed: no pending claim, no review, nobody else touched', async () => {
+  const POST = await load(); fresh(); confirmedA();
+  const res = await POST(req(pay({}, { id: 'pay_b1', user: STRANGER, metadata: bound(A_ID) })));
+  assert.equal(res.status, 200); assert.equal(db.subs.get(A_ID)?.role, 'pro', 'the bound account was not granted');
+  assert.equal(claims(), 0, 'a pending claim was written'); assert.equal(reviews().length, 0); assert.equal(db.subs.size, 1, 'someone else was granted');
+});
+
+test('BG1b. the binding wins over a typed address that belongs to ANOTHER account: A is granted, the owner of the typed address is not', async () => {
+  const POST = await load(); fresh(); confirmedA();
+  await POST(req(pay({}, { id: 'pay_b1b', metadata: bound(A_ID) })));   // payer address = USER_EMAIL, which is USER_ID's
+  assert.equal(db.subs.get(A_ID)?.role, 'pro'); assert.equal(db.subs.has(USER_ID), false, 'the typed address\'s own account was granted instead');
+});
+
+test('BG2. every forged or broken binding is NO binding: nothing is granted to the named account, and the address rule decides as before (pending claim for an unknown address)', async () => {
+  const POST = await load(); const good = bound(A_ID); const flip = (h: string) => (h[0] === 'a' ? 'b' : 'a') + h.slice(1);
+  const cases: Array<[string, unknown]> = [
+    ['wrong signature', { ...good, lhq_sig: flip(good.lhq_sig) }], ['uid swapped for another account', { ...good, lhq_uid: USER_ID }], ['expiry changed', { ...good, lhq_exp: String(Number(good.lhq_exp) + 600) }],
+    ['expiry missing', { lhq_uid: good.lhq_uid, lhq_sig: good.lhq_sig }], ['signature missing', { lhq_uid: good.lhq_uid, lhq_exp: good.lhq_exp }], ['uid not a UUID', { ...good, lhq_uid: 'x' }],
+    ['metadata an array', [good]], ['metadata a string', JSON.stringify(good)], ['no metadata', undefined], ['signed with another secret', bindingFor(A_ID, { WHOP_WEBHOOK_SECRET: 'not-our-secret' })],
+  ];
+  for (const [what, md] of cases) {
+    fresh(); confirmedA();
+    await POST(req(pay({}, { id: `pay_${what.replace(/\W/g, '')}`, user: STRANGER, ...(md === undefined ? {} : { metadata: md }) })));
+    assert.equal(db.subs.size, 0, `${what}: someone was granted`); assert.equal(claims(), 1, `${what}: the address rule must leave one pending claim`);
+  }
+});
+
+test('BG3. a payment paid AFTER the binding expired is no binding; a late delivery of a payment paid in time still matches (the expiry is the PAYMENT\'s time, not the delivery\'s)', async () => {
+  const POST = await load(); const made = Date.now() - 3 * 3600_000;                 // made 3 h ago, so it expired 1 h ago
+  fresh(); confirmedA();
+  await POST(req(pay({}, { id: 'pay_late_ok', user: STRANGER, paid_at: new Date(made + 30 * 60_000).toISOString(), metadata: bound(A_ID, made) })));
+  assert.equal(db.subs.get(A_ID)?.role, 'pro', 'a payment made 30 minutes into its binding, delivered 2.5 h later, did not match');
+  fresh(); confirmedA();
+  await POST(req(pay({}, { id: 'pay_after_exp', user: STRANGER, paid_at: new Date(made + 2 * 3600_000 + 60_000).toISOString(), metadata: bound(A_ID, made) })));
+  assert.equal(db.subs.size, 0, 'a payment made after the expiry was bound'); assert.equal(claims(), 1);
+});
+
+test('BG4. a valid binding for an UNCONFIRMED account, or for an account that does not exist, is no binding: the address rule decides', async () => {
+  const POST = await load(); fresh(); db.users.set(A_ID, { id: A_ID, email: A_EMAIL, email_confirmed_at: null });
+  await POST(req(pay({}, { id: 'pay_b4a', user: STRANGER, metadata: bound(A_ID) })));
+  assert.equal(db.subs.has(A_ID), false, 'an unconfirmed account was granted'); assert.equal(claims(), 1);
+  fresh(); await POST(req(pay({}, { id: 'pay_b4b', user: STRANGER, metadata: bound('55555555-5555-4555-8555-555555555555') })));
+  assert.equal(db.subs.size, 0); assert.equal(claims(), 1);
+});
+
+test('BG5. a membership link still wins: a renewal of a linked membership goes to the linked account even when the payment carries a valid binding for another one', async () => {
+  const POST = await load(); fresh(); confirmedA(); linkTo('mem_b5', A_ID);
+  await POST(req(pay({}, { id: 'pay_b5', membership_id: 'mem_b5', user: STRANGER, metadata: bound(USER_ID) })));
+  assert.equal(db.subs.get(A_ID)?.role, 'pro', 'the linked account was not granted'); assert.equal(db.subs.has(USER_ID), false, 'the binding overrode the membership link');
+});
+
+test('BG6. the first bound payment writes the membership link, so the NEXT payment of that membership (no binding, another address) follows the account', async () => {
+  const POST = await load(); fresh(); confirmedA();
+  await POST(req(pay({}, { id: 'pay_b6a', membership_id: 'mem_b6', user: STRANGER, metadata: bound(A_ID) })));
+  assert.equal(db.subs.get(A_ID)?.role, 'pro'); assert.equal((db.events.get(membershipHash('mem_b6'))?.body as { account_id?: string } | undefined)?.account_id, A_ID, 'no membership link was written for the bound account');
+  const first = db.subs.get(A_ID)!.current_period_end;
+  await POST(req(pay({}, { id: 'pay_b6b', membership_id: 'mem_b6', user: { id: 'user_w', email: 'yet.another@example.test' } })));
+  assert.ok(new Date(String(db.subs.get(A_ID)!.current_period_end)).getTime() > new Date(String(first)).getTime(), 'the renewal did not extend the bound account'); assert.equal(claims(), 0);
+});
+
+test('BG7. a bound ADMIN-granted account is refused like any other and left untouched (the binding is no way around that rule)', async () => {
+  const POST = await load(); fresh(); confirmedA(); db.subs.set(A_ID, { user_id: A_ID, role: 'pro', current_period_end: null, billing_provider: null });
+  await POST(req(pay({}, { id: 'pay_b7', user: STRANGER, metadata: bound(A_ID) })));
+  assert.equal(db.subs.get(A_ID)?.billing_provider ?? null, null, 'the admin grant was overwritten'); assert.equal(db.subs.get(A_ID)?.current_period_end ?? null, null);
+});
