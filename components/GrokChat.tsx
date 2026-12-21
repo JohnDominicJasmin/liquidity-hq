@@ -600,6 +600,10 @@ export default function GrokChat() {
   }, [msgs, coin, liveActive, store, latestHeadlines, geoEvents, user, authLoading, usage, setUsage, chatSelection, entitlementStatus, entitlementsLoading, settings.strategy_params, settings.arena_strategy]);
 
   /* ── Open-with-prompt event from Arena ── */
+  /* THE LISTENER IS ADDED ONCE (owner 2026-12-21, Arena lag): `sendMsg` is rebuilt whenever the market store changes (it lists `store` among its dependencies), and this effect used to depend on it, so the
+     window listener was removed and added again on EVERY store update: about 25 to 55 times a second on /arena (counted on production). The handler now calls the latest `sendMsg` through a ref. */
+  const sendMsgRef = useRef(sendMsg);
+  useEffect(() => { sendMsgRef.current = sendMsg; });
   useEffect(() => {
     const handler = (e: Event) => {
       waitingOpen = null;   // taken: nothing is left waiting
@@ -641,7 +645,7 @@ export default function GrokChat() {
         }, 200);
         return;
       }
-      setTimeout(() => sendMsg(prompt, evCoin), 200);
+      setTimeout(() => sendMsgRef.current(prompt, evCoin), 200);
     };
     window.addEventListener('grok-chat', handler);
     /* An open request that came in before this listener existed (see waitingOpen above) is taken now. */
@@ -649,7 +653,7 @@ export default function GrokChat() {
     if (held && Date.now() - held.at < 10_000) handler(new CustomEvent('grok-chat', { detail: held.detail }));
     waitingOpen = null;
     return () => window.removeEventListener('grok-chat', handler);
-  }, [sendMsg]);
+  }, []);
 
   /* #985 gap 2: kept aligned, not just seeded. Arena fires this on every
      strategySelection change, mount-time included, so a conversation open

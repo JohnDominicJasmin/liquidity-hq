@@ -4,7 +4,7 @@ import { ROUTES, gotoGuarded, expectServed } from './_shared';
 import { signedInContext, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { installMarketFixtures } from './_fixtures';
 import { installPaidAiFence } from './_no-paid-ai';
-import { guardedSweep } from './_stall';
+import { guardedSweep, timed } from './_stall';
 
 /* THE MIRROR OF `layout.spec.ts`, AND IT EXISTS BECAUSE THAT FILE FACES ONE WAY.
  *
@@ -530,10 +530,10 @@ test.describe('text is not silently tappable as a control', () => {
     test.setTimeout(15 * 60_000);
     /* 2026-12-20: each route has a 180 s deadline (qa/e2e/_stall.ts). Run 50425057728 had this sweep sit 15.1 min on mobile with no answer where a calm run takes 2 min (a frozen renderer: page.evaluate has no timeout of its own). A stalled route now gets a fresh page and one retry; a second stall fails naming the route. */
     const viewport = testInfo.project.use.viewport ?? { width: 1440, height: 900 };
-    const session = await preparedPage(browser, viewport);
+    const session = await timed('text-under-control', 'open page', () => preparedPage(browser, viewport));
     const found: string[] = [];
     try {
-      const { results, recovered } = await guardedSweep({ session, routes: ROUTES, open: () => preparedPage(browser, viewport), step: async (page, route) => {
+      const { results, recovered } = await guardedSweep({ session, label: 'text-under-control', routes: ROUTES, open: () => preparedPage(browser, viewport), step: async (page, route) => {
         await gotoGuarded(page, route);
         await settleForGeometry(page);
         expectServed(page, route);
@@ -561,7 +561,7 @@ test.describe('text is not silently tappable as a control', () => {
         'Either shrink the overhang, move it to the side with room, or increase the gap.')
         .toEqual([]);
     } finally {
-      await session.close();
+      await timed('text-under-control', 'close page', () => session.close());
     }
   });
 });

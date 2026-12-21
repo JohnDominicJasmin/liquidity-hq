@@ -17,6 +17,8 @@ export interface UsageReading {
   rows: UsageRow[];            // empty when B gave nothing usable
   requests: ProjectRequests[]; // A
   problems: string[];          // every part that could not be read, in words
+  /** One short code per problem, for the health row (never a name, a token or a body): 'orgs:401', 'usage:404', 'usage:shape', 'projects:403', 'orgs:none'. 0 means no answer (timeout or network). */
+  codes: string[];
 }
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -74,19 +76,19 @@ async function get(token: string, path: string, f: Fetch): Promise<{ ok: true; b
 }
 
 export async function readSupabaseUsage(token: string, f: Fetch = fetch as unknown as Fetch): Promise<UsageReading> {
-  const out: UsageReading = { rows: [], requests: [], problems: [] };
+  const out: UsageReading = { rows: [], requests: [], problems: [], codes: [] };
   const orgs = await get(token, '/v1/organizations', f);
-  if (!orgs.ok) out.problems.push(`The organisation list could not be read (HTTP ${orgs.status || 'no answer'}). Check the token.`);
+  if (!orgs.ok) { out.problems.push(`The organisation list could not be read (HTTP ${orgs.status || 'no answer'}). Check the token.`); out.codes.push(`orgs:${orgs.status}`); }
   else {
     const list = Array.isArray(orgs.body) ? orgs.body as Array<{ slug?: string; id?: string; name?: string }> : [];
-    if (list.length === 0) out.problems.push('The token sees no organisation.');
+    if (list.length === 0) { out.problems.push('The token sees no organisation.'); out.codes.push('orgs:none'); }
     for (const o of list) {
       const slug = o.slug ?? o.id;
       if (!slug) continue;
       const u = await get(token, `/platform/organizations/${encodeURIComponent(slug)}/usage`, f);
-      if (!u.ok) { out.problems.push(`Exact usage for ${o.name ?? slug} could not be read (HTTP ${u.status || 'no answer'}). The dashboard's own page is the source.`); continue; }
+      if (!u.ok) { out.problems.push(`Exact usage for ${o.name ?? slug} could not be read (HTTP ${u.status || 'no answer'}). The dashboard's own page is the source.`); out.codes.push(`usage:${u.status}`); continue; }
       const rows = parseOrgUsage(o.name ?? slug, u.body);
-      if (rows === null) out.problems.push(`Exact usage for ${o.name ?? slug} came back in a shape this check does not know. Supabase may have changed it.`);
+      if (rows === null) { out.problems.push(`Exact usage for ${o.name ?? slug} came back in a shape this check does not know. Supabase may have changed it.`); out.codes.push('usage:shape'); }
       else out.rows.push(...rows);
     }
   }
@@ -97,6 +99,6 @@ export async function readSupabaseUsage(token: string, f: Fetch = fetch as unkno
       const c = await get(token, `/v1/projects/${encodeURIComponent(ref)}/analytics/endpoints/usage.api-requests-count`, f);
       out.requests.push({ ref, name: p.name ?? ref, count: c.ok ? parseRequestCount(c.body) : null });
     }
-  } else out.problems.push(`The project list could not be read (HTTP ${projects.ok ? 'bad body' : projects.status || 'no answer'}).`);
+  } else { out.problems.push(`The project list could not be read (HTTP ${projects.ok ? 'bad body' : projects.status || 'no answer'}).`); out.codes.push(`projects:${projects.ok ? 'body' : projects.status}`); }
   return out;
 }

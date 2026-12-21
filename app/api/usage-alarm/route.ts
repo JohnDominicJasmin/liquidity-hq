@@ -22,7 +22,8 @@ export async function GET(req: NextRequest) {
   const over = rowsOverThreshold(reading.rows);
   await recordApiHealth([{
     source: 'usage-alarm', category: 'other', ok: reading.problems.length === 0,
-    detail: reading.problems.length > 0 ? 'read failed' : `checked ${reading.rows.length}, over ${over.length}`, items: reading.rows.length,
+    /* #3407: the row used to say only "read failed", so three days of failures named no cause. The short codes (an HTTP status or "shape", never a name or a token) say which of the three reads failed. */
+    detail: reading.problems.length > 0 ? `read failed: ${reading.codes.join(', ')}` : `checked ${reading.rows.length}, over ${over.length}`, items: reading.rows.length,
   }]);
   if (over.length === 0 && reading.problems.length === 0) {
     return NextResponse.json({ ok: true, over: [], checked: reading.rows.length });

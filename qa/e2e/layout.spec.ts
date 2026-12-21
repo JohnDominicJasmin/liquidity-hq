@@ -477,7 +477,10 @@ test.describe('layout', () => {
    * `expect.soft` on both, so a zero-size regression is still reported when the
    * obscured count fails. A hard assert on the first would hide the second,
    * which is the thing this file exists to stop happening elsewhere. */
-  test('no interactive control is covered, and no graphic renders at zero size', async ({ browser }, testInfo) => {
+  /* 2026-12-21: TWO HALVES, AND EVERY STEP IS LOGGED. This sweep stalled on mobile in two full runs in a row (480 s, passed on retry; Dev's check on #1263 comment 7901886831: the runner, not /arena). One 32-route test gave a stall no name. Now each half is its own test with its own 480 s, and each route prints a start line and a done line with seconds, so the last start line without a done line names the page a stall sat on. The known set is split the same way (an entry belongs to the half that holds its route). */
+  const HALF = Math.ceil(ROUTES.length / 2);
+  const HALVES = [['first half', ROUTES.slice(0, HALF)], ['second half', ROUTES.slice(HALF)]] as const;
+  for (const [half, halfRoutes] of HALVES) test(`no interactive control is covered, and no graphic renders at zero size (${half})`, async ({ browser }, testInfo) => {
     /* 2026-12-20 (full regression 50571482799, both projects): the sweep takes 2.1 min when the runner is calm and hit the 240 s budget on BOTH projects at the same minute when it stalled (4.1 and 4.2 min), passing on the retry. Twice the calm time is not headroom for a stall; same reasoning as M3 in strategy-menu.spec.ts. */
     test.setTimeout(480_000);
     const { page, close } = await preparedPage(browser, testInfo.project.use.viewport ?? { width: 1440, height: 900 });
@@ -494,14 +497,19 @@ test.describe('layout', () => {
      * is under the tab bar" is one defect whether it fires once or four times. */
     const found = new Set<string>();
     const zero: string[] = [];
+    const t0 = Date.now(); let step = 0;
+    const at = () => `${Math.round((Date.now() - t0) / 1000)}s`;
     try {
-      for (const route of ROUTES) {
+      for (const route of halfRoutes) {
+        const t1 = Date.now(); step++;
+        console.log(`[layout] ${testInfo.project.name} ${half} route ${step}/${halfRoutes.length} ${route} start (${at()} in)`);
         await gotoGuarded(page, route, { waitUntil: 'domcontentloaded' });
         await settleForGeometry(page);
         expectServed(page, route);
         const { obscured, zeroSized } = await findLayoutDefects(page);
         for (const o of obscured) found.add(`${route}: ${o}`);
         for (const z of zeroSized) zero.push(`${route}: ${z}`);
+        console.log(`[layout] ${testInfo.project.name} ${half} route ${step}/${halfRoutes.length} ${route} done in ${Math.round((Date.now() - t1) / 1000)}s`);
       }
       testInfo.attach('zero-size-graphics.txt', { body: zero.join('\n') || '(none)', contentType: 'text/plain' });
       testInfo.attach('obscured-controls.txt', {
@@ -513,7 +521,7 @@ test.describe('layout', () => {
        * so on a green run this number is unreachable - which is how "did it get
        * worse?" becomes unanswerable without re-running locally. Same reason the
        * contrast sweep prints its token counts. */
-      console.log(`[layout] ${testInfo.project.name}: ${found.size} distinct obscured control(s) across ${ROUTES.length} routes`);
+      console.log(`[layout] ${testInfo.project.name} ${half}: ${found.size} distinct obscured control(s) across ${halfRoutes.length} routes`);
 
       /* STRICT on desktop, RATCHET on mobile, and the difference is a finding
        * rather than a convenience.
@@ -553,7 +561,7 @@ test.describe('layout', () => {
        *   /playbook button.pb-star   covered by span
        */
 
-      const known = new Set(KNOWN_OBSCURED[testInfo.project.name] ?? []);
+      const known = new Set((KNOWN_OBSCURED[testInfo.project.name] ?? []).filter(k => halfRoutes.some(r => k.startsWith(`${r}: `))));
       const unexpected = [...found].filter(f => !known.has(f)).sort();
       const gone = [...known].filter(k => !found.has(k)).sort();
 
@@ -633,13 +641,18 @@ test.describe('layout', () => {
       browser, testInfo.project.use.viewport ?? { width: 1440, height: 900 }, 'first-visit',
     );
     const found = new Set<string>();
+    /* 2026-12-21: every route prints a start and a done line (same as the two halves of the sweep above), so a stall in this test names its page too. */
+    const t0 = Date.now(); let step = 0;
     try {
       for (const route of ROUTES) {
+        const t1 = Date.now(); step++;
+        console.log(`[layout] ${testInfo.project.name} first visit route ${step}/${ROUTES.length} ${route} start (${Math.round((t1 - t0) / 1000)}s in)`);
         await gotoGuarded(page, route, { waitUntil: 'domcontentloaded' });
         await settleForGeometry(page);
         expectServed(page, route);
         const { obscured } = await findLayoutDefects(page);
         for (const o of obscured) found.add(`${route}: ${o}`);
+        console.log(`[layout] ${testInfo.project.name} first visit route ${step}/${ROUTES.length} ${route} done in ${Math.round((Date.now() - t1) / 1000)}s`);
       }
       testInfo.attach('first-visit-obscured.txt', {
         body: [...found].sort().join('\n') || '(none)',

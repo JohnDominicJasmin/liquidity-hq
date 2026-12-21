@@ -143,6 +143,8 @@ export interface WhopPayment {
   membershipId: string | null;
   /** WHEN THE MONEY WAS PAID, from the payment's own `paid_at` (else `created_at`), as an ISO string, or null. Not used to decide WHETHER to grant, only to count the period from the payment and not from the day Whop's retry was delivered. */
   paidAt: string | null;
+  /** `data.metadata` as Whop sent it (our own key/value pairs from the checkout, see lib/whopAccountBinding.ts), or null. Never trusted as it stands: only a verified signature makes it an account. */
+  metadata?: Record<string, unknown> | null;
 }
 
 export type WhopDecision =
@@ -255,6 +257,7 @@ export function readWhopPayment(event: Record<string, unknown>): WhopPayment | n
       eventName: type,
       paidAt: paidAtRaw && Number.isFinite(Date.parse(paidAtRaw)) ? new Date(paidAtRaw).toISOString() : null,
       paymentId: str(data?.id),
+      metadata: obj(data?.metadata),
       planId,
       amount,
       currency,

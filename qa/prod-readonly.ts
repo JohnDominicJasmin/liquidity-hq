@@ -187,6 +187,8 @@ export const PROD_READONLY_SPECS: ReadonlyArray<{ spec: string; needs: Needs; no
  *  of the two lists; the unit test enforces it. */
 export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
   'setup-chip-steady': 'signs in as the A fixture (a dev-project account that does not exist on production); a local-build check (#3439)',
+  'upgrade-pending-late': 'signs in as the A and B fixtures (dev-project accounts that do not exist on production); a local-build check (#3445, 142y)',
+  'arena-phone-tabs': 'signs in as the A fixture (a dev-project account that does not exist on production) and clicks Quick read and Set alert against a stubbed AI route; a local-build check (Arena Phone A)',
   'dashboard-wide-grid': 'signs in as the A fixture (a dev-project account that does not exist on production); a local-build check (#3417, #3434, #3436)',
   'settings-cog': 'signs in as the B fixture (a dev-project account that does not exist on production); a local-build check (#3416)',
   'upgrade-plan-link': 'signs in as the A and B fixtures (dev-project accounts that do not exist on production); a local-build check (#3422)',

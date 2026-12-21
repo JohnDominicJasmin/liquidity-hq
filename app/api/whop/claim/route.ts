@@ -5,6 +5,7 @@ import { rateLimit, getClientIp } from '@/lib/rateLimit';
 import { claimPendingForAccount, hasPendingClaim } from '@/lib/whopGrant';
 import { fetchAuthUser, getUserCompat } from '@/lib/authUser';
 import { bearerToken } from '@/lib/bearerToken';
+import { readJsonCapped } from '@/lib/requestBody';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,6 +25,12 @@ export const dynamic = 'force-dynamic';
 export async function POST(req: NextRequest) {
   const token = bearerToken(req.headers);
   if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  /* 142y: `{ "recheck": true }` is sent by the page that is waiting on a payment made with another email, right after the account's address changed. A token keeps the
+     address it was issued with for up to an hour, so the shortcut below (which reads the token's address) would still look for the OLD one. With recheck the shortcut is
+     skipped and the CURRENT confirmed address is read from Auth, the same read the grant itself uses. Nothing else changes: the same account rule, the same rate limit. */
+  const { tooLarge, value } = await readJsonCapped(req, 1024);
+  /* ONLY the boolean is read from the body, never an email or an id. No body, not JSON, or too large: the ordinary sign-in call. */
+  const recheck = !tooLarge && (value as { recheck?: unknown } | null)?.recheck === true;
 
   /* No Whop webhook on this host means no pending claim can exist (only the webhook writes them), so there is nothing to read. Answered
      like every other "nothing to claim". Without this, a host whose database lacks the Whop table (production before 20261017a) failed the
@@ -47,7 +54,7 @@ export async function POST(req: NextRequest) {
     return apiError('whop/claim', e);
   }
   // Nothing waiting: answered like every other "nothing to claim", with no Auth round trip. A failed check (null) takes the full path.
-  if ((await hasPendingClaim(admin, local.email)) === false) return NextResponse.json({ granted: 0 });
+  if (!recheck && (await hasPendingClaim(admin, local.email)) === false) return NextResponse.json({ granted: 0 });
 
   const user = await fetchAuthUser(token);
   if (!user?.id || user.id !== local.id) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });

@@ -45,11 +45,22 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
 type User = { id: string; email: string; email_confirmed_at: string | null; aud: string };
 const db = {
   events: new Map<string, Record<string, unknown>>(), subs: new Map<string, Record<string, unknown>>(), users: new Map<string, User>(), tokens: new Map<string, string>(),
-  failSubsWrite: false, relaxEmailFilter: false, seq: 0,
-  reset() { this.events.clear(); this.subs.clear(); this.users.clear(); this.tokens.clear(); this.failSubsWrite = false; this.relaxEmailFilter = false; this.seq = 0; },
+  failSubsWrite: false, relaxEmailFilter: false, seq: 0, authCalls: 0,
+  reset() { this.events.clear(); this.subs.clear(); this.users.clear(); this.tokens.clear(); this.failSubsWrite = false; this.relaxEmailFilter = false; this.seq = 0; this.authCalls = 0; },
   addUser(email = EMAIL, confirmed: string | null = '2026-01-01T00:00:00Z', id = UID, token = 'tok_late') { this.users.set(id, { id, email, email_confirmed_at: confirmed, aud: 'authenticated' }); this.tokens.set(token, id); },
 };
 const T = (n: string) => (process.env.NEXT_PUBLIC_APP_ENV === 'dev' ? 'lhq_dev_' : 'lhq_') + n;
+
+/* ---- a token signed here (ES256, verified locally by lib/authUser.ts), so its email claim can differ from what Auth says now (#3445) ---- */
+const b64u = (b: ArrayBuffer | string) => Buffer.from(typeof b === 'string' ? b : new Uint8Array(b)).toString('base64url');
+const KEY = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']) as CryptoKeyPair;
+const JWK = { ...(await crypto.subtle.exportKey('jwk', KEY.publicKey)), kid: 'kid-whop-1', alg: 'ES256', use: 'sig' };
+async function jwt(email: string, sub: string) {
+  const now = Math.floor(Date.now() / 1000);
+  const h = b64u(JSON.stringify({ alg: 'ES256', kid: 'kid-whop-1', typ: 'JWT' }));
+  const p = b64u(JSON.stringify({ sub, email, aud: 'authenticated', role: 'authenticated', iss: `${SUPABASE}/auth/v1`, iat: now, exp: now + 600 }));
+  return `${h}.${p}.${b64u(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, KEY.privateKey, new TextEncoder().encode(`${h}.${p}`)))}`;
+}
 
 const realFetch = globalThis.fetch;
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -61,7 +72,8 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const noRow = () => json(406, { code: 'PGRST116', details: 'The result contains 0 rows', message: 'JSON object requested, multiple (or no) rows returned' });
   const out = (rows: Record<string, unknown>[], status = 200) => single ? (rows.length === 1 ? json(status, rows[0]) : noRow()) : json(status, rows);
 
-  if (p === '/auth/v1/user') { const id = db.tokens.get((req.headers.get('authorization') ?? '').replace('Bearer ', '')); const u = id ? db.users.get(id) : null; return u ? json(200, u) : json(401, { message: 'bad jwt' }); }
+  if (p === '/auth/v1/.well-known/jwks.json') return json(200, { keys: [JWK] });   // #3445: tokens signed in this file are verified locally, as in production
+  if (p === '/auth/v1/user') { db.authCalls++; const id = db.tokens.get((req.headers.get('authorization') ?? '').replace('Bearer ', '')); const u = id ? db.users.get(id) : null; return u ? json(200, u) : json(401, { message: 'bad jwt' }); }
   const adm = p.match(/^\/auth\/v1\/admin\/users\/(.+)$/); if (adm) { const u = db.users.get(adm[1]); return u ? json(200, u) : json(404, { message: 'User not found' }); }
   const rpc = p.match(/^\/rest\/v1\/rpc\/(.+)$/);
   if (rpc) { if (/extend_subscription$/.test(rpc[1])) return json(404, { code: 'PGRST202', message: 'Could not find the function' });   // #2320: the atomic extend is not installed here, so these cells keep exercising the fallback path
@@ -128,6 +140,7 @@ const sign = (body: string, id = `msg_${n++}`) => {
 const pay = (data: Record<string, unknown> = {}) => JSON.stringify({ id: 'msg_x', type: 'payment.succeeded', account_id: 'biz_ours', data: { id: 'pay_late', status: 'paid', substatus: 'succeeded', usd_total: 49, currency: 'usd', user: { email: EMAIL, name: 'Late Buyer' }, plan: { id: PLAN.m }, company: { id: 'biz_ours' }, ...data } });
 let ipN = 0;
 const claimReq = (token = 'tok_late', ip = `10.0.0.${++ipN}`) => new NextRequest('http://localhost/api/whop/claim', { method: 'POST', headers: { authorization: `Bearer ${token}`, 'x-forwarded-for': ip } });
+const claimBody = (token: string, body: string | undefined, ip = `10.1.0.${++ipN}`) => new NextRequest('http://localhost/api/whop/claim', { method: 'POST', headers: { authorization: `Bearer ${token}`, 'x-forwarded-for': ip, ...(body !== undefined ? { 'content-type': 'application/json' } : {}) }, ...(body !== undefined ? { body } : {}) });
 const fresh = () => { db.reset(); sentry().length = 0; };
 const pendings = () => [...db.events.values()].filter((e) => e.event === 'lhq.pending_claim');
 const reviews = () => sentry().filter((a) => /NEEDS MANUAL REVIEW/.test(String((a[0] as Error)?.message)));
@@ -298,10 +311,92 @@ test('T3. received_at invalid, missing or in the future: counted from now (a ful
   }
 });
 
+/* #3445 (142y): `{ "recheck": true }`. A buyer who paid under address B changes the account's email to B. The token still carries the OLD address for up to an hour, but Auth already says B. The ordinary call looks for a claim under the token's address and answers at once; with recheck it asks Auth for the CURRENT confirmed address. Every case below uses a token signed here (email claim = the OLD address) and a stand-in Auth that answers with the NEW one. */
+const OLD_ADDR = 'old-address@example.test';
+async function recheckWorld(confirmed: string | null = '2026-01-01T00:00:00Z') {
+  const { hook, claim } = await load(); fresh();
+  await hook(sign(pay())); assert.equal(pendings().length, 1);          // the payment, under EMAIL (the NEW address), no account yet
+  db.addUser(EMAIL, confirmed);                                          // what Auth says NOW: the account's address is EMAIL
+  const tok = await jwt(OLD_ADDR, UID); db.tokens.set(tok, UID);        // what the token still says: the OLD address
+  return { claim, tok };
+}
+
+test('RC1. recheck with an old-address token and the new address in Auth grants the waiting payment; without recheck the same call grants nothing and never asks Auth', async () => {
+  const { claim, tok } = await recheckWorld();
+  assert.deepEqual(await (await claim(claimBody(tok, undefined))).json(), { granted: 0 }); assert.equal(db.authCalls, 0, 'the ordinary call asked Auth');
+  assert.deepEqual(await (await claim(claimBody(tok, '{}'))).json(), { granted: 0 }); assert.equal(db.authCalls, 0, '{} is the ordinary call too');
+  assert.equal(db.subs.size, 0); assert.equal(pendings().length, 1, 'the payment must still be waiting');
+  assert.deepEqual(await (await claim(claimBody(tok, JSON.stringify({ recheck: true })))).json(), { granted: 1 });
+  assert.ok(db.authCalls >= 1, 'recheck must read the CURRENT address from Auth');
+  const row = db.subs.get(UID)!; assert.equal(row.role, 'pro'); assert.equal(row.billing_provider, 'whop'); assert.equal(pendings().length, 0);
+  assert.deepEqual(await (await claim(claimBody(tok, JSON.stringify({ recheck: true })))).json(), { granted: 0 }, 'a second recheck grants nothing more');
+});
+
+test('RC2. only recheck === true counts: no body, empty, not JSON, a string, a number, an array, null, an unrelated key and an OVER-SIZE body are all the ordinary call (granted 0, Auth never asked, payment kept)', async () => {
+  const { claim, tok } = await recheckWorld();
+  const big = JSON.stringify({ recheck: true, pad: 'a'.repeat(8000) });
+  for (const body of [undefined, '', 'not json', '{"recheck":"true"}', '{"recheck":1}', '{"recheck":false}', '[]', 'null', '{"other":true}', big]) {
+    assert.deepEqual(await (await claim(claimBody(tok, body))).json(), { granted: 0 }, `body ${body === undefined ? '(none)' : JSON.stringify(String(body).slice(0, 30))}`);
+  }
+  assert.equal(db.authCalls, 0, 'a non-recheck body must not cost an Auth round trip'); assert.equal(pendings().length, 1); assert.equal(db.subs.size, 0);
+});
+
+test('RC3. recheck grants only for a CONFIRMED current address, and the payment is kept until it is', async () => {
+  const { claim, tok } = await recheckWorld(null);
+  assert.deepEqual(await (await claim(claimBody(tok, '{"recheck":true}'))).json(), { granted: 0 }); assert.equal(pendings().length, 1); assert.equal(db.subs.size, 0);
+  db.users.get(UID)!.email_confirmed_at = '2026-01-02T00:00:00Z';
+  assert.deepEqual(await (await claim(claimBody(tok, '{"recheck":true}'))).json(), { granted: 1 }); assert.equal(db.subs.get(UID)!.role, 'pro');
+});
+
+test('RC4. recheck cannot name an address or a user: extra body fields are ignored, another address\'s payment stays, and a token for someone else is 401', async () => {
+  const { hook, claim } = await load(); fresh();
+  await hook(sign(pay({ user: { email: 'victim@example.test', name: 'V' }, id: 'pay_victim' }))); assert.equal(pendings().length, 1);
+  db.addUser(EMAIL, '2026-01-01T00:00:00Z');                             // the caller: Auth says EMAIL, which has no payment waiting
+  const tok = await jwt(OLD_ADDR, UID); db.tokens.set(tok, UID);
+  const r = await claim(claimBody(tok, JSON.stringify({ recheck: true, email: 'victim@example.test', payer_email: 'victim@example.test', user_id: OTHER_ID })));
+  assert.deepEqual(await r.json(), { granted: 0 }); assert.equal(pendings().length, 1, 'the victim\'s payment was taken'); assert.equal(db.subs.size, 0);
+  // the token says one account, Auth says another: refused
+  const stray = await jwt(OLD_ADDR, OTHER_ID); db.tokens.set(stray, UID);
+  assert.equal((await claim(claimBody(stray, '{"recheck":true}'))).status, 401); assert.equal(db.subs.size, 0);
+});
+
+test('RC5. recheck keeps the rate limit: the 11th call in a minute is 429 and asks Auth no more', async () => {
+  const { claim, tok } = await recheckWorld(null);                       // unconfirmed: each call is a cheap "nothing", but it does ask Auth
+  const ip = '88.8.8.8';
+  for (let i = 0; i < 10; i++) assert.equal((await claim(claimBody(tok, '{"recheck":true}', ip))).status, 200, `call ${i + 1}`);
+  const asked = db.authCalls; assert.ok(asked >= 10);
+  const r = await claim(claimBody(tok, '{"recheck":true}', ip)); assert.equal(r.status, 429); assert.deepEqual(await r.json(), { granted: 0 }); assert.equal(db.authCalls, asked, 'the 429 call asked Auth');
+});
+
 test('S1. source: the claim route takes the address from the verified token\'s user and never from the request body; only POST is exported', () => {
   const src = stripTsComments(read('app/api/whop/claim/route.ts'));
-  assert.ok(!/req\.(json|formData|text)\(/.test(src), 'the claim route reads the request body');
+  /* #3445 re-anchor: the body is read in ONE place, through the capped reader, and only the boolean `recheck` comes out of it. Never an address or an id. */
+  assert.ok(!/req\.(json|formData|text|arrayBuffer|blob)\(/.test(src), 'the claim route reads the request body directly (use readJsonCapped)');
+  assert.equal([...src.matchAll(/readJsonCapped\(/g)].length, 1, 'the body is read in more or fewer than one place');
+  assert.ok(/readJsonCapped\(req, 1024\)/.test(src), 'the body cap is not the 1 KB one');
+  assert.ok(/const recheck = !tooLarge && \(value as \{ recheck\?: unknown \} \| null\)\?\.recheck === true;/.test(src), 'recheck is not "not too large, and exactly true"');
+  assert.ok(!/\bvalue\b[^;]*\.(email|user_id|userId|id|payer_email)\b/.test(src.replace(/const recheck[^;]*;/, '')), 'something other than recheck is read from the body');
+  assert.ok(src.indexOf('rateLimit(') < src.indexOf('fetchAuthUser(token)'), 'the rate limit must run before the Auth round trip');
+  assert.ok(/if \(!recheck && \(await hasPendingClaim\(admin, local\.email\)\) === false\)/.test(src), 'the pending-claim shortcut is not skipped ONLY by recheck');
   // #1397 follow-up: the route now asks Auth through fetchAuthUser (lib/authUser.ts), only when a claim is waiting for the token's address.
   assert.ok(/user\.email/.test(src) && /fetchAuthUser\(token\)/.test(src));
   assert.deepEqual([...src.matchAll(/export\s+(?:async\s+)?(?:function|const)\s+(\w+)/g)].map((m) => m[1]).filter((x) => x !== 'dynamic'), ['POST']);
+});
+
+test('U1. 142y source: the Settings link on /upgrade shows only for a signed-in, not-Pro buyer after the wait; the new default text names no address and no support; the pages that claim send only recheck', () => {
+  const page = stripTsComments(read('app/(main)/upgrade/page.tsx'));
+  const m = /\{!isPro && user && checkGaveUp && \(\s*<div[^>]*>\s*<Link href="\/settings"([^>]*)>/.exec(page);
+  assert.ok(m, 'the Settings link is not gated by !isPro && user && checkGaveUp');
+  assert.ok(/data-testid="upgrade-purchase-settings"/.test(m![1]) && /minHeight: 44/.test(m![1]), 'the link lost its test id or its 44 px height');
+  assert.equal([...page.matchAll(/upgrade-purchase-settings/g)].length, 1, 'the Settings link appears more than once');
+  for (const f of ['lib/labelDefaults.en.json', 'lib/labelDefaults.rest.json']) {
+    const v = (JSON.parse(read(f)) as Record<string, string>).UPGRADE_PURCHASE_PENDING_LATE;
+    assert.ok(v && /Settings/.test(v) && /another email/i.test(v), `${f}: the line must send the buyer to Settings`);
+    assert.ok(!/@|support|contact/i.test(v), `${f}: the line names an address or support: ${v}`);
+  }
+  for (const rel of ['app/(main)/upgrade/page.tsx', 'components/ChangeEmail.tsx']) {
+    const src = stripTsComments(read(rel));
+    for (const m2 of src.matchAll(/fetch\('\/api\/whop\/claim'[\s\S]*?\)\s*;/g)) assert.ok(/body: JSON\.stringify\(\{ recheck: true \}\)/.test(m2[0]), `${rel}: a claim call sends something other than { recheck: true }`);
+    assert.ok(/\/api\/whop\/claim/.test(src), `${rel}: CONTROL: no claim call found`);
+  }
 });
