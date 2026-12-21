@@ -199,13 +199,18 @@ test.describe('Arena Phone A', () => {
       const { ctx, page } = await openAs(browser, 1280, 900, theme);
       try {
         await page.waitForTimeout(9000);
+        /* SAME STATE ON BOTH BUILDS: the account keeps its saved strategy between tests, and a saved strategy reserves the call box's height from the first paint (html[data-strat="1"]), so the fingerprint is taken with the menu on "Let the read choose" after a reload (Dev, #3449) */
+        const sel = page.locator('[data-testid="strategy-set-select"]'); await sel.waitFor({ state: 'visible', timeout: 30_000 });
+        if ((await sel.inputValue()) !== 'auto') { await sel.selectOption('auto'); await page.waitForTimeout(2500); await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForTimeout(9000); }
+        const stratState = await page.evaluate(() => document.documentElement.getAttribute('data-strat'));
         const fp = await page.evaluate(() => {
           const sels = ['.arena-term-wrap', '.arena-ws', '.arena-ws-chart', '.arena-ws-a', '.arena-ws-b', '.arena-ws-rail', '.arena-ws-strat', '.arena-below-chart', '.arena-run-row', '.arena-antichop-row', '[data-testid="tradfi-note"]'];
           const o: Record<string, number[] | null> = {};
           for (const s of sels) { const els = Array.from(document.querySelectorAll(s)); o[s] = els.length ? els.slice(0, 3).flatMap((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top + scrollY), Math.round(r.width), Math.round(r.height)]; }) : null; }
+          const strat = document.querySelector('.arena-ws-strat'); o['.arena-ws-strat children (top, height)'] = strat ? Array.from(strat.children).flatMap((c) => { const r = c.getBoundingClientRect(); return [Math.round(r.top + scrollY), Math.round(r.height)]; }) : null;
           o.__page = [document.documentElement.scrollWidth, document.documentElement.scrollHeight]; return o;
         });
-        console.log(`[ARENA1280] ${theme} ${JSON.stringify(fp)}`);
+        console.log(`[ARENA1280] ${theme} ${JSON.stringify(fp)}`); console.log(`[ARENAPHONE] data-strat on the page at 1280 ${theme}: ${stratState}`);
         await ti.attach(`arena-1280-${theme}.png`, { body: await page.screenshot({ fullPage: true, animations: 'disabled', caret: 'hide' }), contentType: 'image/png' });
         expect(fp.__page![0], 'sideways scroll at 1280').toBeLessThanOrEqual(1280);
       } finally { await ctx.close().catch(() => {}); }
