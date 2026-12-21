@@ -754,6 +754,71 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    /* THE EARLY ARENA RELEASE ENTRY (text by Dev at PM's request). THE DATE AND TAG ARE A PLACEHOLDER, set to the UTC day the release merges when it is promoted (rule 22); correct both before the tag. Everything customer-visible in the batch: the phone tabs, the desktop two-column layout with the resizable chart, the Ask AI button on Arena, fewer redraws while prices move (measured on a dev build: React commits a second 16-22 down to 6-8; no number is printed), the alert checks retrying and falling back to another exchange, and the privacy page naming the sign-in and hosting providers. NOT LISTED, on purpose: the Whop account binding (shipped dormant), the 142y wording (off until its labels are applied), logging and tests. */
+    date: '2026-12-22',
+    tag: 'v2026.12.22',
+    items: [
+      "On phones, Arena keeps the chart on screen and puts the rest in tabs.",
+      "On desktop, Arena is two columns, and you can resize the chart by dragging its bar or with the arrow keys.",
+      "Ask AI is always one tap away on Arena.",
+      "Arena redraws less while prices move, so it runs smoother.",
+      "When an exchange slows down, price alerts wait, retry and use another exchange's data, so fewer coins are skipped.",
+      "The privacy page now names the sign-in and hosting providers we use.",
+    ],
+    groups: [
+      { title: "Arena", items: [
+        "On phones, Arena keeps the chart on screen and puts the rest in tabs.",
+        "On desktop, Arena is two columns, and you can resize the chart by dragging its bar or with the arrow keys.",
+        "Ask AI is always one tap away on Arena.",
+        "Arena redraws less while prices move, so it runs smoother.",
+      ] },
+      { title: "Alerts", items: ["When an exchange slows down, price alerts wait, retry and use another exchange's data, so fewer coins are skipped."] },
+      { title: "Privacy", items: ["The privacy page now names the sign-in and hosting providers we use."] },
+    ],
+    translations: {
+      ko: [
+        { title: "Arena", items: [
+          "휴대폰에서 Arena는 차트를 화면에 유지하고 나머지는 탭으로 보여 줍니다.",
+          "데스크톱에서 Arena는 두 열로 구성되며, 막대를 끌거나 방향키로 차트 크기를 조절할 수 있습니다.",
+          "Arena에서 AI에게 묻기는 항상 한 번의 탭으로 열 수 있습니다.",
+          "가격이 움직일 때 Arena가 다시 그리는 횟수가 줄어 더 부드럽게 작동합니다.",
+        ] },
+        { title: "알림", items: ["거래소가 느려지면 가격 알림이 기다렸다가 다시 시도하고 다른 거래소의 데이터를 사용하므로 건너뛰는 코인이 줄어듭니다."] },
+        { title: "개인정보", items: ["개인정보 처리방침에 이제 사용하는 로그인 및 호스팅 제공업체가 명시되어 있습니다."] },
+      ],
+      zh: [
+        { title: "Arena", items: [
+          "在手机上，Arena 会让图表保持在屏幕上，其余内容放在标签页中。",
+          "在桌面端，Arena 采用两栏布局，可以拖动图表的拖条或用方向键调整图表大小。",
+          "在 Arena 中，随时点一下即可使用“询问 AI”。",
+          "价格变动时 Arena 重绘更少，运行更流畅。",
+        ] },
+        { title: "提醒", items: ["交易所变慢时，价格提醒会等待、重试并使用另一家交易所的数据，因此被跳过的币种更少。"] },
+        { title: "隐私", items: ["隐私页面现在列出了我们使用的登录和托管服务提供商。"] },
+      ],
+      ru: [
+        { title: "Arena", items: [
+          "На телефонах Arena оставляет график на экране, а остальное убирает во вкладки.",
+          "На компьютере Arena состоит из двух колонок, а размер графика можно менять, перетаскивая полосу или стрелками на клавиатуре.",
+          "«Спросить ИИ» в Arena всегда доступно одним нажатием.",
+          "Arena реже перерисовывается при движении цен, поэтому работает плавнее.",
+        ] },
+        { title: "Оповещения", items: ["Когда биржа замедляется, ценовые оповещения ждут, повторяют запрос и берут данные другой биржи, поэтому пропускается меньше монет."] },
+        { title: "Конфиденциальность", items: ["На странице конфиденциальности теперь названы провайдеры входа и хостинга, которыми мы пользуемся."] },
+      ],
+      ar: [
+        { title: "Arena", items: [
+          "على الهاتف تُبقي Arena الرسم البياني على الشاشة وتضع الباقي في تبويبات.",
+          "على سطح المكتب تتكون Arena من عمودين، ويمكنك تغيير حجم الرسم البياني بسحب شريطه أو بمفاتيح الأسهم.",
+          "«اسأل الذكاء الاصطناعي» متاح دائمًا بنقرة واحدة في Arena.",
+          "تعيد Arena الرسم بمعدل أقل أثناء تحرك الأسعار، فتعمل بسلاسة أكبر.",
+        ] },
+        { title: "التنبيهات", items: ["عندما تتباطأ إحدى المنصات، تنتظر تنبيهات الأسعار وتعيد المحاولة وتستخدم بيانات منصة أخرى، فيقل عدد العملات المتخطاة."] },
+        { title: "الخصوصية", items: ["تذكر صفحة الخصوصية الآن مزودي تسجيل الدخول والاستضافة الذين نستخدمهم."] },
+      ],
+    },
+  },
+  {
     /* THE v2026.12.21 RELEASE ENTRY (text by Dev at PM's request; the date is the tag's UTC date, rule 22). Everything customer-visible merged since v2026.12.20: the Dashboard at the full width of the screen, larger tap areas on phones, the setup progress box no longer flickering, and Free accounts no longer asking for Pro-only data (no speed claim: only the removed requests were measured). Tests and QA tooling are left out on purpose. Five languages; the Korean, Chinese, Russian and Arabic are AI-drafted and have not been read by a native speaker (the changelog is not legal text). */
     date: '2026-12-21',
     tag: 'v2026.12.21',
