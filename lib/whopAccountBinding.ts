@@ -8,7 +8,7 @@
  *   lhq_sig  HMAC-SHA256 of the id AND the expiry, keyed with WHOP_WEBHOOK_SECRET (a secret only this server and Whop's webhook signing share)
  * The webhook trusts `lhq_uid` ONLY when `lhq_sig` verifies AND the payment was paid no later than `lhq_exp`. A buyer cannot make a signature for another account, so a changed or invented `lhq_uid`
  * verifies as nothing and the payment falls back to the email rule exactly as before. Changing `lhq_exp` breaks the signature too. A binding captured from a past checkout cannot be replayed onto a
- * checkout opened after it expired; within its hour it can only name the account it was made for. The expiry is compared with the PAYMENT's own paid time, not with the clock at the webhook, because
+ * checkout opened after it expired; within its life it can only name the account it was made for. The expiry is compared with the PAYMENT's own paid time, not with the clock at the webhook, because
  * Whop retries a delivery for up to 71 hours and a late delivery of an in-time payment must still match.
  *
  * WHAT IT DOES NOT COVER. A buyer who pays on Whop's marketplace, or on the hosted fallback link, has no binding: those stay on the payer-email rule (and the pending claim).
@@ -20,8 +20,8 @@ type Env = Record<string, string | undefined>;
 export const BINDING_UID = 'lhq_uid';
 export const BINDING_EXP = 'lhq_exp';
 export const BINDING_SIG = 'lhq_sig';
-/** How long a binding is good for after it is made: long enough to fill in a card form, short enough that a captured one is stale. */
-export const BINDING_TTL_S = 2 * 60 * 60;
+/** How long a binding is good for after it is made. 12 hours (PM, 2026-12-21): Whop takes metadata at create only, so a binding that ran out while a buyer still had the checkout open would drop them silently to email matching, and reopening a checkout clears what they typed. Replaying a captured binding only ever pays FOR the account it names, never grants anyone else access, so the longer life costs little. The paid-time-before-expiry check below is unchanged. */
+export const BINDING_TTL_S = 12 * 60 * 60;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function sign(uid: string, exp: number, secret: string): string {

@@ -831,12 +831,12 @@ test('BG2. every forged or broken binding is NO binding: nothing is granted to t
 });
 
 test('BG3. a payment paid AFTER the binding expired is no binding; a late delivery of a payment paid in time still matches (the expiry is the PAYMENT\'s time, not the delivery\'s)', async () => {
-  const POST = await load(); const made = Date.now() - 3 * 3600_000;                 // made 3 h ago, so it expired 1 h ago
+  const POST = await load(); const made = Date.now() - 14 * 3600_000;                // made 14 h ago, so a 12 h binding expired 2 h ago
   fresh(); confirmedA();
   await POST(req(pay({}, { id: 'pay_late_ok', user: STRANGER, paid_at: new Date(made + 30 * 60_000).toISOString(), metadata: bound(A_ID, made) })));
-  assert.equal(db.subs.get(A_ID)?.role, 'pro', 'a payment made 30 minutes into its binding, delivered 2.5 h later, did not match');
+  assert.equal(db.subs.get(A_ID)?.role, 'pro', 'a payment made 30 minutes into its binding, delivered 13.5 h later, did not match');
   fresh(); confirmedA();
-  await POST(req(pay({}, { id: 'pay_after_exp', user: STRANGER, paid_at: new Date(made + 2 * 3600_000 + 60_000).toISOString(), metadata: bound(A_ID, made) })));
+  await POST(req(pay({}, { id: 'pay_after_exp', user: STRANGER, paid_at: new Date(made + 12 * 3600_000 + 60_000).toISOString(), metadata: bound(A_ID, made) })));
   assert.equal(db.subs.size, 0, 'a payment made after the expiry was bound'); assert.equal(claims(), 1);
 });
 
