@@ -11,9 +11,10 @@
  * WHAT IT CANNOT PROVE: layout correctness. It produces images; PM judges them. Where a state cannot
  * be forced deterministically (the landing "N of 3 signals" partial), the spec logs what the Setup
  * row actually said instead of claiming the state. */
+import { installSyntheticSocket } from './_fixtures';
 import { test, expect, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
-import { signedInContext, gotoSignedIn, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
+import { signedInContext, gotoSignedIn, openStrategyPanel, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
 
 const DIR = 'qa/.shots';
@@ -109,7 +110,7 @@ test.describe('sign-off shots', () => {
     test(`draw structure labels ${width}px ${theme}`, async ({ browser }) => {
       const ctx = await signedInContext(browser, 'a', { viewport: { width, height: width === 390 ? 844 : 1000 }, theme });
       const p = await ctx.newPage();
-      await installPaidAiFence(p);
+      await installPaidAiFence(p); await installSyntheticSocket(p); /* a live synthetic feed: with the runner's blocked sockets the feed-status chip appears after a few seconds and shifts the page 35 px, which slides the coin bar under a resting pointer and its hover flyout covers the chart toolbar (tracker #3454 line 4) */
       let intercepted = 0;
       await p.route('**/api/draw-structure', async (route) => {
         intercepted += 1;
@@ -165,7 +166,7 @@ test.describe('sign-off shots', () => {
       const ctx = await signedInContext(browser, 'a', { viewport: { width, height: 1000 }, theme });
       const p = await ctx.newPage();
       await installPaidAiFence(p);
-      await gotoSignedIn(p, '/arena');
+      await gotoSignedIn(p, '/arena'); await openStrategyPanel(p);
       const panel = p.locator('.strat-panel').first();
       await panel.waitFor({ state: 'visible', timeout: 30_000 });
       await p.waitForTimeout(4_000);
@@ -193,7 +194,7 @@ test.describe('sign-off shots', () => {
       const ctx = await signedInContext(browser, 'a', { viewport: { width, height: 900 }, theme });
       const p = await ctx.newPage();
       await installPaidAiFence(p);
-      await gotoSignedIn(p, '/arena');
+      await gotoSignedIn(p, '/arena'); await openStrategyPanel(p);
       await p.locator('.strat-panel').first().waitFor({ state: 'visible', timeout: 30_000 });
       await p.waitForTimeout(4_000);
       const heading = p.getByText(/chart layers/i).first();

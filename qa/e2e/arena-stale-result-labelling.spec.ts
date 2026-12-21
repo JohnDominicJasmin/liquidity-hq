@@ -1,5 +1,5 @@
 import { test, expect, type Page, type Browser } from '@playwright/test';
-import { signedInContext, gotoSignedIn, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
+import { signedInContext, gotoSignedIn, openStrategyPanel, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { servedLabels, chip } from './_shared';
 import { installPaidAiFence } from './_no-paid-ai';
 import { writesAccountA } from './_one-at-a-time';
@@ -122,7 +122,7 @@ async function arrangeFreshRead(browser: Browser, firstPick: string[]) {
 
   await gotoSignedIn(page, '/about');
   await resetStrategySelection(page, []);
-  await page.goto('/arena');
+  await page.goto('/arena'); await openStrategyPanel(page);
   /* CHIP TAPS ARE NO-OPS UNTIL THE PLAN IS KNOWN (#2406): wait for the PRO badge before the first tap, or a tap on a phone, where the plan read lands late, does nothing (release run 43831779582, mobile, passed on retry). */
   await expect(page.locator('.plan-badge-pro').first(), "the Pro account's plan never resolved, so a chip tap would be a no-op").toBeVisible({ timeout: 45_000 });
 
@@ -155,8 +155,8 @@ async function arrangeFreshRead(browser: Browser, firstPick: string[]) {
     const before = chatBodies.length;
     /* PROBE (2026-12-16, for Dev): does the 'grok-chat' event fire, and what is its prompt; and what does the Arena log when it refuses */
     await page.evaluate(() => { window.addEventListener('grok-chat', (e) => console.log('GROKCHAT ' + JSON.stringify((e as CustomEvent).detail).slice(0, 300))); }).catch(() => {});
-    /* scoped to the page: the floating Ask AI button (and the phone tab) carry the same name since #3320 */
-    await page.locator('#main-content').getByRole('button', { name: /^ask ai$/i }).click();
+    /* scoped to the page: the floating Ask AI button, the phone tab and the Arena rail entry (#3456) carry the same name since #3320: this is the read card's own .strat-btn */
+    await page.locator('#main-content button.strat-btn', { hasText: /^Ask AI$/ }).first().click();
     // #1668 (owner, 2026-10-21): the click fills the question in and sends NOTHING - no AI use is spent until Send.
     await expect(page.locator('textarea').first(), 'ASK AI did not fill the question into the chat input').not.toHaveValue('', { timeout: 5_000 });
     await page.waitForTimeout(1_500);

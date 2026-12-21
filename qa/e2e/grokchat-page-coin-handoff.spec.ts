@@ -35,7 +35,8 @@ test('a hard-loaded /arena?coin=xrp: the chat opened from the launcher asks abou
     await gotoSignedIn(page, '/arena?coin=xrp'); // a full page load, not a client-side visit
     await expect(page, 'Arena dropped the coin from the URL - the page is not showing XRP').toHaveURL(/[?&]coin=xrp\b/);
 
-    const launcher = page.locator('[data-testid="grok-launcher"]');
+    /* RE-ANCHORED 2026-12-21 (#3456): /arena has no floating launcher; its own Ask AI button (rail at 981 px and up, dock in the tab row below) sends the same grok-chat event with the page's coin. */
+    const launcher = page.locator('[data-testid="arena-ask-rail"], [data-testid="arena-ask-dock"]').locator('visible=true').first();
     await expect(launcher, 'the chat launcher never rendered - this run measured nothing').toBeVisible({ timeout: 40_000 });   // #2505: the chat is mounted after the page (load + idle)
     await launcher.click();
     const input = page.locator('textarea').first();

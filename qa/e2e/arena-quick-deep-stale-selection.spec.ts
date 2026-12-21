@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { signedInContext, gotoSignedIn, AUTH_READY, AUTH_SKIP_REASON, BILLED_CALLS_READY, BILLED_CALLS_SKIP_REASON } from './_auth';
+import { signedInContext, gotoSignedIn, openStrategyPanel, AUTH_READY, AUTH_SKIP_REASON, BILLED_CALLS_READY, BILLED_CALLS_SKIP_REASON } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
 import { chip } from './_shared';
 import { writesAccountA } from './_one-at-a-time';
@@ -91,7 +91,7 @@ test.describe('QUICK/DEEP must send the selection current at click time, not a s
         }
       });
 
-      await page.goto('/arena');
+      await page.goto('/arena'); await openStrategyPanel(page);
 
       // Enter custom indicator mode and select MACD first.
       await page.locator('select.strat-sel').selectOption('custom');

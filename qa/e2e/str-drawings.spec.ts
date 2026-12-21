@@ -16,7 +16,7 @@
  * Printed: [STR] <coin> <tf> <strategy>: drawings=<n> method=<..> verdict=<..> reason=<..> | status=... Shots (dark): qa/.shots/str-<coin>-<tf>-<strategy>-<width>.png (+ -panel.png at 390: the call box). */
 import { test, expect, type Browser, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
-import { AUTH_READY, AUTH_SKIP_REASON, signedInContext, gotoSignedIn } from './_auth';
+import { AUTH_READY, AUTH_SKIP_REASON, signedInContext, gotoSignedIn, openStrategyPanel } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
 import { COIN_UNIVERSE } from '../../lib/coinUniverse.generated';
 
@@ -51,7 +51,7 @@ async function openArena(browser: Browser, coin: string, tf: string, width: numb
     const res = await route.fetch(); const body = await res.json().catch(() => null); if (body == null) return route.fulfill({ response: res });
     const p = (r: Record<string, unknown>) => ({ ...r, arena_strategy: strategy }); return route.fulfill({ response: res, json: Array.isArray(body) ? body.map(p) : p(body as Record<string, unknown>) });
   });
-  await gotoSignedIn(page, `/arena?coin=${coin}&tf=${tf}`);
+  await gotoSignedIn(page, `/arena?coin=${coin}&tf=${tf}`); await openStrategyPanel(page);
   return { ctx, page };
 }
 
