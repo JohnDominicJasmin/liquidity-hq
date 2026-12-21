@@ -3,7 +3,7 @@
  *   W1 no sideways scroll; from 1500 up the grid and the rail end 20 px from the page edge (like the Arena), the rail is 360 wide; at 1280 the rail still ends 80 px from the edge (unchanged by #3417)
  *   W2 every coin row of the rail runs to the rail edge with at least 70 px of right padding from 1500 up (the highlight and hairline reach the edge, the text stays clear of the Ask AI circle)
  *   W3 no text in the rail reaches the Ask AI circle: its right edge is at least 8 px left of the circle's left edge (the circle is fixed, so this holds at every scroll position); at 1280 the circle is outside the rail
- * T1 at 390 the small controls #3434 / #3436 enlarge answer a tap 21 px away from the centre of their drawn box, in every direction that is on screen
+ * T1 at 390 the small controls #3434 / #3436 enlarge answer a tap 21 px away from the centre of their drawn box, in every direction that is on screen (the info icon: up and down only, never past its own sides, #3438)
  * The measurements print as [DASHGATE] lines. Static half of the hit-area rules: __tests__/openPanelHitAreas3436.test.mts. */
 import { test, expect, devices } from '@playwright/test';
 import { signedInContext, gotoSignedIn } from './_auth';
@@ -78,10 +78,13 @@ test.describe('Dashboard wide grid and hit areas (#3417, #3434, #3436)', () => {
         const r = await loc.evaluate((el) => {
           const b = el.getBoundingClientRect(); const cx = b.left + b.width / 2, cy = b.top + b.height / 2;
           const ok = (x: number, y: number) => { if (x < 1 || y < 1 || x > innerWidth - 1 || y > innerHeight - 1) return true; const h = document.elementFromPoint(x, y); return !!h && (h === el || el.contains(h) || h.contains(el)); };
-          return { drawn: `${Math.round(b.width)}x${Math.round(b.height)}`, left: ok(cx - 21, cy), right: ok(cx + 21, cy), up: ok(cx, cy - 21), down: ok(cx, cy + 21) };
+          /* The info icon (#3438) grows up and down only: it is 24 px wide and the words beside it must not be under it. So it is probed inside its own width sideways, and must NOT answer a tap just outside its edge. Every other control answers 21 px away in all four directions. */
+          const sideways = el.classList.contains('tip-icon') ? { l: b.width / 2 - 3, outside: b.width / 2 + 6 } : { l: 21, outside: 0 };
+          const outsideHit = sideways.outside ? [cx - sideways.outside, cx + sideways.outside].some((x) => { const h = document.elementFromPoint(x, cy); return !!h && (h === el || el.contains(h)); }) : false;
+          return { drawn: `${Math.round(b.width)}x${Math.round(b.height)}`, left: ok(cx - sideways.l, cy), right: ok(cx + sideways.l, cy), up: ok(cx, cy - 21), down: ok(cx, cy + 21), reachesPastSide: outsideHit };
         });
         console.log(`[DASHGATE] 390 ${sel} ` + JSON.stringify(r));
-        if (!(r.left && r.right && r.up && r.down)) results.push(`${sel} (drawn ${r.drawn}): ${JSON.stringify(r)}`);
+        if (!(r.left && r.right && r.up && r.down) || r.reachesPastSide) results.push(`${sel} (drawn ${r.drawn}): ${JSON.stringify(r)}`);
       }
       expect(results, 'these controls lost their 44 px hit area').toEqual([]);
     } finally { await ctx.close(); }
