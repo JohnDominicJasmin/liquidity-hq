@@ -42,20 +42,26 @@ export default function ChangeEmail() {
     if (startEmail.current === null) startEmail.current = (user?.email ?? '').toLowerCase();
     let stopped = false;
     let tries = 0;
+    let changed = false;
+    let claims = 0;
     const check = async () => {
       if (stopped || document.visibilityState !== 'visible') return;
       if (++tries > 240) { stopped = true; return; }
       try {
-        const { data } = await sb.auth.getUser();
-        const now = (data?.user?.email ?? '').toLowerCase();
-        if (!now || now === startEmail.current) return;
-        stopped = true;
+        if (!changed) {
+          const { data } = await sb.auth.getUser();
+          const now = (data?.user?.email ?? '').toLowerCase();
+          if (!now || now === startEmail.current) return;
+          changed = true;
+        }
+        /* The address changed: ask for the claim, and again on the next ticks (up to 5 asks) while it grants nothing, since the payment may land a moment later. */
+        if (++claims > 5) { stopped = true; return; }
         const token = await getAuthToken();
         if (!token) return;
         const r = await fetch('/api/whop/claim', { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ recheck: true }), signal: deadlineSignal(20_000) });
         const b = r.ok ? ((await r.json().catch(() => null)) as { granted?: number } | null) : null;
-        if (b && typeof b.granted === 'number' && b.granted > 0) retryEntitlements();
-      } catch { /* offline: the next sign-in claims it */ }
+        if (b && typeof b.granted === 'number' && b.granted > 0) { stopped = true; retryEntitlements(); }
+      } catch { /* offline: the next tick or the next sign-in claims it */ }
     };
     const id = window.setInterval(() => { void check(); }, 15_000);
     return () => { stopped = true; window.clearInterval(id); };

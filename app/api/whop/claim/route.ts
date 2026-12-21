@@ -5,6 +5,7 @@ import { rateLimit, getClientIp } from '@/lib/rateLimit';
 import { claimPendingForAccount, hasPendingClaim } from '@/lib/whopGrant';
 import { fetchAuthUser, getUserCompat } from '@/lib/authUser';
 import { bearerToken } from '@/lib/bearerToken';
+import { readJsonCapped } from '@/lib/requestBody';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,8 +28,9 @@ export async function POST(req: NextRequest) {
   /* 142y: `{ "recheck": true }` is sent by the page that is waiting on a payment made with another email, right after the account's address changed. A token keeps the
      address it was issued with for up to an hour, so the shortcut below (which reads the token's address) would still look for the OLD one. With recheck the shortcut is
      skipped and the CURRENT confirmed address is read from Auth, the same read the grant itself uses. Nothing else changes: the same account rule, the same rate limit. */
-  let recheck = false;
-  try { recheck = (await req.json() as { recheck?: unknown } | null)?.recheck === true; } catch { /* no body: the ordinary sign-in call */ }
+  const { tooLarge, value } = await readJsonCapped(req, 1024);
+  /* ONLY the boolean is read from the body, never an email or an id. No body, not JSON, or too large: the ordinary sign-in call. */
+  const recheck = !tooLarge && (value as { recheck?: unknown } | null)?.recheck === true;
 
   /* No Whop webhook on this host means no pending claim can exist (only the webhook writes them), so there is nothing to read. Answered
      like every other "nothing to claim". Without this, a host whose database lacks the Whop table (production before 20261017a) failed the
