@@ -720,6 +720,7 @@ function ArenaContent() {
   /* PHONE OPTION A (owner, 2026-12-21; below 641 px only): which block the tabs under the strategy line show, and whether the Strategy panel (the Layers button's content) is open. Local to the page, not saved. */
   const [ptab, setPtab] = useState<ArenaTabId>('ai-read');
   const [layersOpen, setLayersOpen] = useState(false);
+  /* A FAILED SETTINGS READ OPENS THE STRATEGY PANEL BY ITSELF (QA 2026-12-21, arena-failed-settings-read): "Couldn't load your saved indicators" and its Retry live inside the panel, which is closed until Layers is pressed, so after a failed read the user saw nothing and a failed read looked like an empty selection. The `data-layers` attribute below is `layersOpen` OR the read having failed; the Layers button itself still shows only what the user chose. */
   /* DESKTOP B (owner, 2026-12-21; 981 px and up): the tabs under the chart. AI read is the right column there, so the desktop tabs are Signals, Market and History; kept apart from the phone's tab so a resize never leaves a tab empty. */
   const [dtab, setDtab] = useState<ArenaWideTabId>('signals');
   const undo = useUndoDelete();
@@ -2474,7 +2475,7 @@ function ArenaContent() {
   };
 
   return (
-    <div className="arena-term-wrap" data-ptab={ptab} data-dtab={dtab} data-layers={layersOpen ? '1' : undefined}>
+    <div className="arena-term-wrap" data-ptab={ptab} data-dtab={dtab} data-layers={layersOpen || settingsLoadStatus === 'error' ? '1' : undefined}>
 
       {/* ── PAGE HEADER ── */}
       {/* ONE ROW (owner, PM spec 2026-11-18): the title and the help link only. The "LIVE · web + X" badge (jargon, and true only for Deep reads) and the subtitle
