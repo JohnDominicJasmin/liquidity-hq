@@ -144,7 +144,10 @@ test.describe('cache effectiveness', () => {
 
   for (const { path, shortestTtl, why } of CACHED) {
     test(`${path} serves repeat callers from cache (${shortestTtl})`, async ({ request }) => {
-      const { stable, raw, statuses } = await probe(request, path);
+      let { stable, raw, statuses } = await probe(request, path);
+      /* A TTL boundary can fall INSIDE the ~2.4 s probe window: the shared cache entry expires and is refreshed once, so the sequence reads A A A B (run 50571482799: "d93b5118ef x3, 0347cc1f19"). That is caching working, not failing: one upstream call per TTL. A route that is NOT cached keeps moving, so it diverges again on a second probe a moment later, and a boundary cannot fall inside two probes in a row (the window is minutes, the probe seconds). So a first divergence is re-probed once and only the second is judged; the first is kept in the failure text. */
+      const firstTry = new Set(stable).size > 1 && !statuses.some(s => s === 429 || s >= 400) ? { stable, raw } : null;
+      if (firstTry) ({ stable, raw, statuses } = await probe(request, path));
 
       /* The app's OWN per-IP rate limiter answers 429 when this run's ~800 other cells (one runner IP) have used the minute's allowance: that says nothing about caching, so it is recorded as an env skip with its reason instead of a red. Any OTHER 4xx/5xx still fails below. */
       if (statuses.some(s => s === 429)) { test.info().annotations.push({ type: 'env-skip', description: `${path}: the app's own rate limiter answered 429 (${statuses.join(', ')}) on a busy shared IP: caching not judged` }); return; }
@@ -164,7 +167,8 @@ test.describe('cache effectiveness', () => {
         'per TTL, so third-party spend scales with traffic. That is #197/#199, and the ' +
         'CoinGecko 429s already seen on /api/ath are what it looks like when the bill lands.\n\n' +
         `raw digests (WITH the clock, expected to differ): ${raw.join(' ')}\n` +
-        `stable digests (what is asserted):                ${stable.join(' ')}`,
+        `stable digests (what is asserted):                ${stable.join(' ')}` +
+        (firstTry ? `\nfirst probe, before the re-probe:             ${firstTry.stable.join(' ')}` : ''),
       ).toBe(1);
 
       /* The clock SHOULD still move. If raw digests are identical too, something

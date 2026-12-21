@@ -4,6 +4,7 @@ import { ROUTES, gotoGuarded, expectServed } from './_shared';
 import { signedInContext, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { installMarketFixtures } from './_fixtures';
 import { installPaidAiFence } from './_no-paid-ai';
+import { guardedSweep } from './_stall';
 
 /* THE MIRROR OF `layout.spec.ts`, AND IT EXISTS BECAUSE THAT FILE FACES ONE WAY.
  *
@@ -527,10 +528,12 @@ test.describe('text is not silently tappable as a control', () => {
 
   test('no inert text is covered by an interactive control', async ({ browser }, testInfo) => {
     test.setTimeout(15 * 60_000);
-    const { page, close } = await preparedPage(browser, testInfo.project.use.viewport ?? { width: 1440, height: 900 });
+    /* 2026-12-20: each route has a 180 s deadline (qa/e2e/_stall.ts). Run 50425057728 had this sweep sit 15.1 min on mobile with no answer where a calm run takes 2 min (a frozen renderer: page.evaluate has no timeout of its own). A stalled route now gets a fresh page and one retry; a second stall fails naming the route. */
+    const viewport = testInfo.project.use.viewport ?? { width: 1440, height: 900 };
+    const session = await preparedPage(browser, viewport);
     const found: string[] = [];
     try {
-      for (const route of ROUTES) {
+      const { results, recovered } = await guardedSweep({ session, routes: ROUTES, open: () => preparedPage(browser, viewport), step: async (page, route) => {
         await gotoGuarded(page, route);
         await settleForGeometry(page);
         expectServed(page, route);
@@ -539,13 +542,12 @@ test.describe('text is not silently tappable as a control', () => {
          * a pass. Same guard and same 50-element floor as a11y.spec.ts, which
          * calibrated it against the smallest legitimate page (88 elements). */
         const rendered = await page.evaluate(() => document.querySelectorAll('*').length);
-        if (rendered < 50) {
-          found.push(`${route}  UNMEASURED - only ${rendered} elements rendered`);
-          continue;
-        }
+        if (rendered < 50) return [`${route}  UNMEASURED - only ${rendered} elements rendered`];
 
-        for (const f of await findTextUnderControls(page)) found.push(`${route}  ${f}`);
-      }
+        return (await findTextUnderControls(page)).map(f => `${route}  ${f}`);
+      } });
+      for (const [, lines] of results) found.push(...lines);
+      if (recovered.length) console.log(`[text-under-control] ${recovered.length} route(s) stalled and were re-measured on a fresh page: ${recovered.join(', ')}`);
 
       testInfo.attach('text-under-control.txt', {
         body: found.join('\n') || '(none)',
@@ -559,7 +561,7 @@ test.describe('text is not silently tappable as a control', () => {
         'Either shrink the overhang, move it to the side with room, or increase the gap.')
         .toEqual([]);
     } finally {
-      await close();
+      await session.close();
     }
   });
 });

@@ -13,6 +13,7 @@ import { macroStampDate } from '@/lib/macroStamp';
 import { useNow } from '@/lib/useNow';
 import { ageLabel } from '@/lib/ageLabel';
 import { dateLocale } from '@/lib/dateLocale';
+import { planWasPro, rememberPlan } from '@/lib/lastKnownPlan';
 
 interface MacroData {
   // #1309 item 11: null (not a fallback number) means that feed's fetch
@@ -175,6 +176,7 @@ export default function GlobalMacroContext({ frame = false }: { frame?: boolean 
 
   useEffect(() => { fetchRef.current = () => { void fetchData(); }; }, [fetchData]);
   useEffect(() => () => { if (retryRef.current) clearTimeout(retryRef.current); }, []);
+  const startedForRef = useRef<string | null>(null);
 
   useEffect(() => {
     /* Gated on user, not entitled - #1171. This used to wait for the
@@ -194,12 +196,21 @@ export default function GlobalMacroContext({ frame = false }: { frame?: boolean 
        always did, discovered from the server's actual answer instead of
        the client's own guess at it. */
     if (authLoading || !user) return;
+    /* THE EARLY START IS FOR SOMEONE PROBABLY PRO (QA phone sweep, #1185: a Free account's visit got a 403 and a console error on this route): while the plan is unknown the read starts only if this browser last saw a Pro plan (lib/lastKnownPlan.ts); anyone else waits for the plan, and a confirmed non-Pro account sends nothing (the locked card below shows from the plan alone). An unknown plan (the plan read failed) still reads, as before: the server decides. Once per signed-in account and language (a language change reads again, as before). */
+    if (entitlementsLoading ? !planWasPro() : entitlementStatus === 'not_entitled') return;
+    const startKey = `${user.id}|${locale}`;
+    if (startedForRef.current === startKey) return;
+    startedForRef.current = startKey;
     const c = readCache(locale);
     if (c && Date.now() - c.ts < (isComplete(c.data) ? CACHE_TTL : PARTIAL_CACHE_TTL)) { setState(c.data); setStaleTs(null); return; }
     /* An older copy is on screen at once, with its age, while the new read is out. */
     if (c) { setState(c.data); setStaleTs(c.ts); }
     fetchData();
-  }, [authLoading, user, fetchData]);
+  }, [authLoading, user, entitlementsLoading, entitlementStatus, fetchData]);
+
+  useEffect(() => {
+    if (user && !authLoading && !entitlementsLoading && entitlementStatus !== 'unknown') rememberPlan(entitlementStatus === 'entitled');
+  }, [user, authLoading, entitlementsLoading, entitlementStatus]);
 
   /* Accelerator, not a gate - the fix to the skeleton-flash concern raised
      on #1172's PR. The fetch above no longer waits for entitled before
@@ -368,7 +379,7 @@ export default function GlobalMacroContext({ frame = false }: { frame?: boolean 
               </div>
             )}
 
-            <button onClick={fetchData} disabled={refreshing} style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', background: 'transparent', border: 'none', cursor: refreshing ? 'default' : 'pointer', padding: 0 }}>
+            <button onClick={fetchData} disabled={refreshing} className="hit44" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', background: 'transparent', border: 'none', cursor: refreshing ? 'default' : 'pointer', padding: 0 }}>
               {t('GLOBAL_MACRO_CONTEXT_REFRESH_BUTTON')}
             </button>
             {staleTs != null && now - staleTs > SHOW_AGE_AFTER_MS && (
