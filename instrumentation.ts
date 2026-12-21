@@ -32,7 +32,7 @@ export async function register() {
     process.on('warning', (w: Error & { emitter?: { req?: { method?: string; url?: string } }; type?: string; count?: number }) => {
       if (w.name !== 'MaxListenersExceededWarning' || ++listenerWarnings > 20) return;
       const req = w.emitter?.req;
-      console.warn(`[listener-leak] ${req?.method ?? '?'} ${(req?.url ?? '?').split('?')[0].slice(0, 120)} type=${w.type ?? '?'} count=${w.count ?? '?'}\n${w.stack ?? '(no stack)'}`);
+      console.warn(`[listener-leak] ${req?.method ?? '?'} ${(req?.url ?? '').split('?')[0].slice(0, 120) || '?'} type=${w.type ?? '?'} count=${w.count ?? '?'}\n${w.stack ?? '(no stack)'}`);
     });
     // #1397: a memory line in the log every 10 minutes (lib/memWatch.ts), so a rise in the instance's memory names what grew.
     const { startMemWatch } = await import('@/lib/memWatch');
