@@ -1,5 +1,10 @@
 // SERVER ONLY (imports supabase-admin). The per-feature AI engine switch (#1631, group 4).
 //
+// BEFORE ANY CALL TYPE IS SWITCHED TO A CLAUDE MODEL: UPDATE THE PRIVACY POLICY FIRST (#1651, 2026-12-21). While every call stays on Grok, xAI is the only AI processor the published
+// pages name. Switching a call type to Anthropic sends user content to a second processor, which `PRIVACY_SECTION_THIRD_PARTY_BODY` and the other legal strings that name the
+// processor (OWNER-RULES 5: DISCLAIMER_SECTION_AI_ANALYSIS_BODY, TERMS_SECTION_THIRD_PARTY_DATA_BODY, DISCLAIMER_SECTION_PLATFORM_IDENTITY_BODY) do not yet list. This is a comment only:
+// nothing here checks it, and the audit that found it is on #1651. Production has no `app_config` engine row today, so nothing reaches Anthropic.
+//
 // WHAT THIS IS, AND WHAT IT IS NOT YET. It answers one question - "for this call type, which model?"
 // - from an `app_config` row, and nothing more. No route reads it yet, so with the row absent (its
 // state today) every call stays on Grok and the app behaves exactly as before. Wiring a route to
