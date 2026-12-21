@@ -3,7 +3,8 @@
  *   L1 signed in as the FREE fixture (B), arriving with ?purchase=whop: first the "checking" line; after the wait the "taking longer than usual" line names Settings (no address, no "support") and a Settings button appears, at least 44 px tall, which opens /settings. Pictures at 1280 and 390, light and dark, attached.
  *   L2 signed in as the PRO fixture (A): the Settings button is never there.
  *   L3 signed out: the sign-in line, no Settings button, however long it waits. */
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page, type BrowserContext } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import { signedInContext, gotoSignedIn } from './_auth';
 
 const LATE = /Settings/;
@@ -11,6 +12,21 @@ const banner = (p: Page) => p.getByTestId('upgrade-purchase-banner');
 const button = (p: Page) => p.getByTestId('upgrade-purchase-settings');
 async function runWait(page: Page) {
   for (let i = 0; i < 28; i++) { await page.clock.runFor(30_000); await page.waitForTimeout(120); }   // 14 minutes of page time
+}
+/* THE LABEL ROW. The runner's label table is seeded from production, so it holds the OLD wording of this line, and a database row beats the shipped default. Production gets the new wording
+ * from supabase/migrations/20261221a (held by PM). This puts the migration's own English row into the LOCAL table, as applying it would, and waits until the app serves it, so the page is
+ * tested with the text the migration will deliver (and that text is pinned equal to the default by __tests__/upgradePendingLateLabel3445.test.mts). */
+async function applyMigrationLabel(ctx: BrowserContext) {
+  const url = process.env.E2E_SUPABASE_URL ?? '', key = process.env.SUPABASE_SERVICE_ROLE_KEY ?? '';
+  expect(url && key, 'CONTROL: the local database url and service key must be set').toBeTruthy();
+  expect(/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(url.replace(/\/$/, '')), 'refusing to write anywhere but the local database: ' + url).toBe(true);
+  const sql = readFileSync('supabase/migrations/20261221a_labels_upgrade_other_email_steps.sql', 'utf8').replace(/\r\n/g, '\n');
+  const dev = sql.slice(sql.indexOf('===================== DEV'));
+  const m = /\('UPGRADE_PURCHASE_PENDING_LATE','en','((?:[^']|'')*)'\)/.exec(dev); expect(m, 'CONTROL: the migration has no English row in its DEV block').toBeTruthy();
+  const value = m![1].replace(/''/g, "'");
+  const r = await fetch(`${url.replace(/\/$/, '')}/rest/v1/lhq_dev_labels?on_conflict=key,locale`, { method: 'POST', headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify([{ key: 'UPGRADE_PURCHASE_PENDING_LATE', locale: 'en', value }]) });
+  expect(r.ok, `label upsert failed: ${r.status}`).toBe(true);
+  await expect.poll(async () => { const j = await (await ctx.request.get('/api/labels?locale=en')).json() as { labels?: Record<string, string> } & Record<string, string>; return (j.labels ?? j).UPGRADE_PURCHASE_PENDING_LATE; }, { timeout: 120_000, intervals: [3000] }).toBe(value);
 }
 const init = () => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); localStorage.setItem('lhq_lang_v1', 'en'); } catch { /* private */ } };
 
@@ -23,6 +39,7 @@ test.describe('Upgrade page: payment pending after the wait (#3445, 142y)', () =
       await ctx.addInitScript(init);
       const page = await ctx.newPage();
       try {
+        await applyMigrationLabel(ctx);
         await page.clock.install();
         await gotoSignedIn(page, '/upgrade?purchase=whop');
         await expect(banner(page)).toBeVisible({ timeout: 60_000 });
