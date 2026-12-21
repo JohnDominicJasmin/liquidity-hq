@@ -11,6 +11,7 @@ import ProWelcome from '@/components/ProWelcome';
 import { EntitlementUnknownCard } from '@/components/UpgradeGateModal';
 import { useLabels } from '@/lib/labels';
 import { reportShownError } from '@/lib/shownErrors';
+import { getAuthToken } from '@/lib/supabase';
 import { FREE_PLAN_FEATURES, PRO_PLAN_FEATURES } from '@/lib/planFeatures';
 import EmailLinked from '@/components/EmailLinked';
 import { IconCheck, IconCross } from '@/components/icons';
@@ -284,6 +285,15 @@ export default function UpgradePage() {
   /* OWNER-RULES 30 (142d): the page does the checking, for as long as a payment can reasonably take: every 6 s for 2 minutes, then every 30 s for 10 more.
      Only then does it say so and name the one thing that can still be wrong (a payment made with another email address). */
   const [checkGaveUp, setCheckGaveUp] = useState(false);
+  const claimNow = useCallback(async () => {
+    try {
+      const token = await getAuthToken();
+      if (!token) return;
+      const r = await fetch('/api/whop/claim', { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ recheck: true }) });
+      const b = r.ok ? ((await r.json().catch(() => null)) as { granted?: number } | null) : null;
+      if (b && typeof b.granted === 'number' && b.granted > 0) retryEntitlements();
+    } catch { /* the next check asks again */ }
+  }, [retryEntitlements]);
   /* The customer paid and the account still does not read Pro after the checks: the worst "couldn't" this page can show, so we are told (lib/shownErrors.ts). */
   useEffect(() => { if (checkGaveUp) reportShownError('payments', 'UPGRADE_PURCHASE_PENDING_LATE2', { source: 'server' }); }, [checkGaveUp]);
   useEffect(() => {
@@ -295,6 +305,8 @@ export default function UpgradePage() {
     const tick = () => {
       if (++n > 40) { setCheckGaveUp(true); return; }
       retryEntitlements();
+      /* 142y: every 5th check also asks for a claim on the account's CURRENT address (a payment made with another email, the address since changed). */
+      if (n % 5 === 0) void claimNow();
       id = window.setTimeout(tick, n < 20 ? 6000 : 30000);
     };
     id = window.setTimeout(tick, 6000);

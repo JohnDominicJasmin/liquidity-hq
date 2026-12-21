@@ -1,9 +1,9 @@
 'use client';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useAuth } from '@/components/AuthProvider';
 import { useLabels } from '@/lib/labels';
 import { reportShownHttp } from '@/lib/shownErrors';
-import { getAuthToken } from '@/lib/supabase';
+import { getAuthToken, getSupabase } from '@/lib/supabase';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { isRecentSignIn } from '@/lib/authSession';
 
@@ -14,7 +14,7 @@ const REOPEN_KEY = 'lhq_after_reauth';
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 export default function ChangeEmail() {
-  const { user } = useAuth();
+  const { user, retryEntitlements } = useAuth();
   const { t } = useLabels();
   const [value, setValue] = useState('');
   const [busy, setBusy] = useState(false);
@@ -30,6 +30,37 @@ export default function ChangeEmail() {
   }, [user?.last_sign_in_at]);
 
   const inputId = useId();   // hooks stay above the early return below (rules-of-hooks)
+  /* 142y: a buyer who paid with another email changes the account address to it, here, and opens the link. This page then notices the address changed
+     (asked of Auth, not read from the old token) and has the waiting payment claimed for the new address, so Pro shows without a sign-out. Only while a change is
+     waiting for its link, only while the tab is visible, and for at most an hour. The link opened in a new tab also claims, on that tab's own sign-in. */
+  const waiting = !!sentTo || !!((user as { new_email?: string | null } | null)?.new_email);
+  const startEmail = useRef<string | null>(null);
+  useEffect(() => {
+    if (!waiting) return;
+    const sb = getSupabase();
+    if (!sb) return;
+    if (startEmail.current === null) startEmail.current = (user?.email ?? '').toLowerCase();
+    let stopped = false;
+    let tries = 0;
+    const check = async () => {
+      if (stopped || document.visibilityState !== 'visible') return;
+      if (++tries > 240) { stopped = true; return; }
+      try {
+        const { data } = await sb.auth.getUser();
+        const now = (data?.user?.email ?? '').toLowerCase();
+        if (!now || now === startEmail.current) return;
+        stopped = true;
+        const token = await getAuthToken();
+        if (!token) return;
+        const r = await fetch('/api/whop/claim', { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ recheck: true }), signal: deadlineSignal(20_000) });
+        const b = r.ok ? ((await r.json().catch(() => null)) as { granted?: number } | null) : null;
+        if (b && typeof b.granted === 'number' && b.granted > 0) retryEntitlements();
+      } catch { /* offline: the next sign-in claims it */ }
+    };
+    const id = window.setInterval(() => { void check(); }, 15_000);
+    return () => { stopped = true; window.clearInterval(id); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waiting]);
   const helpId = useId();
 
   /* A change that is waiting for its link is still on the account after a reload (Auth keeps it as new_email). */
