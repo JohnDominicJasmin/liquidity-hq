@@ -9636,9 +9636,8 @@ html[data-sess="1"]:not([data-strat]):not([data-strat-none]) .strat-call-host { 
   html:lang(ru) .mkt-signal, html:lang(ru) .mkt-sig-short { hyphens: auto; }
 }
 /* Ask AI on the Arena, on a phone: the floating button is hidden. It covered the chart's price axis and the panel's own ASK AI run button, and the page already has Ask LiquidityAI at the top and ASK AI in the run row. */
-@media (max-width: 768px) {
-  .gchat-fab.gchat-fab-arena { display: none; }
-}
+/* Ask AI on the Arena, at EVERY width (owner via PM, 2026-12-21: it should always be there): the floating circle is not drawn on /arena; the page carries the same entry as a button (components/ArenaAskEntry.tsx): pinned at the bottom of the right column from 981 px, and at the end of the tab row below it. Other pages keep the circle. */
+.gchat-fab.gchat-fab-arena { display: none; }
 /* ── LANDING HERO ON A PHONE BEFORE THE PAGE HYDRATES (QA: "/" at 390 px scrolled sideways, page 991 px wide) ──
    The server HTML is always the wide hero (the server cannot know the viewport), and the phone layout only arrives once the page's JavaScript has run. Until then the wide hero's own sizes (a 472 px live-read
    panel, a 54 px headline, a side-by-side button row, a 3-up stat row with 76 px of spacing each) pushed the page to 991 px. Below 1100 px these rules give the wide tree the phone sizes at once, so the first
@@ -10109,6 +10108,10 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
    blocks. RIGHT (the rail): the strategy line, the sound question, Quick / Deep / Set alert, the counts, the alert form, the read and its More details. Both layouts are one page, so a block keeps its state when the
    window is resized across the line. */
 .arena-tabs { display: none; }
+.arena-tabs-row, .arena-ask { display: none; }
+.arena-ask { align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 14px; border: 0; border-radius: 0; background: var(--bg3); color: var(--txt); font: inherit; font-size: var(--fs-label); font-weight: 700; cursor: pointer; }
+.arena-ask:hover { background: var(--bg4); }
+.arena-ask:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
 .arena-pane { display: contents; }
 .arena-ws-rail > .arena-pane > * { min-width: 0; max-width: 100%; margin-bottom: 0 !important; }
 .arena-strat-wrap, .arena-line-wrap { min-width: 0; max-width: 100%; }
@@ -10136,7 +10139,10 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-term-wrap .arena-ws-a { order: 1; }
   .arena-term-wrap .arena-strat-wrap { order: 2; }
   .arena-term-wrap .arena-line-wrap { order: 3; }
-  .arena-term-wrap .arena-tabs-narrow { order: 4; display: flex; margin-top: 4px; padding: 0 4px; box-shadow: inset 0 -1px 0 var(--bdr); }
+  .arena-term-wrap .arena-tabs-row { order: 4; display: flex; align-items: stretch; margin-top: 4px; box-shadow: inset 0 -1px 0 var(--bdr); }
+  .arena-term-wrap .arena-tabs-narrow { display: flex; flex: 1 1 auto; min-width: 0; padding: 0 4px; }
+  .arena-term-wrap .arena-ask-dock { display: flex; flex: 0 0 auto; background: none; font-weight: 600; }
+  .arena-term-wrap .arena-ask-rail { display: none; }
   .arena-term-wrap .arena-ws-strat { order: 5; }
   .arena-term-wrap .arena-strat-wrap, .arena-term-wrap .arena-line-wrap, .arena-term-wrap .arena-tabs { overflow-x: clip; }
   .arena-term-wrap [data-pane][data-seq="1"] { order: 11; }
@@ -10156,6 +10162,8 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 
 @media (min-width: 981px) {
   .arena-ws-chart { display: flex; flex-direction: column; gap: 10px; }
+  /* The Ask AI entry: the last item of the right column, sticky to the bottom of the screen, full column width. */
+  .arena-ws-rail > .arena-ask-rail { display: flex; position: sticky; bottom: 0; z-index: 4; width: 100%; }
   .arena-tabs-wide { display: flex; padding: 0 4px; box-shadow: inset 0 -1px 0 var(--bdr); }
   .arena-term-wrap[data-dtab="signals"] [data-pane="market"], .arena-term-wrap[data-dtab="signals"] [data-pane="history"],
   .arena-term-wrap[data-dtab="market"] [data-pane="signals"], .arena-term-wrap[data-dtab="market"] [data-pane="history"],
