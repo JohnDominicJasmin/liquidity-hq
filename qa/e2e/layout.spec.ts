@@ -478,6 +478,8 @@ test.describe('layout', () => {
    * obscured count fails. A hard assert on the first would hide the second,
    * which is the thing this file exists to stop happening elsewhere. */
   test('no interactive control is covered, and no graphic renders at zero size', async ({ browser }, testInfo) => {
+    /* 2026-12-20 (full regression 50571482799, both projects): the sweep takes 2.1 min when the runner is calm and hit the 240 s budget on BOTH projects at the same minute when it stalled (4.1 and 4.2 min), passing on the retry. Twice the calm time is not headroom for a stall; same reasoning as M3 in strategy-menu.spec.ts. */
+    test.setTimeout(480_000);
     const { page, close } = await preparedPage(browser, testInfo.project.use.viewport ?? { width: 1440, height: 900 });
     /* DEDUPED to distinct route + control-kind pairs, and the reason is
      * measured rather than tidy-minded.

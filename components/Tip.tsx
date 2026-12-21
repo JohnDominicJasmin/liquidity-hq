@@ -84,6 +84,7 @@ export default function Tip({ text, body, children, width = 230, iconColor = 'va
          * tab order itself. */}
         <span
           role="button"
+          className="tip-icon"
           tabIndex={0}
           aria-label={text}
           aria-expanded={open}
