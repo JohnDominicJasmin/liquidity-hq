@@ -3,6 +3,7 @@ import { useUndoDelete } from '@/components/UndoToast';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { useEffect, useLayoutEffect, useRef, useState, useCallback, useId } from 'react';
 import type { Chart as KChart, DataLoader, OverlayCreate, Period } from 'klinecharts';
+import { installQaChartSeam } from '@/lib/qaChartSeam';
 import { COIN_DEC, CoinId, useMarket, computeSqueezeScore, venueSymbols } from '@/lib/marketStore';
 import { liftClearOfLevels } from '@/lib/chartLabelOffsets';
 import { chartDisplaySymbol, currencyPrefix, symbolDenominationFactor } from '@/lib/coins';
@@ -3003,6 +3004,12 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
     }, 10_000);
     return () => clearInterval(id);
   }, [chartReady]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* THE QA SEAM (lib/qaChartSeam.ts): on a non-production build, `window.__LHQ_QA_CHART__.get()` returns a plain copy of what the chart holds. Read-only; absent on production. */
+  useEffect(() => {
+    if (!chartReady) return;
+    return installQaChartSeam(() => chartRef.current, () => ({ coin, tf, layers: { sr: showSR, structure: showPA, liq: showLiq, ema: showEma, rsi: showRsi, gex: !!gexLevels } }));
+  }, [chartReady, coin, tf, showSR, showPA, showLiq, showEma, showRsi, gexLevels]);
 
   // ── Fullscreen API ───────────────────────────────────────────────────
   useEffect(() => {
