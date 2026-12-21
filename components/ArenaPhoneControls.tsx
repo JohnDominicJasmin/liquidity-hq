@@ -5,10 +5,9 @@ import { STRATEGIES, STRATEGY_GROUPS, findStrategy, type StrategyDef } from '@/l
 import { strategyUnavailable } from '@/lib/strategies/availability';
 import { TF_MS } from '@/lib/candles';
 import type { StrategySignalState } from '@/lib/useStrategySignal';
-import type { StrategyVerdict } from '@/lib/useEMAStrategy';
 
 /* THE ARENA'S PHONE CONTROLS (owner picked phone option A, 2026-12-21; mockup "Phone A"). Three small pieces that sit between the chart and the content below it, and that the desktop layout is meant to
- * share: the strategy ROW (the strategy menu's choices as one scrolling line of plain text buttons), the strategy LINE (the picked strategy's side, the market's side and whether they agree), and the TABS.
+ * share: the strategy ROW (the strategy menu's choices as one scrolling line of plain text buttons), the strategy LINE (the picked strategy's side, the higher timeframe's trend and whether they agree), and the TABS.
  *
  * NOTHING NEW IS DECIDED HERE. The row calls the same `onPick` as the Strategy panel's menu (so the saved strategy, the chart lines, the read and the alerts follow it exactly as before); the line reads the
  * strategy's own live call and the page's EMA ribbon; the tabs only say which already-existing block the page shows. UNKNOWN IS SAID, NEVER GUESSED: a call that is loading, failed or cannot run on this
@@ -51,12 +50,16 @@ export function ArenaStrategyRow({ coin, tf, strategy, disabled, layersOpen, onP
 
 type Side = 'long' | 'short' | 'wait' | null;
 
-/** The page's EMA ribbon read as a side (the same mapping the Confluence score uses): null while it is loading or failed. */
-export function sideOfEma(verdict: StrategyVerdict | string, loading: boolean, error: boolean): Side {
-  if (loading || error || verdict === 'LOADING') return null;
-  if (verdict === 'LONG_SETUP' || verdict === 'TRENDING_LONG') return 'long';
-  if (verdict === 'SHORT_SETUP' || verdict === 'TRENDING_SHORT') return 'short';
-  return 'wait';
+/** THE HIGHER-TIMEFRAME TREND the strategy is compared with (PM, 2026-12-21): the free multi-timeframe alignment's next frame up from the one being read (4h when reading 30m, 1h or 2h; 1D when reading 4h; 1W when reading 1D),
+ *  read with the alignment card's own RSI rule (above 57 long, below 43 short, between wait; no number = null, which the line says is still being checked, never a guess). The same-timeframe EMA ribbon is NOT used: a strategy
+ *  that reads the ribbon would always agree with it and the line would say nothing. */
+export interface TrendCoin { rsi4h?: number | null; rsiDaily?: number | null; rsiWeekly?: number | null }
+export function higherTrend(coin: TrendCoin | undefined, tf: string): { frame: '4h' | '1D' | '1W' | null; side: Side } {
+  const ms = TF_MS[tf];
+  if (!ms) return { frame: null, side: null };
+  const [frame, rsi] = ms < 4 * 3_600_000 ? (['4h', coin?.rsi4h] as const) : ms < 24 * 3_600_000 ? (['1D', coin?.rsiDaily] as const) : (['1W', coin?.rsiWeekly] as const);
+  if (rsi == null || !Number.isFinite(rsi)) return { frame, side: null };
+  return { frame, side: rsi > 57 ? 'long' : rsi < 43 ? 'short' : 'wait' };
 }
 
 function sideOfStrategy(state: StrategySignalState): Side {
@@ -64,11 +67,12 @@ function sideOfStrategy(state: StrategySignalState): Side {
   return state.result.verdict === 'buy' ? 'long' : state.result.verdict === 'sell' ? 'short' : 'wait';
 }
 
-export function ArenaStrategyLine({ def, state, market }: { def: StrategyDef | undefined; state: StrategySignalState; market: Side }) {
+export function ArenaStrategyLine({ def, state, trend }: { def: StrategyDef | undefined; state: StrategySignalState; trend: { frame: '4h' | '1D' | '1W' | null; side: Side } }) {
   const { t } = useLabels();
   const word = (s: Side) => (s === 'long' ? t('ARENA_LINE_LONG') : s === 'short' ? t('ARENA_LINE_SHORT') : s === 'wait' ? t('ARENA_LINE_WAIT') : t('ARENA_LINE_UNKNOWN'));
   const colour = (s: Side) => (s === 'long' ? 'var(--green)' : s === 'short' ? 'var(--red)' : 'var(--txt2)');
   const mine = def ? sideOfStrategy(state) : null;
+  const market = trend.side;
   /* "In line" only when both sides are known and both are a direction that is the same; two waits are not "in line", they are nothing to compare. */
   const known = mine !== null && market !== null && mine !== 'wait' && market !== 'wait';
   const agree = known && mine === market;
@@ -77,7 +81,9 @@ export function ArenaStrategyLine({ def, state, market }: { def: StrategyDef | u
       {def ? (
         <>
           <span><span className="arena-strat-line-dim">{t('ARENA_LINE_STRATEGY', { name: t(def.nameKey) })}</span> <b style={{ color: colour(mine) }}>{word(mine)}</b></span>
-          <span><span className="arena-strat-line-dim">{t('ARENA_LINE_MARKET')}</span> <b style={{ color: colour(market) }}>{word(market)}</b></span>
+          {trend.frame && (market === null
+            ? <span data-testid="arena-strategy-trend"><span className="arena-strat-line-dim">{t('ARENA_LINE_TREND', { frame: trend.frame })}:</span> <span className="arena-strat-line-dim">{t('ARENA_LINE_CHECKING')}</span></span>
+            : <span data-testid="arena-strategy-trend"><span className="arena-strat-line-dim">{t('ARENA_LINE_TREND', { frame: trend.frame })}</span> <b style={{ color: colour(market) }}>{word(market)}</b></span>)}
           {known && <b data-testid="arena-strategy-match" data-match={agree ? 'in' : 'out'} style={{ color: agree ? 'var(--green)' : 'var(--amber)' }}>{agree ? t('ARENA_LINE_IN_LINE') : t('ARENA_LINE_NOT_IN_LINE')}</b>}
         </>
       ) : null}

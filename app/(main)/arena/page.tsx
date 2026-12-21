@@ -85,7 +85,7 @@ import { ageText, utcStamp } from '@/lib/promptTime';
 import { WHALE_USD_THRESHOLD } from '@/lib/aggTradesSummary';
 import { fundingBandOf } from '@/lib/fundingBands';
 import AiDisclaimer from '@/components/AiDisclaimer';
-import { ArenaStrategyRow, ArenaStrategyLine, ArenaTabs, sideOfEma, type ArenaTabId } from '@/components/ArenaPhoneControls';
+import { ArenaStrategyRow, ArenaStrategyLine, ArenaTabs, higherTrend, type ArenaTabId } from '@/components/ArenaPhoneControls';
 import { sentenceCase } from '@/lib/sentenceCase';
 
 /* The history badge labels are stored as "▲ BULLISH", "↗ LEAN BULLISH", "- FLAT": the glyph and the capitals are dropped where they are shown, the colour of the badge carries the direction (M6 items 1 and 3). */
@@ -3507,7 +3507,7 @@ function ArenaContent() {
           <ArenaStrategyRow coin={selectedCoin} tf={readTf} strategy={arenaStrategy} disabled={planUnsettled || settingsLoadStatus !== 'ready'} layersOpen={layersOpen} onPick={handleStrategyMenuPick} onLayers={() => setLayersOpen(v => !v)} />
         </div>
         <div className="arena-phone-only arena-phone-line" data-arena-part="strategy-vs-market">
-          <ArenaStrategyLine def={findStrategy(arenaStrategy)} state={strategyState} market={sideOfEma(emaSignal.verdict, emaSignal.loading, !!emaSignal.error)} />
+          <ArenaStrategyLine def={findStrategy(arenaStrategy)} state={strategyState} trend={higherTrend(store.coins[selectedCoin], readTf)} />
         </div>
         <ArenaTabs tab={ptab} onTab={setPtab} />
         <aside className="arena-ws-rail">

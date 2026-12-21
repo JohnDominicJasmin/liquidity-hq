@@ -3020,10 +3020,31 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
     };
   }, []);
 
+  /* WHERE THE BROWSER HAS NO ELEMENT FULL SCREEN (iPhone Safari, and any browser that refuses it) the button used to do nothing. It then fills the viewport itself (`.klc-fs-fallback`: fixed, the whole
+     screen) and Escape or the same button leaves it (owner, 2026-12-21: "make sure chart size is changeable", full-screen on the phone). Where the API works nothing changes. */
+  const [fsFallback, setFsFallback] = useState(false);
+  const leaveFallback = () => { setFsFallback(false); setFullscreen(false); setTimeout(() => chartRef.current?.resize(), 60); };
+  useEffect(() => {
+    if (!fsFallback) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') leaveFallback(); };
+    window.addEventListener('keydown', onKey);
+    const prev = document.documentElement.style.overflow;
+    document.documentElement.style.overflow = 'hidden';
+    return () => { window.removeEventListener('keydown', onKey); document.documentElement.style.overflow = prev; };
+  }, [fsFallback]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const handleFullscreen = () => {
+    if (fsFallback) { leaveFallback(); return; }
     if (!fullscreen) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (wrapRef.current as any)?.requestFullscreen?.() ?? (wrapRef.current as any)?.webkitRequestFullscreen?.();
+      const el = wrapRef.current as any;
+      const req = el?.requestFullscreen ?? el?.webkitRequestFullscreen;
+      const useFallback = () => { setFsFallback(true); setFullscreen(true); setTimeout(() => chartRef.current?.resize(), 60); };
+      if (typeof req !== 'function') { useFallback(); return; }
+      try {
+        const r = req.call(el);
+        if (r && typeof r.catch === 'function') r.catch(useFallback);
+      } catch { useFallback(); }
     } else {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (document as any).exitFullscreen?.() ?? (document as any).webkitExitFullscreen?.();
@@ -3860,7 +3881,7 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
   /* The Liq button exists only when there is something to turn on; the Hyperliquid bands and their "not available" line follow the same rule, so the line can never show with no button to switch it off. */
   const liqButtonShown = !!((liqClusters && liqClusters.length > 0) || (liqLevels && liqLevels.length > 0) || liqHistStatus);
   return (
-    <div className="klc-wrap" ref={wrapRef}>
+    <div className={`klc-wrap${fsFallback ? ' klc-fs-fallback' : ''}`} ref={wrapRef}>
       {/* Toolbar */}
       <div className="klc-toolbar" data-arena-part="chart-controls">
         {/* Scale badge for the 1000-denominated meme perps (PEPE, BONK).
