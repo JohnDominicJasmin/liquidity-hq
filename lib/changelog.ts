@@ -754,9 +754,9 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
-    /* THE EARLY ARENA RELEASE ENTRY (text by Dev at PM's request). THE DATE AND TAG ARE A PLACEHOLDER, set to the UTC day the release merges when it is promoted (rule 22); correct both before the tag. Everything customer-visible in the batch: the phone tabs, the desktop two-column layout with the resizable chart, the Ask AI button on Arena, fewer redraws while prices move (measured on a dev build: React commits a second 16-22 down to 6-8; no number is printed), the alert checks retrying and falling back to another exchange, and the privacy page naming the sign-in and hosting providers. NOT LISTED, on purpose: the Whop account binding (shipped dormant), the 142y wording (off until its labels are applied), logging and tests. */
-    date: '2026-12-22',
-    tag: 'v2026.12.22',
+    /* THE EARLY ARENA RELEASE ENTRY (text by Dev at PM's request). THE SECOND RELEASE OF 2026-12-21 (PM: it merges to main before 00:00 UTC, about 21:30; same pattern as v2026.12.09.5). If the merge slips past 23:30 UTC it becomes v2026.12.22 / 2026-12-22 and both fields change before the tag. Everything customer-visible in the batch: the phone tabs, the desktop two-column layout with the resizable chart, the Ask AI button on Arena, fewer redraws while prices move (measured on a dev build: React commits a second 16-22 down to 6-8; no number is printed), the alert checks retrying and falling back to another exchange, and the privacy page naming the sign-in and hosting providers. NOT LISTED, on purpose: the Whop account binding (shipped dormant), the 142y wording (off until its labels are applied), logging and tests. */
+    date: '2026-12-21',
+    tag: 'v2026.12.21.2',
     items: [
       "On phones, Arena keeps the chart on screen and puts the rest in tabs.",
       "On desktop, Arena is two columns, and you can resize the chart by dragging its bar or with the arrow keys.",
