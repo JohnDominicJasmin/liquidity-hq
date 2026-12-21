@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { gotoSignedIn, signedInContext, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
+import { gotoSignedIn, openStrategyPanel, signedInContext, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { killTransitions, snapshotCanvases, quietSnapshot, chartChanged } from './_chart';
 import { installPaidAiFence } from './_no-paid-ai';
 import { chip } from './_shared';
@@ -51,7 +51,7 @@ test.describe('indicator parameter edits reach the chart (#1008)', () => {
     const page = await ctx.newPage();
     await installPaidAiFence(page);   // #1632: refuse any paid AI path this spec has not stubbed
     try {
-      await gotoSignedIn(page, '/arena?coin=btc&tf=1h');
+      await gotoSignedIn(page, '/arena?coin=btc&tf=1h'); await openStrategyPanel(page);
 
       const resetResult = await page.evaluate(async () => {
         const raw = Object.keys(localStorage).find(k => k.startsWith('sb-') && k.endsWith('-auth-token'));
@@ -80,7 +80,7 @@ test.describe('indicator parameter edits reach the chart (#1008)', () => {
         `reset was rejected by the concurrency guard: ${JSON.stringify(resetResult)}`)
         .toEqual(expect.arrayContaining(['strategy_selection', 'strategy_params']));
 
-      await page.reload();
+      await page.reload(); await openStrategyPanel(page);
       await killTransitions(page); // before the baseline, not after
 
       /* Wait for the chart's OWN first paint, not just the panel's readiness.

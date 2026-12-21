@@ -5,7 +5,7 @@
  *       picked, then 'Custom': the chips stay. The browser-without-AbortSignal case is legacy-abortsignal.spec.ts; the OI unit is __tests__/oiTrendWindow.test.mts.
  * Fixture A's saved selection is written the way the sibling arena specs write it and put back at the end. Paid AI is fenced; nothing here presses QUICK / DEEP / ASK AI. */
 import { test, expect, type Page } from '@playwright/test';
-import { AUTH_READY, AUTH_SKIP_REASON, signedInContext, gotoSignedIn } from './_auth';
+import { AUTH_READY, AUTH_SKIP_REASON, signedInContext, gotoSignedIn, openStrategyPanel } from './_auth';
 import { installSyntheticSocket } from './_fixtures';
 import { installPaidAiFence } from './_no-paid-ai';
 import { chip } from './_shared';
@@ -38,7 +38,7 @@ test('H2. the LiqFeed history asks for the NEWEST rows in pages (order ts desc, 
   await installSyntheticSocket(page);
   await installPaidAiFence(page);
   try {
-    await gotoSignedIn(page, '/arena');
+    await gotoSignedIn(page, '/arena'); await openStrategyPanel(page);
     await expect.poll(() => asks.length, { message: 'the page never asked for the liquidation history, so this run measured nothing', timeout: 30_000 }).toBeGreaterThan(0);
     await page.waitForTimeout(10_000);   /* the pages and the per-coin read are separate requests: let them all go out before counting */
     const short = asks.map((u) => u.replace(/^.*\/rest\/v1\//, ''));
@@ -73,7 +73,7 @@ test('H3. strategy menu with chips on: Let the read choose clears them and stays
   try {
     await gotoSignedIn(page, '/about');
     await saveSelection(page, ['SMA', 'MACD']);
-    await page.goto('/arena');
+    await page.goto('/arena'); await openStrategyPanel(page);
     await expect(page.locator('.plan-badge-pro').first(), "the Pro account's plan never resolved, so menu picks would be no-ops").toBeVisible({ timeout: 45_000 });
     const sel = page.locator('select.strat-sel');
     const sma = chip(page, 'SMA'); const macd = chip(page, 'MACD');
