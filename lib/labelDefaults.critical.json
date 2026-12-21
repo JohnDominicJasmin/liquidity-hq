@@ -782,7 +782,7 @@
   "CHART_FEED_LIVE": "Live price feed",
   "CHART_FEED_OFFLINE": "Price feed offline",
   "CHART_FEED_CONNECTING": "Price feed connecting",
-  "CHART_RESIZE": "Drag to resize chart height",
+  "CHART_RESIZE": "Drag to resize the chart. The Up and Down keys work too; double-click to reset.",
   "CHART_ALERT_CHIP_TITLE": "Alert {direction} {price}{label}; drag to adjust",
   "CHART_LOADING_TF": "Loading {tf}…",
   "CHART_MARKERS_FILTERED": "Markers filtered by your selection",

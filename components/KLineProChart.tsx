@@ -921,7 +921,8 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
         // dragged tall on a desktop window shouldn't carry over verbatim to a
         // phone (it was swallowing the whole mobile screen: 872px saved on a
         // 812px-tall viewport).
-        const viewportCap = Math.round(window.innerHeight * 0.65);
+        /* Up to 640 px wide (a phone, no drag bar) the old 65% of the viewport; wider, the SAME limit the drag bar enforces (the window's height less 260 px), so a height set with the bar or the keyboard survives a reload (QA D3, 2026-12-21: 616 saved, 585 restored). */
+        const viewportCap = window.innerWidth <= 640 ? Math.round(window.innerHeight * 0.65) : Math.max(CHART_H_MIN, Math.min(CHART_H_MAX, Math.round(window.innerHeight - 260)));
         const clamped = Math.min(n, viewportCap);
         if (Number.isFinite(n) && n >= CHART_H_MIN && n <= CHART_H_MAX && clamped >= CHART_H_MIN) setChartHeight(clamped);
       }
@@ -932,12 +933,34 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
     const h = containerRef.current?.getBoundingClientRect().height ?? 380;
     dragRef.current = { startY: clientY, startH: h };
   };
+  /* The tallest the chart may be NOW: the window's height less room for the toolbar, the drag bar, the strategy row and the tab row, so the tabs stay on screen (Desktop B, owner 2026-12-21). */
+  const chartMaxNow = () => Math.max(CHART_H_MIN, Math.min(CHART_H_MAX, Math.round((typeof window === 'undefined' ? 1000 : window.innerHeight) - 260)));
+  /* THE DRAG BAR'S aria-valuemax IS THE REAL MAXIMUM, not the server's default (QA 2026-12-21: it said 740 on a 900 px window whose tallest chart is 640): it is read from the window once the page is in the browser and again whenever the window is resized. */
+  const [chartMaxAria, setChartMaxAria] = useState(() => chartMaxNow());
+  useEffect(() => {
+    const read = () => setChartMaxAria(prev => { const n = chartMaxNow(); return prev === n ? prev : n; });
+    read();
+    window.addEventListener('resize', read);
+    return () => window.removeEventListener('resize', read);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const onResizeMove = useCallback((clientY: number) => {
     const d = dragRef.current;
     if (!d) return;
-    const next = Math.max(CHART_H_MIN, Math.min(CHART_H_MAX, Math.round(d.startH + (clientY - d.startY))));
+    const next = Math.max(CHART_H_MIN, Math.min(chartMaxNow(), Math.round(d.startH + (clientY - d.startY))));
     setChartHeight(next);
   }, []);
+  /* KEYBOARD AND RESET for the drag bar: Up shortens and Down lengthens by 24 px (96 with Shift), Home goes to the shortest, End to the tallest; a double click puts the height back to the default. Remembered like a drag. */
+  const resizeByKey = (key: string, shift: boolean): boolean => {
+    const cur = chartHeight ?? Math.round(containerRef.current?.getBoundingClientRect().height ?? 380);
+    const step = shift ? 96 : 24;
+    const next = key === 'ArrowUp' ? cur - step : key === 'ArrowDown' ? cur + step : key === 'Home' ? CHART_H_MIN : key === 'End' ? chartMaxNow() : null;
+    if (next === null) return false;
+    const h = Math.max(CHART_H_MIN, Math.min(chartMaxNow(), next));
+    setChartHeight(h);
+    try { localStorage.setItem('lhq_chart_height', String(h)); } catch { /* ignore */ }
+    return true;
+  };
+  const resetChartHeight = () => { setChartHeight(null); try { localStorage.removeItem('lhq_chart_height'); } catch { /* ignore */ } };
   const onResizeEnd = useCallback(() => {
     if (!dragRef.current) return;
     dragRef.current = null;
@@ -4365,7 +4388,14 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
           <div
             className="klc-resize-handle"
             onPointerDown={(e) => { e.preventDefault(); onResizeStart(e.clientY); }}
+            onDoubleClick={resetChartHeight}
+            onKeyDown={(e) => { if (resizeByKey(e.key, e.shiftKey)) e.preventDefault(); }}
             role="separator"
+            tabIndex={0}
+            aria-orientation="horizontal"
+            aria-valuemin={CHART_H_MIN}
+            aria-valuemax={chartMaxAria}
+            aria-valuenow={chartHeight ?? undefined}
             aria-label={tl('CHART_RESIZE')}
             title={tl('CHART_RESIZE')}
           >

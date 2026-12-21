@@ -1,5 +1,5 @@
 -- NOT YET APPLIED TO ANY DATABASE. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
--- The Arena phone layout, option A (owner 2026-12-21, below 641 px): the four tabs (AI read, Signals, Market, History), the strategy row's label and Layers button, and the strategy line (strategy side, market side, in line / not in line). 16 keys x 5 languages. ko/zh/ru/ar are AI-drafted and not read by a native speaker.
+-- The Arena phone layout, option A (owner 2026-12-21, below 641 px): the four tabs (AI read, Signals, Market, History), the strategy row's label and Layers button, and the strategy line (strategy side, market side, in line / not in line). 16 new keys and 1 reworded key (CHART_RESIZE, the drag bar's hint) x 5 languages. ko/zh/ru/ar are AI-drafted and not read by a native speaker.
 
 -- ===================== PROD =====================
 insert into lhq_labels (key, locale, value) values
@@ -82,7 +82,12 @@ insert into lhq_labels (key, locale, value) values
 ('ARENA_LINE_NOT_IN_LINE','ko','불일치'),
 ('ARENA_LINE_NOT_IN_LINE','zh','不一致'),
 ('ARENA_LINE_NOT_IN_LINE','ru','Не совпадает'),
-('ARENA_LINE_NOT_IN_LINE','ar','غير متوافق')
+('ARENA_LINE_NOT_IN_LINE','ar','غير متوافق'),
+('CHART_RESIZE','en','Drag to resize the chart. The Up and Down keys work too; double-click to reset.'),
+('CHART_RESIZE','ko','드래그해서 차트 높이를 조절하세요. 위·아래 키도 되고, 더블클릭하면 초기화됩니다.'),
+('CHART_RESIZE','zh','拖动可调整图表高度，也可用上下方向键；双击恢复默认。'),
+('CHART_RESIZE','ru','Перетащите, чтобы изменить высоту графика; работают и клавиши вверх и вниз; двойной щелчок сбрасывает.'),
+('CHART_RESIZE','ar','اسحب لتغيير ارتفاع المخطط؛ يعمل مفتاحا السهم لأعلى وأسفل أيضًا؛ انقر مرتين لإعادة الضبط.')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
 
 -- ===================== DEV =====================
@@ -166,5 +171,10 @@ insert into lhq_dev_labels (key, locale, value) values
 ('ARENA_LINE_NOT_IN_LINE','ko','불일치'),
 ('ARENA_LINE_NOT_IN_LINE','zh','不一致'),
 ('ARENA_LINE_NOT_IN_LINE','ru','Не совпадает'),
-('ARENA_LINE_NOT_IN_LINE','ar','غير متوافق')
+('ARENA_LINE_NOT_IN_LINE','ar','غير متوافق'),
+('CHART_RESIZE','en','Drag to resize the chart. The Up and Down keys work too; double-click to reset.'),
+('CHART_RESIZE','ko','드래그해서 차트 높이를 조절하세요. 위·아래 키도 되고, 더블클릭하면 초기화됩니다.'),
+('CHART_RESIZE','zh','拖动可调整图表高度，也可用上下方向键；双击恢复默认。'),
+('CHART_RESIZE','ru','Перетащите, чтобы изменить высоту графика; работают и клавиши вверх и вниз; двойной щелчок сбрасывает.'),
+('CHART_RESIZE','ar','اسحب لتغيير ارتفاع المخطط؛ يعمل مفتاحا السهم لأعلى وأسفل أيضًا؛ انقر مرتين لإعادة الضبط.')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
