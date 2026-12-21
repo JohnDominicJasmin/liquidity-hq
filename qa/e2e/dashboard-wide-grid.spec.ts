@@ -32,12 +32,13 @@ test.describe('Dashboard wide grid and hit areas (#3417, #3434, #3436)', () => {
           const rows = rail ? [...rail.querySelectorAll('.csb2-card')].map((c) => ({ ...R(c), pr: parseFloat(getComputedStyle(c).paddingRight) })) : [];
           const fr = fab ? R(fab) : null;
           const clear: Array<{ t: string; right: number }> = [];
-          if (rail) for (const e of rail.querySelectorAll('*')) {
-            if (e.children.length) continue; const t = (e.textContent ?? '').trim(); if (!t) continue;
-            const cs = getComputedStyle(e); if (cs.visibility === 'hidden' || cs.display === 'none') continue;
-            const r = e.getBoundingClientRect(); if (r.width === 0 || r.height === 0) continue;
-            clear.push({ t: t.slice(0, 24), right: r.right });
-          }
+          /* the extent of the TEXT, not of its box: a block element's box runs to the edge of its container whatever it says */
+          if (rail) { const walker = document.createTreeWalker(rail, NodeFilter.SHOW_TEXT); for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+            const t = (n.textContent ?? '').trim(); if (!t) continue; const p = n.parentElement; if (!p) continue;
+            const cs = getComputedStyle(p); if (cs.visibility === 'hidden' || cs.display === 'none') continue;
+            const range = document.createRange(); range.selectNodeContents(n);
+            for (const r of range.getClientRects()) { if (r.width === 0 || r.height === 0) continue; clear.push({ t: t.slice(0, 24), right: r.right }); }
+          } }
           return { vw: innerWidth, sideways: Math.max(doc.scrollWidth, document.body.scrollWidth) - innerWidth, grid: grid ? R(grid) : null, rail: rail ? R(rail) : null, fab: fr, rows, clear };
         });
         console.log(`[DASHGATE] ${w} ${theme} ` + JSON.stringify({ sideways: m.sideways, grid: m.grid && [Math.round(m.grid.l), Math.round(m.grid.r)], rail: m.rail && [Math.round(m.rail.l), Math.round(m.rail.r), Math.round(m.rail.w)], fab: m.fab && [Math.round(m.fab.l), Math.round(m.fab.r)], rows: m.rows.length, rowPr: m.rows[0]?.pr, widestText: Math.round(Math.max(0, ...m.clear.map((c) => c.right))) }));
