@@ -323,18 +323,6 @@ export default function UpgradePage() {
   /* #1630 item 37, 142y: the signed account binding Whop records against the payment (lib/whopAccountBinding.ts), asked for once when a signed-in buyer opens the checkout. undefined = still asking,
      null = none (the payment is then matched by the typed email, as before). The embed waits for the answer because Whop takes metadata at create only; a slow or failed answer is `null` after 5 s. */
   const [binding, setBinding] = useState<Record<string, string> | null | undefined>(undefined);
-  /* The binding lives 2 hours (lib/whopAccountBinding.ts) and Whop takes it at create only, so a checkout left open longer would fall back to matching by email. At 90 minutes the checkout is opened again with a
-     fresh one (OWNER-RULES 30: the app does the job). It never does so while the buyer's cursor is inside Whop's frame (they may be typing a card), and tries again a minute later. */
-  const bindingAtRef = useRef(0);
-  useEffect(() => {
-    if (!selectedPlan || !binding) return;
-    const id = window.setInterval(() => {
-      if (Date.now() - bindingAtRef.current < 90 * 60_000) return;
-      if (document.visibilityState === 'visible' && document.activeElement?.tagName === 'IFRAME') return;
-      setBinding(undefined);
-    }, 60_000);
-    return () => window.clearInterval(id);
-  }, [selectedPlan, binding]);
   useEffect(() => { setBinding(undefined); }, [user?.id]);
   useEffect(() => {
     if (!user?.id || !selectedPlan || binding !== undefined) return;
@@ -344,7 +332,7 @@ export default function UpgradePage() {
         const token = await getAuthToken();
         const r = await fetch('/api/whop/binding', { method: 'POST', headers: token ? { Authorization: `Bearer ${token}` } : {}, signal: AbortSignal.timeout(5000) });
         const j = r.ok ? ((await r.json().catch(() => null)) as { metadata?: Record<string, string> | null } | null) : null;
-        if (live) { bindingAtRef.current = Date.now(); setBinding(j?.metadata ?? null); }
+        if (live) setBinding(j?.metadata ?? null);
       } catch { if (live) setBinding(null); }
     })();
     return () => { live = false; };
