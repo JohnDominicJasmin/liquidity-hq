@@ -10086,7 +10086,9 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 /* 44 PX HIT AREAS, THE LOOK UNCHANGED (QA phone sweep, #1185; PM: enlarge the hit area, not the visual). A transparent box centred on the control is at least 44 x 44 px; nothing is drawn, no padding or size changes, so no layout moves. Used on the Research Refresh buttons, the information icon, the Playbook stars and the coin-name buttons on Markets and the Dashboard. The coin rows and the stars are far enough apart, or are whole-row links to the same place, that the larger box takes no tap from a neighbour. */
 /* A coin name button sits inside a row that is already one link to the same page, so its larger box can only open the page it already opens. */
 .hit44, .tip-icon, .pb-star, .mkt-row-btn, .csb2-name-btn { position: relative; }
-.hit44::after, .tip-icon::after, .pb-star::after, .mkt-row-btn::after, .csb2-name-btn::after { content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
+.hit44::after, .pb-star::after, .mkt-row-btn::after, .csb2-name-btn::after { content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
+/* The info icon is usually followed by words (Market Read: "how strong conditions are"), and a 44px-wide box reached about 10px past its 24px edge into the first letters, so a tap on the text opened the tooltip. This one grows up and down only; its own 24px width is as wide as it was before #3434. */
+.tip-icon::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: max(100%, 44px); transform: translateY(-50%); }
 
 /* Ask AI panel: the header icons (history, expand, close) and the quick-question chips are drawn small. The hit area grows to 44px and nothing drawn changes, except the chip strip: it clips its own overflow, so it gets 4px more padding above and below (8px taller in all) to hold a 44px box. */
 .gchat-icon-btn { position: relative; }
