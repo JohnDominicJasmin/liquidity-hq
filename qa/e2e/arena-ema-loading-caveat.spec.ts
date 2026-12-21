@@ -1,5 +1,5 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
-import { signedInContext, gotoSignedIn, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
+import { signedInContext, gotoSignedIn, openStrategyPanel, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
 import { writesAccountA } from './_one-at-a-time';
 
@@ -133,13 +133,13 @@ async function arrange(browser: import('@playwright/test').Browser) {
 
   await gotoSignedIn(page, '/about');
   await resetStrategySelection(page);
-  await page.goto('/arena');
+  await page.goto('/arena'); await openStrategyPanel(page);
 
   /* THE PLAN MUST BE KNOWN BEFORE ANY TIMEFRAME IS CLICKED: handleTfChange blocks 1m / 5m / 30m (the upgrade modal) whenever entitlementStatus is not 'entitled', and 'unknown' counts (#1119). Release 2 CI (43740024018)
      and deployed qa both failed here with the 'Upgrade to Pro' modal intercepting the QUICK click: the spec clicked the first timeframe while the Pro account's plan was still unresolved. The PRO badge in the
      header is the visible proof the plan is known. */
   await expect(page.locator('.plan-badge-pro').first(), "the Pro account's plan never resolved, so a gated timeframe click would open the upgrade modal").toBeVisible({ timeout: 45_000 });
-  const quick = page.getByRole('button', { name: /^quick( research)?$/i });
+  const quick = page.getByRole('button', { name: /^quick$/i });
   await expect(quick).toBeVisible({ timeout: 30_000 });
   await expect(quick).toBeEnabled({ timeout: 30_000 });
   const loadingMarker = page.locator('.sr-only', { hasText: /^\s*Loading\b/i });

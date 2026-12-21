@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { installSyntheticSocket } from './_fixtures';
-import { AUTH_READY, AUTH_SKIP_REASON, FIXTURES, SUPABASE_URL, SUPABASE_ANON } from './_auth';
+import { AUTH_READY, AUTH_SKIP_REASON, FIXTURES, SUPABASE_URL, SUPABASE_ANON, openStrategyPanel } from './_auth';
 import { gotoGuarded } from './_shared';
 import { installPaidAiFence } from './_no-paid-ai';
 
@@ -194,13 +194,13 @@ test.describe('Antislop audit 001 - AS-F (#1309 items 23, 24, 25)', () => {
         }),
       ] as [string, string]);
 
-      await gotoGuarded(page, '/arena');
+      await gotoGuarded(page, '/arena'); await openStrategyPanel(page);
       // StrategyPanel.tsx:398 - literal "QUICK", distinct from the main
       // page's own "Quick Research" fire button (which DOES already check
       // `disabled={readLoading}` - this test is specifically about the
       // panel's buttons, which call the shared runStrategy() with a guard
       // added by AS-F: `disabled={running}`, StrategyPanel.tsx:404).
-      const quickBtn = page.getByRole('button', { name: /^quick( research)?$/i });
+      const quickBtn = page.getByRole('button', { name: /^quick$/i });
       await expect(quickBtn, 'StrategyPanel\'s QUICK button never rendered - this run measured nothing')
         .toBeVisible({ timeout: 15_000 });
 
