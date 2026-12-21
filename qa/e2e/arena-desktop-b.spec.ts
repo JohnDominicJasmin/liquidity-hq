@@ -8,6 +8,7 @@
  *   D5 Layers opens and closes the strategy panel; the chart does not move
  *   D6 the panel is closed on arrival with a good settings read; after a FAILED read it opens by itself and the notice and Retry are visible without clicking Layers
  * WHAT IT CANNOT PROVE: that the layout reads well (PM judges the shots) or anything on a real device. */
+import { installSyntheticSocket } from './_fixtures';
 import { test, expect, type Page, type TestInfo } from '@playwright/test';
 import { signedInContext, gotoSignedIn, AUTH_READY, AUTH_SKIP_REASON, SUPABASE_URL } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
@@ -24,7 +25,7 @@ const box = async (p: Page, sel: string) => p.locator(sel).first().evaluate((el)
 async function open(browser: import('@playwright/test').Browser, who: (typeof WHO)[number], w: number, theme: 'dark' | 'light', h = 900) {
   const ctx = who === 'visitor' ? await browser.newContext({ viewport: { width: w, height: h } }) : await signedInContext(browser, who, { viewport: { width: w, height: h }, theme });
   await ctx.addInitScript(init); await ctx.addInitScript((t) => { try { localStorage.setItem('theme', t); } catch { /* private */ } }, theme);
-  const page = await ctx.newPage(); await installPaidAiFence(page);
+  const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);   /* a live feed: the feed-status chip (tracker #3454 line 3) would otherwise shift the page 35 px */
   await page.route('**/api/grok**', (r) => r.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"qa-stub"}' }));
   if (who === 'visitor') await page.goto('/arena?coin=btc&tf=1h', { waitUntil: 'domcontentloaded', timeout: 90_000 }); else await gotoSignedIn(page, '/arena?coin=btc&tf=1h');
   await page.locator('[data-arena-part="chart"]').first().waitFor({ state: 'visible', timeout: 60_000 }); await page.waitForTimeout(6000);

@@ -7,6 +7,7 @@
  *   P4 layout shift over a load plus every tab and three strategies <= 0.1
  *   P5 the chosen strategy is live in the picker, the chart, a Quick read request and the saved settings (which the alerts follow) (the AI route is stubbed: nothing is billed)
  *   P6 desktop at 1280 unchanged: the [ARENA1280] fingerprint and the screenshots equal the build before Phone A (qa/tools/arena-1280-diff.mjs compares two runs) */
+import { installSyntheticSocket } from './_fixtures';
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { signedInContext, gotoSignedIn } from './_auth';
 import { installPaidAiFence, assertNoUnstubbedPaidAi, isPaidAiPath } from './_no-paid-ai';
@@ -30,7 +31,7 @@ const init = () => { try { localStorage.setItem('lhq_analytics_consent_v1', 'den
 async function openAs(browser: Browser, w: number, h: number, theme: 'dark' | 'light', who: 'a' | 'visitor' = 'a', coin = 'btc'): Promise<{ ctx: BrowserContext; page: Page }> {
   const ctx = who === 'a' ? await signedInContext(browser, 'a', { viewport: { width: w, height: h }, theme }) : await browser.newContext({ viewport: { width: w, height: h } });
   await ctx.addInitScript(init);
-  const page = await ctx.newPage();
+  const page = await ctx.newPage(); await installSyntheticSocket(page);   /* a live feed: with the runner's blocked sockets the feed-status chip appears after ~7 s and shifts the page 35 px, which is not what these cases measure */
   await installPaidAiFence(page);
   if (who === 'a') await gotoSignedIn(page, `/arena?coin=${coin}&tf=15m`); else await page.goto(`/arena?coin=${coin}&tf=15m`, { waitUntil: 'domcontentloaded', timeout: 90_000 });
   return { ctx, page };
