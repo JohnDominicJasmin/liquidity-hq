@@ -600,6 +600,12 @@ export default function UpgradePage() {
             style={isPro ? { margin: '0 auto' } : { maxWidth: 520, margin: '0 auto 28px', padding: '14px 18px', color: 'var(--txt)', fontSize: 'var(--fs-label)', lineHeight: 1.5, textAlign: 'center' }}
           >
             {isPro ? <ProWelcome /> : user ? t(checkGaveUp ? 'UPGRADE_PURCHASE_PENDING_LATE' : 'UPGRADE_PURCHASE_PENDING') : t('UPGRADE_PURCHASE_SIGNED_OUT')}
+            {/* 142y: a buyer who paid with another email (the Whop marketplace) is shown the in-app way: Settings > Account changes the sign-in email, and the claim runs when the new address is confirmed. */}
+            {!isPro && user && checkGaveUp && (
+              <div style={{ marginTop: 12, display: 'flex', justifyContent: 'center' }}>
+                <Link href="/settings" className="lp-btn-primary" data-testid="upgrade-purchase-settings" style={{ minHeight: 44 }}>{t('SETTINGS_PAGE_TITLE')}</Link>
+              </div>
+            )}
             {/* PM's review of #2068: the line told them to sign in and gave them nowhere to click.
                 `next` carries the MARKER back, not a bare /upgrade, so after signing in they land on
                 this same banner in whichever state their plan then puts them - Pro, or pending with
