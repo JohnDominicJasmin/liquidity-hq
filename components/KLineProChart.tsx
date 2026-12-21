@@ -936,7 +936,8 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
   /* The tallest the chart may be NOW: the window's height less room for the toolbar, the drag bar, the strategy row and the tab row, so the tabs stay on screen (Desktop B, owner 2026-12-21). */
   const chartMaxNow = () => Math.max(CHART_H_MIN, Math.min(CHART_H_MAX, Math.round((typeof window === 'undefined' ? 1000 : window.innerHeight) - 260)));
   /* THE DRAG BAR'S aria-valuemax IS THE REAL MAXIMUM, not the server's default (QA 2026-12-21: it said 740 on a 900 px window whose tallest chart is 640): it is read from the window once the page is in the browser and again whenever the window is resized. */
-  const [chartMaxAria, setChartMaxAria] = useState(() => chartMaxNow());
+  /* STARTS AT THE SERVER'S NUMBER, NOT AT THE BROWSER'S (QA 2026-12-21: the attribute still read 740 on a 900 px window): the page is rendered on the server with a 1000 px window, so a first client render that read the real window (640) disagreed with the server HTML, React reported a hydration mismatch and then never patched the attribute, because its own props had not changed. Same first value on both sides, then the effect below moves it. */
+  const [chartMaxAria, setChartMaxAria] = useState(CHART_H_MAX - 260);
   useEffect(() => {
     const read = () => setChartMaxAria(prev => { const n = chartMaxNow(); return prev === n ? prev : n; });
     read();
@@ -1902,23 +1903,30 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
               }
               return [{ type: 'text', attrs: { x: (bounding?.width ?? 9999) - 6, y: clearOfSrTags(above ? 12 + slot * 17 : paneH - 12 - slot * 17, above ? 6 : -6, srTagCenters(chartRef.current, srTagPricesRef.current), 4, paneH - 4), text: `${text} ${above ? '↑' : '↓'}`, align: 'right', baseline: above ? 'top' : 'bottom' }, styles: labelStyles(roleInk(role)) }];
             }
-            /* LABELS THAT COLLIDE STACK (PM ruling, #2372): this strategy's levels are listed by price (lowest first); a label lifts 15 px for every LOWER level that sits within 16 px of this line on screen, so two
-               close levels (a sweep's swept and break levels on a low timeframe) read as two labels, not one smudge. */
-            let lift = 0;
+            /* LABELS THAT COLLIDE ARE KEPT APART, INSIDE THE PANE (PM ruling #2372; QA matrix 2026-12-21: "Range high", "NY open" and "Range low" printed on top of each other on 82 of 1,373 cells). Every level of this strategy that sits in the pane gets the label place just above its line; the places are then
+               pushed apart to at least 15 px, downward from the top and, if that runs past the bottom, upward from the bottom, never leaving the pane. The old rule lifted a label 15 px per close lower level, and near the top of the pane the lift was clamped to the same y for all of them. */
+            let labelBase = c.y - 3;
             if (prices && rank != null && chartRef.current) {
-              for (let k = 0; k < rank; k++) {
+              const GAP = 15, LO = 10, HI = paneH - 4;
+              const items: Array<{ k: number; y: number }> = [];
+              for (let k = 0; k < prices.length; k++) {
                 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                const o = (chartRef.current as any).convertToPixel?.({ value: prices[k] }, { paneId: 'candle_pane' });
-                const oy = Array.isArray(o) ? o[0]?.y : o?.y;
-                if (typeof oy === 'number' && isFinite(oy) && Math.abs(oy - c.y) < 16) lift += 15;
+                const o = k === rank ? null : (chartRef.current as any).convertToPixel?.({ value: prices[k] }, { paneId: 'candle_pane' });
+                const oy = k === rank ? c.y : (Array.isArray(o) ? o[0]?.y : o?.y);
+                if (typeof oy === 'number' && isFinite(oy) && oy >= 0 && oy <= paneH) items.push({ k, y: oy - 3 });
               }
+              items.sort((a, b) => a.y - b.y || a.k - b.k);
+              for (let i = 0; i < items.length; i++) items[i].y = Math.max(LO, i === 0 ? items[i].y : Math.max(items[i].y, items[i - 1].y + GAP));
+              for (let i = items.length - 1; i >= 0; i--) items[i].y = Math.min(items[i].y, i === items.length - 1 ? HI : items[i + 1].y - GAP);
+              const mine = items.find(q => q.k === rank);
+              if (mine) labelBase = mine.y;
             }
             const x0 = Math.max(0, c.x), x1 = bounding?.width ?? 9999;
             if (x0 >= x1) return [];
             const ink = roleInk(role);
             return [
               { type: 'line', attrs: { coordinates: [{ x: x0, y: c.y }, { x: x1, y: c.y }] }, styles: { style: role === 'confirm' || role === 'ref' ? 'solid' : 'dashed', color: ink, size: role === 'ref' ? 1 : 1.5, dashedValue: [5, 3] } },
-              { type: 'text', attrs: { x: Math.min(x1 - 6, Math.max(6, x0 + 6)), y: clearOfSrTags(c.y - 3 - lift, -6, srTagCenters(chartRef.current, srTagPricesRef.current), 10, paneH - 4), text, align: 'left', baseline: 'bottom' }, styles: labelStyles(ink) },
+              { type: 'text', attrs: { x: Math.min(x1 - 6, Math.max(6, x0 + 6)), y: clearOfSrTags(labelBase, -6, srTagCenters(chartRef.current, srTagPricesRef.current), 10, paneH - 4), text, align: 'left', baseline: 'bottom' }, styles: labelStyles(ink) },
             ];
           },
         });

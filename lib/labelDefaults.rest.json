@@ -894,6 +894,7 @@
   "STRATEGY_PANEL_AUTO_NOTE": "The read picks the indicators.",
   "STRATEGY_PANEL_LAYER_EMA_SHORT": "EMA ribbon",
   "STRATEGY_PANEL_LAYER_RSI_SHORT": "RSI",
+  "STRATEGY_PANEL_LAYER_RSI_BY_STRATEGY": "RSI (used by {strategy})",
   "STRATEGY_PANEL_LAYER_SR_SHORT": "S/R",
   "STRATEGY_PANEL_LAYER_LIQ_SHORT": "Liq clusters",
   "ARENA_LAYERS_GATE_FEATURE_LABEL": "S/R and liquidity layers",

@@ -10177,6 +10177,8 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-ws-chart > [data-pane][data-seq="2"] { order: 12; }
   .arena-ws-chart > [data-pane][data-seq="3"] { order: 13; }
   .arena-ws-chart > [data-pane][data-seq="4"] { order: 14; }
+  /* THE DAILY COUNTS GET THEIR OWN LINE IN THE NARROW RIGHT COLUMN (QA matrix 2026-12-21: "Quick 0/30, Deep ..." was cut off with an ellipsis beside Set Alert at 1280). The 320 px rail has no room left on the buttons' row once Quick, Deep, Ask and Set Alert are on it, so the line takes the full width under them and may wrap. */
+  .arena-ws-rail .arena-run-row .usage-inline { flex: 1 1 100% !important; margin-left: 0 !important; text-align: left !important; white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }
   .arena-tabs-wide { display: flex; padding: 0 4px; box-shadow: inset 0 -1px 0 var(--bdr); }
   .arena-term-wrap[data-dtab="signals"] [data-pane="market"], .arena-term-wrap[data-dtab="signals"] [data-pane="history"],
   .arena-term-wrap[data-dtab="market"] [data-pane="signals"], .arena-term-wrap[data-dtab="market"] [data-pane="history"],
