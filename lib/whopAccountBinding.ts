@@ -17,6 +17,14 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 
 type Env = Record<string, string | undefined>;
 
+/** THE SWITCH (PM and owner, 2026-12-21). The binding ships DORMANT: it is used only when WHOP_ACCOUNT_BINDING is `1` or `true` on the service. Off (unset, or anything else): /api/whop/binding hands out no
+ *  metadata, so the checkout carries none, and the webhook ignores any lhq_* metadata it is sent, so the payer's email decides exactly as before. It is turned on after the 24 Dec sandbox proof that Whop echoes
+ *  `data.metadata`. The signing and checking functions below do not read it: the two callers do, so a test can still exercise them directly. */
+export function bindingEnabled(env: Env = process.env): boolean {
+  const v = env.WHOP_ACCOUNT_BINDING?.trim().toLowerCase();
+  return v === '1' || v === 'true';
+}
+
 export const BINDING_UID = 'lhq_uid';
 export const BINDING_EXP = 'lhq_exp';
 export const BINDING_SIG = 'lhq_sig';
