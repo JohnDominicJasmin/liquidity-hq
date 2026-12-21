@@ -508,7 +508,7 @@ export async function signIn(email: string, password: string): Promise<string> {
 export async function signedInContext(
   browser: import('@playwright/test').Browser,
   who: 'a' | 'b' | 'c' | 't' | 'admin' = 'a',
-  opts: { viewport?: { width: number; height: number }; theme?: 'dark' | 'light' } = {},
+  opts: { viewport?: { width: number; height: number }; theme?: 'dark' | 'light'; /** extra newContext options, e.g. a phone device (touch, mobile UA); the viewport above always wins */ context?: Parameters<import('@playwright/test').Browser['newContext']>[0] } = {},
 ) {
   const creds: Record<string, [string, string]> = {
     a: [FIXTURES.aEmail, FIXTURES.aPassword],
@@ -530,7 +530,7 @@ export async function signedInContext(
 
   // supabase-js v2 reads sb-<projectRef>-auth-token from localStorage.
   const projectRef = new URL(SUPABASE_URL).hostname.split('.')[0];
-  const ctx = await browser.newContext({ viewport: opts.viewport ?? { width: 1440, height: 900 } });
+  const ctx = await browser.newContext({ ...(opts.context ?? {}), viewport: opts.viewport ?? { width: 1440, height: 900 } });
 
   /* ── THE FIXTURE EMAIL IS REDACTED IN EVERY SIGNED-IN CONTEXT (PM, 2026-11-12) ──────────────
    *
