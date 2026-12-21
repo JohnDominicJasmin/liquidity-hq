@@ -40,6 +40,7 @@ async function needsBuild(page: Page) {
   await expect(part(page, 'chart')).toBeVisible({ timeout: 60_000 });
 }
 const rect = async (page: Page, id: string) => page.evaluate((sel) => { const e = document.querySelector(sel); if (!e) return null; const r = e.getBoundingClientRect(); return { t: r.top + scrollY, b: r.bottom + scrollY, l: r.left, r: r.right, w: r.width, h: r.height, vt: r.top, vb: r.bottom }; }, `[data-arena-part="${id}"]`);
+const jsClick = (loc: ReturnType<Page['locator']>) => loc.evaluate((e) => (e as HTMLElement).click());   /* a click that does not scroll the page: a person's tap on a visible tab */
 const strategies = (page: Page) => page.locator('[data-arena-part="strategy-picker"] [data-arena-strategy]');
 
 test.describe('Arena Phone A', () => {
@@ -60,12 +61,14 @@ test.describe('Arena Phone A', () => {
         const r: Record<string, NonNullable<Awaited<ReturnType<typeof rect>>>> = {};
         for (const id of NON_TAB) { await expect(part(page, id), `${id} is not on the page`).toBeVisible(); r[id] = (await rect(page, id))!; }
         const above = (a: string, b: string, slack = 2) => expect(r[a].b, `${a} must end above where ${b} starts`).toBeLessThanOrEqual(r[b].t + slack);
-        above('title-howto', 'coin-picker'); above('coin-picker', 'chart-controls'); above('chart-controls', 'chart'); above('chart', 'ema-strict'); above('chart', 'strategy-picker'); above('strategy-picker', 'strategy-vs-market');
+        above('title-howto', 'coin-picker'); above('coin-picker', 'chart-controls'); above('chart', 'ema-strict');
+        /* the controls are the chart's own toolbar (timeframes, Liq, Indicators, full screen): they sit at the top of the chart box (Dev, #3449) */
+        expect(r['chart-controls'].t, 'the chart toolbar is above the chart box').toBeGreaterThanOrEqual(r['chart'].t - 2); expect(r['chart-controls'].t, 'the chart toolbar is not at the top of the chart box').toBeLessThanOrEqual(r['chart'].t + 70); above('chart', 'strategy-picker'); above('strategy-picker', 'strategy-vs-market');
         for (const id of ['coin-grade', 'coin-alert-bell']) expect(Math.abs(r[id].t - r['coin-picker'].t), `${id} is not in the coin bar row`).toBeLessThan(60);
         expect(Math.abs(r['chart-layers'].t - r['strategy-picker'].t), 'the Layers button is not on the strategy row').toBeLessThan(80);
         const tablist = (await page.locator('[role="tablist"]').first().evaluate((e) => { const x = e.getBoundingClientRect(); return { t: x.top + scrollY }; }));
         expect(tablist.t, 'the tabs must sit under the strategy line').toBeGreaterThanOrEqual(r['strategy-vs-market'].b - 2);
-        for (const id of NON_TAB) expect(r[id].r, `${id} runs past the right edge`).toBeLessThanOrEqual(w + 1);
+        for (const id of NON_TAB) if (id !== 'chart-layers') expect(r[id].r, `${id} runs past the right edge`).toBeLessThanOrEqual(w + 1);   // the Layers button is the end of the strategy row, which scrolls inside itself
         /* each tab: its parts visible, the other tabs' parts not */
         for (const t of TABS) {
           await tab(page, t).click();
@@ -86,11 +89,13 @@ test.describe('Arena Phone A', () => {
     const { ctx, page } = await openAs(browser, 390, 844, 'dark', 'visitor');
     try {
       await needsBuild(page);
-      await expect(part(page, 'first-visit-hint'), 'the hint is not shown on a first visit').toBeVisible({ timeout: 30_000 });
+      await expect(part(page, 'first-visit-hint'), 'the hint box is open on arrival (it is closed until the How this page works link is pressed)').toHaveCount(0);
+      await part(page, 'title-howto').locator('button, a').filter({ hasText: /how/i }).first().click();
+      await expect(part(page, 'first-visit-hint'), 'pressing How this page works did not open the hint box').toBeVisible({ timeout: 30_000 });
       const hint = (await rect(page, 'first-visit-hint'))!, bar = (await rect(page, 'coin-picker'))!; expect(hint.t, 'the hint is not at the top').toBeLessThan(bar.t);
       await expect(part(page, 'signin-notice')).toBeVisible(); const n = (await rect(page, 'signin-notice'))!, c = (await rect(page, 'chart'))!; expect(n.t, 'the sign-in notice is not under the chart').toBeGreaterThanOrEqual(c.b - 2);
       await page.reload({ waitUntil: 'domcontentloaded' }); await needsBuild(page);
-      await expect(part(page, 'first-visit-hint'), 'the hint shows again on the next visit').toHaveCount(0);
+      await expect(part(page, 'first-visit-hint'), 'the hint box is open again on the next visit (it is closed on arrival)').toHaveCount(0);
     } finally { await ctx.close().catch(() => {}); }
     const a = await openAs(browser, 390, 844, 'dark', 'a');
     try { await needsBuild(a.page); await expect(part(a.page, 'signin-notice'), 'a signed-in account sees the visitor notice').toHaveCount(0); } finally { await a.ctx.close().catch(() => {}); }
@@ -124,14 +129,14 @@ test.describe('Arena Phone A', () => {
         if (sy > 2) seen.push(`${what}: page scrolled to ${sy}`);
         if (vis < 0.6) seen.push(`${what}: only ${Math.round(vis * 100)}% of the chart is on screen`);
       };
-      for (const t of [...TABS, 'ai-read' as Tab]) { await tab(page, t).click(); await page.waitForTimeout(400); await check(`tab ${t}`); }
+      for (const t of [...TABS, 'ai-read' as Tab]) { await jsClick(tab(page, t)); await page.waitForTimeout(400); await check(`tab ${t}`); }
       const n = await strategies(page).count(); expect(n, 'the strategy picker has fewer than two strategies').toBeGreaterThan(1);
-      for (let i = 0; i < Math.min(n, 4); i++) { await strategies(page).nth(i).click(); await page.waitForTimeout(500); await check(`strategy ${i + 1}`); }
+      for (let i = 0; i < Math.min(n, 4); i++) { await jsClick(strategies(page).nth(i)); await page.waitForTimeout(500); await check(`strategy ${i + 1}`); }
       expect(seen, 'the chart moved or left the screen').toEqual([]);
       /* a page scrolled a little: a tab change must not jump it */
       await page.evaluate(() => scrollTo(0, 200)); await page.waitForTimeout(300);
       const before = await page.evaluate(() => scrollY); const docTop = (await rect(page, 'chart'))!.t;
-      for (const t of ['market', 'history', 'signals', 'ai-read'] as Tab[]) { await tab(page, t).click().catch(() => {}); await page.waitForTimeout(400); }
+      for (const t of ['market', 'history', 'signals', 'ai-read'] as Tab[]) { await jsClick(tab(page, t)).catch(() => {}); await page.waitForTimeout(400); }
       const after = await page.evaluate(() => scrollY);
       expect(Math.abs(after - before), `the page jumped from ${before} to ${after} when tabs changed`).toBeLessThanOrEqual(2);
       expect(Math.abs((await rect(page, 'chart'))!.t - docTop), 'the chart moved on the page').toBeLessThanOrEqual(1);
@@ -143,7 +148,7 @@ test.describe('Arena Phone A', () => {
       const { ctx, page } = await openAs(browser, w, h, theme);
       try {
         await needsBuild(page); const bad: string[] = [];
-        const probe = async (what: string) => { const o = await page.evaluate(() => ({ over: document.documentElement.scrollWidth - innerWidth, body: document.body.scrollWidth - innerWidth, wide: Array.from(document.querySelectorAll('[data-arena-part]')).filter((e) => (e as HTMLElement).offsetParent && e.getBoundingClientRect().right > innerWidth + 1).map((e) => e.getAttribute('data-arena-part')) })); if (o.over > 0 || o.body > 0 || o.wide.length) bad.push(`${what}: page ${o.over}px wider, body ${o.body}px, parts past the edge: ${o.wide.join(',') || '-'}`); };
+        const probe = async (what: string) => { const o = await page.evaluate(() => ({ over: document.documentElement.scrollWidth - innerWidth, body: document.body.scrollWidth - innerWidth, wide: Array.from(document.querySelectorAll('body *')).filter((e) => (e as HTMLElement).offsetParent && e.getBoundingClientRect().right > innerWidth + 1 && e.getBoundingClientRect().width > 0 && !e.closest('.arena-strat-row')).slice(0, 8).map((e) => `${e.tagName.toLowerCase()}.${String((e as HTMLElement).className).slice(0, 30)}[${e.getAttribute('data-arena-part') ?? ''}]@${Math.round(e.getBoundingClientRect().right)}`) })); if (o.over > 0 || o.body > 0 || o.wide.length) bad.push(`${what}: page ${o.over}px wider, body ${o.body}px, elements past the edge (outside the strategy row): ${o.wide.join(', ') || '-'}`); };
         await probe('load');
         for (const t of TABS) { await tab(page, t).click(); await page.waitForTimeout(350); await probe(`tab ${t}`); }
         expect(bad, 'sideways scroll').toEqual([]);
