@@ -208,7 +208,14 @@ export default function NavDrawer() {
       >
         <div className="nav-overlay" onClick={() => setDrawerOpen(false)} />
         <div className="nav-menu">
-          <div className="nav-search-bar">
+          <div
+            className="nav-search-bar"
+            onClick={e => {
+              // The pill is 40px with the bar around it 56px; a tap anywhere on the bar, not only on the 24px input, focuses it.
+              if ((e.target as HTMLElement).closest('button')) return;
+              e.currentTarget.querySelector('input')?.focus();
+            }}
+          >
             <div className="nav-search-wrap">
               <svg className="nav-search-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true">
                 <circle cx="9" cy="9" r="6" stroke="currentColor" strokeWidth="1.6" />

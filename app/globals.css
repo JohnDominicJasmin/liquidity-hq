@@ -10087,3 +10087,10 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 /* A coin name button sits inside a row that is already one link to the same page, so its larger box can only open the page it already opens. */
 .hit44, .tip-icon, .pb-star, .mkt-row-btn, .csb2-name-btn { position: relative; }
 .hit44::after, .tip-icon::after, .pb-star::after, .mkt-row-btn::after, .csb2-name-btn::after { content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
+
+/* Ask AI panel: the header icons (history, expand, close) and the quick-question chips are drawn small. The hit area grows to 44px and nothing drawn changes, except the chip strip: it clips its own overflow, so it gets 4px more padding above and below (8px taller in all) to hold a 44px box. */
+.gchat-icon-btn { position: relative; }
+.gchat-icon-btn::after { content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
+.gchat-quick { position: relative; }
+.gchat-quick::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); }
+.gchat-quick-row { padding-top: 10px; padding-bottom: 10px; }
