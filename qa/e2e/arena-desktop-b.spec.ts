@@ -145,7 +145,7 @@ test.describe('Arena desktop B', () => {
       expect(fired, 'the simulated user_settings failure never fired: this run measured nothing').toBeGreaterThan(0);
       expect(await p2.locator('.arena-term-wrap').first().getAttribute('data-layers'), 'the panel did not open after a failed settings read').toBe('1');
       await expect(p2.locator('[role="alert"]').filter({ hasText: /couldn.?t load your saved indicators/i }), 'no notice after a failed settings read, with Layers never clicked').toBeVisible();
-      await expect(p2.getByRole('button', { name: /retry/i }).first(), 'no Retry after a failed settings read').toBeVisible();
+      await expect(p2.locator('[role="alert"]').filter({ hasText: /couldn.?t load your saved indicators/i }).getByRole('button', { name: /retry|try again/i }), 'no Retry / Try again after a failed settings read').toBeVisible();
       expect(await p2.locator('[data-testid="arena-strategy-layers"]').first().getAttribute('aria-expanded'), 'the Layers button shows the panel as the user opened it, not the automatic state').toBe('false');
     } finally { await bad.close().catch(() => {}); }
   });
