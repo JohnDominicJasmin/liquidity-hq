@@ -3039,12 +3039,12 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const el = wrapRef.current as any;
       const req = el?.requestFullscreen ?? el?.webkitRequestFullscreen;
-      const useFallback = () => { setFsFallback(true); setFullscreen(true); setTimeout(() => chartRef.current?.resize(), 60); };
-      if (typeof req !== 'function') { useFallback(); return; }
+      const fillViewport = () => { setFsFallback(true); setFullscreen(true); setTimeout(() => chartRef.current?.resize(), 60); };
+      if (typeof req !== 'function') { fillViewport(); return; }
       try {
         const r = req.call(el);
-        if (r && typeof r.catch === 'function') r.catch(useFallback);
-      } catch { useFallback(); }
+        if (r && typeof r.catch === 'function') r.catch(fillViewport);
+      } catch { fillViewport(); }
     } else {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (document as any).exitFullscreen?.() ?? (document as any).webkitExitFullscreen?.();
