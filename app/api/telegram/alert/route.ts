@@ -2745,6 +2745,8 @@ export async function GET(req: NextRequest) {
      5 minutes ago and has not finished makes this call a no-op; the lock frees itself after that in case a run never returns. */
   if (alertRunStartedAt !== null && Date.now() - alertRunStartedAt < ALERT_RUN_LOCK_MS) {
     clearTimeout(timerId!);
+    /* #3407: a slower pass (Bybit pauses are waited out now) must not be overtaken by the next 5-minute call, and the skip must be visible, not silent. */
+    console.log(`[alert] skipped: the run that started ${Math.round((Date.now() - alertRunStartedAt) / 1000)} s ago is still in progress`);
     return NextResponse.json({ ok: true, fired: [], note: 'a run is already in progress' });
   }
   alertRunStartedAt = Date.now();
