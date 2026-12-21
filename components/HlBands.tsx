@@ -24,8 +24,8 @@ export default function HlBands({ chartRef, ready, coin, tf, show }: {
   const [got, setGot] = useState<{ coin: string; tf: string; ready: boolean; bands: HlBand[] } | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const sym = coin.toUpperCase();
-  /* An answer for another coin or timeframe (it was just changed) is no answer yet. */
-  const data = got && got.coin === sym && got.tf === tf ? got : null;
+  /* An answer for another coin (the coin was just changed) is no answer yet. An answer for another TIMEFRAME is dropped by the effect below the moment the timeframe changes. */
+  const data = got && got.coin === sym ? got : null;
   const [placed, setPlaced] = useState<Placed[]>([]);
   const [width, setWidth] = useState(0);
   /* The open amount is tracked by the band's own key (side and lower edge), not by its position in the list: when the chart re-lays out and the order changes, the same band stays open. */
@@ -45,6 +45,7 @@ export default function HlBands({ chartRef, ready, coin, tf, show }: {
   useEffect(() => {
     if (!show) return;
     const ctl = new AbortController();
+    setGot(prev => (prev && prev.tf !== tf ? null : prev));
     const load = () => fetch(`/api/hl-levels?coin=${encodeURIComponent(sym)}&tf=${encodeURIComponent(tf)}`, { signal: ctl.signal })
       .then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then(j => { setGot({ ...j, coin: sym, tf }); setFailed(null); })
