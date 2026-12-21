@@ -20,8 +20,8 @@ const KEYS = ['ARENA_LIVE_BADGE', 'ARENA_PAGE_SUBTITLE'];
 
 /** the header block of a page source: from the wrap div to the hint box that follows it */
 function headerBlock(src: string): string {
-  const a = src.indexOf('<div className="arena-term-wrap">');
-  const b = src.indexOf('{arenaHintOpen && <PageHintBox');
+  const a = src.indexOf('<div className="arena-term-wrap"');   /* Phone A (#3449): the wrap div now also carries data-ptab / data-layers, so the anchor stops before the closing > */
+  const b = src.indexOf('{arenaHintOpen && <div data-arena-part="first-visit-hint"><PageHintBox');   /* Phone A (#3449): the hint box sits in a div that names the part */
   assert.ok(a > 0 && b > a, `header anchors moved (wrap at ${a}, hint box at ${b}): re-read the page`);
   return src.slice(a, b);
 }
@@ -83,8 +83,8 @@ test('H6. no source reads a key the migration deletes (the registry labelKeys.ts
 
 test('H7. CONTROLS: every pin fires on a planted old header', () => {
   const oldPage = PAGE
-    .replace("<div className=\"arena-term-wrap\">", "<div className=\"arena-term-wrap\">")
-    .replace("{arenaHintOpen && <PageHintBox", "<span>{t('ARENA_LIVE_BADGE')}</span><div className=\"arena-subtitle\">{t('ARENA_PAGE_SUBTITLE')}</div>{arenaHintOpen && <PageHintBox");
+    .replace("<div className=\"arena-term-wrap\"", "<div className=\"arena-term-wrap\"")
+    .replace("{arenaHintOpen && <div data-arena-part=\"first-visit-hint\"><PageHintBox", "<span>{t('ARENA_LIVE_BADGE')}</span><div className=\"arena-subtitle\">{t('ARENA_PAGE_SUBTITLE')}</div>{arenaHintOpen && <div data-arena-part=\"first-visit-hint\"><PageHintBox");
   assert.ok(checkHeader(oldPage, HINT).some((x) => x.startsWith('H2')), 'H2 did not catch the badge/subtitle');
   const wrapped = PAGE.replace("flexWrap: 'nowrap'", "flexWrap: 'wrap'");
   assert.ok(checkHeader(wrapped, HINT).some((x) => x.startsWith('H1')), 'H1 did not catch a wrapping row');

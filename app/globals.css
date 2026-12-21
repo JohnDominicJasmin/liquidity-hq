@@ -2423,6 +2423,9 @@ button.tg-action-btn:disabled { opacity: 1; background: var(--bg3); border-color
   height: calc(100vh - 36px) !important;
   flex: 1; border-radius: 0;
 }
+/* No element full screen in this browser (iPhone Safari): the chart fills the viewport itself. */
+.klc-wrap.klc-fs-fallback { position: fixed; inset: 0; z-index: 10001; display: flex; flex-direction: column; border-radius: 0; background: var(--bg); height: 100vh; height: 100dvh; }
+.klc-wrap.klc-fs-fallback .klc-canvas { height: calc(100vh - 36px) !important; height: calc(100dvh - 36px) !important; flex: 1; border-radius: 0; }
 
 /* ── GROK CHAT FLOATING WIDGET ── */
 .gchat-fab {
@@ -10096,3 +10099,47 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 .gchat-quick { position: relative; }
 .gchat-quick::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); }
 .gchat-quick-row { padding-top: 10px; padding-bottom: 10px; }
+
+/* ── ARENA, PHONE OPTION A (owner picked it on the 2026-12-21 call; below 641 px only, desktop untouched) ────────────────────────────────────────────────────────────────────────────────────────
+   Order on a phone: title, coin bar, notes, chart (+ its notices and the stricter-EMA switch), the strategy ROW, the strategy LINE, the TABS, then the active tab's blocks. Nothing is removed: the blocks that used
+   to follow one another down the page are the tabs' contents, and the whole Strategy panel (layers, indicators, parameters, run buttons) opens under the row from its Layers button. The tabs only show and hide
+   what the page already renders, so every block keeps its state while another tab is open. WHY IT IS ONLY CSS: the page's containers stop being boxes (display: contents) so their children become items of one
+   column that `order` can sequence; `data-pane` names the tab a block belongs to and `data-seq` its place inside it. Above 640 px the new controls are hidden and the wrappers are not boxes: the layout is the one before this change. */
+.arena-phone-only, .arena-tabs { display: none; }
+.arena-pane { display: contents; }
+.arena-ws-rail > .arena-pane > * { min-width: 0; max-width: 100%; margin-bottom: 0 !important; }
+@media (max-width: 640px) {
+  /* P3 (QA, 360 px: the page was 13 px wider than the screen): the column never grows past the screen, and what overflows it is clipped, not scrolled; the strategy row scrolls INSIDE itself. */
+  .arena-term-wrap { display: flex; flex-direction: column; min-width: 0; max-width: 100%; overflow-x: clip; }
+  .arena-term-wrap .arena-ws, .arena-term-wrap .arena-ws-b, .arena-term-wrap .arena-below-lower { display: contents; }
+  .arena-term-wrap .arena-pane { display: block; min-width: 0; }
+  .arena-term-wrap .arena-ws-a { order: 1; }
+  .arena-term-wrap .arena-phone-only { display: block; min-width: 0; max-width: 100%; }
+  .arena-term-wrap .arena-phone-strat { order: 2; }
+  .arena-term-wrap .arena-phone-line { order: 3; }
+  .arena-term-wrap .arena-tabs { order: 4; display: flex; margin-top: 4px; padding: 0 4px; box-shadow: inset 0 -1px 0 var(--bdr); }
+  .arena-term-wrap .arena-ws-strat { order: 5; display: none; margin: 8px 0; }
+  .arena-term-wrap[data-layers="1"] .arena-ws-strat { display: block; }
+  .arena-term-wrap [data-pane][data-seq="1"] { order: 11; }
+  .arena-term-wrap [data-pane][data-seq="2"] { order: 12; }
+  .arena-term-wrap [data-pane][data-seq="3"] { order: 13; }
+  .arena-term-wrap [data-pane][data-seq="4"] { order: 14; }
+  .arena-term-wrap[data-ptab="ai-read"] [data-pane]:not([data-pane="ai-read"]),
+  .arena-term-wrap[data-ptab="signals"] [data-pane]:not([data-pane="signals"]),
+  .arena-term-wrap[data-ptab="market"] [data-pane]:not([data-pane="market"]),
+  .arena-term-wrap[data-ptab="history"] [data-pane]:not([data-pane="history"]) { display: none; }
+  body:has(.arena-term-wrap:not([data-ptab="history"])) [data-arena-part="how-to-read"] { display: none; }
+
+  .arena-term-wrap .arena-phone-strat, .arena-term-wrap .arena-phone-line, .arena-term-wrap .arena-tabs { overflow-x: clip; }
+  .arena-strat-row { display: flex; gap: 2px; width: 100%; max-width: 100%; box-sizing: border-box; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding: 0 4px; }
+  .arena-strat-row::-webkit-scrollbar { display: none; }
+  .arena-strat-pick, .arena-strat-layers, .arena-tab { flex-shrink: 0; background: none; border: 0; border-radius: 0; min-height: 44px; padding: 0 10px; white-space: nowrap; font: inherit; font-size: var(--fs-label); color: var(--txt3); cursor: pointer; }
+  .arena-strat-pick.on { color: var(--txt); font-weight: 700; box-shadow: inset 0 -2px 0 var(--accent); }
+  .arena-strat-pick:disabled { opacity: 0.5; cursor: default; }
+  .arena-strat-layers { color: var(--accent-2); font-weight: 600; }
+  .arena-tab { flex: 1 1 0; min-width: 0; padding: 0 4px; }
+  .arena-tab.on { color: var(--txt); font-weight: 700; box-shadow: inset 0 -2px 0 var(--txt); }
+  .arena-strat-pick:focus-visible, .arena-strat-layers:focus-visible, .arena-tab:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
+  .arena-strat-line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 14px; min-height: 34px; padding: 6px 8px 8px; font-size: var(--fs-label); }
+  .arena-strat-line-dim { color: var(--txt3); }
+}

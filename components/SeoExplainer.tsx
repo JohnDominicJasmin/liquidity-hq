@@ -8,7 +8,7 @@ export default function SeoExplainer({ topic, left = false }: { topic: Explainer
   const { t } = useLabels();
   const e = EXPLAINERS[topic];
   return (
-    <section aria-labelledby={`seo-${topic}-title`} data-testid={`seo-explainer-${topic}`}
+    <section aria-labelledby={`seo-${topic}-title`} data-testid={`seo-explainer-${topic}`} data-arena-part={topic === 'arena' ? 'how-to-read' : undefined}
       style={{ maxWidth: 820, margin: left ? '32px 0 40px' : '32px auto 40px', padding: left ? 0 : '0 16px', color: 'var(--txt2)', fontSize: 'var(--fs-body)', lineHeight: 1.65 }}>
       <h2 id={`seo-${topic}-title`} style={{ fontSize: 'var(--fs-section)', fontWeight: 700, color: 'var(--txt)', margin: '0 0 10px' }}>{t(e.title)}</h2>
       {e.paras.map(k => <p key={k} style={{ margin: '0 0 12px' }}>{t(k)}</p>)}
