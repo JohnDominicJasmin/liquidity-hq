@@ -4252,7 +4252,7 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
           style={chartHeight != null && !fullscreen ? { height: chartHeight } : undefined}
         />
         {/* The Hyperliquid liquidation bands: drawn only while the Liq button is on, no text on them, the amount on hover, tap or focus. */}
-        <HlBands chartRef={chartRef} ready={chartReady} coin={coin} show={showLiq && liqButtonShown} />
+        <HlBands chartRef={chartRef} ready={chartReady} coin={coin} tf={tf} show={showLiq && liqButtonShown} />
         {/* Screenshot crossfade - holds old chart image while new data loads, then fades out */}
         <div ref={canvasFadeRef} style={{
           position: 'absolute', inset: 0,

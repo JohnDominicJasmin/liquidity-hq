@@ -16,16 +16,16 @@ interface Placed { top: number; height: number; band: HlBand }
 
 const bandKey = (b: { side: string; lo: number }): string => `${b.side}${b.lo}`;
 
-export default function HlBands({ chartRef, ready, coin, show }: {
+export default function HlBands({ chartRef, ready, coin, tf, show }: {
   /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
-  chartRef: MutableRefObject<any>; ready: boolean; coin: string; show: boolean;
+  chartRef: MutableRefObject<any>; ready: boolean; coin: string; tf: string; show: boolean;
 }) {
   const { t } = useLabels();
-  const [got, setGot] = useState<{ coin: string; ready: boolean; bands: HlBand[] } | null>(null);
+  const [got, setGot] = useState<{ coin: string; tf: string; ready: boolean; bands: HlBand[] } | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const sym = coin.toUpperCase();
-  /* An answer for another coin (the coin was just changed) is no answer yet. */
-  const data = got && got.coin === sym ? got : null;
+  /* An answer for another coin or timeframe (it was just changed) is no answer yet. */
+  const data = got && got.coin === sym && got.tf === tf ? got : null;
   const [placed, setPlaced] = useState<Placed[]>([]);
   const [width, setWidth] = useState(0);
   /* The open amount is tracked by the band's own key (side and lower edge), not by its position in the list: when the chart re-lays out and the order changes, the same band stays open. */
@@ -45,14 +45,14 @@ export default function HlBands({ chartRef, ready, coin, show }: {
   useEffect(() => {
     if (!show) return;
     const ctl = new AbortController();
-    const load = () => fetch(`/api/hl-levels?coin=${encodeURIComponent(sym)}`, { signal: ctl.signal })
+    const load = () => fetch(`/api/hl-levels?coin=${encodeURIComponent(sym)}&tf=${encodeURIComponent(tf)}`, { signal: ctl.signal })
       .then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then(j => { setGot({ ...j, coin: sym }); setFailed(null); })
+      .then(j => { setGot({ ...j, coin: sym, tf }); setFailed(null); })
       .catch(() => { if (!ctl.signal.aborted) setFailed(sym); });
     load();
     const poll = setInterval(load, POLL_MS);
     return () => { ctl.abort(); clearInterval(poll); };
-  }, [sym, show]);
+  }, [sym, tf, show]);
 
   useEffect(() => {
     const chart = chartRef.current;
