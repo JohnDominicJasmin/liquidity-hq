@@ -10156,6 +10156,17 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 
 @media (min-width: 981px) {
   .arena-ws-chart { display: flex; flex-direction: column; gap: 10px; }
+  /* THE TAB ROW IS RIGHT UNDER THE CHART (owner's pick, PM 2026-12-21: "no scrolling between chart and strategy / tabs"; QA found it 1,500 px down, under the EMA ribbon and Multi-Timeframe cards). The page
+     writes the Signals blocks first, so the left column is ordered the way the phone layout above is: chart and its notes, the strategy row, the tabs, the Strategy panel when Layers opened it, then the active tab's blocks by `data-seq`. */
+  .arena-ws-chart > .arena-pane { display: block; min-width: 0; }
+  .arena-ws-chart > .arena-ws-a { order: 1; }
+  .arena-ws-chart > .arena-strat-wrap { order: 2; }
+  .arena-ws-chart > .arena-tabs-wide { order: 4; }
+  .arena-ws-chart > .arena-ws-strat { order: 5; }
+  .arena-ws-chart > [data-pane][data-seq="1"] { order: 11; }
+  .arena-ws-chart > [data-pane][data-seq="2"] { order: 12; }
+  .arena-ws-chart > [data-pane][data-seq="3"] { order: 13; }
+  .arena-ws-chart > [data-pane][data-seq="4"] { order: 14; }
   .arena-tabs-wide { display: flex; padding: 0 4px; box-shadow: inset 0 -1px 0 var(--bdr); }
   .arena-term-wrap[data-dtab="signals"] [data-pane="market"], .arena-term-wrap[data-dtab="signals"] [data-pane="history"],
   .arena-term-wrap[data-dtab="market"] [data-pane="signals"], .arena-term-wrap[data-dtab="market"] [data-pane="history"],
