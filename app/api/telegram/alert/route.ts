@@ -33,7 +33,8 @@ import { detectEMASignals, DEFAULT_FILTER_PARAMS, STRICT_FILTER_PARAMS, OHLCV } 
 import { planKindOfRow } from '@/lib/paidPeriod';
 import { FREE_SIGNAL_COINS } from '@/lib/signalCoinGate';
 import { wilderRsi } from '@/lib/rsi';
-import { exchangeFetch } from '@/lib/exchangeGuard';
+import { exchangeFetch, exchangeCoolingDown } from '@/lib/exchangeGuard';
+import { okxCandlesParams, parseOkxCandles, OKX_SYMS, OKX_MAX_LIMIT } from '@/lib/okx';
 import { fundingScaleTo8h } from '@/lib/fundingInterval';
 import { getBinanceFundingIntervals } from '@/lib/binanceFundingInfo';
 import { validPushEndpoint, PUSH_SEND_TIMEOUT_MS } from '@/lib/pushEndpoint';
@@ -85,6 +86,11 @@ function noteSkip(counts: SkipCounts, source: string): void {
  * purpose. Returns null on any failure (network throw or non-2xx) so the
  * caller's existing `if (!res) return;` shape barely changes. */
 async function fetchOrSkip(url: string, opts: RequestInit, skipCounts: SkipCounts, source: string): Promise<Response | null> {
+  if (source === 'bybit') {
+    const { res } = await bybitGet(url, opts);
+    if (!res) noteSkip(skipCounts, source);
+    return res;
+  }
   try {
     const res = await exchangeFetch(url, opts);
     if (!res.ok) { noteSkip(skipCounts, source); return null; }
@@ -808,6 +814,76 @@ function resetRunCounters(): void {
   runCounters.bybitKlineCalls = 0;
   runCounters.candleCacheHits = 0;
   bybitOi5mThisPass.clear();
+  passBybit.refused = {}; passBybit.retried = 0; passBybit.rescued = 0; passBybit.fallbackOkx = 0; passBybit.sleptMs = 0;
+}
+
+/* #3407: ABOUT 30% OF PASSES SKIPPED BYBIT, AND IT WAS A RATE LIMIT, NOT A BLOCK. Production's `bybit:breaker` row reads "rate limit inside a 200; bybit calls paused for 5 s": Bybit answers HTTP 200 with
+   retCode 10006 or 10018 in the body when we go over its per-IP window, and the guard (lib/exchangeGuard.ts) then refuses every Bybit call for 5 s without touching the network. A pass fires up to ~200 Bybit calls
+   at once, so a pause landed inside it and every call that arrived during it was counted as a skip: whole families of Bybit-sourced coins were not evaluated and an alert a user had set did not fire. The
+   refusals were never 403 (geo) and never a long breaker; they were a few seconds of "slow down".
+   WHAT IS DONE NOW, in this order, per call: (1) wait out the pause the guard names (at most 8 s, plus a little jitter so the whole pass does not wake together) and ask again, up to twice; a real breaker (minutes) is not waited for.
+   (2) For a CANDLE read still refused, the same candles from OKX (the venue the chart's own fallback uses), so the pass completes; only a call both venues refused is a skip. (3) Whatever happened is counted
+   and written into the `alert:pass` health detail, so a pass that needed either is visible and a pass that still missed says so. A total of 60 s of waiting per pass is the ceiling. */
+const passBybit = { refused: {} as Record<string, number>, retried: 0, rescued: 0, fallbackOkx: 0, sleptMs: 0 };
+const BYBIT_RETRY_MAX_WAIT_MS = 8_000;
+const BYBIT_RETRIES = 2;
+const BYBIT_RETRY_BUDGET_MS = 60_000;
+const BYBIT_LIMIT_BODY = /^\s*\{\s*"retCode"\s*:\s*100(06|18)\b/;
+const sleepMs = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
+function noteBybitRefusal(kind: string): void { passBybit.refused[kind] = (passBybit.refused[kind] ?? 0) + 1; }
+
+/** One Bybit GET through the shared guard, waiting out a rate-limit pause and asking again. `res` is null when it was still refused (or failed some other way: no retry for those). The body of a good answer is read once and handed back as a fresh Response. */
+async function bybitGet(url: string, opts: RequestInit): Promise<{ res: Response | null; kind: string | null }> {
+  let kind: string | null = null;
+  for (let attempt = 0; attempt <= BYBIT_RETRIES; attempt++) {
+    try {
+      const r = await exchangeFetch(url, { ...opts, signal: AbortSignal.timeout(7_000) });
+      if (!r.ok) {
+        kind = `http-${r.status}`; noteBybitRefusal(kind);
+        if (r.status !== 429) return { res: null, kind };
+      } else {
+        const text = await r.text();
+        if (!BYBIT_LIMIT_BODY.test(text.slice(0, 64))) {
+          if (attempt > 0) passBybit.rescued += 1;
+          return { res: new Response(text, { status: 200 }), kind: null };
+        }
+        kind = 'rate-limit-in-200'; noteBybitRefusal(kind);
+      }
+    } catch (e) {
+      const st = (e as { status?: unknown } | null)?.status;
+      kind = st === 429 ? 'paused-429' : typeof st === 'number' ? `http-${st}` : 'network';
+      noteBybitRefusal(kind);
+      if (st !== 429) return { res: null, kind };
+    }
+    if (attempt === BYBIT_RETRIES) break;
+    const until = exchangeCoolingDown('bybit')?.until ?? Date.now() + 5_000;
+    const wait = Math.max(0, until - Date.now());
+    if (wait > BYBIT_RETRY_MAX_WAIT_MS || passBybit.sleptMs + wait > BYBIT_RETRY_BUDGET_MS) break;
+    passBybit.retried += 1;
+    const pause = wait + 100 + Math.floor(Math.random() * 500);
+    passBybit.sleptMs += pause;
+    await sleepMs(pause);
+  }
+  return { res: null, kind };
+}
+
+/** Bybit's interval to OKX's bar. Explicit, because a case transform turns '15m' into a MONTH bar (lib/okx.ts). */
+const BYBIT_TO_OKX_BAR: Readonly<Record<string, string>> = { '1': '1m', '3': '3m', '5': '5m', '15': '15m', '30': '30m', '60': '1H', '120': '2H', '240': '4H', '360': '6H', '720': '12H', D: '1D', W: '1W' };
+const OKX_INST_IDS: ReadonlySet<string> = new Set(Object.values(OKX_SYMS));
+/** The same candles from OKX's USDT perpetual, oldest-first with the forming one last, shaped like Bybit's. [] when OKX has no such coin or bar, or fails. A symbol with a numeric prefix (1000PEPEUSDT) is not tried: OKX prices it 1:1 and a scale mix-up would be silent. */
+async function fetchOkxCandlesAsBybit(symbol: string, interval: string, limit: number): Promise<BybitCandle[]> {
+  const base = /^([A-Z][A-Z0-9]*?)USDT$/.exec(symbol)?.[1];
+  const bar = BYBIT_TO_OKX_BAR[interval];
+  const instId = base ? `${base}-USDT-SWAP` : '';
+  if (!base || !bar || !OKX_INST_IDS.has(instId)) return [];
+  try {
+    const u = new URL('https://www.okx.com/api/v5/market/candles');
+    for (const [k, v] of okxCandlesParams(instId, bar, Math.min(limit, OKX_MAX_LIMIT))) u.searchParams.set(k, v);
+    const r = await exchangeFetch(u, { cache: 'no-store', signal: AbortSignal.timeout(7_000) });
+    if (!r.ok) return [];
+    const { candles } = parseOkxCandles(await r.json(), { includeForming: true });
+    return candles.map(c => ({ t: c.time, o: c.open, h: c.high, l: c.low, c: c.close }));
+  } catch { return []; }
 }
 
 /* ── Bybit klines helper (newest-first → reversed to oldest-first) ──
@@ -829,10 +905,14 @@ async function fetchBybitCandles(
 ): Promise<BybitCandle[]> {
   const url = `https://api.bybit.com/v5/market/kline?category=${category}&symbol=${symbol}&interval=${interval}&limit=${limit}`;
   runCounters.bybitKlineCalls += 1;
-  const res = skipCounts
-    ? await fetchOrSkip(url, { cache: 'no-store', signal: AbortSignal.timeout(7_000) }, skipCounts, 'bybit')
-    : await exchangeFetch(url, { cache: 'no-store', signal: AbortSignal.timeout(7_000) }).then(r => (r.ok ? r : null)).catch(() => null);
-  if (!res) return [];
+  const { res } = await bybitGet(url, { cache: 'no-store' });
+  if (!res) {
+    /* Still refused after the waits: the same candles from OKX, so the pass completes (counted and named in the health detail). Only a call BOTH venues refused is a skip. */
+    const okx = await fetchOkxCandlesAsBybit(symbol, interval, limit);
+    if (okx.length > 0) { passBybit.fallbackOkx += 1; const pf = symbolDenominationFactor(symbol); return pf === 1 ? okx : okx.map(c => ({ ...c, o: c.o * pf, h: c.h * pf, l: c.l * pf, c: c.c * pf })); }
+    if (skipCounts) noteSkip(skipCounts, 'bybit');
+    return [];
+  }
   try {
     const data = await res.json() as { result?: { list?: string[][] } };
     const list = data.result?.list ?? [];
@@ -3096,6 +3176,14 @@ async function runAlerts(token: string): Promise<NextResponse> {
    * `items` is the skip count, so a trend is visible - one skipped call is a blip, 299 is the whole
    * pass. The detail names the venues, because which one is open decides whether anything could
    * have fired at all. */
+  /* #3407: what Bybit did to this pass, in words, appended to the health detail and the log: the refusal kinds and how many times, how many waits, how many calls the wait rescued, how many candle reads OKX served. Empty when Bybit never refused. */
+  const bybitPassNote = (): string => {
+    const kinds = Object.entries(passBybit.refused);
+    if (kinds.length === 0 && passBybit.fallbackOkx === 0) return '';
+    const said = kinds.map(([k, n]) => `${k} x${n}`).join(', ');
+    return `; bybit ${said || 'ok'}, waited ${passBybit.retried}, rescued ${passBybit.rescued}, used okx ${passBybit.fallbackOkx}`;
+  };
+  if (Object.keys(passBybit.refused).length > 0 || passBybit.fallbackOkx > 0) console.log(`[alert] bybit${bybitPassNote()}`);
   const skippedVenues = Object.entries(skipCounts).filter(([, n]) => n > 0);
   const skippedTotal = skippedVenues.reduce((sum, [, n]) => sum + n, 0);
   reportHealth(
@@ -3109,8 +3197,8 @@ async function runAlerts(token: string): Promise<NextResponse> {
          plainly means a count. PM read the empty-run version off production. Swept this file: the OTHER
          `reportHealth` uses `expired.length` and scalars, and `recordApiHealth`'s `${reasons}` is a
          pre-joined string from `[...set].join('; ')`, so this call was the only one affected. */
-      ? `${fired.length} fired, no venue skipped`
-      : `alerts degraded: ${skippedVenues.map(([v, n]) => `${v} skipped ${n}`).join(', ')} - fired=${fired.length}, so a quiet result here is not evidence the market was quiet`,
+      ? `${fired.length} fired, no venue skipped${bybitPassNote()}`
+      : `alerts degraded: ${skippedVenues.map(([v, n]) => `${v} skipped ${n}`).join(', ')} - fired=${fired.length}, so a quiet result here is not evidence the market was quiet${bybitPassNote()}`,
     skippedTotal,
   );
 
@@ -3120,6 +3208,7 @@ async function runAlerts(token: string): Promise<NextResponse> {
     mutedUsers: mutedUsersStored,
     delivery: { queued: signalQueue.length, eligible, sent: sendTally.ok, failed: sendTally.failed, reasons: [...sendTally.reasons], priceAlertsHeld: PRICE_ALERT_PENDING.size },
     skipped: skipCounts,
+    bybitPass: { refused: passBybit.refused, waited: passBybit.retried, rescued: passBybit.rescued, usedOkx: passBybit.fallbackOkx },
     bybitKlineCalls: runCounters.bybitKlineCalls,
     candleCacheHits: runCounters.candleCacheHits,
     checked: [
