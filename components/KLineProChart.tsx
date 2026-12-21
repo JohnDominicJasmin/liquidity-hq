@@ -932,12 +932,26 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
     const h = containerRef.current?.getBoundingClientRect().height ?? 380;
     dragRef.current = { startY: clientY, startH: h };
   };
+  /* The tallest the chart may be NOW: the window's height less room for the toolbar, the drag bar, the strategy row and the tab row, so the tabs stay on screen (Desktop B, owner 2026-12-21). */
+  const chartMaxNow = () => Math.max(CHART_H_MIN, Math.min(CHART_H_MAX, Math.round((typeof window === 'undefined' ? 1000 : window.innerHeight) - 260)));
   const onResizeMove = useCallback((clientY: number) => {
     const d = dragRef.current;
     if (!d) return;
-    const next = Math.max(CHART_H_MIN, Math.min(CHART_H_MAX, Math.round(d.startH + (clientY - d.startY))));
+    const next = Math.max(CHART_H_MIN, Math.min(chartMaxNow(), Math.round(d.startH + (clientY - d.startY))));
     setChartHeight(next);
   }, []);
+  /* KEYBOARD AND RESET for the drag bar: Up shortens and Down lengthens by 24 px (96 with Shift), Home goes to the shortest, End to the tallest; a double click puts the height back to the default. Remembered like a drag. */
+  const resizeByKey = (key: string, shift: boolean): boolean => {
+    const cur = chartHeight ?? Math.round(containerRef.current?.getBoundingClientRect().height ?? 380);
+    const step = shift ? 96 : 24;
+    const next = key === 'ArrowUp' ? cur - step : key === 'ArrowDown' ? cur + step : key === 'Home' ? CHART_H_MIN : key === 'End' ? chartMaxNow() : null;
+    if (next === null) return false;
+    const h = Math.max(CHART_H_MIN, Math.min(chartMaxNow(), next));
+    setChartHeight(h);
+    try { localStorage.setItem('lhq_chart_height', String(h)); } catch { /* ignore */ }
+    return true;
+  };
+  const resetChartHeight = () => { setChartHeight(null); try { localStorage.removeItem('lhq_chart_height'); } catch { /* ignore */ } };
   const onResizeEnd = useCallback(() => {
     if (!dragRef.current) return;
     dragRef.current = null;
@@ -4365,7 +4379,14 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
           <div
             className="klc-resize-handle"
             onPointerDown={(e) => { e.preventDefault(); onResizeStart(e.clientY); }}
+            onDoubleClick={resetChartHeight}
+            onKeyDown={(e) => { if (resizeByKey(e.key, e.shiftKey)) e.preventDefault(); }}
             role="separator"
+            tabIndex={0}
+            aria-orientation="horizontal"
+            aria-valuemin={CHART_H_MIN}
+            aria-valuemax={chartMaxNow()}
+            aria-valuenow={chartHeight ?? undefined}
             aria-label={tl('CHART_RESIZE')}
             title={tl('CHART_RESIZE')}
           >
