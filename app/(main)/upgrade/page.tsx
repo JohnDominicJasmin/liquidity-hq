@@ -11,6 +11,7 @@ import ProWelcome from '@/components/ProWelcome';
 import { EntitlementUnknownCard } from '@/components/UpgradeGateModal';
 import { useLabels } from '@/lib/labels';
 import { reportShownError } from '@/lib/shownErrors';
+import { getAuthToken } from '@/lib/supabase';
 import { FREE_PLAN_FEATURES, PRO_PLAN_FEATURES } from '@/lib/planFeatures';
 import EmailLinked from '@/components/EmailLinked';
 import { IconCheck, IconCross } from '@/components/icons';
@@ -308,6 +309,23 @@ export default function UpgradePage() {
   const whopUrl = selectedPlan ? getWhopCheckoutUrl(selectedPlan, accountEmail) : null;
   /* The embedded checkout needs the plan's `plan_` id and whether it is the Whop sandbox, both read from the configured link. null = show the link. */
   const embed = selectedPlan ? getWhopEmbed(selectedPlan) : null;
+  /* #1630 item 37, 142y: the signed account binding Whop records against the payment (lib/whopAccountBinding.ts), asked for once when a signed-in buyer opens the checkout. undefined = still asking,
+     null = none (the payment is then matched by the typed email, as before). The embed waits for the answer because Whop takes metadata at create only; a slow or failed answer is `null` after 5 s. */
+  const [binding, setBinding] = useState<Record<string, string> | null | undefined>(undefined);
+  useEffect(() => { setBinding(undefined); }, [user?.id]);
+  useEffect(() => {
+    if (!user?.id || !selectedPlan || binding !== undefined) return;
+    let live = true;
+    (async () => {
+      try {
+        const token = await getAuthToken();
+        const r = await fetch('/api/whop/binding', { method: 'POST', headers: token ? { Authorization: `Bearer ${token}` } : {}, signal: AbortSignal.timeout(5000) });
+        const j = r.ok ? ((await r.json().catch(() => null)) as { metadata?: Record<string, string> | null } | null) : null;
+        if (live) setBinding(j?.metadata ?? null);
+      } catch { if (live) setBinding(null); }
+    })();
+    return () => { live = false; };
+  }, [user?.id, selectedPlan, binding]);
   const embedReturnUrl = typeof window === 'undefined' ? '' : `${window.location.origin}/upgrade`;
   function payWithWhop() {
     if (!selectedPlan || !whopUrl) return;
@@ -422,7 +440,9 @@ export default function UpgradePage() {
           <style>{'.gchat-fab{display:none !important}'}</style>
           <Suspense fallback={<p style={{ margin: 0, padding: '24px 0', textAlign: 'center', fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('UPGRADE_WHOP_EMBED_LOADING')}</p>}>
             {/* key: Whop's Checkout opens its session for the plan it first got and does not reload when the plan prop changes, so a second pick left the card on one plan and the payment on another. A new plan is a new mount. */}
-            <WhopCheckoutEmbed key={embed.planId} planId={embed.planId} email={accountEmail} environment={embed.environment} returnUrl={embedReturnUrl} onFailed={() => setEmbedFailed(true)} compact={narrow} />
+            {binding === undefined
+              ? <p style={{ margin: 0, padding: '24px 0', textAlign: 'center', fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('UPGRADE_WHOP_EMBED_LOADING')}</p>
+              : <WhopCheckoutEmbed key={embed.planId} planId={embed.planId} email={accountEmail} environment={embed.environment} returnUrl={embedReturnUrl} onFailed={() => setEmbedFailed(true)} metadata={binding ?? undefined} compact={narrow} />}
           </Suspense>
           {/* Near the Join button (owner, #1606): the payment is made in the element above, so it is not "finish on Whop" here. */}
           <p data-testid="checkout-method-whop-final-note" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', margin: 0, lineHeight: 1.6, textAlign: 'center', padding: embedPhone ? '0 12px' : 0 }}>
