@@ -16,7 +16,6 @@ export default function ArenaAskEntry({ coin, variant }: { coin: string; variant
       data-testid={`arena-ask-${variant}`}
       data-arena-part="ask-entry"
       aria-haspopup="dialog"
-      aria-controls="gchat-panel"
       onClick={() => window.dispatchEvent(new CustomEvent('grok-chat', { detail: { coin } }))}
     >
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
