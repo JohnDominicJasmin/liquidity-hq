@@ -25,7 +25,7 @@ const GB = 1024 ** 3;
 type Row = Record<string, string | null>;
 let apiHealth: Row[] | 'error' = [];
 let rpcRows: Record<string, unknown>[][] = [];
-let mgmt: 'clean' | 'refused' = 'clean';
+let mgmt: 'clean' | 'refused' | 'usage404' | 'shape' | 'projects403' | 'projectsbody' | 'noorgs' | 'noanswer' = 'clean';
 let reads = 0;
 const realFetch = globalThis.fetch;
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -33,9 +33,10 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(req.url);
   if (url.host === 'api.supabase.com') {
     if (mgmt === 'refused') return json(401, { message: 'no' });
-    if (url.pathname.endsWith('/organizations')) return json(200, [{ slug: 'acme', name: 'Acme' }]);
-    if (url.pathname.endsWith('/usage')) return json(200, { usages: [{ metric: 'EGRESS', usage: 1 * GB, pricing_free_units: 5 * GB }] });
-    if (url.pathname.endsWith('/projects')) return json(200, []);
+    if (mgmt === 'noanswer') throw new Error('network down');
+    if (url.pathname.endsWith('/organizations')) return mgmt === 'noorgs' ? json(200, []) : json(200, [{ slug: 'acme', name: 'Acme' }]);
+    if (url.pathname.endsWith('/usage')) return mgmt === 'usage404' ? json(404, { message: 'SECRET-BODY' }) : mgmt === 'shape' ? json(200, { surprise: 'SECRET-BODY' }) : json(200, { usages: [{ metric: 'EGRESS', usage: 1 * GB, pricing_free_units: 5 * GB }] });
+    if (url.pathname.endsWith('/projects')) return mgmt === 'projects403' ? json(403, { message: 'SECRET-BODY' }) : mgmt === 'projectsbody' ? json(200, { not: 'a list' }) : json(200, []);
     return json(404, {});
   }
   if (url.origin !== SUPABASE) return json(500, { stray: req.url });
@@ -72,7 +73,25 @@ test('A1 the route leaves exactly one record per run, three shapes, nothing for 
     rpcRows = []; mgmt = 'refused';
     await quiet(() => ask('right-secret'));
     assert.equal(rpcRows.length, 1, 'a failed read must still leave exactly one record'); assert.equal(rpcRows[0].length, 1);
-    assert.deepEqual({ ...rpcRows[0][0], items: undefined }, { source: 'usage-alarm', category: 'other', ok: false, detail: 'read failed', items: undefined });
+    assert.deepEqual({ ...rpcRows[0][0], items: undefined }, { source: 'usage-alarm', category: 'other', ok: false, detail: 'read failed: orgs:401, projects:401', items: undefined });
+  } finally { for (const [k, v] of [['CRON_SECRET', saved.cron], ['SUPABASE_MGMT_TOKEN', saved.tok]] as const) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } mgmt = 'clean'; }
+});
+
+test('A1b (#3407) a failed read names WHICH read failed, in short codes; the codes carry no token, no organisation name and no body; a clean read still says "checked N, over M"', async () => {
+  const saved = { cron: process.env.CRON_SECRET, tok: process.env.SUPABASE_MGMT_TOKEN };
+  const { GET } = await import('../app/api/usage-alarm/route.ts');
+  const quiet = async <T,>(f: () => Promise<T>) => { const e = console.error; console.error = () => {}; try { return await f(); } finally { console.error = e; } };
+  try {
+    process.env.CRON_SECRET = 'right-secret'; process.env.SUPABASE_MGMT_TOKEN = 'tok-SECRET-TOKEN';
+    const cases: Array<[typeof mgmt, string]> = [['refused', 'read failed: orgs:401, projects:401'], ['noanswer', 'read failed: orgs:0, projects:0'], ['noorgs', 'read failed: orgs:none'], ['usage404', 'read failed: usage:404'], ['shape', 'read failed: usage:shape'], ['projects403', 'read failed: projects:403'], ['projectsbody', 'read failed: projects:body'], ['clean', 'checked 1, over 0']];
+    for (const [mode, want] of cases) {
+      rpcRows = []; mgmt = mode;
+      await quiet(() => GET(new NextRequest('https://liquidity-hq.com/api/usage-alarm', { headers: { 'x-cron-secret': 'right-secret' } })));
+      assert.equal(rpcRows.length, 1, `${mode}: exactly one record`);
+      const row = rpcRows[0][0] as { detail: string; ok: boolean };
+      assert.equal(row.detail, want, `${mode}`); assert.equal(row.ok, mode === 'clean', `${mode}: ok`);
+      assert.ok(!/SECRET|tok-|Acme|acme|message|surprise/i.test(row.detail), `${mode}: the detail carries a token, a name or a body: ${row.detail}`);
+    }
   } finally { for (const [k, v] of [['CRON_SECRET', saved.cron], ['SUPABASE_MGMT_TOKEN', saved.tok]] as const) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } mgmt = 'clean'; }
 });
 
