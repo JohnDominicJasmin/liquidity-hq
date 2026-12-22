@@ -25,6 +25,9 @@ on:
       matrix_only:
         description: 'Arena matrix: only case ids matching this regex (empty = all)'
         default: ''
+      matrix_vw:
+        description: 'QA sweep viewport width (390 = the phone pass)'
+        default: ''
       matrix_limit:
         description: 'Arena matrix: run only the first N cases of the shard (0 = all)'
         default: '0'
@@ -88,6 +91,7 @@ jobs:
           MATRIX_SHARD: ${{ inputs.matrix_shard || '1/1' }}
           MATRIX_KINDS: ${{ inputs.matrix_kinds }}
           MATRIX_LIMIT: ${{ inputs.matrix_limit || '0' }}
+          MATRIX_VW: ${{ inputs.matrix_vw }}
           QA_SWEEP: ${{ (inputs.matrix_plan != '' || inputs.matrix_shard != '' || inputs.matrix_only != '') && '1' || '' }}
           MATRIX_ONLY: ${{ inputs.matrix_only }}
           MATRIX_CELL_MS: '90000'
