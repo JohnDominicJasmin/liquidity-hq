@@ -15,7 +15,8 @@ import { installPaidAiFence } from './_no-paid-ai';
 import { installSyntheticSocket } from './_fixtures';
 
 test.skip(!AUTH_READY, AUTH_SKIP_REASON);
-const init = (lang: string) => () => { try { localStorage.setItem('lhq_lang_v1', lang); localStorage.setItem('lhq_analytics_consent_v1', 'denied'); } catch { /* private */ } };
+/* the language goes in as an ARGUMENT: addInitScript serialises the function, so a closed-over variable would not exist in the page (the first version of this spec silently stayed English) */
+const initScript = (ctx: import('@playwright/test').BrowserContext, lang: string) => ctx.addInitScript((l) => { try { localStorage.setItem('lhq_lang_v1', l); localStorage.setItem('lhq_analytics_consent_v1', 'denied'); } catch { /* private */ } }, lang);
 const SIZES: Array<[number, number]> = [[1440, 864], [981, 800]];
 const part = (page: Page, id: string) => page.locator(`[data-arena-part="${id}"]`).first();
 const cell = (page: Page, id: string) => page.locator(`[data-arena-part="verdict-row"] [data-verdict="${id}"] .arena-verdict-text`).first();
@@ -24,7 +25,7 @@ const visibleCount = (page: Page, sel: string) => page.evaluate((s) => Array.fro
 
 async function open(browser: import('@playwright/test').Browser, who: 'a' | 'b', w: number, h: number, theme: 'dark' | 'light' = 'dark', lang = 'en', path = '/arena?coin=btc&tf=15m') {
   const ctx = await signedInContext(browser, who, { viewport: { width: w, height: h }, theme });
-  await ctx.addInitScript(init(lang));
+  await initScript(ctx, lang);
   await ctx.addInitScript(() => { const win = window as unknown as { __cls: number }; win.__cls = 0; (win as unknown as { __src: string[] }).__src = []; try { new PerformanceObserver((l) => { for (const e of l.getEntries() as unknown as Array<{ value: number; hadRecentInput: boolean; sources?: Array<{ node: Node | null }> }>) if (!e.hadRecentInput) { win.__cls += e.value; if (e.value > 0.01) (win as unknown as { __src: string[] }).__src.push(e.value.toFixed(3) + ' ' + (e.sources ?? []).map((x) => { const el = x.node && (x.node.nodeType === 1 ? (x.node as HTMLElement) : x.node.parentElement); return el ? el.tagName.toLowerCase() + '.' + String(el.className).slice(0, 30) + '[' + (el.getAttribute('data-arena-part') ?? el.id ?? '') + ']' : '(gone)'; }).join(' + ')); } }).observe({ type: 'layout-shift', buffered: true }); } catch { /* old engine */ } });
   const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);
   await gotoSignedIn(page, path);
@@ -137,7 +138,7 @@ for (const who of ['a', 'b'] as const) for (const [w, h] of SIZES) {
       expect(ids.length - 2, 'all 16 strategies are in the row').toBe(16);
       const last = page.locator(`[data-arena-part="strategy-picker"] [data-arena-strategy="${ids[ids.length - 1]}"]`).first();
       await last.focus(); await page.waitForTimeout(400);
-      const inView = await last.evaluate((e) => { const r = e.getBoundingClientRect(); const host = (e.closest('.arena-strat-row') ?? e.parentElement) as HTMLElement; const hr = host.getBoundingClientRect(); return r.left >= hr.left - 1 && r.right <= hr.right + 1; });
+      const inView = await last.evaluate((e) => { const r = e.getBoundingClientRect(); const host = (e.closest('[data-testid="arena-strategy-row"]') ?? e.parentElement) as HTMLElement; const hr = host.getBoundingClientRect(); return r.left >= hr.left - 1 && r.right <= hr.right + 1; });
       expect(inView, 'focusing the last strategy did not bring it into view').toBe(true);
       await last.evaluate((e) => (e as HTMLElement).click()); await page.waitForTimeout(1500);
       expect(await last.getAttribute('aria-pressed'), 'the last strategy cannot be picked').toBe('true');
@@ -167,9 +168,10 @@ test('L3 the counter-trend warning is visible without a click and stays when the
     if (warnOn) await expect(warn.first(), 'the warning vanished when the fold opened').toBeVisible();
     await toggle.click(); await page.waitForTimeout(500); expect(await state(), 'the fold did not close').toBe('0');
     if (warnOn) await expect(warn.first(), 'the warning vanished when the fold closed').toBeVisible();
-    const pb = part(page, 'pullback-warning');
-    if (await pb.isVisible().catch(() => false)) console.log('[LAYOUT] a pullback warning is shown');
-    else await expect(page.getByTestId('pullback-none'), 'no pullback warning is shown and no "none" line either: that panel has no home').toBeVisible();
+    /* the pullback warning lives in the Market tab: its home. Open it: either the warning or the "nothing to warn of" line must be there (an empty tab is the defect) */
+    await page.locator('[role="tab"]').filter({ hasText: /^Market$/ }).first().click(); await page.waitForTimeout(800);
+    const pb = part(page, 'pullback-warning'); await expect(pb, 'the Market tab has no pullback panel').toBeVisible();
+    expect(await pb.innerText(), 'the pullback panel is empty').toMatch(/\S/);
   } finally { await ctx.close().catch(() => {}); }
 });
 
@@ -177,7 +179,7 @@ for (const lang of ['ru', 'ko', 'zh']) for (const [w, h] of SIZES) {
   test(`L7 ${lang} ${w}: the verdict row and panels do not cut text or scroll sideways`, async ({ browser }) => {
     test.setTimeout(240_000);
     /* signed OUT: a signed-in account takes its language from the account, a visitor from the saved preference */
-    const ctx = await browser.newContext({ viewport: { width: w, height: h } }); await ctx.addInitScript(init(lang)); const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);
+    const ctx = await browser.newContext({ viewport: { width: w, height: h } }); await initScript(ctx, lang); const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);
     try {
       await page.goto('/arena?coin=btc&tf=15m', { waitUntil: 'domcontentloaded', timeout: 90_000 }); await expect(part(page, 'verdict-row')).toBeVisible({ timeout: 60_000 }); await page.waitForTimeout(8000);
       const r = await page.evaluate(() => {
@@ -196,7 +198,7 @@ for (const lang of ['ru', 'ko', 'zh']) for (const [w, h] of SIZES) {
 for (const [w, h] of [[390, 844], [768, 1000]] as Array<[number, number]>) {
   test(`L8 ${w}: below 981 the new desktop parts are not drawn and the phone's Layers button is`, async ({ browser }) => {
     test.setTimeout(180_000);
-    const ctx = await signedInContext(browser, 'a', { viewport: { width: w, height: h }, theme: 'dark' }); await ctx.addInitScript(init('en'));
+    const ctx = await signedInContext(browser, 'a', { viewport: { width: w, height: h }, theme: 'dark' }); await initScript(ctx, 'en');
     const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);
     try {
       await gotoSignedIn(page, '/arena?coin=btc&tf=15m'); await page.waitForTimeout(9000);
