@@ -57,6 +57,8 @@ interface Props {
   planChecking?: boolean;
   /** What each chart overlay is doing right now, from strategyRegistry's overlayStates() - the same values the chart draws from.
    *  Absent = every layer reads as always on. */
+  /** The picked strategy's name when it needs the RSI pane (RSI divergence) and the trader's own RSI switch is off: the pane is on screen, so the chip says it is on and why, and cannot be switched off while the strategy needs it. */
+  rsiByStrategy?: string | null;
   overlays?: Record<'EMA_RIBBON' | 'RSI' | 'SR' | 'LIQ_CLUSTERS' | 'GEX', OverlayState>;
   /** Flip the chart's S/R or Liq layer: the same switch as the chart toolbar. */
   /* S/R and Liq clusters are Pro on coins outside BTC/ETH/SOL (owner, 2026-11-17): their chips show the lock and a tap opens the page's upgrade prompt. */
@@ -127,14 +129,14 @@ function ParamRow({ spec, value, readOnly, onChange }: {
 
 /* A CHART LAYERS chip (EMA ribbon, RSI, S/R, Liq clusters): a real role="switch" button synced to the chart. Display only (owner, 2026-11-17).
    `unavailable` (a coin with no such layer) shows an off, disabled chip rather than hiding it. */
-function LayerChip({ name, on, unavailable, locked = false, onToggle }: { name: string; on: boolean; unavailable: boolean; locked?: boolean; onToggle: () => void }) {
+function LayerChip({ name, on, unavailable, locked = false, forced = false, onToggle }: { name: string; on: boolean; unavailable: boolean; locked?: boolean; forced?: boolean; onToggle: () => void }) {
   const { t } = useLabels();
   return (
     <button
       type="button"
       role="switch"
       aria-checked={on}
-      disabled={unavailable}
+      disabled={unavailable || forced}
       className={`strat-layer-chip${on && !locked ? ' on' : ''}${locked ? ' arena-deep-locked' : ''}`}
       title={unavailable ? t('STRATEGY_PANEL_LAYER_UNAVAILABLE') : undefined}
       onClick={onToggle}
@@ -145,7 +147,7 @@ function LayerChip({ name, on, unavailable, locked = false, onToggle }: { name: 
   );
 }
 
-export default function StrategyPanel({ planChecking = false, layersLocked = false, overlays, onOverlayToggle, status, onRetry, selected, onSelectedChange, params, onParamsChange, onRun, runGate, strategy, onStrategyPick, strategyState, coin, tf }: Props) {
+export default function StrategyPanel({ planChecking = false, layersLocked = false, rsiByStrategy = null, overlays, onOverlayToggle, status, onRetry, selected, onSelectedChange, params, onParamsChange, onRun, runGate, strategy, onStrategyPick, strategyState, coin, tf }: Props) {
   const loaded = status === 'ready';
   const { user, loading: authLoading, entitlementStatus, retryEntitlements } = useAuth();
   const planLabel = strategyPlanLabel({ signedIn: !!user, authLoading, entitlementStatus });
@@ -391,7 +393,7 @@ export default function StrategyPanel({ planChecking = false, layersLocked = fal
           <div className="strat-lbl" title={t('STRATEGY_PANEL_LAYERS_ALWAYS_LINE')}><span>{t('STRATEGY_PANEL_SECTION_LAYERS')}</span></div>
           <div className="strat-layers">
             <LayerChip name={t('STRATEGY_PANEL_LAYER_EMA_SHORT')} on={layer('EMA_RIBBON') !== 'off'} unavailable={false} onToggle={() => onOverlayToggle?.('EMA_RIBBON')} />
-            <LayerChip name={t('STRATEGY_PANEL_LAYER_RSI_SHORT')} on={layer('RSI') !== 'off'} unavailable={false} onToggle={() => onOverlayToggle?.('RSI')} />
+            <LayerChip name={rsiByStrategy && layer('RSI') === 'off' ? t('STRATEGY_PANEL_LAYER_RSI_BY_STRATEGY', { strategy: rsiByStrategy }) : t('STRATEGY_PANEL_LAYER_RSI_SHORT')} on={layer('RSI') !== 'off' || !!rsiByStrategy} forced={!!rsiByStrategy && layer('RSI') === 'off'} unavailable={false} onToggle={() => onOverlayToggle?.('RSI')} />
             <LayerChip name={t('STRATEGY_PANEL_LAYER_SR_SHORT')} on={layer('SR') === 'on' || layer('SR') === 'always'} locked={layersLocked} unavailable={layer('SR') === 'none'} onToggle={() => onOverlayToggle?.('SR')} />
             <LayerChip name={t('STRATEGY_PANEL_LAYER_LIQ_SHORT')} on={layer('LIQ_CLUSTERS') === 'on' || layer('LIQ_CLUSTERS') === 'always'} locked={layersLocked} unavailable={layer('LIQ_CLUSTERS') === 'none' && !layersLocked} onToggle={() => onOverlayToggle?.('LIQ_CLUSTERS')} />
           </div>

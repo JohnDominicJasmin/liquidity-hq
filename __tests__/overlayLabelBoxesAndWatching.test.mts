@@ -30,9 +30,23 @@ test('B1. solidTint: 8% of the ink over the background, opaque; hex and rgb inks
 test('B2. the label is a stroke_fill box with a 1 px same-ink border, and the stacking step is not smaller than the box', () => {
   const m = chart.match(/const labelStyles = \(ink: string\) => \(\{([^}]*)\}\);/); assert.ok(m, 'labelStyles not found'); const s = m![1];
   for (const frag of ["style: 'stroke_fill'", 'color: ink', 'size: 10', 'borderSize: 1', 'paddingTop: 2', 'paddingBottom: 2', 'backgroundColor: solidTint(ink, 0.08)', 'borderColor: withAlpha(ink, 0.55)']) assert.ok(s.includes(frag), `the label box lost: ${frag}`);
-  const boxH = 10 + 2 + 2 + 2 * 1; const step = Number(/lift \+= (\d+);/.exec(chart)![1]), trigger = Number(/Math\.abs\(oy - c\.y\) < (\d+)\) lift/.exec(chart)![1]);
-  assert.ok(step >= boxH - 1 && trigger >= step, `stack step ${step} / trigger ${trigger} vs box ${boxH}: two close labels would overlap`);
+  const boxH = 10 + 2 + 2 + 2 * 1; const gap = Number(/const GAP = (\d+)/.exec(chart)![1]);
+  assert.ok(gap >= boxH - 1, `keep-apart gap ${gap} vs box ${boxH}: two close labels would overlap`);
   assert.equal(chart.split("styles: labelStyles(ink)").length - 1, 2, 'both label figures (level line label and the end label) must use the box style');
+});
+/* B2b (#3465, QA matrix 2026-12-21: 82 cells with stacked level labels): the REAL keep-apart pass is cut out of KLineProChart and run on label rows. */
+test('B2b. close labels are pushed at least GAP apart inside the pane: from the top down, then from the bottom up', () => {
+  const a = chart.indexOf('items.sort((a, b) => a.y - b.y || a.k - b.k);'); const z = chart.indexOf('const mine = items.find(q => q.k === rank);', a); assert.ok(a > 0 && z > a, 'CONTROL: the keep-apart pass was not found');
+  const g0 = chart.lastIndexOf('const GAP = ', a); assert.ok(g0 > 0 && a - g0 < 1500, 'CONTROL: the GAP line was not found'); const decl = chart.slice(g0, chart.indexOf(';', g0) + 1);
+  const run = new Function('items', 'paneH', `${decl}\n${chart.slice(a, z)}\nreturn { items, GAP, LO, HI };`) as (items: Array<{ k: number; y: number }>, paneH: number) => { items: Array<{ k: number; y: number }>; GAP: number; LO: number; HI: number };
+  const ys = (ys: number[], paneH = 300) => run(ys.map((y, k) => ({ k, y })), paneH);
+  const tight = ys([100, 102, 104]); const t = tight.items.map((q) => q.y).sort((p, q) => p - q);
+  assert.ok(t[1] - t[0] >= tight.GAP && t[2] - t[1] >= tight.GAP, `three labels 2 px apart are not kept ${tight.GAP} apart: ${t}`);
+  const top = ys([5, 6]).items.map((q) => q.y).sort((p, q) => p - q); assert.ok(top[0] >= 10 && top[1] - top[0] >= 15, `labels at the top: ${top}`);
+  const bot = ys([296, 297], 300).items.map((q) => q.y).sort((p, q) => p - q); assert.ok(bot[1] <= 296 && bot[1] - bot[0] >= 15, `labels at the bottom run out of the pane: ${bot}`);
+  const far = ys([40, 200]).items.map((q) => q.y); assert.deepEqual(far, [40, 200], 'labels already far apart must not move');
+  /* 16 labels fit the 300 px pane at 15 px (about 19 do); beyond that no rule can keep them apart and inside */
+  const crowd = ys(Array.from({ length: 16 }, (_, i) => 100 + i)).items; for (const q of crowd) assert.ok(q.y >= 10 && q.y <= 296, `a label left the pane: ${q.y}`);
 });
 test('B3. role colours: accent for watch/confirm, amber for wrong-if, neutral for reference', () => {
   assert.ok(chart.includes("resolveCssColor(role === 'invalid' ? 'var(--amber)' : role === 'ref' ? 'var(--txt2)' : 'var(--accent)')"), 'the role-to-colour mapping changed');

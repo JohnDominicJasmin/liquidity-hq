@@ -578,6 +578,8 @@ export function binanceFuturesSymbol(coin: string): string | undefined {
  * XAUUSDT and ONUSDT perpetuals, so their funding, open interest and taker volume exist: the symbols are named here for the derivatives reads only (the charts still price them from Bybit). `anthropic` (a pre-IPO row) is the
  * reverse: the row claims ANTHROPICUSDT but Binance does not list it as TRADING, so the derivatives strategies must say "not available" rather than run and fail the read. Re-check against exchangeInfo before adding to either. */
 const FUTURES_ONLY_SYMBOL: Record<string, string> = { xau: 'XAUUSDT', on: 'ONUSDT' };
+/** The Binance futures symbols the generated universe leaves out and Binance does list (`xau`, `on`): the klines route admits them on `source=binance-futures`, because the derivatives strategies read taker volume from them (QA matrix 2026-12-21: XAU asked for XAUUSDT and got a 400; Binance's own fapi answers it). */
+export const FUTURES_ONLY_BINANCE_SYMBOLS: readonly string[] = Object.values(FUTURES_ONLY_SYMBOL);
 const NO_BINANCE_FUTURES = new Set(['anthropic']);
 
 /** The coin's Bybit FUTURES symbol, from the universe row. A named function (not `BYBIT_SYMS`) so the Funding table reads the whole universe row, the same way `binanceFuturesSymbol` does. */
