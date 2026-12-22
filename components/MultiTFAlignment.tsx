@@ -7,7 +7,6 @@ import { useAuth } from '@/components/AuthProvider';
 import { isGatedTf } from '@/lib/limits';
 import { formatRsi } from '@/lib/rsi';
 import { publishVerdict, clearVerdict } from '@/lib/arenaVerdicts';
-import { Lock } from '@/components/icons';
 
 /* A stored capital label shown in sentence case (M6 item 1). Kept local: this file's test loads it with a fixed list of modules. */
 const sentenceCase = (s: string): string => s.charAt(0) + s.slice(1).toLowerCase();
@@ -153,7 +152,7 @@ function RsiRow({ tf, rsi, bias, last, locked }: { tf: string; rsi: number | nul
           {!locked && <BiasBadge bias={bias} />}
         </div>
         {/* THE LOCK IS SAID: a blurred row alone read as broken data. The same lock and "Pro" as the chart toolbar's locked timeframes. */}
-        {locked && <span className="tf-lock" data-testid="tf-locked-pro"><Lock size={10} aria-hidden="true" />{t('ARENA_VERDICT_PRO')}</span>}
+        {locked && <span className="tf-lock" data-testid="tf-locked-pro"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>{t('ARENA_VERDICT_PRO')}</span>}
       </div>
     </div>
   );

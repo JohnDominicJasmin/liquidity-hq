@@ -3120,7 +3120,7 @@ function ArenaContent() {
         const res = d?.price ? computeDistributionScore(distInputsFromCoin(d, belowVwapHeld)) : null;
         if (!res || res.score < 45) {
           /* NOTHING TO WARN OF IS SAID, NOT LEFT BLANK (approved Arena layout, 2026-12-22): from 981 px the Market tab would be an empty panel; this line says what it is for. Hidden below 981 px, where the tab has not changed. No price yet: the panel says it is waiting, never "none". */
-          return <div className="arena-pullback-none" data-testid="pullback-none"><span className="arena-pullback-h">{t('ARENA_PULLBACK_TITLE')}</span><b>{res ? t('ARENA_PULLBACK_NONE') : store.pricesFailed ? t('ARENA_PULLBACK_FEED_DOWN') : t('ARENA_VERDICT_LOADING')}</b>{res ? <span className="arena-pullback-hint">{t('ARENA_PULLBACK_NONE_HINT')}</span> : store.pricesFailed ? <span className="arena-pullback-hint">{t('ARENA_PULLBACK_FEED_RETRY')}</span> : null}</div>;
+          return <div className="arena-pullback-none" data-testid="pullback-none"><span className="arena-pullback-h">{t('ARENA_PULLBACK_TITLE')}</span><b>{d?.price ? t('ARENA_PULLBACK_NONE') : store.pricesFailed ? t('ARENA_PULLBACK_FEED_DOWN') : t('ARENA_VERDICT_LOADING')}</b>{d?.price ? <span className="arena-pullback-hint">{t('ARENA_PULLBACK_NONE_HINT')}</span> : store.pricesFailed ? <span className="arena-pullback-hint">{t('ARENA_PULLBACK_FEED_RETRY')}</span> : null}</div>;
         }
         const col = distributionColor(res.score);
         return (
