@@ -401,6 +401,10 @@ export default function LiqTerminal() {
             </div>
           )}
 
+          {/* THE CLUSTER CARD'S SPACE IS HELD UNTIL ITS FIRST ROWS LAND (live-site audit 2026-12-22, #1185: /liq at 1280 shifted 0.25). The card is left out while there is nothing to list and then pushed the stats row and everything under it down by its own 506-542 px. Held for the same grace the map's placeholder gets; after it the card stays left out, as before. */}
+          {!graceOver && realClusters.every(c => c.coin.toLowerCase() !== coin) && (
+            <div className="liq-cl-hold" aria-hidden="true"><SkeletonBar width={160} height={14} radius={4} /></div>
+          )}
           <RealClusters clusters={realClusters.filter(c => c.coin.toLowerCase() === coin).slice(0, 8)} currentPrice={cd.price} histOnly={histOnly} readAt={histReadAt} partial={histPartial} />
 
           <div className="liq-stats-row">
