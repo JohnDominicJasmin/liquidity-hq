@@ -144,4 +144,37 @@ test.describe('Arena read on chart', () => {
       await page.locator('[data-testid="clear-from-chart"]').click(); await page.waitForTimeout(1500); expect(group(await snapOf(page), 'strategy_box').length, 'Clear from chart left the box on the chart').toBe(0);
     } finally { await ctx.close().catch(() => {}); }
   });
+  /* RC7: THE SELL SIDE (Dev's Channel-breakout SELL series, checked with the real detectChannel / strategyCallFrom / callStatus): 641 candles, the breakdown bar is the last: SELL, entry 162.1, stop 163.64888873943363, target 149.1511112605664, R:R 8.4 (a long, thin box); candle 641: inside = open, target hit, stopped. x500 on every price. */
+  const channelSellRows = (extra: 'inside' | 'target' | 'stopped') => {
+    const out: Array<[number, number, number, number]> = []; let prev = 0;
+    for (let i = 0; i <= 640; i++) { const close = i === 640 ? 162.1 : 100 + 0.1 * i - 1.5 * Math.sin((2 * Math.PI * i) / 24); const open = i === 0 ? close : prev; out.push([open, Math.max(open, close) + 0.3, Math.min(open, close) - 0.3, close]); prev = close; }
+    const k = 500; const rows = out.map((r) => r.map((v) => v * k) as [number, number, number, number]);
+    const extraRow = extra === 'inside' ? [162.1, 162.4, 161.7, 162.0] : extra === 'target' ? [162.1, 162.2, 148.9, 149.5] : [162.1, 163.8, 161.9, 163.6];
+    rows.push(extraRow.map((v) => v * k) as [number, number, number, number]); return rows;
+  };
+  for (const [name, extra, word] of [['RC7a a SELL on candle N, the next candle stays inside: the box is open', 'inside', null], ['RC7b a SELL whose next candle reaches the target says Target hit', 'target', /target hit/i], ['RC7c a SELL whose next candle reaches the stop says Stopped', 'stopped', /stopped/i]] as const) test(name, async ({ browser }, ti) => {
+    const rows = channelSellRows(extra); const last = rows.length - 1; const tEnd = Math.floor(Date.now() / 900_000) * 900_000 - 900_000;
+    const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 1000 }, theme: 'dark' }); await ctx.addInitScript(init);
+    const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);
+    await page.route('**/api/market/klines**', async (r) => {
+      const u = new URL(r.request().url()); if (u.searchParams.get('symbol') !== 'BTCUSDT' || u.searchParams.get('interval') !== '15') return r.fallback();
+      const lim = Number(u.searchParams.get('limit') ?? 1000); const list = rows.map(([o, h, l, c], i) => [String(tEnd - (last - i) * 900_000), String(o), String(h), String(l), String(c), '100', String(100 * c)]).reverse().slice(0, lim);
+      return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ retCode: 0, retMsg: 'OK', result: { symbol: 'BTCUSDT', category: 'linear', list }, retExtInfo: {}, time: Date.now() }) });
+    });
+    try {
+      await gotoSignedIn(page, '/arena?coin=btc&tf=15m'); await openStrategyPanel(page); await page.waitForTimeout(9000);
+      await page.locator('[data-testid="strategy-set-select"]').selectOption('channel'); await page.waitForTimeout(12_000);
+      const verdict = (await page.locator('[data-testid="strategy-call-verdict"]').first().innerText().catch(() => '(no verdict box)')).replace(/\s+/g, ' ');
+      const s = await snapOf(page); const box = group(s, 'strategy_box'); const texts = box.map((o) => `${o.name}:${JSON.stringify(o.extendData ?? o.label ?? '')}`); const vals = box.flatMap((o) => o.points.map((p) => p.value ?? 0)).filter(Boolean);
+      console.log(`[READCHART] ${name.slice(0, 4)} verdict "${verdict.slice(0, 70)}"; box overlays ${box.length}; values ${JSON.stringify([...new Set(vals.map((v) => Math.round(v * 100) / 100))].slice(0, 8))}; texts ${JSON.stringify(texts.slice(0, 4))}`);
+      expect(verdict, 'the channel breakdown on candle N is not a SELL').toMatch(/sell/i); expect(box.length, 'a live SELL draws no position box').toBeGreaterThan(0);
+      const near = (t: number) => vals.some((v) => Math.abs(v - t) / t < 1e-4);
+      expect(near(81_050), 'no entry line at 81,050').toBe(true); expect(near(81_824.4444), 'no stop at 81,824.44').toBe(true); expect(near(74_575.5556), 'no target at 74,575.56').toBe(true);
+      expect(texts.join(' '), 'the SELL box shows its R:R').toMatch(/R:R 8\.4/); expect(texts.join(' ')).toMatch(/"entryText":"Entry \$81,050"/);
+      if (word) expect(texts.join(' '), `the box does not say ${word}`).toMatch(word); else expect(texts.join(' '), 'an open call must not say Target hit or Stopped').not.toMatch(/target hit|stopped/i);
+      await expect(page.locator('[data-arena-part="drawn-from"]')).toContainText(/from strategy: channel breakout/i);
+      await ti.attach(`position-box-sell-${extra}-1280-dark`, { body: await page.screenshot(), contentType: 'image/png' });
+      await page.locator('[data-testid="clear-from-chart"]').click(); await page.waitForTimeout(1500); expect(group(await snapOf(page), 'strategy_box').length, 'Clear from chart left the box').toBe(0);
+    } finally { await ctx.close().catch(() => {}); }
+  });
 });
