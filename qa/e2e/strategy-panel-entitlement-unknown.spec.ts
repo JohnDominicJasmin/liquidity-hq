@@ -63,8 +63,9 @@ test.describe('Strategy Panel does not assert a free plan while entitlement is u
       await expect(panel.locator('button.strat-ind-chip'),
         'the indicator chip grid must not render while the plan is unknown - a Pro account capped at one chip is the fail-closed ' +
         'direction #1119 forbids').toHaveCount(0);
-      await expect(panel.locator('select.strat-sel'),
-        'the strategy-set selector must not render while the plan is unknown').toHaveCount(0);
+      /* #3496/#3498: the strategy picker is the row under the chart, not inside the panel; while the plan cannot be verified no strategy button may be enabled */
+      await expect(page.locator('[data-arena-part="strategy-picker"] [data-arena-strategy]:not(:disabled)'),
+        'a strategy button is enabled while the plan is unknown').toHaveCount(0);
 
       // Untouched by the fix, and worth pinning: the card replaces the
       // selection UI, not the whole panel.
@@ -178,10 +179,10 @@ test.describe('Strategy Panel does not assert a free plan while entitlement is u
         timeout: 15_000,
       }).toBeGreaterThan(0);
 
-      const select = panel.locator('select.strat-sel');
+      const rowButtons = page.locator('[data-arena-part="strategy-picker"] [data-arena-strategy]');
       const chips = panel.locator('button.strat-ind-chip');
-      await expect(select, 'the strategy-set select is missing').toBeVisible({ timeout: 15_000 });
-      await expect(select, 'the strategy-set select must be DISABLED while the plan is unsettled').toBeDisabled({ timeout: 10_000 });
+      await expect(rowButtons.first(), 'the strategy row is missing').toBeVisible({ timeout: 15_000 });
+      await expect(page.locator('[data-arena-part="strategy-picker"] [data-arena-strategy]:not(:disabled)'), 'every strategy button must be DISABLED while the plan is unsettled').toHaveCount(0, { timeout: 10_000 });
       await expect(chips.first(), 'no indicator chips rendered').toBeVisible({ timeout: 15_000 });
       const n = await chips.count();
       for (let i = 0; i < n; i++) {
@@ -197,7 +198,7 @@ test.describe('Strategy Panel does not assert a free plan while entitlement is u
       const pressedBefore = await pressedNow();
       // A forced tap on a disabled chip and a forced pick on the disabled select must do nothing and save nothing.
       await chips.first().click({ force: true, timeout: 3_000 }).catch(() => { /* disabled: the expected outcome */ });
-      await select.selectOption('custom', { force: true, timeout: 3_000 }).catch(() => { /* disabled: the expected outcome */ });
+      await page.locator('[data-arena-strategy="custom"]').first().click({ force: true, timeout: 3_000 }).catch(() => { /* disabled: the expected outcome */ });
       await page.waitForTimeout(1_500);
       expect(writes, 'a write of the saved selection was issued while the plan was unsettled').toHaveLength(0);
       expect(await pressedNow(), 'the set of selected chips changed while the plan was unsettled (before: ' + JSON.stringify(pressedBefore) + ')').toEqual(pressedBefore);

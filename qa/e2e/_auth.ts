@@ -624,6 +624,15 @@ export async function pickStrategy(page: import('@playwright/test').Page, id: st
   await btn.scrollIntoViewIfNeeded().catch(() => {}); await btn.evaluate((e) => (e as HTMLElement).click()); await page.waitForTimeout(600); return 'row';
 }
 
+/** THE STRATEGY ROW (the one picker since #3496/#3498; the dropdown is gone): its buttons, which one is active (aria-pressed and .on), and which are enabled. A strategy that cannot run on this coin and timeframe is a disabled button with a title; all buttons are disabled while the plan or the settings are still loading. */
+export const strategyRowButtons = (page: import('@playwright/test').Page) => page.locator('[data-arena-part="strategy-picker"] [data-arena-strategy]');
+export async function activeStrategy(page: import('@playwright/test').Page): Promise<string | null> {
+  return strategyRowButtons(page).evaluateAll((els) => (els.find((e) => e.getAttribute('aria-pressed') === 'true')?.getAttribute('data-arena-strategy')) ?? null);
+}
+export async function enabledStrategyIds(page: import('@playwright/test').Page): Promise<string[]> {
+  return strategyRowButtons(page).evaluateAll((els) => els.filter((e) => !(e as HTMLButtonElement).disabled).map((e) => e.getAttribute('data-arena-strategy') ?? ''));
+}
+
 /** SET A CHART LAYER ON EITHER LAYOUT: at 981 px and up the layers live ONCE in the chart toolbar (EMA ribbon, RSI, S/R, Structure, Liq: buttons with aria-pressed); below that they are the switches inside the Strategy panel (opened here). Resolves when the control reads the wanted state, or says it could not. */
 export type ChartLayer = 'ema' | 'rsi' | 'sr' | 'structure' | 'liq';
 const LAYER_TEXT: Record<ChartLayer, RegExp> = { ema: /^\s*EMA ribbon/i, rsi: /^\s*RSI/i, sr: /^\s*S\/R/i, structure: /^\s*Structure/i, liq: /^\s*Liq/i };

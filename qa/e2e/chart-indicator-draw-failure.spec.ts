@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { signedInContext, gotoSignedIn, openStrategyPanel, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
+import { signedInContext, gotoSignedIn, openStrategyPanel, AUTH_READY, AUTH_SKIP_REASON, pickStrategy } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
 import { chip } from './_shared';
 import { writesAccountA } from './_one-at-a-time';
@@ -99,7 +99,7 @@ async function openArena(browser: import('@playwright/test').Browser, flagAtLoad
   await gotoSignedIn(page, '/about');
   await resetStrategySelection(page, []);
   await page.goto('/arena'); await openStrategyPanel(page);
-  await page.locator('select.strat-sel').selectOption('custom');
+  await pickStrategy(page, 'custom');
   await expect(page.locator('canvas').first(), 'no chart canvas ever rendered - this run measured nothing').toBeVisible({ timeout: 30_000 });
   return { ctx, page, badge: page.getByText(BADGE) };
 }

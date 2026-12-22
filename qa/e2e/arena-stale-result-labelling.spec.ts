@@ -1,5 +1,5 @@
 import { test, expect, type Page, type Browser } from '@playwright/test';
-import { signedInContext, gotoSignedIn, openStrategyPanel, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
+import { signedInContext, gotoSignedIn, openStrategyPanel, AUTH_READY, AUTH_SKIP_REASON, pickStrategy } from './_auth';
 import { servedLabels, chip } from './_shared';
 import { installPaidAiFence } from './_no-paid-ai';
 import { writesAccountA } from './_one-at-a-time';
@@ -126,7 +126,7 @@ async function arrangeFreshRead(browser: Browser, firstPick: string[]) {
   /* CHIP TAPS ARE NO-OPS UNTIL THE PLAN IS KNOWN (#2406): wait for the PRO badge before the first tap, or a tap on a phone, where the plan read lands late, does nothing (release run 43831779582, mobile, passed on retry). */
   await expect(page.locator('.plan-badge-pro').first(), "the Pro account's plan never resolved, so a chip tap would be a no-op").toBeVisible({ timeout: 45_000 });
 
-  await page.locator('select.strat-sel').selectOption('custom');
+  await pickStrategy(page, 'custom');
   for (const name of firstPick) {
     const el = chip(page, name);
     await el.click();
