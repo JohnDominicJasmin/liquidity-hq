@@ -4,7 +4,7 @@
  *   N3 a failed settings read: ONE message (role alert) and one Try again on every tab, the Strategy panel carries no copy of it; Try again works and clears it
  *   N4 the daily counts show the real limits of the plan (lib/limits.ts AI_LIMITS) and the reset time on the user's own clock (the browser runs in Asia/Kolkata: midnight UTC is 5:30 AM there) */
 import { test, expect, type Page } from '@playwright/test';
-import { signedInContext, gotoSignedIn, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
+import { signedInContext, gotoSignedIn, setLayer, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
 import { installSyntheticSocket } from './_fixtures';
 import { AI_LIMITS } from '../../lib/limits';
@@ -29,7 +29,7 @@ for (const who of ['a', 'b'] as const) {
     const { ctx, page } = await open(browser, who);
     try {
       const strip = page.getByTestId('market-strip'); await expect(strip, 'no market strip').toBeVisible();
-      const items = await strip.locator('.cms-strip-item:not(.cms-strip-extra)').evaluateAll((els) => els.map((e) => ({ label: (e.querySelector('.cms-strip-label')?.textContent ?? '').replace(/\s+/g, ' ').trim(), val: (e.querySelector('.cms-strip-val')?.textContent ?? '').replace(/\s+/g, ' ').trim() })));
+      const items = await strip.locator('.cms-strip-item:not(.cms-strip-extra)').evaluateAll((els) => els.map((e) => ({ label: (e.querySelector('.cms-strip-label')?.textContent ?? '').replace(/\s+/g, ' ').trim(), val: ((e.querySelector('.cms-strip-val') as HTMLElement | null)?.innerText ?? '').replace(/\s+/g, ' ').trim() })));   /* innerText: only what is drawn (the strip holds a long and a short wording and shows one) */
       await wideTab(page, 'market').click(); await page.waitForTimeout(1000);
       const pane = page.locator('[data-arena-part="market-snapshot"]').first(); await expect(pane, 'the Market tab shows no snapshot').toBeVisible();
       const text = ((await pane.innerText()) ?? '').replace(/\s+/g, ' ');
@@ -113,5 +113,22 @@ test('N3p a failed settings read on a phone: one message and one Try again on ea
     for (const id of ['ai-read', 'strategy', 'ribbon', 'signals', 'times', 'market', 'history']) { await page.locator(`[data-testid="arena-tabs"] [data-arena-tab="${id}"]`).first().click(); await page.waitForTimeout(700); const n = await err.count(); if (n !== 1) problems.push(`${id}: ${n} messages`); if (!(await err.first().isVisible())) problems.push(`${id}: not visible`); if ((await err.locator('button').count()) !== 1) problems.push(`${id}: not exactly one Try again`); }
     console.log(`[N3p] problems ${JSON.stringify(problems)}`);
     expect(problems).toEqual([]);
+  } finally { await ctx.close().catch(() => {}); }
+});
+
+/* N5 (#3504, PM from the #3503 shots): with the Hyperliquid levels unavailable the note is drawn in the chart's TOP-LEFT stack, not over the time labels at the bottom (it did at 981 px) */
+for (const w of [390, 981, 1280]) test(`N5 ${w}: the Hyperliquid-unavailable note is at the top of the chart, clear of the time labels`, async ({ browser }) => {
+  test.setTimeout(300_000);
+  const ctx = await signedInContext(browser, 'a', { viewport: { width: w, height: w < 500 ? 844 : 900 } });
+  await ctx.addInitScript(() => { try { localStorage.setItem('lhq_lang_v1', 'en'); localStorage.setItem('lhq_analytics_consent_v1', 'denied'); } catch { /* private */ } });
+  const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);
+  await page.route('**/api/hl-levels**', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"qa-stub"}' }));
+  try {
+    await gotoSignedIn(page, '/arena?coin=btc&tf=15m'); await page.waitForTimeout(9000); await setLayer(page, 'liq', true).catch(() => {});
+    const note = page.getByTestId('chart-hl-unavailable'); await expect(note, 'no Hyperliquid-unavailable note with the levels answering 503').toBeVisible({ timeout: 40_000 });
+    expect(await note.getAttribute('role'), 'the note is not a status').toBe('status');
+    const m = await page.evaluate(() => { const n = document.querySelector('[data-testid="chart-hl-unavailable"]') as HTMLElement; const c = document.querySelector('[data-arena-part="chart"]') as HTMLElement; const r = n.getBoundingClientRect(); const cr = c.getBoundingClientRect(); return { top: Math.round(r.top - cr.top), bottom: Math.round(r.bottom - cr.top), chartH: Math.round(cr.height), left: Math.round(r.left - cr.left), inside: r.top >= cr.top - 1 && r.bottom <= cr.bottom + 1 }; });
+    console.log(`[N5] ${w} ${JSON.stringify(m)}`);
+    expect(m.inside, 'the note is outside the chart').toBe(true); expect(m.bottom, 'the note is not in the top part of the chart').toBeLessThan(110); expect(m.chartH - m.bottom, 'the note is within 40 px of the chart bottom, where the time labels are').toBeGreaterThan(40);
   } finally { await ctx.close().catch(() => {}); }
 });
