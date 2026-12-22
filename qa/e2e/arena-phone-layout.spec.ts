@@ -138,6 +138,53 @@ for (const who of WHOS) for (const [w, h] of WIDTHS) for (const theme of THEMES)
   });
 }
 
+for (const who of WHOS) for (const w of [390, 768]) if ((!process.env.AUDIT_W || Number(process.env.AUDIT_W) === w) && (!process.env.AUDIT_THEME || process.env.AUDIT_THEME === 'dark')) test(`P11 ${who} ${w}: the 16 strategies plus Let the read choose and Custom are all visible after scrolling the row, each takes a real tap, exactly one looks selected`, async ({ browser }) => {
+  /* PM, 2026-12-22 (#3501): up to 980 px Let the read choose and Custom were display: none and a phone user could not choose either, while every spec stayed green because pickStrategy clicked inside the page. This test only uses what a person has: it needs the button VISIBLE, scrolls the row, taps with a real mouse click and reads which buttons look selected. The settings write is stubbed (nothing reaches the fixture). */
+  test.setTimeout(420_000);
+  const { ctx, page } = await open(browser, who, w, w < 500 ? 844 : 1024, 'dark');
+  try {
+    await page.route(/\/api\/settings(\?|$)/, async (r) => { if (r.request().method() === 'GET') return r.fallback(); const body = (r.request().postDataJSON() ?? {}) as Record<string, unknown>; return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ accepted: Object.keys(body).filter((k) => k !== 'knownAsOf'), rejected: [], settings: null }) }); });
+    const btns = page.locator('[data-arena-part="strategy-picker"] [data-arena-strategy]');
+    const pressedNow = () => btns.evaluateAll((els) => els.filter((e) => e.getAttribute('aria-pressed') === 'true').map((e) => e.getAttribute('data-arena-strategy')));
+    const ids = await btns.evaluateAll((els) => els.map((e) => e.getAttribute('data-arena-strategy') ?? ''));
+    expect(ids.length, `the row holds ${ids.length} buttons: Let the read choose, Custom and 16 strategies expected`).toBe(18); expect(ids.slice(0, 2), 'Let the read choose and Custom come first').toEqual(['auto', 'custom']);
+    const first = await pressedNow(); expect(first.length, `on arrival ${JSON.stringify(first)} look selected: exactly one expected`).toBe(1);
+    const problems: string[] = []; const gated: string[] = [];
+    for (const id of ids) {
+      const b = page.locator(`[data-arena-part="strategy-picker"] [data-arena-strategy="${id}"]`).first();
+      if (!(await b.isVisible())) { problems.push(`${id}: not visible (display: none or an empty box)`); continue; }
+      await b.scrollIntoViewIfNeeded({ timeout: 5_000 }).catch(() => {}); await page.waitForTimeout(450);
+      const m = await b.evaluate((e) => { const r = e.getBoundingClientRect(); const host = (e.closest('[data-testid="arena-strategy-row"]') ?? e.parentElement) as HTMLElement; const hr = host.getBoundingClientRect(); return { inside: Math.max(0, Math.min(r.right, hr.right) - Math.max(r.left, hr.left)) / Math.max(1, r.width), w: Math.round(r.width), h: Math.round(r.height) }; });
+      if (m.inside < 0.9) problems.push(`${id}: only ${Math.round(m.inside * 100)}% of it is inside the row after scrolling to it`);
+      if (await b.isDisabled()) { if (!(await b.getAttribute('title'))) problems.push(`${id}: disabled with no reason in its title`); gated.push(`${id} (disabled)`); continue; }
+      try { await b.click({ timeout: 8_000 }); } catch (e) { problems.push(`${id}: a real tap does not land (${String(e).split('\n')[0].slice(0, 120)})`); continue; }
+      await page.waitForTimeout(500);
+      const pressed = await pressedNow(); if (pressed.length !== 1 || pressed[0] !== id) problems.push(`${id}: after the tap ${JSON.stringify(pressed)} look selected (exactly [${id}] expected)`);
+      await page.keyboard.press('Escape').catch(() => {});
+    }
+    console.log(`[P11] ${who} ${w} buttons ${ids.length} disabled ${JSON.stringify(gated)} problems ${JSON.stringify(problems)}`);
+    expect(problems, `strategy row problems at ${w} px (${who})`).toEqual([]);
+  } finally { await ctx.close().catch(() => {}); }
+});
+
+/* P12 (Dev, #3502): the chart toolbar between 421 and 640 px. At 430 the EMA ribbon / RSI / S/R / Structure buttons came back into the one-row phone toolbar and pushed the timeframes out of sight while the older P4 check (one row, one selected) stayed green. This check needs what a person needs: 1m 5m 15m 1h 4h 1d, More, Layers and Fullscreen VISIBLE inside the screen, a real tap on a timeframe changes the selected one, and none of the four tool buttons is drawn. */
+for (const who of WHOS) for (const w of [390, 430, 500]) if ((!process.env.AUDIT_W || Number(process.env.AUDIT_W) === w) && (!process.env.AUDIT_THEME || process.env.AUDIT_THEME === 'dark')) test(`P12 ${who} ${w}: the toolbar shows the six timeframes, More, Layers and Fullscreen on screen, takes a real tap, and no tool button is drawn`, async ({ browser }) => {
+  test.setTimeout(300_000);
+  const { ctx, page } = await open(browser, who, w, 900, 'dark');
+  try {
+    const bar = page.locator('[data-arena-part="chart-controls"]').first(); await expect(bar).toBeVisible();
+    const seen = await bar.locator('.klc-tool-btn').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return { t: (e.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 24), vis: r.width > 0 && r.height > 0 && cs.display !== 'none' && cs.visibility !== 'hidden', left: Math.round(r.left), right: Math.round(r.right), w: Math.round(r.width), h: Math.round(r.height) }; }));
+    const shown = seen.filter((x) => x.vis); console.log(`[P12] ${who} ${w} ${JSON.stringify(shown)}`);
+    const names = shown.map((x) => x.t);
+    for (const want of ['1m', '5m', '15m', '1h', '4h', '1d']) { const x = shown.find((s) => s.t === want); expect(x, `${want} is not drawn in the toolbar at ${w} px (drawn: ${JSON.stringify(names)})`).toBeTruthy(); expect(x!.left, `${want} starts off the left edge`).toBeGreaterThanOrEqual(0); expect(x!.right, `${want} ends past the right edge (${x!.right} > ${w})`).toBeLessThanOrEqual(w); }
+    for (const re of [/^More/, /Layers/, /Fullscreen/]) expect(shown.some((s) => re.test(s.t) && s.right <= w && s.left >= 0), `${re} is not on screen at ${w} px (drawn: ${JSON.stringify(names)})`).toBe(true);
+    for (const re of [/^EMA ribbon/i, /^RSI/i, /^S\/R/i, /^Structure/i]) expect(shown.some((s) => re.test(s.t)), `${re} is drawn in the phone toolbar at ${w} px (drawn: ${JSON.stringify(names)})`).toBe(false);
+    expect(await bar.evaluate((e) => Math.round(e.getBoundingClientRect().height)), 'the toolbar is more than one row').toBeLessThanOrEqual(56);
+    const tf = bar.locator('.klc-tf-btn', { hasText: /^1h$/ }).first(); await tf.click({ timeout: 8_000 }); await page.waitForTimeout(1500);
+    expect(await bar.locator('.klc-tool-btn.on:visible').evaluateAll((els) => els.map((e) => (e.textContent ?? '').trim()).filter((t) => /^(1m|5m|15m|1h|2h|4h|1d|1w|1M)$/.test(t))), 'after a real tap on 1h only 1h looks selected').toEqual(['1h']);
+  } finally { await ctx.close().catch(() => {}); }
+});
+
 if (TAIL) {
 test('P1b each icon button DOES its job (Pro, 390): Quick and Deep send their read request, Ask opens the chat box, Set Alert opens the alert form', async ({ browser }) => {
   test.setTimeout(240_000);
@@ -169,35 +216,6 @@ test('P9 the chosen strategy is live in the picker, the chart, a Quick read requ
     expect(reads.join('\n'), 'the Quick read request does not carry the chosen strategy').toContain(pick);
     await page.waitForTimeout(2500); expect(writes.filter((a) => a.includes(pick)).length, 'the chosen strategy was never SAVED (a write that carries it)').toBeGreaterThan(0);
     await assertNoUnstubbedPaidAi(page, 'arena phone layout P9');
-  } finally { await ctx.close().catch(() => {}); }
-});
-
-for (const who of ['a', 'b'] as const) for (const w of [390, 768]) test(`P11 ${who} ${w}: the 16 strategies plus Let the read choose and Custom are all visible after scrolling the row, each takes a real tap, exactly one looks selected`, async ({ browser }) => {
-  /* PM, 2026-12-22 (#3501): up to 980 px Let the read choose and Custom were display: none and a phone user could not choose either, while every spec stayed green because pickStrategy clicked inside the page. This test only uses what a person has: it needs the button VISIBLE, scrolls the row, taps with a real mouse click and reads which buttons look selected. The settings write is stubbed (nothing reaches the fixture). */
-  test.setTimeout(420_000);
-  const { ctx, page } = await open(browser, who, w, w < 500 ? 844 : 1024, 'dark');
-  try {
-    await page.route(/\/api\/settings(\?|$)/, async (r) => { if (r.request().method() === 'GET') return r.fallback(); const body = (r.request().postDataJSON() ?? {}) as Record<string, unknown>; return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ accepted: Object.keys(body).filter((k) => k !== 'knownAsOf'), rejected: [], settings: null }) }); });
-    const btns = page.locator('[data-arena-part="strategy-picker"] [data-arena-strategy]');
-    const pressedNow = () => btns.evaluateAll((els) => els.filter((e) => e.getAttribute('aria-pressed') === 'true').map((e) => e.getAttribute('data-arena-strategy')));
-    const ids = await btns.evaluateAll((els) => els.map((e) => e.getAttribute('data-arena-strategy') ?? ''));
-    expect(ids.length, `the row holds ${ids.length} buttons: Let the read choose, Custom and 16 strategies expected`).toBe(18); expect(ids.slice(0, 2), 'Let the read choose and Custom come first').toEqual(['auto', 'custom']);
-    const first = await pressedNow(); expect(first.length, `on arrival ${JSON.stringify(first)} look selected: exactly one expected`).toBe(1);
-    const problems: string[] = []; const gated: string[] = [];
-    for (const id of ids) {
-      const b = page.locator(`[data-arena-part="strategy-picker"] [data-arena-strategy="${id}"]`).first();
-      if (!(await b.isVisible())) { problems.push(`${id}: not visible (display: none or an empty box)`); continue; }
-      await b.scrollIntoViewIfNeeded({ timeout: 5_000 }).catch(() => {}); await page.waitForTimeout(450);
-      const m = await b.evaluate((e) => { const r = e.getBoundingClientRect(); const host = (e.closest('[data-testid="arena-strategy-row"]') ?? e.parentElement) as HTMLElement; const hr = host.getBoundingClientRect(); return { inside: Math.max(0, Math.min(r.right, hr.right) - Math.max(r.left, hr.left)) / Math.max(1, r.width), w: Math.round(r.width), h: Math.round(r.height) }; });
-      if (m.inside < 0.9) problems.push(`${id}: only ${Math.round(m.inside * 100)}% of it is inside the row after scrolling to it`);
-      if (await b.isDisabled()) { if (!(await b.getAttribute('title'))) problems.push(`${id}: disabled with no reason in its title`); gated.push(`${id} (disabled)`); continue; }
-      try { await b.click({ timeout: 8_000 }); } catch (e) { problems.push(`${id}: a real tap does not land (${String(e).split('\n')[0].slice(0, 120)})`); continue; }
-      await page.waitForTimeout(500);
-      const pressed = await pressedNow(); if (pressed.length !== 1 || pressed[0] !== id) problems.push(`${id}: after the tap ${JSON.stringify(pressed)} look selected (exactly [${id}] expected)`);
-      await page.keyboard.press('Escape').catch(() => {});
-    }
-    console.log(`[P11] ${who} ${w} buttons ${ids.length} disabled ${JSON.stringify(gated)} problems ${JSON.stringify(problems)}`);
-    expect(problems, `strategy row problems at ${w} px (${who})`).toEqual([]);
   } finally { await ctx.close().catch(() => {}); }
 });
 
