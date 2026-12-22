@@ -200,8 +200,9 @@ test.describe('Antislop audit 001 - AS-F (#1309 items 23, 24, 25)', () => {
       // `disabled={readLoading}` - this test is specifically about the
       // panel's buttons, which call the shared runStrategy() with a guard
       // added by AS-F: `disabled={running}`, StrategyPanel.tsx:404).
-      const quickBtn = page.getByRole('button', { name: /^quick$/i });
-      await expect(quickBtn, 'StrategyPanel\'s QUICK button never rendered - this run measured nothing')
+      /* #3496/#3498: the Strategy panel's own QUICK button is gone; the Quick Research button (arena-quick-btn) is the one entry and carries the same one-request guard (disabled while a read runs) */
+      const quickBtn = page.locator('button.arena-quick-btn').first();
+      await expect(quickBtn, 'the Quick Research button never rendered - this run measured nothing')
         .toBeVisible({ timeout: 15_000 });
 
       // REWRITTEN after AS-F's real fix landed (StrategyPanel.tsx:404,

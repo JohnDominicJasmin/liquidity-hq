@@ -68,10 +68,10 @@ test.describe('Strategy Panel does not assert a free plan while entitlement is u
 
       // Untouched by the fix, and worth pinning: the card replaces the
       // selection UI, not the whole panel.
-      for (const name of ['QUICK', 'DEEP', 'ASK AI']) {
-        await expect(panel.getByRole('button', { name: new RegExp(`^${name}$`, 'i') }),
-          `"${name}" must still be present - the fix replaces the selection UI only, "Run the read" was never gated on entitlement`).toBeVisible();
-      }
+      /* #3496/#3498: the run buttons are no longer inside the panel: Quick Research and Deep Research (arena-fire-btn) and the Ask entry sit in the page's run row / right column */
+      await expect(page.locator('button.arena-quick-btn').first(), '"Quick Research" must still be present - the fix replaces the selection UI only, "Run the read" was never gated on entitlement').toBeVisible();
+      await expect(page.locator('button.arena-fire-btn:not(.arena-quick-btn)').first(), '"Deep Research" must still be present').toBeVisible();
+      await expect(page.getByTestId('arena-ask-rail'), 'the Ask AI entry must still be present').toBeVisible();
     } finally {
       await ctx.close();
     }
