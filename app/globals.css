@@ -10768,3 +10768,7 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 /* SQUEEZE AND FLUSH IN WORDS under the market cards (Market tab) */
 .av-squeeze-note { margin: 8px 0 0; font-size: var(--fs-label); color: var(--txt2); }
 .av-squeeze-note b { font-weight: 600; }
+
+/* THE STRIP'S OPEN-INTEREST STATE: the sentence ("Not enough history yet") from 641 px, the word "Unavailable" on a phone, so the one small line never grows a second row when the value arrives (QA: +18 px, layout shift 0.31 at 390 and 430). The Market tab's card carries the full sentence at every width. */
+.cms-oi-short { display: none; }
+@media (max-width: 640px) { .cms-oi-long { display: none; } .cms-oi-short { display: inline; } }

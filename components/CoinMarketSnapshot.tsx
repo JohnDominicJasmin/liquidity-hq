@@ -109,7 +109,7 @@ export default function CoinMarketSnapshot({ coin, variant = 'cards', extra = nu
         </span>
         <span className="cms-strip-item">
           <span className="cms-strip-label"><Tip width={260} text={t('COIN_MARKET_SNAPSHOT_OI_TOOLTIP')}><span className="cms-lbl-full">{t('COIN_MARKET_SNAPSHOT_OI_LABEL')}</span><span className="cms-lbl-short">{t('ARENA_PHONE_OI')}</span></Tip></span>
-          <b className="cms-strip-val" style={{ color: oiMeta ? oiMeta.col : oi1hCol }}>{!oi1h.loading && oi1h.pct != null ? oi1hPctStr : oi1h.loading ? <ReadingGap loading /> : oi1h.reason === 'short-window' ? t('COIN_MARKET_SNAPSHOT_OI_1H_SHORT_WINDOW') : <ReadingGap loading={false} />}</b>
+          <b className="cms-strip-val" style={{ color: oiMeta ? oiMeta.col : oi1hCol }}>{!oi1h.loading && oi1h.pct != null ? oi1hPctStr : oi1h.loading ? <ReadingGap loading /> : oi1h.reason === 'short-window' ? <><span className="cms-oi-long">{t('COIN_MARKET_SNAPSHOT_OI_1H_SHORT_WINDOW')}</span><span className="cms-oi-short"><ReadingGap loading={false} /></span></> : <ReadingGap loading={false} />}</b>
           {!oi1h.loading && oi1h.pct != null && <span className="cms-strip-sub">1h</span>}
         </span>
         <span className="cms-strip-item">
