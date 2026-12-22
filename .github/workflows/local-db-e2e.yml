@@ -37,6 +37,9 @@ on:
       audit_w:
         description: 'public-site-audit: 390 or 1280 (empty = both)'
         default: ''
+      audit_loc:
+        description: 'language-audit: ko, zh, ru or ar (empty = all four)'
+        default: ''
       audit_theme:
         description: 'public-site-audit: dark or light (empty = both)'
         default: ''
@@ -109,6 +112,7 @@ jobs:
           E2E_ALLOW_PRODUCTION: ${{ inputs.base_url != '' && '1' || '' }}
           AUDIT_W: ${{ inputs.audit_w }}
           AUDIT_THEME: ${{ inputs.audit_theme }}
+          AUDIT_LOC: ${{ inputs.audit_loc }}
           QA_SWEEP: ${{ (inputs.matrix_plan != '' || inputs.matrix_shard != '' || inputs.matrix_only != '') && '1' || '' }}
           MATRIX_ONLY: ${{ inputs.matrix_only }}
           MATRIX_CELL_MS: '90000'
