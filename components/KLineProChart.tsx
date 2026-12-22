@@ -33,6 +33,7 @@ import { resumeAction } from '@/lib/chartResume';
 import { reconnectDelayMs, linkState } from '@/lib/reconnectDelay';
 import { emaInk, lineInk, type EmaPeriod } from '@/lib/chartInk';
 import type { StrategyOverlay } from '@/lib/strategies/types';
+import { strategyCallFrom, callStatus, type ReadDrawing } from '@/lib/readOnChart';
 import { dateLocale } from '@/lib/dateLocale';
 import HlBands from './HlBands';
 
@@ -482,6 +483,10 @@ interface Props {
   /** What the PICKED Arena strategy draws on the main price chart (lib/strategies overlay: its key levels, zone or line, and the arrow on a signal candle). Null when no strategy is picked or the read has not
    *  arrived; the latest state only, cleared and redrawn whenever it changes (a new strategy, coin or timeframe). Canvas overlays only: nothing here takes layout space. */
   strategyOverlay?: StrategyOverlay | null;
+  /** What the last Quick or Deep read carries, drawn as lines and a band (lib/readOnChart.ts). Null draws nothing. */
+  readDrawing?: ReadDrawing | null;
+  /** The picked strategy's name: when set, its live call is drawn as a position box ("From strategy: name"). Null or absent: no box, and its entry / stop / target stay as plain lines. */
+  strategyBoxName?: string | null;
   /** The picked strategy says WAIT and has nothing at all to draw (no levels, no zone, no line, no past signal): the chart says so with a short chip instead of staying silent (owner, 2026-11-19). */
   strategyNoSetup?: boolean;
 }
@@ -718,7 +723,7 @@ function qaForcedChartFailure(): QaChartFailMode | null {
   return v === 'override-throw' || v === 'create-null' || v === 'create-throw' ? v : null;
 }
 
-export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal, chartAlerts, onAlertMove, gexLevels, liqClusters, liqLevels, liqHistOnly, liqHistPartial, liqHistStatus, liqHistDays, liqHistReadAt, onStructure, onLiveBars, indicators, indicatorParams, showSR, onShowSRChange, showLiq, onShowLiqChange, showEma = true, showRsi = true, onUnlock, strategyOverlay, strategyNoSetup }: Props) {
+export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal, chartAlerts, onAlertMove, gexLevels, liqClusters, liqLevels, liqHistOnly, liqHistPartial, liqHistStatus, liqHistDays, liqHistReadAt, onStructure, onLiveBars, indicators, indicatorParams, showSR, onShowSRChange, showLiq, onShowLiqChange, showEma = true, showRsi = true, onUnlock, strategyOverlay, readDrawing, strategyBoxName, strategyNoSetup }: Props) {
   const showEmaRef = useRef(showEma);
   showEmaRef.current = showEma;
   /* THE ADJUSTABLE LAYER SETTINGS (owner, 2026-11-17): the four EMA ribbon lengths and the RSI length + overbought / oversold lines. Chart only: the strategy signals keep the standard lengths. Clamped here as well as in the panel, so a stale saved value cannot break the chart. */
@@ -1965,6 +1970,25 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
             ];
           },
         });
+        /* THE LIQUIDITY BAND A READ NAMES (owner 2026-12-21): a light amber band across the pane between the two prices of the read's own "where liquidations cluster" text, labelled at its left edge. Two points: its high and its low. */
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (kc as any).registerOverlay({
+          ...base, totalStep: 2, name: 'readBand',
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          createPointFigures: ({ overlay, coordinates, bounding }: { overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
+            const { text } = overlay.extendData as { text: string };
+            const a = coordinates[0], b = coordinates[1];
+            if (!a || !b || ![a.y, b.y].every(isFinite)) return [];
+            const paneH = bounding?.height ?? 300, w = bounding?.width ?? 9999;
+            const top = Math.max(0, Math.min(a.y, b.y)), bot = Math.min(paneH, Math.max(a.y, b.y));
+            if (bot <= top) return [];
+            const amber = resolveCssColor('var(--amber)');
+            return [
+              { type: 'rect', attrs: { x: 0, y: top, width: w, height: Math.max(bot - top, 1) }, styles: { style: 'stroke_fill', color: withAlpha(amber, 0.14), borderColor: withAlpha(amber, 0.45), borderSize: 1 } },
+              { type: 'text', attrs: { x: 6, y: Math.min(paneH - 4, bot - 3), text, align: 'left', baseline: 'bottom' }, styles: { color: amber, size: 10, weight: '700' } },
+            ];
+          },
+        });
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         (kc as any).registerOverlay({
           ...base, name: 'strategyPolyline',
@@ -2043,15 +2067,19 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
           ...base, name: 'positionBox', totalStep: 3,
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           createPointFigures: ({ overlay, coordinates, bounding }: { overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
-            const d = overlay.extendData as { hasTarget: boolean; targetText: string; entryText: string; stopText: string; rrText: string; caption: string; entryLabelled?: boolean };
+            const d = overlay.extendData as { hasTarget: boolean; targetText: string; entryText: string; stopText: string; rrText: string; caption: string; entryLabelled?: boolean; outside?: boolean; grey?: boolean; status?: string };
             const e = coordinates[0], t = coordinates[1], s = coordinates[2];
             if (!e || !s || ![e.x, e.y, s.x, s.y].every(isFinite)) return [];
             const w = bounding?.width ?? 9999;
             const narrow = w < 460;
             const x0 = Math.max(0, e.x);
-            const x1 = Math.min(w - 4, x0 + Math.max(110, w * 0.35));
+            /* THE STRATEGY'S BOX (owner 2026-12-21, "labels outside the box on the right"): with `outside` the box stops 150 px short of the right edge and its Target / Entry / Stop / R:R labels sit to the right of it, left-aligned; the entry line also runs left of the entry candle. Too narrow a chart for that keeps the labels inside, as before. A grey box (target hit or stopped) is drawn in the muted ink. */
+            let x1 = Math.min(w - 4, x0 + Math.max(110, w * 0.35));
+            let outLab = false;
+            if (d.outside && !narrow) { const xo = Math.min(w - 4 - 150, x0 + Math.max(110, w * 0.35)); if (xo - x0 >= 40) { x1 = xo; outLab = true; } }
             if (x1 <= x0) return [];
-            const green = resolveCssColor('var(--green)'), red = resolveCssColor('var(--red)'), ink = resolveCssColor('var(--txt2)');
+            const ink = resolveCssColor('var(--txt2)');
+            const green = d.grey ? ink : resolveCssColor('var(--green)'), red = d.grey ? ink : resolveCssColor('var(--red)');
             const out: Array<Record<string, unknown>> = [];
             const tagC = srTagCenters(chartRef.current, srTagPricesRef.current);   // the S/R tags the box labels must stay clear of
             /* THE STRATEGY'S OWN "Entry $x" LABEL IS ON THE CHART WITH THE BOX (QA #1263, 390 px: "E", "R:R" and "Entry $87,528" within 6 px of one another): the level label already names the entry, so the box prints no second one, and the label's place (just above the entry line) is an obstacle for R:R. */
@@ -2072,15 +2100,20 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
             if (d.hasTarget && t && [t.x, t.y].every(isFinite)) {
               out.push({ type: 'rect', attrs: { x: x0, y: Math.min(e.y, t.y), width: x1 - x0, height: Math.max(Math.abs(e.y - t.y), 1) }, styles: { style: 'stroke_fill', color: withAlpha(green, 0.16), borderColor: green, borderSize: 1 } });
               const tp = pin(apart(t.y < e.y ? t.y + 3 : t.y - 3, t.y < e.y ? -1 : 1), d.targetText, 'T');
-              out.push({ type: 'text', attrs: { x: x1 - 4, y: keepSide(clearOfSrTags(tp.y, t.y < e.y ? 6 : -6, tagC, 10, H - 4), t.y < e.y), text: tp.text, align: 'right', baseline: t.y < e.y ? 'top' : 'bottom' }, styles: { color: green, size: 10, weight: '700' } });
+              out.push({ type: 'text', attrs: { x: outLab ? x1 + 6 : x1 - 4, y: keepSide(clearOfSrTags(tp.y, t.y < e.y ? 6 : -6, tagC, 10, H - 4), t.y < e.y), text: tp.text, align: outLab ? 'left' : 'right', baseline: t.y < e.y ? 'top' : 'bottom' }, styles: { color: green, size: 10, weight: '700' } });
             }
             out.push({ type: 'rect', attrs: { x: x0, y: Math.min(e.y, s.y), width: x1 - x0, height: Math.max(Math.abs(e.y - s.y), 1) }, styles: { style: 'stroke_fill', color: withAlpha(red, 0.16), borderColor: red, borderSize: 1 } });
             const sp = pin(apart(s.y > e.y ? s.y - 3 : s.y + 3, s.y > e.y ? 1 : -1), d.stopText, 'S');
-            out.push({ type: 'text', attrs: { x: x1 - 4, y: keepSide(clearOfSrTags(sp.y, s.y > e.y ? -6 : 6, tagC, 10, H - 4), s.y < e.y), text: sp.text, align: 'right', baseline: s.y > e.y ? 'bottom' : 'top' }, styles: { color: red, size: 10, weight: '700' } });
-            out.push({ type: 'line', attrs: { coordinates: [{ x: x0, y: e.y }, { x: x1, y: e.y }] }, styles: { style: 'solid', color: ink, size: 1 } });
-            if (!d.entryLabelled) out.push({ type: 'text', attrs: { x: x0 + 4, y: clearOfSrTags(e.y - 3, -6, tagC, 10, H - 4), text: narrow ? 'E' : d.entryText, align: 'left', baseline: 'bottom' }, styles: { color: ink, size: 10, weight: '700' } });
-            if (d.rrText) out.push({ type: 'text', attrs: { x: x0 + 4, y: clearOfSrTags(e.y + 3, 6, tagC, 10, H - 4), text: d.rrText, align: 'left', baseline: 'top' }, styles: { color: ink, size: 10, weight: '700' } });
+            out.push({ type: 'text', attrs: { x: outLab ? x1 + 6 : x1 - 4, y: keepSide(clearOfSrTags(sp.y, s.y > e.y ? -6 : 6, tagC, 10, H - 4), s.y < e.y), text: sp.text, align: outLab ? 'left' : 'right', baseline: s.y > e.y ? 'bottom' : 'top' }, styles: { color: red, size: 10, weight: '700' } });
+            out.push({ type: 'line', attrs: { coordinates: [{ x: outLab ? Math.max(0, x0 - 120) : x0, y: e.y }, { x: x1, y: e.y }] }, styles: { style: 'solid', color: ink, size: 1 } });
+            /* THE ENTRY AND R:R TEXT FOLLOW THE LABELS (owner 2026-12-21): when the strategy's box puts its labels outside it, these two lines sit just right of the box, so `x0` inside this block is that edge; the Draw Structure box and a narrow chart keep the entry candle's own x0. */
+            {
+              const x0 = outLab ? x1 + 2 : Math.max(0, e.x);
+              if (!d.entryLabelled) out.push({ type: 'text', attrs: { x: x0 + 4, y: clearOfSrTags(e.y - 3, -6, tagC, 10, H - 4), text: narrow ? 'E' : d.entryText, align: 'left', baseline: 'bottom' }, styles: { color: ink, size: 10, weight: '700' } });
+              if (d.rrText) out.push({ type: 'text', attrs: { x: x0 + 4, y: clearOfSrTags(e.y + 3, 6, tagC, 10, H - 4), text: d.rrText, align: 'left', baseline: 'top' }, styles: { color: ink, size: 10, weight: '700' } });
+            }
             out.push({ type: 'text', attrs: { x: 6, y: (bounding?.height ?? 300) - 6, text: d.caption, align: 'left', baseline: 'bottom' }, styles: { color: ink, size: 10, weight: '400' } });
+            if (d.status) out.push({ type: 'text', attrs: { x: 6, y: (bounding?.height ?? 300) - 20, text: d.status, align: 'left', baseline: 'bottom' }, styles: { color: ink, size: 10, weight: '700' } });
             return out;
           },
         });
@@ -3248,13 +3281,25 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
 
   // ── The picked strategy's drawings: its levels, zone or line, and the arrow on a signal candle ──────────
   // Latest state only: everything from the previous state is removed first, so a new strategy, coin or timeframe never leaves a stale line. ovLabelProbe changes when the labels or the language do, so the text is redrawn.
-  const ovLabelProbe = tl('STRAT_OV_BREAK');
+  /* `ovLabelProbe` also changes when the strategy's position box shows or hides, so the effect below (whose dependency list is pinned) redraws the entry, stop and target lines it gives way to the box. */
+  const ovLabelProbe = tl('STRAT_OV_BREAK') + (strategyBoxName != null && strategyCallFrom(strategyOverlay) ? '#box' : '');
+  /* THE CHART'S PRICE UNIT, NOT THE STRATEGY'S: see the note in the effect below. A function, read inside the effects. */
+  const chartUnit = (): number => {
+    const vsy = venueSymbols(coinRef.current);
+    const chartSym = (histSourceRef.current === 'bybit' ? vsy.bybit : vsy.binance) ?? vsy.bybit ?? vsy.binance ?? '';
+    return (symbolDenominationFactor(vsy.bybit ?? vsy.binance ?? '') || 1) / (symbolDenominationFactor(chartSym) || 1);
+  };
+  /* THE PICKED STRATEGY'S LIVE CALL AS A POSITION BOX (owner 2026-12-21, option B): drawn only when the page names the strategy (strategyBoxName) and it has a live BUY or SELL. Its entry, stop and target lines are then the box. */
+  const strategyCall = strategyBoxName != null ? strategyCallFrom(strategyOverlay) : null;
+  const strategyCallKey = strategyCall ? `${strategyCall.ts}|${strategyCall.dir}|${strategyCall.entry}|${strategyCall.stop}|${strategyCall.target}` : '';
   useEffect(() => {
     const chart = chartRef.current;
     if (!chart || !chartReady) return;
     strategyOverlayIds.current.forEach(id => chart.removeOverlay({ id }));
     strategyOverlayIds.current = [];
-    const ov = strategyOverlay;
+    /* While the strategy's position box is shown its entry, stop and target are the box, so those three plain lines are left out (the box draws them with their prices). */
+    const boxShown = strategyBoxName != null && !!strategyCallFrom(strategyOverlay);
+    const ov = boxShown && strategyOverlay ? { ...strategyOverlay, levels: strategyOverlay.levels.filter(l => l.labelKey !== 'STRAT_OV_ENTRY' && l.labelKey !== 'STRAT_OV_STOP' && l.labelKey !== 'STRAT_OV_TARGET') } : strategyOverlay;
     if (!ov) return;
     const px = currencyPrefix(coinRef.current);
     /* THE CHART'S PRICE UNIT, NOT THE STRATEGY'S (QA drawings audit #1263, PEPE: 0 of ~190 cells had an overlay in view): a 1000x contract (1000PEPE, 1000BONK, 10000SATS...) is charted on the exchange's own scaled series on purpose (klinecharts' axis collapses at tiny values, see chartDisplaySymbol in lib/coins),
@@ -3298,6 +3343,69 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
       }
     }
   }, [strategyOverlay, chartReady, themeInk, ovLabelProbe, barsTick]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ── The picked strategy's live call as a position box, anchored on its own signal candle (owner 2026-12-21). A read never moves it. Once a later candle has reached the target or the stop the box stays where it is, greyed, with "Target hit" or "Stopped". ──
+  const [boxStatus, setBoxStatus] = useState<'open' | 'target' | 'stopped'>('open');
+  useEffect(() => {
+    if (!strategyCall) { setBoxStatus(prev => (prev === 'open' ? prev : 'open')); return; }
+    const read = () => { const next = callStatus(chartRef.current?.getDataList() ?? [], strategyCall); setBoxStatus(prev => (prev === next ? prev : next)); };
+    read();
+    const id = setInterval(read, 5000);
+    return () => clearInterval(id);
+  }, [strategyCallKey, chartReady, barsTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const callBoxIds = useRef<string[]>([]);
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart || !chartReady) return;
+    callBoxIds.current.forEach(id => chart.removeOverlay({ id }));
+    callBoxIds.current = [];
+    if (!strategyCall || strategyBoxName == null) return;
+    const unit = chartUnit(), px = currencyPrefix(coinRef.current);
+    const entry = strategyCall.entry * unit, stop = strategyCall.stop * unit, target = strategyCall.target != null ? strategyCall.target * unit : null;
+    const pct = (v: number) => { const x = (v - entry) / entry * 100; return (x >= 0 ? '+' : '') + x.toFixed(2) + '%'; };
+    const id = chart.createOverlay({ name: 'positionBox', groupId: 'strategy_box', lock: true,
+      points: [{ timestamp: strategyCall.ts, value: entry }, { timestamp: strategyCall.ts, value: target ?? entry }, { timestamp: strategyCall.ts, value: stop }],
+      extendData: {
+        hasTarget: target != null,
+        targetText: target != null ? `${tl('STRAT_OV_TARGET')} ${px}${fmtPx(target)} (${pct(target)})` : '',
+        entryText: `${tl('STRAT_OV_ENTRY')} ${px}${fmtPx(entry)}`,
+        entryLabelled: false,
+        stopText: `${tl('STRAT_OV_STOP')} ${px}${fmtPx(stop)} (${pct(stop)})`,
+        rrText: target != null && strategyCall.rr != null ? tl('CHANNEL_BOX_RR', { rr: strategyCall.rr.toFixed(1) }) : '',
+        caption: tl('READ_DRAW_FROM_STRATEGY', { name: strategyBoxName }),
+        outside: true,
+        grey: boxStatus !== 'open',
+        status: boxStatus === 'target' ? tl('READ_DRAW_TARGET_HIT') : boxStatus === 'stopped' ? tl('READ_DRAW_STOPPED') : '',
+      } } as OverlayCreate);
+    if (typeof id === 'string') callBoxIds.current.push(id);
+  }, [strategyCallKey, strategyBoxName, boxStatus, chartReady, barsTick, themeInk, ovLabelProbe]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ── What the last Quick or Deep read carries, drawn as lines and a band (lib/readOnChart.ts, owner 2026-12-21): its support and resistance, the nearest above and below, the watch and cancel levels, and the liquidity band when its text names a price range. No entry, stop or target: a read has none. ──
+  const readOverlayIds = useRef<string[]>([]);
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart || !chartReady) return;
+    readOverlayIds.current.forEach(id => chart.removeOverlay({ id }));
+    readOverlayIds.current = [];
+    if (!readDrawing) return;
+    const list = chart.getDataList();
+    if (!list || list.length < 2) return;
+    const fromTs = list[Math.max(0, list.length - 40)].timestamp;
+    const unit = chartUnit(), px = currencyPrefix(coinRef.current);
+    const add = (name: string, points: Array<{ timestamp: number; value: number }>, extendData: Record<string, unknown>) => {
+      if (!points.every(pt => Number.isFinite(pt.timestamp) && Number.isFinite(pt.value))) return;
+      const id = chart.createOverlay({ name, groupId: 'read_overlay', lock: true, points, extendData } as OverlayCreate);
+      if (typeof id === 'string') readOverlayIds.current.push(id);
+    };
+    const byPrice = [...readDrawing.levels].sort((a, b) => a.price - b.price);
+    const prices = byPrice.map(l => l.price * unit);
+    const nameKey = { support: 'READ_DRAW_SUPPORT', resistance: 'READ_DRAW_RESISTANCE', watch: 'READ_DRAW_WATCH', cancel: 'READ_DRAW_CANCEL' } as const;
+    readDrawing.levels.forEach(l => add('strategyLevelLine', [{ timestamp: fromTs, value: l.price * unit }], {
+      role: l.kind === 'watch' ? 'confirm' : l.kind === 'cancel' ? 'invalid' : 'ref', prices, rank: byPrice.indexOf(l), slotBase: 0,
+      text: `${tl(nameKey[l.kind])} ${px}${fmtPx(l.price * unit)}`,
+    }));
+    if (readDrawing.band) add('readBand', [{ timestamp: fromTs, value: readDrawing.band.hi * unit }, { timestamp: fromTs, value: readDrawing.band.lo * unit }], { text: `${tl('READ_DRAW_LIQUIDITY')} ${px}${fmtPx(readDrawing.band.lo * unit)}–${px}${fmtPx(readDrawing.band.hi * unit)}` });
+  }, [readDrawing, chartReady, themeInk, ovLabelProbe, barsTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── The picked strategy's forming arrow, redrawn as the live price moves ──
   useEffect(() => {
@@ -3693,7 +3801,8 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
         points: [{ timestamp: first, value: l.price * (1 + SR_BAND_PCT) }, { timestamp: last, value: l.price * (1 - SR_BAND_PCT) }],
         extendData: { kind: l.type === 'resistance' ? 'supply' : 'demand', text: '' } });
     }
-    create({ name: 'positionBox', groupId: BOX_GROUP, lock: true,
+    const sameAsStrategyBox = !!strategyCall && Math.abs(strategyCall.entry - p.entry) <= Math.abs(p.entry) * 1e-9 && Math.abs(strategyCall.stop - p.stop) <= Math.abs(p.stop) * 1e-9;   // the strategy's own box already draws this call
+    if (!sameAsStrategyBox) create({ name: 'positionBox', groupId: BOX_GROUP, lock: true,
       points: [{ timestamp: entryTs, value: p.entry }, { timestamp: entryTs, value: hasTarget ? p.target! : p.entry }, { timestamp: entryTs, value: p.stop }],
       extendData: {
         hasTarget,

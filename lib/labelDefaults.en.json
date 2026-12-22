@@ -4974,5 +4974,17 @@
   "ARENA_LINE_WAIT": "Wait",
   "ARENA_LINE_UNKNOWN": "not known yet",
   "ARENA_LINE_IN_LINE": "In line",
-  "ARENA_LINE_NOT_IN_LINE": "Not in line"
+  "ARENA_LINE_NOT_IN_LINE": "Not in line",
+  "READ_DRAW_SUPPORT": "Support",
+  "READ_DRAW_RESISTANCE": "Resistance",
+  "READ_DRAW_WATCH": "Watch",
+  "READ_DRAW_CANCEL": "Cancels",
+  "READ_DRAW_LIQUIDITY": "Liquidity",
+  "READ_DRAW_QUICK": "Quick read",
+  "READ_DRAW_DEEP": "Deep read",
+  "READ_DRAW_DRAWN_FROM": "Drawn from: {source}",
+  "READ_DRAW_FROM_STRATEGY": "From strategy: {name}",
+  "READ_DRAW_CLEAR": "Clear from chart",
+  "READ_DRAW_TARGET_HIT": "Target hit",
+  "READ_DRAW_STOPPED": "Stopped"
 }
