@@ -7,7 +7,7 @@
  * MATRIX_SHARD i/n, MATRIX_ONLY (regex on the case id), MATRIX_LIMIT. One [NUMBERRESULT] line per case, [NUMBERFAIL] lines for findings; the spec fails when there is one.
  * WHAT IT CANNOT PROVE: how the EMA ribbon's four periods and RSI's overbought / oversold lines are DRAWN (the seam shows no parameters for them): for those the chart must stay intact and the settings write must succeed or say why. */
 import { test, expect, type Page, type BrowserContext } from '@playwright/test';
-import { signedInContext, gotoSignedIn, openStrategyPanel, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
+import { signedInContext, gotoSignedIn, openStrategyPanel, pickStrategy, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
 import { installSyntheticSocket } from './_fixtures';
 import { numberSweep, shard, type Cell } from './_arenaMatrix';
@@ -34,7 +34,7 @@ async function one(page: Page, c: Cell, out: string[], notes: string[]) {
   page.on('console', onCon); page.on('pageerror', onErr); page.on('response', onReq);
   try {
     await gotoSignedIn(page, `/arena?coin=${c.coin}&tf=${c.tf}`); await openStrategyPanel(page);
-    await page.locator('[data-testid="strategy-set-select"]').selectOption('custom'); await page.waitForTimeout(1200);
+    await pickStrategy(page, 'custom'); await page.waitForTimeout(1200);
     if (LAYER_IDS.has(n.indicator)) {
       const name = n.indicator === 'RSI' ? 'RSI' : 'EMA ribbon'; const sw = page.locator('button[role="switch"]').filter({ hasText: new RegExp(`^\\s*${name}\\s*$`) }).first();
       if ((await sw.count()) && (await sw.getAttribute('aria-checked')) !== 'true') { await sw.click(); await page.waitForTimeout(500); }
