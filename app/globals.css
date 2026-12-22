@@ -10437,8 +10437,8 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 
   /* THE TIMEFRAMES PANEL: rows about 23 px, the bias as coloured text, no boxes, no arrows, no dividers; its sentences are in the info tip */
   .arena-ws-tf .edge-card .tf-sub, .arena-ws-tf .edge-card .tf-foot, .arena-ws-tf .edge-card .tf-cols { display: none; }
-  .arena-ws-tf .edge-card .tf-row { padding: 0 !important; height: 23px; border: 0 !important; gap: 8px !important; grid-template-columns: 26px minmax(0, 1fr) 34px 54px !important; }
-  .arena-ws-tf .edge-card .tf-bias { border: 0 !important; background: none !important; padding: 0 !important; font-size: 12px !important; justify-content: flex-end; width: 100%; }
+  .arena-ws-tf .edge-card .tf-row { padding: 0 !important; height: 23px; border: 0 !important; gap: 8px !important; grid-template-columns: 26px minmax(0, 1fr) 38px 80px !important; }
+  .arena-ws-tf .edge-card .tf-bias { border: 0 !important; background: none !important; padding: 0 !important; font-size: 12px !important; justify-content: flex-end; width: 100%; white-space: nowrap; }
   .arena-ws-tf .edge-card .tf-bias-icon { display: none; }
   .arena-ws-tf .edge-card .tf-verdict { border: 0 !important; background: none !important; padding: 0 !important; font-size: 13px !important; }
   .arena-ws-tf .edge-card .tf-row > span:first-child { font-size: 12px !important; font-weight: 400 !important; }
@@ -10489,7 +10489,7 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-ws-body > .arena-ws-strat { padding-right: 0; padding-bottom: 12px; }
   .arena-ws-body > [data-pane="signals"] { padding-left: 0; border-left: 0; border-top: 1px solid var(--bdr); padding-top: 12px; }
   .arena-ws-body > [data-pane="market"][data-seq="2"], .arena-ws-body > [data-pane="market"][data-seq="3"] { grid-column: 1 / -1; }
-  .arena-ws-tf .edge-card .tf-row { grid-template-columns: 30px minmax(0, 1fr) 40px 70px !important; }
+  .arena-ws-tf .edge-card .tf-row { grid-template-columns: 30px minmax(0, 1fr) 40px 84px !important; }
 }
 
 /* ROUND 3: THE RIGHT COLUMN FITS THE SCREEN WITH A READ OPEN. The read card keeps everything (verdict, confidence, summary, reasons, factors, what cancels it, More details) in a smaller setting; the Confluence rows and the strategy line are tighter. Nothing is removed. */
