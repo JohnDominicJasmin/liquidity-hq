@@ -9636,9 +9636,8 @@ html[data-sess="1"]:not([data-strat]):not([data-strat-none]) .strat-call-host { 
   html:lang(ru) .mkt-signal, html:lang(ru) .mkt-sig-short { hyphens: auto; }
 }
 /* Ask AI on the Arena, on a phone: the floating button is hidden. It covered the chart's price axis and the panel's own ASK AI run button, and the page already has Ask LiquidityAI at the top and ASK AI in the run row. */
-@media (max-width: 768px) {
-  .gchat-fab.gchat-fab-arena { display: none; }
-}
+/* Ask AI on the Arena, at EVERY width (owner via PM, 2026-12-21: it should always be there): the floating circle is not drawn on /arena; the page carries the same entry as a button (components/ArenaAskEntry.tsx): pinned at the bottom of the right column from 981 px, and at the end of the tab row below it. Other pages keep the circle. */
+.gchat-fab.gchat-fab-arena { display: none; }
 /* ── LANDING HERO ON A PHONE BEFORE THE PAGE HYDRATES (QA: "/" at 390 px scrolled sideways, page 991 px wide) ──
    The server HTML is always the wide hero (the server cannot know the viewport), and the phone layout only arrives once the page's JavaScript has run. Until then the wide hero's own sizes (a 472 px live-read
    panel, a 54 px headline, a side-by-side button row, a 3-up stat row with 76 px of spacing each) pushed the page to 991 px. Below 1100 px these rules give the wide tree the phone sizes at once, so the first
@@ -10100,26 +10099,52 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 .gchat-quick::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); }
 .gchat-quick-row { padding-top: 10px; padding-bottom: 10px; }
 
-/* ── ARENA, PHONE OPTION A (owner picked it on the 2026-12-21 call; below 641 px only, desktop untouched) ────────────────────────────────────────────────────────────────────────────────────────
-   Order on a phone: title, coin bar, notes, chart (+ its notices and the stricter-EMA switch), the strategy ROW, the strategy LINE, the TABS, then the active tab's blocks. Nothing is removed: the blocks that used
-   to follow one another down the page are the tabs' contents, and the whole Strategy panel (layers, indicators, parameters, run buttons) opens under the row from its Layers button. The tabs only show and hide
-   what the page already renders, so every block keeps its state while another tab is open. WHY IT IS ONLY CSS: the page's containers stop being boxes (display: contents) so their children become items of one
-   column that `order` can sequence; `data-pane` names the tab a block belongs to and `data-seq` its place inside it. Above 640 px the new controls are hidden and the wrappers are not boxes: the layout is the one before this change. */
-.arena-phone-only, .arena-tabs { display: none; }
+/* ── ARENA LAYOUT: PHONE AND TABLET (option A, up to 980 px) AND DESKTOP (option B, 981 px and up) ─────────────────────────────────────────────────────────────────────────────────────────────────
+   Both are the owner's picks (calls of 2026-12-21). Nothing is removed in either: blocks are moved, and the ones that used to follow one another down the page sit under tabs.
+   UP TO 980 PX (phones and tablets): title, coin bar, notes, chart (+ its notices and the stricter-EMA switch), the strategy ROW, the strategy LINE, the TABS (AI read, Signals, Market, History), then the active
+   tab's blocks. The page's containers stop being boxes (display: contents) so their children become items of one column that `order` can sequence; `data-pane` names the tab a block belongs to and `data-seq` its
+   place inside it. The Layers button opens the whole Strategy panel under the row.
+   981 PX AND UP (desktop): two columns, the .arena-ws grid that was already there. LEFT: chart, the drag bar under it, the stricter-EMA switch, the strategy row, the tabs (Signals, Market, History) and their
+   blocks. RIGHT (the rail): the strategy line, the sound question, Quick / Deep / Set alert, the counts, the alert form, the read and its More details. Both layouts are one page, so a block keeps its state when the
+   window is resized across the line. */
+.arena-tabs { display: none; }
+.arena-tabs-row, .arena-ask { display: none; }
+.arena-ask { align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 14px; border: 0; border-radius: 0; background: var(--bg3); color: var(--txt); font: inherit; font-size: var(--fs-label); font-weight: 700; cursor: pointer; }
+.arena-ask:hover { background: var(--bg4); }
+.arena-ask:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
 .arena-pane { display: contents; }
 .arena-ws-rail > .arena-pane > * { min-width: 0; max-width: 100%; margin-bottom: 0 !important; }
-@media (max-width: 640px) {
+.arena-strat-wrap, .arena-line-wrap { min-width: 0; max-width: 100%; }
+
+/* The strategy row, the line and the tabs look the same wherever they sit. */
+.arena-strat-row { display: flex; gap: 2px; width: 100%; max-width: 100%; box-sizing: border-box; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding: 0 4px; }
+.arena-strat-row::-webkit-scrollbar { display: none; }
+.arena-strat-pick, .arena-strat-layers, .arena-tab { flex-shrink: 0; background: none; border: 0; border-radius: 0; min-height: 44px; padding: 0 10px; white-space: nowrap; font: inherit; font-size: var(--fs-label); color: var(--txt3); cursor: pointer; }
+.arena-strat-pick.on { color: var(--txt); font-weight: 700; box-shadow: inset 0 -2px 0 var(--accent); }
+.arena-strat-pick:disabled { opacity: 0.5; cursor: default; }
+.arena-strat-layers { color: var(--accent-2); font-weight: 600; }
+.arena-tab { flex: 1 1 0; min-width: 0; padding: 0 4px; }
+.arena-tab.on { color: var(--txt); font-weight: 700; box-shadow: inset 0 -2px 0 var(--txt); }
+.arena-strat-pick:focus-visible, .arena-strat-layers:focus-visible, .arena-tab:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
+.arena-strat-line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 14px; min-height: 34px; padding: 6px 8px 8px; font-size: var(--fs-label); }
+.arena-strat-line-dim { color: var(--txt3); }
+.arena-ws-strat { display: none; margin: 8px 0; }
+.arena-term-wrap[data-layers="1"] .arena-ws-strat { display: block; }
+
+@media (max-width: 980px) {
   /* P3 (QA, 360 px: the page was 13 px wider than the screen): the column never grows past the screen, and what overflows it is clipped, not scrolled; the strategy row scrolls INSIDE itself. */
   .arena-term-wrap { display: flex; flex-direction: column; min-width: 0; max-width: 100%; overflow-x: clip; }
-  .arena-term-wrap .arena-ws, .arena-term-wrap .arena-ws-b, .arena-term-wrap .arena-below-lower { display: contents; }
+  .arena-term-wrap .arena-ws, .arena-term-wrap .arena-ws-chart, .arena-term-wrap .arena-ws-rail { display: contents; }
   .arena-term-wrap .arena-pane { display: block; min-width: 0; }
   .arena-term-wrap .arena-ws-a { order: 1; }
-  .arena-term-wrap .arena-phone-only { display: block; min-width: 0; max-width: 100%; }
-  .arena-term-wrap .arena-phone-strat { order: 2; }
-  .arena-term-wrap .arena-phone-line { order: 3; }
-  .arena-term-wrap .arena-tabs { order: 4; display: flex; margin-top: 4px; padding: 0 4px; box-shadow: inset 0 -1px 0 var(--bdr); }
-  .arena-term-wrap .arena-ws-strat { order: 5; display: none; margin: 8px 0; }
-  .arena-term-wrap[data-layers="1"] .arena-ws-strat { display: block; }
+  .arena-term-wrap .arena-strat-wrap { order: 2; }
+  .arena-term-wrap .arena-line-wrap { order: 3; }
+  .arena-term-wrap .arena-tabs-row { order: 4; display: flex; align-items: stretch; margin-top: 4px; box-shadow: inset 0 -1px 0 var(--bdr); }
+  .arena-term-wrap .arena-tabs-narrow { display: flex; flex: 1 1 auto; min-width: 0; padding: 0 4px; }
+  .arena-term-wrap .arena-ask-dock { display: flex; flex: 0 0 auto; background: none; font-weight: 600; }
+  .arena-term-wrap .arena-ask-rail { display: none; }
+  .arena-term-wrap .arena-ws-strat { order: 5; }
+  .arena-term-wrap .arena-strat-wrap, .arena-term-wrap .arena-line-wrap, .arena-term-wrap .arena-tabs { overflow-x: clip; }
   .arena-term-wrap [data-pane][data-seq="1"] { order: 11; }
   .arena-term-wrap [data-pane][data-seq="2"] { order: 12; }
   .arena-term-wrap [data-pane][data-seq="3"] { order: 13; }
@@ -10129,19 +10154,32 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-term-wrap[data-ptab="market"] [data-pane]:not([data-pane="market"]),
   .arena-term-wrap[data-ptab="history"] [data-pane]:not([data-pane="history"]) { display: none; }
   body:has(.arena-term-wrap:not([data-ptab="history"])) [data-arena-part="how-to-read"] { display: none; }
+}
+/* PHONES ONLY: no drag bar under the chart (it fights scrolling); the chart keeps the height it has. */
+@media (max-width: 640px) {
+  .arena-term-wrap .klc-resize-handle { display: none; }
+}
 
-  .arena-term-wrap .arena-phone-strat, .arena-term-wrap .arena-phone-line, .arena-term-wrap .arena-tabs { overflow-x: clip; }
-  .arena-strat-row { display: flex; gap: 2px; width: 100%; max-width: 100%; box-sizing: border-box; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding: 0 4px; }
-  .arena-strat-row::-webkit-scrollbar { display: none; }
-  .arena-strat-pick, .arena-strat-layers, .arena-tab { flex-shrink: 0; background: none; border: 0; border-radius: 0; min-height: 44px; padding: 0 10px; white-space: nowrap; font: inherit; font-size: var(--fs-label); color: var(--txt3); cursor: pointer; }
-  .arena-strat-pick.on { color: var(--txt); font-weight: 700; box-shadow: inset 0 -2px 0 var(--accent); }
-  .arena-strat-pick:disabled { opacity: 0.5; cursor: default; }
-  .arena-strat-layers { color: var(--accent-2); font-weight: 600; }
-  .arena-tab { flex: 1 1 0; min-width: 0; padding: 0 4px; }
-  .arena-tab.on { color: var(--txt); font-weight: 700; box-shadow: inset 0 -2px 0 var(--txt); }
-  .arena-strat-pick:focus-visible, .arena-strat-layers:focus-visible, .arena-tab:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
-  .arena-strat-line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 14px; min-height: 34px; padding: 6px 8px 8px; font-size: var(--fs-label); }
-  .arena-strat-line-dim { color: var(--txt3); }
+@media (min-width: 981px) {
+  .arena-ws-chart { display: flex; flex-direction: column; gap: 10px; }
+  /* The Ask AI entry: the last item of the right column, sticky to the bottom of the screen, full column width. */
+  .arena-ws-rail > .arena-ask-rail { display: flex; position: sticky; bottom: 0; z-index: 4; width: 100%; }
+  /* THE TAB ROW IS RIGHT UNDER THE CHART (owner's pick, PM 2026-12-21: "no scrolling between chart and strategy / tabs"; QA found it 1,500 px down, under the EMA ribbon and Multi-Timeframe cards). The page
+     writes the Signals blocks first, so the left column is ordered the way the phone layout above is: chart and its notes, the strategy row, the tabs, the Strategy panel when Layers opened it, then the active tab's blocks by `data-seq`. */
+  .arena-ws-chart > .arena-pane { display: block; min-width: 0; }
+  .arena-ws-chart > .arena-ws-a { order: 1; }
+  .arena-ws-chart > .arena-strat-wrap { order: 2; }
+  .arena-ws-chart > .arena-tabs-wide { order: 4; }
+  .arena-ws-chart > .arena-ws-strat { order: 5; }
+  .arena-ws-chart > [data-pane][data-seq="1"] { order: 11; }
+  .arena-ws-chart > [data-pane][data-seq="2"] { order: 12; }
+  .arena-ws-chart > [data-pane][data-seq="3"] { order: 13; }
+  .arena-ws-chart > [data-pane][data-seq="4"] { order: 14; }
+  .arena-tabs-wide { display: flex; padding: 0 4px; box-shadow: inset 0 -1px 0 var(--bdr); }
+  .arena-term-wrap[data-dtab="signals"] [data-pane="market"], .arena-term-wrap[data-dtab="signals"] [data-pane="history"],
+  .arena-term-wrap[data-dtab="market"] [data-pane="signals"], .arena-term-wrap[data-dtab="market"] [data-pane="history"],
+  .arena-term-wrap[data-dtab="history"] [data-pane="signals"], .arena-term-wrap[data-dtab="history"] [data-pane="market"] { display: none; }
+  body:has(.arena-term-wrap:not([data-dtab="history"])) [data-arena-part="how-to-read"] { display: none; }
 }
 
 /* WHAT THE CHART DRAWS NOW: one caption line above the chart and a plain text button that clears it (owner 2026-12-21). No pill, no border. */

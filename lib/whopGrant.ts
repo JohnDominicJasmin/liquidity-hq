@@ -4,7 +4,7 @@ import type { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
 import { decideWhopEvent, decideWhopMembership, extendedPeriodEnd, readWhopMembership, readWhopPayment, whopCompanyMatches } from '@/lib/whopEntitlement';
 import { payerOwnsAccount } from '@/lib/payerOwnsAccount';
-import { verifiedBinding } from '@/lib/whopAccountBinding';
+import { bindingEnabled, verifiedBinding } from '@/lib/whopAccountBinding';
 import { paymentFailureOpen } from '@/lib/paymentFailed';
 import { setWhopCancelAtPeriodEnd } from '@/lib/whopCancel';
 import { apiError } from '@/lib/apiError';
@@ -484,7 +484,7 @@ export async function applyWhopDelivery(
   /* A PAYMENT MADE ON /upgrade NAMES ITS ACCOUNT (#1630 item 37, 142y). The checkout carried the account id and a signature only this server can make (lib/whopAccountBinding.ts); with a valid one the payment goes
      to that account, whatever address the payer typed or was signed in to Whop with. A missing, wrong or forged signature is simply no binding, and the email rule below decides exactly as before. The account must
      still exist and have a confirmed address, the same bar as the other two routes in. */
-  if (!accountId) {
+  if (!accountId && bindingEnabled(env)) {   // dormant unless WHOP_ACCOUNT_BINDING is on: any lhq_* metadata is ignored and the email rule decides
     const paidMs = payment?.paidAt ? Date.parse(payment.paidAt) : NaN;
     const boundId = verifiedBinding(payment?.metadata, Number.isFinite(paidMs) ? paidMs : now.getTime(), env);
     if (boundId) {

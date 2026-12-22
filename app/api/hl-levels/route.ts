@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { hlSnapshot } from '@/lib/hlSweep';
-import { bucketHlBands } from '@/lib/hlLevels';
+import { bucketHlBands, hlTfParams } from '@/lib/hlLevels';
 import { hlMultiplier } from '@/lib/hyperliquid';
 import { getClientIp, rateLimit } from '@/lib/rateLimit';
 
@@ -9,7 +9,7 @@ import { getClientIp, rateLimit } from '@/lib/rateLimit';
 export const dynamic = 'force-dynamic';
 
 /* Levels from a sweep older than this are not shown as current: a sweep that keeps failing leaves the last good one in memory (lib/hlSweep.ts), and it must not stand in for ever. */
-const STALE_MS = 30 * 60 * 1000;
+const STALE_MS = 40 * 60 * 1000;   /* a sweep of 3,000 accounts takes about 12.5 minutes and starts when the data is 15 minutes old, so a good snapshot is up to about 28 minutes old when the next one lands */
 
 /* A request can start a background sweep (hlSnapshot), so this route carries its own small per-address limit on top of the global one (security review of the release, #1632). The chart asks once a minute per coin. */
 const PER_MINUTE_PER_IP = 60;
@@ -18,10 +18,13 @@ export async function GET(req: Request) {
   if (!rateLimit(`hl-levels:${getClientIp(req)}`, PER_MINUTE_PER_IP, 60_000)) return NextResponse.json({ ready: false, bands: [] }, { status: 429 });
   const coin = (new URL(req.url).searchParams.get('coin') ?? '').toUpperCase();
   if (!/^[A-Z0-9]{2,12}$/.test(coin)) return NextResponse.json({ ready: false, bands: [] }, { status: 400 });
+  /* THE CHART'S TIMEFRAME sets the window, the bucket and how many bands (lib/hlLevels.ts hlTfParams); none or an unknown one keeps the old single setting. */
+  const tf = new URL(req.url).searchParams.get('tf');
+  const prm = hlTfParams(tf);
   const mult = hlMultiplier(coin);
   const snap = hlSnapshot();
   const mark = snap?.marks.get(coin);
   if (!snap || Date.now() - snap.at > STALE_MS || mult === null || !mark) return NextResponse.json({ ready: false, bands: [] });
-  const bands = bucketHlBands(snap.positions.map(p => ({ ...p, liq: p.liq / mult })), coin, mark);
+  const bands = bucketHlBands(snap.positions.map(p => ({ ...p, liq: p.liq / mult })), coin, mark, prm.windowPct, prm.max, prm.stepPct);
   return NextResponse.json({ ready: true, at: snap.at, mark, bands }, { headers: { 'cache-control': 'public, s-maxage=30' } });
 }

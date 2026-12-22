@@ -92,39 +92,50 @@ export function ArenaStrategyLine({ def, state, trend }: { def: StrategyDef | un
 }
 
 export type ArenaTabId = 'ai-read' | 'signals' | 'market' | 'history';
-export const ARENA_TABS: readonly { id: ArenaTabId; labelKey: 'ARENA_TAB_AI' | 'ARENA_TAB_SIGNALS' | 'ARENA_TAB_MARKET' | 'ARENA_TAB_HISTORY' }[] = [
+export type ArenaWideTabId = 'signals' | 'market' | 'history';
+type TabLabelKey = 'ARENA_TAB_AI' | 'ARENA_TAB_SIGNALS' | 'ARENA_TAB_MARKET' | 'ARENA_TAB_HISTORY';
+export const ARENA_TABS: readonly { id: ArenaTabId; labelKey: TabLabelKey }[] = [
   { id: 'ai-read', labelKey: 'ARENA_TAB_AI' },
   { id: 'signals', labelKey: 'ARENA_TAB_SIGNALS' },
   { id: 'market', labelKey: 'ARENA_TAB_MARKET' },
   { id: 'history', labelKey: 'ARENA_TAB_HISTORY' },
 ];
+/** Desktop (981 px and up): AI read is the right column, so it is not a tab there. The same labels and the same component. */
+export const ARENA_WIDE_TABS: readonly { id: ArenaWideTabId; labelKey: TabLabelKey }[] = [
+  { id: 'signals', labelKey: 'ARENA_TAB_SIGNALS' },
+  { id: 'market', labelKey: 'ARENA_TAB_MARKET' },
+  { id: 'history', labelKey: 'ARENA_TAB_HISTORY' },
+];
 
-export function ArenaTabs({ tab, onTab }: { tab: ArenaTabId; onTab: (id: ArenaTabId) => void }) {
+/** `variant` narrow = the phone and tablet tabs (AI read, Signals, Market, History); wide = the desktop tabs (Signals, Market, History). Both are in the page; CSS shows the one that fits. The wide ids carry `-w-` so no id repeats. */
+export function ArenaTabs({ tab, onTab, variant = 'narrow' }: { tab: string; onTab: (id: never) => void; variant?: 'narrow' | 'wide' }) {
   const { t } = useLabels();
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const list: readonly { id: string; labelKey: TabLabelKey }[] = variant === 'wide' ? ARENA_WIDE_TABS : ARENA_TABS;
+  const pick = onTab as (id: string) => void;
   /* Arrow keys move between the tabs, Home and End go to the first and last (the tabs pattern). */
   const onKey = (e: React.KeyboardEvent, i: number) => {
-    const n = ARENA_TABS.length;
+    const n = list.length;
     const to = e.key === 'ArrowRight' ? (i + 1) % n : e.key === 'ArrowLeft' ? (i + n - 1) % n : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : -1;
     if (to < 0) return;
     e.preventDefault();
-    onTab(ARENA_TABS[to].id);
-    refs.current[ARENA_TABS[to].id]?.focus();
+    pick(list[to].id);
+    refs.current[list[to].id]?.focus();
   };
   return (
-    <div className="arena-tabs" role="tablist" aria-label={t('ARENA_TABS_LABEL')} data-testid="arena-tabs">
-      {ARENA_TABS.map((x, i) => (
+    <div className={`arena-tabs arena-tabs-${variant}`} role="tablist" aria-label={t('ARENA_TABS_LABEL')} data-testid={variant === 'wide' ? 'arena-tabs-wide' : 'arena-tabs'}>
+      {list.map((x, i) => (
         <button
           key={x.id}
           ref={el => { refs.current[x.id] = el; }}
           type="button"
           role="tab"
-          id={`arena-tab-${x.id}`}
-          data-arena-tab={x.id}
+          id={variant === 'wide' ? `arena-tab-w-${x.id}` : `arena-tab-${x.id}`}
+          {...(variant === 'wide' ? { 'data-arena-tab-wide': x.id } : { 'data-arena-tab': x.id })}
           aria-selected={tab === x.id}
           tabIndex={tab === x.id ? 0 : -1}
           className={`arena-tab${tab === x.id ? ' on' : ''}`}
-          onClick={() => onTab(x.id)}
+          onClick={() => pick(x.id)}
           onKeyDown={e => onKey(e, i)}
         >{t(x.labelKey)}</button>
       ))}

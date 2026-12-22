@@ -601,6 +601,14 @@ export async function signedInContext(
  * signed-out suite, and the reason a whole audit run once reported 3,315
  * sub-24px tap targets against an unstyled page.
  */
+/* THE STRATEGY PANEL IS CLOSED ON ARRIVAL (Phone A / Desktop B: the strategy row's Layers button opens it, `.arena-term-wrap[data-layers="1"] .arena-ws-strat`). Specs about what is IN the panel (the strategy select, the indicator chips,
+ * Edit settings, its notices) call this after they open /arena so their locators can see it; specs about the Layers behaviour itself must not. It waits up to 8 s for the button and does nothing on a page or build without it. */
+export async function openStrategyPanel(page: import('@playwright/test').Page): Promise<void> {
+  const btn = page.locator('[data-testid="arena-strategy-layers"]').first();
+  try { await btn.waitFor({ state: 'visible', timeout: 8_000 }); } catch { return; }
+  if ((await btn.getAttribute('aria-expanded')) !== 'true') { await btn.click(); await page.waitForTimeout(500); }
+}
+
 export async function gotoSignedIn(
   page: import('@playwright/test').Page,
   path: string,

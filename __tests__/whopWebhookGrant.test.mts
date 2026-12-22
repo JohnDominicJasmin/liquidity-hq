@@ -799,6 +799,7 @@ test('W4. only the webhook route sends the waiting mail: the hourly retry and si
  * THE ORDER: membership link (a renewal), then a VERIFIED binding, then the payer's address. A bound account must exist and have a confirmed address; a bad binding is no binding and the address rule decides exactly as before. */
 const { bindingFor } = await import('../lib/whopAccountBinding.ts');
 const BENV = { WHOP_WEBHOOK_SECRET: SECRET };
+process.env.WHOP_ACCOUNT_BINDING = '1';   // #3458: the binding ships DORMANT; these cases are about it switched ON (BG8 is the switched-off case)
 const bound = (uid: string, madeMs = Date.now()) => bindingFor(uid, BENV, madeMs)!;
 const STRANGER = { id: 'user_w', email: 'stranger@example.test' };   // a payer whose address belongs to no account
 const confirmedA = () => db.users.set(A_ID, { id: A_ID, email: A_EMAIL, email_confirmed_at: '2026-01-01T00:00:00Z' });
@@ -861,6 +862,25 @@ test('BG6. the first bound payment writes the membership link, so the NEXT payme
   const first = db.subs.get(A_ID)!.current_period_end;
   await POST(req(pay({}, { id: 'pay_b6b', membership_id: 'mem_b6', user: { id: 'user_w', email: 'yet.another@example.test' } })));
   assert.ok(new Date(String(db.subs.get(A_ID)!.current_period_end)).getTime() > new Date(String(first)).getTime(), 'the renewal did not extend the bound account'); assert.equal(claims(), 0);
+});
+
+test('BG8. #3458 DORMANT: with WHOP_ACCOUNT_BINDING off (unset, 0, false, empty, yes, 2) a VALID binding is ignored and the payer address decides exactly as before; on (1, true, TRUE, padded) it grants the bound account', async () => {
+  const POST = await load(); const was = process.env.WHOP_ACCOUNT_BINDING;
+  try {
+    for (const off of [undefined, '', '0', 'false', 'no', 'yes', '2', 'on']) {
+      if (off === undefined) delete process.env.WHOP_ACCOUNT_BINDING; else process.env.WHOP_ACCOUNT_BINDING = off;
+      fresh(); confirmedA();
+      const res = await POST(req(pay({}, { id: `pay_b8_${String(off)}`, user: STRANGER, metadata: bound(A_ID) })));
+      assert.equal(res.status, 200, `flag ${JSON.stringify(off)}: the delivery was not accepted`);
+      assert.equal(db.subs.has(A_ID), false, `flag ${JSON.stringify(off)}: the bound account was granted while the binding is off`);
+      assert.equal(db.subs.size, 0, `flag ${JSON.stringify(off)}: someone was granted`); assert.equal(claims(), 1, `flag ${JSON.stringify(off)}: the address rule must leave one pending claim, as it did before the binding existed`);
+    }
+    for (const on of ['1', 'true', 'TRUE', ' 1 ', ' True ']) {
+      process.env.WHOP_ACCOUNT_BINDING = on; fresh(); confirmedA();
+      await POST(req(pay({}, { id: `pay_b8on_${on.trim()}`, user: STRANGER, metadata: bound(A_ID) })));
+      assert.equal(db.subs.get(A_ID)?.role, 'pro', `flag ${JSON.stringify(on)}: the binding was not used while on`);
+    }
+  } finally { if (was === undefined) delete process.env.WHOP_ACCOUNT_BINDING; else process.env.WHOP_ACCOUNT_BINDING = was; }
 });
 
 test('BG7. a bound ADMIN-granted account is refused like any other and left untouched (the binding is no way around that rule)', async () => {

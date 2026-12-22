@@ -160,6 +160,29 @@ export default function MarketProvider(
     });
   }, []);
 
+  /* THE TICKER IS WRITTEN TO THE STORE FOUR TIMES A SECOND, NOT ONCE PER MESSAGE (owner 2026-12-21: "the Arena lags, FPS dropping"; measured on production, headless Chromium, /arena BTC 15m, 1280 px).
+     The price socket delivers about 50 ticker messages a second (one per coin) and each one called `updateCoin`, which is one setStore, which is one React commit of the whole tree under the provider: 30 to 40
+     commits a second, the main thread about 40% busy before anything was drawn, and every consumer (the Arena page, the chart's wrapper, the chat button on every page) re-rendered each time.
+     Now the ticks are merged per coin into a buffer and written ONCE every 250 ms through `updateCoins` (the same one-setState path the universe pass uses). A price can be at most 250 ms old on screen;
+     the chart's candles come from their own socket (components/KLineProChart.tsx) and are not delayed. The newest value of each field wins, exactly as it did when each message was written alone. */
+  const tickBufRef = useRef<Record<string, Partial<MarketStore['coins'][CoinId]>>>({});
+  const tickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const TICK_FLUSH_MS = 250;
+  const queueTick = useCallback((id: CoinId, patch: Partial<MarketStore['coins'][CoinId]>) => {
+    /* The same rule as updateCoin: a figure that could not be read is left out, so the last good one stays. */
+    const read = Object.fromEntries(Object.entries(patch ?? {}).filter(([, v]) => typeof v !== 'number' || Number.isFinite(v))) as typeof patch;
+    tickBufRef.current[id] = { ...tickBufRef.current[id], ...read };
+    if (tickTimerRef.current === null) {
+      tickTimerRef.current = setTimeout(() => {
+        tickTimerRef.current = null;
+        const batch = tickBufRef.current;
+        tickBufRef.current = {};
+        updateCoins(batch);
+      }, TICK_FLUSH_MS);
+    }
+  }, [updateCoins]);
+  useEffect(() => () => { if (tickTimerRef.current !== null) { clearTimeout(tickTimerRef.current); tickTimerRef.current = null; } }, []);
+
   /* A SEED, NOT A STOMP (#1263). Writes only to coins that have NO price yet, so a live socket price is never overwritten by an older REST read. This is what
      lets a REST source fill a coin whose own socket never connected (Binance blocked this address) without ever ticking a live price backwards. */
   const seedPrices = useCallback((patches: Record<string, Partial<MarketStore['coins'][CoinId]>>) => {
@@ -281,7 +304,7 @@ export default function MarketProvider(
         const d = msg.data;
         const id = SYM_MAP[d.s];
         if (!id) return;
-        updateCoin(id, {
+        queueTick(id, {
           price: parseFloat(d.c),
           change: parseFloat(d.P),
           high: parseFloat(d.h),
@@ -350,7 +373,7 @@ export default function MarketProvider(
       restPoll();
       restTimerRef.current = setInterval(restPoll, REST_FALLBACK_MS);
     };
-  }, [restPoll, updateCoin]);
+  }, [restPoll, updateCoin, queueTick]);
 
   // Kept current in an effect rather than assigned during render - a ref write
   // during render is its own violation (react-hooks/refs) and would just trade

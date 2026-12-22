@@ -77,7 +77,8 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 }) as typeof fetch;
 after(() => { globalThis.fetch = realFetch; });
 let n = 0; let ip = 0;
-async function loadRoute(secret: string | undefined) {
+async function loadRoute(secret: string | undefined, flag: string | null = '1') {
+  if (flag === null) delete process.env.WHOP_ACCOUNT_BINDING; else process.env.WHOP_ACCOUNT_BINDING = flag;   // #3458: dormant unless on
   if (secret === undefined) delete process.env.WHOP_WEBHOOK_SECRET; else process.env.WHOP_WEBHOOK_SECRET = secret;
   return (await import(`../app/api/whop/binding/route.ts?x=${Date.now()}-${n++}`)).POST as (r: NextRequest) => Promise<Response>;
 }
@@ -101,6 +102,18 @@ test('R1. /api/whop/binding: 401 without or with a bad token; the id is the toke
   assert.deepEqual(stray, []);
 });
 
+test('BD1. #3458 DORMANT: with WHOP_ACCOUNT_BINDING off the route answers { metadata: null } to a good signed-in caller, even with the secret set, and does no work (no auth read); on, it answers metadata', async () => {
+  const tok = await jwt(UID);
+  for (const off of [null, '', '0', 'false', 'no', 'yes', '2']) {
+    const POST = await loadRoute(SECRET, off); const calls = stray.length;
+    const r = await POST(call(tok)); assert.equal(r.status, 200, `flag ${JSON.stringify(off)}`); assert.deepEqual(await r.json(), { metadata: null }, `flag ${JSON.stringify(off)}: the checkout would carry a binding while it is off`);
+    const u = await POST(call(null)); assert.equal(u.status, 200, `flag ${JSON.stringify(off)}: a call with no token must not be a 401 while dormant (nothing is read)`); assert.deepEqual(await u.json(), { metadata: null });
+    assert.equal(stray.length, calls, 'something was fetched while dormant');
+  }
+  for (const on of ['1', 'true', 'TRUE', ' 1 ']) { const POST = await loadRoute(SECRET, on); const r = await POST(call(tok)); const { metadata } = await r.json() as { metadata: Record<string, string> | null }; assert.ok(metadata, `flag ${JSON.stringify(on)}: no metadata while on`); }
+  loadRoute(SECRET);
+});
+
 test('P1. the payment reader returns data.metadata as an object, null otherwise', () => {
   const ev = (md: unknown) => ({ type: 'payment.succeeded', data: { id: 'pay_1', status: 'paid', substatus: 'succeeded', usd_total: 49, currency: 'usd', user: { email: 'a@example.test' }, plan: { id: 'plan_x' }, ...(md === undefined ? {} : { metadata: md }) } });
   const b = made();
@@ -114,7 +127,7 @@ test('S1. source: the page asks once for a signed-in buyer and the embed hands m
   assert.ok(/fetch\('\/api\/whop\/binding', \{ method: 'POST'/.test(page) && /AbortSignal\.timeout\(5000\)/.test(page), 'the binding request or its 5 s limit is gone');
   assert.ok(/binding === undefined\s*\?/.test(page) && /metadata=\{binding \?\? undefined\}/.test(page), 'the embed does not wait for the answer, or does not get the values');
   assert.ok(/\{\.\.\.\(metadata \? \{ metadata \} : \{\}\)\}/.test(embed), 'the embed does not hand metadata to Checkout');
-  assert.ok(/if \(!accountId\) \{\s*const paidMs = payment\?\.paidAt \? Date\.parse\(payment\.paidAt\) : NaN;\s*const boundId = verifiedBinding\(payment\?\.metadata, Number\.isFinite\(paidMs\) \? paidMs : now\.getTime\(\), env\);/.test(grant), 'the binding is not tried only when no membership link named the account, or it is not compared with the PAYMENT\'s paid time');
+  assert.ok(/if \(!accountId && bindingEnabled\(env\)\) \{(?: *\/\/[^\n]*)?\s*const paidMs = payment\?\.paidAt \? Date\.parse\(payment\.paidAt\) : NaN;\s*const boundId = verifiedBinding\(payment\?\.metadata, Number\.isFinite\(paidMs\) \? paidMs : now\.getTime\(\), env\);/.test(grant), 'the binding is not tried only when no membership link named the account, or it is not compared with the PAYMENT\'s paid time');
   assert.ok(/boundUser\?\.user && boundUser\.user\.email_confirmed_at\) \{ accountId = boundId;/.test(grant), 'a bound account no longer needs a confirmed address');
   assert.ok(grant.indexOf('verifiedBinding(') < grant.indexOf("rpc(fn, { p_email: decision.payerEmail })"), 'the email lookup now runs before the binding');
 });
