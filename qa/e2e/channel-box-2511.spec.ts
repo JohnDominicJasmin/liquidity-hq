@@ -65,6 +65,8 @@ async function drawStructure(page: Page) {
   await page.getByRole('button', { name: /^4h$/i }).first().click({ timeout: 30_000 }).catch(() => {});
   await page.waitForTimeout(5_000);
   await page.evaluate(() => { (window as unknown as { __texts: unknown[] }).__texts = []; });
+  /* #3502: up to 640 px the toolbar's own tool buttons are not drawn and Draw Structure sits behind More: open it with a real tap, as a person does */
+  if ((page.viewportSize()?.width ?? 1280) <= 640 && !(await page.getByRole('button', { name: /draw structure/i }).count())) { const more = page.locator('.klc-more-btn').first(); await more.click({ timeout: 15_000 }); await page.waitForTimeout(800); }
   const btn = page.getByRole('button', { name: /draw structure/i }).first();
   await expect(btn, 'the Draw Structure button is not there (not entitled, not on 4h, or the chart did not mount)').toBeVisible({ timeout: 60_000 });
   await btn.click(); await page.waitForTimeout(6_000);
