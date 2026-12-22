@@ -39,6 +39,7 @@ const mocks: Record<string, unknown> = {
   '@/components/AuthProvider': { useAuth: () => ({ entitlementStatus: world.entitled ? 'entitled' : 'not_entitled', loading: false }) },
   '@/lib/limits': { isGatedTf: (tf: string) => ['1m', '5m', '15m'].includes(tf) },
   '@/lib/rsi': rsiMod,
+  '@/lib/arenaVerdicts': { publishVerdict: () => {}, clearVerdict: () => {} },   /* #3496: the card publishes its verdict to the Arena header row from an effect (effects do not run in a static render); the store itself is pinned in arenaVerdictRow3496 */
 };
 const Component: (p: { coin?: string }) => unknown = (() => {
   const m = { exports: {} as { default?: unknown } };
