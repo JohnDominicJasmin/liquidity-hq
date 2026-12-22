@@ -821,6 +821,8 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
   const [legendOpen, setLegendOpen] = useState(false);
   /* THE PHONE TOOLBAR'S "More": the four less-used timeframes (30m, 2h, 1w, 1M), Draw structure and the help button show only while it is open (CSS, up to 640 px). */
   const [tfMore, setTfMore] = useState(false);
+  /* The Hyperliquid bands' "not available right now" line is drawn in the chart's top-left stack of notes (it used to sit at the bottom left, over the time labels). */
+  const [hlUnavailable, setHlUnavailable] = useState(false);
   const legendWrapRef = useRef<HTMLDivElement>(null);
   const legendPanelId = useId();
   useEffect(() => {
@@ -4430,7 +4432,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
           style={chartHeight != null && !fullscreen ? { height: chartHeight } : undefined}
         />
         {/* The Hyperliquid liquidation bands: drawn only while the Liq button is on, no text on them, the amount on hover, tap or focus. */}
-        <HlBands chartRef={chartRef} ready={chartReady} coin={coin} tf={tf} show={showLiq && liqButtonShown} />
+        <HlBands chartRef={chartRef} ready={chartReady} coin={coin} tf={tf} show={showLiq && liqButtonShown} onUnavailable={setHlUnavailable} />
         {/* Screenshot crossfade - holds old chart image while new data loads, then fades out */}
         <div ref={canvasFadeRef} style={{
           position: 'absolute', inset: 0,
@@ -4459,6 +4461,11 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
         {/* THE TOP-LEFT NOTICES ARE ONE COLUMN (owner bug, 2026-12-10: the "Bybit (Binance unreachable)" badge printed on top of the "Markers filtered by your selection" chip). Each used to be
             positioned on its own at nearly the same corner. They now stack, whichever are showing, with the price-alert chips last; nothing here takes the pointer. */}
         <div className="klc-topleft" data-testid="chart-topleft" style={{ position: 'absolute', top: 8, left: 8, zIndex: 3, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4, pointerEvents: 'none', maxWidth: 'calc(100% - 96px)' }}>
+        {hlUnavailable && (
+          <div role="status" data-testid="chart-hl-unavailable" style={{ padding: '3px 10px', borderRadius: 4, pointerEvents: 'none', fontSize: 'var(--fs-caption)', fontWeight: 600, color: 'var(--txt2)', background: 'var(--bg1)', border: '1px solid var(--bdr3)' }}>
+            {tl('CHART_LIQ_HL_UNAVAILABLE')}
+          </div>
+        )}
         {/* #1077: the rare double-fallback case (Bybit AND Binance-spot both
             failed for this chart, and the server's own Binance-futures
             attempt also got refused by Binance and silently retried against
