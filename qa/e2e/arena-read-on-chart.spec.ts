@@ -135,4 +135,38 @@ test.describe('Arena read on chart', () => {
       expect(group(await snapOf(page), 'strategy_box').length, 'Clear from chart left the box').toBe(0);
     } finally { await ctx.close().catch(() => {}); }
   });
+  /* RC5 / RC6: THE CALL AFTER ITS SIGNAL. Dev's Channel-breakout series (checked with the real detectChannel, strategyCallFrom and callStatus): 641 candles with the breakout BUY on the last one (entry 137.9, stop 136.35111126056637, target 141.2488887394336), then ONE more candle: (a) its high reaches the target and its low stays above the stop: "Target hit"; (b) its low reaches the stop and its high stays under the target: "Stopped". Every price of every candle is scaled by 500 (the padding too, or the channel changes). */
+  const channelRows = (extra: 'target' | 'stopped' | null) => {
+    const out: Array<[number, number, number, number]> = []; let prev = 0;
+    for (let i = 0; i <= 640; i++) { const close = i === 640 ? 200 - 64 + 1.5 + 0.4 : 200 - 0.1 * i + 1.5 * Math.sin((2 * Math.PI * i) / 24); const open = i === 0 ? close : prev; out.push([open, Math.max(open, close) + 0.3, Math.min(open, close) - 0.3, close]); prev = close; }
+    const k = 500; const scaled = out.map((r) => r.map((v) => v * k) as [number, number, number, number]);
+    if (extra === 'target') scaled.push([137.9 * k, 141.2989 * k, 137.6 * k, 139.9093 * k]);
+    if (extra === 'stopped') scaled.push([137.9 * k, 138.2 * k, 136.3011 * k, 136.5511 * k]);
+    return scaled;
+  };
+  for (const [name, extra, word] of [['RC5 the candle after the signal reaches the target: the box says Target hit', 'target', /target hit/i], ['RC6 the candle after the signal reaches the stop: the box says Stopped', 'stopped', /stopped/i]] as const) test(name, async ({ browser }, ti) => {
+    const rows = channelRows(extra); const last = rows.length - 1; const tEnd = Math.floor(Date.now() / 900_000) * 900_000 - 900_000;
+    const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 1000 }, theme: 'dark' }); await ctx.addInitScript(init);
+    const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);
+    await page.route('**/api/market/klines**', async (r) => {
+      const u = new URL(r.request().url()); if (u.searchParams.get('symbol') !== 'BTCUSDT' || u.searchParams.get('interval') !== '15') return r.fallback();
+      const lim = Number(u.searchParams.get('limit') ?? 1000); const list = rows.map(([o, h, l, c], i) => [String(tEnd - (last - i) * 900_000), String(o), String(h), String(l), String(c), '100', String(100 * c)]).reverse().slice(0, lim);
+      return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ retCode: 0, retMsg: 'OK', result: { symbol: 'BTCUSDT', category: 'linear', list }, retExtInfo: {}, time: Date.now() }) });
+    });
+    try {
+      await gotoSignedIn(page, '/arena?coin=btc&tf=15m'); await openStrategyPanel(page); await page.waitForTimeout(9000);
+      await page.locator('[data-testid="strategy-set-select"]').selectOption('channel'); await page.waitForTimeout(12_000);
+      const verdict = (await page.locator('[data-testid="strategy-call-verdict"]').first().innerText().catch(() => '(no verdict box)')).replace(/\s+/g, ' ');
+      const s = await snapOf(page); const box = group(s, 'strategy_box');
+      const texts = box.map((o) => `${o.name}:${JSON.stringify(o.extendData ?? o.label ?? '').slice(0, 90)}`);
+      const vals = box.flatMap((o) => o.points.map((p) => p.value ?? 0)).filter(Boolean);
+      console.log(`[READCHART] ${name.slice(0, 3)} verdict "${verdict.slice(0, 70)}"; box overlays ${box.length}; values ${JSON.stringify([...new Set(vals.map((v) => Math.round(v * 100) / 100))].slice(0, 8))}; texts ${JSON.stringify(texts.slice(0, 8))}`);
+      expect(verdict, 'the channel breakout on candle N is not a BUY').toMatch(/buy/i);
+      expect(box.length, 'a live BUY draws no position box').toBeGreaterThan(0);
+      const near = (target: number) => vals.some((v) => Math.abs(v - target) / target < 1e-4);
+      expect(near(68_950), 'the box has no entry line at 68,950').toBe(true); expect(near(68_175.5556), 'the box has no stop at 68,175.56').toBe(true); expect(near(70_624.4444), 'the box has no target at 70,624.44').toBe(true);
+      expect(texts.join(' '), `the box does not say ${word}`).toMatch(word);
+      await ti.attach(`position-box-${extra}-1280-dark`, { body: await page.screenshot(), contentType: 'image/png' });
+    } finally { await ctx.close().catch(() => {}); }
+  });
 });
