@@ -155,7 +155,7 @@ test('R1. /api/hl-census is closed without the secret, and asks before it starts
 
 test('R2. /api/hl-levels: stale means not ready, a bad coin is a 400', () => {
   const src = read('app/api/hl-levels/route.ts');
-  assert.match(src, /const STALE_MS = 30 \* 60 \* 1000;/);
+  assert.match(src, /const STALE_MS = 40 \* 60 \* 1000;/);   // #3460: a sweep of 3,000 accounts takes about 12.5 minutes and starts at 15, so a good snapshot is up to about 28 minutes old
   assert.match(src, /if \(!snap \|\| Date\.now\(\) - snap\.at > STALE_MS \|\| mult === null \|\| !mark\) return NextResponse\.json\(\{ ready: false, bands: \[\] \}\);/);
   assert.match(src, /if \(!\/\^\[A-Z0-9\]\{2,12\}\$\/\.test\(coin\)\) return NextResponse\.json\(\{ ready: false, bands: \[\] \}, \{ status: 400 \}\);/);
   assert.ok(src.indexOf('STALE_MS') < src.indexOf('bucketHlBands('), 'the age is judged before any band is built');
@@ -169,7 +169,7 @@ function chartFileProblems(src: string): string[] {
   const bad: string[] = [];
   if (!/const liqButtonShown = !!\(\(liqClusters && liqClusters\.length > 0\) \|\| \(liqLevels && liqLevels\.length > 0\) \|\| liqHistStatus\);/.test(src)) bad.push('liqButtonShown is no longer the Liq button condition');
   if (!/\{liqButtonShown && \(\s*<button/.test(src)) bad.push('the Liq button does not use liqButtonShown');
-  if (!/<HlBands chartRef=\{chartRef\} ready=\{chartReady\} coin=\{coin\} show=\{showLiq && liqButtonShown\} \/>/.test(src)) bad.push('the layer is not shown only with the Liq button on');
+  if (!/<HlBands chartRef=\{chartRef\} ready=\{chartReady\} coin=\{coin\} tf=\{tf\} show=\{showLiq && liqButtonShown\} \/>/.test(src)) bad.push('the layer is not shown only with the Liq button on');
   return bad;
 }
 
@@ -189,6 +189,11 @@ function chartProblems(src: string): string[] {
   if (!/if \(!show\) return null;/.test(src)) bad.push('with Liq off the component still draws');
   if (!/const bands = show && failed !== sym && data\?\.ready \? data\.bands : \[\];/.test(src)) bad.push('bands are not dropped when the poll failed or the layer is off or not ready');
   if (!/const data = got && got\.coin === sym \? got : null;/.test(src)) bad.push('an answer for another coin is used');
+  /* #3460: the bands follow the timeframe: the request carries it, the answer is stored with it, and an answer for another timeframe is dropped the moment the timeframe changes */
+  if (!/fetch\(`\/api\/hl-levels\?coin=\$\{encodeURIComponent\(sym\)\}&tf=\$\{encodeURIComponent\(tf\)\}`/.test(src)) bad.push('the request does not carry the timeframe');
+  if (!/setGot\(\{ \.\.\.j, coin: sym, tf \}\)/.test(src)) bad.push('the answer is not stored with its timeframe');
+  if (!/setGot\(prev => \(prev && prev\.tf !== tf \? null : prev\)\);/.test(src)) bad.push('an answer for another timeframe is kept');
+  if (!/\}, \[sym, tf, show\]\);/.test(src)) bad.push('the poll does not restart on a timeframe change');
   /* no text on a band: the only text inside the button is the tooltip, shown for the active band, and it is the amount and nothing else */
   const btn = src.match(/<button[\s\S]*?<\/button>/);
   if (!btn) bad.push('no band button found');
@@ -248,7 +253,7 @@ test('M1. planted defects are caught', async () => {
       /* "v.trim() === ''" is not mutated: Number('') is 0, which the positive-number test refuses anyway, so removing it changes no answer (an equivalent mutant) */
       ['flat position kept', 'szi === 0 || ', ''],
       ['sign of size read backwards', "szi > 0 ? 'long' : 'short'", "szi > 0 ? 'short' : 'long'"],
-      ['step is 1%', 'mark * 0.005', 'mark * 0.01'],
+      ['step is 1%', 'pct = 0.005', 'pct = 0.01'],
       ['accounts not counted', 'b.n += 1;', ''],
       ['buckets mix sides', 'const key = `${p.side}:${k}`;', 'const key = `${k}`;'],
       ['step 5 from 70%', 'r > 0.8 ? 5', 'r > 0.7 ? 5'],
