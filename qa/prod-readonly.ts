@@ -196,6 +196,7 @@ export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
   'arena-formulas': 'signs in as the A fixture, reads the dev-only chart seam and writes strategy_selection; a local-build check',
   'signed-in-audit': 'signs in as the A and B fixtures (dev-project accounts that do not exist on production); a local-build audit of the signed-in pages (PM 2026-12-22)',
   'arena-phone-layout': 'signs in as the A and B fixtures (dev-project accounts that do not exist on production); a local-build check of the new phone Arena layout (#1263 phone spec), dispatch-only',
+  'zz-procard-probe': 'THROWAWAY probe',
   'arena-desktop-layout': 'signs in as the A and B fixtures (dev-project accounts that do not exist on production); a local-build check of the desktop Arena layout (#3496)',
   'arena-read-on-chart': 'signs in as the A fixture, stubs the AI routes and reads the dev-only chart seam; a local-build check (read on chart, #3459)',
   'arena-desktop-b': 'signs in as the A and B fixtures (dev-project accounts that do not exist on production), stubs the AI and settings routes; a local-build check (Arena Desktop B)',
