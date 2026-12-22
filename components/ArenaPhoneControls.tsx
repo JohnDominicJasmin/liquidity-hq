@@ -25,7 +25,10 @@ export function ArenaStrategyRow({ coin, tf, strategy, disabled, layersOpen, onP
   onPick: (id: string) => void; onLayers: () => void;
 }) {
   const { t } = useLabels();
+  /* LAYERS IS PINNED OUTSIDE THE SCROLLING STRIP (PM, 2026-12-22; QA #3454 line 9). It used to be the last of the strip's buttons, about 2,500 px off a 390 px screen, and nothing hinted that
+   * there was more to the right. Now the strip (the strategies) scrolls inside the bar and Layers sits at the bar's right end, always visible, with a soft fade on the strip's right edge so it reads as scrollable. */
   return (
+    <div className="arena-strat-bar" data-testid="arena-strategy-bar">
     <div className="arena-strat-row" data-testid="arena-strategy-row" role="group" aria-label={t('ARENA_STRATEGY_ROW_LABEL')}>
       {orderedStrategies().map(s => {
         const na = strategyUnavailable(s.id, coin, TF_MS[tf]);
@@ -43,7 +46,8 @@ export function ArenaStrategyRow({ coin, tf, strategy, disabled, layersOpen, onP
           >{t(s.nameKey)}</button>
         );
       })}
-      <button type="button" className="arena-strat-layers" data-arena-part="chart-layers" data-testid="arena-strategy-layers" aria-expanded={layersOpen} onClick={onLayers}>{t('ARENA_STRATEGY_LAYERS')}</button>
+    </div>
+    <button type="button" className="arena-strat-layers" data-arena-part="chart-layers" data-testid="arena-strategy-layers" aria-expanded={layersOpen} onClick={onLayers}>{t('ARENA_STRATEGY_LAYERS')}</button>
     </div>
   );
 }
