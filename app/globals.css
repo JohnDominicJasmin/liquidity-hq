@@ -10643,9 +10643,10 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-head > [data-testid="scanner-trigger"] > div:first-child > button > span:nth-child(1) { display: none; }
   .arena-head > [data-testid="scanner-trigger"] > div:first-child > button > span:nth-child(2) { border: 0 !important; background: none !important; padding: 0 !important; font-size: 15px !important; font-weight: 700 !important; color: var(--txt) !important; }
   .arena-head > [data-testid="scanner-trigger"] > div:first-child > button > span[style*="flex: 1"], .arena-head-health, .arena-head > [data-testid="scanner-trigger"] [data-arena-part="coin-grade"], .arena-head > [data-testid="scanner-trigger"] [data-arena-part="coin-alert-bell"] { display: none !important; }
-  .arena-head-px { display: inline-flex; align-items: baseline; gap: 6px; min-width: 0; }
+  .arena-head-px { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 0; min-width: 0; line-height: 1.25; }
   .arena-head-price { font-size: 15px; font-weight: 600; color: var(--txt); font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .arena-head-chg { font-size: var(--fs-caption); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .arena-head-chg { font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .arena-head > [data-testid="scanner-trigger"] > div:first-child > button > span:nth-child(2) > :first-child { display: none; }
   .arena-head-chg[data-dir="up"] { color: var(--green-fg, var(--green)); }
   .arena-head-chg[data-dir="down"] { color: var(--red); }
   .arena-head .scanner-flyout { width: calc(100vw - 32px); max-width: 640px; right: auto !important; }
