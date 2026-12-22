@@ -57,9 +57,10 @@ test.skip(!AUTH_READY, AUTH_SKIP_REASON);
 writesAccountA(test);
 test.skip(!BILLED_CALLS_READY, BILLED_CALLS_SKIP_REASON);
 
+/* #3496: the Strategy dropdown, the Layers button and the Strategy panel's own chips and Quick / Deep buttons are drawn BELOW 981 px (the Phone A arrangement); from 981 px the picker is the strategy row and the layers sit in the chart toolbar (arena-desktop-layout.spec.ts covers that layout). This spec tests the behaviour of those controls, so it runs in the arrangement that still draws them: 960 px wide. */
 test.describe('QUICK/DEEP must send the selection current at click time, not a stale one (#1348 item 1)', () => {
   test('switching the indicator selection immediately before a DEEP click sends the NEW selection, not the one from the first click', async ({ browser }) => {
-    const ctx = await signedInContext(browser, 'a');
+    const ctx = await signedInContext(browser, 'a', { viewport: { width: 960, height: 900 } });
     const page = await ctx.newPage();
     try {
       const grokRequestBodies: string[] = [];

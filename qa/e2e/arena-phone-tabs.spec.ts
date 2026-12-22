@@ -42,7 +42,8 @@ async function needsBuild(page: Page) {
 }
 const rect = async (page: Page, id: string) => page.evaluate((sel) => { const e = document.querySelector(sel); if (!e) return null; const r = e.getBoundingClientRect(); return { t: r.top + scrollY, b: r.bottom + scrollY, l: r.left, r: r.right, w: r.width, h: r.height, vt: r.top, vb: r.bottom }; }, `[data-arena-part="${id}"]`);
 const jsClick = (loc: ReturnType<Page['locator']>) => loc.evaluate((e) => (e as HTMLElement).click());   /* a click that does not scroll the page: a person's tap on a visible tab */
-const strategies = (page: Page) => page.locator('[data-arena-part="strategy-picker"] [data-arena-strategy]');
+/* the real strategies only: #3496 adds "Let the read choose" and "Custom" to the same row, drawn from 981 px and up (hidden on the phone, which is unchanged) */
+const strategies = (page: Page) => page.locator('[data-arena-part="strategy-picker"] [data-arena-strategy]:not([data-arena-strategy="auto"]):not([data-arena-strategy="custom"])');
 
 test.describe('Arena Phone A', () => {
   test.describe.configure({ timeout: 300_000 });

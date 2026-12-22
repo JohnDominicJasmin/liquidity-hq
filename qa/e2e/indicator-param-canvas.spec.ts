@@ -30,6 +30,7 @@ import { writesAccountA } from './_one-at-a-time';
 
 
 writesAccountA(test);
+/* #3496: the Strategy dropdown, the Layers button and the Strategy panel's own chips and Quick / Deep buttons are drawn BELOW 981 px (the Phone A arrangement); from 981 px the picker is the strategy row and the layers sit in the chart toolbar (arena-desktop-layout.spec.ts covers that layout). This spec tests the behaviour of those controls, so it runs in the arrangement that still draws them: 960 px wide. */
 test.describe('indicator parameter edits reach the chart (#1008)', () => {
   test.skip(!AUTH_READY, AUTH_SKIP_REASON);
 
@@ -43,7 +44,7 @@ test.describe('indicator parameter edits reach the chart (#1008)', () => {
      * on the same account at the same moment). Skipping the run that adds
      * that risk for zero additional coverage, not cutting coverage. */
     test.skip(testInfo.project.name !== 'desktop', 'canvas behaviour is viewport-independent here (viewport is hardcoded below) - a mobile run only re-races the same shared account A');
-    const ctx = await signedInContext(browser, 'a', { viewport: { width: 1440, height: 900 } });
+    const ctx = await signedInContext(browser, 'a', { viewport: { width: 960, height: 900 } });
     await ctx.addInitScript(() => {
       try { localStorage.setItem('lhq-design-mode', 'terminal'); } catch { /* private mode */ }
       try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); } catch { /* private mode */ }

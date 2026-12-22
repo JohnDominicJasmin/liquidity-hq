@@ -28,9 +28,10 @@ async function saveSelection(page: Page, selection: string[]) {
   }, selection);
 }
 
+/* #3496: the Strategy dropdown, the Layers button and the Strategy panel's own chips and Quick / Deep buttons are drawn BELOW 981 px (the Phone A arrangement); from 981 px the picker is the strategy row and the layers sit in the chart toolbar (arena-desktop-layout.spec.ts covers that layout). This spec tests the behaviour of those controls, so it runs in the arrangement that still draws them: 960 px wide. */
 test('H2. the LiqFeed history asks for the NEWEST rows in pages (order ts desc, offset, limit 1000); all-coins read without coin=, coin read with coin=in.(...), at most 8 asks', async ({ browser }) => {
   test.setTimeout(150_000);
-  const ctx = await signedInContext(browser, 'a');
+  const ctx = await signedInContext(browser, 'a', { viewport: { width: 960, height: 900 } });
   const page = await ctx.newPage();
   const asks: string[] = [];
   /* THE TABLE CARRIES AN ENVIRONMENT PREFIX (lib/tables.ts: `${p}liq_events`), so match any prefix: the first run matched the bare name and measured nothing */
@@ -66,7 +67,7 @@ test.describe('saves to fixture A', () => {
 
 test('H3. strategy menu with chips on: Let the read choose clears them and stays; Custom keeps them; zero chips + Custom stays Custom; a strategy then Custom keeps its chips', async ({ browser }) => {
   test.setTimeout(240_000);
-  const ctx = await signedInContext(browser, 'a');
+  const ctx = await signedInContext(browser, 'a', { viewport: { width: 960, height: 900 } });
   const page = await ctx.newPage();
   await installSyntheticSocket(page);
   await installPaidAiFence(page);
