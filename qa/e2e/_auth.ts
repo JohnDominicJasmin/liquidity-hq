@@ -621,7 +621,7 @@ export async function pickStrategy(page: import('@playwright/test').Page, id: st
   const sel = page.locator('[data-testid="strategy-set-select"]').first();
   if (await sel.isVisible().catch(() => false)) { await sel.selectOption(id); await page.waitForTimeout(600); return 'select'; }
   const btn = page.locator(`[data-arena-part="strategy-picker"] [data-arena-strategy="${id}"]`).first();
-  await btn.scrollIntoViewIfNeeded().catch(() => {}); await btn.evaluate((e) => (e as HTMLElement).click()); await page.waitForTimeout(600); return 'row';
+  await btn.waitFor({ state: 'attached', timeout: 20_000 }); /* up to 980 px Let the read choose and Custom are drawn only behind the row's arrow (display: none): do not wait for them to be visible, click them in the page */ await btn.scrollIntoViewIfNeeded({ timeout: 2_000 }).catch(() => {}); await btn.evaluate((e) => (e as HTMLElement).click()); await page.waitForTimeout(600); return 'row';
 }
 
 /** THE STRATEGY ROW (the one picker since #3496/#3498; the dropdown is gone): its buttons, which one is active (aria-pressed and .on), and which are enabled. A strategy that cannot run on this coin and timeframe is a disabled button with a title; all buttons are disabled while the plan or the settings are still loading. */
