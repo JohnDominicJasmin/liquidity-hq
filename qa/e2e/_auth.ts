@@ -616,12 +616,14 @@ export async function openStrategyPanel(page: import('@playwright/test').Page): 
   if ((await btn.getAttribute('aria-expanded')) !== 'true') { await btn.click(); await page.waitForTimeout(500); }
 }
 
-/** PICK A STRATEGY ON EITHER LAYOUT (desktop layout #3496): the strategy dropdown [data-testid=strategy-set-select] is not drawn at 981 px and up; the scrollable row under the chart is the one picker there ([data-arena-strategy=<id>], 'auto' and 'custom' first). Below 981 the dropdown still lives in the Strategy panel (open it first with openStrategyPanel). Returns which control was used. */
-export async function pickStrategy(page: import('@playwright/test').Page, id: string): Promise<'select' | 'row'> {
-  const sel = page.locator('[data-testid="strategy-set-select"]').first();
-  if (await sel.isVisible().catch(() => false)) { await sel.selectOption(id); await page.waitForTimeout(600); return 'select'; }
+/** PICK A STRATEGY THE WAY A PERSON DOES (REWRITTEN 2026-12-22 after #3501): the strategy row under the chart is the one picker ([data-arena-strategy=<id>], 'auto' and 'custom' first; the dropdown is gone). The button must be VISIBLE, is scrolled into view and gets a REAL click (a hit-tested mouse click: a covered, clipped or display: none button fails here). The earlier version waited for 'attached' and clicked inside the page, which is how a phone could not choose Let the read choose or Custom (display: none up to 980 px) and every spec stayed green. */
+export async function pickStrategy(page: import('@playwright/test').Page, id: string): Promise<'row'> {
   const btn = page.locator(`[data-arena-part="strategy-picker"] [data-arena-strategy="${id}"]`).first();
-  await btn.waitFor({ state: 'attached', timeout: 20_000 }); /* up to 980 px Let the read choose and Custom are drawn only behind the row's arrow (display: none): do not wait for them to be visible, click them in the page */ await btn.scrollIntoViewIfNeeded({ timeout: 2_000 }).catch(() => {}); await btn.evaluate((e) => (e as HTMLElement).click()); await page.waitForTimeout(600); return 'row';
+  await btn.waitFor({ state: 'visible', timeout: 20_000 });
+  await btn.scrollIntoViewIfNeeded({ timeout: 5_000 });
+  await page.waitForTimeout(500);   /* the row scrolls smoothly */
+  await btn.click({ timeout: 10_000 });
+  await page.waitForTimeout(600); return 'row';
 }
 
 /** THE STRATEGY ROW (the one picker since #3496/#3498; the dropdown is gone): its buttons, which one is active (aria-pressed and .on), and which are enabled. A strategy that cannot run on this coin and timeframe is a disabled button with a title; all buttons are disabled while the plan or the settings are still loading. */
@@ -643,7 +645,7 @@ export async function setLayer(page: import('@playwright/test').Page, layer: Cha
   if (!(await tb.isVisible().catch(() => false))) { await openStrategyPanel(page); ctl = page.locator('.strat-layer-chip').filter({ hasText: LAYER_TEXT[layer] }).first(); where = 'panel'; }
   const state = async () => (await ctl.getAttribute('aria-pressed')) ?? (await ctl.getAttribute('aria-checked'));
   if (await ctl.isDisabled().catch(() => false)) return 'disabled';
-  for (let k = 0; k < 3 && (await state()) !== want; k++) { await ctl.evaluate((e) => (e as HTMLElement).click()); await page.waitForTimeout(700); }
+  for (let k = 0; k < 3 && (await state()) !== want; k++) { await ctl.scrollIntoViewIfNeeded({ timeout: 5_000 }).catch(() => {}); await ctl.click({ timeout: 10_000 }); await page.waitForTimeout(700); }   /* a real click (2026-12-22): a covered or hidden layer control fails here */
   return where;
 }
 

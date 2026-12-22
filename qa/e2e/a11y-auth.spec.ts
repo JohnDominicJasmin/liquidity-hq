@@ -209,7 +209,7 @@ test.describe('accessibility (signed in)', () => {
       // Needs account A's fixture trade to exist. If it does not, this fails
       // rather than passing on an empty history - which would be a false green.
       await expect.poll(async () => { await historyTab.click({ timeout: 5_000 }).catch(() => {}); return page.locator('[data-testid="journal-edit"]:visible').count(); }, { message: 'the History tab never showed an edit button for the fixture trade', timeout: 40_000, intervals: [500, 1_000, 2_000] }).toBeGreaterThan(0);
-      await page.evaluate(() => (document.querySelector('[data-testid="journal-edit"]') as HTMLElement).click());
+      await page.locator('[data-testid="journal-edit"]:visible').first().click({ timeout: 10_000 });
       await page.waitForSelector('[data-testid="journal-edit-form"]', { state: 'visible', timeout: 20_000 });
 
       const unnamed = await unnamedIn(page, `[data-testid="journal-edit-form"] ${CONTROLS}`);
@@ -232,19 +232,8 @@ test.describe('accessibility (signed in)', () => {
     try {
       await gotoGuarded(page, '/journal', { waitUntil: 'domcontentloaded' });
       await page.waitForSelector('[data-testid="journal-tab"]', { state: 'visible', timeout: 40_000 });
-      await page.evaluate(() => {
-        const b = [...document.querySelectorAll('[data-testid="journal-tab"]')]
-          .find(x => ((x as HTMLElement).innerText || '').trim().toLowerCase().startsWith('rules'));
-        (b as HTMLElement | undefined)?.click();
-      });
-      const openedBuilder = await page.evaluate(() => {
-        const b = [...document.querySelectorAll('button')]
-          .filter(x => { const r = x.getBoundingClientRect(); return r.width > 0 && r.height > 0; })
-          .find(x => /custom rule/i.test((x as HTMLElement).innerText || ''));
-        if (!b) return false;
-        (b as HTMLElement).click();
-        return true;
-      });
+      await page.locator('[data-testid="journal-tab"]').filter({ hasText: /^\s*rules/i }).first().click({ timeout: 10_000 });
+      const openedBuilder = await page.getByRole('button', { name: /custom rule/i }).first().click({ timeout: 10_000 }).then(() => true, () => false);
       expect(openedBuilder, 'the "+ Custom Rule" button was not found - the Rules tab did not render').toBe(true);
       await page.waitForSelector('select', { state: 'visible', timeout: 20_000 });
 
@@ -396,7 +385,7 @@ test.describe('accessibility (signed in)', () => {
     try {
       await gotoGuarded(page, '/dashboard', { waitUntil: 'domcontentloaded' });
       await page.waitForSelector('[data-testid="grok-launcher"]', { state: 'visible', timeout: 40_000 });
-      await page.evaluate(() => (document.querySelector('[data-testid="grok-launcher"]') as HTMLElement).click());
+      await page.locator('[data-testid="grok-launcher"]').first().click({ timeout: 10_000 });
       await page.waitForSelector('[data-testid="grok-messages"]', { state: 'visible', timeout: 20_000 });
 
       const live = await page.evaluate(() => {
