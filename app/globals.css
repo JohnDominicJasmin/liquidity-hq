@@ -2808,7 +2808,7 @@ button.gchat-send:disabled { opacity: 1; background: var(--bg3); border-color: v
 .liq-current-price { font-size: var(--fs-data); font-weight: 700; color: #fff; font-family: var(--font-mono), monospace; font-variant-numeric: tabular-nums; }
 .liq-current-chg { font-size: var(--fs-data); font-weight: 700; font-variant-numeric: tabular-nums; }
 .liq-current-tag { font-size: var(--fs-caption); font-weight: 700; color: var(--txt2); }   /* plain text, not a capsule (#2875 G6) */
-.liq-current-oi { font-size: var(--fs-caption); color: var(--txt3); margin-left: auto; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.liq-current-oi { font-size: var(--fs-caption); color: var(--txt3); margin-left: auto; font-weight: 600; text-align: right; overflow-wrap: anywhere; min-width: 0; } /* wraps instead of clipping: in Russian the line is 175 px in a 109 px slot at 390 (QA language audit 2026-12-22) */
 /* THE ONE ON /liq THAT IS NOT AN OPACITY BUG (#836).
  *
  * Every other entry in that issue is `opacity` multiplied onto an already-tuned
@@ -9908,7 +9908,8 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 
 /* Alerts panels (same picture): flat panels, a status line with a square marker, labelled fields, saved alerts as rows with their own delete. */
 .alerts-term-wrap .mb-subtitle { margin-bottom: 0; }
-.ax-panel { background: var(--bg1); padding: 16px; display: grid; gap: 12px; margin-top: 12px; }
+/* minmax(0, 1fr): one track no wider than the panel's content box. With the implicit auto track the Alert Coins button's single-line list ("BTC, ETH, SOL ... +43 more") set the track's width and every row of the panel ran 2 px past a 390 px screen (QA signed-in audit 2026-12-22, #1185). */
+.ax-panel { background: var(--bg1); padding: 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 12px; }
 .ax-panel h4 { margin: 0; font-size: var(--fs-label); font-weight: 600; color: var(--txt); }
 .ax-status { display: flex; align-items: center; gap: 8px; font-size: var(--fs-label); font-weight: 600; }
 .ax-status i { width: 8px; height: 8px; display: block; }
