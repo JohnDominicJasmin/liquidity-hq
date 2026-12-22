@@ -180,19 +180,13 @@ function LayerChip({ name, on, unavailable, locked = false, forced = false, onTo
   );
 }
 
-export default function StrategyPanel({ trendNode = null, planChecking = false, layersLocked = false, rsiByStrategy = null, paramsReset = false, overlays, onOverlayToggle, status, onRetry, selected, onSelectedChange, params, onParamsChange, onRun, runGate, strategy, onStrategyPick, strategyState, coin, tf }: Props) {
+export default function StrategyPanel({ trendNode = null, planChecking = false, layersLocked = false, rsiByStrategy = null, paramsReset = false, overlays, onOverlayToggle, status, selected, onSelectedChange, params, onParamsChange, onRun, runGate, strategy, onStrategyPick, strategyState, coin, tf }: Props) {
   const loaded = status === 'ready';
   const { user, loading: authLoading, entitlementStatus, retryEntitlements } = useAuth();
   const planLabel = strategyPlanLabel({ signedIn: !!user, authLoading, entitlementStatus });
   const entitled = entitlementStatus === 'entitled';
   const entitlementUnknown = entitlementStatus === 'unknown';
   const { t } = useLabels();
-
-  const [retrying, setRetrying] = useState(false);
-  const handleRetry = async () => {
-    setRetrying(true);
-    try { await onRetry(); } finally { setRetrying(false); }
-  };
 
   const limit = indicatorLimit(entitled);
   const pickedStrategy = findStrategy(strategy);
@@ -333,17 +327,7 @@ export default function StrategyPanel({ trendNode = null, planChecking = false, 
           </div>
         )}
 
-        {status === 'error' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-start' }} role="alert">
-            <span style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)' }}>{t('STRATEGY_PANEL_LOAD_FAILED')}</span>
-            <button
-              onClick={handleRetry} disabled={retrying}
-              style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', background: 'transparent', border: '0.5px solid var(--bdr)', borderRadius: 4, padding: '2px 8px', cursor: retrying ? 'default' : 'pointer', opacity: retrying ? 0.6 : 1 }}
-            >
-              {retrying ? t('STRATEGY_PANEL_RETRYING') : t('SETTINGS_SAVE_RETRY_BUTTON')}
-            </button>
-          </div>
-        )}
+        {/* THE FAILED-READ MESSAGE AND ITS RETRY ARE AT THE STRATEGY ROW NOW (ArenaSettingsError), once on the page, whichever tab is open. */}
 
         {loaded && (
           <div className="strat-ind-wrap">
