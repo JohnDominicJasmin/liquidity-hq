@@ -118,15 +118,15 @@ test.describe('Arena desktop B', () => {
     } finally { await ctx.close().catch(() => {}); }
   });
 
-  test('D4 800 px is the Phone A arrangement; 390 px has no drag bar and no sideways scroll', async ({ browser }, ti) => {
+  test('D4 800 px is the tablet arrangement, 390 px the phone one: seven tabs, no Ask dock (Ask AI is in the app bar), the drag bar is drawn again, no sideways scroll (#3498)', async ({ browser }, ti) => {
     for (const w of [800, 390] as const) {
       const { ctx, page } = await open(browser, 'a', w, 'dark', w === 390 ? 844 : 1000);
       try {
         await expect(narrow(page)).toBeVisible(); await expect(wide(page)).toBeHidden();
-        const ids = await page.locator('[data-arena-tab]').evaluateAll((els) => els.filter((e) => (e as HTMLElement).offsetParent !== null).map((e) => e.getAttribute('data-arena-tab'))); expect(ids, `${w}: the narrow tabs`).toEqual(['ai-read', 'signals', 'market', 'history']);
-        expect((await box(page, '[data-testid="arena-ask-dock"]'))?.vis, `${w}: the Ask entry (dock) is not visible`).toBeTruthy();
+        const ids = await page.locator('[data-arena-tab]').evaluateAll((els) => els.filter((e) => (e as HTMLElement).offsetParent !== null).map((e) => e.getAttribute('data-arena-tab'))); expect(ids, `${w}: the narrow tabs`).toEqual(['ai-read', 'strategy', 'ribbon', 'signals', 'times', 'market', 'history']);
+        expect(await page.locator('[data-testid="arena-ask-dock"]:visible').count(), `${w}: the old Ask dock is still drawn (Ask AI is in the app bar now)`).toBe(0);
         const sw = await page.evaluate(() => ({ s: document.documentElement.scrollWidth, i: innerWidth })); expect(sw.s, `${w}: page ${sw.s} wide`).toBeLessThanOrEqual(sw.i);
-        if (w === 390) expect(await page.locator('.klc-resize-handle').first().isVisible().catch(() => false), 'the drag bar shows on a phone').toBe(false);
+        if (w === 390) expect(await page.locator('.klc-resize-handle').first().isVisible().catch(() => false), 'the drag bar is not drawn under the chart on a phone').toBe(true);
         await snap(page, ti, `arena-b-a-${w}-dark`);
       } finally { await ctx.close().catch(() => {}); }
     }

@@ -212,16 +212,17 @@ for (const lang of ['ru', 'ko', 'zh']) for (const [w, h] of SIZES) {
   });
 }
 
-for (const [w, h] of [[390, 844], [768, 1000]] as Array<[number, number]>) {
-  test(`L8 ${w}: below 981 the new desktop parts are not drawn and the phone's Layers button is`, async ({ browser }) => {
+for (const [w, h] of [[390, 844], [768, 1000], [980, 900]] as Array<[number, number]>) {
+  test(`L8 ${w}: below 981 the page is the phone / tablet arrangement, not the desktop one (#3498 keeps its own layout)`, async ({ browser }) => {
     test.setTimeout(180_000);
     const ctx = await signedInContext(browser, 'a', { viewport: { width: w, height: h }, theme: 'dark' }); await initScript(ctx, 'en');
     const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);
     try {
       await gotoSignedIn(page, '/arena?coin=btc&tf=15m'); await page.waitForTimeout(9000);
-      expect(await visibleCount(page, '[data-arena-part="verdict-row"]'), 'the desktop verdict row shows below 981').toBe(0);
-      expect(await visibleCount(page, '[data-testid="arena-strategy-layers"]'), 'the phone Layers button is gone').toBe(1);
-      expect(await visibleCount(page, '[data-arena-part="ema-strict-card"]'), 'the desktop EMA card switch shows below 981').toBe(0);
+      expect(await visibleCount(page, '[data-testid="arena-tabs-wide"]'), 'the wide desktop tab row shows below 981').toBe(0);
+      expect(await visibleCount(page, '[data-testid="arena-tabs"]'), 'the narrow tab strip is missing below 981').toBe(1);
+      expect(await visibleCount(page, '[data-testid="arena-ask-rail"]'), 'the desktop Ask rail shows below 981').toBe(0);
+      expect(await visibleCount(page, '[data-testid="strategy-set-select"]'), 'a strategy dropdown shows below 981').toBe(0);
     } finally { await ctx.close().catch(() => {}); }
   });
 }

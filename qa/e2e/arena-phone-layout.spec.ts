@@ -1,106 +1,195 @@
-/* QA: THE NEW PHONE ARENA LAYOUT (owner-approved 2026-12-22; spec on #1263, comment 7951117001). PREPARED BEFORE THE DRAFT EXISTS: it asserts roles, names, order and presence, so spacing can still move. It is dispatch-only (set a matrix_* input on local-db-e2e.yml); on a build that still has the OLD phone layout it FAILS on purpose with "the new phone layout is not on this build" (a skip would read as green). Selectors named below are the ones the desktop draft already uses; the phone's own tabs and header buttons are found by their role and accessible name.
- * Widths 360, 390, 430 x dark / light, Pro (A) and Free (B); tablets 600, 768, 900, 980 get the sideways-scroll and cut-text checks only (a deliberate layout, judged by a person).
- *   P1 header: coin picker, price and change, then FOUR icon buttons (Quick Research, Deep Research, Ask LiquidityAI, Set Alert): each named, at least 44 x 44, no text, rounded but not a circle, a visible focus ring from the keyboard; no bottom action bar
- *   P2 the verdict row: AI read, Signals, Ribbon, Times, Strategy, words only (no digit in the Signals cell); a tap opens its tab; the tab is remembered after a reload
- *   P3 ONE small line with VWAP, OI, Funding and Health; then Timeframes, Layers and Full screen; then the chart with its drag bar; the strategy row under the chart is the only picker and reaches Let the read choose, Custom and all 16 strategies
- *   P4 seven tabs in order: Read, Strategy, Ribbon, Signals, Times, Market, History; run counts (Quick n/N, Deep n/N) and "How this page works" at the bottom
- *   P5 the chart AND the verdict row are on the first screen (390 x 844) without scrolling
- *   P6 no sideways page scroll, no cut text, and no layout shift over the load and a tab switch (at most 0.1), at every width, both themes
- *   P7 each control appears once; each verdict equals the text its tab shows
- *   P8 ru / ko / zh signed out: no cut text and no sideways scroll at 360 */
+/* QA: THE NEW PHONE ARENA LAYOUT (owner-approved 2026-12-22; spec on #1263, comment 7951117001; build #3498). Roles, names, order and presence, so spacing can still move. Dispatch-only (a matrix_* input on local-db-e2e.yml): the default suite does not run it, and on a build that still has the OLD phone layout it FAILS on purpose ("the new phone layout is not on this build"): a skip would read as green.
+ * Widths 360 / 390 / 430 x dark / light x Pro (A) and Free (B); 320 and the tablets 600 / 768 / 900 / 980 only for sideways scroll and cut text (the tablet layout is judged by a person).
+ *   P1 header: coin picker (price and change), then the FOUR icon buttons (Quick Research, Deep Research, Ask LiquidityAI, Set Alert): a name each, 44 x 44 at least, no text, soft corners (not a circle), a visible focus ring from the keyboard, still four after a tab change; no bottom action bar; each appears ONCE
+ *   P2 the verdict row: AI read, Signals, Ribbon, Times, Strategy (the short labels on a phone), words only; tapping a verdict opens ITS tab and its content comes into view; Free: the Signals cell says Pro and opens the With-Pro card
+ *   P3 seven tabs in order Read, Strategy, Ribbon, Signals, Times, Market, History; tapping a tab brings its content into view; the open tab is remembered after a reload
+ *   P4 ONE small line (VWAP, OI, Funding, Health); the toolbar is one row (1m 5m 15m 1h 4h 1d, More, Layers, Fullscreen) and only ONE timeframe looks selected; Layers opens the Strategy tab; the drag bar is under the chart; the strategy row is the only picker and reaches Let the read choose, Custom and all 16 strategies by mouse and by keyboard
+ *   P5 (390 x 844) the tab strip starts at y 600 or higher up; at least four lines of the open tab are above the bottom bar; the chart and the verdict row are on the first screen; the verdict row keeps its height while data arrives; run counts and "How this page works" at the bottom
+ *   P6 no sideways page scroll (also 320), no cut text and no layout shift (at most 0.1) over a load and a switch through all seven tabs
+ *   P7 each verdict equals what its tab says
+ *   P8 ru / ko / zh signed out at 360: no cut text, no sideways scroll */
 import { test, expect, type Page } from '@playwright/test';
-import { signedInContext, gotoSignedIn, AUTH_READY, AUTH_SKIP_REASON, pickStrategy } from './_auth';
-import { installPaidAiFence } from './_no-paid-ai';
+import { signedInContext, gotoSignedIn, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
+import { installPaidAiFence, isPaidAiPath, assertNoUnstubbedPaidAi } from './_no-paid-ai';
 import { installSyntheticSocket } from './_fixtures';
 
 test.skip(!AUTH_READY, AUTH_SKIP_REASON);
-test.skip(!process.env.QA_SWEEP, 'dispatch-only: set a matrix_* input on local-db-e2e.yml (the phone layout draft is not part of the default suite yet)');
+test.skip(!process.env.QA_SWEEP, 'dispatch-only: set a matrix_* input on local-db-e2e.yml');
 const initScript = (ctx: import('@playwright/test').BrowserContext, lang: string) => ctx.addInitScript((l) => { try { localStorage.setItem('lhq_lang_v1', l); localStorage.setItem('lhq_analytics_consent_v1', 'denied'); } catch { /* private */ } }, lang);
 const WIDTHS: Array<[number, number]> = [[360, 780], [390, 844], [430, 932]];
-const TABLETS = [600, 768, 900, 980];
 const THEMES = ['dark', 'light'] as const;
-const TABS = ['Read', 'Strategy', 'Ribbon', 'Signals', 'Times', 'Market', 'History'];
+const TABS: Array<[string, string]> = [['ai-read', 'Read'], ['strategy', 'Strategy'], ['ribbon', 'Ribbon'], ['signals', 'Signals'], ['times', 'Times'], ['market', 'Market'], ['history', 'History']];
+const VERDICT_TAB: Record<string, string> = { ai: 'ai-read', confluence: 'signals', ema: 'ribbon', timeframes: 'times', strategy: 'strategy' };
 const ICONS: Array<[string, RegExp]> = [['Quick Research', /quick research/i], ['Deep Research', /deep research/i], ['Ask LiquidityAI', /ask liquidityai/i], ['Set Alert', /set alert/i]];
+const tab = (page: Page, id: string) => page.locator(`[data-testid="arena-tabs"] [data-arena-tab="${id}"]`).first();
+const selected = async (page: Page, id: string) => (await tab(page, id).getAttribute('aria-selected')) === 'true';
 
 async function open(browser: import('@playwright/test').Browser, who: 'a' | 'b', w: number, h: number, theme: 'dark' | 'light' = 'dark', path = '/arena?coin=btc&tf=15m') {
   const ctx = await signedInContext(browser, who, { viewport: { width: w, height: h }, theme }); await initScript(ctx, 'en');
   await ctx.addInitScript(() => { const win = window as unknown as { __cls: number }; win.__cls = 0; try { new PerformanceObserver((l) => { for (const e of l.getEntries() as unknown as Array<{ value: number; hadRecentInput: boolean }>) if (!e.hadRecentInput) win.__cls += e.value; }).observe({ type: 'layout-shift', buffered: true }); } catch { /* old engine */ } });
   const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);
-  await gotoSignedIn(page, path); await page.waitForTimeout(8000);
-  /* the new layout puts the verdict row on the phone; the old one does not */
-  await expect(page.locator('[data-arena-part="verdict-row"]').first(), 'the new phone layout is not on this build (no verdict row at this width)').toBeVisible({ timeout: 30_000 });
+  await gotoSignedIn(page, path);
+  await expect(page.locator('[data-arena-part="verdict-row"]').first(), 'the new phone layout is not on this build (no verdict row at this width)').toBeVisible({ timeout: 60_000 });
+  await page.waitForTimeout(8000);
   return { ctx, page };
 }
+/** the top of the app's own bottom bar (a fixed element stuck to the bottom of the window), or the window height when there is none */
+const barTop = (page: Page) => page.evaluate(() => { let top = innerHeight; for (const e of Array.from(document.querySelectorAll('body *')) as HTMLElement[]) { const cs = getComputedStyle(e); if (cs.position !== 'fixed') continue; const r = e.getBoundingClientRect(); if (r.width > innerWidth * 0.6 && r.height > 20 && r.height < 140 && r.bottom >= innerHeight - 2 && r.top > innerHeight * 0.5) top = Math.min(top, Math.round(r.top)); } return top; });
 const cut = (page: Page) => page.evaluate(() => { const out: string[] = []; for (const e of Array.from(document.querySelectorAll('body *')) as HTMLElement[]) { if (out.length >= 8 || e.children.length > 3 || e.classList.contains('sr-only') || e.closest('.sr-only, .nav-drawer')) continue; const t = (e.innerText ?? '').trim(); if (!t) continue; const cs = getComputedStyle(e); const r = e.getBoundingClientRect(); if (r.width === 0 || cs.visibility === 'hidden' || cs.display === 'none') continue; if (e.scrollWidth > e.clientWidth + 1 && (cs.overflowX === 'hidden' || cs.overflowX === 'clip' || cs.textOverflow === 'ellipsis')) out.push(`${e.tagName.toLowerCase()}.${String(e.className).slice(0, 24)} ${e.scrollWidth}/${e.clientWidth} "${t.slice(0, 40)}"`); } return { cut: out, sideways: document.documentElement.scrollWidth - innerWidth }; });
+/** the open tab's content is on the screen: its first visible pane starts inside the window and above the bottom bar, with room for a line of text */
+async function contentInView(page: Page, id: string, note: string) {
+  const r = await page.evaluate((tabId) => { const panes = Array.from(document.querySelectorAll(`[data-ptp="${tabId}"]`)) as HTMLElement[]; const vis = panes.filter((e) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0 && getComputedStyle(e).visibility !== 'hidden'; }); const tops = vis.map((e) => Math.round(e.getBoundingClientRect().top)); return { n: vis.length, top: tops.length ? Math.min(...tops) : null, vh: innerHeight }; }, id);
+  expect(r.n, `${note}: the ${id} tab shows no content`).toBeGreaterThan(0);
+  const bar = await barTop(page);
+  expect(r.top!, `${note}: the ${id} content starts at ${r.top}, off screen (above 0)`).toBeGreaterThanOrEqual(-2); expect(r.top!, `${note}: the ${id} content starts at ${r.top}, below the bottom bar (${bar})`).toBeLessThan(bar - 24);
+}
 
 for (const who of ['a', 'b'] as const) for (const [w, h] of WIDTHS) for (const theme of THEMES) {
-  test(`P1 ${who} ${w} ${theme}: the header and its four icon buttons`, async ({ browser }) => {
+  test(`P1 ${who} ${w} ${theme}: the header and its four icon buttons, once each`, async ({ browser }) => {
     test.setTimeout(240_000);
     const { ctx, page } = await open(browser, who, w, h, theme);
     try {
+      await expect(page.locator('[data-arena-part="coin-picker"]').first(), 'the coin picker is missing').toBeVisible();
       for (const [label, re] of ICONS) {
+        expect(await page.getByRole('button', { name: re }).count(), `${label} must appear once`).toBe(1);
         const btn = page.getByRole('button', { name: re }).first(); await expect(btn, `the ${label} icon button is missing or has no accessible name`).toBeVisible();
         const m = await btn.evaluate((e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return { w: Math.round(r.width), h: Math.round(r.height), text: (e as HTMLElement).innerText.trim(), radius: parseFloat(cs.borderTopLeftRadius), top: Math.round(r.top) }; });
         expect(m.w, `${label}: narrower than 44 px`).toBeGreaterThanOrEqual(44); expect(m.h, `${label}: shorter than 44 px`).toBeGreaterThanOrEqual(44);
         expect(m.text, `${label}: the button carries text (icon only)`).toBe('');
         expect(m.radius, `${label}: a circle (radius ${m.radius} on ${m.w} px); soft rounded corners expected`).toBeLessThan(m.w / 2 - 1);
-        expect(m.top, `${label}: not in the header at the top of the page`).toBeLessThan(200);
+        expect(m.top, `${label}: not in the header at the top of the page`).toBeLessThan(160);
         await btn.focus(); await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Tab');
-        const ring = await btn.evaluate((e) => { const cs = getComputedStyle(e); return (cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0) || (cs.boxShadow !== 'none' && cs.boxShadow !== ''); }); expect(ring, `${label}: no visible focus ring from the keyboard`).toBe(true);
+        expect(await btn.evaluate((e) => { const cs = getComputedStyle(e); return (cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0) || (cs.boxShadow !== 'none' && cs.boxShadow !== ''); }), `${label}: no visible focus ring from the keyboard`).toBe(true);
       }
-      expect(await page.evaluate(() => Array.from(document.querySelectorAll('*')).filter((e) => { const cs = getComputedStyle(e); const r = e.getBoundingClientRect(); return cs.position === 'fixed' && r.bottom >= innerHeight - 4 && r.width > innerWidth * 0.6 && /quick|deep|ask|alert/i.test((e as HTMLElement).innerText ?? ''); }).length), 'a bottom action bar is drawn').toBe(0);
-      await expect(page.locator('[data-arena-part="coin-picker"]').first(), 'the coin picker is missing').toBeVisible();
+      expect(await page.evaluate(() => Array.from(document.querySelectorAll('*')).filter((e) => { const cs = getComputedStyle(e); const r = e.getBoundingClientRect(); return cs.position === 'fixed' && r.bottom >= innerHeight - 4 && r.width > innerWidth * 0.6 && /quick|deep|set alert/i.test((e as HTMLElement).innerText ?? ''); }).length), 'a bottom action bar with the run buttons is drawn').toBe(0);
+      await tab(page, 'market').click(); await page.waitForTimeout(500);
+      for (const [label, re] of ICONS) await expect(page.getByRole('button', { name: re }).first(), `${label} left the header when another tab opened`).toBeVisible();
     } finally { await ctx.close().catch(() => {}); }
   });
 
-  test(`P2-P5 ${who} ${w} ${theme}: verdict row, one line, order, tabs, the first screen`, async ({ browser }) => {
+  test(`P2-P4 ${who} ${w} ${theme}: verdict row, tabs, the small line, the toolbar, the picker`, async ({ browser }) => {
     test.setTimeout(300_000);
     const { ctx, page } = await open(browser, who, w, h, theme);
     try {
       const row = page.locator('[data-arena-part="verdict-row"]').first();
-      const cells = await row.locator('[data-verdict]').evaluateAll((els) => els.map((e) => ({ id: e.getAttribute('data-verdict'), text: (e.textContent ?? '').replace(/\s+/g, ' ').trim() })));
+      const cells = await row.locator('[data-verdict]').evaluateAll((els) => els.map((e) => ({ id: e.getAttribute('data-verdict'), short: (e.querySelector('.arena-verdict-label-short')?.textContent ?? '').trim(), text: (e.textContent ?? '').replace(/\s+/g, ' ').trim() })));
       expect(cells.map((c) => c.id), 'the five verdicts, in order').toEqual(['ai', 'confluence', 'ema', 'timeframes', 'strategy']);
-      expect(cells.find((c) => c.id === 'confluence')!.text, 'the Signals (Confluence) verdict shows words only, never the number').not.toMatch(/-?\d/);
-      // one small line
-      const line = await page.evaluate(() => { const e = Array.from(document.querySelectorAll('*')).find((x) => x.children.length < 12 && /VWAP/i.test((x as HTMLElement).innerText ?? '') && /Funding/i.test((x as HTMLElement).innerText ?? '') && /OI|Open interest/i.test((x as HTMLElement).innerText ?? '') && /Health/i.test((x as HTMLElement).innerText ?? '') && (x as HTMLElement).innerText.length < 160) as HTMLElement | undefined; return e ? { h: Math.round(e.getBoundingClientRect().height), text: e.innerText.replace(/\s+/g, ' ') } : null; });
-      expect(line, 'no line holds VWAP, OI, Funding and Health together').not.toBeNull(); expect(line!.h, `the VWAP / OI / Funding / Health line is ${line!.h} px tall: not one small line`).toBeLessThanOrEqual(48);
-      // order: timeframes + Layers + Full screen, then chart, then the strategy row
-      const tops = await page.evaluate(() => { const top = (s: string) => { const e = document.querySelector(s) as HTMLElement | null; const r = e?.getBoundingClientRect(); return e && r && r.width > 0 ? Math.round(r.top + scrollY) : null; }; return { controls: top('[data-arena-part="chart-controls"]'), chart: top('[data-arena-part="chart"]'), strategy: top('[data-arena-part="strategy-picker"]'), bar: top('.klc-resize-handle') }; });
-      expect(tops.controls, 'the chart controls are above the chart').toBeLessThan(tops.chart! + 80); expect(tops.strategy!, 'the strategy row is under the chart').toBeGreaterThan(tops.chart!); expect(tops.bar, 'the drag bar is missing').not.toBeNull();
-      await expect(page.getByRole('button', { name: /layers/i }).first(), 'Layers is missing').toBeVisible(); await expect(page.getByRole('button', { name: /full ?screen|⛶/i }).first(), 'Full screen is missing').toBeVisible();
-      // the picker: once, 18 items
+      expect(cells.map((c) => c.short), 'the short labels on a phone').toEqual(['AI read', 'Signals', 'Ribbon', 'Times', 'Strategy']);
+      expect(cells.find((c) => c.id === 'confluence')!.text, 'the Signals verdict is words only (the number lives in its tab)').not.toMatch(/-?\d/);
+      // seven tabs
+      const names = await page.locator('[data-testid="arena-tabs"] [role="tab"]').evaluateAll((els) => els.map((e) => ({ id: e.getAttribute('data-arena-tab'), t: (e.textContent ?? '').trim() })));
+      expect(names, 'the seven tabs, in order').toEqual(TABS.map(([id, t]) => ({ id, t })));
+      // a tap on a tab: its content comes into view; a tap on a verdict opens its tab
+      for (const [id] of TABS) { await tab(page, id).click(); await page.waitForTimeout(700); expect(await selected(page, id), `tab ${id} did not become selected`).toBe(true); await contentInView(page, id, `tap on tab ${id}`); }
+      for (const [v, id] of Object.entries(VERDICT_TAB)) { await tab(page, 'market').click(); await page.waitForTimeout(400); await row.locator(`[data-verdict="${v}"]`).click(); await page.waitForTimeout(900); expect(await selected(page, id), `tapping the ${v} verdict did not open ${id}`).toBe(true); await contentInView(page, id, `tap on verdict ${v}`); }
+      if (who === 'b') { await tab(page, 'market').click(); await row.locator('[data-verdict="confluence"]').click(); await page.waitForTimeout(900); await expect(page.getByTestId('pro-inline-card'), 'Free: the Signals cell does not open the With-Pro card').toBeVisible(); expect(await row.locator('[data-verdict="confluence"]').innerText(), 'Free: the Signals cell says Pro').toMatch(/pro/i); }
+      // the small line
+      const strip = page.getByTestId('market-strip'); await expect(strip, 'the VWAP / OI / Funding / Health line is missing').toBeVisible();
+      const st = await strip.evaluate((e) => ({ h: Math.round(e.getBoundingClientRect().height), text: (e as HTMLElement).innerText.replace(/\s+/g, ' ') }));
+      for (const word of [/VWAP/i, /OI/, /Funding/i]) expect(st.text, `the small line lacks ${word}`).toMatch(word);
+      await expect(page.locator('[data-arena-part="coin-grade-line"]').first(), 'Health is missing from the small line').toBeVisible(); expect(st.h, `the small line is ${st.h} px tall: more than one line`).toBeLessThanOrEqual(36);
+      // the toolbar: one row, one selected timeframe, More, Layers, Fullscreen; Layers opens the Strategy tab
+      const bar = page.locator('[data-arena-part="chart-controls"]').first();
+      expect(await bar.evaluate((e) => Math.round(e.getBoundingClientRect().height)), 'the chart toolbar wraps to more than one row').toBeLessThanOrEqual(56);
+      const looksOn = await bar.locator('.klc-tool-btn.on:visible').evaluateAll((els) => els.map((e) => (e.textContent ?? '').trim()).filter((t) => /^(1m|5m|15m|30m|1h|2h|4h|1d|1w|1M|More)/.test(t)));
+      expect(looksOn.length, `${looksOn.length} timeframe buttons look selected: ${JSON.stringify(looksOn)}`).toBe(1);
+      await expect(bar.locator('.klc-more-btn'), 'More is missing').toBeVisible(); await expect(bar.locator('.klc-layers-btn'), 'Layers is missing').toBeVisible(); await expect(bar.locator('.klc-fs-text').first(), 'Fullscreen is missing').toBeVisible();
+      await tab(page, 'market').click(); await bar.locator('.klc-layers-btn').click(); await page.waitForTimeout(900); expect(await selected(page, 'strategy'), 'Layers did not open the Strategy tab').toBe(true);
+      expect(await page.locator('.klc-resize-handle').first().isVisible(), 'the drag bar is not drawn under the chart').toBe(true);
+      const tops = await page.evaluate(() => { const top = (s: string) => { const e = document.querySelector(s) as HTMLElement | null; return e ? Math.round(e.getBoundingClientRect().top + scrollY) : null; }; return { chart: top('[data-arena-part="chart"]'), strat: top('[data-arena-part="strategy-picker"]') }; });
+      expect(tops.strat!, 'the strategy row is under the chart').toBeGreaterThan(tops.chart!);
+      // one picker, all 18 items by mouse and keyboard
       const ids = await page.locator('[data-arena-part="strategy-picker"] [data-arena-strategy]').evaluateAll((els) => els.map((e) => e.getAttribute('data-arena-strategy')));
       expect(ids.slice(0, 2), 'Let the read choose and Custom first').toEqual(['auto', 'custom']); expect(ids.length - 2, 'all 16 strategies').toBe(16);
       expect(await page.locator('[data-testid="strategy-set-select"]:visible').count(), 'a second strategy picker (the dropdown) is drawn').toBe(0);
-      // seven tabs
-      const tabs = await page.locator('[role="tab"]:visible').evaluateAll((els) => els.map((e) => (e.textContent ?? '').trim()));
-      expect(tabs, 'the seven tabs, in order').toEqual(TABS);
-      // a tap on a verdict opens its tab; the open tab is remembered after a reload
-      const map: Record<string, string> = { ai: 'Read', confluence: 'Signals', ema: 'Ribbon', timeframes: 'Times', strategy: 'Strategy' };
-      for (const [id, tab] of Object.entries(map)) { await row.locator(`[data-verdict="${id}"]`).click(); await page.waitForTimeout(600); await expect(page.getByRole('tab', { name: tab, exact: true }), `tapping ${id} did not open ${tab}`).toHaveAttribute('aria-selected', 'true'); }
-      await page.getByRole('tab', { name: 'Market', exact: true }).click(); await page.waitForTimeout(500); await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForTimeout(8000);
-      await expect(page.getByRole('tab', { name: 'Market', exact: true }), 'the open tab is not remembered after a reload').toHaveAttribute('aria-selected', 'true');
-      // P5: the chart and the verdict row are on the first screen (390 x 844)
-      if (w === 390) { await page.evaluate(() => scrollTo(0, 0)); const vis = await page.evaluate(() => { const b = (s: string) => { const e = document.querySelector(s) as HTMLElement | null; return e ? Math.round(e.getBoundingClientRect().bottom) : null; }; return { chart: b('[data-arena-part="chart"]'), row: b('[data-arena-part="verdict-row"]'), vh: innerHeight }; }); expect(vis.chart!, `the chart ends at ${vis.chart}, below the ${vis.vh} px screen`).toBeLessThanOrEqual(vis.vh); expect(vis.row!, 'the verdict row is below the first screen').toBeLessThanOrEqual(vis.vh); }
-      // run counts and how-this-page-works at the bottom
-      const bottom = await page.evaluate(() => document.body.innerText);
-      expect(bottom, 'the run counts (Quick n/N, Deep n/N) are missing').toMatch(/Quick\s*\d+\s*\/\s*\d+/i); expect(bottom, '"How this page works" is missing').toMatch(/how this page works/i);
+      expect(await page.locator('[data-arena-part="strategy-picker"]:visible').count(), 'the strategy picker appears more than once').toBe(1);
+      const last = page.locator(`[data-arena-part="strategy-picker"] [data-arena-strategy="${ids[ids.length - 1]}"]`).first();
+      await last.focus(); await page.waitForTimeout(1800); const vis = await last.evaluate((e) => { const r = e.getBoundingClientRect(); const host = (e.closest('[data-testid="arena-strategy-row"]') ?? e.parentElement) as HTMLElement; const hr = host.getBoundingClientRect(); return Math.max(0, Math.min(r.right, hr.right) - Math.max(r.left, hr.left)) / r.width; });
+      expect(vis, 'focusing the last strategy did not bring it into view').toBeGreaterThanOrEqual(0.9);
+      await last.evaluate((e) => (e as HTMLElement).click()); await page.waitForTimeout(1500); expect(await last.getAttribute('aria-pressed'), 'the last strategy cannot be picked').toBe('true');
+      // the open tab is remembered
+      await tab(page, 'market').click(); await page.waitForTimeout(500); await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForTimeout(8000);
+      expect(await selected(page, 'market'), 'the open tab is not remembered after a reload').toBe(true);
     } finally { await ctx.close().catch(() => {}); }
   });
 
-  test(`P6 ${who} ${w} ${theme}: no sideways scroll, no cut text, no layout shift over a load and a tab switch`, async ({ browser }) => {
+  test(`P6-P7 ${who} ${w} ${theme}: no sideways scroll, no cut text, no layout shift; each verdict equals its tab`, async ({ browser }) => {
     test.setTimeout(240_000);
     const { ctx, page } = await open(browser, who, w, h, theme);
     try {
-      for (const t of TABS) { await page.getByRole('tab', { name: t, exact: true }).click(); await page.waitForTimeout(700); const r = await cut(page); expect(r.sideways, `tab ${t}: page ${r.sideways}px wider than ${w}`).toBeLessThanOrEqual(0); expect(r.cut, `tab ${t}: text is cut`).toEqual([]); }
-      const cls = await page.evaluate(() => (window as unknown as { __cls: number }).__cls); expect(cls, `layout shift ${cls.toFixed(3)}`).toBeLessThanOrEqual(0.1);
+      for (const [id] of TABS) { await tab(page, id).click(); await page.waitForTimeout(700); const r = await cut(page); expect(r.sideways, `tab ${id}: page ${r.sideways}px wider than ${w}`).toBeLessThanOrEqual(0); expect(r.cut, `tab ${id}: text is cut`).toEqual([]); }
+      const cls = await page.evaluate(() => (window as unknown as { __cls: number }).__cls); expect(cls, `layout shift ${cls.toFixed(3)} over the load and the seven tabs`).toBeLessThanOrEqual(0.1);
+      // P7: each verdict's words appear in its tab
+      const row = page.locator('[data-arena-part="verdict-row"]').first(); const bad: string[] = [];
+      for (const [v, id] of Object.entries(VERDICT_TAB)) {
+        if (v === 'ai' || v === 'strategy') continue;
+        const word = (await row.locator(`[data-verdict="${v}"] .arena-verdict-text, [data-verdict="${v}"]`).first().innerText()).replace(/\s+/g, ' ').replace(/^[^A-Za-z]+/, '').replace(/^(AI read|Signals|Ribbon|Times|Strategy)\s*/i, '').trim();
+        if (/^(Loading|Unavailable|Pro)$/i.test(word) || !word) continue;
+        await tab(page, id).click(); await page.waitForTimeout(700);
+        const text = await page.evaluate((tabId) => Array.from(document.querySelectorAll(`[data-ptp="${tabId}"]`)).map((e) => (e as HTMLElement).innerText).join(' ').replace(/\s+/g, ' ').toLowerCase(), id);
+        if (!text.includes(word.toLowerCase())) bad.push(`${v} says "${word}" but its ${id} tab does not`);
+      }
+      expect(bad, 'a verdict in the row disagrees with its tab').toEqual([]);
     } finally { await ctx.close().catch(() => {}); }
   });
 }
 
-for (const w of TABLETS) test(`P6t ${w}: no sideways scroll and no cut text at a tablet width`, async ({ browser }) => {
+test('P1b each icon button DOES its job (Pro, 390): Quick and Deep send their read request, Ask opens the chat box, Set Alert opens the alert form', async ({ browser }) => {
+  test.setTimeout(240_000);
+  const { ctx, page } = await open(browser, 'a', 390, 844);
+  try {
+    const reads: string[] = []; await page.route((u) => isPaidAiPath(u.pathname + u.search), async (route) => { reads.push(route.request().postData() ?? ''); await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'qa-stub' }) }); });
+    await page.getByRole('button', { name: /quick research/i }).first().click(); await expect.poll(() => reads.length, { timeout: 30_000, message: 'Quick Research sent no read request' }).toBeGreaterThan(0);
+    const afterQuick = reads.length; await page.waitForTimeout(1500); await page.getByRole('button', { name: /deep research/i }).first().click(); await expect.poll(() => reads.length, { timeout: 30_000, message: 'Deep Research sent no read request' }).toBeGreaterThan(afterQuick);
+    expect(await tab(page, 'ai-read').getAttribute('aria-selected'), 'the read result belongs in the Read tab: it was not opened').toBe('true');
+    await tab(page, 'market').click(); await page.getByRole('button', { name: /set alert/i }).first().click(); await expect(page.locator('[data-arena-part="price-alert-form"]').first(), 'Set Alert did not open the alert form (in the Read tab, whichever tab was open)').toBeVisible({ timeout: 15_000 });
+    await page.getByRole('button', { name: /ask liquidityai/i }).first().click(); await expect(page.locator('textarea.gchat-input').first(), 'Ask LiquidityAI did not open the chat box').toBeVisible({ timeout: 15_000 });
+    await assertNoUnstubbedPaidAi(page, 'arena phone layout P1b');
+  } finally { await ctx.close().catch(() => {}); }
+});
+
+test('P9 the chosen strategy is live in the picker, the chart, a Quick read request and the saved settings (which the alerts follow) (ported from the old Phone A P5)', async ({ browser }) => {
+  test.setTimeout(240_000);
+  const { ctx, page } = await open(browser, 'a', 390, 844, 'dark');
+  try {
+    const reads: string[] = []; const writes: string[] = [];
+    await page.route((u) => isPaidAiPath(u.pathname + u.search), async (route) => { reads.push(route.request().postData() ?? ''); await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'qa-stub' }) }); });
+    page.on('request', (rq) => { if (rq.method() !== 'GET') writes.push(`${rq.method()} ${rq.url()} ${rq.postData() ?? ''}`); });
+    const row = page.locator('[data-arena-part="strategy-picker"] [data-arena-strategy]:not([data-arena-strategy="auto"]):not([data-arena-strategy="custom"])');
+    const keys = await row.evaluateAll((els) => els.map((e) => e.getAttribute('data-arena-strategy') as string)); const cur = await row.evaluateAll((els) => els.find((e) => e.getAttribute('aria-pressed') === 'true')?.getAttribute('data-arena-strategy') ?? null);
+    const pick = keys.find((k) => k !== cur)!; await page.locator(`[data-arena-part="strategy-picker"] [data-arena-strategy="${pick}"]`).evaluate((e) => (e as HTMLElement).click()); await page.waitForTimeout(800);
+    await expect(page.locator(`[data-arena-part="strategy-picker"] [data-arena-strategy="${pick}"]`), 'the picker does not show it chosen').toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('[data-arena-part="chart"]').first(), 'the chart does not know the chosen strategy').toHaveAttribute('data-strategy', pick);
+    await page.getByRole('button', { name: /quick research/i }).first().click(); await expect.poll(() => reads.length, { timeout: 30_000, message: 'Quick read sent no request' }).toBeGreaterThan(0);
+    expect(reads.join('\n'), 'the Quick read request does not carry the chosen strategy').toContain(pick);
+    await page.waitForTimeout(2500); expect(writes.filter((a) => a.includes(pick)).length, 'the chosen strategy was never SAVED (a write that carries it)').toBeGreaterThan(0);
+    await assertNoUnstubbedPaidAi(page, 'arena phone layout P9');
+  } finally { await ctx.close().catch(() => {}); }
+});
+
+test('P5 390 x 844: the first screen: tab strip high, four lines of the open tab above the bottom bar, the chart and the verdict row in view, a steady verdict row, counts at the bottom', async ({ browser }) => {
+  test.setTimeout(300_000);
+  const { ctx, page } = await open(browser, 'a', 390, 844);
+  try {
+    const sample = async () => page.evaluate(() => Math.round((document.querySelector('[data-arena-part="verdict-row"]') as HTMLElement).getBoundingClientRect().height));
+    const hs = [await sample()]; for (const ms of [1500, 3000, 5000]) { await page.waitForTimeout(ms); hs.push(await sample()); }
+    expect(Math.max(...hs) - Math.min(...hs), `the verdict row changed height while data arrived: ${JSON.stringify(hs)}`).toBeLessThanOrEqual(1);
+    await page.evaluate(() => scrollTo(0, 0));
+    const m = await page.evaluate(() => { const r = (s: string) => { const e = document.querySelector(s) as HTMLElement | null; return e ? e.getBoundingClientRect() : null; }; const t = r('[data-testid="arena-tabs"]'); const c = r('[data-arena-part="chart"]'); const v = r('[data-arena-part="verdict-row"]'); const lh = parseFloat(getComputedStyle(document.body).lineHeight) || 18; return { tabsTop: t ? Math.round(t.top) : null, tabsBottom: t ? Math.round(t.bottom) : null, chartBottom: c ? Math.round(c.bottom) : null, rowBottom: v ? Math.round(v.bottom) : null, lh: Math.round(lh), vh: innerHeight }; });
+    const bar = await barTop(page);
+    expect(m.tabsTop!, `the tab strip starts at y ${m.tabsTop}: below 600`).toBeLessThanOrEqual(600);
+    expect(bar - m.tabsBottom!, `only ${bar - m.tabsBottom!} px between the tab strip and the bottom bar: under four lines (${4 * m.lh} px)`).toBeGreaterThanOrEqual(4 * m.lh);
+    expect(m.chartBottom!, 'the chart is not on the first screen').toBeLessThanOrEqual(m.vh); expect(m.rowBottom!, 'the verdict row is not on the first screen').toBeLessThanOrEqual(m.vh);
+    const lines = await page.evaluate(() => { const panes = (Array.from(document.querySelectorAll('[data-ptp]')) as HTMLElement[]).filter((e) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0; }); const text = panes.map((e) => e.innerText).join('\n'); return text.split('\n').filter((l) => l.trim().length > 2).length; });
+    expect(lines, 'the open tab shows fewer than four lines of text').toBeGreaterThanOrEqual(4);
+    const bottom = await page.evaluate(() => document.body.innerText);
+    expect(bottom, 'the run counts (Quick n/N, Deep n/N) are missing').toMatch(/Quick\s*\d+\s*\/\s*\d+/i); expect(bottom, '"How this page works" is missing').toMatch(/how this page works/i);
+  } finally { await ctx.close().catch(() => {}); }
+});
+
+for (const w of [320, 600, 768, 900, 980]) test(`P6t ${w}: no sideways scroll and no cut text`, async ({ browser }) => {
   test.setTimeout(180_000);
-  const { ctx, page } = await open(browser, 'a', w, 1000);
+  const { ctx, page } = await open(browser, 'a', w, w < 500 ? 700 : 1000);
   try { const r = await cut(page); expect(r.sideways, `page ${r.sideways}px wider than ${w}`).toBeLessThanOrEqual(0); expect(r.cut, 'text is cut').toEqual([]); } finally { await ctx.close().catch(() => {}); }
 });
 
@@ -109,4 +198,3 @@ for (const lang of ['ru', 'ko', 'zh']) test(`P8 ${lang} 360: signed out, no cut 
   const ctx = await browser.newContext({ viewport: { width: 360, height: 780 } }); await initScript(ctx, lang); const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);
   try { await page.goto('/arena?coin=btc&tf=15m', { waitUntil: 'domcontentloaded', timeout: 90_000 }); await expect(page.locator('[data-arena-part="verdict-row"]').first(), 'the new phone layout is not on this build').toBeVisible({ timeout: 60_000 }); await page.waitForTimeout(8000); const r = await cut(page); expect(r.sideways, `${lang}: page ${r.sideways}px wider`).toBeLessThanOrEqual(0); expect(r.cut, `${lang}: text is cut`).toEqual([]); } finally { await ctx.close().catch(() => {}); }
 });
-void pickStrategy;
