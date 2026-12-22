@@ -29,8 +29,10 @@ export function ArenaStrategyRow({ coin, tf, strategy, selectedCount = 0, disabl
   /* A LEFT ARROW AND FADE WHEN THE ROW IS SCROLLED (approved Arena layout, round 3): "Let the read choose" and "Custom" must not sit unseen behind a cut word. */
   const [scrolled, setScrolled] = useState(false);
   /* From 981 px the row is the ONE strategy picker (approved Arena layout, 2026-12-22; the Strategy panel's dropdown is gone there): "Let the read choose" first, the 16 strategies, "Custom" last, the same plan locks, and an arrow that scrolls the row. On a phone those two extra buttons and the arrow are not drawn (the panel's menu still carries them). */
-  const autoOn = strategy === null && selectedCount === 0;
-  const customOn = strategy === null && selectedCount > 0;
+  /* "CUSTOM" STAYS PRESSED AFTER A TAP EVEN WITH NO CHIP ON YET (the strategy menu's own rule, hotfix-three H3: with zero chips, Custom stays on Custom): a flag set by the tap, cleared by Let the read choose or a strategy. */
+  const [customPicked, setCustomPicked] = useState(false);
+  const customOn = strategy === null && (selectedCount > 0 || customPicked);
+  const autoOn = strategy === null && !customOn;
   /* The picked one is brought into view inside the row (never the page), so a strategy far along the row is not hidden on arrival or after a pick. */
   useEffect(() => {
     const row = rowRef.current;
@@ -46,8 +48,8 @@ export function ArenaStrategyRow({ coin, tf, strategy, selectedCount = 0, disabl
     <div className="arena-strat-bar" data-testid="arena-strategy-bar">
     <button type="button" className="arena-strat-less" data-shown={scrolled ? '1' : '0'} tabIndex={scrolled ? 0 : -1} aria-hidden={scrolled ? undefined : true} aria-label={t('ARENA_STRATEGY_LESS')} onClick={() => rowRef.current?.scrollBy({ left: -Math.max(240, Math.round((rowRef.current?.clientWidth ?? 600) * 0.8)), behavior: 'smooth' })}><span aria-hidden="true" /></button>
     <div className="arena-strat-row" data-testid="arena-strategy-row" data-left={scrolled ? '1' : '0'} role="group" aria-label={t('ARENA_STRATEGY_ROW_LABEL')} ref={rowRef} onScroll={e => setScrolled(e.currentTarget.scrollLeft > 4)}>
-      <button type="button" className={`arena-strat-pick arena-strat-extra${autoOn ? ' on' : ''}`} data-arena-strategy="auto" aria-pressed={autoOn} disabled={disabled} onClick={() => onPick('auto')}>{t('STRATEGY_PANEL_SET_AUTO')}</button>
-      <button type="button" className={`arena-strat-pick arena-strat-extra${customOn ? ' on' : ''}`} data-arena-strategy="custom" aria-pressed={customOn} disabled={disabled} onClick={() => onPick('custom')}>{t('STRATEGY_PANEL_SET_CUSTOM')}</button>
+      <button type="button" className={`arena-strat-pick arena-strat-extra${autoOn ? ' on' : ''}`} data-arena-strategy="auto" aria-pressed={autoOn} disabled={disabled} onClick={() => { setCustomPicked(false); onPick('auto'); }}>{t('STRATEGY_PANEL_SET_AUTO')}</button>
+      <button type="button" className={`arena-strat-pick arena-strat-extra${customOn ? ' on' : ''}`} data-arena-strategy="custom" aria-pressed={customOn} disabled={disabled} onClick={() => { setCustomPicked(true); onPick('custom'); }}>{t('STRATEGY_PANEL_SET_CUSTOM')}</button>
       {orderedStrategies().map(s => {
         const na = strategyUnavailable(s.id, coin, TF_MS[tf]);
         const on = s.id === strategy;
@@ -60,7 +62,7 @@ export function ArenaStrategyRow({ coin, tf, strategy, selectedCount = 0, disabl
             aria-pressed={on}
             disabled={disabled || (!!na && !on)}
             title={na ? t(na.reasonKey, na.vars) : undefined}
-            onClick={() => onPick(s.id)}
+            onClick={() => { setCustomPicked(false); onPick(s.id); }}
           >{t(s.nameKey)}</button>
         );
       })}
