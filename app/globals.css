@@ -10235,8 +10235,13 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   /* The right column, top to bottom: sound question, Quick / Deep / Ask / Set alert, the counts, the alert form, the Confluence score, the strategy line, the read, the rest, Ask AI. */
   .arena-below-chart { display: contents; }
   .arena-ws-rail > * { order: 60; }
-  .arena-ws-rail > [data-pane="ai-read"][data-seq="1"], .arena-ws-rail > [data-pane="ai-read"][data-seq="1"] > * { order: 30; }
+  /* THE FIRST-VISIT SOUND QUESTION IS NEAR THE END OF THE COLUMN (CLS, QA 2026-12-22: it arrives after the settings load, and above the Confluence score it pushed the score, the read panel and Ask AI down 92 px). Under the read it moves only Ask AI. */
+  .arena-ws-rail > [data-pane="ai-read"][data-seq="1"], .arena-ws-rail > [data-pane="ai-read"][data-seq="1"] > * { order: 90; }
   .arena-below-chart > [data-arena-part="read-buttons"] { order: 10; }
+  /* The row is 138 px once Set alert arrives (it wraps to a third line in the 320 px column); the room is kept from the first paint. */
+  .arena-ws-rail .arena-run-row { min-height: 138px; align-content: flex-start; }
+  /* The Confluence card goes through three heights while it loads (nothing, a 285 px skeleton, the card at 307 px); the box is 307 px from the first paint. */
+  .arena-ws-rail > [data-arena-part="confluence"] { min-height: 307px; }
   .arena-below-chart > [data-arena-part="read-counts"] { order: 20; }
   .arena-below-chart > [data-arena-part="price-alert-form"] { order: 40; }
   .arena-ws-rail > [data-arena-part="confluence"] { order: 50; display: block; }
@@ -10261,7 +10266,7 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-head > [data-testid="scanner-trigger"] > div:first-child > button { flex: 0 0 auto !important; gap: 10px !important; }
   .arena-head > [data-testid="scanner-trigger"] > div:first-child > button > span:nth-child(1) { display: none; }   /* the squeeze dot */
   .arena-head > [data-testid="scanner-trigger"] > div:first-child > button > span[style*="flex: 1"] { display: none; }
-  .arena-head-px { display: inline-flex; align-items: baseline; gap: 8px; }
+  .arena-head-px { display: inline-flex; align-items: baseline; gap: 8px; min-width: 150px; }
   .arena-head-price { font-size: 15px; font-weight: 600; color: var(--txt); font-variant-numeric: tabular-nums; }
   .arena-head-chg { font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }
   .arena-head-chg[data-dir="up"] { color: var(--green-fg, var(--green)); }
@@ -10287,7 +10292,7 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-mkt-strip .cms-strip { display: flex; align-items: center; gap: 26px; height: 28px; padding: 0 12px; font-size: 12px; line-height: 1; white-space: nowrap; color: var(--txt3); }
   .cms-strip-item { display: inline-flex; align-items: center; gap: 6px; }
   .cms-strip-label { color: var(--txt3); }
-  .cms-strip-val { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .cms-strip-val { font-weight: 600; font-variant-numeric: tabular-nums; display: inline-block; min-width: 64px; }
   .cms-strip-sub { color: var(--txt3); }
   .arena-ws-body > [data-arena-part="market-snapshot"] { display: none; }
 }
@@ -10529,8 +10534,10 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-pullback-none > .arena-pullback-hint { display: block; font-size: 13px; color: var(--txt3); }
 }
 @media (min-width: 981px) and (max-width: 1199px) {
-  .arena-mkt-strip { height: auto; min-height: 28px; overflow: visible; }
-  .arena-mkt-strip .cms-strip { flex-wrap: wrap; height: auto; min-height: 28px; row-gap: 2px; column-gap: 18px; padding-top: 4px; padding-bottom: 4px; white-space: normal; }
+  /* TWO ROWS, ALWAYS, AND THE HEIGHT RESERVED (QA, #3496: 0.28 to 0.30 layout shift at 981 px). The strip used to wrap only when the values arrived (VWAP, then OI and funding), which pushed the chart down 26 px. Now the VWAP is the first row and open interest and funding the second, whatever the values are, in a box that is two rows tall from the first paint. */
+  .arena-mkt-strip { height: 52px; min-height: 52px; overflow: visible; }
+  .arena-mkt-strip .cms-strip { flex-wrap: wrap; align-content: center; height: 52px; min-height: 52px; row-gap: 2px; column-gap: 18px; padding-top: 4px; padding-bottom: 4px; white-space: normal; box-sizing: border-box; }
+  .arena-mkt-strip .cms-strip > .cms-strip-item:first-child { flex: 0 0 100%; }
 }
 @media (min-width: 981px) { .arena-ws-body .strat-auto { display: none; } }
 
