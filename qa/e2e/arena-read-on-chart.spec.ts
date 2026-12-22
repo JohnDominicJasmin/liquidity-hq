@@ -6,7 +6,7 @@
  *   shots 390 / 768 / 1280, dark and light, with the read drawn (attached to the report)
  * WHAT IT CANNOT PROVE: that the text of a real AI read matches what is drawn; which strategies have a live call on a REAL market (the fixture candles decide here). */
 import { test, expect, type Page } from '@playwright/test';
-import { signedInContext, gotoSignedIn, openStrategyPanel, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
+import { signedInContext, gotoSignedIn, openStrategyPanel, pickStrategy, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
 import { installSyntheticSocket } from './_fixtures';
 
@@ -89,10 +89,10 @@ test.describe('Arena read on chart', () => {
     const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);
     try {
       await gotoSignedIn(page, '/arena?coin=btc&tf=15m'); await openStrategyPanel(page); await page.waitForTimeout(8000);
-      const sel = page.locator('[data-testid="strategy-set-select"]'); const ids = await sel.evaluate((el) => Array.from((el as HTMLSelectElement).options).filter((o) => !o.disabled && o.value !== 'auto' && o.value !== 'custom').map((o) => o.value));
+      const ids = await page.locator('[data-arena-part="strategy-picker"] [data-arena-strategy]:not([disabled])').evaluateAll((els) => els.map((e) => e.getAttribute('data-arena-strategy') as string).filter((v) => v !== 'auto' && v !== 'custom'));
       const rows: string[] = []; let withBox = 0, wait = 0;
       for (const id of ids) {
-        await sel.selectOption(id); await page.waitForTimeout(3500);
+        await pickStrategy(page, id); await page.waitForTimeout(3500);
         const state = await page.evaluate(() => { const g = (t: string) => !!document.querySelector(`[data-testid="${t}"]`); return g('strategy-call-verdict') ? 'verdict' : g('strategy-call-cant-run') ? 'cant-run' : g('strategy-call-lines-only') ? 'lines-only' : g('strategy-call-loading') ? 'loading' : 'other'; });
         const s = await snapOf(page); const box = group(s, 'strategy_box').length; const caption = await page.locator('[data-arena-part="drawn-from"]').count();
         const said = state === 'verdict' ? (await page.locator('[data-testid="strategy-call-verdict"]').first().innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 60) : ''; rows.push(`${id}: ${state} [${said}], box overlays ${box}, caption ${caption}`);
@@ -102,7 +102,7 @@ test.describe('Arena read on chart', () => {
       console.log(`[READCHART] RC3 per strategy:\n  ${rows.join('\n  ')}`);
       console.log(`[READCHART] RC3 summary: ${ids.length} strategies, ${withBox} with a box, ${wait} verdicts without one`);
       if (withBox > 0) {
-        const id = ids.find((_, i) => rows[i].includes('box overlays') && !rows[i].includes('box overlays 0'))!; await sel.selectOption(id); await page.waitForTimeout(3500);
+        const id = ids.find((_, i) => rows[i].includes('box overlays') && !rows[i].includes('box overlays 0'))!; await pickStrategy(page, id); await page.waitForTimeout(3500);
         await ti.attach('position-box-1280-dark', { body: await page.screenshot(), contentType: 'image/png' });
         await page.locator('[data-testid="clear-from-chart"]').click(); await page.waitForTimeout(1500); expect(group(await snapOf(page), 'strategy_box').length, 'Clear from chart left the box on the chart').toBe(0);
       }
@@ -128,7 +128,7 @@ test.describe('Arena read on chart', () => {
     });
     try {
       await gotoSignedIn(page, '/arena?coin=btc&tf=15m'); await openStrategyPanel(page); await page.waitForTimeout(9000);
-      await page.locator('[data-testid="strategy-set-select"]').selectOption('channel'); await page.waitForTimeout(12_000);
+      await pickStrategy(page, 'channel'); await page.waitForTimeout(12_000);
       const verdict = (await page.locator('[data-testid="strategy-call-verdict"]').first().innerText().catch(() => '(no verdict box)')).replace(/\s+/g, ' ');
       const s = await snapOf(page); const box = group(s, 'strategy_box');
       const texts = box.map((o) => `${o.name}:${JSON.stringify(o.extendData ?? o.label ?? '')}`);
@@ -163,7 +163,7 @@ test.describe('Arena read on chart', () => {
     });
     try {
       await gotoSignedIn(page, '/arena?coin=btc&tf=15m'); await openStrategyPanel(page); await page.waitForTimeout(9000);
-      await page.locator('[data-testid="strategy-set-select"]').selectOption('channel'); await page.waitForTimeout(12_000);
+      await pickStrategy(page, 'channel'); await page.waitForTimeout(12_000);
       const verdict = (await page.locator('[data-testid="strategy-call-verdict"]').first().innerText().catch(() => '(no verdict box)')).replace(/\s+/g, ' ');
       const s = await snapOf(page); const box = group(s, 'strategy_box'); const texts = box.map((o) => `${o.name}:${JSON.stringify(o.extendData ?? o.label ?? '')}`); const vals = box.flatMap((o) => o.points.map((p) => p.value ?? 0)).filter(Boolean);
       console.log(`[READCHART] ${name.slice(0, 4)} verdict "${verdict.slice(0, 70)}"; box overlays ${box.length}; values ${JSON.stringify([...new Set(vals.map((v) => Math.round(v * 100) / 100))].slice(0, 8))}; texts ${JSON.stringify(texts.slice(0, 4))}`);
