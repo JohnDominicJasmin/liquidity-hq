@@ -137,7 +137,7 @@ for (const who of ['a', 'b'] as const) for (const [w, h] of SIZES) {
       expect(ids.slice(0, 2), 'Let the read choose and Custom come first').toEqual(['auto', 'custom']);
       expect(ids.length - 2, 'all 16 strategies are in the row').toBe(16);
       const last = page.locator(`[data-arena-part="strategy-picker"] [data-arena-strategy="${ids[ids.length - 1]}"]`).first();
-      await last.focus(); await page.waitForTimeout(400);
+      await last.focus(); await page.waitForTimeout(1800);   /* the row scrolls smoothly */
       const inView = await last.evaluate((e) => { const r = e.getBoundingClientRect(); const host = (e.closest('[data-testid="arena-strategy-row"]') ?? e.parentElement) as HTMLElement; const hr = host.getBoundingClientRect(); return r.left >= hr.left - 1 && r.right <= hr.right + 1; });
       expect(inView, 'focusing the last strategy did not bring it into view').toBe(true);
       await last.evaluate((e) => (e as HTMLElement).click()); await page.waitForTimeout(1500);
@@ -169,7 +169,7 @@ test('L3 the counter-trend warning is visible without a click and stays when the
     await toggle.click(); await page.waitForTimeout(500); expect(await state(), 'the fold did not close').toBe('0');
     if (warnOn) await expect(warn.first(), 'the warning vanished when the fold closed').toBeVisible();
     /* the pullback warning lives in the Market tab: its home. Open it: either the warning or the "nothing to warn of" line must be there (an empty tab is the defect) */
-    await page.locator('[role="tab"]').filter({ hasText: /^Market$/ }).first().click(); await page.waitForTimeout(800);
+    await page.locator('[data-arena-tab-wide="market"]').click(); await page.waitForTimeout(800);
     const pb = part(page, 'pullback-warning'); await expect(pb, 'the Market tab has no pullback panel').toBeVisible();
     expect(await pb.innerText(), 'the pullback panel is empty').toMatch(/\S/);
   } finally { await ctx.close().catch(() => {}); }
@@ -185,7 +185,7 @@ for (const lang of ['ru', 'ko', 'zh']) for (const [w, h] of SIZES) {
       const r = await page.evaluate(() => {
         const sideways = document.documentElement.scrollWidth - innerWidth;
         const cut: string[] = [];
-        for (const e of Array.from(document.querySelectorAll('[data-arena-part="verdict-row"] button, #arena-panel-ema *, #arena-panel-strategy *, #arena-panel-timeframes *, #arena-panel-ai-read *, #arena-panel-confluence *')) as HTMLElement[]) { if (cut.length >= 8 || e.children.length > 3) continue; const t = (e.innerText ?? '').trim(); if (!t) continue; const cs = getComputedStyle(e); const r = e.getBoundingClientRect(); if (r.width === 0 || cs.visibility === 'hidden' || cs.display === 'none') continue; if (e.scrollWidth > e.clientWidth + 1 && (cs.overflowX === 'hidden' || cs.overflowX === 'clip' || cs.textOverflow === 'ellipsis')) cut.push(`${e.tagName.toLowerCase()}.${String(e.className).slice(0, 24)} ${e.scrollWidth}/${e.clientWidth} "${t.slice(0, 40)}"`); }
+        for (const e of Array.from(document.querySelectorAll('[data-arena-part="verdict-row"] button, #arena-panel-ema *, #arena-panel-strategy *, #arena-panel-timeframes *, #arena-panel-ai-read *, #arena-panel-confluence *')) as HTMLElement[]) { if (cut.length >= 8 || e.children.length > 3 || e.classList.contains('sr-only') || e.closest('.sr-only')) continue; const t = (e.innerText ?? '').trim(); if (!t) continue; const cs = getComputedStyle(e); const r = e.getBoundingClientRect(); if (r.width === 0 || cs.visibility === 'hidden' || cs.display === 'none') continue; if (e.scrollWidth > e.clientWidth + 1 && (cs.overflowX === 'hidden' || cs.overflowX === 'clip' || cs.textOverflow === 'ellipsis')) cut.push(`${e.tagName.toLowerCase()}.${String(e.className).slice(0, 24)} ${e.scrollWidth}/${e.clientWidth} "${t.slice(0, 40)}"`); }
         return { sideways, cut, lang: document.documentElement.lang };
       });
       expect(r.lang, 'the page did not load in the language').toBe(lang);
