@@ -52,10 +52,9 @@ async function resetStrategySelection(page: import('@playwright/test').Page, sel
     .toContain('strategy_selection');
 }
 
-/* #3496: the Strategy dropdown, the Layers button and the Strategy panel's own chips and Quick / Deep buttons are drawn BELOW 981 px (the Phone A arrangement); from 981 px the picker is the strategy row and the layers sit in the chart toolbar (arena-desktop-layout.spec.ts covers that layout). This spec tests the behaviour of those controls, so it runs in the arrangement that still draws them: 960 px wide. */
 test.describe('Strategy Panel pre-load write race (#1253)', () => {
   test('skeleton shows during load, a click during that window no-ops and sends no PATCH, then it works once loaded', async ({ browser }) => {
-    const ctx = await signedInContext(browser, 'a', { viewport: { width: 960, height: 900 } });
+    const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 900 } });
     const page = await ctx.newPage();
     await installPaidAiFence(page);   // #1632: refuse any paid AI path this spec has not stubbed
     try {

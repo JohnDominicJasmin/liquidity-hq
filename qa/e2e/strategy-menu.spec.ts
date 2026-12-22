@@ -21,7 +21,7 @@ const OLD = ['Liquidity Sweep', 'Trend Follow', 'Mean Reversion'];
 
 type Open = { width?: number; theme?: 'dark' | 'light'; loc?: string; saved?: string | null; chips?: string[] | null; failKlines?: 'all' | 'btc' | null; coin?: string; tf?: string };
 async function openArena(browser: Browser, o: Open = {}) {
-  const ctx = await signedInContext(browser, 'a', { viewport: { width: 960, height: 900 } });
+  const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 900 } });
   await ctx.addInitScript(([l, t]) => { try { localStorage.setItem('lhq_lang_v1', l); localStorage.setItem('theme', t); localStorage.setItem('lhq_analytics_consent_v1', 'denied'); } catch { /* private */ } }, [o.loc ?? 'en', o.theme ?? 'dark']);
   const page = await ctx.newPage(); await page.setViewportSize({ width: o.width ?? 1280, height: (o.width ?? 1280) < 500 ? 844 : 900 });
   await installPaidAiFence(page);
@@ -57,7 +57,6 @@ const optionState = (p: Page, id: string) => p.evaluate(v => { const o = Array.f
 const options = (p: Page) => p.evaluate(() => Array.from(document.querySelectorAll('[data-testid="strategy-set-select"] option')).map(o => ({ value: (o as HTMLOptionElement).value, label: (o.textContent || '').trim() })));
 const chipOn = (p: Page, id: string) => p.getByTestId(`strategy-indicator-${id}`).getAttribute('aria-pressed');
 
-/* #3496: the Strategy dropdown, the Layers button and the Strategy panel's own chips and Quick / Deep buttons are drawn BELOW 981 px (the Phone A arrangement); from 981 px the picker is the strategy row and the layers sit in the chart toolbar (arena-desktop-layout.spec.ts covers that layout). This spec tests the behaviour of those controls, so it runs in the arrangement that still draws them: 960 px wide. */
 test.describe('one strategy menu (#2358)', () => {
   test.skip(!AUTH_READY, AUTH_SKIP_REASON);
   test.describe.configure({ timeout: 170_000 });

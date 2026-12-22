@@ -86,7 +86,7 @@ const fakeCandles = () => JSON.stringify(
 );
 
 async function arrange(browser: import('@playwright/test').Browser) {
-  const ctx = await signedInContext(browser, 'a', { viewport: { width: 960, height: 900 } });
+  const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 900 } });
   const page = await ctx.newPage();
   const held: Route[] = [];
   const prompts: string[] = [];
@@ -163,7 +163,6 @@ async function arrange(browser: import('@playwright/test').Browser) {
   return { ctx, page, held, state, quick, loadingMarker, tfButton, releaseHeld, read };
 }
 
-/* #3496: the Strategy dropdown, the Layers button and the Strategy panel's own chips and Quick / Deep buttons are drawn BELOW 981 px (the Phone A arrangement); from 981 px the picker is the strategy row and the layers sit in the chart toolbar (arena-desktop-layout.spec.ts covers that layout). This spec tests the behaviour of those controls, so it runs in the arrangement that still draws them: 960 px wide. */
 test.describe('The QUICK prompt labels the EMA line as stale while EMA is loading, and only then (#1347 item 5)', () => {
   test('A. loading: EVERY read made while EMA is provably loading carries the caveat', async ({ browser }) => {
     const { ctx, held, state, loadingMarker, tfButton, read } = await arrange(browser);
