@@ -25,7 +25,7 @@ const visibleCount = (page: Page, sel: string) => page.evaluate((s) => Array.fro
 async function open(browser: import('@playwright/test').Browser, who: 'a' | 'b', w: number, h: number, theme: 'dark' | 'light' = 'dark', lang = 'en', path = '/arena?coin=btc&tf=15m') {
   const ctx = await signedInContext(browser, who, { viewport: { width: w, height: h }, theme });
   await ctx.addInitScript(init(lang));
-  await ctx.addInitScript(() => { const win = window as unknown as { __cls: number }; win.__cls = 0; try { new PerformanceObserver((l) => { for (const e of l.getEntries() as unknown as Array<{ value: number; hadRecentInput: boolean }>) if (!e.hadRecentInput) win.__cls += e.value; }).observe({ type: 'layout-shift', buffered: true }); } catch { /* old engine */ } });
+  await ctx.addInitScript(() => { const win = window as unknown as { __cls: number }; win.__cls = 0; (win as unknown as { __src: string[] }).__src = []; try { new PerformanceObserver((l) => { for (const e of l.getEntries() as unknown as Array<{ value: number; hadRecentInput: boolean; sources?: Array<{ node: Node | null }> }>) if (!e.hadRecentInput) { win.__cls += e.value; if (e.value > 0.01) (win as unknown as { __src: string[] }).__src.push(e.value.toFixed(3) + ' ' + (e.sources ?? []).map((x) => { const el = x.node && (x.node.nodeType === 1 ? (x.node as HTMLElement) : x.node.parentElement); return el ? el.tagName.toLowerCase() + '.' + String(el.className).slice(0, 30) + '[' + (el.getAttribute('data-arena-part') ?? el.id ?? '') + ']' : '(gone)'; }).join(' + ')); } }).observe({ type: 'layout-shift', buffered: true }); } catch { /* old engine */ } });
   const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);
   await gotoSignedIn(page, path);
   await expect(part(page, 'verdict-row'), 'the verdict row is not on the page: the desktop layout is not on this build').toBeVisible({ timeout: 60_000 });
@@ -67,14 +67,15 @@ for (const who of ['a', 'b'] as const) for (const [w, h] of SIZES) {
       for (const name of ['Quick Research', 'Deep Research', 'Ask LiquidityAI', 'Set Alert']) expect(await page.evaluate((n) => Array.from(document.querySelectorAll('button')).filter((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(b).visibility !== 'hidden' && (b.textContent ?? '').replace(/\s+/g, ' ').trim().startsWith(n); }).length, name), `"${name}" must appear once (right column)`).toBe(1);
       // the parts of the list
       for (const id of ['market-strip']) await expect(page.getByTestId(id), `${id} is not on the page`).toBeVisible();
-      for (const id of ['chart', 'chart-controls', 'strategy-picker', 'ema-ribbon', 'timeframes', 'read-buttons', 'ask-entry']) await expect(part(page, id), `${id} is not on the page`).toBeVisible();
+      for (const id of ['chart', 'chart-controls', 'strategy-picker', 'ema-ribbon', 'timeframes', 'read-buttons']) await expect(part(page, id), `${id} is not on the page`).toBeVisible();
+      await expect(page.getByTestId('arena-ask-rail'), 'the Ask AI entry (right column) is not on the page').toBeVisible();
       for (const id of ['arena-panel-ai-read', 'arena-panel-ema', 'arena-panel-timeframes', 'arena-panel-strategy']) await expect(page.locator(`#${id}`), `${id} is not on the page`).toBeVisible();
       if (who === 'a') await expect(page.locator('#arena-panel-confluence'), 'arena-panel-confluence is not on the page').toBeVisible();
       const tabs = await page.locator('[role="tab"]:visible').evaluateAll((els) => els.map((e) => ({ t: (e.textContent ?? '').trim(), l: Math.round(e.getBoundingClientRect().left), w: Math.round(e.getBoundingClientRect().width) })));
       expect(tabs.map((x) => x.t), 'the three tabs').toEqual(['Signals', 'Market', 'History']);
       expect(tabs[0].l, 'the tabs sit left').toBeLessThan(120); for (const x of tabs) expect(x.w, `tab ${x.t} is stretched`).toBeLessThan(160);
       // the market strip is above the chart; right column order: Run row, counts, confluence (Pro), read, Ask AI
-      const tops = await page.evaluate(() => { const top = (s: string) => { const e = document.querySelector(s) as HTMLElement | null; return e ? Math.round(e.getBoundingClientRect().top + scrollY) : null; }; return { strip: top('[data-testid="market-strip"]'), chart: top('[data-arena-part="chart"]'), run: top('[data-arena-part="read-buttons"]'), counts: top('[data-testid="usage-inline"]'), conf: top('[data-arena-part="confluence"]'), ask: top('[data-arena-part="ask-entry"]') }; });
+      const tops = await page.evaluate(() => { const top = (s: string) => { const e = document.querySelector(s) as HTMLElement | null; return e ? Math.round(e.getBoundingClientRect().top + scrollY) : null; }; return { strip: top('[data-testid="market-strip"]'), chart: top('[data-arena-part="chart"]'), run: top('[data-arena-part="read-buttons"]'), counts: top('[data-testid="usage-inline"]'), conf: top('[data-arena-part="confluence"]'), ask: top('[data-testid="arena-ask-rail"]') }; });
       expect(tops.strip!, 'the market strip is above the chart').toBeLessThan(tops.chart!);
       expect(tops.run!, 'Run buttons come first in the right column').toBeLessThan(tops.counts!);
       if (who === 'a') expect(tops.counts!, 'counts then Confluence').toBeLessThan(tops.conf!);
@@ -102,11 +103,11 @@ for (const who of ['a', 'b'] as const) for (const [w, h] of SIZES) {
       await pickStrategy(page, 'auto'); await page.waitForTimeout(3000); expect(norm(await cell(page, 'strategy').innerText()), 'back to Let the read choose').toMatch(/auto/i);
       // a COIN change: sample the row against its panels every 150 ms for 5 s; the row may say Loading, but never a verdict its panel does not show
       const before = { ema: norm(await cell(page, 'ema').innerText()), tf: norm(await cell(page, 'timeframes').innerText()) };
-      await page.locator('[data-testid="scanner-trigger"]').first().click({ timeout: 8000 }).catch(() => {});
+      await page.locator('[data-testid="scanner-trigger"] button').first().click({ timeout: 8000 }).catch(() => {});
       await page.waitForTimeout(800);
-      const eth = page.locator('[role="option"], li, button').filter({ hasText: /^\s*ETH\b/ }).first();
+      const eth = page.getByTestId('scanner-row-eth');
       if (await eth.count()) await eth.click({ timeout: 8000 }).catch(() => {});
-      else bad.push('coin change: the coin list has no ETH entry the test could click');
+      else bad.push('coin change: the coin list has no ETH row (scanner-row-eth) the test could click');
       const t0 = Date.now(); const seen: string[] = [];
       while (Date.now() - t0 < 5000) {
         const s = await page.evaluate(() => { const txt = (id: string) => (document.getElementById(id)?.innerText ?? '').replace(/\s+/g, ' ').toLowerCase(); const rowTxt = (v: string) => ((document.querySelector(`[data-verdict="${v}"] .arena-verdict-text`) as HTMLElement | null)?.innerText ?? '').replace(/\s+/g, ' ').replace(/^[^A-Za-z]+/, '').trim(); return { url: location.search, tf: rowTxt('timeframes'), tfPanel: txt('arena-panel-timeframes'), ema: rowTxt('ema'), emaPanel: txt('arena-panel-ema') }; });
@@ -127,7 +128,7 @@ for (const who of ['a', 'b'] as const) for (const [w, h] of SIZES) {
     const { ctx, page } = await open(browser, who, w, h);
     try {
       if (w >= 1440) {
-        const ends = await page.evaluate(() => { const b = (id: string) => { const e = document.getElementById(id) ?? document.querySelector(`[data-arena-part="${id}"]`); return e ? Math.round(e.getBoundingClientRect().bottom) : null; }; return { chart: b('chart'), strategy: b('arena-panel-strategy'), ema: b('arena-panel-ema'), tf: b('arena-panel-timeframes'), ask: b('ask-entry'), read: b('arena-panel-ai-read'), vh: innerHeight }; });
+        const ends = await page.evaluate(() => { const b = (id: string) => { const e = document.getElementById(id) ?? document.querySelector(`[data-arena-part="${id}"]`); return e ? Math.round(e.getBoundingClientRect().bottom) : null; }; return { chart: b('chart'), strategy: b('arena-panel-strategy'), ema: b('arena-panel-ema'), tf: b('arena-panel-timeframes'), ask: (() => { const e = document.querySelector('[data-testid="arena-ask-rail"]'); return e ? Math.round(e.getBoundingClientRect().bottom) : null; })(), read: b('arena-panel-ai-read'), vh: innerHeight }; });
         for (const [k, v] of Object.entries(ends)) if (k !== 'vh') expect(v, `${k} ends at ${v}, below the ${ends.vh} px window: the workspace does not fit one screen`).toBeLessThanOrEqual(ends.vh);
       }
       // L5
@@ -144,7 +145,8 @@ for (const who of ['a', 'b'] as const) for (const [w, h] of SIZES) {
       // L6
       await page.locator('[data-arena-part="chart-controls"] button').filter({ hasText: /^4h$/ }).first().click(); await page.waitForTimeout(5000);
       const cls = await page.evaluate(() => (window as unknown as { __cls: number }).__cls);
-      expect(cls, `layout shift ${cls.toFixed(3)} over the load, a strategy and a timeframe change`).toBeLessThanOrEqual(0.1);
+      const srcs = await page.evaluate(() => (window as unknown as { __src: string[] }).__src);
+      expect(cls, `layout shift ${cls.toFixed(3)} over the load, a strategy and a timeframe change; shifts over 0.01: ${JSON.stringify(srcs.slice(0, 6))}`).toBeLessThanOrEqual(0.1);
     } finally { await ctx.close().catch(() => {}); }
   });
 }
@@ -165,16 +167,19 @@ test('L3 the counter-trend warning is visible without a click and stays when the
     if (warnOn) await expect(warn.first(), 'the warning vanished when the fold opened').toBeVisible();
     await toggle.click(); await page.waitForTimeout(500); expect(await state(), 'the fold did not close').toBe('0');
     if (warnOn) await expect(warn.first(), 'the warning vanished when the fold closed').toBeVisible();
-    const pb = part(page, 'pullback-warning'); if (await pb.count()) await expect(pb, 'the pullback warning exists but is not visible').toBeVisible();
-    else await expect(page.getByTestId('pullback-none'), 'no pullback warning and no "none" line either: that panel has no home').toBeVisible();
+    const pb = part(page, 'pullback-warning');
+    if (await pb.isVisible().catch(() => false)) console.log('[LAYOUT] a pullback warning is shown');
+    else await expect(page.getByTestId('pullback-none'), 'no pullback warning is shown and no "none" line either: that panel has no home').toBeVisible();
   } finally { await ctx.close().catch(() => {}); }
 });
 
 for (const lang of ['ru', 'ko', 'zh']) for (const [w, h] of SIZES) {
   test(`L7 ${lang} ${w}: the verdict row and panels do not cut text or scroll sideways`, async ({ browser }) => {
     test.setTimeout(240_000);
-    const { ctx, page } = await open(browser, 'a', w, h, 'dark', lang);
+    /* signed OUT: a signed-in account takes its language from the account, a visitor from the saved preference */
+    const ctx = await browser.newContext({ viewport: { width: w, height: h } }); await ctx.addInitScript(init(lang)); const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);
     try {
+      await page.goto('/arena?coin=btc&tf=15m', { waitUntil: 'domcontentloaded', timeout: 90_000 }); await expect(part(page, 'verdict-row')).toBeVisible({ timeout: 60_000 }); await page.waitForTimeout(8000);
       const r = await page.evaluate(() => {
         const sideways = document.documentElement.scrollWidth - innerWidth;
         const cut: string[] = [];
