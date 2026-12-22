@@ -2529,6 +2529,12 @@ function ArenaContent() {
     </>
   );
 
+  /* THE PULLBACK WARNING, ONE LINE FOR THE EMA RIBBON PANEL (PM, 2026-12-22): the Market tab keeps the full card; when a warning is active it is also said here, in the counter-trend line's place. */
+  const pullbackRes = store.coins[selectedCoin]?.price ? computeDistributionScore(distInputsFromCoin(store.coins[selectedCoin], belowVwapHeld)) : null;
+  const pullbackLine = pullbackRes && pullbackRes.score >= 45 ? `${pullbackRes.score >= 70 ? t('ARENA_DIST_WARN_PULLBACK') : t('ARENA_DIST_WARN_EARLY_WEAKNESS')} (${pullbackRes.score}/100)` : null;
+  /* THE CONFLUENCE SLOT IS THE WITH-PRO CARD for a Free or signed-out visitor; its verdict cell opens it (reopens it after Not now). */
+  const confluenceLocked = !authLoading && entitlementStatus !== 'entitled' && !(!!user && entitlementsLoading) && entitlementStatus !== 'unknown';
+
   return (
     <div className="arena-term-wrap" data-ptab={ptab} data-dtab={dtab} data-layers={layersOpen || settingsLoadStatus === 'error' ? '1' : undefined}>
 
@@ -2542,7 +2548,7 @@ function ArenaContent() {
             30 px, and on a phone it wrapped onto a row of its own when the plan resolved. Now the row does not wrap, the pill is 28 px (its 44 px touch target is the link around it, UpgradePillLink `tap`), and the live badge
             gives way (ellipsis) instead of the row growing. */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'nowrap' }}>
-          <div className="arena-title" style={{ fontSize: 'var(--fs-section)', fontWeight: 700, color: 'var(--txt)', letterSpacing: '-0.3px', whiteSpace: 'nowrap', flexShrink: 0 }}>{t('ARENA_PAGE_TITLE')}</div>
+          <div style={{ fontSize: 'var(--fs-section)', fontWeight: 700, color: 'var(--txt)', letterSpacing: '-0.3px', whiteSpace: 'nowrap', flexShrink: 0 }}>{t('ARENA_PAGE_TITLE')}</div>
           {/* The "How this page works" link sits at the right of the header. The Upgrade pill that used to share this row is gone (#2514: one "With Pro" line per page instead of repeated upgrade prompts). */}
           <span style={{ marginLeft: 'auto', display: 'inline-flex' }}><PageHintLink pageKey="arena" open={arenaHintOpen} onClick={() => setArenaHintOpen(v => !v)} /></span>
         </div>
@@ -2946,7 +2952,7 @@ function ArenaContent() {
         coin={selectedCoin}
         label={t('ARENA_VERDICT_ROW_LABEL')}
         onOpenTab={setDtab}
-        onOpenCell={id => setPtab(id === 'ai' ? 'ai-read' : id === 'confluence' ? 'signals' : id === 'ema' ? 'ribbon' : id === 'timeframes' ? 'times' : 'strategy')}
+        onOpenCell={id => { if (id === 'confluence' && confluenceLocked) setProCardOpen(true); setPtab(id === 'ai' ? 'ai-read' : id === 'confluence' ? 'signals' : id === 'ema' ? 'ribbon' : id === 'timeframes' ? 'times' : 'strategy'); }}
         inputs={{
           t,
           signedIn: !!user,
@@ -3009,7 +3015,7 @@ function ArenaContent() {
       )}
       {/* ── CHART - KLineChart with auto Entry/SL/TP overlays ── */}
       <div data-arena-part="chart" data-strategy={arenaStrategy ?? ''}>
-      <KLineProChart onLiveBars={onLiveBars} onOpenLayers={() => setPtab('strategy')} coin={selectedCoin} tf={readTf} onTfChange={handleTfChange} result={result} emaSignal={emaSignal} chartAlerts={chartAlerts} onAlertMove={handleAlertMove} gexLevels={selectedCoin === 'btc' ? { flip: store.btcGexFlip, maxPain: store.btcMaxPain } : null} liqClusters={chartLiqClusters} liqLevels={liqLevels} liqHistOnly={liqHistOnly} liqHistPartial={liqHistPartial || liqWin.partial} liqHistStatus={liqHistStatus} liqHistDays={liqProf.days} liqHistReadAt={liqWin.at} onStructure={setChartStructure} indicators={strategySelection} indicatorParams={strategyParams} strategyOverlay={arenaStrategy ? strategyState.result?.overlay ?? null : null} readDrawing={readDrawing} strategyBoxName={strategyBox.name} strategyNoSetup={!!arenaStrategy && strategyState.result?.verdict === 'wait' && !(strategyState.result.overlay && (strategyState.result.overlay.levels.length || strategyState.result.overlay.zones.length || strategyState.result.overlay.lines.length))} showSR={showSRDrawn} onShowSRChange={v => (layersLocked ? openLayersGate() : setShowSR(v))} showLiq={showLiqDrawn} onShowLiqChange={v => (layersLocked ? openLayersGate() : setShowLiq(v))} showEma={showEma} showRsi={showRsi || pickedStrategyId === 'rsi_divergence'} onShowEmaChange={setShowEma} onShowRsiChange={setShowRsi} onUnlock={() => setUpgradeGate(t('ARENA_DRAW_STRUCTURE_GATE_FEATURE_LABEL'))} />
+      <KLineProChart onLiveBars={onLiveBars} coin={selectedCoin} tf={readTf} onTfChange={handleTfChange} result={result} emaSignal={emaSignal} chartAlerts={chartAlerts} onAlertMove={handleAlertMove} gexLevels={selectedCoin === 'btc' ? { flip: store.btcGexFlip, maxPain: store.btcMaxPain } : null} liqClusters={chartLiqClusters} liqLevels={liqLevels} liqHistOnly={liqHistOnly} liqHistPartial={liqHistPartial || liqWin.partial} liqHistStatus={liqHistStatus} liqHistDays={liqProf.days} liqHistReadAt={liqWin.at} onStructure={setChartStructure} indicators={strategySelection} indicatorParams={strategyParams} strategyOverlay={arenaStrategy ? strategyState.result?.overlay ?? null : null} readDrawing={readDrawing} strategyBoxName={strategyBox.name} strategyNoSetup={!!arenaStrategy && strategyState.result?.verdict === 'wait' && !(strategyState.result.overlay && (strategyState.result.overlay.levels.length || strategyState.result.overlay.zones.length || strategyState.result.overlay.lines.length))} showSR={showSRDrawn} onShowSRChange={v => (layersLocked ? openLayersGate() : setShowSR(v))} showLiq={showLiqDrawn} onShowLiqChange={v => (layersLocked ? openLayersGate() : setShowLiq(v))} showEma={showEma} showRsi={showRsi || pickedStrategyId === 'rsi_divergence'} onShowEmaChange={setShowEma} onShowRsiChange={setShowRsi} onUnlock={() => setUpgradeGate(t('ARENA_DRAW_STRUCTURE_GATE_FEATURE_LABEL'))} onOpenLayers={() => setPtab('strategy')} />
       </div>
       {/* THE "DRAWN FROM" LINE IS BELOW THE CHART (QA regression on qa 854b4cd19, the owner's phone rule: the chart stays put while strategies are switched). Above the chart it appeared only when the picked strategy had a live call and pushed the chart down 48 px, then back up on the next strategy. Here it can only move what is under the chart. */}
       {(() => {
@@ -3082,7 +3088,7 @@ function ArenaContent() {
           four sections down. */}
       <div className="arena-pane" data-pane="signals" data-ptp="ribbon" data-seq="1" role="tabpanel" aria-labelledby="arena-tab-ribbon">
       <div data-arena-part="ema-ribbon" id="arena-panel-ema">
-      <EMASignal signal={emaSignal} tf={readTf} coin={selectedCoin} aboveCeiling={aboveAnalysisCeiling} headerAction={<span className="arena-antichop-card" data-arena-part="ema-strict-card">{strictSwitch}</span>} />
+      <EMASignal signal={emaSignal} tf={readTf} coin={selectedCoin} aboveCeiling={aboveAnalysisCeiling} pullbackWarning={pullbackLine} headerAction={<span className="arena-antichop-card" data-arena-part="ema-strict-card">{strictSwitch}</span>} />
       </div>
       </div>
       {/* ── Market snapshot - VWAP / Open Interest / Funding for the selected coin ── */}

@@ -10684,7 +10684,7 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   /* the counts and the help link close the page */
   .arena-term-wrap [data-arena-part="first-visit-hint"] { order: 88; }
   .arena-head > [data-arena-part="title-howto"] { order: 90; grid-column: 3 / -1; padding: 8px 0 0 !important; align-self: center; }
-  .arena-head > [data-arena-part="title-howto"] .arena-title { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .arena-head > [data-arena-part="title-howto"] > div > div:first-child { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .arena-head > [data-arena-part="title-howto"] > div { justify-content: flex-start; }
   .arena-head > [data-arena-part="title-howto"] > div > span { margin-left: 0 !important; }
   .arena-phone-bell { display: inline-flex; align-items: center; min-height: 44px; padding: 0; background: none; border: 0; color: var(--txt2); font: inherit; font-size: var(--fs-caption); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
@@ -10699,12 +10699,21 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 }
 @keyframes arenaIcoPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
 @media (prefers-reduced-motion: reduce) { .arena-term-wrap .arena-run-row > button[aria-busy="true"] .arena-ico { animation: none; } }
+/* THE CHART'S HEIGHT ON A PHONE OR TABLET: the verdict row, the strategy row and the tab strip stay on the first screen (approved phone layout, 2026-12-22). The drag bar is drawn again so the reader can make the chart taller. */
+@media (max-width: 980px) {
+  .arena-term-wrap .klc-canvas { height: clamp(300px, calc(100svh - 470px), 480px); }
+}
+@media (max-width: 640px) {
+  .arena-term-wrap .klc-canvas { height: clamp(260px, calc(100svh - 500px), 380px); }
+  .arena-term-wrap .klc-resize-handle { display: flex; }
+}
 /* PHONES (up to 640 px): the toolbar is ONE row: timeframes (the four less-used ones behind "More"), Layers, Full screen. No row-count flips, so nothing below it moves. */
 @media (max-width: 640px) {
   .arena-term-wrap .klc-toolbar { flex-wrap: nowrap; min-height: 40px !important; align-content: center; padding-left: 4px; padding-right: 4px; gap: 2px; overflow: hidden; }
   .arena-term-wrap .klc-toolbar .klc-tf-group { display: flex; flex: 1 1 auto; min-width: 0; align-items: center; overflow-x: auto; scrollbar-width: none; }
   .arena-term-wrap .klc-toolbar .klc-tf-group::-webkit-scrollbar { display: none; }
-  .arena-term-wrap .klc-toolbar .klc-tool-btn { font-size: 12px; padding-left: 5px; padding-right: 5px; min-height: 36px; }
+  .arena-term-wrap .klc-toolbar { align-items: center; }
+  .arena-term-wrap .klc-toolbar .klc-tool-btn { font-size: 12px; padding-left: 5px; padding-right: 5px; min-height: 36px; display: inline-flex; align-items: center; justify-content: center; line-height: 1.2; }
   .arena-term-wrap .klc-toolbar .klc-tf-btn { flex: 0 0 auto; }
   .arena-term-wrap .klc-toolbar .klc-more-btn, .arena-term-wrap .klc-toolbar .klc-layers-btn, .arena-term-wrap .klc-toolbar .klc-fullscreen-btn { background: none; border-color: transparent; color: var(--txt2); }
   .arena-term-wrap .klc-toolbar .klc-more-btn.on { color: var(--accent-2); }
