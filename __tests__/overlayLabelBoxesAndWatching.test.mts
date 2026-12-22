@@ -48,6 +48,22 @@ test('B2b. close labels are pushed at least GAP apart inside the pane: from the 
   /* 16 labels fit the 300 px pane at 15 px (about 19 do); beyond that no rule can keep them apart and inside */
   const crowd = ys(Array.from({ length: 16 }, (_, i) => 100 + i)).items; for (const q of crowd) assert.ok(q.y >= 10 && q.y <= 296, `a label left the pane: ${q.y}`);
 });
+/* B2c (#3474, owner via PM: "every label is drawn"): the REAL tag step (clearOfSrTags) and the REAL keep-apart pass run together, in the order the chart runs them. Dev's reproduction: lines at 100 / 132 / 148 px with S/R tags at 135 and 160 used to end on 97, 127, 127 (two labels on one place, one hidden). */
+test('B2c. after the S/R tag step the keep-apart pass has the last word: every label inside the pane, every pair at least GAP apart', async () => {
+  const { stripTypeScriptTypes } = (await import('node:module')) as unknown as { stripTypeScriptTypes: (source: string) => string };
+  const fnA = chart.indexOf('function clearOfSrTags('); const fnZ = chart.indexOf('\n}\n', fnA) + 3; assert.ok(fnA > 0 && fnZ > fnA, 'CONTROL: clearOfSrTags was not found');
+  const px = chart.match(/const SR_TAG_APART_PX = (\d+);/); assert.ok(px, 'CONTROL: SR_TAG_APART_PX was not found');
+  const a = chart.indexOf('items.sort((a, b) => a.y - b.y || a.k - b.k);'); const z = chart.indexOf('const mine = items.find(q => q.k === rank);', a); const g0 = chart.lastIndexOf('const GAP = ', a); const decl = chart.slice(g0, chart.indexOf(';', g0) + 1);
+  const feedLine = chart.split('\n').find((l) => l.includes('items.push(') && l.includes('clearOfSrTags(oy - 3'))!; assert.ok(feedLine, 'CONTROL: the feeding line was not found');
+  const run = new Function('oys', 'tagC', 'paneH', `const SR_TAG_APART_PX = ${px![1]};\n${stripTypeScriptTypes(chart.slice(fnA, fnZ))}\n${decl}\nconst items = [];\noys.forEach((oy, k) => { ${feedLine.trim().replace('items.push({ k, y: clearOfSrTags(oy - 3, -6, tagC, LO, HI) });', 'items.push({ k, y: clearOfSrTags(oy - 3, -6, tagC, LO, HI) });')} });\n${chart.slice(a, z)}\nreturn { ys: items.slice().sort((p, q) => p.k - q.k).map((q) => q.y), GAP, LO, HI };`) as (oys: number[], tagC: number[], paneH: number) => { ys: number[]; GAP: number; LO: number; HI: number };
+  const r = run([100, 132, 148], [135, 160], 300);
+  const sorted = [...r.ys].sort((p, q) => p - q);
+  for (const y of r.ys) assert.ok(y >= r.LO && y <= r.HI, `a label left the pane: ${y}`);
+  for (let i = 1; i < sorted.length; i++) assert.ok(sorted[i] - sorted[i - 1] >= r.GAP, `two labels are ${sorted[i] - sorted[i - 1]} px apart (need ${r.GAP}): ${r.ys}`);
+  assert.equal(new Set(r.ys).size, 3, 'three different places: no label hides another');
+  const free = run([100, 132, 148], [], 300).ys; for (let i = 1; i < free.length; i++) assert.ok(Math.abs(free[i] - free[i - 1]) >= r.GAP, `no tags: ${free}`);
+  for (const [oys, tags] of [[[60, 70, 80, 90], [75, 85]], [[250, 255, 260], [258]], [[20, 24], [22]], [[120, 150], [135, 150]]] as const) { const y = run([...oys], [...tags], 300); const s = [...y.ys].sort((p, q) => p - q); for (const v of y.ys) assert.ok(v >= y.LO && v <= y.HI, `outside the pane: ${y.ys} for ${oys}/${tags}`); for (let i = 1; i < s.length; i++) assert.ok(s[i] - s[i - 1] >= y.GAP, `too close: ${y.ys} for ${oys}/${tags}`); }
+});
 test('B3. role colours: accent for watch/confirm, amber for wrong-if, neutral for reference', () => {
   assert.ok(chart.includes("resolveCssColor(role === 'invalid' ? 'var(--amber)' : role === 'ref' ? 'var(--txt2)' : 'var(--accent)')"), 'the role-to-colour mapping changed');
 });

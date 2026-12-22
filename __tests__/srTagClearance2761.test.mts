@@ -81,8 +81,14 @@ test('B6. srTagCenters', () => {
 });
 
 test('W1. wiring: seven sites (the level line, its edge branch, the zone edge branch, and the box Target / Stop / Entry / R:R), offsets matching their baselines, text untouched, tag prices only when the layer is shown', () => {
-  const lines = SRC.split('\n').filter((l) => l.includes('clearOfSrTags(') && !l.includes('function clearOfSrTags'));
+  /* RE-ANCHORED #3474: the keep-apart pass now steps each label clear of the tags BEFORE it runs (`items.push({ k, y: clearOfSrTags(oy - 3, ...) })`): that site has no baseline of its own, it feeds the pass, and is pinned below. The seven label sites that draw text are counted here. */
+  const lines = SRC.split('\n').filter((l) => l.includes('clearOfSrTags(') && !l.includes('function clearOfSrTags') && !l.includes('items.push('));
   assert.equal(lines.length, 7, `expected 7 label sites through clearOfSrTags, found ${lines.length}`);
+  const feed = SRC.split('\n').filter((l) => l.includes('items.push(') && l.includes('clearOfSrTags(')); assert.equal(feed.length, 1, 'the pass is fed through the tag step exactly once');
+  assert.match(feed[0], /items\.push\(\{ k, y: clearOfSrTags\(oy - 3, -6, tagC, LO, HI\) \}\);/, 'the tag step feeding the keep-apart pass changed');
+  assert.match(SRC, /if \(mine\) \{ labelBase = mine\.y; keptApart = true; \}/, 'a label the keep-apart pass placed must be marked as placed');
+  assert.ok(SRC.split('\n').some((l) => l.includes('y: keptApart ? labelBase : clearOfSrTags(labelBase, -6, tagC, 10, paneH - 4)')), 'THE PASS HAS THE LAST WORD: a placed label is drawn where the pass put it, and only an unplaced one steps clear of the tags afterwards');
+  assert.ok(SRC.indexOf('clearOfSrTags(oy - 3') < SRC.indexOf('items.sort((a, b) => a.y - b.y || a.k - b.k);'), 'THE TAG STEP MUST RUN BEFORE THE KEEP-APART PASS: after it, the walk to a free spot can land two labels on one place and hide one');
   for (const l of lines) {
     const dy = /clearOfSrTags\([^;]*?,\s*(-6|6|above \? 6 : -6|t\.y < e\.y \? 6 : -6|s\.y > e\.y \? -6 : 6),\s*(?:tagC|srTagCenters\([^)]*\)\s*(?:,|\)))/.exec(l) ?? /clearOfSrTags\(.*?,\s*(-6|6|above \? 6 : -6|t\.y < e\.y \? 6 : -6|s\.y > e\.y \? -6 : 6),/.exec(l); assert.ok(dy, `dy not recognised: ${l.trim().slice(0, 140)}`);
     const base = /baseline:\s*(?:'(top|bottom)'|(above \? 'top' : 'bottom')|(t\.y < e\.y \? 'top' : 'bottom')|(s\.y > e\.y \? 'bottom' : 'top'))/.exec(l); assert.ok(base, `baseline not recognised: ${l.trim().slice(0, 140)}`);
