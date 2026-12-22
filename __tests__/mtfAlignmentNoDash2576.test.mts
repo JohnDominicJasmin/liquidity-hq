@@ -123,6 +123,10 @@ test('D4b. (#2694) Free: the blurred Pro rows show the sharp timeframe and a blu
     assert.ok(!/aria-hidden="true"[^>]*>[^<]*<span class="tf-lock"/.test(part), `${tf}: the Pro label sits inside the aria-hidden blurred part`);
     const text = part.replace(/<span class="tf-lock" data-testid="tf-locked-pro">[\s\S]*?<\/span>/, ' ').replace(/^[^<]*>/, '').replace(/<[^>]*$/, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();   /* the split points cut a tag in half at both ends */ assert.equal(text, '', `${tf}: the blurred row carries text "${text}" (a dash, a value or "No reading")`);
     assert.equal(/BIAS|BULL|BEAR|NEUTRAL|NO_READING/i.test(part), false, `${tf}: a bias badge or a no-reading label is rendered`);
+    /* THE PROTECTION THIS PIN IS FOR (PM 2026-12-22): a locked row never shows or CARRIES the real value or bias: not in text, not in a hidden element, not in an attribute (accessible name, title, data-*). Strip the lock icon's geometry and the inline styles; what is left must hold no digit, and no attribute that names or carries a reading. */
+    const bare = part.replace(/<svg[\s\S]*?<\/svg>/g, ' ').replace(/ style="[^"]*"/g, '');
+    assert.equal(/[0-9]/.test(bare.replace(/ARENA_[A-Z_0-9]+/g, '')), false, `${tf}: a digit (a value) is carried in the locked row's markup: ${bare.slice(0, 200)}`);
+    assert.equal(/ (aria-label|aria-valuenow|aria-valuetext|aria-description|title|alt|value|data-(?!testid)[a-z-]+)=/i.test(bare), false, `${tf}: the locked row carries an accessible name, title or data attribute that could hold the reading`);
   }
   const readable = h.split('font-weight:700;color:var(--txt2)">1h</span>')[1]; assert.ok(/\d/.test(readable.replace(/<[^>]*>/g, ' ')), 'CONTROL: the readable rows still carry their values');
   const pro = render({ ...ALL }, { entitled: true }); const proSeg = pro.split('font-weight:700;color:var(--txt2)">5m</span>')[1].split('font-weight:700;color:var(--txt2)">15m</span>')[0]; assert.ok(/\d/.test(proSeg.replace(/<[^>]*>/g, ' ')), 'a Pro account still sees the 5m value');
