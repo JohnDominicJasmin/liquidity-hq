@@ -10297,7 +10297,9 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 @media (max-width: 980px) { .klc-layer-btn { display: none; } }
 
 /* THE STRATEGY ROW AS THE ONE PICKER (981 px and up): "Let the read choose" first, "Custom" last, an arrow that scrolls the row. Layers is in the chart toolbar there, so its button is not drawn. The Strategy panel loses what the row and the toolbar and the right column already do: its dropdown, its layer chips and its Run buttons. */
-.arena-strat-extra, .arena-strat-more { display: none; }
+.arena-strat-more { display: none; }
+/* "LET THE READ CHOOSE" AND "CUSTOM" ARE IN THE ROW AT EVERY WIDTH (PM, 2026-12-23): up to 980 px they used to be hidden and the panel's menu that carried them is gone, so a phone user who picked a strategy could not go back. Only the scroll arrow is for 981 px and up. */
+.arena-strat-extra { display: inline-block; }
 @media (min-width: 981px) {
   .arena-strat-extra { display: inline-block; }
   .arena-strat-more { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 32px; width: 32px; min-height: 44px; padding: 0; background: none; border: 0; cursor: pointer; color: var(--txt3); }
@@ -10712,7 +10714,8 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .klc-toolbar .klc-fs-glyph { display: none; }
   .klc-toolbar .klc-fs-text { display: inline; }
   .klc-toolbar .klc-fullscreen-btn { width: auto; padding: 0 8px; }
-  .klc-fs-wrap .klc-ws-dot { display: none; }
+  /* the live-feed dot stays on a phone: inside the Fullscreen button's top right corner (it used to sit outside the button, where there is no room) */
+  .klc-fs-wrap .klc-ws-dot { left: auto; right: 1px; top: 7px; margin: 0; }
 }
 @keyframes arenaNoteOut { to { opacity: 0; visibility: hidden; } }
 @keyframes arenaIcoPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
@@ -10748,6 +10751,8 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-term-wrap .klc-toolbar[data-more="1"] .klc-tf-extra { display: inline-flex; }
   .arena-term-wrap .klc-toolbar .klc-more-btn { display: inline-flex !important; flex: 0 0 auto; }
   .arena-term-wrap .klc-toolbar > .klc-ds-wrap, .arena-term-wrap .klc-toolbar > .klc-draw-wrap, .arena-term-wrap .klc-toolbar > .klc-sep { display: none !important; }
+  /* 421 TO 640 PX (found in the nothing-lost audit, 2026-12-23): the layer buttons (EMA ribbon, RSI, S/R, Structure) and the other tool buttons came back at these widths and squeezed the timeframes to nothing. On a phone the toolbar has only the timeframes, More, Layers and Fullscreen; the layer switches are in the Strategy tab (Layers). */
+  .arena-term-wrap .klc-toolbar > .klc-tool-btn:not(.klc-more-btn):not(.klc-layers-btn):not(.klc-fullscreen-btn) { display: none !important; }
   .arena-term-wrap .klc-toolbar[data-more="1"] { flex-wrap: wrap; overflow: visible; }
   .arena-term-wrap .klc-toolbar[data-more="1"] > .klc-ds-wrap { display: block !important; order: 6; }
   .arena-term-wrap .klc-toolbar > span[style*="margin-left"] { display: none; }
