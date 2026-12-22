@@ -2635,7 +2635,8 @@ function ArenaContent() {
           {/* The price and the 24 h change, in the header strip from 981 px (approved layout, 2026-12-22); hidden below it. */}
           {(() => {
             const d0 = store.coins[selectedCoin];
-            if (!d0?.price) return null;
+            /* AN EMPTY BOX OF THE SAME WIDTH UNTIL THE PRICE ARRIVES (CLS at 981 px: the verdict row, the health grade and the bell moved right by the price's width when it came). */
+            if (!d0?.price) return <span className="arena-head-px" aria-hidden="true" />;
             return (
               <span className="arena-head-px">
                 <span className="arena-head-price">{fmtPrice(d0.price)}</span>

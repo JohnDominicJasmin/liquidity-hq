@@ -69,7 +69,8 @@ test('A5 the checker fails on each planted defect', () => {
   assert.notEqual(a1, ARENA, 'mutation 1 did not change the source');
   assert.ok(arenaProblems(a1).some((m) => /inside the history gate/.test(m)), 'host back inside the gate was not caught');
   // Arena: drop the empty-state phone row
-  const a2 = ARENA.replace("{history.length === 0 && <div style={{ marginTop: 20 }}>{undo.inlineFor('history')}</div>}", '');
+  /* the empty-history host, whatever else its box now holds (the desktop layout adds an empty-state line beside the Undo row, #3496): remove the whole expression */
+  const a2 = ARENA.replace(/\{history\.length === 0 && <div style=\{\{ marginTop: 20 \}\}>\{undo\.inlineFor\('history'\)\}[\s\S]*?<\/div>\}/, () => '');
   assert.notEqual(a2, ARENA, 'mutation 2 did not change the source');
   assert.ok(arenaProblems(a2).some((m) => /EMPTY history/.test(m)), 'missing empty-state row was not caught');
   // Journal: drop the empty-state phone row
