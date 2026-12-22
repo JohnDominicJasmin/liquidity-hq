@@ -18,6 +18,7 @@ import type { PASignal } from '@/lib/priceAction';
 import { usePerpSpot } from '@/lib/usePerpSpot';
 import { perpScorePenalty, perpNoticeTone } from '@/lib/perpSpot';
 import { sentenceCase } from '@/lib/sentenceCase';
+import ArenaVerdictPublisher from '@/components/ArenaVerdictPublisher';
 
 /* The three factors named inside lib/confluence.ts carry an English label; shown through their label keys (142qe3). */
 const LIB_FACTOR_KEYS: Record<string, LabelKey> = {
@@ -226,7 +227,8 @@ export default function ConfluenceScore(
     : (macro.level === 'caution' || macro.unknown || perpCaution) ? 'var(--amber)' : null;
 
   return (
-    <div className="sms-card">
+    <div className="sms-card" id="arena-panel-confluence">
+      <ArenaVerdictPublisher slot="confluence" coin={coin} state="ready" text={sentenceCase(t(cfg.labelKey))} tone={result.verdict === 'STRONG_BULL' || result.verdict === 'LEANING_BULL' ? 'bull' : result.verdict === 'STRONG_BEAR' || result.verdict === 'LEANING_BEAR' ? 'bear' : 'neutral'} />
       <div className="sms-header">
         <div>
           <div className="sms-title">
@@ -269,6 +271,15 @@ export default function ConfluenceScore(
         background: withAlpha(cfg.color, '10'), border: `0.5px solid ${withAlpha(cfg.color, '33')}`,
       }}>
         {sentenceCase(t(cfg.labelKey))}
+      </div>
+
+      {/* THE SCORE ON ITS SCALE (approved Arena layout, 2026-12-22): the number alone was confusing, so the bar shows where it sits between -100 (bear) and +100 (bull). Drawn from 981 px (CSS). */}
+      <div className="sms-scale" data-testid="confluence-scale">
+        <div className="sms-scale-track" role="img" aria-label={`${result.score >= 0 ? '+' : ''}${result.score}, ${t('CONFLUENCE_SCORE_SCALE')}`}>
+          <span className="sms-scale-mid" />
+          <span className="sms-scale-fill" style={{ left: result.score >= 0 ? '50%' : `${50 - Math.min(50, Math.abs(result.score) / 2)}%`, width: `${Math.min(50, Math.abs(result.score) / 2)}%`, background: cfg.color }} />
+        </div>
+        <div className="sms-scale-cap">{t('CONFLUENCE_SCORE_SCALE')}</div>
       </div>
 
       <div style={{ padding: '0 14px 14px', display: 'flex', flexDirection: 'column', gap: 5 }}>

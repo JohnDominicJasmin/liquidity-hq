@@ -33,7 +33,7 @@ const OI_TREND_META: Record<string, { txtKey: LabelKey; subKey: LabelKey; col: s
   weak_down:   { txtKey: 'COIN_MARKET_SNAPSHOT_OI_WEAK_DOWN_TXT',   subKey: 'COIN_MARKET_SNAPSHOT_OI_WEAK_DOWN_SUB',   col: 'var(--txt3)' },
 };
 
-export default function CoinMarketSnapshot({ coin }: { coin: CoinId }) {
+export default function CoinMarketSnapshot({ coin, variant = 'cards' }: { coin: CoinId; variant?: 'cards' | 'strip' }) {
   const { t } = useLabels();
   const { store } = useMarket();
   const d    = store.coins[coin];
@@ -95,6 +95,29 @@ export default function CoinMarketSnapshot({ coin }: { coin: CoinId }) {
 
   const { key: oi1hKey, col: oi1hCol } = oi1hSignal(oi1h.pct, null);
   const oi1hPctStr = oi1h.pct != null ? (oi1h.pct >= 0 ? '+' : '') + oi1h.pct.toFixed(2) + '%' : '-';
+
+  /* THE ONE-LINE STRIP above the Arena chart on a desktop (approved layout, 2026-12-22): VWAP, open interest and funding rate as label and value on one line each, the same numbers and the same loading and unavailable
+     states as the cards below, in a row about 28 px tall. The info icons are the same Tips; their hit area does not make the row taller. */
+  if (variant === 'strip') {
+    return (
+      <div className="cms-strip" data-testid="market-strip">
+        <span className="cms-strip-item">
+          <span className="cms-strip-label"><Tip text={t('COIN_MARKET_SNAPSHOT_VWAP_TOOLTIP')}>{t('COIN_MARKET_SNAPSHOT_VWAP_LABEL')}</Tip></span>
+          <b className="cms-strip-val" style={{ color: vwapCol }}>{vwapStr ?? <ReadingGap loading={store.snapshotStatus === 'loading'} />}</b>
+          {vwapAbove !== null && <span className="cms-strip-sub" style={{ color: vwapCol }}>{t('COIN_MARKET_SNAPSHOT_VWAP_SIGNAL', { arrow: vwapAbove ? '▲' : '▼', pct: vwapPct != null ? (vwapPct >= 0 ? '+' : '') + vwapPct.toFixed(2) + '%' : '' })}</span>}
+        </span>
+        <span className="cms-strip-item">
+          <span className="cms-strip-label"><Tip width={260} text={t('COIN_MARKET_SNAPSHOT_OI_TOOLTIP')}>{t('COIN_MARKET_SNAPSHOT_OI_LABEL')}</Tip></span>
+          <b className="cms-strip-val" style={{ color: oiMeta ? oiMeta.col : oi1hCol }}>{!oi1h.loading && oi1h.pct != null ? oi1hPctStr : oi1h.loading ? <ReadingGap loading /> : <ReadingGap loading={false} />}</b>
+          {!oi1h.loading && oi1h.pct != null && <span className="cms-strip-sub">1h</span>}
+        </span>
+        <span className="cms-strip-item">
+          <span className="cms-strip-label"><Tip text={t(fr != null ? FUNDING_TIP_KEY[classifyFunding(fr).band] : 'COIN_MARKET_SNAPSHOT_FUNDING_TOOLTIP')}>{t('COIN_MARKET_SNAPSHOT_FUNDING_LABEL')}</Tip></span>
+          <b className="cms-strip-val" style={{ color: frCol }}>{frPct != null ? (frPct >= 0 ? '+' : '') + frPct.toFixed(4) + '%' : <ReadingGap loading={store.scannerFeed.universe === 'pending'} />}</b>
+        </span>
+      </div>
+    );
+  }
 
   return (
     <div className="edge-grid" style={{ marginBottom: 10 }}>

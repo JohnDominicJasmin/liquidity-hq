@@ -6,6 +6,7 @@ import { useLabels } from '@/lib/labels';
 import { useAuth } from '@/components/AuthProvider';
 import { isGatedTf } from '@/lib/limits';
 import { formatRsi } from '@/lib/rsi';
+import { publishVerdict, clearVerdict } from '@/lib/arenaVerdicts';
 
 /* A stored capital label shown in sentence case (M6 item 1). Kept local: this file's test loads it with a fixed list of modules. */
 const sentenceCase = (s: string): string => s.charAt(0) + s.slice(1).toLowerCase();
@@ -235,6 +236,12 @@ export default function MultiTFAlignment({ coin: coinProp }: { coin?: string }) 
   const verdictBg = noData ? 'transparent' : verdict === 'bullish' ? 'color-mix(in srgb, var(--green-2) 10%, transparent)' : verdict === 'bearish' ? 'color-mix(in srgb, var(--red) 10%, transparent)' : verdict === 'conflicting' ? 'color-mix(in srgb, var(--amber) 10%, transparent)' : 'transparent';
 
   /* NOTHING TO SHOW AFTER THE WAIT: THE CARD IS LEFT OUT (QA signed-out matrix 2020-11-20, owner's zero-failure-text rule): it said "No data" over rows of dashes and "RSI readings unavailable right now". Every hook above has run, so returning here is safe. */
+  /* The Arena header's verdict row shows this card's verdict (lib/arenaVerdicts.ts): the same words, for this coin only. */
+  useEffect(() => {
+    publishVerdict('timeframes', { coin, state: loadingState ? 'loading' : noData ? 'unavailable' : 'ready', text: verdictLabel, tone: verdict === 'bullish' ? 'bull' : verdict === 'bearish' ? 'bear' : verdict === 'conflicting' ? 'warn' : 'neutral' });
+    return () => clearVerdict('timeframes', coin);
+  }, [coin, loadingState, noData, verdictLabel, verdict]);
+
   if (noDataShown) return null;
 
   const footerText = loadingState
@@ -250,7 +257,7 @@ export default function MultiTFAlignment({ coin: coinProp }: { coin?: string }) 
     : t('MULTI_TF_ALIGNMENT_FOOTER_MIXED');
 
   return (
-    <div className="edge-card" style={{ marginBottom: 10 }}>
+    <div className="edge-card" id="arena-panel-timeframes" style={{ marginBottom: 10 }}>
       {/* Header */}
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
         {/* minWidth: 0 so a long title (Russian) can shrink and wrap instead of pushing the verdict badge past the screen at 390 px (QA's element dump: the badge ended at 459 px). */}

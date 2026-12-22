@@ -279,7 +279,7 @@ export default function StrategyPanel({ planChecking = false, layersLocked = fal
         <EntitlementUnknownCard title={t('STRATEGY_PANEL_INDICATORS_TITLE')} onRetry={retryEntitlements} />
       ) : (
       <>
-      <div className="strat-sect">
+      <div className="strat-sect strat-sect-pick">
         <select className="strat-sel" data-testid="strategy-set-select" value={setId} disabled={!loaded || planChecking} aria-label={t('STRATEGY_PANEL_SECTION_SET')} onChange={e => applySet(e.target.value)}>
           {STRATEGY_SETS.filter(s => s.id === AUTO_SET_ID).map(s => <option key={s.id} value={s.id}>{t('STRATEGY_PANEL_SET_AUTO')}</option>)}
           {/* GROUPED (owner decision 2026-11-17): Beginner / Trend, Price action / SMC, Sessions. Each option's title is a one-line note on the data it uses. A strategy not placed in a group is still offered, after them. */}
@@ -420,7 +420,7 @@ export default function StrategyPanel({ planChecking = false, layersLocked = fal
 
       {/* CHART LAYERS: drawn on the chart on every plan, never using an indicator slot. */}
       {loaded && (
-        <div className="strat-sect">
+        <div className="strat-sect strat-sect-layers">
           {/* "Drawn on the chart. They don't count as indicators." moved to the section label's title (the panel had to be shorter). */}
           {/* The always-on layers line is the section label's tooltip now (the panel had to be shorter). */}
           <div className="strat-lbl" title={t('STRATEGY_PANEL_LAYERS_ALWAYS_LINE')}><span>{t('STRATEGY_PANEL_SECTION_LAYERS')}</span></div>
@@ -435,7 +435,7 @@ export default function StrategyPanel({ planChecking = false, layersLocked = fal
       </>
       )}
 
-      <div className="strat-sect">
+      <div className="strat-sect strat-sect-run">
         <div className="strat-lbl"><span>{t('STRATEGY_PANEL_SECTION_RUN')}</span></div>
         <div className="strat-actions">
           {([['quick', t('STRATEGY_PANEL_RUN_QUICK'), 'pri'], ['deep', t('STRATEGY_PANEL_RUN_DEEP'), ''], ['ask', t('STRATEGY_PANEL_RUN_ASK'), '']] as const).map(([kind, text, cls]) => {

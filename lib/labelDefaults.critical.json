@@ -468,6 +468,8 @@
   "STRATEGY_PARAM_OPT_SESSION": "session",
   "STRATEGY_PARAM_OPT_DAY": "day",
   "STRATEGY_PARAM_OPT_WEEK": "week",
+  "STRATEGY_PANEL_LAYER_EMA_SHORT": "EMA ribbon",
+  "STRATEGY_PANEL_LAYER_RSI_SHORT": "RSI",
   "PF_ACK_NOTE": "By using LiquidityHQ, you acknowledge that you understand and agree to our {disclaimer}, {terms}, and {privacy}.",
   "PF_LINK_DISCLAIMER_SHORT": "Disclaimer",
   "MAINTENANCE_TITLE": "Down for maintenance",

@@ -1,0 +1,99 @@
+'use client';
+import type { LabelKey } from '@/lib/labelKeys';
+import { useVerdict, type VerdictEntry, type VerdictTone } from '@/lib/arenaVerdicts';
+
+/* THE VERDICT ROW IN THE ARENA HEADER (approved layout, 2026-12-22): AI read, Confluence, EMA ribbon, Timeframes, Strategy, each with its CURRENT verdict in words; a click takes the visitor to that panel.
+ *
+ * `buildVerdictCells` is pure so a test can run it: every state is spelled out and none shows a guess. Loading, not run yet, unavailable, signed out and Pro-only each say so in plain words. The Confluence
+ * cell shows its verdict WORDS only (owner, 2026-12-22: a bare "-38" was confusing); the number and its scale stay in the Confluence score panel. */
+type T = (k: LabelKey, v?: Record<string, string | number>) => string;
+export type VerdictCell = { id: 'ai' | 'confluence' | 'ema' | 'timeframes' | 'strategy'; label: string; text: string; tone: VerdictTone | 'muted'; target: string; tab?: 'signals' };
+
+export interface VerdictInputs {
+  t: T;
+  signedIn: boolean;
+  authLoading: boolean;
+  /** The plan is still being read (signed in, auth done). */
+  planLoading: boolean;
+  entitled: boolean;
+  /** The plan read failed: neither Pro nor Free is claimed. */
+  planUnknown: boolean;
+  /** The AI read for THIS coin: still running, failed, or its words (e.g. "Lean bearish 45%") with a tone; null words = none run yet. */
+  ai: { loading: boolean; error: boolean; text: string | null; tone: VerdictTone };
+  /** The EMA ribbon for this coin and timeframe. `text` is the verdict in plain words; `locked` is the signal coin gate. */
+  ema: { loading: boolean; error: boolean; locked: boolean; aboveCeiling: boolean; text: string | null; tone: VerdictTone };
+  /** The selected strategy's call. `picked` false = "Let the read choose" or Custom. */
+  strategy: { picked: boolean; loading: boolean; unavailable: boolean; side: 'long' | 'short' | 'wait' | null };
+  confluence: VerdictEntry | null;
+  timeframes: VerdictEntry | null;
+}
+
+export function buildVerdictCells(i: VerdictInputs): VerdictCell[] {
+  const { t } = i;
+  const loading = t('ARENA_VERDICT_LOADING'), unavailable = t('ARENA_VERDICT_UNAVAILABLE');
+  /* AI read */
+  const ai: VerdictCell = { id: 'ai', label: t('ARENA_VERDICT_AI'), text: '', tone: 'muted', target: 'arena-panel-ai-read' };
+  if (i.authLoading) ai.text = loading;
+  else if (!i.signedIn) ai.text = t('ARENA_VERDICT_SIGN_IN');
+  else if (i.ai.loading) ai.text = loading;
+  else if (i.ai.error) ai.text = unavailable;
+  else if (i.ai.text) { ai.text = i.ai.text; ai.tone = i.ai.tone; }
+  else ai.text = t('ARENA_VERDICT_NOT_RUN');
+  /* Confluence: Pro. Locked, loading and unknown are said, never a score. */
+  const conf: VerdictCell = { id: 'confluence', label: t('ARENA_VERDICT_CONFLUENCE'), text: '', tone: 'muted', target: 'arena-panel-confluence' };
+  if (i.authLoading || (i.signedIn && i.planLoading)) conf.text = loading;
+  else if (i.planUnknown) conf.text = unavailable;
+  else if (!i.entitled) conf.text = t('ARENA_VERDICT_PRO');
+  else if (i.confluence && i.confluence.state === 'ready') { conf.text = i.confluence.text; conf.tone = i.confluence.tone ?? 'neutral'; }
+  else if (i.confluence && i.confluence.state === 'unavailable') conf.text = unavailable;
+  else conf.text = loading;
+  /* EMA ribbon */
+  const ema: VerdictCell = { id: 'ema', label: t('ARENA_VERDICT_EMA'), text: '', tone: 'muted', target: 'arena-panel-ema', tab: 'signals' };
+  if (i.ema.aboveCeiling) ema.text = unavailable;
+  else if (i.ema.locked) ema.text = t('ARENA_VERDICT_PRO');
+  else if (i.ema.error) ema.text = unavailable;
+  else if (i.ema.loading || !i.ema.text) ema.text = loading;
+  else { ema.text = i.ema.text; ema.tone = i.ema.tone; }
+  /* Timeframes */
+  const tf: VerdictCell = { id: 'timeframes', label: t('ARENA_VERDICT_TIMEFRAMES'), text: '', tone: 'muted', target: 'arena-panel-timeframes' };
+  if (i.timeframes && i.timeframes.state === 'ready') { tf.text = i.timeframes.text; tf.tone = i.timeframes.tone ?? 'neutral'; }
+  else if (i.timeframes && i.timeframes.state === 'unavailable') tf.text = unavailable;
+  else tf.text = loading;
+  /* Strategy */
+  const st: VerdictCell = { id: 'strategy', label: t('ARENA_VERDICT_STRATEGY'), text: '', tone: 'muted', target: 'arena-panel-strategy', tab: 'signals' };
+  if (!i.strategy.picked) st.text = t('ARENA_VERDICT_AUTO');
+  else if (i.strategy.unavailable) st.text = unavailable;
+  else if (i.strategy.loading || i.strategy.side === null) st.text = loading;
+  else if (i.strategy.side === 'long') { st.text = t('ARENA_LINE_LONG'); st.tone = 'bull'; }
+  else if (i.strategy.side === 'short') { st.text = t('ARENA_LINE_SHORT'); st.tone = 'bear'; }
+  else { st.text = t('ARENA_LINE_WAIT'); st.tone = 'neutral'; }
+  return [ai, conf, ema, tf, st];
+}
+
+export default function ArenaVerdictRow({ coin, inputs, label, onOpenTab }: { coin: string; inputs: Omit<VerdictInputs, 'confluence' | 'timeframes'>; label: string; onOpenTab: (tab: 'signals') => void }) {
+  const confluence = useVerdict('confluence', coin);
+  const timeframes = useVerdict('timeframes', coin);
+  const cells = buildVerdictCells({ ...inputs, confluence, timeframes });
+  const go = (c: VerdictCell) => {
+    if (c.tab) onOpenTab(c.tab);
+    /* One frame later, so a tab that was just opened has put its panel on the screen. */
+    requestAnimationFrame(() => {
+      const el = document.getElementById(c.target);
+      if (!el) return;
+      const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      el.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
+      if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
+      el.focus({ preventScroll: true });
+    });
+  };
+  return (
+    <div className="arena-verdicts" role="group" aria-label={label} data-arena-part="verdict-row">
+      {cells.map(c => (
+        <button key={c.id} type="button" className="arena-verdict" data-verdict={c.id} data-tone={c.tone} onClick={() => go(c)}>
+          <span className="arena-verdict-label">{c.label}</span>
+          <span className="arena-verdict-text">{c.text}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
