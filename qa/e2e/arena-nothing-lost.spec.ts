@@ -124,7 +124,8 @@ for (const w of [390, 981, 1280]) test(`N5 ${w}: the Hyperliquid-unavailable not
   const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);
   await page.route('**/api/hl-levels**', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"qa-stub"}' }));
   try {
-    await gotoSignedIn(page, '/arena?coin=btc&tf=15m'); await page.waitForTimeout(9000); await setLayer(page, 'liq', true).catch(() => {});
+    await gotoSignedIn(page, '/arena?coin=btc&tf=15m'); await page.waitForTimeout(9000); if (w >= 981) await setLayer(page, 'liq', true).catch(() => {});   /* on a phone the layer's chip state is not an aria-pressed control the helper can read: leave the default (Liq on) alone */
+    console.log(`[N5] ${w} liq controls: ${JSON.stringify(await page.evaluate(() => Array.from(document.querySelectorAll('button')).filter((b) => /^\s*Liq/i.test(b.textContent ?? '')).map((b) => ({ t: (b.textContent ?? '').trim().slice(0, 20), pressed: b.getAttribute('aria-pressed'), checked: b.getAttribute('aria-checked'), on: b.classList.contains('on'), vis: b.getBoundingClientRect().width > 0 }))))}`);
     const note = page.getByTestId('chart-hl-unavailable'); await expect(note, 'no Hyperliquid-unavailable note with the levels answering 503').toBeVisible({ timeout: 40_000 });
     expect(await note.getAttribute('role'), 'the note is not a status').toBe('status');
     const m = await page.evaluate(() => { const n = document.querySelector('[data-testid="chart-hl-unavailable"]') as HTMLElement; const c = document.querySelector('[data-arena-part="chart"]') as HTMLElement; const r = n.getBoundingClientRect(); const cr = c.getBoundingClientRect(); return { top: Math.round(r.top - cr.top), bottom: Math.round(r.bottom - cr.top), chartH: Math.round(cr.height), left: Math.round(r.left - cr.left), inside: r.top >= cr.top - 1 && r.bottom <= cr.bottom + 1 }; });
