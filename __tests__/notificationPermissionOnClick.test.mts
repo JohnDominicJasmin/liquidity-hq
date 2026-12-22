@@ -82,7 +82,9 @@ test('N3. both handlers are called from a click, not from a render or an effect'
   const arena = code(appPath('app/arena/page.tsx'));
   assert.match(arena, /onClick=\{e => \{ e\.stopPropagation\(\); enableNotifications\(\); \}\}/, 'the Arena bell no longer calls enableNotifications on click');
   const arenaCalls = [...arena.matchAll(/\benableNotifications\(\)/g)].length;
-  assert.equal(arenaCalls, 2, `enableNotifications() is called ${arenaCalls} times - expected the bell's click and its Enter/Space key handler only`);
+  /* #3498: the phone's Read tab carries the link that replaces the bell (arena-phone-bell): its call is a click too */
+  assert.equal(arenaCalls, 3, `enableNotifications() is called ${arenaCalls} times - expected the bell's click, its Enter/Space key handler and the phone link's click only`);
+  assert.match(arena, /className="arena-phone-bell"[^>]*onClick=\{\(\) => \{ void enableNotifications\(\); \}\}/, 'the phone link no longer calls enableNotifications on click');
   assert.match(arena, /onKeyDown=\{e => \{ if \(e\.key === 'Enter' \|\| e\.key === ' '\) \{ e\.stopPropagation\(\); enableNotifications\(\); \} \}\}/, 'the keyboard path to the bell changed');
   const settings = code(appPath('app/settings/page.tsx'));
   assert.match(settings, /onClick=\{handlePushToggle\}/, 'Settings\' push toggle no longer calls handlePushToggle on click');

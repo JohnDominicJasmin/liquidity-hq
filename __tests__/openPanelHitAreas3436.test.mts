@@ -36,10 +36,13 @@ test('H2. the shared .hit44 family keeps its 44 px rule', () => {
 test('H3. the locked-feature links and Not now carry hit44', () => {
   const s = read('../components/UpgradeGateModal.tsx');
   const links = [...s.matchAll(/<Link href="\/upgrade"([^>]*)>/g)].map((m) => m[1]);
-  assert.equal(links.length, 2, 'CONTROL: expected the two "Compare Free and Pro" links (modal and full-page gate)');
-  for (const attrs of links) assert.match(attrs, /className="hit44"/, 'a Compare Free and Pro link lost its 44 px area');
+  assert.equal(links.length, 3, 'CONTROL: expected the three "Compare Free and Pro" links (modal, full-page gate and the in-place With-Pro card, #3498)');
+  /* the modal and the gate get their 44 px from hit44; the in-place card (ProInlineCard) gets it from an inline minHeight: 44 (a real 44 px box, measured 120 x 44 on the runner) */
+  for (const attrs of links) assert.ok(/className="hit44"/.test(attrs) || /minHeight: 44/.test(attrs), 'a Compare Free and Pro link lost its 44 px area');
+  assert.equal(links.filter((a) => /minHeight: 44/.test(a)).length, 1, 'exactly the in-place card link uses minHeight 44');
   const notNow = /<button\s+onClick=\{onClose\}\s+className="hit44"/.test(s);
   assert.ok(notNow, '"Not now" (the onClose button) lost its 44 px area');
+  assert.ok(/<button type="button" onClick=\{onClose\}[^>]*minHeight: 44/.test(s), 'the in-place card "Not now" lost its 44 px area');
 });
 
 test('H4. a tap anywhere on the nav drawer search bar focuses the box; a button inside it is left alone', () => {
