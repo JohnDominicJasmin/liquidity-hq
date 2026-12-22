@@ -4,6 +4,7 @@ import type { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
 import { decideWhopEvent, decideWhopMembership, extendedPeriodEnd, readWhopMembership, readWhopPayment, whopCompanyMatches } from '@/lib/whopEntitlement';
 import { payerOwnsAccount } from '@/lib/payerOwnsAccount';
+import { bindingEnabled, verifiedBinding } from '@/lib/whopAccountBinding';
 import { paymentFailureOpen } from '@/lib/paymentFailed';
 import { setWhopCancelAtPeriodEnd } from '@/lib/whopCancel';
 import { apiError } from '@/lib/apiError';
@@ -478,6 +479,18 @@ export async function applyWhopDelivery(
       const { data: linkedUser, error: linkedUserErr } = await sb.auth.admin.getUserById(linkedId);
       if (linkedUserErr && !/not found/i.test(linkedUserErr.message ?? '')) return { kind: 'error', what: 'linked account read', err: linkedUserErr };
       if (linkedUser?.user && linkedUser.user.email_confirmed_at) { accountId = linkedId; acct = linkedUser; viaLink = true; }
+    }
+  }
+  /* A PAYMENT MADE ON /upgrade NAMES ITS ACCOUNT (#1630 item 37, 142y). The checkout carried the account id and a signature only this server can make (lib/whopAccountBinding.ts); with a valid one the payment goes
+     to that account, whatever address the payer typed or was signed in to Whop with. A missing, wrong or forged signature is simply no binding, and the email rule below decides exactly as before. The account must
+     still exist and have a confirmed address, the same bar as the other two routes in. */
+  if (!accountId && bindingEnabled(env)) {   // dormant unless WHOP_ACCOUNT_BINDING is on: any lhq_* metadata is ignored and the email rule decides
+    const paidMs = payment?.paidAt ? Date.parse(payment.paidAt) : NaN;
+    const boundId = verifiedBinding(payment?.metadata, Number.isFinite(paidMs) ? paidMs : now.getTime(), env);
+    if (boundId) {
+      const { data: boundUser, error: boundErr } = await sb.auth.admin.getUserById(boundId);
+      if (boundErr && !/not found/i.test(boundErr.message ?? '')) return { kind: 'error', what: 'bound account read', err: boundErr };
+      if (boundUser?.user && boundUser.user.email_confirmed_at) { accountId = boundId; acct = boundUser; viaLink = true; }
     }
   }
   if (!accountId) {

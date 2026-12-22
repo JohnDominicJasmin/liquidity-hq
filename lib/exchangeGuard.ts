@@ -48,10 +48,10 @@ const DEFAULT_TIMEOUT_MS = 15_000;
 const NON_EXCHANGE_TIMEOUT_MS = 5_000;
 export const BINANCE_WEIGHT_SOFT_LIMIT = 1200;        // half of Binance's 2,400 per minute
 export const BYBIT_WINDOW_MS = 5_000;
-export const BYBIT_WINDOW_MAX = 250;                   // under half of Bybit's 600 per 5 s per IP
+export const BYBIT_WINDOW_MAX = 150;                   // a quarter of Bybit's documented 600 per 5 s per IP (was 250; #3407: the limit was still hit, so the IP's other users and our own bursts count against it too)
 /* AND NO MORE THAN THIS IN ANY ONE SECOND. The 5-second budget alone let 250 requests leave almost at once, and Bybit answered the
    top-of-the-hour burst with its rate limit (retCode 10006 at :00, 2026-12-07). Callers batch their requests, so a wait stays short. */
-export const BYBIT_SECOND_MAX = 40;
+export const BYBIT_SECOND_MAX = 25;                    // was 40 (#3407): about 30% of alert passes were refused by Bybit's rate limit with 40, so a 190-call pass now takes about 8 s instead of 5
 /* The per-second cap is for the running server (Next sets NEXT_RUNTIME there; the same rule as the start-up warm-ups in instrumentation.ts).
    Many unit tests stop the clock and make far more than 40 calls, and would wait on it for ever: they hung the whole suite. */
 const serving = () => process.env.NEXT_RUNTIME === 'nodejs';

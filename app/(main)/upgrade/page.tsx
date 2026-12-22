@@ -11,6 +11,7 @@ import ProWelcome from '@/components/ProWelcome';
 import { EntitlementUnknownCard } from '@/components/UpgradeGateModal';
 import { useLabels } from '@/lib/labels';
 import { reportShownError } from '@/lib/shownErrors';
+import { getAuthToken } from '@/lib/supabase';
 import { FREE_PLAN_FEATURES, PRO_PLAN_FEATURES } from '@/lib/planFeatures';
 import EmailLinked from '@/components/EmailLinked';
 import { IconCheck, IconCross } from '@/components/icons';
@@ -284,6 +285,15 @@ export default function UpgradePage() {
   /* OWNER-RULES 30 (142d): the page does the checking, for as long as a payment can reasonably take: every 6 s for 2 minutes, then every 30 s for 10 more.
      Only then does it say so and name the one thing that can still be wrong (a payment made with another email address). */
   const [checkGaveUp, setCheckGaveUp] = useState(false);
+  const claimNow = useCallback(async () => {
+    try {
+      const token = await getAuthToken();
+      if (!token) return;
+      const r = await fetch('/api/whop/claim', { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ recheck: true }) });
+      const b = r.ok ? ((await r.json().catch(() => null)) as { granted?: number } | null) : null;
+      if (b && typeof b.granted === 'number' && b.granted > 0) retryEntitlements();
+    } catch { /* the next check asks again */ }
+  }, [retryEntitlements]);
   /* The customer paid and the account still does not read Pro after the checks: the worst "couldn't" this page can show, so we are told (lib/shownErrors.ts). */
   useEffect(() => { if (checkGaveUp) reportShownError('payments', 'UPGRADE_PURCHASE_PENDING_LATE2', { source: 'server' }); }, [checkGaveUp]);
   useEffect(() => {
@@ -295,6 +305,8 @@ export default function UpgradePage() {
     const tick = () => {
       if (++n > 40) { setCheckGaveUp(true); return; }
       retryEntitlements();
+      /* 142y: every 5th check also asks for a claim on the account's CURRENT address (a payment made with another email, the address since changed). */
+      if (n % 5 === 0) void claimNow();
       id = window.setTimeout(tick, n < 20 ? 6000 : 30000);
     };
     id = window.setTimeout(tick, 6000);
@@ -308,6 +320,23 @@ export default function UpgradePage() {
   const whopUrl = selectedPlan ? getWhopCheckoutUrl(selectedPlan, accountEmail) : null;
   /* The embedded checkout needs the plan's `plan_` id and whether it is the Whop sandbox, both read from the configured link. null = show the link. */
   const embed = selectedPlan ? getWhopEmbed(selectedPlan) : null;
+  /* #1630 item 37, 142y: the signed account binding Whop records against the payment (lib/whopAccountBinding.ts), asked for once when a signed-in buyer opens the checkout. undefined = still asking,
+     null = none (the payment is then matched by the typed email, as before). The embed waits for the answer because Whop takes metadata at create only; a slow or failed answer is `null` after 5 s. */
+  const [binding, setBinding] = useState<Record<string, string> | null | undefined>(undefined);
+  useEffect(() => { setBinding(undefined); }, [user?.id]);
+  useEffect(() => {
+    if (!user?.id || !selectedPlan || binding !== undefined) return;
+    let live = true;
+    (async () => {
+      try {
+        const token = await getAuthToken();
+        const r = await fetch('/api/whop/binding', { method: 'POST', headers: token ? { Authorization: `Bearer ${token}` } : {}, signal: AbortSignal.timeout(5000) });
+        const j = r.ok ? ((await r.json().catch(() => null)) as { metadata?: Record<string, string> | null } | null) : null;
+        if (live) setBinding(j?.metadata ?? null);
+      } catch { if (live) setBinding(null); }
+    })();
+    return () => { live = false; };
+  }, [user?.id, selectedPlan, binding]);
   const embedReturnUrl = typeof window === 'undefined' ? '' : `${window.location.origin}/upgrade`;
   function payWithWhop() {
     if (!selectedPlan || !whopUrl) return;
@@ -422,7 +451,9 @@ export default function UpgradePage() {
           <style>{'.gchat-fab{display:none !important}'}</style>
           <Suspense fallback={<p style={{ margin: 0, padding: '24px 0', textAlign: 'center', fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('UPGRADE_WHOP_EMBED_LOADING')}</p>}>
             {/* key: Whop's Checkout opens its session for the plan it first got and does not reload when the plan prop changes, so a second pick left the card on one plan and the payment on another. A new plan is a new mount. */}
-            <WhopCheckoutEmbed key={embed.planId} planId={embed.planId} email={accountEmail} environment={embed.environment} returnUrl={embedReturnUrl} onFailed={() => setEmbedFailed(true)} compact={narrow} />
+            {binding === undefined
+              ? <p style={{ margin: 0, padding: '24px 0', textAlign: 'center', fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('UPGRADE_WHOP_EMBED_LOADING')}</p>
+              : <WhopCheckoutEmbed key={embed.planId} planId={embed.planId} email={accountEmail} environment={embed.environment} returnUrl={embedReturnUrl} onFailed={() => setEmbedFailed(true)} metadata={binding ?? undefined} compact={narrow} />}
           </Suspense>
           {/* Near the Join button (owner, #1606): the payment is made in the element above, so it is not "finish on Whop" here. */}
           <p data-testid="checkout-method-whop-final-note" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', margin: 0, lineHeight: 1.6, textAlign: 'center', padding: embedPhone ? '0 12px' : 0 }}>
@@ -600,6 +631,12 @@ export default function UpgradePage() {
             style={isPro ? { margin: '0 auto' } : { maxWidth: 520, margin: '0 auto 28px', padding: '14px 18px', color: 'var(--txt)', fontSize: 'var(--fs-label)', lineHeight: 1.5, textAlign: 'center' }}
           >
             {isPro ? <ProWelcome /> : user ? t(checkGaveUp ? 'UPGRADE_PURCHASE_PENDING_LATE' : 'UPGRADE_PURCHASE_PENDING') : t('UPGRADE_PURCHASE_SIGNED_OUT')}
+            {/* 142y: a buyer who paid with another email (the Whop marketplace) is shown the in-app way: Settings > Account changes the sign-in email, and the claim runs when the new address is confirmed. */}
+            {!isPro && user && checkGaveUp && (
+              <div style={{ marginTop: 12, display: 'flex', justifyContent: 'center' }}>
+                <Link href="/settings" className="lp-btn-primary" data-testid="upgrade-purchase-settings" style={{ minHeight: 44 }}>{t('SETTINGS_PAGE_TITLE')}</Link>
+              </div>
+            )}
             {/* PM's review of #2068: the line told them to sign in and gave them nowhere to click.
                 `next` carries the MARKER back, not a bare /upgrade, so after signing in they land on
                 this same banner in whichever state their plan then puts them - Pro, or pending with

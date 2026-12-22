@@ -126,6 +126,8 @@ test.describe('quantitative axes are exempt from RTL mirroring', () => {
       await pinMacro(page);
       await gotoGuarded(page, route);
       await page.waitForTimeout(12_000);
+      /* The Arena shows one pane at a time (Phone A): the dir=ltr tracks live in the Signals pane, which is not the phone's default (AI read) tab. */
+      if (route === '/arena') for (const sel of ['[data-arena-tab-wide="signals"]', '[data-arena-tab="signals"]']) { const t = page.locator(sel).first(); if (await t.isVisible().catch(() => false)) { await t.click(); await page.waitForTimeout(1500); break; } }
 
       await setDir(page, 'ltr');
       await page.waitForTimeout(1200);

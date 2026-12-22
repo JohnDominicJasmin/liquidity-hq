@@ -30,6 +30,8 @@ export interface WhopCheckoutEmbedProps {
   returnUrl: string;
   /** Called once if the SDK or the element fails to load, so the page can show the hosted link instead. */
   onFailed: () => void;
+  /** Our signed account binding for this buyer (lib/whopAccountBinding.ts), recorded by Whop against the payment so it is matched by account, not by the typed address. Set when the checkout opens; null or absent = matched by email as before. */
+  metadata?: Record<string, string>;
   /** Phone width: take Whop's own inner padding off the element's layout parts so the form gets the room (owner, "this look squeezed"). Chosen at mount. */
   compact?: boolean;
 }
@@ -46,7 +48,7 @@ const COMPACT_CLASSES = {
 
 const LOAD_TIMEOUT_MS = 15_000;
 
-export default function WhopCheckoutEmbed({ planId, email, environment, returnUrl, onFailed, compact = false }: WhopCheckoutEmbedProps) {
+export default function WhopCheckoutEmbed({ planId, email, environment, returnUrl, onFailed, metadata, compact = false }: WhopCheckoutEmbedProps) {
   const { t } = useLabels();
   // The SDK is loaded once per mount; a failed load is reported through onLoadError, never thrown into the page.
   const elements = useMemo(() => loadWhop(), []);
@@ -80,6 +82,7 @@ export default function WhopCheckoutEmbed({ planId, email, environment, returnUr
       >
         <Checkout
           plan={planId}
+          {...(metadata ? { metadata } : {})}
           returnUrl={returnUrl}
           onLoadingChange={(loading) => { if (!loading) loadedRef.current = true; }}
           fallback={<p data-testid="whop-checkout-embed-loading" style={{ margin: 0, padding: '24px 0', textAlign: 'center', fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>{t('UPGRADE_WHOP_EMBED_LOADING')}</p>}

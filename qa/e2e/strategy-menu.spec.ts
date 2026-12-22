@@ -10,7 +10,7 @@
  * (M6, CLS on deployed qa, is qa/e2e/cls-arena-probe*.spec.ts; M8 and the data checks are __tests__/strategyMenu.test.mts.) A cell that finds no menu fails. */
 import { test, expect, type Browser, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
-import { AUTH_READY, AUTH_SKIP_REASON, signedInContext, gotoSignedIn } from './_auth';
+import { AUTH_READY, AUTH_SKIP_REASON, signedInContext, gotoSignedIn, openStrategyPanel } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
 
 mkdirSync('qa/.shots', { recursive: true });
@@ -45,7 +45,7 @@ async function openArena(browser: Browser, o: Open = {}) {
     if (o.failKlines === 'btc' && !/symbol=BTC/i.test(route.request().url())) return route.fallback();
     return route.fulfill({ status: 502, contentType: 'application/json', body: '{"error":"stub"}' });
   });
-  await gotoSignedIn(page, `/arena?coin=${o.coin ?? 'eth'}&tf=${o.tf ?? '1h'}`); await page.waitForTimeout(12_000);
+  await gotoSignedIn(page, `/arena?coin=${o.coin ?? 'eth'}&tf=${o.tf ?? '1h'}`); await openStrategyPanel(page); await page.waitForTimeout(12_000);
   return { ctx, page, writes };
 }
 const menu = (p: Page) => p.getByTestId('strategy-set-select');

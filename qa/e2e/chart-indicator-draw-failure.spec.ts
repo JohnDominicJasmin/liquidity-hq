@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { signedInContext, gotoSignedIn, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
+import { signedInContext, gotoSignedIn, openStrategyPanel, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
 import { chip } from './_shared';
 import { writesAccountA } from './_one-at-a-time';
@@ -98,7 +98,7 @@ async function openArena(browser: import('@playwright/test').Browser, flagAtLoad
   await installPaidAiFence(page);   // #1632: refuse any paid AI path this spec has not stubbed
   await gotoSignedIn(page, '/about');
   await resetStrategySelection(page, []);
-  await page.goto('/arena');
+  await page.goto('/arena'); await openStrategyPanel(page);
   await page.locator('select.strat-sel').selectOption('custom');
   await expect(page.locator('canvas').first(), 'no chart canvas ever rendered - this run measured nothing').toBeVisible({ timeout: 30_000 });
   return { ctx, page, badge: page.getByText(BADGE) };

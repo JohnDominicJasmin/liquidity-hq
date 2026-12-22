@@ -1,0 +1,144 @@
+'use client';
+import { useRef } from 'react';
+import { useLabels } from '@/lib/labels';
+import { STRATEGIES, STRATEGY_GROUPS, findStrategy, type StrategyDef } from '@/lib/strategies';
+import { strategyUnavailable } from '@/lib/strategies/availability';
+import { TF_MS } from '@/lib/candles';
+import type { StrategySignalState } from '@/lib/useStrategySignal';
+
+/* THE ARENA'S PHONE CONTROLS (owner picked phone option A, 2026-12-21; mockup "Phone A"). Three small pieces that sit between the chart and the content below it, and that the desktop layout is meant to
+ * share: the strategy ROW (the strategy menu's choices as one scrolling line of plain text buttons), the strategy LINE (the picked strategy's side, the higher timeframe's trend and whether they agree), and the TABS.
+ *
+ * NOTHING NEW IS DECIDED HERE. The row calls the same `onPick` as the Strategy panel's menu (so the saved strategy, the chart lines, the read and the alerts follow it exactly as before); the line reads the
+ * strategy's own live call and the page's EMA ribbon; the tabs only say which already-existing block the page shows. UNKNOWN IS SAID, NEVER GUESSED: a call that is loading, failed or cannot run on this
+ * coin and timeframe shows "not known yet" and no verdict on whether the two agree. */
+
+/** The strategy menu's choices in the order the menu shows them (its groups first, then any strategy placed in no group). */
+export function orderedStrategies(): StrategyDef[] {
+  const grouped = STRATEGY_GROUPS.flatMap(g => g.ids).map(id => findStrategy(id)).filter((s): s is StrategyDef => !!s);
+  const rest = STRATEGIES.filter(s => !grouped.includes(s));
+  return [...grouped, ...rest];
+}
+
+export function ArenaStrategyRow({ coin, tf, strategy, disabled, layersOpen, onPick, onLayers }: {
+  coin: string; tf: string; strategy: string | null; disabled: boolean; layersOpen: boolean;
+  onPick: (id: string) => void; onLayers: () => void;
+}) {
+  const { t } = useLabels();
+  return (
+    <div className="arena-strat-row" data-testid="arena-strategy-row" role="group" aria-label={t('ARENA_STRATEGY_ROW_LABEL')}>
+      {orderedStrategies().map(s => {
+        const na = strategyUnavailable(s.id, coin, TF_MS[tf]);
+        const on = s.id === strategy;
+        return (
+          <button
+            key={s.id}
+            type="button"
+            className={`arena-strat-pick${on ? ' on' : ''}`}
+            data-arena-strategy={s.id}
+            aria-pressed={on}
+            disabled={disabled || (!!na && !on)}
+            title={na ? t(na.reasonKey, na.vars) : undefined}
+            onClick={() => onPick(s.id)}
+          >{t(s.nameKey)}</button>
+        );
+      })}
+      <button type="button" className="arena-strat-layers" data-arena-part="chart-layers" data-testid="arena-strategy-layers" aria-expanded={layersOpen} onClick={onLayers}>{t('ARENA_STRATEGY_LAYERS')}</button>
+    </div>
+  );
+}
+
+type Side = 'long' | 'short' | 'wait' | null;
+
+/** THE HIGHER-TIMEFRAME TREND the strategy is compared with (PM, 2026-12-21): the free multi-timeframe alignment's next frame up from the one being read (4h when reading 30m, 1h or 2h; 1D when reading 4h; 1W when reading 1D),
+ *  read with the alignment card's own RSI rule (above 57 long, below 43 short, between wait; no number = null, which the line says is still being checked, never a guess). The same-timeframe EMA ribbon is NOT used: a strategy
+ *  that reads the ribbon would always agree with it and the line would say nothing. */
+export interface TrendCoin { rsi4h?: number | null; rsiDaily?: number | null; rsiWeekly?: number | null }
+export function higherTrend(coin: TrendCoin | undefined, tf: string): { frame: '4h' | '1D' | '1W' | null; side: Side } {
+  const ms = TF_MS[tf];
+  if (!ms) return { frame: null, side: null };
+  const [frame, rsi] = ms < 4 * 3_600_000 ? (['4h', coin?.rsi4h] as const) : ms < 24 * 3_600_000 ? (['1D', coin?.rsiDaily] as const) : (['1W', coin?.rsiWeekly] as const);
+  if (rsi == null || !Number.isFinite(rsi)) return { frame, side: null };
+  return { frame, side: rsi > 57 ? 'long' : rsi < 43 ? 'short' : 'wait' };
+}
+
+function sideOfStrategy(state: StrategySignalState): Side {
+  if (state.loading || state.error || state.unavailable || state.unsupportedTf || state.linesOnly || !state.result) return null;
+  return state.result.verdict === 'buy' ? 'long' : state.result.verdict === 'sell' ? 'short' : 'wait';
+}
+
+export function ArenaStrategyLine({ def, state, trend }: { def: StrategyDef | undefined; state: StrategySignalState; trend: { frame: '4h' | '1D' | '1W' | null; side: Side } }) {
+  const { t } = useLabels();
+  const word = (s: Side) => (s === 'long' ? t('ARENA_LINE_LONG') : s === 'short' ? t('ARENA_LINE_SHORT') : s === 'wait' ? t('ARENA_LINE_WAIT') : t('ARENA_LINE_UNKNOWN'));
+  const colour = (s: Side) => (s === 'long' ? 'var(--green)' : s === 'short' ? 'var(--red)' : 'var(--txt2)');
+  const mine = def ? sideOfStrategy(state) : null;
+  const market = trend.side;
+  /* "In line" only when both sides are known and both are a direction that is the same; two waits are not "in line", they are nothing to compare. */
+  const known = mine !== null && market !== null && mine !== 'wait' && market !== 'wait';
+  const agree = known && mine === market;
+  return (
+    <div className="arena-strat-line" data-testid="arena-strategy-line" aria-live="polite">
+      {def ? (
+        <>
+          <span><span className="arena-strat-line-dim">{t('ARENA_LINE_STRATEGY', { name: t(def.nameKey) })}</span> <b style={{ color: colour(mine) }}>{word(mine)}</b></span>
+          {trend.frame && (market === null
+            ? <span data-testid="arena-strategy-trend"><span className="arena-strat-line-dim">{t('ARENA_LINE_TREND', { frame: trend.frame })}:</span> <span className="arena-strat-line-dim">{t('ARENA_LINE_CHECKING')}</span></span>
+            : <span data-testid="arena-strategy-trend"><span className="arena-strat-line-dim">{t('ARENA_LINE_TREND', { frame: trend.frame })}</span> <b style={{ color: colour(market) }}>{word(market)}</b></span>)}
+          {known && <b data-testid="arena-strategy-match" data-match={agree ? 'in' : 'out'} style={{ color: agree ? 'var(--green)' : 'var(--amber)' }}>{agree ? t('ARENA_LINE_IN_LINE') : t('ARENA_LINE_NOT_IN_LINE')}</b>}
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+export type ArenaTabId = 'ai-read' | 'signals' | 'market' | 'history';
+export type ArenaWideTabId = 'signals' | 'market' | 'history';
+type TabLabelKey = 'ARENA_TAB_AI' | 'ARENA_TAB_SIGNALS' | 'ARENA_TAB_MARKET' | 'ARENA_TAB_HISTORY';
+export const ARENA_TABS: readonly { id: ArenaTabId; labelKey: TabLabelKey }[] = [
+  { id: 'ai-read', labelKey: 'ARENA_TAB_AI' },
+  { id: 'signals', labelKey: 'ARENA_TAB_SIGNALS' },
+  { id: 'market', labelKey: 'ARENA_TAB_MARKET' },
+  { id: 'history', labelKey: 'ARENA_TAB_HISTORY' },
+];
+/** Desktop (981 px and up): AI read is the right column, so it is not a tab there. The same labels and the same component. */
+export const ARENA_WIDE_TABS: readonly { id: ArenaWideTabId; labelKey: TabLabelKey }[] = [
+  { id: 'signals', labelKey: 'ARENA_TAB_SIGNALS' },
+  { id: 'market', labelKey: 'ARENA_TAB_MARKET' },
+  { id: 'history', labelKey: 'ARENA_TAB_HISTORY' },
+];
+
+/** `variant` narrow = the phone and tablet tabs (AI read, Signals, Market, History); wide = the desktop tabs (Signals, Market, History). Both are in the page; CSS shows the one that fits. The wide ids carry `-w-` so no id repeats. */
+export function ArenaTabs({ tab, onTab, variant = 'narrow' }: { tab: string; onTab: (id: never) => void; variant?: 'narrow' | 'wide' }) {
+  const { t } = useLabels();
+  const refs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const list: readonly { id: string; labelKey: TabLabelKey }[] = variant === 'wide' ? ARENA_WIDE_TABS : ARENA_TABS;
+  const pick = onTab as (id: string) => void;
+  /* Arrow keys move between the tabs, Home and End go to the first and last (the tabs pattern). */
+  const onKey = (e: React.KeyboardEvent, i: number) => {
+    const n = list.length;
+    const to = e.key === 'ArrowRight' ? (i + 1) % n : e.key === 'ArrowLeft' ? (i + n - 1) % n : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : -1;
+    if (to < 0) return;
+    e.preventDefault();
+    pick(list[to].id);
+    refs.current[list[to].id]?.focus();
+  };
+  return (
+    <div className={`arena-tabs arena-tabs-${variant}`} role="tablist" aria-label={t('ARENA_TABS_LABEL')} data-testid={variant === 'wide' ? 'arena-tabs-wide' : 'arena-tabs'}>
+      {list.map((x, i) => (
+        <button
+          key={x.id}
+          ref={el => { refs.current[x.id] = el; }}
+          type="button"
+          role="tab"
+          id={variant === 'wide' ? `arena-tab-w-${x.id}` : `arena-tab-${x.id}`}
+          {...(variant === 'wide' ? { 'data-arena-tab-wide': x.id } : { 'data-arena-tab': x.id })}
+          aria-selected={tab === x.id}
+          tabIndex={tab === x.id ? 0 : -1}
+          className={`arena-tab${tab === x.id ? ' on' : ''}`}
+          onClick={() => pick(x.id)}
+          onKeyDown={e => onKey(e, i)}
+        >{t(x.labelKey)}</button>
+      ))}
+    </div>
+  );
+}
