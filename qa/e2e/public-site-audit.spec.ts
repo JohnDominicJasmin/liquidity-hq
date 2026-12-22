@@ -13,14 +13,14 @@
  * WHAT IT CANNOT PROVE: anything behind a sign-in; third-party widgets' own errors beyond what the console reports. */
 import { test, type Page } from '@playwright/test';
 
-test.skip(!process.env.E2E_BASE_URL, 'dispatch-only: measures a deployed site (E2E_BASE_URL); the default suite must not run it');
+test.skip(!process.env.E2E_BASE_URL && !process.env.QA_SWEEP, 'dispatch-only: measures a deployed site (E2E_BASE_URL) or the runner build (a matrix_* input); the default suite must not run it');
 
 const PAGES = ['/', '/about', '/login', '/forgot-password', '/faq', '/learn', '/disclaimer', '/privacy', '/terms', '/refund', '/upgrade', '/markets', '/news', '/hours', '/econ-calendar', '/playbook', '/arena', '/correlation', '/liq', '/research', '/briefing', '/help', '/changelog', '/security', '/status', '/accessibility'];
 const WIDTHS = (process.env.AUDIT_W ? [Number(process.env.AUDIT_W)] : [390, 1280]);
 const THEMES = (process.env.AUDIT_THEME ? [process.env.AUDIT_THEME] : ['dark', 'light']) as Array<'dark' | 'light'>;
 const HIDDEN_RE = /\b(calculators?|trading journal|journal|setup scanner|scanner|funding|backtest(?:ing|er)?|live[ -]tracking)\b/gi;
 const HIDDEN_HREF = /^\/(calc|journal|scanner|funding|backtest|live-tracking)(\/|\?|#|$)/i;
-const origin = () => new URL(process.env.E2E_BASE_URL!).origin;
+const origin = () => new URL(process.env.E2E_BASE_URL || 'http://localhost:3100').origin;
 const hrefs = new Set<string>();
 
 async function measure(page: Page) {
