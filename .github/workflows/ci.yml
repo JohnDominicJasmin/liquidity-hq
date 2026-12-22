@@ -495,7 +495,8 @@ jobs:
     # other reason is still a failure.
     if: ${{ needs.changes.outputs.docs_only != 'true' || github.base_ref == 'main' }}
     # Had no cap at all, so a hung npm ci billed toward GitHub's 6-hour default. 10 -> 15 on 2026-12-11: the unit-test step alone takes about 7.5 min (the build then hit the cap, twice on #3261). The 7.5 min is tracked.
-    timeout-minutes: 15
+    # 25, not 15 (QA 2026-12-22): recent runs took 791-898 s of a 900 s cap, so any slow runner CANCELLED the check at the Build step with 0 failing tests (#3486, twice).
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
