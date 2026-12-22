@@ -155,11 +155,12 @@ for (const w of [390, 981, 1280]) test(`N5 ${w}: the Hyperliquid-unavailable not
  *   neither    0.50 / 0.50                                                          -> no line
  *   failed     the route answers 500                                                -> no line (two inputs are not there: nothing is claimed) */
 import { BYBIT_SYMS } from '../../lib/coins';
-const SCENES: Array<{ name: string; ratio: { longRatio: number; shortRatio: number } | 'fail'; want: RegExp | null; not: RegExp | null }> = [
-  { name: 'building', ratio: { longRatio: 0.3, shortRatio: 0.7 }, want: /building/i, not: /flush/i },
-  { name: 'flush risk', ratio: { longRatio: 0.7, shortRatio: 0.3 }, want: /flush risk/i, not: /building/i },
-  { name: 'neither', ratio: { longRatio: 0.5, shortRatio: 0.5 }, want: null, not: null },
-  { name: 'failed', ratio: 'fail', want: null, not: null },
+/* A direction needs TWO agreeing inputs and 40 points (lib/squeezeEngine.ts): so each scene answers BOTH the account ratio and the funding rate of the Bybit bulk ticker (the real reply with its fundingRate rewritten). */
+const SCENES: Array<{ name: string; ratio: { longRatio: number; shortRatio: number } | 'fail'; funding: string; want: RegExp | null; not: RegExp | null }> = [
+  { name: 'building', ratio: { longRatio: 0.3, shortRatio: 0.7 }, funding: '-0.0008', want: /building/i, not: /flush/i },
+  { name: 'flush risk', ratio: { longRatio: 0.7, shortRatio: 0.3 }, funding: '0.0008', want: /flush risk/i, not: /building/i },
+  { name: 'neither', ratio: { longRatio: 0.5, shortRatio: 0.5 }, funding: '0', want: null, not: null },
+  { name: 'failed', ratio: 'fail', funding: '0', want: null, not: null },
 ];
 for (const sc of SCENES) test(`N2s ${sc.name}: the squeeze line says the right words, or does not show`, async ({ browser }) => {
   test.setTimeout(240_000);
@@ -169,9 +170,13 @@ for (const sc of SCENES) test(`N2s ${sc.name}: the squeeze line says the right w
   await page.route('**/api/market/account-ratio**', (route) => (sc.ratio === 'fail'
     ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"qa-stub"}' })
     : route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: Object.fromEntries(Object.values(BYBIT_SYMS).map((sym) => [sym, sc.ratio])) }) })));
+  let bulk = 'not requested';
+  await page.route('**/api/proxy?type=bybit-tickers**', async (route) => {
+    try { const res = await route.fetch(); const body = await res.json() as { result?: { list?: Array<Record<string, string>> } }; if (!Array.isArray(body.result?.list)) { bulk = 'the bulk ticker had no list'; return route.fulfill({ response: res, json: body }); } bulk = 'rewritten ' + body.result!.list!.length; body.result!.list = body.result!.list!.map((t) => ({ ...t, fundingRate: sc.funding, fundingIntervalHour: '8' })); return route.fulfill({ response: res, json: body }); } catch (e) { bulk = 'fetch failed: ' + String(e).slice(0, 80); return route.abort(); }
+  });
   try {
     await gotoSignedIn(page, '/arena?coin=btc&tf=15m'); await page.waitForTimeout(12_000);
-    await page.locator('[data-arena-tab-wide="market"]').first().click(); await page.waitForTimeout(2500);
+    await page.locator('[data-arena-tab-wide="market"]').first().click(); await page.waitForTimeout(2500); console.log(`[N2s] ${sc.name} bulk ticker: ${bulk}`);
     const note = page.getByTestId('market-squeeze-note'); const n = await note.count(); const text = n ? ((await note.first().innerText()) ?? '').replace(/\s+/g, ' ') : '';
     console.log(`[N2s] ${sc.name} count ${n} text "${text}"`);
     if (sc.want) { expect(n, `${sc.name}: no squeeze line although every coin reports it`).toBe(1); expect(text, `${sc.name}: wrong words`).toMatch(/squeeze/i); expect(text).toMatch(sc.want); if (sc.not) expect(text, `${sc.name}: the other state's words are in the line`).not.toMatch(sc.not); }
