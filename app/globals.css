@@ -9354,6 +9354,8 @@ main.app-content[data-chrome="none"] {
 /* The on/off parameter is a 24 px target, not the browser's ~13 px box (#1185, WCAG 2.5.8). */
 [data-design="terminal"] .strat-pv[type="checkbox"] { width: 24px; height: 24px; justify-self: end; padding: 0; }
 [data-design="terminal"] .strat-pv:disabled { color: var(--txt3); }
+[data-design="terminal"] .strat-perr { margin-top: 3px; font-family: var(--font-mono), monospace; font-size: var(--fs-micro); color: var(--txt); line-height: 1.4; }
+[data-design="terminal"] .strat-pv[aria-invalid="true"] { border-color: var(--txt); }
 [data-design="terminal"] .strat-ro {
   margin-top: 5px; font-family: var(--font-mono), monospace; font-size: var(--fs-micro); color: var(--txt3); /* #1271: 4.77 dark / 4.70 light on --bg2 (was 1.74 / 1.77) */
 }
