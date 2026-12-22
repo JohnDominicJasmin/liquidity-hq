@@ -1,0 +1,69 @@
+name: Production read-only audit (QA)
+# QA only. Runs ONE spec from the read-only allowlist (qa/prod-readonly.ts) against a deployed site, signed out, on a GitHub runner (never the owner's laptop).
+# No secrets, no database, no sign-in, no AI. The Playwright config refuses any spec that is not on the allowlist when the target is production.
+on:
+  workflow_dispatch:
+    inputs:
+      spec:
+        description: 'Allowlisted spec name (letters, digits, _ . / - | only), e.g. public-site-audit'
+        default: 'public-site-audit'
+      base_url:
+        description: 'Site to read'
+        default: 'https://liquidity-hq.com'
+      project:
+        description: 'Playwright project'
+        default: 'desktop'
+      audit_w:
+        description: 'public-site-audit: 390 or 1280 (empty = both)'
+        default: ''
+      audit_theme:
+        description: 'public-site-audit: dark or light (empty = both)'
+        default: ''
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Resolve Playwright version
+        id: pw
+        run: echo "v=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Cache Chromium
+        id: pwcache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: pw-${{ runner.os }}-${{ steps.pw.outputs.v }}
+      - name: Install Chromium
+        if: steps.pwcache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+      - name: Install Chromium system deps
+        if: steps.pwcache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
+      - name: Run the read-only spec
+        run: |
+          set -euo pipefail
+          case "$QA_SPEC" in *[!A-Za-z0-9_./|-]*) echo "::error::spec input rejected"; exit 1 ;; esac
+          case "$E2E_BASE_URL" in https://*) ;; *) echo "::error::base_url must be https"; exit 1 ;; esac
+          npm run test:e2e -- --project=${{ inputs.project || 'desktop' }} --workers=4 --trace=off "$QA_SPEC"
+        env:
+          CI: true
+          QA_SPEC: ${{ inputs.spec }}
+          E2E_BASE_URL: ${{ inputs.base_url }}
+          E2E_ALLOW_PRODUCTION: '1'
+          AUDIT_W: ${{ inputs.audit_w }}
+          AUDIT_THEME: ${{ inputs.audit_theme }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: prod-readonly-report
+          path: qa/e2e-report/
+          retention-days: 3
+          if-no-files-found: warn
