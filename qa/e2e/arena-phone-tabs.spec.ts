@@ -196,4 +196,20 @@ test.describe('Arena Phone A', () => {
   });
 
   /* P6 (the 1280 fingerprint against the build before Phone A) is retired: Phone A is merged, and Desktop B changes the desktop layout on purpose (arena-desktop-b.spec.ts covers it). */
+  /* P7 (#3477, tracker #3454 line 9): LAYERS IS PINNED OUTSIDE THE SWIPE STRIP. It used to be the 17th button of the scrolling strategy row, about 2,500 px off a 390 px screen. Now: inside the screen on arrival, at least 44 x 44, outside the scrolling row but inside the bar, the strip still scrolls (it holds 16+ strategies), Layers still opens and closes the panel, the first strategy is reachable, no sideways scroll. */
+  for (const theme of THEMES) for (const [w, h] of PHONES) {
+    test(`P7 ${w} ${theme}: the Layers button is on the screen on arrival, outside the swipe strip`, async ({ browser }) => {
+      const { ctx, page } = await openAs(browser, w, h, theme); try {
+        await needsBuild(page); await page.waitForTimeout(4000);
+        const m = await page.evaluate(() => { const b = document.querySelector('[data-testid="arena-strategy-layers"]') as HTMLElement | null; const row = document.querySelector('.arena-strat-row') as HTMLElement | null; const bar = document.querySelector('[data-testid="arena-strategy-bar"]') as HTMLElement | null; const r = b?.getBoundingClientRect(); const first = document.querySelector('[data-arena-part="strategy-picker"] [data-arena-strategy]') as HTMLElement | null; const f = first?.getBoundingClientRect(); return { btn: r ? [Math.round(r.left), Math.round(r.right), Math.round(r.width), Math.round(r.height)] : null, inRow: !!(b && row && row.contains(b)), inBar: !!(b && bar && bar.contains(b)), stripScrolls: row ? row.scrollWidth > row.clientWidth + 8 : null, first: f ? [Math.round(f.left), Math.round(f.right)] : null, vw: innerWidth, sw: document.documentElement.scrollWidth }; });
+        console.log(`[P7] ${w} ${theme}: ${JSON.stringify(m)}`);
+        expect(m.btn, 'no Layers button').toBeTruthy(); expect(m.btn![0], 'the button starts left of the screen edge').toBeGreaterThanOrEqual(0); expect(m.btn![1], `the button ends past the right edge (${m.btn![1]} in ${m.vw} px)`).toBeLessThanOrEqual(m.vw);
+        expect(m.btn![2], 'the button is under 44 px wide').toBeGreaterThanOrEqual(44); expect(m.btn![3], 'the button is under 44 px tall').toBeGreaterThanOrEqual(44);
+        expect(m.inRow, 'Layers is still a button of the scrolling strip').toBe(false); expect(m.inBar, 'Layers left the strategy bar').toBe(true); expect(m.stripScrolls, 'the strip no longer scrolls: the strategies are cut or wrapped').toBe(true);
+        expect(m.first![0], 'the first strategy is not at the start of the strip').toBeLessThan(m.vw / 2); expect(m.sw, `page ${m.sw} wide in a ${m.vw} px window`).toBeLessThanOrEqual(m.vw);
+        const btn = page.locator('[data-testid="arena-strategy-layers"]'); expect(await btn.getAttribute('aria-expanded')).toBe('false'); await jsClick(btn); await page.waitForTimeout(700);
+        expect(await btn.getAttribute('aria-expanded'), 'Layers does not open the panel').toBe('true'); await expect(page.locator('.strat-panel').first()).toBeVisible(); await jsClick(btn); await page.waitForTimeout(500); expect(await btn.getAttribute('aria-expanded')).toBe('false');
+      } finally { await ctx.close().catch(() => {}); }
+    });
+  }
 });

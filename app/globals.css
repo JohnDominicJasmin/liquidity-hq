@@ -4524,6 +4524,8 @@ body.landing .feed-note, html[data-landing] .feed-note { padding: 0 16px 12px; }
 .feed-status-chip { display: inline-flex; align-items: center; gap: 4px; margin: 0 0 8px; padding: 3px 10px; border-radius: 999px;
   border: 0.5px solid var(--amber); background: linear-gradient(var(--amber-bg), var(--amber-bg)), var(--bg2); color: var(--txt);
   font-size: var(--fs-caption); }
+/* THE ARENA RESERVES THE CHIP'S ROOM (PM 2026-12-21; QA: the chart's top edge moved 35 px whenever the live feed dropped, a layout shift on the one page whose chart is the page). The chip is 26 px tall plus its 8 px margin, so the region keeps 34 px on a page that carries the Arena workspace and the chip appears inside it without moving anything; every other page keeps the empty, no-room region above. */
+body:has(.arena-term-wrap) .feed-status-region { min-height: 34px; }
 /* The idle sign-out notice sits in the page's flow and pushes content down, so it cannot cover anything. */
 .st-save-toast.idle-notice { position: static; transform: none; animation: none; width: auto; max-width: 100%; margin: 0 0 8px; box-shadow: none; }
 /* Error: red token, an icon as well as the colour, and real buttons - so it
@@ -9352,6 +9354,8 @@ main.app-content[data-chrome="none"] {
 /* The on/off parameter is a 24 px target, not the browser's ~13 px box (#1185, WCAG 2.5.8). */
 [data-design="terminal"] .strat-pv[type="checkbox"] { width: 24px; height: 24px; justify-self: end; padding: 0; }
 [data-design="terminal"] .strat-pv:disabled { color: var(--txt3); }
+[data-design="terminal"] .strat-perr { margin-top: 3px; font-family: var(--font-mono), monospace; font-size: var(--fs-micro); color: var(--txt); line-height: 1.4; }
+[data-design="terminal"] .strat-pv[aria-invalid="true"] { border-color: var(--txt); }
 [data-design="terminal"] .strat-ro {
   margin-top: 5px; font-family: var(--font-mono), monospace; font-size: var(--fs-micro); color: var(--txt3); /* #1271: 4.77 dark / 4.70 light on --bg2 (was 1.74 / 1.77) */
 }
@@ -10117,12 +10121,14 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 .arena-strat-wrap, .arena-line-wrap { min-width: 0; max-width: 100%; }
 
 /* The strategy row, the line and the tabs look the same wherever they sit. */
-.arena-strat-row { display: flex; gap: 2px; width: 100%; max-width: 100%; box-sizing: border-box; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding: 0 4px; }
+.arena-strat-bar { display: flex; align-items: stretch; width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; }
+.arena-strat-row { display: flex; gap: 2px; flex: 1 1 0; min-width: 0; max-width: 100%; box-sizing: border-box; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding: 0 28px 0 4px;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent 100%); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent 100%); }
 .arena-strat-row::-webkit-scrollbar { display: none; }
 .arena-strat-pick, .arena-strat-layers, .arena-tab { flex-shrink: 0; background: none; border: 0; border-radius: 0; min-height: 44px; padding: 0 10px; white-space: nowrap; font: inherit; font-size: var(--fs-label); color: var(--txt3); cursor: pointer; }
 .arena-strat-pick.on { color: var(--txt); font-weight: 700; box-shadow: inset 0 -2px 0 var(--accent); }
 .arena-strat-pick:disabled { opacity: 0.5; cursor: default; }
-.arena-strat-layers { color: var(--accent-2); font-weight: 600; }
+.arena-strat-layers { color: var(--accent-2); font-weight: 600; min-width: 44px; padding: 0 12px; }
 .arena-tab { flex: 1 1 0; min-width: 0; padding: 0 4px; }
 .arena-tab.on { color: var(--txt); font-weight: 700; box-shadow: inset 0 -2px 0 var(--txt); }
 .arena-strat-pick:focus-visible, .arena-strat-layers:focus-visible, .arena-tab:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
@@ -10175,9 +10181,18 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-ws-chart > [data-pane][data-seq="2"] { order: 12; }
   .arena-ws-chart > [data-pane][data-seq="3"] { order: 13; }
   .arena-ws-chart > [data-pane][data-seq="4"] { order: 14; }
+  /* THE DAILY COUNTS GET THEIR OWN LINE IN THE NARROW RIGHT COLUMN (QA matrix 2026-12-21: "Quick 0/30, Deep ..." was cut off with an ellipsis beside Set Alert at 1280). The 320 px rail has no room left on the buttons' row once Quick, Deep, Ask and Set Alert are on it, so the line takes the full width under them and may wrap. */
+  .arena-ws-rail .arena-run-row .usage-inline { flex: 1 1 100% !important; margin-left: 0 !important; text-align: left !important; white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }
   .arena-tabs-wide { display: flex; padding: 0 4px; box-shadow: inset 0 -1px 0 var(--bdr); }
   .arena-term-wrap[data-dtab="signals"] [data-pane="market"], .arena-term-wrap[data-dtab="signals"] [data-pane="history"],
   .arena-term-wrap[data-dtab="market"] [data-pane="signals"], .arena-term-wrap[data-dtab="market"] [data-pane="history"],
   .arena-term-wrap[data-dtab="history"] [data-pane="signals"], .arena-term-wrap[data-dtab="history"] [data-pane="market"] { display: none; }
   body:has(.arena-term-wrap:not([data-dtab="history"])) [data-arena-part="how-to-read"] { display: none; }
 }
+
+/* WHAT THE CHART DRAWS NOW: one caption line above the chart and a plain text button that clears it (owner 2026-12-21). No pill, no border. */
+.arena-drawn { display: flex; align-items: center; gap: 12px; min-height: 36px; margin: 0 0 4px; font-size: var(--fs-caption); color: var(--txt2); }
+.arena-drawn-src { min-width: 0; overflow-wrap: anywhere; }
+.arena-drawn-clear { margin-inline-start: auto; flex-shrink: 0; min-height: 44px; padding: 0 8px; background: none; border: 0; color: var(--txt2); font: inherit; cursor: pointer; }
+.arena-drawn-clear:hover { color: var(--txt); }
+.arena-drawn-clear:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

@@ -46,7 +46,7 @@ import { rateLimit, getClientIp } from '@/lib/rateLimit';
 import { apiError } from '@/lib/apiError';
 import { logDeep502 } from '@/lib/deep502Log';
 import { reportHealth } from '@/lib/apiHealth';
-import { BINANCE_SYMS, BINANCE_SPOT_SYMS, BYBIT_SYMS, OKX_SYMS, HL_SYMS, bybitPriceFactor } from '@/lib/coins';
+import { BINANCE_SYMS, BINANCE_SPOT_SYMS, BYBIT_SYMS, OKX_SYMS, HL_SYMS, bybitPriceFactor, FUTURES_ONLY_BINANCE_SYMBOLS } from '@/lib/coins';
 import { COIN_UNIVERSE } from '@/lib/coinUniverse.generated';
 import {
   HL_INFO_URL, HL_INTERVALS, hlIntervalToMs, hlCandleSnapshotBody, parseHlCandles,
@@ -153,7 +153,8 @@ const SYMBOLS: Record<Source, Set<string>> = {
      `fapi/v1/exchangeInfo` - so it belongs here and NOT in the spot set above, which stays on the
      spot-verified map for the `SPXUSDT` reason given there. There is no spot-verified column for
      the universe, so widening spot would re-create that defect 413 times over. */
-  'binance-futures': new Set(COIN_UNIVERSE.map(r => r.binance).filter((s): s is string => !!s)),
+  /* PLUS the two futures-only symbols (XAUUSDT, ONUSDT): the universe row says `binance: null` for them, Binance lists both, and the derivatives reads already ask for them here (QA matrix 2026-12-21: 12 cells, a 400 on every XAU page). */
+  'binance-futures': new Set([...COIN_UNIVERSE.map(r => r.binance).filter((s): s is string => !!s), ...FUTURES_ONLY_BINANCE_SYMBOLS]),
   /* 49 of the 50 rendered coins, from the generated `okx` column. Three ids the other two venues
      carry are deliberately absent because OKX names a different asset by that ticker - so this set
      being SMALLER than BYBIT_SYMS for a reason other than listing coverage is correct. */

@@ -949,5 +949,13 @@
   "OI_1H_SIGNAL_STABLE": "Stable",
   "OI_1H_SIGNAL_RISING": "Rising",
   "OI_1H_SIGNAL_UNWINDING": "Unwinding",
-  "PAYMENT_FAILED_LINK_LABEL": "Update card (opens Whop billing in a new tab)"
+  "PAYMENT_FAILED_LINK_LABEL": "Update card (opens Whop billing in a new tab)",
+  "READ_DRAW_SUPPORT": "Support",
+  "READ_DRAW_RESISTANCE": "Resistance",
+  "READ_DRAW_WATCH": "Watch",
+  "READ_DRAW_CANCEL": "Cancels",
+  "READ_DRAW_LIQUIDITY": "Liquidity",
+  "READ_DRAW_FROM_STRATEGY": "From strategy: {name}",
+  "READ_DRAW_TARGET_HIT": "Target hit",
+  "READ_DRAW_STOPPED": "Stopped"
 }

@@ -1,0 +1,158 @@
+/* THE ARENA MATRIX RUNNER (owner, 2026-12-21; tracker #3454). Runs the cases of qa/e2e/_arenaMatrix.ts, one shard per job, on the runner's local database with synthetic candles.
+ * Env: MATRIX_PLAN pro|free, MATRIX_SHARD i/n, MATRIX_KINDS a,b (empty = all), MATRIX_LIMIT N (first N cases, for calibration).
+ * Each case: open /arena?coin=&tf= as the plan's fixture, set the strategy, layers and indicators through the page's own controls, let the chart settle, then check, through the page and through the chart's read-only seam (window.__LHQ_QA_CHART__, dev builds only):
+ *   E  no page error and no console error beyond the runner's known noise
+ *   C  the chart holds candles for THIS coin and timeframe
+ *   T  the timeframe button is on (a Free account's locked timeframes answer with the upgrade state instead)
+ *   S  the picked strategy is the chart's strategy, and what it draws is there or its stated empty state is
+ *   L  every switch reads as it was set, and a layer that is OFF has nothing of it on the chart
+ *   I  every indicator that was switched on is on the chart with one result per candle (Free: the second one is refused)
+ *   O  labels the chart draws do not sit on top of each other (anchors closer than a label is wide and tall)
+ * A failed check is NOT an exception: it is written as a [MATRIXFAIL] line (coin, tf, strategy, layers, indicators, the check, what was seen) with a screenshot, so one run lists every failure; the test fails at the end. Duplicates are grouped by the check and the symptom in the table. */
+import { test, expect, type Page, type BrowserContext } from '@playwright/test';
+import { signedInContext, gotoSignedIn, openStrategyPanel } from './_auth';
+import { stallGuard, STALLED } from './_stall';
+import { allCells, shard, LAYER_PRESETS, type Cell } from './_arenaMatrix';
+
+/* A QA SWEEP, NEVER PART OF THE DEFAULT SUITE (the 16-shard regression runs every spec file: this one would run the whole sweep in each shard). It runs only when the matrix_* inputs of local-db-e2e.yml are used, which set QA_SWEEP. */
+test.skip(!process.env.QA_SWEEP, 'a QA sweep: dispatch local-db-e2e.yml with the matrix_* inputs (matrix_plan / matrix_shard / matrix_only)');
+
+const PLAN = (process.env.MATRIX_PLAN === 'free' ? 'free' : 'pro') as 'pro' | 'free';
+const [SI, SN] = (process.env.MATRIX_SHARD ?? '1/1').split('/').map(Number);
+const KINDS = (process.env.MATRIX_KINDS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+const LIMIT = Number(process.env.MATRIX_LIMIT ?? 0);
+const VW = Number(process.env.MATRIX_VW || 1280);   /* 390 = the phone pass: the same cells, plus no sideways scroll */
+const ONLY = process.env.MATRIX_ONLY ? new RegExp(process.env.MATRIX_ONLY) : null;
+const CELL_MS = Number(process.env.MATRIX_CELL_MS ?? 240_000);
+let lastBeat = Date.now();
+let step = 'start';
+/* runner noise, not product (no live market feed, no AI key, no sockets) */
+const NOISE = /WebSocket connection to 'wss:\/\/stream\.binance|status of 50[023]|status of 40[134]|ERR_(NAME_NOT_RESOLVED|INTERNET_DISCONNECTED|CONNECTION)|Failed to load resource: net::|favicon|\/api\/(cmc|news|funding-calendar)/i;
+
+const init = () => { setInterval(() => console.log('[beat]'), 1000); try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); localStorage.setItem('lhq_lang_v1', 'en'); } catch { /* private */ } };
+type Snap = { coin: string; tf: string; strategy: string | null; candles: Array<{ close: number }>; indicators: Array<{ name: string; result: unknown[] }>; overlays: Array<{ id: string; name: string; groupId: string | null; label: string | null; visible: boolean; pixels: Array<{ x: number | null; y: number | null }>; extendData: unknown }>; layers: Record<string, boolean> };
+const snapOf = (page: Page) => page.evaluate(() => (window as unknown as { __LHQ_QA_CHART__?: { get: () => unknown } }).__LHQ_QA_CHART__?.get() ?? null) as Promise<Snap | null>;
+
+interface Fail { cell: string; plan: string; coin: string; tf: string; strategy: string; layers: string; indicators: string; check: string; saw: string; shot?: string }
+const fails: Fail[] = []; const notes = new Map<string, number>(); const taxonomy = new Map<string, Map<string, number>>();
+const note = (k: string) => notes.set(k, (notes.get(k) ?? 0) + 1);
+
+async function setSwitch(page: Page, name: string, want: boolean): Promise<string | null> {
+  const chip = page.locator('button[role="switch"]').filter({ hasText: new RegExp(`^\\s*${name}\\s*$`, 'i') }).first();
+  if (!(await chip.count())) return `no ${name} switch`;
+  if (/arena-deep-locked/.test((await chip.getAttribute('class')) ?? '')) { note(`locked-switch:${name}`); return 'LOCKED'; }
+  if (await chip.isDisabled()) return want ? `${name} switch disabled (not drawn on this coin)` : null;
+  const on = (await chip.getAttribute('aria-checked')) === 'true';
+  if (on !== want) { await chip.click(); await page.waitForTimeout(250); }
+  return null;
+}
+async function setStructure(page: Page, want: boolean) {
+  const b = page.locator('button.klc-tool-btn[title="Toggle market structure breaks"]').first();
+  if (!(await b.count())) return 'no Structure button';
+  if (!(await b.isVisible())) { note('phone-no-structure-button'); return null; }   /* on a phone the chart toolbar hides S/R, Structure and Draw by design (globals.css: .klc-tool-btn:not(.klc-tf-btn)... display:none) */
+  if (((await b.getAttribute('aria-pressed')) === 'true') !== want) { await b.click(); await page.waitForTimeout(250); }
+  return null;
+}
+async function run(page: Page, c: Cell, problems: string[]) {
+  const seen: string[] = []; const onErr = (e: Error) => seen.push(`pageerror ${e.message}`.slice(0, 160)); const onCon = (m: { type(): string; text(): string }) => { if (m.type() === 'error' && !NOISE.test(m.text())) seen.push(`console ${m.text()}`.slice(0, 160)); };
+  page.on('pageerror', onErr); page.on('console', onCon);
+  page.on('response', (r) => { if (r.status() >= 400 && !/stream\.binance|fstream|favicon/.test(r.url())) console.log('[ARENAMATRIX] http ' + r.status() + ' ' + r.request().method() + ' ' + r.url().replace(/([?&](?:token|key|apikey)=)[^&]+/gi, '$1x').slice(0, 220)); });
+  try {
+    step = 'open'; await gotoSignedIn(page, `/arena?coin=${c.coin}&tf=${c.tf}`); await openStrategyPanel(page);
+    const tfBtn = page.locator('button.klc-tf-btn', { hasText: new RegExp(`^${c.tf}$`) }).first();
+    await tfBtn.waitFor({ state: 'visible', timeout: 60_000 });
+    const locked = /pro/i.test((await tfBtn.getAttribute('title')) ?? '') && c.plan === 'free';
+    /* T: timeframe */
+    if (!locked) { await expect.poll(async () => /\bon\b/.test((await tfBtn.getAttribute('class')) ?? ''), { timeout: 20_000 }).toBe(true).catch(() => problems.push(`T|timeframe button ${c.tf} is not on after opening the page`)); }
+    else note(`free-locked-tf:${c.tf}`);
+    /* strategy */
+    step = 'strategy'; const sel = page.locator('[data-testid="strategy-set-select"]'); await sel.waitFor({ state: 'visible', timeout: 30_000 });
+    let strategyLocked = false;
+    /* a strategy the menu greys out for this coin/timeframe carries a reason in its title (StrategyPanel `na`): that is a stated state, not a hang (selectOption waits forever on a disabled option) */
+    const optState = c.strategy === 'auto' ? 'ok' : await sel.evaluate((el, id) => { const o = Array.from((el as HTMLSelectElement).options).find((x) => x.value === id); return o ? (o.disabled ? `disabled:${o.title}` : 'ok') : 'missing'; }, c.strategy).catch(() => 'unknown');
+    if (optState === 'missing') { problems.push(`S|${c.strategy} is not in the strategy menu`); strategyLocked = true; }
+    else if (optState.startsWith('disabled')) { strategyLocked = true; note(`strategy-greyed:${c.strategy}:${c.tf}`); if (optState.length < 12) problems.push(`S|${c.strategy} is greyed out at ${c.tf} on ${c.coin} with no reason shown`); }
+    else if (await sel.isEnabled()) { await sel.selectOption(c.strategy).catch((e) => problems.push(`S|could not pick ${c.strategy}: ${String(e).slice(0, 80)}`)); await page.waitForTimeout(600); } else { strategyLocked = true; note('strategy-menu-disabled'); }
+    /* layers */
+    const L = LAYER_PRESETS[c.layers];
+    step = 'layers'; const lockedLayers = new Set<string>();
+    for (const [layer, name] of [['sr', 'S/R'], ['ema', 'EMA ribbon'], ['rsi', 'RSI'], ['liq', 'Liq clusters']] as const) { const r = await setSwitch(page, name, L[layer]); if (r === 'LOCKED') lockedLayers.add(layer); else if (r && !/not drawn/.test(r)) problems.push(`L|${r}`); else if (r) note(`liq-unavailable:${c.coin}`); }
+    const sr = await setStructure(page, L.structure); if (sr) problems.push(`L|${sr}`);
+    /* indicators */
+    const want = c.indicators === 'none' ? [] : c.indicators.split('+').flatMap((id) => (id === 'all-on' || id.length > 4 ? [] : [id.toUpperCase()]));
+    const ids = c.indicators === 'none' ? [] : c.indicators.includes('+') ? c.indicators.split('+') : [c.indicators];
+    const sets: Record<string, string[]> = { 'all-on': ['SMA', 'SAR', 'MACD', 'BOLL'], 'sma-boll': ['SMA', 'BOLL'], 'macd-sar': ['MACD', 'SAR'] }; void want;
+    const target = ids.flatMap((i) => sets[i] ?? [i.toUpperCase()]);
+    step = 'indicators';
+    for (const id of ['SMA', 'SAR', 'MACD', 'BOLL']) {
+      const chip = page.locator(`[data-testid="strategy-indicator-${id}"]`); if (!(await chip.count())) { problems.push(`I|no chip for ${id}`); continue; }
+      const on = (await chip.getAttribute('aria-pressed')) === 'true'; const w = target.includes(id);
+      if (on !== w) { await chip.click(); await page.waitForTimeout(350); }
+    }
+    step = 'settle'; await page.waitForTimeout(1500);
+    /* the strategy's call box names the picked strategy and is in one of its stated states (not stuck loading) */
+    if (c.strategy !== 'auto' && !strategyLocked) {
+      const box = page.locator('[data-testid="strategy-call-box"]');
+      const ok = await expect.poll(async () => (await box.count()) > 0 && (await box.first().getAttribute('data-strategy')) === c.strategy && (await page.locator('[data-testid="strategy-call-loading"]').count()) === 0, { timeout: 45_000 }).toBe(true).then(() => true, () => false);
+      if (!ok) { const have = (await box.count()) ? await box.first().getAttribute('data-strategy') : 'no call box'; const loading = (await page.locator('[data-testid="strategy-call-loading"]').count()) > 0; problems.push(`S|the strategy call box ${loading ? 'is still loading after 45 s' : `says ${have}, not ${c.strategy}`}`); }
+      else { const st = await page.evaluate(() => { const g = (id: string) => !!document.querySelector(`[data-testid="${id}"]`); return g('strategy-call-verdict') ? 'verdict' : g('strategy-call-cant-run') ? 'cant-run' : g('strategy-call-lines-only') ? 'lines-only' : g('strategy-call-unavailable') ? 'unavailable' : g('strategy-call-tf-unavailable') ? 'tf-unavailable' : 'none'; }); note(`call-state:${st}`); if (st === 'none') problems.push('S|the strategy call box is up but shows none of its states'); }
+    }
+    step = 'read'; const snap = await expect.poll(() => snapOf(page), { timeout: 30_000 }).not.toBeNull().then(() => snapOf(page)).catch(() => null);
+    if (!snap) { problems.push('C|the chart seam returned nothing: the chart did not start'); return; }
+    /* C */
+    if (snap.candles.length < 30) problems.push(`C|the chart holds ${snap.candles.length} candles`);
+    if (snap.coin !== c.coin) problems.push(`C|the chart is on ${snap.coin}, not ${c.coin}`);
+    if (!locked && snap.tf !== c.tf) problems.push(`T|the chart is on ${snap.tf}, not ${c.tf}`);
+    /* L */
+    for (const [k, v] of Object.entries(L)) if (k !== 'liq' && !lockedLayers.has(k) && snap.layers[k] !== v) problems.push(`L|layer ${k} reads ${snap.layers[k]} on the chart, set to ${v}`);
+    /* what each layer draws: names found by calibration (srLevelLine, structureBreak, emaRibbonLine, the RSI pane); OFF = none of it, ON = some of it (sr, ema ribbon, rsi) */
+    const has = (n: string) => snap.overlays.some((o) => o.name === n); const rsiHeld = snap.indicators.some((i) => i.name === 'RSI');
+    if (!lockedLayers.has('sr') && !L.sr && has('srLevelLine')) problems.push('L|S/R is off but support/resistance lines are on the chart');
+    if (!lockedLayers.has('sr') && L.sr && !has('srLevelLine')) problems.push('L|S/R is on but no support/resistance line is on the chart');
+    if (!L.structure && has('structureBreak')) problems.push('L|Structure is off but structure breaks are on the chart');
+    if (!lockedLayers.has('ema') && !L.ema && has('emaRibbonLine')) problems.push('L|EMA ribbon is off but its lines are on the chart');
+    if (!lockedLayers.has('ema') && L.ema && !has('emaRibbonLine')) problems.push('L|EMA ribbon is on but its lines are not on the chart');
+    if (!lockedLayers.has('rsi') && !L.rsi && rsiHeld) problems.push('L|RSI is off but the chart still holds the RSI indicator');
+    if (!lockedLayers.has('rsi') && L.rsi && !rsiHeld) problems.push('L|RSI is on but the chart holds no RSI indicator');
+    if (lockedLayers.has('sr') && has('srLevelLine')) problems.push('L|S/R is locked for this plan and coin but its lines are drawn');
+    /* I */
+    const held = new Map(snap.indicators.map((i) => [i.name, i]));
+    for (const id of target) { const h = held.get(id); if (!h) { if (c.plan === 'free' && target.length > 1) continue; problems.push(`I|${id} is on but the chart holds no ${id}`); } else if (h.result.length !== snap.candles.length) problems.push(`I|${id} holds ${h.result.length} results for ${snap.candles.length} candles`); }
+    for (const id of ['SMA', 'SAR', 'MACD', 'BOLL']) if (!target.includes(id) && held.has(id) && !(c.plan === 'free')) problems.push(`I|${id} is on the chart but was switched off`);
+    /* L: a layer that is off has nothing of it on the chart (names are printed for calibration) */
+    { const key = `layers=${c.layers} strategy=${c.strategy} ind=${c.indicators}`; const m = taxonomy.get(key) ?? new Map<string, number>(); for (const o of snap.overlays) { const k = `${o.name}${o.groupId ? '/' + o.groupId.replace(/[0-9_]{6,}/g, '#') : ''}`; m.set(k, (m.get(k) ?? 0) + 1); } taxonomy.set(key, m); }
+    /* O: labels on top of each other (anchors) */
+    const lab = snap.overlays.filter((o) => o.visible && o.label && o.pixels[0]?.x != null && o.pixels[0]?.y != null).map((o) => ({ t: o.label as string, x: o.pixels[0].x as number, y: o.pixels[0].y as number }));
+    for (let i = 0; i < lab.length; i++) for (let j = i + 1; j < lab.length; j++) { const a = lab[i], b = lab[j]; if (Math.abs(a.y - b.y) < 11 && Math.abs(a.x - b.x) < Math.max(a.t.length, b.t.length) * 6) { problems.push(`O|labels "${a.t.slice(0, 24)}" and "${b.t.slice(0, 24)}" sit on top of each other`); break; } }
+    /* W: no sideways scroll (the phone pass) */
+    { const sw = await page.evaluate(() => ({ s: document.documentElement.scrollWidth, i: innerWidth })); if (VW < 700 && sw.s > sw.i) problems.push(`W|the page is ${sw.s} px wide in a ${sw.i} px window`); }
+    /* E */
+    if (seen.length) problems.push(`E|${[...new Set(seen)].slice(0, 3).join(' ; ')}`);
+  } finally { page.off('pageerror', onErr); page.off('console', onCon); }
+}
+
+test(`arena matrix ${PLAN} shard ${SI}/${SN}`, async ({ browser }, ti) => {
+  test.setTimeout(150 * 60_000);
+  let cells = shard(allCells().filter((c) => c.plan === PLAN && (KINDS.length === 0 || KINDS.includes(c.kind)) && (ONLY ? ONLY.test(c.id) : c.kind !== 'number' && c.kind !== 'invalid')), SI, SN);
+  if (LIMIT > 0) cells = cells.slice(0, LIMIT);
+  console.log(`[ARENAMATRIX] plan ${PLAN} shard ${SI}/${SN}: ${cells.length} cases`);
+  const open = async (): Promise<{ ctx: BrowserContext; page: Page }> => { const ctx = await signedInContext(browser, PLAN === 'pro' ? 'a' : 'b', { viewport: { width: VW, height: VW < 500 ? 844 : 900 }, theme: 'dark' }); await ctx.addInitScript(init); const page = await ctx.newPage(); page.on('crash', () => console.log('[ARENAMATRIX] the page CRASHED')); page.on('console', (m) => { if (m.text() === '[beat]') lastBeat = Date.now(); }); page.on('console', (m) => { if (/Maximum call stack|out of memory|Invalid array length|too much recursion|RangeError/i.test(m.text())) console.log(`[ARENAMATRIX] console: ${m.text().slice(0, 200)}`); }); return { ctx, page }; };
+  let s = await open(); let n = 0;
+  for (const c of cells) {
+    if (n > 0 && n % 40 === 0) { await s.ctx.close().catch(() => {}); s = await open(); }
+    n++; const problems: string[] = [];
+    step = 'start'; const out = await stallGuard(CELL_MS, () => run(s.page, c, problems).catch((e) => { problems.push(`X|the case threw at step ${step}: ${String(e).slice(0, 140)}`); }));
+    if (out === STALLED) { problems.push(`X|the case did not finish in ${CELL_MS / 1000} s (stuck at step ${step}; the page's own heartbeat last ticked ${Math.round((Date.now() - lastBeat) / 1000)} s ago: ${Date.now() - lastBeat > 8000 ? 'THE PAGE WAS FROZEN' : 'the page was alive, something never answered'})`); await s.ctx.close().catch(() => {}); s = await open(); }
+    if (problems.length) {
+      let shot: string | undefined; try { shot = `${c.id}`.replace(/[^a-z0-9._=+-]/gi, '_').slice(0, 120) + '.png'; await ti.attach(shot, { body: await s.page.screenshot({ animations: 'disabled' }), contentType: 'image/png' }); } catch { shot = undefined; }
+      for (const p of problems) { const [check, saw] = [p.slice(0, p.indexOf('|')), p.slice(p.indexOf('|') + 1)]; fails.push({ cell: c.id, plan: c.plan, coin: c.coin, tf: c.tf, strategy: c.strategy, layers: c.layers, indicators: c.indicators, check, saw, shot }); console.log(`[MATRIXFAIL] ${JSON.stringify({ cell: c.id, check, saw })}`); }
+    }
+    if (n % 25 === 0) console.log(`[ARENAMATRIX] ${n}/${cells.length} done, ${fails.length} failure lines so far`);
+  }
+  await s.ctx.close().catch(() => {});
+  console.log(`[ARENAMATRIX] notes ${JSON.stringify(Object.fromEntries([...notes.entries()].slice(0, 80)))}`);
+  for (const [k, m] of [...taxonomy.entries()].slice(0, 60)) console.log(`[ARENAMATRIX] overlays ${k}: ${JSON.stringify(Object.fromEntries(m))}`);
+  await ti.attach('matrix-failures.json', { body: JSON.stringify(fails, null, 1), contentType: 'application/json' });
+  console.log(`[ARENAMATRIX] DONE ${PLAN} ${SI}/${SN}: ${cells.length} cases, ${new Set(fails.map((f) => f.cell)).size} with a failure, ${fails.length} failure lines`);
+  expect(fails, 'the matrix found failures: see [MATRIXFAIL] lines and matrix-failures.json').toEqual([]);
+});
