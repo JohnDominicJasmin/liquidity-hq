@@ -445,6 +445,7 @@ jobs:
           else
             gh issue create --repo "$REPO" --label release-drift \
               --title "Production is not running \`main\`" --body-file /tmp/drift.md
+          fi
 
       # ── qa and staging: the branch moved, the service did not ─────────────
       #
@@ -577,7 +578,6 @@ jobs:
           else
             gh issue create --repo "$REPO" --label nonprod-drift \
               --title "A non-production service is behind its branch" --body-file /tmp/nonprod-body.md
-          fi
           fi
 
   # ── If the release PR could not be opened, do not fail into silence ────────
