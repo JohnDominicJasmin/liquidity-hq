@@ -10211,3 +10211,378 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 .plan-badge-link { display: inline-flex; align-items: center; min-height: 24px; }
 /* THE CONFLUENCE CHIP'S BULLISH NUMBER IN THE LIGHT THEME (QA axe run on dev, 2026-12-22, #1185): "▲ +20" is --green-2 (#14702c) at 12 px bold on the chip's grey-green surface (#d9dbd4), 4.44:1 against the 4.5:1 floor; the token's 4.75:1 was measured on white. Twelve percent toward black reads about 5.3:1 there. Inline `color` on the span, so !important. Dark is untouched. */
 [data-theme="light"] .cs-val-bull { color: color-mix(in srgb, var(--green-2) 88%, #000) !important; }
+
+/* ============================================================================================================================================
+   ARENA, DESKTOP (981 px and up): THE APPROVED LAYOUT OF 2026-12-22 (owner, PM spec on #1263). The whole workspace fits one 1440 x 864 screen, divided the way an exchange divides its page.
+   LEFT: the chart (with its toolbar), the strategy row, then the tabs and their blocks beside the narrow Timeframes panel. RIGHT: the run buttons and counts, the Confluence score, the AI read, Ask AI.
+   Below 981 px the new wrappers are `display: contents`, so the phone layout above is exactly what it was (the phone redesign is the next change). */
+.arena-ws-main, .arena-ws-body { display: contents; }
+.arena-ws-tf { display: contents; }
+@media (min-width: 981px) {
+  .arena-ws { grid-template-columns: minmax(0, 1fr) 320px; gap: 10px; }
+  .arena-ws-chart { display: grid; grid-template-columns: minmax(0, 1fr) 280px; column-gap: 10px; row-gap: 10px; align-items: start; }
+  .arena-ws-chart > .arena-ws-a { grid-column: 1 / -1; grid-row: 1; }
+  .arena-ws-chart > .arena-strat-wrap { grid-column: 1 / -1; grid-row: 2; }
+  .arena-ws-chart > .arena-ws-main { grid-column: 1; grid-row: 3; display: block; min-width: 0; }
+  .arena-ws-chart > .arena-ws-tf { grid-column: 2; grid-row: 3; display: block !important; min-width: 0; }
+  .arena-ws-main > .arena-tabs-wide { margin-bottom: 10px; }
+  .arena-ws-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: start; min-width: 0; }
+  .arena-ws-body > .arena-pane { display: block; min-width: 0; }
+  .arena-ws-body > [data-pane="market"], .arena-ws-body > [data-pane="history"] { grid-column: 1 / -1; }
+  /* The Strategy panel is part of the Signals tab now, not behind a Layers button. */
+  .arena-ws-body > .arena-ws-strat { display: block; margin: 0; min-width: 0; }
+  .arena-term-wrap[data-dtab="market"] .arena-ws-strat, .arena-term-wrap[data-dtab="history"] .arena-ws-strat { display: none; }
+  /* The right column, top to bottom: sound question, Quick / Deep / Ask / Set alert, the counts, the alert form, the Confluence score, the strategy line, the read, the rest, Ask AI. */
+  .arena-below-chart { display: contents; }
+  .arena-ws-rail > * { order: 60; }
+  /* THE FIRST-VISIT SOUND QUESTION IS NEAR THE END OF THE COLUMN (CLS, QA 2026-12-22: it arrives after the settings load, and above the Confluence score it pushed the score, the read panel and Ask AI down 92 px). Under the read it moves only Ask AI. */
+  .arena-ws-rail > [data-pane="ai-read"][data-seq="1"], .arena-ws-rail > [data-pane="ai-read"][data-seq="1"] > * { order: 90; }
+  .arena-below-chart > [data-arena-part="read-buttons"] { order: 10; }
+  /* The row is 138 px once Set alert arrives (it wraps to a third line in the 320 px column); the room is kept from the first paint. */
+  .arena-ws-rail .arena-run-row { min-height: 138px; align-content: flex-start; }
+  /* The Confluence card goes through three heights while it loads (nothing, a 285 px skeleton, the card at 307 px); the box is 307 px from the first paint. */
+  .arena-ws-rail > [data-arena-part="confluence"] { min-height: 307px; }
+  .arena-below-chart > [data-arena-part="read-counts"] { order: 20; }
+  .arena-below-chart > [data-arena-part="price-alert-form"] { order: 40; }
+  .arena-ws-rail > [data-arena-part="confluence"] { order: 50; display: block; }
+  .arena-ws-rail > .arena-line-wrap { order: 55; }
+  .arena-below-chart > * { order: 60; }
+  .arena-ws-rail > [data-pane="ai-read"][data-seq="3"], .arena-ws-rail > [data-pane="ai-read"][data-seq="3"] > * { order: 70; }
+  .arena-ws-rail > [data-pane="ai-read"][data-seq="4"], .arena-ws-rail > [data-pane="ai-read"][data-seq="4"] > * { order: 80; }
+  .arena-ws-rail > .arena-ask-rail { order: 999; }
+}
+
+/* THE HEADER STRIP: title, coin picker with price and change and health, the verdict row, "How this page works". Sticky under the app bar. Below 981 px: `display: contents`, the verdict row is not drawn. */
+.arena-head { display: contents; }
+.arena-verdicts, .arena-head-px, .arena-head-health { display: none; }
+@media (min-width: 981px) {
+  .app-content:has(.arena-ws) { padding-top: calc(var(--appbar-h) + var(--strip-h) + var(--banner-h) + 8px); }
+  .arena-head { display: flex; align-items: center; gap: 16px; position: sticky; top: calc(var(--appbar-h) + var(--strip-h) + var(--banner-h)); z-index: 30; min-height: 52px; padding: 0 12px; margin: 0 0 6px; background: var(--bg2); }
+  .arena-head > [data-arena-part="title-howto"], .arena-head > [data-arena-part="title-howto"] > div { display: contents !important; padding: 0 !important; }
+  .arena-head > [data-arena-part="title-howto"] > div > div:first-child { order: 0; font-size: var(--fs-section); white-space: nowrap; }
+  .arena-head > [data-arena-part="title-howto"] > div > span { order: 9; margin-left: auto !important; }
+  .arena-head > [data-testid="scanner-trigger"] { order: 1; position: static !important; margin: 0 !important; flex: 0 0 auto; }
+  .arena-head > [data-testid="scanner-trigger"] > div:first-child { background: none !important; border: 0 !important; padding: 0 !important; width: auto !important; gap: 10px !important; }
+  .arena-head > [data-testid="scanner-trigger"] > div:first-child > button { flex: 0 0 auto !important; gap: 10px !important; }
+  .arena-head > [data-testid="scanner-trigger"] > div:first-child > button > span:nth-child(1) { display: none; }   /* the squeeze dot */
+  .arena-head > [data-testid="scanner-trigger"] > div:first-child > button > span[style*="flex: 1"] { display: none; }
+  .arena-head-px { display: inline-flex; align-items: baseline; gap: 8px; min-width: 150px; }
+  .arena-head-price { font-size: 15px; font-weight: 600; color: var(--txt); font-variant-numeric: tabular-nums; }
+  .arena-head-chg { font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }
+  .arena-head-chg[data-dir="up"] { color: var(--green-fg, var(--green)); }
+  .arena-head-chg[data-dir="down"] { color: var(--red); }
+  .arena-head-health { display: inline; font-size: var(--fs-caption); color: var(--txt3); }
+  .arena-head > .arena-verdicts { order: 2; display: flex; gap: 28px; margin-left: 18px; }
+  .arena-head > [data-arena-part="first-visit-hint"], .arena-head > [role="status"] { position: absolute; top: 100%; left: 0; right: 0; z-index: 31; }
+  .arena-verdict { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; min-height: 48px; padding: 0; background: none; border: 0; border-radius: 0; text-align: left; font: inherit; cursor: pointer; color: var(--txt3); }
+  .arena-verdict-label { font-size: 11px; line-height: 1.35; color: var(--txt3); }
+  .arena-verdict-text { font-size: 15px; line-height: 1.3; font-weight: 600; color: var(--txt); white-space: nowrap; }
+  .arena-verdict[data-tone="bull"] .arena-verdict-text { color: var(--green-fg, var(--green)); }
+  .arena-verdict[data-tone="bear"] .arena-verdict-text { color: var(--red); }
+  .arena-verdict[data-tone="warn"] .arena-verdict-text { color: var(--amber); }
+  .arena-verdict[data-tone="muted"] .arena-verdict-text { color: var(--txt2); font-weight: 400; }
+  .arena-verdict:hover .arena-verdict-label { color: var(--txt); }
+  .arena-verdict:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+}
+
+/* THE MARKET LINE above the chart (VWAP, open interest, funding rate): one row, about 28 px, 12 px text. Not drawn below 981 px (the Market tab's cards carry the same numbers there). */
+.arena-mkt-strip { display: none; }
+@media (min-width: 981px) {
+  .arena-mkt-strip { display: block; height: 28px; margin: 0; overflow: hidden; }
+  .arena-mkt-strip .cms-strip { display: flex; align-items: center; gap: 26px; height: 28px; padding: 0 12px; font-size: 12px; line-height: 1; white-space: nowrap; color: var(--txt3); }
+  .cms-strip-item { display: inline-flex; align-items: center; gap: 6px; }
+  .cms-strip-label { color: var(--txt3); }
+  .cms-strip-val { font-weight: 600; font-variant-numeric: tabular-nums; display: inline-block; min-width: 64px; }
+  .cms-strip-sub { color: var(--txt3); }
+  .arena-ws-body > [data-arena-part="market-snapshot"] { display: none; }
+}
+/* The EMA ribbon and RSI switches in the chart toolbar are for 981 px and up; below that the Layers button opens the panel with the same chips. */
+@media (max-width: 980px) { .klc-layer-btn { display: none; } }
+
+/* THE STRATEGY ROW AS THE ONE PICKER (981 px and up): "Let the read choose" first, "Custom" last, an arrow that scrolls the row. Layers is in the chart toolbar there, so its button is not drawn. The Strategy panel loses what the row and the toolbar and the right column already do: its dropdown, its layer chips and its Run buttons. */
+.arena-strat-extra, .arena-strat-more { display: none; }
+@media (min-width: 981px) {
+  .arena-strat-extra { display: inline-block; }
+  .arena-strat-more { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 32px; width: 32px; min-height: 44px; padding: 0; background: none; border: 0; cursor: pointer; color: var(--txt3); }
+  .arena-strat-more:hover { color: var(--txt); }
+  .arena-strat-more:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
+  .arena-strat-more > span { display: inline-block; width: 7px; height: 7px; border: solid currentColor; border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); }
+  .arena-strat-layers { display: none; }
+  .arena-strat-bar { background: var(--bg2); }
+  .strat-sect-pick .strat-sel, .strat-sect-layers, .strat-sect-run { display: none; }
+  .arena-ws-body .strat-panel > .strat-head { display: none; }
+}
+
+/* THE CHART'S DEFAULT HEIGHT FROM 981 PX: shorter, so the chart, the strategy row and the panels under it fit one 1440 x 864 screen (approved layout, 2026-12-22). It follows the window's height (100vh less the header, the market line, the toolbar, the row, the panels and the gaps), never below 340 or above 560 px. A height the visitor set with the drag bar is an inline style and still wins. */
+@media (min-width: 981px) {
+  .arena-ws .klc-canvas { height: clamp(260px, calc(100vh - 620px), 520px); }
+}
+
+/* THE TABS PANEL AND ITS CARDS (981 px and up): the tabs sit left, not stretched; under them the Signals tab is two flat columns (the selected strategy, the EMA ribbon strategy) split by one line. */
+.ema-all-toggle, .ema-head-action, .arena-antichop-card { display: none; }
+@media (min-width: 981px) {
+  .arena-ws-chart > .arena-strat-wrap { background: var(--bg2); }
+  .arena-ws-main { background: var(--bg2); padding: 4px 12px 8px; }
+  .arena-ws-main > .arena-tabs-wide { gap: 24px; padding: 0 !important; margin-bottom: 0; }
+  .arena-ws-main > .arena-tabs-wide .arena-tab { flex: 0 0 auto; padding: 0; min-height: 40px; font-size: 13px; }
+  .arena-ws-body { padding-top: 8px; row-gap: 0; }
+  .arena-ws-body > .arena-ws-strat { padding-right: 18px; }
+  .arena-ws-body > [data-pane="signals"] { padding-left: 18px; border-left: 1px solid var(--bdr); }
+  .arena-ws-body .strat-panel { background: none !important; border: 0 !important; padding: 0 !important; box-shadow: none !important; }
+  /* the stricter switch lives in the EMA card here, not under the chart */
+  .arena-antichop-row { display: none !important; }
+  .arena-antichop-card { display: inline-flex; align-items: center; gap: 8px; }
+  .ema-head-action { display: block; }
+  .ema-panel { background: none !important; border: 0 !important; padding: 0 !important; margin: 0 !important; }
+  .ema-head { display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(0, 58%); align-items: start !important; gap: 4px 12px !important; margin-bottom: 6px !important; }
+  .ema-head > .ema-head-action { grid-column: 2; grid-row: 1; justify-self: end; font-size: var(--fs-caption); }
+  .ema-head-action .arena-antichop-card > button { min-height: 20px !important; text-align: left; }
+  .ema-head > .ema-head-text { grid-column: 1; grid-row: 1; }
+  .ema-head > div:last-child { grid-column: 1 / -1; grid-row: 2; justify-content: flex-start !important; }
+  .ema-chip { padding: 0 !important; border: 0 !important; background: none !important; font-size: 15px !important; font-weight: 600 !important; }
+  .ema-head-text .ema-title { margin-bottom: 0 !important; }
+  .ema-phase { margin-bottom: 6px !important; }
+  .ema-ledger-title { display: none; }
+  .ema-count { margin-top: 4px !important; }
+  .ema-count > div:first-child { font-size: var(--fs-label) !important; font-weight: 600 !important; line-height: 1.2 !important; }
+  .ema-count > div:first-child > span { font-size: var(--fs-label) !important; }
+  .ema-bar { margin: 8px 0 6px !important; }
+  .ema-all-toggle { display: inline-block; padding: 0; min-height: 28px; background: none; border: 0; color: var(--txt3); font: inherit; font-size: var(--fs-caption); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+  .ema-all-toggle:hover { color: var(--txt); }
+  .ema-all-toggle:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+  .ema-panel[data-all="0"] .ema-ledger-table, .ema-panel[data-all="0"] .ema-values, .ema-panel[data-all="0"] .ema-explain { display: none !important; }
+  /* the narrow Timeframes panel */
+  .arena-ws-tf > .edge-card { background: var(--bg2); border: 0; border-radius: 0; padding: 12px; margin: 0 !important; }
+}
+
+/* THE RIGHT COLUMN, THE HISTORY TABLE, THE MARKET TAB AND THE TIMEFRAMES PANEL (981 px and up). Below it: the Confluence scale, the sound link and the table pieces are not drawn. */
+.sms-scale, .arena-sound-link, .arena-hist-cols, .arena-hist-head { display: none; }
+@media (min-width: 981px) {
+  .arena-ws-rail { gap: 6px; }
+  .arena-ws-rail .arena-run-row { display: grid !important; grid-template-columns: 1fr 1fr; gap: 8px !important; margin: 0 !important; padding: 12px 12px 10px; background: var(--bg2); align-items: center; }
+  .arena-ws-rail .arena-run-row > button:not(.arena-sound-link) { height: 40px; min-height: 40px; width: 100%; margin: 0; padding: 0 8px; border: 0; border-radius: 4px; background: var(--bg4) !important; color: var(--txt); font-size: 12px; font-weight: 600; box-shadow: none; }
+  .arena-ws-rail .arena-run-row > button:not(.arena-sound-link):hover:not(:disabled) { filter: brightness(1.15); }
+  .arena-ws-rail .arena-run-row > .arena-quick-btn:not(:disabled):not(.arena-deep-locked) { background: var(--accent-solid) !important; color: var(--on-accent); }
+  .arena-ws-rail .arena-run-row .usage-inline { grid-column: 1; margin: 0 !important; font-size: 12px; color: var(--txt3); text-align: left !important; white-space: normal !important; }
+  .arena-sound-link { display: inline-block; grid-column: 2; justify-self: end; padding: 0; min-height: 24px; background: none; border: 0; color: var(--txt3); font: inherit; font-size: 12px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+  .arena-sound-link:hover { color: var(--txt); }
+  .arena-sound-link:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+  .arena-ws-rail .sms-card, .arena-ws-rail .edge-card, .arena-ws-rail [data-arena-part="read-result"] { background: var(--bg2); border: 0; border-radius: 0; }
+  .arena-ws-rail .sms-card { padding: 12px 0 4px; margin: 0; }
+  .arena-ws-rail .sms-header { padding: 0 12px 6px; align-items: baseline; }
+  .arena-ws-rail .sms-sub { display: none; }
+  .arena-ws-rail .sms-verdict { background: none !important; padding: 0; font-size: 22px; line-height: 1; font-weight: 600; }
+  .arena-ws-rail .sms-scale { display: block; padding: 0 12px 8px; }
+  .sms-scale-track { position: relative; height: 4px; background: var(--bdr2); }
+  .sms-scale-mid { position: absolute; left: 50%; top: -3px; width: 1px; height: 10px; background: var(--txt2); }
+  .sms-scale-fill { position: absolute; top: 0; height: 4px; }
+  .sms-scale-cap { margin-top: 6px; font-size: 11px; color: var(--txt3); }
+  /* the verdict box and the factor rows lose their frames and tints */
+  .arena-ws-rail .sms-card > div[style*="textAlign: center"], .arena-ws-rail .sms-card > div[style*="text-align: center"] { margin: 0 12px 8px !important; padding: 0 !important; border: 0 !important; background: none !important; text-align: left !important; font-size: var(--fs-label) !important; }
+  .arena-ws-rail .sms-card > div:last-child { padding: 0 12px 10px !important; gap: 2px !important; }
+  .arena-ws-rail .sms-card > div:last-child > div { background: none !important; padding: 2px 0 !important; border-radius: 0 !important; min-height: 22px; }
+  /* the Timeframes panel, narrow */
+  .arena-ws-tf .edge-card { font-size: 12px; }
+  /* the history: one table */
+  .arena-ws-body [data-arena-part="session-history"] > div { margin-top: 0 !important; }
+  .arena-hist-head, .arena-hist-cols { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr); column-gap: 12px; align-items: center; }
+  .arena-hist-head { height: 22px; font-size: 12px; color: var(--txt3); }
+  .arena-hist-head > span, .arena-hist-c { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .arena-hist-c-num { text-align: right; }
+  .arena-hist-c-time { text-align: right; }
+  .arena-hist-item { display: block !important; width: 100%; height: 28px; padding: 0 !important; border: 0 !important; border-bottom: 1px solid var(--bdr) !important; border-radius: 0 !important; background: none !important; text-align: left; font: inherit; font-size: 13px; color: var(--txt); cursor: pointer; }
+  .arena-hist-item:hover { background: var(--bg3) !important; }
+  .arena-hist-item.arena-hist-open { background: var(--bg3) !important; }
+  .arena-hist-item > .arena-hist-cols { height: 27px; }
+  .arena-hist-item > .arena-hist-left, .arena-hist-item > span:last-child { display: none !important; }
+  .arena-hist-c-read { font-weight: 600; }
+  .arena-hist-c-read[data-tone="bull"] { color: var(--green-fg, var(--green)); }
+  .arena-hist-c-read[data-tone="bear"] { color: var(--red); }
+  .arena-hist-detail { border-radius: 0 !important; margin: 0 0 6px; }
+  /* the Market tab: two columns, the pullback warning and the liquidations */
+  .arena-ws-body > [data-pane="market"][data-seq="2"] { grid-column: 1; }
+  .arena-ws-body > [data-pane="market"][data-seq="3"] { grid-column: 2; }
+}
+
+/* ROUND 2 OF THE DESKTOP LAYOUT (PM's first check of #3496): compact cards, one gap size, plain-text controls, nothing covering a panel. */
+@media (min-width: 981px) {
+  /* ONE GAP SIZE (6 px) between the blocks of the workspace */
+  .arena-ws { gap: 6px; padding-bottom: 46px; }
+  .arena-ws-chart { row-gap: 6px; column-gap: 6px; }
+  .arena-ws-a { margin: 0; }
+  .arena-ws-a > .usage-auth-notice, .arena-ws-a > [data-arena-part="signin-notice"] { margin: 6px 0 0; }
+  /* THE FEED CHIP DOES NOT RESERVE A 34 PX BAND OVER THE HEADER: it floats at the foot of the window while the feed is delayed, so the header starts right under the app bar. */
+  body:has(.arena-ws) .feed-status-region { min-height: 0; height: 0; overflow: visible; }
+  body:has(.arena-ws) .feed-status-chip { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); margin: 0; z-index: 60; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35); }
+  /* THE "SETUP n/4" PILL docks in the free lane under the left column, so it covers no panel */
+  body:has(.arena-ws-rail) .ob-checklist.ob-checklist-mini { right: auto; left: max(20px, calc((100vw - 1400px) / 2 + 20px)); bottom: 8px; }
+  /* the toolbar's right end keeps its feed dot inside the box */
+  .arena-ws .klc-toolbar { padding-right: 16px; }
+  /* PLAIN TEXT CONTROLS in the toolbar, active one coloured; hit areas and focus rings stay */
+  .arena-ws .klc-toolbar .klc-tool-btn { background: none !important; border: 0 !important; border-radius: 0; box-shadow: none !important; padding: 3px 9px; color: var(--txt3); }
+  .arena-ws .klc-toolbar .klc-tool-btn:hover { color: var(--txt); }
+  .arena-ws .klc-toolbar .klc-tool-btn.on { color: var(--accent-2); font-weight: 600; }
+  .arena-ws .klc-toolbar .klc-tool-btn:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
+  .arena-head [data-arena-part="coin-picker"] > span:nth-child(2) { background: none !important; border: 0 !important; padding: 0 !important; border-radius: 0 !important; font-size: 15px !important; font-weight: 600 !important; color: var(--txt) !important; gap: 8px !important; }
+  .arena-head > [data-arena-part="title-howto"] > div > div:first-child { font-size: 16px !important; font-weight: 600 !important; letter-spacing: 0 !important; }
+  .arena-head { gap: 14px; }
+
+  /* THE EMA RIBBON CARD: verdict, one reason line, choppiness, last signal, the count with its lean on one line, the bar, See all. The rest opens in place. */
+  .ema-panel[data-all="0"] .ema-desc, .ema-panel[data-all="0"] .ema-chop-dot, .ema-panel[data-all="0"] .ema-detail { display: none !important; }
+  .ema-head-text { min-width: 0; }
+  .ema-head-text > div:nth-child(2) { font-size: var(--fs-caption); color: var(--txt3) !important; }
+  .ema-panel[data-all="1"] .ema-chop-dot { display: inline; }
+  .ema-phase { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; margin: 0 0 4px !important; color: var(--txt) !important; }
+  .ema-panel[data-all="1"] .ema-phase { -webkit-line-clamp: unset; line-clamp: unset; display: block; }
+  .ema-age { margin-bottom: 4px !important; }
+  .ema-count { gap: 6px !important; justify-content: flex-start !important; align-items: baseline !important; flex-wrap: nowrap; }
+  .ema-count > div:last-child { display: flex; flex: 1 1 auto; justify-content: space-between; align-items: baseline; gap: 8px; text-align: left !important; font-size: var(--fs-caption) !important; }
+  .ema-count > div:last-child > b { display: inline !important; font-size: var(--fs-caption) !important; font-weight: 600; }
+  .ema-bar { margin: 6px 0 4px !important; }
+
+  /* THE TIMEFRAMES PANEL: rows about 23 px, the bias as coloured text, no boxes, no arrows, no dividers; its sentences are in the info tip */
+  .arena-ws-tf .edge-card .tf-sub, .arena-ws-tf .edge-card .tf-foot, .arena-ws-tf .edge-card .tf-cols { display: none; }
+  .arena-ws-tf .edge-card .tf-row { padding: 0 !important; height: 23px; border: 0 !important; gap: 8px !important; grid-template-columns: 26px minmax(0, 1fr) 38px 80px !important; }
+  .arena-ws-tf .edge-card .tf-bias { border: 0 !important; background: none !important; padding: 0 !important; font-size: 12px !important; justify-content: flex-end; width: 100%; white-space: nowrap; }
+  .arena-ws-tf .edge-card .tf-bias-icon { display: none; }
+  .arena-ws-tf .edge-card .tf-verdict { border: 0 !important; background: none !important; padding: 0 !important; font-size: 13px !important; }
+  .arena-ws-tf .edge-card .tf-row > span:first-child { font-size: 12px !important; font-weight: 400 !important; }
+  .arena-ws-tf .edge-card .tf-row > span:nth-child(3) { font-size: 12px !important; font-weight: 400 !important; }
+
+  /* THE STRATEGY PANEL (left half): its name and Edit settings first, then the call, then plain checkboxes */
+  .arena-ws-body .strat-panel { position: relative; }
+  .strat-title-row { display: block; min-height: 22px; padding-right: 110px; }
+  .strat-title { font-size: var(--fs-caption); font-weight: 600; color: var(--txt3); }
+  .strat-auto-note { display: block; margin: 4px 0 8px; font-size: var(--fs-label); color: var(--txt); line-height: 1.4; }
+  .arena-ws-body .strat-edit-link { position: absolute; top: 0; right: 0; margin: 0; }
+  .arena-ws-body .strat-ind-grid { grid-template-columns: 1fr 1fr; gap: 0 18px; }
+  .arena-ws-body .strat-ind-chip, .arena-ws-body .strat-ind-chip.on { background: none !important; border: 0 !important; border-radius: 0 !important; padding: 0 !important; min-height: 26px; box-shadow: none !important; }
+  .arena-ws-body .strat-lbl { font-size: var(--fs-caption); }
+  [data-design="terminal"] .arena-ws-body .strat-sect { padding: 0 0 4px; border-bottom: 0; }
+  [data-design="terminal"] .arena-ws-body .strat-lbl { margin: 6px 0 2px; }
+
+  /* THE RIGHT COLUMN: the Confluence note lines, the counts line with the sound link, the sound question under the buttons, the empty read panel */
+  .arena-ws-rail .sms-macro { margin: 0 12px 6px !important; padding: 0 !important; border: 0 !important; background: none !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-caption) !important; }
+  .arena-ws-rail .sms-macro > div { display: inline !important; }
+  .arena-ws-rail .sms-macro > div:not(:last-child)::after { content: ' · '; }
+  .arena-ws-rail .sms-macro svg { display: none; }
+  .arena-ws-rail .sms-perp-note[data-unusual="0"] { display: none; }
+  .arena-ws-rail .sms-perp-note[data-unusual="1"] { margin: 0 12px 6px !important; padding: 0 !important; border: 0 !important; background: none !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-caption) !important; }
+  .arena-ws-rail .arena-run-row { padding-bottom: 6px; }
+  .arena-sound-link { background: none !important; padding: 0 !important; height: auto !important; min-height: 24px; }
+  .arena-ws-rail > [data-pane="ai-read"][data-seq="1"] > * { margin-top: 0; margin-bottom: 0; }
+  .arena-ws-rail .usage-inline .usage-reset { display: none; }
+  .arena-line-wrap:has(> .arena-strat-line:empty) { display: none; }
+  .arena-read-empty { display: block; padding: 12px; background: var(--bg2); font-size: 12px; line-height: 1.45; color: var(--txt3); }
+  .arena-below-chart:has([data-arena-part="read-result"]) .arena-read-empty { display: none; }
+}
+@media (max-width: 980px) { .arena-read-empty { display: none; } }
+
+/* THE NARROW DESKTOP (981 to 1199 px): the Timeframes panel goes under the tabs panel, the two Signals cards stack, the verdict row takes its own line in the header. The counts are on the buttons' row from 981 px here, not from 1024. */
+.arena-hist-empty { display: none; }
+@media (min-width: 981px) {
+  .arena-hist-empty { display: block; margin: 0; padding: 8px 0; font-size: 13px; color: var(--txt3); }
+  .arena-ws-rail .usage-meter-host { display: none; }
+  .arena-ws-rail .usage-inline { display: block !important; }
+}
+@media (min-width: 981px) and (max-width: 1199px) {
+  .arena-head { flex-wrap: wrap; row-gap: 0; padding-top: 4px; }
+  .arena-head > .arena-verdicts { order: 5; flex: 1 0 100%; margin-left: 0; gap: 26px; padding-bottom: 4px; }
+  .arena-ws-chart { grid-template-columns: minmax(0, 1fr); }
+  .arena-ws-chart > .arena-ws-tf { grid-column: 1; grid-row: 4; }
+  .arena-ws-body { grid-template-columns: minmax(0, 1fr); }
+  .arena-ws-body > .arena-ws-strat { padding-right: 0; padding-bottom: 12px; }
+  .arena-ws-body > [data-pane="signals"] { padding-left: 0; border-left: 0; border-top: 1px solid var(--bdr); padding-top: 12px; }
+  .arena-ws-body > [data-pane="market"][data-seq="2"], .arena-ws-body > [data-pane="market"][data-seq="3"] { grid-column: 1 / -1; }
+  .arena-ws-tf .edge-card .tf-row { grid-template-columns: 30px minmax(0, 1fr) 40px 84px !important; }
+}
+
+/* ROUND 3: THE RIGHT COLUMN FITS THE SCREEN WITH A READ OPEN. The read card keeps everything (verdict, confidence, summary, reasons, factors, what cancels it, More details) in a smaller setting; the Confluence rows and the strategy line are tighter. Nothing is removed. */
+@media (min-width: 981px) {
+  .arena-ws-rail .arena-signal-card { padding: 10px 12px !important; margin: 0 !important; border: 0 !important; border-radius: 0 !important; background: var(--bg2) !important; box-shadow: none !important; }
+  .arena-ws-rail .av-head { margin-bottom: 2px; }
+  .arena-ws-rail .av-head-eyebrow { font-size: 12px; }
+  .arena-ws-rail .av-head-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0; }
+  .arena-ws-rail .av-verdict { flex: 1 1 auto; min-width: 0; }
+  .arena-ws-rail .av-verdict > :not(.av-verdict-word) { display: none; }
+  .arena-ws-rail .av-verdict-word { font-size: 20px !important; line-height: 1.25 !important; white-space: nowrap; }
+  .arena-ws-rail .av-conf { display: flex; align-items: baseline; gap: 6px; flex: 0 0 auto; }
+  .arena-ws-rail .av-conf-num { font-size: 20px !important; line-height: 1.25 !important; }
+  .arena-ws-rail .av-conf-lbl { font-size: 11px; }
+  .arena-ws-rail .av-conf-bar { display: none; }
+  .arena-ws-rail .av-summary { font-size: 12px; margin: 2px 0 4px; }
+  .arena-ws-rail .av-why-list, .arena-ws-rail .av-why { font-size: 12px; line-height: 1.4; margin: 4px 0; }
+  .arena-ws-rail .av-factors { margin: 4px 0; gap: 4px 10px; font-size: 11px; }
+  .arena-ws-rail .av-waitfor { margin-top: 4px; padding: 0 !important; border: 0 !important; background: none !important; font-size: 12px; }
+  .arena-ws-rail .sms-card > div:last-child > div { min-height: 20px; padding: 0 !important; font-size: 12px; }
+  .arena-ws-rail .sms-card { padding-top: 10px; }
+  .arena-ws-rail .sms-header { padding-bottom: 2px; }
+  .arena-ws-rail .arena-strat-line { min-height: 0; padding: 4px 12px; font-size: 12px; background: var(--bg2); }
+}
+
+/* A WARNING STAYS ON SCREEN (PM, round 2): the counter-trend line and the Confluence macro / futures notes are never folded away behind a click. Two lines at most, the full text in the title. */
+@media (min-width: 981px) {
+  .ema-warn { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; margin-top: 4px !important; line-height: 1.35 !important; }
+  .arena-ws-rail .sms-macro { white-space: normal !important; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+  .arena-ws-rail .sms-perp-note[data-unusual="1"] { white-space: normal !important; }
+}
+.arena-pullback-none { display: none; }
+@media (min-width: 981px) {
+  .arena-pullback-none { display: block; padding: 4px 0; }
+  .arena-pullback-none > .arena-pullback-h { display: block; font-size: var(--fs-caption); font-weight: 600; color: var(--txt3); }
+  .arena-pullback-none > b { display: block; margin: 2px 0; font-size: 16px; font-weight: 600; color: var(--txt); }
+  .arena-pullback-none > .arena-pullback-hint { display: block; font-size: 13px; color: var(--txt3); }
+}
+@media (min-width: 981px) and (max-width: 1199px) {
+  /* TWO ROWS, ALWAYS, AND THE HEIGHT RESERVED (QA, #3496: 0.28 to 0.30 layout shift at 981 px). The strip used to wrap only when the values arrived (VWAP, then OI and funding), which pushed the chart down 26 px. Now the VWAP is the first row and open interest and funding the second, whatever the values are, in a box that is two rows tall from the first paint. */
+  .arena-mkt-strip { height: 52px; min-height: 52px; overflow: visible; }
+  .arena-mkt-strip .cms-strip { flex-wrap: wrap; align-content: center; height: 52px; min-height: 52px; row-gap: 2px; column-gap: 18px; padding-top: 4px; padding-bottom: 4px; white-space: normal; box-sizing: border-box; }
+  .arena-mkt-strip .cms-strip > .cms-strip-item:first-child { flex: 0 0 100%; }
+}
+@media (min-width: 981px) { .arena-ws-body .strat-auto { display: none; } }
+
+/* ROUND 4 (PM's third check of #3496) */
+.arena-strat-less { display: none; }
+.tf-lock { position: absolute; right: 0; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--txt2); white-space: nowrap; }
+.ema-chip-plain { display: none; }
+@media (min-width: 981px) {
+  /* 1  the Confluence score stays put on every tab: the tab rules hide the Signals blocks, and it is not one of them any more */
+  .arena-term-wrap .arena-ws-rail > [data-arena-part="confluence"] { display: block !important; }
+  /* 2  the read's verdict word in one plain colour (the gradient text was pale in the light theme) */
+  .arena-ws-rail .av-verdict-word { background-image: none !important; -webkit-text-fill-color: currentColor !important; color: var(--txt2); }
+  .arena-ws-rail .arena-signal-card[class*="bullish"] .av-verdict-word { color: var(--green-fg, var(--green)); }
+  .arena-ws-rail .arena-signal-card[class*="bearish"] .av-verdict-word { color: var(--red); }
+  /* 3  Ask AI sits in the flow at the end of the column and covers nothing */
+  .arena-ws-rail > .arena-ask-rail { position: static; }
+  /* 4  no truncation in the Strategy card: the reason and the levels wrap */
+  .arena-ws-body .strat-call-reason-clamp { display: block; -webkit-line-clamp: unset; line-clamp: unset; overflow: visible; }
+  .arena-ws-body .strat-call-levels { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+  .arena-ws-body .strat-call-box * { text-overflow: clip; }
+  /* 6  the stricter-signals switch has a track and a knob you can see, off and on, in both themes */
+  .arena-antichop-card [role="switch"] > span:first-child { background: var(--bg4) !important; box-shadow: inset 0 0 0 1px var(--txt3); }
+  .arena-antichop-card [role="switch"][aria-checked="true"] > span:first-child { background: var(--accent) !important; box-shadow: none; }
+  .arena-antichop-card [role="switch"] > span:first-child > span { background: var(--txt2) !important; }
+  .arena-antichop-card [role="switch"][aria-checked="true"] > span:first-child > span { background: var(--on-accent) !important; }
+  /* 7  the strategy line card is not drawn; the higher-timeframe trend is in the Strategy panel */
+  .arena-ws-rail > .arena-line-wrap { display: none; }
+  .strat-trend { margin-top: 2px; }
+  .strat-trend .arena-strat-line { min-height: 0; padding: 0; background: none; font-size: var(--fs-caption); justify-content: flex-start; gap: 2px 12px; }
+  /* 8  a left arrow and a fade when the strategy row is scrolled */
+  .arena-strat-less { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 32px; width: 32px; min-height: 44px; padding: 0; background: none; border: 0; cursor: pointer; color: var(--txt3); }
+  .arena-strat-less[data-shown="0"] { display: none; }
+  .arena-strat-less:hover { color: var(--txt); }
+  .arena-strat-less:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
+  .arena-strat-less > span { display: inline-block; width: 7px; height: 7px; border: solid currentColor; border-width: 1.5px 1.5px 0 0; transform: rotate(225deg); }
+  .arena-strat-row[data-left="1"] { -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%); }
+  /* 9  the verdict words of the cards are sentence case, 15 px 600, like the header's */
+  .ema-chip-full { display: none; }
+  .ema-chip-plain { display: inline; }
+  .arena-ws-body [data-testid="strategy-call-verdict"] { text-transform: lowercase; font-size: 15px !important; font-weight: 600 !important; }
+  .arena-ws-body [data-testid="strategy-call-verdict"]::first-letter { text-transform: uppercase; }
+  /* 10  one 6 px gap under the chart; the Timeframes panel ends level with the tabs panel */
+  .arena-ws .klc-wrap { margin-bottom: 0; }
+  .arena-ws-chart { align-items: stretch; }
+  .arena-ws-chart > .arena-ws-a, .arena-ws-chart > .arena-strat-wrap { align-self: start; }
+  .arena-ws-tf > .edge-card { height: 100%; box-sizing: border-box; }
+  body:has(.arena-ws-rail) .ob-checklist.ob-checklist-mini { bottom: 6px; }
+}

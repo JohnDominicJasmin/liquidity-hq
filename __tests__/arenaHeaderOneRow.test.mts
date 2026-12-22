@@ -36,7 +36,7 @@ function checkHeader(src: string, hint: string): string[] {
   if (!titleDiv || !/whiteSpace: 'nowrap'/.test(titleDiv[0]) || !/flexShrink: 0/.test(titleDiv[0])) p.push('H1: the title may shrink or wrap');
   if (/ARENA_LIVE_BADGE|ARENA_PAGE_SUBTITLE|arena-subtitle/.test(src)) p.push('H2: the old badge or subtitle is still rendered');
   if (/marginBottom/.test(h)) p.push('H2: the header row still carries a bottom margin (a second line)');
-  if ((h.match(/<div/g) || []).length !== 4) p.push(`H2: expected 4 divs (wrap, padding, row, title); found ${(h.match(/<div/g) || []).length}`);
+  if ((h.match(/<div/g) || []).length !== 5) p.push(`H2: expected 5 divs (wrap, arena-head sticky block, padding, row, title); found ${(h.match(/<div/g) || []).length}`);
   const l = hintLinkSrc(hint);
   if (!/<button\s+type="button"/.test(l) || !/aria-expanded=\{open\}/.test(l)) p.push('H3: hint link is not a button with aria-expanded');
   if (!/PAGE_HINT_REPLAY_LABEL/.test(l) || !/<span aria-hidden="true">\?<\/span>/.test(l)) p.push('H3: hint link loses its text name or its "?" is not aria-hidden');

@@ -49,7 +49,7 @@ export function UsageInline() {
       <span style={{ color: color(usage.quick_used, usage.quick_limit) }}>{t('USAGE_METER_QUICK_LABEL')} {usage.quick_used}/{usage.quick_limit}</span>
       {', '}
       <span style={{ color: color(usage.deep_used, usage.deep_limit) }}>{t('USAGE_METER_DEEP_LABEL')} {usage.deep_used}/{usage.deep_limit}</span>
-      {resetTime != null && <> · {t('USAGE_METER_RESET_FACT', { time: resetTime })}</>}
+      {resetTime != null && <span className="usage-reset" title={t('USAGE_METER_RESET_FACT', { time: resetTime })}> · {t('USAGE_METER_RESET_FACT', { time: resetTime })}</span>}
     </span>
   );
 }

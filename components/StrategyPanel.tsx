@@ -22,7 +22,7 @@
  * labels pass is a separate DB-driven change. The one exception is the params verdict note, which
  * carries the owner's exact wording through a real label key. */
 
-import { useEffect, useRef, useState, startTransition } from 'react';
+import { useEffect, useRef, useState, startTransition, type ReactNode } from 'react';
 import { Lock } from '@/components/icons';
 import { useAuth } from './AuthProvider';
 import { SkeletonBar } from './Skeleton';
@@ -51,6 +51,8 @@ const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.
 export type RunKind = 'quick' | 'deep' | 'ask';
 
 interface Props {
+  /** The higher-timeframe trend line, drawn under the call from 981 px (approved Arena layout, round 3). */
+  trendNode?: ReactNode;
   /** The coin and timeframe the chart shows: a strategy that cannot run here is greyed in the menu with the reason as its tooltip (lib/strategies/availability.ts). Absent = nothing is greyed. */
   coin?: string;
   tf?: string;
@@ -178,7 +180,7 @@ function LayerChip({ name, on, unavailable, locked = false, forced = false, onTo
   );
 }
 
-export default function StrategyPanel({ planChecking = false, layersLocked = false, rsiByStrategy = null, paramsReset = false, overlays, onOverlayToggle, status, onRetry, selected, onSelectedChange, params, onParamsChange, onRun, runGate, strategy, onStrategyPick, strategyState, coin, tf }: Props) {
+export default function StrategyPanel({ trendNode = null, planChecking = false, layersLocked = false, rsiByStrategy = null, paramsReset = false, overlays, onOverlayToggle, status, onRetry, selected, onSelectedChange, params, onParamsChange, onRun, runGate, strategy, onStrategyPick, strategyState, coin, tf }: Props) {
   const loaded = status === 'ready';
   const { user, loading: authLoading, entitlementStatus, retryEntitlements } = useAuth();
   const planLabel = strategyPlanLabel({ signedIn: !!user, authLoading, entitlementStatus });
@@ -279,7 +281,10 @@ export default function StrategyPanel({ planChecking = false, layersLocked = fal
         <EntitlementUnknownCard title={t('STRATEGY_PANEL_INDICATORS_TITLE')} onRetry={retryEntitlements} />
       ) : (
       <>
-      <div className="strat-sect">
+      <div className="strat-sect strat-sect-pick">
+        {/* FROM 981 PX THE PANEL OPENS WITH THE STRATEGY'S NAME (the dropdown is gone there, the row is the picker): the name, then its call below; for "Let the read choose" and "Custom" one line saying what that means (approved Arena layout, 2026-12-22). */}
+        <div className="strat-title-row"><span className="strat-title">{pickedStrategy ? t(pickedStrategy.nameKey) : setId === CUSTOM_SET_ID ? t('STRATEGY_PANEL_SET_CUSTOM') : t('STRATEGY_PANEL_SET_AUTO')}</span></div>
+        {loaded && !pickedStrategy && <p className="strat-auto-note" data-testid="strategy-no-pick-note">{setId === CUSTOM_SET_ID ? t('ARENA_STRATEGY_NOTE_CUSTOM') : t('ARENA_STRATEGY_NOTE_AUTO')}</p>}
         <select className="strat-sel" data-testid="strategy-set-select" value={setId} disabled={!loaded || planChecking} aria-label={t('STRATEGY_PANEL_SECTION_SET')} onChange={e => applySet(e.target.value)}>
           {STRATEGY_SETS.filter(s => s.id === AUTO_SET_ID).map(s => <option key={s.id} value={s.id}>{t('STRATEGY_PANEL_SET_AUTO')}</option>)}
           {/* GROUPED (owner decision 2026-11-17): Beginner / Trend, Price action / SMC, Sessions. Each option's title is a one-line note on the data it uses. A strategy not placed in a group is still offered, after them. */}
@@ -300,6 +305,8 @@ export default function StrategyPanel({ planChecking = false, layersLocked = fal
         <div className="strat-call-host">
           {pickedStrategy && <StrategyCallBox def={pickedStrategy} state={strategyState} />}
         </div>
+        {/* THE HIGHER-TIMEFRAME TREND, in the panel from 981 px (the card in the right column that repeated the strategy's verdict is not drawn there). */}
+        {trendNode && <div className="strat-trend">{trendNode}</div>}
       </div>
 
       <div className="strat-sect">
@@ -420,7 +427,7 @@ export default function StrategyPanel({ planChecking = false, layersLocked = fal
 
       {/* CHART LAYERS: drawn on the chart on every plan, never using an indicator slot. */}
       {loaded && (
-        <div className="strat-sect">
+        <div className="strat-sect strat-sect-layers">
           {/* "Drawn on the chart. They don't count as indicators." moved to the section label's title (the panel had to be shorter). */}
           {/* The always-on layers line is the section label's tooltip now (the panel had to be shorter). */}
           <div className="strat-lbl" title={t('STRATEGY_PANEL_LAYERS_ALWAYS_LINE')}><span>{t('STRATEGY_PANEL_SECTION_LAYERS')}</span></div>
@@ -435,7 +442,7 @@ export default function StrategyPanel({ planChecking = false, layersLocked = fal
       </>
       )}
 
-      <div className="strat-sect">
+      <div className="strat-sect strat-sect-run">
         <div className="strat-lbl"><span>{t('STRATEGY_PANEL_SECTION_RUN')}</span></div>
         <div className="strat-actions">
           {([['quick', t('STRATEGY_PANEL_RUN_QUICK'), 'pri'], ['deep', t('STRATEGY_PANEL_RUN_DEEP'), ''], ['ask', t('STRATEGY_PANEL_RUN_ASK'), '']] as const).map(([kind, text, cls]) => {

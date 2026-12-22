@@ -1,5 +1,5 @@
 'use client';
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLabels } from '@/lib/labels';
 import { STRATEGIES, STRATEGY_GROUPS, findStrategy, type StrategyDef } from '@/lib/strategies';
 import { strategyUnavailable } from '@/lib/strategies/availability';
@@ -20,16 +20,34 @@ export function orderedStrategies(): StrategyDef[] {
   return [...grouped, ...rest];
 }
 
-export function ArenaStrategyRow({ coin, tf, strategy, disabled, layersOpen, onPick, onLayers }: {
-  coin: string; tf: string; strategy: string | null; disabled: boolean; layersOpen: boolean;
+export function ArenaStrategyRow({ coin, tf, strategy, selectedCount = 0, disabled, layersOpen, onPick, onLayers }: {
+  coin: string; tf: string; strategy: string | null; selectedCount?: number; disabled: boolean; layersOpen: boolean;
   onPick: (id: string) => void; onLayers: () => void;
 }) {
   const { t } = useLabels();
+  const rowRef = useRef<HTMLDivElement>(null);
+  /* A LEFT ARROW AND FADE WHEN THE ROW IS SCROLLED (approved Arena layout, round 3): "Let the read choose" and "Custom" must not sit unseen behind a cut word. */
+  const [scrolled, setScrolled] = useState(false);
+  /* From 981 px the row is the ONE strategy picker (approved Arena layout, 2026-12-22; the Strategy panel's dropdown is gone there): "Let the read choose" first, the 16 strategies, "Custom" last, the same plan locks, and an arrow that scrolls the row. On a phone those two extra buttons and the arrow are not drawn (the panel's menu still carries them). */
+  const autoOn = strategy === null && selectedCount === 0;
+  const customOn = strategy === null && selectedCount > 0;
+  /* The picked one is brought into view inside the row (never the page), so a strategy far along the row is not hidden on arrival or after a pick. */
+  useEffect(() => {
+    const row = rowRef.current;
+    const on = row?.querySelector<HTMLElement>('.arena-strat-pick.on');
+    if (!row || !on) return;
+    const left = on.offsetLeft - Math.max(0, (row.clientWidth - on.offsetWidth) / 2);
+    row.scrollTo({ left: Math.max(0, left), behavior: 'auto' });
+    setScrolled(row.scrollLeft > 4);
+  }, [strategy, selectedCount]);
   /* LAYERS IS PINNED OUTSIDE THE SCROLLING STRIP (PM, 2026-12-22; QA #3454 line 9). It used to be the last of the strip's buttons, about 2,500 px off a 390 px screen, and nothing hinted that
    * there was more to the right. Now the strip (the strategies) scrolls inside the bar and Layers sits at the bar's right end, always visible, with a soft fade on the strip's right edge so it reads as scrollable. */
   return (
     <div className="arena-strat-bar" data-testid="arena-strategy-bar">
-    <div className="arena-strat-row" data-testid="arena-strategy-row" role="group" aria-label={t('ARENA_STRATEGY_ROW_LABEL')}>
+    <button type="button" className="arena-strat-less" data-shown={scrolled ? '1' : '0'} tabIndex={scrolled ? 0 : -1} aria-hidden={scrolled ? undefined : true} aria-label={t('ARENA_STRATEGY_LESS')} onClick={() => rowRef.current?.scrollBy({ left: -Math.max(240, Math.round((rowRef.current?.clientWidth ?? 600) * 0.8)), behavior: 'smooth' })}><span aria-hidden="true" /></button>
+    <div className="arena-strat-row" data-testid="arena-strategy-row" data-left={scrolled ? '1' : '0'} role="group" aria-label={t('ARENA_STRATEGY_ROW_LABEL')} ref={rowRef} onScroll={e => setScrolled(e.currentTarget.scrollLeft > 4)}>
+      <button type="button" className={`arena-strat-pick arena-strat-extra${autoOn ? ' on' : ''}`} data-arena-strategy="auto" aria-pressed={autoOn} disabled={disabled} onClick={() => onPick('auto')}>{t('STRATEGY_PANEL_SET_AUTO')}</button>
+      <button type="button" className={`arena-strat-pick arena-strat-extra${customOn ? ' on' : ''}`} data-arena-strategy="custom" aria-pressed={customOn} disabled={disabled} onClick={() => onPick('custom')}>{t('STRATEGY_PANEL_SET_CUSTOM')}</button>
       {orderedStrategies().map(s => {
         const na = strategyUnavailable(s.id, coin, TF_MS[tf]);
         const on = s.id === strategy;
@@ -47,6 +65,7 @@ export function ArenaStrategyRow({ coin, tf, strategy, disabled, layersOpen, onP
         );
       })}
     </div>
+    <button type="button" className="arena-strat-more" aria-label={t('ARENA_STRATEGY_MORE')} onClick={() => rowRef.current?.scrollBy({ left: Math.max(240, Math.round((rowRef.current?.clientWidth ?? 600) * 0.8)), behavior: 'smooth' })}><span aria-hidden="true" /></button>
     <button type="button" className="arena-strat-layers" data-arena-part="chart-layers" data-testid="arena-strategy-layers" aria-expanded={layersOpen} onClick={onLayers}>{t('ARENA_STRATEGY_LAYERS')}</button>
     </div>
   );
@@ -66,12 +85,12 @@ export function higherTrend(coin: TrendCoin | undefined, tf: string): { frame: '
   return { frame, side: rsi > 57 ? 'long' : rsi < 43 ? 'short' : 'wait' };
 }
 
-function sideOfStrategy(state: StrategySignalState): Side {
+export function sideOfStrategy(state: StrategySignalState): Side {
   if (state.loading || state.error || state.unavailable || state.unsupportedTf || state.linesOnly || !state.result) return null;
   return state.result.verdict === 'buy' ? 'long' : state.result.verdict === 'sell' ? 'short' : 'wait';
 }
 
-export function ArenaStrategyLine({ def, state, trend }: { def: StrategyDef | undefined; state: StrategySignalState; trend: { frame: '4h' | '1D' | '1W' | null; side: Side } }) {
+export function ArenaStrategyLine({ def, state, trend, part = 'all' }: { def: StrategyDef | undefined; state: StrategySignalState; trend: { frame: '4h' | '1D' | '1W' | null; side: Side }; part?: 'all' | 'trend' }) {
   const { t } = useLabels();
   const word = (s: Side) => (s === 'long' ? t('ARENA_LINE_LONG') : s === 'short' ? t('ARENA_LINE_SHORT') : s === 'wait' ? t('ARENA_LINE_WAIT') : t('ARENA_LINE_UNKNOWN'));
   const colour = (s: Side) => (s === 'long' ? 'var(--green)' : s === 'short' ? 'var(--red)' : 'var(--txt2)');
@@ -81,14 +100,14 @@ export function ArenaStrategyLine({ def, state, trend }: { def: StrategyDef | un
   const known = mine !== null && market !== null && mine !== 'wait' && market !== 'wait';
   const agree = known && mine === market;
   return (
-    <div className="arena-strat-line" data-testid="arena-strategy-line" aria-live="polite">
+    <div className={part === 'trend' ? 'arena-strat-line arena-strat-line-in-panel' : 'arena-strat-line'} data-testid={part === 'trend' ? 'arena-strategy-line-panel' : 'arena-strategy-line'} aria-live="polite">
       {def ? (
         <>
-          <span><span className="arena-strat-line-dim">{t('ARENA_LINE_STRATEGY', { name: t(def.nameKey) })}</span> <b style={{ color: colour(mine) }}>{word(mine)}</b></span>
+          {part === 'all' && <span><span className="arena-strat-line-dim">{t('ARENA_LINE_STRATEGY', { name: t(def.nameKey) })}</span> <b style={{ color: colour(mine) }}>{word(mine)}</b></span>}
           {trend.frame && (market === null
-            ? <span data-testid="arena-strategy-trend"><span className="arena-strat-line-dim">{t('ARENA_LINE_TREND', { frame: trend.frame })}:</span> <span className="arena-strat-line-dim">{t('ARENA_LINE_CHECKING')}</span></span>
-            : <span data-testid="arena-strategy-trend"><span className="arena-strat-line-dim">{t('ARENA_LINE_TREND', { frame: trend.frame })}</span> <b style={{ color: colour(market) }}>{word(market)}</b></span>)}
-          {known && <b data-testid="arena-strategy-match" data-match={agree ? 'in' : 'out'} style={{ color: agree ? 'var(--green)' : 'var(--amber)' }}>{agree ? t('ARENA_LINE_IN_LINE') : t('ARENA_LINE_NOT_IN_LINE')}</b>}
+            ? <span data-testid={part === 'trend' ? 'arena-strategy-trend-panel' : 'arena-strategy-trend'}><span className="arena-strat-line-dim">{t('ARENA_LINE_TREND', { frame: trend.frame })}:</span> <span className="arena-strat-line-dim">{t('ARENA_LINE_CHECKING')}</span></span>
+            : <span data-testid={part === 'trend' ? 'arena-strategy-trend-panel' : 'arena-strategy-trend'}><span className="arena-strat-line-dim">{t('ARENA_LINE_TREND', { frame: trend.frame })}</span> <b style={{ color: colour(market) }}>{word(market)}</b></span>)}
+          {known && <b data-testid={part === 'trend' ? 'arena-strategy-match-panel' : 'arena-strategy-match'} data-match={agree ? 'in' : 'out'} style={{ color: agree ? 'var(--green)' : 'var(--amber)' }}>{agree ? t('ARENA_LINE_IN_LINE') : t('ARENA_LINE_NOT_IN_LINE')}</b>}
         </>
       ) : null}
     </div>

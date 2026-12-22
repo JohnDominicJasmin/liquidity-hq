@@ -459,6 +459,9 @@ interface Props {
   /* The EMA ribbon and the RSI pane, owned by the page like S/R and Liq (owner, 2026-11-17). Display only; omitted = shown. */
   showEma?:      boolean;
   showRsi?:      boolean;
+  /* From 981 px the EMA ribbon and RSI switches are in the chart toolbar, with S/R and Liq (approved Arena layout, 2026-12-22); the page owns the state, as for the others. Omitted = no button. */
+  onShowEmaChange?: (next: boolean) => void;
+  onShowRsiChange?: (next: boolean) => void;
   /** The only venue in the stored 24 h liquidation history, when it is just one: the Liq button then says so instead of looking complete. */
   liqHistOnly?: 'BN' | 'BB' | null;
   /** The stored 24 h liquidation history behind the clusters is incomplete. */
@@ -723,7 +726,7 @@ function qaForcedChartFailure(): QaChartFailMode | null {
   return v === 'override-throw' || v === 'create-null' || v === 'create-throw' ? v : null;
 }
 
-export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal, chartAlerts, onAlertMove, gexLevels, liqClusters, liqLevels, liqHistOnly, liqHistPartial, liqHistStatus, liqHistDays, liqHistReadAt, onStructure, onLiveBars, indicators, indicatorParams, showSR, onShowSRChange, showLiq, onShowLiqChange, showEma = true, showRsi = true, onUnlock, strategyOverlay, readDrawing, strategyBoxName, strategyNoSetup }: Props) {
+export default function KLineProChart({ onShowEmaChange, onShowRsiChange, coin, tf, onTfChange, result, emaSignal, chartAlerts, onAlertMove, gexLevels, liqClusters, liqLevels, liqHistOnly, liqHistPartial, liqHistStatus, liqHistDays, liqHistReadAt, onStructure, onLiveBars, indicators, indicatorParams, showSR, onShowSRChange, showLiq, onShowLiqChange, showEma = true, showRsi = true, onUnlock, strategyOverlay, readDrawing, strategyBoxName, strategyNoSetup }: Props) {
   const showEmaRef = useRef(showEma);
   showEmaRef.current = showEma;
   /* THE ADJUSTABLE LAYER SETTINGS (owner, 2026-11-17): the four EMA ribbon lengths and the RSI length + overbought / oversold lines. Chart only: the strategy signals keep the standard lengths. Clamped here as well as in the panel, so a stale saved value cannot break the chart. */
@@ -4225,6 +4228,16 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
           )}
         </div>
         <div className="klc-sep" />
+        {onShowEmaChange && (
+          <button className={`klc-tool-btn klc-layer-btn${showEma !== false ? ' on' : ''}`} aria-pressed={showEma !== false} onClick={() => onShowEmaChange(showEma === false)}>
+            {tl('STRATEGY_PANEL_LAYER_EMA_SHORT')}
+          </button>
+        )}
+        {onShowRsiChange && (
+          <button className={`klc-tool-btn klc-layer-btn${showRsi !== false ? ' on' : ''}`} aria-pressed={showRsi !== false} onClick={() => onShowRsiChange(showRsi === false)}>
+            {tl('STRATEGY_PANEL_LAYER_RSI_SHORT')}
+          </button>
+        )}
         <button
           className={`klc-tool-btn${showSR ? ' on' : ''}`}
           aria-pressed={showSR}
