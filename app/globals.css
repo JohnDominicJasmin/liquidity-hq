@@ -10595,6 +10595,9 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-term-wrap .arena-ws-a { display: contents; }
   .arena-term-wrap .arena-ws-a > * { order: 5; }
   .arena-term-wrap .arena-ws-a > [data-arena-part="signin-notice"] { order: 10; margin: 0 0 8px; }
+  /* a saved price alert is drawn small on a phone (11 px, one line): it is the visitor's own alert, so it stays */
+  .klc-legend-overlay { max-width: calc(100% - 16px); }
+  .klc-legend-overlay .klc-price-chip { font-size: 11px; padding: 1px 7px; line-height: 1.5; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
   .arena-term-wrap .arena-strat-wrap { order: 6; }
   .arena-term-wrap .arena-line-wrap { display: none; }
   .arena-term-wrap .arena-tabs-row { order: 8; margin-top: 0; }
@@ -10604,8 +10607,10 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-term-wrap .arena-below-chart > * { order: 12; }
   .arena-term-wrap .arena-below-chart > [data-arena-part="price-alert-form"] { order: 11; }
   .arena-term-wrap .arena-below-chart > [data-arena-part="read-counts"] { order: 89; grid-column: 1 / span 2; align-self: center; margin-top: 8px; }
-  .arena-below-chart:has([data-arena-part="read-result"]) .arena-read-empty { display: none; }
+  .arena-term-wrap[data-ptab] .arena-below-chart:has([data-arena-part="read-result"]) > .arena-read-empty { display: none !important; }
   .arena-read-empty { font-size: var(--fs-label); color: var(--txt3); }
+  /* THE READ COMES FIRST IN THE READ TAB (PM, 2026-12-23): the sign-in note, then the read (or the line that says what it will show), then the sound question and the browser-alerts link */
+  .arena-term-wrap [data-pane="ai-read"][data-seq="1"] { order: 15; margin-top: 8px; }
   .arena-term-wrap .arena-below-chart > [data-arena-part="read-buttons"] { order: 1; }
   .arena-term-wrap .arena-run-row { display: contents !important; }
   .arena-term-wrap .arena-run-row > button { grid-row: 1; grid-column: 2; order: 1; width: 44px !important; min-width: 44px; height: 44px; min-height: 44px; margin: 0 !important; padding: 0 !important; position: relative; display: inline-flex !important; align-items: center; justify-content: center; border: 0 !important; border-radius: 10px; background: var(--bg3) !important; color: var(--txt) !important; font-size: 0; line-height: 0; }
