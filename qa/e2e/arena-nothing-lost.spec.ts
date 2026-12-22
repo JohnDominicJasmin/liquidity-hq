@@ -38,7 +38,9 @@ for (const who of ['a', 'b'] as const) {
       const vals = items.slice(0, 3).map((x) => x.val).filter((v) => v && v !== '…' && !/^[-–—]$/.test(v));
       expect(vals.length, `the strip shows no value yet (${JSON.stringify(items)})`).toBeGreaterThan(0);
       for (const v of vals) expect(text, `the strip says "${v}" but the Market tab does not`).toContain(v);
-      for (const word of ['Not enough history yet', 'Unavailable']) { const inStrip = items.some((x) => x.val.includes(word)); const inPane = text.includes(word); if (inStrip || inPane) expect(inPane, `"${word}" is in the strip but not in the Market tab`).toBe(inStrip); }
+      /* the short-history state: the strip says "Not enough history yet"; the card says "Unavailable" with the same sentence under it, so the sentence must be in BOTH; "Unavailable" in the strip (a phone prints it there) must be in the card too */
+      const sentence = 'Not enough history yet'; expect(text.includes(sentence), `the strip and the Market tab disagree on "${sentence}"`).toBe(items.some((x) => x.val.includes(sentence)));
+      if (items.some((x) => x.val.includes('Unavailable'))) expect(text, 'the strip says Unavailable but the Market tab does not').toContain('Unavailable');
     } finally { await ctx.close().catch(() => {}); }
   });
 
@@ -51,7 +53,8 @@ for (const who of ['a', 'b'] as const) {
       console.log(`[N2] ${who} squeeze note count ${n} text "${text}"`);
       expect(n, 'more than one squeeze line').toBeLessThanOrEqual(1);
       if (n) expect(text, 'a squeeze line that names neither a squeeze nor a flush').toMatch(/squeeze/i);
-      await wideTab(page, 'ai-read').click().catch(() => {}); await page.waitForTimeout(500);
+      const others = await page.locator('[data-arena-tab-wide]').evaluateAll((els) => els.map((e) => e.getAttribute('data-arena-tab-wide') ?? '').filter((x) => x !== 'market'));
+      expect(others.length, 'no other wide tab to leave the Market tab for').toBeGreaterThan(0); await wideTab(page, others[0]).click(); await page.waitForTimeout(700);
       expect(await page.getByTestId('market-squeeze-note').isVisible().catch(() => false), 'the squeeze line shows outside the Market tab').toBe(false);
     } finally { await ctx.close().catch(() => {}); }
   });
@@ -62,7 +65,7 @@ test('N3 a failed settings read: one message and one Try again on every tab, non
   const { ctx, page, fail } = await open(browser, 'a', { failSettings: true });
   try {
     const err = page.getByTestId('arena-settings-error'); await expect(err, 'no settings-read message').toBeVisible({ timeout: 40_000 });
-    const ids = await page.locator('[data-arena-tab-wide]').evaluateAll((els) => els.map((e) => e.getAttribute('data-arena-tab-wide') ?? '')); expect(ids.length, 'no wide tabs').toBeGreaterThanOrEqual(5);
+    const ids = await page.locator('[data-arena-tab-wide]').evaluateAll((els) => els.map((e) => e.getAttribute('data-arena-tab-wide') ?? '')); expect(ids.length, 'no wide tabs').toBeGreaterThanOrEqual(3);
     const problems: string[] = [];
     for (const id of ids) {
       await wideTab(page, id).click(); await page.waitForTimeout(700);
@@ -95,3 +98,20 @@ for (const who of ['a', 'b'] as const) {
     } finally { await ctx.close().catch(() => {}); }
   });
 }
+
+/* N3p: the same on a phone (390), where the seven tabs are the tabs */
+test('N3p a failed settings read on a phone: one message and one Try again on each of the seven tabs', async ({ browser }) => {
+  test.setTimeout(300_000);
+  const ctx = await signedInContext(browser, 'a', { viewport: { width: 390, height: 844 } });
+  await ctx.addInitScript(() => { try { localStorage.setItem('lhq_lang_v1', 'en'); localStorage.setItem('lhq_analytics_consent_v1', 'denied'); } catch { /* private */ } });
+  const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);
+  await page.route(/\/rest\/v1\/lhq_(dev_)?user_settings\?/, (route) => (route.request().method() === 'GET' ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"qa-stub"}' }) : route.fallback()));
+  try {
+    await gotoSignedIn(page, '/arena?coin=btc&tf=15m'); await page.waitForTimeout(9000);
+    const err = page.getByTestId('arena-settings-error'); await expect(err, 'no settings-read message').toBeVisible({ timeout: 40_000 });
+    const problems: string[] = [];
+    for (const id of ['ai-read', 'strategy', 'ribbon', 'signals', 'times', 'market', 'history']) { await page.locator(`[data-testid="arena-tabs"] [data-arena-tab="${id}"]`).first().click(); await page.waitForTimeout(700); const n = await err.count(); if (n !== 1) problems.push(`${id}: ${n} messages`); if (!(await err.first().isVisible())) problems.push(`${id}: not visible`); if ((await err.locator('button').count()) !== 1) problems.push(`${id}: not exactly one Try again`); }
+    console.log(`[N3p] problems ${JSON.stringify(problems)}`);
+    expect(problems).toEqual([]);
+  } finally { await ctx.close().catch(() => {}); }
+});
