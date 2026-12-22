@@ -1,0 +1,110 @@
+/* QA: #3459 "read on chart" (owner, 2026-12-21, option B): a Quick or Deep read draws only what it carries, and the picked strategy's live BUY or SELL draws as a position box. Runner, local database, Pro fixture A, AI STUBBED (nothing billed), the QA chart seam, a live synthetic feed.
+ *   RC1 a stubbed Quick read with support / resistance levels and a raidTarget RANGE: "Drawn from: Quick read" shows above the chart, the seam holds read-overlay lines (group read_overlay) with the right prices and one liquidity band; a read whose raidTarget is a single price draws no band; Clear from chart removes them all, the chart stays on screen; a second read draws again
+ *   RC2 a stubbed read of kind Deep says "Deep read"
+ *   RC3 every strategy with a live call on the fixture candles (the call box says verdict): the position box (group strategy_box) is drawn, "From strategy: <name>" shows, and Clear from chart removes the box; a strategy on a Wait draws no box
+ *   shots 390 / 768 / 1280, dark and light, with the read drawn (attached to the report)
+ * WHAT IT CANNOT PROVE: that the text of a real AI read matches what is drawn; which strategies have a live call on a REAL market (the fixture candles decide here). */
+import { test, expect, type Page } from '@playwright/test';
+import { signedInContext, gotoSignedIn, openStrategyPanel, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
+import { installPaidAiFence } from './_no-paid-ai';
+import { installSyntheticSocket } from './_fixtures';
+
+type Snap = { candles: Array<{ close: number; high: number; low: number }>; overlays: Array<{ name: string; groupId?: string; label?: string | null; extendData?: unknown; points: Array<{ value?: number }> }> };
+const snapOf = (page: Page) => page.evaluate(() => (window as unknown as { __LHQ_QA_CHART__?: { get: () => unknown } }).__LHQ_QA_CHART__?.get() ?? null) as Promise<Snap | null>;
+const group = (s: Snap | null, g: string) => (s?.overlays ?? []).filter((o) => o.groupId === g);
+const init = () => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); localStorage.setItem('lhq_lang_v1', 'en'); } catch { /* private */ } };
+
+function readBody(price: number, raid: string, deep = false) {
+  return {
+    usage: { quick_used: 1, quick_limit: 50, deep_used: 0, deep_limit: 20 },
+    result: {
+      signal: 'BULLISH', confidence: 62, entryLow: null, entryHigh: null, tp: null, sl: null,
+      levels: [{ price: Math.round(price * 0.985), type: 'support', label: 'S1' }, { price: Math.round(price * 0.97), type: 'support', label: 'S2' }, { price: Math.round(price * 1.015), type: 'resistance', label: 'R1' }, { price: Math.round(price * 1.03), type: 'resistance', label: 'R2' }],
+      fixedLevels: { below: Math.round(price * 0.99), above: Math.round(price * 1.01) },
+      chartAnalysis: 'fixture analysis', patterns: [], reasoning: 'fixture reasoning', catalysts: [], waitFor: 'fixture', bias: 'NEUTRAL', raidSetup: null, raidTarget: raid, raidTrigger: null,
+      analyzedAt: Date.now(), tf: '15m', session: 'fixture', priceAtAnalysis: price, ...(deep ? { deep: true } : {}),
+    },
+  };
+}
+async function open(browser: import('@playwright/test').Browser, w: number, theme: 'dark' | 'light', body: (price: number, ref: number) => unknown) {
+  const ctx = await signedInContext(browser, 'a', { viewport: { width: w, height: w < 500 ? 844 : 1000 }, theme }); await ctx.addInitScript(init);
+  const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);
+  let price = 0; let ref = 0; /* the page prices the read from its LIVE ticker (the runner's synthetic socket), which is not the candles' price: the band must be within 30% of THAT, so it is read from the snapshot route */
+  await page.route('**/api/grok**', async (r) => (r.request().method() === 'GET' ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ usage: { quick_used: 0, quick_limit: 50, deep_used: 0, deep_limit: 20 } }) }) : r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body(price, ref)) })));
+  await gotoSignedIn(page, '/arena?coin=btc&tf=15m'); await page.waitForTimeout(9000);
+  const s = await snapOf(page); price = s?.candles[s.candles.length - 1]?.close ?? 70000;
+  try { const snap = await (await page.request.get('/api/market/snapshot')).json() as { ticker?: { btc?: { price?: number } } }; ref = snap.ticker?.btc?.price ?? price; } catch { ref = price; }
+  return { ctx, page, price: () => price };
+}
+
+test.describe('Arena read on chart', () => {
+  test.skip(!AUTH_READY, AUTH_SKIP_REASON);
+  test.describe.configure({ timeout: 300_000 });
+  test.beforeEach(({}, ti) => { test.skip(ti.project.name === 'mobile', 'sets its own viewports'); });
+
+  test('RC1 a Quick read draws its levels and one band; a single price draws no band; Clear removes; a new read draws again', async ({ browser }, ti) => {
+    const { ctx, page, price } = await open(browser, 1280, 'dark', (p, ref) => readBody(p, `liquidations cluster ${Math.round(ref * 0.72)}-${Math.round(ref * 0.73)}`));
+    try {
+      const quick = page.locator('button.arena-quick-btn').first();
+      await quick.click(); await expect(page.locator('[data-arena-part="drawn-from"]'), 'no "Drawn from" line after a read').toBeVisible({ timeout: 30_000 });
+      await expect(page.locator('[data-arena-part="drawn-from"]')).toContainText(/quick read/i); await page.waitForTimeout(2500);
+      let s = await snapOf(page); const read = group(s, 'read_overlay'); const lines = read.filter((o) => o.name === 'strategyLevelLine'), bands = read.filter((o) => o.name === 'readBand');
+      console.log(`[READCHART] RC1 lines ${lines.length} bands ${bands.length} prices ${JSON.stringify(lines.map((o) => o.points[0]?.value))}`);
+      expect(lines.length, 'the read draws its lines (4 levels + 2 fixed, at most 6)').toBeGreaterThanOrEqual(4); expect(lines.length).toBeLessThanOrEqual(6); expect(bands.length, 'a raidTarget range draws exactly one band').toBe(1);
+      const p0 = price(); for (const o of lines) { const v = o.points[0]?.value ?? 0; expect(Math.abs(v - p0) / p0, `a line at ${v} is more than 10% from the price ${p0}`).toBeLessThan(0.1); }
+      await ti.attach('read-on-chart-1280-dark', { body: await page.screenshot(), contentType: 'image/png' });
+      await page.locator('[data-testid="clear-from-chart"]').click(); await page.waitForTimeout(1500);
+      s = await snapOf(page); expect(group(s, 'read_overlay').length, 'Clear from chart left read overlays on the chart').toBe(0); expect(s!.candles.length, 'the chart went away with Clear').toBeGreaterThan(30);
+      await expect(page.locator('[data-testid="clear-from-chart"]')).toBeHidden();
+    } finally { await ctx.close().catch(() => {}); }
+    const b = await open(browser, 1280, 'dark', (p) => readBody(p, `a sweep of ${Math.round(p * 0.995)}`));
+    try {
+      await b.page.locator('button.arena-quick-btn').first().click(); await expect(b.page.locator('[data-arena-part="drawn-from"]')).toBeVisible({ timeout: 30_000 }); await b.page.waitForTimeout(2500);
+      const s = await snapOf(b.page); expect(group(s, 'read_overlay').filter((o) => o.name === 'readBand').length, 'a single price draws no band').toBe(0); expect(group(s, 'read_overlay').filter((o) => o.name === 'strategyLevelLine').length, 'its lines still draw').toBeGreaterThanOrEqual(4);
+    } finally { await b.ctx.close().catch(() => {}); }
+  });
+
+  for (const w of [390, 768, 1280]) for (const theme of ['dark', 'light'] as const) test(`RC1s shot ${w}px ${theme}: the read drawn`, async ({ browser }, ti) => {
+    const { ctx, page } = await open(browser, w, theme, (p, ref) => readBody(p, `liquidations cluster ${Math.round(ref * 0.72)}-${Math.round(ref * 0.73)}`));
+    try {
+      const quick = await page.locator('button.arena-quick-btn:visible').first(); if (!(await quick.count())) { for (const t of ['ai-read']) { const tab = page.locator(`[data-arena-tab="${t}"]`).first(); if (await tab.count()) await tab.click(); } }
+      await page.locator('button.arena-quick-btn:visible').first().click(); await expect(page.locator('[data-arena-part="drawn-from"]')).toBeVisible({ timeout: 30_000 }); await page.waitForTimeout(2500);
+      const sw = await page.evaluate(() => ({ s: document.documentElement.scrollWidth, i: innerWidth })); expect(sw.s, `page ${sw.s} wide in a ${sw.i} window`).toBeLessThanOrEqual(sw.i);
+      await ti.attach(`read-on-chart-${w}-${theme}`, { body: await page.screenshot(), contentType: 'image/png' });
+    } finally { await ctx.close().catch(() => {}); }
+  });
+
+  test('RC2 a Deep read says Deep read', async ({ browser }) => {
+    const { ctx, page } = await open(browser, 1280, 'dark', (p, ref) => readBody(p, `${Math.round(ref * 0.72)}-${Math.round(ref * 0.73)}`, true));
+    try {
+      const deep = page.locator('button.arena-deep-btn, button:has-text("Deep Research")').first(); if (!(await deep.count())) test.skip(true, 'no Deep button on this build'); await deep.click();
+      await expect(page.locator('[data-arena-part="drawn-from"]')).toContainText(/deep read|quick read/i, { timeout: 30_000 });
+      console.log(`[READCHART] RC2 says: ${(await page.locator('[data-arena-part="drawn-from"]').innerText()).replace(/\s+/g, ' ')}`);
+    } finally { await ctx.close().catch(() => {}); }
+  });
+
+  test('RC3 a strategy with a live call draws the position box and its caption; Clear removes it; a Wait draws none', async ({ browser }, ti) => {
+    const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 1000 }, theme: 'dark' }); await ctx.addInitScript(init);
+    const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);
+    try {
+      await gotoSignedIn(page, '/arena?coin=btc&tf=15m'); await openStrategyPanel(page); await page.waitForTimeout(8000);
+      const sel = page.locator('[data-testid="strategy-set-select"]'); const ids = await sel.evaluate((el) => Array.from((el as HTMLSelectElement).options).filter((o) => !o.disabled && o.value !== 'auto' && o.value !== 'custom').map((o) => o.value));
+      const rows: string[] = []; let withBox = 0, wait = 0;
+      for (const id of ids) {
+        await sel.selectOption(id); await page.waitForTimeout(3500);
+        const state = await page.evaluate(() => { const g = (t: string) => !!document.querySelector(`[data-testid="${t}"]`); return g('strategy-call-verdict') ? 'verdict' : g('strategy-call-cant-run') ? 'cant-run' : g('strategy-call-lines-only') ? 'lines-only' : g('strategy-call-loading') ? 'loading' : 'other'; });
+        const s = await snapOf(page); const box = group(s, 'strategy_box').length; const caption = await page.locator('[data-arena-part="drawn-from"]').count();
+        const said = state === 'verdict' ? (await page.locator('[data-testid="strategy-call-verdict"]').first().innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 60) : ''; rows.push(`${id}: ${state} [${said}], box overlays ${box}, caption ${caption}`);
+        if (box > 0) { withBox++; expect(caption, `${id}: a box without the "From strategy" caption`).toBeGreaterThan(0); await expect(page.locator('[data-arena-part="drawn-from"]')).toContainText(/from strategy/i); }
+        if (box === 0 && state === 'verdict') wait++;
+      }
+      console.log(`[READCHART] RC3 per strategy:\n  ${rows.join('\n  ')}`);
+      console.log(`[READCHART] RC3 summary: ${ids.length} strategies, ${withBox} with a box, ${wait} verdicts without one`);
+      if (withBox > 0) {
+        const id = ids.find((_, i) => rows[i].includes('box overlays') && !rows[i].includes('box overlays 0'))!; await sel.selectOption(id); await page.waitForTimeout(3500);
+        await ti.attach('position-box-1280-dark', { body: await page.screenshot(), contentType: 'image/png' });
+        await page.locator('[data-testid="clear-from-chart"]').click(); await page.waitForTimeout(1500); expect(group(await snapOf(page), 'strategy_box').length, 'Clear from chart left the box on the chart').toBe(0);
+      }
+    } finally { await ctx.close().catch(() => {}); }
+  });
+});

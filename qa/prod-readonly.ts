@@ -191,6 +191,7 @@ export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
   'arena-matrix': 'a QA sweep on the runner build: signs in as the A and B fixtures, reads the dev-only chart seam; never part of the default suite (QA_SWEEP)',
   'arena-numbers': 'a QA sweep on the runner build: signs in as the A fixture and WRITES strategy_params through Edit settings; never part of the default suite (QA_SWEEP)',
   'arena-formulas': 'signs in as the A fixture, reads the dev-only chart seam and writes strategy_selection; a local-build check',
+  'arena-read-on-chart': 'signs in as the A fixture, stubs the AI routes and reads the dev-only chart seam; a local-build check (read on chart, #3459)',
   'arena-desktop-b': 'signs in as the A and B fixtures (dev-project accounts that do not exist on production), stubs the AI and settings routes; a local-build check (Arena Desktop B)',
   'arena-phone-tabs': 'signs in as the A fixture (a dev-project account that does not exist on production) and clicks Quick read and Set alert against a stubbed AI route; a local-build check (Arena Phone A)',
   'dashboard-wide-grid': 'signs in as the A fixture (a dev-project account that does not exist on production); a local-build check (#3417, #3434, #3436)',
