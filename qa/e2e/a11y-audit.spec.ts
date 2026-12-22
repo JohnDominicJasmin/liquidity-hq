@@ -9,9 +9,7 @@
  * Env: AUDIT_WHO (out | a | b; empty = out when E2E_BASE_URL is set, else a and b), AUDIT_W, AUDIT_THEME. Read-only: nothing is saved; the only clicks are menu triggers that open and close. */
 import { test, type Page, type Browser } from '@playwright/test';
 import { join } from 'node:path';
-import { signedInContext, gotoSignedIn, AUTH_READY } from './_auth';
-import { installPaidAiFence } from './_no-paid-ai';
-import { installSyntheticSocket } from './_fixtures';
+/* _auth is imported only for the signed-in personas: importing it with E2E_BASE_URL set and no fixtures THROWS (by design), which would kill the signed-out run on the live site. */
 
 const DEPLOYED = !!process.env.E2E_BASE_URL;
 test.skip(!DEPLOYED && !process.env.QA_SWEEP, 'dispatch-only: set E2E_BASE_URL (a deployed site) or a matrix_* input on local-db-e2e.yml');
@@ -25,7 +23,7 @@ const FOCUSABLE = 'a[href],button:not([disabled]),input:not([type=hidden]):not([
 
 async function ctxFor(browser: Browser, who: 'out' | 'a' | 'b', width: number, theme: 'dark' | 'light') {
   const viewport = { width, height: width < 500 ? 844 : 900 };
-  const ctx = who === 'out' ? await browser.newContext({ viewport, colorScheme: theme }) : await signedInContext(browser, who, { viewport, theme });
+  const ctx = who === 'out' ? await browser.newContext({ viewport, colorScheme: theme }) : await (await import('./_auth')).signedInContext(browser, who, { viewport, theme });
   await ctx.addInitScript((t) => { try { localStorage.setItem('theme', t); localStorage.setItem('lhq_lang_v1', 'en'); localStorage.setItem('lhq_analytics_consent_v1', 'denied'); } catch { /* private */ } }, theme);
   return ctx;
 }
@@ -88,11 +86,11 @@ async function escapeChecks(page: Page) {
 test.describe.configure({ mode: 'parallel' });
 for (const who of WHOS) for (const theme of THEMES) for (const width of WIDTHS) for (const path of PAGES) {
   test(`AY ${who} ${path} ${width} ${theme}`, async ({ browser }) => {
-    test.setTimeout(240_000); test.skip(who !== 'out' && !AUTH_READY, 'fixture accounts are not configured');
+    test.setTimeout(240_000); test.skip(who !== 'out' && DEPLOYED, 'signed-in personas run on the runner build only');
     const ctx = await ctxFor(browser, who, width, theme); const page = await ctx.newPage();
-    if (who !== 'out') { await installPaidAiFence(page); await installSyntheticSocket(page); }
+    if (who !== 'out') { await (await import('./_no-paid-ai')).installPaidAiFence(page); await (await import('./_fixtures')).installSyntheticSocket(page); }
     try {
-      if (who === 'out') await page.goto(path, { waitUntil: 'domcontentloaded', timeout: 90_000 }); else await gotoSignedIn(page, path);
+      if (who === 'out') await page.goto(path, { waitUntil: 'domcontentloaded', timeout: 90_000 }); else await (await import('./_auth')).gotoSignedIn(page, path);
       await page.waitForTimeout(9000);
       await page.addScriptTag({ path: AXE });
       const axe = await page.evaluate(async () => { const ax = (window as unknown as { axe: { run: (c: unknown, o: unknown) => Promise<{ violations: Array<{ id: string; impact: string; help: string; nodes: Array<{ target: unknown[]; html: string }> }> }> } }).axe; const r = await ax.run(document, { resultTypes: ['violations'] }); return r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => ({ id: v.id, impact: v.impact, n: v.nodes.length, help: v.help.slice(0, 70), nodes: v.nodes.slice(0, 3).map((n) => `${String(n.target.join(' ')).slice(0, 80)} | ${n.html.replace(/\s+/g, ' ').slice(0, 90)}`) })); });
