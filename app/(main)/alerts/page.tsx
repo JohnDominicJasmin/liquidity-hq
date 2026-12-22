@@ -1403,10 +1403,10 @@ export default function AlertsPage() {
             {group.items.map(c => {
               const isMuted = c.optIn ? !muted.has(c.key) : muted.has(c.key);
               return (
-                <div key={c.key} className="tg-condition-row" style={{ opacity: isMuted ? 0.45 : 1, transition: 'opacity .15s' }}>
+                <div key={c.key} className="tg-condition-row">
                   <span className="tg-cond-dot" style={{ background: isMuted ? 'var(--txt3)' : c.dot }} />
                   <div style={{ flex: 1 }}>
-                    <div style={{ fontSize: 'var(--fs-caption)', fontWeight: 600, color: 'var(--txt)' }}>
+                    <div style={{ fontSize: 'var(--fs-caption)', fontWeight: 600, color: isMuted ? 'var(--txt3)' : 'var(--txt)' }}>
                       {c.title}
                       {isMuted && !c.optIn && <span style={{ marginLeft: 6, fontSize: 'var(--fs-caption)', fontWeight: 700, color: 'var(--txt3)' }}>{t('ALERTS_MUTED_BADGE')}</span>}
                     </div>
