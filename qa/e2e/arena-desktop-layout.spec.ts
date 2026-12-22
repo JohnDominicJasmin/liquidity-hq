@@ -152,6 +152,23 @@ for (const who of ['a', 'b'] as const) for (const [w, h] of SIZES) {
   });
 }
 
+/* L6b WHICH ELEMENT MOVES AND AT WHICH STEP (PM 2026-12-22: layout shift at 981 px): the shift total and its sources after the load, after a strategy pick and after a timeframe change, at 981, 1100, 1199 and 1440 */
+for (const w of [981, 1100, 1199, 1440]) {
+  test(`L6b ${w}: layout shift by step (load, strategy, timeframe)`, async ({ browser }) => {
+    test.setTimeout(240_000);
+    const { ctx, page } = await open(browser, 'a', w, 864);
+    try {
+      const read = () => page.evaluate(() => { const win = window as unknown as { __cls: number; __src: string[] }; return { total: Math.round(win.__cls * 1000) / 1000, src: win.__src.slice() }; });
+      const afterLoad = await read();
+      await pickStrategy(page, 'range_bounce'); await page.waitForTimeout(4000); const afterStrategy = await read();
+      await page.locator('[data-arena-part="chart-controls"] button').filter({ hasText: /^4h$/ }).first().click(); await page.waitForTimeout(5000); const afterTf = await read();
+      const steps = { load: afterLoad.total, strategyAdded: Math.round((afterStrategy.total - afterLoad.total) * 1000) / 1000, timeframeAdded: Math.round((afterTf.total - afterStrategy.total) * 1000) / 1000, total: afterTf.total };
+      console.log(`[CLSSTEPS] ${w}: ${JSON.stringify({ steps, loadSources: afterLoad.src.slice(0, 5), strategySources: afterStrategy.src.slice(afterLoad.src.length, afterLoad.src.length + 4), timeframeSources: afterTf.src.slice(afterStrategy.src.length, afterStrategy.src.length + 4) })}`);
+      expect(afterTf.total, `layout shift ${afterTf.total} at ${w}: ${JSON.stringify(steps)}`).toBeLessThanOrEqual(0.1);
+    } finally { await ctx.close().catch(() => {}); }
+  });
+}
+
 test('L3 the counter-trend warning is visible without a click and stays when the all-checks fold is used', async ({ browser }) => {
   test.setTimeout(240_000);
   const { ctx, page } = await open(browser, 'a', 1440, 864);
