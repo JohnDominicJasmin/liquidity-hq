@@ -10748,6 +10748,8 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-term-wrap .klc-toolbar[data-more="1"] .klc-tf-extra { display: inline-flex; }
   .arena-term-wrap .klc-toolbar .klc-more-btn { display: inline-flex !important; flex: 0 0 auto; }
   .arena-term-wrap .klc-toolbar > .klc-ds-wrap, .arena-term-wrap .klc-toolbar > .klc-draw-wrap, .arena-term-wrap .klc-toolbar > .klc-sep { display: none !important; }
+  /* 421 TO 640 PX (found in the nothing-lost audit, 2026-12-23): the layer buttons (EMA ribbon, RSI, S/R, Structure) and the other tool buttons came back at these widths and squeezed the timeframes to nothing. On a phone the toolbar has only the timeframes, More, Layers and Fullscreen; the layer switches are in the Strategy tab (Layers). */
+  .arena-term-wrap .klc-toolbar > .klc-tool-btn:not(.klc-more-btn):not(.klc-layers-btn):not(.klc-fullscreen-btn) { display: none !important; }
   .arena-term-wrap .klc-toolbar[data-more="1"] { flex-wrap: wrap; overflow: visible; }
   .arena-term-wrap .klc-toolbar[data-more="1"] > .klc-ds-wrap { display: block !important; order: 6; }
   .arena-term-wrap .klc-toolbar > span[style*="margin-left"] { display: none; }
