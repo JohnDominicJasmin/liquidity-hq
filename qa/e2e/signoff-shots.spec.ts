@@ -31,7 +31,7 @@ const tf = async (p: Page, label: string) => {
      absent because the 1h click never landed and the default timeframe does not offer it). A DOM click needs no
      visibility, so fall back to it on the chart's own timeframe button. */
   const dom = p.locator('.klc-tf-btn', { hasText: new RegExp(`^${label}$`) }).first();
-  if (await dom.count()) { await dom.evaluate((el) => (el as HTMLElement).click()); await p.waitForTimeout(6_000); return true; }
+  if (await dom.count()) { await dom.click({ timeout: 10_000 }); await p.waitForTimeout(6_000); return true; }
   return false;
 };
 

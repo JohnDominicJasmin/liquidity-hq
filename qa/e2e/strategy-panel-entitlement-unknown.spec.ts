@@ -44,10 +44,9 @@ const forceEntitlementsFail = () => {
   (window as unknown as { __LHQ_QA_FORCE_ENTITLEMENTS_FAIL__?: boolean }).__LHQ_QA_FORCE_ENTITLEMENTS_FAIL__ = true;
 };
 
-/* #3496: the Strategy dropdown, the Layers button and the Strategy panel's own chips and Quick / Deep buttons are drawn BELOW 981 px (the Phone A arrangement); from 981 px the picker is the strategy row and the layers sit in the chart toolbar (arena-desktop-layout.spec.ts covers that layout). This spec tests the behaviour of those controls, so it runs in the arrangement that still draws them: 960 px wide. */
 test.describe('Strategy Panel does not assert a free plan while entitlement is unknown (#1347 item 6)', () => {
   test('a Pro account whose entitlements read fails sees the couldn\'t-verify card in the panel, not a free-capped chip grid', async ({ browser }) => {
-    const ctx = await signedInContext(browser, 'a', { viewport: { width: 960, height: 900 } });
+    const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 900 } });
     await ctx.addInitScript(forceEntitlementsFail);
     const page = await ctx.newPage();
     await installSyntheticSocket(page); // deterministic prices with no Binance from a US runner
@@ -64,22 +63,23 @@ test.describe('Strategy Panel does not assert a free plan while entitlement is u
       await expect(panel.locator('button.strat-ind-chip'),
         'the indicator chip grid must not render while the plan is unknown - a Pro account capped at one chip is the fail-closed ' +
         'direction #1119 forbids').toHaveCount(0);
-      await expect(panel.locator('select.strat-sel'),
-        'the strategy-set selector must not render while the plan is unknown').toHaveCount(0);
+      /* #3496/#3498: the strategy picker is the row under the chart, not inside the panel; while the plan cannot be verified no strategy button may be enabled */
+      await expect(page.locator('[data-arena-part="strategy-picker"] [data-arena-strategy]:not(:disabled)'),
+        'a strategy button is enabled while the plan is unknown').toHaveCount(0);
 
       // Untouched by the fix, and worth pinning: the card replaces the
       // selection UI, not the whole panel.
-      for (const name of ['QUICK', 'DEEP', 'ASK AI']) {
-        await expect(panel.getByRole('button', { name: new RegExp(`^${name}$`, 'i') }),
-          `"${name}" must still be present - the fix replaces the selection UI only, "Run the read" was never gated on entitlement`).toBeVisible();
-      }
+      /* #3496/#3498: the run buttons are no longer inside the panel: Quick Research and Deep Research (arena-fire-btn) and the Ask entry sit in the page's run row / right column */
+      await expect(page.locator('button.arena-quick-btn').first(), '"Quick Research" must still be present - the fix replaces the selection UI only, "Run the read" was never gated on entitlement').toBeVisible();
+      await expect(page.locator('button.arena-fire-btn:not(.arena-quick-btn)').first(), '"Deep Research" must still be present').toBeVisible();
+      await expect(page.getByTestId('arena-ask-rail'), 'the Ask AI entry must still be present').toBeVisible();
     } finally {
       await ctx.close();
     }
   });
 
   test('the panel\'s Try again is the SHARED retry - one click clears the panel card AND the Confluence card, and restores the chips', async ({ browser }) => {
-    const ctx = await signedInContext(browser, 'a', { viewport: { width: 960, height: 900 } });
+    const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 900 } });
     await ctx.addInitScript(forceEntitlementsFail);
     const page = await ctx.newPage();
     await installSyntheticSocket(page); // deterministic prices with no Binance from a US runner
@@ -116,7 +116,7 @@ test.describe('Strategy Panel does not assert a free plan while entitlement is u
   });
 
   test('CONTROL: a confirmed-FREE account (B) still sees the ordinary chip grid, not the unknown card', async ({ browser }) => {
-    const ctx = await signedInContext(browser, 'b', { viewport: { width: 960, height: 900 } });
+    const ctx = await signedInContext(browser, 'b', { viewport: { width: 1280, height: 900 } });
     const page = await ctx.newPage();
     await installSyntheticSocket(page); // deterministic prices with no Binance from a US runner
     await installPaidAiFence(page);   // #1632: refuse any paid AI path this spec has not stubbed
@@ -133,7 +133,7 @@ test.describe('Strategy Panel does not assert a free plan while entitlement is u
   });
 
   test('CONTROL: a confirmed-PRO account (A) is unaffected', async ({ browser }) => {
-    const ctx = await signedInContext(browser, 'a', { viewport: { width: 960, height: 900 } });
+    const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 900 } });
     const page = await ctx.newPage();
     await installSyntheticSocket(page); // deterministic prices with no Binance from a US runner
     await installPaidAiFence(page);   // #1632: refuse any paid AI path this spec has not stubbed
@@ -155,7 +155,7 @@ test.describe('Strategy Panel does not assert a free plan while entitlement is u
    * answered, so the account stays inside that window. Every action is time-bounded: a disabled control is the
    * expected state, so a forced click that does nothing is an observation, never a 240 s hang. */
   test('Pro account A while the entitlements read is in flight: select and chips disabled, "Checking your plan…", no free note, nothing saved', async ({ browser }) => {
-    const ctx = await signedInContext(browser, 'a', { viewport: { width: 960, height: 900 } });
+    const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 900 } });
     const page = await ctx.newPage();
     await installSyntheticSocket(page); // deterministic prices with no Binance from a US runner
     await installPaidAiFence(page);   // #1632: refuse any paid AI path this spec has not stubbed
@@ -179,10 +179,10 @@ test.describe('Strategy Panel does not assert a free plan while entitlement is u
         timeout: 15_000,
       }).toBeGreaterThan(0);
 
-      const select = panel.locator('select.strat-sel');
+      const rowButtons = page.locator('[data-arena-part="strategy-picker"] [data-arena-strategy]');
       const chips = panel.locator('button.strat-ind-chip');
-      await expect(select, 'the strategy-set select is missing').toBeVisible({ timeout: 15_000 });
-      await expect(select, 'the strategy-set select must be DISABLED while the plan is unsettled').toBeDisabled({ timeout: 10_000 });
+      await expect(rowButtons.first(), 'the strategy row is missing').toBeVisible({ timeout: 15_000 });
+      await expect(page.locator('[data-arena-part="strategy-picker"] [data-arena-strategy]:not(:disabled)'), 'every strategy button must be DISABLED while the plan is unsettled').toHaveCount(0, { timeout: 10_000 });
       await expect(chips.first(), 'no indicator chips rendered').toBeVisible({ timeout: 15_000 });
       const n = await chips.count();
       for (let i = 0; i < n; i++) {
@@ -198,7 +198,7 @@ test.describe('Strategy Panel does not assert a free plan while entitlement is u
       const pressedBefore = await pressedNow();
       // A forced tap on a disabled chip and a forced pick on the disabled select must do nothing and save nothing.
       await chips.first().click({ force: true, timeout: 3_000 }).catch(() => { /* disabled: the expected outcome */ });
-      await select.selectOption('custom', { force: true, timeout: 3_000 }).catch(() => { /* disabled: the expected outcome */ });
+      await page.locator('[data-arena-strategy="custom"]').first().click({ force: true, timeout: 3_000 }).catch(() => { /* disabled: the expected outcome */ });
       await page.waitForTimeout(1_500);
       expect(writes, 'a write of the saved selection was issued while the plan was unsettled').toHaveLength(0);
       expect(await pressedNow(), 'the set of selected chips changed while the plan was unsettled (before: ' + JSON.stringify(pressedBefore) + ')').toEqual(pressedBefore);

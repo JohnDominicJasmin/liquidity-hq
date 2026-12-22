@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { signedInContext, gotoSignedIn, openStrategyPanel, AUTH_READY, AUTH_SKIP_REASON, BILLED_CALLS_READY, BILLED_CALLS_SKIP_REASON } from './_auth';
+import { signedInContext, gotoSignedIn, openStrategyPanel, pickStrategy, AUTH_READY, AUTH_SKIP_REASON, BILLED_CALLS_READY, BILLED_CALLS_SKIP_REASON } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
 import { chip } from './_shared';
 import { writesAccountA } from './_one-at-a-time';
@@ -57,7 +57,6 @@ test.skip(!AUTH_READY, AUTH_SKIP_REASON);
 writesAccountA(test);
 test.skip(!BILLED_CALLS_READY, BILLED_CALLS_SKIP_REASON);
 
-/* #3496: the Strategy dropdown, the Layers button and the Strategy panel's own chips and Quick / Deep buttons are drawn BELOW 981 px (the Phone A arrangement); from 981 px the picker is the strategy row and the layers sit in the chart toolbar (arena-desktop-layout.spec.ts covers that layout). This spec tests the behaviour of those controls, so it runs in the arrangement that still draws them: 960 px wide. */
 test.describe('QUICK/DEEP must send the selection current at click time, not a stale one (#1348 item 1)', () => {
   test('switching the indicator selection immediately before a DEEP click sends the NEW selection, not the one from the first click', async ({ browser }) => {
     const ctx = await signedInContext(browser, 'a', { viewport: { width: 960, height: 900 } });
@@ -95,13 +94,14 @@ test.describe('QUICK/DEEP must send the selection current at click time, not a s
       await page.goto('/arena'); await openStrategyPanel(page);
 
       // Enter custom indicator mode and select MACD first.
-      await page.locator('select.strat-sel').selectOption('custom');
+      await pickStrategy(page, 'custom');
       const emaChip = chip(page, 'MACD');
       await emaChip.click();
       await expect(emaChip).toHaveAttribute('aria-pressed', 'true');
 
-      const quickBtn = page.getByRole('button', { name: /^quick$/i });
-      const deepBtn  = page.getByRole('button', { name: /^deep$/i });
+      /* #3496/#3498: the panel's own QUICK / DEEP buttons are gone; the header icon buttons Quick Research and Deep Research call the same runStrategy (NOT RUN in the QA PR: this spec makes billed calls and stays off) */
+      const quickBtn = page.getByRole('button', { name: /quick research/i }).first();
+      const deepBtn  = page.getByRole('button', { name: /deep research/i }).first();
       await expect(quickBtn).toBeVisible({ timeout: 15_000 });
 
       // Call #1 (real AI credit #1) - selection A (MACD), mode 'quick'.

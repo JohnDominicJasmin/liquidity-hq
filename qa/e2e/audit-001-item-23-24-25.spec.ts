@@ -23,14 +23,13 @@ async function signIn(email: string, password: string) {
   return session as { access_token: string; refresh_token: string; expires_in: number; user: unknown };
 }
 
-/* #3496: the Strategy dropdown, the Layers button and the Strategy panel's own chips and Quick / Deep buttons are drawn BELOW 981 px (the Phone A arrangement); from 981 px the picker is the strategy row and the layers sit in the chart toolbar (arena-desktop-layout.spec.ts covers that layout). This spec tests the behaviour of those controls, so it runs in the arrangement that still draws them: 960 px wide. */
 test.describe('Antislop audit 001 - AS-F (#1309 items 23, 24, 25)', () => {
   test.skip(!AUTH_READY, AUTH_SKIP_REASON);
 
   test('item 23: SetupChecklist renders exactly once on /dashboard, not twice', async ({ browser }) => {
     const session = await signIn(FIXTURES.aEmail, FIXTURES.aPassword);
     const ref = new URL(SUPABASE_URL).hostname.split('.')[0];
-    const ctx = await browser.newContext({ viewport: { width: 960, height: 900 } });
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     const page = await ctx.newPage();
     await installSyntheticSocket(page); // deterministic prices with no Binance from a US runner
     try {
@@ -66,7 +65,7 @@ test.describe('Antislop audit 001 - AS-F (#1309 items 23, 24, 25)', () => {
   test('item 25: Fear & Greed history requests a well-formed limit=30 and the 30-day sparkline renders', async ({ browser }) => {
     const session = await signIn(FIXTURES.aEmail, FIXTURES.aPassword);
     const ref = new URL(SUPABASE_URL).hostname.split('.')[0];
-    const ctx = await browser.newContext({ viewport: { width: 960, height: 900 } });
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     const page = await ctx.newPage();
     await installSyntheticSocket(page); // deterministic prices with no Binance from a US runner
     const fngRequests: string[] = [];
@@ -139,7 +138,7 @@ test.describe('Antislop audit 001 - AS-F (#1309 items 23, 24, 25)', () => {
   test('item 24: a rapid click burst on StrategyPanel\'s QUICK button fires exactly one /api/grok request', async ({ browser }) => {
     const session = await signIn(FIXTURES.aEmail, FIXTURES.aPassword);
     const ref = new URL(SUPABASE_URL).hostname.split('.')[0];
-    const ctx = await browser.newContext({ viewport: { width: 960, height: 900 } });
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     const page = await ctx.newPage();
     await installSyntheticSocket(page); // deterministic prices with no Binance from a US runner
     let grokCalls = 0;
@@ -201,8 +200,9 @@ test.describe('Antislop audit 001 - AS-F (#1309 items 23, 24, 25)', () => {
       // `disabled={readLoading}` - this test is specifically about the
       // panel's buttons, which call the shared runStrategy() with a guard
       // added by AS-F: `disabled={running}`, StrategyPanel.tsx:404).
-      const quickBtn = page.getByRole('button', { name: /^quick$/i });
-      await expect(quickBtn, 'StrategyPanel\'s QUICK button never rendered - this run measured nothing')
+      /* #3496/#3498: the Strategy panel's own QUICK button is gone; the Quick Research button (arena-quick-btn) is the one entry and carries the same one-request guard (disabled while a read runs) */
+      const quickBtn = page.locator('button.arena-quick-btn').first();
+      await expect(quickBtn, 'the Quick Research button never rendered - this run measured nothing')
         .toBeVisible({ timeout: 15_000 });
 
       // REWRITTEN after AS-F's real fix landed (StrategyPanel.tsx:404,

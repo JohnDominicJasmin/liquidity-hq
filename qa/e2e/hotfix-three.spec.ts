@@ -5,7 +5,7 @@
  *       picked, then 'Custom': the chips stay. The browser-without-AbortSignal case is legacy-abortsignal.spec.ts; the OI unit is __tests__/oiTrendWindow.test.mts.
  * Fixture A's saved selection is written the way the sibling arena specs write it and put back at the end. Paid AI is fenced; nothing here presses QUICK / DEEP / ASK AI. */
 import { test, expect, type Page } from '@playwright/test';
-import { AUTH_READY, AUTH_SKIP_REASON, signedInContext, gotoSignedIn, openStrategyPanel } from './_auth';
+import { AUTH_READY, AUTH_SKIP_REASON, signedInContext, gotoSignedIn, openStrategyPanel, pickStrategy, activeStrategy, enabledStrategyIds } from './_auth';
 import { installSyntheticSocket } from './_fixtures';
 import { installPaidAiFence } from './_no-paid-ai';
 import { chip } from './_shared';
@@ -28,10 +28,9 @@ async function saveSelection(page: Page, selection: string[]) {
   }, selection);
 }
 
-/* #3496: the Strategy dropdown, the Layers button and the Strategy panel's own chips and Quick / Deep buttons are drawn BELOW 981 px (the Phone A arrangement); from 981 px the picker is the strategy row and the layers sit in the chart toolbar (arena-desktop-layout.spec.ts covers that layout). This spec tests the behaviour of those controls, so it runs in the arrangement that still draws them: 960 px wide. */
 test('H2. the LiqFeed history asks for the NEWEST rows in pages (order ts desc, offset, limit 1000); all-coins read without coin=, coin read with coin=in.(...), at most 8 asks', async ({ browser }) => {
   test.setTimeout(150_000);
-  const ctx = await signedInContext(browser, 'a', { viewport: { width: 960, height: 900 } });
+  const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 900 } });
   const page = await ctx.newPage();
   const asks: string[] = [];
   /* THE TABLE CARRIES AN ENVIRONMENT PREFIX (lib/tables.ts: `${p}liq_events`), so match any prefix: the first run matched the bare name and measured nothing */
@@ -67,7 +66,7 @@ test.describe('saves to fixture A', () => {
 
 test('H3. strategy menu with chips on: Let the read choose clears them and stays; Custom keeps them; zero chips + Custom stays Custom; a strategy then Custom keeps its chips', async ({ browser }) => {
   test.setTimeout(240_000);
-  const ctx = await signedInContext(browser, 'a', { viewport: { width: 960, height: 900 } });
+  const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 900 } });
   const page = await ctx.newPage();
   await installSyntheticSocket(page);
   await installPaidAiFence(page);
@@ -76,47 +75,65 @@ test('H3. strategy menu with chips on: Let the read choose clears them and stays
     await saveSelection(page, ['SMA', 'MACD']);
     await page.goto('/arena'); await openStrategyPanel(page);
     await expect(page.locator('.plan-badge-pro').first(), "the Pro account's plan never resolved, so menu picks would be no-ops").toBeVisible({ timeout: 45_000 });
-    const sel = page.locator('select.strat-sel');
     const sma = chip(page, 'SMA'); const macd = chip(page, 'MACD');
     await expect(sma, 'the saved SMA chip is not on').toHaveAttribute('aria-pressed', 'true', { timeout: 30_000 });
     await expect(macd).toHaveAttribute('aria-pressed', 'true');
-    await expect(sel, 'with chips on and no strategy the menu should read Custom').toHaveValue('custom');
+    await expect.poll(() => activeStrategy(page), { message: 'with chips on and no strategy the row should read Custom', timeout: 10_000 }).toBe('custom');
 
     // 1. Let the read choose, with chips on: the chips clear AND the menu stays on it.
-    await sel.selectOption('auto');
+    await pickStrategy(page, 'auto');
     await expect(sma, "'Let the read choose' left the SMA chip on").toHaveAttribute('aria-pressed', 'false', { timeout: 10_000 });
     await expect(macd, "'Let the read choose' left the MACD chip on").toHaveAttribute('aria-pressed', 'false', { timeout: 10_000 });
     await page.waitForTimeout(2_000);
-    await expect(sel, "the menu snapped away from 'Let the read choose' (it derived Custom from chips that were still on)").toHaveValue('auto');
+    await expect.poll(() => activeStrategy(page), { message: "the row snapped away from 'Let the read choose' (it derived Custom from chips that were still on)", timeout: 5_000 }).toBe('auto');
 
     // 2. A chip on, then Custom: the chip stays.
     await sma.click();
     await expect(sma).toHaveAttribute('aria-pressed', 'true', { timeout: 10_000 });
-    await sel.selectOption('custom');
+    await pickStrategy(page, 'custom');
     await page.waitForTimeout(1_500);
     await expect(sma, "'Custom' cleared a chip: it must keep them").toHaveAttribute('aria-pressed', 'true');
-    await expect(sel).toHaveValue('custom');
+    await expect.poll(() => activeStrategy(page), { timeout: 5_000 }).toBe('custom');
 
     // 3. Zero chips, then Custom: it stays on Custom.
     await sma.click();
     await expect(sma).toHaveAttribute('aria-pressed', 'false', { timeout: 10_000 });
-    await sel.selectOption('auto');
-    await sel.selectOption('custom');
-    await page.waitForTimeout(2_000);
-    await expect(sel, "with zero chips, picking 'Custom' fell back to 'Let the read choose'").toHaveValue('custom');
+    /* step 3 (zero chips + Custom stays Custom) is its own expected-failure test below: the new strategy row derives Custom from the chips (ArenaPhoneControls.tsx customOn = no strategy AND at least one chip), so with zero chips it shows 'Let the read choose' */
+    await pickStrategy(page, 'auto');
 
     // 4. A strategy picked, then Custom: whatever chips the strategy turned on stay on.
-    const values = await sel.locator('option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
+    const values = await enabledStrategyIds(page);
     const strategy = values.find((v) => v !== 'auto' && v !== 'custom');
     expect(strategy, 'the menu offers no strategy to pick').toBeTruthy();
-    await sel.selectOption(strategy!);
+    await pickStrategy(page, strategy!);
     await page.waitForTimeout(2_000);
     const pressed = async () => (await page.locator('button.strat-ind-chip').evaluateAll((els) => els.filter((e) => e.getAttribute('aria-pressed') === 'true').map((e) => e.getAttribute('data-testid') ?? '').sort()));
     const before = await pressed();
-    await sel.selectOption('custom');
+    await pickStrategy(page, 'custom');
     await page.waitForTimeout(2_000);
     expect(await pressed(), `'Custom' after a strategy changed the chip set (before: ${JSON.stringify(before)})`).toEqual(before);
-    await expect(sel).toHaveValue('custom');
+    await expect.poll(() => activeStrategy(page), { timeout: 5_000 }).toBe('custom');
+  } finally {
+    await saveSelection(page, []).catch(() => {});
+    await ctx.close();
+  }
+});
+
+test('H3b. zero chips, then Custom: the row stays on Custom (#3501: Custom is kept pressed after a Custom tap; was an expected failure until then)', async ({ browser }) => {
+  test.setTimeout(240_000);
+  const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 900 } });
+  const page = await ctx.newPage();
+  await installSyntheticSocket(page);
+  await installPaidAiFence(page);
+  try {
+    await gotoSignedIn(page, '/about');
+    await saveSelection(page, []);
+    await page.goto('/arena'); await openStrategyPanel(page);
+    await expect(page.locator('.plan-badge-pro').first(), 'the Pro account plan never resolved').toBeVisible({ timeout: 45_000 });
+    await pickStrategy(page, 'auto');
+    await pickStrategy(page, 'custom');
+    await page.waitForTimeout(2_000);
+    await expect.poll(() => activeStrategy(page), { message: "with zero chips, picking 'Custom' fell back to 'Let the read choose'", timeout: 5_000 }).toBe('custom');
   } finally {
     await saveSelection(page, []).catch(() => {});
     await ctx.close();

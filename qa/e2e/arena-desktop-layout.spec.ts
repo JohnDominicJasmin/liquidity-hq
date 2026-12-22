@@ -140,7 +140,7 @@ for (const who of ['a', 'b'] as const) for (const [w, h] of SIZES) {
       await last.focus(); await page.waitForTimeout(1800);   /* the row scrolls smoothly */
       const view = await last.evaluate((e) => { const r = e.getBoundingClientRect(); const host = (e.closest('[data-testid="arena-strategy-row"]') ?? e.parentElement) as HTMLElement; const hr = host.getBoundingClientRect(); const over = Array.from(host.parentElement?.querySelectorAll('button,[class*="more"],[class*="less"]') ?? []).filter((x) => !host.contains(x)).map((x) => { const b = x.getBoundingClientRect(); return b.width > 0 ? `${x.tagName.toLowerCase()}.${String((x as HTMLElement).className).slice(0, 24)}@${Math.round(b.left)}-${Math.round(b.right)}` : ''; }).filter(Boolean); /* at least 90% of the button is inside the row: the 32 px arrow button overlaps the row's edge, so the last item may sit a few pixels under it (measured: 4 of 111 px) */ const visible = Math.max(0, Math.min(r.right, hr.right) - Math.max(r.left, hr.left)) / r.width; return { ok: visible >= 0.9, visible: Math.round(visible * 100) / 100, btn: [Math.round(r.left), Math.round(r.right)], host: [Math.round(hr.left), Math.round(hr.right)], scrollLeft: Math.round(host.scrollLeft), max: host.scrollWidth - host.clientWidth, siblings: over.slice(0, 4) }; });
       expect(view.ok, `focusing the last strategy did not bring it into view: ${JSON.stringify(view)}`).toBe(true);
-      await last.evaluate((e) => (e as HTMLElement).click()); await page.waitForTimeout(1500);
+      await last.click({ timeout: 10_000 }); await page.waitForTimeout(1500);   /* a real click: it must not land on the row's arrow */
       expect(await last.getAttribute('aria-pressed'), 'the last strategy cannot be picked').toBe('true');
       await pickStrategy(page, 'auto');
       // L6
@@ -212,16 +212,17 @@ for (const lang of ['ru', 'ko', 'zh']) for (const [w, h] of SIZES) {
   });
 }
 
-for (const [w, h] of [[390, 844], [768, 1000]] as Array<[number, number]>) {
-  test(`L8 ${w}: below 981 the new desktop parts are not drawn and the phone's Layers button is`, async ({ browser }) => {
+for (const [w, h] of [[390, 844], [768, 1000], [980, 900]] as Array<[number, number]>) {
+  test(`L8 ${w}: below 981 the page is the phone / tablet arrangement, not the desktop one (#3498 keeps its own layout)`, async ({ browser }) => {
     test.setTimeout(180_000);
     const ctx = await signedInContext(browser, 'a', { viewport: { width: w, height: h }, theme: 'dark' }); await initScript(ctx, 'en');
     const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);
     try {
       await gotoSignedIn(page, '/arena?coin=btc&tf=15m'); await page.waitForTimeout(9000);
-      expect(await visibleCount(page, '[data-arena-part="verdict-row"]'), 'the desktop verdict row shows below 981').toBe(0);
-      expect(await visibleCount(page, '[data-testid="arena-strategy-layers"]'), 'the phone Layers button is gone').toBe(1);
-      expect(await visibleCount(page, '[data-arena-part="ema-strict-card"]'), 'the desktop EMA card switch shows below 981').toBe(0);
+      expect(await visibleCount(page, '[data-testid="arena-tabs-wide"]'), 'the wide desktop tab row shows below 981').toBe(0);
+      expect(await visibleCount(page, '[data-testid="arena-tabs"]'), 'the narrow tab strip is missing below 981').toBe(1);
+      expect(await visibleCount(page, '[data-testid="arena-ask-rail"]'), 'the desktop Ask rail shows below 981').toBe(0);
+      expect(await visibleCount(page, '[data-testid="strategy-set-select"]'), 'a strategy dropdown shows below 981').toBe(0);
     } finally { await ctx.close().catch(() => {}); }
   });
 }

@@ -74,7 +74,7 @@ async function resetStrategySelection(page: import('@playwright/test').Page, sel
     .toContain('strategy_selection');
 }
 
-/* #3496: the Strategy dropdown, the Layers button and the Strategy panel's own chips and Quick / Deep buttons are drawn BELOW 981 px (the Phone A arrangement); from 981 px the picker is the strategy row and the layers sit in the chart toolbar (arena-desktop-layout.spec.ts covers that layout). This spec tests the behaviour of those controls, so it runs in the arrangement that still draws them: 960 px wide. */
+/* #3498: the indicator chips and their loading skeleton live in the Strategy panel; up to 980 px that is the Strategy tab (opened by openStrategyPanel), from 981 px the chips moved to the chart toolbar. So the race this spec pins is measured at 960 px. */
 test.describe('Arena seed effect restores a REAL saved strategy selection after a delayed settings load (#1263/#1308)', () => {
   test('a real, non-empty saved selection comes back pressed once settings load - not just "not loading"', async ({ browser }) => {
     const ctx = await signedInContext(browser, 'a', { viewport: { width: 960, height: 900 } });

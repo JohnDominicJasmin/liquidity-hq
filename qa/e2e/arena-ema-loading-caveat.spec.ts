@@ -86,7 +86,7 @@ const fakeCandles = () => JSON.stringify(
 );
 
 async function arrange(browser: import('@playwright/test').Browser) {
-  const ctx = await signedInContext(browser, 'a', { viewport: { width: 960, height: 900 } });
+  const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 900 } });
   const page = await ctx.newPage();
   const held: Route[] = [];
   const prompts: string[] = [];
@@ -139,7 +139,8 @@ async function arrange(browser: import('@playwright/test').Browser) {
      and deployed qa both failed here with the 'Upgrade to Pro' modal intercepting the QUICK click: the spec clicked the first timeframe while the Pro account's plan was still unresolved. The PRO badge in the
      header is the visible proof the plan is known. */
   await expect(page.locator('.plan-badge-pro').first(), "the Pro account's plan never resolved, so a gated timeframe click would open the upgrade modal").toBeVisible({ timeout: 45_000 });
-  const quick = page.getByRole('button', { name: /^quick$/i });
+  /* #3496/#3498: the Strategy panel no longer carries its own QUICK button; the one Quick Research button (right column on a desktop, the header icon on a phone) calls the same runStrategy('quick') */
+  const quick = page.locator('button.arena-quick-btn').first();
   await expect(quick).toBeVisible({ timeout: 30_000 });
   await expect(quick).toBeEnabled({ timeout: 30_000 });
   const loadingMarker = page.locator('.sr-only', { hasText: /^\s*Loading\b/i });
@@ -163,7 +164,6 @@ async function arrange(browser: import('@playwright/test').Browser) {
   return { ctx, page, held, state, quick, loadingMarker, tfButton, releaseHeld, read };
 }
 
-/* #3496: the Strategy dropdown, the Layers button and the Strategy panel's own chips and Quick / Deep buttons are drawn BELOW 981 px (the Phone A arrangement); from 981 px the picker is the strategy row and the layers sit in the chart toolbar (arena-desktop-layout.spec.ts covers that layout). This spec tests the behaviour of those controls, so it runs in the arrangement that still draws them: 960 px wide. */
 test.describe('The QUICK prompt labels the EMA line as stale while EMA is loading, and only then (#1347 item 5)', () => {
   test('A. loading: EVERY read made while EMA is provably loading carries the caveat', async ({ browser }) => {
     const { ctx, held, state, loadingMarker, tfButton, read } = await arrange(browser);
