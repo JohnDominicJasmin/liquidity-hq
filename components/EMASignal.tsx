@@ -207,7 +207,7 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
   }
 
   return (
-    <div className="ema-card" data-all={allChecks ? '1' : '0'} style={{
+    <div className="ema-panel" data-all={allChecks ? '1' : '0'} style={{
       background: 'var(--bg1)',
       border: '0.5px solid var(--bdr)',
       borderRadius: 10,
@@ -348,7 +348,7 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
               {rows.map((c, i) => <i key={i} style={{ height: 4, background: c.pass === null ? 'var(--bdr2)' : tone(c.pass) }} />)}
             </div>
             {signal.conditions.filter(c => c.warn).map((c, i) => (
-              <div key={i} className="ema-detail" style={{ fontSize: 'var(--fs-caption)', color: 'var(--amber)', marginTop: 8, lineHeight: 1.45 }}>{c.detailKey ? t(c.detailKey) : c.detail}</div>
+              <div key={i} className="ema-warn" title={c.detailKey ? t(c.detailKey) : c.detail} style={{ fontSize: 'var(--fs-caption)', color: 'var(--amber)', marginTop: 8, lineHeight: 1.45 }}>{c.detailKey ? t(c.detailKey) : c.detail}</div>
             ))}
             <button type="button" className="ema-all-toggle" aria-expanded={allChecks} onClick={() => setAllChecks(v => !v)}>{allChecks ? t('EMA_HIDE_CHECKS') : t('EMA_SEE_ALL_CHECKS', { n: checks.length })}</button>
             <table className="ema-ledger-table" style={{ width: '100%', borderCollapse: 'collapse', marginTop: 16, fontSize: 'var(--fs-caption)' }}>

@@ -3118,7 +3118,10 @@ function ArenaContent() {
       {(() => {
         const d = store.coins[selectedCoin];
         const res = d?.price ? computeDistributionScore(distInputsFromCoin(d, belowVwapHeld)) : null;
-        if (!res || res.score < 45) return null;
+        if (!res || res.score < 45) {
+          /* NOTHING TO WARN OF IS SAID, NOT LEFT BLANK (approved Arena layout, 2026-12-22): from 981 px the Market tab would be an empty panel; this line says what it is for. Hidden below 981 px, where the tab has not changed. No price yet: the panel says it is waiting, never "none". */
+          return <div className="arena-pullback-none" data-testid="pullback-none"><span className="arena-pullback-h">{t('ARENA_PULLBACK_TITLE')}</span><b>{res ? t('ARENA_PULLBACK_NONE') : t('ARENA_VERDICT_LOADING')}</b><span className="arena-pullback-hint">{t('ARENA_PULLBACK_NONE_HINT')}</span></div>;
+        }
         const col = distributionColor(res.score);
         return (
           <div style={{

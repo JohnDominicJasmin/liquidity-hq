@@ -1,5 +1,5 @@
 -- NOT YET APPLIED TO ANY DATABASE. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
--- The approved Arena layout (2026-12-22): the verdict row in the page header, its state words, the header strip, the strategy row arrow, the EMA ribbon card fold, the sound link, the Confluence scale, the history table heads and empty line, the Strategy panel notes and the empty read panel. 29 keys x 5 languages. ko/zh/ru/ar are AI-drafted and not read by a native speaker.
+-- The approved Arena layout (2026-12-22): the verdict row in the page header, its state words, the header strip, the strategy row arrow, the EMA ribbon card fold, the sound link, the Confluence scale, the history table heads and empty line, the Strategy panel notes, the empty read panel and the Market tab line. 32 keys x 5 languages. ko/zh/ru/ar are AI-drafted and not read by a native speaker.
 
 -- ===================== PROD =====================
 insert into lhq_labels (key, locale, value) values
@@ -147,7 +147,22 @@ insert into lhq_labels (key, locale, value) values
 ('ARENA_STRATEGY_NOTE_CUSTOM','ko','사용자 지정: 선택한 지표만 사용합니다. 전략 신호는 그려지지 않습니다.'),
 ('ARENA_STRATEGY_NOTE_CUSTOM','zh','自定义：仅使用你勾选的指标，不绘制策略信号。'),
 ('ARENA_STRATEGY_NOTE_CUSTOM','ru','Свой набор: используются только отмеченные индикаторы. Сигнал стратегии не рисуется.'),
-('ARENA_STRATEGY_NOTE_CUSTOM','ar','مخصص: تُستخدم المؤشرات التي تختارها فقط. لا يُرسم نداء استراتيجية.')
+('ARENA_STRATEGY_NOTE_CUSTOM','ar','مخصص: تُستخدم المؤشرات التي تختارها فقط. لا يُرسم نداء استراتيجية.'),
+('ARENA_PULLBACK_TITLE','en','Pullback warning'),
+('ARENA_PULLBACK_TITLE','ko','되돌림 경고'),
+('ARENA_PULLBACK_TITLE','zh','回调警告'),
+('ARENA_PULLBACK_TITLE','ru','Предупреждение об откате'),
+('ARENA_PULLBACK_TITLE','ar','تحذير التراجع'),
+('ARENA_PULLBACK_NONE','en','None now'),
+('ARENA_PULLBACK_NONE','ko','현재 없음'),
+('ARENA_PULLBACK_NONE','zh','目前没有'),
+('ARENA_PULLBACK_NONE','ru','Сейчас нет'),
+('ARENA_PULLBACK_NONE','ar','لا يوجد الآن'),
+('ARENA_PULLBACK_NONE_HINT','en','Shows here when the trend looks stretched.'),
+('ARENA_PULLBACK_NONE_HINT','ko','추세가 과열돼 보이면 여기에 표시됩니다.'),
+('ARENA_PULLBACK_NONE_HINT','zh','当趋势显得过度延伸时，会显示在这里。'),
+('ARENA_PULLBACK_NONE_HINT','ru','Появится здесь, когда тренд выглядит перегретым.'),
+('ARENA_PULLBACK_NONE_HINT','ar','يظهر هنا عندما يبدو الاتجاه ممتدًا أكثر من اللازم.')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
 
 -- ===================== DEV =====================
@@ -296,5 +311,20 @@ insert into lhq_dev_labels (key, locale, value) values
 ('ARENA_STRATEGY_NOTE_CUSTOM','ko','사용자 지정: 선택한 지표만 사용합니다. 전략 신호는 그려지지 않습니다.'),
 ('ARENA_STRATEGY_NOTE_CUSTOM','zh','自定义：仅使用你勾选的指标，不绘制策略信号。'),
 ('ARENA_STRATEGY_NOTE_CUSTOM','ru','Свой набор: используются только отмеченные индикаторы. Сигнал стратегии не рисуется.'),
-('ARENA_STRATEGY_NOTE_CUSTOM','ar','مخصص: تُستخدم المؤشرات التي تختارها فقط. لا يُرسم نداء استراتيجية.')
+('ARENA_STRATEGY_NOTE_CUSTOM','ar','مخصص: تُستخدم المؤشرات التي تختارها فقط. لا يُرسم نداء استراتيجية.'),
+('ARENA_PULLBACK_TITLE','en','Pullback warning'),
+('ARENA_PULLBACK_TITLE','ko','되돌림 경고'),
+('ARENA_PULLBACK_TITLE','zh','回调警告'),
+('ARENA_PULLBACK_TITLE','ru','Предупреждение об откате'),
+('ARENA_PULLBACK_TITLE','ar','تحذير التراجع'),
+('ARENA_PULLBACK_NONE','en','None now'),
+('ARENA_PULLBACK_NONE','ko','현재 없음'),
+('ARENA_PULLBACK_NONE','zh','目前没有'),
+('ARENA_PULLBACK_NONE','ru','Сейчас нет'),
+('ARENA_PULLBACK_NONE','ar','لا يوجد الآن'),
+('ARENA_PULLBACK_NONE_HINT','en','Shows here when the trend looks stretched.'),
+('ARENA_PULLBACK_NONE_HINT','ko','추세가 과열돼 보이면 여기에 표시됩니다.'),
+('ARENA_PULLBACK_NONE_HINT','zh','当趋势显得过度延伸时，会显示在这里。'),
+('ARENA_PULLBACK_NONE_HINT','ru','Появится здесь, когда тренд выглядит перегретым.'),
+('ARENA_PULLBACK_NONE_HINT','ar','يظهر هنا عندما يبدو الاتجاه ممتدًا أكثر من اللازم.')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
