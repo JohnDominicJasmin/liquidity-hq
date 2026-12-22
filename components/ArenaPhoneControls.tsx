@@ -1,5 +1,5 @@
 'use client';
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { useLabels } from '@/lib/labels';
 import { STRATEGIES, STRATEGY_GROUPS, findStrategy, type StrategyDef } from '@/lib/strategies';
 import { strategyUnavailable } from '@/lib/strategies/availability';
@@ -29,12 +29,21 @@ export function ArenaStrategyRow({ coin, tf, strategy, selectedCount = 0, disabl
   /* From 981 px the row is the ONE strategy picker (approved Arena layout, 2026-12-22; the Strategy panel's dropdown is gone there): "Let the read choose" first, the 16 strategies, "Custom" last, the same plan locks, and an arrow that scrolls the row. On a phone those two extra buttons and the arrow are not drawn (the panel's menu still carries them). */
   const autoOn = strategy === null && selectedCount === 0;
   const customOn = strategy === null && selectedCount > 0;
+  /* The picked one is brought into view inside the row (never the page), so a strategy far along the row is not hidden on arrival or after a pick. */
+  useEffect(() => {
+    const row = rowRef.current;
+    const on = row?.querySelector<HTMLElement>('.arena-strat-pick.on');
+    if (!row || !on) return;
+    const left = on.offsetLeft - Math.max(0, (row.clientWidth - on.offsetWidth) / 2);
+    row.scrollTo({ left: Math.max(0, left), behavior: 'auto' });
+  }, [strategy, selectedCount]);
   /* LAYERS IS PINNED OUTSIDE THE SCROLLING STRIP (PM, 2026-12-22; QA #3454 line 9). It used to be the last of the strip's buttons, about 2,500 px off a 390 px screen, and nothing hinted that
    * there was more to the right. Now the strip (the strategies) scrolls inside the bar and Layers sits at the bar's right end, always visible, with a soft fade on the strip's right edge so it reads as scrollable. */
   return (
     <div className="arena-strat-bar" data-testid="arena-strategy-bar">
     <div className="arena-strat-row" data-testid="arena-strategy-row" role="group" aria-label={t('ARENA_STRATEGY_ROW_LABEL')} ref={rowRef}>
       <button type="button" className={`arena-strat-pick arena-strat-extra${autoOn ? ' on' : ''}`} data-arena-strategy="auto" aria-pressed={autoOn} disabled={disabled} onClick={() => onPick('auto')}>{t('STRATEGY_PANEL_SET_AUTO')}</button>
+      <button type="button" className={`arena-strat-pick arena-strat-extra${customOn ? ' on' : ''}`} data-arena-strategy="custom" aria-pressed={customOn} disabled={disabled} onClick={() => onPick('custom')}>{t('STRATEGY_PANEL_SET_CUSTOM')}</button>
       {orderedStrategies().map(s => {
         const na = strategyUnavailable(s.id, coin, TF_MS[tf]);
         const on = s.id === strategy;
@@ -51,7 +60,6 @@ export function ArenaStrategyRow({ coin, tf, strategy, selectedCount = 0, disabl
           >{t(s.nameKey)}</button>
         );
       })}
-      <button type="button" className={`arena-strat-pick arena-strat-extra${customOn ? ' on' : ''}`} data-arena-strategy="custom" aria-pressed={customOn} disabled={disabled} onClick={() => onPick('custom')}>{t('STRATEGY_PANEL_SET_CUSTOM')}</button>
     </div>
     <button type="button" className="arena-strat-more" aria-label={t('ARENA_STRATEGY_MORE')} onClick={() => rowRef.current?.scrollBy({ left: Math.max(240, Math.round((rowRef.current?.clientWidth ?? 600) * 0.8)), behavior: 'smooth' })}><span aria-hidden="true" /></button>
     <button type="button" className="arena-strat-layers" data-arena-part="chart-layers" data-testid="arena-strategy-layers" aria-expanded={layersOpen} onClick={onLayers}>{t('ARENA_STRATEGY_LAYERS')}</button>

@@ -23,7 +23,7 @@ export interface VerdictInputs {
   /** The EMA ribbon for this coin and timeframe. `text` is the verdict in plain words; `locked` is the signal coin gate. */
   ema: { loading: boolean; error: boolean; locked: boolean; aboveCeiling: boolean; text: string | null; tone: VerdictTone };
   /** The selected strategy's call. `picked` false = "Let the read choose" or Custom. */
-  strategy: { picked: boolean; loading: boolean; unavailable: boolean; side: 'long' | 'short' | 'wait' | null };
+  strategy: { picked: boolean; custom: boolean; loading: boolean; unavailable: boolean; side: 'long' | 'short' | 'wait' | null };
   confluence: VerdictEntry | null;
   timeframes: VerdictEntry | null;
 }
@@ -61,7 +61,7 @@ export function buildVerdictCells(i: VerdictInputs): VerdictCell[] {
   else tf.text = loading;
   /* Strategy */
   const st: VerdictCell = { id: 'strategy', label: t('ARENA_VERDICT_STRATEGY'), text: '', tone: 'muted', target: 'arena-panel-strategy', tab: 'signals' };
-  if (!i.strategy.picked) st.text = t('ARENA_VERDICT_AUTO');
+  if (!i.strategy.picked) st.text = i.strategy.custom ? t('STRATEGY_PANEL_SET_CUSTOM') : t('ARENA_VERDICT_AUTO');
   else if (i.strategy.unavailable) st.text = unavailable;
   else if (i.strategy.loading || i.strategy.side === null) st.text = loading;
   else if (i.strategy.side === 'long') { st.text = t('ARENA_LINE_LONG'); st.tone = 'bull'; }

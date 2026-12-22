@@ -280,6 +280,9 @@ export default function StrategyPanel({ planChecking = false, layersLocked = fal
       ) : (
       <>
       <div className="strat-sect strat-sect-pick">
+        {/* FROM 981 PX THE PANEL OPENS WITH THE STRATEGY'S NAME (the dropdown is gone there, the row is the picker): the name, then its call below; for "Let the read choose" and "Custom" one line saying what that means (approved Arena layout, 2026-12-22). */}
+        <div className="strat-title-row"><span className="strat-title">{pickedStrategy ? t(pickedStrategy.nameKey) : setId === CUSTOM_SET_ID ? t('STRATEGY_PANEL_SET_CUSTOM') : t('STRATEGY_PANEL_SET_AUTO')}</span></div>
+        {loaded && !pickedStrategy && <p className="strat-auto-note" data-testid="strategy-no-pick-note">{setId === CUSTOM_SET_ID ? t('ARENA_STRATEGY_NOTE_CUSTOM') : t('ARENA_STRATEGY_NOTE_AUTO')}</p>}
         <select className="strat-sel" data-testid="strategy-set-select" value={setId} disabled={!loaded || planChecking} aria-label={t('STRATEGY_PANEL_SECTION_SET')} onChange={e => applySet(e.target.value)}>
           {STRATEGY_SETS.filter(s => s.id === AUTO_SET_ID).map(s => <option key={s.id} value={s.id}>{t('STRATEGY_PANEL_SET_AUTO')}</option>)}
           {/* GROUPED (owner decision 2026-11-17): Beginner / Trend, Price action / SMC, Sessions. Each option's title is a one-line note on the data it uses. A strategy not placed in a group is still offered, after them. */}

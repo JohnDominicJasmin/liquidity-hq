@@ -1,5 +1,5 @@
 -- NOT YET APPLIED TO ANY DATABASE. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
--- The approved Arena layout (2026-12-22): the verdict row in the page header, its state words, the header strip, the strategy row arrow, the EMA ribbon card fold, the sound link, the Confluence scale and the history table heads. 25 keys x 5 languages. ko/zh/ru/ar are AI-drafted and not read by a native speaker.
+-- The approved Arena layout (2026-12-22): the verdict row in the page header, its state words, the header strip, the strategy row arrow, the EMA ribbon card fold, the sound link, the Confluence scale, the history table heads and empty line, the Strategy panel notes and the empty read panel. 29 keys x 5 languages. ko/zh/ru/ar are AI-drafted and not read by a native speaker.
 
 -- ===================== PROD =====================
 insert into lhq_labels (key, locale, value) values
@@ -127,7 +127,27 @@ insert into lhq_labels (key, locale, value) values
 ('ARENA_HIST_COL_TIME','ko','시간'),
 ('ARENA_HIST_COL_TIME','zh','时间'),
 ('ARENA_HIST_COL_TIME','ru','Время'),
-('ARENA_HIST_COL_TIME','ar','الوقت')
+('ARENA_HIST_COL_TIME','ar','الوقت'),
+('ARENA_READ_EMPTY_PANEL','en','The read shows here: the signal, its levels and why. Quick Research starts it.'),
+('ARENA_READ_EMPTY_PANEL','ko','분석이 여기에 표시됩니다: 신호, 가격대, 이유. 퀵 리서치로 시작합니다.'),
+('ARENA_READ_EMPTY_PANEL','zh','解读显示在这里：信号、关键价位和原因。点击快速研究开始。'),
+('ARENA_READ_EMPTY_PANEL','ru','Здесь появится разбор: сигнал, уровни и причины. Его запускает быстрое исследование.'),
+('ARENA_READ_EMPTY_PANEL','ar','تظهر القراءة هنا: الإشارة ومستوياتها وأسبابها. يبدأها البحث السريع.'),
+('ARENA_HIST_EMPTY','en','No reads yet. Your Quick and Deep reads are kept here.'),
+('ARENA_HIST_EMPTY','ko','아직 분석이 없습니다. 퀵·딥 리서치 결과가 여기에 보관됩니다.'),
+('ARENA_HIST_EMPTY','zh','还没有解读。你的快速和深度研究结果会保存在这里。'),
+('ARENA_HIST_EMPTY','ru','Пока нет разборов. Здесь сохраняются ваши быстрые и глубокие исследования.'),
+('ARENA_HIST_EMPTY','ar','لا توجد قراءات بعد. تُحفظ هنا نتائج البحث السريع والمعمّق.'),
+('ARENA_STRATEGY_NOTE_AUTO','en','No read has run yet. Run Quick Research and the read picks the strategy.'),
+('ARENA_STRATEGY_NOTE_AUTO','ko','아직 분석이 실행되지 않았습니다. 퀵 리서치를 실행하면 분석이 전략을 고릅니다.'),
+('ARENA_STRATEGY_NOTE_AUTO','zh','尚未运行解读。运行快速研究后，由解读选择策略。'),
+('ARENA_STRATEGY_NOTE_AUTO','ru','Разбор ещё не запускался. Запустите быстрое исследование, и разбор выберет стратегию.'),
+('ARENA_STRATEGY_NOTE_AUTO','ar','لم يُشغَّل أي تحليل بعد. شغّل البحث السريع ليختار التحليل الاستراتيجية.'),
+('ARENA_STRATEGY_NOTE_CUSTOM','en','Custom: only the indicators you tick are used. No strategy call is drawn.'),
+('ARENA_STRATEGY_NOTE_CUSTOM','ko','사용자 지정: 선택한 지표만 사용합니다. 전략 신호는 그려지지 않습니다.'),
+('ARENA_STRATEGY_NOTE_CUSTOM','zh','自定义：仅使用你勾选的指标，不绘制策略信号。'),
+('ARENA_STRATEGY_NOTE_CUSTOM','ru','Свой набор: используются только отмеченные индикаторы. Сигнал стратегии не рисуется.'),
+('ARENA_STRATEGY_NOTE_CUSTOM','ar','مخصص: تُستخدم المؤشرات التي تختارها فقط. لا يُرسم نداء استراتيجية.')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
 
 -- ===================== DEV =====================
@@ -256,5 +276,25 @@ insert into lhq_dev_labels (key, locale, value) values
 ('ARENA_HIST_COL_TIME','ko','시간'),
 ('ARENA_HIST_COL_TIME','zh','时间'),
 ('ARENA_HIST_COL_TIME','ru','Время'),
-('ARENA_HIST_COL_TIME','ar','الوقت')
+('ARENA_HIST_COL_TIME','ar','الوقت'),
+('ARENA_READ_EMPTY_PANEL','en','The read shows here: the signal, its levels and why. Quick Research starts it.'),
+('ARENA_READ_EMPTY_PANEL','ko','분석이 여기에 표시됩니다: 신호, 가격대, 이유. 퀵 리서치로 시작합니다.'),
+('ARENA_READ_EMPTY_PANEL','zh','解读显示在这里：信号、关键价位和原因。点击快速研究开始。'),
+('ARENA_READ_EMPTY_PANEL','ru','Здесь появится разбор: сигнал, уровни и причины. Его запускает быстрое исследование.'),
+('ARENA_READ_EMPTY_PANEL','ar','تظهر القراءة هنا: الإشارة ومستوياتها وأسبابها. يبدأها البحث السريع.'),
+('ARENA_HIST_EMPTY','en','No reads yet. Your Quick and Deep reads are kept here.'),
+('ARENA_HIST_EMPTY','ko','아직 분석이 없습니다. 퀵·딥 리서치 결과가 여기에 보관됩니다.'),
+('ARENA_HIST_EMPTY','zh','还没有解读。你的快速和深度研究结果会保存在这里。'),
+('ARENA_HIST_EMPTY','ru','Пока нет разборов. Здесь сохраняются ваши быстрые и глубокие исследования.'),
+('ARENA_HIST_EMPTY','ar','لا توجد قراءات بعد. تُحفظ هنا نتائج البحث السريع والمعمّق.'),
+('ARENA_STRATEGY_NOTE_AUTO','en','No read has run yet. Run Quick Research and the read picks the strategy.'),
+('ARENA_STRATEGY_NOTE_AUTO','ko','아직 분석이 실행되지 않았습니다. 퀵 리서치를 실행하면 분석이 전략을 고릅니다.'),
+('ARENA_STRATEGY_NOTE_AUTO','zh','尚未运行解读。运行快速研究后，由解读选择策略。'),
+('ARENA_STRATEGY_NOTE_AUTO','ru','Разбор ещё не запускался. Запустите быстрое исследование, и разбор выберет стратегию.'),
+('ARENA_STRATEGY_NOTE_AUTO','ar','لم يُشغَّل أي تحليل بعد. شغّل البحث السريع ليختار التحليل الاستراتيجية.'),
+('ARENA_STRATEGY_NOTE_CUSTOM','en','Custom: only the indicators you tick are used. No strategy call is drawn.'),
+('ARENA_STRATEGY_NOTE_CUSTOM','ko','사용자 지정: 선택한 지표만 사용합니다. 전략 신호는 그려지지 않습니다.'),
+('ARENA_STRATEGY_NOTE_CUSTOM','zh','自定义：仅使用你勾选的指标，不绘制策略信号。'),
+('ARENA_STRATEGY_NOTE_CUSTOM','ru','Свой набор: используются только отмеченные индикаторы. Сигнал стратегии не рисуется.'),
+('ARENA_STRATEGY_NOTE_CUSTOM','ar','مخصص: تُستخدم المؤشرات التي تختارها فقط. لا يُرسم نداء استراتيجية.')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();

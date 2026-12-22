@@ -223,12 +223,12 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
             {t('EMA_SIGNAL_TITLE')}
           </div>
           <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt-dim)' }}>
-            {t('EMA_SIGNAL_SUBTITLE', { tf: tf.toUpperCase() })}
+            <span className="ema-desc">{t('EMA_SIGNAL_SUBTITLE', { tf: tf.toUpperCase() })}</span>
             {/* ONE VERDICT CHIP, NOT TWO (#1185, PM 2026-11-17): the choppiness reading used to sit beside the verdict as a second chip ("MIXED" next to "TRENDING SHORT"), which read as two contradicting verdicts. It is a quiet note under the title now, with the same tooltip. */}
             {!signal.loading && signal.chopRegime && (() => {
               const label = signal.chopRegime === 'choppy' ? t('EMA_SIGNAL_CHOP_CHOPPY') : signal.chopRegime === 'trending' ? t('EMA_SIGNAL_CHOP_TRENDING') : t('EMA_SIGNAL_CHOP_MIXED');
               const tipKey: LabelKey = signal.chopRegime === 'choppy' ? 'EMA_SIGNAL_CHOP_TIP_CHOPPY' : signal.chopRegime === 'trending' ? 'EMA_SIGNAL_CHOP_TIP_TRENDING' : 'EMA_SIGNAL_CHOP_TIP_MIXED';
-              return <span data-testid="ema-chop-note" title={t(tipKey, { index: String(signal.chopIndex?.toFixed(0) ?? '-'), tf: tf.toUpperCase() })} style={{ cursor: 'default' }}> · {t('EMA_SIGNAL_CHOP_LINE', { state: label })}</span>;
+              return <span data-testid="ema-chop-note" title={t(tipKey, { index: String(signal.chopIndex?.toFixed(0) ?? '-'), tf: tf.toUpperCase() })} style={{ cursor: 'default' }}><span className="ema-chop-dot"> · </span>{t('EMA_SIGNAL_CHOP_LINE', { state: label })}</span>;
             })()}
           </div>
         </div>
@@ -269,7 +269,7 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
           Past SIGNAL_OLD_BARS it says so in amber. Below it, the age alone is the honest statement -
           calling a 12-bar-old signal "recent" would be a judgement the threshold does not support. */}
       {!signal.loading && signal.verdict !== 'LOADING' && signal.signalBarsAgo != null && signal.signalDir && (
-        <div style={{
+        <div className="ema-age" style={{
           fontSize: 'var(--fs-caption)', marginBottom: 10, lineHeight: 1.4,
           color: signal.signalBarsAgo >= SIGNAL_OLD_BARS ? 'var(--amber)' : 'var(--txt3)',
         }}>
@@ -290,7 +290,7 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
           sentence for every state. Absent entirely when nothing is
           selected - the unpersonalised case has nothing to disclose. */}
       {!signal.loading && signal.verdict !== 'LOADING' && signal.selectionLabel && (
-        <div style={{
+        <div className="ema-detail" style={{
           display: 'flex', alignItems: 'center', gap: 6,
           fontSize: 'var(--fs-micro)', color: 'var(--amber)',
           marginBottom: 10, lineHeight: 1.4,
@@ -308,7 +308,7 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
           no markers (RSI is advisory and never participates), so keying this on the label would claim
           a filtering that did not happen. Says the same thing the chart caption does, from the panel. */}
       {!signal.loading && signal.verdict !== 'LOADING' && signal.markersFilteredBySelection && (
-        <div style={{
+        <div className="ema-detail" style={{
           display: 'flex', alignItems: 'center', gap: 6,
           fontSize: 'var(--fs-micro)', color: 'var(--txt2)',
           marginBottom: 10, lineHeight: 1.4,
@@ -348,7 +348,7 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
               {rows.map((c, i) => <i key={i} style={{ height: 4, background: c.pass === null ? 'var(--bdr2)' : tone(c.pass) }} />)}
             </div>
             {signal.conditions.filter(c => c.warn).map((c, i) => (
-              <div key={i} style={{ fontSize: 'var(--fs-caption)', color: 'var(--amber)', marginTop: 8, lineHeight: 1.45 }}>{c.detailKey ? t(c.detailKey) : c.detail}</div>
+              <div key={i} className="ema-detail" style={{ fontSize: 'var(--fs-caption)', color: 'var(--amber)', marginTop: 8, lineHeight: 1.45 }}>{c.detailKey ? t(c.detailKey) : c.detail}</div>
             ))}
             <button type="button" className="ema-all-toggle" aria-expanded={allChecks} onClick={() => setAllChecks(v => !v)}>{allChecks ? t('EMA_HIDE_CHECKS') : t('EMA_SEE_ALL_CHECKS', { n: checks.length })}</button>
             <table className="ema-ledger-table" style={{ width: '100%', borderCollapse: 'collapse', marginTop: 16, fontSize: 'var(--fs-caption)' }}>

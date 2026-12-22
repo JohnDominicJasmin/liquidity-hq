@@ -80,13 +80,13 @@ function BiasBadge({ bias }: { bias: Bias }) {
   const border = bias === 'bullish' ? 'color-mix(in srgb, var(--green-2) 40%, transparent)' : bias === 'bearish' ? 'color-mix(in srgb, var(--red) 40%, transparent)' : 'var(--border-input)';
   const bg = bias === 'bullish' ? 'color-mix(in srgb, var(--green-2) 12%, transparent)' : bias === 'bearish' ? 'color-mix(in srgb, var(--red) 12%, transparent)' : 'transparent';
   return (
-    <span style={{
+    <span className="tf-bias" style={{
       display: 'inline-flex', alignItems: 'center', gap: 4,
       padding: '2px 8px', borderRadius: 6,
       border: `1px solid ${border}`, background: bg,
       fontSize: 'var(--fs-caption)', fontWeight: 600, color, whiteSpace: 'nowrap',
     }}>
-      {icon} {label}
+      <span className="tf-bias-icon">{icon} </span>{label}
     </span>
   );
 }
@@ -107,7 +107,7 @@ function RsiRow({ tf, rsi, bias, last, locked }: { tf: string; rsi: number | nul
   if (locked) { rsi = null; bias = 'unknown'; }   // no reading, same as an absent RSI (#1185)
   const pct = rsi != null ? Math.min(100, Math.max(0, rsi)) : 0;
   return (
-    <div style={{
+    <div className="tf-row" style={{
       display: 'grid',
       gridTemplateColumns: '28px 1fr 34px 84px',
       gap: 8,
@@ -264,15 +264,15 @@ export default function MultiTFAlignment({ coin: coinProp }: { coin?: string }) 
         <div style={{ minWidth: 0, flex: '1 1 auto' }}>
           {/* The title WRAPS (PM: a cut-off title hides what the card is, and Russian is where it would cut): the label class is nowrap + ellipsis for the one-line cards, so this one opts out. */}
           <div className="edge-card-label" style={{ marginBottom: 2, whiteSpace: 'normal', overflow: 'visible', textOverflow: 'clip', overflowWrap: 'break-word' }}>
-            <Tip width={240} text={t('MULTI_TF_ALIGNMENT_TOOLTIP')}>
+            <Tip width={240} text={`${t('MULTI_TF_ALIGNMENT_TOOLTIP')} ${t('MULTI_TF_ALIGNMENT_SUBTITLE', { coin: coin.toUpperCase() })} ${footerText}`.trim()}>
               {t('MULTI_TF_ALIGNMENT_TITLE')}
             </Tip>
           </div>
-          <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>
+          <div className="tf-sub" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>
             {t('MULTI_TF_ALIGNMENT_SUBTITLE', { coin: coin.toUpperCase() })}
           </div>
         </div>
-        <span style={{
+        <span className="tf-verdict" style={{
           display: 'inline-flex', alignItems: 'center',
           padding: '3px 10px', borderRadius: 6,
           border: `1px solid ${verdictBorder}`, background: verdictBg,
@@ -284,7 +284,7 @@ export default function MultiTFAlignment({ coin: coinProp }: { coin?: string }) 
       </div>
 
       {/* Column headers */}
-      <div style={{
+      <div className="tf-cols" style={{
         display: 'grid', gridTemplateColumns: '28px 1fr 34px 84px', gap: 8,
         marginTop: 12, marginBottom: 0,
       }}>
@@ -303,7 +303,7 @@ export default function MultiTFAlignment({ coin: coinProp }: { coin?: string }) 
       <RsiRow tf="1M"  rsi={rsiMonthly} bias={biasMonthly} last />
 
       {/* Footer */}
-      <div style={{
+      <div className="tf-foot" style={{
         marginTop: 10, padding: '8px 10px', borderRadius: 8,
         background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)',
         fontSize: 'var(--fs-caption)', color: 'var(--txt2)',

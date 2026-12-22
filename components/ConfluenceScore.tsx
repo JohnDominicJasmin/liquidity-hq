@@ -232,7 +232,7 @@ export default function ConfluenceScore(
       <div className="sms-header">
         <div>
           <div className="sms-title">
-            <Tip text={t('CONFLUENCE_SCORE_TOOLTIP')}>
+            <Tip text={!perpCaution && perpLine && perpSpot?.lean !== 'unknown' ? `${t('CONFLUENCE_SCORE_TOOLTIP')} ${perpLine}` : t('CONFLUENCE_SCORE_TOOLTIP')}>
               {t('CONFLUENCE_SCORE_TITLE')}
             </Tip>
           </div>
@@ -244,7 +244,7 @@ export default function ConfluenceScore(
       </div>
 
       {macroCol && (
-        <div style={{
+        <div className="sms-macro" title={[...macro.reasons.map((r, i) => reasonText(macro.reasonParts?.[i], r, t)), ...(perpCaution && perpLine ? [perpLine] : [])].join(' · ')} style={{
           margin: '0 14px 10px', fontSize: 'var(--fs-caption)', fontWeight: 600, lineHeight: 1.5,
           color: macroCol, padding: '8px 10px', borderRadius: 8,
           background: withAlpha(macroCol, '14'), border: `0.5px solid ${withAlpha(macroCol, '44')}`,
@@ -256,7 +256,7 @@ export default function ConfluenceScore(
 
       {/* balanced / spot-led: shown, but not dressed as a warning. */}
       {!perpCaution && perpLine && (
-        <div data-testid="confluence-perp-line" style={{
+        <div className="sms-perp-note" data-unusual={perpSpot?.lean === 'unknown' ? '1' : '0'} data-testid="confluence-perp-line" style={{
           margin: '0 14px 10px', fontSize: 'var(--fs-caption)', fontWeight: 600, lineHeight: 1.5,
           color: 'var(--txt3)', padding: '8px 10px', borderRadius: 8,
           background: 'var(--bg2)', border: '0.5px solid var(--bdr)',

@@ -2960,7 +2960,7 @@ function ArenaContent() {
             const w = emaVerdictWords(emaSignal.verdict, t);
             return { loading: emaSignal.loading || emaSignal.verdict === 'LOADING', error: !!emaSignal.error, locked: !!emaSignal.signalLock, aboveCeiling: aboveAnalysisCeiling, text: w.text, tone: w.tone };
           })(),
-          strategy: { picked: !!findStrategy(arenaStrategy), loading: strategyState.loading, unavailable: !!(strategyState.unavailable || strategyState.error || strategyState.unsupportedTf), side: sideOfStrategy(strategyState) },
+          strategy: { picked: !!findStrategy(arenaStrategy), custom: !findStrategy(arenaStrategy) && strategySelection.length > 0, loading: strategyState.loading, unavailable: !!(strategyState.unavailable || strategyState.error || strategyState.unsupportedTf), side: sideOfStrategy(strategyState) },
         }}
       />
       </div>
@@ -3160,7 +3160,7 @@ function ArenaContent() {
       {/* The Undo toast and the phone Undo row are mounted OUTSIDE the history gate (QA, 142h): Clear empties the list, and a host inside the gate left with it, so nothing offered Undo while the clear still went through after 6 s. */}
       {undo.node}
       <div className="arena-pane" data-pane="history" data-seq="1" data-arena-part="session-history" role="tabpanel" aria-labelledby="arena-tab-history">
-      {history.length === 0 && <div style={{ marginTop: 20 }}>{undo.inlineFor('history')}</div>}
+      {history.length === 0 && <div style={{ marginTop: 20 }}>{undo.inlineFor('history')}<p className="arena-hist-empty" data-testid="arena-history-empty">{t('ARENA_HIST_EMPTY')}</p></div>}
       {history.length > 0 && (
         <div style={{ marginTop: 20 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
@@ -3791,6 +3791,8 @@ function ArenaContent() {
           </div>
         );
       })()}</div>)}
+      {/* THE AI READ PANEL BEFORE A READ (approved Arena layout, 2026-12-22): from 981 px the right column is not left empty; one line says what the panel will show and what starts it. Hidden by CSS the moment a read, a loading line or an error is there. */}
+      {!readLoading && !readError && <div className="arena-read-empty" data-arena-part="read-empty">{t('ARENA_READ_EMPTY_PANEL')}</div>}
       </div>
 
       {/* AI long-form reasoning / chart read / patterns - only when a read has run */}
