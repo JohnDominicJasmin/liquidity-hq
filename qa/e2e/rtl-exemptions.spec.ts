@@ -137,7 +137,7 @@ test.describe('quantitative axes are exempt from RTL mirroring', () => {
         outer: for (const id of ids) for (const sel of [`[data-arena-tab-wide="${id}"]`, `[data-arena-tab="${id}"]`]) {
           const t = page.locator(sel).first(); if (!(await t.isVisible().catch(() => false))) continue;
           await t.click(); await page.waitForTimeout(1200);
-          if ((await page.locator('[dir="ltr"]:visible').count()) > 0) break outer; break;
+          if ((await page.locator('body [dir="ltr"]:visible').count()) > 0) break outer; break;   /* body: the html element itself carries dir=ltr and would stop the scan at the first tab */
         }
       }
 
