@@ -4,7 +4,7 @@
  *   N3 a failed settings read: ONE message (role alert) and one Try again on every tab, the Strategy panel carries no copy of it; Try again works and clears it
  *   N4 the daily counts show the real limits of the plan (lib/limits.ts AI_LIMITS) and the reset time on the user's own clock (the browser runs in Asia/Kolkata: midnight UTC is 5:30 AM there) */
 import { test, expect, type Page } from '@playwright/test';
-import { signedInContext, gotoSignedIn, setLayer, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
+import { signedInContext, gotoSignedIn, openStrategyPanel, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
 import { installSyntheticSocket } from './_fixtures';
 import { AI_LIMITS } from '../../lib/limits';
@@ -116,7 +116,7 @@ test('N3p a failed settings read on a phone: one message and one Try again on ea
   } finally { await ctx.close().catch(() => {}); }
 });
 
-/* N5 (#3504, PM from the #3503 shots): with the Hyperliquid levels unavailable the note is drawn in the chart's TOP-LEFT stack, not over the time labels at the bottom (it did at 981 px) */
+/* N5 (#3504, PM from the #3503 shots): with the Hyperliquid levels unavailable the note is drawn in the chart's TOP-LEFT stack, not over the time labels at the bottom (it did at 981 px). The note exists only while the Liq layer is ON and the coin has liquidation data (show = showLiq && liqButtonShown), so the test first PROVES both: from 981 px the toolbar's Liq button is on screen (that is liqButtonShown) and pressed; on a phone the switch is the 'Liq clusters' chip in the Strategy tab, which is clicked for real until it reads on. If the precondition cannot be reached it says so loudly and fails with that reason instead of passing on nothing. */
 for (const w of [390, 981, 1280]) test(`N5 ${w}: the Hyperliquid-unavailable note is at the top of the chart, clear of the time labels`, async ({ browser }) => {
   test.setTimeout(300_000);
   const ctx = await signedInContext(browser, 'a', { viewport: { width: w, height: w < 500 ? 844 : 900 } });
@@ -124,12 +124,57 @@ for (const w of [390, 981, 1280]) test(`N5 ${w}: the Hyperliquid-unavailable not
   const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);
   await page.route('**/api/hl-levels**', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"qa-stub"}' }));
   try {
-    await gotoSignedIn(page, '/arena?coin=btc&tf=15m'); await page.waitForTimeout(9000); if (w >= 981) await setLayer(page, 'liq', true).catch(() => {});   /* on a phone the layer's chip state is not an aria-pressed control the helper can read: leave the default (Liq on) alone */
-    console.log(`[N5] ${w} liq controls: ${JSON.stringify(await page.evaluate(() => Array.from(document.querySelectorAll('button')).filter((b) => /^\s*Liq/i.test(b.textContent ?? '')).map((b) => ({ t: (b.textContent ?? '').trim().slice(0, 20), pressed: b.getAttribute('aria-pressed'), checked: b.getAttribute('aria-checked'), on: b.classList.contains('on'), vis: b.getBoundingClientRect().width > 0 }))))}`);
-    const note = page.getByTestId('chart-hl-unavailable'); await expect(note, 'no Hyperliquid-unavailable note with the levels answering 503').toBeVisible({ timeout: 40_000 });
+    await gotoSignedIn(page, '/arena?coin=btc&tf=15m'); await page.waitForTimeout(9000);
+    let liqState = 'unknown';
+    if (w >= 981) {
+      const btn = page.locator('[data-arena-part="chart-controls"] button, .klc-tool-btn').filter({ hasText: /^\s*Liq/i }).first();
+      try { await btn.waitFor({ state: 'visible', timeout: 60_000 }); } catch { throw new Error('PRECONDITION NOT REACHED at ' + w + ': the toolbar has no Liq button, so this coin has no liquidation data on the runner (liqButtonShown is false) and the note cannot exist'); }
+      for (let k = 0; k < 3 && (await btn.getAttribute('aria-pressed')) !== 'true'; k++) { await btn.click({ timeout: 8_000 }); await page.waitForTimeout(700); }
+      liqState = String(await btn.getAttribute('aria-pressed'));
+    } else {
+      await openStrategyPanel(page);
+      const chip = page.locator('.strat-layer-chip').filter({ hasText: /Liq/i }).first(); await chip.waitFor({ state: 'visible', timeout: 20_000 });
+      const read = async () => (await chip.getAttribute('aria-checked')) ?? (await chip.getAttribute('aria-pressed'));
+      for (let k = 0; k < 3 && (await read()) !== 'true'; k++) { await chip.click({ timeout: 8_000 }); await page.waitForTimeout(700); }
+      liqState = String(await read());
+      await page.locator('[data-testid="arena-tabs"] [data-arena-tab="ai-read"]').first().click(); await page.waitForTimeout(500);
+    }
+    console.log(`[N5] ${w} Liq control reads ${liqState}`);
+    expect(liqState, 'the Liq layer could not be switched on (PRECONDITION)').toBe('true');
+    const note = page.getByTestId('chart-hl-unavailable'); await expect(note, 'Liq is ON, /api/hl-levels answers 503 and NO note is drawn: the user sees missing levels with no reason (APP DEFECT)').toBeVisible({ timeout: 40_000 });
     expect(await note.getAttribute('role'), 'the note is not a status').toBe('status');
     const m = await page.evaluate(() => { const n = document.querySelector('[data-testid="chart-hl-unavailable"]') as HTMLElement; const c = document.querySelector('[data-arena-part="chart"]') as HTMLElement; const r = n.getBoundingClientRect(); const cr = c.getBoundingClientRect(); return { top: Math.round(r.top - cr.top), bottom: Math.round(r.bottom - cr.top), chartH: Math.round(cr.height), left: Math.round(r.left - cr.left), inside: r.top >= cr.top - 1 && r.bottom <= cr.bottom + 1 }; });
     console.log(`[N5] ${w} ${JSON.stringify(m)}`);
     expect(m.inside, 'the note is outside the chart').toBe(true); expect(m.bottom, 'the note is not in the top part of the chart').toBeLessThan(110); expect(m.chartH - m.bottom, 'the note is within 40 px of the chart bottom, where the time labels are').toBeGreaterThan(40);
+  } finally { await ctx.close().catch(() => {}); }
+});
+
+/* N2s (PM, 2026-12-23): THE SQUEEZE LINE IN EVERY STATE, with the scanner's inputs answered by page.route (the runner's own feed never has one). The squeeze engine scores the account ratio (Bybit long / short share, `/api/market/account-ratio?period=1h`) and the funding rate; the stub answers every coin the same way:
+ *   building   shortRatio 0.70 for every coin  (shorts crowded: a squeeze building)  -> the line says "Squeeze building" and not "flush risk"
+ *   flush      longRatio 0.70 for every coin   (longs crowded: a flush risk)         -> "Squeeze flush risk" and not "building"
+ *   neither    0.50 / 0.50                                                          -> no line
+ *   failed     the route answers 500                                                -> no line (two inputs are not there: nothing is claimed) */
+import { BYBIT_SYMS } from '../../lib/coins';
+const SCENES: Array<{ name: string; ratio: { longRatio: number; shortRatio: number } | 'fail'; want: RegExp | null; not: RegExp | null }> = [
+  { name: 'building', ratio: { longRatio: 0.3, shortRatio: 0.7 }, want: /building/i, not: /flush/i },
+  { name: 'flush risk', ratio: { longRatio: 0.7, shortRatio: 0.3 }, want: /flush risk/i, not: /building/i },
+  { name: 'neither', ratio: { longRatio: 0.5, shortRatio: 0.5 }, want: null, not: null },
+  { name: 'failed', ratio: 'fail', want: null, not: null },
+];
+for (const sc of SCENES) test(`N2s ${sc.name}: the squeeze line says the right words, or does not show`, async ({ browser }) => {
+  test.setTimeout(240_000);
+  const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 900 } });
+  await ctx.addInitScript(() => { try { localStorage.setItem('lhq_lang_v1', 'en'); localStorage.setItem('lhq_analytics_consent_v1', 'denied'); } catch { /* private */ } });
+  const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);
+  await page.route('**/api/market/account-ratio**', (route) => (sc.ratio === 'fail'
+    ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"qa-stub"}' })
+    : route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: Object.fromEntries(Object.values(BYBIT_SYMS).map((sym) => [sym, sc.ratio])) }) })));
+  try {
+    await gotoSignedIn(page, '/arena?coin=btc&tf=15m'); await page.waitForTimeout(12_000);
+    await page.locator('[data-arena-tab-wide="market"]').first().click(); await page.waitForTimeout(2500);
+    const note = page.getByTestId('market-squeeze-note'); const n = await note.count(); const text = n ? ((await note.first().innerText()) ?? '').replace(/\s+/g, ' ') : '';
+    console.log(`[N2s] ${sc.name} count ${n} text "${text}"`);
+    if (sc.want) { expect(n, `${sc.name}: no squeeze line although every coin reports it`).toBe(1); expect(text, `${sc.name}: wrong words`).toMatch(/squeeze/i); expect(text).toMatch(sc.want); if (sc.not) expect(text, `${sc.name}: the other state's words are in the line`).not.toMatch(sc.not); }
+    else expect(n, `${sc.name}: a squeeze line shows although nothing is building (${text})`).toBe(0);
   } finally { await ctx.close().catch(() => {}); }
 });
