@@ -2375,7 +2375,7 @@ button.tg-action-btn:disabled { opacity: 1; background: var(--bg3); border-color
      OF THEM (#1263): it is one tap that asks the AI for lines, no precision needed, so it stays (`.klc-ds-btn`).
      The rule used to hide every `.klc-tool-btn` that was not a timeframe, Clear or Fullscreen, which removed Draw
      Structure from phones as collateral - on production too. */
-  .klc-tool-btn:not(.klc-tf-btn):not(.klc-clear):not(.klc-fullscreen-btn):not(.klc-ds-btn) { display: none !important; }
+  .klc-tool-btn:not(.klc-tf-btn):not(.klc-clear):not(.klc-fullscreen-btn):not(.klc-ds-btn):not(.klc-more-btn):not(.klc-layers-btn) { display: none !important; }
   .klc-sep { display: none !important; }
   /* THE DRAW STRUCTURE MENU CANNOT SPILL OFF A PHONE BY CONSTRUCTION. It is normally anchored to its own button
      (`left: 0`), so where it lands depends on where that button sits in the toolbar, which varies with the
@@ -10159,10 +10159,6 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-term-wrap [data-pane][data-seq="2"] { order: 12; }
   .arena-term-wrap [data-pane][data-seq="3"] { order: 13; }
   .arena-term-wrap [data-pane][data-seq="4"] { order: 14; }
-  .arena-term-wrap[data-ptab="ai-read"] [data-pane]:not([data-pane="ai-read"]),
-  .arena-term-wrap[data-ptab="signals"] [data-pane]:not([data-pane="signals"]),
-  .arena-term-wrap[data-ptab="market"] [data-pane]:not([data-pane="market"]),
-  .arena-term-wrap[data-ptab="history"] [data-pane]:not([data-pane="history"]) { display: none; }
   body:has(.arena-term-wrap:not([data-ptab="history"])) [data-arena-part="how-to-read"] { display: none; }
 }
 /* PHONES ONLY: no drag bar under the chart (it fights scrolling); the chart keeps the height it has. */
@@ -10578,4 +10574,137 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-ws-chart > .arena-ws-a, .arena-ws-chart > .arena-strat-wrap { align-self: start; }
   .arena-ws-tf > .edge-card { height: 100%; box-sizing: border-box; }
   body:has(.arena-ws-rail) .ob-checklist.ob-checklist-mini { bottom: 6px; }
+}
+
+/* ARENA PHONE AND TABLET (approved by the owner, 2026-12-22; up to 980 px). One grid column: the coin picker and the four icon buttons share the first row, then the verdict row, the small market line, the chart,
+   the strategy row, seven tabs, the open tab's blocks, the daily counts and "How this page works". Containers are `display: contents`, so every block is an item of this grid and `order` sequences them. */
+.arena-verdict-label-short, .cms-lbl-short, .cms-strip-extra, .arena-ico, .arena-ico-lock, .arena-set-alert-phone-out, .arena-phone-bell, .klc-more-btn, .klc-layers-btn, .klc-fs-text, .arena-strat-less-phone { display: none; }
+.klc-tf-group { display: contents; }
+@media (max-width: 980px) {
+  .arena-term-wrap { display: grid; grid-template-columns: minmax(0, 1fr) repeat(4, 44px); column-gap: 6px; align-content: start; }
+  .arena-term-wrap > *, .arena-head > *, .arena-ws > *, .arena-ws-chart > *, .arena-ws-main > *, .arena-ws-body > *, .arena-ws-rail > *, .arena-below-chart > *, .arena-run-row > * { grid-column: 1 / -1; min-width: 0; }
+  .arena-term-wrap .arena-ws-a { order: 5; }
+  .arena-term-wrap .arena-strat-wrap { order: 6; }
+  .arena-term-wrap .arena-line-wrap { display: none; }
+  .arena-term-wrap .arena-tabs-row { order: 8; margin-top: 0; }
+  .arena-term-wrap .arena-ask-dock { display: none; }
+  .arena-term-wrap .arena-ws-strat { order: 11; margin: 8px 0 0; }
+  .arena-term-wrap .arena-below-chart { display: contents; }
+  .arena-term-wrap .arena-below-chart > * { order: 12; }
+  .arena-term-wrap .arena-below-chart > [data-arena-part="price-alert-form"] { order: 11; }
+  .arena-term-wrap .arena-below-chart > [data-arena-part="read-counts"] { order: 89; grid-column: 1 / span 2; align-self: center; margin-top: 8px; }
+  .arena-below-chart:has([data-arena-part="read-result"]) .arena-read-empty { display: none; }
+  .arena-read-empty { font-size: var(--fs-label); color: var(--txt3); }
+  .arena-term-wrap .arena-below-chart > [data-arena-part="read-buttons"] { order: 1; }
+  .arena-term-wrap .arena-run-row { display: contents !important; }
+  .arena-term-wrap .arena-run-row > button { grid-row: 1; grid-column: 2; order: 1; width: 44px !important; min-width: 44px; height: 44px; min-height: 44px; margin: 0 !important; padding: 0 !important; position: relative; display: inline-flex !important; align-items: center; justify-content: center; border: 0 !important; border-radius: 10px; background: var(--bg3) !important; color: var(--txt) !important; font-size: 0; line-height: 0; }
+  .arena-term-wrap .arena-run-row > button:nth-child(2) { grid-column: 3; }
+  .arena-term-wrap .arena-run-row > button:nth-child(3) { grid-column: 4; }
+  .arena-term-wrap .arena-run-row > button:nth-child(4) { grid-column: 5; }
+  .arena-term-wrap .arena-run-row > button.arena-quick-btn { background: var(--accent) !important; color: var(--on-accent) !important; }
+  .arena-term-wrap .arena-run-row > button:disabled, .arena-term-wrap .arena-run-row > button[aria-disabled="true"] { opacity: 0.5; cursor: default; }
+  .arena-term-wrap .arena-run-row > button:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+  .arena-term-wrap .arena-run-row > button .arena-ico { display: block; }
+  .arena-term-wrap .arena-run-row > button .arena-ico-lock { display: inline-flex; position: absolute; top: 3px; right: 3px; width: 14px; height: 14px; align-items: center; justify-content: center; border-radius: 50%; background: var(--bg2); color: var(--accent-2); }
+  .arena-term-wrap .arena-run-row > .arena-set-alert-phone-out { display: inline-flex !important; }
+  .arena-term-wrap .arena-run-row > button .arena-btn-txt { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
+  .arena-term-wrap .arena-run-row > button[aria-busy="true"] .arena-ico { animation: arenaIcoPulse 1.1s ease-in-out infinite; }
+  .arena-term-wrap .arena-run-row > :nth-child(n+5) { order: 10; grid-column: 1 / -1; }
+  .arena-term-wrap .arena-run-row .usage-inline { display: none !important; }
+  .arena-term-wrap .arena-run-row .arena-sound-link { margin: 0; }
+  /* the tab blocks: only the open tab's blocks are drawn */
+  .arena-term-wrap[data-ptab="ai-read"] [data-ptp]:not([data-ptp="ai-read"]),
+  .arena-term-wrap[data-ptab="strategy"] [data-ptp]:not([data-ptp="strategy"]),
+  .arena-term-wrap[data-ptab="ribbon"] [data-ptp]:not([data-ptp="ribbon"]),
+  .arena-term-wrap[data-ptab="signals"] [data-ptp]:not([data-ptp="signals"]),
+  .arena-term-wrap[data-ptab="times"] [data-ptp]:not([data-ptp="times"]),
+  .arena-term-wrap[data-ptab="market"] [data-ptp]:not([data-ptp="market"]),
+  .arena-term-wrap[data-ptab="history"] [data-ptp]:not([data-ptp="history"]) { display: none; }
+  .arena-term-wrap[data-ptab="ai-read"] .arena-below-chart > :not([data-arena-part="read-buttons"]):not([data-arena-part="read-counts"]):not([data-ptp]) { display: block; }
+  .arena-term-wrap:not([data-ptab="ai-read"]) .arena-below-chart > :not([data-arena-part="read-buttons"]):not([data-arena-part="read-counts"]) { display: none; }
+  .arena-term-wrap[data-ptab="strategy"] .arena-ws-strat { display: block; }
+  .arena-term-wrap[data-layers="1"] .arena-ws-strat { display: none; }
+  .arena-term-wrap[data-layers="1"][data-ptab="strategy"] .arena-ws-strat { display: block; }
+  /* one strategy picker: the row under the chart; the panel keeps the layers and the settings */
+  .arena-ws-strat .strat-sect-pick .strat-sel, .arena-ws-strat .strat-sect-run, .arena-strat-layers { display: none; }
+  .arena-ws-strat .strat-panel > .strat-head { display: none; }
+  /* the header: coin picker (left) and the four icons (right) */
+  .arena-head > [data-testid="scanner-trigger"] { order: 1; grid-column: 1; grid-row: 1; position: static !important; margin: 0 !important; align-self: center; }
+  .arena-head > [data-testid="scanner-trigger"] > div:first-child { background: none !important; border: 0 !important; padding: 0 !important; width: auto !important; gap: 8px !important; min-height: 44px; }
+  .arena-head > [data-testid="scanner-trigger"] > div:first-child > button { flex: 0 1 auto !important; gap: 8px !important; min-height: 44px; }
+  .arena-head > [data-testid="scanner-trigger"] > div:first-child > button > span:nth-child(1) { display: none; }
+  .arena-head > [data-testid="scanner-trigger"] > div:first-child > button > span:nth-child(2) { border: 0 !important; background: none !important; padding: 0 !important; font-size: 15px !important; font-weight: 700 !important; color: var(--txt) !important; }
+  .arena-head > [data-testid="scanner-trigger"] > div:first-child > button > span[style*="flex: 1"], .arena-head-health, .arena-head > [data-testid="scanner-trigger"] [data-arena-part="coin-grade"], .arena-head > [data-testid="scanner-trigger"] [data-arena-part="coin-alert-bell"] { display: none !important; }
+  .arena-head-px { display: inline-flex; align-items: baseline; gap: 6px; min-width: 0; }
+  .arena-head-price { font-size: 15px; font-weight: 600; color: var(--txt); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .arena-head-chg { font-size: var(--fs-caption); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .arena-head-chg[data-dir="up"] { color: var(--green-fg, var(--green)); }
+  .arena-head-chg[data-dir="down"] { color: var(--red); }
+  .arena-head .scanner-flyout { width: calc(100vw - 32px); max-width: 640px; right: auto !important; }
+  .arena-head > [role="status"] { order: 2; }
+  /* the verdict row */
+  .arena-head > .arena-verdicts { order: 3; display: flex; justify-content: space-between; gap: 6px; padding: 2px 0 4px; }
+  .arena-verdict { flex: 1 1 auto; min-width: min-content; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 0; min-height: 44px; padding: 0; background: none; border: 0; border-radius: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+  .arena-verdict-label-full { display: none; }
+  .arena-verdict-label-short { display: inline; }
+  .arena-verdict-label { font-size: 11px; line-height: 1.35; color: var(--txt3); }
+  .arena-verdict-text { font-size: 13px; line-height: 1.25; font-weight: 600; color: var(--txt); overflow-wrap: break-word; }
+  .arena-verdict[data-tone="bull"] .arena-verdict-text { color: var(--green-fg, var(--green)); }
+  .arena-verdict[data-tone="bear"] .arena-verdict-text { color: var(--red); }
+  .arena-verdict[data-tone="warn"] .arena-verdict-text { color: var(--amber); }
+  .arena-verdict[data-tone="muted"] .arena-verdict-text { color: var(--txt2); font-weight: 400; }
+  .arena-verdict:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+  .arena-term-wrap > [data-testid="tradfi-note"], .arena-term-wrap > [data-testid="tradfi-caveat"] { order: 4; }
+  /* the one small line: VWAP, OI, funding, health */
+  .arena-mkt-strip { display: block; margin: 0 0 4px; }
+  .arena-mkt-strip .cms-strip { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 12px; font-size: 12px; line-height: 1.5; color: var(--txt3); }
+  .arena-mkt-strip .cms-strip-item { display: inline-flex; align-items: baseline; gap: 5px; }
+  .arena-mkt-strip .cms-strip-sub, .arena-mkt-strip .cms-lbl-full, .arena-mkt-strip .tip-icon { display: none; }
+  .arena-mkt-strip .cms-lbl-short { display: inline; }
+  .arena-mkt-strip .cms-strip-extra { display: inline-flex; }
+  .arena-mkt-strip .cms-strip-label { color: var(--txt3); }
+  .arena-mkt-strip .cms-strip-val { font-weight: 600; font-variant-numeric: tabular-nums; }
+  /* the stricter switch lives in the Ribbon tab, not under the chart */
+  .arena-antichop-row { display: none !important; }
+  .arena-antichop-card { display: inline-flex; align-items: center; gap: 8px; }
+  .ema-head-action { display: block; }
+  /* seven tabs: one scrolling strip */
+  .arena-term-wrap .arena-tabs-narrow { display: flex; overflow-x: auto; scrollbar-width: none; padding: 0; }
+  .arena-term-wrap .arena-tabs-narrow::-webkit-scrollbar { display: none; }
+  .arena-term-wrap .arena-tabs-narrow .arena-tab { flex: 1 0 auto; min-width: 44px; padding: 0 5px; font-size: 13px; }
+  /* the counts and the help link close the page */
+  .arena-term-wrap [data-arena-part="first-visit-hint"] { order: 88; }
+  .arena-head > [data-arena-part="title-howto"] { order: 90; grid-column: 3 / -1; padding: 8px 0 0 !important; align-self: center; }
+  .arena-head > [data-arena-part="title-howto"] .arena-title { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .arena-head > [data-arena-part="title-howto"] > div { justify-content: flex-start; }
+  .arena-head > [data-arena-part="title-howto"] > div > span { margin-left: 0 !important; }
+  .arena-phone-bell { display: inline-flex; align-items: center; min-height: 44px; padding: 0; background: none; border: 0; color: var(--txt2); font: inherit; font-size: var(--fs-caption); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+  .arena-phone-bell[aria-pressed="true"] { color: var(--green-fg, var(--green)); }
+  .arena-phone-bell:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+  /* the chart toolbar's Layers and Full screen, in words */
+  .klc-toolbar .klc-layers-btn { display: inline-flex !important; }
+  .klc-toolbar .klc-fs-glyph { display: none; }
+  .klc-toolbar .klc-fs-text { display: inline; }
+  .klc-toolbar .klc-fullscreen-btn { width: auto; padding: 0 8px; }
+  .klc-fs-wrap .klc-ws-dot { display: none; }
+}
+@keyframes arenaIcoPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .arena-term-wrap .arena-run-row > button[aria-busy="true"] .arena-ico { animation: none; } }
+/* PHONES (up to 640 px): the toolbar is ONE row: timeframes (the four less-used ones behind "More"), Layers, Full screen. No row-count flips, so nothing below it moves. */
+@media (max-width: 640px) {
+  .arena-term-wrap .klc-toolbar { flex-wrap: nowrap; min-height: 40px !important; align-content: center; padding-left: 4px; padding-right: 4px; gap: 2px; overflow: hidden; }
+  .arena-term-wrap .klc-toolbar .klc-tf-group { display: flex; flex: 1 1 auto; min-width: 0; align-items: center; overflow-x: auto; scrollbar-width: none; }
+  .arena-term-wrap .klc-toolbar .klc-tf-group::-webkit-scrollbar { display: none; }
+  .arena-term-wrap .klc-toolbar .klc-tool-btn { font-size: 12px; padding-left: 5px; padding-right: 5px; min-height: 36px; }
+  .arena-term-wrap .klc-toolbar .klc-tf-btn { flex: 0 0 auto; }
+  .arena-term-wrap .klc-toolbar .klc-more-btn, .arena-term-wrap .klc-toolbar .klc-layers-btn, .arena-term-wrap .klc-toolbar .klc-fullscreen-btn { background: none; border-color: transparent; color: var(--txt2); }
+  .arena-term-wrap .klc-toolbar .klc-more-btn.on { color: var(--accent-2); }
+  .arena-term-wrap .klc-toolbar .klc-tf-extra:not(.on) { display: none; }
+  .arena-term-wrap .klc-toolbar[data-more="1"] .klc-tf-extra { display: inline-flex; }
+  .arena-term-wrap .klc-toolbar .klc-more-btn { display: inline-flex !important; flex: 0 0 auto; }
+  .arena-term-wrap .klc-toolbar > .klc-ds-wrap, .arena-term-wrap .klc-toolbar > .klc-draw-wrap, .arena-term-wrap .klc-toolbar > .klc-sep { display: none !important; }
+  .arena-term-wrap .klc-toolbar[data-more="1"] { flex-wrap: wrap; overflow: visible; }
+  .arena-term-wrap .klc-toolbar[data-more="1"] > .klc-ds-wrap { display: block !important; order: 6; }
+  .arena-term-wrap .klc-toolbar > span[style*="margin-left"] { display: none; }
+  .klc-toolbar .klc-layers-btn, .klc-toolbar .klc-fullscreen-btn { flex: 0 0 auto; }
 }

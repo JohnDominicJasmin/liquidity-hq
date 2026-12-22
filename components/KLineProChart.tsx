@@ -462,6 +462,8 @@ interface Props {
   /* From 981 px the EMA ribbon and RSI switches are in the chart toolbar, with S/R and Liq (approved Arena layout, 2026-12-22); the page owns the state, as for the others. Omitted = no button. */
   onShowEmaChange?: (next: boolean) => void;
   onShowRsiChange?: (next: boolean) => void;
+  /** The phone toolbar's Layers button (up to 980 px): the page opens its Strategy tab, where the layer switches are. */
+  onOpenLayers?: () => void;
   /** The only venue in the stored 24 h liquidation history, when it is just one: the Liq button then says so instead of looking complete. */
   liqHistOnly?: 'BN' | 'BB' | null;
   /** The stored 24 h liquidation history behind the clusters is incomplete. */
@@ -495,6 +497,8 @@ interface Props {
 }
 
 const TFS: ChartTf[] = ['1m','5m','15m','30m','1h','2h','4h','1d','1w','1M'];
+/** Behind "More" on a phone. */
+const PHONE_EXTRA_TFS: ChartTf[] = ['30m', '2h', '1w', '1M'];
 
 let emaSignalOverlayRegistered = false;
 let emaRibbonLineRegistered = false;
@@ -726,7 +730,7 @@ function qaForcedChartFailure(): QaChartFailMode | null {
   return v === 'override-throw' || v === 'create-null' || v === 'create-throw' ? v : null;
 }
 
-export default function KLineProChart({ onShowEmaChange, onShowRsiChange, coin, tf, onTfChange, result, emaSignal, chartAlerts, onAlertMove, gexLevels, liqClusters, liqLevels, liqHistOnly, liqHistPartial, liqHistStatus, liqHistDays, liqHistReadAt, onStructure, onLiveBars, indicators, indicatorParams, showSR, onShowSRChange, showLiq, onShowLiqChange, showEma = true, showRsi = true, onUnlock, strategyOverlay, readDrawing, strategyBoxName, strategyNoSetup }: Props) {
+export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpenLayers, coin, tf, onTfChange, result, emaSignal, chartAlerts, onAlertMove, gexLevels, liqClusters, liqLevels, liqHistOnly, liqHistPartial, liqHistStatus, liqHistDays, liqHistReadAt, onStructure, onLiveBars, indicators, indicatorParams, showSR, onShowSRChange, showLiq, onShowLiqChange, showEma = true, showRsi = true, onUnlock, strategyOverlay, readDrawing, strategyBoxName, strategyNoSetup }: Props) {
   const showEmaRef = useRef(showEma);
   showEmaRef.current = showEma;
   /* THE ADJUSTABLE LAYER SETTINGS (owner, 2026-11-17): the four EMA ribbon lengths and the RSI length + overbought / oversold lines. Chart only: the strategy signals keep the standard lengths. Clamped here as well as in the panel, so a stale saved value cannot break the chart. */
@@ -815,6 +819,8 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, coin, 
   /* THE "?" LEGEND (#1113, PM 2026-11-19): one line per label the chart and the scanner bar print in shorthand (R/S, MAX PAIN, γ FLIP, REALIZED, T/E/S, ↑n, ↓n, the A-F grade).
      Same close rules as the Draw menu: Escape (focus back to the button) or a press outside. */
   const [legendOpen, setLegendOpen] = useState(false);
+  /* THE PHONE TOOLBAR'S "More": the four less-used timeframes (30m, 2h, 1w, 1M), Draw structure and the help button show only while it is open (CSS, up to 640 px). */
+  const [tfMore, setTfMore] = useState(false);
   const legendWrapRef = useRef<HTMLDivElement>(null);
   const legendPanelId = useId();
   useEffect(() => {
@@ -4048,7 +4054,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, coin, 
   return (
     <div className={`klc-wrap${fsFallback ? ' klc-fs-fallback' : ''}`} ref={wrapRef}>
       {/* Toolbar */}
-      <div className="klc-toolbar" data-arena-part="chart-controls">
+      <div className="klc-toolbar" data-arena-part="chart-controls" data-more={tfMore ? '1' : '0'}>
         {/* Scale badge for the 1000-denominated meme perps (PEPE, BONK).
             Those two plot Bybit's raw 1000-token contract price, because
             klinecharts cannot render a ~2e-8 axis without collapsing it - see
@@ -4070,13 +4076,14 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, coin, 
           </span>
         )}
         {/* TF selector */}
+        <div className="klc-tf-group">
         {TFS.map(t => {
           /* THE FAST TIMEFRAMES SHOW THEIR LOCK TO A CONFIRMED FREE ACCOUNT (#1185, PM 2026-11-17): the click already opens the upgrade modal, but nothing said so before it. The lock is a badge over the button's corner, so no width changes when the plan read settles; the name says PRO for a screen reader. */
           const locked = isGatedTf(t) && entitlementStatus === 'not_entitled' && !entitlementsLoading;
           return (
             <button
               key={t}
-              className={`klc-tool-btn klc-tf-btn${tf === t ? ' on' : ''}`}
+              className={`klc-tool-btn klc-tf-btn${tf === t ? ' on' : ''}${PHONE_EXTRA_TFS.includes(t) ? ' klc-tf-extra' : ''}`}
               onClick={() => onTfChange?.(t)}
               {...(locked ? { 'aria-label': `${t} ${tl('DRAW_STRUCTURE_PRO_TAG')}`, title: `${t} ${tl('DRAW_STRUCTURE_PRO_TAG')}`, style: { position: 'relative' as const } } : {})}
             >
@@ -4089,6 +4096,8 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, coin, 
             </button>
           );
         })}
+        </div>
+        <button type="button" className={`klc-tool-btn klc-more-btn${tfMore || PHONE_EXTRA_TFS.includes(tf as ChartTf) ? ' on' : ''}`} aria-expanded={tfMore} onClick={() => setTfMore(v => !v)}>{tl('ARENA_CHART_MORE')}</button>
         <div className="klc-sep" />
 
         {/* DRAW STRUCTURE. Offered on 4h and 1d only - from the owner's own answers on 28
@@ -4365,6 +4374,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, coin, 
             </div>
           )}
         </div>
+        {onOpenLayers && <button type="button" className="klc-tool-btn klc-layers-btn" onClick={onOpenLayers}>{tl('ARENA_STRATEGY_LAYERS')}</button>}
         <span className="klc-fs-wrap">
           <button
             className="klc-tool-btn klc-fullscreen-btn"
@@ -4372,7 +4382,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, coin, 
             title={fullscreen ? tl('CHART_EXIT_FULLSCREEN') : tl('CHART_FULLSCREEN')}
             aria-label={fullscreen ? tl('CHART_EXIT_FULLSCREEN') : tl('CHART_FULLSCREEN')}
           >
-            {fullscreen ? '⊠' : '⛶'}
+            <span className="klc-fs-glyph" aria-hidden="true">{fullscreen ? '⊠' : '⛶'}</span><span className="klc-fs-text">{fullscreen ? tl('CHART_EXIT_FULLSCREEN') : tl('CHART_FULLSCREEN')}</span>
           </button>
           <span
             className={`klc-ws-dot${wsStatus === 'live' ? ' live' : wsStatus === 'error' ? ' err' : ''}`}

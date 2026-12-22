@@ -1,4 +1,5 @@
 'use client';
+import type { ReactNode } from 'react';
 import { fundingBandOf } from '@/lib/fundingBands';
 import { useMarket, CoinId, fmtPrice, COIN_DEC, classifyFunding, FUNDING_TIP_KEY } from '@/lib/marketStore';
 import { useOI1h, oi1hSignal } from '@/lib/useOI1h';
@@ -33,7 +34,7 @@ const OI_TREND_META: Record<string, { txtKey: LabelKey; subKey: LabelKey; col: s
   weak_down:   { txtKey: 'COIN_MARKET_SNAPSHOT_OI_WEAK_DOWN_TXT',   subKey: 'COIN_MARKET_SNAPSHOT_OI_WEAK_DOWN_SUB',   col: 'var(--txt3)' },
 };
 
-export default function CoinMarketSnapshot({ coin, variant = 'cards' }: { coin: CoinId; variant?: 'cards' | 'strip' }) {
+export default function CoinMarketSnapshot({ coin, variant = 'cards', extra = null }: { coin: CoinId; variant?: 'cards' | 'strip'; /** Strip only: one more item at the end (the phone's Health grade). */ extra?: ReactNode }) {
   const { t } = useLabels();
   const { store } = useMarket();
   const d    = store.coins[coin];
@@ -107,14 +108,15 @@ export default function CoinMarketSnapshot({ coin, variant = 'cards' }: { coin: 
           {vwapAbove !== null && <span className="cms-strip-sub" style={{ color: vwapCol }}>{t('COIN_MARKET_SNAPSHOT_VWAP_SIGNAL', { arrow: vwapAbove ? '▲' : '▼', pct: vwapPct != null ? (vwapPct >= 0 ? '+' : '') + vwapPct.toFixed(2) + '%' : '' })}</span>}
         </span>
         <span className="cms-strip-item">
-          <span className="cms-strip-label"><Tip width={260} text={t('COIN_MARKET_SNAPSHOT_OI_TOOLTIP')}>{t('COIN_MARKET_SNAPSHOT_OI_LABEL')}</Tip></span>
+          <span className="cms-strip-label"><Tip width={260} text={t('COIN_MARKET_SNAPSHOT_OI_TOOLTIP')}><span className="cms-lbl-full">{t('COIN_MARKET_SNAPSHOT_OI_LABEL')}</span><span className="cms-lbl-short">{t('ARENA_PHONE_OI')}</span></Tip></span>
           <b className="cms-strip-val" style={{ color: oiMeta ? oiMeta.col : oi1hCol }}>{!oi1h.loading && oi1h.pct != null ? oi1hPctStr : oi1h.loading ? <ReadingGap loading /> : <ReadingGap loading={false} />}</b>
           {!oi1h.loading && oi1h.pct != null && <span className="cms-strip-sub">1h</span>}
         </span>
         <span className="cms-strip-item">
-          <span className="cms-strip-label"><Tip text={t(fr != null ? FUNDING_TIP_KEY[classifyFunding(fr).band] : 'COIN_MARKET_SNAPSHOT_FUNDING_TOOLTIP')}>{t('COIN_MARKET_SNAPSHOT_FUNDING_LABEL')}</Tip></span>
+          <span className="cms-strip-label"><Tip text={t(fr != null ? FUNDING_TIP_KEY[classifyFunding(fr).band] : 'COIN_MARKET_SNAPSHOT_FUNDING_TOOLTIP')}><span className="cms-lbl-full">{t('COIN_MARKET_SNAPSHOT_FUNDING_LABEL')}</span><span className="cms-lbl-short">{t('ARENA_PHONE_FUNDING')}</span></Tip></span>
           <b className="cms-strip-val" style={{ color: frCol }}>{frPct != null ? (frPct >= 0 ? '+' : '') + frPct.toFixed(4) + '%' : <ReadingGap loading={store.scannerFeed.universe === 'pending'} />}</b>
         </span>
+        {extra && <span className="cms-strip-item cms-strip-extra">{extra}</span>}
       </div>
     );
   }

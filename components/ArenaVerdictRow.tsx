@@ -70,12 +70,16 @@ export function buildVerdictCells(i: VerdictInputs): VerdictCell[] {
   return [ai, conf, ema, tf, st];
 }
 
-export default function ArenaVerdictRow({ coin, inputs, label, onOpenTab }: { coin: string; inputs: Omit<VerdictInputs, 'confluence' | 'timeframes'>; label: string; onOpenTab: (tab: 'signals') => void }) {
+/** The phone's shorter row names are the phone tabs' own names (approved Arena phone layout, 2026-12-22): Signals, Ribbon, Times, Strategy. */
+const PHONE_LABEL: Record<VerdictCell['id'], LabelKey> = { ai: 'ARENA_TAB_AI', confluence: 'ARENA_TAB_SIGNALS', ema: 'ARENA_TAB_RIBBON', timeframes: 'ARENA_TAB_TIMES', strategy: 'ARENA_TAB_STRATEGY' };
+
+export default function ArenaVerdictRow({ coin, inputs, label, onOpenTab, onOpenCell }: { coin: string; inputs: Omit<VerdictInputs, 'confluence' | 'timeframes'>; label: string; onOpenTab: (tab: 'signals') => void; onOpenCell?: (id: VerdictCell['id']) => void }) {
   const confluence = useVerdict('confluence', coin);
   const timeframes = useVerdict('timeframes', coin);
   const cells = buildVerdictCells({ ...inputs, confluence, timeframes });
   const go = (c: VerdictCell) => {
     if (c.tab) onOpenTab(c.tab);
+    onOpenCell?.(c.id);
     /* One frame later, so a tab that was just opened has put its panel on the screen. */
     requestAnimationFrame(() => {
       const el = document.getElementById(c.target);
@@ -90,7 +94,7 @@ export default function ArenaVerdictRow({ coin, inputs, label, onOpenTab }: { co
     <div className="arena-verdicts" role="group" aria-label={label} data-arena-part="verdict-row">
       {cells.map(c => (
         <button key={c.id} type="button" className="arena-verdict" data-verdict={c.id} data-tone={c.tone} onClick={() => go(c)}>
-          <span className="arena-verdict-label">{c.label}</span>
+          <span className="arena-verdict-label"><span className="arena-verdict-label-full">{c.label}</span><span className="arena-verdict-label-short">{inputs.t(PHONE_LABEL[c.id])}</span></span>
           <span className="arena-verdict-text">{c.text}</span>
         </button>
       ))}
