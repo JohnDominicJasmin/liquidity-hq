@@ -1,7 +1,8 @@
 /* QA: #3459 "read on chart" (owner, 2026-12-21, option B): a Quick or Deep read draws only what it carries, and the picked strategy's live BUY or SELL draws as a position box. Runner, local database, Pro fixture A, AI STUBBED (nothing billed), the QA chart seam, a live synthetic feed.
  *   RC1 a stubbed Quick read with support / resistance levels and a raidTarget RANGE: "Drawn from: Quick read" shows above the chart, the seam holds read-overlay lines (group read_overlay) with the right prices and one liquidity band; a read whose raidTarget is a single price draws no band; Clear from chart removes them all, the chart stays on screen; a second read draws again
  *   RC2 a stubbed read of kind Deep says "Deep read"
- *   RC3 every strategy with a live call on the fixture candles (the call box says verdict): the position box (group strategy_box) is drawn, "From strategy: <name>" shows, and Clear from chart removes the box; a strategy on a Wait draws no box
+ *   RC3 every strategy on the fixture candles: its verdict is printed; a strategy on a Wait draws no box (none has a live call on those candles)
+ *   RC5 / RC6 a Channel-breakout BUY on candle N (series from Dev's real functions, x500): the position box with Entry 68,950, Stop 68,176, Target 70,624, R:R 2.2 and the caption "From strategy: Channel breakout"; one more candle that reaches the target says "Target hit", one that reaches the stop says "Stopped"; Clear removes the box
  *   shots 390 / 768 / 1280, dark and light, with the read drawn (attached to the report)
  * WHAT IT CANNOT PROVE: that the text of a real AI read matches what is drawn; which strategies have a live call on a REAL market (the fixture candles decide here). */
 import { test, expect, type Page } from '@playwright/test';
@@ -107,34 +108,6 @@ test.describe('Arena read on chart', () => {
       }
     } finally { await ctx.close().catch(() => {}); }
   });
-  /* RC4: A STRATEGY WITH A LIVE CALL, BUILT FROM THE SERIES. The runner's own candles give every strategy a WAIT, so the position box never drew. This serves BTC 15m a series (Dev, from the real `detectEmaCross`: 640 bars drifting down 0.01 a bar, then a +0.6 a bar ramp; cut at 651 bars the 11th ramp bar is the golden cross: BUY, entry 99.6, stop = the lowest low of the last 20 candles), scaled x448 to the coin's price. */
-  test('RC4 a golden cross on the last candle draws the position box with its caption; Clear removes it; one bar later it is a Wait again', async ({ browser }, ti) => {
-    const SCALE = 448; const N = 651;
-    const series = (n: number) => { const out: Array<[number, number, number, number, number]> = []; let prev = 100; for (let i = 0; i < n; i++) { const close = i < 640 ? 100 - 0.01 * i : 100 - 6.4 * 0.01 + (i - 640) * 0.6; const open = i === 0 ? close : prev; out.push([i, open, Math.max(open, close) + 0.3, Math.min(open, close) - 0.3, close]); prev = close; } return out; };
-    const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 1000 }, theme: 'dark' }); await ctx.addInitScript(init);
-    const page = await ctx.newPage(); await installPaidAiFence(page);   /* NO synthetic socket here: its live feed appends a forming candle after the series */
-    let n = N; const tEnd = Math.floor(Date.now() / 900_000) * 900_000 - 900_000; let served = 0;
-    await page.route('**/api/market/klines**', async (r) => {
-      const u = new URL(r.request().url()); if (u.searchParams.get('symbol') !== 'BTCUSDT' || u.searchParams.get('interval') !== '15') return r.fallback();
-      served++; const rows = series(n); const last = rows.length - 1; const lim = Number(u.searchParams.get('limit') ?? 1000);
-      const list = rows.map(([i, o, h, l, c]) => [String(tEnd - (last - i) * 900_000), String(o * SCALE), String(h * SCALE), String(l * SCALE), String(c * SCALE), '100', String(100 * c * SCALE)]).reverse().slice(0, lim);
-      return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ retCode: 0, retMsg: 'OK', result: { symbol: 'BTCUSDT', category: 'linear', list }, retExtInfo: {}, time: Date.now() }) });
-    });
-    try {
-      await gotoSignedIn(page, '/arena?coin=btc&tf=15m'); await openStrategyPanel(page); await page.waitForTimeout(9000);
-      console.log(`[READCHART] RC4 klines stub served ${served} times`);
-      const sel = page.locator('[data-testid="strategy-set-select"]'); await sel.selectOption('ema_cross'); await page.waitForTimeout(6000);
-      const verdict = (await page.locator('[data-testid="strategy-call-verdict"]').first().innerText().catch(() => '(no verdict box)')).replace(/\s+/g, ' ');
-      const s = await snapOf(page); const box = group(s, 'strategy_box');
-      console.log(`[READCHART] RC4 verdict "${verdict.slice(0, 80)}"; seam candles ${s?.candles.length}, last close ${s?.candles[s.candles.length - 1]?.close}; box overlays ${box.length} ${JSON.stringify(box.map((o) => o.name))}; caption ${await page.locator('[data-arena-part="drawn-from"]').count()}`);
-      expect(verdict, 'the golden cross on the last candle is not a BUY').toMatch(/buy/i);
-      expect(box.length, 'a live BUY draws no position box').toBeGreaterThan(0);
-      await expect(page.locator('[data-arena-part="drawn-from"]')).toContainText(/from strategy/i);
-      await ti.attach('position-box-buy-1280-dark', { body: await page.screenshot(), contentType: 'image/png' });
-      await page.locator('[data-testid="clear-from-chart"]').click(); await page.waitForTimeout(1500);
-      expect(group(await snapOf(page), 'strategy_box').length, 'Clear from chart left the box').toBe(0);
-    } finally { await ctx.close().catch(() => {}); }
-  });
   /* RC5 / RC6: THE CALL AFTER ITS SIGNAL. Dev's Channel-breakout series (checked with the real detectChannel, strategyCallFrom and callStatus): 641 candles with the breakout BUY on the last one (entry 137.9, stop 136.35111126056637, target 141.2488887394336), then ONE more candle: (a) its high reaches the target and its low stays above the stop: "Target hit"; (b) its low reaches the stop and its high stays under the target: "Stopped". Every price of every candle is scaled by 500 (the padding too, or the channel changes). */
   const channelRows = (extra: 'target' | 'stopped' | null) => {
     const out: Array<[number, number, number, number]> = []; let prev = 0;
@@ -167,6 +140,8 @@ test.describe('Arena read on chart', () => {
       expect(near(68_950), 'the box has no entry line at 68,950').toBe(true); expect(near(68_175.5556), 'the box has no stop at 68,175.56').toBe(true); expect(near(70_624.4444), 'the box has no target at 70,624.44').toBe(true);
       expect(texts.join(' '), `the box does not say ${word}`).toMatch(word);
       await ti.attach(`position-box-${extra}-1280-dark`, { body: await page.screenshot(), contentType: 'image/png' });
+      await expect(page.locator('[data-arena-part="drawn-from"]')).toContainText(/from strategy: channel breakout/i);
+      await page.locator('[data-testid="clear-from-chart"]').click(); await page.waitForTimeout(1500); expect(group(await snapOf(page), 'strategy_box').length, 'Clear from chart left the box on the chart').toBe(0);
     } finally { await ctx.close().catch(() => {}); }
   });
 });
