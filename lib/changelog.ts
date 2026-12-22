@@ -754,6 +754,77 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    /* THE SECOND v2026.12.22 RELEASE ENTRY (text by Dev at PM's request; the date is the tag's UTC date, rule 22, the second release that UTC day). Everything customer-visible in the batch since the first one: a read's key levels and liquidity zone drawn on Arena, the picked strategy's trade as a box with take profit and stop marked Target hit or Stopped, liquidation bands that follow the timeframe and track more accounts, indicator numbers outside their range refused with a message, the gold chart loading, strategy labels no longer overlapping, and the Layers button always visible on phones. NOT LISTED, on purpose: logging, tests, the drift-check fix, the feed-status chip fix. */
+    date: '2026-12-22',
+    tag: 'v2026.12.22.2',
+    items: [
+      "Arena can draw a read's key levels and liquidity zone on the chart.",
+      "The strategy you pick shows its trade as a box with take profit and stop, marked Target hit or Stopped.",
+      "Indicator settings refuse a number outside its range and tell you why.",
+      "The gold chart loads.",
+      "Strategy labels no longer overlap.",
+      "On phones, the Layers button is always visible.",
+      "Liquidation bands follow the chart's timeframe and track more accounts.",
+    ],
+    groups: [
+      { title: "Arena", items: [
+        "Arena can draw a read's key levels and liquidity zone on the chart.",
+        "The strategy you pick shows its trade as a box with take profit and stop, marked Target hit or Stopped.",
+        "Indicator settings refuse a number outside its range and tell you why.",
+        "The gold chart loads.",
+        "Strategy labels no longer overlap.",
+        "On phones, the Layers button is always visible.",
+      ] },
+      { title: "Liquidations", items: ["Liquidation bands follow the chart's timeframe and track more accounts."] },
+    ],
+    translations: {
+      ko: [
+        { title: "Arena", items: [
+          "Arena는 분석의 핵심 가격대와 유동성 구간을 차트에 그려 줍니다.",
+          "선택한 전략의 거래가 이익 실현과 손절이 있는 상자로 표시되고 목표 도달 또는 손절로 표기됩니다.",
+          "지표 설정은 범위를 벗어난 숫자를 거부하고 이유를 알려 줍니다.",
+          "금 차트가 불러와집니다.",
+          "전략 라벨이 더 이상 서로 겹치지 않습니다.",
+          "휴대폰에서 레이어 버튼이 항상 보입니다.",
+        ] },
+        { title: "청산", items: ["청산 밴드가 차트의 시간대를 따르고 더 많은 계정을 추적합니다."] },
+      ],
+      zh: [
+        { title: "Arena", items: [
+          "Arena 可以在图表上绘制分析给出的关键价位和流动性区域。",
+          "你选择的策略会把交易画成带止盈和止损的方框，并标注“目标已达成”或“已止损”。",
+          "指标设置会拒绝超出范围的数字，并说明原因。",
+          "黄金图表可以正常加载。",
+          "策略标签不再互相重叠。",
+          "在手机上，“图层”按钮始终可见。",
+        ] },
+        { title: "清算", items: ["清算带会跟随图表的时间周期，并追踪更多账户。"] },
+      ],
+      ru: [
+        { title: "Arena", items: [
+          "Arena может рисовать на графике ключевые уровни и зону ликвидности из разбора.",
+          "Выбранная стратегия показывает сделку рамкой с тейк-профитом и стоп-лоссом и отметкой «Цель достигнута» или «Стоп сработал».",
+          "Настройки индикаторов отклоняют число вне допустимого диапазона и объясняют почему.",
+          "График золота загружается.",
+          "Подписи стратегий больше не перекрывают друг друга.",
+          "На телефонах кнопка «Слои» всегда видна.",
+        ] },
+        { title: "Ликвидации", items: ["Полосы ликвидаций следуют таймфрейму графика и отслеживают больше аккаунтов."] },
+      ],
+      ar: [
+        { title: "Arena", items: [
+          "تستطيع Arena رسم المستويات الرئيسية ومنطقة السيولة من التحليل على الرسم البياني.",
+          "تظهر صفقة الاستراتيجية التي تختارها في مربع مع جني الأرباح ووقف الخسارة، ومعلَّمة بـ«تم الوصول إلى الهدف» أو «تم تفعيل وقف الخسارة».",
+          "ترفض إعدادات المؤشر أي رقم خارج نطاقه وتوضح السبب.",
+          "يتم تحميل الرسم البياني للذهب.",
+          "لم تعد تسميات الاستراتيجيات تتداخل.",
+          "على الهاتف يظهر زر الطبقات دائمًا.",
+        ] },
+        { title: "التصفية", items: ["تتبع نطاقات التصفية الإطار الزمني للرسم البياني وتتابع حسابات أكثر."] },
+      ],
+    },
+  },
+  {
     /* THE EARLY ARENA RELEASE ENTRY (text by Dev at PM's request). THE EARLY ARENA RELEASE, dated 2026-12-22 (the tag's UTC date, rule 22). The main merge lands after 00:00 UTC, so it is v2026.12.22 / 2026-12-22 (flipped from v2026.12.21.2 / 2026-12-21 by PM's call). Everything customer-visible in the batch: the phone tabs, the desktop two-column layout with the resizable chart, the Ask AI button on Arena, fewer redraws while prices move (measured on a dev build: React commits a second 16-22 down to 6-8; no number is printed), the alert checks retrying and falling back to another exchange, and the privacy page naming the sign-in and hosting providers. NOT LISTED, on purpose: the Whop account binding (shipped dormant), the 142y wording (off until its labels are applied), logging and tests. */
     date: '2026-12-22',
     tag: 'v2026.12.22',
