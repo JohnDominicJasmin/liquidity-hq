@@ -4097,7 +4097,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
           );
         })}
         </div>
-        <button type="button" className={`klc-tool-btn klc-more-btn${tfMore || PHONE_EXTRA_TFS.includes(tf as ChartTf) ? ' on' : ''}`} aria-expanded={tfMore} onClick={() => setTfMore(v => !v)}>{tl('ARENA_CHART_MORE')}</button>
+        <button type="button" className={`klc-tool-btn klc-more-btn${tfMore ? ' on' : ''}`} aria-expanded={tfMore} onClick={() => setTfMore(v => !v)}>{tl('ARENA_CHART_MORE')}</button>
         <div className="klc-sep" />
 
         {/* DRAW STRUCTURE. Offered on 4h and 1d only - from the owner's own answers on 28
