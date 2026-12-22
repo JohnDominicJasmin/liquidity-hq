@@ -138,8 +138,8 @@ for (const who of ['a', 'b'] as const) for (const [w, h] of SIZES) {
       expect(ids.length - 2, 'all 16 strategies are in the row').toBe(16);
       const last = page.locator(`[data-arena-part="strategy-picker"] [data-arena-strategy="${ids[ids.length - 1]}"]`).first();
       await last.focus(); await page.waitForTimeout(1800);   /* the row scrolls smoothly */
-      const inView = await last.evaluate((e) => { const r = e.getBoundingClientRect(); const host = (e.closest('[data-testid="arena-strategy-row"]') ?? e.parentElement) as HTMLElement; const hr = host.getBoundingClientRect(); return r.left >= hr.left - 1 && r.right <= hr.right + 1; });
-      expect(inView, 'focusing the last strategy did not bring it into view').toBe(true);
+      const view = await last.evaluate((e) => { const r = e.getBoundingClientRect(); const host = (e.closest('[data-testid="arena-strategy-row"]') ?? e.parentElement) as HTMLElement; const hr = host.getBoundingClientRect(); const over = Array.from(host.parentElement?.querySelectorAll('button,[class*="more"],[class*="less"]') ?? []).filter((x) => !host.contains(x)).map((x) => { const b = x.getBoundingClientRect(); return b.width > 0 ? `${x.tagName.toLowerCase()}.${String((x as HTMLElement).className).slice(0, 24)}@${Math.round(b.left)}-${Math.round(b.right)}` : ''; }).filter(Boolean); return { ok: r.left >= hr.left - 1 && r.right <= hr.right + 1, btn: [Math.round(r.left), Math.round(r.right)], host: [Math.round(hr.left), Math.round(hr.right)], scrollLeft: Math.round(host.scrollLeft), max: host.scrollWidth - host.clientWidth, siblings: over.slice(0, 4) }; });
+      expect(view.ok, `focusing the last strategy did not bring it into view: ${JSON.stringify(view)}`).toBe(true);
       await last.evaluate((e) => (e as HTMLElement).click()); await page.waitForTimeout(1500);
       expect(await last.getAttribute('aria-pressed'), 'the last strategy cannot be picked').toBe('true');
       await pickStrategy(page, 'auto');
