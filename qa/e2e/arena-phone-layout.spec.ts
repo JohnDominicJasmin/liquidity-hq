@@ -20,7 +20,7 @@ const initScript = (ctx: import('@playwright/test').BrowserContext, lang: string
 const ALL_W: Array<[number, number]> = [[360, 780], [390, 844], [430, 932]];
 const WIDTHS = process.env.AUDIT_W ? ALL_W.filter(([w]) => w === Number(process.env.AUDIT_W)) : ALL_W;
 const THEMES = (process.env.AUDIT_THEME ? [process.env.AUDIT_THEME] : ['dark', 'light']) as Array<'dark' | 'light'>;
-const WHOS = (process.env.AUDIT_WHO ? [process.env.AUDIT_WHO] : ['a', 'b']) as Array<'a' | 'b'>;
+const WHOS = (process.env.AUDIT_WHO ? [process.env.AUDIT_WHO] : ['a', 'b']).filter((x) => x === 'a' || x === 'b') as Array<'a' | 'b'>;   /* 'out' (signed out) is only used by P13 */
 const TAIL = !process.env.AUDIT_WHO && !process.env.AUDIT_W && !process.env.AUDIT_THEME;
 const TABS: Array<[string, string]> = [['ai-read', 'Read'], ['strategy', 'Strategy'], ['ribbon', 'Ribbon'], ['signals', 'Signals'], ['times', 'Times'], ['market', 'Market'], ['history', 'History']];
 const VERDICT_TAB: Record<string, string> = { ai: 'ai-read', confluence: 'signals', ema: 'ribbon', timeframes: 'times', strategy: 'strategy' };
