@@ -200,7 +200,7 @@ export function FullPageEntitlementUnknown({ title, onRetry }: { title: string; 
 // So this reads no payment setting at all. Signed-in users go to /upgrade;
 // signed-out users go to sign-up with /upgrade as the destination, because a
 // payment has to be matched to an account.
-function useUpgradeHref() {
+export function useUpgradeHref() {
   const { user } = useAuth();
   return user ? '/upgrade' : '/login?signup=1&next=/upgrade';
 }

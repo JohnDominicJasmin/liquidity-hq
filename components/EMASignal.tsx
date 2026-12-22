@@ -115,7 +115,8 @@ function buildConditionPrompt(label: string, pass: boolean | null, detail: strin
 }
 
 /* `headerAction`: a control drawn at the card's top right on a desktop (the stricter-signals switch, approved Arena layout 2026-12-22); never drawn below 981 px, where the switch sits under the chart as before. */
-interface Props { signal: StrategySignal; tf?: string; coin?: CoinId; aboveCeiling?: boolean; headerAction?: ReactNode }
+/* `pullbackWarning`: the Market tab's pullback warning as ONE line, drawn where the counter-trend line is (approved Arena layout follow-up, PM 2026-12-22); absent when there is no warning. */
+interface Props { signal: StrategySignal; tf?: string; coin?: CoinId; aboveCeiling?: boolean; headerAction?: ReactNode; pullbackWarning?: string | null }
 
 /* The signal coin gate's locked state (lib/signalCoinGate.ts): in place of the verdict, the checklist and the levels. */
 /* FREE: no row of its own - the name joins the page's one "With Pro:" row (owner, 2026-11-17). */
@@ -142,7 +143,7 @@ function LockedSignal({ lock, coin }: { lock: 'signed_out' | 'free'; coin?: stri
   );
 }
 
-export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = false, headerAction }: Props) {
+export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = false, headerAction, pullbackWarning = null }: Props) {
   const { t } = useLabels();
   /* From 981 px the checklist table is folded behind "See all N checks" (approved Arena layout, 2026-12-22); on a phone it is open, as it always was. The summary above it (the count, the lean, the bar) is always there. */
   const [allChecks, setAllChecks] = useState(false);
@@ -350,6 +351,7 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
             {signal.conditions.filter(c => c.warn).map((c, i) => (
               <div key={i} className="ema-warn" title={c.detailKey ? t(c.detailKey) : c.detail} style={{ fontSize: 'var(--fs-caption)', color: 'var(--amber)', marginTop: 8, lineHeight: 1.45 }}>{c.detailKey ? t(c.detailKey) : c.detail}</div>
             ))}
+            {pullbackWarning && <div className="ema-warn" data-testid="ema-pullback-warn" style={{ fontSize: 'var(--fs-caption)', color: 'var(--amber)', marginTop: 8, lineHeight: 1.45 }}>{pullbackWarning}</div>}
             <button type="button" className="ema-all-toggle" aria-expanded={allChecks} onClick={() => setAllChecks(v => !v)}>{allChecks ? t('EMA_HIDE_CHECKS') : t('EMA_SEE_ALL_CHECKS', { n: checks.length })}</button>
             <table className="ema-ledger-table" style={{ width: '100%', borderCollapse: 'collapse', marginTop: 16, fontSize: 'var(--fs-caption)' }}>
               <thead><tr><th scope="col" style={head}>{t('EMA_COL_CHECK')}</th><th scope="col" style={{ ...head, paddingInline: 8 }}>{t('EMA_COL_READING')}</th><th scope="col" style={{ ...head, textAlign: 'end' }}>{t('EMA_COL_VERDICT')}</th></tr></thead>

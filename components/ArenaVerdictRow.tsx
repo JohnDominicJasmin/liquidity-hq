@@ -7,7 +7,7 @@ import { useVerdict, type VerdictEntry, type VerdictTone } from '@/lib/arenaVerd
  * `buildVerdictCells` is pure so a test can run it: every state is spelled out and none shows a guess. Loading, not run yet, unavailable, signed out and Pro-only each say so in plain words. The Confluence
  * cell shows its verdict WORDS only (owner, 2026-12-22: a bare "-38" was confusing); the number and its scale stay in the Confluence score panel. */
 type T = (k: LabelKey, v?: Record<string, string | number>) => string;
-export type VerdictCell = { id: 'ai' | 'confluence' | 'ema' | 'timeframes' | 'strategy'; label: string; text: string; tone: VerdictTone | 'muted'; target: string; tab?: 'signals' };
+export type VerdictCell = { id: 'ai' | 'confluence' | 'ema' | 'timeframes' | 'strategy'; label: string; text: string; tone: VerdictTone | 'muted'; target: string; tab?: 'signals'; /** The phone's shorter words (the row's text on a phone). Absent: the text is short already. */ short?: string };
 
 export interface VerdictInputs {
   t: T;
@@ -19,7 +19,7 @@ export interface VerdictInputs {
   /** The plan read failed: neither Pro nor Free is claimed. */
   planUnknown: boolean;
   /** The AI read for THIS coin: still running, failed, or its words (e.g. "Lean bearish 45%") with a tone; null words = none run yet. */
-  ai: { loading: boolean; error: boolean; text: string | null; tone: VerdictTone };
+  ai: { loading: boolean; error: boolean; text: string | null; tone: VerdictTone; short?: string | null };
   /** The EMA ribbon for this coin and timeframe. `text` is the verdict in plain words; `locked` is the signal coin gate. */
   ema: { loading: boolean; error: boolean; locked: boolean; aboveCeiling: boolean; text: string | null; tone: VerdictTone };
   /** The selected strategy's call. `picked` false = "Let the read choose" or Custom. */
@@ -37,14 +37,14 @@ export function buildVerdictCells(i: VerdictInputs): VerdictCell[] {
   else if (!i.signedIn) ai.text = t('ARENA_VERDICT_SIGN_IN');
   else if (i.ai.loading) ai.text = loading;
   else if (i.ai.error) ai.text = unavailable;
-  else if (i.ai.text) { ai.text = i.ai.text; ai.tone = i.ai.tone; }
+  else if (i.ai.text) { ai.text = i.ai.text; ai.tone = i.ai.tone; if (i.ai.short) ai.short = i.ai.short; }
   else ai.text = t('ARENA_VERDICT_NOT_RUN');
   /* Confluence: Pro. Locked, loading and unknown are said, never a score. */
   const conf: VerdictCell = { id: 'confluence', label: t('ARENA_VERDICT_CONFLUENCE'), text: '', tone: 'muted', target: 'arena-panel-confluence' };
   if (i.authLoading || (i.signedIn && i.planLoading)) conf.text = loading;
   else if (i.planUnknown) conf.text = unavailable;
   else if (!i.entitled) conf.text = t('ARENA_VERDICT_PRO');
-  else if (i.confluence && i.confluence.state === 'ready') { conf.text = i.confluence.text; conf.tone = i.confluence.tone ?? 'neutral'; }
+  else if (i.confluence && i.confluence.state === 'ready') { conf.text = i.confluence.text; conf.tone = i.confluence.tone ?? 'neutral'; if (i.confluence.short) conf.short = i.confluence.short; }
   else if (i.confluence && i.confluence.state === 'unavailable') conf.text = unavailable;
   else conf.text = loading;
   /* EMA ribbon */
@@ -70,12 +70,16 @@ export function buildVerdictCells(i: VerdictInputs): VerdictCell[] {
   return [ai, conf, ema, tf, st];
 }
 
-export default function ArenaVerdictRow({ coin, inputs, label, onOpenTab }: { coin: string; inputs: Omit<VerdictInputs, 'confluence' | 'timeframes'>; label: string; onOpenTab: (tab: 'signals') => void }) {
+/** The phone's shorter row names are the phone tabs' own names (approved Arena phone layout, 2026-12-22): Signals, Ribbon, Times, Strategy. */
+const PHONE_LABEL: Record<VerdictCell['id'], LabelKey> = { ai: 'ARENA_TAB_AI', confluence: 'ARENA_TAB_SIGNALS', ema: 'ARENA_TAB_RIBBON', timeframes: 'ARENA_TAB_TIMES', strategy: 'ARENA_TAB_STRATEGY' };
+
+export default function ArenaVerdictRow({ coin, inputs, label, onOpenTab, onOpenCell }: { coin: string; inputs: Omit<VerdictInputs, 'confluence' | 'timeframes'>; label: string; onOpenTab: (tab: 'signals') => void; onOpenCell?: (id: VerdictCell['id']) => void }) {
   const confluence = useVerdict('confluence', coin);
   const timeframes = useVerdict('timeframes', coin);
   const cells = buildVerdictCells({ ...inputs, confluence, timeframes });
   const go = (c: VerdictCell) => {
     if (c.tab) onOpenTab(c.tab);
+    onOpenCell?.(c.id);
     /* One frame later, so a tab that was just opened has put its panel on the screen. */
     requestAnimationFrame(() => {
       const el = document.getElementById(c.target);
@@ -90,8 +94,8 @@ export default function ArenaVerdictRow({ coin, inputs, label, onOpenTab }: { co
     <div className="arena-verdicts" role="group" aria-label={label} data-arena-part="verdict-row">
       {cells.map(c => (
         <button key={c.id} type="button" className="arena-verdict" data-verdict={c.id} data-tone={c.tone} onClick={() => go(c)}>
-          <span className="arena-verdict-label">{c.label}</span>
-          <span className="arena-verdict-text">{c.text}</span>
+          <span className="arena-verdict-label"><span className="arena-verdict-label-full">{c.label}</span><span className="arena-verdict-label-short">{inputs.t(PHONE_LABEL[c.id])}</span></span>
+          <span className="arena-verdict-text" data-short={c.short}>{c.text}</span>
         </button>
       ))}
     </div>

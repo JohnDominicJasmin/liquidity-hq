@@ -114,12 +114,15 @@ export function ArenaStrategyLine({ def, state, trend, part = 'all' }: { def: St
   );
 }
 
-export type ArenaTabId = 'ai-read' | 'signals' | 'market' | 'history';
+export type ArenaTabId = 'ai-read' | 'strategy' | 'ribbon' | 'signals' | 'times' | 'market' | 'history';
 export type ArenaWideTabId = 'signals' | 'market' | 'history';
-type TabLabelKey = 'ARENA_TAB_AI' | 'ARENA_TAB_SIGNALS' | 'ARENA_TAB_MARKET' | 'ARENA_TAB_HISTORY';
+type TabLabelKey = 'ARENA_TAB_READ' | 'ARENA_TAB_STRATEGY' | 'ARENA_TAB_RIBBON' | 'ARENA_TAB_TIMES' | 'ARENA_TAB_SIGNALS' | 'ARENA_TAB_MARKET' | 'ARENA_TAB_HISTORY';
 export const ARENA_TABS: readonly { id: ArenaTabId; labelKey: TabLabelKey }[] = [
-  { id: 'ai-read', labelKey: 'ARENA_TAB_AI' },
+  { id: 'ai-read', labelKey: 'ARENA_TAB_READ' },
+  { id: 'strategy', labelKey: 'ARENA_TAB_STRATEGY' },
+  { id: 'ribbon', labelKey: 'ARENA_TAB_RIBBON' },
   { id: 'signals', labelKey: 'ARENA_TAB_SIGNALS' },
+  { id: 'times', labelKey: 'ARENA_TAB_TIMES' },
   { id: 'market', labelKey: 'ARENA_TAB_MARKET' },
   { id: 'history', labelKey: 'ARENA_TAB_HISTORY' },
 ];
@@ -130,11 +133,27 @@ export const ARENA_WIDE_TABS: readonly { id: ArenaWideTabId; labelKey: TabLabelK
   { id: 'history', labelKey: 'ARENA_TAB_HISTORY' },
 ];
 
-/** `variant` narrow = the phone and tablet tabs (AI read, Signals, Market, History); wide = the desktop tabs (Signals, Market, History). Both are in the page; CSS shows the one that fits. The wide ids carry `-w-` so no id repeats. */
+/** `variant` narrow = the phone and tablet tabs (Read, Strategy, Ribbon, Signals, Times, Market, History); wide = the desktop tabs (Signals, Market, History). Both are in the page; CSS shows the one that fits. The wide ids carry `-w-` so no id repeats. */
 export function ArenaTabs({ tab, onTab, variant = 'narrow' }: { tab: string; onTab: (id: never) => void; variant?: 'narrow' | 'wide' }) {
   const { t } = useLabels();
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const stripRef = useRef<HTMLDivElement>(null);
+  /* SHOWS THAT THE STRIP SCROLLS: a fade at the right edge while more tabs are past it. */
+  const [moreRight, setMoreRight] = useState(false);
+  useEffect(() => {
+    const el = stripRef.current; if (!el) return;
+    const upd = () => setMoreRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 2);
+    upd(); el.addEventListener('scroll', upd, { passive: true });
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(upd) : null; ro?.observe(el);
+    return () => { el.removeEventListener('scroll', upd); ro?.disconnect(); };
+  }, []);
   const list: readonly { id: string; labelKey: TabLabelKey }[] = variant === 'wide' ? ARENA_WIDE_TABS : ARENA_TABS;
+  /* SEVEN TABS ON A 360 PX PHONE: the strip scrolls inside itself, and the open tab is brought into view (never the page). */
+  useEffect(() => {
+    const strip = stripRef.current; const el = refs.current[tab];
+    if (!strip || !el || strip.scrollWidth <= strip.clientWidth) return;
+    strip.scrollTo({ left: Math.max(0, el.offsetLeft - (strip.clientWidth - el.offsetWidth) / 2), behavior: 'auto' });
+  }, [tab]);
   const pick = onTab as (id: string) => void;
   /* Arrow keys move between the tabs, Home and End go to the first and last (the tabs pattern). */
   const onKey = (e: React.KeyboardEvent, i: number) => {
@@ -146,7 +165,7 @@ export function ArenaTabs({ tab, onTab, variant = 'narrow' }: { tab: string; onT
     refs.current[list[to].id]?.focus();
   };
   return (
-    <div className={`arena-tabs arena-tabs-${variant}`} role="tablist" aria-label={t('ARENA_TABS_LABEL')} data-testid={variant === 'wide' ? 'arena-tabs-wide' : 'arena-tabs'}>
+    <div ref={stripRef} data-more-right={moreRight ? '1' : undefined} className={`arena-tabs arena-tabs-${variant}`} role="tablist" aria-label={t('ARENA_TABS_LABEL')} data-testid={variant === 'wide' ? 'arena-tabs-wide' : 'arena-tabs'}>
       {list.map((x, i) => (
         <button
           key={x.id}
