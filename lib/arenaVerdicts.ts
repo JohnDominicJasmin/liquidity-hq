@@ -9,7 +9,7 @@ import { useSyncExternalStore } from 'react';
  * new one while its own panel catches up. A panel that unmounts takes its entry away. Module state, no React context: both panels and the row are client components on one page. */
 export type VerdictSlot = 'confluence' | 'timeframes';
 export type VerdictTone = 'bull' | 'bear' | 'warn' | 'neutral';
-export type VerdictEntry = { coin: string; state: 'ready' | 'loading' | 'unavailable'; text: string; tone?: VerdictTone };
+export type VerdictEntry = { coin: string; state: 'ready' | 'loading' | 'unavailable'; text: string; tone?: VerdictTone; /** The phone's shorter words for the verdict row (the panel keeps the full text). */ short?: string };
 
 let entries: Readonly<Partial<Record<VerdictSlot, VerdictEntry>>> = {};
 const listeners = new Set<() => void>();

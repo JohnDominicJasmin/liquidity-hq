@@ -1,5 +1,5 @@
 -- NOT YET APPLIED TO ANY DATABASE. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
--- The approved Arena layout (2026-12-22): the verdict row in the page header, its state words, the header strip, the strategy row arrows, the EMA ribbon card fold, the sound link, the Confluence scale, the history table heads and empty line, the Strategy panel notes, the empty read panel, the Market tab lines, and the phone tabs, strip words and chart More button. 44 keys x 5 languages. ko/zh/ru/ar are AI-drafted and not read by a native speaker.
+-- The approved Arena layout (2026-12-22): the verdict row in the page header, its state words, the header strip, the strategy row arrows, the EMA ribbon card fold, the sound link, the Confluence scale, the history table heads and empty line, the Strategy panel notes, the empty read panel, the Market tab lines, and the phone tabs, strip words, short verdict words and chart More button. 48 keys x 5 languages. ko/zh/ru/ar are AI-drafted and not read by a native speaker.
 
 -- ===================== PROD =====================
 insert into lhq_labels (key, locale, value) values
@@ -222,7 +222,27 @@ insert into lhq_labels (key, locale, value) values
 ('ARENA_PHONE_ALERTS_OFF','ko','브라우저 알림 켜기'),
 ('ARENA_PHONE_ALERTS_OFF','zh','开启浏览器提醒'),
 ('ARENA_PHONE_ALERTS_OFF','ru','Включить уведомления в браузере'),
-('ARENA_PHONE_ALERTS_OFF','ar','تفعيل تنبيهات المتصفح')
+('ARENA_PHONE_ALERTS_OFF','ar','تفعيل تنبيهات المتصفح'),
+('ARENA_VSHORT_LEAN_LONG','en','Lean bull'),
+('ARENA_VSHORT_LEAN_LONG','ko','약한 롱'),
+('ARENA_VSHORT_LEAN_LONG','zh','偏多'),
+('ARENA_VSHORT_LEAN_LONG','ru','Лёгкий лонг'),
+('ARENA_VSHORT_LEAN_LONG','ar','ميل للشراء'),
+('ARENA_VSHORT_LEAN_SHORT','en','Lean bear'),
+('ARENA_VSHORT_LEAN_SHORT','ko','약한 숏'),
+('ARENA_VSHORT_LEAN_SHORT','zh','偏空'),
+('ARENA_VSHORT_LEAN_SHORT','ru','Лёгкий шорт'),
+('ARENA_VSHORT_LEAN_SHORT','ar','ميل للبيع'),
+('ARENA_VSHORT_STRONG_BULL','en','Strong bull'),
+('ARENA_VSHORT_STRONG_BULL','ko','강한 강세'),
+('ARENA_VSHORT_STRONG_BULL','zh','强多'),
+('ARENA_VSHORT_STRONG_BULL','ru','Сильный бык'),
+('ARENA_VSHORT_STRONG_BULL','ar','صعود قوي'),
+('ARENA_VSHORT_STRONG_BEAR','en','Strong bear'),
+('ARENA_VSHORT_STRONG_BEAR','ko','강한 약세'),
+('ARENA_VSHORT_STRONG_BEAR','zh','强空'),
+('ARENA_VSHORT_STRONG_BEAR','ru','Сильный медведь'),
+('ARENA_VSHORT_STRONG_BEAR','ar','هبوط قوي')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
 
 -- ===================== DEV =====================
@@ -446,5 +466,25 @@ insert into lhq_dev_labels (key, locale, value) values
 ('ARENA_PHONE_ALERTS_OFF','ko','브라우저 알림 켜기'),
 ('ARENA_PHONE_ALERTS_OFF','zh','开启浏览器提醒'),
 ('ARENA_PHONE_ALERTS_OFF','ru','Включить уведомления в браузере'),
-('ARENA_PHONE_ALERTS_OFF','ar','تفعيل تنبيهات المتصفح')
+('ARENA_PHONE_ALERTS_OFF','ar','تفعيل تنبيهات المتصفح'),
+('ARENA_VSHORT_LEAN_LONG','en','Lean bull'),
+('ARENA_VSHORT_LEAN_LONG','ko','약한 롱'),
+('ARENA_VSHORT_LEAN_LONG','zh','偏多'),
+('ARENA_VSHORT_LEAN_LONG','ru','Лёгкий лонг'),
+('ARENA_VSHORT_LEAN_LONG','ar','ميل للشراء'),
+('ARENA_VSHORT_LEAN_SHORT','en','Lean bear'),
+('ARENA_VSHORT_LEAN_SHORT','ko','약한 숏'),
+('ARENA_VSHORT_LEAN_SHORT','zh','偏空'),
+('ARENA_VSHORT_LEAN_SHORT','ru','Лёгкий шорт'),
+('ARENA_VSHORT_LEAN_SHORT','ar','ميل للبيع'),
+('ARENA_VSHORT_STRONG_BULL','en','Strong bull'),
+('ARENA_VSHORT_STRONG_BULL','ko','강한 강세'),
+('ARENA_VSHORT_STRONG_BULL','zh','强多'),
+('ARENA_VSHORT_STRONG_BULL','ru','Сильный бык'),
+('ARENA_VSHORT_STRONG_BULL','ar','صعود قوي'),
+('ARENA_VSHORT_STRONG_BEAR','en','Strong bear'),
+('ARENA_VSHORT_STRONG_BEAR','ko','강한 약세'),
+('ARENA_VSHORT_STRONG_BEAR','zh','强空'),
+('ARENA_VSHORT_STRONG_BEAR','ru','Сильный медведь'),
+('ARENA_VSHORT_STRONG_BEAR','ar','هبوط قوي')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
