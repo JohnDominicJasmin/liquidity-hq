@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect , type Page } from '@playwright/test';
 import { AUTH_READY, AUTH_SKIP_REASON, signedInContext, gotoSignedIn } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
 
@@ -24,6 +24,11 @@ import { installPaidAiFence } from './_no-paid-ai';
  */
 
 const UNKNOWN_CARD = '[data-testid="entitlement-unknown"]';
+/* RE-ANCHORED 2026-12-21 (Phone A / Desktop B): the app renders the card in more than one pane and only one pane is visible; the checks that need to SEE it use the Signals pane's copy (the default pane on desktop; press Signals on a phone). The "gone" check below still counts every copy. */
+const SEEN_CARD = '[data-arena-part="confluence"] [data-testid="entitlement-unknown"]';
+async function pressSignals(page: Page) {
+  for (const sel of ['[data-arena-tab-wide="signals"]', '[data-arena-tab="signals"]']) { const t = page.locator(sel).first(); if (await t.isVisible().catch(() => false)) { await t.click(); await page.waitForTimeout(600); return; } }
+}
 const LOCKED_CARD   = '[data-testid="locked-feature"]';
 /* ConfluenceScore's root - `.sms-card`, not a data-testid. The component has
  * no unconditional testid of its own; `confluence-perp-line` (tried first)
@@ -57,7 +62,7 @@ test.describe('#1119 entitlement retry-exhaustion (#1184 hook)', () => {
          roughly the backoff sum (~3s), not the 15s-per-attempt timeout a
          real failure would cost. Timeout here is generous headroom, not the
          expected wait. */
-      await expect(page.locator(UNKNOWN_CARD).first(),
+      await pressSignals(page); await expect(page.locator(SEEN_CARD).first(),
         'a Pro account whose entitlements read is forced to fail must see the couldn\'t-verify card, not silently keep/lose access').toBeVisible({ timeout: 15_000 });
 
       /* CONTROL, in the same test rather than a separate one - the two
@@ -84,7 +89,7 @@ test.describe('#1119 entitlement retry-exhaustion (#1184 hook)', () => {
     await installPaidAiFence(page);   // #1632: refuse any paid AI path this spec has not stubbed
     try {
       await gotoSignedIn(page, '/arena');
-      await expect(page.locator(UNKNOWN_CARD).first()).toBeVisible({ timeout: 15_000 });
+      await pressSignals(page); await expect(page.locator(SEEN_CARD).first()).toBeVisible({ timeout: 15_000 });
 
       /* Clearing the flag alone must not resolve anything on its own -
          retryEntitlements() is what re-runs the fetch effect. Clicking
@@ -99,7 +104,7 @@ test.describe('#1119 entitlement retry-exhaustion (#1184 hook)', () => {
       // matched, so .click() hung to the test's own 240s timeout rather
       // than a clean assertion failure. The label is the source of truth;
       // fixed here, not there.
-      await page.locator(UNKNOWN_CARD).first().getByRole('button', { name: 'Try again' }).click();
+      await pressSignals(page); await page.locator(SEEN_CARD).first().getByRole('button', { name: 'Try again' }).click();
 
       await expect(page.locator(REAL_CONTENT),
         'Retry must recover to the real Pro state once the backend answers again').toBeVisible({ timeout: 30_000 });
