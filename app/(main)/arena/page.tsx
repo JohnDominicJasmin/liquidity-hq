@@ -64,6 +64,7 @@ import { strategyReasonText } from '@/lib/strategies/reason';
 import { publishArenaChatState } from '@/lib/arenaChatState';
 import { AUTO_SET_ID, CUSTOM_SET_ID } from '@/lib/strategyRegistry';
 import { describeSelection, overlayStates, selectableIds, selectionForPlan } from '@/lib/strategyRegistry';
+import { resetOutOfRangeParams } from '@/lib/strategyParamRange';
 import { coinLockedForUnpaid, gateSignal, signalPlanFor, FREE_SIGNAL_COINS } from '@/lib/signalCoinGate';
 import CoinMarketSnapshot from '@/components/CoinMarketSnapshot';
 import CoinIcon from '@/components/CoinIcon';
@@ -534,6 +535,7 @@ function ArenaContent() {
      StrategyPanel. Keyed by indicator id then param key; an indicator with
      no entry yet uses strategyRegistry's defaultParams. */
   const [strategyParams, setStrategyParams] = useState<Record<string, Record<string, string | number | boolean>>>({});
+  const [paramsReset, setParamsReset] = useState(false);   // a saved indicator number was outside its range and went back to its default on load (said once, in the panel)
   /* #1020: persist on the user's own action, not via an effect watching
      strategySelection/strategyParams - an effect would also fire on the
      seed effect's OWN setStrategySelection/setStrategyParams calls above,
@@ -587,6 +589,7 @@ function ArenaContent() {
   }, [update, settingsLoadStatus, arenaStrategy, strategySelection, entitlementStatus, planUnsettled]);
   const handleStrategyParamsChange = useCallback((next: Record<string, Record<string, string | number | boolean>>) => {
     setStrategyParams(next);
+    setParamsReset(false);
     update({ strategy_params: next });
   }, [update]);
   const strategyLiqLevels = useMemo(() => (chartLiqClusters ?? []).map(c => c.price), [chartLiqClusters]);
@@ -1160,7 +1163,12 @@ function ArenaContent() {
     // what the panel can actually offer, so a stale id neither counts in the panel, labels the read,
     // nor pushes `selection` into buildArenaPrompt's non-empty weighting branch.
     if (settings.strategy_selection) setStrategySelection(selectableIds(settings.strategy_selection));
-    if (settings.strategy_params) setStrategyParams(settings.strategy_params);
+    if (settings.strategy_params) {
+      /* A number saved before the range was kept (SMA length 0, a Bollinger std dev of 51) goes back to its default, is saved that way, and the panel says so once. The only write this seeding does. */
+      const fixed = resetOutOfRangeParams(settings.strategy_params);
+      setStrategyParams(fixed.params);
+      if (fixed.reset.length > 0) { setParamsReset(true); update({ strategy_params: fixed.params }); }
+    }
     if (findStrategy(settings.arena_strategy)) setArenaStrategyState(settings.arena_strategy);
     setSelectionSeeded(true); // an account with no saved selection is seeded too: empty is then the real answer
   }, [settingsLoadStatus, settings.default_coin, settings.default_tf, settings.strategy_selection, settings.strategy_params]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -3019,7 +3027,7 @@ function ArenaContent() {
           disables at all for that click, on a signed-in account, during the
           one window this matters. */}
       <div className="arena-ws-strat">
-      <StrategyPanel overlays={overlayStates({ showSR: showSRDrawn, showLiq: showLiqDrawn, showEma, showRsi, hasLiq: liqLevels.length > 0, hasGex: selectedCoin === 'btc' && ((store.btcGexFlip != null && isFinite(store.btcGexFlip)) || (store.btcMaxPain != null && isFinite(store.btcMaxPain))) })} rsiByStrategy={pickedStrategyId === 'rsi_divergence' && !showRsi ? t(findStrategy(pickedStrategyId)!.nameKey) : null} layersLocked={layersLocked} onOverlayToggle={id => ((id === 'SR' || id === 'LIQ_CLUSTERS') && layersLocked ? openLayersGate() : id === 'SR' ? setShowSR(!showSR) : id === 'EMA_RIBBON' ? setShowEma(!showEma) : id === 'RSI' ? setShowRsi(!showRsi) : setShowLiq(!showLiq))} status={settingsLoadStatus} onRetry={refreshSettings} selected={strategySelection} onSelectedChange={handleStrategySelectionChange} params={strategyParams} onParamsChange={handleStrategyParamsChange} onRun={runStrategy} runGate={runGate} strategy={arenaStrategy} onStrategyPick={handleStrategyMenuPick} coin={selectedCoin} tf={readTf} strategyState={strategyState} planChecking={planUnsettled} />
+      <StrategyPanel overlays={overlayStates({ showSR: showSRDrawn, showLiq: showLiqDrawn, showEma, showRsi, hasLiq: liqLevels.length > 0, hasGex: selectedCoin === 'btc' && ((store.btcGexFlip != null && isFinite(store.btcGexFlip)) || (store.btcMaxPain != null && isFinite(store.btcMaxPain))) })} rsiByStrategy={pickedStrategyId === 'rsi_divergence' && !showRsi ? t(findStrategy(pickedStrategyId)!.nameKey) : null} paramsReset={paramsReset} layersLocked={layersLocked} onOverlayToggle={id => ((id === 'SR' || id === 'LIQ_CLUSTERS') && layersLocked ? openLayersGate() : id === 'SR' ? setShowSR(!showSR) : id === 'EMA_RIBBON' ? setShowEma(!showEma) : id === 'RSI' ? setShowRsi(!showRsi) : setShowLiq(!showLiq))} status={settingsLoadStatus} onRetry={refreshSettings} selected={strategySelection} onSelectedChange={handleStrategySelectionChange} params={strategyParams} onParamsChange={handleStrategyParamsChange} onRun={runStrategy} runGate={runGate} strategy={arenaStrategy} onStrategyPick={handleStrategyMenuPick} coin={selectedCoin} tf={readTf} strategyState={strategyState} planChecking={planUnsettled} />
       </div>
       {/* ── Market snapshot - VWAP / Open Interest / Funding for the selected coin ── */}
       <div className="av-rail-panel" data-arena-part="market-snapshot" data-pane="market" data-seq="1" role="tabpanel" aria-labelledby="arena-tab-market">

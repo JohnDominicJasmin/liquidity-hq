@@ -1364,6 +1364,8 @@
   "STRATEGY_PANEL_LAYER_EMA_SHORT": "EMA ribbon",
   "STRATEGY_PANEL_LAYER_RSI_SHORT": "RSI",
   "STRATEGY_PANEL_LAYER_RSI_BY_STRATEGY": "RSI (used by {strategy})",
+  "STRATEGY_PARAM_RANGE_HINT": "Use a number from {min} to {max}",
+  "STRATEGY_PARAM_RESET_NOTICE": "A saved setting was out of range and went back to its default",
   "STRATEGY_PANEL_LAYER_SR_SHORT": "S/R",
   "STRATEGY_PANEL_LAYER_LIQ_SHORT": "Liq clusters",
   "ARENA_LAYERS_GATE_FEATURE_LABEL": "S/R and liquidity layers",

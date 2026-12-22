@@ -7,6 +7,7 @@ import { getUserCompat } from '@/lib/authUser';
 import { userClient } from '@/lib/supabase-user';
 import { STRATEGY_IDS } from '@/lib/strategies';
 import { clampThreshold, isThresholdField } from '@/lib/alertThresholdRanges';
+import { invalidStrategyParams } from '@/lib/strategyParamRange';
 import { isValidSummaryHour } from '@/lib/dailySummaryPrefs';
 import { isValidSoundPrefs } from '@/lib/arenaSoundPrefs';
 import { bearerToken } from '@/lib/bearerToken';
@@ -182,6 +183,15 @@ export async function PATCH(req: NextRequest) {
     const valid = p === null || (isPlainObject(p) && Object.values(p).every(isPlainObject));
     if (!valid) {
       return NextResponse.json({ error: 'Invalid strategy_params' }, { status: 400 });
+    }
+    /* Every number the registry knows must be inside its range (lib/strategyParamRange.ts): SMA length 0, -5 or 4001, an empty field and a Bollinger std dev
+       of 51 used to be saved as typed. Refused with the setting named, and nothing of strategy_params is written, so the last good values stay. The page
+       itself only sends a value inside the range (the box holds a half-typed one back), so this refusal is for anything else that calls the route. */
+    if (p !== null) {
+      const bad = invalidStrategyParams(p as Record<string, unknown>);
+      if (bad.length > 0) {
+        return NextResponse.json({ error: 'Invalid strategy_params', rejected: bad.map(b => ({ key: `${b.indicator}.${b.key}`, reason: 'out_of_range', min: b.min, max: b.max })) }, { status: 400 });
+      }
     }
   }
 
