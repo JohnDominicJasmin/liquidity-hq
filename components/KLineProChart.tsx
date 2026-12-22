@@ -1911,6 +1911,8 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
             /* LABELS THAT COLLIDE ARE KEPT APART, INSIDE THE PANE (PM ruling #2372; QA matrix 2026-12-21: "Range high", "NY open" and "Range low" printed on top of each other on 82 of 1,373 cells). Every level of this strategy that sits in the pane gets the label place just above its line; the places are then
                pushed apart to at least 15 px, downward from the top and, if that runs past the bottom, upward from the bottom, never leaving the pane. The old rule lifted a label 15 px per close lower level, and near the top of the pane the lift was clamped to the same y for all of them. */
             let labelBase = c.y - 3;
+            let keptApart = false;
+            const tagC = srTagCenters(chartRef.current, srTagPricesRef.current);
             if (prices && rank != null && chartRef.current) {
               const GAP = 15, LO = 10, HI = paneH - 4;
               const items: Array<{ k: number; y: number }> = [];
@@ -1918,20 +1920,21 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
                 // eslint-disable-next-line @typescript-eslint/no-explicit-any
                 const o = k === rank ? null : (chartRef.current as any).convertToPixel?.({ value: prices[k] }, { paneId: 'candle_pane' });
                 const oy = k === rank ? c.y : (Array.isArray(o) ? o[0]?.y : o?.y);
-                if (typeof oy === 'number' && isFinite(oy) && oy >= 0 && oy <= paneH) items.push({ k, y: oy - 3 });
+                /* Each label first steps clear of the S/R tags, then the pass below keeps the labels apart. The tag step must come first: run after the pass (as it was), it walked a label to the nearest free spot, which can be a neighbour's place (QA dev re-run: "NY open" printed under "Range low" and was not seen). */
+                if (typeof oy === 'number' && isFinite(oy) && oy >= 0 && oy <= paneH) items.push({ k, y: clearOfSrTags(oy - 3, -6, tagC, LO, HI) });
               }
               items.sort((a, b) => a.y - b.y || a.k - b.k);
               for (let i = 0; i < items.length; i++) items[i].y = Math.max(LO, i === 0 ? items[i].y : Math.max(items[i].y, items[i - 1].y + GAP));
               for (let i = items.length - 1; i >= 0; i--) items[i].y = Math.min(items[i].y, i === items.length - 1 ? HI : items[i + 1].y - GAP);
               const mine = items.find(q => q.k === rank);
-              if (mine) labelBase = mine.y;
+              if (mine) { labelBase = mine.y; keptApart = true; }
             }
             const x0 = Math.max(0, c.x), x1 = bounding?.width ?? 9999;
             if (x0 >= x1) return [];
             const ink = roleInk(role);
             return [
               { type: 'line', attrs: { coordinates: [{ x: x0, y: c.y }, { x: x1, y: c.y }] }, styles: { style: role === 'confirm' || role === 'ref' ? 'solid' : 'dashed', color: ink, size: role === 'ref' ? 1 : 1.5, dashedValue: [5, 3] } },
-              { type: 'text', attrs: { x: Math.min(x1 - 6, Math.max(6, x0 + 6)), y: clearOfSrTags(labelBase, -6, srTagCenters(chartRef.current, srTagPricesRef.current), 10, paneH - 4), text, align: 'left', baseline: 'bottom' }, styles: labelStyles(ink) },
+              { type: 'text', attrs: { x: Math.min(x1 - 6, Math.max(6, x0 + 6)), y: keptApart ? labelBase : clearOfSrTags(labelBase, -6, tagC, 10, paneH - 4), text, align: 'left', baseline: 'bottom' }, styles: labelStyles(ink) },
             ];
           },
         });
