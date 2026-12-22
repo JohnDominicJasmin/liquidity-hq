@@ -80,7 +80,8 @@ test.describe('Arena desktop B', () => {
     try {
       await settle(page, 'D2 pro 1280 dark');
       const before = await box(page, '.klc-canvas-wrap');
-      for (const [tab, part] of [['market', '[data-arena-part="market-snapshot"]'], ['history', '[data-arena-part="session-history"], [data-arena-part="how-to-read"]'], ['signals', '[data-arena-part="confluence"], [data-arena-part="ema-ribbon"], [data-arena-part="strategy-picker"]']] as const) {
+      /* #3496: the Market tab holds the pullback panel (the snapshot cards became the strip above the chart); History holds the table or its empty line; Signals holds the EMA card and the strategy row */
+      for (const [tab, part] of [['market', '[data-arena-part="pullback-warning"]'], ['history', '[data-arena-part="session-history"], [data-testid="arena-history-empty"], [data-arena-part="how-to-read"]'], ['signals', '[data-arena-part="ema-ribbon"], [data-arena-part="strategy-picker"]']] as const) {
         await page.locator(`[data-arena-tab-wide="${tab}"]`).click(); await page.waitForTimeout(800);
         const seen = await page.locator(part).evaluateAll((els) => els.filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; }).map((e) => e.getAttribute('data-arena-part'))); console.log(`[ARENAB-TAB] ${tab}: visible blocks ${JSON.stringify(seen)}`);
         expect(seen.length, `${tab}: nothing is visible under the tab`).toBeGreaterThan(0);
@@ -131,12 +132,11 @@ test.describe('Arena desktop B', () => {
     }
   });
 
-  test('D6 the strategy panel is closed on arrival and opens by itself only when the saved-settings read FAILED (the notice and Retry must be seen)', async ({ browser }) => {
+  test('D6 a FAILED saved-settings read shows the notice and Retry without any click (the Strategy panel is always drawn at 981+ now, #3496)', async ({ browser }) => {
     const { ctx, page } = await open(browser, 'a', 1280, 'dark');
     try {
-      const term = page.locator('.arena-term-wrap').first();
-      expect(await term.getAttribute('data-layers'), 'the panel is open on arrival with a good settings read').toBeNull();
-      expect((await box(page, '.arena-ws-strat'))?.vis, 'the strategy panel is drawn while Layers is closed').toBeFalsy();
+      await expect(page.locator('#arena-panel-strategy'), 'the Strategy panel is not drawn at 1280').toBeVisible({ timeout: 30_000 });
+      expect(await page.locator('[role="alert"]').filter({ hasText: /couldn.?t load your saved indicators/i }).count(), 'the failed-settings notice shows with a good settings read').toBe(0);
     } finally { await ctx.close().catch(() => {}); }
     const bad = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 900 }, theme: 'dark' }); await bad.addInitScript(init);
     const p2 = await bad.newPage(); await installPaidAiFence(p2);
@@ -144,21 +144,21 @@ test.describe('Arena desktop B', () => {
     try {
       await gotoSignedIn(p2, '/arena?coin=btc&tf=1h'); await p2.locator('[data-arena-part="chart"]').first().waitFor({ state: 'visible', timeout: 60_000 }); await p2.waitForTimeout(8000);
       expect(fired, 'the simulated user_settings failure never fired: this run measured nothing').toBeGreaterThan(0);
-      expect(await p2.locator('.arena-term-wrap').first().getAttribute('data-layers'), 'the panel did not open after a failed settings read').toBe('1');
       await expect(p2.locator('[role="alert"]').filter({ hasText: /couldn.?t load your saved indicators/i }), 'no notice after a failed settings read, with Layers never clicked').toBeVisible();
       await expect(p2.locator('[role="alert"]').filter({ hasText: /couldn.?t load your saved indicators/i }).getByRole('button', { name: /retry|try again/i }), 'no Retry / Try again after a failed settings read').toBeVisible();
-      expect(await p2.locator('[data-testid="arena-strategy-layers"]').first().getAttribute('aria-expanded'), 'the Layers button shows the panel as the user opened it, not the automatic state').toBe('false');
     } finally { await bad.close().catch(() => {}); }
   });
 
-  test('D5 Layers opens and closes the strategy panel; the chart does not move', async ({ browser }) => {
+  test('D5 there is no Layers toggle at 1280 (the layers live in the chart toolbar, #3496); toggling a toolbar layer does not move the chart', async ({ browser }) => {
     const { ctx, page } = await open(browser, 'a', 1280, 'dark');
     try {
-      await settle(page, 'D5 pro 1280 dark'); const before = await box(page, '.klc-canvas-wrap'); const btn = page.locator('[data-testid="arena-strategy-layers"]').first(); await expect(btn).toBeVisible();
-      const was = await btn.getAttribute('aria-expanded'); await btn.click(); await page.waitForTimeout(700);
-      expect(await btn.getAttribute('aria-expanded'), 'Layers did not toggle').not.toBe(was);
-      await btn.click(); await page.waitForTimeout(700); expect(await btn.getAttribute('aria-expanded')).toBe(was);
-      const after = await box(page, '.klc-canvas-wrap'); expect({ x: after?.x, y: after?.y, h: after?.h }).toEqual({ x: before?.x, y: before?.y, h: before?.h });
+      await settle(page, 'D5 pro 1280 dark'); const before = await box(page, '.klc-canvas-wrap');
+      expect(await page.locator('[data-testid="arena-strategy-layers"]:visible').count(), 'the phone Layers button is drawn at 1280').toBe(0);
+      const rsi = page.locator('[data-arena-part="chart-controls"] button').filter({ hasText: /^RSI$/ }).first(); await expect(rsi).toBeVisible();
+      const was = await rsi.getAttribute('aria-pressed'); await rsi.click(); await page.waitForTimeout(900);
+      expect(await rsi.getAttribute('aria-pressed'), 'the RSI layer did not toggle').not.toBe(was);
+      await rsi.click(); await page.waitForTimeout(900); expect(await rsi.getAttribute('aria-pressed')).toBe(was);
+      const after = await box(page, '.klc-canvas-wrap'); expect({ x: after?.x, y: after?.y }, 'the chart moved when a layer was toggled').toEqual({ x: before?.x, y: before?.y });
     } finally { await ctx.close().catch(() => {}); }
   });
 });
