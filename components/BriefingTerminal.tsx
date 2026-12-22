@@ -37,6 +37,7 @@ import { useSettings } from '@/lib/settings';
 import { describeIndicatorSettings, INDICATOR_SETTINGS_RULE } from '@/lib/indicatorSettingsText';
 import { dateLocale } from '@/lib/dateLocale';
 import { ageLabel } from '@/lib/ageLabel';
+import { GEO_TAG_KEYS } from '@/lib/newsGeoLabels';
 import { notableSignals, notableEnglish, type Notable } from '@/lib/briefingSignals';
 
 /* ── helpers (identical to briefing/page.tsx) ── */
@@ -793,7 +794,7 @@ export default function BriefingTerminal() {
                 : 'var(--accent-bg)',
               color: e.style === 'crypto' ? 'var(--green-2)' : e.style === 'speech' ? 'var(--accent-2)' : 'var(--accent)',
             }}>
-              {e.tag}
+              {GEO_TAG_KEYS[e.tag] ? t(GEO_TAG_KEYS[e.tag]) : e.tag}
             </div>
             <div className="mb-event-name">{e.headline}</div>
             <div className="mb-event-time" style={{ color: 'var(--txt3)' }}>{tsAgo(e.ts, t)}</div>

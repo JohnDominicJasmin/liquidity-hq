@@ -740,7 +740,7 @@ export default function NewsPage() {
                     <span className="ncard-type-badge" style={{ color: 'var(--accent)' }}>{geoTagText(g.tag, t)}</span>
                     <SourcePill source={g.source} />
                   </div>
-                  <span className="ncard-meta">{g.timeStr}</span>
+                  <span className="ncard-meta">{timeAgo(g.ts, t, nowMs)}</span>
                 </div>
                 <h3 className="ncard-grid-headline">{decodeEntities(g.headline)}</h3>
                 <div className="ncard-grid-actions">

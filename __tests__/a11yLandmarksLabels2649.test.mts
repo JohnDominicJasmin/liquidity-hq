@@ -115,8 +115,11 @@ function runtime(file: string, props: Record<string, unknown>, shims: Record<str
 }
 
 /* ====================== 1. Language menus ====================== */
+/* #3489: the landing menu saves the visitor's choice on click (so English can be chosen back from /ko). The real saveLocalLocale lives in @/lib/labels (browser storage); stood in for here, recording what it was asked to save. */
+const saved: string[] = [];
+const labelsShim = { '@/lib/labels': { saveLocalLocale: (c: string) => { saved.push(c); } } };
 test('landing language menu: opens, marks only the current language aria-current, closes on Escape and puts focus back on its button', () => {
-  const r = runtime('components/LanguageSwitcher.tsx', { locale: 'ko' });
+  const r = runtime('components/LanguageSwitcher.tsx', { locale: 'ko' }, labelsShim);
   r.mount();
   const btn = () => findAll(r.tree(), n => hasClass(n, 'lp-lang-btn'))[0];
   assert.equal(btn().props['aria-expanded'], false);
@@ -143,7 +146,7 @@ test('landing language menu: opens, marks only the current language aria-current
 });
 
 test('landing language menu: a click outside closes it without moving focus; unmount leaves no listeners', () => {
-  const r = runtime('components/LanguageSwitcher.tsx', { locale: 'en' });
+  const r = runtime('components/LanguageSwitcher.tsx', { locale: 'en' }, labelsShim);
   r.mount();
   r.click('lp-lang-btn');
   assert.equal(findAll(r.tree(), n => n.type === 'Link').length > 0, true);
@@ -154,6 +157,19 @@ test('landing language menu: a click outside closes it without moving focus; unm
   r.unmount();
   assert.equal(r.listeners('keydown'), 0);
   assert.equal(r.listeners('mousedown'), 0);
+});
+
+test('landing language menu: choosing a language saves it and closes the menu (English can be chosen back from /ko)', () => {
+  for (const [from, href, code] of [['ko', '/', 'en'], ['en', '/ru', 'ru'], ['en', '/zh', 'zh']] as const) {
+    saved.length = 0;
+    const r = runtime('components/LanguageSwitcher.tsx', { locale: from }, labelsShim);
+    r.mount(); r.click('lp-lang-btn');
+    const link = findAll(r.tree(), n => n.type === 'Link' && n.props.href === href)[0];
+    assert.ok(link, `an option links to ${href}`);
+    (link.props.onClick as () => void)();
+    assert.deepEqual(saved, [code], `choosing ${href} saves ${code}`);
+    assert.equal(findAll(r.tree(), n => n.type === 'Link').length, 0, 'and the menu closes');
+  }
 });
 
 test('app language menu: current language is aria-current, the button keeps a labelled name and aria-expanded, Escape still returns focus', () => {
