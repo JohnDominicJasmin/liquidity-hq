@@ -22,7 +22,7 @@
  * labels pass is a separate DB-driven change. The one exception is the params verdict note, which
  * carries the owner's exact wording through a real label key. */
 
-import { useEffect, useRef, useState, startTransition } from 'react';
+import { useEffect, useRef, useState, startTransition, type ReactNode } from 'react';
 import { Lock } from '@/components/icons';
 import { useAuth } from './AuthProvider';
 import { SkeletonBar } from './Skeleton';
@@ -51,6 +51,8 @@ const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.
 export type RunKind = 'quick' | 'deep' | 'ask';
 
 interface Props {
+  /** The higher-timeframe trend line, drawn under the call from 981 px (approved Arena layout, round 3). */
+  trendNode?: ReactNode;
   /** The coin and timeframe the chart shows: a strategy that cannot run here is greyed in the menu with the reason as its tooltip (lib/strategies/availability.ts). Absent = nothing is greyed. */
   coin?: string;
   tf?: string;
@@ -178,7 +180,7 @@ function LayerChip({ name, on, unavailable, locked = false, forced = false, onTo
   );
 }
 
-export default function StrategyPanel({ planChecking = false, layersLocked = false, rsiByStrategy = null, paramsReset = false, overlays, onOverlayToggle, status, onRetry, selected, onSelectedChange, params, onParamsChange, onRun, runGate, strategy, onStrategyPick, strategyState, coin, tf }: Props) {
+export default function StrategyPanel({ trendNode = null, planChecking = false, layersLocked = false, rsiByStrategy = null, paramsReset = false, overlays, onOverlayToggle, status, onRetry, selected, onSelectedChange, params, onParamsChange, onRun, runGate, strategy, onStrategyPick, strategyState, coin, tf }: Props) {
   const loaded = status === 'ready';
   const { user, loading: authLoading, entitlementStatus, retryEntitlements } = useAuth();
   const planLabel = strategyPlanLabel({ signedIn: !!user, authLoading, entitlementStatus });
@@ -303,6 +305,8 @@ export default function StrategyPanel({ planChecking = false, layersLocked = fal
         <div className="strat-call-host">
           {pickedStrategy && <StrategyCallBox def={pickedStrategy} state={strategyState} />}
         </div>
+        {/* THE HIGHER-TIMEFRAME TREND, in the panel from 981 px (the card in the right column that repeated the strategy's verdict is not drawn there). */}
+        {trendNode && <div className="strat-trend">{trendNode}</div>}
       </div>
 
       <div className="strat-sect">

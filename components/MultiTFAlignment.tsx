@@ -102,6 +102,7 @@ function BiasBadge({ bias }: { bias: Bias }) {
  * Same shape as #273, where backtesting was gated and still advertised: the
  * feature was blocked and the information was not. */
 function RsiRow({ tf, rsi, bias, last, locked }: { tf: string; rsi: number | null; bias: Bias; last?: boolean; locked?: boolean }) {
+  const { t } = useLabels();
   /* A timeframe with no reading is left out, never a bare dash (owner sweep 2026-11-18; QA staging sweep). A LOCKED row still shows, blurred. */
   if (!locked && (rsi == null || !Number.isFinite(rsi))) return null;
   if (locked) { rsi = null; bias = 'unknown'; }   // no reading, same as an absent RSI (#1185)
@@ -146,8 +147,12 @@ function RsiRow({ tf, rsi, bias, last, locked }: { tf: string; rsi: number | nul
       }}>
         {locked ? '' : formatRsi(rsi)}
       </span>
-      <div aria-hidden={locked || undefined} style={{ display: 'flex', justifyContent: 'flex-end', ...(locked ? { filter: 'blur(5px)', userSelect: 'none' as const } : {}) }}>
-        {!locked && <BiasBadge bias={bias} />}
+      <div style={{ display: 'flex', justifyContent: 'flex-end', position: 'relative' }}>
+        <div aria-hidden={locked || undefined} style={{ display: 'flex', justifyContent: 'flex-end', ...(locked ? { filter: 'blur(5px)', userSelect: 'none' as const } : {}) }}>
+          {!locked && <BiasBadge bias={bias} />}
+        </div>
+        {/* THE LOCK IS SAID: a blurred row alone read as broken data. The same lock and "Pro" as the chart toolbar's locked timeframes. */}
+        {locked && <span className="tf-lock" data-testid="tf-locked-pro"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>{t('ARENA_VERDICT_PRO')}</span>}
       </div>
     </div>
   );

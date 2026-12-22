@@ -247,7 +247,7 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
                 <span className="sr-only">{t('ARENA_SCANNER_LOADING_TITLE')}</span>
               </>
               )
-            ) : shownLabel}
+            ) : (<><span className="ema-chip-full">{shownLabel}</span><span className="ema-chip-plain">{sentenceCase(shownLabel.replace(/^[^\p{L}\p{N}]+/u, '').replace(/,.*$/, '').trim())}</span></>)}
           </span>
         </div>
       </div>
