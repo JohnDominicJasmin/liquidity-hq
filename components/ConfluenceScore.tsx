@@ -228,7 +228,7 @@ export default function ConfluenceScore(
 
   return (
     <div className="sms-card" id="arena-panel-confluence">
-      <ArenaVerdictPublisher slot="confluence" coin={coin} state="ready" text={sentenceCase(t(cfg.labelKey))} short={result.verdict === 'STRONG_BULL' ? t('ARENA_VSHORT_STRONG_BULL') : result.verdict === 'STRONG_BEAR' ? t('ARENA_VSHORT_STRONG_BEAR') : undefined} tone={result.verdict === 'STRONG_BULL' || result.verdict === 'LEANING_BULL' ? 'bull' : result.verdict === 'STRONG_BEAR' || result.verdict === 'LEANING_BEAR' ? 'bear' : 'neutral'} />
+      <ArenaVerdictPublisher slot="confluence" coin={coin} state="ready" text={sentenceCase(t(cfg.labelKey))} short={result.verdict === 'STRONG_BULL' ? t('ARENA_VSHORT_STRONG_BULL') : result.verdict === 'STRONG_BEAR' ? t('ARENA_VSHORT_STRONG_BEAR') : result.verdict === 'MIXED' ? t('ARENA_VSHORT_MIXED') : undefined} tone={result.verdict === 'STRONG_BULL' || result.verdict === 'LEANING_BULL' ? 'bull' : result.verdict === 'STRONG_BEAR' || result.verdict === 'LEANING_BEAR' ? 'bear' : 'neutral'} />
       <div className="sms-header">
         <div>
           <div className="sms-title">

@@ -1292,6 +1292,7 @@
   "ARENA_VSHORT_LEAN_SHORT": "Lean bear",
   "ARENA_VSHORT_STRONG_BULL": "Strong bull",
   "ARENA_VSHORT_STRONG_BEAR": "Strong bear",
+  "ARENA_VSHORT_MIXED": "Mixed",
   "ARENA_FRESHNESS_JUST_NOW": "just now",
   "ARENA_FRESHNESS_MINUTES_AGO": "{n}m ago",
   "ARENA_FRESHNESS_HOURS_AGO": "{n}h ago",

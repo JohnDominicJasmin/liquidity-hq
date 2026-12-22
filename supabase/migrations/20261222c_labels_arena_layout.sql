@@ -1,5 +1,5 @@
 -- NOT YET APPLIED TO ANY DATABASE. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
--- The approved Arena layout (2026-12-22): the verdict row in the page header, its state words, the header strip, the strategy row arrows, the EMA ribbon card fold, the sound link, the Confluence scale, the history table heads and empty line, the Strategy panel notes, the empty read panel, the Market tab lines, and the phone tabs, strip words, short verdict words and chart More button. 48 keys x 5 languages. ko/zh/ru/ar are AI-drafted and not read by a native speaker.
+-- The approved Arena layout (2026-12-22): the verdict row in the page header, its state words, the header strip, the strategy row arrows, the EMA ribbon card fold, the sound link, the Confluence scale, the history table heads and empty line, the Strategy panel notes, the empty read panel, the Market tab lines, and the phone tabs, strip words, short verdict words and chart More button. 49 keys x 5 languages. ko/zh/ru/ar are AI-drafted and not read by a native speaker.
 
 -- ===================== PROD =====================
 insert into lhq_labels (key, locale, value) values
@@ -242,7 +242,12 @@ insert into lhq_labels (key, locale, value) values
 ('ARENA_VSHORT_STRONG_BEAR','ko','강한 약세'),
 ('ARENA_VSHORT_STRONG_BEAR','zh','强空'),
 ('ARENA_VSHORT_STRONG_BEAR','ru','Сильный медведь'),
-('ARENA_VSHORT_STRONG_BEAR','ar','هبوط قوي')
+('ARENA_VSHORT_STRONG_BEAR','ar','هبوط قوي'),
+('ARENA_VSHORT_MIXED','en','Mixed'),
+('ARENA_VSHORT_MIXED','ko','혼조'),
+('ARENA_VSHORT_MIXED','zh','震荡'),
+('ARENA_VSHORT_MIXED','ru','Смешанно'),
+('ARENA_VSHORT_MIXED','ar','مختلط')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
 
 -- ===================== DEV =====================
@@ -486,5 +491,10 @@ insert into lhq_dev_labels (key, locale, value) values
 ('ARENA_VSHORT_STRONG_BEAR','ko','강한 약세'),
 ('ARENA_VSHORT_STRONG_BEAR','zh','强空'),
 ('ARENA_VSHORT_STRONG_BEAR','ru','Сильный медведь'),
-('ARENA_VSHORT_STRONG_BEAR','ar','هبوط قوي')
+('ARENA_VSHORT_STRONG_BEAR','ar','هبوط قوي'),
+('ARENA_VSHORT_MIXED','en','Mixed'),
+('ARENA_VSHORT_MIXED','ko','혼조'),
+('ARENA_VSHORT_MIXED','zh','震荡'),
+('ARENA_VSHORT_MIXED','ru','Смешанно'),
+('ARENA_VSHORT_MIXED','ar','مختلط')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();

@@ -10608,7 +10608,7 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-term-wrap .arena-below-chart > [data-arena-part="price-alert-form"] { order: 11; }
   .arena-term-wrap .arena-below-chart > [data-arena-part="read-counts"] { order: 89; grid-column: 1 / span 2; align-self: center; margin-top: 8px; }
   .arena-term-wrap[data-ptab] .arena-below-chart:has([data-arena-part="read-result"]) > .arena-read-empty { display: none !important; }
-  .arena-read-empty { font-size: var(--fs-label); color: var(--txt3); }
+  .arena-read-empty { font-size: var(--fs-label); color: var(--txt3); margin-top: 12px; }
   /* THE READ COMES FIRST IN THE READ TAB (PM, 2026-12-23): the sign-in note, then the read (or the line that says what it will show), then the sound question and the browser-alerts link */
   .arena-term-wrap [data-pane="ai-read"][data-seq="1"] { order: 15; margin-top: 8px; }
   .arena-term-wrap .arena-below-chart > [data-arena-part="read-buttons"] { order: 1; }
