@@ -41,13 +41,18 @@ for (const loc of ['en', 'ru']) for (const width of [390, 1280]) for (const th o
       expect(land.right!, 'the paragraph runs past the viewport').toBeLessThanOrEqual(land.vw + 1);
       expect(land.docSw, 'page scrolls sideways').toBeLessThanOrEqual(land.vw);
       /* THE RULES, as decided (PM, #1185, 2026-11-13) - the cell used to assume the opposite for /disclaimer:
-           (a) the landing page's legal AI paragraph is the ENGLISH default in EVERY locale (it is not translated on the landing);
+           (a) the landing page's legal AI paragraph is the ENGLISH default on the English landing, and the READER'S LANGUAGE on /ru /ko /zh with the processor name "xAI Grok" kept exactly, once (PM 2026-12-22, #1185: a privacy notice belongs in the reader's language; this said English in every locale since 2026-11-13);
            (b) /disclaimer and the footer show the VISITOR'S locale row once the labels have loaded: English for en, a Russian paragraph for ru (not the English one).
          The old cell compared the landing paragraph with /disclaimer in every locale. It passed for ru only when it read /disclaimer BEFORE the Russian row loaded (the English default shows first), which is why ru 390 dark
          failed in the release run 43595134120 and passed on qa and staging. So /disclaimer is read over time (every 500 ms, up to 14 s) and the rule is checked on the SETTLED text: two consecutive samples that satisfy it.
          The distinct section texts and their times are logged, so a failure shows exactly what the page displayed. */
       const EN = norm(JSON.parse(readFileSync('lib/labelDefaults.en.json', 'utf8')).DISCLAIMER_SECTION_AI_ANALYSIS_BODY as string);
-      expect(norm(land.para!), `the landing paragraph (${loc}) is not the English default text from lib/labelDefaults.en.json`).toBe(EN);
+      if (loc === 'en') expect(norm(land.para!), 'the English landing paragraph is not the English default text from lib/labelDefaults.en.json').toBe(EN);
+      else {
+        expect(/[А-Яа-яЁё]{4,}/.test(land.para!), `the landing paragraph (${loc}) is not in Russian: ${land.para!.slice(0, 80)}`).toBe(true);
+        expect(norm(land.para!), `the landing paragraph (${loc}) is still the English default`).not.toBe(EN);
+        expect((land.para!.match(/xAI Grok/g) ?? []).length, `the landing paragraph (${loc}) must name "xAI Grok" exactly once`).toBe(1);
+      }
       const dPage = await ctx.newPage(); await gotoGuarded(dPage, '/disclaimer');
       await dPage.waitForFunction(() => document.body.innerText.length > 800, null, { timeout: 25_000 }).catch(() => { /* judged below */ });
       const aiText = (txt: string) => { const i = txt.search(/xAI|Grok/i); return i < 0 ? '(no xAI/Grok mention in the text)' : txt.slice(Math.max(0, i - 330), i + 330); };
