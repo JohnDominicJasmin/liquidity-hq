@@ -34,7 +34,9 @@ export function clearVerdict(slot: VerdictSlot, coin: string): void {
 
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
 const getSnapshot = () => entries;
-const getServerSnapshot = (): typeof entries => ({});
+/* One object for every server render: React compares snapshots by identity, and a fresh {} each call is the "getServerSnapshot should be cached" infinite-loop warning (the dev badge's "1 Issue"). */
+const SERVER_SNAPSHOT: typeof entries = {};
+const getServerSnapshot = (): typeof entries => SERVER_SNAPSHOT;
 
 /** The verdict published for `slot` for THIS coin, or null (nothing published yet, or the entry is another coin's). */
 export function useVerdict(slot: VerdictSlot, coin: string): VerdictEntry | null {

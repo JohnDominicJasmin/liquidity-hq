@@ -1,5 +1,5 @@
 -- NOT YET APPLIED TO ANY DATABASE. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
--- The approved Arena layout (2026-12-22): the verdict row in the page header, its state words, the header strip, the strategy row arrow, the EMA ribbon card fold, the sound link, the Confluence scale, the history table heads and empty line, the Strategy panel notes, the empty read panel and the Market tab line. 32 keys x 5 languages. ko/zh/ru/ar are AI-drafted and not read by a native speaker.
+-- The approved Arena layout (2026-12-22): the verdict row in the page header, its state words, the header strip, the strategy row arrows, the EMA ribbon card fold, the sound link, the Confluence scale, the history table heads and empty line, the Strategy panel notes, the empty read panel and the Market tab lines. 35 keys x 5 languages. ko/zh/ru/ar are AI-drafted and not read by a native speaker.
 
 -- ===================== PROD =====================
 insert into lhq_labels (key, locale, value) values
@@ -153,16 +153,31 @@ insert into lhq_labels (key, locale, value) values
 ('ARENA_PULLBACK_TITLE','zh','回调警告'),
 ('ARENA_PULLBACK_TITLE','ru','Предупреждение об откате'),
 ('ARENA_PULLBACK_TITLE','ar','تحذير التراجع'),
-('ARENA_PULLBACK_NONE','en','None now'),
-('ARENA_PULLBACK_NONE','ko','현재 없음'),
-('ARENA_PULLBACK_NONE','zh','目前没有'),
-('ARENA_PULLBACK_NONE','ru','Сейчас нет'),
-('ARENA_PULLBACK_NONE','ar','لا يوجد الآن'),
+('ARENA_PULLBACK_NONE','en','No pullback warning now'),
+('ARENA_PULLBACK_NONE','ko','현재 되돌림 경고 없음'),
+('ARENA_PULLBACK_NONE','zh','目前没有回调警告'),
+('ARENA_PULLBACK_NONE','ru','Сейчас нет предупреждения об откате'),
+('ARENA_PULLBACK_NONE','ar','لا يوجد تحذير تراجع الآن'),
 ('ARENA_PULLBACK_NONE_HINT','en','Shows here when the trend looks stretched.'),
 ('ARENA_PULLBACK_NONE_HINT','ko','추세가 과열돼 보이면 여기에 표시됩니다.'),
 ('ARENA_PULLBACK_NONE_HINT','zh','当趋势显得过度延伸时，会显示在这里。'),
 ('ARENA_PULLBACK_NONE_HINT','ru','Появится здесь, когда тренд выглядит перегретым.'),
-('ARENA_PULLBACK_NONE_HINT','ar','يظهر هنا عندما يبدو الاتجاه ممتدًا أكثر من اللازم.')
+('ARENA_PULLBACK_NONE_HINT','ar','يظهر هنا عندما يبدو الاتجاه ممتدًا أكثر من اللازم.'),
+('ARENA_PULLBACK_FEED_DOWN','en','Price feed unavailable'),
+('ARENA_PULLBACK_FEED_DOWN','ko','가격 피드를 사용할 수 없음'),
+('ARENA_PULLBACK_FEED_DOWN','zh','价格数据源不可用'),
+('ARENA_PULLBACK_FEED_DOWN','ru','Ценовая лента недоступна'),
+('ARENA_PULLBACK_FEED_DOWN','ar','خلاصة الأسعار غير متاحة'),
+('ARENA_PULLBACK_FEED_RETRY','en','It tries again by itself.'),
+('ARENA_PULLBACK_FEED_RETRY','ko','자동으로 다시 시도합니다.'),
+('ARENA_PULLBACK_FEED_RETRY','zh','系统会自动重试。'),
+('ARENA_PULLBACK_FEED_RETRY','ru','Повтор выполняется автоматически.'),
+('ARENA_PULLBACK_FEED_RETRY','ar','تُعاد المحاولة تلقائيًا.'),
+('ARENA_STRATEGY_LESS','en','Show earlier strategies'),
+('ARENA_STRATEGY_LESS','ko','이전 전략 보기'),
+('ARENA_STRATEGY_LESS','zh','显示前面的策略'),
+('ARENA_STRATEGY_LESS','ru','Показать предыдущие стратегии'),
+('ARENA_STRATEGY_LESS','ar','عرض الاستراتيجيات السابقة')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
 
 -- ===================== DEV =====================
@@ -317,14 +332,29 @@ insert into lhq_dev_labels (key, locale, value) values
 ('ARENA_PULLBACK_TITLE','zh','回调警告'),
 ('ARENA_PULLBACK_TITLE','ru','Предупреждение об откате'),
 ('ARENA_PULLBACK_TITLE','ar','تحذير التراجع'),
-('ARENA_PULLBACK_NONE','en','None now'),
-('ARENA_PULLBACK_NONE','ko','현재 없음'),
-('ARENA_PULLBACK_NONE','zh','目前没有'),
-('ARENA_PULLBACK_NONE','ru','Сейчас нет'),
-('ARENA_PULLBACK_NONE','ar','لا يوجد الآن'),
+('ARENA_PULLBACK_NONE','en','No pullback warning now'),
+('ARENA_PULLBACK_NONE','ko','현재 되돌림 경고 없음'),
+('ARENA_PULLBACK_NONE','zh','目前没有回调警告'),
+('ARENA_PULLBACK_NONE','ru','Сейчас нет предупреждения об откате'),
+('ARENA_PULLBACK_NONE','ar','لا يوجد تحذير تراجع الآن'),
 ('ARENA_PULLBACK_NONE_HINT','en','Shows here when the trend looks stretched.'),
 ('ARENA_PULLBACK_NONE_HINT','ko','추세가 과열돼 보이면 여기에 표시됩니다.'),
 ('ARENA_PULLBACK_NONE_HINT','zh','当趋势显得过度延伸时，会显示在这里。'),
 ('ARENA_PULLBACK_NONE_HINT','ru','Появится здесь, когда тренд выглядит перегретым.'),
-('ARENA_PULLBACK_NONE_HINT','ar','يظهر هنا عندما يبدو الاتجاه ممتدًا أكثر من اللازم.')
+('ARENA_PULLBACK_NONE_HINT','ar','يظهر هنا عندما يبدو الاتجاه ممتدًا أكثر من اللازم.'),
+('ARENA_PULLBACK_FEED_DOWN','en','Price feed unavailable'),
+('ARENA_PULLBACK_FEED_DOWN','ko','가격 피드를 사용할 수 없음'),
+('ARENA_PULLBACK_FEED_DOWN','zh','价格数据源不可用'),
+('ARENA_PULLBACK_FEED_DOWN','ru','Ценовая лента недоступна'),
+('ARENA_PULLBACK_FEED_DOWN','ar','خلاصة الأسعار غير متاحة'),
+('ARENA_PULLBACK_FEED_RETRY','en','It tries again by itself.'),
+('ARENA_PULLBACK_FEED_RETRY','ko','자동으로 다시 시도합니다.'),
+('ARENA_PULLBACK_FEED_RETRY','zh','系统会自动重试。'),
+('ARENA_PULLBACK_FEED_RETRY','ru','Повтор выполняется автоматически.'),
+('ARENA_PULLBACK_FEED_RETRY','ar','تُعاد المحاولة تلقائيًا.'),
+('ARENA_STRATEGY_LESS','en','Show earlier strategies'),
+('ARENA_STRATEGY_LESS','ko','이전 전략 보기'),
+('ARENA_STRATEGY_LESS','zh','显示前面的策略'),
+('ARENA_STRATEGY_LESS','ru','Показать предыдущие стратегии'),
+('ARENA_STRATEGY_LESS','ar','عرض الاستراتيجيات السابقة')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();

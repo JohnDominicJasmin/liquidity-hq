@@ -7,6 +7,7 @@ import { useAuth } from '@/components/AuthProvider';
 import { isGatedTf } from '@/lib/limits';
 import { formatRsi } from '@/lib/rsi';
 import { publishVerdict, clearVerdict } from '@/lib/arenaVerdicts';
+import { Lock } from '@/components/icons';
 
 /* A stored capital label shown in sentence case (M6 item 1). Kept local: this file's test loads it with a fixed list of modules. */
 const sentenceCase = (s: string): string => s.charAt(0) + s.slice(1).toLowerCase();
@@ -102,6 +103,7 @@ function BiasBadge({ bias }: { bias: Bias }) {
  * Same shape as #273, where backtesting was gated and still advertised: the
  * feature was blocked and the information was not. */
 function RsiRow({ tf, rsi, bias, last, locked }: { tf: string; rsi: number | null; bias: Bias; last?: boolean; locked?: boolean }) {
+  const { t } = useLabels();
   /* A timeframe with no reading is left out, never a bare dash (owner sweep 2026-11-18; QA staging sweep). A LOCKED row still shows, blurred. */
   if (!locked && (rsi == null || !Number.isFinite(rsi))) return null;
   if (locked) { rsi = null; bias = 'unknown'; }   // no reading, same as an absent RSI (#1185)
@@ -146,8 +148,12 @@ function RsiRow({ tf, rsi, bias, last, locked }: { tf: string; rsi: number | nul
       }}>
         {locked ? '' : formatRsi(rsi)}
       </span>
-      <div aria-hidden={locked || undefined} style={{ display: 'flex', justifyContent: 'flex-end', ...(locked ? { filter: 'blur(5px)', userSelect: 'none' as const } : {}) }}>
-        {!locked && <BiasBadge bias={bias} />}
+      <div style={{ display: 'flex', justifyContent: 'flex-end', position: 'relative' }}>
+        <div aria-hidden={locked || undefined} style={{ display: 'flex', justifyContent: 'flex-end', ...(locked ? { filter: 'blur(5px)', userSelect: 'none' as const } : {}) }}>
+          {!locked && <BiasBadge bias={bias} />}
+        </div>
+        {/* THE LOCK IS SAID: a blurred row alone read as broken data. The same lock and "Pro" as the chart toolbar's locked timeframes. */}
+        {locked && <span className="tf-lock" data-testid="tf-locked-pro"><Lock size={10} aria-hidden="true" />{t('ARENA_VERDICT_PRO')}</span>}
       </div>
     </div>
   );

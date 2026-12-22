@@ -277,7 +277,7 @@ export default function ConfluenceScore(
       <div className="sms-scale" data-testid="confluence-scale">
         <div className="sms-scale-track" role="img" aria-label={`${result.score >= 0 ? '+' : ''}${result.score}, ${t('CONFLUENCE_SCORE_SCALE')}`}>
           <span className="sms-scale-mid" />
-          <span className="sms-scale-fill" style={{ left: result.score >= 0 ? '50%' : `${50 - Math.min(50, Math.abs(result.score) / 2)}%`, width: `${Math.min(50, Math.abs(result.score) / 2)}%`, background: cfg.color }} />
+          <span className="sms-scale-fill" style={{ left: result.score >= 0 ? '50%' : `${50 - Math.min(50, Math.abs(result.score) / 2)}%`, width: `${Math.min(50, Math.abs(result.score) / 2)}%`, background: result.verdict === 'MIXED' ? 'var(--txt2)' : cfg.color }} />
         </div>
         <div className="sms-scale-cap">{t('CONFLUENCE_SCORE_SCALE')}</div>
       </div>

@@ -10310,7 +10310,7 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 
 /* THE CHART'S DEFAULT HEIGHT FROM 981 PX: shorter, so the chart, the strategy row and the panels under it fit one 1440 x 864 screen (approved layout, 2026-12-22). It follows the window's height (100vh less the header, the market line, the toolbar, the row, the panels and the gaps), never below 340 or above 560 px. A height the visitor set with the drag bar is an inline style and still wins. */
 @media (min-width: 981px) {
-  .arena-ws .klc-canvas { height: clamp(280px, calc(100vh - 580px), 520px); }
+  .arena-ws .klc-canvas { height: clamp(260px, calc(100vh - 620px), 520px); }
 }
 
 /* THE TABS PANEL AND ITS CARDS (981 px and up): the tabs sit left, not stretched; under them the Signals tab is two flat columns (the selected strategy, the EMA ribbon strategy) split by one line. */
@@ -10334,7 +10334,7 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .ema-head-action .arena-antichop-card > button { min-height: 20px !important; text-align: left; }
   .ema-head > .ema-head-text { grid-column: 1; grid-row: 1; }
   .ema-head > div:last-child { grid-column: 1 / -1; grid-row: 2; justify-content: flex-start !important; }
-  .ema-chip { padding: 0 !important; border: 0 !important; background: none !important; font-size: 16px !important; font-weight: 600 !important; }
+  .ema-chip { padding: 0 !important; border: 0 !important; background: none !important; font-size: 15px !important; font-weight: 600 !important; }
   .ema-head-text .ema-title { margin-bottom: 0 !important; }
   .ema-phase { margin-bottom: 6px !important; }
   .ema-ledger-title { display: none; }
@@ -10369,7 +10369,7 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-ws-rail .sms-verdict { background: none !important; padding: 0; font-size: 22px; line-height: 1; font-weight: 600; }
   .arena-ws-rail .sms-scale { display: block; padding: 0 12px 8px; }
   .sms-scale-track { position: relative; height: 4px; background: var(--bdr2); }
-  .sms-scale-mid { position: absolute; left: 50%; top: -3px; width: 1px; height: 10px; background: var(--txt3); }
+  .sms-scale-mid { position: absolute; left: 50%; top: -3px; width: 1px; height: 10px; background: var(--txt2); }
   .sms-scale-fill { position: absolute; top: 0; height: 4px; }
   .sms-scale-cap { margin-top: 6px; font-size: 11px; color: var(--txt3); }
   /* the verdict box and the factor rows lose their frames and tints */
@@ -10533,3 +10533,49 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-mkt-strip .cms-strip { flex-wrap: wrap; height: auto; min-height: 28px; row-gap: 2px; column-gap: 18px; padding-top: 4px; padding-bottom: 4px; white-space: normal; }
 }
 @media (min-width: 981px) { .arena-ws-body .strat-auto { display: none; } }
+
+/* ROUND 4 (PM's third check of #3496) */
+.arena-strat-less { display: none; }
+.tf-lock { position: absolute; right: 0; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--txt2); white-space: nowrap; }
+.ema-chip-plain { display: none; }
+@media (min-width: 981px) {
+  /* 1  the Confluence score stays put on every tab: the tab rules hide the Signals blocks, and it is not one of them any more */
+  .arena-term-wrap .arena-ws-rail > [data-arena-part="confluence"] { display: block !important; }
+  /* 2  the read's verdict word in one plain colour (the gradient text was pale in the light theme) */
+  .arena-ws-rail .av-verdict-word { background-image: none !important; -webkit-text-fill-color: currentColor !important; color: var(--txt2); }
+  .arena-ws-rail .arena-signal-card[class*="bullish"] .av-verdict-word { color: var(--green-fg, var(--green)); }
+  .arena-ws-rail .arena-signal-card[class*="bearish"] .av-verdict-word { color: var(--red); }
+  /* 3  Ask AI sits in the flow at the end of the column and covers nothing */
+  .arena-ws-rail > .arena-ask-rail { position: static; }
+  /* 4  no truncation in the Strategy card: the reason and the levels wrap */
+  .arena-ws-body .strat-call-reason-clamp { display: block; -webkit-line-clamp: unset; line-clamp: unset; overflow: visible; }
+  .arena-ws-body .strat-call-levels { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+  .arena-ws-body .strat-call-box * { text-overflow: clip; }
+  /* 6  the stricter-signals switch has a track and a knob you can see, off and on, in both themes */
+  .arena-antichop-card [role="switch"] > span:first-child { background: var(--bg4) !important; box-shadow: inset 0 0 0 1px var(--txt3); }
+  .arena-antichop-card [role="switch"][aria-checked="true"] > span:first-child { background: var(--accent) !important; box-shadow: none; }
+  .arena-antichop-card [role="switch"] > span:first-child > span { background: var(--txt2) !important; }
+  .arena-antichop-card [role="switch"][aria-checked="true"] > span:first-child > span { background: var(--on-accent) !important; }
+  /* 7  the strategy line card is not drawn; the higher-timeframe trend is in the Strategy panel */
+  .arena-ws-rail > .arena-line-wrap { display: none; }
+  .strat-trend { margin-top: 2px; }
+  .strat-trend .arena-strat-line { min-height: 0; padding: 0; background: none; font-size: var(--fs-caption); justify-content: flex-start; gap: 2px 12px; }
+  /* 8  a left arrow and a fade when the strategy row is scrolled */
+  .arena-strat-less { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 32px; width: 32px; min-height: 44px; padding: 0; background: none; border: 0; cursor: pointer; color: var(--txt3); }
+  .arena-strat-less[data-shown="0"] { display: none; }
+  .arena-strat-less:hover { color: var(--txt); }
+  .arena-strat-less:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
+  .arena-strat-less > span { display: inline-block; width: 7px; height: 7px; border: solid currentColor; border-width: 1.5px 1.5px 0 0; transform: rotate(225deg); }
+  .arena-strat-row[data-left="1"] { -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%); }
+  /* 9  the verdict words of the cards are sentence case, 15 px 600, like the header's */
+  .ema-chip-full { display: none; }
+  .ema-chip-plain { display: inline; }
+  .arena-ws-body [data-testid="strategy-call-verdict"] { text-transform: lowercase; font-size: 15px !important; font-weight: 600 !important; }
+  .arena-ws-body [data-testid="strategy-call-verdict"]::first-letter { text-transform: uppercase; }
+  /* 10  one 6 px gap under the chart; the Timeframes panel ends level with the tabs panel */
+  .arena-ws .klc-wrap { margin-bottom: 0; }
+  .arena-ws-chart { align-items: stretch; }
+  .arena-ws-chart > .arena-ws-a, .arena-ws-chart > .arena-strat-wrap { align-self: start; }
+  .arena-ws-tf > .edge-card { height: 100%; box-sizing: border-box; }
+  body:has(.arena-ws-rail) .ob-checklist.ob-checklist-mini { bottom: 6px; }
+}
