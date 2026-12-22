@@ -1,0 +1,97 @@
+/* QA: THE LAST ARENA PR (#3503, "nothing lost" from the audit of the old Arena against the new one; PM's check list of 2026-12-23). Desktop (1280), signed in as A (Pro) and B (Free). Dispatch-only (QA_SWEEP): it signs in as the dev-project fixtures.
+ *   N1 the Market tab holds the VWAP / Open Interest / Funding values and they EQUAL the market strip's; "Not enough history yet" and "Unavailable" read the same in both places
+ *   N2 "Squeeze ..." (data-testid market-squeeze-note) exists only when the scanner finds a squeeze or a flush risk, and then names it; recorded for the PR
+ *   N3 a failed settings read: ONE message (role alert) and one Try again on every tab, the Strategy panel carries no copy of it; Try again works and clears it
+ *   N4 the daily counts show the real limits of the plan (lib/limits.ts AI_LIMITS) and the reset time on the user's own clock (the browser runs in Asia/Kolkata: midnight UTC is 5:30 AM there) */
+import { test, expect, type Page } from '@playwright/test';
+import { signedInContext, gotoSignedIn, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
+import { installPaidAiFence } from './_no-paid-ai';
+import { installSyntheticSocket } from './_fixtures';
+import { AI_LIMITS } from '../../lib/limits';
+
+test.skip(!AUTH_READY, AUTH_SKIP_REASON);
+test.skip(!process.env.QA_SWEEP, 'dispatch-only: set a matrix_* input on local-db-e2e.yml');
+
+async function open(browser: import('@playwright/test').Browser, who: 'a' | 'b', opts: { failSettings?: boolean; tz?: string } = {}) {
+  const ctx = await signedInContext(browser, who, { viewport: { width: 1280, height: 900 }, context: opts.tz ? { timezoneId: opts.tz } : undefined });
+  await ctx.addInitScript(() => { try { localStorage.setItem('lhq_lang_v1', 'en'); localStorage.setItem('lhq_analytics_consent_v1', 'denied'); } catch { /* private */ } });
+  const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);
+  const fail = { on: !!opts.failSettings };
+  if (opts.failSettings) await page.route(/\/rest\/v1\/lhq_(dev_)?user_settings\?/, async (route) => (fail.on && route.request().method() === 'GET' ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"qa-stub"}' }) : route.fallback()));
+  await gotoSignedIn(page, '/arena?coin=btc&tf=15m'); await page.waitForTimeout(9000);
+  return { ctx, page, fail };
+}
+const wideTab = (page: Page, id: string) => page.locator(`[data-arena-tab-wide="${id}"]`).first();
+
+for (const who of ['a', 'b'] as const) {
+  test(`N1 ${who}: the Market tab values equal the market strip; the unavailable and short-history states read the same in both`, async ({ browser }) => {
+    test.setTimeout(240_000);
+    const { ctx, page } = await open(browser, who);
+    try {
+      const strip = page.getByTestId('market-strip'); await expect(strip, 'no market strip').toBeVisible();
+      const items = await strip.locator('.cms-strip-item:not(.cms-strip-extra)').evaluateAll((els) => els.map((e) => ({ label: (e.querySelector('.cms-strip-label')?.textContent ?? '').replace(/\s+/g, ' ').trim(), val: (e.querySelector('.cms-strip-val')?.textContent ?? '').replace(/\s+/g, ' ').trim() })));
+      await wideTab(page, 'market').click(); await page.waitForTimeout(1000);
+      const pane = page.locator('[data-arena-part="market-snapshot"]').first(); await expect(pane, 'the Market tab shows no snapshot').toBeVisible();
+      const text = ((await pane.innerText()) ?? '').replace(/\s+/g, ' ');
+      console.log(`[N1] ${who} strip ${JSON.stringify(items)} pane "${text.slice(0, 300)}"`);
+      expect(items.length, 'the strip has VWAP, Open Interest, Funding (and Health)').toBeGreaterThanOrEqual(3);
+      const vals = items.slice(0, 3).map((x) => x.val).filter((v) => v && v !== '…' && !/^[-–—]$/.test(v));
+      expect(vals.length, `the strip shows no value yet (${JSON.stringify(items)})`).toBeGreaterThan(0);
+      for (const v of vals) expect(text, `the strip says "${v}" but the Market tab does not`).toContain(v);
+      for (const word of ['Not enough history yet', 'Unavailable']) { const inStrip = items.some((x) => x.val.includes(word)); const inPane = text.includes(word); if (inStrip || inPane) expect(inPane, `"${word}" is in the strip but not in the Market tab`).toBe(inStrip); }
+    } finally { await ctx.close().catch(() => {}); }
+  });
+
+  test(`N2 ${who}: the squeeze line exists only when something is building, and names it`, async ({ browser }) => {
+    test.setTimeout(240_000);
+    const { ctx, page } = await open(browser, who);
+    try {
+      await wideTab(page, 'market').click(); await page.waitForTimeout(1500);
+      const note = page.getByTestId('market-squeeze-note'); const n = await note.count(); const text = n ? ((await note.first().innerText()) ?? '').replace(/\s+/g, ' ') : '';
+      console.log(`[N2] ${who} squeeze note count ${n} text "${text}"`);
+      expect(n, 'more than one squeeze line').toBeLessThanOrEqual(1);
+      if (n) expect(text, 'a squeeze line that names neither a squeeze nor a flush').toMatch(/squeeze/i);
+      await wideTab(page, 'ai-read').click().catch(() => {}); await page.waitForTimeout(500);
+      expect(await page.getByTestId('market-squeeze-note').isVisible().catch(() => false), 'the squeeze line shows outside the Market tab').toBe(false);
+    } finally { await ctx.close().catch(() => {}); }
+  });
+}
+
+test('N3 a failed settings read: one message and one Try again on every tab, none in the Strategy panel; Try again clears it', async ({ browser }) => {
+  test.setTimeout(300_000);
+  const { ctx, page, fail } = await open(browser, 'a', { failSettings: true });
+  try {
+    const err = page.getByTestId('arena-settings-error'); await expect(err, 'no settings-read message').toBeVisible({ timeout: 40_000 });
+    const ids = await page.locator('[data-arena-tab-wide]').evaluateAll((els) => els.map((e) => e.getAttribute('data-arena-tab-wide') ?? '')); expect(ids.length, 'no wide tabs').toBeGreaterThanOrEqual(5);
+    const problems: string[] = [];
+    for (const id of ids) {
+      await wideTab(page, id).click(); await page.waitForTimeout(700);
+      const n = await err.count(); const retry = await err.locator('button').count(); const role = await err.first().getAttribute('role');
+      if (n !== 1) problems.push(`${id}: ${n} messages`); if (retry !== 1) problems.push(`${id}: ${retry} Try again buttons`); if (role !== 'alert') problems.push(`${id}: role ${role}`);
+      const copies = await page.locator('.strat-panel').getByText(/couldn.?t load|could not load|try again/i).count(); if (copies) problems.push(`${id}: the Strategy panel still carries its own copy (${copies})`);
+    }
+    console.log(`[N3] tabs ${JSON.stringify(ids)} problems ${JSON.stringify(problems)}`);
+    expect(problems, 'the failed-read message is not once-per-page on every tab').toEqual([]);
+    fail.on = false; await err.locator('button').first().click({ timeout: 10_000 });
+    await expect(err, 'Try again did not clear the message').toHaveCount(0, { timeout: 30_000 });
+    await expect(page.locator('[data-arena-part="strategy-picker"] [data-arena-strategy]:not(:disabled)').first(), 'the strategy row is still disabled after a good read').toBeVisible({ timeout: 20_000 });
+  } finally { await ctx.close().catch(() => {}); }
+});
+
+for (const who of ['a', 'b'] as const) {
+  test(`N4 ${who}: the daily counts show the plan's real limits and the reset time in the user's own clock`, async ({ browser }) => {
+    test.setTimeout(240_000);
+    const { ctx, page } = await open(browser, who, { tz: 'Asia/Kolkata' });
+    try {
+      const meter = page.getByTestId('usage-inline'); await expect(meter, 'no counts line on the desktop').toBeVisible({ timeout: 40_000 });
+      const text = ((await meter.innerText()) ?? '').replace(/[  ]/g, ' ').replace(/\s+/g, ' '); console.log(`[N4] ${who} "${text}"`);
+      const tier = who === 'a' ? 'pro' : 'free'; const lim = AI_LIMITS[tier];
+      const q = text.match(/Quick\s+(\d+)\/(\d+)/i); const d = text.match(/Deep\s+(\d+)\/(\d+)/i);
+      expect(q && d, `the counts line has no Quick x/y and Deep x/y: "${text}"`).toBeTruthy();
+      expect(Number(q![2]), `Quick limit for ${tier}`).toBe(lim.quick); expect(Number(d![2]), `Deep limit for ${tier}`).toBe(lim.deep);
+      const next = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate() + 1, 0, 0, 0));
+      const want = next.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZoneName: 'short', timeZone: 'Asia/Kolkata' }).replace(/[  ]/g, ' ');
+      expect(text, `the reset time is not midnight UTC on the user's clock (${want})`).toContain(want);
+    } finally { await ctx.close().catch(() => {}); }
+  });
+}
