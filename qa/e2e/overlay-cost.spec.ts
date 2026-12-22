@@ -16,15 +16,17 @@ for (const liq of [false, true]) test(`OV liq ${liq ? 'on' : 'off'}`, async ({ b
   const cdp = await ctx.newCDPSession(page);
   try {
     await page.goto('/arena?coin=btc&tf=15m', { waitUntil: 'domcontentloaded', timeout: 90_000 }); await page.waitForTimeout(12_000);
-    let liqNote = 'n/a';
-    if (liq) {
-      const btn = page.locator('[data-arena-part="chart-controls"] button, .klc-toolbar button').filter({ hasText: /^\s*Liq\b/i }).first();
-      const n = await btn.count();
-      if (!n) liqNote = 'no Liq control found';
-      else if (await btn.isDisabled().catch(() => false)) liqNote = 'Liq control disabled (no liquidation data)';
-      else { await btn.click({ timeout: 5000 }).catch(() => {}); liqNote = `clicked, aria-pressed=${await btn.getAttribute('aria-pressed')}`; }
-      await page.waitForTimeout(4000);
+    /* FORCE the Liq layer to the case's state and say what it was before: the case is only valid when aria-pressed reads the wanted value AND, for 'on', the liquidation bands were really served (the levels route ready with bands) */
+    const hl: Array<{ ready: boolean; bands: number }> = []; page.on('response', async (r) => { if (/\/api\/hl-levels/.test(r.url()) && r.status() === 200) { try { const j = await r.json() as { ready?: boolean; bands?: unknown[] }; hl.push({ ready: !!j.ready, bands: Array.isArray(j.bands) ? j.bands.length : 0 }); } catch { /* not json */ } } });
+    const btn = page.locator('[data-arena-part="chart-controls"] button, .klc-toolbar button, .klc-tool-btn').filter({ hasText: /^\s*Liq\b/i }).first();
+    let liqNote = 'no Liq control found'; let before: string | null = null; let after: string | null = null;
+    if (await btn.count()) {
+      before = await btn.getAttribute('aria-pressed');
+      const want = liq ? 'true' : 'false';
+      if (await btn.isDisabled().catch(() => false)) liqNote = 'Liq control disabled (no liquidation data)';
+      else { for (let k = 0; k < 3 && (await btn.getAttribute('aria-pressed')) !== want; k++) { await btn.click({ timeout: 5000 }).catch(() => {}); await page.waitForTimeout(1500); } after = await btn.getAttribute('aria-pressed'); liqNote = after === want ? 'forced to ' + want : 'COULD NOT FORCE ' + want + ' (reads ' + after + ')'; }
     }
+    await page.waitForTimeout(4000);
     const info = await page.evaluate(() => ({ canvases: document.querySelectorAll('canvas').length, nodes: document.getElementsByTagName('*').length }));
     await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 500 }); await cdp.send('Profiler.start');
     await page.waitForTimeout(10_000);
@@ -36,7 +38,7 @@ for (const liq of [false, true]) test(`OV liq ${liq ? 'on' : 'off'}`, async ({ b
     const named: Record<string, number> = {}; for (const w of ['_drawOverlay', 'updateOverlay', 'timestampToDataIndex', 'View.draw', 'draw']) { let sum = 0; for (const [k, v] of incl) if (k.split('@')[0] === w || (w === 'View.draw' && /^(View\.)?draw$/.test(k.split('@')[0]))) sum = Math.max(sum, v); if (sum) named[w] = Math.round(sum / 1000); }
     const top = [...incl.entries()].filter(([k]) => !/^\(root\)|^\(program\)|^\(idle\)/.test(k)).sort((a, b) => b[1] - a[1]).slice(0, 18).map(([k, v]) => `${(v / 1000).toFixed(0)} ms ${k}`);
     const minified = !Object.keys(named).some((k) => k !== 'draw');
-    console.log(`[OVERLAY] liq ${liq ? 'on' : 'off'}: ${JSON.stringify({ liqNote, canvases: info.canvases, nodes: info.nodes, total_ms: Math.round(total / 1000), idle_ms: Math.round(idle / 1000), busy_ms: Math.round((total - idle) / 1000), busy_pct: Math.round(((total - idle) / total) * 1000) / 10, named, minified, top })}`);
+    console.log(`[OVERLAY] liq ${liq ? 'on' : 'off'}: ${JSON.stringify({ liqNote, pressedBefore: before, pressedAfter: after, hlLevels: hl.slice(-2), canvases: info.canvases, nodes: info.nodes, total_ms: Math.round(total / 1000), idle_ms: Math.round(idle / 1000), busy_ms: Math.round((total - idle) / 1000), busy_pct: Math.round(((total - idle) / total) * 1000) / 10, named, minified, top })}`);
     void ti;
   } finally { await ctx.close().catch(() => {}); }
 });
