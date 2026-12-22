@@ -127,7 +127,15 @@ test.describe('quantitative axes are exempt from RTL mirroring', () => {
       await gotoGuarded(page, route);
       await page.waitForTimeout(12_000);
       /* The Arena shows one pane at a time (Phone A): the dir=ltr tracks live in the Signals pane, which is not the phone's default (AI read) tab. */
-      if (route === '/arena') for (const sel of ['[data-arena-tab-wide="signals"]', '[data-arena-tab="signals"]']) { const t = page.locator(sel).first(); if (await t.isVisible().catch(() => false)) { await t.click(); await page.waitForTimeout(1500); break; } }
+      if (route === '/arena') {
+        /* #3498: a phone shows ONE pane at a time and a signed-out visitor's Signals pane is the With-Pro card (no dir=ltr tracks), so look through the tabs until one holds an exempt container; a desktop shows them all and the first tab is enough */
+        const ids = ['signals', 'ribbon', 'market', 'times', 'strategy', 'history', 'ai-read'];
+        outer: for (const id of ids) for (const sel of [`[data-arena-tab-wide="${id}"]`, `[data-arena-tab="${id}"]`]) {
+          const t = page.locator(sel).first(); if (!(await t.isVisible().catch(() => false))) continue;
+          await t.click(); await page.waitForTimeout(1200);
+          if ((await page.locator('[dir="ltr"]:visible').count()) > 0) break outer; break;
+        }
+      }
 
       await setDir(page, 'ltr');
       await page.waitForTimeout(1200);
