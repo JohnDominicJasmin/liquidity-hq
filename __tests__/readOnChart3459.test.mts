@@ -13,7 +13,7 @@ import { parseRaidRange, readDrawingFrom, strategyCallFrom, callStatus, type Str
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 type R = Parameters<typeof readDrawingFrom>[0];
-const mk = (o: Partial<R> & { signal: string }): R => ({ levels: [], fixedLevels: undefined, raidTarget: undefined, ...o } as unknown as R);
+const mk = (o: Omit<Partial<R>, 'signal'> & { signal: string }): R => ({ levels: [], fixedLevels: undefined, raidTarget: undefined, ...o } as unknown as R);
 const lv = (price: number, type: 'support' | 'resistance') => ({ price, type, label: type });
 
 test('P1. parseRaidRange: two numbers outside brackets, high <= 1.2 x low, within 30% of the price; else null', () => {
