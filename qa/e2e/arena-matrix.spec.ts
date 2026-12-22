@@ -21,6 +21,7 @@ const PLAN = (process.env.MATRIX_PLAN === 'free' ? 'free' : 'pro') as 'pro' | 'f
 const [SI, SN] = (process.env.MATRIX_SHARD ?? '1/1').split('/').map(Number);
 const KINDS = (process.env.MATRIX_KINDS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 const LIMIT = Number(process.env.MATRIX_LIMIT ?? 0);
+const VW = Number(process.env.MATRIX_VW || 1280);   /* 390 = the phone pass: the same cells, plus no sideways scroll */
 const ONLY = process.env.MATRIX_ONLY ? new RegExp(process.env.MATRIX_ONLY) : null;
 const CELL_MS = Number(process.env.MATRIX_CELL_MS ?? 240_000);
 let lastBeat = Date.now();
@@ -48,6 +49,7 @@ async function setSwitch(page: Page, name: string, want: boolean): Promise<strin
 async function setStructure(page: Page, want: boolean) {
   const b = page.locator('button.klc-tool-btn[title="Toggle market structure breaks"]').first();
   if (!(await b.count())) return 'no Structure button';
+  if (!(await b.isVisible())) { note('phone-no-structure-button'); return null; }   /* on a phone the chart toolbar hides S/R, Structure and Draw by design (globals.css: .klc-tool-btn:not(.klc-tf-btn)... display:none) */
   if (((await b.getAttribute('aria-pressed')) === 'true') !== want) { await b.click(); await page.waitForTimeout(250); }
   return null;
 }
@@ -122,6 +124,8 @@ async function run(page: Page, c: Cell, problems: string[]) {
     /* O: labels on top of each other (anchors) */
     const lab = snap.overlays.filter((o) => o.visible && o.label && o.pixels[0]?.x != null && o.pixels[0]?.y != null).map((o) => ({ t: o.label as string, x: o.pixels[0].x as number, y: o.pixels[0].y as number }));
     for (let i = 0; i < lab.length; i++) for (let j = i + 1; j < lab.length; j++) { const a = lab[i], b = lab[j]; if (Math.abs(a.y - b.y) < 11 && Math.abs(a.x - b.x) < Math.max(a.t.length, b.t.length) * 6) { problems.push(`O|labels "${a.t.slice(0, 24)}" and "${b.t.slice(0, 24)}" sit on top of each other`); break; } }
+    /* W: no sideways scroll (the phone pass) */
+    { const sw = await page.evaluate(() => ({ s: document.documentElement.scrollWidth, i: innerWidth })); if (VW < 700 && sw.s > sw.i) problems.push(`W|the page is ${sw.s} px wide in a ${sw.i} px window`); }
     /* E */
     if (seen.length) problems.push(`E|${[...new Set(seen)].slice(0, 3).join(' ; ')}`);
   } finally { page.off('pageerror', onErr); page.off('console', onCon); }
@@ -132,7 +136,7 @@ test(`arena matrix ${PLAN} shard ${SI}/${SN}`, async ({ browser }, ti) => {
   let cells = shard(allCells().filter((c) => c.plan === PLAN && (KINDS.length === 0 || KINDS.includes(c.kind)) && (ONLY ? ONLY.test(c.id) : c.kind !== 'number' && c.kind !== 'invalid')), SI, SN);
   if (LIMIT > 0) cells = cells.slice(0, LIMIT);
   console.log(`[ARENAMATRIX] plan ${PLAN} shard ${SI}/${SN}: ${cells.length} cases`);
-  const open = async (): Promise<{ ctx: BrowserContext; page: Page }> => { const ctx = await signedInContext(browser, PLAN === 'pro' ? 'a' : 'b', { viewport: { width: 1280, height: 900 }, theme: 'dark' }); await ctx.addInitScript(init); const page = await ctx.newPage(); page.on('crash', () => console.log('[ARENAMATRIX] the page CRASHED')); page.on('console', (m) => { if (m.text() === '[beat]') lastBeat = Date.now(); }); page.on('console', (m) => { if (/Maximum call stack|out of memory|Invalid array length|too much recursion|RangeError/i.test(m.text())) console.log(`[ARENAMATRIX] console: ${m.text().slice(0, 200)}`); }); return { ctx, page }; };
+  const open = async (): Promise<{ ctx: BrowserContext; page: Page }> => { const ctx = await signedInContext(browser, PLAN === 'pro' ? 'a' : 'b', { viewport: { width: VW, height: VW < 500 ? 844 : 900 }, theme: 'dark' }); await ctx.addInitScript(init); const page = await ctx.newPage(); page.on('crash', () => console.log('[ARENAMATRIX] the page CRASHED')); page.on('console', (m) => { if (m.text() === '[beat]') lastBeat = Date.now(); }); page.on('console', (m) => { if (/Maximum call stack|out of memory|Invalid array length|too much recursion|RangeError/i.test(m.text())) console.log(`[ARENAMATRIX] console: ${m.text().slice(0, 200)}`); }); return { ctx, page }; };
   let s = await open(); let n = 0;
   for (const c of cells) {
     if (n > 0 && n % 40 === 0) { await s.ctx.close().catch(() => {}); s = await open(); }
