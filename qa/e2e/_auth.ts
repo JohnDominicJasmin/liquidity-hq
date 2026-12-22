@@ -609,6 +609,28 @@ export async function openStrategyPanel(page: import('@playwright/test').Page): 
   if ((await btn.getAttribute('aria-expanded')) !== 'true') { await btn.click(); await page.waitForTimeout(500); }
 }
 
+/** PICK A STRATEGY ON EITHER LAYOUT (desktop layout #3496): the strategy dropdown [data-testid=strategy-set-select] is not drawn at 981 px and up; the scrollable row under the chart is the one picker there ([data-arena-strategy=<id>], 'auto' and 'custom' first). Below 981 the dropdown still lives in the Strategy panel (open it first with openStrategyPanel). Returns which control was used. */
+export async function pickStrategy(page: import('@playwright/test').Page, id: string): Promise<'select' | 'row'> {
+  const sel = page.locator('[data-testid="strategy-set-select"]').first();
+  if (await sel.isVisible().catch(() => false)) { await sel.selectOption(id); await page.waitForTimeout(600); return 'select'; }
+  const btn = page.locator(`[data-arena-part="strategy-picker"] [data-arena-strategy="${id}"]`).first();
+  await btn.scrollIntoViewIfNeeded().catch(() => {}); await btn.evaluate((e) => (e as HTMLElement).click()); await page.waitForTimeout(600); return 'row';
+}
+
+/** SET A CHART LAYER ON EITHER LAYOUT: at 981 px and up the layers live ONCE in the chart toolbar (EMA ribbon, RSI, S/R, Structure, Liq: buttons with aria-pressed); below that they are the switches inside the Strategy panel (opened here). Resolves when the control reads the wanted state, or says it could not. */
+export type ChartLayer = 'ema' | 'rsi' | 'sr' | 'structure' | 'liq';
+const LAYER_TEXT: Record<ChartLayer, RegExp> = { ema: /^\s*EMA ribbon/i, rsi: /^\s*RSI/i, sr: /^\s*S\/R/i, structure: /^\s*Structure/i, liq: /^\s*Liq/i };
+export async function setLayer(page: import('@playwright/test').Page, layer: ChartLayer, on: boolean): Promise<'toolbar' | 'panel' | 'disabled'> {
+  const want = on ? 'true' : 'false';
+  const tb = page.locator('[data-arena-part="chart-controls"] button, .klc-tool-btn').filter({ hasText: LAYER_TEXT[layer] }).first();
+  let where: 'toolbar' | 'panel' = 'toolbar'; let ctl = tb;
+  if (!(await tb.isVisible().catch(() => false))) { await openStrategyPanel(page); ctl = page.locator('.strat-layer-chip').filter({ hasText: LAYER_TEXT[layer] }).first(); where = 'panel'; }
+  const state = async () => (await ctl.getAttribute('aria-pressed')) ?? (await ctl.getAttribute('aria-checked'));
+  if (await ctl.isDisabled().catch(() => false)) return 'disabled';
+  for (let k = 0; k < 3 && (await state()) !== want; k++) { await ctl.evaluate((e) => (e as HTMLElement).click()); await page.waitForTimeout(700); }
+  return where;
+}
+
 export async function gotoSignedIn(
   page: import('@playwright/test').Page,
   path: string,

@@ -78,7 +78,7 @@ interface ChatTurn { role: string; content: string }
  *  The picks are indicator chips (MACD, SMA), never an overlay: since
  *  d24619f0 the EMA ribbon chip is always on and cannot be clicked. */
 async function arrangeFreshRead(browser: Browser, firstPick: string[]) {
-  const ctx = await signedInContext(browser, 'a');
+  const ctx = await signedInContext(browser, 'a', { viewport: { width: 960, height: 900 } });
   const page = await ctx.newPage();
   page.on('console', (m) => { const x = m.text(); if (/GROKCHAT|\[arena\]|ask ai|run stopped/i.test(x)) console.log('[PAGE] ' + x.slice(0, 300)); });   // probe for Dev
   const grokPosts: string[] = [];
@@ -175,6 +175,7 @@ async function arrangeFreshRead(browser: Browser, firstPick: string[]) {
   return { ctx, page, grokPosts, staleNotices, staleInCard, noResultPrefix, askAi };
 }
 
+/* #3496: the Strategy dropdown, the Layers button and the Strategy panel's own chips and Quick / Deep buttons are drawn BELOW 981 px (the Phone A arrangement); from 981 px the picker is the strategy row and the layers sit in the chart toolbar (arena-desktop-layout.spec.ts covers that layout). This spec tests the behaviour of those controls, so it runs in the arrangement that still draws them: 960 px wide. */
 test.describe('A read computed for a different selection is marked wherever it is shown, and not cited as fact (#1347 item 4)', () => {
   test('BASELINE: an unchanged selection shows no stale notice anywhere, and ASK AI still cites the read', async ({ browser }) => {
     const { ctx, staleNotices, askAi } = await arrangeFreshRead(browser, ['MACD']);
