@@ -9,7 +9,7 @@
  * Env: AUDIT_LOC (ko | zh | ru | ar; empty = all four), AUDIT_W (390 | 1280; empty = both). Asserts nothing: read by a person. */
 import { test, type Page } from '@playwright/test';
 
-test.skip(!process.env.E2E_BASE_URL, 'dispatch-only: measures a deployed site (E2E_BASE_URL); the default suite must not run it');
+test.skip(!process.env.E2E_BASE_URL && !process.env.QA_SWEEP, 'dispatch-only: measures a deployed site (E2E_BASE_URL) or the runner build (a matrix_* input); the default suite must not run it');
 
 const LOCS = (process.env.AUDIT_LOC ? [process.env.AUDIT_LOC] : ['ko', 'zh', 'ru', 'ar']);
 const WIDTHS = process.env.AUDIT_W ? [Number(process.env.AUDIT_W)] : [390, 1280];
