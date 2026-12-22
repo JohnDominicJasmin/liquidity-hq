@@ -84,6 +84,8 @@ export default function ArenaVerdictRow({ coin, inputs, label, onOpenTab, onOpen
     requestAnimationFrame(() => {
       const el = document.getElementById(c.target);
       if (!el) return;
+      /* Up to 980 px the page brings the tab into view itself (setPtab in the Arena page): a second scroll from here fought it. Focus only. */
+      if (typeof window !== 'undefined' && window.matchMedia('(max-width: 980px)').matches) { if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1'); el.focus({ preventScroll: true }); return; }
       const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       el.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
       if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');

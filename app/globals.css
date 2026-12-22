@@ -10291,13 +10291,15 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .cms-strip-label { color: var(--txt3); }
   .cms-strip-val { font-weight: 600; font-variant-numeric: tabular-nums; display: inline-block; min-width: 64px; }
   .cms-strip-sub { color: var(--txt3); }
-  .arena-ws-body > [data-arena-part="market-snapshot"] { display: none; }
+  /* THE MARKET CARDS ARE DRAWN IN THE MARKET TAB FROM 981 PX TOO (PM, 2026-12-23); the one-line strip above the chart stays. */
 }
 /* The EMA ribbon and RSI switches in the chart toolbar are for 981 px and up; below that the Layers button opens the panel with the same chips. */
 @media (max-width: 980px) { .klc-layer-btn { display: none; } }
 
 /* THE STRATEGY ROW AS THE ONE PICKER (981 px and up): "Let the read choose" first, "Custom" last, an arrow that scrolls the row. Layers is in the chart toolbar there, so its button is not drawn. The Strategy panel loses what the row and the toolbar and the right column already do: its dropdown, its layer chips and its Run buttons. */
-.arena-strat-extra, .arena-strat-more { display: none; }
+.arena-strat-more { display: none; }
+/* "LET THE READ CHOOSE" AND "CUSTOM" ARE IN THE ROW AT EVERY WIDTH (PM, 2026-12-23): up to 980 px they used to be hidden and the panel's menu that carried them is gone, so a phone user who picked a strategy could not go back. Only the scroll arrow is for 981 px and up. */
+.arena-strat-extra { display: inline-block; }
 @media (min-width: 981px) {
   .arena-strat-extra { display: inline-block; }
   .arena-strat-more { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 32px; width: 32px; min-height: 44px; padding: 0; background: none; border: 0; cursor: pointer; color: var(--txt3); }
@@ -10468,7 +10470,7 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-ws-rail .arena-run-row { padding-bottom: 6px; }
   .arena-sound-link { background: none !important; padding: 0 !important; height: auto !important; min-height: 24px; }
   .arena-ws-rail > [data-pane="ai-read"][data-seq="1"] > * { margin-top: 0; margin-bottom: 0; }
-  .arena-ws-rail .usage-inline .usage-reset { display: none; }
+  /* the reset time stays on the counts line (PM, 2026-12-23) */
   .arena-line-wrap:has(> .arena-strat-line:empty) { display: none; }
   .arena-read-empty { display: block; padding: 12px; background: var(--bg2); font-size: 12px; line-height: 1.45; color: var(--txt3); }
   .arena-below-chart:has([data-arena-part="read-result"]) .arena-read-empty { display: none; }
@@ -10712,7 +10714,8 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .klc-toolbar .klc-fs-glyph { display: none; }
   .klc-toolbar .klc-fs-text { display: inline; }
   .klc-toolbar .klc-fullscreen-btn { width: auto; padding: 0 8px; }
-  .klc-fs-wrap .klc-ws-dot { display: none; }
+  /* the live-feed dot stays on a phone: inside the Fullscreen button's top right corner (it used to sit outside the button, where there is no room) */
+  .klc-fs-wrap .klc-ws-dot { left: auto; right: 1px; top: 7px; margin: 0; }
 }
 @keyframes arenaNoteOut { to { opacity: 0; visibility: hidden; } }
 @keyframes arenaIcoPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
@@ -10748,8 +10751,24 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-term-wrap .klc-toolbar[data-more="1"] .klc-tf-extra { display: inline-flex; }
   .arena-term-wrap .klc-toolbar .klc-more-btn { display: inline-flex !important; flex: 0 0 auto; }
   .arena-term-wrap .klc-toolbar > .klc-ds-wrap, .arena-term-wrap .klc-toolbar > .klc-draw-wrap, .arena-term-wrap .klc-toolbar > .klc-sep { display: none !important; }
+  /* 421 TO 640 PX (found in the nothing-lost audit, 2026-12-23): the layer buttons (EMA ribbon, RSI, S/R, Structure) and the other tool buttons came back at these widths and squeezed the timeframes to nothing. On a phone the toolbar has only the timeframes, More, Layers and Fullscreen; the layer switches are in the Strategy tab (Layers). */
+  .arena-term-wrap .klc-toolbar > .klc-tool-btn:not(.klc-more-btn):not(.klc-layers-btn):not(.klc-fullscreen-btn) { display: none !important; }
   .arena-term-wrap .klc-toolbar[data-more="1"] { flex-wrap: wrap; overflow: visible; }
   .arena-term-wrap .klc-toolbar[data-more="1"] > .klc-ds-wrap { display: block !important; order: 6; }
   .arena-term-wrap .klc-toolbar > span[style*="margin-left"] { display: none; }
   .klc-toolbar .klc-layers-btn, .klc-toolbar .klc-fullscreen-btn { flex: 0 0 auto; }
 }
+
+/* THE SETTINGS-READ FAILURE AT THE STRATEGY ROW (PM, 2026-12-23): the reason and Retry, under the row, on every tab and at every width. */
+.arena-settings-error { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 6px 12px; font-size: var(--fs-caption); }
+.arena-settings-error-text { color: var(--red); }
+.arena-settings-error-retry { min-height: 44px; padding: 0 12px; background: none; border: 0.5px solid var(--bdr); border-radius: 4px; color: var(--txt2); font: inherit; cursor: pointer; }
+.arena-settings-error-retry:disabled { opacity: 0.6; cursor: default; }
+.arena-settings-error-retry:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+/* SQUEEZE AND FLUSH IN WORDS under the market cards (Market tab) */
+.av-squeeze-note { margin: 8px 0 0; font-size: var(--fs-label); color: var(--txt2); }
+.av-squeeze-note b { font-weight: 600; }
+
+/* THE STRIP'S OPEN-INTEREST STATE: the sentence ("Not enough history yet") from 641 px, the word "Unavailable" on a phone, so the one small line never grows a second row when the value arrives (QA: +18 px, layout shift 0.31 at 390 and 430). The Market tab's card carries the full sentence at every width. */
+.cms-oi-short { display: none; }
+@media (max-width: 640px) { .cms-oi-long { display: none; } .cms-oi-short { display: inline; } }

@@ -33,6 +33,7 @@ import { Warn, Lock } from '@/components/icons';
 import KLineProChart, { ChartTf, ChartAlert } from '@/components/KLineProChart';
 import UpgradeGateModal, { LockedFeatureCard, EntitlementUnknownCard } from '@/components/UpgradeGateModal';
 import ProInlineCard from '@/components/ProInlineCard';
+import ArenaSettingsError from '@/components/ArenaSettingsError';
 import ConfluenceScore from '@/components/ConfluenceScore';
 import { SkeletonCard } from '@/components/Skeleton';
 import MultiTFAlignment from '@/components/MultiTFAlignment';
@@ -730,17 +731,24 @@ function ArenaContent() {
   /* THE OPEN PHONE TAB IS REMEMBERED (approved phone layout, 2026-12-22): read after the first paint (so the server and the browser agree on the first render) and saved on every change. */
   const setPtab = useCallback((id: ArenaTabId) => {
     setPtabState(id); try { localStorage.setItem('lhq_arena_ptab', id); } catch { /* private mode */ }
-    /* WHEN A TAB OR A VERDICT IS TAPPED ITS CONTENT MUST BE ON THE SCREEN (PM, 2026-12-23): if the first of it is still under the bottom bar (a small screen, a tall saved chart) the page scrolls the tab strip up under the app bar; nothing moves when the content is already in view. Up to 980 px only. */
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      if (typeof window === 'undefined' || !window.matchMedia('(max-width: 980px)').matches) return;
+    /* WHEN A TAB OR A VERDICT IS TAPPED ITS CONTENT MUST BE ON THE SCREEN (PM, 2026-12-23), up to 980 px: the tab strip is brought under the app bar when it is out of sight or when its content would be under the bottom bar; nothing moves when the content is already in view.
+       The check runs after the new tab has been laid out and again once things have settled (QA: on a Free account at 430 the first pass was computed before the page changed height, and the content was left 38 px above the screen). The scroll is a plain jump to a position worked out from the strip's current place, so two passes cannot add up. */
+    if (typeof window === 'undefined') return;
+    const pass = () => {
+      if (!window.matchMedia('(max-width: 980px)').matches) return;
       const strip = document.querySelector('.arena-tabs-row') as HTMLElement | null; if (!strip) return;
       const bar = document.querySelector('.tnav-tabs') as HTMLElement | null; const head = document.querySelector('.tnav-mhead') as HTMLElement | null;
-      const limit = bar ? bar.getBoundingClientRect().top : window.innerHeight; const top = head ? head.getBoundingClientRect().bottom : 0;
-      const need = strip.getBoundingClientRect().bottom + 72;           /* the strip plus about three lines of the tab */
-      if (need <= limit) return;
-      const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      window.scrollBy({ top: strip.getBoundingClientRect().top - top - 8, behavior: reduce ? 'auto' : 'smooth' });
-    }));
+      /* a bar that is not drawn (a tablet has no bottom bar) is not a limit */
+      const limit = bar && bar.offsetHeight > 0 ? bar.getBoundingClientRect().top : window.innerHeight; const cs = getComputedStyle(document.documentElement); const stack = ['--appbar-h', '--strip-h', '--banner-h'].reduce((a, k) => a + (parseFloat(cs.getPropertyValue(k)) || 0), 0);
+      const top = Math.max(stack, head && head.offsetHeight > 0 ? head.getBoundingClientRect().bottom : 0);   /* the fixed bars at the top: the app bar (38 px on a phone, 44 on a tablet) plus any strip or banner */
+      const r = strip.getBoundingClientRect();
+      const hidden = r.top < top + 2;                       /* the strip itself is above the visible area */
+      const tooLow = r.bottom + 72 > limit;                 /* the strip plus about three lines of the tab would be under the bottom bar */
+      if (!hidden && !tooLow) return;
+      window.scrollTo({ top: Math.max(0, window.scrollY + r.top - top - 8), behavior: 'auto' });
+    };
+    requestAnimationFrame(() => requestAnimationFrame(pass));
+    window.setTimeout(pass, 450);
   }, []);
   useEffect(() => { if (settingsLoadStatus === 'error') setPtabState('strategy'); }, [settingsLoadStatus]);
   useEffect(() => { try { const v = localStorage.getItem('lhq_arena_ptab'); if (v && ARENA_TABS.some(x => x.id === v)) setPtabState(v as ArenaTabId); } catch { /* private mode */ } }, []);
@@ -3064,6 +3072,7 @@ function ArenaContent() {
       </div>
         </div>
         <div className="arena-strat-wrap" data-arena-part="strategy-picker">
+          {settingsLoadStatus === 'error' && <ArenaSettingsError onRetry={refreshSettings} />}
           <ArenaStrategyRow coin={selectedCoin} tf={readTf} strategy={arenaStrategy} selectedCount={strategySelection.length} disabled={planUnsettled || settingsLoadStatus !== 'ready'} layersOpen={layersOpen} onPick={handleStrategyMenuPick} onLayers={() => setLayersOpen(v => !v)} />
         </div>
         <div className="arena-tabs-row">
@@ -3110,6 +3119,15 @@ function ArenaContent() {
       <div className="av-rail-panel" data-arena-part="market-snapshot" data-pane="market" data-ptp="market" data-seq="1" role="tabpanel" aria-labelledby="arena-tab-market">
         <div className="av-rail-panel-h">{t('ARENA_MARKET_SNAPSHOT_HEADER')}</div>
         <CoinMarketSnapshot coin={selectedCoin} />
+        {/* SQUEEZE AND FLUSH, IN WORDS, NEXT TO THE FUNDING CARD (PM, 2026-12-23): the coin bar's colour-only dot is gone; when the scanner finds a squeeze building or a flush risk it is said here with the read card's own words. Nothing is drawn when it is quiet or unknown. */}
+        {scannerRows.some(x => x.sq.enough) && (sqzCount > 0 || flushCount > 0) && (
+          <p className="av-squeeze-note" data-testid="market-squeeze-note">
+            <span>{t('ARENA_FCHIP_SQUEEZE')}</span>{' '}
+            {sqzCount > 0 && <b style={{ color: 'var(--green-fg, var(--green))' }}>{t('ARENA_FCHIP_V_BUILDING')}</b>}
+            {sqzCount > 0 && flushCount > 0 && ', '}
+            {flushCount > 0 && <b style={{ color: 'var(--red)' }}>{t('ARENA_FCHIP_V_FLUSH_RISK')}</b>}
+          </p>
+        )}
       </div>
       {/* The source of the chart's realized-cluster lines above (#766), running
           headless since #811 — mounted and streaming, rendering nothing.
