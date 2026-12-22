@@ -50,17 +50,34 @@ export function parseHlPositions(body: unknown): HlPos[] {
   return out;
 }
 
-/** Bucket width: half a percent of the mark, rounded to two significant digits so the edges are readable numbers. */
-export function hlStep(mark: number): number {
-  const raw = mark * 0.005;
+/** Bucket width: by default half a percent of the mark (`pct` 0.005), rounded to two significant digits so the edges are readable numbers. */
+export function hlStep(mark: number, pct = 0.005): number {
+  const raw = mark * pct;
   const mag = Math.pow(10, Math.floor(Math.log10(raw)) - 1);
   return Math.max(Math.round(raw / mag) * mag, Number.EPSILON);
 }
 
-/** Levels of one coin within `windowPct` of the mark, summed into buckets, biggest `max` kept. Longs below the mark, shorts above it. */
-export function bucketHlBands(all: readonly HlPos[], coin: string, mark: number, windowPct = 0.15, max = 40): HlBand[] {
+/** THE WINDOW, BUCKET AND COUNT FOR A CHART TIMEFRAME (owner 2026-12-21: the Liq bands read the same on every timeframe, a wall of strips on a 1-minute chart and one thick slab on a weekly). A short chart is
+ *  zoomed in on the price, so its bands are narrow and near; a long one spans a wide price range, so its bands are wide and far. `tf` absent or unknown gives the one setting the route always had (±15%,
+ *  half a percent, 40 bands), so nothing that does not ask changes. TUNED ON REAL POSITIONS (2026-12-21, the top 1,100 venue accounts, 1,963 positions): the nearest BTC liquidation price was 7% from the mark, ETH 9%, SOL 26%, and nothing
+ *  lay within 6% of any of the three, so a window of 3% or 6% (the first idea) drew an empty chart on every short timeframe. The short charts now look 10% out and differ from the long ones in how finely the levels are cut (0.1%
+ *  against 1%), which is what a zoomed-in chart needs; the chart clips what is off screen. */
+export interface HlTfParams { windowPct: number; stepPct: number; max: number }
+export const HL_DEFAULT_PARAMS: HlTfParams = { windowPct: 0.15, stepPct: 0.005, max: 40 };
+const HL_TF_PARAMS: Record<string, HlTfParams> = {
+  '1m': { windowPct: 0.10, stepPct: 0.001, max: 12 }, '3m': { windowPct: 0.10, stepPct: 0.001, max: 12 }, '5m': { windowPct: 0.10, stepPct: 0.001, max: 12 }, '15m': { windowPct: 0.10, stepPct: 0.001, max: 12 },
+  '30m': { windowPct: 0.10, stepPct: 0.0025, max: 14 }, '1h': { windowPct: 0.10, stepPct: 0.0025, max: 14 },
+  '2h': { windowPct: 0.15, stepPct: 0.005, max: 16 }, '4h': { windowPct: 0.15, stepPct: 0.005, max: 16 }, '6h': { windowPct: 0.15, stepPct: 0.005, max: 16 }, '8h': { windowPct: 0.15, stepPct: 0.005, max: 16 }, '12h': { windowPct: 0.15, stepPct: 0.005, max: 16 },
+  '1d': { windowPct: 0.25, stepPct: 0.01, max: 20 }, '3d': { windowPct: 0.25, stepPct: 0.01, max: 20 }, '1w': { windowPct: 0.25, stepPct: 0.01, max: 20 }, '1M': { windowPct: 0.25, stepPct: 0.01, max: 20 },
+};
+export function hlTfParams(tf: string | null | undefined): HlTfParams {
+  return (tf != null && Object.prototype.hasOwnProperty.call(HL_TF_PARAMS, tf)) ? HL_TF_PARAMS[tf] : HL_DEFAULT_PARAMS;
+}
+
+/** Levels of one coin within `windowPct` of the mark, summed into buckets of `stepPct` of the mark, biggest `max` kept. Longs below the mark, shorts above it. */
+export function bucketHlBands(all: readonly HlPos[], coin: string, mark: number, windowPct = 0.15, max = 40, stepPct = 0.005): HlBand[] {
   if (!(mark > 0)) return [];
-  const step = hlStep(mark);
+  const step = hlStep(mark, stepPct);
   const lo = mark * (1 - windowPct);
   const hi = mark * (1 + windowPct);
   const acc = new Map<string, HlBand>();

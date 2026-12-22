@@ -4,8 +4,8 @@
  * with vaults taken out. Production sweeps all of them; every other service sweeps 20, because dev, qa and staging share one outbound address and
  * the venue's limit is per address (1,200 weight a minute; one account is weight 2).
  *
- * HOW IT REFRESHES. The first request after the data is older than ten minutes starts a sweep and is answered with what there is (nothing yet,
- * or the last sweep). A sweep asks four accounts a second, about 40% of the limit while it runs and well under 25% over time. Nobody is waiting
+ * HOW IT REFRESHES. The first request after the data is older than fifteen minutes starts a sweep and is answered with what there is (nothing yet,
+ * or the last sweep). A sweep asks four accounts a second, about 40% of the limit while it runs; 3,000 accounts take about 12.5 minutes, so with a refresh every 15 minutes it is running most of the time, and a request that arrives while one runs starts nothing (the `running` guard). Nobody is waiting
  * on it, and a failed account is skipped, never counted as empty. */
 import 'server-only';
 import { getSupabaseAdmin } from './supabase-admin.ts';
@@ -13,7 +13,7 @@ import { T } from './tables.ts';
 import { HL_INFO_URL, parseHlAssetCtxs } from './hyperliquid.ts';
 import { parseHlPositions, type HlPos } from './hlLevels.ts';
 
-const REFRESH_MS = 10 * 60 * 1000;
+const REFRESH_MS = 15 * 60 * 1000;
 const RETRY_MS = 60 * 1000;
 const CENSUS_MS = 30 * 60 * 1000;
 const PER_SECOND = 4;

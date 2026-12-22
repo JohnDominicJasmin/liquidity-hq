@@ -41,6 +41,7 @@ import {
   type IndicatorEntry, type ParamSpec, type OverlayState,
   PARAM_LABEL_KEYS, PARAM_OPTION_KEYS,
 } from '@/lib/strategyRegistry';
+import { isParamValueInRange } from '@/lib/strategyParamRange';
 
 /* The parameter box is COLLAPSED by default (the panel had to be shorter); once the visitor opens it, it stays open for the rest of the session (module memory, not stored). */
 let paramsOpenForSession = false;
@@ -57,6 +58,10 @@ interface Props {
   planChecking?: boolean;
   /** What each chart overlay is doing right now, from strategyRegistry's overlayStates() - the same values the chart draws from.
    *  Absent = every layer reads as always on. */
+  /** The picked strategy's name when it needs the RSI pane (RSI divergence) and the trader's own RSI switch is off: the pane is on screen, so the chip says it is on and why, and cannot be switched off while the strategy needs it. */
+  rsiByStrategy?: string | null;
+  /** A saved indicator number was outside its range and went back to its default when the page loaded: said once, under Edit settings. */
+  paramsReset?: boolean;
   overlays?: Record<'EMA_RIBBON' | 'RSI' | 'SR' | 'LIQ_CLUSTERS' | 'GEX', OverlayState>;
   /** Flip the chart's S/R or Liq layer: the same switch as the chart toolbar. */
   /* S/R and Liq clusters are Pro on coins outside BTC/ETH/SOL (owner, 2026-11-17): their chips show the lock and a tap opens the page's upgrade prompt. */
@@ -113,28 +118,56 @@ function ParamRow({ spec, value, readOnly, onChange }: {
       </div>
     );
   }
+  return <NumberParam spec={spec} label={label} value={value} readOnly={readOnly} onChange={onChange} />;
+}
+
+/* A number setting. What the user types is kept as typed and is applied (so the chart and the save) only while it is a real value inside the range;
+   outside it the chart and the save keep the last good value and a line under the box says the range. The browser's min/max alone stop nothing: they
+   only mark the box :invalid, and the typed value was saved. */
+function NumberParam({ spec, label, value, readOnly, onChange }: {
+  spec: Extract<ParamSpec, { kind: 'int' | 'float' }>;
+  label: string;
+  value: string | number | boolean;
+  readOnly: boolean;
+  onChange: (v: string | number) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const { t } = useLabels();
+  const typed = draft !== null && draft.trim() !== '' ? Number(draft) : NaN;
+  const outOfRange = draft !== null && !isParamValueInRange(spec, typed);
+  const hintId = `strat-hint-${spec.key}`;
   return (
-    <div className="strat-prow">
-      <span>{label}</span>
-      <input
-        className="strat-pv" type="number" inputMode="numeric" value={String(value)}
-        min={spec.min} max={spec.max} step={spec.kind === 'float' ? spec.step : (spec.step ?? 1)}
-        disabled={readOnly} aria-label={label} onChange={e => onChange(Number(e.target.value))}
-      />
-    </div>
+    <>
+      <div className="strat-prow">
+        <span>{label}</span>
+        <input
+          className="strat-pv" type="number" inputMode="numeric" value={draft ?? String(value)}
+          min={spec.min} max={spec.max} step={spec.kind === 'float' ? spec.step : (spec.step ?? 1)}
+          disabled={readOnly} aria-label={label} aria-invalid={outOfRange || undefined} aria-describedby={outOfRange ? hintId : undefined}
+          onChange={e => {
+            const text = e.target.value;
+            setDraft(text);
+            const n = text.trim() !== '' ? Number(text) : NaN;
+            if (isParamValueInRange(spec, n)) onChange(n);
+          }}
+          onBlur={() => { if (draft !== null && isParamValueInRange(spec, typed)) setDraft(null); }}
+        />
+      </div>
+      {outOfRange && <div id={hintId} className="strat-perr" role="alert">{t('STRATEGY_PARAM_RANGE_HINT', { min: spec.min, max: spec.max })}</div>}
+    </>
   );
 }
 
 /* A CHART LAYERS chip (EMA ribbon, RSI, S/R, Liq clusters): a real role="switch" button synced to the chart. Display only (owner, 2026-11-17).
    `unavailable` (a coin with no such layer) shows an off, disabled chip rather than hiding it. */
-function LayerChip({ name, on, unavailable, locked = false, onToggle }: { name: string; on: boolean; unavailable: boolean; locked?: boolean; onToggle: () => void }) {
+function LayerChip({ name, on, unavailable, locked = false, forced = false, onToggle }: { name: string; on: boolean; unavailable: boolean; locked?: boolean; forced?: boolean; onToggle: () => void }) {
   const { t } = useLabels();
   return (
     <button
       type="button"
       role="switch"
       aria-checked={on}
-      disabled={unavailable}
+      disabled={unavailable || forced}
       className={`strat-layer-chip${on && !locked ? ' on' : ''}${locked ? ' arena-deep-locked' : ''}`}
       title={unavailable ? t('STRATEGY_PANEL_LAYER_UNAVAILABLE') : undefined}
       onClick={onToggle}
@@ -145,7 +178,7 @@ function LayerChip({ name, on, unavailable, locked = false, onToggle }: { name: 
   );
 }
 
-export default function StrategyPanel({ planChecking = false, layersLocked = false, overlays, onOverlayToggle, status, onRetry, selected, onSelectedChange, params, onParamsChange, onRun, runGate, strategy, onStrategyPick, strategyState, coin, tf }: Props) {
+export default function StrategyPanel({ planChecking = false, layersLocked = false, rsiByStrategy = null, paramsReset = false, overlays, onOverlayToggle, status, onRetry, selected, onSelectedChange, params, onParamsChange, onRun, runGate, strategy, onStrategyPick, strategyState, coin, tf }: Props) {
   const loaded = status === 'ready';
   const { user, loading: authLoading, entitlementStatus, retryEntitlements } = useAuth();
   const planLabel = strategyPlanLabel({ signedIn: !!user, authLoading, entitlementStatus });
@@ -353,6 +386,8 @@ export default function StrategyPanel({ planChecking = false, layersLocked = fal
           </button>
         )}
 
+        {loaded && paramsReset && <div className="strat-perr" role="status" data-testid="strategy-params-reset">{t('STRATEGY_PARAM_RESET_NOTICE')}</div>}
+
         {/* THE PARAMS BOX opens and closes smoothly and only when an indicator with parameters is on; the chips above never move. Closed, it is inert and hidden from assistive tech. */}
         <div className={`strat-params-slot${boxOpen ? ' open' : ''}`} aria-hidden={boxOpen ? undefined : true} inert={!boxOpen}>
           <div className="strat-params-clip">
@@ -391,7 +426,7 @@ export default function StrategyPanel({ planChecking = false, layersLocked = fal
           <div className="strat-lbl" title={t('STRATEGY_PANEL_LAYERS_ALWAYS_LINE')}><span>{t('STRATEGY_PANEL_SECTION_LAYERS')}</span></div>
           <div className="strat-layers">
             <LayerChip name={t('STRATEGY_PANEL_LAYER_EMA_SHORT')} on={layer('EMA_RIBBON') !== 'off'} unavailable={false} onToggle={() => onOverlayToggle?.('EMA_RIBBON')} />
-            <LayerChip name={t('STRATEGY_PANEL_LAYER_RSI_SHORT')} on={layer('RSI') !== 'off'} unavailable={false} onToggle={() => onOverlayToggle?.('RSI')} />
+            <LayerChip name={rsiByStrategy && layer('RSI') === 'off' ? t('STRATEGY_PANEL_LAYER_RSI_BY_STRATEGY', { strategy: rsiByStrategy }) : t('STRATEGY_PANEL_LAYER_RSI_SHORT')} on={layer('RSI') !== 'off' || !!rsiByStrategy} forced={!!rsiByStrategy && layer('RSI') === 'off'} unavailable={false} onToggle={() => onOverlayToggle?.('RSI')} />
             <LayerChip name={t('STRATEGY_PANEL_LAYER_SR_SHORT')} on={layer('SR') === 'on' || layer('SR') === 'always'} locked={layersLocked} unavailable={layer('SR') === 'none'} onToggle={() => onOverlayToggle?.('SR')} />
             <LayerChip name={t('STRATEGY_PANEL_LAYER_LIQ_SHORT')} on={layer('LIQ_CLUSTERS') === 'on' || layer('LIQ_CLUSTERS') === 'always'} locked={layersLocked} unavailable={layer('LIQ_CLUSTERS') === 'none' && !layersLocked} onToggle={() => onOverlayToggle?.('LIQ_CLUSTERS')} />
           </div>
