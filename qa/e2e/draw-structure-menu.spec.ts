@@ -12,6 +12,7 @@
  * ZERO AI SPEND: /api/draw-structure is FULFILLED with the real response shape (the one signoff-shots uses),
  * so the route never runs. The fence goes in first and the stub second (Playwright matches the most
  * recently registered handler first). The request counter is the evidence for M3 and M4. */
+import { installSyntheticSocket } from './_fixtures';
 import { test, expect, type Page } from '@playwright/test';
 import { signedInContext, gotoSignedIn, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { installPaidAiFence, assertNoUnstubbedPaidAi } from './_no-paid-ai';
@@ -21,7 +22,7 @@ test.describe('#2192 the Draw Structure menu can be closed and reopened', () => 
   test.describe.configure({ timeout: 180_000 });
 
   async function arrange(page: Page) {
-    await installPaidAiFence(page);
+    await installPaidAiFence(page); await installSyntheticSocket(page); /* a live synthetic feed: with the runner's blocked sockets the feed-status chip appears after a few seconds and shifts the page 35 px, which slides the coin bar under a resting pointer and its hover flyout covers the chart toolbar (tracker #3454 line 4) */
     const calls = { n: 0 };
     await page.route('**/api/draw-structure', async (route) => {
       calls.n += 1;
