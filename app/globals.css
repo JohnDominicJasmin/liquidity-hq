@@ -10209,3 +10209,5 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 .klc-tool-btn::after, .pf-footer-link::after, .pf-footer-expand::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); }
 /* The FREE badge is a link and measured 21 px tall, under the 24 px floor of the WCAG 2.2 target-size rule: a real minimum height, 3 px more. */
 .plan-badge-link { display: inline-flex; align-items: center; min-height: 24px; }
+/* THE CONFLUENCE CHIP'S BULLISH NUMBER IN THE LIGHT THEME (QA axe run on dev, 2026-12-22, #1185): "▲ +20" is --green-2 (#14702c) at 12 px bold on the chip's grey-green surface (#d9dbd4), 4.44:1 against the 4.5:1 floor; the token's 4.75:1 was measured on white. Twelve percent toward black reads about 5.3:1 there. Inline `color` on the span, so !important. Dark is untouched. */
+[data-theme="light"] .cs-val-bull { color: color-mix(in srgb, var(--green-2) 88%, #000) !important; }
