@@ -10297,7 +10297,9 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 @media (max-width: 980px) { .klc-layer-btn { display: none; } }
 
 /* THE STRATEGY ROW AS THE ONE PICKER (981 px and up): "Let the read choose" first, "Custom" last, an arrow that scrolls the row. Layers is in the chart toolbar there, so its button is not drawn. The Strategy panel loses what the row and the toolbar and the right column already do: its dropdown, its layer chips and its Run buttons. */
-.arena-strat-extra, .arena-strat-more { display: none; }
+.arena-strat-more { display: none; }
+/* "LET THE READ CHOOSE" AND "CUSTOM" ARE IN THE ROW AT EVERY WIDTH (PM, 2026-12-23): up to 980 px they used to be hidden and the panel's menu that carried them is gone, so a phone user who picked a strategy could not go back. Only the scroll arrow is for 981 px and up. */
+.arena-strat-extra { display: inline-block; }
 @media (min-width: 981px) {
   .arena-strat-extra { display: inline-block; }
   .arena-strat-more { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 32px; width: 32px; min-height: 44px; padding: 0; background: none; border: 0; cursor: pointer; color: var(--txt3); }

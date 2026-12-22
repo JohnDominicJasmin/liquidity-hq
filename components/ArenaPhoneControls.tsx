@@ -28,7 +28,7 @@ export function ArenaStrategyRow({ coin, tf, strategy, selectedCount = 0, disabl
   const rowRef = useRef<HTMLDivElement>(null);
   /* A LEFT ARROW AND FADE WHEN THE ROW IS SCROLLED (approved Arena layout, round 3): "Let the read choose" and "Custom" must not sit unseen behind a cut word. */
   const [scrolled, setScrolled] = useState(false);
-  /* From 981 px the row is the ONE strategy picker (approved Arena layout, 2026-12-22; the Strategy panel's dropdown is gone there): "Let the read choose" first, the 16 strategies, "Custom" last, the same plan locks, and an arrow that scrolls the row. On a phone those two extra buttons and the arrow are not drawn (the panel's menu still carries them). */
+  /* From 981 px the row is the ONE strategy picker (approved Arena layout, 2026-12-22; the Strategy panel's dropdown is gone there): "Let the read choose" first, the 16 strategies, "Custom" last, the same plan locks, and an arrow that scrolls the row. On a phone the same two buttons are in the row too (the row scrolls under the finger; only the arrow is not drawn). */
   /* "CUSTOM" STAYS PRESSED AFTER A TAP EVEN WITH NO CHIP ON YET (the strategy menu's own rule, hotfix-three H3: with zero chips, Custom stays on Custom): a flag set by the tap, cleared by Let the read choose or a strategy. */
   const [customPicked, setCustomPicked] = useState(false);
   const customOn = strategy === null && (selectedCount > 0 || customPicked);
