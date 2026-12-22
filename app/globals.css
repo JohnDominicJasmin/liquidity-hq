@@ -10590,8 +10590,11 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 .klc-tf-group { display: contents; }
 @media (max-width: 980px) {
   .arena-term-wrap { display: grid; grid-template-columns: minmax(0, 1fr) repeat(4, 44px); column-gap: 6px; align-content: start; }
-  .arena-term-wrap > *, .arena-head > *, .arena-ws > *, .arena-ws-chart > *, .arena-ws-main > *, .arena-ws-body > *, .arena-ws-rail > *, .arena-below-chart > *, .arena-run-row > * { grid-column: 1 / -1; min-width: 0; }
-  .arena-term-wrap .arena-ws-a { order: 5; }
+  .arena-term-wrap > *, .arena-head > *, .arena-ws > *, .arena-ws-chart > *, .arena-ws-a > *, .arena-ws-main > *, .arena-ws-body > *, .arena-ws-rail > *, .arena-below-chart > *, .arena-run-row > * { grid-column: 1 / -1; min-width: 0; }
+  /* the chart's wrapper is not a box: its blocks (the market line, the chart, the drawn-from line, the sign-in note) are items of the page grid, so the sign-in note can sit at the top of the Read tab */
+  .arena-term-wrap .arena-ws-a { display: contents; }
+  .arena-term-wrap .arena-ws-a > * { order: 5; }
+  .arena-term-wrap .arena-ws-a > [data-arena-part="signin-notice"] { order: 10; margin: 0 0 8px; }
   .arena-term-wrap .arena-strat-wrap { order: 6; }
   .arena-term-wrap .arena-line-wrap { display: none; }
   .arena-term-wrap .arena-tabs-row { order: 8; margin-top: 0; }
@@ -10609,7 +10612,7 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-term-wrap .arena-run-row > button:nth-child(2) { grid-column: 3; }
   .arena-term-wrap .arena-run-row > button:nth-child(3) { grid-column: 4; }
   .arena-term-wrap .arena-run-row > button:nth-child(4) { grid-column: 5; }
-  .arena-term-wrap .arena-run-row > button.arena-quick-btn { background: var(--accent) !important; color: var(--on-accent) !important; }
+  .arena-term-wrap .arena-run-row > button.arena-quick-btn { background: var(--accent-solid) !important; color: var(--on-accent) !important; }
   .arena-term-wrap .arena-run-row > button:disabled, .arena-term-wrap .arena-run-row > button[aria-disabled="true"] { opacity: 0.5; cursor: default; }
   .arena-term-wrap .arena-run-row > button:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
   .arena-term-wrap .arena-run-row > button .arena-ico { display: block; }
@@ -10620,6 +10623,10 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-term-wrap .arena-run-row > :nth-child(n+5) { order: 10; grid-column: 1 / -1; }
   .arena-term-wrap .arena-run-row .usage-inline { display: none !important; }
   .arena-term-wrap .arena-run-row .arena-sound-link { margin: 0; }
+  /* THE BAND UNDER THE APP BAR IS GONE (PM, 2026-12-23): the page's own 32 px of top padding is 10 px, and the 34 px the feed-status line reserved is nothing (the chip floats above the bottom bar, as from 981 px) */
+  .app-content:has(.arena-term-wrap) { padding-top: calc(var(--appbar-h) + var(--strip-h) + var(--banner-h) + 10px); }
+  body:has(.arena-term-wrap) .feed-status-region { min-height: 0; height: 0; overflow: visible; }
+  body:has(.arena-term-wrap) .feed-status-chip { position: fixed; left: 50%; bottom: calc(72px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); margin: 0; z-index: 60; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35); }
   /* the tab blocks: only the open tab's blocks are drawn */
   .arena-term-wrap[data-ptab="ai-read"] [data-ptp]:not([data-ptp="ai-read"]),
   .arena-term-wrap[data-ptab="strategy"] [data-ptp]:not([data-ptp="strategy"]),
@@ -10658,6 +10665,9 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-verdict-label-short { display: inline; }
   .arena-verdict-label { font-size: 11px; line-height: 1.35; color: var(--txt3); }
   .arena-verdict-text { font-size: 13px; line-height: 1.25; font-weight: 600; color: var(--txt); overflow-wrap: break-word; }
+  .arena-verdict-text[data-short] { font-size: 0; }
+  .arena-verdict-text[data-short]::after { content: attr(data-short); font-size: 13px; line-height: 1.25; }
+  .arena-head > .arena-verdicts { min-height: 52px; }
   .arena-verdict[data-tone="bull"] .arena-verdict-text { color: var(--green-fg, var(--green)); }
   .arena-verdict[data-tone="bear"] .arena-verdict-text { color: var(--red); }
   .arena-verdict[data-tone="warn"] .arena-verdict-text { color: var(--amber); }
@@ -10666,9 +10676,10 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-term-wrap > [data-testid="tradfi-note"], .arena-term-wrap > [data-testid="tradfi-caveat"] { order: 4; }
   /* the one small line: VWAP, OI, funding, health */
   .arena-mkt-strip { display: block; margin: 0 0 4px; }
-  .arena-mkt-strip .cms-strip { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 12px; font-size: 12px; line-height: 1.5; color: var(--txt3); }
+  .arena-mkt-strip .cms-strip { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 10px; font-size: 11px; line-height: 1.5; color: var(--txt3); white-space: nowrap; }
   .arena-mkt-strip .cms-strip-item { display: inline-flex; align-items: baseline; gap: 5px; }
-  .arena-mkt-strip .cms-strip-sub, .arena-mkt-strip .cms-lbl-full, .arena-mkt-strip .tip-icon { display: none; }
+  .arena-mkt-strip .cms-strip-sub, .arena-mkt-strip .cms-lbl-full, .arena-mkt-strip .tip-icon { display: none !important; }
+  .arena-mkt-strip .cms-strip-val { min-width: 0 !important; }
   .arena-mkt-strip .cms-lbl-short { display: inline; }
   .arena-mkt-strip .cms-strip-extra { display: inline-flex; }
   .arena-mkt-strip .cms-strip-label { color: var(--txt3); }
@@ -10680,7 +10691,8 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   /* seven tabs: one scrolling strip */
   .arena-term-wrap .arena-tabs-narrow { display: flex; overflow-x: auto; scrollbar-width: none; padding: 0; }
   .arena-term-wrap .arena-tabs-narrow::-webkit-scrollbar { display: none; }
-  .arena-term-wrap .arena-tabs-narrow .arena-tab { flex: 1 0 auto; min-width: 44px; padding: 0 5px; font-size: 13px; }
+  .arena-term-wrap .arena-tabs-narrow .arena-tab { flex: 1 0 auto; min-width: 40px; padding: 0 4px; font-size: 13px; }
+  .arena-term-wrap .arena-tabs-narrow[data-more-right="1"] { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent 100%); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent 100%); }
   /* the counts and the help link close the page */
   .arena-term-wrap [data-arena-part="first-visit-hint"] { order: 88; }
   .arena-head > [data-arena-part="title-howto"] { order: 90; grid-column: 3 / -1; padding: 8px 0 0 !important; align-self: center; }
@@ -10697,6 +10709,7 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .klc-toolbar .klc-fullscreen-btn { width: auto; padding: 0 8px; }
   .klc-fs-wrap .klc-ws-dot { display: none; }
 }
+@keyframes arenaNoteOut { to { opacity: 0; visibility: hidden; } }
 @keyframes arenaIcoPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
 @media (prefers-reduced-motion: reduce) { .arena-term-wrap .arena-run-row > button[aria-busy="true"] .arena-ico { animation: none; } }
 /* THE CHART'S HEIGHT ON A PHONE OR TABLET: the verdict row, the strategy row and the tab strip stay on the first screen (approved phone layout, 2026-12-22). The drag bar is drawn again so the reader can make the chart taller. */
@@ -10704,13 +10717,17 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-term-wrap .klc-canvas { height: clamp(300px, calc(100svh - 470px), 480px); }
 }
 @media (max-width: 640px) {
-  .arena-term-wrap .klc-canvas { height: clamp(260px, calc(100svh - 500px), 380px); }
+  .arena-term-wrap .klc-canvas { height: clamp(220px, calc(100svh - 540px), 340px); }
   .arena-term-wrap .klc-resize-handle { display: flex; }
 }
 /* PHONES (up to 640 px): the toolbar is ONE row: timeframes (the four less-used ones behind "More"), Layers, Full screen. No row-count flips, so nothing below it moves. */
 @media (max-width: 640px) {
-  .arena-term-wrap .klc-toolbar { flex-wrap: nowrap; min-height: 40px !important; align-content: center; padding-left: 4px; padding-right: 4px; gap: 2px; overflow: hidden; }
-  .arena-term-wrap .klc-toolbar .klc-tf-group { display: flex; flex: 1 1 auto; min-width: 0; align-items: center; overflow-x: auto; scrollbar-width: none; }
+  .arena-term-wrap .klc-toolbar { flex-wrap: nowrap; min-height: 46px !important; align-content: center; padding-left: 4px; padding-right: 4px; gap: 2px; overflow: visible; }
+  .arena-term-wrap .klc-toolbar .klc-tf-group { display: flex; flex: 1 1 auto; min-width: 0; align-items: center; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding: 8px 4px 0 2px; margin: -8px 0 0; }
+  /* only the selected timeframe looks selected: a pointer left over a button (a tap on More moves the row) does not */
+  .arena-term-wrap .klc-toolbar .klc-tf-btn:not(.on):hover, .arena-term-wrap .klc-toolbar .klc-tf-btn:not(.on):active { border-color: var(--bdr); color: var(--txt2); background: none; }
+  /* the note about filtered markers covers candles on a small chart: it fades out after six seconds */
+  [data-testid="chart-markers-filtered"] { animation: arenaNoteOut 0.4s ease 6s forwards; }
   .arena-term-wrap .klc-toolbar .klc-tf-group::-webkit-scrollbar { display: none; }
   .arena-term-wrap .klc-toolbar { align-items: center; }
   .arena-term-wrap .klc-toolbar .klc-tool-btn { font-size: 12px; padding-left: 5px; padding-right: 5px; min-height: 36px; display: inline-flex; align-items: center; justify-content: center; line-height: 1.2; }

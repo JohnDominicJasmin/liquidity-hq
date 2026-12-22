@@ -138,6 +138,15 @@ export function ArenaTabs({ tab, onTab, variant = 'narrow' }: { tab: string; onT
   const { t } = useLabels();
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
   const stripRef = useRef<HTMLDivElement>(null);
+  /* SHOWS THAT THE STRIP SCROLLS: a fade at the right edge while more tabs are past it. */
+  const [moreRight, setMoreRight] = useState(false);
+  useEffect(() => {
+    const el = stripRef.current; if (!el) return;
+    const upd = () => setMoreRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 2);
+    upd(); el.addEventListener('scroll', upd, { passive: true });
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(upd) : null; ro?.observe(el);
+    return () => { el.removeEventListener('scroll', upd); ro?.disconnect(); };
+  }, []);
   const list: readonly { id: string; labelKey: TabLabelKey }[] = variant === 'wide' ? ARENA_WIDE_TABS : ARENA_TABS;
   /* SEVEN TABS ON A 360 PX PHONE: the strip scrolls inside itself, and the open tab is brought into view (never the page). */
   useEffect(() => {
@@ -156,7 +165,7 @@ export function ArenaTabs({ tab, onTab, variant = 'narrow' }: { tab: string; onT
     refs.current[list[to].id]?.focus();
   };
   return (
-    <div ref={stripRef} className={`arena-tabs arena-tabs-${variant}`} role="tablist" aria-label={t('ARENA_TABS_LABEL')} data-testid={variant === 'wide' ? 'arena-tabs-wide' : 'arena-tabs'}>
+    <div ref={stripRef} data-more-right={moreRight ? '1' : undefined} className={`arena-tabs arena-tabs-${variant}`} role="tablist" aria-label={t('ARENA_TABS_LABEL')} data-testid={variant === 'wide' ? 'arena-tabs-wide' : 'arena-tabs'}>
       {list.map((x, i) => (
         <button
           key={x.id}

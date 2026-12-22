@@ -1,0 +1,33 @@
+/* QA: #3498 (phone layout), two QA findings of 2026-12-22 that Dev fixed at the cause; pinned so they stay fixed.
+ *   Q1 the With-Pro card's "Upgrade to Pro" button is at least 44 px tall (measured 40 before), goes through useUpgradeHref, and uses the solid accent token with the on-accent text (white on #1668e3, about 5.5:1)
+ *   Q2 the Quick Research icon button (the primary lightning) paints on var(--accent-solid), not on the unscoped --accent (3.98:1 with the on-accent text, the onAccent pin's finding)
+ *   Q3 the card's two small links, Compare Free and Pro and Not now, keep a 44 px area (hit44 class or an inline minHeight of 44) */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const card = read('components/ProInlineCard.tsx'); const css = read('app/globals.css');
+const hex = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) as [number, number, number];
+const lum = ([r, g, b]: number[]) => { const f = (v: number) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+const ratio = (a: number[], b: number[]) => { const [x, y] = [lum(a), lum(b)]; return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+
+test('Q1. the card CTA: 44 px tall, through useUpgradeHref, solid accent with the on-accent text', () => {
+  const m = card.match(/<a href=\{ctaHref\} style=\{\{([^}]*)\}\}/); assert.ok(m, 'CONTROL: the CTA anchor was not found');
+  assert.match(m![1], /minHeight: 44/, 'the Upgrade to Pro button is under 44 px tall (it measured 40)');
+  assert.match(m![1], /background: 'var\(--accent-solid\)'/); assert.match(m![1], /color: 'var\(--on-accent\)'/);
+  assert.match(card, /const ctaHref = useUpgradeHref\(\);/, 'the CTA does not go through useUpgradeHref');
+  const solid = css.match(/--accent-solid:\s*(#[0-9a-fA-F]{6})/); assert.ok(solid, 'CONTROL: --accent-solid not found');
+  assert.ok(ratio(hex('#ffffff'), hex(solid![1])) >= 4.5, `white on ${solid![1]} is ${ratio(hex('#ffffff'), hex(solid![1])).toFixed(2)}:1`);
+});
+
+test('Q2. the Quick Research icon button uses the solid accent, in both places that style it', () => {
+  const rules = [...css.matchAll(/(\.arena-ws-rail \.arena-run-row > \.arena-quick-btn[^{]*|\.arena-term-wrap \.arena-run-row > button\.arena-quick-btn)\s*\{([^}]*)\}/g)];
+  assert.ok(rules.length >= 2, 'CONTROL: expected the rail rule and the phone rule for the Quick button');
+  for (const r of rules) { assert.match(r[2], /background: var\(--accent-solid\)/, `the Quick button paints on something other than --accent-solid: ${r[1]}`); assert.doesNotMatch(r[2], /background: var\(--accent\)(?!-)/, 'the Quick button paints on the unscoped --accent'); }
+});
+
+test('Q3. the card links keep a 44 px area', () => {
+  const compare = card.match(/<Link href="\/upgrade"([^>]*)>/); assert.ok(compare, 'CONTROL: the Compare link was not found'); assert.ok(/className="hit44"/.test(compare![1]) || /minHeight: 44/.test(compare![1]), 'Compare Free and Pro lost its 44 px area');
+  const notNow = card.match(/<button[^>]*onClick=\{onClose\}[^>]*>/); assert.ok(notNow, 'CONTROL: the Not now button was not found'); assert.ok(/className="hit44"/.test(notNow![0]) || /minHeight: 44/.test(notNow![0]), 'Not now lost its 44 px area');
+});

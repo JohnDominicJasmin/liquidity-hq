@@ -31,7 +31,8 @@ import { useSettings } from '@/lib/settings';
 import { track } from '@/lib/analytics';
 import { Warn, Lock } from '@/components/icons';
 import KLineProChart, { ChartTf, ChartAlert } from '@/components/KLineProChart';
-import UpgradeGateModal, { LockedFeatureCard, EntitlementUnknownCard, ProInlineCard } from '@/components/UpgradeGateModal';
+import UpgradeGateModal, { LockedFeatureCard, EntitlementUnknownCard } from '@/components/UpgradeGateModal';
+import ProInlineCard from '@/components/ProInlineCard';
 import ConfluenceScore from '@/components/ConfluenceScore';
 import { SkeletonCard } from '@/components/Skeleton';
 import MultiTFAlignment from '@/components/MultiTFAlignment';
@@ -727,7 +728,20 @@ function ArenaContent() {
   /* PHONE OPTION A (owner, 2026-12-21; below 641 px only): which block the tabs under the strategy line show, and whether the Strategy panel (the Layers button's content) is open. Local to the page, not saved. */
   const [ptab, setPtabState] = useState<ArenaTabId>('ai-read');
   /* THE OPEN PHONE TAB IS REMEMBERED (approved phone layout, 2026-12-22): read after the first paint (so the server and the browser agree on the first render) and saved on every change. */
-  const setPtab = useCallback((id: ArenaTabId) => { setPtabState(id); try { localStorage.setItem('lhq_arena_ptab', id); } catch { /* private mode */ } }, []);
+  const setPtab = useCallback((id: ArenaTabId) => {
+    setPtabState(id); try { localStorage.setItem('lhq_arena_ptab', id); } catch { /* private mode */ }
+    /* WHEN A TAB OR A VERDICT IS TAPPED ITS CONTENT MUST BE ON THE SCREEN (PM, 2026-12-23): if the first of it is still under the bottom bar (a small screen, a tall saved chart) the page scrolls the tab strip up under the app bar; nothing moves when the content is already in view. Up to 980 px only. */
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (typeof window === 'undefined' || !window.matchMedia('(max-width: 980px)').matches) return;
+      const strip = document.querySelector('.arena-tabs-row') as HTMLElement | null; if (!strip) return;
+      const bar = document.querySelector('.tnav-tabs') as HTMLElement | null; const head = document.querySelector('.tnav-mhead') as HTMLElement | null;
+      const limit = bar ? bar.getBoundingClientRect().top : window.innerHeight; const top = head ? head.getBoundingClientRect().bottom : 0;
+      const need = strip.getBoundingClientRect().bottom + 72;           /* the strip plus about three lines of the tab */
+      if (need <= limit) return;
+      const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      window.scrollBy({ top: strip.getBoundingClientRect().top - top - 8, behavior: reduce ? 'auto' : 'smooth' });
+    }));
+  }, []);
   useEffect(() => { if (settingsLoadStatus === 'error') setPtabState('strategy'); }, [settingsLoadStatus]);
   useEffect(() => { try { const v = localStorage.getItem('lhq_arena_ptab'); if (v && ARENA_TABS.some(x => x.id === v)) setPtabState(v as ArenaTabId); } catch { /* private mode */ } }, []);
   const [layersOpen, setLayersOpen] = useState(false);
@@ -2968,6 +2982,7 @@ function ArenaContent() {
               loading: readLoading,
               error: !!readError,
               text: fresh && result ? `${word} ${result.confidence}%` : null,
+              short: fresh && result && (sig === 'LEAN BULLISH' || sig === 'LEAN BEARISH') ? `${t(sig === 'LEAN BULLISH' ? 'ARENA_VSHORT_LEAN_LONG' : 'ARENA_VSHORT_LEAN_SHORT')} ${result.confidence}%` : null,
               tone: sig && sig.includes('BULLISH') ? 'bull' as const : sig && sig.includes('BEARISH') ? 'bear' as const : 'neutral' as const,
             };
           })(),
@@ -3005,8 +3020,8 @@ function ArenaContent() {
       {/* VWAP, open interest and funding rate as one line above the chart, from 981 px (approved layout, 2026-12-22); the Market tab's cards carry them below that. */}
       <div className="arena-mkt-strip" data-arena-part="market-strip"><CoinMarketSnapshot coin={selectedCoin} variant="strip" extra={(() => {
         /* THE PHONE'S ONE SMALL LINE ENDS WITH THE HEALTH GRADE (approved phone layout, 2026-12-22): the picker's own grade chip is not drawn there. */
-        const h = computeCoinHealth(store.coins[selectedCoin]);
-        return <><span className="cms-strip-label">{t('ARENA_HEAD_HEALTH')}</span><b className="cms-strip-val" data-arena-part="coin-grade-line" title={healthGradeName(h.grade, h.labelKey, t)} {...healthGradeA11y(h.grade, h.labelKey, t)} style={{ color: h.color }}>{h.partial ? '-' : h.grade}</b></>;
+        const hs = computeCoinHealth(store.coins[selectedCoin]);
+        return <><span className="cms-strip-label">{t('ARENA_HEAD_HEALTH')}</span><b className="cms-strip-val" data-arena-part="coin-grade-line" title={healthGradeName(hs.grade, hs.labelKey, t)} {...healthGradeA11y(hs.grade, hs.labelKey, t)} style={{ color: hs.color }}>{hs.partial ? '-' : hs.grade}</b></>;
       })()} /></div>
       {/* #1596: a coin outside BTC/ETH/SOL for an account that has not paid (Free or free trial): a clean chart, and this one line. No
           markers and no locked circles are drawn (lib/signalCoinGate.ts gateSignal). */}
@@ -3037,7 +3052,7 @@ function ArenaContent() {
           second after first paint. Above the chart it pushed the whole chart workspace down 54 px (QA's element measurement: CLS 0.041 on a CI build, 0.196 on the real network). Down here it can
           only push what is under the chart. */}
       {!user && !authLoading && (
-        <div className="usage-auth-notice" data-arena-part="signin-notice">
+        <div className="usage-auth-notice" data-arena-part="signin-notice" data-ptp="ai-read">
           {t('ARENA_AUTH_NOTICE')}{' '}
           <Link href={signInWallHref(`/arena?coin=${selectedCoin}&tf=${readTf}`, '/arena')} className="usage-auth-link">{t('ARENA_AUTH_SIGN_IN_LINK2')}</Link>
         </div>
@@ -3334,7 +3349,7 @@ function ArenaContent() {
       <ArenaSoundPrompt />
       <ArenaSoundLockChip enabled={settingsLoadStatus === 'ready' && settings.arena_sound === true} />
       {/* THE PHONE'S HOME FOR THE BROWSER-ALERTS SWITCH: the picker's bell is not drawn there (no room beside the four icons). Same handler, same state. Not drawn from 981 px. */}
-      <button type="button" className="arena-phone-bell" data-arena-part="coin-alert-bell-phone" aria-pressed={notifEnabled} onClick={() => { void enableNotifications(); }}>{notifEnabled ? t('ARENA_PHONE_ALERTS_ON') : t('ARENA_PHONE_ALERTS_OFF')}</button>
+      <button type="button" className="arena-phone-bell" data-arena-part="coin-alert-bell-phone" aria-pressed={notifEnabled} onClick={() => (document.querySelector('[data-arena-part="coin-alert-bell"]') as HTMLElement | null)?.click()}>{notifEnabled ? t('ARENA_PHONE_ALERTS_ON') : t('ARENA_PHONE_ALERTS_OFF')}</button>
       </div>
       {/* ── AI READ · answer-first hero (the right column from 981 px) ── */}
       <div className="arena-below-chart" data-pane="ai-read" data-seq="2">
