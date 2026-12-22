@@ -31,7 +31,7 @@ import { useSettings } from '@/lib/settings';
 import { track } from '@/lib/analytics';
 import { Warn, Lock } from '@/components/icons';
 import KLineProChart, { ChartTf, ChartAlert } from '@/components/KLineProChart';
-import UpgradeGateModal, { LockedFeatureCard, EntitlementUnknownCard } from '@/components/UpgradeGateModal';
+import UpgradeGateModal, { LockedFeatureCard, EntitlementUnknownCard, ProInlineCard } from '@/components/UpgradeGateModal';
 import ConfluenceScore from '@/components/ConfluenceScore';
 import { SkeletonCard } from '@/components/Skeleton';
 import MultiTFAlignment from '@/components/MultiTFAlignment';
@@ -731,6 +731,8 @@ function ArenaContent() {
   useEffect(() => { if (settingsLoadStatus === 'error') setPtabState('strategy'); }, [settingsLoadStatus]);
   useEffect(() => { try { const v = localStorage.getItem('lhq_arena_ptab'); if (v && ARENA_TABS.some(x => x.id === v)) setPtabState(v as ArenaTabId); } catch { /* private mode */ } }, []);
   const [layersOpen, setLayersOpen] = useState(false);
+  /* A FREE OR SIGNED-OUT VISITOR SEES THE "WITH PRO" CARD OPEN where the Confluence score would be (PM, 2026-12-22); "Not now" closes it and its room. */
+  const [proCardOpen, setProCardOpen] = useState(true);
   /* A FAILED SETTINGS READ OPENS THE STRATEGY PANEL BY ITSELF (QA 2026-12-21, arena-failed-settings-read): "Couldn't load your saved indicators" and its Retry live inside the panel, which is closed until Layers is pressed, so after a failed read the user saw nothing and a failed read looked like an empty selection. The `data-layers` attribute below is `layersOpen` OR the read having failed; the Layers button itself still shows only what the user chose. */
   /* DESKTOP B (owner, 2026-12-21; 981 px and up): the tabs under the chart. AI read is the right column there, so the desktop tabs are Signals, Market and History; kept apart from the phone's tab so a resize never leaves a tab empty. */
   const [dtab, setDtab] = useState<ArenaWideTabId>('signals');
@@ -3302,7 +3304,7 @@ function ArenaContent() {
           by name), so it gets the full 3-way treatment - 'unknown' shows the
           "couldn't verify" card, never LockedFeatureCard's confirmed-free
           copy. */}
-      <div className="arena-pane" data-pane="signals" data-ptp="signals" data-seq="2" data-arena-part="confluence" role="tabpanel" aria-labelledby="arena-tab-signals">
+      <div className="arena-pane" data-pane="signals" data-ptp="signals" data-seq="2" data-arena-part="confluence" data-pro-closed={proCardOpen ? undefined : '1'} role="tabpanel" aria-labelledby="arena-tab-signals">
       {authLoading || entitlementStatus === 'entitled' ? (
         <ConfluenceScore coin={selectedCoin} emaSignal={emaSignal} jpyUsd={jpyUsd} structure={chartStructure} />
       ) : !!user && entitlementsLoading ? (
@@ -3310,6 +3312,8 @@ function ArenaContent() {
         <SkeletonCard label={t('ARENA_CONFLUENCE_GATE_TITLE')} />
       ) : entitlementStatus === 'unknown' ? (
         <EntitlementUnknownCard title={t('ARENA_CONFLUENCE_GATE_TITLE')} onRetry={retryEntitlements} />
+      ) : proCardOpen ? (
+        <ProInlineCard feature={t('ARENA_CONFLUENCE_GATE_FEATURE_LABEL')} onClose={() => setProCardOpen(false)} />
       ) : (
         <LockedFeatureCard
           title={t('ARENA_CONFLUENCE_GATE_TITLE')}

@@ -10238,6 +10238,7 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-ws-rail .arena-run-row { min-height: 138px; align-content: flex-start; }
   /* The Confluence card goes through three heights while it loads (nothing, a 285 px skeleton, the card at 307 px); the box is 307 px from the first paint. */
   .arena-ws-rail > [data-arena-part="confluence"] { min-height: 307px; }
+  .arena-ws-rail > [data-arena-part="confluence"][data-pro-closed="1"] { min-height: 0; }
   .arena-below-chart > [data-arena-part="read-counts"] { order: 20; }
   .arena-below-chart > [data-arena-part="price-alert-form"] { order: 40; }
   .arena-ws-rail > [data-arena-part="confluence"] { order: 50; display: block; }
