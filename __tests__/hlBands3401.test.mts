@@ -169,7 +169,11 @@ function chartFileProblems(src: string): string[] {
   const bad: string[] = [];
   if (!/const liqButtonShown = !!\(\(liqClusters && liqClusters\.length > 0\) \|\| \(liqLevels && liqLevels\.length > 0\) \|\| liqHistStatus\);/.test(src)) bad.push('liqButtonShown is no longer the Liq button condition');
   if (!/\{liqButtonShown && \(\s*<button/.test(src)) bad.push('the Liq button does not use liqButtonShown');
-  if (!/<HlBands chartRef=\{chartRef\} ready=\{chartReady\} coin=\{coin\} tf=\{tf\} show=\{showLiq && liqButtonShown\} \/>/.test(src)) bad.push('the layer is not shown only with the Liq button on');
+  if (!/<HlBands chartRef=\{chartRef\} ready=\{chartReady\} coin=\{coin\} tf=\{tf\} show=\{showLiq && liqButtonShown\} onUnavailable=\{setHlUnavailable\} \/>/.test(src)) bad.push('the layer is not shown only with the Liq button on (and does not report that it is not available)');
+  /* #3504 (PM, from the #3503 shots): the not-available line was drawn by HlBands at the bottom left, over the chart's time labels at 981 px; it is now drawn by the chart in the TOP-LEFT stack of notes, pointer-free, from what HlBands reports */
+  const note = src.match(/\{hlUnavailable && \(\n\s*<div role="status" data-testid="chart-hl-unavailable" style=\{\{([^}]*)\}\}>/);
+  if (!note) bad.push('the not-available line is not drawn from hlUnavailable with role status and its test id'); else if (!/pointerEvents: 'none'/.test(note[1])) bad.push('the not-available line takes the pointer');
+  if (!/className="klc-topleft"[^>]*>\s*\{hlUnavailable && \(/.test(src)) bad.push('the not-available line is not the first of the top-left stack of notes (it covered the time labels at the bottom)');
   return bad;
 }
 
@@ -177,7 +181,7 @@ function layerProblems(src: string): string[] {
   const bad: string[] = [];
   if (!/<div style=\{\{ position: 'absolute', left: 0, top: 0, width, height: 0, pointerEvents: 'none', zIndex: 3 \}\}>/.test(src)) bad.push('the band layer is not above the chart canvases (zIndex 3) with a wrapper that takes no pointer');
   if (!/pointerEvents: 'auto',\n?\s*\}\}/.test(src) && !/pointerEvents: 'auto'/.test(src)) bad.push('the band buttons do not take the pointer');
-  if (!/position: 'absolute', left: 8, bottom: 8, zIndex: 3, color: 'var\(--txt3\)', fontSize: 'var\(--fs-caption\)', pointerEvents: 'none'/.test(src)) bad.push('the not-available line is not above the canvas and pointer-free');
+  if (/CHART_LIQ_HL_UNAVAILABLE|bottom: 8/.test(src)) bad.push('HlBands draws the not-available line itself again (it covered the time labels at the bottom of the chart)');
   if ((src.match(/pointerEvents: 'auto'/g) ?? []).length !== 1) bad.push('more than one element takes the pointer in the band layer');
   return bad;
 }
@@ -225,7 +229,8 @@ function chartProblems(src: string): string[] {
   if (!/return \(\) => \{ document\.removeEventListener\('pointerdown', outside, true\); document\.removeEventListener\('keydown', esc\); if \(timer\) clearTimeout\(timer\); \};/.test(src)) bad.push('the listeners and the timer are not cleaned up');
   for (const h of ['onMouseEnter', 'onMouseLeave', 'onFocus', 'onBlur', 'onClick']) if (!src.includes(h + '=')) bad.push(`${h} missing: hover, tap and focus must all show the amount`);
   if (!/aria-label=\{fmtHlUsd\(p\.band\.usd\)\}/.test(src)) bad.push('the band has no accessible name');
-  if (!/\(failed === sym \|\| \(data && !data\.ready\)\) && \(/.test(src)) bad.push('the not-available line condition changed');
+  if (!/const unavailable = show && \(failed === sym \|\| \(!!data && !data\.ready\)\);/.test(src)) bad.push('the not-available condition changed');
+  if (!/useEffect\(\(\) => \{ onUnavailable\?\.\(unavailable\); return \(\) => onUnavailable\?\.\(false\); \}, \[unavailable, onUnavailable\]\);/.test(src)) bad.push('the layer does not report (and clear) the not-available state');
   return bad;
 }
 
@@ -306,12 +311,14 @@ test('M1. planted defects are caught', async () => {
       ['never closes on blur', 'onBlur={() => setActive(a => (a === bandKey(p.band) ? null : a))}', ''],
       ['layer under the canvas (no zIndex)', "pointerEvents: 'none', zIndex: 3 }}>", "pointerEvents: 'none' }}>"],
       ['wrapper takes the pointer', "height: 0, pointerEvents: 'none', zIndex: 3", "height: 0, pointerEvents: 'auto', zIndex: 3"],
-      ['not-available line under the canvas', "bottom: 8, zIndex: 3, color", "bottom: 8, color"],
+      ['not-available line drawn by the layer again', 'if (!show) return null;', "if (!show) return null; const x = { bottom: 8 };"],
+      ['not-available condition changed', 'const unavailable = show && (failed === sym', 'const unavailable = (failed === sym'],
+      ['not-available state not reported', 'onUnavailable?.(unavailable); return', 'return'],
       ['focus missing', 'onFocus={() => setActive(bandKey(p.band))}', ''],
     ];
     const kRead = read('components/KLineProChart.tsx');
     const mutK = (from: string, to: string) => { const o = kRead.replace(from, () => to); assert.notEqual(o, kRead, 'mutation did not apply: ' + from); return o; };
-    for (const [name, src] of [['layer shown without the button', mutK('show={showLiq && liqButtonShown}', 'show={showLiq}')], ['button not using the shared condition', mutK('{liqButtonShown && (', '{true && (')], ['condition changed', mutK('|| liqHistStatus);', ');')]] as const) assert.notDeepEqual(chartFileProblems(src), [], 'NOT caught: chart ' + name);
+    for (const [name, src] of [['layer shown without the button', mutK('show={showLiq && liqButtonShown}', 'show={showLiq}')], ['button not using the shared condition', mutK('{liqButtonShown && (', '{true && (')], ['condition changed', mutK('|| liqHistStatus);', ');')], ['not-available line takes the pointer', mutK("borderRadius: 4, pointerEvents: 'none', fontSize", 'borderRadius: 4, fontSize')], ['not-available line back at the bottom', mutK('className="klc-topleft" data-testid="chart-topleft"', 'className="klc-bottomleft" data-testid="chart-topleft"')], ['layer does not report', mutK('onUnavailable={setHlUnavailable}', '')]] as const) assert.notDeepEqual(chartFileProblems(src), [], 'NOT caught: chart ' + name);
     for (const [name, from, to] of chartMuts) {
       const out = chart.replace(from, () => to);
       assert.notEqual(out, chart, `mutation did not apply: ${name}`);
