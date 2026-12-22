@@ -133,7 +133,8 @@ async function arrangeFreshRead(browser: Browser, firstPick: string[]) {
     await expect(el).toHaveAttribute('aria-pressed', 'true');
   }
 
-  const quickBtn = page.getByRole('button', { name: /^quick$/i });
+  /* #3496/#3498: the Strategy panel's own QUICK button is gone; the one Quick Research button calls the same runStrategy('quick') */
+  const quickBtn = page.locator('button.arena-quick-btn').first();
   await expect(quickBtn).toBeVisible({ timeout: 15_000 });
   await quickBtn.click();
   await expect.poll(() => grokPosts.length, { message: 'QUICK never reached the stubbed /api/grok', timeout: 20_000 }).toBe(1);
