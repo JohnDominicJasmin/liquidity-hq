@@ -16,8 +16,12 @@ import { installSyntheticSocket } from './_fixtures';
 test.skip(!AUTH_READY, AUTH_SKIP_REASON);
 test.skip(!process.env.QA_SWEEP, 'dispatch-only: set a matrix_* input on local-db-e2e.yml');
 const initScript = (ctx: import('@playwright/test').BrowserContext, lang: string) => ctx.addInitScript((l) => { try { localStorage.setItem('lhq_lang_v1', l); localStorage.setItem('lhq_analytics_consent_v1', 'denied'); } catch { /* private */ } }, lang);
-const WIDTHS: Array<[number, number]> = [[360, 780], [390, 844], [430, 932]];
-const THEMES = ['dark', 'light'] as const;
+/* SHARDING (the local-db workflow's audit_who / audit_w / audit_theme inputs): a shard runs the cells of one plan, one width and one theme; with none set, the single tail tests (P1b, P5, P6t, P8, P9, P10) run too */
+const ALL_W: Array<[number, number]> = [[360, 780], [390, 844], [430, 932]];
+const WIDTHS = process.env.AUDIT_W ? ALL_W.filter(([w]) => w === Number(process.env.AUDIT_W)) : ALL_W;
+const THEMES = (process.env.AUDIT_THEME ? [process.env.AUDIT_THEME] : ['dark', 'light']) as Array<'dark' | 'light'>;
+const WHOS = (process.env.AUDIT_WHO ? [process.env.AUDIT_WHO] : ['a', 'b']) as Array<'a' | 'b'>;
+const TAIL = !process.env.AUDIT_WHO && !process.env.AUDIT_W && !process.env.AUDIT_THEME;
 const TABS: Array<[string, string]> = [['ai-read', 'Read'], ['strategy', 'Strategy'], ['ribbon', 'Ribbon'], ['signals', 'Signals'], ['times', 'Times'], ['market', 'Market'], ['history', 'History']];
 const VERDICT_TAB: Record<string, string> = { ai: 'ai-read', confluence: 'signals', ema: 'ribbon', timeframes: 'times', strategy: 'strategy' };
 const ICONS: Array<[string, RegExp]> = [['Quick Research', /quick research/i], ['Deep Research', /deep research/i], ['Ask LiquidityAI', /ask liquidityai/i], ['Set Alert', /set alert/i]];
@@ -44,7 +48,7 @@ async function contentInView(page: Page, id: string, note: string) {
   expect(r.top!, `${note}: the ${id} content starts at ${r.top}, off screen (above 0)`).toBeGreaterThanOrEqual(-2); expect(r.top!, `${note}: the ${id} content starts at ${r.top}, below the bottom bar (${bar})`).toBeLessThan(bar - 24);
 }
 
-for (const who of ['a', 'b'] as const) for (const [w, h] of WIDTHS) for (const theme of THEMES) {
+for (const who of WHOS) for (const [w, h] of WIDTHS) for (const theme of THEMES) {
   test(`P1 ${who} ${w} ${theme}: the header and its four icon buttons, once each`, async ({ browser }) => {
     test.setTimeout(240_000);
     const { ctx, page } = await open(browser, who, w, h, theme);
@@ -134,6 +138,7 @@ for (const who of ['a', 'b'] as const) for (const [w, h] of WIDTHS) for (const t
   });
 }
 
+if (TAIL) {
 test('P1b each icon button DOES its job (Pro, 390): Quick and Deep send their read request, Ask opens the chat box, Set Alert opens the alert form', async ({ browser }) => {
   test.setTimeout(240_000);
   const { ctx, page } = await open(browser, 'a', 390, 844);
@@ -164,6 +169,28 @@ test('P9 the chosen strategy is live in the picker, the chart, a Quick read requ
     expect(reads.join('\n'), 'the Quick read request does not carry the chosen strategy').toContain(pick);
     await page.waitForTimeout(2500); expect(writes.filter((a) => a.includes(pick)).length, 'the chosen strategy was never SAVED (a write that carries it)').toBeGreaterThan(0);
     await assertNoUnstubbedPaidAi(page, 'arena phone layout P9');
+  } finally { await ctx.close().catch(() => {}); }
+});
+
+test('P10 ONE read: the page shows one read, and the verdict row, the Read tab and the newest History entry agree about it (Pro, 390)', async ({ browser }) => {
+  test.setTimeout(240_000);
+  const { ctx, page } = await open(browser, 'a', 390, 844);
+  try {
+    let ref = 70000; try { const snap = await (await page.request.get('/api/market/snapshot')).json() as { ticker?: { btc?: { price?: number } } }; ref = snap.ticker?.btc?.price ?? ref; } catch { /* keep */ }
+    const body = { usage: { quick_used: 1, quick_limit: 50, deep_used: 0, deep_limit: 20 }, result: { signal: 'BULLISH', confidence: 62, entryLow: null, entryHigh: null, tp: null, sl: null, levels: [{ price: Math.round(ref * 0.985), type: 'support', label: 'S1' }, { price: Math.round(ref * 1.015), type: 'resistance', label: 'R1' }], fixedLevels: { below: Math.round(ref * 0.99), above: Math.round(ref * 1.01) }, chartAnalysis: 'fixture analysis', patterns: [], reasoning: 'fixture reasoning', catalysts: [], waitFor: 'fixture', bias: 'NEUTRAL', raidSetup: null, raidTarget: null, raidTrigger: null, analyzedAt: Date.now(), tf: '15m', session: 'fixture', priceAtAnalysis: ref } };
+    await page.route('**/api/grok**', async (r) => (r.request().method() === 'GET' ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ usage: body.usage }) }) : r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })));
+    const row = page.locator('[data-arena-part="verdict-row"]').first(); const aiBefore = (await row.locator('[data-verdict="ai"]').innerText()).replace(/\s+/g, ' ');
+    expect(aiBefore, 'before a read the AI verdict says it has not run').toMatch(/not run|no read|sign in/i);
+    await page.getByRole('button', { name: /quick research/i }).first().click(); await page.waitForTimeout(6000);
+    const ai = (await row.locator('[data-verdict="ai"]').innerText()).replace(/\s+/g, ' ');
+    expect(ai, 'the AI verdict did not change after a read').not.toMatch(/not run/i); expect(ai, 'the AI verdict does not carry the read (62%)').toMatch(/62/);
+    await tab(page, 'ai-read').click(); await page.waitForTimeout(800);
+    expect(await page.locator('[data-arena-part="read-result"]:visible').count(), 'the Read tab shows more or fewer than ONE read').toBe(1);
+    const readText = (await page.locator('[data-arena-part="read-result"]:visible').first().innerText()).replace(/\s+/g, ' ');
+    expect(readText, 'the Read tab does not carry the read (62%)').toMatch(/62/); expect(readText, 'the Read tab does not say bullish').toMatch(/bull/i); expect(ai, 'the verdict row does not say bullish').toMatch(/bull/i);
+    await tab(page, 'history').click(); await page.waitForTimeout(1500);
+    const hist = (await page.evaluate(() => { const items = Array.from(document.querySelectorAll('[data-arena-part="session-history"] [data-testid^="history-item"], [data-arena-part="session-history"] .arena-hist-cols')) as HTMLElement[]; return items.length ? items[0].innerText : (document.querySelector('[data-arena-part="session-history"]') as HTMLElement | null)?.innerText ?? ''; })).replace(/\s+/g, ' ');
+    expect(hist, 'the newest History entry is empty').toMatch(/\S/); expect(hist, 'the newest History entry does not carry the read (62%)').toMatch(/62/); expect(hist, 'the newest History entry does not say bullish').toMatch(/bull/i);
   } finally { await ctx.close().catch(() => {}); }
 });
 
@@ -198,3 +225,4 @@ for (const lang of ['ru', 'ko', 'zh']) test(`P8 ${lang} 360: signed out, no cut 
   const ctx = await browser.newContext({ viewport: { width: 360, height: 780 } }); await initScript(ctx, lang); const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);
   try { await page.goto('/arena?coin=btc&tf=15m', { waitUntil: 'domcontentloaded', timeout: 90_000 }); await expect(page.locator('[data-arena-part="verdict-row"]').first(), 'the new phone layout is not on this build').toBeVisible({ timeout: 60_000 }); await page.waitForTimeout(8000); const r = await cut(page); expect(r.sideways, `${lang}: page ${r.sideways}px wider`).toBeLessThanOrEqual(0); expect(r.cut, `${lang}: text is cut`).toEqual([]); } finally { await ctx.close().catch(() => {}); }
 });
+}
