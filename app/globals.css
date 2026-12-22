@@ -10328,7 +10328,7 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-antichop-row { display: none !important; }
   .arena-antichop-card { display: inline-flex; align-items: center; gap: 8px; }
   .ema-head-action { display: block; }
-  .ema-card { background: none !important; border: 0 !important; padding: 0 !important; margin: 0 !important; }
+  .ema-panel { background: none !important; border: 0 !important; padding: 0 !important; margin: 0 !important; }
   .ema-head { display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(0, 58%); align-items: start !important; gap: 4px 12px !important; margin-bottom: 6px !important; }
   .ema-head > .ema-head-action { grid-column: 2; grid-row: 1; justify-self: end; font-size: var(--fs-caption); }
   .ema-head-action .arena-antichop-card > button { min-height: 20px !important; text-align: left; }
@@ -10345,7 +10345,7 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .ema-all-toggle { display: inline-block; padding: 0; min-height: 28px; background: none; border: 0; color: var(--txt3); font: inherit; font-size: var(--fs-caption); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
   .ema-all-toggle:hover { color: var(--txt); }
   .ema-all-toggle:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
-  .ema-card[data-all="0"] .ema-ledger-table, .ema-card[data-all="0"] .ema-values, .ema-card[data-all="0"] .ema-explain { display: none !important; }
+  .ema-panel[data-all="0"] .ema-ledger-table, .ema-panel[data-all="0"] .ema-values, .ema-panel[data-all="0"] .ema-explain { display: none !important; }
   /* the narrow Timeframes panel */
   .arena-ws-tf > .edge-card { background: var(--bg2); border: 0; border-radius: 0; padding: 12px; margin: 0 !important; }
 }
@@ -10423,12 +10423,12 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-head { gap: 14px; }
 
   /* THE EMA RIBBON CARD: verdict, one reason line, choppiness, last signal, the count with its lean on one line, the bar, See all. The rest opens in place. */
-  .ema-card[data-all="0"] .ema-desc, .ema-card[data-all="0"] .ema-chop-dot, .ema-card[data-all="0"] .ema-detail { display: none !important; }
+  .ema-panel[data-all="0"] .ema-desc, .ema-panel[data-all="0"] .ema-chop-dot, .ema-panel[data-all="0"] .ema-detail { display: none !important; }
   .ema-head-text { min-width: 0; }
   .ema-head-text > div:nth-child(2) { font-size: var(--fs-caption); color: var(--txt3) !important; }
-  .ema-card[data-all="1"] .ema-chop-dot { display: inline; }
+  .ema-panel[data-all="1"] .ema-chop-dot { display: inline; }
   .ema-phase { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; margin: 0 0 4px !important; color: var(--txt) !important; }
-  .ema-card[data-all="1"] .ema-phase { -webkit-line-clamp: unset; line-clamp: unset; display: block; }
+  .ema-panel[data-all="1"] .ema-phase { -webkit-line-clamp: unset; line-clamp: unset; display: block; }
   .ema-age { margin-bottom: 4px !important; }
   .ema-count { gap: 6px !important; justify-content: flex-start !important; align-items: baseline !important; flex-wrap: nowrap; }
   .ema-count > div:last-child { display: flex; flex: 1 1 auto; justify-content: space-between; align-items: baseline; gap: 8px; text-align: left !important; font-size: var(--fs-caption) !important; }
@@ -10514,3 +10514,22 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-ws-rail .sms-header { padding-bottom: 2px; }
   .arena-ws-rail .arena-strat-line { min-height: 0; padding: 4px 12px; font-size: 12px; background: var(--bg2); }
 }
+
+/* A WARNING STAYS ON SCREEN (PM, round 2): the counter-trend line and the Confluence macro / futures notes are never folded away behind a click. Two lines at most, the full text in the title. */
+@media (min-width: 981px) {
+  .ema-warn { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; margin-top: 4px !important; line-height: 1.35 !important; }
+  .arena-ws-rail .sms-macro { white-space: normal !important; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+  .arena-ws-rail .sms-perp-note[data-unusual="1"] { white-space: normal !important; }
+}
+.arena-pullback-none { display: none; }
+@media (min-width: 981px) {
+  .arena-pullback-none { display: block; padding: 4px 0; }
+  .arena-pullback-none > .arena-pullback-h { display: block; font-size: var(--fs-caption); font-weight: 600; color: var(--txt3); }
+  .arena-pullback-none > b { display: block; margin: 2px 0; font-size: 16px; font-weight: 600; color: var(--txt); }
+  .arena-pullback-none > .arena-pullback-hint { display: block; font-size: 13px; color: var(--txt3); }
+}
+@media (min-width: 981px) and (max-width: 1199px) {
+  .arena-mkt-strip { height: auto; min-height: 28px; overflow: visible; }
+  .arena-mkt-strip .cms-strip { flex-wrap: wrap; height: auto; min-height: 28px; row-gap: 2px; column-gap: 18px; padding-top: 4px; padding-bottom: 4px; white-space: normal; }
+}
+@media (min-width: 981px) { .arena-ws-body .strat-auto { display: none; } }
