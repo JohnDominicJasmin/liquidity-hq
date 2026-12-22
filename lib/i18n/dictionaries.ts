@@ -383,7 +383,7 @@ export const zh: LandingDict = {
     sub: '信号、提醒与分析--每个工具只为回答一个特定问题而生。',
     openLabel: '打开',
     cards: [
-      { title: 'AI Arena', desc: '所选币种的实时图表与AI解读,各项信号一目了然。', pills: ['AI', '多信号', '50个市场'] },
+      { title: 'AI竞技场', desc: '所选币种的实时图表与AI解读,各项信号一目了然。', pills: ['AI', '多信号', '50个市场'] },
       { title: 'Telegram提醒', desc: '当交易者扎堆一边、巨鲸成交或新闻发布时,通过Telegram通知你。', pills: ['挤压提醒', '巨鲸交易', '突发新闻'] },
       { title: '晨间简报', desc: '每日市场全景:比特币占比、美元、股市、ETF资金流向。', pills: ['宏观事件', 'ETF资金流', '热门形态'] },
       { title: '新闻资讯', desc: 'BBC、半岛电视台、福克斯新闻、Politico、CoinDesk、CoinTelegraph等--全部经过分类与评分。影响加密市场的地缘政治突发新闻。', pills: ['12+信息源', '自动分类', '约1分钟延迟'] },
@@ -396,7 +396,7 @@ export const zh: LandingDict = {
     h2: '从原始数据到清晰解读',
     steps: [
       { title: '选择市场', desc: '从主流币、山寨币、meme币到黄金,共50个市场可供选择。挤压评分在您打开应用时实时覆盖全部市场,提醒则监控您选择的币种(最多10个)。' },
-      { title: '运行AI分析', desc: '打开AI Arena,选择市场,点击快速或深度分析。AI读取数十个信号,用通俗的语言说明市场目前的倾向。' },
+      { title: '运行AI分析', desc: '打开AI竞技场,选择市场,点击快速或深度分析。AI读取数十个信号,用通俗的语言说明市场目前的倾向。' },
       { title: '连接Telegram', desc: 'Pro 版可在提醒页面连接Telegram。之后提醒会自动送达。' },
     ],
   },
@@ -446,7 +446,7 @@ export const zh: LandingDict = {
     brandDesc: '为散户交易者打造的实时加密货币情报--挤压评分、巨鲸警报、AI分析与宏观事件,尽在一个仪表盘。',
     columns: { product: '产品', analysis: '分析', tools: '工具', account: '账户' },
     links: {
-      dashboard: '仪表盘', arena: 'AI Arena', briefing: '简报', news: '新闻',
+      dashboard: '仪表盘', arena: 'AI竞技场', briefing: '简报', news: '新闻',
       scanner: '形态扫描器', liq: '清算地图', funding: '资金费率历史', correlation: '关联性',
       journal: '交易日志', calc: '仓位计算器', alerts: '提醒', hours: '交易时段',
       learn: '学习',

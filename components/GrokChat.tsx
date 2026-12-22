@@ -712,6 +712,20 @@ export default function GrokChat() {
   // Refs, not selector strings: __tests__/testIdParity counts the literal data-testid text in the source.
   const panelRef    = useRef<HTMLDivElement>(null);
   const launcherRef = useRef<HTMLButtonElement>(null);
+  /* WHERE FOCUS GOES BACK TO (QA accessibility audit 2026-12-22, #1185): on Arena the round launcher is hidden (display:none) and the panel is opened from the page's own Ask AI button (the rail at 1280, the tab at 390), so focusing the launcher did nothing and focus fell to <body>. The last thing focused OUTSIDE the panel is remembered, and Escape returns to it while it is still on screen; the launcher is the fallback. */
+  const lastOutsideRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const onIn = (e: FocusEvent) => {
+      const el = e.target;
+      if (el instanceof HTMLElement && !panelRef.current?.contains(el)) lastOutsideRef.current = el;
+    };
+    document.addEventListener('focusin', onIn);
+    return () => document.removeEventListener('focusin', onIn);
+  }, []);
+  const returnFocus = () => {
+    const o = lastOutsideRef.current;
+    ((o && o.isConnected && o.getClientRects().length > 0 ? o : launcherRef.current))?.focus();
+  };
   /* #1309 item 3 (R-32): the chat panel had no Escape. Closes the login overlay first if it is up, then the
      panel, and puts focus back on the launcher. Only when the key came from inside the panel or the panel is
      the expanded full-screen one - a page-level Escape must not close a side panel the user is not in. */
@@ -719,11 +733,12 @@ export default function GrokChat() {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
-      const fromPanel = !!(e.target instanceof Node && panelRef.current?.contains(e.target));
+      /* From the panel, or from the control that opened it (focus stays on that button when the panel opens beside it): both are "the user is in it". */
+      const fromPanel = !!(e.target instanceof Node && (panelRef.current?.contains(e.target) || e.target === lastOutsideRef.current));
       if (!fromPanel && !expanded) return;
       if (showLoginModal) { setShowLoginModal(false); return; }
       setOpen(false); setExpanded(false); setHistView(false);
-      launcherRef.current?.focus();
+      returnFocus();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);

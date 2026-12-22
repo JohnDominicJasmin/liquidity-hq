@@ -78,7 +78,7 @@ export default function NewsTicker() {
     ? 'amber'
     : 'purple';
 
-  const label = topType === 'red' ? 'BREAKING' : topType === 'amber' ? 'ALERT' : 'NEWS';
+  const label = topType === 'red' ? t('NEWS_TYPE_BADGE_BREAKING') : topType === 'amber' ? t('NEWS_TICKER_BADGE_ALERT') : t('NEWS_TYPE_BADGE_GENERAL');
 
   const text = useMemo(() =>
     sorted

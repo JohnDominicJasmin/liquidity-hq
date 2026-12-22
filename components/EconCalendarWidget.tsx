@@ -183,7 +183,7 @@ export default function EconCalendarWidget() {
                 {e.estimated ? '~' : ''}{fmtTime(e.isoDate, dateLocale(locale))}
               </span>
               <span style={{ width: 6, height: 6, borderRadius: '50%', background: col, flexShrink: 0 }} />
-              <span title={eventName(e.name, t)} style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt)', fontWeight: 500, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              <span title={eventName(e.name, t)} style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt)', fontWeight: 500, flex: 1, minWidth: 0, overflowWrap: 'break-word' }}>
                 {eventName(e.name, t)}
               </span>
               {/* No chip for an impact the classifier does not know, rather than a dash (#1185 D17). */}

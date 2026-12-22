@@ -293,7 +293,7 @@ export default function ConfluenceScore(
               background: active ? withAlpha(col, '0c') : 'transparent',
             }}>
               <span style={{ color: 'var(--txt2)' }}>{LIB_FACTOR_KEYS[f.label] ? t(LIB_FACTOR_KEYS[f.label]) : f.label}</span>
-              <span style={{ color: col, fontWeight: 700 }}>{valueText}</span>
+              <span className={!isPenalty && f.dir === 'bull' ? 'cs-val-bull' : undefined} style={{ color: col, fontWeight: 700 }}>{valueText}</span>
             </div>
           );
         })}

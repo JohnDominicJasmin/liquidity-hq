@@ -31,6 +31,21 @@ on:
       matrix_limit:
         description: 'Arena matrix: run only the first N cases of the shard (0 = all)'
         default: '0'
+      base_url:
+        description: 'READ-ONLY audit of a DEPLOYED https site (e.g. https://liquidity-hq.com): no local database is started, and only specs on the read-only allowlist (qa/prod-readonly.ts) can run. Empty = the usual local build and database.'
+        default: ''
+      audit_w:
+        description: 'public-site-audit: 390 or 1280 (empty = both)'
+        default: ''
+      audit_who:
+        description: 'a11y-audit / signed-in-audit: out (signed out), a (Pro) or b (Free)'
+        default: ''
+      audit_loc:
+        description: 'language-audit: ko, zh, ru or ar (empty = all four)'
+        default: ''
+      audit_theme:
+        description: 'public-site-audit: dark or light (empty = both)'
+        default: ''
 jobs:
   e2e-local-db:
     runs-on: ubuntu-latest
@@ -58,9 +73,11 @@ jobs:
         if: steps.pwcache.outputs.cache-hit == 'true'
         run: npx playwright install-deps chromium
       - uses: supabase/setup-cli@v1
+        if: inputs.base_url == ''
         with:
           version: 3.7.0
       - name: Start the local Supabase stack
+        if: inputs.base_url == ''
         run: |
           supabase start --workdir qa/localdb -x studio,imgproxy,mailpit,edge-runtime,logflare,vector,postgres-meta,supavisor,storage-api
           supabase status --workdir qa/localdb -o env > status.env
@@ -70,6 +87,7 @@ jobs:
             echo "LOCAL_$k=$v" >> "$GITHUB_ENV"
           done < status.clean
       - name: Seed the fixture accounts rows and label rows
+        if: inputs.base_url == ''
         run: |
           set -euo pipefail
           node qa/localdb/seed.mjs e2e-local.env
@@ -82,6 +100,7 @@ jobs:
         run: |
           set -euo pipefail
           case "$QA_SPEC" in *[!A-Za-z0-9_./|-]*) echo "::error::spec input rejected"; exit 1 ;; esac
+          case "$E2E_BASE_URL" in ''|https://*) ;; *) echo "::error::base_url must be https"; exit 1 ;; esac
           echo "local-db run: $QA_SPEC on ${{ inputs.project || 'desktop' }}"
           npm run test:e2e -- --project=${{ inputs.project || 'desktop' }} --workers=1 --trace=off "$QA_SPEC"
         env:
@@ -92,14 +111,20 @@ jobs:
           MATRIX_KINDS: ${{ inputs.matrix_kinds }}
           MATRIX_LIMIT: ${{ inputs.matrix_limit || '0' }}
           MATRIX_VW: ${{ inputs.matrix_vw }}
+          E2E_BASE_URL: ${{ inputs.base_url }}
+          E2E_ALLOW_PRODUCTION: ${{ inputs.base_url != '' && '1' || '' }}
+          AUDIT_W: ${{ inputs.audit_w }}
+          AUDIT_THEME: ${{ inputs.audit_theme }}
+          AUDIT_LOC: ${{ inputs.audit_loc }}
+          AUDIT_WHO: ${{ inputs.audit_who }}
           QA_SWEEP: ${{ (inputs.matrix_plan != '' || inputs.matrix_shard != '' || inputs.matrix_only != '') && '1' || '' }}
           MATRIX_ONLY: ${{ inputs.matrix_only }}
           MATRIX_CELL_MS: '90000'
           # The ops routes ask for a second factor (#1632, lib/admin-auth.ts requireAdmin) and a password sign-in is aal1, so every "admits an admin" cell got 403 MFA_REQUIRED. This is the app's own documented
           # break-glass switch, set ONLY here, on a throwaway runner against a throwaway database. It must never appear in a deployed config; the gate itself is pinned by opsSecondFactor2803 and localGrantsMatchDev.
           OPS_SECOND_FACTOR_OFF: '1'
-          NODE_OPTIONS: '--import ./qa/server-intercept.mjs'
-          QA_INTERCEPT_UPSTREAM: '1'
+          NODE_OPTIONS: ${{ inputs.base_url == '' && '--import ./qa/server-intercept.mjs' || '' }}
+          QA_INTERCEPT_UPSTREAM: ${{ inputs.base_url == '' && '1' || '' }}
           NEXT_PUBLIC_SUPABASE_URL: ${{ env.LOCAL_API_URL }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ env.LOCAL_ANON_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ env.LOCAL_SERVICE_ROLE_KEY }}

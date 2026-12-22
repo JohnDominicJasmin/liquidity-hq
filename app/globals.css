@@ -2808,7 +2808,7 @@ button.gchat-send:disabled { opacity: 1; background: var(--bg3); border-color: v
 .liq-current-price { font-size: var(--fs-data); font-weight: 700; color: #fff; font-family: var(--font-mono), monospace; font-variant-numeric: tabular-nums; }
 .liq-current-chg { font-size: var(--fs-data); font-weight: 700; font-variant-numeric: tabular-nums; }
 .liq-current-tag { font-size: var(--fs-caption); font-weight: 700; color: var(--txt2); }   /* plain text, not a capsule (#2875 G6) */
-.liq-current-oi { font-size: var(--fs-caption); color: var(--txt3); margin-left: auto; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.liq-current-oi { font-size: var(--fs-caption); color: var(--txt3); margin-left: auto; font-weight: 600; text-align: right; overflow-wrap: anywhere; min-width: 0; } /* wraps instead of clipping: in Russian the line is 175 px in a 109 px slot at 390 (QA language audit 2026-12-22) */
 /* THE ONE ON /liq THAT IS NOT AN OPACITY BUG (#836).
  *
  * Every other entry in that issue is `opacity` multiplied onto an already-tuned
@@ -9908,7 +9908,8 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 
 /* Alerts panels (same picture): flat panels, a status line with a square marker, labelled fields, saved alerts as rows with their own delete. */
 .alerts-term-wrap .mb-subtitle { margin-bottom: 0; }
-.ax-panel { background: var(--bg1); padding: 16px; display: grid; gap: 12px; margin-top: 12px; }
+/* minmax(0, 1fr): one track no wider than the panel's content box. With the implicit auto track the Alert Coins button's single-line list ("BTC, ETH, SOL ... +43 more") set the track's width and every row of the panel ran 2 px past a 390 px screen (QA signed-in audit 2026-12-22, #1185). */
+.ax-panel { background: var(--bg1); padding: 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 12px; }
 .ax-panel h4 { margin: 0; font-size: var(--fs-label); font-weight: 600; color: var(--txt); }
 .ax-status { display: flex; align-items: center; gap: 8px; font-size: var(--fs-label); font-weight: 600; }
 .ax-status i { width: 8px; height: 8px; display: block; }
@@ -10038,9 +10039,12 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 /* THE CLUSTER TABLE'S GUTTER (#1185, moved here from inline styles for the phone): the fixed Ask AI button owns the rightmost 84 px of a wide viewport and the Total column sat under it ("$76..." clipped at 1280), so the table keeps a 72 px right gutter from 768 up. On a phone Ask AI is a tab in the bar, not a floating button, so the gutter is 14 px and the volume bar keeps its width at 320 (owner page 14, QA's 320 shot: the bar had shrunk to nothing). Header and rows share it. */
 .liq-cl-head { padding: 6px 72px 4px 14px; }
 .liq-cl-body { padding: 0 72px 10px 14px; }
+/* The place of the cluster card until its rows land: the card's measured height (506 px at 768 and up, 542 on a phone), so nothing below it moves when it arrives. */
+.liq-cl-hold { min-height: 506px; margin-bottom: 12px; padding: 12px 14px; box-sizing: border-box; border: 0.5px solid rgba(52,211,153,0.2); background: rgba(52,211,153,0.03); }
 @media (max-width: 767px) {
   .liq-cl-head { padding-right: 14px; }
   .liq-cl-body { padding-right: 14px; }
+  .liq-cl-hold { min-height: 542px; }
 }
 
 /* THE MARKETS GRADE HEAD HAS ROOM IN RUSSIAN AND ARABIC (QA, Landing group run 49953160994, layout-2268-2269 Y1 "/markets at 390 in ru"): the grade column was narrowed to 38 px for one letter (owner, page 14), but the head WORD is wider in these two languages
@@ -10191,8 +10195,19 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 }
 
 /* WHAT THE CHART DRAWS NOW: one caption line above the chart and a plain text button that clears it (owner 2026-12-21). No pill, no border. */
-.arena-drawn { display: flex; align-items: center; gap: 12px; min-height: 36px; margin: 0 0 4px; font-size: var(--fs-caption); color: var(--txt2); }
+.arena-drawn { display: flex; align-items: center; gap: 12px; min-height: 36px; margin: 4px 0 0; font-size: var(--fs-caption); color: var(--txt2); }
 .arena-drawn-src { min-width: 0; overflow-wrap: anywhere; }
 .arena-drawn-clear { margin-inline-start: auto; flex-shrink: 0; min-height: 44px; padding: 0 8px; background: none; border: 0; color: var(--txt2); font: inherit; cursor: pointer; }
 .arena-drawn-clear:hover { color: var(--txt); }
 .arena-drawn-clear:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ACCESSIBILITY AUDIT BATCH (QA, 2026-12-22, #1185). FOCUS: the chart's focusable layer is drawn by klinecharts with an inline `outline: none`, so a keyboard user saw no ring on /arena. !important is needed to beat that inline style; the ring is inside the box so the card's edge does not clip it. */
+.klc-canvas div[tabindex]:focus-visible { outline: 2px solid var(--accent-2) !important; outline-offset: -2px; }
+/* 44 PX HIT AREAS, THE LOOK UNCHANGED (PM: the hit area, not the visual): the phone menu button (32 px), the chart toolbar buttons (26 px tall) and the footer links (42 px). A transparent box centred on the control; the toolbar and footer ones grow upward and downward only, so neighbours in the same row do not steal each other's taps. Same pattern as .hit44 above. */
+.tnav-mmore, .klc-tool-btn, .pf-footer-link, .pf-footer-expand { position: relative; }
+.tnav-mmore::after { content: ''; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); }
+.klc-tool-btn::after, .pf-footer-link::after, .pf-footer-expand::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); }
+/* The FREE badge is a link and measured 21 px tall, under the 24 px floor of the WCAG 2.2 target-size rule: a real minimum height, 3 px more. */
+.plan-badge-link { display: inline-flex; align-items: center; min-height: 24px; }
+/* THE CONFLUENCE CHIP'S BULLISH NUMBER IN THE LIGHT THEME (QA axe run on dev, 2026-12-22, #1185): "▲ +20" is --green-2 (#14702c) at 12 px bold on the chip's grey-green surface (#d9dbd4), 4.44:1 against the 4.5:1 floor; the token's 4.75:1 was measured on white. Twelve percent toward black reads about 5.3:1 there. Inline `color` on the span, so !important. Dark is untouched. */
+[data-theme="light"] .cs-val-bull { color: color-mix(in srgb, var(--green-2) 88%, #000) !important; }

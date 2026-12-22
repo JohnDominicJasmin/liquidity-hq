@@ -943,6 +943,18 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
   /* THE DRAG BAR'S aria-valuemax IS THE REAL MAXIMUM, not the server's default (QA 2026-12-21: it said 740 on a 900 px window whose tallest chart is 640): it is read from the window once the page is in the browser and again whenever the window is resized. */
   /* STARTS AT THE SERVER'S NUMBER, NOT AT THE BROWSER'S (QA 2026-12-21: the attribute still read 740 on a 900 px window): the page is rendered on the server with a 1000 px window, so a first client render that read the real window (640) disagreed with the server HTML, React reported a hydration mismatch and then never patched the attribute, because its own props had not changed. Same first value on both sides, then the effect below moves it. */
   const [chartMaxAria, setChartMaxAria] = useState(CHART_H_MAX - 260);
+  /* THE HEIGHT THE DRAG BAR REPORTS BEFORE ANYONE HAS DRAGGED IT (QA accessibility audit 2026-12-22, #1185: axe aria-required-attr, a separator that takes focus needs aria-valuenow): the chart's own measured height. Starts at the 380 px the keyboard step assumes, so the server HTML and the first client render agree, then follows the element. */
+  const [chartHNow, setChartHNow] = useState(380);
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const read = () => { const h = Math.round(el.getBoundingClientRect().height); if (h > 0) setChartHNow(h); };
+    read();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(read);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [fullscreen]);
   useEffect(() => {
     const read = () => setChartMaxAria(prev => { const n = chartMaxNow(); return prev === n ? prev : n; });
     read();
@@ -4515,7 +4527,7 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
             aria-orientation="horizontal"
             aria-valuemin={CHART_H_MIN}
             aria-valuemax={chartMaxAria}
-            aria-valuenow={chartHeight ?? undefined}
+            aria-valuenow={Math.max(CHART_H_MIN, Math.min(chartMaxAria, chartHeight ?? chartHNow))}
             aria-label={tl('CHART_RESIZE')}
             title={tl('CHART_RESIZE')}
           >
