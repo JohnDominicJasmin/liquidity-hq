@@ -1408,7 +1408,6 @@
   "STRATEGY_PANEL_LAYERS_ALWAYS_LINE": "Always on: EMA ribbon · RSI · GEX (BTC)",
   "STRATEGY_PANEL_EDIT_SETTINGS": "Edit settings",
   "STRATEGY_PANEL_AUTO_NOTE": "The read picks the indicators.",
-  "STRATEGY_PANEL_CUSTOM_NOTE": "Custom: only the indicators you tick are used. No strategy call is drawn.",
   "ARENA_HIST_EMPTY": "No reads yet. Your Quick and Deep reads are kept here.",
   "ARENA_READ_EMPTY_PANEL": "The read shows here: the signal, its levels and why. Quick Research starts it.",
   "STRATEGY_PANEL_LAYER_EMA_SHORT": "EMA ribbon",
