@@ -157,7 +157,7 @@ async function arrangeFreshRead(browser: Browser, firstPick: string[]) {
     /* PROBE (2026-12-16, for Dev): does the 'grok-chat' event fire, and what is its prompt; and what does the Arena log when it refuses */
     await page.evaluate(() => { window.addEventListener('grok-chat', (e) => console.log('GROKCHAT ' + JSON.stringify((e as CustomEvent).detail).slice(0, 300))); }).catch(() => {});
     /* scoped to the page: the floating Ask AI button, the phone tab and the Arena rail entry (#3456) carry the same name since #3320: this is the read card's own .strat-btn */
-    await page.locator('#main-content button.strat-btn', { hasText: /^Ask AI$/ }).first().click();
+    await page.getByRole('button', { name: /ask liquidityai/i }).first().click();   /* #3496/#3498: the panel's own Ask AI button is gone; the header / right-column Ask LiquidityAI entry is the one (it fills the same question) */
     // #1668 (owner, 2026-10-21): the click fills the question in and sends NOTHING - no AI use is spent until Send.
     await expect(page.locator('textarea').first(), 'ASK AI did not fill the question into the chat input').not.toHaveValue('', { timeout: 5_000 });
     await page.waitForTimeout(1_500);

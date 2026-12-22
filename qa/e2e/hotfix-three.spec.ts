@@ -119,8 +119,7 @@ test('H3. strategy menu with chips on: Let the read choose clears them and stays
   }
 });
 
-test('H3b. zero chips, then Custom: the row stays on Custom (EXPECTED FAILURE: the row derives Custom from the chips; remove test.fail when Dev changes it)', async ({ browser }) => {
-  test.fail(true, 'known app change (#3498 row): with zero chips picking Custom shows Let the read choose; the old menu stayed on Custom (hotfix-three H3 step 3). Reported to Dev and PM; remove this mark when it is fixed or accepted (then rewrite the assertion).');
+test('H3b. zero chips, then Custom: the row stays on Custom (#3501: Custom is kept pressed after a Custom tap; was an expected failure until then)', async ({ browser }) => {
   test.setTimeout(240_000);
   const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 900 } });
   const page = await ctx.newPage();

@@ -39,13 +39,15 @@ async function open(browser: import('@playwright/test').Browser, who: 'a' | 'b',
 }
 /** the top of the app's own bottom bar (a fixed element stuck to the bottom of the window), or the window height when there is none */
 const barTop = (page: Page) => page.evaluate(() => { let top = innerHeight; for (const e of Array.from(document.querySelectorAll('body *')) as HTMLElement[]) { const cs = getComputedStyle(e); if (cs.position !== 'fixed') continue; const r = e.getBoundingClientRect(); if (r.width > innerWidth * 0.6 && r.height > 20 && r.height < 140 && r.bottom >= innerHeight - 2 && r.top > innerHeight * 0.5) top = Math.min(top, Math.round(r.top)); } return top; });
+/** the bottom edge of the app bar at the top (a fixed bar that starts at the top of the screen) */
+const topBarBottom = (page: Page) => page.evaluate(() => { let b = 0; for (const e of Array.from(document.querySelectorAll('body *')) as HTMLElement[]) { const cs = getComputedStyle(e); if (cs.position !== 'fixed') continue; const r = e.getBoundingClientRect(); if (r.width > innerWidth * 0.6 && r.height > 20 && r.height < 140 && r.top <= 2 && r.bottom > 0) b = Math.max(b, Math.round(r.bottom)); } return b; });
 const cut = (page: Page) => page.evaluate(() => { const out: string[] = []; for (const e of Array.from(document.querySelectorAll('body *')) as HTMLElement[]) { if (out.length >= 8 || e.children.length > 3 || e.classList.contains('sr-only') || e.closest('.sr-only, .nav-drawer') || e.matches('[data-testid="strategy-call-desc"]')) continue; /* the strategy call's one-line description ends in an ellipsis on purpose and has its own expand chevron (strategy-call-desc-toggle) */ const t = (e.innerText ?? '').trim(); if (!t) continue; const cs = getComputedStyle(e); const r = e.getBoundingClientRect(); if (r.width <= 2 || r.height <= 2 || cs.visibility === 'hidden' || cs.display === 'none') continue; if (e.scrollWidth > e.clientWidth + 1 && (cs.overflowX === 'hidden' || cs.overflowX === 'clip' || cs.textOverflow === 'ellipsis')) out.push(`${e.tagName.toLowerCase()}.${String(e.className).slice(0, 24)} ${e.scrollWidth}/${e.clientWidth} "${t.slice(0, 40)}"`); } return { cut: out, sideways: document.documentElement.scrollWidth - innerWidth }; });
 /** the open tab's content is on the screen: its first visible pane starts inside the window and above the bottom bar, with room for a line of text */
 async function contentInView(page: Page, id: string, note: string) {
   const r = await page.evaluate((tabId) => { const panes = Array.from(document.querySelectorAll(`[data-ptp="${tabId}"]`)) as HTMLElement[]; const vis = panes.filter((e) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0 && getComputedStyle(e).visibility !== 'hidden'; }); const tops = vis.map((e) => Math.round(e.getBoundingClientRect().top)); return { n: vis.length, top: tops.length ? Math.min(...tops) : null, vh: innerHeight }; }, id);
   expect(r.n, `${note}: the ${id} tab shows no content`).toBeGreaterThan(0);
-  const bar = await barTop(page);
-  expect(r.top!, `${note}: the ${id} content starts at ${r.top}, off screen (above 0)`).toBeGreaterThanOrEqual(-2); expect(r.top!, `${note}: the ${id} content starts at ${r.top}, below the bottom bar (${bar})`).toBeLessThan(bar - 24);
+  const bar = await barTop(page); const appBar = await topBarBottom(page);
+  expect(r.top!, `${note}: the ${id} content starts at ${r.top}, under the app bar (bottom edge ${appBar}) or above the screen`).toBeGreaterThanOrEqual(Math.max(-2, appBar - 2)); expect(r.top!, `${note}: the ${id} content starts at ${r.top}, below the bottom bar (${bar})`).toBeLessThan(bar - 24);
 }
 
 for (const who of WHOS) for (const [w, h] of WIDTHS) for (const theme of THEMES) {
@@ -182,6 +184,26 @@ for (const who of WHOS) for (const w of [390, 430, 500]) if ((!process.env.AUDIT
     expect(await bar.evaluate((e) => Math.round(e.getBoundingClientRect().height)), 'the toolbar is more than one row').toBeLessThanOrEqual(56);
     const tf = bar.locator('.klc-tf-btn', { hasText: /^1h$/ }).first(); await tf.click({ timeout: 8_000 }); await page.waitForTimeout(1500);
     expect(await bar.locator('.klc-tool-btn.on:visible').evaluateAll((els) => els.map((e) => (e.textContent ?? '').trim()).filter((t) => /^(1m|5m|15m|1h|2h|4h|1d|1w|1M)$/.test(t))), 'after a real tap on 1h only 1h looks selected').toEqual(['1h']);
+  } finally { await ctx.close().catch(() => {}); }
+});
+
+/* P13 (PM, 2026-12-22): EVERY tab and EVERY verdict, for Pro, Free and a signed-out visitor, at 360, 390, 430 and 768: after the tap the open tab's content starts BELOW the app bar and above the bottom bar (the Free 430 Ribbon tap left it 38 px above the screen). */
+const P13_WHO = process.env.AUDIT_WHO ? [process.env.AUDIT_WHO] : ['a', 'b', 'out'];
+const P13_W = [360, 390, 430, 768].filter((w) => !process.env.AUDIT_W || Number(process.env.AUDIT_W) === w);
+for (const who of P13_WHO) for (const w of P13_W) if (!process.env.AUDIT_THEME || process.env.AUDIT_THEME === 'dark') test(`P13 ${who} ${w}: every tab and every verdict opens with its content below the app bar and above the bottom bar`, async ({ browser }) => {
+  test.setTimeout(420_000);
+  const h = w < 500 ? 844 : 1024; let ctx: import('@playwright/test').BrowserContext; let page: Page;
+  if (who === 'out') {
+    ctx = await browser.newContext({ viewport: { width: w, height: h } }); await initScript(ctx, 'en'); page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);
+    await page.goto('/arena?coin=btc&tf=15m', { waitUntil: 'domcontentloaded', timeout: 90_000 }); await expect(page.locator('[data-arena-part="verdict-row"]').first(), 'no phone layout for a signed-out visitor').toBeVisible({ timeout: 60_000 }); await page.waitForTimeout(8000);
+  } else { const o = await open(browser, who as 'a' | 'b', w, h, 'dark'); ctx = o.ctx; page = o.page; }
+  try {
+    const row = page.locator('[data-arena-part="verdict-row"]').first(); const bad: string[] = [];
+    const check = async (id: string, note: string) => { try { await contentInView(page, id, note); } catch (e) { bad.push(String((e as Error).message).split('\n')[0].slice(0, 200)); } };
+    for (const [id] of TABS) { await tab(page, id).click(); await page.waitForTimeout(900); await check(id, `tab ${id}`); }
+    for (const [v, id] of Object.entries(VERDICT_TAB)) { await tab(page, 'market').click(); await page.waitForTimeout(500); await row.locator(`[data-verdict="${v}"]`).click(); await page.waitForTimeout(1000); await check(id, `verdict ${v}`); }
+    console.log(`[P13] ${who} ${w} problems ${JSON.stringify(bad)}`);
+    expect(bad, `content hidden after a tap at ${w} px (${who})`).toEqual([]);
   } finally { await ctx.close().catch(() => {}); }
 });
 
