@@ -112,7 +112,7 @@ test.describe('Arena read on chart', () => {
     const SCALE = 448; const N = 651;
     const series = (n: number) => { const out: Array<[number, number, number, number, number]> = []; let prev = 100; for (let i = 0; i < n; i++) { const close = i < 640 ? 100 - 0.01 * i : 100 - 6.4 * 0.01 + (i - 640) * 0.6; const open = i === 0 ? close : prev; out.push([i, open, Math.max(open, close) + 0.3, Math.min(open, close) - 0.3, close]); prev = close; } return out; };
     const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 1000 }, theme: 'dark' }); await ctx.addInitScript(init);
-    const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);
+    const page = await ctx.newPage(); await installPaidAiFence(page);   /* NO synthetic socket here: its live feed appends a forming candle after the series */
     let n = N; const tEnd = Math.floor(Date.now() / 900_000) * 900_000 - 900_000; let served = 0;
     await page.route('**/api/market/klines**', async (r) => {
       const u = new URL(r.request().url()); if (u.searchParams.get('symbol') !== 'BTCUSDT' || u.searchParams.get('interval') !== '15') return r.fallback();
@@ -158,7 +158,7 @@ test.describe('Arena read on chart', () => {
       await page.locator('[data-testid="strategy-set-select"]').selectOption('channel'); await page.waitForTimeout(12_000);
       const verdict = (await page.locator('[data-testid="strategy-call-verdict"]').first().innerText().catch(() => '(no verdict box)')).replace(/\s+/g, ' ');
       const s = await snapOf(page); const box = group(s, 'strategy_box');
-      const texts = box.map((o) => `${o.name}:${JSON.stringify(o.extendData ?? o.label ?? '').slice(0, 90)}`);
+      const texts = box.map((o) => `${o.name}:${JSON.stringify(o.extendData ?? o.label ?? '')}`);
       const vals = box.flatMap((o) => o.points.map((p) => p.value ?? 0)).filter(Boolean);
       console.log(`[READCHART] ${name.slice(0, 3)} verdict "${verdict.slice(0, 70)}"; box overlays ${box.length}; values ${JSON.stringify([...new Set(vals.map((v) => Math.round(v * 100) / 100))].slice(0, 8))}; texts ${JSON.stringify(texts.slice(0, 8))}`);
       expect(verdict, 'the channel breakout on candle N is not a BUY').toMatch(/buy/i);
