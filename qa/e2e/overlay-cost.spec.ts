@@ -15,9 +15,9 @@ for (const liq of [false, true]) test(`OV liq ${liq ? 'on' : 'off'}`, async ({ b
   const page = await ctx.newPage(); await installSyntheticSocket(page);
   const cdp = await ctx.newCDPSession(page);
   try {
+    const hl: Array<{ ready: boolean; bands: number }> = []; page.on('response', async (r) => { if (/\/api\/hl-levels/.test(r.url()) && r.status() === 200) { try { const j = await r.json() as { ready?: boolean; bands?: unknown[] }; hl.push({ ready: !!j.ready, bands: Array.isArray(j.bands) ? j.bands.length : 0 }); } catch { /* not json */ } } });
     await page.goto('/arena?coin=btc&tf=15m', { waitUntil: 'domcontentloaded', timeout: 90_000 }); await page.waitForTimeout(12_000);
     /* FORCE the Liq layer to the case's state and say what it was before: the case is only valid when aria-pressed reads the wanted value AND, for 'on', the liquidation bands were really served (the levels route ready with bands) */
-    const hl: Array<{ ready: boolean; bands: number }> = []; page.on('response', async (r) => { if (/\/api\/hl-levels/.test(r.url()) && r.status() === 200) { try { const j = await r.json() as { ready?: boolean; bands?: unknown[] }; hl.push({ ready: !!j.ready, bands: Array.isArray(j.bands) ? j.bands.length : 0 }); } catch { /* not json */ } } });
     const btn = page.locator('[data-arena-part="chart-controls"] button, .klc-toolbar button, .klc-tool-btn').filter({ hasText: /^\s*Liq\b/i }).first();
     let liqNote = 'no Liq control found'; let before: string | null = null; let after: string | null = null;
     if (await btn.count()) {
