@@ -123,8 +123,10 @@ for (const w of [390, 981, 1280]) test(`N5 ${w}: the Hyperliquid-unavailable not
   await ctx.addInitScript(() => { try { localStorage.setItem('lhq_lang_v1', 'en'); localStorage.setItem('lhq_analytics_consent_v1', 'denied'); } catch { /* private */ } });
   const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);
   await page.route('**/api/hl-levels**', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"qa-stub"}' }));
+  /* THE LIQUIDATION DATA, ANSWERED BY THE TEST (PM): the 4h chart reads the realized window through the stored-buckets function (lib/useLiqWindow.ts, an rpc call); the reply holds BTC buckets on both sides of the price, so the Liq layer exists on every run and does not depend on the runner's feed */
+  await page.route(/\/rest\/v1\/rpc\/[a-z_]*liq_buckets/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([66000, 67000, 67600, 68800, 69400, 70500].map((price, i) => ({ coin: 'BTC', source: i % 2 ? 'BN' : 'BB', price, long_usd: price < 68200 ? 4_000_000 + i * 250_000 : 0, short_usd: price > 68200 ? 3_000_000 + i * 250_000 : 0, per_token: true }))) }));
   try {
-    await gotoSignedIn(page, '/arena?coin=btc&tf=15m'); await page.waitForTimeout(9000);
+    await gotoSignedIn(page, '/arena?coin=btc&tf=4h'); await page.waitForTimeout(9000);
     let liqState = 'unknown';
     if (w >= 981) {
       const btn = page.locator('[data-arena-part="chart-controls"] button, .klc-tool-btn').filter({ hasText: /^\s*Liq/i }).first();
