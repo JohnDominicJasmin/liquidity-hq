@@ -37,6 +37,9 @@ on:
       audit_w:
         description: 'public-site-audit: 390 or 1280 (empty = both)'
         default: ''
+      audit_who:
+        description: 'a11y-audit / signed-in-audit: out (signed out), a (Pro) or b (Free)'
+        default: ''
       audit_loc:
         description: 'language-audit: ko, zh, ru or ar (empty = all four)'
         default: ''
@@ -113,6 +116,7 @@ jobs:
           AUDIT_W: ${{ inputs.audit_w }}
           AUDIT_THEME: ${{ inputs.audit_theme }}
           AUDIT_LOC: ${{ inputs.audit_loc }}
+          AUDIT_WHO: ${{ inputs.audit_who }}
           QA_SWEEP: ${{ (inputs.matrix_plan != '' || inputs.matrix_shard != '' || inputs.matrix_only != '') && '1' || '' }}
           MATRIX_ONLY: ${{ inputs.matrix_only }}
           MATRIX_CELL_MS: '90000'
