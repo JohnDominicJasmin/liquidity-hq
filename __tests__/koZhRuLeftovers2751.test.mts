@@ -40,10 +40,8 @@ test('R2. the source line: label for the exact API string, anything else as sent
 
 /* RE-ANCHORED for #3185 (B54): the badge tooltip now says the grade AND the words (the same COIN_HEALTH_GRADE_ARIA sentence as the accessible name), built from the label by key; the two count chips got a tooltip and an accessible name. */
 test('R3. the coin-health badge tooltip says the grade and the label by key, never the English field', () => {
-  const lines = ARENA.split(/\r?\n/).filter((l) => l.includes('healthGradeA11y(h.grade, h.labelKey, t)')); /* #3498: the grade badge is drawn twice on a phone and a tablet: in the coin bar and as the last item of the small VWAP / OI / Funding / Health line; both must say the grade by key */
-  assert.equal(lines.length, 2, 'the grade badge is expected in the coin bar and in the small line (data-arena-part coin-grade and coin-grade-line)');
-  assert.ok(lines.some((l) => l.includes('data-arena-part="coin-grade"')) && lines.some((l) => l.includes('data-arena-part="coin-grade-line"')), 'the two badges are not the coin bar one and the small-line one');
-  for (const l of lines) assert.ok(l.includes('title={healthGradeName(h.grade, h.labelKey, t)}'), 'the tooltip is not the grade sentence built from the label key (RE-ANCHORED for #3254: through healthGradeName, which names a partial read without its letter)'); assert.ok(!ARENA.includes('title={h.label}'), 'the English label field is a tooltip again');
+  const lines = ARENA.split(/\r?\n/).filter((l) => l.includes('healthGradeA11y(h.grade, h.labelKey, t)')); assert.equal(lines.length, 1, 'the badge span is not found exactly once');
+  assert.ok(lines[0].includes('title={healthGradeName(h.grade, h.labelKey, t)}'), 'the tooltip is not the grade sentence built from the label key (RE-ANCHORED for #3254: through healthGradeName, which names a partial read without its letter)'); assert.ok(!ARENA.includes('title={h.label}'), 'the English label field is a tooltip again');
 });
 /* RE-ANCHORED for #3400 (owner, 2026-12-18): the up and down count chips (and the all-neutral note) were taken OUT of the coin bar, so R3b now pins the removal instead of their tooltip.
    The keys stay in the label table, unused, so nothing in the database or the dictionaries has to move. The counts themselves are still read elsewhere on the page (the live dot and the squeeze chip). */
