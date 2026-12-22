@@ -1906,6 +1906,7 @@
   "BRIEFING_NO_SIGNALS": "All quiet - no extreme signals right now.",
   "BRIEFING_MORE_SIGNALS": "+{count} more coins with signals - Full scanner →",
   "BRIEFING_MORE_SIGNALS2": "+{count} more coins with signals. Full scanner",
+  "BRIEFING_MORE_SIGNALS3": "+{count} more coins with signals",
   "BRIEFING_TAG_OI_STRONG_UP": "OI ↑↑",
   "BRIEFING_TAG_OI_STRONG_DOWN": "OI ↓↓",
   "BRIEFING_TAG_CVD_BULL": "CVD Bull",

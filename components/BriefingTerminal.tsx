@@ -439,7 +439,7 @@ export default function BriefingTerminal() {
       {/* ── Header ── */}
       <div className="mb-header">
         <h1 className="mb-title">{t('BRIEFING_PAGE_TITLE')}</h1>
-        <div className="mb-subtitle">{now ? `${dateStr}, ${timeStr}` : ' '}</div>
+        <div className="mb-subtitle">{now ? `${dateStr}, ${timeStr}` : '\u00A0'}</div>
       </div>
 
       <PageHint
@@ -739,7 +739,7 @@ export default function BriefingTerminal() {
                 {extra > 0 && (
                   <div style={{ display: 'block', paddingTop: 8, borderTop: '0.5px solid var(--bdr)', marginTop: 2 }}>
                     <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', textAlign: 'center' }}>
-                      {t('BRIEFING_MORE_SIGNALS2', { count: extra })}
+                      {t('BRIEFING_MORE_SIGNALS3', { count: extra })}
                     </div>
                   </div>
                 )}

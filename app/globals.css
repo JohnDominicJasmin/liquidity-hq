@@ -10038,9 +10038,12 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 /* THE CLUSTER TABLE'S GUTTER (#1185, moved here from inline styles for the phone): the fixed Ask AI button owns the rightmost 84 px of a wide viewport and the Total column sat under it ("$76..." clipped at 1280), so the table keeps a 72 px right gutter from 768 up. On a phone Ask AI is a tab in the bar, not a floating button, so the gutter is 14 px and the volume bar keeps its width at 320 (owner page 14, QA's 320 shot: the bar had shrunk to nothing). Header and rows share it. */
 .liq-cl-head { padding: 6px 72px 4px 14px; }
 .liq-cl-body { padding: 0 72px 10px 14px; }
+/* The place of the cluster card until its rows land: the card's measured height (506 px at 768 and up, 542 on a phone), so nothing below it moves when it arrives. */
+.liq-cl-hold { min-height: 506px; margin-bottom: 12px; padding: 12px 14px; box-sizing: border-box; border: 0.5px solid rgba(52,211,153,0.2); background: rgba(52,211,153,0.03); }
 @media (max-width: 767px) {
   .liq-cl-head { padding-right: 14px; }
   .liq-cl-body { padding-right: 14px; }
+  .liq-cl-hold { min-height: 542px; }
 }
 
 /* THE MARKETS GRADE HEAD HAS ROOM IN RUSSIAN AND ARABIC (QA, Landing group run 49953160994, layout-2268-2269 Y1 "/markets at 390 in ru"): the grade column was narrowed to 38 px for one letter (owner, page 14), but the head WORD is wider in these two languages
