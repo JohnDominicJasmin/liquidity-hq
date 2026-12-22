@@ -11,7 +11,7 @@ export default function ProInlineCard({ feature, onClose }: { feature: string; o
   const ctaHref = useUpgradeHref();
   const { t } = useLabels();
   return (
-    <div id="arena-panel-confluence" data-testid="pro-inline-card" className="locked-card-term-wrap" style={{ ...SURFACE, borderRadius: 'var(--radius-card, 12px)', padding: '16px 16px 10px', minHeight: 307, boxSizing: 'border-box' }}>
+    <div id="arena-panel-confluence" data-testid="pro-inline-card" className="pro-inline-box" style={{ ...SURFACE, padding: '16px 16px 10px', minHeight: 307, boxSizing: 'border-box' }}>
       <div style={{ fontSize: 'var(--fs-caption)', fontWeight: 600, color: 'var(--accent-2)', marginBottom: 6 }}>{t('UPGRADE_GATE_PRO_FEATURE_LABEL')}</div>
       <h3 style={{ fontSize: 'var(--fs-card-title)', fontWeight: 700, color: 'var(--txt)', margin: '0 0 6px', lineHeight: 1.25 }}>{t('UPGRADE_GATE_HEADLINE_FEATURE', { feature })}</h3>
       <p style={{ fontSize: 'var(--fs-label)', color: 'var(--txt2)', lineHeight: 1.5, margin: '0 0 10px' }}>{t('UPGRADE_GATE_BODY')}</p>
