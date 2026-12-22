@@ -54,7 +54,7 @@ import LiqFeed, { type Bucket } from '@/components/LiqFeed';
 import { topClustersForCoin, acceptClusterEmission, formatClustersForPrompt } from '@/lib/liqClusters';
 import { buildLiqLevels, liqProfile } from '@/lib/liqLayers';
 import { useLiqWindow } from '@/lib/useLiqWindow';
-import UsageMeter, { UsageInline } from '@/components/UsageMeter';
+import UsageMeter, { UsageInline, UsageUsedUpLine } from '@/components/UsageMeter';
 import ArenaSoundLink from '@/components/ArenaSoundLink';
 import { useEMAStrategy, strategyToGrokLine, STRATEGY_LOADING, StrategySignal, DEFAULT_FILTER_PARAMS, STRICT_FILTER_PARAMS, SIGNAL_OLD_BARS } from '@/lib/useEMAStrategy';
 import { fetchBybitKlinesRetry } from '@/lib/bybitKlines';
@@ -712,6 +712,8 @@ function ArenaContent() {
   };
   // The read was refused as Pro-only (#1263): the error banner adds an Upgrade link.
   const [readProLocked, setReadProLocked] = useState(false);
+  /* A DAILY LIMIT IS NOT A FAILURE: the verdict row keeps the word it had (Not run yet, or the last read), it does not say Unavailable. */
+  const [readLimitHit, setReadLimitHit] = useState(false);
   const [readMode,  setReadMode]      = useState<'quick' | 'deep'>('deep');
   const [resultsCache, setResultsCache] = useState<Partial<Record<CoinId, CacheEntry>>>({});
   // Per-coin "the AI Read card is hidden" - a UI-only hide, not a data delete.
@@ -1988,7 +1990,7 @@ function ArenaContent() {
     /* THE PRICE THE READ WAS ASKED AT, not where it ended: a Deep read takes up to 200 s, and counting its own move as zero hid exactly the move the card should report (#1651 AI read hunt). */
     const priceAtStart = store.coins[selectedCoin]?.price ?? 0;
     setReadMode(mode); setReadErrorCoin(selectedCoin);
-    setReadLoading(true); setReadError(''); setReadProLocked(false); setReadCanRetry(false);
+    setReadLoading(true); setReadError(''); setReadProLocked(false); setReadCanRetry(false); setReadLimitHit(false);
 
     /* EVERY ERROR THE CUSTOMER SEES REACHES US (lib/shownErrors.ts): the read catches its own failures and only draws them, so GlitchTip heard nothing when production showed "Bybit data unavailable". The key is the label of the line drawn. A limit or a plan lock is the customer's own situation, not a failure, and is not reported. */
     const shown = (key: string, source?: string) => reportShownError('arena-read', key, { coin: selectedCoin, tf: readTf, source });
@@ -2262,6 +2264,7 @@ function ArenaContent() {
         const reason = (e as { reason?: string }).reason ?? '';
         setReadError(aiErrorText(t, { status: 429, headers: { get: () => reason } }, {}, 'ARENA_ERROR_UNKNOWN', locale));
         setReadCanRetry(false);
+        setReadLimitHit(true);
         setReadProLocked(!isPro);
         const limitUsage = (e as { usage?: GrokUsageInfo }).usage;
         if (limitUsage) setGrokUsage(limitUsage);
@@ -2384,18 +2387,22 @@ function ArenaContent() {
   const runGate = {
     quick: {
       locked: (!user && !authLoading) || coinLocked,
-      disabled: aboveAnalysisCeiling || readLoading || authLoading || planUnsettled || !!(user && grokUsage && grokUsage.quick_used >= grokUsage.quick_limit),
+      disabled: aboveAnalysisCeiling || readLoading || authLoading || planUnsettled,
+      /* USED UP IS NOT "DISABLED" (PM, 2026-12-23): the button stays tappable (aria-disabled), makes no request, and opens the Read tab where the counts line says why. */
+      usedUp: !!(user && grokUsage && grokUsage.quick_used >= grokUsage.quick_limit),
       onLocked: () => lockedClick(t('ARENA_QUICK_RESEARCH_BUTTON')),
       title: aboveAnalysisCeiling ? t('ARENA_ANALYSIS_CEILING_TITLE') : coinLocked ? t('ARENA_COIN_LOCK_LINE', { coin: selectedCoin.toUpperCase() }) : !user && !authLoading ? t('ARENA_QUICK_SIGNIN_TITLE') : t('ARENA_QUICK_LOCAL_ONLY_TITLE'),
     },
     deep: {
       locked: (!user && !authLoading) || coinLocked,
-      disabled: aboveAnalysisCeiling || readLoading || authLoading || planUnsettled || !!(user && grokUsage && grokUsage.deep_used >= grokUsage.deep_limit),
+      disabled: aboveAnalysisCeiling || readLoading || authLoading || planUnsettled,
+      usedUp: !!(user && grokUsage && grokUsage.deep_used >= grokUsage.deep_limit),
       onLocked: () => lockedClick(t('ARENA_DEEP_RESEARCH_BUTTON')),
       title: aboveAnalysisCeiling ? t('ARENA_ANALYSIS_CEILING_TITLE') : coinLocked ? t('ARENA_COIN_LOCK_LINE', { coin: selectedCoin.toUpperCase() }) : !user && !authLoading ? t('ARENA_DEEP_SIGNIN_TITLE') : t('ARENA_DEEP_WEB_SEARCH_TITLE'),
     },
     ask: {
       locked: false,
+      usedUp: false,
       disabled: aboveAnalysisCeiling,
       title: aboveAnalysisCeiling ? t('ARENA_ANALYSIS_CEILING_TITLE') : undefined,
     },
@@ -2431,6 +2438,7 @@ function ArenaContent() {
       return;
     }
     if (runGate[kind].locked || runGate[kind].disabled) return; // try again on the next render
+    if (runGate[kind].usedUp) return; // a used-up read is not re-run by itself either
     const age = Date.now() - staleMountedAt.current;
     if (age < STALE_RERUN_MIN_AGE_MS) {
       const kick = setTimeout(() => setStaleKick(n => n + 1), STALE_RERUN_MIN_AGE_MS - age + 50);
@@ -2988,7 +2996,7 @@ function ArenaContent() {
             const word = sig === 'BULLISH' ? t('ARENA_VERDICT_LONG') : sig === 'LEAN BULLISH' ? t('ARENA_VERDICT_LEAN_LONG') : sig === 'BEARISH' ? t('ARENA_VERDICT_SHORT') : sig === 'LEAN BEARISH' ? t('ARENA_VERDICT_LEAN_SHORT') : t('ARENA_VERDICT_WAIT');
             return {
               loading: readLoading,
-              error: !!readError,
+              error: !!readError && !readLimitHit,
               text: fresh && result ? `${word} ${result.confidence}%` : null,
               short: fresh && result && (sig === 'LEAN BULLISH' || sig === 'LEAN BEARISH') ? `${t(sig === 'LEAN BULLISH' ? 'ARENA_VSHORT_LEAN_LONG' : 'ARENA_VSHORT_LEAN_SHORT')} ${result.confidence}%` : null,
               tone: sig && sig.includes('BULLISH') ? 'bull' as const : sig && sig.includes('BEARISH') ? 'bear' as const : 'neutral' as const,
@@ -3384,10 +3392,10 @@ function ArenaContent() {
             matching the same "don't claim a fact we haven't confirmed"
             pattern as this file's other #1347 fixes. */}
         <button
-          className={`arena-fire-btn arena-quick-btn${runGate.quick.locked ? ' arena-deep-locked' : ''}`}
+          className={`arena-fire-btn arena-quick-btn${runGate.quick.locked ? ' arena-deep-locked' : ''}${runGate.quick.usedUp ? ' arena-used-up' : ''}`}
           disabled={runGate.quick.disabled}
-          aria-disabled={runGate.quick.locked || undefined}
-          onClick={() => { setPtab('ai-read'); if (runGate.quick.locked) runGate.quick.onLocked(); else runStrategy('quick', strategySelection); }}
+          aria-disabled={runGate.quick.locked || runGate.quick.usedUp || undefined}
+          onClick={() => { setPtab('ai-read'); if (runGate.quick.locked) runGate.quick.onLocked(); else if (!runGate.quick.usedUp) runStrategy('quick', strategySelection); }}
           style={{ width: 'auto', marginBottom: 0 }}
           title={runGate.quick.title}
           aria-busy={(readLoading && readMode === 'quick') || undefined}
@@ -3406,10 +3414,10 @@ function ArenaContent() {
 
         {/* Deep button - requires sign-in. Same fix as Quick above. */}
         <button
-          className={`arena-fire-btn${runGate.deep.locked ? ' arena-deep-locked' : ''}`}
+          className={`arena-fire-btn${runGate.deep.locked ? ' arena-deep-locked' : ''}${runGate.deep.usedUp ? ' arena-used-up' : ''}`}
           disabled={runGate.deep.disabled}
-          aria-disabled={runGate.deep.locked || undefined}
-          onClick={() => { setPtab('ai-read'); if (runGate.deep.locked) runGate.deep.onLocked(); else runStrategy('deep', strategySelection); }}
+          aria-disabled={runGate.deep.locked || runGate.deep.usedUp || undefined}
+          onClick={() => { setPtab('ai-read'); if (runGate.deep.locked) runGate.deep.onLocked(); else if (!runGate.deep.usedUp) runStrategy('deep', strategySelection); }}
           style={{ width: 'auto', marginBottom: 0 }}
           title={runGate.deep.title}
           aria-busy={(readLoading && readMode === 'deep') || undefined}
@@ -3484,6 +3492,8 @@ function ArenaContent() {
           #usage-meter so it scrolls straight here instead of dumping the user
           at the top of the whole Arena page - scroll-margin-top clears the
           sticky ticker+nav bar so the meter doesn't land hidden under them. */}
+ {/* up to 980 px: the reason the dimmed buttons are dimmed, at the top of the Read tab (components/UsageMeter.tsx) */}
+      <UsageUsedUpLine />
       <div id="usage-meter" data-arena-part="read-counts" className="usage-meter-host" style={{ scrollMarginTop: 90 }}>
         <UsageMeter />
       </div>
@@ -3614,7 +3624,7 @@ function ArenaContent() {
             <>{' '}<button type="button" data-testid="arena-update-now" onClick={updateNow} style={{ minHeight: 44, display: 'inline-flex', alignItems: 'center', padding: '0 12px', background: 'var(--bg3)', border: 'none', borderRadius: 6, color: 'var(--txt)', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('ARENA_UPDATE_NOW')}</button></>
           )}
           {readCanRetry && !readStale && (
-            <>{' '}<button type="button" data-testid="arena-read-retry" onClick={() => (runGate[readMode].locked ? runGate[readMode].onLocked() : runStrategy(readMode, strategySelection))} disabled={runGate[readMode].disabled} style={{ minHeight: 28, padding: '0 10px', background: 'none', border: '1px solid currentColor', borderRadius: 6, color: 'inherit', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('COMMON_TRY_AGAIN')}</button></>
+            <>{' '}<button type="button" data-testid="arena-read-retry" onClick={() => (runGate[readMode].locked ? runGate[readMode].onLocked() : runStrategy(readMode, strategySelection))} disabled={runGate[readMode].disabled || runGate[readMode].usedUp} style={{ minHeight: 28, padding: '0 10px', background: 'none', border: '1px solid currentColor', borderRadius: 6, color: 'inherit', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('COMMON_TRY_AGAIN')}</button></>
           )}
         </div>
       )}
@@ -3760,7 +3770,7 @@ function ArenaContent() {
 
             {/* #985 gap 3: selection changed since this read was computed */}
             {selectionChanged && (
-              <div className="arena-override-notice">{t('ARENA_STALE_SETTINGS_NOTICE')} <button type="button" data-testid="arena-stale-run-again" onClick={() => (runGate[readMode].locked ? runGate[readMode].onLocked() : runStrategy(readMode, strategySelection))} disabled={runGate[readMode].disabled} style={{ minHeight: 44, padding: '0 10px', background: 'none', border: '1px solid currentColor', borderRadius: 6, color: 'inherit', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('ARENA_STALE_RUN_AGAIN')}</button></div>
+              <div className="arena-override-notice">{t('ARENA_STALE_SETTINGS_NOTICE')} <button type="button" data-testid="arena-stale-run-again" onClick={() => (runGate[readMode].locked ? runGate[readMode].onLocked() : runStrategy(readMode, strategySelection))} disabled={runGate[readMode].disabled || runGate[readMode].usedUp} style={{ minHeight: 44, padding: '0 10px', background: 'none', border: '1px solid currentColor', borderRadius: 6, color: 'inherit', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('ARENA_STALE_RUN_AGAIN')}</button></div>
             )}
 
             {/* THE WHY LINES GO THROUGH ReasoningText, never a bare string (#1263): both the WHY bullets (`result.why`) and their
@@ -3882,7 +3892,7 @@ function ArenaContent() {
               "no marker at all" half of the audit's finding. Same labels,
               same condition, not a second wording for the same fact. */}
           {selectionChanged && (
-            <div className="arena-override-notice" style={{ margin: '0 0 10px' }}>{t('ARENA_STALE_SETTINGS_NOTICE')} <button type="button" onClick={() => (runGate[readMode].locked ? runGate[readMode].onLocked() : runStrategy(readMode, strategySelection))} disabled={runGate[readMode].disabled} style={{ minHeight: 44, padding: '0 10px', background: 'none', border: '1px solid currentColor', borderRadius: 6, color: 'inherit', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('ARENA_STALE_RUN_AGAIN')}</button></div>
+            <div className="arena-override-notice" style={{ margin: '0 0 10px' }}>{t('ARENA_STALE_SETTINGS_NOTICE')} <button type="button" onClick={() => (runGate[readMode].locked ? runGate[readMode].onLocked() : runStrategy(readMode, strategySelection))} disabled={runGate[readMode].disabled || runGate[readMode].usedUp} style={{ minHeight: 44, padding: '0 10px', background: 'none', border: '1px solid currentColor', borderRadius: 6, color: 'inherit', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{t('ARENA_STALE_RUN_AGAIN')}</button></div>
           )}
           {/* THE PLAIN SUMMARY LINE moved to the top of the read card (above the reasons); this block is its detail: the chart read, the patterns and the reasoning, closed behind "More details" (owner rule 22). */}
           <details className="arena-more-details" data-testid="arena-more-details">

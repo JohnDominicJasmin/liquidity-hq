@@ -4050,6 +4050,57 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
       color: 'var(--accent)', bg: 'rgba(26,122,255,0.10)', bdr: 'rgba(26,122,255,0.28)',
     };
   })();
+  /* THE SETUP CHIP, ONE MARKUP IN TWO PLACES (PM, 2026-12-23): in the toolbar from 641 px, and in the top-left notes of the chart up to 640 px, where the one-row toolbar has no room for it (it squeezed the timeframes to two). */
+  const renderSetupChip = () => setupQuality && (
+    <span style={{
+      fontSize: 'var(--fs-caption)', fontWeight: 700, padding: '2px 8px', borderRadius: 6,
+      color: setupQuality.color, background: setupQuality.bg,
+      border: `0.5px solid ${setupQuality.bdr}`,
+      whiteSpace: 'nowrap', cursor: 'default',
+      display: 'flex', alignItems: 'center', gap: 5,
+    }}>
+      {setupQuality.label}
+      {/* `Tip` rather than the hand-rolled `.sq-info` this used to be (#850).
+       *
+       * WHAT WAS WRONG: `.sq-info` was `cursor: help` with a
+       * `:hover`-only `.sq-tooltip` — no `tabIndex`, no `role`, no
+       * `aria-label`, no Escape. A keyboard user could not reach it, a
+       * screen reader announced nothing, and the glyph inside it meant
+       * `no-duplicate-controls.spec.ts` could not see it either: that
+       * spec selects on role and tabIndex, so an unnamed control with
+       * neither is not in its selector set at all. It is a worse defect
+       * than the duplicate names #846 was about, and invisible to the
+       * instrument that found those.
+       *
+       * WHY NOT RE-DERIVE IT HERE: Tip already solves this exact
+       * problem — role="button", tabIndex, aria-label, Enter/Space to
+       * toggle, Escape to dismiss, and a portalled panel that survives
+       * transformed ancestors. Writing a second keyboard implementation
+       * on the chart toolbar would be a second thing to keep correct.
+       *
+       * `body` keeps the three tiers of emphasis the hand-rolled panel
+       * had; `text` is the flat string a screen reader announces. The
+       * accessible name is the sentence, not the glyph. */}
+      <Tip
+        text={`${setupQuality.label}. ${setupQuality.detail} ${setupQuality.explanation}`}
+        width={240}
+        iconColor={setupQuality.color}
+        body={
+          <>
+            <div style={{ fontWeight: 600, color: 'rgba(255,255,255,0.9)', marginBottom: 6 }}>
+              {setupQuality.label}
+            </div>
+            <div style={{ color: 'rgba(255,255,255,0.38)', lineHeight: 1.55, marginBottom: 8 }}>
+              {setupQuality.detail}
+            </div>
+            <div style={{ color: 'rgba(255,255,255,0.72)', lineHeight: 1.7 }}>
+              {setupQuality.explanation}
+            </div>
+          </>
+        }
+      />
+    </span>
+  );
 
   /* The Liq button exists only when there is something to turn on; the Hyperliquid bands and their "not available" line follow the same rule, so the line can never show with no button to switch it off. */
   const liqButtonShown = !!((liqClusters && liqClusters.length > 0) || (liqLevels && liqLevels.length > 0) || liqHistStatus);
@@ -4283,54 +4334,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
         <span style={{ marginLeft: 'auto' }} />
         {setupQuality && (
           <div className="sq-badge">
-            <span style={{
-              fontSize: 'var(--fs-caption)', fontWeight: 700, padding: '2px 8px', borderRadius: 6,
-              color: setupQuality.color, background: setupQuality.bg,
-              border: `0.5px solid ${setupQuality.bdr}`,
-              whiteSpace: 'nowrap', cursor: 'default',
-              display: 'flex', alignItems: 'center', gap: 5,
-            }}>
-              {setupQuality.label}
-              {/* `Tip` rather than the hand-rolled `.sq-info` this used to be (#850).
-               *
-               * WHAT WAS WRONG: `.sq-info` was `cursor: help` with a
-               * `:hover`-only `.sq-tooltip` — no `tabIndex`, no `role`, no
-               * `aria-label`, no Escape. A keyboard user could not reach it, a
-               * screen reader announced nothing, and the glyph inside it meant
-               * `no-duplicate-controls.spec.ts` could not see it either: that
-               * spec selects on role and tabIndex, so an unnamed control with
-               * neither is not in its selector set at all. It is a worse defect
-               * than the duplicate names #846 was about, and invisible to the
-               * instrument that found those.
-               *
-               * WHY NOT RE-DERIVE IT HERE: Tip already solves this exact
-               * problem — role="button", tabIndex, aria-label, Enter/Space to
-               * toggle, Escape to dismiss, and a portalled panel that survives
-               * transformed ancestors. Writing a second keyboard implementation
-               * on the chart toolbar would be a second thing to keep correct.
-               *
-               * `body` keeps the three tiers of emphasis the hand-rolled panel
-               * had; `text` is the flat string a screen reader announces. The
-               * accessible name is the sentence, not the glyph. */}
-              <Tip
-                text={`${setupQuality.label}. ${setupQuality.detail} ${setupQuality.explanation}`}
-                width={240}
-                iconColor={setupQuality.color}
-                body={
-                  <>
-                    <div style={{ fontWeight: 600, color: 'rgba(255,255,255,0.9)', marginBottom: 6 }}>
-                      {setupQuality.label}
-                    </div>
-                    <div style={{ color: 'rgba(255,255,255,0.38)', lineHeight: 1.55, marginBottom: 8 }}>
-                      {setupQuality.detail}
-                    </div>
-                    <div style={{ color: 'rgba(255,255,255,0.72)', lineHeight: 1.7 }}>
-                      {setupQuality.explanation}
-                    </div>
-                  </>
-                }
-              />
-            </span>
+            {renderSetupChip()}
           </div>
         )}
         {/* THE FEED DOT TAKES NO ROOM IN THE TOOLBAR ROW (arena layout shift, #1263). It was a 6 px flex item after the button, so on a phone it was the item that wrapped onto its OWN row when something
@@ -4466,6 +4470,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
             {tl('CHART_LIQ_HL_UNAVAILABLE')}
           </div>
         )}
+        {setupQuality && <div className="klc-sq-note" data-testid="chart-setup-note" style={{ pointerEvents: 'auto' }}>{renderSetupChip()}</div>}
         {/* #1077: the rare double-fallback case (Bybit AND Binance-spot both
             failed for this chart, and the server's own Binance-futures
             attempt also got refused by Binance and silently retried against
