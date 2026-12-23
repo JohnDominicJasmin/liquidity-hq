@@ -20,6 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test, expect } from '@playwright/test';
 import { signedInContext, gotoSignedIn, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
+import { gotoGuarded } from './_shared';
 import { installPaidAiFence } from './_no-paid-ai';
 import { installSyntheticSocket } from './_fixtures';
 import { sentenceCase } from '../../lib/sentenceCase';
@@ -81,7 +82,9 @@ test.describe('Arena header verdict row at its longest words', () => {
   test.beforeEach(({}, ti) => { test.skip(ti.project.name === 'mobile', 'sets its own viewports'); });
 
   for (const lang of LANGS) test(`H1 ${lang}: no word of any cell can widen the page, cut a cell, overlap a cell, hide "How this page works" or change the header height (981-1920, 768, 390)`, async ({ browser }, ti) => {
-    const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 900 }, theme: 'dark' });
+    /* English is measured signed in as the Pro account (every state). A signed-in account's saved language (en) overrides the stored one on arrival, so ko / zh / ru are measured SIGNED OUT: the header, its five cells and the link are the same boxes, and every word is written into them below. */
+    const signedIn = lang === 'en';
+    const ctx = signedIn ? await signedInContext(browser, 'a', { viewport: { width: 1280, height: 900 }, theme: 'dark' }) : await browser.newContext({ viewport: { width: 1280, height: 900 } });
     await ctx.addInitScript((l) => { try { localStorage.setItem('lhq_lang_v1', l); localStorage.setItem('lhq_analytics_consent_v1', 'denied'); } catch { /* private */ } }, lang);
     const base = ti.project.use.baseURL; if (base && lang !== 'en') await ctx.addCookies([{ name: 'lhq_lang', value: lang, url: base }]);   /* the arena layout reads this cookie for its first paint (lib/labels.ts LOCALE_COOKIE) */
     const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);
@@ -94,7 +97,7 @@ test.describe('Arena header verdict row at its longest words', () => {
         if (new URL(r.request().url()).searchParams.get('locale') !== lang) return r.fallback();
         await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(apiLang.wrapped ? { ...apiLang.whole, labels: merged } : merged) });
       });
-      await gotoSignedIn(page, '/arena?coin=btc&tf=15m');
+      if (signedIn) await gotoSignedIn(page, '/arena?coin=btc&tf=15m'); else { await gotoGuarded(page, '/arena?coin=btc&tf=15m'); await page.waitForTimeout(4000); }
       await expect(page.locator('[data-arena-part="verdict-row"] [data-verdict="strategy"]'), 'the verdict row is in the header').toBeVisible({ timeout: 30_000 });
       await page.waitForTimeout(9000);
       const L: Record<string, string> = { ...(DEFAULT_EN_LABELS as Record<string, string>), ...merged };
