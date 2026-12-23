@@ -23,7 +23,7 @@ export interface VerdictInputs {
   /** The EMA ribbon for this coin and timeframe. `text` is the verdict in plain words; `locked` is the signal coin gate. */
   ema: { loading: boolean; error: boolean; locked: boolean; aboveCeiling: boolean; text: string | null; tone: VerdictTone };
   /** The selected strategy's call. `picked` false = "Let the read choose" or Custom. */
-  strategy: { picked: boolean; custom: boolean; loading: boolean; unavailable: boolean; side: 'long' | 'short' | 'wait' | null };
+  strategy: { picked: boolean; custom: boolean; loading: boolean; unavailable: boolean; /** The read FAILED (not by design): only then does the phone say "No data". */ failed?: boolean; side: 'long' | 'short' | 'wait' | null };
   confluence: VerdictEntry | null;
   timeframes: VerdictEntry | null;
 }
@@ -31,38 +31,41 @@ export interface VerdictInputs {
 export function buildVerdictCells(i: VerdictInputs): VerdictCell[] {
   const { t } = i;
   const loading = t('ARENA_VERDICT_LOADING'), unavailable = t('ARENA_VERDICT_UNAVAILABLE');
+  /* "UNAVAILABLE" IN FULL EVERYWHERE, "NO DATA" ON THE PHONE ROW, AND ONLY WHERE A SOURCE FAILED (PM 2026-12-24): five of the long word do not fit in 288 px at 320 (the row ran past the edge), five of the short one do, at every width from 320 to 430. A cell that is unavailable by design (the EMA ribbon above its timeframe ceiling, a strategy that cannot run on this coin or timeframe) is not a failed read, so it keeps the full word and no short. The full word stays in the text for screen readers and on desktop. */
+  const noData = t('ARENA_SCANNER_UNAVAILABLE_NARROW');
+  const failed = (c: VerdictCell) => { c.text = unavailable; c.short = noData; };
   /* AI read */
   const ai: VerdictCell = { id: 'ai', label: t('ARENA_VERDICT_AI'), text: '', tone: 'muted', target: 'arena-panel-ai-read' };
   if (i.authLoading) ai.text = loading;
   else if (!i.signedIn) ai.text = t('ARENA_VERDICT_SIGN_IN');
   else if (i.ai.loading) ai.text = loading;
-  else if (i.ai.error) ai.text = unavailable;
+  else if (i.ai.error) failed(ai);
   else if (i.ai.text) { ai.text = i.ai.text; ai.tone = i.ai.tone; if (i.ai.short) ai.short = i.ai.short; }
   else ai.text = t('ARENA_VERDICT_NOT_RUN');
   /* Confluence: Pro. Locked, loading and unknown are said, never a score. */
   const conf: VerdictCell = { id: 'confluence', label: t('ARENA_VERDICT_CONFLUENCE'), text: '', tone: 'muted', target: 'arena-panel-confluence' };
   if (i.authLoading || (i.signedIn && i.planLoading)) conf.text = loading;
-  else if (i.planUnknown) conf.text = unavailable;
+  else if (i.planUnknown) failed(conf);
   else if (!i.entitled) conf.text = t('ARENA_VERDICT_PRO');
   else if (i.confluence && i.confluence.state === 'ready') { conf.text = i.confluence.text; conf.tone = i.confluence.tone ?? 'neutral'; if (i.confluence.short) conf.short = i.confluence.short; }
-  else if (i.confluence && i.confluence.state === 'unavailable') conf.text = unavailable;
+  else if (i.confluence && i.confluence.state === 'unavailable') failed(conf);
   else conf.text = loading;
   /* EMA ribbon */
   const ema: VerdictCell = { id: 'ema', label: t('ARENA_VERDICT_EMA'), text: '', tone: 'muted', target: 'arena-panel-ema', tab: 'signals' };
   if (i.ema.aboveCeiling) ema.text = unavailable;
   else if (i.ema.locked) ema.text = t('ARENA_VERDICT_PRO');
-  else if (i.ema.error) ema.text = unavailable;
+  else if (i.ema.error) failed(ema);
   else if (i.ema.loading || !i.ema.text) ema.text = loading;
   else { ema.text = i.ema.text; ema.tone = i.ema.tone; }
   /* Timeframes */
   const tf: VerdictCell = { id: 'timeframes', label: t('ARENA_VERDICT_TIMEFRAMES'), text: '', tone: 'muted', target: 'arena-panel-timeframes' };
   if (i.timeframes && i.timeframes.state === 'ready') { tf.text = i.timeframes.text; tf.tone = i.timeframes.tone ?? 'neutral'; }
-  else if (i.timeframes && i.timeframes.state === 'unavailable') tf.text = unavailable;
+  else if (i.timeframes && i.timeframes.state === 'unavailable') failed(tf);
   else tf.text = loading;
   /* Strategy */
   const st: VerdictCell = { id: 'strategy', label: t('ARENA_VERDICT_STRATEGY'), text: '', tone: 'muted', target: 'arena-panel-strategy', tab: 'signals' };
   if (!i.strategy.picked) st.text = i.strategy.custom ? t('STRATEGY_PANEL_SET_CUSTOM') : t('ARENA_VERDICT_AUTO');
-  else if (i.strategy.unavailable) st.text = unavailable;
+  else if (i.strategy.unavailable) { if (i.strategy.failed) failed(st); else st.text = unavailable; }
   else if (i.strategy.loading || i.strategy.side === null) st.text = loading;
   else if (i.strategy.side === 'long') { st.text = t('ARENA_LINE_LONG'); st.tone = 'bull'; }
   else if (i.strategy.side === 'short') { st.text = t('ARENA_LINE_SHORT'); st.tone = 'bear'; }
