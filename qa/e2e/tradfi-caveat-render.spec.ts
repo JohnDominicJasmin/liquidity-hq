@@ -70,9 +70,9 @@ test.describe('#2196 shown TradFi rows carry their warning and the right currenc
     expect(own.length, `${coin}: only ${own.length} signed figures found in all tabs, even with the folded checklist opened (the live page had 6): a figure is in no tab`).toBeGreaterThanOrEqual(6);
   });
 
-  test('T1p. a PHONE (390x844): every figure the live page showed is found, with its sign, for HK0700 and NVDA (the tabs opened, the checklist unfolded)', async ({ browser }) => {
+  for (const coin of ['hk0700', 'nvda'] as const) test(`T1p. a PHONE (390x844), ${coin}: every figure the live page showed is found, with its sign (the 7 tabs opened, the checklist unfolded)`, async ({ browser }) => {
     test.setTimeout(240_000);
-    for (const coin of ['hk0700', 'nvda'] as const) {
+    {
       const ctx = await signedInContext(browser, 'a', { viewport: { width: 390, height: 844 }, context: { hasTouch: true, isMobile: true } }); const page = await ctx.newPage();
       try {
         await installPaidAiFence(page); await open(page, coin);
