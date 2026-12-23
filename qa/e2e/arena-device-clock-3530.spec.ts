@@ -74,7 +74,9 @@ async function look(ctx: BrowserContext, offsetMs: number | null, label: string,
   console.log(`[CLOCK3530] ${label}: tf ${tf}, badge ${badge}, refresh calls ${JSON.stringify(tokens)}, page clock ${clockOffsetMin} min from real`);
   return { page, look: l };
 }
-const signedIn = (l: Look) => l.badge === 'PRO' && l.tf === '15m' && !('400' in l.tokens);
+/* at most 2 refresh calls per load: live code at +2 h made 20-29 in ONE load (a storm that rotates the refresh token every time and trips the hosted project's rate limit), the fix makes 1 */
+const refreshCalls = (l: Look) => Object.values(l.tokens).reduce((a, b) => a + b, 0);
+const signedIn = (l: Look) => l.badge === 'PRO' && l.tf === '15m' && !('400' in l.tokens) && !('429' in l.tokens) && refreshCalls(l) <= 2;
 
 test.describe('Device clock (Pro account, token life 600 s)', () => {
   test.skip(!AUTH_READY, AUTH_SKIP_REASON);
@@ -150,15 +152,21 @@ test.describe('Device clock (Pro account, token life 600 s)', () => {
     } finally { await ctx.close().catch(() => {}); }
   });
 
-  test('K7. sign-in with storage that refuses writes for sb-* keys: the person is in after the sign-in', async ({ browser }) => {
+  test('K7. sign-in with storage that refuses writes for sb-* keys: the person is in right after the sign-in, and stays in on that page', async ({ browser }) => {
+    /* With storage that refuses writes the session lives in memory only (the library's fallback), so a FULL page load afterwards starts signed out on every build, the fix included. What the fix must give is
+       the sign-in itself: the person leaves /login, is signed in on the same page, and still is 8 s later. Live: the sign-in never leaves /login. */
     const ctx = await newContext(browser, () => { const set = Storage.prototype.setItem; Storage.prototype.setItem = function (k: string, v: string) { if (String(k).startsWith('sb-')) throw new DOMException('QuotaExceededError', 'QuotaExceededError'); return set.call(this, k, v); }; });
     try {
       await stubCaptcha(ctx);
-      const p = await ctx.newPage(); await signInThroughTheForm(p).catch((e) => console.log(`[CLOCK3530] K7 sign-in did not leave /login: ${String(e).slice(0, 120)}`));
-      await p.goto(ARENA, { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(14_000);
-      const st = await p.evaluate(() => ({ url: location.pathname + location.search, pro: !!document.querySelector('.plan-badge-pro'), signInLink: !!document.querySelector('a[href^="/login"]') }));
-      console.log(`[CLOCK3530] K7 after the sign-in with blocked storage: ${JSON.stringify(st)}`);
-      expect(st.pro, JSON.stringify(st)).toBe(true);
+      const p = await ctx.newPage(); let left = true;
+      await signInThroughTheForm(p).catch((e) => { left = false; console.log(`[CLOCK3530] K7 sign-in did not leave /login: ${String(e).slice(0, 120)}`); });
+      const read = () => p.evaluate(() => ({ url: location.pathname, pro: !!document.querySelector('.plan-badge-pro'), signInLink: !!document.querySelector('a[href^="/login"]') }));
+      const now = await read(); await p.waitForTimeout(8_000); const later = await read();
+      console.log(`[CLOCK3530] K7 left /login: ${left}; right after the sign-in ${JSON.stringify(now)}; 8 s later ${JSON.stringify(later)}`);
+      expect(left, 'the sign-in never left /login').toBe(true);
+      expect(later.url, 'back on the login page after 8 s').not.toMatch(/^\/login/);
+      await p.goto(ARENA, { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(10_000);
+      console.log(`[CLOCK3530] K7 after a FULL page load (signed out on every build, by design of the in-memory fallback): ${JSON.stringify(await read())}`);
     } finally { await ctx.close().catch(() => {}); }
   });
 
