@@ -104,8 +104,12 @@ function frameProblems(rec: Rec[], side: 'BUY' | 'SELL', swing: number): { draws
   const byF = new Map<string, Rec[]>(); for (const r of rec) { if (!r.f) continue; const a = byF.get(r.f); if (a) a.push(r); else byF.set(r.f, [r]); }
   const problems: string[] = [], notes: string[] = []; let draws = 0;
   for (const [f, rs] of byF) {
-    const L = boxLabels(rs); if (!L.entry) continue; const stop = pickStop(rs, L.entry, swing) ?? L.stop; if (!stop) continue; draws++;
-    const E = L.entry.y, S = stop.y, T = L.target?.y, R = L.rr?.y; const tag = `draw ${f}: entry top ${E}, stop ${S}, target ${T ?? '-'}, rr ${R ?? '-'}`;
+    const L = boxLabels(rs); if (!L.entry) continue;
+    /* THE BOX'S OWN TEXTS BY DRAWING ORDER, not by looking for a text that resembles them (PM, round 4): the box draws Target, Stop, Entry, R:R one after the other, each after its background rectangle, so the text drawn just before Entry is the box's Stop and the one before that its Target; at phone width the short forms "S" / "S $price" look exactly like the S/R price tags ("S $70,254", same price as the swing), which pickStop can take for the Stop. */
+    const iE = rs.indexOf(L.entry); const before = rs.slice(0, iE).filter((r) => r.t !== '\u0000rect'), after = rs.slice(iE + 1).filter((r) => r.t !== '\u0000rect');
+    const stop = before.length && /^(Stop\b|S$|S\s)/.test(before[before.length - 1].t) ? before[before.length - 1] : undefined; if (!stop) { notes.push(`draw ${f}: the text drawn just before Entry is not a Stop label ("${before[before.length - 1]?.t ?? '-'}"): skipped`); continue; } draws++;
+    const tgt = before.length > 1 && /^(Target\b|T$|T\s)/.test(before[before.length - 2].t) ? before[before.length - 2] : undefined; const rr = after.length && /R:R/i.test(after[0].t) ? after[0] : undefined;
+    const E = L.entry.y, S = stop.y, T = tgt?.y, R = rr?.y; const tag = `draw ${f}: entry top ${E}, stop ${S}, target ${T ?? '-'}, rr ${R ?? '-'}`;
     if (side === 'SELL') { if (!(S + 1 <= E)) problems.push(`${tag}: SELL Stop is not above Entry`); if (T !== undefined && !(E + 1 <= T)) problems.push(`${tag}: SELL Target is not below Entry`); }
     else { if (!(E + 1 <= S)) problems.push(`${tag}: BUY Entry is not above Stop`); if (T !== undefined && !(T + 1 <= E)) problems.push(`${tag}: BUY Target is not above Entry`); }
     if (Math.abs(E - S) < 10) problems.push(`${tag}: Entry prints on the Stop label`);
@@ -113,7 +117,7 @@ function frameProblems(rec: Rec[], side: 'BUY' | 'SELL', swing: number): { draws
     if (T !== undefined && Math.abs(S - T) < 10) problems.push(`${tag}: Stop prints on the Target label`);
     /* NO LATER BACKGROUND MAY COVER THE GLYPHS OF TARGET, ENTRY OR STOP (PM, round 4): a text's own background is the rectangle recorded right before it; its glyph area is that rectangle's centre +- 5 px (the 10 px glyph box) across its width. Any rectangle recorded AFTER the text (another label's chip) that covers part of the glyph area hides part of the price. */
     { const idx = (r?: Rec) => (r ? rs.indexOf(r) : -1);
-      for (const [name, r] of [['Entry', L.entry], ['Stop', stop], ['Target', L.target]] as const) {
+      for (const [name, r] of [['Entry', L.entry], ['Stop', stop], ['Target', tgt]] as const) {
         const i = idx(r); if (i < 1) continue; const bg = rs[i - 1]; if (bg.t !== '\u0000rect') { notes.push(`${tag}: ${name} has no background rectangle before it (checked by text only)`); continue; }
         const gx0 = bg.x, gx1 = bg.x + bg.w, gy0 = bg.y + (bg.h ?? 0) / 2 - 5, gy1 = gy0 + 10;
         for (let j = i + 1; j < rs.length; j++) { const o = rs[j]; if (o.t !== '\u0000rect') continue; const ix = Math.min(gx1, o.x + o.w) - Math.max(gx0, o.x), iy = Math.min(gy1, o.y + (o.h ?? 0)) - Math.max(gy0, o.y); if (ix > 1 && iy > 1 && ix * iy >= 4) { problems.push(`${tag}: the ${name} price is covered by a later background (${Math.round(ix)}x${Math.round(iy)} px of its glyph area, colour ${o.c})`); break; } }
