@@ -100,7 +100,7 @@ async function drawStructure(page: Page) {
  *  the draw it belongs to (`f`); this judges EACH draw that holds a box. The recorded y is the TOP of the 18 px text rect for every label (textBaseline top), so the order of the tops is the order on screen, and two glyph boxes (10 px)
  *  overlap when their tops are less than 10 px apart. ASSERTED, every draw, no "room" clause: SELL: Stop above Entry above Target; BUY: Target above Entry above Stop; and none of the three prints on another (tops 10 px apart or more);
  *  R:R stays below Entry. PRINTED, not asserted (accepted leftovers): R:R touching Entry, Stop or Target, and a level pinned within 29 px of the pane's top edge. */
-function frameProblems(rec: Rec[], side: 'BUY' | 'SELL', swing: number): { draws: number; skipped: number; problems: string[]; notes: string[] } {
+function frameProblems(rec: Rec[], side: 'BUY' | 'SELL', swing: number, paneTop = -1): { draws: number; skipped: number; problems: string[]; notes: string[] } {
   const byF = new Map<string, Rec[]>(); for (const r of rec) { if (!r.f) continue; const a = byF.get(r.f); if (a) a.push(r); else byF.set(r.f, [r]); }
   const problems: string[] = [], notes: string[] = []; let draws = 0, skipped = 0;
   for (const [f, rs] of byF) {
@@ -128,7 +128,8 @@ function frameProblems(rec: Rec[], side: 'BUY' | 'SELL', swing: number): { draws
       } }
     if (R !== undefined && R < E) problems.push(`${tag}: R:R is above Entry`);
     if (R !== undefined && [E, S, ...(T !== undefined ? [T] : [])].some((y) => Math.abs(R - y) < 10)) notes.push(`${tag}: R:R touches a price label (accepted leftover, printed)`);
-    const top = Math.min(...rs.map((r) => r.y)); if ([E, S, T ?? 9999].some((y) => y - top < 29)) notes.push(`${tag}: a level within 29 px of the top edge (accepted leftover, printed)`);
+    /* a level pinned within 29 px of the TOP of the chart's pane (the canvas top; the bottom edge is not measured) is the accepted leftover: printed on its own */
+    if (paneTop >= 0 && [E, S, ...(T !== undefined ? [T] : [])].some((y) => y - paneTop < 29)) notes.push(`${tag}: a level within 29 px of the pane's top edge (accepted leftover, printed)`);
   }
   return { draws, skipped, problems, notes };
 }
@@ -178,7 +179,7 @@ for (const [dir, breakout, side] of [['falling', 'up', 'BUY'], ['rising', 'down'
         const y = (r?: Rec) => (r ? r.y : NaN); const E = y(L.entry), S = y(L.stop), T = y(L.target), R = y(L.rr);
         rows.push(`H ${h}: entry ${E} stop ${S} target ${T} rr ${R} tight pairs ${tightPairs([L.entry, L.stop, L.target, L.rr])} tag touches ${tagTouch(rec, [L.entry, L.stop, L.target, L.rr])}`);
         /* EVERY DRAW recorded at this height is judged, not the last Entry with the first Stop */
-        { const fp = frameProblems(rec, side, swing); drawsRead += fp.draws; skippedAll += fp.skipped; if (fp.draws === 0) bad.push(`H ${h}: no draw was judged at this chart height (${fp.skipped} skipped)`); for (const p of fp.problems) bad.push(`H ${h} ${p}`); notesAll.push(...fp.notes.slice(0, 2).map((n) => `H ${h} ${n}`)); rows[rows.length - 1] += ` | ${fp.draws} judged, ${fp.skipped} skipped, ${fp.problems.length} problems, ${fp.notes.length} notes`; }
+        { const fp = frameProblems(rec, side, swing, await page.evaluate(() => (document.querySelector('.klc-canvas') as HTMLElement | null)?.getBoundingClientRect().top ?? -1)); drawsRead += fp.draws; skippedAll += fp.skipped; if (fp.draws === 0) bad.push(`H ${h}: no draw was judged at this chart height (${fp.skipped} skipped)`); for (const p of fp.problems) bad.push(`H ${h} ${p}`); notesAll.push(...fp.notes.slice(0, 2).map((n) => `H ${h} ${n}`)); rows[rows.length - 1] += ` | ${fp.draws} judged, ${fp.skipped} skipped, ${fp.problems.length} problems, ${fp.notes.length} notes`; }
       }
       await page.mouse.up();
       console.log(`[HEIGHTS] ${side} ${picked ? 'picked' : 'never picked'}: ${rows.length} heights\n  ${rows.join('\n  ')}`);
@@ -204,7 +205,7 @@ for (const [dir, breakout, side] of [['falling', 'up', 'BUY'], ['rising', 'down'
       console.log(`[WINDOW] ${side} 1280x${winH}: chart ${h} px: entry ${E} stop ${S} target ${T} rr ${R} tight pairs ${tightPairs([L.entry, L.stop, L.target, L.rr])} tag touches ${tagTouch(rec, [L.entry, L.stop, L.target, L.rr])}`);
       expect(L.entry && L.stop, 'a box needs an Entry and a Stop label').toBeTruthy();
       /* every draw recorded since the box appeared, judged by the round-3 rule (order of the three prices, none printed on another, R:R below Entry) */
-      const fp = frameProblems(rec, side, swing); console.log(`[WINDOW] ${side} 1280x${winH}: ${fp.draws} draws judged, ${fp.skipped} skipped, ${fp.problems.length} problems, ${fp.notes.length} notes ${JSON.stringify(fp.notes.slice(0, 2))}`);
+      const fp = frameProblems(rec, side, swing, await page.evaluate(() => (document.querySelector('.klc-canvas') as HTMLElement | null)?.getBoundingClientRect().top ?? -1)); console.log(`[WINDOW] ${side} 1280x${winH}: ${fp.draws} draws judged, ${fp.skipped} skipped, ${fp.problems.length} problems, ${fp.notes.length} notes ${JSON.stringify(fp.notes.slice(0, 2))}`);
       expect(fp.draws, 'no complete draw with a box was judged').toBeGreaterThan(0); expect(fp.skipped, `${fp.skipped} draws were skipped and only ${fp.draws} judged`).toBeLessThanOrEqual(fp.draws); expect(fp.problems, `${side} at 1280x${winH}: a draw has its labels in the wrong order or printed on each other`).toEqual([]);
     } finally { await ctx.close().catch(() => {}); }
   });
