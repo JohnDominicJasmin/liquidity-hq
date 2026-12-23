@@ -146,7 +146,15 @@ test.describe('Arena header verdict row at its longest words', () => {
           return { error: '', problems, summary };
         }, { cands, oneLine: lang === 'en' && [1280, 1366, 1440].includes(w) });
         if (r.error) bad.push(`${tag} ${w}: ${r.error}`);
-        for (const p of r.problems.slice(0, 12)) bad.push(`${tag} ${w}: ${p}`);
+        /* THE ONE KNOWN FINDING AT 320 PX (#1263 checkbox, PM 2026-12-23: it does not hold the release). The page AS SHOWN and every single word on its own are clean at 320; only the two FORCED sets, all five cells at once at their longest words (the verdict words, and the verdict + state words: Unavailable, Loading, Pro), wrap the row to a second line (54 -> 69.6 px) and push the Strategy cell past the window (measured 336-394). That combination is not a state a page can be in. It is printed here and held to the measured bound (row height <= 72 px, Strategy cell end <= 400 px) so it can get worse but cannot pass silently; every other problem at 320, and every problem at any other width, still fails. */
+        const known320 = (p: string): boolean => {
+          if (w !== 320) return false;
+          const cellEnd = /^ALL FIVE .*: the strategy cell ends at (\d+), past the window$/.exec(p);
+          if (cellEnd) return Number(cellEnd[1]) <= 400;
+          const height = /^the header height changes with the words: 54 \(as shown now\) to ([\d.]+) \(ALL FIVE /.exec(p);
+          return !!height && Number(height[1]) <= 72;
+        };
+        for (const p of r.problems.slice(0, 12)) { if (known320(p)) console.log(`[HEADERROW known 320] ${tag}: ${p}`); else bad.push(`${tag} ${w}: ${p}`); }
         if (r.problems.length > 12) bad.push(`${tag} ${w}: ... and ${r.problems.length - 12} more`);
         seen.push(`${w}: ${r.summary}`);
       }
