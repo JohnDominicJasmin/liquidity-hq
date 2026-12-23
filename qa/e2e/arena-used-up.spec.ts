@@ -16,6 +16,8 @@ test.skip(!process.env.QA_SWEEP, 'dispatch-only: set a matrix_* input on local-d
 const tabOf = (page: Page, id: string) => page.locator(`[data-testid="arena-tabs"] [data-arena-tab="${id}"]`).first();
 const quickOf = (page: Page) => page.locator('button.arena-quick-btn').first();
 const deepOf = (page: Page) => page.locator('button.arena-quick-btn + button').first();
+/* a used-up button is aria-disabled, and Playwright's click() treats aria-disabled as disabled and waits for it forever: the tap is a REAL mouse click at the button's centre instead */
+const tapAt = async (page: Page, loc: import('@playwright/test').Locator) => { await loc.scrollIntoViewIfNeeded({ timeout: 5_000 }).catch(() => {}); const b = await loc.boundingBox(); if (!b) throw new Error('no box to tap'); await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2); };
 
 async function open(browser: import('@playwright/test').Browser, w: number, h: number, theme: 'dark' | 'light', usage: { qu: number; ql: number; du: number; dl: number }) {
   const ctx = await signedInContext(browser, 'a', { viewport: { width: w, height: h }, theme });
@@ -25,7 +27,7 @@ async function open(browser: import('@playwright/test').Browser, w: number, h: n
   await page.route('**/api/grok', async (route) => {
     if (route.request().method() === 'GET') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ usage: { quick_used: usage.qu, quick_limit: usage.ql, deep_used: usage.du, deep_limit: usage.dl } }) });
     posts.push(route.request().postData() ?? '');
-    return route.fulfill({ status: 429, contentType: 'application/json', body: JSON.stringify({ error: 'RATE_LIMIT', usage: { quick_used: usage.ql, quick_limit: usage.ql, deep_used: usage.dl, deep_limit: usage.dl } }) });
+    return route.fulfill({ status: 429, contentType: 'application/json', body: JSON.stringify({ code: 'RATE_LIMIT', error: 'rate limited', usage: { quick_used: usage.ql, quick_limit: usage.ql, deep_used: usage.dl, deep_limit: usage.dl } }) });
   });
   await gotoSignedIn(page, '/arena?coin=btc&tf=15m'); await page.waitForTimeout(9000);
   return { ctx, page, posts };
@@ -71,7 +73,7 @@ for (const theme of ['dark', 'light'] as const) for (const w of [390, 768, 1440]
       await tabOf(page, 'market').click(); await page.waitForTimeout(700);
       for (const [name, btn] of [['Quick', quickOf(page)], ['Deep', deepOf(page)]] as const) {
         await tabOf(page, 'market').click(); await page.waitForTimeout(500);
-        await btn.click({ timeout: 8_000 }); await page.waitForTimeout(1200);
+        await tapAt(page, btn); await page.waitForTimeout(1200);
         if ((await tabOf(page, 'ai-read').getAttribute('aria-selected')) !== 'true') problems.push(`${name}: the tap did not open the Read tab`);
         const line = page.getByTestId('arena-usedup-line');
         if (!(await line.isVisible().catch(() => false))) problems.push(`${name}: the counts line is not visible`);
@@ -83,7 +85,7 @@ for (const theme of ['dark', 'light'] as const) for (const w of [390, 768, 1440]
       }
     } else {
       if (await page.getByTestId('arena-usedup-line').isVisible().catch(() => false)) problems.push('the counts line is shown from 981 px (they are beside the buttons already)');
-      await quickOf(page).click({ timeout: 8_000 }).catch(() => {}); await page.waitForTimeout(1000);
+      await tapAt(page, quickOf(page)).catch(() => {}); await page.waitForTimeout(1000);
     }
     if (posts.length) problems.push(`${posts.length} POST(s) to /api/grok after taps on used-up buttons`);
     console.log(`[U1] ${w} ${theme} problems ${JSON.stringify(problems)}`);
