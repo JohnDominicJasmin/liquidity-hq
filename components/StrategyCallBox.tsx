@@ -4,6 +4,7 @@ import { useLabels } from '@/lib/labels';
 import type { StrategyDef } from '@/lib/strategies';
 import type { StrategySignalState } from '@/lib/useStrategySignal';
 import { priceText } from '@/lib/numberFormat';
+import { currencyPrefix } from '@/lib/coins';
 import { watchedItems } from '@/lib/strategies/chartDrawings';
 import { strategyReasonText } from '@/lib/strategies/reason';
 
@@ -18,10 +19,15 @@ import { strategyReasonText } from '@/lib/strategies/reason';
 interface Props {
   def: StrategyDef;
   state: StrategySignalState;
+  /** The coin the call is for: its prices carry ITS currency sign (HK$ on a Hong Kong listing), not a bare "$". */
+  coin?: string;
 }
 
-export default function StrategyCallBox({ def, state }: Props) {
+export default function StrategyCallBox({ def, state, coin }: Props) {
   const { t } = useLabels();
+  /* priceText writes "$". On a coin quoted in another currency (the Hong Kong rows, "HK$") that is the wrong currency, so every price this box prints goes through here: for a dollar coin it is the same string, untouched. */
+  const sign = currencyPrefix(coin);
+  const money = (s: string) => (sign === '$' ? s : s.split('$').join(sign));
   /* The description is ONE line with an ellipsis; the toggle opens it in place (owner, 2026-11-15: the box took too much room). Opened text is the user's own action, so it is not part of the reserve. */
   const [openFor, setOpenFor] = useState<string | null>(null);
   const open = openFor === def.id;
@@ -31,7 +37,7 @@ export default function StrategyCallBox({ def, state }: Props) {
   /* THE SAME GEOMETRY THE CHART DRAWS, AS TEXT (owner, 2026-11-19: the chart shows it, the panel names it in one short line): the levels, the box edges of a zone and where each line ends now. */
   const watched = watchedItems(r);
   /* The same sentence the AI read is handed for this strategy (lib/strategies/reason.ts). */
-  const reason = r ? strategyReasonText(def, r, t) : '';
+  const reason = r ? strategyReasonText(def, r, t, sign) : '';
   /* FLAT, ANSWER FIRST (owner, 2026-11-15, PM distill pass): no card inside the panel's card and no name heading (the dropdown above already shows it). Order: the call (verdict, reason, invalidation) in the
      reserved .strat-call-dyn block, then the one-line description with its Expand / Collapse link, then "Signals, not predictions" directly after it. Spare reserved height falls at the bottom of the call block. */
   return (
@@ -88,19 +94,19 @@ export default function StrategyCallBox({ def, state }: Props) {
           {(watched.length > 0 || (r.verdict !== 'wait' && typeof r.params.inv === 'number')) && (
             <p className={open ? undefined : 'strat-call-levels'} style={{ margin: 0, fontSize: 'var(--fs-caption)', color: 'var(--txt2)', lineHeight: 1.35 }}>
               {r.verdict !== 'wait' && typeof r.params.inv === 'number' && (
-                <span data-testid="strategy-call-invalidation">{t('STRAT_INVALIDATION', { price: priceText(r.params.inv) })}</span>
+                <span data-testid="strategy-call-invalidation">{t('STRAT_INVALIDATION', { price: money(priceText(r.params.inv)) })}</span>
               )}
               {r.verdict !== 'wait' && typeof r.params.inv === 'number' && watched.length > 0 && ' · '}
               {watched.length > 0 && (
                 <span data-testid="strategy-call-watching">
                   <span style={{ fontWeight: 600 }}>{t('STRAT_WATCHING')}: </span>
-                  {watched.map(l => `${t(l.labelKey, l.labelParams)} ${l.price}`).join(', ')}
+                  {watched.map(l => `${t(l.labelKey, l.labelParams)} ${money(l.price)}`).join(', ')}
                 </span>
               )}
             </p>
           )}
           {state.marketClosed && (
-            <p data-testid="strategy-call-market-closed" style={{ margin: 0, fontSize: 'var(--fs-caption)', color: 'var(--txt2)', lineHeight: 1.35 }}>{t('STRAT_MKT_CLOSED_NOTE', { price: priceText(state.marketClosed.lastClose) })}</p>
+            <p data-testid="strategy-call-market-closed" style={{ margin: 0, fontSize: 'var(--fs-caption)', color: 'var(--txt2)', lineHeight: 1.35 }}>{t('STRAT_MKT_CLOSED_NOTE', { price: money(priceText(state.marketClosed.lastClose)) })}</p>
           )}
           {open && r.verdict !== 'wait' && r.params.liq === true && (
             <p style={{ margin: 0, fontSize: 'var(--fs-caption)', color: 'var(--txt2)' }}>{t('STRAT_LIQ_NOTE')}</p>
