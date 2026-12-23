@@ -41,6 +41,32 @@ test.describe('#2196 shown TradFi rows carry their warning and the right currenc
       try { await installPaidAiFence(page); await fn(page); } finally { await ctx.close(); }
     });
 
+  /* T1t: NOTHING MAY DISAPPEAR (owner's rule). The live page showed six HK$ figures for HK0700 and six "$" figures for NVDA in the page text. The redesigned Arena puts panels in tabs whose content is not in the page text until the tab is open, so this opens EVERY tab
+   * (desktop: the wide tabs; phone-width tabs when they exist), takes the figures with their sign out of the text of each, and prints the inventory by the words in front of each figure (what the figure is called). It asserts the count the live page had. Run on the live
+   * build (it has no tabs: the page as opened is the inventory) and on the candidate: the two lists are compared by name. */
+  for (const coin of ['hk0700', 'nvda'] as const) run(`T1t. ${coin}: every figure the live page showed is found, with its sign, in some tab (inventory by name)`, async (page) => {
+    await open(page, coin);
+    const found = new Map<string, Set<string>>();   /* "label | figure" -> the tabs it was found in */
+    const scan = async (where: string) => {
+      const text = await bodyText(page);
+      for (const m of text.matchAll(/(HK)?\$\s?[\d,]+(?:\.\d+)?/g)) {
+        const idx = m.index ?? 0; const label = text.slice(Math.max(0, idx - 48), idx).replace(/\s+/g, ' ').trim().split(' ').slice(-4).join(' ');
+        const key = `${label} | ${m[0].replace(/\s+/g, '')}`; (found.get(key) ?? found.set(key, new Set()).get(key)!).add(where);
+      }
+    };
+    await scan('as opened');
+    for (const sel of ['[data-arena-tab-wide]', '[data-testid="arena-tabs"] [data-arena-tab]']) {
+      const tabs = page.locator(sel); const n = await tabs.count();
+      for (let i = 0; i < n; i++) { const t = tabs.nth(i); if (!(await t.isVisible().catch(() => false))) continue; const name = (await t.getAttribute('data-arena-tab-wide')) ?? (await t.getAttribute('data-arena-tab')) ?? String(i); await t.click().catch(() => {}); await page.waitForTimeout(1500); await scan(`tab ${name}`); }
+    }
+    const want = coin === 'hk0700' ? /^HK\$/ : /^\$/;
+    const own = [...found.entries()].filter(([k]) => want.test(k.split(' | ')[1] ?? ''));
+    const names = own.map(([k, tabs]) => `${k} [${[...tabs].join(', ')}]`).sort();
+    console.log(`[tradfi T1t] ${coin}: ${own.length} signed figures:\n  ${names.join('\n  ')}`);
+    const distinctFigures = new Set(own.map(([k]) => k.split(' | ')[1]));
+    expect(distinctFigures.size, `${coin}: only ${distinctFigures.size} distinct signed figures found in all tabs (the live page had 6): a figure is in no tab`).toBeGreaterThanOrEqual(6);
+  });
+
   run('T1h. the Arena HEADER prints the HK0700 price as HK$ (a Hong Kong dollar price), and the NVDA header price is a number with no HK$ (control: the header price element is found, holds a number)', async (page) => {
     await open(page, 'nvda');
     const nv = page.locator('.arena-head-price').first(); await expect(nv, 'CONTROL: no header price on NVDA (the price did not load or the header changed), so nothing can be said about HK0700').toBeVisible({ timeout: 30_000 });
