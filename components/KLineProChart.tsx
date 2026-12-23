@@ -1,6 +1,7 @@
 'use client';
 import { useUndoDelete } from '@/components/UndoToast';
 import { deadlineSignal } from '@/lib/deadlineSignal';
+import { placeEntryAndRr, type BoxLabel } from '@/lib/boxLabelPlacement';
 import { CHART_H_MIN, CHART_H_MAX, CHART_H_SERVER_MAX, chartHeightMax } from '@/lib/chartHeightLimits';
 import { useEffect, useLayoutEffect, useRef, useState, useCallback, useId } from 'react';
 import type { Chart as KChart, DataLoader, OverlayCreate, Period } from 'klinecharts';
@@ -2147,20 +2148,25 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
               if (y > H - 10) return { y: H - 10, text: `${text} ↓` };
               return { y, text: narrow ? short : text };
             };
+            let targetLabel: BoxLabel | null = null;
             if (d.hasTarget && t && [t.x, t.y].every(isFinite)) {
               out.push({ type: 'rect', attrs: { x: x0, y: Math.min(e.y, t.y), width: x1 - x0, height: Math.max(Math.abs(e.y - t.y), 1) }, styles: { style: 'stroke_fill', color: withAlpha(green, 0.16), borderColor: green, borderSize: 1 } });
               const tp = pin(apart(t.y < e.y ? t.y + 3 : t.y - 3, t.y < e.y ? -1 : 1), d.targetText, 'T');
-              out.push({ type: 'text', attrs: { x: outLab ? x1 + 6 : x1 - 4, y: keepSide(clearOfSrTags(tp.y, t.y < e.y ? 6 : -6, tagC, 10, H - 4), t.y < e.y), text: tp.text, align: outLab ? 'left' : 'right', baseline: t.y < e.y ? 'top' : 'bottom' }, styles: { color: green, size: 10, weight: '700' } });
+              targetLabel = { y: keepSide(clearOfSrTags(tp.y, t.y < e.y ? 6 : -6, tagC, 10, H - 4), t.y < e.y), hang: t.y < e.y, above: t.y < e.y };
+              out.push({ type: 'text', attrs: { x: outLab ? x1 + 6 : x1 - 4, y: targetLabel.y, text: tp.text, align: outLab ? 'left' : 'right', baseline: t.y < e.y ? 'top' : 'bottom' }, styles: { color: green, size: 10, weight: '700' } });
             }
             out.push({ type: 'rect', attrs: { x: x0, y: Math.min(e.y, s.y), width: x1 - x0, height: Math.max(Math.abs(e.y - s.y), 1) }, styles: { style: 'stroke_fill', color: withAlpha(red, 0.16), borderColor: red, borderSize: 1 } });
             const sp = pin(apart(s.y > e.y ? s.y - 3 : s.y + 3, s.y > e.y ? 1 : -1), d.stopText, 'S');
-            out.push({ type: 'text', attrs: { x: outLab ? x1 + 6 : x1 - 4, y: keepSide(clearOfSrTags(sp.y, s.y > e.y ? -6 : 6, tagC, 10, H - 4), s.y < e.y), text: sp.text, align: outLab ? 'left' : 'right', baseline: s.y > e.y ? 'bottom' : 'top' }, styles: { color: red, size: 10, weight: '700' } });
+            const stopLabel: BoxLabel = { y: keepSide(clearOfSrTags(sp.y, s.y > e.y ? -6 : 6, tagC, 10, H - 4), s.y < e.y), hang: s.y <= e.y, above: s.y < e.y };
+            out.push({ type: 'text', attrs: { x: outLab ? x1 + 6 : x1 - 4, y: stopLabel.y, text: sp.text, align: outLab ? 'left' : 'right', baseline: s.y > e.y ? 'bottom' : 'top' }, styles: { color: red, size: 10, weight: '700' } });
             out.push({ type: 'line', attrs: { coordinates: [{ x: outLab ? Math.max(0, x0 - 120) : x0, y: e.y }, { x: x1, y: e.y }] }, styles: { style: 'solid', color: ink, size: 1 } });
             /* THE ENTRY AND R:R TEXT FOLLOW THE LABELS (owner 2026-12-21): when the strategy's box puts its labels outside it, these two lines sit just right of the box, so `x0` inside this block is that edge; the Draw Structure box and a narrow chart keep the entry candle's own x0. */
             {
               const x0 = outLab ? x1 + 2 : Math.max(0, e.x);
-              if (!d.entryLabelled) out.push({ type: 'text', attrs: { x: x0 + 4, y: clearOfSrTags(e.y - 3, -6, tagC, 10, H - 4), text: narrow ? 'E' : d.entryText, align: 'left', baseline: 'bottom' }, styles: { color: ink, size: 10, weight: '700' } });
-              if (d.rrText) out.push({ type: 'text', attrs: { x: x0 + 4, y: clearOfSrTags(e.y + 3, 6, tagC, 10, H - 4), text: d.rrText, align: 'left', baseline: 'top' }, styles: { color: ink, size: 10, weight: '700' } });
+              /* ENTRY AND R:R STAY ON THEIR SIDE OF THE STOP AND TARGET LABELS (QA run 51364719510, CB3 at 1280: "Entry" 37 px above the Stop label after a 7 px resize). Unchanged wherever the natural place keeps the order; see lib/boxLabelPlacement.ts. */
+              const placed = placeEntryAndRr(clearOfSrTags(e.y - 3, -6, tagC, 10, H - 4), clearOfSrTags(e.y + 3, 6, tagC, 10, H - 4), targetLabel ? [stopLabel, targetLabel] : [stopLabel], H, !d.entryLabelled);
+              if (!d.entryLabelled) out.push({ type: 'text', attrs: { x: x0 + 4, y: placed.entry, text: narrow ? 'E' : d.entryText, align: 'left', baseline: 'bottom' }, styles: { color: ink, size: 10, weight: '700' } });
+              if (d.rrText) out.push({ type: 'text', attrs: { x: x0 + 4, y: placed.rr, text: d.rrText, align: 'left', baseline: 'top' }, styles: { color: ink, size: 10, weight: '700' } });
             }
             out.push({ type: 'text', attrs: { x: 6, y: (bounding?.height ?? 300) - 6, text: d.caption, align: 'left', baseline: 'bottom' }, styles: { color: ink, size: 10, weight: '400' } });
             if (d.status) out.push({ type: 'text', attrs: { x: 6, y: (bounding?.height ?? 300) - 20, text: d.status, align: 'left', baseline: 'bottom' }, styles: { color: ink, size: 10, weight: '700' } });
