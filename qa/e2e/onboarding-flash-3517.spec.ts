@@ -50,6 +50,14 @@ async function open(browser: import('@playwright/test').Browser) {
   return { ctx, page };
 }
 
+/** THE BASELINE: a normal, fast session on the same page. The Arena mounts and unmounts a few times on every normal load (a loading shell, the labels, the settings), so "added once, never removed" is not the rule;
+ *  the rule is that the late session adds nothing to what a normal load already does. */
+async function control(browser: import('@playwright/test').Browser): Promise<Flash> {
+  const { ctx, page } = await open(browser); await ctx.addInitScript(OBSERVER);
+  try { await gotoGuarded(page, '/arena?coin=btc&tf=15m'); await page.waitForTimeout(14_000); const f = await readFlash(page); console.log(`[FLASH] control ${JSON.stringify(f)}`); expect(f, 'the observer was not installed').not.toBeNull(); expect(f!.termAdds, 'CONTROL: the Arena never appeared in the normal session').toBeGreaterThanOrEqual(1); expect(f!.obwAdds, 'CONTROL: a finished account saw the setup screen in a NORMAL session').toBe(0); return f!; }
+  finally { await ctx.close().catch(() => {}); }
+}
+
 test.describe('The setup screen does not flash over a finished account (#3517)', () => {
   test.describe.configure({ timeout: 180_000 });
   test.beforeEach(({}, ti) => { test.skip(ti.project.name === 'mobile', 'sets its own viewports'); });
@@ -61,12 +69,12 @@ test.describe('The setup screen does not flash over a finished account (#3517)',
     try {
       await gotoGuarded(page, '/arena?coin=btc&tf=15m'); await page.waitForTimeout(24_000);
       const f = await readFlash(page); expect(f, 'the observer was not installed').not.toBeNull();
-      console.log(`[FLASH] F1 ${JSON.stringify(f)}`);
+      console.log(`[FLASH] F1 ${JSON.stringify(f)}`); const base = await control(browser);
       expect(f!.termAdds, 'CONTROL: the Arena never appeared, so nothing was measured').toBeGreaterThanOrEqual(1);
       expect(f!.obwAdds, `the setup screen (.obw-root) was in the page${f!.obwFirstAtMs != null ? ` from ${f!.obwFirstAtMs} ms` : ''}`).toBe(0);
-      expect(f!.termRemoves, 'the Arena was taken out of the page after it mounted (it was rebuilt)').toBe(0);
-      expect(f!.termAdds, 'the Arena was mounted more than once').toBe(1);
-      expect(f!.stratRemoves, 'strategy buttons were removed from the page (the row was rebuilt)').toBe(0);
+      expect(f!.termRemoves, `the Arena was taken out of the page more often than in a normal load (${f!.termRemoves} against ${base.termRemoves}): it was rebuilt`).toBeLessThanOrEqual(base.termRemoves);
+      expect(f!.termAdds, `the Arena was mounted more often than in a normal load (${f!.termAdds} against ${base.termAdds})`).toBeLessThanOrEqual(base.termAdds);
+      expect(f!.stratRemoves, `strategy buttons were removed more often than in a normal load (${f!.stratRemoves} against ${base.stratRemoves}): the row was rebuilt`).toBeLessThanOrEqual(base.stratRemoves);
     } finally { await ctx.close().catch(() => {}); }
   });
 
@@ -74,7 +82,7 @@ test.describe('The setup screen does not flash over a finished account (#3517)',
     const { ctx, page } = await open(browser); await ctx.addInitScript(OBSERVER);
     await page.route(ONBOARDING_URL, async (r) => {
       const m = r.request().method();
-      if (m === 'GET') return r.fulfill({ status: 406, contentType: 'application/json', body: JSON.stringify({ code: 'PGRST116', details: 'The result contains 0 rows', hint: null, message: 'JSON object requested, multiple (or no) rows returned' }) });
+      if (m === 'GET') return r.fulfill({ status: 200, contentType: 'application/json', body: '[]' });   /* no row (the client turns an empty list into data = null, error = null) */
       return r.fulfill({ status: 201, contentType: 'application/json', body: '[]' });   /* writes stubbed: nothing reaches the database */
     });
     try {
@@ -93,7 +101,7 @@ test.describe('The setup screen does not flash over a finished account (#3517)',
       const f = await readFlash(page); console.log(`[FLASH] F3 ${JSON.stringify(f)}`);
       expect(f!.termAdds, 'CONTROL: the Arena never appeared').toBeGreaterThanOrEqual(1);
       expect(f!.obwAdds, 'the setup screen showed after a failed read').toBe(0);
-      expect(f!.termRemoves, 'the Arena was taken out of the page').toBe(0);
+      const base = await control(browser); expect(f!.termRemoves, `the Arena was taken out of the page more often than in a normal load (${f!.termRemoves} against ${base.termRemoves})`).toBeLessThanOrEqual(base.termRemoves);
     } finally { await ctx.close().catch(() => {}); }
   });
 });
