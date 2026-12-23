@@ -33,12 +33,12 @@ function candleRows(kind: 'box' | 'control'): Array<[number, number, number, num
 
 async function pickOne(page: Page, id: string): Promise<void> {
   const dropdown = page.locator('[data-testid="strategy-set-select"]');
-  if (await dropdown.count()) { await dropdown.selectOption(id); return; }   /* the live build: one dropdown */
+  if (await dropdown.first().isVisible()) { await dropdown.selectOption(id); return; }   /* the live build: one visible dropdown (the new build keeps a hidden one in the page, which selectOption would wait on for ever) */
   await pickStrategy(page, id);
 }
 async function canPick(page: Page, id: string): Promise<boolean> {
   const dropdown = page.locator('[data-testid="strategy-set-select"]');
-  if (await dropdown.count()) return dropdown.evaluate((el, v) => Array.from((el as HTMLSelectElement).options).some((o) => o.value === v && !o.disabled), id);
+  if (await dropdown.first().isVisible()) return dropdown.evaluate((el, v) => Array.from((el as HTMLSelectElement).options).some((o) => o.value === v && !o.disabled), id);
   const b = page.locator(`[data-arena-part="strategy-picker"] [data-arena-strategy="${id}"]`).first();
   return (await b.count()) > 0 && (await b.isEnabled());
 }
