@@ -27,6 +27,8 @@ const valueOf = async (page: Page, attr: 'aria-valuenow' | 'aria-valuemax' | 'ar
 /** The chart's own height: .klc-canvas (the wrapper .klc-canvas-wrap also holds the drag bar under it). */
 const wrapHeight = (page: Page) => page.evaluate(() => Math.round((document.querySelector('.klc-canvas') as HTMLElement | null)?.getBoundingClientRect().height ?? -1));
 const scrollY = (page: Page) => page.evaluate(() => Math.round(window.scrollY));
+const scrolled = (page: Page) => page.evaluate(() => { let total = Math.round(window.scrollY); const where: string[] = []; if (total) where.push('window'); for (const e of Array.from(document.querySelectorAll('body *')) as HTMLElement[]) { if (e.scrollTop > 0 && e.scrollHeight > e.clientHeight + 4) { const cs = getComputedStyle(e); if (/(auto|scroll|overlay)/.test(cs.overflowY)) { total += Math.round(e.scrollTop); where.push(`${e.tagName.toLowerCase()}.${String(e.className).slice(0, 30)}`); } } } return { total, where }; });
+const resetScroll = (page: Page) => page.evaluate(() => { window.scrollTo(0, 0); for (const e of Array.from(document.querySelectorAll('body *')) as HTMLElement[]) { if (e.scrollTop > 0) e.scrollTop = 0; } });
 const settle = (page: Page, ms = 600) => page.waitForTimeout(ms);
 const barCentre = async (page: Page) => { const b = (await page.locator(BAR).first().boundingBox())!; return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
 
@@ -168,15 +170,15 @@ test.describe('The chart maximum height', () => {
       await page.reload({ waitUntil: 'domcontentloaded' }); await page.locator(BAR).first().waitFor({ state: 'visible', timeout: 60_000 }); await page.waitForTimeout(5000);
       expect(await valueOf(page, 'aria-valuenow'), 'the phone height did not survive a reload').toBe(cap);
       /* the page scrolls at all (a swipe from the top of the screen, outside the chart), and a swipe that starts ON the chart does too */
-      await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(400);
-      const pageH = await page.evaluate(() => ({ doc: document.documentElement.scrollHeight, win: innerHeight })); const ya = await scrollY(page);
+      await resetScroll(page); await page.waitForTimeout(400);
+      const pageH = await page.evaluate(() => ({ doc: document.documentElement.scrollHeight, win: innerHeight })); const ya = (await scrolled(page)).total;
       await cdp.send('Input.synthesizeScrollGesture', { x: 195, y: 60, yDistance: -320, speed: 800, gestureSourceType: 'touch' }); await page.waitForTimeout(800);
-      const yb = await scrollY(page); console.log(`[CHARTMAX] M4: page ${pageH.doc} px tall in a ${pageH.win} window; a swipe from the top (outside the chart) moved scrollY ${ya} -> ${yb}`);
+      const yb = (await scrolled(page)).total; console.log(`[CHARTMAX] M4: page ${pageH.doc} px tall in a ${pageH.win} window; a swipe from the top (outside the chart) moved scrollY ${ya} -> ${yb}`);
       expect(yb, `a swipe from outside the chart did not scroll the page (scrollY ${ya} to ${yb}, page ${pageH.doc} in ${pageH.win}): the page cannot be scrolled`).toBeGreaterThan(ya + 40);
-      await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(400);
-      const box = (await page.locator('.klc-canvas').first().boundingBox())!; const cx = Math.round(box.x + box.width / 2), cy = Math.round(Math.max(box.y + 60, Math.min(box.y + box.height / 2, H - 120))); const y0 = await scrollY(page);
+      await resetScroll(page); await page.waitForTimeout(400);
+      const box = (await page.locator('.klc-canvas').first().boundingBox())!; const cx = Math.round(box.x + box.width / 2), cy = Math.round(Math.max(box.y + 60, Math.min(box.y + box.height / 2, H - 120))); const y0 = (await scrolled(page)).total;
       await cdp.send('Input.synthesizeScrollGesture', { x: cx, y: cy, yDistance: -320, speed: 800, gestureSourceType: 'touch' }); await page.waitForTimeout(800);
-      const y1 = await scrollY(page); console.log(`[CHARTMAX] M4: a swipe ON the chart (${cx},${cy}) moved scrollY ${y0} -> ${y1}`);
+      const y1 = (await scrolled(page)).total; console.log(`[CHARTMAX] M4: a swipe ON the chart (${cx},${cy}) moved scrollY ${y0} -> ${y1}`);
       expect(y1, `a swipe on the chart at its maximum did not scroll the page (scrollY ${y0} to ${y1}): the chart traps the visitor`).toBeGreaterThan(y0 + 40);
       /* a saved height above the cap is capped on load, a lower one survives */
       await page.evaluate(() => { localStorage.setItem('lhq_chart_height', '1000'); }); await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForTimeout(6000);

@@ -14,7 +14,9 @@ test.skip(!AUTH_READY, AUTH_SKIP_REASON);
 test.skip(!process.env.QA_SWEEP, 'dispatch-only: set a matrix_* input on local-db-e2e.yml');
 
 const W = 390, H = 844;
-const scrollY = (page: Page) => page.evaluate(() => Math.round(window.scrollY));
+/** HOW MUCH THE PAGE HAS SCROLLED: the window's scrollY plus the scrollTop of every scrolling container (the app may scroll inside a container, not the window). A first version read window.scrollY only and saw 0 on every build, from every starting point (2026-12-23). */
+const scrolled = (page: Page) => page.evaluate(() => { let total = Math.round(window.scrollY); const where: string[] = []; if (total) where.push('window'); for (const e of Array.from(document.querySelectorAll('body *')) as HTMLElement[]) { if (e.scrollTop > 0 && e.scrollHeight > e.clientHeight + 4) { const cs = getComputedStyle(e); if (/(auto|scroll|overlay)/.test(cs.overflowY)) { total += Math.round(e.scrollTop); where.push(`${e.tagName.toLowerCase()}.${String(e.className).slice(0, 30)}`); } } } return { total, where }; });
+const resetScroll = (page: Page) => page.evaluate(() => { window.scrollTo(0, 0); for (const e of Array.from(document.querySelectorAll('body *')) as HTMLElement[]) { if (e.scrollTop > 0) e.scrollTop = 0; } });
 
 async function measure(browser: import('@playwright/test').Browser, label: string, saved: string | null) {
   const ctx = await signedInContext(browser, 'a', { viewport: { width: W, height: H }, theme: 'dark', context: { hasTouch: true, isMobile: true } });
@@ -25,15 +27,15 @@ async function measure(browser: import('@playwright/test').Browser, label: strin
     const cdp = await ctx.newCDPSession(page);
     const geo = await page.evaluate(() => { const c = (document.querySelector('.klc-canvas') ?? document.querySelector('.klc-canvas-wrap')) as HTMLElement | null; const r = c?.getBoundingClientRect(); const bar = (document.querySelector('.klc-resize-handle') as HTMLElement | null)?.getBoundingClientRect(); return { chartTop: r ? Math.round(r.top + window.scrollY) : -1, chartH: r ? Math.round(r.height) : -1, barBottom: bar ? Math.round(bar.bottom + window.scrollY) : (r ? Math.round(r.bottom + window.scrollY) : -1), pageH: document.documentElement.scrollHeight }; });
     const swipe = async (name: string, x: number, y: number) => {
-      await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(500); const y0 = await scrollY(page);
+      await resetScroll(page); await page.waitForTimeout(500); const y0 = (await scrolled(page)).total;
       await cdp.send('Input.synthesizeScrollGesture', { x, y, yDistance: -300, speed: 700, gestureSourceType: 'touch' }); await page.waitForTimeout(900);
-      const y1 = await scrollY(page); return { name, x, y, y0, y1, moved: y1 - y0 };
+      const after = await scrolled(page); const y1 = after.total; return { name, x, y, y0, y1, moved: y1 - y0, where: after.where.join('+') };
     };
     const chartMid = Math.round(Math.min(geo.chartTop + geo.chartH / 2, H - 100)); const below = geo.barBottom + 40;
     const results = [await swipe('on the chart', Math.round(W / 2), Math.max(80, chartMid))];
     if (below < H - 60) results.push(await swipe('below the chart', Math.round(W / 2), below));
     results.push(await swipe('top of the screen (app bar)', Math.round(W / 2), 60));
-    console.log(`[SWIPE] ${label}: chart ${geo.chartH} px (top ${geo.chartTop}), bar bottom ${geo.barBottom}, page ${geo.pageH} px in a ${H} window; ${results.map((r) => `${r.name} @y${r.y}: ${r.y0} -> ${r.y1} (${r.moved >= 0 ? '+' : ''}${r.moved})`).join('; ')}`);
+    console.log(`[SWIPE] ${label}: chart ${geo.chartH} px (top ${geo.chartTop}), bar bottom ${geo.barBottom}, page ${geo.pageH} px in a ${H} window; ${results.map((r) => `${r.name} @y${r.y}: ${r.y0} -> ${r.y1} (${r.moved >= 0 ? '+' : ''}${r.moved}${r.where ? ' in ' + r.where : ''})`).join('; ')}`);
     return { geo, results };
   } finally { await ctx.close().catch(() => {}); }
 }
