@@ -6,11 +6,14 @@
  *   shots 390 / 768 / 1280, dark and light, with the read drawn (attached to the report)
  * WHAT IT CANNOT PROVE: that the text of a real AI read matches what is drawn; which strategies have a live call on a REAL market (the fixture candles decide here). */
 import { test, expect, type Page } from '@playwright/test';
+import { synthTickerData } from '../syntheticMarket.mjs';
 import { signedInContext, gotoSignedIn, openStrategyPanel, pickStrategy, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
 import { installSyntheticSocket } from './_fixtures';
 
 type Snap = { candles: Array<{ close: number; high: number; low: number }>; overlays: Array<{ name: string; groupId?: string; label?: string | null; extendData?: unknown; points: Array<{ value?: number }> }> };
+/** The live BTC price the page holds right now: the runner's synthetic ticker, a function of the clock (see RC1o). */
+const live = () => Number(synthTickerData('BTCUSDT').c);
 const snapOf = (page: Page) => page.evaluate(() => (window as unknown as { __LHQ_QA_CHART__?: { get: () => unknown } }).__LHQ_QA_CHART__?.get() ?? null) as Promise<Snap | null>;
 const group = (s: Snap | null, g: string) => (s?.overlays ?? []).filter((o) => o.groupId === g);
 const init = () => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); localStorage.setItem('lhq_lang_v1', 'en'); } catch { /* private */ } };
@@ -44,14 +47,14 @@ test.describe('Arena read on chart', () => {
   test.beforeEach(({}, ti) => { test.skip(ti.project.name === 'mobile', 'sets its own viewports'); });
 
   test('RC1 a Quick read draws its levels and one band; a single price draws no band; Clear removes; a new read draws again', async ({ browser }, ti) => {
-    const { ctx, page, price, ref } = await open(browser, 1280, 'dark', (p) => readBody(p, `liquidations cluster ${Math.round(p * 0.95)}-${Math.round(p * 0.96)}`));
+    const { ctx, page, price, ref } = await open(browser, 1280, 'dark', (p) => readBody(p, `liquidations cluster ${Math.round(live() * 0.95)}-${Math.round(live() * 0.96)}`));
     try {
       const quick = page.locator('button.arena-quick-btn').first();
       await quick.click(); await expect(page.locator('[data-arena-part="drawn-from"]'), 'no "Drawn from" line after a read').toBeVisible({ timeout: 30_000 });
       await expect(page.locator('[data-arena-part="drawn-from"]')).toContainText(/quick read/i); await page.waitForTimeout(2500);
       let s = await snapOf(page); const read = group(s, 'read_overlay'); const lines = read.filter((o) => o.name === 'strategyLevelLine'), bands = read.filter((o) => o.name === 'readBand');
-      console.log(`[READCHART] RC1 lines ${lines.length} bands ${bands.length} prices ${JSON.stringify(lines.map((o) => o.points[0]?.value))}; page price ${price()}, snapshot price ${ref()}, band asked ${Math.round(price() * 0.95)}-${Math.round(price() * 0.96)}`);
-      expect(lines.length, 'the read draws its lines (4 levels + 2 fixed, at most 6)').toBeGreaterThanOrEqual(4); expect(lines.length).toBeLessThanOrEqual(6); expect(bands.length, `a raidTarget range draws exactly one band (page price ${price()}, snapshot price ${ref()}, range asked ${Math.round(price() * 0.95)}-${Math.round(price() * 0.96)})`).toBe(1);
+      console.log(`[READCHART] RC1 lines ${lines.length} bands ${bands.length} prices ${JSON.stringify(lines.map((o) => o.points[0]?.value))}; page candle price ${price()}, live ticker price ${live()}, snapshot price ${ref()}, band asked ${Math.round(live() * 0.95)}-${Math.round(live() * 0.96)}`);
+      expect(lines.length, 'the read draws its lines (4 levels + 2 fixed, at most 6)').toBeGreaterThanOrEqual(4); expect(lines.length).toBeLessThanOrEqual(6); expect(bands.length, `a raidTarget range draws exactly one band (page candle price ${price()}, live ticker price ${live()}, snapshot price ${ref()}, range asked ${Math.round(live() * 0.95)}-${Math.round(live() * 0.96)})`).toBe(1);
       const p0 = price(); for (const o of lines) { const v = o.points[0]?.value ?? 0; expect(Math.abs(v - p0) / p0, `a line at ${v} is more than 10% from the price ${p0}`).toBeLessThan(0.1); }
       await ti.attach('read-on-chart-1280-dark', { body: await page.screenshot(), contentType: 'image/png' });
       await page.locator('[data-testid="clear-from-chart"]').click(); await page.waitForTimeout(1500);
@@ -65,19 +68,19 @@ test.describe('Arena read on chart', () => {
     } finally { await b.ctx.close().catch(() => {}); }
   });
 
-  /* RC1o: the band's limit. The range is placed from the PAGE'S OWN price (the one the read was made at), never from the snapshot route's price (the two differ by a few percent on a runner, which dropped the old 0.72-0.73 band: the app draws a band only when its high is at least 0.7 x that price). RC1 sits 4-5% below the price (far inside the limit); this one sits 32-34% below it (hi < 0.7 x price) and must draw NO band, but still its levels. */
+  /* RC1o: the band's limit. WHAT THE APP COMPARES: it draws a band only when the range's high is at least 0.7 x the price the read was made at (lib/readOnChart.ts parseRaidRange), and that price is the page's LIVE ticker (store price at the click), which on a runner is the synthetic ticker: 69000 x (1 + a drift of up to +-4.5% that follows the clock, qa/syntheticMarket.mjs candleAt). It is NOT the chart's last candle (about 47k) and NOT the snapshot route's flat 69000. The old band (0.72-0.73 x 69000 = 49.7-50.4k) was dropped whenever the live price drifted above 71.96k (04:41 UTC on 2026-12-23 and for hours around it) while it drew at other hours. So the band is placed from the same synthetic function the page's socket uses, at the moment the read is served: RC1 sits 4-5% under it (far inside the limit), this case sits 32-34% under it (high < 0.7 x price) and must draw NO band, but still its lines. */
   test('RC1o a raidTarget range beyond the limit (32-34% from the price) draws no band, and the read still draws its lines', async ({ browser }) => {
-    const { ctx, page, price } = await open(browser, 1280, 'dark', (p) => readBody(p, `liquidations cluster ${Math.round(p * 0.66)}-${Math.round(p * 0.68)}`));
+    const { ctx, page, price } = await open(browser, 1280, 'dark', (p) => readBody(p, `liquidations cluster ${Math.round(live() * 0.66)}-${Math.round(live() * 0.68)}`));
     try {
       await page.locator('button.arena-quick-btn').first().click(); await expect(page.locator('[data-arena-part="drawn-from"]'), 'no "Drawn from" line after a read').toBeVisible({ timeout: 30_000 }); await page.waitForTimeout(2500);
       const read = group(await snapOf(page), 'read_overlay'); const lines = read.filter((o) => o.name === 'strategyLevelLine'), bands = read.filter((o) => o.name === 'readBand');
-      console.log(`[READCHART] RC1o lines ${lines.length} bands ${bands.length}; page price ${price()}, range asked ${Math.round(price() * 0.66)}-${Math.round(price() * 0.68)}`);
-      expect(lines.length, 'the lines are still drawn').toBeGreaterThanOrEqual(4); expect(bands.length, `a range 32-34% below the price draws no band (page price ${price()})`).toBe(0);
+      console.log(`[READCHART] RC1o lines ${lines.length} bands ${bands.length}; page candle price ${price()}, live ticker price ${live()}, range asked ${Math.round(live() * 0.66)}-${Math.round(live() * 0.68)}`);
+      expect(lines.length, 'the lines are still drawn').toBeGreaterThanOrEqual(4); expect(bands.length, `a range 32-34% below the price draws no band (live ticker price ${live()})`).toBe(0);
     } finally { await ctx.close().catch(() => {}); }
   });
 
   for (const w of [390, 768, 1280]) for (const theme of ['dark', 'light'] as const) test(`RC1s shot ${w}px ${theme}: the read drawn`, async ({ browser }, ti) => {
-    const { ctx, page } = await open(browser, w, theme, (p) => readBody(p, `liquidations cluster ${Math.round(p * 0.95)}-${Math.round(p * 0.96)}`));
+    const { ctx, page } = await open(browser, w, theme, (p) => readBody(p, `liquidations cluster ${Math.round(live() * 0.95)}-${Math.round(live() * 0.96)}`));
     try {
       const quick = await page.locator('button.arena-quick-btn:visible').first(); if (!(await quick.count())) { for (const t of ['ai-read']) { const tab = page.locator(`[data-arena-tab="${t}"]`).first(); if (await tab.count()) await tab.click(); } }
       await page.locator('button.arena-quick-btn:visible').first().click(); await expect(page.locator('[data-arena-part="drawn-from"]')).toBeVisible({ timeout: 30_000 }); await page.waitForTimeout(2500);
@@ -87,7 +90,7 @@ test.describe('Arena read on chart', () => {
   });
 
   test('RC2 a Deep read says Deep read', async ({ browser }) => {
-    const { ctx, page } = await open(browser, 1280, 'dark', (p) => readBody(p, `${Math.round(p * 0.95)}-${Math.round(p * 0.96)}`, true));
+    const { ctx, page } = await open(browser, 1280, 'dark', (p) => readBody(p, `${Math.round(live() * 0.95)}-${Math.round(live() * 0.96)}`, true));
     try {
       const deep = page.locator('button.arena-deep-btn, button:has-text("Deep Research")').first(); if (!(await deep.count())) test.skip(true, 'no Deep button on this build'); await deep.click();
       await expect(page.locator('[data-arena-part="drawn-from"]')).toContainText(/deep read|quick read/i, { timeout: 30_000 });
