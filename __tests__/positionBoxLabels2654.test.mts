@@ -15,6 +15,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
+import { placeEntryAndRr } from '../lib/boxLabelPlacement.ts';
 
 const SRC = readFileSync(new URL('../components/KLineProChart.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 
@@ -34,7 +35,8 @@ function compile(mutate?: (s: string) => string): Overlay {
   let fn = SRC.slice(c + 'createPointFigures:'.length, end + '\n          }'.length);
   if (mutate) { const m = mutate(fn); assert.notEqual(m, fn, 'CONTROL: the mutation changed nothing'); fn = m; }
   const js = ts.transpileModule(`const f = ${fn};`, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText;
-  return new Function('resolveCssColor', 'withAlpha', 'srTagCenters', 'clearOfSrTags', 'srTagPricesRef', 'chartRef', `${js}\nreturn f;`)((v: string) => v, (v: string) => v, srHelpers.srTagCenters, srHelpers.clearOfSrTags, { current: [] }, { current: null }) as Overlay;
+  /* #3539: the box asks lib/boxLabelPlacement.ts where its Entry and R:R text go; the REAL function is handed to the cut-out overlay */
+  return new Function('resolveCssColor', 'withAlpha', 'srTagCenters', 'clearOfSrTags', 'placeEntryAndRr', 'srTagPricesRef', 'chartRef', `${js}\nreturn f;`)((v: string) => v, (v: string) => v, srHelpers.srTagCenters, srHelpers.clearOfSrTags, placeEntryAndRr, { current: [] }, { current: null }) as Overlay;
 }
 const real = compile();
 
