@@ -150,9 +150,10 @@ test.describe('The setup screen does not flash over a finished account (#3517)',
       await gotoGuarded(page, '/arena?coin=btc&tf=15m'); await page.waitForTimeout(14_000);
       const before = await whoIs(page); expect(before, 'the page is not signed in as account A').toContain('@');
       await page.evaluate(() => { const f = (window as unknown as { __flash?: Record<string, unknown> }).__flash; if (f) { f.obwAdds = 0; f.obwFirstAtMs = null; f.obwFirstEpoch = null; } });
-      await page.evaluate(([k, v]) => { localStorage.setItem(k, v); window.dispatchEvent(new StorageEvent('storage', { key: k, newValue: v, storageArea: localStorage })); Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' }); document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('focus')); }, [sess!.key, sess!.value]);
+      /* what supabase-js does when ANOTHER TAB signs out and in: that tab posts the event on a BroadcastChannel named like the storage key and every other tab's client announces it to its subscribers (the app's AuthProvider among them) */
+      await page.evaluate(async ([k, v]) => { localStorage.setItem(k, v); const bc = new BroadcastChannel(k); bc.postMessage({ event: 'SIGNED_OUT', session: null }); await new Promise((r) => setTimeout(r, 600)); bc.postMessage({ event: 'SIGNED_IN', session: JSON.parse(v) }); setTimeout(() => bc.close(), 1000); }, [sess!.key, sess!.value]);
       await page.waitForTimeout(15_000);
-      const after = await whoIs(page);
+      const after = await whoIs(page); console.log(`[FLASH] F5 user before ${before} after ${after}`);
       test.skip(after === before, `the page did not take account B's session over in its life (user stayed ${before}); the sign-out / sign-in switch is not reachable this way, so this step is NOT covered`);
       const f = await readFlash(page); console.log(`[FLASH] ${name.slice(0, 3)} switched ${before} -> ${after}: ${JSON.stringify(f)} read answered at ${readAnsweredAt}`);
       if (!noRow) expect(f!.obwAdds, 'the setup screen appeared for a finished second account').toBe(0);
