@@ -654,6 +654,8 @@ function srTagCenters(chart: KChart | null, prices: number[]): number[] {
   }
   return out;
 }
+/** THE BOX'S TEXTS ARE PAINTED LAST (klinecharts: a higher zLevel paints on top, the default is 0). The structure overlay's own chips ("Channel top", "Channel bottom") and the rails' labels sit near the right end of the chart, where the box's labels are; on a phone they covered "E" and "S", the entry and the stop of the trade. The box texts have an opaque background of their own now, so on top they cover a chip instead of being covered. */
+const BOX_Z_LEVEL = 50;
 /** `y` is the label's baseline y; `dy` the offset from it to the label's centre (-6 for a bottom baseline, +6 for a top one, 0 for middle). */
 function clearOfSrTags(y: number, dy: number, tagCentres: number[], lo: number, hi: number): number {
   const first = tagCentres.find(tc => Math.abs(y + dy - tc) < SR_TAG_APART_PX);
@@ -2173,6 +2175,8 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
             }
             out.push({ type: 'text', attrs: { x: 6, y: (bounding?.height ?? 300) - 6, text: d.caption, align: 'left', baseline: 'bottom' }, styles: { ...boxText, color: ink, size: 10, weight: '400' } });
             if (d.status) out.push({ type: 'text', attrs: { x: 6, y: (bounding?.height ?? 300) - 20, text: d.status, align: 'left', baseline: 'bottom' }, styles: { ...boxText, color: ink, size: 10, weight: '700' } });
+            /* THE BOX TAKES NO EVENTS (it is painted on top, zLevel BOX_Z_LEVEL): a figure with ignoreEvent is skipped by klinecharts' hit test, so a click, a hover or a drag on an alert line, a price line or the crosshair under the box still reaches it. The overlay is locked already (no drag); this also keeps its figures from consuming the click. */
+            out.forEach((f) => { f.ignoreEvent = true; });
             return out;
           },
         });
@@ -3422,7 +3426,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
     const unit = chartUnit(), px = currencyPrefix(coinRef.current);
     const entry = strategyCall.entry * unit, stop = strategyCall.stop * unit, target = strategyCall.target != null ? strategyCall.target * unit : null;
     const pct = (v: number) => { const x = (v - entry) / entry * 100; return (x >= 0 ? '+' : '') + x.toFixed(2) + '%'; };
-    const id = chart.createOverlay({ name: 'positionBox', groupId: 'strategy_box', lock: true,
+    const id = chart.createOverlay({ name: 'positionBox', groupId: 'strategy_box', lock: true, zLevel: BOX_Z_LEVEL,
       points: [{ timestamp: strategyCall.ts, value: entry }, { timestamp: strategyCall.ts, value: target ?? entry }, { timestamp: strategyCall.ts, value: stop }],
       extendData: {
         hasTarget: target != null,
@@ -3840,8 +3844,9 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
     if (res.verdict === 'wait' || res.signalTimestamp == null) return;
     const p = res.params as { entry: number; stop: number; target?: number; rr?: number };
     if (![p.entry, p.stop].every(Number.isFinite)) return;
-    // The STRATEGY's own channel rails (what it measured), drawn with the box; whatever the model proposes is drawn as before.
-    for (const l of res.overlay?.lines ?? []) {
+    // The STRATEGY's own channel rails (what it measured), drawn with the box; whatever the model proposes is drawn as before. NOT when the picked Channel strategy already draws the same rails: both were drawn, so every "Channel top" / "Channel bottom" chip stood twice (PM 2026-12-24, 390 px picture).
+    const strategyDrawsRails = !!strategyOverlay?.lines.some(l => l.labelKey === 'STRAT_OV_CHANNEL_TOP');
+    for (const l of strategyDrawsRails ? [] : res.overlay?.lines ?? []) {
       const pts = l.points.map(pt => ({ timestamp: pt.ts, value: pt.price }));
       if (pts.length >= 2 && pts.every(pt => Number.isFinite(pt.timestamp) && Number.isFinite(pt.value))) {
         const id = chart.createOverlay({ name: 'strategyPolyline', groupId: BOX_GROUP, lock: true, points: pts, extendData: { role: l.role, text: tl(l.labelKey, l.labelParams) } } as OverlayCreate);
@@ -3861,7 +3866,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
         extendData: { kind: l.type === 'resistance' ? 'supply' : 'demand', text: '' } });
     }
     const sameAsStrategyBox = !!strategyCall && Math.abs(strategyCall.entry - p.entry) <= Math.abs(p.entry) * 1e-9 && Math.abs(strategyCall.stop - p.stop) <= Math.abs(p.stop) * 1e-9;   // the strategy's own box already draws this call
-    if (!sameAsStrategyBox) create({ name: 'positionBox', groupId: BOX_GROUP, lock: true,
+    if (!sameAsStrategyBox) create({ name: 'positionBox', groupId: BOX_GROUP, lock: true, zLevel: BOX_Z_LEVEL,
       points: [{ timestamp: entryTs, value: p.entry }, { timestamp: entryTs, value: hasTarget ? p.target! : p.entry }, { timestamp: entryTs, value: p.stop }],
       extendData: {
         hasTarget,
