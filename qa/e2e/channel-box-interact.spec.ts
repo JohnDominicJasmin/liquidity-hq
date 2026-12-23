@@ -1,7 +1,6 @@
 /**
  * THE BOX MUST NOT TAKE THE CHART AWAY FROM THE USER (PM, release #3529 round 5): the position box (Draw Structure's or the picked strategy's own) is drawn over the chart; what lies under it must still work.
- *   R   the channel's two rails (overlay strategyPolyline, one chip each: "Channel top", "Channel bottom") exist exactly once each, in every state where a channel exists, after a change of timeframe,
- *       of coin and (picked) of strategy, with and without the Channel strategy picked
+ *   (the channel rails after a change of timeframe, coin and strategy are in channel-box-rails.spec.ts)
  *   A   the user's price alert on the chart (overlay horizontalStraightLine, lock false) can be grabbed where the box is drawn and dragged: the alert is saved at the new price (PATCH /api/price-alerts)
  *   D   a drawing of the user (horizontal line, saved in localStorage lhq_chart_drawings_<coin>) can be grabbed where the box is drawn and dragged; the new place is saved and still there after a reload
  * Run on a build without the PR (qa 2bd411e1f) and on the PR head; a failure that is the same on both is not the PR's (reported, not held).
@@ -192,33 +191,6 @@ test.describe('The box does not take the chart away', () => {
   test.skip(!AUTH_READY, AUTH_SKIP_REASON);
   test.describe.configure({ timeout: 720_000 });   /* the rails test makes six changes with 12 s of waiting each, twice per state: it ended at the 300 s limit ("locator.click: Test ended") on the first run */
   const fx = () => fixture('falling', 'up');
-
-  for (const picked of [false, true]) test(`R. rails once each after a change of timeframe, coin${picked ? ' and strategy' : ''} (${picked ? 'Channel picked' : 'Draw Structure, nothing picked'})`, async ({ browser }) => {
-    await clearSavedStrategyOfA();
-    const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 900 }, theme: 'dark' }); const page = await ctx.newPage();
-    try {
-      await openBox(page, fx(), { picked }); await page.waitForTimeout(3_000);
-      const bad: string[] = [];
-      /* WHAT A CHANGE DOES (PM, round 5): after every change the Draw Structure click is made again in BOTH states (the doubling needs "picked AND Draw Structure": picking Channel and then clicking Draw Structure draws the strategy's rails a second time); the change itself is asserted before anything is counted. */
-      const check = async (step: string, expectUrl?: RegExp) => {
-        await page.waitForTimeout(3_000);
-        if (expectUrl && !expectUrl.test(page.url())) bad.push(`${step}: the change did not happen (address ${page.url().replace(/^https?:\/\/[^/]+/, '')})`);
-        await drawStructure(page);   /* the click that makes the doubling possible when a strategy is picked */
-        await page.evaluate(() => { (window as unknown as { __texts: unknown[] }).__texts = []; });
-        await page.setViewportSize({ width: 1280, height: 897 }); await page.waitForTimeout(600); await page.setViewportSize({ width: 1280, height: 900 }); await page.waitForTimeout(1_200);   /* force a redraw so the chips are in the recording */
-        const s = await railState(page); console.log(`[RAILS] ${picked ? 'picked' : 'never'} ${step}: ${railsMsg(s)}; address ${page.url().replace(/^https?:\/\/[^/]+/, '')}`);
-        if (s.lines !== 2) bad.push(`${step}: ${s.lines} rail lines (want 2)`); if (s.top !== 1) bad.push(`${step}: chip "Channel top" drawn ${s.top} times (want 1)`); if (s.bottom !== 1) bad.push(`${step}: chip "Channel bottom" drawn ${s.bottom} times (want 1)`);
-      };
-      const changeCoin = async (id: 'eth' | 'btc') => { await page.locator('[data-testid="scanner-trigger"] button').first().click({ timeout: 10_000 }).catch(() => {}); await page.waitForTimeout(800); const row = page.getByTestId(`scanner-row-${id}`); if (await row.count()) await row.click({ timeout: 8_000 }).catch(() => {}); else bad.push(`coin: no row scanner-row-${id} in the coin list`); };
-      await check('opened');
-      await page.getByRole('button', { name: /^1h$/i }).first().click({ timeout: 20_000 }); await check('timeframe 1h');
-      await page.getByRole('button', { name: /^4h$/i }).first().click({ timeout: 20_000 }); await check('timeframe back to 4h');
-      await changeCoin('eth'); await check('coin ETH', /coin=eth/i);
-      await changeCoin('btc'); await check('coin back to BTC', /coin=btc/i);
-      if (picked) { await pickStrategy(page, 'ema_cross'); await page.waitForTimeout(2_000); await pickStrategy(page, 'channel'); await check('strategy ema_cross and back to channel'); }
-      expect(bad, 'the channel rails are missing or doubled in some state').toEqual([]);
-    } finally { await ctx.close().catch(() => {}); }
-  });
 
   for (const picked of [false, true]) test(`A. the chart alert under the box can be dragged (${picked ? 'Channel picked' : 'Draw Structure'})`, async ({ browser }) => {
     await clearSavedStrategyOfA();
