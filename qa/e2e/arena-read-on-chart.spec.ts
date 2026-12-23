@@ -35,7 +35,7 @@ async function open(browser: import('@playwright/test').Browser, w: number, them
   await gotoSignedIn(page, '/arena?coin=btc&tf=15m'); await page.waitForTimeout(9000);
   const s = await snapOf(page); price = s?.candles[s.candles.length - 1]?.close ?? 70000;
   try { const snap = await (await page.request.get('/api/market/snapshot')).json() as { ticker?: { btc?: { price?: number } } }; ref = snap.ticker?.btc?.price ?? price; } catch { ref = price; }
-  return { ctx, page, price: () => price };
+  return { ctx, page, price: () => price, ref: () => ref };
 }
 
 test.describe('Arena read on chart', () => {
@@ -44,14 +44,14 @@ test.describe('Arena read on chart', () => {
   test.beforeEach(({}, ti) => { test.skip(ti.project.name === 'mobile', 'sets its own viewports'); });
 
   test('RC1 a Quick read draws its levels and one band; a single price draws no band; Clear removes; a new read draws again', async ({ browser }, ti) => {
-    const { ctx, page, price } = await open(browser, 1280, 'dark', (p, ref) => readBody(p, `liquidations cluster ${Math.round(ref * 0.72)}-${Math.round(ref * 0.73)}`));
+    const { ctx, page, price, ref } = await open(browser, 1280, 'dark', (p) => readBody(p, `liquidations cluster ${Math.round(p * 0.95)}-${Math.round(p * 0.96)}`));
     try {
       const quick = page.locator('button.arena-quick-btn').first();
       await quick.click(); await expect(page.locator('[data-arena-part="drawn-from"]'), 'no "Drawn from" line after a read').toBeVisible({ timeout: 30_000 });
       await expect(page.locator('[data-arena-part="drawn-from"]')).toContainText(/quick read/i); await page.waitForTimeout(2500);
       let s = await snapOf(page); const read = group(s, 'read_overlay'); const lines = read.filter((o) => o.name === 'strategyLevelLine'), bands = read.filter((o) => o.name === 'readBand');
-      console.log(`[READCHART] RC1 lines ${lines.length} bands ${bands.length} prices ${JSON.stringify(lines.map((o) => o.points[0]?.value))}`);
-      expect(lines.length, 'the read draws its lines (4 levels + 2 fixed, at most 6)').toBeGreaterThanOrEqual(4); expect(lines.length).toBeLessThanOrEqual(6); expect(bands.length, 'a raidTarget range draws exactly one band').toBe(1);
+      console.log(`[READCHART] RC1 lines ${lines.length} bands ${bands.length} prices ${JSON.stringify(lines.map((o) => o.points[0]?.value))}; page price ${price()}, snapshot price ${ref()}, band asked ${Math.round(price() * 0.95)}-${Math.round(price() * 0.96)}`);
+      expect(lines.length, 'the read draws its lines (4 levels + 2 fixed, at most 6)').toBeGreaterThanOrEqual(4); expect(lines.length).toBeLessThanOrEqual(6); expect(bands.length, `a raidTarget range draws exactly one band (page price ${price()}, snapshot price ${ref()}, range asked ${Math.round(price() * 0.95)}-${Math.round(price() * 0.96)})`).toBe(1);
       const p0 = price(); for (const o of lines) { const v = o.points[0]?.value ?? 0; expect(Math.abs(v - p0) / p0, `a line at ${v} is more than 10% from the price ${p0}`).toBeLessThan(0.1); }
       await ti.attach('read-on-chart-1280-dark', { body: await page.screenshot(), contentType: 'image/png' });
       await page.locator('[data-testid="clear-from-chart"]').click(); await page.waitForTimeout(1500);
@@ -65,8 +65,19 @@ test.describe('Arena read on chart', () => {
     } finally { await b.ctx.close().catch(() => {}); }
   });
 
+  /* RC1o: the band's limit. The range is placed from the PAGE'S OWN price (the one the read was made at), never from the snapshot route's price (the two differ by a few percent on a runner, which dropped the old 0.72-0.73 band: the app draws a band only when its high is at least 0.7 x that price). RC1 sits 4-5% below the price (far inside the limit); this one sits 32-34% below it (hi < 0.7 x price) and must draw NO band, but still its levels. */
+  test('RC1o a raidTarget range beyond the limit (32-34% from the price) draws no band, and the read still draws its lines', async ({ browser }) => {
+    const { ctx, page, price } = await open(browser, 1280, 'dark', (p) => readBody(p, `liquidations cluster ${Math.round(p * 0.66)}-${Math.round(p * 0.68)}`));
+    try {
+      await page.locator('button.arena-quick-btn').first().click(); await expect(page.locator('[data-arena-part="drawn-from"]'), 'no "Drawn from" line after a read').toBeVisible({ timeout: 30_000 }); await page.waitForTimeout(2500);
+      const read = group(await snapOf(page), 'read_overlay'); const lines = read.filter((o) => o.name === 'strategyLevelLine'), bands = read.filter((o) => o.name === 'readBand');
+      console.log(`[READCHART] RC1o lines ${lines.length} bands ${bands.length}; page price ${price()}, range asked ${Math.round(price() * 0.66)}-${Math.round(price() * 0.68)}`);
+      expect(lines.length, 'the lines are still drawn').toBeGreaterThanOrEqual(4); expect(bands.length, `a range 32-34% below the price draws no band (page price ${price()})`).toBe(0);
+    } finally { await ctx.close().catch(() => {}); }
+  });
+
   for (const w of [390, 768, 1280]) for (const theme of ['dark', 'light'] as const) test(`RC1s shot ${w}px ${theme}: the read drawn`, async ({ browser }, ti) => {
-    const { ctx, page } = await open(browser, w, theme, (p, ref) => readBody(p, `liquidations cluster ${Math.round(ref * 0.72)}-${Math.round(ref * 0.73)}`));
+    const { ctx, page } = await open(browser, w, theme, (p) => readBody(p, `liquidations cluster ${Math.round(p * 0.95)}-${Math.round(p * 0.96)}`));
     try {
       const quick = await page.locator('button.arena-quick-btn:visible').first(); if (!(await quick.count())) { for (const t of ['ai-read']) { const tab = page.locator(`[data-arena-tab="${t}"]`).first(); if (await tab.count()) await tab.click(); } }
       await page.locator('button.arena-quick-btn:visible').first().click(); await expect(page.locator('[data-arena-part="drawn-from"]')).toBeVisible({ timeout: 30_000 }); await page.waitForTimeout(2500);
@@ -76,7 +87,7 @@ test.describe('Arena read on chart', () => {
   });
 
   test('RC2 a Deep read says Deep read', async ({ browser }) => {
-    const { ctx, page } = await open(browser, 1280, 'dark', (p, ref) => readBody(p, `${Math.round(ref * 0.72)}-${Math.round(ref * 0.73)}`, true));
+    const { ctx, page } = await open(browser, 1280, 'dark', (p) => readBody(p, `${Math.round(p * 0.95)}-${Math.round(p * 0.96)}`, true));
     try {
       const deep = page.locator('button.arena-deep-btn, button:has-text("Deep Research")').first(); if (!(await deep.count())) test.skip(true, 'no Deep button on this build'); await deep.click();
       await expect(page.locator('[data-arena-part="drawn-from"]')).toContainText(/deep read|quick read/i, { timeout: 30_000 });
