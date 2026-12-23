@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* THE BACKUP RESTORE TEST (#1413). Restores a dump written by /api/backup into a THROWAWAY Postgres and
- * prints, for each of the 16 backed-up tables, the rows in the dump against the rows restored. Nothing else.
+ * prints, for each of the 19 backed-up tables, the rows in the dump against the rows restored. Nothing else.
  *
  *   node scripts/restore-test/run.mjs --synthetic [--leaky-control] [--dup-control]
  *   node scripts/restore-test/run.mjs --file /tmp/dump.json
@@ -19,8 +19,8 @@
  *
  * It proves the dump is valid JSON of the expected shape, that every row loads into Postgres, that the row counts
  * match, and that no primary-key tuple repeats (the keys come from BACKUP_TABLES.orderBy, which is each table's
- * primary key). It does NOT prove the typed schema: the repository has no CREATE TABLE for five of the sixteen
- * tables (muted_alerts, price_alerts, hypotheses, hypothesis_evidence, app_config, by grep of supabase/), so rows
+ * primary key). It does NOT prove the typed schema: the repository defines five of the nineteen
+ * tables (muted_alerts, price_alerts, hypotheses, hypothesis_evidence, app_config) only by a reconstruction made after they existed (20260616a_define_five_tables_if_missing.sql), so rows
  * are loaded as jsonb. Restoring into the real column types is a separate gap, and this says so rather than hide it.
  *
  * Imports lib/backupTables.ts only (no node_modules, Node strips the types), and uses the `psql` client the
