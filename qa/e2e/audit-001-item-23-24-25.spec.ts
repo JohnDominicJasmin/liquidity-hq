@@ -240,7 +240,8 @@ test.describe('Antislop audit 001 - AS-F (#1309 items 23, 24, 25)', () => {
       // Let the in-flight (mocked, 800ms) request resolve, then confirm the
       // button re-enables and the count still hasn't moved from the earlier
       // disabled-click attempt.
-      await expect(quickBtn, 'QUICK must re-enable once the read finishes').toBeEnabled({ timeout: 2_000 });
+      /* 2 s was too tight on a loaded runner: in the 2026-12-22 regression the read was still running (aria-busy) at +2 s once in 16 shards and the button re-enabled on the retry; a button that never re-enables still fails after 10 s */
+      await expect(quickBtn, 'QUICK must re-enable once the read finishes').toBeEnabled({ timeout: 10_000 });
       expect(grokCalls, `expected exactly 1 /api/grok request total, got ${grokCalls} - a ` +
         'click while a read is already running must not start another paid AI call (item 24)').toBe(1);
     } finally {

@@ -685,7 +685,7 @@ export async function gotoGuarded(
     return await page.goto(path, opts);
   } catch (e) {
     /* net::ERR_ABORTED on the goto itself, before any frame navigation, with no navigation event and a page still on the previous URL: measured on the OLD commit 4689ec957 as well (3 of 11 runs, 2026-12-23), so it is a harness race, not the new Arena. One retry of the same goto; a second abort is reported as before. */
-    if (/net::ERR_ABORTED/.test(String(e))) { try { return await page.goto(path, opts); } catch (e2) { rethrowIfEnvironmental(e2, `navigation to ${path} (after one retry of net::ERR_ABORTED)`); return null; } }
+    if (/net::ERR_ABORTED/.test(String(e))) { console.log('[GOTO-RETRY] ' + path + ' net::ERR_ABORTED, the same goto is tried once more (count these lines in the run log)'); try { return await page.goto(path, opts); } catch (e2) { rethrowIfEnvironmental(e2, `navigation to ${path} (after one retry of net::ERR_ABORTED)`); return null; } }
     rethrowIfEnvironmental(e, `navigation to ${path}`);
   }
 }

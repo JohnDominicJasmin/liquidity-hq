@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { AUTH_READY, AUTH_SKIP_REASON, FIXTURES, SUPABASE_URL, SUPABASE_ANON } from './_auth';
-import { startFailOnceServer } from './_shared';
+import { startFailOnceServer, gotoGuarded } from './_shared';
 
 /* #1309 item 13 / PR #1315's own "How to test (QA)" scenario, made automatic,
  * plus the third case PM/DevOps asked for on top of the PR's own two.
@@ -86,7 +86,7 @@ test.describe('#1309 item 13: onboarding read failure must not send a finished u
       await seedAuth(page, session);
 
       // ── First load: fail-once's ONE forced failure lands on this read ──
-      await page.goto('/dashboard', { waitUntil: 'domcontentloaded' });
+      await gotoGuarded(page, '/dashboard');   /* the shared goto: one retry of net::ERR_ABORTED, printed as [GOTO-RETRY] (seen on 4689ec957 as well: 4 of 60 old, 5 of 60 new) */
       const wizard = wizardLocator(page);
       // A finished account must reach the dashboard even while the read is
       // unknown - this is the fix. Generous timeout: a cold `next start`
