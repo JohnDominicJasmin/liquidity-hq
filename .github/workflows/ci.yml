@@ -579,7 +579,7 @@ jobs:
         run: npm run build
 
   e2e:
-    name: E2E (Playwright) - ${{ matrix.project }}
+    name: E2E (Playwright) - ${{ matrix.project }}${{ matrix.shard && format(' ({0})', matrix.shard) || '' }}
     runs-on: ubuntu-latest
     # ── ONE JOB PER PLAYWRIGHT PROJECT. Added 2026-10-29 ──────────────────────
     #
@@ -626,7 +626,24 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [desktop, mobile]
+        # ── DESKTOP IS FOUR SHARDS (2026-12-23, PM) ──────────────────────────────────────────────
+        # The desktop leg was cut off by the 120-minute cap in the last two releases (runs 50914836364 and
+        # 50994248430, "cancelled": no result, and "cancelled" is not green); it had finished about 1,520 of
+        # 1,670 tests when it was cut. Four runners each take a quarter of the desktop tests (`--shard=i/4`),
+        # every one on its own runner and its own local database, so a full run is the slowest quarter, not the sum.
+        # Mobile finishes in 75-85 minutes and stays whole.
+        #   * `tag` is the artifact-name suffix (a name cannot contain a slash).
+        #   * `--shard` splits on test COUNT per file group and is blind to duration (see the cap comment
+        #     below): the first run of this split is what shows how even the quarters are.
+        #   * Each shard uploads its own report and its own triage count: `qa/triage-reporter.mjs` tallies
+        #     per process, so a cause that appears in two shards is counted once in each. Read the four
+        #     summaries together; merging blob reports into one is the follow-up.
+        include:
+          - { project: desktop, shard: '1/4', tag: '-1of4' }
+          - { project: desktop, shard: '2/4', tag: '-2of4' }
+          - { project: desktop, shard: '3/4', tag: '-3of4' }
+          - { project: desktop, shard: '4/4', tag: '-4of4' }
+          - { project: mobile, shard: '', tag: '' }
     # Only after lint/typecheck/unit/build are green. A broken build would
     # produce 216 browser failures that all say "the build is broken", which
     # buries the one line that actually explains it.
@@ -708,11 +725,13 @@ jobs:
     # together: GitHub keeps only ONE pending run per group and cancels the previously-pending one,
     # EVEN with cancel-in-progress: false. The release gate keeps its per-project lanes (the matrix
     # exists so mobile stops starving behind desktop at the cap); gate legs still share the fixtures.
+    # SHARDS 2-4 OF DESKTOP (2026-12-23): a fixture-reset dispatch names a spec, so only shard 1 does any work and it stays in the shared lane with mobile, exactly as before; shards 2-4 only skip
+    # their test step and take lanes of their own, so they are never cancelled as the second pending run of the shared lane (which would mark the whole run cancelled).
     concurrency:
       group: >-
-        ${{ (github.event_name == 'workflow_dispatch' && inputs.fixture_reset) && 'e2e-fixtures-dev-db'
-            || (github.event_name == 'workflow_dispatch' && format('e2e-dispatch-{0}-{1}', github.ref_name, matrix.project))
-            || format('e2e-gate-{0}-{1}', github.ref_name, matrix.project) }}
+        ${{ (github.event_name == 'workflow_dispatch' && inputs.fixture_reset) && ((matrix.shard == '' || matrix.shard == '1/4') && 'e2e-fixtures-dev-db' || format('e2e-fixtures-dev-db{0}', matrix.tag))
+            || (github.event_name == 'workflow_dispatch' && format('e2e-dispatch-{0}-{1}{2}', github.ref_name, matrix.project, matrix.tag))
+            || format('e2e-gate-{0}-{1}{2}', github.ref_name, matrix.project, matrix.tag) }}
       cancel-in-progress: false
     # Without a cap, a genuinely hung run burns to GitHub's 6-hour default, and
     # a stuck run looks identical to a slow one - which happened while this
@@ -1020,7 +1039,8 @@ jobs:
         # single project, the other leg's job still spins up but this step is skipped, so it does no
         # test work and the leg passes. A full-suite run and the release gate leave `spec` empty, so
         # this condition is always true for them and both legs run exactly as before.
-        if: ${{ github.event_name != 'workflow_dispatch' || inputs.spec == '' || inputs.project == 'both' || inputs.project == matrix.project }}
+        # A TARGETED `spec` RUN USES SHARD 1 ONLY: the other three desktop shards would each run the same spec again, four times the bill for one answer.
+        if: ${{ (github.event_name != 'workflow_dispatch' || inputs.spec == '' || inputs.project == 'both' || inputs.project == matrix.project) && (inputs.spec == '' || matrix.shard == '' || matrix.shard == '1/4') }}
         # `--project` is what makes a leg a leg. Without it each one would run
         # the whole 1274 and the split would double the bill for nothing.
         # `--max-failures` ON DESKTOP ONLY, and the asymmetry is the point.
@@ -1111,7 +1131,7 @@ jobs:
             echo "targeted run: $QA_SPEC (workers=1, trace=off, project=${{ matrix.project }})"
             npm run test:e2e -- --project=${{ matrix.project }} --workers=1 --trace=off "$QA_SPEC"
           else
-            npm run test:e2e -- --project=${{ matrix.project }} ${{ matrix.project == 'desktop' && ((github.base_ref == 'main' || github.event_name == 'workflow_dispatch') && '--max-failures=50' || '--max-failures=25') || '' }}
+            npm run test:e2e -- --project=${{ matrix.project }} ${{ matrix.shard && format('--shard={0}', matrix.shard) || '' }} ${{ matrix.project == 'desktop' && ((github.base_ref == 'main' || github.event_name == 'workflow_dispatch') && '--max-failures=50' || '--max-failures=25') || '' }}
           fi
         # THE MOBILE LEG IS BLOCKING AGAIN (#1413). It was non-blocking for its first-ever run only, because a first run has no baseline and a red result on it is not
         # interpretable. It now has one: the release run 43394223429 and QA's full gates gave a real, completed mobile outcome (E2E mobile SUCCESS on the release tree).
@@ -1404,7 +1424,7 @@ jobs:
           # `matrix.project` is REQUIRED, not decorative: upload-artifact@v4
           # errors on a duplicate name, so without it the second leg to fail
           # would fail on the upload instead of on its tests.
-          name: playwright-report-${{ matrix.project }}-${{ github.run_attempt }}
+          name: playwright-report-${{ matrix.project }}${{ matrix.tag }}-${{ github.run_attempt }}
           path: qa/e2e-report/
           # 14 -> 3 ON PM/DevOps'S CALL, 2026-11-12. The repo is public, `playwright.config.ts`
           # sets `screenshot: 'only-on-failure'`, and this artifact is how a failing authenticated
@@ -1427,7 +1447,7 @@ jobs:
         if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.screenshots }}
         uses: actions/upload-artifact@v4
         with:
-          name: qa-screenshots-${{ matrix.project }}-${{ github.run_attempt }}
+          name: qa-screenshots-${{ matrix.project }}${{ matrix.tag }}-${{ github.run_attempt }}
           path: qa/.shots/
           retention-days: 1
           if-no-files-found: ignore
@@ -1452,7 +1472,7 @@ jobs:
           # Per project, same duplicate-name reason as the report above - and
           # the two legs are separate measurements anyway: a per-IP tally from
           # the desktop runner says nothing about the mobile one.
-          name: egress-tally-${{ matrix.project }}-${{ github.run_attempt }}
+          name: egress-tally-${{ matrix.project }}${{ matrix.tag }}-${{ github.run_attempt }}
           # A GLOB. Every node process in the tree loads the preload and writes
           # its own pid-suffixed file - the npm wrapper, the build, the Next
           # server, each Playwright worker. A single shared path made them
