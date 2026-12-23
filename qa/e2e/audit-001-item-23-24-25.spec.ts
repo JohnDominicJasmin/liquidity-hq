@@ -84,7 +84,7 @@ test.describe('Antislop audit 001 - AS-F (#1309 items 23, 24, 25)', () => {
       // Fresh per run - MarketConditionsWidget.tsx's useFngHistory() serves a
       // 6h localStorage cache first, which would hide the network request
       // (and any stale cached history) entirely.
-      await page.evaluate(() => localStorage.removeItem('lhq_fng_history'));
+      await page.addInitScript(() => { try { localStorage.removeItem('lhq_fng_history'); } catch { /* private mode */ } });   /* in an init script: the page is still about:blank here, where localStorage cannot be read */
 
       await gotoGuarded(page, '/dashboard');
       // Polls specifically for the HISTORY request (the "30" is the
