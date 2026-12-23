@@ -17,7 +17,7 @@ import { MIN, newContext, plantSession, look, signedIn, refreshCalls } from './_
 test.describe('Device clock on the HOSTED dev project (Pro account)', () => {
   test.skip(!AUTH_READY, AUTH_SKIP_REASON);
   test.skip(!/\.supabase\.co\b/.test(SUPABASE_URL), 'hosted-project retest: runs only when the app points at a hosted Supabase project (ci.yml with cloud_db)');
-  test.describe.configure({ timeout: 300_000, mode: 'serial' });
+  test.describe.configure({ timeout: 300_000, retries: 0 });   /* no serial mode (a red case must not stop the next two) and no retry (a retry of a refresh storm is another storm on the shared auth limit) */
   test.beforeEach(({}, ti) => { test.skip(ti.project.name !== 'desktop', 'one viewport is enough'); });
 
   for (const [label, off] of [['+30 min', 30 * MIN], ['+2 h', 120 * MIN]] as const) {
