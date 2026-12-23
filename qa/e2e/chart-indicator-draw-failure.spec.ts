@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { signedInContext, gotoSignedIn, openStrategyPanel, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
+import { signedInContext, gotoSignedIn, openStrategyPanel, AUTH_READY, AUTH_SKIP_REASON, pickStrategy } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
 import { chip } from './_shared';
 import { writesAccountA } from './_one-at-a-time';
@@ -90,7 +90,7 @@ const setFlag = (page: Page, value: unknown) =>
  *  lands on Arena in custom mode with the chart drawn. `flagAtLoad`, when given,
  *  is set BEFORE any page script via an init script. */
 async function openArena(browser: import('@playwright/test').Browser, flagAtLoad?: unknown) {
-  const ctx = await signedInContext(browser, 'a');
+  const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 900 } });
   if (flagAtLoad !== undefined) {
     await ctx.addInitScript(([k, v]) => { (window as unknown as Record<string, unknown>)[k as string] = v; }, [FLAG, flagAtLoad] as [string, unknown]);
   }
@@ -99,7 +99,7 @@ async function openArena(browser: import('@playwright/test').Browser, flagAtLoad
   await gotoSignedIn(page, '/about');
   await resetStrategySelection(page, []);
   await page.goto('/arena'); await openStrategyPanel(page);
-  await page.locator('select.strat-sel').selectOption('custom');
+  await pickStrategy(page, 'custom');
   await expect(page.locator('canvas').first(), 'no chart canvas ever rendered - this run measured nothing').toBeVisible({ timeout: 30_000 });
   return { ctx, page, badge: page.getByText(BADGE) };
 }

@@ -10,7 +10,7 @@
  * (M6, CLS on deployed qa, is qa/e2e/cls-arena-probe*.spec.ts; M8 and the data checks are __tests__/strategyMenu.test.mts.) A cell that finds no menu fails. */
 import { test, expect, type Browser, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
-import { AUTH_READY, AUTH_SKIP_REASON, signedInContext, gotoSignedIn, openStrategyPanel } from './_auth';
+import { AUTH_READY, AUTH_SKIP_REASON, signedInContext, gotoSignedIn, openStrategyPanel, pickStrategy, activeStrategy } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
 
 mkdirSync('qa/.shots', { recursive: true });
@@ -21,7 +21,7 @@ const OLD = ['Liquidity Sweep', 'Trend Follow', 'Mean Reversion'];
 
 type Open = { width?: number; theme?: 'dark' | 'light'; loc?: string; saved?: string | null; chips?: string[] | null; failKlines?: 'all' | 'btc' | null; coin?: string; tf?: string };
 async function openArena(browser: Browser, o: Open = {}) {
-  const ctx = await signedInContext(browser, 'a');
+  const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 900 } });
   await ctx.addInitScript(([l, t]) => { try { localStorage.setItem('lhq_lang_v1', l); localStorage.setItem('theme', t); localStorage.setItem('lhq_analytics_consent_v1', 'denied'); } catch { /* private */ } }, [o.loc ?? 'en', o.theme ?? 'dark']);
   const page = await ctx.newPage(); await page.setViewportSize({ width: o.width ?? 1280, height: (o.width ?? 1280) < 500 ? 844 : 900 });
   await installPaidAiFence(page);
@@ -48,13 +48,14 @@ async function openArena(browser: Browser, o: Open = {}) {
   await gotoSignedIn(page, `/arena?coin=${o.coin ?? 'eth'}&tf=${o.tf ?? '1h'}`); await openStrategyPanel(page); await page.waitForTimeout(12_000);
   return { ctx, page, writes };
 }
-const menu = (p: Page) => p.getByTestId('strategy-set-select');
+/* #3496/#3498: the dropdown is gone; THE STRATEGY ROW is the one picker (Let the read choose and Custom first, then the strategies; the active one has aria-pressed and .on; a strategy that cannot run is a disabled button with a title) */
+const menu = (p: Page) => p.getByTestId('arena-strategy-row');
 const box = (p: Page) => p.getByTestId('strategy-call-box');
-async function pick(p: Page, v: string) { await menu(p).selectOption(v); await p.waitForTimeout(6_000); }
+async function pick(p: Page, v: string) { await pickStrategy(p, v); await p.waitForTimeout(6_000); }
 /* #2604 (release 2026-11-19): a strategy that cannot run on the timeframe is a DISABLED option whose title says why ("Works on 30m or lower."). A disabled option can never be selected, so a loop that picks every id would wait on it until the test timeout (release #2622, mobile: M2 / M3 / M3u hit 170 s at the NEW YORK OPEN option on 1h). NY open runs on 30m or lower: it is disabled on the 1h cells and exercised on 15m. */
 const NA_ON_1H = ['ny_open_breakout'];
-const optionState = (p: Page, id: string) => p.evaluate(v => { const o = Array.from(document.querySelectorAll('[data-testid="strategy-set-select"] option')).find(x => (x as HTMLOptionElement).value === v) as HTMLOptionElement | undefined; return o ? { disabled: o.disabled, title: o.title } : null; }, id);
-const options = (p: Page) => p.evaluate(() => Array.from(document.querySelectorAll('[data-testid="strategy-set-select"] option')).map(o => ({ value: (o as HTMLOptionElement).value, label: (o.textContent || '').trim() })));
+const optionState = (p: Page, id: string) => p.evaluate(v => { const o = Array.from(document.querySelectorAll('[data-arena-part="strategy-picker"] [data-arena-strategy]')).find(x => x.getAttribute('data-arena-strategy') === v) as HTMLButtonElement | undefined; return o ? { disabled: o.disabled, title: o.title } : null; }, id);
+const options = (p: Page) => p.evaluate(() => Array.from(document.querySelectorAll('[data-arena-part="strategy-picker"] [data-arena-strategy]')).map(o => ({ value: o.getAttribute('data-arena-strategy') ?? '', label: (o.textContent || '').trim() })));
 const chipOn = (p: Page, id: string) => p.getByTestId(`strategy-indicator-${id}`).getAttribute('aria-pressed');
 
 test.describe('one strategy menu (#2358)', () => {
@@ -66,8 +67,9 @@ test.describe('one strategy menu (#2358)', () => {
     try {
       await expect(menu(page), 'no strategy menu on /arena').toBeVisible({ timeout: 30_000 });
       const o = await options(page); console.log(`[M1] ${JSON.stringify(o)}`);
-      expect(o.map(x => x.value)).toEqual(['auto', ...IDS, 'custom']);
-      expect(o.map(x => x.label)).toEqual(['Let the read choose', ...NAMES_EN, 'Custom']);
+      /* the row is not grouped: Let the read choose and Custom first, then the strategies in the registry order; the SET of strategies and their English names are what is pinned (the order is printed above) */
+      expect(o.slice(0, 2).map(x => x.value)).toEqual(['auto', 'custom']); expect(o.slice(2).map(x => x.value).sort()).toEqual([...IDS].sort());
+      expect(o.slice(2).map(x => x.label).sort()).toEqual([...NAMES_EN].sort());
       for (const old of OLD) expect(o.some(x => x.label === old), `the old preset "${old}" is back`).toBe(false);
       expect(new Set(o.map(x => x.label)).size, 'a duplicate label').toBe(o.length);
       expect(o.some(x => /STRAT_|_NAME/.test(x.label)), 'a raw label key is showing').toBe(false);
@@ -79,8 +81,8 @@ test.describe('one strategy menu (#2358)', () => {
     try {
       await expect(menu(page)).toBeVisible({ timeout: 30_000 });
       const o = await options(page); console.log(`[M1r] ${JSON.stringify(o)}`);
-      expect(o.map(x => x.value)).toEqual(['auto', ...IDS, 'custom']);
-      for (const x of o.slice(1, 1 + IDS.length)) { expect(x.label, `${x.value} not translated`).toMatch(/[А-Яа-яЁё]/); expect(x.label).not.toMatch(/STRAT_/); }
+      expect(o.slice(0, 2).map(x => x.value)).toEqual(['auto', 'custom']); expect(o.slice(2).map(x => x.value).sort()).toEqual([...IDS].sort());
+      for (const x of o.slice(2)) { expect(x.label, `${x.value} not translated`).toMatch(/[А-Яа-яЁё]/); expect(x.label).not.toMatch(/STRAT_/); }
       expect(new Set(o.map(x => x.label)).size).toBe(o.length);
     } finally { await ctx.close(); }
   });
@@ -100,7 +102,7 @@ test.describe('one strategy menu (#2358)', () => {
       if (id === 'bb_squeeze') { expect([...(mine[0].strategy_selection as string[])].sort(), 'Bollinger squeeze must ADD BOLL to the chips').toEqual(['BOLL', 'SMA']); expect(await chipOn(page, 'BOLL')).toBe('true'); }
       else expect('strategy_selection' in mine[0], `${id} must write arena_strategy ONLY (it has no chip to add)`).toBe(false);
       expect(await chipOn(page, 'SMA'), 'the strategy removed the user\'s SMA chip').toBe('true');
-      expect(await menu(page).inputValue()).toBe(id);
+      expect(await activeStrategy(page)).toBe(id);
     } finally { await ctx.close(); }
   });
 
@@ -122,7 +124,7 @@ test.describe('one strategy menu (#2358)', () => {
       await page.getByTestId('strategy-indicator-MACD').click(); await page.waitForTimeout(4_000);
       const mine = strat(writes, before); console.log(`[M2c] writes ${JSON.stringify(mine)}`);
       expect(mine.length, 'the chip tap was not one request').toBe(1); expect('arena_strategy' in mine[0], 'a chip tap wrote the strategy').toBe(false); expect(mine[0].strategy_selection).toEqual(['MACD']);
-      expect(await menu(page).inputValue(), 'the chip tap changed the menu').toBe('ema_stack'); await expect(box(page), 'the call box went when a chip was toggled').toBeVisible();
+      expect(await activeStrategy(page), 'the chip tap changed the menu').toBe('ema_stack'); await expect(box(page), 'the call box went when a chip was toggled').toBeVisible();
     } finally { await ctx.close(); }
   });
 
@@ -135,7 +137,7 @@ test.describe('one strategy menu (#2358)', () => {
       expect(mine.length, 'Let the read choose must be ONE request').toBe(1); expect(mine[0]).toMatchObject({ arena_strategy: null, strategy_selection: [] });
       await expect(box(page), 'the call box is still showing').toHaveCount(0); expect(await chipOn(page, 'SMA'), 'Let the read choose left the SMA chip on').toBe('false'); expect(await chipOn(page, 'MACD'), 'Let the read choose left the MACD chip on').toBe('false');
       await page.waitForTimeout(2_000);
-      expect(await menu(page).inputValue(), 'the menu must STAY on Let the read choose (it used to snap to Custom from chips that were still on)').toBe('auto');
+      expect(await activeStrategy(page), 'the menu must STAY on Let the read choose (it used to snap to Custom from chips that were still on)').toBe('auto');
     } finally { await ctx.close(); }
   });
 
@@ -145,10 +147,10 @@ test.describe('one strategy menu (#2358)', () => {
       await expect(menu(page)).toBeVisible({ timeout: 30_000 }); const before = writes.length; await pick(page, 'custom');
       const mine = strat(writes, before); console.log(`[M2e] writes ${JSON.stringify(mine)}`);
       expect(mine.length).toBe(1); expect(mine[0]).toMatchObject({ arena_strategy: null }); expect('strategy_selection' in mine[0]).toBe(false);
-      await expect(box(page)).toHaveCount(0); expect(await chipOn(page, 'BOLL')).toBe('true'); expect(await menu(page).inputValue()).toBe('custom');
+      await expect(box(page)).toHaveCount(0); expect(await chipOn(page, 'BOLL')).toBe('true'); expect(await activeStrategy(page)).toBe('custom');
     } finally { await ctx.close(); }
     const e = await openArena(browser, { saved: null, chips: [] });
-    try { await expect(menu(e.page)).toBeVisible({ timeout: 30_000 }); expect(await menu(e.page).inputValue(), 'nothing saved must read Let the read choose').toBe('auto'); } finally { await e.ctx.close(); }
+    try { await expect(menu(e.page)).toBeVisible({ timeout: 30_000 }); expect(await activeStrategy(e.page), 'nothing saved must read Let the read choose').toBe('auto'); } finally { await e.ctx.close(); }
   });
 
   test('M2n. NY open on 1h is a DISABLED option with its reason as the title; nothing is written; the only strategy disabled on 1h is NY open', async ({ browser }) => {
@@ -173,12 +175,12 @@ test.describe('one strategy menu (#2358)', () => {
         if (NA_ON_1H.includes(id)) { expect((await optionState(page, id))!.disabled, `${id}: expected disabled on 1h (#2604)`).toBe(true); continue; }
         await pick(page, id); await expect(box(page), `${id}: no call box`).toBeVisible({ timeout: 20_000 });
         const g = await page.evaluate(() => {
-          const s = document.querySelector('[data-testid="strategy-set-select"]') as HTMLElement; const b = document.querySelector('[data-testid="strategy-call-box"]') as HTMLElement;
+          const s = document.querySelector('[data-testid="arena-strategy-row"]') as HTMLElement; const b = document.querySelector('[data-testid="strategy-call-box"]') as HTMLElement;
           const sr = s.getBoundingClientRect(), br = b.getBoundingClientRect(); let a: HTMLElement | null = s; let same = false; while (a) { if (a.contains(b)) { same = a.contains(s) && a !== document.body && a !== document.documentElement; break; } a = a.parentElement; }
           return { under: br.top >= sr.bottom - 1, gap: Math.round(br.top - sr.bottom), h: Math.round(br.height), name: b.querySelector('[data-testid="strategy-call-name"]')?.textContent ?? '', desc: (b.querySelector('[data-testid="strategy-call-desc"]')?.textContent ?? '').length, verdict: b.querySelector('[data-testid="strategy-call-verdict"]')?.getAttribute('data-verdict') ?? null, unavailable: !!b.querySelector('[data-testid="strategy-call-unavailable"]'), loading: !!b.querySelector('[data-testid="strategy-call-loading"]'), reason: (b.querySelector('[data-testid="strategy-call-reason"]')?.textContent ?? '').length, note: b.querySelector('[data-testid="strategy-call-note"]')?.textContent ?? '', text: (b.textContent || '') };
         });
         console.log(`[M3] ${id} ${JSON.stringify({ ...g, text: g.text.slice(0, 80) })}`);
-        expect(g.under, `${id}: the box is not under the menu`).toBe(true); expect(g.gap, `${id}: the box is far from the menu`).toBeLessThan(80); expect(g.h, `${id}: the reserved height is gone`).toBeGreaterThanOrEqual(80); /* #2500 compact panel: the reserved call-box height is ~84 px now (was 140); CLS cells prove nothing shifts */ /* #2366/#2373: the box is the reserved call block (>= 142 on a tablet, 163 on a phone, 201 wide) plus the description row and the note; it was >= 200 when the box carried a name heading and a card */
+        expect(g.under, `${id}: the box is not under the menu`).toBe(true); expect(g.gap, `${id}: the box is far from the menu`).toBeLessThan(130); /* #3496: the market line of the strategy (trend and 'in line / out of line') now sits between the row and the call box: measured 90 px at 1280 */ expect(g.h, `${id}: the reserved height is gone`).toBeGreaterThanOrEqual(80); /* #2500 compact panel: the reserved call-box height is ~84 px now (was 140); CLS cells prove nothing shifts */ /* #2366/#2373: the box is the reserved call block (>= 142 on a tablet, 163 on a phone, 201 wide) plus the description row and the note; it was >= 200 when the box carried a name heading and a card */
         expect(g.name, `${id}: the duplicate name heading is back (#2366: the menu already says which strategy)`).toBe(''); expect(g.desc, `${id}: no description`).toBeGreaterThan(20); { /* #2500 compact panel: "Signals, not predictions." is part of the EXPANDED explainer now, not a line of its own: open it first */
           let note = g.note; if (!note) { await box(page).getByRole('button', { name: /expand/i }).first().click().catch(() => undefined); await page.waitForTimeout(500); note = (await box(page).getByTestId('strategy-call-note').textContent().catch(() => '')) ?? ''; }
           expect(note, `${id}: no signals-not-predictions line`).toMatch(/not predictions/i); }
@@ -250,7 +252,7 @@ test.describe('one strategy menu (#2358)', () => {
     const { ctx, page, writes } = await openArena(browser, { saved: null, chips: ['SMA', 'MACD'] });
     try {
       await expect(menu(page)).toBeVisible({ timeout: 30_000 });
-      expect(await menu(page).inputValue(), 'the menu does not show Custom').toBe('custom');
+      expect(await activeStrategy(page), 'the menu does not show Custom').toBe('custom');
       expect(await chipOn(page, 'SMA')).toBe('true'); expect(await chipOn(page, 'MACD')).toBe('true'); expect(await chipOn(page, 'BOLL')).not.toBe('true');
       await expect(box(page)).toHaveCount(0);
       expect(writes.filter(w => 'arena_strategy' in w || 'strategy_selection' in w), 'something was written on load').toEqual([]);
@@ -262,7 +264,7 @@ test.describe('one strategy menu (#2358)', () => {
     const errors: string[] = []; page.on('pageerror', e => errors.push(String(e).slice(0, 120)));
     try {
       await expect(menu(page)).toBeVisible({ timeout: 30_000 });
-      expect(await menu(page).inputValue()).toBe('auto'); await expect(box(page)).toHaveCount(0);
+      expect(await activeStrategy(page)).toBe('auto'); await expect(box(page)).toHaveCount(0);
       expect(writes.filter(w => 'arena_strategy' in w || 'strategy_selection' in w)).toEqual([]); expect(errors, `page errors: ${errors.join(' | ')}`).toEqual([]);
     } finally { await ctx.close(); }
   });
@@ -270,7 +272,7 @@ test.describe('one strategy menu (#2358)', () => {
   test('M6s. a saved strategy comes back: the menu shows it and its call box is there (the old K6)', async ({ browser }) => {
     const { ctx, page, writes } = await openArena(browser, { saved: 'rsi_divergence', chips: [] });
     try {
-      await expect(menu(page)).toBeVisible({ timeout: 30_000 }); expect(await menu(page).inputValue()).toBe('rsi_divergence'); await expect(box(page)).toBeVisible({ timeout: 20_000 });
+      await expect(menu(page)).toBeVisible({ timeout: 30_000 }); expect(await activeStrategy(page)).toBe('rsi_divergence'); await expect(box(page)).toBeVisible({ timeout: 20_000 });
       expect(await box(page).getAttribute('data-strategy')).toBe('rsi_divergence'); expect(writes.filter(w => 'arena_strategy' in w || 'strategy_selection' in w), 'a saved choice was re-written on load').toEqual([]);
     } finally { await ctx.close(); }
   });

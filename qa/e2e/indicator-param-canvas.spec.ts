@@ -43,7 +43,7 @@ test.describe('indicator parameter edits reach the chart (#1008)', () => {
      * on the same account at the same moment). Skipping the run that adds
      * that risk for zero additional coverage, not cutting coverage. */
     test.skip(testInfo.project.name !== 'desktop', 'canvas behaviour is viewport-independent here (viewport is hardcoded below) - a mobile run only re-races the same shared account A');
-    const ctx = await signedInContext(browser, 'a', { viewport: { width: 1440, height: 900 } });
+    const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 900 } });
     await ctx.addInitScript(() => {
       try { localStorage.setItem('lhq-design-mode', 'terminal'); } catch { /* private mode */ }
       try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); } catch { /* private mode */ }

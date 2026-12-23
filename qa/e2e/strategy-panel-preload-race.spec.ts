@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { signedInContext, gotoSignedIn, openStrategyPanel, AUTH_READY, AUTH_SKIP_REASON, SUPABASE_URL } from './_auth';
+import { signedInContext, gotoSignedIn, openStrategyPanel, AUTH_READY, AUTH_SKIP_REASON, SUPABASE_URL, pickStrategy } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
 import { chip } from './_shared';
 import { writesAccountA } from './_one-at-a-time';
@@ -54,7 +54,7 @@ async function resetStrategySelection(page: import('@playwright/test').Page, sel
 
 test.describe('Strategy Panel pre-load write race (#1253)', () => {
   test('skeleton shows during load, a click during that window no-ops and sends no PATCH, then it works once loaded', async ({ browser }) => {
-    const ctx = await signedInContext(browser, 'a');
+    const ctx = await signedInContext(browser, 'a', { viewport: { width: 960, height: 900 } });
     const page = await ctx.newPage();
     await installPaidAiFence(page);   // #1632: refuse any paid AI path this spec has not stubbed
     try {
@@ -80,7 +80,7 @@ test.describe('Strategy Panel pre-load write race (#1253)', () => {
       const skeleton = page.locator('[role="status"][aria-live="polite"]', { hasText: /loading your saved strategy/i });
       await expect(skeleton).toBeVisible({ timeout: DELAY_MS - 200 });
       await expect(page.locator('button.strat-ind-chip')).toHaveCount(0);
-      await expect(page.locator('select.strat-sel')).toBeDisabled();
+      await expect(page.locator('[data-arena-strategy="custom"]').first()).toBeDisabled();
 
       // 2. A click during the window does nothing and writes nothing - there
       // is no chip to click while the skeleton is up, so this asserts the
@@ -90,9 +90,9 @@ test.describe('Strategy Panel pre-load write race (#1253)', () => {
       // 3. Once loaded: chips render, dropdown enables, and a real click
       // now works (fires a PATCH that actually lands).
       await expect(skeleton).toHaveCount(0, { timeout: DELAY_MS + 3_000 });
-      await expect(page.locator('select.strat-sel')).toBeEnabled();
+      await expect(page.locator('[data-arena-strategy="custom"]').first()).toBeEnabled();
 
-      await page.locator('select.strat-sel').selectOption('custom');
+      await pickStrategy(page, 'custom');
       const bollingerChip = chip(page, 'Bollinger');
       await expect(bollingerChip).toHaveAttribute('aria-pressed', 'false');
       await bollingerChip.click();
