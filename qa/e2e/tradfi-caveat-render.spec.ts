@@ -54,17 +54,36 @@ test.describe('#2196 shown TradFi rows carry their warning and the right currenc
         const key = `${label} | ${m[0].replace(/\s+/g, '')}`; (found.get(key) ?? found.set(key, new Set()).get(key)!).add(where);
       }
     };
-    await scan('as opened');
+    const unfold = async () => { const tg = page.locator('button.ema-all-toggle[aria-expanded="false"]'); const n = await tg.count(); for (let i = 0; i < n; i++) { await tg.nth(i).click().catch(() => {}); } if (n) await page.waitForTimeout(700); return n; };
+    await scan('as opened'); if (await unfold()) await scan('as opened + See all checks');
     for (const sel of ['[data-arena-tab-wide]', '[data-testid="arena-tabs"] [data-arena-tab]']) {
       const tabs = page.locator(sel); const n = await tabs.count();
-      for (let i = 0; i < n; i++) { const t = tabs.nth(i); if (!(await t.isVisible().catch(() => false))) continue; const name = (await t.getAttribute('data-arena-tab-wide')) ?? (await t.getAttribute('data-arena-tab')) ?? String(i); await t.click().catch(() => {}); await page.waitForTimeout(1500); await scan(`tab ${name}`); }
+      for (let i = 0; i < n; i++) { const t = tabs.nth(i); if (!(await t.isVisible().catch(() => false))) continue; const name = (await t.getAttribute('data-arena-tab-wide')) ?? (await t.getAttribute('data-arena-tab')) ?? String(i); await t.click().catch(() => {}); await page.waitForTimeout(1500); await scan(`tab ${name}`); if (await unfold()) await scan(`tab ${name} + See all checks`); }
     }
     const want = coin === 'hk0700' ? /^HK\$/ : /^\$/;
     const own = [...found.entries()].filter(([k]) => want.test(k.split(' | ')[1] ?? ''));
     const names = own.map(([k, tabs]) => `${k} [${[...tabs].join(', ')}]`).sort();
     console.log(`[tradfi T1t] ${coin}: ${own.length} signed figures:\n  ${names.join('\n  ')}`);
-    const distinctFigures = new Set(own.map(([k]) => k.split(' | ')[1]));
-    expect(distinctFigures.size, `${coin}: only ${distinctFigures.size} distinct signed figures found in all tabs (the live page had 6): a figure is in no tab`).toBeGreaterThanOrEqual(6);
+    expect(own.length, `${coin}: only ${own.length} signed figures found in all tabs, even with the folded checklist opened (the live page had 6): a figure is in no tab`).toBeGreaterThanOrEqual(6);
+  });
+
+  test('T1p. a PHONE (390x844): every figure the live page showed is found, with its sign, for HK0700 and NVDA (the tabs opened, the checklist unfolded)', async ({ browser }) => {
+    test.setTimeout(240_000);
+    for (const coin of ['hk0700', 'nvda'] as const) {
+      const ctx = await signedInContext(browser, 'a', { viewport: { width: 390, height: 844 }, context: { hasTouch: true, isMobile: true } }); const page = await ctx.newPage();
+      try {
+        await installPaidAiFence(page); await open(page, coin);
+        const found = new Set<string>();
+        const scan = async () => { const text = await bodyText(page); for (const m of text.matchAll(/(HK)?\$\s?[\d,]+(?:\.\d+)?/g)) { const idx = m.index ?? 0; found.add(`${text.slice(Math.max(0, idx - 48), idx).replace(/\s+/g, ' ').trim().split(' ').slice(-4).join(' ')} | ${m[0].replace(/\s+/g, '')}`); } };
+        const unfold = async () => { const tg = page.locator('button.ema-all-toggle[aria-expanded="false"]'); for (let i = 0; i < (await tg.count()); i++) await tg.nth(i).click().catch(() => {}); };
+        await scan(); await unfold(); await scan();
+        const tabs = page.locator('[data-testid="arena-tabs"] [data-arena-tab]'); const n = await tabs.count();
+        for (let i = 0; i < n; i++) { const t = tabs.nth(i); await t.scrollIntoViewIfNeeded().catch(() => {}); await t.click().catch(() => {}); await page.waitForTimeout(1500); await scan(); await unfold(); await page.waitForTimeout(500); await scan(); }
+        const want = coin === 'hk0700' ? /\| HK\$/ : /\| \$/; const own = [...found].filter((k) => want.test(k));
+        console.log(`[tradfi T1p] ${coin}: ${own.length} signed figures on a phone:\n  ${own.sort().join('\n  ')}`);
+        expect(own.length, `${coin} on a phone: only ${own.length} signed figures found in the 7 tabs (the live page had 6)`).toBeGreaterThanOrEqual(6);
+      } finally { await ctx.close().catch(() => {}); }
+    }
   });
 
   run('T1h. the Arena HEADER prints the HK0700 price as HK$ (a Hong Kong dollar price), and the NVDA header price is a number with no HK$ (control: the header price element is found, holds a number)', async (page) => {
