@@ -37,7 +37,7 @@ export default function StrategyCallBox({ def, state, coin }: Props) {
   /* THE SAME GEOMETRY THE CHART DRAWS, AS TEXT (owner, 2026-11-19: the chart shows it, the panel names it in one short line): the levels, the box edges of a zone and where each line ends now. */
   const watched = watchedItems(r);
   /* The same sentence the AI read is handed for this strategy (lib/strategies/reason.ts). */
-  const reason = r ? strategyReasonText(def, r, t) : '';
+  const reason = r ? strategyReasonText(def, r, t, sign) : '';
   /* FLAT, ANSWER FIRST (owner, 2026-11-15, PM distill pass): no card inside the panel's card and no name heading (the dropdown above already shows it). Order: the call (verdict, reason, invalidation) in the
      reserved .strat-call-dyn block, then the one-line description with its Expand / Collapse link, then "Signals, not predictions" directly after it. Spare reserved height falls at the bottom of the call block. */
   return (
