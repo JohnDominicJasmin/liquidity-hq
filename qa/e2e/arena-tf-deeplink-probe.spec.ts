@@ -17,7 +17,8 @@ test.describe('Arena deep link timeframe (Pro account)', () => {
   test.skip(!AUTH_READY, AUTH_SKIP_REASON);
   test.skip(!process.env.QA_SWEEP, 'dispatch-only: set a matrix_* input on local-db-e2e.yml');
   test.describe.configure({ timeout: 420_000 });
-  for (const coin of ['nvda', 'hk0700', 'btc']) test(`TFPROBE ${coin}: /arena?coin=${coin}&tf=15m, five loads`, async ({ browser }) => {
+  /* `fixed` = the page's clock is fixed to a Saturday three days ahead, the way strategy-call-currency-3520 does it for the closed-market note (page.clock.setFixedTime). The first variant is a user's own clock. */
+  for (const fixed of [false, true]) for (const coin of ['nvda', 'hk0700', 'btc']) test(`TFPROBE ${coin} ${fixed ? 'page clock FIXED to Sat 2026-12-26' : 'real clock'}: /arena?coin=${coin}&tf=15m, five loads`, async ({ browser }) => {
     const moved: string[] = [];
     for (let i = 1; i <= 5; i++) {
       const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 1000 } });
@@ -29,6 +30,7 @@ test.describe('Arena deep link timeframe (Pro account)', () => {
           const ps = history.pushState.bind(history); history.pushState = (...a: Parameters<History['pushState']>) => { w.__trail!.push(`${Math.round(performance.now() - t0)}ms pushState ${String(a[2] ?? '')}`); return ps(...a); };
         });
         const page = await ctx.newPage(); await installPaidAiFence(page);
+        if (fixed) await page.clock.setFixedTime(new Date('2026-12-26T15:00:00Z'));
         const reads: string[] = []; const t0 = Date.now();
         page.on('response', async (r) => {
           const u = r.url(); if (!/entitle|subscription|user_settings|\/api\/me|\/api\/plan|profile/i.test(u)) return;
@@ -39,11 +41,11 @@ test.describe('Arena deep link timeframe (Pro account)', () => {
         const tfAt = () => new URL(page.url()).searchParams.get('tf');
         const at3 = tfAt(); await page.waitForTimeout(14_000); const at18 = tfAt();
         const trail = await page.evaluate(() => (window as unknown as { __trail?: string[] }).__trail ?? []);
-        console.log(`[TFPROBE] ${coin} load ${i}: tf at ~4 s ${at3}, at ~18 s ${at18}\n  address changes: ${JSON.stringify(trail)}\n  plan/settings reads: ${JSON.stringify(reads.slice(0, 10))}`);
+        console.log(`[TFPROBE] ${coin} ${fixed ? 'FIXED' : 'real'} load ${i}: tf at ~4 s ${at3}, at ~18 s ${at18}\n  address changes: ${JSON.stringify(trail)}\n  plan/settings reads: ${JSON.stringify(reads.slice(0, 10))}`);
         if (at18 !== '15m') moved.push(`load ${i}: ${at3} -> ${at18}`);
       } finally { await ctx.close().catch(() => {}); }
     }
-    console.log(`[TFPROBE] ${coin} SUMMARY: ${moved.length} of 5 loads were moved off tf=15m ${JSON.stringify(moved)}`);
+    console.log(`[TFPROBE] ${coin} ${fixed ? 'FIXED' : 'real'} SUMMARY: ${moved.length} of 5 loads were moved off tf=15m ${JSON.stringify(moved)}`);
     expect(moved, `${coin}: a Pro account opened with tf=15m and the page moved it`).toEqual([]);
   });
 });
