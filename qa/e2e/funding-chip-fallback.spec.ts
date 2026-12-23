@@ -57,6 +57,8 @@ const fundingValue = async (page: Page) => {
 };
 
 test.describe('Arena funding chip - Binance fallback (#2186)', () => {
+  /* #3496: from 981 px the funding figure is in the market strip above the chart and the Market tab has no snapshot cards; the fallback logic (the data layer) is what this spec pins, and it reads the card, so it runs at 960 px (the arrangement that still draws the cards). */
+  test.use({ viewport: { width: 960, height: 900 } });
   test.describe.configure({ timeout: 120_000 });
 
   test('F0 control: Bybit answers, so the chip does not show the Binance sentinel', async ({ page }) => {

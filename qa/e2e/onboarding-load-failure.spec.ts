@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { AUTH_READY, AUTH_SKIP_REASON, FIXTURES, SUPABASE_URL, SUPABASE_ANON } from './_auth';
-import { startFailOnceServer } from './_shared';
+import { startFailOnceServer, gotoGuarded } from './_shared';
 
 /* #1309 item 13 / PR #1315's own "How to test (QA)" scenario, made automatic,
  * plus the third case PM/DevOps asked for on top of the PR's own two.
@@ -52,8 +52,8 @@ async function signIn(email: string, password: string) {
 
 async function seedAuth(page: Page, session: Awaited<ReturnType<typeof signIn>>) {
   const ref = new URL(SUPABASE_URL).hostname.split('.')[0];
-  await page.goto('/', { waitUntil: 'domcontentloaded' });
-  await page.evaluate(([k, v]) => localStorage.setItem(k as string, v as string), [
+  /* THE SESSION IS PLANTED BEFORE THE FIRST PAGE (Dev, #1413): planting it from the landing page let that page's own signed-in redirect race the goto to /dashboard (net::ERR_ABORTED, about 1 in 25 on both builds) */
+  await page.addInitScript(([k, v]) => { try { localStorage.setItem(k as string, v as string); } catch { /* private mode */ } }, [
     `sb-${ref}-auth-token`,
     JSON.stringify({
       access_token: session.access_token,
@@ -86,7 +86,7 @@ test.describe('#1309 item 13: onboarding read failure must not send a finished u
       await seedAuth(page, session);
 
       // ── First load: fail-once's ONE forced failure lands on this read ──
-      await page.goto('/dashboard', { waitUntil: 'domcontentloaded' });
+      await gotoGuarded(page, "/dashboard");
       const wizard = wizardLocator(page);
       // A finished account must reach the dashboard even while the read is
       // unknown - this is the fix. Generous timeout: a cold `next start`
