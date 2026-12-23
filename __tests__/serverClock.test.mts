@@ -108,25 +108,92 @@ test('K1. isSessionStorageKey: the session key only, never the code verifier or 
 });
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
-test('W1. the client\'s storage shifts ONLY the session key and passes every key through to localStorage unchanged', () => {
+const strip = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+test('W1. the client\'s storage shifts ONLY the session key, passes every other key to localStorage unchanged, and keeps a sign-in in memory when a later write fails', () => {
   const src = read('lib/supabase.ts');
-  assert.match(src, /getItem:\s*\(k: string\)[^=]*=>\s*\{ try \{ const v = window\.localStorage\.getItem\(k\); return isSessionStorageKey\(k\) \? shiftSessionForClock\(v, clockSkewMs\(\)\) : v; \}/, 'getItem no longer shifts only the session key');
-  assert.match(src, /setItem:\s*\(k: string, v: string\)[^=]*=>\s*\{ try \{ window\.localStorage\.setItem\(k, v\); \}/, 'setItem no longer writes the value exactly as given under the same key');
-  assert.match(src, /removeItem:\s*\(k: string\)[^=]*=>\s*\{ try \{ window\.localStorage\.removeItem\(k\); \}/, 'removeItem no longer removes the same key');
-  assert.ok(!/storageKey|persistSession|flowType|detectSessionInUrl/.test(/createClient\(url, key, (\{[^;]*\})\)/.exec(src)?.[1] ?? 'MISSING'), 'the client options carry a storageKey / persistSession / flowType / detectSessionInUrl: noStoredSession() reads the default key and must be re-derived');
+  assert.match(src, /getItem: \(k\) => \{ let v: string \| null; if \(mem\.has\(k\)\) v = mem\.get\(k\) \?\? null; else \{ try \{ v = window\.localStorage\.getItem\(k\); \} catch \{ v = null; \} \} return isSessionStorageKey\(k\) \? shiftSessionForClock\(v, clockSkewMs\(\)\) : v; \}/, 'getItem no longer reads the key as given and shifts only the session key');
+  assert.match(src, /setItem: \(k, v\) => \{ try \{ window\.localStorage\.setItem\(k, v\); mem\.delete\(k\); \} catch \{ mem\.set\(k, v\); \} \}/, 'setItem no longer writes the value exactly as given, or no longer keeps it in memory when the write throws');
+  assert.match(src, /removeItem: \(k\) => \{ mem\.delete\(k\); try \{ window\.localStorage\.removeItem\(k\); \}/, 'removeItem no longer removes the same key');
+  assert.match(src, /try \{ window\.localStorage\.setItem\('lhq_storage_probe', '1'\); window\.localStorage\.removeItem\('lhq_storage_probe'\); \} catch \{ return undefined; \}/, 'storage that cannot be written no longer falls back to the library\'s own default');
+  const m = /createClient\(url, key, (\{[^;]*\})\)/.exec(src);
+  assert.ok(m, 'the createClient call was not found');
+  assert.ok(!/storageKey|persistSession|flowType|detectSessionInUrl/.test(m[1]), 'the client options carry a storageKey / persistSession / flowType / detectSessionInUrl: noStoredSession() reads the default key and must be re-derived');
+  assert.match(src, /if \(!_client\) \{\s*const storage = ownStorage\(\);/, 'the storage is built on every call again (the probe write wakes the other tabs)');
 });
-test('W2. the clock is measured from the server\'s own answers: every read and write that comes back, and a fresh token', () => {
+test('W2. the clock is measured from the server\'s own answers on BOTH fetch paths: a database or sign-in answer, a round trip under 10 s, and a fresh token', () => {
   const src = read('lib/supabase.ts');
-  assert.match(src, /noteServerDateHeader\(res\.headers\.get\('date'\)\)/, 'the Date header of an answer is no longer read');
+  assert.equal((src.match(/observeServerClock\(input, res, sentAt\)/g) ?? []).length, 2, 'observeServerClock must be applied to BOTH the write path and the read path');
+  assert.match(src, /if \(!url\.includes\('\/rest\/v1\/'\) && !url\.includes\('\/auth\/v1\/'\)\) return res;/, 'an answer from any other host is counted again');
+  assert.match(src, /arrivedAt - startedAt >= SERVER_CLOCK_MAX_ROUNDTRIP_MS\) return res;/, 'a slow answer is counted again');
+  assert.match(src, /noteServerDateHeader\(res\.headers\.get\('date'\), arrivedAt\)/, 'the Date header of an answer is no longer read');
   assert.match(src, /noteServerTime\(\(b\.expires_at - b\.expires_in\) \* 1000, arrivedAt\)/, 'a token answer no longer gives the server time (expires_at - expires_in)');
-  assert.equal((src.match(/observeServerClock\(input, res\)/g) ?? []).length, 2, 'observeServerClock must be applied to BOTH the write path and the read path');
 });
 test('W3. the plan and the trial are judged by the server\'s clock, not the device\'s', () => {
-  const src = read('components/AuthProvider.tsx').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const src = strip(read('components/AuthProvider.tsx'));
   assert.match(src, /import \{ serverNow \} from '@\/lib\/serverClock'/);
   assert.match(src, /planKindOfRow\(data, serverNow\(\)\)/, 'the paid period is judged by the device clock again');
   const at = src.indexOf('if (trialEndsAt === null) return;'); assert.ok(at > 0, 'CONTROL: the trial-end effect was not found');
   const eff = src.slice(at, src.indexOf('[trialEndsAt]);', at));
   assert.ok(!/Date\.now\(\)/.test(eff), 'the trial-end effect reads the device clock');
   assert.ok(/setClock\(serverNow\(\)\)/.test(eff));
+});
+test('W4. what the person is TOLD about the trial and the plan is judged by the server\'s clock too: TrialBanner, TrialEndedNotice and PlanBadge use useServerNow', () => {
+  for (const c of ['TrialBanner', 'TrialEndedNotice', 'PlanBadge']) {
+    const src = strip(read(`components/${c}.tsx`));
+    assert.match(src, /import \{ useServerNow \} from '@\/lib\/useNow'/, `${c} no longer imports useServerNow`);
+    assert.match(src, /const now = useServerNow\(60_000\)/, `${c} reads the device clock for the trial again`);
+    assert.ok(!/useNow\(/.test(src.replace(/useServerNow\(/g, '')), `${c} still calls useNow`);
+  }
+  const hook = strip(read('lib/useNow.ts'));
+  assert.match(hook, /return useNow\(intervalMs\) - clockSkewMs\(\);/, 'useServerNow no longer subtracts the measured skew');
+});
+
+/* B: the BEHAVIOUR of the observer, through the real fetchWithDeadline over a stand-in fetch. Date.now is moved by the stand-in so a "slow" answer is slow by the DEVICE clock. */
+const { fetchWithDeadline, SERVER_CLOCK_MAX_ROUNDTRIP_MS } = await import('../lib/supabase.ts');
+const realFetch = globalThis.fetch; const realNow = Date.now.bind(Date);
+let offset = 0; Date.now = () => realNow() + offset;
+process.on('exit', () => { globalThis.fetch = realFetch; Date.now = realNow; });
+const answer = (url: string, o: { serverMs: number; body?: unknown; status?: number; takes?: number }) => {
+  globalThis.fetch = (async () => { offset += o.takes ?? 0; return new Response(o.body === undefined ? '[]' : JSON.stringify(o.body), { status: o.status ?? 200, headers: { 'content-type': 'application/json', date: new Date(o.serverMs).toUTCString() } }); }) as typeof fetch;
+  return url;
+};
+const ahead = (ms: number) => Math.abs(clockSkewMs() - ms) < 2_000;
+for (const method of ['GET', 'POST'] as const) {
+  test(`B1. (${method}) a database answer whose Date is 2 h behind the device sets the skew to about +2 h; a correct one sets it back to 0`, async () => {
+    resetServerClock();
+    const u = answer('https://p.supabase.co/rest/v1/t', { serverMs: realNow() + offset - 2 * HOUR });
+    await fetchWithDeadline(u, { method }); assert.ok(ahead(2 * HOUR), `skew ${clockSkewMs()}`);
+    answer(u, { serverMs: realNow() + offset }); await fetchWithDeadline(u, { method }); assert.equal(clockSkewMs(), 0);
+    resetServerClock();
+  });
+  test(`B2. (${method}) an answer from any other address is ignored (a cache or a third party can carry any Date)`, async () => {
+    resetServerClock();
+    const u = answer('https://example.com/api/other', { serverMs: realNow() + offset - 5 * HOUR });
+    await fetchWithDeadline(u, { method }); assert.equal(clockSkewMs(), 0);
+  });
+  test(`B3. (${method}) an answer that took 10 s or more by the device clock is ignored (a laptop that slept would read as hours ahead); one just under counts`, async () => {
+    resetServerClock();
+    const u = answer('https://p.supabase.co/rest/v1/t', { serverMs: realNow() + offset - 2 * HOUR, takes: SERVER_CLOCK_MAX_ROUNDTRIP_MS });
+    await fetchWithDeadline(u, { method }); assert.equal(clockSkewMs(), 0, 'a slow answer was counted');
+    answer(u, { serverMs: realNow() + offset - 2 * HOUR, takes: SERVER_CLOCK_MAX_ROUNDTRIP_MS - 500 });
+    await fetchWithDeadline(u, { method }); assert.ok(Math.abs(clockSkewMs() - 2 * HOUR) < SERVER_CLOCK_MAX_ROUNDTRIP_MS + 2_000, `a fast answer was not counted: ${clockSkewMs()}`);   /* the answer took 9.5 s by the device clock, so the skew reads 2 h + 9.5 s */
+    resetServerClock();
+  });
+}
+test('B4. a token answer gives the server time as expires_at minus expires_in, and a token answer that is not JSON changes nothing', async () => {
+  resetServerClock();
+  const serverNowMs = realNow() + offset - 2 * HOUR; const exp = Math.floor(serverNowMs / 1000) + 3600;
+  const u = answer('https://p.supabase.co/auth/v1/token?grant_type=refresh_token', { serverMs: serverNowMs - 10 * HOUR, body: { access_token: 'a', expires_at: exp, expires_in: 3600 } });
+  await fetchWithDeadline(u, { method: 'POST' }); await new Promise((r) => setTimeout(r, 30));
+  assert.ok(ahead(2 * HOUR), `the token's own times were not used (the Date header said 12 h): ${clockSkewMs()}`);
+  resetServerClock();
+  globalThis.fetch = (async () => new Response('not json', { status: 200, headers: { date: new Date(realNow() + offset).toUTCString() } })) as typeof fetch;
+  await fetchWithDeadline(u, { method: 'POST' }); await new Promise((r) => setTimeout(r, 30)); assert.equal(clockSkewMs(), 0);
+});
+test('B5. an answer that FAILED (an error status) still carries the server time: the Date header counts, the token body does not', async () => {
+  resetServerClock();
+  const u = answer('https://p.supabase.co/auth/v1/token?grant_type=refresh_token', { serverMs: realNow() + offset - 2 * HOUR, status: 400, body: { error: 'invalid_grant' } });
+  await fetchWithDeadline(u, { method: 'POST' }); await new Promise((r) => setTimeout(r, 30));
+  assert.ok(ahead(2 * HOUR), `a 400 answer's Date was not used: ${clockSkewMs()}`);
+  resetServerClock();
 });
