@@ -76,7 +76,9 @@ test.describe('#1309 item 13: onboarding read failure must not send a finished u
     'this spec spawns its own local server with a Node --require hook - it cannot run against a ' +
     'deployed service, the same limitation qa/server-intercept.mjs documents in playwright.config.ts');
 
-  test('a forced user_onboarding read failure shows no wizard for an onboarded account; the next load recovers unchanged', async ({ browser }) => {
+  /* THROWAWAY (QA, 2026-12-23, PM): the same test 10 times in one job, NO retry, with the page.goto logged: is the /dashboard abort more frequent on the new code than on 4689ec957 */
+  test.describe.configure({ retries: 0 });
+  for (let rep = 1; rep <= 10; rep++) test(`rep ${rep}: a forced user_onboarding read failure shows no wizard for an onboarded account; the next load recovers unchanged`, async ({ browser }) => {
     const session = await signIn(FIXTURES.aEmail, FIXTURES.aPassword);
     const server = await startFailOnceServer({ match: 'user_onboarding', status: 504 });
     const ctx = await browser.newContext({ baseURL: server.baseURL, viewport: { width: 1440, height: 900 } });
@@ -86,7 +88,11 @@ test.describe('#1309 item 13: onboarding read failure must not send a finished u
       await seedAuth(page, session);
 
       // ── First load: fail-once's ONE forced failure lands on this read ──
-      await page.goto('/dashboard', { waitUntil: 'domcontentloaded' });
+      const ev: string[] = []; const t0 = Date.now(); const urlBefore = page.url();
+      page.on('framenavigated', (fr) => { if (fr === page.mainFrame()) ev.push('+' + (Date.now() - t0) + ' framenavigated ' + fr.url()); });
+      page.on('requestfailed', (rq) => { if (rq.isNavigationRequest()) ev.push('+' + (Date.now() - t0) + ' requestfailed ' + rq.url().slice(0, 80) + ' ' + (rq.failure()?.errorText ?? '')); });
+      page.on('response', (rs) => { if (rs.request().isNavigationRequest()) ev.push('+' + (Date.now() - t0) + ' response ' + rs.status() + ' ' + rs.url().slice(0, 80) + ' ct=' + (rs.headers()['content-type'] ?? '') + ' cd=' + (rs.headers()['content-disposition'] ?? '')); });
+      try { await page.goto('/dashboard', { waitUntil: 'domcontentloaded' }); console.log('[ONBLOG] ok rep=' + rep + ' events=' + JSON.stringify(ev)); } catch (e) { console.log('[ONBLOG] ABORT rep=' + rep + ' urlBefore=' + urlBefore + ' events=' + JSON.stringify(ev) + ' err=' + String(e).split('\n')[0].slice(0, 100)); throw e; }
       const wizard = wizardLocator(page);
       // A finished account must reach the dashboard even while the read is
       // unknown - this is the fix. Generous timeout: a cold `next start`
