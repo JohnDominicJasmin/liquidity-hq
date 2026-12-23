@@ -83,6 +83,8 @@ async function drawStructure(page: Page) {
 const ORDER_GAP = 1;   /* neighbours must differ by at least this many px in the right order; the distance itself is Dev's (7 px) and is READ from the table, not pinned here */
 
 const canvasHeight = (page: Page) => page.evaluate(() => Math.round((document.querySelector('.klc-canvas') as HTMLElement | null)?.getBoundingClientRect().height ?? 0));
+/** S/R price tags the box labels sit next to: pairs closer than 8 px that share a column (printed, not asserted: slight touching is not a stopper, a price that cannot be read is) */
+const tagTouch = (rec: Rec[], ls: Array<Rec | undefined>) => { const mine = new Set(ls.filter((x): x is Rec => !!x)); const tags = rec.filter((r) => /^[SR]\s\$[\d,]+/.test(r.t) && !mine.has(r)); let n = 0; for (const l of mine) for (const t of tags) if (l.x < t.x + t.w && t.x < l.x + l.w && Math.abs(l.y - t.y) < 8) n++; return n; };
 const tightPairs = (ls: Array<Rec | undefined>) => { const l = ls.filter((x): x is Rec => !!x); let n = 0; for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) if (l[i].x < l[j].x + l[j].w && l[j].x < l[i].x + l[i].w && Math.abs(l[i].y - l[j].y) < 9) n++; return n; };
 
 for (const [dir, breakout, side] of [['falling', 'up', 'BUY'], ['rising', 'down', 'SELL']] as const) for (const picked of [false, true]) {
@@ -108,7 +110,7 @@ for (const [dir, breakout, side] of [['falling', 'up', 'BUY'], ['rising', 'down'
         const rec = await texts(page), L = boxLabels(rec); if (!L.entry) { rows.push(`H ${h}: no Entry label`); bad.push(`H ${h}: no Entry label drawn`); continue; }
         const swing = (fx.lastSwingInside as { price: number }).price; L.stop = pickStop(rec, L.entry, swing) ?? L.stop;
         const y = (r?: Rec) => (r ? r.y : NaN); const E = y(L.entry), S = y(L.stop), T = y(L.target), R = y(L.rr);
-        rows.push(`H ${h}: entry ${E} stop ${S} target ${T} rr ${R} tight pairs ${tightPairs([L.entry, L.stop, L.target, L.rr])}`);
+        rows.push(`H ${h}: entry ${E} stop ${S} target ${T} rr ${R} tight pairs ${tightPairs([L.entry, L.stop, L.target, L.rr])} tag touches ${tagTouch(rec, [L.entry, L.stop, L.target, L.rr])}`);
         if (!L.stop) { bad.push(`H ${h}: no Stop label`); continue; }
         if (side === 'SELL') { if (!(S + ORDER_GAP <= E)) bad.push(`H ${h}: SELL stop y ${S} is not above entry y ${E}`); if (Number.isFinite(T) && !(E + ORDER_GAP <= T)) bad.push(`H ${h}: SELL target y ${T} is not below entry y ${E}`); }
         else { if (!(E + ORDER_GAP <= S)) bad.push(`H ${h}: BUY entry y ${E} is not above stop y ${S}`); if (Number.isFinite(T) && !(T + ORDER_GAP <= E)) bad.push(`H ${h}: BUY target y ${T} is not above entry y ${E}`); }
@@ -117,6 +119,25 @@ for (const [dir, breakout, side] of [['falling', 'up', 'BUY'], ['rising', 'down'
       console.log(`[HEIGHTS] ${side} ${picked ? 'picked' : 'never picked'}: ${rows.length} heights\n  ${rows.join('\n  ')}`);
       expect(rows.length, 'the sweep reached too few chart heights to say anything').toBeGreaterThan(20);
       expect(bad, `${side} ${picked ? 'picked' : 'never picked'}: label order broken at these chart heights`).toEqual([]);
+    } finally { await ctx.close().catch(() => {}); }
+  });
+}
+
+/* THE SAME BOX AT WINDOW HEIGHTS 768, 900 AND 1000 (PM: CB3 also at 768 and 1000): the chart keeps its default height, the window changes the room around it. Order asserted as above; tight pairs and tag touches printed. */
+for (const [dir, breakout, side] of [['falling', 'up', 'BUY'], ['rising', 'down', 'SELL']] as const) for (const winH of [768, 900, 1000]) {
+  test(`WINDOW ${side} at 1280x${winH}: label order with the default chart height`, async ({ browser }) => {
+    test.skip(!AUTH_READY, AUTH_SKIP_REASON); test.setTimeout(240_000);
+    await clearSavedStrategyOfA();
+    const fx = fixture(dir, breakout); const swing = (fx.lastSwingInside as { price: number }).price;
+    const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: winH }, theme: 'dark' }); const page = await ctx.newPage();
+    try {
+      await arm(page, fx); await gotoSignedIn(page, '/arena?coin=btc&tf=4h'); await drawStructure(page);
+      const rec = await texts(page), L = boxLabels(rec); L.stop = pickStop(rec, L.entry, swing) ?? L.stop;
+      const h = await canvasHeight(page); const E = L.entry?.y ?? NaN, S = L.stop?.y ?? NaN, T = L.target?.y ?? NaN, R = L.rr?.y ?? NaN;
+      console.log(`[WINDOW] ${side} 1280x${winH}: chart ${h} px: entry ${E} stop ${S} target ${T} rr ${R} tight pairs ${tightPairs([L.entry, L.stop, L.target, L.rr])} tag touches ${tagTouch(rec, [L.entry, L.stop, L.target, L.rr])}`);
+      expect(L.entry && L.stop, 'a box needs an Entry and a Stop label').toBeTruthy();
+      if (side === 'SELL') { expect(S, 'SELL: Stop above Entry').toBeLessThan(E); if (Number.isFinite(T)) expect(T, 'SELL: Target below Entry').toBeGreaterThan(E); }
+      else { expect(E, 'BUY: Entry above Stop').toBeLessThan(S); if (Number.isFinite(T)) expect(T, 'BUY: Target above Entry').toBeLessThan(E); }
     } finally { await ctx.close().catch(() => {}); }
   });
 }
