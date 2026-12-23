@@ -617,7 +617,7 @@ export async function openStrategyPanel(page: import('@playwright/test').Page): 
 }
 
 /** WHAT THE ROW LOOKED LIKE when a strategy button could not be scrolled to (RC3 timed out here in 2 of 5 desktop runs, with no trace kept): is the page's main thread busy (a round trip that does not come back in 3 s), where is the button and what is drawn over its centre, how far the row has scrolled, any long task seen since the page began and any gap of 250 ms or more between two animation frames, as [start ms, length ms] (only when the spec installed window.__lhqLong / window.__lhqGaps: a frame gap with no long task means the browser stopped painting while the page's own code was idle). A screenshot is attached to the test. */
-async function pickDiagnosis(page: import('@playwright/test').Page, id: string): Promise<string> {
+export async function pickDiagnosis(page: import('@playwright/test').Page, id: string): Promise<string> {
   const t0 = Date.now();
   const probe = page.evaluate((sid) => {
     const b = document.querySelector(`[data-arena-part="strategy-picker"] [data-arena-strategy="${sid}"]`) as HTMLElement | null;

@@ -7,7 +7,7 @@
  * WHAT THIS SPEC DOES NOT LEAVE TO THE CLOCK: it forces EACH of the five cells to EACH word it can ever show (read from the app's own /api/labels table, per language, so what the page would print) and
  * then to the widest of them, ALL FIVE AT ONCE. The words are written into the live DOM in one synchronous step and measured in the same step (React cannot re-render in between), so what is measured
  * is the real CSS on the real header. Per width and language it asserts:
- *   - the page is not wider than the window;
+ *   - the page is not wider than the window, and the header does not scroll inside itself;
  *   - "? How this page works" is fully inside the window and its label is not shortened with an ellipsis;
  *   - no cell's text is cut (its scrollWidth fits its box), none pokes out of its cell, none ends past the window;
  *   - no two cells overlap;
@@ -31,7 +31,7 @@ test.skip(!process.env.QA_SWEEP, 'dispatch-only: set a matrix_* input on local-d
 type Cell = 'ai' | 'confluence' | 'ema' | 'timeframes' | 'strategy';
 type Cand = { text: string; short?: string };
 const LANGS = ['en', 'ko', 'zh', 'ru'];
-const WIDTHS: Array<[number, number]> = [[981, 900], [1024, 900], [1100, 900], [1280, 900], [1366, 900], [1440, 900], [1600, 900], [1920, 1000], [768, 1024], [390, 844]];
+const WIDTHS: Array<[number, number]> = [[981, 900], [1024, 900], [1100, 900], [1199, 900], [1200, 900], [1280, 900], [1366, 900], [1440, 900], [1600, 900], [1920, 1000], [768, 1024], [390, 844]];
 
 /** Every word each cell can show, in one language (L = the label table the page itself reads). The sources are the ones the app uses: buildVerdictCells (components/ArenaVerdictRow.tsx), the Confluence
  *  publisher, MultiTFAlignment's verdict label, emaVerdictWords and the arena page's AI-read words. A confidence of 100% is the longest number. */
@@ -97,6 +97,7 @@ test.describe('Arena header verdict row at its longest words', () => {
           const heights: Array<[string, number]> = [];
           const check = (tag: string): string[] => {
             const out: string[] = [];
+            if (head.scrollWidth > head.clientWidth + 1) out.push(`${tag}: the header scrolls sideways inside itself (${head.scrollWidth} in ${head.clientWidth})`);
             const sw = document.documentElement.scrollWidth; if (sw > W + 0.5) out.push(`${tag}: the page is ${sw} wide in a ${W} window`);
             if (link) { const lr = link.getBoundingClientRect(); if (lr.right > W + 0.5 || lr.left < -0.5) out.push(`${tag}: "How this page works" is outside the window (${Math.round(lr.left)}-${Math.round(lr.right)})`); const lab = link.querySelector('span:last-child') as HTMLElement | null; if (lab && lab.scrollWidth > lab.clientWidth + 1) out.push(`${tag}: the "How this page works" label is cut (${lab.scrollWidth} in ${lab.clientWidth})`); }
             else out.push(`${tag}: no "How this page works" link in the page`);

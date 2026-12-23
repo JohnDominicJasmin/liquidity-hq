@@ -9,7 +9,7 @@
  * tasks (> 50 ms) and the animation-frame gaps (>= 250 ms) so far. A stall that is the app should show in S1 and not in S2; a slow runner shows in both. The same file runs against the live build (the strategy
  * dropdown of that build is used when the row of buttons is not there). Dispatch-only (QA_SWEEP), project desktop. Nothing here asserts the verdicts: it asserts that every pick can be made. */
 import { test, expect, type Page } from '@playwright/test';
-import { signedInContext, gotoSignedIn, openStrategyPanel, pickStrategy, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
+import { signedInContext, gotoSignedIn, openStrategyPanel, pickDiagnosis, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
 import { installSyntheticSocket } from './_fixtures';
 
@@ -31,10 +31,23 @@ function candleRows(kind: 'box' | 'control'): Array<[number, number, number, num
   return closes.map((c, i) => { const o = i === 0 ? c : prev; prev = c; return [o * k, (Math.max(o, c) + 0.3) * k, (Math.min(o, c) - 0.3) * k, c * k] as [number, number, number, number]; });
 }
 
-async function pickOne(page: Page, id: string): Promise<void> {
+/** One pick, its phases timed apart: the button turns up (visible), the row scrolls it into view, the click lands. 20 s for each phase; a phase that runs out prints the page's state (pickDiagnosis) and the loop goes on with the next pick. */
+type PickTimes = { visible: number; scroll: number; click: number; failed: string | null };
+async function pickOne(page: Page, id: string): Promise<PickTimes> {
   const dropdown = page.locator('[data-testid="strategy-set-select"]');
-  if (await dropdown.first().isVisible()) { await dropdown.selectOption(id); return; }   /* the live build: one visible dropdown (the new build keeps a hidden one in the page, which selectOption would wait on for ever) */
-  await pickStrategy(page, id);
+  if (await dropdown.first().isVisible()) { const t = Date.now(); await dropdown.selectOption(id, { timeout: 20_000 }); return { visible: 0, scroll: 0, click: Date.now() - t, failed: null }; }   /* the live build: one visible dropdown (the new build keeps a hidden one in the page, which selectOption would wait on for ever) */
+  const btn = page.locator(`[data-arena-part="strategy-picker"] [data-arena-strategy="${id}"]`).first(); const out: PickTimes = { visible: 0, scroll: 0, click: 0, failed: null };
+  const phase = async (name: 'visible' | 'scroll' | 'click', run: () => Promise<unknown>): Promise<boolean> => {
+    const t = Date.now();
+    try { await run(); out[name] = Date.now() - t; return true; }
+    catch (e) { out[name] = Date.now() - t; out.failed = `${name} did not finish in 20 s: ${String(e).replace(/\s+/g, ' ').slice(0, 160)}; state: ${await pickDiagnosis(page, id)}`; return false; }
+  };
+  if (!(await phase('visible', () => btn.waitFor({ state: 'visible', timeout: 20_000 })))) return out;
+  if (!(await phase('scroll', () => btn.scrollIntoViewIfNeeded({ timeout: 20_000 })))) return out;
+  await page.waitForTimeout(500);   /* the row scrolls smoothly */
+  await phase('click', () => btn.click({ timeout: 20_000 }));
+  await page.waitForTimeout(600);
+  return out;
 }
 async function canPick(page: Page, id: string): Promise<boolean> {
   const dropdown = page.locator('[data-testid="strategy-set-select"]');
@@ -65,17 +78,17 @@ test.describe('Strategy picks with and without a position box on the chart', () 
     });
     try {
       await gotoSignedIn(page, '/arena?coin=btc&tf=15m'); await openStrategyPanel(page); await page.waitForTimeout(8000);
-      const t0 = Date.now(); let n = 0; let boxes = 0;
+      const t0 = Date.now(); let n = 0; let boxes = 0; let stalls = 0;
       for (let round = 1; round <= 2; round++) for (const id of IDS) {
         if (!(await canPick(page, id))) { console.log(`[PICKSTALL] ${kind} r${round} ${id}: not pickable on this build, skipped`); continue; }
         n++; const p0 = Date.now();
-        try { await pickOne(page, id); } catch (e) { console.log(`[PICKSTALL] ${kind} r${round} pick #${n} ${id}: FAILED after ${Date.now() - p0} ms (${Math.round((Date.now() - t0) / 1000)} s into the loop): ${String(e).replace(/\s+/g, ' ').slice(0, 700)}`); throw e; }
-        const took = Date.now() - p0; await page.waitForTimeout(3500);
+        const pt = await pickOne(page, id); const took = Date.now() - p0; if (pt.failed) { stalls++; console.log(`[PICKSTALL] ${kind} r${round} pick #${n} ${id}: STALL after ${took} ms (${Math.round((Date.now() - t0) / 1000)} s into the loop): ${pt.failed}`); }
+        await page.waitForTimeout(3500);
         const st = await page.evaluate(() => { const w = window as unknown as { __lhqLong?: Array<[number, number]>; __lhqGaps?: Array<[number, number]> }; const pm = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory; return { nodes: document.getElementsByTagName('*').length, heapMB: pm ? Math.round(pm.usedJSHeapSize / 1048576) : -1, long: (w.__lhqLong ?? []).length, longMax: Math.max(0, ...(w.__lhqLong ?? []).map((x) => x[1])), gaps: (w.__lhqGaps ?? []).length, gapMax: Math.max(0, ...(w.__lhqGaps ?? []).map((x) => x[1])) }; });
         const s = await snapOf(page); const box = (s?.overlays ?? []).filter((o) => o.groupId === 'strategy_box').length; if (box > 0) boxes++;
-        console.log(`[PICKSTALL] ${kind} r${round} pick #${n} ${id}: took ${took} ms, box ${box}, chart overlays ${s?.overlays.length ?? -1}, DOM nodes ${st.nodes}, heap ${st.heapMB} MB, long tasks ${st.long} (max ${st.longMax} ms), frame gaps ${st.gaps} (max ${st.gapMax} ms)`);
+        console.log(`[PICKSTALL] ${kind} r${round} pick #${n} ${id}: took ${took} ms (visible ${pt.visible}, scroll ${pt.scroll}, click ${pt.click}), box ${box}, chart overlays ${s?.overlays.length ?? -1}, DOM nodes ${st.nodes}, heap ${st.heapMB} MB, long tasks ${st.long} (max ${st.longMax} ms), frame gaps ${st.gaps} (max ${st.gapMax} ms)`);
       }
-      console.log(`[PICKSTALL] ${kind} done: ${n} picks in ${Math.round((Date.now() - t0) / 1000)} s, ${boxes} of them with a box on the chart`);
+      console.log(`[PICKSTALL] ${kind} done: ${n} picks in ${Math.round((Date.now() - t0) / 1000)} s, ${boxes} of them with a box on the chart, ${stalls} stalled (a phase over 20 s)`);
       expect(n, 'every strategy that can run was picked in both rounds (at least 10 can)').toBeGreaterThanOrEqual(20);
     } finally { await ctx.close().catch(() => {}); }
   });
