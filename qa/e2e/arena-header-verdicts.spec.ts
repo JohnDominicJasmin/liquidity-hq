@@ -80,10 +80,12 @@ test.describe('Arena header verdict row at its longest words', () => {
   test.describe.configure({ timeout: 300_000 });
   test.beforeEach(({}, ti) => { test.skip(ti.project.name === 'mobile', 'sets its own viewports'); });
 
-  for (const lang of LANGS) test(`H1 ${lang}: no word of any cell can widen the page, cut a cell, overlap a cell, hide "How this page works" or change the header height (981-1920, 768, 390)`, async ({ browser }) => {
+  for (const lang of LANGS) test(`H1 ${lang}: no word of any cell can widen the page, cut a cell, overlap a cell, hide "How this page works" or change the header height (981-1920, 768, 390)`, async ({ browser }, ti) => {
     const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 900 }, theme: 'dark' });
     await ctx.addInitScript((l) => { try { localStorage.setItem('lhq_lang_v1', l); localStorage.setItem('lhq_analytics_consent_v1', 'denied'); } catch { /* private */ } }, lang);
+    const base = ti.project.use.baseURL; if (base && lang !== 'en') await ctx.addCookies([{ name: 'lhq_lang', value: lang, url: base }]);   /* the arena layout reads this cookie for its first paint (lib/labels.ts LOCALE_COOKIE) */
     const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);
+    const labelCalls: string[] = []; page.on('request', (rq) => { if (rq.url().includes('/api/labels')) labelCalls.push(new URL(rq.url()).search); });
     try {
       const fromApi = async (loc: string) => { const r = await page.request.get(`/api/labels?locale=${loc}`); expect(r.ok(), `/api/labels?locale=${loc} answered ${r.status()}`).toBe(true); const j = await r.json() as Record<string, unknown>; return { wrapped: !!j.labels && typeof j.labels === 'object', whole: j, table: ((j.labels as Record<string, string> | undefined) ?? j) as Record<string, string> }; };
       const apiLang = await fromApi(lang), apiEn = await fromApi('en'); const shipped = shippedRows()[lang]; const merged: Record<string, string> = { ...apiLang.table };
@@ -98,7 +100,9 @@ test.describe('Arena header verdict row at its longest words', () => {
       const L: Record<string, string> = { ...(DEFAULT_EN_LABELS as Record<string, string>), ...merged };
       const cands = candidates(L);
       /* CONTROL: the page really is in this language (its Timeframes label is this language's word), so the words measured below are the words a customer of this language gets once the migration is applied. */
-      expect((await page.locator('[data-verdict="timeframes"] .arena-verdict-label-full').first().textContent())?.trim(), `the page is not in ${lang}`).toBe(L.ARENA_VERDICT_TIMEFRAMES);
+      const shownLabel = (await page.locator('[data-verdict="timeframes"] .arena-verdict-label-full').first().textContent())?.trim();
+      const pageLang = await page.evaluate(() => ({ htmlLang: document.documentElement.lang, stored: (() => { try { return localStorage.getItem('lhq_lang_v1'); } catch { return 'no storage'; } })(), cookie: document.cookie.split('; ').filter((c) => c.startsWith('lhq_lang')).join(';') }));
+      expect(shownLabel, `the page is not in ${lang} (page language ${JSON.stringify(pageLang)}, /api/labels requests ${JSON.stringify(labelCalls)}, stub row ${L.ARENA_VERDICT_TIMEFRAMES})`).toBe(L.ARENA_VERDICT_TIMEFRAMES);
 
       const bad: string[] = []; const seen: string[] = [];
       for (const [w, h] of WIDTHS) {
@@ -129,7 +133,7 @@ test.describe('Arena header verdict row at its longest words', () => {
               rects.push({ id, l: br.left, r: br.right });
             }
             rects.sort((a, b2) => a.l - b2.l); for (let i = 1; i < rects.length; i++) if (rects[i].l < rects[i - 1].r - 0.5) out.push(`${tag}: the ${rects[i - 1].id} and ${rects[i].id} cells overlap`);
-            heights.push([tag, Math.round(head.getBoundingClientRect().height * 10) / 10]);
+            const hh = head.getBoundingClientRect().height; heights.push([tag, Math.round((hh > 0 ? hh : row.getBoundingClientRect().height) * 10) / 10]);   /* up to 980 px .arena-head is display: contents (no box): the verdict row's height is the one that can move */
             return out;
           };
           const problems: string[] = []; const worst: Record<string, { text: string; short?: string; w: number; h: number }> = {};
