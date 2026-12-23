@@ -28,6 +28,10 @@ for (const w of [390, 640, 641, 768, 1440]) test(`CHIP ${w}: the setup chip is i
   const page = await ctx.newPage(); await installPaidAiFence(page);
   const k = bars(); const last = String(k[k.length - 1][4]);
   await installSyntheticSocket(page, { priceOverride: (sym) => (sym === 'BTCUSDT' ? last : undefined) });
+  /* THE PRICE THE CHIP READS IS THE CHART'S OWN (Dev, 2026-12-23): lastClose comes from the last history bar and then from the chart's own kline sockets (wss stream.binance.com/ws/btcusdt@kline_15m, frames {k:{t,o,h,l,c,v}}; the Bybit socket as a fallback), NOT from the ticker socket or the bulk ticker. So the Bybit sockets are closed and the Binance kline socket is pinned to the last close */
+  await page.routeWebSocket(/stream\.(bybit|bytick)\.com/, (ws) => ws.close());
+  await page.routeWebSocket(/stream\.binance\.com\/ws\/btcusdt@kline_/, (ws) => { const t0 = Math.floor(Date.now() / TF) * TF; const send = () => { try { ws.send(JSON.stringify({ e: 'kline', k: { t: t0, o: String(Number(last) - 20), h: String(Number(last) + 20), l: String(Number(last) - 40), c: last, v: '10', x: false } })); } catch { /* closed */ } }; send(); const iv = setInterval(send, 1000); ws.onClose(() => clearInterval(iv)); });
+  await page.route('**/api/funding**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: [{ coin: 'btc', binance: 0.001, bybit: 0.001, nextFundingMs: Date.now() + 3600000 }] }) }));
   await page.route('**/api/market/klines**', (r) => { const u = new URL(r.request().url()); return r.fulfill({ status: 200, contentType: 'application/json', body: u.searchParams.get('end') ? '[]' : JSON.stringify(k) }); });
   await page.route('**/api/market/account-ratio**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: Object.fromEntries(Object.values(BYBIT_SYMS).map((s) => [s, { longRatio: 0.72, shortRatio: 0.28 }])) }) }));
   let bulk = 'not requested';
