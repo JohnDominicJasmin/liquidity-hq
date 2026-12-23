@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { checkCronAuth } from '@/lib/cronAuth';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
+import { reportHealth } from '@/lib/apiHealth';
 import { refundUsageColumnOnce } from '@/lib/aiUsage';
 
 export const dynamic = 'force-dynamic';
@@ -23,6 +24,7 @@ export async function POST(req: Request) {
   const db = getSupabaseAdmin();
   const { data, error } = await db.from(T.pending_refunds).select('id, user_id, usage_column, reserved_on, attempts').lt('attempts', MAX_ATTEMPTS).order('id', { ascending: true }).limit(BATCH);
   if (error) {
+    reportHealth('ai-refunds-retry', 'market', false, 'queue read failed');
     console.error(`[ai-refunds] queue read failed: ${error.message}`);
     return NextResponse.json({ error: 'read_failed' }, { status: 502 });
   }
@@ -40,6 +42,8 @@ export async function POST(req: Request) {
     failed++;
     if (attempts >= MAX_ATTEMPTS) { stuck++; console.error(`[ai-refunds] REFUND STILL OWED after ${attempts} tries: row=${row.id} column=${row.usage_column} reservedOn=${row.reserved_on}`); }
   }
+  /* A HEARTBEAT AT EVERY RUN, also with an empty queue (lib/scheduledJobs.json). */
+  reportHealth('ai-refunds-retry', 'market', failed === 0, `queue ${data?.length ?? 0}, ${done} refunded`, data?.length ?? 0);
   console.log(`[ai-refunds] queue=${data?.length ?? 0} refunded=${done} failed=${failed} gave_up=${stuck}`);
   return NextResponse.json({ checked: data?.length ?? 0, refunded: done, failed, gaveUp: stuck });
 }

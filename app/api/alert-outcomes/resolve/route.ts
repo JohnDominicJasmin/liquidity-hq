@@ -4,6 +4,7 @@ import { T } from '@/lib/tables';
 import { BINANCE_SYMS, BYBIT_SYMS, bybitPriceFactor } from '@/lib/coins';
 import { checkCronAuth } from '@/lib/cronAuth';
 import { exchangeFetch } from '@/lib/exchangeGuard';
+import { reportHealth } from '@/lib/apiHealth';
 import { outcomeTargetMs, intervalFor, closeAtOrBefore, STEP_MS, type Kline, type KlineInterval } from '@/lib/outcomePriceAt';
 
 export const dynamic = 'force-dynamic';
@@ -279,6 +280,9 @@ export async function GET(req: Request) {
   });
   const result = await Promise.race([runResolve(), timeout]);
   clearTimeout(timerId!);
+  /* A HEARTBEAT AT EVERY RUN, also when nothing was due (lib/scheduledJobs.json): /api/health reports its age, so a scheduler that stopped calling this route is seen although the site is healthy. */
+  if ('resolved24h' in result) reportHealth('alert-outcomes', 'market', result.errors.length === 0, `${result.resolved24h + result.resolved48h} resolved`, result.resolved24h + result.resolved48h);
+  else reportHealth('alert-outcomes', 'market', false, 'timeout');
   // A failed window returns 500, not 200. The loop this replaced ignored every
   // update error and answered ok:true regardless, so a resolver that had stopped
   // resolving looked exactly like a healthy one - "unknown reads as fine". With a

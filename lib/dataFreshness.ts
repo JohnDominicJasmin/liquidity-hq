@@ -5,6 +5,7 @@
 
 import { getSupabaseAdmin } from './supabase-admin.ts';
 import { T } from './tables.ts';
+import { HEARTBEAT_JOBS } from './scheduledJobs.ts';
 
 export type DataAges = { news_s: number | null; econ_s: number | null; market_s: number | null };
 
@@ -97,4 +98,20 @@ export async function scanAges(now: number = Date.now()): Promise<ScanAges> {
   }
   const age = (at: number | null): number | null => (at === null ? null : Math.max(0, Math.round((Date.now() - at) / 1000)));
   return { alert_s: age(stamps.alert), signals_s: age(stamps.signals) };
+}
+
+/** The age, in seconds, of the last run of every job that writes a heartbeat row at each run (lib/scheduledJobs.json: the strategy fire log, the outcome resolver, the AI refund retry, the trial reminder), keyed by the job's `ageKey`.
+ *  AGES ONLY: no counts, no job detail. null = no row yet or the read failed (unknown, never 0). THE HEARTBEAT, NOT THE LAST WORK DONE: a quiet hour writes nothing, a job that ran writes its row. Cached for a minute, one read in flight, like the rest;
+ *  /api/health is public. Added after the 2026-11-30 outage, when the scheduler switched jobs off and nothing said so. */
+let jobsCached: { at: number; stamps: Record<string, number | null> } | null = null;
+let jobsReading: Promise<Record<string, number | null>> | null = null;
+export async function jobAges(now: number = Date.now()): Promise<Record<string, number | null>> {
+  let stamps = jobsCached && now - jobsCached.at < CACHE_MS ? jobsCached.stamps : null;
+  if (!stamps) {
+    jobsReading ??= Promise.all(HEARTBEAT_JOBS.map(async j => [j.ageKey as string, await newest(T.api_health, 'updated_at', undefined, j.heartbeat)] as const))
+      .then(rows => { const s = Object.fromEntries(rows); jobsCached = { at: Date.now(), stamps: s }; return s; })
+      .finally(() => { jobsReading = null; });
+    stamps = await jobsReading;
+  }
+  return Object.fromEntries(Object.entries(stamps).map(([k, at]) => [k, at === null ? null : Math.max(0, Math.round((Date.now() - at) / 1000))]));
 }
