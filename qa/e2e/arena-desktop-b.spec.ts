@@ -104,7 +104,7 @@ test.describe('Arena desktop B', () => {
       await page.keyboard.press('ArrowDown'); await page.waitForTimeout(200); expect(await val(), 'ArrowDown +24').toBe(min + 24);
       await page.keyboard.press('ArrowUp'); await page.waitForTimeout(200); expect(await val(), 'ArrowUp -24').toBe(min);
       await page.keyboard.press('Shift+ArrowDown'); await page.waitForTimeout(200); expect(await val(), 'Shift+ArrowDown +96').toBe(min + 96);
-      await page.keyboard.press('End'); await page.waitForTimeout(300); const max = await val(); expect(max, 'the tallest may not pass the window less 260 (900 - 260)').toBeLessThanOrEqual(900 - 260);
+      await page.keyboard.press('End'); await page.waitForTimeout(300); const max = await val(); /* #3519 (owner): the tallest chart is the WINDOW's height (900 here), no longer the window less 260 (640); the drag bar and the tabs stay reachable by scrolling. */ expect(max, 'the tallest is the window height (900), not the window less 260').toBe(900);
       console.log(`[ARENAB-D3] aria-valuemax ${await bar.getAttribute('aria-valuemax')} vs the height End reached ${max}; window innerHeight ${await page.evaluate(() => innerHeight)}`);
       await page.keyboard.press('ArrowDown'); await page.waitForTimeout(200); expect(await val(), 'a step past the tallest stays at the tallest').toBe(max);
       expect(await page.locator('[data-arena-tab-wide]').first().isVisible(), 'the tabs went off the page at the tallest height').toBeTruthy();
