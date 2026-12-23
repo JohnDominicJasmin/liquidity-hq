@@ -92,8 +92,11 @@ export function getSupabase(): SupabaseClient | null {
   /* THE SESSION IS READ BY THE SERVER'S CLOCK (lib/serverClock.ts): the library compares the stored token's expiry, a server time, with the device clock, and a device clock that is ahead made it refresh
      on every read and finally lose the session. This only changes what the library READS (expires_at moved by the measured skew); what is stored is untouched, and with a correct clock (skew 0) the
      value is returned exactly as stored. */
-  const storage = ownStorage();
-  if (!_client) _client = createClient(url, key, { global: { fetch: fetchWithDeadline }, ...(storage ? { auth: { storage } } : {}) });
+  /* Built once per page load, inside the check for the existing client: ownStorage() writes and deletes a probe key, which wakes the storage listeners of the other tabs. */
+  if (!_client) {
+    const storage = ownStorage();
+    _client = createClient(url, key, { global: { fetch: fetchWithDeadline }, ...(storage ? { auth: { storage } } : {}) });
+  }
   return _client;
 }
 
