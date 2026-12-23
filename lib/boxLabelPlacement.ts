@@ -18,6 +18,9 @@ export const BOX_GLYPH_H = 10;
 export const BOX_TEXT_PAD = 4;
 /** Kept for the pins written against the first head (10 px boxes); same value as BOX_GLYPH_H. */
 export const BOX_LABEL_H = BOX_GLYPH_H;
+/** HOW FAR FROM THE ENTRY LINE a Target or Stop text must stay so that the Entry text always has a place between them (PM 2026-12-24). A hanging text at y covers y+4 .. y+14, so it ends at the entry line less half an Entry glyph
+ *  (5 px) when y = entry - 19; a bottom text at y covers y-14 .. y-4 and starts 5 px under the line when y = entry + 19. Entry (10 px) then fits exactly between them: e-15..e-5, e-5..e+5, e+5..e+15. = pad + glyph + glyph/2. */
+export const BOX_LABEL_APART_PX = BOX_TEXT_PAD + BOX_GLYPH_H + BOX_GLYPH_H / 2;
 /** The same clearance clearOfSrTags keeps from an S/R tag centre. */
 const TAG_APART_PX = 14;
 
@@ -33,13 +36,13 @@ const labelCentre = (l: BoxLabel): number => labelTop(l) + BOX_GLYPH_H / 2;
 const entryCentre = (y: number): number => gTop(y, false) + BOX_GLYPH_H / 2;
 const rrCentre = (y: number): number => gTop(y, true) + BOX_GLYPH_H / 2;
 
-/** True when the Entry text (a bottom-baseline text) or the R:R text (a hanging one) is on the wrong side of a Stop/Target label, judged on glyph centres: Entry below the label above it and above the label below it; R:R
- *  at most 7 px below the label below it (it hangs under the entry line, so it sits a little below a Target label in a healthy box) and not above the label above; Entry above R:R when both are printed. */
+/** True when the ENTRY text (a bottom-baseline text) is on the wrong side of a Stop/Target label, judged on glyph centres: below the label above it and above the label below it. R:R is a ratio, not a price level, so it has no
+ *  order against Stop and Target (PM 2026-12-24); it only has to stay under the Entry text when both are printed. */
 export function boxOrderWrong(entryY: number, rrY: number, others: BoxLabel[], withEntry = true): boolean {
   const e = entryCentre(entryY), r = rrCentre(rrY);
   for (const l of others) {
     const c = labelCentre(l);
-    if (l.above ? ((withEntry && e <= c) || r < c) : ((withEntry && e >= c) || r > c + 7)) return true;
+    if (withEntry && (l.above ? e <= c : e >= c)) return true;
   }
   return withEntry && r < e;
 }

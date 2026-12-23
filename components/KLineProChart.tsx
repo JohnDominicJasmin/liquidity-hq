@@ -1,7 +1,7 @@
 'use client';
 import { useUndoDelete } from '@/components/UndoToast';
 import { deadlineSignal } from '@/lib/deadlineSignal';
-import { placeEntryAndRr, type BoxLabel } from '@/lib/boxLabelPlacement';
+import { placeEntryAndRr, BOX_LABEL_APART_PX, type BoxLabel } from '@/lib/boxLabelPlacement';
 import { CHART_H_MIN, CHART_H_MAX, CHART_H_SERVER_MAX, chartHeightMax } from '@/lib/chartHeightLimits';
 import { useEffect, useLayoutEffect, useRef, useState, useCallback, useId } from 'react';
 import type { Chart as KChart, DataLoader, OverlayCreate, Period } from 'klinecharts';
@@ -2139,7 +2139,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
             const H = bounding?.height ?? 300;
             /* LABELS THAT WOULD LAND ON ONE ANOTHER ARE KEPT APART (QA #1263 L104, 390 px: when the stop or the target sits within about a label height of the entry, its label printed over the entry / R:R text, and over
                the channel tags). A Target or Stop label never sits closer than APART_PX to the entry line: it is pushed outward, away from the entry, to that distance. */
-            const APART_PX = 14;
+            const APART_PX = BOX_LABEL_APART_PX;   /* 19, so Entry always fits between Target and Stop (lib/boxLabelPlacement.ts) */
             const apart = (y: number, outward: 1 | -1): number => (Math.abs(y - e.y) >= APART_PX ? y : Math.min(H - 10, Math.max(10, e.y + outward * APART_PX)));   // clamped inside the pane: a pushed label stays on the pane, so only an OFF-pane level gets the arrow (the 2026-11-18 rule)
             /* A TARGET OR STOP LABEL STAYS ON ITS OWN SIDE OF THE ENTRY, WHATEVER THE TAGS DO (QA staging full run, channel-box CB3:390: a SELL stop label printed BELOW the entry label, y 541 against 534). clearOfSrTags walks a label to the nearest spot clear of every S/R and liquidation tag, in either direction, and on a short phone chart that spot can be across the entry line. The result is held to the side its price is on, at least APART_PX from the entry: an overlap with a tag is the lesser fault than a stop drawn under the entry. */
             const keepSide = (y: number, above: boolean): number => above ? Math.max(10, Math.min(y, e.y - APART_PX)) : Math.min(H - 4, Math.max(y, e.y + APART_PX));
