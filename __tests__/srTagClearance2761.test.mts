@@ -87,7 +87,7 @@ test('W1. wiring: six lines (the level line, its edge branch, the zone edge bran
   /* #3539: Entry and R:R no longer step clear of the tags on their own lines: one line does both walks (entry text stands above its line: baseline bottom, offset -6; R:R hangs below: baseline top, offset 6) and hands them to placeEntryAndRr, together with the Stop and Target labels and the pane height */
   const placedLines = lines.filter((l) => l.includes('placeEntryAndRr('));
   assert.equal(placedLines.length, 1, 'Entry and R:R must go through placeEntryAndRr exactly once');
-  assert.match(placedLines[0], /const placed = placeEntryAndRr\(clearOfSrTags\(e\.y - 3, -6, tagC, 10, H - 4\), clearOfSrTags\(e\.y \+ 3, 6, tagC, 10, H - 4\), targetLabel \? \[stopLabel, targetLabel\] : \[stopLabel\], H, !d\.entryLabelled\);/, 'the Entry / R:R placement line changed');
+  assert.match(placedLines[0], /const placed = placeEntryAndRr\(clearOfSrTags\(e\.y - 3, -6, tagC, 10, H - 4\), clearOfSrTags\(e\.y \+ 3, 6, tagC, 10, H - 4\), targetLabel \? \[stopLabel, targetLabel\] : \[stopLabel\], H, !d\.entryLabelled, tagC\);/, 'the Entry / R:R placement line changed');
   const feed = SRC.split('\n').filter((l) => l.includes('items.push(') && l.includes('clearOfSrTags(')); assert.equal(feed.length, 1, 'the pass is fed through the tag step exactly once');
   assert.match(feed[0], /items\.push\(\{ k, y: clearOfSrTags\(oy - 3, -6, tagC, LO, HI\) \}\);/, 'the tag step feeding the keep-apart pass changed');
   assert.match(SRC, /if \(mine\) \{ labelBase = mine\.y; keptApart = true; \}/, 'a label the keep-apart pass placed must be marked as placed');

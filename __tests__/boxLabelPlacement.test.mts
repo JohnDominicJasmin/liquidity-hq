@@ -7,13 +7,14 @@
  *
  * THE RULE (PM 2026-12-24), judged CENTRE TO CENTRE:
  *   - Entry: its centre must be BELOW the centre of every label whose level is above the entry line, and ABOVE the centre of every label whose level is below it.
- *   - R:R: its centre not above a label above (rrC >= labelC) and at most 7 px under a label below (rrC <= labelC + 7).
+ *   - R:R is a RATIO, not a price level (PM, 3rd round): no order rule against Stop and Target and no 7 px limit any more. It must stay BELOW Entry (its centre under Entry's centre) and must not print on Entry, Stop or Target.
+ *   - Target and Stop keep at least 19 px from the entry line (was 14: 10 px glyphs + 4 px padding each side + the 1 px between), so Target, Entry and Stop always have 10 px each; the grid below uses 19 px and more.
  *   - PM's (B), 2nd round: the natural place is kept ONLY when the order is right AND no two of the box's own texts print on each other (their 10 px glyph boxes overlap). Otherwise the texts move.
  *   - When the strategy labels the entry itself (`withEntry` false) the box prints NO Entry text: only R:R is judged and moved, and the entry number comes back untouched.
  * The oracle below is that rule coded again here; "a right spot exists" is found by trying every candidate y near the labels (+-24 px around every label, the natural places and the pane edges).
  *
  * WHAT IS RUN: the grid of the owner-reachable geometries: pane heights 150, 170, 190, 193, 290, 430, 614, 900; BUY and SELL; with and without a Target; both box kinds (withEntry true and false); entry line
- * from 24 px to the pane bottom less 24 in steps of 7; Stop 10 / 22 / 70 px away, Target 14 / 60 px away; the natural places the S/R-tag walk can leave (on the line, 24 px either side, 9 px off).
+ * from 24 px to the pane bottom less 24 in steps of 7; Stop 19 / 22 / 70 px away, Target 19 / 60 px away (the new minimum); the natural places the S/R-tag walk can leave (on the line, 24 px either side, 9 px off).
  * First round on dcc1c89df (10 px boxes): 2,466 of 41,384 repairable cases answered in the wrong order; head 0bdbbedc4 fixed that, but kept Entry and Stop 1 px apart (printed on each other) in about half of the BUY heights.
  */
 import test from 'node:test';
@@ -26,9 +27,9 @@ const centreOfLabel = (l: BoxLabel) => glyphTopOfLabel(l) + GLYPH / 2;
 const entryTop = (e: number) => e - 14, entryCentre = (e: number) => e - 9;
 const rrTop = (r: number) => r + 4, rrCentre = (r: number) => r + 9;
 
-const orderOk = (e: number, r: number, ls: BoxLabel[], withEntry: boolean): boolean => ls.every((l) => {
+const orderOk = (e: number, r: number, ls: BoxLabel[], withEntry: boolean): boolean => (!withEntry || rrCentre(r) > entryCentre(e)) && ls.every((l) => {
   const c = centreOfLabel(l);
-  return l.above ? ((!withEntry || entryCentre(e) > c) && rrCentre(r) >= c) : ((!withEntry || entryCentre(e) < c) && rrCentre(r) <= c + 7);
+  return !withEntry || (l.above ? entryCentre(e) > c : entryCentre(e) < c);
 });
 const overlapCount = (e: number, r: number, ls: BoxLabel[], withEntry: boolean): number => {
   const b: Array<[number, number]> = [...(withEntry ? [[entryTop(e), entryTop(e) + GLYPH] as [number, number]] : []), [rrTop(r), rrTop(r) + GLYPH], ...ls.map((l): [number, number] => [glyphTopOfLabel(l), glyphTopOfLabel(l) + GLYPH])];
@@ -41,7 +42,7 @@ const labelsFor = (E: number, S: number, T: number | null): BoxLabel[] => {
 type Case = { H: number; side: 'BUY' | 'SELL'; withTarget: boolean; withEntry: boolean; E: number; S: number; T: number; ls: BoxLabel[]; en: number; rn: number };
 function* grid(): Generator<Case> {
   for (const H of [150, 170, 190, 193, 290, 430, 614, 900]) for (const side of ['BUY', 'SELL'] as const) for (const withTarget of [true, false]) for (const withEntry of [true, false]) {
-    for (let E = 24; E <= H - 24; E += 7) for (const ds of [10, 22, 70]) for (const dt of [14, 60]) {
+    for (let E = 24; E <= H - 24; E += 7) for (const ds of [19, 22, 70]) for (const dt of [19, 60]) {
       const sign = side === 'BUY' ? 1 : -1, S = E + sign * ds, T = E - sign * dt;   /* BUY: the Stop is below the entry line (larger y), the Target above */
       if (S < 14 || S > H - 14 || T < 14 || T > H - 14) continue;
       const ls = labelsFor(E, S, withTarget ? T : null);
@@ -110,12 +111,12 @@ test('P3. a text whose natural place is inside the pane is never moved out of it
   assert.deepEqual(bad.slice(0, 5), [], `${bad.length} answers left the pane`);
 });
 
-test('P4. when the strategy labels the entry itself (withEntry false) the entry number comes back exactly as given, and R:R is judged and moved alone', () => {
+test('P4. when the strategy labels the entry itself (withEntry false) the entry number comes back exactly as given, and R:R alone is moved off any label it prints on', () => {
   const bad: string[] = []; let i = 0;
   for (const c of grid()) {
     if (c.withEntry) continue; const o = placeEntryAndRr(c.en, c.rn, c.ls, c.H, false); if (!sampled(i++)) continue;
     if (o.entry !== c.en) bad.push(`entry moved: ${fmt(c, o)}`);
-    if (!orderOk(c.en, c.rn, c.ls, false) && bestOf(c).exists && !orderOk(o.entry, o.rr, c.ls, false)) bad.push(`R:R order not repaired: ${fmt(c, o)}`);
+    if (overlapCount(c.en, c.rn, c.ls, false) > 0 && bestOf(c).exists && bestOf(c).minOverlap === 0 && overlapCount(o.entry, o.rr, c.ls, false) > 0) bad.push(`R:R still prints on a label although a clean spot exists: ${fmt(c, o)}`);
   }
   assert.deepEqual(bad.slice(0, 5), [], `${bad.length} cases`);
 });
@@ -134,11 +135,36 @@ test('P5. where a free corridor between the labels above and below holds both te
 
 test('P6. the CB3 picture: SELL box, Entry text found ABOVE the Stop label after the tag walk, at the pane heights where it happened and the ones around them (170, 190, 193, 290)', () => {
   for (const H of [170, 190, 193, 290]) {
-    const E = 43, ls = labelsFor(E, 30, 72);   /* entry line 43, stop line 30 (above), target line 72 (below) */
+    const E = 50, ls = labelsFor(E, 31, 69);   /* entry line 50, stop line 31 (above, 19 px), target line 69 (below, 19 px): the CB3 picture with the new 19 px minimum */
     for (const naturalEntry of [16, 20, 28, 40, 46]) {
       const o = placeEntryAndRr(naturalEntry, 49, ls, H, true);
       assert.ok(entryCentre(o.entry) > centreOfLabel(ls[0]), `H ${H}: Entry centre ${entryCentre(o.entry)} is not below the Stop label centre ${centreOfLabel(ls[0])} (natural ${naturalEntry})`);
       assert.ok(entryCentre(o.entry) < centreOfLabel(ls[1]), `H ${H}: Entry centre ${entryCentre(o.entry)} is not above the Target label centre ${centreOfLabel(ls[1])}`);
     }
+  }
+});
+
+/* THE BOX MODEL IS READ FROM THE LIBRARY AND FROM THE COMPONENT, not assumed (PM, round 3): the placement code works in glyph boxes (10 px) inside text rects padded by BOX_TEXT_PAD; if klinecharts changes its default padding or a box text
+ * gets another size, the numbers in lib/boxLabelPlacement.ts are wrong without any test noticing. */
+import { readFileSync, existsSync } from 'node:fs';
+import { BOX_TEXT_PAD, BOX_GLYPH_H, BOX_LABEL_APART_PX } from '../lib/boxLabelPlacement.ts';
+test('P7. the default text padding of klinecharts (the overlay text style) is BOX_TEXT_PAD, top and bottom', () => {
+  const p = ['node_modules/klinecharts/dist/index.esm.js'].find((x) => existsSync(new URL(`../${x}`, import.meta.url)));
+  assert.ok(p, 'CONTROL: klinecharts is not installed');
+  const src = readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+  const at = src.indexOf('function getDefaultOverlayStyle()'); assert.ok(at > 0, 'CONTROL: getDefaultOverlayStyle was not found in klinecharts');
+  const textAt = src.indexOf('function text()', at); assert.ok(textAt > at && textAt - at < 3000, 'CONTROL: the overlay text style was not found');
+  const block = src.slice(textAt, textAt + 900);
+  const top = /paddingTop:\s*(\d+)/.exec(block)?.[1], bottom = /paddingBottom:\s*(\d+)/.exec(block)?.[1];
+  assert.equal(Number(top), BOX_TEXT_PAD, `klinecharts' default paddingTop is ${top}, the placement code assumes ${BOX_TEXT_PAD}`);
+  assert.equal(Number(bottom), BOX_TEXT_PAD, `klinecharts' default paddingBottom is ${bottom}, the placement code assumes ${BOX_TEXT_PAD}`);
+  assert.equal(BOX_LABEL_APART_PX, BOX_TEXT_PAD + BOX_GLYPH_H + BOX_GLYPH_H / 2, 'the 19 px minimum is no longer derived from the text box');
+});
+test('P8. the four box texts (Target, Stop, Entry, R:R) are drawn at size BOX_GLYPH_H and set no padding of their own', () => {
+  const src = readFileSync(new URL('../components/KLineProChart.tsx', import.meta.url), 'utf8').split('\n');
+  for (const frag of ['text: tp.text', 'text: sp.text', "text: narrow ? 'E' : d.entryText", 'text: d.rrText']) {
+    const line = src.find((l) => l.includes(frag)); assert.ok(line, `CONTROL: the text line "${frag}" was not found`);
+    assert.match(line!, new RegExp(`size: ${BOX_GLYPH_H}\\b`), `the box text "${frag}" is not drawn at size ${BOX_GLYPH_H}`);
+    assert.ok(!/padding/i.test(line!), `the box text "${frag}" sets its own padding, so the 4 px model is wrong for it`);
   }
 });

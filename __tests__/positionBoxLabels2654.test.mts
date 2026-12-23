@@ -7,7 +7,7 @@
  *   P2  the 14 px rule: a Target / Stop label's anchor is at least 14 px from the entry line, on the side away from it
  *   P3  the short forms: T / E / S below 460 px; the full "Target ... / Entry ... / Stop ..." text at 460 px and above
  *   P4  1280 px, entry mid-chart (box 420 px wide): no two labels overlap at any distance
- *   P5  AN ARROW MEANS "THE LEVEL IS OFF THE PANE": a Target or Stop whose own level is inside the pane never gets the up / down arrow (a label pushed past the pane edge by the 14 px rule must not turn into "...  ↓")
+ *   P5  AN ARROW MEANS "THE LEVEL IS OFF THE PANE": a Target or Stop whose own level is inside the pane never gets the up / down arrow (a label pushed past the pane edge by the 19 px rule must not turn into "...  ↓")
  *   P6  entry near the pane edge at 390 (box low or high in the pane), tight stop / target: still no two labels overlap, for every case where the level's own label was NOT already pinned to the edge before the PR (pinned labels beside the entry are an older behaviour, not judged here)
  *   P8  CONTROL: with the 14 px rule switched off (APART_PX = 0) in a scratch compile, P1's check finds the overprint; so P1 can go red
  * NOT COVERED: the Channel top / bottom tags (another overlay, untouched by the PR, so QA's "Entry overlaps the Channel top tag" is NOT addressed), the caption at the bottom-left, text widths, and how the canvas really draws. */
@@ -15,7 +15,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
-import { placeEntryAndRr } from '../lib/boxLabelPlacement.ts';
+import { placeEntryAndRr, BOX_LABEL_APART_PX } from '../lib/boxLabelPlacement.ts';
 
 const SRC = readFileSync(new URL('../components/KLineProChart.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 
@@ -36,7 +36,7 @@ function compile(mutate?: (s: string) => string): Overlay {
   if (mutate) { const m = mutate(fn); assert.notEqual(m, fn, 'CONTROL: the mutation changed nothing'); fn = m; }
   const js = ts.transpileModule(`const f = ${fn};`, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText;
   /* #3539: the box asks lib/boxLabelPlacement.ts where its Entry and R:R text go; the REAL function is handed to the cut-out overlay */
-  return new Function('resolveCssColor', 'withAlpha', 'srTagCenters', 'clearOfSrTags', 'placeEntryAndRr', 'srTagPricesRef', 'chartRef', `${js}\nreturn f;`)((v: string) => v, (v: string) => v, srHelpers.srTagCenters, srHelpers.clearOfSrTags, placeEntryAndRr, { current: [] }, { current: null }) as Overlay;
+  return new Function('resolveCssColor', 'withAlpha', 'srTagCenters', 'clearOfSrTags', 'placeEntryAndRr', 'BOX_LABEL_APART_PX', 'srTagPricesRef', 'chartRef', `${js}\nreturn f;`)((v: string) => v, (v: string) => v, srHelpers.srTagCenters, srHelpers.clearOfSrTags, placeEntryAndRr, BOX_LABEL_APART_PX, { current: [] }, { current: null }) as Overlay;
 }
 const real = compile();
 
@@ -48,7 +48,8 @@ function layout(fn: Overlay, W: number, H: number, e: Pt, t: Pt | null, s: Pt): 
   const out: Lab[] = [];
   for (const f of figs.filter((x) => x.type === 'text')) {
     const { x = 0, y = 0, text = '', align, baseline } = f.attrs, w = text.length * CHAR_W;
-    const x0 = align === 'right' ? x - w : align === 'center' ? x - w / 2 : x, y0 = baseline === 'top' ? y : baseline === 'bottom' ? y - LINE_H : y - LINE_H / 2;
+    const x0 = align === 'right' ? x - w : align === 'center' ? x - w / 2 : x, /* RE-ANCHORED ON PURPOSE (#3539, round 3): the overlay's text box is 18 px (padding 4 + 10 glyph + 4), recorded y is its TOP for a hanging label and its BOTTOM for a standing one, the glyphs sit 4 px inside: glyph box = y+4..y+14 (top) or y-14..y-4 (bottom). It was y..y+10 / y-10..y. */
+    y0 = baseline === 'top' ? y + 4 : baseline === 'bottom' ? y - 4 - LINE_H : y - LINE_H / 2;
     const color = f.styles?.color, role = color === 'var(--green)' ? 'T' : color === 'var(--red)' ? 'S' : text.startsWith('R:R') ? 'R' : text.startsWith('Levels') ? 'C' : 'E';
     out.push({ role, text, x0, x1: x0 + w, y0, y1: y0 + LINE_H, anchorY: y });
   }
@@ -80,14 +81,14 @@ function sweep(fn: Overlay, W: number, H: number, ey: number, x: number, filter:
 test('P1. 390 px, entry mid-pane: T / E / S / R:R never overlap, for every stop and target distance', () => {
   for (const H of [300, 420]) assert.deepEqual(sweep(real, 366, H, Math.round(H / 2), 286, (l) => collisions(l)), []);
 });
-test('P2. a Target or Stop label sits at least 14 px from the entry line, on the side away from it', () => {
+test('P2. a Target or Stop label sits at least 19 px (BOX_LABEL_APART_PX: 4 padding + 10 glyph + 5 half glyph) from the entry line, on the side away from it, so Target, Entry and Stop always have 10 px each', () => {
   const bad: string[] = [];
   for (const dir of ['BUY', 'SELL'] as const) for (const ds of STOPS) for (const dt of TARGETS) {
     const sc = scene(dir, 150, 286, ds, dt), labs = layout(real, 366, 300, sc.e, sc.t, sc.s);
     for (const [role, lvl] of [['T', sc.t], ['S', sc.s]] as const) {
       const lab = labs.find((l) => l.role === role); if (!lab || !lvl) continue;
       const away = Math.sign(lvl.y - sc.e.y) || 1;
-      if (Math.abs(lab.anchorY - sc.e.y) < 14 - 1e-9 || Math.sign(lab.anchorY - sc.e.y) !== away) bad.push(`${dir} ${role} level ${lvl.y - sc.e.y}px away: label anchor ${lab.anchorY - sc.e.y}px from the entry`);
+      if (Math.abs(lab.anchorY - sc.e.y) < BOX_LABEL_APART_PX - 1e-9 || Math.sign(lab.anchorY - sc.e.y) !== away) bad.push(`${dir} ${role} level ${lvl.y - sc.e.y}px away: label anchor ${lab.anchorY - sc.e.y}px from the entry`);
     }
   }
   assert.deepEqual(bad, []);
@@ -103,7 +104,7 @@ test('P3. short forms T / E / S below 460 px; the full text from 460 px', () => 
 test('P4. 1280 px, entry mid-chart (a 420 px box): no two labels overlap at any distance', () => {
   assert.deepEqual(sweep(real, 1200, 500, 250, 600, (l) => collisions(l)), []);
 });
-test('P5. an arrow only for a level that is off the pane: a label pushed past the pane edge by the 14 px rule is not an off-pane level', () => {
+test('P5. an arrow only for a level that is off the pane: a label pushed past the pane edge by the 19 px rule is not an off-pane level', () => {
   const bad: string[] = [];
   for (const dir of ['BUY', 'SELL'] as const) for (const ey of [12, 18, 24, 276, 282, 288]) for (const ds of [1, 2, 4, 6, 8]) for (const dt of [null, 1, 3, 6]) {
     const sc = scene(dir, ey, 286, ds, dt), H = 300;
@@ -121,8 +122,8 @@ test('P6. 390 px, entry near the pane edge: still no two labels overlap wherever
   for (const ey of [24, 276]) bad.push(...sweep(real, 366, H, ey, 286, (l, sc) => (pinnedBefore(sc) ? [] : collisions(l))).map((b) => `entry y${ey}: ${b}`));
   assert.deepEqual(bad, []);
 });
-test('P8. CONTROL: with the 14 px rule switched off, P1\'s check finds the overprint (so P1 can go red)', () => {
-  const off = compile((s) => s.replace('const APART_PX = 14;', 'const APART_PX = 0;'));
+test('P8. CONTROL: with the 19 px rule switched off, P1\'s check finds the overprint (so P1 can go red)', () => {
+  const off = compile((s) => s.replace('const APART_PX = BOX_LABEL_APART_PX;', 'const APART_PX = 0;'));
   assert.ok(sweep(off, 366, 300, 150, 286, (l) => collisions(l)).length > 0, 'CONTROL: no overprint found without the rule, so P1 proves nothing');
   assert.ok(sweep(real, 366, 300, 150, 286, (l) => collisions(l)).length === 0, 'the real code still overprints');
 });
@@ -134,13 +135,13 @@ function layoutWith(fn: Overlay, W: number, H: number, e: Pt, t: Pt | null, s: P
   for (const f of figs.filter((x) => x.type === 'text')) { const { x = 0, y = 0, text = '', align, baseline } = f.attrs, w = text.length * CHAR_W; const x0 = align === 'right' ? x - w : align === 'center' ? x - w / 2 : x, y0 = baseline === 'top' ? y : baseline === 'bottom' ? y - LINE_H : y - LINE_H / 2; const color = f.styles?.color; const role = color === 'var(--green)' ? 'T' : color === 'var(--red)' ? 'S' : text.startsWith('R:R') ? 'R' : text.startsWith('Levels') ? 'C' : 'E'; out.push({ role, text, x0, x1: x0 + w, y0, y1: y0 + LINE_H, anchorY: y }); }
   return out;
 }
-test('P9. #2769: entryLabelled = no Entry / E text from the box, and no box label sits within 14 px of the level label\'s place', () => {
+test('P9. #2769: entryLabelled = no Entry / E text from the box, and no box label prints on the level label\'s place (RE-ANCHORED #3539: glyph boxes of 10 px, so centres closer than 10 px; it was 14 on the old 10 px model with a margin)', () => {
   let n = 0; const bad: string[] = [];
   for (const W of [366, 700]) for (const H of [300, 420]) for (const dir of ['BUY', 'SELL'] as const) for (const ds of [10, 14, 20, 30, 65]) for (const dt of [null, 12, 20, 30, 65] as Array<number | null>) {
     const sc = scene(dir, Math.round(H / 2), 286, ds, dt); const labs = layoutWith(real, W, H, sc.e, sc.t, sc.s, { entryLabelled: true }); const on = layoutWith(real, W, H, sc.e, sc.t, sc.s, { entryLabelled: false }); n++;
     if (labs.some((l) => l.role === 'E')) bad.push(`${dir} ds ${ds} dt ${dt} W ${W}: an Entry text is still printed`);
     if (!on.some((l) => l.role === 'E')) bad.push(`CONTROL ${dir} ds ${ds} dt ${dt} W ${W}: entryLabelled false lost its Entry text`);
-    const place = sc.e.y - 9; for (const l of labs.filter((x) => x.role === 'R')) { const c = (l.y0 + l.y1) / 2; if (Math.abs(c - place) < 14) bad.push(`${dir} ds ${ds} dt ${dt} W ${W}: R:R centre ${c} is ${Math.abs(c - place).toFixed(1)} px from the level label's place ${place}`); }
+    const place = sc.e.y - 9; for (const l of labs.filter((x) => x.role === 'R')) { const c = (l.y0 + l.y1) / 2; if (Math.abs(c - place) < 10) bad.push(`${dir} ds ${ds} dt ${dt} W ${W}: R:R centre ${c} is ${Math.abs(c - place).toFixed(1)} px from the level label's place ${place}`); }
   }
   console.log(`[P9] ${n} scenes`); assert.deepEqual(bad.slice(0, 6), [], `${bad.length} problems`);
 });
