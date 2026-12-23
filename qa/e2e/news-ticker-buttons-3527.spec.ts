@@ -25,7 +25,8 @@ async function measure(page: Page) {
         const r = el.getBoundingClientRect();
         const cx = r.left + r.width / 2;
         const hit = (y: number) => { const e = document.elementFromPoint(cx, y); return !!e && (e === el || el.contains(e)); };
-        return { label: el.getAttribute('aria-label') ?? el.className, w: Math.round(r.width * 100) / 100, h: Math.round(r.height * 100) / 100, top: r.top, bottom: r.bottom, hitTop: hit(r.top + 1), hitMid: hit(r.top + r.height / 2), hitLast: hit(r.bottom - 0.5) };
+        const what = (y: number) => { const e = document.elementFromPoint(cx, y); return e ? `${e.tagName.toLowerCase()}.${String(e.className).split(' ').join('.')} [${Math.round(e.getBoundingClientRect().top * 10) / 10}-${Math.round(e.getBoundingClientRect().bottom * 10) / 10}]` : 'nothing'; };
+        return { label: el.getAttribute('aria-label') ?? el.className, w: Math.round(r.width * 100) / 100, h: Math.round(r.height * 100) / 100, top: r.top, bottom: r.bottom, hitTop: hit(r.top + 1), hitMid: hit(r.top + r.height / 2), hitLast: hit(r.bottom - 0.5), topIs: hit(r.top + 1) ? '' : what(r.top + 1) };
       }),
     };
   });
