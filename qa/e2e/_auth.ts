@@ -604,9 +604,49 @@ export async function signedInContext(
 /* THE STRATEGY PANEL IS CLOSED ON ARRIVAL (Phone A / Desktop B: the strategy row's Layers button opens it, `.arena-term-wrap[data-layers="1"] .arena-ws-strat`). Specs about what is IN the panel (the strategy select, the indicator chips,
  * Edit settings, its notices) call this after they open /arena so their locators can see it; specs about the Layers behaviour itself must not. It waits up to 8 s for the button and does nothing on a page or build without it. */
 export async function openStrategyPanel(page: import('@playwright/test').Page): Promise<void> {
+  /* #3498: up to 980 px (phone and tablet) the Strategy panel is the Strategy TAB; there is no Layers button in the panel's header any more. From 981 px the panel is always on the page. */
+  if ((page.viewportSize()?.width ?? 1280) <= 980) {
+    const tab = page.locator('[data-testid="arena-tabs"] [data-arena-tab="strategy"]').first();
+    try { await tab.waitFor({ state: 'visible', timeout: 15_000 }); } catch { return; }
+    if ((await tab.getAttribute('aria-selected')) !== 'true') { await tab.click(); await page.waitForTimeout(400); }
+    return;
+  }
   const btn = page.locator('[data-testid="arena-strategy-layers"]').first();
   try { await btn.waitFor({ state: 'visible', timeout: 8_000 }); } catch { return; }
   if ((await btn.getAttribute('aria-expanded')) !== 'true') { await btn.click(); await page.waitForTimeout(500); }
+}
+
+/** PICK A STRATEGY THE WAY A PERSON DOES (REWRITTEN 2026-12-22 after #3501): the strategy row under the chart is the one picker ([data-arena-strategy=<id>], 'auto' and 'custom' first; the dropdown is gone). The button must be VISIBLE, is scrolled into view and gets a REAL click (a hit-tested mouse click: a covered, clipped or display: none button fails here). The earlier version waited for 'attached' and clicked inside the page, which is how a phone could not choose Let the read choose or Custom (display: none up to 980 px) and every spec stayed green. */
+export async function pickStrategy(page: import('@playwright/test').Page, id: string): Promise<'row'> {
+  const btn = page.locator(`[data-arena-part="strategy-picker"] [data-arena-strategy="${id}"]`).first();
+  await btn.waitFor({ state: 'visible', timeout: 20_000 });
+  await btn.scrollIntoViewIfNeeded({ timeout: 5_000 });
+  await page.waitForTimeout(500);   /* the row scrolls smoothly */
+  await btn.click({ timeout: 10_000 });
+  await page.waitForTimeout(600); return 'row';
+}
+
+/** THE STRATEGY ROW (the one picker since #3496/#3498; the dropdown is gone): its buttons, which one is active (aria-pressed and .on), and which are enabled. A strategy that cannot run on this coin and timeframe is a disabled button with a title; all buttons are disabled while the plan or the settings are still loading. */
+export const strategyRowButtons = (page: import('@playwright/test').Page) => page.locator('[data-arena-part="strategy-picker"] [data-arena-strategy]');
+export async function activeStrategy(page: import('@playwright/test').Page): Promise<string | null> {
+  return strategyRowButtons(page).evaluateAll((els) => (els.find((e) => e.getAttribute('aria-pressed') === 'true')?.getAttribute('data-arena-strategy')) ?? null);
+}
+export async function enabledStrategyIds(page: import('@playwright/test').Page): Promise<string[]> {
+  return strategyRowButtons(page).evaluateAll((els) => els.filter((e) => !(e as HTMLButtonElement).disabled).map((e) => e.getAttribute('data-arena-strategy') ?? ''));
+}
+
+/** SET A CHART LAYER ON EITHER LAYOUT: at 981 px and up the layers live ONCE in the chart toolbar (EMA ribbon, RSI, S/R, Structure, Liq: buttons with aria-pressed); below that they are the switches inside the Strategy panel (opened here). Resolves when the control reads the wanted state, or says it could not. */
+export type ChartLayer = 'ema' | 'rsi' | 'sr' | 'structure' | 'liq';
+const LAYER_TEXT: Record<ChartLayer, RegExp> = { ema: /^\s*EMA ribbon/i, rsi: /^\s*RSI/i, sr: /^\s*S\/R/i, structure: /^\s*Structure/i, liq: /^\s*Liq/i };
+export async function setLayer(page: import('@playwright/test').Page, layer: ChartLayer, on: boolean): Promise<'toolbar' | 'panel' | 'disabled'> {
+  const want = on ? 'true' : 'false';
+  const tb = page.locator('[data-arena-part="chart-controls"] button, .klc-tool-btn').filter({ hasText: LAYER_TEXT[layer] }).first();
+  let where: 'toolbar' | 'panel' = 'toolbar'; let ctl = tb;
+  if (!(await tb.isVisible().catch(() => false))) { await openStrategyPanel(page); ctl = page.locator('.strat-layer-chip').filter({ hasText: LAYER_TEXT[layer] }).first(); where = 'panel'; }
+  const state = async () => (await ctl.getAttribute('aria-pressed')) ?? (await ctl.getAttribute('aria-checked'));
+  if (await ctl.isDisabled().catch(() => false)) return 'disabled';
+  for (let k = 0; k < 3 && (await state()) !== want; k++) { await ctl.scrollIntoViewIfNeeded({ timeout: 5_000 }).catch(() => {}); await ctl.click({ timeout: 10_000 }); await page.waitForTimeout(700); }   /* a real click (2026-12-22): a covered or hidden layer control fails here */
+  return where;
 }
 
 export async function gotoSignedIn(

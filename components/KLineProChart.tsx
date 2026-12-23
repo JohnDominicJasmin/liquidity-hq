@@ -459,6 +459,11 @@ interface Props {
   /* The EMA ribbon and the RSI pane, owned by the page like S/R and Liq (owner, 2026-11-17). Display only; omitted = shown. */
   showEma?:      boolean;
   showRsi?:      boolean;
+  /* From 981 px the EMA ribbon and RSI switches are in the chart toolbar, with S/R and Liq (approved Arena layout, 2026-12-22); the page owns the state, as for the others. Omitted = no button. */
+  onShowEmaChange?: (next: boolean) => void;
+  onShowRsiChange?: (next: boolean) => void;
+  /** The phone toolbar's Layers button (up to 980 px): the page opens its Strategy tab, where the layer switches are. */
+  onOpenLayers?: () => void;
   /** The only venue in the stored 24 h liquidation history, when it is just one: the Liq button then says so instead of looking complete. */
   liqHistOnly?: 'BN' | 'BB' | null;
   /** The stored 24 h liquidation history behind the clusters is incomplete. */
@@ -492,6 +497,8 @@ interface Props {
 }
 
 const TFS: ChartTf[] = ['1m','5m','15m','30m','1h','2h','4h','1d','1w','1M'];
+/** Behind "More" on a phone. */
+const PHONE_EXTRA_TFS: ChartTf[] = ['30m', '2h', '1w', '1M'];
 
 let emaSignalOverlayRegistered = false;
 let emaRibbonLineRegistered = false;
@@ -723,7 +730,7 @@ function qaForcedChartFailure(): QaChartFailMode | null {
   return v === 'override-throw' || v === 'create-null' || v === 'create-throw' ? v : null;
 }
 
-export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal, chartAlerts, onAlertMove, gexLevels, liqClusters, liqLevels, liqHistOnly, liqHistPartial, liqHistStatus, liqHistDays, liqHistReadAt, onStructure, onLiveBars, indicators, indicatorParams, showSR, onShowSRChange, showLiq, onShowLiqChange, showEma = true, showRsi = true, onUnlock, strategyOverlay, readDrawing, strategyBoxName, strategyNoSetup }: Props) {
+export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpenLayers, coin, tf, onTfChange, result, emaSignal, chartAlerts, onAlertMove, gexLevels, liqClusters, liqLevels, liqHistOnly, liqHistPartial, liqHistStatus, liqHistDays, liqHistReadAt, onStructure, onLiveBars, indicators, indicatorParams, showSR, onShowSRChange, showLiq, onShowLiqChange, showEma = true, showRsi = true, onUnlock, strategyOverlay, readDrawing, strategyBoxName, strategyNoSetup }: Props) {
   const showEmaRef = useRef(showEma);
   showEmaRef.current = showEma;
   /* THE ADJUSTABLE LAYER SETTINGS (owner, 2026-11-17): the four EMA ribbon lengths and the RSI length + overbought / oversold lines. Chart only: the strategy signals keep the standard lengths. Clamped here as well as in the panel, so a stale saved value cannot break the chart. */
@@ -812,6 +819,10 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
   /* THE "?" LEGEND (#1113, PM 2026-11-19): one line per label the chart and the scanner bar print in shorthand (R/S, MAX PAIN, γ FLIP, REALIZED, T/E/S, ↑n, ↓n, the A-F grade).
      Same close rules as the Draw menu: Escape (focus back to the button) or a press outside. */
   const [legendOpen, setLegendOpen] = useState(false);
+  /* THE PHONE TOOLBAR'S "More": the four less-used timeframes (30m, 2h, 1w, 1M), Draw structure and the help button show only while it is open (CSS, up to 640 px). */
+  const [tfMore, setTfMore] = useState(false);
+  /* The Hyperliquid bands' "not available right now" line is drawn in the chart's top-left stack of notes (it used to sit at the bottom left, over the time labels). */
+  const [hlUnavailable, setHlUnavailable] = useState(false);
   const legendWrapRef = useRef<HTMLDivElement>(null);
   const legendPanelId = useId();
   useEffect(() => {
@@ -4039,13 +4050,64 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
       color: 'var(--accent)', bg: 'rgba(26,122,255,0.10)', bdr: 'rgba(26,122,255,0.28)',
     };
   })();
+  /* THE SETUP CHIP, ONE MARKUP IN TWO PLACES (PM, 2026-12-23): in the toolbar from 641 px, and in the top-left notes of the chart up to 640 px, where the one-row toolbar has no room for it (it squeezed the timeframes to two). */
+  const renderSetupChip = () => setupQuality && (
+    <span style={{
+      fontSize: 'var(--fs-caption)', fontWeight: 700, padding: '2px 8px', borderRadius: 6,
+      color: setupQuality.color, background: setupQuality.bg,
+      border: `0.5px solid ${setupQuality.bdr}`,
+      whiteSpace: 'nowrap', cursor: 'default',
+      display: 'flex', alignItems: 'center', gap: 5,
+    }}>
+      {setupQuality.label}
+      {/* `Tip` rather than the hand-rolled `.sq-info` this used to be (#850).
+       *
+       * WHAT WAS WRONG: `.sq-info` was `cursor: help` with a
+       * `:hover`-only `.sq-tooltip` — no `tabIndex`, no `role`, no
+       * `aria-label`, no Escape. A keyboard user could not reach it, a
+       * screen reader announced nothing, and the glyph inside it meant
+       * `no-duplicate-controls.spec.ts` could not see it either: that
+       * spec selects on role and tabIndex, so an unnamed control with
+       * neither is not in its selector set at all. It is a worse defect
+       * than the duplicate names #846 was about, and invisible to the
+       * instrument that found those.
+       *
+       * WHY NOT RE-DERIVE IT HERE: Tip already solves this exact
+       * problem — role="button", tabIndex, aria-label, Enter/Space to
+       * toggle, Escape to dismiss, and a portalled panel that survives
+       * transformed ancestors. Writing a second keyboard implementation
+       * on the chart toolbar would be a second thing to keep correct.
+       *
+       * `body` keeps the three tiers of emphasis the hand-rolled panel
+       * had; `text` is the flat string a screen reader announces. The
+       * accessible name is the sentence, not the glyph. */}
+      <Tip
+        text={`${setupQuality.label}. ${setupQuality.detail} ${setupQuality.explanation}`}
+        width={240}
+        iconColor={setupQuality.color}
+        body={
+          <>
+            <div style={{ fontWeight: 600, color: 'rgba(255,255,255,0.9)', marginBottom: 6 }}>
+              {setupQuality.label}
+            </div>
+            <div style={{ color: 'rgba(255,255,255,0.38)', lineHeight: 1.55, marginBottom: 8 }}>
+              {setupQuality.detail}
+            </div>
+            <div style={{ color: 'rgba(255,255,255,0.72)', lineHeight: 1.7 }}>
+              {setupQuality.explanation}
+            </div>
+          </>
+        }
+      />
+    </span>
+  );
 
   /* The Liq button exists only when there is something to turn on; the Hyperliquid bands and their "not available" line follow the same rule, so the line can never show with no button to switch it off. */
   const liqButtonShown = !!((liqClusters && liqClusters.length > 0) || (liqLevels && liqLevels.length > 0) || liqHistStatus);
   return (
     <div className={`klc-wrap${fsFallback ? ' klc-fs-fallback' : ''}`} ref={wrapRef}>
       {/* Toolbar */}
-      <div className="klc-toolbar" data-arena-part="chart-controls">
+      <div className="klc-toolbar" data-arena-part="chart-controls" data-more={tfMore ? '1' : '0'}>
         {/* Scale badge for the 1000-denominated meme perps (PEPE, BONK).
             Those two plot Bybit's raw 1000-token contract price, because
             klinecharts cannot render a ~2e-8 axis without collapsing it - see
@@ -4067,13 +4129,14 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
           </span>
         )}
         {/* TF selector */}
+        <div className="klc-tf-group">
         {TFS.map(t => {
           /* THE FAST TIMEFRAMES SHOW THEIR LOCK TO A CONFIRMED FREE ACCOUNT (#1185, PM 2026-11-17): the click already opens the upgrade modal, but nothing said so before it. The lock is a badge over the button's corner, so no width changes when the plan read settles; the name says PRO for a screen reader. */
           const locked = isGatedTf(t) && entitlementStatus === 'not_entitled' && !entitlementsLoading;
           return (
             <button
               key={t}
-              className={`klc-tool-btn klc-tf-btn${tf === t ? ' on' : ''}`}
+              className={`klc-tool-btn klc-tf-btn${tf === t ? ' on' : ''}${PHONE_EXTRA_TFS.includes(t) ? ' klc-tf-extra' : ''}`}
               onClick={() => onTfChange?.(t)}
               {...(locked ? { 'aria-label': `${t} ${tl('DRAW_STRUCTURE_PRO_TAG')}`, title: `${t} ${tl('DRAW_STRUCTURE_PRO_TAG')}`, style: { position: 'relative' as const } } : {})}
             >
@@ -4086,6 +4149,8 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
             </button>
           );
         })}
+        </div>
+        <button type="button" className={`klc-tool-btn klc-more-btn${tfMore ? ' on' : ''}`} aria-expanded={tfMore} onClick={() => setTfMore(v => !v)}>{tl('ARENA_CHART_MORE')}</button>
         <div className="klc-sep" />
 
         {/* DRAW STRUCTURE. Offered on 4h and 1d only - from the owner's own answers on 28
@@ -4225,6 +4290,16 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
           )}
         </div>
         <div className="klc-sep" />
+        {onShowEmaChange && (
+          <button className={`klc-tool-btn klc-layer-btn${showEma !== false ? ' on' : ''}`} aria-pressed={showEma !== false} onClick={() => onShowEmaChange(showEma === false)}>
+            {tl('STRATEGY_PANEL_LAYER_EMA_SHORT')}
+          </button>
+        )}
+        {onShowRsiChange && (
+          <button className={`klc-tool-btn klc-layer-btn${showRsi !== false ? ' on' : ''}`} aria-pressed={showRsi !== false} onClick={() => onShowRsiChange(showRsi === false)}>
+            {tl('STRATEGY_PANEL_LAYER_RSI_SHORT')}
+          </button>
+        )}
         <button
           className={`klc-tool-btn${showSR ? ' on' : ''}`}
           aria-pressed={showSR}
@@ -4259,54 +4334,7 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
         <span style={{ marginLeft: 'auto' }} />
         {setupQuality && (
           <div className="sq-badge">
-            <span style={{
-              fontSize: 'var(--fs-caption)', fontWeight: 700, padding: '2px 8px', borderRadius: 6,
-              color: setupQuality.color, background: setupQuality.bg,
-              border: `0.5px solid ${setupQuality.bdr}`,
-              whiteSpace: 'nowrap', cursor: 'default',
-              display: 'flex', alignItems: 'center', gap: 5,
-            }}>
-              {setupQuality.label}
-              {/* `Tip` rather than the hand-rolled `.sq-info` this used to be (#850).
-               *
-               * WHAT WAS WRONG: `.sq-info` was `cursor: help` with a
-               * `:hover`-only `.sq-tooltip` — no `tabIndex`, no `role`, no
-               * `aria-label`, no Escape. A keyboard user could not reach it, a
-               * screen reader announced nothing, and the glyph inside it meant
-               * `no-duplicate-controls.spec.ts` could not see it either: that
-               * spec selects on role and tabIndex, so an unnamed control with
-               * neither is not in its selector set at all. It is a worse defect
-               * than the duplicate names #846 was about, and invisible to the
-               * instrument that found those.
-               *
-               * WHY NOT RE-DERIVE IT HERE: Tip already solves this exact
-               * problem — role="button", tabIndex, aria-label, Enter/Space to
-               * toggle, Escape to dismiss, and a portalled panel that survives
-               * transformed ancestors. Writing a second keyboard implementation
-               * on the chart toolbar would be a second thing to keep correct.
-               *
-               * `body` keeps the three tiers of emphasis the hand-rolled panel
-               * had; `text` is the flat string a screen reader announces. The
-               * accessible name is the sentence, not the glyph. */}
-              <Tip
-                text={`${setupQuality.label}. ${setupQuality.detail} ${setupQuality.explanation}`}
-                width={240}
-                iconColor={setupQuality.color}
-                body={
-                  <>
-                    <div style={{ fontWeight: 600, color: 'rgba(255,255,255,0.9)', marginBottom: 6 }}>
-                      {setupQuality.label}
-                    </div>
-                    <div style={{ color: 'rgba(255,255,255,0.38)', lineHeight: 1.55, marginBottom: 8 }}>
-                      {setupQuality.detail}
-                    </div>
-                    <div style={{ color: 'rgba(255,255,255,0.72)', lineHeight: 1.7 }}>
-                      {setupQuality.explanation}
-                    </div>
-                  </>
-                }
-              />
-            </span>
+            {renderSetupChip()}
           </div>
         )}
         {/* THE FEED DOT TAKES NO ROOM IN THE TOOLBAR ROW (arena layout shift, #1263). It was a 6 px flex item after the button, so on a phone it was the item that wrapped onto its OWN row when something
@@ -4352,6 +4380,7 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
             </div>
           )}
         </div>
+        {onOpenLayers && <button type="button" className="klc-tool-btn klc-layers-btn" onClick={onOpenLayers}>{tl('ARENA_STRATEGY_LAYERS')}</button>}
         <span className="klc-fs-wrap">
           <button
             className="klc-tool-btn klc-fullscreen-btn"
@@ -4359,7 +4388,7 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
             title={fullscreen ? tl('CHART_EXIT_FULLSCREEN') : tl('CHART_FULLSCREEN')}
             aria-label={fullscreen ? tl('CHART_EXIT_FULLSCREEN') : tl('CHART_FULLSCREEN')}
           >
-            {fullscreen ? '⊠' : '⛶'}
+            <span className="klc-fs-glyph" aria-hidden="true">{fullscreen ? '⊠' : '⛶'}</span><span className="klc-fs-text">{fullscreen ? tl('CHART_EXIT_FULLSCREEN') : tl('CHART_FULLSCREEN')}</span>
           </button>
           <span
             className={`klc-ws-dot${wsStatus === 'live' ? ' live' : wsStatus === 'error' ? ' err' : ''}`}
@@ -4407,7 +4436,7 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
           style={chartHeight != null && !fullscreen ? { height: chartHeight } : undefined}
         />
         {/* The Hyperliquid liquidation bands: drawn only while the Liq button is on, no text on them, the amount on hover, tap or focus. */}
-        <HlBands chartRef={chartRef} ready={chartReady} coin={coin} tf={tf} show={showLiq && liqButtonShown} />
+        <HlBands chartRef={chartRef} ready={chartReady} coin={coin} tf={tf} show={showLiq && liqButtonShown} onUnavailable={setHlUnavailable} />
         {/* Screenshot crossfade - holds old chart image while new data loads, then fades out */}
         <div ref={canvasFadeRef} style={{
           position: 'absolute', inset: 0,
@@ -4436,6 +4465,12 @@ export default function KLineProChart({ coin, tf, onTfChange, result, emaSignal,
         {/* THE TOP-LEFT NOTICES ARE ONE COLUMN (owner bug, 2026-12-10: the "Bybit (Binance unreachable)" badge printed on top of the "Markers filtered by your selection" chip). Each used to be
             positioned on its own at nearly the same corner. They now stack, whichever are showing, with the price-alert chips last; nothing here takes the pointer. */}
         <div className="klc-topleft" data-testid="chart-topleft" style={{ position: 'absolute', top: 8, left: 8, zIndex: 3, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4, pointerEvents: 'none', maxWidth: 'calc(100% - 96px)' }}>
+        {hlUnavailable && (
+          <div role="status" data-testid="chart-hl-unavailable" style={{ padding: '3px 10px', borderRadius: 4, pointerEvents: 'none', fontSize: 'var(--fs-caption)', fontWeight: 600, color: 'var(--txt2)', background: 'var(--bg1)', border: '1px solid var(--bdr3)' }}>
+            {tl('CHART_LIQ_HL_UNAVAILABLE')}
+          </div>
+        )}
+        {setupQuality && <div className="klc-sq-note" data-testid="chart-setup-note" style={{ pointerEvents: 'auto' }}>{renderSetupChip()}</div>}
         {/* #1077: the rare double-fallback case (Bybit AND Binance-spot both
             failed for this chart, and the server's own Binance-futures
             attempt also got refused by Binance and silently retried against

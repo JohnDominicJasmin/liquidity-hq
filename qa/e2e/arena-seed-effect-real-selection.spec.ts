@@ -74,9 +74,10 @@ async function resetStrategySelection(page: import('@playwright/test').Page, sel
     .toContain('strategy_selection');
 }
 
+/* #3498: the indicator chips and their loading skeleton live in the Strategy panel; up to 980 px that is the Strategy tab (opened by openStrategyPanel), from 981 px the chips moved to the chart toolbar. So the race this spec pins is measured at 960 px. */
 test.describe('Arena seed effect restores a REAL saved strategy selection after a delayed settings load (#1263/#1308)', () => {
   test('a real, non-empty saved selection comes back pressed once settings load - not just "not loading"', async ({ browser }) => {
-    const ctx = await signedInContext(browser, 'a');
+    const ctx = await signedInContext(browser, 'a', { viewport: { width: 960, height: 900 } });
     const page = await ctx.newPage();
     await installPaidAiFence(page);   // #1632: refuse any paid AI path this spec has not stubbed
     try {
@@ -130,7 +131,7 @@ test.describe('Arena seed effect restores a REAL saved strategy selection after 
   // fixing, per this project's own "correct yourself in writing" habit.
   // Two indicators is well within account A's real limit of 3.
   test('a real, non-empty saved TWO-item selection both come back pressed once settings load - the exact shape #1263 was originally reported in', async ({ browser }) => {
-    const ctx = await signedInContext(browser, 'a');
+    const ctx = await signedInContext(browser, 'a', { viewport: { width: 960, height: 900 } });
     const page = await ctx.newPage();
     await installPaidAiFence(page);   // #1632: refuse any paid AI path this spec has not stubbed
     try {

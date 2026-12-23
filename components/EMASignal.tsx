@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { StrategySignal, StrategyVerdict, SIGNAL_OLD_BARS, type StrategyCondition } from '@/lib/useEMAStrategy';
 import { CoinId } from '@/lib/marketStore';
 import { currencyPrefix } from '@/lib/coins';
@@ -15,6 +15,7 @@ import { signalLockCopy } from '@/lib/signalCoinGate';
 import { planCopyVars } from '@/lib/planCopyVars';
 import { phaseI18n } from '@/lib/emaPhaseI18n';
 import { SHOW_PERFORMANCE_STATS } from '@/lib/flags';
+import { sentenceCase } from '@/lib/sentenceCase';
 
 const VERDICT_CONFIG: Record<StrategyVerdict, { label: string; labelKey: LabelKey | null; color: string; bg: string; border: string }> = {
   LONG_SETUP:     { label: '▲ LONG SETUP', labelKey: 'EMA_SIGNAL_V_LONG_SETUP',     color: 'var(--green-2)', bg: 'color-mix(in srgb, var(--green-2) 8%, transparent)',  border: 'color-mix(in srgb, var(--green-2) 25%, transparent)'  },
@@ -27,6 +28,14 @@ const VERDICT_CONFIG: Record<StrategyVerdict, { label: string; labelKey: LabelKe
   FREEZE:         { label: '⏸ FREEZE', labelKey: 'EMA_SIGNAL_V_FREEZE',          color: 'var(--txt-dim)', bg: 'rgba(107,114,128,0.06)', border: 'rgba(107,114,128,0.2)'  },
   LOADING:        { label: '…', labelKey: null,                 color: 'var(--txt-dim)',    bg: 'transparent',             border: 'transparent'            },
 };
+
+/** THE VERDICT IN PLAIN WORDS for the Arena header's verdict row (approved layout, 2026-12-22): the same label the card shows, without its arrow and capitals ("Freeze", "Long setup"). null while it is loading. */
+export function emaVerdictWords(v: StrategyVerdict, t: (k: LabelKey) => string): { text: string | null; tone: 'bull' | 'bear' | 'neutral' } {
+  const key = VERDICT_CONFIG[v].labelKey;
+  if (!key) return { text: null, tone: 'neutral' };
+  const text = sentenceCase(t(key).replace(/^[^\p{L}\p{N}]+/u, '').trim());
+  return { text, tone: v === 'LONG_SETUP' || v === 'TRENDING_LONG' ? 'bull' : v === 'SHORT_SETUP' || v === 'TRENDING_SHORT' ? 'bear' : 'neutral' };
+}
 
 /* The hook (lib/useEMAStrategy.ts) names each checklist row in English, and the same string goes into the AI prompt, so it is translated HERE for display and left alone there. A label not in this map shows as the hook wrote it. */
 const COND_LABEL_KEYS: Record<string, LabelKey> = {
@@ -105,7 +114,9 @@ function buildConditionPrompt(label: string, pass: boolean | null, detail: strin
   ].join('\n');
 }
 
-interface Props { signal: StrategySignal; tf?: string; coin?: CoinId; aboveCeiling?: boolean }
+/* `headerAction`: a control drawn at the card's top right on a desktop (the stricter-signals switch, approved Arena layout 2026-12-22); never drawn below 981 px, where the switch sits under the chart as before. */
+/* `pullbackWarning`: the Market tab's pullback warning as ONE line, drawn where the counter-trend line is (approved Arena layout follow-up, PM 2026-12-22); absent when there is no warning. */
+interface Props { signal: StrategySignal; tf?: string; coin?: CoinId; aboveCeiling?: boolean; headerAction?: ReactNode; pullbackWarning?: string | null }
 
 /* The signal coin gate's locked state (lib/signalCoinGate.ts): in place of the verdict, the checklist and the levels. */
 /* FREE: no row of its own - the name joins the page's one "With Pro:" row (owner, 2026-11-17). */
@@ -132,8 +143,10 @@ function LockedSignal({ lock, coin }: { lock: 'signed_out' | 'free'; coin?: stri
   );
 }
 
-export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = false }: Props) {
+export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = false, headerAction, pullbackWarning = null }: Props) {
   const { t } = useLabels();
+  /* From 981 px the checklist table is folded behind "See all N checks" (approved Arena layout, 2026-12-22); on a phone it is open, as it always was. The summary above it (the count, the lean, the bar) is always there. */
+  const [allChecks, setAllChecks] = useState(false);
 
   /* A SKELETON THAT NEVER ENDS IS NOT A STATE (PM audit 2026-11-17: the card sat on its skeleton when the candle feed failed or hung). After 20 s of loading for the same coin and timeframe the badge says Unavailable; a signal
      arriving later replaces it. Hooks sit above the early returns below. */
@@ -195,7 +208,7 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
   }
 
   return (
-    <div style={{
+    <div className="ema-panel" data-all={allChecks ? '1' : '0'} style={{
       background: 'var(--bg1)',
       border: '0.5px solid var(--bdr)',
       borderRadius: 10,
@@ -204,23 +217,24 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
     }}>
       {/* Header. It WRAPS when it must (QA, 320 px: the right-hand pair of chips, "MIXED" and "TRENDING SHORT", is 224 px of nowrap text beside a title that cannot shrink below its longest word, so
           the row ended at x = 348 on a 320 px screen and the whole page scrolled sideways; 360 px and up are unaffected because nothing wraps there). */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', marginBottom: 10, gap: 10 }}>
-        <div>
-          <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 3 }}>
+      <div className="ema-head" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', marginBottom: 10, gap: 10 }}>
+        {headerAction && <div className="ema-head-action">{headerAction}</div>}
+        <div className="ema-head-text">
+          <div className="ema-title" style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--txt3)', marginBottom: 3 }}>
             {t('EMA_SIGNAL_TITLE')}
           </div>
           <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt-dim)' }}>
-            {t('EMA_SIGNAL_SUBTITLE', { tf: tf.toUpperCase() })}
+            <span className="ema-desc">{t('EMA_SIGNAL_SUBTITLE', { tf: tf.toUpperCase() })}</span>
             {/* ONE VERDICT CHIP, NOT TWO (#1185, PM 2026-11-17): the choppiness reading used to sit beside the verdict as a second chip ("MIXED" next to "TRENDING SHORT"), which read as two contradicting verdicts. It is a quiet note under the title now, with the same tooltip. */}
             {!signal.loading && signal.chopRegime && (() => {
               const label = signal.chopRegime === 'choppy' ? t('EMA_SIGNAL_CHOP_CHOPPY') : signal.chopRegime === 'trending' ? t('EMA_SIGNAL_CHOP_TRENDING') : t('EMA_SIGNAL_CHOP_MIXED');
               const tipKey: LabelKey = signal.chopRegime === 'choppy' ? 'EMA_SIGNAL_CHOP_TIP_CHOPPY' : signal.chopRegime === 'trending' ? 'EMA_SIGNAL_CHOP_TIP_TRENDING' : 'EMA_SIGNAL_CHOP_TIP_MIXED';
-              return <span data-testid="ema-chop-note" title={t(tipKey, { index: String(signal.chopIndex?.toFixed(0) ?? '-'), tf: tf.toUpperCase() })} style={{ cursor: 'default' }}> · {t('EMA_SIGNAL_CHOP_LINE', { state: label })}</span>;
+              return <span data-testid="ema-chop-note" title={t(tipKey, { index: String(signal.chopIndex?.toFixed(0) ?? '-'), tf: tf.toUpperCase() })} style={{ cursor: 'default' }}><span className="ema-chop-dot"> · </span>{t('EMA_SIGNAL_CHOP_LINE', { state: label })}</span>;
             })()}
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 6, maxWidth: '100%' }}>
-          <span style={{
+          <span className="ema-chip" style={{
             fontSize: 'var(--fs-caption)', fontWeight: 700,
             padding: '4px 12px', borderRadius: 20,
             color: cfg.color, background: cfg.bg, border: `0.5px solid ${cfg.border}`,
@@ -234,14 +248,14 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
                 <span className="sr-only">{t('ARENA_SCANNER_LOADING_TITLE')}</span>
               </>
               )
-            ) : shownLabel}
+            ) : (<><span className="ema-chip-full">{shownLabel}</span><span className="ema-chip-plain">{sentenceCase(shownLabel.replace(/^[^\p{L}\p{N}]+/u, '').replace(/,.*$/, '').trim())}</span></>)}
           </span>
         </div>
       </div>
 
       {/* Phase */}
       {!signal.loading && signal.verdict !== 'LOADING' && (
-        <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', marginBottom: 10, lineHeight: 1.4 }}>
+        <div className="ema-phase" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', marginBottom: 10, lineHeight: 1.4 }}>
           {shownPhase}
         </div>
       )}
@@ -256,7 +270,7 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
           Past SIGNAL_OLD_BARS it says so in amber. Below it, the age alone is the honest statement -
           calling a 12-bar-old signal "recent" would be a judgement the threshold does not support. */}
       {!signal.loading && signal.verdict !== 'LOADING' && signal.signalBarsAgo != null && signal.signalDir && (
-        <div style={{
+        <div className="ema-age" style={{
           fontSize: 'var(--fs-caption)', marginBottom: 10, lineHeight: 1.4,
           color: signal.signalBarsAgo >= SIGNAL_OLD_BARS ? 'var(--amber)' : 'var(--txt3)',
         }}>
@@ -277,7 +291,7 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
           sentence for every state. Absent entirely when nothing is
           selected - the unpersonalised case has nothing to disclose. */}
       {!signal.loading && signal.verdict !== 'LOADING' && signal.selectionLabel && (
-        <div style={{
+        <div className="ema-detail" style={{
           display: 'flex', alignItems: 'center', gap: 6,
           fontSize: 'var(--fs-micro)', color: 'var(--amber)',
           marginBottom: 10, lineHeight: 1.4,
@@ -295,7 +309,7 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
           no markers (RSI is advisory and never participates), so keying this on the label would claim
           a filtering that did not happen. Says the same thing the chart caption does, from the panel. */}
       {!signal.loading && signal.verdict !== 'LOADING' && signal.markersFilteredBySelection && (
-        <div style={{
+        <div className="ema-detail" style={{
           display: 'flex', alignItems: 'center', gap: 6,
           fontSize: 'var(--fs-micro)', color: 'var(--txt2)',
           marginBottom: 10, lineHeight: 1.4,
@@ -320,9 +334,9 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
         const head: React.CSSProperties = { fontSize: 'var(--fs-micro)', fontWeight: 600, color: 'var(--txt3)', textAlign: 'start', padding: '0 0 8px' };
         const cell: React.CSSProperties = { padding: '11px 0', borderTop: '1px solid var(--bdr)', verticalAlign: 'top', lineHeight: 1.4 };
         return (
-          <div style={{ fontVariantNumeric: 'tabular-nums', marginBottom: isSetup ? 10 : 0 }}>
-            <div style={{ fontSize: 'var(--fs-label)', fontWeight: 600, color: 'var(--txt2)' }}>{t('EMA_CHECKLIST_TITLE')}</div>
-            <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, marginTop: 8 }}>
+          <div className="ema-ledger" style={{ fontVariantNumeric: 'tabular-nums', marginBottom: isSetup ? 10 : 0 }}>
+            <div className="ema-ledger-title" style={{ fontSize: 'var(--fs-label)', fontWeight: 600, color: 'var(--txt2)' }}>{t('EMA_CHECKLIST_TITLE')}</div>
+            <div className="ema-count" style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, marginTop: 8 }}>
               <div style={{ fontSize: '2.4rem', fontWeight: 700, lineHeight: 1, color: 'var(--txt)' }} dir="ltr">{agree}<span style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--txt3)' }}>/{checks.length}</span></div>
               <div style={{ textAlign: 'end', fontSize: 'var(--fs-caption)', color: 'var(--txt2)' }}>
                 {t('EMA_CHECKLIST_AGREE')}
@@ -331,13 +345,15 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
                 </b>
               </div>
             </div>
-            <div aria-hidden="true" style={{ display: 'grid', gridTemplateColumns: `repeat(${checks.length}, minmax(0, 1fr))`, gap: 4, margin: '16px 0 4px' }}>
+            <div className="ema-bar" aria-hidden="true" style={{ display: 'grid', gridTemplateColumns: `repeat(${checks.length}, minmax(0, 1fr))`, gap: 4, margin: '16px 0 4px' }}>
               {rows.map((c, i) => <i key={i} style={{ height: 4, background: c.pass === null ? 'var(--bdr2)' : tone(c.pass) }} />)}
             </div>
             {signal.conditions.filter(c => c.warn).map((c, i) => (
-              <div key={i} style={{ fontSize: 'var(--fs-caption)', color: 'var(--amber)', marginTop: 8, lineHeight: 1.45 }}>{c.detailKey ? t(c.detailKey) : c.detail}</div>
+              <div key={i} className="ema-warn" title={c.detailKey ? t(c.detailKey) : c.detail} style={{ fontSize: 'var(--fs-caption)', color: 'var(--amber)', marginTop: 8, lineHeight: 1.45 }}>{c.detailKey ? t(c.detailKey) : c.detail}</div>
             ))}
-            <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: 16, fontSize: 'var(--fs-caption)' }}>
+            {pullbackWarning && <div className="ema-warn" data-testid="ema-pullback-warn" style={{ fontSize: 'var(--fs-caption)', color: 'var(--amber)', marginTop: 8, lineHeight: 1.45 }}>{pullbackWarning}</div>}
+            <button type="button" className="ema-all-toggle" aria-expanded={allChecks} onClick={() => setAllChecks(v => !v)}>{allChecks ? t('EMA_HIDE_CHECKS') : t('EMA_SEE_ALL_CHECKS', { n: checks.length })}</button>
+            <table className="ema-ledger-table" style={{ width: '100%', borderCollapse: 'collapse', marginTop: 16, fontSize: 'var(--fs-caption)' }}>
               <thead><tr><th scope="col" style={head}>{t('EMA_COL_CHECK')}</th><th scope="col" style={{ ...head, paddingInline: 8 }}>{t('EMA_COL_READING')}</th><th scope="col" style={{ ...head, textAlign: 'end' }}>{t('EMA_COL_VERDICT')}</th></tr></thead>
               <tbody>
                 {rows.map((c, i) => {
@@ -390,7 +406,7 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
 
       {/* EMA values strip */}
       {!signal.loading && signal.ema9_4h != null && (
-        <div style={{
+        <div className="ema-values" style={{
           display: 'flex', gap: 14, flexWrap: 'wrap',
           marginTop: 10,
           paddingTop: 8,
@@ -445,6 +461,7 @@ export default function EMASignal({ signal, tf = '4h', coin, aboveCeiling = fals
       {/* Explain This Signal button */}
       {canExplain && (
         <button
+          className="ema-explain"
           onClick={() => fireExplain(buildSignalPrompt(signal, coin!, tf, cfg), coin!)}
           style={{
             marginTop: 10,

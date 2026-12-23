@@ -6,6 +6,7 @@ import { useLabels } from '@/lib/labels';
 import { useAuth } from '@/components/AuthProvider';
 import { isGatedTf } from '@/lib/limits';
 import { formatRsi } from '@/lib/rsi';
+import { publishVerdict, clearVerdict } from '@/lib/arenaVerdicts';
 
 /* A stored capital label shown in sentence case (M6 item 1). Kept local: this file's test loads it with a fixed list of modules. */
 const sentenceCase = (s: string): string => s.charAt(0) + s.slice(1).toLowerCase();
@@ -79,13 +80,13 @@ function BiasBadge({ bias }: { bias: Bias }) {
   const border = bias === 'bullish' ? 'color-mix(in srgb, var(--green-2) 40%, transparent)' : bias === 'bearish' ? 'color-mix(in srgb, var(--red) 40%, transparent)' : 'var(--border-input)';
   const bg = bias === 'bullish' ? 'color-mix(in srgb, var(--green-2) 12%, transparent)' : bias === 'bearish' ? 'color-mix(in srgb, var(--red) 12%, transparent)' : 'transparent';
   return (
-    <span style={{
+    <span className="tf-bias" style={{
       display: 'inline-flex', alignItems: 'center', gap: 4,
       padding: '2px 8px', borderRadius: 6,
       border: `1px solid ${border}`, background: bg,
       fontSize: 'var(--fs-caption)', fontWeight: 600, color, whiteSpace: 'nowrap',
     }}>
-      {icon} {label}
+      <span className="tf-bias-icon">{icon} </span>{label}
     </span>
   );
 }
@@ -101,12 +102,13 @@ function BiasBadge({ bias }: { bias: Bias }) {
  * Same shape as #273, where backtesting was gated and still advertised: the
  * feature was blocked and the information was not. */
 function RsiRow({ tf, rsi, bias, last, locked }: { tf: string; rsi: number | null; bias: Bias; last?: boolean; locked?: boolean }) {
+  const { t } = useLabels();
   /* A timeframe with no reading is left out, never a bare dash (owner sweep 2026-11-18; QA staging sweep). A LOCKED row still shows, blurred. */
   if (!locked && (rsi == null || !Number.isFinite(rsi))) return null;
   if (locked) { rsi = null; bias = 'unknown'; }   // no reading, same as an absent RSI (#1185)
   const pct = rsi != null ? Math.min(100, Math.max(0, rsi)) : 0;
   return (
-    <div style={{
+    <div className="tf-row" style={{
       display: 'grid',
       gridTemplateColumns: '28px 1fr 34px 84px',
       gap: 8,
@@ -145,8 +147,12 @@ function RsiRow({ tf, rsi, bias, last, locked }: { tf: string; rsi: number | nul
       }}>
         {locked ? '' : formatRsi(rsi)}
       </span>
-      <div aria-hidden={locked || undefined} style={{ display: 'flex', justifyContent: 'flex-end', ...(locked ? { filter: 'blur(5px)', userSelect: 'none' as const } : {}) }}>
-        {!locked && <BiasBadge bias={bias} />}
+      <div style={{ display: 'flex', justifyContent: 'flex-end', position: 'relative' }}>
+        <div aria-hidden={locked || undefined} style={{ display: 'flex', justifyContent: 'flex-end', ...(locked ? { filter: 'blur(5px)', userSelect: 'none' as const } : {}) }}>
+          {!locked && <BiasBadge bias={bias} />}
+        </div>
+        {/* THE LOCK IS SAID: a blurred row alone read as broken data. The same lock and "Pro" as the chart toolbar's locked timeframes. */}
+        {locked && <span className="tf-lock" data-testid="tf-locked-pro"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>{t('ARENA_VERDICT_PRO')}</span>}
       </div>
     </div>
   );
@@ -235,6 +241,12 @@ export default function MultiTFAlignment({ coin: coinProp }: { coin?: string }) 
   const verdictBg = noData ? 'transparent' : verdict === 'bullish' ? 'color-mix(in srgb, var(--green-2) 10%, transparent)' : verdict === 'bearish' ? 'color-mix(in srgb, var(--red) 10%, transparent)' : verdict === 'conflicting' ? 'color-mix(in srgb, var(--amber) 10%, transparent)' : 'transparent';
 
   /* NOTHING TO SHOW AFTER THE WAIT: THE CARD IS LEFT OUT (QA signed-out matrix 2020-11-20, owner's zero-failure-text rule): it said "No data" over rows of dashes and "RSI readings unavailable right now". Every hook above has run, so returning here is safe. */
+  /* The Arena header's verdict row shows this card's verdict (lib/arenaVerdicts.ts): the same words, for this coin only. */
+  useEffect(() => {
+    publishVerdict('timeframes', { coin, state: loadingState ? 'loading' : noData ? 'unavailable' : 'ready', text: verdictLabel, tone: verdict === 'bullish' ? 'bull' : verdict === 'bearish' ? 'bear' : verdict === 'conflicting' ? 'warn' : 'neutral' });
+    return () => clearVerdict('timeframes', coin);
+  }, [coin, loadingState, noData, verdictLabel, verdict]);
+
   if (noDataShown) return null;
 
   const footerText = loadingState
@@ -250,22 +262,22 @@ export default function MultiTFAlignment({ coin: coinProp }: { coin?: string }) 
     : t('MULTI_TF_ALIGNMENT_FOOTER_MIXED');
 
   return (
-    <div className="edge-card" style={{ marginBottom: 10 }}>
+    <div className="edge-card" id="arena-panel-timeframes" style={{ marginBottom: 10 }}>
       {/* Header */}
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
         {/* minWidth: 0 so a long title (Russian) can shrink and wrap instead of pushing the verdict badge past the screen at 390 px (QA's element dump: the badge ended at 459 px). */}
         <div style={{ minWidth: 0, flex: '1 1 auto' }}>
           {/* The title WRAPS (PM: a cut-off title hides what the card is, and Russian is where it would cut): the label class is nowrap + ellipsis for the one-line cards, so this one opts out. */}
           <div className="edge-card-label" style={{ marginBottom: 2, whiteSpace: 'normal', overflow: 'visible', textOverflow: 'clip', overflowWrap: 'break-word' }}>
-            <Tip width={240} text={t('MULTI_TF_ALIGNMENT_TOOLTIP')}>
+            <Tip width={240} text={`${t('MULTI_TF_ALIGNMENT_TOOLTIP')} ${t('MULTI_TF_ALIGNMENT_SUBTITLE', { coin: coin.toUpperCase() })} ${footerText}`.trim()}>
               {t('MULTI_TF_ALIGNMENT_TITLE')}
             </Tip>
           </div>
-          <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>
+          <div className="tf-sub" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)' }}>
             {t('MULTI_TF_ALIGNMENT_SUBTITLE', { coin: coin.toUpperCase() })}
           </div>
         </div>
-        <span style={{
+        <span className="tf-verdict" style={{
           display: 'inline-flex', alignItems: 'center',
           padding: '3px 10px', borderRadius: 6,
           border: `1px solid ${verdictBorder}`, background: verdictBg,
@@ -277,7 +289,7 @@ export default function MultiTFAlignment({ coin: coinProp }: { coin?: string }) 
       </div>
 
       {/* Column headers */}
-      <div style={{
+      <div className="tf-cols" style={{
         display: 'grid', gridTemplateColumns: '28px 1fr 34px 84px', gap: 8,
         marginTop: 12, marginBottom: 0,
       }}>
@@ -296,7 +308,7 @@ export default function MultiTFAlignment({ coin: coinProp }: { coin?: string }) 
       <RsiRow tf="1M"  rsi={rsiMonthly} bias={biasMonthly} last />
 
       {/* Footer */}
-      <div style={{
+      <div className="tf-foot" style={{
         marginTop: 10, padding: '8px 10px', borderRadius: 8,
         background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)',
         fontSize: 'var(--fs-caption)', color: 'var(--txt2)',
