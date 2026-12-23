@@ -99,6 +99,10 @@ export async function GET(req: Request) {
           firedAt: new Date(closeAt).toISOString(),
           /* The venue the candles came from (nullable column `source`, additive; nothing reads it yet): a track record is never averaged across a source change without saying so. */
           source: set?.venue,
+          /* What the Arena shows for this call (nullable columns, nothing reads them yet): entry, stop (the "wrong if" level, always params.inv) and target. A rule that shows none stores null. */
+          entry: typeof r.params.entry === 'number' ? r.params.entry : null,
+          stop: typeof r.params.inv === 'number' ? r.params.inv : null,
+          target: typeof r.params.target === 'number' ? r.params.target : null,
         });
       }
       /* STORED AS THEY COME (S1): this unit's fires are written now, so a run that is cut or killed later keeps them. */
