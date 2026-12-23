@@ -112,7 +112,7 @@ test.describe('Arena read on chart', () => {
         await pickStrategy(page, id); await page.waitForTimeout(3500);
         const state = await page.evaluate(() => { const g = (t: string) => !!document.querySelector(`[data-testid="${t}"]`); return g('strategy-call-verdict') ? 'verdict' : g('strategy-call-cant-run') ? 'cant-run' : g('strategy-call-lines-only') ? 'lines-only' : g('strategy-call-loading') ? 'loading' : 'other'; });
         const s = await snapOf(page); const box = group(s, 'strategy_box').length; const caption = await page.locator('[data-arena-part="drawn-from"]').count();
-        const said = state === 'verdict' ? (await page.locator('[data-testid="strategy-call-verdict"]').first().innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 60) : ''; rows.push(`${id}: ${state} [${said}], box overlays ${box}, caption ${caption}`);
+        const said = state === 'verdict' ? (await page.locator('[data-testid="strategy-call-verdict"]').first().innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 60) : ''; rows.push(`${id}: ${state} [${said}], box overlays ${box}, caption ${caption}`); console.log(`[READCHART] RC3 pick #${rows.length} ${rows[rows.length - 1]}`);
         if (box > 0) { withBox++; expect(caption, `${id}: a box without the "From strategy" caption`).toBeGreaterThan(0); await expect(page.locator('[data-arena-part="drawn-from"]')).toContainText(/from strategy/i); }
         if (box === 0 && state === 'verdict') wait++;
       }
