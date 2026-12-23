@@ -26,18 +26,30 @@ function buyRows(price: number): Array<[number, number, number, number]> {
   const k = price / closes[N - 1]; let prev = closes[0];
   return closes.map((c, i) => { const o = i === 0 ? c : prev; prev = c; return [o * k, (Math.max(o, c) + 0.3) * k, (Math.min(o, c) - 0.3) * k, c * k] as [number, number, number, number]; });
 }
+/** The price the Hong Kong rows get: the Arena reads them from /api/proxy?type=binance-futures-24hr (Binance-only TradFi rows, components/MarketProvider.tsx). The runner has no such feed, so the header price on HK0700 is empty there; this answers it with a fixed 361.21. */
+async function stubHkTickers(page: Page) {
+  await page.route('**/api/proxy**', async (r) => {
+    const u = new URL(r.request().url()); if (u.searchParams.get('type') !== 'binance-futures-24hr') return r.fallback();
+    const row = (symbol: string, p: number) => ({ symbol, lastPrice: String(p), priceChangePercent: '1.2', highPrice: String(p * 1.02), lowPrice: String(p * 0.98), quoteVolume: '12345678' });
+    return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([row('HK0700USDT', 361.21), row('HK0992USDT', 9.37), row('HK0625USDT', 7.1), row('HK1810USDT', 15.4)]) });
+  });
+}
 async function fixtureCandles(page: Page, symbolStart: string, price: number) {
   const rows = buyRows(price); const N = rows.length; const tEnd = Math.floor(Date.now() / 900_000) * 900_000 - 900_000;
   await page.route('**/api/market/klines**', async (r) => {
-    const u = new URL(r.request().url()); const sym = (u.searchParams.get('symbol') ?? '').toUpperCase(); if (!sym.startsWith(symbolStart.toUpperCase()) || u.searchParams.get('interval') !== '15') return r.fallback();
-    const lim = Number(u.searchParams.get('limit') ?? 1000); const list = rows.map(([o, h, l, c], i) => [String(tEnd - (N - 1 - i) * 900_000), String(o), String(h), String(l), String(c), '100', String(100 * c)]).reverse().slice(0, lim);
+    const u = new URL(r.request().url()); const sym = (u.searchParams.get('symbol') ?? '').toUpperCase(); const iv = u.searchParams.get('interval'); if (!sym.startsWith(symbolStart.toUpperCase()) || (iv !== '15' && iv !== '15m')) return r.fallback();
+    const lim = Number(u.searchParams.get('limit') ?? 1000);
+    if (u.searchParams.get('source') === 'binance-futures') {   /* the Binance-only rows (the Hong Kong shares) read Binance-shaped rows, oldest first */
+      const arr = rows.map(([o, h, l, c], i) => { const t0 = tEnd - (N - 1 - i) * 900_000; return [t0, String(o), String(h), String(l), String(c), '100', t0 + 899_999, String(100 * c), 10, '50', String(50 * c), '0']; }).slice(-lim);
+      return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(arr) });
+    } const list = rows.map(([o, h, l, c], i) => [String(tEnd - (N - 1 - i) * 900_000), String(o), String(h), String(l), String(c), '100', String(100 * c)]).reverse().slice(0, lim);
     return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ retCode: 0, retMsg: 'OK', result: { symbol: sym, category: 'linear', list }, retExtInfo: {}, time: Date.now() }) });
   });
 }
 async function open(browser: import('@playwright/test').Browser, coin: string, tf = '15m') {
   const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 1000 }, theme: 'dark' });
   await ctx.addInitScript(() => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); localStorage.setItem('lhq_lang_v1', 'en'); } catch { /* private */ } });
-  const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);
+  const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page); if (coin.startsWith('hk')) await stubHkTickers(page);
   return { ctx, page, go: async () => { await gotoSignedIn(page, `/arena?coin=${coin}&tf=${tf}`); await page.waitForTimeout(9000); await openStrategyPanel(page); } };
 }
 const callBoxText = (page: Page) => page.locator('[data-testid^="strategy-call"]').evaluateAll((els) => els.map((e) => `${e.getAttribute('data-testid')}: ${(e as HTMLElement).innerText.replace(/\s+/g, ' ')}`));

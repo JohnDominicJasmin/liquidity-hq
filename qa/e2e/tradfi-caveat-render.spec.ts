@@ -89,11 +89,12 @@ test.describe('#2196 shown TradFi rows carry their warning and the right currenc
     }
   });
 
-  run('T1h. the Arena HEADER prints the HK0700 price as HK$ (a Hong Kong dollar price), and the NVDA header price is a number with no HK$ (control: the header price element is found, holds a number)', async (page) => {
-    await open(page, 'nvda');
-    const nv = page.locator('.arena-head-price').first(); await expect(nv, 'CONTROL: no header price on NVDA (the price did not load or the header changed), so nothing can be said about HK0700').toBeVisible({ timeout: 30_000 });
-    const nvText = ((await nv.textContent()) ?? '').trim(); console.log(`[tradfi T1h] NVDA header price: ${JSON.stringify(nvText)}`);
-    expect(nvText, 'CONTROL: the NVDA header price holds no number').toMatch(/\d/); expect(nvText, 'the NVDA header price must not carry HK$').not.toMatch(/HK\$/);   /* the approved header prints a US dollar price with no sign (PM, 2026-12-23); only Hong Kong dollar prices carry HK$ */
+  run('T1h. the Arena HEADER prints the HK0700 price as HK$ (a Hong Kong dollar price), and the BTC header price is a number with no HK$ (control: the header price element is found, holds a number). The runner has no Hong Kong price feed: /api/proxy?type=binance-futures-24hr is answered with a fixed 361.21 for HK0700', async (page) => {
+    await page.route('**/api/proxy**', async (r) => { const u = new URL(r.request().url()); if (u.searchParams.get('type') !== 'binance-futures-24hr') return r.fallback(); const row = (symbol: string, p: number) => ({ symbol, lastPrice: String(p), priceChangePercent: '1.2', highPrice: String(p * 1.02), lowPrice: String(p * 0.98), quoteVolume: '12345678' }); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([row('HK0700USDT', 361.21), row('HK0992USDT', 9.37), row('HK0625USDT', 7.1), row('HK1810USDT', 15.4)]) }); });
+    await open(page, 'btc');
+    const nv = page.locator('.arena-head-price').first(); await expect(nv, 'CONTROL: no header price on BTC (the price did not load or the header changed), so nothing can be said about HK0700').toBeVisible({ timeout: 30_000 });
+    const nvText = ((await nv.textContent()) ?? '').trim(); console.log(`[tradfi T1h] BTC header price: ${JSON.stringify(nvText)}`);
+    expect(nvText, 'CONTROL: the BTC header price holds no number').toMatch(/\d/); expect(nvText, 'the BTC header price must not carry HK$').not.toMatch(/HK\$/);   /* the approved header prints a US dollar price with no sign (PM, 2026-12-23); only Hong Kong dollar prices carry HK$ */
     await open(page, 'hk0700');
     const hk = page.locator('.arena-head-price').first(); await expect(hk, 'no header price on HK0700 (the price did not load or the header changed)').toBeVisible({ timeout: 30_000 });
     const hkText = ((await hk.textContent()) ?? '').trim(); console.log(`[tradfi T1h] HK0700 header price: ${JSON.stringify(hkText)}`);
