@@ -10,7 +10,7 @@
  * Cells: 5 coins x timeframes 1m, 1h, 1d. One [FORMULA] line per cell and indicator with the worst relative error and where.
  * WHAT IT CANNOT PROVE: that the SYNTHETIC candles are the market (the candles are the chart's own, not an exchange's), nor the EMA ribbon / S/R / structure / liquidity levels (separate hand-checked fixtures). */
 import { test, expect, type Page } from '@playwright/test';
-import { signedInContext, gotoSignedIn, openStrategyPanel, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
+import { signedInContext, gotoSignedIn, openStrategyPanel, pickStrategy, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
 import { installSyntheticSocket } from './_fixtures';
 
@@ -56,7 +56,7 @@ test.describe('Arena indicator formulas', () => {
     const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);
     try {
       await gotoSignedIn(page, `/arena?coin=${coin}&tf=${tf}`); await openStrategyPanel(page); await page.waitForTimeout(7000);
-      await page.locator('[data-testid="strategy-set-select"]').selectOption('custom'); await page.waitForTimeout(1500);
+      await pickStrategy(page, 'custom'); await page.waitForTimeout(1500);
       for (const id of ['SMA', 'SAR', 'MACD', 'BOLL']) { const chip = page.locator(`[data-testid="strategy-indicator-${id}"]`); if ((await chip.getAttribute('aria-pressed')) !== 'true') { await chip.click(); await page.waitForTimeout(500); } }
       await page.waitForTimeout(3000);
       const s = await snapshot(page);
