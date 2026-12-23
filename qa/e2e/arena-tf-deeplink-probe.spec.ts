@@ -1,51 +1,50 @@
 /**
- * WHAT THE ARENA DOES WITH A DEEP LINK'S TIMEFRAME (PM, 2026-12-23: "the NVDA control fails on its first try, every run").
+ * WHAT THE ARENA DOES WITH A DEEP LINK'S TIMEFRAME, AND WITH A DEVICE CLOCK THAT IS WRONG (PM, 2026-12-23).
  *
- * The first NVDA cell of strategy-call-currency-3520 opened /arena?coin=nvda&tf=15m and found the page on tf=30m with the strategy on "auto"; the second try (a new
- * worker, the same account) found tf=15m. Pro account A: 15m is open to it. The page moves 15m, 5m and 1m to 30m for an account whose plan reads "not entitled"
- * (components: app/(main)/arena/page.tsx, GATED_TFS -> FREE_FALLBACK_TF), and that read is the one thing in the page that can differ between two loads of the same account.
+ * strategy-call-currency-3520's first NVDA cell opened /arena?coin=nvda&tf=15m and found the page on tf=30m. 15m is open to a Pro account; the page moves 1m / 5m / 15m
+ * to 30m for an account whose plan reads "not entitled" (app/(main)/arena/page.tsx, GATED_TFS -> FREE_FALLBACK_TF). The cause turned out to be the spec's own page clock
+ * (page.clock.setFixedTime to a Saturday three days ahead): with it, loads 2-5 of 5 moved on every coin; with the real clock 15 of 15 stayed on 15m, on the candidate and on live.
  *
- * This opens the same link FIVE times per coin as the Pro account, in a fresh browser context each time, and prints for each load: the timeframe in the address
- * at 3 s and at 18 s, every change of the address with its time, and every plan / settings read with its status. Run on the candidate and on the live build, it says
- * whether a Pro account is ever moved off a timeframe it may use, and on which read. Asserted: the address still says tf=15m at 18 s on all loads.
+ * NEXT QUESTION (PM): does a real customer whose DEVICE clock is a few days wrong get treated as Free? This opens the same link as the Pro account with the page's clock
+ * SET (then running at its normal pace) to the real time plus or minus 2 hours, 1 day and 3 days, in a fresh browser context each time, and prints for each load: the
+ * timeframe in the address at ~4 s and ~18 s, how far the page's clock moved in those 14 s (proof it runs, not frozen), and every address change. The first part keeps the
+ * fixed-clock variant that explains the spec's miss. Asserted: the address still says tf=15m at ~18 s on every load of the 'real clock' variants; the offset variants
+ * are REPORTED (a printed table and a [TFPROBE] SUMMARY line per variant), and asserted only with TFPROBE_STRICT=1, because what a wrong clock should do is a product decision.
  */
 import { test, expect } from '@playwright/test';
 import { signedInContext, gotoSignedIn, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
 
-test.describe('Arena deep link timeframe (Pro account)', () => {
+const H = 3_600_000;
+const VARIANTS: Array<[string, number | 'fixed']> = [['real clock', 0], ['+2 h', 2 * H], ['-2 h', -2 * H], ['+1 day', 24 * H], ['-1 day', -24 * H], ['+3 days', 72 * H], ['-3 days', -72 * H], ['FIXED Saturday 26 Dec', 'fixed']];
+
+test.describe('Arena deep link timeframe (Pro account) and a wrong device clock', () => {
   test.skip(!AUTH_READY, AUTH_SKIP_REASON);
   test.skip(!process.env.QA_SWEEP, 'dispatch-only: set a matrix_* input on local-db-e2e.yml');
-  test.describe.configure({ timeout: 420_000 });
-  /* `fixed` = the page's clock is fixed to a Saturday three days ahead, the way strategy-call-currency-3520 does it for the closed-market note (page.clock.setFixedTime). The first variant is a user's own clock. */
-  for (const fixed of [false, true]) for (const coin of ['nvda', 'hk0700', 'btc']) test(`TFPROBE ${coin} ${fixed ? 'page clock FIXED to Sat 2026-12-26' : 'real clock'}: /arena?coin=${coin}&tf=15m, five loads`, async ({ browser }) => {
+  test.describe.configure({ timeout: 300_000 });
+  for (const [label, off] of VARIANTS) test(`TFPROBE btc, ${label}: /arena?coin=btc&tf=15m, four loads`, async ({ browser }) => {
     const moved: string[] = [];
-    for (let i = 1; i <= 5; i++) {
+    for (let i = 1; i <= 4; i++) {
       const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 1000 } });
       try {
         await ctx.addInitScript(() => {
           const w = window as unknown as { __trail?: string[] }; w.__trail = [];
           const t0 = performance.now();
-          const rs = history.replaceState.bind(history); history.replaceState = (...a: Parameters<History['replaceState']>) => { w.__trail!.push(`${Math.round(performance.now() - t0)}ms replaceState ${String(a[2] ?? '')}`); return rs(...a); };
-          const ps = history.pushState.bind(history); history.pushState = (...a: Parameters<History['pushState']>) => { w.__trail!.push(`${Math.round(performance.now() - t0)}ms pushState ${String(a[2] ?? '')}`); return ps(...a); };
+          const rs = history.replaceState.bind(history); history.replaceState = (...a: Parameters<History['replaceState']>) => { w.__trail!.push(`${Math.round(performance.now() - t0)}ms ${String(a[2] ?? '')}`); return rs(...a); };
         });
         const page = await ctx.newPage(); await installPaidAiFence(page);
-        if (fixed) await page.clock.setFixedTime(new Date('2026-12-26T15:00:00Z'));
-        const reads: string[] = []; const t0 = Date.now();
-        page.on('response', async (r) => {
-          const u = r.url(); if (!/entitle|subscription|user_settings|\/api\/me|\/api\/plan|profile/i.test(u)) return;
-          let body = ''; try { body = (await r.text()).slice(0, 140).replace(/\s+/g, ' '); } catch { /* gone */ }
-          reads.push(`${Date.now() - t0}ms ${r.status()} ${u.replace(/^https?:\/\/[^/]+/, '').slice(0, 90)} ${body}`);
-        });
-        await gotoSignedIn(page, `/arena?coin=${coin}&tf=15m`);
+        if (off === 'fixed') await page.clock.setFixedTime(new Date('2026-12-26T15:00:00Z'));
+        else if (off !== 0) await page.clock.install({ time: new Date(Date.now() + off) });
+        await gotoSignedIn(page, '/arena?coin=btc&tf=15m');
         const tfAt = () => new URL(page.url()).searchParams.get('tf');
-        const at3 = tfAt(); await page.waitForTimeout(14_000); const at18 = tfAt();
+        const clockNow = () => page.evaluate(() => Date.now());
+        const at4 = tfAt(); const c1 = await clockNow(); await page.waitForTimeout(14_000); const at18 = tfAt(); const c2 = await clockNow();
         const trail = await page.evaluate(() => (window as unknown as { __trail?: string[] }).__trail ?? []);
-        console.log(`[TFPROBE] ${coin} ${fixed ? 'FIXED' : 'real'} load ${i}: tf at ~4 s ${at3}, at ~18 s ${at18}\n  address changes: ${JSON.stringify(trail)}\n  plan/settings reads: ${JSON.stringify(reads.slice(0, 10))}`);
-        if (at18 !== '15m') moved.push(`load ${i}: ${at3} -> ${at18}`);
+        console.log(`[TFPROBE] ${label} load ${i}: tf at ~4 s ${at4}, at ~18 s ${at18}; page clock vs real ${Math.round((c2 - Date.now()) / 60_000)} min, moved ${Math.round((c2 - c1) / 1000)} s in the 14 s wait; address changes ${JSON.stringify(trail)}`);
+        if (at18 !== '15m') moved.push(`load ${i}: ${at4} -> ${at18}`);
       } finally { await ctx.close().catch(() => {}); }
     }
-    console.log(`[TFPROBE] ${coin} ${fixed ? 'FIXED' : 'real'} SUMMARY: ${moved.length} of 5 loads were moved off tf=15m ${JSON.stringify(moved)}`);
-    expect(moved, `${coin}: a Pro account opened with tf=15m and the page moved it`).toEqual([]);
+    console.log(`[TFPROBE] ${label} SUMMARY: ${moved.length} of 4 loads were moved off tf=15m ${JSON.stringify(moved)}`);
+    if (off === 0 || process.env.TFPROBE_STRICT) expect(moved, `${label}: a Pro account opened with tf=15m and the page moved it`).toEqual([]);
   });
 });
