@@ -1,0 +1,55 @@
+/* QA: PR #3527, the news ticker bar is 25 px so its pause and hide buttons are whole. The ticker shows when a red (2 h) or amber (1 h) news row exists: the news read is answered from a fixture row published two
+ * minutes ago (the same interception news-feed-fixture.spec.ts uses), so nothing is written anywhere.
+ * What is measured at 1440, 765 and 390 px, signed out:
+ *   T1  the bar is 25 px high (the pause and hide buttons are 24 px high)
+ *   T2  each button's rectangle lies inside the bar's (bottom edge not below the bar's bottom edge)
+ *   T3  THE REAL CLIPPING TEST: the topmost element at the button's centre, at its top edge + 1 px and at its LAST pixel (bottom - 0.5) is the button itself or inside it, so no part of the hit area is cut off
+ *   T4  the touch target keeps at least 24 x 24 px
+ * On a bar of 22 px (today's dev) T3 fails at the last pixel: that is the control, run on the same spec against dev.
+ * WHAT THIS CANNOT PROVE: how it looks (pictures are PM's), a real finger on a phone. */
+import { test, expect, type Page } from '@playwright/test';
+import { SUPABASE_URL } from './_auth';
+
+const ROW = { dedup_key: 'qa-3527-fixture-1', headline: 'QA fixture: BTC breaks range on thin liquidity (#3527)', source: 'QA Fixture', published_at: new Date(Date.now() - 2 * 60 * 1000).toISOString(), severity: 'red', cat: 'markets', link: null, image: null };
+const WIDTHS: Array<[number, number]> = [[1440, 900], [765, 900], [390, 844]];
+
+async function measure(page: Page) {
+  return page.evaluate(() => {
+    const bar = document.querySelector('.news-ticker') as HTMLElement | null;
+    if (!bar) return null;
+    const b = bar.getBoundingClientRect();
+    const btns = [...bar.querySelectorAll('.ticker-close')] as HTMLElement[];
+    return {
+      barH: Math.round(b.height * 100) / 100, barTop: b.top, barBottom: b.bottom,
+      buttons: btns.map((el) => {
+        const r = el.getBoundingClientRect();
+        const cx = r.left + r.width / 2;
+        const hit = (y: number) => { const e = document.elementFromPoint(cx, y); return !!e && (e === el || el.contains(e)); };
+        return { label: el.getAttribute('aria-label') ?? el.className, w: Math.round(r.width * 100) / 100, h: Math.round(r.height * 100) / 100, top: r.top, bottom: r.bottom, hitTop: hit(r.top + 1), hitMid: hit(r.top + r.height / 2), hitLast: hit(r.bottom - 0.5) };
+      }),
+    };
+  });
+}
+
+for (const [w, h] of WIDTHS) test(`T ${w} px: the ticker buttons are whole inside the bar`, async ({ page }) => {
+  test.skip(!SUPABASE_URL, 'NEXT_PUBLIC_SUPABASE_URL is unset: the news read cannot be intercepted');
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: w, height: h });
+  await page.addInitScript(() => { try { localStorage.removeItem('lhq_ticker_dismissed_ts'); localStorage.setItem('lhq_analytics_consent_v1', 'denied'); } catch { /* private */ } });
+  await page.route((u) => u.href.includes('/rest/v1/') && /news\b/i.test(u.pathname), (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([ROW]) }));
+  await page.goto('/news', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('.news-ticker', { timeout: 30_000 });
+  await page.waitForTimeout(1500);
+  const m = await measure(page);
+  console.log(`[TICKER3527] ${w}px: ${JSON.stringify(m)}`);
+  expect(m, 'no news ticker in the page: the fixture row did not reach it').not.toBeNull();
+  expect(m!.buttons.length, 'the pause and hide buttons').toBe(2);
+  const bad: string[] = [];
+  if (m!.barH !== 25) bad.push(`the bar is ${m!.barH} px high, not 25`);
+  for (const b of m!.buttons) {
+    if (b.bottom > m!.barBottom + 0.01) bad.push(`${b.label}: its bottom (${b.bottom}) is below the bar's (${m!.barBottom}): ${Math.round((b.bottom - m!.barBottom) * 100) / 100} px cut off`);
+    if (!b.hitTop || !b.hitMid || !b.hitLast) bad.push(`${b.label}: part of its hit area is not the button (top ${b.hitTop}, middle ${b.hitMid}, last pixel ${b.hitLast})`);
+    if (b.w < 24 || b.h < 24) bad.push(`${b.label}: touch target ${b.w} x ${b.h}, under 24 x 24`);
+  }
+  expect(bad, `ticker at ${w} px`).toEqual([]);
+});
