@@ -33,8 +33,7 @@ test.describe('Antislop audit 001 - AS-F (#1309 items 23, 24, 25)', () => {
     const page = await ctx.newPage();
     await installSyntheticSocket(page); // deterministic prices with no Binance from a US runner
     try {
-      await page.goto('/', { waitUntil: 'domcontentloaded' });
-      await page.evaluate(([k, v]) => localStorage.setItem(k as string, v as string), [
+      await page.addInitScript(([k, v]) => { try { localStorage.setItem(k as string, v as string); } catch { /* private mode */ } }, [
         `sb-${ref}-auth-token`,
         JSON.stringify({
           access_token: session.access_token, refresh_token: session.refresh_token,
@@ -74,8 +73,7 @@ test.describe('Antislop audit 001 - AS-F (#1309 items 23, 24, 25)', () => {
       if (u.includes('/api/proxy') && u.includes('type=fng')) fngRequests.push(u);
     });
     try {
-      await page.goto('/', { waitUntil: 'domcontentloaded' });
-      await page.evaluate(([k, v]) => localStorage.setItem(k as string, v as string), [
+      await page.addInitScript(([k, v]) => { try { localStorage.setItem(k as string, v as string); } catch { /* private mode */ } }, [
         `sb-${ref}-auth-token`,
         JSON.stringify({
           access_token: session.access_token, refresh_token: session.refresh_token,
@@ -184,8 +182,7 @@ test.describe('Antislop audit 001 - AS-F (#1309 items 23, 24, 25)', () => {
       route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(Array.from({ length: 300 }, (_, i) => fakeCandle(i))) }),
     );
     try {
-      await page.goto('/', { waitUntil: 'domcontentloaded' });
-      await page.evaluate(([k, v]) => localStorage.setItem(k as string, v as string), [
+      await page.addInitScript(([k, v]) => { try { localStorage.setItem(k as string, v as string); } catch { /* private mode */ } }, [
         `sb-${ref}-auth-token`,
         JSON.stringify({
           access_token: session.access_token, refresh_token: session.refresh_token,
