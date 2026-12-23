@@ -149,3 +149,14 @@ test('P10. #2769: with no level label (entryLabelled false or absent) the output
   let n = 0; for (const W of [366, 700]) for (const dir of ['BUY', 'SELL'] as const) for (const ds of [4, 10, 20, 65]) for (const dt of [null, 6, 30] as Array<number | null>) { const sc = scene(dir, 150, 286, ds, dt); const a = layoutWith(real, W, 300, sc.e, sc.t, sc.s, {}); const b = layoutWith(real, W, 300, sc.e, sc.t, sc.s, { entryLabelled: false }); n++; assert.deepEqual(b, a, `${dir} ds ${ds} dt ${dt} W ${W}: entryLabelled false changed the output`); assert.ok(a.some((l) => l.role === 'E')); }
   console.log(`[P10] ${n} scenes`);
 });
+
+test('P11. #3542: EVERY figure the position box returns ignores events (a click, hover or drag on an alert line or a drawing under the box reaches it), at 390 and 1280 px, BUY and SELL, with and without a target', () => {
+  let n = 0; const bad: string[] = [];
+  for (const W of [366, 700, 1100]) for (const dir of ['BUY', 'SELL'] as const) for (const dt of [null, 30, 65] as Array<number | null>) {
+    const sc = scene(dir, 150, 286, 30, dt);
+    const figs = real({ overlay: { extendData: { ...TEXTS, hasTarget: sc.t !== null, rrText: sc.t !== null ? TEXTS.rrText : '', status: 'x' } }, coordinates: [sc.e, sc.t ?? sc.e, sc.s], bounding: { width: W, height: 300 } }) as Array<Fig & { ignoreEvent?: boolean }>;
+    assert.ok(figs.length >= 4, `CONTROL: the box returned only ${figs.length} figures`);
+    for (const f of figs) { n++; if (f.ignoreEvent !== true) bad.push(`${dir} W ${W} dt ${dt}: a ${f.type} figure ("${(f.attrs.text ?? '').slice(0, 16)}") does not ignore events`); }
+  }
+  assert.ok(n > 40, `CONTROL: only ${n} figures were checked`); assert.deepEqual(bad.slice(0, 5), [], `${bad.length} figures take events`);
+});
