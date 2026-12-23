@@ -86,7 +86,7 @@ const fakeCandles = () => JSON.stringify(
 );
 
 async function arrange(browser: import('@playwright/test').Browser) {
-  const ctx = await signedInContext(browser, 'a');
+  const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 900 } });
   const page = await ctx.newPage();
   const held: Route[] = [];
   const prompts: string[] = [];
@@ -139,7 +139,8 @@ async function arrange(browser: import('@playwright/test').Browser) {
      and deployed qa both failed here with the 'Upgrade to Pro' modal intercepting the QUICK click: the spec clicked the first timeframe while the Pro account's plan was still unresolved. The PRO badge in the
      header is the visible proof the plan is known. */
   await expect(page.locator('.plan-badge-pro').first(), "the Pro account's plan never resolved, so a gated timeframe click would open the upgrade modal").toBeVisible({ timeout: 45_000 });
-  const quick = page.getByRole('button', { name: /^quick$/i });
+  /* #3496/#3498: the Strategy panel no longer carries its own QUICK button; the one Quick Research button (right column on a desktop, the header icon on a phone) calls the same runStrategy('quick') */
+  const quick = page.locator('button.arena-quick-btn').first();
   await expect(quick).toBeVisible({ timeout: 30_000 });
   await expect(quick).toBeEnabled({ timeout: 30_000 });
   const loadingMarker = page.locator('.sr-only', { hasText: /^\s*Loading\b/i });
