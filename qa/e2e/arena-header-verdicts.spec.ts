@@ -16,35 +16,14 @@
  * Languages: the four the app offers (AVAILABLE_LOCALES: en, ko, zh, ru). Widths: 981 1024 1100 1280 1366 1440 1600 1920 (the desktop row) and 390 768 (the phone / tablet row, which uses the shorter words
  * `data-short` where a cell has them). Pro account (A): it has every state; Free and signed out only show "Pro" / "Sign in", which are in the word list anyway.
  * Dispatch-only (QA_SWEEP): set a matrix_* input on local-db-e2e.yml (project desktop). */
-import fs from 'node:fs';
-import path from 'node:path';
 import { test, expect } from '@playwright/test';
 import { signedInContext, gotoSignedIn, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { gotoGuarded } from './_shared';
 import { installPaidAiFence } from './_no-paid-ai';
 import { installSyntheticSocket } from './_fixtures';
 import { sentenceCase } from '../../lib/sentenceCase';
+import { serveShippedWords } from './_shippedLabels';
 import DEFAULT_EN_LABELS from '../../lib/labelDefaults.en.json';
-
-/** THE WORDS THAT SHIP. A label row reaches a customer through the labels table, and the verdict row's new words (migration 20261222c) are in no database yet, so the runner's /api/labels does not have them
- *  and every language reads English there. This reads the migration files themselves (every insert into lhq_labels, in file order) and lays them over what /api/labels answers, for the four offered languages:
- *  a row from a file dated 20261201 or later always wins (it is this release's), an older file's row only fills a key the table has no translation for. The page is served that merged table (see the route in the test). */
-const SHIPPED_LOCALES = ['en', 'ko', 'zh', 'ru'];
-let shippedCache: Record<string, Record<string, string>> | null = null;
-function shippedRows(): Record<string, Record<string, string>> {
-  if (shippedCache) return shippedCache;
-  const dir = path.join(process.cwd(), 'supabase', 'migrations'); const out: Record<string, Record<string, string>> = {}; for (const l of SHIPPED_LOCALES) out[l] = {};
-  const files = fs.readdirSync(dir).filter((x) => /labels.*\.sql$/i.test(x)).sort();
-  for (const file of files) {
-    const recent = file >= '20261201'; const sql = fs.readFileSync(path.join(dir, file), 'utf8');
-    for (const m of sql.matchAll(/\('([A-Z0-9_]+)'\s*,\s*'([a-zA-Z-]+)'\s*,\s*'((?:[^']|'')*)'\s*\)/g)) {
-      const [, key, loc, raw] = m; if (!SHIPPED_LOCALES.includes(loc)) continue;
-      const val = raw.replace(/''/g, "'"); const marked = out[loc]; if (recent) marked[key] = '\u0001' + val; else if (!(marked[key] ?? '').startsWith('\u0001')) marked[key] = '\u0002' + val;
-    }
-  }
-  /* \u0001 = this release's row (wins), \u0002 = an older row (fills a gap only) */
-  shippedCache = out; return out;
-}
 
 test.skip(!AUTH_READY, AUTH_SKIP_REASON);
 test.skip(!process.env.QA_SWEEP, 'dispatch-only: set a matrix_* input on local-db-e2e.yml');
@@ -90,13 +69,7 @@ test.describe('Arena header verdict row at its longest words', () => {
     const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);
     const labelCalls: string[] = []; page.on('request', (rq) => { if (rq.url().includes('/api/labels')) labelCalls.push(new URL(rq.url()).search); });
     try {
-      const fromApi = async (loc: string) => { const r = await page.request.get(`/api/labels?locale=${loc}`); expect(r.ok(), `/api/labels?locale=${loc} answered ${r.status()}`).toBe(true); const j = await r.json() as Record<string, unknown>; return { wrapped: !!j.labels && typeof j.labels === 'object', whole: j, table: ((j.labels as Record<string, string> | undefined) ?? j) as Record<string, string> }; };
-      const apiLang = await fromApi(lang), apiEn = await fromApi('en'); const shipped = shippedRows()[lang]; const merged: Record<string, string> = { ...apiLang.table };
-      for (const [k, v] of Object.entries(shipped)) { const win = v.startsWith('\u0001'); const val = v.slice(1); const noTranslation = merged[k] === undefined || (lang !== 'en' && merged[k] === apiEn.table[k]); if (win || noTranslation) merged[k] = val; }
-      await page.route('**/api/labels**', async (r) => {
-        if (new URL(r.request().url()).searchParams.get('locale') !== lang) return r.fallback();
-        await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(apiLang.wrapped ? { ...apiLang.whole, labels: merged } : merged) });
-      });
+      const merged = await serveShippedWords(page, lang);
       if (signedIn) await gotoSignedIn(page, '/arena?coin=btc&tf=15m'); else { await gotoGuarded(page, '/arena?coin=btc&tf=15m'); await page.waitForTimeout(4000); }
       await expect(page.locator('[data-arena-part="verdict-row"] [data-verdict="strategy"]'), 'the verdict row is in the header').toBeVisible({ timeout: 30_000 });
       await page.waitForTimeout(9000);
