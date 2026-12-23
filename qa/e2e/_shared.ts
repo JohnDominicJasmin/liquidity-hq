@@ -681,11 +681,18 @@ export async function gotoGuarded(
   path: string,
   opts: Parameters<Page['goto']>[1] = { waitUntil: 'domcontentloaded' },
 ): Promise<Awaited<ReturnType<Page['goto']>>> {
+  /* THROWAWAY LOG (QA, 2026-12-23, for the ERR_ABORTED question): what the page was doing around a goto that is aborted */
+  const t0 = Date.now(); const ev: string[] = []; const urlBefore = page.url();
+  const onNav = (fr: import('@playwright/test').Frame) => { if (fr === page.mainFrame()) ev.push('+' + (Date.now() - t0) + ' framenavigated ' + fr.url()); };
+  const onFail = (rq: import('@playwright/test').Request) => { if (rq.isNavigationRequest()) ev.push('+' + (Date.now() - t0) + ' requestfailed ' + rq.method() + ' ' + rq.url().slice(0, 100) + ' ' + (rq.failure()?.errorText ?? '')); };
+  const onResp = (rs: import('@playwright/test').Response) => { if (rs.request().isNavigationRequest()) { const h = rs.headers(); ev.push('+' + (Date.now() - t0) + ' response ' + rs.status() + ' ' + rs.url().slice(0, 100) + ' ct=' + (h['content-type'] ?? '') + ' cd=' + (h['content-disposition'] ?? '') + ' loc=' + (h['location'] ?? '')); } };
+  page.on('framenavigated', onNav); page.on('requestfailed', onFail); page.on('response', onResp);
   try {
     return await page.goto(path, opts);
   } catch (e) {
+    console.log('[GOTOLOG] FAIL goto ' + path + ' urlBefore=' + urlBefore + ' events=' + JSON.stringify(ev) + ' err=' + String(e).split('\n')[0].slice(0, 120));
     rethrowIfEnvironmental(e, `navigation to ${path}`);
-  }
+  } finally { page.off('framenavigated', onNav); page.off('requestfailed', onFail); page.off('response', onResp); }
 }
 
 /**
