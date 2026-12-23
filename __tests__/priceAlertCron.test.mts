@@ -44,6 +44,13 @@ const realNow = Date.now.bind(Date);
 let offset = 0;
 Date.now = () => realNow() + offset;
 const tick = (ms: number) => { offset += ms; };
+/* HOW MANY RUNS HAVE FINISHED. The route ends every run with one "[alert] ms setup=..." line, so counting those is the only signal this file has that a run is OVER
+   (the route keeps its own lock in a module variable). The route answers a caller after 28 s whether or not its run is done, and this file's runs take about 25 s on the
+   stand-in's 503 retries: on a slower machine the answer is the timeout note, the run goes on in the background holding the lock, and the NEXT cell's run is answered
+   "a run is already in progress" with nothing sent (the two reds B0r and B1 had on #3519 and #3520 at the same place, green on rerun). `run` below waits for it. */
+let runsDone = 0;
+const realLog = console.log.bind(console);
+console.log = (...a: unknown[]) => { if (typeof a[0] === 'string' && a[0].startsWith('[alert] ms setup=')) runsDone++; realLog(...a); };
 
 const SUPABASE = 'http://supabase.invalid';
 process.env.NEXT_PUBLIC_SUPABASE_URL = SUPABASE; process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'placeholder-anon'; process.env.SUPABASE_SERVICE_ROLE_KEY = 'placeholder-service';
@@ -179,8 +186,16 @@ const run = async () => {
   assert.equal(globalThis.fetch, standInFetch,
     'the network stand-in is not installed: the real fetch is back, so this run measures nothing about the cron - see #1683');
   const { GET } = await routeP;
-  const r = await GET(new NextRequest('http://localhost/api/telegram/alert', { headers: { 'x-cron-secret': 'qa-cron-secret' } }));
-  return { status: r.status, body: await r.json() as { delivery?: { priceAlertsHeld?: number } } };
+  const pause = (ms: number) => new Promise((res) => setTimeout(res, ms));
+  type Body = { delivery?: { priceAlertsHeld?: number }; note?: string };
+  const call = async () => { const r = await GET(new NextRequest('http://localhost/api/telegram/alert', { headers: { 'x-cron-secret': 'qa-cron-secret' } })); return { status: r.status, body: await r.json() as Body }; };
+  let done0 = runsDone; let out = await call(); let waited = 0;
+  /* the previous run still holds the route's lock: the answer is a no-op that starts nothing, so asking again is free. The first call that is NOT that answer is the run this cell wants. */
+  while (out.body.note === 'a run is already in progress' && waited < 600) { await pause(250); waited++; done0 = runsDone; out = await call(); }
+  /* this cell's own run was answered by the route's 28 s limit while it is still going: wait until it has finished, so what the cell reads (messages, switch-offs, tallies) is the finished run's, and the next cell finds the lock free. */
+  while (typeof out.body.note === 'string' && out.body.note.startsWith('timeout') && runsDone <= done0 && waited < 1200) { await pause(250); waited++; }
+  if (waited > 0) realLog(`[run] waited ${(waited * 0.25).toFixed(1)} s for the route's previous or own run to finish (answer note: ${JSON.stringify(out.body.note ?? null)})`);
+  return out;
 };
 const alert = (id: number): Alert => ({ id, coin: 'btc', target_price: 100_000, direction: 'above', label: '', user_id: UID, created_at: new Date(Date.now() - 3_600_000).toISOString(), active: true });
 const sentSince = (n: number) => world.priceAlertMessages.slice(n);
