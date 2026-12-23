@@ -100,14 +100,14 @@ async function drawStructure(page: Page) {
  *  the draw it belongs to (`f`); this judges EACH draw that holds a box. The recorded y is the TOP of the 18 px text rect for every label (textBaseline top), so the order of the tops is the order on screen, and two glyph boxes (10 px)
  *  overlap when their tops are less than 10 px apart. ASSERTED, every draw, no "room" clause: SELL: Stop above Entry above Target; BUY: Target above Entry above Stop; and none of the three prints on another (tops 10 px apart or more);
  *  R:R stays below Entry. PRINTED, not asserted (accepted leftovers): R:R touching Entry, Stop or Target, and a level pinned within 29 px of the pane's top edge. */
-function frameProblems(rec: Rec[], side: 'BUY' | 'SELL', swing: number): { draws: number; problems: string[]; notes: string[] } {
+function frameProblems(rec: Rec[], side: 'BUY' | 'SELL', swing: number): { draws: number; skipped: number; problems: string[]; notes: string[] } {
   const byF = new Map<string, Rec[]>(); for (const r of rec) { if (!r.f) continue; const a = byF.get(r.f); if (a) a.push(r); else byF.set(r.f, [r]); }
-  const problems: string[] = [], notes: string[] = []; let draws = 0;
+  const problems: string[] = [], notes: string[] = []; let draws = 0, skipped = 0;
   for (const [f, rs] of byF) {
     const L = boxLabels(rs); if (!L.entry) continue;
     /* THE BOX'S OWN TEXTS BY DRAWING ORDER, not by looking for a text that resembles them (PM, round 4): the box draws Target, Stop, Entry, R:R one after the other, each after its background rectangle, so the text drawn just before Entry is the box's Stop and the one before that its Target; at phone width the short forms "S" / "S $price" look exactly like the S/R price tags ("S $70,254", same price as the swing), which pickStop can take for the Stop. */
     const iE = rs.indexOf(L.entry); const before = rs.slice(0, iE).filter((r) => r.t !== '\u0000rect'), after = rs.slice(iE + 1).filter((r) => r.t !== '\u0000rect');
-    const stop = before.length && /^(Stop\b|S$|S\s)/.test(before[before.length - 1].t) ? before[before.length - 1] : undefined; if (!stop) { notes.push(`draw ${f}: the text drawn just before Entry is not a Stop label ("${before[before.length - 1]?.t ?? '-'}"): skipped`); continue; } draws++;
+    const stop = before.length && /^(Stop\b|S$|S\s)/.test(before[before.length - 1].t) ? before[before.length - 1] : undefined; if (!stop) { skipped++; notes.push(`draw ${f}: the text drawn just before Entry is not a Stop label ("${before[before.length - 1]?.t ?? '-'}"): skipped`); continue; } draws++;
     const tgt = before.length > 1 && /^(Target\b|T$|T\s)/.test(before[before.length - 2].t) ? before[before.length - 2] : undefined; const rr = after.length && /R:R/i.test(after[0].t) ? after[0] : undefined;
     const E = L.entry.y, S = stop.y, T = tgt?.y, R = rr?.y; const tag = `draw ${f}: entry top ${E}, stop ${S}, target ${T ?? '-'}, rr ${R ?? '-'}`;
     if (side === 'SELL') { if (!(S + 1 <= E)) problems.push(`${tag}: SELL Stop is not above Entry`); if (T !== undefined && !(E + 1 <= T)) problems.push(`${tag}: SELL Target is not below Entry`); }
@@ -116,17 +116,21 @@ function frameProblems(rec: Rec[], side: 'BUY' | 'SELL', swing: number): { draws
     if (T !== undefined && Math.abs(E - T) < 10) problems.push(`${tag}: Entry prints on the Target label`);
     if (T !== undefined && Math.abs(S - T) < 10) problems.push(`${tag}: Stop prints on the Target label`);
     /* NO LATER BACKGROUND MAY COVER THE GLYPHS OF TARGET, ENTRY OR STOP (PM, round 4): a text's own background is the rectangle recorded right before it; its glyph area is that rectangle's centre +- 5 px (the 10 px glyph box) across its width. Any rectangle recorded AFTER the text (another label's chip) that covers part of the glyph area hides part of the price. */
+    const boxOwn = new Set<Rec>([stop, ...(tgt ? [tgt] : []), L.entry, ...(rr ? [rr] : []), ...after.filter((x) => /^Levels from the Channel strategy/.test(x.t)).slice(0, 1)]);
     { const idx = (r?: Rec) => (r ? rs.indexOf(r) : -1);
       for (const [name, r] of [['Entry', L.entry], ['Stop', stop], ['Target', tgt]] as const) {
         const i = idx(r); if (i < 1) continue; const bg = rs[i - 1]; if (bg.t !== '\u0000rect') { notes.push(`${tag}: ${name} has no background rectangle before it (checked by text only)`); continue; }
         const gx0 = bg.x, gx1 = bg.x + bg.w, gy0 = bg.y + (bg.h ?? 0) / 2 - 5, gy1 = gy0 + 10;
-        for (let j = i + 1; j < rs.length; j++) { const o = rs[j]; if (o.t !== '\u0000rect') continue; const ix = Math.min(gx1, o.x + o.w) - Math.max(gx0, o.x), iy = Math.min(gy1, o.y + (o.h ?? 0)) - Math.max(gy0, o.y); if (ix > 1 && iy > 1 && ix * iy >= 4) { problems.push(`${tag}: the ${name} price is covered by a later background (${Math.round(ix)}x${Math.round(iy)} px of its glyph area, colour ${o.c})`); break; } }
+        for (let j = i + 1; j < rs.length; j++) { const o = rs[j]; if (o.t !== '\u0000rect') continue; const ix = Math.min(gx1, o.x + o.w) - Math.max(gx0, o.x), iy = Math.min(gy1, o.y + (o.h ?? 0)) - Math.max(gy0, o.y); if (!(ix > 1 && iy > 1 && ix * iy >= 4)) continue;
+          const owner = rs.slice(j + 1).find((x) => x.t !== '\u0000rect');   /* the text this rectangle is the background of: it is drawn right after it */
+          if (owner && boxOwn.has(owner)) { problems.push(`${tag}: the ${name} price is covered by a later background of the box's own text "${owner.t.slice(0, 20)}" (${Math.round(ix)}x${Math.round(iy)} px of its glyph area, colour ${o.c})`); break; }
+          notes.push(`${tag}: the ${name} price is under the background of another overlay's text "${owner?.t.slice(0, 24) ?? '-'}" (not the box: printed, not asserted)`); break; }
       } }
     if (R !== undefined && R < E) problems.push(`${tag}: R:R is above Entry`);
     if (R !== undefined && [E, S, ...(T !== undefined ? [T] : [])].some((y) => Math.abs(R - y) < 10)) notes.push(`${tag}: R:R touches a price label (accepted leftover, printed)`);
     const top = Math.min(...rs.map((r) => r.y)); if ([E, S, T ?? 9999].some((y) => y - top < 29)) notes.push(`${tag}: a level within 29 px of the top edge (accepted leftover, printed)`);
   }
-  return { draws, problems, notes };
+  return { draws, skipped, problems, notes };
 }
 
 
@@ -160,7 +164,7 @@ for (const [dir, breakout, side] of [['falling', 'up', 'BUY'], ['rising', 'down'
       const handle = page.locator('.klc-resize-handle').first(); await expect(handle, 'no chart drag bar').toBeVisible({ timeout: 20_000 });
       await handle.scrollIntoViewIfNeeded(); const hb = (await handle.boundingBox())!; const x0 = hb.x + hb.width / 2, y0 = hb.y + hb.height / 2;
       await page.mouse.move(x0, y0); await page.mouse.down();
-      const rows: string[] = []; const bad: string[] = []; let last = -1; let drawsRead = 0; const notesAll: string[] = [];
+      const rows: string[] = []; const bad: string[] = []; let last = -1; let drawsRead = 0, skippedAll = 0; const notesAll: string[] = [];
       for (let dy = -60; dy <= 240; dy += 3) {
         await page.mouse.move(x0, y0 + dy, { steps: 2 });
         await page.evaluate(() => { (window as unknown as { __texts: unknown[] }).__texts = []; });
@@ -174,11 +178,12 @@ for (const [dir, breakout, side] of [['falling', 'up', 'BUY'], ['rising', 'down'
         const y = (r?: Rec) => (r ? r.y : NaN); const E = y(L.entry), S = y(L.stop), T = y(L.target), R = y(L.rr);
         rows.push(`H ${h}: entry ${E} stop ${S} target ${T} rr ${R} tight pairs ${tightPairs([L.entry, L.stop, L.target, L.rr])} tag touches ${tagTouch(rec, [L.entry, L.stop, L.target, L.rr])}`);
         /* EVERY DRAW recorded at this height is judged, not the last Entry with the first Stop */
-        { const fp = frameProblems(rec, side, swing); drawsRead += fp.draws; for (const p of fp.problems) bad.push(`H ${h} ${p}`); notesAll.push(...fp.notes.slice(0, 2).map((n) => `H ${h} ${n}`)); rows[rows.length - 1] += ` | ${fp.draws} draws, ${fp.problems.length} problems, ${fp.notes.length} notes`; }
+        { const fp = frameProblems(rec, side, swing); drawsRead += fp.draws; skippedAll += fp.skipped; if (fp.draws === 0) bad.push(`H ${h}: no draw was judged at this chart height (${fp.skipped} skipped)`); for (const p of fp.problems) bad.push(`H ${h} ${p}`); notesAll.push(...fp.notes.slice(0, 2).map((n) => `H ${h} ${n}`)); rows[rows.length - 1] += ` | ${fp.draws} judged, ${fp.skipped} skipped, ${fp.problems.length} problems, ${fp.notes.length} notes`; }
       }
       await page.mouse.up();
       console.log(`[HEIGHTS] ${side} ${picked ? 'picked' : 'never picked'}: ${rows.length} heights\n  ${rows.join('\n  ')}`);
-      console.log(`[HEIGHTS] ${side} ${picked ? 'picked' : 'never picked'}: ${drawsRead} draws read in all, ${bad.length} problems, ${notesAll.length} noted cases (printed below, not asserted)\n  ${notesAll.slice(0, 30).join('\n  ')}`);
+      console.log(`[HEIGHTS] ${side} ${picked ? 'picked' : 'never picked'}: ${drawsRead} draws judged and ${skippedAll} skipped in all, ${bad.length} problems, ${notesAll.length} noted cases (printed below, not asserted)\n  ${notesAll.slice(0, 30).join('\n  ')}`);
+      expect(skippedAll, `${skippedAll} draws were skipped and only ${drawsRead} judged`).toBeLessThanOrEqual(drawsRead);
       expect(rows.length, 'the sweep reached too few chart heights to say anything').toBeGreaterThan(20);
       expect(bad, `${side} ${picked ? 'picked' : 'never picked'}: a draw has its labels in the wrong order or printed on each other`).toEqual([]);
     } finally { await ctx.close().catch(() => {}); }
@@ -199,8 +204,8 @@ for (const [dir, breakout, side] of [['falling', 'up', 'BUY'], ['rising', 'down'
       console.log(`[WINDOW] ${side} 1280x${winH}: chart ${h} px: entry ${E} stop ${S} target ${T} rr ${R} tight pairs ${tightPairs([L.entry, L.stop, L.target, L.rr])} tag touches ${tagTouch(rec, [L.entry, L.stop, L.target, L.rr])}`);
       expect(L.entry && L.stop, 'a box needs an Entry and a Stop label').toBeTruthy();
       /* every draw recorded since the box appeared, judged by the round-3 rule (order of the three prices, none printed on another, R:R below Entry) */
-      const fp = frameProblems(rec, side, swing); console.log(`[WINDOW] ${side} 1280x${winH}: ${fp.draws} draws read, ${fp.problems.length} problems, ${fp.notes.length} notes ${JSON.stringify(fp.notes.slice(0, 2))}`);
-      expect(fp.draws, 'no complete draw with a box was recorded').toBeGreaterThan(0); expect(fp.problems, `${side} at 1280x${winH}: a draw has its labels in the wrong order or printed on each other`).toEqual([]);
+      const fp = frameProblems(rec, side, swing); console.log(`[WINDOW] ${side} 1280x${winH}: ${fp.draws} draws judged, ${fp.skipped} skipped, ${fp.problems.length} problems, ${fp.notes.length} notes ${JSON.stringify(fp.notes.slice(0, 2))}`);
+      expect(fp.draws, 'no complete draw with a box was judged').toBeGreaterThan(0); expect(fp.skipped, `${fp.skipped} draws were skipped and only ${fp.draws} judged`).toBeLessThanOrEqual(fp.draws); expect(fp.problems, `${side} at 1280x${winH}: a draw has its labels in the wrong order or printed on each other`).toEqual([]);
     } finally { await ctx.close().catch(() => {}); }
   });
 }

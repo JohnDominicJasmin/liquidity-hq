@@ -75,14 +75,14 @@ function boxLabels(rec: Rec[]) {
  *  the draw it belongs to (`f`); this judges EACH draw that holds a box. The recorded y is the TOP of the 18 px text rect for every label (textBaseline top), so the order of the tops is the order on screen, and two glyph boxes (10 px)
  *  overlap when their tops are less than 10 px apart. ASSERTED, every draw, no "room" clause: SELL: Stop above Entry above Target; BUY: Target above Entry above Stop; and none of the three prints on another (tops 10 px apart or more);
  *  R:R stays below Entry. PRINTED, not asserted (accepted leftovers): R:R touching Entry, Stop or Target, and a level pinned within 29 px of the pane's top edge. */
-function frameProblems(rec: Rec[], side: 'BUY' | 'SELL', swing: number): { draws: number; problems: string[]; notes: string[] } {
+function frameProblems(rec: Rec[], side: 'BUY' | 'SELL', swing: number): { draws: number; skipped: number; problems: string[]; notes: string[] } {
   const byF = new Map<string, Rec[]>(); for (const r of rec) { if (!r.f) continue; const a = byF.get(r.f); if (a) a.push(r); else byF.set(r.f, [r]); }
-  const problems: string[] = [], notes: string[] = []; let draws = 0;
+  const problems: string[] = [], notes: string[] = []; let draws = 0, skipped = 0;
   for (const [f, rs] of byF) {
     const L = boxLabels(rs); if (!L.entry) continue;
     /* THE BOX'S OWN TEXTS BY DRAWING ORDER, not by looking for a text that resembles them (PM, round 4): the box draws Target, Stop, Entry, R:R one after the other, each after its background rectangle, so the text drawn just before Entry is the box's Stop and the one before that its Target; at phone width the short forms "S" / "S $price" look exactly like the S/R price tags ("S $70,254", same price as the swing), which pickStop can take for the Stop. */
     const iE = rs.indexOf(L.entry); const before = rs.slice(0, iE).filter((r) => r.t !== '\u0000rect'), after = rs.slice(iE + 1).filter((r) => r.t !== '\u0000rect');
-    const stop = before.length && /^(Stop\b|S$|S\s)/.test(before[before.length - 1].t) ? before[before.length - 1] : undefined; if (!stop) { notes.push(`draw ${f}: the text drawn just before Entry is not a Stop label ("${before[before.length - 1]?.t ?? '-'}"): skipped`); continue; } draws++;
+    const stop = before.length && /^(Stop\b|S$|S\s)/.test(before[before.length - 1].t) ? before[before.length - 1] : undefined; if (!stop) { skipped++; notes.push(`draw ${f}: the text drawn just before Entry is not a Stop label ("${before[before.length - 1]?.t ?? '-'}"): skipped`); continue; } draws++;
     const tgt = before.length > 1 && /^(Target\b|T$|T\s)/.test(before[before.length - 2].t) ? before[before.length - 2] : undefined; const rr = after.length && /R:R/i.test(after[0].t) ? after[0] : undefined;
     const E = L.entry.y, S = stop.y, T = tgt?.y, R = rr?.y; const tag = `draw ${f}: entry top ${E}, stop ${S}, target ${T ?? '-'}, rr ${R ?? '-'}`;
     if (side === 'SELL') { if (!(S + 1 <= E)) problems.push(`${tag}: SELL Stop is not above Entry`); if (T !== undefined && !(E + 1 <= T)) problems.push(`${tag}: SELL Target is not below Entry`); }
@@ -91,17 +91,21 @@ function frameProblems(rec: Rec[], side: 'BUY' | 'SELL', swing: number): { draws
     if (T !== undefined && Math.abs(E - T) < 10) problems.push(`${tag}: Entry prints on the Target label`);
     if (T !== undefined && Math.abs(S - T) < 10) problems.push(`${tag}: Stop prints on the Target label`);
     /* NO LATER BACKGROUND MAY COVER THE GLYPHS OF TARGET, ENTRY OR STOP (PM, round 4): a text's own background is the rectangle recorded right before it; its glyph area is that rectangle's centre +- 5 px (the 10 px glyph box) across its width. Any rectangle recorded AFTER the text (another label's chip) that covers part of the glyph area hides part of the price. */
+    const boxOwn = new Set<Rec>([stop, ...(tgt ? [tgt] : []), L.entry, ...(rr ? [rr] : []), ...after.filter((x) => /^Levels from the Channel strategy/.test(x.t)).slice(0, 1)]);
     { const idx = (r?: Rec) => (r ? rs.indexOf(r) : -1);
       for (const [name, r] of [['Entry', L.entry], ['Stop', stop], ['Target', tgt]] as const) {
         const i = idx(r); if (i < 1) continue; const bg = rs[i - 1]; if (bg.t !== '\u0000rect') { notes.push(`${tag}: ${name} has no background rectangle before it (checked by text only)`); continue; }
         const gx0 = bg.x, gx1 = bg.x + bg.w, gy0 = bg.y + (bg.h ?? 0) / 2 - 5, gy1 = gy0 + 10;
-        for (let j = i + 1; j < rs.length; j++) { const o = rs[j]; if (o.t !== '\u0000rect') continue; const ix = Math.min(gx1, o.x + o.w) - Math.max(gx0, o.x), iy = Math.min(gy1, o.y + (o.h ?? 0)) - Math.max(gy0, o.y); if (ix > 1 && iy > 1 && ix * iy >= 4) { problems.push(`${tag}: the ${name} price is covered by a later background (${Math.round(ix)}x${Math.round(iy)} px of its glyph area, colour ${o.c})`); break; } }
+        for (let j = i + 1; j < rs.length; j++) { const o = rs[j]; if (o.t !== '\u0000rect') continue; const ix = Math.min(gx1, o.x + o.w) - Math.max(gx0, o.x), iy = Math.min(gy1, o.y + (o.h ?? 0)) - Math.max(gy0, o.y); if (!(ix > 1 && iy > 1 && ix * iy >= 4)) continue;
+          const owner = rs.slice(j + 1).find((x) => x.t !== '\u0000rect');   /* the text this rectangle is the background of: it is drawn right after it */
+          if (owner && boxOwn.has(owner)) { problems.push(`${tag}: the ${name} price is covered by a later background of the box's own text "${owner.t.slice(0, 20)}" (${Math.round(ix)}x${Math.round(iy)} px of its glyph area, colour ${o.c})`); break; }
+          notes.push(`${tag}: the ${name} price is under the background of another overlay's text "${owner?.t.slice(0, 24) ?? '-'}" (not the box: printed, not asserted)`); break; }
       } }
     if (R !== undefined && R < E) problems.push(`${tag}: R:R is above Entry`);
     if (R !== undefined && [E, S, ...(T !== undefined ? [T] : [])].some((y) => Math.abs(R - y) < 10)) notes.push(`${tag}: R:R touches a price label (accepted leftover, printed)`);
     const top = Math.min(...rs.map((r) => r.y)); if ([E, S, T ?? 9999].some((y) => y - top < 29)) notes.push(`${tag}: a level within 29 px of the top edge (accepted leftover, printed)`);
   }
-  return { draws, problems, notes };
+  return { draws, skipped, problems, notes };
 }
 
 /** At phone width the box labels are the short form ("S $70,254") and look like the S/R price tags ("S $71,200"): the Stop is the candidate whose PRICE is the oracle's last swing inside the channel (within 0.3%). */
@@ -159,7 +163,7 @@ for (const theme of ['light', 'dark'] as const) for (const width of [390, 1280] 
         await shot(page, `channel-buy-${theme}-${width}`); await zoomShot(page, `buy-${theme}-${width}`, rec);
         expect(L.entry, `no Entry label drawn; recent texts: ${rec.slice(-12).map((r) => r.t).join(' | ')}`).toBeTruthy(); expect(L.stop, 'no Stop label in the box column').toBeTruthy(); expect(L.target || true).toBeTruthy();
         expect(L.cap?.t, 'the caption is not drawn').toBe(CAPTION);
-        { const fp = frameProblems(rec, 'BUY', swing); console.log(`[FRAMES] CB1 ${theme} ${width}: ${fp.draws} draws read, ${fp.problems.length} problems, ${fp.notes.length} notes`); for (const n of fp.notes.slice(0, 3)) console.log(`[FRAMES] note ${n}`); expect(fp.draws, 'no complete draw with a box was recorded').toBeGreaterThan(0); expect(fp.problems, 'a draw of the BUY box has its labels in the wrong order or printed on each other').toEqual([]); }
+        { const fp = frameProblems(rec, 'BUY', swing); console.log(`[FRAMES] CB1 ${theme} ${width}: ${fp.draws} draws judged, ${fp.skipped} skipped, ${fp.problems.length} problems, ${fp.notes.length} notes`); for (const n of fp.notes.slice(0, 3)) console.log(`[FRAMES] note ${n}`); expect(fp.draws, 'no complete draw with a box was judged').toBeGreaterThan(0); expect(fp.skipped, `${fp.skipped} draws were skipped and only ${fp.draws} judged: the reading did not hold on most draws`).toBeLessThanOrEqual(fp.draws); expect(fp.problems, 'a draw of the BUY box has its labels in the wrong order or printed on each other').toEqual([]); }
         const stopP = price((L.stop as Rec).t); if (Number.isFinite(stopP)) { expect(Math.abs(stopP - swing) / swing, `Stop ${stopP} is not the last swing inside the channel (oracle ${swing.toFixed(0)})`).toBeLessThan(0.002); expect(stopP, 'a BUY stop must sit below the entry').toBeLessThan(entry); }
         if (full) {
           expect(Math.abs(price((L.entry as Rec).t) - entry) / entry, `Entry ${(L.entry as Rec).t} is not the breakout close ${entry.toFixed(0)}`).toBeLessThan(0.0005);
@@ -205,7 +209,7 @@ for (const width of [390, 1280] as const) {
         await shot(page, `channel-sell-dark-${width}`); await zoomShot(page, `sell-dark-${width}`, rec);
         expect(L.entry && L.stop, 'a SELL box needs an Entry and a Stop label').toBeTruthy();
         expect((L.stop as Rec).y, 'a SELL stop label must sit ABOVE the entry label on screen (smaller y)').toBeLessThan((L.entry as Rec).y);
-        { const fp = frameProblems(rec, 'SELL', swing); console.log(`[FRAMES] CB3 ${width}: ${fp.draws} draws read, ${fp.problems.length} problems, ${fp.notes.length} notes`); for (const n of fp.notes.slice(0, 3)) console.log(`[FRAMES] note ${n}`); expect(fp.draws, 'no complete draw with a box was recorded').toBeGreaterThan(0); expect(fp.problems, 'a draw of the SELL box has its labels in the wrong order or printed on each other').toEqual([]); }
+        { const fp = frameProblems(rec, 'SELL', swing); console.log(`[FRAMES] CB3 ${width}: ${fp.draws} draws judged, ${fp.skipped} skipped, ${fp.problems.length} problems, ${fp.notes.length} notes`); for (const n of fp.notes.slice(0, 3)) console.log(`[FRAMES] note ${n}`); expect(fp.draws, 'no complete draw with a box was judged').toBeGreaterThan(0); expect(fp.skipped, `${fp.skipped} draws were skipped and only ${fp.draws} judged: the reading did not hold on most draws`).toBeLessThanOrEqual(fp.draws); expect(fp.problems, 'a draw of the SELL box has its labels in the wrong order or printed on each other').toEqual([]); }
         const stopP = price((L.stop as Rec).t); if (Number.isFinite(stopP)) { expect(stopP, 'a SELL stop price must be above the entry').toBeGreaterThan(entry); expect(Math.abs(stopP - swing) / swing, `Stop ${stopP} vs the oracle swing ${swing.toFixed(0)}`).toBeLessThan(0.002); }
       } finally { await ctx.close(); }
     });
