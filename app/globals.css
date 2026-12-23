@@ -10251,7 +10251,7 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 
 /* THE HEADER STRIP: title, coin picker with price and change and health, the verdict row, "How this page works". Sticky under the app bar. Below 981 px: `display: contents`, the verdict row is not drawn. */
 .arena-head { display: contents; }
-.arena-verdicts, .arena-head-px, .arena-head-health, .arena-vghost { display: none; }
+.arena-verdicts, .arena-head-px, .arena-head-health, .arena-vghost, .arena-vghost-p { display: none; }
 @media (min-width: 981px) {
   .app-content:has(.arena-ws) { padding-top: calc(var(--appbar-h) + var(--strip-h) + var(--banner-h) + 8px); }
   .arena-head { display: flex; align-items: center; gap: 16px; position: sticky; top: calc(var(--appbar-h) + var(--strip-h) + var(--banner-h)); z-index: 30; min-height: 52px; padding: 0 12px; margin: 0 0 6px; background: var(--bg2); }
@@ -10263,7 +10263,7 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-head > [data-testid="scanner-trigger"] > div:first-child > button { flex: 0 0 auto !important; gap: 10px !important; }
   .arena-head > [data-testid="scanner-trigger"] > div:first-child > button > span:nth-child(1) { display: none; }   /* the squeeze dot */
   .arena-head > [data-testid="scanner-trigger"] > div:first-child > button > span[style*="flex: 1"] { display: none; }
-  .arena-head-px { display: inline-flex; align-items: baseline; gap: 8px; min-width: 150px; }
+  .arena-head-px { display: inline-flex; align-items: baseline; gap: 8px; min-width: 140px; }
   .arena-head-price { font-size: 15px; font-weight: 600; color: var(--txt); font-variant-numeric: tabular-nums; }
   .arena-head-chg { font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }
   .arena-head-chg[data-dir="up"] { color: var(--green-fg, var(--green)); }
@@ -10276,7 +10276,11 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-vghost-cell::before { content: attr(data-l); font-size: 11px; line-height: 1.35; height: 1.35em; overflow: hidden; white-space: pre; }
   .arena-vghost-cell::after { content: attr(data-w); font-size: 15px; line-height: 1.3; font-weight: 600; height: 1.3em; overflow: hidden; white-space: pre; }
   /* THE FIT (set by ArenaVerdictRow's fitHead): "two" and "wrap" = the verdict row takes its own line, as 981 to 1199 px always did. "one" = one line with the gaps it can afford (--vgap, 12 to 28 px). */
+  .arena-head[data-hfit="one-icon"] [data-page-hint] { min-width: 28px; justify-content: center; padding-inline: 4px; }
+  .arena-head[data-hfit="one-icon"] [data-page-hint] > span:last-child { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .arena-head[data-hfit="two"], .arena-head[data-hfit="wrap"] { flex-wrap: wrap; row-gap: 0; padding-top: 4px; }
+  /* the link stays at the right end of the FIRST line (never a line of its own): it comes before the verdict row, which is on the second line */
+  .arena-head[data-hfit="two"] > [data-arena-part="title-howto"] > div > span, .arena-head[data-hfit="wrap"] > [data-arena-part="title-howto"] > div > span { order: 3; }
   .arena-head[data-hfit="two"] > .arena-verdicts, .arena-head[data-hfit="wrap"] > .arena-verdicts { order: 5; flex: 1 0 100%; margin-left: 0; padding-bottom: 4px; }
   .arena-head[data-hfit="wrap"] > .arena-verdicts { flex-wrap: wrap; row-gap: 4px; }
   .arena-head > [data-arena-part="first-visit-hint"], .arena-head > [role="status"] { position: absolute; top: 100%; left: 0; right: 0; z-index: 31; }
@@ -10497,11 +10501,13 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 @media (min-width: 1200px) and (max-width: 1439px) {
   .arena-head:not([data-hfit]) { flex-wrap: wrap; row-gap: 0; padding-top: 4px; }
   .arena-head:not([data-hfit]) > .arena-verdicts { order: 5; flex: 1 0 100%; margin-left: 0; gap: 26px; padding-bottom: 4px; }
+  .arena-head:not([data-hfit]) > [data-arena-part="title-howto"] > div > span { order: 3; }
 }
 @media (min-width: 981px) and (max-width: 1199px) {
   /* before the fit has run (and with no script): the own-line layout this range always had */
   .arena-head:not([data-hfit]) { flex-wrap: wrap; row-gap: 0; padding-top: 4px; }
   .arena-head:not([data-hfit]) > .arena-verdicts { order: 5; flex: 1 0 100%; margin-left: 0; gap: 26px; padding-bottom: 4px; }
+  .arena-head:not([data-hfit]) > [data-arena-part="title-howto"] > div > span { order: 3; }
   .arena-ws-chart { grid-template-columns: minmax(0, 1fr); }
   .arena-ws-chart > .arena-ws-tf { grid-column: 1; grid-row: 4; }
   .arena-ws-body { grid-template-columns: minmax(0, 1fr); }
@@ -10689,7 +10695,14 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-verdict-text { font-size: 13px; line-height: 1.25; font-weight: 600; color: var(--txt); overflow-wrap: break-word; }
   .arena-verdict-text[data-short] { font-size: 0; }
   .arena-verdict-text[data-short]::after { content: attr(data-short); font-size: 13px; line-height: 1.25; }
-  .arena-head > .arena-verdicts { min-height: 52px; }
+  .arena-head > .arena-verdicts { min-height: 54px; }   /* two lines of words, so a wrapped word never changes the height (it was 52, and 53.3 when a cell wrapped) */
+  /* THE PHONE GHOST (components/ArenaHeadFit.tsx): each cell as wide as the longest single word it can say; never shown, never in the layout */
+  .arena-vghost-p { display: flex; position: fixed; top: 0; left: 0; visibility: hidden; pointer-events: none; gap: 0; contain: layout style; }
+  .arena-vghost-pc { display: flex; flex-direction: column; width: min-content; }
+  .arena-vghost-pc::before { content: attr(data-l); font-size: 11px; line-height: 1.35; }
+  .arena-vghost-pc::after { content: attr(data-m); font-size: 13px; line-height: 1.25; font-weight: 600; overflow-wrap: break-word; }
+  /* the five cells do not fit side by side in this language and width: two rows, the height of both reserved from the start */
+  .arena-head > .arena-verdicts[data-vfit="wrap"] { flex-wrap: wrap; row-gap: 4px; min-height: calc(2 * 54px + 4px); align-content: flex-start; }
   .arena-verdict[data-tone="bull"] .arena-verdict-text { color: var(--green-fg, var(--green)); }
   .arena-verdict[data-tone="bear"] .arena-verdict-text { color: var(--red); }
   .arena-verdict[data-tone="warn"] .arena-verdict-text { color: var(--amber); }
