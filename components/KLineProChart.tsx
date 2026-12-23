@@ -2164,7 +2164,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
             {
               const x0 = outLab ? x1 + 2 : Math.max(0, e.x);
               /* ENTRY AND R:R STAY ON THEIR SIDE OF THE STOP AND TARGET LABELS (QA run 51364719510, CB3 at 1280: "Entry" 37 px above the Stop label after a 7 px resize). Unchanged wherever the natural place keeps the order; see lib/boxLabelPlacement.ts. */
-              const placed = placeEntryAndRr(clearOfSrTags(e.y - 3, -6, tagC, 10, H - 4), clearOfSrTags(e.y + 3, 6, tagC, 10, H - 4), targetLabel ? [stopLabel, targetLabel] : [stopLabel], H, !d.entryLabelled);
+              const placed = placeEntryAndRr(clearOfSrTags(e.y - 3, -6, tagC, 10, H - 4), clearOfSrTags(e.y + 3, 6, tagC, 10, H - 4), targetLabel ? [stopLabel, targetLabel] : [stopLabel], H, !d.entryLabelled, tagC);
               if (!d.entryLabelled) out.push({ type: 'text', attrs: { x: x0 + 4, y: placed.entry, text: narrow ? 'E' : d.entryText, align: 'left', baseline: 'bottom' }, styles: { color: ink, size: 10, weight: '700' } });
               if (d.rrText) out.push({ type: 'text', attrs: { x: x0 + 4, y: placed.rr, text: d.rrText, align: 'left', baseline: 'top' }, styles: { color: ink, size: 10, weight: '700' } });
             }
