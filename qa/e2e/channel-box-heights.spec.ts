@@ -60,6 +60,18 @@ async function arm(page: Page, fx: ChannelFixture) {
 
 type Rec = { t: string; x: number; y: number; w: number; f?: string; h?: number; c?: string };
 const texts = (page: Page) => page.evaluate(() => ((window as unknown as { __texts: Rec[] }).__texts));
+/** AFTER A MOUSE MOVE: wait for the chart to draw the box again, not for a fixed time (420 ms was too short on a slow server: "no Entry label drawn" at single heights). Polls the recorded texts every 60 ms until an Entry label is among them AND the record has stopped growing for two polls (every draw of that resize is in), limit 8 s.
+ *  When nothing is drawn within the limit this returns and the caller's own check fails loudly ("no Entry label drawn"): the wait never hides a missing box. */
+async function waitForDraw(page: Page, limitMs = 8_000) {
+  const t0 = Date.now(); let last = -1, stable = 0;
+  for (;;) {
+    const rec = (await texts(page)) ?? []; const n = rec.length; const entry = boxLabels(rec).entry;
+    if (entry && n === last) { stable += 1; if (stable >= 2) return true; } else stable = 0;
+    last = n;
+    if (Date.now() - t0 > limitMs) return false;
+    await page.waitForTimeout(60);
+  }
+}
 const price = (s: string) => { const m = /\$\s*([\d,]+(?:\.\d+)?)/.exec(s); return m ? Number(m[1].replace(/,/g, '')) : NaN; };
 const pct = (s: string) => { const m = /\(([+-][\d.]+)%\)/.exec(s); return m ? Number(m[1]) : NaN; };
 
@@ -161,6 +173,8 @@ const tightPairs = (ls: Array<Rec | undefined>) => { const l = ls.filter((x): x 
 for (const [dir, breakout, side] of [['falling', 'up', 'BUY'], ['rising', 'down', 'SELL']] as const) for (const picked of [false, true]) {
   test(`HEIGHTS ${side}, ${picked ? 'the picked Channel strategy\'s own box' : 'Draw Structure\'s box (never picked)'}: label order at every chart height from 260 to 480 px`, async ({ browser }) => {
     test.skip(!AUTH_READY, AUTH_SKIP_REASON);
+    /* THE HEIGHT SWEEP IS DISPATCHED, NOT PART OF EVERY RUN (PM 2026-12-24): about 7 minutes, too long for one shard. Run it when the box or the chart height changes: a matrix_* input on local-db-e2e.yml (QA_SWEEP). The window-height tests below stay in the normal run. */
+    test.skip(!process.env.QA_SWEEP, 'dispatch-only: set a matrix_* input on local-db-e2e.yml (QA_SWEEP) when the box or the chart height changes');
     test.setTimeout(420_000);
     await clearSavedStrategyOfA();
     const fx = fixture(dir, breakout);
@@ -176,7 +190,7 @@ for (const [dir, breakout, side] of [['falling', 'up', 'BUY'], ['rising', 'down'
       for (let dy = -60; dy <= 240; dy += 3) {
         await page.mouse.move(x0, y0 + dy, { steps: 2 });
         await page.evaluate(() => { (window as unknown as { __texts: unknown[] }).__texts = []; });
-        await page.waitForTimeout(420);
+        await waitForDraw(page);
         const h = await canvasHeight(page); if (h === last) continue; last = h; if (h > 480) break;
         /* PICTURES (QA_SHOTS=1, the ci.yml `screenshots` input): the chart at the chart heights where the order used to break and a few around them, for BUY and SELL */
         const rec = await texts(page), L = boxLabels(rec);

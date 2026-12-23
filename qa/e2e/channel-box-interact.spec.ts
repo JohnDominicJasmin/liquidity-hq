@@ -196,7 +196,10 @@ test.describe('The box does not take the chart away', () => {
     await clearSavedStrategyOfA();
     const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 900 }, theme: 'dark' }); const page = await ctx.newPage();
     try {
-      const { patches } = await openBox(page, fx(), { picked, alert: true }); await page.waitForTimeout(3_000);
+      const { patches } = await openBox(page, fx(), { picked, alert: true });
+      /* WAIT FOR THE ALERT LINE ITSELF, NOT 3 SECONDS (it failed once on a cold server): up to 30 s for the chart to hold it; when it never comes the check below fails loudly */
+      await expect.poll(async () => (await movable(page)).length, { timeout: 30_000, intervals: [250] }).toBeGreaterThan(0).catch(() => {});
+      await page.waitForTimeout(500);
       const mv = await movable(page); console.log(`[ALERT] ${picked ? 'picked' : 'never'}: movable horizontal lines ${mv.length}: ${JSON.stringify(mv.map((o) => ({ g: o.groupId, v: o.points[0]?.value, y: o.pixels[0]?.y })))}`);
       const alert = mv.find((o) => Math.abs((o.points[0]?.value ?? 0) - INSIDE) < 1); expect(alert, 'the chart alert line is not on the chart (the alert fixture did not load)').toBeTruthy();
       const cb = (await canvasBox(page))!; const rec = await texts(page); const L = boxLabels(rec); const boxX = L.entry ? L.entry.x + 20 : cb.x + cb.w * 0.6;
