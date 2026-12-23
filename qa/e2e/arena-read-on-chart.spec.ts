@@ -102,6 +102,7 @@ test.describe('Arena read on chart', () => {
   test('RC3 a strategy with a live call draws the position box and its caption; Clear removes it; a Wait draws none', async ({ browser }, ti) => {
     const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 1000 }, theme: 'dark' }); await ctx.addInitScript(init);
     await ctx.addInitScript(() => { try { const w = window as unknown as { __lhqLong: Array<[number, number]> }; w.__lhqLong = []; new PerformanceObserver((l) => { for (const e of l.getEntries()) w.__lhqLong.push([Math.round(e.startTime), Math.round(e.duration)]); }).observe({ entryTypes: ['longtask'] }); } catch { /* no longtask support */ } });   /* if a pick times out, pickStrategy prints the long tasks [start ms, length ms] */
+    await ctx.addInitScript(() => { try { const w = window as unknown as { __lhqGaps: Array<[number, number]> }; w.__lhqGaps = []; let last = performance.now(); const tick = (t: number) => { if (t - last >= 250) w.__lhqGaps.push([Math.round(last), Math.round(t - last)]); last = t; requestAnimationFrame(tick); }; requestAnimationFrame(tick); } catch { /* no rAF */ } });   /* the same for animation frames: a gap with no long task = the browser stopped painting, not the page's code */
     const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);
     try {
       await gotoSignedIn(page, '/arena?coin=btc&tf=15m'); await openStrategyPanel(page); await page.waitForTimeout(8000);

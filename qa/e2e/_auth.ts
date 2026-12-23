@@ -616,7 +616,7 @@ export async function openStrategyPanel(page: import('@playwright/test').Page): 
   if ((await btn.getAttribute('aria-expanded')) !== 'true') { await btn.click(); await page.waitForTimeout(500); }
 }
 
-/** WHAT THE ROW LOOKED LIKE when a strategy button could not be scrolled to (RC3 timed out here in 2 of 5 desktop runs, with no trace kept): is the page's main thread busy (a round trip that does not come back in 3 s), where is the button and what is drawn over its centre, how far the row has scrolled, and any long task seen since the page began (only when the spec installed window.__lhqLong). A screenshot is attached to the test. */
+/** WHAT THE ROW LOOKED LIKE when a strategy button could not be scrolled to (RC3 timed out here in 2 of 5 desktop runs, with no trace kept): is the page's main thread busy (a round trip that does not come back in 3 s), where is the button and what is drawn over its centre, how far the row has scrolled, any long task seen since the page began and any gap of 250 ms or more between two animation frames, as [start ms, length ms] (only when the spec installed window.__lhqLong / window.__lhqGaps: a frame gap with no long task means the browser stopped painting while the page's own code was idle). A screenshot is attached to the test. */
 async function pickDiagnosis(page: import('@playwright/test').Page, id: string): Promise<string> {
   const t0 = Date.now();
   const probe = page.evaluate((sid) => {
@@ -625,8 +625,8 @@ async function pickDiagnosis(page: import('@playwright/test').Page, id: string):
     const r = b.getBoundingClientRect(); const row = b.parentElement as HTMLElement | null; const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
     const top = document.elementFromPoint(cx, cy) as HTMLElement | null;
     const name = (e: HTMLElement | null) => (e ? `${e.tagName.toLowerCase()}${e.getAttribute('data-testid') ? '[' + e.getAttribute('data-testid') + ']' : ''}.${String(e.className).slice(0, 60)}` : null);
-    const w = window as unknown as { __lhqLong?: Array<[number, number]> };
-    return { found: true, rect: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)], inViewport: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth, topAtCentre: name(top), topIsTheButton: top === b || !!(top && b.contains(top)), rowScroll: row ? [Math.round(row.scrollLeft), row.scrollWidth, row.clientWidth] : null, pageScroll: [Math.round(scrollX), Math.round(scrollY)], disabled: (b as HTMLButtonElement).disabled, hasFocus: document.hasFocus(), visibility: document.visibilityState, longTasks: w.__lhqLong ? w.__lhqLong.slice(-8) : 'observer not installed' };
+    const w = window as unknown as { __lhqLong?: Array<[number, number]>; __lhqGaps?: Array<[number, number]> };
+    return { found: true, rect: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)], inViewport: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth, topAtCentre: name(top), topIsTheButton: top === b || !!(top && b.contains(top)), rowScroll: row ? [Math.round(row.scrollLeft), row.scrollWidth, row.clientWidth] : null, pageScroll: [Math.round(scrollX), Math.round(scrollY)], disabled: (b as HTMLButtonElement).disabled, hasFocus: document.hasFocus(), visibility: document.visibilityState, longTasks: w.__lhqLong ? w.__lhqLong.slice(-8) : 'observer not installed', frameGaps: w.__lhqGaps ? w.__lhqGaps.slice(-8) : 'observer not installed', now: Math.round(performance.now()) };
   }, id).then((v) => JSON.stringify(v), (e) => 'probe failed: ' + String(e).slice(0, 120));
   const out = await Promise.race([probe, new Promise<string>((res) => setTimeout(() => res('MAIN THREAD DID NOT ANSWER IN 3 s'), 3_000))]);
   try { await test.info().attach(`pick-${id}-timeout`, { body: await page.screenshot({ timeout: 5_000 }), contentType: 'image/png' }); } catch { /* the page may be frozen */ }
