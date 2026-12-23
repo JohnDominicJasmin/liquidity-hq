@@ -31,19 +31,24 @@ async function arm(page: Page, fx: ChannelFixture) {
   await page.route('**/api/draw-structure**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ structures: [], proposals: [] }) }));
   await page.route('**/api/market/klines**', (r) => { const u = new URL(r.request().url()); if (u.searchParams.get('end')) return r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(kline(fx)) }); });
   await page.addInitScript(() => {
-    const w = window as unknown as { __texts: Array<{ t: string; x: number; y: number; w: number }>; __cls: number; __clsAll: number };
+    const w = window as unknown as { __texts: Array<{ t: string; x: number; y: number; w: number; f?: string }>; __cls: number; __clsAll: number };
     w.__texts = []; w.__cls = 0; w.__clsAll = 0;
+    /* FRAMES: every text is tagged with the DRAW it belongs to (canvas id . number of full clears of that canvas so far), so a recording that holds 4-5 draws can be read draw by draw (PM, release #3529: the last Entry and the first Stop of a recording can come from different draws) */
+    const cid = new WeakMap<object, number>(); let nextC = 1; const clears: Record<number, number> = {};
+    const idOf = (cv: object) => { let i = cid.get(cv); if (!i) { i = nextC++; cid.set(cv, i); } return i; };
+    const origClear = CanvasRenderingContext2D.prototype.clearRect;
+    CanvasRenderingContext2D.prototype.clearRect = function (this: CanvasRenderingContext2D, cx: number, cy: number, cw: number, ch: number) { try { const a = this.getTransform(); if (cw * a.a >= this.canvas.width * 0.9 && ch * a.d >= this.canvas.height * 0.9) { const i = idOf(this.canvas); clears[i] = (clears[i] ?? 0) + 1; } } catch { /* ignore */ } return origClear.call(this, cx, cy, cw, ch); };
     const orig = CanvasRenderingContext2D.prototype.fillText;
     CanvasRenderingContext2D.prototype.fillText = function (this: CanvasRenderingContext2D, text: string, x: number, y: number, mw?: number) {
-      try { const m = this.measureText(text); const tr = this.getTransform(); const r = this.canvas.getBoundingClientRect(); const sx = r.width / (this.canvas.width || 1), sy = r.height / (this.canvas.height || 1); w.__texts.push({ t: String(text), x: Math.round(r.left + (x * tr.a + tr.e) * sx), y: Math.round(r.top + (y * tr.d + tr.f) * sy), w: Math.round(m.width * tr.a * sx) }); if (w.__texts.length > 4000) w.__texts.splice(0, 2000); } catch { /* ignore */ }
+      try { const m = this.measureText(text); const tr = this.getTransform(); const r = this.canvas.getBoundingClientRect(); const sx = r.width / (this.canvas.width || 1), sy = r.height / (this.canvas.height || 1); w.__texts.push({ t: String(text), x: Math.round(r.left + (x * tr.a + tr.e) * sx), y: Math.round(r.top + (y * tr.d + tr.f) * sy), w: Math.round(m.width * tr.a * sx), f: `${idOf(this.canvas)}.${clears[idOf(this.canvas)] ?? 0}` }); if (w.__texts.length > 4000) w.__texts.splice(0, 2000); } catch { /* ignore */ }
       return mw === undefined ? orig.call(this, text, x, y) : orig.call(this, text, x, y, mw);
     };
     try { new PerformanceObserver((l) => { for (const e of l.getEntries() as unknown as Array<{ value: number; hadRecentInput: boolean }>) { w.__clsAll += e.value; if (!e.hadRecentInput) w.__cls += e.value; } }).observe({ type: 'layout-shift', buffered: true }); } catch { /* unsupported */ }
   });
 }
 
-type Rec = { t: string; x: number; y: number; w: number };
-const texts = (page: Page) => page.evaluate(() => ((window as unknown as { __texts: Array<{ t: string; x: number; y: number; w: number }> }).__texts));
+type Rec = { t: string; x: number; y: number; w: number; f?: string };
+const texts = (page: Page) => page.evaluate(() => ((window as unknown as { __texts: Rec[] }).__texts));
 const price = (s: string) => { const m = /\$\s*([\d,]+(?:\.\d+)?)/.exec(s); return m ? Number(m[1].replace(/,/g, '')) : NaN; };
 const pct = (s: string) => { const m = /\(([+-][\d.]+)%\)/.exec(s); return m ? Number(m[1]) : NaN; };
 
@@ -80,6 +85,25 @@ async function drawStructure(page: Page) {
   await page.waitForTimeout(2_500);
 }
 
+/** READ DRAW BY DRAW (PM, release #3529): a recording holds 4-5 complete draws of the overlay (one per resize, tick or redraw), and "the last Entry" with "the first Stop" can come from different draws. Every text carries the
+ *  draw it belongs to (`f`); this judges EACH draw that holds a box. The recorded y is the TOP of the 18 px text rect for every label (textBaseline top), so the order of the tops is the order on screen, and two
+ *  glyph boxes (10 px) overlap when their tops are less than 10 px apart. SELL: Stop above Entry above Target; BUY: Target above Entry above Stop; R:R not above the label above and at most 7 px under the label below;
+ *  and where there is room (30 px or more between Stop and Target) Entry does not print on the Stop or the Target. */
+function frameProblems(rec: Rec[], side: 'BUY' | 'SELL', swing: number): { draws: number; problems: string[] } {
+  const byF = new Map<string, Rec[]>(); for (const r of rec) { if (!r.f) continue; const a = byF.get(r.f); if (a) a.push(r); else byF.set(r.f, [r]); }
+  const problems: string[] = []; let draws = 0;
+  for (const [f, rs] of byF) {
+    const L = boxLabels(rs); if (!L.entry) continue; const stop = pickStop(rs, L.entry, swing) ?? L.stop; if (!stop) continue; draws++;
+    const E = L.entry.y, S = stop.y, T = L.target?.y, R = L.rr?.y; const tag = `draw ${f}: entry top ${E}, stop ${S}, target ${T ?? '-'}, rr ${R ?? '-'}`;
+    if (side === 'SELL') { if (!(S + 1 <= E)) problems.push(`${tag}: SELL Stop is not above Entry`); if (T !== undefined && !(E + 1 <= T)) problems.push(`${tag}: SELL Target is not below Entry`); if (R !== undefined && !(R >= S)) problems.push(`${tag}: R:R above the Stop label`); if (R !== undefined && T !== undefined && !(R <= T + 7)) problems.push(`${tag}: R:R more than 7 px under the Target label`); }
+    else { if (!(E + 1 <= S)) problems.push(`${tag}: BUY Entry is not above Stop`); if (T !== undefined && !(T + 1 <= E)) problems.push(`${tag}: BUY Target is not above Entry`); if (R !== undefined && T !== undefined && !(R >= T)) problems.push(`${tag}: R:R above the Target label`); if (R !== undefined && !(R <= S + 7)) problems.push(`${tag}: R:R more than 7 px under the Stop label`); }
+    const room = T === undefined ? false : Math.abs(S - T) >= 30;
+    if (room) { if (Math.abs(E - S) < 10) problems.push(`${tag}: Entry prints on the Stop label (room for both)`); if (T !== undefined && Math.abs(E - T) < 10) problems.push(`${tag}: Entry prints on the Target label (room for both)`); }
+  }
+  return { draws, problems };
+}
+
+
 const ORDER_GAP = 1;   /* neighbours must differ by at least this many px in the right order; the distance itself is Dev's (7 px) and is READ from the table, not pinned here */
 
 const canvasHeight = (page: Page) => page.evaluate(() => Math.round((document.querySelector('.klc-canvas') as HTMLElement | null)?.getBoundingClientRect().height ?? 0));
@@ -101,7 +125,7 @@ for (const [dir, breakout, side] of [['falling', 'up', 'BUY'], ['rising', 'down'
       const handle = page.locator('.klc-resize-handle').first(); await expect(handle, 'no chart drag bar').toBeVisible({ timeout: 20_000 });
       await handle.scrollIntoViewIfNeeded(); const hb = (await handle.boundingBox())!; const x0 = hb.x + hb.width / 2, y0 = hb.y + hb.height / 2;
       await page.mouse.move(x0, y0); await page.mouse.down();
-      const rows: string[] = []; const bad: string[] = []; let last = -1;
+      const rows: string[] = []; const bad: string[] = []; let last = -1; let drawsRead = 0;
       for (let dy = -60; dy <= 240; dy += 3) {
         await page.mouse.move(x0, y0 + dy, { steps: 2 });
         await page.evaluate(() => { (window as unknown as { __texts: unknown[] }).__texts = []; });
@@ -113,14 +137,14 @@ for (const [dir, breakout, side] of [['falling', 'up', 'BUY'], ['rising', 'down'
         const swing = (fx.lastSwingInside as { price: number }).price; L.stop = pickStop(rec, L.entry, swing) ?? L.stop;
         const y = (r?: Rec) => (r ? r.y : NaN); const E = y(L.entry), S = y(L.stop), T = y(L.target), R = y(L.rr);
         rows.push(`H ${h}: entry ${E} stop ${S} target ${T} rr ${R} tight pairs ${tightPairs([L.entry, L.stop, L.target, L.rr])} tag touches ${tagTouch(rec, [L.entry, L.stop, L.target, L.rr])}`);
-        if (!L.stop) { bad.push(`H ${h}: no Stop label`); continue; }
-        if (side === 'SELL') { if (!(S + ORDER_GAP <= E)) bad.push(`H ${h}: SELL stop y ${S} is not above entry y ${E}`); if (Number.isFinite(T) && !(E + ORDER_GAP <= T)) bad.push(`H ${h}: SELL target y ${T} is not below entry y ${E}`); }
-        else { if (!(E + ORDER_GAP <= S)) bad.push(`H ${h}: BUY entry y ${E} is not above stop y ${S}`); if (Number.isFinite(T) && !(T + ORDER_GAP <= E)) bad.push(`H ${h}: BUY target y ${T} is not above entry y ${E}`); }
+        /* EVERY DRAW recorded at this height is judged, not the last Entry with the first Stop */
+        { const fp = frameProblems(rec, side, swing); drawsRead += fp.draws; for (const p of fp.problems) bad.push(`H ${h} ${p}`); rows[rows.length - 1] += ` | ${fp.draws} draws, ${fp.problems.length} problems`; }
       }
       await page.mouse.up();
       console.log(`[HEIGHTS] ${side} ${picked ? 'picked' : 'never picked'}: ${rows.length} heights\n  ${rows.join('\n  ')}`);
+      console.log(`[HEIGHTS] ${side} ${picked ? 'picked' : 'never picked'}: ${drawsRead} draws read in all, ${bad.length} problems`);
       expect(rows.length, 'the sweep reached too few chart heights to say anything').toBeGreaterThan(20);
-      expect(bad, `${side} ${picked ? 'picked' : 'never picked'}: label order broken at these chart heights`).toEqual([]);
+      expect(bad, `${side} ${picked ? 'picked' : 'never picked'}: a draw has its labels in the wrong order or printed on each other`).toEqual([]);
     } finally { await ctx.close().catch(() => {}); }
   });
 }

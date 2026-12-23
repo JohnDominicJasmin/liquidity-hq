@@ -28,19 +28,24 @@ async function arm(page: Page, fx: ChannelFixture) {
   await page.route('**/api/draw-structure**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ structures: [], proposals: [] }) }));
   await page.route('**/api/market/klines**', (r) => { const u = new URL(r.request().url()); if (u.searchParams.get('end')) return r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(kline(fx)) }); });
   await page.addInitScript(() => {
-    const w = window as unknown as { __texts: Array<{ t: string; x: number; y: number; w: number }>; __cls: number; __clsAll: number };
+    const w = window as unknown as { __texts: Array<{ t: string; x: number; y: number; w: number; f?: string }>; __cls: number; __clsAll: number };
     w.__texts = []; w.__cls = 0; w.__clsAll = 0;
+    /* FRAMES: every text is tagged with the DRAW it belongs to (canvas id . number of full clears of that canvas so far), so a recording that holds 4-5 draws can be read draw by draw (PM, release #3529: the last Entry and the first Stop of a recording can come from different draws) */
+    const cid = new WeakMap<object, number>(); let nextC = 1; const clears: Record<number, number> = {};
+    const idOf = (cv: object) => { let i = cid.get(cv); if (!i) { i = nextC++; cid.set(cv, i); } return i; };
+    const origClear = CanvasRenderingContext2D.prototype.clearRect;
+    CanvasRenderingContext2D.prototype.clearRect = function (this: CanvasRenderingContext2D, cx: number, cy: number, cw: number, ch: number) { try { const a = this.getTransform(); if (cw * a.a >= this.canvas.width * 0.9 && ch * a.d >= this.canvas.height * 0.9) { const i = idOf(this.canvas); clears[i] = (clears[i] ?? 0) + 1; } } catch { /* ignore */ } return origClear.call(this, cx, cy, cw, ch); };
     const orig = CanvasRenderingContext2D.prototype.fillText;
     CanvasRenderingContext2D.prototype.fillText = function (this: CanvasRenderingContext2D, text: string, x: number, y: number, mw?: number) {
-      try { const m = this.measureText(text); const tr = this.getTransform(); const r = this.canvas.getBoundingClientRect(); const sx = r.width / (this.canvas.width || 1), sy = r.height / (this.canvas.height || 1); w.__texts.push({ t: String(text), x: Math.round(r.left + (x * tr.a + tr.e) * sx), y: Math.round(r.top + (y * tr.d + tr.f) * sy), w: Math.round(m.width * tr.a * sx) }); if (w.__texts.length > 4000) w.__texts.splice(0, 2000); } catch { /* ignore */ }
+      try { const m = this.measureText(text); const tr = this.getTransform(); const r = this.canvas.getBoundingClientRect(); const sx = r.width / (this.canvas.width || 1), sy = r.height / (this.canvas.height || 1); w.__texts.push({ t: String(text), x: Math.round(r.left + (x * tr.a + tr.e) * sx), y: Math.round(r.top + (y * tr.d + tr.f) * sy), w: Math.round(m.width * tr.a * sx), f: `${idOf(this.canvas)}.${clears[idOf(this.canvas)] ?? 0}` }); if (w.__texts.length > 4000) w.__texts.splice(0, 2000); } catch { /* ignore */ }
       return mw === undefined ? orig.call(this, text, x, y) : orig.call(this, text, x, y, mw);
     };
     try { new PerformanceObserver((l) => { for (const e of l.getEntries() as unknown as Array<{ value: number; hadRecentInput: boolean }>) { w.__clsAll += e.value; if (!e.hadRecentInput) w.__cls += e.value; } }).observe({ type: 'layout-shift', buffered: true }); } catch { /* unsupported */ }
   });
 }
 
-type Rec = { t: string; x: number; y: number; w: number };
-const texts = (page: Page) => page.evaluate(() => ((window as unknown as { __texts: Array<{ t: string; x: number; y: number; w: number }> }).__texts));
+type Rec = { t: string; x: number; y: number; w: number; f?: string };
+const texts = (page: Page) => page.evaluate(() => ((window as unknown as { __texts: Rec[] }).__texts));
 const price = (s: string) => { const m = /\$\s*([\d,]+(?:\.\d+)?)/.exec(s); return m ? Number(m[1].replace(/,/g, '')) : NaN; };
 const pct = (s: string) => { const m = /\(([+-][\d.]+)%\)/.exec(s); return m ? Number(m[1]) : NaN; };
 
@@ -52,6 +57,25 @@ function boxLabels(rec: Rec[]) {
   const maxX = rec.length ? Math.max(...rec.map((r) => r.x)) : 0, axisTicks = rec.filter((r) => /^[\d,]+\.\d\d$/.test(r.t) && r.x >= maxX * 0.93).map((r) => r.x), axisX = axisTicks.length ? Math.min(...axisTicks) : Infinity;
   const near = (re: RegExp) => [...rec].reverse().find((r) => re.test(r.t) && Math.abs(r.x - entry.x) <= 60 && r.x < axisX - 4);
   return { entry, stop: near(/^(Stop\b|S$|S\s)/), target: near(/^(Target\b|T$|T\s)/), rr: [...rec].reverse().find((r) => /R:R/i.test(r.t)), cap: [...rec].reverse().find((r) => /Levels from the Channel strategy/i.test(r.t)) };
+}
+
+
+/** READ DRAW BY DRAW (PM, release #3529): a recording holds 4-5 complete draws of the overlay (one per resize, tick or redraw), and "the last Entry" with "the first Stop" can come from different draws. Every text carries the
+ *  draw it belongs to (`f`); this judges EACH draw that holds a box. The recorded y is the TOP of the 18 px text rect for every label (textBaseline top), so the order of the tops is the order on screen, and two
+ *  glyph boxes (10 px) overlap when their tops are less than 10 px apart. SELL: Stop above Entry above Target; BUY: Target above Entry above Stop; R:R not above the label above and at most 7 px under the label below;
+ *  and where there is room (30 px or more between Stop and Target) Entry does not print on the Stop or the Target. */
+function frameProblems(rec: Rec[], side: 'BUY' | 'SELL', swing: number): { draws: number; problems: string[] } {
+  const byF = new Map<string, Rec[]>(); for (const r of rec) { if (!r.f) continue; const a = byF.get(r.f); if (a) a.push(r); else byF.set(r.f, [r]); }
+  const problems: string[] = []; let draws = 0;
+  for (const [f, rs] of byF) {
+    const L = boxLabels(rs); if (!L.entry) continue; const stop = pickStop(rs, L.entry, swing) ?? L.stop; if (!stop) continue; draws++;
+    const E = L.entry.y, S = stop.y, T = L.target?.y, R = L.rr?.y; const tag = `draw ${f}: entry top ${E}, stop ${S}, target ${T ?? '-'}, rr ${R ?? '-'}`;
+    if (side === 'SELL') { if (!(S + 1 <= E)) problems.push(`${tag}: SELL Stop is not above Entry`); if (T !== undefined && !(E + 1 <= T)) problems.push(`${tag}: SELL Target is not below Entry`); if (R !== undefined && !(R >= S)) problems.push(`${tag}: R:R above the Stop label`); if (R !== undefined && T !== undefined && !(R <= T + 7)) problems.push(`${tag}: R:R more than 7 px under the Target label`); }
+    else { if (!(E + 1 <= S)) problems.push(`${tag}: BUY Entry is not above Stop`); if (T !== undefined && !(T + 1 <= E)) problems.push(`${tag}: BUY Target is not above Entry`); if (R !== undefined && T !== undefined && !(R >= T)) problems.push(`${tag}: R:R above the Target label`); if (R !== undefined && !(R <= S + 7)) problems.push(`${tag}: R:R more than 7 px under the Stop label`); }
+    const room = T === undefined ? false : Math.abs(S - T) >= 30;
+    if (room) { if (Math.abs(E - S) < 10) problems.push(`${tag}: Entry prints on the Stop label (room for both)`); if (T !== undefined && Math.abs(E - T) < 10) problems.push(`${tag}: Entry prints on the Target label (room for both)`); }
+  }
+  return { draws, problems };
 }
 
 /** At phone width the box labels are the short form ("S $70,254") and look like the S/R price tags ("S $71,200"): the Stop is the candidate whose PRICE is the oracle's last swing inside the channel (within 0.3%). */
@@ -100,6 +124,7 @@ for (const theme of ['light', 'dark'] as const) for (const width of [390, 1280] 
         await shot(page, `channel-buy-${theme}-${width}`);
         expect(L.entry, `no Entry label drawn; recent texts: ${rec.slice(-12).map((r) => r.t).join(' | ')}`).toBeTruthy(); expect(L.stop, 'no Stop label in the box column').toBeTruthy(); expect(L.target || true).toBeTruthy();
         expect(L.cap?.t, 'the caption is not drawn').toBe(CAPTION);
+        { const fp = frameProblems(rec, 'BUY', swing); console.log(`[FRAMES] CB1 ${theme} ${width}: ${fp.draws} draws read, ${fp.problems.length} problems`); expect(fp.draws, 'no complete draw with a box was recorded').toBeGreaterThan(0); expect(fp.problems, 'a draw of the BUY box has its labels in the wrong order or printed on each other').toEqual([]); }
         const stopP = price((L.stop as Rec).t); if (Number.isFinite(stopP)) { expect(Math.abs(stopP - swing) / swing, `Stop ${stopP} is not the last swing inside the channel (oracle ${swing.toFixed(0)})`).toBeLessThan(0.002); expect(stopP, 'a BUY stop must sit below the entry').toBeLessThan(entry); }
         if (full) {
           expect(Math.abs(price((L.entry as Rec).t) - entry) / entry, `Entry ${(L.entry as Rec).t} is not the breakout close ${entry.toFixed(0)}`).toBeLessThan(0.0005);
@@ -145,6 +170,7 @@ for (const width of [390, 1280] as const) {
         await shot(page, `channel-sell-dark-${width}`);
         expect(L.entry && L.stop, 'a SELL box needs an Entry and a Stop label').toBeTruthy();
         expect((L.stop as Rec).y, 'a SELL stop label must sit ABOVE the entry label on screen (smaller y)').toBeLessThan((L.entry as Rec).y);
+        { const fp = frameProblems(rec, 'SELL', swing); console.log(`[FRAMES] CB3 ${width}: ${fp.draws} draws read, ${fp.problems.length} problems`); expect(fp.draws, 'no complete draw with a box was recorded').toBeGreaterThan(0); expect(fp.problems, 'a draw of the SELL box has its labels in the wrong order or printed on each other').toEqual([]); }
         const stopP = price((L.stop as Rec).t); if (Number.isFinite(stopP)) { expect(stopP, 'a SELL stop price must be above the entry').toBeGreaterThan(entry); expect(Math.abs(stopP - swing) / swing, `Stop ${stopP} vs the oracle swing ${swing.toFixed(0)}`).toBeLessThan(0.002); }
       } finally { await ctx.close(); }
     });
