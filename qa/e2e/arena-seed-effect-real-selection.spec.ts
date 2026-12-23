@@ -88,7 +88,7 @@ test.describe('Arena seed effect restores a REAL saved strategy selection after 
       await gotoSignedIn(page, '/about');
       await resetStrategySelection(page, ['SMA']);
 
-      const DELAY_MS = 2_000;
+      const DELAY_MS = 6_000;   /* was 2 s: the loading state was not seen within 1.8 s once in a 41-minute loaded shard (2026-12-22); the delay only has to outlast the page mount */
       await page.route(`${SUPABASE_URL}/rest/v1/**`, async route => {
         const url = route.request().url();
         if (!/user_settings/.test(url)) return route.fallback();
@@ -138,7 +138,7 @@ test.describe('Arena seed effect restores a REAL saved strategy selection after 
       await gotoSignedIn(page, '/about');
       await resetStrategySelection(page, ['MACD', 'SMA']);
 
-      const DELAY_MS = 2_000;
+      const DELAY_MS = 6_000;   /* was 2 s: the loading state was not seen within 1.8 s once in a 41-minute loaded shard (2026-12-22); the delay only has to outlast the page mount */
       await page.route(`${SUPABASE_URL}/rest/v1/**`, async route => {
         const url = route.request().url();
         if (!/user_settings/.test(url)) return route.fallback();

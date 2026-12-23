@@ -44,7 +44,9 @@ export async function installSyntheticSocket(
     };
     emit();
     const timer = setInterval(emit, everyMs);
-    ws.onClose(() => clearInterval(timer));
+    const stop = () => clearInterval(timer);
+    ws.onClose(stop);
+    page.once('close', stop);   /* a socket whose page is closed with the context may never report onClose: its timer then ran on in the worker for the rest of the run (+3 timers per test, seen 2026-12-23) */
   });
 }
 

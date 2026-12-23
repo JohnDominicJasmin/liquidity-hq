@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { CONVERTED_ROUTES } from './_design-tokens';
+import { signedInContext, gotoSignedIn } from './_auth';
 
 /* THE PAYWALL MUST SURVIVE THE REDESIGN.
  *
@@ -58,7 +59,8 @@ import { CONVERTED_ROUTES } from './_design-tokens';
  *  on the inline gradient instead would bind it to `UpgradeGateModal`'s styling,
  *  which the redesign is about to change — the spec would break on the very
  *  commit it exists to check. */
-const LOCKED = '[data-testid="locked-feature"]';
+/* #3498: a signed-out (or Free) visitor's locked Signals / Confluence place is the With-Pro card (ProInlineCard), not the old LockedFeatureCard; both count as a locked part */
+const LOCKED = '[data-testid="locked-feature"], [data-testid="pro-inline-card"]';
 
 /** Count locked cards on a signed-out load. */
 async function lockedCount(page: import('@playwright/test').Page, url: string): Promise<number> {
@@ -162,3 +164,18 @@ test.describe('the paywall survives the redesign', () => {
 function inTerminalMode(page: import('@playwright/test').Page) {
   return page.evaluate(() => document.documentElement.dataset.design === 'terminal');
 }
+
+/* THE LEAK CHECK THE REDESIGN OWES (PM, 2026-12-22): nothing Pro leaks to a signed-out visitor on the new Arena, and the same page DOES show it to a Pro account, so the signed-out zero is a measurement and not an empty page. Confluence's own scale and perp line are the Pro content (data-testid confluence-scale, confluence-perp-line). */
+for (const w of [390, 1280]) test(`PAYWALL LEAK ${w}: signed out shows the With-Pro card and none of the Confluence content; the Pro fixture shows it`, async ({ browser }) => {
+  test.setTimeout(240_000);
+  const out = await browser.newContext({ viewport: { width: w, height: w < 500 ? 844 : 900 } }); const po = await out.newPage();
+  try {
+    await po.addInitScript(() => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); } catch { /* private */ } });
+    await po.goto('/arena', { waitUntil: 'domcontentloaded' }); await po.waitForTimeout(14_000);
+    const o = { card: await po.locator('[data-testid="pro-inline-card"]').count(), scale: await po.locator('[data-testid="confluence-scale"]').count(), perp: await po.locator('[data-testid="confluence-perp-line"]').count() };
+    expect(o.card, 'signed out: no With-Pro card where Confluence would be').toBeGreaterThan(0);
+    expect(o.scale + o.perp, `signed out: Pro Confluence content is on the page (${JSON.stringify(o)})`).toBe(0);
+  } finally { await out.close().catch(() => {}); }
+  const pro = await signedInContext(browser, 'a', { viewport: { width: w, height: w < 500 ? 844 : 900 } }); const pp = await pro.newPage();
+  try { await gotoSignedIn(pp, '/arena'); await pp.waitForTimeout(12_000); expect(await pp.locator('[data-testid="confluence-scale"]').count(), 'the Pro fixture does not show the Confluence scale: the signed-out zero above measured an empty page').toBeGreaterThan(0); } finally { await pro.close().catch(() => {}); }
+});

@@ -136,7 +136,9 @@ test.describe('sign-off shots', () => {
       await gotoSignedIn(p, '/arena');
       await p.waitForTimeout(6_000);
       await tf(p, '1h');
-      const btn = p.getByRole('button', { name: /Draw Structure/i }).first();
+      /* #3502: up to 640 px the toolbar's own tool buttons are not drawn; More holds the rest of the timeframes and the tools, so open it first (a person does) */
+      let btn = p.getByRole('button', { name: /Draw Structure/i }).first();
+      if (width <= 640 && !(await btn.count())) { const more = p.locator('.klc-more-btn').first(); if (await more.isVisible().catch(() => false)) { await more.click({ timeout: 8_000 }); await p.waitForTimeout(800); btn = p.getByRole('button', { name: /Draw Structure/i }).first(); console.log(`[draw structure ${width} ${theme}] More opened, Draw Structure count=${await btn.count()} menu=${JSON.stringify(await p.locator('.klc-more-menu, [role=menu]').allInnerTexts().catch(() => []))}`.slice(0, 400)); } }
       await btn.scrollIntoViewIfNeeded({ timeout: 10_000 }).catch(() => {});
       console.log(`[draw structure ${width} ${theme}] button count=${await btn.count()} tfButtons=${await p.locator('.klc-tf-btn').count()} activeTf=${JSON.stringify(await p.locator('.klc-tf-btn.on').allInnerTexts())}`);
       if (await btn.count()) { await btn.click({ timeout: 10_000 }).catch(() => {}); await p.waitForTimeout(5_000); }
