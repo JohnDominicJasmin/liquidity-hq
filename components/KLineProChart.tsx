@@ -514,7 +514,6 @@ let emaRibbonLineRegistered = false;
 let srLevelLineRegistered = false;
 let gexLevelLineRegistered = false;
 let liqClusterLineRegistered = false;
-let analysisLevelLineRegistered = false;
 let strategyOverlayRegistered = false;
 let reversalOverlayRegistered = false;
 let structureOverlayRegistered = false;
@@ -1242,8 +1241,8 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
           name: 'emaRibbonLine',
           points,
           // Locked, like every other non-drawing overlay on this chart
-          // (emaSignal, reversalWarning, srLevelLine, gexLevelLine,
-          // analysisLevelLine all set this). Without it klinecharts treats the
+          // (emaSignal, reversalWarning, srLevelLine, gexLevelLine
+          // all set this). Without it klinecharts treats the
           // ribbon as a user-editable drawing: grabbing an EMA line dragged it
           // off the price data, and since each line carries hundreds of points
           // there was no way to put it back short of switching coin or
@@ -1897,46 +1896,6 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
               );
             }
             return figures;
-          },
-        });
-      }
-
-      if (!analysisLevelLineRegistered) {
-        analysisLevelLineRegistered = true;
-        // Entry/stop/target used to draw as the built-in `horizontalStraightLine`
-        // overlay - a plain colored dash with no text, while S/R and GEX levels
-        // right next to them get a price-tag label. Visually the three most
-        // important levels on the chart were the LEAST identifiable ones: a
-        // trader had to cross-reference the color against the text grid above
-        // to know which line was which, and an entry line sitting a few dollars
-        // from a resistance level was often indistinguishable from it. Same
-        // registerOverlay shape as srLevelLine/gexLevelLine, just its own label
-        // text and color per kind.
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (kc as any).registerOverlay({
-          name: 'analysisLevelLine',
-          totalStep: 1,
-          needDefaultPointFigure: false,
-          needDefaultXAxisFigure: false,
-          needDefaultYAxisFigure: false,
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          createPointFigures: ({ overlay, coordinates, bounding }: { overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
-            const { label, price, color } = overlay.extendData as { label: string; price: number; color: string };
-            const y = coordinates[0]?.y;
-            if (y == null || !isFinite(y) || y < 0) return [];
-            const rightX = (bounding?.width ?? 9999);
-            return [
-              {
-                type: 'line',
-                attrs: { coordinates: [{ x: 0, y }, { x: rightX, y }] },
-                styles: { style: 'dashed', color, size: 1.5, dashedValue: [5, 3] },
-              },
-              {
-                type: 'text',
-                attrs: { x: 6, y: y - 3, text: `${label} ${currencyPrefix(coinRef.current)}${fmtPx(price)}`, align: 'left', baseline: 'bottom' },
-                styles: { ...groundTextStyle(), color, size: 10, weight: '700' },
-              },
-            ];
           },
         });
       }
