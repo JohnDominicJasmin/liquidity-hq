@@ -4,10 +4,8 @@
  * the entry afterwards (keepSide); Entry and R:R were not. A gap between two tag groups that is ONE pixel wide is missed by the 2 px steps, so the Entry text went 24 px the other way, above the Stop text, and
  * a 1 px change of the price scale (a live tick, a 7 px resize) flipped it back: right price, wrong place, wrong order.
  *
- * THE RULE (PM 2026-12-24): where the natural place keeps the order, nothing changes. Only when it does not, Entry and R:R are moved to the nearest place that keeps it:
- *   - first inside the free corridor between the labels above and below, with no overlap of text boxes (10 px high), when there is room;
- *   - otherwise held to the order alone (Entry under the label of every level above the entry line, above every one below it; R:R at most 7 px below the label of the level below) and the overlap that is there today is accepted;
- * and of the two the one that overlaps fewer of the box's own labels wins. When the strategy labels the entry itself the box prints NO Entry text (`withEntry` false): then only R:R is judged and moved. Pure, so it can be pinned across heights and for both box kinds (the strategy's own box prints everything in one column, the Draw Structure box right-aligns Stop and Target). */
+ * THE RULE (PM 2026-12-24): where the natural place keeps the order, nothing changes. Only when it does not, Entry and R:R move to the cheapest place that keeps it: order first (never traded for fewer overlaps),
+ * then fewer overlapping texts (10 px boxes), then the shortest move. When the strategy labels the entry itself the box prints NO Entry text (`withEntry` false): then only R:R is judged and moved. Pure, so it can be pinned across heights and for both box kinds (the strategy's own box prints everything in one column, the Draw Structure box right-aligns Stop and Target). */
 
 export const BOX_LABEL_H = 10;
 
@@ -26,6 +24,7 @@ export function boxOrderWrong(entryY: number, rrY: number, others: BoxLabel[], w
   return false;
 }
 
+/** How many pairs of the box's texts (Entry, R:R, and the Stop/Target labels) intersect; Entry is left out when it is not printed. */
 function overlaps(entryY: number, rrY: number, others: BoxLabel[], withEntry: boolean): number {
   const boxes: Array<[number, number]> = [...(withEntry ? [[entryY - BOX_LABEL_H, entryY] as [number, number]] : []), [rrY, rrY + BOX_LABEL_H], ...others.map((l): [number, number] => [top(l), bottom(l)])];
   let n = 0;
@@ -33,24 +32,25 @@ function overlaps(entryY: number, rrY: number, others: BoxLabel[], withEntry: bo
   return n;
 }
 
-/** `entryNatural` / `rrNatural`: the y each text has after clearOfSrTags. `H`: the pane height. Returns the baseline y of the Entry text and of the R:R text. */
+const WRONG_ORDER_COST = 1e6, OVERLAP_COST = 1e3;
+
+/** `entryNatural` / `rrNatural`: the y each text has after clearOfSrTags. `H`: the pane height. Returns the baseline y of the Entry text and of the R:R text.
+ *  Unchanged when the natural places keep the order. Otherwise a SMALL SEARCH: candidate places are the pane edges, the natural places and, around every Stop/Target label, its baseline and edges +- 0, 1, 7, 10 and 11 px;
+ *  every (Entry, R:R) pair is scored (wrong order 1,000,000, each overlapping pair 1,000, one point per pixel moved) and the cheapest wins, so a pair that keeps the order always beats one that does not, and among those the one
+ *  with fewer overlaps, and then the nearer one. Added after QA's 118,000-case pins (#3539): two separate clamps left the Entry text on the wrong side of a label or on top of R:R. */
 export function placeEntryAndRr(entryNatural: number, rrNatural: number, others: BoxLabel[], H: number, withEntry = true): { entry: number; rr: number } {
   if (!others.length || !boxOrderWrong(entryNatural, rrNatural, others, withEntry)) return { entry: entryNatural, rr: rrNatural };
-  const above = others.filter((l) => l.above), below = others.filter((l) => !l.above);
-  const aboveMaxY = above.length ? Math.max(...above.map((l) => l.y)) : 10;
-  const belowMinY = below.length ? Math.min(...below.map((l) => l.y)) : H - 4;
-  // (a) order only
-  const orderOnly = {
-    entry: clamp(entryNatural, above.length ? aboveMaxY + 7 : 10, below.length ? belowMinY - 1 : H - 4),
-    rr: clamp(rrNatural, above.length ? aboveMaxY + 7 : 10, below.length ? belowMinY + 7 : H - 4),
-  };
-  // (b) the free corridor between the labels above and below, no overlap, where there is room; else the order alone
-  const aB = above.length ? Math.max(...above.map(bottom)) : 0, bT = below.length ? Math.min(...below.map(top)) : H;
-  const orderLo = above.length ? aboveMaxY + 1 : 10, orderHi = below.length ? belowMinY + 7 : H - 4;
-  const corridor = {
-    entry: aB + BOX_LABEL_H <= bT ? clamp(entryNatural, aB + BOX_LABEL_H, bT) : clamp(entryNatural, orderLo, orderHi),
-    rr: aB <= bT - BOX_LABEL_H ? clamp(rrNatural, aB, bT - BOX_LABEL_H) : clamp(rrNatural, orderLo, orderHi),
-  };
-  const best = overlaps(corridor.entry, corridor.rr, others, withEntry) <= overlaps(orderOnly.entry, orderOnly.rr, others, withEntry) ? corridor : orderOnly;
-  return withEntry ? best : { entry: entryNatural, rr: best.rr };
+  const lo = 10, hi = H - 4;
+  const around = (v: number): number[] => [0, 1, -1, 7, -7, 10, -10, 11, -11].map((d) => v + d);
+  const seeds = [lo, hi, ...others.flatMap((l) => [l.y, top(l), bottom(l)])];
+  const base = new Set<number>();
+  for (const v of seeds) for (const c of around(v)) if (c >= lo && c <= hi) base.add(Math.round(c * 2) / 2);
+  const entries = withEntry ? new Set([...base, Math.min(hi, Math.max(lo, entryNatural))]) : new Set([entryNatural]);
+  const rrs = new Set([...base, Math.min(hi, Math.max(lo, rrNatural))]);
+  let best = { entry: entryNatural, rr: rrNatural, score: Infinity };
+  for (const e of entries) for (const r of rrs) {
+    const score = (boxOrderWrong(e, r, others, withEntry) ? WRONG_ORDER_COST : 0) + OVERLAP_COST * overlaps(e, r, others, withEntry) + (withEntry ? Math.abs(e - entryNatural) : 0) + Math.abs(r - rrNatural);
+    if (score < best.score) best = { entry: e, rr: r, score };
+  }
+  return { entry: best.entry, rr: best.rr };
 }
