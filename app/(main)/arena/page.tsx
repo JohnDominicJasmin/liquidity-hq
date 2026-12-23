@@ -1838,11 +1838,11 @@ function ArenaContent() {
         let s = ms.bias;
         if (ms.lastEvent) {
           const le = ms.lastEvent;
-          s += ` · Last: ${le.type} ${le.dir} @ $${fmtPrice(le.price)} (${le.candlesAgo === 0 ? 'current' : le.candlesAgo + 'c ago'})`;
+          s += ` · Last: ${le.type} ${le.dir} @ ${currencyPrefix(selectedCoin)}${fmtPrice(le.price)} (${le.candlesAgo === 0 ? 'current' : le.candlesAgo + 'c ago'})`;
           if (le.type === 'CHoCH') s += ' - STRUCTURE FLIP';
         }
-        if (ms.lastSwingHigh != null) s += ` · SH $${fmtPrice(ms.lastSwingHigh)}`;
-        if (ms.lastSwingLow  != null) s += ` · SL $${fmtPrice(ms.lastSwingLow)}`;
+        if (ms.lastSwingHigh != null) s += ` · SH ${currencyPrefix(selectedCoin)}${fmtPrice(ms.lastSwingHigh)}`;
+        if (ms.lastSwingLow  != null) s += ` · SL ${currencyPrefix(selectedCoin)}${fmtPrice(ms.lastSwingLow)}`;
         return s;
       })(),
       absorptionScore: (() => {
