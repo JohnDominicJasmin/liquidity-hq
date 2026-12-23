@@ -12,24 +12,30 @@ export const SUPABASE_FETCH_TIMEOUT_MS = 15000;
 /** The most a read may take from start to the last byte of its body (the 15 s above only covers the answer starting). */
 export const SUPABASE_BODY_TIMEOUT_MS = 60000;
 
-/** fetch with a deadline that still honours the caller's own abort signal.
- *  ONLY READS (GET/HEAD) are abandoned: a write that reaches the database but is slow to answer must not be aborted client-side, or the UI would report a failure for a row that exists and a retry would duplicate it (a journal trade, a settings save). Writes, storage uploads and auth calls keep the platform's own behaviour. */
-/** What the server's own clock says, taken from an answer that arrives anyway (lib/serverClock.ts): the Date header of a database read, and a fresh token's expires_at minus expires_in. Never throws, never changes the answer. */
-function observeServerClock(input: RequestInfo | URL, res: Response): Response {
+/** What the server's own clock says, taken from an answer that arrives anyway (lib/serverClock.ts): the Date header of a database read, and a fresh token's expires_at minus expires_in.
+ *  ONLY a database (/rest/v1/) or sign-in (/auth/v1/) answer counts, and only one that took under 10 s from sending to arrival by the device's own clock: a laptop that slept between the answer and this code,
+ *  or an answer served from a cache with an old Date, would otherwise read as a clock that is hours ahead. Anything else keeps the last value. Never throws, never changes the answer. */
+export const SERVER_CLOCK_MAX_ROUNDTRIP_MS = 10_000;
+function observeServerClock(input: RequestInfo | URL, res: Response, startedAt: number): Response {
   try {
-    noteServerDateHeader(res.headers.get('date'));
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    if (!url.includes('/rest/v1/') && !url.includes('/auth/v1/')) return res;
+    const arrivedAt = Date.now();
+    if (arrivedAt < startedAt || arrivedAt - startedAt >= SERVER_CLOCK_MAX_ROUNDTRIP_MS) return res;
+    noteServerDateHeader(res.headers.get('date'), arrivedAt);
     if (res.ok && url.includes('/auth/v1/token')) {
-      const arrivedAt = Date.now();
       void res.clone().json().then((b: { expires_at?: unknown; expires_in?: unknown }) => { if (typeof b.expires_at === 'number' && typeof b.expires_in === 'number') noteServerTime((b.expires_at - b.expires_in) * 1000, arrivedAt); }, () => { /* not JSON: nothing to learn */ });
     }
   } catch { /* observing must never break a request */ }
   return res;
 }
 
+/** fetch with a deadline that still honours the caller's own abort signal.
+ *  ONLY READS (GET/HEAD) are abandoned: a write that reaches the database but is slow to answer must not be aborted client-side, or the UI would report a failure for a row that exists and a retry would duplicate it (a journal trade, a settings save). Writes, storage uploads and auth calls keep the platform's own behaviour. */
 export function fetchWithDeadline(input: RequestInfo | URL, init?: RequestInit, ms = SUPABASE_FETCH_TIMEOUT_MS): Promise<Response> {
   const method = (init?.method ?? (typeof Request !== 'undefined' && input instanceof Request ? input.method : 'GET')).toUpperCase();
-  if (method !== 'GET' && method !== 'HEAD') return fetch(input, init).then(res => observeServerClock(input, res));
+  const sentAt = Date.now();
+  if (method !== 'GET' && method !== 'HEAD') return fetch(input, init).then(res => observeServerClock(input, res, sentAt));
   /* THE 15 s IS FOR THE ANSWER TO START, NOT FOR THE WHOLE BODY. AbortSignal.timeout(ms) also cuts a body that is still arriving, so a big read (a long history, a large list) on a slow phone failed with a false error
    * while data was flowing. Now: no response headers within `ms` aborts as before (the owner rule: nothing waits forever); once they arrive the body gets until SUPABASE_BODY_TIMEOUT_MS from the start, still finite. */
   const ctl = new AbortController();
@@ -48,8 +54,21 @@ export function fetchWithDeadline(input: RequestInfo | URL, init?: RequestInit, 
     ctl.signal.addEventListener('abort', () => clearTimeout(bodyTimer), { once: true });
     /* On a server or in a test runner an armed timer keeps the process alive until it fires (the body cap, 60 s, after every finished read: a unit file that made three reads took 61 s to exit). Browsers return a number with no unref, so this is a no-op there. */
     (bodyTimer as unknown as { unref?: () => void }).unref?.();
-    return observeServerClock(input, res);
+    return observeServerClock(input, res, sentAt);
   }, e => { clearTimeout(timer); throw e; });
+}
+
+/** The auth client's own storage: the browser's localStorage with the session READ moved onto the server's clock. Returns undefined (the library then keeps its own default, which falls back to memory) when
+ *  localStorage cannot be used at all (blocked storage, some private modes); and if a write fails later it keeps the value in memory, so a sign-in is never dropped. */
+function ownStorage(): { getItem: (k: string) => string | null; setItem: (k: string, v: string) => void; removeItem: (k: string) => void } | undefined {
+  if (typeof window === 'undefined') return undefined;
+  try { window.localStorage.setItem('lhq_storage_probe', '1'); window.localStorage.removeItem('lhq_storage_probe'); } catch { return undefined; }
+  const mem = new Map<string, string>();
+  return {
+    getItem: (k) => { let v: string | null; if (mem.has(k)) v = mem.get(k) ?? null; else { try { v = window.localStorage.getItem(k); } catch { v = null; } } return isSessionStorageKey(k) ? shiftSessionForClock(v, clockSkewMs()) : v; },
+    setItem: (k, v) => { try { window.localStorage.setItem(k, v); mem.delete(k); } catch { mem.set(k, v); } },
+    removeItem: (k) => { mem.delete(k); try { window.localStorage.removeItem(k); } catch { /* storage blocked */ } },
+  };
 }
 
 export function getSupabase(): SupabaseClient | null {
@@ -73,11 +92,7 @@ export function getSupabase(): SupabaseClient | null {
   /* THE SESSION IS READ BY THE SERVER'S CLOCK (lib/serverClock.ts): the library compares the stored token's expiry, a server time, with the device clock, and a device clock that is ahead made it refresh
      on every read and finally lose the session. This only changes what the library READS (expires_at moved by the measured skew); what is stored is untouched, and with a correct clock (skew 0) the
      value is returned exactly as stored. */
-  const storage = typeof window !== 'undefined' ? {
-    getItem: (k: string): string | null => { try { const v = window.localStorage.getItem(k); return isSessionStorageKey(k) ? shiftSessionForClock(v, clockSkewMs()) : v; } catch { return null; } },
-    setItem: (k: string, v: string): void => { try { window.localStorage.setItem(k, v); } catch { /* storage blocked */ } },
-    removeItem: (k: string): void => { try { window.localStorage.removeItem(k); } catch { /* storage blocked */ } },
-  } : undefined;
+  const storage = ownStorage();
   if (!_client) _client = createClient(url, key, { global: { fetch: fetchWithDeadline }, ...(storage ? { auth: { storage } } : {}) });
   return _client;
 }
