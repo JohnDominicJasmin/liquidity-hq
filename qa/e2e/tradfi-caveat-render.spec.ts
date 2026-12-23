@@ -28,7 +28,7 @@ async function open(page: Page, coin: string) {
   await gotoSignedIn(page, `/arena?coin=${coin}&tf=1h`);
   await page.waitForTimeout(12_000);
   /* From 981 px the EMA card's checklist (where the six figures live: the SMA filter, the daily trend, the fast / mid / slow average and the price against EMA 50) is FOLDED behind "See all N checks" (approved layout, 2026-12-22), and a folded block is not in the page text. Open it before any scan. The live build has no such toggle: nothing to open. */
-  const tg = page.locator('button.ema-all-toggle[aria-expanded="false"]'); for (let i = 0; i < (await tg.count()); i++) await tg.nth(i).click().catch(() => {});
+  const tg = page.locator('button.ema-all-toggle[aria-expanded="false"]'); for (let i = 0; i < (await tg.count()); i++) await tg.nth(i).click({ timeout: 3000 }).catch(() => {});
   await page.waitForTimeout(800);
 }
 const bodyText = (page: Page) => page.evaluate(() => document.body.innerText);
@@ -57,11 +57,11 @@ test.describe('#2196 shown TradFi rows carry their warning and the right currenc
         const key = `${label} | ${m[0].replace(/\s+/g, '')}`; (found.get(key) ?? found.set(key, new Set()).get(key)!).add(where);
       }
     };
-    const unfold = async () => { const tg = page.locator('button.ema-all-toggle[aria-expanded="false"]'); const n = await tg.count(); for (let i = 0; i < n; i++) { await tg.nth(i).click().catch(() => {}); } if (n) await page.waitForTimeout(700); return n; };
+    const unfold = async () => { const tg = page.locator('button.ema-all-toggle[aria-expanded="false"]'); const n = await tg.count(); for (let i = 0; i < n; i++) { await tg.nth(i).click({ timeout: 3000 }).catch(() => {}); } if (n) await page.waitForTimeout(700); return n; };
     await scan('as opened'); if (await unfold()) await scan('as opened + See all checks');
     for (const sel of ['[data-arena-tab-wide]', '[data-testid="arena-tabs"] [data-arena-tab]']) {
       const tabs = page.locator(sel); const n = await tabs.count();
-      for (let i = 0; i < n; i++) { const t = tabs.nth(i); if (!(await t.isVisible().catch(() => false))) continue; const name = (await t.getAttribute('data-arena-tab-wide')) ?? (await t.getAttribute('data-arena-tab')) ?? String(i); await t.click().catch(() => {}); await page.waitForTimeout(1500); await scan(`tab ${name}`); if (await unfold()) await scan(`tab ${name} + See all checks`); }
+      for (let i = 0; i < n; i++) { const t = tabs.nth(i); if (!(await t.isVisible().catch(() => false))) continue; const name = (await t.getAttribute('data-arena-tab-wide')) ?? (await t.getAttribute('data-arena-tab')) ?? String(i); await t.click({ timeout: 3000 }).catch(() => {}); await page.waitForTimeout(1500); await scan(`tab ${name}`); if (await unfold()) await scan(`tab ${name} + See all checks`); }
     }
     const want = coin === 'hk0700' ? /^HK\$/ : /^\$/;
     const own = [...found.entries()].filter(([k]) => want.test(k.split(' | ')[1] ?? ''));
@@ -70,6 +70,7 @@ test.describe('#2196 shown TradFi rows carry their warning and the right currenc
     expect(own.length, `${coin}: only ${own.length} signed figures found in all tabs, even with the folded checklist opened (the live page had 6): a figure is in no tab`).toBeGreaterThanOrEqual(6);
   });
 
+  /* EVERY CLICK HERE HAS A 3 s LIMIT. A click with no limit waits for the element to become clickable for as long as the TEST lasts, and `.catch` does not shorten that: on a phone the "See all checks" toggle also exists inside tabs that are not open, so it never becomes clickable, and the four T1p runs sat there until the 180 s limit (page closed). */
   /* T1p: the phone, per coin and per HALF of the tabs, so each part ends well inside its limit. The six figures are in the Signals tab; the other half is scanned for the strict rule (no bare "$" before a price on HK0700). */
   const HALVES: Array<[string, string[]]> = [['read, strategy, ribbon, signals', ['ai-read', 'strategy', 'ribbon', 'signals']], ['times, market, history', ['times', 'market', 'history']]];
   for (const coin of ['hk0700', 'nvda'] as const) for (const [half, ids] of HALVES) test(`T1p. a PHONE (390x844), ${coin}, tabs ${half}`, async ({ browser }) => {
@@ -79,8 +80,8 @@ test.describe('#2196 shown TradFi rows carry their warning and the right currenc
       await installPaidAiFence(page); await open(page, coin);
       const found = new Set<string>(); const bare: string[] = [];
       const scan = async (where: string) => { const text = await bodyText(page); for (const m of text.matchAll(/(HK)?\$\s?[\d,]+(?:\.\d+)?/g)) { const idx = m.index ?? 0; found.add(`${text.slice(Math.max(0, idx - 48), idx).replace(/\s+/g, ' ').trim().split(' ').slice(-4).join(' ')} | ${m[0].replace(/\s+/g, '')}`); if (coin === 'hk0700' && !m[1] && !/[KMBT]$/.test(m[0])) bare.push(`${where}: ${text.slice(Math.max(0, idx - 24), idx + m[0].length + 3).replace(/\s+/g, ' ')}`); } };
-      const unfold = async () => { const tg = page.locator('button.ema-all-toggle[aria-expanded="false"]'); for (let i = 0; i < (await tg.count()); i++) await tg.nth(i).click().catch(() => {}); };
-      for (const id of ids) { const t = page.locator(`[data-testid="arena-tabs"] [data-arena-tab="${id}"]`).first(); await t.scrollIntoViewIfNeeded().catch(() => {}); await t.click().catch(() => {}); await page.waitForTimeout(1200); await scan(id); await unfold(); await page.waitForTimeout(300); await scan(id); }
+      const unfold = async () => { const tg = page.locator('button.ema-all-toggle[aria-expanded="false"]'); for (let i = 0; i < (await tg.count()); i++) await tg.nth(i).click({ timeout: 3000 }).catch(() => {}); };
+      for (const id of ids) { const t = page.locator(`[data-testid="arena-tabs"] [data-arena-tab="${id}"]`).first(); await t.scrollIntoViewIfNeeded({ timeout: 3000 }).catch(() => {}); await t.click({ timeout: 3000 }).catch(() => {}); await page.waitForTimeout(1200); await scan(id); await unfold(); await page.waitForTimeout(300); await scan(id); }
       const want = coin === 'hk0700' ? /\| HK\$/ : /\| \$/; const own = [...found].filter((k) => want.test(k));
       console.log(`[tradfi T1p] ${coin} [${half}]: ${own.length} signed figures:\n  ${own.sort().join('\n  ')}\n  bare $: ${JSON.stringify([...new Set(bare)].slice(0, 6))}`);
       if (ids.includes('signals')) expect(own.length, `${coin} on a phone: only ${own.length} signed figures in the Signals tab (the live page had 6)`).toBeGreaterThanOrEqual(6);
