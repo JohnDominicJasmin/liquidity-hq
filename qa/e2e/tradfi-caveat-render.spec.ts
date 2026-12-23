@@ -27,6 +27,9 @@ const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 async function open(page: Page, coin: string) {
   await gotoSignedIn(page, `/arena?coin=${coin}&tf=1h`);
   await page.waitForTimeout(12_000);
+  /* From 981 px the EMA card's checklist (where the six figures live: the SMA filter, the daily trend, the fast / mid / slow average and the price against EMA 50) is FOLDED behind "See all N checks" (approved layout, 2026-12-22), and a folded block is not in the page text. Open it before any scan. The live build has no such toggle: nothing to open. */
+  const tg = page.locator('button.ema-all-toggle[aria-expanded="false"]'); for (let i = 0; i < (await tg.count()); i++) await tg.nth(i).click().catch(() => {});
+  await page.waitForTimeout(800);
 }
 const bodyText = (page: Page) => page.evaluate(() => document.body.innerText);
 
