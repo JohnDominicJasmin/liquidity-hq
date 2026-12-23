@@ -106,17 +106,18 @@ test.describe('Arena header verdict row at its longest words', () => {
               if (oneLine && hb.height > 52.5) out.push(`${tag}: English must be on ONE line here and the header is ${Math.round(hb.height)} px high`);
               if (link) { const lt = link.getBoundingClientRect().top; if (lt > hb.top + 52 - 4) { const lab2 = link.querySelector('span:last-child') as HTMLElement | null; const shown = !!lab2 && getComputedStyle(lab2).display !== 'none' && lab2.getBoundingClientRect().width > 2; if (shown || !(link.getAttribute('aria-label') ?? '').trim()) out.push(`${tag}: "How this page works" is on a later line (top ${Math.round(lt - hb.top)} px) and is not reduced to its "?" with a full accessible name`); } }
             }
-            if (link) { const lr = link.getBoundingClientRect(); if (lr.right > W + 0.5 || lr.left < -0.5) out.push(`${tag}: "How this page works" is outside the window (${Math.round(lr.left)}-${Math.round(lr.right)})`); const lab = link.querySelector('span:last-child') as HTMLElement | null; if (lab && lab.scrollWidth > lab.clientWidth + 1) out.push(`${tag}: the "How this page works" label is cut (${lab.scrollWidth} in ${lab.clientWidth})`); }
+            if (link) { const lr = link.getBoundingClientRect(); if (lr.right > W + 0.5 || lr.left < -0.5) out.push(`${tag}: "How this page works" is outside the window (${Math.round(lr.left)}-${Math.round(lr.right)})`); const lab = link.querySelector('span:last-child') as HTMLElement | null; if (lab && lab.scrollWidth > lab.clientWidth + 1) { /* a label folded away on purpose (only the "?" shows) is allowed when the link still has its full accessible name; any other shortening (an ellipsis) is not */ const folded = lab.clientWidth <= 2; const named = (link.getAttribute('aria-label') ?? '').trim() || (link.getAttribute('title') ?? '').trim() || (folded ? (lab.textContent ?? '').trim() : ''); if (!folded) out.push(`${tag}: the "How this page works" label is cut (${lab.scrollWidth} in ${lab.clientWidth})`); else if (!named) out.push(`${tag}: the "How this page works" label is folded away and the link has no accessible name`); } }
             else out.push(`${tag}: no "How this page works" link in the page`);
-            const rects: Array<{ id: string; l: number; r: number }> = [];
+            const rects: Array<{ id: string; l: number; r: number; t: number; b: number }> = [];
             for (const id of IDS) {
               const b = cell(id), t = txt(id), br = b.getBoundingClientRect(), tr = t.getBoundingClientRect();
               if (t.scrollWidth > t.clientWidth + 1) out.push(`${tag}: the ${id} cell text is cut (${t.scrollWidth} in ${t.clientWidth})`);
               if (tr.right > br.right + 0.5) out.push(`${tag}: the ${id} text ends at ${Math.round(tr.right)}, past its cell (${Math.round(br.right)})`);
               if (br.right > W + 0.5) out.push(`${tag}: the ${id} cell ends at ${Math.round(br.right)}, past the window`);
-              rects.push({ id, l: br.left, r: br.right });
+              rects.push({ id, l: br.left, r: br.right, t: br.top, b: br.bottom });
             }
-            rects.sort((a, b2) => a.l - b2.l); for (let i = 1; i < rects.length; i++) if (rects[i].l < rects[i - 1].r - 0.5) out.push(`${tag}: the ${rects[i - 1].id} and ${rects[i].id} cells overlap`);
+            /* two cells overlap when they share both some width and some height (cells on two rows of a wrapped row do not) */
+            for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) { const a = rects[i], b2 = rects[j]; if (a.l < b2.r - 0.5 && b2.l < a.r - 0.5 && a.t < b2.b - 0.5 && b2.t < a.b - 0.5) out.push(`${tag}: the ${a.id} and ${b2.id} cells overlap`); }
             const hh = head.getBoundingClientRect().height; heights.push([tag, Math.round((hh > 0 ? hh : row.getBoundingClientRect().height) * 10) / 10]);   /* up to 980 px .arena-head is display: contents (no box): the verdict row's height is the one that can move */
             return out;
           };
