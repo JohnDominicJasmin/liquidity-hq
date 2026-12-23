@@ -190,7 +190,7 @@ const railsMsg = (s: Awaited<ReturnType<typeof railState>>) => `lines ${s.lines}
 
 test.describe('The box does not take the chart away', () => {
   test.skip(!AUTH_READY, AUTH_SKIP_REASON);
-  test.describe.configure({ timeout: 300_000 });
+  test.describe.configure({ timeout: 720_000 });   /* the rails test makes six changes with 12 s of waiting each, twice per state: it ended at the 300 s limit ("locator.click: Test ended") on the first run */
   const fx = () => fixture('falling', 'up');
 
   for (const picked of [false, true]) test(`R. rails once each after a change of timeframe, coin${picked ? ' and strategy' : ''} (${picked ? 'Channel picked' : 'Draw Structure, nothing picked'})`, async ({ browser }) => {
