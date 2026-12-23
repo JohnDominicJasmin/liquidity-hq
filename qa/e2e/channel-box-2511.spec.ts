@@ -9,7 +9,8 @@
  * Screenshots: qa/.shots/channel-<cell>-<theme>-<width>.png. Arrows cannot be read from a canvas: "no arrow" is pinned in __tests__/channelStrategy2511.test.mts and checked by eye on the screenshots. */
 import { test, expect, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
-import { AUTH_READY, AUTH_SKIP_REASON, signedInContext, gotoSignedIn, openStrategyPanel, pickStrategy, activeStrategy } from './_auth';
+import { AUTH_READY, AUTH_SKIP_REASON, signedInContext, gotoSignedIn } from './_auth';
+import { clearSavedStrategyOfA } from './_accountState';
 import { installPaidAiFence } from './_no-paid-ai';
 import { settleForShot } from './_settle';
 import { channelCandles, type ChannelFixture } from '../fixtures/channelCandles';
@@ -84,13 +85,11 @@ for (const theme of ['light', 'dark'] as const) for (const width of [390, 1280] 
 
     test(`CB1:${theme}:${width}: BUY box on a falling channel broken up`, async ({ browser }) => {
       test.setTimeout(180_000);
+      await clearSavedStrategyOfA();   /* the NEVER-PICKED state of account A: a strategy saved by an earlier file (arena-read-on-chart left "channel") makes the picked strategy's OWN box draw and Draw Structure drop its caption and move its labels (#3529) */
       const fx = fixture('falling', 'up'), entry = fx.breakoutClose as number, swing = (fx.lastSwingInside as { price: number }).price;
       const ctx = await signedInContext(browser, 'a', { viewport: { width, height: width < 500 ? 844 : 900 } }); const page = await ctx.newPage();
       try {
         await themed(page, theme); await arm(page, fx); await gotoSignedIn(page, '/arena?coin=btc&tf=4h');
-        /* THE STRATEGY IS SET HERE, NOT INHERITED: the pick is saved on the account, and a file that ran before this one (arena-read-on-chart left "channel") made the Channel strategy's OWN box draw "Stopped" and Draw Structure leave out its duplicate and its caption (#3529). Auto is the state the caption below belongs to. */
-        await openStrategyPanel(page); await pickStrategy(page, 'auto'); await page.waitForTimeout(2_000);
-        expect(await activeStrategy(page), 'the strategy is not Auto before the box is drawn').toBe('auto');
         await drawStructure(page);
         const rec = await texts(page), L = boxLabels(rec), full = width >= 1000;
         L.stop = pickStop(rec, L.entry, swing) ?? L.stop;
@@ -114,6 +113,7 @@ for (const theme of ['light', 'dark'] as const) for (const width of [390, 1280] 
 
     test(`CB2:${theme}:${width}: no close outside the channel = no box text`, async ({ browser }) => {
       test.setTimeout(180_000);
+      await clearSavedStrategyOfA();   /* the NEVER-PICKED state of account A: a strategy saved by an earlier file (arena-read-on-chart left "channel") makes the picked strategy's OWN box draw and Draw Structure drop its caption and move its labels (#3529) */
       const fx = fixture('falling', 'none');
       const ctx = await signedInContext(browser, 'a', { viewport: { width, height: width < 500 ? 844 : 900 } }); const page = await ctx.newPage();
       try {
@@ -133,6 +133,7 @@ for (const width of [390, 1280] as const) {
 
     test(`CB3:${width}: SELL box on a rising channel broken down (stop above entry)`, async ({ browser }) => {
       test.setTimeout(180_000);
+      await clearSavedStrategyOfA();   /* the NEVER-PICKED state of account A: a strategy saved by an earlier file (arena-read-on-chart left "channel") makes the picked strategy's OWN box draw and Draw Structure drop its caption and move its labels (#3529) */
       const fx = fixture('rising', 'down'), entry = fx.breakoutClose as number, swing = (fx.lastSwingInside as { price: number }).price;
       const ctx = await signedInContext(browser, 'a', { viewport: { width, height: width < 500 ? 844 : 900 } }); const page = await ctx.newPage();
       try {
@@ -150,6 +151,7 @@ for (const width of [390, 1280] as const) {
 
     test(`CB4:${width}: layout shift when the box appears is at most 0.1`, async ({ browser }) => {
       test.setTimeout(180_000);
+      await clearSavedStrategyOfA();   /* the NEVER-PICKED state of account A: a strategy saved by an earlier file (arena-read-on-chart left "channel") makes the picked strategy's OWN box draw and Draw Structure drop its caption and move its labels (#3529) */
       const fx = fixture('falling', 'up');
       const ctx = await signedInContext(browser, 'a', { viewport: { width, height: width < 500 ? 844 : 900 } }); const page = await ctx.newPage();
       try {
