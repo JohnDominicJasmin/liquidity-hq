@@ -1136,7 +1136,7 @@ function ArenaContent() {
       coin: selectedCoin, tf: readTf, strategyId: pickedStrategyId,
       read: result && !selectionChanged && result.tf === readTf
         ? { signal: result.signal, confidence: result.confidence, reasoning: result.reasoning, analyzedAt: result.analyzedAt, tf: result.tf } : null,
-      strategyCall: def && sr && !strategyState.loading && !strategyState.error ? { verdict: sr.verdict, reason: strategyReasonText(def, sr, t) } : null,
+      strategyCall: def && sr && !strategyState.loading && !strategyState.error ? { verdict: sr.verdict, reason: strategyReasonText(def, sr, t, currencyPrefix(selectedCoin)) } : null,
       marker,
     });
   }, [selectedCoin, readTf, pickedStrategyId, result, selectionChanged, strategyState, emaSignal, t]);
@@ -1838,11 +1838,11 @@ function ArenaContent() {
         let s = ms.bias;
         if (ms.lastEvent) {
           const le = ms.lastEvent;
-          s += ` · Last: ${le.type} ${le.dir} @ $${fmtPrice(le.price)} (${le.candlesAgo === 0 ? 'current' : le.candlesAgo + 'c ago'})`;
+          s += ` · Last: ${le.type} ${le.dir} @ ${currencyPrefix(selectedCoin)}${fmtPrice(le.price)} (${le.candlesAgo === 0 ? 'current' : le.candlesAgo + 'c ago'})`;
           if (le.type === 'CHoCH') s += ' - STRUCTURE FLIP';
         }
-        if (ms.lastSwingHigh != null) s += ` · SH $${fmtPrice(ms.lastSwingHigh)}`;
-        if (ms.lastSwingLow  != null) s += ` · SL $${fmtPrice(ms.lastSwingLow)}`;
+        if (ms.lastSwingHigh != null) s += ` · SH ${currencyPrefix(selectedCoin)}${fmtPrice(ms.lastSwingHigh)}`;
+        if (ms.lastSwingLow  != null) s += ` · SL ${currencyPrefix(selectedCoin)}${fmtPrice(ms.lastSwingLow)}`;
         return s;
       })(),
       absorptionScore: (() => {
@@ -2679,7 +2679,8 @@ function ArenaContent() {
             if (!d0?.price) return <span className="arena-head-px" aria-hidden="true" />;
             return (
               <span className="arena-head-px">
-                <span className="arena-head-price">{fmtPrice(d0.price)}</span>
+                {/* A PRICE IN HONG KONG DOLLARS SAYS SO (PM, 2026-12-23): HK0700 and the other Hong Kong listings are quoted in HK$, and a bare number reads as US dollars. Every other coin stays as in the approved picture, with no sign. */}
+                <span className="arena-head-price">{currencyPrefix(selectedCoin) === '$' ? '' : currencyPrefix(selectedCoin)}{fmtPrice(d0.price)}</span>
                 <span className="arena-head-chg" data-dir={d0.change >= 0 ? 'up' : 'down'}>{`${d0.change >= 0 ? '+' : ''}${d0.change.toFixed(1)}%`}</span>
               </span>
             );
