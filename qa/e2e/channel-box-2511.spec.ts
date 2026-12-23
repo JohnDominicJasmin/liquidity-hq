@@ -28,13 +28,24 @@ async function arm(page: Page, fx: ChannelFixture) {
   await page.route('**/api/draw-structure**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ structures: [], proposals: [] }) }));
   await page.route('**/api/market/klines**', (r) => { const u = new URL(r.request().url()); if (u.searchParams.get('end')) return r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(kline(fx)) }); });
   await page.addInitScript(() => {
-    const w = window as unknown as { __texts: Array<{ t: string; x: number; y: number; w: number; f?: string }>; __cls: number; __clsAll: number };
+    const w = window as unknown as { __texts: Array<{ t: string; x: number; y: number; w: number; f?: string; h?: number; c?: string }>; __cls: number; __clsAll: number };
     w.__texts = []; w.__cls = 0; w.__clsAll = 0;
     /* FRAMES: every text is tagged with the DRAW it belongs to (canvas id . number of full clears of that canvas so far), so a recording that holds 4-5 draws can be read draw by draw (PM, release #3529: the last Entry and the first Stop of a recording can come from different draws) */
     const cid = new WeakMap<object, number>(); let nextC = 1; const clears: Record<number, number> = {};
     const idOf = (cv: object) => { let i = cid.get(cv); if (!i) { i = nextC++; cid.set(cv, i); } return i; };
     const origClear = CanvasRenderingContext2D.prototype.clearRect;
     CanvasRenderingContext2D.prototype.clearRect = function (this: CanvasRenderingContext2D, cx: number, cy: number, cw: number, ch: number) { try { const a = this.getTransform(); if (cw * a.a >= this.canvas.width * 0.9 && ch * a.d >= this.canvas.height * 0.9) { const i = idOf(this.canvas); clears[i] = (clears[i] ?? 0) + 1; } } catch { /* ignore */ } return origClear.call(this, cx, cy, cw, ch); };
+    /* BACKGROUND RECTANGLES, in drawing order, in the SAME recording as the texts (PM, release #3529: every box text stood on an 18 px blue chip, and the later chip covered the lower part of the earlier text): klinecharts draws a text's background with beginPath + roundRect (or rect) + fill; each small filled rectangle is recorded as a pseudo-text '\u0000rect' with its size and colour, at the moment it is filled, so the array order IS the drawing order */
+    let lastRect: { x: number; y: number; w: number; h: number } | null = null;
+    const rectOf = (ctx: CanvasRenderingContext2D, x: number, y: number, rw: number, rh: number) => { const tr = ctx.getTransform(); const r = ctx.canvas.getBoundingClientRect(); const sx = r.width / (ctx.canvas.width || 1), sy = r.height / (ctx.canvas.height || 1); return { x: r.left + (x * tr.a + tr.e) * sx, y: r.top + (y * tr.d + tr.f) * sy, w: rw * tr.a * sx, h: rh * tr.d * sy }; };
+    const origRR = (CanvasRenderingContext2D.prototype as unknown as { roundRect?: (...a: number[]) => void }).roundRect;
+    if (origRR) (CanvasRenderingContext2D.prototype as unknown as { roundRect: (...a: number[]) => void }).roundRect = function (this: CanvasRenderingContext2D, rx: number, ry: number, rw: number, rh: number, ...rest: number[]) { try { lastRect = rectOf(this, rx, ry, rw, rh); } catch { /* ignore */ } return (origRR as (...a: number[]) => void).call(this, rx, ry, rw, rh, ...rest); };
+    const origR = CanvasRenderingContext2D.prototype.rect;
+    CanvasRenderingContext2D.prototype.rect = function (this: CanvasRenderingContext2D, rx: number, ry: number, rw: number, rh: number) { try { lastRect = rectOf(this, rx, ry, rw, rh); } catch { /* ignore */ } return origR.call(this, rx, ry, rw, rh); };
+    const origBegin = CanvasRenderingContext2D.prototype.beginPath;
+    CanvasRenderingContext2D.prototype.beginPath = function (this: CanvasRenderingContext2D) { lastRect = null; return origBegin.call(this); };
+    const origFill = CanvasRenderingContext2D.prototype.fill;
+    CanvasRenderingContext2D.prototype.fill = function (this: CanvasRenderingContext2D, ...a: unknown[]) { try { if (lastRect && lastRect.w < 420 && lastRect.h < 40 && lastRect.h > 4) w.__texts.push({ t: '\u0000rect', x: Math.round(lastRect.x), y: Math.round(lastRect.y), w: Math.round(lastRect.w), h: Math.round(lastRect.h), c: String(this.fillStyle), f: `${idOf(this.canvas)}.${clears[idOf(this.canvas)] ?? 0}` }); lastRect = null; } catch { /* ignore */ } return (origFill as (...x: unknown[]) => void).apply(this, a); };
     const orig = CanvasRenderingContext2D.prototype.fillText;
     CanvasRenderingContext2D.prototype.fillText = function (this: CanvasRenderingContext2D, text: string, x: number, y: number, mw?: number) {
       try { const m = this.measureText(text); const tr = this.getTransform(); const r = this.canvas.getBoundingClientRect(); const sx = r.width / (this.canvas.width || 1), sy = r.height / (this.canvas.height || 1); w.__texts.push({ t: String(text), x: Math.round(r.left + (x * tr.a + tr.e) * sx), y: Math.round(r.top + (y * tr.d + tr.f) * sy), w: Math.round(m.width * tr.a * sx), f: `${idOf(this.canvas)}.${clears[idOf(this.canvas)] ?? 0}` }); if (w.__texts.length > 4000) w.__texts.splice(0, 2000); } catch { /* ignore */ }
@@ -44,7 +55,7 @@ async function arm(page: Page, fx: ChannelFixture) {
   });
 }
 
-type Rec = { t: string; x: number; y: number; w: number; f?: string };
+type Rec = { t: string; x: number; y: number; w: number; f?: string; h?: number; c?: string };
 const texts = (page: Page) => page.evaluate(() => ((window as unknown as { __texts: Rec[] }).__texts));
 const price = (s: string) => { const m = /\$\s*([\d,]+(?:\.\d+)?)/.exec(s); return m ? Number(m[1].replace(/,/g, '')) : NaN; };
 const pct = (s: string) => { const m = /\(([+-][\d.]+)%\)/.exec(s); return m ? Number(m[1]) : NaN; };
@@ -75,6 +86,13 @@ function frameProblems(rec: Rec[], side: 'BUY' | 'SELL', swing: number): { draws
     if (Math.abs(E - S) < 10) problems.push(`${tag}: Entry prints on the Stop label`);
     if (T !== undefined && Math.abs(E - T) < 10) problems.push(`${tag}: Entry prints on the Target label`);
     if (T !== undefined && Math.abs(S - T) < 10) problems.push(`${tag}: Stop prints on the Target label`);
+    /* NO LATER BACKGROUND MAY COVER THE GLYPHS OF TARGET, ENTRY OR STOP (PM, round 4): a text's own background is the rectangle recorded right before it; its glyph area is that rectangle's centre +- 5 px (the 10 px glyph box) across its width. Any rectangle recorded AFTER the text (another label's chip) that covers part of the glyph area hides part of the price. */
+    { const idx = (r?: Rec) => (r ? rs.indexOf(r) : -1);
+      for (const [name, r] of [['Entry', L.entry], ['Stop', stop], ['Target', L.target]] as const) {
+        const i = idx(r); if (i < 1) continue; const bg = rs[i - 1]; if (bg.t !== '\u0000rect') { notes.push(`${tag}: ${name} has no background rectangle before it (checked by text only)`); continue; }
+        const gx0 = bg.x, gx1 = bg.x + bg.w, gy0 = bg.y + (bg.h ?? 0) / 2 - 5, gy1 = gy0 + 10;
+        for (let j = i + 1; j < rs.length; j++) { const o = rs[j]; if (o.t !== '\u0000rect') continue; const ix = Math.min(gx1, o.x + o.w) - Math.max(gx0, o.x), iy = Math.min(gy1, o.y + (o.h ?? 0)) - Math.max(gy0, o.y); if (ix > 1 && iy > 1 && ix * iy >= 4) { problems.push(`${tag}: the ${name} price is covered by a later background (${Math.round(ix)}x${Math.round(iy)} px of its glyph area, colour ${o.c})`); break; } }
+      } }
     if (R !== undefined && R < E) problems.push(`${tag}: R:R is above Entry`);
     if (R !== undefined && [E, S, ...(T !== undefined ? [T] : [])].some((y) => Math.abs(R - y) < 10)) notes.push(`${tag}: R:R touches a price label (accepted leftover, printed)`);
     const top = Math.min(...rs.map((r) => r.y)); if ([E, S, T ?? 9999].some((y) => y - top < 29)) notes.push(`${tag}: a level within 29 px of the top edge (accepted leftover, printed)`);
@@ -104,6 +122,15 @@ async function drawStructure(page: Page) {
   const vp = page.viewportSize(); if (vp) { await page.setViewportSize({ width: vp.width, height: vp.height - 7 }); await page.waitForTimeout(700); await page.setViewportSize(vp); }
   await page.waitForTimeout(2_500);
 }
+
+/** ZOOMED PICTURE of the box (PM, round 4: the full-page pictures hid the blue chips from everyone): the context has a device scale factor of 3 when QA_SHOTS is set, and the clip is the box's labels with a margin. */
+const zoomShot = async (page: Page, name: string, rec: Rec[]) => {
+  if (!process.env.QA_SHOTS) return;
+  const L = rec.filter((r) => r.t !== '\u0000rect' && /^(Entry|Stop|Target|E$|S$|T$|S\s|T\s|R:R)/.test(r.t)); if (!L.length) return;
+  const x0 = Math.max(0, Math.min(...L.map((l) => l.x)) - 60), x1 = Math.max(...L.map((l) => l.x + l.w)) + 60, y0 = Math.max(0, Math.min(...L.map((l) => l.y)) - 40), y1 = Math.max(...L.map((l) => l.y)) + 60;
+  await page.screenshot({ path: `qa/.shots/zoom-${name}.png`, clip: { x: x0, y: y0, width: Math.min(x1 - x0, 700), height: Math.min(y1 - y0, 300) }, timeout: 20_000 }).catch(() => {});
+};
+const zoomCtx = () => (process.env.QA_SHOTS ? { deviceScaleFactor: 3 } : {});
 const themed = (page: Page, theme: string) => page.addInitScript((t) => { try { localStorage.setItem('theme', t); localStorage.setItem('lhq_lang_v1', 'en'); localStorage.setItem('lhq_analytics_consent_v1', 'denied'); } catch { /* private */ } }, theme);
 const shot = async (page: Page, name: string) => { await settleForShot(page, 'channel').catch(() => {}); await page.screenshot({ path: `qa/.shots/${name}.png`, timeout: 20_000 }).catch(() => {}); };
 
@@ -115,7 +142,7 @@ for (const theme of ['light', 'dark'] as const) for (const width of [390, 1280] 
       test.setTimeout(180_000);
       await clearSavedStrategyOfA();   /* the NEVER-PICKED state of account A: a strategy saved by an earlier file (arena-read-on-chart left "channel") makes the picked strategy's OWN box draw and Draw Structure drop its caption and move its labels (#3529) */
       const fx = fixture('falling', 'up'), entry = fx.breakoutClose as number, swing = (fx.lastSwingInside as { price: number }).price;
-      const ctx = await signedInContext(browser, 'a', { viewport: { width, height: width < 500 ? 844 : 900 } }); const page = await ctx.newPage();
+      const ctx = await signedInContext(browser, 'a', { viewport: { width, height: width < 500 ? 844 : 900 }, context: zoomCtx() }); const page = await ctx.newPage();
       try {
         await themed(page, theme); await arm(page, fx); await gotoSignedIn(page, '/arena?coin=btc&tf=4h');
         await drawStructure(page);
@@ -125,7 +152,7 @@ for (const theme of ['light', 'dark'] as const) for (const width of [390, 1280] 
         const overlaysLeft = await page.evaluate(() => document.querySelectorAll('canvas').length);
         console.log(`[BOXTEXTS] canvases ${overlaysLeft}; popup: ${((await page.locator('body').innerText()) || '').includes('Nothing proposed')}`);
         console.log(`[BOX] CB1 ${theme} ${width}: entry="${L.entry?.t}" stop="${L.stop?.t}" target="${L.target?.t}" rr="${L.rr?.t}" caption=${!!L.cap}; oracle entry ${entry.toFixed(0)} swing ${swing.toFixed(0)}`);
-        await shot(page, `channel-buy-${theme}-${width}`);
+        await shot(page, `channel-buy-${theme}-${width}`); await zoomShot(page, `buy-${theme}-${width}`, rec);
         expect(L.entry, `no Entry label drawn; recent texts: ${rec.slice(-12).map((r) => r.t).join(' | ')}`).toBeTruthy(); expect(L.stop, 'no Stop label in the box column').toBeTruthy(); expect(L.target || true).toBeTruthy();
         expect(L.cap?.t, 'the caption is not drawn').toBe(CAPTION);
         { const fp = frameProblems(rec, 'BUY', swing); console.log(`[FRAMES] CB1 ${theme} ${width}: ${fp.draws} draws read, ${fp.problems.length} problems, ${fp.notes.length} notes`); for (const n of fp.notes.slice(0, 3)) console.log(`[FRAMES] note ${n}`); expect(fp.draws, 'no complete draw with a box was recorded').toBeGreaterThan(0); expect(fp.problems, 'a draw of the BUY box has its labels in the wrong order or printed on each other').toEqual([]); }
@@ -164,14 +191,14 @@ for (const width of [390, 1280] as const) {
       test.setTimeout(180_000);
       await clearSavedStrategyOfA();   /* the NEVER-PICKED state of account A: a strategy saved by an earlier file (arena-read-on-chart left "channel") makes the picked strategy's OWN box draw and Draw Structure drop its caption and move its labels (#3529) */
       const fx = fixture('rising', 'down'), entry = fx.breakoutClose as number, swing = (fx.lastSwingInside as { price: number }).price;
-      const ctx = await signedInContext(browser, 'a', { viewport: { width, height: width < 500 ? 844 : 900 } }); const page = await ctx.newPage();
+      const ctx = await signedInContext(browser, 'a', { viewport: { width, height: width < 500 ? 844 : 900 }, context: zoomCtx() }); const page = await ctx.newPage();
       try {
         await themed(page, 'dark'); await arm(page, fx); await gotoSignedIn(page, '/arena?coin=btc&tf=4h'); await drawStructure(page);
         const rec = await texts(page), L = boxLabels(rec);
         L.stop = pickStop(rec, L.entry, swing) ?? L.stop;
         console.log(`[BOXDUMP] CB3 ${width}: ${JSON.stringify(rec.filter((r) => /Stop|Target|Entry|R:R|↑|↓|%\)|^[EST]$|^[ST]\s\$/.test(r.t)).map((r) => [r.t, Math.round(r.x), Math.round(r.y)]))}`);
         console.log(`[BOX] CB3 ${width}: entry="${L.entry?.t}" (y ${L.entry?.y}) stop="${L.stop?.t}" (y ${L.stop?.y}) target="${L.target?.t}"; oracle entry ${entry.toFixed(0)} swing ${swing.toFixed(0)}`);
-        await shot(page, `channel-sell-dark-${width}`);
+        await shot(page, `channel-sell-dark-${width}`); await zoomShot(page, `sell-dark-${width}`, rec);
         expect(L.entry && L.stop, 'a SELL box needs an Entry and a Stop label').toBeTruthy();
         expect((L.stop as Rec).y, 'a SELL stop label must sit ABOVE the entry label on screen (smaller y)').toBeLessThan((L.entry as Rec).y);
         { const fp = frameProblems(rec, 'SELL', swing); console.log(`[FRAMES] CB3 ${width}: ${fp.draws} draws read, ${fp.problems.length} problems, ${fp.notes.length} notes`); for (const n of fp.notes.slice(0, 3)) console.log(`[FRAMES] note ${n}`); expect(fp.draws, 'no complete draw with a box was recorded').toBeGreaterThan(0); expect(fp.problems, 'a draw of the SELL box has its labels in the wrong order or printed on each other').toEqual([]); }

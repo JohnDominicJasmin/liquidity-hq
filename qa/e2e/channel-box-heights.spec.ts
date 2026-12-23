@@ -31,13 +31,24 @@ async function arm(page: Page, fx: ChannelFixture) {
   await page.route('**/api/draw-structure**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ structures: [], proposals: [] }) }));
   await page.route('**/api/market/klines**', (r) => { const u = new URL(r.request().url()); if (u.searchParams.get('end')) return r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(kline(fx)) }); });
   await page.addInitScript(() => {
-    const w = window as unknown as { __texts: Array<{ t: string; x: number; y: number; w: number; f?: string }>; __cls: number; __clsAll: number };
+    const w = window as unknown as { __texts: Array<{ t: string; x: number; y: number; w: number; f?: string; h?: number; c?: string }>; __cls: number; __clsAll: number };
     w.__texts = []; w.__cls = 0; w.__clsAll = 0;
     /* FRAMES: every text is tagged with the DRAW it belongs to (canvas id . number of full clears of that canvas so far), so a recording that holds 4-5 draws can be read draw by draw (PM, release #3529: the last Entry and the first Stop of a recording can come from different draws) */
     const cid = new WeakMap<object, number>(); let nextC = 1; const clears: Record<number, number> = {};
     const idOf = (cv: object) => { let i = cid.get(cv); if (!i) { i = nextC++; cid.set(cv, i); } return i; };
     const origClear = CanvasRenderingContext2D.prototype.clearRect;
     CanvasRenderingContext2D.prototype.clearRect = function (this: CanvasRenderingContext2D, cx: number, cy: number, cw: number, ch: number) { try { const a = this.getTransform(); if (cw * a.a >= this.canvas.width * 0.9 && ch * a.d >= this.canvas.height * 0.9) { const i = idOf(this.canvas); clears[i] = (clears[i] ?? 0) + 1; } } catch { /* ignore */ } return origClear.call(this, cx, cy, cw, ch); };
+    /* BACKGROUND RECTANGLES, in drawing order, in the SAME recording as the texts (PM, release #3529: every box text stood on an 18 px blue chip, and the later chip covered the lower part of the earlier text): klinecharts draws a text's background with beginPath + roundRect (or rect) + fill; each small filled rectangle is recorded as a pseudo-text '\u0000rect' with its size and colour, at the moment it is filled, so the array order IS the drawing order */
+    let lastRect: { x: number; y: number; w: number; h: number } | null = null;
+    const rectOf = (ctx: CanvasRenderingContext2D, x: number, y: number, rw: number, rh: number) => { const tr = ctx.getTransform(); const r = ctx.canvas.getBoundingClientRect(); const sx = r.width / (ctx.canvas.width || 1), sy = r.height / (ctx.canvas.height || 1); return { x: r.left + (x * tr.a + tr.e) * sx, y: r.top + (y * tr.d + tr.f) * sy, w: rw * tr.a * sx, h: rh * tr.d * sy }; };
+    const origRR = (CanvasRenderingContext2D.prototype as unknown as { roundRect?: (...a: number[]) => void }).roundRect;
+    if (origRR) (CanvasRenderingContext2D.prototype as unknown as { roundRect: (...a: number[]) => void }).roundRect = function (this: CanvasRenderingContext2D, rx: number, ry: number, rw: number, rh: number, ...rest: number[]) { try { lastRect = rectOf(this, rx, ry, rw, rh); } catch { /* ignore */ } return (origRR as (...a: number[]) => void).call(this, rx, ry, rw, rh, ...rest); };
+    const origR = CanvasRenderingContext2D.prototype.rect;
+    CanvasRenderingContext2D.prototype.rect = function (this: CanvasRenderingContext2D, rx: number, ry: number, rw: number, rh: number) { try { lastRect = rectOf(this, rx, ry, rw, rh); } catch { /* ignore */ } return origR.call(this, rx, ry, rw, rh); };
+    const origBegin = CanvasRenderingContext2D.prototype.beginPath;
+    CanvasRenderingContext2D.prototype.beginPath = function (this: CanvasRenderingContext2D) { lastRect = null; return origBegin.call(this); };
+    const origFill = CanvasRenderingContext2D.prototype.fill;
+    CanvasRenderingContext2D.prototype.fill = function (this: CanvasRenderingContext2D, ...a: unknown[]) { try { if (lastRect && lastRect.w < 420 && lastRect.h < 40 && lastRect.h > 4) w.__texts.push({ t: '\u0000rect', x: Math.round(lastRect.x), y: Math.round(lastRect.y), w: Math.round(lastRect.w), h: Math.round(lastRect.h), c: String(this.fillStyle), f: `${idOf(this.canvas)}.${clears[idOf(this.canvas)] ?? 0}` }); lastRect = null; } catch { /* ignore */ } return (origFill as (...x: unknown[]) => void).apply(this, a); };
     const orig = CanvasRenderingContext2D.prototype.fillText;
     CanvasRenderingContext2D.prototype.fillText = function (this: CanvasRenderingContext2D, text: string, x: number, y: number, mw?: number) {
       try { const m = this.measureText(text); const tr = this.getTransform(); const r = this.canvas.getBoundingClientRect(); const sx = r.width / (this.canvas.width || 1), sy = r.height / (this.canvas.height || 1); w.__texts.push({ t: String(text), x: Math.round(r.left + (x * tr.a + tr.e) * sx), y: Math.round(r.top + (y * tr.d + tr.f) * sy), w: Math.round(m.width * tr.a * sx), f: `${idOf(this.canvas)}.${clears[idOf(this.canvas)] ?? 0}` }); if (w.__texts.length > 4000) w.__texts.splice(0, 2000); } catch { /* ignore */ }
@@ -47,7 +58,7 @@ async function arm(page: Page, fx: ChannelFixture) {
   });
 }
 
-type Rec = { t: string; x: number; y: number; w: number; f?: string };
+type Rec = { t: string; x: number; y: number; w: number; f?: string; h?: number; c?: string };
 const texts = (page: Page) => page.evaluate(() => ((window as unknown as { __texts: Rec[] }).__texts));
 const price = (s: string) => { const m = /\$\s*([\d,]+(?:\.\d+)?)/.exec(s); return m ? Number(m[1].replace(/,/g, '')) : NaN; };
 const pct = (s: string) => { const m = /\(([+-][\d.]+)%\)/.exec(s); return m ? Number(m[1]) : NaN; };
@@ -100,6 +111,13 @@ function frameProblems(rec: Rec[], side: 'BUY' | 'SELL', swing: number): { draws
     if (Math.abs(E - S) < 10) problems.push(`${tag}: Entry prints on the Stop label`);
     if (T !== undefined && Math.abs(E - T) < 10) problems.push(`${tag}: Entry prints on the Target label`);
     if (T !== undefined && Math.abs(S - T) < 10) problems.push(`${tag}: Stop prints on the Target label`);
+    /* NO LATER BACKGROUND MAY COVER THE GLYPHS OF TARGET, ENTRY OR STOP (PM, round 4): a text's own background is the rectangle recorded right before it; its glyph area is that rectangle's centre +- 5 px (the 10 px glyph box) across its width. Any rectangle recorded AFTER the text (another label's chip) that covers part of the glyph area hides part of the price. */
+    { const idx = (r?: Rec) => (r ? rs.indexOf(r) : -1);
+      for (const [name, r] of [['Entry', L.entry], ['Stop', stop], ['Target', L.target]] as const) {
+        const i = idx(r); if (i < 1) continue; const bg = rs[i - 1]; if (bg.t !== '\u0000rect') { notes.push(`${tag}: ${name} has no background rectangle before it (checked by text only)`); continue; }
+        const gx0 = bg.x, gx1 = bg.x + bg.w, gy0 = bg.y + (bg.h ?? 0) / 2 - 5, gy1 = gy0 + 10;
+        for (let j = i + 1; j < rs.length; j++) { const o = rs[j]; if (o.t !== '\u0000rect') continue; const ix = Math.min(gx1, o.x + o.w) - Math.max(gx0, o.x), iy = Math.min(gy1, o.y + (o.h ?? 0)) - Math.max(gy0, o.y); if (ix > 1 && iy > 1 && ix * iy >= 4) { problems.push(`${tag}: the ${name} price is covered by a later background (${Math.round(ix)}x${Math.round(iy)} px of its glyph area, colour ${o.c})`); break; } }
+      } }
     if (R !== undefined && R < E) problems.push(`${tag}: R:R is above Entry`);
     if (R !== undefined && [E, S, ...(T !== undefined ? [T] : [])].some((y) => Math.abs(R - y) < 10)) notes.push(`${tag}: R:R touches a price label (accepted leftover, printed)`);
     const top = Math.min(...rs.map((r) => r.y)); if ([E, S, T ?? 9999].some((y) => y - top < 29)) notes.push(`${tag}: a level within 29 px of the top edge (accepted leftover, printed)`);
@@ -108,6 +126,15 @@ function frameProblems(rec: Rec[], side: 'BUY' | 'SELL', swing: number): { draws
 }
 
 
+
+/** ZOOMED PICTURE of the box (PM, round 4: the full-page pictures hid the blue chips from everyone): the context has a device scale factor of 3 when QA_SHOTS is set, and the clip is the box's labels with a margin. */
+const zoomShot = async (page: Page, name: string, rec: Rec[]) => {
+  if (!process.env.QA_SHOTS) return;
+  const L = rec.filter((r) => r.t !== '\u0000rect' && /^(Entry|Stop|Target|E$|S$|T$|S\s|T\s|R:R)/.test(r.t)); if (!L.length) return;
+  const x0 = Math.max(0, Math.min(...L.map((l) => l.x)) - 60), x1 = Math.max(...L.map((l) => l.x + l.w)) + 60, y0 = Math.max(0, Math.min(...L.map((l) => l.y)) - 40), y1 = Math.max(...L.map((l) => l.y)) + 60;
+  await page.screenshot({ path: `qa/.shots/zoom-${name}.png`, clip: { x: x0, y: y0, width: Math.min(x1 - x0, 700), height: Math.min(y1 - y0, 300) }, timeout: 20_000 }).catch(() => {});
+};
+const zoomCtx = () => (process.env.QA_SHOTS ? { deviceScaleFactor: 3 } : {});
 const ORDER_GAP = 1;   /* neighbours must differ by at least this many px in the right order; the distance itself is Dev's (7 px) and is READ from the table, not pinned here */
 
 const canvasHeight = (page: Page) => page.evaluate(() => Math.round((document.querySelector('.klc-canvas') as HTMLElement | null)?.getBoundingClientRect().height ?? 0));
@@ -121,7 +148,7 @@ for (const [dir, breakout, side] of [['falling', 'up', 'BUY'], ['rising', 'down'
     test.setTimeout(420_000);
     await clearSavedStrategyOfA();
     const fx = fixture(dir, breakout);
-    const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 1000 }, theme: 'dark' }); const page = await ctx.newPage();
+    const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 1000 }, theme: 'dark', context: zoomCtx() }); const page = await ctx.newPage();
     try {
       await arm(page, fx); await gotoSignedIn(page, '/arena?coin=btc&tf=4h');
       if (picked) { await openStrategyPanel(page); await pickStrategy(page, 'channel'); await page.waitForTimeout(2_000); expect(await activeStrategy(page)).toBe('channel'); }
@@ -136,8 +163,9 @@ for (const [dir, breakout, side] of [['falling', 'up', 'BUY'], ['rising', 'down'
         await page.waitForTimeout(420);
         const h = await canvasHeight(page); if (h === last) continue; last = h; if (h > 480) break;
         /* PICTURES (QA_SHOTS=1, the ci.yml `screenshots` input): the chart at the chart heights where the order used to break and a few around them, for BUY and SELL */
-        if (process.env.QA_SHOTS && [260, 281, 302, 320, 344, 347, 350, 353, 380, 410, 452].some((x) => Math.abs(x - h) <= 1)) await page.locator('.klc-canvas-wrap').first().screenshot({ path: `qa/.shots/box-${side}-${picked ? 'picked' : 'never'}-H${h}.png`, timeout: 15_000 }).catch(() => {});
-        const rec = await texts(page), L = boxLabels(rec); if (!L.entry) { rows.push(`H ${h}: no Entry label`); bad.push(`H ${h}: no Entry label drawn`); continue; }
+        const rec = await texts(page), L = boxLabels(rec);
+        if (process.env.QA_SHOTS && [260, 281, 302, 320, 344, 347, 350, 353, 380, 410, 452].some((x) => Math.abs(x - h) <= 1)) { await zoomShot(page, `${side}-${picked ? 'picked' : 'never'}-H${h}`, rec); }
+        /* the labels are read first: a screenshot between the recording and the read would let a redraw in */ if (!L.entry) { rows.push(`H ${h}: no Entry label`); bad.push(`H ${h}: no Entry label drawn`); continue; }
         const swing = (fx.lastSwingInside as { price: number }).price; L.stop = pickStop(rec, L.entry, swing) ?? L.stop;
         const y = (r?: Rec) => (r ? r.y : NaN); const E = y(L.entry), S = y(L.stop), T = y(L.target), R = y(L.rr);
         rows.push(`H ${h}: entry ${E} stop ${S} target ${T} rr ${R} tight pairs ${tightPairs([L.entry, L.stop, L.target, L.rr])} tag touches ${tagTouch(rec, [L.entry, L.stop, L.target, L.rr])}`);
