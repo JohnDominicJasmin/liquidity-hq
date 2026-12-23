@@ -23,7 +23,7 @@ async function measure(browser: import('@playwright/test').Browser, label: strin
   try {
     await gotoSignedIn(page, '/arena?coin=btc&tf=15m'); await page.waitForTimeout(9000);
     const cdp = await ctx.newCDPSession(page);
-    const geo = await page.evaluate(() => { const c = (document.querySelector('.klc-canvas') ?? document.querySelector('.klc-canvas-wrap')) as HTMLElement | null; const r = c?.getBoundingClientRect(); const bar = (document.querySelector('.klc-resize-handle') as HTMLElement | null)?.getBoundingClientRect(); return { chartTop: r ? Math.round(r.top + scrollY) : -1, chartH: r ? Math.round(r.height) : -1, barBottom: bar ? Math.round(bar.bottom + scrollY) : (r ? Math.round(r.bottom + scrollY) : -1), pageH: document.documentElement.scrollHeight }; });
+    const geo = await page.evaluate(() => { const c = (document.querySelector('.klc-canvas') ?? document.querySelector('.klc-canvas-wrap')) as HTMLElement | null; const r = c?.getBoundingClientRect(); const bar = (document.querySelector('.klc-resize-handle') as HTMLElement | null)?.getBoundingClientRect(); return { chartTop: r ? Math.round(r.top + window.scrollY) : -1, chartH: r ? Math.round(r.height) : -1, barBottom: bar ? Math.round(bar.bottom + window.scrollY) : (r ? Math.round(r.bottom + window.scrollY) : -1), pageH: document.documentElement.scrollHeight }; });
     const swipe = async (name: string, x: number, y: number) => {
       await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(500); const y0 = await scrollY(page);
       await cdp.send('Input.synthesizeScrollGesture', { x, y, yDistance: -300, speed: 700, gestureSourceType: 'touch' }); await page.waitForTimeout(900);
