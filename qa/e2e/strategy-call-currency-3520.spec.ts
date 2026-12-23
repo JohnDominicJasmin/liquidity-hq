@@ -34,10 +34,13 @@ async function stubHkTickers(page: Page) {
     return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([row('HK0700USDT', 361.21), row('HK0992USDT', 9.37), row('HK0625USDT', 7.1), row('HK1810USDT', 15.4)]) });
   });
 }
+const klineLog: string[] = [];   /* every candle read of this page: served from the fixture or let through (a read that is let through means the fixture did not match it) */
 async function fixtureCandles(page: Page, symbolStart: string, price: number) {
+  klineLog.length = 0;
   const rows = buyRows(price); const N = rows.length; const tEnd = Math.floor(Date.now() / 900_000) * 900_000 - 900_000;
   await page.route('**/api/market/klines**', async (r) => {
-    const u = new URL(r.request().url()); const sym = (u.searchParams.get('symbol') ?? '').toUpperCase(); const iv = u.searchParams.get('interval'); if (!sym.startsWith(symbolStart.toUpperCase()) || (iv !== '15' && iv !== '15m')) return r.fallback();
+    const u = new URL(r.request().url()); const sym = (u.searchParams.get('symbol') ?? '').toUpperCase(); const iv = u.searchParams.get('interval'); if (!sym.startsWith(symbolStart.toUpperCase()) || (iv !== '15' && iv !== '15m')) { klineLog.push(`THROUGH ${u.searchParams.get('source')}/${sym}/${iv}`); return r.fallback(); }
+    klineLog.push(`FIXTURE ${u.searchParams.get('source')}/${sym}/${iv}`);
     const lim = Number(u.searchParams.get('limit') ?? 1000);
     if (u.searchParams.get('source') === 'binance-futures') {   /* the Binance-only rows (the Hong Kong shares) read Binance-shaped rows, oldest first */
       const arr = rows.map(([o, h, l, c], i) => { const t0 = tEnd - (N - 1 - i) * 900_000; return [t0, String(o), String(h), String(l), String(c), '100', t0 + 899_999, String(100 * c), 10, '50', String(50 * c), '0']; }).slice(-lim);
@@ -79,7 +82,7 @@ test.describe('Strategy call currency (#3520)', () => {
       await fixtureCandles(page, coin, price);
       await page.clock.setFixedTime(new Date('2026-12-26T15:00:00Z'));   /* a Saturday: the US cash market is closed */
       await go(); await pickStrategy(page, 'ema_cross').catch(() => {}); await page.waitForTimeout(9000);
-      const lines = await callBoxText(page); console.log(`[CURRENCY] C2/C3 ${coin}: ${JSON.stringify(lines).slice(0, 1000)}`);
+      const lines = await callBoxText(page); console.log(`[CURRENCY] C2/C3 ${coin}: ${JSON.stringify(lines).slice(0, 1000)}\n[CURRENCY] C2/C3 ${coin} candle reads: ${JSON.stringify(klineLog)}`);
       const reason = lines.find((l) => l.startsWith('strategy-call-reason')); const wrongIf = lines.find((l) => l.startsWith('strategy-call-invalidation')); const closed = lines.find((l) => l.startsWith('strategy-call-market-closed'));
       expect(reason, `${coin}: no reason line (no fired call on the fixed candles?): ${JSON.stringify(lines).slice(0, 500)}`).toBeTruthy(); expect(wrongIf, `${coin}: no "Wrong if" line`).toBeTruthy();
       /* THE MARKET-CLOSED NOTE IS FOR US STOCKS ONLY (lib/useStrategySignal.ts: coinKind === 'stock' && !usCashOpen): a Hong Kong row is kind 'asset', so it never shows "US market closed"; on a US stock it must. */
