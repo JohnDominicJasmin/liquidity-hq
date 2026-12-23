@@ -139,6 +139,8 @@ function frameProblems(rec: Rec[], side: 'BUY' | 'SELL', swing: number, paneTop 
 /** ZOOMED PICTURE of the box (PM, round 4: the full-page pictures hid the blue chips from everyone): the context has a device scale factor of 3 when QA_SHOTS is set, and the clip is the box's labels with a margin. */
 const zoomShot = async (page: Page, name: string, rec: Rec[]) => {
   if (!process.env.QA_SHOTS) return;
+  /* THE PICTURE IS OF THE BOX: hide what is not part of it and sits on top of the chart (the fixture banner of the page, fixed and sticky notices, the "... this window" strip), so nothing but the chart's own drawing is in the clip */
+  await page.evaluate(() => { for (const el of Array.from(document.body.querySelectorAll('*')) as HTMLElement[]) { const cs = getComputedStyle(el); const t = (el.innerText ?? '').slice(0, 120); if ((cs.position === 'fixed' || cs.position === 'sticky') || (!el.querySelector('canvas') && /E2E fixture|QA flow|this window|owned by qa\./i.test(t) && el.children.length < 6)) el.style.visibility = 'hidden'; } }).catch(() => {});
   const L = rec.filter((r) => r.t !== '\u0000rect' && /^(Entry|Stop|Target|E$|S$|T$|S\s|T\s|R:R)/.test(r.t)); if (!L.length) return;
   const x0 = Math.max(0, Math.min(...L.map((l) => l.x)) - 60), x1 = Math.max(...L.map((l) => l.x + l.w)) + 60, y0 = Math.max(0, Math.min(...L.map((l) => l.y)) - 40), y1 = Math.max(...L.map((l) => l.y)) + 60;
   await page.screenshot({ path: `qa/.shots/zoom-${name}.png`, clip: { x: x0, y: y0, width: Math.min(x1 - x0, 700), height: Math.min(y1 - y0, 300) }, timeout: 20_000 }).catch(() => {});
