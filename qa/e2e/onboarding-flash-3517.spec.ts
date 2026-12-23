@@ -1,0 +1,99 @@
+/* QA: THE SETUP SCREEN MUST NOT FLASH OVER A FINISHED ACCOUNT (#3517, found while looking at the RC3 stall on #1263).
+ *
+ * WHAT HAPPENED: OnboardingProvider set `loaded` true for a signed-out visitor; when the session then arrived late (the 8 s session wait gave up, a slow device, an expired session refreshing) the first render with
+ * the user had `loaded` still true (for nobody) and `profileComplete` false, so OnboardingGate showed "Set up your profile" for a render and took the page down; the page came back as a fresh mount (Arena strategy
+ * buttons disabled again for about 12 s, its settings read again). #3517 makes `loaded` say whom it is loaded for.
+ *
+ * WHAT THIS SPEC DOES, signed in as the Pro fixture A on /arena at 1280 px, with a MutationObserver installed before the page's own scripts:
+ *   F1 an EXPIRED stored session whose refresh (/auth/v1/token) is answered after 11 s: the 8 s wait gives up and the user arrives late. The Arena (.arena-term-wrap) is added ONCE and never removed; the setup screen
+ *      (.obw-root) is never in the page; no strategy button (data-arena-strategy) is ever removed. Control: the observer saw the Arena at all (a spec that observed nothing must not pass).
+ *   F2 a genuinely new account (the onboarding read answers "no row", writes stubbed): the setup screen DOES appear and the Arena is replaced by it, as before.
+ *   F3 a failed onboarding read (500): no setup screen, the Arena stays.
+ * NOT COVERED (stated, not hidden): signing out and in as another account in the same page life (the PR's step 3), which needs the sign-in UI of a second account; a real slow device.
+ * Red on the base build (137640669), green on #3517's head: run it on both. Dispatch-only (QA_SWEEP), project desktop. */
+import { test, expect, type Page } from '@playwright/test';
+import { signedInContext, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
+import { gotoGuarded } from './_shared';
+import { installPaidAiFence } from './_no-paid-ai';
+import { installSyntheticSocket } from './_fixtures';
+
+test.skip(!AUTH_READY, AUTH_SKIP_REASON);
+test.skip(!process.env.QA_SWEEP, 'dispatch-only: set a matrix_* input on local-db-e2e.yml');
+
+type Flash = { termAdds: number; termRemoves: number; obwAdds: number; obwFirstAtMs: number | null; stratRemoves: number; stratSeen: number; startedAt: number };
+const readFlash = (page: Page) => page.evaluate(() => (window as unknown as { __flash?: Flash }).__flash ?? null) as Promise<Flash | null>;
+
+const OBSERVER = () => {
+  try {
+    const f = { termAdds: 0, termRemoves: 0, obwAdds: 0, obwFirstAtMs: null as number | null, stratRemoves: 0, stratSeen: 0, startedAt: performance.now() };
+    (window as unknown as { __flash: typeof f }).__flash = f;
+    const hit = (n: Node, sel: string) => n.nodeType === 1 && ((n as Element).matches(sel) || !!(n as Element).querySelector(sel));
+    const count = (n: Node, sel: string) => (n.nodeType === 1 ? ((n as Element).matches(sel) ? 1 : 0) + (n as Element).querySelectorAll(sel).length : 0);
+    new MutationObserver((recs) => {
+      for (const r of recs) {
+        r.addedNodes.forEach((n) => { if (hit(n, '.arena-term-wrap')) f.termAdds++; if (hit(n, '.obw-root')) { f.obwAdds++; f.obwFirstAtMs ??= Math.round(performance.now() - f.startedAt); } f.stratSeen += count(n, '[data-arena-strategy]'); });
+        r.removedNodes.forEach((n) => { if (hit(n, '.arena-term-wrap')) f.termRemoves++; f.stratRemoves += count(n, '[data-arena-strategy]'); });
+      }
+    }).observe(document, { childList: true, subtree: true });
+  } catch { /* no observer */ }
+};
+/** The stored session made EXPIRED (expires_at in the past) before the app reads it. */
+const EXPIRE_SESSION = () => {
+  try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i)!; if (/^sb-.*-auth-token$/.test(k)) { const j = JSON.parse(localStorage.getItem(k)!); j.expires_at = Math.floor(Date.now() / 1000) - 120; localStorage.setItem(k, JSON.stringify(j)); } } } catch { /* nothing stored */ }
+};
+const ONBOARDING_URL = /\/rest\/v1\/[a-z_]*user_onboarding/;
+
+async function open(browser: import('@playwright/test').Browser) {
+  const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 900 }, theme: 'dark' });
+  await ctx.addInitScript(() => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); localStorage.setItem('lhq_lang_v1', 'en'); } catch { /* private */ } });
+  const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);
+  return { ctx, page };
+}
+
+test.describe('The setup screen does not flash over a finished account (#3517)', () => {
+  test.describe.configure({ timeout: 180_000 });
+  test.beforeEach(({}, ti) => { test.skip(ti.project.name === 'mobile', 'sets its own viewports'); });
+
+  test('F1 the session arrives late (expired, refresh answered after 11 s): the Arena mounts once, no setup screen, no strategy button removed', async ({ browser }) => {
+    const { ctx, page } = await open(browser);
+    await ctx.addInitScript(OBSERVER); await ctx.addInitScript(EXPIRE_SESSION);
+    await page.route('**/auth/v1/token**', async (r) => { await new Promise((res) => setTimeout(res, 11_000)); await r.continue().catch(() => {}); });
+    try {
+      await gotoGuarded(page, '/arena?coin=btc&tf=15m'); await page.waitForTimeout(24_000);
+      const f = await readFlash(page); expect(f, 'the observer was not installed').not.toBeNull();
+      console.log(`[FLASH] F1 ${JSON.stringify(f)}`);
+      expect(f!.termAdds, 'CONTROL: the Arena never appeared, so nothing was measured').toBeGreaterThanOrEqual(1);
+      expect(f!.obwAdds, `the setup screen (.obw-root) was in the page${f!.obwFirstAtMs != null ? ` from ${f!.obwFirstAtMs} ms` : ''}`).toBe(0);
+      expect(f!.termRemoves, 'the Arena was taken out of the page after it mounted (it was rebuilt)').toBe(0);
+      expect(f!.termAdds, 'the Arena was mounted more than once').toBe(1);
+      expect(f!.stratRemoves, 'strategy buttons were removed from the page (the row was rebuilt)').toBe(0);
+    } finally { await ctx.close().catch(() => {}); }
+  });
+
+  test('F2 a genuinely new account (the onboarding read has no row): the setup screen still appears and replaces the page', async ({ browser }) => {
+    const { ctx, page } = await open(browser); await ctx.addInitScript(OBSERVER);
+    await page.route(ONBOARDING_URL, async (r) => {
+      const m = r.request().method();
+      if (m === 'GET') return r.fulfill({ status: 406, contentType: 'application/json', body: JSON.stringify({ code: 'PGRST116', details: 'The result contains 0 rows', hint: null, message: 'JSON object requested, multiple (or no) rows returned' }) });
+      return r.fulfill({ status: 201, contentType: 'application/json', body: '[]' });   /* writes stubbed: nothing reaches the database */
+    });
+    try {
+      await gotoGuarded(page, '/arena?coin=btc&tf=15m'); await page.waitForTimeout(12_000);
+      const f = await readFlash(page); console.log(`[FLASH] F2 ${JSON.stringify(f)}`);
+      expect(f!.obwAdds, 'a new account must see the setup screen').toBeGreaterThanOrEqual(1);
+      expect(await page.locator('.obw-root').count(), 'the setup screen is not on the page at the end').toBeGreaterThan(0);
+    } finally { await ctx.close().catch(() => {}); }
+  });
+
+  test('F3 a failed onboarding read (500): no setup screen, the Arena stays', async ({ browser }) => {
+    const { ctx, page } = await open(browser); await ctx.addInitScript(OBSERVER);
+    await page.route(ONBOARDING_URL, async (r) => (r.request().method() === 'GET' ? r.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ message: 'stubbed failure' }) }) : r.fallback()));
+    try {
+      await gotoGuarded(page, '/arena?coin=btc&tf=15m'); await page.waitForTimeout(14_000);
+      const f = await readFlash(page); console.log(`[FLASH] F3 ${JSON.stringify(f)}`);
+      expect(f!.termAdds, 'CONTROL: the Arena never appeared').toBeGreaterThanOrEqual(1);
+      expect(f!.obwAdds, 'the setup screen showed after a failed read').toBe(0);
+      expect(f!.termRemoves, 'the Arena was taken out of the page').toBe(0);
+    } finally { await ctx.close().catch(() => {}); }
+  });
+});
