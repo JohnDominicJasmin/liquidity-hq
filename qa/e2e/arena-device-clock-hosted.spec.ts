@@ -6,7 +6,7 @@
  *
  * Runs ONLY against a hosted Supabase project (it skips on the local stack: dispatch ci.yml with `cloud_db` ticked and `spec` = this file; the app is built on the runner, no deployed site is touched).
  * One browser context per case, sign-in once with the password grant (planted once, so a rotated refresh token is the one the next load uses), then four loads in new pages with the page clock set to
- * the real time plus the offset (page.clock.install, running at normal pace), 14 s per load. THREE cases, in this order: K2 +30 min, K2 +2 h, K3 (+2 h, +2 h, then the clock corrected, corrected).
+ * the real time plus the offset (page.clock.install, running at normal pace), 14 s per load. TWO cases: K2 +30 min and K2 +2 h (K3, the corrected clock, is its own file: arena-device-clock-hosted-k3.spec.ts).
  * Per load: the timeframe in the address (a Pro account moved 15m -> 30m is the signed-out symptom), the plan badge, the refresh-token calls by status. Asserted after the fix: every load signed in on 15m,
  * no refresh answered 400 or 429, at most 2 refresh calls per load. Live code is expected to fail K2 +2 h and K3 (and K2 +30 min if the token life there is under 30 min).
  */
@@ -33,16 +33,4 @@ test.describe('Device clock on the HOSTED dev project (Pro account)', () => {
     });
   }
 
-  test('H-K3. the clock corrected between loads (+2 h, +2 h, right, right): signed in on every load', async ({ browser }) => {
-    const ctx = await newContext(browser);
-    try {
-      await plantSession(ctx);
-      const bad: string[] = [];
-      for (const [label, off] of [['+2 h a', 120 * MIN], ['+2 h b', 120 * MIN]] as const) { const r = await look(ctx, off, `H-K3 ${label}`); if (!signedIn(r.look)) bad.push(`${label}: ${JSON.stringify(r.look)}`); await r.page.close(); }
-      /* THE CLOCK IS REALLY CORRECTED: the browser context carries the +2 h, so the person's browser is carried into a NEW context (cookies and local storage, i.e. the rotated session) that has no clock set */
-      const ctx2 = await newContext(browser, undefined, await ctx.storageState());
-      try { for (const label of ['corrected a', 'corrected b']) { const r = await look(ctx2, null, `H-K3 ${label}`); if (!signedIn(r.look)) bad.push(`${label}: ${JSON.stringify(r.look)}`); await r.page.close(); } } finally { await ctx2.close().catch(() => {}); }
-      expect(bad).toEqual([]);
-    } finally { await ctx.close().catch(() => {}); }
-  });
 });

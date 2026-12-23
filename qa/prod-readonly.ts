@@ -199,6 +199,7 @@ export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
   'arena-used-up': 'signs in as the A fixture (a dev-project account that does not exist on production); the checks of #3507 (used-up counts, 429 cell, drag bar, shift at 768); dispatch-only (QA_SWEEP).',
   'arena-setup-chip': 'signs in as the A fixture (a dev-project account that does not exist on production); the setup chip in its two places with the inputs answered by the test (#3507); dispatch-only (QA_SWEEP).',
   'strategy-call-currency-3520': 'signs in as the A fixture (a dev-project account that does not exist on production); HK$ versus $ in the strategy call box, header and every tab on a Hong Kong and a dollar coin (#3520); dispatch-only (QA_SWEEP).',
+  'arena-device-clock-hosted-k3': 'signs in as the A fixture on the HOSTED dev project (a dev-project account that does not exist on production) and skips unless the app points at a hosted project; runs only with ci.yml cloud_db.',
   'arena-device-clock-hosted': 'signs in as the A fixture on the HOSTED dev project (a dev-project account that does not exist on production) and skips unless the app points at a hosted project; runs only with ci.yml cloud_db.',
   'channel-box-rails': 'signs in as the A fixture (a dev-project account that does not exist on production); changes timeframe, coin and strategy under the channel box; local-database runs only.',
   'channel-box-interact': 'signs in as the A fixture (a dev-project account that does not exist on production); drags chart lines under the box; local-database runs only.',
