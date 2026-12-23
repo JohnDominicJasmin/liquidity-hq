@@ -16,7 +16,9 @@ import { signedInContext, gotoSignedIn, AUTH_READY, AUTH_SKIP_REASON } from './_
 import { installPaidAiFence } from './_no-paid-ai';
 
 const H = 3_600_000;
-const VARIANTS: Array<[string, number | 'fixed']> = [['real clock', 0], ['+2 h', 2 * H], ['-2 h', -2 * H], ['+1 day', 24 * H], ['-1 day', -24 * H], ['+3 days', 72 * H], ['-3 days', -72 * H], ['FIXED Saturday 26 Dec', 'fixed']];
+const MIN = 60_000;
+/* the limit is somewhere between +0 and +2 h ahead (first run: +2 h moved 3 of 4 loads, -3 days moved none): the fine steps are there to find it */
+const VARIANTS: Array<[string, number | 'fixed']> = [['real clock', 0], ['+2 min', 2 * MIN], ['+5 min', 5 * MIN], ['+15 min', 15 * MIN], ['+30 min', 30 * MIN], ['+45 min', 45 * MIN], ['+1 h', 60 * MIN], ['+1.5 h', 90 * MIN], ['+2 h', 2 * H], ['-2 h', -2 * H], ['+1 day', 24 * H], ['-1 day', -24 * H], ['+3 days', 72 * H], ['-3 days', -72 * H], ['FIXED Saturday 26 Dec', 'fixed']];
 
 test.describe('Arena deep link timeframe (Pro account) and a wrong device clock', () => {
   test.skip(!AUTH_READY, AUTH_SKIP_REASON);
