@@ -1,4 +1,5 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { clockSkewMs, isSessionStorageKey, noteServerDateHeader, noteServerTime, shiftSessionForClock } from './serverClock.ts';
 
 let _client: SupabaseClient | null = null;
 
@@ -13,9 +14,22 @@ export const SUPABASE_BODY_TIMEOUT_MS = 60000;
 
 /** fetch with a deadline that still honours the caller's own abort signal.
  *  ONLY READS (GET/HEAD) are abandoned: a write that reaches the database but is slow to answer must not be aborted client-side, or the UI would report a failure for a row that exists and a retry would duplicate it (a journal trade, a settings save). Writes, storage uploads and auth calls keep the platform's own behaviour. */
+/** What the server's own clock says, taken from an answer that arrives anyway (lib/serverClock.ts): the Date header of a database read, and a fresh token's expires_at minus expires_in. Never throws, never changes the answer. */
+function observeServerClock(input: RequestInfo | URL, res: Response): Response {
+  try {
+    noteServerDateHeader(res.headers.get('date'));
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    if (res.ok && url.includes('/auth/v1/token')) {
+      const arrivedAt = Date.now();
+      void res.clone().json().then((b: { expires_at?: unknown; expires_in?: unknown }) => { if (typeof b.expires_at === 'number' && typeof b.expires_in === 'number') noteServerTime((b.expires_at - b.expires_in) * 1000, arrivedAt); }, () => { /* not JSON: nothing to learn */ });
+    }
+  } catch { /* observing must never break a request */ }
+  return res;
+}
+
 export function fetchWithDeadline(input: RequestInfo | URL, init?: RequestInit, ms = SUPABASE_FETCH_TIMEOUT_MS): Promise<Response> {
   const method = (init?.method ?? (typeof Request !== 'undefined' && input instanceof Request ? input.method : 'GET')).toUpperCase();
-  if (method !== 'GET' && method !== 'HEAD') return fetch(input, init);
+  if (method !== 'GET' && method !== 'HEAD') return fetch(input, init).then(res => observeServerClock(input, res));
   /* THE 15 s IS FOR THE ANSWER TO START, NOT FOR THE WHOLE BODY. AbortSignal.timeout(ms) also cuts a body that is still arriving, so a big read (a long history, a large list) on a slow phone failed with a false error
    * while data was flowing. Now: no response headers within `ms` aborts as before (the owner rule: nothing waits forever); once they arrive the body gets until SUPABASE_BODY_TIMEOUT_MS from the start, still finite. */
   const ctl = new AbortController();
@@ -34,7 +48,7 @@ export function fetchWithDeadline(input: RequestInfo | URL, init?: RequestInit, 
     ctl.signal.addEventListener('abort', () => clearTimeout(bodyTimer), { once: true });
     /* On a server or in a test runner an armed timer keeps the process alive until it fires (the body cap, 60 s, after every finished read: a unit file that made three reads took 61 s to exit). Browsers return a number with no unref, so this is a no-op there. */
     (bodyTimer as unknown as { unref?: () => void }).unref?.();
-    return res;
+    return observeServerClock(input, res);
   }, e => { clearTimeout(timer); throw e; });
 }
 
@@ -56,7 +70,15 @@ export function getSupabase(): SupabaseClient | null {
   // reliability over the token-in-URL hardening for now. If PKCE is revisited,
   // it needs real multi-browser mobile testing before going anywhere near prod
   // again, not just a local dev-machine smoke test.
-  if (!_client) _client = createClient(url, key, { global: { fetch: fetchWithDeadline } });
+  /* THE SESSION IS READ BY THE SERVER'S CLOCK (lib/serverClock.ts): the library compares the stored token's expiry, a server time, with the device clock, and a device clock that is ahead made it refresh
+     on every read and finally lose the session. This only changes what the library READS (expires_at moved by the measured skew); what is stored is untouched, and with a correct clock (skew 0) the
+     value is returned exactly as stored. */
+  const storage = typeof window !== 'undefined' ? {
+    getItem: (k: string): string | null => { try { const v = window.localStorage.getItem(k); return isSessionStorageKey(k) ? shiftSessionForClock(v, clockSkewMs()) : v; } catch { return null; } },
+    setItem: (k: string, v: string): void => { try { window.localStorage.setItem(k, v); } catch { /* storage blocked */ } },
+    removeItem: (k: string): void => { try { window.localStorage.removeItem(k); } catch { /* storage blocked */ } },
+  } : undefined;
+  if (!_client) _client = createClient(url, key, { global: { fetch: fetchWithDeadline }, ...(storage ? { auth: { storage } } : {}) });
   return _client;
 }
 
