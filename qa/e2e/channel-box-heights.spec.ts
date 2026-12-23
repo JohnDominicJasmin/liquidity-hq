@@ -107,6 +107,8 @@ for (const [dir, breakout, side] of [['falling', 'up', 'BUY'], ['rising', 'down'
         await page.evaluate(() => { (window as unknown as { __texts: unknown[] }).__texts = []; });
         await page.waitForTimeout(420);
         const h = await canvasHeight(page); if (h === last) continue; last = h; if (h > 480) break;
+        /* PICTURES (QA_SHOTS=1, the ci.yml `screenshots` input): the chart at the chart heights where the order used to break and a few around them, for BUY and SELL */
+        if (process.env.QA_SHOTS && [260, 281, 302, 320, 344, 347, 350, 353, 380, 410, 452].some((x) => Math.abs(x - h) <= 1)) await page.locator('.klc-canvas-wrap').first().screenshot({ path: `qa/.shots/box-${side}-${picked ? 'picked' : 'never'}-H${h}.png`, timeout: 15_000 }).catch(() => {});
         const rec = await texts(page), L = boxLabels(rec); if (!L.entry) { rows.push(`H ${h}: no Entry label`); bad.push(`H ${h}: no Entry label drawn`); continue; }
         const swing = (fx.lastSwingInside as { price: number }).price; L.stop = pickStop(rec, L.entry, swing) ?? L.stop;
         const y = (r?: Rec) => (r ? r.y : NaN); const E = y(L.entry), S = y(L.stop), T = y(L.target), R = y(L.rr);
