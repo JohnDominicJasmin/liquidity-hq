@@ -10778,6 +10778,11 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 @media (max-width: 640px) { .cms-oi-long { display: none; } .cms-oi-short { display: inline; } }
 
 /* A USED-UP BUTTON IS TAPPABLE BUT QUIET (PM, 2026-12-23): same look as the disabled one; it makes no request and opens the Read tab, where the counts line says why. */
+/* FROM 981 PX THE RAIL'S USED-UP BUTTONS ARE QUIET (PM, 2026-12-23): muted text (about 5:1, still readable) and the icon dimmed like the phone icons, so Quick and Deep do not look like Ask LiquidityAI and Set Alert, which work. Only used-up: a plain disabled button (while the plan loads) stays as it was, so nothing blinks on load. */
+@media (min-width: 981px) {
+  .arena-ws-rail .arena-run-row > button.arena-used-up:not(.arena-sound-link) { color: var(--txt3); }
+  .arena-ws-rail .arena-run-row > button.arena-used-up .arena-ico { opacity: 0.5; }
+}
 button.arena-fire-btn.arena-used-up { opacity: 1; background: var(--bg3); border-color: var(--bdr2); color: var(--txt3); cursor: not-allowed; }
 .arena-usedup-line { margin: 14px 0 14px; font-size: var(--fs-label); color: var(--txt2); }
 @media (min-width: 981px) { .arena-usedup-line { display: none; } }
