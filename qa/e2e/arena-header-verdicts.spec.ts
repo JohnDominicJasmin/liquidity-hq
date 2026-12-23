@@ -30,8 +30,9 @@ test.skip(!process.env.QA_SWEEP, 'dispatch-only: set a matrix_* input on local-d
 
 type Cell = 'ai' | 'confluence' | 'ema' | 'timeframes' | 'strategy';
 type Cand = { text: string; short?: string; state?: boolean };   /* state = Loading / Unavailable / Pro / Sign in / Not run yet: a word about the cell's state, not a verdict */
-const LANGS = ['en', 'ko', 'zh', 'ru'];
-const WIDTHS: Array<[number, number]> = [[981, 900], [1024, 900], [1100, 900], [1199, 900], [1200, 900], [1280, 900], [1366, 900], [1440, 900], [1600, 900], [1920, 1000], [768, 1024], [430, 932], [390, 844], [360, 780]];
+/** English is measured as the Pro account (A), the Free account (B) and signed out; ko / zh / ru signed out (a signed-in account's saved language overrides the stored one on arrival). */
+const VARIANTS: Array<{ lang: string; who: 'a' | 'b' | 'out' }> = [{ lang: 'en', who: 'a' }, { lang: 'en', who: 'b' }, { lang: 'en', who: 'out' }, { lang: 'ko', who: 'out' }, { lang: 'zh', who: 'out' }, { lang: 'ru', who: 'out' }];
+const WIDTHS: Array<[number, number]> = [[981, 900], [1024, 900], [1100, 900], [1199, 900], [1200, 900], [1280, 900], [1366, 900], [1440, 900], [1600, 900], [1920, 1000], [768, 1024], [430, 932], [390, 844], [360, 780], [320, 640]];
 
 /** Every word each cell can show, in one language (L = the label table the page itself reads). The sources are the ones the app uses: buildVerdictCells (components/ArenaVerdictRow.tsx), the Confluence
  *  publisher, MultiTFAlignment's verdict label, emaVerdictWords and the arena page's AI-read words. A confidence of 100% is the longest number. */
@@ -62,10 +63,10 @@ test.describe('Arena header verdict row at its longest words', () => {
   test.describe.configure({ timeout: 300_000 });
   test.beforeEach(({}, ti) => { test.skip(ti.project.name === 'mobile', 'sets its own viewports'); });
 
-  for (const lang of LANGS) test(`H1 ${lang}: no word of any cell can widen the page, cut a cell, overlap a cell, hide "How this page works" or change the header height (981-1920, 768, 390)`, async ({ browser }, ti) => {
+  for (const { lang, who } of VARIANTS) test(`H1 ${lang} ${who}: no word of any cell can widen the page, cut a cell, overlap a cell, hide "How this page works" or change the header height (981-1920, 768, 390, 360, 320)`, async ({ browser }, ti) => {
     /* English is measured signed in as the Pro account (every state). A signed-in account's saved language (en) overrides the stored one on arrival, so ko / zh / ru are measured SIGNED OUT: the header, its five cells and the link are the same boxes, and every word is written into them below. */
-    const signedIn = lang === 'en';
-    const ctx = signedIn ? await signedInContext(browser, 'a', { viewport: { width: 1280, height: 900 }, theme: 'dark' }) : await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const signedIn = who !== 'out'; const tag = `${lang}/${who}`;
+    const ctx = signedIn ? await signedInContext(browser, who as 'a' | 'b', { viewport: { width: 1280, height: 900 }, theme: 'dark' }) : await browser.newContext({ viewport: { width: 1280, height: 900 } });
     await ctx.addInitScript((l) => { try { localStorage.setItem('lhq_lang_v1', l); localStorage.setItem('lhq_analytics_consent_v1', 'denied'); } catch { /* private */ } }, lang);
     const base = ti.project.use.baseURL; if (base && lang !== 'en') await ctx.addCookies([{ name: 'lhq_lang', value: lang, url: base }]);   /* the arena layout reads this cookie for its first paint (lib/labels.ts LOCALE_COOKIE) */
     const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);
@@ -144,12 +145,12 @@ test.describe('Arena header verdict row at its longest words', () => {
           restore();
           return { error: '', problems, summary };
         }, { cands, oneLine: lang === 'en' && [1280, 1366, 1440].includes(w) });
-        if (r.error) bad.push(`${lang} ${w}: ${r.error}`);
-        for (const p of r.problems.slice(0, 12)) bad.push(`${lang} ${w}: ${p}`);
-        if (r.problems.length > 12) bad.push(`${lang} ${w}: ... and ${r.problems.length - 12} more`);
+        if (r.error) bad.push(`${tag} ${w}: ${r.error}`);
+        for (const p of r.problems.slice(0, 12)) bad.push(`${tag} ${w}: ${p}`);
+        if (r.problems.length > 12) bad.push(`${tag} ${w}: ... and ${r.problems.length - 12} more`);
         seen.push(`${w}: ${r.summary}`);
       }
-      console.log(`[HEADERROW] ${lang}\n  ${seen.join('\n  ')}`);
+      console.log(`[HEADERROW] ${tag}\n  ${seen.join('\n  ')}`);
       expect(bad, `the verdict row breaks at these widths / words:\n${bad.join('\n')}`).toEqual([]);
     } finally { await ctx.close().catch(() => {}); }
   });
