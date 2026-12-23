@@ -31,7 +31,7 @@ test.skip(!process.env.QA_SWEEP, 'dispatch-only: set a matrix_* input on local-d
 type Cell = 'ai' | 'confluence' | 'ema' | 'timeframes' | 'strategy';
 type Cand = { text: string; short?: string };
 const LANGS = ['en', 'ko', 'zh', 'ru'];
-const WIDTHS: Array<[number, number]> = [[981, 900], [1024, 900], [1100, 900], [1199, 900], [1200, 900], [1280, 900], [1366, 900], [1440, 900], [1600, 900], [1920, 1000], [768, 1024], [390, 844]];
+const WIDTHS: Array<[number, number]> = [[981, 900], [1024, 900], [1100, 900], [1199, 900], [1200, 900], [1280, 900], [1366, 900], [1440, 900], [1600, 900], [1920, 1000], [768, 1024], [430, 932], [390, 844], [360, 780]];
 
 /** Every word each cell can show, in one language (L = the label table the page itself reads). The sources are the ones the app uses: buildVerdictCells (components/ArenaVerdictRow.tsx), the Confluence
  *  publisher, MultiTFAlignment's verdict label, emaVerdictWords and the arena page's AI-read words. A confidence of 100% is the longest number. */
