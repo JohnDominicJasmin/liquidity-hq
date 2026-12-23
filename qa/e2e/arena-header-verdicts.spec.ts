@@ -29,7 +29,7 @@ test.skip(!AUTH_READY, AUTH_SKIP_REASON);
 test.skip(!process.env.QA_SWEEP, 'dispatch-only: set a matrix_* input on local-db-e2e.yml');
 
 type Cell = 'ai' | 'confluence' | 'ema' | 'timeframes' | 'strategy';
-type Cand = { text: string; short?: string };
+type Cand = { text: string; short?: string; state?: boolean };   /* state = Loading / Unavailable / Pro / Sign in / Not run yet: a word about the cell's state, not a verdict */
 const LANGS = ['en', 'ko', 'zh', 'ru'];
 const WIDTHS: Array<[number, number]> = [[981, 900], [1024, 900], [1100, 900], [1199, 900], [1200, 900], [1280, 900], [1366, 900], [1440, 900], [1600, 900], [1920, 1000], [768, 1024], [430, 932], [390, 844], [360, 780]];
 
@@ -39,7 +39,9 @@ function candidates(L: Record<string, string>): Record<Cell, Cand[]> {
   const g = (k: string) => L[k] ?? k;
   const loading = g('ARENA_VERDICT_LOADING'), unavailable = g('ARENA_VERDICT_UNAVAILABLE'), pro = g('ARENA_VERDICT_PRO');
   const ema = (k: string) => sentenceCase(g(k).replace(/^[^\p{L}\p{N}]+/u, '').trim());
-  return {
+  const stateWords = new Set([loading, unavailable, pro, g('ARENA_VERDICT_SIGN_IN'), g('ARENA_VERDICT_NOT_RUN')]);
+  const flag = (r: Record<Cell, Cand[]>) => { for (const k of Object.keys(r) as Cell[]) for (const c of r[k]) if (stateWords.has(c.text)) c.state = true; return r; };
+  return flag({
     ai: [
       { text: `${g('ARENA_VERDICT_LONG')} 100%` }, { text: `${g('ARENA_VERDICT_SHORT')} 100%` }, { text: `${g('ARENA_VERDICT_WAIT')} 100%` },
       { text: `${g('ARENA_VERDICT_LEAN_LONG')} 100%`, short: `${g('ARENA_VSHORT_LEAN_LONG')} 100%` }, { text: `${g('ARENA_VERDICT_LEAN_SHORT')} 100%`, short: `${g('ARENA_VSHORT_LEAN_SHORT')} 100%` },
@@ -53,7 +55,7 @@ function candidates(L: Record<string, string>): Record<Cell, Cand[]> {
     ema: [ema('EMA_SIGNAL_V_LONG_SETUP'), ema('EMA_SIGNAL_V_SHORT_SETUP'), ema('EMA_SIGNAL_V_TRENDING_LONG'), ema('EMA_SIGNAL_V_TRENDING_SHORT'), ema('EMA_SIGNAL_V_FREEZE')].map((text) => ({ text })).concat([{ text: loading }, { text: unavailable }, { text: pro }]),
     timeframes: [g('MULTI_TF_ALIGNMENT_VERDICT_BULLISH'), g('MULTI_TF_ALIGNMENT_VERDICT_BEARISH'), g('MULTI_TF_ALIGNMENT_VERDICT_CONFLICTING'), g('MULTI_TF_ALIGNMENT_VERDICT_MIXED'), loading, unavailable].map((text) => ({ text })),
     strategy: [g('ARENA_VERDICT_AUTO'), g('STRATEGY_PANEL_SET_CUSTOM'), g('ARENA_LINE_LONG'), g('ARENA_LINE_SHORT'), g('ARENA_LINE_WAIT'), loading, unavailable].map((text) => ({ text })),
-  };
+  });
 }
 
 test.describe('Arena header verdict row at its longest words', () => {
@@ -121,18 +123,21 @@ test.describe('Arena header verdict row at its longest words', () => {
             const hh = head.getBoundingClientRect().height; heights.push([tag, Math.round((hh > 0 ? hh : row.getBoundingClientRect().height) * 10) / 10]);   /* up to 980 px .arena-head is display: contents (no box): the verdict row's height is the one that can move */
             return out;
           };
-          const problems: string[] = []; const worst: Record<string, { text: string; short?: string; w: number; h: number }> = {};
+          const problems: string[] = []; const worst: Record<string, { text: string; short?: string; w: number; h: number }> = {}; const worstV: Record<string, { text: string; short?: string; w: number; h: number }> = {};
           problems.push(...check('as shown now'));
           for (const id of IDS) {
             for (const c of cands[id as keyof typeof cands]) {
               put(id, c); const br = cell(id).getBoundingClientRect(); const w2 = br.width, h2 = br.height;
               problems.push(...check(`${id} "${c.text}"${c.short ? ` (short "${c.short}")` : ''}`));
               const cur = worst[id]; if (!cur || w2 > cur.w + 0.01 || (Math.abs(w2 - cur.w) <= 0.01 && h2 > cur.h)) worst[id] = { text: c.text, short: c.short, w: w2, h: h2 };
+              if (!c.state) { const cv = worstV[id]; if (!cv || w2 > cv.w + 0.01 || (Math.abs(w2 - cv.w) <= 0.01 && h2 > cv.h)) worstV[id] = { text: c.text, short: c.short, w: w2, h: h2 }; }
               restore();
             }
           }
+          for (const id of IDS) put(id, worstV[id] ?? worst[id]);
+          problems.push(...check('ALL FIVE VERDICT WORDS (no state word)'));
           for (const id of IDS) put(id, worst[id]);
-          problems.push(...check('ALL FIVE AT THEIR LONGEST'));
+          problems.push(...check('ALL FIVE AT THEIR LONGEST (state words included: Unavailable, Loading, Pro ...)'));
           const hs = heights.map((x) => x[1]); const lo = Math.min(...hs), hi = Math.max(...hs);
           if (hi - lo > 0.5) { const tallest = heights.find((x) => x[1] === hi)![0], shortest = heights.find((x) => x[1] === lo)![0]; problems.push(`the header height changes with the words: ${lo} (${shortest}) to ${hi} (${tallest})`); }
           const summary = `widest words: ${IDS.map((id) => `${id}="${worst[id].short && innerWidth <= 980 ? worst[id].short : worst[id].text}"`).join(', ')}; header ${lo}-${hi} px`;
