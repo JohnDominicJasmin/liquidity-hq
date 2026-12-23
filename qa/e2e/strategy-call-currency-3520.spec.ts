@@ -73,17 +73,18 @@ test.describe('Strategy call currency (#3520)', () => {
     } finally { await ctx.close().catch(() => {}); }
   });
 
-  for (const [coin, price, sign] of [['hk0700', 360, 'HK$'], ['nvda', 120, '$']] as const) test(`C2/C3 ${coin}: a fired call's "Wrong if" and a closed market's note carry ${sign}`, async ({ browser }) => {
+  for (const [coin, price, sign] of [['hk0700', 360, 'HK$'], ['nvda', 120, '$']] as const) test(`C2/C3 ${coin}: a fired call's reason, "Wrong if" and (on a US stock) the closed-market note carry ${sign}`, async ({ browser }) => {
     const { ctx, page, go } = await open(browser, coin);
     try {
       await fixtureCandles(page, coin, price);
-      await page.clock.setFixedTime(new Date('2026-12-26T15:00:00Z'));   /* a Saturday: the cash market is closed */
+      await page.clock.setFixedTime(new Date('2026-12-26T15:00:00Z'));   /* a Saturday: the US cash market is closed */
       await go(); await pickStrategy(page, 'ema_cross').catch(() => {}); await page.waitForTimeout(9000);
-      const lines = await callBoxText(page); console.log(`[CURRENCY] C2/C3 ${coin}: ${JSON.stringify(lines).slice(0, 900)}`);
-      const wrongIf = lines.find((l) => l.startsWith('strategy-call-invalidation')); const closed = lines.find((l) => l.startsWith('strategy-call-market-closed'));
-      expect(wrongIf, `${coin}: no "Wrong if" line (no fired call on the fixed candles?): ${JSON.stringify(lines).slice(0, 500)}`).toBeTruthy();
-      expect(closed, `${coin}: no market-closed note on a Saturday`).toBeTruthy();
-      for (const [name, l] of [['Wrong if', wrongIf!], ['market closed', closed!]] as const) {
+      const lines = await callBoxText(page); console.log(`[CURRENCY] C2/C3 ${coin}: ${JSON.stringify(lines).slice(0, 1000)}`);
+      const reason = lines.find((l) => l.startsWith('strategy-call-reason')); const wrongIf = lines.find((l) => l.startsWith('strategy-call-invalidation')); const closed = lines.find((l) => l.startsWith('strategy-call-market-closed'));
+      expect(reason, `${coin}: no reason line (no fired call on the fixed candles?): ${JSON.stringify(lines).slice(0, 500)}`).toBeTruthy(); expect(wrongIf, `${coin}: no "Wrong if" line`).toBeTruthy();
+      /* THE MARKET-CLOSED NOTE IS FOR US STOCKS ONLY (lib/useStrategySignal.ts: coinKind === 'stock' && !usCashOpen): a Hong Kong row is kind 'asset', so it never shows "US market closed"; on a US stock it must. */
+      if (sign === '$') expect(closed, `${coin}: no market-closed note on a Saturday`).toBeTruthy(); else console.log(`[CURRENCY] ${coin}: market-closed note present: ${!!closed} (a Hong Kong row is not a US stock; none is expected)`);
+      for (const [name, l] of [['reason', reason!], ['Wrong if', wrongIf!], ...(closed ? [['market closed', closed] as const] : [])] as const) {
         if (sign === 'HK$') { expect(l, `${coin} ${name}: no HK$`).toMatch(/HK\$/); expect(bareDollars(l), `${coin} ${name}: a bare $ before a price in "${l}"`).toEqual([]); }
         else { expect(l, `${coin} ${name}: the dollar coin lost its $`).toMatch(/\$\s?\d/); expect(l, `${coin} ${name}: HK$ on a dollar coin`).not.toMatch(/HK\$/); }
       }
