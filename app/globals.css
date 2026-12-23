@@ -10251,7 +10251,7 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 
 /* THE HEADER STRIP: title, coin picker with price and change and health, the verdict row, "How this page works". Sticky under the app bar. Below 981 px: `display: contents`, the verdict row is not drawn. */
 .arena-head { display: contents; }
-.arena-verdicts, .arena-head-px, .arena-head-health { display: none; }
+.arena-verdicts, .arena-head-px, .arena-head-health, .arena-vghost { display: none; }
 @media (min-width: 981px) {
   .app-content:has(.arena-ws) { padding-top: calc(var(--appbar-h) + var(--strip-h) + var(--banner-h) + 8px); }
   .arena-head { display: flex; align-items: center; gap: 16px; position: sticky; top: calc(var(--appbar-h) + var(--strip-h) + var(--banner-h)); z-index: 30; min-height: 52px; padding: 0 12px; margin: 0 0 6px; background: var(--bg2); }
@@ -10269,7 +10269,16 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-head-chg[data-dir="up"] { color: var(--green-fg, var(--green)); }
   .arena-head-chg[data-dir="down"] { color: var(--red); }
   .arena-head-health { display: inline; font-size: var(--fs-caption); color: var(--txt3); }
-  .arena-head > .arena-verdicts { order: 2; display: flex; gap: 28px; margin-left: 18px; }
+  .arena-head > .arena-verdicts { order: 2; display: flex; gap: var(--vgap, 28px); margin-left: 18px; }
+  /* THE GHOST ROW (components/ArenaVerdictRow.tsx): every cell at the width of its LONGEST word, never shown, never in the layout (fixed, hidden): the header's fit is measured from it, so it does not change when a verdict does. The words come from the data attribute, not the DOM text, so no search for a word finds it. */
+  .arena-vghost { display: flex; position: fixed; top: 0; left: 0; visibility: hidden; pointer-events: none; gap: 0; white-space: nowrap; contain: layout style; }
+  .arena-vghost-cell { display: flex; flex-direction: column; min-height: 48px; justify-content: center; }
+  .arena-vghost-cell::before { content: attr(data-l); font-size: 11px; line-height: 1.35; height: 1.35em; overflow: hidden; white-space: pre; }
+  .arena-vghost-cell::after { content: attr(data-w); font-size: 15px; line-height: 1.3; font-weight: 600; height: 1.3em; overflow: hidden; white-space: pre; }
+  /* THE FIT (set by ArenaVerdictRow's fitHead): "two" and "wrap" = the verdict row takes its own line, as 981 to 1199 px always did. "one" = one line with the gaps it can afford (--vgap, 12 to 28 px). */
+  .arena-head[data-hfit="two"], .arena-head[data-hfit="wrap"] { flex-wrap: wrap; row-gap: 0; padding-top: 4px; }
+  .arena-head[data-hfit="two"] > .arena-verdicts, .arena-head[data-hfit="wrap"] > .arena-verdicts { order: 5; flex: 1 0 100%; margin-left: 0; padding-bottom: 4px; }
+  .arena-head[data-hfit="wrap"] > .arena-verdicts { flex-wrap: wrap; row-gap: 4px; }
   .arena-head > [data-arena-part="first-visit-hint"], .arena-head > [role="status"] { position: absolute; top: 100%; left: 0; right: 0; z-index: 31; }
   .arena-verdict { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; min-height: 48px; padding: 0; background: none; border: 0; border-radius: 0; text-align: left; font: inherit; cursor: pointer; color: var(--txt3); }
   .arena-verdict-label { font-size: 11px; line-height: 1.35; color: var(--txt3); }
@@ -10484,9 +10493,15 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-ws-rail .usage-meter-host { display: none; }
   .arena-ws-rail .usage-inline { display: block !important; }
 }
+/* THE FIRST PAINT BEFORE THE FIT HAS RUN (the page is drawn from the server's HTML, in English, before ArenaHeadFit measures): from 1200 to 1439 px the English words need the own-line layout, so it is the starting point there and the header does not move when the fit confirms it. The fit decides everything after that. */
+@media (min-width: 1200px) and (max-width: 1439px) {
+  .arena-head:not([data-hfit]) { flex-wrap: wrap; row-gap: 0; padding-top: 4px; }
+  .arena-head:not([data-hfit]) > .arena-verdicts { order: 5; flex: 1 0 100%; margin-left: 0; gap: 26px; padding-bottom: 4px; }
+}
 @media (min-width: 981px) and (max-width: 1199px) {
-  .arena-head { flex-wrap: wrap; row-gap: 0; padding-top: 4px; }
-  .arena-head > .arena-verdicts { order: 5; flex: 1 0 100%; margin-left: 0; gap: 26px; padding-bottom: 4px; }
+  /* before the fit has run (and with no script): the own-line layout this range always had */
+  .arena-head:not([data-hfit]) { flex-wrap: wrap; row-gap: 0; padding-top: 4px; }
+  .arena-head:not([data-hfit]) > .arena-verdicts { order: 5; flex: 1 0 100%; margin-left: 0; gap: 26px; padding-bottom: 4px; }
   .arena-ws-chart { grid-template-columns: minmax(0, 1fr); }
   .arena-ws-chart > .arena-ws-tf { grid-column: 1; grid-row: 4; }
   .arena-ws-body { grid-template-columns: minmax(0, 1fr); }
