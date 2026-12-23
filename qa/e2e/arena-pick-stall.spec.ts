@@ -22,7 +22,7 @@ const IDS = ['ema_stack', 'ema_cross', 'range_bounce', 'liq_sweep_mss', 'supply_
 const init = () => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); localStorage.setItem('lhq_lang_v1', 'en'); } catch { /* private */ } };
 
 /** 641 closed 15m candles, [open, high, low, close], scaled so the last close is about the runner's live ticker (70k). */
-function candleRows(kind: 'box' | 'control'): Array<[number, number, number, number]> {
+function candleRows(kind: 'box' | 'control' | 'runner'): Array<[number, number, number, number]> {
   const N = 641;
   const closes = Array.from({ length: N }, (_, i) => kind === 'box'
     ? (i <= 601 ? 200 - 0.1 * i : 200 - 0.1 * 601 + 0.5 * (i - 601)) + 1.5 * Math.sin((2 * Math.PI * i) / 24)   /* a fall, then a rise whose 50 EMA crosses above the 200 EMA exactly on the last candle */
@@ -60,7 +60,7 @@ test.describe('Strategy picks with and without a position box on the chart', () 
   test.describe.configure({ timeout: 420_000 });
   test.beforeEach(({}, ti) => { test.skip(ti.project.name === 'mobile', 'sets its own viewports'); });
 
-  for (const [kind, title] of [['box', 'S1 BOX: ema_cross has a live Buy on the fixed candles'], ['control', 'S2 CONTROL: no strategy has a live call on the fixed candles']] as const) test(`${title}; 16 picks x 2 rounds, one line per pick`, async ({ browser }) => {
+  for (const [kind, title] of [['box', 'S1 BOX: ema_cross has a live Buy on the fixed candles'], ['control', 'S2 CONTROL: no strategy has a live call on the fixed candles'], ['runner', 'S3 RUNNER DATA: the runner\'s own clock-driven candles, nothing stubbed (what RC3 gets)']] as const) test(`${title}; 16 picks x 2 rounds, one line per pick`, async ({ browser }) => {
     const rows = candleRows(kind); const last = rows.length - 1; const tEnd = Math.floor(Date.now() / 900_000) * 900_000 - 900_000;
     const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 1000 }, theme: 'dark' }); await ctx.addInitScript(init);
     await ctx.addInitScript(() => {
@@ -71,7 +71,7 @@ test.describe('Strategy picks with and without a position box on the chart', () 
       } catch { /* no observer support */ }
     });
     const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);
-    await page.route('**/api/market/klines**', async (r) => {
+    if (kind !== 'runner') await page.route('**/api/market/klines**', async (r) => {
       const u = new URL(r.request().url()); if (u.searchParams.get('symbol') !== 'BTCUSDT' || u.searchParams.get('interval') !== '15') return r.fallback();
       const lim = Number(u.searchParams.get('limit') ?? 1000); const list = rows.map(([o, h, l, c], i) => [String(tEnd - (last - i) * 900_000), String(o), String(h), String(l), String(c), '100', String(100 * c)]).reverse().slice(0, lim);
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ retCode: 0, retMsg: 'OK', result: { symbol: 'BTCUSDT', category: 'linear', list }, retExtInfo: {}, time: Date.now() }) });
