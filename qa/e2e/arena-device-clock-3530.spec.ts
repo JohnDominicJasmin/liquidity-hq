@@ -26,6 +26,22 @@ import { installPaidAiFence } from './_no-paid-ai';
 const MIN = 60_000;
 const ARENA = '/arena?coin=btc&tf=15m';
 const projectRef = () => new URL(SUPABASE_URL).hostname.split('.')[0];
+const SUPABASE_ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? '';
+
+/** SIGNED IN ONCE, THEN LEFT ALONE. The real login form cannot be driven on a runner (its captcha script is a blocked third party), so the account signs in with the password grant the form
+ *  itself ends in, and the session is stored in the context's localStorage ONCE: the init script plants it only when the key is empty, so the refresh token the library rotates is the one the
+ *  next page load finds, exactly as in a person's browser. (Planting it on every load, as signedInContext does, would hand every load the original token and make a rotation look like a 400.) */
+async function plantSession(ctx: BrowserContext) {
+  const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, { method: 'POST', headers: { apikey: SUPABASE_ANON, 'Content-Type': 'application/json' }, body: JSON.stringify({ email: FIXTURES.aEmail, password: FIXTURES.aPassword }) });
+  const session = await res.json() as Record<string, unknown>;
+  expect(session?.access_token, `sign-in failed: HTTP ${res.status}`).toBeTruthy();
+  await ctx.addInitScript(([k, v]) => { try { if (!localStorage.getItem(k)) localStorage.setItem(k, v); } catch { /* blocked */ } }, [`sb-${projectRef()}-auth-token`, JSON.stringify(session)] as [string, string]);
+}
+
+/** the captcha script of the login page is a third party the runner blocks; this answers it with a widget that succeeds at once, so the real form can be submitted (K7) */
+async function stubCaptcha(ctx: BrowserContext) {
+  await ctx.route(/challenges\.cloudflare\.com/, (r) => r.fulfill({ status: 200, contentType: 'application/javascript', body: `(function(){var n=0;window.turnstile={render:function(el,o){setTimeout(function(){try{o.callback&&o.callback('qa-captcha-token')}catch(e){}},30);return 'w'+(n++)},reset:function(){},remove:function(){},getResponse:function(){return 'qa-captcha-token'},isExpired:function(){return false},execute:function(){}};var cb=new URL(document.currentScript.src).searchParams.get('onload');if(cb&&window[cb])window[cb]();})();` }));
+}
 
 async function signInThroughTheForm(page: Page) {
   await page.goto('/login', { waitUntil: 'domcontentloaded' });
@@ -69,7 +85,7 @@ test.describe('Device clock (Pro account, token life 600 s)', () => {
   test('K1. clock right: three loads stay signed in on 15m', async ({ browser }) => {
     const ctx = await newContext(browser);
     try {
-      const p = await ctx.newPage(); await signInThroughTheForm(p); await p.close();
+      await plantSession(ctx);
       for (let i = 1; i <= 3; i++) { const r = await look(ctx, null, `K1 right clock load ${i}`); expect(signedIn(r.look), JSON.stringify(r.look)).toBe(true); await r.page.close(); }
     } finally { await ctx.close().catch(() => {}); }
   });
@@ -78,7 +94,7 @@ test.describe('Device clock (Pro account, token life 600 s)', () => {
     test(`K2. clock ${label}: four loads stay signed in on 15m, no refresh answered 400`, async ({ browser }) => {
       const ctx = await newContext(browser);
       try {
-        const p = await ctx.newPage(); await signInThroughTheForm(p); await p.close();
+        await plantSession(ctx);
         const bad: string[] = [];
         for (let i = 1; i <= 4; i++) { const r = await look(ctx, off, `K2 ${label} load ${i}`); if (!signedIn(r.look)) bad.push(`load ${i}: ${JSON.stringify(r.look)}`); await r.page.close(); }
         expect(bad, `${label}: a paying customer lost the session`).toEqual([]);
@@ -89,7 +105,7 @@ test.describe('Device clock (Pro account, token life 600 s)', () => {
   test('K3. the clock corrected between loads: signed in on every load', async ({ browser }) => {
     const ctx = await newContext(browser);
     try {
-      const p = await ctx.newPage(); await signInThroughTheForm(p); await p.close();
+      await plantSession(ctx);
       const bad: string[] = [];
       for (const [label, off] of [['+2 h a', 120 * MIN], ['+2 h b', 120 * MIN], ['corrected a', null], ['corrected b', null]] as const) { const r = await look(ctx, off, `K3 ${label}`); if (!signedIn(r.look)) bad.push(`${label}: ${JSON.stringify(r.look)}`); await r.page.close(); }
       expect(bad).toEqual([]);
@@ -99,7 +115,7 @@ test.describe('Device clock (Pro account, token life 600 s)', () => {
   test('K4. two tabs at once at +2 h, each reloaded: signed in in both', async ({ browser }) => {
     const ctx = await newContext(browser);
     try {
-      const p = await ctx.newPage(); await signInThroughTheForm(p); await p.close();
+      await plantSession(ctx);
       const [a, b] = await Promise.all([look(ctx, 120 * MIN, 'K4 tab A'), look(ctx, 120 * MIN, 'K4 tab B')]);
       await Promise.all([a.page.reload({ waitUntil: 'domcontentloaded' }), b.page.reload({ waitUntil: 'domcontentloaded' })]); await a.page.waitForTimeout(14_000);
       const after = await Promise.all([a.page, b.page].map((pg) => pg.evaluate(() => ({ tf: new URL(location.href).searchParams.get('tf'), badge: (document.querySelector('.plan-badge') as HTMLElement | null)?.className.includes('plan-badge-pro') ? 'PRO' : 'not PRO' }))));
@@ -112,7 +128,7 @@ test.describe('Device clock (Pro account, token life 600 s)', () => {
   test('K5. offline for 20 s and back at +2 h: signed in after a reload', async ({ browser }) => {
     const ctx = await newContext(browser);
     try {
-      const p = await ctx.newPage(); await signInThroughTheForm(p); await p.close();
+      await plantSession(ctx);
       const r = await look(ctx, 120 * MIN, 'K5 before offline'); expect(signedIn(r.look), JSON.stringify(r.look)).toBe(true);
       await ctx.setOffline(true); await r.page.waitForTimeout(20_000); await ctx.setOffline(false); await r.page.waitForTimeout(15_000);
       await r.page.reload({ waitUntil: 'domcontentloaded' }); await r.page.waitForTimeout(14_000);
@@ -125,7 +141,8 @@ test.describe('Device clock (Pro account, token life 600 s)', () => {
   test('K6. a session that is really over is signed out (right clock)', async ({ browser }) => {
     const ctx = await newContext(browser);
     try {
-      const p = await ctx.newPage(); await signInThroughTheForm(p);
+      await plantSession(ctx);
+      const p = await ctx.newPage(); await p.goto('/login', { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(3_000);
       await p.evaluate((ref) => { const k = `sb-${ref}-auth-token`; const s = JSON.parse(localStorage.getItem(k) ?? '{}'); s.refresh_token = 'not-a-real-refresh-token'; s.expires_at = 1; s.access_token = 'x.y.z'; localStorage.setItem(k, JSON.stringify(s)); }, projectRef());
       await p.close();
       const r = await look(ctx, null, 'K6 over session');
@@ -136,6 +153,7 @@ test.describe('Device clock (Pro account, token life 600 s)', () => {
   test('K7. sign-in with storage that refuses writes for sb-* keys: the person is in after the sign-in', async ({ browser }) => {
     const ctx = await newContext(browser, () => { const set = Storage.prototype.setItem; Storage.prototype.setItem = function (k: string, v: string) { if (String(k).startsWith('sb-')) throw new DOMException('QuotaExceededError', 'QuotaExceededError'); return set.call(this, k, v); }; });
     try {
+      await stubCaptcha(ctx);
       const p = await ctx.newPage(); await signInThroughTheForm(p).catch((e) => console.log(`[CLOCK3530] K7 sign-in did not leave /login: ${String(e).slice(0, 120)}`));
       await p.goto(ARENA, { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(14_000);
       const st = await p.evaluate(() => ({ url: location.pathname + location.search, pro: !!document.querySelector('.plan-badge-pro'), signInLink: !!document.querySelector('a[href^="/login"]') }));
@@ -161,7 +179,8 @@ test.describe('Device clock (Pro account, token life 600 s)', () => {
     test.setTimeout(900_000);
     const ctx = await newContext(browser);
     try {
-      const p = await ctx.newPage(); await signInThroughTheForm(p);
+      await plantSession(ctx);
+      const p = await ctx.newPage();
       await p.goto(ARENA, { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(630_000);
       await p.reload({ waitUntil: 'domcontentloaded' }); await p.waitForTimeout(14_000);
       const st = await p.evaluate(() => ({ tf: new URL(location.href).searchParams.get('tf'), pro: !!document.querySelector('.plan-badge-pro') }));
