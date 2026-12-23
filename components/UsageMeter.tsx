@@ -55,6 +55,25 @@ export function UsageInline() {
 }
 
 /* THE COUNTS LINE AT THE TOP OF THE READ TAB WHILE A BUTTON IS USED UP (PM, 2026-12-23; up to 980 px): the dimmed icons have no tooltip on a touch screen, so this is the reason, said where the tap sends the reader. The same words as the line beside the buttons on desktop (existing labels). Not drawn from 981 px. */
+/* The same facts as plain text, for the tooltip of a used-up button on desktop: counts and reset time, or null while nothing is used up. */
+export function useUsedUpText(): string | null {
+  const { user } = useAuth();
+  const { usage } = useGrokUsage();
+  const { t, locale } = useLabels();
+  const [resetTime, setResetTime] = useState<string | null>(null);
+  useEffect(() => {
+    const tick = () => setResetTime(nextResetLocalTime(locale));
+    tick();
+    const id = setInterval(tick, 5 * 60_000);
+    return () => clearInterval(id);
+  }, [locale]);
+  if (!user || !usage) return null;
+  const quickUp = usage.quick_limit > 0 && usage.quick_used >= usage.quick_limit;
+  const deepUp = usage.deep_limit > 0 && usage.deep_used >= usage.deep_limit;
+  if (!quickUp && !deepUp) return null;
+  return `${t('USAGE_METER_QUICK_LABEL')} ${usage.quick_used}/${usage.quick_limit}, ${t('USAGE_METER_DEEP_LABEL')} ${usage.deep_used}/${usage.deep_limit}${resetTime != null ? ` · ${t('USAGE_METER_RESET_FACT', { time: resetTime })}` : ''}`;
+}
+
 export function UsageUsedUpLine() {
   const { user } = useAuth();
   const { usage } = useGrokUsage();

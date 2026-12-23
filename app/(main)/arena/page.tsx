@@ -54,7 +54,7 @@ import LiqFeed, { type Bucket } from '@/components/LiqFeed';
 import { topClustersForCoin, acceptClusterEmission, formatClustersForPrompt } from '@/lib/liqClusters';
 import { buildLiqLevels, liqProfile } from '@/lib/liqLayers';
 import { useLiqWindow } from '@/lib/useLiqWindow';
-import UsageMeter, { UsageInline, UsageUsedUpLine } from '@/components/UsageMeter';
+import UsageMeter, { UsageInline, UsageUsedUpLine, useUsedUpText } from '@/components/UsageMeter';
 import ArenaSoundLink from '@/components/ArenaSoundLink';
 import { useEMAStrategy, strategyToGrokLine, STRATEGY_LOADING, StrategySignal, DEFAULT_FILTER_PARAMS, STRICT_FILTER_PARAMS, SIGNAL_OLD_BARS } from '@/lib/useEMAStrategy';
 import { fetchBybitKlinesRetry } from '@/lib/bybitKlines';
@@ -2384,6 +2384,7 @@ function ArenaContent() {
     if (!user) { window.location.href = signInWallHref(`/arena?coin=${selectedCoin}&tf=${readTf}`, '/arena'); return; }
     setUpgradeGate(t('ARENA_GATE_FEATURE_ON_COIN', { feature, coin: selectedCoin.toUpperCase() }));
   };
+  const usedUpText = useUsedUpText();
   const runGate = {
     quick: {
       locked: (!user && !authLoading) || coinLocked,
@@ -3397,7 +3398,7 @@ function ArenaContent() {
           aria-disabled={runGate.quick.locked || runGate.quick.usedUp || undefined}
           onClick={() => { setPtab('ai-read'); if (runGate.quick.locked) runGate.quick.onLocked(); else if (!runGate.quick.usedUp) runStrategy('quick', strategySelection); }}
           style={{ width: 'auto', marginBottom: 0 }}
-          title={runGate.quick.title}
+          title={runGate.quick.usedUp && !runGate.quick.locked && usedUpText ? usedUpText : runGate.quick.title}
           aria-busy={(readLoading && readMode === 'quick') || undefined}
         >
           <RunIcon kind="quick" />
@@ -3419,7 +3420,7 @@ function ArenaContent() {
           aria-disabled={runGate.deep.locked || runGate.deep.usedUp || undefined}
           onClick={() => { setPtab('ai-read'); if (runGate.deep.locked) runGate.deep.onLocked(); else if (!runGate.deep.usedUp) runStrategy('deep', strategySelection); }}
           style={{ width: 'auto', marginBottom: 0 }}
-          title={runGate.deep.title}
+          title={runGate.deep.usedUp && !runGate.deep.locked && usedUpText ? usedUpText : runGate.deep.title}
           aria-busy={(readLoading && readMode === 'deep') || undefined}
         >
           <RunIcon kind="deep" />

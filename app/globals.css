@@ -1813,8 +1813,8 @@ body.ticker-on .breaking-alert { top: calc(var(--appbar-h) + var(--strip-h) + 32
   color: var(--accent); font-size: var(--fs-label); font-weight: 700; cursor: pointer; margin-bottom: 0; transition: color 0.15s, background-color 0.15s, border-color 0.15s, box-shadow 0.15s, opacity 0.15s, transform 0.15s;
 }
 button.arena-fire-btn:disabled { opacity: 1; background: var(--bg3); border-color: var(--bdr2); color: var(--txt3); cursor: not-allowed; }
-.arena-fire-btn:not(:disabled):hover { background: rgba(26,122,255,0.12); border-color: var(--accent); }
-.arena-fire-btn:not(:disabled):active { transform: scale(0.98); }
+.arena-fire-btn:not(:disabled):not(.arena-used-up):hover { background: rgba(26,122,255,0.12); border-color: var(--accent); }
+.arena-fire-btn:not(:disabled):not(.arena-used-up):active { transform: scale(0.98); }
 /* Quick mode button (#513): was a green tint, which reads as a bullish signal
    next to the Deep Research / Unlock-with-Pro row, not an interactive state.
    Green means up/long/bullish in this product - never "interactive". Quick
@@ -10360,8 +10360,8 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-ws-rail { gap: 6px; }
   .arena-ws-rail .arena-run-row { display: grid !important; grid-template-columns: 1fr 1fr; gap: 8px !important; margin: 0 !important; padding: 12px 12px 10px; background: var(--bg2); align-items: center; }
   .arena-ws-rail .arena-run-row > button:not(.arena-sound-link) { height: 40px; min-height: 40px; width: 100%; margin: 0; padding: 0 8px; border: 0; border-radius: 4px; background: var(--bg4) !important; color: var(--txt); font-size: 12px; font-weight: 600; box-shadow: none; }
-  .arena-ws-rail .arena-run-row > button:not(.arena-sound-link):hover:not(:disabled) { filter: brightness(1.15); }
-  .arena-ws-rail .arena-run-row > .arena-quick-btn:not(:disabled):not(.arena-deep-locked) { background: var(--accent-solid) !important; color: var(--on-accent); }
+  .arena-ws-rail .arena-run-row > button:not(.arena-sound-link):hover:not(:disabled):not([aria-disabled="true"]) { filter: brightness(1.15); }
+  .arena-ws-rail .arena-run-row > .arena-quick-btn:not(:disabled):not(.arena-deep-locked):not(.arena-used-up) { background: var(--accent-solid) !important; color: var(--on-accent); }
   .arena-ws-rail .arena-run-row .usage-inline { grid-column: 1; margin: 0 !important; font-size: 12px; color: var(--txt3); text-align: left !important; white-space: normal !important; }
   .arena-sound-link { display: inline-block; grid-column: 2; justify-self: end; padding: 0; min-height: 24px; background: none; border: 0; color: var(--txt3); font: inherit; font-size: 12px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
   .arena-sound-link:hover { color: var(--txt); }
@@ -10779,13 +10779,13 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 
 /* A USED-UP BUTTON IS TAPPABLE BUT QUIET (PM, 2026-12-23): same look as the disabled one; it makes no request and opens the Read tab, where the counts line says why. */
 button.arena-fire-btn.arena-used-up { opacity: 1; background: var(--bg3); border-color: var(--bdr2); color: var(--txt3); cursor: not-allowed; }
-button.arena-fire-btn.arena-used-up:hover, button.arena-fire-btn.arena-used-up:active { background: var(--bg3); border-color: var(--bdr2); transform: none; }
-.arena-usedup-line { margin: 0 0 8px; font-size: var(--fs-label); color: var(--txt2); }
+.arena-usedup-line { margin: 14px 0 14px; font-size: var(--fs-label); color: var(--txt2); }
 @media (min-width: 981px) { .arena-usedup-line { display: none; } }
 @media (max-width: 980px) { .arena-term-wrap .arena-below-chart > [data-arena-part="used-up-line"] { order: 10; } }
 
 /* THE SETUP CHIP UP TO 640 PX is in the chart's top-left notes, not in the one-row toolbar (it squeezed the timeframes to two; PM, 2026-12-23). From 641 px it stays in the toolbar. */
-.klc-sq-note { display: none; }
+/* The note sits on the same solid ground as the other notes in the stack (--bg1), so the chart lines do not run through the words. */
+.klc-sq-note { display: none; background: var(--bg1); border-radius: 6px; width: fit-content; }
 @media (max-width: 640px) {
   .klc-toolbar > .sq-badge { display: none; }
   .klc-sq-note { display: block; }
