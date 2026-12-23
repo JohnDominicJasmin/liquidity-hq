@@ -10282,7 +10282,9 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   /* the link stays at the right end of the FIRST line (never a line of its own): it comes before the verdict row, which is on the second line */
   .arena-head[data-hfit="two"] > [data-arena-part="title-howto"] > div > span, .arena-head[data-hfit="wrap"] > [data-arena-part="title-howto"] > div > span { order: 3; }
   .arena-head[data-hfit="two"] > .arena-verdicts, .arena-head[data-hfit="wrap"] > .arena-verdicts { order: 5; flex: 1 0 100%; margin-left: 0; padding-bottom: 4px; }
-  .arena-head[data-hfit="wrap"] > .arena-verdicts { flex-wrap: wrap; row-gap: 4px; }
+  /* "wrap": the five cells at their longest words do not fit side by side even at 12 px gaps on this device's fonts (a language whose letters are wider, or a system font that is): the words may take TWO lines, with the height of two lines reserved from the start, so the header stays two lines high and nothing moves when a verdict changes. */
+  .arena-head[data-hfit="wrap"] .arena-verdict-text { white-space: normal; overflow-wrap: break-word; }
+  .arena-head[data-hfit="wrap"] > .arena-verdicts { min-height: 58px; align-items: flex-start; }
   .arena-head > [data-arena-part="first-visit-hint"], .arena-head > [role="status"] { position: absolute; top: 100%; left: 0; right: 0; z-index: 31; }
   .arena-verdict { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; min-height: 48px; padding: 0; background: none; border: 0; border-radius: 0; text-align: left; font: inherit; cursor: pointer; color: var(--txt3); }
   .arena-verdict-label { font-size: 11px; line-height: 1.35; color: var(--txt3); }

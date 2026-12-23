@@ -12,6 +12,7 @@ import { sentenceCase } from '@/lib/sentenceCase';
  *   1. the gaps between the cells (28 px down to 12 px), and the empty width the price block used to reserve (150 px, the longest real price and change need 140);
  *   2. "How this page works" shows only its "?" (the same button: the full name stays for screen readers and as its tooltip);
  *   3. only then the verdict row takes its own line (the layout 981 to 1199 px always had), the link at the right end of the FIRST line. Never a third line.
+ *   4. a language or system font so wide that even that does not fit: the words of a cell may take two lines (the height of two lines reserved), still on that one verdict line.
  * It re-fits when the header is resized, the language changes or a font arrives.
  *
  * EVERY WORD A CELL CAN SAY, mirroring buildVerdictCells (components/ArenaVerdictRow.tsx) and the panels that publish into it: the AI read words with a 100% confidence, the Confluence and EMA ribbon verdicts (sentence-cased like the panels
