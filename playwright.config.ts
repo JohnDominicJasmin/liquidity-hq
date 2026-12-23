@@ -209,7 +209,7 @@ export default defineConfig({
     // browser context and request the suite makes presents it. NEVER sent to production (the gate is not set there and the team password must not leave the team's own sites), and only to the ORIGIN under test,
     // so a request to any other host (an exchange, a CDN) never carries it. The user name is ignored by the gate.
     ...(BASE_URL && !TARGETS_PRODUCTION && process.env.SITE_GATE_PASSWORD ? { httpCredentials: { username: 'team', password: process.env.SITE_GATE_PASSWORD, origin: new URL(BASE_URL).origin, send: 'always' as const } } : {}),
-    trace: 'retain-on-failure',
+    trace: 'off',
     screenshot: 'only-on-failure',
     video: 'off',
     // Free-plan Render services sleep when idle; the wake-up request is slow
