@@ -43,6 +43,7 @@ import MarketStructure, { MSData } from '@/components/MarketStructure';
 import AbsorptionDetector, { AbsorptionData } from '@/components/AbsorptionDetector';
 import EMASignal, { emaVerdictWords } from '@/components/EMASignal';
 import ArenaVerdictRow from '@/components/ArenaVerdictRow';
+import ArenaHeadFit from '@/components/ArenaHeadFit';
 import ArenaSoundPrompt from '@/components/ArenaSoundPrompt';
 import ArenaSoundLockChip from '@/components/ArenaSoundLockChip';
 import { normaliseSoundPrefs } from '@/lib/arenaSoundPrefs';
@@ -3010,6 +3011,7 @@ function ArenaContent() {
           strategy: { picked: !!findStrategy(arenaStrategy), custom: !findStrategy(arenaStrategy) && strategySelection.length > 0, loading: strategyState.loading, unavailable: !!(strategyState.unavailable || strategyState.error || strategyState.unsupportedTf), side: sideOfStrategy(strategyState) },
         }}
       />
+      <ArenaHeadFit />
       </div>
 
       {/* ── TRADFI NOTE: what this instrument is, and the one fact that is easy to get wrong ──
