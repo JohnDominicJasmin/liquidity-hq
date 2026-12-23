@@ -54,7 +54,10 @@ test.describe('Device clock (Pro account, token life 600 s)', () => {
     try {
       await plantSession(ctx);
       const bad: string[] = [];
-      for (const [label, off] of [['+2 h a', 120 * MIN], ['+2 h b', 120 * MIN], ['corrected a', null], ['corrected b', null]] as const) { const r = await look(ctx, off, `K3 ${label}`); if (!signedIn(r.look)) bad.push(`${label}: ${JSON.stringify(r.look)}`); await r.page.close(); }
+      for (const [label, off] of [['+2 h a', 120 * MIN], ['+2 h b', 120 * MIN]] as const) { const r = await look(ctx, off, `K3 ${label}`); if (!signedIn(r.look)) bad.push(`${label}: ${JSON.stringify(r.look)}`); await r.page.close(); }
+      /* THE CLOCK IS REALLY CORRECTED: the browser context carries the +2 h, so the person's browser is carried into a NEW context (cookies and local storage, i.e. the rotated session) that has no clock set */
+      const ctx2 = await newContext(browser, undefined, await ctx.storageState());
+      try { for (const label of ['corrected a', 'corrected b']) { const r = await look(ctx2, null, `K3 ${label}`); if (!signedIn(r.look)) bad.push(`${label}: ${JSON.stringify(r.look)}`); await r.page.close(); } } finally { await ctx2.close().catch(() => {}); }
       expect(bad).toEqual([]);
     } finally { await ctx.close().catch(() => {}); }
   });

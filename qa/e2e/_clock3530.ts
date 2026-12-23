@@ -33,13 +33,13 @@ export async function signInThroughTheForm(page: Page) {
   await page.waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: 45_000 });
   await page.waitForTimeout(3_000);
 }
-export const newContext = async (browser: import('@playwright/test').Browser, init?: () => void) => {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 1000 } });
+export const newContext = async (browser: import('@playwright/test').Browser, init?: () => void, storageState?: Awaited<ReturnType<BrowserContext['storageState']>>) => {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 1000 }, ...(storageState ? { storageState } : {}) });
   await ctx.addInitScript(() => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); localStorage.setItem('lhq_lang_v1', 'en'); } catch { /* private */ } });
   if (init) await ctx.addInitScript(init);
   return ctx;
 };
-export type Look = { tf: string | null; badge: string; tokens: Record<string, number>; clockOffsetMin: number };
+export type Look = { tf: string | null; badge: string; tokens: Record<string, number>; clockOffsetMin: number; wantOffsetMin: number };
 export async function look(ctx: BrowserContext, offsetMs: number | null, label: string, hold = 0): Promise<{ page: Page; look: Look }> {
   const page = await ctx.newPage(); await installPaidAiFence(page);
   const tokens: Record<string, number> = {};
@@ -50,11 +50,14 @@ export async function look(ctx: BrowserContext, offsetMs: number | null, label: 
   const tf = new URL(page.url()).searchParams.get('tf');
   const badge = await page.evaluate(() => { const b = document.querySelector('.plan-badge') as HTMLElement | null; return b ? `${b.className.includes('plan-badge-pro') ? 'PRO' : b.className.includes('plan-badge-free') ? 'FREE' : 'other'}` : 'none'; });
   const clockOffsetMin = Math.round((await page.evaluate(() => Date.now()) - Date.now()) / MIN);
-  const l = { tf, badge, tokens, clockOffsetMin };
-  console.log(`[CLOCK3530] ${label}: tf ${tf}, badge ${badge}, refresh calls ${JSON.stringify(tokens)}, page clock ${clockOffsetMin} min from real`);
+  /* THE CLOCK IS ASSERTED, EVERY LOAD: page.clock belongs to the browser CONTEXT, so a page opened after a +2 h page in the same context is still at +2 h even when no offset is asked for (the first K3 read "corrected" loads that were still at +2 h). A load whose clock is not the one the case wants is not a load of that case. */
+  const wantOffsetMin = Math.round((offsetMs ?? 0) / MIN);
+  const l = { tf, badge, tokens, clockOffsetMin, wantOffsetMin };
+  console.log(`[CLOCK3530] ${label}: tf ${tf}, badge ${badge}, refresh calls ${JSON.stringify(tokens)}, page clock ${clockOffsetMin} min from real (wanted ${wantOffsetMin})`);
   return { page, look: l };
 }
 /* at most 2 refresh calls per load: live code at +2 h made 20-29 in ONE load (a storm that rotates the refresh token every time and trips the hosted project's rate limit), the fix makes 1 */
 export const refreshCalls = (l: Look) => Object.values(l.tokens).reduce((a, b) => a + b, 0);
-export const signedIn = (l: Look) => l.badge === 'PRO' && l.tf === '15m' && !('400' in l.tokens) && !('429' in l.tokens) && refreshCalls(l) <= 2;
+export const clockOk = (l: Look) => Math.abs(l.clockOffsetMin - l.wantOffsetMin) <= 1;
+export const signedIn = (l: Look) => clockOk(l) && l.badge === 'PRO' && l.tf === '15m' && !('400' in l.tokens) && !('429' in l.tokens) && refreshCalls(l) <= 2;
 
