@@ -140,7 +140,7 @@ test.describe('Arena header verdict row at its longest words', () => {
           problems.push(...check('ALL FIVE AT THEIR LONGEST (state words included: Unavailable, Loading, Pro ...)'));
           const hs = heights.map((x) => x[1]); const lo = Math.min(...hs), hi = Math.max(...hs);
           if (hi - lo > 0.5) { const tallest = heights.find((x) => x[1] === hi)![0], shortest = heights.find((x) => x[1] === lo)![0]; problems.push(`the header height changes with the words: ${lo} (${shortest}) to ${hi} (${tallest})`); }
-          const summary = `widest words: ${IDS.map((id) => `${id}="${worst[id].short && innerWidth <= 980 ? worst[id].short : worst[id].text}"`).join(', ')}; header ${lo}-${hi} px`;
+          const summary = `widest words: ${IDS.map((id) => `${id}="${worst[id].short && innerWidth <= 980 ? worst[id].short : worst[id].text}"`).join(', ')}; verdict-only set: ${IDS.map((id) => `${id}="${(worstV[id] ?? worst[id]).short && innerWidth <= 980 ? (worstV[id] ?? worst[id]).short : (worstV[id] ?? worst[id]).text}"`).join(', ')}; header ${lo}-${hi} px`;
           restore();
           return { error: '', problems, summary };
         }, { cands, oneLine: lang === 'en' && [1280, 1366, 1440].includes(w) });
