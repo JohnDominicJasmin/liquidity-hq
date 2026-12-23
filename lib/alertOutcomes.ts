@@ -24,6 +24,10 @@ export interface FireForOutcome {
   firedAt?: string;
   /* The venue whose candles the fire was judged on (`binance-futures`, `bybit`, `okx`): the nullable `source` column of the fire log, written for strategy fires only. Rows before the column read as Binance futures. */
   source?: string;
+  /* WHAT THE ARENA SHOWED for a strategy fire (nullable columns `entry`, `stop`, `target`, additive; PM 2026-12-24): the entry, the stop (the "wrong if" level) and the target of the call, as the strategy returned them. A rule that shows no entry or no target stores null, never a made-up one. `price` stays the price the outcome is measured from. Nothing reads them yet. */
+  entry?: number | null;
+  stop?: number | null;
+  target?: number | null;
   /* How much agreement existed for this coin in the same scan - see the
      migration 20260801a comment for why this rather than the Arena Confluence
      Score (which the cron cannot compute: its Order Flow factor needs data that
@@ -109,14 +113,20 @@ export async function persistAlertFires(fires: FireForOutcome[]): Promise<FireLo
       metric_value:   f.metricValue   ?? null,
       threshold_kind: f.thresholdKind ?? null,
       ...(f.source ? { source: f.source } : {}),
+      ...(f.entry != null && Number.isFinite(f.entry) ? { entry: f.entry } : {}),
+      ...(f.stop != null && Number.isFinite(f.stop) ? { stop: f.stop } : {}),
+      ...(f.target != null && Number.isFinite(f.target) ? { target: f.target } : {}),
     }));
     let { error } = await admin.from(T.alert_fires).insert(rows);
     /* A DEPLOY THAT RUNS BEFORE ITS MIGRATION MUST NOT STOP THE FIRE LOG (#1651): if the only problem is that metric_value / threshold_kind do not exist yet, store the fires without them (null = not recorded) rather than losing them. */
-    /* The two metric columns go together (one migration added both); `source` (a later, separate migration) is left out only when the error names it, so a missing `source` never costs the metric values. */
-    const msg = error?.message ?? '';
-    const gone = [...(/metric_value|threshold_kind/.test(msg) ? ['metric_value', 'threshold_kind'] : []), ...(/\bsource\b/.test(msg) ? ['source'] : [])];
-    if (error && gone.length > 0) {
-      ({ error } = await admin.from(T.alert_fires).insert(rows.map(r => Object.fromEntries(Object.entries(r).filter(([k]) => !gone.includes(k))) as typeof r)));
+    /* The two metric columns go together (one migration added both); `source`, `entry`, `stop` and `target` (a later migration) are left out one by one, only when the error names them, so a missing one never costs the others. The database names one missing column per error, so this retries until the insert works or no known column is named. */
+    let attemptRows: Array<Record<string, unknown>> = rows;
+    for (let attempt = 0; attempt < 6 && error; attempt++) {
+      const msg = error.message ?? '';
+      const gone = [...(/metric_value|threshold_kind/.test(msg) ? ['metric_value', 'threshold_kind'] : []), ...['source', 'entry', 'stop', 'target'].filter(c => new RegExp(`\\b${c}\\b`).test(msg))];
+      if (gone.length === 0) break;
+      attemptRows = attemptRows.map(r => Object.fromEntries(Object.entries(r).filter(([k]) => !gone.includes(k))));
+      ({ error } = await admin.from(T.alert_fires).insert(attemptRows as typeof rows));
     }
     /* THE INSERT'S ERROR IS COUNTED, NOT DROPPED (#1651): a failed insert (or a column that is missing because a migration was not applied first) used to look exactly like a quiet scan. */
     if (error) tally.failed = toInsert.length; else tally.stored = toInsert.length;
