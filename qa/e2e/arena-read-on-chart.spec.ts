@@ -97,6 +97,7 @@ test.describe('Arena read on chart', () => {
 
   test('RC3 a strategy with a live call draws the position box and its caption; Clear removes it; a Wait draws none', async ({ browser }, ti) => {
     const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 1000 }, theme: 'dark' }); await ctx.addInitScript(init);
+    await ctx.addInitScript(() => { try { const w = window as unknown as { __lhqLong: Array<[number, number]> }; w.__lhqLong = []; new PerformanceObserver((l) => { for (const e of l.getEntries()) w.__lhqLong.push([Math.round(e.startTime), Math.round(e.duration)]); }).observe({ entryTypes: ['longtask'] }); } catch { /* no longtask support */ } });   /* if a pick times out, pickStrategy prints the long tasks [start ms, length ms] */
     const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);
     try {
       await gotoSignedIn(page, '/arena?coin=btc&tf=15m'); await openStrategyPanel(page); await page.waitForTimeout(8000);

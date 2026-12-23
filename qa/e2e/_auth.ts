@@ -616,11 +616,29 @@ export async function openStrategyPanel(page: import('@playwright/test').Page): 
   if ((await btn.getAttribute('aria-expanded')) !== 'true') { await btn.click(); await page.waitForTimeout(500); }
 }
 
+/** WHAT THE ROW LOOKED LIKE when a strategy button could not be scrolled to (RC3 timed out here in 2 of 5 desktop runs, with no trace kept): is the page's main thread busy (a round trip that does not come back in 3 s), where is the button and what is drawn over its centre, how far the row has scrolled, and any long task seen since the page began (only when the spec installed window.__lhqLong). A screenshot is attached to the test. */
+async function pickDiagnosis(page: import('@playwright/test').Page, id: string): Promise<string> {
+  const t0 = Date.now();
+  const probe = page.evaluate((sid) => {
+    const b = document.querySelector(`[data-arena-part="strategy-picker"] [data-arena-strategy="${sid}"]`) as HTMLElement | null;
+    if (!b) return { found: false };
+    const r = b.getBoundingClientRect(); const row = b.parentElement as HTMLElement | null; const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const top = document.elementFromPoint(cx, cy) as HTMLElement | null;
+    const name = (e: HTMLElement | null) => (e ? `${e.tagName.toLowerCase()}${e.getAttribute('data-testid') ? '[' + e.getAttribute('data-testid') + ']' : ''}.${String(e.className).slice(0, 60)}` : null);
+    const w = window as unknown as { __lhqLong?: Array<[number, number]> };
+    return { found: true, rect: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)], inViewport: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth, topAtCentre: name(top), topIsTheButton: top === b || !!(top && b.contains(top)), rowScroll: row ? [Math.round(row.scrollLeft), row.scrollWidth, row.clientWidth] : null, pageScroll: [Math.round(scrollX), Math.round(scrollY)], disabled: (b as HTMLButtonElement).disabled, hasFocus: document.hasFocus(), visibility: document.visibilityState, longTasks: w.__lhqLong ? w.__lhqLong.slice(-8) : 'observer not installed' };
+  }, id).then((v) => JSON.stringify(v), (e) => 'probe failed: ' + String(e).slice(0, 120));
+  const out = await Promise.race([probe, new Promise<string>((res) => setTimeout(() => res('MAIN THREAD DID NOT ANSWER IN 3 s'), 3_000))]);
+  try { await test.info().attach(`pick-${id}-timeout`, { body: await page.screenshot({ timeout: 5_000 }), contentType: 'image/png' }); } catch { /* the page may be frozen */ }
+  return `${out} (probe took ${Date.now() - t0} ms)`;
+}
+
 /** PICK A STRATEGY THE WAY A PERSON DOES (REWRITTEN 2026-12-22 after #3501): the strategy row under the chart is the one picker ([data-arena-strategy=<id>], 'auto' and 'custom' first; the dropdown is gone). The button must be VISIBLE, is scrolled into view and gets a REAL click (a hit-tested mouse click: a covered, clipped or display: none button fails here). The earlier version waited for 'attached' and clicked inside the page, which is how a phone could not choose Let the read choose or Custom (display: none up to 980 px) and every spec stayed green. */
 export async function pickStrategy(page: import('@playwright/test').Page, id: string): Promise<'row'> {
   const btn = page.locator(`[data-arena-part="strategy-picker"] [data-arena-strategy="${id}"]`).first();
   await btn.waitFor({ state: 'visible', timeout: 20_000 });
-  await btn.scrollIntoViewIfNeeded({ timeout: 5_000 });
+  try { await btn.scrollIntoViewIfNeeded({ timeout: 5_000 }); }
+  catch (e) { throw new Error(`pickStrategy(${id}): scrollIntoViewIfNeeded timed out after the button was visible. State at that moment: ${await pickDiagnosis(page, id)}\n${String(e)}`); }
   await page.waitForTimeout(500);   /* the row scrolls smoothly */
   await btn.click({ timeout: 10_000 });
   await page.waitForTimeout(600); return 'row';
