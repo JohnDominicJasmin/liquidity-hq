@@ -9,7 +9,7 @@
  * The Hong Kong coins are hk0625, hk0700, hk0992 and hk1810; C1 also runs on hk0992 for the Watching line. Dollar coins must not change (NVDA and BTC are the controls).
  * Dispatch-only (QA_SWEEP), project desktop. Red on the build before #3520, green on a13a7b66c. */
 import { test, expect, type Page } from '@playwright/test';
-import { signedInContext, gotoSignedIn, openStrategyPanel, pickStrategy, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
+import { signedInContext, gotoSignedIn, openStrategyPanel, pickStrategy, activeStrategy, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
 import { installSyntheticSocket } from './_fixtures';
 
@@ -81,7 +81,11 @@ test.describe('Strategy call currency (#3520)', () => {
     try {
       await fixtureCandles(page, coin, price);
       await page.clock.setFixedTime(new Date('2026-12-26T15:00:00Z'));   /* a Saturday: the US cash market is closed */
-      await go(); await pickStrategy(page, 'ema_cross').catch(() => {}); await page.waitForTimeout(9000);
+      await go();
+      /* THE PICK IS NOT SWALLOWED (the first NVDA try failed 5 of 5 with the call reading the 30 m / daily candles: the account's saved strategy from the previous cell was still the active one, and a pick that threw was hidden by a catch). The pick is made, and the active strategy is checked before anything is read. */
+      await pickStrategy(page, 'ema_cross');
+      await expect.poll(() => activeStrategy(page), { timeout: 15_000, message: `${coin}: EMA cross is not the active strategy after picking it` }).toBe('ema_cross');
+      await page.waitForTimeout(9000);
       const lines = await callBoxText(page); console.log(`[CURRENCY] C2/C3 ${coin}: ${JSON.stringify(lines).slice(0, 1000)}\n[CURRENCY] C2/C3 ${coin} candle reads: ${JSON.stringify(klineLog)}`);
       const reason = lines.find((l) => l.startsWith('strategy-call-reason')); const wrongIf = lines.find((l) => l.startsWith('strategy-call-invalidation')); const closed = lines.find((l) => l.startsWith('strategy-call-market-closed'));
       expect(reason, `${coin}: no reason line (no fired call on the fixed candles?): ${JSON.stringify(lines).slice(0, 500)}`).toBeTruthy(); expect(wrongIf, `${coin}: no "Wrong if" line`).toBeTruthy();
