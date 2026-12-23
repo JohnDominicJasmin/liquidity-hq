@@ -198,20 +198,23 @@ test.describe('The box does not take the chart away', () => {
     const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 900 }, theme: 'dark' }); const page = await ctx.newPage();
     try {
       await openBox(page, fx(), { picked }); await page.waitForTimeout(3_000);
-      const bad: string[] = []; const check = async (step: string, redraw = false) => {
-        await page.waitForTimeout(3_500); if (redraw && !picked) await drawStructure(page);
-        await page.evaluate(() => { (window as unknown as { __texts: unknown[] }).__texts = []; }); const v = canvasBox(page); void v;
-        await page.setViewportSize({ width: 1280, height: 897 }); await page.waitForTimeout(700); await page.setViewportSize({ width: 1280, height: 900 }); await page.waitForTimeout(1_500);   /* force a redraw so the chips are in the recording */
-        const s = await railState(page); console.log(`[RAILS] ${picked ? 'picked' : 'never'} ${step}: ${railsMsg(s)}`);
+      const bad: string[] = [];
+      /* WHAT A CHANGE DOES (PM, round 5): after every change the Draw Structure click is made again in BOTH states (the doubling needs "picked AND Draw Structure": picking Channel and then clicking Draw Structure draws the strategy's rails a second time); the change itself is asserted before anything is counted. */
+      const check = async (step: string, expectUrl?: RegExp) => {
+        await page.waitForTimeout(3_000);
+        if (expectUrl && !expectUrl.test(page.url())) bad.push(`${step}: the change did not happen (address ${page.url().replace(/^https?:\/\/[^/]+/, '')})`);
+        await drawStructure(page);   /* the click that makes the doubling possible when a strategy is picked */
+        await page.evaluate(() => { (window as unknown as { __texts: unknown[] }).__texts = []; });
+        await page.setViewportSize({ width: 1280, height: 897 }); await page.waitForTimeout(600); await page.setViewportSize({ width: 1280, height: 900 }); await page.waitForTimeout(1_200);   /* force a redraw so the chips are in the recording */
+        const s = await railState(page); console.log(`[RAILS] ${picked ? 'picked' : 'never'} ${step}: ${railsMsg(s)}; address ${page.url().replace(/^https?:\/\/[^/]+/, '')}`);
         if (s.lines !== 2) bad.push(`${step}: ${s.lines} rail lines (want 2)`); if (s.top !== 1) bad.push(`${step}: chip "Channel top" drawn ${s.top} times (want 1)`); if (s.bottom !== 1) bad.push(`${step}: chip "Channel bottom" drawn ${s.bottom} times (want 1)`);
       };
+      const changeCoin = async (id: 'eth' | 'btc') => { await page.locator('[data-testid="scanner-trigger"] button').first().click({ timeout: 10_000 }).catch(() => {}); await page.waitForTimeout(800); const row = page.getByTestId(`scanner-row-${id}`); if (await row.count()) await row.click({ timeout: 8_000 }).catch(() => {}); else bad.push(`coin: no row scanner-row-${id} in the coin list`); };
       await check('opened');
-      await page.getByRole('button', { name: /^1h$/i }).first().click({ timeout: 20_000 }); await check('timeframe 1h', true);
-      await page.getByRole('button', { name: /^4h$/i }).first().click({ timeout: 20_000 }); await check('timeframe back to 4h', true);
-      await page.locator('[data-arena-part="coin-picker"]').first().click({ timeout: 20_000 }).catch(() => {}); await page.waitForTimeout(1_000);
-      await page.getByRole('button', { name: /^ETH\b/ }).first().click({ timeout: 8_000 }).catch((e) => bad.push(`coin: the coin could not be switched to ETH by the picker (${String(e).slice(0, 80)})`)); await check('coin ETH', true);
-      await page.locator('[data-arena-part="coin-picker"]').first().click({ timeout: 20_000 }).catch(() => {}); await page.waitForTimeout(1_000);
-      await page.getByRole('button', { name: /^BTC\b/ }).first().click({ timeout: 8_000 }).catch((e) => bad.push(`coin: the coin could not be switched back to BTC (${String(e).slice(0, 80)})`)); await check('coin back to BTC', true);
+      await page.getByRole('button', { name: /^1h$/i }).first().click({ timeout: 20_000 }); await check('timeframe 1h');
+      await page.getByRole('button', { name: /^4h$/i }).first().click({ timeout: 20_000 }); await check('timeframe back to 4h');
+      await changeCoin('eth'); await check('coin ETH', /coin=eth/i);
+      await changeCoin('btc'); await check('coin back to BTC', /coin=btc/i);
       if (picked) { await pickStrategy(page, 'ema_cross'); await page.waitForTimeout(2_000); await pickStrategy(page, 'channel'); await check('strategy ema_cross and back to channel'); }
       expect(bad, 'the channel rails are missing or doubled in some state').toEqual([]);
     } finally { await ctx.close().catch(() => {}); }
