@@ -10699,7 +10699,9 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-vghost-pc::before { content: attr(data-l); font-size: 11px; line-height: 1.35; }
   .arena-vghost-pc::after { content: attr(data-m); font-size: 13px; line-height: 1.25; font-weight: 600; overflow-wrap: break-word; }
   /* the five cells do not fit side by side in this language and width: two rows, the height of both reserved from the start */
-  .arena-head > .arena-verdicts[data-vfit="wrap"] { flex-wrap: wrap; row-gap: 4px; min-height: calc(2 * 54px + 4px); align-content: flex-start; }
+  .arena-head > .arena-verdicts[data-vfit="wrap"] { flex-wrap: wrap; row-gap: 4px; min-height: 120px; align-content: flex-start; }   /* two rows of cells whose words may take three lines on a wide system font (measured 117.6 px at 360 px with letters 1.4 px wider) */
+  /* packed by the width of the longest WORD, not of the whole phrase (the phrase width put only two cells on a row and made a third row on wide system fonts) */
+  .arena-head > .arena-verdicts[data-vfit="wrap"] > .arena-verdict { flex: 1 1 min-content; }
   .arena-verdict[data-tone="bull"] .arena-verdict-text { color: var(--green-fg, var(--green)); }
   .arena-verdict[data-tone="bear"] .arena-verdict-text { color: var(--red); }
   .arena-verdict[data-tone="warn"] .arena-verdict-text { color: var(--amber); }
