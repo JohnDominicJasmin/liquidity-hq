@@ -34,11 +34,13 @@ const PHONE_KEYS: Record<CellId, LabelKey[]> = {
   confluence: ['ARENA_VSHORT_STRONG_BULL', 'ARENA_VSHORT_STRONG_BEAR', 'ARENA_VSHORT_MIXED', 'CONFLUENCE_SCORE_VERDICT_LEANING_BULL', 'CONFLUENCE_SCORE_VERDICT_LEANING_BEAR', 'ARENA_VERDICT_PRO'],
   ema: KEYS.ema.filter(k => !SHARED.includes(k)), timeframes: KEYS.timeframes.filter(k => !SHARED.includes(k)), strategy: KEYS.strategy.filter(k => !SHARED.includes(k)),
 };
-/* "Loading" and "Unavailable" are left out of the phone worst case: a cell says them while its source loads or fails, all five at once only in an outage or at the first second, and "Unavailable" cannot wrap. */
+/* "Loading" and "Unavailable" are left out of the phone worst case from 360 px up: a cell says them while its source loads or fails, all five at once only in an outage or at the first second, and "Unavailable" cannot wrap.
+ * BELOW 360 PX (a 320 px phone) they are counted: five of those words side by side run past the edge, so there the five cells go on two rows (3 + 2, the height of both reserved) whatever they say. */
+const PHONE_NARROW_BELOW = 360;
 const PHONE_LABEL: Record<CellId, LabelKey> = { ai: 'ARENA_TAB_AI', confluence: 'ARENA_TAB_SIGNALS', ema: 'ARENA_TAB_RIBBON', timeframes: 'ARENA_TAB_TIMES', strategy: 'ARENA_TAB_STRATEGY' };
 const PHONE_GAP = 6;
-function phoneWords(t: (k: LabelKey) => string, id: CellId): string {
-  return PHONE_KEYS[id].map(k => {
+function phoneWords(t: (k: LabelKey) => string, id: CellId, withStates = false): string {
+  return [...PHONE_KEYS[id], ...(withStates ? SHARED : [])].map(k => {
     let w = t(k);
     if (id === 'ai' && (WITH_CONFIDENCE.has(k) || k === 'ARENA_VSHORT_LEAN_LONG' || k === 'ARENA_VSHORT_LEAN_SHORT')) w += ' 100%';
     if (id === 'ema') w = w.replace(/^[^\p{L}\p{N}]+/u, '').trim();
@@ -61,7 +63,8 @@ export function ghostWords(t: (k: LabelKey) => string, id: CellId): string[] {
 
 /* COIN_BLOCK_MAX: the coin block for the longest coin name (RENDER) with the price block at its 140 px minimum (measured: the widest real price and change, 0.00000190 and -12.34%, is 140 px). ICON_LINK: the "?" button, 24 px minimum target. */
 const MIN_GAP = 12, ONE_LINE_GAP = 28, OWN_LINE_GAP = 26, COIN_BLOCK_MAX = 379, ICON_LINK = 28;
-function fitPhone(row: HTMLElement | null, ghostP: HTMLElement | null) {
+function fitPhone(row: HTMLElement | null, ghostNormal: HTMLElement | null, ghostNarrow: HTMLElement | null) {
+  const ghostP = window.innerWidth < PHONE_NARROW_BELOW ? ghostNarrow : ghostNormal;
   if (!row || !ghostP) return;
   const rowW = row.clientWidth;
   const cells = Array.from(ghostP.children);
@@ -71,12 +74,12 @@ function fitPhone(row: HTMLElement | null, ghostP: HTMLElement | null) {
   const want = need > rowW ? 'wrap' : null;
   if (want) { if (row.getAttribute('data-vfit') !== want) row.setAttribute('data-vfit', want); } else row.removeAttribute('data-vfit');
 }
-function fitHead(ghost: HTMLElement, ghostP: HTMLElement | null) {
+function fitHead(ghost: HTMLElement, ghostP: HTMLElement | null, ghostP2: HTMLElement | null) {
   const head = ghost.closest<HTMLElement>('.arena-head');
   if (!head) return;
   const cs = getComputedStyle(head);
   const row = head.querySelector<HTMLElement>('.arena-verdicts');
-  if (cs.display === 'contents') { head.removeAttribute('data-hfit'); head.style.removeProperty('--vgap'); fitPhone(row, ghostP); return; }
+  if (cs.display === 'contents') { head.removeAttribute('data-hfit'); head.style.removeProperty('--vgap'); fitPhone(row, ghostP, ghostP2); return; }
   row?.removeAttribute('data-vfit');
   const inner = head.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
   const colGap = parseFloat(cs.columnGap) || 16;
@@ -105,13 +108,14 @@ export default function ArenaHeadFit() {
   const { t } = useLabels();
   const ghostRef = useRef<HTMLDivElement>(null);
   const ghostPRef = useRef<HTMLDivElement>(null);
+  const ghostP2Ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const ghost = ghostRef.current; if (!ghost) return;
     const head = ghost.closest<HTMLElement>('.arena-head'); if (!head) return;
-    const run = () => fitHead(ghost, ghostPRef.current);
+    const run = () => fitHead(ghost, ghostPRef.current, ghostP2Ref.current);
     run();
     const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(run) : null;
-    ro?.observe(head); ro?.observe(ghost); if (ghostPRef.current) ro?.observe(ghostPRef.current);
+    ro?.observe(head); ro?.observe(ghost); if (ghostPRef.current) ro?.observe(ghostPRef.current); if (ghostP2Ref.current) ro?.observe(ghostP2Ref.current);
     const row = head.querySelector<HTMLElement>('.arena-verdicts'); if (row) ro?.observe(row);
     window.addEventListener('resize', run);
     return () => { ro?.disconnect(); window.removeEventListener('resize', run); head.removeAttribute('data-hfit'); head.style.removeProperty('--vgap'); row?.removeAttribute('data-vfit'); };
@@ -124,6 +128,10 @@ export default function ArenaHeadFit() {
       </div>
       <div className="arena-vghost-p" aria-hidden="true" ref={ghostPRef}>
         {ORDER.map(id => <span key={id} className="arena-vghost-pc" data-l={t(PHONE_LABEL[id])} data-m={phoneWords(t, id)} />)}
+      </div>
+      {/* the same row with the state words counted too: used below 360 px */}
+      <div className="arena-vghost-p" aria-hidden="true" ref={ghostP2Ref}>
+        {ORDER.map(id => <span key={id} className="arena-vghost-pc" data-l={t(PHONE_LABEL[id])} data-m={phoneWords(t, id, true)} />)}
       </div>
     </>
   );
