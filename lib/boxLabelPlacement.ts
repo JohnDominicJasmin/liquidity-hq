@@ -39,7 +39,7 @@ export function boxOrderWrong(entryY: number, rrY: number, others: BoxLabel[], w
   const e = entryCentre(entryY), r = rrCentre(rrY);
   for (const l of others) {
     const c = labelCentre(l);
-    if (l.above ? ((withEntry && e <= c) || r < c) : ((withEntry && e > c) || r > c + 7)) return true;
+    if (l.above ? ((withEntry && e <= c) || r < c) : ((withEntry && e >= c) || r > c + 7)) return true;
   }
   return withEntry && r < e;
 }
@@ -59,15 +59,15 @@ const WRONG_ORDER_COST = 1e6, OVERLAP_COST = 1e3, TAG_COST = 5;
  *  with R:R also at 8 px under the Entry candidate; every pair is scored (wrong order 1,000,000, each overlapping pair 1,000, each S/R tag within 14 px 5, one pixel moved 1) and the cheapest wins. */
 export function placeEntryAndRr(entryNatural: number, rrNatural: number, others: BoxLabel[], H: number, withEntry = true, tagCentres: number[] = []): { entry: number; rr: number } {
   if (!others.length || (!boxOrderWrong(entryNatural, rrNatural, others, withEntry) && boxOverlaps(entryNatural, rrNatural, others, withEntry) === 0)) return { entry: entryNatural, rr: rrNatural };
-  const lo = 10, hi = H - 4;
-  const fit = (v: number): number => Math.min(hi, Math.max(lo, v));
-  const add = (set: Set<number>, v: number): void => { for (const d of [0, 1, -1]) { const c = v + d; if (c >= lo && c <= hi) set.add(c); } };
-  const entries = new Set<number>(), rrs = new Set<number>();
-  for (const v of [lo, hi, entryNatural]) add(entries, fit(v));
-  for (const v of [lo, hi, rrNatural]) add(rrs, fit(v));
+  /* Both texts stay inside the pane as GLYPHS: Entry glyphs y-14 .. y-4 within 0..H, R:R glyphs y+4 .. y+14 within 0..H. A natural place outside that (the tag walk keeps labels in 10 .. H-4) is a candidate as it is. */
+  const eLo = BOX_TEXT_PAD + BOX_GLYPH_H, eHi = H + BOX_TEXT_PAD, rLo = -BOX_TEXT_PAD, rHi = H - BOX_TEXT_PAD - BOX_GLYPH_H;
+  const addIn = (set: Set<number>, v: number, lo: number, hi: number): void => { for (const d of [0, 1, -1]) { const c = v + d; if (c >= lo && c <= hi) set.add(c); } };
+  const entries = new Set<number>([entryNatural]), rrs = new Set<number>([rrNatural]);
+  for (const v of [eLo, eHi, entryNatural]) addIn(entries, Math.min(eHi, Math.max(eLo, v)), eLo, eHi);
+  for (const v of [rLo, rHi, rrNatural]) addIn(rrs, Math.min(rHi, Math.max(rLo, v)), rLo, rHi);
   for (const l of others) {
-    for (const v of [labelBottom(l) + BOX_TEXT_PAD + BOX_GLYPH_H, labelTop(l) + BOX_TEXT_PAD, l.y]) add(entries, v);
-    for (const v of [labelBottom(l) - BOX_TEXT_PAD, labelTop(l) - BOX_TEXT_PAD - BOX_GLYPH_H, l.y]) add(rrs, v);
+    for (const v of [labelBottom(l) + BOX_TEXT_PAD + BOX_GLYPH_H, labelTop(l) + BOX_TEXT_PAD, l.y]) addIn(entries, v, eLo, eHi);
+    for (const v of [labelBottom(l) - BOX_TEXT_PAD, labelTop(l) - BOX_TEXT_PAD - BOX_GLYPH_H, l.y]) addIn(rrs, v, rLo, rHi);
   }
   const entryList = withEntry ? [...entries] : [entryNatural];
   const tagHits = (y: number, dy: number): number => tagCentres.reduce((n, tc) => n + (Math.abs(y + dy - tc) < TAG_APART_PX ? 1 : 0), 0);
@@ -79,7 +79,7 @@ export function placeEntryAndRr(entryNatural: number, rrNatural: number, others:
   };
   for (const e of entryList) {
     for (const r of rrs) consider(e, r);
-    if (withEntry) for (const r of [e - 8, e - 7]) if (r >= lo && r <= hi) consider(e, r);
+    if (withEntry) for (const r of [e - 8, e - 7]) if (r >= rLo && r <= rHi) consider(e, r);
   }
   return { entry: best.entry, rr: best.rr };
 }
