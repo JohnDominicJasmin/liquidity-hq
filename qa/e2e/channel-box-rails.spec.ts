@@ -208,8 +208,9 @@ test.describe('The channel rails stay once each', () => {
       };
       const changeCoin = async (id: 'eth' | 'btc') => { await page.locator('[data-testid="scanner-trigger"] button').first().click({ timeout: 10_000 }).catch(() => {}); await page.waitForTimeout(800); const row = page.getByTestId(`scanner-row-${id}`); if (await row.count()) await row.click({ timeout: 8_000 }).catch(() => {}); else bad.push(`coin: no row scanner-row-${id} in the coin list`); };
       await check('opened');
-      await page.getByRole('button', { name: /^1h$/i }).first().click({ timeout: 20_000 }); await check('timeframe 1h');
-      await page.getByRole('button', { name: /^4h$/i }).first().click({ timeout: 20_000 }); await check('timeframe back to 4h');
+      /* THE CHART'S OWN TIMEFRAME BUTTON (button.klc-tf-btn in the chart toolbar): the first button NAMED 1h on the page is not it (the address stayed tf=4h in the first runs) */
+      await page.locator('button.klc-tf-btn', { hasText: /^1h$/ }).first().click({ timeout: 20_000 }); await check('timeframe 1h', /tf=1h/i);
+      await page.locator('button.klc-tf-btn', { hasText: /^4h$/ }).first().click({ timeout: 20_000 }); await check('timeframe back to 4h', /tf=4h/i);
       await changeCoin('eth'); await check('coin ETH', /coin=eth/i);
       await changeCoin('btc'); await check('coin back to BTC', /coin=btc/i);
       if (picked) { await pickStrategy(page, 'ema_cross'); await page.waitForTimeout(2_000); await pickStrategy(page, 'channel'); await check('strategy ema_cross and back to channel'); }
