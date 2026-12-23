@@ -7,7 +7,7 @@
  * WHAT IT CANNOT PROVE: that the text of a real AI read matches what is drawn; which strategies have a live call on a REAL market (the fixture candles decide here). */
 import { test, expect, type Page } from '@playwright/test';
 import { synthTickerData } from '../syntheticMarket.mjs';
-import { signedInContext, gotoSignedIn, openStrategyPanel, pickStrategy, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
+import { signedInContext, gotoSignedIn, openStrategyPanel, pickStrategy, activeStrategy, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
 import { installSyntheticSocket } from './_fixtures';
 import { startWorkerDrift } from './_workerDrift';
@@ -196,6 +196,21 @@ test.describe('Arena read on chart', () => {
       await expect(page.locator('[data-arena-part="drawn-from"]')).toContainText(/from strategy: channel breakout/i);
       await ti.attach(`position-box-sell-${extra}-1280-dark`, { body: await page.screenshot(), contentType: 'image/png' });
       await page.locator('[data-testid="clear-from-chart"]').click(); await page.waitForTimeout(1500); expect(group(await snapOf(page), 'strategy_box').length, 'Clear from chart left the box').toBe(0);
+    } finally { await ctx.close().catch(() => {}); }
+  });
+
+  /* LAST IN THE FILE: LEAVE ACCOUNT A THE WAY IT WAS FOUND. The cells above pick strategies on fixture account A, and the pick is SAVED to its settings in the database; the last one (channel) stayed there.
+     channel-box-2511 runs next in the same database (a, then c) and its BUY box then drew "Stopped" instead of its caption "Levels from the Channel strategy, not a prediction.": four red cells in the release
+     run of 2026-12-23 (#3529), green alone, red after this file (QA proof on 53fb71175: the saved strategy read "channel"). A cell that fails earlier does not stop this one. */
+  test('RESTORE. the strategy saved on account A is put back to Auto', async ({ browser }, ti) => {
+    test.skip(ti.project.name === 'mobile', 'the saved strategy is the same account on both projects; desktop restores it');
+    const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 1000 } }); const page = await ctx.newPage();
+    try {
+      await gotoSignedIn(page, '/arena?coin=btc&tf=15m'); await page.waitForTimeout(6_000); await openStrategyPanel(page);
+      await pickStrategy(page, 'auto'); await page.waitForTimeout(2_500);
+      expect(await activeStrategy(page), 'the saved strategy is not back on Auto').toBe('auto');
+      await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForTimeout(9_000);
+      expect(await activeStrategy(page), 'after a reload the saved strategy is not Auto: the pick was not saved').toBe('auto');
     } finally { await ctx.close().catch(() => {}); }
   });
 });
