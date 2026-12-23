@@ -940,8 +940,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
         // dragged tall on a desktop window shouldn't carry over verbatim to a
         // phone (it was swallowing the whole mobile screen: 872px saved on a
         // 812px-tall viewport).
-        /* Up to 640 px wide (a phone, no drag bar) the old 65% of the viewport; wider, the SAME limit the drag bar enforces (the window's height less 260 px), so a height set with the bar or the keyboard survives a reload (QA D3, 2026-12-21: 616 saved, 585 restored). */
-        /* The SAME limit as the drag bar and the keys (lib/chartHeightLimits.ts), on a phone too: it used to be 65% here and the window's height less 260 px there, so a height set with the bar did not always come back. */
+        /* The SAME limit as the drag bar and the keys (lib/chartHeightLimits.ts), on a phone too, so a height set with the bar comes back after a reload. */
         const viewportCap = chartHeightMax(window.innerWidth, window.innerHeight);
         const clamped = Math.min(n, viewportCap);
         if (Number.isFinite(n) && n >= CHART_H_MIN && n <= CHART_H_MAX && clamped >= CHART_H_MIN) setChartHeight(clamped);
@@ -955,7 +954,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
     dragRef.current = { startY: clientY + window.scrollY, startH: h };
     dragPointerRef.current = clientY;
   };
-  /* The tallest the chart may be NOW (lib/chartHeightLimits.ts): the window's height on a desktop or tablet, 80% of it on a phone. It was the window's height less 260 px, which stopped a 900 px window at 640 (owner, 2026-12-23: too short). */
+  /* The tallest the chart may be NOW (lib/chartHeightLimits.ts): the window's height on a desktop or tablet, 80% of it on a phone. */
   const chartMaxNow = () => (typeof window === 'undefined' ? CHART_H_SERVER_MAX : chartHeightMax(window.innerWidth, window.innerHeight));
   /* THE DRAG BAR'S aria-valuemax IS THE REAL MAXIMUM, not the server's default (QA 2026-12-21: it said 740 on a 900 px window whose tallest chart is 640): it is read from the window once the page is in the browser and again whenever the window is resized. */
   /* STARTS AT THE SERVER'S NUMBER, NOT AT THE BROWSER'S (QA 2026-12-21: the attribute still read 740 on a 900 px window): the page is rendered on the server with a 1000 px window, so a first client render that read the real window (640) disagreed with the server HTML, React reported a hydration mismatch and then never patched the attribute, because its own props had not changed. Same first value on both sides, then the effect below moves it. */
@@ -984,17 +983,16 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
     dragPointerRef.current = clientY;
     const next = Math.max(CHART_H_MIN, Math.min(chartMaxNow(), Math.round(d.startH + (clientY + window.scrollY - d.startY))));
     setChartHeight(next);
-    /* A chart taller than the screen: while the pointer is at the bottom edge the page scrolls and the chart follows (until the page has no more to scroll or the limit is reached). */
-    if (clientY > window.innerHeight - 40 && dragScrollRaf.current == null) {
+    /* A chart taller than the screen: while the pointer is at the bottom edge the page scrolls and the chart follows. It starts only when the pointer is LOWER than where the drag began (a drag upwards to shorten the chart must not scroll the page), and it stops the moment the chart is at its limit or the page cannot scroll further. */
+    if (clientY > window.innerHeight - 40 && clientY + window.scrollY > d.startY && next < chartMaxNow() && dragScrollRaf.current == null) {
       const step = () => {
         const dd = dragRef.current;
-        if (!dd || dragPointerRef.current <= window.innerHeight - 40) { dragScrollRaf.current = null; return; }
+        const atLimit = (containerRef.current?.getBoundingClientRect().height ?? 0) >= chartMaxNow() - 0.5;
+        if (!dd || atLimit || dragPointerRef.current <= window.innerHeight - 40 || dragPointerRef.current + window.scrollY <= dd.startY) { dragScrollRaf.current = null; return; }
         const before = window.scrollY;
         window.scrollBy(0, 16);
-        if (window.scrollY !== before) {
-          const nx = Math.max(CHART_H_MIN, Math.min(chartMaxNow(), Math.round(dd.startH + (dragPointerRef.current + window.scrollY - dd.startY))));
-          setChartHeight(nx);
-        }
+        if (window.scrollY === before) { dragScrollRaf.current = null; return; }
+        setChartHeight(Math.max(CHART_H_MIN, Math.min(chartMaxNow(), Math.round(dd.startH + (dragPointerRef.current + window.scrollY - dd.startY)))));
         dragScrollRaf.current = requestAnimationFrame(step);
       };
       dragScrollRaf.current = requestAnimationFrame(step);
@@ -1032,6 +1030,9 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
       window.removeEventListener('pointercancel', up);
+      /* The page left in the middle of a drag: no drag stays set and no loop goes on scrolling the next page. */
+      dragRef.current = null;
+      if (dragScrollRaf.current != null) { cancelAnimationFrame(dragScrollRaf.current); dragScrollRaf.current = null; }
     };
   }, [onResizeMove, onResizeEnd]);
   const { store } = useMarket();
