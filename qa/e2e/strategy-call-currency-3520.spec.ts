@@ -81,11 +81,12 @@ test.describe('Strategy call currency (#3520)', () => {
     try {
       await fixtureCandles(page, coin, price);
       await page.clock.setFixedTime(new Date('2026-12-26T15:00:00Z'));   /* a Saturday: the US cash market is closed */
-      await go();
+      const state = async (when: string) => console.log(`[CURRENCY] ${coin} ${when}: url=${page.url().replace(/^https?:\/\/[^/]+/, '')} active=${await activeStrategy(page)}`);
+      await go(); await state('after load');
       /* THE PICK IS NOT SWALLOWED (the first NVDA try failed 5 of 5 with the call reading the 30 m / daily candles: the account's saved strategy from the previous cell was still the active one, and a pick that threw was hidden by a catch). The pick is made, and the active strategy is checked before anything is read. */
       await pickStrategy(page, 'ema_cross');
       await expect.poll(() => activeStrategy(page), { timeout: 15_000, message: `${coin}: EMA cross is not the active strategy after picking it` }).toBe('ema_cross');
-      await page.waitForTimeout(9000);
+      await state('after pick'); await page.waitForTimeout(9000); await state('before read');
       const lines = await callBoxText(page); console.log(`[CURRENCY] C2/C3 ${coin}: ${JSON.stringify(lines).slice(0, 1000)}\n[CURRENCY] C2/C3 ${coin} candle reads: ${JSON.stringify(klineLog)}`);
       const reason = lines.find((l) => l.startsWith('strategy-call-reason')); const wrongIf = lines.find((l) => l.startsWith('strategy-call-invalidation')); const closed = lines.find((l) => l.startsWith('strategy-call-market-closed'));
       expect(reason, `${coin}: no reason line (no fired call on the fixed candles?): ${JSON.stringify(lines).slice(0, 500)}`).toBeTruthy(); expect(wrongIf, `${coin}: no "Wrong if" line`).toBeTruthy();
