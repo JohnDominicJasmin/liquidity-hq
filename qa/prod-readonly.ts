@@ -200,6 +200,7 @@ export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
   'arena-setup-chip': 'signs in as the A fixture (a dev-project account that does not exist on production); the setup chip in its two places with the inputs answered by the test (#3507); dispatch-only (QA_SWEEP).',
   'strategy-call-currency-3520': 'signs in as the A fixture (a dev-project account that does not exist on production); HK$ versus $ in the strategy call box, header and every tab on a Hong Kong and a dollar coin (#3520); dispatch-only (QA_SWEEP).',
   'arena-device-clock-hosted': 'signs in as the A fixture on the HOSTED dev project (a dev-project account that does not exist on production) and skips unless the app points at a hosted project; runs only with ci.yml cloud_db.',
+  'channel-box-heights': 'signs in as the A fixture (a dev-project account that does not exist on production) and drags the chart height; local-database runs only.',
   'arena-device-clock-3530': 'signs in as the A fixture through the real login form on a throwaway local database with a 600 s token life (a dev-project account that does not exist on production); dispatch-only (QA_SWEEP).',
   'arena-tf-deeplink-probe': 'signs in as the A fixture (a dev-project account that does not exist on production); five loads of a tf=15m deep link per coin; dispatch-only (QA_SWEEP).',
   'arena-chart-swipe': 'signs in as the A fixture (a dev-project account that does not exist on production); touch swipes on and off the chart at 390x844; dispatch-only (QA_SWEEP).',

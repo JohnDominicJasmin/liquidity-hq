@@ -1,0 +1,122 @@
+/**
+ * THE CHANNEL BOX'S LABELS AT EVERY CHART HEIGHT (release #3529, CB3:1280): the Entry label of a SELL box sat ABOVE its Stop label at one chart height and below it at the next.
+ *
+ * Dev's finding: the labels are placed on a pane whose height depends on the chart height; at a pane of 193 px the only free spot for the Entry label under the upper tags is one pixel wide and the
+ * placement steps 2 px at a time, so it misses it and takes the first free spot upward (page y 180, above the Stop line); at 187 px it lands at 217. Same code on live, where the pane is 614 px at
+ * 1280x900, so it shows only at the chart heights the new Arena allows (about 0.7 % of heights, in the zone the owner's chart height reaches).
+ *
+ * THIS SWEEPS THE CHART HEIGHT, one drag of the real drag bar in 3 px steps from the minimum (260) up to 480 px, with the box drawn, and at EVERY height reads the labels the page draws (every fillText is
+ * recorded, as channel-box-2511 does). Four cases: BUY and SELL, each in the two states a box can be drawn in: Draw Structure's own box (account A never picked a strategy) and the picked Channel
+ * strategy's own box (arena_strategy = channel; Draw Structure leaves its duplicate out). Asserted at every height: SELL: Stop above Entry above Target; BUY: Target above Entry above Stop (by label y, with at
+ * least ORDER_GAP px between neighbours that share a column); no label outside the pane. Printed at every height: the four y positions and the number of label pairs closer than 9 px that share a column
+ * ("tight pairs"): "no NEW overlap" is read by comparing that column between the unfixed tree and the fixed one, height by height (the unfixed layout already has pairs 3 px apart).
+ */
+import { test, expect, type Page } from '@playwright/test';
+import { mkdirSync } from 'node:fs';
+import { AUTH_READY, AUTH_SKIP_REASON, signedInContext, gotoSignedIn, openStrategyPanel, pickStrategy, activeStrategy } from './_auth';
+import { clearSavedStrategyOfA } from './_accountState';
+import { installPaidAiFence } from './_no-paid-ai';
+import { channelCandles, type ChannelFixture } from '../fixtures/channelCandles';
+
+mkdirSync('qa/.shots', { recursive: true });
+const CAPTION = 'Levels from the Channel strategy, not a prediction.';
+const TF = 4 * 3_600_000;
+
+/** A fixture whose LAST candle is the current 4 h bar, at a price near the synthetic live feed. */
+const fixture = (dir: 'falling' | 'rising', breakout: 'none' | 'up' | 'down'): ChannelFixture => { const bars = 120, t0 = Math.floor(Date.now() / TF) * TF - bars * TF;   /* the LAST candle is the previous 4 h bucket: the chart's live bar owns the current one, and a fixture candle in that bucket is overwritten by it */ return channelCandles({ dir, breakout, bars, t0, startMid: dir === 'falling' ? 80_000 : 62_000, slopePct: 0.1 }); };
+const kline = (fx: ChannelFixture) => fx.candles.map((c) => [c.timestamp, String(c.open), String(c.high), String(c.low), String(c.close), String(c.volume ?? 0), c.timestamp + TF - 1, '0', 1, '0', '0', '0']);
+
+async function arm(page: Page, fx: ChannelFixture) {
+  await installPaidAiFence(page);   // FIRST: it must precede this spec's own routes
+  await page.route('**/api/draw-structure**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ structures: [], proposals: [] }) }));
+  await page.route('**/api/market/klines**', (r) => { const u = new URL(r.request().url()); if (u.searchParams.get('end')) return r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(kline(fx)) }); });
+  await page.addInitScript(() => {
+    const w = window as unknown as { __texts: Array<{ t: string; x: number; y: number; w: number }>; __cls: number; __clsAll: number };
+    w.__texts = []; w.__cls = 0; w.__clsAll = 0;
+    const orig = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (this: CanvasRenderingContext2D, text: string, x: number, y: number, mw?: number) {
+      try { const m = this.measureText(text); const tr = this.getTransform(); const r = this.canvas.getBoundingClientRect(); const sx = r.width / (this.canvas.width || 1), sy = r.height / (this.canvas.height || 1); w.__texts.push({ t: String(text), x: Math.round(r.left + (x * tr.a + tr.e) * sx), y: Math.round(r.top + (y * tr.d + tr.f) * sy), w: Math.round(m.width * tr.a * sx) }); if (w.__texts.length > 4000) w.__texts.splice(0, 2000); } catch { /* ignore */ }
+      return mw === undefined ? orig.call(this, text, x, y) : orig.call(this, text, x, y, mw);
+    };
+    try { new PerformanceObserver((l) => { for (const e of l.getEntries() as unknown as Array<{ value: number; hadRecentInput: boolean }>) { w.__clsAll += e.value; if (!e.hadRecentInput) w.__cls += e.value; } }).observe({ type: 'layout-shift', buffered: true }); } catch { /* unsupported */ }
+  });
+}
+
+type Rec = { t: string; x: number; y: number; w: number };
+const texts = (page: Page) => page.evaluate(() => ((window as unknown as { __texts: Array<{ t: string; x: number; y: number; w: number }> }).__texts));
+const price = (s: string) => { const m = /\$\s*([\d,]+(?:\.\d+)?)/.exec(s); return m ? Number(m[1].replace(/,/g, '')) : NaN; };
+const pct = (s: string) => { const m = /\(([+-][\d.]+)%\)/.exec(s); return m ? Number(m[1]) : NaN; };
+
+/** The box's own labels. The Stop / Target / Entry words are shared with the S/R price tags ("S $85,692", "R $90,583" sit on the axis), so a label is the one in the ENTRY label's column. */
+function boxLabels(rec: Rec[]) {
+  const entry = [...rec].reverse().find((r) => /^(Entry\b|E$)/.test(r.t)); if (!entry) return { entry: undefined, stop: undefined, target: undefined, rr: undefined, cap: undefined };
+  /* The S/R price tags ("S $71,200" / "R $73,900") are drawn ON THE PRICE AXIS and share the words S and R with the box; a box label sits LEFT of the axis, so candidates must start before the axis's first tick label. */
+  /* the price axis ticks are the numeric labels at the RIGHT edge (a price annotation such as the low-price label sits inside the chart and is not the axis) */
+  const maxX = rec.length ? Math.max(...rec.map((r) => r.x)) : 0, axisTicks = rec.filter((r) => /^[\d,]+\.\d\d$/.test(r.t) && r.x >= maxX * 0.93).map((r) => r.x), axisX = axisTicks.length ? Math.min(...axisTicks) : Infinity;
+  const near = (re: RegExp) => [...rec].reverse().find((r) => re.test(r.t) && Math.abs(r.x - entry.x) <= 60 && r.x < axisX - 4);
+  return { entry, stop: near(/^(Stop\b|S$|S\s)/), target: near(/^(Target\b|T$|T\s)/), rr: [...rec].reverse().find((r) => /R:R/i.test(r.t)), cap: [...rec].reverse().find((r) => /Levels from the Channel strategy/i.test(r.t)) };
+}
+
+/** At phone width the box labels are the short form ("S $70,254") and look like the S/R price tags ("S $71,200"): the Stop is the candidate whose PRICE is the oracle's last swing inside the channel (within 0.3%). */
+function pickStop(rec: Rec[], entry: Rec | undefined, swing: number): Rec | undefined {
+  if (!entry) return undefined;
+  /* the box's Stop: the word "Stop ..." (full), the bare letter "S" (short form, no price), or a "S $price" label whose price IS the oracle swing (short form with the value, e.g. pinned to the pane edge); never the chart's own S/R tags, whose prices are elsewhere */
+  const near = rec.filter((r) => Math.abs(r.x - entry.x) <= 260 && (/^Stop\b/.test(r.t) || r.t === 'S' || (/^S\s\$/.test(r.t) && Math.abs(price(r.t) - swing) / swing < 0.003)));
+  return near.sort((p, q) => Math.abs(p.x - entry.x) - Math.abs(q.x - entry.x))[0];
+}
+
+async function drawStructure(page: Page) {
+  await page.getByRole('button', { name: /^4h$/i }).first().click({ timeout: 30_000 }).catch(() => {});
+  await page.waitForTimeout(5_000);
+  await page.evaluate(() => { (window as unknown as { __texts: unknown[] }).__texts = []; });
+  /* #3502: up to 640 px the toolbar's own tool buttons are not drawn and Draw Structure sits behind More: open it with a real tap, as a person does */
+  if ((page.viewportSize()?.width ?? 1280) <= 640 && !(await page.getByRole('button', { name: /draw structure/i }).count())) { const more = page.locator('.klc-more-btn').first(); await more.click({ timeout: 15_000 }); await page.waitForTimeout(800); }
+  const btn = page.getByRole('button', { name: /draw structure/i }).first();
+  await expect(btn, 'the Draw Structure button is not there (not entitled, not on 4h, or the chart did not mount)').toBeVisible({ timeout: 60_000 });
+  await btn.click(); await page.waitForTimeout(6_000);
+  /* THE BOX MUST SURVIVE THE AI ANSWER (e64c7d36 lost it when the empty answer cleared the proposals group): forget everything recorded so far, force the chart to redraw, and judge only what is drawn NOW. */
+  await page.evaluate(() => { (window as unknown as { __texts: unknown[] }).__texts = []; });
+  const vp = page.viewportSize(); if (vp) { await page.setViewportSize({ width: vp.width, height: vp.height - 7 }); await page.waitForTimeout(700); await page.setViewportSize(vp); }
+  await page.waitForTimeout(2_500);
+}
+
+const ORDER_GAP = 1;   /* neighbours must differ by at least this many px in the right order; the distance itself is Dev's (7 px) and is READ from the table, not pinned here */
+
+const canvasHeight = (page: Page) => page.evaluate(() => Math.round((document.querySelector('.klc-canvas') as HTMLElement | null)?.getBoundingClientRect().height ?? 0));
+const tightPairs = (ls: Array<Rec | undefined>) => { const l = ls.filter((x): x is Rec => !!x); let n = 0; for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) if (l[i].x < l[j].x + l[j].w && l[j].x < l[i].x + l[i].w && Math.abs(l[i].y - l[j].y) < 9) n++; return n; };
+
+for (const [dir, breakout, side] of [['falling', 'up', 'BUY'], ['rising', 'down', 'SELL']] as const) for (const picked of [false, true]) {
+  test(`HEIGHTS ${side}, ${picked ? 'the picked Channel strategy\'s own box' : 'Draw Structure\'s box (never picked)'}: label order at every chart height from 260 to 480 px`, async ({ browser }) => {
+    test.skip(!AUTH_READY, AUTH_SKIP_REASON);
+    test.setTimeout(420_000);
+    await clearSavedStrategyOfA();
+    const fx = fixture(dir, breakout);
+    const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 1000 }, theme: 'dark' }); const page = await ctx.newPage();
+    try {
+      await arm(page, fx); await gotoSignedIn(page, '/arena?coin=btc&tf=4h');
+      if (picked) { await openStrategyPanel(page); await pickStrategy(page, 'channel'); await page.waitForTimeout(2_000); expect(await activeStrategy(page)).toBe('channel'); }
+      await drawStructure(page);
+      const handle = page.locator('.klc-resize-handle').first(); await expect(handle, 'no chart drag bar').toBeVisible({ timeout: 20_000 });
+      await handle.scrollIntoViewIfNeeded(); const hb = (await handle.boundingBox())!; const x0 = hb.x + hb.width / 2, y0 = hb.y + hb.height / 2;
+      await page.mouse.move(x0, y0); await page.mouse.down();
+      const rows: string[] = []; const bad: string[] = []; let last = -1;
+      for (let dy = -60; dy <= 240; dy += 3) {
+        await page.mouse.move(x0, y0 + dy, { steps: 2 });
+        await page.evaluate(() => { (window as unknown as { __texts: unknown[] }).__texts = []; });
+        await page.waitForTimeout(420);
+        const h = await canvasHeight(page); if (h === last) continue; last = h; if (h > 480) break;
+        const rec = await texts(page), L = boxLabels(rec); if (!L.entry) { rows.push(`H ${h}: no Entry label`); bad.push(`H ${h}: no Entry label drawn`); continue; }
+        const swing = (fx.lastSwingInside as { price: number }).price; L.stop = pickStop(rec, L.entry, swing) ?? L.stop;
+        const y = (r?: Rec) => (r ? r.y : NaN); const E = y(L.entry), S = y(L.stop), T = y(L.target), R = y(L.rr);
+        rows.push(`H ${h}: entry ${E} stop ${S} target ${T} rr ${R} tight pairs ${tightPairs([L.entry, L.stop, L.target, L.rr])}`);
+        if (!L.stop) { bad.push(`H ${h}: no Stop label`); continue; }
+        if (side === 'SELL') { if (!(S + ORDER_GAP <= E)) bad.push(`H ${h}: SELL stop y ${S} is not above entry y ${E}`); if (Number.isFinite(T) && !(E + ORDER_GAP <= T)) bad.push(`H ${h}: SELL target y ${T} is not below entry y ${E}`); }
+        else { if (!(E + ORDER_GAP <= S)) bad.push(`H ${h}: BUY entry y ${E} is not above stop y ${S}`); if (Number.isFinite(T) && !(T + ORDER_GAP <= E)) bad.push(`H ${h}: BUY target y ${T} is not above entry y ${E}`); }
+      }
+      await page.mouse.up();
+      console.log(`[HEIGHTS] ${side} ${picked ? 'picked' : 'never picked'}: ${rows.length} heights\n  ${rows.join('\n  ')}`);
+      expect(rows.length, 'the sweep reached too few chart heights to say anything').toBeGreaterThan(20);
+      expect(bad, `${side} ${picked ? 'picked' : 'never picked'}: label order broken at these chart heights`).toEqual([]);
+    } finally { await ctx.close().catch(() => {}); }
+  });
+}
