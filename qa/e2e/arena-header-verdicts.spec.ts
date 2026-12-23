@@ -7,7 +7,7 @@
  * WHAT THIS SPEC DOES NOT LEAVE TO THE CLOCK: it forces EACH of the five cells to EACH word it can ever show (read from the app's own /api/labels table, per language, so what the page would print) and
  * then to the widest of them, ALL FIVE AT ONCE. The words are written into the live DOM in one synchronous step and measured in the same step (React cannot re-render in between), so what is measured
  * is the real CSS on the real header. Per width and language it asserts:
- *   - the page is not wider than the window, and the header does not scroll inside itself;
+ *   - the page is not wider than the window, and the header does not scroll inside itself; the header is at most two lines high (English: ONE line at 1280, 1366 and 1440); "How this page works" is on the first line or reduced to its "?" with a full accessible name;
  *   - "? How this page works" is fully inside the window and its label is not shortened with an ellipsis;
  *   - no cell's text is cut (its scrollWidth fits its box), none pokes out of its cell, none ends past the window;
  *   - no two cells overlap;
@@ -83,7 +83,8 @@ test.describe('Arena header verdict row at its longest words', () => {
       const bad: string[] = []; const seen: string[] = [];
       for (const [w, h] of WIDTHS) {
         await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(900);
-        const r = await page.evaluate((cands) => {
+        const r = await page.evaluate((arg) => {
+          const { cands, oneLine } = arg;
           const W = innerWidth; const IDS = ['ai', 'confluence', 'ema', 'timeframes', 'strategy'] as const;
           const head = document.querySelector('.arena-head') as HTMLElement | null; const row = document.querySelector('[data-arena-part="verdict-row"]') as HTMLElement | null;
           if (!head || !row) return { error: 'no .arena-head or verdict row', problems: [] as string[], summary: '' };
@@ -99,6 +100,12 @@ test.describe('Arena header verdict row at its longest words', () => {
             const out: string[] = [];
             if (head.scrollWidth > head.clientWidth + 1) out.push(`${tag}: the header scrolls sideways inside itself (${head.scrollWidth} in ${head.clientWidth})`);
             const sw = document.documentElement.scrollWidth; if (sw > W + 0.5) out.push(`${tag}: the page is ${sw} wide in a ${W} window`);
+            const hb = head.getBoundingClientRect();
+            if (hb.height > 0) {
+              if (hb.height > 104.5) out.push(`${tag}: the header is ${Math.round(hb.height / 52)} lines high (${Math.round(hb.height)} px); two lines at most`);
+              if (oneLine && hb.height > 52.5) out.push(`${tag}: English must be on ONE line here and the header is ${Math.round(hb.height)} px high`);
+              if (link) { const lt = link.getBoundingClientRect().top; if (lt > hb.top + 52 - 4) { const lab2 = link.querySelector('span:last-child') as HTMLElement | null; const shown = !!lab2 && getComputedStyle(lab2).display !== 'none' && lab2.getBoundingClientRect().width > 2; if (shown || !(link.getAttribute('aria-label') ?? '').trim()) out.push(`${tag}: "How this page works" is on a later line (top ${Math.round(lt - hb.top)} px) and is not reduced to its "?" with a full accessible name`); } }
+            }
             if (link) { const lr = link.getBoundingClientRect(); if (lr.right > W + 0.5 || lr.left < -0.5) out.push(`${tag}: "How this page works" is outside the window (${Math.round(lr.left)}-${Math.round(lr.right)})`); const lab = link.querySelector('span:last-child') as HTMLElement | null; if (lab && lab.scrollWidth > lab.clientWidth + 1) out.push(`${tag}: the "How this page works" label is cut (${lab.scrollWidth} in ${lab.clientWidth})`); }
             else out.push(`${tag}: no "How this page works" link in the page`);
             const rects: Array<{ id: string; l: number; r: number }> = [];
@@ -130,7 +137,7 @@ test.describe('Arena header verdict row at its longest words', () => {
           const summary = `widest words: ${IDS.map((id) => `${id}="${worst[id].short && innerWidth <= 980 ? worst[id].short : worst[id].text}"`).join(', ')}; header ${lo}-${hi} px`;
           restore();
           return { error: '', problems, summary };
-        }, cands);
+        }, { cands, oneLine: lang === 'en' && [1280, 1366, 1440].includes(w) });
         if (r.error) bad.push(`${lang} ${w}: ${r.error}`);
         for (const p of r.problems.slice(0, 12)) bad.push(`${lang} ${w}: ${p}`);
         if (r.problems.length > 12) bad.push(`${lang} ${w}: ... and ${r.problems.length - 12} more`);
