@@ -206,6 +206,6 @@ test.describe('Arena read on chart', () => {
   test('RESTORE. the strategy saved on account A is cleared (never picked)', async ({}, ti) => {
     test.skip(ti.project.name === 'mobile', 'the saved strategy is the same account on both projects; desktop restores it');
     const { after } = await clearSavedStrategyOfA();
-    expect([null, 'no row'], 'the saved strategy of account A is not back to never-picked').toContain(after);
+    expect(after === 'no row' || (after as Record<string, unknown>).arena_strategy === null, 'the saved strategy of account A is not back to never-picked').toBe(true);
   });
 });
