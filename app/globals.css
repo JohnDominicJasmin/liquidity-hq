@@ -1364,7 +1364,7 @@ body[data-rpm-level="high"]::before {
 /* ── NEWS TICKER ── */
 .news-ticker {
   position: fixed; top: calc(var(--appbar-h) + var(--strip-h) + var(--banner-h)); left: 0; right: 0; z-index: 999;
-  height: 22px; display: flex; align-items: center; gap: 0;
+  height: 25px; display: flex; align-items: center; gap: 0;   /* 24px buttons + this bar's own 0.5px bottom line: the bar is overflow:hidden, so at 22 (and at 24) the buttons were cut. The page's top padding already reserves 32px for it, so nothing below moves. */
   background: #0a090e;                   /* fully opaque - no bleed-through */
   border-bottom: 0.5px solid rgba(255,255,255,0.06);
   overflow: hidden;
@@ -1399,7 +1399,7 @@ body[data-rpm-level="high"]::before {
   animation-duration: 60s; /* overridden inline */
 }
 .ticker-content span {
-  font-size: var(--fs-caption); font-weight: 500; line-height: 22px;
+  font-size: var(--fs-caption); font-weight: 500; line-height: 24px;
   white-space: nowrap; color: var(--txt2);
 }
 .ticker-red    .ticker-content span { color: rgba(252,165,165,0.88); }
@@ -1437,7 +1437,7 @@ body[data-rpm-level="high"]::before {
 
 @media (max-width: 760px) {
   /* 24px, not 19 (#1185, WCAG 2.5.8): the two buttons were 32x19 and 26x19 here. The page's top padding already reserves 32px for the bar, so the 5px costs no layout. */
-  .news-ticker { height: 24px; }
+  .news-ticker { height: 25px; }
   .ticker-badge { font-size: 0.625rem; padding: 1px 5px; line-height: 12px; }
   .ticker-content span { font-size: var(--fs-micro); line-height: 24px; }
   .ticker-close { height: 24px; width: 32px; }
