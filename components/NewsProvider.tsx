@@ -423,9 +423,10 @@ export default function NewsProvider({ children }: { children: React.ReactNode }
          is brought up to date the moment the ingest job stores a story, and carries `readAt` / `stale`. If it cannot be reached or answers anything but a list, the direct read below runs exactly as it did before, so
          the feed never depends on the new route. New stories still arrive over Realtime, as before; this list is the catch-up. */
       let fromRoute: NewsRow[] | null = null;
+      let routeStale = false;
       try {
         const res = await fetch('/api/news/recent', { signal: AbortSignal.timeout?.(10_000) });
-        if (res.ok) { const j = await res.json() as { rows?: unknown } | null; if (j && Array.isArray(j.rows)) fromRoute = j.rows as NewsRow[]; }
+        if (res.ok) { const j = await res.json() as { rows?: unknown } | null; if (j && Array.isArray(j.rows)) { fromRoute = j.rows as NewsRow[]; routeStale = (j as { stale?: unknown }).stale === true; } }
       } catch { /* the direct read below */ }
       const cutoff = new Date(Date.now() - 6 * 3600 * 1000).toISOString();
       const { data, error } = fromRoute
@@ -445,6 +446,9 @@ export default function NewsProvider({ children }: { children: React.ReactNode }
       // forEach hands the index in as the second argument, which would land on
       // the notify parameter and make every row after the first notify.
       (data as NewsRow[] | null)?.slice().reverse().forEach(row => ingestRow(row, false));
+      /* A LIST THE SERVER HELD BECAUSE ITS OWN READ FAILED (`stale: true`, up to 30 minutes old) IS NOT A GOOD READ: its stories are shown (they carry their own ages), but the feed's status is the one a failed refresh has always had
+         (alertsFailed, alertsLoaded left as it was), so nothing reports "all clear" or "no news" from a list that may be missing the last half hour. The next read (5 s, 5 minutes, a reconnect) clears it when it is fresh. */
+      if (routeStale) { setAlertsFailed(true); return; }
       setAlertsLoaded(true);
       setAlertsFailed(false);
     };
