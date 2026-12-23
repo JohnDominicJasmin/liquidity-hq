@@ -14,6 +14,8 @@ test.skip(!AUTH_READY, AUTH_SKIP_REASON);
 test.skip(!process.env.QA_SWEEP, 'dispatch-only: set a matrix_* input on local-db-e2e.yml');
 
 const W = 390, H = 844;
+/** A real finger: touchStart, 12 touchMoves 16 ms apart, touchEnd (CDP Input.dispatchTouchEvent). A synthesized scroll gesture (Input.synthesizeScrollGesture) read 0 on every build in the first two versions of this spec: it is not a finger. */
+const touchSwipeUp = async (cdp: import('@playwright/test').CDPSession, x: number, y: number, dist = 300) => { const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', yy: number) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: yy, id: 1 }] }); await send('touchStart', y); for (let i = 1; i <= 12; i++) { await send('touchMove', y - Math.round((dist * i) / 12)); await new Promise((r) => setTimeout(r, 16)); } await send('touchEnd', y - dist); };
 /** HOW MUCH THE PAGE HAS SCROLLED: the window's scrollY plus the scrollTop of every scrolling container (the app may scroll inside a container, not the window). A first version read window.scrollY only and saw 0 on every build, from every starting point (2026-12-23). */
 const scrolled = (page: Page) => page.evaluate(() => { let total = Math.round(window.scrollY); const where: string[] = []; if (total) where.push('window'); for (const e of Array.from(document.querySelectorAll('body *')) as HTMLElement[]) { if (e.scrollTop > 0 && e.scrollHeight > e.clientHeight + 4) { const cs = getComputedStyle(e); if (/(auto|scroll|overlay)/.test(cs.overflowY)) { total += Math.round(e.scrollTop); where.push(`${e.tagName.toLowerCase()}.${String(e.className).slice(0, 30)}`); } } } return { total, where }; });
 const resetScroll = (page: Page) => page.evaluate(() => { window.scrollTo(0, 0); for (const e of Array.from(document.querySelectorAll('body *')) as HTMLElement[]) { if (e.scrollTop > 0) e.scrollTop = 0; } });
@@ -28,7 +30,7 @@ async function measure(browser: import('@playwright/test').Browser, label: strin
     const geo = await page.evaluate(() => { const c = (document.querySelector('.klc-canvas') ?? document.querySelector('.klc-canvas-wrap')) as HTMLElement | null; const r = c?.getBoundingClientRect(); const bar = (document.querySelector('.klc-resize-handle') as HTMLElement | null)?.getBoundingClientRect(); return { chartTop: r ? Math.round(r.top + window.scrollY) : -1, chartH: r ? Math.round(r.height) : -1, barBottom: bar ? Math.round(bar.bottom + window.scrollY) : (r ? Math.round(r.bottom + window.scrollY) : -1), pageH: document.documentElement.scrollHeight }; });
     const swipe = async (name: string, x: number, y: number) => {
       await resetScroll(page); await page.waitForTimeout(500); const y0 = (await scrolled(page)).total;
-      await cdp.send('Input.synthesizeScrollGesture', { x, y, yDistance: -300, speed: 700, gestureSourceType: 'touch' }); await page.waitForTimeout(900);
+      await touchSwipeUp(cdp, x, y); await page.waitForTimeout(900);
       const after = await scrolled(page); const y1 = after.total; return { name, x, y, y0, y1, moved: y1 - y0, where: after.where.join('+') };
     };
     const chartMid = Math.round(Math.min(geo.chartTop + geo.chartH / 2, H - 100)); const below = geo.barBottom + 40;

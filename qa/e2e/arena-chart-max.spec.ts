@@ -23,6 +23,8 @@ test.skip(!process.env.QA_SWEEP, 'dispatch-only: set a matrix_* input on local-d
 
 const DESKTOP: Array<[number, number]> = [[1280, 650], [1366, 768], [1440, 900], [1920, 1080]];
 const BAR = '.klc-resize-handle';
+/** A real finger: touchStart, 12 touchMoves 16 ms apart, touchEnd (a synthesized scroll gesture is not one and read 0 everywhere). */
+const touchSwipeUp = async (cdp: import('@playwright/test').CDPSession, x: number, y: number, dist = 300) => { const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', yy: number) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: yy, id: 1 }] }); await send('touchStart', y); for (let i = 1; i <= 12; i++) { await send('touchMove', y - Math.round((dist * i) / 12)); await new Promise((r) => setTimeout(r, 16)); } await send('touchEnd', y - dist); };
 const valueOf = async (page: Page, attr: 'aria-valuenow' | 'aria-valuemax' | 'aria-valuemin') => Number(await page.locator(BAR).first().getAttribute(attr));
 /** The chart's own height: .klc-canvas (the wrapper .klc-canvas-wrap also holds the drag bar under it). */
 const wrapHeight = (page: Page) => page.evaluate(() => Math.round((document.querySelector('.klc-canvas') as HTMLElement | null)?.getBoundingClientRect().height ?? -1));
@@ -172,12 +174,12 @@ test.describe('The chart maximum height', () => {
       /* the page scrolls at all (a swipe from the top of the screen, outside the chart), and a swipe that starts ON the chart does too */
       await resetScroll(page); await page.waitForTimeout(400);
       const pageH = await page.evaluate(() => ({ doc: document.documentElement.scrollHeight, win: innerHeight })); const ya = (await scrolled(page)).total;
-      await cdp.send('Input.synthesizeScrollGesture', { x: 195, y: 60, yDistance: -320, speed: 800, gestureSourceType: 'touch' }); await page.waitForTimeout(800);
-      const yb = (await scrolled(page)).total; console.log(`[CHARTMAX] M4: page ${pageH.doc} px tall in a ${pageH.win} window; a swipe from the top (outside the chart) moved scrollY ${ya} -> ${yb}`);
+      await touchSwipeUp(cdp, 195, 700, 320); await page.waitForTimeout(800);
+      const yb = (await scrolled(page)).total; console.log(`[CHARTMAX] M4: page ${pageH.doc} px tall in a ${pageH.win} window; a swipe from y 700 (the lower part of the screen, on the chart or below it) moved scrollY ${ya} -> ${yb}`);
       expect(yb, `a swipe from outside the chart did not scroll the page (scrollY ${ya} to ${yb}, page ${pageH.doc} in ${pageH.win}): the page cannot be scrolled`).toBeGreaterThan(ya + 40);
       await resetScroll(page); await page.waitForTimeout(400);
       const box = (await page.locator('.klc-canvas').first().boundingBox())!; const cx = Math.round(box.x + box.width / 2), cy = Math.round(Math.max(box.y + 60, Math.min(box.y + box.height / 2, H - 120))); const y0 = (await scrolled(page)).total;
-      await cdp.send('Input.synthesizeScrollGesture', { x: cx, y: cy, yDistance: -320, speed: 800, gestureSourceType: 'touch' }); await page.waitForTimeout(800);
+      await touchSwipeUp(cdp, cx, cy, 320); await page.waitForTimeout(800);
       const y1 = (await scrolled(page)).total; console.log(`[CHARTMAX] M4: a swipe ON the chart (${cx},${cy}) moved scrollY ${y0} -> ${y1}`);
       expect(y1, `a swipe on the chart at its maximum did not scroll the page (scrollY ${y0} to ${y1}): the chart traps the visitor`).toBeGreaterThan(y0 + 40);
       /* a saved height above the cap is capped on load, a lower one survives */
