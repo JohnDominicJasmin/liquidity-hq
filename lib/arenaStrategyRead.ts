@@ -3,6 +3,7 @@ import type { OHLCV } from './strategyCore.ts';
 import type { LabelKey } from './labelKeys.ts';
 import { STRATEGIES, findStrategy, type StrategyDef, type StrategyContext } from './strategies/index.ts';
 import { strategyReasonText } from './strategies/reason.ts';
+import { currencyPrefix } from './coins.ts';
 
 /* THE ARENA STRATEGY'S CALL, AS THE AI READ IS GIVEN IT (owner order 2026-11-19: "ALL INDICATORS ... MUST BE CONNECTED TO QUICK AND DEEP
  * RESEARCH"). Pure: closed candles and live inputs in, one reading per strategy out. The network half (which candles, which live values) is
@@ -80,7 +81,7 @@ export function readStrategy(def: StrategyDef, inp: StrategyInputs, t: T): Strat
   }
   /* A detector that answered WAIT because its live input was missing (the derivatives strategies) has no reading: its "needs ... data" WAIT is
      an unknown, not a call. */
-  if (r.params.noLive === true || r.params.noTaker === true) return none(strategyReasonText(def, r, t).replace(/\.$/, ''));
+  if (r.params.noLive === true || r.params.noTaker === true) return none(strategyReasonText(def, r, t, currencyPrefix(inp.coin)).replace(/\.$/, ''));
   const num = (k: string) => (typeof r.params[k] === 'number' && Number.isFinite(r.params[k]) ? (r.params[k] as number) : null);
   const last = inp.candles[inp.candles.length - 1];
   return {
@@ -88,7 +89,7 @@ export function readStrategy(def: StrategyDef, inp: StrategyInputs, t: T): Strat
     name,
     status: 'ok',
     verdict: r.verdict === 'buy' ? 'BUY' : r.verdict === 'sell' ? 'SELL' : 'WAIT',
-    reason: strategyReasonText(def, r, t),
+    reason: strategyReasonText(def, r, t, currencyPrefix(inp.coin)),
     entry: r.verdict === 'wait' ? null : num('entry'),
     /* `stop` where the strategy sets one; else its "wrong if" level (`inv`), which is the stop the call box shows. */
     stop: r.verdict === 'wait' ? null : num('stop') ?? num('inv'),

@@ -181,7 +181,7 @@ test('H3. currencyPrefix is HK$ for the four hkd rows and $ for everything else,
   assert.equal(coinCaveat('btc' as never), undefined);
 });
 
-test('H4. the files that print a selected coin\'s price write no literal "$" straight before a formatted price, except the three known AI-prompt lines', () => {
+test('H4. the files that print a selected coin\'s price write no literal "$" straight before a formatted price (the three AI-prompt lines go through currencyPrefix since #3520)', () => {
   /* A SOURCE SCAN, so a site Dev missed shows up before a browser finds it on an HK row.
      THE THREE ALLOWED LINES are in the Arena's `marketStructure` field ("Last: ... @ $x", "SH $x", "SL $x"), which is text for the
      AI READ. The AI read is not offered for any TradFi row (#2182), so an HK row never reaches it. They are pinned by COUNT, not
@@ -190,7 +190,11 @@ test('H4. the files that print a selected coin\'s price write no literal "$" str
   const BAD = /\$\$\{\s*(?:fmt|fmtPx|fmtPrice)\(/g;
   const count = (file: string) =>
     (read(file).split('\n').filter(l => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n').match(BAD) ?? []).length;
-  assert.equal(count('app/(main)/arena/page.tsx'), 3, 'the Arena page has a different number of literal-$ formatted prices than the three AI-prompt lines');
+  /* #3520: the three marketStructure lines now go through currencyPrefix(selectedCoin), so the Arena page is pinned at 0 like the other files (the count was 3 until then, as the comment above said it would become). */
+  assert.equal(count('app/(main)/arena/page.tsx'), 0, 'the Arena page writes a literal $ before a formatted price - it must go through currencyPrefix');
+  const arena = read('app/(main)/arena/page.tsx');
+  for (const [what, needle] of [['the "Last" line', '@ ${currencyPrefix(selectedCoin)}${fmtPrice(le.price)}'], ['the swing-high line', 'SH ${currencyPrefix(selectedCoin)}${fmtPrice(ms.lastSwingHigh)}'], ['the swing-low line', 'SL ${currencyPrefix(selectedCoin)}${fmtPrice(ms.lastSwingLow)}']] as const) assert.ok(arena.includes(needle), `${what} of the market-structure text no longer prints the coin's own currency sign`);
+  assert.ok(arena.includes("currencyPrefix(selectedCoin) === '$' ? '' : currencyPrefix(selectedCoin)}{fmtPrice(d0.price)"), 'the header price must print the coin\'s sign only when it is not a plain dollar (HK$ on a Hong Kong coin, no sign for a dollar coin: PM 2026-12-23)');
   /* KLineProChart.tsx WAS A KNOWN MISS (the price-alert marker's hover title, "Alert: above $x", line 3352) pinned at 1; Dev routed
      it through currencyPrefix on #2196 head eca4eb8c, so all four files are pinned at 0 now. */
   for (const file of ['components/KLineProChart.tsx', 'lib/useEMAStrategy.ts', 'components/EMASignal.tsx']) {
