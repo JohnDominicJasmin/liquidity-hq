@@ -2,7 +2,7 @@ import { exchangeFetch } from '@/lib/exchangeGuard';
 import { NextResponse } from 'next/server';
 import { checkCronAuth } from '@/lib/cronAuth';
 import { reportHealth } from '@/lib/apiHealth';
-import { fetchRibbonCandles, closedCandles, type EMASignalTF } from '@/lib/ribbonCandles';
+import { getClosedCandles, type EMASignalTF } from '@/lib/ribbonCandles';
 import { persistAlertFires, type FireForOutcome, type FireLogTally } from '@/lib/alertOutcomes';
 import { replayIndexes, mergedWithEarlier, rotationStart } from '@/lib/strategyReplay';
 import { STRATEGIES } from '@/lib/strategies';
@@ -54,13 +54,14 @@ export async function GET(req: Request) {
     done++;
     const tfMs = TF_MS[tf];
     try {
+      /* THE ONE SHARED SET (lib/ribbonCandles.ts getClosedCandles): the same closed array the AI read and the alerts read for this coin and timeframe, and the venue it came from, written on every fire. */
       const wanted = candlesWanted(def, tfMs, Date.now());
-      const all = await fetchRibbonCandles(coin, tf as EMASignalTF, undefined, wanted);
-      const closed = closedCandles(all, tf as EMASignalTF);
+      const set = await getClosedCandles({ coin, tf: tf as EMASignalTF, limit: wanted });
+      const closed = set?.candles ?? [];
       /* TOO FEW CANDLES IS UNKNOWN, NOT 'NO SIGNAL': counted as a failure of the pass, so the health row cannot read healthy on a silent venue. */
       if (closed.length < def.minCandles) { errors.push(`${def.id}/${coin}/${tf}: only ${closed.length} candles`); continue; }
       evaluated++;
-      const btcAll = def.needsBtc && coin !== 'btc' ? closedCandles(await fetchRibbonCandles('btc', tf as EMASignalTF), tf as EMASignalTF) : undefined;
+      const btcAll = def.needsBtc && coin !== 'btc' ? (await getClosedCandles({ coin: 'btc', tf: tf as EMASignalTF }))?.candles : undefined;
       /* NO BTC READ IS UNKNOWN, NOT 'NO SIGNAL': a strategy that needs BTC is not evaluated for this coin when BTC came back short. */
       if (def.needsBtc && coin !== 'btc' && (btcAll?.length ?? 0) < 60) { errors.push(`${def.id}/${coin}/${tf}: no BTC candles`); continue; }
       /* A strategy that reads taker volume gets it from Binance futures klines for the coin (the split exists only there); a coin without it is skipped, not counted as 'no signal'. */
@@ -96,6 +97,8 @@ export async function GET(req: Request) {
           label: `${def.id} ${r.verdict} ${coin.toUpperCase()} ${tf}${r.params.sigma != null ? ` sigma ${r.params.sigma} window ${r.params.n ?? ''}` : ''}`,
           price: upTo[upTo.length - 1].close,
           firedAt: new Date(closeAt).toISOString(),
+          /* The venue the candles came from (nullable column `source`, additive; nothing reads it yet): a track record is never averaged across a source change without saying so. */
+          source: set?.venue,
         });
       }
       /* STORED AS THEY COME (S1): this unit's fires are written now, so a run that is cut or killed later keeps them. */

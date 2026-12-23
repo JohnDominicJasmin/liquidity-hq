@@ -22,6 +22,8 @@ export interface FireForOutcome {
   price: number;
   /* WHEN the fire happened, as an ISO time, for a fire found by replaying an earlier candle (hunt S2): stored as `fired_at` and used as the time its two-candle dedup is measured from. Absent = now, as before. */
   firedAt?: string;
+  /* The venue whose candles the fire was judged on (`binance-futures`, `bybit`, `okx`): the nullable `source` column of the fire log, written for strategy fires only. Rows before the column read as Binance futures. */
+  source?: string;
   /* How much agreement existed for this coin in the same scan - see the
      migration 20260801a comment for why this rather than the Arena Confluence
      Score (which the cron cannot compute: its Order Flow factor needs data that
@@ -106,11 +108,15 @@ export async function persistAlertFires(fires: FireForOutcome[]): Promise<FireLo
       agree_net:   f.agreeNet   ?? null,
       metric_value:   f.metricValue   ?? null,
       threshold_kind: f.thresholdKind ?? null,
+      ...(f.source ? { source: f.source } : {}),
     }));
     let { error } = await admin.from(T.alert_fires).insert(rows);
     /* A DEPLOY THAT RUNS BEFORE ITS MIGRATION MUST NOT STOP THE FIRE LOG (#1651): if the only problem is that metric_value / threshold_kind do not exist yet, store the fires without them (null = not recorded) rather than losing them. */
-    if (error && /metric_value|threshold_kind/.test(error.message ?? "")) {
-      ({ error } = await admin.from(T.alert_fires).insert(rows.map(({ metric_value: _m, threshold_kind: _t, ...rest }) => rest)));
+    /* The two metric columns go together (one migration added both); `source` (a later, separate migration) is left out only when the error names it, so a missing `source` never costs the metric values. */
+    const msg = error?.message ?? '';
+    const gone = [...(/metric_value|threshold_kind/.test(msg) ? ['metric_value', 'threshold_kind'] : []), ...(/\bsource\b/.test(msg) ? ['source'] : [])];
+    if (error && gone.length > 0) {
+      ({ error } = await admin.from(T.alert_fires).insert(rows.map(r => Object.fromEntries(Object.entries(r).filter(([k]) => !gone.includes(k))) as typeof r)));
     }
     /* THE INSERT'S ERROR IS COUNTED, NOT DROPPED (#1651): a failed insert (or a column that is missing because a migration was not applied first) used to look exactly like a quiet scan. */
     if (error) tally.failed = toInsert.length; else tally.stored = toInsert.length;

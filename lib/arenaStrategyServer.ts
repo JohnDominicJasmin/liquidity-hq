@@ -3,7 +3,7 @@ import type { LabelKey } from './labelKeys.ts';
 import { binanceFuturesSymbol, coinRow } from './coins.ts';
 import { deadlineSignal } from './deadlineSignal.ts';
 import { exchangeFetch } from './exchangeGuard.ts';
-import { closedCandles, EMA_SIGNAL_TFS, fetchRibbonCandles, type EMASignalTF } from './ribbonCandles.ts';
+import { EMA_SIGNAL_TFS, getClosedCandles, type EMASignalTF } from './ribbonCandles.ts';
 import { FUNDING_WINDOW_DAYS, OI_ROWS, fundingClassRelative, oiRelative, parseBinanceFunding, parseBybitFunding, type FundingPoint } from './strategies/liveInputs.ts';
 import { candlesWanted, historyEnds } from './strategies/types.ts';
 import { arenaStrategyRead, strategiesFor, type ArenaStrategyRead, type StrategyInputs } from './arenaStrategyRead.ts';
@@ -31,8 +31,9 @@ const TF_MS: Record<EMASignalTF, number> = {
 
 async function closedFor(coin: string, tf: EMASignalTF, limit = 300): Promise<StrategyInputs['candles']> {
   try {
-    const all = await fetchRibbonCandles(coin, tf, undefined, limit);
-    return all.length ? closedCandles(all, tf) : null;
+    /* THE ONE SHARED SET (lib/ribbonCandles.ts getClosedCandles): the same closed array the track record and the alerts read for this coin and timeframe. */
+    const set = await getClosedCandles({ coin, tf, limit });
+    return set ? set.candles : null;
   } catch {
     return null;
   }
