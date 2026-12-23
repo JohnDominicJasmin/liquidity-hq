@@ -198,6 +198,7 @@ export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
   'arena-nothing-lost': 'signs in as the A and B fixtures (dev-project accounts that do not exist on production); the checks of the last Arena PR (#3503): market cards equal the strip, squeeze line, failed settings read, counts and reset time; dispatch-only (QA_SWEEP).',
   'arena-used-up': 'signs in as the A fixture (a dev-project account that does not exist on production); the checks of #3507 (used-up counts, 429 cell, drag bar, shift at 768); dispatch-only (QA_SWEEP).',
   'arena-setup-chip': 'signs in as the A fixture (a dev-project account that does not exist on production); the setup chip in its two places with the inputs answered by the test (#3507); dispatch-only (QA_SWEEP).',
+  'arena-header-verdicts': 'signs in as the A fixture (a dev-project account that does not exist on production); forces every word of the five verdict cells in the Arena header at 981-1920, 768 and 390 px in four languages; dispatch-only (QA_SWEEP).',
   'arena-phone-layout': 'signs in as the A and B fixtures (dev-project accounts that do not exist on production); a local-build check of the new phone Arena layout (#1263 phone spec), dispatch-only',
   'arena-desktop-layout': 'signs in as the A and B fixtures (dev-project accounts that do not exist on production); a local-build check of the desktop Arena layout (#3496)',
   'arena-read-on-chart': 'signs in as the A fixture, stubs the AI routes and reads the dev-only chart seam; a local-build check (read on chart, #3459)',
