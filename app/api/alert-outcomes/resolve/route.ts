@@ -281,7 +281,7 @@ export async function GET(req: Request) {
   const result = await Promise.race([runResolve(), timeout]);
   clearTimeout(timerId!);
   /* A HEARTBEAT AT EVERY RUN, also when nothing was due (lib/scheduledJobs.json): /api/health reports its age, so a scheduler that stopped calling this route is seen although the site is healthy. */
-  if ('resolved24h' in result) reportHealth('alert-outcomes', 'market', result.errors.length === 0, `${result.resolved24h + result.resolved48h} resolved`, result.resolved24h + result.resolved48h);
+  if ('resolved24h' in result) reportHealth('alert-outcomes', 'market', result.errors.length === 0, `${result.resolved24h + result.resolved48h} resolved, ${result.errors.length} errors`, result.resolved24h + result.resolved48h);   /* ok = the pass finished and the database answered; a price that could not be read leaves its rows for the next run and is not an error */
   else reportHealth('alert-outcomes', 'market', false, 'timeout');
   // A failed window returns 500, not 200. The loop this replaced ignored every
   // update error and answered ok:true regardless, so a resolver that had stopped

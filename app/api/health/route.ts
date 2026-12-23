@@ -45,7 +45,7 @@ export const dynamic = 'force-dynamic';
  * `db_size` is { size_mb, cap_mb, percent } of the database plan's limit, or null when it
  * could not be read (lib/dbSize.ts, cached for an hour). It never changes `ok`.
  *
- * `data_age` is { news_s, econ_s, market_s, alarm_s, alert_s, signals_s, strategy_log_s, outcomes_s, refunds_s, reminder_s } (alarm_s: the daily usage alarm; alert_s and signals_s: when the alert scanner and the signal tracker last ran; the last four: when the strategy fire log, the outcome resolver, the AI refund retry and the trial reminder last ran; every key and its limit is in lib/scheduledJobs.json): seconds since the scheduled jobs last wrote each, or null when it could not be read
+ * `data_age` is { news_s, econ_s, market_s, alarm_s, alert_s, signals_s, strategy_log_s, outcomes_s, refunds_s, reminder_s, macro_s, spend_s } (alarm_s: the daily usage alarm; alert_s and signals_s: when the alert scanner and the signal tracker last ran; the last six: when the strategy fire log, the outcome resolver, the AI refund retry, the trial reminder, the macro alert and the AI spend alert last ran OK; every key and its limit is in lib/scheduledJobs.json): seconds since the scheduled jobs last wrote each, or null when it could not be read
  * (lib/dataFreshness.ts, read once a minute). It never changes `ok`: the site is serving. .github/workflows/data-freshness.yml watches it.
  *
  * ONE READ PER 30 s, whoever calls. The result is cached in this process and

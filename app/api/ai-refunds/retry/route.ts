@@ -43,7 +43,7 @@ export async function POST(req: Request) {
     if (attempts >= MAX_ATTEMPTS) { stuck++; console.error(`[ai-refunds] REFUND STILL OWED after ${attempts} tries: row=${row.id} column=${row.usage_column} reservedOn=${row.reserved_on}`); }
   }
   /* A HEARTBEAT AT EVERY RUN, also with an empty queue (lib/scheduledJobs.json). */
-  reportHealth('ai-refunds-retry', 'market', failed === 0, `queue ${data?.length ?? 0}, ${done} refunded`, data?.length ?? 0);
+  reportHealth('ai-refunds-retry', 'market', true, `queue ${data?.length ?? 0}, ${done} refunded, ${failed} failed`, data?.length ?? 0);   /* ok = the queue was read and worked through; a refund that failed stays queued and its count is in the detail */
   console.log(`[ai-refunds] queue=${data?.length ?? 0} refunded=${done} failed=${failed} gave_up=${stuck}`);
   return NextResponse.json({ checked: data?.length ?? 0, refunded: done, failed, gaveUp: stuck });
 }

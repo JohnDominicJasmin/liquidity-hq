@@ -65,15 +65,21 @@ jobs:
             else
               # EVERY SCHEDULED JOB AND ITS LIMIT COME FROM lib/scheduledJobs.json (one list, also read by /api/health's code). A key this build does not report is skipped unless the job is `required`; a null age is unknown; an age over the limit is stale; a job with no limit is shown only.
               AGES=""
+              # THE LIST MUST BE READ: a missing or unreadable file would make the loop run zero times and the check green. The jobs it judged are counted against an independent count from the file, and a mismatch or zero fails this step.
+              EXPECTED=$(jq '[.jobs[] | select(.ageKey != null)] | length' lib/scheduledJobs.json 2>/dev/null) || EXPECTED=0
+              SEEN=0; JUDGED=0
               while read -r job; do
+                SEEN=$((SEEN + 1))
                 KEY=$(echo "$job" | jq -r '.ageKey'); LABEL=$(echo "$job" | jq -r '.label'); LIMIT=$(echo "$job" | jq -r '.staleAfterS // empty'); REQ=$(echo "$job" | jq -r '.required // false')
                 AGE=$(jq -r --arg k "$KEY" '.data_age[$k] // empty' /tmp/health.json)
                 if jq -e --arg k "$KEY" '.data_age | has($k)' /tmp/health.json >/dev/null 2>&1; then PRESENT=1; else PRESENT=0; fi
                 AGES="$AGES, $LABEL $( [ -n "$AGE" ] && echo "$(( AGE / 60 )) min" || echo unknown )"
                 [ -z "$LIMIT" ] && continue
                 if [ "$PRESENT" = 0 ] && [ "$REQ" != "true" ]; then continue; fi
+                JUDGED=$((JUDGED + 1))
                 if [ -z "$AGE" ]; then UNKNOWN="$UNKNOWN $LABEL"; elif [ "$AGE" -gt "$LIMIT" ]; then STALE="$STALE $LABEL"; fi
-              done < <(jq -c '.jobs[] | select(.ageKey != null)' lib/scheduledJobs.json)
+              done < <(jq -c '.jobs[] | select(.ageKey != null)' lib/scheduledJobs.json 2>/dev/null)
+              if [ "${EXPECTED:-0}" -lt 1 ] || [ "$SEEN" -ne "$EXPECTED" ] || [ "$JUDGED" -lt 1 ]; then echo "::error::lib/scheduledJobs.json could not be read in full (expected $EXPECTED jobs with an age key, read $SEEN, judged $JUDGED): the freshness check cannot say anything, so it fails instead of passing"; exit 1; fi
               AGES=${AGES#, }
               if [ -n "$STALE" ]; then STATE=STALE; elif [ -n "$UNKNOWN" ]; then STATE=UNKNOWN; fi
             fi

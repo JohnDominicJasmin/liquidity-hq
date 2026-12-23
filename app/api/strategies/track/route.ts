@@ -112,5 +112,7 @@ export async function GET(req: Request) {
         : `${errors.length} read failures, ${tally.failed} of ${tally.attempted} fires failed to store`,
     tally.stored,
   );
+  /* THE HEARTBEAT (lib/scheduledJobs.json): ok = the run got through units and evaluated some, also when the time budget cut it or a read failed; `strategies-track` above stays the quality row. */
+  reportHealth('strategies-run', 'market', evaluated > 0, `${evaluated} evaluated of ${done} tried`, evaluated);
   return NextResponse.json({ evaluated, units: units.length, done, cut, fires: tally, errors });
 }

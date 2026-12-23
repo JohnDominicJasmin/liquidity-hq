@@ -3,6 +3,7 @@ import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
 import { checkCronAuth } from '@/lib/cronAuth';
 import { sendSpikeAlertEmail } from '@/lib/email';
+import { reportHealth } from '@/lib/apiHealth';
 
 // Cron-only: emails the owner (fixed recipient list, see lib/email.ts's
 // SPIKE_ALERT_RECIPIENTS) once today's xAI usage crosses 80% of
@@ -16,7 +17,14 @@ import { sendSpikeAlertEmail } from '@/lib/email';
 // Telegram for this. See pendings/SECURITY_AUDIT.md.
 export const dynamic = 'force-dynamic';
 
+/* A HEARTBEAT AT EVERY RUN (lib/scheduledJobs.json): ok = the check ran (also when the cap is off or nothing crossed 80%); not ok only on 5xx. It guards the owner's AI spend, so a run that stops is seen. */
 export async function GET(req: NextRequest) {
+  const res = await run(req);
+  if (res.status !== 401) reportHealth('spike-alert', 'market', res.status < 500, `HTTP ${res.status}`);
+  return res;
+}
+
+async function run(req: NextRequest): Promise<NextResponse> {
   if (!checkCronAuth(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   const rawMax  = Number(process.env.AI_GLOBAL_DAILY_MAX);
