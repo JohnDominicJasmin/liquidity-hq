@@ -124,8 +124,13 @@ function frameProblems(rec: Rec[], side: 'BUY' | 'SELL', swing: number, paneTop 
         for (let j = i + 1; j < rs.length; j++) { const o = rs[j]; if (o.t !== '\u0000rect') continue; const ix = Math.min(gx1, o.x + o.w) - Math.max(gx0, o.x), iy = Math.min(gy1, o.y + (o.h ?? 0)) - Math.max(gy0, o.y); if (!(ix > 1 && iy > 1 && ix * iy >= 4)) continue;
           const owner = rs.slice(j + 1).find((x) => x.t !== '\u0000rect');   /* the text this rectangle is the background of: it is drawn right after it */
           if (owner && boxOwn.has(owner)) { problems.push(`${tag}: the ${name} price is covered by a later background of the box's own text "${owner.t.slice(0, 20)}" (${Math.round(ix)}x${Math.round(iy)} px of its glyph area, colour ${o.c})`); break; }
-          notes.push(`${tag}: the ${name} price is under the background of another overlay's text "${owner?.t.slice(0, 24) ?? '-'}" (not the box: printed, not asserted)`); break; }
+          /* ANOTHER OVERLAY'S TEXT OVER THE PRICE (PM, round 5): the structure chips ("Channel top", "Channel bottom") and any other overlay text must not cover Entry, Stop or Target; only the S/R price tags ("R $73,929", "S $71,200": the price axis layer, slight touching accepted) are printed instead of asserted */
+          if (owner && /^[SR] \$[\d,.]+$/.test(owner.t)) notes.push(`${tag}: the ${name} price is under an S/R price tag "${owner.t}" (accepted, printed)`);
+          else problems.push(`${tag}: the ${name} price is covered by the background of another overlay's text "${owner?.t.slice(0, 24) ?? '-'}" (${Math.round(ix)}x${Math.round(iy)} px of its glyph area, colour ${o.c})`);
+          break; }
       } }
+    /* EACH STRUCTURE CHIP ONCE PER DRAW (PM, round 5): "Channel top" and "Channel bottom" are drawn once per draw, not twice */
+    for (const chip of ['Channel top', 'Channel bottom']) { const n = rs.filter((x) => x.t === chip).length; if (n > 1) problems.push(`${tag}: the chip "${chip}" is drawn ${n} times in one draw`); }
     if (R !== undefined && R < E) problems.push(`${tag}: R:R is above Entry`);
     if (R !== undefined && [E, S, ...(T !== undefined ? [T] : [])].some((y) => Math.abs(R - y) < 10)) notes.push(`${tag}: R:R touches a price label (accepted leftover, printed)`);
     /* a level pinned within 29 px of the TOP of the chart's pane (the canvas top; the bottom edge is not measured) is the accepted leftover: printed on its own */
