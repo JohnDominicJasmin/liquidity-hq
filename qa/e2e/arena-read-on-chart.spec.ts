@@ -79,12 +79,13 @@ test.describe('Arena read on chart', () => {
     } finally { await ctx.close().catch(() => {}); }
   });
 
-  for (const w of [390, 768, 1280]) for (const theme of ['dark', 'light'] as const) test(`RC1s shot ${w}px ${theme}: the read drawn`, async ({ browser }, ti) => {
-    const { ctx, page } = await open(browser, w, theme, (p) => readBody(p, `liquidations cluster ${Math.round(live() * 0.95)}-${Math.round(live() * 0.96)}`));
+  for (const w of [390, 768, 1280, 1366, 1440]) for (const theme of ['dark', 'light'] as const) test(`RC1s shot ${w}px ${theme}: the read drawn`, async ({ browser }, ti) => {
+    const { ctx, page, price } = await open(browser, w, theme, (p) => readBody(p, `liquidations cluster ${Math.round(live() * 0.95)}-${Math.round(live() * 0.96)}`));
     try {
       const quick = await page.locator('button.arena-quick-btn:visible').first(); if (!(await quick.count())) { for (const t of ['ai-read']) { const tab = page.locator(`[data-arena-tab="${t}"]`).first(); if (await tab.count()) await tab.click(); } }
       await page.locator('button.arena-quick-btn:visible').first().click(); await expect(page.locator('[data-arena-part="drawn-from"]')).toBeVisible({ timeout: 30_000 }); await page.waitForTimeout(2500);
-      const sw = await page.evaluate(() => ({ s: document.documentElement.scrollWidth, i: innerWidth })); expect(sw.s, `page ${sw.s} wide in a ${sw.i} window`).toBeLessThanOrEqual(sw.i);
+      const sw = await page.evaluate(() => { const W = innerWidth; const wide = Array.from(document.querySelectorAll('body *')).map((e) => ({ e, r: e.getBoundingClientRect() })).filter((x) => x.r.width > 0 && x.r.right > W + 0.5).sort((a, b) => b.r.right - a.r.right).slice(0, 14).map(({ e, r }) => ({ tag: e.tagName.toLowerCase(), cls: String(e.className).slice(0, 48), tid: e.getAttribute('data-testid'), left: Math.round(r.left), right: Math.round(r.right), w: Math.round(r.width), pos: getComputedStyle(e).position, kids: e.children.length, text: (e.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 70) })); return { s: document.documentElement.scrollWidth, i: W, wide }; });
+      expect(sw.s, `page ${sw.s} wide in a ${sw.i} window (live ticker ${live()}, chart candle ${price()}); the elements ending past the right edge, widest first: ${JSON.stringify(sw.wide)}`).toBeLessThanOrEqual(sw.i);
       await ti.attach(`read-on-chart-${w}-${theme}`, { body: await page.screenshot(), contentType: 'image/png' });
     } finally { await ctx.close().catch(() => {}); }
   });
