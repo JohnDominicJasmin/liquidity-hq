@@ -36,6 +36,7 @@ test.describe('Arena deep link timeframe (Pro account) and a wrong device clock'
         });
         const page = await ctx.newPage(); await installPaidAiFence(page);
         /* the plan row the page itself reads (the dev fixture account's, not a customer's): role, trial end, period end */
+        const tokenCalls: Record<string, number> = {}; page.on('response', (r) => { if (/\/auth\/v1\/token\?grant_type=refresh_token/.test(r.url())) tokenCalls[String(r.status())] = (tokenCalls[String(r.status())] ?? 0) + 1; });
         let planRow = '';
         page.on('response', async (r) => { if (!/\/rest\/v1\/lhq_(dev_)?user_subscriptions\?/.test(r.url()) || r.request().method() !== 'GET') return; try { const b = await r.json(); const row = Array.isArray(b) ? b[0] : b; planRow = JSON.stringify({ role: row?.role, trial_ends_at: row?.trial_ends_at, current_period_end: row?.current_period_end, cancel_at_period_end: row?.cancel_at_period_end }); } catch { /* gone */ } });
         if (off === 'fixed') await page.clock.setFixedTime(new Date('2026-12-26T15:00:00Z'));
@@ -50,7 +51,7 @@ test.describe('Arena deep link timeframe (Pro account) and a wrong device clock'
           return { badge: badge ? `${badge.className.replace('plan-badge ', '').replace(/\s+/g, '+')}: "${badge.innerText.replace(/\s+/g, ' ').trim()}"` : 'none', upgradeLinks: Array.from(document.querySelectorAll('a[href="/upgrade"]')).filter(vis).length, strategyButtonsDisabled: Array.from(document.querySelectorAll('[data-arena-part="strategy-picker"] [data-arena-strategy]')).filter((e) => (e as HTMLButtonElement).disabled).length, strategyButtons: document.querySelectorAll('[data-arena-part="strategy-picker"] [data-arena-strategy]').length, lockedTf: Array.from(document.querySelectorAll('button')).filter((b) => /^(1m|5m|15m)$/.test(b.textContent?.trim() ?? '') && (b.getAttribute('aria-disabled') === 'true' || b.disabled || /lock/i.test(b.className) || !!b.querySelector('svg'))).map((b) => b.textContent?.trim()) };
         });
         const trail = await page.evaluate(() => (window as unknown as { __trail?: string[] }).__trail ?? []);
-        console.log(`[TFPROBE] ${label} load ${i}: tf at ~4 s ${at4}, at ~18 s ${at18}; page clock vs real ${Math.round((c2 - Date.now()) / 60_000)} min, moved ${Math.round((c2 - c1) / 1000)} s in the 14 s wait; page sees: ${JSON.stringify(seen)}; plan row read: ${planRow || 'none seen'}; address changes ${JSON.stringify(trail)}`);
+        console.log(`[TFPROBE] ${label} load ${i}: tf at ~4 s ${at4}, at ~18 s ${at18}; page clock vs real ${Math.round((c2 - Date.now()) / 60_000)} min, moved ${Math.round((c2 - c1) / 1000)} s in the 14 s wait; refresh-token calls by status ${JSON.stringify(tokenCalls)}; page sees: ${JSON.stringify(seen)}; plan row read: ${planRow || 'none seen'}; address changes ${JSON.stringify(trail)}`);
         if (at18 !== '15m') moved.push(`load ${i}: ${at4} -> ${at18}`);
       } finally { await ctx.close().catch(() => {}); }
     }
