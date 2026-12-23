@@ -80,28 +80,40 @@ test('B6. srTagCenters', () => {
   assert.deepEqual(srTagCenters({ convertToPixel: () => [{ y: 100 }] }, [50]), [91], 'the array form of the result');
 });
 
-test('W1. wiring: seven sites (the level line, its edge branch, the zone edge branch, and the box Target / Stop / Entry / R:R), offsets matching their baselines, text untouched, tag prices only when the layer is shown', () => {
+test('W1. wiring: six lines (the level line, its edge branch, the zone edge branch, the box Target and Stop, and the ONE line that walks Entry and R:R clear of the tags and hands them to placeEntryAndRr), offsets matching their baselines, text untouched, tag prices only when the layer is shown', () => {
   /* RE-ANCHORED #3474: the keep-apart pass now steps each label clear of the tags BEFORE it runs (`items.push({ k, y: clearOfSrTags(oy - 3, ...) })`): that site has no baseline of its own, it feeds the pass, and is pinned below. The seven label sites that draw text are counted here. */
   const lines = SRC.split('\n').filter((l) => l.includes('clearOfSrTags(') && !l.includes('function clearOfSrTags') && !l.includes('items.push('));
-  assert.equal(lines.length, 7, `expected 7 label sites through clearOfSrTags, found ${lines.length}`);
+  assert.equal(lines.length, 6, `expected 6 lines through clearOfSrTags (five label sites and the Entry / R:R line), found ${lines.length}`);
+  /* #3539: Entry and R:R no longer step clear of the tags on their own lines: one line does both walks (entry text stands above its line: baseline bottom, offset -6; R:R hangs below: baseline top, offset 6) and hands them to placeEntryAndRr, together with the Stop and Target labels and the pane height */
+  const placedLines = lines.filter((l) => l.includes('placeEntryAndRr('));
+  assert.equal(placedLines.length, 1, 'Entry and R:R must go through placeEntryAndRr exactly once');
+  assert.match(placedLines[0], /const placed = placeEntryAndRr\(clearOfSrTags\(e\.y - 3, -6, tagC, 10, H - 4\), clearOfSrTags\(e\.y \+ 3, 6, tagC, 10, H - 4\), targetLabel \? \[stopLabel, targetLabel\] : \[stopLabel\], H, !d\.entryLabelled\);/, 'the Entry / R:R placement line changed');
   const feed = SRC.split('\n').filter((l) => l.includes('items.push(') && l.includes('clearOfSrTags(')); assert.equal(feed.length, 1, 'the pass is fed through the tag step exactly once');
   assert.match(feed[0], /items\.push\(\{ k, y: clearOfSrTags\(oy - 3, -6, tagC, LO, HI\) \}\);/, 'the tag step feeding the keep-apart pass changed');
   assert.match(SRC, /if \(mine\) \{ labelBase = mine\.y; keptApart = true; \}/, 'a label the keep-apart pass placed must be marked as placed');
   assert.ok(SRC.split('\n').some((l) => l.includes('y: keptApart ? labelBase : clearOfSrTags(labelBase, -6, tagC, 10, paneH - 4)')), 'THE PASS HAS THE LAST WORD: a placed label is drawn where the pass put it, and only an unplaced one steps clear of the tags afterwards');
   assert.ok(SRC.indexOf('clearOfSrTags(oy - 3') < SRC.indexOf('items.sort((a, b) => a.y - b.y || a.k - b.k);'), 'THE TAG STEP MUST RUN BEFORE THE KEEP-APART PASS: after it, the walk to a free spot can land two labels on one place and hide one');
-  for (const l of lines) {
+  /* the Target and Stop labels are now objects (y, hang, above) that are handed to placeEntryAndRr and then drawn from: the offset, the side flags and the drawn baseline must still agree */
+  const tl = lines.filter((l) => l.includes('targetLabel = {')), sl = lines.filter((l) => l.includes('stopLabel: BoxLabel = {'));
+  assert.equal(tl.length, 1, 'the Target label object'); assert.equal(sl.length, 1, 'the Stop label object');
+  assert.match(tl[0], /targetLabel = \{ y: keepSide\(clearOfSrTags\(tp\.y, t\.y < e\.y \? 6 : -6, tagC, 10, H - 4\), t\.y < e\.y\), hang: t\.y < e\.y, above: t\.y < e\.y \};/, 'the Target label object changed');
+  assert.match(sl[0], /const stopLabel: BoxLabel = \{ y: keepSide\(clearOfSrTags\(sp\.y, s\.y > e\.y \? -6 : 6, tagC, 10, H - 4\), s\.y < e\.y\), hang: s\.y <= e\.y, above: s\.y < e\.y \};/, 'the Stop label object changed');
+  assert.ok(SRC.includes("y: targetLabel.y, text: tp.text") && SRC.includes("baseline: t.y < e.y ? 'top' : 'bottom'"), 'the Target text is not drawn where its label object says, with the baseline that matches hang');
+  assert.ok(SRC.includes("y: stopLabel.y, text: sp.text") && SRC.includes("baseline: s.y > e.y ? 'bottom' : 'top'"), 'the Stop text is not drawn where its label object says, with the baseline that matches hang');
+  for (const l of lines.filter((x) => !x.includes('placeEntryAndRr(') && !x.includes('targetLabel = {') && !x.includes('stopLabel: BoxLabel = {'))) {
     const dy = /clearOfSrTags\([^;]*?,\s*(-6|6|above \? 6 : -6|t\.y < e\.y \? 6 : -6|s\.y > e\.y \? -6 : 6),\s*(?:tagC|srTagCenters\([^)]*\)\s*(?:,|\)))/.exec(l) ?? /clearOfSrTags\(.*?,\s*(-6|6|above \? 6 : -6|t\.y < e\.y \? 6 : -6|s\.y > e\.y \? -6 : 6),/.exec(l); assert.ok(dy, `dy not recognised: ${l.trim().slice(0, 140)}`);
     const base = /baseline:\s*(?:'(top|bottom)'|(above \? 'top' : 'bottom')|(t\.y < e\.y \? 'top' : 'bottom')|(s\.y > e\.y \? 'bottom' : 'top'))/.exec(l); assert.ok(base, `baseline not recognised: ${l.trim().slice(0, 140)}`);
     const want = base![1] === 'bottom' ? '-6' : base![1] === 'top' ? '6' : base![2] ? 'above ? 6 : -6' : base![3] ? 't.y < e.y ? 6 : -6' : 's.y > e.y ? -6 : 6'; assert.equal(dy![1], want, `offset ${dy![1]} does not match the baseline: ${l.trim().slice(0, 120)}`);
   }
-  for (const frag of ["10, paneH - 4), text, align: 'left'", 'text: tp.text', 'text: sp.text', "text: narrow ? 'E' : d.entryText", 'text: d.rrText']) assert.ok(lines.some((l) => l.includes(frag)), `label text expression changed or missing: ${frag}`);
+  for (const frag of ["10, paneH - 4), text, align: 'left'", 'text: tp.text', 'text: sp.text']) assert.ok(SRC.split('\n').some((l) => l.includes(frag)), `label text expression changed or missing: ${frag}`);
+  for (const frag of ["y: placed.entry, text: narrow ? 'E' : d.entryText", 'y: placed.rr, text: d.rrText']) assert.ok(SRC.includes(frag), `the placed Entry / R:R text is not drawn where placeEntryAndRr put it: ${frag}`);
   const edgeA = SRC.split('\n').filter((l) => l.includes("${text} ${above ? '↑' : '↓'}")); assert.equal(edgeA.length, 1, 'the level line\'s edge label'); assert.match(edgeA[0], /y: clearOfSrTags\(above \? 12 \+ slot \* 17 : paneH - 12 - slot \* 17, above \? 6 : -6, srTagCenters\(chartRef\.current, srTagPricesRef\.current\), 4, paneH - 4\)/, 'the level line edge label must go through clearOfSrTags with lo 4 / hi paneH - 4');
   const edgeB = SRC.split('\n').filter((l) => l.includes("${text}${priceText ? ' ' + priceText : ''} ${above ? '↑' : '↓'}")); assert.equal(edgeB.length, 1, 'the zone\'s edge label'); assert.match(edgeB[0], /y: clearOfSrTags\(above \? Math\.min\(paneH - 10, off\) : Math\.max\(10, paneH - off\), above \? 6 : -6, srTagCenters\(chartRef\.current, srTagPricesRef\.current\), 4, paneH - 4\)/, 'the zone edge label must go through clearOfSrTags with lo 4 / hi paneH - 4');
   assert.match(SRC, /srTagPricesRef\.current = showSR \? srLevels\.map\(l => l\.price\) : \[\];/, 'tag prices must come from the S/R layer only when it is shown');
 });
 
 test('W2. #2769 wiring: the box omits its own Entry text only when the strategy labels the entry, and the level label\'s place is an obstacle for R:R', () => {
-  assert.match(SRC, /if \(d\.entryLabelled\) tagC\.push\(e\.y - 9\);/, 'the level label\'s place is not an obstacle'); assert.match(SRC, /if \(!d\.entryLabelled\) out\.push\(\{ type: 'text', attrs: \{ x: x0 \+ 4, y: clearOfSrTags\(e\.y - 3, -6, tagC, 10, H - 4\), text: narrow \? 'E' : d\.entryText/, 'the Entry / E text is not conditional on entryLabelled');
+  assert.match(SRC, /if \(d\.entryLabelled\) tagC\.push\(e\.y - 9\);/, 'the level label\'s place is not an obstacle'); assert.match(SRC, /if \(!d\.entryLabelled\) out\.push\(\{ type: 'text', attrs: \{ x: x0 \+ 4, y: placed\.entry, text: narrow \? 'E' : d\.entryText/, 'the Entry / E text is not conditional on entryLabelled');
   assert.match(SRC, /entryLabelled: !!strategyOverlay\?\.levels\.some\(l => l\.labelKey === 'STRAT_OV_ENTRY'\)/, 'entryLabelled is not derived from the strategy\'s Entry level'); assert.match(SRC, /\[dsClicked, chartReady, srLevels, barsTick, themeInk, tf, strategyOverlay\]/, 'the overlay effect does not re-run when the strategy overlay changes');
-  assert.match(SRC, /if \(d\.rrText\) out\.push\(\{ type: 'text', attrs: \{ x: x0 \+ 4, y: clearOfSrTags\(e\.y \+ 3, 6, tagC, 10, H - 4\)/, 'R:R lost its clearance');
+  assert.match(SRC, /if \(d\.rrText\) out\.push\(\{ type: 'text', attrs: \{ x: x0 \+ 4, y: placed\.rr/, 'R:R is not drawn where placeEntryAndRr put it (its tag clearance is the first argument of the placed line, pinned in W1)');
 });
