@@ -71,7 +71,8 @@ test.describe('#2196 shown TradFi rows carry their warning and the right currenc
   });
 
   /* T1p: the phone, per coin and per HALF of the tabs, so each part ends well inside its limit. The six figures are in the Signals tab; the other half is scanned for the strict rule (no bare "$" before a price on HK0700). */
-  for (const coin of ['hk0700', 'nvda'] as const) for (const [half, ids] of [['read, strategy, ribbon, signals', ['ai-read', 'strategy', 'ribbon', 'signals']], ['times, market, history', ['times', 'market', 'history']]] as const) test(`T1p. a PHONE (390x844), ${coin}, tabs ${half}`, async ({ browser }) => {
+  const HALVES: Array<[string, string[]]> = [['read, strategy, ribbon, signals', ['ai-read', 'strategy', 'ribbon', 'signals']], ['times, market, history', ['times', 'market', 'history']]];
+  for (const coin of ['hk0700', 'nvda'] as const) for (const [half, ids] of HALVES) test(`T1p. a PHONE (390x844), ${coin}, tabs ${half}`, async ({ browser }) => {
     test.setTimeout(180_000);
     const ctx = await signedInContext(browser, 'a', { viewport: { width: 390, height: 844 }, context: { hasTouch: true, isMobile: true } }); const page = await ctx.newPage();
     try {
