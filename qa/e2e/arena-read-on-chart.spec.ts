@@ -10,6 +10,8 @@ import { synthTickerData } from '../syntheticMarket.mjs';
 import { signedInContext, gotoSignedIn, openStrategyPanel, pickStrategy, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
 import { installSyntheticSocket } from './_fixtures';
+import { startWorkerDrift } from './_workerDrift';
+const drift = startWorkerDrift();
 
 type Snap = { candles: Array<{ close: number; high: number; low: number }>; overlays: Array<{ name: string; groupId?: string; label?: string | null; extendData?: unknown; points: Array<{ value?: number }> }> };
 /** The live BTC price the page holds right now: the runner's synthetic ticker, a function of the clock (see RC1o). */
@@ -44,7 +46,8 @@ async function open(browser: import('@playwright/test').Browser, w: number, them
 test.describe('Arena read on chart', () => {
   test.skip(!AUTH_READY, AUTH_SKIP_REASON);
   test.describe.configure({ timeout: 300_000 });
-  test.beforeEach(({}, ti) => { test.skip(ti.project.name === 'mobile', 'sets its own viewports'); });
+  test.beforeEach(({}, ti) => { test.skip(ti.project.name === 'mobile', 'sets its own viewports'); drift.reset(); });
+  test.afterEach(({}, ti) => { console.log(`[WORKER] after "${ti.title.slice(0, 40)}" (${ti.status}, ${Math.round(ti.duration / 1000)} s): ${drift.snapshot()}`); });
 
   test('RC1 a Quick read draws its levels and one band; a single price draws no band; Clear removes; a new read draws again', async ({ browser }, ti) => {
     const { ctx, page, price, ref } = await open(browser, 1280, 'dark', (p) => readBody(p, `liquidations cluster ${Math.round(live() * 0.95)}-${Math.round(live() * 0.96)}`));
@@ -99,9 +102,7 @@ test.describe('Arena read on chart', () => {
     } finally { await ctx.close().catch(() => {}); }
   });
 
-  test('RC3 a strategy with a live call draws the position box and its caption; Clear removes it; a Wait draws none', async ({ browser: sharedBrowser }, ti) => {
-    /* ITS OWN BROWSER PROCESS. Run as the 10th test of this file in the shared worker browser, RC3 failed its first try in every run from 05:13 to 06:45 UTC, 13 of 13 (a strategy pick stalling 3-15 s); the same test alone in a file passed 3 of 3 in the same hour, and the same 32 picks as the first test of arena-pick-stall never stalled (11 sets, new build). The retry (a fresh worker) always passed. A fresh browser takes the earlier tests' state out of it. */
-    const own = await sharedBrowser.browserType().launch(); const browser = own;
+  test('RC3 a strategy with a live call draws the position box and its caption; Clear removes it; a Wait draws none', async ({ browser }, ti) => {
     const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 1000 }, theme: 'dark' }); await ctx.addInitScript(init);
     await ctx.addInitScript(() => { try { const w = window as unknown as { __lhqLong: Array<[number, number]> }; w.__lhqLong = []; new PerformanceObserver((l) => { for (const e of l.getEntries()) w.__lhqLong.push([Math.round(e.startTime), Math.round(e.duration)]); }).observe({ entryTypes: ['longtask'] }); } catch { /* no longtask support */ } });   /* if a pick times out, pickStrategy prints the long tasks [start ms, length ms] */
     await ctx.addInitScript(() => { try { const w = window as unknown as { __lhqGaps: Array<[number, number]> }; w.__lhqGaps = []; let last = performance.now(); const tick = (t: number) => { if (t - last >= 250) w.__lhqGaps.push([Math.round(last), Math.round(t - last)]); last = t; requestAnimationFrame(tick); }; requestAnimationFrame(tick); } catch { /* no rAF */ } });   /* the same for animation frames: a gap with no long task = the browser stopped painting, not the page's code */
@@ -125,7 +126,7 @@ test.describe('Arena read on chart', () => {
         await ti.attach('position-box-1280-dark', { body: await page.screenshot(), contentType: 'image/png' });
         await page.locator('[data-testid="clear-from-chart"]').click(); await page.waitForTimeout(1500); expect(group(await snapOf(page), 'strategy_box').length, 'Clear from chart left the box on the chart').toBe(0);
       }
-    } finally { await ctx.close().catch(() => {}); await own.close().catch(() => {}); }
+    } finally { await ctx.close().catch(() => {}); }
   });
   /* RC5 / RC6: THE CALL AFTER ITS SIGNAL. Dev's Channel-breakout series (checked with the real detectChannel, strategyCallFrom and callStatus): 641 candles with the breakout BUY on the last one (entry 137.9, stop 136.35111126056637, target 141.2488887394336), then ONE more candle: (a) its high reaches the target and its low stays above the stop: "Target hit"; (b) its low reaches the stop and its high stays under the target: "Stopped". Every price of every candle is scaled by 500 (the padding too, or the channel changes). */
   const channelRows = (extra: 'target' | 'stopped' | null) => {

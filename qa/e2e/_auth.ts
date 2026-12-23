@@ -630,7 +630,8 @@ export async function pickDiagnosis(page: import('@playwright/test').Page, id: s
   }, id).then((v) => JSON.stringify(v), (e) => 'probe failed: ' + String(e).slice(0, 120));
   const out = await Promise.race([probe, new Promise<string>((res) => setTimeout(() => res('MAIN THREAD DID NOT ANSWER IN 3 s'), 3_000))]);
   try { await test.info().attach(`pick-${id}-timeout`, { body: await page.screenshot({ timeout: 5_000 }), contentType: 'image/png' }); } catch { /* the page may be frozen */ }
-  return `${out} (probe took ${Date.now() - t0} ms)`;
+  const wsnap = (globalThis as unknown as { __lhqWorkerSnap?: () => string }).__lhqWorkerSnap;
+  return `${out} (probe took ${Date.now() - t0} ms)${wsnap ? '; ' + wsnap() : ''}`;
 }
 
 /** PICK A STRATEGY THE WAY A PERSON DOES (REWRITTEN 2026-12-22 after #3501): the strategy row under the chart is the one picker ([data-arena-strategy=<id>], 'auto' and 'custom' first; the dropdown is gone). The button must be VISIBLE, is scrolled into view and gets a REAL click (a hit-tested mouse click: a covered, clipped or display: none button fails here). The earlier version waited for 'attached' and clicked inside the page, which is how a phone could not choose Let the read choose or Custom (display: none up to 980 px) and every spec stayed green. */
