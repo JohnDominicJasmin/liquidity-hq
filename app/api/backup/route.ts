@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { checkCronAuth } from '@/lib/cronAuth';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { BACKUP_TABLES, EXCLUDED_TABLES, unclassifiedTables } from '@/lib/backupTables';
-import { verifyDump } from '@/lib/backupVerify';
+import { verifyDump, restoreCheck } from '@/lib/backupVerify';
 
 export const dynamic = 'force-dynamic';
 
@@ -39,6 +39,8 @@ export const dynamic = 'force-dynamic';
  *   ?mode=export             builds the dump and writes it to the destination. The file carries a manifest (`counts`, rows per table) next to `tables`.
  *   ?mode=verify             READ ONLY. Reads the newest file of the bucket and checks it (lib/backupVerify.ts): fresh (under 36 hours), every table present, each count equal to the file's own
  *                            manifest, no primary key twice. Answers with table names, integers and fixed codes only; any failure is an error status, so a scheduler shows it red.
+ *   ?mode=verify&restore=1   the same, and then each table's rows are written into a TEMPORARY copy of the live table by the database function lhq_backup_verify_table (never a live table), which proves
+ *                            every row fits the live column types and constraints now. Needs that function (supabase/migrations/20261223c); without it every table answers RPC_FAILED.
  *
  * Default is `count` on purpose: a route that exports customer data by default is one wrong curl
  * away from putting that data somewhere nobody intended.
@@ -84,7 +86,7 @@ interface TableResult {
 }
 
 /** mode=verify: check the newest backup in the bucket. Read only. The answer holds table names, integers and fixed codes, never a row, a key, a bucket name or an error text. Any problem is an error status. */
-async function verifyNewestBackup() {
+async function verifyNewestBackup(restore: boolean) {
   const checkedAt = new Date().toISOString();
   const fail = (reason: string, status: number) => NextResponse.json({ mode: 'verify', ok: false, reason, checkedAt }, { status });
   const bucket = process.env.BACKUP_BUCKET;
@@ -100,8 +102,15 @@ async function verifyNewestBackup() {
   const bytes = blob.size;
   let dump: unknown;
   try { dump = JSON.parse(await blob.text()); } catch { return fail('not_json', 500); }
-  const result = verifyDump(dump, BACKUP_TABLES, Date.now());
-  return NextResponse.json({ mode: 'verify', file: newest.name, bytes, checkedAt, ...result }, { status: result.ok ? 200 : 500 });
+  const result = verifyDump(dump, BACKUP_TABLES, Date.now(), { keep: restore });
+  if (!restore || !result.ok) return NextResponse.json({ mode: 'verify', file: newest.name, bytes, checkedAt, ...result }, { status: result.ok ? 200 : 500 });
+  // The rows go to the database function one table at a time; only a fixed code and an integer come back.
+  const restored = await restoreCheck(dump, BACKUP_TABLES, async (table, rows) => {
+    const { data, error } = await admin.rpc('lhq_backup_verify_table', { p_table: table, p_rows: rows });
+    if (error) throw new Error('rpc');
+    return data;
+  });
+  return NextResponse.json({ mode: 'verify', restore: true, file: newest.name, bytes, checkedAt, ...result, ok: result.ok && restored.ok, restored }, { status: restored.ok ? 200 : 500 });
 }
 
 export async function GET(req: Request) {
@@ -114,7 +123,7 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: 'mode must be count, export or verify' }, { status: 400 });
   }
 
-  if (mode === 'verify') return verifyNewestBackup();
+  if (mode === 'verify') return verifyNewestBackup(new URL(req.url).searchParams.get('restore') === '1');
 
   const admin = getSupabaseAdmin();
   const startedAt = new Date().toISOString();
