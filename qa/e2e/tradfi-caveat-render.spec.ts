@@ -41,6 +41,17 @@ test.describe('#2196 shown TradFi rows carry their warning and the right currenc
       try { await installPaidAiFence(page); await fn(page); } finally { await ctx.close(); }
     });
 
+  run('T1h. the Arena HEADER prints the HK0700 price with its currency (HK$), and the NVDA header price is a plain $ (control: the header price element is found at all)', async (page) => {
+    await open(page, 'nvda');
+    const nv = page.locator('.arena-head-price').first(); await expect(nv, 'CONTROL: no header price on NVDA (the price did not load or the header changed), so nothing can be said about HK0700').toBeVisible({ timeout: 30_000 });
+    const nvText = ((await nv.textContent()) ?? '').trim(); console.log(`[tradfi T1h] NVDA header price: ${JSON.stringify(nvText)}`);
+    expect(nvText, 'NVDA header price has no "$"').toMatch(/\$/);
+    await open(page, 'hk0700');
+    const hk = page.locator('.arena-head-price').first(); await expect(hk, 'no header price on HK0700 (the price did not load or the header changed)').toBeVisible({ timeout: 30_000 });
+    const hkText = ((await hk.textContent()) ?? '').trim(); console.log(`[tradfi T1h] HK0700 header price: ${JSON.stringify(hkText)}`);
+    expect(hkText, 'the header prints the HK0700 price without its currency (HK$)').toMatch(/HK\$/);
+  });
+
   run('T1. HK0700 shows the HKD warning and HK$, and no HK price also appears behind a bare $', async (page) => {
     await open(page, 'hk0700');
     const text = await bodyText(page);
