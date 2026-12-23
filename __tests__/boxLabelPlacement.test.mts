@@ -11,8 +11,8 @@
  *
  * WHAT IS RUN: the grid of the owner-reachable geometries: pane heights 150, 170, 190, 193, 290, 430, 614, 900; BUY and SELL (the Stop and the Target swap sides); with and without a Target; both box kinds
  * (withEntry true and false); entry line from 24 px to the pane bottom less 24 in steps of 7; Stop 10 / 22 / 70 px away, Target 14 / 60 px away; the natural places the S/R-tag walk can leave: on the line, 24 px
- * either side, 9 px off. About 118,000 cases, 42,000 of them with the natural order WRONG.
- * Failing on the first release candidate of #3539 (head dcc1c89df): 2,486 of the 42,042 wrong-order cases came back still in the wrong order although a right spot exists (for example BUY, pane 150,
+ * either side, 9 px off. About 117,000 cases, 41,000 of them with the natural order WRONG.
+ * Failing on the first release candidate of #3539 (head dcc1c89df): 2,466 of the 41,384 repairable wrong-order cases came back still in the wrong order although a right spot exists (for example BUY, pane 150,
  * entry line 31, stop line 41, target line 17, natural entry 52: answered 42, which is BELOW the stop label at 35). The corridor fallback bounds the Entry text by the R:R allowance (+7), and it wins ties.
  */
 import test from 'node:test';
