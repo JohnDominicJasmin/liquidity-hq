@@ -158,7 +158,7 @@ test.describe('The chart maximum height', () => {
       await ready(page);
       const startNow = await valueOf(page, 'aria-valuenow');
       expect(await valueOf(page, 'aria-valuemax'), 'aria-valuemax on the phone').toBe(cap);
-      const cdp = await ctx.newCDPSession(page); const touch = (type: string, x: number, y: number) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] });
+      const cdp = await ctx.newCDPSession(page); const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x: number, y: number) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] });
       const c = await barCentre(page); await touch('touchStart', c.x, c.y);
       for (let i = 1; i <= 14; i++) { await touch('touchMove', c.x, Math.min(H - 3, c.y + i * 40)); await page.waitForTimeout(60); }
       await page.waitForTimeout(3000); const during = await valueOf(page, 'aria-valuenow'); await touch('touchEnd', c.x, H - 3); await settle(page);
