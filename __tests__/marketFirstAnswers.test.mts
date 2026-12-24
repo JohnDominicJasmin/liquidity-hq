@@ -29,6 +29,7 @@ delete process.env.NEXT_PUBLIC_APP_ENV;
 const { NextRequest } = await import('next/server');
 const cache = await import('../lib/apiCache.ts');
 const cronAuth = await import('../lib/cronAuth.ts');
+const guard = await import('../lib/exchangeGuard.ts');
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const real = (ms: number) => new Promise((r) => setTimeout(r, ms));
 mock.method(console, 'log', () => {}); mock.method(console, 'warn', () => {}); mock.method(console, 'error', () => {});
@@ -70,7 +71,7 @@ type Groups = PromiseSettledResult<{ out: Record<string, unknown>; viaFallback: 
 type Rsi = { rsiGroups: () => Promise<Groups>; warmRsiSlow: () => void };
 let inst = 0; const loadRsi = async (file = 'lib/marketRsi.ts'): Promise<Rsi> => (await import(`../${file}?x=${inst++}`)) as Rsi;
 const jump = (ms: number) => tick(ms);
-const resetCache = async () => { await withMovingClock(async () => { await real(450); }); tick(3 * 60 * MIN); world.slowCalls = 0; world.fastCalls = 0; world.market = 'ok'; world.gate.fast = null; world.gate.slow = null; world.stray = []; };
+const resetCache = async () => { await withMovingClock(async () => { await real(450); }); guard._resetExchangeGuard(); tick(3 * 60 * MIN); world.slowCalls = 0; world.fastCalls = 0; world.market = 'ok'; world.gate.fast = null; world.gate.slow = null; world.stray = []; };
 
 const slowProbe = async (load: () => Promise<Rsi>): Promise<string[]> => {
   const bad: string[] = []; await resetCache(); const m = await load();
@@ -124,7 +125,7 @@ let ip = 1;
 const px = async (r: ProxyRoute, type = 'premium-index') => { const res = await r.GET(new NextRequest(`http://x/api/proxy?type=${type}`, { headers: { 'cf-connecting-ip': `203.0.114.${(ip++ % 250) + 1}` } })); let body: unknown = null; try { body = await res.json(); } catch { /* none */ } return { status: res.status, h: (k: string) => res.headers.get(k), body: body as Array<Record<string, unknown>> | null }; };
 const mk = (body: Array<Record<string, unknown>> | null) => body?.[0]?.markPrice;
 const proxyProbe = async (load: () => Promise<ProxyRoute>): Promise<string[]> => {
-  const bad: string[] = []; tick(3 * 60 * MIN); world.pv = 1; world.proxyCalls = 0; world.proxyMode = 'ok'; world.gate.proxy = null; const r = await load();
+  const bad: string[] = []; guard._resetExchangeGuard(); tick(3 * 60 * MIN); world.pv = 1; world.proxyCalls = 0; world.proxyMode = 'ok'; world.gate.proxy = null; const r = await load();
   const t0 = Date.now(); const cold = await px(r);
   if (cold.status !== 200 || mk(cold.body) !== '100') bad.push(`the cold answer was ${cold.status} ${String(mk(cold.body))}`); if (cold.h('x-data-stale')) bad.push('a cold answer carries x-data-stale');
   jump(30_000); const fresh = await px(r); if (fresh.h('x-data-stale') || fresh.h('x-data-age-ms')) bad.push('an answer under 60 s old carries stale headers'); if (world.proxyCalls !== 1) bad.push(`an answer under 60 s old asked the exchange again (${world.proxyCalls} calls)`);
