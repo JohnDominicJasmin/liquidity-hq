@@ -5,7 +5,7 @@
  * the visitor to search Telegram for "LiquidityHQ Bot" (a search can also find a stranger's bot).
  *
  * WHAT IS STORED. One row in app_config (service role only; the same place the exchange breaker keeps its state, no migration): the bot's public username and first name and the time of
- * the good read. NO token, no secret and no webhook URL. app_config and not the page-readable market snapshot table: that table's newest row is what /api/health reads as the market job's
+ * the good read. NO token, no secret and no webhook URL. app_config and not the market snapshot table: that table's newest row is what /api/health reads as the market job's
  * age, so a bot row written once a day would make a dead market job look alive.
  *
  * HOW IT IS USED (the route, app/api/telegram/bot-info/route.ts). Only when the live read fails and the process has no good answer in memory:
