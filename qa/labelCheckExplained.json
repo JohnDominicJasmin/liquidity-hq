@@ -116,6 +116,12 @@
       "key": "ARENA_VERDICT_UNAVAILABLE_SHORT",
       "kind": "missing",
       "exception": "N/A is the same word in every language: no row on purpose, the English default serves all (PM decision 2026-12-25, #3524)"
+    },
+    {
+      "locale": "en",
+      "key": "UPGRADE_PURCHASE_TERMS_NOTE",
+      "kind": "text",
+      "file": "20261224d_labels_upgrade_refund_notes.sql"
     }
   ]
 }
