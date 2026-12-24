@@ -144,3 +144,22 @@ export async function jobAges(now: number = Date.now()): Promise<Record<string, 
   }
   return Object.fromEntries(Object.entries(stamps).map(([k, at]) => [k, at === null ? null : Math.max(0, Math.round((Date.now() - at) / 1000))]));
 }
+
+/** The last OK run of every heartbeat job, by heartbeat source, in one read: null when the read FAILED (so the job watch answers 503 instead of calling every job stale or fine), a source with no row maps to null. */
+export async function readJobHeartbeats(): Promise<Record<string, number | null> | null> {
+  const sources = HEARTBEAT_JOBS.map(j => j.heartbeat as string);
+  const ac = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = new Promise<null>((resolve) => { timer = setTimeout(() => { ac.abort(); resolve(null); }, READ_TIMEOUT_MS); });
+  try {
+    const result = await Promise.race([getSupabaseAdmin().from(T.api_health).select('source,last_ok_at').in('source', sources).retry(false).abortSignal(ac.signal), timedOut]);
+    if (!result || result.error) return null;
+    const out: Record<string, number | null> = Object.fromEntries(sources.map(s => [s, null]));
+    for (const row of (result.data as Array<{ source: string; last_ok_at: string | null }> | null) ?? []) { const at = Date.parse(String(row.last_ok_at ?? '')); out[row.source] = Number.isFinite(at) ? at : null; }
+    return out;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
