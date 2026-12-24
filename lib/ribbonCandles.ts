@@ -15,6 +15,7 @@ import { BINANCE_SYMS, BYBIT_SYMS, binanceKlineSource, coinRow, symbolDenominati
 import type { OHLCV } from '@/lib/strategyCore';
 import { reportHealth, healthError } from '@/lib/apiHealth';
 import { exchangeFetch } from './exchangeGuard.ts';
+import { dayWindow, mergeDayWindow, needsDayWindow } from './dayWindow.ts';
 
 export const EMA_SIGNAL_TFS = ['1m', '5m', '15m', '30m', '1h', '2h', '4h', '1d'] as const;
 export type EMASignalTF = typeof EMA_SIGNAL_TFS[number];
@@ -69,8 +70,8 @@ const BYBIT_PAGE = 1000;
 
 async function fetchFromBybit(bySym: string, tf: EMASignalTF, healthSource: string, limit = 300): Promise<OHLCV[]> {
   try {
-    const page = async (n: number, end?: number): Promise<Response> => exchangeFetch(
-      `https://api.bybit.com/v5/market/kline?category=linear&symbol=${bySym}&interval=${BYBIT_TF_INTERVAL[tf]}&limit=${n}${end !== undefined ? `&end=${end}` : ''}`,
+    const page = async (n: number): Promise<Response> => exchangeFetch(
+      `https://api.bybit.com/v5/market/kline?category=linear&symbol=${bySym}&interval=${BYBIT_TF_INTERVAL[tf]}&limit=${n}`,
       { cache: 'no-store', signal: deadlineSignal(9_000) }
     );
     const res = await page(Math.min(limit, BYBIT_PAGE));
@@ -80,13 +81,19 @@ async function fetchFromBybit(bySym: string, tf: EMASignalTF, healthSource: stri
     }
     const d = await res.json() as { result?: { list?: string[][] } };
     const list = [...(d.result?.list ?? [])].reverse();
-    /* A WINDOW LONGER THAN ONE PAGE IS TWO CALLS (VWAP reclaim at 1m reaches back to 00:00 UTC, up to 1442 candles): the rest ends just before the oldest of the first page, asked for only when that page came back full. A second page that fails leaves the first: a short window is honest, the strategy says wait. */
-    if (limit > BYBIT_PAGE && list.length >= BYBIT_PAGE) {
+    /* A WINDOW THAT MUST REACH 00:00 UTC (VWAP reclaim at 1m, up to 1442 candles) is the newest 1000 plus, only when the day's start is older than them, ONE fixed window from 00:00 UTC (lib/dayWindow.ts), the same request all evening, merged by candle time and dropped when a candle is missing between the parts: then the day's start is unknown and the strategy waits (types.ts historyEnds). Same rule as the browser reader, so the AI read and the chart build the line from the same candles. */
+    const tfMs = TF_MS[tf];
+    if (limit > BYBIT_PAGE && list.length > 0 && needsDayWindow(+list[0][0], BYBIT_PAGE, list.length, tfMs, Date.now())) {
       try {
-        const r2 = await page(limit - BYBIT_PAGE, +list[0][0] - 1);
+        const w = dayWindow(tfMs, Date.now());
+        const r2 = await exchangeFetch(
+          `https://api.bybit.com/v5/market/kline?category=linear&symbol=${bySym}&interval=${BYBIT_TF_INTERVAL[tf]}&limit=${w.limit}&start=${w.start}&end=${w.end}`,
+          { cache: 'no-store', signal: deadlineSignal(9_000) }
+        );
         if (r2.ok) {
-          const more = [...(((await r2.json()) as { result?: { list?: string[][] } }).result?.list ?? [])].reverse().filter(k => +k[0] < +list[0][0]);
-          if (more.length) list.unshift(...more.slice(-(limit - BYBIT_PAGE)));
+          const oldRows = [...(((await r2.json()) as { result?: { list?: string[][] } }).result?.list ?? [])].reverse();
+          const merged = oldRows.length ? mergeDayWindow(list.map(k => ({ time: +k[0], k })), oldRows.map(k => ({ time: +k[0], k })), tfMs, Date.now()) : null;
+          if (merged) list.splice(0, list.length, ...merged.map(x => x.k));
         }
       } catch { /* the first page stands */ }
     }
