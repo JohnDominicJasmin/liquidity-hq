@@ -473,7 +473,7 @@ body::after {
   .app-content:has(.dashboard-grid) { max-width: none; }
   body:has(.dashboard-grid) .app-bar-inner { max-width: none; }
   /* The Arena runs the full width of the screen (owner, 2026-12-18): the page and the bar lift the 1340 cap, nothing else does. */
-  .app-content:has(.arena-route) { max-width: none; }
+  .app-content:has(.arena-ws) { max-width: none; }
   body:has(.arena-route) .app-bar-inner { max-width: none; }
 
   .dashboard-grid {
