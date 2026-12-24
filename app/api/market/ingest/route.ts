@@ -5,6 +5,7 @@ import { MARKET_FEEDS, checkSampling } from '@/lib/marketFeeds';
 import { writeSnapshot, readSnapshotChecked, mergeCoverage } from '@/lib/marketSnapshot';
 import { ensureDryPowderAnalysis } from '@/lib/dryPowderAnalysis';
 import { ensureDryPowderNumbers } from '@/lib/dryPowderSeries';
+import { refreshStoredBotInfo } from '@/lib/telegramBotInfo';
 
 /* The only thing in this app that calls an exchange for the snapshot feeds (#1404).
  *
@@ -58,6 +59,9 @@ export async function POST(req: Request) {
   if (!checkCronAuth(req)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+
+  /* THE TELEGRAM BOT'S NAME IS KEPT FRESH IN THE STORE (lib/telegramBotInfo.ts): production only, at most once a day, not awaited, in a try: it can never fail or slow this run. */
+  try { refreshStoredBotInfo(); } catch { /* the ingest never fails because of the bot's name */ }
 
   const outcomes: FeedOutcome[] = [];
   const health: Parameters<typeof recordApiHealth>[0] = [];
