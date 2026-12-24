@@ -1386,6 +1386,8 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
         { name: 'RSI', calcParams: [14], styles: { lines: [{ color: resolveCssColor('var(--accent-2)'), size: 1.5 }] } },
         { pane: { id: 'rsi_pane', height: 110, minHeight: 30 } }
       );
+      /* The panes start at their final proportional heights, not at 90 / 110 px: drawn at 90 / 110 first they were cut to about 30 / 40 px on the next read and the candles grew into the room, a jump of the whole chart (arena layout shift). */
+      applyProportionalPaneHeights(chart, containerRef.current?.getBoundingClientRect().height ?? 0);
 
       // Keeps this pane's Y-axis tracking only the VISIBLE candles' high/low,
       // not the full loaded history. candle_pane hosts no klinecharts

@@ -35,7 +35,7 @@ export default async function ArenaLayout({ children }: { children: React.ReactN
   /* The language the first paint is really drawn in: the cookie's when its table arrived in time, English otherwise. */
   const rendered = table ? locale : 'en';
   /* The explainer and its FAQPage data sit under the page, in the server HTML a crawler reads (search, PM 2026-12-10). The header-fit script comes first: it must be in the page before the streamed Arena body is swapped in (lib/arenaHeadFit.ts). */
-  const body = <><script id="arena-head-fit" dangerouslySetInnerHTML={{ __html: headFitBootScript(rendered) }} /><PageH1 labelKey="PAGE_H1_ARENA" />{children}<SeoExplainer topic="arena" left /><script type="application/ld+json" dangerouslySetInnerHTML={{ __html: faqJsonLd('arena') }} /></>;
+  const body = <><script id="arena-head-fit" dangerouslySetInnerHTML={{ __html: headFitBootScript(rendered) }} /><i className="arena-route" hidden aria-hidden="true" /><PageH1 labelKey="PAGE_H1_ARENA" />{children}<SeoExplainer topic="arena" left /><script type="application/ld+json" dangerouslySetInnerHTML={{ __html: faqJsonLd('arena') }} /></>;
   if (!table) return body;
   // Only the keys that differ from the English defaults travel in the page (LabelsSeed layers them over those defaults): the full table would add every untranslated key to the HTML for nothing.
   const en = DEFAULT_EN_LABELS as Record<string, string>;

@@ -758,6 +758,16 @@ function ArenaContent() {
   const [layersOpen, setLayersOpen] = useState(false);
   /* A FREE OR SIGNED-OUT VISITOR SEES THE "WITH PRO" CARD OPEN where the Confluence score would be (PM, 2026-12-22); "Not now" closes it and its room. */
   const [proCardOpen, setProCardOpen] = useState(true);
+  /* THE LAST KNOWN PLAN, KEPT IN THIS BROWSER (key lhq_plan_hint, 'free' or 'pro'): read before the first paint (RootDocument's session-hint sets html[data-plan]) for the height the Confluence box reserves, and for nothing else. It never decides access; the server's plan read still does. Written when the plan is read, cleared when the visitor is known to be signed out; a wrong hint (just upgraded, trial ended) settles once and is corrected here. */
+  useEffect(() => {
+    if (authLoading) return;
+    try {
+      if (!user) { localStorage.removeItem('lhq_plan_hint'); return; }
+      if (entitlementsLoading) return;
+      if (entitlementStatus === 'entitled') localStorage.setItem('lhq_plan_hint', 'pro');
+      else if (entitlementStatus === 'not_entitled') localStorage.setItem('lhq_plan_hint', 'free');
+    } catch { /* private mode */ }
+  }, [user, authLoading, entitlementsLoading, entitlementStatus]);
   /* A FAILED SETTINGS READ OPENS THE STRATEGY PANEL BY ITSELF (QA 2026-12-21, arena-failed-settings-read): "Couldn't load your saved indicators" and its Retry live inside the panel, which is closed until Layers is pressed, so after a failed read the user saw nothing and a failed read looked like an empty selection. The `data-layers` attribute below is `layersOpen` OR the read having failed; the Layers button itself still shows only what the user chose. */
   /* DESKTOP B (owner, 2026-12-21; 981 px and up): the tabs under the chart. AI read is the right column there, so the desktop tabs are Signals, Market and History; kept apart from the phone's tab so a resize never leaves a tab empty. */
   const [dtab, setDtab] = useState<ArenaWideTabId>('signals');
@@ -3071,6 +3081,10 @@ function ArenaContent() {
       {/* ── Auth / upgrade notice ── BELOW THE CHART (arena layout shift, #1263). It exists only for a signed-out visitor and appears when auth resolves, about half a
           second after first paint. Above the chart it pushed the whole chart workspace down 54 px (QA's element measurement: CLS 0.041 on a CI build, 0.196 on the real network). Down here it can
           only push what is under the chart. */}
+      {/* THE NOTICE'S ROOM FROM THE FIRST PAINT: a hidden copy of the notice, same words, so a signed-out visitor's page does not move 48 px when the session is read (globals.css `.arena-auth-ghost`: drawn only when no session is stored, never shown, no link). The real notice replaces it in the same place. */}
+      {authLoading && (
+        <div className="usage-auth-notice arena-auth-ghost" aria-hidden="true" data-ptp="ai-read">{t('ARENA_AUTH_NOTICE')}{' '}<span className="usage-auth-link">{t('ARENA_AUTH_SIGN_IN_LINK2')}</span></div>
+      )}
       {!user && !authLoading && (
         <div className="usage-auth-notice" data-arena-part="signin-notice" data-ptp="ai-read">
           {t('ARENA_AUTH_NOTICE')}{' '}
@@ -3356,6 +3370,10 @@ function ArenaContent() {
           "couldn't verify" card, never LockedFeatureCard's confirmed-free
           copy. */}
       <div className="arena-pane" data-pane="signals" data-ptp="signals" data-seq="2" data-arena-part="confluence" data-pro-closed={proCardOpen ? undefined : '1'} role="tabpanel" aria-labelledby="arena-tab-signals">
+      {/* THE PLAN CARD'S ROOM FROM THE FIRST PAINT (layout shift): while the plan is not known, a hidden copy of the card sits in the same grid cell as what the box shows now, so the box is as tall as the card whatever the language or font (globals.css `.arena-plan-ghost`; it counts only for a signed-out visitor, and for a signed-in one whose last known plan, kept in this browser, was Free). Never shown, never focusable, no id. */}
+      {(authLoading || (!!user && entitlementsLoading)) && proCardOpen && (
+        <div className="arena-plan-ghost" aria-hidden="true"><ProInlineCard ghost feature={t('ARENA_CONFLUENCE_GATE_FEATURE_LABEL')} onClose={() => {}} /></div>
+      )}
       {authLoading || entitlementStatus === 'entitled' ? (
         <ConfluenceScore coin={selectedCoin} emaSignal={emaSignal} jpyUsd={jpyUsd} structure={chartStructure} />
       ) : !!user && entitlementsLoading ? (

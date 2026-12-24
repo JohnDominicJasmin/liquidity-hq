@@ -479,8 +479,8 @@ body::after {
   .app-content:has(.dashboard-grid) { max-width: none; }
   body:has(.dashboard-grid) .app-bar-inner { max-width: none; }
   /* The Arena runs the full width of the screen (owner, 2026-12-18): the page and the bar lift the 1340 cap, nothing else does. */
-  .app-content:has(.arena-ws) { max-width: none; }
-  body:has(.arena-ws) .app-bar-inner { max-width: none; }
+  .app-content:has(.arena-route) { max-width: none; }
+  body:has(.arena-route) .app-bar-inner { max-width: none; }
 
   .dashboard-grid {
     display: grid;
@@ -637,7 +637,7 @@ body::after {
    fallback expects (--arena-rail-clear is still measured by the Arena page, not set here). Below 981 px the
    workspace is one column and nothing here applies. */
 @media (min-width: 981px) and (max-width: 1099px) {
-  .app-content:has(.arena-ws) { max-width: none; padding-left: 20px; padding-right: 20px; }
+  .app-content:has(.arena-route) { max-width: none; padding-left: 20px; padding-right: 20px; }
 }
 
 /* ── COIN SIDEBAR (desktop) ── */
@@ -4099,6 +4099,9 @@ button.mb-brief-btn:disabled:not(.loading) { opacity: 1; background: var(--bg3);
   background: rgba(255,255,255,0.03); border: 0.5px solid var(--bdr);
   margin: 2px 0 10px;
 }
+/* The hidden copy of the notice that holds its room while the session is read (app/(main)/arena/page.tsx): drawn only from 981 px and only when no session is stored, never shown. */
+.arena-auth-ghost { display: none; }
+@media (min-width: 981px) { html:not([data-sess]) .arena-auth-ghost { display: block; visibility: hidden; pointer-events: none; } }
 /* THE STRATEGY CALL BOX's changing part (components/StrategyCallBox.tsx): keeps the height of the tallest call (verdict + a four-line reason + the invalidation line + the liquidity note) so the
    call arriving or changing pushes nothing below it. Taller on a phone, where the same text wraps to more lines. */
 /* Measured by QA on a CI build in English, Russian, Korean and Chinese (runs 43637299794 and 43639284647, with a seven-digit price in the invalidation line): the tallest possible call needs 264 px (Russian) in the
@@ -4548,7 +4551,7 @@ body.landing .feed-note, html[data-landing] .feed-note { padding: 0 16px 12px; }
   border: 0.5px solid var(--amber); background: linear-gradient(var(--amber-bg), var(--amber-bg)), var(--bg2); color: var(--txt);
   font-size: var(--fs-caption); }
 /* THE ARENA RESERVES THE CHIP'S ROOM (PM 2026-12-21; QA: the chart's top edge moved 35 px whenever the live feed dropped, a layout shift on the one page whose chart is the page). The chip is 26 px tall plus its 8 px margin, so the region keeps 34 px on a page that carries the Arena workspace and the chip appears inside it without moving anything; every other page keeps the empty, no-room region above. */
-body:has(.arena-term-wrap) .feed-status-region { min-height: 34px; }
+body:has(.arena-route) .feed-status-region { min-height: 34px; }
 /* The idle sign-out notice sits in the page's flow and pushes content down, so it cannot cover anything. */
 .st-save-toast.idle-notice { position: static; transform: none; animation: none; width: auto; max-width: 100%; margin: 0 0 8px; box-shadow: none; }
 /* Error: red token, an icon as well as the colour, and real buttons - so it
@@ -10262,6 +10265,12 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   /* The Confluence card goes through three heights while it loads (nothing, a 285 px skeleton, the card at 307 px); the box is 307 px from the first paint. */
   .arena-ws-rail > [data-arena-part="confluence"] { min-height: 307px; }
   .arena-ws-rail > [data-arena-part="confluence"][data-pro-closed="1"] { min-height: 0; }
+  /* THE CONFLUENCE BOX FROM THE FIRST PAINT, BY WHO IS LOOKING. Signed out (no stored session, known before the first paint) and a signed-in visitor whose last known plan was Free (html[data-plan], from this browser, never decides access) are going to see the plan card, which is taller than the 307 px of the loaded card, so the box takes the card's own height: a hidden copy of the card (`.arena-plan-ghost`, page.tsx) shares the grid cell with what the box shows until the plan is known. Whatever the language or font, the reserve is the card's own text. A last known plan of Pro reserves the loaded card's height (317 px on QA's runner; QA tunes it). No hint: 307 px as before, and one move when the plan arrives. */
+  .arena-plan-ghost { display: none; }
+  html:not([data-sess]) .arena-ws-rail > [data-arena-part="confluence"]:has(> .arena-plan-ghost), html[data-plan="free"] .arena-ws-rail > [data-arena-part="confluence"]:has(> .arena-plan-ghost) { display: grid; }
+  html:not([data-sess]) .arena-ws-rail > [data-arena-part="confluence"] > *, html[data-plan="free"] .arena-ws-rail > [data-arena-part="confluence"] > * { grid-area: 1 / 1; align-self: start; }
+  html:not([data-sess]) .arena-plan-ghost, html[data-plan="free"] .arena-plan-ghost { display: block; visibility: hidden; pointer-events: none; }
+  html[data-plan="pro"] .arena-ws-rail > [data-arena-part="confluence"] { min-height: 317px; }
   .arena-below-chart > [data-arena-part="read-counts"] { order: 20; }
   .arena-below-chart > [data-arena-part="price-alert-form"] { order: 40; }
   .arena-ws-rail > [data-arena-part="confluence"] { order: 50; display: block; }
@@ -10276,7 +10285,7 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 .arena-head { display: contents; }
 .arena-verdicts, .arena-head-px, .arena-head-health, .arena-vghost, .arena-vghost-p { display: none; }
 @media (min-width: 981px) {
-  .app-content:has(.arena-ws) { padding-top: calc(var(--appbar-h) + var(--strip-h) + var(--banner-h) + var(--ticker-h) + 8px); }
+  .app-content:has(.arena-route) { padding-top: calc(var(--appbar-h) + var(--strip-h) + var(--banner-h) + var(--ticker-h) + 8px); }
   .arena-head { display: flex; align-items: center; gap: 16px; position: sticky; top: calc(var(--appbar-h) + var(--strip-h) + var(--banner-h) + var(--ticker-h)); z-index: 30; min-height: 52px; padding: 0 12px; margin: 0 0 6px; background: var(--bg2); }
   .arena-head > [data-arena-part="title-howto"], .arena-head > [data-arena-part="title-howto"] > div { display: contents !important; padding: 0 !important; }
   .arena-head > [data-arena-part="title-howto"] > div > div:first-child { order: 0; font-size: var(--fs-section); white-space: nowrap; }
@@ -10449,8 +10458,8 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-ws-a { margin: 0; }
   .arena-ws-a > .usage-auth-notice, .arena-ws-a > [data-arena-part="signin-notice"] { margin: 6px 0 0; }
   /* THE FEED CHIP DOES NOT RESERVE A 34 PX BAND OVER THE HEADER: it floats at the foot of the window while the feed is delayed, so the header starts right under the app bar. */
-  body:has(.arena-ws) .feed-status-region { min-height: 0; height: 0; overflow: visible; }
-  body:has(.arena-ws) .feed-status-chip { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); margin: 0; z-index: 60; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35); }
+  body:has(.arena-route) .feed-status-region { min-height: 0; height: 0; overflow: visible; }
+  body:has(.arena-route) .feed-status-chip { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); margin: 0; z-index: 60; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35); }
   /* THE "SETUP n/4" PILL docks in the free lane under the left column, so it covers no panel */
   body:has(.arena-ws-rail) .ob-checklist.ob-checklist-mini { right: auto; left: max(20px, calc((100vw - 1400px) / 2 + 20px)); bottom: 8px; }
   /* the toolbar's right end keeps its feed dot inside the box */
@@ -10672,9 +10681,9 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-term-wrap .arena-run-row .usage-inline { display: none !important; }
   .arena-term-wrap .arena-run-row .arena-sound-link { margin: 0; }
   /* THE BAND UNDER THE APP BAR IS GONE (PM, 2026-12-23): the page's own 32 px of top padding is 10 px, and the 34 px the feed-status line reserved is nothing (the chip floats above the bottom bar, as from 981 px) */
-  .app-content:has(.arena-term-wrap) { padding-top: calc(var(--appbar-h) + var(--strip-h) + var(--banner-h) + var(--ticker-h) + 10px); }
-  body:has(.arena-term-wrap) .feed-status-region { min-height: 0; height: 0; overflow: visible; }
-  body:has(.arena-term-wrap) .feed-status-chip { position: fixed; left: 50%; bottom: calc(72px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); margin: 0; z-index: 60; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35); }
+  .app-content:has(.arena-route) { padding-top: calc(var(--appbar-h) + var(--strip-h) + var(--banner-h) + var(--ticker-h) + 10px); }
+  body:has(.arena-route) .feed-status-region { min-height: 0; height: 0; overflow: visible; }
+  body:has(.arena-route) .feed-status-chip { position: fixed; left: 50%; bottom: calc(72px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); margin: 0; z-index: 60; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35); }
   /* the tab blocks: only the open tab's blocks are drawn */
   .arena-term-wrap[data-ptab="ai-read"] [data-ptp]:not([data-ptp="ai-read"]),
   .arena-term-wrap[data-ptab="strategy"] [data-ptp]:not([data-ptp="strategy"]),
