@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { rateLimit, getClientIp } from '@/lib/rateLimit';
+import { telegramCall, readStoredBot, storeBotIfDue, storesBotInfo, BOT_STATUS_MAX_MS, BOT_NAME_MAX_MS, type StoredBot } from '@/lib/telegramBotInfo';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,18 +26,17 @@ let cached: { at: number; ttl: number; info: BotInfo } | null = null;
 const LAST_GOOD_MAX_MS = 24 * 60 * 60_000;
 let lastGood: { at: number; info: BotInfo } | null = null;
 
-async function telegram(token: string, method: 'getMe' | 'getWebhookInfo'): Promise<{ ok: boolean; result?: Record<string, unknown> } | null> {
-  try {
-    const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, { cache: 'no-store', signal: AbortSignal.timeout(7_000) });
-    const body = await res.json() as { ok?: unknown; result?: Record<string, unknown> } | null;
-    if (body?.ok === true) return { ok: true, result: body.result };
-    console.error(`[telegram/bot-info] ${method} answered ${res.status} without ok: true`);
-    return null;
-  } catch (e) {
-    // The error's name only: a fetch error can carry the request URL, and this one has the bot token in it.
-    console.error(`[telegram/bot-info] ${method} failed:`, e instanceof Error ? e.name : 'unknown');
-    return null;
-  }
+/* THE STORED ANSWER (lib/telegramBotInfo.ts): a server with no good answer in memory (it has just started) and a Telegram that is not answering looks the bot up in the store, once a minute at most. Production only. */
+let storedName: StoredBot | null = null;
+let storeReadAt = 0;
+async function restoreFromStore(): Promise<void> {
+  if (!storesBotInfo() || Date.now() - storeReadAt < 60_000) return;
+  storeReadAt = Date.now();
+  const st = await readStoredBot();
+  if (st === 'error' || st === null) return;
+  /* The status is a claim about the webhook, so it keeps the 24 hours; the name alone (only ever used to build the link) is good for 7 days. */
+  if (Date.now() - st.at < BOT_STATUS_MAX_MS) lastGood = { at: st.at, info: { ok: true, username: st.username, first_name: st.firstName, webhook_ok: true } };
+  else storedName = st;
 }
 
 export async function GET(req: NextRequest) {
@@ -64,20 +64,22 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(cached.info, { status: cached.info.ok ? 200 : 503 });
   }
 
-  let [me, webhookInfo] = await Promise.all([telegram(token, 'getMe'), telegram(token, 'getWebhookInfo')]);
+  let [me, webhookInfo] = await Promise.all([telegramCall(token, 'getMe'), telegramCall(token, 'getWebhookInfo')]);
   if (!me || !webhookInfo) {
     await new Promise(r => setTimeout(r, 1_000));
-    [me, webhookInfo] = await Promise.all([me ?? telegram(token, 'getMe'), webhookInfo ?? telegram(token, 'getWebhookInfo')]);
+    [me, webhookInfo] = await Promise.all([me ?? telegramCall(token, 'getMe'), webhookInfo ?? telegramCall(token, 'getWebhookInfo')]);
   }
   const username  = typeof me?.result?.username === 'string' ? me.result.username : null;
   const firstName = typeof me?.result?.first_name === 'string' ? me.result.first_name : null;
 
   if (!me || !webhookInfo) {
+    if (!lastGood) await restoreFromStore();
     if (lastGood && Date.now() - lastGood.at < LAST_GOOD_MAX_MS) {
       cached = { at: Date.now(), info: lastGood.info, ttl: FAIL_TTL_MS };
       return NextResponse.json(lastGood.info, { headers: { 'x-data-stale': '1', 'x-data-age-ms': String(Date.now() - lastGood.at) } });
     }
-    const info: BotInfo = { ok: false, username, first_name: firstName, webhook_ok: true };
+    /* No good status to give: the answer stays a 503, but a name from the store (up to 7 days old) still reaches the page, which builds the one-tap link from it. */
+    const info: BotInfo = { ok: false, username: username ?? storedName?.username ?? (lastGood && Date.now() - lastGood.at < BOT_NAME_MAX_MS ? lastGood.info.username : null), first_name: firstName ?? storedName?.firstName ?? (lastGood && Date.now() - lastGood.at < BOT_NAME_MAX_MS ? lastGood.info.first_name : null), webhook_ok: true };
     cached = { at: Date.now(), ttl: FAIL_TTL_MS, info };
     return NextResponse.json(info, { status: 503 });
   }
@@ -117,5 +119,6 @@ export async function GET(req: NextRequest) {
   const info: BotInfo = { ok: true, username, first_name: firstName, webhook_ok: webhookOk };
   cached = { at: Date.now(), ttl: OK_TTL_MS, info };
   lastGood = { at: Date.now(), info };
+  if (storesBotInfo() && username) storeBotIfDue(username, firstName);
   return NextResponse.json(info);
 }

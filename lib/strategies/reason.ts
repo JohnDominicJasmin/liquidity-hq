@@ -1,5 +1,5 @@
 import type { LabelKey } from '../labelKeys.ts';
-import { priceText } from '../numberFormat.ts';
+import { priceText, UNKNOWN_NUMBER } from '../numberFormat.ts';
 import type { StrategyDef, StrategyResult } from './types.ts';
 
 /* THE ONE-LINE REASON A STRATEGY GIVES FOR ITS CALL, in one place. The Arena's call box (components/StrategyCallBox.tsx) and the AI read's
@@ -8,8 +8,14 @@ import type { StrategyDef, StrategyResult } from './types.ts';
 
 type T = (key: LabelKey, vars?: Record<string, string | number>) => string;
 
-/** Numbers in a reason that are NOT prices of the coin: a candle count (`n`) and two percentages (`fr`, `oi`). They go through priceText as they always did (a separate, older wording defect: "$8 candles", "funding $0.01%"), so they are never given the coin's currency sign. */
-const NOT_A_COIN_PRICE = new Set(['n', 'fr', 'oi']);
+/** Numbers in a reason that are NOT prices of the coin: a candle count (`n`) and two percentages (`fr` funding, `oi` open-interest change). They print as plain numbers, never with a currency sign:
+ *  `n` a whole number, `fr` four decimals (the same four the Arena's Funding figure shows: 0.0123), `oi` up to two decimals without trailing zeros (4.2, 4.25). */
+function plainNumber(k: string, v: number): string | null {
+  if (k !== 'n' && k !== 'fr' && k !== 'oi') return null;
+  if (!Number.isFinite(v)) return UNKNOWN_NUMBER;
+  if (k === 'n') return String(Math.round(v));
+  return k === 'fr' ? v.toFixed(4) : String(Number(v.toFixed(2)));
+}
 
 /** The result's numbers as the reason sentence prints them: prices through priceText, counts and the EMA tag as plain integers.
  *  `sign` is the coin's currency sign (currencyPrefix(coin)): a Hong Kong listing is quoted in HK$, so its prices say HK$ and not "$"; the default is the dollar sign and then every string is exactly what it was. */
@@ -18,8 +24,10 @@ export function strategyPriceParams(r: StrategyResult | null, sign = '$'): Recor
   for (const [k, v] of Object.entries(r?.params ?? {})) {
     if (typeof v !== 'number') continue;
     if (k === 'tag' || k.startsWith('count')) { out[k] = String(v); continue; }
+    const plain = plainNumber(k, v);
+    if (plain !== null) { out[k] = plain; continue; }
     const p = priceText(v);
-    out[k] = sign === '$' || NOT_A_COIN_PRICE.has(k) ? p : p.replace('$', sign);
+    out[k] = sign === '$' ? p : p.replace('$', sign);
   }
   return out;
 }

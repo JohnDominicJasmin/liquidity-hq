@@ -37,6 +37,8 @@ export const T = {
   news:                `${p}news`,
   econ_snapshot:       `${p}econ_snapshot`,
   market_snapshot:     `${p}market_snapshot`,
+  /* The last good Hyperliquid sweep (lib/hlSweep.ts): service role only, no policy and no grant for anon or authenticated. */
+  hl_snapshot:         `${p}hl_snapshot`,
   api_health:          `${p}api_health`,
   shown_errors:        `${p}shown_errors`,
   ai_call_log:         `${p}ai_call_log`,

@@ -50,10 +50,10 @@
      it is unchanged for the current design. */
   --strip-h: 0px;
 
-  /* THE NEWS BAR'S HEIGHT (22 px, 24 px on a phone; set below) and the room the Arena makes for it. --ticker-bar-h is what the bar is drawn at. --ticker-h is 0 while no bar is on screen and the bar's height
+  /* THE NEWS BAR'S HEIGHT (25 px: the 24 px buttons and the bar's own bottom line, #3527; keep it in step with `.news-ticker { height }` below) and the room the Arena makes for it. --ticker-bar-h is what the bar is drawn at. --ticker-h is 0 while no bar is on screen and the bar's height
      under body.ticker-on (components/NewsTicker.tsx sets the class while the bar is visible). The Arena's top padding, its sticky header's top and its chart height add --ticker-h, so the bar never covers
      the page and the room is given back when the bar is gone (PM, 2026-12-24: the bar is on screen about 7% of the time, so no permanent band). */
-  --ticker-bar-h: 22px;
+  --ticker-bar-h: 25px;
   --ticker-h: 0px;
 
   /* Terminal charcoal-black - no blue tint */
@@ -479,8 +479,8 @@ body::after {
   .app-content:has(.dashboard-grid) { max-width: none; }
   body:has(.dashboard-grid) .app-bar-inner { max-width: none; }
   /* The Arena runs the full width of the screen (owner, 2026-12-18): the page and the bar lift the 1340 cap, nothing else does. */
-  .app-content:has(.arena-ws) { max-width: none; }
-  body:has(.arena-ws) .app-bar-inner { max-width: none; }
+  .app-content:has(.arena-route) { max-width: none; }
+  body:has(.arena-route) .app-bar-inner { max-width: none; }
 
   .dashboard-grid {
     display: grid;
@@ -637,7 +637,7 @@ body::after {
    fallback expects (--arena-rail-clear is still measured by the Arena page, not set here). Below 981 px the
    workspace is one column and nothing here applies. */
 @media (min-width: 981px) and (max-width: 1099px) {
-  .app-content:has(.arena-ws) { max-width: none; padding-left: 20px; padding-right: 20px; }
+  .app-content:has(.arena-route) { max-width: none; padding-left: 20px; padding-right: 20px; }
 }
 
 /* ── COIN SIDEBAR (desktop) ── */
@@ -1370,7 +1370,7 @@ body[data-rpm-level="high"]::before {
 /* ── NEWS TICKER ── */
 .news-ticker {
   position: fixed; top: calc(var(--appbar-h) + var(--strip-h) + var(--banner-h)); left: 0; right: 0; z-index: 999;
-  height: 22px; display: flex; align-items: center; gap: 0;   /* keep in step with --ticker-bar-h (:root) */
+  height: 25px; display: flex; align-items: center; gap: 0;   /* 24px buttons + this bar's own 0.5px bottom line: the bar is overflow:hidden, so at 22 (and at 24) the buttons were cut. The page's top padding already reserves 32px for it, so nothing below moves.  Keep in step with --ticker-bar-h (:root). */
   background: #0a090e;                   /* fully opaque - no bleed-through */
   border-bottom: 0.5px solid rgba(255,255,255,0.06);
   overflow: hidden;
@@ -1405,7 +1405,7 @@ body[data-rpm-level="high"]::before {
   animation-duration: 60s; /* overridden inline */
 }
 .ticker-content span {
-  font-size: var(--fs-caption); font-weight: 500; line-height: 22px;
+  font-size: var(--fs-caption); font-weight: 500; line-height: 24px;
   white-space: nowrap; color: var(--txt2);
 }
 .ticker-red    .ticker-content span { color: rgba(252,165,165,0.88); }
@@ -1443,8 +1443,7 @@ body[data-rpm-level="high"]::before {
 
 @media (max-width: 760px) {
   /* 24px, not 19 (#1185, WCAG 2.5.8): the two buttons were 32x19 and 26x19 here. The page's top padding already reserves 32px for the bar, so the 5px costs no layout. */
-  .news-ticker { height: 24px; }
-  :root { --ticker-bar-h: 24px; }   /* keep in step with the 24px above */
+  .news-ticker { height: 25px; }
   .ticker-badge { font-size: 0.625rem; padding: 1px 5px; line-height: 12px; }
   .ticker-content span { font-size: var(--fs-micro); line-height: 24px; }
   .ticker-close { height: 24px; width: 32px; }
@@ -4100,6 +4099,9 @@ button.mb-brief-btn:disabled:not(.loading) { opacity: 1; background: var(--bg3);
   background: rgba(255,255,255,0.03); border: 0.5px solid var(--bdr);
   margin: 2px 0 10px;
 }
+/* The hidden copy of the notice that holds its room while the session is read (app/(main)/arena/page.tsx): drawn only from 981 px and only when no session is stored, never shown. */
+.arena-auth-ghost { display: none; }
+@media (min-width: 981px) { html:not([data-sess]) .arena-auth-ghost { display: block; visibility: hidden; pointer-events: none; } }
 /* THE STRATEGY CALL BOX's changing part (components/StrategyCallBox.tsx): keeps the height of the tallest call (verdict + a four-line reason + the invalidation line + the liquidity note) so the
    call arriving or changing pushes nothing below it. Taller on a phone, where the same text wraps to more lines. */
 /* Measured by QA on a CI build in English, Russian, Korean and Chinese (runs 43637299794 and 43639284647, with a seven-digit price in the invalidation line): the tallest possible call needs 264 px (Russian) in the
@@ -4111,9 +4113,9 @@ button.mb-brief-btn:disabled:not(.loading) { opacity: 1; background: var(--bg3);
 .strat-desc-chevron { transition: transform 150ms; }
 .strat-desc-chevron[data-open="true"] { transform: rotate(180deg); }
 @media (prefers-reduced-motion: reduce) { .strat-desc-chevron { transition: none; } }
-/* THE CALL BLOCK'S RESERVE IS NOW ONE FIXED SIZE AT EVERY WIDTH (compact Strategy panel, owner request): the closed call is the verdict line, the reason clamped to TWO lines (.strat-call-reason-clamp) and ONE
+/* THE CALL BLOCK'S RESERVE IS NOW ONE FIXED SIZE AT EVERY WIDTH (compact Strategy panel, owner request): the closed call is the verdict line, the reason clamped to ONE line (.strat-call-reason-clamp, one line since the compact panel pass 3, 2026-11-17; the phone design keeps the first screen) and ONE
    always-visible levels line ("Wrong if ... · Watching ...", ellipsis if long: .strat-call-levels), so its height does not depend on the width or the language. Only the liquidity note waits for the chevron (the user's own
-   action, not a shift). The old per-width numbers (142 to 221 px) were the tallest UNCLAMPED call; they are gone with the clamp. verdict = fs-label x 1.3, reason = fs-label x 1.4 x 2, levels = fs-caption x 1.35, gaps 4 + 4. */
+   action, not a shift). The old per-width numbers (142 to 221 px) were the tallest UNCLAMPED call; they are gone with the clamp. verdict = fs-label x 1.3, reason = fs-label x 1.4 (one line, as --strat-call-dyn below calculates), levels = fs-caption x 1.35, gaps 4 + 4. */
 :root { --strat-call-dyn: calc(var(--fs-label) * 1.3 + 4px + var(--fs-label) * 1.4 + 4px + var(--fs-caption) * 1.35); }
 .strat-call-dyn { min-height: var(--strat-call-dyn); }
 .strat-call-reason-clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; line-clamp: 1; overflow: hidden; }
@@ -4549,7 +4551,7 @@ body.landing .feed-note, html[data-landing] .feed-note { padding: 0 16px 12px; }
   border: 0.5px solid var(--amber); background: linear-gradient(var(--amber-bg), var(--amber-bg)), var(--bg2); color: var(--txt);
   font-size: var(--fs-caption); }
 /* THE ARENA RESERVES THE CHIP'S ROOM (PM 2026-12-21; QA: the chart's top edge moved 35 px whenever the live feed dropped, a layout shift on the one page whose chart is the page). The chip is 26 px tall plus its 8 px margin, so the region keeps 34 px on a page that carries the Arena workspace and the chip appears inside it without moving anything; every other page keeps the empty, no-room region above. */
-body:has(.arena-term-wrap) .feed-status-region { min-height: 34px; }
+body:has(.arena-route) .feed-status-region { min-height: 34px; }
 /* The idle sign-out notice sits in the page's flow and pushes content down, so it cannot cover anything. */
 .st-save-toast.idle-notice { position: static; transform: none; animation: none; width: auto; max-width: 100%; margin: 0 0 8px; box-shadow: none; }
 /* Error: red token, an icon as well as the colour, and real buttons - so it
@@ -10256,13 +10258,20 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-below-chart { display: contents; }
   .arena-ws-rail > * { order: 60; }
   /* THE FIRST-VISIT SOUND QUESTION IS NEAR THE END OF THE COLUMN (CLS, QA 2026-12-22: it arrives after the settings load, and above the Confluence score it pushed the score, the read panel and Ask AI down 92 px). Under the read it moves only Ask AI. */
-  .arena-ws-rail > [data-pane="ai-read"][data-seq="1"], .arena-ws-rail > [data-pane="ai-read"][data-seq="1"] > * { order: 90; }
+  /* THE FIRST-VISIT SOUND QUESTION COMES AFTER THE ASK BUTTON (PM, 2026-12-24): it arrives about a second after the first paint, and above the Ask button it pushed that button 98 px down (0.013 at 981 px). Below it, nothing that is on screen moves when it arrives. */
+  .arena-ws-rail > [data-pane="ai-read"][data-seq="1"], .arena-ws-rail > [data-pane="ai-read"][data-seq="1"] > * { order: 1000; }
   .arena-below-chart > [data-arena-part="read-buttons"] { order: 10; }
   /* The row is 138 px once Set alert arrives (it wraps to a third line in the 320 px column); the room is kept from the first paint. */
   .arena-ws-rail .arena-run-row { min-height: 138px; align-content: flex-start; }
   /* The Confluence card goes through three heights while it loads (nothing, a 285 px skeleton, the card at 307 px); the box is 307 px from the first paint. */
   .arena-ws-rail > [data-arena-part="confluence"] { min-height: 307px; }
   .arena-ws-rail > [data-arena-part="confluence"][data-pro-closed="1"] { min-height: 0; }
+  /* THE CONFLUENCE BOX FROM THE FIRST PAINT, BY WHO IS LOOKING. Signed out (no stored session, known before the first paint) and a signed-in visitor whose last known plan was Free (html[data-plan], from this browser, never decides access) are going to see the plan card, which is taller than the 307 px of the loaded card, so the box takes the card's own height: a hidden copy of the card (`.arena-plan-ghost`, page.tsx) shares the grid cell with what the box shows until the plan is known. Whatever the language or font, the reserve is the card's own text. A last known plan of Pro reserves the loaded card's height (317 px on QA's runner; QA tunes it). No hint: 307 px as before, and one move when the plan arrives. */
+  .arena-plan-ghost { display: none; }
+  html:not([data-sess]) .arena-ws-rail > [data-arena-part="confluence"]:has(> .arena-plan-ghost), html[data-plan="free"] .arena-ws-rail > [data-arena-part="confluence"]:has(> .arena-plan-ghost) { display: grid; }
+  html:not([data-sess]) .arena-ws-rail > [data-arena-part="confluence"] > *, html[data-plan="free"] .arena-ws-rail > [data-arena-part="confluence"] > * { grid-area: 1 / 1; align-self: start; }
+  html:not([data-sess]) .arena-plan-ghost, html[data-plan="free"] .arena-plan-ghost { display: block; visibility: hidden; pointer-events: none; }
+  html[data-plan="pro"] .arena-ws-rail > [data-arena-part="confluence"] { min-height: 317px; }
   .arena-below-chart > [data-arena-part="read-counts"] { order: 20; }
   .arena-below-chart > [data-arena-part="price-alert-form"] { order: 40; }
   .arena-ws-rail > [data-arena-part="confluence"] { order: 50; display: block; }
@@ -10277,7 +10286,7 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 .arena-head { display: contents; }
 .arena-verdicts, .arena-head-px, .arena-head-health, .arena-vghost, .arena-vghost-p { display: none; }
 @media (min-width: 981px) {
-  .app-content:has(.arena-ws) { padding-top: calc(var(--appbar-h) + var(--strip-h) + var(--banner-h) + var(--ticker-h) + 8px); }
+  .app-content:has(.arena-route) { padding-top: calc(var(--appbar-h) + var(--strip-h) + var(--banner-h) + var(--ticker-h) + 8px); }
   .arena-head { display: flex; align-items: center; gap: 16px; position: sticky; top: calc(var(--appbar-h) + var(--strip-h) + var(--banner-h) + var(--ticker-h)); z-index: 30; min-height: 52px; padding: 0 12px; margin: 0 0 6px; background: var(--bg2); }
   .arena-head > [data-arena-part="title-howto"], .arena-head > [data-arena-part="title-howto"] > div { display: contents !important; padding: 0 !important; }
   .arena-head > [data-arena-part="title-howto"] > div > div:first-child { order: 0; font-size: var(--fs-section); white-space: nowrap; }
@@ -10450,8 +10459,8 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-ws-a { margin: 0; }
   .arena-ws-a > .usage-auth-notice, .arena-ws-a > [data-arena-part="signin-notice"] { margin: 6px 0 0; }
   /* THE FEED CHIP DOES NOT RESERVE A 34 PX BAND OVER THE HEADER: it floats at the foot of the window while the feed is delayed, so the header starts right under the app bar. */
-  body:has(.arena-ws) .feed-status-region { min-height: 0; height: 0; overflow: visible; }
-  body:has(.arena-ws) .feed-status-chip { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); margin: 0; z-index: 60; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35); }
+  body:has(.arena-route) .feed-status-region { min-height: 0; height: 0; overflow: visible; }
+  body:has(.arena-route) .feed-status-chip { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); margin: 0; z-index: 60; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35); }
   /* THE "SETUP n/4" PILL docks in the free lane under the left column, so it covers no panel */
   body:has(.arena-ws-rail) .ob-checklist.ob-checklist-mini { right: auto; left: max(20px, calc((100vw - 1400px) / 2 + 20px)); bottom: 8px; }
   /* the toolbar's right end keeps its feed dot inside the box */
@@ -10673,9 +10682,9 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-term-wrap .arena-run-row .usage-inline { display: none !important; }
   .arena-term-wrap .arena-run-row .arena-sound-link { margin: 0; }
   /* THE BAND UNDER THE APP BAR IS GONE (PM, 2026-12-23): the page's own 32 px of top padding is 10 px, and the 34 px the feed-status line reserved is nothing (the chip floats above the bottom bar, as from 981 px) */
-  .app-content:has(.arena-term-wrap) { padding-top: calc(var(--appbar-h) + var(--strip-h) + var(--banner-h) + var(--ticker-h) + 10px); }
-  body:has(.arena-term-wrap) .feed-status-region { min-height: 0; height: 0; overflow: visible; }
-  body:has(.arena-term-wrap) .feed-status-chip { position: fixed; left: 50%; bottom: calc(72px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); margin: 0; z-index: 60; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35); }
+  .app-content:has(.arena-route) { padding-top: calc(var(--appbar-h) + var(--strip-h) + var(--banner-h) + var(--ticker-h) + 10px); }
+  body:has(.arena-route) .feed-status-region { min-height: 0; height: 0; overflow: visible; }
+  body:has(.arena-route) .feed-status-chip { position: fixed; left: 50%; bottom: calc(72px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); margin: 0; z-index: 60; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35); }
   /* the tab blocks: only the open tab's blocks are drawn */
   .arena-term-wrap[data-ptab="ai-read"] [data-ptp]:not([data-ptp="ai-read"]),
   .arena-term-wrap[data-ptab="strategy"] [data-ptp]:not([data-ptp="strategy"]),
@@ -10734,6 +10743,8 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-term-wrap > [data-testid="tradfi-note"], .arena-term-wrap > [data-testid="tradfi-caveat"] { order: 4; }
   /* the one small line: VWAP, OI, funding, health */
   .arena-mkt-strip { display: block; margin: 0 0 4px; }
+  /* RUSSIAN'S MARKET LINE IS TWO LINES ON A NARROW PHONE once the VWAP value is in (35 px; QA's runner at 390 px: 17 px at first paint, 35 px 0.6 s later, which moved the chart 18 px). `html[data-lang="ru"]` is set before paint from the stored language. */
+  @media (max-width: 430px) { html[data-lang="ru"] .arena-mkt-strip { min-height: 35px; } }
   .arena-mkt-strip .cms-strip { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 10px; font-size: 11px; line-height: 1.5; color: var(--txt3); white-space: nowrap; }
   .arena-mkt-strip .cms-strip-item { display: inline-flex; align-items: baseline; gap: 5px; }
   .arena-mkt-strip .cms-strip-sub, .arena-mkt-strip .cms-lbl-full, .arena-mkt-strip .tip-icon { display: none !important; }

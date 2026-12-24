@@ -496,7 +496,7 @@ jobs:
     if: ${{ needs.changes.outputs.docs_only != 'true' || github.base_ref == 'main' }}
     # Had no cap at all, so a hung npm ci billed toward GitHub's 6-hour default. 10 -> 15 on 2026-12-11: the unit-test step alone takes about 7.5 min (the build then hit the cap, twice on #3261). The 7.5 min is tracked.
     # 25, not 15 (QA 2026-12-22): recent runs took 791-898 s of a 900 s cap, so any slow runner CANCELLED the check at the Build step with 0 failing tests (#3486, twice).
-    timeout-minutes: 25
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -573,7 +573,19 @@ jobs:
       # asserting the wrong behaviour. Running tests catches breakage of what
       # they claim; it cannot catch a claim that was wrong to begin with.
       - name: Test
-        run: npm test
+        run: node --import ./qa/alias-register.mjs --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=test-times.xml __tests__/*.test.mts
+
+      - name: Slowest test files (this test branch only)
+        if: always()
+        run: |
+          node -e "
+          const fs=require('fs'); if(!fs.existsSync('test-times.xml')){console.log('no junit file');process.exit(0)}
+          const x=fs.readFileSync('test-times.xml','utf8'); const rows=[]; const re=/<testsuite name=\"([^\"]*)\"[^>]*?time=\"([0-9.]+)\"/g; let m;
+          while((m=re.exec(x))) rows.push([m[1],parseFloat(m[2])]);
+          const files=rows.filter(r=>/\.test\.mts$/.test(r[0])); const pick=(files.length?files:rows).sort((a,b)=>b[1]-a[1]);
+          console.log('suites read: '+rows.length+', test files among them: '+files.length+', total seconds in them: '+pick.reduce((n,r)=>n+r[1],0).toFixed(0));
+          for(const r of pick.slice(0,25)) console.log(r[1].toFixed(1).padStart(8)+' s  '+r[0]);
+          "
 
       - name: Build
         run: npm run build

@@ -21,17 +21,18 @@ export const dynamic = 'force-dynamic';
 //
 //   max-age=0   browsers always revalidate, so a locale switch or a label edit
 //               is never served from a stale browser copy
-//   s-maxage=60 shared caches (Cloudflare) may serve for 60s. Deliberately the
-//               same 60s as TTL_MS above, so this introduces NO staleness that
-//               the in-memory cache did not already have
+//   s-maxage=60 shared caches (Cloudflare) may serve for 60s. On top of the
+//               server's own cache (LABELS_TTL_MS, 10 minutes since 2026-12-17,
+//               lib/labelsServer.ts), so the edge adds at most a minute
 //   stale-while-revalidate=300
 //               under a burst, the edge may serve slightly-stale copy while it
 //               refreshes in the background, rather than stampeding the origin
 //
-// Consequence to know when seeding labels: an edit can take up to ~60s to reach
-// users. That was already true because of TTL_MS. If a change needs to be
-// instant, purge the Cloudflare cache for /api/labels - the ?locale= key makes
-// that a scoped purge rather than a whole-site one.
+// Consequence to know when seeding labels: an edit reaches users after the
+// server's cache expires (up to 10 minutes) plus the edge's 60s. To show it at
+// once, call POST /api/ops/labels-refresh (admin) on the service, then purge the
+// Cloudflare cache for /api/labels - the ?locale= key makes that a scoped purge
+// rather than a whole-site one.
 const CACHE_CONTROL = 'public, max-age=0, s-maxage=60, stale-while-revalidate=300';
 
 export async function GET(req: NextRequest) {

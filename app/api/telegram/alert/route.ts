@@ -49,6 +49,7 @@ import { SQUEEZE_SCORE_MAX } from '@/lib/alertThresholdRanges';
 import { squeezeEngine } from '@/lib/squeezeEngine';
 import { marketSnapshotData } from '@/lib/marketSnapshotData';
 import { isNyActivityHours, sessionStamp } from '@/lib/session';
+import { tgRetryDelayMs } from '@/lib/telegramRetry';
 import { isDailySummaryOn, summaryHour, summaryDueNow, DEFAULT_DAILY_SUMMARY_HOUR, fetchMovers24h, topMovers, squeezeSetups, buildDailySummaryMessages, type SqueezeRead } from '@/lib/dailySummary';
 
 export const dynamic = 'force-dynamic';
@@ -462,13 +463,6 @@ function resetSendTally(): void {
    (transient network) and those alerts were simply lost. Up to 3 attempts for a network error, a 429 (waiting Telegram's own retry_after,
    at most 10 s) or a 5xx; a 4xx answer (blocked bot, chat not found) is final at once. Returns the last Response; throws only when
    every attempt was a network error. */
-export const TG_SEND_ATTEMPTS = 3;
-export function tgRetryDelayMs(attempt: number, status: number | null, retryAfterS: number | null): number | null {
-  if (attempt >= TG_SEND_ATTEMPTS) return null;
-  if (status === 429) return Math.min(10_000, Math.max(1_000, (retryAfterS ?? 1) * 1000));
-  if (status === null || status >= 500) return 1_000 * 2 ** (attempt - 1);
-  return null;
-}
 /* ONLY A SEND THAT NEVER LEFT IS RETRIED (PM, review of #2567). Telegram's sendMessage has no idempotency key, so a request that timed out AFTER Telegram
    accepted it would be delivered twice by a retry. A thrown error is retried only when it failed before the request went out: DNS, refused or unreachable
    connection, or a bare "fetch failed" with no socket code. An AbortSignal timeout, an abort, or a socket reset mid-request is final and counts as failed

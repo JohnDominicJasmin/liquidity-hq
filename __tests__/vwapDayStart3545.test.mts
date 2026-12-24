@@ -9,7 +9,7 @@
  *   V6  the chart's reader and the server's reader share one window: both call the same three helpers with the same arguments
  *   V7  just after 00:00: only the new day's candles   V8  5m, 15m and 1h are unchanged (the window stays 1000, the line equals the oracle)
  *   P1  the pure parts: candlesWanted, historyEnds, dayWindow, needsDayWindow, mergeDayWindow
- * (the held-set case, a set of 498 or 299 candles is not "no older history", lives on the candle-set branch: this tree has no shared set)
+ *   H1  A HELD SET OF 498 OR 299 CANDLES IS NOT "NO OLDER HISTORY": after a refused long read (498) or with only OKX answering (299), the set does not say its history ended, and VWAP at 1m waits instead of starting in the middle of the day
  * WHAT THIS CANNOT PROVE: the real venues (their limits, their candles), or the browser's own reader (V6 pins what it calls, not a run: it fetches through the app's proxy). */
 import test, { after, beforeEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
@@ -71,7 +71,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   throw new Error(`a request left for ${url.host}`);
 }) as typeof fetch;
 
-const { fetchRibbonCandles, closedCandles, clearCandleCache } = await import('../lib/ribbonCandles.ts');
+const { getClosedCandles, clearCandleCache } = await import('../lib/ribbonCandles.ts');
 const { _resetExchangeGuard, _setExchangeBreakerStore } = await import('../lib/exchangeGuard.ts');
 const { STRATEGIES } = await import('../lib/strategies/index.ts');
 const { candlesWanted, historyEnds } = await import('../lib/strategies/types.ts');
@@ -93,12 +93,10 @@ function oracle(fromMs: number, closedUntil: number): Line[] {
 async function readAndDetect(now: number, coin = 'btc', tfMs = MIN, tf: '1m' | '5m' | '15m' | '1h' = '1m', historyFlag?: boolean) {
   mock.timers.reset(); mock.timers.enable({ apis: ['Date'], now }); w.now = now;
   const wanted = candlesWanted(vwapDef, tfMs, now);
-  /* this tree reads through fetchRibbonCandles and says whether history ended with historyEnds, as the three readers of #3545 do */
-  const all = await fetchRibbonCandles(coin, tf, now, wanted); const closed = closedCandles(all, tf, now);
-  assert.ok(closed.length > 0, `no candles at ${new Date(now).toISOString()}`);
-  const set = { candles: closed, historyEnded: historyEnds(closed.length, wanted), venue: 'n/a' };
-  const result = vwapDef.detect(set.candles, { coin, tf, tfMs, ...(historyFlag === undefined ? { historyComplete: set.historyEnded } : historyFlag ? { historyComplete: true } : {}) }) as unknown as { verdict: string; overlay?: { lines: Array<{ labelKey: string; points: Line[] }> } };
-  return { set, result, wanted };
+  const set = await getClosedCandles({ coin, tf, limit: wanted, nowMs: now });
+  assert.ok(set, `no set at ${new Date(now).toISOString()}`);
+  const result = vwapDef.detect(set!.candles, { coin, tf, tfMs, ...(historyFlag === undefined ? { historyComplete: set!.historyEnded } : historyFlag ? { historyComplete: true } : {}) }) as unknown as { verdict: string; overlay?: { lines: Array<{ labelKey: string; points: Line[] }> } };
+  return { set: set!, result, wanted };
 }
 const closedUntil = (now: number) => Math.floor(now / MIN) * MIN;
 const clock = (t: string) => { const [h, m] = t.split(':').map(Number); return AT(h, m); };
@@ -185,7 +183,7 @@ test('V7. just after 00:00 UTC only the new day counts; V8. 5m, 15m and 1h are u
   const now = DAY0 + 3 * MIN + 30_000;                                         // 00:03:30: closed candles 00:00, 00:01, 00:02
   const a = await readAndDetect(now);
   assert.equal(a.set.candles[a.set.candles.length - 1].time, DAY0 + 2 * MIN);
-  assert.ok(a.set.candles.length >= 998, 'the window is shorter than the 1000 minimum (the forming candle is dropped)');
+  assert.ok(a.set.candles.length >= 999, 'the window is shorter than the 1000 minimum (999 closed: the forming bar is not counted)');
   const line = lineOf(a.result); assert.ok(line.length === 0 || line[0].ts === DAY0, 'the line of the new day starts before 00:00 UTC (yesterday is in it)');
   if (line.length) assert.equal(line.length, 3, 'only the 3 candles of the new day belong to its line');
   for (const [tf, tfMs] of [['5m', 5 * MIN], ['15m', 15 * MIN], ['1h', 60 * MIN]] as const) {
@@ -209,4 +207,21 @@ test('P1. the pure parts: candlesWanted, historyEnds, dayWindow, needsDayWindow,
   const merged = mergeDayWindow(part(DAY0 + 420 * MIN, DAY0 + 1438 * MIN), part(DAY0, DAY0 + 499 * MIN), MIN, AT(23, 59));
   assert.ok(merged && merged.length === 1439 && merged[0].time === DAY0, 'the two parts did not join into 00:00 to 23:58 without a double');
   assert.equal(mergeDayWindow(part(DAY0 + 420 * MIN, DAY0 + 1438 * MIN), part(DAY0, DAY0 + 300 * MIN), MIN, AT(23, 59)), null, 'a hole between the parts must give null');
+});
+
+test('H1. a held set of 498 or 299 candles is NOT "no older history": VWAP at 1m waits, it does not start in the middle of the day', async () => {
+  /* 498: Binance holds the base set, the long read is refused by Binance and Bybit */
+  const now = AT(23, 59); mock.timers.reset(); mock.timers.enable({ apis: ['Date'], now }); w.now = now;
+  await getClosedCandles({ coin: 'btc', tf: '1m', limit: 300, nowMs: now });
+  w.binance = 'longEmpty'; w.bybit = 'longEmpty';
+  const held = await readAndDetect(now);
+  assert.equal(held.set.candles.length, 498, `the held set is ${held.set.candles.length} candles`);
+  assert.equal(held.set.historyEnded, false, 'a held set of 498 was read as "no older history"');
+  assert.equal(held.result.verdict, 'wait'); assert.equal(lineOf(held.result).length, 0, 'a line was drawn from the middle of the day on a held set');
+  /* 299: only OKX answers */
+  clearCandleCache(); _resetExchangeGuard(); w.binance = 'empty'; w.bybit = 'empty'; w.okx = 'ok'; w.calls = [];
+  const okx = await readAndDetect(now);
+  assert.equal(okx.set.venue, 'okx'); assert.ok(okx.set.candles.length >= 299 && okx.set.candles.length <= 300, `OKX gave ${okx.set.candles.length}`);
+  assert.equal(okx.set.historyEnded, false, 'an OKX set of 299 (its maximum is 300) was read as "no older history"');
+  assert.equal(okx.result.verdict, 'wait'); assert.equal(lineOf(okx.result).length, 0, 'a line was drawn from the middle of the day on an OKX set');
 });

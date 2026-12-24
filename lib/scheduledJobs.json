@@ -1,0 +1,30 @@
+{
+  "about": "EVERY SCHEDULED ROUTE, ONE LIST. A job run by an outside scheduler (cron-job.org, n8n) is listed here with how often it runs and how old its last run may get before it counts as stopped (staleAfterS = its schedule plus one missed run). /api/health reports the age under ageKey (ages only, in seconds) and .github/workflows/data-freshness.yml reads THIS FILE to decide, so a limit exists in one place only. staleAfterS null = the age is shown and not alarmed on (the reason is in `note`); `hidden` true = the age is also left out of the workflow's ages line (a job switched off on purpose, whose figure is always old), and is only allowed where staleAfterS is null, so a stopped job can never go silent; ageKey null = nobody watches the route yet (the reason is in `note`). `heartbeat` names the api_health row the route writes at every run, also when there was nothing to do; its LAST OK RUN is what /api/health reports (lib/dataFreshness.ts jobAges), and ok means the run did its work, so a job that only fails goes stale. A route that checks the cron secret must be a `jobs` entry or a `notScheduled` entry: a new scheduled route without an entry is the gap this file exists to close.",
+  "jobs": [
+    {"id": "news", "label": "news", "route": "/api/news/ingest", "every": "1 min", "ageKey": "news_s", "staleAfterS": 7200, "required": true},
+    {"id": "econ", "label": "calendar", "route": "/api/econ-calendar/ingest", "every": "hourly", "ageKey": "econ_s", "staleAfterS": 10800, "required": true},
+    {"id": "market", "label": "market", "route": "/api/market/ingest", "every": "5 min", "ageKey": "market_s", "staleAfterS": null, "required": true, "note": "shown, not alarmed"},
+    {"id": "usage-alarm", "label": "usage-alarm", "route": "/api/usage-alarm", "every": "daily", "ageKey": "alarm_s", "staleAfterS": 93600},
+    {"id": "alert-scan", "label": "alert-scan", "route": "/api/telegram/alert", "every": "5 min", "ageKey": "alert_s", "staleAfterS": 3600},
+    {"id": "signals", "label": "signal tracker", "route": "/api/signals/track", "every": "15 min", "ageKey": "signals_s", "staleAfterS": null, "hidden": true, "note": "left out of the ages line, not alarmed: its job is switched off with the hidden Live Tracking page (PM 2026-12-19), and a figure that is always old hides a real one (#3407). WHEN THE JOB IS SWITCHED ON AGAIN, REMOVE `hidden` AND GIVE IT A staleAfterS"},
+    {"id": "strategy-log", "label": "strategy-log", "route": "/api/strategies/track", "every": "15 min", "ageKey": "strategy_log_s", "staleAfterS": 3600, "heartbeat": "strategies-run"},
+    {"id": "outcomes", "label": "outcome-resolver", "route": "/api/alert-outcomes/resolve", "every": "hourly (n8n)", "ageKey": "outcomes_s", "staleAfterS": 10800, "heartbeat": "alert-outcomes"},
+    {"id": "refund-retry", "label": "refund-retry", "route": "/api/ai-refunds/retry", "every": "hourly", "ageKey": "refunds_s", "staleAfterS": 10800, "heartbeat": "ai-refunds-retry"},
+    {"id": "trial-reminder", "label": "trial-reminder", "route": "/api/trial-reminder", "every": "daily 01:00 UTC", "ageKey": "reminder_s", "staleAfterS": 176400, "heartbeat": "trial-reminder"},
+    {"id": "macro-alert", "label": "macro-alert", "route": "/api/macro-alert", "every": "5 min", "ageKey": "macro_s", "staleAfterS": 3600, "heartbeat": "macro-alert"},
+    {"id": "alert-purge", "label": "alert-history purge", "route": "/api/alert-fires/purge", "every": "daily 04:00 UTC", "ageKey": null, "staleAfterS": null, "note": "not watched yet: no health row per run"},
+    {"id": "liq-purge", "label": "liquidation purge", "route": "/api/liq-events/purge", "every": "scheduled", "ageKey": null, "staleAfterS": null, "note": "not watched yet: no health row per run"},
+    {"id": "backup", "label": "backup", "route": "/api/backup", "every": "daily", "ageKey": null, "staleAfterS": null, "note": "watched by its own restore test (.github/workflows/backup-restore-test.yml), not by data_age"},
+    {"id": "spike-alert", "label": "AI spend alert", "route": "/api/ops/spike-alert", "every": "hourly (n8n)", "ageKey": "spend_s", "staleAfterS": 10800, "heartbeat": "spike-alert"},
+    {"id": "hl-sweep", "label": "Hyperliquid sweep", "route": "/api/market/ingest", "every": "5 min (it starts a sweep when one is due: about every 37 min)", "ageKey": "hl_sweep_s", "staleAfterS": 3600, "heartbeat": "hl-sweep", "note": "the market ingest job asks for the snapshot; lib/hlSweep.ts decides whether a sweep is due and writes the heartbeat. Over 60 minutes since the last good sweep is late; no row yet is unknown, not an alarm."},
+    {"id": "hl-census", "label": "Hyperliquid census", "route": "/api/hl-census", "every": "daily (its own comment; no row in docs/INFRASTRUCTURE.md)", "ageKey": null, "staleAfterS": null, "note": "not watched yet: no health row per run, and no scheduler row in the docs to confirm it is scheduled at all"},
+    {"id": "jobs-watch", "label": "Job watch", "route": "/api/jobs-watch", "every": "every 5 min (cron-job.org, owner's account; not created yet)", "ageKey": "jobwatch_s", "staleAfterS": 1800, "heartbeat": "jobs-watch"}
+  ],
+  "notScheduled": [
+    {"route": "/api/health", "note": "public probe; the secret only unlocks extra detail"},
+    {"route": "/api/version", "note": "public probe; the secret only unlocks extra detail"},
+    {"route": "/api/egress-ip", "note": "an operator's one-off read"},
+    {"route": "/api/telegram/setup-webhook", "note": "run once by an operator"},
+    {"route": "/api/telegram/webhook", "note": "Telegram calls it; guarded by Telegram's own secret, not a schedule"}
+  ]
+}

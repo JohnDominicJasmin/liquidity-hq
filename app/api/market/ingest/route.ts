@@ -5,6 +5,9 @@ import { MARKET_FEEDS, checkSampling } from '@/lib/marketFeeds';
 import { writeSnapshot, readSnapshotChecked, mergeCoverage } from '@/lib/marketSnapshot';
 import { ensureDryPowderAnalysis } from '@/lib/dryPowderAnalysis';
 import { ensureDryPowderNumbers } from '@/lib/dryPowderSeries';
+import { hlSnapshot } from '@/lib/hlSweep';
+import { refreshStoredBotInfo } from '@/lib/telegramBotInfo';
+import { warmMarketReads } from '@/lib/marketWarm';
 
 /* The only thing in this app that calls an exchange for the snapshot feeds (#1404).
  *
@@ -58,6 +61,13 @@ export async function POST(req: Request) {
   if (!checkCronAuth(req)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+
+  /* THE LIQUIDATION BANDS STAY WARM WITHOUT A VISITOR (#1263, PM 2026-12-24): the Hyperliquid sweep (lib/hlSweep.ts) used to start only when somebody asked for levels, took about 12.5 minutes, and the levels route refuses a sweep older than 40 minutes, so the first visitor after a quiet stretch met "not available" for those minutes (measured on the live site, 6 of 6 loads). This job already reaches production every five minutes; asking for the snapshot here starts a sweep when the data is old (lib/hlSweep.ts decides when: 22 minutes), and does nothing otherwise. It is not awaited (a sweep runs in the background, like the census) and it sits in a try: it can never fail or slow this run. Production only; the other services keep their 20 accounts and have no such job. The sweep writes its own heartbeat ('hl-sweep', lib/hlSweep.ts), which /api/health reports as data_age.hl_sweep_s (lib/scheduledJobs.json). */
+  if (process.env.NEXT_PUBLIC_APP_ENV === 'prod') { try { hlSnapshot(); } catch { /* the ingest never fails because of the bands */ } }
+  /* THE TELEGRAM BOT'S NAME IS KEPT FRESH IN THE STORE (lib/telegramBotInfo.ts): production only, at most once a day, not awaited, in a try: it can never fail or slow this run. */
+  try { refreshStoredBotInfo(); } catch { /* the ingest never fails because of the bot's name */ }
+  /* THE SLOW FIRST ANSWERS STAY WARM (lib/marketWarm.ts): production only, not awaited, in a try: it can never fail or slow this run. */
+  try { warmMarketReads(); } catch { /* the ingest never fails because of the warm-up */ }
 
   const outcomes: FeedOutcome[] = [];
   const health: Parameters<typeof recordApiHealth>[0] = [];

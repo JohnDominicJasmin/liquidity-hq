@@ -106,6 +106,8 @@ export const EXCLUDED_TABLES: readonly BackupTable[] = [
   { table: T.news,            why: 'regenerates from the feeds', orderBy: ['-'] },
   { table: T.econ_snapshot,   why: 'regenerates from the calendar upstream', orderBy: ['-'] },
   { table: T.market_snapshot, why: 'regenerates from the exchanges', orderBy: ['-'] },
+  { table: T.hl_snapshot,     why: 'regenerates from the next Hyperliquid sweep (about every 37 minutes)', orderBy: ['-'] },
+  { table: T.hl_census,       why: 'regenerates from the venue\'s leaderboard (the daily census job, lib/hlCensus.ts)', orderBy: ['-'] },
   { table: T.api_health,      why: 'observability, reproduces itself within minutes', orderBy: ['-'] },
   { table: T.ai_call_log,     why: 'cost telemetry; large, and not needed to restore service', orderBy: ['-'] },
   { table: T.alert_grok_log,  why: 'telemetry', orderBy: ['-'] },

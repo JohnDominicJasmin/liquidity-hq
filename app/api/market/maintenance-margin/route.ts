@@ -4,6 +4,7 @@ import { rateLimit, getClientIp } from '@/lib/rateLimit';
 import { exchangeFetch } from '@/lib/exchangeGuard';
 import { venueSymbols } from '@/lib/coins';
 import { apiError } from '@/lib/apiError';
+import { tierMaintenancePct, type Tier } from '@/lib/maintenanceMargin';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,20 +20,6 @@ export const dynamic = 'force-dynamic';
  * One upstream read per coin per hour for everybody (cached), through the shared exchange guard. */
 
 const TTL_MS = 60 * 60_000;
-
-interface Tier { riskLimitValue?: string; maintenanceMargin?: string | number; initialMargin?: string | number; maxLeverage?: string | number; isLowestRisk?: number | string }
-
-/** A percent (0.5 means 0.5 %), or null when the tier cannot be read with confidence. */
-export function tierMaintenancePct(tier: Tier): number | null {
-  const mm = Number(tier.maintenanceMargin);
-  const im = Number(tier.initialMargin);
-  const lev = Number(tier.maxLeverage);
-  if (![mm, im, lev].every(Number.isFinite) || mm <= 0 || im <= 0 || lev <= 0) return null;
-  const asFraction = Math.abs(im * lev - 1) < 0.05;
-  const asPercent = Math.abs(im * lev - 100) < 5;
-  const pct = asFraction ? mm * 100 : asPercent ? mm : null;
-  return pct != null && pct > 0 && pct < 20 ? Number(pct.toPrecision(4)) : null;
-}
 
 export async function GET(req: NextRequest) {
   if (!rateLimit(`maintenance-margin:${getClientIp(req)}`, 60, 60_000)) return NextResponse.json({ error: 'rate_limited' }, { status: 429 });
