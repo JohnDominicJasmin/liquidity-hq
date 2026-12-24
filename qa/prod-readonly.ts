@@ -203,6 +203,7 @@ export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
   'arena-pick-stall': 'signs in as the A fixture (a dev-project account that does not exist on production); picks the 16 strategies twice on fixed candles with and without a live call; dispatch-only (QA_SWEEP).',
   'arena-header-verdicts': 'signs in as the A fixture (a dev-project account that does not exist on production); forces every word of the five verdict cells in the Arena header at 981-1920, 768 and 390 px in four languages; dispatch-only (QA_SWEEP).',
   'arena-phone-layout': 'signs in as the A and B fixtures (dev-project accounts that do not exist on production); a local-build check of the new phone Arena layout (#1263 phone spec), dispatch-only',
+  'arena-981-shift-probe': 'signs in as the A fixture (a dev-project account that does not exist on production) and repeats the Arena desktop steps 30 times: never against the live site',
   'arena-desktop-layout': 'signs in as the A and B fixtures (dev-project accounts that do not exist on production); a local-build check of the desktop Arena layout (#3496)',
   'arena-read-on-chart': 'signs in as the A fixture, stubs the AI routes and reads the dev-only chart seam; a local-build check (read on chart, #3459)',
   'arena-desktop-b': 'signs in as the A and B fixtures (dev-project accounts that do not exist on production), stubs the AI and settings routes; a local-build check (Arena Desktop B)',
