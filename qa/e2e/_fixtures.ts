@@ -471,7 +471,7 @@ export async function installNewsBar(page: Page, opts: { delayMs?: number; headl
   /* dismissed: the visitor closed the bar earlier (a dismissal stamp newer than the row), so the data is there but the bar must not show and the page must be as if there were none. */
   await page.addInitScript((d) => { try { if (d) localStorage.setItem('lhq_ticker_dismissed_ts', '99999999999'); else localStorage.removeItem('lhq_ticker_dismissed_ts'); } catch { /* private */ } }, !!opts.dismissed);
   let hits = 0;
-  await page.route((u) => u.href.includes('/rest/v1/') && /\/news$/.test(u.pathname), async (route) => {
+  await page.route((u) => u.href.includes('/rest/v1/') && /\/(?:lhq_(?:dev_)?)?news$/.test(u.pathname), async (route) => {
     if (route.request().method() !== 'GET') return route.continue();
     hits++;
     if (opts.delayMs) await new Promise((r) => setTimeout(r, opts.delayMs));

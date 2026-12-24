@@ -69,7 +69,7 @@ const settle = async (page: Page, isArena: boolean) => {
 const verdictTop = (page: Page) => page.evaluate(() => { const e = document.querySelector('[data-arena-part="verdict-row"]') as HTMLElement | null; return e ? Math.round(e.getBoundingClientRect().top * 10) / 10 : null; });
 const covered = (page: Page): Promise<{ chrome: string[]; out: Covered[]; note: string }> => page.evaluate(COVERED);
 const quiet = async (page: Page, theme: 'dark' | 'light' = 'dark') => { await page.addInitScript((t) => { try { localStorage.setItem('theme', t as string); localStorage.setItem('lhq_lang_v1', 'en'); localStorage.setItem('lhq_analytics_consent_v1', 'denied'); } catch { /* private */ } }, theme); };
-const noBar = (page: Page) => page.route((u) => u.href.includes('/rest/v1/') && /\/news$/.test(u.pathname), (route) => route.request().method() === 'GET' ? route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }) : route.continue());
+const noBar = (page: Page) => page.route((u) => u.href.includes('/rest/v1/') && /\/(?:lhq_(?:dev_)?)?news$/.test(u.pathname), (route) => route.request().method() === 'GET' ? route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }) : route.continue());
 
 for (const p of PAGES) for (const [w, h] of WIDTHS.filter(([x]) => !p.control || CONTROL_WIDTHS.includes(x))) for (const theme of (p.control ? ['dark'] : ['dark', 'light']) as Array<'dark' | 'light'>) {
   test(`N1 ${p.name} ${w} ${theme}: with the bar showing nothing is under it, at scroll 0, scrolled and after closing${p.control ? ' (control page)' : ''}`, async ({ browser }, ti) => {
