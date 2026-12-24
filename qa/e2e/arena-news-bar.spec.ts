@@ -3,7 +3,7 @@
  * installNewsBar() answers the news read with one red row published two minutes ago (nothing written anywhere), so the bar shows exactly as it does for a visitor when a red or amber headline is fresh.
  * PM's order to Dev: the Arena makes room for the bar only while it shows (body.ticker-on); no permanent band. So four things are pinned, signed out, at 390, 768, 981, 1024, 1100, 1280, 1366, 1440 and 1920 px (Arena in dark and light; the control pages at 390, 981, 1440):
  *   N1  BAR OPEN: no visible content of the page lies under the bar or under the fixed top bar, at scroll 0 AND after scrolling (a sticky header must stop BELOW the bar); then the bar is closed with its X and the same
- *       is checked again. The control pages (/dashboard, /news, /briefing) have always made room: they must stay green, which shows the check does not cry wolf.
+ *       is checked again (scrolled: only STICKY content is checked, ordinary content scrolls under the fixed bar by design). The control pages (/dashboard, /news, /briefing) have always made room: they must stay green, which shows the check does not cry wolf.
  *   N2  BAR ABSENT: the Arena's first content starts where it starts today (the verdict row's top: 92 at 390, 80 at 981, 54 at 1280, read on the live site 284ca1c with no bar), so there is no empty band.
  *   N3  BAR ARRIVES AFTER THE PAGE HAS PAINTED (the news read answered 3 s late): the content moves ONCE, by the bar's own height (+- 1.5 px), and the page's total layout shift is under 0.1.
  *   N4  BAR CLOSED WITH ITS X: the space is given back: the verdict row is back at its no-bar top (+- 1 px).
@@ -32,8 +32,9 @@ const VERDICT_TOP_NO_BAR: Record<number, number> = { 390: 92, 981: 80, 1280: 54 
 type Covered = { what: string; text: string; by: string; overlapPx: number };
 
 /** Content covered by a fixed element at the top of the window (the bar, the app bar, a banner). Runs in the page. */
-const COVERED = () => {
+const COVERED = (stickyOnly: boolean) => {
   const vis = (e: Element) => { const r = e.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return false; const cs = getComputedStyle(e); return cs.visibility !== 'hidden' && cs.display !== 'none' && Number(cs.opacity) > 0.02; };
+  const stickyAncestor = (e: Element) => { for (let p: Element | null = e; p && p !== document.body; p = p.parentElement) if (getComputedStyle(p).position === 'sticky') return true; return false; };
   const fixedAncestor = (e: Element) => { for (let p: Element | null = e; p && p !== document.body; p = p.parentElement) if (getComputedStyle(p).position === 'fixed') return true; return false; };
   const name = (e: Element) => `${e.tagName.toLowerCase()}${typeof (e as HTMLElement).className === 'string' && (e as HTMLElement).className.trim() ? '.' + (e as HTMLElement).className.trim().split(/\s+/).slice(0, 2).join('.') : ''}`;
   const chrome: Element[] = [];
@@ -49,6 +50,7 @@ const COVERED = () => {
   for (const e of Array.from(main.querySelectorAll('*'))) {
     const leaf = media.test(e.tagName) || (e.children.length === 0 && (e.textContent ?? '').trim().length > 0);
     if (!leaf || !vis(e) || e.getAttribute('aria-hidden') === 'true' || e.closest('[hidden], [aria-hidden="true"], .sr-only') || fixedAncestor(e)) continue;
+    if (stickyOnly && !stickyAncestor(e)) continue; /* scrolled: ordinary content scrolls under the fixed bar by design; only what is meant to STAY (sticky) is checked */
     const r = e.getBoundingClientRect();
     for (const c of chrome) {
       const cr = c.getBoundingClientRect();
@@ -67,7 +69,7 @@ const settle = async (page: Page, isArena: boolean) => {
   else await page.waitForTimeout(3000);
 };
 const verdictTop = (page: Page) => page.evaluate(() => { const e = document.querySelector('[data-arena-part="verdict-row"]') as HTMLElement | null; return e ? Math.round(e.getBoundingClientRect().top * 10) / 10 : null; });
-const covered = (page: Page): Promise<{ chrome: string[]; out: Covered[]; note: string }> => page.evaluate(COVERED);
+const covered = (page: Page, stickyOnly = false): Promise<{ chrome: string[]; out: Covered[]; note: string }> => page.evaluate(COVERED, stickyOnly);
 const quiet = async (page: Page, theme: 'dark' | 'light' = 'dark') => { await page.addInitScript((t) => { try { localStorage.setItem('theme', t as string); localStorage.setItem('lhq_lang_v1', 'en'); localStorage.setItem('lhq_analytics_consent_v1', 'denied'); } catch { /* private */ } }, theme); };
 const noBar = (page: Page) => page.route((u) => u.href.includes('/rest/v1/') && /\/(?:lhq_(?:dev_)?)?news$/.test(u.pathname), (route) => route.request().method() === 'GET' ? route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }) : route.continue());
 
@@ -85,7 +87,7 @@ for (const p of PAGES) for (const [w, h] of WIDTHS.filter(([x]) => !p.control ||
       const at0 = await covered(page);
       await page.evaluate(() => window.scrollTo(0, 600)); await page.waitForTimeout(600);
       const scrolled = await page.evaluate(() => Math.round(window.scrollY));
-      const afterScroll = await covered(page);
+      const afterScroll = await covered(page, true);
       /* the sticky Arena head (>= 981 px) must stop at or below the bar's bottom edge while the bar shows */
       const stickyTop = await page.evaluate(() => { const e = document.querySelector('.arena-head') as HTMLElement | null; return e && getComputedStyle(e).position === 'sticky' ? Math.round(e.getBoundingClientRect().top * 10) / 10 : null; });
       await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(300);
@@ -94,7 +96,7 @@ for (const p of PAGES) for (const [w, h] of WIDTHS.filter(([x]) => !p.control ||
       await page.waitForTimeout(800);
       const closed0 = await covered(page);
       await page.evaluate(() => window.scrollTo(0, 600)); await page.waitForTimeout(600);
-      const closedScrolled = await covered(page);
+      const closedScrolled = await covered(page, true);
       console.log(`[NEWSBAR] N1 ${p.name} ${w}: ${JSON.stringify({ bar, scrolled, scroll0: at0.out, scrolledOut: afterScroll.out, closed0: closed0.out, closedScrolled: closedScrolled.out, chrome: at0.chrome })}`);
       expect(at0.note, 'the page has no #main-content').toBe('');
       expect(at0.out, `content under the bar at scroll 0 (bar: top ${bar.top}, ${bar.h} px high)`).toEqual([]);
