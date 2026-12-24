@@ -6,6 +6,8 @@
  *
  * A trim that finds a body it does not recognise returns it UNTOUCHED: a changed upstream shape must still reach the caller as it is, not be silently emptied. */
 
+import { BINANCE_SYMS, BYBIT_SYMS, UNIVERSE_SYM_TO_COIN } from '@/lib/coins';
+
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 const pick = (o: unknown, keys: readonly string[]): Obj => {
@@ -25,6 +27,30 @@ export function trimBybitTickers(body: unknown): unknown {
   const list = isObj(body) && isObj(body.result) ? body.result.list : undefined;
   if (!isObj(body) || !isObj(body.result) || !Array.isArray(list)) return body;
   return { ...body, result: { ...body.result, list: list.map(t => pick(t, BYBIT_TICKER_FIELDS)) } };
+}
+
+/* ONLY OUR CONTRACTS (2026-12-23, #1651 egress). The Bybit linear list holds 952 contracts (USDC perpetuals and dated futures too); the app reads the ones in its coin universe (UNIVERSE_SYM_TO_COIN, 689) and the 50 curated ones (BYBIT_SYMS).
+   MarketProvider walks the RESPONSE and looks each symbol up in that same map, so a contract outside it was always dropped by the page: dropping it here changes no screen. */
+const OUR_BYBIT_SYMBOLS: ReadonlySet<string> = new Set([...Object.keys(UNIVERSE_SYM_TO_COIN), ...Object.values(BYBIT_SYMS)]);
+
+/** trimBybitTickers, and only the rows of the coins the app knows. A body it does not recognise, or one that would end up with no rows, comes back untouched. */
+export function trimBybitTickersToOurs(body: unknown): unknown {
+  const list = isObj(body) && isObj(body.result) ? body.result.list : undefined;
+  if (!isObj(body) || !isObj(body.result) || !Array.isArray(list)) return body;
+  const ours = list.filter(t => isObj(t) && typeof t.symbol === 'string' && OUR_BYBIT_SYMBOLS.has(t.symbol));
+  if (ours.length === 0) return body;
+  return trimBybitTickers({ ...body, result: { ...body.result, list: ours } });
+}
+
+/** The fields fetchPremiumIndex reads from a Binance premium-index row (plus the Bybit-fallback shape's lastFundingRate). */
+export const PREMIUM_INDEX_FIELDS = ['symbol', 'markPrice', 'indexPrice', 'interestRate', 'lastFundingRate', 'nextFundingTime'] as const;
+const OUR_BINANCE_SYMBOLS: ReadonlySet<string> = new Set(Object.values(BINANCE_SYMS));
+
+/** Binance's premiumIndex answers every futures contract (980, 217 KB); the one caller (MarketProvider.fetchPremiumIndex) looks each row up in BINANCE_SYMS (47) and reads five fields. Keeps those rows and fields, same shape. A body that is not an array (the single-symbol mode), or one with none of our rows, comes back untouched. */
+export function trimPremiumIndex(body: unknown): unknown {
+  if (!Array.isArray(body)) return body;
+  const ours = body.filter(r => isObj(r) && typeof r.symbol === 'string' && OUR_BINANCE_SYMBOLS.has(r.symbol)).map(r => pick(r, PREMIUM_INDEX_FIELDS));
+  return ours.length === 0 ? body : ours;
 }
 
 /** The fields fetchDeribitOptions reads from a book summary row. */
