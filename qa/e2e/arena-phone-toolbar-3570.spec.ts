@@ -156,6 +156,7 @@ for (const [w, h] of VPS) for (const theme of THEMES) {
       const infos: Array<Awaited<ReturnType<typeof look>> & { name: string; lock: boolean; opacity: number; glyph: number | null; ringW: number; ringStyle: string; ringOff: number; ringHas: boolean; badge: { dx: number; dy: number } | null }> = [];
       for (const i of heads) {
         const b = row.nth(i);
+        await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(200);   /* focusing the previous button scrolled the page: its buttons would sit under the fixed site header */
         const base = await look(b);
         const extra = await b.evaluate((e) => {
           const L = (window as unknown as { __tb: ReturnType<typeof LIB> }).__tb;
