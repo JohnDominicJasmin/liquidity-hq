@@ -22,6 +22,7 @@ import { TF_MS, CLOSE_SKEW_MS, dropForming, msUntilNextClose, sameCandle } from 
 import { liveCandleFor, type LiveBar, type FormingSignal } from './formingMarker.ts';
 import { getWaveTrendConfirmation } from './waveTrend.ts';
 import { fetchBybitKlinesRetry } from './bybitKlines.ts';
+import { dayWindow, mergeDayWindow, needsDayWindow } from './dayWindow.ts';
 import { firstVenueThatAnswers } from './venueFallback.ts';
 import { priceText } from './numberFormat.ts';
 import type { LabelKey } from './labelKeys.ts';
@@ -213,12 +214,27 @@ async function fetchBybitKlines(sym: string, interval: string, limit: number): P
      old `!r.ok` branch did - this file's own existing catch (in `load()`,
      below) turns that into `sig.error`, which EMASignal.tsx already renders
      as EMA_SIGNAL_FAILED. No new failure UI needed - reusing what's there. */
-  const d = await fetchBybitKlinesRetry(sym, interval, limit, {
+  /* BYBIT SERVES AT MOST 1000 CANDLES PER CALL (its kline docs). A longer window (VWAP reclaim at 1m reaches back to 00:00 UTC, up to 1442 candles) is the newest 1000 plus, only when the day's start is older than them, ONE fixed window from 00:00 UTC (lib/dayWindow.ts): the same request for everybody all evening, merged by candle time, and dropped when a candle is missing between the parts. Binance futures serves 1500 and the proxy pages OKX itself. */
+  const BYBIT_PAGE = 1000;
+  const d = await fetchBybitKlinesRetry(sym, interval, Math.min(limit, BYBIT_PAGE), {
     extraParams: { closed: '1' },
     signal: deadlineSignal(12_000),
   });
   if (d === null) throw new Error('Bybit klines failed after retry');
-  const list = [...(d?.result?.list ?? [])].reverse();
+  let list = [...(d?.result?.list ?? [])].reverse();
+  const tfMs = /^\d+$/.test(interval) ? Number(interval) * 60_000 : 0;
+  if (limit > BYBIT_PAGE && tfMs > 0 && list.length > 0 && needsDayWindow(+list[0][0], BYBIT_PAGE, list.length, tfMs, Date.now())) {
+    const w = dayWindow(tfMs, Date.now());
+    const older = await fetchBybitKlinesRetry(sym, interval, w.limit, {
+      extraParams: { closed: '1', start: String(w.start), end: String(w.end) },
+      signal: deadlineSignal(12_000),
+    });
+    /* A failed window, or a hole between the parts, leaves the newest page alone: the day's start is then unknown and the strategy waits (types.ts historyEnds). */
+    const oldRows = [...(older?.result?.list ?? [])].reverse();
+    const merged = oldRows.length ? mergeDayWindow(
+      list.map(k => ({ time: +k[0], k })), oldRows.map(k => ({ time: +k[0], k })), tfMs, Date.now()) : null;
+    if (merged) list = merged.map(x => x.k);
+  }
   /* NO CANDLES FROM A VENUE IS A FAILED READ, NOT "THE COIN HAS 0" (QA drawings audit #1263: BTC 1d said "BTC has 0"): throwing lets fetchOHLCV try the next venue, and only when all fail does the card say it could not read. */
   if (!list.length) throw new Error('Bybit returned no candles');
   // 1000PEPEUSDT / 1000BONKUSDT are quoted per 1000 tokens. This feeds the

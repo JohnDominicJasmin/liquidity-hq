@@ -742,7 +742,7 @@ function ArenaContent() {
       const strip = document.querySelector('.arena-tabs-row') as HTMLElement | null; if (!strip) return;
       const bar = document.querySelector('.tnav-tabs') as HTMLElement | null; const head = document.querySelector('.tnav-mhead') as HTMLElement | null;
       /* a bar that is not drawn (a tablet has no bottom bar) is not a limit */
-      const limit = bar && bar.offsetHeight > 0 ? bar.getBoundingClientRect().top : window.innerHeight; const cs = getComputedStyle(document.documentElement); const stack = ['--appbar-h', '--strip-h', '--banner-h'].reduce((a, k) => a + (parseFloat(cs.getPropertyValue(k)) || 0), 0);
+      const limit = bar && bar.offsetHeight > 0 ? bar.getBoundingClientRect().top : window.innerHeight; const cs = getComputedStyle(document.documentElement); const stack = ['--appbar-h', '--strip-h', '--banner-h'].reduce((a, k) => a + (parseFloat(cs.getPropertyValue(k)) || 0), 0) + (parseFloat(getComputedStyle(document.body).getPropertyValue('--ticker-h')) || 0);
       const top = Math.max(stack, head && head.offsetHeight > 0 ? head.getBoundingClientRect().bottom : 0);   /* the fixed bars at the top: the app bar (38 px on a phone, 44 on a tablet) plus any strip or banner */
       const r = strip.getBoundingClientRect();
       const hidden = r.top < top + 2;                       /* the strip itself is above the visible area */
