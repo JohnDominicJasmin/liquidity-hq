@@ -23,6 +23,8 @@ const PER_SECOND = 4;
 /* WHEN THE VENUE LIMITS US THE SWEEP STOPS (review of the batch, PM 2026-12-25): twenty requests in a row without one good answer (counted by whole batches of four: a 429, any other status, a timeout) end the sweep at once, the last good snapshot stays, and nothing starts again for fifteen minutes. Without it a limited venue got the whole 3,000 requests at 4 a second, ending under half, and the next one a few minutes later. The age of the last good sweep keeps growing meanwhile, so it stays visible. */
 const STOP_AFTER_FAILS = 20;
 const HOLD_MS = 15 * 60 * 1000;
+/* WITH NO SNAPSHOT AT ALL THE WAIT STARTS SHORT (PM 2026-12-25): a blip right after a deploy must not leave the bands empty for a quarter of an hour. With a snapshot the wait is the full 15 minutes; without one it is 2, then 5, then 15 minutes, and a good sweep resets the steps. */
+const EMPTY_HOLDS_MS = [2 * 60 * 1000, 5 * 60 * 1000, HOLD_MS];
 const OTHER_ENV_ACCOUNTS = 20;
 
 interface Snapshot { at: number; marks: Map<string, number>; positions: HlPos[]; accounts: number }
@@ -31,6 +33,13 @@ let snap: Snapshot | null = null;
 let running = false;
 let lastTry = 0;
 let holdUntil = 0;
+let missesWithoutSnap = 0;
+
+function holdAfterMiss(): void {
+  let wait = HOLD_MS;
+  if (!snap) { wait = EMPTY_HOLDS_MS[Math.min(missesWithoutSnap, EMPTY_HOLDS_MS.length - 1)]; missesWithoutSnap += 1; }
+  holdUntil = Date.now() + wait;
+}
 let census: { at: number; list: string[] } | null = null;
 
 /* THE SWEEP'S REQUESTS ARE SENT LEAN (PM 2026-12-24): through node:https on one keep-alive agent with only the headers the venue needs (host and connection are the agent's own; content-type and content-length are ours). fetch added accept, accept-language, sec-fetch-mode, user-agent and accept-encoding by itself: 322 bytes went out per account, now 207 (measured on the wire, TLS bytes, 80 accounts). No accept-encoding: the venue answers uncompressed whatever is asked, so asking only costs bytes. Outgoing traffic is billed; incoming is not. */
@@ -81,12 +90,12 @@ async function sweep(): Promise<void> {
       }));
       /* a batch with no good answer adds its size to the run of misses; any good answer ends the run */
       failsInARow = ok === okBefore ? failsInARow + batch.length : 0;
-      if (failsInARow >= STOP_AFTER_FAILS) { holdUntil = Date.now() + HOLD_MS; return; }
+      if (failsInARow >= STOP_AFTER_FAILS) { holdAfterMiss(); return; }
       const wait = 1000 - (Date.now() - started);
       if (wait > 0) await new Promise(r => setTimeout(r, wait));
     }
     /* A sweep that reached fewer than half of the tracked accounts (the venue's limit was hit, or it was down) is NOT shown as current: the bands would draw a fraction of the money as if it were all of it. The last good sweep stays until it is too old (app/api/hl-levels/route.ts). */
-    if (ok >= Math.ceil(list.length / 2)) snap = { at: Date.now(), marks, positions, accounts: ok };
+    if (ok >= Math.ceil(list.length / 2)) { snap = { at: Date.now(), marks, positions, accounts: ok }; missesWithoutSnap = 0; }
   } finally {
     agent.destroy();
   }
@@ -97,7 +106,7 @@ export function hlSnapshot(): Snapshot | null {
   if (!running && Date.now() >= holdUntil && Date.now() - lastTry > RETRY_MS && (!snap || Date.now() - snap.at > REFRESH_MS)) {
     running = true;
     lastTry = Date.now();
-    sweep().catch(() => { holdUntil = Date.now() + HOLD_MS; /* the next try is in fifteen minutes */ }).finally(() => { running = false; });
+    sweep().catch(() => { holdAfterMiss(); /* the next try waits */ }).finally(() => { running = false; });
   }
   return snap;
 }
