@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* THE BACKUP RESTORE TEST (#1413). Restores a dump written by /api/backup into a THROWAWAY Postgres and
- * prints, for each of the 16 backed-up tables, the rows in the dump against the rows restored. Nothing else.
+ * prints, for each of the 19 backed-up tables, the rows in the dump against the rows restored. Nothing else.
  *
  *   node scripts/restore-test/run.mjs --synthetic [--leaky-control] [--dup-control]
  *   node scripts/restore-test/run.mjs --file /tmp/dump.json
@@ -19,8 +19,8 @@
  *
  * It proves the dump is valid JSON of the expected shape, that every row loads into Postgres, that the row counts
  * match, and that no primary-key tuple repeats (the keys come from BACKUP_TABLES.orderBy, which is each table's
- * primary key). It does NOT prove the typed schema: the repository has no CREATE TABLE for five of the sixteen
- * tables (muted_alerts, price_alerts, hypotheses, hypothesis_evidence, app_config, by grep of supabase/), so rows
+ * primary key). It does NOT prove the typed schema: the repository defines five of the nineteen
+ * tables (muted_alerts, price_alerts, hypotheses, hypothesis_evidence, app_config) only by a reconstruction made after they existed (20260616a_define_five_tables_if_missing.sql), so rows
  * are loaded as jsonb. Restoring into the real column types is a separate gap, and this says so rather than hide it.
  *
  * Imports lib/backupTables.ts only (no node_modules, Node strips the types), and uses the `psql` client the
@@ -44,6 +44,14 @@ const ORDER = new Map(BACKUP_TABLES.map((b) => [base(b.table), b.orderBy]));
 const COLS_OK = /^[a-z_][a-z0-9_]*$/;
 
 function die(code) { console.log('RESTORE_TEST_FAILED ' + code); process.exit(1); }
+
+/** A dump older than this is a backup job that stopped, whatever its rows say (the job runs once a day). */
+const MAX_DUMP_AGE_HOURS = 36;
+/** SECOND OUTPUT CHANNEL, for two integers about the dump as a whole (never a row, a name or a table): its age in whole hours and the rows in all tables. */
+function reportTotals(ageHours, totalRows) {
+  if (!Number.isInteger(ageHours) || !Number.isInteger(totalRows)) die('BAD_REPORT');
+  console.log(`dump: age ${ageHours} hours, ${totalRows} rows in all tables`);
+}
 
 let failed = false;
 /** THE ONE OUTPUT CHANNEL for a result: an allowlisted table name and integers. */
@@ -95,6 +103,14 @@ else {
 }
 if (!dump || typeof dump !== 'object' || !dump.tables || typeof dump.tables !== 'object') die('DUMP_SHAPE');
 
+/* WHEN THE DUMP WAS TAKEN (the route writes `takenAt`): a restore that passes on a week-old file says nothing about today's backup job. The synthetic dump carries a fixed old date and is exempt. */
+let ageHours = 0;
+if (!SYNTHETIC) {
+  const t = Date.parse(String(dump.takenAt));
+  if (!Number.isFinite(t)) die('NO_TAKEN_AT');
+  ageHours = Math.max(0, Math.floor((Date.now() - t) / 3_600_000));
+}
+
 const dumpCounts = new Map();
 for (const [key, rows] of Object.entries(dump.tables)) {
   const b = base(key);
@@ -133,6 +149,10 @@ try {
     const distinct = int(psql(`select count(distinct jsonb_build_array(${tuple})) from restored where tbl = '${t}'`));
     const got = restored.get(t) ?? 0;
     report(t, dumpCounts.get(t), got, distinct === got);
+  }
+  if (!SYNTHETIC) {
+    reportTotals(ageHours, [...dumpCounts.values()].reduce((a, b) => a + b, 0));
+    if (ageHours > MAX_DUMP_AGE_HOURS) { console.log('DUMP_TOO_OLD'); failed = true; }
   }
 } finally {
   try { rmSync(dir, { recursive: true, force: true }); } catch { /* the runner's disk goes with the job */ }

@@ -742,7 +742,7 @@ function ArenaContent() {
       const strip = document.querySelector('.arena-tabs-row') as HTMLElement | null; if (!strip) return;
       const bar = document.querySelector('.tnav-tabs') as HTMLElement | null; const head = document.querySelector('.tnav-mhead') as HTMLElement | null;
       /* a bar that is not drawn (a tablet has no bottom bar) is not a limit */
-      const limit = bar && bar.offsetHeight > 0 ? bar.getBoundingClientRect().top : window.innerHeight; const cs = getComputedStyle(document.documentElement); const stack = ['--appbar-h', '--strip-h', '--banner-h'].reduce((a, k) => a + (parseFloat(cs.getPropertyValue(k)) || 0), 0);
+      const limit = bar && bar.offsetHeight > 0 ? bar.getBoundingClientRect().top : window.innerHeight; const cs = getComputedStyle(document.documentElement); const stack = ['--appbar-h', '--strip-h', '--banner-h'].reduce((a, k) => a + (parseFloat(cs.getPropertyValue(k)) || 0), 0) + (parseFloat(getComputedStyle(document.body).getPropertyValue('--ticker-h')) || 0);
       const top = Math.max(stack, head && head.offsetHeight > 0 ? head.getBoundingClientRect().bottom : 0);   /* the fixed bars at the top: the app bar (38 px on a phone, 44 on a tablet) plus any strip or banner */
       const r = strip.getBoundingClientRect();
       const hidden = r.top < top + 2;                       /* the strip itself is above the visible area */
@@ -2040,7 +2040,7 @@ function ArenaContent() {
       // surface a disagreement between the two rather than quietly pick one.
       const structureBreak = describeStructureSignal(latestStructureSignal(
         candles.map(c => ({ timestamp: c.t, open: c.o, high: c.h, low: c.l, close: c.c, volume: c.v })),
-      ));
+      ), currencyPrefix(selectedCoin));
       const chartData: ChartData = {
         tf: readTf, ema9, sma200, rsi, recent20,
         hi: Math.max(...vis.map(c => c.h)),
@@ -2574,7 +2574,7 @@ function ArenaContent() {
       {/* ONE ROW (owner, PM spec 2026-11-18): the title and the help link only. The "LIVE · web + X" badge (jargon, and true only for Deep reads) and the subtitle
           (it repeated what the four buttons say) are gone; the hint box below still explains Quick vs Deep. Measured 37 px at 390, 40 px at 768 and 1280, en and ru (was ~75 at 1280). */}
       {/* THE HEADER STRIP (approved layout, 2026-12-22): from 981 px the title, the coin picker with its price and the verdict row are ONE sticky row; below that this wrapper is `display: contents` and the page is exactly what it was. */}
-      <div className="arena-head">
+      <div className="arena-head" suppressHydrationWarning>
       <div data-arena-part="title-howto" style={{ padding: '0.375rem 0 0.25rem' }}>
         {/* ONE ROW, NEVER TWO, SO THE FREE UPGRADE PILL ARRIVING MOVES NOTHING (CLS gate, QA run 43686322083: +0.316 at 1280 and +0.041 at 390, Free accounts only). The pill used to be 44 px tall in a row of about
             30 px, and on a phone it wrapped onto a row of its own when the plan resolved. Now the row does not wrap, the pill is 28 px (its 44 px touch target is the link around it, UpgradePillLink `tap`), and the live badge
@@ -3009,7 +3009,7 @@ function ArenaContent() {
             const w = emaVerdictWords(emaSignal.verdict, t);
             return { loading: emaSignal.loading || emaSignal.verdict === 'LOADING', error: !!emaSignal.error, locked: !!emaSignal.signalLock, aboveCeiling: aboveAnalysisCeiling, text: w.text, tone: w.tone };
           })(),
-          strategy: { picked: !!findStrategy(arenaStrategy), custom: !findStrategy(arenaStrategy) && strategySelection.length > 0, loading: strategyState.loading, unavailable: !!(strategyState.unavailable || strategyState.error || strategyState.unsupportedTf), side: sideOfStrategy(strategyState) },
+          strategy: { picked: !!findStrategy(arenaStrategy), custom: !findStrategy(arenaStrategy) && strategySelection.length > 0, loading: strategyState.loading, unavailable: !!(strategyState.unavailable || strategyState.error || strategyState.unsupportedTf), failed: !!strategyState.error, side: sideOfStrategy(strategyState) },
         }}
       />
       <ArenaHeadFit />

@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import Link from 'next/link';
 import { useLabels } from '@/lib/labels';
 import { useAuth } from '@/components/AuthProvider';
-import { useNow } from '@/lib/useNow';
+import { useServerNow } from '@/lib/useNow';
 import { readPlanBadgeCache, writePlanBadgeCache } from '@/lib/planBadgeCache';
 import { trialDaysLeft } from '@/lib/trialDays';
 
@@ -69,7 +69,7 @@ export default function PlanBadge() {
      "6D" computed at mount would go stale for as long as the tab stays
      open, the same bug useNow's own doc comment exists to prevent. Same
      60s interval TrialBanner already uses for the identical number. */
-  const now = useNow(60_000);
+  const now = useServerNow(60_000);
   const { t } = useLabels();
 
   // Cache the LAST SUCCESSFUL resolution, per user, so a later failed read

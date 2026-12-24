@@ -5,6 +5,7 @@ import { deadlineSignal } from './deadlineSignal.ts';
 import { exchangeFetch } from './exchangeGuard.ts';
 import { closedCandles, EMA_SIGNAL_TFS, fetchRibbonCandles, type EMASignalTF } from './ribbonCandles.ts';
 import { FUNDING_WINDOW_DAYS, OI_ROWS, fundingClassRelative, oiRelative, parseBinanceFunding, parseBybitFunding, type FundingPoint } from './strategies/liveInputs.ts';
+import { candlesWanted, historyEnds } from './strategies/types.ts';
 import { arenaStrategyRead, strategiesFor, type ArenaStrategyRead, type StrategyInputs } from './arenaStrategyRead.ts';
 
 /* THE SERVER COMPUTES THE PICKED STRATEGY ITSELF (owner order 2026-11-19). The request carries only the strategy's id; this reads the closed
@@ -127,13 +128,14 @@ export async function serverStrategyRead(coin: string, tf: string, strategyId: s
   const inputs: StrategyInputs = { coin, tf, tfMs: supported ? TF_MS[stf] : undefined, candles: null };
   if (defs.length && supported) {
     const needsBtc = coin !== 'btc' && defs.some(d => d.needsBtc);
+    const wanted = Math.max(300, ...defs.map(d => candlesWanted(d, TF_MS[stf], Date.now())));
     const [candles, btcCandles, taker, live] = await Promise.all([
-      closedFor(coin, stf, Math.max(300, ...defs.map(d => d.candleLimit ?? 300))),
+      closedFor(coin, stf, wanted),
       needsBtc ? closedFor('btc', stf) : Promise.resolve(undefined),
       defs.some(d => d.needsTaker) ? takerFor(coin, stf) : Promise.resolve(undefined),
       defs.some(d => d.needsLive) ? liveFor(coin, stf) : Promise.resolve({}),
     ]);
-    Object.assign(inputs, { candles, btcCandles, taker }, live);
+    Object.assign(inputs, { candles, btcCandles, taker, ...(candles ? { historyComplete: historyEnds(candles.length, wanted) } : {}) }, live);
   }
   return arenaStrategyRead(strategyId, selection, inputs, tEn);
 }

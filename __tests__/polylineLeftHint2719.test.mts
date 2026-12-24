@@ -216,8 +216,14 @@ test('L10. the hint carries the line\'s own role ink', () => {
   assert.deepEqual(draw(pts, 'Ln', { role: 'confirm' })[0].styles, { label: true, ink: 'ink(confirm)' });
 });
 
-test('L11. the vwap_reclaim window is 1000 candles and the fetch reads it', () => {
+test('L11. the vwap_reclaim window is 1000 candles and the fetch reads it', async () => {
   assert.equal(VWAP_RECLAIM.candleLimit, 1000);
   const hook = readFileSync(new URL('../lib/useStrategySignal.ts', import.meta.url), 'utf8');
-  assert.match(hook, /fetchOHLCV\([^)]*def\.candleLimit \?\? 300\)/, 'useStrategySignal no longer passes def.candleLimit ?? 300 to the fetch, so the 1000 never reaches it');
+  /* RE-ANCHORED (#3545): the fetch takes the strategy's WANTED size, candlesWanted(def, tfMs, now): the same 1000 at 5m and above, and at 1m the candles since 00:00 UTC (1000 to 1500), so the day's VWAP reaches its start. The 1000 still reaches the fetch. */
+  assert.match(hook, /const wanted = candlesWanted\(def, tfMs, Date\.now\(\)\);/, 'useStrategySignal no longer computes the wanted window with candlesWanted');
+  assert.match(hook, /fetchOHLCV\([^)]*, wanted\)/, 'useStrategySignal no longer passes the wanted window to the fetch, so the 1000 never reaches it');
+  assert.ok(!/fetchOHLCV\([^)]*def\.candleLimit \?\? 300\)/.test(hook), 'the old fixed window is back');
+  const { candlesWanted } = await import('../lib/strategies/types.ts');
+  for (const tfMs of [300_000, 900_000, 3_600_000]) assert.equal(candlesWanted(VWAP_RECLAIM, tfMs, Date.UTC(2026, 11, 24, 23, 59)), 1000, 'above 1m the window stays 1000');
+  assert.ok(candlesWanted(VWAP_RECLAIM, 60_000, Date.UTC(2026, 11, 24, 23, 59)) >= 1442, 'at 1m, 23:59 UTC, the window does not reach 00:00');
 });

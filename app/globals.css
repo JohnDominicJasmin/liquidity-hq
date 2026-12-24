@@ -50,6 +50,12 @@
      it is unchanged for the current design. */
   --strip-h: 0px;
 
+  /* THE NEWS BAR'S HEIGHT (25 px: the 24 px buttons and the bar's own bottom line, #3527; keep it in step with `.news-ticker { height }` below) and the room the Arena makes for it. --ticker-bar-h is what the bar is drawn at. --ticker-h is 0 while no bar is on screen and the bar's height
+     under body.ticker-on (components/NewsTicker.tsx sets the class while the bar is visible). The Arena's top padding, its sticky header's top and its chart height add --ticker-h, so the bar never covers
+     the page and the room is given back when the bar is gone (PM, 2026-12-24: the bar is on screen about 7% of the time, so no permanent band). */
+  --ticker-bar-h: 25px;
+  --ticker-h: 0px;
+
   /* Terminal charcoal-black - no blue tint */
   --bg0: #030405;
   --bg:  #000000;
@@ -1364,7 +1370,7 @@ body[data-rpm-level="high"]::before {
 /* ── NEWS TICKER ── */
 .news-ticker {
   position: fixed; top: calc(var(--appbar-h) + var(--strip-h) + var(--banner-h)); left: 0; right: 0; z-index: 999;
-  height: 25px; display: flex; align-items: center; gap: 0;   /* 24px buttons + this bar's own 0.5px bottom line: the bar is overflow:hidden, so at 22 (and at 24) the buttons were cut. The page's top padding already reserves 32px for it, so nothing below moves. */
+  height: 25px; display: flex; align-items: center; gap: 0;   /* 24px buttons + this bar's own 0.5px bottom line: the bar is overflow:hidden, so at 22 (and at 24) the buttons were cut. The page's top padding already reserves 32px for it, so nothing below moves.  Keep in step with --ticker-bar-h (:root). */
   background: #0a090e;                   /* fully opaque - no bleed-through */
   border-bottom: 0.5px solid rgba(255,255,255,0.06);
   overflow: hidden;
@@ -1458,6 +1464,7 @@ body[data-rpm-level="high"]::before {
 /* body.ticker-on no longer needed for app-content - base padding covers both states */
 /* Keep for breaking alerts positioning */
 body.ticker-on .breaking-alert { top: calc(var(--appbar-h) + var(--strip-h) + 32px + var(--banner-h)); }
+body.ticker-on { --ticker-h: var(--ticker-bar-h); }
 
 /* ── INDICATORS ── */
 .ind-row  { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
@@ -2314,6 +2321,22 @@ button.tg-action-btn:disabled { opacity: 1; background: var(--bg3); border-color
 @media (min-width: 1200px) {
   .klc-toolbar { flex-wrap: nowrap; }
   .klc-toolbar > .sq-badge { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+}
+/* NOTHING IN THE TOOLBAR IS HIDDEN OR DRAWN OUTSIDE ITS BOX (PM, 2026-12-24). From 1200 to 1399 px the content of the one-row toolbar does not fit in every language and font (Russian needs up to 1360 px), so there it keeps the two rows that 981 to 1199 px has: every button visible, the "?", Layers and the full-screen button inside the box. From 1400 px it is one row; the timeframe buttons are then the part that gives way as a safety net for a font or language that still does not fit: they scroll inside their own box (no scrollbar drawn, a fade at the cut edge, the active timeframe scrolled into view by KLineProChart), and every other control keeps its full width.
+   The 8 px of top padding with the matching negative margin leave room for the lock badge that sits above a locked timeframe and add no height. */
+@media (min-width: 1200px) and (max-width: 1399px) {
+  /* EXACTLY TWO ROWS, WHATEVER HAS ARRIVED (PM, 2026-12-24): the timeframes take the whole first row, every tool and the right-hand icons are the second, so a button that arrives later (Liq) never adds a row and never moves the chart. The height of the two rows is held from the first paint (the toolbar is in the server's HTML). The divider after the timeframes would start the second row, so it is not drawn here. */
+  .klc-toolbar { flex-wrap: wrap; align-content: flex-start; min-height: 68px; }
+  .klc-toolbar .klc-tf-group { display: flex; flex: 0 0 100%; align-items: center; gap: 4px; }
+  .klc-toolbar .klc-more-btn + .klc-sep { display: none; }
+}
+@media (min-width: 1400px) {
+  .klc-toolbar .klc-tf-group { position: relative; display: flex; flex: 0 1 auto; min-width: 96px; align-items: center; gap: 4px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding: 8px 4px 0 0; margin: -8px -4px 0 0; }
+  .klc-toolbar .klc-tf-group::-webkit-scrollbar { display: none; }
+  .klc-toolbar .klc-tf-btn { flex: 0 0 auto; }
+  .klc-toolbar .klc-tf-group[data-clip="end"] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); }
+  .klc-toolbar .klc-tf-group[data-clip="start"] { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 24px), transparent); }
+  .klc-toolbar .klc-tf-group[data-clip="both"] { -webkit-mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent); }
 }
 /* The alert chips as an overlay on the chart canvas: out of the toolbar's flow, so their late arrival can never wrap the toolbar (CLS). The container ignores the pointer; each chip is display-only. A solid-ish ground so the amber text reads over candles in both themes. */
 .klc-legend-overlay { position: absolute; top: 34px; left: 8px; z-index: 3; pointer-events: none; flex-wrap: wrap; gap: 4px; max-width: calc(100% - 96px); }
@@ -10253,8 +10276,8 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 .arena-head { display: contents; }
 .arena-verdicts, .arena-head-px, .arena-head-health, .arena-vghost, .arena-vghost-p { display: none; }
 @media (min-width: 981px) {
-  .app-content:has(.arena-ws) { padding-top: calc(var(--appbar-h) + var(--strip-h) + var(--banner-h) + 8px); }
-  .arena-head { display: flex; align-items: center; gap: 16px; position: sticky; top: calc(var(--appbar-h) + var(--strip-h) + var(--banner-h)); z-index: 30; min-height: 52px; padding: 0 12px; margin: 0 0 6px; background: var(--bg2); }
+  .app-content:has(.arena-ws) { padding-top: calc(var(--appbar-h) + var(--strip-h) + var(--banner-h) + var(--ticker-h) + 8px); }
+  .arena-head { display: flex; align-items: center; gap: 16px; position: sticky; top: calc(var(--appbar-h) + var(--strip-h) + var(--banner-h) + var(--ticker-h)); z-index: 30; min-height: 52px; padding: 0 12px; margin: 0 0 6px; background: var(--bg2); }
   .arena-head > [data-arena-part="title-howto"], .arena-head > [data-arena-part="title-howto"] > div { display: contents !important; padding: 0 !important; }
   .arena-head > [data-arena-part="title-howto"] > div > div:first-child { order: 0; font-size: var(--fs-section); white-space: nowrap; }
   .arena-head > [data-arena-part="title-howto"] > div > span { order: 9; margin-left: auto !important; }
@@ -10329,7 +10352,7 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 
 /* THE CHART'S DEFAULT HEIGHT FROM 981 PX: shorter, so the chart, the strategy row and the panels under it fit one 1440 x 864 screen (approved layout, 2026-12-22). It follows the window's height (100vh less the header, the market line, the toolbar, the row, the panels and the gaps), never below 340 or above 560 px. A height the visitor set with the drag bar is an inline style and still wins. */
 @media (min-width: 981px) {
-  .arena-ws .klc-canvas { height: clamp(260px, calc(100vh - 620px), 520px); }
+  .arena-ws .klc-canvas { height: clamp(260px, calc(100vh - 620px - var(--ticker-h)), 520px); }
 }
 
 /* THE TABS PANEL AND ITS CARDS (981 px and up): the tabs sit left, not stretched; under them the Signals tab is two flat columns (the selected strategy, the EMA ribbon strategy) split by one line. */
@@ -10649,7 +10672,7 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-term-wrap .arena-run-row .usage-inline { display: none !important; }
   .arena-term-wrap .arena-run-row .arena-sound-link { margin: 0; }
   /* THE BAND UNDER THE APP BAR IS GONE (PM, 2026-12-23): the page's own 32 px of top padding is 10 px, and the 34 px the feed-status line reserved is nothing (the chip floats above the bottom bar, as from 981 px) */
-  .app-content:has(.arena-term-wrap) { padding-top: calc(var(--appbar-h) + var(--strip-h) + var(--banner-h) + 10px); }
+  .app-content:has(.arena-term-wrap) { padding-top: calc(var(--appbar-h) + var(--strip-h) + var(--banner-h) + var(--ticker-h) + 10px); }
   body:has(.arena-term-wrap) .feed-status-region { min-height: 0; height: 0; overflow: visible; }
   body:has(.arena-term-wrap) .feed-status-chip { position: fixed; left: 50%; bottom: calc(72px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); margin: 0; z-index: 60; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35); }
   /* the tab blocks: only the open tab's blocks are drawn */
@@ -10710,6 +10733,8 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-term-wrap > [data-testid="tradfi-note"], .arena-term-wrap > [data-testid="tradfi-caveat"] { order: 4; }
   /* the one small line: VWAP, OI, funding, health */
   .arena-mkt-strip { display: block; margin: 0 0 4px; }
+  /* RUSSIAN'S MARKET LINE IS TWO LINES ON A NARROW PHONE once the VWAP value is in (35 px; QA's runner at 390 px: 17 px at first paint, 35 px 0.6 s later, which moved the chart 18 px). `html[data-lang="ru"]` is set before paint from the stored language. */
+  @media (max-width: 430px) { html[data-lang="ru"] .arena-mkt-strip { min-height: 35px; } }
   .arena-mkt-strip .cms-strip { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 10px; font-size: 11px; line-height: 1.5; color: var(--txt3); white-space: nowrap; }
   .arena-mkt-strip .cms-strip-item { display: inline-flex; align-items: baseline; gap: 5px; }
   .arena-mkt-strip .cms-strip-sub, .arena-mkt-strip .cms-lbl-full, .arena-mkt-strip .tip-icon { display: none !important; }

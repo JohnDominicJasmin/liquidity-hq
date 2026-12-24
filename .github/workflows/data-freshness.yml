@@ -83,7 +83,8 @@ jobs:
           done
 
           mins() { if [ -n "$1" ]; then echo "$(( $1 / 60 )) min"; else echo "unknown"; fi; }
-          AGES="news $(mins "$NEWS"), calendar $(mins "$ECON"), market $(mins "$MARKET"), usage alarm $(mins "$ALARM"), alert scan $(mins "$ALERT"), signal tracker $(mins "$SIGNALS")"
+          # THE SIGNAL TRACKER IS LEFT OUT WHILE ITS JOB IS OFF (switched off on purpose on cron-job.org 2026-12-21; a figure that is always old hides a real one). TO BRING IT BACK: re-enable the job, then add `, signal tracker $(mins "$SIGNALS")` to the end of AGES below and, to alarm on it, the two lines described in the comment above (limit 3600). Docs: INFRASTRUCTURE.md, the signals/track row.
+          AGES="news $(mins "$NEWS"), calendar $(mins "$ECON"), market $(mins "$MARKET"), usage alarm $(mins "$ALARM"), alert scan $(mins "$ALERT")"
           WHAT=$(echo "$STALE $UNKNOWN" | xargs)
           echo "state=$STATE" >> "$GITHUB_OUTPUT"
           echo "what=$WHAT"   >> "$GITHUB_OUTPUT"
