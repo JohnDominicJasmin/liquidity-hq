@@ -466,13 +466,16 @@ export async function installMarketFixtures(
  * The bar (components/NewsTicker) shows when a red (2 h) or amber (1 h) news row exists; the page reads the news table from the database's REST host, so the read is answered here with ONE red row
  * published two minutes ago (the same interception news-ticker-buttons-3527 uses). Nothing is written anywhere. `delayMs` holds the answer back so the bar ARRIVES after the page has painted.
  * Needs the app's database host in the page (a local build): on a deployed site the read goes to a host this cannot name, so a spec using it skips there. Call it BEFORE the first goto. */
-export async function installNewsBar(page: Page, opts: { delayMs?: number; headline?: string; dismissed?: boolean } = {}): Promise<void> {
+export async function installNewsBar(page: Page, opts: { delayMs?: number; headline?: string; dismissed?: boolean } = {}): Promise<() => number> {
   const row = { dedup_key: 'qa-news-bar-fixture-1', headline: opts.headline ?? 'Bitcoin ETF outflows deepen as Fed holds rates, liquidations top $400M', source: 'QA Fixture', published_at: new Date(Date.now() - 2 * 60 * 1000).toISOString(), severity: 'red', cat: 'markets', link: null, image: null };
   /* dismissed: the visitor closed the bar earlier (a dismissal stamp newer than the row), so the data is there but the bar must not show and the page must be as if there were none. */
   await page.addInitScript((d) => { try { if (d) localStorage.setItem('lhq_ticker_dismissed_ts', '99999999999'); else localStorage.removeItem('lhq_ticker_dismissed_ts'); } catch { /* private */ } }, !!opts.dismissed);
+  let hits = 0;
   await page.route((u) => u.href.includes('/rest/v1/') && /\/news$/.test(u.pathname), async (route) => {
     if (route.request().method() !== 'GET') return route.continue();
+    hits++;
     if (opts.delayMs) await new Promise((r) => setTimeout(r, opts.delayMs));
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([row]) });
   });
+  return () => hits; /* how many news reads were answered: 0 means the interception never matched (a red then says so instead of "no bar") */
 }
