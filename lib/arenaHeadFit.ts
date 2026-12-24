@@ -62,7 +62,7 @@ export const LANGUAGE_WIDTH: Record<string, number> = { ru: 1.43, ko: 0.9, zh: 0
 
 /* THE SCRIPT THAT FITS THE HEADER BEFORE THE FIRST PAINT. The Arena's body arrives in the page as a streamed chunk: its HTML is parsed into a hidden box first and moved into place by React's own swap script, which is the moment
  * the header gets a size. A MutationObserver (its callback runs before the next paint) waits for that, finds the ghost row, and runs the fit: with the fonts the page has at that moment (the fallback font is sized to match the
- * web font) and again when the fonts finish. It stops a few seconds after the page's load event; ArenaHeadFit takes over from hydration and finds nothing to change.
+ * web font) and again when the fonts finish. It stops a few seconds after the page's load event, and at the latest 30 s after it started (a swap that never comes, a page that never finishes loading); every step is inside try/catch, so a failure leaves the page exactly as it is without the script; ArenaHeadFit takes over from hydration and finds nothing to change.
  * THE STORED LANGUAGE IS NOT THE DRAWN ONE: a visitor whose language is only in this browser (no cookie yet) gets English from the server. The words on the page are not theirs yet, so the fit is made from the English words
  * scaled by LANGUAGE_WIDTH of the stored language: a prediction for the first paint only. ArenaHeadFit then waits for the real words (it does not fit while the label table is loading) and its fit replaces the prediction.
  * `data-hfit-live` is set by ArenaHeadFit once its own fit has run from the visitor's words; from then on this script does nothing. */
@@ -73,5 +73,5 @@ export function headFitBootScript(rendered: string): string {
     + 'var s=stored();fit(g,document.querySelector(".arena-vghost-p"),C,s!==R&&s!=="en"&&R==="en"?W[s]:1)}'
     + 'var mo=new MutationObserver(run);mo.observe(document.documentElement,{childList:true,subtree:true});'
     + 'if(document.fonts&&document.fonts.addEventListener)document.fonts.addEventListener("loadingdone",run);'
-    + 'window.addEventListener("load",function(){setTimeout(function(){done=true;mo.disconnect()},4000)});run()}catch(e){}})();';
+    + 'function stop(){done=true;mo.disconnect()}window.addEventListener("load",function(){setTimeout(stop,4000)});setTimeout(stop,30000);run()}catch(e){}})();';
 }
