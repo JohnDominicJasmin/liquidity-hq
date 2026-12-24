@@ -79,7 +79,7 @@ function reset(env: string | undefined) {
   offset += 7 * DAY + HOUR;      /* far past every window of the library's own state (6 h write, 24 h refresh) */
 }
 const stored = (ageMs: number, over: Record<string, unknown> = {}) => ({ value: { v: 1, username: 'StoredBot_x', firstName: 'Stored Bot', at: Date.now() - ageMs, ...over } });
-type Route = { GET: (req: NextRequest) => Promise<Response> };
+type Route = { GET: (req: InstanceType<typeof NextRequest>) => Promise<Response> };
 let inst = 0; let ip = 1;
 const loadRoute = async (file = 'app/api/telegram/bot-info/route.ts'): Promise<Route> => (await import(`../${file}?x=${inst++}`)) as Route;
 const get = async (r: Route) => { const res = await r.GET(new NextRequest('http://x/api/telegram/bot-info', { headers: { 'cf-connecting-ip': `203.0.113.${(ip++ % 250) + 1}` } })); return { status: res.status, headers: res.headers, body: await res.json() as Record<string, unknown> }; };
