@@ -1,0 +1,103 @@
+{
+  "note": "Differences between the live /api/labels and the shipped defaults that a HELD migration explains. One entry per locale + key + kind with the migration file that will remove it. Entries that no longer differ are reported as stale: remove them after the migration is applied. Nothing may be listed here without a file name, except a DEAD key with its reason (exception). The two UPGRADE_WHOP_* notes stay OFF this list on purpose until migration 20261224d is applied (PM 2026-12-25).",
+  "explained": [
+    {
+      "locale": "ko",
+      "key": "LOGIN_CAPTCHA_STUCK_GOOGLE",
+      "kind": "missing",
+      "file": "20261224a_labels_missing_translations.sql"
+    },
+    {
+      "locale": "zh",
+      "key": "LOGIN_CAPTCHA_STUCK_GOOGLE",
+      "kind": "missing",
+      "file": "20261224a_labels_missing_translations.sql"
+    },
+    {
+      "locale": "ru",
+      "key": "LOGIN_CAPTCHA_STUCK_GOOGLE",
+      "kind": "missing",
+      "file": "20261224a_labels_missing_translations.sql"
+    },
+    {
+      "locale": "ko",
+      "key": "TNAV_WORDMARK2",
+      "kind": "missing",
+      "file": "20261224a_labels_missing_translations.sql"
+    },
+    {
+      "locale": "zh",
+      "key": "TNAV_WORDMARK2",
+      "kind": "missing",
+      "file": "20261224a_labels_missing_translations.sql"
+    },
+    {
+      "locale": "ru",
+      "key": "TNAV_WORDMARK2",
+      "kind": "missing",
+      "file": "20261224a_labels_missing_translations.sql"
+    },
+    {
+      "locale": "ko",
+      "key": "ALERTS_BOT_STATUS_UNAVAILABLE",
+      "kind": "missing",
+      "file": "20261224a_labels_missing_translations.sql"
+    },
+    {
+      "locale": "zh",
+      "key": "ALERTS_BOT_STATUS_UNAVAILABLE",
+      "kind": "missing",
+      "file": "20261224a_labels_missing_translations.sql"
+    },
+    {
+      "locale": "ru",
+      "key": "ALERTS_BOT_STATUS_UNAVAILABLE",
+      "kind": "missing",
+      "file": "20261224a_labels_missing_translations.sql"
+    },
+    {
+      "locale": "zh",
+      "key": "LEARN_CONTENT_RESULTS_COUNT",
+      "kind": "missing",
+      "file": "20261224a_labels_missing_translations.sql"
+    },
+    {
+      "locale": "zh",
+      "key": "ARENA_PAGE_SUBTITLE",
+      "kind": "missing",
+      "file": "20261224a_labels_missing_translations.sql",
+      "note": "not written on purpose: no code reads the key (header of the file)"
+    },
+    {
+      "locale": "ru",
+      "key": "LEARN_CONTENT_RESULTS_COUNT",
+      "kind": "missing",
+      "file": "20261224a_labels_missing_translations.sql"
+    },
+    {
+      "locale": "ru",
+      "key": "ARENA_PAGE_SUBTITLE",
+      "kind": "missing",
+      "file": "20261224a_labels_missing_translations.sql",
+      "note": "not written on purpose: no code reads the key (header of the file)"
+    },
+    {
+      "locale": "en",
+      "key": "TERMS_SECTION_TERMINATION_BODY",
+      "kind": "text",
+      "file": "20261223b_labels_terms_termination_refund.sql"
+    },
+    {
+      "locale": "en",
+      "key": "UPGRADE_PURCHASE_PENDING_LATE",
+      "kind": "text",
+      "file": "20261221a_labels_upgrade_other_email_steps.sql"
+    },
+    {
+      "locale": "ko",
+      "key": "FUNDING_EXTREME_COUNT",
+      "kind": "placeholder",
+      "exception": "dead key: no code reads it (the Funding page reads FUNDING_EXTREME_COUNT2); dead rows are removed in a sweep of their own (PM 2026-12-25)"
+    }
+  ]
+}
