@@ -10,7 +10,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { apiError } from '@/lib/apiError';
 import { rateLimit, getClientIp } from '@/lib/rateLimit';
-import { cached, cachedPeek } from '@/lib/apiCache';
+import { cached, cachedPeek, cachedRefresh, cachedAt } from '@/lib/apiCache';
 import { etfFlowDays, etfFlowMillions, type EtfFlowDay } from '@/lib/etfFlows';
 import { reportHealth } from '@/lib/apiHealth';
 import { polledCacheControl } from '@/lib/cacheHeaders';
@@ -62,6 +62,8 @@ interface PassEntry {
   /** On a failed refresh, answer with the last good body up to this old (marked `x-data-stale: 1`) instead of a 502. For slow-moving
    *  figures only (owner sweep 2026-11-18: Fear & Greed answered 502 after one 5 s timeout and the card stayed empty). */
   serveStaleMs?: number;
+  /** Stale-while-revalidate: past `ttlMs` and up to this much longer the held body is answered AT ONCE (marked `x-data-stale: 1` with its true age in `x-data-age-ms`) while ONE refresh runs in the background (lib/apiCache.ts cachedRefresh). For a read that is slow when cold and only moves slowly. */
+  swrMs?: number;
   fixed?: Record<string, string>;
   /** #1651: keeps only the fields this entry's one caller reads, applied to the primary body BEFORE it is cached and serialised. */
   trim?: (body: unknown, params: URLSearchParams) => unknown;
@@ -245,7 +247,7 @@ const PASSTHROUGH: Record<string, PassEntry> = {
    * (`X-Data-Source` header), rather than have this route lie about having
    * an interest-rate input it does not. */
   'premium-index':   { url: 'https://fapi.binance.com/fapi/v1/premiumIndex',
-                       params: ['symbol'], ttlMs: 60_000,
+                       params: ['symbol'], ttlMs: 60_000, swrMs: 4 * 60_000,
                        bybitFallback: {
                          buildUrl: (req) => {
                            const symbol = req.nextUrl.searchParams.get('symbol');
@@ -600,12 +602,17 @@ export async function GET(req: NextRequest) {
             { error: 'Rate limit exceeded for paginated requests' }, { status: 429 },
           );
         }
+        const cacheKey = `proxy:${type}:${u.search}`;
         const result = cacheable
-          ? await cached(`proxy:${type}:${u.search}`, entry.ttlMs, go)
+          ? (entry.swrMs ? await cachedRefresh(cacheKey, entry.ttlMs, entry.swrMs, go) : await cached(cacheKey, entry.ttlMs, go))
           : await go();
+        /* An answer served past its TTL while a refresh runs keeps its TRUE age: the body is the one fetched then, and the headers say so. */
+        const heldAt = cacheable && entry.swrMs ? cachedAt(cacheKey) : null;
+        const servedStale = heldAt !== null && Date.now() - heldAt >= entry.ttlMs;
         return new NextResponse(result.json, {
           headers: {
             'Content-Type': 'application/json',
+            ...(servedStale ? { 'x-data-stale': '1', 'x-data-age-ms': String(Date.now() - (heldAt as number)) } : {}),
             /* No longer than the server keeps this type: some are held 15 to 30 s (#1651). */
             ...(cacheable ? { 'Cache-Control': polledCacheControl(Math.min(300, entry.ttlMs / 1000)) } : {}),
             // #1237: the only way a caller (or QA) can tell this answer came

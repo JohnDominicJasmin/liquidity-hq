@@ -5,6 +5,7 @@ import { MARKET_FEEDS, checkSampling } from '@/lib/marketFeeds';
 import { writeSnapshot, readSnapshotChecked, mergeCoverage } from '@/lib/marketSnapshot';
 import { ensureDryPowderAnalysis } from '@/lib/dryPowderAnalysis';
 import { ensureDryPowderNumbers } from '@/lib/dryPowderSeries';
+import { warmMarketReads } from '@/lib/marketWarm';
 
 /* The only thing in this app that calls an exchange for the snapshot feeds (#1404).
  *
@@ -58,6 +59,9 @@ export async function POST(req: Request) {
   if (!checkCronAuth(req)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+
+  /* THE SLOW FIRST ANSWERS STAY WARM (lib/marketWarm.ts): production only, not awaited, in a try: it can never fail or slow this run. */
+  try { warmMarketReads(); } catch { /* the ingest never fails because of the warm-up */ }
 
   const outcomes: FeedOutcome[] = [];
   const health: Parameters<typeof recordApiHealth>[0] = [];

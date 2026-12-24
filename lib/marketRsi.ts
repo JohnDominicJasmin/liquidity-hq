@@ -77,6 +77,9 @@ import { exchangeFetch } from './exchangeGuard.ts';
    1h/4h/1d/1w/1M pollers every 15. */
 const FAST_TTL = 3  * 60_000;
 const SLOW_TTL = 15 * 60_000;
+/* HOW LONG PAST ITS TTL A GROUP IS STILL SERVED WHILE ONE REFRESH RUNS IN THE BACKGROUND (stale-while-revalidate, the way /api/funding does it). The slow group (1h to 1M, about 265 requests, a cold fill of several seconds) gets 10 minutes: a visitor after a quiet stretch is answered at once with a table at most 25 minutes old (the answer's own `ts` is the table's true age), and on production the market ingest job keeps it from ever going past that (warmRsiSlow below). The fast group (5m, about 50 requests, under a second cold) keeps the one minute it always had. */
+const SLOW_MAX_STALE = 10 * 60_000;
+const staleWindow = (fast: boolean): number => (fast ? STALE_WHILE_REFRESH_MS : SLOW_MAX_STALE);
 
 /* Binance rejects unlimited parallelism from a single IP with 418/429, and 276
    simultaneous sockets is also more than the Render instance should hold open.
@@ -371,7 +374,7 @@ async function buildGroup(fast: boolean): Promise<{ out: RsiMap; viaFallback: st
   if (allJobs.length > 0 && got === 0) {
     throw new Error(`no RSI series came back (${fast ? 'fast' : 'slow'}): 0/${allJobs.length}`);
   }
-  if (allJobs.length > 0 && got / allJobs.length < 0.5 && cachedServable(`market-rsi:${fast ? 'fast' : 'slow'}`, (fast ? FAST_TTL : SLOW_TTL) + STALE_WHILE_REFRESH_MS)) {
+  if (allJobs.length > 0 && got / allJobs.length < 0.5 && cachedServable(`market-rsi:${fast ? 'fast' : 'slow'}`, (fast ? FAST_TTL : SLOW_TTL) + staleWindow(fast))) {
     throw new Error(`partial RSI refresh (${fast ? 'fast' : 'slow'}): ${got}/${allJobs.length} series, keeping the last good result`);
   }
 
@@ -427,8 +430,13 @@ export async function rsiGroups(): Promise<RsiGroups> {
      degradation the per-coin fetches had when an individual symbol 429'd. */
   return Promise.allSettled([
     cachedRefresh('market-rsi:fast', FAST_TTL, STALE_WHILE_REFRESH_MS, () => buildGroup(true)),
-    cachedRefresh('market-rsi:slow', SLOW_TTL, STALE_WHILE_REFRESH_MS, () => buildGroup(false)),
+    cachedRefresh('market-rsi:slow', SLOW_TTL, SLOW_MAX_STALE, () => buildGroup(false)),
   ]);
+}
+
+/** Production: keeps the slow RSI group warm. Called from the market ingest job (every five minutes), NOT awaited there: a group older than its TTL is refreshed in the background (the old table is served meanwhile), a younger one costs nothing. Never throws. */
+export function warmRsiSlow(): void {
+  try { void cachedRefresh('market-rsi:slow', SLOW_TTL, SLOW_MAX_STALE, () => buildGroup(false)).catch(() => { /* the next tick tries again */ }); } catch { /* never breaks the ingest */ }
 }
 
 /**
