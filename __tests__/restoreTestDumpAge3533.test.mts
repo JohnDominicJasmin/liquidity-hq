@@ -66,7 +66,7 @@ test('A3. what the script may print is a closed list; the age line is two intege
 
 test('A4. the field read is the one the backup route writes, as an ISO time', () => {
   const route = read('app/api/backup/route.ts');
-  assert.match(route, /JSON\.stringify\(\{ takenAt: startedAt, tables: dump \}\)/);
+  assert.match(route, /JSON\.stringify\(\{ takenAt: startedAt, counts, tables: dump \}\)/);
   assert.match(route, /startedAt = new Date\(\)\.toISOString\(\)|const startedAt = new Date\(\)\.toISOString\(\)|startedAt\s*=\s*new Date\(\)\.toISOString\(\)/, 'startedAt is no longer an ISO time');
 });
 
