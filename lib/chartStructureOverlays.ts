@@ -18,7 +18,7 @@
  * drawing, so grabbing an EMA line dragged it off the price data, and with hundreds of points
  * there was no way back short of switching coin or timeframe to force a rebuild. Every overlay on
  * that chart representing DATA rather than a user drawing sets this - emaSignal, reversalWarning,
- * srLevelLine, gexLevelLine, analysisLevelLine - and a structure rail is data.
+ * srLevelLine, gexLevelLine - and a structure rail is data.
  *
  * NO COLOUR IN `extendData`, which is the same file's other hard-won rule: an overlay is created
  * once and only its points are overridden afterwards, so a colour chosen at creation survives a
