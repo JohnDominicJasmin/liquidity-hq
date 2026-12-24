@@ -65,7 +65,7 @@ for (const who of WHOS) for (const [w, h] of VPS) for (const theme of THEMES) {
     const { ctx, page } = await open(browser, who, w, h, theme);
     try {
       /* ── MORE ── */
-      if (await common(page, who, vp, theme, 'more')) {
+      try { if (await common(page, who, vp, theme, 'more')) {
         const c0 = await cls(page); await btn(page, 'more').tap(); await page.waitForTimeout(700);
         const opened = (await bar(page).getAttribute('data-more')) === '1' || (await btn(page, 'more').getAttribute('aria-expanded')) === 'true'; say(who, vp, theme, 'more', 'opens on a tap', opened);
         say(who, vp, theme, 'more', 'no layout shift on opening', (await cls(page)) - c0 <= 0.02, `${((await cls(page)) - c0).toFixed(3)}`);
@@ -80,7 +80,9 @@ for (const who of WHOS) for (const [w, h] of VPS) for (const theme of THEMES) {
           const tgt = await bar(page).locator('.klc-tool-btn').evaluateAll((els, src) => { const e = els.find((x) => new RegExp(src).test((x.textContent ?? '').trim()) && (x as HTMLElement).getBoundingClientRect().width > 0) as HTMLElement | undefined; return e ? 1 : 0; }, '^' + t + '$');
           const info = await page.evaluate((name) => { const es = Array.from(document.querySelectorAll('[data-arena-part="chart-controls"] .klc-tool-btn')) as HTMLElement[]; const e = es.find((x) => (x.textContent ?? '').trim() === name && x.getBoundingClientRect().width > 0); if (!e) return null; const r = e.getBoundingClientRect(); const cx = r.left + r.width / 2, cy = r.top + r.height / 2; const at = document.elementFromPoint(cx, cy) as HTMLElement | null; return { cx, cy, rect: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)], atCentre: at ? (at === e || e.contains(at) ? 'the button itself' : `${at.tagName.toLowerCase()}.${(at.className?.toString() ?? '').slice(0, 40)} "${(at.textContent ?? '').trim().slice(0, 12)}"`) : 'nothing' }; }, t);
           if (!info || !tgt) { say(who, vp, theme, 'more', `choose ${t}: the target is on the screen`, false, 'not found'); page.off('request', on); continue; }
-          await page.touchscreen.tap(info.cx, info.cy); await page.waitForTimeout(2200); page.off('request', on);
+          const urlBefore = await page.evaluate(() => location.search); await page.touchscreen.tap(info.cx, info.cy); await page.waitForTimeout(1800); page.off('request', on);
+          const dlg = await page.locator('[role="dialog"][aria-modal="true"]').first(); const dlgOpen = (await dlg.count()) > 0 && (await dlg.isVisible().catch(() => false));
+          if (dlgOpen) { const dname = await dlg.getAttribute('aria-label').catch(() => null); await page.keyboard.press('Escape'); await page.waitForTimeout(700); const closed = !(await dlg.isVisible().catch(() => false)); say(who, vp, theme, 'more', `choose ${t}: locked, the dialog "${dname}" opens`, true, { urlBefore, urlAfter: await page.evaluate(() => location.search) }); say(who, vp, theme, 'more', `choose ${t}: the dialog closes on Escape`, closed); if (!closed) { await page.reload({ waitUntil: 'domcontentloaded' }).catch(() => {}); await page.waitForTimeout(5000); } continue; }
           const st = await page.evaluate(() => ({ url: location.search, on: Array.from(document.querySelectorAll('[data-arena-part="chart-controls"] .klc-tool-btn.on')).map((e) => (e.textContent ?? '').trim()) }));
           const inUrl = new RegExp(`tf=${t}\\b`).test(st.url);
           say(who, vp, theme, 'more', `choose ${t}: the page changes to it`, inUrl, { rect: info.rect, atCentre: info.atCentre, url: st.url, on: st.on, candleRequests: reqs.length });
@@ -92,9 +94,9 @@ for (const who of WHOS) for (const [w, h] of VPS) for (const theme of THEMES) {
         await btn(page, 'more').tap(); await page.waitForTimeout(400); await page.keyboard.press('Escape'); await page.waitForTimeout(500);
         say(who, vp, theme, 'more', 'closes on Escape', (await bar(page).getAttribute('data-more')) !== '1');
         if ((await bar(page).getAttribute('data-more')) === '1') await btn(page, 'more').tap().catch(() => {});
-      }
+      } } catch (e) { say(who, vp, theme, 'more', 'the section stopped', false, String((e as Error).message).slice(0, 120)); }
       /* ── LAYERS ── */
-      if (await common(page, who, vp, theme, 'layers')) {
+      try { await page.keyboard.press('Escape'); if (await common(page, who, vp, theme, 'layers')) {
         const c0 = await cls(page); await btn(page, 'layers').tap(); await page.waitForTimeout(900);
         const strat = await page.locator('[data-testid="arena-tabs"] [data-arena-tab="strategy"]').first().getAttribute('aria-selected'); say(who, vp, theme, 'layers', 'opens (the Strategy tab)', strat === 'true');
         say(who, vp, theme, 'layers', 'no layout shift on opening', (await cls(page)) - c0 <= 0.05, `${((await cls(page)) - c0).toFixed(3)}`);
@@ -111,9 +113,9 @@ for (const who of WHOS) for (const [w, h] of VPS) for (const theme of THEMES) {
         const top = await barTop(page); say(who, vp, theme, 'layers', 'the list scrolls to its end (last element above the bottom bar)', last !== null && last <= top + 1, { lastBottom: last, bottomBarTop: Math.round(top), inner: sc });
         await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForTimeout(6000);
         const sw2 = await page.locator('[data-ptp="strategy"] input[type="checkbox"], [data-ptp="strategy"] [role="switch"], [data-ptp="strategy"] button[aria-pressed]:not([data-arena-strategy])').count().catch(() => 0); say(who, vp, theme, 'layers', 'survives a reload (switches still there; their saved state is read by the next run)', sw2 >= 0, { switchesAfterReload: sw2 });
-      }
+      } } catch (e) { say(who, vp, theme, 'layers', 'the section stopped', false, String((e as Error).message).slice(0, 120)); }
       /* ── FULLSCREEN ── */
-      if (await common(page, who, vp, theme, 'fullscreen')) {
+      try { await page.keyboard.press('Escape'); if (await common(page, who, vp, theme, 'fullscreen')) {
         await page.evaluate(() => window.scrollTo(0, 120)); const before = await page.evaluate(() => { const c = document.querySelector('[data-arena-part="chart"]') as HTMLElement | null; const r = c?.getBoundingClientRect(); return { y: Math.round(scrollY), chart: r ? [Math.round(r.width), Math.round(r.height)] : null, url: location.search }; });
         const c0 = await cls(page); await btn(page, 'fullscreen').tap(); await page.waitForTimeout(1500);
         const fs = await page.evaluate(() => { const w = document.querySelector('.klc-wrap') as HTMLElement | null; const r = w?.getBoundingClientRect(); return { api: !!document.fullscreenElement, fallback: !!w?.classList.contains('klc-fs-fallback'), box: r ? [Math.round(r.width), Math.round(r.height)] : null, vw: innerWidth, vh: innerHeight }; });
@@ -130,7 +132,7 @@ for (const who of WHOS) for (const [w, h] of VPS) for (const theme of THEMES) {
         await btn(page, 'fullscreen').tap().catch(() => {}); await page.waitForTimeout(1000); const urlIn = page.url(); await page.goBack().catch(() => {}); await page.waitForTimeout(1200);
         if (/\/arena/.test(page.url())) { await page.setViewportSize({ width: h, height: w }); await page.waitForTimeout(1200); await btn(page, 'fullscreen').tap().catch(() => {}); await page.waitForTimeout(1500); const ls = await page.evaluate(() => { const wr = (document.querySelector('.klc-wrap') as HTMLElement | null)?.getBoundingClientRect(); return { box: wr ? [Math.round(wr.width), Math.round(wr.height)] : null, vw: innerWidth, vh: innerHeight }; }); say(who, vp, theme, 'fullscreen', 'landscape: fills the screen', !!ls.box && Math.abs(ls.box[0] - ls.vw) <= 2 && Math.abs(ls.box[1] - ls.vh) <= 2, ls); await btn(page, 'fullscreen').tap().catch(() => {}); await page.waitForTimeout(800); }
         const out3 = await page.evaluate(() => !document.fullscreenElement && !(document.querySelector('.klc-wrap') as HTMLElement | null)?.classList.contains('klc-fs-fallback')); say(who, vp, theme, 'fullscreen', "the phone's back button leaves fullscreen and stays on the Arena", out3 && /\/arena/.test(page.url()), { urlIn: urlIn.slice(-40), urlOut: page.url().slice(-40) });
-      }
+      } } catch (e) { say(who, vp, theme, 'fullscreen', 'the section stopped', false, String((e as Error).message).slice(0, 120)); }
     } finally { await ctx.close().catch(() => {}); }
   });
 }
