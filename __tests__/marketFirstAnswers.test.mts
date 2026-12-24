@@ -69,10 +69,13 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 }) as typeof fetch;
 after(() => { globalThis.fetch = realFetch; mock.timers.reset(); testsOver = true; for (const h of liveTimers) h.unref(); });
 /* WHAT KEPT THE PROCESS ALIVE (CI stall, 2026-12-24): a refresh started in the background with the clock frozen sleeps for ever in lib/exchangeGuard's request window. So every test ends by banning the exchange (418 ends a pool at once), opening every gate and moving the clock for a moment. */
+/* until no exchange request came for 600 ms (at most 15 s): a refresh that was asleep in the guard's window (frozen clock) wakes when the guard is reset or the clock jumps, and asks then, so the counters are zeroed only after it has finished */
+async function quietLoop() { let last = -1; for (let i = 0; i < 25; i++) { const n = world.slowCalls + world.fastCalls + world.proxyCalls; if (n === last) break; last = n; await withMovingClock(async () => { await real(600); }); } }
 /* a refresh left running by the test that just ended must END before the next test starts: otherwise its requests are counted as the next test's (W1 read 92 slow requests it never made) and it can keep node alive. The exchange now answers 418 (the breaker trips and the remaining jobs fail at once), every gate is opened, and we wait until no request came for 600 ms (at most 15 s). */
 async function drain() {
   world.market = 'banned'; for (const o of world.opens.splice(0)) o(); world.gate.fast = null; world.gate.slow = null; world.gate.proxy = null; world.warmMode = 'ok';
-  let last = -1; for (let i = 0; i < 25; i++) { const n = world.slowCalls + world.fastCalls + world.proxyCalls; if (n === last) break; last = n; await withMovingClock(async () => { await real(600); }); }
+  tick(3 * 60 * MIN);   /* a refresh asleep in the exchange guard's window (the clock is frozen) wakes now, fails on the 418 and ends, instead of waking during the next test */
+  await quietLoop();
 }
 afterEach(async () => { await drain(); });
 async function withMovingClock<T>(fn: () => Promise<T>): Promise<T> { const id = setInterval(() => tick(20), 5); try { return await fn(); } finally { clearInterval(id); } }
@@ -84,7 +87,7 @@ type Groups = PromiseSettledResult<{ out: Record<string, unknown>; viaFallback: 
 type Rsi = { rsiGroups: () => Promise<Groups>; warmRsiSlow: () => void };
 let inst = 0; const loadRsi = async (file = 'lib/marketRsi.ts'): Promise<Rsi> => (await import(`../${file}?x=${inst++}`)) as Rsi;
 const jump = (ms: number) => tick(ms);
-const resetCache = async () => { await withMovingClock(async () => { await real(450); }); guard._resetExchangeGuard(); tick(3 * 60 * MIN); world.slowCalls = 0; world.fastCalls = 0; world.market = 'ok'; world.gate.fast = null; world.gate.slow = null; world.stray = []; };
+const resetCache = async () => { await withMovingClock(async () => { await real(450); }); guard._resetExchangeGuard(); tick(3 * 60 * MIN); await quietLoop(); world.slowCalls = 0; world.fastCalls = 0; world.market = 'ok'; world.gate.fast = null; world.gate.slow = null; world.stray = []; };
 
 const slowProbe = async (load: () => Promise<Rsi>): Promise<string[]> => {
   const bad: string[] = []; await resetCache(); const m = await load();
