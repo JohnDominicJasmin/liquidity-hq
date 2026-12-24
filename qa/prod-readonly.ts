@@ -94,6 +94,7 @@ export type Needs = 'none' | 'pro' | 'free';
  *  (fixture A is Pro, B is free); 'none' is anonymous. */
 export const PROD_READONLY_SPECS: ReadonlyArray<{ spec: string; needs: Needs; note?: string }> = [
   { spec: 'seo-server-h1', needs: 'none', note: 'raw server HTML of every sitemap page: exactly one h1; GETs only, no browser script run' },
+  { spec: 'arena-phone-buttons', needs: 'none', note: 'signed-out /arena at 390 and 360 px by touch, dark and light: taps the chart toolbar buttons More, Layers and Fullscreen, chooses timeframes in the list (the page changes its own tf), flips the layer switches and back; only the page\'s own controls, local choices; the signed-in cases run on the runner build only' },
   { spec: 'lcp-breakdown', needs: 'none', note: 'signed-out LCP element and timing breakdown at 390 px, normal and slow 3G, repeat visit and client-side navigation; GETs only' },
   { spec: 'speed-first-load', needs: 'none', note: 'signed-out first-load size, chunk and initiator checks, chat button, consent banner and an intercepted early error; GETs only' },
   { spec: 'landing-overflow-sampling', needs: 'none', note: 'signed-out landing at 360-1440 normal and slow 3G sampled at first parse, 5 s and 30 s; GETs only, nothing clicked' },
