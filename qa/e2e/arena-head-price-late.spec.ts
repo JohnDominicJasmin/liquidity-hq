@@ -1,6 +1,6 @@
 /* PIN: THE ARENA HEAD DOES NOT RE-FIT, AND THE VERDICT ROW DOES NOT MOVE, WHEN THE PRICE ARRIVES (PM 2026-12-24: live /arena in Russian, layout shift 0.45 at 390 and 0.52 at 1280: the price lands, the head
  * re-fits itself (data-hfit to two / wrap), the verdict bar jumps 566 px sideways and down a row, the workspace moves 28 px; run 51551440952, and the same with the language cookie, run 51551558317).
- * THE STUB: the first price frame is held back by 1, 2 or 4 s (installSyntheticSocket startDelayMs, and the Binance REST reads delayed by the same time), so the head is drawn WITHOUT a price and then the price lands.
+ * THE STUB: the first price frame is held back by 1, 2 or 4 s (installSyntheticSocket startDelayMs, and every REST read that can carry a price delayed by the same time), so the head is drawn WITHOUT a price and then the price lands.
  * A long price (123456789.12345678) and a tiny one (0.00001234) are the two ends of what the slot may have to show.
  * THE CHECK, from the last frame before the price is in the page to the end (price + 3 s):
  *   - the head's data-hfit value is the same,
@@ -56,7 +56,8 @@ for (const lang of LANGS) for (const [w, h] of WIDTHS) for (const delay of DELAY
     }, lang);
     const page = await ctx.newPage();
     await installSyntheticSocket(page, { startDelayMs: delay, priceOverride: (sym) => (sym === 'BTCUSDT' ? pval : undefined) });
-    await page.route(/binance\.com\/(api|fapi)\//, async (route) => { await new Promise((r) => setTimeout(r, delay)); await route.continue().catch(() => {}); });
+    /* every other way the price can reach the page: the exchanges' REST reads, and the app's own price reads (MarketProvider: /api/proxy, /api/market/price-backup, /api/coinbase-price), all held back by the same time */
+    await page.route((u) => /binance\.com|bybit\.com|coinbase\.com/.test(u.hostname) || /^\/api\/(proxy|market\/price-backup|coinbase-price)/.test(u.pathname), async (route) => { if (route.request().method() !== 'GET') return route.continue(); await new Promise((r) => setTimeout(r, delay)); await route.continue().catch(() => {}); });
     try {
       await page.goto('/arena?coin=btc&tf=15m', { waitUntil: 'domcontentloaded', timeout: 90_000 });
       await page.locator('.arena-head-price').first().waitFor({ state: 'attached', timeout: delay + 30_000 });
