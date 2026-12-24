@@ -754,6 +754,16 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    /* THE FIX RELEASE OF 2026-12-24 (text by Dev at PM's request; the date is the tag's UTC date, rule 22, the second release that UTC day). */
+    date: '2026-12-24',
+    tag: 'v2026.12.24.2',
+    items: [
+      "On the Arena, the news bar no longer covers the top of the page.",
+      "The chart's buttons stay inside the chart at every width and language; the timeframes scroll when there is not room.",
+      "In Russian, the Arena's header opens in its final shape and no longer jumps while the page loads.",
+    ],
+  },
+  {
     /* THE NEW ARENA RELEASE ENTRY (text by Dev at PM's request; PENDING: nothing is tagged yet). WHAT TO CHANGE ON THE DAY: the two lines below, `date` (the tag's UTC date, rule 22) and `tag` (the tag PM cuts; it must sort after v2026.12.22.2). Nothing else in this entry depends on them. Written from the dev branch's merges since v2026.12.22.2 (#3486, #3487, #3489, #3491, #3494, #3496, #3498): only what a user can see. Dropped on purpose: the audit and spec PRs (#3483, #3485, #3488, #3490, #3495, #3499), the comment and back-merge changes (#3484, #3492), and #3486's description wording on hidden pages (nothing a visitor reads). */
     date: '2026-12-24',
     tag: 'v2026.12.24',
