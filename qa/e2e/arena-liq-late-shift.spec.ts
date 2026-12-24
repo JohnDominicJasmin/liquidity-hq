@@ -5,7 +5,7 @@
  * Signed out, nothing clicked, the synthetic feed, dark. English and Russian (the lhq_lang cookie, so the server renders Russian; localStorage too), at 1200 / 1280 / 1320 / 1360 / 1366 / 1399 / 1400 px, 3 fresh loads each.
  * Every animation frame from the first one with the toolbar drawn (8 or more buttons) to 9 s is read: the toolbar's height, the number of button rows, how many timeframe buttons share the first row, and where the workspace starts.
  * ASSERTS, per load:
- *   - 1200-1399 px: exactly TWO rows in every frame, the toolbar's height the same in every frame (1 px), all ten timeframes on the FIRST row and no tool button on it (tools on the second), the workspace top the same;
+ *   - 1200-1399 px: exactly TWO rows in every frame, the toolbar's height the same in every frame (1 px), all ten timeframes on the FIRST row and no tool button on it (tools on the second), the workspace top the same RELATIVE to the toolbar's top (the head re-fit, which moves both, is the header PR's);
  *   - 1400 px: ONE row in every frame, height constant (the timeframes scroll there);
  *   - the Liq button DID arrive late (otherwise nothing was measured);
  *   - layout shift: English 1280-1400 under 0.1; and NOT WORSE THAN THE 24 DEC BUILD where that build is already high for another reason (the head re-fit, which goes to the header PR): Russian 1280 at most 0.46
@@ -53,7 +53,7 @@ for (const lang of LANGS) for (const w of WIDTHS) {
               const tfFirst = btns.filter((b) => b.classList.contains('klc-tf-btn') && topOf(b) === firstTop).length;
               const toolsOnFirst = btns.filter((b) => !b.classList.contains('klc-tf-btn') && topOf(b) === firstTop).length;
               const ws = document.querySelector('.arena-ws-main, .arena-ws') as HTMLElement | null;
-              const s = { h: Math.round(tbEl.getBoundingClientRect().height), rows, tfFirst, toolsOnFirst, ws: ws ? Math.round(ws.getBoundingClientRect().top) : -1, liq: btns.some((b) => /^(liq|ликв)/i.test((b.textContent ?? '').trim())) };
+              const s = { h: Math.round(tbEl.getBoundingClientRect().height), rows, tfFirst, toolsOnFirst, ws: ws ? Math.round(ws.getBoundingClientRect().top - tbEl.getBoundingClientRect().top) : -999, liq: btns.some((b) => /^(liq|ликв)/i.test((b.textContent ?? '').trim())) };
               const k = JSON.stringify(s);
               if (k !== last) { last = k; if (wd.__tb.length < 60) wd.__tb.push({ t: Math.round(performance.now()), ...s }); }
             }
@@ -71,8 +71,8 @@ for (const lang of LANGS) for (const w of WIDTHS) {
         await page.waitForTimeout(9000);
         const out = await page.evaluate(() => { const wd = window as unknown as { __ls: Array<{ t: number; v: number; src: string[] }>; __tb: Snap[] }; return { cls: Math.round(wd.__ls.reduce((a, s) => a + s.v, 0) * 1000) / 1000, shifts: wd.__ls.filter((s) => s.v > 0.01).sort((a, b) => b.v - a.v).slice(0, 3).map((s) => `${s.t}ms ${Math.round(s.v * 1000) / 1000} ${s.src.join(' + ')}`), tb: wd.__tb }; });
         const firstLiq = out.tb.findIndex((x) => x.liq);
-        const hs = out.tb.map((x) => x.h), rowsSeen = [...new Set(out.tb.map((x) => x.rows))], wss = out.tb.filter((x) => x.ws >= 0).map((x) => x.ws);
-        console.log(`[LIQLATE] ${lang} ${w} #${n}: ${JSON.stringify({ liqReads: reads(), hasLiq: firstLiq >= 0, heights: [...new Set(hs)], rows: rowsSeen, firstRowTf: [...new Set(out.tb.map((x) => x.tfFirst))], toolsOnFirstRow: [...new Set(out.tb.map((x) => x.toolsOnFirst))], workspaceTop: [...new Set(wss)], cls: out.cls, shifts: out.shifts, liqAt: firstLiq >= 0 ? out.tb[firstLiq].t : null })}`);
+        const hs = out.tb.map((x) => x.h), rowsSeen = [...new Set(out.tb.map((x) => x.rows))], wss = out.tb.filter((x) => x.ws > -999).map((x) => x.ws); /* ws = the workspace's top MINUS the toolbar's top: the head's own re-fit moves both together (it goes to the header PR); only what changes BETWEEN them counts here */
+        console.log(`[LIQLATE] ${lang} ${w} #${n}: ${JSON.stringify({ liqReads: reads(), hasLiq: firstLiq >= 0, heights: [...new Set(hs)], rows: rowsSeen, firstRowTf: [...new Set(out.tb.map((x) => x.tfFirst))], toolsOnFirstRow: [...new Set(out.tb.map((x) => x.toolsOnFirst))], workspaceMinusToolbarTop: [...new Set(wss)], cls: out.cls, shifts: out.shifts, liqAt: firstLiq >= 0 ? out.tb[firstLiq].t : null })}`);
         if (!out.tb.length) { bad.push(`#${n}: the toolbar was never drawn with 8 or more buttons`); continue; }
         if (firstLiq < 0) bad.push(`#${n}: the Liq button never showed (liq reads answered: ${reads()}): nothing was measured`);
         else if (firstLiq === 0) bad.push(`#${n}: the Liq button was in the toolbar at the first frame: it did not arrive late`);
@@ -83,7 +83,7 @@ for (const lang of LANGS) for (const w of WIDTHS) {
           if (out.tb.some((x) => x.tfFirst < TF)) bad.push(`#${n}: not all ${TF} timeframes were on the first row in every frame (${[...new Set(out.tb.map((x) => x.tfFirst))].join(', ')})`);
           if (out.tb.some((x) => x.toolsOnFirst > 0)) bad.push(`#${n}: a tool button sat on the timeframes' row in some frame`);
         }
-        if (wantRows && wss.length && Math.max(...wss) - Math.min(...wss) > 1) bad.push(`#${n}: the workspace top moved while loading (${[...new Set(wss)].join(' > ')})`);
+        if (wantRows && wss.length && Math.max(...wss) - Math.min(...wss) > 1) bad.push(`#${n}: the workspace moved relative to the toolbar while loading (${[...new Set(wss)].join(' > ')})`);
         const cap = NO_WORSE[`${lang} ${w}`];
         if (cap !== undefined) { if (out.cls > cap) bad.push(`#${n}: layout shift ${out.cls}, worse than the 24 Dec build (${cap})`); }
         else if (lang === 'en' && w >= 1280 && out.cls >= 0.1) bad.push(`#${n}: layout shift ${out.cls} (${out.shifts[0] ?? ''})`);
