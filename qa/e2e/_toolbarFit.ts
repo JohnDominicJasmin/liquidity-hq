@@ -10,14 +10,14 @@ export type ToolbarFault = { kind: 'outside' | 'covered' | 'overlap' | 'beyond-c
 
 export const TOOLBAR_FAULTS = () => {
   const tb = document.querySelector('[data-arena-part="chart-controls"]') as HTMLElement | null;
-  if (!tb) return { present: false, kids: 0, tb: '', faults: [] as Array<{ kind: 'outside' | 'covered' | 'overlap' | 'beyond-chart'; what: string; box: string; by: string }> };
+  if (!tb) return { present: false, kids: 0, tb: '', tapZone: 0, faults: [] as Array<{ kind: 'outside' | 'covered' | 'overlap' | 'beyond-chart'; what: string; box: string; by: string }> };
   const T = tb.getBoundingClientRect();
   const name = (e: Element) => `${e.tagName.toLowerCase()}${typeof (e as HTMLElement).className === 'string' && (e as HTMLElement).className.trim() ? '.' + (e as HTMLElement).className.trim().split(/\s+/).slice(0, 2).join('.') : ''}${e.getAttribute('aria-label') ? '[' + e.getAttribute('aria-label')!.slice(0, 20) + ']' : (e.textContent ?? '').trim() ? ' "' + (e.textContent ?? '').trim().slice(0, 14) + '"' : ''}`;
   const rc = (r: DOMRect) => `${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}`;
   const vis = (e: Element) => { const r = e.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return false; const cs = getComputedStyle(e); return cs.visibility !== 'hidden' && cs.display !== 'none' && Number(cs.opacity) > 0.02; };
   const kids = new Set<Element>([...Array.from(tb.children), ...Array.from(tb.querySelectorAll('button, [role="button"], a, select, input'))]);
   const faults: Array<{ kind: 'outside' | 'covered' | 'overlap' | 'beyond-chart'; what: string; box: string; by: string }> = [];
-  let n = 0;
+  let n = 0, tapZone = 0;
   for (const e of kids) {
     if (!vis(e) || e.closest('[hidden], [aria-hidden="true"]')) continue;
     n++;
@@ -28,7 +28,12 @@ export const TOOLBAR_FAULTS = () => {
     for (const [x, y] of pts) {
       if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
       const top = document.elementFromPoint(x, y);
-      if (top && !e.contains(top)) { faults.push({ kind: 'covered', what: name(e), box: rc(r), by: name(top) + ' @' + rc(top.getBoundingClientRect()) }); break; }
+      if (top && !e.contains(top)) {
+        /* THE POINT MUST BE INSIDE THE COVERING ELEMENT'S OWN BOX: the toolbar buttons carry an invisible 44 px tap zone (globals.css .klc-tool-btn::after) that reaches into the row above in a two-row toolbar, so elementFromPoint answers with the lower button although nothing is drawn over the upper one. That is counted as a tap-zone note, not a fault. */
+        const tr = top.getBoundingClientRect();
+        if (x >= tr.left - 0.5 && x <= tr.right + 0.5 && y >= tr.top - 0.5 && y <= tr.bottom + 0.5) { faults.push({ kind: 'covered', what: name(e), box: rc(r), by: name(top) + ' @' + rc(tr) }); break; }
+        tapZone++; break;
+      }
     }
   }
   /* two interactive children whose boxes overlap by more than 2 px each way (neither inside the other): the toolbar's own buttons drawn over each other */
@@ -42,15 +47,15 @@ export const TOOLBAR_FAULTS = () => {
   /* no child's right edge beyond the chart's box */
   const chart = document.querySelector('[data-arena-part="chart"]') as HTMLElement | null;
   if (chart) { const C = chart.getBoundingClientRect(); for (const e of inter) { const r = e.getBoundingClientRect(); if (r.right > C.right + 1) faults.push({ kind: 'beyond-chart', what: name(e), box: rc(r), by: 'chart ' + rc(C) }); } }
-  return { present: true, kids: n, tb: rc(T), faults: faults.slice(0, 16) };
+  return { present: true, kids: n, tb: rc(T), tapZone, faults: faults.slice(0, 16) };
 };
 
 /** Widths from `from` to `to` in steps of `step`, and always `to`. */
 export function widths(from: number, to: number, step: number): number[] { const out: number[] = []; for (let w = from; w <= to; w += step) out.push(w); if (out[out.length - 1] !== to) out.push(to); return out; }
 
 /** Resize the window one width at a time (no reload) and read the toolbar at each. */
-export async function sweep(page: Page, ws: number[], height: number): Promise<Array<{ w: number; present: boolean; kids: number; tb: string; faults: ToolbarFault[] }>> {
-  const rows: Array<{ w: number; present: boolean; kids: number; tb: string; faults: ToolbarFault[] }> = [];
+export async function sweep(page: Page, ws: number[], height: number): Promise<Array<{ w: number; present: boolean; kids: number; tb: string; tapZone: number; faults: ToolbarFault[] }>> {
+  const rows: Array<{ w: number; present: boolean; kids: number; tb: string; tapZone: number; faults: ToolbarFault[] }> = [];
   for (const w of ws) {
     await page.setViewportSize({ width: w, height });
     await page.waitForTimeout(350);
