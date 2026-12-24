@@ -10,7 +10,7 @@ export type ToolbarFault = { kind: 'outside' | 'covered'; what: string; box: str
 
 export const TOOLBAR_FAULTS = () => {
   const tb = document.querySelector('[data-arena-part="chart-controls"]') as HTMLElement | null;
-  if (!tb) return { present: false, kids: 0, faults: [] as Array<{ kind: 'outside' | 'covered'; what: string; box: string; by: string }> };
+  if (!tb) return { present: false, kids: 0, tb: '', faults: [] as Array<{ kind: 'outside' | 'covered'; what: string; box: string; by: string }> };
   const T = tb.getBoundingClientRect();
   const name = (e: Element) => `${e.tagName.toLowerCase()}${typeof (e as HTMLElement).className === 'string' && (e as HTMLElement).className.trim() ? '.' + (e as HTMLElement).className.trim().split(/\s+/).slice(0, 2).join('.') : ''}${e.getAttribute('aria-label') ? '[' + e.getAttribute('aria-label')!.slice(0, 20) + ']' : (e.textContent ?? '').trim() ? ' "' + (e.textContent ?? '').trim().slice(0, 14) + '"' : ''}`;
   const rc = (r: DOMRect) => `${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}`;
@@ -28,18 +28,18 @@ export const TOOLBAR_FAULTS = () => {
     for (const [x, y] of pts) {
       if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
       const top = document.elementFromPoint(x, y);
-      if (top && !e.contains(top)) { faults.push({ kind: 'covered', what: name(e), box: rc(r), by: name(top) }); break; }
+      if (top && !e.contains(top)) { faults.push({ kind: 'covered', what: name(e), box: rc(r), by: name(top) + ' @' + rc(top.getBoundingClientRect()) }); break; }
     }
   }
-  return { present: true, kids: n, faults: faults.slice(0, 6) };
+  return { present: true, kids: n, tb: rc(T), faults: faults.slice(0, 14) };
 };
 
 /** Widths from `from` to `to` in steps of `step`, and always `to`. */
 export function widths(from: number, to: number, step: number): number[] { const out: number[] = []; for (let w = from; w <= to; w += step) out.push(w); if (out[out.length - 1] !== to) out.push(to); return out; }
 
 /** Resize the window one width at a time (no reload) and read the toolbar at each. */
-export async function sweep(page: Page, ws: number[], height: number): Promise<Array<{ w: number; present: boolean; kids: number; faults: ToolbarFault[] }>> {
-  const rows: Array<{ w: number; present: boolean; kids: number; faults: ToolbarFault[] }> = [];
+export async function sweep(page: Page, ws: number[], height: number): Promise<Array<{ w: number; present: boolean; kids: number; tb: string; faults: ToolbarFault[] }>> {
+  const rows: Array<{ w: number; present: boolean; kids: number; tb: string; faults: ToolbarFault[] }> = [];
   for (const w of ws) {
     await page.setViewportSize({ width: w, height });
     await page.waitForTimeout(350);
