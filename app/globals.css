@@ -2326,7 +2326,10 @@ button.tg-action-btn:disabled { opacity: 1; background: var(--bg3); border-color
 /* NOTHING IN THE TOOLBAR IS HIDDEN OR DRAWN OUTSIDE ITS BOX (PM, 2026-12-24). From 1200 to 1399 px the content of the one-row toolbar does not fit in every language and font (Russian needs up to 1360 px), so there it keeps the two rows that 981 to 1199 px has: every button visible, the "?", Layers and the full-screen button inside the box. From 1400 px it is one row; the timeframe buttons are then the part that gives way as a safety net for a font or language that still does not fit: they scroll inside their own box (no scrollbar drawn, a fade at the cut edge, the active timeframe scrolled into view by KLineProChart), and every other control keeps its full width.
    The 8 px of top padding with the matching negative margin leave room for the lock badge that sits above a locked timeframe and add no height. */
 @media (min-width: 1200px) and (max-width: 1399px) {
-  .klc-toolbar { flex-wrap: wrap; }
+  /* EXACTLY TWO ROWS, WHATEVER HAS ARRIVED (PM, 2026-12-24): the timeframes take the whole first row, every tool and the right-hand icons are the second, so a button that arrives later (Liq) never adds a row and never moves the chart. The height of the two rows is held from the first paint (the toolbar is in the server's HTML). The divider after the timeframes would start the second row, so it is not drawn here. */
+  .klc-toolbar { flex-wrap: wrap; align-content: flex-start; min-height: 68px; }
+  .klc-toolbar .klc-tf-group { display: flex; flex: 0 0 100%; align-items: center; gap: 4px; }
+  .klc-toolbar .klc-more-btn + .klc-sep { display: none; }
 }
 @media (min-width: 1400px) {
   .klc-toolbar .klc-tf-group { position: relative; display: flex; flex: 0 1 auto; min-width: 96px; align-items: center; gap: 4px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding: 8px 4px 0 0; margin: -8px -4px 0 0; }
