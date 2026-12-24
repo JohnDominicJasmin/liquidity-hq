@@ -19,7 +19,7 @@ import { synthCombinedFrame } from '../syntheticMarket.mjs';
  * everything else stays generated. */
 export async function installSyntheticSocket(
   page: Page,
-  opts: { priceOverride?: (symUpper: string) => string | undefined; everyMs?: number } = {},
+  opts: { priceOverride?: (symUpper: string) => string | undefined; everyMs?: number; startDelayMs?: number } = {},
 ): Promise<void> {
   const everyMs = opts.everyMs ?? 1000;
   await page.routeWebSocket(/stream\.binance\.com|fstream\.binance\.com/, (ws) => {
@@ -42,9 +42,11 @@ export async function installSyntheticSocket(
         try { ws.send(frame); } catch { /* socket gone between ticks */ }
       }
     };
-    emit();
-    const timer = setInterval(emit, everyMs);
-    const stop = () => clearInterval(timer);
+    /* startDelayMs: the first frame (so the first price) comes this late, as when the live feed is slow to connect: the page's head must not move when the price lands. */
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const start = () => { emit(); timer = setInterval(emit, everyMs); };
+    const first = opts.startDelayMs ? setTimeout(start, opts.startDelayMs) : (start(), undefined);
+    const stop = () => { if (first) clearTimeout(first); if (timer) clearInterval(timer); };
     ws.onClose(stop);
     page.once('close', stop);   /* a socket whose page is closed with the context may never report onClose: its timer then ran on in the worker for the rest of the run (+3 timers per test, seen 2026-12-23) */
   });
@@ -464,9 +466,10 @@ export async function installMarketFixtures(
  * The bar (components/NewsTicker) shows when a red (2 h) or amber (1 h) news row exists; the page reads the news table from the database's REST host, so the read is answered here with ONE red row
  * published two minutes ago (the same interception news-ticker-buttons-3527 uses). Nothing is written anywhere. `delayMs` holds the answer back so the bar ARRIVES after the page has painted.
  * Needs the app's database host in the page (a local build): on a deployed site the read goes to a host this cannot name, so a spec using it skips there. Call it BEFORE the first goto. */
-export async function installNewsBar(page: Page, opts: { delayMs?: number; headline?: string } = {}): Promise<void> {
-  const row = { dedup_key: 'qa-news-bar-fixture-1', headline: opts.headline ?? 'QA fixture: BTC breaks range on thin liquidity', source: 'QA Fixture', published_at: new Date(Date.now() - 2 * 60 * 1000).toISOString(), severity: 'red', cat: 'markets', link: null, image: null };
-  await page.addInitScript(() => { try { localStorage.removeItem('lhq_ticker_dismissed_ts'); } catch { /* private */ } });
+export async function installNewsBar(page: Page, opts: { delayMs?: number; headline?: string; dismissed?: boolean } = {}): Promise<void> {
+  const row = { dedup_key: 'qa-news-bar-fixture-1', headline: opts.headline ?? 'Bitcoin ETF outflows deepen as Fed holds rates, liquidations top $400M', source: 'QA Fixture', published_at: new Date(Date.now() - 2 * 60 * 1000).toISOString(), severity: 'red', cat: 'markets', link: null, image: null };
+  /* dismissed: the visitor closed the bar earlier (a dismissal stamp newer than the row), so the data is there but the bar must not show and the page must be as if there were none. */
+  await page.addInitScript((d) => { try { if (d) localStorage.setItem('lhq_ticker_dismissed_ts', '99999999999'); else localStorage.removeItem('lhq_ticker_dismissed_ts'); } catch { /* private */ } }, !!opts.dismissed);
   await page.route((u) => u.href.includes('/rest/v1/') && /\/news$/.test(u.pathname), async (route) => {
     if (route.request().method() !== 'GET') return route.continue();
     if (opts.delayMs) await new Promise((r) => setTimeout(r, opts.delayMs));
