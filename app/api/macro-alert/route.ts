@@ -8,6 +8,7 @@ import { selectAllRows } from '@/lib/selectAllRows';
 import { planKindOfRow } from '@/lib/paidPeriod';
 import { loadHeldUserIds } from '@/lib/telegramAlertHolds';
 import { loadSent, saveSent, pendingChats, pruneSent, type SentMap } from '@/lib/macroAlertSent';
+import { reportHealth } from '@/lib/apiHealth';
 
 export const dynamic = 'force-dynamic';
 
@@ -79,7 +80,14 @@ async function sendTelegram(token: string, chatId: string, text: string): Promis
   } catch { return false; }
 }
 
+/* A HEARTBEAT AT EVERY RUN (lib/scheduledJobs.json): ok = the run did its work, also when there was nothing to send (no recipients, all muted, no event due); not ok only when it answered 5xx. /api/health reports the age of the last ok run. */
 export async function GET(req: Request) {
+  const res = await run(req);
+  if (res.status !== 401) reportHealth('macro-alert', 'market', res.status < 500, `HTTP ${res.status}`);
+  return res;
+}
+
+async function run(req: Request): Promise<NextResponse> {
   if (!checkCronAuth(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   const token = process.env.TELEGRAM_BOT_TOKEN;

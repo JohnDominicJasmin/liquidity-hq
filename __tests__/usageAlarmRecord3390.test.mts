@@ -140,7 +140,10 @@ test('A3 /api/health carries alarm_s beside the three old keys and an unreadable
   clock(); apiHealth = [{ source: 'usage-alarm', last_ok_at: ago(4000) }];
   const { GET } = (await import(`../app/api/health/route.ts?qa=${++copy}`)) as typeof import('../app/api/health/route.ts');
   const body = (await (await GET(new Request('http://localhost/api/health'))).json()) as { ok: boolean; data_age: Record<string, unknown> };
-  assert.deepEqual(Object.keys(body.data_age).sort(), ['alarm_s', 'alert_s', 'econ_s', 'market_s', 'news_s', 'signals_s'], 'data_age must be exactly the three old keys plus alarm_s, alert_s and signals_s');
+  /* RE-ANCHORED (jobs-watched): the job list lib/scheduledJobs.json adds one key per HEARTBEAT job (the age of its last OK run). The six names are pinned, so dropping one is seen. */
+  const heartbeatKeys = (JSON.parse(src('lib/scheduledJobs.json')).jobs as Array<{ heartbeat?: string; ageKey: string | null }>).filter((j) => j.heartbeat && j.ageKey).map((j) => j.ageKey as string);
+  assert.deepEqual([...heartbeatKeys].sort(), ['macro_s', 'outcomes_s', 'refunds_s', 'reminder_s', 'spend_s', 'strategy_log_s']);
+  assert.deepEqual(Object.keys(body.data_age).sort(), ['alarm_s', 'alert_s', 'econ_s', 'market_s', 'news_s', 'signals_s', ...heartbeatKeys].sort(), 'data_age must be the three old keys, alarm_s, alert_s, signals_s and one key per heartbeat job');
   assert.equal(body.data_age.alarm_s, 4000);
   clock(); mock.timers.tick(120_000); apiHealth = 'error';   /* past the one-minute cache the route's own module keeps */
   const { GET: GET2 } = (await import(`../app/api/health/route.ts?qa=${++copy}`)) as typeof import('../app/api/health/route.ts');
@@ -201,13 +204,21 @@ test('A6 scanAges: the heartbeat (updated_at) of alert:pass and signals-track, n
   mock.timers.tick(31_000); await a(); assert.equal(reads, 4, 'after the minute it must read again');
 });
 
-test('A7 the freshness watch: alert scan absent = skipped, null = UNKNOWN, over 1 h = STALE; the signal tracker is left out of the ages line and never alarmed', () => {
+test('A7 the freshness watch: alert scan absent = skipped, null = UNKNOWN, over 1 h = STALE; the signal tracker is left out of the ages line (hidden) and never alarmed', () => {
+  /* RE-ANCHORED (jobs-watched): the per-job lines of the workflow became one list (lib/scheduledJobs.json) and ONE loop over it. The same four rules are pinned where they now live; the loop itself is run with the real jq in dataFreshness2872 (J1 to J5). */
+  const jobs = JSON.parse(src('lib/scheduledJobs.json')).jobs as Array<{ id: string; label: string; ageKey: string | null; staleAfterS: number | null; required?: boolean; note?: string; hidden?: boolean }>;
+  const scan = jobs.find((j) => j.id === 'alert-scan'), tracker = jobs.find((j) => j.id === 'signals');
+  assert.ok(scan, 'the alert scan is not in the job list'); assert.equal(scan!.ageKey, 'alert_s'); assert.equal(scan!.staleAfterS, 3600, 'the scanner is stale after one hour'); assert.ok(!scan!.required, 'the scanner is skipped when this build does not report it (key absent): it must not be required');
+  assert.ok(tracker, 'the signal tracker is not in the job list'); assert.equal(tracker!.ageKey, 'signals_s'); assert.equal(tracker!.staleAfterS, null, 'the signal tracker must never be alarmed (its cron job is switched off)');
+  assert.equal(tracker!.hidden, true, 'the signal tracker must carry hidden: true: while its job is switched off its age is always old and would hide a real one (#3407)');
   const wf = src('.github/workflows/data-freshness.yml');
-  assert.ok(wf.includes(`ALERT=$(jq -r '.data_age.alert_s // empty' /tmp/health.json)`), 'the scanner age is not read from data_age.alert_s');
-  assert.ok(wf.includes(`if jq -e '.data_age | has("alert_s")' /tmp/health.json`), 'a build that does not report alert_s is no longer skipped');
-  assert.ok(wf.includes(`if [ -z "$ALERT" ]; then UNKNOWN="$UNKNOWN alert-scan"; elif [ "$ALERT" -gt 3600 ]; then STALE="$STALE alert-scan"; fi`), 'the rule is not: null UNKNOWN, over 3600 s STALE');
-  assert.ok(!/STALE="\$STALE signal/.test(wf) && !/UNKNOWN="\$UNKNOWN signal/.test(wf), 'the signal tracker must be shown only, never alarmed (its cron job is to be switched off)');
-  const ages = wf.split('\n').map((l) => l.trim()).find((l) => l.startsWith('AGES="')) ?? '';   /* the line itself, not the comment that says how to bring the tracker back */
-  assert.ok(ages.endsWith('alert scan $(mins "$ALERT")"'), `the ages line must end with the alert scan: ${ages}`);
-  assert.ok(!/signal/i.test(ages), 'the signal tracker age must be left out of the ages line while its cron job is switched off (#3407)');
+  assert.ok(wf.includes('if [ "$PRESENT" = 0 ] && [ "$REQ" != "true" ]; then continue; fi'), 'a key this build does not report is no longer skipped unless the job is required');
+  assert.ok(wf.includes('if [ -z "$AGE" ]; then UNKNOWN="$UNKNOWN $LABEL"; elif [ "$AGE" -gt "$LIMIT" ]; then STALE="$STALE $LABEL"; fi'), 'the rule is not: null UNKNOWN, over the limit STALE');
+  assert.ok(wf.includes('[ -z "$LIMIT" ] && continue'), 'a job with no limit is alarmed');
+  /* the ages line: every job is appended UNDER the guard, and the guard only skips the append: it never `continue`s, so a hidden job with a limit would still be judged below it */
+  assert.ok(wf.includes("HIDDEN=$(echo \"$job\" | jq -r '.hidden // false')"), 'the loop no longer reads the hidden flag of each job');
+  assert.ok(wf.includes('if [ "$HIDDEN" != "true" ]; then AGES="$AGES, $LABEL $('), 'the ages-line append is no longer under the hidden guard: the tracker would be shown again, or every job hidden');
+  assert.ok(!/HIDDEN[^\n]*continue/.test(wf), 'the hidden flag skips the whole job (continue) instead of only the ages line: a hidden job with a limit could go silent');
+  assert.ok(wf.indexOf('if [ "$HIDDEN" != "true" ]') < wf.indexOf('[ -z "$LIMIT" ] && continue'), 'the hidden guard must sit above the limit check, in the same loop');
+  assert.ok(!/STALE="\$STALE signal/.test(wf) && !/UNKNOWN="\$UNKNOWN signal/.test(wf), 'the signal tracker is named in an alarm line');
 });
