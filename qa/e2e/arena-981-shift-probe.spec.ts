@@ -13,7 +13,7 @@
  * A final [L4PROBE-SUMMARY] counts the loads, those over 0.1, and those where main.app-content moved by more than 4 px.
  * Asserts nothing about the numbers: it is read by a person. */
 import { test, expect, type Browser, type Page } from '@playwright/test';
-import { signedInContext, gotoSignedIn, pickStrategy, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
+import { signedInContext, gotoSignedIn, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
 import { installSyntheticSocket } from './_fixtures';
 
@@ -60,7 +60,7 @@ async function oneLoad(browser: Browser, mode: string, n: number) {
         await mark('strategies');
         const ids = await page.locator('[data-arena-part="strategy-picker"] [data-arena-strategy]').evaluateAll((els) => els.map((e) => e.getAttribute('data-arena-strategy')));
         const lastId = ids[ids.length - 1]; if (lastId) { const last = page.locator(`[data-arena-part="strategy-picker"] [data-arena-strategy="${lastId}"]`).first(); await last.focus(); await page.waitForTimeout(1800); await last.click({ timeout: 10_000 }); await page.waitForTimeout(1500); }
-        await pickStrategy(page, 'auto');
+        await page.locator('[data-arena-part="strategy-picker"] [data-arena-strategy="auto"]').first().click({ timeout: 10_000 }); await page.waitForTimeout(3000);
         await mark('timeframe');
         await page.locator('[data-arena-part="chart-controls"] button').filter({ hasText: /^4h$/ }).first().click({ timeout: 10_000 }); await page.waitForTimeout(5000);
       } catch (e) { console.log(`[L4PROBE-NOTE] ${mode} #${n}: a step did not run: ${String(e).slice(0, 120)}`); }
