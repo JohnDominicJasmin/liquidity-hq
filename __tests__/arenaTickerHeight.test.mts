@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 /* PIN (#3550, PM 2026-12-24): THE ARENA MAKES ROOM FOR THE NEWS BAR ONLY WHILE IT SHOWS.
-   The fault on the 24 Dec release: the bar (position: fixed, 22 px, 24 px on phones) lay over the top of the Arena at every width, because the Arena rules gave the page 8 / 10 px of top room where the base page gives 32.
+   The fault on the 24 Dec release: the bar (position: fixed, then 22 px and 24 px on phones; 25 px since #3527) lay over the top of the Arena at every width, because the Arena rules gave the page 8 / 10 px of top room where the base page gives 32.
    The fix (Dev): --ticker-h is 0 while no bar is on screen and the bar's height under body.ticker-on; the Arena's two top paddings, its sticky head's top and its chart height add it.
    WHAT THIS PINS (source): the variable is declared at 0 and set under body.ticker-on to the bar's own height (--ticker-bar-h, which equals the .news-ticker height at every width the bar is drawn); the two Arena top paddings,
    the sticky .arena-head's top and the chart's height all use var(--ticker-h); the class is toggled by a LAYOUT effect (room is made before the frame that draws the bar, not a frame after it).
@@ -111,7 +111,7 @@ test('P1 --ticker-h is 0 at the root and set to the bar height under body.ticker
   assert.match(decl(a.onVar[0], '--ticker-h')!, /var\(--ticker-bar-h\)|^\d+px$/, 'body.ticker-on does not set --ticker-h to the bar height');
 });
 
-test('P2 --ticker-bar-h is the news bar\'s own height at every width the bar is drawn (22 px, 24 px on a phone)', () => {
+test('P2 --ticker-bar-h is the news bar\'s own height at every width the bar is drawn (the number is not pinned here: 25 px since #3527, 22 px and 24 px before)', () => {
   const clean = css.replace(/\/\*[\s\S]*?\*\//g, '');
   const bar = rules(css).filter((r) => r.selector === '.news-ticker' && decl(r, 'height') !== null).map((r) => ({ h: decl(r, 'height')!, media: r.media }));
   assert.ok(bar.length >= 1, 'no .news-ticker height rule found');

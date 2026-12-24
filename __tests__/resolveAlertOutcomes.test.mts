@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { resolveWindow, runResolve, GET, type ResolverDb } from '@/app/api/alert-outcomes/resolve/route';
+import { GET } from '@/app/api/alert-outcomes/resolve/route';
+import { resolveWindow, runResolve, type ResolverDb } from '@/lib/alertOutcomesResolve';
 
 /* #1384 / #1282: the hourly alert-outcome resolver, forced through every failure.
  *

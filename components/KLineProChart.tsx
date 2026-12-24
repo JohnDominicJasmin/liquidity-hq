@@ -1,7 +1,7 @@
 'use client';
 import { useUndoDelete } from '@/components/UndoToast';
 import { deadlineSignal } from '@/lib/deadlineSignal';
-import { placeEntryAndRr, BOX_LABEL_APART_PX, BOX_TEXT_PAD, BOX_TEXT_PAD_X, type BoxLabel } from '@/lib/boxLabelPlacement';
+import { placeEntryAndRr, BOX_GLYPH_H, BOX_LABEL_APART_PX, BOX_TEXT_PAD, BOX_TEXT_PAD_X, type BoxLabel } from '@/lib/boxLabelPlacement';
 import { CHART_H_MIN, CHART_H_MAX, CHART_H_SERVER_MAX, chartHeightMax } from '@/lib/chartHeightLimits';
 import { useEffect, useLayoutEffect, useRef, useState, useCallback, useId } from 'react';
 import type { Chart as KChart, DataLoader, OverlayCreate, Period } from 'klinecharts';
@@ -203,6 +203,11 @@ function drawSaved(chart: KChart, list: PersistedOverlay[], owner: CoinId, swapp
 // below is a hex QA measured directly from Arena 1a.dc.html (frequency
 // count in #598) - zero invented colours. Terminal is dark-only (arena.md
 // "Out of scope: Light theme"), so this is the only terminal variant.
+/** THE DEFAULT OF EVERY OVERLAY TEXT IN THIS CHART (PM 2026-12-24): klinecharts fills a text it is not told otherwise with its own blue (#1677ff) and a blue 1 px border, so every overlay that forgot a background came out blue (#598: the S/R tags; the channel box in #3539).
+ *  Set once here, in both themes' style options, a text with no style of its own is transparent with no border and a new overlay can never come out blue again. The padding stays klinecharts' own (4), so nothing that already works moves.
+ *  A text that needs the chart's own ground behind it (it lies over candles and lines) spreads groundTextStyle() below. */
+const OVERLAY_TEXT_DEFAULT = { backgroundColor: 'transparent', borderColor: 'transparent', borderSize: 0, borderRadius: 0 };
+
 const TERMINAL_DARK: Record<string, unknown> = {
   grid: {
     horizontal: { color: '#1f2225', size: 1 },
@@ -258,6 +263,7 @@ const TERMINAL_DARK: Record<string, unknown> = {
   // property string at all.
   overlay: {
     line: { color: '#d9a626', size: 1 },
+    text: OVERLAY_TEXT_DEFAULT,
   },
   indicator: {
     tooltip: { showRule: 'follow_cross' },
@@ -312,6 +318,7 @@ const LIGHT: Record<string, unknown> = {
   },
   overlay: {
     line: { color: '#5b21b6', size: 1 },
+    text: OVERLAY_TEXT_DEFAULT,
   },
   indicator: {
     tooltip: { showRule: 'follow_cross' },
@@ -507,7 +514,6 @@ let emaRibbonLineRegistered = false;
 let srLevelLineRegistered = false;
 let gexLevelLineRegistered = false;
 let liqClusterLineRegistered = false;
-let analysisLevelLineRegistered = false;
 let strategyOverlayRegistered = false;
 let reversalOverlayRegistered = false;
 let structureOverlayRegistered = false;
@@ -559,6 +565,12 @@ function resolveCssColor(color: string): string {
   const out = value || color;
   cssColorCache.set(key, out);
   return out;
+}
+
+/** ONE STYLE FOR A CHART TEXT THAT STANDS ON THE CHART'S OWN GROUND (PM 2026-12-24): opaque in the colour behind the chart (the .klc-wrap background, light and dark), radius 0, no border, vertical padding BOX_TEXT_PAD, horizontal BOX_TEXT_PAD_X, so the drawn box is
+ *  exactly the glyph box lib/boxLabelPlacement.ts judges. Resolved per paint (theme and design follow). Spread it first: `styles: { ...groundTextStyle(), color, size: 10, weight: '700' }`. */
+function groundTextStyle() {
+  return { backgroundColor: resolveCssColor('var(--bg)'), borderSize: 0, borderRadius: 0, paddingTop: BOX_TEXT_PAD, paddingBottom: BOX_TEXT_PAD, paddingLeft: BOX_TEXT_PAD_X, paddingRight: BOX_TEXT_PAD_X };
 }
 
 /* Same fix, applied to the styles klinecharts paints itself rather than to our
@@ -656,7 +668,9 @@ function srTagCenters(chart: KChart | null, prices: number[]): number[] {
 }
 /** THE BOX'S TEXTS ARE PAINTED LAST (klinecharts: a higher zLevel paints on top, the default is 0). The structure overlay's own chips ("Channel top", "Channel bottom") and the rails' labels sit near the right end of the chart, where the box's labels are; on a phone they covered "E" and "S", the entry and the stop of the trade. The box texts have an opaque background of their own now, so on top they cover a chip instead of being covered. */
 const BOX_Z_LEVEL = 50;
-/** `y` is the label's baseline y; `dy` the offset from it to the label's centre (-6 for a bottom baseline, +6 for a top one, 0 for middle). */
+/** Half the height of a chart text drawn with groundTextStyle(): the glyph box (BOX_GLYPH_H 10) with no padding, so the centre lies 5 px from the baseline edge (it was written as 6 against a 5 px truth). */
+const BOX_HALF_H = BOX_GLYPH_H / 2;
+/** `y` is the label's baseline y; `dy` the offset from it to the label's centre (-BOX_HALF_H for a bottom baseline, +BOX_HALF_H for a top one, 0 for middle). */
 function clearOfSrTags(y: number, dy: number, tagCentres: number[], lo: number, hi: number): number {
   const first = tagCentres.find(tc => Math.abs(y + dy - tc) < SR_TAG_APART_PX);
   if (first === undefined) return y;
@@ -1227,8 +1241,8 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
           name: 'emaRibbonLine',
           points,
           // Locked, like every other non-drawing overlay on this chart
-          // (emaSignal, reversalWarning, srLevelLine, gexLevelLine,
-          // analysisLevelLine all set this). Without it klinecharts treats the
+          // (emaSignal, reversalWarning, srLevelLine, gexLevelLine
+          // all set this). Without it klinecharts treats the
           // ribbon as a user-editable drawing: grabbing an EMA line dragged it
           // off the price data, and since each line carries hundreds of points
           // there was no way to put it back short of switching coin or
@@ -1386,6 +1400,8 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
         { name: 'RSI', calcParams: [14], styles: { lines: [{ color: resolveCssColor('var(--accent-2)'), size: 1.5 }] } },
         { pane: { id: 'rsi_pane', height: 110, minHeight: 30 } }
       );
+      /* The panes start at their final proportional heights, not at 90 / 110 px: drawn at 90 / 110 first they were cut to about 30 / 40 px on the next read and the candles grew into the room, a jump of the whole chart (arena layout shift). */
+      applyProportionalPaneHeights(chart, containerRef.current?.getBoundingClientRect().height ?? 0);
 
       // Keeps this pane's Y-axis tracking only the VISIBLE candles' high/low,
       // not the full loaded history. candle_pane hosts no klinecharts
@@ -1886,46 +1902,6 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
         });
       }
 
-      if (!analysisLevelLineRegistered) {
-        analysisLevelLineRegistered = true;
-        // Entry/stop/target used to draw as the built-in `horizontalStraightLine`
-        // overlay - a plain colored dash with no text, while S/R and GEX levels
-        // right next to them get a price-tag label. Visually the three most
-        // important levels on the chart were the LEAST identifiable ones: a
-        // trader had to cross-reference the color against the text grid above
-        // to know which line was which, and an entry line sitting a few dollars
-        // from a resistance level was often indistinguishable from it. Same
-        // registerOverlay shape as srLevelLine/gexLevelLine, just its own label
-        // text and color per kind.
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (kc as any).registerOverlay({
-          name: 'analysisLevelLine',
-          totalStep: 1,
-          needDefaultPointFigure: false,
-          needDefaultXAxisFigure: false,
-          needDefaultYAxisFigure: false,
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          createPointFigures: ({ overlay, coordinates, bounding }: { overlay: any; coordinates: Array<{ x: number; y: number }>; bounding: any }) => {
-            const { label, price, color } = overlay.extendData as { label: string; price: number; color: string };
-            const y = coordinates[0]?.y;
-            if (y == null || !isFinite(y) || y < 0) return [];
-            const rightX = (bounding?.width ?? 9999);
-            return [
-              {
-                type: 'line',
-                attrs: { coordinates: [{ x: 0, y }, { x: rightX, y }] },
-                styles: { style: 'dashed', color, size: 1.5, dashedValue: [5, 3] },
-              },
-              {
-                type: 'text',
-                attrs: { x: 6, y: y - 3, text: `${label} ${currencyPrefix(coinRef.current)}${fmtPx(price)}`, align: 'left', baseline: 'bottom' },
-                styles: { color, size: 10, weight: '700' },
-              },
-            ];
-          },
-        });
-      }
-
       /* THE PICKED STRATEGY'S DRAWINGS (owner, 2026-11-15): four canvas overlays, all locked, none takes layout space. A level runs from the candle it stood on to the right edge; a zone is a box between two
          candles; a polyline carries any number of points (like emaRibbonLine); the marker is an arrow on the signal candle. Colours are resolved per paint from the design tokens, so both themes read. The
          text is resolved through t() by the caller and travels in extendData. */
@@ -1974,7 +1950,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
                   if (typeof oy === 'number' && isFinite(oy) && (above ? oy < 0 : oy > paneH) && (k < rank)) slot++;
                 }
               }
-              return [{ type: 'text', attrs: { x: (bounding?.width ?? 9999) - 6, y: clearOfSrTags(above ? 12 + slot * 17 : paneH - 12 - slot * 17, above ? 6 : -6, srTagCenters(chartRef.current, srTagPricesRef.current), 4, paneH - 4), text: `${text} ${above ? '↑' : '↓'}`, align: 'right', baseline: above ? 'top' : 'bottom' }, styles: labelStyles(roleInk(role)) }];
+              return [{ type: 'text', attrs: { x: (bounding?.width ?? 9999) - 6, y: clearOfSrTags(above ? 12 + slot * 17 : paneH - 12 - slot * 17, above ? BOX_HALF_H : -BOX_HALF_H, srTagCenters(chartRef.current, srTagPricesRef.current), 4, paneH - 4), text: `${text} ${above ? '↑' : '↓'}`, align: 'right', baseline: above ? 'top' : 'bottom' }, styles: labelStyles(roleInk(role)) }];
             }
             /* LABELS THAT COLLIDE ARE KEPT APART, INSIDE THE PANE (PM ruling #2372; QA matrix 2026-12-21: "Range high", "NY open" and "Range low" printed on top of each other on 82 of 1,373 cells). Every level of this strategy that sits in the pane gets the label place just above its line; the places are then
                pushed apart to at least 15 px, downward from the top and, if that runs past the bottom, upward from the bottom, never leaving the pane. The old rule lifted a label 15 px per close lower level, and near the top of the pane the lift was clamped to the same y for all of them. */
@@ -1989,7 +1965,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
                 const o = k === rank ? null : (chartRef.current as any).convertToPixel?.({ value: prices[k] }, { paneId: 'candle_pane' });
                 const oy = k === rank ? c.y : (Array.isArray(o) ? o[0]?.y : o?.y);
                 /* Each label first steps clear of the S/R tags, then the pass below keeps the labels apart. The tag step must come first: run after the pass (as it was), it walked a label to the nearest free spot, which can be a neighbour's place (QA dev re-run: "NY open" printed under "Range low" and was not seen). */
-                if (typeof oy === 'number' && isFinite(oy) && oy >= 0 && oy <= paneH) items.push({ k, y: clearOfSrTags(oy - 3, -6, tagC, LO, HI) });
+                if (typeof oy === 'number' && isFinite(oy) && oy >= 0 && oy <= paneH) items.push({ k, y: clearOfSrTags(oy - 3, -BOX_HALF_H, tagC, LO, HI) });
               }
               items.sort((a, b) => a.y - b.y || a.k - b.k);
               for (let i = 0; i < items.length; i++) items[i].y = Math.max(LO, i === 0 ? items[i].y : Math.max(items[i].y, items[i - 1].y + GAP));
@@ -2002,7 +1978,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
             const ink = roleInk(role);
             return [
               { type: 'line', attrs: { coordinates: [{ x: x0, y: c.y }, { x: x1, y: c.y }] }, styles: { style: role === 'confirm' || role === 'ref' ? 'solid' : 'dashed', color: ink, size: role === 'ref' ? 1 : 1.5, dashedValue: [5, 3] } },
-              { type: 'text', attrs: { x: Math.min(x1 - 6, Math.max(6, x0 + 6)), y: keptApart ? labelBase : clearOfSrTags(labelBase, -6, tagC, 10, paneH - 4), text, align: 'left', baseline: 'bottom' }, styles: labelStyles(ink) },
+              { type: 'text', attrs: { x: Math.min(x1 - 6, Math.max(6, x0 + 6)), y: keptApart ? labelBase : clearOfSrTags(labelBase, -BOX_HALF_H, tagC, 10, paneH - 4), text, align: 'left', baseline: 'bottom' }, styles: labelStyles(ink) },
             ];
           },
         });
@@ -2022,14 +1998,14 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
               const leftOf = Math.max(a.x, b.x) < 0;
               const paneH0 = bounding?.height ?? 300;
               if (!text || !leftOf) return [];
-              return [{ type: 'text', attrs: { x: 4, y: Math.min(paneH0 - 10, Math.max(10, y0 + h / 2)), text: `← ${text}${priceText ? ' ' + priceText : ''}`, align: 'left', baseline: 'middle' }, styles: { color: inkZ, size: 10, weight: '700' } }];
+              return [{ type: 'text', attrs: { x: 4, y: Math.min(paneH0 - 10, Math.max(10, y0 + h / 2)), text: `← ${text}${priceText ? ' ' + priceText : ''}`, align: 'left', baseline: 'middle' }, styles: { ...groundTextStyle(), color: inkZ, size: 10, weight: '700' } }];
             }
             const ink = inkZ;
             /* A LABELLED ZONE OFF THE VISIBLE PRICE WINDOW STILL SHOWS (QA drawings audit #1263: at 390 px the supply zone sat above the visible prices, so the strategy drew nothing in view): its label goes to the pane edge it lies beyond, with its price and an arrow, the same idea as the Target / Stop labels. Unlabelled zones (the S/R bands) are left alone. */
             const paneH = bounding?.height ?? 300, yBottom = y0 + Math.max(h, 1);
             if (text && (yBottom < 0 || y0 > paneH)) {
               const above = yBottom < 0, off = 10 + (slot ?? 0) * 12;
-              return [{ type: 'text', attrs: { x: x1 - 4, y: clearOfSrTags(above ? Math.min(paneH - 10, off) : Math.max(10, paneH - off), above ? 6 : -6, srTagCenters(chartRef.current, srTagPricesRef.current), 4, paneH - 4), text: `${text}${priceText ? ' ' + priceText : ''} ${above ? '↑' : '↓'}`, align: 'right', baseline: above ? 'top' : 'bottom' }, styles: { color: ink, size: 10, weight: '700' } }];
+              return [{ type: 'text', attrs: { x: x1 - 4, y: clearOfSrTags(above ? Math.min(paneH - 10, off) : Math.max(10, paneH - off), above ? BOX_HALF_H : -BOX_HALF_H, srTagCenters(chartRef.current, srTagPricesRef.current), 4, paneH - 4), text: `${text}${priceText ? ' ' + priceText : ''} ${above ? '↑' : '↓'}`, align: 'right', baseline: above ? 'top' : 'bottom' }, styles: { ...groundTextStyle(), color: ink, size: 10, weight: '700' } }];
             }
             /* THE LABEL SITS AT THE ZONE'S FAR EDGE, RIGHT END (#1263 box 9, then box 91). The Buy / Sell triangle of the signal candle sits on the PRICE side of the zone (a long's marker is below the candle's low, which is
                just above a demand zone's top), so a label above a demand zone's top covered it (box 91, "Demand" on top of the Buy marker). Demand: under the BOTTOM edge, right-aligned. Supply mirrors it: above the TOP
@@ -2038,7 +2014,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
             return [
               { type: 'rect', attrs: { x: x0, y: y0, width: x1 - x0, height: Math.max(h, 1) }, styles: { style: 'stroke_fill', color: withAlpha(ink, 0.14), borderColor: ink, borderSize: 1 } },
               /* NO TEXT FIGURE FOR AN UNLABELLED ZONE (the Draw Structure box's S/R bands are created with text ''): an empty text was drawn anyway, and klinecharts gave it its default blue chip, an 8 x 18 px blue bar at the right end of every band (PM 2026-12-24, seen left of the box labels in the SELL picture). */
-              ...(text ? [{ type: 'text', attrs: { x: x1 - 4, y: demand ? y0 + Math.max(h, 1) + 3 : y0 - 3, text, align: 'right', baseline: demand ? 'top' : 'bottom' }, styles: { color: ink, size: 10, weight: '700' } }] : []),
+              ...(text ? [{ type: 'text', attrs: { x: x1 - 4, y: demand ? y0 + Math.max(h, 1) + 3 : y0 - 3, text, align: 'right', baseline: demand ? 'top' : 'bottom' }, styles: { ...groundTextStyle(), color: ink, size: 10, weight: '700' } }] : []),
             ];
           },
         });
@@ -2057,7 +2033,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
             const amber = resolveCssColor('var(--amber)');
             return [
               { type: 'rect', attrs: { x: 0, y: top, width: w, height: Math.max(bot - top, 1) }, styles: { style: 'stroke_fill', color: withAlpha(amber, 0.14), borderColor: withAlpha(amber, 0.45), borderSize: 1 } },
-              { type: 'text', attrs: { x: 6, y: Math.min(paneH - 4, bot - 3), text, align: 'left', baseline: 'bottom' }, styles: { color: amber, size: 10, weight: '700' } },
+              { type: 'text', attrs: { x: 6, y: Math.min(paneH - 4, bot - 3), text, align: 'left', baseline: 'bottom' }, styles: { ...groundTextStyle(), color: amber, size: 10, weight: '700' } },
             ];
           },
         });
@@ -2152,7 +2128,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
             if (x1 <= x0) return [];
             const ink = resolveCssColor('var(--txt2)');
             /* EVERY TEXT OF THE BOX SITS ON AN OPAQUE BACKGROUND IN THE CHART'S OWN GROUND (PM 2026-12-24): klinecharts fills a text it is not told otherwise with its default blue (#1677ff) and 4 px of padding, so the chips covered each other's text and the entry line (the #598 bug, here on the box). Radius 0, no border, vertical padding set by us (BOX_TEXT_PAD), so the drawn box is exactly the box lib/boxLabelPlacement.ts judges. */
-            const boxText = { backgroundColor: resolveCssColor('var(--bg)'), borderSize: 0, borderRadius: 0, paddingTop: BOX_TEXT_PAD, paddingBottom: BOX_TEXT_PAD, paddingLeft: BOX_TEXT_PAD_X, paddingRight: BOX_TEXT_PAD_X };
+            const boxText = groundTextStyle();
             const green = d.grey ? ink : resolveCssColor('var(--green)'), red = d.grey ? ink : resolveCssColor('var(--red)');
             const out: Array<Record<string, unknown>> = [];
             const tagC = srTagCenters(chartRef.current, srTagPricesRef.current);   // the S/R tags the box labels must stay clear of
@@ -2175,19 +2151,19 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
             if (d.hasTarget && t && [t.x, t.y].every(isFinite)) {
               out.push({ type: 'rect', attrs: { x: x0, y: Math.min(e.y, t.y), width: x1 - x0, height: Math.max(Math.abs(e.y - t.y), 1) }, styles: { style: 'stroke_fill', color: withAlpha(green, 0.16), borderColor: green, borderSize: 1 } });
               const tp = pin(apart(t.y < e.y ? t.y + 3 : t.y - 3, t.y < e.y ? -1 : 1), d.targetText, 'T');
-              targetLabel = { y: keepSide(clearOfSrTags(tp.y, t.y < e.y ? 6 : -6, tagC, 10, H - 4), t.y < e.y), hang: t.y < e.y, above: t.y < e.y };
+              targetLabel = { y: keepSide(clearOfSrTags(tp.y, t.y < e.y ? BOX_HALF_H : -BOX_HALF_H, tagC, 10, H - 4), t.y < e.y), hang: t.y < e.y, above: t.y < e.y };
               out.push({ type: 'text', attrs: { x: outLab ? x1 + 6 : x1 - 4, y: targetLabel.y, text: tp.text, align: outLab ? 'left' : 'right', baseline: t.y < e.y ? 'top' : 'bottom' }, styles: { ...boxText, color: green, size: 10, weight: '700' } });
             }
             out.push({ type: 'rect', attrs: { x: x0, y: Math.min(e.y, s.y), width: x1 - x0, height: Math.max(Math.abs(e.y - s.y), 1) }, styles: { style: 'stroke_fill', color: withAlpha(red, 0.16), borderColor: red, borderSize: 1 } });
             const sp = pin(apart(s.y > e.y ? s.y - 3 : s.y + 3, s.y > e.y ? 1 : -1), d.stopText, 'S');
-            const stopLabel: BoxLabel = { y: keepSide(clearOfSrTags(sp.y, s.y > e.y ? -6 : 6, tagC, 10, H - 4), s.y < e.y), hang: s.y <= e.y, above: s.y < e.y };
+            const stopLabel: BoxLabel = { y: keepSide(clearOfSrTags(sp.y, s.y > e.y ? -BOX_HALF_H : BOX_HALF_H, tagC, 10, H - 4), s.y < e.y), hang: s.y <= e.y, above: s.y < e.y };
             out.push({ type: 'text', attrs: { x: outLab ? x1 + 6 : x1 - 4, y: stopLabel.y, text: sp.text, align: outLab ? 'left' : 'right', baseline: s.y > e.y ? 'bottom' : 'top' }, styles: { ...boxText, color: red, size: 10, weight: '700' } });
             out.push({ type: 'line', attrs: { coordinates: [{ x: outLab ? Math.max(0, x0 - 120) : x0, y: e.y }, { x: x1, y: e.y }] }, styles: { style: 'solid', color: ink, size: 1 } });
             /* THE ENTRY AND R:R TEXT FOLLOW THE LABELS (owner 2026-12-21): when the strategy's box puts its labels outside it, these two lines sit just right of the box, so `x0` inside this block is that edge; the Draw Structure box and a narrow chart keep the entry candle's own x0. */
             {
               const x0 = outLab ? x1 + 2 : Math.max(0, e.x);
               /* ENTRY AND R:R STAY ON THEIR SIDE OF THE STOP AND TARGET LABELS (QA run 51364719510, CB3 at 1280: "Entry" 37 px above the Stop label after a 7 px resize). Unchanged wherever the natural place keeps the order; see lib/boxLabelPlacement.ts. */
-              const placed = placeEntryAndRr(clearOfSrTags(e.y - 3, -6, tagC, 10, H - 4), clearOfSrTags(e.y + 3, 6, tagC, 10, H - 4), targetLabel ? [stopLabel, targetLabel] : [stopLabel], H, !d.entryLabelled, tagC);
+              const placed = placeEntryAndRr(clearOfSrTags(e.y - 3, -BOX_HALF_H, tagC, 10, H - 4), clearOfSrTags(e.y + 3, BOX_HALF_H, tagC, 10, H - 4), targetLabel ? [stopLabel, targetLabel] : [stopLabel], H, !d.entryLabelled, tagC);
               if (!d.entryLabelled) out.push({ type: 'text', attrs: { x: x0 + 4, y: placed.entry, text: narrow ? 'E' : d.entryText, align: 'left', baseline: 'bottom' }, styles: { ...boxText, color: ink, size: 10, weight: '700' } });
               if (d.rrText) out.push({ type: 'text', attrs: { x: x0 + 4, y: placed.rr, text: d.rrText, align: 'left', baseline: 'top' }, styles: { ...boxText, color: ink, size: 10, weight: '700' } });
             }

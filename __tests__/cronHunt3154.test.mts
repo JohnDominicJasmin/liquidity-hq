@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { outcomeTargetMs, intervalFor, closeAtOrBefore, STEP_MS } from '../lib/outcomePriceAt.ts';
 import { catchUpFloor, CATCH_UP_CANDLES } from '../lib/signalCatchUp.ts';
-import { resolveWindow } from '../app/api/alert-outcomes/resolve/route.ts';
+import { resolveWindow } from '../lib/alertOutcomesResolve.ts';
 
 const H = 3_600_000, M5 = 5 * 60_000;
 
