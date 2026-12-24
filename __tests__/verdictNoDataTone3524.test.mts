@@ -1,4 +1,4 @@
-/* QA: PR #3524 follow-up (PM 2026-12-24): EVERY VERDICT CELL WHOSE SHORT TEXT IS "No data" CARRIES data-tone="muted", ALSO WHEN ITS INPUTS STILL HOLD A BULLISH OR BEARISH VALUE.
+/* QA: PR #3524 follow-up (PM 2026-12-24): EVERY VERDICT CELL WHOSE SHORT TEXT IS "N/A" CARRIES data-tone="muted", ALSO WHEN ITS INPUTS STILL HOLD A BULLISH OR BEARISH VALUE.
  * Why: a failed read is not a view. The first picture of #3524 showed a green cell reading "No data" - that came from the test page only; Dev checked the builder by hand and it does this today. This pins it so it stays so.
  * The real components/ArenaVerdictRow.tsx is transpiled and run (as verdictNoData3524 does). For each of the six failure routes (AI read error, plan unknown, Confluence unavailable, EMA error, Timeframes unavailable, Strategy read failed)
  * the inputs are set to a failure AND to a bullish / bearish value at the same time (the stale value a failed read can leave behind: the AI text and tone, the EMA text and tone, the Confluence and Timeframes entries with tone bull / bear,
@@ -15,7 +15,7 @@ import ts from 'typescript';
 const read = (rel: string) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const EN = JSON.parse(read('lib/labelDefaults.en.json')) as Record<string, string>;
 const t = (k: string) => { if (typeof EN[k] !== 'string') throw new Error(`label ${k} is missing from lib/labelDefaults.en.json`); return EN[k]; };
-const NODATA = EN.ARENA_SCANNER_UNAVAILABLE_NARROW;
+const NODATA = EN.ARENA_VERDICT_UNAVAILABLE_SHORT;   /* "N/A" since #3524 head 8da3b9098 (it was the scanner's "No data") */
 
 const run = (source: string) => {
   const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
@@ -43,9 +43,11 @@ const inputs = (route: string, stale: Tone) => {
   if (route === 'ema') i.ema.error = true;
   if (route === 'timeframes') i.timeframes = { coin: 'BTC', state: 'unavailable', text: 'Bullish', tone: stale };
   if (route === 'strategy') { i.strategy.unavailable = true; i.strategy.failed = true; }
+  if (route === 'ema-ceiling') i.ema.aboveCeiling = true;
+  if (route === 'strategy-by-design') { i.strategy.unavailable = true; i.strategy.failed = false; }
   return i;
 };
-const ROUTES: Array<[string, string]> = [['ai', 'ai'], ['confluence-plan', 'confluence'], ['confluence', 'confluence'], ['ema', 'ema'], ['timeframes', 'timeframes'], ['strategy', 'strategy']];
+const ROUTES: Array<[string, string]> = [['ai', 'ai'], ['confluence-plan', 'confluence'], ['confluence', 'confluence'], ['ema', 'ema'], ['ema-ceiling', 'ema'], ['timeframes', 'timeframes'], ['strategy', 'strategy'], ['strategy-by-design', 'strategy']];
 const STALE: Tone[] = ['bull', 'bear', 'neutral'];
 
 const check = (api: ReturnType<typeof run>) => {
@@ -53,28 +55,28 @@ const check = (api: ReturnType<typeof run>) => {
   for (const [route, id] of ROUTES) for (const stale of STALE) {
     const cells = api.buildVerdictCells(inputs(route, stale));
     const failedCell = cells.find((c) => c.id === id);
-    if (!failedCell || failedCell.short !== NODATA) { bad.push(`${route}/${stale}: the ${id} cell is not a "No data" cell (short=${JSON.stringify(failedCell?.short)}): the route did not fail`); continue; }
-    for (const c of cells.filter((x) => x.short === NODATA)) if (c.tone !== 'muted') bad.push(`${route}/${stale}: the "No data" cell ${c.id} has tone "${c.tone}", not "muted"`);
+    if (!failedCell || failedCell.short !== NODATA) { bad.push(`${route}/${stale}: the ${id} cell is not an "N/A" cell (short=${JSON.stringify(failedCell?.short)}): the route did not fail`); continue; }
+    for (const c of cells.filter((x) => x.short === NODATA)) if (c.tone !== 'muted') bad.push(`${route}/${stale}: the "N/A" cell ${c.id} has tone "${c.tone}", not "muted"`);
     for (const c of cells.filter((x) => x.id !== id && x.short !== NODATA)) if (stale === 'bull' && ['ai', 'ema', 'strategy', 'confluence', 'timeframes'].includes(c.id) && c.text && c.tone === 'muted' && !/Loading|Not run|Sign|Pro|Auto/i.test(c.text)) bad.push(`${route}/${stale}: the healthy ${c.id} cell ("${c.text}") lost its tone (muted): a failure must not mute its neighbours`);
   }
   return bad;
 };
 
 test('T1. every "No data" cell is muted, whatever stale bullish / bearish / neutral value its inputs hold (6 routes x 3)', () => {
-  assert.equal(NODATA, 'No data', 'CONTROL: the short word moved');
+  assert.equal(NODATA, 'N/A', 'CONTROL: the short word moved');
   assert.deepEqual(check(run(SRC)), []);
 });
 
 test('T2. the row draws the cell\'s own tone and short word: data-tone={c.tone}, data-short from the same cell', () => {
   assert.match(SRC, /data-tone=\{c\.tone\}/, 'the verdict button does not render data-tone from the cell');
   assert.match(SRC, /data-short=/, 'the verdict button does not render the short word');
-  const failedHelper = SRC.match(/const failed = \(c: VerdictCell\) => \{([^}]*)\};/);
-  assert.ok(failedHelper, 'CONTROL: the failure helper `const failed = (c) => {...}` was not found');
+  const failedHelper = SRC.match(/const unavail = \(c: VerdictCell\) => \{([^}]*)\};/);
+  assert.ok(failedHelper, 'CONTROL: the helper `const unavail = (c) => {...}` was not found');
   assert.ok(!/\.tone\s*=/.test(failedHelper[1]), `the failure helper sets a tone (${failedHelper[1].trim()}): a failed read must keep the muted default`);
 });
 
 test('T3. CONTROL: a builder whose failure helper takes the tone from the stale value is caught', () => {
-  const planted = SRC.replace(/const failed = \(c: VerdictCell\) => \{[^}]*\};/, "const failed = (c: VerdictCell) => { c.text = unavailable; c.short = noData; c.tone = (i.ai.tone as VerdictCell['tone']); };");
+  const planted = SRC.replace(/const unavail = \(c: VerdictCell\) => \{[^}]*\};/, "const unavail = (c: VerdictCell) => { c.text = unavailable; c.short = na; c.tone = (i.ai.tone as VerdictCell['tone']); };");
   assert.notEqual(planted, SRC, 'CONTROL: the planted defect did not apply (the helper changed shape)');
   const bad = check(run(planted));
   assert.ok(bad.some((b) => /not "muted"/.test(b)), `the planted defect was not caught: ${bad.slice(0, 3).join(' | ')}`);
