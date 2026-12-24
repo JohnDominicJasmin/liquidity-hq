@@ -119,7 +119,7 @@ test('S1. slow RSI: 16 to 25 minutes old answered at once with ONE background re
 test('S2. fast RSI keeps 3 min + 60 s; a mostly failed refresh does not replace a servable slow table', { timeout: 120_000 }, async () => { assert.deepEqual(await fastProbe(loadReal), []); assert.deepEqual(await guardProbe(loadReal), []); });
 
 /* ═════════════ P: the proxy ═════════════ */
-type ProxyRoute = { GET: (req: NextRequest) => Promise<Response> };
+type ProxyRoute = { GET: (req: InstanceType<typeof NextRequest>) => Promise<Response> };
 const loadProxy = async (file = 'app/api/proxy/route.ts'): Promise<ProxyRoute> => (await import(`../${file}?x=${inst++}`)) as ProxyRoute;
 let ip = 1;
 const px = async (r: ProxyRoute, type = 'premium-index') => { const res = await r.GET(new NextRequest(`http://x/api/proxy?type=${type}`, { headers: { 'cf-connecting-ip': `203.0.114.${(ip++ % 250) + 1}` } })); let body: unknown = null; try { body = await res.json(); } catch { /* none */ } return { status: res.status, h: (k: string) => res.headers.get(k), body: body as Array<Record<string, unknown>> | null }; };
