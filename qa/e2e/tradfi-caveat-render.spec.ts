@@ -27,6 +27,9 @@ const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 async function open(page: Page, coin: string) {
   await gotoSignedIn(page, `/arena?coin=${coin}&tf=1h`);
   await page.waitForTimeout(12_000);
+  /* From 981 px the EMA card's checklist (where the six figures live: the SMA filter, the daily trend, the fast / mid / slow average and the price against EMA 50) is FOLDED behind "See all N checks" (approved layout, 2026-12-22), and a folded block is not in the page text. Open it before any scan. The live build has no such toggle: nothing to open. */
+  const tg = page.locator('button.ema-all-toggle[aria-expanded="false"]'); for (let i = 0; i < (await tg.count()); i++) await tg.nth(i).click({ timeout: 3000 }).catch(() => {});
+  await page.waitForTimeout(800);
 }
 const bodyText = (page: Page) => page.evaluate(() => document.body.innerText);
 
@@ -40,6 +43,63 @@ test.describe('#2196 shown TradFi rows carry their warning and the right currenc
       const page = await ctx.newPage();
       try { await installPaidAiFence(page); await fn(page); } finally { await ctx.close(); }
     });
+
+  /* T1t: NOTHING MAY DISAPPEAR (owner's rule). The live page showed six HK$ figures for HK0700 and six "$" figures for NVDA in the page text. The redesigned Arena puts panels in tabs whose content is not in the page text until the tab is open, so this opens EVERY tab
+   * (desktop: the wide tabs; phone-width tabs when they exist), takes the figures with their sign out of the text of each, and prints the inventory by the words in front of each figure (what the figure is called). It asserts the count the live page had. Run on the live
+   * build (it has no tabs: the page as opened is the inventory) and on the candidate: the two lists are compared by name. */
+  for (const coin of ['hk0700', 'nvda'] as const) run(`T1t. ${coin}: every figure the live page showed is found, with its sign, in some tab (inventory by name)`, async (page) => {
+    await open(page, coin);
+    const found = new Map<string, Set<string>>();   /* "label | figure" -> the tabs it was found in */
+    const scan = async (where: string) => {
+      const text = await bodyText(page);
+      for (const m of text.matchAll(/(HK)?\$\s?[\d,]+(?:\.\d+)?/g)) {
+        const idx = m.index ?? 0; const label = text.slice(Math.max(0, idx - 48), idx).replace(/\s+/g, ' ').trim().split(' ').slice(-4).join(' ');
+        const key = `${label} | ${m[0].replace(/\s+/g, '')}`; (found.get(key) ?? found.set(key, new Set()).get(key)!).add(where);
+      }
+    };
+    const unfold = async () => { const tg = page.locator('button.ema-all-toggle[aria-expanded="false"]'); const n = await tg.count(); for (let i = 0; i < n; i++) { await tg.nth(i).click({ timeout: 3000 }).catch(() => {}); } if (n) await page.waitForTimeout(700); return n; };
+    await scan('as opened'); if (await unfold()) await scan('as opened + See all checks');
+    for (const sel of ['[data-arena-tab-wide]', '[data-testid="arena-tabs"] [data-arena-tab]']) {
+      const tabs = page.locator(sel); const n = await tabs.count();
+      for (let i = 0; i < n; i++) { const t = tabs.nth(i); if (!(await t.isVisible().catch(() => false))) continue; const name = (await t.getAttribute('data-arena-tab-wide')) ?? (await t.getAttribute('data-arena-tab')) ?? String(i); await t.click({ timeout: 3000 }).catch(() => {}); await page.waitForTimeout(1500); await scan(`tab ${name}`); if (await unfold()) await scan(`tab ${name} + See all checks`); }
+    }
+    const want = coin === 'hk0700' ? /^HK\$/ : /^\$/;
+    const own = [...found.entries()].filter(([k]) => want.test(k.split(' | ')[1] ?? ''));
+    const names = own.map(([k, tabs]) => `${k} [${[...tabs].join(', ')}]`).sort();
+    console.log(`[tradfi T1t] ${coin}: ${own.length} signed figures:\n  ${names.join('\n  ')}`);
+    expect(own.length, `${coin}: only ${own.length} signed figures found in all tabs, even with the folded checklist opened (the live page had 6): a figure is in no tab`).toBeGreaterThanOrEqual(6);
+  });
+
+  /* EVERY CLICK HERE HAS A 3 s LIMIT. A click with no limit waits for the element to become clickable for as long as the TEST lasts, and `.catch` does not shorten that: on a phone the "See all checks" toggle also exists inside tabs that are not open, so it never becomes clickable, and the four T1p runs sat there until the 180 s limit (page closed). */
+  /* T1p: the phone, per coin and per HALF of the tabs, so each part ends well inside its limit. The six figures are in the Signals tab; the other half is scanned for the strict rule (no bare "$" before a price on HK0700). */
+  const HALVES: Array<[string, string[]]> = [['read, strategy, ribbon, signals', ['ai-read', 'strategy', 'ribbon', 'signals']], ['times, market, history', ['times', 'market', 'history']]];
+  for (const coin of ['hk0700', 'nvda'] as const) for (const [half, ids] of HALVES) test(`T1p. a PHONE (390x844), ${coin}, tabs ${half}`, async ({ browser }) => {
+    test.setTimeout(180_000);
+    const ctx = await signedInContext(browser, 'a', { viewport: { width: 390, height: 844 }, context: { hasTouch: true, isMobile: true } }); const page = await ctx.newPage();
+    try {
+      await installPaidAiFence(page); await open(page, coin);
+      const found = new Set<string>(); const bare: string[] = [];
+      const scan = async (where: string) => { const text = await bodyText(page); for (const m of text.matchAll(/(HK)?\$\s?[\d,]+(?:\.\d+)?/g)) { const idx = m.index ?? 0; found.add(`${text.slice(Math.max(0, idx - 48), idx).replace(/\s+/g, ' ').trim().split(' ').slice(-4).join(' ')} | ${m[0].replace(/\s+/g, '')}`); if (coin === 'hk0700' && !m[1] && !/[KMBT]$/.test(m[0])) bare.push(`${where}: ${text.slice(Math.max(0, idx - 24), idx + m[0].length + 3).replace(/\s+/g, ' ')}`); } };
+      const unfold = async () => { const tg = page.locator('button.ema-all-toggle[aria-expanded="false"]'); for (let i = 0; i < (await tg.count()); i++) await tg.nth(i).click({ timeout: 3000 }).catch(() => {}); };
+      for (const id of ids) { const t = page.locator(`[data-testid="arena-tabs"] [data-arena-tab="${id}"]`).first(); await t.scrollIntoViewIfNeeded({ timeout: 3000 }).catch(() => {}); await t.click({ timeout: 3000 }).catch(() => {}); await page.waitForTimeout(1200); await scan(id); await unfold(); await page.waitForTimeout(300); await scan(id); }
+      const want = coin === 'hk0700' ? /\| HK\$/ : /\| \$/; const own = [...found].filter((k) => want.test(k));
+      console.log(`[tradfi T1p] ${coin} [${half}]: ${own.length} signed figures:\n  ${own.sort().join('\n  ')}\n  bare $: ${JSON.stringify([...new Set(bare)].slice(0, 6))}`);
+      if (ids.includes('signals')) expect(own.length, `${coin} on a phone: only ${own.length} signed figures in the Signals tab (the live page had 6)`).toBeGreaterThanOrEqual(6);
+      expect([...new Set(bare)], `${coin}: a bare "$" before a price on the Hong Kong row`).toEqual([]);
+    } finally { await ctx.close().catch(() => {}); }
+  });
+
+  run('T1h. the Arena HEADER prints the HK0700 price as HK$ (a Hong Kong dollar price), and the BTC header price is a number with no HK$ (control: the header price element is found, holds a number). The runner has no Hong Kong price feed: /api/proxy?type=binance-futures-24hr is answered with a fixed 361.21 for HK0700', async (page) => {
+    await page.route('**/api/proxy**', async (r) => { const u = new URL(r.request().url()); if (u.searchParams.get('type') !== 'binance-futures-24hr') return r.fallback(); const row = (symbol: string, p: number) => ({ symbol, lastPrice: String(p), priceChangePercent: '1.2', highPrice: String(p * 1.02), lowPrice: String(p * 0.98), quoteVolume: '12345678' }); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([row('HK0700USDT', 361.21), row('HK0992USDT', 9.37), row('HK0625USDT', 7.1), row('HK1810USDT', 15.4)]) }); });
+    await open(page, 'btc');
+    const nv = page.locator('.arena-head-price').first(); await expect(nv, 'CONTROL: no header price on BTC (the price did not load or the header changed), so nothing can be said about HK0700').toBeVisible({ timeout: 30_000 });
+    const nvText = ((await nv.textContent()) ?? '').trim(); console.log(`[tradfi T1h] BTC header price: ${JSON.stringify(nvText)}`);
+    expect(nvText, 'CONTROL: the BTC header price holds no number').toMatch(/\d/); expect(nvText, 'the BTC header price must not carry HK$').not.toMatch(/HK\$/);   /* the approved header prints a US dollar price with no sign (PM, 2026-12-23); only Hong Kong dollar prices carry HK$ */
+    await open(page, 'hk0700');
+    const hk = page.locator('.arena-head-price').first(); await expect(hk, 'no header price on HK0700 (the price did not load or the header changed)').toBeVisible({ timeout: 30_000 });
+    const hkText = ((await hk.textContent()) ?? '').trim(); console.log(`[tradfi T1h] HK0700 header price: ${JSON.stringify(hkText)}`);
+    expect(hkText, 'the header prints the HK0700 price without its currency (HK$)').toMatch(/HK\$/);
+  });
 
   run('T1. HK0700 shows the HKD warning and HK$, and no HK price also appears behind a bare $', async (page) => {
     await open(page, 'hk0700');

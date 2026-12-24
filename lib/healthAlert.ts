@@ -19,6 +19,10 @@ const DOWN_AFTER = 3;
 // A source that is still down a day later gets one reminder, not one per hour.
 const RENOTIFY_MS = 24 * 60 * 60_000;
 
+/* THE MAIL SENDER IS NEVER REPORTED BY MAIL. A message that says "mail is down" travels by the thing that is down, so it can only be lost: from 2026-09-15 the sender answered 401 every time
+ * and this sweep recorded its own warning as delivered. Its state is read by /api/health (alerting_ok) and the daily health workflow opens a GitHub issue instead. */
+const MAIL_SOURCE = 'brevo:smtp';
+
 const STATE_KEY = 'api_health_alert_state';
 const SUPPRESS_KEY = 'api_health_alert_suppress';
 
@@ -66,6 +70,7 @@ export async function runHealthAlert(): Promise<HealthAlertResult> {
   const nextState: Record<string, string> = { ...state };
 
   for (const r of rows) {
+    if (r.source === MAIL_SOURCE) { delete nextState[r.source]; continue; }
     if (suppress.has(r.source)) {
       // Acknowledged-dead. Keep it off the email but do not pretend it is
       // healthy - the card still shows it red.
@@ -94,7 +99,8 @@ export async function runHealthAlert(): Promise<HealthAlertResult> {
   }
 
   let emailed = false;
-  if (newlyDown.length || recovered.length) {
+  const wanted = newlyDown.length > 0 || recovered.length > 0;
+  if (wanted) {
     emailed = await sendHealthAlertEmail({
       down: newlyDown.map(r => ({
         source: r.source,
@@ -105,6 +111,13 @@ export async function runHealthAlert(): Promise<HealthAlertResult> {
       })),
       recovered,
     });
+  }
+
+  /* A MAIL THAT DID NOT GO OUT IS NOT "NOTIFIED". The state was written as if it had, so a source that went down was never mailed again for 24 h and a
+   * recovery nobody heard about was forgotten. Put every entry this run changed for the mail back as it was: the next run tries again. */
+  if (wanted && !emailed) {
+    for (const r of newlyDown) { if (state[r.source] !== undefined) nextState[r.source] = state[r.source]; else delete nextState[r.source]; }
+    for (const source of recovered) nextState[source] = state[source];
   }
 
   // Written even when no email went out, so a suppression added since the last
