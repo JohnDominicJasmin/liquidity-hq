@@ -4,7 +4,7 @@ import { T } from '@/lib/tables';
 import { _exchangeGuardStats, exchangeDegraded } from '@/lib/exchangeGuard';
 import { checkCronAuth } from '@/lib/cronAuth';
 import { databaseSize } from '@/lib/dbSize';
-import { dataAges, usageAlarmAge, scanAges, alertingOk } from '@/lib/dataFreshness';
+import { dataAges, usageAlarmAge, scanAges, alertingOk, jobAges } from '@/lib/dataFreshness';
 
 export const dynamic = 'force-dynamic';
 
@@ -45,7 +45,7 @@ export const dynamic = 'force-dynamic';
  * `db_size` is { size_mb, cap_mb, percent } of the database plan's limit, or null when it
  * could not be read (lib/dbSize.ts, cached for an hour). It never changes `ok`.
  *
- * `data_age` is { news_s, econ_s, market_s, alarm_s, alert_s, signals_s } (alarm_s: the daily usage alarm; alert_s and signals_s: when the alert scanner and the signal tracker last ran): seconds since the scheduled jobs last wrote each, or null when it could not be read
+ * `data_age` is { news_s, econ_s, market_s, alarm_s, alert_s, signals_s, strategy_log_s, outcomes_s, refunds_s, reminder_s, macro_s, spend_s } (alarm_s: the daily usage alarm; alert_s and signals_s: when the alert scanner and the signal tracker last ran; the last six: when the strategy fire log, the outcome resolver, the AI refund retry, the trial reminder, the macro alert and the AI spend alert last ran OK; every key and its limit is in lib/scheduledJobs.json): seconds since the scheduled jobs last wrote each, or null when it could not be read
  * (lib/dataFreshness.ts, read once a minute). It never changes `ok`: the site is serving. .github/workflows/data-freshness.yml watches it.
  *
  * ONE READ PER 30 s, whoever calls. The result is cached in this process and
@@ -117,7 +117,7 @@ function currentCheck(): Promise<Check> {
 }
 
 export async function GET(req: Request) {
-  const [check, dbSize, ages, alarmS, scan, alerting] = await Promise.all([currentCheck(), databaseSize(), dataAges(), usageAlarmAge(), scanAges(), alertingOk()]);
+  const [check, dbSize, ages, alarmS, scan, alerting, jobs] = await Promise.all([currentCheck(), databaseSize(), dataAges(), usageAlarmAge(), scanAges(), alertingOk(), jobAges()]);
 
   /* #1649: the exchange breakers, read AT REQUEST TIME and never cached. A cached breaker state reads as current, which is worse
      than no instrument at all - it would have reported "healthy" through the whole of today's Bybit cooldown, and a blip shorter
@@ -140,7 +140,7 @@ export async function GET(req: Request) {
     checked_at: new Date(now).toISOString(),
     db_age_ms: dbAgeMs,
     db_size: dbSize,
-    data_age: { ...ages, alarm_s: alarmS, ...scan },
+    data_age: { ...ages, alarm_s: alarmS, ...scan, ...jobs },
     /* alerting_ok: true, false, or null (could not be read). Whether what warns us works; never changes `ok`. The daily health workflow opens its own issue on false. */
     alerting_ok: alerting,
     exchanges,
