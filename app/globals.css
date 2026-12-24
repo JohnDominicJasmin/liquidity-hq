@@ -10781,17 +10781,22 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
    The light theme uses the same roles; every glyph is at least 3 to 1 on its square. LOCK: a small solid amber padlock on a round cut-out in the page colour at the square's lower right corner. */
 .arena-head-caret { display: none; }
 @media (max-width: 980px) {
-  .arena-term-wrap { column-gap: 0; --rb-bg: #1a1e25; --rb-fg: var(--txt); --rb-fg-locked: #a3adba; --rb-quick-bg: #dba62b; --rb-quick-fg: #15120a; --rb-quick-locked-bg: #33290f; --rb-quick-locked-fg: #dba62b; --rb-lock: #dba62b; --rb-cut: var(--bg); --rb-ring: var(--txt); }
-  [data-theme="light"] .arena-term-wrap { --rb-bg: #dfe2e6; --rb-fg: var(--txt); --rb-fg-locked: #4f5663; --rb-quick-bg: #c99212; --rb-quick-fg: #15120a; --rb-quick-locked-bg: #f3e6c2; --rb-quick-locked-fg: #7a5600; --rb-lock: #8f4508; }
-  [data-design="terminal"] .arena-term-wrap .arena-run-row > button { padding: 6px !important; background: var(--rb-bg) !important; background-clip: content-box !important; border-radius: 15px !important; color: var(--rb-fg) !important; opacity: 1 !important; }
-  [data-design="terminal"] .arena-term-wrap .arena-run-row > button:has(.arena-ico-lock) { color: var(--rb-fg-locked) !important; }
-  [data-design="terminal"] .arena-term-wrap .arena-run-row > button.arena-quick-btn { background: var(--rb-quick-bg) !important; background-clip: content-box !important; color: var(--rb-quick-fg) !important; }
-  [data-design="terminal"] .arena-term-wrap .arena-run-row > button.arena-quick-btn:has(.arena-ico-lock) { background: var(--rb-quick-locked-bg) !important; background-clip: content-box !important; color: var(--rb-quick-locked-fg) !important; }
-  [data-design="terminal"] .arena-term-wrap .arena-run-row > button:focus-visible { outline: 2px solid var(--rb-ring); outline-offset: -4px; }
+  .arena-term-wrap { column-gap: 0; }
+  [data-design="terminal"] .arena-term-wrap .arena-run-row > button { padding: 6px !important; background: #1a1e25 !important; background-clip: content-box !important; border-radius: 15px !important; color: var(--txt) !important; opacity: 1 !important; }
+  [data-design="terminal"] .arena-term-wrap .arena-run-row > button:has(.arena-ico-lock) { color: #a3adba !important; }
+  [data-design="terminal"] .arena-term-wrap .arena-run-row > button.arena-quick-btn { background: #dba62b !important; background-clip: content-box !important; color: #15120a !important; }
+  [data-design="terminal"] .arena-term-wrap .arena-run-row > button.arena-quick-btn:has(.arena-ico-lock) { background: #33290f !important; background-clip: content-box !important; color: #dba62b !important; }
+  [data-design="terminal"] .arena-term-wrap .arena-run-row > button:focus-visible { outline: 2px solid var(--txt); outline-offset: -4px; }
   [data-design="terminal"] .arena-term-wrap .arena-run-row > button .arena-ico { width: 17px; height: 17px; }
-  [data-design="terminal"] .arena-term-wrap .arena-run-row > button .arena-ico-lock { top: auto; left: auto; right: 1px; bottom: 1px; width: 14px; height: 14px; border-radius: 50% !important; background: var(--rb-cut); color: var(--rb-lock); }
+  [data-design="terminal"] .arena-term-wrap .arena-run-row > button .arena-ico-lock { top: auto; left: auto; right: 1px; bottom: 1px; width: 14px; height: 14px; border-radius: 50% !important; background: var(--bg0); color: #dba62b; }
   /* THE COIN AND ITS PRICE: two lines beside the coin logo, the name and its arrow on top, the price and the change below. The text keeps 6 px from the first tap box; the name is shortened with an
      ellipsis before anything else gives, the price is never cut, and the header keeps its height (two lines of 18 px inside the 44 px row). */
+  /* the light theme: the same roles (every glyph at least 3 to 1 on its square) */
+  [data-theme="light"][data-design="terminal"] .arena-term-wrap .arena-run-row > button { background: #dfe2e6 !important; background-clip: content-box !important; }
+  [data-theme="light"][data-design="terminal"] .arena-term-wrap .arena-run-row > button:has(.arena-ico-lock) { color: #4f5663 !important; }
+  [data-theme="light"][data-design="terminal"] .arena-term-wrap .arena-run-row > button.arena-quick-btn { background: #c99212 !important; background-clip: content-box !important; }
+  [data-theme="light"][data-design="terminal"] .arena-term-wrap .arena-run-row > button.arena-quick-btn:has(.arena-ico-lock) { background: #f3e6c2 !important; background-clip: content-box !important; color: #7a5600 !important; }
+  [data-theme="light"][data-design="terminal"] .arena-term-wrap .arena-run-row > button .arena-ico-lock { color: #8f4508; }
   .arena-head > [data-testid="scanner-trigger"] { padding-right: 6px; box-sizing: border-box; }
   .arena-head > [data-testid="scanner-trigger"] > div:first-child { min-width: 0; max-width: 100%; }
   .arena-head > [data-testid="scanner-trigger"] > div:first-child > span[aria-hidden="true"]:last-child { display: none; }
@@ -10848,7 +10853,7 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-term-wrap .klc-toolbar .klc-more-btn, .arena-term-wrap .klc-toolbar .klc-layers-btn, .arena-term-wrap .klc-toolbar .klc-fullscreen-btn { width: 44px !important; min-width: 44px; height: 44px; min-height: 44px !important; padding: 0 !important; }
   .arena-term-wrap .klc-toolbar .klc-ico { display: block; }
   .arena-term-wrap .klc-toolbar .klc-btn-txt, .arena-term-wrap .klc-toolbar .klc-fs-text, .arena-term-wrap .klc-toolbar .klc-fs-glyph { display: none !important; }
-  [data-design="terminal"] .arena-term-wrap .klc-toolbar .klc-tf-btn.on { background: var(--txt) !important; color: var(--bg) !important; border-color: var(--txt) !important; font-weight: 700; }
+  [data-design="terminal"] .arena-term-wrap .klc-toolbar .klc-tf-btn.on { background: var(--txt) !important; color: var(--bg0) !important; border-color: var(--txt) !important; font-weight: 700; }
   /* THE OPEN LIST'S BUTTON (picture 11): a soft amber square behind its icon while the list is open, radius 8 (12 minus the 4 px padding), the tap box still 44 by 44. */
   [data-design="terminal"] .arena-term-wrap .klc-toolbar .klc-more-btn.on, [data-design="terminal"] .arena-term-wrap .klc-toolbar .klc-layers-btn.on { padding: 4px !important; background: #2a2415 !important; background-clip: content-box !important; border-radius: 12px !important; color: #dba62b !important; }
   [data-theme="light"][data-design="terminal"] .arena-term-wrap .klc-toolbar .klc-more-btn.on, [data-theme="light"][data-design="terminal"] .arena-term-wrap .klc-toolbar .klc-layers-btn.on { background: #f3e6c2 !important; background-clip: content-box !important; color: #7a5600 !important; }
