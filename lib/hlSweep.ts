@@ -4,6 +4,7 @@
  * with vaults taken out. Production sweeps all of them; every other service sweeps 20, because dev, qa and staging share one outbound address and
  * the venue's limit is per address (1,200 weight a minute; one account is weight 2).
  *
+ * WARM WITHOUT A VISITOR (2026-12-24). On production the market ingest job (app/api/market/ingest, every five minutes) also asks for the snapshot, so a sweep starts when the data is fifteen minutes old whether or not anybody is on the site; before, the first visitor after a quiet stretch met "not available" for the 12.5 minutes a sweep takes (the levels route refuses data older than 40 minutes).
  * HOW IT REFRESHES. The first request after the data is older than fifteen minutes starts a sweep and is answered with what there is (nothing yet,
  * or the last sweep). A sweep asks four accounts a second, about 40% of the limit while it runs; 3,000 accounts take about 12.5 minutes, so with a refresh every 15 minutes it is running most of the time, and a request that arrives while one runs starts nothing (the `running` guard). Nobody is waiting
  * on it, and a failed account is skipped, never counted as empty. */
