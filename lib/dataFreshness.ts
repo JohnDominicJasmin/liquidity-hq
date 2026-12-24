@@ -98,3 +98,32 @@ export async function scanAges(now: number = Date.now()): Promise<ScanAges> {
   const age = (at: number | null): number | null => (at === null ? null : Math.max(0, Math.round((Date.now() - at) / 1000)));
   return { alert_s: age(stamps.alert), signals_s: age(stamps.signals) };
 }
+
+/** Is every path that WARNS us working? `true` when the mail sender and the daily usage check have not failed twice in a row, `false` when either has, `null` when it could not be read (never "fine"). Reads
+ *  two api_health rows (sources 'brevo:smtp' and 'usage-alarm'); a source with no row has no evidence against it. A yes or no and nothing else: /api/health is public, so which one failed, and how, is on the admin page.
+ *  Added after 2026-12-23, when the sender had answered 401 since 2026-09-15 and every mail alert was lost (the warning included). One read a minute, one in flight. */
+let watchCached: { at: number; ok: boolean | null } | null = null;
+let watchReading: Promise<boolean | null> | null = null;
+async function readAlerting(): Promise<boolean | null> {
+  const ac = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = new Promise<null>((resolve) => { timer = setTimeout(() => { ac.abort(); resolve(null); }, READ_TIMEOUT_MS); });
+  try {
+    const q = getSupabaseAdmin().from(T.api_health).select('source, ok, consecutive_failures').in('source', ['brevo:smtp', 'usage-alarm']).retry(false).abortSignal(ac.signal);
+    const result = await Promise.race([q, timedOut]);
+    if (!result || result.error) return null;
+    const rows = (result.data ?? []) as { source: string; ok: boolean; consecutive_failures: number | null }[];
+    return !rows.some((r) => r.ok === false && (r.consecutive_failures ?? 0) >= 2);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+export async function alertingOk(now: number = Date.now()): Promise<boolean | null> {
+  if (watchCached && now - watchCached.at < CACHE_MS) return watchCached.ok;
+  watchReading ??= readAlerting()
+    .then((ok) => { watchCached = { at: Date.now(), ok }; return ok; })
+    .finally(() => { watchReading = null; });
+  return watchReading;
+}
