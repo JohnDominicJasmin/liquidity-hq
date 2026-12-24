@@ -118,7 +118,8 @@ test('K14. the column is ABSENT in production until the migration is applied, an
 test('S1. AuthProvider reads the period end and sets the role from planKindOfRow, not from the stored role alone', () => {
   const src = stripTsComments(read('components/AuthProvider.tsx'));
   assert.ok(/from\(T\.user_subscriptions\)\s*\.select\('role, trial_ends_at, current_period_end'\)/.test(src), 'the subscription read does not select current_period_end');
-  assert.ok(/setRole\(planKindOfRow\(data, Date\.now\(\)\) === 'pro' \? 'pro' : 'free'\)/.test(src), 'the role is not set from planKindOfRow');
+  /* #3530: the period end is a SERVER time, judged against the server's clock (serverNow), so a device clock that runs ahead cannot lapse a paid plan */
+  assert.ok(/setRole\(planKindOfRow\(data, serverNow\(\)\) === 'pro' \? 'pro' : 'free'\)/.test(src), 'the role is not set from planKindOfRow, judged by the server clock');
   assert.ok(!/setRole\(data\?\.role === 'pro'/.test(src), 'a stored-role-only setRole is back');
 });
 
