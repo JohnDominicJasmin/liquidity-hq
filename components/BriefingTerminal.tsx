@@ -358,12 +358,19 @@ export default function BriefingTerminal() {
 
   /* "BALANCED" IS ONLY SAID WHEN SOMETHING WAS MEASURED (data integrity): with no priced coin that has at least two of the three inputs (funding, long/short share, taker flow) the engine answers "not enough data", so an empty list means the data is not in yet, not that positioning is balanced. The store keeps refreshing, so the line gives way to the list by itself. */
   const positioningRead = coinRows.some(r => r.c?.price != null && r.c.price > 0 && r.sq.enough);
+  /* THE "NO SETUPS" LINE WAITS A MOMENT (frame log, #1185): the read is ready about 90 ms before the setups are, and the line flashed in that gap, moving everything below it 47 px and back. It is shown only once the empty answer has stood for 700 ms. */
+  const [emptyStands, setEmptyStands] = useState(false);
   const top3Setups = coinRows
     /* A FLOOR (PM audit A4). Any coin whose direction was not NEUTRAL entered, so a 20/100 reading (funding at the exchange default plus a 52% long
        share) was listed as a Long or Short setup. Only readings of 40 or more are listed. */
     .filter(r => r.sq.dir !== 'NEUTRAL' && r.sq.score >= TOP_SETUP_MIN_SCORE && r.c?.price != null && r.c.price > 0)
     .sort((a, b) => b.sq.score - a.sq.score)
     .slice(0, 3);
+  useEffect(() => {
+    if (top3Setups.length > 0 || !positioningRead) { setEmptyStands(false); return; }
+    const id = setTimeout(() => setEmptyStands(true), 700);
+    return () => clearTimeout(id);
+  }, [top3Setups.length, positioningRead]);
 
   /* THE NOTABLE SIGNALS, computed once: the chips below and the AI context read the same list (lib/briefingSignals.ts). */
   const notableRows = coinRows
@@ -458,7 +465,7 @@ export default function BriefingTerminal() {
           </Link>
         </div>
 
-        {!pricesLoaded || (!graceOver && !positioningRead && top3Setups.length === 0) ? (
+        {!pricesLoaded || (!graceOver && top3Setups.length === 0 && !emptyStands) ? (
           <div style={{ padding: '4px 0', minHeight: graceOver ? undefined : 91 }}>   {/* 91 px while the prices are awaited: two setup rows, the usual answer, so the panel does not push everything below it down by 49 px or more when they arrive (live-site audit #1185) */}
             {graceOver ? <ReadingGap loading={false} /> : (<>
             <SkeletonBar width="55%" height={13} style={{ marginBottom: 8 }} />
