@@ -25,6 +25,7 @@ for (const lang of ['ru', 'en']) {
         const name = (e: Element) => `${e.tagName.toLowerCase()}${typeof (e as HTMLElement).className === 'string' && (e as HTMLElement).className.trim() ? '.' + (e as HTMLElement).className.trim().split(/\s+/).slice(0, 2).join('.') : ''}${(e.textContent ?? '').trim() ? ' "' + (e.textContent ?? '').trim().slice(0, 18) + '"' : ''}`;
         const last = new Map<Element, number>();
         let lastPad = '', lastTop = NaN, primed = false;
+        const hmap = new Map<Element, number>(); let hprimed = false;
         const loop = () => {
           const tb = document.querySelector('.klc-toolbar');
           const main = document.querySelector('#main-content');
@@ -45,6 +46,17 @@ for (const lang of ['ru', 'en']) {
           }
           /* the page's own top room (padding of <main>, the CSS variables that feed it) and where the chart toolbar starts: a change here is room made by CSS, not by a sibling growing */
           if (main) { const cs = getComputedStyle(main), rs = getComputedStyle(document.documentElement); const pad = [cs.paddingTop, rs.getPropertyValue('--appbar-h').trim(), rs.getPropertyValue('--banner-h').trim(), rs.getPropertyValue('--strip-h').trim(), rs.getPropertyValue('--ticker-h').trim()].join('|'); const top = tb ? Math.round(tb.getBoundingClientRect().top) : NaN; if (pad !== lastPad || top !== lastTop) { if (wd.__ch.length < 80 && (pad !== lastPad || (Number.isFinite(lastTop) && Math.abs(top - lastTop) >= 2))) wd.__ch.push({ t: Math.round(performance.now()), el: 'MAIN padding|appbar|banner|strip|ticker = ' + pad + ' ; toolbar top', from: Number.isFinite(lastTop) ? lastTop : -1, to: Number.isFinite(top) ? top : -1 }); lastPad = pad; lastTop = top; } }
+          /* EVERY element in <main>: when one changes height by 10 px or more (or appears with 10 px or more), log it; the DEEPEST ones are the source of a push */
+          if (main && tb) {
+            const frame: Array<{ e: Element; from: number; to: number }> = [];
+            for (const e of Array.from(main.querySelectorAll('*'))) {
+              if (e.closest('.klc-canvas-wrap, canvas, svg')) continue;
+              const h = Math.round(e.getBoundingClientRect().height); const pv = hmap.get(e); hmap.set(e, h);
+              if (hprimed && Math.abs(h - (pv ?? 0)) >= 10 && getComputedStyle(e).position !== 'fixed') frame.push({ e, from: pv ?? -1, to: h });
+            }
+            hprimed = true;
+            if (frame.length && wd.__ch.length < 80) { const deepest = frame.filter((x) => !frame.some((y) => y.e !== x.e && x.e.contains(y.e))).slice(0, 5); for (const x of deepest) wd.__ch.push({ t: Math.round(performance.now()), el: 'HEIGHT ' + name(x.e), from: x.from, to: x.to }); }
+          }
           requestAnimationFrame(loop);
         };
         requestAnimationFrame(loop);
@@ -56,7 +68,7 @@ for (const lang of ['ru', 'en']) {
         await page.locator('.klc-toolbar').first().waitFor({ state: 'attached', timeout: 60_000 });
         await page.waitForTimeout(8000);
         const ch = await page.evaluate(() => (window as unknown as { __ch: Array<{ t: number; el: string; from: number; to: number }> }).__ch);
-        console.log(`[ABOVE] ${lang} #${n}: ${JSON.stringify(ch.filter((x) => Math.abs(x.to - x.from) >= 2 || x.el.startsWith("MAIN")))}`);
+        console.log(`[ABOVE] ${lang} #${n}: ${JSON.stringify(ch.filter((x) => Math.abs(x.to - x.from) >= 2 || x.el.startsWith("MAIN") || x.el.startsWith("HEIGHT")))}`);
       } finally { await ctx.close().catch(() => {}); }
     }
   });
