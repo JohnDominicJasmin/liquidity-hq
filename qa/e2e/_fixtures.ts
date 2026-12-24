@@ -479,3 +479,21 @@ export async function installNewsBar(page: Page, opts: { delayMs?: number; headl
   });
   return () => hits; /* how many news reads were answered: 0 means the interception never matched (a red then says so instead of "no bar") */
 }
+
+/* LIQUIDATION ROWS SO THE CHART'S LIQ BUTTON IS THERE, AS ON THE LIVE SITE (PM 2026-12-24: the local database has none, so the Liq button, one of the toolbar's widest, never showed in any run, and a toolbar that fits without it may not fit with it).
+ * The page reads stored liquidation events from the database REST host (components/LiqFeed readStored: coin, side, usd, price, source, ts, per_token); the read is answered here with 40 rows for BTC and ETH over the last 20 hours,
+ * spread around the synthetic price, so the Liq button shows. `delayMs` holds the answer back so the button ARRIVES after the page has painted (a toolbar that goes from one row to two when it does shows up as layout shift).
+ * Returns a counter of the reads answered (0 means the interception never matched). Call BEFORE the first goto. Nothing is written anywhere. */
+export async function installLiqRows(page: Page, opts: { delayMs?: number } = {}): Promise<() => number> {
+  const now = Date.now();
+  const rows = Array.from({ length: 40 }, (_, i) => ({ coin: i % 4 === 3 ? 'ETH' : 'BTC', side: i % 2 ? 'long' : 'short', usd: 40_000 + ((i * 37_000) % 900_000), price: i % 4 === 3 ? 2_300 + ((i * 17) % 200) : 44_000 + ((i * 197) % 7_000), source: i % 3 ? 'BN' : 'BB', ts: now - (i + 1) * 28 * 60 * 1000 }));
+  let hits = 0;
+  await page.route((u) => u.href.includes('/rest/v1/') && /\/(?:lhq_(?:dev_)?)?liq_events$/.test(u.pathname), async (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
+    hits++;
+    if (opts.delayMs) await new Promise((r) => setTimeout(r, opts.delayMs));
+    const offset = Number(new URL(route.request().url()).searchParams.get('offset') ?? 0);
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(offset > 0 ? [] : rows) });
+  });
+  return () => hits;
+}

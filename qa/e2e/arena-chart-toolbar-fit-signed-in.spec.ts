@@ -5,7 +5,7 @@
 import { test, expect } from '@playwright/test';
 import { signedInContext, gotoSignedIn, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
-import { installSyntheticSocket } from './_fixtures';
+import { installSyntheticSocket, installLiqRows } from './_fixtures';
 import { sweep, widths, ranges } from './_toolbarFit';
 
 test.skip(!AUTH_READY, AUTH_SKIP_REASON);
@@ -20,7 +20,7 @@ for (const who of ['a', 'b'] as const) for (const lang of LANGS) {
     test.setTimeout(180_000);
     const ctx = await signedInContext(browser, who, { viewport: { width: 1280, height: 800 }, theme: 'dark' });
     await ctx.addInitScript((l) => { try { localStorage.setItem('lhq_lang_v1', l as string); localStorage.setItem('lhq_analytics_consent_v1', 'denied'); } catch { /* private */ } }, lang);
-    const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);
+    const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page); await installLiqRows(page);
     try {
       await gotoSignedIn(page, '/arena?coin=btc&tf=15m');
       await page.locator('[data-arena-part="chart-controls"]').first().waitFor({ state: 'visible', timeout: 60_000 });
@@ -30,6 +30,7 @@ for (const who of ['a', 'b'] as const) for (const lang of LANGS) {
       const examples = rows.filter((r) => r.faults.length).slice(0, 3).map((r) => ({ w: r.w, kids: r.kids, f: r.faults.slice(0, 2) }));
       console.log(`[TOOLBARFIT-IN] ${who === 'a' ? 'Pro' : 'Free'} ${lang}: ${JSON.stringify({ docLang, widthsRead: rows.length, faultRanges: ranges(rows, 20), examples })}`);
       expect(rows.filter((r) => r.present).length, 'the toolbar was not on the page').toBeGreaterThan(0);
+      expect(rows.find((r) => r.w === 1281 || r.w === 1301)?.hasLiq ?? rows[rows.length - 1].hasLiq, 'the Liq button is not in the toolbar: the check would not cover it').toBe(true);
       expect(rows.filter((r) => r.faults.length).map((r) => `${r.w}: ${r.faults[0].kind} ${r.faults[0].what} ${r.faults[0].box} ${r.faults[0].by}`), `toolbar faults from 981 px up (${who === 'a' ? 'Pro' : 'Free'}, ${lang})`).toEqual([]);
     } finally { await ctx.close().catch(() => {}); }
   });
