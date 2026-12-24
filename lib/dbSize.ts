@@ -9,6 +9,9 @@ import 'server-only';
 /** The free plan's database limit: 500 MB of database size per project. Source: https://supabase.com/pricing (Free plan row), read 2026-12-23. */
 export const DB_CAP_MB = 500;
 
+/** Warn at 80% of the plan's database limit (PM, 2026-12-23). Used by the daily usage alarm (app/api/usage-alarm/route.ts). */
+export const DB_ALARM_FRACTION = 0.8;
+
 export type DbSize = { size_mb: number; cap_mb: number; percent: number };
 
 const FRESH_MS = 60 * 60_000;

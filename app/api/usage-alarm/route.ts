@@ -3,14 +3,11 @@ import { checkCronAuth } from '@/lib/cronAuth';
 import { rowsOverThreshold } from '@/lib/supabaseUsage';
 import { sendUsageAlarmEmail } from '@/lib/email';
 import { recordApiHealth } from '@/lib/apiHealth';
-import { databaseSizeNow, DB_CAP_MB } from '@/lib/dbSize';
+import { databaseSizeNow, DB_CAP_MB, DB_ALARM_FRACTION } from '@/lib/dbSize';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
 
 export const dynamic = 'force-dynamic';
-
-/** Warn at 80% of the plan's database limit (PM, 2026-12-23). */
-export const DB_ALARM_FRACTION = 0.8;
 
 /* Cron-only, once a day (cron-job.org, header x-cron-secret, like the other scheduled routes). Emails the owner when the DATABASE SIZE is at 80% or more of the plan's limit (lib/dbSize.ts: 500 MB, the Free plan's
  * database size per project, from https://supabase.com/pricing, read 2026-12-23), or when the size could not be read (once per streak, see below).
