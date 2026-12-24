@@ -111,7 +111,7 @@ test('/api/health carries data_age, and stale or unreadable data never changes o
     /* RE-ANCHORED for #3390 and #3420: data_age carries alarm_s, alert_s and signals_s too; this stand-in has no api_health table, so it is unreadable, which is null (the alarm's own values are pinned in usageAlarmRecord3390.test.mts). */
     /* #3558 jobs-watched: data_age also carries one key per HEARTBEAT job of lib/scheduledJobs.json (the age of its last OK run), null while unreadable. The six names are pinned too, so dropping one from the list is seen here. */
     const heartbeatKeys = (JSON.parse(readFileSync(new URL('../lib/scheduledJobs.json', import.meta.url), 'utf8')).jobs as Array<{ heartbeat?: string; ageKey: string | null }>).filter((j) => j.heartbeat && j.ageKey).map((j) => j.ageKey as string);
-    assert.deepEqual([...heartbeatKeys].sort(), ['macro_s', 'outcomes_s', 'refunds_s', 'reminder_s', 'spend_s', 'strategy_log_s'], 'the heartbeat jobs of the list changed');
+    assert.deepEqual([...heartbeatKeys].sort(), ['jobwatch_s', 'macro_s', 'outcomes_s', 'refunds_s', 'reminder_s', 'spend_s', 'strategy_log_s'], 'the heartbeat jobs of the list changed');
     assert.deepEqual(body.data_age, { news_s: null, econ_s: 900_000, market_s: 300, alarm_s: null, alert_s: null, signals_s: null, ...Object.fromEntries(heartbeatKeys.map((k) => [k, null])) });
   } finally { globalThis.fetch = inner; }
 });
