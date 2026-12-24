@@ -52,23 +52,37 @@ const { T } = await import('../lib/tables.ts');
 const world = { census: [] as string[], failing: new Set<string>(), calls: 0, meta: 0 };
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const realFetch = globalThis.fetch;
+/* THE CENSUS READ IS FETCH (Supabase); THE VENUE IS node:https since #3556 (one keep-alive agent, lean headers): the stand-in replaces https.request and answers with IncomingMessage-like streams. */
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const req = input instanceof Request ? input : new Request(String(input), init);
   const url = new URL(req.url);
   if (url.origin === SUPA && url.pathname === `/rest/v1/${T.hl_census}`) return json(200, world.census.map((address) => ({ address })));
-  if (url.origin === 'https://api.hyperliquid.xyz' && url.pathname === '/info') {
-    const body = JSON.parse(await req.text()) as { type: string; user?: string };
-    if (body.type === 'metaAndAssetCtxs') { world.meta++; return json(200, [{ universe: [{ name: 'BTC' }] }, [{ markPx: '100000' }]]); }
-    if (body.type === 'clearinghouseState') {
-      world.calls++;
-      if (world.failing.has(body.user!)) return json(500, { error: 'boom' });
-      const n = Number(body.user!.slice(-4));
-      return json(200, { assetPositions: [{ position: { coin: 'BTC', szi: '1', positionValue: String(1000 * (n + 1)), liquidationPx: String(90000 - n) } }] });
-    }
-  }
   throw new Error(`stray request ${req.method} ${req.url}`);
 }) as typeof fetch;
-after(() => { globalThis.fetch = realFetch; });
+const httpsMod = (await import('node:https')).default;
+const { EventEmitter } = await import('node:events');
+const realHttpsRequest = httpsMod.request;
+(httpsMod as { request: unknown }).request = ((url: string | URL, _opts: unknown, cb: (res: unknown) => void) => {
+  if (String(url) !== 'https://api.hyperliquid.xyz/info') throw new Error(`stray https request ${String(url)}`);
+  const req = new EventEmitter() as InstanceType<typeof EventEmitter> & { end: (d: string) => void };
+  req.end = (data: string) => {
+    const body = JSON.parse(data) as { type: string; user?: string };
+    setImmediate(() => {
+      let status = 200; let payload: unknown;
+      if (body.type === 'metaAndAssetCtxs') { world.meta++; payload = [{ universe: [{ name: 'BTC' }] }, [{ markPx: '100000' }]]; }
+      else if (body.type === 'clearinghouseState') {
+        world.calls++;
+        if (world.failing.has(body.user!)) status = 500;
+        const n = Number(body.user!.slice(-4));
+        payload = { assetPositions: [{ position: { coin: 'BTC', szi: '1', positionValue: String(1000 * (n + 1)), liquidationPx: String(90000 - n) } }] };
+      } else { req.emit('error', new Error('stray venue request')); return; }
+      const res = new EventEmitter() as InstanceType<typeof EventEmitter> & { statusCode: number };
+      res.statusCode = status; cb(res); res.emit('data', Buffer.from(JSON.stringify(payload))); res.emit('end');
+    });
+  };
+  return req;
+}) as never;
+after(() => { globalThis.fetch = realFetch; (httpsMod as { request: unknown }).request = realHttpsRequest; });
 
 const addr = (n: number) => `0x${'0'.repeat(36)}${String(n).padStart(4, '0')}`;
 const realNow = Date.now;
@@ -85,7 +99,7 @@ async function sweepSequence(load: () => Promise<Hl>, n: number, failCounts: num
   const out: Array<{ accounts: number; at: number } | null> = [];
   for (const fails of failCounts) {
     world.failing = new Set(world.census.slice(0, fails));
-    offset += 11 * 60_000;                                  // past the 10 minute refresh and the 1 minute retry gap
+    offset += 23 * 60_000;                                  // past the 22 minute refresh and the 1 minute retry gap
     const before = world.calls;
     m.hlSnapshot();                                           // starts the sweep; answered with what there is
     for (let i = 0; i < 120 && world.calls - before < n; i++) await sleep(100);   // every account asked
