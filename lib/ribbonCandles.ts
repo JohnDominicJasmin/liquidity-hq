@@ -262,7 +262,9 @@ async function readSet(coin: string, tf: EMASignalTF, nowMs: number, limit: numb
     /* THE VENUE HAS ROLLED OVER when it also shows the NEW forming bar: until then its newest closed bar (by our clock) is still its forming bar, with the last trades possibly missing. OKX sends closed bars only. */
     const rolled = venue === 'okx' || candles.some(c => c.time >= bucket);
     const ready = rolled && candles.some(c => c.time === expectedLast);
-    const entry: CandleEntry = { candles, venue, fetchedAt: Date.now(), ready, complete: ready, retryAt: 0, limit, noLongUntil: 0 };
+    /* THE ENTRY CARRIES ITS REAL LENGTH, NOT THE LABEL IT WAS ASKED FOR (QA, 2026-12-24: OKX serves at most 300 closed candles, and a set recorded as the 1000 one was taken for a long set). A set shorter than asked has no older history to give, so a longer read of it is not tried again for this candle. */
+    const short = candles.length < limit;
+    const entry: CandleEntry = { candles, venue, fetchedAt: Date.now(), ready, complete: ready, retryAt: 0, limit: Math.min(limit, candles.length), noLongUntil: short ? Number.MAX_SAFE_INTEGER : 0 };
     if (ready) return entry;
     if (!best || candles[candles.length - 1].time > best.candles[best.candles.length - 1].time) best = entry;
   }
@@ -285,14 +287,16 @@ async function loadEntry(key: string, coin: string, tf: EMASignalTF, nowMs: numb
   /* A settled shorter set and a caller that needs more: ONE longer read from the same venue replaces it; a venue that refuses or is not ready gives way to a FULL set from the next venue, for everybody. */
   if (hit && needLong && settled(hit, nowMs) && hit.limit < LONG_SET_LIMIT) {
     if (nowMs < hit.noLongUntil) return hit;
-    let up = await readSet(coin, tf, nowMs, LONG_SET_LIMIT, [hit.venue]);
-    if (!up?.ready) {
-      const others = await readSet(coin, tf, nowMs, LONG_SET_LIMIT, CANDLE_VENUE_ORDER.filter(v => v !== hit.venue));
-      up = others?.ready ? others : null;
+    /* A LONGER READ REPLACES THE HELD SET ONLY WHEN IT IS READY AND REALLY LONGER than what is held (QA, 2026-12-24: a 299-candle OKX answer replaced a good 499-candle Binance set for every reader, and the 400 and 300 readers got fewer than they asked). OKX serves at most 300 candles, so it is never asked for a long read while a set is held. */
+    const longer = (e: CandleEntry | null): e is CandleEntry => !!e && e.ready && e.candles.length > hit.candles.length;
+    let up: CandleEntry | null = hit.venue === 'okx' ? null : await readSet(coin, tf, nowMs, LONG_SET_LIMIT, [hit.venue]);
+    if (!longer(up)) {
+      const others = await readSet(coin, tf, nowMs, LONG_SET_LIMIT, CANDLE_VENUE_ORDER.filter(v => v !== hit.venue && v !== 'okx'));
+      up = longer(others) ? others : null;
       if (up) reportHealth('candles:long-read', 'market', false, `${coin} ${tf}: ${hit.venue} did not give the long read, using ${up.venue}`);
     }
     if (up) { store(key, coin, tf, up); return up; }
-    hit.noLongUntil = nowMs + LONG_RETRY_MS;   /* nobody could give the long read: the shorter set stays, and it is not asked for again at once */
+    hit.noLongUntil = nowMs + LONG_RETRY_MS;   /* nobody could give a longer read: the held set stays, and it is not asked for again at once */
     return hit;
   }
   const fresh = await readSet(coin, tf, nowMs, needLong ? LONG_SET_LIMIT : BASE_SET_LIMIT, CANDLE_VENUE_ORDER);
