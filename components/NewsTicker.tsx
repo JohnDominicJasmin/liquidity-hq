@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState, useMemo } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useMemo } from 'react';
 import { useNews } from './NewsProvider';
 import { useNow } from '@/lib/useNow';
 import { useLabels } from '@/lib/labels';
@@ -105,8 +105,8 @@ export default function NewsTicker() {
   const newestTs = useMemo(() => sorted.reduce((m, a) => Math.max(m, a.ts), 0), [sorted]);
   const visible = sorted.length > 0 && newestTs > dismissedTs;
 
-  // Toggle body class so app-content top-padding can adjust
-  useEffect(() => {
+  // Toggle body class so the Arena can make room for the bar (--ticker-h, globals.css). A layout effect: the room is made before the frame that draws the bar, not a frame after it.
+  useLayoutEffect(() => {
     document.body.classList.toggle('ticker-on', visible);
     return () => document.body.classList.remove('ticker-on');
   }, [visible]);
