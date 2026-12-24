@@ -4076,6 +4076,9 @@ button.mb-brief-btn:disabled:not(.loading) { opacity: 1; background: var(--bg3);
   background: rgba(255,255,255,0.03); border: 0.5px solid var(--bdr);
   margin: 2px 0 10px;
 }
+/* The hidden copy of the notice that holds its room while the session is read (app/(main)/arena/page.tsx): drawn only from 981 px and only when no session is stored, never shown. */
+.arena-auth-ghost { display: none; }
+@media (min-width: 981px) { html:not([data-sess]) .arena-auth-ghost { display: block; visibility: hidden; pointer-events: none; } }
 /* THE STRATEGY CALL BOX's changing part (components/StrategyCallBox.tsx): keeps the height of the tallest call (verdict + a four-line reason + the invalidation line + the liquidity note) so the
    call arriving or changing pushes nothing below it. Taller on a phone, where the same text wraps to more lines. */
 /* Measured by QA on a CI build in English, Russian, Korean and Chinese (runs 43637299794 and 43639284647, with a seven-digit price in the invalidation line): the tallest possible call needs 264 px (Russian) in the
@@ -10239,6 +10242,12 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   /* The Confluence card goes through three heights while it loads (nothing, a 285 px skeleton, the card at 307 px); the box is 307 px from the first paint. */
   .arena-ws-rail > [data-arena-part="confluence"] { min-height: 307px; }
   .arena-ws-rail > [data-arena-part="confluence"][data-pro-closed="1"] { min-height: 0; }
+  /* THE CONFLUENCE BOX FROM THE FIRST PAINT, BY WHO IS LOOKING. Signed out (no stored session, known before the first paint) and a signed-in visitor whose last known plan was Free (html[data-plan], from this browser, never decides access) are going to see the plan card, which is taller than the 307 px of the loaded card, so the box takes the card's own height: a hidden copy of the card (`.arena-plan-ghost`, page.tsx) shares the grid cell with what the box shows until the plan is known. Whatever the language or font, the reserve is the card's own text. A last known plan of Pro reserves the loaded card's height (317 px on QA's runner; QA tunes it). No hint: 307 px as before, and one move when the plan arrives. */
+  .arena-plan-ghost { display: none; }
+  html:not([data-sess]) .arena-ws-rail > [data-arena-part="confluence"]:has(> .arena-plan-ghost), html[data-plan="free"] .arena-ws-rail > [data-arena-part="confluence"]:has(> .arena-plan-ghost) { display: grid; }
+  html:not([data-sess]) .arena-ws-rail > [data-arena-part="confluence"] > *, html[data-plan="free"] .arena-ws-rail > [data-arena-part="confluence"] > * { grid-area: 1 / 1; align-self: start; }
+  html:not([data-sess]) .arena-plan-ghost, html[data-plan="free"] .arena-plan-ghost { display: block; visibility: hidden; pointer-events: none; }
+  html[data-plan="pro"] .arena-ws-rail > [data-arena-part="confluence"] { min-height: 317px; }
   .arena-below-chart > [data-arena-part="read-counts"] { order: 20; }
   .arena-below-chart > [data-arena-part="price-alert-form"] { order: 40; }
   .arena-ws-rail > [data-arena-part="confluence"] { order: 50; display: block; }
