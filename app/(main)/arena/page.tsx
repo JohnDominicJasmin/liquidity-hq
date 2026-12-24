@@ -3466,8 +3466,9 @@ function ArenaContent() {
           </button>
         )}
         {/* THE PHONE'S FOURTH ICON FOR A SIGNED-OUT VISITOR: the same bell, locked, so the four icons never change places when the session arrives. It signs the visitor in (the Quick button's own locked path). Not drawn from 981 px. */}
-        {!user && !authLoading && (
-          <button className="arena-ask-grok-btn arena-set-alert-phone-out arena-deep-locked" style={{ width: 'auto', marginBottom: 0 }} aria-disabled="true" onClick={() => runGate.quick.onLocked()} title={t('ARENA_SET_ALERT_TITLE')}>
+        {/* THE PHONE'S FOURTH ICON FROM THE FIRST PAINT FOR A VISITOR WITH NO STORED SESSION (candidate for QA's runner numbers, Russian 390 px: it arrived at hydration, 44 px, and moved the chart 66 px): while the session is being read it is drawn already, in its own cell (column 5, row 1, whatever the pending placeholder before it counts as); for a visitor with a stored session (html[data-sess]) the pending placeholder holds the place and this one is not drawn (globals.css `.arena-phone-out-wait`). */}
+        {!user && (
+          <button className={`arena-ask-grok-btn arena-set-alert-phone-out arena-deep-locked${authLoading ? ' arena-phone-out-wait' : ''}`} style={{ width: 'auto', marginBottom: 0 }} aria-disabled="true" onClick={() => runGate.quick.onLocked()} title={t('ARENA_SET_ALERT_TITLE')}>
             <RunIcon kind="alert" />
             <span className="arena-ico-lock" aria-hidden="true"><Lock size={10} /></span>
             <span className="arena-btn-txt">{t('ARENA_SET_ALERT_BUTTON')}</span>

@@ -4123,6 +4123,8 @@ html[data-strat="1"] .strat-call-host { min-height: calc(8px + var(--strat-call-
 /* The Arena's Set Alert placeholder while the session resolves: drawn (disabled) only for a visitor with a stored session, so the button row has its final shape from the first paint. */
 .arena-set-alert-pending { display: none; }
 html[data-sess="1"] .arena-set-alert-pending { display: revert; }
+html[data-sess="1"] .arena-phone-out-wait { display: none !important; }
+html:not([data-sess]) .arena-set-alert-pending:has(+ .arena-phone-out-wait) { display: none !important; }
 /* The host of the usage meter (app/(main)/arena/page.tsx). `<html data-sess="1">` is set before first paint when a session is stored (components/RootDocument.tsx, `session-hint`), so a signed-in visitor has the
    meter's whole band (2 + 43 + 10 px) reserved from the FIRST paint instead of from the moment the session read resolves. flow-root so the slot's own margins stay inside the host. */
 .usage-meter-host { display: flow-root; }
@@ -10643,6 +10645,8 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-term-wrap .arena-run-row > button .arena-ico { display: block; }
   .arena-term-wrap .arena-run-row > button .arena-ico-lock { display: inline-flex; position: absolute; top: 3px; right: 3px; width: 14px; height: 14px; align-items: center; justify-content: center; border-radius: 50%; background: var(--bg2); color: var(--accent-2); }
   .arena-term-wrap .arena-run-row > .arena-set-alert-phone-out { display: inline-flex !important; }
+  .arena-term-wrap .arena-run-row > button.arena-set-alert-phone-out { grid-column: 5; grid-row: 1; order: 1; }   /* its own cell, not the child-index rule: the pending placeholder before it also counts as a child */
+  .arena-head-px { min-height: 33px; }   /* the price (15 px) and the change (11 px) lines, held before the price arrives */
   .arena-term-wrap .arena-run-row > button .arena-btn-txt { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
   .arena-term-wrap .arena-run-row > button[aria-busy="true"] .arena-ico { animation: arenaIcoPulse 1.1s ease-in-out infinite; }
   .arena-term-wrap .arena-run-row > :nth-child(n+5) { order: 10; grid-column: 1 / -1; }
