@@ -52,6 +52,10 @@ export function detectVwapReclaim(candles: readonly OHLCV[], ctx: StrategyContex
     let run = 0;
     for (let i = k - 1; i >= 0 && side(i) === -s; i--) run++;
     if (run < BELOW_BARS) continue;
+    /* A CALL ENDS WHEN A CLOSED CANDLE BREAKS ITS OWN LEVEL (PM 2026-12-24: 25 to 31% of this rule's calls were still shown one candle after a close back through their "wrong if" level, FRESH_BARS keeps a signal current for two candles whatever happened in between). The level is the VWAP on the signal candle (params.inv): a BUY ends on a later close below it, a SELL on a later close above it, and the strategy answers WAIT with the line still drawn. */
+    let ended = false;
+    for (let i = k + 1; i < m && !ended; i++) ended = s === 1 ? session[i].close < vwap[k] : session[i].close > vwap[k];
+    if (ended) continue;
     return {
       verdict: s === 1 ? 'buy' : 'sell', signalTimestamp: session[k].time, signalDir: s === 1 ? 'long' : 'short',
       params: { vwap: vwap[k], countBars: run, inv: vwap[k] },
