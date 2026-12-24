@@ -27,7 +27,7 @@ async function open(browser: import('@playwright/test').Browser, who: 'out' | 'b
     await page.goto('/arena?coin=btc&tf=15m', { waitUntil: 'domcontentloaded', timeout: 90_000 });
   } else {
     const auth = await import('./_auth');
-    ctx = await auth.signedInContext(browser, who, { viewport: { width: w, height: h }, theme, hasTouch: true, isMobile: true } as never);
+    ctx = await auth.signedInContext(browser, who, { viewport: { width: w, height: h }, theme, context: { hasTouch: true, isMobile: true } });
     await ctx.addInitScript(() => { try { localStorage.setItem('lhq_lang_v1', 'en'); localStorage.setItem('lhq_analytics_consent_v1', 'denied'); } catch { /* private */ } });
     page = await ctx.newPage();
     try { const f = await import('./_fixtures'); await f.installSyntheticSocket(page); } catch { /* no stand-in */ }
