@@ -111,6 +111,7 @@ export const PROD_READONLY_SPECS: ReadonlyArray<{ spec: string; needs: Needs; no
   { spec: 'public-site-audit', needs: 'none', note: 'the signed-out audit of every public page at 390 and 1280, dark and light: console errors, failed requests, broken images, sideways scroll, clipped text, layout shift, hidden-page mentions, internal link statuses; GETs only, nothing clicked or written' },
   { spec: 'nofail-sweep', needs: 'none', note: 'the no-failing-data sweep: every page signed out at 390 and 1280, GETs only, collects visible failing-data words and placeholders' },
   { spec: 'arena-chart-toolbar-fit', needs: 'none', note: 'signed-out /arena, five languages: one load each, then the window is resized 900-1600 px with no reload and every toolbar child is read (box and elementFromPoint); nothing clicked or written, no AI read' },
+  { spec: 'cls-arena-ru-3546', needs: 'none', note: 'signed-out /arena in Russian at 390 and 1280, three page loads each, layout-shift sources and what was added above them; page loads only, nothing clicked or written, no AI read' },
   { spec: 'prod-release-1124', needs: 'none', note: 'signed-out prod checks of release v2026.11.24: changelog entry, the Liq layer in the chart unit for PEPE / BONK / sats / tag / toshi / turbo (one local chip toggle), version; GETs only, nothing written, no AI read' },
   { spec: 'a11y', needs: 'none', note: 'route sweep: spends the per-IP rate limit, one worker' },
   { spec: 'arena-legacy-signals', needs: 'none' },
