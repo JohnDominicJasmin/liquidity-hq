@@ -10521,7 +10521,6 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-ws-rail .usage-inline { display: block !important; }
 }
 /* THE FIRST PAINT BEFORE THE FIT HAS RUN (the page is drawn from the server's HTML, in English, before ArenaHeadFit measures): up to 1199 px it is the own-line layout below, from 1200 px one line, which is where English ends (at 1280 and 1366 with the link shortened to its "?", the only change the fit then makes). */
-}
 @media (min-width: 981px) and (max-width: 1199px) {
   /* before the fit has run (and with no script): the own-line layout this range always had */
   .arena-head:not([data-hfit]) { flex-wrap: wrap; row-gap: 0; padding-top: 4px; }
