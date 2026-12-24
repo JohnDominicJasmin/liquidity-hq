@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { clockSkewMs } from './serverClock.ts';
 
 /**
  * Wall-clock time as React state, re-read on an interval.
@@ -32,4 +33,9 @@ export function useNow(intervalMs = 60_000): number {
     return () => clearInterval(id);
   }, [intervalMs]);
   return now;
+}
+
+/** The same, by the SERVER's clock (lib/serverClock.ts): for comparing with a stored server time such as a trial end or a paid period. A device clock that is ahead must not end a running trial on screen. */
+export function useServerNow(intervalMs = 60_000): number {
+  return useNow(intervalMs) - clockSkewMs();
 }
