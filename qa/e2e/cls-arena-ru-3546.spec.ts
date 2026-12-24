@@ -8,7 +8,7 @@ test.skip(!process.env.E2E_BASE_URL, 'dispatch-only: measures a deployed site (E
 
 const PAGES = ['/arena'];
 const WIDTHS = [390, 1280];
-const MODES = ['refused'] as const;
+const MODES = ['refused', 'cookie'] as const; // refused = language in localStorage only (as the before/after table); cookie = ALSO the lhq_lang cookie a visitor who picked Russian carries, so the server renders the page in Russian
 const REPEATS = [1, 2, 3];
 
 test.describe.configure({ mode: 'serial' });
@@ -29,6 +29,7 @@ for (const path of PAGES) for (const width of WIDTHS) for (const mode of MODES) 
       document.addEventListener('load', (ev) => { const el = ev.target as Element; if (el && el.tagName === 'IMG' && w.__imgs.length < 200) w.__imgs.push({ t: Math.round(performance.now()), el }); }, true);
       try { (document as unknown as { fonts: { addEventListener: (k: string, f: () => void) => void } }).fonts.addEventListener('loadingdone', () => { w.__fonts.push(Math.round(performance.now())); }); } catch { /* ignore */ }
     });
+    if (mode === 'cookie') await ctx.addCookies([{ name: 'lhq_lang', value: 'ru', url: process.env.E2E_BASE_URL! }]);
     const page = await ctx.newPage();
     if (mode === 'fed') await installSyntheticSocket(page);
     try {
