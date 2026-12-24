@@ -53,5 +53,6 @@ for (const width of WIDTHS) for (let n = 1; n <= LOADS; n++) {
       expect(last.w, `the final column is not the wide Arena column (${where})`).toBeGreaterThan(Math.min(width, 1000) * 0.85);
       expect(out.shiftsOnMain, 'a layout shift names main.app-content').toEqual([]);
     } finally { await ctx.close().catch(() => {}); }
+    if (process.env.E2E_BASE_URL) await new Promise((r) => setTimeout(r, 1500));
   });
 }
