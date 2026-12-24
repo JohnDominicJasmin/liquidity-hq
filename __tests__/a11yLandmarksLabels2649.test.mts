@@ -301,8 +301,8 @@ test('/help: the FAQ link is at least 24x24', () => {
 
 /* Beyond the PR's own claim (it says "phones"), same WCAG rule: the bar is `overflow: hidden`, so a 24px button inside a bar that is
    shorter is cut to the bar's height and its hit area is smaller than 24px. */
-/* KNOWN GAP, PM WAIVED 2026-11-19 for this release ("#2649 ticker 22 vs 24 px above 760: WAIVED"): the PR claims phones only, and the phone rule is pinned above. Kept as a todo so the gap stays visible (it reports as todo, it does not fail) until the base rule is 24px. */
-test('ticker buttons are not clipped by a shorter bar at any width (the bar is overflow:hidden)', { todo: 'PM waived for the release: base .news-ticker is 22px, .ticker-close 24px, clipped on desktop and at 761-767px' }, () => {
+/* WAS A TODO (PM waived the gap for the 2026-11 release, #2649); #3527 made the bar 25 px, so it is a plain test now: the base bar must be at least as tall as the buttons, or the buttons are cut. */
+test('ticker buttons are not clipped by a shorter bar at any width (the bar is overflow:hidden)', () => {
   assert.match(decl('.news-ticker', 'overflow') ?? '', /hidden/);
   const bar = px(decl('.news-ticker', 'height'));
   const btn = px(decl('.ticker-close', 'height'));

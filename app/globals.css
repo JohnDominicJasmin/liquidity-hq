@@ -50,10 +50,10 @@
      it is unchanged for the current design. */
   --strip-h: 0px;
 
-  /* THE NEWS BAR'S HEIGHT (22 px, 24 px on a phone; set below) and the room the Arena makes for it. --ticker-bar-h is what the bar is drawn at. --ticker-h is 0 while no bar is on screen and the bar's height
+  /* THE NEWS BAR'S HEIGHT (25 px: the 24 px buttons and the bar's own bottom line, #3527; keep it in step with `.news-ticker { height }` below) and the room the Arena makes for it. --ticker-bar-h is what the bar is drawn at. --ticker-h is 0 while no bar is on screen and the bar's height
      under body.ticker-on (components/NewsTicker.tsx sets the class while the bar is visible). The Arena's top padding, its sticky header's top and its chart height add --ticker-h, so the bar never covers
      the page and the room is given back when the bar is gone (PM, 2026-12-24: the bar is on screen about 7% of the time, so no permanent band). */
-  --ticker-bar-h: 22px;
+  --ticker-bar-h: 25px;
   --ticker-h: 0px;
 
   /* Terminal charcoal-black - no blue tint */
@@ -1370,7 +1370,7 @@ body[data-rpm-level="high"]::before {
 /* ── NEWS TICKER ── */
 .news-ticker {
   position: fixed; top: calc(var(--appbar-h) + var(--strip-h) + var(--banner-h)); left: 0; right: 0; z-index: 999;
-  height: 22px; display: flex; align-items: center; gap: 0;   /* keep in step with --ticker-bar-h (:root) */
+  height: 25px; display: flex; align-items: center; gap: 0;   /* 24px buttons + this bar's own 0.5px bottom line: the bar is overflow:hidden, so at 22 (and at 24) the buttons were cut. The page's top padding already reserves 32px for it, so nothing below moves.  Keep in step with --ticker-bar-h (:root). */
   background: #0a090e;                   /* fully opaque - no bleed-through */
   border-bottom: 0.5px solid rgba(255,255,255,0.06);
   overflow: hidden;
@@ -1405,7 +1405,7 @@ body[data-rpm-level="high"]::before {
   animation-duration: 60s; /* overridden inline */
 }
 .ticker-content span {
-  font-size: var(--fs-caption); font-weight: 500; line-height: 22px;
+  font-size: var(--fs-caption); font-weight: 500; line-height: 24px;
   white-space: nowrap; color: var(--txt2);
 }
 .ticker-red    .ticker-content span { color: rgba(252,165,165,0.88); }
@@ -1443,8 +1443,7 @@ body[data-rpm-level="high"]::before {
 
 @media (max-width: 760px) {
   /* 24px, not 19 (#1185, WCAG 2.5.8): the two buttons were 32x19 and 26x19 here. The page's top padding already reserves 32px for the bar, so the 5px costs no layout. */
-  .news-ticker { height: 24px; }
-  :root { --ticker-bar-h: 24px; }   /* keep in step with the 24px above */
+  .news-ticker { height: 25px; }
   .ticker-badge { font-size: 0.625rem; padding: 1px 5px; line-height: 12px; }
   .ticker-content span { font-size: var(--fs-micro); line-height: 24px; }
   .ticker-close { height: 24px; width: 32px; }
