@@ -2,7 +2,7 @@
  * (PM 2026-12-24: on the live site the toolbar's own buttons were drawn over each other, 990-1170 px in English, up to 1300 in Russian; Dev's Windows pictures show the last icons over Quick Research at 1280 in English).
  * One load per language (en, ko, zh, ru, ar) and font mode, then the window is resized from 900 to 1920 px in steps of 10 with no reload, and at each width every child of the toolbar is read (see _toolbarFit.ts):
  *   outside        a child's box is not inside the toolbar's box
- *   covered        a button is not the topmost thing at its middle and its four inner corners
+ *   covered        a button is not the topmost thing at its middle and its four inner corners, where the covering element's OWN box holds the point (its invisible 44 px tap zone reaching into the row above is counted as a note: tapZone)
  *   overlap        two buttons overlap by more than 2 px each way
  *   beyond-chart   a button's right edge is past the chart's box
  * "wide" mode adds a wider font (DejaVu Sans, Verdana) and letter spacing, as a stand-in for Windows text being about one step wider than the runner's; the printed font and the first toolbar button's width (at 1280)
