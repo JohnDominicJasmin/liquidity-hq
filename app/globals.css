@@ -10773,6 +10773,96 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 @keyframes arenaNoteOut { to { opacity: 0; visibility: hidden; } }
 @keyframes arenaIcoPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
 @media (prefers-reduced-motion: reduce) { .arena-term-wrap .arena-run-row > button[aria-busy="true"] .arena-ico { animation: none; } }
+/* THE PHONE HEADER, PICTURE 12 (owner, 2026-12-25), up to 980 px; desktop is unchanged.
+   FOUR BUTTONS: a 32 by 32 square painted inside a 44 by 44 tap box (padding 6 px, the colour clipped to the content box), corner radius 9 (15 minus the padding), the tap boxes side by side
+   with no gap, so their centres are 44 px apart and the last one ends at the page's right margin. The "[data-design] .arena-term-wrap *" rule near the top of this file sets every radius in the
+   Arena to 0 with !important; these selectors carry [data-design] too and are more specific, which is why the corners were square in every picture before.
+   COLOURS (dark): Quick #dba62b with a near-black bolt, Quick locked #33290f with an amber bolt, the other three #1a1e25 with light glyphs, #a3adba when locked. Nothing is half-transparent.
+   The light theme uses the same roles; every glyph is at least 3 to 1 on its square. LOCK: a small solid amber padlock on a round cut-out in the page colour at the square's lower right corner. */
+.arena-head-caret { display: none; }
+@media (max-width: 980px) {
+  .arena-term-wrap { column-gap: 0; --rb-bg: #1a1e25; --rb-fg: var(--txt); --rb-fg-locked: #a3adba; --rb-quick-bg: #dba62b; --rb-quick-fg: #15120a; --rb-quick-locked-bg: #33290f; --rb-quick-locked-fg: #dba62b; --rb-lock: #dba62b; --rb-cut: var(--bg); --rb-ring: var(--txt); }
+  [data-theme="light"] .arena-term-wrap { --rb-bg: #dfe2e6; --rb-fg: var(--txt); --rb-fg-locked: #4f5663; --rb-quick-bg: #c99212; --rb-quick-fg: #15120a; --rb-quick-locked-bg: #f3e6c2; --rb-quick-locked-fg: #7a5600; --rb-lock: #8f4508; }
+  [data-design="terminal"] .arena-term-wrap .arena-run-row > button { padding: 6px !important; background: var(--rb-bg) !important; background-clip: content-box !important; border-radius: 15px !important; color: var(--rb-fg) !important; opacity: 1 !important; }
+  [data-design="terminal"] .arena-term-wrap .arena-run-row > button:has(.arena-ico-lock) { color: var(--rb-fg-locked) !important; }
+  [data-design="terminal"] .arena-term-wrap .arena-run-row > button.arena-quick-btn { background: var(--rb-quick-bg) !important; background-clip: content-box !important; color: var(--rb-quick-fg) !important; }
+  [data-design="terminal"] .arena-term-wrap .arena-run-row > button.arena-quick-btn:has(.arena-ico-lock) { background: var(--rb-quick-locked-bg) !important; background-clip: content-box !important; color: var(--rb-quick-locked-fg) !important; }
+  [data-design="terminal"] .arena-term-wrap .arena-run-row > button:focus-visible { outline: 2px solid var(--rb-ring); outline-offset: -4px; }
+  [data-design="terminal"] .arena-term-wrap .arena-run-row > button .arena-ico { width: 17px; height: 17px; }
+  [data-design="terminal"] .arena-term-wrap .arena-run-row > button .arena-ico-lock { top: auto; left: auto; right: 1px; bottom: 1px; width: 14px; height: 14px; border-radius: 50% !important; background: var(--rb-cut); color: var(--rb-lock); }
+  /* THE COIN AND ITS PRICE: two lines beside the coin logo, the name and its arrow on top, the price and the change below. The text keeps 6 px from the first tap box; the name is shortened with an
+     ellipsis before anything else gives, the price is never cut, and the header keeps its height (two lines of 18 px inside the 44 px row). */
+  .arena-head > [data-testid="scanner-trigger"] { padding-right: 6px; box-sizing: border-box; }
+  .arena-head > [data-testid="scanner-trigger"] > div:first-child { min-width: 0; max-width: 100%; }
+  .arena-head > [data-testid="scanner-trigger"] > div:first-child > span[aria-hidden="true"]:last-child { display: none; }
+  .arena-head > [data-testid="scanner-trigger"] > div:first-child > button { display: grid !important; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: 18px 18px; grid-auto-rows: 0; gap: 0 8px !important; align-content: center; align-items: center; min-width: 0; height: 44px; }
+  .arena-head > [data-testid="scanner-trigger"] > div:first-child > button > span:nth-child(2) { display: contents !important; }
+  .arena-head > [data-testid="scanner-trigger"] > div:first-child > button > span:nth-child(2) > .coin-icon, .arena-head > [data-testid="scanner-trigger"] > div:first-child > button > span:nth-child(2) > :first-child { display: block !important; grid-column: 1; grid-row: 1 / span 2; width: 24px !important; height: 24px !important; }
+  .arena-head-name { grid-column: 2; grid-row: 1; display: flex; align-items: baseline; gap: 4px; min-width: 0; font-size: 15px; font-weight: 700; line-height: 18px; color: var(--txt); }
+  .arena-head-sym { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .arena-head-caret { display: inline; flex: none; font-size: 11px; color: var(--txt-dim); }
+  .arena-head-px { grid-column: 2; grid-row: 2; flex-direction: row !important; align-items: baseline !important; gap: 6px !important; min-width: 0; line-height: 18px !important; }
+  .arena-head-price { flex: none; line-height: 18px; }
+  .arena-head-chg { font-size: 12px; min-width: 0; line-height: 18px; }
+}
+/* THE PHONE CHART TOOLBAR, PICTURE 11 (owner, 2026-12-25): six timeframes, the arrow for "More timeframes" right beside them, then Layers (stacked sheets) and Fullscreen (four corners) at
+   the right end, each a 20 px icon in a 44 by 44 tap box with no border; desktop keeps its words. The chosen timeframe is filled and bold, not marked by colour alone. The two lists open on the
+   chart under the toolbar, never wider than the screen and at most half its height (they scroll inside); rows are 44 px. */
+.klc-ico { display: none; width: 20px; height: 20px; }
+.klc-pmenu { display: none; }
+@media (max-width: 980px) {
+  .arena-term-wrap .klc-toolbar { position: relative; }
+  .klc-pmenu { display: block; position: absolute; top: calc(100% + 2px); left: 4px; right: 4px; z-index: 60; max-height: min(50vh, 440px); overflow-y: auto; overscroll-behavior: contain; padding: 4px 0; background: var(--bg2); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5); }
+  [data-design="terminal"] .klc-pmenu { border-radius: 10px !important; }
+  [data-theme="light"] .klc-pmenu { background: var(--bg1); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18); }
+  .klc-pmenu-title { padding: 10px 14px 4px; font-size: 12px; color: var(--txt2); }
+  .klc-pmenu-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; padding: 0 14px; background: none; border: 0; color: var(--txt); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+  .klc-pmenu-row:disabled { color: var(--txt3); cursor: default; }
+  .klc-pmenu-row:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
+  .klc-pmenu-name { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+  .klc-pmenu-tf .klc-pmenu-name b { min-width: 30px; font-weight: 700; }
+  .klc-pmenu-tf.on { font-weight: 600; }
+  .klc-pmenu-check { width: 18px; height: 18px; flex: none; color: var(--txt); }
+  .klc-pmenu-knob { flex: none; position: relative; width: 36px; height: 20px; background: var(--bg4); box-shadow: inset 0 0 0 1.5px var(--txt3); }   /* the off track's edge is the 3 to 1 part of the switch */
+  .klc-pmenu-knob::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; background: var(--txt2); transition: transform 0.15s ease; }
+  [data-design="terminal"] .klc-pmenu-knob { border-radius: 10px !important; }
+  [data-design="terminal"] .klc-pmenu-knob::after { border-radius: 50% !important; }
+  .klc-pmenu-switch.on .klc-pmenu-knob { background: var(--accent-2); box-shadow: none; }
+  .klc-pmenu-row:disabled .klc-pmenu-knob { box-shadow: inset 0 0 0 1.5px var(--txt3); }
+  .klc-pmenu-row:disabled .klc-pmenu-knob::after { background: var(--txt3); }
+  .klc-pmenu-switch.on .klc-pmenu-knob::after { transform: translateX(16px); background: #fff; }
+  .klc-pmenu-tag { font-size: 11px; font-weight: 700; color: var(--accent-2); }
+  .klc-pmenu-sub { padding: 0 6px 6px; }
+  .klc-pmenu-sub .klc-draw-item { white-space: normal; }
+}
+@media (max-width: 980px) and (prefers-reduced-motion: reduce) { .klc-pmenu-knob::after { transition: none; } }
+@media (max-width: 640px) {
+  .arena-term-wrap .klc-toolbar .klc-tf-group { flex: 0 1 auto !important; }
+  .arena-term-wrap .klc-toolbar .klc-tf-btn { padding-left: 4px !important; padding-right: 4px !important; }   /* so the six fit from 352 px up (approved picture at 360 and 390); every one stays at least 24 px wide */
+  .arena-term-wrap .klc-toolbar .klc-layers-btn { margin-left: auto; }
+  .arena-term-wrap .klc-toolbar .klc-more-btn, .arena-term-wrap .klc-toolbar .klc-layers-btn, .arena-term-wrap .klc-toolbar .klc-fullscreen-btn { width: 44px !important; min-width: 44px; height: 44px; min-height: 44px !important; padding: 0 !important; }
+  .arena-term-wrap .klc-toolbar .klc-ico { display: block; }
+  .arena-term-wrap .klc-toolbar .klc-btn-txt, .arena-term-wrap .klc-toolbar .klc-fs-text, .arena-term-wrap .klc-toolbar .klc-fs-glyph { display: none !important; }
+  [data-design="terminal"] .arena-term-wrap .klc-toolbar .klc-tf-btn.on { background: var(--txt) !important; color: var(--bg) !important; border-color: var(--txt) !important; font-weight: 700; }
+  .arena-term-wrap .klc-toolbar .klc-more-btn.on, .arena-term-wrap .klc-toolbar .klc-layers-btn.on { color: var(--txt) !important; }
+  /* WHERE THE SIX DO NOT FIT (narrow phones) the row scrolls with the chosen one in view, and a soft edge on the clipped side says there is more (data-clip, set by the chart). */
+  .arena-term-wrap .klc-toolbar .klc-tf-group[data-clip="end"] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent); }
+  .arena-term-wrap .klc-toolbar .klc-tf-group[data-clip="start"] { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 20px), transparent); }
+  .arena-term-wrap .klc-toolbar .klc-tf-group[data-clip="both"] { -webkit-mask-image: linear-gradient(to right, transparent, #000 20px, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(to right, transparent, #000 20px, #000 calc(100% - 20px), transparent); }
+}
+/* NARROW PHONES (PM 2026-12-25, measured): components/ArenaPriceFit.tsx sets data-pfit on the coin block when the approved picture does not leave 6 px before the first tap box: "small" is
+   price 13 px, change 11 px, logo 20 px; "nologo" is the same without the logo; "nochg" keeps the logo and drops the change (it stays in the coin list and the Market tab). The price is never cut; 390 px looks as approved. */
+@media (max-width: 980px) {
+  .arena-head > [data-testid="scanner-trigger"][data-pfit] > div:first-child > button { column-gap: 6px !important; }
+  .arena-head > [data-testid="scanner-trigger"][data-pfit] > div:first-child > button > span:nth-child(2) > .coin-icon, .arena-head > [data-testid="scanner-trigger"][data-pfit] > div:first-child > button > span:nth-child(2) > :first-child { width: 20px !important; height: 20px !important; }
+  .arena-head > [data-testid="scanner-trigger"][data-pfit] .arena-head-px { gap: 4px !important; }
+  .arena-head > [data-testid="scanner-trigger"][data-pfit] .arena-head-price { font-size: 13px !important; }
+  .arena-head > [data-testid="scanner-trigger"][data-pfit] .arena-head-chg { font-size: 11px; }
+  .arena-head > [data-testid="scanner-trigger"][data-pfit="nochg"] .arena-head-chg { display: none !important; }
+  .arena-head > [data-testid="scanner-trigger"][data-pfit="nologo"] > div:first-child > button { grid-template-columns: minmax(0, 1fr) !important; column-gap: 0 !important; }
+  .arena-head > [data-testid="scanner-trigger"][data-pfit="nologo"] > div:first-child > button > span:nth-child(2) > .coin-icon, .arena-head > [data-testid="scanner-trigger"][data-pfit="nologo"] > div:first-child > button > span:nth-child(2) > :first-child { display: none !important; }
+  .arena-head > [data-testid="scanner-trigger"][data-pfit="nologo"] .arena-head-name, .arena-head > [data-testid="scanner-trigger"][data-pfit="nologo"] .arena-head-px { grid-column: 1; }
+}
 /* THE CHART'S HEIGHT ON A PHONE OR TABLET: the verdict row, the strategy row and the tab strip stay on the first screen (approved phone layout, 2026-12-22). The drag bar is drawn again so the reader can make the chart taller. */
 @media (max-width: 980px) {
   .arena-term-wrap .klc-canvas { height: clamp(288px, calc(100svh - 482px), 468px); } /* 12 px less: the drag bar is 12 px taller (28 px), so the block and the tabs below stay where they were */
@@ -10805,13 +10895,10 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-term-wrap .klc-toolbar .klc-more-btn, .arena-term-wrap .klc-toolbar .klc-layers-btn, .arena-term-wrap .klc-toolbar .klc-fullscreen-btn { background: none; border-color: transparent; color: var(--txt2); }
   .arena-term-wrap .klc-toolbar .klc-more-btn.on { color: var(--accent-2); }
   .arena-term-wrap .klc-toolbar .klc-tf-extra:not(.on) { display: none; }
-  .arena-term-wrap .klc-toolbar[data-more="1"] .klc-tf-extra { display: inline-flex; }
   .arena-term-wrap .klc-toolbar .klc-more-btn { display: inline-flex !important; flex: 0 0 auto; }
   .arena-term-wrap .klc-toolbar > .klc-ds-wrap, .arena-term-wrap .klc-toolbar > .klc-draw-wrap, .arena-term-wrap .klc-toolbar > .klc-sep { display: none !important; }
   /* 421 TO 640 PX (found in the nothing-lost audit, 2026-12-23): the layer buttons (EMA ribbon, RSI, S/R, Structure) and the other tool buttons came back at these widths and squeezed the timeframes to nothing. On a phone the toolbar has only the timeframes, More, Layers and Fullscreen; the layer switches are in the Strategy tab (Layers). */
   .arena-term-wrap .klc-toolbar > .klc-tool-btn:not(.klc-more-btn):not(.klc-layers-btn):not(.klc-fullscreen-btn) { display: none !important; }
-  .arena-term-wrap .klc-toolbar[data-more="1"] { flex-wrap: wrap; overflow: visible; }
-  .arena-term-wrap .klc-toolbar[data-more="1"] > .klc-ds-wrap { display: block !important; order: 6; }
   .arena-term-wrap .klc-toolbar > span[style*="margin-left"] { display: none; }
   .klc-toolbar .klc-layers-btn, .klc-toolbar .klc-fullscreen-btn { flex: 0 0 auto; }
 }
