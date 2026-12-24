@@ -44,6 +44,8 @@ export interface StrategyInputs {
   /** Closed BTC candles on the same timeframe (only needed for a needsBtc strategy on a coin other than BTC). Null when that read failed. */
   btcCandles?: readonly OHLCV[] | null;
   taker?: StrategyContext['taker'];
+  /** The reader got fewer closed candles than it asked for, below the venue's maximum: no older history (types.ts historyEnds). */
+  historyComplete?: boolean;
   fundingClass?: StrategyContext['fundingClass'];
   fundingPct?: number;
   oiChange6Pct?: number | null;
@@ -72,6 +74,7 @@ export function readStrategy(def: StrategyDef, inp: StrategyInputs, t: T): Strat
       coin: inp.coin, tf: inp.tf, tfMs: inp.tfMs,
       ...(wantsBtc && inp.btcCandles ? { btcCandles: inp.btcCandles } : {}),
       ...(inp.taker ? { taker: inp.taker } : {}),
+      ...(inp.historyComplete !== undefined ? { historyComplete: inp.historyComplete } : {}),
       ...(inp.fundingClass ? { fundingClass: inp.fundingClass, fundingPct: inp.fundingPct } : {}),
       oiChange6Pct: inp.oiChange6Pct ?? null,
       oiExtreme: inp.oiExtreme ?? null,
