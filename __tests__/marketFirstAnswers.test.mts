@@ -13,6 +13,10 @@ import { register } from 'node:module';
 import ts from 'typescript';
 import { isMarketHost, marketStandIn } from './_marketStandIn.mts';
 
+/* THE PROCESS MUST BE ABLE TO END (CI hang 2026-12-25: the unit job sat 19 minutes and was cancelled). A background refresh that was still running when the last test ended keeps sleeping on real timers while the clock is frozen, and a pending timer keeps node alive. Every timer made here is remembered; when the tests are over they are all let go (unref) and so is every later one, so a refresh left over cannot hold the process. */
+const realSetTimeout = globalThis.setTimeout; let testsOver = false; const liveTimers = new Set<ReturnType<typeof setTimeout>>();
+globalThis.setTimeout = ((fn: (...a: unknown[]) => void, ms?: number, ...rest: unknown[]) => { const h = realSetTimeout(fn, ms, ...rest); if (testsOver) h.unref(); else liveTimers.add(h); return h; }) as typeof setTimeout;
+
 register('data:text/javascript,' + encodeURIComponent(
   `export async function resolve(specifier, context, next) {
      if (specifier === 'server-only') return { url: 'data:text/javascript,', shortCircuit: true };
@@ -36,7 +40,7 @@ mock.method(console, 'log', () => {}); mock.method(console, 'warn', () => {}); m
 
 /* ═════════════ the world ═════════════ */
 const world = {
-  market: 'ok' as 'ok' | 'down' | 'banned', opens: [] as Array<() => void>, slowCalls: 0, fastCalls: 0, proxyCalls: 0, pv: 1, proxyMode: 'ok' as 'ok' | 'down', warmCalls: [] as Array<{ url: string; signal: unknown; cache: unknown }>,
+  market: 'ok' as 'ok' | 'down' | 'banned' | 'mostly', mostlyN: 0, opens: [] as Array<() => void>, slowCalls: 0, fastCalls: 0, proxyCalls: 0, pv: 1, proxyMode: 'ok' as 'ok' | 'down', warmCalls: [] as Array<{ url: string; signal: unknown; cache: unknown }>,
   warmMode: 'ok' as 'ok' | 'throwsSync' | 'never', gate: { fast: null as null | Promise<void>, slow: null as null | Promise<void>, proxy: null as null | Promise<void> }, stray: [] as string[],
 };
 const closeGate = (k: 'fast' | 'slow' | 'proxy') => { let open!: () => void; world.gate[k] = new Promise<void>((r) => { open = () => { world.gate[k] = null; r(); }; }); world.opens.push(open); return open; };
@@ -56,15 +60,20 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       if (fast) { world.fastCalls++; if (world.gate.fast) await world.gate.fast; } else { world.slowCalls++; if (world.gate.slow) await world.gate.slow; }
       if (world.market === 'down') return new Response('stand-in: exchange down', { status: 500 });
       if (world.market === 'banned') return new Response('stand-in: banned', { status: 418 });
+      if (world.market === 'mostly' && (world.mostlyN++ % 10) !== 0) return new Response('stand-in: mostly failing', { status: 500 });   /* one request in ten answers: more than none, under half */
     }
     if (world.proxyMode === 'down' && url.pathname.startsWith('/v5/market/tickers')) return new Response('down', { status: 500 });   /* the route falls back to Bybit when Binance fails: that is a success, so both must be down for a refresh to FAIL */
     const hit = marketStandIn(req, url, {}); if (hit) return hit;
   }
   world.stray.push(url.host); throw new Error(`stray request ${req.method} ${req.url}`);
 }) as typeof fetch;
-after(() => { globalThis.fetch = realFetch; mock.timers.reset(); });
+after(() => { globalThis.fetch = realFetch; mock.timers.reset(); testsOver = true; for (const h of liveTimers) h.unref(); });
 /* WHAT KEPT THE PROCESS ALIVE (CI stall, 2026-12-24): a refresh started in the background with the clock frozen sleeps for ever in lib/exchangeGuard's request window. So every test ends by banning the exchange (418 ends a pool at once), opening every gate and moving the clock for a moment. */
-async function drain() { world.market = 'banned'; for (const o of world.opens.splice(0)) o(); world.gate.fast = null; world.gate.slow = null; world.gate.proxy = null; world.warmMode = 'ok'; await withMovingClock(async () => { await real(900); }); }
+/* a refresh left running by the test that just ended must END before the next test starts: otherwise its requests are counted as the next test's (W1 read 92 slow requests it never made) and it can keep node alive. The exchange now answers 418 (the breaker trips and the remaining jobs fail at once), every gate is opened, and we wait until no request came for 600 ms (at most 15 s). */
+async function drain() {
+  world.market = 'banned'; for (const o of world.opens.splice(0)) o(); world.gate.fast = null; world.gate.slow = null; world.gate.proxy = null; world.warmMode = 'ok';
+  let last = -1; for (let i = 0; i < 25; i++) { const n = world.slowCalls + world.fastCalls + world.proxyCalls; if (n === last) break; last = n; await withMovingClock(async () => { await real(600); }); }
+}
 afterEach(async () => { await drain(); });
 async function withMovingClock<T>(fn: () => Promise<T>): Promise<T> { const id = setInterval(() => tick(20), 5); try { return await fn(); } finally { clearInterval(id); } }
 const settle = () => real(60);
@@ -113,7 +122,8 @@ const fastProbe = async (load: () => Promise<Rsi>): Promise<string[]> => {
 const guardProbe = async (load: () => Promise<Rsi>): Promise<string[]> => {
   /* the slow table is 20 minutes old (servable up to 25) and its background refresh mostly fails: the old table must stand */
   const bad: string[] = []; await resetCache(); const m = await load(); await withMovingClock(() => m.rsiGroups()); const filledAt = cache.cachedAt('market-rsi:slow') as number;
-  jump(20 * MIN); world.market = 'down'; await withMovingClock(async () => { await m.rsiGroups(); await real(900); });
+  jump(20 * MIN); world.market = 'mostly'; world.mostlyN = 0; await withMovingClock(async () => { await m.rsiGroups(); await real(900); });
+  { let last = -1; for (let i = 0; i < 40 && world.slowCalls !== last; i++) { last = world.slowCalls; await withMovingClock(async () => { await real(600); }); } }   /* the background refresh ends before the probe judges and before the next test */
   if (cache.cachedAt('market-rsi:slow') !== filledAt) bad.push('a refresh that mostly failed replaced the servable slow table (the guard must use the slow group\'s own 25-minute window)');
   world.market = 'ok'; return bad;
 };
@@ -167,7 +177,7 @@ const warmProbe = async (load: () => Promise<Warm>): Promise<string[]> => {
   const bad: string[] = [];
   for (const env of ['dev', 'qa', 'staging', undefined] as const) {
     await resetCache(); world.warmCalls = []; if (env === undefined) delete process.env.NEXT_PUBLIC_APP_ENV; else process.env.NEXT_PUBLIC_APP_ENV = env; const before = cache.cachedAt('market-rsi:slow'); const w = await load(); w.warmMarketReads(); await settle();
-    if (world.warmCalls.length || world.slowCalls || world.fastCalls) bad.push(`${String(env)}: the warm-up made requests outside production`); if (cache.cachedAt('market-rsi:slow') !== before) bad.push(`${String(env)}: the warm-up touched the RSI cache`);
+    if (world.warmCalls.length || world.slowCalls || world.fastCalls) bad.push(`${String(env)}: the warm-up made requests outside production (premium-index ${world.warmCalls.length}, slow ${world.slowCalls}, fast ${world.fastCalls})`); if (cache.cachedAt('market-rsi:slow') !== before) bad.push(`${String(env)}: the warm-up touched the RSI cache`);
   }
   process.env.NEXT_PUBLIC_APP_ENV = 'prod'; process.env.PORT = '4567'; await resetCache(); world.warmCalls = []; world.warmMode = 'ok'; const w = await load();
   let ret: unknown = 1; try { ret = w.warmMarketReads(); } catch { bad.push('warmMarketReads threw'); } if (ret !== undefined) bad.push('warmMarketReads returns a value (it must not be awaited)');
