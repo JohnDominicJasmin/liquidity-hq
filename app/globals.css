@@ -473,8 +473,8 @@ body::after {
   .app-content:has(.dashboard-grid) { max-width: none; }
   body:has(.dashboard-grid) .app-bar-inner { max-width: none; }
   /* The Arena runs the full width of the screen (owner, 2026-12-18): the page and the bar lift the 1340 cap, nothing else does. */
-  .app-content:has(.arena-ws) { max-width: none; }
-  body:has(.arena-ws) .app-bar-inner { max-width: none; }
+  .app-content:has(.arena-route) { max-width: none; }
+  body:has(.arena-route) .app-bar-inner { max-width: none; }
 
   .dashboard-grid {
     display: grid;
@@ -631,7 +631,7 @@ body::after {
    fallback expects (--arena-rail-clear is still measured by the Arena page, not set here). Below 981 px the
    workspace is one column and nothing here applies. */
 @media (min-width: 981px) and (max-width: 1099px) {
-  .app-content:has(.arena-ws) { max-width: none; padding-left: 20px; padding-right: 20px; }
+  .app-content:has(.arena-route) { max-width: none; padding-left: 20px; padding-right: 20px; }
 }
 
 /* ── COIN SIDEBAR (desktop) ── */
@@ -4525,7 +4525,7 @@ body.landing .feed-note, html[data-landing] .feed-note { padding: 0 16px 12px; }
   border: 0.5px solid var(--amber); background: linear-gradient(var(--amber-bg), var(--amber-bg)), var(--bg2); color: var(--txt);
   font-size: var(--fs-caption); }
 /* THE ARENA RESERVES THE CHIP'S ROOM (PM 2026-12-21; QA: the chart's top edge moved 35 px whenever the live feed dropped, a layout shift on the one page whose chart is the page). The chip is 26 px tall plus its 8 px margin, so the region keeps 34 px on a page that carries the Arena workspace and the chip appears inside it without moving anything; every other page keeps the empty, no-room region above. */
-body:has(.arena-term-wrap) .feed-status-region { min-height: 34px; }
+body:has(.arena-route) .feed-status-region { min-height: 34px; }
 /* The idle sign-out notice sits in the page's flow and pushes content down, so it cannot cover anything. */
 .st-save-toast.idle-notice { position: static; transform: none; animation: none; width: auto; max-width: 100%; margin: 0 0 8px; box-shadow: none; }
 /* Error: red token, an icon as well as the colour, and real buttons - so it
@@ -10253,7 +10253,7 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 .arena-head { display: contents; }
 .arena-verdicts, .arena-head-px, .arena-head-health, .arena-vghost, .arena-vghost-p { display: none; }
 @media (min-width: 981px) {
-  .app-content:has(.arena-ws) { padding-top: calc(var(--appbar-h) + var(--strip-h) + var(--banner-h) + 8px); }
+  .app-content:has(.arena-route) { padding-top: calc(var(--appbar-h) + var(--strip-h) + var(--banner-h) + 8px); }
   .arena-head { display: flex; align-items: center; gap: 16px; position: sticky; top: calc(var(--appbar-h) + var(--strip-h) + var(--banner-h)); z-index: 30; min-height: 52px; padding: 0 12px; margin: 0 0 6px; background: var(--bg2); }
   .arena-head > [data-arena-part="title-howto"], .arena-head > [data-arena-part="title-howto"] > div { display: contents !important; padding: 0 !important; }
   .arena-head > [data-arena-part="title-howto"] > div > div:first-child { order: 0; font-size: var(--fs-section); white-space: nowrap; }
@@ -10426,8 +10426,8 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-ws-a { margin: 0; }
   .arena-ws-a > .usage-auth-notice, .arena-ws-a > [data-arena-part="signin-notice"] { margin: 6px 0 0; }
   /* THE FEED CHIP DOES NOT RESERVE A 34 PX BAND OVER THE HEADER: it floats at the foot of the window while the feed is delayed, so the header starts right under the app bar. */
-  body:has(.arena-ws) .feed-status-region { min-height: 0; height: 0; overflow: visible; }
-  body:has(.arena-ws) .feed-status-chip { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); margin: 0; z-index: 60; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35); }
+  body:has(.arena-route) .feed-status-region { min-height: 0; height: 0; overflow: visible; }
+  body:has(.arena-route) .feed-status-chip { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); margin: 0; z-index: 60; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35); }
   /* THE "SETUP n/4" PILL docks in the free lane under the left column, so it covers no panel */
   body:has(.arena-ws-rail) .ob-checklist.ob-checklist-mini { right: auto; left: max(20px, calc((100vw - 1400px) / 2 + 20px)); bottom: 8px; }
   /* the toolbar's right end keeps its feed dot inside the box */
@@ -10649,9 +10649,9 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-term-wrap .arena-run-row .usage-inline { display: none !important; }
   .arena-term-wrap .arena-run-row .arena-sound-link { margin: 0; }
   /* THE BAND UNDER THE APP BAR IS GONE (PM, 2026-12-23): the page's own 32 px of top padding is 10 px, and the 34 px the feed-status line reserved is nothing (the chip floats above the bottom bar, as from 981 px) */
-  .app-content:has(.arena-term-wrap) { padding-top: calc(var(--appbar-h) + var(--strip-h) + var(--banner-h) + 10px); }
-  body:has(.arena-term-wrap) .feed-status-region { min-height: 0; height: 0; overflow: visible; }
-  body:has(.arena-term-wrap) .feed-status-chip { position: fixed; left: 50%; bottom: calc(72px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); margin: 0; z-index: 60; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35); }
+  .app-content:has(.arena-route) { padding-top: calc(var(--appbar-h) + var(--strip-h) + var(--banner-h) + 10px); }
+  body:has(.arena-route) .feed-status-region { min-height: 0; height: 0; overflow: visible; }
+  body:has(.arena-route) .feed-status-chip { position: fixed; left: 50%; bottom: calc(72px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); margin: 0; z-index: 60; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35); }
   /* the tab blocks: only the open tab's blocks are drawn */
   .arena-term-wrap[data-ptab="ai-read"] [data-ptp]:not([data-ptp="ai-read"]),
   .arena-term-wrap[data-ptab="strategy"] [data-ptp]:not([data-ptp="strategy"]),
