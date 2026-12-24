@@ -848,6 +848,22 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
     if (refocus && was) (was === 'tf' ? tfMoreBtnRef : layersBtnRef).current?.focus();
   }, []);
   useBackCloses(phoneMenu !== null, () => closePhoneMenu(true), 'chart-list');
+  /* THE TIMEFRAME LIST SITS UNDER ITS ARROW (picture 11): 150 px wide, centred on the arrow and kept inside the toolbar; the Layers list is right-aligned (CSS). Measured before paint. */
+  useLayoutEffect(() => {
+    const m = phoneMenuRef.current;
+    if (phoneMenu !== 'tf' || !m) return;
+    const place = () => {
+      const btn = tfMoreBtnRef.current; const bar = m.parentElement;
+      if (!btn || !bar) return;
+      const w = m.offsetWidth;
+      const b = btn.getBoundingClientRect(); const t = bar.getBoundingClientRect();
+      const centre = b.left + b.width / 2 - t.left - bar.clientLeft;
+      m.style.left = `${Math.round(Math.max(4, Math.min(bar.clientWidth - 4 - w, centre - w / 2)))}px`;
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [phoneMenu]);
   useEffect(() => {
     if (!phoneMenu) return;
     phoneMenuRef.current?.querySelector<HTMLElement>('button:not([disabled])')?.focus();
@@ -4539,7 +4555,7 @@ dsError
           />
         </span>
         {phoneMenu && (
-          <div ref={phoneMenuRef} className="klc-pmenu" role="dialog" aria-label={phoneMenu === 'tf' ? tl('CHART_MORE_TIMEFRAMES') : tl('CHART_SHOW_ON_CHART')}>
+          <div ref={phoneMenuRef} className={`klc-pmenu klc-pmenu-${phoneMenu}`} role="dialog" aria-label={phoneMenu === 'tf' ? tl('CHART_MORE_TIMEFRAMES') : tl('CHART_SHOW_ON_CHART')}>
             {phoneMenu === 'tf' ? PHONE_EXTRA_TFS.map(t => {
               const locked = isGatedTf(t) && entitlementStatus === 'not_entitled' && !entitlementsLoading;
               return (
@@ -4552,7 +4568,7 @@ dsError
                   onClick={() => { onTfChange?.(t); closePhoneMenu(true); }}
                 >
                   <span className="klc-pmenu-name"><b>{t}</b>{tl(TF_LONG_KEYS[t])}</span>
-                  {locked ? <Lock size={12} aria-hidden="true" /> : tf === t ? <svg className="klc-pmenu-check" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg> : null}
+                  {locked && <Lock size={12} aria-hidden="true" />}
                 </button>
               );
             }) : (<>

@@ -10812,7 +10812,7 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 .klc-pmenu { display: none; }
 @media (max-width: 980px) {
   .arena-term-wrap .klc-toolbar { position: relative; }
-  .klc-pmenu { display: block; position: absolute; top: calc(100% + 2px); left: 4px; right: 4px; z-index: 60; max-height: min(50vh, 440px); overflow-y: auto; overscroll-behavior: contain; padding: 4px 0; background: var(--bg2); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5); }
+  .klc-pmenu { display: block; position: absolute; top: calc(100% + 2px); right: 4px; z-index: 60; max-width: calc(100% - 8px); max-height: min(50vh, 440px); overflow-y: auto; overscroll-behavior: contain; padding: 4px 0; background: var(--bg2); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5); }
   [data-design="terminal"] .klc-pmenu { border-radius: 10px !important; }
   [data-theme="light"] .klc-pmenu { background: var(--bg1); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18); }
   .klc-pmenu-title { padding: 10px 14px 4px; font-size: 12px; color: var(--txt2); }
@@ -10821,7 +10821,12 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .klc-pmenu-row:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
   .klc-pmenu-name { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
   .klc-pmenu-tf .klc-pmenu-name b { min-width: 30px; font-weight: 700; }
-  .klc-pmenu-tf.on { font-weight: 600; }
+  /* WIDTHS AS DRAWN (picture 11): the timeframe list is 150 px, under its arrow (placed by the chart); the Layers list is 272 px, right-aligned, so the chart stays visible at its left and a
+     switched layer can be seen; 272 px holds the longest row in all five languages (Russian, measured). Narrower screens cap both at the toolbar's width. */
+  .klc-pmenu.klc-pmenu-tf { width: 150px; right: auto; }
+  .klc-pmenu.klc-pmenu-layers { width: 272px; }
+  .klc-pmenu.klc-pmenu-tf .klc-pmenu-row { padding: 0 12px; }
+  .klc-pmenu-tf.on { font-weight: 700; background: var(--bg4); }
   .klc-pmenu-check { width: 18px; height: 18px; flex: none; color: var(--txt); }
   .klc-pmenu-knob { flex: none; position: relative; width: 36px; height: 20px; background: var(--bg4); box-shadow: inset 0 0 0 1.5px var(--txt3); }   /* the off track's edge is the 3 to 1 part of the switch */
   .klc-pmenu-knob::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; background: var(--txt2); transition: transform 0.15s ease; }
@@ -10844,7 +10849,9 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-term-wrap .klc-toolbar .klc-ico { display: block; }
   .arena-term-wrap .klc-toolbar .klc-btn-txt, .arena-term-wrap .klc-toolbar .klc-fs-text, .arena-term-wrap .klc-toolbar .klc-fs-glyph { display: none !important; }
   [data-design="terminal"] .arena-term-wrap .klc-toolbar .klc-tf-btn.on { background: var(--txt) !important; color: var(--bg) !important; border-color: var(--txt) !important; font-weight: 700; }
-  .arena-term-wrap .klc-toolbar .klc-more-btn.on, .arena-term-wrap .klc-toolbar .klc-layers-btn.on { color: var(--txt) !important; }
+  /* THE OPEN LIST'S BUTTON (picture 11): a soft amber square behind its icon while the list is open, radius 8 (12 minus the 4 px padding), the tap box still 44 by 44. */
+  [data-design="terminal"] .arena-term-wrap .klc-toolbar .klc-more-btn.on, [data-design="terminal"] .arena-term-wrap .klc-toolbar .klc-layers-btn.on { padding: 4px !important; background: #2a2415 !important; background-clip: content-box !important; border-radius: 12px !important; color: #dba62b !important; }
+  [data-theme="light"][data-design="terminal"] .arena-term-wrap .klc-toolbar .klc-more-btn.on, [data-theme="light"][data-design="terminal"] .arena-term-wrap .klc-toolbar .klc-layers-btn.on { background: #f3e6c2 !important; background-clip: content-box !important; color: #7a5600 !important; }
   /* WHERE THE SIX DO NOT FIT (narrow phones) the row scrolls with the chosen one in view, and a soft edge on the clipped side says there is more (data-clip, set by the chart). */
   .arena-term-wrap .klc-toolbar .klc-tf-group[data-clip="end"] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent); }
   .arena-term-wrap .klc-toolbar .klc-tf-group[data-clip="start"] { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 20px), transparent); }
