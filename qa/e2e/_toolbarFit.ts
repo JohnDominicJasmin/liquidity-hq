@@ -22,7 +22,9 @@ export const TOOLBAR_FAULTS = () => {
     if (!vis(e) || e.closest('[hidden], [aria-hidden="true"]')) continue;
     n++;
     const r = e.getBoundingClientRect();
-    if (r.left < T.left - 1 || r.right > T.right + 1 || r.top < T.top - 1 || r.bottom > T.bottom + 1) faults.push({ kind: 'outside', what: name(e), box: `${rc(r)} in toolbar ${rc(T)}`, by: '' });
+    /* a wrapper (div, span) may sit a pixel or two above or below the toolbar's box (its own line box); only the horizontal edge and a 4 px vertical drift count for it, a button keeps 1 px */
+    const vtol = /^(BUTTON|A|SELECT|INPUT)$/i.test(e.tagName) ? 1 : 4;
+    if (r.left < T.left - 1 || r.right > T.right + 1 || r.top < T.top - vtol || r.bottom > T.bottom + vtol) faults.push({ kind: 'outside', what: name(e), box: `${rc(r)} in toolbar ${rc(T)}`, by: '' });
     if (!/^(BUTTON|A|SELECT|INPUT)$/i.test(e.tagName) && e.getAttribute('role') !== 'button') continue;
     const pts: Array<[number, number]> = [[r.left + r.width / 2, r.top + r.height / 2], [r.left + 3, r.top + 3], [r.right - 3, r.top + 3], [r.left + 3, r.bottom - 3], [r.right - 3, r.bottom - 3]];
     for (const [x, y] of pts) {

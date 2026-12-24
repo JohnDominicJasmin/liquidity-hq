@@ -52,7 +52,7 @@ for (const mode of MODES) for (const bar of BARS) for (const [w, h] of WIDTHS) {
         const out = await page.evaluate(() => { const wd = window as unknown as { __ls: Array<{ t: number; v: number; src: string[] }>; __hh: Array<{ t: number; h: number }> }; return { cls: Math.round(wd.__ls.reduce((a, s) => a + s.v, 0) * 1000) / 1000, shifts: wd.__ls.filter((s) => s.v > 0.01).sort((a, b) => b.v - a.v).slice(0, 4).map((s) => `${s.t}ms ${Math.round(s.v * 1000) / 1000} ${s.src.join(' + ')}`), hh: wd.__hh }; });
         console.log(`[RUSHEAD] ${mode} ${bar ? 'bar' : 'nobar'} ${w} #${n}: ${JSON.stringify({ cls: out.cls, headHeights: out.hh.map((x) => x.h), shifts: out.shifts })}`);
         if (out.cls >= 0.1) bad.push(`#${n}: layout shift ${out.cls} (${out.shifts[0] ?? ''})`);
-        const hs = out.hh.map((x) => x.h);
+        const hs = out.hh.map((x) => x.h).filter((x) => x > 0); /* 0 = the element is in the page but not laid out yet */
         if ((w === 1280 || w === 1440) && hs.length && Math.max(...hs) - Math.min(...hs) > 1) bad.push(`#${n}: the head changed height while loading (${hs.join(' > ')})`);
       } finally { await ctx.close().catch(() => {}); }
     }
