@@ -1,0 +1,59 @@
+/* THE ARENA CHART TOOLBAR FITS ITS BOX AND NOTHING COVERS IT (PM 2026-12-24: at 1280 px the toolbar's last icons ("?", fullscreen, the feed dot) were drawn over the Quick Research button).
+ * Shared by arena-chart-toolbar-fit.spec.ts (signed out; may be dispatched at the live site) and arena-chart-toolbar-fit-signed-in.spec.ts (Free and Pro fixtures).
+ * TOOLBAR_FAULTS runs in the page: for the toolbar ([data-arena-part="chart-controls"]) it returns, for every visible child and every visible button / link / select / input in it,
+ *   outside  the child's box is not inside the toolbar's box (1 px allowed)
+ *   covered  an interactive child is not what document.elementFromPoint returns at its middle and at four points 3 px inside its corners: something else (named) is drawn over it
+ * so "drawn over the Quick Research button" shows as the toolbar's icon being covered by, or covering, another control. */
+import type { Page } from '@playwright/test';
+
+export type ToolbarFault = { kind: 'outside' | 'covered'; what: string; box: string; by: string };
+
+export const TOOLBAR_FAULTS = () => {
+  const tb = document.querySelector('[data-arena-part="chart-controls"]') as HTMLElement | null;
+  if (!tb) return { present: false, kids: 0, faults: [] as Array<{ kind: 'outside' | 'covered'; what: string; box: string; by: string }> };
+  const T = tb.getBoundingClientRect();
+  const name = (e: Element) => `${e.tagName.toLowerCase()}${typeof (e as HTMLElement).className === 'string' && (e as HTMLElement).className.trim() ? '.' + (e as HTMLElement).className.trim().split(/\s+/).slice(0, 2).join('.') : ''}${e.getAttribute('aria-label') ? '[' + e.getAttribute('aria-label')!.slice(0, 20) + ']' : (e.textContent ?? '').trim() ? ' "' + (e.textContent ?? '').trim().slice(0, 14) + '"' : ''}`;
+  const rc = (r: DOMRect) => `${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}`;
+  const vis = (e: Element) => { const r = e.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return false; const cs = getComputedStyle(e); return cs.visibility !== 'hidden' && cs.display !== 'none' && Number(cs.opacity) > 0.02; };
+  const kids = new Set<Element>([...Array.from(tb.children), ...Array.from(tb.querySelectorAll('button, [role="button"], a, select, input'))]);
+  const faults: Array<{ kind: 'outside' | 'covered'; what: string; box: string; by: string }> = [];
+  let n = 0;
+  for (const e of kids) {
+    if (!vis(e) || e.closest('[hidden], [aria-hidden="true"]')) continue;
+    n++;
+    const r = e.getBoundingClientRect();
+    if (r.left < T.left - 1 || r.right > T.right + 1 || r.top < T.top - 1 || r.bottom > T.bottom + 1) faults.push({ kind: 'outside', what: name(e), box: `${rc(r)} in toolbar ${rc(T)}`, by: '' });
+    if (!/^(BUTTON|A|SELECT|INPUT)$/i.test(e.tagName) && e.getAttribute('role') !== 'button') continue;
+    const pts: Array<[number, number]> = [[r.left + r.width / 2, r.top + r.height / 2], [r.left + 3, r.top + 3], [r.right - 3, r.top + 3], [r.left + 3, r.bottom - 3], [r.right - 3, r.bottom - 3]];
+    for (const [x, y] of pts) {
+      if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
+      const top = document.elementFromPoint(x, y);
+      if (top && !e.contains(top)) { faults.push({ kind: 'covered', what: name(e), box: rc(r), by: name(top) }); break; }
+    }
+  }
+  return { present: true, kids: n, faults: faults.slice(0, 6) };
+};
+
+/** Widths from `from` to `to` in steps of `step`, and always `to`. */
+export function widths(from: number, to: number, step: number): number[] { const out: number[] = []; for (let w = from; w <= to; w += step) out.push(w); if (out[out.length - 1] !== to) out.push(to); return out; }
+
+/** Resize the window one width at a time (no reload) and read the toolbar at each. */
+export async function sweep(page: Page, ws: number[], height: number): Promise<Array<{ w: number; present: boolean; kids: number; faults: ToolbarFault[] }>> {
+  const rows: Array<{ w: number; present: boolean; kids: number; faults: ToolbarFault[] }> = [];
+  for (const w of ws) {
+    await page.setViewportSize({ width: w, height });
+    await page.waitForTimeout(350);
+    rows.push({ w, ...(await page.evaluate(TOOLBAR_FAULTS)) });
+  }
+  return rows;
+}
+
+/** The runs of widths at which the toolbar has a fault, as "981-1100, 1280" text. */
+export function ranges(rows: Array<{ w: number; faults: unknown[] }>, step: number): string {
+  const bad = rows.filter((r) => r.faults.length).map((r) => r.w);
+  if (!bad.length) return 'none';
+  const out: string[] = []; let a = bad[0], b = bad[0];
+  for (const w of bad.slice(1)) { if (w - b <= step) b = w; else { out.push(a === b ? `${a}` : `${a}-${b}`); a = b = w; } }
+  out.push(a === b ? `${a}` : `${a}-${b}`);
+  return out.join(', ');
+}
