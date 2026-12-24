@@ -2584,7 +2584,7 @@ function ArenaContent() {
       {/* ONE ROW (owner, PM spec 2026-11-18): the title and the help link only. The "LIVE · web + X" badge (jargon, and true only for Deep reads) and the subtitle
           (it repeated what the four buttons say) are gone; the hint box below still explains Quick vs Deep. Measured 37 px at 390, 40 px at 768 and 1280, en and ru (was ~75 at 1280). */}
       {/* THE HEADER STRIP (approved layout, 2026-12-22): from 981 px the title, the coin picker with its price and the verdict row are ONE sticky row; below that this wrapper is `display: contents` and the page is exactly what it was. */}
-      <div className="arena-head">
+      <div className="arena-head" suppressHydrationWarning>
       <div data-arena-part="title-howto" style={{ padding: '0.375rem 0 0.25rem' }}>
         {/* ONE ROW, NEVER TWO, SO THE FREE UPGRADE PILL ARRIVING MOVES NOTHING (CLS gate, QA run 43686322083: +0.316 at 1280 and +0.041 at 390, Free accounts only). The pill used to be 44 px tall in a row of about
             30 px, and on a phone it wrapped onto a row of its own when the plan resolved. Now the row does not wrap, the pill is 28 px (its 44 px touch target is the link around it, UpgradePillLink `tap`), and the live badge
