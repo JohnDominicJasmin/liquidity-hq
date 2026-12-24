@@ -11,7 +11,8 @@
  * element (the content is really covered). Content inside fixed elements, aria-hidden and sr-only text are not counted.
  * Local build only: the interception needs the database's REST host (NEXT_PUBLIC_SUPABASE_URL); a deployed site skips it. Runs in the default suite (signed out, no AI read, nothing written). */
 import { test, expect, type Page } from '@playwright/test';
-import { SUPABASE_URL } from './_auth';
+/* not imported from ./_auth: that module refuses to load when a deployed site is named without the fixtures' sign-in variables (this spec signs nobody in) */
+const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
 import { installNewsBar } from './_fixtures';
 
 /* On a runner build the database host comes from the environment; on a deployed site (E2E_BASE_URL) the page reads its own host, and the stand-in matches the table's path (/rest/v1/lhq_news) on any host, so the bar can be made to show there too (a read answered inside the browser; nothing is sent anywhere). */
