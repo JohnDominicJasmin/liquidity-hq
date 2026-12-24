@@ -72,10 +72,11 @@ jobs:
               SEEN=0; JUDGED=0
               while read -r job; do
                 SEEN=$((SEEN + 1))
-                KEY=$(echo "$job" | jq -r '.ageKey'); LABEL=$(echo "$job" | jq -r '.label'); LIMIT=$(echo "$job" | jq -r '.staleAfterS // empty'); REQ=$(echo "$job" | jq -r '.required // false')
+                KEY=$(echo "$job" | jq -r '.ageKey'); LABEL=$(echo "$job" | jq -r '.label'); LIMIT=$(echo "$job" | jq -r '.staleAfterS // empty'); REQ=$(echo "$job" | jq -r '.required // false'); HIDDEN=$(echo "$job" | jq -r '.hidden // false')
                 AGE=$(jq -r --arg k "$KEY" '.data_age[$k] // empty' /tmp/health.json)
                 if jq -e --arg k "$KEY" '.data_age | has($k)' /tmp/health.json >/dev/null 2>&1; then PRESENT=1; else PRESENT=0; fi
-                AGES="$AGES, $LABEL $( [ -n "$AGE" ] && echo "$(( AGE / 60 )) min" || echo unknown )"
+                # `hidden` leaves a job out of THIS LINE only (a job switched off on purpose, whose age is always old); its limit is still judged below, so a hidden job that has a limit cannot go silent.
+                if [ "$HIDDEN" != "true" ]; then AGES="$AGES, $LABEL $( [ -n "$AGE" ] && echo "$(( AGE / 60 )) min" || echo unknown )"; fi
                 [ -z "$LIMIT" ] && continue
                 if [ "$PRESENT" = 0 ] && [ "$REQ" != "true" ]; then continue; fi
                 JUDGED=$((JUDGED + 1))

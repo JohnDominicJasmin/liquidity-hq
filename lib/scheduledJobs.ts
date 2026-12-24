@@ -5,6 +5,8 @@ export interface ScheduledJob {
   id: string; label: string; route: string; every: string;
   ageKey: string | null; staleAfterS: number | null;
   required?: boolean; heartbeat?: string; note?: string;
+  /** Left out of the freshness workflow's ages line. Only where staleAfterS is null: a hidden job with a limit would be a stopped job that goes silent. */
+  hidden?: boolean;
 }
 export const SCHEDULED_JOBS: readonly ScheduledJob[] = list.jobs as ScheduledJob[];
 export const NOT_SCHEDULED_ROUTES: readonly string[] = list.notScheduled.map(n => n.route);
