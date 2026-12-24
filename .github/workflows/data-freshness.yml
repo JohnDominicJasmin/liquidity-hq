@@ -18,6 +18,7 @@ on:
     paths:
       - '.github/workflows/data-freshness.yml'
   schedule:
+    # A REQUEST, NOT A CLOCK: GitHub starts a scheduled run when it has room (49 runs between 8 and 24 Dec 2026, median gap 6 h 8 min, longest 20 h), so this is the second net; see docs/INFRASTRUCTURE.md.
     - cron: '*/15 * * * *'
   workflow_dispatch:
     inputs:
