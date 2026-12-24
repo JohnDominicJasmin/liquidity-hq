@@ -10521,11 +10521,6 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-ws-rail .usage-inline { display: block !important; }
 }
 /* THE FIRST PAINT BEFORE THE FIT HAS RUN (the page is drawn from the server's HTML, in English, before ArenaHeadFit measures): up to 1199 px it is the own-line layout below, from 1200 px one line, which is where English ends (at 1280 and 1366 with the link shortened to its "?", the only change the fit then makes). */
-/* RUSSIAN'S FIRST PAINT IS ALREADY ITS FINAL SHAPE (PM, 2026-12-24: layout shift 0.40-0.52 at 1280 in Russian). The Russian words are too wide for one line from 1200 to about 1600 px (the fit lands on the own-line layout there, and on one line from about 1600 px), so a first paint on one line grew the header by 28 px and sent the verdict row one line down and 566 px sideways when the fit ran, about a second in. `html[data-lang="ru"]` is set before paint from the stored language (components/RootDocument.tsx). Same rules as the own-line layout above; the fit still decides afterwards and only changes the header where Russian does fit on one line. */
-@media (min-width: 1200px) and (max-width: 1599px) {
-  html[data-lang="ru"] .arena-head:not([data-hfit]) { flex-wrap: wrap; row-gap: 0; padding-top: 4px; }
-  html[data-lang="ru"] .arena-head:not([data-hfit]) > .arena-verdicts { order: 5; flex: 1 0 100%; margin-left: 0; gap: 26px; padding-bottom: 4px; }
-  html[data-lang="ru"] .arena-head:not([data-hfit]) > [data-arena-part="title-howto"] > div > span { order: 3; }
 }
 @media (min-width: 981px) and (max-width: 1199px) {
   /* before the fit has run (and with no script): the own-line layout this range always had */

@@ -760,7 +760,6 @@ export const CHANGELOG: ChangelogEntry[] = [
     items: [
       "On the Arena, the news bar no longer covers the top of the page.",
       "The chart's buttons stay inside the chart at every window size.",
-      "In Russian, the Arena's header opens in its final shape and no longer jumps while the page loads.",
     ],
   },
   {
