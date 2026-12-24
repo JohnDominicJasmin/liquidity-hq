@@ -4,7 +4,7 @@ import type { CoinId } from './marketStore.ts';
 import { fetchOHLCV, TF_BN, TF_BY } from './useEMAStrategy.ts';
 import { TF_MS, dropForming, msUntilNextClose } from './candles.ts';
 import { findStrategy, type StrategyResult } from './strategies/index.ts';
-import { EMPTY_OVERLAY } from './strategies/types.ts';
+import { EMPTY_OVERLAY, candlesWanted, historyEnds } from './strategies/types.ts';
 import { coinKind } from './coins.ts';
 import { usCashOpen } from './marketHours.ts';
 import { strategyUnavailable, type Unavailable } from './strategies/availability.ts';
@@ -73,8 +73,9 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
       let failed = false;
       try {
         const wantsBtc = !!def.needsBtc && coin !== 'btc';
+        const wanted = candlesWanted(def, tfMs, Date.now());
         const [raw, btcRaw] = await Promise.all([
-          fetchOHLCV(coin, TF_BN[tf], TF_BY[tf], def.candleLimit ?? 300),
+          fetchOHLCV(coin, TF_BN[tf], TF_BY[tf], wanted),
           wantsBtc ? fetchOHLCV('btc', TF_BN[tf], TF_BY[tf], 300) : Promise.resolve(undefined),
         ]);
         if (cancelled) return;
@@ -94,7 +95,7 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
           const taker = def.needsTaker ? await fetchTakerMap(coin, TF_BN[tf], 300).catch(() => undefined) : undefined;
           if (cancelled) return;
           const shut = coinKind(coin) === 'stock' && !usCashOpen(Date.now());
-          const ctx = { coin, tf, tfMs, liqLevels: liqRef.current, btcCandles, ...(fc ?? {}), oiChange6Pct: oi?.oiChange6Pct ?? null, oiExtreme: oi?.oiExtreme ?? null, taker };
+          const ctx = { coin, tf, tfMs, historyComplete: historyEnds(closed.length, wanted), liqLevels: liqRef.current, btcCandles, ...(fc ?? {}), oiChange6Pct: oi?.oiChange6Pct ?? null, oiExtreme: oi?.oiExtreme ?? null, taker };
           /* THE CALL FIRST, THE PICTURE AFTER (owner, 2026-11-19: show it on the chart): the verdict and what a WAIT is watching are drawn at once; the arrows of the strategy's past signals come from replaying the
              same detector over the earlier candles, which can take a moment, so they are added in a second step and never delay the call. */
           const read = withWatchedDrawing(def, def.detect(closed, ctx), closed, ctx);

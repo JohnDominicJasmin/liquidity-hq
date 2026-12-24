@@ -6,6 +6,7 @@ import { fetchRibbonCandles, closedCandles, type EMASignalTF } from '@/lib/ribbo
 import { persistAlertFires, type FireForOutcome, type FireLogTally } from '@/lib/alertOutcomes';
 import { replayIndexes, mergedWithEarlier, rotationStart } from '@/lib/strategyReplay';
 import { STRATEGIES } from '@/lib/strategies';
+import { candlesWanted, historyEnds } from '@/lib/strategies/types';
 import { TF_MS } from '@/lib/candles';
 import { BINANCE_SYMS } from '@/lib/coins';
 
@@ -53,7 +54,8 @@ export async function GET(req: Request) {
     done++;
     const tfMs = TF_MS[tf];
     try {
-      const all = await fetchRibbonCandles(coin, tf as EMASignalTF, undefined, def.candleLimit);
+      const wanted = candlesWanted(def, tfMs, Date.now());
+      const all = await fetchRibbonCandles(coin, tf as EMASignalTF, undefined, wanted);
       const closed = closedCandles(all, tf as EMASignalTF);
       /* TOO FEW CANDLES IS UNKNOWN, NOT 'NO SIGNAL': counted as a failure of the pass, so the health row cannot read healthy on a silent venue. */
       if (closed.length < def.minCandles) { errors.push(`${def.id}/${coin}/${tf}: only ${closed.length} candles`); continue; }
@@ -79,7 +81,7 @@ export async function GET(req: Request) {
       for (const k of replayIndexes(closed.length, tfMs, def.minCandles)) {
         const upTo = closed.slice(0, k + 1);
         const at = closed[k].time;
-        const r = def.detect(upTo, { coin, tf, tfMs, btcCandles: btcAll?.filter(c => c.time <= at), taker });
+        const r = def.detect(upTo, { coin, tf, tfMs, historyComplete: historyEnds(closed.length, wanted), btcCandles: btcAll?.filter(c => c.time <= at), taker });
         if (r.verdict === 'wait' || !r.signalDir) continue;
         const id = `${r.signalDir}:${r.signalTimestamp ?? at}`;
         const closeAt = at + tfMs;
