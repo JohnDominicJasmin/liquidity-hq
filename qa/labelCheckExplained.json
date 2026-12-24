@@ -98,6 +98,24 @@
       "key": "FUNDING_EXTREME_COUNT",
       "kind": "placeholder",
       "exception": "dead key: no code reads it (the Funding page reads FUNDING_EXTREME_COUNT2); dead rows are removed in a sweep of their own (PM 2026-12-25)"
+    },
+    {
+      "locale": "ko",
+      "key": "ARENA_VERDICT_UNAVAILABLE_SHORT",
+      "kind": "missing",
+      "exception": "N/A is the same word in every language: no row on purpose, the English default serves all (PM decision 2026-12-25, #3524)"
+    },
+    {
+      "locale": "zh",
+      "key": "ARENA_VERDICT_UNAVAILABLE_SHORT",
+      "kind": "missing",
+      "exception": "N/A is the same word in every language: no row on purpose, the English default serves all (PM decision 2026-12-25, #3524)"
+    },
+    {
+      "locale": "ru",
+      "key": "ARENA_VERDICT_UNAVAILABLE_SHORT",
+      "kind": "missing",
+      "exception": "N/A is the same word in every language: no row on purpose, the English default serves all (PM decision 2026-12-25, #3524)"
     }
   ]
 }
