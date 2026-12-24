@@ -18,6 +18,7 @@ on:
     paths:
       - '.github/workflows/data-freshness.yml'
   schedule:
+    # A REQUEST, NOT A CLOCK: GitHub starts a scheduled run when it has room (49 runs between 8 and 24 Dec 2026, median gap 6 h 8 min, longest 20 h), so this is the second net; see docs/INFRASTRUCTURE.md.
     - cron: '*/15 * * * *'
   workflow_dispatch:
     inputs:
@@ -37,12 +38,17 @@ concurrency:
 
 permissions:
   issues: write
+  contents: read
 
 jobs:
   watch:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: lib/scheduledJobs.json
+          sparse-checkout-cone-mode: false
       - name: Probe and classify
         id: probe
         env:
@@ -57,33 +63,33 @@ jobs:
             curl -s -o /tmp/health.json --max-time 45 "$URL" || true
             if ! jq -e '.data_age' /tmp/health.json >/dev/null 2>&1; then
               STATE=UNKNOWN; UNKNOWN="health"
-              NEWS=""; ECON=""; MARKET=""; ALARM=""; ALERT=""; SIGNALS=""
+              AGES=""
             else
-              NEWS=$(jq -r '.data_age.news_s // empty' /tmp/health.json)
-              ECON=$(jq -r '.data_age.econ_s // empty' /tmp/health.json)
-              MARKET=$(jq -r '.data_age.market_s // empty' /tmp/health.json)
-              ALARM=$(jq -r '.data_age.alarm_s // empty' /tmp/health.json)
-              ALERT=$(jq -r '.data_age.alert_s // empty' /tmp/health.json)
-              SIGNALS=$(jq -r '.data_age.signals_s // empty' /tmp/health.json)
-              if [ -z "$NEWS" ]; then UNKNOWN="news"; elif [ "$NEWS" -gt 7200 ]; then STALE="news"; fi
-              if [ -z "$ECON" ]; then UNKNOWN="$UNKNOWN calendar"; elif [ "$ECON" -gt 10800 ]; then STALE="$STALE calendar"; fi
-              # The daily usage alarm: no successful run for 26 h = dead. Skipped when this build does not report it at all (key absent); a key that is null means the alarm has never run or could not be read.
-              if jq -e '.data_age | has("alarm_s")' /tmp/health.json >/dev/null 2>&1; then
-                if [ -z "$ALARM" ]; then UNKNOWN="$UNKNOWN usage-alarm"; elif [ "$ALARM" -gt 93600 ]; then STALE="$STALE usage-alarm"; fi
-              fi
-              # The alert scanner (every 5 min): the time it LAST RAN, not the newest fire (a quiet market writes none for an hour or more). Skipped when this build does not report it (key absent); null = never ran or unreadable.
-              # The signal tracker's age (every 15 min) is SHOWN and NOT alarmed on: its cron job is to be switched off with the hidden Live Tracking page (PM, 2026-12-19), and an alarm on a job that is off on purpose would never close. To alarm on it, add the same two lines for $SIGNALS with the limit 3600.
-              if jq -e '.data_age | has("alert_s")' /tmp/health.json >/dev/null 2>&1; then
-                if [ -z "$ALERT" ]; then UNKNOWN="$UNKNOWN alert-scan"; elif [ "$ALERT" -gt 3600 ]; then STALE="$STALE alert-scan"; fi
-              fi
+              # EVERY SCHEDULED JOB AND ITS LIMIT COME FROM lib/scheduledJobs.json (one list, also read by /api/health's code). A key this build does not report is skipped unless the job is `required`; a null age is unknown; an age over the limit is stale; a job with no limit is shown only.
+              AGES=""
+              # THE LIST MUST BE READ: a missing or unreadable file would make the loop run zero times and the check green. The jobs it judged are counted against an independent count from the file, and a mismatch or zero fails this step.
+              EXPECTED=$(jq '[.jobs[] | select(.ageKey != null)] | length' lib/scheduledJobs.json 2>/dev/null) || EXPECTED=0
+              SEEN=0; JUDGED=0
+              while read -r job; do
+                SEEN=$((SEEN + 1))
+                KEY=$(echo "$job" | jq -r '.ageKey'); LABEL=$(echo "$job" | jq -r '.label'); LIMIT=$(echo "$job" | jq -r '.staleAfterS // empty'); REQ=$(echo "$job" | jq -r '.required // false'); HIDDEN=$(echo "$job" | jq -r '.hidden // false')
+                AGE=$(jq -r --arg k "$KEY" '.data_age[$k] // empty' /tmp/health.json)
+                if jq -e --arg k "$KEY" '.data_age | has($k)' /tmp/health.json >/dev/null 2>&1; then PRESENT=1; else PRESENT=0; fi
+                # `hidden` leaves a job out of THIS LINE only (a job switched off on purpose, whose age is always old); its limit is still judged below, so a hidden job that has a limit cannot go silent.
+                if [ "$HIDDEN" != "true" ]; then AGES="$AGES, $LABEL $( [ -n "$AGE" ] && echo "$(( AGE / 60 )) min" || echo unknown )"; fi
+                [ -z "$LIMIT" ] && continue
+                if [ "$PRESENT" = 0 ] && [ "$REQ" != "true" ]; then continue; fi
+                JUDGED=$((JUDGED + 1))
+                if [ -z "$AGE" ]; then UNKNOWN="$UNKNOWN $LABEL"; elif [ "$AGE" -gt "$LIMIT" ]; then STALE="$STALE $LABEL"; fi
+              done < <(jq -c '.jobs[] | select(.ageKey != null)' lib/scheduledJobs.json 2>/dev/null)
+              if [ "${EXPECTED:-0}" -lt 1 ] || [ "$SEEN" -ne "$EXPECTED" ] || [ "$JUDGED" -lt 1 ]; then echo "::error::lib/scheduledJobs.json could not be read in full (expected $EXPECTED jobs with an age key, read $SEEN, judged $JUDGED): the freshness check cannot say anything, so it fails instead of passing"; exit 1; fi
+              AGES=${AGES#, }
               if [ -n "$STALE" ]; then STATE=STALE; elif [ -n "$UNKNOWN" ]; then STATE=UNKNOWN; fi
             fi
             [ "$STATE" = "OK" ] && break
             [ "$attempt" -lt 3 ] && sleep 60
           done
 
-          mins() { if [ -n "$1" ]; then echo "$(( $1 / 60 )) min"; else echo "unknown"; fi; }
-          AGES="news $(mins "$NEWS"), calendar $(mins "$ECON"), market $(mins "$MARKET"), usage alarm $(mins "$ALARM"), alert scan $(mins "$ALERT"), signal tracker $(mins "$SIGNALS")"
           WHAT=$(echo "$STALE $UNKNOWN" | xargs)
           echo "state=$STATE" >> "$GITHUB_OUTPUT"
           echo "what=$WHAT"   >> "$GITHUB_OUTPUT"

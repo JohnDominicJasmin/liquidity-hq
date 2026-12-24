@@ -15,7 +15,7 @@ import { etfFlowDays, etfFlowMillions, type EtfFlowDay } from '@/lib/etfFlows';
 import { reportHealth } from '@/lib/apiHealth';
 import { polledCacheControl } from '@/lib/cacheHeaders';
 import { exchangeFetch } from '@/lib/exchangeGuard';
-import { trimBybitTickers, trimDeribitBook, trimLlamaStables, trimToRequestedSymbols } from '@/lib/payloadTrim';
+import { trimBybitTickersToOurs, trimDeribitBook, trimLlamaStables, trimPremiumIndex, trimToRequestedSymbols } from '@/lib/payloadTrim';
 import { COIN_UNIVERSE } from '@/lib/coinUniverse.generated';
 import { BINANCE_SYMS, BINANCE_SPOT_SYMS, BYBIT_SYMS } from '@/lib/coins';
 
@@ -144,7 +144,7 @@ const PASSTHROUGH: Record<string, PassEntry> = {
   'recent-trade':    { url: 'https://api.bybit.com/v5/market/recent-trade',
                        params: ['symbol', 'limit'], fixed: { category: 'linear' }, ttlMs: 30_000 },
   'bybit-tickers':   { url: 'https://api.bybit.com/v5/market/tickers',
-                       params: [], fixed: { category: 'linear' }, ttlMs: 30_000, trim: trimBybitTickers },
+                       params: [], fixed: { category: 'linear' }, ttlMs: 30_000, trim: trimBybitTickersToOurs },
   'account-ratio-1': { url: 'https://api.bybit.com/v5/market/account-ratio',
                        params: ['symbol', 'period', 'limit'], fixed: { category: 'linear' }, ttlMs: 120_000 },
   'open-interest-1': { url: 'https://api.bybit.com/v5/market/open-interest',
@@ -247,7 +247,7 @@ const PASSTHROUGH: Record<string, PassEntry> = {
    * (`X-Data-Source` header), rather than have this route lie about having
    * an interest-rate input it does not. */
   'premium-index':   { url: 'https://fapi.binance.com/fapi/v1/premiumIndex',
-                       params: ['symbol'], ttlMs: 60_000, swrMs: 4 * 60_000,
+                       params: ['symbol'], ttlMs: 60_000, trim: trimPremiumIndex, swrMs: 4 * 60_000,
                        bybitFallback: {
                          buildUrl: (req) => {
                            const symbol = req.nextUrl.searchParams.get('symbol');

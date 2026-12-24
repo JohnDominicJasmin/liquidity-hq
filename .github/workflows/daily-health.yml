@@ -172,6 +172,30 @@ jobs:
             gh issue close "$OPEN" --repo "$REPO" --comment "Back under 80%. $LINE"
           fi
 
+      # WHAT WARNS US HAS ITS OWN ISSUE: a warning path that fails says nothing by itself. From 2026-09-15 the mail sender was refused every time and every mail alert, the
+      # warning about the sender included, was lost for months. /api/health reports `alerting_ok` (true, false, or null when it could not be read). This repo is public, so the
+      # issue says only THAT a check is failing and where to look, never which one or why. Unknown (null, absent, no answer) changes nothing: it is not "working".
+      - name: Warn when a check that warns us is not working
+        if: ${{ github.event.inputs.dry_run != 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -uo pipefail
+          V=$(jq -r 'if has("alerting_ok") then (.alerting_ok | tostring) else "absent" end' /tmp/health.json 2>/dev/null || echo "unreadable")
+          echo "::notice::alerting_ok: $V"
+          if [ "$V" != "true" ] && [ "$V" != "false" ]; then exit 0; fi
+          gh label create alerting-check --repo "$REPO" --color B60205 --description "A check that warns us is not working" 2>/dev/null || echo "label alerting-check already present"
+          OPEN=$(gh issue list --repo "$REPO" --label alerting-check --state open --json number --jq '.[0].number // empty' 2>/dev/null || echo "")
+          LINE="Checked $(date -u '+%Y-%m-%d'). ${RUN_URL}"
+          if [ "$V" = "false" ]; then
+            if [ -n "$OPEN" ]; then gh issue comment "$OPEN" --repo "$REPO" --body "Still failing. $LINE"
+            else gh issue create --repo "$REPO" --label alerting-check --title "A check that warns us is not working" --body "One of the checks that warns us is failing, so a problem could go unreported. Open the admin page, API health, to see which. $LINE"; fi
+          elif [ -n "$OPEN" ]; then
+            gh issue close "$OPEN" --repo "$REPO" --comment "Working again. $LINE"
+          fi
+
       - name: Open, update or close the issue
         if: ${{ github.event.inputs.dry_run != 'true' }}
         env:
