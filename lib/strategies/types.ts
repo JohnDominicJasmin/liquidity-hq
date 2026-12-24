@@ -100,8 +100,12 @@ export interface StrategyDef {
 export function candlesWanted(def: Pick<StrategyDef, 'candleLimit' | 'candleLimitFor'>, tfMs: number, nowMs: number): number {
   return def.candleLimitFor ? def.candleLimitFor(tfMs, nowMs) : def.candleLimit ?? 300;
 }
-/** The closed candles came back SHORT of what was asked, by more than the forming candle and a rounding one: there is no older history. Three less than asked is the margin (the forming candle is dropped, and a venue may round). */
+/** A venue serves at most this many candles per call (Bybit: 1000, its kline docs); a longer window is a second call. */
+const VENUE_PAGE = 1000;
+/** The closed candles came back SHORT of what was asked, by more than the forming candle and a rounding one: there is no older history. Three less than asked is the margin (the forming candle is dropped, and a venue may round).
+ *  A COUNT SITTING AT THE VENUE'S PAGE SIZE WHEN MORE WAS ASKED IS NOT THE END OF HISTORY (security review of the VWAP fix): it is what remains when the second page failed or timed out, and reading it as "no older candles" would start the day's line in the middle of the day, the very error the fix removes. It says false, so the strategy waits. */
 export function historyEnds(closedCount: number, wanted: number): boolean {
+  if (wanted > VENUE_PAGE && closedCount >= VENUE_PAGE - 1 && closedCount <= VENUE_PAGE) return false;
   return closedCount < wanted - 2;
 }
 
