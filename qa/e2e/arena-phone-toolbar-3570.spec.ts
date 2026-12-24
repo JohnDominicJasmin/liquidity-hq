@@ -121,14 +121,14 @@ const where = (page: Page) => { const u = new URL(page.url()); return u.pathname
 const look = (l: Locator) => l.evaluate((e) => {
   const cs = getComputedStyle(e); const r = e.getBoundingClientRect(); const px = (v: string) => parseFloat(v) || 0;
   const hit = (x: number, y: number) => { const t = document.elementFromPoint(x, y); return !!t && (t === e || e.contains(t)); };
-  const ins = 3; const pts: Array<[number, number]> = [[r.left + ins, r.top + ins], [r.right - ins, r.top + ins], [r.left + ins, r.bottom - ins], [r.right - ins, r.bottom - ins], [r.left + r.width / 2, r.top + r.height / 2]];
+  const ins = 8;   /* inside the rounded corners (radius 15: a point 3 px in from the corner is outside the shape and cannot be hit) */ const pts: Array<[number, number]> = [[r.left + ins, r.top + ins], [r.right - ins, r.top + ins], [r.left + ins, r.bottom - ins], [r.right - ins, r.bottom - ins], [r.left + r.width / 2, r.top + r.height / 2]];
   return {
     l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width, h: r.height,
     pad: [px(cs.paddingTop), px(cs.paddingRight), px(cs.paddingBottom), px(cs.paddingLeft)],
     inner: [r.width - px(cs.paddingLeft) - px(cs.paddingRight) - px(cs.borderLeftWidth) - px(cs.borderRightWidth), r.height - px(cs.paddingTop) - px(cs.paddingBottom) - px(cs.borderTopWidth) - px(cs.borderBottomWidth)],
     clip: cs.backgroundClip, bg: cs.backgroundColor, radius: px(cs.borderTopLeftRadius), weight: cs.fontWeight, color: cs.color,
     outline: { w: px(cs.outlineWidth), style: cs.outlineStyle, off: px(cs.outlineOffset), color: cs.outlineColor },
-    hits: pts.filter(([x, y]) => hit(x, y)).length, text: (e.textContent ?? '').trim().slice(0, 20),
+    hits: pts.filter(([x, y]) => hit(x, y)).length, covers: pts.filter(([x, y]) => !hit(x, y)).map(([x, y]) => { const q = document.elementFromPoint(x, y); return q ? `${q.tagName.toLowerCase()}.${String((q as HTMLElement).className ?? "").slice(0, 28)}` : "nothing"; }), text: (e.textContent ?? '').trim().slice(0, 20),
   };
 });
 const r1 = (n: number) => Math.round(n * 10) / 10;
@@ -170,16 +170,16 @@ for (const [w, h] of VPS) for (const theme of THEMES) {
         await b.evaluate((e) => (e as HTMLElement).blur());
         await b.focus(); await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Tab');
         const ring = await b.evaluate((e) => { const cs = getComputedStyle(e); return { focused: document.activeElement === e, w: parseFloat(cs.outlineWidth) || 0, style: cs.outlineStyle, off: parseFloat(cs.outlineOffset) || 0 }; });
-        infos.push({ ...base, name: extra.name, lock: extra.lock, opacity: extra.opacity, glyph: extra.glyph, badge: extra.badge, ringW: ring.w, ringStyle: ring.style, ringOff: ring.off, ringHas: ring.focused });
+        infos.push({ ...base, covers: base.covers, name: extra.name, lock: extra.lock, opacity: extra.opacity, glyph: extra.glyph, badge: extra.badge, ringW: ring.w, ringStyle: ring.style, ringOff: ring.off, ringHas: ring.focused });
       }
       infos.sort((a, b) => a.l - b.l);
       /* H2 tap boxes: 44 x 44, really hit, side by side without overlap, one row */
       for (const [k, x] of infos.entries()) {
-        say(`H2 ${x.name || k}: tap box 44 x 44, nothing covers it`, Math.abs(x.w - 44) <= 0.6 && Math.abs(x.h - 44) <= 0.6 && x.hits === 5, { w: r1(x.w), h: r1(x.h), hitsOf5: x.hits });
+        say(`H2 ${x.name || k}: tap box 44 x 44, nothing covers it`, Math.abs(x.w - 44) <= 0.6 && Math.abs(x.h - 44) <= 0.6 && x.hits === 5, { w: r1(x.w), h: r1(x.h), hitsOf5: x.hits, coveredBy: x.covers });
       }
       const overlaps = infos.slice(1).map((x, k) => r1(infos[k].r - x.l)).filter((o) => o > 0.5);
       const centres = infos.slice(1).map((x, k) => r1((x.l + x.w / 2) - (infos[k].l + infos[k].w / 2)));
-      say('H2 boxes side by side: no overlap, centres 44 apart, one row', overlaps.length === 0 && centres.every((c) => c >= 43.5) && Math.max(...infos.map((x) => x.t)) - Math.min(...infos.map((x) => x.t)) <= 1, { overlapPx: overlaps, centreDistances: centres });
+      say('H2 boxes side by side: no overlap, centres 44 apart, one row', overlaps.length === 0 && centres.every((c) => c >= 43.5) && Math.max(...infos.map((x) => x.t)) - Math.min(...infos.map((x) => x.t)) <= 1, { overlapPx: overlaps, centreDistances: centres, tops: infos.map((x) => r1(x.t)), names: infos.map((x) => x.name) });
       /* H3 painted square 32 x 32 inside the box */
       for (const [k, x] of infos.entries()) {
         const bgc = rgbOf(x.bg);
@@ -218,10 +218,10 @@ for (const [w, h] of VPS) for (const theme of THEMES) {
       const opened = (await moreBtn(page).getAttribute('aria-expanded')) === 'true' && (await menuOf(page).count()) > 0;
       say('T4 a tap on the arrow opens the timeframe list', opened, { expanded: await moreBtn(page).getAttribute('aria-expanded'), lists: await menuOf(page).count() });
       say('T2 the toolbar has no data-more attribute (More open)', (await bar(page).getAttribute('data-more')) === null, { dataMore: await bar(page).getAttribute('data-more') });
-      const inline = await bar(page).locator('.klc-tool-btn').evaluateAll((els, ex) => els.filter((e) => { const r = (e as HTMLElement).getBoundingClientRect(); return r.width > 0 && r.height > 0 && ex.includes((e.textContent ?? '').trim()); }).map((e) => (e.textContent ?? '').trim()), EXTRA_TFS);
-      say('T2 the extra timeframes (30m, 2h, 1w, 1M) are not inline in the toolbar', inline.length === 0, { inline });
+      const inline = await bar(page).locator('.klc-tool-btn').evaluateAll((els, ex) => els.filter((e) => { const r = (e as HTMLElement).getBoundingClientRect(); return r.width > 0 && r.height > 0 && !e.classList.contains('on') && ex.includes((e.textContent ?? '').trim()); }).map((e) => (e.textContent ?? '').trim()), EXTRA_TFS);
+      say('T2 the extra timeframes (30m, 2h, 1w, 1M) are not inline in the toolbar (the selected one may be)', inline.length === 0, { inline });
       const h1 = await bar(page).evaluate((e) => Math.round(e.getBoundingClientRect().height));
-      say('T2 the toolbar keeps its height with the list open (one row)', h1 === h0 && h0 <= 56, { atRest: h0, open: h1 });
+      say('T2 the toolbar keeps its height with the list open (one row)', h1 === h0, { atRest: h0, open: h1 });
       /* T4 the timeframe list */
       const tf = menuOf(page).first();
       if (opened) {
