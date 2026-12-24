@@ -4,7 +4,7 @@ import { T } from '@/lib/tables';
 import { _exchangeGuardStats, exchangeDegraded } from '@/lib/exchangeGuard';
 import { checkCronAuth } from '@/lib/cronAuth';
 import { databaseSize } from '@/lib/dbSize';
-import { dataAges, usageAlarmAge, scanAges } from '@/lib/dataFreshness';
+import { dataAges, usageAlarmAge, scanAges, alertingOk } from '@/lib/dataFreshness';
 
 export const dynamic = 'force-dynamic';
 
@@ -117,7 +117,7 @@ function currentCheck(): Promise<Check> {
 }
 
 export async function GET(req: Request) {
-  const [check, dbSize, ages, alarmS, scan] = await Promise.all([currentCheck(), databaseSize(), dataAges(), usageAlarmAge(), scanAges()]);
+  const [check, dbSize, ages, alarmS, scan, alerting] = await Promise.all([currentCheck(), databaseSize(), dataAges(), usageAlarmAge(), scanAges(), alertingOk()]);
 
   /* #1649: the exchange breakers, read AT REQUEST TIME and never cached. A cached breaker state reads as current, which is worse
      than no instrument at all - it would have reported "healthy" through the whole of today's Bybit cooldown, and a blip shorter
@@ -141,6 +141,8 @@ export async function GET(req: Request) {
     db_age_ms: dbAgeMs,
     db_size: dbSize,
     data_age: { ...ages, alarm_s: alarmS, ...scan },
+    /* alerting_ok: true, false, or null (could not be read). Whether what warns us works; never changes `ok`. The daily health workflow opens its own issue on false. */
+    alerting_ok: alerting,
     exchanges,
     /* The detailed view is credentialed. /api/health is public, and strikes + cooling window + last upstream status together map
        how close this server is to being rate-limited and how long it stays down - coarse in public, detail behind the secret. */
