@@ -28,19 +28,35 @@ async function arm(page: Page, fx: ChannelFixture) {
   await page.route('**/api/draw-structure**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ structures: [], proposals: [] }) }));
   await page.route('**/api/market/klines**', (r) => { const u = new URL(r.request().url()); if (u.searchParams.get('end')) return r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(kline(fx)) }); });
   await page.addInitScript(() => {
-    const w = window as unknown as { __texts: Array<{ t: string; x: number; y: number; w: number }>; __cls: number; __clsAll: number };
+    const w = window as unknown as { __texts: Array<{ t: string; x: number; y: number; w: number; f?: string; h?: number; c?: string }>; __cls: number; __clsAll: number };
     w.__texts = []; w.__cls = 0; w.__clsAll = 0;
+    /* FRAMES: every text is tagged with the DRAW it belongs to (canvas id . number of full clears of that canvas so far), so a recording that holds 4-5 draws can be read draw by draw (PM, release #3529: the last Entry and the first Stop of a recording can come from different draws) */
+    const cid = new WeakMap<object, number>(); let nextC = 1; const clears: Record<number, number> = {};
+    const idOf = (cv: object) => { let i = cid.get(cv); if (!i) { i = nextC++; cid.set(cv, i); } return i; };
+    const origClear = CanvasRenderingContext2D.prototype.clearRect;
+    CanvasRenderingContext2D.prototype.clearRect = function (this: CanvasRenderingContext2D, cx: number, cy: number, cw: number, ch: number) { try { const a = this.getTransform(); if (cw * a.a >= this.canvas.width * 0.9 && ch * a.d >= this.canvas.height * 0.9) { const i = idOf(this.canvas); clears[i] = (clears[i] ?? 0) + 1; } } catch { /* ignore */ } return origClear.call(this, cx, cy, cw, ch); };
+    /* BACKGROUND RECTANGLES, in drawing order, in the SAME recording as the texts (PM, release #3529: every box text stood on an 18 px blue chip, and the later chip covered the lower part of the earlier text): klinecharts draws a text's background with beginPath + roundRect (or rect) + fill; each small filled rectangle is recorded as a pseudo-text '\u0000rect' with its size and colour, at the moment it is filled, so the array order IS the drawing order */
+    let lastRect: { x: number; y: number; w: number; h: number } | null = null;
+    const rectOf = (ctx: CanvasRenderingContext2D, x: number, y: number, rw: number, rh: number) => { const tr = ctx.getTransform(); const r = ctx.canvas.getBoundingClientRect(); const sx = r.width / (ctx.canvas.width || 1), sy = r.height / (ctx.canvas.height || 1); return { x: r.left + (x * tr.a + tr.e) * sx, y: r.top + (y * tr.d + tr.f) * sy, w: rw * tr.a * sx, h: rh * tr.d * sy }; };
+    const origRR = (CanvasRenderingContext2D.prototype as unknown as { roundRect?: (...a: number[]) => void }).roundRect;
+    if (origRR) (CanvasRenderingContext2D.prototype as unknown as { roundRect: (...a: number[]) => void }).roundRect = function (this: CanvasRenderingContext2D, rx: number, ry: number, rw: number, rh: number, ...rest: number[]) { try { lastRect = rectOf(this, rx, ry, rw, rh); } catch { /* ignore */ } return (origRR as (...a: number[]) => void).call(this, rx, ry, rw, rh, ...rest); };
+    const origR = CanvasRenderingContext2D.prototype.rect;
+    CanvasRenderingContext2D.prototype.rect = function (this: CanvasRenderingContext2D, rx: number, ry: number, rw: number, rh: number) { try { lastRect = rectOf(this, rx, ry, rw, rh); } catch { /* ignore */ } return origR.call(this, rx, ry, rw, rh); };
+    const origBegin = CanvasRenderingContext2D.prototype.beginPath;
+    CanvasRenderingContext2D.prototype.beginPath = function (this: CanvasRenderingContext2D) { lastRect = null; return origBegin.call(this); };
+    const origFill = CanvasRenderingContext2D.prototype.fill;
+    CanvasRenderingContext2D.prototype.fill = function (this: CanvasRenderingContext2D, ...a: unknown[]) { try { if (lastRect && lastRect.w < 420 && lastRect.h < 40 && lastRect.h > 4) w.__texts.push({ t: '\u0000rect', x: Math.round(lastRect.x), y: Math.round(lastRect.y), w: Math.round(lastRect.w), h: Math.round(lastRect.h), c: String(this.fillStyle), f: `${idOf(this.canvas)}.${clears[idOf(this.canvas)] ?? 0}` }); lastRect = null; } catch { /* ignore */ } return (origFill as (...x: unknown[]) => void).apply(this, a); };
     const orig = CanvasRenderingContext2D.prototype.fillText;
     CanvasRenderingContext2D.prototype.fillText = function (this: CanvasRenderingContext2D, text: string, x: number, y: number, mw?: number) {
-      try { const m = this.measureText(text); const tr = this.getTransform(); const r = this.canvas.getBoundingClientRect(); const sx = r.width / (this.canvas.width || 1), sy = r.height / (this.canvas.height || 1); w.__texts.push({ t: String(text), x: Math.round(r.left + (x * tr.a + tr.e) * sx), y: Math.round(r.top + (y * tr.d + tr.f) * sy), w: Math.round(m.width * tr.a * sx) }); if (w.__texts.length > 4000) w.__texts.splice(0, 2000); } catch { /* ignore */ }
+      try { const m = this.measureText(text); const tr = this.getTransform(); const r = this.canvas.getBoundingClientRect(); const sx = r.width / (this.canvas.width || 1), sy = r.height / (this.canvas.height || 1); w.__texts.push({ t: String(text), x: Math.round(r.left + (x * tr.a + tr.e) * sx), y: Math.round(r.top + (y * tr.d + tr.f) * sy), w: Math.round(m.width * tr.a * sx), f: `${idOf(this.canvas)}.${clears[idOf(this.canvas)] ?? 0}` }); if (w.__texts.length > 4000) w.__texts.splice(0, 2000); } catch { /* ignore */ }
       return mw === undefined ? orig.call(this, text, x, y) : orig.call(this, text, x, y, mw);
     };
     try { new PerformanceObserver((l) => { for (const e of l.getEntries() as unknown as Array<{ value: number; hadRecentInput: boolean }>) { w.__clsAll += e.value; if (!e.hadRecentInput) w.__cls += e.value; } }).observe({ type: 'layout-shift', buffered: true }); } catch { /* unsupported */ }
   });
 }
 
-type Rec = { t: string; x: number; y: number; w: number };
-const texts = (page: Page) => page.evaluate(() => ((window as unknown as { __texts: Array<{ t: string; x: number; y: number; w: number }> }).__texts));
+type Rec = { t: string; x: number; y: number; w: number; f?: string; h?: number; c?: string };
+const texts = (page: Page) => page.evaluate(() => ((window as unknown as { __texts: Rec[] }).__texts));
 const price = (s: string) => { const m = /\$\s*([\d,]+(?:\.\d+)?)/.exec(s); return m ? Number(m[1].replace(/,/g, '')) : NaN; };
 const pct = (s: string) => { const m = /\(([+-][\d.]+)%\)/.exec(s); return m ? Number(m[1]) : NaN; };
 
@@ -52,6 +68,50 @@ function boxLabels(rec: Rec[]) {
   const maxX = rec.length ? Math.max(...rec.map((r) => r.x)) : 0, axisTicks = rec.filter((r) => /^[\d,]+\.\d\d$/.test(r.t) && r.x >= maxX * 0.93).map((r) => r.x), axisX = axisTicks.length ? Math.min(...axisTicks) : Infinity;
   const near = (re: RegExp) => [...rec].reverse().find((r) => re.test(r.t) && Math.abs(r.x - entry.x) <= 60 && r.x < axisX - 4);
   return { entry, stop: near(/^(Stop\b|S$|S\s)/), target: near(/^(Target\b|T$|T\s)/), rr: [...rec].reverse().find((r) => /R:R/i.test(r.t)), cap: [...rec].reverse().find((r) => /Levels from the Channel strategy/i.test(r.t)) };
+}
+
+
+/** READ DRAW BY DRAW (PM, release #3529; rule of round 3): a recording holds many complete draws of the overlay (one per resize, tick or redraw), and "the last Entry" with "the first Stop" can come from different draws. Every text carries
+ *  the draw it belongs to (`f`); this judges EACH draw that holds a box. The recorded y is the TOP of the 18 px text rect for every label (textBaseline top), so the order of the tops is the order on screen, and two glyph boxes (10 px)
+ *  overlap when their tops are less than 10 px apart. ASSERTED, every draw, no "room" clause: SELL: Stop above Entry above Target; BUY: Target above Entry above Stop; and none of the three prints on another (tops 10 px apart or more);
+ *  R:R stays below Entry. PRINTED, not asserted (accepted leftovers): R:R touching Entry, Stop or Target, and a level pinned within 29 px of the pane's top edge. */
+function frameProblems(rec: Rec[], side: 'BUY' | 'SELL', swing: number, paneTop = -1): { draws: number; skipped: number; problems: string[]; notes: string[] } {
+  const byF = new Map<string, Rec[]>(); for (const r of rec) { if (!r.f) continue; const a = byF.get(r.f); if (a) a.push(r); else byF.set(r.f, [r]); }
+  const problems: string[] = [], notes: string[] = []; let draws = 0, skipped = 0;
+  for (const [f, rs] of byF) {
+    const L = boxLabels(rs); if (!L.entry) continue;
+    /* THE BOX'S OWN TEXTS BY DRAWING ORDER, not by looking for a text that resembles them (PM, round 4): the box draws Target, Stop, Entry, R:R one after the other, each after its background rectangle, so the text drawn just before Entry is the box's Stop and the one before that its Target; at phone width the short forms "S" / "S $price" look exactly like the S/R price tags ("S $70,254", same price as the swing), which pickStop can take for the Stop. */
+    const iE = rs.indexOf(L.entry); const before = rs.slice(0, iE).filter((r) => r.t !== '\u0000rect'), after = rs.slice(iE + 1).filter((r) => r.t !== '\u0000rect');
+    const stop = before.length && /^(Stop\b|S$|S\s)/.test(before[before.length - 1].t) ? before[before.length - 1] : undefined; if (!stop) { skipped++; notes.push(`draw ${f}: the text drawn just before Entry is not a Stop label ("${before[before.length - 1]?.t ?? '-'}"): skipped`); continue; } draws++;
+    const tgt = before.length > 1 && /^(Target\b|T$|T\s)/.test(before[before.length - 2].t) ? before[before.length - 2] : undefined; const rr = after.length && /R:R/i.test(after[0].t) ? after[0] : undefined;
+    const E = L.entry.y, S = stop.y, T = tgt?.y, R = rr?.y; const tag = `draw ${f}: entry top ${E}, stop ${S}, target ${T ?? '-'}, rr ${R ?? '-'}`;
+    if (side === 'SELL') { if (!(S + 1 <= E)) problems.push(`${tag}: SELL Stop is not above Entry`); if (T !== undefined && !(E + 1 <= T)) problems.push(`${tag}: SELL Target is not below Entry`); }
+    else { if (!(E + 1 <= S)) problems.push(`${tag}: BUY Entry is not above Stop`); if (T !== undefined && !(T + 1 <= E)) problems.push(`${tag}: BUY Target is not above Entry`); }
+    if (Math.abs(E - S) < 10) problems.push(`${tag}: Entry prints on the Stop label`);
+    if (T !== undefined && Math.abs(E - T) < 10) problems.push(`${tag}: Entry prints on the Target label`);
+    if (T !== undefined && Math.abs(S - T) < 10) problems.push(`${tag}: Stop prints on the Target label`);
+    /* NO LATER BACKGROUND MAY COVER THE GLYPHS OF TARGET, ENTRY OR STOP (PM, round 4): a text's own background is the rectangle recorded right before it; its glyph area is that rectangle's centre +- 5 px (the 10 px glyph box) across its width. Any rectangle recorded AFTER the text (another label's chip) that covers part of the glyph area hides part of the price. */
+    const boxOwn = new Set<Rec>([stop, ...(tgt ? [tgt] : []), L.entry, ...(rr ? [rr] : []), ...after.filter((x) => /^Levels from the Channel strategy/.test(x.t)).slice(0, 1)]);
+    { const idx = (r?: Rec) => (r ? rs.indexOf(r) : -1);
+      for (const [name, r] of [['Entry', L.entry], ['Stop', stop], ['Target', tgt]] as const) {
+        const i = idx(r); if (i < 1) continue; const bg = rs[i - 1]; if (bg.t !== '\u0000rect') { notes.push(`${tag}: ${name} has no background rectangle before it (checked by text only)`); continue; }
+        const gx0 = bg.x, gx1 = bg.x + bg.w, gy0 = bg.y + (bg.h ?? 0) / 2 - 5, gy1 = gy0 + 10;
+        for (let j = i + 1; j < rs.length; j++) { const o = rs[j]; if (o.t !== '\u0000rect') continue; const ix = Math.min(gx1, o.x + o.w) - Math.max(gx0, o.x), iy = Math.min(gy1, o.y + (o.h ?? 0)) - Math.max(gy0, o.y); if (!(ix > 1 && iy > 1 && ix * iy >= 4)) continue;
+          const owner = rs.slice(j + 1).find((x) => x.t !== '\u0000rect');   /* the text this rectangle is the background of: it is drawn right after it */
+          if (owner && boxOwn.has(owner)) { problems.push(`${tag}: the ${name} price is covered by a later background of the box's own text "${owner.t.slice(0, 20)}" (${Math.round(ix)}x${Math.round(iy)} px of its glyph area, colour ${o.c})`); break; }
+          /* ANOTHER OVERLAY'S TEXT OVER THE PRICE (PM, round 5): the structure chips ("Channel top", "Channel bottom") and any other overlay text must not cover Entry, Stop or Target; only the S/R price tags ("R $73,929", "S $71,200": the price axis layer, slight touching accepted) are printed instead of asserted */
+          if (owner && /^[SR] \$[\d,.]+$/.test(owner.t)) notes.push(`${tag}: the ${name} price is under an S/R price tag "${owner.t}" (accepted, printed)`);
+          else problems.push(`${tag}: the ${name} price is covered by the background of another overlay's text "${owner?.t.slice(0, 24) ?? '-'}" (${Math.round(ix)}x${Math.round(iy)} px of its glyph area, colour ${o.c})`);
+          break; }
+      } }
+    /* EACH STRUCTURE CHIP ONCE PER DRAW (PM, round 5): "Channel top" and "Channel bottom" are drawn once per draw, not twice */
+    for (const chip of ['Channel top', 'Channel bottom']) { const n = rs.filter((x) => x.t === chip).length; if (n > 1) problems.push(`${tag}: the chip "${chip}" is drawn ${n} times in one draw`); }
+    if (R !== undefined && R < E) problems.push(`${tag}: R:R is above Entry`);
+    if (R !== undefined && [E, S, ...(T !== undefined ? [T] : [])].some((y) => Math.abs(R - y) < 10)) notes.push(`${tag}: R:R touches a price label (accepted leftover, printed)`);
+    /* a level pinned within 29 px of the TOP of the chart's pane (the canvas top; the bottom edge is not measured) is the accepted leftover: printed on its own */
+    if (paneTop >= 0 && [E, S, ...(T !== undefined ? [T] : [])].some((y) => y - paneTop < 29)) notes.push(`${tag}: a level within 29 px of the pane's top edge (accepted leftover, printed)`);
+  }
+  return { draws, skipped, problems, notes };
 }
 
 /** At phone width the box labels are the short form ("S $70,254") and look like the S/R price tags ("S $71,200"): the Stop is the candidate whose PRICE is the oracle's last swing inside the channel (within 0.3%). */
@@ -76,6 +136,17 @@ async function drawStructure(page: Page) {
   const vp = page.viewportSize(); if (vp) { await page.setViewportSize({ width: vp.width, height: vp.height - 7 }); await page.waitForTimeout(700); await page.setViewportSize(vp); }
   await page.waitForTimeout(2_500);
 }
+
+/** ZOOMED PICTURE of the box (PM, round 4: the full-page pictures hid the blue chips from everyone): the context has a device scale factor of 3 when QA_SHOTS is set, and the clip is the box's labels with a margin. */
+const zoomShot = async (page: Page, name: string, rec: Rec[]) => {
+  if (!process.env.QA_SHOTS) return;
+  /* THE PICTURE IS OF THE BOX: hide what is not part of it and sits on top of the chart (the fixture banner of the page, fixed and sticky notices, the "... this window" strip), so nothing but the chart's own drawing is in the clip */
+  await page.evaluate(() => { for (const el of Array.from(document.body.querySelectorAll('*')) as HTMLElement[]) { const cs = getComputedStyle(el); const t = (el.innerText ?? '').slice(0, 120); if ((cs.position === 'fixed' || cs.position === 'sticky') || (!el.querySelector('canvas') && /E2E fixture|QA flow|this window|owned by qa\./i.test(t) && el.children.length < 6)) el.style.visibility = 'hidden'; } }).catch(() => {});
+  const L = rec.filter((r) => r.t !== '\u0000rect' && /^(Entry|Stop|Target|E$|S$|T$|S\s|T\s|R:R)/.test(r.t)); if (!L.length) return;
+  const x0 = Math.max(0, Math.min(...L.map((l) => l.x)) - 60), x1 = Math.max(...L.map((l) => l.x + l.w)) + 60, y0 = Math.max(0, Math.min(...L.map((l) => l.y)) - 40), y1 = Math.max(...L.map((l) => l.y)) + 60;
+  await page.screenshot({ path: `qa/.shots/zoom-${name}.png`, clip: { x: x0, y: y0, width: Math.min(x1 - x0, 700), height: Math.min(y1 - y0, 300) }, timeout: 20_000 }).catch(() => {});
+};
+const zoomCtx = () => (process.env.QA_SHOTS ? { deviceScaleFactor: 3 } : {});
 const themed = (page: Page, theme: string) => page.addInitScript((t) => { try { localStorage.setItem('theme', t); localStorage.setItem('lhq_lang_v1', 'en'); localStorage.setItem('lhq_analytics_consent_v1', 'denied'); } catch { /* private */ } }, theme);
 const shot = async (page: Page, name: string) => { await settleForShot(page, 'channel').catch(() => {}); await page.screenshot({ path: `qa/.shots/${name}.png`, timeout: 20_000 }).catch(() => {}); };
 
@@ -87,7 +158,7 @@ for (const theme of ['light', 'dark'] as const) for (const width of [390, 1280] 
       test.setTimeout(180_000);
       await clearSavedStrategyOfA();   /* the NEVER-PICKED state of account A: a strategy saved by an earlier file (arena-read-on-chart left "channel") makes the picked strategy's OWN box draw and Draw Structure drop its caption and move its labels (#3529) */
       const fx = fixture('falling', 'up'), entry = fx.breakoutClose as number, swing = (fx.lastSwingInside as { price: number }).price;
-      const ctx = await signedInContext(browser, 'a', { viewport: { width, height: width < 500 ? 844 : 900 } }); const page = await ctx.newPage();
+      const ctx = await signedInContext(browser, 'a', { viewport: { width, height: width < 500 ? 844 : 900 }, context: zoomCtx() }); const page = await ctx.newPage();
       try {
         await themed(page, theme); await arm(page, fx); await gotoSignedIn(page, '/arena?coin=btc&tf=4h');
         await drawStructure(page);
@@ -97,9 +168,10 @@ for (const theme of ['light', 'dark'] as const) for (const width of [390, 1280] 
         const overlaysLeft = await page.evaluate(() => document.querySelectorAll('canvas').length);
         console.log(`[BOXTEXTS] canvases ${overlaysLeft}; popup: ${((await page.locator('body').innerText()) || '').includes('Nothing proposed')}`);
         console.log(`[BOX] CB1 ${theme} ${width}: entry="${L.entry?.t}" stop="${L.stop?.t}" target="${L.target?.t}" rr="${L.rr?.t}" caption=${!!L.cap}; oracle entry ${entry.toFixed(0)} swing ${swing.toFixed(0)}`);
-        await shot(page, `channel-buy-${theme}-${width}`);
+        await shot(page, `channel-buy-${theme}-${width}`); await zoomShot(page, `buy-${theme}-${width}`, rec);
         expect(L.entry, `no Entry label drawn; recent texts: ${rec.slice(-12).map((r) => r.t).join(' | ')}`).toBeTruthy(); expect(L.stop, 'no Stop label in the box column').toBeTruthy(); expect(L.target || true).toBeTruthy();
         expect(L.cap?.t, 'the caption is not drawn').toBe(CAPTION);
+        { const fp = frameProblems(rec, 'BUY', swing, await page.evaluate(() => (document.querySelector('.klc-canvas') as HTMLElement | null)?.getBoundingClientRect().top ?? -1)); console.log(`[FRAMES] CB1 ${theme} ${width}: ${fp.draws} draws judged, ${fp.skipped} skipped, ${fp.problems.length} problems, ${fp.notes.length} notes`); for (const n of fp.notes.slice(0, 3)) console.log(`[FRAMES] note ${n}`); expect(fp.draws, 'no complete draw with a box was judged').toBeGreaterThan(0); expect(fp.skipped, `${fp.skipped} draws were skipped and only ${fp.draws} judged: the reading did not hold on most draws`).toBeLessThanOrEqual(fp.draws); expect(fp.problems, 'a draw of the BUY box has its labels in the wrong order or printed on each other').toEqual([]); }
         const stopP = price((L.stop as Rec).t); if (Number.isFinite(stopP)) { expect(Math.abs(stopP - swing) / swing, `Stop ${stopP} is not the last swing inside the channel (oracle ${swing.toFixed(0)})`).toBeLessThan(0.002); expect(stopP, 'a BUY stop must sit below the entry').toBeLessThan(entry); }
         if (full) {
           expect(Math.abs(price((L.entry as Rec).t) - entry) / entry, `Entry ${(L.entry as Rec).t} is not the breakout close ${entry.toFixed(0)}`).toBeLessThan(0.0005);
@@ -135,16 +207,17 @@ for (const width of [390, 1280] as const) {
       test.setTimeout(180_000);
       await clearSavedStrategyOfA();   /* the NEVER-PICKED state of account A: a strategy saved by an earlier file (arena-read-on-chart left "channel") makes the picked strategy's OWN box draw and Draw Structure drop its caption and move its labels (#3529) */
       const fx = fixture('rising', 'down'), entry = fx.breakoutClose as number, swing = (fx.lastSwingInside as { price: number }).price;
-      const ctx = await signedInContext(browser, 'a', { viewport: { width, height: width < 500 ? 844 : 900 } }); const page = await ctx.newPage();
+      const ctx = await signedInContext(browser, 'a', { viewport: { width, height: width < 500 ? 844 : 900 }, context: zoomCtx() }); const page = await ctx.newPage();
       try {
         await themed(page, 'dark'); await arm(page, fx); await gotoSignedIn(page, '/arena?coin=btc&tf=4h'); await drawStructure(page);
         const rec = await texts(page), L = boxLabels(rec);
         L.stop = pickStop(rec, L.entry, swing) ?? L.stop;
         console.log(`[BOXDUMP] CB3 ${width}: ${JSON.stringify(rec.filter((r) => /Stop|Target|Entry|R:R|↑|↓|%\)|^[EST]$|^[ST]\s\$/.test(r.t)).map((r) => [r.t, Math.round(r.x), Math.round(r.y)]))}`);
         console.log(`[BOX] CB3 ${width}: entry="${L.entry?.t}" (y ${L.entry?.y}) stop="${L.stop?.t}" (y ${L.stop?.y}) target="${L.target?.t}"; oracle entry ${entry.toFixed(0)} swing ${swing.toFixed(0)}`);
-        await shot(page, `channel-sell-dark-${width}`);
+        await shot(page, `channel-sell-dark-${width}`); await zoomShot(page, `sell-dark-${width}`, rec);
         expect(L.entry && L.stop, 'a SELL box needs an Entry and a Stop label').toBeTruthy();
         expect((L.stop as Rec).y, 'a SELL stop label must sit ABOVE the entry label on screen (smaller y)').toBeLessThan((L.entry as Rec).y);
+        { const fp = frameProblems(rec, 'SELL', swing, await page.evaluate(() => (document.querySelector('.klc-canvas') as HTMLElement | null)?.getBoundingClientRect().top ?? -1)); console.log(`[FRAMES] CB3 ${width}: ${fp.draws} draws judged, ${fp.skipped} skipped, ${fp.problems.length} problems, ${fp.notes.length} notes`); for (const n of fp.notes.slice(0, 3)) console.log(`[FRAMES] note ${n}`); expect(fp.draws, 'no complete draw with a box was judged').toBeGreaterThan(0); expect(fp.skipped, `${fp.skipped} draws were skipped and only ${fp.draws} judged: the reading did not hold on most draws`).toBeLessThanOrEqual(fp.draws); expect(fp.problems, 'a draw of the SELL box has its labels in the wrong order or printed on each other').toEqual([]); }
         const stopP = price((L.stop as Rec).t); if (Number.isFinite(stopP)) { expect(stopP, 'a SELL stop price must be above the entry').toBeGreaterThan(entry); expect(Math.abs(stopP - swing) / swing, `Stop ${stopP} vs the oracle swing ${swing.toFixed(0)}`).toBeLessThan(0.002); }
       } finally { await ctx.close(); }
     });
