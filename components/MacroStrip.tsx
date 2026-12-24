@@ -8,6 +8,18 @@ import { SkeletonBar } from '@/components/Skeleton';
 import { useHoldSpace } from '@/lib/useHoldSpace';
 import { dateLocale } from '@/lib/dateLocale';
 
+/* A card's place while its quote has not landed: the four lines a real one has, drawn as bars. */
+function MacroPlaceholderItem() {
+  return (
+    <div className="macro-item" aria-hidden="true">
+      <SkeletonBar width="30%" height={14} />
+      <SkeletonBar width="60%" height={20} />
+      <SkeletonBar width="45%" height={20} />
+      <SkeletonBar width="70%" height={17} />
+    </div>
+  );
+}
+
 export default function MacroStrip() {
   const { store } = useMarket();
   const { t, locale } = useLabels();
@@ -80,14 +92,7 @@ export default function MacroStrip() {
           <div role="status" className="hold-nodata" style={{ position: 'absolute', left: 0, right: 0, top: 36, bottom: 0 }}>{t('HOLD_NO_DATA_NOW')}</div>
         )}
         <div className="macro-strip-row" aria-hidden="true" style={{ visibility: holdSpace ? 'visible' : 'hidden' }}>
-          {[0, 1, 2, 3].map(i => (
-            <div key={i} className="macro-item">
-              <SkeletonBar width="30%" height={14} />
-              <SkeletonBar width="60%" height={20} />
-              <SkeletonBar width="45%" height={20} />
-              <SkeletonBar width="70%" height={17} />
-            </div>
-          ))}
+          {[0, 1, 2, 3].map(i => <MacroPlaceholderItem key={i} />)}
         </div>
       </div>
     );
@@ -99,7 +104,8 @@ export default function MacroStrip() {
       <div className="macro-strip-row">
         {items.map(({ label, asOf, price, chg, fmt, signal }) => {
           /* A quote with no price is left out of the strip, and a missing change is empty: never a dash (owner sweep 2026-11-18). */
-          if (price == null) return null;
+          /* ...but while the first 10 s are held, its place is kept: the quotes land one by one and a strip that grows card by card pushed the page down by 250 px in three steps (live-site audit 2026-12-22, #1185: /correlation CLS 0.39 at 390). */
+          if (price == null) return holdSpace ? <MacroPlaceholderItem key={label} /> : null;
           const sig = chg != null ? signal(chg) : null;
           /* A value whose own time is old (a weekend, the night) says so: "Fri close", never Friday's number shown as if it were now (#1651). */
           const stampDate = price != null ? macroStampDate(asOf, Date.now()) : null;
@@ -124,6 +130,7 @@ export default function MacroStrip() {
         })}
 
         {/* JPY carry trade risk indicator (left out until it has a rate) */}
+        {jpyUsd == null && holdSpace && <MacroPlaceholderItem />}
         {jpyUsd != null && <div className="macro-item">
           <div className="macro-item-label">USD/JPY</div>
           <div className="macro-item-price" style={{ color: jpyCol }} title={jpyAsOf != null ? new Date(jpyAsOf).toLocaleString() : undefined}>

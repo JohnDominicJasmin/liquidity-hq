@@ -39,6 +39,7 @@ const mocks: Record<string, unknown> = {
   '@/components/AuthProvider': { useAuth: () => ({ entitlementStatus: world.entitled ? 'entitled' : 'not_entitled', loading: false }) },
   '@/lib/limits': { isGatedTf: (tf: string) => ['1m', '5m', '15m'].includes(tf) },
   '@/lib/rsi': rsiMod,
+  '@/lib/arenaVerdicts': { publishVerdict: () => {}, clearVerdict: () => {} },   /* #3496: the card publishes its verdict to the Arena header row from an effect (effects do not run in a static render); the store itself is pinned in arenaVerdictRow3496 */
 };
 const Component: (p: { coin?: string }) => unknown = (() => {
   const m = { exports: {} as { default?: unknown } };
@@ -117,9 +118,17 @@ test('D4b. (#2694) Free: the blurred Pro rows show the sharp timeframe and a blu
   const seg = (tf: string, next: string) => h.split(`font-weight:700;color:var(--txt2)">${tf}</span>`)[1].split(`font-weight:700;color:var(--txt2)">${next}</span>`)[0];
   for (const [tf, next] of [['5m', '15m'], ['15m', '1h']] as const) {
     const part = seg(tf, next); assert.ok(/filter:blur\(5px\)/.test(part) && /aria-hidden="true"/.test(part), `${tf}: still blurred and aria-hidden`);
-    const text = part.replace(/^[^<]*>/, '').replace(/<[^>]*$/, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();   /* the split points cut a tag in half at both ends */ assert.equal(text, '', `${tf}: the blurred row carries text "${text}" (a dash, a value or "No reading")`);
+    /* #3496 (PM): the blurred Pro rows carry a lock and the word Pro, a SIBLING of the blurred bar (span.tf-lock, data-testid=tf-locked-pro); it is the only text allowed, and it is not inside the aria-hidden blurred div */
+    const lock = part.match(/<span class="tf-lock" data-testid="tf-locked-pro">([\s\S]*?)<\/span>/); assert.ok(lock, `${tf}: the lock and Pro label (tf-locked-pro) is missing on a locked row`); assert.equal(lock![1].replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(), 'ARENA_VERDICT_PRO', `${tf}: the lock label is not the Pro word`);
+    assert.ok(!/aria-hidden="true"[^>]*>[^<]*<span class="tf-lock"/.test(part), `${tf}: the Pro label sits inside the aria-hidden blurred part`);
+    const text = part.replace(/<span class="tf-lock" data-testid="tf-locked-pro">[\s\S]*?<\/span>/, ' ').replace(/^[^<]*>/, '').replace(/<[^>]*$/, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();   /* the split points cut a tag in half at both ends */ assert.equal(text, '', `${tf}: the blurred row carries text "${text}" (a dash, a value or "No reading")`);
     assert.equal(/BIAS|BULL|BEAR|NEUTRAL|NO_READING/i.test(part), false, `${tf}: a bias badge or a no-reading label is rendered`);
+    /* THE PROTECTION THIS PIN IS FOR (PM 2026-12-22): a locked row never shows or CARRIES the real value or bias: not in text, not in a hidden element, not in an attribute (accessible name, title, data-*). Strip the lock icon's geometry and the inline styles; what is left must hold no digit, and no attribute that names or carries a reading. */
+    const bare = part.replace(/<svg[\s\S]*?<\/svg>/g, ' ').replace(/ style="[^"]*"/g, '');
+    assert.equal(/[0-9]/.test(bare.replace(/ARENA_[A-Z_0-9]+/g, '')), false, `${tf}: a digit (a value) is carried in the locked row's markup: ${bare.slice(0, 200)}`);
+    assert.equal(/ (aria-label|aria-valuenow|aria-valuetext|aria-description|title|alt|value|data-(?!testid)[a-z-]+)=/i.test(bare), false, `${tf}: the locked row carries an accessible name, title or data attribute that could hold the reading`);
   }
   const readable = h.split('font-weight:700;color:var(--txt2)">1h</span>')[1]; assert.ok(/\d/.test(readable.replace(/<[^>]*>/g, ' ')), 'CONTROL: the readable rows still carry their values');
   const pro = render({ ...ALL }, { entitled: true }); const proSeg = pro.split('font-weight:700;color:var(--txt2)">5m</span>')[1].split('font-weight:700;color:var(--txt2)">15m</span>')[0]; assert.ok(/\d/.test(proSeg.replace(/<[^>]*>/g, ' ')), 'a Pro account still sees the 5m value');
+  assert.equal((pro.match(/data-testid="tf-locked-pro"/g) ?? []).length, 0, 'a Pro account sees no lock label on any row'); assert.equal((h.match(/data-testid="tf-locked-pro"/g) ?? []).length, 2, 'Free: exactly the two Pro rows (5m, 15m) carry the lock label');
 });

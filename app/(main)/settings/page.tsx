@@ -904,7 +904,7 @@ export default function SettingsPage() {
           {!planResolving && entitlementStatus !== 'entitled' && (
             <div className="st-desc" data-testid="settings-tf-pro-note" style={{ marginTop: 6 }}>
               {t('SETTINGS_TF_PRO_ONLY')}{' '}
-              <Link href="/upgrade" style={{ color: 'var(--accent)' }}>{t('TNAV_UPGRADE_LABEL')}</Link>
+              <Link href="/upgrade" style={{ color: 'var(--accent)', textDecoration: 'underline' }}>{t('TNAV_UPGRADE_LABEL')}</Link>
             </div>
           )}
         </div>

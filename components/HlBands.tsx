@@ -1,6 +1,5 @@
 'use client';
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
-import { useLabels } from '@/lib/labels';
 import { fmtHlUsd, hlStepOf, type HlBand } from '@/lib/hlLevels';
 
 /* The Arena chart's liquidation bands: where positions on the Hyperliquid accounts we track could be liquidated, from /api/hl-levels. They show
@@ -16,11 +15,12 @@ interface Placed { top: number; height: number; band: HlBand }
 
 const bandKey = (b: { side: string; lo: number }): string => `${b.side}${b.lo}`;
 
-export default function HlBands({ chartRef, ready, coin, tf, show }: {
+export default function HlBands({ chartRef, ready, coin, tf, show, onUnavailable }: {
   /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
   chartRef: MutableRefObject<any>; ready: boolean; coin: string; tf: string; show: boolean;
+  /** The "not available right now" line is the chart's to draw (in its top-left stack of notes); this says when it is on. */
+  onUnavailable?: (on: boolean) => void;
 }) {
-  const { t } = useLabels();
   const [got, setGot] = useState<{ coin: string; tf: string; ready: boolean; bands: HlBand[] } | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const sym = coin.toUpperCase();
@@ -83,6 +83,9 @@ export default function HlBands({ chartRef, ready, coin, tf, show }: {
     return () => { events.forEach(ev => chart.unsubscribeAction?.(ev, compute)); clearInterval(poll); };
   }, [ready, show, data, failed, sym, chartRef]);
 
+  const unavailable = show && (failed === sym || (!!data && !data.ready));
+  useEffect(() => { onUnavailable?.(unavailable); return () => onUnavailable?.(false); }, [unavailable, onUnavailable]);
+
   if (!show) return null;
   const max = placed.reduce((m, p) => Math.max(m, p.band.usd), 0);
   return (
@@ -116,11 +119,6 @@ export default function HlBands({ chartRef, ready, coin, tf, show }: {
           </button>
         ))}
       </div>
-      {(failed === sym || (data && !data.ready)) && (
-        <span style={{ position: 'absolute', left: 8, bottom: 8, zIndex: 3, color: 'var(--txt3)', fontSize: 'var(--fs-caption)', pointerEvents: 'none' }}>
-          {t('CHART_LIQ_HL_UNAVAILABLE')}
-        </span>
-      )}
     </>
   );
 }

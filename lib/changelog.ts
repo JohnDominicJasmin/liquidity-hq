@@ -754,6 +754,111 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    /* THE NEW ARENA RELEASE ENTRY (text by Dev at PM's request; PENDING: nothing is tagged yet). WHAT TO CHANGE ON THE DAY: the two lines below, `date` (the tag's UTC date, rule 22) and `tag` (the tag PM cuts; it must sort after v2026.12.22.2). Nothing else in this entry depends on them. Written from the dev branch's merges since v2026.12.22.2 (#3486, #3487, #3489, #3491, #3494, #3496, #3498): only what a user can see. Dropped on purpose: the audit and spec PRs (#3483, #3485, #3488, #3490, #3495, #3499), the comment and back-merge changes (#3484, #3492), and #3486's description wording on hidden pages (nothing a visitor reads). */
+    date: '2026-12-24',
+    tag: 'v2026.12.24',
+    items: [
+      "Arena has a new desktop layout: the five verdicts sit in one header row, with the market line, chart, strategy row and tabs below.",
+      "On phones, Arena keeps the chart and verdicts on screen and puts the rest in seven tabs: Read, Strategy, Ribbon, Signals, Times, Market, History.",
+      "On phones, Quick, Deep, Ask and Set Alert are four buttons at the top.",
+      "Free and signed-out visitors see what Pro adds where the Confluence score would be.",
+      "An active pullback warning also shows in the EMA ribbon panel.",
+      "On phones, the chart stays put when you switch strategies.",
+      "The Arena chart can now be dragged taller: up to the full height of your window, or 80% of it on a phone.",
+      "Correlations, Liquidations and Briefing no longer jump while they load.",
+      "The Alerts page fits a phone screen, and long event names and the Russian open interest line show in full.",
+      "The home page opens in your saved language (Korean, Chinese or Russian), and the AI notice on it is translated.",
+      "Accessibility: the chart's drag bar tells screen readers its height, Ask AI closes with Escape, and the chart shows a focus ring.",
+    ],
+    groups: [
+      { title: "Arena", items: [
+        "Arena has a new desktop layout: the five verdicts sit in one header row, with the market line, chart, strategy row and tabs below.",
+        "On phones, Arena keeps the chart and verdicts on screen and puts the rest in seven tabs: Read, Strategy, Ribbon, Signals, Times, Market, History.",
+        "On phones, Quick, Deep, Ask and Set Alert are four buttons at the top.",
+        "Free and signed-out visitors see what Pro adds where the Confluence score would be.",
+        "An active pullback warning also shows in the EMA ribbon panel.",
+        "On phones, the chart stays put when you switch strategies.",
+        "The Arena chart can now be dragged taller: up to the full height of your window, or 80% of it on a phone.",
+      ] },
+      { title: "Across the site", items: [
+        "Correlations, Liquidations and Briefing no longer jump while they load.",
+        "The Alerts page fits a phone screen, and long event names and the Russian open interest line show in full.",
+        "The home page opens in your saved language (Korean, Chinese or Russian), and the AI notice on it is translated.",
+        "Accessibility: the chart's drag bar tells screen readers its height, Ask AI closes with Escape, and the chart shows a focus ring.",
+      ] },
+    ],
+    translations: {
+      ko: [
+        { title: "Arena", items: [
+          "Arena 데스크톱 화면이 새로워졌습니다. 다섯 가지 판정이 헤더 한 줄에 모이고, 아래에 시장 줄, 차트, 전략 행, 탭이 이어집니다.",
+          "휴대폰에서 Arena는 차트와 판정을 화면에 두고 나머지를 일곱 개 탭(분석, 전략, 리본, 신호, 시간대, 시장, 기록)에 담습니다.",
+          "휴대폰에서 빠른 분석, 심층 분석, AI에게 묻기, 알림 설정은 상단의 버튼 네 개입니다.",
+          "무료 및 로그아웃 방문자는 컨플루언스 점수가 있을 자리에서 Pro에서 추가되는 내용을 볼 수 있습니다.",
+          "진행 중인 되돌림 경고가 EMA 리본 패널에도 표시됩니다.",
+          "휴대폰에서 전략을 바꿔도 차트가 움직이지 않습니다.",
+          "Arena 차트를 이제 더 높게 끌어 키울 수 있습니다. 창의 전체 높이까지, 휴대폰에서는 80%까지입니다.",
+        ] },
+        { title: "사이트 전반", items: [
+          "상관관계, 청산, 브리핑 페이지가 불러오는 동안 더 이상 흔들리지 않습니다.",
+          "알림 페이지가 휴대폰 화면에 맞고, 긴 이벤트 이름과 러시아어 미결제약정 문구가 잘리지 않습니다.",
+          "홈 페이지가 저장된 언어(한국어, 중국어, 러시아어)로 열리고, 그 안의 AI 안내도 번역됩니다.",
+          "접근성: 차트 크기 조절 바가 높이를 스크린 리더에 알려 주고, AI에게 묻기는 Esc로 닫히며, 차트에 포커스 링이 표시됩니다.",
+        ] },
+      ],
+      zh: [
+        { title: "Arena", items: [
+          "Arena 桌面版换了新布局：五项判断集中在页眉一行，其下依次是行情行、图表、策略行和标签页。",
+          "在手机上，Arena 让图表和判断始终留在屏幕上，其余内容放进七个标签页：解读、策略、均线带、信号、周期、行情和历史。",
+          "在手机上，快速分析、深度分析、询问 AI 和设置提醒是顶部的四个按钮。",
+          "免费用户和未登录访客会在共振评分的位置看到 Pro 增加的内容。",
+          "正在生效的回调警告也会显示在 EMA 均线带面板中。",
+          "在手机上切换策略时，图表不再移动。",
+          "Arena 图表现在可以拖得更高：最高可到窗口的完整高度，手机上为 80%。",
+        ] },
+        { title: "全站", items: [
+          "相关性、清算和简报页面加载时不再跳动。",
+          "提醒页面适配手机屏幕，较长的事件名称和俄语的未平仓合约文案也会完整显示。",
+          "首页会以你保存的语言（韩语、中文或俄语）打开，页面上的 AI 说明也已翻译。",
+          "无障碍：图表的拖动条会向读屏软件报告高度，询问 AI 可用 Esc 关闭，图表获得焦点时会显示焦点框。",
+        ] },
+      ],
+      ru: [
+        { title: "Arena", items: [
+          "Новый вид Arena на компьютере: пять вердиктов в одной строке шапки, а под ней строка рынка, график, строка стратегий и вкладки.",
+          "На телефонах Arena держит на экране график и вердикты, а остальное убирает в семь вкладок: Разбор, Стратегия, Лента, Сигналы, Периоды, Рынок и История.",
+          "На телефоне быстрый и глубокий разбор, вопрос ИИ и создание оповещения — четыре кнопки вверху.",
+          "Бесплатные пользователи и гости без входа видят на месте оценки Confluence, что даёт Pro.",
+          "Действующее предупреждение об откате показывается и в панели ленты EMA.",
+          "На телефоне график больше не сдвигается при смене стратегии.",
+          "График Arena теперь можно растянуть выше: до полной высоты окна, а на телефоне — до 80% высоты.",
+        ] },
+        { title: "По всему сайту", items: [
+          "Страницы корреляций, ликвидаций и брифинга больше не дёргаются при загрузке.",
+          "Страница оповещений помещается на экране телефона, а длинные названия событий и русская строка об открытом интересе видны целиком.",
+          "Главная страница открывается на сохранённом языке (корейский, китайский или русский), а уведомление об ИИ на ней переведено.",
+          "Доступность: ползунок высоты графика сообщает высоту программам чтения с экрана, вопрос ИИ закрывается клавишей Esc, у графика есть рамка фокуса.",
+        ] },
+      ],
+      ar: [
+        { title: "Arena", items: [
+          "تخطيط جديد لـ Arena على سطح المكتب: خمسة أحكام في صف واحد في الأعلى، وتحتها سطر السوق والرسم البياني وصف الاستراتيجيات والتبويبات.",
+          "على الهاتف تُبقي Arena الرسم البياني والأحكام على الشاشة وتضع الباقي في سبعة تبويبات: القراءة والاستراتيجية والشريط والإشارات والأطر والسوق والسجل.",
+          "على الهاتف أصبحت المراجعة السريعة والعميقة وسؤال الذكاء الاصطناعي وضبط التنبيه أربعة أزرار في الأعلى.",
+          "يرى المستخدمون المجانيون والزوار غير المسجلين ما يضيفه Pro في مكان درجة التوافق.",
+          "يظهر تحذير التراجع النشط أيضًا في لوحة شريط EMA.",
+          "لا يتحرك الرسم البياني على الهاتف عند تبديل الاستراتيجية.",
+          "يمكن الآن سحب الرسم البياني في Arena ليصبح أطول: حتى الارتفاع الكامل لنافذتك، أو 80% منه على الهاتف.",
+        ] },
+        { title: "في الموقع كله", items: [
+          "لم تعد صفحات الارتباطات والتصفية والموجز تهتز أثناء التحميل.",
+          "تتسع صفحة التنبيهات لشاشة الهاتف وتظهر أسماء الأحداث الطويلة وسطر الفائدة المفتوحة بالروسية كاملة.",
+          "تفتح الصفحة الرئيسية بلغتك المحفوظة (الكورية أو الصينية أو الروسية) وإشعار الذكاء الاصطناعي فيها مترجم.",
+          "إمكانية الوصول: يُبلغ شريط تغيير ارتفاع الرسم البياني قارئات الشاشة بارتفاعه، ويُغلق سؤال الذكاء الاصطناعي بمفتاح Esc، ويظهر إطار تركيز على الرسم البياني.",
+        ] },
+      ],
+    },
+  },
+  {
     /* THE SECOND v2026.12.22 RELEASE ENTRY (text by Dev at PM's request; the date is the tag's UTC date, rule 22, the second release that UTC day). Everything customer-visible in the batch since the first one: a read's key levels and liquidity zone drawn on Arena, the picked strategy's trade as a box with take profit and stop marked Target hit or Stopped, liquidation bands that follow the timeframe and track more accounts, indicator numbers outside their range refused with a message, the gold chart loading, strategy labels no longer overlapping, and the Layers button always visible on phones. NOT LISTED, on purpose: logging, tests, the drift-check fix, the feed-status chip fix. */
     date: '2026-12-22',
     tag: 'v2026.12.22.2',

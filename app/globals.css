@@ -1813,8 +1813,8 @@ body.ticker-on .breaking-alert { top: calc(var(--appbar-h) + var(--strip-h) + 32
   color: var(--accent); font-size: var(--fs-label); font-weight: 700; cursor: pointer; margin-bottom: 0; transition: color 0.15s, background-color 0.15s, border-color 0.15s, box-shadow 0.15s, opacity 0.15s, transform 0.15s;
 }
 button.arena-fire-btn:disabled { opacity: 1; background: var(--bg3); border-color: var(--bdr2); color: var(--txt3); cursor: not-allowed; }
-.arena-fire-btn:not(:disabled):hover { background: rgba(26,122,255,0.12); border-color: var(--accent); }
-.arena-fire-btn:not(:disabled):active { transform: scale(0.98); }
+.arena-fire-btn:not(:disabled):not(.arena-used-up):hover { background: rgba(26,122,255,0.12); border-color: var(--accent); }
+.arena-fire-btn:not(:disabled):not(.arena-used-up):active { transform: scale(0.98); }
 /* Quick mode button (#513): was a green tint, which reads as a bullish signal
    next to the Deep Research / Unlock-with-Pro row, not an interactive state.
    Green means up/long/bullish in this product - never "interactive". Quick
@@ -2375,7 +2375,7 @@ button.tg-action-btn:disabled { opacity: 1; background: var(--bg3); border-color
      OF THEM (#1263): it is one tap that asks the AI for lines, no precision needed, so it stays (`.klc-ds-btn`).
      The rule used to hide every `.klc-tool-btn` that was not a timeframe, Clear or Fullscreen, which removed Draw
      Structure from phones as collateral - on production too. */
-  .klc-tool-btn:not(.klc-tf-btn):not(.klc-clear):not(.klc-fullscreen-btn):not(.klc-ds-btn) { display: none !important; }
+  .klc-tool-btn:not(.klc-tf-btn):not(.klc-clear):not(.klc-fullscreen-btn):not(.klc-ds-btn):not(.klc-more-btn):not(.klc-layers-btn) { display: none !important; }
   .klc-sep { display: none !important; }
   /* THE DRAW STRUCTURE MENU CANNOT SPILL OFF A PHONE BY CONSTRUCTION. It is normally anchored to its own button
      (`left: 0`), so where it lands depends on where that button sits in the toolbar, which varies with the
@@ -2808,7 +2808,7 @@ button.gchat-send:disabled { opacity: 1; background: var(--bg3); border-color: v
 .liq-current-price { font-size: var(--fs-data); font-weight: 700; color: #fff; font-family: var(--font-mono), monospace; font-variant-numeric: tabular-nums; }
 .liq-current-chg { font-size: var(--fs-data); font-weight: 700; font-variant-numeric: tabular-nums; }
 .liq-current-tag { font-size: var(--fs-caption); font-weight: 700; color: var(--txt2); }   /* plain text, not a capsule (#2875 G6) */
-.liq-current-oi { font-size: var(--fs-caption); color: var(--txt3); margin-left: auto; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.liq-current-oi { font-size: var(--fs-caption); color: var(--txt3); margin-left: auto; font-weight: 600; text-align: right; overflow-wrap: anywhere; min-width: 0; } /* wraps instead of clipping: in Russian the line is 175 px in a 109 px slot at 390 (QA language audit 2026-12-22) */
 /* THE ONE ON /liq THAT IS NOT AN OPACITY BUG (#836).
  *
  * Every other entry in that issue is `opacity` multiplied onto an already-tuned
@@ -9908,7 +9908,8 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 
 /* Alerts panels (same picture): flat panels, a status line with a square marker, labelled fields, saved alerts as rows with their own delete. */
 .alerts-term-wrap .mb-subtitle { margin-bottom: 0; }
-.ax-panel { background: var(--bg1); padding: 16px; display: grid; gap: 12px; margin-top: 12px; }
+/* minmax(0, 1fr): one track no wider than the panel's content box. With the implicit auto track the Alert Coins button's single-line list ("BTC, ETH, SOL ... +43 more") set the track's width and every row of the panel ran 2 px past a 390 px screen (QA signed-in audit 2026-12-22, #1185). */
+.ax-panel { background: var(--bg1); padding: 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 12px; }
 .ax-panel h4 { margin: 0; font-size: var(--fs-label); font-weight: 600; color: var(--txt); }
 .ax-status { display: flex; align-items: center; gap: 8px; font-size: var(--fs-label); font-weight: 600; }
 .ax-status i { width: 8px; height: 8px; display: block; }
@@ -10038,9 +10039,12 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 /* THE CLUSTER TABLE'S GUTTER (#1185, moved here from inline styles for the phone): the fixed Ask AI button owns the rightmost 84 px of a wide viewport and the Total column sat under it ("$76..." clipped at 1280), so the table keeps a 72 px right gutter from 768 up. On a phone Ask AI is a tab in the bar, not a floating button, so the gutter is 14 px and the volume bar keeps its width at 320 (owner page 14, QA's 320 shot: the bar had shrunk to nothing). Header and rows share it. */
 .liq-cl-head { padding: 6px 72px 4px 14px; }
 .liq-cl-body { padding: 0 72px 10px 14px; }
+/* The place of the cluster card until its rows land: the card's measured height (506 px at 768 and up, 542 on a phone), so nothing below it moves when it arrives. */
+.liq-cl-hold { min-height: 506px; margin-bottom: 12px; padding: 12px 14px; box-sizing: border-box; border: 0.5px solid rgba(52,211,153,0.2); background: rgba(52,211,153,0.03); }
 @media (max-width: 767px) {
   .liq-cl-head { padding-right: 14px; }
   .liq-cl-body { padding-right: 14px; }
+  .liq-cl-hold { min-height: 542px; }
 }
 
 /* THE MARKETS GRADE HEAD HAS ROOM IN RUSSIAN AND ARABIC (QA, Landing group run 49953160994, layout-2268-2269 Y1 "/markets at 390 in ru"): the grade column was narrowed to 38 px for one letter (owner, page 14), but the head WORD is wider in these two languages
@@ -10155,10 +10159,6 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-term-wrap [data-pane][data-seq="2"] { order: 12; }
   .arena-term-wrap [data-pane][data-seq="3"] { order: 13; }
   .arena-term-wrap [data-pane][data-seq="4"] { order: 14; }
-  .arena-term-wrap[data-ptab="ai-read"] [data-pane]:not([data-pane="ai-read"]),
-  .arena-term-wrap[data-ptab="signals"] [data-pane]:not([data-pane="signals"]),
-  .arena-term-wrap[data-ptab="market"] [data-pane]:not([data-pane="market"]),
-  .arena-term-wrap[data-ptab="history"] [data-pane]:not([data-pane="history"]) { display: none; }
   body:has(.arena-term-wrap:not([data-ptab="history"])) [data-arena-part="how-to-read"] { display: none; }
 }
 /* PHONES ONLY: no drag bar under the chart (it fights scrolling); the chart keeps the height it has. */
@@ -10191,8 +10191,634 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 }
 
 /* WHAT THE CHART DRAWS NOW: one caption line above the chart and a plain text button that clears it (owner 2026-12-21). No pill, no border. */
-.arena-drawn { display: flex; align-items: center; gap: 12px; min-height: 36px; margin: 0 0 4px; font-size: var(--fs-caption); color: var(--txt2); }
+.arena-drawn { display: flex; align-items: center; gap: 12px; min-height: 36px; margin: 4px 0 0; font-size: var(--fs-caption); color: var(--txt2); }
 .arena-drawn-src { min-width: 0; overflow-wrap: anywhere; }
 .arena-drawn-clear { margin-inline-start: auto; flex-shrink: 0; min-height: 44px; padding: 0 8px; background: none; border: 0; color: var(--txt2); font: inherit; cursor: pointer; }
 .arena-drawn-clear:hover { color: var(--txt); }
 .arena-drawn-clear:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ACCESSIBILITY AUDIT BATCH (QA, 2026-12-22, #1185). FOCUS: the chart's focusable layer is drawn by klinecharts with an inline `outline: none`, so a keyboard user saw no ring on /arena. !important is needed to beat that inline style; the ring is inside the box so the card's edge does not clip it. */
+.klc-canvas div[tabindex]:focus-visible { outline: 2px solid var(--accent-2) !important; outline-offset: -2px; }
+/* 44 PX HIT AREAS, THE LOOK UNCHANGED (PM: the hit area, not the visual): the phone menu button (32 px), the chart toolbar buttons (26 px tall) and the footer links (42 px). A transparent box centred on the control; the toolbar and footer ones grow upward and downward only, so neighbours in the same row do not steal each other's taps. Same pattern as .hit44 above. */
+.tnav-mmore, .klc-tool-btn, .pf-footer-link, .pf-footer-expand { position: relative; }
+.tnav-mmore::after { content: ''; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); }
+.klc-tool-btn::after, .pf-footer-link::after, .pf-footer-expand::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); }
+/* The FREE badge is a link and measured 21 px tall, under the 24 px floor of the WCAG 2.2 target-size rule: a real minimum height, 3 px more. */
+.plan-badge-link { display: inline-flex; align-items: center; min-height: 24px; }
+/* THE CONFLUENCE CHIP'S BULLISH NUMBER IN THE LIGHT THEME (QA axe run on dev, 2026-12-22, #1185): "▲ +20" is --green-2 (#14702c) at 12 px bold on the chip's grey-green surface (#d9dbd4), 4.44:1 against the 4.5:1 floor; the token's 4.75:1 was measured on white. Twelve percent toward black reads about 5.3:1 there. Inline `color` on the span, so !important. Dark is untouched. */
+[data-theme="light"] .cs-val-bull { color: color-mix(in srgb, var(--green-2) 88%, #000) !important; }
+
+/* ============================================================================================================================================
+   ARENA, DESKTOP (981 px and up): THE APPROVED LAYOUT OF 2026-12-22 (owner, PM spec on #1263). The whole workspace fits one 1440 x 864 screen, divided the way an exchange divides its page.
+   LEFT: the chart (with its toolbar), the strategy row, then the tabs and their blocks beside the narrow Timeframes panel. RIGHT: the run buttons and counts, the Confluence score, the AI read, Ask AI.
+   Below 981 px the new wrappers are `display: contents`, so the phone layout above is exactly what it was (the phone redesign is the next change). */
+.arena-ws-main, .arena-ws-body { display: contents; }
+.arena-ws-tf { display: contents; }
+@media (min-width: 981px) {
+  .arena-ws { grid-template-columns: minmax(0, 1fr) 320px; gap: 10px; }
+  .arena-ws-chart { display: grid; grid-template-columns: minmax(0, 1fr) 280px; column-gap: 10px; row-gap: 10px; align-items: start; }
+  .arena-ws-chart > .arena-ws-a { grid-column: 1 / -1; grid-row: 1; }
+  .arena-ws-chart > .arena-strat-wrap { grid-column: 1 / -1; grid-row: 2; }
+  .arena-ws-chart > .arena-ws-main { grid-column: 1; grid-row: 3; display: block; min-width: 0; }
+  .arena-ws-chart > .arena-ws-tf { grid-column: 2; grid-row: 3; display: block !important; min-width: 0; }
+  .arena-ws-main > .arena-tabs-wide { margin-bottom: 10px; }
+  .arena-ws-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: start; min-width: 0; }
+  .arena-ws-body > .arena-pane { display: block; min-width: 0; }
+  .arena-ws-body > [data-pane="market"], .arena-ws-body > [data-pane="history"] { grid-column: 1 / -1; }
+  /* The Strategy panel is part of the Signals tab now, not behind a Layers button. */
+  .arena-ws-body > .arena-ws-strat { display: block; margin: 0; min-width: 0; }
+  .arena-term-wrap[data-dtab="market"] .arena-ws-strat, .arena-term-wrap[data-dtab="history"] .arena-ws-strat { display: none; }
+  /* The right column, top to bottom: sound question, Quick / Deep / Ask / Set alert, the counts, the alert form, the Confluence score, the strategy line, the read, the rest, Ask AI. */
+  .arena-below-chart { display: contents; }
+  .arena-ws-rail > * { order: 60; }
+  /* THE FIRST-VISIT SOUND QUESTION IS NEAR THE END OF THE COLUMN (CLS, QA 2026-12-22: it arrives after the settings load, and above the Confluence score it pushed the score, the read panel and Ask AI down 92 px). Under the read it moves only Ask AI. */
+  .arena-ws-rail > [data-pane="ai-read"][data-seq="1"], .arena-ws-rail > [data-pane="ai-read"][data-seq="1"] > * { order: 90; }
+  .arena-below-chart > [data-arena-part="read-buttons"] { order: 10; }
+  /* The row is 138 px once Set alert arrives (it wraps to a third line in the 320 px column); the room is kept from the first paint. */
+  .arena-ws-rail .arena-run-row { min-height: 138px; align-content: flex-start; }
+  /* The Confluence card goes through three heights while it loads (nothing, a 285 px skeleton, the card at 307 px); the box is 307 px from the first paint. */
+  .arena-ws-rail > [data-arena-part="confluence"] { min-height: 307px; }
+  .arena-ws-rail > [data-arena-part="confluence"][data-pro-closed="1"] { min-height: 0; }
+  .arena-below-chart > [data-arena-part="read-counts"] { order: 20; }
+  .arena-below-chart > [data-arena-part="price-alert-form"] { order: 40; }
+  .arena-ws-rail > [data-arena-part="confluence"] { order: 50; display: block; }
+  .arena-ws-rail > .arena-line-wrap { order: 55; }
+  .arena-below-chart > * { order: 60; }
+  .arena-ws-rail > [data-pane="ai-read"][data-seq="3"], .arena-ws-rail > [data-pane="ai-read"][data-seq="3"] > * { order: 70; }
+  .arena-ws-rail > [data-pane="ai-read"][data-seq="4"], .arena-ws-rail > [data-pane="ai-read"][data-seq="4"] > * { order: 80; }
+  .arena-ws-rail > .arena-ask-rail { order: 999; }
+}
+
+/* THE HEADER STRIP: title, coin picker with price and change and health, the verdict row, "How this page works". Sticky under the app bar. Below 981 px: `display: contents`, the verdict row is not drawn. */
+.arena-head { display: contents; }
+.arena-verdicts, .arena-head-px, .arena-head-health, .arena-vghost, .arena-vghost-p { display: none; }
+@media (min-width: 981px) {
+  .app-content:has(.arena-ws) { padding-top: calc(var(--appbar-h) + var(--strip-h) + var(--banner-h) + 8px); }
+  .arena-head { display: flex; align-items: center; gap: 16px; position: sticky; top: calc(var(--appbar-h) + var(--strip-h) + var(--banner-h)); z-index: 30; min-height: 52px; padding: 0 12px; margin: 0 0 6px; background: var(--bg2); }
+  .arena-head > [data-arena-part="title-howto"], .arena-head > [data-arena-part="title-howto"] > div { display: contents !important; padding: 0 !important; }
+  .arena-head > [data-arena-part="title-howto"] > div > div:first-child { order: 0; font-size: var(--fs-section); white-space: nowrap; }
+  .arena-head > [data-arena-part="title-howto"] > div > span { order: 9; margin-left: auto !important; }
+  .arena-head > [data-testid="scanner-trigger"] { order: 1; position: static !important; margin: 0 !important; flex: 0 0 auto; }
+  .arena-head > [data-testid="scanner-trigger"] > div:first-child { background: none !important; border: 0 !important; padding: 0 !important; width: auto !important; gap: 10px !important; }
+  .arena-head > [data-testid="scanner-trigger"] > div:first-child > button { flex: 0 0 auto !important; gap: 10px !important; }
+  .arena-head > [data-testid="scanner-trigger"] > div:first-child > button > span:nth-child(1) { display: none; }   /* the squeeze dot */
+  .arena-head > [data-testid="scanner-trigger"] > div:first-child > button > span[style*="flex: 1"] { display: none; }
+  .arena-head-px { display: inline-flex; align-items: baseline; gap: 8px; min-width: 140px; }
+  .arena-head-price { font-size: 15px; font-weight: 600; color: var(--txt); font-variant-numeric: tabular-nums; }
+  .arena-head-chg { font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }
+  .arena-head-chg[data-dir="up"] { color: var(--green-fg, var(--green)); }
+  .arena-head-chg[data-dir="down"] { color: var(--red); }
+  .arena-head-health { display: inline; font-size: var(--fs-caption); color: var(--txt3); }
+  .arena-head > .arena-verdicts { order: 2; display: flex; gap: var(--vgap, 28px); margin-left: 18px; }
+  /* THE GHOST ROW (components/ArenaVerdictRow.tsx): every cell at the width of its LONGEST word, never shown, never in the layout (fixed, hidden): the header's fit is measured from it, so it does not change when a verdict does. The words come from the data attribute, not the DOM text, so no search for a word finds it. */
+  .arena-vghost { display: flex; position: fixed; top: 0; left: 0; visibility: hidden; pointer-events: none; gap: 0; white-space: nowrap; contain: layout style; }
+  .arena-vghost-cell { display: flex; flex-direction: column; min-height: 48px; justify-content: center; }
+  .arena-vghost-cell::before { content: attr(data-l); font-size: 11px; line-height: 1.35; height: 1.35em; overflow: hidden; white-space: pre; }
+  .arena-vghost-cell::after { content: attr(data-w); font-size: 15px; line-height: 1.3; font-weight: 600; height: 1.3em; overflow: hidden; white-space: pre; }
+  /* THE FIT (set by ArenaVerdictRow's fitHead): "two" and "wrap" = the verdict row takes its own line, as 981 to 1199 px always did. "one" = one line with the gaps it can afford (--vgap, 12 to 28 px). */
+  .arena-head[data-hfit="one-icon"] [data-page-hint] { min-width: 28px; justify-content: center; padding-inline: 4px; }
+  .arena-head[data-hfit="one-icon"] [data-page-hint] > span:last-child { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .arena-head[data-hfit="two"], .arena-head[data-hfit="wrap"] { flex-wrap: wrap; row-gap: 0; padding-top: 4px; }
+  /* the link stays at the right end of the FIRST line (never a line of its own): it comes before the verdict row, which is on the second line */
+  .arena-head[data-hfit="two"] > [data-arena-part="title-howto"] > div > span, .arena-head[data-hfit="wrap"] > [data-arena-part="title-howto"] > div > span { order: 3; }
+  .arena-head[data-hfit="two"] > .arena-verdicts, .arena-head[data-hfit="wrap"] > .arena-verdicts { order: 5; flex: 1 0 100%; margin-left: 0; padding-bottom: 4px; }
+  /* "wrap": the five cells at their longest words do not fit side by side even at 12 px gaps on this device's fonts (a language whose letters are wider, or a system font that is): the words may take TWO lines, with the height of two lines reserved from the start, so the header stays two lines high and nothing moves when a verdict changes. */
+  .arena-head[data-hfit="wrap"] .arena-verdict-text { white-space: normal; overflow-wrap: break-word; }
+  .arena-head[data-hfit="wrap"] > .arena-verdicts { min-height: 58px; align-items: flex-start; }
+  .arena-head > [data-arena-part="first-visit-hint"], .arena-head > [role="status"] { position: absolute; top: 100%; left: 0; right: 0; z-index: 31; }
+  .arena-verdict { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; min-height: 48px; padding: 0; background: none; border: 0; border-radius: 0; text-align: left; font: inherit; cursor: pointer; color: var(--txt3); }
+  .arena-verdict-label { font-size: 11px; line-height: 1.35; color: var(--txt3); }
+  .arena-verdict-text { font-size: 15px; line-height: 1.3; font-weight: 600; color: var(--txt); white-space: nowrap; }
+  .arena-verdict[data-tone="bull"] .arena-verdict-text { color: var(--green-fg, var(--green)); }
+  .arena-verdict[data-tone="bear"] .arena-verdict-text { color: var(--red); }
+  .arena-verdict[data-tone="warn"] .arena-verdict-text { color: var(--amber); }
+  .arena-verdict[data-tone="muted"] .arena-verdict-text { color: var(--txt2); font-weight: 400; }
+  .arena-verdict:hover .arena-verdict-label { color: var(--txt); }
+  .arena-verdict:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+}
+
+/* THE MARKET LINE above the chart (VWAP, open interest, funding rate): one row, about 28 px, 12 px text. Not drawn below 981 px (the Market tab's cards carry the same numbers there). */
+.arena-mkt-strip { display: none; }
+@media (min-width: 981px) {
+  .arena-mkt-strip { display: block; height: 28px; margin: 0; overflow: hidden; }
+  .arena-mkt-strip .cms-strip { display: flex; align-items: center; gap: 26px; height: 28px; padding: 0 12px; font-size: 12px; line-height: 1; white-space: nowrap; color: var(--txt3); }
+  .cms-strip-item { display: inline-flex; align-items: center; gap: 6px; }
+  .cms-strip-label { color: var(--txt3); }
+  .cms-strip-val { font-weight: 600; font-variant-numeric: tabular-nums; display: inline-block; min-width: 64px; }
+  .cms-strip-sub { color: var(--txt3); }
+  /* THE MARKET CARDS ARE DRAWN IN THE MARKET TAB FROM 981 PX TOO (PM, 2026-12-23); the one-line strip above the chart stays. */
+}
+/* The EMA ribbon and RSI switches in the chart toolbar are for 981 px and up; below that the Layers button opens the panel with the same chips. */
+@media (max-width: 980px) { .klc-layer-btn { display: none; } }
+
+/* THE STRATEGY ROW AS THE ONE PICKER (981 px and up): "Let the read choose" first, "Custom" last, an arrow that scrolls the row. Layers is in the chart toolbar there, so its button is not drawn. The Strategy panel loses what the row and the toolbar and the right column already do: its dropdown, its layer chips and its Run buttons. */
+.arena-strat-more { display: none; }
+/* "LET THE READ CHOOSE" AND "CUSTOM" ARE IN THE ROW AT EVERY WIDTH (PM, 2026-12-23): up to 980 px they used to be hidden and the panel's menu that carried them is gone, so a phone user who picked a strategy could not go back. Only the scroll arrow is for 981 px and up. */
+.arena-strat-extra { display: inline-block; }
+@media (min-width: 981px) {
+  .arena-strat-extra { display: inline-block; }
+  .arena-strat-more { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 32px; width: 32px; min-height: 44px; padding: 0; background: none; border: 0; cursor: pointer; color: var(--txt3); }
+  .arena-strat-more:hover { color: var(--txt); }
+  .arena-strat-more:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
+  .arena-strat-more > span { display: inline-block; width: 7px; height: 7px; border: solid currentColor; border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); }
+  .arena-strat-layers { display: none; }
+  .arena-strat-bar { background: var(--bg2); }
+  .strat-sect-pick .strat-sel, .strat-sect-layers, .strat-sect-run { display: none; }
+  .arena-ws-body .strat-panel > .strat-head { display: none; }
+}
+
+/* THE CHART'S DEFAULT HEIGHT FROM 981 PX: shorter, so the chart, the strategy row and the panels under it fit one 1440 x 864 screen (approved layout, 2026-12-22). It follows the window's height (100vh less the header, the market line, the toolbar, the row, the panels and the gaps), never below 340 or above 560 px. A height the visitor set with the drag bar is an inline style and still wins. */
+@media (min-width: 981px) {
+  .arena-ws .klc-canvas { height: clamp(260px, calc(100vh - 620px), 520px); }
+}
+
+/* THE TABS PANEL AND ITS CARDS (981 px and up): the tabs sit left, not stretched; under them the Signals tab is two flat columns (the selected strategy, the EMA ribbon strategy) split by one line. */
+.ema-all-toggle, .ema-head-action, .arena-antichop-card { display: none; }
+@media (min-width: 981px) {
+  .arena-ws-chart > .arena-strat-wrap { background: var(--bg2); }
+  .arena-ws-main { background: var(--bg2); padding: 4px 12px 8px; }
+  .arena-ws-main > .arena-tabs-wide { gap: 24px; padding: 0 !important; margin-bottom: 0; }
+  .arena-ws-main > .arena-tabs-wide .arena-tab { flex: 0 0 auto; padding: 0; min-height: 40px; font-size: 13px; }
+  .arena-ws-body { padding-top: 8px; row-gap: 0; }
+  .arena-ws-body > .arena-ws-strat { padding-right: 18px; }
+  .arena-ws-body > [data-pane="signals"] { padding-left: 18px; border-left: 1px solid var(--bdr); }
+  .arena-ws-body .strat-panel { background: none !important; border: 0 !important; padding: 0 !important; box-shadow: none !important; }
+  /* the stricter switch lives in the EMA card here, not under the chart */
+  .arena-antichop-row { display: none !important; }
+  .arena-antichop-card { display: inline-flex; align-items: center; gap: 8px; }
+  .ema-head-action { display: block; }
+  .ema-panel { background: none !important; border: 0 !important; padding: 0 !important; margin: 0 !important; }
+  .ema-head { display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(0, 58%); align-items: start !important; gap: 4px 12px !important; margin-bottom: 6px !important; }
+  .ema-head > .ema-head-action { grid-column: 2; grid-row: 1; justify-self: end; font-size: var(--fs-caption); }
+  .ema-head-action .arena-antichop-card > button { min-height: 20px !important; text-align: left; }
+  .ema-head > .ema-head-text { grid-column: 1; grid-row: 1; }
+  .ema-head > div:last-child { grid-column: 1 / -1; grid-row: 2; justify-content: flex-start !important; }
+  .ema-chip { padding: 0 !important; border: 0 !important; background: none !important; font-size: 15px !important; font-weight: 600 !important; }
+  .ema-head-text .ema-title { margin-bottom: 0 !important; }
+  .ema-phase { margin-bottom: 6px !important; }
+  .ema-ledger-title { display: none; }
+  .ema-count { margin-top: 4px !important; }
+  .ema-count > div:first-child { font-size: var(--fs-label) !important; font-weight: 600 !important; line-height: 1.2 !important; }
+  .ema-count > div:first-child > span { font-size: var(--fs-label) !important; }
+  .ema-bar { margin: 8px 0 6px !important; }
+  .ema-all-toggle { display: inline-block; padding: 0; min-height: 28px; background: none; border: 0; color: var(--txt3); font: inherit; font-size: var(--fs-caption); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+  .ema-all-toggle:hover { color: var(--txt); }
+  .ema-all-toggle:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+  .ema-panel[data-all="0"] .ema-ledger-table, .ema-panel[data-all="0"] .ema-values, .ema-panel[data-all="0"] .ema-explain { display: none !important; }
+  /* the narrow Timeframes panel */
+  .arena-ws-tf > .edge-card { background: var(--bg2); border: 0; border-radius: 0; padding: 12px; margin: 0 !important; }
+}
+
+/* THE RIGHT COLUMN, THE HISTORY TABLE, THE MARKET TAB AND THE TIMEFRAMES PANEL (981 px and up). Below it: the Confluence scale, the sound link and the table pieces are not drawn. */
+.sms-scale, .arena-sound-link, .arena-hist-cols, .arena-hist-head { display: none; }
+@media (min-width: 981px) {
+  .arena-ws-rail { gap: 6px; }
+  .arena-ws-rail .arena-run-row { display: grid !important; grid-template-columns: 1fr 1fr; gap: 8px !important; margin: 0 !important; padding: 12px 12px 10px; background: var(--bg2); align-items: center; }
+  .arena-ws-rail .arena-run-row > button:not(.arena-sound-link) { height: 40px; min-height: 40px; width: 100%; margin: 0; padding: 0 8px; border: 0; border-radius: 4px; background: var(--bg4) !important; color: var(--txt); font-size: 12px; font-weight: 600; box-shadow: none; }
+  .arena-ws-rail .arena-run-row > button:not(.arena-sound-link):hover:not(:disabled):not([aria-disabled="true"]) { filter: brightness(1.15); }
+  .arena-ws-rail .arena-run-row > .arena-quick-btn:not(:disabled):not(.arena-deep-locked):not(.arena-used-up) { background: var(--accent-solid) !important; color: var(--on-accent); }
+  .arena-ws-rail .arena-run-row .usage-inline { grid-column: 1; margin: 0 !important; font-size: 12px; color: var(--txt3); text-align: left !important; white-space: normal !important; }
+  .arena-sound-link { display: inline-block; grid-column: 2; justify-self: end; padding: 0; min-height: 24px; background: none; border: 0; color: var(--txt3); font: inherit; font-size: 12px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+  .arena-sound-link:hover { color: var(--txt); }
+  .arena-sound-link:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+  .arena-ws-rail .sms-card, .arena-ws-rail .edge-card, .arena-ws-rail [data-arena-part="read-result"] { background: var(--bg2); border: 0; border-radius: 0; }
+  .arena-ws-rail .sms-card { padding: 12px 0 4px; margin: 0; }
+  .arena-ws-rail .sms-header { padding: 0 12px 6px; align-items: baseline; }
+  .arena-ws-rail .sms-sub { display: none; }
+  .arena-ws-rail .sms-verdict { background: none !important; padding: 0; font-size: 22px; line-height: 1; font-weight: 600; }
+  .arena-ws-rail .sms-scale { display: block; padding: 0 12px 8px; }
+  .sms-scale-track { position: relative; height: 4px; background: var(--bdr2); }
+  .sms-scale-mid { position: absolute; left: 50%; top: -3px; width: 1px; height: 10px; background: var(--txt2); }
+  .sms-scale-fill { position: absolute; top: 0; height: 4px; }
+  .sms-scale-cap { margin-top: 6px; font-size: 11px; color: var(--txt3); }
+  /* the verdict box and the factor rows lose their frames and tints */
+  .arena-ws-rail .sms-card > div[style*="textAlign: center"], .arena-ws-rail .sms-card > div[style*="text-align: center"] { margin: 0 12px 8px !important; padding: 0 !important; border: 0 !important; background: none !important; text-align: left !important; font-size: var(--fs-label) !important; }
+  .arena-ws-rail .sms-card > div:last-child { padding: 0 12px 10px !important; gap: 2px !important; }
+  .arena-ws-rail .sms-card > div:last-child > div { background: none !important; padding: 2px 0 !important; border-radius: 0 !important; min-height: 22px; }
+  /* the Timeframes panel, narrow */
+  .arena-ws-tf .edge-card { font-size: 12px; }
+  /* the history: one table */
+  .arena-ws-body [data-arena-part="session-history"] > div { margin-top: 0 !important; }
+  .arena-hist-head, .arena-hist-cols { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr); column-gap: 12px; align-items: center; }
+  .arena-hist-head { height: 22px; font-size: 12px; color: var(--txt3); }
+  .arena-hist-head > span, .arena-hist-c { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .arena-hist-c-num { text-align: right; }
+  .arena-hist-c-time { text-align: right; }
+  .arena-hist-item { display: block !important; width: 100%; height: 28px; padding: 0 !important; border: 0 !important; border-bottom: 1px solid var(--bdr) !important; border-radius: 0 !important; background: none !important; text-align: left; font: inherit; font-size: 13px; color: var(--txt); cursor: pointer; }
+  .arena-hist-item:hover { background: var(--bg3) !important; }
+  .arena-hist-item.arena-hist-open { background: var(--bg3) !important; }
+  .arena-hist-item > .arena-hist-cols { height: 27px; }
+  .arena-hist-item > .arena-hist-left, .arena-hist-item > span:last-child { display: none !important; }
+  .arena-hist-c-read { font-weight: 600; }
+  .arena-hist-c-read[data-tone="bull"] { color: var(--green-fg, var(--green)); }
+  .arena-hist-c-read[data-tone="bear"] { color: var(--red); }
+  .arena-hist-detail { border-radius: 0 !important; margin: 0 0 6px; }
+  /* the Market tab: two columns, the pullback warning and the liquidations */
+  .arena-ws-body > [data-pane="market"][data-seq="2"] { grid-column: 1; }
+  .arena-ws-body > [data-pane="market"][data-seq="3"] { grid-column: 2; }
+}
+
+/* ROUND 2 OF THE DESKTOP LAYOUT (PM's first check of #3496): compact cards, one gap size, plain-text controls, nothing covering a panel. */
+@media (min-width: 981px) {
+  /* ONE GAP SIZE (6 px) between the blocks of the workspace */
+  .arena-ws { gap: 6px; padding-bottom: 46px; }
+  .arena-ws-chart { row-gap: 6px; column-gap: 6px; }
+  .arena-ws-a { margin: 0; }
+  .arena-ws-a > .usage-auth-notice, .arena-ws-a > [data-arena-part="signin-notice"] { margin: 6px 0 0; }
+  /* THE FEED CHIP DOES NOT RESERVE A 34 PX BAND OVER THE HEADER: it floats at the foot of the window while the feed is delayed, so the header starts right under the app bar. */
+  body:has(.arena-ws) .feed-status-region { min-height: 0; height: 0; overflow: visible; }
+  body:has(.arena-ws) .feed-status-chip { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); margin: 0; z-index: 60; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35); }
+  /* THE "SETUP n/4" PILL docks in the free lane under the left column, so it covers no panel */
+  body:has(.arena-ws-rail) .ob-checklist.ob-checklist-mini { right: auto; left: max(20px, calc((100vw - 1400px) / 2 + 20px)); bottom: 8px; }
+  /* the toolbar's right end keeps its feed dot inside the box */
+  .arena-ws .klc-toolbar { padding-right: 16px; }
+  /* PLAIN TEXT CONTROLS in the toolbar, active one coloured; hit areas and focus rings stay */
+  .arena-ws .klc-toolbar .klc-tool-btn { background: none !important; border: 0 !important; border-radius: 0; box-shadow: none !important; padding: 3px 9px; color: var(--txt3); }
+  .arena-ws .klc-toolbar .klc-tool-btn:hover { color: var(--txt); }
+  .arena-ws .klc-toolbar .klc-tool-btn.on { color: var(--accent-2); font-weight: 600; }
+  .arena-ws .klc-toolbar .klc-tool-btn:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
+  .arena-head [data-arena-part="coin-picker"] > span:nth-child(2) { background: none !important; border: 0 !important; padding: 0 !important; border-radius: 0 !important; font-size: 15px !important; font-weight: 600 !important; color: var(--txt) !important; gap: 8px !important; }
+  .arena-head > [data-arena-part="title-howto"] > div > div:first-child { font-size: 16px !important; font-weight: 600 !important; letter-spacing: 0 !important; }
+  .arena-head { gap: 14px; }
+
+  /* THE EMA RIBBON CARD: verdict, one reason line, choppiness, last signal, the count with its lean on one line, the bar, See all. The rest opens in place. */
+  .ema-panel[data-all="0"] .ema-desc, .ema-panel[data-all="0"] .ema-chop-dot, .ema-panel[data-all="0"] .ema-detail { display: none !important; }
+  .ema-head-text { min-width: 0; }
+  .ema-head-text > div:nth-child(2) { font-size: var(--fs-caption); color: var(--txt3) !important; }
+  .ema-panel[data-all="1"] .ema-chop-dot { display: inline; }
+  .ema-phase { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; margin: 0 0 4px !important; color: var(--txt) !important; }
+  .ema-panel[data-all="1"] .ema-phase { -webkit-line-clamp: unset; line-clamp: unset; display: block; }
+  .ema-age { margin-bottom: 4px !important; }
+  .ema-count { gap: 6px !important; justify-content: flex-start !important; align-items: baseline !important; flex-wrap: nowrap; }
+  .ema-count > div:last-child { display: flex; flex: 1 1 auto; justify-content: space-between; align-items: baseline; gap: 8px; text-align: left !important; font-size: var(--fs-caption) !important; }
+  .ema-count > div:last-child > b { display: inline !important; font-size: var(--fs-caption) !important; font-weight: 600; }
+  .ema-bar { margin: 6px 0 4px !important; }
+
+  /* THE TIMEFRAMES PANEL: rows about 23 px, the bias as coloured text, no boxes, no arrows, no dividers; its sentences are in the info tip */
+  .arena-ws-tf .edge-card .tf-sub, .arena-ws-tf .edge-card .tf-foot, .arena-ws-tf .edge-card .tf-cols { display: none; }
+  .arena-ws-tf .edge-card .tf-row { padding: 0 !important; height: 23px; border: 0 !important; gap: 8px !important; grid-template-columns: 26px minmax(0, 1fr) 38px 80px !important; }
+  .arena-ws-tf .edge-card .tf-bias { border: 0 !important; background: none !important; padding: 0 !important; font-size: 12px !important; justify-content: flex-end; width: 100%; white-space: nowrap; }
+  .arena-ws-tf .edge-card .tf-bias-icon { display: none; }
+  .arena-ws-tf .edge-card .tf-verdict { border: 0 !important; background: none !important; padding: 0 !important; font-size: 13px !important; }
+  .arena-ws-tf .edge-card .tf-row > span:first-child { font-size: 12px !important; font-weight: 400 !important; }
+  .arena-ws-tf .edge-card .tf-row > span:nth-child(3) { font-size: 12px !important; font-weight: 400 !important; }
+
+  /* THE STRATEGY PANEL (left half): its name and Edit settings first, then the call, then plain checkboxes */
+  .arena-ws-body .strat-panel { position: relative; }
+  .strat-title-row { display: block; min-height: 22px; padding-right: 110px; }
+  .strat-title { font-size: var(--fs-caption); font-weight: 600; color: var(--txt3); }
+  .strat-auto-note { display: block; margin: 4px 0 8px; font-size: var(--fs-label); color: var(--txt); line-height: 1.4; }
+  .arena-ws-body .strat-edit-link { position: absolute; top: 0; right: 0; margin: 0; }
+  .arena-ws-body .strat-ind-grid { grid-template-columns: 1fr 1fr; gap: 0 18px; }
+  .arena-ws-body .strat-ind-chip, .arena-ws-body .strat-ind-chip.on { background: none !important; border: 0 !important; border-radius: 0 !important; padding: 0 !important; min-height: 26px; box-shadow: none !important; }
+  .arena-ws-body .strat-lbl { font-size: var(--fs-caption); }
+  [data-design="terminal"] .arena-ws-body .strat-sect { padding: 0 0 4px; border-bottom: 0; }
+  [data-design="terminal"] .arena-ws-body .strat-lbl { margin: 6px 0 2px; }
+
+  /* THE RIGHT COLUMN: the Confluence note lines, the counts line with the sound link, the sound question under the buttons, the empty read panel */
+  .arena-ws-rail .sms-macro { margin: 0 12px 6px !important; padding: 0 !important; border: 0 !important; background: none !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-caption) !important; }
+  .arena-ws-rail .sms-macro > div { display: inline !important; }
+  .arena-ws-rail .sms-macro > div:not(:last-child)::after { content: ' · '; }
+  .arena-ws-rail .sms-macro svg { display: none; }
+  .arena-ws-rail .sms-perp-note[data-unusual="0"] { display: none; }
+  .arena-ws-rail .sms-perp-note[data-unusual="1"] { margin: 0 12px 6px !important; padding: 0 !important; border: 0 !important; background: none !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-caption) !important; }
+  .arena-ws-rail .arena-run-row { padding-bottom: 6px; }
+  .arena-sound-link { background: none !important; padding: 0 !important; height: auto !important; min-height: 24px; }
+  .arena-ws-rail > [data-pane="ai-read"][data-seq="1"] > * { margin-top: 0; margin-bottom: 0; }
+  /* the reset time stays on the counts line (PM, 2026-12-23) */
+  .arena-line-wrap:has(> .arena-strat-line:empty) { display: none; }
+  .arena-read-empty { display: block; padding: 12px; background: var(--bg2); font-size: 12px; line-height: 1.45; color: var(--txt3); }
+  .arena-below-chart:has([data-arena-part="read-result"]) .arena-read-empty { display: none; }
+}
+@media (max-width: 980px) { .arena-read-empty { display: none; } }
+
+/* THE NARROW DESKTOP (981 to 1199 px): the Timeframes panel goes under the tabs panel, the two Signals cards stack, the verdict row takes its own line in the header. The counts are on the buttons' row from 981 px here, not from 1024. */
+.arena-hist-empty { display: none; }
+@media (min-width: 981px) {
+  .arena-hist-empty { display: block; margin: 0; padding: 8px 0; font-size: 13px; color: var(--txt3); }
+  .arena-ws-rail .usage-meter-host { display: none; }
+  .arena-ws-rail .usage-inline { display: block !important; }
+}
+/* THE FIRST PAINT BEFORE THE FIT HAS RUN (the page is drawn from the server's HTML, in English, before ArenaHeadFit measures): up to 1199 px it is the own-line layout below, from 1200 px one line, which is where English ends (at 1280 and 1366 with the link shortened to its "?", the only change the fit then makes). */
+@media (min-width: 981px) and (max-width: 1199px) {
+  /* before the fit has run (and with no script): the own-line layout this range always had */
+  .arena-head:not([data-hfit]) { flex-wrap: wrap; row-gap: 0; padding-top: 4px; }
+  .arena-head:not([data-hfit]) > .arena-verdicts { order: 5; flex: 1 0 100%; margin-left: 0; gap: 26px; padding-bottom: 4px; }
+  .arena-head:not([data-hfit]) > [data-arena-part="title-howto"] > div > span { order: 3; }
+  .arena-ws-chart { grid-template-columns: minmax(0, 1fr); }
+  .arena-ws-chart > .arena-ws-tf { grid-column: 1; grid-row: 4; }
+  .arena-ws-body { grid-template-columns: minmax(0, 1fr); }
+  .arena-ws-body > .arena-ws-strat { padding-right: 0; padding-bottom: 12px; }
+  .arena-ws-body > [data-pane="signals"] { padding-left: 0; border-left: 0; border-top: 1px solid var(--bdr); padding-top: 12px; }
+  .arena-ws-body > [data-pane="market"][data-seq="2"], .arena-ws-body > [data-pane="market"][data-seq="3"] { grid-column: 1 / -1; }
+  .arena-ws-tf .edge-card .tf-row { grid-template-columns: 30px minmax(0, 1fr) 40px 84px !important; }
+}
+
+/* ROUND 3: THE RIGHT COLUMN FITS THE SCREEN WITH A READ OPEN. The read card keeps everything (verdict, confidence, summary, reasons, factors, what cancels it, More details) in a smaller setting; the Confluence rows and the strategy line are tighter. Nothing is removed. */
+@media (min-width: 981px) {
+  .arena-ws-rail .arena-signal-card { padding: 10px 12px !important; margin: 0 !important; border: 0 !important; border-radius: 0 !important; background: var(--bg2) !important; box-shadow: none !important; }
+  .arena-ws-rail .av-head { margin-bottom: 2px; }
+  .arena-ws-rail .av-head-eyebrow { font-size: 12px; }
+  .arena-ws-rail .av-head-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0; }
+  .arena-ws-rail .av-verdict { flex: 1 1 auto; min-width: 0; }
+  .arena-ws-rail .av-verdict > :not(.av-verdict-word) { display: none; }
+  .arena-ws-rail .av-verdict-word { font-size: 20px !important; line-height: 1.25 !important; white-space: nowrap; }
+  .arena-ws-rail .av-conf { display: flex; align-items: baseline; gap: 6px; flex: 0 0 auto; }
+  .arena-ws-rail .av-conf-num { font-size: 20px !important; line-height: 1.25 !important; }
+  .arena-ws-rail .av-conf-lbl { font-size: 11px; }
+  .arena-ws-rail .av-conf-bar { display: none; }
+  .arena-ws-rail .av-summary { font-size: 12px; margin: 2px 0 4px; }
+  .arena-ws-rail .av-why-list, .arena-ws-rail .av-why { font-size: 12px; line-height: 1.4; margin: 4px 0; }
+  .arena-ws-rail .av-factors { margin: 4px 0; gap: 4px 10px; font-size: 11px; }
+  .arena-ws-rail .av-waitfor { margin-top: 4px; padding: 0 !important; border: 0 !important; background: none !important; font-size: 12px; }
+  .arena-ws-rail .sms-card > div:last-child > div { min-height: 20px; padding: 0 !important; font-size: 12px; }
+  .arena-ws-rail .sms-card { padding-top: 10px; }
+  .arena-ws-rail .sms-header { padding-bottom: 2px; }
+  .arena-ws-rail .arena-strat-line { min-height: 0; padding: 4px 12px; font-size: 12px; background: var(--bg2); }
+}
+
+/* A WARNING STAYS ON SCREEN (PM, round 2): the counter-trend line and the Confluence macro / futures notes are never folded away behind a click. Two lines at most, the full text in the title. */
+@media (min-width: 981px) {
+  .ema-warn { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; margin-top: 4px !important; line-height: 1.35 !important; }
+  .arena-ws-rail .sms-macro { white-space: normal !important; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+  .arena-ws-rail .sms-perp-note[data-unusual="1"] { white-space: normal !important; }
+}
+.arena-pullback-none { display: none; }
+@media (min-width: 981px) {
+  .arena-pullback-none { display: block; padding: 4px 0; }
+  .arena-pullback-none > .arena-pullback-h { display: block; font-size: var(--fs-caption); font-weight: 600; color: var(--txt3); }
+  .arena-pullback-none > b { display: block; margin: 2px 0; font-size: 16px; font-weight: 600; color: var(--txt); }
+  .arena-pullback-none > .arena-pullback-hint { display: block; font-size: 13px; color: var(--txt3); }
+}
+@media (min-width: 981px) and (max-width: 1199px) {
+  /* TWO ROWS, ALWAYS, AND THE HEIGHT RESERVED (QA, #3496: 0.28 to 0.30 layout shift at 981 px). The strip used to wrap only when the values arrived (VWAP, then OI and funding), which pushed the chart down 26 px. Now the VWAP is the first row and open interest and funding the second, whatever the values are, in a box that is two rows tall from the first paint. */
+  .arena-mkt-strip { height: 52px; min-height: 52px; overflow: visible; }
+  .arena-mkt-strip .cms-strip { flex-wrap: wrap; align-content: center; height: 52px; min-height: 52px; row-gap: 2px; column-gap: 18px; padding-top: 4px; padding-bottom: 4px; white-space: normal; box-sizing: border-box; }
+  .arena-mkt-strip .cms-strip > .cms-strip-item:first-child { flex: 0 0 100%; }
+}
+@media (min-width: 981px) { .arena-ws-body .strat-auto { display: none; } }
+
+/* ROUND 4 (PM's third check of #3496) */
+.arena-strat-less { display: none; }
+.tf-lock { position: absolute; right: 0; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--txt2); white-space: nowrap; }
+.ema-chip-plain { display: none; }
+@media (min-width: 981px) {
+  /* 1  the Confluence score stays put on every tab: the tab rules hide the Signals blocks, and it is not one of them any more */
+  .arena-term-wrap .arena-ws-rail > [data-arena-part="confluence"] { display: block !important; }
+  /* 2  the read's verdict word in one plain colour (the gradient text was pale in the light theme) */
+  .arena-ws-rail .av-verdict-word { background-image: none !important; -webkit-text-fill-color: currentColor !important; color: var(--txt2); }
+  .arena-ws-rail .arena-signal-card[class*="bullish"] .av-verdict-word { color: var(--green-fg, var(--green)); }
+  .arena-ws-rail .arena-signal-card[class*="bearish"] .av-verdict-word { color: var(--red); }
+  /* 3  Ask AI sits in the flow at the end of the column and covers nothing */
+  .arena-ws-rail > .arena-ask-rail { position: static; }
+  /* 4  no truncation in the Strategy card: the reason and the levels wrap */
+  .arena-ws-body .strat-call-reason-clamp { display: block; -webkit-line-clamp: unset; line-clamp: unset; overflow: visible; }
+  .arena-ws-body .strat-call-levels { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+  .arena-ws-body .strat-call-box * { text-overflow: clip; }
+  /* 6  the stricter-signals switch has a track and a knob you can see, off and on, in both themes */
+  .arena-antichop-card [role="switch"] > span:first-child { background: var(--bg4) !important; box-shadow: inset 0 0 0 1px var(--txt3); }
+  .arena-antichop-card [role="switch"][aria-checked="true"] > span:first-child { background: var(--accent) !important; box-shadow: none; }
+  .arena-antichop-card [role="switch"] > span:first-child > span { background: var(--txt2) !important; }
+  .arena-antichop-card [role="switch"][aria-checked="true"] > span:first-child > span { background: var(--on-accent) !important; }
+  /* 7  the strategy line card is not drawn; the higher-timeframe trend is in the Strategy panel */
+  .arena-ws-rail > .arena-line-wrap { display: none; }
+  .strat-trend { margin-top: 2px; }
+  .strat-trend .arena-strat-line { min-height: 0; padding: 0; background: none; font-size: var(--fs-caption); justify-content: flex-start; gap: 2px 12px; }
+  /* 8  a left arrow and a fade when the strategy row is scrolled */
+  .arena-strat-less { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 32px; width: 32px; min-height: 44px; padding: 0; background: none; border: 0; cursor: pointer; color: var(--txt3); }
+  .arena-strat-less[data-shown="0"] { display: none; }
+  .arena-strat-less:hover { color: var(--txt); }
+  .arena-strat-less:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
+  .arena-strat-less > span { display: inline-block; width: 7px; height: 7px; border: solid currentColor; border-width: 1.5px 1.5px 0 0; transform: rotate(225deg); }
+  .arena-strat-row[data-left="1"] { -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%); }
+  /* 9  the verdict words of the cards are sentence case, 15 px 600, like the header's */
+  .ema-chip-full { display: none; }
+  .ema-chip-plain { display: inline; }
+  .arena-ws-body [data-testid="strategy-call-verdict"] { text-transform: lowercase; font-size: 15px !important; font-weight: 600 !important; }
+  .arena-ws-body [data-testid="strategy-call-verdict"]::first-letter { text-transform: uppercase; }
+  /* 10  one 6 px gap under the chart; the Timeframes panel ends level with the tabs panel */
+  .arena-ws .klc-wrap { margin-bottom: 0; }
+  .arena-ws-chart { align-items: stretch; }
+  .arena-ws-chart > .arena-ws-a, .arena-ws-chart > .arena-strat-wrap { align-self: start; }
+  .arena-ws-tf > .edge-card { height: 100%; box-sizing: border-box; }
+  body:has(.arena-ws-rail) .ob-checklist.ob-checklist-mini { bottom: 6px; }
+}
+
+/* ARENA PHONE AND TABLET (approved by the owner, 2026-12-22; up to 980 px). One grid column: the coin picker and the four icon buttons share the first row, then the verdict row, the small market line, the chart,
+   the strategy row, seven tabs, the open tab's blocks, the daily counts and "How this page works". Containers are `display: contents`, so every block is an item of this grid and `order` sequences them. */
+.arena-verdict-label-short, .cms-lbl-short, .cms-strip-extra, .arena-ico, .arena-ico-lock, .arena-set-alert-phone-out, .arena-phone-bell, .klc-more-btn, .klc-layers-btn, .klc-fs-text, .arena-strat-less-phone { display: none; }
+.klc-tf-group { display: contents; }
+@media (max-width: 980px) {
+  .arena-term-wrap { display: grid; grid-template-columns: minmax(0, 1fr) repeat(4, 44px); column-gap: 6px; align-content: start; }
+  .arena-term-wrap > *, .arena-head > *, .arena-ws > *, .arena-ws-chart > *, .arena-ws-a > *, .arena-ws-main > *, .arena-ws-body > *, .arena-ws-rail > *, .arena-below-chart > *, .arena-run-row > * { grid-column: 1 / -1; min-width: 0; }
+  /* the chart's wrapper is not a box: its blocks (the market line, the chart, the drawn-from line, the sign-in note) are items of the page grid, so the sign-in note can sit at the top of the Read tab */
+  .arena-term-wrap .arena-ws-a { display: contents; }
+  .arena-term-wrap .arena-ws-a > * { order: 5; }
+  .arena-term-wrap .arena-ws-a > [data-arena-part="signin-notice"] { order: 10; margin: 0 0 8px; }
+  /* a saved price alert is drawn small on a phone (11 px, one line): it is the visitor's own alert, so it stays */
+  .klc-legend-overlay { max-width: calc(100% - 16px); }
+  .klc-legend-overlay .klc-price-chip { font-size: 11px; padding: 1px 7px; line-height: 1.5; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .arena-term-wrap .arena-strat-wrap { order: 6; }
+  .arena-term-wrap .arena-line-wrap { display: none; }
+  .arena-term-wrap .arena-tabs-row { order: 8; margin-top: 0; }
+  .arena-term-wrap .arena-ask-dock { display: none; }
+  .arena-term-wrap .arena-ws-strat { order: 11; margin: 8px 0 0; }
+  .arena-term-wrap .arena-below-chart { display: contents; }
+  .arena-term-wrap .arena-below-chart > * { order: 12; }
+  .arena-term-wrap .arena-below-chart > [data-arena-part="price-alert-form"] { order: 11; }
+  .arena-term-wrap .arena-below-chart > [data-arena-part="read-counts"] { order: 89; grid-column: 1 / span 2; align-self: center; margin-top: 8px; }
+  .arena-term-wrap[data-ptab] .arena-below-chart:has([data-arena-part="read-result"]) > .arena-read-empty { display: none !important; }
+  .arena-read-empty { font-size: var(--fs-label); color: var(--txt3); margin-top: 12px; }
+  /* THE READ COMES FIRST IN THE READ TAB (PM, 2026-12-23): the sign-in note, then the read (or the line that says what it will show), then the sound question and the browser-alerts link */
+  .arena-term-wrap [data-pane="ai-read"][data-seq="1"] { order: 15; margin-top: 8px; }
+  .arena-term-wrap .arena-below-chart > [data-arena-part="read-buttons"] { order: 1; }
+  .arena-term-wrap .arena-run-row { display: contents !important; }
+  .arena-term-wrap .arena-run-row > button { grid-row: 1; grid-column: 2; order: 1; width: 44px !important; min-width: 44px; height: 44px; min-height: 44px; margin: 0 !important; padding: 0 !important; position: relative; display: inline-flex !important; align-items: center; justify-content: center; border: 0 !important; border-radius: 10px; background: var(--bg3) !important; color: var(--txt) !important; font-size: 0; line-height: 0; }
+  .arena-term-wrap .arena-run-row > button:nth-child(2) { grid-column: 3; }
+  .arena-term-wrap .arena-run-row > button:nth-child(3) { grid-column: 4; }
+  .arena-term-wrap .arena-run-row > button:nth-child(4) { grid-column: 5; }
+  .arena-term-wrap .arena-run-row > button.arena-quick-btn { background: var(--accent-solid) !important; color: var(--on-accent) !important; }
+  .arena-term-wrap .arena-run-row > button:disabled, .arena-term-wrap .arena-run-row > button[aria-disabled="true"] { opacity: 0.5; cursor: default; }
+  .arena-term-wrap .arena-run-row > button:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+  .arena-term-wrap .arena-run-row > button .arena-ico { display: block; }
+  .arena-term-wrap .arena-run-row > button .arena-ico-lock { display: inline-flex; position: absolute; top: 3px; right: 3px; width: 14px; height: 14px; align-items: center; justify-content: center; border-radius: 50%; background: var(--bg2); color: var(--accent-2); }
+  .arena-term-wrap .arena-run-row > .arena-set-alert-phone-out { display: inline-flex !important; }
+  .arena-term-wrap .arena-run-row > button .arena-btn-txt { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
+  .arena-term-wrap .arena-run-row > button[aria-busy="true"] .arena-ico { animation: arenaIcoPulse 1.1s ease-in-out infinite; }
+  .arena-term-wrap .arena-run-row > :nth-child(n+5) { order: 10; grid-column: 1 / -1; }
+  .arena-term-wrap .arena-run-row .usage-inline { display: none !important; }
+  .arena-term-wrap .arena-run-row .arena-sound-link { margin: 0; }
+  /* THE BAND UNDER THE APP BAR IS GONE (PM, 2026-12-23): the page's own 32 px of top padding is 10 px, and the 34 px the feed-status line reserved is nothing (the chip floats above the bottom bar, as from 981 px) */
+  .app-content:has(.arena-term-wrap) { padding-top: calc(var(--appbar-h) + var(--strip-h) + var(--banner-h) + 10px); }
+  body:has(.arena-term-wrap) .feed-status-region { min-height: 0; height: 0; overflow: visible; }
+  body:has(.arena-term-wrap) .feed-status-chip { position: fixed; left: 50%; bottom: calc(72px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); margin: 0; z-index: 60; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35); }
+  /* the tab blocks: only the open tab's blocks are drawn */
+  .arena-term-wrap[data-ptab="ai-read"] [data-ptp]:not([data-ptp="ai-read"]),
+  .arena-term-wrap[data-ptab="strategy"] [data-ptp]:not([data-ptp="strategy"]),
+  .arena-term-wrap[data-ptab="ribbon"] [data-ptp]:not([data-ptp="ribbon"]),
+  .arena-term-wrap[data-ptab="signals"] [data-ptp]:not([data-ptp="signals"]),
+  .arena-term-wrap[data-ptab="times"] [data-ptp]:not([data-ptp="times"]),
+  .arena-term-wrap[data-ptab="market"] [data-ptp]:not([data-ptp="market"]),
+  .arena-term-wrap[data-ptab="history"] [data-ptp]:not([data-ptp="history"]) { display: none; }
+  .arena-term-wrap[data-ptab="ai-read"] .arena-below-chart > :not([data-arena-part="read-buttons"]):not([data-arena-part="read-counts"]):not([data-ptp]) { display: block; }
+  .arena-term-wrap:not([data-ptab="ai-read"]) .arena-below-chart > :not([data-arena-part="read-buttons"]):not([data-arena-part="read-counts"]) { display: none; }
+  .arena-term-wrap[data-ptab="strategy"] .arena-ws-strat { display: block; }
+  .arena-term-wrap[data-layers="1"] .arena-ws-strat { display: none; }
+  .arena-term-wrap[data-layers="1"][data-ptab="strategy"] .arena-ws-strat { display: block; }
+  /* one strategy picker: the row under the chart; the panel keeps the layers and the settings */
+  .arena-ws-strat .strat-sect-pick .strat-sel, .arena-ws-strat .strat-sect-run, .arena-strat-layers { display: none; }
+  .arena-ws-strat .strat-panel > .strat-head { display: none; }
+  /* the header: coin picker (left) and the four icons (right) */
+  .arena-head > [data-testid="scanner-trigger"] { order: 1; grid-column: 1; grid-row: 1; position: static !important; margin: 0 !important; align-self: center; }
+  .arena-head > [data-testid="scanner-trigger"] > div:first-child { background: none !important; border: 0 !important; padding: 0 !important; width: auto !important; gap: 8px !important; min-height: 44px; }
+  .arena-head > [data-testid="scanner-trigger"] > div:first-child > button { flex: 0 1 auto !important; gap: 8px !important; min-height: 44px; }
+  .arena-head > [data-testid="scanner-trigger"] > div:first-child > button > span:nth-child(1) { display: none; }
+  .arena-head > [data-testid="scanner-trigger"] > div:first-child > button > span:nth-child(2) { border: 0 !important; background: none !important; padding: 0 !important; font-size: 15px !important; font-weight: 700 !important; color: var(--txt) !important; }
+  .arena-head > [data-testid="scanner-trigger"] > div:first-child > button > span[style*="flex: 1"], .arena-head-health, .arena-head > [data-testid="scanner-trigger"] [data-arena-part="coin-grade"], .arena-head > [data-testid="scanner-trigger"] [data-arena-part="coin-alert-bell"] { display: none !important; }
+  .arena-head-px { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 0; min-width: 0; line-height: 1.25; }
+  .arena-head-price { font-size: 15px; font-weight: 600; color: var(--txt); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .arena-head-chg { font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .arena-head > [data-testid="scanner-trigger"] > div:first-child > button > span:nth-child(2) > :first-child { display: none; }
+  .arena-head-chg[data-dir="up"] { color: var(--green-fg, var(--green)); }
+  .arena-head-chg[data-dir="down"] { color: var(--red); }
+  .arena-head .scanner-flyout { width: calc(100vw - 32px); max-width: 640px; right: auto !important; }
+  .arena-head > [role="status"] { order: 2; }
+  /* the verdict row */
+  .arena-head > .arena-verdicts { order: 3; display: flex; justify-content: space-between; gap: 6px; padding: 2px 0 4px; }
+  .arena-verdict { flex: 1 1 auto; min-width: min-content; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 0; min-height: 44px; padding: 0; background: none; border: 0; border-radius: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+  .arena-verdict-label-full { display: none; }
+  .arena-verdict-label-short { display: inline; }
+  .arena-verdict-label { font-size: 11px; line-height: 1.35; color: var(--txt3); white-space: nowrap; }   /* one line always: a label that wrapped ("AI" / "read") on a wide system font made the row 68 px when the cell said "Sign in" */
+  .arena-verdict-text { font-size: 13px; line-height: 1.25; font-weight: 600; color: var(--txt); overflow-wrap: break-word; }
+  .arena-verdict-text[data-short] { font-size: 0; }
+  .arena-verdict-text[data-short]::after { content: attr(data-short); font-size: 13px; line-height: 1.25; }
+  .arena-head > .arena-verdicts { min-height: 54px; }   /* two lines of words, so a wrapped word never changes the height (it was 52, and 53.3 when a cell wrapped) */
+  /* THE PHONE GHOST (components/ArenaHeadFit.tsx): each cell as wide as the longest single word it can say; never shown, never in the layout */
+  .arena-vghost-p { display: flex; position: fixed; top: 0; left: 0; visibility: hidden; pointer-events: none; gap: 0; contain: layout style; }
+  .arena-vghost-pc { display: flex; flex-direction: column; width: min-content; }
+  .arena-vghost-pc::before { content: attr(data-l); font-size: 11px; line-height: 1.35; white-space: nowrap; }
+  .arena-vghost-pc::after { content: attr(data-m); font-size: 13px; line-height: 1.25; font-weight: 600; overflow-wrap: break-word; }
+  /* the five cells do not fit side by side in this language and width: two rows, the height of both reserved from the start */
+  .arena-head > .arena-verdicts[data-vfit="wrap"] { flex-wrap: wrap; row-gap: 4px; min-height: 120px; align-content: flex-start; }   /* two rows of cells whose words may take three lines on a wide system font (measured 117.6 px at 360 px with letters 1.4 px wider) */
+  /* packed by the width of the longest WORD, not of the whole phrase (the phrase width put only two cells on a row and made a third row on wide system fonts) */
+  .arena-head > .arena-verdicts[data-vfit="wrap"] > .arena-verdict { flex: 1 1 min-content; }
+  .arena-verdict[data-tone="bull"] .arena-verdict-text { color: var(--green-fg, var(--green)); }
+  .arena-verdict[data-tone="bear"] .arena-verdict-text { color: var(--red); }
+  .arena-verdict[data-tone="warn"] .arena-verdict-text { color: var(--amber); }
+  .arena-verdict[data-tone="muted"] .arena-verdict-text { color: var(--txt2); font-weight: 400; }
+  .arena-verdict:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+  .arena-term-wrap > [data-testid="tradfi-note"], .arena-term-wrap > [data-testid="tradfi-caveat"] { order: 4; }
+  /* the one small line: VWAP, OI, funding, health */
+  .arena-mkt-strip { display: block; margin: 0 0 4px; }
+  .arena-mkt-strip .cms-strip { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 10px; font-size: 11px; line-height: 1.5; color: var(--txt3); white-space: nowrap; }
+  .arena-mkt-strip .cms-strip-item { display: inline-flex; align-items: baseline; gap: 5px; }
+  .arena-mkt-strip .cms-strip-sub, .arena-mkt-strip .cms-lbl-full, .arena-mkt-strip .tip-icon { display: none !important; }
+  .arena-mkt-strip .cms-strip-val { min-width: 0 !important; }
+  .arena-mkt-strip .cms-lbl-short { display: inline; }
+  .arena-mkt-strip .cms-strip-extra { display: inline-flex; }
+  .arena-mkt-strip .cms-strip-label { color: var(--txt3); }
+  .arena-mkt-strip .cms-strip-val { font-weight: 600; font-variant-numeric: tabular-nums; }
+  /* the stricter switch lives in the Ribbon tab, not under the chart */
+  .arena-antichop-row { display: none !important; }
+  .arena-antichop-card { display: inline-flex; align-items: center; gap: 8px; }
+  .ema-head-action { display: block; }
+  /* seven tabs: one scrolling strip */
+  .arena-term-wrap .arena-tabs-narrow { display: flex; overflow-x: auto; scrollbar-width: none; padding: 0; }
+  .arena-term-wrap .arena-tabs-narrow::-webkit-scrollbar { display: none; }
+  .arena-term-wrap .arena-tabs-narrow .arena-tab { flex: 1 0 auto; min-width: 40px; padding: 0 4px; font-size: 13px; }
+  .arena-term-wrap .arena-tabs-narrow[data-more-right="1"] { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent 100%); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent 100%); }
+  /* the counts and the help link close the page */
+  .arena-term-wrap [data-arena-part="first-visit-hint"] { order: 88; }
+  .arena-head > [data-arena-part="title-howto"] { order: 90; grid-column: 3 / -1; padding: 8px 0 0 !important; align-self: center; }
+  .arena-head > [data-arena-part="title-howto"] > div > div:first-child { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .arena-head > [data-arena-part="title-howto"] > div { justify-content: flex-start; }
+  .arena-head > [data-arena-part="title-howto"] > div > span { margin-left: 0 !important; }
+  .arena-phone-bell { display: inline-flex; align-items: center; min-height: 44px; padding: 0; background: none; border: 0; color: var(--txt2); font: inherit; font-size: var(--fs-caption); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+  .arena-phone-bell[aria-pressed="true"] { color: var(--green-fg, var(--green)); }
+  .arena-phone-bell:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+  /* the chart toolbar's Layers and Full screen, in words */
+  .klc-toolbar .klc-layers-btn { display: inline-flex !important; }
+  .klc-toolbar .klc-fs-glyph { display: none; }
+  .klc-toolbar .klc-fs-text { display: inline; }
+  .klc-toolbar .klc-fullscreen-btn { width: auto; padding: 0 8px; }
+  /* the live-feed dot stays on a phone: inside the Fullscreen button's top right corner (it used to sit outside the button, where there is no room) */
+  .klc-fs-wrap .klc-ws-dot { left: auto; right: 1px; top: 7px; margin: 0; }
+}
+@keyframes arenaNoteOut { to { opacity: 0; visibility: hidden; } }
+@keyframes arenaIcoPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .arena-term-wrap .arena-run-row > button[aria-busy="true"] .arena-ico { animation: none; } }
+/* THE CHART'S HEIGHT ON A PHONE OR TABLET: the verdict row, the strategy row and the tab strip stay on the first screen (approved phone layout, 2026-12-22). The drag bar is drawn again so the reader can make the chart taller. */
+@media (max-width: 980px) {
+  .arena-term-wrap .klc-canvas { height: clamp(288px, calc(100svh - 482px), 468px); } /* 12 px less: the drag bar is 12 px taller (28 px), so the block and the tabs below stay where they were */
+}
+@media (max-width: 640px) {
+  .arena-term-wrap .klc-canvas { height: clamp(208px, calc(100svh - 552px), 328px); }
+  /* THE DRAG BAR IS A TOUCH TARGET UP TO 980 PX: 28 px high (set below), and the canvas above it is 12 px shorter so the chart block keeps its height, so it is never under the 24 px floor (WCAG 2.5.8; QA regression, 2026-12-23). It is the same from the first paint, so nothing moves. */
+  .arena-term-wrap .klc-resize-handle { display: flex; }
+}
+@media (max-width: 980px) {
+  .klc-resize-handle { height: 28px; }
+}
+/* AT 380 PX AND NARROWER THE SMALL LINE IS TWO ROWS FROM THE FIRST PAINT (QA, 2026-12-22: at 360 it was one row until the VWAP value arrived, then wrapped and moved the chart 18 px): VWAP and OI, then Funding and Health, whatever the values are. */
+@media (max-width: 380px) {
+  .arena-mkt-strip .cms-strip { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); row-gap: 2px; column-gap: 12px; min-height: 36px; align-content: start; }
+  .arena-mkt-strip .cms-strip-item:nth-child(even) { justify-self: end; }
+}
+/* PHONES (up to 640 px): the toolbar is ONE row: timeframes (the four less-used ones behind "More"), Layers, Full screen. No row-count flips, so nothing below it moves. */
+@media (max-width: 640px) {
+  .arena-term-wrap .klc-toolbar { flex-wrap: nowrap; min-height: 46px !important; align-content: center; padding-left: 4px; padding-right: 4px; gap: 2px; overflow: visible; }
+  .arena-term-wrap .klc-toolbar .klc-tf-group { display: flex; flex: 1 1 auto; min-width: 0; align-items: center; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding: 8px 4px 0 2px; margin: -8px 0 0; }
+  /* only the selected timeframe looks selected: a pointer left over a button (a tap on More moves the row) does not */
+  .arena-term-wrap .klc-toolbar .klc-tf-btn:not(.on):hover, .arena-term-wrap .klc-toolbar .klc-tf-btn:not(.on):active { border-color: var(--bdr); color: var(--txt2); background: none; }
+  /* the note about filtered markers covers candles on a small chart: it fades out after six seconds */
+  [data-testid="chart-markers-filtered"] { animation: arenaNoteOut 0.4s ease 6s forwards; }
+  .arena-term-wrap .klc-toolbar .klc-tf-group::-webkit-scrollbar { display: none; }
+  .arena-term-wrap .klc-toolbar { align-items: center; }
+  .arena-term-wrap .klc-toolbar .klc-tool-btn { font-size: 12px; padding-left: 5px; padding-right: 5px; min-height: 36px; display: inline-flex; align-items: center; justify-content: center; line-height: 1.2; }
+  .arena-term-wrap .klc-toolbar .klc-tf-btn { flex: 0 0 auto; }
+  .arena-term-wrap .klc-toolbar .klc-more-btn, .arena-term-wrap .klc-toolbar .klc-layers-btn, .arena-term-wrap .klc-toolbar .klc-fullscreen-btn { background: none; border-color: transparent; color: var(--txt2); }
+  .arena-term-wrap .klc-toolbar .klc-more-btn.on { color: var(--accent-2); }
+  .arena-term-wrap .klc-toolbar .klc-tf-extra:not(.on) { display: none; }
+  .arena-term-wrap .klc-toolbar[data-more="1"] .klc-tf-extra { display: inline-flex; }
+  .arena-term-wrap .klc-toolbar .klc-more-btn { display: inline-flex !important; flex: 0 0 auto; }
+  .arena-term-wrap .klc-toolbar > .klc-ds-wrap, .arena-term-wrap .klc-toolbar > .klc-draw-wrap, .arena-term-wrap .klc-toolbar > .klc-sep { display: none !important; }
+  /* 421 TO 640 PX (found in the nothing-lost audit, 2026-12-23): the layer buttons (EMA ribbon, RSI, S/R, Structure) and the other tool buttons came back at these widths and squeezed the timeframes to nothing. On a phone the toolbar has only the timeframes, More, Layers and Fullscreen; the layer switches are in the Strategy tab (Layers). */
+  .arena-term-wrap .klc-toolbar > .klc-tool-btn:not(.klc-more-btn):not(.klc-layers-btn):not(.klc-fullscreen-btn) { display: none !important; }
+  .arena-term-wrap .klc-toolbar[data-more="1"] { flex-wrap: wrap; overflow: visible; }
+  .arena-term-wrap .klc-toolbar[data-more="1"] > .klc-ds-wrap { display: block !important; order: 6; }
+  .arena-term-wrap .klc-toolbar > span[style*="margin-left"] { display: none; }
+  .klc-toolbar .klc-layers-btn, .klc-toolbar .klc-fullscreen-btn { flex: 0 0 auto; }
+}
+
+/* THE SETTINGS-READ FAILURE AT THE STRATEGY ROW (PM, 2026-12-23): the reason and Retry, under the row, on every tab and at every width. */
+.arena-settings-error { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 6px 12px; font-size: var(--fs-caption); }
+.arena-settings-error-text { color: var(--red); }
+.arena-settings-error-retry { min-height: 44px; padding: 0 12px; background: none; border: 0.5px solid var(--bdr); border-radius: 4px; color: var(--txt2); font: inherit; cursor: pointer; }
+.arena-settings-error-retry:disabled { opacity: 0.6; cursor: default; }
+.arena-settings-error-retry:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+/* SQUEEZE AND FLUSH IN WORDS under the market cards (Market tab) */
+.av-squeeze-note { margin: 8px 0 0; font-size: var(--fs-label); color: var(--txt2); }
+.av-squeeze-note b { font-weight: 600; }
+
+/* THE STRIP'S OPEN-INTEREST STATE: the sentence ("Not enough history yet") from 641 px, the word "Unavailable" on a phone, so the one small line never grows a second row when the value arrives (QA: +18 px, layout shift 0.31 at 390 and 430). The Market tab's card carries the full sentence at every width. */
+.cms-oi-short { display: none; }
+@media (max-width: 640px) { .cms-oi-long { display: none; } .cms-oi-short { display: inline; } }
+
+/* A USED-UP BUTTON IS TAPPABLE BUT QUIET (PM, 2026-12-23): same look as the disabled one; it makes no request and opens the Read tab, where the counts line says why. */
+/* FROM 981 PX THE RAIL'S USED-UP BUTTONS ARE QUIET (PM, 2026-12-23): muted text (about 5:1, still readable) and the icon dimmed like the phone icons, so Quick and Deep do not look like Ask LiquidityAI and Set Alert, which work. Only used-up: a plain disabled button (while the plan loads) stays as it was, so nothing blinks on load. */
+@media (min-width: 981px) {
+  .arena-ws-rail .arena-run-row > button.arena-used-up:not(.arena-sound-link) { color: var(--txt3); }
+  .arena-ws-rail .arena-run-row > button.arena-used-up .arena-ico { opacity: 0.5; }
+}
+button.arena-fire-btn.arena-used-up { opacity: 1; background: var(--bg3); border-color: var(--bdr2); color: var(--txt3); cursor: not-allowed; }
+.arena-usedup-line { margin: 14px 0 14px; font-size: var(--fs-label); color: var(--txt2); }
+@media (min-width: 981px) { .arena-usedup-line { display: none; } }
+@media (max-width: 980px) { .arena-term-wrap .arena-below-chart > [data-arena-part="used-up-line"] { order: 10; } }
+
+/* THE SETUP CHIP UP TO 640 PX is in the chart's top-left notes, not in the one-row toolbar (it squeezed the timeframes to two; PM, 2026-12-23). From 641 px it stays in the toolbar. */
+/* The note sits on the same solid ground as the other notes in the stack (--bg1), so the chart lines do not run through the words. */
+.klc-sq-note { display: none; background: var(--bg1); border-radius: 6px; width: fit-content; }
+@media (max-width: 640px) {
+  .klc-toolbar > .sq-badge { display: none; }
+  .klc-sq-note { display: block; }
+}

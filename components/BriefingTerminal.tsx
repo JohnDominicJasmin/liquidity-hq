@@ -37,6 +37,7 @@ import { useSettings } from '@/lib/settings';
 import { describeIndicatorSettings, INDICATOR_SETTINGS_RULE } from '@/lib/indicatorSettingsText';
 import { dateLocale } from '@/lib/dateLocale';
 import { ageLabel } from '@/lib/ageLabel';
+import { GEO_TAG_KEYS } from '@/lib/newsGeoLabels';
 import { notableSignals, notableEnglish, type Notable } from '@/lib/briefingSignals';
 
 /* ── helpers (identical to briefing/page.tsx) ── */
@@ -439,7 +440,7 @@ export default function BriefingTerminal() {
       {/* ── Header ── */}
       <div className="mb-header">
         <h1 className="mb-title">{t('BRIEFING_PAGE_TITLE')}</h1>
-        <div className="mb-subtitle">{now ? `${dateStr}, ${timeStr}` : ' '}</div>
+        <div className="mb-subtitle">{now ? `${dateStr}, ${timeStr}` : '\u00A0'}</div>
       </div>
 
       <PageHint
@@ -739,7 +740,7 @@ export default function BriefingTerminal() {
                 {extra > 0 && (
                   <div style={{ display: 'block', paddingTop: 8, borderTop: '0.5px solid var(--bdr)', marginTop: 2 }}>
                     <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', textAlign: 'center' }}>
-                      {t('BRIEFING_MORE_SIGNALS2', { count: extra })}
+                      {t('BRIEFING_MORE_SIGNALS3', { count: extra })}
                     </div>
                   </div>
                 )}
@@ -793,7 +794,7 @@ export default function BriefingTerminal() {
                 : 'var(--accent-bg)',
               color: e.style === 'crypto' ? 'var(--green-2)' : e.style === 'speech' ? 'var(--accent-2)' : 'var(--accent)',
             }}>
-              {e.tag}
+              {GEO_TAG_KEYS[e.tag] ? t(GEO_TAG_KEYS[e.tag]) : e.tag}
             </div>
             <div className="mb-event-name">{e.headline}</div>
             <div className="mb-event-time" style={{ color: 'var(--txt3)' }}>{tsAgo(e.ts, t)}</div>

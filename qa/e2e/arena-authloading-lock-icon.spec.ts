@@ -102,7 +102,8 @@ test.describe('QUICK/DEEP lock icon and tooltip do not claim "signed out" while 
           .not.toHaveClass(/arena-deep-locked/);
         await expect(btn, `${name}'s tooltip reads "${signinTitle}" while auth is still resolving - a signed-in user would be told to sign in`)
           .not.toHaveAttribute('title', signinTitle);
-        await expect(btn.locator('svg'), `${name} shows the padlock icon while auth is still resolving`).toHaveCount(0);
+        /* the padlock is any svg that is NOT the run icon (.arena-ico, drawn on every state since #3496/#3498); proven on screen 2026-12-22: while resolving the buttons carry only the run icon */
+        await expect(btn.locator('svg:not(.arena-ico)'), `${name} shows the padlock icon while auth is still resolving`).toHaveCount(0);
       }
 
       // CONTROL: once AuthProvider gives up waiting (8s) the visitor is
@@ -113,7 +114,8 @@ test.describe('QUICK/DEEP lock icon and tooltip do not claim "signed out" while 
       await expect(quick).toHaveAttribute('title', quickSignin);
       await expect(deep).toHaveClass(/arena-deep-locked/);
       await expect(deep).toHaveAttribute('title', deepSignin);
-      await expect(quick.locator('svg'), 'the padlock icon must be present once confirmed signed-out').toHaveCount(1);
+      expect(await quick.locator('svg:not(.arena-ico)').count(), 'the padlock icon must be present once confirmed signed-out').toBeGreaterThan(0);
+      expect(await quick.locator('svg:not(.arena-ico)').evaluateAll((els) => els.filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && getComputedStyle(e.parentElement as HTMLElement).display !== 'none'; }).length), 'a padlock is present but none of them is VISIBLE once confirmed signed-out').toBeGreaterThan(0);
     } finally {
       await Promise.allSettled(held.map(r => r.abort()));
       await ctx.close();
@@ -134,7 +136,7 @@ test.describe('QUICK/DEEP lock icon and tooltip do not claim "signed out" while 
       for (const [name, btn, signinTitle] of [['QUICK', quick, labels.ARENA_QUICK_SIGNIN_TITLE], ['DEEP', deep, labels.ARENA_DEEP_SIGNIN_TITLE]] as const) {
         await expect(btn, `${name}: a signed-in user must not see the locked state once auth has resolved`).not.toHaveClass(/arena-deep-locked/);
         await expect(btn, `${name}: a signed-in user must not see the sign-in tooltip`).not.toHaveAttribute('title', signinTitle);
-        await expect(btn.locator('svg'), `${name}: no padlock for a signed-in user`).toHaveCount(0);
+        await expect(btn.locator('svg:not(.arena-ico)'), `${name}: no padlock for a signed-in user`).toHaveCount(0);
       }
     } finally {
       await ctx.close();

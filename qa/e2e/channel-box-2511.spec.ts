@@ -10,6 +10,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { AUTH_READY, AUTH_SKIP_REASON, signedInContext, gotoSignedIn } from './_auth';
+import { clearSavedStrategyOfA } from './_accountState';
 import { installPaidAiFence } from './_no-paid-ai';
 import { settleForShot } from './_settle';
 import { channelCandles, type ChannelFixture } from '../fixtures/channelCandles';
@@ -65,6 +66,8 @@ async function drawStructure(page: Page) {
   await page.getByRole('button', { name: /^4h$/i }).first().click({ timeout: 30_000 }).catch(() => {});
   await page.waitForTimeout(5_000);
   await page.evaluate(() => { (window as unknown as { __texts: unknown[] }).__texts = []; });
+  /* #3502: up to 640 px the toolbar's own tool buttons are not drawn and Draw Structure sits behind More: open it with a real tap, as a person does */
+  if ((page.viewportSize()?.width ?? 1280) <= 640 && !(await page.getByRole('button', { name: /draw structure/i }).count())) { const more = page.locator('.klc-more-btn').first(); await more.click({ timeout: 15_000 }); await page.waitForTimeout(800); }
   const btn = page.getByRole('button', { name: /draw structure/i }).first();
   await expect(btn, 'the Draw Structure button is not there (not entitled, not on 4h, or the chart did not mount)').toBeVisible({ timeout: 60_000 });
   await btn.click(); await page.waitForTimeout(6_000);
@@ -82,10 +85,12 @@ for (const theme of ['light', 'dark'] as const) for (const width of [390, 1280] 
 
     test(`CB1:${theme}:${width}: BUY box on a falling channel broken up`, async ({ browser }) => {
       test.setTimeout(180_000);
+      await clearSavedStrategyOfA();   /* the NEVER-PICKED state of account A: a strategy saved by an earlier file (arena-read-on-chart left "channel") makes the picked strategy's OWN box draw and Draw Structure drop its caption and move its labels (#3529) */
       const fx = fixture('falling', 'up'), entry = fx.breakoutClose as number, swing = (fx.lastSwingInside as { price: number }).price;
       const ctx = await signedInContext(browser, 'a', { viewport: { width, height: width < 500 ? 844 : 900 } }); const page = await ctx.newPage();
       try {
-        await themed(page, theme); await arm(page, fx); await gotoSignedIn(page, '/arena?coin=btc&tf=4h'); await drawStructure(page);
+        await themed(page, theme); await arm(page, fx); await gotoSignedIn(page, '/arena?coin=btc&tf=4h');
+        await drawStructure(page);
         const rec = await texts(page), L = boxLabels(rec), full = width >= 1000;
         L.stop = pickStop(rec, L.entry, swing) ?? L.stop;
         console.log(`[BOXTEXTS] CB1 ${theme} ${width}: ${JSON.stringify(rec.filter((r) => /\$|Entry|Stop|Target|R:R|Levels/.test(r.t)).slice(-30).map((r) => [r.t, r.x, r.y]))}`);
@@ -108,6 +113,7 @@ for (const theme of ['light', 'dark'] as const) for (const width of [390, 1280] 
 
     test(`CB2:${theme}:${width}: no close outside the channel = no box text`, async ({ browser }) => {
       test.setTimeout(180_000);
+      await clearSavedStrategyOfA();   /* the NEVER-PICKED state of account A: a strategy saved by an earlier file (arena-read-on-chart left "channel") makes the picked strategy's OWN box draw and Draw Structure drop its caption and move its labels (#3529) */
       const fx = fixture('falling', 'none');
       const ctx = await signedInContext(browser, 'a', { viewport: { width, height: width < 500 ? 844 : 900 } }); const page = await ctx.newPage();
       try {
@@ -127,6 +133,7 @@ for (const width of [390, 1280] as const) {
 
     test(`CB3:${width}: SELL box on a rising channel broken down (stop above entry)`, async ({ browser }) => {
       test.setTimeout(180_000);
+      await clearSavedStrategyOfA();   /* the NEVER-PICKED state of account A: a strategy saved by an earlier file (arena-read-on-chart left "channel") makes the picked strategy's OWN box draw and Draw Structure drop its caption and move its labels (#3529) */
       const fx = fixture('rising', 'down'), entry = fx.breakoutClose as number, swing = (fx.lastSwingInside as { price: number }).price;
       const ctx = await signedInContext(browser, 'a', { viewport: { width, height: width < 500 ? 844 : 900 } }); const page = await ctx.newPage();
       try {
@@ -144,11 +151,15 @@ for (const width of [390, 1280] as const) {
 
     test(`CB4:${width}: layout shift when the box appears is at most 0.1`, async ({ browser }) => {
       test.setTimeout(180_000);
+      await clearSavedStrategyOfA();   /* the NEVER-PICKED state of account A: a strategy saved by an earlier file (arena-read-on-chart left "channel") makes the picked strategy's OWN box draw and Draw Structure drop its caption and move its labels (#3529) */
       const fx = fixture('falling', 'up');
       const ctx = await signedInContext(browser, 'a', { viewport: { width, height: width < 500 ? 844 : 900 } }); const page = await ctx.newPage();
       try {
         await themed(page, 'dark'); await arm(page, fx); await gotoSignedIn(page, '/arena?coin=btc&tf=4h');
         await page.getByRole('button', { name: /^4h$/i }).first().click({ timeout: 30_000 }).catch(() => {}); await page.waitForTimeout(6_000);
+        /* #3502: up to 640 px Draw Structure sits behind More (a real tap) */
+        if ((page.viewportSize()?.width ?? 1280) <= 640 && !(await page.getByRole('button', { name: /draw structure/i }).count())) { await page.locator('.klc-more-btn').first().click({ timeout: 15_000 }); await page.waitForTimeout(800); }
+        /* the shift counted is the one around the CLICK on Draw Structure (the box appearing); opening More first is its own tap and is measured before this point */
         const before = await page.evaluate(() => { const w = window as unknown as { __cls: number; __clsAll: number }; return { cls: w.__cls, all: w.__clsAll }; });
         const btn = page.getByRole('button', { name: /draw structure/i }).first(); await expect(btn).toBeVisible({ timeout: 60_000 }); await btn.click(); await page.waitForTimeout(6_000);
         const after = await page.evaluate(() => { const w = window as unknown as { __cls: number; __clsAll: number }; return { cls: w.__cls, all: w.__clsAll }; });

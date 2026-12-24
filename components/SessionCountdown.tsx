@@ -111,7 +111,12 @@ export default function SessionCountdown() {
         )}
       </div>
 
-      {/* Row 2 - next session countdown */}
+      {/* Row 2 - next session countdown. Before the page is live its line is held, so the card does not grow by a row when the session is read (live-site audit 2026-12-22, #1185: /briefing shifted 0.12-0.15). */}
+      {!mounted && (
+        <div className="sc-row-next" aria-hidden="true" style={{ visibility: 'hidden' }}>
+          <span className="sc-next-label">{'\u00A0'}</span>
+        </div>
+      )}
       {mounted && next && (
         <div className="sc-row-next">
           <span className="sc-next-label">{t('SESSION_COUNTDOWN_NEXT')}</span>

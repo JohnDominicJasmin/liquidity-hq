@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { gotoGuarded } from './_shared';
+import { signedInContext, gotoSignedIn } from './_auth';
 
 /* Quantitative axes must NOT mirror under RTL. (#353)
  *
@@ -111,7 +112,10 @@ const setDir = (page: Page, dir: 'ltr' | 'rtl') =>
 
 test.describe('quantitative axes are exempt from RTL mirroring', () => {
   for (const route of ROUTES) {
-    test(`${route}: dir="ltr" containers hold the same position under rtl`, async ({ page }) => {
+    test(`${route}: dir="ltr" containers hold the same position under rtl`, async ({ page: signedOutPage, browser }, testInfo) => {
+      /* #3498: a signed-out visitor's Signals pane is the With-Pro card, which holds no dir=ltr track, so on a phone (one pane at a time) the /arena exemptions have nothing to measure signed out. /arena is measured as the Pro fixture A, whose Confluence tracks are the exempt containers; the other routes stay signed out. */
+      let page = signedOutPage; let arenaCtx: import('@playwright/test').BrowserContext | null = null;
+      if (route === '/arena') { const vp = testInfo.project.use.viewport ?? { width: 1280, height: 900 }; arenaCtx = await signedInContext(browser, 'a', { viewport: { width: vp.width, height: vp.height } }); page = await arenaCtx.newPage(); }
       /* EXPECTED-FAIL ON /briefing ONLY, 2026-11-12. Step 2 (the RTL exemptions on /briefing) has
          not landed: measured on the deployed `qa` site (`50a92c7`), `GET /briefing` renders zero
          `dir="ltr"` containers, so the positive control below cannot be satisfied. `test.fail`
@@ -124,10 +128,18 @@ test.describe('quantitative axes are exempt from RTL mirroring', () => {
         try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); } catch { /* private mode */ }
       });
       await pinMacro(page);
-      await gotoGuarded(page, route);
+      if (route === '/arena') await gotoSignedIn(page, route); else await gotoGuarded(page, route);
       await page.waitForTimeout(12_000);
       /* The Arena shows one pane at a time (Phone A): the dir=ltr tracks live in the Signals pane, which is not the phone's default (AI read) tab. */
-      if (route === '/arena') for (const sel of ['[data-arena-tab-wide="signals"]', '[data-arena-tab="signals"]']) { const t = page.locator(sel).first(); if (await t.isVisible().catch(() => false)) { await t.click(); await page.waitForTimeout(1500); break; } }
+      if (route === '/arena') {
+        /* #3498: a phone shows ONE pane at a time and a signed-out visitor's Signals pane is the With-Pro card (no dir=ltr tracks), so look through the tabs until one holds an exempt container; a desktop shows them all and the first tab is enough */
+        const ids = ['signals', 'ribbon', 'market', 'times', 'strategy', 'history', 'ai-read'];
+        outer: for (const id of ids) for (const sel of [`[data-arena-tab-wide="${id}"]`, `[data-arena-tab="${id}"]`]) {
+          const t = page.locator(sel).first(); if (!(await t.isVisible().catch(() => false))) continue;
+          await t.click(); await page.waitForTimeout(1200);
+          if ((await page.locator('body [dir="ltr"]:visible').count()) > 0) break outer; break;   /* body: the html element itself carries dir=ltr and would stop the scan at the first tab */
+        }
+      }
 
       await setDir(page, 'ltr');
       await page.waitForTimeout(1200);
@@ -153,6 +165,7 @@ test.describe('quantitative axes are exempt from RTL mirroring', () => {
         return b.frac.some((f, j) => Math.abs(a.frac[j] - f) > 0.02);
       });
 
+      await arenaCtx?.close().catch(() => {});
       expect(flipped,
         `${flipped.length} quantitative axis/axes had their contents move under RTL: ` +
         `${flipped.map(m => m.id).join(', ')}. A marker 30% along a 140->165 scale must be 30% ` +

@@ -2,6 +2,7 @@
 import { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import type { Locale } from '@/lib/i18n/dictionaries';
+import { saveLocalLocale } from '@/lib/labels';
 
 const OPTIONS: Array<{ code: Locale; label: string; href: string }> = [
   { code: 'en', label: 'English',  href: '/' },
@@ -67,7 +68,7 @@ export default function LanguageSwitcher({ locale }: { locale: Locale }) {
               key={o.code}
               href={o.href}
               aria-current={o.code === locale ? 'true' : undefined}
-              onClick={() => setOpen(false)}
+              onClick={() => { saveLocalLocale(o.code); setOpen(false); }}
               style={{
                 display: 'block', padding: '9px 14px', fontSize: 'var(--fs-label)', textDecoration: 'none',
                 color: o.code === locale ? 'var(--accent-2)' : 'var(--txt2)',
