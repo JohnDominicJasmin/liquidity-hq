@@ -12,7 +12,7 @@
  * WHAT THIS CANNOT PROVE: the picture of the bands on the chart, the real Hyperliquid venue, the real cron schedule (docs/INFRASTRUCTURE.md), the 12.5-minute sweep of 3,000 accounts (a few accounts here; the timing rules do not depend on the count). */
 import test, { mock, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { register } from 'node:module';
 import ts from 'typescript';
 
@@ -87,69 +87,157 @@ test('I2. a failing sweep never breaks the ingest: hlSnapshot throwing, or never
   assert.notEqual(raced, 'HUNG', 'the ingest waited for hlSnapshot: it must not be awaited'); assert.equal((raced as { status: number }).status, 200); assert.ok(log2.includes('write'));
 });
 
-/* ═════════════ S: the real sweep and the real levels route ═════════════ */
-const world = { census: [] as string[], censusError: false, metaError: false, failing: new Set<string>(), calls: 0, meta: 0, levelsRequests: 0 };
+/* ═════════════ S: the real sweep and the real levels route, over a stood-in database and a stood-in venue ═════════════
+ * THE VENUE IS STOOD IN AT node:https (#3556): the sweep sends every account request through `https.request(HL_INFO_URL, { method, agent, headers, signal }, cb)` on the default export, looked up at call time, so a test replaces `https.request`.
+ * The census read stays on fetch (Supabase). The stand-in answers with IncomingMessage-like streams (statusCode, 'data', 'end'), and can time out (request 'error'), break in the middle of an answer (response 'error' after one chunk), or answer 500. */
+const world = { census: [] as string[], censusError: false, metaError: false, failing: new Set<string>(), timingOut: new Set<string>(), breaking: new Set<string>(), calls: 0, meta: 0, levelsRequests: 0 };
+const venue = { requests: [] as Array<{ type: string; headers: Record<string, unknown>; agent: unknown; signal: unknown; len: number; declared: unknown }>, destroyed: [] as unknown[], uncaught: [] as unknown[] };
+/* an 'error' event with no listener would be an uncaught exception that kills the server: the stand-in records it instead of throwing */
+const emitSafe = (em: { emit: (n: string, e: Error) => boolean }, e: Error) => { try { em.emit('error', e); } catch (x) { venue.uncaught.push(x); } };
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const realFetch = globalThis.fetch;
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const req = input instanceof Request ? input : new Request(String(input), init);
   const url = new URL(req.url);
   if (url.origin === SUPA && url.pathname === `/rest/v1/${T.hl_census}`) return world.censusError ? json(500, { message: 'census read failed' }) : json(200, world.census.map((address) => ({ address })));
-  if (url.origin === 'https://api.hyperliquid.xyz' && url.pathname === '/info') {
-    const body = JSON.parse(await req.text()) as { type: string; user?: string };
-    if (body.type === 'metaAndAssetCtxs') { world.meta++; return world.metaError ? json(500, { error: 'meta down' }) : json(200, [{ universe: [{ name: 'BTC' }] }, [{ markPx: '100000' }]]); }
-    if (body.type === 'clearinghouseState') {
-      world.calls++;
-      if (world.failing.has(body.user!)) return json(500, { error: 'boom' });
-      const n = Number(body.user!.slice(-4));
-      return json(200, { assetPositions: [{ position: { coin: 'BTC', szi: '1', positionValue: String(1000 * (n + 1)), liquidationPx: String(98000 - n * 20) } }] });
-    }
-  }
-  throw new Error(`stray request ${req.method} ${req.url}`);
+  throw new Error(`stray fetch ${req.method} ${req.url} (the venue goes through node:https)`);
 }) as typeof fetch;
-after(() => { globalThis.fetch = realFetch; });
+const https = (await import('node:https')).default;
+const { EventEmitter } = await import('node:events');
+const { HL_INFO_URL } = await import('../lib/hyperliquid.ts');
+const realRequest = https.request, realAgentDestroy = https.Agent.prototype.destroy;
+https.Agent.prototype.destroy = function (this: unknown) { venue.destroyed.push(this); return (realAgentDestroy as () => void).call(this); };
+(https as { request: unknown }).request = ((url: string | URL, opts: { method?: string; agent?: unknown; headers?: Record<string, unknown>; signal?: unknown }, cb: (res: unknown) => void) => {
+  if (String(url) !== HL_INFO_URL) throw new Error(`stray https request ${String(url)}`);
+  const req = new EventEmitter() as InstanceType<typeof EventEmitter> & { end: (d: string) => void; destroy: () => void };
+  req.destroy = () => {};
+  req.end = (data: string) => {
+    const body = JSON.parse(data) as { type: string; user?: string };
+    venue.requests.push({ type: body.type, headers: { ...(opts.headers ?? {}) }, agent: opts.agent, signal: opts.signal, len: Buffer.byteLength(data), declared: opts.headers?.['content-length'] });
+    setImmediate(() => {
+      let status = 200; let payload: unknown;
+      if (body.type === 'metaAndAssetCtxs') { world.meta++; if (world.metaError) status = 500; payload = [{ universe: [{ name: 'BTC' }] }, [{ markPx: '100000' }]]; }
+      else if (body.type === 'clearinghouseState') {
+        world.calls++;
+        if (world.timingOut.has(body.user!)) { emitSafe(req, Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' })); return; }
+        if (world.failing.has(body.user!)) status = 500;
+        const n = Number(body.user!.slice(-4));
+        payload = { assetPositions: [{ position: { coin: 'BTC', szi: '1', positionValue: String(1000 * (n + 1)), liquidationPx: String(98000 - n * 20) } }] };
+      } else { req.emit('error', new Error(`stray venue request ${body.type}`)); return; }
+      const res = new EventEmitter() as InstanceType<typeof EventEmitter> & { statusCode: number };
+      res.statusCode = status; cb(res);
+      const text = JSON.stringify(payload);
+      if (body.type === 'clearinghouseState' && world.breaking.has(body.user!)) { res.emit('data', Buffer.from(text.slice(0, 12))); emitSafe(res, new Error('socket hang up')); return; }
+      res.emit('data', Buffer.from(text.slice(0, Math.ceil(text.length / 2)))); res.emit('data', Buffer.from(text.slice(Math.ceil(text.length / 2)))); res.emit('end');
+    });
+  };
+  return req;
+}) as never;
+after(() => { globalThis.fetch = realFetch; (https as { request: unknown }).request = realRequest; https.Agent.prototype.destroy = realAgentDestroy; });
 const addr = (n: number) => `0x${'0'.repeat(36)}${String(n).padStart(4, '0')}`;
 const realNow = Date.now; let offset = 0; Date.now = () => realNow() + offset; after(() => { Date.now = realNow; });
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const unhandled: unknown[] = []; process.on('unhandledRejection', (e) => { unhandled.push(e); });
 process.env.NEXT_PUBLIC_APP_ENV = 'prod';
-type Hl = { hlSnapshot: () => { at: number; accounts: number } | null };
+type Hl = { hlSnapshot: () => { at: number; accounts: number; positions: unknown[] } | null };
 let inst = 0; const fresh = async () => (await import(`../lib/hlSweep.ts?x=${inst++}`)) as Hl;
-const quiet = async (before: number, n: number) => { for (let i = 0; i < 120 && world.calls - before < n; i++) await sleep(100); await sleep(2200); };
+/* wait until every account was asked, then past the last batch's one second and the sweep's own end */
+const quiet = async (before: number, n: number) => { for (let i = 0; i < 150 && world.calls - before < n; i++) await sleep(100); await sleep(2300); };
+const reset = () => { world.census = Array.from({ length: 6 }, (_v, i) => addr(i + 1)); world.failing = new Set(); world.timingOut = new Set(); world.breaking = new Set(); world.censusError = false; world.metaError = false; venue.requests.length = 0; venue.destroyed.length = 0; venue.uncaught.length = 0; };
 
-test('S1. the REAL sweep and the REAL levels route: a sweep started by the ingest call alone (no levels request before) makes a later levels request ready; 14 minutes old starts nothing, 16 minutes old starts one', { timeout: 120_000 }, async () => {
-  world.census = Array.from({ length: 6 }, (_v, i) => addr(i + 1)); world.failing = new Set(); world.censusError = false; world.metaError = false;
+test('S1. the REAL sweep and the REAL levels route: a sweep started by the ingest call alone makes a later levels request ready; 21 minutes old starts nothing, 23 minutes old starts one; data at 44 minutes is shown, at 46 it is not', { timeout: 180_000 }, async () => {
+  reset();
   const { GET } = await import('../app/api/hl-levels/route.ts') as { GET: (req: Request) => Promise<Response> };
   const { hlSnapshot } = await import('../lib/hlSweep.ts') as Hl;   /* the route imports this same file: one module, one state */
   const ask = async () => (await GET(new Request('http://x/api/hl-levels?coin=BTC&tf=1h', { headers: { 'cf-connecting-ip': `203.0.113.${(inst++ % 200) + 1}` } }))).json() as Promise<{ ready: boolean; bands: unknown[] }>;
-  world.levelsRequests = 0;
   /* THE INGEST'S CALL, with nobody on the site: the first thing that touches the sweep is hlSnapshot() */
   const calls0 = world.calls; hlSnapshot(); await quiet(calls0, 6);
   assert.equal(world.meta, 1, 'the ingest call did not start a sweep'); assert.equal(world.calls - calls0, 6, 'the sweep did not ask every tracked account');
   const first = await ask(); assert.equal(first.ready, true, 'a levels request after the warm start is not ready'); assert.ok(first.bands.length > 0, 'ready with no bands');
-  /* the data is 14 minutes old: the ingest call must NOT start another sweep */
-  offset += 14 * 60_000; const m1 = world.meta; hlSnapshot(); await sleep(400); assert.equal(world.meta, m1, 'a sweep started on data 14 minutes old');
-  /* 16 minutes old (2 more minutes): one starts, once, however many calls come while it runs */
-  offset += 2 * 60_000; const c2 = world.calls; hlSnapshot(); hlSnapshot(); hlSnapshot(); await quiet(c2, 6);
-  assert.equal(world.meta, m1 + 1, `a sweep on data 16 minutes old: expected one start, got ${world.meta - m1}`);
+  assert.deepEqual(await refreshProblems(loadReal), []);   /* 21 minutes old starts nothing, 23 minutes old starts one */
+  /* THE ROUTE'S LIMIT: 45 minutes. The venue now fails every account, so no sweep can replace the snapshot */
+  const bad = await staleProblems(GET); assert.deepEqual(bad, []);
 });
 
-test('S2. the sweep\'s failure modes never throw into the caller and leave nothing unhandled: census read error, metaAndAssetCtxs 500, fewer than half of the accounts answering', { timeout: 120_000 }, async () => {
-  const modes: Array<[string, () => void, boolean]> = [
-    ['census read error', () => { world.censusError = true; world.metaError = false; world.failing = new Set(); }, true],
-    ['metaAndAssetCtxs 500', () => { world.censusError = false; world.metaError = true; world.failing = new Set(); }, true],
-    ['fewer than half answer', () => { world.censusError = false; world.metaError = false; world.failing = new Set(world.census.slice(0, 4)); }, true],
-  ];
-  const before = unhandled.length;
-  for (const [name, set, none] of modes) {
-    world.census = Array.from({ length: 6 }, (_v, i) => addr(i + 1)); set();
-    const m = await fresh(); const c = world.calls;
-    let threw = false; try { m.hlSnapshot(); } catch { threw = true; }
-    assert.equal(threw, false, `${name}: hlSnapshot() threw into its caller`);
-    await sleep(name === 'fewer than half answer' ? 4200 : 600); void c;
-    let again = false; try { const s = m.hlSnapshot(); again = s === null; } catch { threw = true; }
-    assert.equal(threw, false, `${name}: the second call threw`); assert.equal(again === none, true, `${name}: a failed first sweep must leave no snapshot`);
+const loadReal = async () => (await import(`../lib/hlSweep.ts?x=${inst++}`)) as Hl;
+/* the refresh: data 21 minutes old starts no sweep, 23 minutes old starts exactly one, however many calls come while it runs */
+async function refreshProblems(load: () => Promise<Hl>): Promise<string[]> {
+  const bad: string[] = []; reset(); const m = await load(); offset += 60 * 60_000;
+  const c = world.calls; m.hlSnapshot(); await quiet(c, 6); const meta1 = world.meta;
+  offset += 21 * 60_000; m.hlSnapshot(); await sleep(400); if (world.meta !== meta1) bad.push('a sweep started on data 21 minutes old (the refresh is 22)');
+  offset += 2 * 60_000; const c2 = world.calls; m.hlSnapshot(); m.hlSnapshot(); m.hlSnapshot(); await quiet(c2, 6);
+  if (world.meta !== meta1 + 1) bad.push(`a sweep on data 23 minutes old: expected one start, got ${world.meta - meta1}`);
+  return bad;
+}
+/* the 44 / 46 minute rule, on the real route and the real (shared) sweep state: refresh once with a working venue, then break the venue and move the clock */
+async function staleProblems(GET: (req: Request) => Promise<Response>): Promise<string[]> {
+  const { hlSnapshot } = await import('../lib/hlSweep.ts') as Hl; const bad: string[] = [];
+  const ask = async () => (await GET(new Request('http://x/api/hl-levels?coin=BTC&tf=1h', { headers: { 'cf-connecting-ip': `203.0.114.${(inst++ % 200) + 1}` } }))).json() as Promise<{ ready: boolean }>;
+  reset(); offset += 30 * 60_000; const c = world.calls; hlSnapshot(); await quiet(c, 6);   /* a fresh snapshot, taken now */
+  if (!(await ask()).ready) bad.push('a fresh snapshot is not ready');
+  world.failing = new Set(world.census);               /* every account now answers 500: no later sweep may replace the snapshot */
+  offset += 44 * 60_000; const r44 = (await ask()).ready; await sleep(2500);
+  if (!r44) bad.push('data 44 minutes old is not shown (the limit is 45)');
+  offset += 2 * 60_000; const r46 = (await ask()).ready;
+  if (r46) bad.push('data 46 minutes old is shown (the limit is 45)');
+  await sleep(3000);                                     /* the failing sweep this last ask started ends before anything else uses the venue stand-in */
+  return bad;
+}
+
+/* what a sweep over `n` accounts must do, whatever fails: asked of any loaded copy of lib/hlSweep.ts */
+async function sweepProblems(load: () => Promise<Hl>): Promise<string[]> {
+  const bad: string[] = [];
+  const run = async (n: number, setup: () => void, wantAccounts: number | null, label: string, expectCalls = n) => {
+    reset(); world.census = Array.from({ length: n }, (_v, i) => addr(i + 1)); setup();
+    const m = await load(); const c = world.calls; offset += 60 * 60_000;
+    const t0 = realNow(); let threw = false; try { m.hlSnapshot(); } catch { threw = true; }
+    if (threw) bad.push(`${label}: hlSnapshot() threw into its caller`);
+    await quiet(c, expectCalls);
+    const took = realNow() - t0; if (took > 25_000) bad.push(`${label}: the sweep hung (${took} ms)`);
+    let s: { accounts: number; positions: unknown[] } | null = null; try { s = m.hlSnapshot(); } catch { threw = true; }
+    if (wantAccounts === null && s !== null) bad.push(`${label}: a snapshot was kept, expected none (got ${s.accounts} accounts)`);
+    if (wantAccounts !== null && s?.accounts !== wantAccounts) bad.push(`${label}: expected ${wantAccounts} accounts in the snapshot, got ${s ? s.accounts : 'none'}`);
+    if (wantAccounts !== null && s && s.positions.length !== wantAccounts) bad.push(`${label}: ${s.positions.length} positions for ${wantAccounts} answering accounts: a skipped account was counted or drawn as empty`);
+    if (venue.uncaught.length) bad.push(`${label}: a connection error had no handler (it would have crashed the server): ${String((venue.uncaught[0] as Error).message)}`);
+    return { requests: venue.requests.slice(), destroyed: venue.destroyed.slice() };
+  };
+  /* all answer: ONE keep-alive agent for the whole sweep, only content-type and content-length, a timeout signal, closed at the end */
+  const ok = await run(6, () => {}, 6, 'all answer');
+  const agents = new Set(ok.requests.map((r) => r.agent));
+  if (ok.requests.length !== 7) bad.push(`all answer: ${ok.requests.length} requests, expected 7 (one meta + six accounts)`);
+  if (agents.size !== 1) bad.push(`all answer: ${agents.size} agents for one sweep, expected one`);
+  const ag = [...agents][0] as { keepAlive?: boolean; maxSockets?: number } | undefined;
+  if (!ag || ag.keepAlive !== true) bad.push('the agent is not keep-alive'); if (ag && ag.maxSockets !== 4) bad.push(`the agent allows ${ag.maxSockets} sockets, expected 4 (four accounts a second)`);
+  for (const r of ok.requests) {
+    const keys = Object.keys(r.headers).map((k) => k.toLowerCase()).sort();
+    if (keys.join(',') !== 'content-length,content-type') { bad.push(`request headers are ${keys.join(',')}, expected only content-length and content-type`); break; }
+    if (r.declared !== r.len) { bad.push(`content-length ${String(r.declared)} is not the body's ${r.len} bytes`); break; }
+    if (!(r.signal instanceof AbortSignal)) { bad.push('a request carries no abort signal (no timeout)'); break; }
   }
+  if (ag && ok.destroyed.filter((d) => d === ag).length !== 1) bad.push(`the sweep's agent was closed ${ok.destroyed.filter((d) => d === ag).length} times, expected once after the sweep`);
+  /* a timed-out request and a connection broken in the middle of an answer are skipped, never counted as empty; the sweep goes on and ends; 4 of 6 is at least half */
+  const mix = await run(6, () => { world.timingOut = new Set([addr(1)]); world.breaking = new Set([addr(2)]); }, 4, 'one timeout, one broken connection');
+  const mixAgents = new Set(mix.requests.map((r) => r.agent));
+  if ([...mixAgents].some((a) => !mix.destroyed.includes(a))) bad.push('one timeout, one broken connection: the agent was not closed after the sweep');
+  /* a plain 500 is skipped too */
+  await run(6, () => { world.failing = new Set([addr(3)]); }, 5, 'one 500');
+  /* fewer than half answered (2 of 6, by timeout, broken connection, 500 and 500): not shown, no snapshot at all */
+  await run(6, () => { world.timingOut = new Set([addr(1)]); world.breaking = new Set([addr(2)]); world.failing = new Set([addr(3), addr(4)]); }, null, 'fewer than half answered');
+  /* exactly half (3 of 6) answers: shown */
+  await run(6, () => { world.failing = new Set([addr(1), addr(2), addr(3)]); }, 3, 'exactly half answered');
+  /* the metaAndAssetCtxs request fails: no snapshot, the agent is still closed, nothing thrown at the caller */
+  const meta = await run(6, () => { world.metaError = true; }, null, 'metaAndAssetCtxs 500', 0);
+  const metaAgents = new Set(meta.requests.map((r) => r.agent));
+  if (metaAgents.size !== 1 || ![...metaAgents].every((a) => meta.destroyed.includes(a))) bad.push('metaAndAssetCtxs 500: the agent was not closed after the failed sweep');
+  /* the census read fails: nothing is asked of the venue, no snapshot */
+  const cen = await run(6, () => { world.censusError = true; }, null, 'census read error', 0);
+  if (cen.requests.length !== 0) bad.push('census read error: the venue was asked anyway');
+  return bad;
+}
+
+test('S2. the sweep over node:https: one keep-alive agent with two headers, a timed-out or broken request is skipped (never empty) and the sweep ends, under half answered is not shown, exactly half is, sockets are closed after every sweep, failed ones included', { timeout: 300_000 }, async () => {
+  const before = unhandled.length;
+  assert.deepEqual(await sweepProblems(loadReal), []);
   assert.equal(unhandled.length, before, `a rejection was left unhandled: ${String(unhandled.slice(before)[0])}`);
 });
 
@@ -301,4 +389,42 @@ test('M1. planted defects (Dev\'s list): each one turns a test above red', async
   assert.equal(await hRed(mutBands('ok ? POLL_MS : RETRY_MS', 'RETRY_MS'), 'H1'), true, 'NOT caught: a ready answer asked again after 15 s');
   /* CONTROL: the unmutated files pass the same probes */
   assert.equal(await ingestRed(INGEST), false, 'CONTROL: the real ingest fails the probes'); for (const w of ['H1', 'H2', 'H3'] as const) assert.equal(await hRed(HLSRC, w), false, `CONTROL: the real HlBands fails probe ${w}`);
+});
+
+test('M2. planted defects in the sweep and the levels route (#3556): each one turns a probe red, the unmodified files pass the same probes', { timeout: 900_000 }, async () => {
+  const sweep = read('lib/hlSweep.ts'), route = read('app/api/hl-levels/route.ts');
+  const made: string[] = [];
+  const mutate = (src: string, from: string, to: string, name: string) => { const o = src.replace(from, () => to); assert.notEqual(o, src, `mutation did not apply: ${name}`); return o; };
+  const loadFrom = (code: string, dir: string, ext: string) => { const file = `${dir}/.mut-hl-${made.length}.${ext}`; made.push(file); writeFileSync(new URL(`../${file}`, import.meta.url), code); return file; };
+  try {
+    const sweepMuts: Array<[string, string, string]> = [
+      ['agent never closed', 'agent.destroy();', '/* kept open */'],
+      ['one socket at a time is allowed to be many (maxSockets 8)', 'maxSockets: PER_SECOND', 'maxSockets: 8'],
+      ['no keep-alive', 'keepAlive: true', 'keepAlive: false'],
+      ['an extra header (accept)', "headers: { 'content-type': 'application/json',", "headers: { accept: '*/*', 'content-type': 'application/json',"],
+      ['no timeout on the request', 'signal: AbortSignal.timeout(8000)', 'signal: undefined'],
+      ['a failed account counted as answered (empty)', 'catch { /* skipped, not empty */ }', 'catch { ok += 1; }'],
+      ['a failed account stops the sweep', 'catch { /* skipped, not empty */ }', 'catch (e) { throw e; }'],
+      ['a broken connection is never rejected (the sweep hangs)', "res.on('error', reject);", ''],
+      ['a non-200 answer is read as data', 'if (res.statusCode !== 200) { reject(new Error(`Hyperliquid ${res.statusCode}`)); return; }', ''],
+      ['under half is shown (any answer)', 'if (ok >= Math.ceil(list.length / 2))', 'if (ok > 0)'],
+    ];
+    for (const [name, from, to] of sweepMuts) {
+      const file = loadFrom(mutate(sweep, from, to, name), 'lib', 'ts');
+      const bad = await sweepProblems(async () => (await import(`../${file}?x=${inst++}`)) as Hl);
+      assert.notDeepEqual(bad, [], `NOT caught: sweep ${name}`);
+    }
+    for (const [name, from, to] of [['refresh 15 minutes', 'const REFRESH_MS = 22 * 60 * 1000;', 'const REFRESH_MS = 15 * 60 * 1000;'], ['refresh 40 minutes', 'const REFRESH_MS = 22 * 60 * 1000;', 'const REFRESH_MS = 40 * 60 * 1000;']] as const) {
+      const file = loadFrom(mutate(sweep, from, to, name), 'lib', 'ts');
+      assert.notDeepEqual(await refreshProblems(async () => (await import(`../${file}?x=${inst++}`)) as Hl), [], `NOT caught: sweep ${name}`);
+    }
+    for (const [name, from, to] of [['route limit 40 minutes', 'const STALE_MS = 45 * 60 * 1000;', 'const STALE_MS = 40 * 60 * 1000;'], ['route limit 50 minutes', 'const STALE_MS = 45 * 60 * 1000;', 'const STALE_MS = 50 * 60 * 1000;']] as const) {
+      const file = loadFrom(mutate(route, from, to, name), 'app/api/hl-levels', 'ts');
+      const mod = await import(`../${file}?x=${inst++}`) as { GET: (req: Request) => Promise<Response> };
+      assert.notDeepEqual(await staleProblems(mod.GET), [], `NOT caught: ${name}`);
+    }
+    /* CONTROL: the unmodified files pass the same probes */
+    assert.deepEqual(await sweepProblems(loadReal), [], 'CONTROL: the real sweep fails its own probe');
+    assert.deepEqual(await refreshProblems(loadReal), [], 'CONTROL: the real refresh fails its probe');
+  } finally { for (const f of made) rmSync(new URL(`../${f}`, import.meta.url), { force: true }); }
 });
