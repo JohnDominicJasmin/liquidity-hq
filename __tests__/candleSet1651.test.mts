@@ -97,9 +97,9 @@ test('C1. one venue, one request, the same closed bars for every caller of a coi
   assert.equal(to('fapi.binance.com')[0].limit, BASE_SET_LIMIT); assert.equal(BASE_SET_LIMIT, 499);
   assert.equal(to('api.bybit.com').length + to('www.okx.com').length, 0, 'another venue was asked although the first answered and was ready');
   for (const s of [a, b, d]) { assert.ok(s, 'no set'); assert.equal(s!.venue, 'binance-futures'); assert.equal(s!.lastClosedTime, LAST_CLOSED, 'the newest closed bar is not the one that closed last'); }
-  assert.equal(a!.candles.length, 300); assert.equal(b!.candles.length, 400);
-  assert.deepEqual(b!.candles.slice(-300), a!.candles, 'the 300 and the 400 reader hold different bars');
-  assert.deepEqual(d!.candles.slice(-300), a!.candles);
+  /* RE-ANCHORED 2026-12-24 (0e83b6cee): a read of N counts the forming bar, as on the exchanges and in the Arena card (which computes on 299 / 399): it returns the last N - 1 CLOSED bars */ assert.equal(a!.candles.length, 299); assert.equal(b!.candles.length, 399);
+  assert.deepEqual(b!.candles.slice(-299), a!.candles, 'the 300 and the 400 reader hold different bars');
+  assert.deepEqual(d!.candles.slice(-299), a!.candles);
   assert.equal(a!.fetchedAt, b!.fetchedAt); assert.equal(a!.fetchedAt, d!.fetchedAt);
   assert.equal(c[c.length - 1].time, BUCKET, 'the series reader keeps the forming bar of the SAME set');
   assert.deepEqual(c.slice(0, -1).slice(-299), a!.candles.slice(-299));
@@ -116,7 +116,7 @@ test('C2. a longer read is one more request to the same venue and the shorter re
   assert.ok(long!.candles.length > 900 && long!.venue === 'binance-futures'); assert.equal(LONG_SET_LIMIT, 1000);
   const again = await getClosedCandles({ coin: 'btc', tf: '15m', limit: 300, nowMs: now });
   assert.equal(to('fapi.binance.com').length, 2, 'a shorter reader after the long read asked the venue again');
-  assert.deepEqual(again!.candles, long!.candles.slice(-300), 'the shorter reader does not hold the tail of the long series');
+  assert.deepEqual(again!.candles, long!.candles.slice(-299), 'the shorter reader does not hold the tail of the long series');
   assert.deepEqual(again!.candles, short!.candles, 'the same bars as before the long read (the series did not shift)');
   /* the venue gives no long read: a FULL set from the next venue, for everybody; two venues are never held side by side */
   w.binance = 'longEmpty';
@@ -125,7 +125,7 @@ test('C2. a longer read is one more request to the same venue and the shorter re
   assert.equal(l1!.venue, 'bybit', 'the long read was not taken from the next venue'); assert.ok(l1!.candles.length > 900);
   const s1 = await getClosedCandles({ coin: 'eth', tf: '15m', limit: 300, nowMs: now });
   assert.equal(s1!.venue, 'bybit', 'a shorter reader still holds the first venue: two venues side by side for one key');
-  assert.deepEqual(s1!.candles, l1!.candles.slice(-300));
+  assert.deepEqual(s1!.candles, l1!.candles.slice(-299));
   const binanceBefore = to('fapi.binance.com').length;
   await getClosedCandles({ coin: 'eth', tf: '15m', limit: 1000, nowMs: now + 5000 });
   assert.equal(to('fapi.binance.com').length, binanceBefore, 'a refused long read was asked again at once');
@@ -134,7 +134,7 @@ test('C2. a longer read is one more request to the same venue and the shorter re
   const base = await getClosedCandles({ coin: 'xrp', tf: '15m', limit: 300, nowMs: now });
   w.binance = 'longEmpty'; w.bybit = 'longEmpty'; w.okx = 'empty'; w.calls = [];
   const refused = await getClosedCandles({ coin: 'xrp', tf: '15m', limit: 1000, nowMs: now });
-  assert.equal(refused!.venue, 'binance-futures', 'the shorter set did not stay when nobody gave the long read'); assert.deepEqual(refused!.candles.slice(-300), base!.candles);
+  assert.equal(refused!.venue, 'binance-futures', 'the shorter set did not stay when nobody gave the long read'); assert.deepEqual(refused!.candles.slice(-299), base!.candles);
   const asked = w.calls.length; assert.ok(asked >= 2, 'Binance and Bybit should both have been tried for the long read');   /* (OKX too until PM's long-read policy of 2026-12-24 is in: O1 and O2 below; it is not required here so this pin stays green on both sides of that change) */
   await getClosedCandles({ coin: 'xrp', tf: '15m', limit: 1000, nowMs: now + 5000 });
   assert.equal(w.calls.length, asked, 'a refused long read was asked again within LONG_RETRY_MS');
@@ -251,7 +251,7 @@ test('O1. Binance holds 499; Binance and Bybit refuse the long read; OKX would g
   assert.ok(long!.candles.length >= 490, `the held set shrank to ${long!.candles.length} candles`);
   const r400 = await getClosedCandles({ coin: 'btc', tf: '15m', limit: 400, nowMs: now });
   const r300 = await getClosedCandles({ coin: 'btc', tf: '15m', limit: 300, nowMs: now });
-  assert.equal(r400!.candles.length, 400, 'the 400 reader lost candles'); assert.equal(r300!.candles.length, 300);
+  assert.equal(r400!.candles.length, 399, 'the 400 reader lost candles'); assert.equal(r300!.candles.length, 299);
   assert.deepEqual([r400!.venue, r300!.venue], ['binance-futures', 'binance-futures']);
   assert.equal(to('www.okx.com').length, 0, 'OKX was asked for a long read while a set was held');
 });

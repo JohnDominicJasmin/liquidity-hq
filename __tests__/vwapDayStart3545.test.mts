@@ -183,7 +183,7 @@ test('V7. just after 00:00 UTC only the new day counts; V8. 5m, 15m and 1h are u
   const now = DAY0 + 3 * MIN + 30_000;                                         // 00:03:30: closed candles 00:00, 00:01, 00:02
   const a = await readAndDetect(now);
   assert.equal(a.set.candles[a.set.candles.length - 1].time, DAY0 + 2 * MIN);
-  assert.ok(a.set.candles.length >= 1000, 'the window is shorter than the 1000 minimum');
+  assert.ok(a.set.candles.length >= 999, 'the window is shorter than the 1000 minimum (999 closed: the forming bar is not counted)');
   const line = lineOf(a.result); assert.ok(line.length === 0 || line[0].ts === DAY0, 'the line of the new day starts before 00:00 UTC (yesterday is in it)');
   if (line.length) assert.equal(line.length, 3, 'only the 3 candles of the new day belong to its line');
   for (const [tf, tfMs] of [['5m', 5 * MIN], ['15m', 15 * MIN], ['1h', 60 * MIN]] as const) {
