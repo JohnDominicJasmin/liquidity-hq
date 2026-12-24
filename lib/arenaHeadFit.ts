@@ -5,8 +5,8 @@
  * syntax that needs a helper from the bundler, because the script version is made from its source text (Function.prototype.toString). Keep it that way: no imports, no optional chaining, no `??`, no closures over module values.
  *
  * What it decides is described in components/ArenaHeadFit.tsx. The numbers: MIN_GAP, ONE_LINE_GAP, OWN_LINE_GAP are the gaps between the verdict cells; COIN_BLOCK_MAX is the coin block for the longest coin name (RENDER) with the
- * price block at its 140 px minimum; ICON_LINK is the "?" button's 24 px minimum target plus its padding; PHONE_GAP is the gap between the phone's verdict cells; TITLE_MIN is the title block's width with its web font (117 px in the fallback font before the font arrives, 129-133 after); it is a floor only while the font is pending, so a fit made before the font arrives decides what the fit after it will, and the finished layout is unchanged. FALLBACK_SUM: the ghost row is 6.5% narrower in the fallback font (532 px against 569 px in English), so until the web font has loaded its width is multiplied by this. */
-export const HEAD_FIT = { MIN_GAP: 12, ONE_LINE_GAP: 28, OWN_LINE_GAP: 26, COIN_BLOCK_MAX: 379, ICON_LINK: 28, PHONE_GAP: 6, TITLE_MIN: 134, TITLE_PENDING: 124, FALLBACK_SUM: 1.07 };
+ * price block at its 140 px minimum; ICON_LINK is the "?" button's 24 px minimum target plus its padding; PHONE_GAP is the gap between the phone's verdict cells; TITLE_FALLBACK: the title block is 117 px in the fallback font and 129 px with the web font (English), so while the fallback is on screen its width is multiplied by this (TITLE_PENDING is the width under which the fallback is taken to be on screen), and a fit made before the font arrives decides what the fit after it will; the finished layout is unchanged. FALLBACK_SUM: the ghost row is 6.5% narrower in the fallback font (532 px against 569 px in English), so until the web font has loaded its width is multiplied by this. */
+export const HEAD_FIT = { MIN_GAP: 12, ONE_LINE_GAP: 28, OWN_LINE_GAP: 26, COIN_BLOCK_MAX: 379, ICON_LINK: 28, PHONE_GAP: 6, TITLE_FALLBACK: 1.1, TITLE_PENDING: 124, FALLBACK_SUM: 1.07 };
 export type HeadFitConsts = typeof HEAD_FIT;
 
 export function fitHeadPure(ghost: HTMLElement, ghostP: HTMLElement | null, C: HeadFitConsts, scale?: number): void {
@@ -42,7 +42,7 @@ export function fitHeadPure(ghost: HTMLElement, ghostP: HTMLElement | null, C: H
   /* the link's full width is its own, measured with its words showing (the icon mode hides them, so it is read from the attribute-free state) */
   const full = head.getAttribute('data-hfit') === 'one-icon' ? (link ? Number(link.getAttribute('data-full-w')) : 0) || 130 : w(link);
   if (link && head.getAttribute('data-hfit') !== 'one-icon' && full > C.ICON_LINK) link.setAttribute('data-full-w', String(Math.round(full)));
-  const rest = Math.max(titleW, fontsPending ? C.TITLE_MIN : 0) + Math.max(w(head.querySelector('[data-testid="scanner-trigger"]')), C.COIN_BLOCK_MAX) + 3 * colGap + 18;
+  const rest = titleW * (fontsPending ? C.TITLE_FALLBACK : 1) + Math.max(w(head.querySelector('[data-testid="scanner-trigger"]')), C.COIN_BLOCK_MAX) + 3 * colGap + 18;
   if (!(inner > 0) || !(sum > 0)) return;
   const oneFull = Math.floor((inner - rest - full - sum - 2) / gaps);
   const oneIcon = Math.floor((inner - rest - C.ICON_LINK - sum - 2) / gaps);
