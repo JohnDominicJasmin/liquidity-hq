@@ -76,10 +76,10 @@ for (const p of PAGES) for (const [w, h] of WIDTHS.filter(([x]) => !p.control ||
     test.skip(ti.project.name === 'mobile', 'sets its own viewports');
     test.setTimeout(120_000);
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, colorScheme: theme });
-    const page = await ctx.newPage(); await quiet(page, theme); await installNewsBar(page);
+    const page = await ctx.newPage(); await quiet(page, theme); const hits = await installNewsBar(page);
     try {
       await page.goto(p.path, { waitUntil: 'domcontentloaded', timeout: 90_000 });
-      await page.locator('.news-ticker').first().waitFor({ state: 'visible', timeout: 30_000 });
+      await page.locator('.news-ticker').first().waitFor({ state: 'visible', timeout: 30_000 }).catch((e) => { throw new Error(`the news bar never showed (news reads answered by the stand-in: ${hits()}): ${String(e).slice(0, 80)}`); });
       await settle(page, p.name === 'arena');
       const bar = await page.evaluate(() => { const b = document.querySelector('.news-ticker')!.getBoundingClientRect(); return { top: Math.round(b.top * 10) / 10, h: Math.round(b.height * 10) / 10 }; });
       const at0 = await covered(page);
