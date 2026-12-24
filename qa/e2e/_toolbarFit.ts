@@ -6,17 +6,17 @@
  * so "drawn over the Quick Research button" shows as the toolbar's icon being covered by, or covering, another control. */
 import type { Page } from '@playwright/test';
 
-export type ToolbarFault = { kind: 'outside' | 'covered'; what: string; box: string; by: string };
+export type ToolbarFault = { kind: 'outside' | 'covered' | 'overlap' | 'beyond-chart'; what: string; box: string; by: string };
 
 export const TOOLBAR_FAULTS = () => {
   const tb = document.querySelector('[data-arena-part="chart-controls"]') as HTMLElement | null;
-  if (!tb) return { present: false, kids: 0, tb: '', faults: [] as Array<{ kind: 'outside' | 'covered'; what: string; box: string; by: string }> };
+  if (!tb) return { present: false, kids: 0, tb: '', faults: [] as Array<{ kind: 'outside' | 'covered' | 'overlap' | 'beyond-chart'; what: string; box: string; by: string }> };
   const T = tb.getBoundingClientRect();
   const name = (e: Element) => `${e.tagName.toLowerCase()}${typeof (e as HTMLElement).className === 'string' && (e as HTMLElement).className.trim() ? '.' + (e as HTMLElement).className.trim().split(/\s+/).slice(0, 2).join('.') : ''}${e.getAttribute('aria-label') ? '[' + e.getAttribute('aria-label')!.slice(0, 20) + ']' : (e.textContent ?? '').trim() ? ' "' + (e.textContent ?? '').trim().slice(0, 14) + '"' : ''}`;
   const rc = (r: DOMRect) => `${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}`;
   const vis = (e: Element) => { const r = e.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return false; const cs = getComputedStyle(e); return cs.visibility !== 'hidden' && cs.display !== 'none' && Number(cs.opacity) > 0.02; };
   const kids = new Set<Element>([...Array.from(tb.children), ...Array.from(tb.querySelectorAll('button, [role="button"], a, select, input'))]);
-  const faults: Array<{ kind: 'outside' | 'covered'; what: string; box: string; by: string }> = [];
+  const faults: Array<{ kind: 'outside' | 'covered' | 'overlap' | 'beyond-chart'; what: string; box: string; by: string }> = [];
   let n = 0;
   for (const e of kids) {
     if (!vis(e) || e.closest('[hidden], [aria-hidden="true"]')) continue;
@@ -31,7 +31,18 @@ export const TOOLBAR_FAULTS = () => {
       if (top && !e.contains(top)) { faults.push({ kind: 'covered', what: name(e), box: rc(r), by: name(top) + ' @' + rc(top.getBoundingClientRect()) }); break; }
     }
   }
-  return { present: true, kids: n, tb: rc(T), faults: faults.slice(0, 14) };
+  /* two interactive children whose boxes overlap by more than 2 px each way (neither inside the other): the toolbar's own buttons drawn over each other */
+  const inter = [...kids].filter((e) => vis(e) && !e.closest('[hidden], [aria-hidden="true"]') && (/^(BUTTON|A|SELECT|INPUT)$/i.test(e.tagName) || e.getAttribute('role') === 'button'));
+  for (let i = 0; i < inter.length; i++) for (let j = i + 1; j < inter.length; j++) {
+    const x = inter[i], y = inter[j]; if (x.contains(y) || y.contains(x)) continue;
+    const rx = x.getBoundingClientRect(), ry = y.getBoundingClientRect();
+    const iw = Math.min(rx.right, ry.right) - Math.max(rx.left, ry.left), ih = Math.min(rx.bottom, ry.bottom) - Math.max(rx.top, ry.top);
+    if (iw > 2 && ih > 2) faults.push({ kind: 'overlap', what: name(x), box: rc(rx), by: name(y) + ' @' + rc(ry) });
+  }
+  /* no child's right edge beyond the chart's box */
+  const chart = document.querySelector('[data-arena-part="chart"]') as HTMLElement | null;
+  if (chart) { const C = chart.getBoundingClientRect(); for (const e of inter) { const r = e.getBoundingClientRect(); if (r.right > C.right + 1) faults.push({ kind: 'beyond-chart', what: name(e), box: rc(r), by: 'chart ' + rc(C) }); } }
+  return { present: true, kids: n, tb: rc(T), faults: faults.slice(0, 16) };
 };
 
 /** Widths from `from` to `to` in steps of `step`, and always `to`. */
@@ -57,3 +68,6 @@ export function ranges(rows: Array<{ w: number; faults: unknown[] }>, step: numb
   out.push(a === b ? `${a}` : `${a}-${b}`);
   return out.join(', ');
 }
+
+/** A wider font, to stand for a platform whose text is about one step wider than the runner's (Windows against Linux): a wide system font for everything and a little letter spacing in the toolbar. Reported through the toolbar's own width so a font that did not load shows. */
+export const WIDE_FONT_CSS = 'html, html body, html button, html input, html select { font-family: "DejaVu Sans", Verdana, "Segoe UI", sans-serif !important; } .klc-toolbar, .klc-toolbar * { letter-spacing: 0.02em !important; }';

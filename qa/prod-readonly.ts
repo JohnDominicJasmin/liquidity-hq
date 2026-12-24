@@ -205,6 +205,7 @@ export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
   'arena-header-verdicts': 'signs in as the A fixture (a dev-project account that does not exist on production); forces every word of the five verdict cells in the Arena header at 981-1920, 768 and 390 px in four languages; dispatch-only (QA_SWEEP).',
   'arena-phone-layout': 'signs in as the A and B fixtures (dev-project accounts that do not exist on production); a local-build check of the new phone Arena layout (#1263 phone spec), dispatch-only',
   'arena-chart-toolbar-fit-signed-in': 'signs in as the A and B fixtures (dev-project accounts that do not exist on production); the Free and Pro run of the chart-toolbar fit check',
+  'arena-head-price-late': 'holds back the live price feed and the exchange REST reads by 1 to 4 s with a stand-in, runner build only; never against the live site',
   'arena-news-bar': 'answers the news read at the local database REST host with one fixture row so the news bar shows, and clicks its close button; needs the runner build, skips on a deployed site',
   'arena-desktop-layout': 'signs in as the A and B fixtures (dev-project accounts that do not exist on production); a local-build check of the desktop Arena layout (#3496)',
   'arena-read-on-chart': 'signs in as the A fixture, stubs the AI routes and reads the dev-only chart seam; a local-build check (read on chart, #3459)',

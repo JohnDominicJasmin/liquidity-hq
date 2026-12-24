@@ -1,7 +1,7 @@
 /* PIN: THE NEWS BAR AND THE PAGE UNDER IT (PM 2026-12-24, two faults in the new Arena that no test caught: the bar, 22 px high (24 on phones), lay over the top of the Arena at every width: at 390 half the price and the
  * tops of the four buttons, from 981 px the verdict names; the new Arena rules gave the page 8 / 10 px of top room where the bar needs 32). WHY NO TEST SAW IT: nothing under qa/ made the bar appear. Here it does:
  * installNewsBar() answers the news read with one red row published two minutes ago (nothing written anywhere), so the bar shows exactly as it does for a visitor when a red or amber headline is fresh.
- * PM's order to Dev: the Arena makes room for the bar only while it shows (body.ticker-on); no permanent band. So four things are pinned, signed out, at 390, 768, 981, 1280, 1440 and 1920 px:
+ * PM's order to Dev: the Arena makes room for the bar only while it shows (body.ticker-on); no permanent band. So four things are pinned, signed out, at 390, 768, 981, 1024, 1100, 1280, 1366, 1440 and 1920 px (Arena in dark and light; the control pages at 390, 981, 1440):
  *   N1  BAR OPEN: no visible content of the page lies under the bar or under the fixed top bar, at scroll 0 AND after scrolling (a sticky header must stop BELOW the bar); then the bar is closed with its X and the same
  *       is checked again. The control pages (/dashboard, /news, /briefing) have always made room: they must stay green, which shows the check does not cry wolf.
  *   N2  BAR ABSENT: the Arena's first content starts where it starts today (the verdict row's top: 92 at 390, 80 at 981, 54 at 1280, read on the live site 284ca1c with no bar), so there is no empty band.
@@ -17,7 +17,9 @@ import { installNewsBar } from './_fixtures';
 test.skip(!SUPABASE_URL, 'NEXT_PUBLIC_SUPABASE_URL is unset: the news read cannot be intercepted, so the bar cannot be made to show');
 test.describe.configure({ retries: 0 });
 
-const WIDTHS: Array<[number, number]> = [[390, 844], [768, 900], [981, 800], [1280, 900], [1440, 900], [1920, 1080]];
+const WIDTHS: Array<[number, number]> = [[390, 844], [768, 900], [981, 800], [1024, 800], [1100, 800], [1280, 900], [1366, 800], [1440, 900], [1920, 1080]];
+/* The control pages are read at three widths: they exist to show the check does not cry wolf where the page has always made room. */
+const CONTROL_WIDTHS = [390, 981, 1440];
 const PAGES: Array<{ path: string; name: string; control: boolean }> = [
   { path: '/arena?coin=btc&tf=15m', name: 'arena', control: false },
   { path: '/dashboard', name: 'dashboard', control: true },
@@ -66,15 +68,15 @@ const settle = async (page: Page, isArena: boolean) => {
 };
 const verdictTop = (page: Page) => page.evaluate(() => { const e = document.querySelector('[data-arena-part="verdict-row"]') as HTMLElement | null; return e ? Math.round(e.getBoundingClientRect().top * 10) / 10 : null; });
 const covered = (page: Page): Promise<{ chrome: string[]; out: Covered[]; note: string }> => page.evaluate(COVERED);
-const quiet = async (page: Page) => { await page.addInitScript(() => { try { localStorage.setItem('theme', 'dark'); localStorage.setItem('lhq_lang_v1', 'en'); localStorage.setItem('lhq_analytics_consent_v1', 'denied'); } catch { /* private */ } }); };
+const quiet = async (page: Page, theme: 'dark' | 'light' = 'dark') => { await page.addInitScript((t) => { try { localStorage.setItem('theme', t as string); localStorage.setItem('lhq_lang_v1', 'en'); localStorage.setItem('lhq_analytics_consent_v1', 'denied'); } catch { /* private */ } }, theme); };
 const noBar = (page: Page) => page.route((u) => u.href.includes('/rest/v1/') && /\/news$/.test(u.pathname), (route) => route.request().method() === 'GET' ? route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }) : route.continue());
 
-for (const p of PAGES) for (const [w, h] of WIDTHS) {
-  test(`N1 ${p.name} ${w}: with the bar showing nothing is under it, at scroll 0, scrolled and after closing${p.control ? ' (control page)' : ''}`, async ({ browser }, ti) => {
+for (const p of PAGES) for (const [w, h] of WIDTHS.filter(([x]) => !p.control || CONTROL_WIDTHS.includes(x))) for (const theme of (p.control ? ['dark'] : ['dark', 'light']) as Array<'dark' | 'light'>) {
+  test(`N1 ${p.name} ${w} ${theme}: with the bar showing nothing is under it, at scroll 0, scrolled and after closing${p.control ? ' (control page)' : ''}`, async ({ browser }, ti) => {
     test.skip(ti.project.name === 'mobile', 'sets its own viewports');
     test.setTimeout(120_000);
-    const ctx = await browser.newContext({ viewport: { width: w, height: h }, colorScheme: 'dark' });
-    const page = await ctx.newPage(); await quiet(page); await installNewsBar(page);
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, colorScheme: theme });
+    const page = await ctx.newPage(); await quiet(page, theme); await installNewsBar(page);
     try {
       await page.goto(p.path, { waitUntil: 'domcontentloaded', timeout: 90_000 });
       await page.locator('.news-ticker').first().waitFor({ state: 'visible', timeout: 30_000 });
@@ -84,6 +86,8 @@ for (const p of PAGES) for (const [w, h] of WIDTHS) {
       await page.evaluate(() => window.scrollTo(0, 600)); await page.waitForTimeout(600);
       const scrolled = await page.evaluate(() => Math.round(window.scrollY));
       const afterScroll = await covered(page);
+      /* the sticky Arena head (>= 981 px) must stop at or below the bar's bottom edge while the bar shows */
+      const stickyTop = await page.evaluate(() => { const e = document.querySelector('.arena-head') as HTMLElement | null; return e && getComputedStyle(e).position === 'sticky' ? Math.round(e.getBoundingClientRect().top * 10) / 10 : null; });
       await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(300);
       await page.locator('.news-ticker .ticker-close:not(.ticker-pause)').first().click({ timeout: 10_000 });
       await page.locator('.news-ticker').first().waitFor({ state: 'detached', timeout: 10_000 });
@@ -94,6 +98,7 @@ for (const p of PAGES) for (const [w, h] of WIDTHS) {
       console.log(`[NEWSBAR] N1 ${p.name} ${w}: ${JSON.stringify({ bar, scrolled, scroll0: at0.out, scrolledOut: afterScroll.out, closed0: closed0.out, closedScrolled: closedScrolled.out, chrome: at0.chrome })}`);
       expect(at0.note, 'the page has no #main-content').toBe('');
       expect(at0.out, `content under the bar at scroll 0 (bar: top ${bar.top}, ${bar.h} px high)`).toEqual([]);
+      if (p.name === 'arena' && w >= 981 && scrolled > 100 && stickyTop !== null) expect(stickyTop, `the sticky Arena head stopped at ${stickyTop} px, above the bar's bottom edge (${bar.top + bar.h})`).toBeGreaterThanOrEqual(bar.top + bar.h - 0.5);
       expect(afterScroll.out, `content under the bar after scrolling ${scrolled} px (a sticky header must stop below the bar)`).toEqual([]);
       expect(closed0.out, 'content under the fixed top bar after closing the news bar, scroll 0').toEqual([]);
       expect(closedScrolled.out, `content under the fixed top bar after closing the news bar, scrolled ${scrolled} px`).toEqual([]);
@@ -117,6 +122,17 @@ for (const [w, h] of WIDTHS) {
     console.log(`[NEWSBAR] N2 arena ${w}: verdict row top with no bar = ${absentTop} (live 284ca1c: ${VERDICT_TOP_NO_BAR[w] ?? 'not read'})`);
     expect(absentTop, 'the verdict row is not on the page').not.toBeNull();
     if (VERDICT_TOP_NO_BAR[w] !== undefined) expect(Math.abs(absentTop! - VERDICT_TOP_NO_BAR[w]), `no bar: the verdict row's top is ${absentTop}, today it is ${VERDICT_TOP_NO_BAR[w]} (an empty band when no bar shows)`).toBeLessThanOrEqual(1);
+
+    // N2b: the bar was closed on an earlier visit (dismissal stamp newer than the row): the data is there, the bar must not show, and the page is as with no bar
+    const c3 = await browser.newContext({ viewport: { width: w, height: h }, colorScheme: 'dark' });
+    const p3 = await c3.newPage(); await quiet(p3); await installNewsBar(p3, { dismissed: true });
+    try {
+      await p3.goto('/arena?coin=btc&tf=15m', { waitUntil: 'domcontentloaded', timeout: 90_000 }); await settle(p3, true);
+      expect(await p3.locator('.news-ticker').count(), 'N2b: the bar showed although it was closed on an earlier visit').toBe(0);
+      expect(await p3.evaluate(() => document.body.classList.contains('ticker-on')), 'N2b: body.ticker-on is set with no bar showing').toBe(false);
+      const dTop = await verdictTop(p3);
+      expect(Math.abs(dTop! - absentTop!), `N2b: with the bar closed earlier the verdict row is at ${dTop}, with no bar it is at ${absentTop}`).toBeLessThanOrEqual(1);
+    } finally { await c3.close().catch(() => {}); }
 
     // N3 + N4: the bar arrives 3 s after the page has painted, then is closed
     const c2 = await browser.newContext({ viewport: { width: w, height: h }, colorScheme: 'dark' });
