@@ -24,7 +24,7 @@ const call = async (headers: Record<string, string> = {}, query = '') => {
 };
 const authed = () => call({ 'x-cron-secret': CRON });
 const VALUE = 'qa-origin-value-7f3c9a';
-const PUBLIC_KEYS = ['checked_at', 'data_age', 'db_age_ms', 'db_checked_at', 'db_ms', 'db_size', 'exchanges', 'ok'];
+const PUBLIC_KEYS = ['alerting_ok', 'checked_at', 'data_age', 'db_age_ms', 'db_checked_at', 'db_ms', 'db_size', 'exchanges', 'ok'];
 
 test('with the header: unset and empty read false, set reads true, and the value is never in the answer', async () => {
   delete process.env.ORIGIN_AUTH_SECRET;
@@ -49,6 +49,9 @@ for (const [name, headers, query] of [
       const answer = await call({ ...headers }, query);
       assert.ok(!answer.text.includes('originAuthConfigured'), `the key is public (${value === undefined ? 'unset' : 'set'})`);
       assert.deepEqual(Object.keys(answer.body).sort(), PUBLIC_KEYS);
+      /* #3536: alerting_ok is the ONE new public field, and it is only true, false or null: no name of a mail sender, no cause, no count, no time. */
+      assert.ok(answer.body.alerting_ok === true || answer.body.alerting_ok === false || answer.body.alerting_ok === null, `alerting_ok is not true, false or null: ${JSON.stringify(answer.body.alerting_ok)}`);
+      assert.match(JSON.stringify(answer.body.alerting_ok), /^(true|false|null)$/);
       assert.equal(answer.body.ok, true);
     }
   });

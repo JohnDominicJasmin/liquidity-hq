@@ -10,6 +10,10 @@ import { fmtHlUsd, hlStepOf, type HlBand } from '@/lib/hlLevels';
  * layout. Only the strips take the pointer; the rest of the layer lets it through to the chart. */
 const OPACITY = [10, 18, 28, 40, 55];
 const POLL_MS = 60_000;
+/* Asked again this soon while the levels are not ready or a read failed. The route answers from memory, so this is cheap, and it stays far under the route's own per-address limit. */
+const RETRY_MS = 15_000;
+/* The "not available" line stays this long, then goes (it used to stay as long as the layer was unavailable, over the top of the candles). Switching the layer off and on shows it again. */
+const NOTICE_MS = 6_000;
 
 interface Placed { top: number; height: number; band: HlBand }
 
@@ -18,7 +22,7 @@ const bandKey = (b: { side: string; lo: number }): string => `${b.side}${b.lo}`;
 export default function HlBands({ chartRef, ready, coin, tf, show, onUnavailable }: {
   /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
   chartRef: MutableRefObject<any>; ready: boolean; coin: string; tf: string; show: boolean;
-  /** The "not available right now" line is the chart's to draw (in its top-left stack of notes); this says when it is on. */
+  /** The "not available right now" line is the chart's to draw (in its top-left stack of notes); this says when it is on (for NOTICE_MS after the layer becomes unavailable). */
   onUnavailable?: (on: boolean) => void;
 }) {
   const [got, setGot] = useState<{ coin: string; tf: string; ready: boolean; bands: HlBand[] } | null>(null);
@@ -46,13 +50,15 @@ export default function HlBands({ chartRef, ready, coin, tf, show, onUnavailable
     if (!show) return;
     const ctl = new AbortController();
     setGot(prev => (prev && prev.tf !== tf ? null : prev));
-    const load = () => fetch(`/api/hl-levels?coin=${encodeURIComponent(sym)}&tf=${encodeURIComponent(tf)}`, { signal: ctl.signal })
+    /* THE NEXT ASK COMES SOONER WHILE THERE IS NOTHING TO DRAW (PM 2026-12-24): a sweep that is still running, or a failed read, is asked again after RETRY_MS, so bands that arrive late appear without a reload; once data is in, the quiet minute rhythm returns. */
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const load = (): Promise<void> => fetch(`/api/hl-levels?coin=${encodeURIComponent(sym)}&tf=${encodeURIComponent(tf)}`, { signal: ctl.signal })
       .then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then(j => { setGot({ ...j, coin: sym, tf }); setFailed(null); })
-      .catch(() => { if (!ctl.signal.aborted) setFailed(sym); });
-    load();
-    const poll = setInterval(load, POLL_MS);
-    return () => { ctl.abort(); clearInterval(poll); };
+      .then(j => { setGot({ ...j, coin: sym, tf }); setFailed(null); return j?.ready === true; })
+      .catch(() => { if (!ctl.signal.aborted) setFailed(sym); return false; })
+      .then(ok => { if (!ctl.signal.aborted) timer = setTimeout(() => { void load(); }, ok ? POLL_MS : RETRY_MS); });
+    void load();
+    return () => { ctl.abort(); if (timer) clearTimeout(timer); };
   }, [sym, tf, show]);
 
   useEffect(() => {
@@ -84,7 +90,15 @@ export default function HlBands({ chartRef, ready, coin, tf, show, onUnavailable
   }, [ready, show, data, failed, sym, chartRef]);
 
   const unavailable = show && (failed === sym || (!!data && !data.ready));
-  useEffect(() => { onUnavailable?.(unavailable); return () => onUnavailable?.(false); }, [unavailable, onUnavailable]);
+  /* The line is on for NOTICE_MS after the layer becomes unavailable, then off; the layer off and on again (or another coin or timeframe) starts it afresh. Bands that arrive later draw without it. */
+  const [noticeOn, setNoticeOn] = useState(false);
+  useEffect(() => {
+    if (!unavailable) { setNoticeOn(false); return; }
+    setNoticeOn(true);
+    const id = setTimeout(() => setNoticeOn(false), NOTICE_MS);
+    return () => clearTimeout(id);
+  }, [unavailable]);
+  useEffect(() => { onUnavailable?.(noticeOn); return () => onUnavailable?.(false); }, [noticeOn, onUnavailable]);
 
   if (!show) return null;
   const max = placed.reduce((m, p) => Math.max(m, p.band.usd), 0);

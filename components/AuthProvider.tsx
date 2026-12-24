@@ -4,6 +4,7 @@ import { createContext, useContext, useState, useEffect, useRef, useCallback } f
 import { getSupabase, noStoredSession } from '@/lib/supabase';
 import { releasePushOnThisBrowser } from '@/lib/pushRelease';
 import { forceSignOut, IDLE_SIGNOUT_EVENT, IDLE_SIGNOUT_KEY, INACTIVITY_MS, LAST_ACTIVE_KEY } from '@/lib/authSession';
+import { serverNow } from '@/lib/serverClock';
 import { clearUserDrafts } from '@/lib/userDraft';
 import { adoptDeviceCopies, clearReadCopies, removeDeviceCopies } from '@/lib/accountStorage';
 import type { User } from '@supabase/supabase-js';
@@ -596,7 +597,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
            produces instead. */
         /* #1630 GO-LIVE 1: paid Pro ends when the paid time (plus the 48 h grace) ends, not only in the AI routes. A stored role of 'pro' with a
            lapsed period end reads as free here, the same rule every server reader now uses (planKindOfRow). */
-        setRole(planKindOfRow(data, Date.now()) === 'pro' ? 'pro' : 'free');
+        setRole(planKindOfRow(data, serverNow()) === 'pro' ? 'pro' : 'free');
         const t = data?.trial_ends_at ? new Date(data.trial_ends_at as string).getTime() : null;
         setTrialEndsAt(t);
         setEntitlementsLoading(false);
@@ -665,14 +666,14 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
   // provider, so an interval here would re-render the whole tree on a timer for
   // a value that changes exactly once. This schedules a single timeout for the
   // moment the trial ends, re-renders once, and then does nothing further.
-  const [clock, setClock] = useState(() => Date.now());
+  const [clock, setClock] = useState(() => serverNow());
   useEffect(() => {
     if (trialEndsAt === null) return;
     /* The clock is taken fresh whenever the trial end changes: it was set once at mount, so a provider mounted on /login (before a later sign-in, or before a laptop woke from sleep) kept an old `clock` and an ended trial still read as active. */
-    setClock(Date.now());
-    const ms = trialEndsAt - Date.now();
+    setClock(serverNow());
+    const ms = trialEndsAt - serverNow();
     if (ms <= 0) return; // already past
-    const id = setTimeout(() => setClock(Date.now()), ms + 1_000);
+    const id = setTimeout(() => setClock(serverNow()), ms + 1_000);
     return () => clearTimeout(id);
   }, [trialEndsAt]);
 

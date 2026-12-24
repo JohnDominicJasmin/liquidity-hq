@@ -748,6 +748,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
   const rsiLen = num(rsiP?.length, 14, 2, 100), rsiOb = num(rsiP?.overbought, 70, 50, 95), rsiOs = num(rsiP?.oversold, 30, 5, 50);
   const containerRef   = useRef<HTMLDivElement>(null);
   const wrapRef        = useRef<HTMLDivElement>(null);
+  const tfGroupRef     = useRef<HTMLDivElement>(null);
   const canvasFadeRef  = useRef<HTMLDivElement>(null);
   const chartRef       = useRef<KChart | null>(null);
   const wsRef          = useRef<{ close: () => void } | null>(null);
@@ -1261,6 +1262,23 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
     });
   }, []);
 
+  /* The timeframe group scrolls from 1400 px (globals.css) when a font or language leaves it too little room: the active timeframe is brought into view, and `data-clip` says which edge is cut so the CSS fades it. Where the group is not a scroll box (display: contents, below 1400 px) nothing happens. */
+  useEffect(() => {
+    const g = tfGroupRef.current; if (!g) return;
+    const clip = () => {
+      const over = g.scrollWidth - g.clientWidth;
+      const v = over > 1 ? (g.scrollLeft > 1 ? (g.scrollLeft < over - 1 ? 'both' : 'start') : 'end') : null;
+      if (v) { if (g.getAttribute('data-clip') !== v) g.setAttribute('data-clip', v); } else g.removeAttribute('data-clip');
+    };
+    const on = g.querySelector<HTMLElement>('.klc-tf-btn.on');
+    if (on && g.scrollWidth > g.clientWidth + 1) g.scrollLeft = Math.max(0, on.offsetLeft - (g.clientWidth - on.offsetWidth) / 2);
+    clip();
+    g.addEventListener('scroll', clip, { passive: true });
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(clip) : null;
+    ro?.observe(g);
+    return () => { g.removeEventListener('scroll', clip); ro?.disconnect(); };
+  }, [tf]);
+
   const rsiLineIds = useRef<string[]>([]);
   /* Re-sync when the switch flips; the RSI pane is removed or re-created the same way. */
   useEffect(() => { syncEmaRibbon(); }, [showEma, emaLengthsKey, syncEmaRibbon]);
@@ -1368,6 +1386,8 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
         { name: 'RSI', calcParams: [14], styles: { lines: [{ color: resolveCssColor('var(--accent-2)'), size: 1.5 }] } },
         { pane: { id: 'rsi_pane', height: 110, minHeight: 30 } }
       );
+      /* The panes start at their final proportional heights, not at 90 / 110 px: drawn at 90 / 110 first they were cut to about 30 / 40 px on the next read and the candles grew into the room, a jump of the whole chart (arena layout shift). */
+      applyProportionalPaneHeights(chart, containerRef.current?.getBoundingClientRect().height ?? 0);
 
       // Keeps this pane's Y-axis tracking only the VISIBLE candles' high/low,
       // not the full loaded history. candle_pane hosts no klinecharts
@@ -4167,7 +4187,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
           </span>
         )}
         {/* TF selector */}
-        <div className="klc-tf-group">
+        <div className="klc-tf-group" ref={tfGroupRef}>
         {TFS.map(t => {
           /* THE FAST TIMEFRAMES SHOW THEIR LOCK TO A CONFIRMED FREE ACCOUNT (#1185, PM 2026-11-17): the click already opens the upgrade modal, but nothing said so before it. The lock is a badge over the button's corner, so no width changes when the plan read settles; the name says PRO for a screen reader. */
           const locked = isGatedTf(t) && entitlementStatus === 'not_entitled' && !entitlementsLoading;

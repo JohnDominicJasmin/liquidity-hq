@@ -57,8 +57,9 @@ async function run(req: NextRequest): Promise<NextResponse> {
     if (!emailed) return NextResponse.json({ ok: false, alerted: false, emailed, todayCalls, capCalls, pct }, { status: 502 });
 
     // Best-effort dedup flag - if this update fails, worst case is one extra
-    // email next tick, never a missed one.
-    await admin.from(T.global_ai_usage).update({ spike_alerted: true }).eq('date', today);
+    // email next tick, never a missed one. ONLY SET WHEN THE MAIL WENT OUT: a mail that
+    // did not (sender refused, no recipients) is tried again on the next run, not recorded as sent.
+    if (emailed) await admin.from(T.global_ai_usage).update({ spike_alerted: true }).eq('date', today);
 
     return NextResponse.json({ ok: true, alerted: true, emailed, todayCalls, capCalls, pct });
   } catch (e) {
