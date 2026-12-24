@@ -183,6 +183,7 @@ export const PROD_READONLY_SPECS: ReadonlyArray<{ spec: string; needs: Needs; no
   { spec: 'strategy-menu', needs: 'pro', note: 'the one strategy menu on /arena (#2358); signed in as account A; the settings write is stubbed and the read patched; reads only' },
   { spec: 'landing-2302-2303', needs: 'none', note: 'the AI disclosure on the landing page and the hero breakpoint (#2302 #2303); anonymous; reads only' },
   { spec: 'legacy-abortsignal', needs: 'pro', note: 'removes AbortSignal.timeout/any in the page to mimic an old Safari, then loads /arena as fixture A and reads the plan; reads only' },
+  { spec: 'arena-phone-toolbar-3570', needs: 'none', note: 'the phone Arena header buttons, chart toolbar lists and Back at 390 / 360 and the price header at 320-430 (#3570); signed out, taps only the page\'s own list buttons and Back, exchange prices stood in in the browser, nothing written' },
   { spec: 'arena-overflow-probe', needs: 'free', note: 'measures layout only - reads scrollWidth and element rects, writes nothing; sets its own 390x844 viewport and samples at 600ms and 4.6s, so 16 page loads' },
 ];
 
@@ -213,7 +214,6 @@ export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
   'onboarding-flash-3517': 'signs in as the A fixture (a dev-project account that does not exist on production); an expired session answered late, a new account and a failed onboarding read, with a MutationObserver on the Arena and the setup screen (#3517); dispatch-only (QA_SWEEP).',
   'arena-language-fit': 'signs in as the A fixture (a dev-project account that does not exist on production); the new Arena in ru and ko at 1280 and 390 px, sideways scroll and cut text; dispatch-only (QA_SWEEP).',
   'arena-pick-stall': 'signs in as the A fixture (a dev-project account that does not exist on production); picks the 16 strategies twice on fixed candles with and without a live call; dispatch-only (QA_SWEEP).',
-  'news-ticker-buttons-3527': 'signed out; answers the news read from a fixture row inside the browser and measures the ticker bar; writes nothing anywhere.',
   'arena-header-verdicts': 'signs in as the A fixture (a dev-project account that does not exist on production); forces every word of the five verdict cells in the Arena header at 981-1920, 768 and 390 px in four languages; dispatch-only (QA_SWEEP).',
   'arena-phone-layout': 'signs in as the A and B fixtures (dev-project accounts that do not exist on production); a local-build check of the new phone Arena layout (#1263 phone spec), dispatch-only',
   'arena-desktop-layout': 'signs in as the A and B fixtures (dev-project accounts that do not exist on production); a local-build check of the desktop Arena layout (#3496)',
