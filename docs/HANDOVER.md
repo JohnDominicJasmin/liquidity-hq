@@ -513,7 +513,7 @@ Full write-ups with root causes are in `pendings/PENDING.md` under
 
 ### Also done today, outside git
 
-- **Supabase prod Auth SMTP sender changed** from `liquidityhq.noreply@gmail.com` →
+- **Supabase prod Auth SMTP sender changed** from `a personal sender address` →
   `noreply@liquidity-hq.com`. Save confirmed by the dashboard's own success toast.
   ⚠️ **Not yet verified by a real signup — see §9.**
 - Removed a stale git worktree (`.claude/worktrees/recursing-ritchie-833a7a`) and its

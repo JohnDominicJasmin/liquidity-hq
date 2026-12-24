@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/components/AuthProvider';
 import { useLabels } from '@/lib/labels';
-import { useNow } from '@/lib/useNow';
+import { useServerNow } from '@/lib/useNow';
 import CloseIcon from '@/components/CloseIcon';
 import { trialDaysLeft } from '@/lib/trialDays';
 import TrialEndedNotice from '@/components/TrialEndedNotice';
@@ -46,7 +46,7 @@ function TrialCountdown() {
   // The countdown only ever renders whole days, so a minute tick is more than
   // enough to keep it honest; the point is that it advances at all, which a
   // Date.now() read during render did not.
-  const now = useNow(60_000);
+  const now = useServerNow(60_000);
   // Read in the FIRST client render (a lazy initial state), not in an effect after it: an effect made every non-dismissed trial user see the banner mount a
   // frame late and the page jump (QA, #1618). undefined only on the server, where the banner renders nothing anyway (isTrial needs the signed-in user, which
   // only the client has), so there is no hydration mismatch. A dismissed banner does not flash: it is hidden from its first render.
