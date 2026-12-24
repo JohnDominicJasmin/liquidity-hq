@@ -61,7 +61,7 @@ export function fitHeadPure(ghost: HTMLElement, ghostP: HTMLElement | null, C: H
 export const LANGUAGE_WIDTH: Record<string, number> = { ru: 1.43, ko: 0.9, zh: 0.74 };
 
 /* THE SCRIPT THAT FITS THE HEADER BEFORE THE FIRST PAINT. The Arena's body arrives in the page as a streamed chunk: its HTML is parsed into a hidden box first and moved into place by React's own swap script, which is the moment
- * the header gets a size. A MutationObserver (its callback runs before the next paint) waits for that, finds the ghost row, and runs the fit: with the fonts the page has at that moment (the fallback font is sized to match the
+ * the header gets a size. A MutationObserver (its callback runs before the next paint) waits for that, finds the ghost row (the desktop one, or the phone's own from 980 px down, where the desktop one is not drawn), and runs the fit: with the fonts the page has at that moment (the fallback font is sized to match the
  * web font) and again when the fonts finish. It stops a few seconds after the page's load event, and at the latest 30 s after it started (a swap that never comes, a page that never finishes loading); every step is inside try/catch, so a failure leaves the page exactly as it is without the script; ArenaHeadFit takes over from hydration and finds nothing to change.
  * THE STORED LANGUAGE IS NOT THE DRAWN ONE: a visitor whose language is only in this browser (no cookie yet) gets English from the server. The words on the page are not theirs yet, so the fit is made from the English words
  * scaled by LANGUAGE_WIDTH of the stored language: a prediction for the first paint only. ArenaHeadFit then waits for the real words (it does not fit while the label table is loading) and its fit replaces the prediction.
@@ -69,7 +69,7 @@ export const LANGUAGE_WIDTH: Record<string, number> = { ru: 1.43, ko: 0.9, zh: 0
 export function headFitBootScript(rendered: string): string {
   return '(function(){try{var C=' + JSON.stringify(HEAD_FIT) + ',R=' + JSON.stringify(rendered) + ',W=' + JSON.stringify(LANGUAGE_WIDTH) + ',fit=' + fitHeadPure.toString() + ',done=false;'
     + 'function stored(){try{var s=localStorage.getItem("lhq_lang_v1");return s&&s!=="en"?s:"en"}catch(e){return "en"}}'
-    + 'function run(){if(done)return;var g=document.querySelector(".arena-vghost");if(!g||!g.getClientRects().length)return;var head=g.closest(".arena-head");if(!head||head.getAttribute("data-hfit-live"))return;if(!head.getClientRects().length&&getComputedStyle(head).display!=="contents")return;'
+    + 'function run(){if(done)return;var g=document.querySelector(".arena-vghost"),gp=document.querySelector(".arena-vghost-p");if(!g||!(g.getClientRects().length||(gp&&gp.getClientRects().length)))return;var head=g.closest(".arena-head");if(!head||head.getAttribute("data-hfit-live"))return;if(!head.getClientRects().length&&getComputedStyle(head).display!=="contents")return;'
     + 'var s=stored();fit(g,document.querySelector(".arena-vghost-p"),C,s!==R&&s!=="en"&&R==="en"?W[s]:1)}'
     + 'var mo=new MutationObserver(run);mo.observe(document.documentElement,{childList:true,subtree:true});'
     + 'if(document.fonts&&document.fonts.addEventListener)document.fonts.addEventListener("loadingdone",run);'
