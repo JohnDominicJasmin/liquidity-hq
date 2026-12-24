@@ -30,6 +30,8 @@ for (const lang of LANGS) {
       const rows = await sweep(page, ALL, 800);
       const inRange = rows.filter((r) => r.w >= 981 && r.w <= 1440);
       const examples = rows.filter((r) => r.faults.length).slice(0, 3).map((r) => ({ w: r.w, kids: r.kids, f: r.faults.slice(0, 2) }));
+      const DETAIL = [900, 940, 980, 990, 1080, 1170, 1200, 1280];
+      for (const r of rows.filter((x) => DETAIL.includes(x.w))) console.log(`[TOOLBARFIT-PAIRS] ${lang} ${r.w}: ${JSON.stringify({ toolbar: r.tb, kids: r.kids, faults: r.faults.map((f) => ({ kind: f.kind, el: f.what, elBox: f.box, over: f.by })) })}`);
       console.log(`[TOOLBARFIT] ${lang}: ${JSON.stringify({ docLang, widthsRead: rows.length, toolbarPresentAt: rows.filter((r) => r.present).length, faultRanges900to1600: ranges(rows, 10), faultRanges981to1440: ranges(inRange, 10), examples })}`);
       expect(rows.filter((r) => r.present).length, 'the toolbar was not on the page').toBeGreaterThan(0);
       expect(inRange.filter((r) => r.faults.length).map((r) => `${r.w}: ${r.faults[0].kind} ${r.faults[0].what} ${r.faults[0].box} ${r.faults[0].by}`), `toolbar faults between 981 and 1440 px (${lang})`).toEqual([]);
