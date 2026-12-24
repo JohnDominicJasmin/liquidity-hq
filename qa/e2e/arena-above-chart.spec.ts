@@ -24,6 +24,7 @@ for (const lang of ['ru', 'en']) {
         wd.__ch = [];
         const name = (e: Element) => `${e.tagName.toLowerCase()}${typeof (e as HTMLElement).className === 'string' && (e as HTMLElement).className.trim() ? '.' + (e as HTMLElement).className.trim().split(/\s+/).slice(0, 2).join('.') : ''}${(e.textContent ?? '').trim() ? ' "' + (e.textContent ?? '').trim().slice(0, 18) + '"' : ''}`;
         const last = new Map<Element, number>();
+        let lastPad = '', lastTop = NaN;
         const loop = () => {
           const tb = document.querySelector('.klc-toolbar');
           const main = document.querySelector('#main-content');
@@ -41,6 +42,8 @@ for (const lang of ['ru', 'en']) {
               if (prev !== h) { last.set(s, h); if (prev !== undefined && wd.__ch.length < 80) wd.__ch.push({ t: Math.round(performance.now()), el: name(s), from: prev, to: h }); }
             }
           }
+          /* the page's own top room (padding of <main>, the CSS variables that feed it) and where the chart toolbar starts: a change here is room made by CSS, not by a sibling growing */
+          if (main) { const cs = getComputedStyle(main), rs = getComputedStyle(document.documentElement); const pad = [cs.paddingTop, rs.getPropertyValue('--appbar-h').trim(), rs.getPropertyValue('--banner-h').trim(), rs.getPropertyValue('--strip-h').trim(), rs.getPropertyValue('--ticker-h').trim()].join('|'); const top = tb ? Math.round(tb.getBoundingClientRect().top) : NaN; if (pad !== lastPad || top !== lastTop) { if (wd.__ch.length < 80 && (pad !== lastPad || (Number.isFinite(lastTop) && Math.abs(top - lastTop) >= 2))) wd.__ch.push({ t: Math.round(performance.now()), el: 'MAIN padding|appbar|banner|strip|ticker = ' + pad + ' ; toolbar top', from: Number.isFinite(lastTop) ? lastTop : -1, to: Number.isFinite(top) ? top : -1 }); lastPad = pad; lastTop = top; } }
           requestAnimationFrame(loop);
         };
         requestAnimationFrame(loop);
@@ -52,7 +55,7 @@ for (const lang of ['ru', 'en']) {
         await page.locator('.klc-toolbar').first().waitFor({ state: 'attached', timeout: 60_000 });
         await page.waitForTimeout(8000);
         const ch = await page.evaluate(() => (window as unknown as { __ch: Array<{ t: number; el: string; from: number; to: number }> }).__ch);
-        console.log(`[ABOVE] ${lang} #${n}: ${JSON.stringify(ch.filter((x) => Math.abs(x.to - x.from) >= 2))}`);
+        console.log(`[ABOVE] ${lang} #${n}: ${JSON.stringify(ch.filter((x) => Math.abs(x.to - x.from) >= 2 || x.el.startsWith("MAIN")))}`);
       } finally { await ctx.close().catch(() => {}); }
     }
   });
