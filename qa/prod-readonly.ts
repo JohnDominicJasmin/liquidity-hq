@@ -192,6 +192,7 @@ export const PROD_READONLY_SPECS: ReadonlyArray<{ spec: string; needs: Needs; no
 export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
   'arena-chart-starts-taller-3566': 'signs in as the A fixture (a dev-project account that does not exist on production) in half of its cases, drags the chart height handle and answers the news read by hand; the signed-out half alone would be safe, the file is not split; dispatch on a runner build',
   'upgrade-renewal-refund-3567': 'signs in as the B fixture (a dev-project account that does not exist on production), opens the checkout panel of every plan on the Upgrade page and answers the subscription read by hand on Settings; never submits a payment, but needs the Free fixture; dispatch on a runner build',
+  'vwap-call-ended-fit-3564': 'signs in as the A fixture (a dev-project account that does not exist on production), answers the 5m candle route with fixed candles and picks the VWAP reclaim strategy (the app then logs its own fire rows); dispatch on a runner build',
   'setup-chip-steady': 'signs in as the A fixture (a dev-project account that does not exist on production); a local-build check (#3439)',
   'upgrade-pending-late': 'signs in as the A and B fixtures (dev-project accounts that do not exist on production); a local-build check (#3445, 142y)',
   'arena-matrix': 'a QA sweep on the runner build: signs in as the A and B fixtures, reads the dev-only chart seam; never part of the default suite (QA_SWEEP)',
