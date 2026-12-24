@@ -107,8 +107,8 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   }
   {
     const answered = marketStandIn(req, url, { seen: (hp) => net.market.push(hp) });
-    /* #2815: a read's levels must lie inside the candles behind it. This file's answers quote XRP levels near $1 while the shared stand-in's candles sit near $100, so the 400-candle read gets one old low wick at $0.50 (the newest bars, and so the other figures, are the stand-in's). */
-    if (answered && url.pathname.endsWith('/klines') && url.searchParams.get('limit') === '400') { const rows = await answered.json() as string[][]; rows[0][3] = '0.5'; return json(200, rows); }
+    /* #2815: a read's levels must lie inside the candles behind it. This file's answers quote XRP levels near $1 while the shared stand-in's candles sit near $100, so every candle series gets one old low wick at $0.50, 250 bars back (the newest bars, and so the other figures, are the stand-in's). NOT TIED TO A REQUEST LIMIT any more: the AI read, the track record and the alerts share ONE candle set per coin and timeframe (499 candles, 1000 on demand: lib/ribbonCandles.ts) and each reads the last N of it, so a wick at the OLDEST row of the series (the old 400 stand-in) fell outside the reader's last 300 or 400; 250 bars back lies inside every reader's window. */
+    if (answered && url.pathname.endsWith('/klines')) { const rows = await answered.json() as string[][]; rows[Math.max(0, rows.length - 250)][3] = '0.5'; return json(200, rows); }
     if (answered) return answered;
   }
   if (url.origin !== SUPABASE) { net.stray.push(url.host); throw new Error(`stray request ${req.url}`); }
