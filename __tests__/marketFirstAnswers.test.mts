@@ -5,7 +5,13 @@
  *   W1  warmMarketReads(): production only; calls warmRsiSlow() and ONE GET of http://127.0.0.1:${PORT||3000}/api/proxy?type=premium-index with a 15 s timeout; never throws, never awaited
  *   W2  warmRsiSlow(): a slow table younger than 15 minutes costs no request; 15 to 25 minutes old refreshes in the background; an empty cache fills; the fast group is never touched
  *   I1  the market ingest route calls warmMarketReads inside a try, before the feeds, not awaited, and answers 200 whatever it does
- *   M   planted defects (end of file) */
+ *   M1  planted defects (end of file): by hand only (QA_MUTATIONS=1), about 90 s; the unit job skips it
+ *
+ * TWO THINGS THIS FILE CANNOT SEE FROM OUTSIDE (accepted by PM 2026-12-25):
+ *   1. The partial-refresh guard's OWN window (marketRsi staleWindow: 60 s for the fast group, 10 minutes for the slow one): with the window forced to 60 s for both groups every probe here stays green, because the stand-in's mostly-failing answer does not reach the guard branch. The slow window itself is pinned by S1 (16 to 25 minutes old answered at once) and the keep-the-last-table rule by S2.
+ *   2. "The 15-minute hold is also set after a GOOD slow refresh": unobservable, the slow table's TTL is 15 minutes, the same as the hold, so by the time a table is old enough to refresh the hold has ended too.
+ *
+ * THE PROCESS MUST END: a refresh left asleep in the exchange guard (frozen clock) kept node alive and cancelled the unit job on 2026-12-25; see the timer release at the top and drain()/quietLoop() below. */
 import test, { mock, after, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, rmSync } from 'node:fs';
