@@ -16,6 +16,7 @@ test.describe.configure({ retries: 0 });
 const DAY = 86_400_000, MIN = 60_000;
 const COINS = ['btc', 'hype'];
 
+const diag: string[] = [];
 async function load(page: Page, coin: string): Promise<string[]> {
   const urls: string[] = [];
   page.on('request', (r) => { const u = decodeURIComponent(r.url()); if (/kline|candlestick|candles/i.test(u) && /(interval=1(m)?\b|interval=1&|1m)/i.test(u)) urls.push(u); });
@@ -23,8 +24,9 @@ async function load(page: Page, coin: string): Promise<string[]> {
   await page.locator('.arena-ws, .arena-term-wrap').first().waitFor({ state: 'attached', timeout: 60_000 });
   await page.waitForTimeout(4000);
   const pick = page.locator('[data-arena-part="strategy-picker"] [data-arena-strategy="vwap_reclaim"]').first();
-  if (await pick.isVisible().catch(() => false)) { await pick.click({ timeout: 8000 }).catch(() => {}); }
+  const vis = await pick.isVisible().catch(() => false); let clickErr = ''; if (vis) { await pick.click({ timeout: 8000 }).catch((e: Error) => { clickErr = String(e.message).slice(0, 80); }); }
   await page.waitForTimeout(9000);
+  diag.push(JSON.stringify({ coin, pickerCells: await page.locator('[data-arena-part="strategy-picker"] [data-arena-strategy]').count().catch(() => -1), vwapVisible: vis, clickErr, pressed: await pick.getAttribute('aria-pressed').catch(() => null), chartStrategy: await page.locator('[data-arena-part="chart"]').first().getAttribute('data-strategy').catch(() => null), allKlineRequests: urls.length }));
   return urls;
 }
 const param = (u: string, k: string) => new URL(u, 'https://x').searchParams.get(k);
@@ -44,6 +46,7 @@ for (const coin of COINS) {
     const first = await run();
     const short = (u: string) => u.replace(/^https?:\/\/(www\.)?/, '').replace(/&(symbol|category)=[^&]*/g, '').slice(0, 150);
     console.log(`[VWAP1M] ${coin}: ${JSON.stringify({ utcNow: new Date(now).toISOString(), minutesSinceMidnight: since - 2, wantedAtLeast: wanted, requests: [...new Set(first.map(short))].slice(0, 14) })}`);
+    console.log(`[VWAP1M] ${coin} diagnosis: ${diag.join(' | ')}`);
     expect(first.length, `no 1m candle request was seen for ${coin}`).toBeGreaterThan(0);
     const limits = first.map((u) => Number(param(u, 'limit') ?? '0'));
     const reaches = first.some((u) => Number(param(u, 'limit') ?? '0') >= wanted) || first.some((u) => param(u, 'start') === String(midnight));
