@@ -9,7 +9,7 @@ import { getClientIp, rateLimit } from '@/lib/rateLimit';
 export const dynamic = 'force-dynamic';
 
 /* Levels from a sweep older than this are not shown as current: a sweep that keeps failing leaves the last good one in memory (lib/hlSweep.ts), and it must not stand in for ever. */
-const STALE_MS = 40 * 60 * 1000;   /* a sweep of 3,000 accounts takes about 12.5 minutes and starts when the data is 15 minutes old, so a good snapshot is up to about 28 minutes old when the next one lands */
+const STALE_MS = 45 * 60 * 1000;   /* a sweep of 3,000 accounts takes about 12.5 minutes and starts when the data is 22 minutes old (and up to 5 minutes later, at the next check of the job that keeps it warm), so a good snapshot is up to about 40 minutes old when the next one lands; 45 leaves a late check room instead of blanking the layer */
 
 /* A request can start a background sweep (hlSnapshot), so this route carries its own small per-address limit on top of the global one (security review of the release, #1632). The chart asks once a minute per coin. */
 const PER_MINUTE_PER_IP = 60;
