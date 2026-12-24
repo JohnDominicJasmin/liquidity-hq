@@ -20,6 +20,9 @@ const REFRESH_MS = 22 * 60 * 1000;
 const RETRY_MS = 60 * 1000;
 const CENSUS_MS = 30 * 60 * 1000;
 const PER_SECOND = 4;
+/* WHEN THE VENUE LIMITS US THE SWEEP STOPS (review of the batch, PM 2026-12-25): twenty requests in a row without one good answer (counted by whole batches of four: a 429, any other status, a timeout) end the sweep at once, the last good snapshot stays, and nothing starts again for fifteen minutes. Without it a limited venue got the whole 3,000 requests at 4 a second, ending under half, and the next one a few minutes later. The age of the last good sweep keeps growing meanwhile, so it stays visible. */
+const STOP_AFTER_FAILS = 20;
+const HOLD_MS = 15 * 60 * 1000;
 const OTHER_ENV_ACCOUNTS = 20;
 
 interface Snapshot { at: number; marks: Map<string, number>; positions: HlPos[]; accounts: number }
@@ -27,6 +30,7 @@ interface Snapshot { at: number; marks: Map<string, number>; positions: HlPos[];
 let snap: Snapshot | null = null;
 let running = false;
 let lastTry = 0;
+let holdUntil = 0;
 let census: { at: number; list: string[] } | null = null;
 
 /* THE SWEEP'S REQUESTS ARE SENT LEAN (PM 2026-12-24): through node:https on one keep-alive agent with only the headers the venue needs (host and connection are the agent's own; content-type and content-length are ours). fetch added accept, accept-language, sec-fetch-mode, user-agent and accept-encoding by itself: 322 bytes went out per account, now 207 (measured on the wire, TLS bytes, 80 accounts). No accept-encoding: the venue answers uncompressed whatever is asked, so asking only costs bytes. Outgoing traffic is billed; incoming is not. */
@@ -67,11 +71,17 @@ async function sweep(): Promise<void> {
     const marks = new Map(ctx.prices.map(p => [p.name, p.price]));
     const positions: HlPos[] = [];
     let ok = 0;
+    let failsInARow = 0;
     for (let i = 0; i < list.length; i += PER_SECOND) {
       const started = Date.now();
-      await Promise.all(list.slice(i, i + PER_SECOND).map(async addr => {
+      const okBefore = ok;
+      const batch = list.slice(i, i + PER_SECOND);
+      await Promise.all(batch.map(async addr => {
         try { positions.push(...parseHlPositions(await post(agent, { type: 'clearinghouseState', user: addr }))); ok += 1; } catch { /* skipped, not empty */ }
       }));
+      /* a batch with no good answer adds its size to the run of misses; any good answer ends the run */
+      failsInARow = ok === okBefore ? failsInARow + batch.length : 0;
+      if (failsInARow >= STOP_AFTER_FAILS) { holdUntil = Date.now() + HOLD_MS; return; }
       const wait = 1000 - (Date.now() - started);
       if (wait > 0) await new Promise(r => setTimeout(r, wait));
     }
@@ -84,10 +94,10 @@ async function sweep(): Promise<void> {
 
 /** The latest snapshot (or null while the first sweep runs), starting a sweep when it is old and none is running. */
 export function hlSnapshot(): Snapshot | null {
-  if (!running && Date.now() - lastTry > RETRY_MS && (!snap || Date.now() - snap.at > REFRESH_MS)) {
+  if (!running && Date.now() >= holdUntil && Date.now() - lastTry > RETRY_MS && (!snap || Date.now() - snap.at > REFRESH_MS)) {
     running = true;
     lastTry = Date.now();
-    sweep().catch(() => { /* the next request tries again */ }).finally(() => { running = false; });
+    sweep().catch(() => { holdUntil = Date.now() + HOLD_MS; /* the next try is in fifteen minutes */ }).finally(() => { running = false; });
   }
   return snap;
 }
