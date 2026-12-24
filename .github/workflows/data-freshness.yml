@@ -76,7 +76,7 @@ jobs:
                 AGE=$(jq -r --arg k "$KEY" '.data_age[$k] // empty' /tmp/health.json)
                 if jq -e --arg k "$KEY" '.data_age | has($k)' /tmp/health.json >/dev/null 2>&1; then PRESENT=1; else PRESENT=0; fi
                 # `hidden` leaves a job out of THIS LINE only (a job switched off on purpose, whose age is always old); its limit is still judged below, so a hidden job that has a limit cannot go silent.
-                if [ "$HIDDEN" != "true" ]; then AGES="$AGES, $LABEL $( [ -n "$AGE" ] && echo "$(( AGE / 60 )) min" || echo unknown )"; fi
+                if [ "$HIDDEN" = "true" ]; then continue; fi; AGES="$AGES, $LABEL $( [ -n "$AGE" ] && echo "$(( AGE / 60 )) min" || echo unknown )"
                 [ -z "$LIMIT" ] && continue
                 if [ "$PRESENT" = 0 ] && [ "$REQ" != "true" ]; then continue; fi
                 JUDGED=$((JUDGED + 1))
