@@ -213,12 +213,23 @@ async function fetchBybitKlines(sym: string, interval: string, limit: number): P
      old `!r.ok` branch did - this file's own existing catch (in `load()`,
      below) turns that into `sig.error`, which EMASignal.tsx already renders
      as EMA_SIGNAL_FAILED. No new failure UI needed - reusing what's there. */
-  const d = await fetchBybitKlinesRetry(sym, interval, limit, {
+  /* BYBIT SERVES AT MOST 1000 CANDLES PER CALL (its kline docs), so a longer window is TWO pages: the newest 1000, then the rest ending just before the oldest of the first, asked for only when the first came back full (VWAP reclaim at 1m needs the whole UTC day, up to 1442 candles). Binance futures serves 1500 and the proxy pages OKX itself. */
+  const BYBIT_PAGE = 1000;
+  const d = await fetchBybitKlinesRetry(sym, interval, Math.min(limit, BYBIT_PAGE), {
     extraParams: { closed: '1' },
     signal: deadlineSignal(12_000),
   });
   if (d === null) throw new Error('Bybit klines failed after retry');
   const list = [...(d?.result?.list ?? [])].reverse();
+  if (limit > BYBIT_PAGE && list.length >= BYBIT_PAGE) {
+    const older = await fetchBybitKlinesRetry(sym, interval, limit - BYBIT_PAGE, {
+      extraParams: { closed: '1', end: String(+list[0][0] - 1) },
+      signal: deadlineSignal(12_000),
+    });
+    /* The second page failing leaves the first: a SHORT window is honest (the strategy says wait), a failed refresh of the whole read is not needed for it. */
+    const more = [...(older?.result?.list ?? [])].reverse().filter(k => +k[0] < +list[0][0]);
+    if (more.length) list.unshift(...more.slice(-(limit - BYBIT_PAGE)));
+  }
   /* NO CANDLES FROM A VENUE IS A FAILED READ, NOT "THE COIN HAS 0" (QA drawings audit #1263: BTC 1d said "BTC has 0"): throwing lets fetchOHLCV try the next venue, and only when all fail does the card say it could not read. */
   if (!list.length) throw new Error('Bybit returned no candles');
   // 1000PEPEUSDT / 1000BONKUSDT are quoted per 1000 tokens. This feeds the

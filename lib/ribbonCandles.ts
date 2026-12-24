@@ -64,18 +64,32 @@ export const BYBIT_KLINE_SYMS: Record<string, string> = Object.fromEntries(
  *  'bybit:klines-fallback' when this is standing in for a failed Binance -
  *  so a spike in the fallback key alone is visible as "Binance is down",
  *  never conflated with Bybit's own normal traffic. */
+/** Bybit serves at most 1000 candles per call (its kline docs). */
+const BYBIT_PAGE = 1000;
+
 async function fetchFromBybit(bySym: string, tf: EMASignalTF, healthSource: string, limit = 300): Promise<OHLCV[]> {
   try {
-    const res = await exchangeFetch(
-      `https://api.bybit.com/v5/market/kline?category=linear&symbol=${bySym}&interval=${BYBIT_TF_INTERVAL[tf]}&limit=${limit}`,
+    const page = async (n: number, end?: number): Promise<Response> => exchangeFetch(
+      `https://api.bybit.com/v5/market/kline?category=linear&symbol=${bySym}&interval=${BYBIT_TF_INTERVAL[tf]}&limit=${n}${end !== undefined ? `&end=${end}` : ''}`,
       { cache: 'no-store', signal: deadlineSignal(9_000) }
     );
+    const res = await page(Math.min(limit, BYBIT_PAGE));
     if (!res.ok) {
       reportHealth(healthSource, 'market', false, `HTTP ${res.status}`);
       return [];
     }
     const d = await res.json() as { result?: { list?: string[][] } };
     const list = [...(d.result?.list ?? [])].reverse();
+    /* A WINDOW LONGER THAN ONE PAGE IS TWO CALLS (VWAP reclaim at 1m reaches back to 00:00 UTC, up to 1442 candles): the rest ends just before the oldest of the first page, asked for only when that page came back full. A second page that fails leaves the first: a short window is honest, the strategy says wait. */
+    if (limit > BYBIT_PAGE && list.length >= BYBIT_PAGE) {
+      try {
+        const r2 = await page(limit - BYBIT_PAGE, +list[0][0] - 1);
+        if (r2.ok) {
+          const more = [...(((await r2.json()) as { result?: { list?: string[][] } }).result?.list ?? [])].reverse().filter(k => +k[0] < +list[0][0]);
+          if (more.length) list.unshift(...more.slice(-(limit - BYBIT_PAGE)));
+        }
+      } catch { /* the first page stands */ }
+    }
     // 1000PEPEUSDT / 1000BONKUSDT quote per 1000 tokens. Without this the EMA
     // and structure signals built from these candles carried entry/SL/TP and
     // swing levels 1000x the price shown everywhere else in the app - the
