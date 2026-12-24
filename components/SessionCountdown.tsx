@@ -113,7 +113,7 @@ export default function SessionCountdown() {
 
       {/* Row 2 - next session countdown. Before the page is live its line is held, so the card does not grow by a row when the session is read (live-site audit 2026-12-22, #1185: /briefing shifted 0.12-0.15). */}
       {!mounted && (
-        <div className="sc-row-next" aria-hidden="true" style={{ visibility: 'hidden' }}>
+        <div className="sc-row-next" aria-hidden="true" style={{ visibility: 'hidden', minHeight: 32 }}>   {/* 32 px: the height of the live row (its timer is 23 px tall), so the page does not move when the clock starts */}
           <span className="sc-next-label">{'\u00A0'}</span>
         </div>
       )}
