@@ -161,7 +161,7 @@ test('the probe: fresh is OK, old is STALE past two and three hours, anything un
 });
 
 /* ── the job loop, task 3 of jobs-watched (PM 2026-12-24): every case runs the REAL step with the real jq on a stood-in health answer; nothing is read from production and no issue is touched (no gh in this step) ── */
-const JOBS = (JSON.parse(REAL_LIST).jobs as Array<{ label: string; ageKey: string | null; staleAfterS: number | null; required?: boolean }>).filter((j) => j.ageKey);
+const JOBS = (JSON.parse(REAL_LIST).jobs as Array<{ label: string; ageKey: string | null; staleAfterS: number | null; required?: boolean; hidden?: boolean }>).filter((j) => j.ageKey);
 /* undefined in `over` = the key is left out of the answer */
 const healthy = (over: Record<string, number | null | undefined> = {}) => {
   const age: Record<string, number | null> = {};
@@ -170,10 +170,11 @@ const healthy = (over: Record<string, number | null | undefined> = {}) => {
 };
 const redWith = (fn: () => unknown) => { try { fn(); } catch (e) { return String((e as { stdout?: string }).stdout ?? e); } return null; };
 
-test('J1. a normal answer with every job fresh is OK, and every job with an age key is in the ages line', NEEDS_JQ, () => {
+test('J1. a normal answer with every job fresh is OK, and every job with an age key is in the ages line, except a hidden one', NEEDS_JQ, () => {
   const p = probe(healthy());
   assert.deepEqual(verdict(p), { state: 'OK', what: '' });
-  for (const j of JOBS) assert.ok(p.ages.includes(j.label), `the ages line does not show ${j.label}: ${p.ages}`);
+  for (const j of JOBS) { if (j.hidden) assert.ok(!p.ages.includes(j.label), `the ages line shows the hidden job ${j.label}: ${p.ages}`); else assert.ok(p.ages.includes(j.label), `the ages line does not show ${j.label}: ${p.ages}`); }
+  assert.ok(JOBS.some((j) => j.hidden), 'no job is hidden: the control of this test is gone');
   assert.ok(JOBS.length >= 12, `only ${JOBS.length} jobs with an age key were read from the list`);
 });
 
@@ -183,6 +184,27 @@ test('J2. one stale job: over its limit is STALE and named, at the limit it is n
     assert.deepEqual(verdict(probe(healthy({ [j.ageKey as string]: j.staleAfterS }))), { state: 'OK', what: '' }, `${j.label} at its limit`);
   }
   for (const j of JOBS.filter((x) => x.staleAfterS === null)) assert.deepEqual(verdict(probe(healthy({ [j.ageKey as string]: 99_999_999 }))), { state: 'OK', what: '' }, `${j.label} has no limit and must only be shown`);
+});
+
+test('J6. a hidden job is left out of the ages line and never alarmed; given a limit it is still judged, so it cannot go silent', NEEDS_JQ, () => {
+  const tracker = JOBS.find((j) => j.hidden)!; assert.ok(tracker, 'no hidden job in the list');
+  const key = tracker.ageKey as string;
+  /* the real list: the tracker is absent from the ages line whether its age is fresh, huge or missing, and never alarms; every other job is shown */
+  for (const age of [60, 99_999_999, null] as const) {
+    const p = probe(healthy({ [key]: age }));
+    assert.ok(!p.ages.includes(tracker.label), `the hidden ${tracker.label} is in the ages line (age ${age}): ${p.ages}`);
+    assert.deepEqual(verdict(p), { state: 'OK', what: '' }, `the hidden ${tracker.label} alarmed at age ${age}`);
+    for (const j of JOBS.filter((x) => !x.hidden)) assert.ok(p.ages.includes(j.label), `${j.label} fell out of the ages line when ${tracker.label} is hidden: ${p.ages}`);
+  }
+  /* a list in which the same job is hidden AND has a limit (forbidden by scheduledJobsWatched S3, but the workflow must still judge it): absent from the line, named when over its limit, quiet at the limit */
+  const planted = JSON.parse(REAL_LIST) as { jobs: Array<{ id: string; staleAfterS: number | null; hidden?: boolean; label: string }> };
+  planted.jobs.find((j) => j.label === tracker.label)!.staleAfterS = 3600;
+  const list = JSON.stringify(planted);
+  const over = probe(healthy({ [key]: 3601 }), list);
+  assert.deepEqual(verdict(over), { state: 'STALE', what: tracker.label }, 'a hidden job with a limit, over it, was not judged');
+  assert.ok(!over.ages.includes(tracker.label), 'a hidden job with a limit is shown in the ages line');
+  assert.deepEqual(verdict(probe(healthy({ [key]: 3600 }), list)), { state: 'OK', what: '' }, 'a hidden job at its limit alarmed');
+  assert.deepEqual(verdict(probe(healthy({ [key]: null }), list)), { state: 'UNKNOWN', what: tracker.label }, 'a hidden job with a limit and an unreadable age was not UNKNOWN');
 });
 
 test('J3. one null age is UNKNOWN and named; two stale and one null are all named, STALE winning', NEEDS_JQ, () => {

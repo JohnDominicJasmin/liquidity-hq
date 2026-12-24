@@ -177,16 +177,21 @@ test('A6 scanAges: the heartbeat (updated_at) of alert:pass and signals-track, n
   mock.timers.tick(31_000); await a(); assert.equal(reads, 4, 'after the minute it must read again');
 });
 
-test('A7 the freshness watch: alert scan absent = skipped, null = UNKNOWN, over 1 h = STALE; the signal tracker is shown and never alarmed', () => {
+test('A7 the freshness watch: alert scan absent = skipped, null = UNKNOWN, over 1 h = STALE; the signal tracker is left out of the ages line (hidden) and never alarmed', () => {
   /* RE-ANCHORED (jobs-watched): the per-job lines of the workflow became one list (lib/scheduledJobs.json) and ONE loop over it. The same four rules are pinned where they now live; the loop itself is run with the real jq in dataFreshness2872 (J1 to J5). */
-  const jobs = JSON.parse(src('lib/scheduledJobs.json')).jobs as Array<{ id: string; label: string; ageKey: string | null; staleAfterS: number | null; required?: boolean; note?: string }>;
+  const jobs = JSON.parse(src('lib/scheduledJobs.json')).jobs as Array<{ id: string; label: string; ageKey: string | null; staleAfterS: number | null; required?: boolean; note?: string; hidden?: boolean }>;
   const scan = jobs.find((j) => j.id === 'alert-scan'), tracker = jobs.find((j) => j.id === 'signals');
   assert.ok(scan, 'the alert scan is not in the job list'); assert.equal(scan!.ageKey, 'alert_s'); assert.equal(scan!.staleAfterS, 3600, 'the scanner is stale after one hour'); assert.ok(!scan!.required, 'the scanner is skipped when this build does not report it (key absent): it must not be required');
-  assert.ok(tracker, 'the signal tracker is not in the job list'); assert.equal(tracker!.ageKey, 'signals_s'); assert.equal(tracker!.staleAfterS, null, 'the signal tracker must be shown only, never alarmed (its cron job is to be switched off)');
+  assert.ok(tracker, 'the signal tracker is not in the job list'); assert.equal(tracker!.ageKey, 'signals_s'); assert.equal(tracker!.staleAfterS, null, 'the signal tracker must never be alarmed (its cron job is switched off)');
+  assert.equal(tracker!.hidden, true, 'the signal tracker must carry hidden: true: while its job is switched off its age is always old and would hide a real one (#3407)');
   const wf = src('.github/workflows/data-freshness.yml');
   assert.ok(wf.includes('if [ "$PRESENT" = 0 ] && [ "$REQ" != "true" ]; then continue; fi'), 'a key this build does not report is no longer skipped unless the job is required');
   assert.ok(wf.includes('if [ -z "$AGE" ]; then UNKNOWN="$UNKNOWN $LABEL"; elif [ "$AGE" -gt "$LIMIT" ]; then STALE="$STALE $LABEL"; fi'), 'the rule is not: null UNKNOWN, over the limit STALE');
   assert.ok(wf.includes('[ -z "$LIMIT" ] && continue'), 'a job with no limit is alarmed');
-  assert.ok(wf.includes('AGES="$AGES, $LABEL $('), 'every job with an age key, the signal tracker included, is shown in the summary line');
+  /* the ages line: every job is appended UNDER the guard, and the guard only skips the append: it never `continue`s, so a hidden job with a limit would still be judged below it */
+  assert.ok(wf.includes("HIDDEN=$(echo \"$job\" | jq -r '.hidden // false')"), 'the loop no longer reads the hidden flag of each job');
+  assert.ok(wf.includes('if [ "$HIDDEN" != "true" ]; then AGES="$AGES, $LABEL $('), 'the ages-line append is no longer under the hidden guard: the tracker would be shown again, or every job hidden');
+  assert.ok(!/HIDDEN[^\n]*continue/.test(wf), 'the hidden flag skips the whole job (continue) instead of only the ages line: a hidden job with a limit could go silent');
+  assert.ok(wf.indexOf('if [ "$HIDDEN" != "true" ]') < wf.indexOf('[ -z "$LIMIT" ] && continue'), 'the hidden guard must sit above the limit check, in the same loop');
   assert.ok(!/STALE="\$STALE signal/.test(wf) && !/UNKNOWN="\$UNKNOWN signal/.test(wf), 'the signal tracker is named in an alarm line');
 });

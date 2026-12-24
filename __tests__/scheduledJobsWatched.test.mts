@@ -27,7 +27,7 @@ register('data:text/javascript,' + encodeURIComponent(`
   }`));
 
 const read = (rel: string) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-type Job = { id: string; label: string; route: string; every: string; ageKey: string | null; staleAfterS: number | null; required?: boolean; heartbeat?: string; note?: string };
+type Job = { id: string; label: string; route: string; every: string; ageKey: string | null; staleAfterS: number | null; required?: boolean; heartbeat?: string; note?: string; hidden?: boolean };
 const LIST = JSON.parse(read('lib/scheduledJobs.json')) as { jobs: Job[]; notScheduled: Array<{ route: string; note: string }> };
 const routeOf = (file: string) => '/' + file.replace(/\\/g, '/').replace(/^app\//, '').replace(/\/route\.ts$/, '').replace(/\([^/]*\)\//g, '');
 
@@ -73,6 +73,26 @@ test('S2. the shape of the list: a limit needs an age key and a number; a heartb
   /* a limit is never below the job's own schedule: it is the schedule plus one missed run (hourly: at least 7200 s) */
   const need: Record<string, number> = { '1 min': 120, '5 min': 600, '15 min': 1800, hourly: 7200, 'hourly (n8n)': 7200, daily: 86_400 };
   for (const j of LIST.jobs.filter((x) => x.staleAfterS !== null && need[x.every] !== undefined)) assert.ok((j.staleAfterS as number) >= need[j.every], `${j.id}: limit ${j.staleAfterS} s is below one missed run of "${j.every}" (${need[j.every]} s): it would alarm on a normal run`);
+});
+
+/** The jobs that break the hidden rule: `hidden` is only ever the boolean true (the workflow reads it with jq as the text "true"), and a hidden job has NO limit and no required flag. A job with a limit that were hidden would be a stopped job that goes silent. */
+const hiddenBreaks = (jobs: Job[]) => jobs.filter((j) => 'hidden' in j && (j.hidden !== true || j.staleAfterS !== null || j.required === true)).map((j) => j.id);
+test('S3. a hidden job has staleAfterS null, so a job with a limit can never be hidden; the signal tracker is hidden', () => {
+  assert.deepEqual(hiddenBreaks(LIST.jobs), [], 'a hidden job has a limit, or hidden is not the boolean true');
+  const tracker = LIST.jobs.find((j) => j.id === 'signals');
+  assert.ok(tracker, 'the signal tracker is not in the job list');
+  assert.equal(tracker!.hidden, true, 'the signal tracker (its job is switched off, #3407) must be hidden from the ages line');
+  assert.equal(tracker!.staleAfterS, null);
+  assert.ok(LIST.jobs.filter((j) => j.hidden).length >= 1);
+  /* every other job is shown: today ONLY the tracker is hidden, so a limited job cannot slip into the flag unnoticed */
+  assert.deepEqual(LIST.jobs.filter((j) => j.hidden).map((j) => j.id), ['signals']);
+  /* CONTROL: the rule can fail. A copy of the list with a limit on the hidden tracker, a limited job hidden, hidden as text and hidden as false are all caught. */
+  const bad = (patch: Partial<Job>, id: string) => hiddenBreaks(LIST.jobs.map((j) => (j.id === id ? { ...j, ...patch } : j)));
+  assert.deepEqual(bad({ staleAfterS: 3600 }, 'signals'), ['signals'], 'a hidden job with a limit was not caught');
+  assert.deepEqual(bad({ hidden: true }, 'alert-scan'), ['alert-scan'], 'a limited job that is hidden was not caught');
+  assert.deepEqual(bad({ hidden: 'true' as unknown as boolean }, 'signals'), ['signals'], 'hidden as the text "true" was not caught');
+  assert.deepEqual(bad({ hidden: false }, 'signals'), ['signals'], 'hidden: false was not caught (leave the key out)');
+  assert.deepEqual(bad({ hidden: true }, 'market'), ['market'], 'a hidden job marked required was not caught');
 });
 
 /* ── the age of the last OK run: the real lib/dataFreshness.ts over a stand-in api_health table ── */
