@@ -2,7 +2,6 @@
  *   gh workflow run local-db-e2e.yml --ref <branch> -f spec=cls-arena-ru-3546 -f base_url=https://liquidity-hq.com -f project=desktop
  * Line: [CLSARENARU] <path> <width> <mode> #<n>: {cls, shifts (largest first: time, value, moved nodes, pushers)}. Asserts nothing. */
 import { test } from '@playwright/test';
-import { installSyntheticSocket } from './_fixtures';
 
 test.skip(!process.env.E2E_BASE_URL, 'dispatch-only: measures a deployed site (E2E_BASE_URL); the default suite must not run it');
 
@@ -31,7 +30,6 @@ for (const path of PAGES) for (const width of WIDTHS) for (const mode of MODES) 
     });
     if (mode === 'cookie') await ctx.addCookies([{ name: 'lhq_lang', value: 'ru', url: process.env.E2E_BASE_URL! }]);
     const page = await ctx.newPage();
-    if (mode === 'fed') await installSyntheticSocket(page);
     try {
       const resp = await page.goto(path, { waitUntil: 'domcontentloaded', timeout: 90_000 });
       await page.waitForTimeout(8000);
