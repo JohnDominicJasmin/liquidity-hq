@@ -759,7 +759,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     tag: 'v2026.12.24.2',
     items: [
       "On the Arena, the news bar no longer covers the top of the page.",
-      "The chart's buttons stay inside the chart at every width and language; the timeframes scroll when there is not room.",
+      "The chart's buttons stay inside the chart at every window size.",
       "In Russian, the Arena's header opens in its final shape and no longer jumps while the page loads.",
     ],
   },

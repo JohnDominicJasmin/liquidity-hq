@@ -2323,12 +2323,18 @@ button.tg-action-btn:disabled { opacity: 1; background: var(--bg3); border-color
   .klc-toolbar { flex-wrap: nowrap; }
   .klc-toolbar > .sq-badge { flex: 0 1 auto; min-width: 0; overflow: hidden; }
 }
-/* THE TOOLBAR'S BUTTONS NEVER SHARE SPACE (PM, 2026-12-24). On the one-row toolbar (1200 px and up) the timeframe buttons are the part that gives way: they scroll inside their own box (no scrollbar drawn, like the phone's), and every other control, the "?", Layers and the full-screen button keep their full width, so the right-hand icons stay inside the chart box and can be clicked whatever the font or language.
-   The 8 px of top padding with the matching negative margin leave room for the lock badge that sits above a locked timeframe, and add no height. Below 1200 px the toolbar wraps onto a second row instead, which shares no space either. */
-@media (min-width: 1200px) {
-  .klc-toolbar .klc-tf-group { display: flex; flex: 0 1 auto; min-width: 96px; align-items: center; gap: 4px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding: 8px 4px 0 0; margin: -8px -4px 0 0; }
+/* NOTHING IN THE TOOLBAR IS HIDDEN OR DRAWN OUTSIDE ITS BOX (PM, 2026-12-24). From 1200 to 1399 px the content of the one-row toolbar does not fit in every language and font (Russian needs up to 1360 px), so there it keeps the two rows that 981 to 1199 px has: every button visible, the "?", Layers and the full-screen button inside the box. From 1400 px it is one row; the timeframe buttons are then the part that gives way as a safety net for a font or language that still does not fit: they scroll inside their own box (no scrollbar drawn, a fade at the cut edge, the active timeframe scrolled into view by KLineProChart), and every other control keeps its full width.
+   The 8 px of top padding with the matching negative margin leave room for the lock badge that sits above a locked timeframe and add no height. */
+@media (min-width: 1200px) and (max-width: 1399px) {
+  .klc-toolbar { flex-wrap: wrap; }
+}
+@media (min-width: 1400px) {
+  .klc-toolbar .klc-tf-group { position: relative; display: flex; flex: 0 1 auto; min-width: 96px; align-items: center; gap: 4px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding: 8px 4px 0 0; margin: -8px -4px 0 0; }
   .klc-toolbar .klc-tf-group::-webkit-scrollbar { display: none; }
   .klc-toolbar .klc-tf-btn { flex: 0 0 auto; }
+  .klc-toolbar .klc-tf-group[data-clip="end"] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); }
+  .klc-toolbar .klc-tf-group[data-clip="start"] { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 24px), transparent); }
+  .klc-toolbar .klc-tf-group[data-clip="both"] { -webkit-mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent); }
 }
 /* The alert chips as an overlay on the chart canvas: out of the toolbar's flow, so their late arrival can never wrap the toolbar (CLS). The container ignores the pointer; each chip is display-only. A solid-ish ground so the amber text reads over candles in both themes. */
 .klc-legend-overlay { position: absolute; top: 34px; left: 8px; z-index: 3; pointer-events: none; flex-wrap: wrap; gap: 4px; max-width: calc(100% - 96px); }
