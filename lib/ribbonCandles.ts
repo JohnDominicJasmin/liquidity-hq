@@ -343,14 +343,15 @@ async function getCandleEntry(coin: string, tf: EMASignalTF, nowMs: number, limi
   }
 }
 
-/** THE ONE SET: the closed candles of this coin and timeframe (the last `limit` of the shared set), the venue that answered, the open time of the newest closed bar, and when it was fetched. Null when no venue answered.
+/** THE ONE SET: the closed candles of this coin and timeframe (the last `limit - 1` closed bars of the shared set: `limit` counts the forming bar, as on the exchanges and in the Arena card), the venue that answered, the open time of the newest closed bar, and when it was fetched. Null when no venue answered.
  *  Callers within one candle hold the same closed bars; see the note at the top about the first minute. */
 export async function getClosedCandles(opts: { coin: string; tf: EMASignalTF; limit?: number; nowMs?: number }): Promise<CandleSet | null> {
   const nowMs = opts.nowMs ?? Date.now();
   const e = await getCandleEntry(opts.coin, opts.tf, nowMs, opts.limit ?? 0);
   if (!e) return null;
   const closed = closedCandles(e.candles, opts.tf, nowMs);
-  const candles = opts.limit ? closed.slice(-opts.limit) : closed;
+  /* `limit` COUNTS THE FORMING BAR, the way the exchanges and the Arena's strategy card count it: the card asks for 300, drops the forming bar and computes on 299 closed bars (measured 2026-12-24: 300 -> 299 and 400 -> 399, BTC and WIF, 1m / 1h / 1d). So a reader asking for `limit` gets the last `limit - 1` CLOSED bars, and the AI read, the alerts, the track record and the card all see the same bars. */
+  const candles = opts.limit ? closed.slice(-Math.max(1, opts.limit - 1)) : closed;
   if (candles.length === 0) return null;
   return { candles, venue: e.venue, lastClosedTime: candles[candles.length - 1].time, fetchedAt: e.fetchedAt, historyEnded: e.asked <= VENUE_MAX[e.venue] && historyEnds(closed.length, e.asked) };
 }
