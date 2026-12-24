@@ -4,7 +4,7 @@
  *   P1  /api/proxy?type=premium-index (swrMs 4 min): held 61 s to 5 min: answered at once, x-data-stale 1, x-data-age-ms = the TRUE age (now minus the fetch time), one background refresh; under 60 s: no stale headers; over 5 min: cold; a failed refresh keeps the old entry until it ages out; no other type has swrMs
  *   W1  warmMarketReads(): production only; calls warmRsiSlow() and ONE GET of http://127.0.0.1:${PORT||3000}/api/proxy?type=premium-index with a 15 s timeout; never throws, never awaited
  *   W2  warmRsiSlow(): a slow table younger than 15 minutes costs no request; 15 to 25 minutes old refreshes in the background; an empty cache fills; the fast group is never touched
- *   I1  the market ingest route calls warmMarketReads inside a try, before the feeds, not awaited, and answers 200 whatever it does
+ *   I1  the market ingest route calls warmMarketReads inside a try, AFTER the last feed, not awaited, and answers 200 whatever it does
  *   M1  planted defects (end of file): by hand only (QA_MUTATIONS=1), about 90 s; the unit job skips it
  *
  * TWO THINGS THIS FILE CANNOT SEE FROM OUTSIDE (accepted by PM 2026-12-25):
@@ -248,6 +248,7 @@ function loadIngest(src: string, log: string[], warm: () => unknown) {
     '@/lib/marketSnapshot': { writeSnapshot: async () => { log.push('write'); }, readSnapshotChecked: async () => null, mergeCoverage: (_p: unknown, n: unknown) => ({ payload: n, kept: [] }) },
     '@/lib/dryPowderAnalysis': { ensureDryPowderAnalysis: async () => {} }, '@/lib/dryPowderSeries': { ensureDryPowderNumbers: async () => {} },
     '@/lib/marketWarm': { warmMarketReads: () => { log.push('warm'); return warm(); } },
+    '@/lib/hlSweep': { hlSnapshot: () => { log.push('hl'); } },   /* #3556's bands warm start, imported by the same route */
   };
   new Function('exports', 'module', 'require', transpile(src))(m.exports, m, (id: string) => { if (id in mocks) return mocks[id]; throw new Error(`unexpected import: ${id}`); });
   return m.exports as { POST: (req: Request) => Promise<{ status: number }> };
@@ -261,7 +262,7 @@ const ingestProbe = async (src: string): Promise<string[]> => {
   const c: string[] = []; const rc = await Promise.race([post(loadIngest(src, c, () => new Promise(() => {}))), real(2500).then(() => 'HUNG' as const)]); if (rc === 'HUNG') bad.push('the ingest waited for the warm-up (it must not be awaited)'); else if ((rc as { status: number }).status !== 200 || !c.includes('write')) bad.push('a warm-up that never settles broke the ingest');
   return bad;
 };
-test('I1. the ingest calls the warm-up inside a try, before the feeds, not awaited, and answers 200', { timeout: 60_000 }, async () => { assert.deepEqual(await ingestProbe(INGEST), []); });
+test('I1. the ingest calls the warm-up inside a try, AFTER the last feed (PM review fix 774a71b92), not awaited, and answers 200', { timeout: 60_000 }, async () => { assert.deepEqual(await ingestProbe(INGEST), []); });
 
 /* ═════════════ M: planted defects ═════════════ */
 /* THE PLANTED-DEFECT RUN IS BY HAND (PM 2026-12-25: the unit job has 25 minutes): QA_MUTATIONS=1 node --import ./qa/alias-register.mjs --test --test-name-pattern=M1 __tests__/marketFirstAnswers.test.mts (about 35 s). Without it the test is skipped. */
