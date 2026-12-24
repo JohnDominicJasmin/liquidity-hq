@@ -60,9 +60,6 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  /* THE SLOW FIRST ANSWERS STAY WARM (lib/marketWarm.ts): production only, not awaited, in a try: it can never fail or slow this run. */
-  try { warmMarketReads(); } catch { /* the ingest never fails because of the warm-up */ }
-
   const outcomes: FeedOutcome[] = [];
   const health: Parameters<typeof recordApiHealth>[0] = [];
 
@@ -154,6 +151,9 @@ export async function POST(req: Request) {
      reports its own outcome to api_health, like the numbers above; it never throws and is guarded against overlap. */
   void ensureDryPowderAnalysis();
   const dryPowder = 'background';
+
+  /* THE SLOW FIRST ANSWERS STAY WARM (lib/marketWarm.ts): production only, not awaited, in a try: it can never fail or slow this run. It starts AFTER the feeds on purpose: the feeds run one after the other so that this address never sends a burst (see the header), and the RSI refresh is about 265 requests at once. */
+  try { warmMarketReads(); } catch { /* the ingest never fails because of the warm-up */ }
 
   const written = outcomes.filter(o => o.written).length;
   /* 200 even when nothing was written: the job ran, and the scheduler's own

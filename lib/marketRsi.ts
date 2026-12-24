@@ -353,6 +353,10 @@ async function fallbackMissing(
   return [...viaFallback];
 }
 
+/* THE WARM-UP LEAVES A STRUGGLING EXCHANGE ALONE (review of the batch, PM 2026-12-25): after a slow-group refresh that was banned, had no reachable Binance edge, or came back empty or under half, the ingest's warm-up skips 15 minutes. A visitor's own request keeps its own rule (cachedRefresh holds a failed refresh 10 s); only the five-minute warm-up waits, so a ban is not met with a fresh batch every tick. */
+const WARM_HOLD_MS = 15 * 60_000;
+let warmHoldUntil = 0;
+
 async function buildGroup(fast: boolean): Promise<{ out: RsiMap; viaFallback: string[] }> {
   const out: RsiMap = {};
   const ep = await resolveEndpoint();
@@ -364,6 +368,7 @@ async function buildGroup(fast: boolean): Promise<{ out: RsiMap; viaFallback: st
   const jobs = ep ? allJobs : allJobs.filter(j => j.bybit);
 
   const { ok, banned } = await runRsiPool(jobs, ep ?? BN_ENDPOINTS[0], out);
+  if (!fast && (banned || ep === null)) warmHoldUntil = Date.now() + WARM_HOLD_MS;
   const viaFallback = await fallbackMissing(out, fast);
   /* A PARTIAL RSI REFRESH DOES NOT REPLACE A GOOD ONE (PM audit 2026-11-17): fewer than half of the series back (both venues refusing, a stopped run) while an earlier entry exists is a failure, so that entry keeps
      serving. With no earlier entry the partial map is returned, as before. */
@@ -371,6 +376,7 @@ async function buildGroup(fast: boolean): Promise<{ out: RsiMap; viaFallback: st
      series, so adding it to `ok` (series) under-counted a Binance outage that Bybit fully covered and threw a complete map away. */
   const got = Object.values(out).reduce((n, row) => n + Object.values(row ?? {}).filter(v => typeof v === 'number' && Number.isFinite(v)).length, 0);
   /* NOTHING CAME BACK IS A FAILED REFRESH, NOT AN EMPTY TABLE (QA's R5 on #2740): returning `{ out: {} }` cached the empty tables as fresh, so a total outage answered 200 with 0 coins and the all-failed last-good branch in mergeRsiGroups was never reached. Throwing keeps the previous entry (cachedRefresh) or, with none stored, answers the same error as before. */
+  if (!fast && allJobs.length > 0 && got / allJobs.length < 0.5) warmHoldUntil = Date.now() + WARM_HOLD_MS;
   if (allJobs.length > 0 && got === 0) {
     throw new Error(`no RSI series came back (${fast ? 'fast' : 'slow'}): 0/${allJobs.length}`);
   }
@@ -436,7 +442,7 @@ export async function rsiGroups(): Promise<RsiGroups> {
 
 /** Production: keeps the slow RSI group warm. Called from the market ingest job (every five minutes), NOT awaited there: a group older than its TTL is refreshed in the background (the old table is served meanwhile), a younger one costs nothing. Never throws. */
 export function warmRsiSlow(): void {
-  try { void cachedRefresh('market-rsi:slow', SLOW_TTL, SLOW_MAX_STALE, () => buildGroup(false)).catch(() => { /* the next tick tries again */ }); } catch { /* never breaks the ingest */ }
+  try { if (Date.now() < warmHoldUntil) return; void cachedRefresh('market-rsi:slow', SLOW_TTL, SLOW_MAX_STALE, () => buildGroup(false)).catch(() => { /* the next tick tries again */ }); } catch { /* never breaks the ingest */ }
 }
 
 /**
