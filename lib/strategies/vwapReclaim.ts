@@ -15,12 +15,19 @@ export const BELOW_BARS = 3;
 export const FRESH_BARS = 2;
 export const MIN_SESSION_BARS = 6;
 const DAY = 86_400_000;
+/** HOW MANY CANDLES REACH 00:00 UTC (2026-12-24: the fixed 1000 stopped 16 h 40 min back at 1m, so from 16:40 UTC the "day's VWAP" was only the last 1000 minutes and the call and the drawn line could sit on the wrong side of the real one). The candles since the day began plus a little, never fewer than 1000 (the closed-market stock window needs them), rounded up to a hundred so a cache keyed by it does not grow every minute. At 5m and above the day fits in the 1000 and this stays 1000. */
+export function vwapCandlesNeeded(tfMs: number, nowMs: number): number {
+  const sinceMidnight = Math.ceil((nowMs - Math.floor(nowMs / DAY) * DAY) / tfMs) + 2;
+  return Math.max(1000, Math.ceil(sinceMidnight / 100) * 100);
+}
 
 export function detectVwapReclaim(candles: readonly OHLCV[], ctx: StrategyContext): StrategyResult {
   const n = candles.length;
   if (n < 10 || !(ctx.tfMs > 0) || ctx.tfMs > 3_600_000) return WAIT;
   const dayOf = (t: number) => Math.floor(t / DAY);
   const day = dayOf(candles[n - 1].time);
+  /* UNKNOWN IS NOT A SIGNAL: when the first candle held is inside this UTC day but is not the day's first, the window may have been cut and the VWAP would start in the middle of the day. Only the reader can say the coin has no older candles (ctx.historyComplete: a coin listed today); without that, WAIT and draw no line. */
+  if (dayOf(candles[0].time) === day && candles[0].time - day * DAY >= ctx.tfMs && ctx.historyComplete !== true) return WAIT;
   let start = n - 1;
   while (start - 1 >= 0 && dayOf(candles[start - 1].time) === day) start--;
   const session = candles.slice(start);
@@ -64,6 +71,7 @@ export const VWAP_RECLAIM: StrategyDef = {
   minCandles: 10,
   /* 1000 CANDLES, NOT 300 (QA drawings audit R4 #1263: AAPL / TSLA at 1m had the last cash session outside the window, so the closed-market VWAP line had no candles to draw from): 1000 one-minute candles reach back about 16 hours; the session logic only reads the current UTC day and the last cash session. */
   candleLimit: 1000,
+  candleLimitFor: vwapCandlesNeeded,
   chips: [],
   logTfs: ['5m', '15m', '1h'],
   detect: detectVwapReclaim,

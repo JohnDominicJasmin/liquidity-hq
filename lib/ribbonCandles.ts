@@ -17,6 +17,7 @@ import { OKX_MAX_LIMIT, okxBarForBinanceInterval, okxCandlesParams, parseOkxCand
 import type { OHLCV } from '@/lib/strategyCore';
 import { reportHealth, healthError } from '@/lib/apiHealth';
 import { exchangeFetch } from './exchangeGuard.ts';
+import { dayWindow, mergeDayWindow, needsDayWindow } from './dayWindow.ts';
 
 export const EMA_SIGNAL_TFS = ['1m', '5m', '15m', '30m', '1h', '2h', '4h', '1d'] as const;
 export type EMASignalTF = typeof EMA_SIGNAL_TFS[number];
@@ -66,18 +67,38 @@ export const BYBIT_KLINE_SYMS: Record<string, string> = Object.fromEntries(
  *  'bybit:klines-fallback' when this is standing in for a failed Binance -
  *  so a spike in the fallback key alone is visible as "Binance is down",
  *  never conflated with Bybit's own normal traffic. */
+/** Bybit serves at most 1000 candles per call (its kline docs). */
+const BYBIT_PAGE = 1000;
+
 async function fetchFromBybit(bySym: string, tf: EMASignalTF, healthSource: string, limit = 300): Promise<OHLCV[]> {
   try {
-    const res = await exchangeFetch(
-      `https://api.bybit.com/v5/market/kline?category=linear&symbol=${bySym}&interval=${BYBIT_TF_INTERVAL[tf]}&limit=${limit}`,
+    const page = async (n: number): Promise<Response> => exchangeFetch(
+      `https://api.bybit.com/v5/market/kline?category=linear&symbol=${bySym}&interval=${BYBIT_TF_INTERVAL[tf]}&limit=${n}`,
       { cache: 'no-store', signal: deadlineSignal(9_000) }
     );
+    const res = await page(Math.min(limit, BYBIT_PAGE));
     if (!res.ok) {
       reportHealth(healthSource, 'market', false, `HTTP ${res.status}`);
       return [];
     }
     const d = await res.json() as { result?: { list?: string[][] } };
     const list = [...(d.result?.list ?? [])].reverse();
+    /* A WINDOW THAT MUST REACH 00:00 UTC (VWAP reclaim at 1m, up to 1442 candles) is the newest 1000 plus, only when the day's start is older than them, ONE fixed window from 00:00 UTC (lib/dayWindow.ts), the same request all evening, merged by candle time and dropped when a candle is missing between the parts: then the day's start is unknown and the strategy waits (types.ts historyEnds). Same rule as the browser reader, so the AI read and the chart build the line from the same candles. */
+    const tfMs = TF_MS[tf];
+    if (limit > BYBIT_PAGE && list.length > 0 && needsDayWindow(+list[0][0], BYBIT_PAGE, list.length, tfMs, Date.now())) {
+      try {
+        const w = dayWindow(tfMs, Date.now());
+        const r2 = await exchangeFetch(
+          `https://api.bybit.com/v5/market/kline?category=linear&symbol=${bySym}&interval=${BYBIT_TF_INTERVAL[tf]}&limit=${w.limit}&start=${w.start}&end=${w.end}`,
+          { cache: 'no-store', signal: deadlineSignal(9_000) }
+        );
+        if (r2.ok) {
+          const oldRows = [...(((await r2.json()) as { result?: { list?: string[][] } }).result?.list ?? [])].reverse();
+          const merged = oldRows.length ? mergeDayWindow(list.map(k => ({ time: +k[0], k })), oldRows.map(k => ({ time: +k[0], k })), tfMs, Date.now()) : null;
+          if (merged) list.splice(0, list.length, ...merged.map(x => x.k));
+        }
+      } catch { /* the first page stands */ }
+    }
     // 1000PEPEUSDT / 1000BONKUSDT quote per 1000 tokens. Without this the EMA
     // and structure signals built from these candles carried entry/SL/TP and
     // swing levels 1000x the price shown everywhere else in the app - the

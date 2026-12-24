@@ -6,6 +6,7 @@ import { getClosedCandles, type EMASignalTF } from '@/lib/ribbonCandles';
 import { persistAlertFires, type FireForOutcome, type FireLogTally } from '@/lib/alertOutcomes';
 import { replayIndexes, mergedWithEarlier, rotationStart } from '@/lib/strategyReplay';
 import { STRATEGIES } from '@/lib/strategies';
+import { candlesWanted } from '@/lib/strategies/types';
 import { TF_MS } from '@/lib/candles';
 import { BINANCE_SYMS } from '@/lib/coins';
 
@@ -54,7 +55,8 @@ export async function GET(req: Request) {
     const tfMs = TF_MS[tf];
     try {
       /* THE ONE SHARED SET (lib/ribbonCandles.ts getClosedCandles): the same closed array the AI read and the alerts read for this coin and timeframe, and the venue it came from, written on every fire. */
-      const set = await getClosedCandles({ coin, tf: tf as EMASignalTF, limit: def.candleLimit });
+      const wanted = candlesWanted(def, tfMs, Date.now());
+      const set = await getClosedCandles({ coin, tf: tf as EMASignalTF, limit: wanted });
       const closed = set?.candles ?? [];
       /* TOO FEW CANDLES IS UNKNOWN, NOT 'NO SIGNAL': counted as a failure of the pass, so the health row cannot read healthy on a silent venue. */
       if (closed.length < def.minCandles) { errors.push(`${def.id}/${coin}/${tf}: only ${closed.length} candles`); continue; }
@@ -80,7 +82,7 @@ export async function GET(req: Request) {
       for (const k of replayIndexes(closed.length, tfMs, def.minCandles)) {
         const upTo = closed.slice(0, k + 1);
         const at = closed[k].time;
-        const r = def.detect(upTo, { coin, tf, tfMs, btcCandles: btcAll?.filter(c => c.time <= at), taker });
+        const r = def.detect(upTo, { coin, tf, tfMs, historyComplete: set?.historyEnded === true, btcCandles: btcAll?.filter(c => c.time <= at), taker });
         if (r.verdict === 'wait' || !r.signalDir) continue;
         const id = `${r.signalDir}:${r.signalTimestamp ?? at}`;
         const closeAt = at + tfMs;
