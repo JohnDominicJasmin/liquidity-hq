@@ -210,6 +210,7 @@ export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
   'arena-ru-head-shift': 'makes the news bar show with a stand-in on the local database REST host, runner build only; the live Russian measurement is cls-arena-ru-3546',
   'arena-liq-late-shift': 'answers the stored liquidation read at the local database REST host with fixture rows and holds it back 3 s, runner build only',
   'arena-header-shape': 'dispatch-only runner measurement of the Arena header in five languages; the live Russian measurement is cls-arena-ru-3546',
+  'arena-above-chart': 'dispatch-only runner measurement of which element above the chart changes height at 390 px',
   'arena-news-bar': 'answers the news read at the local database REST host with one fixture row so the news bar shows, and clicks its close button; needs the runner build, skips on a deployed site',
   'arena-desktop-layout': 'signs in as the A and B fixtures (dev-project accounts that do not exist on production); a local-build check of the desktop Arena layout (#3496)',
   'arena-read-on-chart': 'signs in as the A fixture, stubs the AI routes and reads the dev-only chart seam; a local-build check (read on chart, #3459)',
