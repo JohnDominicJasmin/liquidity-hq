@@ -2040,7 +2040,7 @@ function ArenaContent() {
       // surface a disagreement between the two rather than quietly pick one.
       const structureBreak = describeStructureSignal(latestStructureSignal(
         candles.map(c => ({ timestamp: c.t, open: c.o, high: c.h, low: c.l, close: c.c, volume: c.v })),
-      ));
+      ), currencyPrefix(selectedCoin));
       const chartData: ChartData = {
         tf: readTf, ema9, sma200, rsi, recent20,
         hi: Math.max(...vis.map(c => c.h)),
