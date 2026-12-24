@@ -11,6 +11,9 @@
 import { test, expect } from '@playwright/test';
 import { installSyntheticSocket } from './_fixtures';
 
+/* The fault is intermittent in a paint, certain in a frame: a retry that turns green is exactly the flake this pin exists to stop, so no retries. */
+test.describe.configure({ retries: 0 });
+
 const WIDTHS = [981, 1440, 1920];
 const LOADS = /arena-main-stable/.test(process.env.QA_SPEC ?? '') ? 10 : 3;
 

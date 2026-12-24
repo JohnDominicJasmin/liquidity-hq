@@ -44,7 +44,7 @@ async function oneLoad(browser: Browser, mode: 'quiet' | 'loaded', n: number) {
   } finally { await ctx.close().catch(() => {}); }
 }
 
-test.describe.configure({ mode: 'serial' });
+test.describe.configure({ mode: 'serial', retries: 0 });
 for (let n = 1; n <= 24; n++) test(`quiet load ${n}`, async ({ browser }, ti) => { test.skip(ti.project.name === 'mobile', 'sets its own viewport'); test.setTimeout(240_000); await oneLoad(browser, 'quiet', n); });
 for (let r = 1; r <= 6; r++) test(`loaded round ${r} (4 loads at once)`, async ({ browser }, ti) => { test.skip(ti.project.name === 'mobile', 'sets its own viewport'); test.setTimeout(360_000); await Promise.all([1, 2, 3, 4].map((k) => oneLoad(browser, 'loaded', (r - 1) * 4 + k))); });
 

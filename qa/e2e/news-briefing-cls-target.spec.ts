@@ -15,7 +15,8 @@ const BUDGET = 0.1;
 const LOADS = 12;
 const CELLS: Array<{ path: string; width: number }> = [{ path: '/news', width: 390 }, { path: '/briefing', width: 390 }, { path: '/news', width: 1280 }, { path: '/briefing', width: 1280 }];
 
-test.describe.configure({ mode: 'serial' });
+/* Cells are independent (a red in one must not hide the others), and a retried measurement is a different measurement: no retries. */
+test.describe.configure({ retries: 0 });
 
 for (const { path, width } of CELLS) {
   test(`${path} at ${width} px: every one of ${LOADS} loads is ${BUDGET} or lower`, async ({ browser }, ti) => {
