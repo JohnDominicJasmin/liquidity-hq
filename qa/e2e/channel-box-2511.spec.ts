@@ -126,8 +126,8 @@ async function drawStructure(page: Page) {
   await page.getByRole('button', { name: /^4h$/i }).first().click({ timeout: 30_000 }).catch(() => {});
   await page.waitForTimeout(5_000);
   await page.evaluate(() => { (window as unknown as { __texts: unknown[] }).__texts = []; });
-  /* #3502: up to 640 px the toolbar's own tool buttons are not drawn and Draw Structure sits behind More: open it with a real tap, as a person does */
-  if ((page.viewportSize()?.width ?? 1280) <= 640 && !(await page.getByRole('button', { name: /draw structure/i }).count())) { const more = page.locator('.klc-more-btn').first(); await more.click({ timeout: 15_000 }); await page.waitForTimeout(800); }
+  /* #3502: up to 640 px the toolbar's own tool buttons are not drawn and Draw Structure sits in the Layers list (#3570: the arrow now opens the timeframes): open it with a real tap, as a person does */
+  if ((page.viewportSize()?.width ?? 1280) <= 640 && !(await page.getByRole('button', { name: /draw structure/i }).count())) { const more = page.locator('.klc-layers-btn').first(); await more.click({ timeout: 15_000 }); await page.waitForTimeout(800); }
   const btn = page.getByRole('button', { name: /draw structure/i }).first();
   await expect(btn, 'the Draw Structure button is not there (not entitled, not on 4h, or the chart did not mount)').toBeVisible({ timeout: 60_000 });
   await btn.click(); await page.waitForTimeout(6_000);
@@ -230,9 +230,9 @@ for (const width of [390, 1280] as const) {
       try {
         await themed(page, 'dark'); await arm(page, fx); await gotoSignedIn(page, '/arena?coin=btc&tf=4h');
         await page.getByRole('button', { name: /^4h$/i }).first().click({ timeout: 30_000 }).catch(() => {}); await page.waitForTimeout(6_000);
-        /* #3502: up to 640 px Draw Structure sits behind More (a real tap) */
-        if ((page.viewportSize()?.width ?? 1280) <= 640 && !(await page.getByRole('button', { name: /draw structure/i }).count())) { await page.locator('.klc-more-btn').first().click({ timeout: 15_000 }); await page.waitForTimeout(800); }
-        /* the shift counted is the one around the CLICK on Draw Structure (the box appearing); opening More first is its own tap and is measured before this point */
+        /* #3502: up to 640 px Draw Structure sits in the Layers list (a real tap; #3570) */
+        if ((page.viewportSize()?.width ?? 1280) <= 640 && !(await page.getByRole('button', { name: /draw structure/i }).count())) { await page.locator('.klc-layers-btn').first().click({ timeout: 15_000 }); await page.waitForTimeout(800); }
+        /* the shift counted is the one around the CLICK on Draw Structure (the box appearing); opening Layers first is its own tap and is measured before this point */
         const before = await page.evaluate(() => { const w = window as unknown as { __cls: number; __clsAll: number }; return { cls: w.__cls, all: w.__clsAll }; });
         const btn = page.getByRole('button', { name: /draw structure/i }).first(); await expect(btn).toBeVisible({ timeout: 60_000 }); await btn.click(); await page.waitForTimeout(6_000);
         const after = await page.evaluate(() => { const w = window as unknown as { __cls: number; __clsAll: number }; return { cls: w.__cls, all: w.__clsAll }; });
