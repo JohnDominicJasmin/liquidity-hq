@@ -170,6 +170,9 @@ interface SignalEntry {
   /* A cooldown kept PER RECIPIENT (owner sweep 2026-11-18). RSI and squeeze used one shared key per coin: the user with the loosest
      threshold set it off and everyone else was silenced for 4 h, even when the reading later crossed their own stricter level. */
   cooldown?: { key: string; ms: number };
+  /* PUSH ONLY (PM's review of #3581): an entry with no cooldown (EMA, market structure) is stopped by onSent after a Telegram delivery, which push never calls, so push keeps
+     its own per-person mark under this key (no timestamp in it: the ledger is never pruned). Never onSent from push: that would silence a Telegram person whose send failed. */
+  pushKey?: { key: string; ms: number };
 }
 
 /* Prices in alert bodies - entry, stop, take profit, broken swing level.
@@ -627,7 +630,8 @@ async function flushSignals(
         && !(e.cooldown && onCooldown(`${e.cooldown.key}:${r.userId}`, e.cooldown.ms)));
       for (const e of eligible) eligibleEntries.add(e);
       if (eligible.length === 0) continue;
-      const sig = eligible.map(e => e.ruleKey + '_' + (e.dir ?? '')).join('|');
+      /* the filter mode is part of an entry's identity (PM's review, 2026-12-25): a default and an Anti-Chop entry with the same rule and side carry different prices, so their recipients never share one message */
+      const sig = eligible.map(e => e.ruleKey + '_' + (e.dir ?? '') + (e.antiChopMode === undefined ? '' : e.antiChopMode ? '_ac' : '_df')).join('|');
       if (!groups.has(sig)) groups.set(sig, { entries: eligible, chatIds: [], userIds: [] });
       groups.get(sig)!.chatIds.push(r.chatId);
       groups.get(sig)!.userIds.push(r.userId);
@@ -868,7 +872,7 @@ async function bybitGet(url: string, opts: RequestInit): Promise<{ res: Response
 }
 
 /** Bybit's interval to OKX's bar. Explicit, because a case transform turns '15m' into a MONTH bar (lib/okx.ts). */
-const BYBIT_TO_OKX_BAR: Readonly<Record<string, string>> = { '1': '1m', '3': '3m', '5': '5m', '15': '15m', '30': '30m', '60': '1H', '120': '2H', '240': '4H', '360': '6H', '720': '12H', D: '1D', W: '1W' };
+const BYBIT_TO_OKX_BAR: Readonly<Record<string, string>> = { '1': '1m', '3': '3m', '5': '5m', '15': '15m', '30': '30m', '60': '1H', '120': '2H', '240': '4H', '360': '6Hutc', '720': '12Hutc', D: '1Dutc', W: '1Wutc' };   /* O2: the utc bars open on the UTC day like Bybit's own (OKX's plain 6H/12H/1D/1W follow the Hong Kong day) */
 const OKX_INST_IDS: ReadonlySet<string> = new Set(Object.values(OKX_SYMS));
 /** The same candles from OKX's USDT perpetual, oldest-first with the forming one last, shaped like Bybit's. [] when OKX has no such coin or bar, or fails. A symbol with a numeric prefix (1000PEPEUSDT) is not tried: OKX prices it 1:1 and a scale mix-up would be silent. */
 async function fetchOkxCandlesAsBybit(symbol: string, interval: string, limit: number): Promise<BybitCandle[]> {
@@ -1301,7 +1305,9 @@ async function checkNews(
       const type = classifyNews(item.headline);
       if (!type || type === 'purple') continue;
       const key = `news_${item.id}`;
-      if (onCooldown(key, CD.news)) continue;
+      /* ONE HEADLINE, ONE ALERT (PM's review, 2026-12-25): the per-headline cooldown was 5 minutes in the New York session while a run reads a 10-minute window every 5 minutes, so a headline
+         could go out twice. A headline id waits at least an hour. */
+      if (onCooldown(key, Math.max(CD.news, 60 * 60_000))) continue;
       /* ONE RULE FOR "BREAKING" (path 11, PM 2026-12-12): the same lib/classify.ts isBreaking the News page's Breaking tab uses: a market-moving headline (the ticker's keyword list) that is at most an hour old. A red headline
          without a market word no longer goes out as a Breaking Alert; it stays on the News page. */
       if (type === 'red' && !isBreaking('red', String(item.headline), Math.floor(Date.now() / 1000) - item.datetime)) continue;
@@ -1309,7 +1315,8 @@ async function checkNews(
       const label    = type === 'red' ? 'Breaking Alert' : 'Macro Alert';
       const to = type === 'red' ? chatId : macroChatId;
       if (to.length === 0) continue;
-      await tg(token, to, `${emoji} <b>${label}</b>\n\n<b>${escapeHtml(String(item.headline))}</b>\n${item.source ? `Source: ${escapeHtml(String(item.source))}\n` : ''}${Number.isFinite(item.datetime) && item.datetime > 0 ? `Published: ${alertAtToken(item.datetime * 1000)}\n` : ''}\n<i>${stamp}</i>`);   // no source: the line is left out (escapeHtml(undefined) threw and dropped the rest of the run)
+      const newsRes = await tg(token, to, `${emoji} <b>${label}</b>\n\n<b>${escapeHtml(String(item.headline))}</b>\n${item.source ? `Source: ${escapeHtml(String(item.source))}\n` : ''}${Number.isFinite(item.datetime) && item.datetime > 0 ? `Published: ${alertAtToken(item.datetime * 1000)}\n` : ''}\n<i>${stamp}</i>`);   // no source: the line is left out (escapeHtml(undefined) threw and dropped the rest of the run)
+      if (newsRes.sent === 0) continue;   // marked only when it reached someone (PM's review, 2026-12-25)
       markSent(key); fired.push(`news: ${item.headline.slice(0, 50)}`);
     }
   } catch { /* skip */ }
@@ -1714,11 +1721,14 @@ async function checkFearGreed(
         if (!hit || onCooldown(`fng_${side}_${r.chatId}`, CD.fng)) continue;
         byLevel.set(level, [...(byLevel.get(level) ?? []), r.chatId]);
       }
+      /* EACH CHAT IS MARKED ONLY WHEN IT RECEIVED THE MESSAGE (PM's review, 2026-12-25), as the daily summary does: one send per chat, so a failed one is tried again next run. */
       for (const [level, chats] of byLevel) {
-        await tg(token, chats, side === 'fear'
+        for (const chat of chats) {
+          const fngRes = await tg(token, chat, side === 'fear'
           ? `🩸 <b>Fear &amp; Greed: ${val}</b>\n\n` + clsLine + `Your alert: at or below ${level}\n` + valueLine + `\nReadings this low are often read as pessimism, not as a timing signal\n\n<i>${stamp}</i>`
           : `🔥 <b>Fear &amp; Greed: ${val}</b>\n\n` + clsLine + `Your alert: at or above ${level}\n` + valueLine + `\nReadings this high are often read as optimism, not as a timing signal\n\n<i>${stamp}</i>`);
-        for (const chat of chats) markSent(`fng_${side}_${chat}`);
+          if (fngRes.sent > 0) markSent(`fng_${side}_${chat}`);
+        }
       }
       if (byLevel.size > 0) fired.push(`Fear & Greed ${side} (${val})`);
     }
@@ -1866,7 +1876,7 @@ async function checkSentimentExtremes(
     /* THE SHARED BANDS (path 15): funding is heavy at lib/fundingBands.ts and a side at SHARE_EDGES.heavy, the same lines the dashboard's contrarian flag uses. It had its own +0.04% and 60%. */
     const frBand = fundingBandOf(btcFR);
     if (fng >= 75 && frBand === 'heavyPos' && longFrac >= SHARE_EDGES.heavy && !onCooldown('sentiment_bear', CD.sentiment)) {
-      await tg(token, chatId,
+      const sentRes = await tg(token, chatId,
         `🚨 <b>Sentiment Extremes - Greed and Long-Heavy Positioning</b>\n\n` +
         `😱 F&amp;G: <b>${fng}</b>${fngCls}\n` +
         `💸 BTC funding: <b>+${frPct.toFixed(4)}%</b> per 8 h - longs paying shorts\n` +
@@ -1874,6 +1884,7 @@ async function checkSentimentExtremes(
         `Signal: All 3 sentiment gauges at extremes - <b>long-heavy positioning</b>` +
         `\n\n<i>${stamp}</i>`
       );
+      if (sentRes.sent === 0) return fired;   // marked only when it reached someone (PM's review, 2026-12-25)
       markSent('sentiment_bear');
       fired.push(`Sentiment extremes - greed, long-heavy (F&G ${fng}, FR +${frPct.toFixed(4)}%, Long ${longPct.toFixed(0)}%)`);
     }
@@ -1881,7 +1892,7 @@ async function checkSentimentExtremes(
     // ── BULLISH EXTREME (contrarian): F&G fearful + FR short-heavy + L/S short-heavy ──
     // All 3 screaming "shorts are overcrowded" → squeeze / reversal risk
     if (fng <= 25 && frBand === 'heavyNeg' && (1 - longFrac) >= SHARE_EDGES.heavy && !onCooldown('sentiment_bull', CD.sentiment)) {
-      await tg(token, chatId,
+      const sentRes = await tg(token, chatId,
         `🟢 <b>Sentiment Extremes - Fear and Short-Heavy Positioning</b>\n\n` +
         `😨 F&amp;G: <b>${fng}</b>${fngCls}\n` +
         `💸 BTC FR: <b>${frPct.toFixed(4)}%</b> per 8 h - Shorts paying\n` +
@@ -1889,6 +1900,7 @@ async function checkSentimentExtremes(
         `Signal: All 3 sentiment gauges at fear extremes - <b>short-heavy positioning</b>` +
         `\n\n<i>${stamp}</i>`
       );
+      if (sentRes.sent === 0) return fired;   // marked only when it reached someone (PM's review, 2026-12-25)
       markSent('sentiment_bull');
       fired.push(`Sentiment extremes - fear, short-heavy (F&G ${fng}, FR ${frPct.toFixed(4)}%, Long ${longPct.toFixed(0)}%)`);
     }
@@ -2286,8 +2298,11 @@ async function checkEMASignal(
         const dedupKey = `${coin}_${tf}_${mode.dedupSuffix}`;
         if (emaSignalLastTs.get(dedupKey) === latest.timestamp) continue;
         /* AN OLD SIGNAL IS NOT NEWS (owner sweep 2026-11-18): switching a timeframe on sent whatever signal its chart last had, days old,
-           with a stale entry price. A signal more than 3 candles old is recorded as seen and not sent. */
-        if (Date.now() - latest.timestamp > 3 * (TF_MS[tf] ?? Infinity)) { emaSignalLastTs.set(dedupKey, latest.timestamp); continue; }
+           with a stale entry price. A signal more than 3 candles old is recorded as seen and not sent.
+           ITS AGE COUNTS FROM THE CANDLE THAT CONFIRMED IT (PM's review, 2026-12-25), not from the EMA9/20 cross (latest.timestamp, the armIndex): a confirmation two or more candles after the
+           cross was marked seen and never sent, and with Anti-Chop (a 2 to 8 candle hold) nothing could ever be sent. The dedup key stays latest.timestamp, so a signal already marked seen stays seen. */
+        const confirmedAt = candles[latest.fillIndex]?.time ?? latest.timestamp;
+        if (Date.now() - confirmedAt > 3 * (TF_MS[tf] ?? Infinity)) { emaSignalLastTs.set(dedupKey, latest.timestamp); continue; }
         const markSeen = () => emaSignalLastTs.set(dedupKey, latest.timestamp);
 
         const label   = LABELS[coin];
@@ -2306,6 +2321,7 @@ async function checkEMASignal(
           // rsi/squeeze's canonicalHit excluding personal-threshold-only hits.
           canonicalHit: !mode.antiChopMode,
           onSent: markSeen,
+          pushKey: { key: `ema_${coin}_${tf}_${mode.antiChopMode ? 'ac' : 'df'}_${latest.dir}`, ms: 4 * (TF_MS[tf] ?? 3_600_000) },
           body:
             `${latest.dir === 'long' ? '🟢' : '🔴'} <b>${label}/USDT ${dirWord} (${tfLabel})</b>\n\n` +
             `Entry: <b>$${fmtP(latest.entryPrice)}</b>\n` +
@@ -2331,6 +2347,9 @@ async function checkEMASignal(
 /* ════════════════════════════════════════
    WEB PUSH DISPATCH
    ════════════════════════════════════════ */
+/** The per-person push mark of an entry: its cooldown, or for EMA and structure entries their push key. */
+const pushMark = (e: SignalEntry): { key: string; ms: number } | undefined => e.cooldown ?? e.pushKey;
+
 async function dispatchPush(queue: SignalEntry[], mutedByUser: Map<string, Set<string>>, thresholdsByUser: Map<string, UserThresholds>, proUserIds: Set<string>): Promise<void> {
   // Same send-only kill switch as tg() - shares the 'telegram' flag rather
   // than a separate one, since /ops/config's "Telegram + Push alerts" switch
@@ -2388,8 +2407,11 @@ async function dispatchPush(queue: SignalEntry[], mutedByUser: Map<string, Set<s
 
     await Promise.allSettled(
       subs.map(async sub => {
+        /* THE SAME PER-PERSON COOLDOWN AS TELEGRAM, ON ITS OWN KEY (PM's review, 2026-12-25): a condition that holds (RSI, squeeze) is queued on every 5-minute run, and push sent it every
+           time. A push starts its cooldown only after it was delivered. */
         const eligible = entries.filter(e =>
-          isEligibleFor(mutedByUser, sub.user_id, e) && passesThreshold(e, thresholdsByUser.get(sub.user_id)));
+          isEligibleFor(mutedByUser, sub.user_id, e) && passesThreshold(e, thresholdsByUser.get(sub.user_id))
+          && !(pushMark(e) && onCooldown(`push:${pushMark(e)!.key}:${sub.user_id}`, pushMark(e)!.ms)));
         if (eligible.length === 0) return;
         // #985 gap 1: "standard EMA" on the single-signal case only - the
         // multi-signal line already covers several rule types (not just
@@ -2412,6 +2434,7 @@ async function dispatchPush(queue: SignalEntry[], mutedByUser: Map<string, Set<s
             { timeout: PUSH_SEND_TIMEOUT_MS }
           );
           pushSent++;
+          for (const e of eligible) { const m = pushMark(e); if (m) markSent(`push:${m.key}:${sub.user_id}`); }
         } catch (err: unknown) {
           /* 404 and 410 both mean the push service no longer knows this subscription: removed, not retried every run. */
           const code = (err as { statusCode?: number }).statusCode;
@@ -2575,6 +2598,7 @@ async function checkStructureSignal(
         // into it would make both numbers meaningless.
         canonicalHit: false,
         onSent: markSeen,
+        pushKey: { key: `structure_${coin}_${tf}_${latest.dir}`, ms: 4 * (TF_MS[tf] ?? 3_600_000) },
         body:
           `${isBull ? '🔵' : '🟣'} <b>${label}/USDT ${shortKind} ${isBull ? 'UP' : 'DOWN'} (${tfLabel})</b>\n\n` +
           `${kindWord} - price closed ${isBull ? 'above' : 'below'} the prior swing ` +
@@ -2835,8 +2859,11 @@ async function runAlerts(token: string): Promise<NextResponse> {
   alertPhase = 'labels';
   TG_LABELS = await tgLabelsForAll(CHAT_LANG.values());
 
-  if (allChatIds.length === 0 && HELD_USERS.size === 0) // everyone held is not "no recipients": the run goes on and sends nothing
-    return NextResponse.json({ error: 'No Telegram recipients configured' }, { status: 503 });
+  /* No Telegram recipient is not "nobody to tell" when web push has subscribers (PM's review of #3581): the run goes on for them. A failed count read goes on too (push decides per person). */
+  if (allChatIds.length === 0 && HELD_USERS.size === 0) { // everyone held is not "no recipients": the run goes on and sends nothing
+    const { count: pushCount, error: pushCountErr } = await getSupabaseAdmin().from(T.push_subscriptions).select('endpoint', { count: 'exact', head: true });
+    if (!pushCountErr && !pushCount) return NextResponse.json({ error: 'No Telegram recipients configured' }, { status: 503 });
+  }
 
   // Session-based cooldowns - tighter from New York's pre-open to its cash close (08:00-16:00 New York time)
   const nyActive = isHighActivity();
@@ -2946,14 +2973,23 @@ async function runAlerts(token: string): Promise<NextResponse> {
   // fetching entirely (checkDistribution's cost-control pre-filter).
   // Anything less than 100% agreement still has to be fetched; per-recipient
   // eligibility is decided later, at flush/push time.
+  /* WEB PUSH SUBSCRIBERS COUNT TOO (PM's review, 2026-12-25): these two read the Telegram recipients only, so a timeframe or coin only a push subscriber has on was skipped before fetching and
+     push never got it. A failed read of the subscriptions keeps every coin and timeframe alive (nothing is skipped). */
+  let pushUserIds: string[] | null = [];
+  try {
+    const { data: pushRows, error: pushErr } = await selectAllRows('alert:push_users', 'endpoint', () => getSupabaseAdmin().from(T.push_subscriptions).select('endpoint, user_id'));
+    if (pushErr) throw new Error('push subscriptions unreadable');
+    pushUserIds = [...new Set(((pushRows ?? []) as Array<{ user_id: string }>).map(r => r.user_id).filter(Boolean))];
+  } catch { pushUserIds = null; }
+  const audience = pushUserIds === null ? null : [...new Set([...recipients.map(r => r.userId), ...pushUserIds])];
   const fullyMutedCoins = new Set(
-    COINS.filter(coin => recipients.every(r => mutedByUser.get(r.userId)?.has(`coin:${coin}`))),
+    audience === null ? [] : COINS.filter(coin => audience.every(uid => mutedByUser.get(uid)?.has(`coin:${coin}`))),
   );
 
   // Same shape, per-timeframe: a TF nobody has selected at all (see
   // ALERT_TF_CAP on /alerts) is skipped before fetching for every coin.
   const fullyMutedTfs = new Set(
-    EMA_SIGNAL_TFS.filter(tf => recipients.every(r => mutedByUser.get(r.userId)?.has(`ema_signal_${tf}`))),
+    audience === null ? [] : EMA_SIGNAL_TFS.filter(tf => audience.every(uid => mutedByUser.get(uid)?.has(`ema_signal_${tf}`))),
   );
 
   // Structure's equivalent, and a stronger check than the two above rather than
@@ -3005,10 +3041,6 @@ async function runAlerts(token: string): Promise<NextResponse> {
   ].map(timed));
   const checksDoneAt = Date.now();
 
-  // Persist dedup state so the NEXT process (post-restart or post-deploy)
-  // hydrates from here instead of starting empty - see hydrateEMASignalDedup.
-  await persistEMASignalDedup();
-  await persistStructureDedup();
   // Flush: single signals → send as-is, 2+ same coin → confluence alert.
   // Per-recipient coin:/dir:/ruleKey eligibility is decided inside.
   alertPhase = 'flush';
@@ -3026,9 +3058,14 @@ async function runAlerts(token: string): Promise<NextResponse> {
   // #1278: the committed ledger is persisted so a restart between now and the next tick hydrates from here (this ran BEFORE the flush; it now follows the commit).
   alertPhase = 'persist';
   await persistAlertCooldown();
+  /* Persist the seen marks so the NEXT process (post-restart or post-deploy) hydrates from here instead of starting empty (see hydrateEMASignalDedup). AFTER the flush (PM's review, 2026-12-25), as the
+     cooldown record above: the flush is what marks a delivered signal seen, so saving before it stored the previous run's marks. */
+  await persistEMASignalDedup();
+  await persistStructureDedup();
 
   // Web Push - fire-and-forget, never let it block or throw
-  void dispatchPush(signalQueue, mutedByUser, thresholdsByUser, proUserIds).catch(() => {});
+  // The push marks are written after the persist above, so the record is saved once more when push has finished (PM's review of #3581): a restart in between kept no mark.
+  void dispatchPush(signalQueue, mutedByUser, thresholdsByUser, proUserIds).then(() => persistAlertCooldown()).catch(() => {});
 
   // Still derived, but no longer published anywhere user-facing: it used to
   // also feed recordFires() and the app-wide "Recently Fired" list on /alerts,

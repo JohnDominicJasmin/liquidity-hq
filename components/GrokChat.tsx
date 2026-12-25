@@ -1,4 +1,5 @@
 'use client';
+import { CLOSE_SKEW_MS, dropFormingBy } from '@/lib/candles';
 import { signInWallHref } from '@/lib/signInWall';
 import { useUndoDelete } from '@/components/UndoToast';
 import { deadlineSignal } from '@/lib/deadlineSignal';
@@ -353,7 +354,8 @@ export default function GrokChat() {
           timestamp: Number(k[0]), open: Number(k[1]), high: Number(k[2]),
           low: Number(k[3]), close: Number(k[4]), volume: Number(k[5]),
         }));
-        setStructureLine(describeStructureSignal(latestStructureSignal(candles)));
+        /* closed 1h candles only (PM's review, 2026-12-25): a break on the forming candle can undo itself */
+        setStructureLine(describeStructureSignal(latestStructureSignal(dropFormingBy(candles, c => c.timestamp, 3_600_000, Date.now() - CLOSE_SKEW_MS))));
       } catch {
         if (!cancelled) setStructureLine('-');
       }

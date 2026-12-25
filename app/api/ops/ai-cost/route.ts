@@ -5,6 +5,7 @@ import { T } from '@/lib/tables';
 import { revenuePerMonthUsd, recordedPlan, ALL_USAGE_COLUMNS } from '@/lib/aiCost';
 import { spendSumToUsd, type SpendSumRow } from '@/lib/aiSpendCap';
 import { selectAllRows } from '@/lib/selectAllRows';
+import { planKindOfRow, paidByProvider } from '@/lib/paidPeriod';
 
 export const dynamic = 'force-dynamic';
 
@@ -99,10 +100,12 @@ export const GET = withAdmin(async () => {
   const readErr = usageErr ?? subsErr ?? callsErr ?? spend24.error ?? spend7.error ?? spend30.error;
   if (readErr) return NextResponse.json({ error: readErr.message }, { status: 500 });
 
-  const subByUser = new Map((subs ?? []).map(s => [
-    s.user_id as string,
-    { role: s.role as string, plan: recordedPlan(s.plan) },
-  ]));
+  /* The same rule as /api/ops/overview: Pro = planKindOfRow says pro now (paid time + 48 h, or a hand-set Pro); revenue only when a payment provider is
+     behind it (paidByProvider). A lapsed paid row reads Free and a hand-given Pro brings no revenue. */
+  const subByUser = new Map((subs ?? []).map(s => {
+    const pro = planKindOfRow(s, now) === 'pro';
+    return [s.user_id as string, { role: pro ? 'pro' : 'free', paying: pro && paidByProvider(s).paid, plan: recordedPlan(s.plan) }];
+  }));
 
   // Recorded $ per user over the last 24 hours, 7 days and 30 days.
   const userCost24h = new Map<string, number>();
@@ -157,7 +160,7 @@ export const GET = withAdmin(async () => {
     const sub = subByUser.get(userId);
     const role = sub?.role ?? 'free';
     const plan = sub?.plan ?? null;
-    const revenueMonthly = revenuePerMonthUsd(role, plan);
+    const revenueMonthly = sub?.paying ? revenuePerMonthUsd('pro', plan) : 0;
     return {
       userId,
       email: emailById.get(userId) ?? null,

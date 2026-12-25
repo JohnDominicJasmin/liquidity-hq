@@ -47,6 +47,12 @@ function LoginInner() {
   const turnstileRef = useRef<TurnstileInstance>(null);
   const magicCap = useCaptchaWidget();
   const linkCap = useCaptchaWidget();   // the check on the "Check your inbox" screen
+  /* The check on the "Confirm your email" screen: Auth checks the captcha on a resend too, so the resend carries a fresh token like the link resend above. */
+  const confirmCap = useCaptchaWidget();
+  const [confirmCaptchaToken, setConfirmCaptchaToken] = useState('');
+  const [confirmCaptchaErr, setConfirmCaptchaErr] = useState(false);
+  const [confirmCaptchaTry, setConfirmCaptchaTry] = useState(0);
+  const confirmTurnstileRef = useRef<TurnstileInstance>(null);
   // 142k: "Try again" on a security check that did not load builds the widget again (a new key), instead of asking the visitor to reload the page.
   const [captchaTry, setCaptchaTry] = useState(0);
   const [pwCaptchaTry, setPwCaptchaTry] = useState(0);
@@ -115,6 +121,23 @@ function LoginInner() {
 
   /* A password sign-up: its confirmation link leads on to the password screen (lib/passwordSetup.ts). */
   const passwordCallbackUrl = () => `${callbackUrl()}&pw=1`;
+
+  /* Back to this page from Google's (back/forward cache): the page comes back with its state, so the Google button is not left spinning. Same as /upgrade. */
+  useEffect(() => {
+    const onPageShow = (e: PageTransitionEvent) => { if (e.persisted) setGoogleLoading(false); };
+    window.addEventListener('pageshow', onPageShow);
+    return () => window.removeEventListener('pageshow', onPageShow);
+  }, []);
+
+  /* Send the sign-up confirmation again, with the captcha token of the widget on the same screen (single use: reset after). */
+  const resendConfirmation = async (token: string, reset: () => void) => {
+    const sb = getSupabase();
+    if (!sb || (TURNSTILE_SITE_KEY && !token)) { setResendState('failed'); return; }
+    setResendState('sending');
+    const { error } = await withSignInLimit(sb.auth.resend({ type: 'signup', email: pwEmail.trim(), options: { emailRedirectTo: passwordCallbackUrl(), ...(token ? { captchaToken: token } : {}) } }));
+    reset();
+    setResendState(error ? 'failed' : 'sent');
+  };
 
   const signInWithGoogle = async () => {
     const sb = getSupabase();
@@ -410,19 +433,27 @@ function LoginInner() {
                 {' '}<Link href="/forgot-password" className="login-back-btn" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '0 6px' }}>{t('AUTH_SIGNUP_NEUTRAL_RESET')}</Link>
               </div>
               <div className="login-success-desc" data-testid="login-check-spam">{t('LOGIN_CHECK_SPAM')}</div>
-              {/* 142qd6: the confirmation can be sent again from here (the same call as the resend under a refused sign-in). */}
+              {/* 142qd6: the confirmation can be sent again from here (the same call as the resend under a refused sign-in), with this screen's own check. */}
+              {TURNSTILE_SITE_KEY && resendState !== 'sent' && <CaptchaStuckHint waiting={!confirmCaptchaToken} widgetId="cf-turnstile-confirm-resend" errored={confirmCaptchaErr} rendered={confirmCap.rendered} interactive={confirmCap.interactive} onRetry={() => { setConfirmCaptchaErr(false); setConfirmCaptchaToken(''); confirmCap.reset(); setConfirmCaptchaTry(n => n + 1); }} />}
+              {TURNSTILE_SITE_KEY && resendState !== 'sent' && (
+                <Turnstile
+                  key={confirmCaptchaTry}
+                  id="cf-turnstile-confirm-resend"
+                  {...confirmCap.handlers}
+                  ref={confirmTurnstileRef}
+                  siteKey={TURNSTILE_SITE_KEY}
+                  onSuccess={t => { setConfirmCaptchaErr(false); setConfirmCaptchaToken(t); }}
+                  onExpire={() => setConfirmCaptchaToken('')}
+                  onError={() => { setConfirmCaptchaToken(''); setConfirmCaptchaErr(true); }}
+                  className="login-turnstile"
+                />
+              )}
               <button
                 type="button"
                 className="login-back-btn"
                 data-testid="login-resend-confirmation"
-                disabled={resendState === 'sending' || resendState === 'sent'}
-                onClick={async () => {
-                  const sb = getSupabase();
-                  if (!sb) { setResendState('failed'); return; }
-                  setResendState('sending');
-                  const { error } = await withSignInLimit(sb.auth.resend({ type: 'signup', email: pwEmail.trim(), options: { emailRedirectTo: passwordCallbackUrl() } }));
-                  setResendState(error ? 'failed' : 'sent');
-                }}
+                disabled={resendState === 'sending' || resendState === 'sent' || (!!TURNSTILE_SITE_KEY && !confirmCaptchaToken)}
+                onClick={() => { void resendConfirmation(confirmCaptchaToken, () => { confirmTurnstileRef.current?.reset(); setConfirmCaptchaToken(''); }); }}
               >
                 {resendState === 'sent' ? t('LOGIN_RESEND_CONFIRM_SENT') : resendState === 'failed' ? t('LOGIN_RESEND_CONFIRM_FAILED') : t('LOGIN_RESEND_CONFIRM_BUTTON')}
               </button>
@@ -518,14 +549,8 @@ function LoginInner() {
                     type="button"
                     className="login-back-btn"
                     data-testid="login-resend-confirmation"
-                    disabled={resendState === 'sending' || resendState === 'sent'}
-                    onClick={async () => {
-                      const sb = getSupabase();
-                      if (!sb) { setResendState('failed'); return; }
-                      setResendState('sending');
-                      const { error } = await withSignInLimit(sb.auth.resend({ type: 'signup', email: pwEmail.trim(), options: { emailRedirectTo: passwordCallbackUrl() } }));
-                      setResendState(error ? 'failed' : 'sent');
-                    }}
+                    disabled={resendState === 'sending' || resendState === 'sent' || (!!TURNSTILE_SITE_KEY && !pwCaptchaToken)}
+                    onClick={() => { void resendConfirmation(pwCaptchaToken, () => { pwTurnstileRef.current?.reset(); setPwCaptchaToken(''); }); }}
                   >
                     {resendState === 'sent' ? t('LOGIN_RESEND_CONFIRM_SENT') : resendState === 'failed' ? t('LOGIN_RESEND_CONFIRM_FAILED') : t('LOGIN_RESEND_CONFIRM_BUTTON')}
                   </button>

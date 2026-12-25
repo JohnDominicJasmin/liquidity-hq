@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CoinId } from './marketStore.ts';
 import { fetchOHLCV, TF_BN, TF_BY } from './useEMAStrategy.ts';
-import { TF_MS, dropForming, msUntilNextClose } from './candles.ts';
+import { TF_MS, CLOSE_SKEW_MS, dropForming, msUntilNextClose, endsBeforeJustClosed, LATE_REPEAT_MS } from './candles.ts';
 import { findStrategy, type StrategyResult } from './strategies/index.ts';
 import { EMPTY_OVERLAY, candlesWanted, historyEnds } from './strategies/types.ts';
 import { coinKind } from './coins.ts';
@@ -71,6 +71,7 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
     let fails = 0;
     const run = async () => {
       let failed = false;
+      let late = false;   // R2: the answer ended before the candle that just closed (lib/candles.ts endsBeforeJustClosed)
       try {
         const wantsBtc = !!def.needsBtc && coin !== 'btc';
         const wanted = candlesWanted(def, tfMs, Date.now());
@@ -79,8 +80,12 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
           wantsBtc ? fetchOHLCV('btc', TF_BN[tf], TF_BY[tf], 300) : Promise.resolve(undefined),
         ]);
         if (cancelled) return;
-        const btcCandles = btcRaw ? dropForming(btcRaw, tfMs, Date.now()) : undefined;
-        const closed = dropForming(raw, tfMs, Date.now());
+        /* CLOSED MEANS CLOSED IN THE CACHE TOO (PM's review, 2026-12-25): the closed-candle cache turns over CLOSE_SKEW_MS after a boundary, so a candle that ended less than that ago may still be
+           an unfinished copy. It counts as forming until then, and the reload below waits past the turnover. */
+        const cutoff = Date.now() - CLOSE_SKEW_MS;
+        const btcCandles = btcRaw ? dropForming(btcRaw, tfMs, cutoff) : undefined;
+        const closed = dropForming(raw, tfMs, cutoff);
+        late = endsBeforeJustClosed(closed.length ? closed[closed.length - 1].time : null, tfMs, Date.now() - CLOSE_SKEW_MS);
         /* TOO LITTLE HISTORY SAYS SO (PM, 2026-11-19): a coin with fewer closed candles than the strategy needs (the EMA cross wants 601, so a recent listing or a coarse timeframe has too few) used to land in the generic error with a Retry
            button that could never help. It is an honest end state: the call box says how many the strategy needs and how many this coin has. */
         /* NO CANDLES AT ALL IS A FAILED READ, NOT "THE COIN HAS 0" (QA drawings audit #1263: BTC 1d said "BTC has 0"): the catch below keeps the last good call or shows the retry state. */
@@ -124,7 +129,7 @@ export function useStrategySignal(coin: CoinId, tf: string, strategyId: string |
         failed = true;
       }
       /* a failed read tries again within a minute; waiting for the next candle close meant 15 min to 24 h of nothing */
-      if (!cancelled) timer = setTimeout(run, failed ? 45_000 : Math.max(5_000, msUntilNextClose(tfMs, Date.now()) + 2_000));
+      if (!cancelled) timer = setTimeout(run, failed ? 45_000 : late ? LATE_REPEAT_MS : Math.max(5_000, msUntilNextClose(tfMs, Date.now()) + CLOSE_SKEW_MS + 1_000));
     };
     setState({ result: null, loading: true, error: false });
     run();
