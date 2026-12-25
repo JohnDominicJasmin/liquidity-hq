@@ -9,7 +9,7 @@ import { fetchAuthUser } from '@/lib/authUser';
 import { bearerToken } from '@/lib/bearerToken';
 import { readJsonCapped } from '@/lib/requestBody';
 import { membershipsForAccount, recordCancelState } from '@/lib/whopGrant';
-import { canCancelHere, setWhopCancelAtPeriodEnd, whopTestMode } from '@/lib/whopCancel';
+import { canCancelHere, setWhopCancelAtPeriodEnd, whopMembershipBillingState, whopTestMode } from '@/lib/whopCancel';
 
 export const dynamic = 'force-dynamic';
 
@@ -53,18 +53,25 @@ export async function POST(req: NextRequest) {
     if (memberships.length === 0) return NextResponse.json({ error: 'not_available' }, { status: 409 });
     if (!paying && !memberships.some((m) => !m.cancelAtPeriodEnd)) return NextResponse.json({ error: 'not_available' }, { status: 409 });
 
-    /* Cancel covers every membership not already cancelled, so "you won't be charged again" holds for somebody who bought twice. One that Whop says is over
-       (`ended`) is passed over, whichever it is, and the next one is tried; the request fails only when none of them took the change. Undo brings back the
-       newest only. */
+    /* Cancel covers every membership not already cancelled, so "you won't be charged again" holds for somebody who bought twice. A 4xx answer (`ended`) is
+       only a status code, so Whop is asked for that membership: when it says it can no longer charge it, it is recorded as stopped and the next one is tried;
+       otherwise nothing is recorded, it is reported, and the request does not answer success. The request also fails when no membership took the change.
+       Undo brings back the newest only. */
     const targets = cancel ? memberships.filter((m, i) => (paying && i === 0) || !m.cancelAtPeriodEnd) : memberships.slice(0, 1);
     let changed = 0;
     let lastEnded: { membershipId: string; status: number | null } | null = null;
+    const unresolved: string[] = [];
     for (const m of targets) {
       const r = await setWhopCancelAtPeriodEnd(m.membershipId, cancel);
       if (!r.ok) {
         if (r.ended) {
-          // Whop has no renewal left on it: recorded as stopped, so the panel stops offering it.
-          if (cancel) await recordCancelState(db, m.membershipId, true, new Date(), startedAt);
+          const state = cancel ? await whopMembershipBillingState(m.membershipId) : 'unknown';
+          if (state !== 'over') {
+            unresolved.push(`${m.membershipId} (status ${r.status ?? 'none'}, Whop says ${state})`);
+            continue;
+          }
+          // Whop says it can no longer charge it: recorded as stopped, so the panel stops offering it.
+          await recordCancelState(db, m.membershipId, true, new Date(), startedAt);
           lastEnded = { membershipId: m.membershipId, status: r.status };
           continue;
         }
@@ -78,6 +85,9 @@ export async function POST(req: NextRequest) {
         console.error(`[subscription/cancel] state not recorded: membership=${m.membershipId}`);
         Sentry.captureException(new Error(`state not recorded: membership=${m.membershipId}`), { tags: { route: 'subscription/cancel' } });
       }
+    }
+    if (unresolved.length > 0) {
+      return apiError('subscription/cancel', new Error(`Whop refused and may still charge: ${unresolved.join(', ')} cancel=${cancel}`), 502, 'whop_failed');
     }
     if (changed === 0) {
       return apiError('subscription/cancel', new Error(`Whop took the change on no membership: last status=${lastEnded?.status ?? 'none'} membership=${lastEnded?.membershipId ?? 'none'} cancel=${cancel}`), 502, 'whop_failed');

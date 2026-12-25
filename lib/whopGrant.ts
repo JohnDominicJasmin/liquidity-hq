@@ -6,7 +6,7 @@ import { decideWhopEvent, decideWhopMembership, extendedPeriodEnd, paymentRenews
 import { payerOwnsAccount } from '@/lib/payerOwnsAccount';
 import { bindingEnabled, verifiedBinding } from '@/lib/whopAccountBinding';
 import { paymentFailureOpen } from '@/lib/paymentFailed';
-import { setWhopCancelAtPeriodEnd } from '@/lib/whopCancel';
+import { setWhopCancelAtPeriodEnd, whopMembershipBillingState } from '@/lib/whopCancel';
 import { apiError } from '@/lib/apiError';
 import { extendSubscription } from '@/lib/extendSubscription';
 
@@ -262,7 +262,8 @@ export async function stopSupersededMemberships(sb: Admin, accountId: string, pa
   for (const m of old) {
     const r = await setWhopCancelAtPeriodEnd(m.membershipId, true, env);
     if (r.ok) { await recordCancelState(sb, m.membershipId, true); continue; }
-    if (r.ended) continue;
+    /* A 4xx is only a status code: Whop is asked whether it can still charge the membership. Over: recorded as stopped. Otherwise it is reported below. */
+    if (r.ended && (await whopMembershipBillingState(m.membershipId, env)) === 'over') { await recordCancelState(sb, m.membershipId, true); continue; }
     apiError('whop/grant', new Error(`NEW PLAN GRANTED BUT THE OLD PLAN WAS NOT STOPPED for account ${logId(accountId)}, membership ${m.membershipId} (status ${r.status ?? 'none'}): it may bill again, cancel it by hand`));
   }
 }
