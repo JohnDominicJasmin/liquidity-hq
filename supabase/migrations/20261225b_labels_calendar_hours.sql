@@ -1,6 +1,6 @@
 -- NOT YET APPLIED TO ANY DATABASE. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
 -- PR 6 (PM's review, 2026-12-25): C4 the /econ-calendar explainer says only what the table shows; C6 the /hours answers say London and New York follow their
--- own daylight saving. en, ko, zh, ru; non-English rows AI-drafted. Upserts only; an old build reads the same keys, so it is safe before or after the deploy.
+-- own daylight saving; M6 the verdict, flow and signal words of the research cards in the page's language. en, ko, zh, ru; non-English rows AI-drafted. Upserts only; an old build reads the same keys, so it is safe before or after the deploy.
 -- md5(value) per row, for the check after applying:
 --   SEO_ECON_P2    en 78b599e8be225956ebf39e5ac65c9c71
 --   SEO_ECON_P2    ko b2b7438099fd8285df54da924f5f07f4
@@ -30,6 +30,54 @@
 --   SEO_HOURS_A2   ko 5b208c30cb1d0a7fb2f14c766a3a3756
 --   SEO_HOURS_A2   zh 1d53d2a5d28c8844b3926212ad00d38c
 --   SEO_HOURS_A2   ru 3fa21e268a33638b7708ff81ae090e2b
+--   HYPOTHESIS_VERDICT_CONFIRMED     en 205bc73c4ab4286a1fb9d4c18322777c
+--   HYPOTHESIS_VERDICT_CONFIRMED     ko 2ad860f1e7d8e662065e00cbd7285f5d
+--   HYPOTHESIS_VERDICT_CONFIRMED     zh 97542b735c3036ca51a56d11d89642be
+--   HYPOTHESIS_VERDICT_CONFIRMED     ru fe630d9925eeab434088f5ec6439fb33
+--   HYPOTHESIS_VERDICT_DISCONFIRMED  en cfcb4f568743f2bd589c2248ac9580a1
+--   HYPOTHESIS_VERDICT_DISCONFIRMED  ko 4aab699ec0a822d1ea5bfa329488dfeb
+--   HYPOTHESIS_VERDICT_DISCONFIRMED  zh b46f42ba73e18c6317b5d40371d8882e
+--   HYPOTHESIS_VERDICT_DISCONFIRMED  ru 5f1958e46e1a670326ee45d153e25523
+--   HYPOTHESIS_VERDICT_UNCLEAR       en 71d1d682d89d890d23f44f0d6302c1a1
+--   HYPOTHESIS_VERDICT_UNCLEAR       ko 02c0a1c7f8155f64eff0102e92382d46
+--   HYPOTHESIS_VERDICT_UNCLEAR       zh f137962517e9f0c194f65d658117c154
+--   HYPOTHESIS_VERDICT_UNCLEAR       ru f187eb407d6c828aa52e1e2335185d17
+--   ONCHAIN_VERDICT_BULLISH          en 41eaaefb7fae3e988c3f96cc98996daa
+--   ONCHAIN_VERDICT_BULLISH          ko 66211850c63f56d5f9b176f720ccefdc
+--   ONCHAIN_VERDICT_BULLISH          zh 0c6d7f5172878e58eb024560678e75f0
+--   ONCHAIN_VERDICT_BULLISH          ru 72fb437aa20dddd83ec1c740a22f970c
+--   ONCHAIN_VERDICT_BEARISH          en 8d4281ab4ff3d7cbe203fcc8389aa886
+--   ONCHAIN_VERDICT_BEARISH          ko 8954122703be69e8995f1c76d5c5f752
+--   ONCHAIN_VERDICT_BEARISH          zh 2107b919a8cd5b7c340f32cd23b977d7
+--   ONCHAIN_VERDICT_BEARISH          ru 2922da833defa7c82b69fb829881e5ca
+--   ONCHAIN_VERDICT_NEUTRAL          en e9bb5320b3890b6747c91b5a71ae5a01
+--   ONCHAIN_VERDICT_NEUTRAL          ko e840e2824320c69f10114701da05cd9b
+--   ONCHAIN_VERDICT_NEUTRAL          zh 62731aafec029b0efffef75e83389228
+--   ONCHAIN_VERDICT_NEUTRAL          ru b682afb908f0352f85bde0e55daa525d
+--   ONCHAIN_FLOW_INFLOW              en 11e445a9e1615c1f795ef6b13068bb01
+--   ONCHAIN_FLOW_INFLOW              ko ea64211db0dd773cca047eba32f76c26
+--   ONCHAIN_FLOW_INFLOW              zh 361ffa7ffe4078ec019f277d1da4b6a5
+--   ONCHAIN_FLOW_INFLOW              ru 4a5ea792ac16f9767d75ec6f90f6ea0a
+--   ONCHAIN_FLOW_OUTFLOW             en ed8d17bb6b19088af6d891a82e5b1eb2
+--   ONCHAIN_FLOW_OUTFLOW             ko f1bb84d1d6e02b1ca5823da3659b7802
+--   ONCHAIN_FLOW_OUTFLOW             zh 37cc0a9a0c61ecbde130218271bb8ffe
+--   ONCHAIN_FLOW_OUTFLOW             ru 3e9aaf377d99b5346973128e7bc7be61
+--   ONCHAIN_FLOW_NEUTRAL             en e9bb5320b3890b6747c91b5a71ae5a01
+--   ONCHAIN_FLOW_NEUTRAL             ko e840e2824320c69f10114701da05cd9b
+--   ONCHAIN_FLOW_NEUTRAL             zh 62731aafec029b0efffef75e83389228
+--   ONCHAIN_FLOW_NEUTRAL             ru b11537776eb0df25edffcd6f0af4b86e
+--   DRY_POWDER_SIGNAL_EXPANDING      en 1c9861d5cf1799b46578652b62ce1d49
+--   DRY_POWDER_SIGNAL_EXPANDING      ko c803c6b557b2ec7a8cc1b33107c73ab9
+--   DRY_POWDER_SIGNAL_EXPANDING      zh c5ef3fdb4ee4aa3e715d228d8429e944
+--   DRY_POWDER_SIGNAL_EXPANDING      ru 5052117529a6566901ce2e9f589540aa
+--   DRY_POWDER_SIGNAL_CONTRACTING    en 9553d04b13de5c10f37bac13c96eea23
+--   DRY_POWDER_SIGNAL_CONTRACTING    ko eaa70a3309e4ae6aead67e908609e78c
+--   DRY_POWDER_SIGNAL_CONTRACTING    zh 5ee5e228a0365fc6c50017bd730c3fdf
+--   DRY_POWDER_SIGNAL_CONTRACTING    ru df8b6bc87b06ee68729414a54ec25e9d
+--   DRY_POWDER_SIGNAL_NEUTRAL        en e9bb5320b3890b6747c91b5a71ae5a01
+--   DRY_POWDER_SIGNAL_NEUTRAL        ko e840e2824320c69f10114701da05cd9b
+--   DRY_POWDER_SIGNAL_NEUTRAL        zh 62731aafec029b0efffef75e83389228
+--   DRY_POWDER_SIGNAL_NEUTRAL        ru b11537776eb0df25edffcd6f0af4b86e
 
 -- ===================== PROD =====================
 insert into lhq_labels (key, locale, value) values
@@ -60,7 +108,55 @@ insert into lhq_labels (key, locale, value) values
   ('SEO_HOURS_A2','en','The page converts every window to your time zone, including the daylight saving moves of London and New York, so you can see when each one falls for you.'),
   ('SEO_HOURS_A2','ko','이 페이지는 런던과 뉴욕의 서머타임 이동을 포함해 모든 시간대를 사용자의 시간대로 변환하므로, 각 시간대가 언제인지 바로 볼 수 있습니다.'),
   ('SEO_HOURS_A2','zh','本页会把每个时段换算成您的时区，包括伦敦和纽约的夏令时调整，让您看到每个时段对您来说在何时。'),
-  ('SEO_HOURS_A2','ru','Страница переводит каждое окно в ваш часовой пояс с учётом перехода Лондона и Нью-Йорка на летнее время, чтобы вы видели, когда каждое из них наступает для вас.')
+  ('SEO_HOURS_A2','ru','Страница переводит каждое окно в ваш часовой пояс с учётом перехода Лондона и Нью-Йорка на летнее время, чтобы вы видели, когда каждое из них наступает для вас.'),
+  ('HYPOTHESIS_VERDICT_CONFIRMED','en','Confirmed'),
+  ('HYPOTHESIS_VERDICT_CONFIRMED','ko','확인됨'),
+  ('HYPOTHESIS_VERDICT_CONFIRMED','zh','已证实'),
+  ('HYPOTHESIS_VERDICT_CONFIRMED','ru','Подтверждено'),
+  ('HYPOTHESIS_VERDICT_DISCONFIRMED','en','Disconfirmed'),
+  ('HYPOTHESIS_VERDICT_DISCONFIRMED','ko','반증됨'),
+  ('HYPOTHESIS_VERDICT_DISCONFIRMED','zh','已否定'),
+  ('HYPOTHESIS_VERDICT_DISCONFIRMED','ru','Опровергнуто'),
+  ('HYPOTHESIS_VERDICT_UNCLEAR','en','Unclear'),
+  ('HYPOTHESIS_VERDICT_UNCLEAR','ko','불분명'),
+  ('HYPOTHESIS_VERDICT_UNCLEAR','zh','不明确'),
+  ('HYPOTHESIS_VERDICT_UNCLEAR','ru','Неясно'),
+  ('ONCHAIN_VERDICT_BULLISH','en','Bullish'),
+  ('ONCHAIN_VERDICT_BULLISH','ko','강세'),
+  ('ONCHAIN_VERDICT_BULLISH','zh','看涨'),
+  ('ONCHAIN_VERDICT_BULLISH','ru','Бычий'),
+  ('ONCHAIN_VERDICT_BEARISH','en','Bearish'),
+  ('ONCHAIN_VERDICT_BEARISH','ko','약세'),
+  ('ONCHAIN_VERDICT_BEARISH','zh','看跌'),
+  ('ONCHAIN_VERDICT_BEARISH','ru','Медвежий'),
+  ('ONCHAIN_VERDICT_NEUTRAL','en','Neutral'),
+  ('ONCHAIN_VERDICT_NEUTRAL','ko','중립'),
+  ('ONCHAIN_VERDICT_NEUTRAL','zh','中性'),
+  ('ONCHAIN_VERDICT_NEUTRAL','ru','Нейтральный'),
+  ('ONCHAIN_FLOW_INFLOW','en','Inflow'),
+  ('ONCHAIN_FLOW_INFLOW','ko','유입'),
+  ('ONCHAIN_FLOW_INFLOW','zh','流入'),
+  ('ONCHAIN_FLOW_INFLOW','ru','Приток'),
+  ('ONCHAIN_FLOW_OUTFLOW','en','Outflow'),
+  ('ONCHAIN_FLOW_OUTFLOW','ko','유출'),
+  ('ONCHAIN_FLOW_OUTFLOW','zh','流出'),
+  ('ONCHAIN_FLOW_OUTFLOW','ru','Отток'),
+  ('ONCHAIN_FLOW_NEUTRAL','en','Neutral'),
+  ('ONCHAIN_FLOW_NEUTRAL','ko','중립'),
+  ('ONCHAIN_FLOW_NEUTRAL','zh','中性'),
+  ('ONCHAIN_FLOW_NEUTRAL','ru','Нейтрально'),
+  ('DRY_POWDER_SIGNAL_EXPANDING','en','Expanding'),
+  ('DRY_POWDER_SIGNAL_EXPANDING','ko','확대'),
+  ('DRY_POWDER_SIGNAL_EXPANDING','zh','扩张'),
+  ('DRY_POWDER_SIGNAL_EXPANDING','ru','Растёт'),
+  ('DRY_POWDER_SIGNAL_CONTRACTING','en','Contracting'),
+  ('DRY_POWDER_SIGNAL_CONTRACTING','ko','축소'),
+  ('DRY_POWDER_SIGNAL_CONTRACTING','zh','收缩'),
+  ('DRY_POWDER_SIGNAL_CONTRACTING','ru','Сокращается'),
+  ('DRY_POWDER_SIGNAL_NEUTRAL','en','Neutral'),
+  ('DRY_POWDER_SIGNAL_NEUTRAL','ko','중립'),
+  ('DRY_POWDER_SIGNAL_NEUTRAL','zh','中性'),
+  ('DRY_POWDER_SIGNAL_NEUTRAL','ru','Нейтрально')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
 
 -- ===================== DEV =====================
@@ -92,5 +188,53 @@ insert into lhq_dev_labels (key, locale, value) values
   ('SEO_HOURS_A2','en','The page converts every window to your time zone, including the daylight saving moves of London and New York, so you can see when each one falls for you.'),
   ('SEO_HOURS_A2','ko','이 페이지는 런던과 뉴욕의 서머타임 이동을 포함해 모든 시간대를 사용자의 시간대로 변환하므로, 각 시간대가 언제인지 바로 볼 수 있습니다.'),
   ('SEO_HOURS_A2','zh','本页会把每个时段换算成您的时区，包括伦敦和纽约的夏令时调整，让您看到每个时段对您来说在何时。'),
-  ('SEO_HOURS_A2','ru','Страница переводит каждое окно в ваш часовой пояс с учётом перехода Лондона и Нью-Йорка на летнее время, чтобы вы видели, когда каждое из них наступает для вас.')
+  ('SEO_HOURS_A2','ru','Страница переводит каждое окно в ваш часовой пояс с учётом перехода Лондона и Нью-Йорка на летнее время, чтобы вы видели, когда каждое из них наступает для вас.'),
+  ('HYPOTHESIS_VERDICT_CONFIRMED','en','Confirmed'),
+  ('HYPOTHESIS_VERDICT_CONFIRMED','ko','확인됨'),
+  ('HYPOTHESIS_VERDICT_CONFIRMED','zh','已证实'),
+  ('HYPOTHESIS_VERDICT_CONFIRMED','ru','Подтверждено'),
+  ('HYPOTHESIS_VERDICT_DISCONFIRMED','en','Disconfirmed'),
+  ('HYPOTHESIS_VERDICT_DISCONFIRMED','ko','반증됨'),
+  ('HYPOTHESIS_VERDICT_DISCONFIRMED','zh','已否定'),
+  ('HYPOTHESIS_VERDICT_DISCONFIRMED','ru','Опровергнуто'),
+  ('HYPOTHESIS_VERDICT_UNCLEAR','en','Unclear'),
+  ('HYPOTHESIS_VERDICT_UNCLEAR','ko','불분명'),
+  ('HYPOTHESIS_VERDICT_UNCLEAR','zh','不明确'),
+  ('HYPOTHESIS_VERDICT_UNCLEAR','ru','Неясно'),
+  ('ONCHAIN_VERDICT_BULLISH','en','Bullish'),
+  ('ONCHAIN_VERDICT_BULLISH','ko','강세'),
+  ('ONCHAIN_VERDICT_BULLISH','zh','看涨'),
+  ('ONCHAIN_VERDICT_BULLISH','ru','Бычий'),
+  ('ONCHAIN_VERDICT_BEARISH','en','Bearish'),
+  ('ONCHAIN_VERDICT_BEARISH','ko','약세'),
+  ('ONCHAIN_VERDICT_BEARISH','zh','看跌'),
+  ('ONCHAIN_VERDICT_BEARISH','ru','Медвежий'),
+  ('ONCHAIN_VERDICT_NEUTRAL','en','Neutral'),
+  ('ONCHAIN_VERDICT_NEUTRAL','ko','중립'),
+  ('ONCHAIN_VERDICT_NEUTRAL','zh','中性'),
+  ('ONCHAIN_VERDICT_NEUTRAL','ru','Нейтральный'),
+  ('ONCHAIN_FLOW_INFLOW','en','Inflow'),
+  ('ONCHAIN_FLOW_INFLOW','ko','유입'),
+  ('ONCHAIN_FLOW_INFLOW','zh','流入'),
+  ('ONCHAIN_FLOW_INFLOW','ru','Приток'),
+  ('ONCHAIN_FLOW_OUTFLOW','en','Outflow'),
+  ('ONCHAIN_FLOW_OUTFLOW','ko','유출'),
+  ('ONCHAIN_FLOW_OUTFLOW','zh','流出'),
+  ('ONCHAIN_FLOW_OUTFLOW','ru','Отток'),
+  ('ONCHAIN_FLOW_NEUTRAL','en','Neutral'),
+  ('ONCHAIN_FLOW_NEUTRAL','ko','중립'),
+  ('ONCHAIN_FLOW_NEUTRAL','zh','中性'),
+  ('ONCHAIN_FLOW_NEUTRAL','ru','Нейтрально'),
+  ('DRY_POWDER_SIGNAL_EXPANDING','en','Expanding'),
+  ('DRY_POWDER_SIGNAL_EXPANDING','ko','확대'),
+  ('DRY_POWDER_SIGNAL_EXPANDING','zh','扩张'),
+  ('DRY_POWDER_SIGNAL_EXPANDING','ru','Растёт'),
+  ('DRY_POWDER_SIGNAL_CONTRACTING','en','Contracting'),
+  ('DRY_POWDER_SIGNAL_CONTRACTING','ko','축소'),
+  ('DRY_POWDER_SIGNAL_CONTRACTING','zh','收缩'),
+  ('DRY_POWDER_SIGNAL_CONTRACTING','ru','Сокращается'),
+  ('DRY_POWDER_SIGNAL_NEUTRAL','en','Neutral'),
+  ('DRY_POWDER_SIGNAL_NEUTRAL','ko','중립'),
+  ('DRY_POWDER_SIGNAL_NEUTRAL','zh','中性'),
+  ('DRY_POWDER_SIGNAL_NEUTRAL','ru','Нейтрально')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
