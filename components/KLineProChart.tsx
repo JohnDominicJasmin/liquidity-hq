@@ -4164,12 +4164,15 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
   const handleTool = (toolId: string) => {
     const chart = chartRef.current;
     if (!chart) return;
-    if (activeTool === toolId) {
-      /* T1 (PM's review, 2026-12-25): picking the same tool again cancels only the line still being drawn, the last one this toolbar started, by its own id.
-         Removing by name took every line of that tool, and onRemoved saved the emptied list. A finished line resets activeTool in onDrawEnd, so an active
-         tool always means its newest overlay is unfinished. */
-      const pending = userDrawOverlayIds.current.pop();
-      if (pending) chart.removeOverlay({ id: pending });
+    /* T1 (PM's review, 2026-12-25): picking the same tool again cancels only the line still being drawn, the last one this toolbar started, by its own id.
+       Removing by name took every line of that tool, and onRemoved saved the emptied list. A line is unfinished while klinecharts' currentStep is not -1
+       (finished); when the tool's last line is already finished (a two-point line whose onDrawEnd did not reset the tool), the pick starts a new line. */
+    const pending = userDrawOverlayIds.current[userDrawOverlayIds.current.length - 1];
+    const pendingOverlay = pending ? chart.getOverlays({ id: pending }).find(o => o.id === pending) : undefined;
+    const unfinished = !!pendingOverlay && (pendingOverlay as { currentStep?: number }).currentStep !== -1;
+    if (activeTool === toolId && unfinished) {
+      userDrawOverlayIds.current.pop();
+      chart.removeOverlay({ id: pending });
       setActiveTool(null);
     } else {
       const owner = coinRef.current;   // the drawing belongs to the coin it was started on, whatever the chart shows when it ends
