@@ -65,6 +65,8 @@ interface PassEntry {
   /** Stale-while-revalidate: past `ttlMs` and up to this much longer the held body is answered AT ONCE (marked `x-data-stale: 1` with its true age in `x-data-age-ms`) while ONE refresh runs in the background (lib/apiCache.ts cachedRefresh). For a read that is slow when cold and only moves slowly. */
   swrMs?: number;
   fixed?: Record<string, string>;
+  /** X1: the only values a parameter may take (Binance's open-interest periods, Bybit's intervals); anything else is refused with 400 before any upstream call. */
+  allow?: Readonly<Record<string, readonly string[]>>;
   /** #1651: keeps only the fields this entry's one caller reads, applied to the primary body BEFORE it is cached and serialised. */
   trim?: (body: unknown, params: URLSearchParams) => unknown;
   /* #1237 (#1077 split): a per-entry Bybit retry when the primary upstream
@@ -148,7 +150,8 @@ const PASSTHROUGH: Record<string, PassEntry> = {
   'account-ratio-1': { url: 'https://api.bybit.com/v5/market/account-ratio',
                        params: ['symbol', 'period', 'limit'], fixed: { category: 'linear' }, ttlMs: 120_000 },
   'open-interest-1': { url: 'https://api.bybit.com/v5/market/open-interest',
-                       params: ['symbol', 'intervalTime', 'limit'], fixed: { category: 'linear' }, ttlMs: 120_000 },
+                       params: ['symbol', 'intervalTime', 'limit'], fixed: { category: 'linear' }, ttlMs: 120_000,
+                       allow: { intervalTime: ['5min', '15min', '30min', '1h', '4h', '1d'] } },
   'funding-history': { url: 'https://api.bybit.com/v5/market/funding/history',
                        params: ['symbol', 'limit', 'startTime', 'endTime'], fixed: { category: 'linear' }, ttlMs: 900_000, serveStaleMs: 6 * 60 * 60_000 },
 
@@ -271,6 +274,7 @@ const PASSTHROUGH: Record<string, PassEntry> = {
                        } },
   'oi-hist':         { url: 'https://fapi.binance.com/futures/data/openInterestHist',
                        params: ['symbol', 'period', 'limit'], ttlMs: 120_000,
+                       allow: { period: ['5m', '15m', '30m', '1h', '2h', '4h', '1d'] },
                        bybitFallback: {
                          /* lib/useOI1h.ts (the only consumer this route's OI
                           * types feed) already routes each coin to exactly
@@ -509,6 +513,7 @@ export async function GET(req: NextRequest) {
         const v = req.nextUrl.searchParams.get(k);
         if (v != null && v !== '' && !PASSTHROUGH_VALUE.test(v)) return NextResponse.json({ error: `invalid ${k}` }, { status: 400 });
         if ((k === 'symbol' || k === 'symbols') && v != null && v !== '' && !symbolsTracked(v)) return NextResponse.json({ error: `invalid ${k}` }, { status: 400 });
+        if (v != null && v !== '' && entry.allow?.[k] && !entry.allow[k].includes(v)) return NextResponse.json({ error: `invalid ${k}` }, { status: 400 });
       }
       const u = new URL(entry.url);
       for (const [k, v] of Object.entries(entry.fixed ?? {})) u.searchParams.set(k, v);
