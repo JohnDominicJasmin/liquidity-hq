@@ -191,6 +191,7 @@ export const PROD_READONLY_SPECS: ReadonlyArray<{ spec: string; needs: Needs; no
 /** Every other spec, and why it is kept off production. A spec must appear in exactly one
  *  of the two lists; the unit test enforces it. */
 export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
+  'nav-v-cases': 'the owner navigation cases V1-V12 on a runner build: signs in as the A and B fixtures and drives pages; read-only on the server; dispatch-only (QA_SWEEP)',
   'calc-live-fill-3595': 'changes the coin and types nothing on the server; drives /calc on a runner build with the synthetic ticker; dispatch-only',
   'whop-no-outbound': 'counts requests to Whop hosts from a runner build with fake checkout links and signs in as the A and B fixtures; dispatch-only, local database',
   'pay3583-d5-checkout-return': 'signs in as the A and B fixtures and stubs the subscription and entitlement reads; local stack only',
