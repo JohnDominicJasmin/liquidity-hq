@@ -26,7 +26,7 @@ import { detectChannel, SR_BAND_PCT } from '@/lib/strategies/channel';
 import { psarArr, smaArr, type OHLCV } from '@/lib/strategyCore';
 import type { FormingSignal } from '@/lib/formingMarker';
 import Tip from '@/components/Tip';
-import { barsAfter, CLOSE_SKEW_MS, TF_MS, dropFormingBy } from '@/lib/candles';
+import { barsFrom, CLOSE_SKEW_MS, TF_MS, dropFormingBy } from '@/lib/candles';
 import { fetchBybitKlinesRetry } from '@/lib/bybitKlines';
 import { placeLiqLabels, type LiqLevel } from '@/lib/liqLayers';
 import { findIndicator, toCalcParams, DEFAULT_PANE_INDICATORS, type IndicatorEntry } from '@/lib/strategyRegistry';
@@ -2403,7 +2403,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
               // the Arena signal-overload pass removed.
               /* closed candles only (PM's review, 2026-12-25); the live handler recomputes at every close (upsertEmaBar) */
               paSetRef.current(detectStructureSignals(dropFormingBy(bars, b => b.timestamp, TF_MS[tf] ?? 0, Date.now() - CLOSE_SKEW_MS)).slice(-PA_MAX));
-              emaBarsRef.current = bars;
+              emaBarsRef.current = [...bars];   // T4: a copy; the chart keeps and changes the array it was given
               syncEmaRibbon();
             }
             if (bars.length) historyRetryRef.current = 0;
@@ -2598,6 +2598,10 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
             let cancelled = false;
             let live: WebSocket | null = null;
             let reconnected = false;
+            /* T4: while a gap backfill runs, live frames are held and applied after it, newest last, so a backfilled bar never overwrites a newer live one and a live
+               frame never lands before the bars it follows. */
+            let backfilling = false;
+            let held: Array<{ timestamp: number; open: number; high: number; low: number; close: number; volume: number }> = [];
             /* #1572: the time of the last frame of ANY kind (candle or pong), the heartbeat, and the watchdog that replaces a socket
                that has gone quiet. See lib/streamWatch.ts for what was measured. */
             let lastMsgAt = Date.now();
@@ -2613,8 +2617,11 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
               sym: string, interval: string,
               cb: (bar: { timestamp: number; open: number; high: number; low: number; close: number; volume: number }) => void,
             ) => {
-              const since = lastBarTsRef.current;
+              /* The first connect too (T4): history kept from an earlier load can end before now; its newest bar is where the backfill starts. */
+              const chartNewest = chartRef.current?.getDataList()?.at(-1)?.timestamp ?? 0;
+              const since = lastBarTsRef.current || (chartNewest && chartNewest + 2 * (TF_MS[tf] ?? Infinity) < Date.now() ? chartNewest : 0);
               if (!since) return;
+              backfilling = true;
               try {
                 // #1080 (PM/DevOps whole-migration audit): this reconnect
                 // backfill runs precisely when the socket has already proved
@@ -2631,7 +2638,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
                 });
                 if (d === null || cancelled) return;
                 const rows = [...(d.result?.list ?? [])].reverse();
-                const missed = barsAfter(
+                const missed = barsFrom(
                   rows.map(k => ({ timestamp: Number(k[0]), open: +k[1], high: +k[2], low: +k[3], close: +k[4], volume: +k[5] })),
                   since,
                 );
@@ -2654,6 +2661,17 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
                            what happens on the attempts that still fail, and
                            forcing a full history reload here is more
                            machinery than a rare, now-retried failure justifies. */ }
+              finally {
+                backfilling = false;
+                const queued = held.sort((a, b) => a.timestamp - b.timestamp); held = [];
+                for (const bar of queued) {
+                  if (bar.timestamp < lastBarTsRef.current) continue;
+                  lastCloseRef.current = bar.close;
+                  lastBarTsRef.current = bar.timestamp;
+                  upsertEmaBar(bar);
+                  cb(bar);
+                }
+              }
             };
 
             const connect = () => {
@@ -2672,7 +2690,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
                 ws.send(JSON.stringify({ op: 'subscribe', args: [`kline.${iv}.${bybitSym}`] }));
                 stopPing();
                 pingTimer = setInterval(() => { if (ws.readyState === WebSocket.OPEN) ws.send('{"op":"ping"}'); }, BYBIT_PING_EVERY_MS);
-                if (reconnected) void backfillGapBybit(bybitSym, iv, callback);
+                void backfillGapBybit(bybitSym, iv, callback);   // T4: the first connect too (it returns at once when nothing needs filling)
                 reconnected = true;
               };
               ws.onerror = () => setWsStatus('error');
@@ -2707,6 +2725,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
                     low: Number(k.low), close: Number(k.close), volume: Number(k.volume),
                   };
                   if (!liveFrameAllowed()) return; // no history for this load yet, or it failed and the chart is empty: no lone live candle
+                  if (backfilling) { held = [...held.filter(b => b.timestamp !== bar.timestamp), bar]; return; }   // T4: applied after the backfill
                   lastCloseRef.current = bar.close;
                   lastBarTsRef.current = bar.timestamp;
                   upsertEmaBar(bar);
@@ -2800,6 +2819,10 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
             /* False until the first connect completes, so the initial open does
                not trigger a backfill that getBars has already done. */
             let reconnected = false;
+            /* T4: while a gap backfill runs, live frames are held and applied after it, newest last, so a backfilled bar never overwrites a newer live one and a live
+               frame never lands before the bars it follows. */
+            let backfilling = false;
+            let held: Array<{ timestamp: number; open: number; high: number; low: number; close: number; volume: number }> = [];
             let lastMsgAt = Date.now(); // #1572: see the Bybit branch above and lib/streamWatch.ts
             let suspect = false;
 
@@ -2812,8 +2835,11 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
               sym: string, interval: string,
               cb: (bar: { timestamp: number; open: number; high: number; low: number; close: number; volume: number }) => void,
             ) => {
-              const since = lastBarTsRef.current;
+              /* The first connect too (T4): history kept from an earlier load can end before now; its newest bar is where the backfill starts. */
+              const chartNewest = chartRef.current?.getDataList()?.at(-1)?.timestamp ?? 0;
+              const since = lastBarTsRef.current || (chartNewest && chartNewest + 2 * (TF_MS[tf] ?? Infinity) < Date.now() ? chartNewest : 0);
               if (!since) return;                       // nothing streamed yet - getBars owns it
+              backfilling = true;
               try {
                 // #1080 (PM/DevOps whole-migration audit): histSourceRef
                 // defaults to 'bybit' (declared above) and getBars can leave
@@ -2845,7 +2871,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
                   rows = await r.json();
                   if (cancelled) return;
                 }
-                const missed = barsAfter(
+                const missed = barsFrom(
                   rows.map(k => ({ timestamp: Number(k[0]), open: +k[1], high: +k[2], low: +k[3], close: +k[4], volume: +k[5] })),
                   since,
                 );
@@ -2868,6 +2894,17 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
                            what happens on the attempts that still fail, and
                            forcing a full history reload here is more
                            machinery than a rare, now-retried failure justifies. */ }
+              finally {
+                backfilling = false;
+                const queued = held.sort((a, b) => a.timestamp - b.timestamp); held = [];
+                for (const bar of queued) {
+                  if (bar.timestamp < lastBarTsRef.current) continue;
+                  lastCloseRef.current = bar.close;
+                  lastBarTsRef.current = bar.timestamp;
+                  upsertEmaBar(bar);
+                  cb(bar);
+                }
+              }
             };
 
             const connect = () => {
@@ -2889,9 +2926,9 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
                  * kept a hole where the outage was - and a hole in a candle series
                  * is not visibly a hole, it is a chart that looks fine and is wrong.
                  *
-                 * Only after a real gap: `reconnected` is false on the first
-                 * connect, so a normal page load does not fire a second fetch. */
-                if (reconnected) void backfillGap(bnSym, iv, callback);
+                 * The first connect too (T4, PM's review 2026-12-25): it reads only when the chart's newest bar is
+                 * already behind now (history kept from an earlier load), so a normal page load fires no second fetch. */
+                void backfillGap(bnSym, iv, callback);   // T4: the first connect too
                 reconnected = true;
               };
               ws.onerror   = () => setWsStatus('error');
@@ -2910,6 +2947,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
                 const { k } = JSON.parse(e.data as string) as { k: Record<string, string | number> };
                 const bar = { timestamp: Number(k.t), open: Number(k.o), high: Number(k.h), low: Number(k.l), close: Number(k.c), volume: Number(k.v) };
                 if (!liveFrameAllowed()) return; // same gate as the Bybit handler above
+                if (backfilling) { held = [...held.filter(b => b.timestamp !== bar.timestamp), bar]; return; }   // T4: applied after the backfill
                 lastCloseRef.current = bar.close;
                 lastBarTsRef.current = bar.timestamp;
                 upsertEmaBar(bar);
