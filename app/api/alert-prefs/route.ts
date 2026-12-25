@@ -8,6 +8,7 @@ import { bearerToken } from '@/lib/bearerToken';
 import { COINS } from '@/lib/coins';
 import { ARENA_TFS } from '@/lib/limits';
 import { ALERT_COIN_CAP, ALERT_TF_CAP } from '@/lib/alertCaps';
+import { seedAlertDefaults } from '@/lib/alertDefaults';
 
 async function getAuthedUserId(req: NextRequest | Request, askAuth = false): Promise<string | null> {
   const token = bearerToken(req.headers);
@@ -96,11 +97,16 @@ export async function POST(req: NextRequest) {
   if (!userId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
-  let body: { key?: string; muted?: boolean; clearTypeMute?: boolean };
+  let body: { key?: string; muted?: boolean; clearTypeMute?: boolean; seedDefaults?: boolean };
   const capped = await readJsonCapped(req, BODY_CAPS.alertPrefs);
   if (capped.tooLarge) return NextResponse.json({ error: 'Request body too large' }, { status: 413 });
   if (!capped.value || typeof capped.value !== 'object') return NextResponse.json({ ok: false, error: 'Invalid JSON' }, { status: 400 });
-  body = capped.value as { key?: string; muted?: boolean; clearTypeMute?: boolean };
+  body = capped.value as { key?: string; muted?: boolean; clearTypeMute?: boolean; seedDefaults?: boolean };
+  /* The default mutes, the same call push subscribe and the Telegram link make (lib/alertDefaults.ts). Answers the full muted list so the page shows what is stored. */
+  if (body.seedDefaults === true) {
+    const seeded = await seedAlertDefaults(userId);
+    return seeded.ok ? NextResponse.json({ ok: true, muted: seeded.muted }) : NextResponse.json({ ok: false, error: 'Failed to update' }, { status: 503 });
+  }
   const { key, muted, clearTypeMute } = body;
   if (!key || typeof key !== 'string' || key.length > 64) {
     return NextResponse.json({ ok: false, error: 'key required' }, { status: 400 });

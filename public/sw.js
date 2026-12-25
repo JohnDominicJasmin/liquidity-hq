@@ -41,6 +41,8 @@ self.addEventListener('push', e => {
       icon:  '/icons/icon-192.png',
       badge: '/icons/icon-192.png',
       tag:   data.tag ?? 'lhq-alert',
+      /* a new alert for the same coin replaces the old one AND is announced again (PM's review, 2026-12-25); without it the second alert of a coin arrived silently. Safe since push keeps a per-person cooldown. */
+      renotify: true,
       data:  { url: data.url ?? '/' },
     })
   );

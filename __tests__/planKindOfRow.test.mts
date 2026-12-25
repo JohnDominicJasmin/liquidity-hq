@@ -176,7 +176,8 @@ const LADDER_RE = new RegExp(
   ' set\\.add\\(`coin:\\$\\{c\\}`\\);\\s*mutedByUser\\.set\\(uid, set\\);\\s*\\}',
 );
 const PRE_FILTER_RE = new RegExp(
-  `${COIN_SET}\\.filter\\(coin => recipients\\.every\\(r => mutedByUser\\.get\\(r\\.userId\\)\\?\\.has\\(\`coin:\\$\\{coin\\}\`\\)\\)\\)`,
+  /* RE-ANCHORED 2026-12-25 (#3581): the audience is the Telegram recipients PLUS the push users, so the cost pre-filter walks `audience` (`audience.every(uid => ...)`); the old shape walked `recipients.every(r => ...r.userId...)`. The RULE is unchanged: a coin is skipped before fetching only when EVERYONE in the audience has it muted. Both shapes are accepted so the cell follows the property, not the variable. */
+  `${COIN_SET}\\.filter\\(coin => (?:recipients\\.every\\(r => mutedByUser\\.get\\(r\\.userId\\)|audience\\.every\\(uid => mutedByUser\\.get\\(uid\\))\\?\\.has\\(\`coin:\\$\\{coin\\}\`\\)\\)\\)`,
 );
 const PREVIEW_RE = new RegExp(
   `const coins = ${COIN_SET}\\.filter\\(c => !keys\\.has\\(\`coin:\\$\\{c\\}\`\\) && \\(!trialOnly \\|\\|` +
