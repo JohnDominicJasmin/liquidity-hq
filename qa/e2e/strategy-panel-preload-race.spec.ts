@@ -79,7 +79,10 @@ test.describe('Strategy Panel pre-load write race (#1253)', () => {
       // 1. Skeleton, not bare unselected-looking chips, while loading.
       const skeleton = page.locator('[role="status"][aria-live="polite"]', { hasText: /loading your saved strategy/i });
       await expect(skeleton).toBeVisible({ timeout: DELAY_MS - 200 });
-      await expect(page.locator('button.strat-ind-chip')).toHaveCount(0);
+      /* 25 Dec (230e9bf99, row 10): the panel now holds its room while the settings load with PLACEHOLDER chips, each one disabled and out of the tab order. The property of #1253 is unchanged: while loading there is no chip that can be clicked or focused. */
+      await expect(page.locator('button.strat-ind-chip:not([disabled])'), 'a chip that can be clicked exists while the settings are still loading').toHaveCount(0);
+      const placeholders = await page.locator('button.strat-ind-chip').evaluateAll((els) => els.map((e) => ({ disabled: (e as HTMLButtonElement).disabled, tab: e.getAttribute('tabindex') })));
+      expect(placeholders.every((c) => c.disabled && c.tab === '-1'), `every placeholder chip is disabled and out of the tab order (${JSON.stringify(placeholders)})`).toBe(true);
       await expect(page.locator('[data-arena-strategy="custom"]').first()).toBeDisabled();
 
       // 2. A click during the window does nothing and writes nothing - there
