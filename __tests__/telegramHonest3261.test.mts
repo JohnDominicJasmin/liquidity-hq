@@ -32,13 +32,13 @@ type Rec = { userId: string; chatId: string };
 type Th = { fngFear: number; fngGreed: number };
 
 /* ── Fear & Greed ── */
-async function fng(val: number, opts: { recipients: Rec[]; th?: Record<string, Partial<Th>>; muted?: Record<string, string[]>; cool?: Set<string>; ts?: string | null; cls?: string | null }) {
+async function fng(val: number, opts: { recipients: Rec[]; th?: Record<string, Partial<Th>>; muted?: Record<string, string[]>; cool?: Set<string>; ts?: string | null; cls?: string | null; fail?: Set<string> }) {
   const sent: Array<{ to: unknown; text: string }> = []; const cool = opts.cool ?? new Set<string>();
   const body = { data: [{ value: String(val), value_classification: opts.cls === undefined ? 'Fear' : opts.cls, ...(opts.ts === null ? {} : { timestamp: opts.ts ?? '1781136000' }) }] };
   const DEFAULT_THRESHOLDS = cut(ALERT, 'DEFAULT_THRESHOLDS');
   const fn = build<(token: string, rec: Rec[], muted: Map<string, Set<string>>, stamp: string, th: Map<string, Th>) => Promise<string[]>>(ALERT, 'checkFearGreed', ['isMutedFor', 'DEFAULT_THRESHOLDS', 'CD'], {
     readFng, fetch: async () => ({ ok: true, json: async () => body }), onCooldown: (k: string) => cool.has(k), markSent: (k: string) => { cool.add(k); },
-    tg: async (_t: string, to: unknown, text: string) => { sent.push({ to, text }); return { sent: 1 }; }, FNGData: undefined,
+    tg: async (_t: string, to: unknown, text: string) => { sent.push({ to, text }); return { sent: opts.fail?.has(String(to)) ? 0 : 1 }; }, FNGData: undefined,
   });
   void DEFAULT_THRESHOLDS;
   const th = new Map(Object.entries(opts.th ?? {}).map(([u, v]) => [u, { fngFear: 15, fngGreed: 85, ...v }] as const));
@@ -50,26 +50,37 @@ const A: Rec = { userId: 'a', chatId: '101' }, B: Rec = { userId: 'b', chatId: '
 
 test('F1. each account\'s own fear level drives its alert: level 25 and a value of 22 alerts, level 15 does not, a muted account gets none; the message says "Your alert: at or below N" and the value\'s own date', async () => {
   const r = await fng(22, { recipients: [A, B, C], th: { a: { fngFear: 25 }, b: { fngFear: 15 }, c: { fngFear: 25 } }, muted: { c: ['fear_greed'] } });
-  assert.equal(r.sent.length, 1, JSON.stringify(r.sent)); assert.deepEqual(r.sent[0].to, ['101']);
+  /* RE-ANCHORED for #3581 (Q9): one tg() call per chat, so `to` is the chat id itself; the rule (own level, muted gets none, wording, date) is unchanged. */
+  assert.equal(r.sent.length, 1, JSON.stringify(r.sent)); assert.deepEqual(r.sent[0].to, '101');
   const t = r.sent[0].text;
   assert.ok(t.includes('Fear &amp; Greed: 22') && t.includes('Classification: <b>Fear</b>') && t.includes('Your alert: at or below 25\n') && t.includes('Value of: 2026-06-11 (UTC)\n'), t);
   assert.ok(/pessimism, not as a timing signal/.test(t) && !/peak pessimism|euphoria|Extreme Fear|Extreme Greed/.test(t), 'the wording names a peak or an extreme again: ' + t);
   assert.deepEqual(r.fired, ['Fear & Greed fear (22)']);
 });
 
-test('F2. at a value of 14 both levels alert, in separate messages (one per level), each to its own chat, once; a repeat run sends nothing (per-chat cooldown)', async () => {
+test('F2. at a value of 14 both levels alert, each in its own message to its own chat, once; a repeat run sends nothing (per-chat cooldown)', async () => {
   const cool = new Set<string>(); const th = { a: { fngFear: 25 }, b: { fngFear: 15 } };
-  const first = await fng(14, { recipients: [A, B], th, cool }); assert.equal(first.sent.length, 2); assert.deepEqual(first.sent.map((s) => s.to), [['101'], ['102']]);
+  const first = await fng(14, { recipients: [A, B], th, cool }); assert.equal(first.sent.length, 2); assert.deepEqual(first.sent.map((s) => s.to), ['101', '102']);
   assert.ok(first.sent[0].text.includes('Your alert: at or below 25') && first.sent[1].text.includes('Your alert: at or below 15'));
   assert.deepEqual([...cool].sort(), ['fng_fear_101', 'fng_fear_102'], 'the cooldown is per chat');
   const again = await fng(14, { recipients: [A, B], th, cool }); assert.equal(again.sent.length, 0, 'a second run must not send again');
 });
 
-test('F3. one person\'s level cannot burn another\'s alert: A fires at 22 (level 25), then B (level 25 too but a different chat) is not on cooldown; two accounts sharing a level share ONE message', async () => {
+test('F3. one person\'s level cannot burn another\'s alert: A fires at 22 (level 25), then B (level 25 too but a different chat) is not on cooldown; two accounts sharing a level each get the same message separately', async () => {
   const cool = new Set<string>(['fng_fear_101']);
   const r = await fng(22, { recipients: [A, B], th: { a: { fngFear: 25 }, b: { fngFear: 25 } }, cool });
-  assert.equal(r.sent.length, 1); assert.deepEqual(r.sent[0].to, ['102'], 'A is on cooldown, B still gets its alert');
-  const shared = await fng(22, { recipients: [A, B], th: { a: { fngFear: 25 }, b: { fngFear: 25 } } }); assert.equal(shared.sent.length, 1, 'recipients who share a level share one message'); assert.deepEqual(shared.sent[0].to, ['101', '102']);
+  assert.equal(r.sent.length, 1); assert.deepEqual(r.sent[0].to, '102', 'A is on cooldown, B still gets its alert');
+  /* two accounts at the same level now get the SAME text in two messages (one per chat, so each chat is marked only when its own send worked) */
+  const shared = await fng(22, { recipients: [A, B], th: { a: { fngFear: 25 }, b: { fngFear: 25 } } }); assert.deepEqual(shared.sent.map((s) => s.to), ['101', '102'], 'recipients who share a level each get their own message'); assert.equal(shared.sent[0].text, shared.sent[1].text);
+});
+
+test('F6. (#3581 Q9) a chat is on cooldown only when its own send reached it: a failed chat is not marked and is sent again on the next run; the chat that received it is marked and not sent again', async () => {
+  const cool = new Set<string>(); const th = { a: { fngFear: 25 }, b: { fngFear: 25 } };
+  const first = await fng(22, { recipients: [A, B], th, cool, fail: new Set(['101']) });
+  assert.deepEqual(first.sent.map((s) => s.to), ['101', '102'], 'both were tried'); assert.deepEqual([...cool], ['fng_fear_102'], 'only the chat that received it is marked');
+  const second = await fng(22, { recipients: [A, B], th, cool }); assert.deepEqual(second.sent.map((s) => s.to), ['101'], 'the failed chat is tried again, the reached one is not');
+  assert.deepEqual([...cool].sort(), ['fng_fear_101', 'fng_fear_102']);
+  const none = await fng(22, { recipients: [A], th, cool: new Set<string>(), fail: new Set(['101']) }); assert.deepEqual([...none.cool], [], 'a send that reached nobody marks nothing');
 });
 
 test('F4. greed is the mirror (default 85, "at or above"), the default levels are 15 and 85, and the optional lines are left out when the source sent no date or no wording', async () => {
