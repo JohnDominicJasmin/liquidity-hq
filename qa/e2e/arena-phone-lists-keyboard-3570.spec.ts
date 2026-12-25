@@ -394,17 +394,21 @@ for (const [w, h] of VPS) for (const kind of ['tf', 'layers'] as const) {
     test.setTimeout(300_000);
     const { ctx, page } = await openPhone(browser, 'out', w, h);
     try {
-      await ctx.addInitScript(() => { const back = history.back.bind(history); history.back = () => { setTimeout(() => back(), 150); }; });
+      await ctx.addInitScript(() => { const back = history.back.bind(history); const w = window as unknown as { __backs?: number }; w.__backs = 0; history.back = () => { w.__backs = (w.__backs ?? 0) + 1; setTimeout(() => back(), 150); }; });
       await toArena(page, 'out');
       const opener = kind === 'tf' ? arrowBtn(page) : layersBtn(page);
       const found = await tabTo(page, kind === 'tf' ? isArrow : isLayers);
       expect(found.hit, `Tab never reached the ${kind} button`).not.toBeNull();
       const failures: string[] = [];
+      let backsSeen = 0;
       for (let i = 1; i <= 10; i++) {
         const first = await enterOpens(page, opener, kind);
         if (!first.shown) { failures.push(`round ${i}: the list did not open the first time`); break; }
         await page.keyboard.press('Escape');
         await page.keyboard.press('Enter');          /* at once: the deferred popstate of the close is still on its way */
+        const backs = await page.evaluate(() => (window as unknown as { __backs?: number }).__backs ?? 0);
+        if (backs <= backsSeen) failures.push(`round ${i}: closing the list did not call history.back (the forced order did not happen: this round proves nothing)`);
+        backsSeen = backs;
         await page.waitForTimeout(700);              /* it has arrived by now */
         const open = (await menuOf(page).count()) === 1 && (await opener.getAttribute('aria-expanded')) === 'true';
         console.log(`[KB3570-K4] ${w}x${h} ${kind} round ${i}: open after the late popstate = ${open}`);
