@@ -50,7 +50,7 @@ export default function PositionSizer({ coin }: { coin: CoinId | '' }) {
     if (p == null) return;
     const byHand = fillPrevCoin.current !== null && fillPrevCoin.current !== coin;
     fillPrevCoin.current = coin;
-    const next = liveFill('calc_ps_fill', coin, String(p), entry, byHand);
+    const next = liveFill('calc_ps_fill', coin, String(p), entry, byHand, false);
     if (next !== null) setEntry(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [coin, livePriceNow == null]);
