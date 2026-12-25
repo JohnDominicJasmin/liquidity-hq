@@ -66,7 +66,7 @@ async function lines(page: Page) {
     const tops = Array.from(new Set(Array.from(range.getClientRects()).filter((r) => r.width > 0).map((r) => Math.round(r.top))));
     const pr = p.getBoundingClientRect(); const br = box.getBoundingClientRect();
     return { text: (p.textContent ?? '').replace(/\s+/g, ' ').trim(), verdict: verdict?.getAttribute('data-verdict') ?? null, lineCount: tops.length, scrollWidth: p.scrollWidth, clientWidth: p.clientWidth,
-      textRight: Math.max(...Array.from(range.getClientRects()).map((r) => r.right)), pRight: pr.right, boxRight: br.right, boxLeft: br.left, innerWidth: window.innerWidth, docScrollWidth: document.documentElement.scrollWidth };
+      textRight: Math.max(...Array.from(range.getClientRects()).map((r) => r.right)), htmlLang: document.documentElement.lang, dataLang: document.documentElement.getAttribute('data-lang'), storedLang: (() => { try { return localStorage.getItem('lhq_lang_v1'); } catch { return null; } })(), pRight: pr.right, boxRight: br.right, boxLeft: br.left, innerWidth: window.innerWidth, docScrollWidth: document.documentElement.scrollWidth };
   });
 }
 
@@ -94,6 +94,8 @@ for (const side of ['buy', 'sell'] as const) for (const [lang, theme] of [['en',
       await expect(page.locator('[data-testid="strategy-call-reason"]').first(), 'no call box with a reason on screen after picking VWAP reclaim').toBeVisible({ timeout: 45_000 });
       await page.waitForTimeout(4000);
       const m = await lines(page);
+      const api = await page.evaluate(async () => { const o: Record<string, string | null> = {}; for (const lc of ['en', 'ru']) { try { const j = await (await fetch('/api/labels?locale=' + lc, { cache: 'no-store' })).json(); const d = j.labels ?? j; o[lc + '.BUY'] = d.STRAT_VWAP_ENDED_BUY ?? null; o[lc + '.SELL'] = d.STRAT_VWAP_ENDED_SELL ?? null; } catch (e) { o[lc] = 'ERR ' + String(e); } } return o; });
+      say(`[ENDED3564-API] ${side} ${lang} ${theme}: ${JSON.stringify(api)}`);
       expect(m, 'the call box could not be measured').not.toBeNull();
       const shown = norm(m!.text);
       const which = shown === WORDS[side].en ? 'en' : shown === WORDS[side].ru ? 'ru' : shown.startsWith(GENERIC_EN) ? 'generic' : 'other';
