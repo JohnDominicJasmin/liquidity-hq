@@ -10258,7 +10258,8 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-below-chart { display: contents; }
   .arena-ws-rail > * { order: 60; }
   /* THE FIRST-VISIT SOUND QUESTION IS NEAR THE END OF THE COLUMN (CLS, QA 2026-12-22: it arrives after the settings load, and above the Confluence score it pushed the score, the read panel and Ask AI down 92 px). Under the read it moves only Ask AI. */
-  .arena-ws-rail > [data-pane="ai-read"][data-seq="1"], .arena-ws-rail > [data-pane="ai-read"][data-seq="1"] > * { order: 90; }
+  /* THE FIRST-VISIT SOUND QUESTION COMES AFTER THE ASK BUTTON (PM, 2026-12-24): it arrives about a second after the first paint, and above the Ask button it pushed that button 98 px down (0.013 at 981 px). Below it, nothing that is on screen moves when it arrives. */
+  .arena-ws-rail > [data-pane="ai-read"][data-seq="1"], .arena-ws-rail > [data-pane="ai-read"][data-seq="1"] > * { order: 1000; }
   .arena-below-chart > [data-arena-part="read-buttons"] { order: 10; }
   /* The row is 138 px once Set alert arrives (it wraps to a third line in the 320 px column); the room is kept from the first paint. */
   .arena-ws-rail .arena-run-row { min-height: 138px; align-content: flex-start; }

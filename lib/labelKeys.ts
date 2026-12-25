@@ -760,6 +760,8 @@ export const LABEL_KEYS = [
   'STRAT_VWAP_BUY',
   'STRAT_VWAP_SELL',
   'STRAT_VWAP_WAIT',
+  'STRAT_VWAP_ENDED_BUY',
+  'STRAT_VWAP_ENDED_SELL',
   'STRAT_RSIDIV_NAME',
   'STRAT_RSIDIV_DESC',
   'STRAT_RSIDIV_BUY',
@@ -4554,6 +4556,9 @@ export const LABEL_KEYS = [
   /* Item 10: what a buyer is told BEFORE paying, on /upgrade - when the
      subscription starts, that payments are final, and who they are buying from. */
   'UPGRADE_PURCHASE_TERMS_NOTE',
+  'UPGRADE_RENEWAL_NOTE_MONTHLY',
+  'UPGRADE_RENEWAL_NOTE_ANNUAL',
+  'UPGRADE_RENEWAL_NOTE_FORTNIGHTLY',
   'UPGRADE_SELLER_IDENTITY_NOTE',
 
   /* #1818 option D: Draw Structure. The copy carries the whole product position, so it lives
