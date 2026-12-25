@@ -10,6 +10,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import * as nodeModule from 'node:module';
 import { fredActual, FRED_CFG } from '../lib/econActual.ts';
 import { en, ko, zh, ru } from '../lib/i18n/dictionaries.ts';
@@ -92,8 +93,9 @@ test('C3. the landing text exists in ko, zh and ru for every English key, and no
 
 /* ───────────── C4 ───────────── */
 test('C4. migration 20261225b: the corrected /econ-calendar and /hours texts, in four languages, in the written shape', () => {
-  const files = readdirSync(new URL('../supabase/migrations/', import.meta.url)).filter((f) => /^20261225b_.*\.sql$/.test(f));
-  assert.equal(files.length, 1, 'migration 20261225b is not in the repository yet (the corrected texts have not arrived)');
+  /* RE-ANCHORED 2026-12-25 (#3593): the file is 20261225b_labels_calendar_hours.sql and its keys are PM's SEO_ECON_* and SEO_HOURS_* (not ECON_CALENDAR_/HOURS_); another file, 20261225b_labels_public_pages.sql, shares the 20261225b prefix and is a different change, so this cell reads the calendar and hours one by name */
+  const files = readdirSync(new URL('../supabase/migrations/', import.meta.url)).filter((f) => /^20261225b_labels_calendar_hours\.sql$/.test(f));
+  assert.equal(files.length, 1, 'migration 20261225b_labels_calendar_hours is not in the repository (the corrected texts have not arrived)');
   const sql = read(`supabase/migrations/${files[0]}`);
   const iProd = sql.indexOf('insert into lhq_labels'), iDev = sql.indexOf('insert into lhq_dev_labels');
   assert.ok(iProd >= 0 && iDev > iProd, 'one insert into lhq_labels (PROD) and then one into lhq_dev_labels (DEV) are expected');
@@ -103,16 +105,16 @@ test('C4. migration 20261225b: the corrected /econ-calendar and /hours texts, in
   const rowsOf = (txt: string): Row[] => [...txt.matchAll(rowRe)].map((m) => [m[1], m[2], m[3].replace(/''/g, "'")]);
   const prod = rowsOf(sql.slice(iProd, iDev)), dev = rowsOf(sql.slice(iDev));
   assert.ok(prod.length >= 4, 'no rows were read from the PROD block');
-  assert.equal([...sql.matchAll(/^\('/gm)].length, prod.length + dev.length, 'a row start was not read by the row regex (an unescaped quote?)');
+  assert.equal([...sql.matchAll(/^\s*\('/gm)].length, prod.length + dev.length, 'a row start was not read by the row regex (an unescaped quote?)');
   assert.deepEqual(prod, dev, 'the PROD and DEV blocks differ');
-  for (const block of [sql.slice(iProd, iDev), sql.slice(iDev)]) assert.match(block.trimEnd(), /on conflict \(key, locale\) do update set value = excluded\.value(, updated_at = now\(\))?;$/, 'each block ends with the upsert clause');
+  for (const block of [sql.slice(iProd, iDev), sql.slice(iDev)]) assert.match(block.split('\n').filter((l) => !l.trim().startsWith('--')).join('\n').trimEnd(), /on conflict \(key, locale\) do update set value = excluded\.value(, updated_at = now\(\))?;$/, 'each block ends with the upsert clause');
   const code = sql.split('\n').filter((l) => !l.trim().startsWith('--')).join('\n').replace(rowRe, '(row)');
   assert.deepEqual([...code.matchAll(/\b(insert|update|delete|drop|alter|truncate|create|grant|revoke)\b/gi)].map((m) => m[1].toLowerCase()), ['insert', 'update', 'insert', 'update'], 'only the two upserts may run');
   const EN = JSON.parse(read('lib/labelDefaults.en.json')) as Record<string, string>;
   const keys = [...new Set(prod.map((r) => r[0]))];
   const bad: string[] = [];
   for (const k of keys) {
-    if (!/^(ECON_CALENDAR|HOURS)_/.test(k)) bad.push(`${k}: not a /econ-calendar or /hours key`);
+    if (!/^SEO_(ECON|HOURS)_/.test(k)) bad.push(`${k}: not a /econ-calendar or /hours key`);
     const v = (l: string) => { const r = prod.filter((x) => x[0] === k && x[1] === l); if (r.length !== 1) bad.push(`${k}/${l}: ${r.length} rows`); return r[0]?.[2] ?? ''; };
     const en = v('en');
     if (en !== EN[k]) bad.push(`${k}/en differs from lib/labelDefaults.en.json`);
@@ -126,4 +128,12 @@ test('C4. migration 20261225b: the corrected /econ-calendar and /hours texts, in
     }
   }
   assert.deepEqual(bad, []);
+  /* PM's spec names exactly these keys */
+  assert.deepEqual(keys.slice().sort(), ['SEO_ECON_A2', 'SEO_ECON_A4', 'SEO_ECON_P2', 'SEO_ECON_Q2', 'SEO_ECON_Q4', 'SEO_HOURS_A1', 'SEO_HOURS_A2'], 'the migration carries other keys than PM\'s spec names');
+  /* the md5 per row the file's header promises must be the md5 of the stored value (PM checks them after applying) */
+  const md5 = (s: string) => createHash('md5').update(s, 'utf8').digest('hex');
+  const claimed = [...sql.matchAll(/^--\s+(SEO_[A-Z0-9_]+)\s+([a-z]{2})\s+([0-9a-f]{32})\s*$/gm)].map((m) => [m[1], m[2], m[3]]);
+  assert.ok(claimed.length >= prod.length, `the header lists ${claimed.length} md5 lines for ${prod.length} rows`);
+  const wrong = claimed.filter(([k, l, h]) => { const r = prod.find((x) => x[0] === k && x[1] === l); return !r || md5(r[2]) !== h; }).map((c) => c.slice(0, 2).join('/'));
+  assert.deepEqual(wrong, [], 'rows whose stored value does not match the md5 in the header');
 });
