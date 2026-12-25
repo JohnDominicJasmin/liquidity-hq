@@ -5,6 +5,12 @@ import { test, expect, type Page } from '@playwright/test';
 import { signedInContext, gotoSignedIn, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
 import { installSyntheticSocket } from './_fixtures';
+import { readFileSync } from 'node:fs';
+
+/* THE CANDLES ARE RECORDED REAL ONES (26 Dec): the runner's synthetic candles hold no divergence that meets the four limits since #3588, so run 51854323071 hovered nothing (a test-data fault). Offline, the app's own clearDivergences on these recordings gives clear divergences at: SOL 4h 29 bars from the end, SOL 1d 33, BTC 4h 52 (visible at 390 px). */
+type Row = [number, string, string, string, string, string, number];
+const REC: Record<string, Record<string, Row[]>> = {}; for (const sym of ['BTCUSDT', 'SOLUSDT']) { REC[sym] = {}; for (const iv of ['4h', '1d']) REC[sym][iv] = JSON.parse(readFileSync(`qa/fixtures/btc-klines-2026-12-25/${sym.toLowerCase()}-${iv}.json`, 'utf8')) as Row[]; }
+const IVMAP: Record<string, string> = { '240': '4h', '4h': '4h', D: '1d', '1d': '1d' };
 
 test.skip(!AUTH_READY, AUTH_SKIP_REASON);
 test.skip(!(process.env.QA_SWEEP || /Local database e2e/i.test(process.env.GITHUB_WORKFLOW ?? '') || process.env.E2E_BASE_URL), 'dispatch-only: runs in the local-database workflow');
@@ -18,9 +24,11 @@ for (const lang of ['en', 'ru'] as const) test(`T16 hover ${lang}: the reversal 
   const ctx = await signedInContext(browser, 'a', { viewport: { width: 390, height: 844 }, theme: 'dark', context: { hasTouch: false } });
   await ctx.addInitScript((l) => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); localStorage.setItem('lhq_lang_v1', l); } catch { /* private */ } }, lang);
   const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);
+  await page.route(/\/api\/market\/klines\?/, async (r) => { const q = new URL(r.request().url()).searchParams; const iv = IVMAP[q.get('interval') ?? '']; const sym = q.get('symbol') ?? ''; const full = iv && REC[sym] ? REC[sym][iv] : undefined; if (!full) return r.fallback(); const end = q.get('end') ? Number(q.get('end')) : Infinity; const slice = full.filter((x) => x[0] <= end).slice(-Number(q.get('limit') ?? 500));
+    if (q.get('source') === 'bybit') await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ retCode: 0, retMsg: 'OK', result: { category: 'linear', symbol: sym, list: slice.slice().reverse().map((x) => [String(x[0]), x[1], x[2], x[3], x[4], x[5], '0']) }, retExtInfo: {}, time: Date.now() }) }); else await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(slice) }); });
   const found: string[] = []; const bad: string[] = []; let hovered = 0;
   try {
-    for (const coin of ['btc', 'eth', 'sol']) for (const tf of ['5m', '15m', '1h']) {
+    for (const [coin, tf] of [['sol', '4h'], ['sol', '1d'], ['btc', '4h']] as Array<[string, string]>) {
       if (hovered >= 6) break;
       await gotoSignedIn(page, `/arena?coin=${coin}&tf=${tf}`); await page.waitForTimeout(8000);
       const box = await page.locator('.klc-canvas').first().boundingBox(); if (!box) continue;
@@ -36,7 +44,7 @@ for (const lang of ['en', 'ru'] as const) test(`T16 hover ${lang}: the reversal 
         if (r.x < 0 || r.x + r.width > 390) bad.push(`${coin} ${tf}: the tooltip spans ${Math.round(r.x)} to ${Math.round(r.x + r.width)} (window 0 to 390)`);
       }
     }
-    expect(hovered, 'CONTROL: no reversal marker could be hovered on the synthetic candles, so nothing was measured').toBeGreaterThanOrEqual(3);
+    expect(hovered, 'CONTROL: no reversal marker could be hovered on the recorded candles, so nothing was measured').toBeGreaterThanOrEqual(3);
     expect(bad, `the hover text is cut off at 390 px (${lang})`).toEqual([]);
   } finally { await ctx.close().catch(() => {}); }
 });
