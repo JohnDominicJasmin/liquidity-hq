@@ -156,7 +156,7 @@ test('M1. planted defects are caught', { timeout: 900_000 }, async () => {
   const made: string[] = [];
   try {
     for (const [name, from, to] of muts) {
-      const out = sweep.replace(from, () => to);
+      const out = sweep.split(from).join(to);   /* EVERY occurrence: the half rule is written twice in the sweep since the heartbeat (its ok flag and the snapshot's if); a mutation of only the first would leave the snapshot rule alone and be 'not caught' */
       assert.notEqual(out, sweep, `mutation did not apply: ${name}`);
       const file = `lib/.mut-hlSweep-${made.length}.ts`; made.push(file);
       writeFileSync(new URL(`../${file}`, import.meta.url), out);

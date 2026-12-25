@@ -56,7 +56,9 @@ test('S1. every route that checks the cron secret is in the job list or in its n
   const jobsWithoutSecret = LIST.jobs.map((j) => j.route).filter((r) => !CHECKS_SECRET.map(routeOf).includes(r));
   assert.deepEqual(jobsWithoutSecret, [], 'a listed job route does not check the cron secret (so it is not a scheduled route)');
   const dup = (xs: string[]) => xs.filter((x, i) => xs.indexOf(x) !== i);
-  assert.deepEqual(dup(LIST.jobs.map((j) => j.id)), []); assert.deepEqual(dup(LIST.jobs.map((j) => j.route)), []); assert.deepEqual(dup(LIST.jobs.map((j) => j.ageKey).filter((k): k is string => !!k)), []);
+  assert.deepEqual(dup(LIST.jobs.map((j) => j.id)), []); /* RE-ANCHORED for the Hyperliquid sweep (job hl-sweep): the market ingest route starts the sweep, and the sweep has its own heartbeat and limit, so that ONE route is listed twice, by the jobs market and hl-sweep and by no other. Any other repeat, or a third job on it, is still a listing mistake. */
+  assert.deepEqual(dup(LIST.jobs.map((j) => j.route)), ['/api/market/ingest'], 'the only route listed twice is the market ingest');
+  assert.deepEqual(LIST.jobs.filter((j) => j.route === '/api/market/ingest').map((j) => j.id).sort(), ['hl-sweep', 'market'], 'the jobs on the market ingest route are market and hl-sweep'); assert.deepEqual(dup(LIST.jobs.map((j) => j.ageKey).filter((k): k is string => !!k)), []);
   assert.deepEqual(dup(LIST.notScheduled.map((n) => n.route)), []); assert.deepEqual(LIST.notScheduled.map((n) => n.route).filter((r) => LIST.jobs.some((j) => j.route === r)), [], 'a route is both a job and not scheduled');
 });
 

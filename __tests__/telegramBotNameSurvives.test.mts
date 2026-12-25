@@ -221,6 +221,8 @@ function loadIngest(src: string, log: string[], tg: () => unknown) {
     '@/lib/marketSnapshot': { writeSnapshot: async () => { log.push('write'); }, readSnapshotChecked: async () => null, mergeCoverage: (_p: unknown, n: unknown) => ({ payload: n, kept: [] }) },
     '@/lib/dryPowderAnalysis': { ensureDryPowderAnalysis: async () => {} }, '@/lib/dryPowderSeries': { ensureDryPowderNumbers: async () => {} },
     '@/lib/telegramBotInfo': { refreshStoredBotInfo: () => { log.push('tg'); return tg(); } },
+    '@/lib/hlSweep': { hlSnapshot: () => {} },   /* #3556's bands warm start, imported by the same route (its own order is pinned in hlLevelsStayWarm1263 I1) */
+    '@/lib/marketWarm': { warmMarketReads: () => {} },   /* #3558's warm-up, imported by the same route (its own order is pinned in marketFirstAnswers I1) */
   };
   new Function('exports', 'module', 'require', transpile(src))(m.exports, m, (id: string) => { if (id in mocks) return mocks[id]; throw new Error(`unexpected import: ${id}`); });
   return m.exports as { POST: (req: Request) => Promise<{ status: number }> };

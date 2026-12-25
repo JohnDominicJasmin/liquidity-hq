@@ -49,6 +49,8 @@ function loadIngest(src: string, log: Log, hl: () => unknown) {
     '@/lib/dryPowderAnalysis': { ensureDryPowderAnalysis: async () => {} },
     '@/lib/dryPowderSeries': { ensureDryPowderNumbers: async () => {} },
     '@/lib/hlSweep': { hlSnapshot: () => { log.push('hl'); return hl(); } },
+    '@/lib/telegramBotInfo': { refreshStoredBotInfo: () => {} },   /* #3559's daily bot-name refresh, imported by the same route (its own order is pinned in telegramBotNameSurvives I1) */
+    '@/lib/marketWarm': { warmMarketReads: () => {} },   /* #3558's warm-up, imported by the same route (its own order is pinned in marketFirstAnswers I1) */
   }) as { POST: (req: Request) => Promise<{ status: number; body: Record<string, unknown> }> };
 }
 const post = (route: ReturnType<typeof loadIngest>, secret: string | null) => route.POST(new Request('http://x/api/market/ingest', { method: 'POST', headers: secret ? { 'x-cron-secret': secret } : {} }));
@@ -100,6 +102,8 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const req = input instanceof Request ? input : new Request(String(input), init);
   const url = new URL(req.url);
   if (url.origin === SUPA && url.pathname === `/rest/v1/${T.hl_census}`) return world.censusError ? json(500, { message: 'census read failed' }) : json(200, world.census.map((address) => ({ address })));
+  /* THE STORED LAST GOOD SWEEP (fix/hl-levels-survive-restart): on production the first hlSnapshot() reads lhq_hl_snapshot once before it decides on a sweep. This world has no stored row, and says so AT ONCE (an empty answer; a write is accepted). Left to the stray-fetch error below, the database client retries the read for about 7 s, the read is cut at RESTORE_TIMEOUT_MS (5 s), and the first sweep started 5 s late: the fixed waits of S2 and M2 ended before it. What is stored and restored is pinned in hlSnapshotSurvivesRestart.test.mts. */
+  if (url.origin === SUPA && url.pathname === `/rest/v1/${T.hl_snapshot}`) return req.method === 'GET' ? json(200, []) : new Response(null, { status: 204 });
   throw new Error(`stray fetch ${req.method} ${req.url} (the venue goes through node:https)`);
 }) as typeof fetch;
 const https = (await import('node:https')).default;
