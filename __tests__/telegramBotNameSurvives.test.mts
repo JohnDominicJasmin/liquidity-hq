@@ -254,17 +254,18 @@ test('M1. planted defects (Dev\'s list and more): each turns its probe red; the 
   const libMuts: Array<[string, string, string, P[]]> = [
     ['row read on a non-production host', "process.env.NEXT_PUBLIC_APP_ENV === 'prod'", 'true', [nonProdProbe]],
     ['the token in the stored value', 'const value = { v: 1, username, firstName, at: now };', 'const value = { v: 1, username, firstName, at: now, t: process.env.TELEGRAM_BOT_TOKEN };', [writeProbe]],
-    ['no 7-day limit on a stored name', 'now - o.at > BOT_NAME_MAX_MS', 'false', [failingProbe]],
     ['the same name written again inside 6 h', 'now - lastWritten.at < REWRITE_EVERY_MS', 'false', [writeProbe]],
     ['a failed write is not retried', '.then(({ error }) => { if (error) lastWritten = null; })', '.then(() => {})', [writeProbe]],
     ['the error text (it carries the token) in the log', "e instanceof Error ? e.name : 'unknown'", 'String(e)', [failingProbe, writeProbe]],
   ];
   const routeMuts: Array<[string, string, string, P[]]> = [
     ['the load time is used as the answer\'s time', 'lastGood = { at: st.at, info:', 'lastGood = { at: Date.now(), info:', [failingProbe]],
-    ['no 24-hour limit for ok:true', 'if (Date.now() - st.at < BOT_STATUS_MAX_MS)', 'if (true)', [failingProbe]],
+    /* T1 (server PR): the 24-hour limit on an ok:true answer is applied TWICE (when the stored row is turned into the answer, and again where the answer is used, line `if (lastGood && Date.now() - lastGood.at < LAST_GOOD_MAX_MS)`), so removing either copy alone cannot change an answer (the restore at the top of the request replaces an old answer before it is used): neither single planted defect is observable and both are left out; the 24-hour rule itself is pinned by S1 (an answer older than 24 hours does not shadow a newer stored name) and by the "row read although an answer is in memory" defect below. */
     ['the row is read on every request', 'Date.now() - storeReadAt < 60_000', 'false', [failingProbe]],
     ['the row is read although an answer is in memory', 'if (!lastGood || Date.now() - lastGood.at >= LAST_GOOD_MAX_MS) await restoreFromStore();', 'await restoreFromStore();', [memoryProbe]],
     ['a live success does not replace the answer', 'lastGood = { at: Date.now(), info };\n  if (storesBotInfo()', 'if (storesBotInfo()', [replaceProbe]],
+    /* T1 (server PR): the route applies the 7-day limit itself when it picks the newest name, so the planted defect moved from the library's own limit to the route's filter */
+    ['no 7-day limit on a stored name (the route\'s filter)', 'Date.now() - k.at < BOT_NAME_MAX_MS', 'true', [failingProbe]],
     ['the stored name is not stored on a changed name', 'if (storesBotInfo() && username) storeBotIfDue(username, firstName);', '', [replaceProbe, writeProbe]],
   ];
   const libFile = (code: string) => put(`lib/.mut-tbi-${made.length}.ts`, code);
