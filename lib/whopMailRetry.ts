@@ -6,10 +6,10 @@
  * has been tried MAX_ATTEMPTS times. No new table and no migration: the mark lives in the row's own JSON body, and clearing it is an
  * update, never a delete.
  */
-import type { getSupabaseAdmin } from './supabase-admin';
-import { T } from './tables';
-import { paymentFailureOpen } from './paymentFailed';
-import { appliedHash, pendingClaimHash } from './whopGrant';
+import type { getSupabaseAdmin } from './supabase-admin.ts';
+import { T } from './tables.ts';
+import { paymentFailureOpen } from './paymentFailed.ts';
+import { appliedHash, pendingClaimHash } from './whopGrant.ts';
 
 type Admin = ReturnType<typeof getSupabaseAdmin>;
 export type OwedMail = { kind: 'payment_failed'; account_id: string; attempts?: number } | { kind: 'pro_waiting'; email: string; why: 'no_account' | 'unconfirmed'; paymentId: string | null; attempts?: number };
