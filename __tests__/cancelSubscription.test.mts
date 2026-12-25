@@ -210,9 +210,9 @@ for (const c of CAN_CANCEL) {
  * which is what let dev push the implementation at all (CONTRIBUTING.md step 0: a pin that blocks dev's push is loosened to a
  * both-trees-green form first, then tightened on dev's pushed branch BEFORE the merge). This is that tightening: the three new
  * fields are required here, so dev omitting one now fails rather than passing quietly. */
-const SUB_FIELDS = ['role', 'lsStatus', 'currentPeriodEnd', 'hasSubscription', 'canCancel', 'canResume', 'provider', 'cancelAtPeriodEnd', 'canceledAt', 'plan', 'testMode', 'paymentFailed'];
+const SUB_FIELDS = ['role', 'lsStatus', 'currentPeriodEnd', 'hasSubscription', 'canCancel', 'canResume', 'provider', 'cancelAtPeriodEnd', 'canceledAt', 'plan', 'testMode', 'paymentFailed', 'renewsAt'];   // #3583: renewsAt (Whop's own next charge date, null when Whop gave none) is the thirteenth
 
-test('G3. the response carries exactly the twelve documented fields, and never the subscription, customer or membership id', async () => {
+test('G3. the response carries exactly the thirteen documented fields, and never the subscription, customer or membership id', async () => {
   reset();
   /* Seeded so the leak checks below have something to find. The membership id is deliberately server-side only:
    * the route neither selects nor returns it, and the stand-in REST layer returns only the selected columns, so
@@ -332,7 +332,14 @@ test('W7. the same two rows the other way round, and a tie is deterministic', as
   seedWhop(UID_A);
   seedMembership(UID_A, { membershipId: 'mem_OLD', received_at: '2026-10-28T10:00:00.000Z', cancel_at_period_end: false });
   seedMembership(UID_A, { membershipId: 'mem_NEW', received_at: '2026-10-28T18:00:00.000Z', cancel_at_period_end: true });
-  assert.equal((await subRoute(TOKEN_A)).body.cancelAtPeriodEnd, true, 'the newest membership is cancelled and the panel says otherwise');
+  /* RE-ANCHORED for #3583 (Q7): "cancelled" only when ALL open memberships are cancelled. The newest is cancelled but an older one still renews, so the panel must say it renews (Cancel stays offered and stops the older one). */
+  assert.equal((await subRoute(TOKEN_A)).body.cancelAtPeriodEnd, false, 'the newest membership is cancelled but an older one still renews: the panel must not say cancelled');
+  /* and when every membership is cancelled it IS cancelled (so a fix that always answers false is caught) */
+  reset();
+  seedWhop(UID_A);
+  seedMembership(UID_A, { membershipId: 'mem_OLD', received_at: '2026-10-28T10:00:00.000Z', cancel_at_period_end: true });
+  seedMembership(UID_A, { membershipId: 'mem_NEW', received_at: '2026-10-28T18:00:00.000Z', cancel_at_period_end: true });
+  assert.equal((await subRoute(TOKEN_A)).body.cancelAtPeriodEnd, true, 'every membership is cancelled and the panel says otherwise');
 
   /* Same timestamp, different keys: the tie-break makes the answer STABLE. Which of the two wins is dev's choice and not
    * asserted here - determinism is the property that was missing, and two identical calls proving equal is what pins it.
@@ -355,7 +362,6 @@ test('W5. the second read happens ONLY for a live Whop Pro - never for a free ro
   for (const c of [
     { name: 'a Lemon Squeezy Pro', row: {} as Row },
     { name: 'a free row', row: { role: 'free' } as Row },
-    { name: 'a lapsed Whop Pro', row: { billing_provider: 'whop', current_period_end: '2020-01-01T00:00:00.000Z' } as Row },
   ]) {
     reset();
     seed(UID_A, c.row);
@@ -365,7 +371,18 @@ test('W5. the second read happens ONLY for a live Whop Pro - never for a free ro
     assert.equal(whopReads().length, 0, `${c.name}: the cancel-state read ran when it should not have`);
     assert.equal(r.body.cancelAtPeriodEnd, false, `${c.name}: a cancel state was reported without being read`);
   }
-  // And the positive control: with a live Whop Pro it DOES run, so the three zeros above are not just a broken counter.
+  /* RE-ANCHORED for #3583 (D1): a lapsed Whop row whose stored role is still Pro DOES read the cancel state now, once: a renewal Whop is still trying to charge leaves the account Free while the membership goes on, and Cancel must stay offered.
+     It reads Free, an open membership is offered Cancel, and a cancelled one is reported as cancelled. */
+  for (const [label, cancelled, want] of [['an open membership', false, { canCancel: true, cancelAtPeriodEnd: false }], ['a cancelled membership', true, { canCancel: false, cancelAtPeriodEnd: true }]] as const) {
+    reset();
+    seed(UID_A, { billing_provider: 'whop', ls_subscription_id: null, ls_status: '', current_period_end: '2020-01-01T00:00:00.000Z' });
+    seedMembership(UID_A, { cancel_at_period_end: cancelled });
+    const lapsed = await subRoute(TOKEN_A);
+    assert.equal(lapsed.body.role, 'free', `a lapsed Whop Pro with ${label} must read Free`);
+    assert.equal(whopReads().length, 1, `a lapsed Whop Pro with ${label}: the cancel state must be read exactly once`);
+    assert.deepEqual({ canCancel: lapsed.body.canCancel, cancelAtPeriodEnd: lapsed.body.cancelAtPeriodEnd }, want, `a lapsed Whop Pro with ${label}`);
+  }
+  // And the positive control: with a live Whop Pro it DOES run, so the zeros above are not just a broken counter.
   reset();
   seedWhop(UID_A);
   seedMembership(UID_A, { cancel_at_period_end: true });
