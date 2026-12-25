@@ -189,10 +189,11 @@ export default function ConfluenceScore(
       label: t('CONFLUENCE_SCORE_FACTOR_CHOPPINESS'),
       weight: 15, active: emaSignal.chopRegime === 'choppy',
     }] : []),
+    // T16: the penalty counts only a clear divergence within the last 10 closed candles (lib/divergence.ts clearDivergences)
     ...(ribbonRead ? [{
       kind: 'penalty' as const,
       label: t('CONFLUENCE_SCORE_FACTOR_RSI_DIVERGENCE'),
-      weight: 15, active: emaSignal.reversalWarnings.length > 0,
+      weight: 15, active: emaSignal.reversalWarnings.some(w => w.barsAgo != null && w.barsAgo <= 10),
     }] : []),
   ];
 
