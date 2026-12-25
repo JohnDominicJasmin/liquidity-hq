@@ -36,10 +36,13 @@ test('T2. EMA hook: a failure keeps a good signal with its age; a loading, error
   for (const prev of [LOADING, { ...good, loading: true }, { ...good, error: 'X' }, { ...good, verdict: 'LOADING' }]) { const r = reduce(prev); assert.equal(r.loading, false); assert.match(String(r.error), /boom/, `${JSON.stringify(prev)}: must be the unavailable state`); assert.equal('staleSince' in r, false); }
   assert.match(ema, /useEffect\(\(\) => \{ if \(!sig\.loading && !sig\.error && sig\.staleSince == null\) lastGoodAtRef\.current = Date\.now\(\); \}, \[sig\]\);/, 'the last-confirmed time stops following the signal once it is stale (or it would read "just now" forever)');
 });
-test('T3. the retry: 45 s after a failure; the old candle-close wait (floored at 5 s) after a success', () => {
-  const expr = must(strat, /timer = setTimeout\(run, (failed \? 45_000 : Math\.max\(5_000, msUntilNextClose\(tfMs, Date\.now\(\)\) \+ 2_000\))\);/, 'strategy retry delay');
-  for (const [failed, until] of [[true, 900_000], [true, 86_400_000], [true, 0], [false, 900_000], [false, 14_400_000], [false, 1_000], [false, 0]] as const) { const got = ev(expr, { failed, tfMs: 1, msUntilNextClose: () => until, Date }) as number; const want = failed ? 45_000 : Math.max(5_000, until + 2_000); assert.equal(got, want, `failed=${failed} until=${until}`); }
-  assert.equal(ev(expr, { failed: true, tfMs: 1, msUntilNextClose: () => 86_400_000, Date }), 45_000, 'a failed 1D read must not wait a day');
+test('T3. the retry: 45 s after a failure; after a success the wait runs to the close PLUS the settle time (CLOSE_SKEW_MS, floored at 5 s)', () => {
+  /* RE-PINNED for E1 (Arena numbers): this pinned "+ 2_000". The rule is the PM statement "at a candle close the verdict never uses the unfinished candle": the klines route hands out the just-closed candle CLOSE_SKEW_MS after the boundary
+     (its cache key rolls then, lib/candles.ts closedCandleKey), so a read earlier than that is served the previous window's body, forming bar included. The wait after a success is therefore at least CLOSE_SKEW_MS past the close, whatever the
+     source spells it as. The behaviour itself is run in __tests__/arenaNumbersE1AtClose.test.mts. */
+  const expr = must(strat, /timer = setTimeout\(run, (failed \? 45_000 : Math\.max\(5_000, msUntilNextClose\(tfMs, Date\.now\(\)\) \+ \w+\))\);/, 'strategy retry delay');
+  for (const [failed, until] of [[true, 900_000], [true, 86_400_000], [true, 0], [false, 900_000], [false, 14_400_000], [false, 1_000], [false, 0]] as const) { const got = ev(expr, { failed, tfMs: 1, msUntilNextClose: () => until, Date, CLOSE_SKEW_MS: 3_000 }) as number; const want = failed ? 45_000 : Math.max(5_000, until + 3_000); assert.equal(got, want, `failed=${failed} until=${until}`); }
+  assert.equal(ev(expr, { failed: true, tfMs: 1, msUntilNextClose: () => 86_400_000, Date, CLOSE_SKEW_MS: 3_000 }), 45_000, 'a failed 1D read must not wait a day');
 });
 test('T4. only a failure sets the mark: successes, "too few candles", coin/timeframe changes build fresh objects without it', () => {
   for (const m of strat.matchAll(/setState\(\{ result: [^;]*?\}\);/g)) assert.equal(/staleSince/.test(m[0]), false, `a success/other state carries the mark: ${m[0].slice(0, 90)}`);
