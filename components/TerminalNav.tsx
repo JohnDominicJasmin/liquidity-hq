@@ -58,6 +58,7 @@ import { SCANNERS, TOOLS, PRIMARY, TAIL, TERMINAL_TABS as ITEMS, screenNameFor, 
 import { getCurrentWindow, getLocalNow } from '@/lib/session';
 import { trText } from '@/lib/marketReadText';
 import { useShowFreeUpgrade } from '@/components/UpgradePill';
+import { isPlainClick } from '@/lib/navClick';
 
 /* Icon paths transcribed from the frames' own ICON map (Dashboard
    2a.dc.html:319-325), not redrawn. viewBox 0 0 20 20, stroked at 1.5 with
@@ -211,6 +212,9 @@ export default function TerminalNav({ onOpenDrawer }: TerminalNavProps) {
             href={item.href}
             className={`tnav-tab${on ? ' on' : ''}`}
             aria-current={on ? 'page' : undefined}
+            /* V4 (navigation plan, 2026-12-25): the tab of the page already open does nothing. On the Arena it pushed a bare /arena entry, so the coin and
+               timeframe kept in the address were lost on the way back, and Back had one extra step. */
+            onClick={e => { if (pathname === item.href && isPlainClick(e)) e.preventDefault(); }}
           >
             <svg width="19" height="19" viewBox="0 0 20 20" fill="none" aria-hidden="true">
               <path d={ICON[item.key]} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -276,6 +280,7 @@ export default function TerminalNav({ onOpenDrawer }: TerminalNavProps) {
                 key={item.path}
                 href={item.path}
                 className={`tnav-item${on ? ' on' : ''}`}
+                onClick={e => { if (pathname === item.path && isPlainClick(e)) e.preventDefault(); }}   // V4: the open page's link changes nothing
                 aria-current={on ? 'page' : undefined}
               >
                 {t(item.labelKey)}
@@ -304,7 +309,7 @@ export default function TerminalNav({ onOpenDrawer }: TerminalNavProps) {
                         key={i.path}
                         href={i.path}
                         className={`tnav-drop-item${isActive(pathname, i.path) ? ' on' : ''}`}
-                        onClick={() => setOpenDrop(null)}
+                        onClick={e => { setOpenDrop(null); if (pathname === i.path && isPlainClick(e)) e.preventDefault(); }}
                       >
                         {t(i.labelKey)}
                       </Link>
@@ -322,6 +327,7 @@ export default function TerminalNav({ onOpenDrawer }: TerminalNavProps) {
                 key={l.path}
                 href={l.path}
                 className={`tnav-item${on ? ' on' : ''}`}
+                onClick={e => { if (pathname === l.path && isPlainClick(e)) e.preventDefault(); }}
                 aria-current={on ? 'page' : undefined}
               >
                 {t(l.labelKey)}
