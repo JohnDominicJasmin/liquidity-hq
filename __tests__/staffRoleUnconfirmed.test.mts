@@ -7,7 +7,7 @@ import { register } from 'node:module';
  *   T1 an existing unconfirmed account: refused, a plain sentence (not empty, not a code, not "undefined"), no admin row written, no mail
  *   T2 an existing confirmed account: added as staff (control for T1)      T3 a new account is created pre-confirmed (the route's own behaviour, unchanged) */
 type W = { users: Array<{ id: string; email: string; email_confirmed_at: string | null }>; admins: Map<string, Record<string, unknown>>; mail: unknown[]; created: unknown[] };
-const w = ((globalThis as unknown as { __staffW?: W }).__staffW ??= { users: [], admins: new Map(), mail: [], created: [] });
+const w = ((globalThis as unknown as { __staffW?: W }).__staffW ??= { users: [], admins: new Map(), mail: [], created: [] } as W);
 const stubs: Record<string, string> = {
   '@/lib/admin-auth': `export const withOwner = (h) => (req, ...rest) => h(req, { user: { id: 'owner-1', email: 'owner@example.test' }, token: 't', role: 'owner' }, ...rest);`,
   '@/lib/adminAudit': `export async function writeAdminAudit() { return true; }`,
