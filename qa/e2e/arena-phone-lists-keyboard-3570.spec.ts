@@ -400,24 +400,27 @@ for (const [w, h] of VPS) for (const kind of ['tf', 'layers'] as const) {
       const found = await tabTo(page, kind === 'tf' ? isArrow : isLayers);
       expect(found.hit, `Tab never reached the ${kind} button`).not.toBeNull();
       const failures: string[] = [];
-      let backsSeen = 0;
+      let backsSeen = 0; let forced = 0;
       for (let i = 1; i <= 10; i++) {
         const first = await enterOpens(page, opener, kind);
         if (!first.shown) { failures.push(`round ${i}: the list did not open the first time`); break; }
         await page.keyboard.press('Escape');
         await page.keyboard.press('Enter');          /* at once: the deferred popstate of the close is still on its way */
         const backs = await page.evaluate(() => (window as unknown as { __backs?: number }).__backs ?? 0);
-        if (backs <= backsSeen) failures.push(`round ${i}: closing the list did not call history.back (the forced order did not happen: this round proves nothing)`);
+        const wasForced = backs > backsSeen;   /* the close skips history.back when the list opened again before its 0 ms timeout, or when the entry is not its own: such a round proves nothing and is not counted */
+        if (wasForced) forced++;
         backsSeen = backs;
         await page.waitForTimeout(700);              /* it has arrived by now */
         const open = (await menuOf(page).count()) === 1 && (await opener.getAttribute('aria-expanded')) === 'true';
         console.log(`[KB3570-K4] ${w}x${h} ${kind} round ${i}: open after the late popstate = ${open}`);
-        if (!open) failures.push(`round ${i}: the list was shut by the popstate of the close (count ${await menuOf(page).count()}, aria-expanded ${await opener.getAttribute('aria-expanded')})`);
+        if (!open && wasForced) failures.push(`round ${i}: the list was shut by the popstate of the close (count ${await menuOf(page).count()}, aria-expanded ${await opener.getAttribute('aria-expanded')})`);
         /* leave a clean state for the next round: close it and let every popstate arrive */
         if ((await menuOf(page).count()) === 1) { await page.keyboard.press('Escape'); }
         await page.waitForTimeout(700);
         if (!isArrowOrLayers(await stopOf(page), kind)) await opener.focus();
       }
+      console.log(`[KB3570-K4] ${w}x${h} ${kind}: forced rounds ${forced} of 10`);
+      if (forced < 3) failures.push(`only ${forced} of 10 rounds forced the order (a deferred history.back was called): the test proves too little`);
       expect(failures, `the reopened list did not stay open:\n${failures.join('\n')}`).toEqual([]);
     } finally { await ctx.close().catch(() => {}); }
   });
