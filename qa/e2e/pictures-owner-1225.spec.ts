@@ -38,7 +38,7 @@ for (const { w, h } of WIDTHS) test(`X1 pictures ${w}: Arena 4h Open Interest ($
     await gotoSignedIn(page, '/arena?coin=btc&tf=4h'); await page.waitForTimeout(12_000);
     await page.screenshot({ path: `${DIR}/x1-oi-4h-${w}-${SHA}-page.png` });
     /* the strip/card that carries the label: the smallest visible element whose own text mentions Open Interest */
-    const label = page.locator('text=/Open Interest|\\bOI\\b/').first();
+    const label = page.locator('text=/Open Interest|\\bOI\\b/ >> visible=true').first();
     const shown = await label.isVisible().catch(() => false);
     console.log(`[PIC] X1 ${w} ${SHA}: label visible ${shown}; text "${shown ? ((await label.innerText().catch(() => '')) || '').replace(/\s+/g, ' ').slice(0, 80) : ''}"`);
     if (shown) { const box = await label.locator('xpath=ancestor::*[self::div or self::section][2]').first().boundingBox().catch(() => null); if (box) await page.screenshot({ path: `${DIR}/x1-oi-4h-${w}-${SHA}-strip.png`, clip: { x: Math.max(0, box.x - 8), y: Math.max(0, box.y - 8), width: Math.min(w, box.width + 16), height: Math.min(h, box.height + 16) } }); }
@@ -57,7 +57,7 @@ for (const { w, h } of WIDTHS) test(`T16 pictures ${w}: RSI reversal marker hove
   const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);
   let taken = 0;
   try {
-    for (const coin of ['btc', 'eth', 'sol']) for (const tf of ['5m', '15m', '1h']) {
+    for (const coin of ['btc', 'eth', 'sol', 'xrp', 'bnb', 'doge']) for (const tf of ['5m', '15m', '1h', '4h']) {
       if (taken >= 2) break;
       await gotoSignedIn(page, `/arena?coin=${coin}&tf=${tf}`); await page.waitForTimeout(8000);
       const box = await page.locator('.klc-canvas').first().boundingBox(); if (!box) continue;
@@ -65,7 +65,7 @@ for (const { w, h } of WIDTHS) test(`T16 pictures ${w}: RSI reversal marker hove
         if (taken >= 2) break;
         const px = o.pixels[0]; if (!px || px.x == null || px.y == null) continue;
         const dir = o.extendData?.dir ?? 'bearish'; const x = box.x + px.x; const y = box.y + px.y + (dir === 'bearish' ? -24 : 24);
-        if (x < 4 || x > w - 4 || y < box.y || y > box.y + box.height) continue;
+        if (x < box.x + 6 || x > box.x + box.width - 6 || y < box.y || y > box.y + box.height) continue;
         await page.mouse.move(x, y); await page.waitForTimeout(300);
         const tip = page.locator('div[style*="position: fixed"][style*="translateX(-50%)"]').filter({ hasText: /./ }).last();
         if (!(await tip.isVisible().catch(() => false))) continue;
