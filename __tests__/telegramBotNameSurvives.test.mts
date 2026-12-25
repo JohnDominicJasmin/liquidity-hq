@@ -221,6 +221,8 @@ function loadIngest(src: string, log: string[], tg: () => unknown) {
     '@/lib/marketSnapshot': { writeSnapshot: async () => { log.push('write'); }, readSnapshotChecked: async () => null, mergeCoverage: (_p: unknown, n: unknown) => ({ payload: n, kept: [] }) },
     '@/lib/dryPowderAnalysis': { ensureDryPowderAnalysis: async () => {} }, '@/lib/dryPowderSeries': { ensureDryPowderNumbers: async () => {} },
     '@/lib/telegramBotInfo': { refreshStoredBotInfo: () => { log.push('tg'); return tg(); } },
+    /* the two warm-ups dev added to the ingest after this test was written (#3556 hlSweep, #3558 marketWarm): stood in, so the route loads; they are not what this test judges */
+    '@/lib/hlSweep': { hlSnapshot: () => { log.push('hl'); } }, '@/lib/marketWarm': { warmMarketReads: () => { log.push('warm'); } },
   };
   new Function('exports', 'module', 'require', transpile(src))(m.exports, m, (id: string) => { if (id in mocks) return mocks[id]; throw new Error(`unexpected import: ${id}`); });
   return m.exports as { POST: (req: Request) => Promise<{ status: number }> };
