@@ -160,16 +160,16 @@ export async function sendAdminAddedEmail(args: AdminAddedArgs): Promise<boolean
   }
 }
 
-/* #1630 N4: sent when a founding place is taken at or past the 50th, to the operations recipients. `closed` says whether the server closed the two
-   founding plans on Whop itself; when it could not, the person reading this closes them by hand. Nobody who paid is refused either way. */
-export async function sendFoundingPlacesAlertEmail(args: { taken: number; seats: number; closed: boolean }): Promise<boolean> {
+/* #1630 N4: sent when a founding place is taken at or past the 50th, to the operations recipients. `hidden` says whether the server hid the two
+   founding plans on Whop itself; when it could not, the person reading this hides them by hand. Nobody who paid is refused either way. */
+export async function sendFoundingPlacesAlertEmail(args: { taken: number; seats: number; hidden: boolean }): Promise<boolean> {
   const apiKey = process.env.BREVO_API_KEY;
   const from = process.env.BREVO_SENDER_EMAIL;
   const to = spikeAlertRecipients();
   if (!apiKey || !from || to.length === 0) return false;
-  const what = args.closed
-    ? 'The server closed the two founding plans on Whop. The site sells the standard price.'
-    : 'The server could NOT close the two founding plans on Whop. Close (hide and set stock 0 on) both founding plans in Whop now; the site already sells the standard price.';
+  const what = args.hidden
+    ? 'The server hid the two founding plans on Whop. The site sells the standard price; founding members can still switch between monthly and yearly.'
+    : 'The server could NOT hide the two founding plans on Whop. Hide both founding plans in Whop now (do not set their stock to 0: founding members still switch on them); the site already sells the standard price.';
   const html = `
     <div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5;color:#111;max-width:520px">
       <h2 style="margin:0 0 12px;font-size:18px">Founding places full</h2>
