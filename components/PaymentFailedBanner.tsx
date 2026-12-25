@@ -9,13 +9,15 @@ import { WHOP_MANAGE_URL } from '@/lib/checkout';
 /* A renewal payment did not go through: said once, at the top of the page, with the way to fix it. Asked only for a paying account,
  * so everybody else costs no request. A failed read shows nothing. */
 export default function PaymentFailedBanner() {
-  const { user, isPro } = useAuth();
+  const { user, isPro, paidLapsed } = useAuth();
+  // A renewal that stays unpaid past the grace time reads Free, and the card update is still offered while Whop may charge it.
+  const paying = isPro || paidLapsed;
   const { t } = useLabels();
   const [failedFor, setFailedFor] = useState<string | null>(null);
   const userId = user?.id ?? null;
 
   useEffect(() => {
-    if (!userId || !isPro) return;
+    if (!userId || !paying) return;
     let alive = true;
     (async () => {
       try {
@@ -28,9 +30,9 @@ export default function PaymentFailedBanner() {
       } catch { /* nothing to say */ }
     })();
     return () => { alive = false; };
-  }, [userId, isPro]);
+  }, [userId, paying]);
 
-  if (!isPro || !userId || failedFor !== userId) return null;
+  if (!paying || !userId || failedFor !== userId) return null;
   return (
     <div role="alert" data-testid="payment-failed-banner" className="notice-row notice-row-warn">
       <span className="notice-row-text">{t('PAYMENT_FAILED_BANNER')}</span>

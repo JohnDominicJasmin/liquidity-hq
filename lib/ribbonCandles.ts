@@ -308,10 +308,16 @@ async function loadEntry(key: string, coin: string, tf: EMASignalTF, nowMs: numb
     /* A LONGER READ REPLACES THE HELD SET ONLY WHEN IT IS READY AND REALLY LONGER than what is held (QA, 2026-12-24: a 299-candle OKX answer replaced a good 499-candle Binance set for every reader, and the 400 and 300 readers got fewer than they asked). OKX serves at most 300 candles, so it is never asked for a long read while a set is held. */
     const longer = (e: CandleEntry | null): e is CandleEntry => !!e && e.ready && e.candles.length > hit.candles.length;
     let up: CandleEntry | null = hit.venue === 'okx' ? null : await readSet(coin, tf, nowMs, target, [hit.venue]);
-    if (!longer(up)) {
+    /* THE ROW RECOVERS (api_health counts failures IN A ROW, and three make it "down" with a daily mail): a long read the held venue gave is reported ok, so a venue switch that was a blip is reset by the
+       next good one instead of adding up for ever. Leaving OKX (the last resort) for Binance futures or Bybit is a return to the normal order, not a failure. */
+    if (longer(up)) reportHealth('candles:long-read', 'market', true, `${coin} ${tf}: ${up.venue} gave the long read`);
+    else {
       const others = await readSet(coin, tf, nowMs, target, CANDLE_VENUE_ORDER.filter(v => v !== hit.venue && v !== 'okx'));
       up = longer(others) ? others : null;
-      if (up) reportHealth('candles:long-read', 'market', false, `${coin} ${tf}: ${hit.venue} did not give the long read, using ${up.venue}`);
+      if (up) {
+        if (hit.venue === 'okx') reportHealth('candles:long-read', 'market', true, `${coin} ${tf}: back from okx to ${up.venue}`);
+        else reportHealth('candles:long-read', 'market', false, `${coin} ${tf}: ${hit.venue} did not give the long read, using ${up.venue}`);
+      }
     }
     if (up) { store(key, coin, tf, up); return up; }
     hit.noLongUntil = nowMs + (hit.venue === 'okx' ? BAR_RETRY_MS : LONG_RETRY_MS);   /* nobody could give a longer read: the held set stays, and it is not asked for again at once */
@@ -321,6 +327,8 @@ async function loadEntry(key: string, coin: string, tf: EMASignalTF, nowMs: numb
   /* A FAILED FETCH IS NEVER CACHED (an empty answer would turn one upstream blip into a whole candle of silence). */
   if (!fresh) return hit ?? null;
   store(key, coin, tf, fresh);
+  /* A FRESH LONG READ THE FIRST VENUE GAVE (a later candle, nothing held) is the same operation succeeding: reported ok too, so a fallback in an earlier candle does not stay red (QA L2). */
+  if (needLong && fresh.venue === CANDLE_VENUE_ORDER[0] && fresh.candles.length > BASE_SET_LIMIT) reportHealth('candles:long-read', 'market', true, `${coin} ${tf}: ${fresh.venue} gave the long read`);
   return fresh;
 }
 

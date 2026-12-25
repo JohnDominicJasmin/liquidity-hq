@@ -42,7 +42,11 @@ async function fetchBars(source: 'binance' | 'binance-futures', symbol: string) 
     { signal: deadlineSignal(12_000) },
   );
   if (!r.ok) throw Object.assign(new Error(`${source} ${r.status}`), { status: r.status });
+  /* When Binance refuses, the route answers 200 with Bybit rows of 6 columns: no quote volume, so every bar would read NaN and the
+   * reading "unknown" would be cached as a success over the last good one. That answer is a failed read (no status, so transient). */
+  if (r.headers.get('X-Data-Source') === 'bybit-fallback') throw new Error(`${source} bybit-fallback`);
   const rows = (await r.json()) as Kline[];
+  if (rows.some(k => !Number.isFinite(parseFloat(k?.[7] as string)))) throw new Error(`${source} rows without quote volume`);
   // Index 7: quote-asset volume (USDT). Index 10: taker-buy quote volume (#361).
   return rows.map(k => ({
     time: k[0],

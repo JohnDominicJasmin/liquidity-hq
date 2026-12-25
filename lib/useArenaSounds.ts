@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { intervalToMs } from './candles.ts';
 import { audioReady, playPing, unlockAudio } from './arenaSound.ts';
-import { pingForSignalChange, readMove, signalIdentity, type Bar } from './arenaSoundTriggers.ts';
+import { pingForSignalChange, readMove, signalIdentity, signalTsOf, type Bar } from './arenaSoundTriggers.ts';
 import { DEFAULT_SOUND_PREFS, type ArenaSoundPrefs } from './arenaSoundPrefs.ts';
 
 /* THE ARENA'S SOUND ALERTS (owner-requested, 2026-11-14). Wires lib/arenaSoundTriggers.ts (the rules) to lib/arenaSound.ts (the tones).
@@ -33,7 +33,7 @@ export function useArenaSounds({ enabled, coin, tf, signal, strategyId = null, p
   const ctxRef = useRef({ enabled, coin, tf, prefs });
   ctxRef.current = { enabled, coin, tf, prefs };
   const lastVolRef = useRef<{ key: string; candle: number } | null>(null);
-  const baseRef = useRef<{ key: string; id: string | null | undefined }>({ key: '', id: undefined });
+  const baseRef = useRef<{ key: string; id: string | null | undefined; newest?: number | null }>({ key: '', id: undefined, newest: null });
   const lastMoveRef = useRef<{ key: string; candle: number } | null>(null);
 
   // Arm the unlock for a visitor who already answered yes: the first click or key press, never before.
@@ -51,15 +51,17 @@ export function useArenaSounds({ enabled, coin, tf, signal, strategyId = null, p
     const key = `${coin}|${tf}|${strategyId ?? ''}`;
     const base = baseRef.current;
     if (base.key !== key) {                      // a new coin or timeframe: start over, remember, never ping
-      baseRef.current = { key, id: loading ? undefined : id };
+      baseRef.current = { key, id: loading ? undefined : id, newest: loading ? null : signalTsOf(id) };
       return;
     }
     if (base.id === undefined) {                 // still waiting for the first finished reading
-      if (!loading) base.id = id;
+      if (!loading) { base.id = id; base.newest = signalTsOf(id); }
       return;
     }
-    const kind = pingForSignalChange(base.id, id);
+    const kind = pingForSignalChange(base.id, id, base.newest);
     base.id = id;
+    const ts = signalTsOf(id);
+    if (ts != null && (base.newest == null || ts > base.newest)) base.newest = ts;   // S1: the newest signal seen for this coin, timeframe and strategy
     if (kind && enabled && ctxRef.current.prefs.on.signal) playPing(kind, { sound: ctxRef.current.prefs.sound, volume: ctxRef.current.prefs.volume });
   }, [coin, tf, strategyId, id, loading, enabled]);
 

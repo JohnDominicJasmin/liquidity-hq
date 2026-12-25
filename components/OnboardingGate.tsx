@@ -1,12 +1,17 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from './AuthProvider';
 import { useOnboarding } from './OnboardingProvider';
 import OnboardingFlow from './OnboardingFlow';
 
+/* Pages that open during the setup as well: the legal pages and the help pages, so a person can read the terms or get help before finishing it. */
+const OPEN_DURING_SETUP = ['/terms', '/privacy', '/disclaimer', '/faq', '/help'];
+
 export default function OnboardingGate({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  const pathname = usePathname() ?? '';
+  const openDuringSetup = OPEN_DURING_SETUP.some((p) => pathname === p || pathname.startsWith(`${p}/`));
   const { user } = useAuth();
   const { state, loaded, loadError, requestTour } = useOnboarding();
   /* ONE-WAY (arena layout shift, #1263). The session read resolves a moment AFTER the first paint, so `user` is null on the first render and the page renders; when the user then arrives with the
@@ -14,8 +19,8 @@ export default function OnboardingGate({ children }: { children: React.ReactNode
      mounted twice, +0.029 to +0.095). Once the page has rendered it is never taken away for an UNRESOLVED read: the stub is for a mount that begins with the user already known. A resolved
      incomplete profile still gets the wizard, and a failed read still does not block. */
   const [pageRendered, setPageRendered] = useState(false);
-  const showStub = !!user && !loadError && !loaded && !pageRendered;
-  const showWizard = !!user && !loadError && loaded && !state.profileComplete;
+  const showStub = !openDuringSetup && !!user && !loadError && !loaded && !pageRendered;
+  const showWizard = !openDuringSetup && !!user && !loadError && loaded && !state.profileComplete;
   useEffect(() => { if (!showStub && !showWizard) setPageRendered(true); }, [showStub, showWizard]);
 
   // Blocks every route behind onboarding, not just dashboard - a signed-in

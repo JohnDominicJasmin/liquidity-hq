@@ -235,6 +235,18 @@ export function saveLocalSettings(s: UserSettings, signedIn = true) {
   try { localStorage.setItem(LS_KEY, JSON.stringify(signedIn ? s : { ...s, arena_strategy: undefined })); } catch { /* ignore */ }
 }
 
+/* Settings are reset per account at sign-out: the account the cached copy belongs to is noted beside it. */
+const OWNER_KEY = 'lhq_settings_owner_v1';
+export function localSettingsOwner(): string | null {
+  try { return localStorage.getItem(OWNER_KEY); } catch { return null; }
+}
+export function markLocalSettingsOwner(userId: string) {
+  try { localStorage.setItem(OWNER_KEY, userId); } catch { /* ignore */ }
+}
+export function clearLocalSettings() {
+  try { localStorage.removeItem(LS_KEY); localStorage.removeItem(OWNER_KEY); } catch { /* ignore */ }
+}
+
 /** A confirmed sign-out: the cached strategy belonged to the account that left, so it stops speaking for the next one (same reason as above). */
 export function forgetCachedArenaStrategy() {
   try {

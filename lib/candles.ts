@@ -46,6 +46,15 @@ export const TF_MS: Record<string, number> = {
 export const CLOSE_SKEW_MS = 3_000;
 
 /** Milliseconds until the current candle of this interval closes. */
+/* R2 (PM's review, 2026-12-25): A LOAD THAT ENDS BEFORE THE CANDLE THAT JUST CLOSED, inside the minute after that close, means the venue has not published it yet:
+   the caller reads again after LATE_REPEAT_MS instead of waiting a whole period. Past the minute it is not late, it is a coin with no newer candle. */
+export const LATE_REPEAT_MS = 5_000;
+export function endsBeforeJustClosed(lastOpen: number | null | undefined, tfMs: number, now: number): boolean {
+  if (lastOpen == null || !Number.isFinite(lastOpen) || !(tfMs > 0)) return false;
+  const justClosed = Math.floor(now / tfMs) * tfMs - tfMs;
+  return lastOpen < justClosed && now - (justClosed + tfMs) < 60_000;
+}
+
 export function msUntilNextClose(intervalMs: number, nowMs: number): number {
   if (!(intervalMs > 0)) return 0;
   const elapsed = ((nowMs % intervalMs) + intervalMs) % intervalMs;
