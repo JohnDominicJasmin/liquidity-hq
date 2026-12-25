@@ -358,12 +358,19 @@ export default function BriefingTerminal() {
 
   /* "BALANCED" IS ONLY SAID WHEN SOMETHING WAS MEASURED (data integrity): with no priced coin that has at least two of the three inputs (funding, long/short share, taker flow) the engine answers "not enough data", so an empty list means the data is not in yet, not that positioning is balanced. The store keeps refreshing, so the line gives way to the list by itself. */
   const positioningRead = coinRows.some(r => r.c?.price != null && r.c.price > 0 && r.sq.enough);
+  /* THE "NO SETUPS" LINE WAITS A MOMENT (frame log, #1185): the read is ready about 90 ms before the setups are, and the line flashed in that gap, moving everything below it 47 px and back. It is shown only once the empty answer has stood for 700 ms. */
+  const [emptyStands, setEmptyStands] = useState(false);
   const top3Setups = coinRows
     /* A FLOOR (PM audit A4). Any coin whose direction was not NEUTRAL entered, so a 20/100 reading (funding at the exchange default plus a 52% long
        share) was listed as a Long or Short setup. Only readings of 40 or more are listed. */
     .filter(r => r.sq.dir !== 'NEUTRAL' && r.sq.score >= TOP_SETUP_MIN_SCORE && r.c?.price != null && r.c.price > 0)
     .sort((a, b) => b.sq.score - a.sq.score)
     .slice(0, 3);
+  useEffect(() => {
+    if (top3Setups.length > 0 || !positioningRead) { setEmptyStands(false); return; }
+    const id = setTimeout(() => setEmptyStands(true), 700);
+    return () => clearTimeout(id);
+  }, [top3Setups.length, positioningRead]);
 
   /* THE NOTABLE SIGNALS, computed once: the chips below and the AI context read the same list (lib/briefingSignals.ts). */
   const notableRows = coinRows
@@ -458,8 +465,8 @@ export default function BriefingTerminal() {
           </Link>
         </div>
 
-        {!pricesLoaded ? (
-          <div style={{ padding: '4px 0' }}>
+        {!pricesLoaded || (!graceOver && top3Setups.length === 0 && !emptyStands) ? (
+          <div style={{ padding: '4px 0', minHeight: graceOver ? undefined : 91 }}>   {/* 91 px while the prices are awaited: two setup rows, the usual answer, so the panel does not push everything below it down by 49 px or more when they arrive (live-site audit #1185) */}
             {graceOver ? <ReadingGap loading={false} /> : (<>
             <SkeletonBar width="55%" height={13} style={{ marginBottom: 8 }} />
             <SkeletonBar width="38%" height={13} />
@@ -611,6 +618,8 @@ export default function BriefingTerminal() {
             <div className="mb-macro-val" style={{ color: fngColor }}>{fng != null ? fng : <ReadingGap loading={!graceOver} />}</div>
             <div className="mb-macro-sub" style={{ color: fngColor }}>{fngWord(t, store.fngLabel)}</div>
             {fngDateStr && fng != null && <div className="mb-macro-sub" style={{ color: 'var(--txt3)' }}>{t('BRIEFING_FNG_DATE', { date: fngDateStr })}</div>}
+            {/* while the reading is awaited the item holds its two sub lines (the word and the date), so it does not grow by 39 px when it arrives (#1185) */}
+            {fng == null && <><div className="mb-macro-sub" style={{ marginTop: 0 }} aria-hidden="true">{'\u00A0'}</div><div className="mb-macro-sub" aria-hidden="true">{'\u00A0'}</div></>}
           </div>
           )}
           {(store.btcDom != null || !graceOver) && (
@@ -618,6 +627,7 @@ export default function BriefingTerminal() {
             <div className="mb-macro-label"><Tip text={t('BRIEFING_BTCDOM_TIP')}>{t('BRIEFING_BTCDOM_LABEL')}</Tip></div>
             <div className="mb-macro-val">{store.btcDom != null ? store.btcDom.toFixed(1) + '%' : <ReadingGap loading={!graceOver} />}</div>
             <div className="mb-macro-sub" style={{ color: domTrend?.col ?? 'var(--txt3)' }}>{domTrend ? `${domTrend.txt}, ${domWindow}` : ''}</div>
+            {store.btcDom == null && <><div className="mb-macro-sub" style={{ marginTop: 0 }} aria-hidden="true">{'\u00A0'}</div><div className="mb-macro-sub" aria-hidden="true">{'\u00A0'}</div></>}
             {store.btcDomAt != null && store.btcDom != null && <div className="mb-macro-sub" style={{ color: 'var(--txt3)' }}>{t('BRIEFING_DOM_SOURCE_AGE', { age: ageLabel(Math.max(0, nowMs - store.btcDomAt), t) })}</div>}
           </div>
           )}
@@ -626,6 +636,7 @@ export default function BriefingTerminal() {
             <div className="mb-macro-label"><Tip width={260} text={t('BRIEFING_DXY_TIP')}>{t('BRIEFING_DXY_LABEL')}</Tip></div>
             <div className="mb-macro-val">{store.dxy != null ? store.dxy.toFixed(2) : <ReadingGap loading={!graceOver} />}</div>
             <div className="mb-macro-sub" style={{ color: dxyColor }}>{store.dxy != null ? dxySig : ''}</div>
+            {store.dxy == null && <><div className="mb-macro-sub" style={{ marginTop: 0 }} aria-hidden="true">{'\u00A0'}</div><div className="mb-macro-sub" aria-hidden="true">{'\u00A0'}</div></>}
             {dxyStampDate && store.dxy != null && <div className="mb-macro-sub" data-testid="macro-stamp" style={{ color: 'var(--txt3)' }}>{t('MACRO_STRIP_CLOSE_STAMP', { day: dxyStampDate.toLocaleDateString(dl, { weekday: 'short' }) })}</div>}
           </div>
           )}
