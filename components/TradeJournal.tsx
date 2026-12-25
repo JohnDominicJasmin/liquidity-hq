@@ -130,8 +130,20 @@ function ruleLabel(r: TradingRule, t: (key: LabelKey, vars?: Record<string, stri
   const op    = t(RULE_OP_LABEL_KEYS[r.operator]);
   const val   = (r.operator === 'lte' || r.operator === 'gte')
     ? (r.field === 'leverage' ? r.value + 'x' : r.value)
-    : r.value.split(',').map(v => v.trim()).join(', ');
+    : r.value.split(',').map(v => ruleValueText(r.field, v.trim(), t)).join(', ');
   return `${field} ${op} ${val}`;
+}
+
+/* B6: A RULE'S STORED WORDS ARE SHOWN IN THE PAGE'S LANGUAGE. A quick-add rule is stored with its English name and English values (LONG, Squeeze, New York): they are what the rule compares, so the stored data stays as it is; only what is shown goes through the keys the rest of the Journal already uses. A word no key knows (a custom rule's own name, an older value) is shown as it is. */
+function ruleValueText(field: RuleField, v: string, t: (key: LabelKey) => string): string {
+  if (field === 'direction') return v === 'LONG' ? t('TRADE_JOURNAL_LOG_DIR_LONG_BUTTON') : v === 'SHORT' ? t('TRADE_JOURNAL_LOG_DIR_SHORT_BUTTON') : v;
+  if (field === 'setup_type') return SETUP_LABEL_KEYS[v] ? t(SETUP_LABEL_KEYS[v]) : v;
+  if (field === 'session') return SESSION_LABEL_KEYS[v] ? t(SESSION_LABEL_KEYS[v]) : v;
+  return v;
+}
+function ruleNameText(r: TradingRule, t: (key: LabelKey) => string): string {
+  const preset = RULE_PRESETS.find(p => p.name === r.name);
+  return preset ? t(preset.labelKey) : r.name;
 }
 
 /* Quick-add presets. `name` stays the stable, untranslated id used for the
@@ -1188,7 +1200,7 @@ function Inner() {
               </div>
               {activeViolations.map(r => (
                 <div key={r.id} style={{ fontSize: 'var(--fs-caption)', color: 'var(--red)', opacity: 0.85, lineHeight: 1.5 }}>
-                  · {r.name} ({ruleLabel(r, t)})
+                  · {ruleNameText(r, t)} ({ruleLabel(r, t)})
                 </div>
               ))}
             </div>
@@ -1534,7 +1546,7 @@ function Inner() {
                       }} />
                     </button>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 'var(--fs-caption)', fontWeight: 600, color: 'var(--txt)', marginBottom: 1 }}>{r.name}</div>
+                      <div style={{ fontSize: 'var(--fs-caption)', fontWeight: 600, color: 'var(--txt)', marginBottom: 1 }}>{ruleNameText(r, t)}</div>
                       <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', fontFamily: 'var(--font-mono), monospace' }}>{ruleLabel(r, t)}</div>
                     </div>
                     <button
