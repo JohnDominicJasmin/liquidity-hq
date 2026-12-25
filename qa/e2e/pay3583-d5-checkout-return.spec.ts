@@ -74,9 +74,10 @@ test.describe('D5: back from checkout (local stack)', () => {
     try {
       await gotoSignedIn(page, '/upgrade?purchase=whop');
       await page.evaluate(() => { (window as unknown as { __qaNoReload: number }).__qaNoReload = 1; });
-      await expect(page.getByTestId('upgrade-purchase-banner'), 'the purchase banner is not shown on /upgrade?purchase=whop').toBeVisible({ timeout: 30_000 });
+      /* the banner carries its state: pending until the entitlement reads Pro, then data-state="pro" (ProWelcome). `upgrade-purchase-settings` is NOT the Pro line: it is the Settings link shown only after the page has GIVEN UP checking (12 minutes). */
+      await expect(page.locator('[data-testid="upgrade-purchase-banner"][data-state="pending"]'), 'the pending banner is not shown on /upgrade?purchase=whop for a Free account').toBeVisible({ timeout: 30_000 });
       pro = true;                                                              // the entitlement now says Pro
-      const settled = await page.getByTestId('upgrade-purchase-settings').waitFor({ state: 'visible', timeout: 120_000 }).then(() => true, () => false);
+      const settled = await page.locator('[data-testid="upgrade-purchase-banner"][data-state="pro"]').waitFor({ state: 'visible', timeout: 120_000 }).then(() => true, () => false);
       /* printed AFTER the wait: the stubbed reads in order, and every request that could be an entitlement read, with counts */
       const counts: Record<string, number> = {}; for (const s of seen) counts[s] = (counts[s] ?? 0) + 1;
       console.log(`[D5-U1] stubbed REST reads after the wait: ${reads.length} (${reads.slice(0, 40).join(',')}); requests that look like a plan read: ${JSON.stringify(counts)}`);
