@@ -10,6 +10,7 @@
 // alt-season score, Binance/Bybit volume and open interest) rather than from
 // Coinglass exchange flow, which is a separate and currently broken source.
 import type { MarketStore, CoinId } from './marketStore.ts';
+import { coinKind } from './coins.ts';
 
 // Same buckets CoinHeatmap uses. Majors are the benchmark rather than the
 // subject: "is capital rotating into alts" is not a meaningful question to ask
@@ -17,8 +18,11 @@ import type { MarketStore, CoinId } from './marketStore.ts';
 // leads the alt complex rather than following it.
 const MAJORS: readonly CoinId[] = ['btc', 'eth', 'sol', 'xrp', 'bnb', 'ltc', 'bch', 'ada'];
 
+// Gold, stocks, funds and the other tradfi rows are not alts either: capital
+// rotating between BTC and the alt complex says nothing about XAU or TSLA, so
+// they get no alt-season vote and no rotation line in the AI prompts.
 export function isAlt(coin: CoinId): boolean {
-  return !MAJORS.includes(coin);
+  return !MAJORS.includes(coin) && coinKind(coin) === undefined;
 }
 
 export interface SectorRotation {
@@ -45,6 +49,7 @@ function domDirection(history: number[]): { delta: number; label: string } | nul
 }
 
 export function computeSectorRotation(store: MarketStore, coin: CoinId): SectorRotation {
+  if (coinKind(coin) !== undefined) return { line: '-', direction: null };
   const dom = domDirection(store.btcDomHistory);
   const alt = store.altSeasonScore;
 

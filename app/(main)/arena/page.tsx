@@ -3397,7 +3397,7 @@ function ArenaContent() {
         <div className="arena-plan-ghost" aria-hidden="true"><ProInlineCard ghost feature={t('ARENA_CONFLUENCE_GATE_FEATURE_LABEL')} onClose={() => {}} /></div>
       )}
       {authLoading || entitlementStatus === 'entitled' ? (
-        <ConfluenceScore coin={selectedCoin} emaSignal={emaSignal} jpyUsd={jpyUsd} structure={chartStructure} />
+        <ConfluenceScore coin={selectedCoin} emaSignal={emaSignal} jpyUsd={jpyUsd} structure={chartStructure} aboveCeiling={aboveAnalysisCeiling} />
       ) : !!user && entitlementsLoading ? (
         /* The plan read is still running (signed in, auth done): entitlementStatus says 'not_entitled' until it lands, which put the page's "With Pro" row on screen for about 0.8 s for a paying account (QA, #1651). A skeleton holds the slot; the locked row mounts only once the plan is known Free. Same guard as DryPowder and OnChainScore. */
         <SkeletonCard label={t('ARENA_CONFLUENCE_GATE_TITLE')} />
