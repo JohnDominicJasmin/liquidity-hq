@@ -49,8 +49,8 @@ export function subscriptionPanelView(sub: SubPanelInput, nowMs: number = Date.n
   // already run out must be hidden, not shown "access continues until your period
   // ends". A pro-cancelled-in-grace user is still role 'pro' (Fix A), so they pass
   // this and reach the cancelled branch below.
-  /* Past the paid period with the newest Whop membership still open and a renewal failure on record (GET /api/subscription sets canCancel only
-     then): Free, but with the card update and Cancel, because Whop may still charge it. */
+  /* Past the paid period with a Whop membership still open (GET /api/subscription sets canCancel only then): Free, but with the card update and
+     Cancel, because Whop may still charge it. */
   if (sub.role !== 'pro') return sub.provider === 'whop' && sub.canCancel ? { kind: 'unpaid' } : { kind: 'hidden' };
   /* A PROVIDER-BACKED Pro, which since 2026-10-28 means every paying customer there is (#1630 Step 1).
    *
