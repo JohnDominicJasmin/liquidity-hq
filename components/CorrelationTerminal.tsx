@@ -16,6 +16,7 @@ import { useRefetchOnResume } from '@/lib/useRefetchOnResume';
 import { useNow } from '@/lib/useNow';
 import { ageLabel } from '@/lib/ageLabel';
 import { closedCloses, pctReturns, pearson, btcAltAverage, weakestPairs } from '@/lib/correlationMath';
+import { useKeptChoice } from '@/lib/useKeptChoice';
 
 const RANGES = [
   { key: '24h', label: '24h', interval: '1h',  limit: 25  },
@@ -160,7 +161,8 @@ function TPanel({ children, style }: { children: React.ReactNode; style?: React.
 export default function CorrelationTerminal() {
   const { t }                   = useLabels();
   const [rets, setRets]         = useState<Partial<Record<CoinId, number[]>>>({});
-  const [rangeKey, setRangeKey] = useState<RangeKey>('7d');
+  // V10 (navigation plan): the search, category or range picked stays when the visitor comes back (lib/useKeptChoice.ts).
+  const [rangeKey, setRangeKey] = useKeptChoice<RangeKey>('corr-range', '7d', RANGES.map(r => r.key));
   const [done, setDone]         = useState<ReadonlySet<CoinId>>(() => new Set());
   const [hovered, setHovered]   = useState<[number, number] | null>(null);
   /* When the newest returns arrived (path 17): the matrix says how old it is. */

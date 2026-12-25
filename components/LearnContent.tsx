@@ -1,10 +1,12 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/components/AuthProvider';
 import { GLOSSARY, CATEGORY_TOOL } from '@/lib/glossary';
 import { CATEGORY_LABEL_KEYS, ENTRY_LABEL_KEYS } from '@/lib/glossaryLabels';
 import { useLabels } from '@/lib/labels';
+import { useKeptText } from '@/lib/useKeptChoice';
+import { isPlainClick } from '@/lib/navClick';
 
 // Public glossary page (Tier 2 #14). Deliberately does NOT redirect signed-in
 // users away like the marketing homepage (components/LandingContent.tsx) -
@@ -82,7 +84,8 @@ const catId = (key: string) => `cat-${key}`;
 export default function LearnContent() {
   const { t } = useLabels();
   const { user } = useAuth();
-  const [query, setQuery] = useState('');
+  // V10 (navigation plan): the search, category or range picked stays when the visitor comes back (lib/useKeptChoice.ts).
+  const [query, setQuery] = useKeptText('learn-query');
 
   /* The sticky search bar must be opaque and the exact colour of the page under it, or terms show through it / it reads as a band. The page
      colour is set on <body> and differs by design and theme (globals.css: #06070a, #E8EAED, var(--bg0)), and no single token names it,
@@ -139,7 +142,8 @@ export default function LearnContent() {
         />
         {filtered.length > 0 && (
           <nav className="gl-jump" aria-label={t('LEARN_CONTENT_HEADING_ACCENT')}>
-            {filtered.map(cat => <a key={cat.key} href={`#${catId(cat.key)}`}>{cat.label}</a>)}
+            {/* V12: a jump to a category moves the page but adds no Back step (the address is replaced), so one Back leaves Learn. */}
+            {filtered.map(cat => <a key={cat.key} href={`#${catId(cat.key)}`} onClick={e => { if (!isPlainClick(e)) return; const el = document.getElementById(catId(cat.key)); if (!el) return; e.preventDefault(); el.scrollIntoView({ block: 'start' }); window.history.replaceState(window.history.state, '', `#${catId(cat.key)}`); }}>{cat.label}</a>)}
           </nav>
         )}
         {q && filtered.length > 0 && (
