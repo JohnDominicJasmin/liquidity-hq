@@ -68,9 +68,10 @@ interface AuthCtx {
   // 'unknown', so this exists for the case where the backend recovers after
   // the user is already looking at a "couldn't verify" card.
   retryEntitlements: () => void;
-  signOut: () => Promise<void>;
+  signOut: () => Promise<unknown>;
   /** Ends the session on EVERY device, this one included (Settings, with a confirm line). */
-  signOutAllDevices: () => Promise<void>;
+  /** Resolves to the error when the server did not sign out the other devices (J2); null when it did. */
+  signOutAllDevices: () => Promise<unknown>;
 }
 
 const AuthContext = createContext<AuthCtx>({
@@ -86,7 +87,7 @@ const AuthContext = createContext<AuthCtx>({
   entitlementsError: false,
   retryEntitlements: () => {},
   signOut: async () => {},
-  signOutAllDevices: async () => {},
+  signOutAllDevices: async () => null,
 });
 
 export function useAuth() {
@@ -651,7 +652,9 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
      * Callers hard-navigate afterwards rather than router.push, because /login
      * bounces a signed-in user straight back (app/login/page.tsx:57) and a soft
      * navigation keeps every provider alive to be bounced by. */
-    if (await forceSignOut(sb, { scope })) {
+    const signOutError = await forceSignOut(sb, { scope });
+    if (signOutError && scope === 'global') return signOutError;   // J2: still signed in here; Settings says it did not work
+    if (signOutError) {
       // The success path clears the badge cache via onAuthStateChange's
       // SIGNED_OUT event above - this is the local-only fallback for when
       // the network signOut() call itself failed, which never fires that
@@ -659,6 +662,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
       if (user) clearPlanBadgeCache(user.id);
       setUserStable(null);
     }
+    return null;
   };
 
   const signOut = () => signOutWithScope('local');
