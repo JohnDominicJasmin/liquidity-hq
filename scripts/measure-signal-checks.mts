@@ -65,8 +65,10 @@ async function funding(coin: string, sinceMs: number): Promise<Array<{ t: number
 }
 
 interface Row { result: Agreement; move: number }
-const runnable = STRATEGIES.filter(s => !s.needsLive && !s.needsTaker);
-const skipped = STRATEGIES.filter(s => !runnable.includes(s)).map(s => s.id);
+/** Strategies left out on purpose, e.g. one whose rule is about to change (--exclude channel). */
+const EXCLUDE = new Set(arg('exclude', '').split(',').filter(Boolean));
+const runnable = STRATEGIES.filter(s => !s.needsLive && !s.needsTaker && !EXCLUDE.has(s.id));
+const skipped = STRATEGIES.filter(s => !runnable.includes(s)).map(s => s.id + (EXCLUDE.has(s.id) ? ' (excluded)' : ''));
 
 function firedSignals(def: StrategyDef, candles: OHLCV[], btc: OHLCV[] | undefined, coin: string, tf: string): Array<{ k: number; dir: Dir }> {
   const out: Array<{ k: number; dir: Dir }> = [];
