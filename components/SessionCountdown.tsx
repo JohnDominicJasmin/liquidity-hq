@@ -79,6 +79,10 @@ export default function SessionCountdown() {
      session from the server HTML - the BUILD time's session - and
      suppressHydrationWarning kept that name and colour on screen until the
      session changed on the client. */
+  /* the widest of the session names in the visitor's language: what the hidden placeholder rows (before the clock starts) are sized with, so the live rows do not wrap differently */
+  const widestName = [t('SESSION_NAME_GOD'), t('SESSION_NAME_PRIME2'), t('SESSION_NAME_MON_EVE'), t('SESSION_NAME_NY'), t('SESSION_NAME_NY2'), t('SESSION_NAME_LONDON'), t('SESSION_NAME_PRE_NY'), t('SESSION_NAME_ASIA'), t('SESSION_NAME_DEAD')].reduce((a, c) => (c.length > a.length ? c : a), '');
+  /* the placeholder timers use a wide real reading in the visitor's language (5 h 59 min 59 s), not a bare 00:00:00, so they wrap exactly where the live ones do */
+  const widestTimer = fmtDuration(t, 5 * 3600 + 59 * 60 + 59, true);
   const statusCol = !mounted ? 'var(--txt3)' : current?.color ?? (dead ? 'var(--red)' : 'var(--txt3)');
   const statusBg  = !mounted ? 'transparent' : current?.bg    ?? (dead ? 'rgba(248,113,113,0.08)' : 'transparent');
 
@@ -88,11 +92,18 @@ export default function SessionCountdown() {
       {/* Row 1 - active session or status */}
       <div className="sc-row-main">
         <div suppressHydrationWarning className="sc-badge" style={{ color: statusCol, background: statusBg, borderColor: withAlpha(statusCol, '44') }}>
-          {!mounted ? '-'
+          {!mounted ? <span aria-hidden="true" style={{ visibility: 'hidden' }}>{widestName}</span>
             : current ? trText(t, current.name)
             : sentenceCase(dead ? t('SESSION_COUNTDOWN_DEAD_ZONE') : t('SESSION_COUNTDOWN_OFF_PEAK'), locale)}
         </div>
 
+        {/* BEFORE THE CLOCK STARTS the row holds the size of a live one, in the visitor's own words (a hidden badge name and a hidden timer block): in Russian the live row wraps to two lines, and the card used to grow by 77 px when the clock started (frame log, #1185). The name is a representative one; the page is statically prerendered, so nothing here may depend on the time. */}
+        {!mounted && (
+          <div className="sc-timer-block" aria-hidden="true" style={{ visibility: 'hidden' }}>
+            <span className="sc-timer-label">{t('SESSION_COUNTDOWN_CLOSES_IN')}</span>
+            <span className="sc-timer">{widestTimer}</span>
+          </div>
+        )}
         {mounted && current && (
           <div className="sc-timer-block">
             <span className="sc-timer-label">{t('SESSION_COUNTDOWN_CLOSES_IN')}</span>
@@ -113,8 +124,11 @@ export default function SessionCountdown() {
 
       {/* Row 2 - next session countdown. Before the page is live its line is held, so the card does not grow by a row when the session is read (live-site audit 2026-12-22, #1185: /briefing shifted 0.12-0.15). */}
       {!mounted && (
-        <div className="sc-row-next" aria-hidden="true" style={{ visibility: 'hidden' }}>
-          <span className="sc-next-label">{'\u00A0'}</span>
+        <div className="sc-row-next" aria-hidden="true" style={{ visibility: 'hidden', minHeight: 32 }}>   {/* the live row's words and timer, hidden: the same wrapping as the live row in every language (and 32 px at least) */}
+          <span className="sc-next-label">{t('SESSION_COUNTDOWN_NEXT')}</span>
+          <span className="sc-next-name">{widestName}</span>
+          <span className="sc-next-sep">{t('SESSION_COUNTDOWN_OPENS_IN')}</span>
+          <span className="sc-next-timer">{widestTimer}</span>
         </div>
       )}
       {mounted && next && (
