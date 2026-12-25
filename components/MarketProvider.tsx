@@ -1082,12 +1082,14 @@ export default function MarketProvider(
         JAN:0,FEB:1,MAR:2,APR:3,MAY:4,JUN:5,JUL:6,AUG:7,SEP:8,OCT:9,NOV:10,DEC:11,
       };
 
-      // Deribit format: BTC-27JUN25-100000-C
+      // Deribit format: BTC-27JUN25-100000-C, and a one-digit day for the first nine days of a month: BTC-4SEP26-100000-C
+      /* Read with a pattern, not fixed positions: slice(0, 2) took "4S" from "4SEP26", the month came back undefined and the option was
+         skipped. The time is built in UTC (Deribit expires at 08:00 UTC); the local-time Date it used before moved every expiry by the
+         visitor's own offset. NaN when the code cannot be read, and the option is then left out. */
       const expiryMs = (expStr: string): number => {
-        const d = parseInt(expStr.slice(0, 2));
-        const m = MON[expStr.slice(2, 5)];
-        const y = 2000 + parseInt(expStr.slice(5, 7));
-        return new Date(y, m, d, 8, 0, 0, 0).getTime(); // 08:00 UTC expiry
+        const m = /^(\d{1,2})([A-Z]{3})(\d{2})$/.exec(expStr);
+        if (!m || MON[m[2]] === undefined) return NaN;
+        return Date.UTC(2000 + Number(m[3]), MON[m[2]], Number(m[1]), 8, 0, 0, 0); // 08:00 UTC expiry
       };
 
       const callsOI: Record<number, number> = {};
@@ -1118,7 +1120,7 @@ export default function MarketProvider(
         if (!spotForGex) spotForGex = S;
 
         const T     = Math.max(0, (expiryMs(parts[1]) - now) / (365.25 * 24 * 3600 * 1000));
-        if (T <= 0) return; // expired
+        if (!Number.isFinite(T) || T <= 0) return; // expired, or an expiry code that could not be read
         const sigma = iv / 100;
         const gamma = bsGamma(S, strike, T, sigma);
         if (!gamma || !isFinite(gamma)) return; // skip NaN / Inf / 0 gamma
