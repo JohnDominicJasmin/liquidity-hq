@@ -253,8 +253,9 @@ export default function UpgradePage() {
       if (r.status === 401) { setAsking(false); router.push(signInWallHref(`/upgrade?plan=${plan}`, '/upgrade')); return; }
       const j = r.ok ? ((await r.json().catch(() => null)) as (CheckoutChoice & { tier?: 'founding' | 'standard' }) | null) : null;
       if (j && (j.period === plan) && typeof j.usd === 'number' && /^plan_[A-Za-z0-9]+$/.test(j.whopPlanId ?? '')) {
-        if (j.usd !== quote[plan].usd) {
-          quote.correct(plan, j.tier === 'founding' ? 'founding' : 'standard', j.usd);
+        if (j.usd !== quote[plan]?.usd) {
+          // U6 (PM): ask for the whole quote again, so both rows, the button and the first-50 line move together.
+          quote.reload();
           setOfferAlert(t('UPGRADE_OFFER_PRICE_CHANGED', { price: usd(j.usd) }));
           setAsking(false);
           return;
@@ -292,6 +293,18 @@ export default function UpgradePage() {
   /* N1 (PM's review of #3590): `panelOpen` alone. With `&& !isRedirecting` the hook's cleanup ran when Pay started its navigation and took its own Back step a moment
      later, which a browser may treat as cancelling the way to the checkout. While redirecting, closePanel does nothing. */
   useBackCloses(panelOpen, closePanel, 'upgrade-checkout');   // V2: Back closes only the checkout
+  /* U4 (PM): the checkout opens under the whole top part, below the chart on a phone. When it opens the page scrolls to it and the focus moves to
+     its title, so a press never looks like nothing happened. No smooth scroll for a reader who asked for reduced motion. */
+  const panelAnchor = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!panelOpen) return;
+    const id = requestAnimationFrame(() => {
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      panelAnchor.current?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+      document.getElementById('checkout-method-title')?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(id);
+  }, [panelOpen]);
 
 
   /* Coming back from the embedded checkout (#1606): Whop adds `payment` and `status` to the return URL. Anything other than the three documented values is
@@ -388,12 +401,12 @@ export default function UpgradePage() {
   const planFromLink = parsePeriod(searchParams.get('plan'));
   const planPreselected = useRef(false);
   useEffect(() => {
-    if (planPreselected.current || !planFromLink || !user || !purchaseReady || isPro || !quote.known || !quote.buyable?.[planFromLink]) return;
+    if (planPreselected.current || !planFromLink || !user || !purchaseReady || isPro || quote.status !== 'ready' || !quote[planFromLink]) return;
     planPreselected.current = true;
     setPeriod(planFromLink);
     void choosePlan(planFromLink);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [planFromLink, user?.id, purchaseReady, isPro, quote.known]);
+  }, [planFromLink, user?.id, purchaseReady, isPro, quote.status]);
   /* V2: a plan picked earlier in this tab is picked again on return (the panel stays closed); a ?plan= link above wins. */
   const pickRestored = useRef(false);
   useEffect(() => {
@@ -442,7 +455,7 @@ export default function UpgradePage() {
         ✕
       </button>
       {/* Side padding keeps a long title clear of the X. */}
-      <div id="checkout-method-title" style={{ fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--txt)', padding: '0 40px', textAlign: 'center' }}>
+      <div id="checkout-method-title" tabIndex={-1} style={{ outline: 'none',  fontSize: 'var(--fs-label)', fontWeight: 700, color: 'var(--txt)', padding: '0 40px', textAlign: 'center' }}>
         {t('UPGRADE_WHOP_PANEL_TITLE')}
       </div>
       {/* One method, so the panel is the same height for every plan: the notes below are constant (the BoomFi-only "billed weekly" note and
@@ -464,7 +477,7 @@ export default function UpgradePage() {
       )}
       {/* BEFORE THE PAY FORM, in the normal text colour: what the buyer signs up to is read before paying (PM, 2026-12-23). The price and period are the chosen plan's own labels. */}
       <p data-testid="checkout-method-renewal-note" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt)', margin: 0, lineHeight: 1.6, textAlign: 'center', padding: embedPhone ? '0 12px' : 0 }}>
-        {t(RENEWAL_NOTE[selectedPlan], { price: choice ? usd(choice.usd) : usd(quote[selectedPlan].usd) })}
+        {t(RENEWAL_NOTE[selectedPlan], { price: usd(choice ? choice.usd : (quote[selectedPlan]?.usd ?? 0)) })}
       </p>
       {embed && accountEmail && !embedFailed ? (
         <>
@@ -700,7 +713,7 @@ export default function UpgradePage() {
           <>
         {/* #1630: the approved design (owner's yes on the picture, 25 Dec 2026). Prices from the server's quote; the checkout from the server's choice. */}
         <div className="uo-wrap">
-          {quote.known && quote.buyable && !quote.buyable.monthly && !quote.buyable.annual ? (
+          {quote.status === 'ready' && !quote.monthly && !quote.annual ? (
             /* Nothing can be bought on this environment: the launching-soon block, zero buttons. */
             <div style={{ borderRadius: 14, padding: '28px 36px', background: 'var(--accent-bg)', maxWidth: 400, width: '100%', margin: '0 auto' }} data-testid="upgrade-coming-soon">
               <div style={{ fontSize: 'var(--fs-data)', fontWeight: 700, color: 'var(--txt)', marginBottom: 8 }}>
@@ -726,15 +739,20 @@ export default function UpgradePage() {
               <UpgradeOffer
                 quote={quote}
                 period={period}
-                onPeriod={(p) => { setPeriod(p); setOfferAlert(null); }}
+                onPeriod={(p) => {
+                  setPeriod(p);
+                  setOfferAlert(null);
+                  // U3 (PM): another row closes an open checkout, so no checkout stays under a button with another price.
+                  if (panelOpen && p !== selectedPlan) { closePanel(); setChoice(null); }
+                }}
                 onBuy={() => { void choosePlan(period); }}
                 /* NO CHECKOUT UNTIL THE PLAN IS KNOWN (#1185 B3, #1740): a Pro account mid-read is never offered a purchase; nothing is sold while a payment it just made is being recorded. */
-                canBuy={purchaseReady && !nothingToSell && quote.known && !!quote.buyable?.[period]}
+                canBuy={purchaseReady && !nothingToSell && quote.status === 'ready' && !!quote[period]}
                 busyLabel={asking ? t('UPGRADE_LOADING') : redirecting ? t('UPGRADE_CHECKOUT_BUTTON_REDIRECTING') : null}
                 alert={offerAlert}
                 trialLine={trialEnds ? t('UPGRADE_PRO_CARD_TRIAL', { date: trialEnds }) : null}
               />
-              {!nothingToSell && methodPanel && <div style={{ display: 'flex', justifyContent: 'center', marginTop: 28 }}>{methodPanel}</div>}
+              {!nothingToSell && methodPanel && <div ref={panelAnchor} style={{ display: 'flex', justifyContent: 'center', marginTop: 28, scrollMarginTop: 72 }}>{methodPanel}</div>}
               {!nothingToSell && <div style={{ display: 'flex', justifyContent: 'center', marginTop: 24 }}>{purchaseTerms}</div>}
               <PlanCompareTable />
               <p className="uo-quote">{t('UPGRADE_HERO_QUOTE')}</p>

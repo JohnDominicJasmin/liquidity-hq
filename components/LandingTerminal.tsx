@@ -580,7 +580,7 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
             </div>
             <div style={{ fontSize: isDesktop ? 46 : 36, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)', lineHeight: 1, marginTop: 4 }}>
               {/* #1400: the monthly price is the headline. #1630: the price a new purchase gets now (lib/usePriceQuote.ts; the standard one until the server says a founding place is free). */}
-              {usd(quote.monthly.usd)}<span style={{ fontSize: 14, fontFamily: 'var(--font-mono), monospace', color: 'var(--txt3)' }}>{dict.pricing.perMonth}</span>
+              {quote.monthly ? usd(quote.monthly.usd) : <span aria-hidden="true" style={{ visibility: 'hidden' }}>$00</span>}<span style={{ fontSize: 14, fontFamily: 'var(--font-mono), monospace', color: 'var(--txt3)' }}>{dict.pricing.perMonth}</span>
             </div>
             <div style={{ fontSize: 13.5, color: 'var(--txt2)', marginTop: 12 }}>{dict.pricing.pro.sub}</div>
             <ul style={{ listStyle: 'none', margin: '22px 0 0', padding: 0 }}>
@@ -599,7 +599,8 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
               height: 46, background: 'var(--accent)', color: 'var(--bg0)',
               fontFamily: 'var(--font-mono), monospace', fontSize: 12, fontWeight: 700, textDecoration: 'none',
             }}>
-              {interpolate(dict.pricing.pro.cta, { price: usd(quote.monthly.usd), amount: String(quote.monthly.usd) })}
+              {/* U2: until the server has answered, the button says no price (its space kept, nothing jumps). */}
+              {quote.monthly ? interpolate(dict.pricing.pro.cta, { price: usd(quote.monthly.usd), amount: String(quote.monthly.usd) }) : interpolate(dict.pricing.pro.cta, { price: '\u2007\u2007\u2007', amount: '\u2007\u2007' })}
             </Link>
           </div>
         </div>

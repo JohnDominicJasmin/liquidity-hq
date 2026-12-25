@@ -3951,6 +3951,8 @@
   "UPGRADE_OFFER_PRICE_STAYS": "Your price stays the same for as long as you stay subscribed.",
   "UPGRADE_OFFER_FOUNDING_AFTER": "After that, Pro is {monthly} a month or {annual} a year.",
   "UPGRADE_OFFER_TRUST": "Cancel anytime. Secure checkout.",
+  "UPGRADE_OFFER_PRICES_FAILED": "Prices could not load.",
+  "UPGRADE_OFFER_RETRY": "Try again",
   "UPGRADE_OFFER_PRICE_CHANGED": "The price is now {price}. Press the button again to continue.",
   "UPGRADE_OFFER_TRY_AGAIN": "The checkout could not open. Try again in a moment.",
   "UPGRADE_OFFER_CHART_ALT": "Arena chart of Bitcoin with Buy and Sell signals and price levels",
