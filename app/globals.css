@@ -10258,7 +10258,8 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-below-chart { display: contents; }
   .arena-ws-rail > * { order: 60; }
   /* THE FIRST-VISIT SOUND QUESTION IS NEAR THE END OF THE COLUMN (CLS, QA 2026-12-22: it arrives after the settings load, and above the Confluence score it pushed the score, the read panel and Ask AI down 92 px). Under the read it moves only Ask AI. */
-  .arena-ws-rail > [data-pane="ai-read"][data-seq="1"], .arena-ws-rail > [data-pane="ai-read"][data-seq="1"] > * { order: 90; }
+  /* THE FIRST-VISIT SOUND QUESTION COMES AFTER THE ASK BUTTON (PM, 2026-12-24): it arrives about a second after the first paint, and above the Ask button it pushed that button 98 px down (0.013 at 981 px). Below it, nothing that is on screen moves when it arrives. */
+  .arena-ws-rail > [data-pane="ai-read"][data-seq="1"], .arena-ws-rail > [data-pane="ai-read"][data-seq="1"] > * { order: 1000; }
   .arena-below-chart > [data-arena-part="read-buttons"] { order: 10; }
   /* The row is 138 px once Set alert arrives (it wraps to a third line in the 320 px column); the room is kept from the first paint. */
   .arena-ws-rail .arena-run-row { min-height: 138px; align-content: flex-start; }
@@ -10361,7 +10362,7 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 
 /* THE CHART'S DEFAULT HEIGHT FROM 981 PX: shorter, so the chart, the strategy row and the panels under it fit one 1440 x 864 screen (approved layout, 2026-12-22). It follows the window's height (100vh less the header, the market line, the toolbar, the row, the panels and the gaps), never below 340 or above 560 px. A height the visitor set with the drag bar is an inline style and still wins. */
 @media (min-width: 981px) {
-  .arena-ws .klc-canvas { height: clamp(260px, calc(100vh - 620px - var(--ticker-h)), 520px); }
+  .arena-ws .klc-canvas { height: max(clamp(260px, calc(100vh - 620px - var(--ticker-h)), 520px), 40vh); } /* starts at least 40% of the window tall; the verdict row stays above it; the news bar's height is taken off the rule as before */
 }
 
 /* THE TABS PANEL AND ITS CARDS (981 px and up): the tabs sit left, not stretched; under them the Signals tab is two flat columns (the selected strategy, the EMA ribbon strategy) split by one line. */
@@ -10888,7 +10889,7 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-term-wrap .klc-canvas { height: clamp(288px, calc(100svh - 482px), 468px); } /* 12 px less: the drag bar is 12 px taller (28 px), so the block and the tabs below stay where they were */
 }
 @media (max-width: 640px) {
-  .arena-term-wrap .klc-canvas { height: clamp(208px, calc(100svh - 552px), 328px); }
+  .arena-term-wrap .klc-canvas { height: max(clamp(208px, calc(100svh - 552px), 328px), 45svh); } /* starts at least 45% of the window tall on a phone */
   /* THE DRAG BAR IS A TOUCH TARGET UP TO 980 PX: 28 px high (set below), and the canvas above it is 12 px shorter so the chart block keeps its height, so it is never under the 24 px floor (WCAG 2.5.8; QA regression, 2026-12-23). It is the same from the first paint, so nothing moves. */
   .arena-term-wrap .klc-resize-handle { display: flex; }
 }
