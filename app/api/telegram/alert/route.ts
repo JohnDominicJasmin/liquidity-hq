@@ -2286,8 +2286,11 @@ async function checkEMASignal(
         const dedupKey = `${coin}_${tf}_${mode.dedupSuffix}`;
         if (emaSignalLastTs.get(dedupKey) === latest.timestamp) continue;
         /* AN OLD SIGNAL IS NOT NEWS (owner sweep 2026-11-18): switching a timeframe on sent whatever signal its chart last had, days old,
-           with a stale entry price. A signal more than 3 candles old is recorded as seen and not sent. */
-        if (Date.now() - latest.timestamp > 3 * (TF_MS[tf] ?? Infinity)) { emaSignalLastTs.set(dedupKey, latest.timestamp); continue; }
+           with a stale entry price. A signal more than 3 candles old is recorded as seen and not sent.
+           ITS AGE COUNTS FROM THE CANDLE THAT CONFIRMED IT (PM's review, 2026-12-25), not from the EMA9/20 cross (latest.timestamp, the armIndex): a confirmation two or more candles after the
+           cross was marked seen and never sent, and with Anti-Chop (a 2 to 8 candle hold) nothing could ever be sent. The dedup key stays latest.timestamp, so a signal already marked seen stays seen. */
+        const confirmedAt = candles[latest.fillIndex]?.time ?? latest.timestamp;
+        if (Date.now() - confirmedAt > 3 * (TF_MS[tf] ?? Infinity)) { emaSignalLastTs.set(dedupKey, latest.timestamp); continue; }
         const markSeen = () => emaSignalLastTs.set(dedupKey, latest.timestamp);
 
         const label   = LABELS[coin];
