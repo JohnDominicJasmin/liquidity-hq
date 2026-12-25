@@ -41,6 +41,10 @@ export function detectBollingerSqueeze(candles: readonly OHLCV[], _ctx: Strategy
     let sq = 0;
     for (let i = k - LOOKBACK; i < k; i++) if (squeezed(i)) sq++;
     if (sq < SQUEEZE_BARS) continue;
+    /* A CALL ENDS WHEN A LATER CLOSED CANDLE BREAKS ITS OWN LEVEL (the middle band on the signal candle, the `inv` the call shows; PM's review 2026-12-25, the same rule as vwapReclaim): the strategy then waits. */
+    let ended = false;
+    for (let i = k + 1; i < n && !ended; i++) ended = up ? closes[i] < b.mid : closes[i] > b.mid;
+    if (ended) continue;
     return {
       verdict: up ? 'buy' : 'sell', signalTimestamp: candles[k].time, signalDir: up ? 'long' : 'short',
       params: { band: up ? b.up : b.dn, mid: b.mid, countSqueeze: sq, inv: b.mid },

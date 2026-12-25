@@ -1,5 +1,6 @@
 import { binanceFuturesSymbol, coinRow } from '../coins.ts';
 import type { StrategyContext } from './types.ts';
+import { perEightHours } from '../fundingHistory.ts';
 
 /* THE LIVE INPUTS THE PHASE-2 STRATEGIES NEED (client side), read the way the rest of the app reads them. A value that cannot be read comes back undefined / null, which the strategies treat as NOT KNOWN (their own "needs live data" / "needs taker data" wait), never as zero. */
 
@@ -21,6 +22,19 @@ export const FUNDING_EXTREME_SHARE = 0.95;
 export const FUNDING_MIN_POINTS = 60;
 export const FUNDING_MIN_SPAN_DAYS = 30;
 export interface FundingPoint { time: number; rate: number }
+
+/* ONE BASIS FOR FUNDING (PM's review, 2026-12-25): the live rate is per 8 hours (MarketProvider), so the history it is judged against is too. A contract that settles every 1, 2 or 4 hours
+   lists its raw rate per settlement; scaled row by row with lib/fundingHistory.ts (each row's interval is the gap since the row before it). Oldest first. */
+export function fundingPerEight(pts: readonly FundingPoint[]): FundingPoint[] {
+  const sorted = [...pts].sort((a, b) => a.time - b.time);
+  return perEightHours(sorted.map(p => ({ rate: p.rate, ts: p.time }))).map(p => ({ time: p.ts, rate: p.rate }));
+}
+/** The settlement interval of the newest row, in hours (8 when it cannot be told). */
+export function newestIntervalHours(pts: readonly FundingPoint[] | null | undefined): number {
+  if (!pts || pts.length < 2) return 8;
+  const sorted = [...pts].sort((a, b) => a.time - b.time);
+  return perEightHours(sorted.map(p => ({ rate: p.rate, ts: p.time }))).at(-1)?.hours ?? 8;
+}
 
 export function fundingClassRelative(rate: number | null | undefined, history: readonly FundingPoint[] | null | undefined, nowMs: number): { fundingClass: 'longs_heavy' | 'shorts_heavy' | 'none'; fundingPct: number; fundingPinned?: boolean } | null {
   if (rate == null || !Number.isFinite(rate) || !Array.isArray(history)) return null;
@@ -102,7 +116,7 @@ export async function fetchFundingHistory(coin: string, signal?: AbortSignal, no
   if (by) tries.push(() => pageBybitFunding(by, start, nowMs, signal));
   for (const run of tries) {
     try {
-      const pts = await run();
+      const pts = fundingPerEight(await run());
       if (pts.length) { fundingCache.set(coin, { at: nowMs, pts }); return pts; }
     } catch (e) {
       if ((e as { name?: string })?.name === 'AbortError') throw e;
