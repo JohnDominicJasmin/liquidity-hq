@@ -50,10 +50,10 @@
      it is unchanged for the current design. */
   --strip-h: 0px;
 
-  /* THE NEWS BAR'S HEIGHT (22 px, 24 px on a phone; set below) and the room the Arena makes for it. --ticker-bar-h is what the bar is drawn at. --ticker-h is 0 while no bar is on screen and the bar's height
+  /* THE NEWS BAR'S HEIGHT (25 px: the 24 px buttons and the bar's own bottom line, #3527; keep it in step with `.news-ticker { height }` below) and the room the Arena makes for it. --ticker-bar-h is what the bar is drawn at. --ticker-h is 0 while no bar is on screen and the bar's height
      under body.ticker-on (components/NewsTicker.tsx sets the class while the bar is visible). The Arena's top padding, its sticky header's top and its chart height add --ticker-h, so the bar never covers
      the page and the room is given back when the bar is gone (PM, 2026-12-24: the bar is on screen about 7% of the time, so no permanent band). */
-  --ticker-bar-h: 22px;
+  --ticker-bar-h: 25px;
   --ticker-h: 0px;
 
   /* Terminal charcoal-black - no blue tint */
@@ -479,8 +479,8 @@ body::after {
   .app-content:has(.dashboard-grid) { max-width: none; }
   body:has(.dashboard-grid) .app-bar-inner { max-width: none; }
   /* The Arena runs the full width of the screen (owner, 2026-12-18): the page and the bar lift the 1340 cap, nothing else does. */
-  .app-content:has(.arena-ws) { max-width: none; }
-  body:has(.arena-ws) .app-bar-inner { max-width: none; }
+  .app-content:has(.arena-route) { max-width: none; }
+  body:has(.arena-route) .app-bar-inner { max-width: none; }
 
   .dashboard-grid {
     display: grid;
@@ -637,7 +637,7 @@ body::after {
    fallback expects (--arena-rail-clear is still measured by the Arena page, not set here). Below 981 px the
    workspace is one column and nothing here applies. */
 @media (min-width: 981px) and (max-width: 1099px) {
-  .app-content:has(.arena-ws) { max-width: none; padding-left: 20px; padding-right: 20px; }
+  .app-content:has(.arena-route) { max-width: none; padding-left: 20px; padding-right: 20px; }
 }
 
 /* ── COIN SIDEBAR (desktop) ── */
@@ -1370,7 +1370,7 @@ body[data-rpm-level="high"]::before {
 /* ── NEWS TICKER ── */
 .news-ticker {
   position: fixed; top: calc(var(--appbar-h) + var(--strip-h) + var(--banner-h)); left: 0; right: 0; z-index: 999;
-  height: 22px; display: flex; align-items: center; gap: 0;   /* keep in step with --ticker-bar-h (:root) */
+  height: 25px; display: flex; align-items: center; gap: 0;   /* 24px buttons + this bar's own 0.5px bottom line: the bar is overflow:hidden, so at 22 (and at 24) the buttons were cut. The page's top padding already reserves 32px for it, so nothing below moves.  Keep in step with --ticker-bar-h (:root). */
   background: #0a090e;                   /* fully opaque - no bleed-through */
   border-bottom: 0.5px solid rgba(255,255,255,0.06);
   overflow: hidden;
@@ -1405,7 +1405,7 @@ body[data-rpm-level="high"]::before {
   animation-duration: 60s; /* overridden inline */
 }
 .ticker-content span {
-  font-size: var(--fs-caption); font-weight: 500; line-height: 22px;
+  font-size: var(--fs-caption); font-weight: 500; line-height: 24px;
   white-space: nowrap; color: var(--txt2);
 }
 .ticker-red    .ticker-content span { color: rgba(252,165,165,0.88); }
@@ -1443,8 +1443,7 @@ body[data-rpm-level="high"]::before {
 
 @media (max-width: 760px) {
   /* 24px, not 19 (#1185, WCAG 2.5.8): the two buttons were 32x19 and 26x19 here. The page's top padding already reserves 32px for the bar, so the 5px costs no layout. */
-  .news-ticker { height: 24px; }
-  :root { --ticker-bar-h: 24px; }   /* keep in step with the 24px above */
+  .news-ticker { height: 25px; }
   .ticker-badge { font-size: 0.625rem; padding: 1px 5px; line-height: 12px; }
   .ticker-content span { font-size: var(--fs-micro); line-height: 24px; }
   .ticker-close { height: 24px; width: 32px; }
@@ -4100,6 +4099,9 @@ button.mb-brief-btn:disabled:not(.loading) { opacity: 1; background: var(--bg3);
   background: rgba(255,255,255,0.03); border: 0.5px solid var(--bdr);
   margin: 2px 0 10px;
 }
+/* The hidden copy of the notice that holds its room while the session is read (app/(main)/arena/page.tsx): drawn only from 981 px and only when no session is stored, never shown. */
+.arena-auth-ghost { display: none; }
+@media (min-width: 981px) { html:not([data-sess]) .arena-auth-ghost { display: block; visibility: hidden; pointer-events: none; } }
 /* THE STRATEGY CALL BOX's changing part (components/StrategyCallBox.tsx): keeps the height of the tallest call (verdict + a four-line reason + the invalidation line + the liquidity note) so the
    call arriving or changing pushes nothing below it. Taller on a phone, where the same text wraps to more lines. */
 /* Measured by QA on a CI build in English, Russian, Korean and Chinese (runs 43637299794 and 43639284647, with a seven-digit price in the invalidation line): the tallest possible call needs 264 px (Russian) in the
@@ -4549,7 +4551,7 @@ body.landing .feed-note, html[data-landing] .feed-note { padding: 0 16px 12px; }
   border: 0.5px solid var(--amber); background: linear-gradient(var(--amber-bg), var(--amber-bg)), var(--bg2); color: var(--txt);
   font-size: var(--fs-caption); }
 /* THE ARENA RESERVES THE CHIP'S ROOM (PM 2026-12-21; QA: the chart's top edge moved 35 px whenever the live feed dropped, a layout shift on the one page whose chart is the page). The chip is 26 px tall plus its 8 px margin, so the region keeps 34 px on a page that carries the Arena workspace and the chip appears inside it without moving anything; every other page keeps the empty, no-room region above. */
-body:has(.arena-term-wrap) .feed-status-region { min-height: 34px; }
+body:has(.arena-route) .feed-status-region { min-height: 34px; }
 /* The idle sign-out notice sits in the page's flow and pushes content down, so it cannot cover anything. */
 .st-save-toast.idle-notice { position: static; transform: none; animation: none; width: auto; max-width: 100%; margin: 0 0 8px; box-shadow: none; }
 /* Error: red token, an icon as well as the colour, and real buttons - so it
@@ -10263,6 +10265,12 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   /* The Confluence card goes through three heights while it loads (nothing, a 285 px skeleton, the card at 307 px); the box is 307 px from the first paint. */
   .arena-ws-rail > [data-arena-part="confluence"] { min-height: 307px; }
   .arena-ws-rail > [data-arena-part="confluence"][data-pro-closed="1"] { min-height: 0; }
+  /* THE CONFLUENCE BOX FROM THE FIRST PAINT, BY WHO IS LOOKING. Signed out (no stored session, known before the first paint) and a signed-in visitor whose last known plan was Free (html[data-plan], from this browser, never decides access) are going to see the plan card, which is taller than the 307 px of the loaded card, so the box takes the card's own height: a hidden copy of the card (`.arena-plan-ghost`, page.tsx) shares the grid cell with what the box shows until the plan is known. Whatever the language or font, the reserve is the card's own text. A last known plan of Pro reserves the loaded card's height (317 px on QA's runner; QA tunes it). No hint: 307 px as before, and one move when the plan arrives. */
+  .arena-plan-ghost { display: none; }
+  html:not([data-sess]) .arena-ws-rail > [data-arena-part="confluence"]:has(> .arena-plan-ghost), html[data-plan="free"] .arena-ws-rail > [data-arena-part="confluence"]:has(> .arena-plan-ghost) { display: grid; }
+  html:not([data-sess]) .arena-ws-rail > [data-arena-part="confluence"] > *, html[data-plan="free"] .arena-ws-rail > [data-arena-part="confluence"] > * { grid-area: 1 / 1; align-self: start; }
+  html:not([data-sess]) .arena-plan-ghost, html[data-plan="free"] .arena-plan-ghost { display: block; visibility: hidden; pointer-events: none; }
+  html[data-plan="pro"] .arena-ws-rail > [data-arena-part="confluence"] { min-height: 317px; }
   .arena-below-chart > [data-arena-part="read-counts"] { order: 20; }
   .arena-below-chart > [data-arena-part="price-alert-form"] { order: 40; }
   .arena-ws-rail > [data-arena-part="confluence"] { order: 50; display: block; }
@@ -10277,7 +10285,7 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 .arena-head { display: contents; }
 .arena-verdicts, .arena-head-px, .arena-head-health, .arena-vghost, .arena-vghost-p { display: none; }
 @media (min-width: 981px) {
-  .app-content:has(.arena-ws) { padding-top: calc(var(--appbar-h) + var(--strip-h) + var(--banner-h) + var(--ticker-h) + 8px); }
+  .app-content:has(.arena-route) { padding-top: calc(var(--appbar-h) + var(--strip-h) + var(--banner-h) + var(--ticker-h) + 8px); }
   .arena-head { display: flex; align-items: center; gap: 16px; position: sticky; top: calc(var(--appbar-h) + var(--strip-h) + var(--banner-h) + var(--ticker-h)); z-index: 30; min-height: 52px; padding: 0 12px; margin: 0 0 6px; background: var(--bg2); }
   .arena-head > [data-arena-part="title-howto"], .arena-head > [data-arena-part="title-howto"] > div { display: contents !important; padding: 0 !important; }
   .arena-head > [data-arena-part="title-howto"] > div > div:first-child { order: 0; font-size: var(--fs-section); white-space: nowrap; }
@@ -10450,8 +10458,8 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-ws-a { margin: 0; }
   .arena-ws-a > .usage-auth-notice, .arena-ws-a > [data-arena-part="signin-notice"] { margin: 6px 0 0; }
   /* THE FEED CHIP DOES NOT RESERVE A 34 PX BAND OVER THE HEADER: it floats at the foot of the window while the feed is delayed, so the header starts right under the app bar. */
-  body:has(.arena-ws) .feed-status-region { min-height: 0; height: 0; overflow: visible; }
-  body:has(.arena-ws) .feed-status-chip { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); margin: 0; z-index: 60; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35); }
+  body:has(.arena-route) .feed-status-region { min-height: 0; height: 0; overflow: visible; }
+  body:has(.arena-route) .feed-status-chip { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); margin: 0; z-index: 60; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35); }
   /* THE "SETUP n/4" PILL docks in the free lane under the left column, so it covers no panel */
   body:has(.arena-ws-rail) .ob-checklist.ob-checklist-mini { right: auto; left: max(20px, calc((100vw - 1400px) / 2 + 20px)); bottom: 8px; }
   /* the toolbar's right end keeps its feed dot inside the box */
@@ -10673,9 +10681,9 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-term-wrap .arena-run-row .usage-inline { display: none !important; }
   .arena-term-wrap .arena-run-row .arena-sound-link { margin: 0; }
   /* THE BAND UNDER THE APP BAR IS GONE (PM, 2026-12-23): the page's own 32 px of top padding is 10 px, and the 34 px the feed-status line reserved is nothing (the chip floats above the bottom bar, as from 981 px) */
-  .app-content:has(.arena-term-wrap) { padding-top: calc(var(--appbar-h) + var(--strip-h) + var(--banner-h) + var(--ticker-h) + 10px); }
-  body:has(.arena-term-wrap) .feed-status-region { min-height: 0; height: 0; overflow: visible; }
-  body:has(.arena-term-wrap) .feed-status-chip { position: fixed; left: 50%; bottom: calc(72px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); margin: 0; z-index: 60; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35); }
+  .app-content:has(.arena-route) { padding-top: calc(var(--appbar-h) + var(--strip-h) + var(--banner-h) + var(--ticker-h) + 10px); }
+  body:has(.arena-route) .feed-status-region { min-height: 0; height: 0; overflow: visible; }
+  body:has(.arena-route) .feed-status-chip { position: fixed; left: 50%; bottom: calc(72px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); margin: 0; z-index: 60; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35); }
   /* the tab blocks: only the open tab's blocks are drawn */
   .arena-term-wrap[data-ptab="ai-read"] [data-ptp]:not([data-ptp="ai-read"]),
   .arena-term-wrap[data-ptab="strategy"] [data-ptp]:not([data-ptp="strategy"]),
@@ -10734,6 +10742,8 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-term-wrap > [data-testid="tradfi-note"], .arena-term-wrap > [data-testid="tradfi-caveat"] { order: 4; }
   /* the one small line: VWAP, OI, funding, health */
   .arena-mkt-strip { display: block; margin: 0 0 4px; }
+  /* RUSSIAN'S MARKET LINE IS TWO LINES ON A NARROW PHONE once the VWAP value is in (35 px; QA's runner at 390 px: 17 px at first paint, 35 px 0.6 s later, which moved the chart 18 px). `html[data-lang="ru"]` is set before paint from the stored language. */
+  @media (max-width: 430px) { html[data-lang="ru"] .arena-mkt-strip { min-height: 35px; } }
   .arena-mkt-strip .cms-strip { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 10px; font-size: 11px; line-height: 1.5; color: var(--txt3); white-space: nowrap; }
   .arena-mkt-strip .cms-strip-item { display: inline-flex; align-items: baseline; gap: 5px; }
   .arena-mkt-strip .cms-strip-sub, .arena-mkt-strip .cms-lbl-full, .arena-mkt-strip .tip-icon { display: none !important; }
@@ -10771,6 +10781,108 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 @keyframes arenaNoteOut { to { opacity: 0; visibility: hidden; } }
 @keyframes arenaIcoPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
 @media (prefers-reduced-motion: reduce) { .arena-term-wrap .arena-run-row > button[aria-busy="true"] .arena-ico { animation: none; } }
+/* THE PHONE HEADER, PICTURE 12 (owner, 2026-12-25), up to 980 px; desktop is unchanged.
+   FOUR BUTTONS: a 32 by 32 square painted inside a 44 by 44 tap box (padding 6 px, the colour clipped to the content box), corner radius 9 (15 minus the padding), the tap boxes side by side
+   with no gap, so their centres are 44 px apart and the last one ends at the page's right margin. The "[data-design] .arena-term-wrap *" rule near the top of this file sets every radius in the
+   Arena to 0 with !important; these selectors carry [data-design] too and are more specific, which is why the corners were square in every picture before.
+   COLOURS (dark): Quick #dba62b with a near-black bolt, Quick locked #33290f with an amber bolt, the other three #1a1e25 with light glyphs, #a3adba when locked. Nothing is half-transparent.
+   The light theme uses the same roles; every glyph is at least 3 to 1 on its square. LOCK: a small solid amber padlock on a round cut-out in the page colour at the square's lower right corner. */
+.arena-head-caret { display: none; }
+@media (max-width: 980px) {
+  .arena-term-wrap { column-gap: 0; }
+  [data-design="terminal"] .arena-term-wrap .arena-run-row > button { padding: 6px !important; background: #1a1e25 !important; background-clip: content-box !important; border-radius: 15px !important; color: var(--txt) !important; opacity: 1 !important; }
+  [data-design="terminal"] .arena-term-wrap .arena-run-row > button:has(.arena-ico-lock) { color: #a3adba !important; }
+  [data-design="terminal"] .arena-term-wrap .arena-run-row > button.arena-quick-btn { background: #dba62b !important; background-clip: content-box !important; color: #15120a !important; }
+  [data-design="terminal"] .arena-term-wrap .arena-run-row > button.arena-quick-btn:has(.arena-ico-lock) { background: #33290f !important; background-clip: content-box !important; color: #dba62b !important; }
+  [data-design="terminal"] .arena-term-wrap .arena-run-row > button:focus-visible { outline: 2px solid var(--txt); outline-offset: -4px; }
+  [data-design="terminal"] .arena-term-wrap .arena-run-row > button .arena-ico { width: 17px; height: 17px; }
+  [data-design="terminal"] .arena-term-wrap .arena-run-row > button .arena-ico-lock { top: auto; left: auto; right: 1px; bottom: 1px; width: 14px; height: 14px; border-radius: 50% !important; background: var(--bg0); color: #dba62b; }
+  /* THE COIN AND ITS PRICE: two lines beside the coin logo, the name and its arrow on top, the price and the change below. The text keeps 6 px from the first tap box; the name is shortened with an
+     ellipsis before anything else gives, the price is never cut, and the header keeps its height (two lines of 18 px inside the 44 px row). */
+  /* the light theme: the same roles (every glyph at least 3 to 1 on its square) */
+  [data-theme="light"][data-design="terminal"] .arena-term-wrap .arena-run-row > button { background: #dfe2e6 !important; background-clip: content-box !important; }
+  [data-theme="light"][data-design="terminal"] .arena-term-wrap .arena-run-row > button:has(.arena-ico-lock) { color: #4f5663 !important; }
+  [data-theme="light"][data-design="terminal"] .arena-term-wrap .arena-run-row > button.arena-quick-btn { background: #c99212 !important; background-clip: content-box !important; }
+  [data-theme="light"][data-design="terminal"] .arena-term-wrap .arena-run-row > button.arena-quick-btn:has(.arena-ico-lock) { background: #f3e6c2 !important; background-clip: content-box !important; color: #7a5600 !important; }
+  [data-theme="light"][data-design="terminal"] .arena-term-wrap .arena-run-row > button .arena-ico-lock { color: #8f4508; }
+  .arena-head > [data-testid="scanner-trigger"] { padding-right: 6px; box-sizing: border-box; }
+  .arena-head > [data-testid="scanner-trigger"] > div:first-child { min-width: 0; max-width: 100%; }
+  .arena-head > [data-testid="scanner-trigger"] > div:first-child > span[aria-hidden="true"]:last-child { display: none; }
+  .arena-head > [data-testid="scanner-trigger"] > div:first-child > button { display: grid !important; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: 18px 18px; grid-auto-rows: 0; gap: 0 8px !important; align-content: center; align-items: center; min-width: 0; height: 44px; }
+  .arena-head > [data-testid="scanner-trigger"] > div:first-child > button > span:nth-child(2) { display: contents !important; }
+  .arena-head > [data-testid="scanner-trigger"] > div:first-child > button > span:nth-child(2) > .coin-icon, .arena-head > [data-testid="scanner-trigger"] > div:first-child > button > span:nth-child(2) > :first-child { display: block !important; grid-column: 1; grid-row: 1 / span 2; width: 24px !important; height: 24px !important; }
+  .arena-head-name { grid-column: 2; grid-row: 1; display: flex; align-items: baseline; gap: 4px; min-width: 0; font-size: 15px; font-weight: 700; line-height: 18px; color: var(--txt); }
+  .arena-head-sym { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .arena-head-caret { display: inline; flex: none; font-size: 11px; color: var(--txt-dim); }
+  .arena-head-px { grid-column: 2; grid-row: 2; flex-direction: row !important; align-items: baseline !important; gap: 6px !important; min-width: 0; line-height: 18px !important; }
+  .arena-head-price { flex: none; line-height: 18px; }
+  .arena-head-chg { font-size: 12px; min-width: 0; line-height: 18px; }
+}
+/* THE PHONE CHART TOOLBAR, PICTURE 11 (owner, 2026-12-25): six timeframes, the arrow for "More timeframes" right beside them, then Layers (stacked sheets) and Fullscreen (four corners) at
+   the right end, each a 20 px icon in a 44 by 44 tap box with no border; desktop keeps its words. The chosen timeframe is filled and bold, not marked by colour alone. The two lists open on the
+   chart under the toolbar, never wider than the screen and at most half its height (they scroll inside); rows are 44 px. */
+.klc-ico { display: none; width: 20px; height: 20px; }
+.klc-pmenu { display: none; }
+@media (max-width: 980px) {
+  .arena-term-wrap .klc-toolbar { position: relative; }
+  .klc-pmenu { display: block; position: absolute; top: calc(100% + 2px); right: 4px; z-index: 60; max-width: calc(100% - 8px); max-height: min(50vh, 440px); overflow-y: auto; overscroll-behavior: contain; padding: 4px 0; background: var(--bg2); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5); }
+  [data-design="terminal"] .klc-pmenu { border-radius: 10px !important; }
+  [data-theme="light"] .klc-pmenu { background: var(--bg1); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18); }
+  .klc-pmenu-title { padding: 10px 14px 4px; font-size: 12px; color: var(--txt2); }
+  .klc-pmenu-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; padding: 0 14px; background: none; border: 0; color: var(--txt); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+  .klc-pmenu-row:disabled { color: var(--txt3); cursor: default; }
+  .klc-pmenu-row:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
+  .klc-pmenu-name { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+  .klc-pmenu-tf .klc-pmenu-name b { min-width: 30px; font-weight: 700; }
+  /* WIDTHS AS DRAWN (picture 11): the timeframe list is 150 px, under its arrow (placed by the chart); the Layers list is 272 px, right-aligned, so the chart stays visible at its left and a
+     switched layer can be seen; 272 px holds the longest row in all five languages (Russian, measured). Narrower screens cap both at the toolbar's width. */
+  .klc-pmenu.klc-pmenu-tf { width: 150px; right: auto; }
+  .klc-pmenu.klc-pmenu-layers { width: 272px; }
+  .klc-pmenu.klc-pmenu-tf .klc-pmenu-row { padding: 0 12px; }
+  .klc-pmenu-tf.on { font-weight: 700; background: var(--bg4); }
+  .klc-pmenu-check { width: 18px; height: 18px; flex: none; color: var(--txt); }
+  .klc-pmenu-knob { flex: none; position: relative; width: 36px; height: 20px; background: var(--bg4); box-shadow: inset 0 0 0 1.5px var(--txt3); }   /* the off track's edge is the 3 to 1 part of the switch */
+  .klc-pmenu-knob::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; background: var(--txt2); transition: transform 0.15s ease; }
+  [data-design="terminal"] .klc-pmenu-knob { border-radius: 10px !important; }
+  [data-design="terminal"] .klc-pmenu-knob::after { border-radius: 50% !important; }
+  .klc-pmenu-switch.on .klc-pmenu-knob { background: var(--accent-2); box-shadow: none; }
+  .klc-pmenu-row:disabled .klc-pmenu-knob { box-shadow: inset 0 0 0 1.5px var(--txt3); }
+  .klc-pmenu-row:disabled .klc-pmenu-knob::after { background: var(--txt3); }
+  .klc-pmenu-switch.on .klc-pmenu-knob::after { transform: translateX(16px); background: #fff; }
+  .klc-pmenu-tag { font-size: 11px; font-weight: 700; color: var(--accent-2); }
+  .klc-pmenu-sub { padding: 0 6px 6px; }
+  .klc-pmenu-sub .klc-draw-item { white-space: normal; }
+}
+@media (max-width: 980px) and (prefers-reduced-motion: reduce) { .klc-pmenu-knob::after { transition: none; } }
+@media (max-width: 640px) {
+  .arena-term-wrap .klc-toolbar .klc-tf-group { flex: 0 1 auto !important; }
+  .arena-term-wrap .klc-toolbar .klc-tf-btn { padding-left: 4px !important; padding-right: 4px !important; }   /* so the six fit from 352 px up (approved picture at 360 and 390); every one stays at least 24 px wide */
+  .arena-term-wrap .klc-toolbar .klc-layers-btn { margin-left: auto; }
+  .arena-term-wrap .klc-toolbar .klc-more-btn, .arena-term-wrap .klc-toolbar .klc-layers-btn, .arena-term-wrap .klc-toolbar .klc-fullscreen-btn { width: 44px !important; min-width: 44px; height: 44px; min-height: 44px !important; padding: 0 !important; }
+  .arena-term-wrap .klc-toolbar .klc-ico { display: block; }
+  .arena-term-wrap .klc-toolbar .klc-btn-txt, .arena-term-wrap .klc-toolbar .klc-fs-text, .arena-term-wrap .klc-toolbar .klc-fs-glyph { display: none !important; }
+  [data-design="terminal"] .arena-term-wrap .klc-toolbar .klc-tf-btn.on { background: var(--txt) !important; color: var(--bg0) !important; border-color: var(--txt) !important; font-weight: 700; }
+  /* THE OPEN LIST'S BUTTON (picture 11): a soft amber square behind its icon while the list is open, radius 8 (12 minus the 4 px padding), the tap box still 44 by 44. */
+  [data-design="terminal"] .arena-term-wrap .klc-toolbar .klc-more-btn.on, [data-design="terminal"] .arena-term-wrap .klc-toolbar .klc-layers-btn.on { padding: 4px !important; background: #2a2415 !important; background-clip: content-box !important; border-radius: 12px !important; color: #dba62b !important; }
+  [data-theme="light"][data-design="terminal"] .arena-term-wrap .klc-toolbar .klc-more-btn.on, [data-theme="light"][data-design="terminal"] .arena-term-wrap .klc-toolbar .klc-layers-btn.on { background: #f3e6c2 !important; background-clip: content-box !important; color: #7a5600 !important; }
+  /* WHERE THE SIX DO NOT FIT (narrow phones) the row scrolls with the chosen one in view, and a soft edge on the clipped side says there is more (data-clip, set by the chart). */
+  .arena-term-wrap .klc-toolbar .klc-tf-group[data-clip="end"] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent); }
+  .arena-term-wrap .klc-toolbar .klc-tf-group[data-clip="start"] { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 20px), transparent); }
+  .arena-term-wrap .klc-toolbar .klc-tf-group[data-clip="both"] { -webkit-mask-image: linear-gradient(to right, transparent, #000 20px, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(to right, transparent, #000 20px, #000 calc(100% - 20px), transparent); }
+}
+/* NARROW PHONES (PM 2026-12-25, measured): components/ArenaPriceFit.tsx sets data-pfit on the coin block when the approved picture does not leave 6 px before the first tap box: "small" is
+   price 13 px, change 11 px, logo 20 px; "nologo" is the same without the logo; "nochg" keeps the logo and drops the change (it stays in the coin list and the Market tab). The price is never cut; 390 px looks as approved. */
+@media (max-width: 980px) {
+  .arena-head > [data-testid="scanner-trigger"][data-pfit] > div:first-child > button { column-gap: 6px !important; }
+  .arena-head > [data-testid="scanner-trigger"][data-pfit] > div:first-child > button > span:nth-child(2) > .coin-icon, .arena-head > [data-testid="scanner-trigger"][data-pfit] > div:first-child > button > span:nth-child(2) > :first-child { width: 20px !important; height: 20px !important; }
+  .arena-head > [data-testid="scanner-trigger"][data-pfit] .arena-head-px { gap: 4px !important; }
+  .arena-head > [data-testid="scanner-trigger"][data-pfit] .arena-head-price { font-size: 13px !important; }
+  .arena-head > [data-testid="scanner-trigger"][data-pfit] .arena-head-chg { font-size: 11px; }
+  .arena-head > [data-testid="scanner-trigger"][data-pfit="nochg"] .arena-head-chg { display: none !important; }
+  .arena-head > [data-testid="scanner-trigger"][data-pfit="nologo"] > div:first-child > button { grid-template-columns: minmax(0, 1fr) !important; column-gap: 0 !important; }
+  .arena-head > [data-testid="scanner-trigger"][data-pfit="nologo"] > div:first-child > button > span:nth-child(2) > .coin-icon, .arena-head > [data-testid="scanner-trigger"][data-pfit="nologo"] > div:first-child > button > span:nth-child(2) > :first-child { display: none !important; }
+  .arena-head > [data-testid="scanner-trigger"][data-pfit="nologo"] .arena-head-name, .arena-head > [data-testid="scanner-trigger"][data-pfit="nologo"] .arena-head-px { grid-column: 1; }
+}
 /* THE CHART'S HEIGHT ON A PHONE OR TABLET: the verdict row, the strategy row and the tab strip stay on the first screen (approved phone layout, 2026-12-22). The drag bar is drawn again so the reader can make the chart taller. */
 @media (max-width: 980px) {
   .arena-term-wrap .klc-canvas { height: clamp(288px, calc(100svh - 482px), 468px); } /* 12 px less: the drag bar is 12 px taller (28 px), so the block and the tabs below stay where they were */
@@ -10803,13 +10915,10 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-term-wrap .klc-toolbar .klc-more-btn, .arena-term-wrap .klc-toolbar .klc-layers-btn, .arena-term-wrap .klc-toolbar .klc-fullscreen-btn { background: none; border-color: transparent; color: var(--txt2); }
   .arena-term-wrap .klc-toolbar .klc-more-btn.on { color: var(--accent-2); }
   .arena-term-wrap .klc-toolbar .klc-tf-extra:not(.on) { display: none; }
-  .arena-term-wrap .klc-toolbar[data-more="1"] .klc-tf-extra { display: inline-flex; }
   .arena-term-wrap .klc-toolbar .klc-more-btn { display: inline-flex !important; flex: 0 0 auto; }
   .arena-term-wrap .klc-toolbar > .klc-ds-wrap, .arena-term-wrap .klc-toolbar > .klc-draw-wrap, .arena-term-wrap .klc-toolbar > .klc-sep { display: none !important; }
   /* 421 TO 640 PX (found in the nothing-lost audit, 2026-12-23): the layer buttons (EMA ribbon, RSI, S/R, Structure) and the other tool buttons came back at these widths and squeezed the timeframes to nothing. On a phone the toolbar has only the timeframes, More, Layers and Fullscreen; the layer switches are in the Strategy tab (Layers). */
   .arena-term-wrap .klc-toolbar > .klc-tool-btn:not(.klc-more-btn):not(.klc-layers-btn):not(.klc-fullscreen-btn) { display: none !important; }
-  .arena-term-wrap .klc-toolbar[data-more="1"] { flex-wrap: wrap; overflow: visible; }
-  .arena-term-wrap .klc-toolbar[data-more="1"] > .klc-ds-wrap { display: block !important; order: 6; }
   .arena-term-wrap .klc-toolbar > span[style*="margin-left"] { display: none; }
   .klc-toolbar .klc-layers-btn, .klc-toolbar .klc-fullscreen-btn { flex: 0 0 auto; }
 }

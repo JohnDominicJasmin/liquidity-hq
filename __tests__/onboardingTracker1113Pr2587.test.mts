@@ -81,7 +81,13 @@ function legendMarkupProblems(src: string): string[] {
   must(block.includes('klc-tool-btn klc-clear'), 'the "?" lost klc-clear (it would vanish at 390)', p);
   must(block.includes("width: 'min(320px, calc(100vw - 32px))'"), 'the panel width is not capped to the viewport', p);
   must(/right: 0/.test(block) && /left: 'auto'/.test(block), 'the panel is not right-anchored', p);
-  const rows = [...block.matchAll(/\['([^']+)', '(CHART_LEGEND_[A-Z0-9_]+)'\]/g)].map((m) => `${m[1]}=${m[2]}`);
+  /* RE-ANCHORED 2026-12-25 (#3570): the 8 chips are ONE expression, `const legendRows = (...)`, drawn in the '?' panel AND in the phone Layers list ('Chart labels'): read them from there, and require the panel and the phone list both to draw it. */
+  const defAt = src.indexOf('const legendRows = ('); const defEnd = src.indexOf('\n  );\n', defAt);
+  must(defAt >= 0 && defEnd > defAt, 'the legendRows expression was not found', p);
+  const def = defAt >= 0 && defEnd > defAt ? src.slice(defAt, defEnd) : '';
+  must(block.includes('{legendRows}'), 'the "?" panel does not draw legendRows', p);
+  must(src.split('{legendRows}').length - 1 === 2, `legendRows is drawn ${src.split('{legendRows}').length - 1} times, expected 2 (the "?" panel and the phone Layers list)`, p);
+  const rows = [...def.matchAll(/\['([^']+)', '(CHART_LEGEND_[A-Z0-9_]+)'\]/g)].map((m) => `${m[1]}=${m[2]}`);
   must(JSON.stringify(rows) === JSON.stringify(['R / S=CHART_LEGEND_SR', 'MAX PAIN=CHART_LEGEND_MAX_PAIN', 'γ FLIP=CHART_LEGEND_GEX_FLIP', 'REALIZED=CHART_LEGEND_REALIZED2', 'T · E · S=CHART_LEGEND_POSITION', '↑ n=CHART_LEGEND_SQZ_UP', '↓ n=CHART_LEGEND_SQZ_DOWN', 'A–F=CHART_LEGEND_GRADE']), `chip rows are ${JSON.stringify(rows)}`, p);
   return p;
 }
@@ -93,7 +99,7 @@ test('G2-MUT. each markup pin goes red when its line is removed', () => {
     ['aria-expanded={legendOpen}', 'data-x="1"'], ['aria-controls={legendPanelId}', 'data-x="1"'], ["aria-label={tl('CHART_LEGEND_ARIA')}", 'data-x="1"'],
     ['id={legendPanelId}', 'data-x="1"'], ['role="region"', 'data-x="1"'], ['onClick={() => setLegendOpen(v => !v)}', 'onClick={() => {}}'],
     ['klc-tool-btn klc-clear', 'klc-tool-btn'], ["width: 'min(320px, calc(100vw - 32px))'", "width: '320px'"], ["left: 'auto', right: 0", "left: 0"],
-    ["['γ FLIP', 'CHART_LEGEND_GEX_FLIP'],", ''],
+    ["['γ FLIP', 'CHART_LEGEND_GEX_FLIP'],", ''], ['{phoneLegend && <div className="klc-pmenu-sub">{legendRows}</div>}', '{phoneLegend && <div className="klc-pmenu-sub"></div>}'],
   ];
   for (const [from, to] of cuts) assert.ok(legendMarkupProblems(mutate(chartSrc, from, to)).length, `mutation not caught: ${from}`);
   const asDiv = mutate(chartSrc, '<button\n            className={`klc-tool-btn klc-clear${legendOpen', '<div onClick={() => {}}\n            className={`klc-tool-btn klc-clear${legendOpen');

@@ -7,6 +7,7 @@ import { sendTrialEndingEmail } from '@/lib/email';
 import { emailLocaleForUser } from '@/lib/emailCopy';
 import { trialReminderCutoff } from '@/lib/trialReminder';
 import { T } from '@/lib/tables';
+import { reportHealth } from '@/lib/apiHealth';
 
 export const dynamic = 'force-dynamic';
 
@@ -52,8 +53,9 @@ export async function GET(req: Request) {
       .gt('trial_ends_at', new Date(now).toISOString())
       .lte('trial_ends_at', cutoff));
 
-    if (error) return apiError('trial-reminder', error);
-    if (!due?.length) return NextResponse.json({ ok: true, sent: 0 });
+    /* A HEARTBEAT AT EVERY RUN, also when nobody is due (lib/scheduledJobs.json): /api/health reports its age. */
+    if (error) { reportHealth('trial-reminder', 'market', false, 'read failed'); return apiError('trial-reminder', error); }
+    if (!due?.length) { reportHealth('trial-reminder', 'market', true, 'nobody due', 0); return NextResponse.json({ ok: true, sent: 0 }); }
 
     let sent = 0;
     for (const row of due) {
@@ -84,8 +86,10 @@ export async function GET(req: Request) {
       await admin.from(T.user_subscriptions).update({ trial_reminder_sent_at: null }).eq('user_id', row.user_id);
     }
 
+    reportHealth('trial-reminder', 'market', true, `${due.length} due, ${sent} sent`, sent);
     return NextResponse.json({ ok: true, due: due.length, sent });
   } catch (e) {
+    reportHealth('trial-reminder', 'market', false, 'run failed');
     return apiError('trial-reminder', e);
   }
 }

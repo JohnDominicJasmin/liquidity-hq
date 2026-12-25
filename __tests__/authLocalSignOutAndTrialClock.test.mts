@@ -60,6 +60,8 @@ test('A2. the trial clock is set fresh in the trial-end effect, before the alrea
   const at = stripped.indexOf('useEffect(() => {\n    if (trialEndsAt === null) return;');
   assert.ok(at > 0, 'CONTROL: the trial-end effect was not found');
   const eff = stripped.slice(at, stripped.indexOf('[trialEndsAt]);', at) + 15);
-  assert.ok(eff.indexOf('setClock(Date.now());') > 0 && eff.indexOf('setClock(Date.now());') < eff.indexOf('if (ms <= 0) return;'), 'the clock is not refreshed before the already-past return: an ended trial keeps reading as active');
+  /* #3530: the trial end is a SERVER time; the clock it is compared with is the server's (lib/serverClock.ts serverNow), so a device clock that is ahead or behind cannot end or extend a trial. */
+  assert.ok(eff.indexOf('setClock(serverNow());') > 0 && eff.indexOf('setClock(serverNow());') < eff.indexOf('if (ms <= 0) return;'), 'the clock is not refreshed before the already-past return: an ended trial keeps reading as active');
+  assert.ok(!/Date\.now\(\)/.test(eff), 'the trial-end effect reads the DEVICE clock again');
   assert.ok(eff.endsWith('[trialEndsAt]);'), 'the effect no longer re-runs when the trial end changes');
 });

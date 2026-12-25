@@ -201,10 +201,14 @@ export default function ConfluenceScore(
      discounted the score, or it could not be measured and the user is owed that
      fact explicitly. QA's point on #340: reduced certainty and "we could not
      check" are different claims and both have to be visible. */
+  /* THE SENTENCE IS READ FROM LABELS, IN THE VISITOR'S LANGUAGE: lib/perpSpot.ts keeps its English because the Arena's AI prompt reads it verbatim (it was shown here as it is, English on /ko, /zh and /ru). The same three sentences, the same number, as labels; the English text is the same words. */
+  const perpTimes = perpSpot && perpSpot.relative != null ? `${perpSpot.relative.toFixed(1)}x` : '';
   const perpLine =
-    perpSpot?.lean === 'perp' ? perpSpot.explanation
+    perpSpot?.lean === 'perp' ? t('PERP_SPOT_EXPLAIN_PERP', { times: perpTimes })
     : perpSpot?.lean === 'unknown'
       ? t('CONFLUENCE_PERP_SPOT_NOT_USED', { n: factors.length })   // says what WAS used (PM 2026-11-20): the #340 disclosure without a failure word
+      : perpSpot?.lean === 'spot' ? t('PERP_SPOT_EXPLAIN_SPOT', { times: perpTimes })
+      : perpSpot?.lean === 'normal' ? t('PERP_SPOT_EXPLAIN_NORMAL')
       : perpSpot?.explanation ?? null;
 
   /* Only two of the four readings are a REASON TO SIZE DOWN, and only those two

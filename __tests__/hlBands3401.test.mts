@@ -155,7 +155,7 @@ test('R1. /api/hl-census is closed without the secret, and asks before it starts
 
 test('R2. /api/hl-levels: stale means not ready, a bad coin is a 400', () => {
   const src = read('app/api/hl-levels/route.ts');
-  assert.match(src, /const STALE_MS = 40 \* 60 \* 1000;/);   // #3460: a sweep of 3,000 accounts takes about 12.5 minutes and starts at 15, so a good snapshot is up to about 28 minutes old
+  assert.match(src, /const STALE_MS = 45 \* 60 \* 1000;/);   // #3556 (PM 2026-12-24): a sweep of 3,000 accounts takes about 12.5 minutes and starts when the data is 22 minutes old, up to 5 minutes later at the ingest's next check, so a good snapshot is up to about 40 minutes old: 45 keeps a late check from blanking the layer
   assert.match(src, /if \(!snap \|\| Date\.now\(\) - snap\.at > STALE_MS \|\| mult === null \|\| !mark\) return NextResponse\.json\(\{ ready: false, bands: \[\] \}\);/);
   assert.match(src, /if \(!\/\^\[A-Z0-9\]\{2,12\}\$\/\.test\(coin\)\) return NextResponse\.json\(\{ ready: false, bands: \[\] \}, \{ status: 400 \}\);/);
   assert.ok(src.indexOf('STALE_MS') < src.indexOf('bucketHlBands('), 'the age is judged before any band is built');
@@ -230,7 +230,10 @@ function chartProblems(src: string): string[] {
   for (const h of ['onMouseEnter', 'onMouseLeave', 'onFocus', 'onBlur', 'onClick']) if (!src.includes(h + '=')) bad.push(`${h} missing: hover, tap and focus must all show the amount`);
   if (!/aria-label=\{fmtHlUsd\(p\.band\.usd\)\}/.test(src)) bad.push('the band has no accessible name');
   if (!/const unavailable = show && \(failed === sym \|\| \(!!data && !data\.ready\)\);/.test(src)) bad.push('the not-available condition changed');
-  if (!/useEffect\(\(\) => \{ onUnavailable\?\.\(unavailable\); return \(\) => onUnavailable\?\.\(false\); \}, \[unavailable, onUnavailable\]\);/.test(src)) bad.push('the layer does not report (and clear) the not-available state');
+  /* #3556: the line is reported for NOTICE_MS (6 s) after the layer becomes unavailable, not for as long as it is unavailable (the timing itself is run for real in hlLevelsStayWarm1263 H3) */
+  if (!/useEffect\(\(\) => \{ onUnavailable\?\.\(noticeOn\); return \(\) => onUnavailable\?\.\(false\); \}, \[noticeOn, onUnavailable\]\);/.test(src)) bad.push('the layer does not report (and clear) the not-available state');
+  if (!/const NOTICE_MS = 6_000;/.test(src)) bad.push('the not-available line is not shown for 6 seconds');
+  if (!/if \(!unavailable\) \{ setNoticeOn\(false\); return; \}\s*setNoticeOn\(true\);\s*const id = setTimeout\(\(\) => setNoticeOn\(false\), NOTICE_MS\);\s*return \(\) => clearTimeout\(id\);/.test(src)) bad.push('the line is not switched on when the layer becomes unavailable, off after NOTICE_MS, off when it is not unavailable, with its timer cleared');
   return bad;
 }
 
@@ -313,7 +316,9 @@ test('M1. planted defects are caught', async () => {
       ['wrapper takes the pointer', "height: 0, pointerEvents: 'none', zIndex: 3", "height: 0, pointerEvents: 'auto', zIndex: 3"],
       ['not-available line drawn by the layer again', 'if (!show) return null;', "if (!show) return null; const x = { bottom: 8 };"],
       ['not-available condition changed', 'const unavailable = show && (failed === sym', 'const unavailable = (failed === sym'],
-      ['not-available state not reported', 'onUnavailable?.(unavailable); return', 'return'],
+      ['not-available state not reported', 'onUnavailable?.(noticeOn); return', 'return'],
+      ['notice never ends', 'setTimeout(() => setNoticeOn(false), NOTICE_MS)', 'setTimeout(() => {}, NOTICE_MS)'],
+      ['notice not reset when the layer is available again', 'if (!unavailable) { setNoticeOn(false); return; }', 'if (!unavailable) return;'],
       ['focus missing', 'onFocus={() => setActive(bandKey(p.band))}', ''],
     ];
     const kRead = read('components/KLineProChart.tsx');

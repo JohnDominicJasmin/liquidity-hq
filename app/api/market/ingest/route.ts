@@ -5,6 +5,8 @@ import { MARKET_FEEDS, checkSampling } from '@/lib/marketFeeds';
 import { writeSnapshot, readSnapshotChecked, mergeCoverage } from '@/lib/marketSnapshot';
 import { ensureDryPowderAnalysis } from '@/lib/dryPowderAnalysis';
 import { ensureDryPowderNumbers } from '@/lib/dryPowderSeries';
+import { hlSnapshot } from '@/lib/hlSweep';
+import { warmMarketReads } from '@/lib/marketWarm';
 import { refreshStoredBotInfo } from '@/lib/telegramBotInfo';
 
 /* The only thing in this app that calls an exchange for the snapshot feeds (#1404).
@@ -59,6 +61,9 @@ export async function POST(req: Request) {
   if (!checkCronAuth(req)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+
+  /* THE LIQUIDATION BANDS STAY WARM WITHOUT A VISITOR (#1263, PM 2026-12-24): the Hyperliquid sweep (lib/hlSweep.ts) used to start only when somebody asked for levels, took about 12.5 minutes, and the levels route refuses a sweep older than 40 minutes, so the first visitor after a quiet stretch met "not available" for those minutes (measured on the live site, 6 of 6 loads). This job already reaches production every five minutes; asking for the snapshot here starts a sweep when the data is old (lib/hlSweep.ts decides when: 22 minutes), and does nothing otherwise. It is not awaited (a sweep runs in the background, like the census) and it sits in a try: it can never fail or slow this run. Production only; the other services keep their 20 accounts and have no such job. */
+  if (process.env.NEXT_PUBLIC_APP_ENV === 'prod') { try { hlSnapshot(); } catch { /* the ingest never fails because of the bands */ } }
 
   /* THE TELEGRAM BOT'S NAME IS KEPT FRESH IN THE STORE (lib/telegramBotInfo.ts): production only, at most once a day, not awaited, in a try: it can never fail or slow this run. */
   try { refreshStoredBotInfo(); } catch { /* the ingest never fails because of the bot's name */ }
@@ -154,6 +159,9 @@ export async function POST(req: Request) {
      reports its own outcome to api_health, like the numbers above; it never throws and is guarded against overlap. */
   void ensureDryPowderAnalysis();
   const dryPowder = 'background';
+
+  /* THE SLOW FIRST ANSWERS STAY WARM (lib/marketWarm.ts): production only, not awaited, in a try: it can never fail or slow this run. It starts AFTER the feeds on purpose: the feeds run one after the other so that this address never sends a burst (see the header), and the RSI refresh is about 265 requests at once. */
+  try { warmMarketReads(); } catch { /* the ingest never fails because of the warm-up */ }
 
   const written = outcomes.filter(o => o.written).length;
   /* 200 even when nothing was written: the job ran, and the scheduler's own
