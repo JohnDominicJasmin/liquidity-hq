@@ -19,14 +19,16 @@ export async function GET(req: NextRequest) {
   const sb = getSupabaseAdmin({ deadline: true });
   let taken: number | null = null;
   try { taken = await foundingSeatsTaken(sb); } catch { taken = null; }
-  let foundingRunning = false;
+  let foundingRunning: boolean | null = false;
   const token = bearerToken(req.headers);
   if (token) {
     try {
       const { data: { user } } = await getUserCompat(token);
       if (user) foundingRunning = await isRunningFoundingMember(sb, user.id);
-    } catch { foundingRunning = false; }
+    } catch { foundingRunning = null; }
   }
+  // A signed-in person whose plan cannot be read: unknown, so nothing opens (a founding member must not be offered the standard price).
+  if (foundingRunning === null) return NextResponse.json({ error: 'try again', code: 'PLAN_UNKNOWN' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
   const choice = checkoutChoiceFor(period, quoteFrom(taken), process.env, { foundingRunning });
   if (!choice) return NextResponse.json({ error: 'checkout unavailable', code: 'UNAVAILABLE' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
   return NextResponse.json(
