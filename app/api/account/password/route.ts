@@ -56,11 +56,27 @@ export async function POST(req: NextRequest) {
       const r = await fetch(`${base}/auth/v1/logout?scope=local`, { method: 'POST', headers: { ...headers, Authorization: `Bearer ${freshToken}` }, signal: AbortSignal.timeout(15_000) }).catch((e: unknown) => e);
       if (r instanceof Error || (r instanceof Response && !r.ok)) console.error('[account/password] the checking session was not ended');
     };
-    const res = await fetch(`${base}/auth/v1/user`, { method: 'PUT', headers: { ...headers, Authorization: `Bearer ${changeToken}` }, body: JSON.stringify({ password: next }), signal: AbortSignal.timeout(15_000) });
+    type AuthRefusal = { error_code?: string; msg?: string; message?: string } | null;
+    const putPassword = (bearer: string) => fetch(`${base}/auth/v1/user`, { method: 'PUT', headers: { ...headers, Authorization: `Bearer ${bearer}` }, body: JSON.stringify({ password: next }), signal: AbortSignal.timeout(15_000) });
+    const refusalText = (j: AuthRefusal) => `${j?.error_code ?? ''} ${j?.msg ?? ''} ${j?.message ?? ''}`;
+    let res = await putPassword(changeToken);
+    let j: AuthRefusal = null;
+    let retriedOwn = false;
+    if (!res.ok) {
+      j = (await res.json().catch(() => null)) as AuthRefusal;
+      /* An account with a verified authenticator: the checking session is aal1 and Auth asks for aal2 (insufficient_aal). The visitor's own session may be aal2,
+         so the change is tried once more with it. */
+      if (changeToken !== token && /insufficient_aal/i.test(refusalText(j))) {
+        retriedOwn = true;
+        res = await putPassword(token);
+        j = res.ok ? null : ((await res.json().catch(() => null)) as AuthRefusal);
+      }
+    }
     if (!res.ok) {
       await endFresh();
-      const j = (await res.json().catch(() => null)) as { error_code?: string; msg?: string; message?: string } | null;
-      const text = `${j?.error_code ?? ''} ${j?.msg ?? ''} ${j?.message ?? ''}`;
+      const text = refusalText(j);
+      // Refused with the visitor's own session as well: the page offers "Sign in again", not a signed-out answer.
+      if (retriedOwn && (res.status === 401 || res.status === 403 || /insufficient_aal/i.test(text))) return NextResponse.json({ error: 'recent_signin_required' }, { status: 403 });
       // Auth's "secure password change": the session has to be a recent sign-in. The page then offers "Sign in again".
       if (/reauthentication_needed|reauthentication_not_valid/i.test(text)) return NextResponse.json({ error: 'recent_signin_required' }, { status: 403 });
       if (/same_password|different from the old/i.test(text)) return NextResponse.json({ error: 'same_password' }, { status: 422 });
