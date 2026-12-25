@@ -1134,8 +1134,10 @@ export default function MarketProvider(
         if (!gamma || !isFinite(gamma)) return; // skip NaN / Inf / 0 gamma
 
         // Calls add positive GEX (dealers long gamma above); puts subtract (dealers short gamma below)
+        /* PER 1% MOVE, the usual convention: gamma x OI x S^2 x 0.01 is the dollars of delta dealers must trade when the price moves 1%.
+           Without the 0.01 every figure was 100 times the size it is usually quoted at. */
         const sign = type === 'C' ? 1 : -1;
-        const gexContrib = sign * gamma * oi * S * S;
+        const gexContrib = sign * gamma * oi * S * S * 0.01;
         if (!isFinite(gexContrib)) return; // guard against overflow
         gexByStrike[strike] = (gexByStrike[strike] ?? 0) + gexContrib;
       });
