@@ -1,4 +1,5 @@
 import type { CheckoutPlan } from './checkout.ts';
+import { planUsdPerMonth } from './pricing.ts';
 
 // THE ONE RATE TABLE (#1399). Every $ figure the app puts on an xAI call comes
 // from here - the per-call record (lib/aiCallLog.ts, via parseAiUsage below)
@@ -203,12 +204,12 @@ export const SEARCH_CALL_COST_USD = priceTokens(SEARCH_CALL_TOKENS);
 //                the same money: 20 x 26 / 12 = 10 x 52 / 12       $43.33
 // Before plans were recorded every Pro account was counted as monthly, which
 // read a fortnightly account ~13% low and an annual one ~20% high. Keep in
-// sync with the UPGRADE_PRICE_* label defaults; there's no single shared
-// constant for the prices yet.
+// sync with the UPGRADE_PRICE_* label defaults. Since #1630 the numbers come
+// from lib/pricing.ts, the one place that holds the prices.
 export const PRO_PRICE_USD_PER_MONTH_BY_PLAN: Record<CheckoutPlan, number> = {
-  monthly:     49,
-  annual:      490 / 12,
-  fortnightly: (20 * 26) / 12,
+  monthly:     planUsdPerMonth('monthly'),
+  annual:      planUsdPerMonth('annual'),
+  fortnightly: planUsdPerMonth('fortnightly'),
 };
 
 // A Pro row with no plan recorded - every row written before the column, an
