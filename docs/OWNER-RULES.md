@@ -894,6 +894,17 @@ much work was left.
    silently. Severity (high / medium / low) is set by PM and changed only by the owner.
 8. **Before telling the owner "done", "finished" or "N left", PM runs the count and quotes its
    total.** If the count was not run in that turn, the sentence is not said.
+9. **Before an issue closes, every item in it is proven to work, the ticked ones too** (owner,
+   2026-12-25: *"no shortcuts"*, passed on by the PM session he told it to). A tick is a claim.
+   Each item names its proof: what was checked, where, and by whom. "Merged" or "Dev says done"
+   is not proof. QA proves the behaviour, PM reads QA's evidence itself. An item that is not live
+   or does not work is unticked and counts as pending again.
+10. **No item is closed, moved or relabelled to make the number smaller.** An item that moves to
+    another tracker stays open there, and the old box names the place.
+11. **A PR that carries part of a plan names in its body the items it leaves out**, and they go
+    back on the list the same hour. Before each release PM matches every planned item to its
+    commit and its files on `qa`. On 2026-12-25 fourteen fixes were marked "built" and were not in
+    the code: the PR that was planned to hold them had merged without them, and nobody compared.
 
 ## 29. THE UI AVOID LIST (SET 2026-12-07)
 
