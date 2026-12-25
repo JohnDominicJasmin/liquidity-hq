@@ -53,26 +53,34 @@ export async function POST(req: NextRequest) {
     if (memberships.length === 0) return NextResponse.json({ error: 'not_available' }, { status: 409 });
     if (!paying && !memberships.some((m) => !m.cancelAtPeriodEnd)) return NextResponse.json({ error: 'not_available' }, { status: 409 });
 
-    /* Cancel covers every membership not already cancelled, so "you won't be charged again" holds for somebody who bought twice.
-       An older one that Whop says is over is fine; past the paid period the newest one too. Undo brings back the newest only. */
+    /* Cancel covers every membership not already cancelled, so "you won't be charged again" holds for somebody who bought twice. One that Whop says is over
+       (`ended`) is passed over, whichever it is, and the next one is tried; the request fails only when none of them took the change. Undo brings back the
+       newest only. */
     const targets = cancel ? memberships.filter((m, i) => (paying && i === 0) || !m.cancelAtPeriodEnd) : memberships.slice(0, 1);
-    for (const [i, m] of targets.entries()) {
+    let changed = 0;
+    let lastEnded: { membershipId: string; status: number | null } | null = null;
+    for (const m of targets) {
       const r = await setWhopCancelAtPeriodEnd(m.membershipId, cancel);
       if (!r.ok) {
-        if ((i > 0 || !paying) && r.ended) {
+        if (r.ended) {
           // Whop has no renewal left on it: recorded as stopped, so the panel stops offering it.
-          if (!paying) await recordCancelState(db, m.membershipId, true, new Date(), startedAt);
+          if (cancel) await recordCancelState(db, m.membershipId, true, new Date(), startedAt);
+          lastEnded = { membershipId: m.membershipId, status: r.status };
           continue;
         }
         /* REPORTED TO THE TEAM, NOT ONLY LOGGED (OWNER-RULES 30): the page tells the customer "we're told and will cancel it for you", so this has to reach the error tracker (apiError logs and captures). The body stays { error: 'whop_failed' }. */
         return apiError('subscription/cancel', new Error(`Whop refused: status=${r.status ?? 'none'} membership=${m.membershipId} cancel=${cancel}`), 502, 'whop_failed');
       }
+      changed += 1;
       const wrote = await recordCancelState(db, m.membershipId, cancel, new Date(), startedAt);
       // Whop has already taken the change; its notice writes the same state, so this is reported, not turned into a failure.
       if (!wrote) {
         console.error(`[subscription/cancel] state not recorded: membership=${m.membershipId}`);
         Sentry.captureException(new Error(`state not recorded: membership=${m.membershipId}`), { tags: { route: 'subscription/cancel' } });
       }
+    }
+    if (changed === 0) {
+      return apiError('subscription/cancel', new Error(`Whop took the change on no membership: last status=${lastEnded?.status ?? 'none'} membership=${lastEnded?.membershipId ?? 'none'} cancel=${cancel}`), 502, 'whop_failed');
     }
 
     return NextResponse.json({ cancelAtPeriodEnd: cancel, currentPeriodEnd: (row?.current_period_end as string | null) ?? null, testMode: whopTestMode() });
