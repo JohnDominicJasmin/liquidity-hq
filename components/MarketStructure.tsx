@@ -1,5 +1,5 @@
 'use client';
-import { CLOSE_SKEW_MS, dropFormingBy } from '@/lib/candles';
+import { CLOSE_SKEW_MS, dropFormingBy, msUntilNextClose } from '@/lib/candles';
 import { fetchQuiet } from '@/lib/fetchQuiet';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { CoinId, BINANCE_SYMS, BYBIT_SYMS, venueSymbols } from '@/lib/marketStore';
@@ -142,6 +142,7 @@ export default function MarketStructure({ coin, onData }: Props) {
   const runRef = useRef(0);
   const load = useCallback(async () => {
     const run = ++runRef.current;
+    let ok = false;
     setLoading(true); setErr('');
     try {
       const binSym = BINANCE_SYMS[coin] as string | undefined;
@@ -180,25 +181,34 @@ export default function MarketStructure({ coin, onData }: Props) {
         throw new Error('No data source for ' + coin);
       }
 
-      if (run !== runRef.current) return;
+      if (run !== runRef.current) return false;
       /* closed 4h candles only (PM's review, 2026-12-25): a break on the forming candle can undo itself */
       const ms = analyzeStructure(dropFormingBy(candles, k => k.t, 4 * 3_600_000, Date.now() - CLOSE_SKEW_MS));
       setData(ms);
       cbRef.current?.(ms);
+      ok = true;
     } catch (e) {
-      if (run !== runRef.current) return;
+      if (run !== runRef.current) return false;
       setErr(e instanceof Error ? e.message : 'Failed');
       cbRef.current?.(null);
     } finally {
       if (run === runRef.current) setLoading(false);
     }
+    return ok;
   }, [coin]);
 
-  /* fetch on coin change; refresh every 4 hours */
+  /* Fetch on coin change, then again at each 4h CLOSE plus the settle time (R8, PM's review 2026-12-25), not 4 h after the page opened; a failed read is tried
+     again within a minute. An answer of an older run is ignored by runRef in load. */
   useEffect(() => {
-    load();
-    const iv = setInterval(load, 4 * 60 * 60 * 1000);
-    return () => { clearInterval(iv); runRef.current++; };
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tick = async () => {
+      const ok = await load();
+      if (stopped) return;
+      timer = setTimeout(tick, ok ? msUntilNextClose(4 * 3_600_000, Date.now()) + CLOSE_SKEW_MS + 1_000 : 60_000);
+    };
+    void tick();
+    return () => { stopped = true; if (timer) clearTimeout(timer); runRef.current++; };
   }, [load]);
 
   /* ── Loading skeleton ── */
