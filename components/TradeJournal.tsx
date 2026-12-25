@@ -935,8 +935,9 @@ function Inner() {
       }
     }
     /* Changing an open trade to a closed result records when; changing it back to open clears it. A trade edited while already closed keeps the time it has (or none, for an older one). */
-    if (trade.result === 'OPEN' && editDraft.result !== 'OPEN') patch.closed_at = new Date().toISOString();
-    else if (trade.result !== 'OPEN' && editDraft.result === 'OPEN') patch.closed_at = null;
+    // R4: the result being SAVED (patch.result: an edited exit can set it), not the one the form showed.
+    if (trade.result === 'OPEN' && patch.result !== 'OPEN') patch.closed_at = new Date().toISOString();
+    else if (trade.result !== 'OPEN' && patch.result === 'OPEN') patch.closed_at = null;
     setSaveFailed(false);
     let { error: editErr } = await db.from(T.trades).update(patch).eq('id', trade.id);
     if (editErr && 'closed_at' in patch && isMissingColumnError(editErr)) {
@@ -1320,7 +1321,7 @@ function Inner() {
                     {exitInvalid && <div role="alert" data-testid="journal-exit-invalid" style={{ flexBasis: '100%', fontSize: 'var(--fs-caption)', color: 'var(--red)' }}>{t('TRADE_JOURNAL_CLOSE_EXIT_INVALID')}</div>}
                   </div>
                 ) : (
-                  <button type="button" className="tjx-outline" onClick={() => setClosingId(trade.id ?? null)}>
+                  <button type="button" className="tjx-outline" onClick={() => { setClosingId(trade.id ?? null); setExitInput(''); setExitInvalid(false); }}>
                     {t('TRADE_JOURNAL_HISTORY_CLOSE_TRADE_BUTTON')}
                   </button>
                 )
@@ -2077,7 +2078,10 @@ function Inner() {
               </button>
             </div>
           ) : stats.closed === 0 ? (
-            <div className="tj-empty-state">{t('TRADE_JOURNAL_STATS_EMPTY_STATE')}{tradeSteps}</div>
+            /* R7: while the trades load there are none yet, which is not "no closed trades": the loading state, as on History. */
+            loading && trades.length === 0
+              ? <LoadingState message={t('TRADE_JOURNAL_HISTORY_LOADING_MESSAGE')} />
+              : <div className="tj-empty-state">{t('TRADE_JOURNAL_STATS_EMPTY_STATE')}{tradeSteps}</div>
           ) : (
             <>
               {complianceScore && (

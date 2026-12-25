@@ -11,6 +11,9 @@ import { useLabels } from '@/lib/labels';
 import { calcPositionSize } from '@/lib/positionSizer';
 
 function fmtUSD(v: number) {
+  // B5 (PM's review, 2026-12-25): under $1 about four significant digits (PEPE 0.0000043, DOGE 0.1523), not two decimals that read $0.00.
+  const a = Math.abs(v);
+  if (a > 0 && a < 1) return '$' + a.toFixed(Math.min(12, 3 - Math.floor(Math.log10(a))));
   return '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
