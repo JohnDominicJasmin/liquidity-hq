@@ -170,6 +170,9 @@ interface SignalEntry {
   /* A cooldown kept PER RECIPIENT (owner sweep 2026-11-18). RSI and squeeze used one shared key per coin: the user with the loosest
      threshold set it off and everyone else was silenced for 4 h, even when the reading later crossed their own stricter level. */
   cooldown?: { key: string; ms: number };
+  /* PUSH ONLY (PM's review of #3581): an entry with no cooldown (EMA, market structure) is stopped by onSent after a Telegram delivery, which push never calls, so push keeps
+     its own per-person mark under this key (no timestamp in it: the ledger is never pruned). Never onSent from push: that would silence a Telegram person whose send failed. */
+  pushKey?: { key: string; ms: number };
 }
 
 /* Prices in alert bodies - entry, stop, take profit, broken swing level.
@@ -2318,6 +2321,7 @@ async function checkEMASignal(
           // rsi/squeeze's canonicalHit excluding personal-threshold-only hits.
           canonicalHit: !mode.antiChopMode,
           onSent: markSeen,
+          pushKey: { key: `ema_${coin}_${tf}_${mode.antiChopMode ? 'ac' : 'df'}_${latest.dir}`, ms: 4 * (TF_MS[tf] ?? 3_600_000) },
           body:
             `${latest.dir === 'long' ? '🟢' : '🔴'} <b>${label}/USDT ${dirWord} (${tfLabel})</b>\n\n` +
             `Entry: <b>$${fmtP(latest.entryPrice)}</b>\n` +
@@ -2343,6 +2347,9 @@ async function checkEMASignal(
 /* ════════════════════════════════════════
    WEB PUSH DISPATCH
    ════════════════════════════════════════ */
+/** The per-person push mark of an entry: its cooldown, or for EMA and structure entries their push key. */
+const pushMark = (e: SignalEntry): { key: string; ms: number } | undefined => e.cooldown ?? e.pushKey;
+
 async function dispatchPush(queue: SignalEntry[], mutedByUser: Map<string, Set<string>>, thresholdsByUser: Map<string, UserThresholds>, proUserIds: Set<string>): Promise<void> {
   // Same send-only kill switch as tg() - shares the 'telegram' flag rather
   // than a separate one, since /ops/config's "Telegram + Push alerts" switch
@@ -2404,7 +2411,7 @@ async function dispatchPush(queue: SignalEntry[], mutedByUser: Map<string, Set<s
            time. A push starts its cooldown only after it was delivered. */
         const eligible = entries.filter(e =>
           isEligibleFor(mutedByUser, sub.user_id, e) && passesThreshold(e, thresholdsByUser.get(sub.user_id))
-          && !(e.cooldown && onCooldown(`push:${e.cooldown.key}:${sub.user_id}`, e.cooldown.ms)));
+          && !(pushMark(e) && onCooldown(`push:${pushMark(e)!.key}:${sub.user_id}`, pushMark(e)!.ms)));
         if (eligible.length === 0) return;
         // #985 gap 1: "standard EMA" on the single-signal case only - the
         // multi-signal line already covers several rule types (not just
@@ -2427,7 +2434,7 @@ async function dispatchPush(queue: SignalEntry[], mutedByUser: Map<string, Set<s
             { timeout: PUSH_SEND_TIMEOUT_MS }
           );
           pushSent++;
-          for (const e of eligible) if (e.cooldown) markSent(`push:${e.cooldown.key}:${sub.user_id}`);
+          for (const e of eligible) { const m = pushMark(e); if (m) markSent(`push:${m.key}:${sub.user_id}`); }
         } catch (err: unknown) {
           /* 404 and 410 both mean the push service no longer knows this subscription: removed, not retried every run. */
           const code = (err as { statusCode?: number }).statusCode;
@@ -2591,6 +2598,7 @@ async function checkStructureSignal(
         // into it would make both numbers meaningless.
         canonicalHit: false,
         onSent: markSeen,
+        pushKey: { key: `structure_${coin}_${tf}_${latest.dir}`, ms: 4 * (TF_MS[tf] ?? 3_600_000) },
         body:
           `${isBull ? '🔵' : '🟣'} <b>${label}/USDT ${shortKind} ${isBull ? 'UP' : 'DOWN'} (${tfLabel})</b>\n\n` +
           `${kindWord} - price closed ${isBull ? 'above' : 'below'} the prior swing ` +
@@ -2851,8 +2859,11 @@ async function runAlerts(token: string): Promise<NextResponse> {
   alertPhase = 'labels';
   TG_LABELS = await tgLabelsForAll(CHAT_LANG.values());
 
-  if (allChatIds.length === 0 && HELD_USERS.size === 0) // everyone held is not "no recipients": the run goes on and sends nothing
-    return NextResponse.json({ error: 'No Telegram recipients configured' }, { status: 503 });
+  /* No Telegram recipient is not "nobody to tell" when web push has subscribers (PM's review of #3581): the run goes on for them. A failed count read goes on too (push decides per person). */
+  if (allChatIds.length === 0 && HELD_USERS.size === 0) { // everyone held is not "no recipients": the run goes on and sends nothing
+    const { count: pushCount, error: pushCountErr } = await getSupabaseAdmin().from(T.push_subscriptions).select('endpoint', { count: 'exact', head: true });
+    if (!pushCountErr && !pushCount) return NextResponse.json({ error: 'No Telegram recipients configured' }, { status: 503 });
+  }
 
   // Session-based cooldowns - tighter from New York's pre-open to its cash close (08:00-16:00 New York time)
   const nyActive = isHighActivity();
@@ -2966,7 +2977,8 @@ async function runAlerts(token: string): Promise<NextResponse> {
      push never got it. A failed read of the subscriptions keeps every coin and timeframe alive (nothing is skipped). */
   let pushUserIds: string[] | null = [];
   try {
-    const { data: pushRows } = await selectAllRows('alert:push_users', 'endpoint', () => getSupabaseAdmin().from(T.push_subscriptions).select('endpoint, user_id'));
+    const { data: pushRows, error: pushErr } = await selectAllRows('alert:push_users', 'endpoint', () => getSupabaseAdmin().from(T.push_subscriptions).select('endpoint, user_id'));
+    if (pushErr) throw new Error('push subscriptions unreadable');
     pushUserIds = [...new Set(((pushRows ?? []) as Array<{ user_id: string }>).map(r => r.user_id).filter(Boolean))];
   } catch { pushUserIds = null; }
   const audience = pushUserIds === null ? null : [...new Set([...recipients.map(r => r.userId), ...pushUserIds])];
@@ -3052,7 +3064,8 @@ async function runAlerts(token: string): Promise<NextResponse> {
   await persistStructureDedup();
 
   // Web Push - fire-and-forget, never let it block or throw
-  void dispatchPush(signalQueue, mutedByUser, thresholdsByUser, proUserIds).catch(() => {});
+  // The push marks are written after the persist above, so the record is saved once more when push has finished (PM's review of #3581): a restart in between kept no mark.
+  void dispatchPush(signalQueue, mutedByUser, thresholdsByUser, proUserIds).then(() => persistAlertCooldown()).catch(() => {});
 
   // Still derived, but no longer published anywhere user-facing: it used to
   // also feed recordFires() and the app-wide "Recently Fired" list on /alerts,
