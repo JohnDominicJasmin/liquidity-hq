@@ -17,11 +17,25 @@ function fromWhere(): { page: string; coin: string } {
   return { page: '', coin: '' };
 }
 
+const REPORT_DRAFT_KEY = 'lhq_report_draft';
+
 export default function ReportProblem() {
   const { t, locale } = useLabels();
   const { user } = useAuth();
   const [message, setMessage] = useState('');
   const [email, setEmail] = useState('');
+  /* V1 (navigation plan, 2026-12-25): a typed report survives leaving the page and coming back (Back, a link and Back). Kept in this tab only
+     (sessionStorage), signed in or out, and emptied once the report is sent. Read after mount so the first render matches the server's. */
+  useEffect(() => {
+    try {
+      const kept = JSON.parse(sessionStorage.getItem(REPORT_DRAFT_KEY) ?? 'null') as { m?: unknown; e?: unknown } | null;
+      if (kept && typeof kept.m === 'string') setMessage(kept.m);
+      if (kept && typeof kept.e === 'string') setEmail(kept.e);
+    } catch { /* storage blocked: nothing kept */ }
+  }, []);
+  const keep = (m: string, e: string) => {
+    try { if (m || e) sessionStorage.setItem(REPORT_DRAFT_KEY, JSON.stringify({ m, e })); else sessionStorage.removeItem(REPORT_DRAFT_KEY); } catch { /* storage blocked */ }
+  };
   const [busy, setBusy] = useState(false);
   const [state, setState] = useState<'idle' | 'sent' | 'failed'>('idle');
   /* A link from Refund, Status, Security or Accessibility presets the topic (?topic=). Read after mount so the first render matches the server's. */
@@ -44,6 +58,8 @@ export default function ReportProblem() {
       if (!r.ok) throw new Error('report failed');
       setState('sent');
       setMessage('');
+      setEmail('');
+      keep('', '');   // V1: a sent report is not kept, both fields empty
     } catch {
       setState('failed');
     }
@@ -56,13 +72,13 @@ export default function ReportProblem() {
       {topic && <div data-testid="report-problem-topic" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt2)', marginTop: 4 }}>{t('REPORT_PROBLEM_TOPIC', { topic: t(REPORT_TOPIC_LABEL_KEYS[topic]) })}</div>}
       <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', margin: '4px 0 10px', lineHeight: 1.6 }}>{t('REPORT_PROBLEM_HINT')}</div>
       <textarea
-        className="st-input" rows={5} maxLength={2000} value={message} onChange={(e) => setMessage(e.target.value)}
+        className="st-input" rows={5} maxLength={2000} value={message} onChange={(e) => { setMessage(e.target.value); keep(e.target.value, email); }}
         aria-label={t('REPORT_PROBLEM_LABEL')} placeholder={t('REPORT_PROBLEM_PLACEHOLDER')}
         style={{ width: '100%', resize: 'vertical', minHeight: 120, height: 'auto', padding: '10px 12px', lineHeight: 1.5, boxSizing: 'border-box' }}
       />
       {user?.email && <div style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt3)', marginTop: 8 }}>{t('REPORT_PROBLEM_REPLY_TO', { email: user.email })}</div>}
       {!user && (
-        <input className="st-input" type="email" autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)}
+        <input className="st-input" type="email" autoComplete="email" inputMode="email" value={email} onChange={(e) => { setEmail(e.target.value); keep(message, e.target.value); }}
                aria-label={t('REPORT_PROBLEM_EMAIL')} placeholder={t('REPORT_PROBLEM_EMAIL')} style={{ width: '100%', marginTop: 8, boxSizing: 'border-box' }} />
       )}
       <button type="button" className="st-save-btn" disabled={busy || message.trim().length < 5} onClick={() => { void send(); }} style={{ marginTop: 10 }}>
