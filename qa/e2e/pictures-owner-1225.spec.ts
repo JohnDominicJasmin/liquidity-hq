@@ -78,3 +78,22 @@ for (const { w, h } of WIDTHS) test(`T16 pictures ${w}: RSI reversal marker hove
     expect(taken, 'CONTROL: no reversal marker could be hovered on the synthetic candles').toBeGreaterThanOrEqual(1);
   } finally { await ctx.close().catch(() => {}); }
 });
+
+/* THE OWNER SAID MOST REVERSAL MARKERS ARE NOISE (PM, 25 Dec): the SAME synthetic candles, coins and timeframes before and after #3588, 1280 wide, zoomed out so many markers show; the count of reversal markers the chart holds (all loaded bars) and how many of them are inside the picture. */
+for (const coin of ['btc', 'eth', 'sol']) for (const tf of ['15m', '1h', '4h']) test(`T16 marker count 1280: ${coin} ${tf} (${SHA})`, async ({ browser }) => {
+  const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 900 }, theme: 'dark' });
+  await ctx.addInitScript(() => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); localStorage.setItem('lhq_lang_v1', 'en'); } catch { /* private */ } });
+  const page = await ctx.newPage(); await installPaidAiFence(page); await installSyntheticSocket(page);
+  try {
+    await gotoSignedIn(page, `/arena?coin=${coin}&tf=${tf}`); await page.waitForTimeout(8000);
+    const box = await page.locator('.klc-canvas').first().boundingBox(); if (!box) return;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    for (let i = 0; i < 8; i++) { await page.mouse.wheel(0, 500); await page.waitForTimeout(250); }
+    await page.waitForTimeout(1500);
+    const ovs = (await overlays(page)).filter((x) => x.name === 'reversalWarning');
+    const inView = ovs.filter((o) => { const px = o.pixels[0]; return px && px.x != null && px.x >= 0 && px.x <= box.width; });
+    const bull = ovs.filter((o) => o.extendData?.dir === 'bullish').length;
+    console.log(`[PIC] T16-COUNT ${SHA} ${coin} ${tf}: markers held ${ovs.length} (bullish ${bull}, bearish ${ovs.length - bull}), inside the picture ${inView.length}`);
+    await page.screenshot({ path: `${DIR}/t16-count-${coin}-${tf}-1280-${SHA}.png` });
+  } finally { await ctx.close().catch(() => {}); }
+});
