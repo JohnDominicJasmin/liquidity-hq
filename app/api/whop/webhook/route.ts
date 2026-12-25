@@ -8,6 +8,7 @@ import { readWhopPayment } from '@/lib/whopEntitlement';
 import { applyWhopDelivery, applyWhopMembershipEvent, isSettingsRefusal, recordRetry, replayNeedsReprocess, noteWhopFailedPayment } from '@/lib/whopGrant';
 import { sendPaymentFailedEmail, sendProWaitingEmail } from '@/lib/email';
 import { emailLocaleForUser } from '@/lib/emailCopy';
+import { markMailOwed } from '@/lib/whopMailRetry';
 import { readCappedText, MAX_API_BODY_BYTES } from '@/lib/requestBody';
 
 /* Whop webhook (#1567). Phase 1 was a recording shell; Phase 3 (below the record) turns a verified, PAID payment for one of OUR plans
@@ -154,8 +155,11 @@ export async function POST(req: NextRequest) {
     }
     /* The payer paid and nobody can be given Pro yet: say so once, with the one thing to do (OWNER-RULES 30). Only the delivery that made the claim sends it. */
     if (outcome.tellPayer && firstSeen) {
-      try { if (!(await sendProWaitingEmail({ to: outcome.tellPayer.email, why: outcome.tellPayer.why }))) console.warn('[whop/webhook] waiting-for-account email was not sent'); }
+      // F2: a refused mail is marked owed on this delivery's row; the hourly retry job sends it (lib/whopMailRetry.ts).
+      let told = false;
+      try { told = await sendProWaitingEmail({ to: outcome.tellPayer.email, why: outcome.tellPayer.why }); }
       catch (e) { apiError('whop/webhook', e); }
+      if (!told && !(await markMailOwed(sb, payloadHash, { kind: 'pro_waiting', email: outcome.tellPayer.email, why: outcome.tellPayer.why }))) console.warn('[whop/webhook] waiting-for-account email was not sent and could not be marked owed');
     }
     return reviewResponse(eventName, outcome.paymentId, outcome.reason);
   }
@@ -170,7 +174,10 @@ async function tellFailedPayment(sb: ReturnType<typeof getSupabaseAdmin>, event:
     if (r.kind !== 'recorded' || !r.tell) return;
     const { data } = await sb.auth.admin.getUserById(r.accountId);
     const to = data?.user?.email;
-    if (to && !(await sendPaymentFailedEmail({ to, locale: await emailLocaleForUser(r.accountId) }))) console.warn('[whop/webhook] failed-payment email was not sent');
+    // F2: told only once sent; a refused (or unaddressable) mail is marked owed on the membership link and the hourly retry job sends it.
+    if (!to || !(await sendPaymentFailedEmail({ to, locale: await emailLocaleForUser(r.accountId) }))) {
+      if (!(await markMailOwed(sb, r.key, { kind: 'payment_failed', account_id: r.accountId }))) console.warn('[whop/webhook] failed-payment email was not sent and could not be marked owed');
+    }
   } catch (e) {
     apiError('whop/webhook', e);
   }
