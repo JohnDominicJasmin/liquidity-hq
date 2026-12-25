@@ -93,6 +93,10 @@ export type Needs = 'none' | 'pro' | 'free';
 /** Specs that may run against production. `needs` is the account tier the spec signs in as
  *  (fixture A is Pro, B is free); 'none' is anonymous. */
 export const PROD_READONLY_SPECS: ReadonlyArray<{ spec: string; needs: Needs; note?: string }> = [
+{ spec: 'site-sweep-public', needs: 'none', note: 'the whole-site sweep, the public pages signed out; GETs only, nothing clicked or typed, one [SWEEP] line per page and state' },
+  { spec: 'site-sweep-app-out', needs: 'none', note: 'the whole-site sweep, the app pages signed out; GETs only, nothing clicked or typed, one [SWEEP] line per page and state' },
+  { spec: 'site-sweep-intl', needs: 'none', note: 'the whole-site sweep, the language pages signed out; GETs only, nothing clicked or typed, one [SWEEP] line per page and state' },
+  { spec: 'site-sweep-hidden', needs: 'none', note: 'the hidden pages: only their redirect and that nothing links to them; GETs only, nothing clicked or typed, one [SWEEP] line per page and state' },
   { spec: 'seo-server-h1', needs: 'none', note: 'raw server HTML of every sitemap page: exactly one h1; GETs only, no browser script run' },
   { spec: 'labels-live-check', needs: 'none', note: 'four GETs of /api/labels and one of /api/version, plus the deployed commit\'s lib/labelDefaults.en.json from the public repository; prints counts and key names only; no browser page is opened' },
   { spec: 'lcp-breakdown', needs: 'none', note: 'signed-out LCP element and timing breakdown at 390 px, normal and slow 3G, repeat visit and client-side navigation; GETs only' },
@@ -191,6 +195,15 @@ export const PROD_READONLY_SPECS: ReadonlyArray<{ spec: string; needs: Needs; no
 /** Every other spec, and why it is kept off production. A spec must appear in exactly one
  *  of the two lists; the unit test enforces it. */
 export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
+  'arena-gate-a1b': 'cuts recorded real candles at a candle where a strategy fires, serves them to a runner build and compares the chart marks and box with the detector run in node; signs in as the A fixture; dispatch-only',
+  'arena-gate-a1': 'picks every strategy on a runner build with recorded real candles served from fixture files and compares the chart marks with the detector run in node; signs in as the A fixture; dispatch-only',
+  'arena-strategy-marks-3596': 'picks every strategy on a runner build with the QA chart seam and synthetic candles, signs in as the A fixture, takes the owner pictures; dispatch-only',
+  'nav-windows': 'V5, V6 and V7 of the navigation cases (Arena tab, coin picker, windows closed by Back) on a runner build: signs in as the A and B fixtures and drives pages; no server write, never run on production.',
+  'nav-v-cases': 'the owner navigation cases V1-V12, P1-P5 and the maintenance controls on a runner build: signs in as the A and B fixtures and drives pages; read-only on the server (the config answer is stubbed); dispatch-only',
+  'site-sweep-app-free': 'the whole-site sweep as the Free fixture account: there is no such account on production',
+  'site-sweep-app-pro': 'the whole-site sweep as the Pro fixture account: there is no such account on production',
+  'site-sweep-ops': 'turns a normal fixture account away from /ops and /admin: there is no such account on production',
+  'pay3594-owed-mail': 'writes and deletes rows in the LOCAL runner database only (throwaway accounts and webhook event rows) and runs the owed-mail job with recorder senders; skips unless the app points at 127.0.0.1 / localhost',
   'calc-live-fill-3595': 'changes the coin and types nothing on the server; drives /calc on a runner build with the synthetic ticker; dispatch-only',
   'whop-no-outbound': 'counts requests to Whop hosts from a runner build with fake checkout links and signs in as the A and B fixtures; dispatch-only, local database',
   'pay3583-d5-checkout-return': 'signs in as the A and B fixtures and stubs the subscription and entitlement reads; local stack only',
