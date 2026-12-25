@@ -184,6 +184,7 @@ export const PROD_READONLY_SPECS: ReadonlyArray<{ spec: string; needs: Needs; no
   { spec: 'landing-2302-2303', needs: 'none', note: 'the AI disclosure on the landing page and the hero breakpoint (#2302 #2303); anonymous; reads only' },
   { spec: 'legacy-abortsignal', needs: 'pro', note: 'removes AbortSignal.timeout/any in the page to mimic an old Safari, then loads /arena as fixture A and reads the plan; reads only' },
   { spec: 'arena-overflow-probe', needs: 'free', note: 'measures layout only - reads scrollWidth and element rects, writes nothing; sets its own 390x844 viewport and samples at 600ms and 4.6s, so 16 page loads' },
+  { spec: 'arena-sound-question-3565', needs: 'none', note: 'the first-visit sound question under the Ask button (#3565); signed out, empty storage in a new context per case; the choice (Allow or Not now) is kept in the browser only, flushToDb has no account to save to; GETs only, nothing written on the server' },
 ];
 
 /** Every other spec, and why it is kept off production. A spec must appear in exactly one

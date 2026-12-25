@@ -1,0 +1,128 @@
+/* QA: THE FIRST-VISIT SOUND QUESTION COMES AFTER THE ASK BUTTON (PR #3565, app/globals.css only; tracker #1263). Written from the PR text and Dev's written conditions on the PR (comment 8054495745), never from the CSS:
+ *   WHAT MOVES: the Ask AI entry (data-arena-part="ask-entry", the .arena-ask-rail button) at the bottom of the right-hand column, and the block under it (.strat-sect). The sound question (data-testid="arena-sound-prompt", 92 px + 10 px margin = 98 px)
+ *   arrives directly above it, about 1.2 to 1.4 s after the page loads (when the settings are ready, NOT at the first paint), and on dev pushes Ask AI 98 px down. With the PR the question sits UNDER the button and nothing moves.
+ *   WHEN: 981 px wide and up; the visitor never answered (a fresh browser, signed out: every case here is a NEW context with empty storage, so each is a first visit); Ask AI on screen (top about 736 at 981x900, 708 at 1440x900).
+ * HOW IT IS MEASURED: a requestAnimationFrame sampler installed before any page script records, in every frame, the Ask entry's box, every visible .strat-sect top and the question's box (page coordinates); a layout-shift observer records the page's shifts.
+ *   "Before" is the last frame in which Ask AI was on screen and the question was not; "at" is the first frame with the question; "settled" is 2 s later; "after the answer" is 1.5 s after the click. So the compare is between real frames, not two guesses.
+ * CASES (each a new signed-out context, BTC 1h, English): 981x900 and 1440x900 x dark and light = 4 desktop tests; 768x1024 and 390x844 x dark and light = 4 tablet/phone tests ("where it was before": a control, green on dev and on the head).
+ *   Desktop: dark answers "Not now", light answers "Allow" (the PR: "after choosing yes or no, the question is gone and the button is where it was").
+ *   D0  precondition: Ask AI is on screen before the question, and the question arrives at least 600 ms after load (not in the first paint), so "before" and "after" are two different states;
+ *   D1  the Ask entry's top and left in the frame the question first appears equal those in the frame before (+-1 px);
+ *   D2  with the question showing and the page settled, the Ask entry and every .strat-sect are within 1 px of where they were before;
+ *   D3  the question is UNDER the Ask entry (its top at or below the entry's bottom, -1 px);
+ *   D4  the layout shift the question causes (shifts in the 300 ms before to 700 ms after its first frame) is at most 0.001 (dev measured 0.008 at 981, 0.004 at 1440; with the PR 0);
+ *   D5  after the answer the question is gone and the Ask entry and every .strat-sect are within 1 px of where they were before.
+ *   Tablet and phone: P1 the question appears and is visible; P2 it does not overlap the Ask entry (when that entry is on this screen); P3 it is gone after the answer. The side (above/below) is PRINTED, not asserted: the PR says "where it was before".
+ * Prints `[SOUND3565] <w>x<h> <theme>: {...}` with the before / at / settled / after boxes, the .strat-sect tops and the layout shift.
+ * PLANTED DEFECT: `order: 1000` back to `order: 90` in the one rule of app/globals.css (that is dev): D1 goes red (+98 px at the frame the question appears), D2, D3 (the question is above) and D4 too, at 981 and 1440 only. 768 and 390 do not change. */
+import { test, expect, type Page } from '@playwright/test';
+
+test.describe.configure({ retries: 0 });
+test.beforeEach(({}, ti) => { test.skip(ti.project.name === 'mobile', 'sets its own viewports'); });
+
+const VPS: Array<{ w: number; h: number; desktop: boolean }> = [
+  { w: 981, h: 900, desktop: true }, { w: 1440, h: 900, desktop: true },
+  { w: 768, h: 1024, desktop: false }, { w: 390, h: 844, desktop: false },
+];
+const THEMES = ['dark', 'light'] as const;
+const say = (s: string) => console.log(s);
+
+type Box = number[];   // [left, top, bottom, right], page coordinates
+type Frame = { t: number; ask: Box | null; q: Box | null; strat: number[] };
+type Shift = { t: number; v: number; input: boolean };
+
+/** Installed before any page script. One sample per frame. */
+const SAMPLER = () => {
+  const w = window as unknown as { __snd: Frame[]; __cls: Shift[] };
+  w.__snd = []; w.__cls = [];
+  try {
+    new PerformanceObserver((list) => { for (const e of list.getEntries() as unknown as Array<{ startTime: number; value: number; hadRecentInput: boolean }>) w.__cls.push({ t: e.startTime, v: e.value, input: !!e.hadRecentInput }); })
+      .observe({ type: 'layout-shift', buffered: true } as PerformanceObserverInit);
+  } catch { /* no layout-shift entries in this browser: D4 then reads 0 and says so */ }
+  const vis = (e: Element) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const box = (e: Element | null | undefined): Box | null => {
+    if (!e) return null; const r = e.getBoundingClientRect(); if (r.width <= 0 || r.height <= 0) return null;
+    return [r.left + window.scrollX, r.top + window.scrollY, r.bottom + window.scrollY, r.right + window.scrollX].map((x) => Math.round(x * 10) / 10);
+  };
+  const loop = () => {
+    const ask = Array.from(document.querySelectorAll('[data-arena-part="ask-entry"]')).find(vis) ?? null;
+    const q = document.querySelector('[data-testid="arena-sound-prompt"]');
+    const strat = Array.from(document.querySelectorAll('.strat-sect')).filter(vis).map((e) => Math.round((e.getBoundingClientRect().top + window.scrollY) * 10) / 10);
+    w.__snd.push({ t: performance.now(), ask: box(ask), q: box(q), strat });
+    if (w.__snd.length < 6000) requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+};
+
+const read = (page: Page) => page.evaluate(() => { const w = window as unknown as { __snd: Frame[]; __cls: Shift[] }; return { frames: w.__snd, shifts: w.__cls }; });
+const near = (a: number, b: number, tol = 1) => Math.abs(a - b) <= tol;
+const d = (a: number, b: number) => Math.round((a - b) * 10) / 10;
+/** the biggest move of any .strat-sect top between two frames (same count required; a different count is reported as null) */
+const stratMove = (a: Frame, b: Frame): number | null => (a.strat.length === b.strat.length && a.strat.length > 0 ? Math.max(...a.strat.map((x, i) => Math.abs(b.strat[i] - x))) : null);
+
+for (const vp of VPS) {
+  for (const theme of THEMES) {
+    test(`${vp.w}x${vp.h} ${theme}: first-visit sound question ${vp.desktop ? 'is after the Ask entry and nothing moves' : 'is shown and clear of the Ask entry'}`, async ({ browser }) => {
+      test.setTimeout(150_000);
+      const ctx = await browser.newContext({ viewport: { width: vp.w, height: vp.h }, colorScheme: theme, ...(vp.w <= 430 ? { hasTouch: true, isMobile: true } : {}) });
+      await ctx.addInitScript((th) => {
+        try { localStorage.setItem('theme', th); localStorage.setItem('lhq_lang_v1', 'en'); localStorage.setItem('lhq_analytics_consent_v1', 'denied'); } catch { /* private mode */ }
+      }, theme);
+      await ctx.addInitScript(SAMPLER);
+      const page = await ctx.newPage();
+      try {
+        await page.goto('/arena?coin=btc&tf=1h', { waitUntil: 'domcontentloaded', timeout: 90_000 });
+        const q = page.locator('[data-testid="arena-sound-prompt"]');
+        await expect(q, 'D1/P1: the sound question never appeared on a first visit (empty storage, signed out)').toBeVisible({ timeout: 45_000 });
+        await page.waitForTimeout(2000);   // settle with the question showing
+
+        const { frames: fr, shifts } = await read(page);
+        const iq = fr.findIndex((f) => f.q !== null);
+        expect(iq, 'the sampler never saw the question').toBeGreaterThanOrEqual(0);
+        let ib = -1; for (let i = iq - 1; i >= 0; i--) if (fr[i].ask) { ib = i; break; }
+        const before = ib >= 0 ? fr[ib] : null, at = fr[iq], settled = fr[fr.length - 1];
+        const tq = at.t;
+        const window_ = shifts.filter((s) => !s.input && s.t >= tq - 300 && s.t <= tq + 700);
+        const cls = Math.round(window_.reduce((s, x) => s + x.v, 0) * 1000) / 1000;
+
+        const choice = theme === 'dark' ? 'arena-sound-notnow' : 'arena-sound-allow';
+        await page.locator(`[data-testid="${choice}"]`).click();
+        await expect(q, `D5/P3: the question is still on the page after choosing (${choice})`).toHaveCount(0, { timeout: 15_000 });
+        await page.waitForTimeout(1500);
+        const after = (await read(page)).frames.slice(-1)[0];
+
+        const askTopShift = (f: Frame) => (before?.ask && f.ask ? d(f.ask[1], before.ask[1]) : null);
+        const askLeftShift = (f: Frame) => (before?.ask && f.ask ? d(f.ask[0], before.ask[0]) : null);
+        const overlap = !!(settled.ask && settled.q && settled.ask[0] < settled.q[3] - 0.5 && settled.q[0] < settled.ask[3] - 0.5 && settled.ask[1] < settled.q[2] - 0.5 && settled.q[1] < settled.ask[2] - 0.5);
+        say(`[SOUND3565] ${vp.w}x${vp.h} ${theme}: ${JSON.stringify({
+          questionAtMs: Math.round(tq), before: before?.ask ?? null, atAppear: at.ask, settledAsk: settled.ask, question: settled.q, stratBefore: before?.strat, stratSettled: settled.strat, stratAfterAnswer: after.strat, askAfterAnswer: after.ask,
+          askTopShiftAtAppear: askTopShift(at), askTopShiftSettled: askTopShift(settled), askTopShiftAfterAnswer: askTopShift(after), stratMoveSettled: before ? stratMove(before, settled) : null, stratMoveAfterAnswer: before ? stratMove(before, after) : null,
+          layoutShiftAroundQuestion: cls, layoutShiftEntries: window_.length, questionBelowAsk: settled.ask && settled.q ? settled.q[1] >= settled.ask[2] - 1 : null, questionAboveAsk: settled.ask && settled.q ? settled.q[2] <= settled.ask[1] + 1 : null, overlap, choice,
+        })}`);
+
+        if (vp.desktop) {
+          expect(before, 'D0: Ask AI was not on screen in any frame before the question: "did not move" cannot be measured (a window shorter than about 760 px has it below the fold)').not.toBeNull();
+          expect(tq, `D0: the question was there ${Math.round(tq)} ms after load, in the first paint: before and after are one state`).toBeGreaterThan(600);
+          expect(at.ask, 'D1: Ask AI was not on screen in the frame the question appeared').not.toBeNull();
+          expect(near(askTopShift(at)!, 0), `D1: the Ask entry moved ${askTopShift(at)} px (top) in the frame the question appeared; dev moves it +98`).toBe(true);
+          expect(near(askLeftShift(at)!, 0), `D1: the Ask entry moved ${askLeftShift(at)} px sideways`).toBe(true);
+          expect(settled.ask, 'D2: Ask AI is not on screen with the question showing').not.toBeNull();
+          expect(near(askTopShift(settled)!, 0) && near(askLeftShift(settled)!, 0), `D2: settled with the question showing, the Ask entry is ${askTopShift(settled)} px (top) / ${askLeftShift(settled)} px (left) from where it was`).toBe(true);
+          const sm = stratMove(before!, settled);
+          expect(sm, 'D2: the .strat-sect blocks changed in number or are missing, so their move cannot be compared').not.toBeNull();
+          expect(sm!, `D2: a .strat-sect moved ${sm} px (dev: +30 at 981, +48 at 1440)`).toBeLessThanOrEqual(1);
+          expect(settled.q![1] >= settled.ask![2] - 1, `D3: the question (top ${settled.q![1]}) is not under the Ask entry (bottom ${settled.ask![2]})`).toBe(true);
+          expect(cls, `D4: the question caused a layout shift of ${cls} (dev 0.008 / 0.004, the PR 0)`).toBeLessThanOrEqual(0.001);
+          expect(after.ask, 'D5: no Ask entry after the answer').not.toBeNull();
+          expect(near(askTopShift(after)!, 0) && near(askLeftShift(after)!, 0), `D5: after the answer the Ask entry is ${askTopShift(after)} px (top) from where it was before the question`).toBe(true);
+          const sa = stratMove(before!, after);
+          expect(sa, 'D5: the .strat-sect blocks changed in number after the answer').not.toBeNull();
+          expect(sa!, `D5: after the answer a .strat-sect is ${sa} px from where it was`).toBeLessThanOrEqual(1);
+        } else {
+          expect(settled.q, 'P1: the question has no box on this screen').not.toBeNull();
+          expect(overlap, `P2: the question overlaps the Ask entry (question ${JSON.stringify(settled.q)}, entry ${JSON.stringify(settled.ask)})`).toBe(false);
+        }
+      } finally { await ctx.close().catch(() => {}); }
+    });
+  }
+}
