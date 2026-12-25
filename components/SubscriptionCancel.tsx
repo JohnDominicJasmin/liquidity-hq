@@ -34,9 +34,19 @@ export default function SubscriptionCancel({ cancelled, untilDate, testMode, pla
   const [stopped, setStopped] = useState(false);
   const close = () => { if (!busy) setAsking(false); };
   const date = untilDate ? formatPlanDate(untilDate, locale) : null;
-  // Whop sends a buyer back to /settings with `status` after the yearly checkout; the line says only that the payment arrived.
-  const [paid, setPaid] = useState(false);
-  useEffect(() => { setPaid(new URLSearchParams(window.location.search).get('status') === 'succeeded'); }, []);
+  /* Back from the yearly checkout (components/SwitchToYearly.tsx): `status` succeeded with a payment id says the payment arrived; failed or canceled says it did
+     not; the `checkout=yearly` marker without a status is a checkout that finished in place. After a payment the button is hidden while Settings checks for the
+     yearly plan (app/(main)/settings/page.tsx); once the plan reads yearly the line goes too. */
+  const [back, setBack] = useState<'paid' | 'finished' | 'failed' | 'canceled' | null>(null);
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const status = q.get('status');
+    const yearly = q.get('checkout') === 'yearly';
+    if (status === 'succeeded' && /^pay_[A-Za-z0-9]+$/.test(q.get('payment') ?? '')) setBack('paid');
+    else if (status === 'failed' || status === 'canceled') setBack(status);
+    else if (yearly && !status) setBack('finished');
+  }, []);
+  const paid = (back === 'paid' || back === 'finished') && plan !== 'annual';
 
   const send = async (resume: boolean) => {
     setBusy(true);
@@ -94,8 +104,9 @@ export default function SubscriptionCancel({ cancelled, untilDate, testMode, pla
       {testMode && <div className="st-desc" style={{ marginTop: 4, marginBottom: 0 }}>{TEST_MODE_NOTE}</div>}
       {!cancelled && renewsAt && <div className="st-desc" style={{ marginTop: 4 }}>{t('SETTINGS_SUB_RENEWS_ON', { date: formatPlanDate(renewsAt, locale) })}</div>}
       {!cancelled && date && <div className="st-desc" style={{ marginTop: 4 }}>{t('SETTINGS_SUB_PAID_UNTIL', { date })}</div>}
-      {paid && <div className="st-desc" role="status" style={{ marginTop: 4 }}>{t('SWITCH_YEARLY_PAID')}</div>}
-      {!cancelled && plan === 'monthly' && <SwitchToYearly untilDate={untilDate} />}
+      {back === 'paid' && plan !== 'annual' && <div className="st-desc" role="status" style={{ marginTop: 4 }}>{t('SWITCH_YEARLY_PAID')}</div>}
+      {(back === 'failed' || back === 'canceled') && plan !== 'annual' && <div className="st-desc" role="status" style={{ marginTop: 4 }}>{t(back === 'failed' ? 'UPGRADE_RETURN_FAILED' : 'UPGRADE_RETURN_CANCELED')}</div>}
+      {!cancelled && plan === 'monthly' && !paid && <SwitchToYearly untilDate={untilDate} />}
 
       {cancelled ? (
         <button type="button" className="st-save-btn" disabled={busy} onClick={() => { void send(true); }} style={{ marginTop: 8 }}>

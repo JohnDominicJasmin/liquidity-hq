@@ -29,7 +29,9 @@ export default function SwitchToYearly({ untilDate }: { untilDate: string | null
   /* The money is stated from the label /upgrade shows for the yearly plan, so the two cannot disagree. The yearly payment is taken at this checkout. */
   const price = t('UPGRADE_PRICE_ANNUAL');
   const hosted = getWhopCheckoutUrl('annual', email);
-  const returnUrl = `${window.location.origin}/settings`;
+  /* `checkout=yearly` marks the return (Whop adds `payment` and `status` after an off-site step, and may send a payment finished in the element back with neither), so Settings knows to
+     hide this button and check for the yearly plan. Display only: the plan comes from the webhook. */
+  const returnUrl = `${window.location.origin}/settings?checkout=yearly`;
 
   return (
     <>

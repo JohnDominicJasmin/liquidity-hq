@@ -247,6 +247,20 @@ export default function SettingsPage() {
   // `provider` and `cancelAtPeriodEnd` are #1630 Step 1: which processor the row is on, and whether it is set to stop renewing.
   type SubState = { role: string; lsStatus: string | null; currentPeriodEnd: string | null; hasSubscription: boolean; canCancel: boolean; provider?: string | null; cancelAtPeriodEnd?: boolean; canResume?: boolean; testMode?: boolean; plan?: string | null; renewsAt?: string | null };
   const [sub, setSub] = useState<SubState | null>(null);
+  /* Back from the yearly checkout after a payment (`checkout=yearly`, or `status=succeeded` with a payment id): the subscription is read again every 6 s for two
+     minutes, then every 30 s for ten more, until the plan reads yearly, so the panel changes without a reload. */
+  const [subNonce, setSubNonce] = useState(0);
+  const [yearlyReturn, setYearlyReturn] = useState(false);
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const status = q.get('status');
+    setYearlyReturn((q.get('checkout') === 'yearly' && !status) || (status === 'succeeded' && /^pay_[A-Za-z0-9]+$/.test(q.get('payment') ?? '')));
+  }, []);
+  useEffect(() => {
+    if (!yearlyReturn || !sub || sub.plan === 'annual' || subNonce >= 40) return;
+    const id = window.setTimeout(() => setSubNonce((n) => n + 1), subNonce < 20 ? 6_000 : 30_000);
+    return () => window.clearTimeout(id);
+  }, [yearlyReturn, sub, subNonce]);
 
   useEffect(() => {
     if (!user) return;
@@ -270,7 +284,7 @@ export default function SettingsPage() {
     };
     void load();
     return () => { alive = false; if (timer) clearTimeout(timer); };
-  }, [user]);
+  }, [user, subNonce]);
 
   // Pure state -> view (lib/subscriptionPanel).
   const subView: SubPanelView | null = sub === null ? null : subscriptionPanelView(sub);

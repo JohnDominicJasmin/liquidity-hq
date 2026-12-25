@@ -319,7 +319,8 @@ export default function UpgradePage() {
   useEffect(() => { if (checkGaveUp) reportShownError('payments', 'UPGRADE_PURCHASE_PENDING_LATE2', { source: 'server' }); }, [checkGaveUp]);
   useEffect(() => {
     if (!user || isPro) return;
-    if (returnStatus !== 'succeeded' && !arrivedFromPurchase) return;
+    // A failed or canceled return is not checked for, even with the marker.
+    if (returnStatus !== 'succeeded' && !(arrivedFromPurchase && !returnStatus)) return;
     setCheckGaveUp(false);
     let n = 0;
     let id: number | undefined;
@@ -358,7 +359,9 @@ export default function UpgradePage() {
     })();
     return () => { live = false; };
   }, [user?.id, selectedPlan, binding]);
-  const embedReturnUrl = typeof window === 'undefined' ? '' : `${window.location.origin}/upgrade`;
+  /* `purchase=whop` marks the return: a payment finished in the element may come back with no `status`, and the marker starts the same checking as the hosted
+     checkout's return, so Pro switches on without a reload. Display only, as the marker always is. */
+  const embedReturnUrl = typeof window === 'undefined' ? '' : `${window.location.origin}/upgrade?purchase=whop`;
   function payWithWhop() {
     if (!selectedPlan || !whopUrl) return;
     setRedirecting(selectedPlan);
