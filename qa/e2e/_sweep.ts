@@ -84,7 +84,7 @@ export async function measure(page: Page, lang: string): Promise<Measured> {
     const loading = Array.from(document.querySelectorAll('[aria-busy="true"], [role="progressbar"], .skeleton, [class*="skeleton"], [class*="Skeleton"], [data-loading="true"]')).filter((e) => { const r = (e as HTMLElement).getBoundingClientRect(); return r.width > 0 && r.height > 0; }).slice(0, 4).map((e) => `${e.tagName.toLowerCase()}${(e as HTMLElement).className ? '.' + String((e as HTMLElement).className).split(' ')[0] : ''}`);
     const hrefs = Array.from(new Set(Array.from(document.querySelectorAll('a[href]')).map((a) => (a as HTMLAnchorElement).href).filter((h) => h.startsWith(location.origin)).map((h) => h.split('#')[0])));
     const english: string[] = [];
-    if (language !== 'en') for (const line of text.split('\n').map((l) => l.trim()).filter(Boolean)) { const words = line.match(/[A-Za-z]{2,}/g) ?? []; if (words.length >= 4 && !/[Ѐ-ӿ぀-ヿ㐀-鿿가-힯]/.test(line)) english.push(line.slice(0, 90)); }
+    if (language !== 'en') for (const line of text.split('\n').map((l) => l.trim()).filter(Boolean)) { const words = line.match(/[A-Za-z]{2,}/g) ?? []; if (words.length >= 4 && !/[Ѐ-ӿ぀-ヿ㐀-鿿가-힯]/.test(line)) english.push(line.slice(0, 400)); }
     return { text, over: document.documentElement.scrollWidth - vw, coveredBy, loading, hrefs, english };
   }, lang);
 }
