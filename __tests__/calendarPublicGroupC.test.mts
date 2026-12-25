@@ -114,7 +114,8 @@ test('C4. migration 20261225b: the corrected /econ-calendar and /hours texts, in
   const keys = [...new Set(prod.map((r) => r[0]))];
   const bad: string[] = [];
   for (const k of keys) {
-    if (!/^SEO_(ECON|HOURS)_/.test(k)) bad.push(`${k}: not a /econ-calendar or /hours key`);
+    /* RE-ANCHORED 2026-12-25 (#3593 M6): the file also carries 12 keys for the verdict and signal words of the Hypothesis, On-chain and Dry-powder cards; every other key is still a failure */
+    if (!/^(SEO_(ECON|HOURS)_|HYPOTHESIS_VERDICT_|ONCHAIN_VERDICT_|ONCHAIN_FLOW_|DRY_POWDER_SIGNAL_)/.test(k)) bad.push(`${k}: not a /econ-calendar, /hours or verdict key`);
     const v = (l: string) => { const r = prod.filter((x) => x[0] === k && x[1] === l); if (r.length !== 1) bad.push(`${k}/${l}: ${r.length} rows`); return r[0]?.[2] ?? ''; };
     const en = v('en');
     if (en !== EN[k]) bad.push(`${k}/en differs from lib/labelDefaults.en.json`);
@@ -129,10 +130,11 @@ test('C4. migration 20261225b: the corrected /econ-calendar and /hours texts, in
   }
   assert.deepEqual(bad, []);
   /* PM's spec names exactly these keys */
-  assert.deepEqual(keys.slice().sort(), ['SEO_ECON_A2', 'SEO_ECON_A4', 'SEO_ECON_P2', 'SEO_ECON_Q2', 'SEO_ECON_Q4', 'SEO_HOURS_A1', 'SEO_HOURS_A2'], 'the migration carries other keys than PM\'s spec names');
+  assert.deepEqual(keys.filter((k) => k.startsWith('SEO_')).sort(), ['SEO_ECON_A2', 'SEO_ECON_A4', 'SEO_ECON_P2', 'SEO_ECON_Q2', 'SEO_ECON_Q4', 'SEO_HOURS_A1', 'SEO_HOURS_A2'], 'the migration carries other SEO keys than PM\'s spec names');
+  assert.equal(keys.filter((k) => !k.startsWith('SEO_')).length, 12, 'M6 adds exactly 12 verdict and signal keys');
   /* the md5 per row the file's header promises must be the md5 of the stored value (PM checks them after applying) */
   const md5 = (s: string) => createHash('md5').update(s, 'utf8').digest('hex');
-  const claimed = [...sql.matchAll(/^--\s+(SEO_[A-Z0-9_]+)\s+([a-z]{2})\s+([0-9a-f]{32})\s*$/gm)].map((m) => [m[1], m[2], m[3]]);
+  const claimed = [...sql.matchAll(/^--\s+([A-Z][A-Z0-9_]+)\s+([a-z]{2})\s+([0-9a-f]{32})\s*$/gm)].map((m) => [m[1], m[2], m[3]]);
   assert.ok(claimed.length >= prod.length, `the header lists ${claimed.length} md5 lines for ${prod.length} rows`);
   const wrong = claimed.filter(([k, l, h]) => { const r = prod.find((x) => x[0] === k && x[1] === l); return !r || md5(r[2]) !== h; }).map((c) => c.slice(0, 2).join('/'));
   assert.deepEqual(wrong, [], 'rows whose stored value does not match the md5 in the header');
