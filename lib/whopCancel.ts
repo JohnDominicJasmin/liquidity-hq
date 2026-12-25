@@ -80,6 +80,29 @@ export async function setWhopCancelAtPeriodEnd(membershipId: string, cancel: boo
 /** Statuses in which Whop can still take money for a membership. */
 const BILLING_STATUSES = ['trialing', 'active', 'past_due', 'scheduled', 'unresolved'];
 
+/** Whether Whop can still charge one membership, asked of Whop itself (GET /memberships/{id}), for a cancel that Whop answered with a 4xx.
+ *  'over': 404, a status Whop cannot bill in, or cancel_at_period_end already true. 'billing': Whop says it can still charge it. 'unknown': no key, test
+ *  mode, a failed request or an answer of another shape. Only 'over' may be recorded as stopped. */
+export async function whopMembershipBillingState(membershipId: string, env: Env = process.env): Promise<'over' | 'billing' | 'unknown'> {
+  const key = whopApiKey(env);
+  if (!key || whopTestMode(env) || !/^mem_[A-Za-z0-9]+$/.test(membershipId)) return 'unknown';
+  try {
+    const res = await fetch(`${whopApiBase(env)}/memberships/${membershipId}`, {
+      headers: { Authorization: `Bearer ${key}`, 'Api-Version-Date': API_VERSION_DATE },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (res.status === 404) return 'over';
+    if (!res.ok) return 'unknown';
+    const body = (await res.json().catch(() => null)) as { id?: unknown; status?: unknown; cancel_at_period_end?: unknown } | null;
+    if (!body || typeof body.status !== 'string' || (typeof body.id === 'string' && body.id !== membershipId)) return 'unknown';
+    if (body.cancel_at_period_end === true) return 'over';
+    return BILLING_STATUSES.includes(body.status) ? 'billing' : 'over';
+  } catch {
+    return 'unknown';
+  }
+}
+
 /* FOR A PAYING ACCOUNT WITH NO STORED LINK: the memberships Whop holds under this email that can still be charged.
  *   GET /members?query={email}        scopes member:basic:read, member:email:read
  *   GET /memberships?user_id={user_}  scope member:basic:read
