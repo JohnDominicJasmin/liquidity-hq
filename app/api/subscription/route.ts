@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
 import { planKindOfRow } from '@/lib/paidPeriod';
-import { membershipStateForAccount } from '@/lib/whopGrant';
+import { membershipsForAccount } from '@/lib/whopGrant';
 import { canCancelHere, whopTestMode } from '@/lib/whopCancel';
 import { paymentFailureOpen } from '@/lib/paymentFailed';
 import { getUserCompat } from '@/lib/authUser';
@@ -74,9 +74,14 @@ export async function GET(req: NextRequest) {
        * below and blank a working panel. Degrading to the renewing view costs a cancelling customer a sentence; a 503 costs every Pro
        * their whole panel. */
       try {
-        const state = await membershipStateForAccount(db, userId);
-        cancelAtPeriodEnd = state?.cancelAtPeriodEnd === true;
-        canceledAt = state?.canceledAt ?? null;
+        /* EVERY LINKED MEMBERSHIP, in one read, newest first. Cancel is offered while ANY of them is not cancelled (somebody who bought twice can still
+           stop the other one); the panel says "cancelled" only when ALL of them are. Plan, renewal and failure come from the newest open one, else the
+           newest. A failed read is null: the renewing view, as before. */
+        const all = await membershipsForAccount(db, userId);
+        const open = (all ?? []).filter((m) => !m.cancelAtPeriodEnd);
+        const state = all && all.length > 0 ? (open[0] ?? all[0]) : null;
+        cancelAtPeriodEnd = state !== null && open.length === 0;
+        canceledAt = cancelAtPeriodEnd ? state?.canceledAt ?? null : null;
         plan = state?.plan ?? null;
         /* "Renews" is Whop's own next charge date when a membership or payment body gave it (it can be earlier than the paid-until date, e.g.
            after a switch to yearly); in the future only. Without it the panel shows the paid-until date and no renewal date. */
@@ -84,12 +89,8 @@ export async function GET(req: NextRequest) {
         renewsAt = Number.isFinite(r) && r > Date.now() && !cancelAtPeriodEnd ? new Date(r).toISOString() : null;
         const linked = state !== null && canCancelHere();
         paymentFailed = !cancelAtPeriodEnd && paymentFailureOpen(state?.paymentFailedAt, currentPeriodEnd);
-        if (lapsedPaid) {
-          canCancel = linked && !cancelAtPeriodEnd;
-        } else {
-          canCancel = linked && !cancelAtPeriodEnd;
-          canResume = linked && cancelAtPeriodEnd;
-        }
+        canCancel = linked && open.length > 0;
+        if (!lapsedPaid) canResume = linked && cancelAtPeriodEnd;
       } catch (e) {
         console.error('[subscription] cancel state:', e instanceof Error ? e.message : String(e));
       }

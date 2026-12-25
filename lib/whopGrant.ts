@@ -220,8 +220,8 @@ export async function noteWhopFailedPayment(
   return { kind: 'recorded', accountId: body.account_id, tell };
 }
 
-/** Every membership linked to an account, newest first (the same order as above). Null = the read failed. */
-export async function membershipsForAccount(sb: Admin, accountId: string): Promise<{ membershipId: string; cancelAtPeriodEnd: boolean; plan: string | null }[] | null> {
+/** Every membership linked to an account, newest first (the same order as above), with the state recorded on each link. Null = the read failed. */
+export async function membershipsForAccount(sb: Admin, accountId: string): Promise<{ membershipId: string; cancelAtPeriodEnd: boolean; plan: string | null; canceledAt?: string | null; paymentFailedAt?: string | null; renewsAt?: string | null }[] | null> {
   const { data, error } = await sb
     .from(T.whop_webhook_events)
     .select('resource_id, body')
@@ -237,6 +237,9 @@ export async function membershipsForAccount(sb: Admin, accountId: string): Promi
       membershipId: r.resource_id as string,
       cancelAtPeriodEnd: (r.body as MembershipLinkBody | null)?.cancel_at_period_end === true,
       plan: typeof (r.body as MembershipLinkBody | null)?.plan === 'string' ? ((r.body as MembershipLinkBody).plan as string) : null,
+      canceledAt: typeof (r.body as MembershipLinkBody | null)?.canceled_at === 'string' ? ((r.body as MembershipLinkBody).canceled_at as string) : null,
+      paymentFailedAt: typeof (r.body as MembershipLinkBody | null)?.payment_failed_at === 'string' ? ((r.body as MembershipLinkBody).payment_failed_at as string) : null,
+      renewsAt: typeof (r.body as MembershipLinkBody | null)?.renews_at === 'string' ? ((r.body as MembershipLinkBody).renews_at as string) : null,
     }));
 }
 
