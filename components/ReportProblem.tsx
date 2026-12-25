@@ -29,10 +29,13 @@ export default function ReportProblem() {
   /* The draft belongs to whoever typed it (the account id, or '' signed out) and is handed back only to that same identity, once the sign-in state is known;
      a deliberate sign-out removes it (lib/userDraft.ts clearUserDrafts). */
   const owner = user?.id ?? '';
-  const restored = useRef(false);
+  /* The identity the text on screen belongs to. When it changes (another account signs in while the page is open), the text is emptied first and only a draft of
+     the new identity is brought back. */
+  const loadedFor = useRef<string | null>(null);
   useEffect(() => {
-    if (authLoading || restored.current) return;
-    restored.current = true;
+    if (authLoading || loadedFor.current === owner) return;
+    if (loadedFor.current !== null) { setMessage(''); setEmail(''); }
+    loadedFor.current = owner;
     try {
       const kept = JSON.parse(sessionStorage.getItem(REPORT_DRAFT_KEY) ?? 'null') as { u?: unknown; m?: unknown; e?: unknown } | null;
       if (!kept || kept.u !== owner) return;
@@ -41,6 +44,7 @@ export default function ReportProblem() {
     } catch { /* storage blocked: nothing kept */ }
   }, [authLoading, owner]);
   const keep = (m: string, e: string) => {
+    if (loadedFor.current !== owner) return;   // not yet known whose text this is: nothing is stored
     try { if (m || e) sessionStorage.setItem(REPORT_DRAFT_KEY, JSON.stringify({ u: owner, m, e })); else sessionStorage.removeItem(REPORT_DRAFT_KEY); } catch { /* storage blocked */ }
   };
   const [busy, setBusy] = useState(false);
