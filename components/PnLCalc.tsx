@@ -1,10 +1,12 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useMarket, COIN_LABELS, COIN_DEC, fmtPrice, type CoinId } from '@/lib/marketStore';
 import EmptyState from '@/components/EmptyState';
 import Tip from '@/components/Tip';
 import { useLabels } from '@/lib/labels';
 import { calcPnl, type PnLDir } from '@/lib/pnlCalc';
+import { useKeptChoice, useKeptText, readKeptText } from '@/lib/useKeptChoice';
+import { liveFill } from '@/lib/liveFill';
 
 type Dir = PnLDir;
 
@@ -18,23 +20,30 @@ function fmtQ(v: number) {
 export default function PnLCalc({ coin }: { coin: CoinId | '' }) {
   const { store } = useMarket();
   const { t } = useLabels();
-  const [dir,      setDir]      = useState<Dir>('long');
-  const [entry,    setEntry]    = useState('');
-  const [exit,     setExit]     = useState('');
-  const [margin,   setMargin]   = useState('');
-  const [leverage, setLeverage] = useState('1');
+  // V13: kept for this browser tab; signing out clears it.
+  const [dir,      setDir]      = useKeptChoice<Dir>('calc_pnl_dir', 'long', ['long', 'short']);
+  const [entry,    setEntry]    = useKeptText('calc_pnl_entry');
+  const [exit,     setExit]     = useKeptText('calc_pnl_exit');
+  const [margin,   setMargin]   = useKeptText('calc_pnl_margin');
+  const [leverage, setLeverage] = useKeptText('calc_pnl_leverage', '1');
 
   const livePrice = coin ? (store.coins[coin]?.price ?? null) : null;
 
   // Coin is picked one level up (shared across all calculator tabs) - fill
   // Entry (not Exit, that's the user's own hypothetical target) with its
   // live price whenever the shared pick changes, including on mount.
+  // V13 (R1-R3): the live price fills the box only when it is empty, untouched since the app filled it, or the coin was changed by hand (lib/liveFill.ts).
+  const fillPrevCoin = useRef<string | null>(null);
   useEffect(() => {
     if (!coin) return;
     const p = store.coins[coin]?.price;
-    if (p != null) setEntry(String(p));
+    if (p == null) return;   // R1: no price yet: nothing is marked; this runs again when it arrives
+    const byHand = fillPrevCoin.current !== null && fillPrevCoin.current !== coin;
+    fillPrevCoin.current = coin;
+    const next = liveFill('calc_pnl_fill', coin, String(p), readKeptText('calc_pnl_entry') ?? '', byHand);
+    if (next !== null) setEntry(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [coin]);
+  }, [coin, livePrice == null]);
 
   const result = calcPnl(
     dir,

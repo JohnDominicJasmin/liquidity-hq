@@ -38,6 +38,7 @@ import { shadowPickMade } from '@/lib/shadowStrategy';
 import { dateLocale } from '@/lib/dateLocale';
 import { useRefetchOnResume } from '@/lib/useRefetchOnResume';
 import { computeJournalStats, tradeR, decidedWinRate, isMissingColumnError, statTone, MIN_DECIDED_TRADES as MIN_DECIDED } from '@/lib/journalStats';
+import { readKept, writeKept } from '@/lib/useKeptChoice';
 
 type Direction = 'LONG' | 'SHORT';
 type TradeResult = 'OPEN' | 'WIN' | 'LOSS' | 'BE';
@@ -374,6 +375,13 @@ function Inner() {
 
   /* Opens on History (the owner-approved picture). A link can ask for another tab by name (?tab=log, ?tab=stats ...): see the effect below. */
   const [tab,       setTab]       = useState<'log' | 'history' | 'stats' | 'rules' | 'shadow' | 'bias' | 'thesis'>('history');
+  /* V13 (navigation plan, 2026-12-25): the open tab is kept for this browser tab and read back after mount; a link that names a tab (?tab=, ?entry=)
+     still wins, since those effects run after this one. The log form is never brought back on its own: the Journal opens on History (#2973). */
+  useEffect(() => {
+    const kept = readKept('journal_tab', ['stats', 'rules', 'shadow', 'bias', 'thesis'] as const);
+    if (kept) setTab(kept);
+  }, []);
+  useEffect(() => { writeKept('journal_tab', tab); }, [tab]);
   const [trades,    setTrades]    = useState<Trade[]>([]);
   const [loading,   setLoading]   = useState(false);
   const [saving,    setSaving]    = useState(false);
