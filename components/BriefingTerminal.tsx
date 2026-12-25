@@ -323,22 +323,24 @@ export default function BriefingTerminal() {
       const res = await fetch('/api/briefing', {
         method:  'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body:    JSON.stringify({ context: ctx }),
+        body:    JSON.stringify({ context: ctx, locale }),   // F5: the briefing is written in the page's language
         /* 50 s: the server gives up at 45 and refunds, so the browser never waits on a call the server has already ended. */
         signal:  AbortSignal.timeout(50_000),
       });
       const data = await res.json() as {
-        briefing?: string; error?: string; code?: string;
+        briefing?: string; error?: string; code?: string; refunded?: boolean;
         usage?: { briefing_used: number; briefing_limit: number };
         _usage?: { briefing_used: number; briefing_limit: number };
       };
       if (!res.ok || data.error) {
         /* The server's own sentence is never shown (English sweep #1185): the code and the status pick the words. */
         setBriefErr(
-          data.code === 'RATE_LIMIT'
+          data.code === 'RATE_LIMIT' && res.headers.get('x-ai-reason') === 'pro_monthly'
+            ? t('AI_CAP_PRO_MONTHLY')   // F4: a monthly cap is never worded as today's
+            : data.code === 'RATE_LIMIT'
             ? t('BRIEFING_LIMIT', { resetTime: nextResetLocalTime(locale) })
             : res.status === 503
-              ? t('AI_ERR_UNAVAILABLE')
+              ? (data.refunded === true ? t('AI_ERR_UNAVAILABLE') : t('AI_ERR_UNAVAILABLE_PLAIN'))   // F3: "nothing was charged" only when the use came back
               : res.status === 504
               ? t('BRIEFING_TOO_SLOW')
               : res.status === 502 && !data.code
@@ -788,7 +790,7 @@ export default function BriefingTerminal() {
               <div className="mb-event-time" style={{
                 color: isPast ? 'var(--txt3)' : lh < 1 ? 'var(--red)' : lh < 6 ? 'var(--amber)' : 'var(--txt3)',
               }}>
-                {isPast ? t('ALERTS_AGO_MINUTES', { n: Math.round(-lh * 60) }) : lh < 0.017 ? t('BRIEFING_EVENT_NOW') : t('BRIEFING_EVENT_IN', { time: hToHMt(lh, t) })}
+                {isPast ? t('ALERTS_AGO_MINUTES', { n: Math.round(-lh * 60) }) : lh <= 0 ? t('BRIEFING_EVENT_NOW') : t('BRIEFING_EVENT_IN', { time: hToHMt(lh, t) })}
               </div>
             </div>
           );

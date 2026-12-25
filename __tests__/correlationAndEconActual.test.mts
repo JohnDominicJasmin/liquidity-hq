@@ -83,9 +83,18 @@ test('F4. the previous row is needed for a change: the first row alone gives no 
   assert.equal(fredActual([[D(2026, 2), 100]], D(2026, 3, 12), 'CPI'), undefined);
   assert.equal(fredActual([[D(2026, 1), 0], [D(2026, 2), 5]], D(2026, 3, 12), 'CPI'), undefined);
 });
-test('F5. FOMC (daily series) is the newest rate at or before the event time, and none after it', () => {
+test('F5. FOMC (daily series): the rate is the NEW target, the first row dated after the decision day; nothing from the rows up to the decision day', () => {
+  /* the target a decision sets takes effect the next day, so the daily row for the decision day still holds the OLD rate; the rate cut on 29 Oct shows from 30 Oct */
+  const daily = (from: number, to: number, change: number): [number, number][] => { const r: [number, number][] = []; for (let d = from; d <= to; d++) r.push([D(2026, 10, d), d >= change ? 4.25 : 4.5]); return r; };
+  const decision = D(2026, 10, 29, 18);
+  assert.equal(fredActual(daily(20, 31, 30), decision, 'FOMC'), '4.25%', 'a cut decided on the 29th shows the old rate as the actual');
+  assert.equal(fredActual(daily(20, 31, 99), decision, 'FOMC'), '4.50%', 'a hold shows the rate that stays');
+  assert.equal(fredActual(daily(20, 29, 30), decision, 'FOMC'), undefined, 'with no row after the decision day yet, the old rate is shown as the actual');
+});
+test('F5b. FOMC: a meeting that has no row after its day gives no actual; rows from before the meeting alone never give one', () => {
   const rows: [number, number][] = [[D(2026, 9, 17, 0), 4.5], [D(2026, 10, 29, 0), 4.25], [D(2026, 12, 10, 0), 4.0]];
-  assert.equal(fredActual(rows, D(2026, 11, 5), 'FOMC'), '4.25%'); assert.equal(fredActual(rows, D(2026, 9, 1), 'FOMC'), undefined);
+  assert.equal(fredActual(rows, D(2026, 12, 11, 18), 'FOMC'), undefined);
+  assert.equal(fredActual(rows.slice(0, 1), D(2026, 11, 5), 'FOMC'), undefined);
 });
 test('F6. an unknown event type or no rows gives no actual', () => {
   assert.equal(fredActual([[D(2026, 1), 1]], D(2026, 2, 12), 'XYZ'), undefined); assert.equal(fredActual([], D(2026, 2, 12), 'CPI'), undefined);
@@ -99,7 +108,7 @@ test('F7. the series: real GDP growth (A191RL1Q225SBEA), PCEPI, PPIFIS, not nomi
 const read = (rel: string) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 test('W1. the call sites use the libs: the route (fredActual, scheduledImpact), the page (impact keyed by econImpactKey, never the raw lowercase value), the correlation component (the maths)', () => {
   const route = read('app/api/econ-calendar/route.ts');
-  assert.ok(route.includes('fredActual(data[cfg.id], new Date(e.isoDate).getTime(), e.type)') && route.includes('impact: scheduledImpact(r.type)'), 'the route is back to its own actual / impact logic');
+  assert.ok(route.includes('fredActual(data[cfg.id], new Date(e.isoDate).getTime(), e.type, now.getTime())') && route.includes('impact: scheduledImpact(r.type)'), 'the route is back to its own actual / impact logic');
   assert.ok(read('app/(main)/econ-calendar/page.tsx').includes('IMPACT_CFG[econImpactKey(next.impact)]'), 'the page keys the impact by the raw feed string again (the red border never rendered)');
   const c = read('components/CorrelationTerminal.tsx');
   assert.ok(c.includes('const rets = pctReturns(closedCloses(closes));') && c.includes('return pearson(ra, rb);') && c.includes('btcAltAverage(matrix[0].slice(1), COINS.length - 1)') && c.includes('weakestPairs(pairs, 3)'), 'the component computes correlation itself again');

@@ -4,6 +4,9 @@ import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
 import { reportHealth } from '@/lib/apiHealth';
 import { refundUsageColumnOnce } from '@/lib/aiUsage';
+import { retryOwedMails } from '@/lib/whopMailRetry';
+import { sendPaymentFailedEmail, sendProWaitingEmail } from '@/lib/email';
+import { emailLocaleForUser } from '@/lib/emailCopy';
 
 export const dynamic = 'force-dynamic';
 
@@ -45,5 +48,16 @@ export async function POST(req: Request) {
   /* A HEARTBEAT AT EVERY RUN, also with an empty queue (lib/scheduledJobs.json). */
   reportHealth('ai-refunds-retry', 'market', true, `queue ${data?.length ?? 0}, ${done} refunded, ${failed} failed`, data?.length ?? 0);   /* ok = the queue was read and worked through; a refund that failed stays queued and its count is in the detail */
   console.log(`[ai-refunds] queue=${data?.length ?? 0} refunded=${done} failed=${failed} gave_up=${stuck}`);
+  /* F2 (PM's review, 2026-12-25): the same hourly job sends the payment emails a refusing sender left owed. */
+  const mails = await retryOwedMails(db, {
+    sendPaymentFailed: async (accountId) => {
+      const { data: u } = await db.auth.admin.getUserById(accountId);
+      const to = u?.user?.email;
+      return !!to && sendPaymentFailedEmail({ to, locale: await emailLocaleForUser(accountId) });
+    },
+    sendProWaiting: (email, why) => sendProWaitingEmail({ to: email, why }),
+  });
+  if (mails === null) console.error('[whop-mail] owed mails could not be read');
+  else if (mails.checked) console.log(`[whop-mail] owed=${mails.checked} sent=${mails.sent} failed=${mails.failed} gave_up=${mails.gaveUp}`);
   return NextResponse.json({ checked: data?.length ?? 0, refunded: done, failed, gaveUp: stuck });
 }

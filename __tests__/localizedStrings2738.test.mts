@@ -540,7 +540,9 @@ const CASES: Case[] = [
   { id: 'yen 90 min (rounds to 2 h)', run: (f, t) => f.yen(t, 90), routed: 'ALERTS_AGO_HOURS{"n":2}', text: { en: '2h ago', ko: '2시간 전', zh: '2小时前' } },
   { id: 'yen 2880 min (2 d)', run: (f, t) => f.yen(t, 2880), routed: 'ALERTS_AGO_DAYS{"n":2}', text: { en: '2d ago', ko: '2일 전', zh: '2天前' } },
   { id: 'event row past 30 min', run: (f, t) => f.eventRow(t, true, -0.5), routed: 'ALERTS_AGO_MINUTES{"n":30}', text: { en: '30m ago', ko: '30분 전', zh: '30分钟前' } },
-  { id: 'event row now', run: (f, t) => f.eventRow(t, false, 0.01), routed: 'BRIEFING_EVENT_NOW', text: { en: 'NOW', ko: '지금', zh: '现在', ru: 'СЕЙЧАС' } },
+  /* RE-ANCHORED 2026-12-25 (#3593 C2): NOW only at zero; 36 seconds away still reads a minute */
+  { id: 'event row 36 s away', run: (f, t) => f.eventRow(t, false, 0.01), routed: 'BRIEFING_EVENT_IN{"time":"BRIEFING_DUR_MIN{\\"m\\":1}"}', text: { en: 'in 1m', ko: '1분 후', zh: '1 分钟后', ru: 'через 1 мин' } },
+  { id: 'event row now', run: (f, t) => f.eventRow(t, false, 0), routed: 'BRIEFING_EVENT_NOW', text: { en: 'NOW', ko: '지금', zh: '现在', ru: 'СЕЙЧАС' } },
   { id: 'event row in 2 h 30 m', run: (f, t) => f.eventRow(t, false, 2.5), routed: 'BRIEFING_EVENT_IN{"time":"BRIEFING_DUR_HM{\\"h\\":2,\\"m\\":30}"}', text: { en: 'in 2h 30m', ko: '2시간 30분 후', zh: '2 小时 30 分钟后', ru: 'через 2 ч 30 мин' } }, // RE-PINNED 2026-11-20 for #2741
   { id: 'upcoming alert, 24 min away', run: (f, t) => f.upcoming(t, { name: 'FOMC', h: 0.4 }), routed: 'NEWS_UPCOMING_ALERT{"name":"FOMC","countdown":"NEWS_COUNTDOWN_MINUTES{\\"n\\":24}"}', text: { en: 'Upcoming: FOMC - in 24 min', ko: '예정: FOMC - 24분 후', zh: '即将发生：FOMC - 24 分钟后', ru: 'Скоро: FOMC - через 24 мин' } },
   { id: 'upcoming alert, 54 min away', run: (f, t) => f.upcoming(t, { name: 'CPI', h: 0.9 }), routed: 'NEWS_UPCOMING_ALERT{"name":"CPI","countdown":"NEWS_COUNTDOWN_MINUTES{\\"n\\":54}"}', text: { en: 'Upcoming: CPI - in 54 min', ko: '예정: CPI - 54분 후', zh: '即将发生：CPI - 54 分钟后', ru: 'Скоро: CPI - через 54 мин' } },

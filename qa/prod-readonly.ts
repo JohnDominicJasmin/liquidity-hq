@@ -191,6 +191,11 @@ export const PROD_READONLY_SPECS: ReadonlyArray<{ spec: string; needs: Needs; no
 /** Every other spec, and why it is kept off production. A spec must appear in exactly one
  *  of the two lists; the unit test enforces it. */
 export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
+  'whop-no-outbound': 'counts requests to Whop hosts from a runner build with fake checkout links and signs in as the A and B fixtures; dispatch-only, local database',
+  'pay3583-d5-checkout-return': 'signs in as the A and B fixtures and stubs the subscription and entitlement reads; local stack only',
+  'pay3583-d6-sign-in-again': 'creates and removes a throwaway account on the runner local Auth and sets its sign-in back with psql; local stack only',
+  'pay3583-direct-write': 'signs in as the A fixture and writes probe rows on the runner local database; local stack only',
+  'pay3583-d7-refund-cap': 'writes a usage row on the runner local database and calls the give-back function with the local service key; local stack only',
   'rsi-reversal-hover-390': 'signs in as the A fixture (a dev-project account that does not exist on production); hovers the reversal markers of the runner synthetic candles',
   'chart-batch9': 'signs in as the A fixture (a dev-project account that does not exist on production) and stands in for the alert routes and the kline feed; batch 9 main chart',
   'arena-phone-lists-keyboard-3570': 'signs in as the A and B fixtures (dev-project accounts that do not exist on production) for its Pro and Free halves; the keyboard and screen-reader check of the two phone chart lists at 390 and 360 px (Tab order, Enter, Escape, focus, aria-expanded, switch names and states); dispatch-only (E2E_BASE_URL or QA_SWEEP).',
