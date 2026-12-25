@@ -167,7 +167,9 @@ for (const [w, h] of [[1280, 900], [390, 844]] as Array<[number, number]>) test(
     for (const coin of ['pepe', 'bonk']) {
       const sel = page.locator('select').filter({ has: page.locator(`option[value="${coin}"]`) }).first(); await expect(sel, `no coin list with ${coin} on /liq`).toBeVisible({ timeout: 15_000 }); await sel.selectOption(coin); await page.waitForTimeout(7000);
       const txt = (await page.locator('body').innerText().catch(() => '')) || ''; const zero = (txt.match(/\$0\.0000(?![0-9])/g) ?? []).length; const digits = (txt.match(/\$0\.0{2,6}[1-9][0-9]*/g) ?? []).slice(0, 3);
-      out.push(`${coin}: "$0.0000" shown ${zero} times, prices with digits e.g. ${digits.join(' ') || 'NONE'}`);
+      const rowsTxt = await page.locator('.liq-row-price').allInnerTexts().catch(() => [] as string[]); const cur = ((await page.locator('.liq-current-price').first().innerText().catch(() => '')) || '').trim(); const fmtpSeen = rowsTxt.length + (cur ? 1 : 0);
+      console.log(`[HAND] row 78 ${w}x${h} ${coin}: the page's own price fields (fmtP): current price "${cur}", ${rowsTxt.length} ladder rows e.g. ${rowsTxt.slice(0, 3).join(' ')}`);
+      out.push(`${coin}: fmtP fields ${fmtpSeen}`); expect(fmtpSeen, `${coin}: CONTROL: no price field of the page (current price or ladder row) is on screen, so the formatter was not looked at`).toBeGreaterThan(0);
       say('78', `${w}x${h} ${coin}`, zero === 0 && digits.length > 0, `chose ${coin} in the coin list of the liquidation page; "$0.0000" shown ${zero} times; prices with digits: ${digits.join(' ') || 'none found'}`);
       expect(zero, `${coin}: the page still shows $0.0000`).toBe(0); expect(digits.length, `${coin}: no price with digits on the page (CONTROL)`).toBeGreaterThan(0);
     }

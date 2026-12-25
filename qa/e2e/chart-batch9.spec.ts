@@ -40,7 +40,7 @@ for (const [name, label, clicks] of [['horizontalStraightLine', /H-Line/i, 1], [
   try {
     await ready(page, 'btc', '15m');
     const b = await canvasBox(page);
-    const draw = async (fy: number) => { for (let i = 0; i < clicks; i++) { await page.mouse.move(b.x + b.width * (0.35 + 0.15 * i), b.y + b.height * (fy + 0.06 * i)); await page.mouse.click(b.x + b.width * (0.35 + 0.15 * i), b.y + b.height * (fy + 0.06 * i)); await page.waitForTimeout(300); } await page.waitForTimeout(500); };
+    const draw = async (fy: number) => { for (let i = 0; i < clicks; i++) { await page.mouse.move(b.x + b.width * (0.35 + 0.15 * i), b.y + b.height * (fy + 0.06 * i)); await page.mouse.click(b.x + b.width * (0.35 + 0.15 * i), b.y + b.height * (fy + 0.06 * i)); await page.waitForTimeout(700);   /* klinecharts keeps a 500 ms double-click window: a second click inside it at another spot is swallowed and the line stays unfinished (PM, 26 Dec; run 51854323071 was red for this) */ await page.waitForTimeout(300); } await page.waitForTimeout(500); };
     await pickTool(page, label); await draw(0.30);
     const first = (await userLines(page, name)).length; say(`T1 ${name}: after the first one: ${first}`); expect(first, 'CONTROL: the first line was drawn').toBe(1);
     await pickTool(page, label);                       // the same tool again
@@ -51,6 +51,20 @@ for (const [name, label, clicks] of [['horizontalStraightLine', /H-Line/i, 1], [
     await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForTimeout(9000);
     const reloaded = (await userLines(page, name)).length; say(`T1 ${name}: after a reload: ${reloaded}`);
     expect(reloaded, `after a reload both lines should be back; the chart holds ${reloaded}`).toBe(2);
+  } finally { await ctx.close().catch(() => {}); }
+});
+
+/* T1u: THE UNFINISHED CASE. After one finished trend line, pick the tool again, click ONCE (the new line is unfinished), pick the tool again: only that unfinished line is cancelled, the earlier one stays. */
+test('T1u straightLine: picking the tool again while a line is still being drawn cancels only that line and keeps the earlier one', async ({ browser }) => {
+  const { ctx, page } = await open(browser, 'btc', '15m');
+  try {
+    await ready(page, 'btc', '15m'); const b = await canvasBox(page); const at = (fx: number, fy: number) => ({ x: b.x + b.width * fx, y: b.y + b.height * fy });
+    await pickTool(page, /Trend/i); const p1 = at(0.35, 0.30), p2 = at(0.50, 0.36); await page.mouse.move(p1.x, p1.y); await page.mouse.click(p1.x, p1.y); await page.waitForTimeout(700); await page.mouse.move(p2.x, p2.y); await page.mouse.click(p2.x, p2.y); await page.waitForTimeout(700);
+    const first = (await userLines(page, 'straightLine')).length; say(`T1u: after the first finished line: ${first}`); expect(first, 'CONTROL: the first line was drawn').toBe(1);
+    await pickTool(page, /Trend/i); const p3 = at(0.35, 0.55); await page.mouse.move(p3.x, p3.y); await page.mouse.click(p3.x, p3.y); await page.waitForTimeout(700);   // ONE click: the second line is unfinished
+    const started = (await userLines(page, 'straightLine')).length; say(`T1u: after one click of a second line: ${started}`); expect(started, 'CONTROL: the second line was started').toBe(2);
+    await pickTool(page, /Trend/i); const kept = (await userLines(page, 'straightLine')).length; say(`T1u: after picking the tool again: ${kept}`);
+    expect(kept, 'picking the tool while a line was unfinished must cancel only that line and keep the finished one').toBe(1);
   } finally { await ctx.close().catch(() => {}); }
 });
 

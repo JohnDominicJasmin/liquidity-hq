@@ -22,11 +22,13 @@ async function arrange(page: Page, deletes: Array<{ at: number; auth: string | n
     if (Array.isArray(body)) { if (!body.length) body.push({}); body.forEach(set); } else set(body);
     return r.fulfill({ response: res, body: JSON.stringify(body), contentType: 'application/json' });
   });
-  const t0 = Date.now();
-  await page.route('**/api/telegram/link-code', async (r) => { if (r.request().method() === 'DELETE') { deletes.push({ at: Date.now() - t0, auth: r.request().headers()['authorization'] ?? null }); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) }); } return r.fallback(); });
+  const t0 = Date.now(); const seen = new Set<string>();
+  page.context().on('request', (rq: Request) => { if (rq.method() === 'DELETE' && /\/api\/telegram\/link-code/.test(rq.url())) deletes.push({ at: Date.now() - t0, auth: rq.headers()['authorization'] ?? null }); void seen; });   /* the request EVENT: a request sent while the page unloads is seen here even if the route never gets to answer it */
+  await page.route('**/api/telegram/link-code', async (r) => { if (r.request().method() === 'DELETE') { return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) }); } return r.fallback(); });
   await gotoSignedIn(page, '/alerts'); await page.waitForTimeout(6000);
 }
-const card = (page: Page) => page.getByText(/\bConnected\b/i).first();
+/* THE CARD'S OWN STATUS: `.ax-status.on` is Connected, `.ax-status.off` is Not connected (a text match on "connected" also matched "Not connected": the first version of this check was red on the clean code for that reason) */
+const card = (page: Page) => page.locator('.ax-status.on').first();
 async function pressDisconnect(page: Page) {
   const first = page.getByRole('button', { name: /disconnect/i }).first(); await expect(first, 'no Disconnect button on the linked card').toBeVisible({ timeout: 15_000 }); await first.click(); await page.waitForTimeout(600);
   const confirm = page.getByRole('button', { name: /disconnect/i }).last(); await confirm.click(); await page.waitForTimeout(400);
