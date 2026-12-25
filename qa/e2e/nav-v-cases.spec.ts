@@ -59,18 +59,20 @@ async function snap(page: Page): Promise<Record<string, string>> {
 const diffSnap = (a: Record<string, string>, b: Record<string, string>) => { const d: string[] = []; for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) if ((a[k] ?? '(gone)') !== (b[k] ?? '(gone)')) d.push(`${k}: "${a[k] ?? '(gone)'}" -> "${b[k] ?? '(gone)'}"`); return d; };
 /** open the page's nav (drawer at phone width, 'Scanners'/'Tools' menus on desktop) until a link to `href` is visible, then click it */
 async function clickNav(page: Page, href: string) {
-  const link = page.locator(`a[href="${href}"]`).first();
-  if (!(await link.isVisible().catch(() => false))) {
-    const drawer = page.getByRole('button', { name: /open navigation menu/i }).first();
-    if (await drawer.isVisible().catch(() => false)) await drawer.click();
-    else for (const m of [/^Scanners/i, /^Tools/i, /^More/i]) { const b = page.getByRole('button', { name: m }).first(); if (await b.isVisible().catch(() => false)) { await b.click(); await page.waitForTimeout(400); if (await link.isVisible().catch(() => false)) break; } }
-    await page.waitForTimeout(500);
+  /* phone: the menu drawer (a dialog) is opened first and its tile is clicked; desktop: the top bar item, or the Scanners / Tools menu that holds it. A link that merely exists in the page (a drawer kept off screen) is never used. */
+  const phone = (page.viewportSize()?.width ?? 1280) < 700; let link;
+  if (phone) {
+    await page.getByRole('button', { name: /open navigation menu/i }).first().click(); await page.waitForTimeout(700);
+    link = page.locator(`[role="dialog"] a[href="${href}"]`).first();
+  } else {
+    link = page.locator(`nav.tnav-items a[href="${href}"]`).first();
+    if (!(await link.isVisible().catch(() => false))) for (const m of [/^Scanners/i, /^Tools/i, /^More/i]) { const b = page.getByRole('button', { name: m }).first(); if (await b.isVisible().catch(() => false)) { await b.click(); await page.waitForTimeout(400); if (await link.isVisible().catch(() => false)) break; } }
   }
   await expect(link, `no visible nav link to ${href}`).toBeVisible({ timeout: 10_000 });
   await link.click(); await page.waitForTimeout(2500);
 }
 /** the generic V case: make a pick, leave by a nav link, press Back, compare what the page holds */
-async function pickLeaveBack(page: Page, w: number, id: string, pick: () => Promise<void>, leaveTo = '/about') {
+async function pickLeaveBack(page: Page, w: number, id: string, pick: () => Promise<void>, leaveTo = '/dashboard') {
   await pick(); await page.waitForTimeout(600);
   const before = await snap(page); const y0 = await page.evaluate(() => Math.round(scrollY));
   const url0 = new URL(page.url()).pathname + new URL(page.url()).search;
@@ -212,7 +214,7 @@ test('P1 390: Arena on ETH 1h, open the menu, tap Arena inside it: the address a
     await go(page, 'a', '/arena?coin=eth&tf=1h'); await page.waitForTimeout(4000);
     const h0 = await page.evaluate(() => history.length); const u0 = page.url();
     await page.getByRole('button', { name: /open navigation menu/i }).first().click(); await page.waitForTimeout(600);
-    const link = page.locator('a[href="/arena"]:visible').first(); await expect(link, 'no visible Arena link in the menu').toBeVisible({ timeout: 10_000 });
+    const link = page.locator('[role="dialog"] a[href="/arena"]').first(); await expect(link, 'no visible Arena link in the menu').toBeVisible({ timeout: 10_000 });
     await link.click(); await page.waitForTimeout(2000);
     const q = new URL(page.url()); const h1 = await page.evaluate(() => history.length);
     const ok = q.searchParams.get('coin') === 'eth' && q.searchParams.get('tf') === '1h' && h1 === h0;
