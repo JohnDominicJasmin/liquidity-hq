@@ -938,9 +938,9 @@ test('R4. the REAL ROUTE, healthy: a good read answers rsi, ts and the polled-pr
   assert.equal('stale' in pro.body, false);
 });
 
-test('R5. the REAL ROUTE after a TOTAL outage (both groups past ttl + 60 s, every exchange down): the last good tables, 200, flagged stale, ts the real age (inside 1 h)', async () => {
+test('R5. the REAL ROUTE after a TOTAL outage (the fast group past ttl + 60 s, the slow group past ttl + 10 minutes, every exchange down): the last good tables, 200, flagged stale, ts the real age (inside 1 h)', async () => {
   const goodAt = Date.now(); const good = (await rsi()).body.rsi;
-  net.market = 'down'; tick(15 * MIN + SWR + 5_000);                // both groups beyond their servable window
+  net.market = 'down'; tick(15 * MIN + 10 * MIN + 5_000);            // both groups beyond their servable window (the slow group is served stale for 10 minutes since the market first-answers fix)
   const f = await withMovingClock(() => rsi());
   assert.equal(f.status, 200, `a total outage answered ${f.status} with ${Object.keys(f.body.rsi ?? {}).length} coins instead of the last good tables`);
   assert.equal(f.body.stale, true, `the answer is not flagged stale (it carries ${Object.keys(f.body.rsi ?? {}).length} coins, the good read had ${Object.keys(good).length})`); assert.deepEqual(f.body.rsi, good, 'not the last good tables'); assert.equal(f.body.ts, goodAt, 'ts must be the age of the data');

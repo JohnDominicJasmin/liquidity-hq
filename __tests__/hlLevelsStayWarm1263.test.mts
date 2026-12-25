@@ -49,6 +49,7 @@ function loadIngest(src: string, log: Log, hl: () => unknown) {
     '@/lib/dryPowderAnalysis': { ensureDryPowderAnalysis: async () => {} },
     '@/lib/dryPowderSeries': { ensureDryPowderNumbers: async () => {} },
     '@/lib/hlSweep': { hlSnapshot: () => { log.push('hl'); return hl(); } },
+    '@/lib/marketWarm': { warmMarketReads: () => {} },   /* #3558's warm-up, imported by the same route (its own order is pinned in marketFirstAnswers I1) */
   }) as { POST: (req: Request) => Promise<{ status: number; body: Record<string, unknown> }> };
 }
 const post = (route: ReturnType<typeof loadIngest>, secret: string | null) => route.POST(new Request('http://x/api/market/ingest', { method: 'POST', headers: secret ? { 'x-cron-secret': secret } : {} }));
