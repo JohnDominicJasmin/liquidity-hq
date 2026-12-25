@@ -104,6 +104,7 @@ import { sentenceCase } from '@/lib/sentenceCase';
 const histBadgeText = (s: string): string => sentenceCase(s.replace(/^[\s▲▼↗↘\-–]+/, ''));
 import { dateLocale } from '@/lib/dateLocale';
 import { useKeptChoice } from '@/lib/useKeptChoice';
+import { arenaDefaultsStamp, arenaVisitChoice, readArenaVisit, writeArenaVisit } from '@/lib/arenaVisit';
 
 /* Slowest rate at which realized liquidation clusters are handed to the chart.
    Matches LiqFeed's own EVENTS_EMIT_MS for the same reason: the clusters
@@ -1240,6 +1241,11 @@ function ArenaContent() {
     if (!hadTfParamAtMount && !tfTouchedRef.current && ['1m', '5m', '15m', '30m', '1h', '2h', '4h', '1d'].includes(settings.default_tf)) {
       setReadTf(settings.default_tf as ChartTf);
     }
+    /* Row 203: within one visit, the last coin and timeframe come back instead of the defaults (lib/arenaVisit.ts says when they do not). A link
+       that names them still wins, and so does a choice made while the settings were loading. */
+    const visit = arenaVisitChoice(readArenaVisit(), user?.id ?? null, arenaDefaultsStamp(settings.default_coin, settings.default_tf), UNIVERSE_COINS as string[], CHART_TFS);
+    if (visit.coin && !hadCoinParamAtMount && !coinTouchedRef.current) setSelectedCoin(visit.coin as CoinId);
+    if (visit.tf && !hadTfParamAtMount && !tfTouchedRef.current) setReadTf(visit.tf as ChartTf);
     // #1020: seed the Strategy Panel selection from the account, once, the
     // same way coin/tf are seeded above. Uses the raw setters, not the
     // update()-wrapped handlers below - this is a read, not a user edit,
@@ -1262,6 +1268,12 @@ function ArenaContent() {
     if (findStrategy(settings.arena_strategy)) setArenaStrategyState(settings.arena_strategy);
     setSelectionSeeded(true); // an account with no saved selection is seeded too: empty is then the real answer
   }, [settingsLoadStatus, settings.default_coin, settings.default_tf, settings.strategy_selection, settings.strategy_params]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* Row 203: this visit's coin and timeframe, kept once the page has seeded from the account (before that the state holds placeholders). */
+  useEffect(() => {
+    if (settingsLoadStatus !== 'ready' || !arenaInitRef.current) return;
+    writeArenaVisit({ coin: selectedCoin, tf: readTf, stamp: arenaDefaultsStamp(settings.default_coin, settings.default_tf), uid: user?.id ?? null, coinLocked });
+  }, [selectedCoin, readTf, settingsLoadStatus, settings.default_coin, settings.default_tf, user?.id, coinLocked]);
 
   /* ── Pro gate: fast timeframes ──
      Intercepts every timeframe switch (chart toolbar buttons come through
