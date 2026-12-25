@@ -29,32 +29,49 @@ export async function POST(req: NextRequest) {
     const captchaToken = typeof body.captchaToken === 'string' && body.captchaToken ? body.captchaToken : undefined;
     if (!passwordMeetsPolicy(next)) return NextResponse.json({ error: 'weak_password' }, { status: 400 });
 
+    /* With a current password the change is sent with the session that check has just opened (it counts as a fresh sign-in for Auth's own rules), and that
+       session is ended again below; the visitor's browser session stays. Without one the visitor's own token is used, as before. */
+    let changeToken = token;
+    let freshToken: string | null = null;
     if (current) {
       if (!user.email) return NextResponse.json({ error: 'recent_signin_required' }, { status: 403 });
-      const { error: signInErr } = await anonServerClient().auth.signInWithPassword({ email: user.email, password: current, ...(captchaToken ? { options: { captchaToken } } : {}) });
+      const { data: signedIn, error: signInErr } = await anonServerClient().auth.signInWithPassword({ email: user.email, password: current, ...(captchaToken ? { options: { captchaToken } } : {}) });
       if (signInErr) {
         if (/captcha/i.test(signInErr.message)) return NextResponse.json({ error: 'captcha_failed' }, { status: 400 });
         if (/invalid login credentials|invalid_credentials/i.test(`${signInErr.message} ${(signInErr as { code?: string }).code ?? ''}`)) return NextResponse.json({ error: 'wrong_current_password' }, { status: 403 });
         return apiError('account/password', signInErr, 502, 'Could not check the password');
       }
+      freshToken = signedIn?.session?.access_token ?? null;
+      if (freshToken) changeToken = freshToken;
     } else if (!(await signedInRecently(token))) {
       return NextResponse.json({ error: 'recent_signin_required' }, { status: 403 });
     }
 
     const base = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? '').replace(/\/+$/, '');
-    const headers = { 'Content-Type': 'application/json', apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? '', Authorization: `Bearer ${token}` };
-    const res = await fetch(`${base}/auth/v1/user`, { method: 'PUT', headers, body: JSON.stringify({ password: next }), signal: AbortSignal.timeout(15_000) });
+    const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? '';
+    const headers = { 'Content-Type': 'application/json', apikey: anonKey, Authorization: `Bearer ${token}` };
+    /** Ends only the session the current-password check opened (scope=local on its own token). */
+    const endFresh = async () => {
+      if (!freshToken) return;
+      const r = await fetch(`${base}/auth/v1/logout?scope=local`, { method: 'POST', headers: { ...headers, Authorization: `Bearer ${freshToken}` }, signal: AbortSignal.timeout(15_000) }).catch((e: unknown) => e);
+      if (r instanceof Error || (r instanceof Response && !r.ok)) console.error('[account/password] the checking session was not ended');
+    };
+    const res = await fetch(`${base}/auth/v1/user`, { method: 'PUT', headers: { ...headers, Authorization: `Bearer ${changeToken}` }, body: JSON.stringify({ password: next }), signal: AbortSignal.timeout(15_000) });
     if (!res.ok) {
+      await endFresh();
       const j = (await res.json().catch(() => null)) as { error_code?: string; msg?: string; message?: string } | null;
       const text = `${j?.error_code ?? ''} ${j?.msg ?? ''} ${j?.message ?? ''}`;
+      // Auth's "secure password change": the session has to be a recent sign-in. The page then offers "Sign in again".
+      if (/reauthentication_needed|reauthentication_not_valid/i.test(text)) return NextResponse.json({ error: 'recent_signin_required' }, { status: 403 });
       if (/same_password|different from the old/i.test(text)) return NextResponse.json({ error: 'same_password' }, { status: 422 });
       if (/weak_password|should (be|contain)/i.test(text)) return NextResponse.json({ error: 'weak_password' }, { status: 400 });
       if (res.status === 401 || res.status === 403) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
       return apiError('account/password', new Error(`Auth refused the password change: ${res.status} ${j?.error_code ?? ''}`), 502, 'Could not change the password');
     }
-    /* Every other session ends, as on the reset page. A failure here is logged, not shown: the password HAS changed. */
+    /* Every other session ends, as on the reset page: asked with the visitor's own token, so the visitor's browser session stays and the checking session goes with
+       the others. A failure here is logged, not shown: the password HAS changed. If it failed, the checking session is ended on its own. */
     const out = await fetch(`${base}/auth/v1/logout?scope=others`, { method: 'POST', headers, signal: AbortSignal.timeout(15_000) }).catch((e: unknown) => e);
-    if (out instanceof Error || (out instanceof Response && !out.ok)) console.error('[account/password] other sessions not ended after a password change');
+    if (out instanceof Error || (out instanceof Response && !out.ok)) { console.error('[account/password] other sessions not ended after a password change'); await endFresh(); }
     return NextResponse.json({ saved: true });
   } catch (e) {
     return apiError('account/password', e);
