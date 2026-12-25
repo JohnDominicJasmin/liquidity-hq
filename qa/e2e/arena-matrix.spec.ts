@@ -139,7 +139,7 @@ test(`arena matrix ${PLAN} shard ${SI}/${SN}`, async ({ browser }, ti) => {
   if (LIMIT > 0) cells = cells.slice(0, LIMIT);
   console.log(`[ARENAMATRIX] plan ${PLAN} shard ${SI}/${SN}: ${cells.length} cases`);
   const open = async (): Promise<{ ctx: BrowserContext; page: Page }> => { const ctx = await signedInContext(browser, PLAN === 'pro' ? 'a' : 'b', { viewport: { width: VW, height: VW < 500 ? 844 : 900 }, theme: 'dark' }); await ctx.addInitScript(init); const page = await ctx.newPage(); page.on('crash', () => console.log('[ARENAMATRIX] the page CRASHED')); page.on('console', (m) => { if (m.text() === '[beat]') lastBeat = Date.now(); }); page.on('console', (m) => { if (/Maximum call stack|out of memory|Invalid array length|too much recursion|RangeError/i.test(m.text())) console.log(`[ARENAMATRIX] console: ${m.text().slice(0, 200)}`); }); return { ctx, page }; };
-  let s = await open(); let n = 0;
+  let s = await open(); let n = 0; let finished = 0;
   for (const c of cells) {
     if (n > 0 && n % 40 === 0) { await s.ctx.close().catch(() => {}); s = await open(); }
     n++; const problems: string[] = [];
@@ -149,6 +149,7 @@ test(`arena matrix ${PLAN} shard ${SI}/${SN}`, async ({ browser }, ti) => {
       let shot: string | undefined; try { shot = `${c.id}`.replace(/[^a-z0-9._=+-]/gi, '_').slice(0, 120) + '.png'; await ti.attach(shot, { body: await s.page.screenshot({ animations: 'disabled' }), contentType: 'image/png' }); } catch { shot = undefined; }
       for (const p of problems) { const [check, saw] = [p.slice(0, p.indexOf('|')), p.slice(p.indexOf('|') + 1)]; fails.push({ cell: c.id, plan: c.plan, coin: c.coin, tf: c.tf, strategy: c.strategy, layers: c.layers, indicators: c.indicators, check, saw, shot }); console.log(`[MATRIXFAIL] ${JSON.stringify({ cell: c.id, check, saw })}`); }
     }
+    finished++;
     if (n % 25 === 0) console.log(`[ARENAMATRIX] ${n}/${cells.length} done, ${fails.length} failure lines so far`);
   }
   await s.ctx.close().catch(() => {});
@@ -156,5 +157,8 @@ test(`arena matrix ${PLAN} shard ${SI}/${SN}`, async ({ browser }, ti) => {
   for (const [k, m] of [...taxonomy.entries()].slice(0, 60)) console.log(`[ARENAMATRIX] overlays ${k}: ${JSON.stringify(Object.fromEntries(m))}`);
   await ti.attach('matrix-failures.json', { body: JSON.stringify(fails, null, 1), contentType: 'application/json' });
   console.log(`[ARENAMATRIX] DONE ${PLAN} ${SI}/${SN}: ${cells.length} cases, ${new Set(fails.map((f) => f.cell)).size} with a failure, ${fails.length} failure lines`);
+  /* FEWER CELLS RUN THAN PLANNED IS A FAILURE (PM, 25 Dec): a shard that ends early or covers nothing must not read as a pass; a CANCELLED job (the 60-minute cap) never counts as passed, it has no result */
+  expect(cells.length, 'this shard has no cells: the plan or the shard number is wrong').toBeGreaterThan(0);
+  expect(finished, `only ${finished} of the ${cells.length} planned cells of this shard ran`).toBe(cells.length);
   expect(fails, 'the matrix found failures: see [MATRIXFAIL] lines and matrix-failures.json').toEqual([]);
 });
