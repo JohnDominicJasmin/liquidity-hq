@@ -3,7 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/components/AuthProvider';
-import { getWhopCheckoutUrl, getWhopEmbed, isProBuyable, isWhopCheckoutConfiguredAnnual, isWhopCheckoutConfiguredFortnightly, parseCheckoutPlan, type CheckoutPlan } from '@/lib/checkout';
+import { WHOP_MANAGE_URL, getWhopCheckoutUrl, getWhopEmbed, isProBuyable, isWhopCheckoutConfiguredAnnual, isWhopCheckoutConfiguredFortnightly, parseCheckoutPlan, type CheckoutPlan } from '@/lib/checkout';
 import { signInWallHref } from '@/lib/signInWall';
 import LoadingState from '@/components/LoadingState';
 import { PaymentReceived } from '@/components/StateArt';
@@ -74,7 +74,24 @@ const PLAN_BUTTON_SELECTED: React.CSSProperties = { color: 'var(--txt)', backgro
 const BILLING_CHOICES_COLUMN: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 12, width: '100%', maxWidth: 440 };
 
 export default function UpgradePage() {
-  const { user, loading, isPro, isTrial, trialEndsAt, entitlementsLoading, entitlementStatus, retryEntitlements } = useAuth();
+  const { user, loading, isPro, isTrial, paidLapsed, trialEndsAt, entitlementsLoading, entitlementStatus, retryEntitlements } = useAuth();
+  /* Past the paid period with a renewal Whop could not charge (GET /api/subscription: paymentFailed): the open subscription comes first, with the
+     card update, before a second plan is sold. Asked only for an account whose stored plan is Pro. */
+  const [renewalUnpaid, setRenewalUnpaid] = useState(false);
+  useEffect(() => {
+    if (!user?.id || !paidLapsed) { setRenewalUnpaid(false); return; }
+    let live = true;
+    (async () => {
+      try {
+        const token = await getAuthToken();
+        if (!token) return;
+        const r = await fetch('/api/subscription', { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15_000) });
+        const j = r.ok ? ((await r.json().catch(() => null)) as { paymentFailed?: boolean } | null) : null;
+        if (live) setRenewalUnpaid(j?.paymentFailed === true);
+      } catch { /* nothing to say */ }
+    })();
+    return () => { live = false; };
+  }, [user?.id, paidLapsed]);
   const router = useRouter();
   /* READ IN A MOUNT EFFECT, GUARDED - superseding the two headings below, which say the opposite and
      are kept because the race they describe is real and the guard exists to answer it. The sequence was:
@@ -302,7 +319,8 @@ export default function UpgradePage() {
   useEffect(() => { if (checkGaveUp) reportShownError('payments', 'UPGRADE_PURCHASE_PENDING_LATE2', { source: 'server' }); }, [checkGaveUp]);
   useEffect(() => {
     if (!user || isPro) return;
-    if (returnStatus !== 'succeeded' && !arrivedFromPurchase) return;
+    // A failed or canceled return is not checked for, even with the marker.
+    if (returnStatus !== 'succeeded' && !(arrivedFromPurchase && !returnStatus)) return;
     setCheckGaveUp(false);
     let n = 0;
     let id: number | undefined;
@@ -341,7 +359,9 @@ export default function UpgradePage() {
     })();
     return () => { live = false; };
   }, [user?.id, selectedPlan, binding]);
-  const embedReturnUrl = typeof window === 'undefined' ? '' : `${window.location.origin}/upgrade`;
+  /* `purchase=whop` marks the return: a payment finished in the element may come back with no `status`, and the marker starts the same checking as the hosted
+     checkout's return, so Pro switches on without a reload. Display only, as the marker always is. */
+  const embedReturnUrl = typeof window === 'undefined' ? '' : `${window.location.origin}/upgrade?purchase=whop`;
   function payWithWhop() {
     if (!selectedPlan || !whopUrl) return;
     setRedirecting(selectedPlan);
@@ -600,6 +620,15 @@ export default function UpgradePage() {
 
         {/* #1606: where Whop sent the buyer back from the embedded checkout. Says only what is known: the payment arrived (Pro follows from the webhook),
             or it did not go through. It never says "you are Pro" from the URL: once the ACCOUNT reads Pro, the banner below takes over (142ba). */}
+        {renewalUnpaid && !isPro && !returnStatus && (
+          <div role="alert" data-testid="upgrade-renewal-unpaid" style={{ maxWidth: 520, margin: '0 auto 28px', padding: '14px 18px', color: 'var(--txt)', fontSize: 'var(--fs-label)', lineHeight: 1.5, textAlign: 'center' }}>
+            {t('UPGRADE_RENEWAL_UNPAID')}
+            <div style={{ marginTop: 12, display: 'flex', justifyContent: 'center' }}>
+              <a href={WHOP_MANAGE_URL} target="_blank" rel="noopener noreferrer" className="lp-btn-primary" aria-label={t('PAYMENT_FAILED_LINK_LABEL')}>{t('PAYMENT_FAILED_LINK')}</a>
+            </div>
+          </div>
+        )}
+
         {returnStatus && !isPro && (
           <div role="status" data-testid="upgrade-return-banner" data-status={returnStatus} style={{ maxWidth: 520, margin: '0 auto 28px', padding: '14px 18px', color: 'var(--txt)', fontSize: 'var(--fs-label)', lineHeight: 1.5, textAlign: 'center' }}>
             {returnStatus === 'succeeded' && <div style={{ marginBottom: 12 }}><PaymentReceived /></div>}

@@ -160,7 +160,7 @@ export async function GET(req: NextRequest) {
   // on every upstream Yahoo Finance call - a scripted caller hitting this in
   // a loop could hammer Yahoo with zero backpressure. Same per-IP pattern as
   // the other public data proxies (app/api/cmc, ath, funding, etc.).
-  if (!rateLimit(`macro:${getClientIp(req)}`, 20, 60_000)) {
+  if (!rateLimit(`macro:${getClientIp(req)}`, 120, 60_000)) {
     return NextResponse.json({ error: 'Rate limit exceeded' }, { status: 429 });
   }
 

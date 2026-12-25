@@ -44,12 +44,12 @@ test('I4. Change email: one POST with a deadline, a neutral sent line naming the
   const c = strip(read('components/ChangeEmail.tsx'));
   assert.equal([...c.matchAll(/fetch\('\/api\/account\/email'/g)].length, 1, 'not exactly one request');
   assert.ok(/method: 'POST'/.test(c) && /signal: deadlineSignal\(30_000\)/.test(c), 'the request is not a POST with the 30 s deadline');
-  assert.ok(/if \(r\.ok\) \{ setSentTo\(next\); setValue\(''\); \}/.test(c) && /t\('ACCOUNT_EMAIL_CHANGE_SENT3', \{ email: sentTo \}\)/.test(c), 'the sent line does not name the typed address');
+  assert.ok(/if \(r\.ok\) \{ setSentTo\(next\); setValue\(''\); \}/.test(c) && /t\('ACCOUNT_EMAIL_CHANGE_SENT4', \{ email: sentTo \}\)/.test(c), 'the sent line does not name the typed address');   // #3583 K3: SENT4, worded to hold with "secure email change" on or off
   assert.ok(/code === 'recent_signin_required'/.test(c) && /sessionStorage\.setItem\(REOPEN_KEY, `email:\$\{next\}`\)/.test(c) && /setNeedsSignIn\(true\)/.test(c), 'sign-in-again is not remembered');
   assert.ok(/data-testid="email-change-pending"/.test(c) && /new_email/.test(c), 'a pending change is not shown');
   assert.equal(/friendlyAuthError/.test(c), false, 'a client-side auth error text is back');
-  assert.ok(/\{email\}/.test(EN.ACCOUNT_EMAIL_CHANGE_SENT3) && /^If \{email\} can be used/.test(EN.ACCOUNT_EMAIL_CHANGE_SENT3), 'the sent line no longer says "if ... can be used" (it must not confirm the address exists)');
-  assert.ok(read('lib/labelKeys.ts').includes("'ACCOUNT_EMAIL_CHANGE_SENT3'"), 'the key is not registered');
+  assert.ok(/\{email\}/.test(EN.ACCOUNT_EMAIL_CHANGE_SENT3) && /^If \{email\} can be used/.test(EN.ACCOUNT_EMAIL_CHANGE_SENT3) && /^If \{email\} can be used/.test(EN.ACCOUNT_EMAIL_CHANGE_SENT4), 'the sent line no longer says "if ... can be used" (it must not confirm the address exists)');
+  assert.ok(read('lib/labelKeys.ts').includes("'ACCOUNT_EMAIL_CHANGE_SENT3'") && read('lib/labelKeys.ts').includes("'ACCOUNT_EMAIL_CHANGE_SENT4'"), 'the key is not registered');
 });
 
 test('I5. held migration 20261215c: NOT YET APPLIED, SENT3 x five languages in PROD and DEV, {email} kept, English equal to the default', () => {

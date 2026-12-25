@@ -77,10 +77,14 @@ export function useOI1h(coin: CoinId): OI1hData {
     failsRef.current    = 0;
     lastGoodRef.current = null;
     setData({ coin, oiUsd: null, pct: null, pricePct: null, loading: true, reason: 'failed' });
+    /* THIS RUN'S OWN CANCEL FLAG (PM's review, 2026-12-25): mountedRef is shared by every run, so a slow answer for the previous coin landed on the new one. A run whose coin is gone writes nothing,
+       and the kept last-good value is used only for its own coin. */
+    let cancelled = false;
 
     const onFailedRead = () => {
+      if (cancelled) return;
       failsRef.current += 1;
-      if (lastGoodRef.current) { const kept = lastGoodRef.current; setData({ ...kept, loading: false }); return; }
+      if (lastGoodRef.current && lastGoodRef.current.coin === coin) { const kept = lastGoodRef.current; setData({ ...kept, loading: false }); return; }
       if (failsRef.current < 2) { setData(prev => ({ ...prev, loading: true })); return; }
       setData(prev => ({ ...prev, loading: false }));
     };
@@ -174,12 +178,12 @@ export function useOI1h(coin: CoinId): OI1hData {
           }
         }
 
-        if (mountedRef.current) {
+        if (mountedRef.current && !cancelled && result.coin === coin) {
           if (result.reason === 'failed') onFailedRead();
           else { failsRef.current = 0; if (result.reason === 'ok') lastGoodRef.current = result; setData({ ...result, loading: false }); }
         }
       } catch {
-        if (mountedRef.current) onFailedRead();
+        if (mountedRef.current && !cancelled) onFailedRead();
       } finally {
         fetchingRef.current = false;
       }
@@ -190,6 +194,7 @@ export function useOI1h(coin: CoinId): OI1hData {
     const onVis  = () => { if (!document.hidden) load(); };
     document.addEventListener('visibilitychange', onVis);
     return () => {
+      cancelled = true;
       mountedRef.current = false;
       clearInterval(iv);
       document.removeEventListener('visibilitychange', onVis);

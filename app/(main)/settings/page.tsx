@@ -245,8 +245,22 @@ export default function SettingsPage() {
 
   // ── Subscription / cancel-a-plan (#1396) ──
   // `provider` and `cancelAtPeriodEnd` are #1630 Step 1: which processor the row is on, and whether it is set to stop renewing.
-  type SubState = { role: string; lsStatus: string | null; currentPeriodEnd: string | null; hasSubscription: boolean; canCancel: boolean; provider?: string | null; cancelAtPeriodEnd?: boolean; canResume?: boolean; testMode?: boolean; plan?: string | null };
+  type SubState = { role: string; lsStatus: string | null; currentPeriodEnd: string | null; hasSubscription: boolean; canCancel: boolean; provider?: string | null; cancelAtPeriodEnd?: boolean; canResume?: boolean; testMode?: boolean; plan?: string | null; renewsAt?: string | null };
   const [sub, setSub] = useState<SubState | null>(null);
+  /* Back from the yearly checkout after a payment (`checkout=yearly`, or `status=succeeded` with a payment id): the subscription is read again every 6 s for two
+     minutes, then every 30 s for ten more, until the plan reads yearly, so the panel changes without a reload. */
+  const [subNonce, setSubNonce] = useState(0);
+  const [yearlyReturn, setYearlyReturn] = useState(false);
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const status = q.get('status');
+    setYearlyReturn((q.get('checkout') === 'yearly' && !status) || (status === 'succeeded' && /^pay_[A-Za-z0-9]+$/.test(q.get('payment') ?? '')));
+  }, []);
+  useEffect(() => {
+    if (!yearlyReturn || !sub || sub.plan === 'annual' || subNonce >= 40) return;
+    const id = window.setTimeout(() => setSubNonce((n) => n + 1), subNonce < 20 ? 6_000 : 30_000);
+    return () => window.clearTimeout(id);
+  }, [yearlyReturn, sub, subNonce]);
 
   useEffect(() => {
     if (!user) return;
@@ -270,7 +284,7 @@ export default function SettingsPage() {
     };
     void load();
     return () => { alive = false; if (timer) clearTimeout(timer); };
-  }, [user]);
+  }, [user, subNonce]);
 
   // Pure state -> view (lib/subscriptionPanel).
   const subView: SubPanelView | null = sub === null ? null : subscriptionPanelView(sub);
@@ -728,10 +742,13 @@ export default function SettingsPage() {
         <Section title={t('SETTINGS_SECTION_SUBSCRIPTION')}>
           <div className="st-field">
             <div className="st-field-label">{t('SETTINGS_SUB_PLAN_PRO')}</div>
-            {sub?.provider === 'whop' && (subView.kind === 'cancellable' || (subView.kind === 'cancelled' && sub.canResume)) ? (
+            {subView.kind === 'unpaid' ? (
+              <SubscriptionCancel unpaid cancelled={false} untilDate={null} testMode={sub?.testMode === true} plan={null} onChanged={() => {}} />
+            ) : sub?.provider === 'whop' && (subView.kind === 'cancellable' || (subView.kind === 'cancelled' && sub.canResume)) ? (
               <SubscriptionCancel
                 cancelled={subView.kind === 'cancelled'}
                 untilDate={subView.untilDate}
+                renewsAt={sub.renewsAt ?? null}
                 testMode={sub.testMode === true}
                 plan={sub.plan ?? null}
                 onChanged={(off) => setSub((s) => (s ? { ...s, cancelAtPeriodEnd: off, canCancel: !off, canResume: off } : s))}
@@ -748,9 +765,14 @@ export default function SettingsPage() {
                  membership): the cancel is then on Whop's own Orders page, which keeps paid time to the period end. */
               <>
                 <div className="st-field-value">{t('SETTINGS_SUB_ACTIVE')}</div>
+                {sub?.renewsAt && (
+                  <div className="st-desc" style={{ marginTop: 4 }}>
+                    {t('SETTINGS_SUB_RENEWS_ON', { date: formatPlanDate(sub.renewsAt, locale) })}
+                  </div>
+                )}
                 {subView.untilDate && (
                   <div className="st-desc" style={{ marginTop: 4 }}>
-                    {t('SETTINGS_SUB_RENEWS_ON', { date: formatPlanDate(subView.untilDate, locale) })}
+                    {t('SETTINGS_SUB_PAID_UNTIL', { date: formatPlanDate(subView.untilDate, locale) })}
                   </div>
                 )}
                 <a className="st-signout-btn" href={WHOP_MANAGE_URL} target="_blank" rel="noopener noreferrer" style={{ marginTop: 8, display: 'inline-block' }}>

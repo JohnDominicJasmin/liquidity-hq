@@ -46,6 +46,15 @@ export const TF_MS: Record<string, number> = {
 export const CLOSE_SKEW_MS = 3_000;
 
 /** Milliseconds until the current candle of this interval closes. */
+/* R2 (PM's review, 2026-12-25): A LOAD THAT ENDS BEFORE THE CANDLE THAT JUST CLOSED, inside the minute after that close, means the venue has not published it yet:
+   the caller reads again after LATE_REPEAT_MS instead of waiting a whole period. Past the minute it is not late, it is a coin with no newer candle. */
+export const LATE_REPEAT_MS = 5_000;
+export function endsBeforeJustClosed(lastOpen: number | null | undefined, tfMs: number, now: number): boolean {
+  if (lastOpen == null || !Number.isFinite(lastOpen) || !(tfMs > 0)) return false;
+  const justClosed = Math.floor(now / tfMs) * tfMs - tfMs;
+  return lastOpen < justClosed && now - (justClosed + tfMs) < 60_000;
+}
+
 export function msUntilNextClose(intervalMs: number, nowMs: number): number {
   if (!(intervalMs > 0)) return 0;
   const elapsed = ((nowMs % intervalMs) + intervalMs) % intervalMs;
@@ -65,6 +74,13 @@ export function msUntilNextClose(intervalMs: number, nowMs: number): number {
  * the middle is missing data, not a forming bar, and is not this function's
  * problem to solve.
  */
+/** dropForming for candles whose open time is in another field (`t`, `timestamp`): the trailing ones that have not closed by `nowMs` are left out. */
+export function dropFormingBy<T>(candles: readonly T[], timeOf: (c: T) => number, intervalMs: number, nowMs: number): T[] {
+  let end = candles.length;
+  while (end > 0 && timeOf(candles[end - 1]) + intervalMs > nowMs) end--;
+  return candles.slice(0, end);
+}
+
 export function dropForming<T extends { time: number }>(
   candles: readonly T[], intervalMs: number, nowMs: number,
 ): T[] {
