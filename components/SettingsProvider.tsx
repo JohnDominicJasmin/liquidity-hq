@@ -87,7 +87,10 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
   /* The last row the SERVER confirmed for this account (set when it is read at sign-in): a save the server refuses puts these values back instead of leaving the refused ones on screen and in this device's cache. */
   const serverSettingsRef = useRef<UserSettings | null>(null);
   /* B5: the token read when an edit is made, so a change still waiting when the page is hidden or closed can be sent at once, with no wait for a token read the closing page may not live to finish. */
-  const leaveTokenRef = useRef<string | undefined>(undefined);
+  /* The page-hide send's token, with the account it belongs to: a token of another account is never used (security review of #3589). */
+  const leaveTokenRef = useRef<{ u: string; tk: string } | undefined>(undefined);
+  const currentUserRef = useRef<string | undefined>(user?.id);
+  useEffect(() => { currentUserRef.current = user?.id; }, [user?.id]);
 
   // ── Debounced Supabase upsert ─────────────────────────────────────────────
   // Declared before the effects, not after them. The sign-in effect below calls
@@ -568,7 +571,8 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
     };
     const sendNow = () => {
       const partial = pendingRef.current;
-      const token = leaveTokenRef.current;
+      const kept = leaveTokenRef.current;
+      const token = kept && kept.u === forUser ? kept.tk : undefined;
       if (!partial || !token) return;
       if (debounceRef.current) { clearTimeout(debounceRef.current); debounceRef.current = null; }
       pendingRef.current = null;
@@ -600,9 +604,11 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
     return () => {
       active = false;
       document.removeEventListener('visibilitychange', onHidden); window.removeEventListener('pagehide', sendNow);
-      // The account changed or signed out: a change still waiting belongs to the old one and is never sent for the next.
+      // The account changed or signed out: a change still waiting, its token and its failed save belong to the old one and are never sent for the next.
       if (debounceRef.current) { clearTimeout(debounceRef.current); debounceRef.current = null; }
       pendingRef.current = null;
+      leaveTokenRef.current = undefined;
+      lastFailedRef.current = null;
     };
   }, [user?.id]);
 
@@ -633,7 +639,7 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
 
     // 2. Merge into pending batch and schedule debounced save
     pendingRef.current = { ...(pendingRef.current ?? {}), ...partial };
-    if (user?.id) void getAuthToken().then(tk => { if (tk) leaveTokenRef.current = tk; }).catch(() => {});
+    if (user?.id) { const forU = user.id; void getAuthToken().then(tk => { if (tk && currentUserRef.current === forU) leaveTokenRef.current = { u: forU, tk }; }).catch(() => {}); }
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => {
       if (pendingRef.current) {
