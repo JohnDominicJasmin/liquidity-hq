@@ -191,6 +191,8 @@ export const PROD_READONLY_SPECS: ReadonlyArray<{ spec: string; needs: Needs; no
 /** Every other spec, and why it is kept off production. A spec must appear in exactly one
  *  of the two lists; the unit test enforces it. */
 export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
+  'arena-left-column-stays-put': 'a signed-out fresh visitor on /arena at 981, 1280 and 1440 px wide: samples every frame and measures whether the strategy panel moves while the settings load, with and without the first-visit sound question; writes only the visitor\'s own browser storage; dispatch-only (E2E_BASE_URL or QA_SWEEP); red on dev until fixed.',
+  'arena-phone-fixes-3570b': 'signs in as the A fixture (a dev-project account that does not exist on production) for its Draw Structure and look cells, with the AI answer stubbed in the browser; history, fullscreen and Layers cells signed out; dispatch-only (E2E_BASE_URL or QA_SWEEP).',
   'arena-phone-lists-keyboard-3570': 'signs in as the A and B fixtures (dev-project accounts that do not exist on production) for its Pro and Free halves; the keyboard and screen-reader check of the two phone chart lists at 390 and 360 px (Tab order, Enter, Escape, focus, aria-expanded, switch names and states); dispatch-only (E2E_BASE_URL or QA_SWEEP).',
   'terms-termination-refund-3531': 'expects the rows of migration 20261223b, which production does not have until PM applies it; read-only GETs, judged on the runner database after apply-label-migrations (#3531)',
   'setup-chip-steady': 'signs in as the A fixture (a dev-project account that does not exist on production); a local-build check (#3439)',
