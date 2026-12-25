@@ -70,7 +70,12 @@ async function setStructure(page: Page, want: boolean) {
   const b = page.locator('button.klc-tool-btn[title="Toggle market structure breaks"]').first();
   if (!(await b.count())) return 'no Structure button';
   if (!(await b.isVisible())) { note('phone-no-structure-button'); return null; }   /* on a phone the chart toolbar hides S/R, Structure and Draw by design (globals.css: .klc-tool-btn:not(.klc-tf-btn)... display:none) */
-  if (((await b.getAttribute('aria-pressed')) === 'true') !== want) { await b.click(); await page.waitForTimeout(250); }
+  if (await b.isDisabled()) { note('structure-button-disabled'); return want ? 'Structure button disabled (not drawn on this coin or plan)' : null; }
+  if (((await b.getAttribute('aria-pressed')) === 'true') !== want) {
+    /* a button a person cannot press fails in 10 s WITH THE REASON (covered by what, not enabled, ...), it does not hang the cell for 90 s */
+    try { await b.scrollIntoViewIfNeeded({ timeout: 5_000 }).catch(() => {}); await b.click({ timeout: 10_000 }); } catch (e) { return `Structure button cannot be pressed: ${String(e).replace(/\u001b\[[0-9;]*m/g, '').replace(/\s+/g, ' ').slice(0, 420)}`; }
+    await page.waitForTimeout(250);
+  }
   return null;
 }
 async function run(page: Page, c: Cell, problems: string[]) {
