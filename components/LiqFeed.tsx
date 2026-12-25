@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { BINANCE_SYMS, BYBIT_SYMS, symbolDenominationFactor, venueSymbols } from '@/lib/coins';
 import { storedPerToken } from '@/lib/liqUnits';
+import { liqEventTs } from '@/lib/liqEventTs';
 import { priceText } from '@/lib/numberFormat';
 import { bucketSz } from '@/lib/liqClusters';
 import { getSupabase } from '@/lib/supabase';
@@ -38,7 +39,7 @@ const MIN_ALERT          = 500_000;                // $500K = big hit
 const CASCADE_THRESHOLD  = 3_000_000;              // $3M in 30s = cascade
 const CASCADE_WIN        = 30_000;                 // 30-second window
 const CASCADE_HIDE_MS    = 12_000;                 // show cascade badge 12s
-const STORAGE_KEY        = 'liq-events-v3';        // localStorage key (v3: prices are per-token; v2 held raw contract-unit prices and is ignored)
+const STORAGE_KEY        = 'liq-events-v4';        // localStorage key (v4: live events carry the exchange's event time, so they match the stored rows; v3 held the receipt time, v2 raw contract-unit prices, both ignored)
 const STORAGE_MAX        = 2000;                   // max events to persist locally
 /* How often the raw stream is handed to onEvents consumers. Not a render
    cadence - the heatmap buckets 24h into 34 columns, so ~42 minutes per
@@ -71,6 +72,10 @@ function fmtTime(ts: number): string {
   const d = new Date(ts);
   return [d.getHours(), d.getMinutes(), d.getSeconds()]
     .map(n => String(n).padStart(2, '0')).join(':');
+}
+/** The duplicate key of one liquidation: the same for a live event and its stored row. The time is the exchange's (liqEventTs), the price and the dollar value are rounded so a float that went through the database still matches. */
+function eventKey(e: { ts: number; coin: string; price: number; side: string; source: string; usd: number }): string {
+  return `${e.ts}_${e.coin}_${Number(e.price.toPrecision(10))}_${e.side}_${e.source}_${Math.round(e.usd)}`;
 }
 function coinFromSym(sym: string): string {
   return sym.replace(/^\d+/, '').replace(/USDT$|BUSD$|USDC$/, '');
@@ -235,11 +240,11 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
       setHistOnly(only);
       onHistoryVenues?.(only);   // the /liq ladder and the Arena chart read the same table and say the same thing
     }
-    const seen = new Set(historyRef.current.map(e => `${e.ts}_${e.coin}_${e.price}_${e.side}_${e.source}`));
+    const seen = new Set(historyRef.current.map(eventKey));
     /* A STORED ROW IS PER-TOKEN WHEN MARKED, THE VENUE'S RAW PRICE WHEN NOT: converted to per-token before it is compared with live events or merged (lib/liqUnits.ts). */
     const newEvts = data
       .map(r => ({ ...r, price: storedPerToken(r) }))
-      .filter(r => !seen.has(`${r.ts}_${r.coin}_${r.price}_${r.side}_${r.source}`))
+      .filter(r => !seen.has(eventKey(r)))
       .map(r => ({
         id: ++idCounter,
         symbol: r.coin + 'USDT',
@@ -311,7 +316,7 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
 
   /* ── Common event processor for both exchanges ── */
   const onLiq = useCallback((
-    sym: string, side: 'LONG' | 'SHORT', usd: number, price: number, source: 'BN' | 'BB'
+    sym: string, side: 'LONG' | 'SHORT', usd: number, price: number, source: 'BN' | 'BB', exchangeTs: unknown
   ) => {
     if (usd < MIN_SHOW || !isFinite(usd)) return;
     msgRef.current++;
@@ -319,7 +324,8 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
 
     const ev: LiqEvent = {
       id: ++idCounter, symbol: sym, coin: coinFromSym(sym),
-      side, usd, price: price * symbolDenominationFactor(sym) /* per-token: 1000PEPEUSDT quotes per 1000 tokens (lib/liqUnits.ts) */, ts: Date.now(), source,
+      side, usd, price: price * symbolDenominationFactor(sym) /* per-token: 1000PEPEUSDT quotes per 1000 tokens (lib/liqUnits.ts) */,
+      ts: liqEventTs(exchangeTs, Date.now()) /* the exchange's time, as the collector stores it, so the stored copy of this event is recognised (eventKey) */, source,
     };
     historyRef.current = [...historyRef.current, ev].slice(-HISTORY_MAX);
     rebuild(historyRef.current);
@@ -368,7 +374,7 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
         const price   = priceAp > 0 ? priceAp : priceP;
         const qty     = parseFloat(o.z  ?? o.q ?? '0');
         if (price <= 0 || qty <= 0) return;
-        onLiq(o.s ?? '', o.S === 'SELL' ? 'LONG' : 'SHORT', price * qty, price, 'BN');
+        onLiq(o.s ?? '', o.S === 'SELL' ? 'LONG' : 'SHORT', price * qty, price, 'BN', o.T ?? msg?.data?.E);
       } catch { /* */ }
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -425,7 +431,7 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
           const qty   = parseFloat(d.v ?? '0');
           if (price <= 0 || qty <= 0) return;
           // S:"Buy" = long position was liquidated; S:"Sell" = short position liquidated
-          onLiq(d.s ?? '', d.S === 'Buy' ? 'LONG' : 'SHORT', price * qty, price, 'BB');
+          onLiq(d.s ?? '', d.S === 'Buy' ? 'LONG' : 'SHORT', price * qty, price, 'BB', d.T ?? msg.ts);
         });
       } catch { /* */ }
     };
