@@ -18,6 +18,37 @@
  * works the Undo works. The raw key never touches the data. No key = no value handed out, and the page's Undo then says it could not undo. */
 import { createCipheriv, createDecipheriv, createHmac, randomBytes } from 'node:crypto';
 
+/* WHAT THE ROW CANNOT SAY, KEPT BY THIS SERVER (security review of #3622). Two facts the guard above cannot see, because signed-in browsers may write `updated_at` themselves
+ * and because a chat that says /stop is cleared only from rows that still hold it (the disconnected row holds none):
+ *   USED   each value carries a random nonce, spent on its first PATCH, so a value cannot be replayed by moving updated_at back;
+ *   REVOKED a chat that said /stop, blocked the bot, or can no longer receive (the alert run's dead chats) is noted with the time, and a value made before that is refused.
+ * Both live in this process for RESTORE_TTL_MS (the webhook, the alert run and this route are one service). A restart inside that minute forgets them; the row guard
+ * (empty chat, same updated_at, same account, no other account holding the chat) still holds then. */
+const store = ((globalThis as { __lhqTgRestore?: { used: Map<string, number>; revoked: Map<string, number> } }).__lhqTgRestore ??= { used: new Map(), revoked: new Map() });
+function prune(nowMs: number) {
+  for (const [k, until] of store.used) if (until < nowMs) store.used.delete(k);
+  for (const [k, at] of store.revoked) if (at + RESTORE_TTL_MS < nowMs) store.revoked.delete(k);
+}
+/** A chat stopped receiving by its own choice or for good: a restore value made before now must not bring it back. */
+export function noteChatRevoked(chatId: string | number, nowMs: number = Date.now()): void {
+  const id = String(chatId).trim();
+  if (!id) return;
+  prune(nowMs);
+  store.revoked.set(id, nowMs);
+}
+/** True when the chat was revoked at or after `sinceMs`. */
+export function chatRevokedSince(chatId: string, sinceMs: number): boolean {
+  const at = store.revoked.get(chatId);
+  return at != null && at >= sinceMs;
+}
+/** Spends a value's nonce: true the first time only. */
+export function spendRestore(claim: RestoreClaim, nowMs: number = Date.now()): boolean {
+  prune(nowMs);
+  if (store.used.has(claim.nonce)) return false;
+  store.used.set(claim.nonce, claim.exp);
+  return true;
+}
+
 type Env = Record<string, string | undefined>;
 
 /** How long the Undo can put the link back after the DELETE: the toast is six seconds (it pauses while pointed at), so a minute is room for a slow answer and nothing more. */
@@ -25,7 +56,7 @@ export const RESTORE_TTL_MS = 60_000;
 const LABEL = 'lhq-telegram-restore-v1';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export interface RestoreClaim { userId: string; chatId: string; updatedAt: string; exp: number }
+export interface RestoreClaim { userId: string; chatId: string; updatedAt: string; exp: number; nonce: string; issuedAt: number }
 
 function key(env: Env): Buffer | null {
   const secret = env.SUPABASE_SERVICE_ROLE_KEY?.trim();
@@ -33,12 +64,12 @@ function key(env: Env): Buffer | null {
 }
 
 /** The sealed value for one disconnect, or null when the server has no key or the facts are not usable. */
-export function sealRestore(c: Omit<RestoreClaim, 'exp'>, env: Env = process.env, nowMs: number = Date.now()): string | null {
+export function sealRestore(c: Omit<RestoreClaim, 'exp' | 'nonce' | 'issuedAt'>, env: Env = process.env, nowMs: number = Date.now()): string | null {
   const k = key(env);
   if (!k || !UUID.test(c.userId) || !c.chatId || !c.updatedAt) return null;
   const iv = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', k, iv);
-  const body = JSON.stringify({ u: c.userId.toLowerCase(), c: c.chatId, a: c.updatedAt, e: nowMs + RESTORE_TTL_MS });
+  const body = JSON.stringify({ u: c.userId.toLowerCase(), c: c.chatId, a: c.updatedAt, e: nowMs + RESTORE_TTL_MS, n: randomBytes(16).toString('hex') });
   const ct = Buffer.concat([cipher.update(body, 'utf8'), cipher.final()]);
   return Buffer.concat([iv, cipher.getAuthTag(), ct]).toString('base64url');
 }
@@ -52,10 +83,10 @@ export function openRestore(value: unknown, env: Env = process.env, nowMs: numbe
   try {
     const decipher = createDecipheriv('aes-256-gcm', k, raw.subarray(0, 12));
     decipher.setAuthTag(raw.subarray(12, 28));
-    const body = JSON.parse(Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString('utf8')) as { u?: unknown; c?: unknown; a?: unknown; e?: unknown };
-    if (typeof body.u !== 'string' || !UUID.test(body.u) || typeof body.c !== 'string' || !body.c || typeof body.a !== 'string' || !body.a || typeof body.e !== 'number') return null;
+    const body = JSON.parse(Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString('utf8')) as { u?: unknown; c?: unknown; a?: unknown; e?: unknown; n?: unknown };
+    if (typeof body.u !== 'string' || !UUID.test(body.u) || typeof body.c !== 'string' || !body.c || typeof body.a !== 'string' || !body.a || typeof body.e !== 'number' || typeof body.n !== 'string' || !/^[0-9a-f]{32}$/.test(body.n)) return null;
     if (!Number.isFinite(body.e) || nowMs > body.e) return null;
-    return { userId: body.u, chatId: body.c, updatedAt: body.a, exp: body.e };
+    return { userId: body.u, chatId: body.c, updatedAt: body.a, exp: body.e, nonce: body.n, issuedAt: body.e - RESTORE_TTL_MS };
   } catch {
     return null;   // wrong key, changed bytes, or not ours
   }

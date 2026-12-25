@@ -730,6 +730,7 @@ export default function AlertsPage() {
      Q11 (row 123) holds: the chat being removed is masked from the confirm (unlinkedChatId), so a late settings read cannot show Connected; a put-back that worked lifts the mask. */
   const disconnectReqRef = useRef<Promise<{ ok: boolean; restore: string | null }> | null>(null);
   const disconnectToastLiveRef = useRef(false);   // the Undo on screen is this disconnect's (another Undo started on the page ends it)
+  const afterDisconnectReadRef = useRef<Promise<void> | null>(null);   // the settings read after the DELETE; the read after a put-back starts only once it is over (reads are applied in the order they answer)
   const sendDisconnect = async (chatBefore: string | null): Promise<{ ok: boolean; restore: string | null }> => {
     setDisconnecting(true);
     try {
@@ -738,11 +739,13 @@ export default function AlertsPage() {
       const res = await fetch('/api/telegram/link-code', {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${token}` },
+        keepalive: true,   // a person can confirm and leave within half a second, while this is still on its way (PM)
         signal: deadlineSignal(15_000),
       });
       const d = await res.json() as { ok?: boolean; restore?: unknown };
       if (!res.ok || !d.ok) throw new Error('disconnect failed');
-      await refreshSettings();
+      /* the answer decides; the settings read after it is on its own, so a slow or failed read neither delays Undo nor reads as a failed disconnect (the mask covers the card) */
+      afterDisconnectReadRef.current = Promise.resolve().then(() => refreshSettings()).catch(() => {});
       return { ok: true, restore: typeof d.restore === 'string' ? d.restore : null };
     } catch {
       /* the card goes back: the mask is lifted, the toast (if still this one) is closed, the error shows on the Connected card */
@@ -778,12 +781,17 @@ export default function AlertsPage() {
       const d = await res.json() as { ok?: boolean };
       if (!res.ok || !d.ok) throw new Error('restore refused');
       setUnlinkedChatId(null);
-      await refreshSettings();
     } catch {
       reportShownHttp('alerts', 'ALERTS_UNDO_DISCONNECT_FAILED', null);
       setLinkError(t('ALERTS_UNDO_DISCONNECT_FAILED'));
+      setDisconnectPending(false);
+      return;
     }
+    /* put back: the card is Connected again as soon as the settings hold the chat. The read is on its own, after the read the DELETE started, so that older read cannot land last. */
     setDisconnectPending(false);
+    const earlier = afterDisconnectReadRef.current;
+    afterDisconnectReadRef.current = null;
+    void (async () => { try { if (earlier) await earlier; await refreshSettings(); } catch { /* the next read shows it */ } })();
   };
 
   /* The sheet's Disconnect: the card changes now and the DELETE goes now; the toast offers the Undo for six seconds. Connect Telegram while the toast is up means Undo (PM: it keeps

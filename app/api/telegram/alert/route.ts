@@ -50,6 +50,7 @@ import { squeezeEngine } from '@/lib/squeezeEngine';
 import { marketSnapshotData } from '@/lib/marketSnapshotData';
 import { isNyActivityHours, sessionStamp } from '@/lib/session';
 import { isDailySummaryOn, summaryHour, summaryDueNow, DEFAULT_DAILY_SUMMARY_HOUR, fetchMovers24h, topMovers, squeezeSetups, buildDailySummaryMessages, type SqueezeRead } from '@/lib/dailySummary';
+import { noteChatRevoked } from '@/lib/telegramRestore';
 
 export const dynamic = 'force-dynamic';
 
@@ -578,6 +579,7 @@ async function tg(token: string, chatId: string | string[], text: string, replyM
   /* A CHAT THAT CAN NEVER RECEIVE AGAIN IS UNLINKED (C1). It used to stay linked: Alerts said "connected" and every cron run kept failing the same send. Now the link is cleared (user_settings.telegram_chat_id = null),
      so the Settings status reads not connected and the person can link again; the reason still goes to the send tally. Best effort: a failure here is reported and never aborts the run. */
   if (deadChats.size > 0) {
+    for (const c of deadChats) noteChatRevoked(c);   // a chat that can never receive is not re-linked by an Undo (#3622)
     try {
       const { error } = await getSupabaseAdmin().from(T.user_settings).update({ telegram_chat_id: null }).in('telegram_chat_id', [...deadChats]);
       if (error) throw new Error(error.message);

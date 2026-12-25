@@ -10,6 +10,7 @@ import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
 import { isQuietHour } from '@/lib/alertQuiet';
 import { planKindOfRow } from '@/lib/paidPeriod';
+import { noteChatRevoked } from '@/lib/telegramRestore';
 import { BOT_HELP, BOT_NOT_LINKED, BOT_PAUSED, BOT_RESUMED, BOT_RESUMED_NO_PLAN, BOT_SAVE_FAILED, BOT_READ_FAILED, BOT_PLAN_FREE, botStatusText } from '@/lib/telegramBotText';
 import { readJsonCapped, MAX_API_BODY_BYTES } from '@/lib/requestBody';
 import { seedAlertDefaults } from '@/lib/alertDefaults';
@@ -129,6 +130,7 @@ async function handleMessage(token: string, message: NonNullable<TgUpdate['messa
       .eq('telegram_chat_id', String(chat.id));
     // A failed write is said so: "Disconnected" while alerts keep arriving was a false reply (PM's review, 2026-12-25, S2).
     if (stopErr) { console.error('[telegram/webhook] /stop could not save', stopErr.message); await say(BOT_SAVE_FAILED); return; }
+    noteChatRevoked(chat.id);   // an Undo of a disconnect made before this /stop cannot bring the chat back (#3622)
     await say('Disconnected. This chat will not receive LiquidityHQ alerts. Open Alerts in the app and press Connect Telegram to link it again.', pageButton('/alerts'));
     return;
   }
@@ -215,6 +217,7 @@ async function handleMyChatMember(token: string, m: NonNullable<TgUpdate['my_cha
   const was = m.old_chat_member?.status;
   const admin = getSupabaseAdmin();
   if (status === 'kicked' || status === 'left') {
+    noteChatRevoked(chat.id);   // a blocked bot is not re-linked by an Undo either (#3622)
     await admin.from(T.user_settings)
       .update({ telegram_chat_id: null, updated_at: new Date().toISOString() })
       .eq('telegram_chat_id', String(chat.id));

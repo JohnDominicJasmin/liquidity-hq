@@ -7,7 +7,7 @@ import { makeLinkCode } from '@/lib/telegramLinkCode';
 import { fetchAuthUser } from '@/lib/authUser';
 import { bearerToken } from '@/lib/bearerToken';
 import { getEntitlementStatus } from '@/lib/entitlements';
-import { sealRestore, openRestore } from '@/lib/telegramRestore';
+import { sealRestore, openRestore, chatRevokedSince, spendRestore } from '@/lib/telegramRestore';
 
 export const dynamic = 'force-dynamic';
 
@@ -175,9 +175,17 @@ export async function PATCH(req: NextRequest) {
   try { body = await req.json() as { restore?: unknown }; } catch { /* no body: refused below */ }
   const claim = openRestore(body.restore);
   if (!claim || claim.userId !== auth.user.id.toLowerCase()) return NextResponse.json({ ok: false, error: 'NOT_RESTORABLE' }, { status: 409 });
+  /* the chat said /stop, blocked the bot or can no longer receive since the value was made: it is not brought back */
+  if (chatRevokedSince(claim.chatId, claim.issuedAt)) return NextResponse.json({ ok: false, error: 'NOT_RESTORABLE' }, { status: 409 });
 
   try {
     const admin = getSupabaseAdmin();
+    /* the chat is linked to ANOTHER account now (its owner confirmed a code there): never two accounts on one chat by an Undo */
+    const { data: others, error: othersError } = await admin.from(T.user_settings).select('user_id').eq('telegram_chat_id', claim.chatId).neq('user_id', auth.user.id).limit(1);
+    if (othersError) return NextResponse.json({ ok: false, error: 'NOT_RESTORABLE' }, { status: 409 });   // not known = not restored (PM)
+    if (Array.isArray(others) && others.length > 0) return NextResponse.json({ ok: false, error: 'NOT_RESTORABLE' }, { status: 409 });
+    /* once: the value's nonce is spent here (updated_at alone could be moved back by the browser) */
+    if (!spendRestore(claim)) return NextResponse.json({ ok: false, error: 'NOT_RESTORABLE' }, { status: 409 });
     const { data, error } = await admin.from(T.user_settings)
       .update({ telegram_chat_id: claim.chatId, updated_at: new Date().toISOString() })
       .eq('user_id', auth.user.id)
