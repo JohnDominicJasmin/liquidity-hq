@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as nodeModule from 'node:module';
 import { detectStructureSignals, latestStructureSignal, describeStructureSignal } from '../lib/priceAction.ts';
+import { computeSRLevels } from '../lib/srLevels.ts';
 import { dropFormingBy, CLOSE_SKEW_MS, TF_MS } from '../lib/candles.ts';
 import { currencyPrefix } from '../lib/coins.ts';
 
@@ -74,7 +75,7 @@ test('E4d. an open chart: a new candle recomputes the markers on the closed ones
   const paMax = Number(must(chart, /const PA_MAX = (\d+);/, 'PA_MAX'));
   const make = (bars: unknown[]) => {
     const calls: Array<Array<{ timestamp: number }>> = []; let synced = 0;
-    const upsert = new Function('emaBarsRef', 'paSetRef', 'detectStructureSignals', 'PA_MAX', 'syncEmaRibbon', `${fn}\nreturn _x;`)({ current: bars }, { current: (v: Array<{ timestamp: number }>) => calls.push(v) }, detectStructureSignals, paMax, () => { synced++; }) as (b: unknown) => void;
+    const upsert = new Function('emaBarsRef', 'paSetRef', 'srSetRef', 'computeSRLevels', 'detectStructureSignals', 'PA_MAX', 'syncEmaRibbon', `${fn}\nreturn _x;`)({ current: bars }, { current: (v: Array<{ timestamp: number }>) => calls.push(v) }, { current: () => {} } /* RE-ANCHORED 2026-12-25 (#3587): a new candle also recomputes the support/resistance set on the closed bars (srSetRef, computeSRLevels): inert stand-ins, the markers are what this cell pins */, computeSRLevels, detectStructureSignals, paMax, () => { synced++; }) as (b: unknown) => void;
     return { upsert, calls, synced: () => synced };
   };
   /* the break bar is the newest bar while it forms; updates to it recompute nothing */

@@ -44,6 +44,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 import { retryWithBackoff } from '../lib/retryWithBackoff.ts';
+import { arenaPriceUnit } from '../lib/coins.ts';
 import type KLineProChart from '../components/KLineProChart.tsx';
 import { appPath } from './_appPath.mts';
 
@@ -249,7 +250,7 @@ test('C5. PREMISE: the route answers EVERY successful save with both lists - so 
 type Line = { id: string; target_price: number };
 type SetLines = (v: Line[] | ((prev: Line[]) => Line[])) => void;
 type AlertEffect = (authLoading: boolean, user: object | null, selectedCoin: string, chartAlertsCoinRef: { current: string | null },
-  setChartAlerts: SetLines, getAuthToken: () => Promise<string>, fetch: () => Promise<FakeResponse>) => (() => void) | undefined;
+  setChartAlerts: SetLines, getAuthToken: () => Promise<string>, fetch: () => Promise<FakeResponse>, arenaPriceUnit: (coin: string) => number) => (() => void) | undefined;
 
 /** The Arena's "fetch alerts for the selected coin" effect body, run with stand-ins for what it closes over. */
 function alertEffect(): AlertEffect {
@@ -258,7 +259,7 @@ function alertEffect(): AlertEffect {
   const start = src.lastIndexOf('useEffect(() => {', at);
   const end = src.indexOf('\n  }, [selectedCoin, user, authLoading]);', at);
   assert.ok(start >= 0 && end > at, 'CONTROL: the chart-lines effect no longer wraps the GET with these deps - re-derive this test');
-  return compile<AlertEffect>(['authLoading', 'user', 'selectedCoin', 'chartAlertsCoinRef', 'setChartAlerts', 'getAuthToken', 'fetch'],
+  return compile<AlertEffect>(['authLoading', 'user', 'selectedCoin', 'chartAlertsCoinRef', 'setChartAlerts', 'getAuthToken', 'fetch', 'arenaPriceUnit'], /* RE-ANCHORED 2026-12-25 (#3587): the effect draws each alert at its price in the chart's unit (arenaPriceUnit(selectedCoin)): the real function is passed in */
     src.slice(start + 'useEffect(() => {'.length, end), 'the chart-lines effect');
 }
 
@@ -282,7 +283,7 @@ function chart() {
     async show(coin: string, fetchOk: boolean) {
       cleanup?.();
       const fetchStub = async (): Promise<FakeResponse> => (fetchOk ? ok({ alerts: SERVER }) : { ok: false, json: async () => ({ error: 'upstream' }) });
-      cleanup = effect(false, { id: 'user-1' }, coin, ref, setChartAlerts, async () => 'token', fetchStub);
+      cleanup = effect(false, { id: 'user-1' }, coin, ref, setChartAlerts, async () => 'token', fetchStub, arenaPriceUnit);
       await flush();
     },
   };
