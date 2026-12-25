@@ -793,7 +793,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       "The economic calendar shows a result only once the event has happened, and says NOW only from its start time.",
       "The research cards show their verdicts and signals in your language.",
       "With a strategy picked, the chart's Buy and Sell marks are that strategy's own.",
-      "The EMA 20/50/100/200 stack strategy reads enough history for its 200 average, so its line and its signals are right.",
+      "The EMA 20/50/100/200 strategy now reads enough price history for its 200 average to settle.",
       "The AI chat and briefing say nothing was charged only when your use was given back, and name a monthly limit as this month's.",
       "The Morning Briefing is written in your language.",
       "On phones, the chat's close button stays on screen, a tooltip stays open after one tap, and long dialogs scroll.",
