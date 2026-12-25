@@ -4,7 +4,7 @@
  *   P2 the verdict row: AI read, Signals, Ribbon, Times, Strategy (the short labels on a phone), words only; tapping a verdict opens ITS tab and its content comes into view; Free: the Signals cell says Pro and opens the With-Pro card
  *   P3 seven tabs in order Read, Strategy, Ribbon, Signals, Times, Market, History; tapping a tab brings its content into view; the open tab is remembered after a reload
  *   P4 ONE small line (VWAP, OI, Funding, Health); the toolbar is one row (1m 5m 15m 1h 4h 1d, More, Layers, Fullscreen) and only ONE timeframe looks selected; Layers opens the Strategy tab; the drag bar is under the chart; the strategy row is the only picker and reaches Let the read choose, Custom and all 16 strategies by mouse and by keyboard
- *   P5 (390 x 844) the tab strip starts at y 688 or higher up (600 before #3566); at least four lines of the open tab are above the bottom bar; the chart and the verdict row are on the first screen; the verdict row keeps its height while data arrives; run counts and "How this page works" at the bottom
+ *   P5 (390 x 844) the tab strip starts at y 688 or higher up (600 before #3566); at least TWO lines (48 px) of the open tab are above the bottom bar (PM decision 2026-12-25, picture 8 replaces the four-line rule); the chart and the verdict row are on the first screen; the verdict row keeps its height while data arrives; run counts and "How this page works" at the bottom
  *   P6 no sideways page scroll (also 320), no cut text and no layout shift (at most 0.1) over a load and a switch through all seven tabs
  *   P7 each verdict equals what its tab says
  *   P8 ru / ko / zh signed out at 360: no cut text, no sideways scroll */
@@ -265,7 +265,7 @@ test('P10 ONE read: the page shows one read, and the verdict row, the Read tab a
   } finally { await ctx.close().catch(() => {}); }
 });
 
-test('P5 390 x 844: the first screen: tab strip high, four lines of the open tab above the bottom bar, the chart and the verdict row in view, a steady verdict row, counts at the bottom', async ({ browser }) => {
+test('P5 390 x 844: the first screen: tab strip high, two lines of the open tab above the bottom bar, the chart and the verdict row in view, a steady verdict row, counts at the bottom', async ({ browser }) => {
   test.setTimeout(300_000);
   const { ctx, page } = await open(browser, 'a', 390, 844);
   try {
@@ -275,12 +275,12 @@ test('P5 390 x 844: the first screen: tab strip high, four lines of the open tab
     await page.evaluate(() => scrollTo(0, 0));
     const m = await page.evaluate(() => { const r = (s: string) => { const e = document.querySelector(s) as HTMLElement | null; return e ? e.getBoundingClientRect() : null; }; const t = r('[data-testid="arena-tabs"]'); const c = r('[data-arena-part="chart"]'); const v = r('[data-arena-part="verdict-row"]'); const lh = parseFloat(getComputedStyle(document.body).lineHeight) || 18; return { tabsTop: t ? Math.round(t.top) : null, tabsBottom: t ? Math.round(t.bottom) : null, chartBottom: c ? Math.round(c.bottom) : null, rowBottom: v ? Math.round(v.bottom) : null, lh: Math.round(lh), vh: innerHeight }; });
     const bar = await barTop(page);
-    /* RE-ANCHORED 2026-12-25 for #3566 (the chart starts taller; owner picture 8): up to 640 px wide the canvas is max(old rule, 45svh), at 844 it goes from 292 to 379.8, so the tab strip moves down 87.8 px: 600 + 87.8 = 687.8, measured 687 / 687.3 signed in as the Pro fixture A on dev df8b391ae (runs 51718983836 and 51719876788). THE NEXT LINE IS NOT MOVED: with the strip at 687 to 731 and the bottom bar at 784 there are 53 px (2.2 lines of 24 px) under it, not four lines; that conflicts with the 2026-12-22 layout and is PM's call, so it stays red until PM says which holds. */
+    /* RE-ANCHORED 2026-12-25 for #3566 (the chart starts taller; owner picture 8): up to 640 px wide the canvas is max(old rule, 45svh), at 844 it goes from 292 to 379.8, so the tab strip moves down 87.8 px: 600 + 87.8 = 687.8, measured 687 / 687.3 signed in as the Pro fixture A on dev df8b391ae (runs 51718983836 and 51719876788). PM DECISION 2026-12-25, PICTURE 8 REPLACES THE FOUR-LINE RULE: the owner approved picture 8 (the taller chart, with the 390 x 844 photo in it), so the 2026-12-22 rule of four lines of the open tab above the bottom bar is lowered to AT LEAST TWO LINES (48 px) at 390 x 844, with the tab strip and the strategy row fully on the first screen. Measured on dev df8b391ae: strip 687 to 731, bottom bar 784: 53 px = 2.2 lines of 24 px. The visitor can drag the chart smaller and that is remembered. */
     expect(m.tabsTop!, `the tab strip starts at y ${m.tabsTop}: below 688`).toBeLessThanOrEqual(688);
-    expect(bar - m.tabsBottom!, `only ${bar - m.tabsBottom!} px between the tab strip and the bottom bar: under four lines (${4 * m.lh} px)`).toBeGreaterThanOrEqual(4 * m.lh);
+    expect(bar - m.tabsBottom!, `only ${bar - m.tabsBottom!} px between the tab strip and the bottom bar: under two lines (${2 * m.lh} px; PM decision 2026-12-25, picture 8 replaces the four-line rule)`).toBeGreaterThanOrEqual(2 * m.lh);
     expect(m.chartBottom!, 'the chart is not on the first screen').toBeLessThanOrEqual(m.vh); expect(m.rowBottom!, 'the verdict row is not on the first screen').toBeLessThanOrEqual(m.vh);
     const lines = await page.evaluate(() => { const panes = (Array.from(document.querySelectorAll('[data-ptp]')) as HTMLElement[]).filter((e) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0; }); const text = panes.map((e) => e.innerText).join('\n'); return text.split('\n').filter((l) => l.trim().length > 2).length; });
-    expect(lines, 'the open tab shows fewer than four lines of text').toBeGreaterThanOrEqual(4);
+    expect(lines, 'the open tab shows fewer than two lines of text (PM decision 2026-12-25: two lines, was four)').toBeGreaterThanOrEqual(2);
     const bottom = await page.evaluate(() => document.body.innerText);
     expect(bottom, 'the run counts (Quick n/N, Deep n/N) are missing').toMatch(/Quick\s*\d+\s*\/\s*\d+/i); expect(bottom, '"How this page works" is missing').toMatch(/how this page works/i);
   } finally { await ctx.close().catch(() => {}); }
