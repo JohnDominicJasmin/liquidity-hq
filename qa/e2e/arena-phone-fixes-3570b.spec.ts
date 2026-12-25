@@ -106,6 +106,7 @@ for (const [w, h] of VPS) {
       await back(page);
       const after = await where(page);
       say('ONE Back after three picks leaves the Arena: the page before it (/about) is shown', after.path === '/about', { afterOneBack: after });
+      if (after.path === '/arena') say('a Back that stays on the Arena: the address still holds the chart\'s CURRENT timeframe (it must never say one thing while the chart shows another)', after.tf === (await chosenTf(page)), { address: after.tf, chart: await chosenTf(page) });
       if (after.path !== '/about') {
         await back(page); const second = await where(page); info('what a SECOND Back does (how many dead steps there were)', second);
         if (second.path !== '/about') { await back(page); info('and a THIRD', await where(page)); }
@@ -170,7 +171,7 @@ for (const [w, h] of VPS) for (const [id, name, close] of CLOSERS) test(`F${id} 
     /* one Back leaves fullscreen, the Arena stays; one more leaves the page */
     await back(page);
     const afterFirst = await where(page); const fullAfterFirst = await isFull(page);
-    say('ONE Back leaves fullscreen and the Arena stays', !fullAfterFirst && afterFirst.path === '/arena', { fullscreen: fullAfterFirst, at: afterFirst });
+    say('ONE Back leaves fullscreen (it was on before this Back) and the Arena stays', full && !fullAfterFirst && afterFirst.path === '/arena', { fullscreenBefore: full, fullscreenAfter: fullAfterFirst, at: afterFirst });
     await back(page);
     const afterSecond = await where(page);
     say('ONE MORE Back leaves the page (to /about)', afterSecond.path === '/about', { at: afterSecond });
