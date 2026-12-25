@@ -710,6 +710,7 @@ export default function SettingsPage() {
         </button>
 
         <div style={{ marginTop: 12 }}>
+          {signOutAllError && <div className="login-error" role="alert" data-testid="sign-out-all-error">{signOutAllError}</div>}
           {!confirmAll ? (
             <button type="button" className="st-signout-btn" data-testid="sign-out-all" disabled={signingOut} style={{ minHeight: 44 }} onClick={() => setConfirmAll(true)}>
               {t('SETTINGS_SIGN_OUT_ALL_BUTTON')}
@@ -731,7 +732,7 @@ export default function SettingsPage() {
                     track.signOut();
                     /* J2: only a sign-out that worked goes to /login. A failure stays here and says so: the other devices are still signed in. */
                     const result = await signOutAllDevices().then(r => r, (e: unknown) => e ?? new Error('sign-out failed'));
-                    if (result === false || result instanceof Error) {
+                    if (result === false || (result != null && typeof result === 'object')) {   // an error object of any kind is a failure
                       setSigningOut(false);
                       setSignOutAllError(t('SETTINGS_SIGN_OUT_ALL_FAILED'));
                       return;

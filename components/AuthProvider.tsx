@@ -640,6 +640,14 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
     const sb = getSupabase();
     /* This browser's push subscription goes with the sign-out (lib/pushRelease.ts), asked while the session can still say who is asking. */
     await releasePushOnThisBrowser(async () => (await sb?.auth.getSession())?.data.session?.access_token ?? null);
+    /* J2: "sign out of all devices" asks the server FIRST. When it fails nothing else changes here: the session, the activity stamp the inactivity expiry
+       reads, the typed drafts and the device copies all stay, and Settings says it did not work. */
+    let globalDone = false;
+    if (scope === 'global') {
+      const globalError = await forceSignOut(sb, { scope });
+      if (globalError) return globalError;
+      globalDone = true;
+    }
     localStorage.removeItem(LAST_ACTIVE_KEY);
     clearUserDrafts(); // signing out on purpose leaves nothing typed behind
     if (user) adoptDeviceCopies(user.id);
@@ -652,8 +660,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
      * Callers hard-navigate afterwards rather than router.push, because /login
      * bounces a signed-in user straight back (app/login/page.tsx:57) and a soft
      * navigation keeps every provider alive to be bounced by. */
-    const signOutError = await forceSignOut(sb, { scope });
-    if (signOutError && scope === 'global') return signOutError;   // J2: still signed in here; Settings says it did not work
+    const signOutError = globalDone ? null : await forceSignOut(sb, { scope });
     if (signOutError) {
       // The success path clears the badge cache via onAuthStateChange's
       // SIGNED_OUT event above - this is the local-only fallback for when
