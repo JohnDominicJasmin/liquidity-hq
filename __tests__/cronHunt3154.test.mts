@@ -39,7 +39,7 @@ test('O4. the resolver stores the loader price, not the live one, and leaves a r
   ];
   let sent: Array<{ id: number; price: number; pct: number }> = [];
   const db = {
-    from: () => ({ select: (cols: string) => { assert.match(cols, /\bfired_at\b/, 'fired_at is not read'); return { eq: () => ({ gte: () => ({ lte: () => ({ order: () => ({ limit: () => Promise.resolve({ data: rows, error: null }) }) }) }; } }),
+    from: () => ({ select: (cols: string) => { assert.match(cols, /\bfired_at\b/, 'fired_at is not read'); return { eq: () => ({ gte: () => ({ lte: () => ({ order: () => ({ limit: () => Promise.resolve({ data: rows, error: null }) }) }) }) }) }; } }),
     rpc: (_fn: string, args: { p_rows: typeof sent }) => { sent = args.p_rows; return Promise.resolve({ data: args.p_rows.length, error: null }); },
   } as unknown as Parameters<typeof resolveWindow>[2];
   const out = await resolveWindow(24, { BTC: 999, ETH: 999 }, db, async () => (r) => (r.coin === 'BTC' ? 110 : null));
