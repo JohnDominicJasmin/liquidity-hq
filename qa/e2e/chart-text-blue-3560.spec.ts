@@ -4,7 +4,8 @@
  * chip and its border) is counted, together with every text drawn. The PR's words: "a blue chip with a blue border ... They now share one plain text style on the chart's own ground."
  *   B0 (control of the recorder, in the page, before anything else) a blue rectangle drawn on a scratch canvas IS counted: if this is 0 the recorder is blind and the case fails, so a silent recorder can never read as "no blue".
  *   B1 the label is drawn: the text "Fair value gap" (the English default of STRAT_OV_FVG) is among the texts the chart painted. Without it "no blue" would only mean "nothing was drawn".
- *   B2 no fill or stroke in #1677ff (or rgb(22,119,255)) was made by any canvas of the page after the strategy was picked: the count is 0.
+ *   B2 no CHIP draw in #1677ff (or rgb(22,119,255)) was made by any canvas of the page: a fill, a strokeRect, or a stroke whose path was just made by rect/roundRect (the library's text chip and its border); the count is 0. Blue LINE strokes
+ *      (a dotted run of lineTo on the 30 px time-axis canvas: 12 to 14 of them, the same on dev and on the head) are not a text chip and are printed apart.
  *   B3 the page does not scroll sideways (scrollWidth <= innerWidth) and the chart canvas is on screen with a size.
  * Printed: [BLUE3560] <w>x<h> <theme>: {blue draws, texts drawn that hold "gap", all text count, recorder control, candles asked for}.
  * CLOCK: 4h candles ending at the last CLOSED 4h bucket; the PR's fixture is qa/fixtures/strategyFixtures.ts fvgFixture('bull', true) (the same candles the oracle tests of the strategy use), preceded by quiet candles so the chart has 120 bars, all scaled to the
@@ -39,8 +40,8 @@ function build(now: number): { tEnd: number; rows: Array<[number, number, number
 
 async function arm(page: Page) {
   await page.addInitScript(() => {
-    const w = window as unknown as { __qa: { blue: number; blueKinds: string[]; blueShapes: string[]; texts: string[]; control: number } };
-    w.__qa = { blue: 0, blueKinds: [], blueShapes: [], texts: [], control: 0 };
+    const w = window as unknown as { __qa: { blue: number; chips: number; lines: number; blueKinds: string[]; blueShapes: string[]; texts: string[]; control: number } };
+    w.__qa = { blue: 0, chips: 0, lines: 0, blueKinds: [], blueShapes: [], texts: [], control: 0 };
     const ring: string[] = [];   // the last path operations, so a blue stroke can be told apart: a rounded rectangle is a text chip, a lone line or an arc is something else
     const pr0 = CanvasRenderingContext2D.prototype as unknown as Record<string, (...a: unknown[]) => unknown>;
     for (const op of ['rect', 'roundRect', 'arc', 'moveTo', 'lineTo', 'beginPath']) { const o = pr0[op]; if (typeof o !== 'function') continue; pr0[op] = function (this: CanvasRenderingContext2D, ...a: unknown[]) { try { ring.push(op + '(' + a.map((x) => (typeof x === 'number' ? Math.round(x) : typeof x === 'object' ? 'obj' : String(x))).join(',') + ')'); if (ring.length > 6) ring.shift(); } catch { /* ignore */ } return o.apply(this, a); }; }
@@ -50,7 +51,7 @@ async function arm(page: Page) {
     const hook = (name: string, which: 'fillStyle' | 'strokeStyle') => {
       const orig = proto[name]; if (typeof orig !== 'function') return;
       proto[name] = function (this: CanvasRenderingContext2D, ...a: unknown[]) {
-        try { if (isBlue(this[which])) { if (scratch) w.__qa.control += 1; else { w.__qa.blue += 1; if (w.__qa.blueKinds.length < 8) { w.__qa.blueKinds.push(name); w.__qa.blueShapes.push(`${name} lw=${this.lineWidth} on ${this.canvas.width}x${this.canvas.height}: ${ring.join(' ')}`); } } } } catch { /* never break the page */ }
+        try { if (isBlue(this[which])) { if (scratch) w.__qa.control += 1; else { w.__qa.blue += 1; const chip = name.startsWith('fill') || name === 'strokeRect' || ring.slice(-4).some((o) => o.startsWith('roundRect(') || o.startsWith('rect(')); if (chip) w.__qa.chips += 1; else w.__qa.lines += 1; if (w.__qa.blueKinds.length < 8) { w.__qa.blueKinds.push(name); w.__qa.blueShapes.push(`${name} lw=${this.lineWidth} on ${this.canvas.width}x${this.canvas.height}: ${ring.join(' ')}`); } } } } catch { /* never break the page */ }
         return orig.apply(this, a);
       };
     };
@@ -84,15 +85,15 @@ for (const [w, h] of [[1280, 900], [390, 844]] as const) for (const theme of ['d
       await page.waitForTimeout(9000);
       await page.evaluate(() => (window as unknown as { __qaControl: () => void }).__qaControl());
       const m = await page.evaluate(() => {
-        const q = (window as unknown as { __qa: { blue: number; blueKinds: string[]; blueShapes: string[]; texts: string[]; control: number } }).__qa;
+        const q = (window as unknown as { __qa: { blue: number; chips: number; lines: number; blueKinds: string[]; blueShapes: string[]; texts: string[]; control: number } }).__qa;
         const canv = Array.from(document.querySelectorAll('canvas')).map((c) => { const b = c.getBoundingClientRect(); return { w: Math.round(b.width), h: Math.round(b.height) }; }).filter((c) => c.w > 100 && c.h > 100);
-        return { blue: q.blue, blueKinds: q.blueKinds, blueShapes: q.blueShapes, control: q.control, textCount: q.texts.length, gapTexts: Array.from(new Set(q.texts.filter((t) => /gap/i.test(t)))).slice(0, 5), canvases: canv.slice(0, 3), scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth };
+        return { blue: q.blue, chips: q.chips, lines: q.lines, blueKinds: q.blueKinds, blueShapes: q.blueShapes.slice(0, 3), control: q.control, textCount: q.texts.length, gapTexts: Array.from(new Set(q.texts.filter((t) => /gap/i.test(t)))).slice(0, 5), canvases: canv.slice(0, 3), scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth };
       });
       say(`[BLUE3560] ${w}x${h} ${theme}: ${JSON.stringify({ ...m, intervalsAskedNot4h: asked })}`);
       expect(m.control, 'B0: the recorder did not see a blue rectangle drawn on purpose: it is blind, so "no blue" would mean nothing').toBeGreaterThanOrEqual(2);
       expect(m.canvases.length, 'B3: no chart canvas is on screen').toBeGreaterThan(0);
       expect(m.gapTexts.some((t) => t.trim() === 'Fair value gap'), `B1: the label "Fair value gap" was not drawn (texts with "gap": ${JSON.stringify(m.gapTexts)}; ${m.textCount} texts in all; 4h intervals other than 240 asked: ${JSON.stringify(asked)}): the strategy did not draw its zone on these candles`).toBe(true);
-      expect(m.blue, `B2: ${m.blue} fills or strokes in the library's blue (#1677ff) were drawn (${m.blueKinds.join(', ')}): a blue chip or border is back`).toBe(0);
+      expect(m.chips, `B2: ${m.chips} blue (#1677ff) chip draws (a fill, or a stroke of a rectangle: the library's text chip and its border) were made, besides ${m.lines} blue line strokes (the time axis, on dev and on the head alike): a blue chip or border is back`).toBe(0);
       expect(m.scrollWidth, `B3: the page scrolls sideways (${m.scrollWidth} > ${m.innerWidth})`).toBeLessThanOrEqual(m.innerWidth);
     } finally { await ctx.close().catch(() => {}); }
   });
