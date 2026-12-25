@@ -70,7 +70,7 @@ test('R2. FIRST failed read with no call: the loading skeleton; SECOND in a row:
 
 /* ---------------------------------------------------------------- (2) the scanner feed */
 const bulkOpen = "if (!d || !Array.isArray(d.result?.list)) {";
-const bulkAt = at(mp, bulkOpen, 'the failed-bulk-read branch'), bulkEnd = at(mp, 'return;', 'the branch return', bulkAt);
+const bulkAt = at(mp, bulkOpen, 'the failed-bulk-read branch'), bulkEnd = at(mp, 'return;', 'the branch return', at(mp, 'await fundingFromBinance();', 'the funding read of the branch', bulkAt));   /* the branch now holds an earlier `return;` (the #3619 switch-off guard): the cut ends at the one after the funding read */
 const bulkBody = mp.slice(bulkAt + bulkOpen.length, bulkEnd + 'return;'.length);
 const bnFrom = at(mp, "if (bnAnswered) setScannerFeed({ binanceOnly: 'ok' });", 'the Binance-only outcome lines');
 const bnTo = at(mp, 'setTimeout(() => { fetchPriceBackup(); }, 6000);', 'the backup timer after the outcome lines', bnFrom);
@@ -79,17 +79,17 @@ const bnBody = mp.slice(bnFrom, bnTo);
 type Feed = Record<string, string>;
 function scannerWorld() {
   const feed: Feed[] = []; const ref = { current: 0 }; const timer: { current: { ms: number; fn: () => void } | null } = { current: null };
-  const timers: number[] = []; let refetch = 0;
+  const timers: number[] = []; let refetch = 0; let funding = 0; const enabledRef = { current: true };   /* #3619: the provider's switch (maintenance); the cut statements now read it */
   const fakeSetTimeout = (fn: () => void, ms: number) => { timers.push(ms); return { ms, fn }; };
   const setScannerFeed = (p: Feed) => { feed.push(p); };
-  const bulk = new AsyncFunction('scannerRetryRef', 'scannerRetryTimer', 'setScannerFeed', 'setTimeout', 'fetchBybit', 'fetchPriceBackup', 'fundingFromBinance', bulkBody);
+  const bulk = new AsyncFunction('scannerRetryRef', 'scannerRetryTimer', 'setScannerFeed', 'setTimeout', 'fetchBybit', 'fetchPriceBackup', 'fundingFromBinance', 'enabledRef', bulkBody);
   const bn = new Function('bnAnswered', 'scannerRetryRef', 'scannerRetryTimer', 'setScannerFeed', 'setTimeout', 'fetchBybit', bnBody) as (...a: unknown[]) => void;
   const fetchBybit = () => { refetch += 1; };
   /* one failed pass of the bulk read, then (like the real timer) fire the retry it scheduled and report how long it waited */
-  const passBulk = async () => { const before = feed.length; await bulk(ref, timer, setScannerFeed, fakeSetTimeout, fetchBybit, () => undefined, async () => undefined); return { set: feed.slice(before), wait: waitAndFire() }; };
+  const passBulk = async () => { const before = feed.length; await bulk(ref, timer, setScannerFeed, fakeSetTimeout, fetchBybit, () => undefined, async () => { funding += 1; }, enabledRef); return { set: feed.slice(before), wait: waitAndFire() }; };
   const passBn = (answered: boolean) => { const before = feed.length; bn(answered, ref, timer, setScannerFeed, fakeSetTimeout, fetchBybit); return { set: feed.slice(before), wait: waitAndFire() }; };
   const waitAndFire = () => { const t = timer.current; if (!t) return 0; const ms = t.ms; t.fn(); return ms; };
-  return { feed, ref, timer, timers, passBulk, passBn, refetches: () => refetch };
+  return { feed, ref, timer, timers, passBulk, passBn, refetches: () => refetch, enabledRef, fundings: () => funding };
 }
 
 test('S1. every Bybit bulk read fails: the first two passes say nothing and wait 30 s then 60 s; `failed` is set only on the THIRD pass (about 90 s), for both feeds', async () => {
@@ -100,6 +100,11 @@ test('S1. every Bybit bulk read fails: the first two passes say nothing and wait
   assert.equal(elapsed, 90_000, 'the loading ellipsis lasts about 90 s (30 s + 60 s) before the word');
   assert.equal(w.refetches(), 2, 'two retries ran, no more');
   assert.equal(w.timers.filter(ms => ms === 6000).length, 3, 'the price-backup read still follows every failed pass (unchanged)');
+});
+
+test('S1b. (#3619) the provider switched off while the bulk read was out (maintenance): the failed pass asks for no second read (no funding read leaves); switched on, it does', async () => {
+  const on = scannerWorld(); await on.passBulk(); assert.equal(on.fundings(), 1, 'CONTROL: with the provider on, the failed pass must follow with the funding read');
+  const off = scannerWorld(); off.enabledRef.current = false; await off.passBulk(); assert.equal(off.fundings(), 0, 'the provider is off: the funding read after the failed bulk read must not leave');
 });
 
 test('S2. Binance-only reads: refused passes keep the ellipsis until the retries are used, then say failed; an answered read says ok and resets the retries', () => {

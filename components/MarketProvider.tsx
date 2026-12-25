@@ -453,6 +453,7 @@ export default function MarketProvider(
           scannerRetryTimer.current = setTimeout(() => { scannerRetryTimer.current = null; fetchBybit(); }, 30_000 * scannerRetryRef.current);
         }
         setTimeout(() => { fetchPriceBackup(); }, 6000);
+        if (!enabledRef.current) return;   // P5a: switched off while the read above was out (maintenance)
         await fundingFromBinance();
         return;
       }
@@ -601,6 +602,7 @@ export default function MarketProvider(
       const bnOnly = Object.keys(UNIVERSE_BINANCE_ONLY);
       let bnAnswered = bnOnly.length === 0;
       if (bnOnly.length > 0) {
+        if (!enabledRef.current) return;   // P5a: switched off while the read above was out (maintenance)
         try {
           const r = await fetch('/api/proxy?type=binance-futures-24hr&symbols=' + encodeURIComponent(JSON.stringify(bnOnly)));
           const arr: unknown = r.ok ? await r.json() : null;
@@ -839,6 +841,7 @@ export default function MarketProvider(
         updateCoin(coin, { rsi14, ma20, volRatio, vwap, poc, vah, val, chartPattern: patterns.length > 0 ? patterns.join('; ') : null });
 
         // Taker buy ratio from recent trades (Bybit klines don't split maker/taker)
+        if (!enabledRef.current) return;   // P5a: switched off while the read above was out (maintenance)
         try {
           const tradeRes = await fetch(
             `/api/proxy?type=recent-trade&symbol=${sym}&limit=500`
@@ -886,6 +889,7 @@ export default function MarketProvider(
       /* #1263: the route sends 5m RSI only to a Pro caller, so it needs to
          know who is asking. Signed out, it sends every timeframe except 5m. */
       const token = await getAuthToken();
+      if (!enabledRef.current) return;   // P5a: switched off while the read above was out (maintenance)
       let res = await fetch('/api/market/rsi', {
         headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       });
@@ -894,9 +898,11 @@ export default function MarketProvider(
       if (res.status === 401 && token) {
         try { await getSupabase()?.auth.refreshSession(); } catch { /* fall through with whatever session there is */ }
         const fresh = await getAuthToken();
+        if (!enabledRef.current) return;   // P5a: switched off while the read above was out (maintenance)
         res = await fetch('/api/market/rsi', { headers: fresh ? { Authorization: `Bearer ${fresh}` } : undefined });
         /* The refresh did not help (still the expired token, or none): ask once more WITHOUT a token, so the reader keeps at least the
            free timeframes instead of no RSI at all (QA review of #2555). */
+        if (!enabledRef.current) return;   // P5a
         if (res.status === 401) res = await fetch('/api/market/rsi');
       }
       if (!res.ok) return;
@@ -1400,6 +1406,7 @@ export default function MarketProvider(
       if (viaFallback) return;
       /* Binance's own interval per coin (4 or 1 hour for some perpetuals) comes from /api/funding, which reads it from Binance's fundingInfo. With no interval known the estimate is left as it is, never written per the wrong interval. */
       let hoursByCoin: Record<string, number | null> = {};
+      if (!enabledRef.current) return;   // P5a: switched off while the read above was out (maintenance)
       try {
         const fr = await fetch('/api/funding', { cache: 'no-store' });
         if (fr.ok) {
@@ -1496,6 +1503,7 @@ export default function MarketProvider(
         return;
       } catch {
         if (attempt === 0) await new Promise(r => setTimeout(r, 3000));
+        if (!enabledRef.current) return;   // P5a: switched off while the read above was out (maintenance)
       }
     }
   }, []);
@@ -1504,6 +1512,7 @@ export default function MarketProvider(
   const fetchETF = useCallback(async () => {
     try {
       const token = await getAuthToken();
+      if (!enabledRef.current) return;   // P5a: switched off while the read above was out (maintenance)
       const res = await fetch('/api/proxy?type=etf', {
         cache: 'no-cache',
         headers: token ? { Authorization: `Bearer ${token}` } : undefined,
@@ -1531,6 +1540,7 @@ export default function MarketProvider(
   const fetchCMCGlobal = useCallback(async () => {
     try {
       const token = await getAuthToken();
+      if (!enabledRef.current) return;   // P5a: switched off while the read above was out (maintenance)
       const res = await fetch('/api/cmc?type=global', {
         headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       });
@@ -1569,6 +1579,7 @@ export default function MarketProvider(
   const fetchAltSeason = useCallback(async () => {
     try {
       const token = await getAuthToken();
+      if (!enabledRef.current) return;   // P5a: switched off while the read above was out (maintenance)
       const res = await fetch('/api/cmc?type=altseason', {
         headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       });
