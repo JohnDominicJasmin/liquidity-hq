@@ -67,8 +67,10 @@ const layersBtn = (page: Page) => bar(page).locator('.klc-layers-btn').first();
 const fsBtn = (page: Page) => bar(page).locator('.klc-fullscreen-btn').first();
 
 async function toArena(page: Page, mode: Mode) {
-  if (mode === 'out') await page.goto(ARENA, { waitUntil: 'domcontentloaded', timeout: 90_000 });
-  else await gotoSignedIn(page, ARENA);
+  /* a Free account has S/R and Liquidation locked on a coin outside BTC, ETH and SOL (lib/signalCoinGate.ts FREE_SIGNAL_COINS): XRP, so the locked rows exist and their names can be judged */
+  const url = mode === 'free' ? '/arena?coin=xrp&tf=15m' : ARENA;
+  if (mode === 'out') await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 90_000 });
+  else await gotoSignedIn(page, url);
   await expect(bar(page), 'the chart toolbar is not on the page').toBeVisible({ timeout: 60_000 });
   await page.waitForTimeout(5000);
 }
