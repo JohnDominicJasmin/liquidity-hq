@@ -17,6 +17,7 @@ import type { LabelKey } from '@/lib/labelKeys';
 import PageHint from '@/components/PageHint';
 import { dateLocale } from '@/lib/dateLocale';
 import { sentenceCase } from '@/lib/sentenceCase';
+import { useKeptChoice } from '@/lib/useKeptChoice';
 
 type Tab = 'foryou' | 'breaking' | 'all' | 'geo' | 'crypto' | 'events';
 
@@ -502,7 +503,8 @@ export default function NewsPage() {
   const econFallback = useEconRouteFallback(!providerTrusted && (eventsLoaded || providerGraceOver));
   const econEvents = providerEconEvents.length > 0 ? providerEconEvents : econFallback.events;
   const econEmptyIsTrue = providerTrusted || econFallback.answered;
-  const [tab, setTab] = useState<Tab>('foryou');
+  // V8 (navigation plan): the picked tab stays when the visitor comes back (lib/useKeptChoice.ts).
+  const [tab, setTab] = useKeptChoice<Tab>('news-tab', 'foryou', TABS.map(x => x.id));
   /* ONE MINUTE TICK FOR EVERY AGE AND THE BREAKING RULE ON THE PAGE (path 11 hunt). */
   const nowMs = useNow(60_000);
   const nowSec = nowMs / 1000;

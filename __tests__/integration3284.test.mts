@@ -28,7 +28,7 @@ test('I1. alert delete: off the screen, server delete after the Undo time, Undo 
 test('I2. Replace oldest alert: delete the oldest with a deadline inside a try, then add', () => {
   const r = block(ALERTS, 'const removeOldestAndAdd = async () => {', 1000);
   assert.ok(/if \(!oldestAlert\) return;/.test(r) && /try \{/.test(r) && /method: 'DELETE'/.test(r) && /signal: deadlineSignal\(15_000\)/.test(r), 'the delete lost its deadline or its try');
-  const del = r.indexOf("method: 'DELETE'"), add = r.indexOf('await addPriceAlert();'); assert.ok(del > 0 && add > del, 'the new alert is added before the oldest is gone'); assert.equal([...r.matchAll(/addPriceAlert\(/g)].length, 1, 'the new alert is added from more than one place in the replace step');
+  const del = r.indexOf("method: 'DELETE'"), add = r.indexOf('await addPriceAlert()'); assert.ok(del > 0 && add > del, 'the new alert is added before the oldest is gone'); /* RE-ANCHORED 2026-12-25 (#3589 J4): the add is now `if (await addPriceAlert()) return;` and a failed add creates the removed alert again; the order (delete first, then add) is the rule */ const r2 = block(ALERTS, 'const removeOldestAndAdd = async () => {', 2800); assert.ok(/if \(await addPriceAlert\(\)\) return;/.test(r2) && /coin: removed\.coin, target_price: removed\.target_price/.test(r2), 'a failed add no longer puts the removed alert back'); assert.equal([...r.matchAll(/addPriceAlert\(/g)].length, 1, 'the new alert is added from more than one place in the replace step');
   assert.ok(/if \(!res\.ok\) \{ setPaError\(t\('ALERTS_REMOVE_ALERT_FAILED'\)\); setPaAdding\(false\); return; \}/.test(r) && /\} catch \{\s*setPaError\(t\('ALERTS_REMOVE_ALERT_FAILED'\)\); setPaAdding\(false\); return;/.test(r), 'a failed delete does not stop before the add, or leaves the form on "Adding..."');
 });
 
@@ -44,12 +44,12 @@ test('I4. Change email: one POST with a deadline, a neutral sent line naming the
   const c = strip(read('components/ChangeEmail.tsx'));
   assert.equal([...c.matchAll(/fetch\('\/api\/account\/email'/g)].length, 1, 'not exactly one request');
   assert.ok(/method: 'POST'/.test(c) && /signal: deadlineSignal\(30_000\)/.test(c), 'the request is not a POST with the 30 s deadline');
-  assert.ok(/if \(r\.ok\) \{ setSentTo\(next\); setValue\(''\); \}/.test(c) && /t\('ACCOUNT_EMAIL_CHANGE_SENT3', \{ email: sentTo \}\)/.test(c), 'the sent line does not name the typed address');
+  assert.ok(/if \(r\.ok\) \{ setSentTo\(next\); setValue\(''\); \}/.test(c) && /t\('ACCOUNT_EMAIL_CHANGE_SENT4', \{ email: sentTo \}\)/.test(c), 'the sent line does not name the typed address');   // #3583 K3: SENT4, worded to hold with "secure email change" on or off
   assert.ok(/code === 'recent_signin_required'/.test(c) && /sessionStorage\.setItem\(REOPEN_KEY, `email:\$\{next\}`\)/.test(c) && /setNeedsSignIn\(true\)/.test(c), 'sign-in-again is not remembered');
   assert.ok(/data-testid="email-change-pending"/.test(c) && /new_email/.test(c), 'a pending change is not shown');
   assert.equal(/friendlyAuthError/.test(c), false, 'a client-side auth error text is back');
-  assert.ok(/\{email\}/.test(EN.ACCOUNT_EMAIL_CHANGE_SENT3) && /^If \{email\} can be used/.test(EN.ACCOUNT_EMAIL_CHANGE_SENT3), 'the sent line no longer says "if ... can be used" (it must not confirm the address exists)');
-  assert.ok(read('lib/labelKeys.ts').includes("'ACCOUNT_EMAIL_CHANGE_SENT3'"), 'the key is not registered');
+  assert.ok(/\{email\}/.test(EN.ACCOUNT_EMAIL_CHANGE_SENT3) && /^If \{email\} can be used/.test(EN.ACCOUNT_EMAIL_CHANGE_SENT3) && /^If \{email\} can be used/.test(EN.ACCOUNT_EMAIL_CHANGE_SENT4), 'the sent line no longer says "if ... can be used" (it must not confirm the address exists)');
+  assert.ok(read('lib/labelKeys.ts').includes("'ACCOUNT_EMAIL_CHANGE_SENT3'") && read('lib/labelKeys.ts').includes("'ACCOUNT_EMAIL_CHANGE_SENT4'"), 'the key is not registered');
 });
 
 test('I5. held migration 20261215c: NOT YET APPLIED, SENT3 x five languages in PROD and DEV, {email} kept, English equal to the default', () => {

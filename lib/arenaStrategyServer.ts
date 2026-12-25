@@ -1,11 +1,11 @@
 import labelDefaults from './labelDefaults.en.json';
 import type { LabelKey } from './labelKeys.ts';
-import { binanceFuturesSymbol, coinRow } from './coins.ts';
+import { binanceFuturesSymbol, coinRow, inArenaUnit } from './coins.ts';
 import { deadlineSignal } from './deadlineSignal.ts';
 import { exchangeFetch } from './exchangeGuard.ts';
-import { closedCandles, EMA_SIGNAL_TFS, fetchRibbonCandles, type EMASignalTF } from './ribbonCandles.ts';
-import { FUNDING_WINDOW_DAYS, OI_ROWS, fundingClassRelative, oiRelative, parseBinanceFunding, parseBybitFunding, type FundingPoint } from './strategies/liveInputs.ts';
-import { candlesWanted, historyEnds } from './strategies/types.ts';
+import { EMA_SIGNAL_TFS, getClosedCandles, type EMASignalTF } from './ribbonCandles.ts';
+import { FUNDING_WINDOW_DAYS, OI_ROWS, fundingClassRelative, fundingPerEight, newestIntervalHours, oiRelative, parseBinanceFunding, parseBybitFunding, type FundingPoint } from './strategies/liveInputs.ts';
+import { candlesWanted } from './strategies/types.ts';
 import { arenaStrategyRead, strategiesFor, type ArenaStrategyRead, type StrategyInputs } from './arenaStrategyRead.ts';
 
 /* THE SERVER COMPUTES THE PICKED STRATEGY ITSELF (owner order 2026-11-19). The request carries only the strategy's id; this reads the closed
@@ -29,13 +29,16 @@ const TF_MS: Record<EMASignalTF, number> = {
   '1m': 60_000, '5m': 300_000, '15m': 900_000, '30m': 1_800_000, '1h': 3_600_000, '2h': 7_200_000, '4h': 14_400_000, '1d': 86_400_000,
 };
 
-async function closedFor(coin: string, tf: EMASignalTF, limit = 300): Promise<StrategyInputs['candles']> {
+/** THE ONE SHARED SET (lib/ribbonCandles.ts getClosedCandles): the same closed array the track record and the alerts read for this coin and timeframe; it also says whether the coin has no older history (`historyEnded`). */
+async function setFor(coin: string, tf: EMASignalTF, limit = 300): Promise<Awaited<ReturnType<typeof getClosedCandles>>> {
   try {
-    const all = await fetchRibbonCandles(coin, tf, undefined, limit);
-    return all.length ? closedCandles(all, tf) : null;
+    return await getClosedCandles({ coin, tf, limit });
   } catch {
     return null;
   }
+}
+async function closedFor(coin: string, tf: EMASignalTF, limit = 300): Promise<StrategyInputs['candles']> {
+  return (await setFor(coin, tf, limit))?.candles ?? null;
 }
 
 /** Per-candle taker buy / sell volume from Binance futures klines (index 9 = taker buy base volume), the fire log's source. Undefined when unreadable. */
@@ -100,8 +103,9 @@ async function fundingHistoryFor(coin: string): Promise<FundingPoint[] | null> {
     }
   } catch { /* what was read so far is judged below: too little history is no reading */ }
   if (!out.length) return null;
-  fundingCache.set(coin, { at: now, pts: out });
-  return out;
+  const per8 = fundingPerEight(out);   // one basis with the live rate below and with the browser (PM's review, 2026-12-25)
+  fundingCache.set(coin, { at: now, pts: per8 });
+  return per8;
 }
 
 /** The inputs the page hands the squeeze strategy (lib/useStrategySignal.ts), judged the same way: funding against the coin's own 90 days, open interest against its own recent changes. Either missing is left absent. */
@@ -117,7 +121,9 @@ async function liveFor(coin: string, tf: EMASignalTF): Promise<Pick<StrategyInpu
       .then(async r => (r.ok ? oiRelative((await r.json()) as never, TF_MS[tf]) : null))
       .catch(() => null),
   ]);
-  const funding = fundingClassRelative(rate, history, Date.now());
+  /* the live rate per 8 hours too: the exchange lists it per settlement, scaled by the newest settlement interval of the coin's own history */
+  const rate8 = rate == null || !Number.isFinite(rate) ? rate : rate * (8 / newestIntervalHours(history));
+  const funding = fundingClassRelative(rate8, history, Date.now());
   return { ...(funding ?? {}), oiChange6Pct: oi?.oiChange6Pct ?? null, oiExtreme: oi?.oiExtreme ?? null };
 }
 
@@ -129,13 +135,14 @@ export async function serverStrategyRead(coin: string, tf: string, strategyId: s
   if (defs.length && supported) {
     const needsBtc = coin !== 'btc' && defs.some(d => d.needsBtc);
     const wanted = Math.max(300, ...defs.map(d => candlesWanted(d, TF_MS[stf], Date.now())));
-    const [candles, btcCandles, taker, live] = await Promise.all([
-      closedFor(coin, stf, wanted),
+    const [set, btcCandles, taker, live] = await Promise.all([
+      setFor(coin, stf, wanted),
       needsBtc ? closedFor('btc', stf) : Promise.resolve(undefined),
       defs.some(d => d.needsTaker) ? takerFor(coin, stf) : Promise.resolve(undefined),
       defs.some(d => d.needsLive) ? liveFor(coin, stf) : Promise.resolve({}),
     ]);
-    Object.assign(inputs, { candles, btcCandles, taker, ...(candles ? { historyComplete: historyEnds(candles.length, wanted) } : {}) }, live);
+    const candles = set?.candles ? inArenaUnit(coin, set.candles) : null;   // T3: the strategies read and quote prices in the chart's unit
+    Object.assign(inputs, { candles, btcCandles, taker, ...(set ? { historyComplete: set.historyEnded } : {}) }, live);
   }
   return arenaStrategyRead(strategyId, selection, inputs, tEn);
 }

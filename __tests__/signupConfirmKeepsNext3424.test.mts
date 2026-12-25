@@ -32,7 +32,8 @@ function problems(reset: string, cb: string): string[] {
   eq('address with no stored copy', goTo('/upgrade?plan=annual', null), '/upgrade?plan=annual');
   eq('a reset email (no next, nothing stored) ends on the dashboard', goTo('', null), '/dashboard');
   if (!/setUrlNext\(safeNextPath\(new URLSearchParams\(window\.location\.search\)\.get\('next'\), ''\)\);/.test(reset)) bad.push('the address next is not validated as a same-site path with an empty fallback');
-  if (!/setTimeout\(\(\) => router\.push\(goTo\), 1500\);/.test(reset)) bad.push('the page does not go to goTo after the password is saved');
+  /* RE-ANCHORED 2026-12-25 (#3592 V12): the finished form is REPLACED (router.replace), so Back does not show it again; a push is the old behaviour */
+  if (!/setTimeout\(\(\) => router\.replace\(goTo\), 1500\);/.test(reset)) bad.push('the page does not replace the entry with goTo after the password is saved');
   if (!/\{goTo === '\/dashboard' && <div className="login-success-desc">\{t\('RESET_PASSWORD_SUCCESS_DESC'\)\}<\/div>\}/.test(reset)) bad.push('the dashboard sentence is not limited to a dashboard destination');
   if (!/const isRecoveryRedirect = window\.location\.hash\.includes\('type=recovery'\);/.test(reset)) bad.push('the recovery-link gate changed');
   /* decision B (PM, 2020-12-19 evening): no stored pass is accepted ONLY for a sign-up confirmation (?pw=1) whose session is confirmed and signed in within 10 minutes */
@@ -59,7 +60,7 @@ test('N5. planted defects are caught', () => {
     ['no dashboard fallback', mR("urlNext || setup?.next || '/dashboard'", "urlNext || setup?.next || '/arena'"), CALLBACK],
     ['address next not validated', mR("safeNextPath(new URLSearchParams(window.location.search).get('next'), '')", "new URLSearchParams(window.location.search).get('next') ?? ''"), CALLBACK],
     ['unsafe fallback is the raw value', mR("get('next'), '')", "get('next'), 'https://evil.example')"), CALLBACK],
-    ['pushes the stored copy only', mR('router.push(goTo)', "router.push(setup?.next ?? '/dashboard')"), CALLBACK],
+    ['pushes the stored copy only', mR('router.replace(goTo)', "router.replace(setup?.next ?? '/dashboard')"), CALLBACK],
     ['dashboard sentence always', mR("{goTo === '/dashboard' && <div", '{true && <div'), CALLBACK],
     ['recovery gate removed', mR("window.location.hash.includes('type=recovery')", 'true'), CALLBACK],
     ['no-pass form without pw=1', mR("get('pw') !== '1'", "get('pw') === '2'"), CALLBACK],

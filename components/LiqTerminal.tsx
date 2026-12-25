@@ -3,6 +3,7 @@ import FeedDownNotice from '@/components/FeedDownNotice';
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { useMarket, CoinId, COINS, BINANCE_SYMS, BYBIT_SYMS, fmtChg } from '@/lib/marketStore';
 import { sentenceCase } from '@/lib/sentenceCase';
+import { priceText } from '@/lib/numberFormat';
 import LiqFeed, { Bucket } from '@/components/LiqFeed';
 import WhaleTradesFeed from '@/components/WhaleTradesFeed';
 import GexTable from '@/components/GexTable';
@@ -17,6 +18,7 @@ import { parseRatioPair } from '@/lib/ratioPair';
 import { useRefetchOnResume } from '@/lib/useRefetchOnResume';
 import { fmtUsdCompactBody } from '@/lib/fmtUsdCompact';
 import { dateLocale } from '@/lib/dateLocale';
+import { useKeptChoice } from '@/lib/useKeptChoice';
 
 type TimeRange = '12h' | '24h' | '48h' | '3d' | '1w';
 
@@ -53,7 +55,8 @@ function fmtP(price: number): string {
   if (price >= 10_000) return '$' + Math.round(price).toLocaleString('en-US');
   if (price >= 100)    return '$' + price.toLocaleString('en-US', { maximumFractionDigits: 2 });
   if (price >= 1)      return '$' + price.toFixed(3);
-  return '$' + price.toFixed(4);
+  if (price >= 0.1)    return '$' + price.toFixed(4);
+  return priceText(price);   // sub-dime prices (PEPE, BONK): decimals by size, as LiqFeed does; toFixed(4) read $0.0000 (PM's review, 2026-12-25)
 }
 /* Both through the one shared ladder (lib/fmtUsdCompact.ts): a figure that rounds up to the next unit is written in it, never "$1000K" or "$1000.0M". `fmtM` takes millions. */
 function fmtM(v: number): string {
@@ -211,8 +214,9 @@ export default function LiqTerminal() {
   const { t } = useLabels();
   const graceOver = useGraceElapsed();
   const { store }  = useMarket();
-  const [coin, setCoin]   = useState<CoinId>('btc');
-  const [range, setRange] = useState<TimeRange>('24h');
+  // V9 (navigation plan): the picked coin and range stay when the visitor comes back (lib/useKeptChoice.ts).
+  const [coin, setCoin]   = useKeptChoice<CoinId>('liq-coin', 'btc', COINS);
+  const [range, setRange] = useKeptChoice<TimeRange>('liq-range', '24h', RANGES.map(r => r.key));
   const [realClusters, setRealClusters] = useState<Bucket[]>([]);
   const [histReadAt, setHistReadAt] = useState<number | null>(null);
   const handleClusters = useCallback((c: Bucket[]) => setRealClusters(c), []);

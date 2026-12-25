@@ -24,7 +24,7 @@ const UID = '77777777-7777-4777-8777-777777777777', OTHER = '88888888-8888-4888-
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
 type Sub = { user_id: string; endpoint: string; p256dh: string; auth: string; created_at: string };
-const world = { plan: { role: 'pro', trial_ends_at: null, current_period_end: null } as Record<string, unknown>, planFails: false, subs: [] as Sub[], writes: [] as string[], stray: [] as string[] };
+const world = { plan: { role: 'pro', trial_ends_at: null, current_period_end: null } as Record<string, unknown>, planFails: false, subs: [] as Sub[], muted: [] as Array<{ user_id: string; key: string }>, mutedWrites: [] as string[], writes: [] as string[], stray: [] as string[] };
 let clock = Date.UTC(2026, 0, 1);
 const stamp = () => new Date((clock += 60_000)).toISOString();
 
@@ -56,6 +56,15 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     if (m === 'DELETE') world.subs = world.subs.filter((s) => !match(s));
     return new Response(null, { status: m === 'DELETE' ? 204 : 201 });
   }
+  /* #3581: a subscribe writes the account's default mutes through lib/alertDefaults.ts: a GET of the stored keys by user_id, then ONE batch upsert (on_conflict user_id,key, ignore duplicates). PostgREST answers a write with no body (201). */
+  if (p.endsWith('muted_alerts')) {
+    const uid = url.searchParams.get('user_id')?.replace(/^eq\./, '');
+    if (m === 'GET') return json(200, world.muted.filter((r) => uid === undefined || r.user_id === uid).map((r) => ({ key: r.key })));
+    const body = JSON.parse(await req.text()) as Array<{ user_id: string; key: string }> | { user_id: string; key: string };
+    world.mutedWrites.push(`${m} ${url.search}`);
+    for (const row of ([] as Array<{ user_id: string; key: string }>).concat(body)) if (!world.muted.some((r) => r.user_id === row.user_id && r.key === row.key)) world.muted.push({ user_id: row.user_id, key: row.key });
+    return new Response(null, { status: 201 });
+  }
   if (p.includes('api_health')) return new Response(null, { status: 201 });
   world.stray.push(`${m} ${p}`);
   return json(200, []);
@@ -69,17 +78,18 @@ const subscribe = async (name: string, keys = { p256dh: 'pk', auth: 'ak' }) => {
 const held = (user: string, name: string, keys = { p256dh: 'pk', auth: 'ak' }): Sub => ({ user_id: user, endpoint: ep(name), ...keys, created_at: stamp() });
 const mine = () => world.subs.filter((s) => s.user_id === UID).map((s) => s.endpoint).sort();
 
-beforeEach(() => { world.plan = { role: 'pro', trial_ends_at: null, current_period_end: null }; world.planFails = false; world.subs = []; world.writes = []; world.stray = []; });
+beforeEach(() => { world.plan = { role: 'pro', trial_ends_at: null, current_period_end: null }; world.planFails = false; world.subs = []; world.muted = []; world.mutedWrites = []; world.writes = []; world.stray = []; });
 
 test('P1. Free is refused with PRO_REQUIRED and nothing is written; a paid account and an active trial are let in', async () => {
   world.plan = { role: 'free', trial_ends_at: null, current_period_end: null };
   const r = await subscribe('a');
-  assert.equal(r.status, 403); assert.equal(r.body.error, 'PRO_REQUIRED'); assert.deepEqual(world.writes, []); assert.deepEqual(world.subs, []);
+  assert.equal(r.status, 403); assert.equal(r.body.error, 'PRO_REQUIRED'); assert.deepEqual(world.writes, []); assert.deepEqual(world.subs, []); assert.deepEqual(world.mutedWrites, [], 'a refused Free account got default mutes written');
   world.plan = { role: 'free', trial_ends_at: new Date(Date.now() + 86_400_000).toISOString(), current_period_end: null };
   assert.equal((await subscribe('trial')).status, 200, 'an active trial was refused');
   world.plan = { role: 'pro', trial_ends_at: null, current_period_end: null };
   assert.equal((await subscribe('paid')).status, 200);
   assert.deepEqual(mine(), [ep('paid'), ep('trial')].sort()); assert.deepEqual(world.stray, [], 'CONTROL: the stand-in answered everything');
+  assert.ok(world.muted.every((r) => r.user_id === UID), 'default mutes were written for an account other than the subscriber');
 });
 
 test('P2. an unreadable plan is 503, never a refusal as Free, and nothing is written', async () => {

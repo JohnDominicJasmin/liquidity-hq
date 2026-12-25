@@ -43,8 +43,9 @@ const VERDICT_CONFIG: Record<string, { labelKey: LabelKey; color: string }> = {
 };
 
 export default function ConfluenceScore(
-  { coin, emaSignal, jpyUsd, structure }:
-  { coin: CoinId; emaSignal: StrategySignal; jpyUsd: number | null; structure: PASignal | null },
+  { coin, emaSignal, jpyUsd, structure, aboveCeiling = false }:
+  /** aboveCeiling: the chart is on a timeframe above the analysis ceiling (1W/1M), where the ribbon is not read. */
+  { coin: CoinId; emaSignal: StrategySignal; jpyUsd: number | null; structure: PASignal | null; aboveCeiling?: boolean },
 ) {
   const { t } = useLabels();
   const { store } = useMarket();
@@ -68,6 +69,10 @@ export default function ConfluenceScore(
   const rotation = isAlt(coin)
     ? computeSectorRotation(store, coin)
     : { line: '-', direction: null as null };
+
+  /* The ribbon was actually read on this timeframe. Choppiness and RSI divergence come from that read, so without it they were never measured and
+     a penalty row with active: false would say "clear" about something nobody checked. They drop out instead, as the EMA factor does. */
+  const ribbonRead = !(emaSignal.loading || emaSignal.verdict === 'LOADING' || emaSignal.error || emaSignal.signalLock || aboveCeiling);
 
   const factors: ConfluenceFactorInput[] = [
     /* THE EMA FACTOR DROPS OUT WHEN THERE IS NO READ, rather than voting neutral (#1185).
@@ -101,8 +106,8 @@ export default function ConfluenceScore(
     ...(d.rsi14 == null && d.rsi1h == null && d.rsi4h == null ? [] : [multiTfRsiFactor(d.rsi14, d.rsi1h, d.rsi4h)]),
     // GEX is BTC-only (options data) and a REGIME MODIFIER, not a directional
     // vote: long gamma = ranging → dampens confidence in the trend signals;
-    // short gamma = trending → no penalty. Included only for BTC.
-    ...(coin === 'btc' ? [gexRegimeFactor(store.btcNetGex)] : []),
+    // short gamma = trending → no penalty. Included only for BTC, and only with an options reading: with none the row would read "clear".
+    ...(coin === 'btc' && store.btcNetGex != null ? [gexRegimeFactor(store.btcNetGex)] : []),
     // Sector rotation - ALTS ONLY, and only when there is data to judge it by.
     //
     // Alts are a money-flow game: capital rotating into BTC drains the alt
@@ -179,16 +184,17 @@ export default function ConfluenceScore(
           active: true,
         }]
       : []),
-    {
-      kind: 'penalty',
+    ...(ribbonRead && emaSignal.chopRegime != null ? [{
+      kind: 'penalty' as const,
       label: t('CONFLUENCE_SCORE_FACTOR_CHOPPINESS'),
       weight: 15, active: emaSignal.chopRegime === 'choppy',
-    },
-    {
-      kind: 'penalty',
+    }] : []),
+    // T16: the penalty counts only a clear divergence within the last 10 closed candles (lib/divergence.ts clearDivergences)
+    ...(ribbonRead ? [{
+      kind: 'penalty' as const,
       label: t('CONFLUENCE_SCORE_FACTOR_RSI_DIVERGENCE'),
-      weight: 15, active: emaSignal.reversalWarnings.length > 0,
-    },
+      weight: 15, active: emaSignal.reversalWarnings.some(w => w.barsAgo != null && w.barsAgo <= 10),
+    }] : []),
   ];
 
   const result = computeConfluence(factors);

@@ -20,6 +20,8 @@ import { useDialogFocusTrap } from '@/lib/useDialogFocusTrap';
 import type { LabelKey } from '@/lib/labelKeys';
 import type { ComponentType } from 'react';
 import { useShowFreeUpgrade } from '@/components/UpgradePill';
+import { useBackCloses } from '@/lib/useBackCloses';
+import { isPlainClick } from '@/lib/navClick';
 
 /* ── Nav data ──────────────────────────────────────────────────────────────── */
 
@@ -84,6 +86,7 @@ const ALL_DESTS: NavDest[] = NAV_SECTIONS.flatMap(s => s.items);
 export default function NavDrawer() {
   const { t } = useLabels();
   const [drawerOpen, setDrawerOpen]     = useState(false);
+  // V7 (navigation plan): Back closes this window only; the page behind it does not change (lib/useBackCloses.ts).
   const [navQuery, setNavQuery]         = useState('');
   // #1149: signOut()'s network call can be slow (not just fail). Without this
   // the drawer closed the instant Sign Out was tapped, so a slow-but-working
@@ -99,6 +102,7 @@ export default function NavDrawer() {
      (#1243) gives it the three behaviours a modal panel owes: focus moves in on open, Tab stays inside,
      Escape closes and focus returns to whatever opened it. */
   const drawerRef = useDialogFocusTrap<HTMLDivElement>(drawerOpen, () => setDrawerOpen(false));
+  useBackCloses(drawerOpen, () => setDrawerOpen(false), 'nav-drawer', { container: drawerRef });   // V7, P3: links inside the menu only
 
   // Hide the floating Ask AI button while the mobile nav drawer is open -
   // it otherwise sits on top of the bottom nav links and eats their taps.
@@ -263,7 +267,8 @@ export default function NavDrawer() {
                   href={d.path}
                   className={`nav-tile${on ? ' on' : ''}`}
                   aria-current={on ? 'page' : undefined}
-                  onClick={() => setDrawerOpen(false)}
+                  /* N2: already on that page, the tap closes the menu and nothing else (lib/navClick.ts); a modified click still opens it the browser's way. */
+                  onClick={e => { setDrawerOpen(false); if (pathname === d.path && isPlainClick(e)) e.preventDefault(); }}
                 >
                   {inner}
                 </Link>

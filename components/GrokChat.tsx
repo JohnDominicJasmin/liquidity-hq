@@ -1,4 +1,5 @@
 'use client';
+import { CLOSE_SKEW_MS, dropFormingBy } from '@/lib/candles';
 import { signInWallHref } from '@/lib/signInWall';
 import { useUndoDelete } from '@/components/UndoToast';
 import { deadlineSignal } from '@/lib/deadlineSignal';
@@ -41,6 +42,7 @@ import AiDisclaimer from '@/components/AiDisclaimer';
 import { useFormDraft } from '@/lib/useFormDraft';
 import { accountRatio } from '@/lib/accountRatioVenue';
 import { dateLocale } from '@/lib/dateLocale';
+import { useBackCloses } from '@/lib/useBackCloses';
 
 // A 429 from /api/grok-chat can mean the caller's own daily cap OR the
 // app-wide circuit breaker (AI_GLOBAL_DAILY_MAX) - the server already words
@@ -211,6 +213,7 @@ export default function GrokChat() {
   const undo = useUndoDelete();
 
   const [open,           setOpen]           = useState(false);
+  // V7 (navigation plan): Back closes this window only; the page behind it does not change (lib/useBackCloses.ts).
   const [expanded,       setExpanded]       = useState(false);
   /* The chat reads the market store, which is not running on data-free pages (components/AppShell.tsx): opening it asks the shell to start it. */
   useEffect(() => { if (open) window.dispatchEvent(new Event(MARKET_DATA_NEEDED_EVENT)); }, [open]);
@@ -353,7 +356,8 @@ export default function GrokChat() {
           timestamp: Number(k[0]), open: Number(k[1]), high: Number(k[2]),
           low: Number(k[3]), close: Number(k[4]), volume: Number(k[5]),
         }));
-        setStructureLine(describeStructureSignal(latestStructureSignal(candles)));
+        /* closed 1h candles only (PM's review, 2026-12-25): a break on the forming candle can undo itself */
+        setStructureLine(describeStructureSignal(latestStructureSignal(dropFormingBy(candles, c => c.timestamp, 3_600_000, Date.now() - CLOSE_SKEW_MS))));
       } catch {
         if (!cancelled) setStructureLine('-');
       }
@@ -711,6 +715,7 @@ export default function GrokChat() {
   const toggleExpand = () => setExpanded(v => !v);
   // Refs, not selector strings: __tests__/testIdParity counts the literal data-testid text in the source.
   const panelRef    = useRef<HTMLDivElement>(null);
+  useBackCloses(open, () => setOpen(false), 'ask-ai', { container: panelRef });   // V7, P3: links inside the chat only; the top bar is not the chat
   const launcherRef = useRef<HTMLButtonElement>(null);
   /* WHERE FOCUS GOES BACK TO (QA accessibility audit 2026-12-22, #1185): on Arena the round launcher is hidden (display:none) and the panel is opened from the page's own Ask AI button (the rail at 1280, the tab at 390), so focusing the launcher did nothing and focus fell to <body>. The last thing focused OUTSIDE the panel is remembered, and Escape returns to it while it is still on screen; the launcher is the fallback. */
   const lastOutsideRef = useRef<HTMLElement | null>(null);

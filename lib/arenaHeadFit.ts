@@ -9,7 +9,7 @@
 export const HEAD_FIT = { MIN_GAP: 12, ONE_LINE_GAP: 28, OWN_LINE_GAP: 26, COIN_BLOCK_MAX: 379, ICON_LINK: 28, PHONE_GAP: 6, TITLE_FALLBACK: 1.1, TITLE_PENDING: 124, FALLBACK_SUM: 1.07 };
 export type HeadFitConsts = typeof HEAD_FIT;
 
-export function fitHeadPure(ghost: HTMLElement, ghostP: HTMLElement | null, C: HeadFitConsts, scale?: number): void {
+export function fitHeadPure(ghost: HTMLElement, ghostP: HTMLElement | null, C: HeadFitConsts, scale?: number, pscale?: number): void {
   const head = ghost.closest('.arena-head') as HTMLElement | null;
   if (!head) return;
   const cs = getComputedStyle(head);
@@ -20,15 +20,40 @@ export function fitHeadPure(ghost: HTMLElement, ghostP: HTMLElement | null, C: H
     if (row && ghostP) {
       const rowW = row.clientWidth;
       const pcells = Array.from(ghostP.children);
-      const psum = pcells.reduce((a, c) => a + c.getBoundingClientRect().width, 0);
+      const psum = pcells.reduce((a, c) => a + c.getBoundingClientRect().width, 0) * (pscale || 1);
       if (rowW > 0 && psum > 0) {
         const need = psum + C.PHONE_GAP * Math.max(0, pcells.length - 1) + 2;
-        if (need > rowW) { if (row.getAttribute('data-vfit') !== 'wrap') row.setAttribute('data-vfit', 'wrap'); } else row.removeAttribute('data-vfit');
+        if (need <= rowW) { row.removeAttribute('data-vfit'); row.style.removeProperty('--vrow-h'); row.style.removeProperty('--vcols'); return; }
+        if (row.getAttribute('data-vfit') !== 'wrap') row.setAttribute('data-vfit', 'wrap');
+        /* THE TWO ROWS' HEIGHT AND COLUMNS, MEASURED (PM, 2026-12-25: "reserve exactly what the row needs"; it was a fixed 120 px, 70 px more than Russian used at 360). The ghost is laid out for a moment exactly like the row
+         * in this mode (the same width, two rows of three columns, every phrase of a cell stacked in one place) and put back before anything paints. Its height is what the row needs when every cell says its longest phrase, and
+         * its columns become the row's columns, so the cells stay where they are whatever they say and no phrase makes the row taller than what is kept. */
+        ghostP.style.width = rowW + 'px'; ghostP.setAttribute('data-lay', 'wrap');
+        let gh = ghostP.getBoundingClientRect().height;
+        const gcs = getComputedStyle(ghostP);
+        const cols = gcs.gridTemplateColumns;
+        /* A PREDICTION (the first paint of a visitor whose language is only in this browser) is measured from the English words on the page, which take fewer lines than the words to come: every cell is then taken to need two lines
+         * of words (the most any phrase takes at these widths: Russian measured 2 at 320 and 360 px), so the row does not grow when they arrive (it grew 7 px and moved the chart with it). */
+        if (pscale && pscale !== 1) {
+          const gc = Array.from(ghostP.children);
+          const rows = gc.reduce((a, c, i) => (i === 0 || c.getBoundingClientRect().top > gc[i - 1].getBoundingClientRect().top + 1 ? a + 1 : a), 0);
+          const pw = ghostP.querySelector('.arena-vghost-pw');
+          const lh = pw ? parseFloat(getComputedStyle(pw).lineHeight) : 0;
+          const lab = gc.length ? parseFloat(getComputedStyle(gc[0], '::before').lineHeight) : 0;
+          if (lh > 0 && lab > 0) gh = Math.max(gh, rows * Math.max(44, lab + 2 * lh) + Math.max(0, rows - 1) * (parseFloat(gcs.rowGap) || 0));
+        }
+        ghostP.removeAttribute('data-lay'); ghostP.style.removeProperty('width');
+        const rcs = getComputedStyle(row);
+        if (gh > 0) {
+          const h = Math.ceil(gh + parseFloat(rcs.paddingTop) + parseFloat(rcs.paddingBottom)) + 'px';
+          if (row.style.getPropertyValue('--vrow-h') !== h) row.style.setProperty('--vrow-h', h);
+          if (cols && cols !== 'none' && row.style.getPropertyValue('--vcols') !== cols) row.style.setProperty('--vcols', cols);
+        }
       }
     }
     return;
   }
-  if (row) row.removeAttribute('data-vfit');
+  if (row) { row.removeAttribute('data-vfit'); row.style.removeProperty('--vrow-h'); row.style.removeProperty('--vcols'); }
   const inner = head.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
   const colGap = parseFloat(cs.columnGap) || 16;
   const w = (el: Element | null) => (el ? el.getBoundingClientRect().width : 0);
@@ -59,6 +84,9 @@ export function fitHeadPure(ghost: HTMLElement, ghostP: HTMLElement | null, C: H
 
 /* HOW MUCH WIDER THE LONGEST-WORD ROW IS IN A LANGUAGE THAN IN ENGLISH (the ghost row's total width, measured per language: ru 814 px, ko 512, zh 420, en 569). Used only for the first paint of a visitor whose language is stored in this browser but was not the one the server drew (see below). */
 export const LANGUAGE_WIDTH: Record<string, number> = { ru: 1.43, ko: 0.9, zh: 0.74 };
+/* THE SAME FOR THE PHONE ROW'S GHOST (its longest words with the phone labels, measured 2026-12-25 at 320, 360 and 390 px: ru 327 px, ko 135, zh 135, en 261). Without it the first paint of a Russian visitor whose language is only in this browser
+ * kept the row on one line and the fit made it two rows 2.2 s later, when the Russian words came: everything below moved 66 px (layout shift 0.149 at 320 px and 0.219 at 360 px). */
+export const PHONE_LANGUAGE_WIDTH: Record<string, number> = { ru: 1.25, ko: 0.52, zh: 0.52 };
 
 /* THE SCRIPT THAT FITS THE HEADER BEFORE THE FIRST PAINT. The Arena's body arrives in the page as a streamed chunk: its HTML is parsed into a hidden box first and moved into place by React's own swap script, which is the moment
  * the header gets a size. A MutationObserver (its callback runs before the next paint) waits for that, finds the ghost row (the desktop one, or the phone's own from 980 px down, where the desktop one is not drawn), and runs the fit: with the fonts the page has at that moment (the fallback font is sized to match the
@@ -67,10 +95,10 @@ export const LANGUAGE_WIDTH: Record<string, number> = { ru: 1.43, ko: 0.9, zh: 0
  * scaled by LANGUAGE_WIDTH of the stored language: a prediction for the first paint only. ArenaHeadFit then waits for the real words (it does not fit while the label table is loading) and its fit replaces the prediction.
  * `data-hfit-live` is set by ArenaHeadFit once its own fit has run from the visitor's words; from then on this script does nothing. */
 export function headFitBootScript(rendered: string): string {
-  return '(function(){try{var C=' + JSON.stringify(HEAD_FIT) + ',R=' + JSON.stringify(rendered) + ',W=' + JSON.stringify(LANGUAGE_WIDTH) + ',fit=' + fitHeadPure.toString() + ',done=false;'
+  return '(function(){try{var C=' + JSON.stringify(HEAD_FIT) + ',R=' + JSON.stringify(rendered) + ',W=' + JSON.stringify(LANGUAGE_WIDTH) + ',P=' + JSON.stringify(PHONE_LANGUAGE_WIDTH) + ',fit=' + fitHeadPure.toString() + ',done=false;'
     + 'function stored(){try{var s=localStorage.getItem("lhq_lang_v1");return s&&s!=="en"?s:"en"}catch(e){return "en"}}'
     + 'function run(){if(done)return;var g=document.querySelector(".arena-vghost"),gp=document.querySelector(".arena-vghost-p");if(!g||!(g.getClientRects().length||(gp&&gp.getClientRects().length)))return;var head=g.closest(".arena-head");if(!head||head.getAttribute("data-hfit-live"))return;if(!head.getClientRects().length&&getComputedStyle(head).display!=="contents")return;'
-    + 'var s=stored();fit(g,document.querySelector(".arena-vghost-p"),C,s!==R&&s!=="en"&&R==="en"?W[s]:1)}'
+    + 'var s=stored(),o=s!==R&&s!=="en"&&R==="en";fit(g,document.querySelector(".arena-vghost-p"),C,o?W[s]:1,o?P[s]:1)}'
     + 'var mo=new MutationObserver(run);mo.observe(document.documentElement,{childList:true,subtree:true});'
     + 'if(document.fonts&&document.fonts.addEventListener)document.fonts.addEventListener("loadingdone",run);'
     + 'function stop(){done=true;mo.disconnect()}window.addEventListener("load",function(){setTimeout(stop,4000)});setTimeout(stop,30000);run()}catch(e){}})();';

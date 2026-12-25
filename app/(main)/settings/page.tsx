@@ -242,11 +242,28 @@ export default function SettingsPage() {
   // this the button gave no indication anything was happening, same shape
   // as pwLoading below.
   const [signingOut,   setSigningOut]   = useState(false);
+  const [signOutAllError, setSignOutAllError] = useState('');   // J2: the global sign-out failed; this device is still signed in
 
   // ── Subscription / cancel-a-plan (#1396) ──
   // `provider` and `cancelAtPeriodEnd` are #1630 Step 1: which processor the row is on, and whether it is set to stop renewing.
-  type SubState = { role: string; lsStatus: string | null; currentPeriodEnd: string | null; hasSubscription: boolean; canCancel: boolean; provider?: string | null; cancelAtPeriodEnd?: boolean; canResume?: boolean; testMode?: boolean; plan?: string | null };
+  type SubState = { role: string; lsStatus: string | null; currentPeriodEnd: string | null; hasSubscription: boolean; canCancel: boolean; provider?: string | null; cancelAtPeriodEnd?: boolean; canResume?: boolean; testMode?: boolean; plan?: string | null; renewsAt?: string | null };
   const [sub, setSub] = useState<SubState | null>(null);
+  /* Back from the yearly checkout after a payment (`checkout=yearly`, or `status=succeeded` with a payment id): the subscription is read again every 6 s for two
+     minutes, then every 30 s for ten more, until the plan reads yearly, so the panel changes without a reload. */
+  const [subNonce, setSubNonce] = useState(0);
+  const [yearlyReturn, setYearlyReturn] = useState(false);
+  const [linkExpired, setLinkExpired] = useState(false);   // J5: back from an expired email-change link (auth callback, ?link=expired)
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    setLinkExpired(q.get('link') === 'expired');
+    const status = q.get('status');
+    setYearlyReturn((q.get('checkout') === 'yearly' && !status) || (status === 'succeeded' && /^pay_[A-Za-z0-9]+$/.test(q.get('payment') ?? '')));
+  }, []);
+  useEffect(() => {
+    if (!yearlyReturn || !sub || sub.plan === 'annual' || subNonce >= 40) return;
+    const id = window.setTimeout(() => setSubNonce((n) => n + 1), subNonce < 20 ? 6_000 : 30_000);
+    return () => window.clearTimeout(id);
+  }, [yearlyReturn, sub, subNonce]);
 
   useEffect(() => {
     if (!user) return;
@@ -270,7 +287,7 @@ export default function SettingsPage() {
     };
     void load();
     return () => { alive = false; if (timer) clearTimeout(timer); };
-  }, [user]);
+  }, [user, subNonce]);
 
   // Pure state -> view (lib/subscriptionPanel).
   const subView: SubPanelView | null = sub === null ? null : subscriptionPanelView(sub);
@@ -600,6 +617,7 @@ export default function SettingsPage() {
           <div className="st-field-value">{user?.email}</div>
         </div>
 
+        {linkExpired && <div className="st-note" role="status">{t('SETTINGS_EMAIL_LINK_EXPIRED')}</div>}
         <ChangeEmail />
 
         <div className="st-field">
@@ -692,6 +710,7 @@ export default function SettingsPage() {
         </button>
 
         <div style={{ marginTop: 12 }}>
+          {signOutAllError && <div className="login-error" role="alert" data-testid="login-error">{signOutAllError}</div>}
           {!confirmAll ? (
             <button type="button" className="st-signout-btn" data-testid="sign-out-all" disabled={signingOut} style={{ minHeight: 44 }} onClick={() => setConfirmAll(true)}>
               {t('SETTINGS_SIGN_OUT_ALL_BUTTON')}
@@ -709,8 +728,15 @@ export default function SettingsPage() {
                   onClick={async () => {
                     if (signingOut) return;
                     setSigningOut(true);
+                    setSignOutAllError('');
                     track.signOut();
-                    await signOutAllDevices();
+                    /* J2: only a sign-out that worked goes to /login. A failure stays here and says so: the other devices are still signed in. */
+                    const result = await signOutAllDevices().then(r => r, (e: unknown) => e ?? new Error('sign-out failed'));
+                    if (result === false || (result != null && typeof result === 'object')) {   // an error object of any kind is a failure
+                      setSigningOut(false);
+                      setSignOutAllError(t('SETTINGS_SIGN_OUT_ALL_FAILED'));
+                      return;
+                    }
                     window.location.assign('/login');   // a hard load, as for Sign out (#304)
                   }}
                 >
@@ -728,10 +754,13 @@ export default function SettingsPage() {
         <Section title={t('SETTINGS_SECTION_SUBSCRIPTION')}>
           <div className="st-field">
             <div className="st-field-label">{t('SETTINGS_SUB_PLAN_PRO')}</div>
-            {sub?.provider === 'whop' && (subView.kind === 'cancellable' || (subView.kind === 'cancelled' && sub.canResume)) ? (
+            {subView.kind === 'unpaid' ? (
+              <SubscriptionCancel unpaid cancelled={false} untilDate={null} testMode={sub?.testMode === true} plan={null} onChanged={() => {}} />
+            ) : sub?.provider === 'whop' && (subView.kind === 'cancellable' || (subView.kind === 'cancelled' && sub.canResume)) ? (
               <SubscriptionCancel
                 cancelled={subView.kind === 'cancelled'}
                 untilDate={subView.untilDate}
+                renewsAt={sub.renewsAt ?? null}
                 testMode={sub.testMode === true}
                 plan={sub.plan ?? null}
                 onChanged={(off) => setSub((s) => (s ? { ...s, cancelAtPeriodEnd: off, canCancel: !off, canResume: off } : s))}
@@ -748,9 +777,14 @@ export default function SettingsPage() {
                  membership): the cancel is then on Whop's own Orders page, which keeps paid time to the period end. */
               <>
                 <div className="st-field-value">{t('SETTINGS_SUB_ACTIVE')}</div>
+                {sub?.renewsAt && (
+                  <div className="st-desc" style={{ marginTop: 4 }}>
+                    {t('SETTINGS_SUB_RENEWS_ON', { date: formatPlanDate(sub.renewsAt, locale) })}
+                  </div>
+                )}
                 {subView.untilDate && (
                   <div className="st-desc" style={{ marginTop: 4 }}>
-                    {t('SETTINGS_SUB_RENEWS_ON', { date: formatPlanDate(subView.untilDate, locale) })}
+                    {t('SETTINGS_SUB_PAID_UNTIL', { date: formatPlanDate(subView.untilDate, locale) })}
                   </div>
                 )}
                 <a className="st-signout-btn" href={WHOP_MANAGE_URL} target="_blank" rel="noopener noreferrer" style={{ marginTop: 8, display: 'inline-block' }}>

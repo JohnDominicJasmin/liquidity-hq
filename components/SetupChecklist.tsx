@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { useCoversControl } from '@/lib/useCoversControl';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useOnboarding } from './OnboardingProvider';
 import { useAuth } from './AuthProvider';
 import { useLabels } from '@/lib/labels';
@@ -34,6 +34,7 @@ export default function SetupChecklist() {
     try { if (localStorage.getItem(DISMISS_KEY) === '1') setDismissed(true); } catch {}
   }, []);
   const router = useRouter();
+  const pathname = usePathname();
   /* THE PILL STEPS ASIDE FROM A CONTROL IT WOULD HIDE, at every width (page review at 1280: it sat over "Disclaimer" and "Terms of Use" in the footer). The open card is the trader's own and stays. */
   const pillRef = useRef<HTMLDivElement>(null);
   const covering = useCoversControl(pillRef, collapsed);
@@ -99,10 +100,10 @@ export default function SetupChecklist() {
             <div
               key={item.key}
               className={`ob-cl-row${done ? ' done' : ''}`}
-              onClick={() => !done && router.push(item.href)}
+              onClick={() => !done && pathname !== item.href && router.push(item.href)}   /* N2: already on that page: nothing is pushed */
               role={done ? undefined : 'button'}
               tabIndex={done ? -1 : 0}
-              onKeyDown={e => !done && e.key === 'Enter' && router.push(item.href)}
+              onKeyDown={e => !done && e.key === 'Enter' && pathname !== item.href && router.push(item.href)}
             >
               <span className="ob-cl-chk">{done ? '✓' : '○'}</span>
               <span className="ob-cl-lbl">{t(item.labelKey)}</span>

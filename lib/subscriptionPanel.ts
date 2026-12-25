@@ -31,7 +31,8 @@ export type SubPanelView =
   | { kind: 'cancelled'; untilDate: string | null } // cancelled: access until untilDate (null if past/unknown)
   | { kind: 'managed' }                            // pro with no LS subscription (admin/pre-column grant)
   | { kind: 'providerManaged'; untilDate: string | null } // pro via Whop, renewing: status, renewal date, and where to cancel
-  | { kind: 'active' };                            // pro, LS-backed, but not cancellable (e.g. no API key)
+  | { kind: 'active' }                             // pro, LS-backed, but not cancellable (e.g. no API key)
+  | { kind: 'unpaid' };                            // free after the paid period, Whop membership open with a failed renewal: card update and Cancel
 
 /** A date string only when it is parseable AND in the future - never a past
  *  "access until <yesterday>" (QA #1435). */
@@ -48,7 +49,9 @@ export function subscriptionPanelView(sub: SubPanelInput, nowMs: number = Date.n
   // already run out must be hidden, not shown "access continues until your period
   // ends". A pro-cancelled-in-grace user is still role 'pro' (Fix A), so they pass
   // this and reach the cancelled branch below.
-  if (sub.role !== 'pro') return { kind: 'hidden' };
+  /* Past the paid period with a Whop membership still open (GET /api/subscription sets canCancel only then): Free, but with the card update and
+     Cancel, because Whop may still charge it. */
+  if (sub.role !== 'pro') return sub.provider === 'whop' && sub.canCancel ? { kind: 'unpaid' } : { kind: 'hidden' };
   /* A PROVIDER-BACKED Pro, which since 2026-10-28 means every paying customer there is (#1630 Step 1).
    *
    * THE BUG THIS FIXES, and it was live on production the day payments opened. A Whop subscriber has no `ls_subscription_id` - Lemon

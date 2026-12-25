@@ -19,7 +19,8 @@ test('C1. every save goes through ONE promise chain: a save starts only when the
 });
 test('C4. a 4xx other than 401/408/429 is a PERMANENT refusal: no retry, the keys are released, the error shows, and "Try again" is not offered', () => {
   once('if (res.status >= 400 && res.status < 500 && res.status !== 401 && res.status !== 408 && res.status !== 429) permanentRefusal = true;', 'the refusal test (401, 408, 429 stay retryable)');
-  once('isCancelled: () => permanentRefusal || !!signal?.aborted,', 'the retry loop stops at once on a refusal');
+  /* RE-ANCHORED 2026-12-25 (#3589 S4): the loop also stops when the account changed (the save is someone else's edit then); a refusal still stops it at once */
+  once('isCancelled: () => permanentRefusal || accountChanged || otherAccount() || !!signal?.aborted,', 'the retry loop stops at once on a refusal');
   const at = src.indexOf('if (permanentRefusal) {'); assert.ok(at > 0, 'CONTROL: the refusal block was not found');
   const block = src.slice(at, src.indexOf('return false;', at) + 14);
   for (const [needle, label] of [['for (const key of Object.keys(partial)) delete stuck[key];', 'the refused keys lose their unconfirmed protection'], ['lastFailedRef.current = null;', 'no Try again for a patch the server refuses every time'], ["setSaveStatus('error');", 'the existing error state still shows'], ['return false;', 'the save reports failure']] as const) assert.ok(block.includes(needle), `inside the refusal block: ${label}`);

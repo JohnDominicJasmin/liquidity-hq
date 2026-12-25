@@ -4146,6 +4146,8 @@ button.mb-brief-btn:disabled:not(.loading) { opacity: 1; background: var(--bg3);
 .strat-call-host { display: flow-root; }
 /* The box = top margin 8 + the call block + gap 4 + the explainer row (one caption line) + gap 4 + the caption (caption x 1.35). The same at every width because the call block is. PROVISIONAL until QA's gate measures it. */
 html[data-strat="1"] .strat-call-host { min-height: calc(8px + var(--strat-call-dyn) + 4px + var(--fs-caption) * 1.2); }
+/* THE "NO STRATEGY PICKED" NOTE'S ROOM (components/StrategyPanel.tsx, `.strat-auto-note`): kept, hidden, from the first paint, so it appears in place when the settings load. Not kept when the cached settings hold a strategy: the note will not come, and the call box above takes that room. */
+html[data-strat="1"] .strat-auto-note[aria-hidden="true"] { display: none; }
 /* The Arena's Set Alert placeholder while the session resolves: drawn (disabled) only for a visitor with a stored session, so the button row has its final shape from the first paint. */
 .arena-set-alert-pending { display: none; }
 html[data-sess="1"] .arena-set-alert-pending { display: revert; }
@@ -10258,7 +10260,8 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-below-chart { display: contents; }
   .arena-ws-rail > * { order: 60; }
   /* THE FIRST-VISIT SOUND QUESTION IS NEAR THE END OF THE COLUMN (CLS, QA 2026-12-22: it arrives after the settings load, and above the Confluence score it pushed the score, the read panel and Ask AI down 92 px). Under the read it moves only Ask AI. */
-  .arena-ws-rail > [data-pane="ai-read"][data-seq="1"], .arena-ws-rail > [data-pane="ai-read"][data-seq="1"] > * { order: 90; }
+  /* THE FIRST-VISIT SOUND QUESTION COMES AFTER THE ASK BUTTON (PM, 2026-12-24): it arrives about a second after the first paint, and above the Ask button it pushed that button 98 px down (0.013 at 981 px). Below it, nothing that is on screen moves when it arrives. */
+  .arena-ws-rail > [data-pane="ai-read"][data-seq="1"], .arena-ws-rail > [data-pane="ai-read"][data-seq="1"] > * { order: 1000; }
   .arena-below-chart > [data-arena-part="read-buttons"] { order: 10; }
   /* The row is 138 px once Set alert arrives (it wraps to a third line in the 320 px column); the room is kept from the first paint. */
   .arena-ws-rail .arena-run-row { min-height: 138px; align-content: flex-start; }
@@ -10284,6 +10287,8 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
 /* THE HEADER STRIP: title, coin picker with price and change and health, the verdict row, "How this page works". Sticky under the app bar. Below 981 px: `display: contents`, the verdict row is not drawn. */
 .arena-head { display: contents; }
 .arena-verdicts, .arena-head-px, .arena-head-health, .arena-vghost, .arena-vghost-p { display: none; }
+/* a verdict's leading mark, its space and its first word never break apart (components/ArenaVerdictRow.tsx) */
+.arena-verdict-keep { white-space: nowrap; }
 @media (min-width: 981px) {
   .app-content:has(.arena-route) { padding-top: calc(var(--appbar-h) + var(--strip-h) + var(--banner-h) + var(--ticker-h) + 8px); }
   .arena-head { display: flex; align-items: center; gap: 16px; position: sticky; top: calc(var(--appbar-h) + var(--strip-h) + var(--banner-h) + var(--ticker-h)); z-index: 30; min-height: 52px; padding: 0 12px; margin: 0 0 6px; background: var(--bg2); }
@@ -10729,11 +10734,19 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   .arena-vghost-p { display: flex; position: fixed; top: 0; left: 0; visibility: hidden; pointer-events: none; gap: 0; contain: layout style; }
   .arena-vghost-pc { display: flex; flex-direction: column; width: min-content; }
   .arena-vghost-pc::before { content: attr(data-l); font-size: 11px; line-height: 1.35; white-space: nowrap; }
-  .arena-vghost-pc::after { content: attr(data-m); font-size: 13px; line-height: 1.25; font-weight: 600; overflow-wrap: break-word; }
-  /* the five cells do not fit side by side in this language and width: two rows, the height of both reserved from the start */
-  .arena-head > .arena-verdicts[data-vfit="wrap"] { flex-wrap: wrap; row-gap: 4px; min-height: 120px; align-content: flex-start; }   /* two rows of cells whose words may take three lines on a wide system font (measured 117.6 px at 360 px with letters 1.4 px wider) */
-  /* packed by the width of the longest WORD, not of the whole phrase (the phrase width put only two cells on a row and made a third row on wide system fonts) */
-  .arena-head > .arena-verdicts[data-vfit="wrap"] > .arena-verdict { flex: 1 1 min-content; }
+  /* every phrase of the cell in the same place: the cell is as wide as its longest word and as tall as its tallest phrase */
+  .arena-vghost-ps { display: grid; }
+  /* the size is on the phrase itself, not only on its text: the line box takes its height from the element (the page's 24 px line otherwise) */
+  .arena-vghost-pw { grid-area: 1 / 1; font-size: 13px; line-height: 1.25; font-weight: 600; overflow-wrap: break-word; }
+  .arena-vghost-pw::after { content: attr(data-m); }
+  /* for one measurement (lib/arenaHeadFit.ts): the ghost laid out exactly like the row below */
+  .arena-vghost-p[data-lay="wrap"] { display: grid; grid-template-columns: repeat(3, minmax(min-content, 1fr)); gap: 4px 6px; }
+  .arena-vghost-p[data-lay="wrap"] > .arena-vghost-pc { width: auto; min-height: 44px; }
+  /* THE FIVE CELLS DO NOT FIT SIDE BY SIDE in this language and width (Russian up to 360 px): two rows of three columns, the cells in the same places whatever they say, so the row never goes back to one line and leaves its second
+   * row empty (PM, 2026-12-25: a 70 px strip at 360 px when the row reserved 120 px and the words took one line). The height kept is the ghost's, measured with the longest phrase of every cell in these columns (--vrow-h, --vcols);
+   * 120 px only if the fit has not run. Columns as wide as the longest WORD, not the whole phrase (the phrase width made a third row on wide system fonts). */
+  .arena-head > .arena-verdicts[data-vfit="wrap"] { display: grid; grid-template-columns: var(--vcols, repeat(3, minmax(min-content, 1fr))); gap: 4px 6px; min-height: var(--vrow-h, 120px); align-content: start; }
+  .arena-head > .arena-verdicts[data-vfit="wrap"] > .arena-verdict { min-width: 0; }
   .arena-verdict[data-tone="bull"] .arena-verdict-text { color: var(--green-fg, var(--green)); }
   .arena-verdict[data-tone="bear"] .arena-verdict-text { color: var(--red); }
   .arena-verdict[data-tone="warn"] .arena-verdict-text { color: var(--amber); }
@@ -10805,6 +10818,12 @@ body:has([data-offline-page]) .gchat-fab, body:has([data-offline-page]) .ob-chec
   [data-theme="light"][data-design="terminal"] .arena-term-wrap .arena-run-row > button.arena-quick-btn { background: #c99212 !important; background-clip: content-box !important; }
   [data-theme="light"][data-design="terminal"] .arena-term-wrap .arena-run-row > button.arena-quick-btn:has(.arena-ico-lock) { background: #f3e6c2 !important; background-clip: content-box !important; color: #7a5600 !important; }
   [data-theme="light"][data-design="terminal"] .arena-term-wrap .arena-run-row > button .arena-ico-lock { color: #8f4508; }
+  /* A BUTTON THAT CANNOT RUN NOW LOOKS IT (PM's review, 2026-12-25: the rule above sets opacity 1, so a disabled or used-up button looked live). Same square, a muted ground and a
+     muted glyph, no transparency; a locked button keeps its lock look. The glyph stays at least 4.5 to 1 on its square, because a used-up button can still be tapped (it says why). */
+  [data-design="terminal"] .arena-term-wrap .arena-run-row > button:is(:disabled, [aria-disabled="true"], .arena-used-up):not(:has(.arena-ico-lock)) { background: #15181d !important; background-clip: content-box !important; color: #8a93a0 !important; }
+  [data-design="terminal"] .arena-term-wrap .arena-run-row > button.arena-quick-btn:is(:disabled, [aria-disabled="true"], .arena-used-up):not(:has(.arena-ico-lock)) { background: #2a2415 !important; background-clip: content-box !important; color: #b39a5c !important; }
+  [data-theme="light"][data-design="terminal"] .arena-term-wrap .arena-run-row > button:is(:disabled, [aria-disabled="true"], .arena-used-up):not(:has(.arena-ico-lock)) { background: #eceef1 !important; background-clip: content-box !important; color: #5f6673 !important; }
+  [data-theme="light"][data-design="terminal"] .arena-term-wrap .arena-run-row > button.arena-quick-btn:is(:disabled, [aria-disabled="true"], .arena-used-up):not(:has(.arena-ico-lock)) { background: #f4ecd6 !important; background-clip: content-box !important; color: #7d6528 !important; }
   .arena-head > [data-testid="scanner-trigger"] { padding-right: 6px; box-sizing: border-box; }
   .arena-head > [data-testid="scanner-trigger"] > div:first-child { min-width: 0; max-width: 100%; }
   .arena-head > [data-testid="scanner-trigger"] > div:first-child > span[aria-hidden="true"]:last-child { display: none; }

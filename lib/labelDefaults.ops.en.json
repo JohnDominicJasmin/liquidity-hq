@@ -168,6 +168,8 @@
   "OPS_CONFIG_LOADING": "Loading…",
   "OPS_CONFIG_ERR_OWNER_ONLY": "Owner only",
   "OPS_CONFIG_SAVE_FAILED": "Save failed.",
+  "OPS_CHANGE_MAY_NOT_BE_SAVED": "The server did not answer, so the change may not have been saved. The page now shows what is saved.",
+  "OPS_TEAM_LOAD_FAILED": "The team list could not be loaded. Reload the page to try again.",
   "OPS_CONFIG_SAVE_SUCCESS": "Saved. Live app picks it up within ~15s.",
   "OPS_CONFIG_MAINTENANCE_TITLE": "Maintenance mode",
   "OPS_CONFIG_MAINTENANCE_ON_BADGE": "ON",

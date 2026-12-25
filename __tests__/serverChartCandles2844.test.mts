@@ -8,6 +8,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { candleCacheSize, clearCandleCache, fetchChartCandles, fetchRibbonCandles } from '../lib/ribbonCandles.ts';
 import { chartFromCandles } from '../lib/arenaChartServer.ts';
+import * as nodeModule from 'node:module';
+import { inArenaUnit, arenaPriceUnit } from '../lib/coins.ts';
+const stripTypeScriptTypes = (nodeModule as unknown as { stripTypeScriptTypes: (code: string) => string }).stripTypeScriptTypes;
 
 const HOUR = 3_600_000, open = Math.floor(Date.now() / HOUR) * HOUR;
 const world = { live: 100, binance: 'ok' as 'ok' | 'down' | 'empty', asked: [] as string[] };
@@ -50,9 +53,19 @@ test('F3. Bybit when Binance cannot answer, and nothing cached', async () => {
   assert.equal(candleCacheSize(), 0);
 });
 
-test('F4. only the server chart uses it, and the switch is ON by default; GROK_SERVER_CHART=0 turns it off (#3146, owner yes 2026-12-09)', () => {
+test('F4. only the server chart uses it, and the switch is ON by default; GROK_SERVER_CHART=0 turns it off (#3146, owner yes 2026-12-09)', async () => {
   const route = readFileSync(new URL('../app/api/grok/route.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-  assert.ok(route.includes('chartFromCandles(tf, await fetchChartCandles(coin, tf as EMASignalTF))'));
+  /* RE-ANCHORED for #3587 (T3): the server chart's candles are handed over in the ARENA's price (a 1000x contract in its own unit), whatever the helper spells it as. The line that builds the chart is CUT OUT of the route and run with the real inArenaUnit and a stand-in
+     fetchChartCandles that answers per-token candles; the chart builder is a recorder, so what it is handed is what is read. */
+  const m = /const built = [^\n]*;/.exec(route); assert.ok(m, 'CONTROL re-point: the line that builds the server chart was not found');
+  const run = new Function(`${stripTypeScriptTypes(`async function _t(coin, tf, chartFromCandles, inArenaUnit, fetchChartCandles, arenaPriceUnit) {${m![0]}\nreturn built;}`)}\nreturn _t;`)() as (...v: unknown[]) => Promise<unknown>;
+  for (const [coin, tokenPx] of [['btc', 71_000], ['pepe', 0.0000038], ['sats', 0.000042]] as const) {
+    let handed: Array<{ open: number; high: number; low: number; close: number }> = [];
+    const perToken = async () => Array.from({ length: 5 }, (_, i) => ({ time: i, open: tokenPx, high: tokenPx * 1.01, low: tokenPx * 0.99, close: tokenPx * (1 + i / 1000), volume: 1 }));
+    try { await run(coin, '1h', (_tf: string, c: typeof handed) => { handed = c; return {}; }, inArenaUnit, perToken, arenaPriceUnit); } catch (e) { if (e instanceof ReferenceError) assert.fail(`CONTROL re-point: ${e.message}`); throw e; }
+    const want = tokenPx * arenaPriceUnit(coin);
+    assert.ok(handed.length === 5 && Math.abs(handed[0].open - want) / want < 1e-9, `${coin}: the server chart was handed candles at ${handed[0]?.open} where the Arena's price is ${want}`);
+  }
   assert.equal(route.split('fetchChartCandles(').length - 1, 1);
   assert.ok(route.includes('await fetchRibbonCandles(coin, tf as EMASignalTF, Date.now(), 400)'));
   assert.ok(route.includes("if (process.env.GROK_SERVER_CHART !== '0' && coin"), 'the server chart is no longer on by default');

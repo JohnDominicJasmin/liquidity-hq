@@ -54,7 +54,9 @@ export function detectSupplyDemand(candles: readonly OHLCV[], ctx: StrategyConte
       const touched = up ? x.low <= zHi : x.high >= zLo;
       if (!touched) continue;
       const rejected = up ? x.close > zHi : x.close < zLo;               // first touch decides: used once
-      if (rejected && k >= n - FRESH_BARS && (!best || k > best.k)) best = { k, up, zHi, zLo, baseTs: base.time };
+      /* A CALL ENDS WHEN A LATER CLOSED CANDLE BREAKS ITS OWN LEVEL (the zone's far side, params.inv; PM's review 2026-12-25, the same rule as vwapReclaim): the strategy then waits. */
+      const ended = candles.slice(k + 1).some(y => (up ? y.close < zLo : y.close > zHi));
+      if (rejected && !ended && k >= n - FRESH_BARS && (!best || k > best.k)) best = { k, up, zHi, zLo, baseTs: base.time };
       break;
     }
     /* the loop above stops at the first touch, so a zone used once and closed through LATER is checked here: a dead zone is never drawn as one being watched */
