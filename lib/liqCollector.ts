@@ -17,6 +17,7 @@ import { BINANCE_SYMS, BYBIT_SYMS, symbolDenominationFactor } from './coins.ts';
 import { getSupabaseAdmin } from './supabase-admin.ts';
 import { T } from './tables.ts';
 import { reportHealth } from './apiHealth.ts';
+import { liqEventTs } from './liqEventTs.ts';
 
 /** Same floor the browser used (LiqFeed MIN_SHOW): smaller liquidations are noise for the clusters and are not stored. */
 export const LIQ_MIN_USD = 10_000;
@@ -45,11 +46,9 @@ export function coinFromSymbol(sym: string): string {
   return sym.replace(/^\d+/, '').replace(/USDT$|BUSD$|USDC$/, '');
 }
 
-/** The exchange's own event time when it sent a sane one, else the receipt time. The EXCHANGE time is what makes a restart overlap (two processes briefly both subscribed) produce the same key for the same liquidation, which the unique index then drops. */
-function eventTs(raw: unknown, receivedAt: number): number {
-  const n = Number(raw);
-  return Number.isFinite(n) && n > 0 && Math.abs(n - receivedAt) < 60 * 60 * 1000 ? Math.round(n) : receivedAt;
-}
+/** The exchange's own event time when it sent a sane one, else the receipt time. The EXCHANGE time is what makes a restart overlap (two processes briefly both subscribed) produce the same key for the same liquidation, which the unique index then drops.
+ *  The rule lives in lib/liqEventTs.ts so the browser feed stamps its live events the same way and can match them against the stored rows. */
+const eventTs = liqEventTs;
 
 function toRow(sym: string, side: 'LONG' | 'SHORT', usd: number, price: number, source: 'BN' | 'BB', ts: number): LiqRow | null {
   if (!sym || !Number.isFinite(usd) || !Number.isFinite(price) || price <= 0 || usd < LIQ_MIN_USD) return null;
