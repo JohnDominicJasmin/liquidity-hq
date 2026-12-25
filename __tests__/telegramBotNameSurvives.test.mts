@@ -4,7 +4,7 @@
  *       a second success inside 6 h with the same name writes nothing; a changed name writes at once; a failed write changes nothing for the caller and the next due success writes again
  *   F1  Telegram failing (a TypeError, or an answer without ok:true) and NO good answer in memory: the row is read (once a minute at most): under 24 h: 200 ok:true with the name, webhook_ok true, x-data-stale 1 and x-data-age-ms from the STORED time;
  *       24 h to 7 days: 503 ok:false WITH username and first_name; over 7 days, v != 1, a username that is not [A-Za-z0-9_]{3,64}, at in the future, at not a number, no row, a read error: 503 with no name
- *   F2  with a good answer in memory the row is not read; an in-memory answer older than 24 h still gives its name (to 7 days) with ok:false
+ *   F2  with a good answer in memory (under 24 h) the row is not read; an in-memory answer older than 24 h makes the route read the row (owner 2026-12-25) and still gives its name (to 7 days) with ok:false
  *   F3  a live success always replaces a stored or served answer (and a changed name is stored at once)
  *   R1  refreshStoredBotInfo(): production only; one getMe per 24 h however many calls; an hour's retry after a failed getMe; never throws, never awaits
  *   I1  the market ingest route calls it inside a try, before the feeds, not awaited, and answers 200 whatever it does
@@ -149,7 +149,7 @@ const failingProbe = async (load: LoadR): Promise<string[]> => {
     const hasName = typeof got.body.username === 'string' && got.body.username.length > 0;
     if (hasName !== c.name) bad.push(`${c.label}: name ${hasName ? 'present' : 'absent'}, expected ${c.name ? 'present' : 'absent'}`);
     if (c.name && NAMED.some((k) => typeof got.body[k] !== 'string')) bad.push(`${c.label}: username and first_name must both be there`);
-    if (c.status === 200 && got.body.webhook_ok !== true) bad.push(`${c.label}: webhook_ok is not true`);
+    if (got.body.webhook_ok === true) bad.push(`${c.label}: webhook_ok is true although nothing checked it (owner 2026-12-25: a stored or unchecked answer never claims true)`);
     if (c.stale) {
       if (got.headers.get('x-data-stale') !== '1') bad.push(`${c.label}: no x-data-stale: 1`);
       const age = Number(got.headers.get('x-data-age-ms')); const want = Date.now() - (stAt ?? 0);
@@ -171,7 +171,7 @@ const memoryProbe = async (load: LoadR): Promise<string[]> => {
   if (world.reads) bad.push(`with an answer in memory the row was read (${world.reads} reads)`); if (f.status !== 200 || f.headers.get('x-data-stale') !== '1') bad.push(`the answer in memory was not served as stale: ${f.status}`);
   /* older than 24 h: the name still, ok false, to 7 days */
   offset += 25 * HOUR; const g = await get(r); if (g.status !== 503 || g.body.ok !== false || g.body.username !== 'LiquidityHQ_bot') bad.push(`an answer in memory 25 h old: ${g.status} ${JSON.stringify(g.body)}, expected 503 ok:false with the name`);
-  if (world.reads) bad.push('an old answer in memory made the route read the row');
+  if (!world.reads) bad.push('a live answer in memory over 24 h old did not make the route read the stored row (owner 2026-12-25: a stored name is used when the last live answer is older than 24 hours)');
   offset += 7 * DAY; const h = await get(r); if (h.body.username) bad.push('an answer in memory older than 7 days still gave its name');
   void ok; r = await load(); return bad;
 };
