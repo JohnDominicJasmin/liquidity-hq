@@ -167,14 +167,7 @@ test('H3d. 250 rows too old to price do not block newer ones', async () => {
   const resolved = new Set(calls.flatMap((c) => c.args.p_rows.map((x) => x.id)));
   assert.ok([...resolved].some((id) => id > 250), `the 250 old unpriceable rows fill the 200-row read every run: no newer row was resolved (resolved: ${resolved.size})`);
 });
-/* KNOWN GAP, reported to PM and Dev 25 Dec (todo = shown, does not fail the run): 250 rows INSIDE the 40-day window that cannot be priced (a delisted coin) are the oldest due rows, fill the 200-row read and still block newer ones. */
-test('H3e. KNOWN GAP: 250 unpriceable rows inside the window still block newer ones', { todo: true }, async () => {
-  const calls: { args: { p_hours: number; p_rows: { id: number }[] } }[] = [];
-  const rows = [...fires(250), ...fires(50, 251)];
-  await runResolve({ db: resolverDb(rows, calls as never), fetchPrices: async () => ({ btc: 100 }), loadPrices: async () => (row) => (row.id > 250 ? 101 : null) });
-  const resolved = new Set(calls.flatMap((c) => c.args.p_rows.map((x) => x.id)));
-  assert.ok([...resolved].some((id) => id > 250), 'no newer row was resolved');
-});
+/* NOT A TASK (PM, 25 Dec): 250 unpriceable rows INSIDE the 40-day window would be the oldest due rows and fill the 200-row read. On live no row older than three days is unpriced and a removed coin leaves only its last day or two of fires, far below 200, so no test is written for it. */
 
 /* ───────────── H4 ───────────── */
 test('H4a. the hourly stablecoin refresh reads the source, not the day-old in-memory copy', async (t) => {
