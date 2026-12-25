@@ -7,6 +7,8 @@ import { classifyNews, GEO_KEYWORDS, hasAnyKeyword } from '@/lib/classify';
 import { fetchAllFeeds, fetchFinnhubCategory } from '@/lib/newsFeeds';
 import { recordApiHealth, healthError, type HealthReport } from '@/lib/apiHealth';
 import { dedupKey, identitiesOf } from '@/lib/newsDedup';
+import { heldIdentities, rememberStored } from '@/lib/newsHeld';
+import { pushRecentNews } from '@/lib/newsRecent';
 import { T } from '@/lib/tables';
 
 // Scheduled owner of the news pipeline. Every open tab used to run this work
@@ -35,27 +37,7 @@ function matchesGeo(text: string): boolean {
   return GEO_KEYWORDS.some(g => hasAnyKeyword(text, g.kw));
 }
 
-/* THE ROWS ALREADY HELD, ALL OF THEM OR NONE (hunt N1). A plain read is cut off at 1000 rows by the database, and its error used to be ignored, so a failed or partial read meant "nothing held" and a story already stored
-   under its other identity went in a second time. This pages through the window and answers null when ANY page failed or the window is implausibly large: the caller then stores nothing this run (the feeds still hold
-   the stories a minute later) instead of guessing. */
-const HELD_PAGE = 1000;
-const HELD_MAX_PAGES = 10;
-async function readHeld(sb: ReturnType<typeof getSupabaseAdmin>, fromIso: string): Promise<Set<string> | null> {
-  const held = new Set<string>();
-  for (let page = 0; page < HELD_MAX_PAGES; page++) {
-    const { data, error } = await sb
-      .from(T.news)
-      .select('headline, link')
-      .gte('published_at', fromIso)
-      .order('published_at', { ascending: false })
-      .order('dedup_key')
-      .range(page * HELD_PAGE, page * HELD_PAGE + HELD_PAGE - 1);
-    if (error) return null;
-    for (const r of data ?? []) for (const id of identitiesOf(r.headline ?? '', r.link)) held.add(id);
-    if ((data?.length ?? 0) < HELD_PAGE) return held;
-  }
-  return null;
-}
+/* THE ROWS ALREADY HELD (hunt N1, and #1651 egress): lib/newsHeld.ts keeps their identities in memory between runs and asks only for the rows created since the last run; all of them or none, whole again every 6 hours. */
 
 export async function POST(req: Request) {
   if (!checkCronAuth(req)) {
@@ -214,7 +196,7 @@ export async function POST(req: Request) {
     // this window can still insert the same story twice, exactly as before.
     // The key still guards the exact-key case, so nothing regresses; this only
     // catches what the key structurally cannot see.
-    const held = await readHeld(sb, new Date(cutoff * 1000).toISOString());
+    const held = await heldIdentities(sb, new Date(cutoff * 1000).toISOString());
     if (!held) {
       await finish(false, 'could not read the stored window - nothing stored this run', 0);
       return apiError('news/ingest', new Error('held read failed'), 500, 'News dedup read failed');
@@ -236,6 +218,11 @@ export async function POST(req: Request) {
         return apiError('news/ingest', error, 500, 'News insert failed');
       }
       inserted = data?.length ?? 0;
+      if (inserted > 0) {
+        rememberStored(rows);          // known to the next run at once
+        const stored = new Set((data ?? []).map(d => d.dedup_key));
+        pushRecentNews(rows.filter(r => stored.has(r.dedup_key)));   // the list the browsers read gets them at once, or is dropped (lib/newsRecent.ts)
+      }
     }
     await finish(true, `${inserted} new of ${rows.length} checked`, inserted);
 

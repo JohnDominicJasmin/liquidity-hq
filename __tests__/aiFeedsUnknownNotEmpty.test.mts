@@ -19,11 +19,13 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import * as nodeModule from 'node:module';
 import { NextRequest } from 'next/server';
 import { utcStamp, ageText } from '../lib/promptTime.ts';
 import { appPath, appRel } from './_appPath.mts';
 
 const read = (rel: string) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').split(/\r?\n/).join('\n');
+const stripTypeScriptTypes = (nodeModule as unknown as { stripTypeScriptTypes: (source: string) => string }).stripTypeScriptTypes;
 const stripTsComments = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 const ARENA = stripTsComments(read(appPath('app/arena/page.tsx')));
 const once = (re: RegExp, label: string) => {
@@ -186,8 +188,9 @@ test('E3. nothing usable from SoSoValue: every field is null, never a zero or an
 
 /* ── 3. NewsProvider: a failed news read leaves alertsLoaded false (#1668 item B) ── */
 
-/* `hydrateNews` lives inside NewsProvider's effect, so it is cut out of the current source (its one TypeScript cast removed) and run with a
- * stand-in Supabase query and spies for ingestRow / setAlertsLoaded. Before the fix it called setAlertsLoaded(true) whatever the read
+/* `hydrateNews` lives inside NewsProvider's effect, so it is cut out of the current source (EVERY TypeScript type removed with node:module's stripTypeScriptTypes: since #3512 the body has `let fromRoute: NewsRow[] | null`,
+ * `as { rows?: unknown } | null`, `as NewsRow[]` and `as { stale?: unknown }`, and a regex that removed one cast left a SyntaxError that took N1, N2 and N5 down) and run with a stand-in Supabase query, a fetch
+ * for which /api/news/recent cannot be reached (the PR's own words: then "the direct read below runs exactly as it did before", and that direct read is what these cells are about), and spies for ingestRow / setAlertsLoaded. Before the fix it called setAlertsLoaded(true) whatever the read
  * returned, so a timed-out query (data null) reached the Arena prompt as "No recent alerts". */
 const PROVIDER = stripTsComments(read('components/NewsProvider.tsx'));
 const providerOnce = (re: RegExp, label: string) => {
@@ -195,7 +198,7 @@ const providerOnce = (re: RegExp, label: string) => {
   assert.equal(all.length, 1, `${label}: found ${all.length} times, not once - re-read the current components/NewsProvider.tsx`);
   return all[0];
 };
-const HYDRATE_SRC = providerOnce(/const hydrateNews = (async \(\) => \{[\s\S]*?\n {4}\});\n/, 'hydrateNews')[1].replace(/ as NewsRow\[\] \| null/, '');
+const HYDRATE_SRC = stripTypeScriptTypes(providerOnce(/const hydrateNews = (async \(\) => \{[\s\S]*?\n {4}\});\n/, 'hydrateNews')[1]);
 
 /* THE INJECTED SCOPE, as one list that both `hydrate` and N0 read.
  *
@@ -209,7 +212,9 @@ const HYDRATE_SRC = providerOnce(/const hydrateNews = (async \(\) => \{[\s\S]*?\
  * `providerOnce` already fails CLOSED on a rename: it asserts exactly one match and complains by
  * name. This list failed OPEN on a new dependency, which is the harder direction to notice. N0 below
  * closes that, and keeping one array is what stops the two from drifting again. */
-const INJECTED = ['sb', 'T', 'live', 'ingestRow', 'setAlertsLoaded', 'setAlertsFailed'] as const;
+const INJECTED = ['sb', 'T', 'live', 'ingestRow', 'setAlertsLoaded', 'setAlertsFailed', 'fetch'] as const;
+/* the `fetch` the body sees: the route answers nothing, so the body takes its direct read through `sb` (the only read the cells below stand in for) */
+const routeDown = (): Promise<Response> => Promise.reject(new Error('stand-in: /api/news/recent is not reachable'));
 
 async function hydrate(answer: { data: unknown; error: unknown }) {
   const ingested: unknown[] = [], loaded: unknown[] = [], failed: unknown[] = [];
@@ -220,7 +225,7 @@ async function hydrate(answer: { data: unknown; error: unknown }) {
      the value would be the same shape of defect this file exists to catch. */
   const fn = new Function(...INJECTED, `return (${HYDRATE_SRC});`)(
     q, { news: 'lhq_news' }, true, (row: unknown) => ingested.push(row),
-    (v: unknown) => loaded.push(v), (v: unknown) => failed.push(v)) as () => Promise<void>;
+    (v: unknown) => loaded.push(v), (v: unknown) => failed.push(v), routeDown) as () => Promise<void>;
   await fn();
   return { ingested, loaded, failed };
 }
