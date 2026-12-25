@@ -263,9 +263,9 @@ test('M1. planted defects (Dev\'s list and more): each turns its probe red; the 
     /* T1 (server PR): the 24-hour limit on an ok:true answer is applied TWICE (when the stored row is turned into the answer, and again where the answer is used, line `if (lastGood && Date.now() - lastGood.at < LAST_GOOD_MAX_MS)`), so removing either copy alone cannot change an answer (the restore at the top of the request replaces an old answer before it is used): neither single planted defect is observable and both are left out; the 24-hour rule itself is pinned by S1 (an answer older than 24 hours does not shadow a newer stored name) and by the "row read although an answer is in memory" defect below. */
     ['the row is read on every request', 'Date.now() - storeReadAt < 60_000', 'false', [failingProbe]],
     ['the row is read although an answer is in memory', 'if (!lastGood || Date.now() - lastGood.at >= LAST_GOOD_MAX_MS) await restoreFromStore();', 'await restoreFromStore();', [memoryProbe]],
-    ['a live success does not replace the answer', 'lastGood = { at: Date.now(), info };\n  if (storesBotInfo()', 'if (storesBotInfo()', [replaceProbe]],
+    ['a live success does not replace the answer', 'lastGood = { at: Date.now(), info };\n  storedName = null;', 'storedName = null;', [replaceProbe]],
     /* T1 (server PR): the route applies the 7-day limit itself when it picks the newest name, so the planted defect moved from the library's own limit to the route's filter */
-    ['no 7-day limit on a stored name (the route\'s filter)', 'Date.now() - k.at < BOT_NAME_MAX_MS', 'true', [failingProbe]],
+    ['no 7-day limit on a name (the route\'s filter)', 'Date.now() - k.at < BOT_NAME_MAX_MS', 'true', [memoryProbe]],   /* a stored row older than 7 days is already refused by the library (parseStored), so the filter is observable only on the in-memory answer: memoryProbe, its last step */
     ['the stored name is not stored on a changed name', 'if (storesBotInfo() && username) storeBotIfDue(username, firstName);', '', [replaceProbe, writeProbe]],
   ];
   const libFile = (code: string) => put(`lib/.mut-tbi-${made.length}.ts`, code);
