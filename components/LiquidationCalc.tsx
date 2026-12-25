@@ -12,11 +12,17 @@ import { capInput } from '@/lib/calcInput';
 type Dir = LiqDir;
 
 function fmtP(v: number) {
+  // B5 (PM's review, 2026-12-25): under $1 about four significant digits (PEPE 0.0000043, DOGE 0.1523), not two decimals that read $0.00.
+  const a = Math.abs(v);
+  if (a > 0 && a < 1) return '$' + a.toFixed(Math.min(12, 3 - Math.floor(Math.log10(a))));
   if (v >= 10000) return '$' + v.toLocaleString('en-US', { maximumFractionDigits: 0 });
   if (v >= 1)     return '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return '$' + v.toFixed(6);
 }
 function fmtUSD(v: number) {
+  // B5 (PM's review, 2026-12-25): under $1 about four significant digits (PEPE 0.0000043, DOGE 0.1523), not two decimals that read $0.00.
+  const a = Math.abs(v);
+  if (a > 0 && a < 1) return '$' + a.toFixed(Math.min(12, 3 - Math.floor(Math.log10(a))));
   return '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 

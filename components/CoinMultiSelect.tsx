@@ -36,6 +36,9 @@ interface Props {
 export default function CoinMultiSelect({ value, onChange, previewCount = 3, single = false, label }: Props) {
   const { t } = useLabels();
   const undo = useUndoDelete();
+  /* J1: Undo of "Clear all" puts the coins back through the LATEST onChange: a parent that renders again inside the Undo time hands down a new function, and the old one wrote into a state that is gone. */
+  const onChangeRef = useRef(onChange);
+  useEffect(() => { onChangeRef.current = onChange; });
   const [open, setOpen]     = useState(false);
   const [search, setSearch] = useState('');
   const [coords, setCoords] = useState({ top: 0, left: 0, width: 0 });
@@ -140,7 +143,7 @@ export default function CoinMultiSelect({ value, onChange, previewCount = 3, sin
     const before = value;
     if (before.length === 0) return;
     onChange([]);
-    undo.start(() => { /* already saved */ }, () => onChange(before));
+    undo.start(() => { /* already saved */ }, () => onChangeRef.current(before));
   };
 
   const summary = single

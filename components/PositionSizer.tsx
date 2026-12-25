@@ -1,5 +1,6 @@
 'use client';
 import { useState, useEffect, useRef } from 'react';
+import { fmtAlertPrice } from '@/lib/alertPrice';   // B4: small prices (PEPE, DOGE) keep their digits
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useSettings } from '@/lib/settings';
 import { useMarket, COIN_LABELS, COIN_DEC, fmtPrice, type CoinId } from '@/lib/marketStore';
@@ -10,6 +11,9 @@ import { useLabels } from '@/lib/labels';
 import { calcPositionSize } from '@/lib/positionSizer';
 
 function fmtUSD(v: number) {
+  // B5 (PM's review, 2026-12-25): under $1 about four significant digits (PEPE 0.0000043, DOGE 0.1523), not two decimals that read $0.00.
+  const a = Math.abs(v);
+  if (a > 0 && a < 1) return '$' + a.toFixed(Math.min(12, 3 - Math.floor(Math.log10(a))));
   return '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
@@ -106,6 +110,9 @@ export default function PositionSizer({ coin }: { coin: CoinId | '' }) {
   const logTrade = () => {
     const p = new URLSearchParams();
     p.set('dir',  result?.isLong ? 'LONG' : 'SHORT');
+    /* The coin and the position size go too (B1): without them the Journal filed the trade under BTC with an empty size. No coin picked here = none sent. */
+    if (coin) p.set('coin', coin);
+    if (result && result.posUSD > 0) p.set('size', String(Math.round(result.posUSD * 100) / 100));
     p.set('entry', entry);
     p.set('stop',  stop);
     if (tp)      p.set('tp',   tp);
@@ -230,7 +237,7 @@ export default function PositionSizer({ coin }: { coin: CoinId | '' }) {
             </div>
             <div className="ps-result">
               <div className="ps-rlbl">{t('CALC_SIZER_RESULT_STOP_DISTANCE')}</div>
-              <div className="ps-rval">{fmtUSD(result.stopDist)}, {result.stopPct.toFixed(2)}%</div>
+              <div className="ps-rval">{'$' + fmtAlertPrice(result.stopDist)}, {result.stopPct.toFixed(2)}%</div>
             </div>
             {result.rrRatio != null && (
               <div className={`ps-result${result.rrRatio >= 2 ? ' ps-result-good' : result.rrRatio < 1.5 ? ' ps-result-danger' : ''}`}>

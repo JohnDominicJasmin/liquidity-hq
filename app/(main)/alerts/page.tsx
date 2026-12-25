@@ -131,6 +131,8 @@ export default function AlertsPage() {
   // the seeding step mutes everything outside the defaults. Waiting for both
   // means the user sees one honest state instead of two wrong ones.
   const [muted, setMuted]   = useState<Set<string>>(new Set());
+  const mutedRef = useRef(muted);   // J1: the current mutes for handlers made in an earlier render (the Undo of Clear all)
+  mutedRef.current = muted;
   /* Types muted for 1 h / 4 h from a Telegram alert's buttons, { ruleKey: ISO until } (lib/alertTypeMute.ts), from the same GET as the mutes. */
   const [typeMutes, setTypeMutes] = useState<Record<string, string>>({});
   const [mutedLoaded, setMutedLoaded] = useState(false);
@@ -496,13 +498,16 @@ export default function AlertsPage() {
   }, [paFailTick, loadPriceAlerts]);
 
   const addPriceAlert = async () => {
-    if (!paPrice || isNaN(parseFloat(paPrice))) return;   // nothing (usable) typed: nothing is added and nothing is said (the button is off anyway)
+    if (!paPrice || isNaN(parseFloat(paPrice))) return false;   // nothing (usable) typed: nothing is added and nothing is said (the button is off anyway)
     // 142qb2: a typed 0 or a negative price says what is wrong and sends nothing; everything typed stays.
-    if (!(parseFloat(paPrice) > 0)) { setPaAtLimit(false); setPaError(t('ALERTS_PA_PRICE_ABOVE_ZERO')); return; }
+    if (!(parseFloat(paPrice) > 0)) { setPaAtLimit(false); setPaError(t('ALERTS_PA_PRICE_ABOVE_ZERO')); return false; }
     setPaAdding(true);
     setPaError('');
     setPaAtLimit(false);
     try {
+      /* J3: a delete still inside its Undo time is carried out first, so the server's 50-alert limit no longer counts it and the reload after the add does not
+         bring it back. */
+      await undo.commitNow();
       const token = await getAuthToken();
       const res = await fetch('/api/price-alerts', {
         method: 'POST',
@@ -514,17 +519,20 @@ export default function AlertsPage() {
         signal: deadlineSignal(15_000),
       });
       const d = await res.json().catch(() => ({} as { error?: string }));
-      if (!res.ok) { reportShownHttp('alerts', 'ALERTS_ADD_ALERT_FAILED', res.status); setPaAtLimit(d.error === 'ALERT_LIMIT'); setPaError(alertErrorText(t, res.status, d.error, 'ALERTS_ADD_ALERT_FAILED')); setPaAdding(false); return; }
+      if (!res.ok) { reportShownHttp('alerts', 'ALERTS_ADD_ALERT_FAILED', res.status); setPaAtLimit(d.error === 'ALERT_LIMIT'); setPaError(alertErrorText(t, res.status, d.error, 'ALERTS_ADD_ALERT_FAILED')); setPaAdding(false); setPaAdding(false); return false; }
       setPaPrice(''); setPaLabel('');
       window.dispatchEvent(new CustomEvent('onboarding:done', { detail: 'priceAlert' }));
       track.alertCreated(paCoin, paDir);
       await loadPriceAlerts();
+      setPaAdding(false);
+      return true;
     } catch {
       // A request that never got an answer: the browser's own English message is not shown.
       reportShownHttp('alerts', 'ALERTS_ADD_ALERT_FAILED', null);
       setPaError(t('ALERTS_ADD_ALERT_FAILED'));
     }
     setPaAdding(false);
+    return false;
   };
 
   /* 142ca: a price alert goes out over Telegram only, and only with its switch on. Both were accepted without a word and then never sent. Said only once the
@@ -542,6 +550,7 @@ export default function AlertsPage() {
   const oldestAlert = priceAlerts.length ? priceAlerts.reduce((a, b) => (new Date(b.created_at).getTime() < new Date(a.created_at).getTime() ? b : a)) : null;
   const removeOldestAndAdd = async () => {
     if (!oldestAlert) return;
+    const removed = oldestAlert;   // J4: the alert this removes, kept to create it again if the add fails
     setPaAdding(true); setPaError(''); setPaAtLimit(false);
     try {
       const token = await getAuthToken();
@@ -553,7 +562,23 @@ export default function AlertsPage() {
       setPaError(t('ALERTS_REMOVE_ALERT_FAILED')); setPaAdding(false); return;
     }
     setPaAdding(false);
-    await addPriceAlert();
+    /* J4: the oldest is removed to make room; when the add then fails it is created again (same coin, price, direction and note), so a failed add never costs
+       an alert. Its new id comes with the reload. */
+    if (await addPriceAlert()) return;
+    let back = false;
+    try {
+      const token = await getAuthToken();
+      const r = await fetch('/api/price-alerts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify({ coin: removed.coin, target_price: removed.target_price, direction: removed.direction, label: removed.label ?? '' }),
+        signal: deadlineSignal(15_000),
+      });
+      back = r.ok;
+    } catch { /* the reload below shows what the server holds */ }
+    /* J4 (PM's review of #3589): when it could not be created again either, the add error shows and the removed alert's price is left in the form to add it again. */
+    if (!back) { setPaError(t('ALERTS_ADD_ALERT_FAILED')); setPaPrice(String(removed.target_price)); }
+    await loadPriceAlerts();
   };
 
   /* 142cc: a saved alert is changed where it is, not deleted and typed again. Only what was changed is sent, so a new note alone does not re-arm it. */
@@ -1250,7 +1275,8 @@ export default function AlertsPage() {
             value={COINS.filter(c => !muted.has(`coin:${c}`))}
             onChange={next => {
               const nextSet: Set<string> = new Set(next);
-              const curSet: Set<string>  = new Set(COINS.filter(c => !muted.has(`coin:${c}`)));
+              // J1: the mutes as they are NOW (mutedRef), not this render's: the Undo of Clear all runs a handler made before the coins were cleared.
+              const curSet: Set<string>  = new Set(COINS.filter(c => !mutedRef.current.has(`coin:${c}`)));
               for (const c of next) if (!curSet.has(c)) toggleCoin(c);
               for (const c of COINS) if (curSet.has(c) && !nextSet.has(c)) toggleCoin(c);
             }}
