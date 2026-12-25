@@ -35,19 +35,21 @@ export function liqWindowPages(days: number): number {
 export interface StoredLiq { side: string; usd: number; price: number; ts: number }
 export interface LiqWindowBucket { label: string; price: number; longUsd: number; shortUsd: number; total: number; coin: string }
 
-/** Stored rows (price already per-token) folded into the feed's own price buckets, for one coin. */
+/** Stored rows (price already per-token) folded into the feed's own price buckets, for one coin. Each bucket is placed at its dollar-weighted
+ *  price (where its liquidations were), not at the rounded step it was grouped by, the same as the live feed's clusters. */
 export function bucketWindowRows(rows: readonly StoredLiq[], coin: string): LiqWindowBucket[] {
-  const map = new Map<number, { longUsd: number; shortUsd: number }>();
+  const map = new Map<number, { longUsd: number; shortUsd: number; pxUsd: number }>();
   for (const r of rows) {
     if (!Number.isFinite(r.price) || r.price <= 0 || !Number.isFinite(r.usd)) continue;
     const sz = bucketSz(r.price);
     const bp = Math.round(r.price / sz) * sz;
-    const cur = map.get(bp) ?? { longUsd: 0, shortUsd: 0 };
+    const cur = map.get(bp) ?? { longUsd: 0, shortUsd: 0, pxUsd: 0 };
     if (r.side === 'LONG') cur.longUsd += r.usd; else cur.shortUsd += r.usd;
+    cur.pxUsd += r.price * r.usd;
     map.set(bp, cur);
   }
   return [...map.entries()]
-    .map(([price, v]) => ({ label: String(price), price, longUsd: v.longUsd, shortUsd: v.shortUsd, total: v.longUsd + v.shortUsd, coin: coin.toLowerCase() }))
+    .map(([step, v]) => { const total = v.longUsd + v.shortUsd; const price = total > 0 ? v.pxUsd / total : step; return { label: String(price), price, longUsd: v.longUsd, shortUsd: v.shortUsd, total, coin: coin.toLowerCase() }; })
     .sort((a, b) => b.total - a.total)
     .slice(0, 100);
 }

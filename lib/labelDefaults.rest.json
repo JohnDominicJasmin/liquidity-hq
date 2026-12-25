@@ -48,6 +48,8 @@
   "SETTINGS_SIGN_OUT_ALL_YES": "Sign out everywhere",
   "SETTINGS_SIGN_OUT_ALL_CONFIRM": "This signs you out on every device, including this one.",
   "SETTINGS_SIGN_OUT_ALL_BUTTON": "Sign out of all devices",
+  "SETTINGS_SIGN_OUT_ALL_FAILED": "Could not sign out the other devices. You are still signed in here. Try again.",
+  "SETTINGS_EMAIL_LINK_EXPIRED": "That email link has expired. Your email is unchanged. Send a new link below.",
   "SETTINGS_WATCHLIST_DESC": "Select coins to track in your watchlist feed on the dashboard.",
   "SETTINGS_FIELD_ACCOUNT_SIZE": "Account Size",
   "SETTINGS_FIELD_ACCOUNT_SIZE2": "Account size",
