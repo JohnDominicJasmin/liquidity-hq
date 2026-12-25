@@ -53,25 +53,28 @@ async function fetchCurrentPrices(): Promise<Record<string, number>> {
    series for older ones: one request per coin and series covering every due row of that coin (lib/outcomePriceAt.ts). A row whose series could not be read, or has no closed candle at its target, is left for
    the next run: it is never given another time's price. */
 async function fetchKlines(coin: string, interval: KlineInterval, fromMs: number, toMs: number): Promise<Kline[] | null> {
-  try {
-    const bn = BINANCE_SYMS[coin];
-    if (bn) {
+  /* H3: ONE TRY PER VENUE. A Binance read that throws (refused, timed out) used to end in the shared catch and Bybit was never asked; now each venue has its own try. */
+  const bn = BINANCE_SYMS[coin];
+  if (bn) {
+    try {
       const r = await exchangeFetch(`https://api.binance.com/api/v3/klines?symbol=${bn}&interval=${interval}&startTime=${fromMs}&endTime=${toMs}&limit=1000`, { cache: 'no-store', signal: AbortSignal.timeout(8_000) });
       if (r.ok) {
         const raw = await r.json() as (string | number)[][];
         return raw.map(k => ({ startMs: Number(k[0]), close: parseFloat(String(k[4])) }));
       }
-    }
-    const by = BYBIT_SYMS[coin];
-    if (by) {
+    } catch { /* Bybit is asked next */ }
+  }
+  const by = BYBIT_SYMS[coin];
+  if (by) {
+    try {
       const r = await exchangeFetch(`https://api.bybit.com/v5/market/kline?category=linear&symbol=${by}&interval=${interval === '5m' ? '5' : '60'}&start=${fromMs}&end=${toMs}&limit=1000`, { cache: 'no-store', signal: AbortSignal.timeout(8_000) });
       if (r.ok) {
         const d = await r.json() as { result?: { list?: string[][] } };
         const factor = bybitPriceFactor(coin);
         return (d.result?.list ?? []).map(k => ({ startMs: Number(k[0]), close: parseFloat(k[4]) * factor }));
       }
-    }
-  } catch { /* a series that could not be read leaves its rows for the next run */ }
+    } catch { /* a series that could not be read leaves its rows for the next run */ }
+  }
   return null;
 }
 
@@ -190,7 +193,8 @@ export async function resolveWindow(
     if (current == null) continue; // no price for this row's target time (or none live) - retried on the next cron tick
     updates.push({ id: row.id, price: current, pct: outcomePct(row.dir, row.price_at_fire, current) });
   }
-  if (updates.length === 0) return { resolved: 0 };
+  /* H3: ROWS DUE AND NONE PRICED IS NOT A QUIET HOUR (both venues refusing the candles looked exactly like nothing due): it is reported, so the job reads not ok; the rows stay for the next run. */
+  if (updates.length === 0) return due.length > 0 ? { resolved: 0, error: `${hours}h: ${due.length} rows due, none could be priced` } : { resolved: 0 };
 
   // #1282: ONE round trip per window. This used to be a PATCH per row, awaited
   // in a loop - up to 200 sequential writes per window, the two windows side by
