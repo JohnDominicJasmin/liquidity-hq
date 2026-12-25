@@ -59,6 +59,8 @@ export async function signedIn(browser: Browser, who: 'a' | 'b', o: { w: number;
 interface Measured { text: string; over: number; coveredBy: number; loading: string[]; hrefs: string[]; english: string[] }
 /** On a runner build (no E2E_BASE_URL) these own addresses answer an error BY DESIGN: no CoinMarketCap key and a region that blocks Binance. Exact addresses, so any other failed request still fails the cell. */
 const RUNNER = !process.env.E2E_BASE_URL;
+let lastFailedResponses: string[] = [];   // every response of 400 or more of the page just swept, any host (named in the log, whatever the verdict)
+const ALLOWED_EXACT = new Set(['support@liquidity-hq.com']);
 const RUNNER_EXPECTED: RegExp[] = [/^500 \/api\/cmc\?type=(global|altseason)$/, /^502 \/api\/market\/open-interest\?intervalTime=5min&limit=13$/, /^502 \/api\/market\/account-ratio\?period=1h$/, /^502 \/api\/forex\/jpy$/, /^503 \/api\/telegram\/bot-info$/, /^503 \/api\/macro-context\?locale=en$/];   // jpy: no forex key on the runner; bot-info: no Telegram token; macro-context: the paid AI is fenced
 export async function measure(page: Page, lang: string): Promise<Measured> {
   return page.evaluate((language) => {
@@ -86,6 +88,7 @@ export async function measure(page: Page, lang: string): Promise<Measured> {
 }
 
 async function sweepPage(page: Page, request: APIRequestContext, path: string, ctx: { who: string; lang: string }): Promise<string[]> {
+  lastFailedResponses = [];
   const found: string[] = []; const consoleErr: string[] = []; const failed: string[] = []; const o = origin();
   const onCon = (m: { type(): string; text(): string }) => { if (m.type() === 'error') consoleErr.push(m.text().slice(0, 120)); };
   const onErr = (e: Error) => consoleErr.push(`PAGEERROR ${String(e.message).slice(0, 120)}`);
@@ -102,6 +105,7 @@ async function sweepPage(page: Page, request: APIRequestContext, path: string, c
     if (status !== 200) found.push(`answered ${status}`);
     else if (served !== path && !(ctx.who === 'out' && SIGN_IN_STEP.has(path) && /^\/(login|)$/.test(served)) && served !== wantedPath) found.push(`served ${served} instead (not an intended redirect)`);
     const m = await measure(page, ctx.lang);
+    lastFailedResponses = [...new Set([...failed, ...foreign])].slice(0, 8);
     /* on the runner: the listed addresses and the Binance socket fail by design (no key, blocked region); any OTHER failed request, console error or socket still fails the cell */
     const unexpected = failed.filter((f) => !expectedOnRunner(f)); const explained = failed.length - unexpected.length;
     let allowFailedResource = explained; const consoleLeft = consoleErr.filter((c) => { if (RUNNER && /^WebSocket connection to 'wss:\/\/(stream|fstream)\.binance\.com/.test(c)) return false; if (allowFailedResource > 0 && /^Failed to load resource: the server responded with a status of (500|502|503)/.test(c)) { allowFailedResource--; return false; } return true; });
@@ -112,7 +116,8 @@ async function sweepPage(page: Page, request: APIRequestContext, path: string, c
     if (m.over > 1) found.push(`sideways scroll ${m.over}px`);
     if (m.coveredBy > 4) found.push(`the bottom bar covers the end of the page by ${m.coveredBy}px`);
     if (m.loading.length) found.push(`still loading after 15 s: ${m.loading.join(', ')}`);
-    const english = m.english.filter((l) => !KNOWN_ENGLISH.test(l)); if (english.length) found.push(`English on a ${ctx.lang} page (${english.length}): "${english[0]}"`);
+    /* the support address is an address, not a sentence: allowed by exact match (PM, 25 Dec). EVERY other English line is printed, not the first only. */
+    const english = m.english.filter((l) => !KNOWN_ENGLISH.test(l) && !ALLOWED_EXACT.has(l.trim())); if (english.length) found.push(`English on a ${ctx.lang} page (${english.length}): ${english.slice(0, 6).map((l) => `"${l.slice(0, 200)}"`).join(' || ')}`);
     const hiddenLinks = m.hrefs.filter((h) => HIDDEN_HREF.test(h)); if (hiddenLinks.length) found.push(`links to a hidden page: ${hiddenLinks.slice(0, 3).map((h) => new URL(h).pathname).join(', ')}`);
     const broken: string[] = [];
     for (const h of m.hrefs.filter((x) => !HIDDEN_HREF.test(x)).slice(0, 60)) {
@@ -139,6 +144,7 @@ export async function runGroup(label: string, ctxFactory: () => Promise<BrowserC
     for (const path of list) {
       const found = await sweepPage(page, request, path, { who: o.who, lang: o.lang });
       console.log(`${TAG} ${path}|${o.who} ${o.w} ${o.theme} ${o.lang}|${found.length ? 'finding: ' + found.join('; ') : 'pass'}`);
+      if (lastFailedResponses.length) console.log(`${TAG} note ${path}|${o.who} ${o.w} ${o.theme} ${o.lang}|every failed response of this page, any host: ${lastFailedResponses.join(' ; ')}`);
       if (found.length) all.push(`${path}: ${found.join('; ')}`);
     }
   } finally { await ctx.close().catch(() => {}); }
