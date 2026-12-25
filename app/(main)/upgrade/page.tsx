@@ -16,6 +16,7 @@ import { FREE_PLAN_FEATURES, PRO_PLAN_FEATURES } from '@/lib/planFeatures';
 import EmailLinked from '@/components/EmailLinked';
 import { IconCheck, IconCross } from '@/components/icons';
 import { useBackCloses } from '@/lib/useBackCloses';
+import { PICKED_PLAN_KEY } from '@/lib/userDraft';
 
 /* #1606: the embedded Whop checkout. Loaded only when a plan is picked (client only), so the Whop SDK is not part of this page's first load. */
 const WhopCheckoutEmbed = lazy(() => import('@/components/WhopCheckoutEmbed'));
@@ -74,7 +75,6 @@ const PLAN_BUTTON_OUTLINED: React.CSSProperties = { color: 'var(--txt)', backgro
 const PLAN_BUTTON_SELECTED: React.CSSProperties = { color: 'var(--txt)', background: 'var(--accent-bg)', border: '1px solid var(--accent)', boxShadow: 'inset 0 0 0 1px var(--accent)', outlineOffset: 4 };
 const BILLING_CHOICES_COLUMN: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 12, width: '100%', maxWidth: 440 };
 
-const PICKED_PLAN_KEY = 'lhq_upgrade_picked_plan';
 
 export default function UpgradePage() {
   const { user, loading, isPro, isTrial, paidLapsed, trialEndsAt, entitlementsLoading, entitlementStatus, retryEntitlements } = useAuth();
