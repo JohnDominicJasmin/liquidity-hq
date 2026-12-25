@@ -251,6 +251,9 @@ export default function MarketProvider(
       const batch = encodeURIComponent(JSON.stringify(syms));
       const res = await fetch(`/api/proxy?type=binance-24hr&symbols=${batch}`, { signal: deadlineSignal(REST_POLL_TIMEOUT_MS) });
       const data = await res.json();
+      /* THE SOCKET CAME BACK WHILE THIS READ WAS IN FLIGHT: its prices are newer than this answer, and the status is "Live". Writing the REST
+         prices and "backup feed" now would move prices back and mislabel a live feed. */
+      if (wsRef.current?.readyState === WebSocket.OPEN) return;
       /* BOTH EXITS OF THIS POLL WERE SILENT - a thrown error and a body we cannot parse - and the
          panels downstream read the resulting absence as "still loading". An unparseable shape is a
          failed read, not a slow one. */
