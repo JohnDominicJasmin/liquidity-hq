@@ -14,21 +14,22 @@ import type { OI1hData } from './useOI1h.ts';
  * span the window. 1m shows the 5 minute change and says (5m): neither venue keeps anything finer. 1w has no period of its own on Binance (it answers an
  * empty list), so it is built from 4h samples. 1M is about 30 days, which is all Binance keeps: when the samples do not span the window the existing
  * short-window state shows, never a shorter window under a 1M label. The span check is oiHistChange's, with a tolerance of one sample. */
-export interface OIWindow { label: string; period: '5m' | '15m' | '30m' | '1h' | '4h' | '1d'; samples: number; ms: number }
+export interface OIWindow { label: string; period: '5m' | '15m' | '30m' | '1h' | '4h' | '1d'; samples: number; ms: number; toleranceMs: number }
 const M = 60_000, H = 60 * M, D = 24 * H;
+/* O1 (PM's review of #3591): fine samples and a tight tolerance, so a missing sample never passes a shorter span under the label and the newest sample is
+   close to now. */
 export const OI_WINDOWS: Readonly<Record<string, OIWindow>> = {
-  '1m':  { label: '5m',  period: '5m',  samples: 2,  ms: 5 * M },
-  '5m':  { label: '5m',  period: '5m',  samples: 2,  ms: 5 * M },
-  '15m': { label: '15m', period: '15m', samples: 2,  ms: 15 * M },
-  '30m': { label: '30m', period: '30m', samples: 2,  ms: 30 * M },
-  '1h':  { label: '1h',  period: '5m',  samples: 13, ms: H },
-  '2h':  { label: '2h',  period: '1h',  samples: 3,  ms: 2 * H },
-  '4h':  { label: '4h',  period: '1h',  samples: 5,  ms: 4 * H },
-  '1d':  { label: '1d',  period: '1h',  samples: 25, ms: D },
-  '1w':  { label: '1w',  period: '4h',  samples: 43, ms: 7 * D },
-  '1M':  { label: '1M',  period: '1d',  samples: 31, ms: 30 * D },
+  '1m':  { label: '5m',  period: '5m',  samples: 2,  ms: 5 * M,  toleranceMs: M },
+  '5m':  { label: '5m',  period: '5m',  samples: 2,  ms: 5 * M,  toleranceMs: M },
+  '15m': { label: '15m', period: '5m',  samples: 4,  ms: 15 * M, toleranceMs: 2.5 * M },
+  '30m': { label: '30m', period: '5m',  samples: 7,  ms: 30 * M, toleranceMs: 5 * M },
+  '1h':  { label: '1h',  period: '5m',  samples: 13, ms: H,      toleranceMs: 5 * M },
+  '2h':  { label: '2h',  period: '15m', samples: 9,  ms: 2 * H,  toleranceMs: 15 * M },
+  '4h':  { label: '4h',  period: '30m', samples: 9,  ms: 4 * H,  toleranceMs: 30 * M },
+  '1d':  { label: '1d',  period: '1h',  samples: 25, ms: D,      toleranceMs: H },
+  '1w':  { label: '1w',  period: '4h',  samples: 43, ms: 7 * D,  toleranceMs: 4 * H },
+  '1M':  { label: '1M',  period: '1d',  samples: 31, ms: 30 * D, toleranceMs: D },
 };
-const PERIOD_MS: Record<OIWindow['period'], number> = { '5m': 5 * M, '15m': 15 * M, '30m': 30 * M, '1h': H, '4h': 4 * H, '1d': D };
 const BYBIT_INTERVAL: Record<OIWindow['period'], string> = { '5m': '5min', '15m': '15min', '30m': '30min', '1h': '1h', '4h': '4h', '1d': '1d' };
 export const oiWindowFor = (tf: string): OIWindow => OI_WINDOWS[tf] ?? OI_WINDOWS['1h'];
 
@@ -40,11 +41,12 @@ type Result = Omit<OIWindowData, 'loading'>;
 
 /* Going back to a coin and timeframe read in the last minute answers from memory. */
 const MEMORY_MS = 60_000;
+const KEPT_MAX_MS = 5 * 60_000;
 const memory = new Map<string, { at: number; result: Result }>();
 
 export async function readOIWindow(coin: CoinId, tf: string): Promise<Result> {
   const w = oiWindowFor(tf);
-  const tol = PERIOD_MS[w.period];
+  const tol = w.toleranceMs;
   let result: Result = { coin, tf, window: w.label, oiUsd: null, pct: null, pricePct: null, reason: 'failed' };
   const binSym = BINANCE_OI[coin];
   const bbtSym = BYBIT_OI[coin];
@@ -100,8 +102,9 @@ export function useOIWindow(coin: CoinId, tf: string): OIWindowData {
       if (result.reason === 'failed') {
         failsRef.current += 1;
         const good = memory.get(key);
-        // A failed read never replaces a last good value; the failure shows only on the second failed read in a row (as lib/useOI1h.ts).
-        if (good) { setData({ ...good.result, loading: false }); return; }
+        /* A failed read keeps a last good value only while it is under KEPT_MAX_MS old (O2): an older one would show an old change as if it were current.
+           Otherwise the loading state, and the failure line on the second failed read in a row (as lib/useOI1h.ts). */
+        if (good && Date.now() - good.at < KEPT_MAX_MS) { setData({ ...good.result, loading: false }); return; }
         setData(prev => ({ ...prev, loading: failsRef.current < 2 }));
         return;
       }
