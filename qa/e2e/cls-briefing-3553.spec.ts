@@ -22,14 +22,14 @@ const OBSERVER = () => {
 };
 
 for (const lang of ['en', 'ru'] as const) for (const w of [390, 768, 1280, 1440]) {
-  test(`CLS3553 /briefing ${lang} ${w}: layout shift under ${BUDGET} on every load, the countdown card keeps its height`, async ({ browser }) => {
+  test(`CLS3553 /briefing ${lang} ${w}: layout shift under ${BUDGET} on every load, the countdown card keeps its height`, async ({ browser, baseURL }) => {
     test.setTimeout(300_000);
     const totals: number[] = []; const detail: string[] = []; const langSeen: string[] = []; let scMove = 0;
     for (let i = 1; i <= LOADS; i++) {
       const ctx = await browser.newContext({ viewport: { width: w, height: w < 500 ? 844 : 900 } });
       await ctx.addInitScript(OBSERVER);
       await ctx.addInitScript(() => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); } catch { /* private */ } });
-      if (lang === 'ru') await ctx.addCookies([{ name: 'lhq_lang', value: 'ru', url: new URL(process.env.E2E_BASE_URL || 'http://127.0.0.1:3100').origin }]);
+      if (lang === 'ru') await ctx.addCookies([{ name: 'lhq_lang', value: 'ru', url: new URL(baseURL || process.env.E2E_BASE_URL || 'http://localhost:3100').origin }]);
       const page = await ctx.newPage(); await installPaidAiFence(page);
       try {
         await page.goto('/briefing', { waitUntil: 'domcontentloaded', timeout: 90_000 }); await page.waitForTimeout(9_000);
