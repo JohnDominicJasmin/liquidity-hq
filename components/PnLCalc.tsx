@@ -1,11 +1,12 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useMarket, COIN_LABELS, COIN_DEC, fmtPrice, type CoinId } from '@/lib/marketStore';
 import EmptyState from '@/components/EmptyState';
 import Tip from '@/components/Tip';
 import { useLabels } from '@/lib/labels';
 import { calcPnl, type PnLDir } from '@/lib/pnlCalc';
-import { useKeptChoice, useKeptText, readKeptText, writeKept } from '@/lib/useKeptChoice';
+import { useKeptChoice, useKeptText, readKeptText } from '@/lib/useKeptChoice';
+import { liveFill } from '@/lib/liveFill';
 
 type Dir = PnLDir;
 
@@ -31,14 +32,18 @@ export default function PnLCalc({ coin }: { coin: CoinId | '' }) {
   // Coin is picked one level up (shared across all calculator tabs) - fill
   // Entry (not Exit, that's the user's own hypothetical target) with its
   // live price whenever the shared pick changes, including on mount.
+  // V13 (R1-R3): the live price fills the box only when it is empty, untouched since the app filled it, or the coin was changed by hand (lib/liveFill.ts).
+  const fillPrevCoin = useRef<string | null>(null);
   useEffect(() => {
     if (!coin) return;
-    if (readKeptText('calc_pnl_seed') === coin) return;   // V13: already filled for this coin
-    writeKept('calc_pnl_seed', coin);
     const p = store.coins[coin]?.price;
-    if (p != null) setEntry(String(p));
+    if (p == null) return;   // R1: no price yet: nothing is marked; this runs again when it arrives
+    const byHand = fillPrevCoin.current !== null && fillPrevCoin.current !== coin;
+    fillPrevCoin.current = coin;
+    const next = liveFill('calc_pnl_fill', coin, String(p), readKeptText('calc_pnl_entry') ?? '', byHand);
+    if (next !== null) setEntry(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [coin]);
+  }, [coin, livePrice == null]);
 
   const result = calcPnl(
     dir,

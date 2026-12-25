@@ -1,6 +1,6 @@
 'use client';
 import { deadlineSignal } from '@/lib/deadlineSignal';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useMarket, COIN_LABELS, COIN_DEC, fmtPrice, type CoinId } from '@/lib/marketStore';
 import { Warn } from '@/components/icons';
 import EmptyState from '@/components/EmptyState';
@@ -8,7 +8,8 @@ import Tip from '@/components/Tip';
 import { useLabels } from '@/lib/labels';
 import { calcLiquidation, type LiqDir } from '@/lib/liquidationCalc';
 import { capInput } from '@/lib/calcInput';
-import { useKeptChoice, useKeptText, readKeptText, writeKept } from '@/lib/useKeptChoice';
+import { useKeptChoice, useKeptText, readKeptText } from '@/lib/useKeptChoice';
+import { liveFill } from '@/lib/liveFill';
 
 type Dir = LiqDir;
 
@@ -57,15 +58,18 @@ export default function LiquidationCalc({ coin }: { coin: CoinId | '' }) {
   // Entry with its live price whenever the shared pick changes, including
   // on mount (e.g. switching back to this tab). One-shot per coin change,
   // so later price ticks don't overwrite what the user is editing.
+  // V13 (R1-R3): the live price fills the box only when it is empty, untouched since the app filled it, or the coin was changed by hand (lib/liveFill.ts).
+  const fillPrevCoin = useRef<string | null>(null);
   useEffect(() => {
     if (!coin) return;
-    if (readKeptText('calc_liq_seed') === coin) return;   // V13: already filled for this coin; the kept entry stays
-    writeKept('calc_liq_seed', coin);
     const p = store.coins[coin]?.price;
-    /* THE SAME PRICE THE BADGE SHOWS, rounded to the coin's decimals (QA page 2: the box printed 3503.995727 while the badge read 3,504.10). */
-    if (p != null) setEntry(p.toFixed(COIN_DEC[coin]));
+    if (p == null) return;   // R1: no price yet: nothing is marked; this runs again when it arrives
+    const byHand = fillPrevCoin.current !== null && fillPrevCoin.current !== coin;
+    fillPrevCoin.current = coin;
+    const next = liveFill('calc_liq_fill', coin, p.toFixed(COIN_DEC[coin]), readKeptText('calc_liq_entry') ?? '', byHand);
+    if (next !== null) setEntry(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [coin]);
+  }, [coin, livePrice == null]);
 
   const result = calcLiquidation(
     parseFloat(entry)    || 0,
