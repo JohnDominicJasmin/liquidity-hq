@@ -833,7 +833,8 @@ function ArenaContent() {
   /* Kept in this browser until sent, per account and per coin (lib/userDraft.ts, #2875 item 12). */
   const alertPriceDraft = useUserDraft(`alert-price-${selectedCoin}`, user?.id);
   const alertPrice = alertPriceDraft.value;
-  const alertNowPrice = store.coins[selectedCoin]?.price;
+  // T6: in the chart's price (the per-token feed x arenaPriceUnit), the unit the chart, the alert lines and the trader's typing are in.
+  const alertNowPrice = (store.coins[selectedCoin]?.price ?? 0) * arenaPriceUnit(selectedCoin) || undefined;
   const alertNowText = alertNowPrice ? (alertNowPrice >= 1000 ? alertNowPrice.toLocaleString(undefined, { maximumFractionDigits: 0 }) : String(Number(alertNowPrice.toPrecision(6)))) : null;
   const [alertDir,      setAlertDir]      = useState<'above' | 'below'>('above');
   const alertLabelDraft = useUserDraft('alert-note', user?.id);
@@ -888,7 +889,8 @@ function ArenaContent() {
       const res = await fetch('/api/price-alerts', {
         method:  'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body:    JSON.stringify({ coin: selectedCoin, target_price: parseFloat(alertPrice), direction: alertDir, label: alertLabel }),
+        // T6: typed in the chart's price, stored per token (the alert job compares it with the per-token feed).
+        body:    JSON.stringify({ coin: selectedCoin, target_price: parseFloat(alertPrice) / arenaPriceUnit(selectedCoin), direction: alertDir, label: alertLabel }),
       });
       if (!res.ok) {
         const d = await res.json().catch(() => ({} as { error?: string; message?: string }));
@@ -994,7 +996,8 @@ function ArenaContent() {
         return;
       }
       const { alerts } = await res.json() as { alerts: Array<{ id: string; coin: string; target_price: number; direction: 'above' | 'below'; label?: string }> };
-      if (!cancelled) { chartAlertsCoinRef.current = selectedCoin; setChartAlerts(alerts.filter(a => a.coin === selectedCoin)); }
+      // T6: stored per token; the chart draws and drags them in its own price. Stored alerts stay as they are.
+      if (!cancelled) { chartAlertsCoinRef.current = selectedCoin; setChartAlerts(alerts.filter(a => a.coin === selectedCoin).map(a => ({ ...a, target_price: a.target_price * arenaPriceUnit(selectedCoin) }))); }
     }
     load();
     return () => { cancelled = true; };
@@ -1011,16 +1014,22 @@ function ArenaContent() {
     const prevPrice = chartAlerts.find(a => a.id === id)?.target_price;
     const revert = () => {
       if (prevPrice == null) return;
-      setChartAlerts(prev => prev.map(a => a.id === id ? { ...a, target_price: prevPrice } : a));
+      setChartAlerts(prev => prev.map(a => a.id === id ? { ...a, target_price: prevPrice, ...(prevDir ? { direction: prevDir } : {}) } : a));
     };
-    setChartAlerts(prev => prev.map(a => a.id === id ? { ...a, target_price: newPrice } : a));
+    /* T11: a drag across the price also sends the matching direction (a line above the price is an "above" alert). T6: newPrice is the chart's price; the
+       server stores per token. */
+    const prevDir = chartAlerts.find(a => a.id === id)?.direction;
+    const unit = arenaPriceUnit(selectedCoin);
+    const nowPerToken = store.coins[selectedCoin]?.price;
+    const dir = nowPerToken && nowPerToken > 0 ? (newPrice / unit >= nowPerToken ? 'above' : 'below') : prevDir;
+    setChartAlerts(prev => prev.map(a => a.id === id ? { ...a, target_price: newPrice, ...(dir ? { direction: dir } : {}) } : a));
     const token = await getAuthToken();
     if (!token) { revert(); return; }
     try {
       const res = await fetch(`/api/price-alerts?id=${id}`, {
         method:  'PATCH',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body:    JSON.stringify({ target_price: newPrice }),
+        body:    JSON.stringify({ target_price: newPrice / unit, ...(dir && dir !== prevDir ? { direction: dir } : {}) }),
       });
       if (!res.ok) revert();
     } catch {
@@ -2536,8 +2545,9 @@ function ArenaContent() {
         vol24:  coin?.vol24  ?? 0,
       };
     }).sort((a, b) => (b.vol24 ?? 0) - (a.vol24 ?? 0));
-  const sqzCount   = scannerRows.filter(x => x.sq.dir === 'SHORT_SQ'  && x.sq.score >= 30).length;
-  const flushCount = scannerRows.filter(x => x.sq.dir === 'LONG_LIQ'  && x.sq.score >= 30).length;
+  // T2 (PM's review, 2026-12-25): the readout is the SELECTED coin's squeeze or flush (enough data, its direction, score 30 or more), not a count over every scanner row.
+  const sqzCount   = ((q) => (q.enough && q.dir === 'SHORT_SQ' && q.score >= 30 ? 1 : 0))(computeSqueezeScore(store.coins[selectedCoin]));
+  const flushCount = ((q) => (q.enough && q.dir === 'LONG_LIQ' && q.score >= 30 ? 1 : 0))(computeSqueezeScore(store.coins[selectedCoin]));
   /* SEARCH AND CATEGORY COMBINE. `scannerRows` is already narrowed to the active category; the search narrows it further. Typing never touches the
      category and choosing a category never touches the search. The name a trader sees (NVDA) is matched as well as the id. */
   const scannerQ = scannerSearch.trim().toLowerCase();
@@ -3698,7 +3708,7 @@ function ArenaContent() {
         const tfArr = [coinD?.rsi14, coinD?.rsi1h, coinD?.rsi4h].map(tfBias);
         const tfBull = tfArr.filter(x => x > 0).length, tfBear = tfArr.filter(x => x < 0).length;
         /* A CHIP SPEAKS ONLY WHEN ITS INPUT ARRIVED (data integrity): without it Squeeze said "Quiet", Multi-TF "Mixed" and Whale CVD "Flat" for what was only missing. Loading mark, then the chip is left out, as the funding chip already does. */
-        const sqzKnown = scannerRows.some(x => x.sq.enough);
+        const sqzKnown = computeSqueezeScore(coinD).enough;   // T2: known when the selected coin has the data
         const tfKnown  = [coinD?.rsi14, coinD?.rsi1h, coinD?.rsi4h].some(r => r != null);
         const cvdKnown = coinD?.cvd != null;
         // Ribbon chip reads relative to the verdict (agrees/opposes/neutral), not as its
