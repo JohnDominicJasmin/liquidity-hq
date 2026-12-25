@@ -97,7 +97,13 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
   // costs nothing - it depends on `user`, which is already available here.
   /* `signal` (onboarding, QA #3133): a caller that gives up on a save aborts it. The request is cancelled, no more attempts are made, no error toast is raised for a save the caller abandoned, and the
      next save in the chain starts at once instead of waiting for the abandoned one to time out. */
+  /* SAVES WAIT FOR THE ACCOUNT'S FIRST READ (Q3). An edit made before the sign-in read has landed would go out with no per-field stamps (knownAsOf), the
+     route would refuse it as written blind, and the old value would come back. The sign-in effect below closes this gate when it starts the read and
+     opens it again when the read lands or fails (at most 15 s), so the save then carries the stamps it has just learned. */
+  const readGateRef = useRef<Promise<void>>(Promise.resolve());
   const flushNow = useCallback(async (partial: Partial<UserSettings>, signal?: AbortSignal) => {
+    if (signal?.aborted) return false;
+    await readGateRef.current;
     if (signal?.aborted) return false;
     /* Signed out (QA, #1503 follow-up): there is no account to save to. When
        this is a retry from the save toast, the toast already shows "Saving…",
@@ -400,11 +406,16 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
     // in one session would leave settingsLoadStatus 'ready' from the old
     // account for the instant before the new read resolves.
     setSettingsLoadStatus('loading');
+    let openGate: () => void = () => {};
+    readGateRef.current = new Promise<void>((resolve) => { openGate = resolve; });
+    const gateTimer = setTimeout(() => openGate(), 15_000);
+    const readSettled = () => { clearTimeout(gateTimer); openGate(); };
     sb.from(T.user_settings)
       .select('*')
       .eq('user_id', user.id)
       .maybeSingle()
       .then(({ data, error }) => {
+        readSettled();
         if (data) {
           const row = data as Record<string, unknown>;
           const s   = rowToSettings(row);
@@ -459,7 +470,7 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
         // (genuinely new user, nothing saved yet) are both honest 'ready'
         // outcomes; only a real `error` is not.
         setSettingsLoadStatus(error ? 'error' : 'ready');
-      }, () => { setLoading(false); setSettingsLoadStatus('error'); });
+      }, () => { readSettled(); setLoading(false); setSettingsLoadStatus('error'); });
   }, [user?.id, authLoading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Re-read from Supabase on demand ───────────────────────────────────────
