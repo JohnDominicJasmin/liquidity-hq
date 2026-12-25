@@ -11,7 +11,7 @@
  * Run:  node --import ./qa/alias-register.mjs scripts/measure-signal-checks.mts [--coins btc,eth,sol] [--tfs 15m,1h,4h,1d] [--bars 1000] [--h 10]
  * Prints a table to stdout. The numbers go to PM, not to GitHub (the repository is public). */
 import { STRATEGIES, type StrategyDef } from '../lib/strategies/index.ts';
-import { combineSignalChecks, trendLean, indicatorLeans, vwapLean, fundingLean, type Dir, type SignalResult } from '../lib/signalChecks.ts';
+import { combineSignalChecks, trendLean, indicatorLeans, vwapLean, fundingLean, type Dir, type Agreement } from '../lib/signalChecks.ts';
 import type { OHLCV } from '../lib/strategyCore.ts';
 
 const arg = (name: string, def: string) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : def; };
@@ -62,7 +62,7 @@ async function funding(coin: string, sinceMs: number): Promise<Array<{ t: number
   return out.sort((a, b) => a.t - b.t);
 }
 
-interface Row { result: SignalResult; move: number }
+interface Row { result: Agreement; move: number }
 const runnable = STRATEGIES.filter(s => !s.needsLive && !s.needsTaker);
 const skipped = STRATEGIES.filter(s => !runnable.includes(s)).map(s => s.id);
 
@@ -103,12 +103,13 @@ for (const coin of COINS) {
             dir,
             trend: trendLean(candles, undefined, k),
             indicators: indicatorLeans(candles, sc.selection, undefined, k),
-            vwap: vwapLean(candles, k),
+            vwap: vwapLean(candles, k, TF_MS[tf]),
+            strategyId: def.id,
             funding: fundingLean(cur, hist),
           });
-          add(`${sc.name}|${def.id}|${tf}`, { result: out.result, move });
-          add(`${sc.name}|ALL|${tf}`, { result: out.result, move });
-          add(`${sc.name}|ALL|ALL`, { result: out.result, move });
+          add(`${sc.name}|${def.id}|${tf}`, { result: out.agreement, move });
+          add(`${sc.name}|ALL|${tf}`, { result: out.agreement, move });
+          add(`${sc.name}|ALL|ALL`, { result: out.agreement, move });
         }
       }
     }
@@ -121,6 +122,6 @@ console.log(`Measured ${new Date().toISOString()} | coins ${COINS.join(',')} | t
 console.log(`Readings with history: trend, ticked indicators, VWAP, funding. WITHOUT history (absent here): liquidity, AI reads, macro, news.`);
 console.log(`Skipped strategies (need live derivatives or taker data): ${skipped.join(', ') || 'none'}`);
 for (const [key, rows] of [...summary.entries()].sort()) {
-  const by = (res: SignalResult) => rows.filter(r => r.result === res);
-  console.log(`${key} | all: ${stats(rows)} | valid: ${stats(by('valid'))} | weaker: ${stats(by('weaker'))} | invalid: ${stats(by('invalid'))} | not enough: ${by('not_enough').length}`);
+  const by = (res: Agreement) => rows.filter(r => r.result === res);
+  console.log(`${key} | all: ${stats(rows)} | most agree: ${stats(by('most_agree'))} | split: ${stats(by('split'))} | most disagree: ${stats(by('most_disagree'))} | no reading: ${by('no_reading').length}`);
 }

@@ -3,11 +3,15 @@
  * One pure function for both cases, a strategy picked or not: the signal's direction goes in with every reading the page has, each reading
  * says whether it agrees, is against, says careful, or has nothing to say, and one result comes out.
  *
- * FIRST RULE, TO BE MEASURED (scripts/measure-signal-checks.mts), NOT FINAL:
- *   - Of the checks that have a reading, two thirds or more agree: still valid. One third or fewer: no longer valid. Between: weaker.
- *   - Fewer than MIN_READINGS readings: not enough checks, and the result says so.
- *   - Macro and news never vote: they only say careful.
- *   - No reading never counts as agreeing.
+ * PM's decision after the first measurement (#3598, 25 Dec 2026):
+ *   - The checks give a COUNT and a WORD only: most agree (two thirds or more of the checks with a reading), split, most disagree (one third or
+ *     fewer); with no reading at all it says so. They never claim the signal is valid: no text may say the checks help until a measurement on
+ *     unseen candles says so.
+ *   - VALIDITY comes from facts, not from the share of checks: a Buy or Sell is valid until price touches its stop or its target, or the
+ *     strategy fires the other way (signalValidity below).
+ *   - Every check counts for every strategy, reversals too (a ticked indicator must change the result); a reversal strategy is flagged so the
+ *     panel can say it trades against the trend.
+ *   - Macro and news never vote: they only say careful. No reading never counts as agreeing.
  *   - The last AI read counts only when it was made for the same coin, timeframe, strategy, indicators and settings (its context key).
  *
  * Nothing here reads the network or the clock: the readings are worked out by the caller (the page, or the measuring script on past candles)
@@ -40,24 +44,30 @@ export interface SignalChecksInput {
   /** Macro and news never vote: true = say careful. */
   macroCareful?: boolean | null;
   newsCareful?: boolean | null;
+  /** The picked strategy, if any: a reversal strategy is flagged in the output (REVERSAL_STRATEGIES). */
+  strategyId?: string | null;
 }
 
-export type SignalResult = 'valid' | 'weaker' | 'invalid' | 'not_enough';
+export type Agreement = 'most_agree' | 'split' | 'most_disagree' | 'no_reading';
 
 export interface SignalChecksOutput {
   checks: Array<{ id: CheckId; verdict: CheckVerdict }>;
-  result: SignalResult;
+  /** A count and a word, never a claim of validity. */
+  agreement: Agreement;
   agree: number;
   against: number;
   /** The number of checks that had a reading and voted (agree + against). */
   counted: number;
-  /** True when macro or news said careful; never changes `result`. */
+  /** True when macro or news said careful; never changes `agreement`. */
   careful: boolean;
+  /** True when the picked strategy trades against the trend by design (a reversal); the panel says so beside the trend check. */
+  againstTrendByDesign: boolean;
 }
 
-export const MIN_READINGS = 3;
-export const VALID_SHARE = 2 / 3;
-export const INVALID_SHARE = 1 / 3;
+export const MOST_AGREE_SHARE = 2 / 3;
+export const MOST_DISAGREE_SHARE = 1 / 3;
+/** Strategies that trade AGAINST the trend by design (a reversal or a fade); every check still counts for them. */
+export const REVERSAL_STRATEGIES: ReadonlySet<string> = new Set(['range_bounce', 'rsi_divergence', 'liq_sweep_mss', 'session_sweep', 'supply_demand']);
 
 function vote(dir: Dir, lean: Lean | undefined): CheckVerdict {
   if (lean == null || lean === 'neutral') return 'none';
@@ -81,12 +91,12 @@ export function combineSignalChecks(i: SignalChecksInput): SignalChecksOutput {
   const against = checks.filter(c => c.verdict === 'against').length;
   const counted = agree + against;
   const careful = checks.some(c => c.verdict === 'careful');
-  let result: SignalResult;
-  if (counted < MIN_READINGS) result = 'not_enough';
-  else if (agree / counted >= VALID_SHARE - 1e-9) result = 'valid';
-  else if (agree / counted <= INVALID_SHARE + 1e-9) result = 'invalid';
-  else result = 'weaker';
-  return { checks, result, agree, against, counted, careful };
+  let agreement: Agreement;
+  if (counted === 0) agreement = 'no_reading';
+  else if (agree / counted >= MOST_AGREE_SHARE - 1e-9) agreement = 'most_agree';
+  else if (agree / counted <= MOST_DISAGREE_SHARE + 1e-9) agreement = 'most_disagree';
+  else agreement = 'split';
+  return { checks, agreement, agree, against, counted, careful, againstTrendByDesign: !!i.strategyId && REVERSAL_STRATEGIES.has(i.strategyId) };
 }
 
 /** The context an AI read belongs to: the same coin, timeframe, strategy, ticked indicators and settings. */
@@ -145,18 +155,22 @@ export function indicatorLeans(candles: readonly OHLCV[], selection: readonly st
   return out;
 }
 
-/** Price against the VWAP of its own UTC day (volume-weighted typical price since 00:00 UTC). */
-export function vwapLean(candles: readonly OHLCV[], at = candles.length - 1): Lean {
+/** Price against the VWAP of its own UTC day (volume-weighted typical price since 00:00 UTC). No reading on 1d and longer, and none while the
+ *  day holds fewer than two candles of the timeframe: one candle against itself says nothing (PM, #3598 item 4). */
+export function vwapLean(candles: readonly OHLCV[], at = candles.length - 1, tfMs?: number): Lean {
   const bar = candles[at];
   if (!bar) return null;
+  const step = tfMs ?? (at > 0 ? bar.time - candles[at - 1].time : 0);
+  if (!(step > 0) || step >= 86_400_000) return null;
   const dayStart = Math.floor(bar.time / 86_400_000) * 86_400_000;
-  let pv = 0, v = 0;
+  let pv = 0, v = 0, n = 0;
   for (let k = at; k >= 0 && candles[k].time >= dayStart; k--) {
+    n++;
     const c = candles[k];
     const tp = (c.high + c.low + c.close) / 3;
     pv += tp * c.volume; v += c.volume;
   }
-  if (!(v > 0)) return null;
+  if (n < 2 || !(v > 0)) return null;
   const vwap = pv / v;
   return bar.close > vwap ? 'long' : bar.close < vwap ? 'short' : 'neutral';
 }
@@ -179,4 +193,21 @@ export function liquidityLean(above: number | null | undefined, below: number | 
   if (above >= below * 1.5) return 'long';
   if (below >= above * 1.5) return 'short';
   return 'neutral';
+}
+
+/* ── VALIDITY FROM FACTS (#3598 item 1, ships with stops for every strategy, row 189) ── */
+export type Validity = { state: 'valid' } | { state: 'ended'; reason: 'stop' | 'target' | 'opposite'; at: number };
+
+/** A signal stays valid until price touches its stop or its target, or the strategy fires the other way. Candles are those AFTER the signal
+ *  candle, oldest first. A candle that touches both stop and target is read as the stop (the cautious reading: the order inside a candle is
+ *  not known). A missing stop or target simply cannot end it. */
+export function signalValidity(i: { dir: Dir; stop: number | null; target: number | null; after: readonly OHLCV[]; oppositeAt?: number | null }): Validity {
+  for (const c of i.after) {
+    if (i.oppositeAt != null && c.time >= i.oppositeAt) return { state: 'ended', reason: 'opposite', at: i.oppositeAt };
+    const hitStop = i.stop != null && (i.dir === 'long' ? c.low <= i.stop : c.high >= i.stop);
+    if (hitStop) return { state: 'ended', reason: 'stop', at: c.time };
+    const hitTarget = i.target != null && (i.dir === 'long' ? c.high >= i.target : c.low <= i.target);
+    if (hitTarget) return { state: 'ended', reason: 'target', at: c.time };
+  }
+  return { state: 'valid' };
 }
