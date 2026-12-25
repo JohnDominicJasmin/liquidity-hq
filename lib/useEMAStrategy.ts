@@ -13,7 +13,7 @@ import {
   SignalFilterParams, DEFAULT_FILTER_PARAMS, STRICT_FILTER_PARAMS,
   SPREAD_MIN_BY_TF, pendingSetupOf, judgeRibbon,
 } from './strategyCore.ts';
-import { detectRSIDivergence, rsiArr } from './divergence.ts';
+import { clearDivergences, detectRSIDivergence, rsiArr } from './divergence.ts';
 import { notEnoughMovement } from './deadSeries.ts';
 import { selectedIndicatorReadings } from './indicatorReadings.ts';
 import { describeSelection } from './strategyRegistry.ts';
@@ -115,7 +115,7 @@ export interface StrategySignal {
   // RSI divergence - a LEADING possible-reversal warning (momentum fading while
   // price still pushes to a new extreme), distinct from the ribbon's lagging
   // trend-continuation signal. 'bullish' = possible reversal up, 'bearish' = down.
-  reversalWarnings: Array<{ timestamp: number; anchorPrice: number; dir: 'bullish' | 'bearish' }>;
+  reversalWarnings: Array<{ timestamp: number; anchorPrice: number; dir: 'bullish' | 'bearish'; barsAgo?: number }>;
   // Outcome of every signal detected in the loaded candle window, simulated with the
   // backtest engine's fill rules (entry after the persistence hold, SL at the EMA50
   // buffer, 2:1 TP). Free to compute - reuses the candles already fetched.
@@ -1049,8 +1049,9 @@ export function useEMAStrategy(
         const chopRegime = chopIndex != null ? chopRegimeFor(chopIndex) : null;
 
         // RSI divergence - leading reversal warning, same candle window, no extra fetch.
-        const reversalWarnings = detectRSIDivergence(cRibbon, 14)
-          .map(e => ({ timestamp: e.timestamp, anchorPrice: e.anchorPrice, dir: e.dir }));
+        // T16: the clear divergences only (lib/divergence.ts clearDivergences); barsAgo for the Confluence penalty, which counts only a recent one.
+        const reversalWarnings = clearDivergences(cRibbon, detectRSIDivergence(cRibbon, 14), 14)
+          .map(e => ({ timestamp: e.timestamp, anchorPrice: e.anchorPrice, dir: e.dir, barsAgo: cRibbon.length - 1 - e.index }));
 
         if (!mountedRef.current) return;
         setSig({
