@@ -86,6 +86,8 @@ export function detectLiquiditySweepMss(candles: readonly OHLCV[], ctx: Strategy
         if (candles[k].close < L) {
           if (k >= n - FRESH_BARS && k > bestK) {
             const inv = Math.max(...candles.slice(i, k + 1).map(b => b.high));
+            /* A CALL ENDS WHEN A LATER CLOSED CANDLE BREAKS ITS OWN LEVEL (inv; PM's review 2026-12-25, the same rule as vwapReclaim): the strategy then waits. */
+            if (candles.slice(k + 1).some(b => b.close > inv)) break;
             best = { verdict: 'sell', signalTimestamp: candles[k].time, signalDir: 'short', params: { swept: S, mss: L, inv, liq: nearLiq(ctx, S) }, overlay: { levels: [
               { price: S, role: 'watch', fromTs: candles[sIdx].time, labelKey: 'STRAT_OV_SWEPT_HIGH' },
               { price: L, role: 'confirm', fromTs: candles[lIdx].time, labelKey: 'STRAT_OV_BREAK' },
@@ -103,6 +105,7 @@ export function detectLiquiditySweepMss(candles: readonly OHLCV[], ctx: Strategy
         if (candles[k].close > S) {
           if (k >= n - FRESH_BARS && k > bestK) {
             const inv = Math.min(...candles.slice(i, k + 1).map(b => b.low));
+            if (candles.slice(k + 1).some(b => b.close < inv)) break;   // ended: a later close broke its own level
             best = { verdict: 'buy', signalTimestamp: candles[k].time, signalDir: 'long', params: { swept: L, mss: S, inv, liq: nearLiq(ctx, L) }, overlay: { levels: [
               { price: L, role: 'watch', fromTs: candles[lIdx].time, labelKey: 'STRAT_OV_SWEPT_LOW' },
               { price: S, role: 'confirm', fromTs: candles[sIdx].time, labelKey: 'STRAT_OV_BREAK' },
