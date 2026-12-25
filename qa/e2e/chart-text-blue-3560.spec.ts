@@ -39,15 +39,18 @@ function build(now: number): { tEnd: number; rows: Array<[number, number, number
 
 async function arm(page: Page) {
   await page.addInitScript(() => {
-    const w = window as unknown as { __qa: { blue: number; blueKinds: string[]; texts: string[]; control: number } };
-    w.__qa = { blue: 0, blueKinds: [], texts: [], control: 0 };
+    const w = window as unknown as { __qa: { blue: number; blueKinds: string[]; blueShapes: string[]; texts: string[]; control: number } };
+    w.__qa = { blue: 0, blueKinds: [], blueShapes: [], texts: [], control: 0 };
+    const ring: string[] = [];   // the last path operations, so a blue stroke can be told apart: a rounded rectangle is a text chip, a lone line or an arc is something else
+    const pr0 = CanvasRenderingContext2D.prototype as unknown as Record<string, (...a: unknown[]) => unknown>;
+    for (const op of ['rect', 'roundRect', 'arc', 'moveTo', 'lineTo', 'beginPath']) { const o = pr0[op]; if (typeof o !== 'function') continue; pr0[op] = function (this: CanvasRenderingContext2D, ...a: unknown[]) { try { ring.push(op + '(' + a.map((x) => (typeof x === 'number' ? Math.round(x) : typeof x === 'object' ? 'obj' : String(x))).join(',') + ')'); if (ring.length > 6) ring.shift(); } catch { /* ignore */ } return o.apply(this, a); }; }
     const proto = CanvasRenderingContext2D.prototype as unknown as Record<string, (...a: unknown[]) => unknown>;
     const isBlue = (v: unknown) => { const s = String(v).toLowerCase().replace(/\s+/g, ''); return s === '#1677ff' || s === 'rgb(22,119,255)' || s.startsWith('rgba(22,119,255,'); };
     let scratch = false;   // the recorder's own control draws on a scratch canvas: counted apart
     const hook = (name: string, which: 'fillStyle' | 'strokeStyle') => {
       const orig = proto[name]; if (typeof orig !== 'function') return;
       proto[name] = function (this: CanvasRenderingContext2D, ...a: unknown[]) {
-        try { if (isBlue(this[which])) { if (scratch) w.__qa.control += 1; else { w.__qa.blue += 1; if (w.__qa.blueKinds.length < 8) w.__qa.blueKinds.push(name); } } } catch { /* never break the page */ }
+        try { if (isBlue(this[which])) { if (scratch) w.__qa.control += 1; else { w.__qa.blue += 1; if (w.__qa.blueKinds.length < 8) { w.__qa.blueKinds.push(name); w.__qa.blueShapes.push(`${name} lw=${this.lineWidth} on ${this.canvas.width}x${this.canvas.height}: ${ring.join(' ')}`); } } } } catch { /* never break the page */ }
         return orig.apply(this, a);
       };
     };
@@ -81,9 +84,9 @@ for (const [w, h] of [[1280, 900], [390, 844]] as const) for (const theme of ['d
       await page.waitForTimeout(9000);
       await page.evaluate(() => (window as unknown as { __qaControl: () => void }).__qaControl());
       const m = await page.evaluate(() => {
-        const q = (window as unknown as { __qa: { blue: number; blueKinds: string[]; texts: string[]; control: number } }).__qa;
+        const q = (window as unknown as { __qa: { blue: number; blueKinds: string[]; blueShapes: string[]; texts: string[]; control: number } }).__qa;
         const canv = Array.from(document.querySelectorAll('canvas')).map((c) => { const b = c.getBoundingClientRect(); return { w: Math.round(b.width), h: Math.round(b.height) }; }).filter((c) => c.w > 100 && c.h > 100);
-        return { blue: q.blue, blueKinds: q.blueKinds, control: q.control, textCount: q.texts.length, gapTexts: Array.from(new Set(q.texts.filter((t) => /gap/i.test(t)))).slice(0, 5), canvases: canv.slice(0, 3), scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth };
+        return { blue: q.blue, blueKinds: q.blueKinds, blueShapes: q.blueShapes, control: q.control, textCount: q.texts.length, gapTexts: Array.from(new Set(q.texts.filter((t) => /gap/i.test(t)))).slice(0, 5), canvases: canv.slice(0, 3), scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth };
       });
       say(`[BLUE3560] ${w}x${h} ${theme}: ${JSON.stringify({ ...m, intervalsAskedNot4h: asked })}`);
       expect(m.control, 'B0: the recorder did not see a blue rectangle drawn on purpose: it is blind, so "no blue" would mean nothing').toBeGreaterThanOrEqual(2);
