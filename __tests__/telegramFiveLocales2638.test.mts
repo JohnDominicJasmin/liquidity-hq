@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { TG_LOCALES, tgLocaleOf, tgDateLocale, tgLabel, localizeTelegram, type TgLocale } from '../lib/telegramI18n.ts';
+import { TG_LOCALES, tgLocaleOf, tgDateLocale, tgLabel, tgText, localizeTelegram, type TgLocale } from '../lib/telegramI18n.ts';
 import { TG_PHRASES } from '../lib/telegramPhrases.ts';
 
 /* #2638 THE TELEGRAM BOT SPEAKS vi, pt-BR, tr, es AND id (migration 20261121c, held). The old guard's row parser read only two-letter locale codes and plain '...' values, so the pt-BR rows and the E'' row (TG_BOT_HELP) were never checked: this file parses the migration with a parser that
@@ -106,3 +106,25 @@ test('T5. the localizer, per locale: a translated row is used, a missing label i
 });
 
 test('T3b. REPORT, not a rule yet: how many rows of the NEWER keys (20261212p) are longer than their English', () => { const long: string[] = []; for (const k of TG_KEYS) { if (OLD_KEYS.has(k)) continue; for (const l of FIVE) { const v = prod.rows.get(k)?.get(l); if (v !== undefined && [...v].length > [...EN[k]].length) long.push(`${k}/${l}`); } } console.log(`[TG] newer-key rows longer than their English: ${long.length}`); assert.ok(long.length >= 0); });
+
+test('T6. a person in vi, pt-BR, tr, es or id gets the ENGLISH macro-reminder sentence, never the raw key name and never a bare {placeholder} (PM 2026-12-25: the four macro keys stay English there this release)', () => {
+  for (const l of FIVE) {
+    /* the label table the bot holds for that language has NO row for the four macro keys (they are written for en/ko/zh/ru only); older TG_ rows may be present */
+    const labels: Record<string, string> = {};
+    for (const k of TG_KEYS) { const v = prod.rows.get(k)?.get(l); if (v !== undefined) labels[k] = v; }
+    for (const k of EXEMPT_NEW_KEYS) {
+      assert.equal(k in labels, false, `CONTROL: ${l} must not hold a row for ${k} (this cell is about the missing row)`);
+      const out = tgLabel(k, labels);
+      assert.equal(out, EN[k], `${l}: ${k} is not the English default`);
+      assert.notEqual(out, k, `${l}: ${k} shows its raw key name`);
+      assert.ok(!/^TG_[A-Z_]+$/.test(out), `${l}: ${k} looks like a key name: ${out}`);
+    }
+    const line = tgText('TG_MACRO_EVENT_SOON', labels, { mins: '15' });
+    assert.ok(line.includes('15'), `${l}: the minutes are missing from "${line}"`);
+    assert.ok(!/\{\w+\}/.test(line), `${l}: a placeholder is left in "${line}"`);
+    assert.ok(!line.includes('TG_MACRO'), `${l}: the key name reached the message: "${line}"`);
+  }
+  /* the macro route builds its text through tgText (the English fallback), not from a raw key */
+  const route = readFileSync(new URL('../app/api/macro-alert/route.ts', import.meta.url), 'utf8');
+  assert.match(route, /tgText\('TG_MACRO_EVENT_SOON', labels,/, 'the macro route does not build the reminder through tgText');
+});
