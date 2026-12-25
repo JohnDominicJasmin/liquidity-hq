@@ -7,7 +7,7 @@
  *   - the coin changed: by hand on this page, or (in the calculators that keep their text) while the calculator was closed (R4). The position sizer
  *     does not count the second: a typed or shared entry in its address wins on mount (R3).
  * A coin with no price yet is not marked as filled; the caller runs again when the first price arrives (R1). */
-import { readKeptText, writeKept } from './useKeptChoice';
+import { readKeptText, writeKept } from './useKeptChoice.ts';
 
 /** The value to put in the box, or null to leave it. `current` is what the box holds now; `byHand` is true when the coin changed on this page. */
 export function liveFill(key: string, coin: string, live: string | null, current: string, byHand: boolean, otherCoinIsChange = true): string | null {
