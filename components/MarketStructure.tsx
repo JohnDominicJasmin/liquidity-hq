@@ -1,4 +1,5 @@
 'use client';
+import { CLOSE_SKEW_MS, dropFormingBy } from '@/lib/candles';
 import { fetchQuiet } from '@/lib/fetchQuiet';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { CoinId, BINANCE_SYMS, BYBIT_SYMS, venueSymbols } from '@/lib/marketStore';
@@ -137,7 +138,10 @@ export default function MarketStructure({ coin, onData }: Props) {
   const cbRef = useRef(onData);
   useEffect(() => { cbRef.current = onData; }, [onData]);
 
+  /* ONE RUN AT A TIME, FOR ONE COIN (PM's review, 2026-12-25): a slow answer for the previous coin is dropped: only the current coin's run reports. */
+  const runRef = useRef(0);
   const load = useCallback(async () => {
+    const run = ++runRef.current;
     setLoading(true); setErr('');
     try {
       const binSym = BINANCE_SYMS[coin] as string | undefined;
@@ -176,14 +180,17 @@ export default function MarketStructure({ coin, onData }: Props) {
         throw new Error('No data source for ' + coin);
       }
 
-      const ms = analyzeStructure(candles);
+      if (run !== runRef.current) return;
+      /* closed 4h candles only (PM's review, 2026-12-25): a break on the forming candle can undo itself */
+      const ms = analyzeStructure(dropFormingBy(candles, k => k.t, 4 * 3_600_000, Date.now() - CLOSE_SKEW_MS));
       setData(ms);
       cbRef.current?.(ms);
     } catch (e) {
+      if (run !== runRef.current) return;
       setErr(e instanceof Error ? e.message : 'Failed');
       cbRef.current?.(null);
     } finally {
-      setLoading(false);
+      if (run === runRef.current) setLoading(false);
     }
   }, [coin]);
 
@@ -191,7 +198,7 @@ export default function MarketStructure({ coin, onData }: Props) {
   useEffect(() => {
     load();
     const iv = setInterval(load, 4 * 60 * 60 * 1000);
-    return () => clearInterval(iv);
+    return () => { clearInterval(iv); runRef.current++; };
   }, [load]);
 
   /* ── Loading skeleton ── */

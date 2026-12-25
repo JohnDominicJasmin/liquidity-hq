@@ -1,5 +1,7 @@
 ﻿'use client';
 import { signInWallHref } from '@/lib/signInWall';
+import { BACK_STEP_GONE, currentBackMark } from '@/lib/useBackCloses';
+import { CLOSE_SKEW_MS, TF_MS, dropFormingBy } from '@/lib/candles';
 import { useUndoDelete } from '@/components/UndoToast';
 import { useNoticeToast } from '@/components/NoticeToast';
 import { notificationBlockedKey } from '@/lib/notificationHelp';
@@ -417,7 +419,7 @@ function ArenaContent() {
      to the ref before the clear runs. Carrying the coin makes staleness impossible rather than
      brief, and independent of effect order, the same way `chartAlertsCoinRef` does it. */
   const oi1hDataRef   = useRef<{ coin: CoinId | null; pct: number | null; signal: string }>({ coin: null, pct: null, signal: '-' });
-  const msDataRef     = useRef<MSData | null>(null);
+  const msDataRef     = useRef<{ coin: CoinId; d: MSData } | null>(null);   // stamped with the coin the panel computed it for (PM's review, 2026-12-25)
   // State, not a ref: the Confluence Score re-renders on it. Sourced from the
   // chart rather than recomputed here so the score votes on the same break the
   // chart marks, on whichever timeframe is being viewed.
@@ -503,7 +505,7 @@ function ArenaContent() {
     window.addEventListener('resize', apply);
     return () => { ro?.disconnect(); window.removeEventListener('resize', apply); root.style.removeProperty('--arena-rail-clear'); };
   }, []);
-  const absDataRef    = useRef<AbsorptionData | null>(null);
+  const absDataRef    = useRef<{ coin: CoinId; d: AbsorptionData } | null>(null);
   const emaSignalRef  = useRef<StrategySignal>(STRATEGY_LOADING);
   /* The strategy selection lives here rather than inside StrategyPanel
      because five things need it and four of them are outside that component:
@@ -655,7 +657,7 @@ function ArenaContent() {
     selectedCoin,
     aboveAnalysisCeiling ? '1d' : readTf,
     store.coins[selectedCoin]?.fundingRate ?? null,
-    oi1h.pct,
+    oi1h.coin === selectedCoin ? oi1h.pct : null,
     filterParams,
     deferredStrategySelection,
     feedGraceOver,
@@ -940,12 +942,23 @@ function ArenaContent() {
      the remount sees the URL the visitor really arrived with. A real deep link is untouched: its
      params are already in the URL and are read by the initialisers either way. A failed read
      ('error') still syncs, as it always did. */
+  /* THE CHART'S OWN HISTORY STEPS (lib/useBackCloses.ts, PM's review 2026-12-25): the entry may be a step a chart list or the full-size view added; its mark is kept, or that overlay
+     cannot find its step again and leaves a dead Back behind. And when such a step is taken away, the entry under it still holds the address from before (an older timeframe), so the
+     address is written again then; only on /arena, and only when it differs. */
   useEffect(() => {
     if (settingsLoadStatus === 'loading') return;
-    const url = new URL(window.location.href);
-    url.searchParams.set('coin', selectedCoin);
-    url.searchParams.set('tf', readTf);
-    window.history.replaceState(null, '', url.toString());
+    const write = (onlyIfDifferent: boolean) => {
+      const url = new URL(window.location.href);
+      if (onlyIfDifferent && (url.pathname !== '/arena' || (url.searchParams.get('coin') === selectedCoin && url.searchParams.get('tf') === readTf))) return;
+      url.searchParams.set('coin', selectedCoin);
+      url.searchParams.set('tf', readTf);
+      const mark = currentBackMark();
+      window.history.replaceState(mark ? { __lhqBack: mark } : null, '', url.toString());
+    };
+    write(false);
+    const onStepGone = () => write(true);
+    window.addEventListener(BACK_STEP_GONE, onStepGone);
+    return () => window.removeEventListener(BACK_STEP_GONE, onStepGone);
   }, [selectedCoin, readTf, settingsLoadStatus]);
 
   /* ── Fetch alerts for selected coin (chart overlay lines) ── */
@@ -1300,16 +1313,20 @@ function ArenaContent() {
   useEffect(() => {
     if (!emaSignal.loading) emaSignalRef.current = emaSignal;
   }, [emaSignal]);
+  /* A COIN SWITCH EMPTIES IT (PM's review, 2026-12-25): declared after the sync above, so on the switch's own render the previous coin's signal is written and then cleared; the next signal
+     the hook delivers is the new coin's. The AI read never sends one coin's ribbon under another coin's name. */
+  useEffect(() => { emaSignalRef.current = STRATEGY_LOADING; }, [selectedCoin]);
 
   /* ── Market Structure data callback - keeps ref in sync without re-renders ── */
+  /* stamped with the coin the panel is showing now: its own run guard drops a previous coin's late answer, so a report that arrives is for this coin */
   const handleMsData = useCallback((d: MSData | null) => {
-    msDataRef.current = d;
-  }, []);
+    msDataRef.current = d ? { coin: selectedCoin, d } : null;
+  }, [selectedCoin]);
 
   /* ── Absorption Detector data callback ── */
   const handleAbsData = useCallback((d: AbsorptionData | null) => {
-    absDataRef.current = d;
-  }, []);
+    absDataRef.current = d ? { coin: selectedCoin, d } : null;
+  }, [selectedCoin]);
 
 
   /* ── Persist history in sessionStorage (survives nav away + back), under the account that made the reads ── */
@@ -1846,7 +1863,7 @@ function ArenaContent() {
         return (pct >= 0 ? '+' : '') + pct.toFixed(2) + '% · ' + signal;
       })(),
       marketStructure: (() => {
-        const ms = msDataRef.current;
+        const ms = msDataRef.current?.coin === selectedCoin ? msDataRef.current.d : null;
         if (!ms) return '-';
         let s = ms.bias;
         if (ms.lastEvent) {
@@ -1859,7 +1876,7 @@ function ArenaContent() {
         return s;
       })(),
       absorptionScore: (() => {
-        const ab = absDataRef.current;
+        const ab = absDataRef.current?.coin === selectedCoin ? absDataRef.current.d : null;
         if (!ab || ab.label === 'None') return 'None';
         let s = `${ab.label} ${ab.type === 'accumulation' ? 'ACCUMULATION' : ab.type === 'distribution' ? 'DISTRIBUTION' : ''} (${ab.score}/100)`;
         if (ab.duration > 0) {
@@ -2051,8 +2068,9 @@ function ArenaContent() {
       // Structure read from the same candles already in hand - no extra fetch.
       // Deliberately independent of the EMA ribbon: the prompt is told to
       // surface a disagreement between the two rather than quietly pick one.
+      /* CLOSED CANDLES ONLY (PM's review, 2026-12-25): a break on the forming candle can undo itself before it closes. */
       const structureBreak = describeStructureSignal(latestStructureSignal(
-        candles.map(c => ({ timestamp: c.t, open: c.o, high: c.h, low: c.l, close: c.c, volume: c.v })),
+        dropFormingBy(candles, c => c.t, TF_MS[readTf], Date.now() - CLOSE_SKEW_MS).map(c => ({ timestamp: c.t, open: c.o, high: c.h, low: c.l, close: c.c, volume: c.v })),
       ), currencyPrefix(selectedCoin));
       const chartData: ChartData = {
         tf: readTf, ema9, sma200, rsi, recent20,
