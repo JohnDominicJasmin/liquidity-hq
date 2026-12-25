@@ -82,12 +82,21 @@ export default function ConfigPage() {
   async function save(key: 'maintenance_mode' | 'announcement_banner' | 'feature_flags', value: unknown) {
     setBusy(true);
     setMsg(null);
-    const res = await adminFetch('/api/ops/config', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ key, value }),
-    });
-    setBusy(false);
+    let res: Response | null;
+    /* A request that throws (network, the 30 s deadline) says the change may not have been saved and shows the saved state again; the buttons come back either way. */
+    try {
+      res = await adminFetch('/api/ops/config', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key, value }),
+      });
+    } catch {
+      setMsg(t('OPS_CHANGE_MAY_NOT_BE_SAVED'));
+      reload();
+      return;
+    } finally {
+      setBusy(false);
+    }
     if (!res || !res.ok) {
       const j = res ? await res.json().catch(() => ({})) : {};
       setMsg(j.error ?? t('OPS_CONFIG_SAVE_FAILED'));

@@ -276,6 +276,44 @@ function rangeTtl(interval: string, end: string | null): number {
  * Shape is otherwise preserved exactly: Bybit keeps its {retCode, result:{list}}
  * envelope, Binance its bare array, so no client has to change how it reads a
  * response. */
+/* R2 (PM's review, 2026-12-25): A closed=1 ANSWER FROM BINANCE OR BYBIT NEVER CARRIES THE VENUE'S FORMING BAR. Both venues answer a plain limit read with their own
+   forming candle as the newest row, so for a closed caller that row is dropped whatever its time says: by our clock it may already have closed while the venue,
+   publishing a few seconds late, still shows it at a partial value. Rows that are still open by our clock are dropped as well. Shapes: Bybit newest first in
+   result.list, Binance oldest first. OKX and Hyperliquid drop their forming bar themselves (includeForming / closedOnly). */
+function dropVenueForming(source: Source, body: unknown, ivMs: number, now: number): unknown {
+  const open = (t: number) => !Number.isFinite(t) || t + ivMs > now;
+  // The venue's newest row can be its forming bar only when it is the candle that just closed or a newer one; an older newest row (a coin with no recent trades) is a closed candle.
+  const justClosed = Math.floor(now / ivMs) * ivMs - ivMs;
+  const maybeForming = (r: unknown) => { const t = Number((r as unknown[])?.[0]); return !Number.isFinite(t) || t >= justClosed; };
+  if (source === 'bybit') {
+    const b = body as { result?: { list?: unknown[] } };
+    const list = b?.result?.list;
+    if (!Array.isArray(list) || list.length === 0) return body;
+    return { ...b, result: { ...b.result, list: (maybeForming(list[0]) ? list.slice(1) : list).filter(r => !open(Number((r as unknown[])[0]))) } };
+  }
+  if (!Array.isArray(body) || body.length === 0) return body;
+  return (maybeForming(body[body.length - 1]) ? body.slice(0, -1) : body).filter(r => !open(Number((r as unknown[])[0])));
+}
+/** The open time of the newest bar in a closed answer, in either shape; null when there is none. */
+function newestOpen(source: Source, body: unknown): number | null {
+  const rows = source === 'bybit' ? (body as { result?: { list?: unknown[] } })?.result?.list : body;
+  if (!Array.isArray(rows) || rows.length === 0) return null;
+  const t = Number((source === 'bybit' ? rows[0] : rows[rows.length - 1] as unknown[])?.[0 as never]);
+  return Number.isFinite(t) ? t : null;
+}
+/* A VENUE THAT HAS NOT YET PUBLISHED THE CANDLE THAT JUST CLOSED is not kept for the period: for the first LATE_WINDOW_MS after a close, a closed key whose answer ends
+   before that candle is read again in LATE_RETRY_MS buckets, and the first bucket that has it answers the key from then on. At most LATE_WINDOW_MS / LATE_RETRY_MS extra
+   entries per late key and period; the map itself is cleared when it grows past LATE_MAP_MAX (each key already carries its candle, so a lost entry only costs one read). */
+const LATE_RETRY_MS = 5_000;
+const LATE_WINDOW_MS = 60_000;
+const LATE_MAP_MAX = 500;
+const LATE = '\u0000late';
+const lateRedirect = new Map<string, string>();
+function readKeyFor(key: string, now = Date.now()): string {
+  const r = lateRedirect.get(key);
+  return r === LATE ? `${key}:late:${Math.floor(now / LATE_RETRY_MS)}` : (r ?? key);
+}
+
 function sliceToLimit(source: Source, body: unknown, n: number): unknown {
   if (source === 'bybit') {
     const b = body as { result?: { list?: unknown[] } };
@@ -647,7 +685,7 @@ export async function GET(req: NextRequest) {
         source === 'hyperliquid' ? fetchHlCandles : fetchUpstream,
         { failTtlMs: KLINES_FAIL_TTL_MS })
       : await cached(
-        key, ttl,
+        readKeyFor(key), ttl,
         source === 'okx' ? fetchOkxPaged : source === 'hyperliquid' ? fetchHlCandles : fetchUpstream,
         { failTtlMs: KLINES_FAIL_TTL_MS },
       );
@@ -655,7 +693,20 @@ export async function GET(req: NextRequest) {
        one bucket-sized copy that every caller in that bucket shares; each gets
        back the length it asked for. Range requests are returned untouched -
        the caller is paginating and set its own window. */
-    const body = isRange ? raw : sliceToLimit(source, raw, limitRaw);
+    let closedRaw = raw;
+    if (!isRange && closedOnly && ivMs != null && (source === 'bybit' || source === 'binance' || source === 'binance-futures')) {
+      const now = Date.now();
+      closedRaw = dropVenueForming(source, raw, ivMs, now);
+      const justClosed = Math.floor(now / ivMs) * ivMs - ivMs;
+      const newest = newestOpen(source, closedRaw);
+      // Late = exactly one candle behind (the venue's newest was the candle that just closed, dropped above as unfinished), inside the window after the close.
+      const late = newest === justClosed - ivMs && now - (justClosed + ivMs) < LATE_WINDOW_MS;
+      if (lateRedirect.size > LATE_MAP_MAX) lateRedirect.clear();
+      const readKey = readKeyFor(key, now);
+      if (late) lateRedirect.set(key, LATE);
+      else if (readKey !== key) lateRedirect.set(key, readKey);
+    }
+    const body = isRange ? raw : sliceToLimit(source, closedRaw, limitRaw);
 
     reportHealth(`${source}:klines-proxy`, 'market', true, `${symbol} ${interval}`);
     return NextResponse.json(body, {
@@ -740,7 +791,11 @@ export async function GET(req: NextRequest) {
           // then retried - never stored as candles.
           const rawFallback = await cached(fallbackKey, ttlFor(interval), fallbackFetch,
             { failTtlMs: KLINES_FAIL_TTL_MS });
-          const converted = bybitKlinesToBinanceShape(rawFallback, bybitPriceFactor(coin), limitRaw);
+          const fbShape = bybitKlinesToBinanceShape(rawFallback, bybitPriceFactor(coin), limitRaw + 1);
+          // The same rule as the main path (R2): a closed caller never gets the venue's forming bar from the fallback either.
+          const converted = fbShape && closedOnly && ivMs != null
+            ? (dropVenueForming('binance', fbShape, ivMs, Date.now()) as (string | number)[][]).slice(-limitRaw)
+            : fbShape?.slice(-limitRaw) ?? null;
           if (converted) {
             reportHealth(`${source}:klines-proxy`, 'market', true, `bybit-fallback ${symbol} ${interval}`);
             return NextResponse.json(converted, {

@@ -68,11 +68,15 @@ export async function POST(req: NextRequest) {
       .select('role, trial_ends_at, current_period_end, billing_provider').eq('user_id', user.id).maybeSingle();
     if (subErr) return apiError('account/delete', subErr);
     let found: { membershipId: string; cancelAtPeriodEnd: boolean }[] = [];
-    if (planKindOfRow(sub, Date.now()) === 'pro' && sub?.billing_provider === 'whop' && !(whopTestMode() && memberships.length > 0)) {
+    /* Asked for a Whop row inside its paid period, and for one past it that still has a membership not cancelled (a renewal Whop may still be
+       charging): the account reading Free is not the same as nothing being billed. */
+    const paying = planKindOfRow(sub, Date.now()) === 'pro';
+    const openLink = memberships.some((m) => !m.cancelAtPeriodEnd);
+    if ((paying || openLink) && sub?.billing_provider === 'whop' && !(whopTestMode() && memberships.length > 0)) {
       // Only a confirmed email may be used to find a subscription: an unconfirmed one could be somebody else's.
       const search = user.email && user.email_confirmed_at ? await billingWhopMembershipsByEmail(user.email) : null;
       if (!search) return notStopped('Whop could not be searched by email');
-      if (search.length === 0 && memberships.length === 0) return notStopped('no stored link and no membership found by email');
+      if (paying && search.length === 0 && memberships.length === 0) return notStopped('no stored link and no membership found by email');
       found = search;
     }
 

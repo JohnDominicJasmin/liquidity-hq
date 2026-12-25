@@ -26,10 +26,21 @@ export function signalIdentity(sig: { loading?: boolean; error?: unknown; signal
 }
 
 /** The ping a change of signal identity earns: only a CHANGE to a real signal, after a baseline has been taken. */
-export function pingForSignalChange(prev: string | null | undefined, next: string | null): PingKind | null {
+export function pingForSignalChange(prev: string | null | undefined, next: string | null, newestSeenTs?: number | null): PingKind | null {
   if (prev === undefined) return null;        // no baseline yet: remember it, do not ping
   if (next == null || next === prev) return null;
+  /* S1 (PM's review of #3584): only a signal LATER than the newest one already seen pings. When the newest marker goes away (a rejected pending one, an
+     indicator toggled), the last signal falls back to an older one: that is a change of identity, not a new signal. */
+  const ts = signalTsOf(next);
+  if (newestSeenTs != null && (ts == null || ts <= newestSeenTs)) return null;
   return next.startsWith('long:') ? 'buy' : 'sell';
+}
+
+/** The signal time inside an identity from signalIdentity ("long:<ms>"); null when there is none. */
+export function signalTsOf(id: string | null | undefined): number | null {
+  if (!id) return null;
+  const t = Number(id.slice(id.indexOf(':') + 1));
+  return Number.isFinite(t) ? t : null;
 }
 
 /* THE TWO SEPARATE TRIGGERS of the sound picker (owner, PM-approved spec 2026-11-18): a BIG MOVE is the forming candle's body at 2.5x or more the

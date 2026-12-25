@@ -573,9 +573,9 @@ test('J5. THE 6 HOUR BOUND: 6 h minus 1 s old is served stale, 6 h is the same 5
   const old = await jpy(); assert.equal(old.status, 502, 'a rate older than 6 h was served'); assert.deepEqual(old.body, { error: 'Upstream fetch failed' });
 });
 
-test('J6. unchanged: the rate limit answers 429 after 20 calls a minute', async () => {
+test('J6. the rate limit answers 429 after 120 calls a minute (O4: price, macro, yen and funding allow 120 a minute per address, like cmc)', async () => {
   net.jpy.yahoo = 'ok'; net.jpy.er = 'ok';
-  let last = 0; for (let i = 0; i < 21; i++) last = (await jpyGET(new NextRequest('https://qa.invalid/api/forex/jpy', { headers: { 'cf-connecting-ip': '203.0.113.201' } }))).status;
+  let last = 0; for (let i = 0; i < 121; i++) last = (await jpyGET(new NextRequest('https://qa.invalid/api/forex/jpy', { headers: { 'cf-connecting-ip': '203.0.113.201' } }))).status;
   assert.equal(last, 429);
 });
 
