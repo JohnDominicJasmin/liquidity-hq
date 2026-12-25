@@ -160,14 +160,16 @@ test('N3a. Help and FAQ give the same answer about the BUY and SELL marker, in f
 });
 const FREE_PLAN: Record<string, RegExp> = { en: /Free plan/, ko: /무료 플랜|Free 플랜/, zh: /免费版|Free 方案/, ru: /бесплатн|Free/ };
 const NO_CARD: Record<string, RegExp> = { en: /no card/i, ko: /카드 없이/, zh: /无需.{0,6}卡/, ru: /без привязки карты/ };
-test('N3b. Refund, FAQ and Help say the same about the trial in four languages: 14 days, no card, and where the account goes after', () => {
+const ONE_PER_PERSON: Record<string, RegExp> = { en: /one trial per person/i, ko: /한 사람당 한 번/, zh: /每人仅限一次/, ru: /один на человека/i };
+const NO_DISPOSABLE: Record<string, RegExp> = { en: /disposable email/i, ko: /일회용 이메일/, zh: /一次性邮箱/, ru: /одноразов/i };
+test('N3b. Refund, FAQ and Help say the same about the trial in four languages: 14 days, no card, one trial per person, none for disposable email addresses, and where the account goes after', () => {
   const keys = ['FAQ_Q_FREE_TRIAL_A2', 'HELP_Q_TRIAL_A2', 'REFUND_SECTION_FREE_TRIAL_BODY'];
   const used = [/aKey: '(FAQ_Q_FREE_TRIAL_A\d*)'/.exec(read(appPath('app/faq/page.tsx')))?.[1], /qKey: 'HELP_Q_TRIAL_Q',\s*aKey: '(\w+)'/.exec(read(appPath('app/help/page.tsx')))?.[1], /bodyKey: '(REFUND_SECTION_FREE_TRIAL_BODY)'/.exec(read(appPath('app/refund/page.tsx')))?.[1]];
   assert.deepEqual(used, keys, 'CONTROL: the pages use other keys than the ones compared here');
   const wrong: string[] = [];
   for (const loc of LOCALES) {
     const facts = keys.map((k) => { const v = value(k, loc); return { k, v, days: /14/.test(v), card: NO_CARD[loc].test(v), free: FREE_PLAN[loc].test(v) }; });
-    for (const f of facts) { if (!f.v) wrong.push(`${loc} ${f.k}: no text`); else { if (!f.days) wrong.push(`${loc} ${f.k}: does not say 14 days`); if (!f.card) wrong.push(`${loc} ${f.k}: does not say no card`); if (!f.free) wrong.push(`${loc} ${f.k}: does not name the Free plan`); } }
+    for (const f of facts) { if (!f.v) wrong.push(`${loc} ${f.k}: no text`); else { if (!f.days) wrong.push(`${loc} ${f.k}: does not say 14 days`); if (!f.card) wrong.push(`${loc} ${f.k}: does not say no card`); if (!f.free) wrong.push(`${loc} ${f.k}: does not name the Free plan`); if (!ONE_PER_PERSON[loc].test(f.v)) wrong.push(`${loc} ${f.k}: does not say one trial per person`); if (!NO_DISPOSABLE[loc].test(f.v)) wrong.push(`${loc} ${f.k}: does not say none for disposable email addresses`); } }
     const nums = facts.map((f) => [...new Set(f.v.replace(/\{\w+\}/g, '').match(/\d+/g) ?? [])].sort().join(','));
     if (new Set(nums).size > 1) wrong.push(`${loc}: the numbers differ between the three texts (${nums.join(' | ')})`);
   }
