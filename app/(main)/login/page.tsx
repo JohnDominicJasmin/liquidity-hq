@@ -122,6 +122,13 @@ function LoginInner() {
   /* A password sign-up: its confirmation link leads on to the password screen (lib/passwordSetup.ts). */
   const passwordCallbackUrl = () => `${callbackUrl()}&pw=1`;
 
+  /* Back to this page from Google's (back/forward cache): the page comes back with its state, so the Google button is not left spinning. Same as /upgrade. */
+  useEffect(() => {
+    const onPageShow = (e: PageTransitionEvent) => { if (e.persisted) setGoogleLoading(false); };
+    window.addEventListener('pageshow', onPageShow);
+    return () => window.removeEventListener('pageshow', onPageShow);
+  }, []);
+
   /* Send the sign-up confirmation again, with the captcha token of the widget on the same screen (single use: reset after). */
   const resendConfirmation = async (token: string, reset: () => void) => {
     const sb = getSupabase();
