@@ -42,6 +42,7 @@ import AiDisclaimer from '@/components/AiDisclaimer';
 import { useFormDraft } from '@/lib/useFormDraft';
 import { accountRatio } from '@/lib/accountRatioVenue';
 import { dateLocale } from '@/lib/dateLocale';
+import { useBackCloses } from '@/lib/useBackCloses';
 
 // A 429 from /api/grok-chat can mean the caller's own daily cap OR the
 // app-wide circuit breaker (AI_GLOBAL_DAILY_MAX) - the server already words
@@ -212,6 +213,8 @@ export default function GrokChat() {
   const undo = useUndoDelete();
 
   const [open,           setOpen]           = useState(false);
+  // V7 (navigation plan): Back closes this window only; the page behind it does not change (lib/useBackCloses.ts).
+  useBackCloses(open, () => setOpen(false), 'ask-ai');
   const [expanded,       setExpanded]       = useState(false);
   /* The chat reads the market store, which is not running on data-free pages (components/AppShell.tsx): opening it asks the shell to start it. */
   useEffect(() => { if (open) window.dispatchEvent(new Event(MARKET_DATA_NEEDED_EVENT)); }, [open]);

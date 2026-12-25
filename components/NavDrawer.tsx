@@ -20,6 +20,7 @@ import { useDialogFocusTrap } from '@/lib/useDialogFocusTrap';
 import type { LabelKey } from '@/lib/labelKeys';
 import type { ComponentType } from 'react';
 import { useShowFreeUpgrade } from '@/components/UpgradePill';
+import { useBackCloses } from '@/lib/useBackCloses';
 
 /* ── Nav data ──────────────────────────────────────────────────────────────── */
 
@@ -84,6 +85,8 @@ const ALL_DESTS: NavDest[] = NAV_SECTIONS.flatMap(s => s.items);
 export default function NavDrawer() {
   const { t } = useLabels();
   const [drawerOpen, setDrawerOpen]     = useState(false);
+  // V7 (navigation plan): Back closes this window only; the page behind it does not change (lib/useBackCloses.ts).
+  useBackCloses(drawerOpen, () => setDrawerOpen(false), 'nav-drawer');
   const [navQuery, setNavQuery]         = useState('');
   // #1149: signOut()'s network call can be slow (not just fail). Without this
   // the drawer closed the instant Sign Out was tapped, so a slow-but-working

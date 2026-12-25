@@ -10,6 +10,8 @@
    (`replaceState`), keeping this step's mark, so a timeframe picked from the list or changed in the full-size view no longer erases the mark and leaves a dead step behind. The entry under
    the step still holds the old address, so once the step is gone the page is told (BACK_STEP_GONE) and writes the current address again. */
 import { useEffect, useRef } from 'react';
+import { useRouter } from 'next/navigation';
+import { isPlainClick } from './navClick.ts';
 
 const generation = new Map<string, number>();
 
@@ -25,6 +27,9 @@ export function currentBackMark(): string | undefined {
 export function useBackCloses(open: boolean, close: () => void, id: string): void {
   const closeRef = useRef(close);
   closeRef.current = close;
+  const router = useRouter();
+  const routerRef = useRef(router);
+  routerRef.current = router;
   useEffect(() => {
     if (!open || typeof window === 'undefined') return;
     const mark = `lhq-back-${id}`;
@@ -33,6 +38,24 @@ export function useBackCloses(open: boolean, close: () => void, id: string): voi
     const gen = (generation.get(id) ?? 0) + 1;
     generation.set(id, gen);
     let poppedByBack = false;
+    /* A WINDOW CLOSED BY THE LINK IT HOLDS (PM's review of #3590, N1): a plain click on a same-site link while this window's step is the current entry closes
+       the window WITHOUT taking its step back (a Back taken a moment after the navigation started could cancel it) and replaces that step with the new
+       page, so Back from there returns to the page under the window and no dead step is left. Modified clicks, other sites and new-tab links are the browser's. */
+    let leaving = false;
+    const onLinkClick = (e: MouseEvent) => {
+      if (e.defaultPrevented || !isPlainClick(e) || !ours()) return;
+      const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
+      if (!a || (a.target && a.target !== '_self') || a.hasAttribute('download')) return;
+      const url = new URL(a.href, window.location.href);
+      if (url.origin !== window.location.origin) return;
+      const to = url.pathname + url.search + url.hash;
+      if (url.pathname + url.search === window.location.pathname + window.location.search) return;
+      e.preventDefault();
+      leaving = true;
+      closeRef.current();
+      routerRef.current.replace(to);
+    };
+    document.addEventListener('click', onLinkClick, true);
     const onPop = () => {
       /* another overlay's step was taken (a list closed inside the full-size view): this one's step is current again, so it stays open */
       if (ours()) return;
@@ -43,7 +66,8 @@ export function useBackCloses(open: boolean, close: () => void, id: string): voi
     window.addEventListener('popstate', onPop);
     return () => {
       window.removeEventListener('popstate', onPop);
-      if (poppedByBack) return;
+      document.removeEventListener('click', onLinkClick, true);
+      if (poppedByBack || leaving) return;
       window.setTimeout(() => {
         if (generation.get(id) !== gen || !ours()) return;
         const done = () => { window.removeEventListener('popstate', done); window.dispatchEvent(new Event(BACK_STEP_GONE)); };
