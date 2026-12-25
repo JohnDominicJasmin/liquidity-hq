@@ -249,6 +249,7 @@ function loadIngest(src: string, log: string[], warm: () => unknown) {
     '@/lib/dryPowderAnalysis': { ensureDryPowderAnalysis: async () => {} }, '@/lib/dryPowderSeries': { ensureDryPowderNumbers: async () => {} },
     '@/lib/marketWarm': { warmMarketReads: () => { log.push('warm'); return warm(); } },
     '@/lib/hlSweep': { hlSnapshot: () => { log.push('hl'); } },   /* #3556's bands warm start, imported by the same route */
+    '@/lib/telegramBotInfo': { refreshStoredBotInfo: () => {} },   /* #3559's daily bot-name refresh, imported by the same route (its own order is pinned in telegramBotNameSurvives I1) */
   };
   new Function('exports', 'module', 'require', transpile(src))(m.exports, m, (id: string) => { if (id in mocks) return mocks[id]; throw new Error(`unexpected import: ${id}`); });
   return m.exports as { POST: (req: Request) => Promise<{ status: number }> };
