@@ -6,6 +6,8 @@ import { releasePushOnThisBrowser } from '@/lib/pushRelease';
 import { forceSignOut, IDLE_SIGNOUT_EVENT, IDLE_SIGNOUT_KEY, INACTIVITY_MS, LAST_ACTIVE_KEY } from '@/lib/authSession';
 import { serverNow } from '@/lib/serverClock';
 import { clearUserDrafts } from '@/lib/userDraft';
+import { clearKeptChoices, KEPT_PREFIX } from '@/lib/useKeptChoice';
+const KEPT_OWNER_KEY = `${KEPT_PREFIX}_owner`;
 import { adoptDeviceCopies, clearReadCopies, removeDeviceCopies } from '@/lib/accountStorage';
 import type { User } from '@supabase/supabase-js';
 import { posthog } from '@/lib/posthogLazy';
@@ -284,6 +286,17 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
   const authMountedAtRef = useRef(Date.now());
   const firstEntitlementsRef = useRef(true);
   useEffect(() => { userIdRef.current = user?.id ?? null; }, [user]);
+  /* KEPT CHOICES BELONG TO ONE ACCOUNT (security review of #3595): the per-tab picks and typed calculator values (lib/useKeptChoice.ts) are cleared when
+     the signed-in account ends or changes in any way - an expiry, a ban, a sign-out in another tab, the idle sign-out - not only on a deliberate sign-out,
+     and a tab whose kept values were written under another account drops them when this one is resolved. */
+  useEffect(() => {
+    if (loading) return;
+    const id = user?.id ?? null;
+    let owner: string | null = null;
+    try { owner = sessionStorage.getItem(KEPT_OWNER_KEY); } catch { /* storage blocked */ }
+    if (owner && owner !== id) clearKeptChoices();
+    try { if (id) sessionStorage.setItem(KEPT_OWNER_KEY, id); } catch { /* storage blocked */ }
+  }, [user, loading]);
   useEffect(() => { if (user?.id) adoptDeviceCopies(user.id); }, [user?.id]);
 
   useEffect(() => {
