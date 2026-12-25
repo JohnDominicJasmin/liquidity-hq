@@ -57,7 +57,10 @@ export async function signedIn(browser: Browser, who: 'a' | 'b', o: { w: number;
 }
 
 interface Measured { text: string; over: number; coveredBy: number; loading: string[]; hrefs: string[]; english: string[] }
-async function measure(page: Page, lang: string): Promise<Measured> {
+/** On a runner build (no E2E_BASE_URL) these own addresses answer an error BY DESIGN: no CoinMarketCap key and a region that blocks Binance. Exact addresses, so any other failed request still fails the cell. */
+const RUNNER = !process.env.E2E_BASE_URL;
+const RUNNER_EXPECTED: RegExp[] = [/^500 \/api\/cmc\?type=(global|altseason)$/, /^502 \/api\/market\/open-interest\?intervalTime=5min&limit=13$/, /^502 \/api\/market\/account-ratio\?period=1h$/];
+export async function measure(page: Page, lang: string): Promise<Measured> {
   return page.evaluate((language) => {
     const vw = innerWidth; const text = (document.body.innerText ?? '');
     scrollTo(0, document.documentElement.scrollHeight);
@@ -65,7 +68,14 @@ async function measure(page: Page, lang: string): Promise<Measured> {
     const bars = (Array.from(document.querySelectorAll('body *')) as HTMLElement[]).filter((e) => { const cs = getComputedStyle(e); if (cs.position !== 'fixed' && cs.position !== 'sticky') return false; const r = e.getBoundingClientRect(); return r.height > 24 && r.height < 140 && r.width > vw * 0.6 && Math.abs(r.bottom - innerHeight) < 3 && cs.visibility !== 'hidden' && cs.display !== 'none'; });
     const barTop = bars.length ? Math.min(...bars.map((b) => b.getBoundingClientRect().top)) : Infinity;
     const lastContent = (Array.from(document.querySelectorAll('main, [role="main"], body')) as HTMLElement[])[0];
-    let lastBottom = 0; if (lastContent) for (const e of Array.from(lastContent.querySelectorAll('*')) as HTMLElement[]) { if (bars.some((b) => b.contains(e) || e.contains(b))) continue; const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); if (r.height === 0 || r.width === 0 || cs.visibility === 'hidden' || cs.position === 'fixed') continue; if ((e.textContent ?? '').trim() === '' && e.children.length === 0) continue; lastBottom = Math.max(lastBottom, r.bottom); }
+    /* ONLY WHAT A PERSON READS OR TAPS (PM, 25 Dec: the first version took every element, so a wrapper whose reserved padding lies under the bar on purpose counted as covered): the boxes of text nodes (a Range), links, buttons, inputs, images, video and canvas, none of them inside a fixed or sticky ancestor or the bar itself */
+    const skipped = (el: Element) => { for (let n: Element | null = el; n && n !== document.body; n = n.parentElement) { const cs = getComputedStyle(n); if (cs.visibility === 'hidden' || cs.display === 'none' || cs.position === 'fixed' || cs.position === 'sticky') return true; } return false; };
+    let lastBottom = 0; const consider = (r: DOMRect) => { if (r.width > 0 && r.height > 0) lastBottom = Math.max(lastBottom, r.bottom); };
+    if (lastContent) {
+      const tw = document.createTreeWalker(lastContent, NodeFilter.SHOW_TEXT);
+      for (let n = tw.nextNode(); n; n = tw.nextNode()) { if (!(n.textContent ?? '').trim() || !n.parentElement || skipped(n.parentElement) || bars.some((b) => b.contains(n))) continue; const rg = document.createRange(); rg.selectNodeContents(n); consider(rg.getBoundingClientRect()); }
+      for (const el of Array.from(lastContent.querySelectorAll('a[href], button, input, select, textarea, img, video, canvas'))) { if (skipped(el) || bars.some((b) => b.contains(el))) continue; consider(el.getBoundingClientRect()); }
+    }
     const coveredBy = barTop === Infinity ? 0 : Math.round(lastBottom - barTop);
     const loading = Array.from(document.querySelectorAll('[aria-busy="true"], [role="progressbar"], .skeleton, [class*="skeleton"], [class*="Skeleton"], [data-loading="true"]')).filter((e) => { const r = (e as HTMLElement).getBoundingClientRect(); return r.width > 0 && r.height > 0; }).slice(0, 4).map((e) => `${e.tagName.toLowerCase()}${(e as HTMLElement).className ? '.' + String((e as HTMLElement).className).split(' ')[0] : ''}`);
     const hrefs = Array.from(new Set(Array.from(document.querySelectorAll('a[href]')).map((a) => (a as HTMLAnchorElement).href).filter((h) => h.startsWith(location.origin)).map((h) => h.split('#')[0])));
@@ -81,6 +91,7 @@ async function sweepPage(page: Page, request: APIRequestContext, path: string, c
   const onErr = (e: Error) => consoleErr.push(`PAGEERROR ${String(e.message).slice(0, 120)}`);
   const onFail = (r: { url(): string; failure(): { errorText: string } | null }) => { const u = r.url(); if (u.startsWith(o) && !/ERR_ABORTED/.test(r.failure()?.errorText ?? '')) failed.push(`${r.failure()?.errorText ?? 'failed'} ${u.slice(o.length, o.length + 80)}`); };
   const onResp = (r: { status(): number; url(): string }) => { if (r.url().startsWith(o) && r.status() >= 400) failed.push(`${r.status()} ${r.url().slice(o.length, o.length + 80)}`); };
+  const expectedOnRunner = (f: string) => RUNNER && RUNNER_EXPECTED.some((re) => re.test(f));
   page.on('console', onCon); page.on('pageerror', onErr); page.on('requestfailed', onFail); page.on('response', onResp);
   try {
     const res = await page.goto(path, { waitUntil: 'domcontentloaded', timeout: 90_000 });
@@ -90,8 +101,11 @@ async function sweepPage(page: Page, request: APIRequestContext, path: string, c
     if (status !== 200) found.push(`answered ${status}`);
     else if (served !== path && !(ctx.who === 'out' && SIGN_IN_STEP.has(path) && /^\/(login|)$/.test(served)) && served !== wantedPath) found.push(`served ${served} instead (not an intended redirect)`);
     const m = await measure(page, ctx.lang);
-    if (consoleErr.length) found.push(`console: ${[...new Set(consoleErr)].slice(0, 2).join(' | ')}`);
-    if (failed.length) found.push(`failed own requests: ${[...new Set(failed)].slice(0, 3).join(' | ')}`);
+    /* on the runner: the listed addresses and the Binance socket fail by design (no key, blocked region); any OTHER failed request, console error or socket still fails the cell */
+    const unexpected = failed.filter((f) => !expectedOnRunner(f)); const explained = failed.length - unexpected.length;
+    let allowFailedResource = explained; const consoleLeft = consoleErr.filter((c) => { if (RUNNER && /^WebSocket connection to 'wss:\/\/(stream|fstream)\.binance\.com/.test(c)) return false; if (allowFailedResource > 0 && /^Failed to load resource: the server responded with a status of (500|502)/.test(c)) { allowFailedResource--; return false; } return true; });
+    if (consoleLeft.length) found.push(`console: ${[...new Set(consoleLeft)].slice(0, 2).join(' | ')}`);
+    if (unexpected.length) found.push(`failed own requests: ${[...new Set(unexpected)].slice(0, 3).join(' | ')}`);
     const keys = [...new Set(m.text.match(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+){2,}\b/g) ?? [])].slice(0, 3); if (keys.length) found.push(`raw label key: ${keys.join(', ')}`);
     const junk = [...new Set(m.text.match(/\b(undefined|NaN|\[object Object\])\b/g) ?? [])]; if (junk.length) found.push(`text shows ${junk.join(', ')}`);
     if (m.over > 1) found.push(`sideways scroll ${m.over}px`);
