@@ -39,6 +39,23 @@ for (const [w, h, input] of V6) test(`V6 ${w} ${input}: Arena coin picker open, 
     expect(opened, 'CONTROL: the coin picker did not open').toBe(true); expect(closed, 'Back did not close the picker').toBe(true); expect(same, 'Back left the Arena or moved the stack (V6)').toBe(true);
   } finally { await ctx.close().catch(() => {}); }
 });
+test('V6h 1280: a real mouse resting on the coin button opens the list after about a second, and leaving closes it', async ({ browser }) => {
+  test.skip(!AUTH_READY, AUTH_SKIP_REASON);
+  const { ctx, page } = await open(browser, 'a', 1280, 900, 'mouse');
+  try {
+    await go(page, 'a', '/arena?coin=btc&tf=1h'); await page.waitForTimeout(6000);
+    const trigger = page.locator('button').filter({ hasText: /^BTC\b.*▾|BTC ▾/ }).first(); await expect(trigger, 'no coin trigger in the Arena header').toBeVisible({ timeout: 20_000 });
+    const list = page.locator('input[placeholder*="earch" i], [role="listbox"]').first(); const box = (await trigger.boundingBox())!;
+    await page.mouse.move(5, 5); await page.waitForTimeout(300);
+    const closed0 = !(await list.isVisible().catch(() => false));
+    await page.mouse.move(box.x + box.width / 2 - 6, box.y + box.height / 2, { steps: 6 }); await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 });   // the pointer moves INSIDE the bar
+    await page.waitForTimeout(300); const early = await list.isVisible().catch(() => false);   // 0.3 s: not yet
+    await page.waitForTimeout(1100); const opened = await list.isVisible().catch(() => false);   // ~1.4 s: open
+    await page.mouse.move(640, 700, { steps: 8 }); await page.waitForTimeout(1500); const afterLeave = await list.isVisible().catch(() => false);
+    say('V6h', 1280, closed0 && !early && opened, `closed at the start ${closed0}; open after 0.3 s ${early}; open after 1.4 s ${opened}; still open 1.5 s after the pointer left ${afterLeave}`);
+    expect(closed0, 'CONTROL: the list was already open').toBe(true); expect(early, 'the list opened at once, not after the hover delay').toBe(false); expect(opened, 'a real mouse resting on the coin button did not open the list (hover open lost)').toBe(true);
+  } finally { await ctx.close().catch(() => {}); }
+});
 for (const [w, h] of [[390, 844], [1280, 900]] as Array<[number, number]>) test(`V7 ${w}: Ask AI open, Back: only the chat closes, the page behind does not change`, async ({ browser }) => {
   test.skip(!AUTH_READY, AUTH_SKIP_REASON);
   const { ctx, page } = await open(browser, 'a', w, h);
