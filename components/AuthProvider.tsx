@@ -294,8 +294,10 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
     const id = user?.id ?? null;
     let owner: string | null = null;
     try { owner = sessionStorage.getItem(KEPT_OWNER_KEY); } catch { /* storage blocked */ }
-    if (owner && owner !== id) clearKeptChoices();
-    try { if (id) sessionStorage.setItem(KEPT_OWNER_KEY, id); } catch { /* storage blocked */ }
+    // '-' is the signed-out owner: what is kept while signed out is not adopted by the account that signs in next.
+    const now = id ?? '-';
+    if (owner && owner !== now) clearKeptChoices();
+    try { sessionStorage.setItem(KEPT_OWNER_KEY, now); } catch { /* storage blocked */ }
   }, [user, loading]);
   useEffect(() => { if (user?.id) adoptDeviceCopies(user.id); }, [user?.id]);
 
