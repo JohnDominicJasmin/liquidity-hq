@@ -872,7 +872,7 @@ async function bybitGet(url: string, opts: RequestInit): Promise<{ res: Response
 }
 
 /** Bybit's interval to OKX's bar. Explicit, because a case transform turns '15m' into a MONTH bar (lib/okx.ts). */
-const BYBIT_TO_OKX_BAR: Readonly<Record<string, string>> = { '1': '1m', '3': '3m', '5': '5m', '15': '15m', '30': '30m', '60': '1H', '120': '2H', '240': '4H', '360': '6H', '720': '12H', D: '1D', W: '1W' };
+const BYBIT_TO_OKX_BAR: Readonly<Record<string, string>> = { '1': '1m', '3': '3m', '5': '5m', '15': '15m', '30': '30m', '60': '1H', '120': '2H', '240': '4H', '360': '6Hutc', '720': '12Hutc', D: '1Dutc', W: '1Wutc' };   /* O2: the utc bars open on the UTC day like Bybit's own (OKX's plain 6H/12H/1D/1W follow the Hong Kong day) */
 const OKX_INST_IDS: ReadonlySet<string> = new Set(Object.values(OKX_SYMS));
 /** The same candles from OKX's USDT perpetual, oldest-first with the forming one last, shaped like Bybit's. [] when OKX has no such coin or bar, or fails. A symbol with a numeric prefix (1000PEPEUSDT) is not tried: OKX prices it 1:1 and a scale mix-up would be silent. */
 async function fetchOkxCandlesAsBybit(symbol: string, interval: string, limit: number): Promise<BybitCandle[]> {

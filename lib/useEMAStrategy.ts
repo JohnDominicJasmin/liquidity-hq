@@ -18,7 +18,7 @@ import { notEnoughMovement } from './deadSeries.ts';
 import { selectedIndicatorReadings } from './indicatorReadings.ts';
 import { describeSelection } from './strategyRegistry.ts';
 import { simulateTrades } from './backtestEngine.ts';
-import { TF_MS, CLOSE_SKEW_MS, dropForming, msUntilNextClose, sameCandle } from './candles.ts';
+import { TF_MS, CLOSE_SKEW_MS, dropForming, msUntilNextClose, sameCandle, endsBeforeJustClosed, LATE_REPEAT_MS } from './candles.ts';
 import { liveCandleFor, type LiveBar, type FormingSignal } from './formingMarker.ts';
 import { getWaveTrendConfirmation } from './waveTrend.ts';
 import { fetchBybitKlinesRetry } from './bybitKlines.ts';
@@ -474,7 +474,7 @@ export function useEMAStrategy(
         const oiOK = oiPct == null ? null : oiPct > -5;
 
         // Volume on current 4H candle above MA
-        const volAboveMA = volma20 > 0 && lastVol >= volma20 * 0.7;
+        const volAboveMA = volma20 > 0 && lastVol >= volma20;   // R10: "Volume Above MA" passes at the average or more (it was 0.7 x); used only in this checklist row
 
         // Verdict - decided by the ribbon's own direction; the daily 200 SMA only flags it counter-trend (judgeRibbon, strategyCore).
         const judged = judgeRibbon({ ribbonBull, ribbonBear, have200D, above200D, price, ema9, ema20, ema50, inVZoneLong, inVZoneShort, tfLabel: tf.toUpperCase() });
@@ -682,7 +682,7 @@ export function useEMAStrategy(
         }
 
         // Conditions checklist
-        const fmt = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 4 });
+        const fmt = (n: number) => fmtPrice(n, COIN_DEC[coin]);   // R12: the detail lines (SMA, Bollinger, PSAR and MACD included) in the chart's price format, as `money` below; 4 decimals read 0 on small prices
         /* "$" for dollars, "HK$" for a Hong Kong dollar row - see currencyPrefix in lib/coins.ts. */
         const cur = currencyPrefix(coin);
         const money = (n: number) => `${cur}${fmtPrice(n, COIN_DEC[coin])}`;   // the chart's own price format, not 4 decimals
@@ -690,7 +690,8 @@ export function useEMAStrategy(
           {
             label: '200 SMA Filter (Daily)',
             reading: (!have200D || sma200 === null ? { key: 'EMA_READ_NOT_IN' } : { key: above200D ? 'EMA_READ_ABOVE_VALUE' : 'EMA_READ_BELOW_VALUE', vars: { value: money(sma200) } }) as RowReading,
-            pass:  !have200D ? null : (judged.setupDir ? !counterTrend : above200D),
+            /* Against only when a long or short runs against the daily average. A tangled ribbon (no setupDir) points nowhere, so below the average is not Against. */
+            pass:  have200D ? !counterTrend : null,
             detail: !have200D
               ? 'Insufficient daily history - ribbon used as trend proxy'
               : above200D
@@ -926,39 +927,8 @@ export function useEMAStrategy(
           return p > 0 && Math.abs(e9arr[k] - e20arr[k]) / p >= SPREAD_MIN_PCT;
         };
 
-        // Primary signal for the EMA ribbon card and the Grok context. It follows judgeRibbon's direction - the ribbon's own,
-        // not only the one the daily 200 SMA allows - so the AI context never names a long where the panel says short (owner,
-        // option 1). A tangled ribbon (no direction) falls back to the 200 SMA's side, as before.
-        const scanLong = judged.setupDir ? judged.setupDir === 'long' : above200D;
-        if (scanLong) {
-          for (let i = cRibbon.length - 1; i >= 1; i--) {
-            const e50i = e50arr[i] ?? 0;
-            const atrBuf = (atr14[i] ?? 0) * ATR_MULT;
-            if (e9arr[i] > e20arr[i] && e9arr[i - 1] <= e20arr[i - 1]
-                && cRibbon[i].close > e50i + atrBuf
-                && slopeOK(i, 'long')) {
-              signalTimestamp   = cRibbon[i].time;
-              signalAnchorPrice = cRibbon[i].low;
-              signalDir         = 'long';
-              signalBarsAgo     = cRibbon.length - 1 - i;   // bars, not wall time: the unit the chart and the spec are in
-              break;
-            }
-          }
-        } else {
-          for (let i = cRibbon.length - 1; i >= 1; i--) {
-            const e50i = e50arr[i] ?? Infinity;
-            const atrBuf = (atr14[i] ?? 0) * ATR_MULT;
-            if (e9arr[i] < e20arr[i] && e9arr[i - 1] >= e20arr[i - 1]
-                && cRibbon[i].close < e50i - atrBuf
-                && slopeOK(i, 'short')) {
-              signalTimestamp   = cRibbon[i].time;
-              signalAnchorPrice = cRibbon[i].high;
-              signalDir         = 'short';
-              signalBarsAgo     = cRibbon.length - 1 - i;
-              break;
-            }
-          }
-        }
+        // The last signal on the card, in the AI context and for the sound is the NEWEST MARKER THE CHART DRAWS (R1, PM's review 2026-12-25): set below, once the
+        // markers are known. A separate backward cross scan used to pick an older or opposite cross than the arrow the trader sees.
 
         // Chart markers - delegated to the shared core (lib/strategyCore.ts) so live
         // signals and the backtest engine run the exact same detection logic and can
@@ -1007,6 +977,17 @@ export function useEMAStrategy(
         const keptShorts = detected.signalShorts.filter(keepShort);
         const signalLongs  = keptLongs.map(s => ({ timestamp: s.timestamp, anchorPrice: s.anchorPrice, pending: s.pending, firedAt: cRibbon[s.index].time }));
         const signalShorts = keptShorts.map(s => ({ timestamp: s.timestamp, anchorPrice: s.anchorPrice, pending: s.pending, firedAt: cRibbon[s.index].time }));
+        {
+          const newest = [...signalLongs.map(m => ({ m, dir: 'long' as const })), ...signalShorts.map(m => ({ m, dir: 'short' as const }))]
+            .sort((x, y) => y.m.timestamp - x.m.timestamp)[0];
+          if (newest) {
+            const at = cRibbon.findIndex(c => c.time === newest.m.timestamp);
+            signalTimestamp   = newest.m.timestamp;
+            signalAnchorPrice = newest.m.anchorPrice;
+            signalDir         = newest.dir;
+            signalBarsAgo     = at >= 0 ? cRibbon.length - 1 - at : null;   // bars, not wall time: the unit the chart and the spec are in
+          }
+        }
         /* The same rule and the same selected indicators, with the live candle added. */
         const formingFrom = (bars: readonly LiveBar[]): FormingSignal[] => {
           const live = liveCandleFor(cRibbon, bars);
@@ -1098,6 +1079,7 @@ export function useEMAStrategy(
 
   useEffect(() => {
     let cancelled = false;   // this run only: set by its own cleanup, never set back
+    let lateLoad = false;    // R2: the last good load ended before the candle that just closed
 
     const cacheKey = `${coin}:${tf}`;
     const cached = klineCache.get(cacheKey);
@@ -1148,6 +1130,7 @@ export function useEMAStrategy(
           setSig({ ...STRATEGY_LOADING, loading: false, error: 'INSUFFICIENT_DATA', signalTimestamp: null, signalAnchorPrice: null, signalDir: null, signalBarsAgo: null });
           return false;
         }
+        lateLoad = endsBeforeJustClosed(cRibbon[cRibbon.length - 1]?.time, intervalMs, nowMs - CLOSE_SKEW_MS);   // R2: read again soon, see scheduleNext
         klineCache.set(cacheKey, { cRibbon, c1d, fetchedAt: Date.now() });
         lastGoodAtRef.current = Date.now();
         candlesRef.current = { coin, tf, cRibbon, c1d };
@@ -1186,6 +1169,8 @@ export function useEMAStrategy(
     const scheduleNext = (ok: boolean) => {
       if (cancelled || !mountedRef.current) return;
       const untilClose = msUntilNextClose(intervalMs, Date.now()) + CLOSE_SKEW_MS + 1_000;   // one second past the cache turnover, never at it
+      // R2: a good load that ended before the candle that just closed (the venue is late) is read again in LATE_REPEAT_MS, not a period later.
+      if (ok && lateLoad) { lateLoad = false; timer = setTimeout(tick, LATE_REPEAT_MS); return; }
       timer = setTimeout(tick, ok ? untilClose : Math.min(untilClose, 60_000));
     };
     // Driven by the RESOLVED value, not by a rejection: load() catches its own

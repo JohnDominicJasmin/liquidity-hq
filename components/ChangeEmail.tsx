@@ -9,8 +9,9 @@ import { isRecentSignIn } from '@/lib/authSession';
 
 const REOPEN_KEY = 'lhq_after_reauth';
 
-/* Settings > Account: change the sign-in email (142f). Supabase sends the confirmation link; the address changes only when it is opened. Hidden for an
- * account that signs in with Google, where the address belongs to Google. */
+/* Settings > Account: change the sign-in email (142f). With Auth's "secure email change" on, a link goes to the new address AND one to the current address, and
+ * the address changes only once both are opened; the lines below say so, also when one of the two has been opened. Hidden for an account that signs in with
+ * Google, where the address belongs to Google. */
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 export default function ChangeEmail() {
@@ -124,12 +125,12 @@ export default function ChangeEmail() {
         onKeyDown={(e) => { if (e.key === 'Enter' && !busy) void submit(); }}
         style={{ marginTop: 6, minHeight: 48 }}
       />
-      <div id={helpId} className="st-desc" style={{ marginTop: 6 }}>{t('ACCOUNT_EMAIL_CHANGE_HELP')}</div>
+      <div id={helpId} className="st-desc" style={{ marginTop: 6 }}>{t('ACCOUNT_EMAIL_CHANGE_HELP2')}</div>
       <button type="button" className="st-save-btn" disabled={busy || !value.trim()} onClick={() => { void submit(); }} style={{ marginTop: 8 }}>
         {t('ACCOUNT_EMAIL_CHANGE_BUTTON')}
       </button>
-      {sentTo && <div className="login-success-desc" role="status" style={{ marginTop: 8 }}>{t('ACCOUNT_EMAIL_CHANGE_SENT3', { email: sentTo })}</div>}
-      {!sentTo && pendingEmail && <div className="login-success-desc" data-testid="email-change-pending" role="status" style={{ marginTop: 8 }}>{t('ACCOUNT_EMAIL_CHANGE_PENDING', { email: pendingEmail })}</div>}
+      {sentTo && <div className="login-success-desc" role="status" style={{ marginTop: 8 }}>{t('ACCOUNT_EMAIL_CHANGE_SENT4', { email: sentTo })}</div>}
+      {!sentTo && pendingEmail && <div className="login-success-desc" data-testid="email-change-pending" role="status" style={{ marginTop: 8 }}>{t('ACCOUNT_EMAIL_CHANGE_PENDING2', { email: pendingEmail })}</div>}
       {needsSignIn && (
         <div className="login-error" data-testid="login-error" role="alert" style={{ marginTop: 8 }}>
           {t('ACCOUNT_SIGN_IN_AGAIN_TO_CONTINUE')}{' '}

@@ -25,7 +25,8 @@ export default function TeamPage() {
 
   const load = useCallback(async () => {
     setError(null);
-    const res = await adminFetch('/api/ops/team');
+    let res: Response | null;
+    try { res = await adminFetch('/api/ops/team'); } catch { setError(t('OPS_TEAM_LOAD_FAILED')); return; }
     if (!res || !res.ok) { setError(res ? `HTTP ${res.status}` : t('OPS_TEAM_ERR_NOT_SIGNED_IN')); return; }
     const j = await res.json();
     setAdmins(j.admins ?? []);
@@ -37,12 +38,21 @@ export default function TeamPage() {
     e.preventDefault();
     setFormMsg(null);
     setBusy(true);
-    const res = await adminFetch('/api/ops/team', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password, role }),
-    });
-    setBusy(false);
+    let res: Response | null;
+    /* A request that throws (network, the 30 s deadline) says the change may not have been saved and shows the saved list again; the buttons come back either way. */
+    try {
+      res = await adminFetch('/api/ops/team', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password, role }),
+      });
+    } catch {
+      setFormMsg(t('OPS_CHANGE_MAY_NOT_BE_SAVED'));
+      void load();
+      return;
+    } finally {
+      setBusy(false);
+    }
     const j = res ? await res.json().catch(() => ({})) : {};
     if (!res || !res.ok) { setFormMsg(j.error ?? t('OPS_TEAM_ERR_FAILED_TO_ADD')); return; }
     const base = j.passwordSet
@@ -58,20 +68,36 @@ export default function TeamPage() {
 
   async function patch(id: string, body: Record<string, unknown>) {
     setBusy(true);
-    const res = await adminFetch(`/api/ops/team/${id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-    setBusy(false);
+    let res: Response | null;
+    try {
+      res = await adminFetch(`/api/ops/team/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    } catch {
+      setError(t('OPS_CHANGE_MAY_NOT_BE_SAVED'));
+      void load();
+      return;
+    } finally {
+      setBusy(false);
+    }
     if (res && res.ok) load();
     else { const j = res ? await res.json().catch(() => ({})) : {}; setError(j.error ?? t('OPS_TEAM_ERR_UPDATE_FAILED')); }
   }
 
   async function remove(id: string, email: string) {
     setBusy(true);
-    const res = await adminFetch(`/api/ops/team/${id}`, { method: 'DELETE' });
-    setBusy(false);
+    let res: Response | null;
+    try {
+      res = await adminFetch(`/api/ops/team/${id}`, { method: 'DELETE' });
+    } catch {
+      setError(t('OPS_CHANGE_MAY_NOT_BE_SAVED'));
+      void load();
+      return;
+    } finally {
+      setBusy(false);
+    }
     if (res && res.ok) load();
     else { const j = res ? await res.json().catch(() => ({})) : {}; setError(j.error ?? t('OPS_TEAM_ERR_REMOVE_FAILED')); }
     void email;

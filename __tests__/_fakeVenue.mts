@@ -25,6 +25,10 @@ export interface NetCfg {
   klinesDown?: () => boolean;
   /** return true to make every open-interest read fail */
   oiDown?: () => boolean;
+  /** the final close of the candle that opens at `t` (default: finalClose). Lets a test set the price path. */
+  finalOf?: (base: number, t: number, tfMs: number) => number;
+  /** THE ROUTE AS IT SHOULD BE (R2): a closed=1 answer carries final bars only, never the forming one; a bar is withheld until `lateMs` after its close (the venue has not published it yet); an answer is never kept past 5 s while its newest bar is not the one that just closed. */
+  fixedRoute?: { lateMs: number };
 }
 export interface Parked { url: string; release: () => void }
 
@@ -37,7 +41,7 @@ export function installFakeNet(cfg: NetCfg = {}) {
   const candles = (symbol: string, ivMs: number, limit: number, now: number) => {
     const base = baseOf(symbol); const cur = Math.floor(now / ivMs) * ivMs; const rows: string[][] = [];
     for (let k = 0; k < Math.min(limit, 1000); k++) {                      // newest first, the forming bar is rows[0]
-      const t = cur - k * ivMs; const c = shownClose(base, t, ivMs, now);
+      const t = cur - k * ivMs; const f = (cfg.finalOf ?? finalClose)(base, t, ivMs); const el = Math.min(Math.max(now - t, 0), ivMs); const c = el >= ivMs ? f : f * (1 - 0.01 * (1 - el / ivMs));
       rows.push([String(t), String(c * 0.999), String(c * 1.002), String(c * 0.997), String(c), '10', '600000']);
     }
     return rows;
@@ -50,8 +54,12 @@ export function installFakeNet(cfg: NetCfg = {}) {
       else {
         const source = u.searchParams.get('source') ?? ''; const symbol = u.searchParams.get('symbol') ?? ''; const interval = u.searchParams.get('interval') ?? '';
         const limit = Number(u.searchParams.get('limit')); const ivMs = intervalToMs(interval) ?? 3_600_000;
-        const key = `${source}:${symbol}:${interval}:${limit}:closed:${closedCandleKey(ivMs, now)}`;
-        if (!cache.has(key)) cache.set(key, candles(symbol, ivMs, limit, now));
+        const key = `${source}:${symbol}:${interval}:${limit}:closed:${closedCandleKey(ivMs, now)}${cfg.fixedRoute ? ':' + Math.floor((now - closedCandleKey(ivMs, now)) / 5000) : ''}`;
+        if (!cache.has(key)) {
+          let rs = candles(symbol, ivMs, limit, now);
+          if (cfg.fixedRoute) rs = rs.filter((r) => +r[0] + ivMs <= now - cfg.fixedRoute!.lateMs);
+          cache.set(key, rs);
+        }
         const rows = cache.get(key)!;
         answer = source === 'bybit' ? json({ retCode: 0, result: { list: rows } }) : json([...rows].reverse().map((r) => r.slice(0, 6).concat(['0', '0', '0', '0', '0', '5'])));
       }

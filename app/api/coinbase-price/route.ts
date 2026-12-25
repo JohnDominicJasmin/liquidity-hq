@@ -16,7 +16,7 @@ const USDT_WAIT_MS = 1_000;
 const LAST_GOOD_MS = 10 * 60_000;
 
 export async function GET(req: NextRequest) {
-  if (!rateLimit(`coinbase-price:${getClientIp(req)}`, 20, 60_000)) {
+  if (!rateLimit(`coinbase-price:${getClientIp(req)}`, 120, 60_000)) {
     return NextResponse.json({ error: 'Rate limit exceeded' }, { status: 429 });
   }
   try {

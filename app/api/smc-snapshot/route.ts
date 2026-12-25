@@ -275,7 +275,7 @@ export async function POST(req: NextRequest) {
      * cannot credit a read nobody paid for. It carries the reservation DATE as well as the user id
      * because refunding against today's date after a call crossed UTC midnight would credit a row
      * that never paid. */
-    /* #1631 U9: whether the use came back is said in the body (`refunded`), as /api/grok does. The refund allows 3 per user per
+    /* #1631 U9: whether the use came back is said in the body (`refunded`), as /api/grok does. The refund allows 20 per user per
      * UTC day and returns null after that; this route used to ignore the result, so the use stayed spent with no signal. */
     let refund: { refunded?: boolean } = {};
     if (reserved.current) {

@@ -51,13 +51,18 @@ function makeDb(opts: {
       select: () => ({
         eq: (column: string) => {
           spy.reads.push(column);
+          /* the read is eq(resCol,false).gte(fired_at, floor).lte(fired_at, cutoff).order(fired_at, ascending).limit(200) since H4 (a floor of 40 days, oldest first) */
           return {
-            lte: () => ({
-              limit: () => {
-                const err = opts.readError?.[column];
-                if (err) return Promise.resolve({ data: null, error: { message: err } });
-                return Promise.resolve({ data: opts.rows?.[column] ?? [], error: null });
-              },
+            gte: () => ({
+              lte: () => ({
+                order: () => ({
+                  limit: () => {
+                    const err = opts.readError?.[column];
+                    if (err) return Promise.resolve({ data: null, error: { message: err } });
+                    return Promise.resolve({ data: opts.rows?.[column] ?? [], error: null });
+                  },
+                }),
+              }),
             }),
           };
         },
@@ -68,7 +73,7 @@ function makeDb(opts: {
       if (opts.rpcError) return Promise.resolve({ data: null, error: { message: opts.rpcError } });
       return Promise.resolve({ data: opts.rpcResult ?? (args.p_rows as unknown[]).length, error: null });
     },
-  };
+  } as unknown as ResolverDb;   // the read chain differs between dev (eq, lte, limit) and the server PR (eq, gte, lte, order, limit): the stand-in is typed by cast so it checks on both
   return spy;
 }
 
@@ -119,7 +124,7 @@ test('2b. rows present but no live price for any of them is also not an error', 
   // Skipped rows are retried on the next tick by design; only a TOTAL price outage is a failure.
   const spy = makeDb({ rows: { [COL24]: [row(1, 'DOGE', 'long', 0.1)], [COL48]: [] } });
   const out = await runResolve({ db: spy.db, fetchPrices: async () => PRICES });   // no DOGE price
-  assert.deepEqual(out.errors, []);
+  assert.deepEqual(out.errors, ['24h: 1 rows due, none could be priced']);   // H3: rows due and none priced make the job not ok
   assert.equal(out.resolved24h, 0);
   assert.equal(spy.rpcs.length, 0);
 });

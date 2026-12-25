@@ -296,7 +296,7 @@ export async function POST(req: NextRequest) {
    *
    *   - a TYPED answer-quality refusal (unreadable / undrawable) still refunds. That is PM/DevOps's
    *     ruling and it is deliberate: the user paid and got nothing usable, and it is capped at
-   *     three refunds per UTC day.
+   *     20 refunds per UTC day.
    *   - an UNCLASSIFIED throw after the 2xx does NOT. Those are our own bugs and upstream format
    *     changes - `aiRes.json()` failing, `recordAiCall` throwing - and refunding them hands back a
    *     read for tokens xAI has already billed, with nothing bounding how often a bad deploy could
@@ -416,7 +416,7 @@ export async function POST(req: NextRequest) {
      * NEITHER SAYS WHAT WENT WRONG. A trader cannot act on "the model returned nothing
      * drawable", and naming a cause in the UI is how a log line becomes a claim. The reason and
      * the count go to the log. */
-    /* #1631 U9: WHETHER THE USE CAME BACK IS SAID, as /api/grok's `refunded` does. The refund allows 3 per user per UTC day and
+    /* #1631 U9: WHETHER THE USE CAME BACK IS SAID, as /api/grok's `refunded` does. The refund allows 20 per user per UTC day and
        returns null after that (or when it fails), and this route used to ignore the result, so the use stayed spent with no
        signal anywhere. `refunded` is in the body whenever a refund was attempted, and a refund that did not land is logged. */
     const giveBack = async (): Promise<{ refunded?: boolean }> => {
@@ -467,7 +467,7 @@ export async function POST(req: NextRequest) {
      *
      * The two TYPED branches above are deliberately NOT gated this way. An unreadable or
      * undrawable answer arrives after the 2xx and still refunds, because the user paid and got
-     * nothing usable - PM/DevOps's ruling, capped at three refunds per UTC day. The distinction
+     * nothing usable - PM/DevOps's ruling, capped at 20 refunds per UTC day. The distinction
      * this branch draws is "we cannot name the cause", not "the call failed late".
      *
      * `reserved.current` is null on a cache hit and on any refusal before the reservation, so

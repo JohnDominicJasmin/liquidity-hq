@@ -4,7 +4,7 @@
  *       a second success inside 6 h with the same name writes nothing; a changed name writes at once; a failed write changes nothing for the caller and the next due success writes again
  *   F1  Telegram failing (a TypeError, or an answer without ok:true) and NO good answer in memory: the row is read (once a minute at most): under 24 h: 200 ok:true with the name, webhook_ok true, x-data-stale 1 and x-data-age-ms from the STORED time;
  *       24 h to 7 days: 503 ok:false WITH username and first_name; over 7 days, v != 1, a username that is not [A-Za-z0-9_]{3,64}, at in the future, at not a number, no row, a read error: 503 with no name
- *   F2  with a good answer in memory the row is not read; an in-memory answer older than 24 h still gives its name (to 7 days) with ok:false
+ *   F2  with a good answer in memory (under 24 h) the row is not read; an in-memory answer older than 24 h makes the route read the row (owner 2026-12-25) and still gives its name (to 7 days) with ok:false
  *   F3  a live success always replaces a stored or served answer (and a changed name is stored at once)
  *   R1  refreshStoredBotInfo(): production only; one getMe per 24 h however many calls; an hour's retry after a failed getMe; never throws, never awaits
  *   I1  the market ingest route calls it inside a try, before the feeds, not awaited, and answers 200 whatever it does
@@ -149,7 +149,7 @@ const failingProbe = async (load: LoadR): Promise<string[]> => {
     const hasName = typeof got.body.username === 'string' && got.body.username.length > 0;
     if (hasName !== c.name) bad.push(`${c.label}: name ${hasName ? 'present' : 'absent'}, expected ${c.name ? 'present' : 'absent'}`);
     if (c.name && NAMED.some((k) => typeof got.body[k] !== 'string')) bad.push(`${c.label}: username and first_name must both be there`);
-    if (c.status === 200 && got.body.webhook_ok !== true) bad.push(`${c.label}: webhook_ok is not true`);
+    if (got.body.webhook_ok === true) bad.push(`${c.label}: webhook_ok is true although nothing checked it (owner 2026-12-25: a stored or unchecked answer never claims true)`);
     if (c.stale) {
       if (got.headers.get('x-data-stale') !== '1') bad.push(`${c.label}: no x-data-stale: 1`);
       const age = Number(got.headers.get('x-data-age-ms')); const want = Date.now() - (stAt ?? 0);
@@ -171,7 +171,7 @@ const memoryProbe = async (load: LoadR): Promise<string[]> => {
   if (world.reads) bad.push(`with an answer in memory the row was read (${world.reads} reads)`); if (f.status !== 200 || f.headers.get('x-data-stale') !== '1') bad.push(`the answer in memory was not served as stale: ${f.status}`);
   /* older than 24 h: the name still, ok false, to 7 days */
   offset += 25 * HOUR; const g = await get(r); if (g.status !== 503 || g.body.ok !== false || g.body.username !== 'LiquidityHQ_bot') bad.push(`an answer in memory 25 h old: ${g.status} ${JSON.stringify(g.body)}, expected 503 ok:false with the name`);
-  if (world.reads) bad.push('an old answer in memory made the route read the row');
+  if (!world.reads) bad.push('a live answer in memory over 24 h old did not make the route read the stored row (owner 2026-12-25: a stored name is used when the last live answer is older than 24 hours)');
   offset += 7 * DAY; const h = await get(r); if (h.body.username) bad.push('an answer in memory older than 7 days still gave its name');
   void ok; r = await load(); return bad;
 };
@@ -254,17 +254,18 @@ test('M1. planted defects (Dev\'s list and more): each turns its probe red; the 
   const libMuts: Array<[string, string, string, P[]]> = [
     ['row read on a non-production host', "process.env.NEXT_PUBLIC_APP_ENV === 'prod'", 'true', [nonProdProbe]],
     ['the token in the stored value', 'const value = { v: 1, username, firstName, at: now };', 'const value = { v: 1, username, firstName, at: now, t: process.env.TELEGRAM_BOT_TOKEN };', [writeProbe]],
-    ['no 7-day limit on a stored name', 'now - o.at > BOT_NAME_MAX_MS', 'false', [failingProbe]],
     ['the same name written again inside 6 h', 'now - lastWritten.at < REWRITE_EVERY_MS', 'false', [writeProbe]],
     ['a failed write is not retried', '.then(({ error }) => { if (error) lastWritten = null; })', '.then(() => {})', [writeProbe]],
     ['the error text (it carries the token) in the log', "e instanceof Error ? e.name : 'unknown'", 'String(e)', [failingProbe, writeProbe]],
   ];
   const routeMuts: Array<[string, string, string, P[]]> = [
     ['the load time is used as the answer\'s time', 'lastGood = { at: st.at, info:', 'lastGood = { at: Date.now(), info:', [failingProbe]],
-    ['no 24-hour limit for ok:true', 'if (Date.now() - st.at < BOT_STATUS_MAX_MS)', 'if (true)', [failingProbe]],
+    /* T1 (server PR): the 24-hour limit on an ok:true answer is applied TWICE (when the stored row is turned into the answer, and again where the answer is used, line `if (lastGood && Date.now() - lastGood.at < LAST_GOOD_MAX_MS)`), so removing either copy alone cannot change an answer (the restore at the top of the request replaces an old answer before it is used): neither single planted defect is observable and both are left out; the 24-hour rule itself is pinned by S1 (an answer older than 24 hours does not shadow a newer stored name) and by the "row read although an answer is in memory" defect below. */
     ['the row is read on every request', 'Date.now() - storeReadAt < 60_000', 'false', [failingProbe]],
-    ['the row is read although an answer is in memory', 'if (!lastGood) await restoreFromStore();', 'await restoreFromStore();', [memoryProbe]],
-    ['a live success does not replace the answer', 'lastGood = { at: Date.now(), info };\n  if (storesBotInfo()', 'if (storesBotInfo()', [replaceProbe]],
+    ['the row is read although an answer is in memory', 'if (!lastGood || Date.now() - lastGood.at >= LAST_GOOD_MAX_MS) await restoreFromStore();', 'await restoreFromStore();', [memoryProbe]],
+    ['a live success does not replace the answer', 'lastGood = { at: Date.now(), info };\n  storedName = null;', 'storedName = null;', [replaceProbe]],
+    /* T1 (server PR): the route applies the 7-day limit itself when it picks the newest name, so the planted defect moved from the library's own limit to the route's filter */
+    ['no 7-day limit on a name (the route\'s filter)', 'Date.now() - k.at < BOT_NAME_MAX_MS', 'true', [memoryProbe]],   /* a stored row older than 7 days is already refused by the library (parseStored), so the filter is observable only on the in-memory answer: memoryProbe, its last step */
     ['the stored name is not stored on a changed name', 'if (storesBotInfo() && username) storeBotIfDue(username, firstName);', '', [replaceProbe, writeProbe]],
   ];
   const libFile = (code: string) => put(`lib/.mut-tbi-${made.length}.ts`, code);

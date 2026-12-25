@@ -282,8 +282,12 @@ const PASSTHROUGH: Record<string, PassEntry> = {
                          buildUrl: (req) => {
                            const symbol = req.nextUrl.searchParams.get('symbol');
                            if (!symbol) return null;
-                           const limit = req.nextUrl.searchParams.get('limit') ?? '13';
-                           return `https://api.bybit.com/v5/market/open-interest?category=linear&symbol=${symbol}&intervalTime=5min&limit=${limit}`;
+                           /* O3: THE PERIOD ASKED FOR, NOT ALWAYS 5 MINUTES: Binance's period mapped to Bybit's intervalTime, and the limit capped at Bybit's 200. A period Bybit does not have gives no fallback. */
+                           const intervalTime = ({ '5m': '5min', '15m': '15min', '30m': '30min', '1h': '1h', '4h': '4h', '1d': '1d' } as Record<string, string>)[req.nextUrl.searchParams.get('period') ?? '5m'];
+                           if (!intervalTime) return null;
+                           const asked = Number(req.nextUrl.searchParams.get('limit') ?? '13');
+                           const limit = Number.isFinite(asked) && asked > 0 ? Math.min(200, Math.floor(asked)) : 13;
+                           return `https://api.bybit.com/v5/market/open-interest?category=linear&symbol=${symbol}&intervalTime=${intervalTime}&limit=${limit}`;
                          },
                          /* Reshaped into Binance's openInterestHist array
                           * shape - only `sumOpenInterest` (this route's own
