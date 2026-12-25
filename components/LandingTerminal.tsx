@@ -580,7 +580,8 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
             </div>
             <div style={{ fontSize: isDesktop ? 46 : 36, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)', lineHeight: 1, marginTop: 4 }}>
               {/* #1400: the monthly price is the headline. #1630: the price a new purchase gets now (lib/usePriceQuote.ts; the standard one until the server says a founding place is free). */}
-              {quote.monthly ? usd(quote.monthly.usd) : <span aria-hidden="true" style={{ visibility: 'hidden' }}>$00</span>}<span style={{ fontSize: 14, fontFamily: 'var(--font-mono), monospace', color: 'var(--txt3)' }}>{dict.pricing.perMonth}</span>
+              {/* U7/U8: while loading the price line keeps its space with blank figure spaces (nothing in the page's text reads as a price); after a failure it goes, with /mo. */}
+              {quote.status === 'failed' ? null : <>{quote.monthly ? usd(quote.monthly.usd) : '\u2007\u2007\u2007'}<span style={{ fontSize: 14, fontFamily: 'var(--font-mono), monospace', color: 'var(--txt3)' }}>{dict.pricing.perMonth}</span></>}
             </div>
             <div style={{ fontSize: 13.5, color: 'var(--txt2)', marginTop: 12 }}>{dict.pricing.pro.sub}</div>
             <ul style={{ listStyle: 'none', margin: '22px 0 0', padding: 0 }}>
@@ -599,8 +600,8 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
               height: 46, background: 'var(--accent)', color: 'var(--bg0)',
               fontFamily: 'var(--font-mono), monospace', fontSize: 12, fontWeight: 700, textDecoration: 'none',
             }}>
-              {/* U2: until the server has answered, the button says no price (its space kept, nothing jumps). */}
-              {quote.monthly ? interpolate(dict.pricing.pro.cta, { price: usd(quote.monthly.usd), amount: String(quote.monthly.usd) }) : interpolate(dict.pricing.pro.cta, { price: '\u2007\u2007\u2007', amount: '\u2007\u2007' })}
+              {/* U2/U7: the price only once the server has answered; while loading or after a failure the button says just "Get Pro" (the button's own width is fixed by the card). */}
+              {quote.monthly ? interpolate(dict.pricing.pro.cta, { price: usd(quote.monthly.usd), amount: String(quote.monthly.usd) }) : dict.pricing.pro.ctaPlain}
             </Link>
           </div>
         </div>

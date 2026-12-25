@@ -75,7 +75,8 @@ export interface LandingDict {
     /* the per-month unit after a price ("/mo") */
     perMonth: string;
     free: { name: string; sub: string; features: Record<string, string>; cta: string };
-    pro: { badge: string; name: string; sub: string; features: Record<string, string>; cta: string };
+    /** #1630 U7: ctaPlain is the button while the price is not known (loading, or the prices could not be read). */
+    pro: { badge: string; name: string; sub: string; features: Record<string, string>; cta: string; ctaPlain: string };
   };
   /* The top price ticker's words for a missing quote (#1263). In the dictionary and NOT the label table, because the landing page does not read the label table (#1889). */
   ticker: { loading: string; unavailable: string; failedNote: string; noneNote: string; region: string };
@@ -214,6 +215,7 @@ export const en: LandingDict = {
         toolPool: '{tools} AI tool runs / day, shared across every analysis tool',
       },
       cta: 'Get Pro - {price}/mo',   // #1630: {price} from lib/pricing.ts via /api/pricing
+      ctaPlain: 'Get Pro',
     },
   },
   finalCta: { h2: 'Ready to read the map?', sub: 'Free to start, no card needed.', cta: 'Create free account' },
@@ -323,6 +325,7 @@ export const ko: LandingDict = {
         toolPool: '일일 AI 도구 실행 {tools}회 (공용)',
       },
       cta: 'Pro 시작하기 - {price}/월',
+      ctaPlain: 'Pro 시작하기',
     },
   },
   finalCta: { h2: '지도를 읽을 준비가 되셨나요?', sub: '무료로 시작하고, 카드 등록도 필요 없습니다.', cta: '무료 계정 만들기' },
@@ -439,6 +442,7 @@ export const zh: LandingDict = {
         toolPool: '每日{tools}次AI工具调用(共享额度)',
       },
       cta: '升级Pro--{price}/月',
+      ctaPlain: '升级Pro',
     },
   },
   finalCta: { h2: '准备好读懂地图了吗?', sub: '免费开始,无需信用卡。', cta: '创建免费账户' },
@@ -555,6 +559,7 @@ export const ar: LandingDict = {
         toolPool: '{tools} تشغيلًا لأدوات الذكاء الاصطناعي يوميًا (رصيد مشترك)',
       },
       cta: 'احصل على Pro - {amount}$/شهريًا',
+      ctaPlain: 'احصل على Pro',
     },
   },
   finalCta: { h2: 'هل أنت مستعد لقراءة الخريطة؟', sub: 'انضم إلى المتداولين الذين يرون السيولة قبل أن تتحرك.', cta: 'أنشئ حسابًا مجانيًا' },
@@ -696,6 +701,7 @@ export const ru: LandingDict = {
         toolPool: '{tools} запусков AI-инструментов в день, общий лимит на все инструменты анализа',
       },
       cta: 'Получить Pro - {price}/мес',
+      ctaPlain: 'Получить Pro',
     },
   },
   finalCta: { h2: 'Готовы читать карту?', sub: 'Бесплатно, без банковской карты.', cta: 'Создать бесплатный аккаунт' },

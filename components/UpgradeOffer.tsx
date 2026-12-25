@@ -28,7 +28,8 @@ interface Props {
 }
 
 /* U2 (PM): until the server has answered, the space of an amount is kept but nothing is shown, so no price jumps to another. */
-const HOLD = <span aria-hidden="true" style={{ visibility: 'hidden' }}>$000</span>;
+/* U8: blank figure spaces (the width of digits), never a hidden "$000" a search engine could read as a price. */
+const HOLD = <span aria-hidden="true">{'\u2007\u2007\u2007\u2007'}</span>;
 
 export default function UpgradeOffer({ quote, period, onPeriod, onBuy, canBuy, busyLabel, alert, trialLine }: Props) {
   const { t } = useLabels();
