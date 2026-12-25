@@ -121,6 +121,10 @@ const RESOLVE_FN = process.env.NEXT_PUBLIC_APP_ENV === 'dev'
 
 interface WindowResult { resolved: number; error?: string }
 
+/* H4: THE OLDEST DUE ROWS FIRST, AND ONLY ROWS THE CANDLES CAN STILL PRICE. One read per coin is 1,000 hourly candles (about 41 days), so a batch mixing a very old row with new ones could price neither end;
+   oldest first keeps the backlog moving in order, and a row fired more than 40 days ago is left out (never given another time's price; not repaired here). */
+const MAX_PRICED_AGE_MS = 40 * 24 * 3_600_000;
+
 /* THE DATABASE SURFACE THIS ROUTE ACTUALLY USES, named so it can be doubled.
  *
  * Deliberately NOT `SupabaseClient`: a test double for the full client is not
@@ -139,8 +143,12 @@ export interface ResolverDb {
   from(table: string): {
     select(columns: string): {
       eq(column: string, value: boolean): {
-        lte(column: string, value: string): {
-          limit(n: number): PromiseLike<{ data: unknown; error: { message: string } | null }>;
+        gte(column: string, value: string): {
+          lte(column: string, value: string): {
+            order(column: string, options: { ascending: boolean }): {
+              limit(n: number): PromiseLike<{ data: unknown; error: { message: string } | null }>;
+            };
+          };
         };
       };
     };
@@ -157,6 +165,7 @@ export async function resolveWindow(
   const admin    = db;
   const resCol   = hours === 24 ? 'resolved_24h'    : 'resolved_48h';
   const cutoff   = new Date(Date.now() - hours * 3_600_000).toISOString();
+  const floor    = new Date(Date.now() - MAX_PRICED_AGE_MS).toISOString();
 
   /* THE READ'S ERROR IS HANDLED, not dropped - the same rule as the RPC below,
    * and for the same reason this PR exists (QA's review of #1384).
@@ -177,7 +186,9 @@ export async function resolveWindow(
     .from(T.alert_fires)
     .select('id, coin, dir, price_at_fire, fired_at')
     .eq(resCol, false)
+    .gte('fired_at', floor)
     .lte('fired_at', cutoff)
+    .order('fired_at', { ascending: true })
     .limit(200);
   if (readError) {
     console.error(`[alert-outcomes/resolve] ${hours}h read of ${T.alert_fires} failed:`, readError.message);
