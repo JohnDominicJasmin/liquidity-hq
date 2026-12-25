@@ -384,3 +384,38 @@ for (const mode of MODES) for (const [w, h] of VPS) {
     } finally { await ctx.close().catch(() => {}); }
   });
 }
+
+/* ═════════════ K4: close, then reopen BEFORE the popstate of the close arrives: the list stays open (PM 2026-12-25) ═════════════
+ * Closing a list takes its history step away with history.back(); the popstate that causes arrives some milliseconds later. The page's own timing is not controlled by the test, so the order is FORCED here:
+ * history.back is deferred by 150 ms (an init script), the list is closed with Escape and opened again with Enter at once, so the popstate of the close arrives while the second list is open.
+ * Expected: the list stays open (aria-expanded "true", one list on the page) after the popstate has arrived, ten times in a row, for both lists, at both phone widths. Signed out (no fixture needed). */
+for (const [w, h] of VPS) for (const kind of ['tf', 'layers'] as const) {
+  test(`KB3570 out ${w}x${h} dark: K4 a list reopened right after Escape (${kind}) stays open when the popstate of the close arrives later, ten times`, async ({ browser }) => {
+    test.setTimeout(300_000);
+    const { ctx, page } = await openPhone(browser, 'out', w, h);
+    try {
+      await ctx.addInitScript(() => { const back = history.back.bind(history); history.back = () => { setTimeout(() => back(), 150); }; });
+      await toArena(page, 'out');
+      const opener = kind === 'tf' ? arrowBtn(page) : layersBtn(page);
+      const found = await tabTo(page, kind === 'tf' ? isArrow : isLayers);
+      expect(found.hit, `Tab never reached the ${kind} button`).not.toBeNull();
+      const failures: string[] = [];
+      for (let i = 1; i <= 10; i++) {
+        const first = await enterOpens(page, opener, kind);
+        if (!first.shown) { failures.push(`round ${i}: the list did not open the first time`); break; }
+        await page.keyboard.press('Escape');
+        await page.keyboard.press('Enter');          /* at once: the deferred popstate of the close is still on its way */
+        await page.waitForTimeout(700);              /* it has arrived by now */
+        const open = (await menuOf(page).count()) === 1 && (await opener.getAttribute('aria-expanded')) === 'true';
+        console.log(`[KB3570-K4] ${w}x${h} ${kind} round ${i}: open after the late popstate = ${open}`);
+        if (!open) failures.push(`round ${i}: the list was shut by the popstate of the close (count ${await menuOf(page).count()}, aria-expanded ${await opener.getAttribute('aria-expanded')})`);
+        /* leave a clean state for the next round: close it and let every popstate arrive */
+        if ((await menuOf(page).count()) === 1) { await page.keyboard.press('Escape'); }
+        await page.waitForTimeout(700);
+        if (!isArrowOrLayers(await stopOf(page), kind)) await opener.focus();
+      }
+      expect(failures, `the reopened list did not stay open:\n${failures.join('\n')}`).toEqual([]);
+    } finally { await ctx.close().catch(() => {}); }
+  });
+}
+const isArrowOrLayers = (s: Stop, kind: 'tf' | 'layers') => (kind === 'tf' ? isArrow(s) : isLayers(s));
