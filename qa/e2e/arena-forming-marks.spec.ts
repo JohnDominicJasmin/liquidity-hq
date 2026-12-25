@@ -87,9 +87,11 @@ test('H1-H5: hollow marks on a controlled running candle', async ({ browser }) =
     if (q.get('source') === 'bybit') await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ retCode: 0, retMsg: 'OK', result: { category: 'linear', symbol, list: slice.slice().reverse().map((x) => [String(x[0]), x[1], x[2], x[3], x[4], x[5], '0']) }, retExtInfo: {}, time: Date.now() }) });
     else await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(slice) });
   });
+  /* THE RUNNING CANDLE COMES ONLY FROM THE SERVED SERIES AND THE HELD PRICE: the REST reads that carry a live candle or price on their own are refused (the first run, 51826378221, showed a running candle that was not the served one at the Sell cells) */
+  await page.route(/\/api\/(market\/kline-batch|coinbase-price|market\/price-backup|market\/agg-trades)/, (r) => r.abort());
   await page.route(/\/api\/price-alerts/, async (r) => (r.request().method() === 'GET' ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ alerts: [] }) }) : r.fallback()));
 
-  type Seen = { hollow: string[]; solid: string[]; expHollow: string[]; expSolid: string[]; strategy: string | null };
+  type Seen = { runningIsServed: string; hollow: string[]; solid: string[]; expHollow: string[]; expSolid: string[]; strategy: string | null };
   /** open the page with candle `last` of the pick's recording running now (optionally part-way), and read both what the page draws and what the detector gives */
   async function visit(p: Pick, last: number, override?: Row): Promise<Seen> {
     const tfMs = TF_MS[p.tf]; const sh = periodStart(tfMs) - REC[p.sym][p.tf][last][0]; cur = { sym: p.sym, tf: p.tf, last, sh, override }; priceSym = p.sym; price = override ? override[4] : REC[p.sym][p.tf][last][4];
@@ -99,6 +101,8 @@ test('H1-H5: hollow marks on a controlled running candle', async ({ browser }) =
     const servedRows = served(p.sym, p.tf)!; const all = cands(servedRows); const closed = dropForming(all.slice(-candlesWanted(def, tfMs, Date.now())), tfMs, Date.now() - CLOSE_SKEW_MS);
     const btcRows = def.needsBtc && p.coin !== 'btc' ? served('BTCUSDT', p.tf) : undefined; const cx = ctxFor(p.coin, p.tf, tfMs, all[all.length - 1].time, btcRows);
     const bar = s.candles[s.candles.length - 1]; const held = new Set(s.candles.map((c) => c.timestamp));
+    const srv = servedRows[servedRows.length - 1]; const eq = (a: number | undefined, b: string) => a != null && Math.abs(a - +b) <= Math.abs(+b) * 1e-9 + 1e-12;
+    const runningIsServed = bar && bar.timestamp === srv[0] && eq(bar.open, srv[1]) && eq(bar.high, srv[2]) && eq(bar.low, srv[3]) && eq(bar.close, srv[4]) ? 'yes' : `NO: page O ${bar?.open} H ${bar?.high} L ${bar?.low} C ${bar?.close} at ${bar?.timestamp}, served O ${srv[1]} H ${srv[2]} L ${srv[3]} C ${srv[4]} at ${srv[0]}`;
     let expHollow: string[] = []; const closedLast = closed[closed.length - 1];
     if (bar && bar.close != null && closedLast && bar.timestamp > closedLast.time) {   // a running candle exists after the closed set
       const live = { time: bar.timestamp, open: bar.open!, high: bar.high!, low: bar.low!, close: bar.close!, volume: bar.volume ?? 0 }; const r = def.detect([...closed, live], cx);
@@ -107,10 +111,10 @@ test('H1-H5: hollow marks on a controlled running candle', async ({ browser }) =
     const read = withWatchedDrawing(def, def.detect(closed, cx), closed, cx); const expSolid = read.overlay?.marker && held.has(read.overlay.marker.ts) ? [`${read.overlay.marker.dir}:${read.overlay.marker.ts}`] : [];
     const marks = s.overlays.filter((o) => o.name === 'strategyMarker');
     const fmt = (m: Ov) => `${m.extendData?.dir}:${m.points?.[0]?.timestamp}`;
-    return { hollow: marks.filter((m) => !m.extendData?.past && m.extendData?.forming).map(fmt), solid: marks.filter((m) => !m.extendData?.past && !m.extendData?.forming).map(fmt), expHollow, expSolid, strategy: s.strategy };
+    return { runningIsServed, hollow: marks.filter((m) => !m.extendData?.past && m.extendData?.forming).map(fmt), solid: marks.filter((m) => !m.extendData?.past && !m.extendData?.forming).map(fmt), expHollow, expSolid, strategy: s.strategy };
   }
   const bad: string[] = []; const say = (c: string, ok: boolean, what: string) => { console.log(`[FORMING] ${c}: ${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) bad.push(`${c}: ${what}`); };
-  const same = (c: string, p: Pick, v: Seen) => { say(`${c} hollow`, JSON.stringify(v.hollow) === JSON.stringify(v.expHollow), `${p.id} ${p.coin} ${p.tf}: page ${JSON.stringify(v.hollow)}, detector ${JSON.stringify(v.expHollow)}`); say(`${c} solid`, JSON.stringify(v.solid) === JSON.stringify(v.expSolid), `page ${JSON.stringify(v.solid)}, detector ${JSON.stringify(v.expSolid)}`); };
+  const same = (c: string, p: Pick, v: Seen) => { say(`${c} CONTROL running candle`, v.runningIsServed === 'yes', `the candle running on the page is the served one: ${v.runningIsServed}`); say(`${c} hollow`, JSON.stringify(v.hollow) === JSON.stringify(v.expHollow), `${p.id} ${p.coin} ${p.tf}: page ${JSON.stringify(v.hollow)}, detector ${JSON.stringify(v.expHollow)}`); say(`${c} solid`, JSON.stringify(v.solid) === JSON.stringify(v.expSolid), `page ${JSON.stringify(v.solid)}, detector ${JSON.stringify(v.expSolid)}`); };
   try {
     { const v = await visit(buy!, buy!.k); same('H1 buy', buy!, v); say('H1 buy CONTROL', v.expHollow.length === 1 && v.expHollow[0].startsWith(`long:`), `the detector gives a hollow Buy: ${JSON.stringify(v.expHollow)}`); }
     { const v = await visit(sell!, sell!.k); same('H2 sell', sell!, v); say('H2 sell CONTROL', v.expHollow.length === 1 && v.expHollow[0].startsWith(`short:`), `the detector gives a hollow Sell: ${JSON.stringify(v.expHollow)}`); }
