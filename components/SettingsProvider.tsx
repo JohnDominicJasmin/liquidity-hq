@@ -85,6 +85,8 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
   const fieldUpdatedAtRef = useRef<Record<string, string>>({});
   /* The last row the SERVER confirmed for this account (set when it is read at sign-in): a save the server refuses puts these values back instead of leaving the refused ones on screen and in this device's cache. */
   const serverSettingsRef = useRef<UserSettings | null>(null);
+  /* B5: the token read when an edit is made, so a change still waiting when the page is hidden or closed can be sent at once, with no wait for a token read the closing page may not live to finish. */
+  const leaveTokenRef = useRef<string | undefined>(undefined);
 
   // ── Debounced Supabase upsert ─────────────────────────────────────────────
   // Declared before the effects, not after them. The sign-in effect below calls
@@ -526,6 +528,41 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
     return () => { document.removeEventListener('visibilitychange', onBack); window.removeEventListener('focus', onBack); };
   }, [user?.id, refresh]);
 
+  /* A CHANGE MADE JUST BEFORE CLOSING STILL REACHES THE ACCOUNT (B5). update() saves 800 ms after the last edit; a tab closed, or hidden and then discarded, inside that time lost the change on the
+     server (it stayed only in this browser). When the page is hidden or goes away with a change still waiting, it is sent now, with a request the browser finishes after the page is gone (keepalive).
+     If the page lives on (only hidden), the answer is used like any save: the field times move and the confirmed keys leave the unconfirmed set. Nothing is re-sent when the page loads again. */
+  useEffect(() => {
+    if (!user?.id) return;
+    const forUser = user.id;
+    const sendNow = () => {
+      const partial = pendingRef.current;
+      const token = leaveTokenRef.current;
+      if (!partial || !token) return;
+      if (debounceRef.current) { clearTimeout(debounceRef.current); debounceRef.current = null; }
+      pendingRef.current = null;
+      const knownAsOf: Record<string, string> = {};
+      for (const key of Object.keys(partial)) { const ts = fieldUpdatedAtRef.current[key]; if (ts) knownAsOf[key] = ts; }
+      void fetch('/api/settings', {
+        method: 'PATCH', keepalive: true,
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ ...partial, knownAsOf }),
+      }).then(async res => {
+        if (!res.ok) return;
+        const body = await res.json() as { accepted?: string[]; settings?: Record<string, unknown> | null };
+        const row = body.settings;
+        if (row?.field_updated_at && typeof row.field_updated_at === 'object') fieldUpdatedAtRef.current = row.field_updated_at as Record<string, string>;
+        if (!Array.isArray(body.accepted)) return;
+        const unconfirmed = loadUnconfirmed(forUser);
+        for (const key of body.accepted) if (JSON.stringify(unconfirmed[key]) === JSON.stringify((partial as Record<string, unknown>)[key])) delete unconfirmed[key];
+        saveUnconfirmed(forUser, unconfirmed);
+      }).catch(() => { /* not confirmed: the keys stay unconfirmed, so the next read keeps this device's value */ });
+    };
+    const onHidden = () => { if (document.visibilityState === 'hidden') sendNow(); };
+    document.addEventListener('visibilitychange', onHidden);
+    window.addEventListener('pagehide', sendNow);
+    return () => { document.removeEventListener('visibilitychange', onHidden); window.removeEventListener('pagehide', sendNow); };
+  }, [user?.id]);
+
   const update = useCallback((partial: Partial<UserSettings>) => {
     // 0. Whatever is edited here is now chosen
     noteChosen(Object.keys(partial));
@@ -553,6 +590,7 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
 
     // 2. Merge into pending batch and schedule debounced save
     pendingRef.current = { ...(pendingRef.current ?? {}), ...partial };
+    if (user?.id) void getAuthToken().then(tk => { if (tk) leaveTokenRef.current = tk; }).catch(() => {});
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => {
       if (pendingRef.current) {
