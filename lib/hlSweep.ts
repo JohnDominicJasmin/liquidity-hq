@@ -95,7 +95,8 @@ async function sweep(): Promise<void> {
       if (wait > 0) await new Promise(r => setTimeout(r, wait));
     }
     /* A sweep that reached fewer than half of the tracked accounts (the venue's limit was hit, or it was down) is NOT shown as current: the bands would draw a fraction of the money as if it were all of it. The last good sweep stays until it is too old (app/api/hl-levels/route.ts). */
-    if (ok >= Math.ceil(list.length / 2)) { snap = { at: Date.now(), marks, positions, accounts: ok }; missesWithoutSnap = 0; }
+    /* UNDER HALF IS A MISS AND WAITS LIKE ONE: without the hold the next tick started all ~3,000 requests again at once against a venue that had just refused most of them. */
+    if (ok >= Math.ceil(list.length / 2)) { snap = { at: Date.now(), marks, positions, accounts: ok }; missesWithoutSnap = 0; } else holdAfterMiss();
   } finally {
     agent.destroy();
   }
