@@ -24,7 +24,7 @@ const OBSERVER = () => {
 for (const lang of ['en', 'ru'] as const) for (const w of [390, 768, 1280, 1440]) {
   test(`CLS3553 /briefing ${lang} ${w}: layout shift under ${BUDGET} on every load, the countdown card keeps its height`, async ({ browser }) => {
     test.setTimeout(300_000);
-    const totals: number[] = []; const detail: string[] = []; let scMove = 0;
+    const totals: number[] = []; const detail: string[] = []; const langSeen: string[] = []; let scMove = 0;
     for (let i = 1; i <= LOADS; i++) {
       const ctx = await browser.newContext({ viewport: { width: w, height: w < 500 ? 844 : 900 } });
       await ctx.addInitScript(OBSERVER);
@@ -33,7 +33,8 @@ for (const lang of ['en', 'ru'] as const) for (const w of [390, 768, 1280, 1440]
       const page = await ctx.newPage(); await installPaidAiFence(page);
       try {
         await page.goto('/briefing', { waitUntil: 'domcontentloaded', timeout: 90_000 }); await page.waitForTimeout(9_000);
-        const r = await page.evaluate(() => { const x = window as unknown as { __cls: Shift[]; __sc: number[] }; return { cls: x.__cls, sc: x.__sc }; });
+        const r = await page.evaluate(() => { const x = window as unknown as { __cls: Shift[]; __sc: number[] }; const body = document.body.innerText; return { cls: x.__cls, sc: x.__sc, htmlLang: document.documentElement.lang, cyr: (body.match(/[\u0400-\u04FF]/g) || []).length, latin: (body.match(/[A-Za-z]/g) || []).length }; });
+        langSeen.push(`${r.htmlLang}/cyr${r.cyr}/lat${r.latin}`);
         const total = +r.cls.filter((s) => !s.hadRecentInput).reduce((a, s) => a + s.value, 0).toFixed(3); totals.push(total);
         const hs = r.sc.filter((h) => h > 0); const move = hs.length ? Math.max(...hs) - hs[0] : 0; const minMove = hs.length ? hs[0] - Math.min(...hs) : 0; scMove = Math.max(scMove, move, minMove);
         console.log(`[CLS3553] ${lang} ${w} load ${i}: ${total} over ${r.cls.length} entries; sc-wrap first ${hs[0] ?? 'none'} range ${hs.length ? Math.min(...hs) + '-' + Math.max(...hs) : 'none'}`);
@@ -41,6 +42,8 @@ for (const lang of ['en', 'ru'] as const) for (const w of [390, 768, 1280, 1440]
       } finally { await ctx.close(); }
     }
     const worst = Math.max(...totals);
+    console.log(`[CLS3553] ${lang} ${w} LANGUAGE ${JSON.stringify(langSeen)}`);
+    if (lang === 'ru') expect(langSeen.every((s) => /cyr[1-9][0-9]+/.test(s)), `the ru cells did not show Russian: ${JSON.stringify(langSeen)} (the cookie lhq_lang=ru did not take effect)`).toBe(true);
     console.log(`[CLS3553] ${lang} ${w} SUMMARY loads=${JSON.stringify(totals)} worst=${worst} budget=${BUDGET} scWrapMove=${scMove}`);
     expect(worst, `/briefing ${lang} at ${w}: worst layout shift ${worst} of ${JSON.stringify(totals)} is over ${BUDGET}. Shifts:\n${detail.join('\n')}`).toBeLessThanOrEqual(BUDGET);
     expect(scMove, `div.sc-wrap changed height by ${scMove} px after its first frame`).toBeLessThanOrEqual(1);
