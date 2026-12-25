@@ -27,7 +27,7 @@ import { computeDistributionScore } from '../lib/distribution.ts';
 import { classifyNews, isBreaking } from '../lib/classify.ts';
 import { squeezeEngine } from '../lib/squeezeEngine.ts';
 import { symbolDenominationFactor } from '../lib/coins.ts';
-import { tgKeep, localizeTelegram } from '../lib/telegramI18n.ts';
+import { tgKeep, localizeTelegram, tgText } from '../lib/telegramI18n.ts';
 
 const stripTypeScriptTypes = (nodeModule as unknown as { stripTypeScriptTypes: (code: string) => string }).stripTypeScriptTypes;
 const ts = createRequire(import.meta.url)('typescript') as typeof import('typescript');
@@ -182,12 +182,13 @@ test('T3. through the real scorer: no Bybit open-interest read -> 25+15+15+15+10
 });
 
 /* ── A: the macro reminder's message builder, cut out of the cron's GET ── */
-function macroMsg(event: { name: string; isoDate: string; estimate?: unknown; previous?: unknown }): string {
-  const msgIn = build<(tz: string | null) => string>(MACRO, 'msgIn', [], { emoji: '🔴', minsStr: 60, event, eventTimeIn: () => '14:30 UTC', telegramText: build<(v: unknown) => string>(MACRO, 'telegramText', [], {}) /* #2838: the builder escapes the calendar's text */ });
-  const m = msgIn(null); clean(m, 'macro reminder'); return m;
+/* RE-ANCHORED for #3581 (A7): the reminder is written per recipient language: msgIn(timeZone, locale) reads its lines from the chat's label table (tgText) and falls back to the English default when there is none. */
+function macroMsg(event: { name: string; isoDate: string; estimate?: unknown; previous?: unknown }, labelsByLocale: Map<string, Record<string, string> | null> = new Map(), locale = 'en'): string {
+  const msgIn = build<(tz: string | null, locale: string) => string>(MACRO, 'msgIn', [], { emoji: '🔴', minsStr: 60, event, eventTimeIn: () => '14:30 UTC', tgText, labelsByLocale, telegramText: build<(v: unknown) => string>(MACRO, 'telegramText', [], {}) /* #2838: the builder escapes the calendar's text */ });
+  const m = msgIn(null, locale); clean(m, 'macro reminder'); return m;
 }
 const ev = { name: 'US CPI', isoDate: '2026-11-20T14:30:00Z' };
-const MHEAD = '🔴 <b>Macro Event in ~60 min</b>\n\n<b>US CPI</b>\n🕐 14:30 UTC\n', MTAIL = '\n<i>High-impact release</i>';
+const MHEAD = '🔴 <b>Macro event in ~60 min</b>\n\n<b>US CPI</b>\n🕐 14:30 UTC\n', MTAIL = '\n<i>High-impact release</i>';
 test('A1. estimate and previous both present: one line, joined by a separator', () => assert.equal(macroMsg({ ...ev, estimate: '3.1%', previous: '3.0%' }), `${MHEAD}Estimate: <b>3.1%</b>  |  Prev: 3.0%\n${MTAIL}`));
 test('A2. previous without an estimate: the line starts with "Prev:" (no leading separator); estimate alone has no trailing one', () => {
   assert.equal(macroMsg({ ...ev, previous: '3.0%' }), `${MHEAD}Prev: 3.0%\n${MTAIL}`); assert.equal(macroMsg({ ...ev, estimate: '3.1%' }), `${MHEAD}Estimate: <b>3.1%</b>\n${MTAIL}`);
@@ -196,6 +197,22 @@ test('A3. neither (absent, empty, null, undefined): no figures line at all, no s
   for (const f of [{}, { estimate: '', previous: '' }, { estimate: null, previous: null }, { estimate: undefined, previous: '' }]) {
     const m = macroMsg({ ...ev, ...f }); assert.equal(m, `${MHEAD}${MTAIL}`, JSON.stringify(f)); assert.doesNotMatch(m, /\|/);
   }
+});
+/* A4/A5 (#3581 A7, the rule: each chat's reminder is in that chat's language; a language with no table, or a table that could not be read, gets English). The labels below are stand-ins with the same markup as the English lines. */
+const KO = { TG_MACRO_EVENT_SOON: '<b>{mins}분 후 매크로 이벤트</b>', TG_MACRO_ESTIMATE: '예상: <b>{value}</b>', TG_MACRO_PREV: '이전: {value}', TG_MACRO_HIGH_IMPACT: '<i>중요 발표</i>' };
+test('A4. a chat whose language has labels gets every line in that language, the figures still joined from what exists, the calendar text still escaped', () => {
+  const labels = new Map([['ko', KO]]);
+  assert.equal(macroMsg({ ...ev, name: 'CPI <MoM> & core', estimate: '<3.1%', previous: '3.0%' }, labels, 'ko'),
+    '🔴 <b>60분 후 매크로 이벤트</b>\n\n<b>CPI &lt;MoM&gt; &amp; core</b>\n🕐 14:30 UTC\n예상: <b>&lt;3.1%</b>  |  이전: 3.0%\n\n<i>중요 발표</i>');
+  assert.equal(macroMsg({ ...ev, previous: '3.0%' }, labels, 'ko'), '🔴 <b>60분 후 매크로 이벤트</b>\n\n<b>US CPI</b>\n🕐 14:30 UTC\n이전: 3.0%\n\n<i>중요 발표</i>');
+  assert.equal(macroMsg({ ...ev }, labels, 'ko'), '🔴 <b>60분 후 매크로 이벤트</b>\n\n<b>US CPI</b>\n🕐 14:30 UTC\n\n<i>중요 발표</i>');
+});
+test('A5. a language with no labels (not read, null, or another language only) gets the English reminder, and one chat\'s language does not leak into another', () => {
+  const english = macroMsg({ ...ev, estimate: '3.1%', previous: '3.0%' });
+  assert.equal(macroMsg({ ...ev, estimate: '3.1%', previous: '3.0%' }, new Map([['ko', null]]), 'ko'), english);
+  assert.equal(macroMsg({ ...ev, estimate: '3.1%', previous: '3.0%' }, new Map([['ko', KO]]), 'ru'), english);
+  assert.equal(macroMsg({ ...ev, estimate: '3.1%', previous: '3.0%' }, new Map([['ko', KO]]), 'en'), english);
+  assert.equal(macroMsg({ ...ev, estimate: '3.1%', previous: '3.0%' }, new Map([['ko', { ...KO, TG_MACRO_PREV: '이전 <b>{value}' }]]), 'ko').includes('Prev: 3.0%'), true);   // a label whose markup differs from the English line is not used
 });
 
 /* ── N: the real news alert ── */
