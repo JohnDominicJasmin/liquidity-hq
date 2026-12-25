@@ -8,6 +8,7 @@ import { HELP_ANSWER_LINKS } from '@/lib/answerLinks';
 import ReportProblem from '@/components/ReportProblem';
 import type { LabelKey } from '@/lib/labelKeys';
 import { planCopyVars } from '@/lib/planCopyVars';
+import { useKeptText } from '@/lib/useKeptChoice';
 
 /* #1810 item 3. /learn is a glossary and /playbook is strategy; neither answers
    "how do I use this feature", which is what this page is for.
@@ -84,7 +85,10 @@ const CATEGORIES: HelpCategory[] = [
 export default function HelpPage() {
   const { t, locale } = useLabels();
   const planVars = planCopyVars(locale);   // the limits the answers state, read from the code that enforces them
-  const [openId, setOpenId] = useState<string | null>(null);
+  // V12 (navigation plan): the answer opened stays open when the visitor follows its link and comes Back (lib/useKeptChoice.ts).
+  const [openKept, setOpenKept] = useKeptText('help-open');
+  const openId = openKept || null;
+  const setOpenId = (id: string | null) => setOpenKept(id ?? '');
 
   return (
     <div className="faq-term-wrap" style={{ maxWidth: 860, margin: '0 auto', padding: '48px 24px 80px' }}>

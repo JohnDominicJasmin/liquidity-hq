@@ -8,6 +8,7 @@ import PageHint from '@/components/PageHint';
 import { useAuth } from '@/components/AuthProvider';
 import { PLAYS_NAME } from '@/lib/accountStorage';
 import { adoptIntoAccount, useAccountNotes } from '@/lib/useAccountNotes';
+import { useKeptChoice, useKeptText } from '@/lib/useKeptChoice';
 
 type Cat = 'all' | 'hunt' | 'time' | 'trap' | 'psych' | 'fav';
 
@@ -29,8 +30,9 @@ function deviceStars(): number[] {
 
 export default function LiquidityPlaybook() {
   const { t }                = useLabels();
-  const [query, setQuery]   = useState('');
-  const [cat, setCat]       = useState<Cat>('all');
+  // V10 (navigation plan): the search, category or range picked stays when the visitor comes back (lib/useKeptChoice.ts).
+  const [query, setQuery]   = useKeptText('playbook-query');
+  const [cat, setCat]       = useKeptChoice<Cat>('playbook-cat', 'all', ['all', 'hunt', 'time', 'trap', 'psych', 'fav']);
   const { user }            = useAuth();
   const [local, setLocal]   = useState<number[]>([]);
 

@@ -5,6 +5,7 @@ import type { LabelKey } from '@/lib/labelKeys';
 import AnswerLinks from '@/components/AnswerLinks';
 import { FAQ_ANSWER_LINKS } from '@/lib/answerLinks';
 import { planCopyVars } from '@/lib/planCopyVars';
+import { useKeptText } from '@/lib/useKeptChoice';
 
 interface FaqItem { id: string; qKey: LabelKey; aKey: LabelKey }
 interface FaqCategory { titleKey: LabelKey; items: FaqItem[] }
@@ -51,7 +52,10 @@ const CATEGORIES: FaqCategory[] = [
 export default function FaqPage() {
   const { t, locale } = useLabels();
   const planVars = planCopyVars(locale);   // the limits the answers state, read from the code that enforces them
-  const [openId, setOpenId] = useState<string | null>(null);
+  // V12 (navigation plan): the answer opened stays open when the visitor follows its link and comes Back (lib/useKeptChoice.ts).
+  const [openKept, setOpenKept] = useKeptText('faq-open');
+  const openId = openKept || null;
+  const setOpenId = (id: string | null) => setOpenKept(id ?? '');
 
   return (
     <div className="faq-term-wrap" style={{ maxWidth: 860, margin: '0 auto', padding: '48px 24px 80px' }}>

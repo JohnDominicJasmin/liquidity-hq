@@ -5,6 +5,7 @@
  * IT BELONGS TO ONE ACCOUNT: each draft is stored with the user's id and handed back only to that id, so someone else signing in on the
  * same browser never sees it. Signing out on purpose removes every draft (clearUserDrafts). */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { clearKeptChoices } from './useKeptChoice.ts';
 
 const PREFIX = 'lhq_draft_';
 
@@ -37,6 +38,7 @@ export function clearUserDrafts(): void {
   try {
     for (const key of Object.keys(localStorage)) if (key.startsWith(PREFIX)) localStorage.removeItem(key);
   } catch { /* storage blocked: there is nothing to clear */ }
+  clearKeptChoices();   // every kept pick of this tab goes with a deliberate sign-out
   try { sessionStorage.removeItem(REPORT_DRAFT_KEY); sessionStorage.removeItem(PICKED_PLAN_KEY); sessionStorage.removeItem(ALERT_EDIT_DRAFT_KEY); } catch { /* storage blocked */ }
 }
 

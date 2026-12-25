@@ -18,6 +18,7 @@ import { randomSignupPassword } from '@/lib/passwordPolicy';
 import { useLabels } from '@/lib/labels';
 import { focusOnDesktop } from '@/lib/focusOnDesktop';
 import SkipToContent from '@/components/SkipToContent';
+import { KEPT_PREFIX, useKeptChoice, useKeptText } from '@/lib/useKeptChoice';
 
 // Only rendered once NEXT_PUBLIC_TURNSTILE_SITE_KEY is set - until then the
 // magic-link form works exactly as before (no widget, no token required).
@@ -65,9 +66,13 @@ function LoginInner() {
   // knows; 'password' reveals a self-contained sign-in/create-account form
   // with its own Turnstile + submit. Kept as local UI state, not a route, so
   // switching is instant and doesn't lose the ?next= carry-through.
-  const [authMethod, setAuthMethod]     = useState<'link' | 'password'>('link');
+  /* V11 (navigation plan): the password form and the typed email stay when the visitor goes to Forgot password and comes Back (this tab only, cleared at
+     sign-out). The password itself is never kept. */
+  const [authMethod, setAuthMethod]     = useKeptChoice<'link' | 'password'>('login-method', 'link', ['link', 'password']);
   const [pwMode, setPwMode]             = useState<'signin' | 'signup'>(isSignup ? 'signup' : 'signin');
-  const [pwEmail, setPwEmail]           = useState('');
+  const [pwEmail, setPwEmail]           = useKeptText('login-email');
+  // The kept email is only for coming Back to this form: once someone is signed in it is removed (security review of the navigation batch).
+  useEffect(() => { if (user) { try { sessionStorage.removeItem(KEPT_PREFIX + 'login-email'); sessionStorage.removeItem(KEPT_PREFIX + 'login-method'); } catch { /* storage blocked */ } } }, [user]);
   const [password, setPassword]         = useState('');
   const [pwLoading, setPwLoading]       = useState(false);
   const [pwError, setPwError]           = useState('');
