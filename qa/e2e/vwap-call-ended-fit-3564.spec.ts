@@ -8,7 +8,8 @@
  * CLOCK LIMIT: the day needs at least 9 closed 5m candles, so the case SKIPS (and says so) in the first 45 minutes after 00:00 UTC.
  *
  * CASES (signed in as the Pro fixture A, 390x844 touch, BTC 5m, strategy VWAP reclaim picked from the strategy row): 2 sides x {en dark, en light, ru dark, ru light} = 8 tests. Each asserts
- *   V1 the call box shows WAIT (data-verdict="wait") with the ended words (English, or the Russian row if the held migration is in this database; the language shown is printed; in a ru page the English words mean the migration is not applied);
+ *   V0 the page really is in the language under test (a signed-in account's saved language wins over localStorage, so the page's own settings read is answered with it: _shippedLabels.answerAccountLanguage; the run needs the held migration's DEV block in the runner database: qa/localdb/apply-label-migrations.mjs);
+ *   V1 the call box shows WAIT (data-verdict="wait") with the PR's words IN THAT LANGUAGE (an English page the English words, a ru page the Russian words of the migration; English in a ru page is red);
  *   V2 the words are on ONE line (the text's line boxes share one top) and are not cut (the paragraph's scrollWidth <= its clientWidth, no ellipsis clamp);
  *   V3 the words stay inside the card: the paragraph's right edge is inside the call box and inside the window, and the page does not scroll sideways (scrollWidth <= innerWidth).
  * Prints `[ENDED3564] <side> <lang> <theme>: {...}`.
@@ -21,6 +22,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { signedInContext, gotoSignedIn, openStrategyPanel, pickStrategy, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
 import { installPaidAiFence } from './_no-paid-ai';
 import { installSyntheticSocket } from './_fixtures';
+import { answerAccountLanguage } from './_shippedLabels';
 
 test.skip(!AUTH_READY, AUTH_SKIP_REASON);
 test.describe.configure({ retries: 0 });
@@ -81,6 +83,7 @@ for (const side of ['buy', 'sell'] as const) for (const [lang, theme] of [['en',
     const page = await ctx.newPage();
     try {
       await installPaidAiFence(page); await installSyntheticSocket(page);
+      await answerAccountLanguage(page, lang);   // a signed-in account's saved language (en) wins over localStorage on arrival (components/LanguageSync.tsx): answer the page's own settings read with the language under test (response only, nothing written)
       await page.route('**/api/market/klines**', async (r) => {
         const u = new URL(r.request().url());
         if (u.searchParams.get('symbol') !== 'BTCUSDT' || u.searchParams.get('interval') !== '5') return r.fallback();
@@ -101,8 +104,8 @@ for (const side of ['buy', 'sell'] as const) for (const [lang, theme] of [['en',
       const which = shown === WORDS[side].en ? 'en' : shown === WORDS[side].ru ? 'ru' : shown.startsWith(GENERIC_EN) ? 'generic' : 'other';
       say(`[ENDED3564] ${side} ${lang} ${theme}: ${JSON.stringify({ ...m, shown, which })}`);
       expect(m!.verdict, 'V1: the card is not on WAIT').toBe('wait');
-      expect(which === 'en' || which === 'ru', `V1: the card says "${shown}", not the ended words (${WORDS[side].en})`).toBe(true);
-      if (lang === 'en') expect(which, 'V1: an English page shows the English words').toBe('en');
+      expect(m!.storedLang, `V0: the page is not in ${lang} (stored language ${m!.storedLang}, html data-lang ${m!.dataLang}): the language under test never took effect`).toBe(lang);
+      expect(which, `V1: a ${lang} page must show the ${lang} words of the PR ("${WORDS[side][lang]}"), it shows "${shown}" (${which})`).toBe(lang);
       expect(m!.lineCount, `V2: the words take ${m!.lineCount} lines at 390 px`).toBe(1);
       expect(m!.scrollWidth, `V2: the words are cut (scrollWidth ${m!.scrollWidth} > clientWidth ${m!.clientWidth})`).toBeLessThanOrEqual(m!.clientWidth);
       expect(m!.textRight, `V3: the words run past the card (${m!.textRight} > ${m!.boxRight})`).toBeLessThanOrEqual(m!.boxRight + 0.5);
