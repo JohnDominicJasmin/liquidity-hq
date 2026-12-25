@@ -1902,6 +1902,8 @@ export default function MarketProvider(
       setStore(s => ({ ...s, wsStatus: 'Idle' }));
       return;
     }
+    /* Back from a data-free page: the status leaves 'Idle' while the socket connects, as on a first load. */
+    setStore(s => (s.wsStatus === 'Idle' ? { ...s, wsStatus: 'Connecting...' } : s));
     startWS();
     fetchBybit();
     fetchLSR();
@@ -2002,8 +2004,10 @@ export default function MarketProvider(
          provider that no longer exists - the polling then outlives the page
          that needed it. */
       if (wsRef.current) { wsRef.current.onclose = null; wsRef.current.close(); }
-      if (restTimerRef.current) clearInterval(restTimerRef.current);
-      if (wsRetryRef.current)  clearTimeout(wsRetryRef.current);
+      /* Cleared AND emptied. The socket's close handler starts the backup poll only while restTimerRef is empty, so a cleared but kept id
+         meant that, after a data-free page, the backup never started again for the rest of the visit. */
+      if (restTimerRef.current) { clearInterval(restTimerRef.current); restTimerRef.current = null; }
+      if (wsRetryRef.current)  { clearTimeout(wsRetryRef.current); wsRetryRef.current = null; }
     };
   }, [enabled]); // eslint-disable-line react-hooks/exhaustive-deps
 
