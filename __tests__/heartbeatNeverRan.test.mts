@@ -97,6 +97,7 @@ else if (prog === '[.jobs[] | select(.ageKey != null)] | length') { last = d.job
 else if (prog === '.jobs[] | select(.ageKey != null)') { for (const j of d.jobs.filter((j) => j.ageKey != null)) process.stdout.write(JSON.stringify(j) + '\\n'); last = true; }
 else if (/^\\.(ageKey|label)$/.test(prog)) { last = d[prog.slice(1)]; out(last); }
 else if (/^\\.(staleAfterS|required|hidden|data_age\\[\\$k\\]) \\/\\/ (empty|false)$/.test(prog)) { const m = /^\\.([A-Za-z_]+(?:\\[\\$k\\])?) \\/\\/ (empty|false)$/.exec(prog); const v = m[1].endsWith('[$k]') ? (d.data_age || {})[args[key]] : d[m[1]]; if (falsy(v)) { if (m[2] === 'false') out(false); last = null; } else { out(v); last = v; } }
+else if (prog === '(.data_not_seen // []) | map(select(type == "string")) | join(" ")') { const arr = Array.isArray(d.data_not_seen) ? d.data_not_seen : []; last = arr.filter((x) => typeof x === 'string').join(' '); out(last); }
 else if (prog === '.data_age | has($k)') { last = Object.prototype.hasOwnProperty.call(d.data_age || {}, args[key]); out(last); }
 else { process.stderr.write('jqlite: this program is not known: ' + prog + '\\n'); process.exit(3); }
 if (flags.has('e')) process.exit(falsy(last) ? 1 : 0);
