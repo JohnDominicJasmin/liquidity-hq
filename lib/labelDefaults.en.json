@@ -260,6 +260,8 @@
   "STRAT_VWAP_BUY": "Closed back above VWAP ({vwap}) after {countBars} closes below.",
   "STRAT_VWAP_SELL": "Closed back below VWAP ({vwap}) after {countBars} closes above.",
   "STRAT_VWAP_WAIT": "No fresh VWAP cross. Needs 1h or finer, 6+ candles into the UTC day.",
+  "STRAT_VWAP_ENDED_BUY": "Buy ended: price closed back below VWAP.",
+  "STRAT_VWAP_ENDED_SELL": "Sell ended: price closed back above VWAP.",
   "STRAT_RSIDIV_NAME": "RSI divergence",
   "CHANNEL_BOX_RR": "R:R {rr}",
   "DRAW_STRUCTURE_LEVELS_CAPTION": "Levels from the Channel strategy, not a prediction.",
