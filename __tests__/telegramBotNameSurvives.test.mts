@@ -263,7 +263,7 @@ test('M1. planted defects (Dev\'s list and more): each turns its probe red; the 
     ['the load time is used as the answer\'s time', 'lastGood = { at: st.at, info:', 'lastGood = { at: Date.now(), info:', [failingProbe]],
     ['no 24-hour limit for ok:true', 'if (Date.now() - st.at < BOT_STATUS_MAX_MS)', 'if (true)', [failingProbe]],
     ['the row is read on every request', 'Date.now() - storeReadAt < 60_000', 'false', [failingProbe]],
-    ['the row is read although an answer is in memory', 'if (!lastGood) await restoreFromStore();', 'await restoreFromStore();', [memoryProbe]],
+    ['the row is read although an answer is in memory', 'if (!lastGood || Date.now() - lastGood.at >= LAST_GOOD_MAX_MS) await restoreFromStore();', 'await restoreFromStore();', [memoryProbe]],
     ['a live success does not replace the answer', 'lastGood = { at: Date.now(), info };\n  if (storesBotInfo()', 'if (storesBotInfo()', [replaceProbe]],
     ['the stored name is not stored on a changed name', 'if (storesBotInfo() && username) storeBotIfDue(username, firstName);', '', [replaceProbe, writeProbe]],
   ];
