@@ -16,6 +16,8 @@ async function fresh(browser: Browser, w: number, h: number) {
   return { ctx, page };
 }
 const tab = (page: Page, name: RegExp) => page.locator('button.ps-preset').filter({ hasText: name }).first();
+/** what the page shows, when a control is missing */
+const diag = async (page: Page, what: string) => { const btns = await page.locator('button').evaluateAll((els) => els.slice(0, 24).map((e) => (e.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 24))).catch(() => []); console.log(`[CALC] DIAG ${what}: url ${page.url()} buttons: ${btns.join(' | ')}`); };
 const entryBox = (page: Page) => page.getByLabel(/^entry price$/i).first();
 async function filled(page: Page, what: string): Promise<number> {
   const box = entryBox(page); await expect(box, `${what}: no entry box`).toBeVisible({ timeout: 20_000 });
@@ -27,7 +29,7 @@ async function pickCoin(page: Page, label: RegExp) { await page.locator('.ps-coi
 for (const [w, h] of [[1280, 900], [390, 844]] as const) {
   test(`R4 ${w}: BTC filled in PnL, Sizer tab, leave, come back, ETH, PnL: ETH's price`, async ({ browser }) => {
     const ref = await fresh(browser, w, h);
-    let ethRef = 0; try { await ref.page.goto('/calc?coin=eth', { waitUntil: 'domcontentloaded', timeout: 90_000 }); await tab(ref.page, /^PnL$/).click(); ethRef = await filled(ref.page, 'fresh ETH'); } finally { await ref.ctx.close().catch(() => {}); }
+    let ethRef = 0; try { await ref.page.goto('/calc?coin=eth', { waitUntil: 'domcontentloaded', timeout: 90_000 }); await ref.page.waitForTimeout(6000); await diag(ref.page, 'fresh ETH'); await tab(ref.page, /^PnL$/).click({ timeout: 20_000 }); ethRef = await filled(ref.page, 'fresh ETH'); } finally { await ref.ctx.close().catch(() => {}); }
     const { ctx, page } = await fresh(browser, w, h);
     try {
       await page.goto('/calc?coin=btc', { waitUntil: 'domcontentloaded', timeout: 90_000 });
