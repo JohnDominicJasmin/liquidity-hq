@@ -31,8 +31,8 @@ export default function DialogShell({ open, title, children, safeLabel, actionLa
   const bodyId = useId();
   const close = () => { if (!busy) onSafe(); };
   // V7 (navigation plan): Back closes this window only; the page behind it does not change (lib/useBackCloses.ts). While busy, Back does not cancel it.
-  useBackCloses(open, close, `dialog-${titleId}`);
   const ref = useDialogFocusTrap<HTMLDivElement>(open, close);
+  useBackCloses(open, close, `dialog-${titleId}`, { container: ref });
   if (!open) return null;
   return createPortal(
     <>

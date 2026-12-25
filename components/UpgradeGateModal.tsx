@@ -260,12 +260,12 @@ export function FullPageUpgradeGate({ title, description }: { title: string; des
 // to /upgrade (see useUpgradeHref above), never straight to a payment page.
 export default function UpgradeGateModal({ open, onClose, feature }: Props) {
   // V7 (navigation plan): Back closes this window only; the page behind it does not change (lib/useBackCloses.ts).
-  useBackCloses(open, onClose, 'upgrade-gate');
   const ctaHref = useUpgradeHref();
   const { t } = useLabels();
   // #1243: focus-in/trap/restore. Escape is now handled inside this hook -
   // the window keydown listener below is body-scroll-lock only.
   const dialogRef = useDialogFocusTrap<HTMLDivElement>(open, onClose);
+  useBackCloses(open, onClose, 'upgrade-gate', { container: dialogRef });
 
   // Body scroll locks while open
   useEffect(() => {

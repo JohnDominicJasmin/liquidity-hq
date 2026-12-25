@@ -18,10 +18,10 @@ interface Props {
 
 export default function UsageModal({ open, onClose, triggerEl }: Props) {
   // V7 (navigation plan): Back closes this window only; the page behind it does not change (lib/useBackCloses.ts).
-  useBackCloses(open, onClose, 'usage');
   const { t } = useLabels();
   const { usage } = useGrokUsage();
   const dialogRef = useDialogFocusTrap<HTMLDivElement>(open, onClose, triggerEl);
+  useBackCloses(open, onClose, 'usage', { container: dialogRef });
 
   if (!open) return null;
 

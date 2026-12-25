@@ -87,7 +87,6 @@ export default function NavDrawer() {
   const { t } = useLabels();
   const [drawerOpen, setDrawerOpen]     = useState(false);
   // V7 (navigation plan): Back closes this window only; the page behind it does not change (lib/useBackCloses.ts).
-  useBackCloses(drawerOpen, () => setDrawerOpen(false), 'nav-drawer');
   const [navQuery, setNavQuery]         = useState('');
   // #1149: signOut()'s network call can be slow (not just fail). Without this
   // the drawer closed the instant Sign Out was tapped, so a slow-but-working
@@ -103,6 +102,7 @@ export default function NavDrawer() {
      (#1243) gives it the three behaviours a modal panel owes: focus moves in on open, Tab stays inside,
      Escape closes and focus returns to whatever opened it. */
   const drawerRef = useDialogFocusTrap<HTMLDivElement>(drawerOpen, () => setDrawerOpen(false));
+  useBackCloses(drawerOpen, () => setDrawerOpen(false), 'nav-drawer', { container: drawerRef });   // V7, P3: links inside the menu only
 
   // Hide the floating Ask AI button while the mobile nav drawer is open -
   // it otherwise sits on top of the bottom nav links and eats their taps.
