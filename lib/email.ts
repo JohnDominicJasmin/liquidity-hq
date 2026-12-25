@@ -228,12 +228,12 @@ export async function sendUsageAlarmEmail(args: {
       ${args.over.length ? `
         <h2 style="margin:0 0 12px;font-size:18px">Supabase usage at ${Math.round(args.fraction * 100)}% or more</h2>
         <table style="border-collapse:collapse;font-size:14px;margin:0 0 16px">${rows}</table>
-        <p style="margin:0 0 12px;color:#444">Past 100% of the free limit the organisation is restricted until the next billing period.</p>` : ''}
+        <p style="margin:0 0 12px;color:#444">Past 100% of a free limit Supabase restricts the project.</p>` : ''}
       ${args.problems.length ? `
         <h2 style="margin:0 0 8px;font-size:16px">Could not be read</h2>
         <ul style="margin:0 0 16px;padding-left:20px">${args.problems.map(p => `<li>${esc(p)}</li>`).join('')}</ul>` : ''}
       ${reqs ? `<p style="margin:0 0 12px;color:#444">API requests, last 24 h: ${reqs}.</p>` : ''}
-      <p style="margin:0;color:#666;font-size:13px">Sent once a day while this holds. The dashboard's organisation usage page has the full figures.</p>
+      <p style="margin:0;color:#666;font-size:13px">Sent once a day while the database is over the warning, and once when its size cannot be read. Outgoing traffic is not measured: look at the dashboard's organisation usage page.</p>
     </div>`;
 
   try {

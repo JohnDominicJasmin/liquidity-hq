@@ -7,11 +7,11 @@ const SURFACE = { background: 'var(--bg1)', border: '1px solid var(--bdr)', boxS
 
 /* THE "WITH PRO" ROW, OPEN, IN PLACE (PM, 2026-12-22): the same text the upgrade sheet shows, drawn where the Confluence score would be, so a Free or signed-out visitor's right column is not left with an empty box.
    It fills the room the loaded card needs (307 px at 1440 and 981), so nothing below it moves while the plan is read. "Not now" closes it and the room closes with it (the one-line row takes its place). No new copy. */
-export default function ProInlineCard({ feature, onClose }: { feature: string; onClose: () => void }) {
+export default function ProInlineCard({ feature, onClose, ghost = false }: { feature: string; onClose: () => void; ghost?: boolean }) {
   const ctaHref = useUpgradeHref();
   const { t } = useLabels();
   return (
-    <div id="arena-panel-confluence" data-testid="pro-inline-card" className="pro-inline-box" style={{ ...SURFACE, padding: '16px 16px 10px', minHeight: 307, boxSizing: 'border-box' }}>
+    <div {...(ghost ? { inert: true } : { id: 'arena-panel-confluence', 'data-testid': 'pro-inline-card' })} className="pro-inline-box" style={{ ...SURFACE, padding: '16px 16px 10px', minHeight: 307, boxSizing: 'border-box' }}>
       <div style={{ fontSize: 'var(--fs-caption)', fontWeight: 600, color: 'var(--accent-2)', marginBottom: 6 }}>{t('UPGRADE_GATE_PRO_FEATURE_LABEL')}</div>
       <h3 style={{ fontSize: 'var(--fs-card-title)', fontWeight: 700, color: 'var(--txt)', margin: '0 0 6px', lineHeight: 1.25 }}>{t('UPGRADE_GATE_HEADLINE_FEATURE', { feature })}</h3>
       <p style={{ fontSize: 'var(--fs-label)', color: 'var(--txt2)', lineHeight: 1.5, margin: '0 0 10px' }}>{t('UPGRADE_GATE_BODY')}</p>

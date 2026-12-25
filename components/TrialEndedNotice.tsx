@@ -3,7 +3,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/components/AuthProvider';
 import { useLabels } from '@/lib/labels';
-import { useNow } from '@/lib/useNow';
+import { useServerNow } from '@/lib/useNow';
 import { isProBuyable } from '@/lib/checkout';
 import CloseIcon from '@/components/CloseIcon';
 
@@ -16,7 +16,7 @@ const keyFor = (trialEndsAt: number) => `lhq_trial_ended_seen_${trialEndsAt}`;
 export default function TrialEndedNotice() {
   const { user, isPro, isTrial, trialEndsAt, entitlementsLoading } = useAuth();
   const { t } = useLabels();
-  const now = useNow(60_000);
+  const now = useServerNow(60_000);
   // Read in the first client render (as TrialBanner does) so a dismissed notice never flashes. undefined only on the server, where nothing shows.
   const [seen, setSeen] = useState<boolean | undefined>(() => {
     if (typeof window === 'undefined' || trialEndsAt == null) return undefined;

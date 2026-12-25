@@ -47,6 +47,17 @@ export type WelcomeClaim =
  *                  when `claimed` is false; the caller should not pay for the
  *                  lookup otherwise.
  */
+/** THE WELCOME MAIL SAYS "You've got 14 days of Pro" (EMAIL_WELCOME_BODY), which is only true on the day the account is made. A mail that goes out late - the first sign-in after an address was confirmed days later, or
+ *  after the mail sender had been refused for weeks - would tell someone on day 10, or after the trial, something false. So a welcome goes out only while 13 or more days of the trial are left (the same
+ *  day, give or take); otherwise the claim is recorded and nothing is sent. A trial date that is missing keeps the old behaviour (send): there is nothing to compare. */
+export const WELCOME_MIN_TRIAL_LEFT_DAYS = 13;
+export function welcomeIsTooLate(trialEndsAt: string | null | undefined, nowMs: number): boolean {
+  if (!trialEndsAt) return false;
+  const ends = Date.parse(trialEndsAt);
+  if (!Number.isFinite(ends)) return false;
+  return ends - nowMs < WELCOME_MIN_TRIAL_LEFT_DAYS * 86_400_000;
+}
+
 export function classifyWelcomeClaim(claimed: boolean, rowExists: boolean): WelcomeClaim {
   if (claimed) return 'send';
   return rowExists ? 'already-sent' : 'missing-subscription-row';
