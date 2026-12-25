@@ -213,7 +213,7 @@ export const en: LandingDict = {
         aiChatSearch: '{chat} AI chat messages + {search} live searches / day',
         toolPool: '{tools} AI tool runs / day, shared across every analysis tool',
       },
-      cta: 'Get Pro - $49/mo',
+      cta: 'Get Pro - {price}/mo',   // #1630: {price} from lib/pricing.ts via /api/pricing
     },
   },
   finalCta: { h2: 'Ready to read the map?', sub: 'Free to start, no card needed.', cta: 'Create free account' },
@@ -322,7 +322,7 @@ export const ko: LandingDict = {
         aiChatSearch: '일일 AI 채팅 {chat}회 + 실시간 검색 {search}회',
         toolPool: '일일 AI 도구 실행 {tools}회 (공용)',
       },
-      cta: 'Pro 시작하기 - $49/월',
+      cta: 'Pro 시작하기 - {price}/월',
     },
   },
   finalCta: { h2: '지도를 읽을 준비가 되셨나요?', sub: '무료로 시작하고, 카드 등록도 필요 없습니다.', cta: '무료 계정 만들기' },
@@ -438,7 +438,7 @@ export const zh: LandingDict = {
         aiChatSearch: '每日{chat}条AI聊天消息+{search}次实时搜索',
         toolPool: '每日{tools}次AI工具调用(共享额度)',
       },
-      cta: '升级Pro--$49/月',
+      cta: '升级Pro--{price}/月',
     },
   },
   finalCta: { h2: '准备好读懂地图了吗?', sub: '免费开始,无需信用卡。', cta: '创建免费账户' },
@@ -554,7 +554,7 @@ export const ar: LandingDict = {
         aiChatSearch: '{chat} رسالة دردشة ذكاء اصطناعي + {search} عمليات بحث مباشر يوميًا',
         toolPool: '{tools} تشغيلًا لأدوات الذكاء الاصطناعي يوميًا (رصيد مشترك)',
       },
-      cta: 'احصل على Pro - 49$/شهريًا',
+      cta: 'احصل على Pro - {amount}$/شهريًا',
     },
   },
   finalCta: { h2: 'هل أنت مستعد لقراءة الخريطة؟', sub: 'انضم إلى المتداولين الذين يرون السيولة قبل أن تتحرك.', cta: 'أنشئ حسابًا مجانيًا' },
@@ -598,7 +598,7 @@ export const ar: LandingDict = {
  * between a working Russian product and a Russian entry point.
  *
  * TRANSLATED WORD FOR WORD IN MEANING, WITH NO NEW CLAIMS. Every number, product name and limit is
- * the English one: 50 markets, 47 coins on the whale feed, 12+ sources, updated about every 5 minutes, 4h cooldown, $49/mo. The
+ * the English one: 50 markets, 47 coins on the whale feed, 12+ sources, updated about every 5 minutes, 4h cooldown, the Pro price (lib/pricing.ts). The
  * `{quick}` `{deep}` `{chat}` `{search}` `{tools}` placeholders are untouched - they interpolate from
  * `lib/limits.ts` at render, so a hand-typed number here would be the per-locale drift #1152 removed.
  *
@@ -695,7 +695,7 @@ export const ru: LandingDict = {
         aiChatSearch: '{chat} сообщений AI-чата + {search} веб-поисков в день',
         toolPool: '{tools} запусков AI-инструментов в день, общий лимит на все инструменты анализа',
       },
-      cta: 'Получить Pro - $49/мес',
+      cta: 'Получить Pro - {price}/мес',
     },
   },
   finalCta: { h2: 'Готовы читать карту?', sub: 'Бесплатно, без банковской карты.', cta: 'Создать бесплатный аккаунт' },

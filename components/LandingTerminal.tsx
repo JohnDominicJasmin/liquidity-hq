@@ -30,6 +30,8 @@ import LandingTicker from '@/components/LandingTicker';
 import type { LandingDict, Locale } from '@/lib/i18n/dictionaries';
 import { FREE_PLAN_FEATURES, PRO_PLAN_FEATURES } from '@/lib/planFeatures';
 import { interpolate } from '@/lib/labels';
+import { usePriceQuote } from '@/lib/usePriceQuote';
+import { usd } from '@/lib/pricing';
 import { SUPPORT_EMAIL, SUPPORT_MAILTO } from '@/lib/supportContact';
 import { dateLocale } from '@/lib/dateLocale';
 import { isHiddenRoute } from '@/lib/hiddenRoutes';
@@ -285,6 +287,7 @@ function noticesFor(own: { label: string; text: string }[] | undefined, aiAnalys
 }
 
 export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: Props) {
+  const quote = usePriceQuote();
   const isDesktop = useIsDesktop();
   const heroWide = useHeroWide();
   const stepArrow = dir === 'rtl' ? '←' : '→';
@@ -576,8 +579,8 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
               </span>
             </div>
             <div style={{ fontSize: isDesktop ? 46 : 36, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)', lineHeight: 1, marginTop: 4 }}>
-              {/* #1400: the monthly price is the headline; /upgrade shows all three plans. OWNER copy. */}
-              $49<span style={{ fontSize: 14, fontFamily: 'var(--font-mono), monospace', color: 'var(--txt3)' }}>{dict.pricing.perMonth}</span>
+              {/* #1400: the monthly price is the headline. #1630: the price a new purchase gets now (lib/usePriceQuote.ts; the standard one until the server says a founding place is free). */}
+              {usd(quote.monthly.usd)}<span style={{ fontSize: 14, fontFamily: 'var(--font-mono), monospace', color: 'var(--txt3)' }}>{dict.pricing.perMonth}</span>
             </div>
             <div style={{ fontSize: 13.5, color: 'var(--txt2)', marginTop: 12 }}>{dict.pricing.pro.sub}</div>
             <ul style={{ listStyle: 'none', margin: '22px 0 0', padding: 0 }}>
@@ -596,7 +599,7 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
               height: 46, background: 'var(--accent)', color: 'var(--bg0)',
               fontFamily: 'var(--font-mono), monospace', fontSize: 12, fontWeight: 700, textDecoration: 'none',
             }}>
-              {dict.pricing.pro.cta}
+              {interpolate(dict.pricing.pro.cta, { price: usd(quote.monthly.usd), amount: String(quote.monthly.usd) })}
             </Link>
           </div>
         </div>
