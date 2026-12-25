@@ -1302,7 +1302,9 @@ async function checkNews(
       const type = classifyNews(item.headline);
       if (!type || type === 'purple') continue;
       const key = `news_${item.id}`;
-      if (onCooldown(key, CD.news)) continue;
+      /* ONE HEADLINE, ONE ALERT (PM's review, 2026-12-25): the per-headline cooldown was 5 minutes in the New York session while a run reads a 10-minute window every 5 minutes, so a headline
+         could go out twice. A headline id waits at least an hour. */
+      if (onCooldown(key, Math.max(CD.news, 60 * 60_000))) continue;
       /* ONE RULE FOR "BREAKING" (path 11, PM 2026-12-12): the same lib/classify.ts isBreaking the News page's Breaking tab uses: a market-moving headline (the ticker's keyword list) that is at most an hour old. A red headline
          without a market word no longer goes out as a Breaking Alert; it stays on the News page. */
       if (type === 'red' && !isBreaking('red', String(item.headline), Math.floor(Date.now() / 1000) - item.datetime)) continue;
