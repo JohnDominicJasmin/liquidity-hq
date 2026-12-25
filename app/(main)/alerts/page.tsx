@@ -111,7 +111,10 @@ export default function AlertsPage() {
   /* DISCONNECTING IS TAKEN BACK WITHIN SIX SECONDS (owner mockup, page 15): the card shows "Not connected" at once and the real disconnect waits for the Undo to run
      out, so Undo costs nothing and needs no server change. */
   const [disconnectPending, setDisconnectPending] = useState(false);
-  const isConnected = !settingsLoading && !!settings.telegram_chat_id && !disconnectPending;
+  /* Q11 (PM's review, 2026-12-25): the chat the server confirmed it unlinked; a refresh that failed afterwards cannot show it as connected again. Cleared once the settings say so themselves. */
+  const [unlinkedChatId, setUnlinkedChatId] = useState<string | null>(null);
+  useEffect(() => { if (unlinkedChatId && settings.telegram_chat_id !== unlinkedChatId) setUnlinkedChatId(null); }, [settings.telegram_chat_id, unlinkedChatId]);
+  const isConnected = !settingsLoading && !!settings.telegram_chat_id && settings.telegram_chat_id !== unlinkedChatId && !disconnectPending;
 
   // Connect-Telegram state. The chat ID is never typed here any more - the
   // user proves the chat is theirs by sending a one-time code to the bot.
@@ -717,18 +720,24 @@ export default function AlertsPage() {
   /* 142au: one tap used to unlink, and reconnecting is the whole flow again. */
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
 
+  /* Q4 (PM's review, 2026-12-25): the disconnect can run when the page closes (the undo toast flushes on pagehide), so its token is fetched when the person confirms, and the request is sent with
+     keepalive: an await before it, or a request without keepalive, died with the page. */
+  const disconnectTokenRef = useRef<string | null>(null);
   const disconnectTelegram = async () => {
     setDisconnecting(true);
     setDisconnectError('');
     try {
-      const token = await getAuthToken();
+      const chatBefore = settings.telegram_chat_id ?? null;
+      const token = disconnectTokenRef.current ?? await getAuthToken();
       const res = await fetch('/api/telegram/link-code', {
         method: 'DELETE',
         headers: token ? { Authorization: `Bearer ${token}` } : {},
+        keepalive: true,
         signal: deadlineSignal(15_000),
       });
       const d = await res.json() as { ok?: boolean };
       if (!res.ok || !d.ok) throw new Error('disconnect failed');
+      if (chatBefore) setUnlinkedChatId(chatBefore);
       await refreshSettings();
     } catch {
       reportShownHttp('alerts', 'ALERTS_DISCONNECT_FAILED', null);
@@ -743,6 +752,7 @@ export default function AlertsPage() {
     setConfirmDisconnect(false);
     setDisconnectError('');
     setDisconnectPending(true);
+    void getAuthToken().then(tok => { disconnectTokenRef.current = tok ?? null; }).catch(() => {});
     undo.start(disconnectTelegram, () => setDisconnectPending(false), 'telegram');
   };
 
