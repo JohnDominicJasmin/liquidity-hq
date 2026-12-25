@@ -37,10 +37,13 @@ for (const [w, h] of WIDTHS) test(`T ${w} px: the ticker buttons are whole insid
   test.setTimeout(60_000);
   await page.setViewportSize({ width: w, height: h });
   await page.addInitScript(() => { try { localStorage.removeItem('lhq_ticker_dismissed_ts'); localStorage.setItem('lhq_analytics_consent_v1', 'denied'); } catch { /* private */ } });
+  /* THE NEWS READ MOVED (#1651, egress): the app asks OUR /api/news/recent first and reads the table directly only when that fails; on a runner it answers an empty list, so the old stub of the direct read was never used and the bar never appeared (25 Dec: this spec went red on qa 53a9835e3 for that reason, not because the bar broke). Both reads are stood in. */
+  await page.route((u) => u.pathname === '/api/news/recent', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ rows: [ROW], readAt: new Date().toISOString(), stale: false }) }));
   await page.route((u) => u.href.includes('/rest/v1/') && /news\b/i.test(u.pathname), (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([ROW]) }));
   await page.goto('/news', { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('.news-ticker', { timeout: 30_000 });
   await page.waitForTimeout(1500);
+  await test.info().attach(`news-bar-${w}px`, { body: await page.screenshot({ clip: { x: 0, y: 0, width: w, height: Math.min(h, 220) } }), contentType: 'image/png' });   // the picture of the top of the page with the bar
   const m = await measure(page);
   console.log(`[TICKER3527] ${w}px: ${JSON.stringify(m)}`);
   expect(m, 'no news ticker in the page: the fixture row did not reach it').not.toBeNull();
