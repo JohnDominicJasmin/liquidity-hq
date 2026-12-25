@@ -70,7 +70,9 @@ test('A1b: every strategy at a candle where it fires a Buy and a Sell (recorded 
   /* the same routes on a page with NO live price feed */
   const quiet = await ctx.newPage(); await installPaidAiFence(quiet);
   const seenApi = new Set<string>(); quiet.on('request', (rq) => { const u = new URL(rq.url()); if (u.pathname.startsWith('/api/')) seenApi.add(`${u.pathname}${u.searchParams.get('type') ? '?type=' + u.searchParams.get('type') : ''}${u.searchParams.get('source') ? ' source=' + u.searchParams.get('source') : ''}`); });
-  await quiet.routeWebSocket(/stream\.binance\.com|fstream\.binance\.com/, (ws) => { void ws.close(); });
+  /* NO LIVE PRICE ANYWHERE: every socket closes, and the REST routes that carry the running candle or the live price are aborted (the first blocked run, 51791889832, closed only the socket and the page still got its running candle from /api/market/kline-batch) */
+  await quiet.routeWebSocket(/.*/, (ws) => { void ws.close(); });
+  await quiet.route(/\/api\/(market\/kline-batch|coinbase-price|market\/price-backup|market\/agg-trades)/, (r) => r.abort());
   await quiet.route(/\/api\/market\/klines\?/, async (r) => {
     const q = new URL(r.request().url()).searchParams; const iv = IV[q.get('interval') ?? '']; const symbol = q.get('symbol') ?? ''; const full = iv && REC[symbol] ? REC[symbol][iv] : undefined;
     if (!full) return r.fallback();
