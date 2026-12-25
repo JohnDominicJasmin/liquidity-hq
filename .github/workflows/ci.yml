@@ -1370,7 +1370,8 @@ jobs:
           # Never contacted: every checkout spec intercepts the navigation. The real store urls
           # belong in Render's env for liquidity-hq-prod and nowhere else.
           NEXT_PUBLIC_WHOP_CHECKOUT_MONTHLY: https://whop.example.com/checkout/ci-fake-monthly-not-a-real-store
-          NEXT_PUBLIC_WHOP_CHECKOUT_ANNUAL: https://whop.example.com/checkout/ci-fake-annual-not-a-real-store
+          # PLAN-SHAPED ON PURPOSE (#3583 D5, PM 2026-12-25): components/SwitchToYearly.tsx and the upgrade embed read the plan id from a `/plan_...` path (getWhopEmbed); a link without it hides the yearly button and the embed in every test. Nothing is sent to Whop: qa/e2e/whop-no-outbound.spec.ts counts any request to a Whop host.
+          NEXT_PUBLIC_WHOP_CHECKOUT_ANNUAL: https://whop.example.com/checkout/plan_CIFAKEannual0001
 
           # `NEXT_PUBLIC_WHOP_CHECKOUT_FORTNIGHTLY` IS DELIBERATELY NOT SET HERE, and that is a
           # choice to look at rather than an omission. It leaves the E2E build in a state no real
