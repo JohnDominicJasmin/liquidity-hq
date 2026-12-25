@@ -2516,6 +2516,7 @@ body.nav-drawer-open .gchat-fab { opacity: 0; pointer-events: none; }
 .gchat-panel {
   position: fixed; bottom: 86px; right: 20px; z-index: 9994;
   width: 360px; height: 560px;
+  max-height: calc(100dvh - 86px - 12px);   /* G1: the header with its close button stays on screen in a short window */
   background: var(--bg1); border: 0.5px solid var(--bdr);
   border-radius: var(--radius-card); display: flex; flex-direction: column; overflow: hidden;
   box-shadow: 0 8px 48px rgba(0,0,0,0.9), 0 0 0 0.5px rgba(26,122,255,0.12);
@@ -2531,6 +2532,7 @@ body.nav-drawer-open .gchat-fab { opacity: 0; pointer-events: none; }
   transform: translate(-50%, -50%);
   width: min(860px, calc(100% - 32px));
   height: min(90vh, 760px);
+  max-height: none;
   border-radius: var(--radius-card);
   box-shadow: 0 24px 80px rgba(0,0,0,0.95), 0 0 0 0.5px rgba(26,122,255,0.14);
   border-color: rgba(255,255,255,0.13);
@@ -6664,7 +6666,8 @@ body.nav-drawer-open .mobile-tab-bar { display: none !important; }
   .mobile-tab-icon-wrap { display: flex; align-items: center; justify-content: center; line-height: 1; }
   .mobile-tab-label { font-size: 0.625rem; font-weight: 700; white-space: nowrap; }
   .gchat-fab { bottom: 76px !important; }
-  .gchat-panel { bottom: 140px !important; }
+  .gchat-panel { bottom: 140px !important; max-height: calc(100dvh - 140px - 12px); }   /* G1, above the phone tab bar */
+  .gchat-panel.gchat-expanded { max-height: none; }
   /* PWA install toast is bottom-center on every screen (see component). On
      mobile it would otherwise sit inside the same footer band as the "Ask AI"
      FAB and the 56px tab bar - hide the FAB for as long as the toast is up

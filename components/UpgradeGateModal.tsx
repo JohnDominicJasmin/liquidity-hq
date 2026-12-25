@@ -291,12 +291,13 @@ export default function UpgradeGateModal({ open, onClose, feature }: Props) {
         background: 'color-mix(in srgb, var(--bg0) 82%, transparent)',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
         padding: 20,
+        overflowY: 'auto',   // G3: reachable on a short screen
       }}
     >
       <div
         onClick={e => e.stopPropagation()}
         style={{
-          width: '100%', maxWidth: 440,
+          width: '100%', maxWidth: 440, margin: 'auto',   // G3
           ...SURFACE,
           borderRadius: 'var(--radius-card, 12px)',
           padding: '30px 30px 26px',

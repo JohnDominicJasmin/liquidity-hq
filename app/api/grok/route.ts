@@ -513,9 +513,10 @@ export async function POST(req: NextRequest) {
       || usageResult.reason === 'disabled';
     const blockedBody = { error: rateLimitMessage(usageResult.reason, limit, label), usage: allUsage() };
     if (ourFault) {
-      return NextResponse.json({ ...blockedBody, code: 'UNAVAILABLE' }, { status: 503 });
+      return NextResponse.json({ ...blockedBody, code: 'UNAVAILABLE' }, { status: 503, headers: { 'x-ai-reason': usageResult.reason } });
     }
-    return NextResponse.json({ ...blockedBody, code: 'RATE_LIMIT' }, { status: 429 });
+    // F4: which cap was hit, as blockedResponse sends it, so the page can tell a monthly cap from a daily one.
+    return NextResponse.json({ ...blockedBody, code: 'RATE_LIMIT' }, { status: 429, headers: { 'x-ai-reason': usageResult.reason } });
   }
 
   /* The notes the server may add to the reasoning, in the reader's language. Started here so the (cached) label read overlaps the AI call. */
