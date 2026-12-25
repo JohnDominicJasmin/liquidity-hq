@@ -8,6 +8,10 @@
 --    After applying, expect `< 20` in it:
 --      select pg_get_functiondef('public.refund_ai_usage_impl(uuid, date, text)'::regprocedure) like '%refund_count, 0) < 20%';
 --    The execute grants are restated, so the result does not depend on whether the function existed (see 20261106a).
+--
+-- 2. Muted alerts (lhq_muted_alerts / lhq_dev_muted_alerts): the signed-in role keeps SELECT only. Every write goes through /api/alert-prefs with the server
+--    client (service_role), whose grants are not touched; closing an account, the alert crons and the backup use the server client too. After applying, expect only SELECT:
+--      select grantee, privilege_type from information_schema.role_table_grants where table_name = 'lhq_muted_alerts' and grantee = 'authenticated';
 
 -- ===================== PROD =====================
 create or replace function public.refund_ai_usage_impl(p_user_id uuid, p_date date, p_column text)
@@ -59,6 +63,9 @@ revoke all on function public.refund_ai_usage_impl(uuid, date, text) from anon;
 revoke all on function public.refund_ai_usage_impl(uuid, date, text) from authenticated;
 grant execute on function public.refund_ai_usage_impl(uuid, date, text) to service_role;
 
+revoke all on public.lhq_muted_alerts from authenticated;
+grant select on public.lhq_muted_alerts to authenticated;
+
 -- ===================== DEV =====================
 create or replace function public.refund_ai_usage_impl(p_user_id uuid, p_date date, p_column text)
  returns integer
@@ -108,3 +115,6 @@ revoke all on function public.refund_ai_usage_impl(uuid, date, text) from public
 revoke all on function public.refund_ai_usage_impl(uuid, date, text) from anon;
 revoke all on function public.refund_ai_usage_impl(uuid, date, text) from authenticated;
 grant execute on function public.refund_ai_usage_impl(uuid, date, text) to service_role;
+
+revoke all on public.lhq_dev_muted_alerts from authenticated;
+grant select on public.lhq_dev_muted_alerts to authenticated;
