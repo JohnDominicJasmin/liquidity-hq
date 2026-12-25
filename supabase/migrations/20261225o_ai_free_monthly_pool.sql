@@ -5,10 +5,11 @@
 --
 -- Owner, 25 Dec 2026: "Limit AI to $100 a month for free and trial users. Paying members are never stopped."
 -- 1. Each NEW ledger row records whether its account was paying at the time of the call (`paying`), set by a trigger from the subscription row:
---    Pro with a paid period not yet over (or an admin grant with no end) is paying; everything else (free, trial, lapsed, no row) is not.
+--    Pro with a paid period not yet over, within the app's 48-hour grace for a late renewal (lib/paidPeriod.ts PAID_GRACE_MS), or an admin grant
+--    with no end, is paying; everything else (free, trial, lapsed, no row) is not. A scheduled job's row has no account and stays unmarked.
 -- 2. lhq_ai_spend_unpaid_since(p_since) sums the measured cost of the rows that were NOT paying. Rows written before this migration have no
 --    `paying`: they count when their account is not paying NOW (the best that can be known about them), so a busy paying member's old rows
---    never switch free users off.
+--    never switch free users off. Rows with no account (scheduled jobs) never count toward the pool.
 -- ADDITIVE: one nullable column, one trigger, one function. No row is changed.
 
 -- ===================== PROD =====================
@@ -18,7 +19,7 @@ create or replace function public.lhq_ai_call_log_set_paying() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
   if new.paying is null and new.user_id is not null then
-    select (s.role = 'pro' and (s.current_period_end is null or s.current_period_end > now()))
+    select (s.role = 'pro' and (s.current_period_end is null or s.current_period_end + interval '48 hours' > now()))
       into new.paying
       from lhq_user_subscriptions s where s.user_id = new.user_id;
     new.paying := coalesce(new.paying, false);
@@ -43,7 +44,7 @@ language sql stable security definer set search_path = public as $$
   left join lhq_user_subscriptions s on s.user_id = l.user_id
   where l.created_at >= p_since
     and (l.paying = false
-      or (l.paying is null and not coalesce(s.role = 'pro' and (s.current_period_end is null or s.current_period_end > now()), false)));
+      or (l.paying is null and l.user_id is not null and not coalesce(s.role = 'pro' and (s.current_period_end is null or s.current_period_end + interval '48 hours' > now()), false)));
 $$;
 revoke execute on function public.lhq_ai_spend_unpaid_since(timestamptz) from public, anon, authenticated;
 grant  execute on function public.lhq_ai_spend_unpaid_since(timestamptz) to service_role;
@@ -56,7 +57,7 @@ create or replace function public.lhq_dev_ai_call_log_set_paying() returns trigg
 language plpgsql security definer set search_path = public as $$
 begin
   if new.paying is null and new.user_id is not null then
-    select (s.role = 'pro' and (s.current_period_end is null or s.current_period_end > now()))
+    select (s.role = 'pro' and (s.current_period_end is null or s.current_period_end + interval '48 hours' > now()))
       into new.paying
       from lhq_dev_user_subscriptions s where s.user_id = new.user_id;
     new.paying := coalesce(new.paying, false);
@@ -81,7 +82,7 @@ language sql stable security definer set search_path = public as $$
   left join lhq_dev_user_subscriptions s on s.user_id = l.user_id
   where l.created_at >= p_since
     and (l.paying = false
-      or (l.paying is null and not coalesce(s.role = 'pro' and (s.current_period_end is null or s.current_period_end > now()), false)));
+      or (l.paying is null and l.user_id is not null and not coalesce(s.role = 'pro' and (s.current_period_end is null or s.current_period_end + interval '48 hours' > now()), false)));
 $$;
 revoke execute on function public.lhq_ai_spend_unpaid_since(timestamptz) from public, anon, authenticated;
 grant  execute on function public.lhq_ai_spend_unpaid_since(timestamptz) to service_role;
