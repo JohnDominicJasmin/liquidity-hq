@@ -1,5 +1,6 @@
 'use client';
 import { useState, useEffect, useRef } from 'react';
+import { fmtAlertPrice } from '@/lib/alertPrice';   // B4: small prices (PEPE, DOGE) keep their digits
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useSettings } from '@/lib/settings';
 import { useMarket, COIN_LABELS, COIN_DEC, fmtPrice, type CoinId } from '@/lib/marketStore';
@@ -233,7 +234,7 @@ export default function PositionSizer({ coin }: { coin: CoinId | '' }) {
             </div>
             <div className="ps-result">
               <div className="ps-rlbl">{t('CALC_SIZER_RESULT_STOP_DISTANCE')}</div>
-              <div className="ps-rval">{fmtUSD(result.stopDist)}, {result.stopPct.toFixed(2)}%</div>
+              <div className="ps-rval">{'$' + fmtAlertPrice(result.stopDist)}, {result.stopPct.toFixed(2)}%</div>
             </div>
             {result.rrRatio != null && (
               <div className={`ps-result${result.rrRatio >= 2 ? ' ps-result-good' : result.rrRatio < 1.5 ? ' ps-result-danger' : ''}`}>

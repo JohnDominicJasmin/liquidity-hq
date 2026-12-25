@@ -1,5 +1,6 @@
 'use client';
 import { useState, useEffect } from 'react';
+import { fmtAlertPrice } from '@/lib/alertPrice';   // B4: small prices (PEPE, DOGE) keep their digits
 import { useMarket, COIN_LABELS, COIN_DEC, fmtPrice, type CoinId } from '@/lib/marketStore';
 import EmptyState from '@/components/EmptyState';
 import { useLabels } from '@/lib/labels';
@@ -171,7 +172,7 @@ export default function DcaCalc({ coin }: { coin: CoinId | '' }) {
           <div className="ps-results">
             <div className="ps-result">
               <div className="ps-rlbl">{t('CALC_DCA_RESULT_AVG_ENTRY')}</div>
-              <div className="ps-rval">{avgEntry != null ? fmtUSD(avgEntry) : '-'}</div>
+              <div className="ps-rval">{avgEntry != null ? '$' + fmtAlertPrice(avgEntry) : '-'}</div>
             </div>
             <div className="ps-result">
               <div className="ps-rlbl">{t('CALC_DCA_RESULT_TOTAL_QTY')}</div>

@@ -1,5 +1,6 @@
 'use client';
 import { useUndoDelete } from '@/components/UndoToast';
+import { fmtAlertPrice } from '@/lib/alertPrice';   // B4: small prices (PEPE, DOGE) keep their digits
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { useLivePrice, priceForInput } from '@/lib/useLivePrice';
 import { useUserDraft } from '@/lib/userDraft';
@@ -1269,10 +1270,10 @@ function Inner() {
               </div>
 
               <div className="tjx-figs">
-                <div className="tjx-fig"><span>{t('TRADE_JOURNAL_HISTORY_TP_ENTRY_LABEL')}</span><b>${trade.entry_price.toLocaleString()}</b></div>
-                <div className="tjx-fig"><span>{t('TRADE_JOURNAL_HISTORY_TP_STOP_LABEL')}</span><b className="dn">${trade.stop_loss.toLocaleString()}</b></div>
-                {trade.take_profit != null && <div className="tjx-fig"><span>{t('TRADE_JOURNAL_HISTORY_TP_TP_LABEL')}</span><b className="up">${trade.take_profit.toLocaleString()}</b></div>}
-                {trade.exit_price != null && <div className="tjx-fig"><span>{t('TRADE_JOURNAL_HISTORY_TP_EXIT_LABEL')}</span><b>${trade.exit_price.toLocaleString()}</b></div>}
+                <div className="tjx-fig"><span>{t('TRADE_JOURNAL_HISTORY_TP_ENTRY_LABEL')}</span><b>${fmtAlertPrice(trade.entry_price)}</b></div>
+                <div className="tjx-fig"><span>{t('TRADE_JOURNAL_HISTORY_TP_STOP_LABEL')}</span><b className="dn">${fmtAlertPrice(trade.stop_loss)}</b></div>
+                {trade.take_profit != null && <div className="tjx-fig"><span>{t('TRADE_JOURNAL_HISTORY_TP_TP_LABEL')}</span><b className="up">${fmtAlertPrice(trade.take_profit)}</b></div>}
+                {trade.exit_price != null && <div className="tjx-fig"><span>{t('TRADE_JOURNAL_HISTORY_TP_EXIT_LABEL')}</span><b>${fmtAlertPrice(trade.exit_price)}</b></div>}
                 {trade.pnl_usd != null && (
                   <div className="tjx-fig"><span>{t('TRADE_JOURNAL_HISTORY_TP_PNL_LABEL')}</span><b className={trade.pnl_usd >= 0 ? 'up' : 'dn'}>{fmtUSD(trade.pnl_usd)}</b></div>
                 )}
