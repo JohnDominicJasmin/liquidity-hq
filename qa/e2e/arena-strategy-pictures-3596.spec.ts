@@ -55,6 +55,7 @@ async function open(browser: Parameters<typeof signedInContext>[0], w: number, h
   await page.route(/\/api\/price-alerts/, async (r) => (r.request().method() === 'GET' ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ alerts: [] }) }) : r.fallback()));
   return { ctx, page };
 }
+const tryPick = async (page: Page, id: string, log: (s: string) => void) => { try { await pickStrategy(page, id); return true; } catch (e) { log(`could not pick ${id}: ${String(e).split('\n')[0].slice(0, 90)}`); return false; } };
 const shot = async (page: Page, name: string) => { await page.locator('[data-arena-part="chart"]').first().screenshot({ path: `${DIR}/${name}-${SHA}.png` }); };
 async function canvasBox(page: Page) { const b = await page.locator('.klc-canvas').first().boundingBox(); return b!; }
 const inView = (m: Ov, w: number) => { const x = m.pixels[0]?.x; return typeof x === 'number' && x >= 0 && x <= w; };
@@ -67,23 +68,26 @@ for (const [w, h] of [[1280, 900], [390, 844]] as const) test(`PICTURES ${w}: re
     await gotoSignedIn(one.page, '/arena?coin=btc&tf=1h'); await one.page.waitForTimeout(9000);
     const en1 = new Set(await enabledStrategyIds(one.page)); log(`enabled on 1h: ${[...en1].join(',')}`);
     if (en1.has('vwap_reclaim')) { await pickStrategy(one.page, 'vwap_reclaim'); await one.page.waitForTimeout(3500); const s = (await snap(one.page))!; log(`P1 vwap_reclaim 1h: ribbon marks ${ribbon(s)}, strategy marks ${marks(s).length} (${marks(s).filter((m) => inView(m, w)).length} in view)`); await shot(one.page, `s1-btc-1h-${w}-vwap_reclaim`); }
-    /* P3: range bounce, scrolled to the densest stretch of its marks */
-    if (en1.has('range_bounce')) {
-      await pickStrategy(one.page, 'range_bounce'); await one.page.waitForTimeout(3500);
-      let s = (await snap(one.page))!; const box = await canvasBox(one.page);
+    /* P3: the strategy whose marks stand closest together (3 or more), scrolled to that stretch */
+    {
       const xsOf = (sn: Snap) => marks(sn).map((m) => m.pixels[0]?.x).filter((x): x is number => typeof x === 'number').sort((a, b) => a - b);
-      const densest = (xs: number[]) => { let best = { n: 0, c: NaN }; for (let i = 0; i < xs.length; i++) { const grp = xs.filter((x) => x >= xs[i] && x <= xs[i] + 120); if (grp.length > best.n) best = { n: grp.length, c: (grp[0] + grp[grp.length - 1]) / 2 }; } return best; };
-      for (let pass = 0; pass < 3; pass++) {
-        const d = densest(xsOf(s)); if (!Number.isFinite(d.c)) break; const dx = box.width / 2 - d.c; if (Math.abs(dx) < 40) break;
-        const y = box.y + box.height * 0.4; await one.page.mouse.move(box.x + box.width / 2, y); await one.page.mouse.down(); await one.page.mouse.move(box.x + box.width / 2 + dx, y, { steps: 25 }); await one.page.mouse.up(); await one.page.waitForTimeout(1500); s = (await snap(one.page))!;
-      }
-      const inV = marks(s).filter((m) => inView(m, w)); const xs = inV.map((m) => m.pixels[0]!.x as number).sort((a, b) => a - b); const gaps = xs.slice(1).map((x, i) => Math.round(x - xs[i]));
-      log(`P3 range_bounce 1h: ${marks(s).length} marks held, ${inV.length} in view, gaps between those in view ${JSON.stringify(gaps)} px`);
-      await shot(one.page, `s3-btc-1h-${w}-range_bounce`);
+      const densest = (xs: number[]) => { let best = { n: 0, c: NaN, span: Infinity }; for (let i = 0; i < xs.length; i++) { const grp = xs.filter((x) => x >= xs[i] && x <= xs[i] + 160); const span = grp.length > 1 ? grp[grp.length - 1] - grp[0] : Infinity; if (grp.length > best.n || (grp.length === best.n && span < best.span)) best = { n: grp.length, c: (grp[0] + grp[grp.length - 1]) / 2, span }; } return best; };
+      let pick = { id: '', n: 0, span: Infinity };
+      for (const id of IDS) { if (!en1.has(id)) continue; if (!(await tryPick(one.page, id, log))) continue; await one.page.waitForTimeout(2500); const d = densest(xsOf((await snap(one.page))!)); log(`P3 scan ${id}: ${marks((await snap(one.page))!).length} marks, densest stretch ${d.n} marks over ${Number.isFinite(d.span) ? Math.round(d.span) : '-'} px`); if (d.n > pick.n || (d.n === pick.n && d.span < pick.span)) pick = { id, n: d.n, span: d.span }; }
+      if (pick.n >= 3 && (await tryPick(one.page, pick.id, log))) {
+        await one.page.waitForTimeout(3000); let s = (await snap(one.page))!; const box = await canvasBox(one.page);
+        for (let pass = 0; pass < 3; pass++) {
+          const d = densest(xsOf(s)); if (!Number.isFinite(d.c)) break; const dx = box.width / 2 - d.c; if (Math.abs(dx) < 40) break;
+          const y = box.y + box.height * 0.4; await one.page.mouse.move(box.x + box.width / 2, y); await one.page.mouse.down(); await one.page.mouse.move(box.x + box.width / 2 + dx, y, { steps: 25 }); await one.page.mouse.up(); await one.page.waitForTimeout(1500); s = (await snap(one.page))!;
+        }
+        const inV = marks(s).filter((m) => inView(m, w)); const xs = inV.map((m) => m.pixels[0]!.x as number).sort((a, b) => a - b); const gaps = xs.slice(1).map((x, i) => Math.round(x - xs[i]));
+        log(`P3 ${pick.id} 1h: ${marks(s).length} marks held, ${inV.length} in view, gaps between those in view ${JSON.stringify(gaps)} px`);
+        await shot(one.page, `s3-btc-1h-${w}-${pick.id}`);
+      } else log('P3 no strategy has 3 or more marks close together on the 1h recording');
     }
     /* P4: a live or forming mark on any enabled strategy (1h), else say none */
     let live = '';
-    for (const id of IDS) { if (live || !en1.has(id)) continue; await pickStrategy(one.page, id); await one.page.waitForTimeout(3000); const s = (await snap(one.page))!; if (marks(s).some((m) => !m.extendData?.past)) { live = id; log(`P4 live/forming mark on 1h: ${id} (strategy marks ${marks(s).length}, ribbon marks ${ribbon(s)})`); await shot(one.page, `s4-btc-1h-${w}-live-${id}`); } }
+    for (const id of IDS) { if (live || !en1.has(id)) continue; if (!(await tryPick(one.page, id, log))) continue; await one.page.waitForTimeout(3000); const s = (await snap(one.page))!; if (marks(s).some((m) => !m.extendData?.past)) { live = id; log(`P4 live/forming mark on 1h: ${id} (strategy marks ${marks(s).length}, ribbon marks ${ribbon(s)})`); await shot(one.page, `s4-btc-1h-${w}-live-${id}`); } }
     if (!live) log('P4 no strategy has a live or forming mark on the 1h recording');
   } finally { await one.ctx.close().catch(() => {}); }
   /* P2 (+ P4 again) on 4h */
@@ -94,7 +98,7 @@ for (const [w, h] of [[1280, 900], [390, 844]] as const) test(`PICTURES ${w}: re
     let done = ''; let live4 = '';
     for (const id of IDS) {
       if (!en4.has(id) || (done && live4)) continue;
-      await pickStrategy(four.page, id); await four.page.waitForTimeout(3000); const s = (await snap(four.page))!; const inV = marks(s).filter((m) => inView(m, w));
+      if (!(await tryPick(four.page, id, log))) continue; await four.page.waitForTimeout(3000); const s = (await snap(four.page))!; const inV = marks(s).filter((m) => inView(m, w));
       const past = inV.filter((m) => m.extendData?.past).length;
       if (!done && past >= 2) { done = id; log(`P2 ${id} 4h: ${past} past mark(s) in view, ${marks(s).length} held, ribbon marks ${ribbon(s)}`); await shot(four.page, `s2-btc-4h-${w}-${id}`); }
       if (!live4 && marks(s).some((m) => !m.extendData?.past)) { live4 = id; log(`P4 live/forming mark on 4h: ${id}`); await shot(four.page, `s4-btc-4h-${w}-live-${id}`); }
