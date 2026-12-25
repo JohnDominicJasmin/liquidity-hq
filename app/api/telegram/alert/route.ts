@@ -2392,8 +2392,11 @@ async function dispatchPush(queue: SignalEntry[], mutedByUser: Map<string, Set<s
 
     await Promise.allSettled(
       subs.map(async sub => {
+        /* THE SAME PER-PERSON COOLDOWN AS TELEGRAM, ON ITS OWN KEY (PM's review, 2026-12-25): a condition that holds (RSI, squeeze) is queued on every 5-minute run, and push sent it every
+           time. A push starts its cooldown only after it was delivered. */
         const eligible = entries.filter(e =>
-          isEligibleFor(mutedByUser, sub.user_id, e) && passesThreshold(e, thresholdsByUser.get(sub.user_id)));
+          isEligibleFor(mutedByUser, sub.user_id, e) && passesThreshold(e, thresholdsByUser.get(sub.user_id))
+          && !(e.cooldown && onCooldown(`push:${e.cooldown.key}:${sub.user_id}`, e.cooldown.ms)));
         if (eligible.length === 0) return;
         // #985 gap 1: "standard EMA" on the single-signal case only - the
         // multi-signal line already covers several rule types (not just
@@ -2416,6 +2419,7 @@ async function dispatchPush(queue: SignalEntry[], mutedByUser: Map<string, Set<s
             { timeout: PUSH_SEND_TIMEOUT_MS }
           );
           pushSent++;
+          for (const e of eligible) if (e.cooldown) markSent(`push:${e.cooldown.key}:${sub.user_id}`);
         } catch (err: unknown) {
           /* 404 and 410 both mean the push service no longer knows this subscription: removed, not retried every run. */
           const code = (err as { statusCode?: number }).statusCode;
@@ -2950,14 +2954,22 @@ async function runAlerts(token: string): Promise<NextResponse> {
   // fetching entirely (checkDistribution's cost-control pre-filter).
   // Anything less than 100% agreement still has to be fetched; per-recipient
   // eligibility is decided later, at flush/push time.
+  /* WEB PUSH SUBSCRIBERS COUNT TOO (PM's review, 2026-12-25): these two read the Telegram recipients only, so a timeframe or coin only a push subscriber has on was skipped before fetching and
+     push never got it. A failed read of the subscriptions keeps every coin and timeframe alive (nothing is skipped). */
+  let pushUserIds: string[] | null = [];
+  try {
+    const { data: pushRows } = await selectAllRows('alert:push_users', 'endpoint', () => getSupabaseAdmin().from(T.push_subscriptions).select('endpoint, user_id'));
+    pushUserIds = [...new Set(((pushRows ?? []) as Array<{ user_id: string }>).map(r => r.user_id).filter(Boolean))];
+  } catch { pushUserIds = null; }
+  const audience = pushUserIds === null ? null : [...new Set([...recipients.map(r => r.userId), ...pushUserIds])];
   const fullyMutedCoins = new Set(
-    COINS.filter(coin => recipients.every(r => mutedByUser.get(r.userId)?.has(`coin:${coin}`))),
+    audience === null ? [] : COINS.filter(coin => audience.every(uid => mutedByUser.get(uid)?.has(`coin:${coin}`))),
   );
 
   // Same shape, per-timeframe: a TF nobody has selected at all (see
   // ALERT_TF_CAP on /alerts) is skipped before fetching for every coin.
   const fullyMutedTfs = new Set(
-    EMA_SIGNAL_TFS.filter(tf => recipients.every(r => mutedByUser.get(r.userId)?.has(`ema_signal_${tf}`))),
+    audience === null ? [] : EMA_SIGNAL_TFS.filter(tf => audience.every(uid => mutedByUser.get(uid)?.has(`ema_signal_${tf}`))),
   );
 
   // Structure's equivalent, and a stronger check than the two above rather than
