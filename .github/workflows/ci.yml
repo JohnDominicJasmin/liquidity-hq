@@ -631,7 +631,7 @@ jobs:
         # 50994248430, "cancelled": no result, and "cancelled" is not green); it had finished about 1,520 of
         # 1,670 tests when it was cut. Four runners each take a quarter of the desktop tests (`--shard=i/4`),
         # every one on its own runner and its own local database, so a full run is the slowest quarter, not the sum.
-        # Mobile finishes in 75-85 minutes and stays whole.
+        # Mobile finished in 75-85 minutes whole; it is three shards since 2026-12-25 (see the matrix below).
         #   * `tag` is the artifact-name suffix (a name cannot contain a slash).
         #   * `--shard` splits on test COUNT per file group and is blind to duration (see the cap comment
         #     below): the first run of this split is what shows how even the quarters are.
@@ -643,7 +643,11 @@ jobs:
           - { project: desktop, shard: '2/4', tag: '-2of4' }
           - { project: desktop, shard: '3/4', tag: '-3of4' }
           - { project: desktop, shard: '4/4', tag: '-4of4' }
-          - { project: mobile, shard: '', tag: '' }
+          # MOBILE IS THREE SHARDS (2026-12-25, PM): it took 60 to 75 minutes whole, the slowest leg of every run. Same pattern as desktop: each shard on its own runner and its own local database, `--shard=i/3` splits on test groups
+          # (a file or a serial describe stays whole), so tests that depend on each other inside a file stay together.
+          - { project: mobile, shard: '1/3', tag: '-1of3' }
+          - { project: mobile, shard: '2/3', tag: '-2of3' }
+          - { project: mobile, shard: '3/3', tag: '-3of3' }
     # Only after lint/typecheck/unit/build are green. A broken build would
     # produce 216 browser failures that all say "the build is broken", which
     # buries the one line that actually explains it.
@@ -729,7 +733,7 @@ jobs:
     # their test step and take lanes of their own, so they are never cancelled as the second pending run of the shared lane (which would mark the whole run cancelled).
     concurrency:
       group: >-
-        ${{ (github.event_name == 'workflow_dispatch' && inputs.fixture_reset) && ((matrix.shard == '' || matrix.shard == '1/4') && 'e2e-fixtures-dev-db' || format('e2e-fixtures-dev-db{0}', matrix.tag))
+        ${{ (github.event_name == 'workflow_dispatch' && inputs.fixture_reset) && ((matrix.shard == '' || matrix.shard == '1/4' || matrix.shard == '1/3') && 'e2e-fixtures-dev-db' || format('e2e-fixtures-dev-db{0}', matrix.tag))
             || (github.event_name == 'workflow_dispatch' && format('e2e-dispatch-{0}-{1}{2}', github.ref_name, matrix.project, matrix.tag))
             || format('e2e-gate-{0}-{1}{2}', github.ref_name, matrix.project, matrix.tag) }}
       cancel-in-progress: false
@@ -1045,7 +1049,7 @@ jobs:
         # test work and the leg passes. A full-suite run and the release gate leave `spec` empty, so
         # this condition is always true for them and both legs run exactly as before.
         # A TARGETED `spec` RUN USES SHARD 1 ONLY: the other three desktop shards would each run the same spec again, four times the bill for one answer.
-        if: ${{ (github.event_name != 'workflow_dispatch' || inputs.spec == '' || inputs.project == 'both' || inputs.project == matrix.project) && (inputs.spec == '' || matrix.shard == '' || matrix.shard == '1/4') }}
+        if: ${{ (github.event_name != 'workflow_dispatch' || inputs.spec == '' || inputs.project == 'both' || inputs.project == matrix.project) && (inputs.spec == '' || matrix.shard == '' || matrix.shard == '1/4' || matrix.shard == '1/3') }}
         # `--project` is what makes a leg a leg. Without it each one would run
         # the whole 1274 and the split would double the bill for nothing.
         # `--max-failures` ON DESKTOP ONLY, and the asymmetry is the point.
