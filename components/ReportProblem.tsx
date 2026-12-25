@@ -1,11 +1,12 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/components/AuthProvider';
 import { useLabels } from '@/lib/labels';
 import { getAuthToken } from '@/lib/supabase';
 import { deadlineSignal } from '@/lib/deadlineSignal';
 import { SUPPORT_EMAIL } from '@/lib/supportContact';
 import { parseReportTopic, REPORT_TOPIC_LABEL_KEYS, type ReportTopic } from '@/lib/reportTopics';
+import { REPORT_DRAFT_KEY } from '@/lib/userDraft';
 
 /* "Report a problem" (142al): the customer writes what went wrong; the page they came from, their coin, plan and the app version go with it, so nobody has to open a mail
  * app and describe all that. The page and coin are read from where the visitor came from (the referrer, same site only) and from the address of this page. */
@@ -17,24 +18,30 @@ function fromWhere(): { page: string; coin: string } {
   return { page: '', coin: '' };
 }
 
-const REPORT_DRAFT_KEY = 'lhq_report_draft';
 
 export default function ReportProblem() {
   const { t, locale } = useLabels();
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const [message, setMessage] = useState('');
   const [email, setEmail] = useState('');
   /* V1 (navigation plan, 2026-12-25): a typed report survives leaving the page and coming back (Back, a link and Back). Kept in this tab only
      (sessionStorage), signed in or out, and emptied once the report is sent. Read after mount so the first render matches the server's. */
+  /* The draft belongs to whoever typed it (the account id, or '' signed out) and is handed back only to that same identity, once the sign-in state is known;
+     a deliberate sign-out removes it (lib/userDraft.ts clearUserDrafts). */
+  const owner = user?.id ?? '';
+  const restored = useRef(false);
   useEffect(() => {
+    if (authLoading || restored.current) return;
+    restored.current = true;
     try {
-      const kept = JSON.parse(sessionStorage.getItem(REPORT_DRAFT_KEY) ?? 'null') as { m?: unknown; e?: unknown } | null;
-      if (kept && typeof kept.m === 'string') setMessage(kept.m);
-      if (kept && typeof kept.e === 'string') setEmail(kept.e);
+      const kept = JSON.parse(sessionStorage.getItem(REPORT_DRAFT_KEY) ?? 'null') as { u?: unknown; m?: unknown; e?: unknown } | null;
+      if (!kept || kept.u !== owner) return;
+      if (typeof kept.m === 'string') setMessage(kept.m);
+      if (typeof kept.e === 'string') setEmail(kept.e);
     } catch { /* storage blocked: nothing kept */ }
-  }, []);
+  }, [authLoading, owner]);
   const keep = (m: string, e: string) => {
-    try { if (m || e) sessionStorage.setItem(REPORT_DRAFT_KEY, JSON.stringify({ m, e })); else sessionStorage.removeItem(REPORT_DRAFT_KEY); } catch { /* storage blocked */ }
+    try { if (m || e) sessionStorage.setItem(REPORT_DRAFT_KEY, JSON.stringify({ u: owner, m, e })); else sessionStorage.removeItem(REPORT_DRAFT_KEY); } catch { /* storage blocked */ }
   };
   const [busy, setBusy] = useState(false);
   const [state, setState] = useState<'idle' | 'sent' | 'failed'>('idle');

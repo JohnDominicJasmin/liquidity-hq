@@ -26,10 +26,14 @@ function write(name: string, userId: string, value: string): void {
   } catch { /* storage blocked or full: the text stays on screen only */ }
 }
 
+/** The Help page's problem-report draft (components/ReportProblem.tsx), kept in sessionStorage for this tab and cleared with the others. */
+export const REPORT_DRAFT_KEY = 'lhq_report_draft';
+
 export function clearUserDrafts(): void {
   try {
     for (const key of Object.keys(localStorage)) if (key.startsWith(PREFIX)) localStorage.removeItem(key);
   } catch { /* storage blocked: there is nothing to clear */ }
+  try { sessionStorage.removeItem(REPORT_DRAFT_KEY); } catch { /* storage blocked */ }
 }
 
 export interface UserDraft {
