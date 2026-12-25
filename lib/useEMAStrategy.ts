@@ -390,6 +390,9 @@ export function useEMAStrategy(
   const [sig, setSig] = useState<StrategySignal>(STRATEGY_LOADING);
   const mountedRef    = useRef(true);
   const lastGoodAtRef = useRef(Date.now());
+  /* WHEN THE CANDLES WENT STALE (PM's review, 2026-12-25): set by a failed load, cleared ONLY by a successful one. A recompute from a new funding or OI figure keeps it, or it cleared the age line
+     while the candles were still the old ones. */
+  const staleSinceRef = useRef<number | null>(null);
   useEffect(() => { if (!sig.loading && !sig.error && sig.staleSince == null) lastGoodAtRef.current = Date.now(); }, [sig]);
 
   // Live inputs read at compute time. Funding/OI tick frequently and the anti-chop
@@ -1054,6 +1057,7 @@ export function useEMAStrategy(
 
         if (!mountedRef.current) return;
         setSig({
+          ...(staleSinceRef.current != null ? { staleSince: staleSinceRef.current } : {}),
           verdict, phase, conditions,
           ema9_4h: ema9, ema20_4h: ema20, ema50_4h: ema50, sma200_1d: sma200,
           lean: ribbonBull || ribbonBear || judged.setupDir ? (judgeLong ? 'long' : 'short') : null,
@@ -1097,6 +1101,7 @@ export function useEMAStrategy(
     const intervalMs = TF_MS[tf] ?? TF_MS['4h'];
     const cacheHit = !!cached && sameCandle(cached.fetchedAt, intervalMs, Date.now());
 
+    staleSinceRef.current = null;   // a new coin or timeframe starts fresh
     if (cacheHit) {
       candlesRef.current = { coin, tf, cRibbon: cached.cRibbon, c1d: cached.c1d };
       computeRef.current();
@@ -1141,6 +1146,7 @@ export function useEMAStrategy(
         }
         klineCache.set(cacheKey, { cRibbon, c1d, fetchedAt: Date.now() });
         candlesRef.current = { coin, tf, cRibbon, c1d };
+        staleSinceRef.current = null;
         computeRef.current();
         return true;
       } catch (err) {
@@ -1148,6 +1154,7 @@ export function useEMAStrategy(
         // #1058: same as the compute-path catch above - log before stringifying.
         console.error('[useEMAStrategy] kline fetch failed:', err);
         /* A FAILED REFRESH KEEPS THE PREVIOUS SIGNAL (audit A15, owner's feature-freeze order): it used to replace verdict, levels and record with the loading object plus an error, and the Confluence score silently dropped its EMA factor. With a good signal on screen it stays, marked with the time it was last confirmed (the retry runs within a minute); the failure state only shows when there never was one. */
+        if (staleSinceRef.current == null) staleSinceRef.current = lastGoodAtRef.current;
         setSig(prev => (!prev.loading && !prev.error && prev.verdict !== 'LOADING' ? { ...prev, staleSince: prev.staleSince ?? lastGoodAtRef.current } : { ...STRATEGY_LOADING, loading: false, error: String(err) }));
         return false;
       }
