@@ -241,8 +241,11 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
      reading another field (user_metadata, phone, ...) off `user`, add it
      here, or that field's changes will go unnoticed by anything keyed on
      `[user]` instead of reading it directly in render. */
+  /* `last_sign_in_at` is compared too, as a time (not as text): the sign-in-again steps (delete account, change email, set a password; app/(main)/login with
+     reauth=1, ChangeEmail, DeleteAccount) read it off `user` to see the fresh sign-in. A token refresh does not move it, so a refresh keeps the same object. */
   const setUserStable = useCallback((next: User | null) => {
-    setUser(prev => (prev?.id === next?.id && prev?.email === next?.email) ? prev : next);
+    const signedInAt = (u: User | null | undefined) => { const t = u?.last_sign_in_at ? Date.parse(u.last_sign_in_at) : NaN; return Number.isFinite(t) ? t : null; };
+    setUser(prev => (prev?.id === next?.id && prev?.email === next?.email && signedInAt(prev) === signedInAt(next)) ? prev : next);
   }, []);
   const [loading, setLoading] = useState(true);
   const [role, setRole] = useState<'free' | 'pro'>('free');
