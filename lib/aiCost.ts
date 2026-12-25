@@ -1,5 +1,4 @@
-import type { CheckoutPlan } from './checkout.ts';
-import { planUsdPerMonth } from './pricing.ts';
+import { PLAN_IDS, planUsdPerMonth, type PlanId } from './pricing.ts';
 
 // THE ONE RATE TABLE (#1399). Every $ figure the app puts on an xAI call comes
 // from here - the per-call record (lib/aiCallLog.ts, via parseAiUsage below)
@@ -206,11 +205,8 @@ export const SEARCH_CALL_COST_USD = priceTokens(SEARCH_CALL_TOKENS);
 // read a fortnightly account ~13% low and an annual one ~20% high. Keep in
 // sync with the UPGRADE_PRICE_* label defaults. Since #1630 the numbers come
 // from lib/pricing.ts, the one place that holds the prices.
-export const PRO_PRICE_USD_PER_MONTH_BY_PLAN: Record<CheckoutPlan, number> = {
-  monthly:     planUsdPerMonth('monthly'),
-  annual:      planUsdPerMonth('annual'),
-  fortnightly: planUsdPerMonth('fortnightly'),
-};
+/* #1630: every plan a row can record, the old three and the four new ones, at the price that member really pays. */
+export const PRO_PRICE_USD_PER_MONTH_BY_PLAN: Record<PlanId, number> = Object.fromEntries(PLAN_IDS.map(p => [p, planUsdPerMonth(p)])) as Record<PlanId, number>;
 
 // A Pro row with no plan recorded - every row written before the column, an
 // admin grant, and every row until the BoomFi webhook writes it (#861 Phase
@@ -221,8 +217,8 @@ export const PRO_PRICE_USD_PER_MONTH = PRO_PRICE_USD_PER_MONTH_BY_PLAN.monthly;
 /** The plan a subscription row records, or null when it records none. Anything
  *  other than the three names - null, a database without the column yet, a
  *  value nobody expected - is "not recorded", never a guess at one. */
-export function recordedPlan(v: unknown): CheckoutPlan | null {
-  return v === 'monthly' || v === 'annual' || v === 'fortnightly' ? v : null;
+export function recordedPlan(v: unknown): PlanId | null {
+  return typeof v === 'string' && (PLAN_IDS as readonly string[]).includes(v) ? (v as PlanId) : null;
 }
 
 /** Monthly revenue from one account, for the /ops margin. Free is $0. */

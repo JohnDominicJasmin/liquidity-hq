@@ -1,5 +1,7 @@
 import labelDefaults from './labelDefaults.en.json';
 import { GLOSSARY_FLAT } from './glossary.ts';
+import { PRICES } from './pricing.ts';
+import { planCopyVars } from './planCopyVars.ts';
 
 /* #1740 item 4: the JSON-LD graphs. Builders only - nothing here renders; components/StructuredData.tsx does that.
  *
@@ -26,9 +28,14 @@ export const BASE_URL = 'https://liquidity-hq.com';
 const L = labelDefaults as Record<string, string>;
 
 export type JsonLdGraph = Record<string, unknown>;
+const COPY_VARS = planCopyVars('en');
+/** A label's {placeholders} filled from the code's own numbers; unknown ones stay as written. */
+function fill(text: string | undefined): string | undefined {
+  return typeof text === 'string' ? text.replace(/\{(\w+)\}/g, (m, k: string) => (k in COPY_VARS ? String(COPY_VARS[k]) : m)) : text;
+}
 
 /** "$49" -> "49". null when the label is missing or is not a plain currency figure, so a malformed value
- *  omits the price rather than emitting a broken one. */
+ *  omits the price rather than emitting a broken one. Kept for callers; the product's prices no longer come from labels (#1630). */
 export function priceFromLabel(key: string): string | null {
   const raw = L[key];
   if (typeof raw !== 'string') return null;
@@ -51,15 +58,16 @@ export function organizationGraph(): JsonLdGraph {
 /** The three paid plans as one Product with three Offers. Prices come from the labels; a plan whose price
  *  cannot be read is OMITTED rather than guessed - two offers are better than three with one invented. */
 export function proProductGraph(): JsonLdGraph {
-  const plans: Array<[string, string, string]> = [
-    ['UPGRADE_PRICE_FORTNIGHTLY', 'P2W', 'Fortnightly'],
-    ['UPGRADE_PRICE_MONTHLY', 'P1M', 'Monthly'],
-    ['UPGRADE_PRICE_ANNUAL', 'P1Y', 'Annual'],
+  /* #1630: the two plans on sale, at the STANDARD price from lib/pricing.ts. This page data is built without the live founding count, so it never
+     promises the founding price, which can close at any moment; the page itself shows the founding price while a place is free. No two-week plan. */
+  const plans: Array<[number, string, string]> = [
+    [PRICES.standard.monthly, 'P1M', 'Monthly'],
+    [PRICES.standard.annual, 'P1Y', 'Annual'],
   ];
   const offers = plans
-    .map(([key, duration, name]) => {
-      const price = priceFromLabel(key);
-      return price === null ? null : {
+    .map(([usdAmount, duration, name]) => {
+      const price = String(usdAmount);
+      return {
         '@type': 'Offer',
         name: `LiquidityHQ Pro - ${name}`,
         price,
@@ -88,7 +96,8 @@ export function proProductGraph(): JsonLdGraph {
 export function faqGraph(): JsonLdGraph {
   const entries = Object.keys(L)
     .filter((k) => /^FAQ_Q_.*_Q$/.test(k))
-    .map((qKey) => [L[qKey], L[`${qKey.slice(0, -2)}_A`]] as const)
+    /* The answers' {placeholders} (prices, limits) are filled from the code that sets them, as on /faq (lib/planCopyVars.ts). */
+    .map((qKey) => [L[qKey], fill(L[`${qKey.slice(0, -2)}_A`])] as const)
     .filter(([q, a]) => typeof q === 'string' && typeof a === 'string' && q.length > 0 && a.length > 0);
 
   return {
