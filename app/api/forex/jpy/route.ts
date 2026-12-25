@@ -45,7 +45,7 @@ async function fetchDaily(): Promise<JpyRate> {
 }
 
 export async function GET(req: NextRequest) {
-  if (!rateLimit(`forex-jpy:${getClientIp(req)}`, 20, 60_000)) {
+  if (!rateLimit(`forex-jpy:${getClientIp(req)}`, 120, 60_000)) {
     return NextResponse.json({ error: 'Rate limit exceeded' }, { status: 429 });
   }
   try {

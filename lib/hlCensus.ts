@@ -12,6 +12,7 @@
 import 'server-only';
 import { getSupabaseAdmin } from './supabase-admin.ts';
 import { T } from './tables.ts';
+import { selectAllRows } from './selectAllRows.ts';
 import { HL_INFO_URL } from './hyperliquid.ts';
 import { topLeaderboard, type Account } from './hlLeaderboard.ts';
 
@@ -56,7 +57,8 @@ async function runCensus(): Promise<void> {
   const startedAt = new Date().toISOString();
   /* Accounts the table already holds were checked on an earlier run and are not asked about again. */
   const known = new Set<string>();
-  const have = await db.from(T.hl_census).select('address');
+  /* H1: READ TO THE END. One database answer stops at 1,000 rows and production tracks about 3,000, so the plain read missed most of them and every run asked the venue again about accounts it already knew. */
+  const have = await selectAllRows('hl-census:known', 'address', () => db.from(T.hl_census).select('address'));
   if (have.error) throw new Error(have.error.message);
   for (const r of have.data ?? []) known.add(r.address as string);
   const kept: Account[] = [];

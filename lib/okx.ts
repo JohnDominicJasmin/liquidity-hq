@@ -64,6 +64,8 @@ export const OKX_BARS = [
   '1m', '3m', '5m', '15m', '30m',
   '1H', '2H', '4H', '6H', '12H',
   '1D', '1W', '1M',
+  /* O2: OKX's 6H, 12H, 1D, 1W and 1M follow the Hong Kong day (1D opens 16:00 UTC); the utc forms open on the UTC day like Binance and Bybit, so those are what this app asks for. */
+  '6Hutc', '12Hutc', '1Dutc', '1Wutc', '1Mutc',
 ] as const;
 
 export type OkxBar = (typeof OKX_BARS)[number];
@@ -85,8 +87,8 @@ const BAR_SET: ReadonlySet<string> = new Set(OKX_BARS);
  *  allowlist it has to agree with. */
 const BINANCE_TO_OKX_BAR: Readonly<Record<string, OkxBar>> = {
   '1m': '1m', '3m': '3m', '5m': '5m', '15m': '15m', '30m': '30m',
-  '1h': '1H', '2h': '2H', '4h': '4H', '6h': '6H', '12h': '12H',
-  '1d': '1D', '1w': '1W', '1M': '1M',
+  '1h': '1H', '2h': '2H', '4h': '4H', '6h': '6Hutc', '12h': '12Hutc',
+  '1d': '1Dutc', '1w': '1Wutc', '1M': '1Mutc',
 };
 
 export function okxBarForBinanceInterval(interval: string): OkxBar | null {
@@ -112,6 +114,7 @@ const BAR_MS: Readonly<Partial<Record<OkxBar, number>>> = {
   '1m': 60_000, '3m': 180_000, '5m': 300_000, '15m': 900_000, '30m': 1_800_000,
   '1H': 3_600_000, '2H': 7_200_000, '4H': 14_400_000, '6H': 21_600_000, '12H': 43_200_000,
   '1D': 86_400_000,
+  '6Hutc': 21_600_000, '12Hutc': 43_200_000, '1Dutc': 86_400_000,
 };
 
 export function okxBarToMs(bar: string): number | null {
