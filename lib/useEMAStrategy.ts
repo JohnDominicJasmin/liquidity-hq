@@ -18,7 +18,7 @@ import { notEnoughMovement } from './deadSeries.ts';
 import { selectedIndicatorReadings } from './indicatorReadings.ts';
 import { describeSelection } from './strategyRegistry.ts';
 import { simulateTrades } from './backtestEngine.ts';
-import { TF_MS, CLOSE_SKEW_MS, dropForming, msUntilNextClose, sameCandle } from './candles.ts';
+import { TF_MS, CLOSE_SKEW_MS, dropForming, msUntilNextClose, sameCandle, endsBeforeJustClosed, LATE_REPEAT_MS } from './candles.ts';
 import { liveCandleFor, type LiveBar, type FormingSignal } from './formingMarker.ts';
 import { getWaveTrendConfirmation } from './waveTrend.ts';
 import { fetchBybitKlinesRetry } from './bybitKlines.ts';
@@ -1095,6 +1095,7 @@ export function useEMAStrategy(
 
   useEffect(() => {
     let cancelled = false;   // this run only: set by its own cleanup, never set back
+    let lateLoad = false;    // R2: the last good load ended before the candle that just closed
 
     const cacheKey = `${coin}:${tf}`;
     const cached = klineCache.get(cacheKey);
@@ -1144,6 +1145,7 @@ export function useEMAStrategy(
           setSig({ ...STRATEGY_LOADING, loading: false, error: 'INSUFFICIENT_DATA', signalTimestamp: null, signalAnchorPrice: null, signalDir: null, signalBarsAgo: null });
           return false;
         }
+        lateLoad = endsBeforeJustClosed(cRibbon[cRibbon.length - 1]?.time, intervalMs, nowMs - CLOSE_SKEW_MS);   // R2: read again soon, see scheduleNext
         klineCache.set(cacheKey, { cRibbon, c1d, fetchedAt: Date.now() });
         candlesRef.current = { coin, tf, cRibbon, c1d };
         staleSinceRef.current = null;
@@ -1181,6 +1183,8 @@ export function useEMAStrategy(
     const scheduleNext = (ok: boolean) => {
       if (cancelled || !mountedRef.current) return;
       const untilClose = msUntilNextClose(intervalMs, Date.now()) + CLOSE_SKEW_MS + 1_000;   // one second past the cache turnover, never at it
+      // R2: a good load that ended before the candle that just closed (the venue is late) is read again in LATE_REPEAT_MS, not a period later.
+      if (ok && lateLoad) { lateLoad = false; timer = setTimeout(tick, LATE_REPEAT_MS); return; }
       timer = setTimeout(tick, ok ? untilClose : Math.min(untilClose, 60_000));
     };
     // Driven by the RESOLVED value, not by a rejection: load() catches its own
