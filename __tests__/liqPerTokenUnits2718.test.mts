@@ -33,11 +33,14 @@ test('U1. liqPerTokenFactor: the written table and the universe sweep', () => {
 });
 
 test('U2. bucketSz: tiers from 0.1 up unchanged, sub-dime = 1-10 % of the price, never snaps to 0', () => {
-  for (const [p, want] of [[10_000, 200], [76_000, 200], [1_000, 20], [100, 2], [10, 0.5], [1, 0.1], [0.5, 0.01], [0.1, 0.01]] as const) assert.ok(near(bucketSz(p), want), `bucketSz(${p}) = ${bucketSz(p)} vs ${want}`);
-  for (const [p, want] of [[0.05, 0.001], [0.0037, 0.0001], [0.0000037, 0.0000001], [0.0000231, 0.000001]] as const) assert.ok(near(bucketSz(p), want, 1e-6), `bucketSz(${p}) = ${bucketSz(p)} vs ${want}`);
-  for (let e = -9; e <= -2; e++) for (const m of [1, 1.5, 2.2, 3.7, 5, 7.3, 9.9]) {
-    const p = m * Math.pow(10, e); const sz = bucketSz(p); const r = sz / p;
-    assert.ok(r > 0.0099 && r <= 0.1001, `price ${p}: bucket ${sz} is ${(r * 100).toFixed(2)} % of it`); assert.ok(Math.round(p / sz) * sz > 0, `price ${p} snaps to 0`);
+  /* RE-ANCHORED for #3586 P9 (the rule, not the old numbers): 10,000 and up 200, 1,000 and up 20; under 1,000 the step is the largest 1, 2 or 5 x 10^n that is at most 0.5% of the price, and never 0 for a positive price. */
+  for (const [p, want] of [[10_000, 200], [76_000, 200], [1_000, 20]] as const) assert.ok(near(bucketSz(p), want), `bucketSz(${p}) = ${bucketSz(p)} vs ${want}`);
+  for (const [p, want] of [[999, 2], [500, 2], [150, 0.5], [100, 0.5], [10, 0.05], [2.1, 0.01], [1, 0.005], [0.5, 0.002], [0.1, 0.0005], [0.05, 0.0002], [0.0037, 0.00001], [0.0000037, 1e-8]] as const) assert.ok(near(bucketSz(p), want, want * 1e-6), `bucketSz(${p}) = ${bucketSz(p)} vs ${want}`);
+  /* an oracle written from the rule: the largest of 1, 2, 5 x 10^n within 0.5% of the price */
+  const oracle = (p: number) => { const lim = p * 0.005; let best = 0; for (let n = -12; n <= 3; n++) for (const m of [1, 2, 5]) { const v = m * Math.pow(10, n); if (v <= lim * (1 + 1e-9) && v > best) best = v; } return best; };
+  for (let e = -9; e <= 2; e++) for (const m of [1, 1.5, 2.2, 3.7, 5, 7.3, 9.9]) {
+    const p = m * Math.pow(10, e); if (p >= 1000) continue; const sz = bucketSz(p);
+    assert.ok(near(sz, oracle(p), oracle(p) * 1e-6), `price ${p}: bucket ${sz}, the rule gives ${oracle(p)}`); assert.ok(sz / p <= 0.005 * (1 + 1e-9), `price ${p}: bucket ${sz} is ${(sz / p * 100).toFixed(3)} % of it`); assert.ok(Math.round(p / sz) * sz > 0, `price ${p} snaps to 0`);
   }
   assert.equal(Math.round(0.0000037 / 0.01) * 0.01, 0, 'control: the OLD fixed 0.01 tier really does snap PEPE to 0');
   for (const bad of [0, -1, NaN]) assert.equal(bucketSz(bad), 0.01, `invalid ${bad} must keep the 0.01 fallback`);
@@ -76,7 +79,7 @@ test('U5. LiqFeed converts a live event by its symbol, a stored row by its venue
   assert.ok(near(storedPerToken(raw), 8 * liqPerTokenFactor('PEPE', 'BB')) && storedPerToken(raw) < 1, 'an unmarked row is no longer converted');
   assert.ok(near(storedPerToken({ ...raw, per_token: false }), storedPerToken(raw)), 'per_token false is not treated as unmarked');
   assert.equal(storedPerToken({ ...raw, price: 0.008, per_token: true }), 0.008, 'a marked row is converted twice');
-  assert.match(f, /STORAGE_KEY\s*=\s*'liq-events-v3'/, 'the cache key must move to v3 (v2 holds raw contract-unit prices)');
+  assert.match(f, /STORAGE_KEY\s*=\s*'liq-events-v4'/, 'the cache key must move to v4 (v3 holds events stamped with the time they were received; v2 holds raw contract-unit prices)'); /* RE-ANCHORED for #3586 P1: the key moves because the stored events changed meaning (exchange time), not the text */
 });
 
 test('U6. the AI line quotes a former mixed-unit coin\'s clusters; the raid guard stays on an empty feed', () => {

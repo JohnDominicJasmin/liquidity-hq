@@ -511,11 +511,13 @@ async function sendWithRetry(token: string, chatId: string, body: string, replyM
 /** Buttons under a message (lib/alertTypeMute.ts typeMuteKeyboard): only the OI / CVD / rapid-move alerts carry any. */
 type TgReplyMarkup = { inline_keyboard: { text: string; callback_data?: string; url?: string }[][] };
 
-async function tg(token: string, chatId: string | string[], text: string, replyMarkup?: TgReplyMarkup | null, userText?: readonly string[]): Promise<SendResult> {
+/** tg's answer: the counts, and which chats the message reached, so a caller can start a cooldown only for them (the last bug-list row, PM 2026-12-25). */
+type TgResult = SendResult & { delivered: string[] };
+async function tg(token: string, chatId: string | string[], text: string, replyMarkup?: TgReplyMarkup | null, userText?: readonly string[]): Promise<SendResult> {   // it also carries `delivered` (TgResult)
   // Send-only kill switch (/ops/config) - detection/tracking above this call
   // keeps running either way, only the actual outbound message stops.
-  if (!(await isFeatureEnabled('telegram'))) { sendTally.paused = true; return { sent: 0, failed: 0, paused: true }; }
-  const result: SendResult = { sent: 0, failed: 0, paused: false };
+  if (!(await isFeatureEnabled('telegram'))) { sendTally.paused = true; return { sent: 0, failed: 0, paused: true, delivered: [] } as TgResult; }
+  const result: TgResult = { sent: 0, failed: 0, paused: false, delivered: [] };
 
   const ids = Array.isArray(chatId) ? chatId : [chatId];
   // One rendered body per distinct timezone and language among these recipients.
@@ -557,7 +559,7 @@ async function tg(token: string, chatId: string | string[], text: string, replyM
     return zoneIds.map(async id => {
       try {
         const res = await sendWithRetry(token, id, body, markup);
-        if (res.ok) { sendTally.ok++; result.sent++; return; }
+        if (res.ok) { sendTally.ok++; result.sent++; result.delivered.push(id); return; }
         sendTally.failed++; result.failed++;
         // description is Telegram's own reason ("chat not found", "bot was
         // blocked by the user") and is what makes the /ops entry actionable.
@@ -644,10 +646,12 @@ async function flushSignals(
     const label = LABELS[coin] ?? coin.toUpperCase();
 
     await Promise.all([...groups.values()].map(async ({ entries: elig, chatIds, userIds }) => {
+      /* The cooldown starts only for the people whose chat received the message: a chat whose send failed gets the next alert (chatIds and userIds are pushed together). */
+      const reachedUsers = (r: SendResult) => userIds.filter((_, i) => ((r as Partial<TgResult>).delivered ?? []).includes(chatIds[i]));
       if (elig.length === 1) {
         // Single signal - send as-is
         const r = await tg(token, chatIds, elig[0].body, typeMuteKeyboard([elig[0].ruleKey]));
-        if (r.sent > 0) { elig[0].onSent?.(); startCooldowns(elig, userIds); }
+        if (r.sent > 0) { elig[0].onSent?.(); startCooldowns(elig, reachedUsers(r)); }
         return;
       }
 
@@ -662,7 +666,7 @@ async function flushSignals(
         `<i>${stamp}</i>`,
         typeMuteKeyboard(elig.map(e => e.ruleKey)),
       );
-      if (r.sent > 0) { for (const e of elig) e.onSent?.(); startCooldowns(elig, userIds); }
+      if (r.sent > 0) { for (const e of elig) e.onSent?.(); startCooldowns(elig, reachedUsers(r)); }
     }));
   }));
 

@@ -33,7 +33,8 @@ function anchorOnce(src: string, needle: string, label: string): number {
 /* ── item 4: the Log tab's coin picker ────────────────────────────────────── */
 
 test('J1. the Log card renders the shared dropdown in SINGLE mode with the current coin, and no chip grid is left', () => {
-  anchorOnce(journal, '<CoinMultiSelect single value={[coin]}', 'the Log card picker');
+  /* RE-ANCHORED 2026-12-25 (#3589 B1): the coin can be EMPTY (a link from the position sizer with no coin brings none), so the picker holds `coin ? [coin] : []` */
+  anchorOnce(journal, '<CoinMultiSelect single value={coin ? [coin] : []}', 'the Log card picker');
   /* RE-ANCHORED for the integration #3284 (PM: the Entry box stays empty, the live price is only its placeholder): there is no "typed" flag any more, so nothing resets on a coin change */
   assert.match(journal, /onChange=\{\(\[c\]\) => \{ if \(c\) setCoin\(c as CoinId\); \}\}/, 'picking a coin no longer sets the Log tab\'s coin');
   assert.equal(/setEntryTyped|entryTyped/.test(journal), false, 'the typed-price flag is back');
@@ -48,7 +49,7 @@ test('J2. NO COIN BECAME UNLOGGABLE: the dropdown offers the same list the chips
   assert.match(picker, /import \{ CoinId, COINS \} from '@\/lib\/marketStore'/, 'the picker no longer sources its list from marketStore');
   assert.match(picker, /orderRef\s*=\s*useRef<CoinId\[\]>\(COINS\)/, 'the picker no longer offers the whole COINS list');
   assert.ok(COINS.length > 40, `precondition: COINS is ${COINS.length}, so this is not the small list the test assumes`);
-  assert.match(journal, /import \{ COINS, CoinId \} from '@\/lib\/marketStore'/, 'the Journal no longer shares that list');
+  assert.match(journal, /import \{ COINS, UNIVERSE_COINS, CoinId \} from '@\/lib\/marketStore'/, 'the Journal no longer shares that list'); /* RE-ANCHORED 2026-12-25 (#3589): UNIVERSE_COINS joins COINS for the ?coin= prefill */
 });
 
 test('J3. single mode replaces and closes, and re-picking the current coin does not fire a change', () => {
@@ -59,7 +60,8 @@ test('J3. single mode replaces and closes, and re-picking the current coin does 
 });
 
 test('J4. ?coin= still prefills the Log tab', () => {
-  anchorOnce(journal, "useState<CoinId>((sp.get('coin') as CoinId) || 'btc')", 'the coin prefill');
+  /* RE-ANCHORED 2026-12-25 (#3589 B1): a known ?coin= prefills (COINS or UNIVERSE_COINS, lower-cased); a link with an entry and no coin brings none; otherwise BTC */
+  anchorOnce(journal, "if (c && (UNIVERSE_COINS.includes(c) || COINS.includes(c))) return c;\n    return sp.get('entry') ? '' : 'btc';", 'the coin prefill');
 });
 
 /* ── item 5: the Glossary inside the app shell ────────────────────────────── */

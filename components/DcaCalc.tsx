@@ -1,5 +1,6 @@
 'use client';
 import { useState, useEffect } from 'react';
+import { fmtAlertPrice } from '@/lib/alertPrice';   // B4: small prices (PEPE, DOGE) keep their digits
 import { useMarket, COIN_LABELS, COIN_DEC, fmtPrice, type CoinId } from '@/lib/marketStore';
 import EmptyState from '@/components/EmptyState';
 import { useLabels } from '@/lib/labels';
@@ -10,6 +11,9 @@ const EMPTY_ENTRY: Entry = { price: '', qty: '' };
 const MAX_ENTRIES = 8;
 
 function fmtUSD(v: number) {
+  // B5 (PM's review, 2026-12-25): under $1 about four significant digits (PEPE 0.0000043, DOGE 0.1523), not two decimals that read $0.00.
+  const a = Math.abs(v);
+  if (a > 0 && a < 1) return '$' + a.toFixed(Math.min(12, 3 - Math.floor(Math.log10(a))));
   return '$' + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 function fmtPct(v: number) {
@@ -171,7 +175,7 @@ export default function DcaCalc({ coin }: { coin: CoinId | '' }) {
           <div className="ps-results">
             <div className="ps-result">
               <div className="ps-rlbl">{t('CALC_DCA_RESULT_AVG_ENTRY')}</div>
-              <div className="ps-rval">{avgEntry != null ? fmtUSD(avgEntry) : '-'}</div>
+              <div className="ps-rval">{avgEntry != null ? '$' + fmtAlertPrice(avgEntry) : '-'}</div>
             </div>
             <div className="ps-result">
               <div className="ps-rlbl">{t('CALC_DCA_RESULT_TOTAL_QTY')}</div>

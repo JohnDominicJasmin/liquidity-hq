@@ -24,7 +24,7 @@ test('V2. both guards come before anything is inserted, the error is cleared on 
   const firstInsert = SRC.indexOf('.insert(', start);
   assert.ok(guardA < firstInsert && guardB < firstInsert, 'a guard comes after the insert: an invalid trade would be saved');
   assert.ok(SRC.indexOf('setLogError(null);', guardB) > guardB && SRC.indexOf('setLogError(null);', guardB) < firstInsert, 'the error is not cleared before a valid save');
-  assert.ok(SRC.includes('useEffect(() => { setLogError(null); }, [entry, stopLoss, direction]);'), 'the line stays after the numbers or the side change');
+  assert.ok(SRC.includes('useEffect(() => { setLogError(null); }, [coin, entry, stopLoss, direction]);'), 'the line stays after the coin, the numbers or the side change'); /* RE-ANCHORED 2026-12-25 (#3589): the coin picked in the form also clears the line */
   assert.ok(SRC.includes('role="alert" data-testid="journal-log-error"'), 'the error line is not an alert');
   for (const k of ['TRADE_JOURNAL_LOG_ERR_PRICES', 'TRADE_JOURNAL_LOG_ERR_STOP_LONG', 'TRADE_JOURNAL_LOG_ERR_STOP_SHORT']) assert.ok(SRC.includes(`'${k}'`), `${k} is not shown`);
 });

@@ -16,7 +16,7 @@ import { getAuthToken, getSupabase } from '@/lib/supabase';
 import { fetchBybitKlinesRetry } from '@/lib/bybitKlines';
 import { liveOiTrend, bootstrapReadings, trendBetween, type OiReading } from '@/lib/oiTrendWindow';
 import { nextSource, stableEnoughToSwitchBack, connectTimedOut } from '@/lib/exchangeFailover';
-import { dropSocket, onPageResume } from '@/lib/socketResume';
+import { dropSocket, onPageResume, socketNeedsReconnect } from '@/lib/socketResume';
 import { reconnectDelayMs, linkState, onBackOnline } from '@/lib/reconnectDelay';
 
 import { WHALE_USD_THRESHOLD, type AggSummary } from '@/lib/aggTradesSummary';
@@ -108,6 +108,9 @@ export default function MarketProvider(
      violation (react-hooks/refs). */
   const storeRef = useRef<MarketStore>(defaultStore);
   const wsRef = useRef<WebSocket | null>(null);
+  /* When the price socket last delivered anything (or opened). A socket can stay OPEN after a sleep or a network change and deliver nothing, so
+     OPEN alone does not say it is alive (lib/socketResume.ts). */
+  const wsLastMsgRef = useRef<number | null>(null);
   const retriesRef = useRef(0);
   const urlIdxRef = useRef(0);
   const restTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -250,6 +253,9 @@ export default function MarketProvider(
       const batch = encodeURIComponent(JSON.stringify(syms));
       const res = await fetch(`/api/proxy?type=binance-24hr&symbols=${batch}`, { signal: deadlineSignal(REST_POLL_TIMEOUT_MS) });
       const data = await res.json();
+      /* THE SOCKET CAME BACK WHILE THIS READ WAS IN FLIGHT: its prices are newer than this answer, and the status is "Live". Writing the REST
+         prices and "backup feed" now would move prices back and mislabel a live feed. */
+      if (wsRef.current?.readyState === WebSocket.OPEN) return;
       /* BOTH EXITS OF THIS POLL WERE SILENT - a thrown error and a body we cannot parse - and the
          panels downstream read the resulting absence as "still loading". An unparseable shape is a
          failed read, not a slow one. */
@@ -294,6 +300,7 @@ export default function MarketProvider(
 
     ws.onopen = () => {
       clearTimeout(connectTimer);
+      wsLastMsgRef.current = Date.now();
       retriesRef.current = 0; urlIdxRef.current = 0;
       if (restTimerRef.current) { clearInterval(restTimerRef.current); restTimerRef.current = null; }
       if (wsRetryRef.current)  { clearTimeout(wsRetryRef.current);   wsRetryRef.current = null; }
@@ -301,6 +308,7 @@ export default function MarketProvider(
     };
 
     ws.onmessage = (e) => {
+      wsLastMsgRef.current = Date.now();
       try {
         const msg = JSON.parse(e.data);
         const d = msg.data;
@@ -1089,12 +1097,14 @@ export default function MarketProvider(
         JAN:0,FEB:1,MAR:2,APR:3,MAY:4,JUN:5,JUL:6,AUG:7,SEP:8,OCT:9,NOV:10,DEC:11,
       };
 
-      // Deribit format: BTC-27JUN25-100000-C
+      // Deribit format: BTC-27JUN25-100000-C, and a one-digit day for the first nine days of a month: BTC-4SEP26-100000-C
+      /* Read with a pattern, not fixed positions: slice(0, 2) took "4S" from "4SEP26", the month came back undefined and the option was
+         skipped. The time is built in UTC (Deribit expires at 08:00 UTC); the local-time Date it used before moved every expiry by the
+         visitor's own offset. NaN when the code cannot be read, and the option is then left out. */
       const expiryMs = (expStr: string): number => {
-        const d = parseInt(expStr.slice(0, 2));
-        const m = MON[expStr.slice(2, 5)];
-        const y = 2000 + parseInt(expStr.slice(5, 7));
-        return new Date(y, m, d, 8, 0, 0, 0).getTime(); // 08:00 UTC expiry
+        const m = /^(\d{1,2})([A-Z]{3})(\d{2})$/.exec(expStr);
+        if (!m || MON[m[2]] === undefined) return NaN;
+        return Date.UTC(2000 + Number(m[3]), MON[m[2]], Number(m[1]), 8, 0, 0, 0); // 08:00 UTC expiry
       };
 
       const callsOI: Record<number, number> = {};
@@ -1125,14 +1135,16 @@ export default function MarketProvider(
         if (!spotForGex) spotForGex = S;
 
         const T     = Math.max(0, (expiryMs(parts[1]) - now) / (365.25 * 24 * 3600 * 1000));
-        if (T <= 0) return; // expired
+        if (!Number.isFinite(T) || T <= 0) return; // expired, or an expiry code that could not be read
         const sigma = iv / 100;
         const gamma = bsGamma(S, strike, T, sigma);
         if (!gamma || !isFinite(gamma)) return; // skip NaN / Inf / 0 gamma
 
         // Calls add positive GEX (dealers long gamma above); puts subtract (dealers short gamma below)
+        /* PER 1% MOVE, the usual convention: gamma x OI x S^2 x 0.01 is the dollars of delta dealers must trade when the price moves 1%.
+           Without the 0.01 every figure was 100 times the size it is usually quoted at. */
         const sign = type === 'C' ? 1 : -1;
-        const gexContrib = sign * gamma * oi * S * S;
+        const gexContrib = sign * gamma * oi * S * S * 0.01;
         if (!isFinite(gexContrib)) return; // guard against overflow
         gexByStrike[strike] = (gexByStrike[strike] ?? 0) + gexContrib;
       });
@@ -1627,8 +1639,14 @@ export default function MarketProvider(
     let bbAttempt = 0;   // Bybit failures since its last open; bbHostIdx keeps alternating hosts regardless
     let active: 'binance' | 'bybit' = 'binance';
     let alive = true;
+    /* When each liquidation socket last delivered anything (or opened): an OPEN socket that has gone quiet is replaced on wake, as in LiqFeed. */
+    let bnLastMsg: number | null = null;
+    let bbLastMsg: number | null = null;
 
-    /* The watch starts with the first open socket and ends when none is left (lib/liqWatch.ts). */
+    /* The watch starts with the first open socket and ends when none is left (lib/liqWatch.ts). ONLY WHILE THE DETECTOR IS ON: parked on Bybit
+       the cascade decision is suppressed (see the analyzer), so a Bybit socket does not start a watch, the switch to Bybit ends it, and a
+       recovering Binance socket starts it again only when the switch back commits. Otherwise "none seen in the N min this page has watched"
+       was said for minutes in which nothing was being judged. */
     const watchStarted = () => setStore(s => (s.liqWatchSince != null ? s : { ...s, liqWatchSince: Date.now() }));
     const watchMayHaveEnded = () => {
       if (bnWs?.readyState === 1 || bbWs?.readyState === 1) return;
@@ -1665,12 +1683,12 @@ export default function MarketProvider(
       }, BN_CONNECT_TIMEOUT_MS);
 
       ws.onopen = () => {
-        watchStarted();
+        bnLastMsg = Date.now();
         if (settled) return;
         clearTimeout(timeoutTimer);
         if (!alive) return;
         bnRetries = 0;
-        if (active !== 'bybit') { active = 'binance'; return; }
+        if (active !== 'bybit') { active = 'binance'; watchStarted(); return; }
         // Recovering from Bybit - don't commit the switch back immediately
         // (PR #1228 hysteresis ask). Bybit keeps feeding the detector until
         // Binance has proven stable for BN_STABLE_MS; a drop before then
@@ -1682,11 +1700,13 @@ export default function MarketProvider(
           if (!alive || bnWs !== ws) return; // this socket is no longer current
           if (!stableEnoughToSwitchBack(openedAt, Date.now(), BN_STABLE_MS)) return;
           active = 'binance';
+          watchStarted();
           if (bbRetryTimer) { clearInterval(bbRetryTimer); bbRetryTimer = null; }
           if (bbWs) { const old = bbWs; bbWs = null; try { old.close(); } catch { /* */ } }
         }, BN_STABLE_MS);
       };
       ws.onmessage = (e) => {
+        bnLastMsg = Date.now();
         try {
           const msg = JSON.parse(e.data);
           const order = msg.data?.o ?? msg.o;
@@ -1730,6 +1750,7 @@ export default function MarketProvider(
         if (decided === 'bybit') {
           if (active !== 'bybit') {
             active = 'bybit';
+            setStore(s => (s.liqWatchSince == null ? s : { ...s, liqWatchSince: null }));   // the detector is off on Bybit: the watch ends here
             connectBB();
             if (!bbRetryTimer) {
               bbRetryTimer = setInterval(() => { bnRetries = 0; connectBN(); }, BN_RETRY_WHILE_ON_BB_MS);
@@ -1755,12 +1776,13 @@ export default function MarketProvider(
       const ws = new WebSocket(host);
       bbWs = ws;
       ws.onopen = () => {
-        watchStarted();
+        bbLastMsg = Date.now();   // no watchStarted here: the detector is off while parked on Bybit
         if (!alive) return;
         bbAttempt = 0;
         ws.send(JSON.stringify({ op: 'subscribe', args: BB_LIQ_TOPICS }));
       };
       ws.onmessage = (e) => {
+        bbLastMsg = Date.now();
         try {
           const msg = JSON.parse(e.data);
           if (msg.op === 'subscribe') return; // subscription ack, not a liquidation
@@ -1801,19 +1823,55 @@ export default function MarketProvider(
 
     connectBN();
 
-    /* Back on the network, or the tab visible again: the active source's socket, if it is not OPEN, reconnects now with the backoff
-       reset, rather than serving out an offline wait. */
-    const kick = () => {
+    /* Back on the network, or the tab visible again: the active source's socket, if it is not OPEN or has said nothing for 30 s, reconnects
+       now with the backoff reset, rather than serving out an offline wait (the same rule as LiqFeed, lib/socketResume.ts). OPEN alone was
+       the only check, and a socket left OPEN but dead by a sleep kept the detector deaf. */
+    const kick = (quietMs?: number) => {
       if (!alive) return;
-      if (active === 'binance' && bnWs?.readyState !== WebSocket.OPEN) { dropSocket(bnWs); bnWs = null; bnRetries = 0; connectBN(); }
-      else if (active === 'bybit' && bbWs?.readyState !== WebSocket.OPEN) { dropSocket(bbWs); bbWs = null; bbAttempt = 0; connectBB(); }
+      const now = Date.now();
+      if (active === 'binance' && socketNeedsReconnect(bnWs?.readyState, bnLastMsg, now, quietMs)) { dropSocket(bnWs); bnWs = null; bnRetries = 0; connectBN(); }
+      else if (active === 'bybit' && socketNeedsReconnect(bbWs?.readyState, bbLastMsg, now, quietMs)) { dropSocket(bbWs); bbWs = null; bbAttempt = 0; connectBB(); }
     };
-    const offResume = onPageResume(kick);
-    const offOnline = onBackOnline(kick);
+    const offResume = onPageResume(() => kick());
+    const offOnline = onBackOnline(() => kick());
+    /* THE SAME CHECK WHILE THE PAGE IS VISIBLE, for a socket that dies without a close event while nobody leaves the tab. Only an OPEN socket
+       is judged here (a closed one is already on its own retry), and the limit is long: liquidations can be quiet for minutes, so ten
+       minutes of nothing at all is what reads as dead (the server collector's Binance limit, lib/liqCollector.ts). */
+    const LIQ_SILENT_MS = 10 * 60_000;
+    const silenceCheck = setInterval(() => {
+      if (document.hidden) return;
+      const ws = active === 'binance' ? bnWs : bbWs;
+      if (ws?.readyState === WebSocket.OPEN) kick(LIQ_SILENT_MS);
+    }, 30_000);
 
     // Cascade analyzer - check every 5s
     const analyzer = setInterval(() => {
       const now = Date.now();
+
+      // Liquidation delta - net long vs short liquidation $ over the longer rolling
+      // window, exposed per-coin for display and for StopLossZone's bias scoring.
+      /* RUN FIRST, EVERY TICK: it used to sit after the 60 s cascade check's early return, so a quiet minute skipped it and the 15-minute
+         figures stayed on screen long after their window had moved on. A coin under the minimum (or with nothing in the window) is set back
+         to null, the "not enough yet" state the panels already show, instead of keeping its last value for ever. */
+      const wDelta = liqBufferRef.current.filter(l => l.ts > now - LIQ_DELTA_WINDOW_MS);
+      const deltaByCoin: Record<string, { l: number; s: number }> = {};
+      wDelta.forEach(({ coin, side, usd }) => {
+        if (!deltaByCoin[coin]) deltaByCoin[coin] = { l: 0, s: 0 };
+        if (side === 'LONG') deltaByCoin[coin].l += usd; else deltaByCoin[coin].s += usd;
+      });
+      for (const [coin, { l, s }] of Object.entries(deltaByCoin)) {
+        if (l + s < LIQ_DELTA_MIN_TOTAL) continue;
+        updateCoin(coin.toLowerCase() as CoinId, { liqDelta: l - s, liqLongUsd: l, liqShortUsd: s });
+      }
+      for (const id of CASCADE_COIN_IDS) {
+        const d = deltaByCoin[id.toUpperCase()];
+        if (d && d.l + d.s >= LIQ_DELTA_MIN_TOTAL) continue;
+        const cur = storeRef.current.coins[id as CoinId];
+        if (cur && (cur.liqDelta != null || cur.liqLongUsd != null || cur.liqShortUsd != null)) {
+          updateCoin(id as CoinId, { liqDelta: null, liqLongUsd: null, liqShortUsd: null });
+        }
+      }
+
       const w = liqBufferRef.current.filter(l => l.ts > now - 60_000);
       if (!w.length) return;
 
@@ -1854,19 +1912,6 @@ export default function MarketProvider(
           }
         }
       }
-
-      // Liquidation delta - net long vs short liquidation $ over the longer rolling
-      // window, exposed per-coin for display and for StopLossZone's bias scoring.
-      const wDelta = liqBufferRef.current.filter(l => l.ts > now - LIQ_DELTA_WINDOW_MS);
-      const deltaByCoin: Record<string, { l: number; s: number }> = {};
-      wDelta.forEach(({ coin, side, usd }) => {
-        if (!deltaByCoin[coin]) deltaByCoin[coin] = { l: 0, s: 0 };
-        if (side === 'LONG') deltaByCoin[coin].l += usd; else deltaByCoin[coin].s += usd;
-      });
-      for (const [coin, { l, s }] of Object.entries(deltaByCoin)) {
-        if (l + s < LIQ_DELTA_MIN_TOTAL) continue;
-        updateCoin(coin.toLowerCase() as CoinId, { liqDelta: l - s, liqLongUsd: l, liqShortUsd: s });
-      }
     }, 5_000);
 
     return () => {
@@ -1874,6 +1919,7 @@ export default function MarketProvider(
       setStore(s => (s.liqWatchSince == null ? s : { ...s, liqWatchSince: null }));
       offResume();
       offOnline();
+      clearInterval(silenceCheck);
       clearInterval(analyzer);
       if (bnRetryTimer) clearTimeout(bnRetryTimer);
       if (bbReconnectTimer) clearTimeout(bbReconnectTimer);
@@ -1895,6 +1941,8 @@ export default function MarketProvider(
       setStore(s => ({ ...s, wsStatus: 'Idle' }));
       return;
     }
+    /* Back from a data-free page: the status leaves 'Idle' while the socket connects, as on a first load. */
+    setStore(s => (s.wsStatus === 'Idle' ? { ...s, wsStatus: 'Connecting...' } : s));
     startWS();
     fetchBybit();
     fetchLSR();
@@ -1970,9 +2018,11 @@ export default function MarketProvider(
 
     /* The price socket, back on the network or the tab visible again: if it is not OPEN, reconnect now with the backoff reset instead
        of serving out an offline wait (lib/reconnectDelay.ts). Detached first, so its onclose cannot queue a second attempt. */
+    /* Not OPEN, or OPEN and silent for 30 s (the ticker stream speaks every second, so 30 s of nothing is a dead socket): the same rule
+       as LiqFeed (lib/socketResume.ts). OPEN alone was the only check, and a socket a sleep had left OPEN but dead froze every price. */
     const kickPrices = () => {
       const ws = wsRef.current;
-      if (ws && ws.readyState === WebSocket.OPEN) return;
+      if (!socketNeedsReconnect(ws?.readyState, wsLastMsgRef.current, Date.now())) return;
       if (wsRetryRef.current) { clearTimeout(wsRetryRef.current); wsRetryRef.current = null; }
       retriesRef.current = 0;
       dropSocket(ws); wsRef.current = null;
@@ -1980,11 +2030,18 @@ export default function MarketProvider(
     };
     const offPriceResume = onPageResume(kickPrices);
     const offPriceOnline = onBackOnline(kickPrices);
+    /* The silence check while the page is visible: an OPEN price socket that has gone quiet is replaced without waiting for a resume. A socket
+       that is not OPEN is left to its own retry chain, so this never cuts its backoff short. */
+    const priceSilenceCheck = setInterval(() => {
+      if (document.hidden) return;
+      if (wsRef.current?.readyState === WebSocket.OPEN) kickPrices();
+    }, 15_000);
 
     return () => {
       offPriceResume();
       offPriceOnline();
       clearTimeout(cbFallbackTimer);
+      clearInterval(priceSilenceCheck);
       if (scannerRetryTimer.current) { clearTimeout(scannerRetryTimer.current); scannerRetryTimer.current = null; }
       intervals.forEach(clearInterval);
       document.removeEventListener('visibilitychange', onVisible);
@@ -1995,8 +2052,10 @@ export default function MarketProvider(
          provider that no longer exists - the polling then outlives the page
          that needed it. */
       if (wsRef.current) { wsRef.current.onclose = null; wsRef.current.close(); }
-      if (restTimerRef.current) clearInterval(restTimerRef.current);
-      if (wsRetryRef.current)  clearTimeout(wsRetryRef.current);
+      /* Cleared AND emptied. The socket's close handler starts the backup poll only while restTimerRef is empty, so a cleared but kept id
+         meant that, after a data-free page, the backup never started again for the rest of the visit. */
+      if (restTimerRef.current) { clearInterval(restTimerRef.current); restTimerRef.current = null; }
+      if (wsRetryRef.current)  { clearTimeout(wsRetryRef.current); wsRetryRef.current = null; }
     };
   }, [enabled]); // eslint-disable-line react-hooks/exhaustive-deps
 
