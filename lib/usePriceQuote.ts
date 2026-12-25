@@ -12,6 +12,9 @@ export interface PageQuote {
   seatsLeft: number | null;
   /** True once the server answered. */
   known: boolean;
+  /** Whether a plan can be opened for each period: null until the server answered (#1630: the checkout links are server-only, so the page learns
+   *  from the server whether Pro can be bought, instead of reading a public link). */
+  buyable: { monthly: boolean; annual: boolean } | null;
 }
 
 const STANDARD: PageQuote = {
@@ -19,6 +22,7 @@ const STANDARD: PageQuote = {
   annual: { tier: 'standard', usd: PRICES.standard.annual },
   seatsLeft: null,
   known: false,
+  buyable: null,
 };
 
 function readPeriod(v: unknown, period: BillingPeriod): { tier: PriceTier; usd: number } | null {
@@ -28,8 +32,10 @@ function readPeriod(v: unknown, period: BillingPeriod): { tier: PriceTier; usd: 
   return o.usd === PRICES[o.tier][period] ? { tier: o.tier, usd: o.usd } : null;
 }
 
-export function usePriceQuote(): PageQuote {
+/** The page's quote, and a way to replace one period's price with what the checkout answered (N1: the button then shows the new price). */
+export function usePriceQuote(): PageQuote & { correct: (period: BillingPeriod, tier: PriceTier, usd: number) => void } {
   const [quote, setQuote] = useState<PageQuote>(STANDARD);
+  const correct = (period: BillingPeriod, tier: PriceTier, usd: number) => setQuote(q => ({ ...q, [period]: { tier, usd } }));
   useEffect(() => {
     let alive = true;
     fetch('/api/pricing', { cache: 'no-store' })
@@ -38,11 +44,17 @@ export function usePriceQuote(): PageQuote {
         if (!alive || !j) return;
         const monthly = readPeriod(j.monthly, 'monthly');
         const annual = readPeriod(j.annual, 'annual');
-        if (!monthly || !annual) return;
-        setQuote({ monthly, annual, seatsLeft: typeof j.seatsLeft === 'number' ? j.seatsLeft : null, known: true });
+        const buyable = { monthly: !!monthly, annual: !!annual };
+        setQuote({
+          monthly: monthly ?? STANDARD.monthly,
+          annual: annual ?? STANDARD.annual,
+          seatsLeft: typeof j.seatsLeft === 'number' ? j.seatsLeft : null,
+          known: true,
+          buyable,
+        });
       })
       .catch(() => { /* the standard price stays */ });
     return () => { alive = false; };
   }, []);
-  return quote;
+  return { ...quote, correct };
 }

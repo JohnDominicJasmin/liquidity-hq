@@ -1,0 +1,80 @@
+'use client';
+/* The top of /upgrade (#1630, the approved picture of 25 Dec 2026): title, one line, the two plans as rows (yearly first, monthly picked), one
+ * button that says the price, the founding line, the trust line; on the right (below on a phone) a real Arena chart. Picking a row changes the
+ * button's price; nothing is bought until the button is pressed. Every price comes from the server's quote (lib/usePriceQuote.ts). */
+import Image from 'next/image';
+import { useLabels } from '@/lib/labels';
+import { FOUNDING_SEATS, PRICES, usd, type BillingPeriod } from '@/lib/pricing';
+import type { PageQuote } from '@/lib/usePriceQuote';
+
+/* ONE NAME FOR THE CHART PICTURE (PM, 25 Dec): when the picture is taken again (chart labels in the site's font, bug list row 195), only this
+   file changes. 1120 x 860, the slot's width at 2x. */
+const CHART_SRC = '/upgrade/arena-chart.webp';
+const CHART_W = 1120, CHART_H = 860;
+
+interface Props {
+  quote: PageQuote;
+  period: BillingPeriod;
+  onPeriod: (p: BillingPeriod) => void;
+  onBuy: () => void;
+  /** The button can be pressed (auth and plan are known, a plan can be opened, nothing is loading). */
+  canBuy: boolean;
+  /** Shown instead of the button's label while the checkout is being asked for. */
+  busyLabel?: string | null;
+  /** One line under the button: the price changed, or the checkout could not open. */
+  alert?: string | null;
+  /** The trial line, when a trial is running. */
+  trialLine?: string | null;
+}
+
+export default function UpgradeOffer({ quote, period, onPeriod, onBuy, canBuy, busyLabel, alert, trialLine }: Props) {
+  const { t } = useLabels();
+  const founding = quote.known && (quote.monthly.tier === 'founding' || quote.annual.tier === 'founding');
+  const shown = quote[period];
+  const rows: Array<{ p: BillingPeriod; name: string; save?: string; per: string }> = [
+    { p: 'annual', name: t('UPGRADE_OFFER_YEARLY'), save: t('UPGRADE_OFFER_YEARLY_SAVE'), per: t('UPGRADE_OFFER_PER_YEAR') },
+    { p: 'monthly', name: t('UPGRADE_OFFER_MONTHLY'), per: t('UPGRADE_OFFER_PER_MONTH') },
+  ];
+  return (
+    <div className="uo-top">
+      <div>
+        <h1 className="uo-title">{t('UPGRADE_OFFER_TITLE')}</h1>
+        <p className="uo-sub">{t('UPGRADE_OFFER_SUB')}</p>
+        {trialLine && <p className="uo-trial" data-testid="upgrade-trial-line">{trialLine}</p>}
+        <div className="uo-plans" role="radiogroup" aria-label={t('UPGRADE_OFFER_TITLE')}>
+          {rows.map(r => (
+            <button
+              key={r.p}
+              type="button"
+              role="radio"
+              aria-checked={period === r.p}
+              className="uo-plan"
+              data-testid={`upgrade-plan-${r.p}`}
+              data-tier={quote[r.p].tier}
+              onClick={() => onPeriod(r.p)}
+              disabled={!!busyLabel}
+            >
+              <span className="uo-dot" aria-hidden="true" />
+              <span className="uo-name">{r.name}{r.save && <span className="uo-save">{r.save}</span>}</span>
+              <span className="uo-amt">{usd(quote[r.p].usd)}<span className="uo-per">{r.per}</span></span>
+            </button>
+          ))}
+        </div>
+        <button type="button" className="uo-go" data-testid="upgrade-buy" onClick={onBuy} disabled={!canBuy || !!busyLabel} aria-busy={!!busyLabel}>
+          {busyLabel ?? t(period === 'annual' ? 'UPGRADE_OFFER_CTA_YEARLY' : 'UPGRADE_OFFER_CTA_MONTHLY', { price: usd(shown.usd) })}
+        </button>
+        {alert && <p className="uo-alert" role="alert" data-testid="upgrade-offer-alert">{alert}</p>}
+        {/* The founding line (PM, 25 Dec): its first and last sentence only while a founding place is free, from the server's own count. */}
+        <p className="uo-note" data-testid="upgrade-founding-note" data-founding={founding ? '1' : '0'}>
+          {founding && <><b>{t('UPGRADE_OFFER_FOUNDING_LEAD', { seats: FOUNDING_SEATS })}</b>{' '}</>}
+          {t('UPGRADE_OFFER_PRICE_STAYS')}
+          {founding && <>{' '}{t('UPGRADE_OFFER_FOUNDING_AFTER', { monthly: usd(PRICES.standard.monthly), annual: usd(PRICES.standard.annual) })}</>}
+        </p>
+        <p className="uo-trust">{t('UPGRADE_OFFER_TRUST')}</p>
+      </div>
+      <div className="uo-shot">
+        <Image src={CHART_SRC} width={CHART_W} height={CHART_H} alt={t('UPGRADE_OFFER_CHART_ALT')} sizes="(max-width: 900px) 100vw, 560px" priority />
+      </div>
+    </div>
+  );
+}
