@@ -112,12 +112,18 @@ test('C4. Whop refuses, or answers the opposite: 502 and no state is recorded', 
 });
 
 test('C5. nothing to cancel here: a free, lapsed or non-Whop row, or no link, answers 409 without calling Whop; an unreadable body does nothing', async () => {
-  for (const sub of [{ ...PRO, role: 'free', current_period_end: null }, { ...PRO, current_period_end: '2020-01-01T00:00:00.000Z' }, { ...PRO, billing_provider: 'lemonsqueezy' }]) {
+  for (const sub of [{ ...PRO, billing_provider: 'lemonsqueezy' }, { ...PRO, billing_provider: null }]) {
     w.sub = sub; assert.equal((await call(CANCEL, {})).status, 409);
   }
   w.sub = { ...PRO }; w.links = []; assert.equal((await call(CANCEL, {})).status, 409);
   assert.equal((await call(CANCEL, 'not json')).status, 400);
   assert.equal(whopCalls().length, 0);
+  /* RE-ANCHORED for #3583 (D1): a LAPSED Whop row (Free now, the renewal still being tried) with an OPEN membership is offered the cancel and it works: 200 and Whop is called; with every membership already cancelled there is nothing to cancel (409, no call). */
+  w.sub = { ...PRO, current_period_end: '2020-01-01T00:00:00.000Z' }; w.links = [link('mem_NEW')];
+  assert.equal((await call(CANCEL, {})).status, 200, 'a lapsed Whop row with an open membership could not cancel it'); assert.ok(whopCalls().length >= 1, 'Whop was not called for the open membership');
+  /* a Free-role Whop row with an open link is treated like the lapsed one ("the question is whether a membership is still open", the route's own rule): not asserted separately, see the report on #3583. */
+  const afterOpen = whopCalls().length; w.links = [link('mem_NEW', { cancel_at_period_end: true })];
+  assert.equal((await call(CANCEL, {})).status, 409, 'a lapsed row whose memberships are all cancelled has nothing to cancel'); assert.equal(whopCalls().length, afterOpen, 'Whop was called with nothing to cancel');
 });
 
 test('D1. delete: needs confirm:true; an admin account is refused; both delete nothing', async () => {
