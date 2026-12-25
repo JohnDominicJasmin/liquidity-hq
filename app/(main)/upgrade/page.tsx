@@ -43,6 +43,10 @@ const CHECKOUT_FORTNIGHTLY_CONFIGURED = isWhopCheckoutConfiguredFortnightly();
    when that cancel exists. The label key stays. */
 const TRUST_LABELS = ['UPGRADE_TRUST_SECURE_CHECKOUT'] as const;
 
+/* The renewal sentence next to the pay button, with the price and period of the plan that is chosen (each plan renews until cancelled; the price is the plan card's own label). */
+const RENEWAL_NOTE = { monthly: 'UPGRADE_RENEWAL_NOTE_MONTHLY', annual: 'UPGRADE_RENEWAL_NOTE_ANNUAL', fortnightly: 'UPGRADE_RENEWAL_NOTE_FORTNIGHTLY' } as const;
+const RENEWAL_PRICE = { monthly: 'UPGRADE_PRICE_MONTHLY', annual: 'UPGRADE_PRICE_ANNUAL', fortnightly: 'UPGRADE_PRICE_FORTNIGHTLY' } as const;
+
 // Both plan lists now live in lib/planFeatures.ts (FREE_PLAN_FEATURES /
 // PRO_PLAN_FEATURES), shared with the landing page so the two surfaces can't
 // drift again (#1152). The gate-sync notes and the reasons certain rows are
@@ -444,6 +448,10 @@ export default function UpgradePage() {
           {t('UPGRADE_WHOP_EMAIL_NOTE')}
         </p>
       )}
+      {/* BEFORE THE PAY FORM, in the normal text colour: what the buyer signs up to is read before paying (PM, 2026-12-23). The price and period are the chosen plan's own labels. */}
+      <p data-testid="checkout-method-renewal-note" style={{ fontSize: 'var(--fs-caption)', color: 'var(--txt)', margin: 0, lineHeight: 1.6, textAlign: 'center', padding: embedPhone ? '0 12px' : 0 }}>
+        {t(RENEWAL_NOTE[selectedPlan], { price: t(RENEWAL_PRICE[selectedPlan]) })}
+      </p>
       {embed && accountEmail && !embedFailed ? (
         <>
           {/* While the checkout is open the floating Ask AI button is hidden: on a phone it sat over the right end of Whop's Address field (owner,
