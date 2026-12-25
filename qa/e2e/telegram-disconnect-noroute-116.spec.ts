@@ -37,13 +37,15 @@ async function confirmDisconnect(browser: Browser) {
 const settle = async (): Promise<string | null> => { for (let i = 0; i < 20; i++) { const v = await readChat(); if (v === '' || v === null) return v; await new Promise((r) => setTimeout(r, 500)); } return await readChat(); };
 const marks = async (ctx: BrowserContext): Promise<string> => { try { const p2 = await ctx.newPage(); await p2.goto('/faq', { waitUntil: 'domcontentloaded' }); const m = await p2.evaluate(() => ({ ph: localStorage.getItem('qa_pagehide'), f: localStorage.getItem('qa_fetch') })); await p2.close().catch(() => {}); return `pagehide ${m.ph ? 'fired' : 'MISSING'}; fetch mark ${m.f ?? 'MISSING'}`; } catch { return 'marks unreadable'; } };
 
-const TRIES: Array<[string, number]> = [['address change', 10], ['window.close()', 10], ['cdp Page.close', 5]];
+/* window.close() was dropped (PM, 26 Dec): a page no script opened may not close itself, so no pagehide ran and the timer did the disconnect: green with any code. Added: a click on a menu link (a user leaving inside the app) and a script navigation (location.href) to tell the tool's page.goto from a real leaving. */
+const TRIES: Array<[string, number]> = [['address change', 10], ['menu link click', 10], ['script navigation', 10], ['cdp Page.close', 5]];
 for (const [how, n] of TRIES) for (let i = 1; i <= n; i++) test(`${how} #${i}: confirm, leave within the 6 s, within 10 s the row is empty (no routes)`, async ({ browser }) => {
   const { ctx, page } = await confirmDisconnect(browser);
   try {
     const control = await readChat();
     if (how === 'address change') await page.goto('/news', { waitUntil: 'domcontentloaded' }).catch(() => {});
-    else if (how === 'window.close()') await page.evaluate(() => window.close()).catch(() => {});
+    else if (how === 'menu link click') await page.locator('a[href="/news"]:visible').first().click().catch(() => {});
+    else if (how === 'script navigation') await page.evaluate(() => { location.href = '/news'; }).catch(() => {});
     else { const s = await ctx.newCDPSession(page); await s.send('Page.close').catch(() => {}); }
     const after = await settle(); const m = await marks(ctx);
     console.log(`[Q4N] ${how} #${i}: row before "${control}", after "${after}"; ${m}`);

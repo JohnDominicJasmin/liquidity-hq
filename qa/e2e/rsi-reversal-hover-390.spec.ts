@@ -32,6 +32,7 @@ for (const lang of ['en', 'ru'] as const) test(`T16 hover ${lang}: the reversal 
       if (hovered >= 6) break;
       await gotoSignedIn(page, `/arena?coin=${coin}&tf=${tf}`); await page.waitForTimeout(8000);
       const box = await page.locator('.klc-canvas').first().boundingBox(); if (!box) continue;
+      { const all = await overlays(page); const names = all.reduce((m: Record<string, number>, o) => { m[o.name] = (m[o.name] ?? 0) + 1; return m; }, {}); const snapC = await page.evaluate(() => { const s = (window as unknown as { __LHQ_QA_CHART__?: { get: () => { candles: Array<{ timestamp: number }> } } }).__LHQ_QA_CHART__?.get(); return s ? `${s.candles.length} candles, last ${new Date(s.candles[s.candles.length - 1]?.timestamp ?? 0).toISOString()}` : 'no seam'; }); console.log(`[T16-DIAG] ${lang} ${coin} ${tf}: overlays ${JSON.stringify(names)}; chart ${snapC}; canvas ${Math.round(box.width)}x${Math.round(box.height)}`); }
       for (const o of (await overlays(page)).filter((x) => x.name === 'reversalWarning')) {
         const px = o.pixels[0]; if (!px || px.x == null || px.y == null) continue;
         const dir = o.extendData?.dir ?? 'bearish'; const x = box.x + px.x; const y = box.y + px.y + (dir === 'bearish' ? -24 : 24);   // the marker is drawn 24 px off its anchor
