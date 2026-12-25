@@ -6,6 +6,7 @@
 #   OK       the issue is closed
 #   STALE    news older than 2 h, the calendar older than 3 h, or the alert scanner last ran over 1 h ago (it runs every 5 minutes)
 #   UNKNOWN  no answer, or an age that could not be read: never closes the issue
+#   (a job that has never run on this database, listed in data_not_seen, is shown as "not seen yet" and does not count as unknown)
 #
 # The market snapshot's age is shown and not alarmed on. GitHub runs a schedule from the default branch only, so this starts once it
 # is on main. Free while the repository is public; if it ever goes private this schedule bills minutes.
@@ -69,17 +70,22 @@ jobs:
               AGES=""
               # THE LIST MUST BE READ: a missing or unreadable file would make the loop run zero times and the check green. The jobs it judged are counted against an independent count from the file, and a mismatch or zero fails this step.
               EXPECTED=$(jq '[.jobs[] | select(.ageKey != null)] | length' lib/scheduledJobs.json 2>/dev/null) || EXPECTED=0
+              # NOT SEEN YET (data_not_seen): heartbeat jobs that have never run on this database (the read worked and found no row), e.g. the trial reminder until its 01:00 UTC run after a release, or the
+              # job watch until its outside job exists. Their null is shown as "not seen yet" and does not raise the issue; a null that is NOT in this list (the read failed) stays unknown. An older build sends no list.
+              NOTSEEN=" $(jq -r '(.data_not_seen // []) | map(select(type == "string")) | join(" ")' /tmp/health.json 2>/dev/null || true) "
               SEEN=0; JUDGED=0
               while read -r job; do
                 SEEN=$((SEEN + 1))
                 KEY=$(echo "$job" | jq -r '.ageKey'); LABEL=$(echo "$job" | jq -r '.label'); LIMIT=$(echo "$job" | jq -r '.staleAfterS // empty'); REQ=$(echo "$job" | jq -r '.required // false'); HIDDEN=$(echo "$job" | jq -r '.hidden // false')
                 AGE=$(jq -r --arg k "$KEY" '.data_age[$k] // empty' /tmp/health.json)
                 if jq -e --arg k "$KEY" '.data_age | has($k)' /tmp/health.json >/dev/null 2>&1; then PRESENT=1; else PRESENT=0; fi
+                NOTYET=0; if [ -z "$AGE" ] && [ "$PRESENT" = 1 ]; then case "$NOTSEEN" in *" $KEY "*) NOTYET=1 ;; esac; fi
                 # `hidden` leaves a job out of THIS LINE only (a job switched off on purpose, whose age is always old); its limit is still judged below, so a hidden job that has a limit cannot go silent.
-                if [ "$HIDDEN" != "true" ]; then AGES="$AGES, $LABEL $( [ -n "$AGE" ] && echo "$(( AGE / 60 )) min" || echo unknown )"; fi
+                if [ "$HIDDEN" != "true" ]; then AGES="$AGES, $LABEL $( if [ -n "$AGE" ]; then echo "$(( AGE / 60 )) min"; elif [ "$NOTYET" = 1 ]; then echo "not seen yet"; else echo unknown; fi )"; fi
                 [ -z "$LIMIT" ] && continue
                 if [ "$PRESENT" = 0 ] && [ "$REQ" != "true" ]; then continue; fi
                 JUDGED=$((JUDGED + 1))
+                [ "$NOTYET" = 1 ] && continue
                 if [ -z "$AGE" ]; then UNKNOWN="$UNKNOWN $LABEL"; elif [ "$AGE" -gt "$LIMIT" ]; then STALE="$STALE $LABEL"; fi
               done < <(jq -c '.jobs[] | select(.ageKey != null)' lib/scheduledJobs.json 2>/dev/null)
               if [ "${EXPECTED:-0}" -lt 1 ] || [ "$SEEN" -ne "$EXPECTED" ] || [ "$JUDGED" -lt 1 ]; then echo "::error::lib/scheduledJobs.json could not be read in full (expected $EXPECTED jobs with an age key, read $SEEN, judged $JUDGED): the freshness check cannot say anything, so it fails instead of passing"; exit 1; fi

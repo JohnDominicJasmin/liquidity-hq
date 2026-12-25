@@ -22,8 +22,9 @@ let reading: Promise<Stamps> | null = null;
 const SRC = { news: 'news:store', alarm: 'usage-alarm', alert: 'alert:pass', signals: 'signals-track' } as const;
 
 /** The newest timestamp in `column`, or null. `ath` is left out of the market table: page requests write that row, so it stays new
- *  when the scheduled job is dead. `failed` tells a read that FAILED (timeout, error) from a table with no row (at null, failed false): /api/health shows both as unknown, the job watch must not. */
-async function newestRead(table: string, column: 'created_at' | 'updated_at' | 'last_ok_at', skipKey?: string, onlySource?: string): Promise<{ at: number | null; failed: boolean }> {
+ *  when the scheduled job is dead. `failed` tells a read that FAILED (timeout, error) from a table with no row (at null, failed false): /api/health shows both as unknown, the job watch must not.
+ *  `found` says a row came back at all: a job that ran and never succeeded has a row with no `last_ok_at` (found, at null), a job that never ran has none (not found). */
+async function newestRead(table: string, column: 'created_at' | 'updated_at' | 'last_ok_at', skipKey?: string, onlySource?: string): Promise<{ at: number | null; failed: boolean; found: boolean }> {
   const ac = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timedOut = new Promise<null>((resolve) => { timer = setTimeout(() => { ac.abort(); resolve(null); }, READ_TIMEOUT_MS); });
@@ -32,12 +33,12 @@ async function newestRead(table: string, column: 'created_at' | 'updated_at' | '
     if (skipKey) query = query.neq('key', skipKey);
     if (onlySource) query = query.eq('source', onlySource);
     const result = await Promise.race([query.order(column, { ascending: false }).limit(1).retry(false).abortSignal(ac.signal), timedOut]);
-    if (!result || result.error) return { at: null, failed: true };
+    if (!result || result.error) return { at: null, failed: true, found: false };
     const row = (result.data as Record<string, unknown>[] | null)?.[0];
     const at = Date.parse(String(row?.[column] ?? ''));
-    return { at: Number.isFinite(at) ? at : null, failed: false };
+    return { at: Number.isFinite(at) ? at : null, failed: false, found: row !== undefined };
   } catch {
-    return { at: null, failed: true };
+    return { at: null, failed: true, found: false };
   } finally {
     clearTimeout(timer);
   }
@@ -138,17 +139,30 @@ export async function alertingOk(now: number = Date.now()): Promise<boolean | nu
 /** The age, in seconds, of the last OK run of every job that writes a heartbeat row at each run (lib/scheduledJobs.json), keyed by the job's `ageKey`. `last_ok_at`, not `updated_at`: a job that runs and fails every time must not look fresh.
  *  ok means "the run did its work" (a quiet run with nothing to do is ok), so a job that only fails goes stale. AGES ONLY: no counts, no job detail. null = no row yet or the read failed (unknown, never 0). Cached for a minute, one read in flight, like the rest;
  *  /api/health is public. Added so that a job that stops is seen although the site is healthy. */
-let jobsCached: { at: number; stamps: Record<string, number | null> } | null = null;
-let jobsReading: Promise<Record<string, number | null>> | null = null;
+type JobStamp = { at: number | null; notSeen: boolean };
+let jobsCached: { at: number; stamps: Record<string, JobStamp> } | null = null;
+let jobsReading: Promise<Record<string, JobStamp>> | null = null;
+async function jobStamps(now: number): Promise<Record<string, JobStamp>> {
+  if (jobsCached && now - jobsCached.at < CACHE_MS) return jobsCached.stamps;
+  jobsReading ??= Promise.all(HEARTBEAT_JOBS.map(async j => {
+    const r = await newestRead(T.api_health, 'last_ok_at', undefined, j.heartbeat);
+    return [j.ageKey as string, { at: r.at, notSeen: !r.failed && !r.found }] as const;
+  }))
+    .then(rows => { const s = Object.fromEntries(rows); jobsCached = { at: Date.now(), stamps: s }; return s; })
+    .finally(() => { jobsReading = null; });
+  return jobsReading;
+}
 export async function jobAges(now: number = Date.now()): Promise<Record<string, number | null>> {
-  let stamps = jobsCached && now - jobsCached.at < CACHE_MS ? jobsCached.stamps : null;
-  if (!stamps) {
-    jobsReading ??= Promise.all(HEARTBEAT_JOBS.map(async j => [j.ageKey as string, await newest(T.api_health, 'last_ok_at', undefined, j.heartbeat)] as const))
-      .then(rows => { const s = Object.fromEntries(rows); jobsCached = { at: Date.now(), stamps: s }; return s; })
-      .finally(() => { jobsReading = null; });
-    stamps = await jobsReading;
-  }
-  return Object.fromEntries(Object.entries(stamps).map(([k, at]) => [k, at === null ? null : Math.max(0, Math.round((Date.now() - at) / 1000))]));
+  const stamps = await jobStamps(now);
+  return Object.fromEntries(Object.entries(stamps).map(([k, s]) => [k, s.at === null ? null : Math.max(0, Math.round((Date.now() - s.at) / 1000))]));
+}
+
+/** NOT SEEN YET: the `ageKey`s of heartbeat jobs whose read SUCCEEDED and found no row at all, so the job has never run on this database (right after a release a new job is empty until its first run:
+ *  the trial reminder until 01:00 UTC, the job watch until its outside job exists). Their age is null in data_age like an unreadable one; this list is what tells the two apart, so the freshness
+ *  workflow can show them without raising its issue. A job that ran and only failed has a row and is NOT listed (its null stays unknown); a failed read is NOT listed. Same read as jobAges (one a minute). */
+export async function jobsNotSeen(now: number = Date.now()): Promise<string[]> {
+  const stamps = await jobStamps(now);
+  return Object.entries(stamps).filter(([, s]) => s.notSeen).map(([k]) => k).sort();
 }
 
 /** THE JOB WATCH'S READ: the time of the newest sign of life of EVERY job that has a limit in lib/scheduledJobs.json, keyed by the job's `ageKey`, with the SAME definitions /api/health reports (news: last OK `news:store` run, else the newest stored story; calendar: its snapshot;
