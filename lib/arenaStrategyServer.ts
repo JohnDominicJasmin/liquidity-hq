@@ -4,7 +4,7 @@ import { binanceFuturesSymbol, coinRow } from './coins.ts';
 import { deadlineSignal } from './deadlineSignal.ts';
 import { exchangeFetch } from './exchangeGuard.ts';
 import { closedCandles, EMA_SIGNAL_TFS, fetchRibbonCandles, type EMASignalTF } from './ribbonCandles.ts';
-import { FUNDING_WINDOW_DAYS, OI_ROWS, fundingClassRelative, oiRelative, parseBinanceFunding, parseBybitFunding, type FundingPoint } from './strategies/liveInputs.ts';
+import { FUNDING_WINDOW_DAYS, OI_ROWS, fundingClassRelative, fundingPerEight, newestIntervalHours, oiRelative, parseBinanceFunding, parseBybitFunding, type FundingPoint } from './strategies/liveInputs.ts';
 import { candlesWanted, historyEnds } from './strategies/types.ts';
 import { arenaStrategyRead, strategiesFor, type ArenaStrategyRead, type StrategyInputs } from './arenaStrategyRead.ts';
 
@@ -100,8 +100,9 @@ async function fundingHistoryFor(coin: string): Promise<FundingPoint[] | null> {
     }
   } catch { /* what was read so far is judged below: too little history is no reading */ }
   if (!out.length) return null;
-  fundingCache.set(coin, { at: now, pts: out });
-  return out;
+  const per8 = fundingPerEight(out);   // one basis with the live rate below and with the browser (PM's review, 2026-12-25)
+  fundingCache.set(coin, { at: now, pts: per8 });
+  return per8;
 }
 
 /** The inputs the page hands the squeeze strategy (lib/useStrategySignal.ts), judged the same way: funding against the coin's own 90 days, open interest against its own recent changes. Either missing is left absent. */
@@ -117,7 +118,9 @@ async function liveFor(coin: string, tf: EMASignalTF): Promise<Pick<StrategyInpu
       .then(async r => (r.ok ? oiRelative((await r.json()) as never, TF_MS[tf]) : null))
       .catch(() => null),
   ]);
-  const funding = fundingClassRelative(rate, history, Date.now());
+  /* the live rate per 8 hours too: the exchange lists it per settlement, scaled by the newest settlement interval of the coin's own history */
+  const rate8 = rate == null || !Number.isFinite(rate) ? rate : rate * (8 / newestIntervalHours(history));
+  const funding = fundingClassRelative(rate8, history, Date.now());
   return { ...(funding ?? {}), oiChange6Pct: oi?.oiChange6Pct ?? null, oiExtreme: oi?.oiExtreme ?? null };
 }
 
