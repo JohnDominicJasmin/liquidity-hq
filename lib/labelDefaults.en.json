@@ -2098,6 +2098,7 @@
   "AI_ERR_BUSY": "AI is paused for today because of high demand. It resets at midnight UTC.",
   "AI_ERR_BUSY2": "AI is paused for today because of high demand. It resets at {time}.",
   "AI_ERR_UNAVAILABLE": "AI is unavailable right now. Nothing was charged. Try again in a few minutes.",
+  "AI_ERR_UNAVAILABLE_PLAIN": "AI is unavailable right now. Try again in a few minutes.",
   "AI_ERR_INCOMPLETE_NOT_CHARGED": "The AI answer was incomplete. Nothing was charged. Try again.",
   "AI_ERR_INCOMPLETE": "The AI answer was incomplete. Try again.",
   "AI_ERR_INPUT": "Something you entered can't be used. Check it, shorten it if it is long, and try again.",

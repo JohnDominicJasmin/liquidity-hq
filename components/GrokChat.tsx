@@ -567,12 +567,13 @@ export default function GrokChat() {
           if (u && usage) setUsage({ ...usage, ...u });
           setRateLimited(true);
           putBack(false);
-          setError(t('CHAT_RATE_LIMIT_RESETS', { what: useSearch ? t('CHAT_NO_LIVE_SEARCHES_TODAY') : t('CHAT_NO_MESSAGES_TODAY'), time: nextResetLocalTime(locale) }));
+          // F4: which limit was hit (the x-ai-reason header): a monthly cap is never worded as today's.
+          setError(res.headers.get('x-ai-reason') === 'pro_monthly' ? t('AI_CAP_PRO_MONTHLY') : t('CHAT_RATE_LIMIT_RESETS', { what: useSearch ? t('CHAT_NO_LIVE_SEARCHES_TODAY') : t('CHAT_NO_MESSAGES_TODAY'), time: nextResetLocalTime(locale) }));
           setLoading(false);
           return;
         }
         if (j?.usage && usage) setUsage({ ...usage, ...j.usage });   // a refused-and-handed-back answer carries the corrected counts
-        if (res.status === 503) throw new LocalizedError(t('AI_ERR_UNAVAILABLE'));   // the service is off: say so in the customer's words, never "AI is not configured"
+        if (res.status === 503) throw new LocalizedError(j?.refunded === true ? t('AI_ERR_UNAVAILABLE') : t('AI_ERR_UNAVAILABLE_PLAIN'));   // F3: "nothing was charged" only when the server says the use came back   // the service is off: say so in the customer's words, never "AI is not configured"
         /* The server's own sentence, or the translated fallback: never a bare status code like "502 - ..." (owner sweep 2026-11-18). */
         throw new LocalizedError(apiErrorText(t, res.status, j?.code, j?.error, 'CHAT_NOT_ANSWERED'));
       }
