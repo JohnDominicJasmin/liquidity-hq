@@ -243,6 +243,25 @@ test('F3. a live success replaces the stored answer and stores a changed name at
 test('R1. refreshStoredBotInfo: production only, one getMe a day, an hour after a failure, never throws or awaits', { timeout: 60_000 }, async () => { assert.deepEqual(await refreshProbe(() => loadLib()), []); });
 test('I1. the ingest calls the refresh inside a try, before the feeds, not awaited, and answers 200', { timeout: 60_000 }, async () => { assert.deepEqual(await ingestProbe(INGEST), []); });
 
+/* ═════════════ X: two more rules of the PR text that the probes above leave open (QA helper 2, from the PR's own words, not from the code) ═════════════
+ *   X1  "A live success always replaces it" and a name from memory is good to 7 days: a stored name read while Telegram was down must NOT shadow a LATER live name once that live answer is more than 24 h old
+ *   X2  "older ... : nothing": a stored name read earlier by a long-running process is not served after it has become older than 7 days */
+test('X1. a stored name read during an outage does not shadow a later live name once the live answer is over 24 h old', { timeout: 60_000 }, async () => {
+  reset('prod'); world.tg = 'throws'; world.row = stored(2 * DAY); const r = await loadRoute();
+  const a = await get(r); assert.equal(a.body.username, 'StoredBot_x', 'set-up: the stored name must be served first');
+  world.tg = 'ok'; world.tgName = { username: 'LiveBot_y', first_name: 'Live Bot' }; offset += 11_000; const b = await get(r); await sleep(80); assert.equal(b.body.username, 'LiveBot_y', 'set-up: the live success');
+  world.tg = 'throws'; offset += 25 * HOUR; world.reads = 0; const c = await get(r);
+  assert.equal(c.status, 503); assert.equal(c.body.ok, false);
+  assert.equal(c.body.username, 'LiveBot_y', 'the live name (25 h old, in memory) must win over the older stored name read earlier in the outage; the answer was ' + JSON.stringify(c.body));
+});
+test('X2. a stored name read earlier is not served after it is older than 7 days', { timeout: 60_000 }, async () => {
+  reset('prod'); world.tg = 'throws'; world.row = stored(2 * DAY); const r = await loadRoute();
+  const a = await get(r); assert.equal(a.body.username, 'StoredBot_x', 'set-up: the stored name (2 days old) is served');
+  offset += 6 * DAY; const b = await get(r);   /* the row is now 8 days old: the PR says nothing is served */
+  assert.equal(b.status, 503);
+  assert.ok(!b.body.username, 'a name 8 days old was still served from memory: ' + JSON.stringify(b.body));
+});
+
 /* ═════════════ M: planted defects ═════════════ */
 test('M1. planted defects (Dev\'s list and more): each turns its probe red; the unmodified code passes the same probes', { timeout: 1_200_000 }, async () => {
   const lib = read('lib/telegramBotInfo.ts'), route = read('app/api/telegram/bot-info/route.ts'); const made: string[] = [];
