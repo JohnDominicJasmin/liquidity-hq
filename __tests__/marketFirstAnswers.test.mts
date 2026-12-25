@@ -288,7 +288,7 @@ test('M1. planted defects (Dev\'s list and more): each turns its probe red; the 
     for (const [name, from, to] of [
       ['the stale header shows the load time, not the fetch time', "String(Date.now() - (heldAt as number))", "'0'"],
       ['no stale header on a stale answer', "...(servedStale ? { 'x-data-stale': '1', 'x-data-age-ms': String(Date.now() - (heldAt as number)) } : {})", ''],
-      ['the premium index has no stale window', 'ttlMs: 60_000, swrMs: 4 * 60_000,', 'ttlMs: 60_000,'],
+      ['the premium index has no stale window', 'ttlMs: 60_000, trim: trimPremiumIndex, swrMs: 4 * 60_000,', 'ttlMs: 60_000, trim: trimPremiumIndex,'],
       ['the stale window is 10 minutes', 'swrMs: 4 * 60_000', 'swrMs: 10 * 60_000'],
     ] as const) { const f = put(`app/api/proxy/.mut-route-${made.length}.ts`, mut(proxySrc, from, to, name)); await caught(`proxy ${name}`, () => proxyProbe(() => loadProxy(f))); }
     for (const [name, from, to] of [
@@ -302,7 +302,6 @@ test('M1. planted defects (Dev\'s list and more): each turns its probe red; the 
       ['warm-up called outside the try', mut(INGEST, "try { warmMarketReads(); } catch { /* the ingest never fails because of the warm-up */ }", 'warmMarketReads();', 'ingest outside')],
       ['warm-up moved before the feeds', mut(INGEST, /\n  \/\* THE SLOW FIRST ANSWERS STAY WARM[^\n]*\n  try \{ warmMarketReads\(\); \} catch[^\n]*\n/.exec(INGEST)?.[0] ?? 'X', '\n', 'ingest before').replace('  const outcomes: FeedOutcome[] = [];', "  try { warmMarketReads(); } catch { /* x */ }\n  const outcomes: FeedOutcome[] = [];")],
     ] as const) await caught(`ingest ${name}`, () => ingestProbe(o));
-    writeFileSync('C:/Users/Dominic/AppData/Local/Temp/aud/missed.log', missed.join('\n'));
     assert.deepEqual(missed, [], 'NOT caught: ' + missed.join(' | '));
     /* CONTROLS: the unmodified code passes every probe */
     assert.deepEqual(await slowProbe(loadReal), [], 'CONTROL: slow'); assert.deepEqual(await guardProbe(loadReal), [], 'CONTROL: guard'); assert.deepEqual(await proxyProbe(() => loadProxy()), [], 'CONTROL: proxy');
