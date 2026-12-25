@@ -142,7 +142,7 @@ test('A3 /api/health carries alarm_s beside the three old keys and an unreadable
   const body = (await (await GET(new Request('http://localhost/api/health'))).json()) as { ok: boolean; data_age: Record<string, unknown> };
   /* RE-ANCHORED (jobs-watched): the job list lib/scheduledJobs.json adds one key per HEARTBEAT job (the age of its last OK run). The six names are pinned, so dropping one is seen. */
   const heartbeatKeys = (JSON.parse(src('lib/scheduledJobs.json')).jobs as Array<{ heartbeat?: string; ageKey: string | null }>).filter((j) => j.heartbeat && j.ageKey).map((j) => j.ageKey as string);
-  assert.deepEqual([...heartbeatKeys].sort(), ['macro_s', 'outcomes_s', 'refunds_s', 'reminder_s', 'spend_s', 'strategy_log_s']);
+  assert.deepEqual([...heartbeatKeys].sort(), ['jobwatch_s', 'macro_s', 'outcomes_s', 'refunds_s', 'reminder_s', 'spend_s', 'strategy_log_s']);
   assert.deepEqual(Object.keys(body.data_age).sort(), ['alarm_s', 'alert_s', 'econ_s', 'market_s', 'news_s', 'signals_s', ...heartbeatKeys].sort(), 'data_age must be the three old keys, alarm_s, alert_s, signals_s and one key per heartbeat job');
   assert.equal(body.data_age.alarm_s, 4000);
   clock(); mock.timers.tick(120_000); apiHealth = 'error';   /* past the one-minute cache the route's own module keeps */
