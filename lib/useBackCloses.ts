@@ -14,6 +14,9 @@ import { useRouter } from 'next/navigation';
 import { isPlainClick } from './navClick.ts';
 
 const generation = new Map<string, number>();
+/* The overlays whose close has called history.back() and whose popstate has not arrived yet (PM's review, 2026-12-25). A list opened again in that gap would
+   be shut by that popstate, which is the close's own step going, not a Back. */
+const backInFlight = new Set<string>();
 
 /** Fired on window after one of these steps has been taken away (by Back or by closing); the Arena then writes its current coin and timeframe into the entry that is now current. */
 export const BACK_STEP_GONE = 'lhq-back-step-gone';
@@ -39,7 +42,10 @@ export function useBackCloses(open: boolean, close: () => void, id: string, opts
     if (!open || typeof window === 'undefined') return;
     const mark = `lhq-back-${id}`;
     const ours = () => currentBackMark() === mark;
-    if (!ours()) window.history.pushState({ ...((window.history.state ?? {}) as Record<string, unknown>), __lhqBack: mark }, '');
+    const pushStep = () => window.history.pushState({ ...((window.history.state ?? {}) as Record<string, unknown>), __lhqBack: mark }, '');
+    // Opened again while the last close's step is still being taken: that step is going, so a new one is pushed when its popstate arrives (onPop below).
+    let awaitingOwnPop = backInFlight.has(mark);
+    if (!awaitingOwnPop && !ours()) pushStep();
     const gen = (generation.get(id) ?? 0) + 1;
     generation.set(id, gen);
     let poppedByBack = false;
@@ -65,6 +71,7 @@ export function useBackCloses(open: boolean, close: () => void, id: string, opts
     };
     document.addEventListener('click', onLinkClick, true);
     const onPop = () => {
+      if (awaitingOwnPop) { awaitingOwnPop = false; if (!ours()) pushStep(); return; }   // the close's own step went: not a Back, the list stays open
       /* another overlay's step was taken (a list closed inside the full-size view): this one's step is current again, so it stays open */
       if (ours()) return;
       poppedByBack = true;
@@ -83,8 +90,9 @@ export function useBackCloses(open: boolean, close: () => void, id: string, opts
       if (poppedByBack || leaving) return;
       window.setTimeout(() => {
         if (generation.get(id) !== gen || !ours()) return;
-        const done = () => { window.removeEventListener('popstate', done); window.dispatchEvent(new Event(BACK_STEP_GONE)); };
+        const done = () => { window.removeEventListener('popstate', done); backInFlight.delete(mark); window.dispatchEvent(new Event(BACK_STEP_GONE)); };
         window.addEventListener('popstate', done);
+        backInFlight.add(mark);
         window.history.back();
       }, 0);
     };

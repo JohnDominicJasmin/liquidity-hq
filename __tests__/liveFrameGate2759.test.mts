@@ -56,7 +56,8 @@ test('G3. both live handlers ask the gate before they touch lastCloseRef / the E
 });
 
 test('G4. the failure sites raise it through markHistoryFailed(true) and the reset clears it through markHistoryFailed(false)', () => {
-  assert.equal(count(src, 'markHistoryFailed(true)'), 3, 'expected exactly three failure sites (Bybit-only empty path, the all-sources-empty path, the catch)');
+  /* RE-ANCHORED 2026-12-25 (#3587 T5): a fourth site: keepLastGood raises it when the kept candles are behind now (retry + notice) */
+  assert.equal(count(src, 'markHistoryFailed(true)'), 4, 'expected exactly four failure sites (Bybit-only empty path, the all-sources-empty path, the catch, and kept candles that are behind now in keepLastGood)');
   assert.equal(count(src, 'markHistoryFailed(false)'), 1, 'expected one reset (a new load clears the previous failure)');
   assert.match(src, /const historyFailedRef = useRef\(false\);/, 'the ref the gate reads is not declared');
 });
