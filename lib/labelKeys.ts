@@ -4375,6 +4375,7 @@ export const LABEL_KEYS = [
   'SETTINGS_SUB_LOAD_FAILED',
   // #1630 Step 1: the Whop-backed subscription panel - the state a paying customer actually has.
   'SETTINGS_SUB_RENEWS_ON',
+  'SETTINGS_SUB_PAID_UNTIL',
   'SETTINGS_SUB_UNPAID_DIALOG_BODY',
   'SETTINGS_SUB_UNPAID_DONE',
   'UPGRADE_RENEWAL_UNPAID',

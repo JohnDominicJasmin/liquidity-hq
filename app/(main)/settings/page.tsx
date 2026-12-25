@@ -245,7 +245,7 @@ export default function SettingsPage() {
 
   // ── Subscription / cancel-a-plan (#1396) ──
   // `provider` and `cancelAtPeriodEnd` are #1630 Step 1: which processor the row is on, and whether it is set to stop renewing.
-  type SubState = { role: string; lsStatus: string | null; currentPeriodEnd: string | null; hasSubscription: boolean; canCancel: boolean; provider?: string | null; cancelAtPeriodEnd?: boolean; canResume?: boolean; testMode?: boolean; plan?: string | null };
+  type SubState = { role: string; lsStatus: string | null; currentPeriodEnd: string | null; hasSubscription: boolean; canCancel: boolean; provider?: string | null; cancelAtPeriodEnd?: boolean; canResume?: boolean; testMode?: boolean; plan?: string | null; renewsAt?: string | null };
   const [sub, setSub] = useState<SubState | null>(null);
 
   useEffect(() => {
@@ -734,6 +734,7 @@ export default function SettingsPage() {
               <SubscriptionCancel
                 cancelled={subView.kind === 'cancelled'}
                 untilDate={subView.untilDate}
+                renewsAt={sub.renewsAt ?? null}
                 testMode={sub.testMode === true}
                 plan={sub.plan ?? null}
                 onChanged={(off) => setSub((s) => (s ? { ...s, cancelAtPeriodEnd: off, canCancel: !off, canResume: off } : s))}
@@ -750,9 +751,14 @@ export default function SettingsPage() {
                  membership): the cancel is then on Whop's own Orders page, which keeps paid time to the period end. */
               <>
                 <div className="st-field-value">{t('SETTINGS_SUB_ACTIVE')}</div>
+                {sub?.renewsAt && (
+                  <div className="st-desc" style={{ marginTop: 4 }}>
+                    {t('SETTINGS_SUB_RENEWS_ON', { date: formatPlanDate(sub.renewsAt, locale) })}
+                  </div>
+                )}
                 {subView.untilDate && (
                   <div className="st-desc" style={{ marginTop: 4 }}>
-                    {t('SETTINGS_SUB_RENEWS_ON', { date: formatPlanDate(subView.untilDate, locale) })}
+                    {t('SETTINGS_SUB_PAID_UNTIL', { date: formatPlanDate(subView.untilDate, locale) })}
                   </div>
                 )}
                 <a className="st-signout-btn" href={WHOP_MANAGE_URL} target="_blank" rel="noopener noreferrer" style={{ marginTop: 8, display: 'inline-block' }}>

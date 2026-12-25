@@ -2,7 +2,7 @@ import { logId } from '@/lib/logId';
 import crypto from 'crypto';
 import type { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { T } from '@/lib/tables';
-import { decideWhopEvent, decideWhopMembership, extendedPeriodEnd, paymentRenews, readWhopMembership, readWhopPayment, whopCompanyMatches } from '@/lib/whopEntitlement';
+import { decideWhopEvent, decideWhopMembership, extendedPeriodEnd, paymentRenews, paymentRenewsAt, readWhopMembership, readWhopPayment, whopCompanyMatches } from '@/lib/whopEntitlement';
 import { payerOwnsAccount } from '@/lib/payerOwnsAccount';
 import { bindingEnabled, verifiedBinding } from '@/lib/whopAccountBinding';
 import { paymentFailureOpen } from '@/lib/paymentFailed';
@@ -79,7 +79,7 @@ export function membershipHash(membershipId: string): string {
   return crypto.createHash('sha256').update(`whop-membership:${membershipId}`).digest('hex');
 }
 
-export interface MembershipLinkBody { account_id: string; plan?: string | null; cancel_at_period_end?: boolean; canceled_at?: string | null; payment_failed_at?: string | null; /** when the recorded cancel state was true: the event's own time (hunt P1) */ state_at?: string | null }
+export interface MembershipLinkBody { account_id: string; plan?: string | null; cancel_at_period_end?: boolean; canceled_at?: string | null; payment_failed_at?: string | null; /** when the recorded cancel state was true: the event's own time (hunt P1) */ state_at?: string | null; /** Whop's next charge date for this membership, display only */ renews_at?: string | null }
 
 /** Links a membership to the account it granted Pro to. Best effort: a failure here costs the cancel STATE, never the grant, so it is
  *  swallowed by the caller. A second payment on the same membership (a renewal) is a harmless duplicate key. */
@@ -146,6 +146,7 @@ export async function applyWhopMembershipEvent(
     cancel_at_period_end: cancelled,
     canceled_at: cancelled ? (decision.canceledAt ?? now.toISOString()) : null,
     state_at: eventAt ?? current.state_at ?? null,
+    renews_at: state?.renewsAt ?? current.renews_at ?? null,
   };
   const { error: writeErr } = await sb.from(T.whop_webhook_events).update({ body: next }).eq('payload_hash', key);
   if (writeErr) return { kind: 'error', what: 'membership cancel-state write', err: writeErr };
@@ -165,7 +166,7 @@ export async function applyWhopMembershipEvent(
  *  `received_at` is written at GRANT time, so the newest link row is the membership that paid most recently - the best available
  *  signal for "the live one", since no membership carries its own period here. `payload_hash` breaks a tie deterministically, the
  *  same pair applyWhopDelivery uses to pick the earliest delivery for a payment. */
-export async function membershipStateForAccount(sb: Admin, accountId: string): Promise<{ cancelAtPeriodEnd: boolean; canceledAt: string | null; plan: string | null; paymentFailedAt?: string } | null> {
+export async function membershipStateForAccount(sb: Admin, accountId: string): Promise<{ cancelAtPeriodEnd: boolean; canceledAt: string | null; plan: string | null; paymentFailedAt?: string; renewsAt?: string } | null> {
   const { data, error } = await sb
     .from(T.whop_webhook_events)
     .select('body')
@@ -182,6 +183,7 @@ export async function membershipStateForAccount(sb: Admin, accountId: string): P
     canceledAt: typeof b.canceled_at === 'string' ? b.canceled_at : null,
     plan: typeof b.plan === 'string' ? b.plan : null,
     ...(typeof b.payment_failed_at === 'string' ? { paymentFailedAt: b.payment_failed_at } : {}),
+    ...(typeof b.renews_at === 'string' ? { renewsAt: b.renews_at } : {}),
   };
 }
 
@@ -260,6 +262,14 @@ export async function stopSupersededMemberships(sb: Admin, accountId: string, pa
     if (r.ended) continue;
     apiError('whop/grant', new Error(`NEW PLAN GRANTED BUT THE OLD PLAN WAS NOT STOPPED for account ${logId(accountId)}, membership ${m.membershipId} (status ${r.status ?? 'none'}): it may bill again, cancel it by hand`));
   }
+}
+
+/** Keeps Whop's next charge date on a membership's link row. Display only; a failure leaves Settings without a renewal date. */
+async function recordRenewsAt(sb: Admin, membershipId: string, renewsAt: string): Promise<void> {
+  const key = membershipHash(membershipId);
+  const { data, error } = await sb.from(T.whop_webhook_events).select('body').eq('payload_hash', key).maybeSingle();
+  if (error || !data || typeof data.body !== 'object' || data.body === null) return;
+  await sb.from(T.whop_webhook_events).update({ body: { ...(data.body as MembershipLinkBody), renews_at: renewsAt } }).eq('payload_hash', key);
 }
 
 /** Writes the cancel state onto a membership's link row after Whop has accepted the change; its own notice writes the same fields. */
@@ -386,7 +396,7 @@ async function takeOverFailedMarker(sb: Admin, marker: string): Promise<void> {
   await sb.from(T.whop_webhook_events).delete().eq('payload_hash', marker).eq('body->>state', 'failed');
 }
 
-export async function grantOnce(sb: Admin, paymentId: string, accountId: string, d: { plan: string; add: { months?: number; days?: number }; membershipId?: string | null }, now: Date = new Date()): Promise<GrantResult | { kind: 'already_applied' }> {
+export async function grantOnce(sb: Admin, paymentId: string, accountId: string, d: { plan: string; add: { months?: number; days?: number }; membershipId?: string | null; renewsAt?: string | null }, now: Date = new Date()): Promise<GrantResult | { kind: 'already_applied' }> {
   const marker = appliedHash(paymentId);
   const writeMarker = () => sb.from(T.whop_webhook_events).insert({
     payload_hash: marker,
@@ -426,6 +436,8 @@ export async function grantOnce(sb: Admin, paymentId: string, accountId: string,
   if (d.membershipId) {
     const link = await recordMembershipLink(sb, { membershipId: d.membershipId, accountId, plan: d.plan });
     if (!link.ok) apiError('whop/grant', new Error(`payment ${paymentId} granted, but its membership ${d.membershipId} could not be linked - the cancel state will be unavailable for this account: ${(link.error as { message?: string })?.message ?? String(link.error)}`));
+    // Whop's next charge date, when the payment body carries it: kept on the link for Settings ("Renews ..."). Best effort, display only.
+    else if (d.renewsAt) await recordRenewsAt(sb, d.membershipId, d.renewsAt);
   }
   return res;
 }
@@ -528,7 +540,7 @@ export async function applyWhopDelivery(
      those hours at the end of the period they paid for. The payment's own paid time is used when the body carries one and it is not in the future; paidAt() still never forfeits paid time (a period that has fully elapsed
      counts from now), and a replay counts from the payment's time, else from the stored receipt, as before. */
   const countFrom = paidAt(payment?.paidAt ?? receivedAt, now, decision.add);
-  const res = await grantOnce(sb, paymentId, accountId, decision, countFrom);
+  const res = await grantOnce(sb, paymentId, accountId, { ...decision, renewsAt: paymentRenewsAt(i.event) }, countFrom);
   if (res.kind === 'granted') {
     if (paymentRenews(i.event, env) === true) await stopSupersededMemberships(sb, accountId, decision.membershipId, env).catch((e) => apiError('whop/grant', e));
     return { kind: 'granted', plan: res.plan, periodEnd: res.periodEnd };
@@ -695,7 +707,7 @@ export async function claimPendingForAccount(
     // The pending row is found by email, but the delivery is the authority: it must name THIS account's email.
     if (decision.payerEmail !== email) { await put(String(pb.reason ?? 'unknown')); out.refused.push('payer_email_changed'); continue; }
 
-    const res = await grantOnce(sb, decision.paymentId, i.userId, decision, paidAt(orig.received_at, now, decision.add));
+    const res = await grantOnce(sb, decision.paymentId, i.userId, { ...decision, renewsAt: paymentRenewsAt(event) }, paidAt(orig.received_at, now, decision.add));
     if (res.kind === 'granted') {
       out.granted++;
       // The same step as the webhook path (applyWhopDelivery): a renewing plan stops the account's older open memberships at their period end.

@@ -62,6 +62,7 @@ export async function GET(req: NextRequest) {
     let cancelAtPeriodEnd = false;
     let canceledAt: string | null = null;
     let paymentFailed = false;
+    let renewsAt: string | null = null;
     /* A Whop row whose stored role is Pro but whose paid period (+48 h) is over is read too: the newest membership may still be open at Whop, with
        a renewal it is still trying to charge. That account is offered Cancel and the card update while the recorded failure is open; its access
        stays Free. */
@@ -77,6 +78,10 @@ export async function GET(req: NextRequest) {
         cancelAtPeriodEnd = state?.cancelAtPeriodEnd === true;
         canceledAt = state?.canceledAt ?? null;
         plan = state?.plan ?? null;
+        /* "Renews" is Whop's own next charge date when a membership or payment body gave it (it can be earlier than the paid-until date, e.g.
+           after a switch to yearly); in the future only. Without it the panel shows the paid-until date and no renewal date. */
+        const r = state?.renewsAt ? Date.parse(state.renewsAt) : NaN;
+        renewsAt = Number.isFinite(r) && r > Date.now() && !cancelAtPeriodEnd ? new Date(r).toISOString() : null;
         const linked = state !== null && canCancelHere();
         paymentFailed = !cancelAtPeriodEnd && paymentFailureOpen(state?.paymentFailedAt, currentPeriodEnd);
         if (lapsedPaid) {
@@ -90,7 +95,7 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    return NextResponse.json({ role, lsStatus, currentPeriodEnd, hasSubscription, canCancel, canResume, provider, cancelAtPeriodEnd, canceledAt, plan, testMode: whopTestMode(), paymentFailed });
+    return NextResponse.json({ role, lsStatus, currentPeriodEnd, hasSubscription, canCancel, canResume, provider, cancelAtPeriodEnd, canceledAt, plan, testMode: whopTestMode(), paymentFailed, renewsAt });
   } catch (e) {
     console.error('[subscription] GET exception:', e instanceof Error ? e.message : String(e));
     return NextResponse.json({ error: 'Failed to load' }, { status: 503 });

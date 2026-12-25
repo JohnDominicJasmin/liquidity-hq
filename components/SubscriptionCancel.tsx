@@ -14,7 +14,9 @@ const TEST_MODE_NOTE = 'Test mode: Whop is not called.';
 
 /* Settings > Subscription for a Whop subscriber this host can cancel for: cancel here, with a confirm step, and undo.
  * The dialog's safe choice comes first in the page, so it takes focus; Escape and the backdrop keep the subscription. */
-export default function SubscriptionCancel({ cancelled, untilDate, testMode, plan, onChanged, unpaid = false }: {
+export default function SubscriptionCancel({ cancelled, untilDate, testMode, plan, onChanged, unpaid = false, renewsAt = null }: {
+  /** Whop's own next charge date (GET /api/subscription), or null when no body gave it: then only the paid-until date is shown. */
+  renewsAt?: string | null;
   /** Past the paid period with a renewal Whop could not charge: the card update and Cancel, no renewal date, no undo. */
   unpaid?: boolean;
   /** The plan the account is on (`monthly`, `annual`, ...), or null when unknown. */
@@ -90,7 +92,8 @@ export default function SubscriptionCancel({ cancelled, untilDate, testMode, pla
           : t('SETTINGS_SUB_ACTIVE')}
       </div>
       {testMode && <div className="st-desc" style={{ marginTop: 4, marginBottom: 0 }}>{TEST_MODE_NOTE}</div>}
-      {!cancelled && date && <div className="st-desc" style={{ marginTop: 4 }}>{t('SETTINGS_SUB_RENEWS_ON', { date })}</div>}
+      {!cancelled && renewsAt && <div className="st-desc" style={{ marginTop: 4 }}>{t('SETTINGS_SUB_RENEWS_ON', { date: formatPlanDate(renewsAt, locale) })}</div>}
+      {!cancelled && date && <div className="st-desc" style={{ marginTop: 4 }}>{t('SETTINGS_SUB_PAID_UNTIL', { date })}</div>}
       {paid && <div className="st-desc" role="status" style={{ marginTop: 4 }}>{t('SWITCH_YEARLY_PAID')}</div>}
       {!cancelled && plan === 'monthly' && <SwitchToYearly untilDate={untilDate} />}
 

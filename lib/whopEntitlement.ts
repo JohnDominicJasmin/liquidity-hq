@@ -313,6 +313,16 @@ export function paymentRenews(event: Record<string, unknown>, env: Record<string
   }
 }
 
+/** Whop's own next charge date for the membership a payment belongs to (`data.membership.renewal_period_end`), or null when the body does not carry it.
+ *  Display only: the period end that decides access is still computed here from the payment. */
+export function paymentRenewsAt(event: Record<string, unknown>): string | null {
+  try {
+    return tsString(obj(obj(event.data)?.membership)?.renewal_period_end);
+  } catch {
+    return null;
+  }
+}
+
 export function decideWhopPayment(p: WhopPayment, env: Record<string, string | undefined> = process.env): WhopDecision {
   // Access never moves on these. A refund or dispute is reported so a person sees it (owner: all sales final, never revoke).
   if (p.kind === 'refund' || p.kind === 'dispute') return { kind: 'review', reason: `${p.kind}_flagged_not_revoked` };
@@ -394,6 +404,8 @@ export interface WhopMembershipState {
    *  membership's `created_at` (that is when it began, older than every cancel) and NOT the webhook-timestamp header (that is when this ATTEMPT was sent, and a retry is sent later than
    *  the event). Used to apply an older event after a newer one never (hunt P1). */
   eventAt: string | null;
+  /** When Whop will charge this membership next (`renewal_period_end`), as an ISO string, or null when the body does not carry it. Display only. */
+  renewsAt: string | null;
 }
 
 /** A timestamp field that may be an ISO string or a unix number, normalised to ISO - or null. Whop documents neither the field nor its
@@ -428,6 +440,7 @@ export function readWhopMembership(event: Record<string, unknown>): WhopMembersh
       canceledAt: tsString(data?.canceled_at),
       companyId: str(company?.id) ?? str(event.account_id) ?? str(event.company_id),
       eventAt: tsString(event.timestamp) ?? tsString(event.created_at) ?? tsString(data?.updated_at),
+      renewsAt: tsString(data?.renewal_period_end),
     };
   } catch {
     return null;
