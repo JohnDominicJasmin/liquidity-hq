@@ -1,5 +1,6 @@
 ﻿'use client';
 import { signInWallHref } from '@/lib/signInWall';
+import { BACK_STEP_GONE, currentBackMark } from '@/lib/useBackCloses';
 import { useUndoDelete } from '@/components/UndoToast';
 import { useNoticeToast } from '@/components/NoticeToast';
 import { notificationBlockedKey } from '@/lib/notificationHelp';
@@ -940,12 +941,23 @@ function ArenaContent() {
      the remount sees the URL the visitor really arrived with. A real deep link is untouched: its
      params are already in the URL and are read by the initialisers either way. A failed read
      ('error') still syncs, as it always did. */
+  /* THE CHART'S OWN HISTORY STEPS (lib/useBackCloses.ts, PM's review 2026-12-25): the entry may be a step a chart list or the full-size view added; its mark is kept, or that overlay
+     cannot find its step again and leaves a dead Back behind. And when such a step is taken away, the entry under it still holds the address from before (an older timeframe), so the
+     address is written again then; only on /arena, and only when it differs. */
   useEffect(() => {
     if (settingsLoadStatus === 'loading') return;
-    const url = new URL(window.location.href);
-    url.searchParams.set('coin', selectedCoin);
-    url.searchParams.set('tf', readTf);
-    window.history.replaceState(null, '', url.toString());
+    const write = (onlyIfDifferent: boolean) => {
+      const url = new URL(window.location.href);
+      if (onlyIfDifferent && (url.pathname !== '/arena' || (url.searchParams.get('coin') === selectedCoin && url.searchParams.get('tf') === readTf))) return;
+      url.searchParams.set('coin', selectedCoin);
+      url.searchParams.set('tf', readTf);
+      const mark = currentBackMark();
+      window.history.replaceState(mark ? { __lhqBack: mark } : null, '', url.toString());
+    };
+    write(false);
+    const onStepGone = () => write(true);
+    window.addEventListener(BACK_STEP_GONE, onStepGone);
+    return () => window.removeEventListener(BACK_STEP_GONE, onStepGone);
   }, [selectedCoin, readTf, settingsLoadStatus]);
 
   /* ── Fetch alerts for selected coin (chart overlay lines) ── */
