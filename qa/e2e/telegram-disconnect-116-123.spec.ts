@@ -34,18 +34,7 @@ async function pressDisconnect(page: Page) {
   const confirm = page.getByRole('button', { name: /disconnect/i }).last(); await confirm.click(); await page.waitForTimeout(400);
 }
 
-test('D1 1280: the disconnect is sent even when the page is left within the 6 seconds (Q4)', async ({ browser }) => {
-  test.skip(!AUTH_READY, AUTH_SKIP_REASON); const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 900 }, theme: 'dark' }); await ctx.addInitScript(init); const page = await ctx.newPage(); const deletes: Array<{ at: number; auth: string | null }> = [];
-  try {
-    await arrange(page, deletes); await expect(card(page), 'CONTROL: the card does not say Connected before the test').toBeVisible({ timeout: 10_000 });
-    await pressDisconnect(page); await page.waitForTimeout(1000); const before = deletes.length;
-    await page.goto('/news', { waitUntil: 'domcontentloaded' }).catch(() => {}); await page.waitForTimeout(5000);
-    const sent = deletes.length > before || deletes.length > 0; const withToken = deletes.some((d) => !!d.auth);
-    console.log(`[Q4] D1: DELETE requests seen ${deletes.length} (before leaving: ${before}), with the account token: ${withToken}; at ms ${deletes.map((d) => d.at).join(', ')}`);
-    expect(before, 'CONTROL: the disconnect was sent at once, so leaving the page proves nothing').toBe(0); expect(sent, 'leaving the page within the 6 s dropped the disconnect').toBe(true); expect(withToken, 'the disconnect went out without the account token').toBe(true);
-  } finally { await ctx.close().catch(() => {}); }
-});
-
+/* D1 (Q4, leaving within the 6 s) moved to telegram-disconnect-real-116.spec.ts: it reads the account's ROW in the local database, because Playwright does not report a request a page sends while it unloads. */
 test('D2 1280: after a confirmed disconnect the card never says Connected again, even when the next settings read still shows the chat (Q11)', async ({ browser }) => {
   test.skip(!AUTH_READY, AUTH_SKIP_REASON); const ctx = await signedInContext(browser, 'a', { viewport: { width: 1280, height: 900 }, theme: 'dark' }); await ctx.addInitScript(init); const page = await ctx.newPage(); const deletes: Array<{ at: number; auth: string | null }> = [];
   try {
