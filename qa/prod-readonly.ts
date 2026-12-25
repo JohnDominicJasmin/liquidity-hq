@@ -191,6 +191,7 @@ export const PROD_READONLY_SPECS: ReadonlyArray<{ spec: string; needs: Needs; no
 /** Every other spec, and why it is kept off production. A spec must appear in exactly one
  *  of the two lists; the unit test enforces it. */
 export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
+  'arena-phone-lists-keyboard-3570': 'signs in as the A and B fixtures (dev-project accounts that do not exist on production) for its Pro and Free halves; the keyboard and screen-reader check of the two phone chart lists at 390 and 360 px (Tab order, Enter, Escape, focus, aria-expanded, switch names and states); dispatch-only (E2E_BASE_URL or QA_SWEEP).',
   'setup-chip-steady': 'signs in as the A fixture (a dev-project account that does not exist on production); a local-build check (#3439)',
   'upgrade-pending-late': 'signs in as the A and B fixtures (dev-project accounts that do not exist on production); a local-build check (#3445, 142y)',
   'arena-matrix': 'a QA sweep on the runner build: signs in as the A and B fixtures, reads the dev-only chart seam; never part of the default suite (QA_SWEEP)',
