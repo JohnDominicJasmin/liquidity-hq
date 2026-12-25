@@ -721,7 +721,8 @@ export default function GrokChat() {
     const onIn = (e: FocusEvent) => {
       const el = e.target;
       // G4: the coin list is portalled to <body>; its search box is part of the chat, never the control that opened it.
-      if (el instanceof HTMLElement && !panelRef.current?.contains(el) && !el.closest('.cms-panel')) lastOutsideRef.current = el;
+      if (el instanceof HTMLElement && el.closest('.cms-panel')) return;
+      if (el instanceof HTMLElement && !panelRef.current?.contains(el)) lastOutsideRef.current = el;
     };
     document.addEventListener('focusin', onIn);
     return () => document.removeEventListener('focusin', onIn);
