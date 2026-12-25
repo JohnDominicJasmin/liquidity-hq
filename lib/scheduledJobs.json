@@ -16,7 +16,8 @@
     {"id": "liq-purge", "label": "liquidation purge", "route": "/api/liq-events/purge", "every": "scheduled", "ageKey": null, "staleAfterS": null, "note": "not watched yet: no health row per run"},
     {"id": "backup", "label": "backup", "route": "/api/backup", "every": "daily", "ageKey": null, "staleAfterS": null, "note": "watched by its own restore test (.github/workflows/backup-restore-test.yml), not by data_age"},
     {"id": "spike-alert", "label": "AI spend alert", "route": "/api/ops/spike-alert", "every": "hourly (n8n)", "ageKey": "spend_s", "staleAfterS": 10800, "heartbeat": "spike-alert"},
-    {"id": "hl-census", "label": "Hyperliquid census", "route": "/api/hl-census", "every": "daily (its own comment; no row in docs/INFRASTRUCTURE.md)", "ageKey": null, "staleAfterS": null, "note": "not watched yet: no health row per run, and no scheduler row in the docs to confirm it is scheduled at all"}
+    {"id": "hl-census", "label": "Hyperliquid census", "route": "/api/hl-census", "every": "daily (its own comment; no row in docs/INFRASTRUCTURE.md)", "ageKey": null, "staleAfterS": null, "note": "not watched yet: no health row per run, and no scheduler row in the docs to confirm it is scheduled at all"},
+    {"id": "jobs-watch", "label": "Job watch", "route": "/api/jobs-watch", "every": "every 5 min (cron-job.org, owner's account; not created yet)", "ageKey": "jobwatch_s", "staleAfterS": 1800, "heartbeat": "jobs-watch"}
   ],
   "notScheduled": [
     {"route": "/api/health", "note": "public probe; the secret only unlocks extra detail"},
