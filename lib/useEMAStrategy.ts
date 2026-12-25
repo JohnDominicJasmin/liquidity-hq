@@ -684,7 +684,8 @@ export function useEMAStrategy(
           {
             label: '200 SMA Filter (Daily)',
             reading: (!have200D || sma200 === null ? { key: 'EMA_READ_NOT_IN' } : { key: above200D ? 'EMA_READ_ABOVE_VALUE' : 'EMA_READ_BELOW_VALUE', vars: { value: money(sma200) } }) as RowReading,
-            pass:  !have200D ? null : (judged.setupDir ? !counterTrend : above200D),
+            /* Against only when a long or short runs against the daily average. A tangled ribbon (no setupDir) points nowhere, so below the average is not Against. */
+            pass:  have200D ? !counterTrend : null,
             detail: !have200D
               ? 'Insufficient daily history - ribbon used as trend proxy'
               : above200D
