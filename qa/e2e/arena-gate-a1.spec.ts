@@ -8,6 +8,7 @@ import { candlesWanted } from '../../lib/strategies/types.ts';
 import { strategyUnavailable } from '../../lib/strategies/availability.ts';
 import { recentSignals, withWatchedDrawing } from '../../lib/strategies/chartDrawings.ts';
 import { TF_MS, CLOSE_SKEW_MS, dropForming } from '../../lib/candles.ts';
+import { strategyCallFrom } from '../../lib/readOnChart.ts';
 
 /* ARENA LAUNCH GATE A1 (#1413): SIGNALS ARE RIGHT. For every strategy of the picker, BTC / ETH / SOL, 15m / 1h / 4h / 1d: the marks the chart draws (the live one and the past ones) and the call box equal the DETECTOR'S OWN result on the same candles.
  * HOW: REAL recorded candles (Binance futures, closed candles only, qa/fixtures/btc-klines-2026-12-25, the same rows for any build) answer every candle request the Arena makes; the strategy is picked like a person picks it; the QA chart seam gives the marks the chart holds and the loaded candles.
@@ -69,17 +70,19 @@ for (const [coin, sym] of COINS) test(`A1 ${coin}: every strategy against the de
         const liveExp = read.overlay?.marker && held.has(read.overlay.marker.ts) ? [`${read.overlay.marker.dir}:${read.overlay.marker.ts}`] : [];
         const pastAll = recentSignals(def, closed, cx, { budgetMs: 60_000 }).filter((p) => held.has(p.ts)).map((p) => `${p.dir}:${p.ts}`);
         const marks = s.overlays.filter((o) => o.name === 'strategyMarker');
-        const liveAct = marks.filter((m) => !m.extendData?.past).map((m) => `${m.extendData?.dir}:${m.points?.[0]?.timestamp}`);
+        /* the HOLLOW mark on the page's own running candle (what that candle would fire if it closed now) is not the detector's call on the closed candles: counted apart (A1b proved it disappears with the running candle blocked) */
+        const formingN = marks.filter((m) => !m.extendData?.past && m.extendData?.forming).length;
+        const liveAct = marks.filter((m) => !m.extendData?.past && !m.extendData?.forming).map((m) => `${m.extendData?.dir}:${m.points?.[0]?.timestamp}`);
         const pastAct = marks.filter((m) => m.extendData?.past).map((m) => `${m.extendData?.dir}:${m.points?.[0]?.timestamp}`);
-        const boxAct = s.overlays.some((o) => o.name === 'positionBox'); const boxExp = read.verdict !== 'wait';
+        const boxAct = s.overlays.some((o) => o.name === 'positionBox'); const boxExp = !!strategyCallFrom(read.overlay as never);   // the chart draws the call box only when the overlay carries an entry and a stop (lib/readOnChart.ts)
         const problems: string[] = [];
         if (s.strategy !== id) problems.push(`the chart says strategy ${s.strategy}`);
         if (JSON.stringify(liveAct) !== JSON.stringify(liveExp)) problems.push(`live mark ${JSON.stringify(liveAct)} vs detector ${JSON.stringify(liveExp)}`);
         const prefix = pastAct.every((x) => pastAll.includes(x)) && pastAll.slice(0, pastAct.length).join() === pastAct.slice().sort((a, b) => pastAll.indexOf(a) - pastAll.indexOf(b)).join();
         if (!prefix) problems.push(`past marks ${JSON.stringify(pastAct)} are not the detector's newest ${pastAct.length} of ${JSON.stringify(pastAll)}`);
-        if (boxAct !== boxExp) problems.push(`call box ${boxAct ? 'drawn' : 'absent'} but the verdict is ${read.verdict}`);
+        if (boxAct !== boxExp) problems.push(`call box ${boxAct ? 'drawn' : 'absent'} but the overlay ${boxExp ? 'carries' : 'carries no'} entry and stop`);
         compared++;
-        console.log(`[A1] ${tag}: verdict ${read.verdict}; live ${liveAct.length}/${liveExp.length}, past ${pastAct.length}/${pastAll.length}, box ${boxAct}/${boxExp}: ${problems.length ? 'DIFF ' + problems.join(' ; ') : 'OK'}`);
+        console.log(`[A1] ${tag}: verdict ${read.verdict}; live ${liveAct.length}/${liveExp.length} (hollow forming marks ${formingN}), past ${pastAct.length}/${pastAll.length}, box ${boxAct}/${boxExp}: ${problems.length ? 'DIFF ' + problems.join(' ; ') : 'OK'}`);
         if (problems.length) diffs.push(`${tag}: ${problems.join(' ; ')}`);
       }
     }
