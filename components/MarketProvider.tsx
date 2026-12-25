@@ -1807,6 +1807,31 @@ export default function MarketProvider(
     // Cascade analyzer - check every 5s
     const analyzer = setInterval(() => {
       const now = Date.now();
+
+      // Liquidation delta - net long vs short liquidation $ over the longer rolling
+      // window, exposed per-coin for display and for StopLossZone's bias scoring.
+      /* RUN FIRST, EVERY TICK: it used to sit after the 60 s cascade check's early return, so a quiet minute skipped it and the 15-minute
+         figures stayed on screen long after their window had moved on. A coin under the minimum (or with nothing in the window) is set back
+         to null, the "not enough yet" state the panels already show, instead of keeping its last value for ever. */
+      const wDelta = liqBufferRef.current.filter(l => l.ts > now - LIQ_DELTA_WINDOW_MS);
+      const deltaByCoin: Record<string, { l: number; s: number }> = {};
+      wDelta.forEach(({ coin, side, usd }) => {
+        if (!deltaByCoin[coin]) deltaByCoin[coin] = { l: 0, s: 0 };
+        if (side === 'LONG') deltaByCoin[coin].l += usd; else deltaByCoin[coin].s += usd;
+      });
+      for (const [coin, { l, s }] of Object.entries(deltaByCoin)) {
+        if (l + s < LIQ_DELTA_MIN_TOTAL) continue;
+        updateCoin(coin.toLowerCase() as CoinId, { liqDelta: l - s, liqLongUsd: l, liqShortUsd: s });
+      }
+      for (const id of CASCADE_COIN_IDS) {
+        const d = deltaByCoin[id.toUpperCase()];
+        if (d && d.l + d.s >= LIQ_DELTA_MIN_TOTAL) continue;
+        const cur = storeRef.current.coins[id as CoinId];
+        if (cur && (cur.liqDelta != null || cur.liqLongUsd != null || cur.liqShortUsd != null)) {
+          updateCoin(id as CoinId, { liqDelta: null, liqLongUsd: null, liqShortUsd: null });
+        }
+      }
+
       const w = liqBufferRef.current.filter(l => l.ts > now - 60_000);
       if (!w.length) return;
 
@@ -1846,19 +1871,6 @@ export default function MarketProvider(
             setStore(s => ({ ...s, cascadeAlert: { coin: 'MARKET', side, totalUsd: mktTotal, ts: now } }));
           }
         }
-      }
-
-      // Liquidation delta - net long vs short liquidation $ over the longer rolling
-      // window, exposed per-coin for display and for StopLossZone's bias scoring.
-      const wDelta = liqBufferRef.current.filter(l => l.ts > now - LIQ_DELTA_WINDOW_MS);
-      const deltaByCoin: Record<string, { l: number; s: number }> = {};
-      wDelta.forEach(({ coin, side, usd }) => {
-        if (!deltaByCoin[coin]) deltaByCoin[coin] = { l: 0, s: 0 };
-        if (side === 'LONG') deltaByCoin[coin].l += usd; else deltaByCoin[coin].s += usd;
-      });
-      for (const [coin, { l, s }] of Object.entries(deltaByCoin)) {
-        if (l + s < LIQ_DELTA_MIN_TOTAL) continue;
-        updateCoin(coin.toLowerCase() as CoinId, { liqDelta: l - s, liqLongUsd: l, liqShortUsd: s });
       }
     }, 5_000);
 
