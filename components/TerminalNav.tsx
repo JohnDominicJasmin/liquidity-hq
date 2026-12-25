@@ -211,6 +211,9 @@ export default function TerminalNav({ onOpenDrawer }: TerminalNavProps) {
             href={item.href}
             className={`tnav-tab${on ? ' on' : ''}`}
             aria-current={on ? 'page' : undefined}
+            /* V4 (navigation plan, 2026-12-25): the tab of the page already open does nothing. On the Arena it pushed a bare /arena entry, so the coin and
+               timeframe kept in the address were lost on the way back, and Back had one extra step. */
+            onClick={e => { if (pathname === item.href) e.preventDefault(); }}
           >
             <svg width="19" height="19" viewBox="0 0 20 20" fill="none" aria-hidden="true">
               <path d={ICON[item.key]} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
