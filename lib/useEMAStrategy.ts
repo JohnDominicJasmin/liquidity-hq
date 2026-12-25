@@ -390,7 +390,13 @@ export function useEMAStrategy(
   const [sig, setSig] = useState<StrategySignal>(STRATEGY_LOADING);
   const mountedRef    = useRef(true);
   const lastGoodAtRef = useRef(Date.now());
-  useEffect(() => { if (!sig.loading && !sig.error && sig.staleSince == null) lastGoodAtRef.current = Date.now(); }, [sig]);
+  /* WHEN THE CANDLES WENT STALE (PM's review, 2026-12-25): set by a failed load, cleared ONLY by a successful one. A recompute from a new funding or OI figure keeps it, or it cleared the age line
+     while the candles were still the old ones. */
+  const staleSinceRef = useRef<number | null>(null);
+  /* WHOSE SIGNAL IT IS (QA, E2b): the coin and timeframe the effect below last started for. On the render right after a switch, `sig` is still the previous coin's; until the effect has reset or
+     recomputed it, the hook answers loading instead of the other coin's numbers. */
+  const sigKeyRef = useRef('');
+  /* the time of the last SUCCESSFUL candle read (QA, E3b): set where a load succeeds, not on every signal change, so a funding or OI recompute does not move the stale mark's age */
 
   // Live inputs read at compute time. Funding/OI tick frequently and the anti-chop
   // toggle swaps filter params - none of those need new candles, so they must not be
@@ -1055,6 +1061,7 @@ export function useEMAStrategy(
 
         if (!mountedRef.current) return;
         setSig({
+          ...(staleSinceRef.current != null ? { staleSince: staleSinceRef.current } : {}),
           verdict, phase, conditions,
           ema9_4h: ema9, ema20_4h: ema20, ema50_4h: ema50, sma200_1d: sma200,
           lean: ribbonBull || ribbonBear || judged.setupDir ? (judgeLong ? 'long' : 'short') : null,
@@ -1098,6 +1105,8 @@ export function useEMAStrategy(
     const intervalMs = TF_MS[tf] ?? TF_MS['4h'];
     const cacheHit = !!cached && sameCandle(cached.fetchedAt, intervalMs, Date.now());
 
+    staleSinceRef.current = null;   // a new coin or timeframe starts fresh
+    sigKeyRef.current = `${coin}|${tf}`;
     if (cacheHit) {
       candlesRef.current = { coin, tf, cRibbon: cached.cRibbon, c1d: cached.c1d };
       computeRef.current();
@@ -1131,8 +1140,8 @@ export function useEMAStrategy(
          * incomplete, not "this is the live bar", so the hollow marker still
          * appears on a signal awaiting confirmation. */
         const nowMs = Date.now();
-        const cRibbon = dropForming(rawRibbon, intervalMs, nowMs);
-        const c1d     = dropForming(raw1d, TF_MS['1d'], nowMs);
+        const cRibbon = dropForming(rawRibbon, intervalMs, nowMs - CLOSE_SKEW_MS);   // closed in the cache too (see lib/useStrategySignal.ts, PM's review 2026-12-25)
+        const c1d     = dropForming(raw1d, TF_MS['1d'], nowMs - CLOSE_SKEW_MS);
         if (cRibbon.length < 55 || c1d.length < 5) {
           /* A stable sentinel, not display text (#1024) - EMASignal.tsx maps
              this to a translated label, the same shape OnChainScore already
@@ -1141,7 +1150,9 @@ export function useEMAStrategy(
           return false;
         }
         klineCache.set(cacheKey, { cRibbon, c1d, fetchedAt: Date.now() });
+        lastGoodAtRef.current = Date.now();
         candlesRef.current = { coin, tf, cRibbon, c1d };
+        staleSinceRef.current = null;
         computeRef.current();
         return true;
       } catch (err) {
@@ -1149,6 +1160,7 @@ export function useEMAStrategy(
         // #1058: same as the compute-path catch above - log before stringifying.
         console.error('[useEMAStrategy] kline fetch failed:', err);
         /* A FAILED REFRESH KEEPS THE PREVIOUS SIGNAL (audit A15, owner's feature-freeze order): it used to replace verdict, levels and record with the loading object plus an error, and the Confluence score silently dropped its EMA factor. With a good signal on screen it stays, marked with the time it was last confirmed (the retry runs within a minute); the failure state only shows when there never was one. */
+        if (staleSinceRef.current == null) staleSinceRef.current = lastGoodAtRef.current;
         setSig(prev => (!prev.loading && !prev.error && prev.verdict !== 'LOADING' ? { ...prev, staleSince: prev.staleSince ?? lastGoodAtRef.current } : { ...STRATEGY_LOADING, loading: false, error: String(err) }));
         return false;
       }
@@ -1174,7 +1186,7 @@ export function useEMAStrategy(
     let timer: ReturnType<typeof setTimeout> | null = null;
     const scheduleNext = (ok: boolean) => {
       if (cancelled || !mountedRef.current) return;
-      const untilClose = msUntilNextClose(intervalMs, Date.now()) + CLOSE_SKEW_MS;
+      const untilClose = msUntilNextClose(intervalMs, Date.now()) + CLOSE_SKEW_MS + 1_000;   // one second past the cache turnover, never at it
       timer = setTimeout(tick, ok ? untilClose : Math.min(untilClose, 60_000));
     };
     // Driven by the RESOLVED value, not by a rejection: load() catches its own
@@ -1200,7 +1212,7 @@ export function useEMAStrategy(
      // until the next funding tick, which for a dead feed never comes.
   }, [fundingRate, oiPct, spreadMinPct, atrMult, persistBoost, selection, feedGraceOver, indicatorParams]);
 
-  return sig;
+  return sigKeyRef.current === `${coin}|${tf}` ? sig : STRATEGY_LOADING;
 }
 
 /* ── Grok context summary line ───────────────────────────────────────────── */
