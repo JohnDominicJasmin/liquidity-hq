@@ -565,15 +565,19 @@ export default function AlertsPage() {
     /* J4: the oldest is removed to make room; when the add then fails it is created again (same coin, price, direction and note), so a failed add never costs
        an alert. Its new id comes with the reload. */
     if (await addPriceAlert()) return;
+    let back = false;
     try {
       const token = await getAuthToken();
-      await fetch('/api/price-alerts', {
+      const r = await fetch('/api/price-alerts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({ coin: removed.coin, target_price: removed.target_price, direction: removed.direction, label: removed.label ?? '' }),
         signal: deadlineSignal(15_000),
       });
+      back = r.ok;
     } catch { /* the reload below shows what the server holds */ }
+    /* J4 (PM's review of #3589): when it could not be created again either, the add error shows and the removed alert's price is left in the form to add it again. */
+    if (!back) { setPaError(t('ALERTS_ADD_ALERT_FAILED')); setPaPrice(String(removed.target_price)); }
     await loadPriceAlerts();
   };
 
