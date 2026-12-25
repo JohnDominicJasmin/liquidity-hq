@@ -657,7 +657,7 @@ function ArenaContent() {
     selectedCoin,
     aboveAnalysisCeiling ? '1d' : readTf,
     store.coins[selectedCoin]?.fundingRate ?? null,
-    oi1h.pct,
+    oi1h.coin === selectedCoin ? oi1h.pct : null,
     filterParams,
     deferredStrategySelection,
     feedGraceOver,
