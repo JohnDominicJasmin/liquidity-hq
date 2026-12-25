@@ -135,7 +135,7 @@ jobs:
           NEXT_PUBLIC_TURNSTILE_SITE_KEY: '1x00000000000000000000AA'
           NEXT_PUBLIC_APP_ENV: dev
           NEXT_PUBLIC_WHOP_CHECKOUT_MONTHLY: https://whop.example.com/checkout/ci-fake-monthly-not-a-real-store
-          NEXT_PUBLIC_WHOP_CHECKOUT_ANNUAL: https://whop.example.com/checkout/ci-fake-annual-not-a-real-store
+          NEXT_PUBLIC_WHOP_CHECKOUT_ANNUAL: https://whop.example.com/checkout/plan_CIFAKEannual0001
       - name: Local stack logs on failure
         if: failure()
         run: |
