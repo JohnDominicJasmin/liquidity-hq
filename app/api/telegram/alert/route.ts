@@ -513,10 +513,10 @@ type TgReplyMarkup = { inline_keyboard: { text: string; callback_data?: string; 
 
 /** tg's answer: the counts, and which chats the message reached, so a caller can start a cooldown only for them (the last bug-list row, PM 2026-12-25). */
 type TgResult = SendResult & { delivered: string[] };
-async function tg(token: string, chatId: string | string[], text: string, replyMarkup?: TgReplyMarkup | null, userText?: readonly string[]): Promise<TgResult> {
+async function tg(token: string, chatId: string | string[], text: string, replyMarkup?: TgReplyMarkup | null, userText?: readonly string[]): Promise<SendResult> {   // it also carries `delivered` (TgResult)
   // Send-only kill switch (/ops/config) - detection/tracking above this call
   // keeps running either way, only the actual outbound message stops.
-  if (!(await isFeatureEnabled('telegram'))) { sendTally.paused = true; return { sent: 0, failed: 0, paused: true, delivered: [] }; }
+  if (!(await isFeatureEnabled('telegram'))) { sendTally.paused = true; return { sent: 0, failed: 0, paused: true, delivered: [] } as TgResult; }
   const result: TgResult = { sent: 0, failed: 0, paused: false, delivered: [] };
 
   const ids = Array.isArray(chatId) ? chatId : [chatId];
@@ -647,7 +647,7 @@ async function flushSignals(
 
     await Promise.all([...groups.values()].map(async ({ entries: elig, chatIds, userIds }) => {
       /* The cooldown starts only for the people whose chat received the message: a chat whose send failed gets the next alert (chatIds and userIds are pushed together). */
-      const reachedUsers = (r: TgResult) => userIds.filter((_, i) => r.delivered.includes(chatIds[i]));
+      const reachedUsers = (r: SendResult) => userIds.filter((_, i) => ((r as Partial<TgResult>).delivered ?? []).includes(chatIds[i]));
       if (elig.length === 1) {
         // Single signal - send as-is
         const r = await tg(token, chatIds, elig[0].body, typeMuteKeyboard([elig[0].ruleKey]));
