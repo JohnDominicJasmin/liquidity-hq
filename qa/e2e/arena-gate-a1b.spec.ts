@@ -112,6 +112,8 @@ test('A1b: every strategy at a candle where it fires a Buy and a Sell (recorded 
       const liveAct = marks.filter((m) => !m.extendData?.past && !m.extendData?.forming).map((m) => `${m.extendData?.dir}:${m.points?.[0]?.timestamp}`);
       const pastAct = marks.filter((m) => m.extendData?.past).map((m) => `${m.extendData?.dir}:${m.points?.[0]?.timestamp}`);
       const boxAct = s.overlays.some((o) => o.name === 'positionBox'); const boxExp = !!strategyCallFrom(read.overlay as never);
+      /* PM, 25 Dec: a strategy that says Buy or Sell WITHOUT an entry and a stop is printed, so it cannot pass unseen (the call box is expected only when the overlay carries both) */
+      if (read.verdict !== 'wait' && !boxExp) console.log(`[NOLEVELS] A1b ${tag}: the verdict is ${read.verdict} and the overlay carries no entry and stop`);
       const wantDir = f.dir === 'buy' ? 'long' : 'short'; const problems: string[] = [];
       if (s.strategy !== f.id) problems.push(`the chart says strategy ${s.strategy}`);
       if (read.verdict !== f.dir) problems.push(`CONTROL: the detector on the served candles says ${read.verdict}, not ${f.dir}`);

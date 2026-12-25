@@ -75,6 +75,8 @@ for (const [coin, sym] of COINS) test(`A1 ${coin}: every strategy against the de
         const liveAct = marks.filter((m) => !m.extendData?.past && !m.extendData?.forming).map((m) => `${m.extendData?.dir}:${m.points?.[0]?.timestamp}`);
         const pastAct = marks.filter((m) => m.extendData?.past).map((m) => `${m.extendData?.dir}:${m.points?.[0]?.timestamp}`);
         const boxAct = s.overlays.some((o) => o.name === 'positionBox'); const boxExp = !!strategyCallFrom(read.overlay as never);   // the chart draws the call box only when the overlay carries an entry and a stop (lib/readOnChart.ts)
+        /* PM, 25 Dec: a strategy that says Buy or Sell WITHOUT an entry and a stop is printed, so it cannot pass unseen (the call box is expected only when the overlay carries both) */
+        if (read.verdict !== 'wait' && !boxExp) console.log(`[NOLEVELS] A1 ${tag}: the verdict is ${read.verdict} and the overlay carries no entry and stop`);
         const problems: string[] = [];
         if (s.strategy !== id) problems.push(`the chart says strategy ${s.strategy}`);
         if (JSON.stringify(liveAct) !== JSON.stringify(liveExp)) problems.push(`live mark ${JSON.stringify(liveAct)} vs detector ${JSON.stringify(liveExp)}`);
