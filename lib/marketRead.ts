@@ -186,8 +186,14 @@ export function computeMarketRead(store: MarketStore, manualFund: FundingSide | 
     : band === 'good' ? 'Strong conditions'
     : band === 'mid' ? 'Mixed conditions'
     : 'Weak conditions';
+  /* I4 (release review): "all score high" only when each of the three does (at least 70% of its own points; time of week is the session and the day
+     together). A score of 70 or more with one weak input, for example funding at 8 of 30, says some do and some do not. */
+  const HIGH = 0.7;
+  const allHigh = timeScore + dayScore >= HIGH * 45 && fngScore >= HIGH * 25 && !fundingLeftOut && fundScore >= HIGH * 30;
   const sub = band == null
     ? `Waiting for ${waiting.map(m => (m === 'fng' ? 'Fear & Greed' : 'funding')).join(' and ')} data before giving a read.`
+    : band === 'good' && !allHigh
+    ? 'Some of these readings score high and some do not.'
     : band === 'good'
     ? 'Time of week, Fear & Greed and funding all score high.'
     : mixed
