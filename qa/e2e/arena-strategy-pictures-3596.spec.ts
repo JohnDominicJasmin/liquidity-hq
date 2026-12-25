@@ -37,8 +37,10 @@ async function open(browser: Parameters<typeof signedInContext>[0], w: number, h
   const page = await ctx.newPage(); await installPaidAiFence(page);
   await installSyntheticSocket(page, { priceOverride: (sym) => (sym === 'BTCUSDT' ? LAST_CLOSE(iv) : undefined) });
   /* the recording answers every candle request the chart and the strategies make: the same rows for any build */
+  const seen = new Set<string>(); page.on('request', (rq) => { const u = rq.url().replace(/^https?:\/\/[^/]+/, ''); if (/kline|candle|ohlc/i.test(u)) { const k = u.replace(/(end|start)=\d+/g, '$1=N').slice(0, 150); if (!seen.has(k) && seen.size < 14) { seen.add(k); console.log(`[PIC] S request ${k}`); } } });
   await page.route(/\/api\/market\/klines\?/, async (r) => {
     const q = new URL(r.request().url()).searchParams; const iv2 = q.get('interval') ?? '1h'; const rows = REC[iv2];
+    console.log(`[PIC] S klines stub: interval ${iv2} symbol ${q.get('symbol')} source ${q.get('source')} limit ${q.get('limit')} end ${q.get('end')} -> ${rows && (q.get('symbol') ?? '') === 'BTCUSDT' ? 'recording' : 'passed on'}`);
     if (!rows || (q.get('symbol') ?? '') !== 'BTCUSDT') return r.fallback();
     const end = q.get('end') ? Number(q.get('end')) : Infinity; const limit = Number(q.get('limit') ?? 500);
     const body = rows.filter((x) => x[0] <= end).slice(-limit);
