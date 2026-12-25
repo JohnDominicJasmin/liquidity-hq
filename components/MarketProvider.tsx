@@ -16,7 +16,7 @@ import { getAuthToken, getSupabase } from '@/lib/supabase';
 import { fetchBybitKlinesRetry } from '@/lib/bybitKlines';
 import { liveOiTrend, bootstrapReadings, trendBetween, type OiReading } from '@/lib/oiTrendWindow';
 import { nextSource, stableEnoughToSwitchBack, connectTimedOut } from '@/lib/exchangeFailover';
-import { dropSocket, onPageResume } from '@/lib/socketResume';
+import { dropSocket, onPageResume, socketNeedsReconnect } from '@/lib/socketResume';
 import { reconnectDelayMs, linkState, onBackOnline } from '@/lib/reconnectDelay';
 
 import { WHALE_USD_THRESHOLD, type AggSummary } from '@/lib/aggTradesSummary';
@@ -108,6 +108,9 @@ export default function MarketProvider(
      violation (react-hooks/refs). */
   const storeRef = useRef<MarketStore>(defaultStore);
   const wsRef = useRef<WebSocket | null>(null);
+  /* When the price socket last delivered anything (or opened). A socket can stay OPEN after a sleep or a network change and deliver nothing, so
+     OPEN alone does not say it is alive (lib/socketResume.ts). */
+  const wsLastMsgRef = useRef<number | null>(null);
   const retriesRef = useRef(0);
   const urlIdxRef = useRef(0);
   const restTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -292,6 +295,7 @@ export default function MarketProvider(
 
     ws.onopen = () => {
       clearTimeout(connectTimer);
+      wsLastMsgRef.current = Date.now();
       retriesRef.current = 0; urlIdxRef.current = 0;
       if (restTimerRef.current) { clearInterval(restTimerRef.current); restTimerRef.current = null; }
       if (wsRetryRef.current)  { clearTimeout(wsRetryRef.current);   wsRetryRef.current = null; }
@@ -299,6 +303,7 @@ export default function MarketProvider(
     };
 
     ws.onmessage = (e) => {
+      wsLastMsgRef.current = Date.now();
       try {
         const msg = JSON.parse(e.data);
         const d = msg.data;
@@ -1622,6 +1627,9 @@ export default function MarketProvider(
     let bbAttempt = 0;   // Bybit failures since its last open; bbHostIdx keeps alternating hosts regardless
     let active: 'binance' | 'bybit' = 'binance';
     let alive = true;
+    /* When each liquidation socket last delivered anything (or opened): an OPEN socket that has gone quiet is replaced on wake, as in LiqFeed. */
+    let bnLastMsg: number | null = null;
+    let bbLastMsg: number | null = null;
 
     /* The watch starts with the first open socket and ends when none is left (lib/liqWatch.ts). */
     const watchStarted = () => setStore(s => (s.liqWatchSince != null ? s : { ...s, liqWatchSince: Date.now() }));
@@ -1661,6 +1669,7 @@ export default function MarketProvider(
 
       ws.onopen = () => {
         watchStarted();
+        bnLastMsg = Date.now();
         if (settled) return;
         clearTimeout(timeoutTimer);
         if (!alive) return;
@@ -1682,6 +1691,7 @@ export default function MarketProvider(
         }, BN_STABLE_MS);
       };
       ws.onmessage = (e) => {
+        bnLastMsg = Date.now();
         try {
           const msg = JSON.parse(e.data);
           const order = msg.data?.o ?? msg.o;
@@ -1751,11 +1761,13 @@ export default function MarketProvider(
       bbWs = ws;
       ws.onopen = () => {
         watchStarted();
+        bbLastMsg = Date.now();
         if (!alive) return;
         bbAttempt = 0;
         ws.send(JSON.stringify({ op: 'subscribe', args: BB_LIQ_TOPICS }));
       };
       ws.onmessage = (e) => {
+        bbLastMsg = Date.now();
         try {
           const msg = JSON.parse(e.data);
           if (msg.op === 'subscribe') return; // subscription ack, not a liquidation
@@ -1796,15 +1808,26 @@ export default function MarketProvider(
 
     connectBN();
 
-    /* Back on the network, or the tab visible again: the active source's socket, if it is not OPEN, reconnects now with the backoff
-       reset, rather than serving out an offline wait. */
-    const kick = () => {
+    /* Back on the network, or the tab visible again: the active source's socket, if it is not OPEN or has said nothing for 30 s, reconnects
+       now with the backoff reset, rather than serving out an offline wait (the same rule as LiqFeed, lib/socketResume.ts). OPEN alone was
+       the only check, and a socket left OPEN but dead by a sleep kept the detector deaf. */
+    const kick = (quietMs?: number) => {
       if (!alive) return;
-      if (active === 'binance' && bnWs?.readyState !== WebSocket.OPEN) { dropSocket(bnWs); bnWs = null; bnRetries = 0; connectBN(); }
-      else if (active === 'bybit' && bbWs?.readyState !== WebSocket.OPEN) { dropSocket(bbWs); bbWs = null; bbAttempt = 0; connectBB(); }
+      const now = Date.now();
+      if (active === 'binance' && socketNeedsReconnect(bnWs?.readyState, bnLastMsg, now, quietMs)) { dropSocket(bnWs); bnWs = null; bnRetries = 0; connectBN(); }
+      else if (active === 'bybit' && socketNeedsReconnect(bbWs?.readyState, bbLastMsg, now, quietMs)) { dropSocket(bbWs); bbWs = null; bbAttempt = 0; connectBB(); }
     };
-    const offResume = onPageResume(kick);
-    const offOnline = onBackOnline(kick);
+    const offResume = onPageResume(() => kick());
+    const offOnline = onBackOnline(() => kick());
+    /* THE SAME CHECK WHILE THE PAGE IS VISIBLE, for a socket that dies without a close event while nobody leaves the tab. Only an OPEN socket
+       is judged here (a closed one is already on its own retry), and the limit is long: liquidations can be quiet for minutes, so ten
+       minutes of nothing at all is what reads as dead (the server collector's Binance limit, lib/liqCollector.ts). */
+    const LIQ_SILENT_MS = 10 * 60_000;
+    const silenceCheck = setInterval(() => {
+      if (document.hidden) return;
+      const ws = active === 'binance' ? bnWs : bbWs;
+      if (ws?.readyState === WebSocket.OPEN) kick(LIQ_SILENT_MS);
+    }, 30_000);
 
     // Cascade analyzer - check every 5s
     const analyzer = setInterval(() => {
@@ -1881,6 +1904,7 @@ export default function MarketProvider(
       setStore(s => (s.liqWatchSince == null ? s : { ...s, liqWatchSince: null }));
       offResume();
       offOnline();
+      clearInterval(silenceCheck);
       clearInterval(analyzer);
       if (bnRetryTimer) clearTimeout(bnRetryTimer);
       if (bbReconnectTimer) clearTimeout(bbReconnectTimer);
@@ -1979,9 +2003,11 @@ export default function MarketProvider(
 
     /* The price socket, back on the network or the tab visible again: if it is not OPEN, reconnect now with the backoff reset instead
        of serving out an offline wait (lib/reconnectDelay.ts). Detached first, so its onclose cannot queue a second attempt. */
+    /* Not OPEN, or OPEN and silent for 30 s (the ticker stream speaks every second, so 30 s of nothing is a dead socket): the same rule
+       as LiqFeed (lib/socketResume.ts). OPEN alone was the only check, and a socket a sleep had left OPEN but dead froze every price. */
     const kickPrices = () => {
       const ws = wsRef.current;
-      if (ws && ws.readyState === WebSocket.OPEN) return;
+      if (!socketNeedsReconnect(ws?.readyState, wsLastMsgRef.current, Date.now())) return;
       if (wsRetryRef.current) { clearTimeout(wsRetryRef.current); wsRetryRef.current = null; }
       retriesRef.current = 0;
       dropSocket(ws); wsRef.current = null;
@@ -1989,11 +2015,18 @@ export default function MarketProvider(
     };
     const offPriceResume = onPageResume(kickPrices);
     const offPriceOnline = onBackOnline(kickPrices);
+    /* The silence check while the page is visible: an OPEN price socket that has gone quiet is replaced without waiting for a resume. A socket
+       that is not OPEN is left to its own retry chain, so this never cuts its backoff short. */
+    const priceSilenceCheck = setInterval(() => {
+      if (document.hidden) return;
+      if (wsRef.current?.readyState === WebSocket.OPEN) kickPrices();
+    }, 15_000);
 
     return () => {
       offPriceResume();
       offPriceOnline();
       clearTimeout(cbFallbackTimer);
+      clearInterval(priceSilenceCheck);
       if (scannerRetryTimer.current) { clearTimeout(scannerRetryTimer.current); scannerRetryTimer.current = null; }
       intervals.forEach(clearInterval);
       document.removeEventListener('visibilitychange', onVisible);
