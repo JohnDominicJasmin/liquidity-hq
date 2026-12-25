@@ -132,6 +132,9 @@ export default function HypothesisTracker() {
   const [unsavedAnswer, setUnsavedAnswer] = useState<Partial<Hypothesis> & { id: string } | null>(null);
   /* M2: a half-written piece of evidence is kept per hypothesis until it is saved, so opening or closing a card no longer wipes it. */
   const evDraftsRef = useRef<Record<string, { content: string; source: string }>>({});
+  /* PM's review of #3615: the card open NOW (a save that finishes after the trader opened another card must not clear that card's boxes). */
+  const expandedRef = useRef<string | null>(null);
+  useEffect(() => { expandedRef.current = expandedId; }, [expandedId]);
 
   /* A FAILED READ IS RETRIED QUIETLY, twice (3 s, then 10 s), with the loading state kept, before the error line and its Retry button show. One failed
      read (a token not ready, a network blip) is the common case. */
@@ -245,6 +248,7 @@ export default function HypothesisTracker() {
   const [confirmHypothesisId, setConfirmHypothesisId] = useState<string | null>(null);
   const deleteHypothesis = (id: string) => setConfirmHypothesisId(id);
   const doDeleteHypothesis = async (id: string) => {
+    setCardError(null);
     const res = await apiFetch(`/api/hypotheses/${id}`, { method: 'DELETE' }).catch(() => null);
     if (res?.ok) {
       setHypotheses(prev => prev.filter(h => h.id !== id));
@@ -253,6 +257,7 @@ export default function HypothesisTracker() {
   };
 
   const updateStatus = async (id: string, status: string) => {
+    setCardError(null);
     const res = await apiFetch(`/api/hypotheses/${id}`, {
       method: 'PATCH',
       body: JSON.stringify({ status }),
@@ -272,7 +277,7 @@ export default function HypothesisTracker() {
         body: JSON.stringify({ type: evType, content: evContent, source: evSource || undefined }),
       });
       if (res.ok) {
-        setEvContent(''); setEvSource('');
+        if (expandedRef.current === hypothesisId) { setEvContent(''); setEvSource(''); }   // only the boxes of the card that was saved
         delete evDraftsRef.current[hypothesisId];   // M2: saved, so the draft goes
         await fetchEvidence(hypothesisId);
       } else setCardError({ id: hypothesisId, where: 'evidence', text: t('TG_BOT_SAVE_FAILED') });   // M2: a refused save says so; the text stays in the box
