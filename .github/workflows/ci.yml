@@ -988,6 +988,11 @@ jobs:
           LOCAL_API_URL: ${{ env.LOCAL_API_URL }}
           LOCAL_ANON_KEY: ${{ env.LOCAL_ANON_KEY }}
 
+      # QA (2026-12-25): the seed above copies what production serves today. Label migrations not applied to production yet are applied here, DEV block, local database only.
+      - name: Apply the label migrations newer than production
+        if: ${{ inputs.base_url == '' && !inputs.cloud_db }}
+        run: node qa/localdb/apply-label-migrations.mjs
+
       # Chromium only. Firefox and WebKit roughly triple install time, and this
       # app ships as a Chromium-based PWA plus a Capacitor Android shell, so
       # neither engine reflects a real user.
