@@ -696,7 +696,12 @@ export async function claimPendingForAccount(
     if (decision.payerEmail !== email) { await put(String(pb.reason ?? 'unknown')); out.refused.push('payer_email_changed'); continue; }
 
     const res = await grantOnce(sb, decision.paymentId, i.userId, decision, paidAt(orig.received_at, now, decision.add));
-    if (res.kind === 'granted') { out.granted++; continue; }
+    if (res.kind === 'granted') {
+      out.granted++;
+      // The same step as the webhook path (applyWhopDelivery): a renewing plan stops the account's older open memberships at their period end.
+      if (paymentRenews(event, env) === true) await stopSupersededMemberships(sb, i.userId, decision.membershipId, env).catch((e) => apiError('whop/grant', e));
+      continue;
+    }
     // Already applied by another path (the webhook or the hourly retry): the claim is spent, so it is NOT put back.
     if (res.kind === 'already_applied') continue;
     await put(String(pb.reason ?? 'unknown')); // nothing was granted: keep the claim so it is not lost
