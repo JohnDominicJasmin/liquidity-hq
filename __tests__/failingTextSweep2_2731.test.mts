@@ -86,7 +86,11 @@ interface World {
   period: { span: number; type: string };
 }
 const HOUR = { span: 1, type: 'hour' }, FOUR_HOUR = { span: 4, type: 'hour' };
-const GOOD = [['1700000000000', '1', '2', '0.5', '1.5', '10'], ['1700003600000', '1.5', '2.5', '1', '2', '11'], ['1700007200000', '2', '3', '1.5', '2.5', '12']];
+/* RE-ANCHORED 2026-12-25 (#3587 T5): kept candles that are BEHIND now raise the failure flag (so the retry and the notice happen); the three hourly bars are therefore built from the clock: the newest opened one hour ago, so the kept set is CURRENT and C1 keeps its meaning (nothing raised). BEHIND is cell C4. */
+const HOUR_MS = 3_600_000;
+const T_NEWEST = Math.floor(Date.now() / HOUR_MS) * HOUR_MS - HOUR_MS;
+const bars3 = (newestOpen: number) => [[String(newestOpen - 2 * HOUR_MS), '1', '2', '0.5', '1.5', '10'], [String(newestOpen - HOUR_MS), '1.5', '2.5', '1', '2', '11'], [String(newestOpen), '2', '3', '1.5', '2.5', '12']];
+let GOOD = bars3(T_NEWEST);
 
 function chartHarness(world: World) {
   const failedCalls: boolean[] = [];
@@ -113,6 +117,8 @@ function chartHarness(world: World) {
       ? { ok: true, json: async () => GOOD.map(r => [...r]), headers: { get: () => null } }
       : { ok: false, json: async () => ({}), headers: { get: () => null } },
     console: { error: () => {}, warn: () => {}, log: () => {} },
+    /* #3587 T5: keepLastGood reads the timeframe, its length and the settle time */
+    TF_MS: { '1h': 3_600_000, '4h': 14_400_000 }, tf: world.period === FOUR_HOUR ? '4h' : '1h', CLOSE_SKEW_MS: 3_000,
   };
   const getBarsFn = compileIn(GETBARS_SRC, scope) as (a: unknown) => Promise<void>;
   return {
@@ -179,14 +185,14 @@ test('C3. controls: an upstream that answers OK with a genuinely empty list is n
   assert.deepEqual(good.failedCalls, [false], 'a good load must clear the flag first and raise nothing');
 });
 
-test('S1. the chart raises the failure flag in exactly three places, none of them unguarded', () => {
+test('S1. the chart raises the failure flag in exactly four places, none of them unguarded', () => {
   const body = cutBody(CHART, GETBARS_ANCHOR, 'the chart getBars');
   const code = body.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
   const raises = [...code.matchAll(/markHistoryFailed\(true\)/g)];
-  assert.equal(raises.length, 3, `markHistoryFailed(true) is raised ${raises.length} time(s) in getBars, the rule names three (Bybit-only, all sources empty, the catch)`);
+  assert.equal(raises.length, 4, `markHistoryFailed(true) is raised ${raises.length} time(s) in getBars, the rule names four (Bybit-only, all sources empty, the catch, and KEPT candles that are behind now: #3587 T5)`);
   for (const m of raises) {
     const before = code.slice(Math.max(0, m.index! - 160), m.index!);
-    assert.match(before, /(keepLastGood\(\)|json === null|bars\.length === 0)/, `a failure flag is raised with no "nothing was kept / nothing came back" test in front of it: ...${JSON.stringify(before.slice(-90))}`);
+    assert.match(before, /(keepLastGood\(\)|json === null|bars\.length === 0|keptMs && newestOpen)/, `a failure flag is raised with no "nothing was kept / nothing came back" test in front of it: ...${JSON.stringify(before.slice(-90))}`);
   }
 });
 
