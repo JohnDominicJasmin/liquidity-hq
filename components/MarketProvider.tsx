@@ -116,6 +116,8 @@ export default function MarketProvider(
   const wsRetryRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   /* CVD divergence: 5-snapshot sliding window per coin */
   const cvdSnapsRef = useRef<Partial<Record<CoinId, Array<{ price: number; cvd: number }>>>>({});
+  /* O5: which venue each coin's trade sums came from last time (the agg-trades answer names the symbols Bybit answered for in viaFallback). */
+  const cvdSourceRef = useRef<Partial<Record<CoinId, 'binance' | 'bybit'>>>({});
   /* Whale dedup: track last seen aggTrade id per symbol */
   const lastAggIdRef = useRef<Partial<Record<CoinId, number>>>({});
   /* OI Trend: sliding window of last 4 OI + price readings per coin */
@@ -905,9 +907,10 @@ export default function MarketProvider(
       (async () => {
         /* The SERVER sums each coin's 200 trades (buy volume, sell volume, newest id, the whale-size trades) and sends only those: about 1 MB of raw trades became a few tens of KB (#1651). */
         let aggAll: Record<string, AggSummary> = {};
+        let viaBybit = new Set<string>();
         try {
           const r = await fetch('/api/market/agg-trades?limit=200&shape=summary');
-          if (r.ok) aggAll = (await r.json()).data ?? {};
+          if (r.ok) { const j = await r.json() as { data?: Record<string, AggSummary>; viaFallback?: unknown }; aggAll = j.data ?? {}; viaBybit = new Set(Array.isArray(j.viaFallback) ? j.viaFallback.filter((x): x is string => typeof x === 'string') : []); }
         } catch { /* every coin below then sees no trades and returns early */ }
 
         await Promise.allSettled(binanceCoins.map(async (coin) => {
@@ -933,6 +936,10 @@ export default function MarketProvider(
 
           lastAggIdRef.current[coin] = newLastId;
           const cvdValue = buyVol - sellVol;
+          /* O5: A SOURCE CHANGE STARTS THE COMPARISON AGAIN. Binance spot trades and the Bybit perpetual's are different markets with different volumes, so a divergence read across the switch compared the two venues, not a change in flow: that coin's stored snapshots are dropped. */
+          const source = viaBybit.has(sym) ? 'bybit' : 'binance';
+          if (cvdSourceRef.current[coin] && cvdSourceRef.current[coin] !== source) cvdSnapsRef.current[coin] = [];
+          cvdSourceRef.current[coin] = source;
 
           // CVD divergence: compare first vs last of 5-snapshot window
           let _newDiv: 'bullish' | 'bearish' | null = null;
