@@ -26,7 +26,7 @@ import { detectChannel, SR_BAND_PCT } from '@/lib/strategies/channel';
 import { psarArr, smaArr, type OHLCV } from '@/lib/strategyCore';
 import type { FormingSignal } from '@/lib/formingMarker';
 import Tip from '@/components/Tip';
-import { barsAfter, TF_MS } from '@/lib/candles';
+import { barsAfter, CLOSE_SKEW_MS, TF_MS, dropFormingBy } from '@/lib/candles';
 import { fetchBybitKlinesRetry } from '@/lib/bybitKlines';
 import { placeLiqLabels, type LiqLevel } from '@/lib/liqLayers';
 import { findIndicator, toCalcParams, DEFAULT_PANE_INDICATORS, type IndicatorEntry } from '@/lib/strategyRegistry';
@@ -1394,7 +1394,12 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
     const bars = emaBarsRef.current;
     const last = bars[bars.length - 1];
     if (last && last.timestamp === bar.timestamp) bars[bars.length - 1] = bar;
-    else bars.push(bar);
+    else {
+      bars.push(bar);
+      /* A NEW CANDLE MEANS THE ONE BEFORE IT CLOSED (PM's review, 2026-12-25): the structure markers and their Confluence vote were set only at load, so a break that happened later never
+         showed. Recomputed here on the closed candles (all but the new one); the live bars carry the full OHLC. */
+      if (last) paSetRef.current(detectStructureSignals(bars.slice(0, -1) as unknown as Parameters<typeof detectStructureSignals>[0]).slice(-PA_MAX));
+    }
     syncEmaRibbon();
   }, [syncEmaRibbon]);
 
@@ -2371,7 +2376,8 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
               // structure breaks, and older ones are history rather than
               // actionable - showing them all just recreates the chart clutter
               // the Arena signal-overload pass removed.
-              paSetRef.current(detectStructureSignals(bars).slice(-PA_MAX));
+              /* closed candles only (PM's review, 2026-12-25); the live handler recomputes at every close (upsertEmaBar) */
+              paSetRef.current(detectStructureSignals(dropFormingBy(bars, b => b.timestamp, TF_MS[tf] ?? 0, Date.now() - CLOSE_SKEW_MS)).slice(-PA_MAX));
               emaBarsRef.current = bars;
               syncEmaRibbon();
             }
