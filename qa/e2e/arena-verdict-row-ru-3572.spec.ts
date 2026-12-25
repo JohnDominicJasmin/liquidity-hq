@@ -7,7 +7,9 @@
  *   W  (ru 320, ru 360, dark and light)  the five cells do not fit side by side:
  *        W1 the row carries data-vfit="wrap";  W2 its height equals the --vrow-h it set on itself, within 1 px;  W3 the gap from the lowest verdict text to the market line is under 30 px (the PR measured 24);
  *        W4 two rows of three: the cells have exactly two distinct tops, three on the first;  W5 the row has no sideways overflow (scrollWidth <= clientWidth) and the page does not scroll sideways;
- *   O  (en, ko, zh at 320, 360, 390 and ru at 390)  "One line of five ... unchanged: same look, same 54 px":
+ *   E  (ru at 390)  the PR says one line of five at 390 (measured with Windows fonts). The runner's fonts are wider and the five Russian cells do not fit on one line there (dev and the head both wrap), so this case accepts either state and judges it by its own rule:
+ *        no data-vfit = O1-O3 below; data-vfit="wrap" = W1-W5 below. The strip the PR removes is judged either way.
+ *   O  (en, ko, zh at 320, 360, 390)  "One line of five ... unchanged: same look, same 54 px":
  *        O1 no data-vfit attribute;  O2 the row is 54 px (+-1);  O3 the cells share one top (one line);
  *   T  (every case) a leading mark ("▲", "▼") is on the line of its word: the mark's line box and the first letter's share a top (+-2 px). Cells without a mark are not judged; the number judged is printed. If the runner build shows no mark at all the case says so (that part is then not checked here);
  *   S  (LS-only, ru 320 and 360)  the row's own height does not move while the Russian words arrive: over every frame from the first one with the row to 5 s after load, the tallest and the shortest row height differ by at most 1 px (the PR: 66 px before, 0 after).
@@ -20,11 +22,11 @@ test.beforeEach(({}, ti) => { test.skip(ti.project.name === 'mobile', 'sets its 
 
 const say = (s: string) => console.log(s);
 type Lang = 'en' | 'ko' | 'zh' | 'ru';
-type Case = { lang: Lang; w: number; theme: 'dark' | 'light'; mode: 'cookie' | 'ls-only'; kind: 'W' | 'O' };
+type Case = { lang: Lang; w: number; theme: 'dark' | 'light'; mode: 'cookie' | 'ls-only'; kind: 'W' | 'O' | 'E' };
 const CASES: Case[] = [];
 for (const w of [320, 360]) for (const theme of ['dark', 'light'] as const) CASES.push({ lang: 'ru', w, theme, mode: 'cookie', kind: 'W' });
 for (const lang of ['en', 'ko', 'zh'] as const) for (const w of [320, 360, 390]) CASES.push({ lang, w, theme: 'dark', mode: 'cookie', kind: 'O' });
-CASES.push({ lang: 'ru', w: 390, theme: 'dark', mode: 'cookie', kind: 'O' });
+CASES.push({ lang: 'ru', w: 390, theme: 'dark', mode: 'cookie', kind: 'E' });   // E: either state is fine, but it must be a CORRECT one (see the header)
 for (const w of [320, 360]) CASES.push({ lang: 'ru', w, theme: 'dark', mode: 'ls-only', kind: 'W' });
 
 const SAMPLER = () => {
@@ -79,14 +81,15 @@ async function measure(browser: Browser, baseURL: string | undefined, c: Case) {
 }
 
 for (const c of CASES) {
-  test(`${c.lang} ${c.w} ${c.theme} ${c.mode}: ${c.kind === 'W' ? 'two rows of three, the height its words need' : 'one line, 54 px, unchanged'}`, async ({ browser, baseURL }) => {
+  test(`${c.lang} ${c.w} ${c.theme} ${c.mode}: ${c.kind === 'W' ? 'two rows of three, the height its words need' : c.kind === 'E' ? 'one line at 54 px or two rows at the height its words need' : 'one line, 54 px, unchanged'}`, async ({ browser, baseURL }) => {
     test.setTimeout(180_000);
     const m = await measure(browser, baseURL, c);
     say(`[VROW3572] ${c.lang} ${c.w} ${c.theme} ${c.mode}: ${JSON.stringify(m)}`);
     // T: a mark stays on its word's line (judged only where the build shows one)
     for (const k of m.marks) expect(Math.abs(k.markTop - k.letterTop), `T: in the "${k.id}" cell ("${k.text}") the mark is on a different line from its first word (mark top ${k.markTop}, letter top ${k.letterTop})`).toBeLessThanOrEqual(2);
     expect(m.pageScrollW, `the page scrolls sideways (${m.pageScrollW} > ${m.innerW})`).toBeLessThanOrEqual(m.innerW);
-    if (c.kind === 'W') {
+    const asWrap = c.kind === 'W' || (c.kind === 'E' && m.vfit === 'wrap');
+    if (asWrap) {
       expect(m.vfit, `W1: the five Russian cells do not fit on one line at ${c.w} px, so the row must carry data-vfit="wrap" (it has ${JSON.stringify(m.vfit)})`).toBe('wrap');
       const vh = parseFloat(m.vrowH);
       expect(Number.isFinite(vh), `W2: the row has no --vrow-h (${JSON.stringify(m.vrowH)}): the fit did not set the height it measured`).toBe(true);
