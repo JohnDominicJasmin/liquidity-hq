@@ -22,7 +22,7 @@
    times because they verified what they CHANGED rather than what the gate
    PROTECTS. That is why this sits here rather than only in a document. #873.
    ───────────────────────────────────────────────────────────────────── */
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { usePathname } from 'next/navigation';
 import MarketProvider from './MarketProvider';
 import NewsProvider from './NewsProvider';
@@ -96,6 +96,7 @@ const isDataFree = (pathname: string) => DATA_FREE_ROUTES.includes(pathname.leng
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const shellShownRef = useRef(false);   // W2: the full app has been on screen in this tab
   const config = useAppConfig();
   const [marketNeeded, setMarketNeeded] = useState(false);
   /* A TEST-ONLY WAY TO SEE THE SITE-WIDE ERROR SCREEN AFTER THE APP HAS LOADED (QA page 3, #3021): set window.__LHQ_QA_FORCE_GLOBAL_ERROR__ = true on any page, then reload nothing: the shell throws on its next render and
@@ -151,7 +152,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   // App-wide kill switch (see /ops/config). /ops itself is exempt (handled by
   // the branch above) so an owner can always reach the toggle to turn it back off.
-  if (config?.maintenanceMode) {
+  /* W2 (navigation plan): maintenance switched on while the app is open keeps the page mounted, hidden and inert, with the feeds off, under the maintenance
+     screen, so typed text without a draft is still there when it is switched off. A fresh load during maintenance gets the maintenance screen alone. */
+  const maintenance = !!config?.maintenanceMode;
+  if (maintenance && !shellShownRef.current) {
     return (
       <PostHogProvider>
         <LabelsProvider>
@@ -191,15 +195,18 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     );
   }
 
+  shellShownRef.current = true;
   return (
     <PostHogProvider>
       <LabelsProvider>
         <AuthProvider>
           <SettingsProvider>
-            <MarketProvider enabled={(marketNeeded || !isDataFree(pathname)) && (pathname !== '/' || landingFeedsReady)}>
+            <MarketProvider enabled={!maintenance && (marketNeeded || !isDataFree(pathname)) && (pathname !== '/' || landingFeedsReady)}>
               <NewsProvider>
                 <OnboardingProvider>
                   <GrokUsageProvider>
+                    {maintenance && <MaintenanceScreen />}
+                    <div hidden={maintenance} inert={maintenance} style={{ display: maintenance ? 'none' : 'contents' }}>
                     <LanguageSync />
                     <TabTitle />
                     <TimezoneSync />
@@ -222,6 +229,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                     <CookieConsent />
                     <SettingsSaveToast />
                     <OfflineNotice />
+                    </div>
                   </GrokUsageProvider>
                 </OnboardingProvider>
               </NewsProvider>
