@@ -76,6 +76,14 @@ export function buildVerdictCells(i: VerdictInputs): VerdictCell[] {
 /** The phone's shorter row names are the phone tabs' own names (approved Arena phone layout, 2026-12-22): Signals, Ribbon, Times, Strategy. */
 const PHONE_LABEL: Record<VerdictCell['id'], LabelKey> = { ai: 'ARENA_TAB_AI', confluence: 'ARENA_TAB_SIGNALS', ema: 'ARENA_TAB_RIBBON', timeframes: 'ARENA_TAB_TIMES', strategy: 'ARENA_TAB_STRATEGY' };
 
+/* A LEADING MARK STAYS WITH ITS WORD (PM, 2026-12-25: in Russian at 360 px the red triangle of "▼ Медвежий" stood alone on the line above its word). The mark, the space and the first word are one unbreakable piece; the text a
+ * screen reader or a test reads is unchanged. */
+function keepMark(text: string) {
+  const m = /^([^\p{L}\p{N}\s]+\s+)(\S+)([\s\S]*)$/u.exec(text);
+  if (!m) return text;
+  return <><span className="arena-verdict-keep">{m[1] + m[2]}</span>{m[3]}</>;
+}
+
 export default function ArenaVerdictRow({ coin, inputs, label, onOpenTab, onOpenCell }: { coin: string; inputs: Omit<VerdictInputs, 'confluence' | 'timeframes'>; label: string; onOpenTab: (tab: 'signals') => void; onOpenCell?: (id: VerdictCell['id']) => void }) {
   const confluence = useVerdict('confluence', coin);
   const timeframes = useVerdict('timeframes', coin);
@@ -100,7 +108,7 @@ export default function ArenaVerdictRow({ coin, inputs, label, onOpenTab, onOpen
       {cells.map(c => (
         <button key={c.id} type="button" className="arena-verdict" data-verdict={c.id} data-tone={c.tone} onClick={() => go(c)}>
           <span className="arena-verdict-label"><span className="arena-verdict-label-full">{c.label}</span><span className="arena-verdict-label-short">{inputs.t(PHONE_LABEL[c.id])}</span></span>
-          <span className="arena-verdict-text" data-short={c.short}>{c.text}</span>
+          <span className="arena-verdict-text" data-short={c.short}>{keepMark(c.text)}</span>
         </button>
       ))}
     </div>
