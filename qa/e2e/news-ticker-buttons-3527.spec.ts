@@ -59,3 +59,25 @@ for (const [w, h] of WIDTHS) test(`T ${w} px: the ticker buttons are whole insid
   }
   expect(bad, `ticker at ${w} px`).toEqual([]);
 });
+
+/* THE CUSTOMER'S FAILURE (PM, 25 Dec): our /api/news/recent answers 502 (its own read failed); NewsProvider must then read the table directly, so the bar and the /news cards still show the stories. The route is made to answer 502, the table read answers the fixture row, and both the ticker text and a news card must carry it. A planted fault (the fallback read removed) must turn this red. */
+for (const [w, h] of [[390, 844], [1280, 900]] as Array<[number, number]>) test(`ROUTE 502 ${w} px: the route fails and the stories still show from the table read`, async ({ page }) => {
+  test.skip(!SUPABASE_URL, 'NEXT_PUBLIC_SUPABASE_URL is unset: the news read cannot be intercepted');
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: w, height: h });
+  await page.addInitScript(() => { try { localStorage.removeItem('lhq_ticker_dismissed_ts'); localStorage.setItem('lhq_analytics_consent_v1', 'denied'); } catch { /* private */ } });
+  let routeAsked = 0, tableAsked = 0;
+  await page.route((u) => u.pathname === '/api/news/recent', (route) => { routeAsked++; return route.fulfill({ status: 502, contentType: 'application/json', body: JSON.stringify({ error: 'unavailable' }) }); });
+  await page.route((u) => u.href.includes('/rest/v1/') && /news\b/i.test(u.pathname), (route) => { tableAsked++; return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([ROW]) }); });
+  await page.goto('/news', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('.news-ticker', { timeout: 40_000 }).catch(() => {});
+  await page.waitForTimeout(2000);
+  const ticker = await page.locator('.news-ticker').first().innerText().catch(() => '');
+  const card = await page.locator('.ncard-grid-headline', { hasText: 'QA fixture' }).first().isVisible().catch(() => false);
+  await test.info().attach(`news-route-502-${w}px`, { body: await page.screenshot({ clip: { x: 0, y: 0, width: w, height: Math.min(h, 520) } }), contentType: 'image/png' });
+  console.log(`[ROUTE502] ${w}px: route asked ${routeAsked}, table asked ${tableAsked}; ticker text ${JSON.stringify(ticker.slice(0, 80))}; a news card shows the story ${card}`);
+  expect(routeAsked, 'CONTROL: the page never asked our route').toBeGreaterThan(0);
+  expect(tableAsked, 'the route failed and the page did not fall back to the table read').toBeGreaterThan(0);
+  expect(ticker, 'the bar does not carry the story after the route failed').toContain('QA fixture');
+  expect(card, 'no news card shows the story after the route failed').toBe(true);
+});
