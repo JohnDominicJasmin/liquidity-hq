@@ -37,13 +37,18 @@ interface Fail { cell: string; plan: string; coin: string; tf: string; strategy:
 const fails: Fail[] = []; const notes = new Map<string, number>(); const taxonomy = new Map<string, Map<string, number>>();
 const note = (k: string) => notes.set(k, (notes.get(k) ?? 0) + 1);
 
+/** A LAYER, THE WAY A PERSON PRESSES IT (#3498): from 981 px the layers are buttons in the chart toolbar (aria-pressed); below that they are the switches in the Strategy tab. The old version always looked for the panel switch; at 1280 that switch sits in the CLOSED panel, the click waited for it to become visible and every non-default layer cell hung 90 s (run 51820089492 and 11 more). */
+const LAYER_TOOLBAR: Record<string, RegExp> = { 'S/R': /^\s*S\/R/i, 'EMA ribbon': /^\s*EMA ribbon/i, RSI: /^\s*RSI/i, 'Liq clusters': /^\s*Liq/i };
 async function setSwitch(page: Page, name: string, want: boolean): Promise<string | null> {
-  const chip = page.locator('button[role="switch"]').filter({ hasText: new RegExp(`^\\s*${name}\\s*$`, 'i') }).first();
+  const tb = page.locator('[data-arena-part="chart-controls"] button, .klc-tool-btn').filter({ hasText: LAYER_TOOLBAR[name] }).first();
+  let chip = tb; let inToolbar = true;
+  if (!(await tb.isVisible().catch(() => false))) { await openStrategyPanel(page); inToolbar = false; chip = page.locator('button[role="switch"]').filter({ hasText: new RegExp(`^\\s*${name}\\s*$`, 'i') }).first(); }
   if (!(await chip.count())) return `no ${name} switch`;
   if (/arena-deep-locked/.test((await chip.getAttribute('class')) ?? '')) { note(`locked-switch:${name}`); return 'LOCKED'; }
   if (await chip.isDisabled()) return want ? `${name} switch disabled (not drawn on this coin)` : null;
-  const on = (await chip.getAttribute('aria-checked')) === 'true';
-  if (on !== want) { await chip.click(); await page.waitForTimeout(250); }
+  const on = ((await chip.getAttribute('aria-pressed')) ?? (await chip.getAttribute('aria-checked'))) === 'true';
+  note(inToolbar ? 'layer-via-toolbar' : 'layer-via-panel');
+  if (on !== want) { await chip.scrollIntoViewIfNeeded({ timeout: 5_000 }).catch(() => {}); await chip.click({ timeout: 10_000 }); await page.waitForTimeout(250); }   /* a covered or hidden button fails in 10 s with the reason, it does not hang the cell */
   return null;
 }
 async function setStructure(page: Page, want: boolean) {
