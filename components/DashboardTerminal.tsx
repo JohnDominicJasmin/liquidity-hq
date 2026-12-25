@@ -205,7 +205,9 @@ function TCoinSidebar() {
           else if (label)   sig = { text: label, col: 'var(--txt3)' };
         }
         if (!sig && d?.oiTrend === 'weak_up')   sig = { text: t('DASH_SIDEBAR_SIG_SHORTS_CLOSING'),   col: 'var(--amber)' };
-        if (!sig && d?.oiTrend === 'weak_down')  sig = { text: t('DASH_SIDEBAR_SIG_BUYERS_PROFIT'),   col: 'var(--txt3)' };
+        /* I3 (release review): open interest falling while the coin falls is longs closing, the "Long exits" the cards on this page say; "Selling into
+           strength" is only for a coin that is up while open interest falls. */
+        if (!sig && d?.oiTrend === 'weak_down')  sig = { text: d.change != null && d.change < 0 ? t('OI_1H_SIGNAL_LONG_EXITS') : t('DASH_SIDEBAR_SIG_BUYERS_PROFIT'),   col: 'var(--txt3)' };
         if (!sig && d?.fundingRate != null && d.fundingRate !== 0) {
           const fr = d.fundingRate * 100;
           const fb = fundingBandOf(d.fundingRate);   // the one band set (lib/fundingBands.ts)
