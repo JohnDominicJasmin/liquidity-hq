@@ -386,7 +386,7 @@ function Inner() {
 
   /* Thesis Tracker state */
   /* Saved to the account, with the browser copy as the offline cache (lib/useAccountNotes.ts). */
-  const { notes: theses, save: saveTheses, saveFailed: thesesUnsaved, retry: retryTheses, show: showTheses, current: currentTheses } = useAccountNotes<TradeThesis>('theses', THESES_NAME, user?.id);
+  const { notes: theses, save: saveTheses, saveFailed: thesesUnsaved, retry: retryTheses, show: showTheses, current: currentTheses, reread: rereadTheses } = useAccountNotes<TradeThesis>('theses', THESES_NAME, user?.id);
   const [showThesisForm,   setShowThesisForm]   = useState(false);
   const [checkingThesisId, setCheckingThesisId] = useState<string | null>(null);
   // #1168: checkThesisHealth used to fail silently on a non-403 !res.ok (a
@@ -405,7 +405,7 @@ function Inner() {
   const [shadowError,    setShadowError]    = useState<string | null>(null);
 
   /* Rule Engine state */
-  const { notes: rules, save: persistRules, saveFailed: rulesUnsaved, retry: retryRules, show: showRules, current: currentRules } = useAccountNotes<TradingRule>('rules', RULES_NAME, user?.id);
+  const { notes: rules, save: persistRules, saveFailed: rulesUnsaved, retry: retryRules, show: showRules, current: currentRules, reread: rereadRules } = useAccountNotes<TradingRule>('rules', RULES_NAME, user?.id);
   const undo = useUndoDelete();
   const [ruleField,    setRuleField]    = useState<RuleField>('coin');
   const [ruleOp,       setRuleOp]       = useState<RuleOperator>('is');
@@ -508,7 +508,7 @@ function Inner() {
     loadTrades();
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (accountReadTick > 0) loadTrades(); }, [accountReadTick]); // eslint-disable-line react-hooks/exhaustive-deps
-  useRefetchOnResume(() => { void loadTrades(true); }, 60_000);
+  useRefetchOnResume(() => { void loadTrades(true); rereadTheses(); rereadRules(); }, 60_000);   // B3: the theses and the rules are read again with the trades
 
 
   const addRule = (partial: Omit<TradingRule, 'id'>) => {
@@ -741,7 +741,8 @@ function Inner() {
       }
       const feedback = json.analysis ?? '';
       const score    = extractScore(feedback);
-      const updated  = theses.map(th => th.id === thesis.id
+      /* B3: the list as it is NOW, not as it was when the check was tapped: a thesis added, edited or deleted while the check ran is kept. */
+      const updated  = currentTheses().map(th => th.id === thesis.id
         /* NO SCORE IN THE ANSWER CLEARS THE OLD ONE (path 10 hunt): when no assumption could be judged the check says "n/a", and the score from an earlier check must not stay on the card under today's date. */
         ? { ...th, lastFeedback: feedback, lastScore: score, lastScoreDate: score !== undefined ? localDateString() : undefined }
         : th,

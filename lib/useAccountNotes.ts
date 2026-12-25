@@ -131,5 +131,8 @@ export function useAccountNotes<N extends { id: string }>(kind: NotesKind, cache
   /** What is on screen right now, for a delete that is saved only when its Undo time is over. */
   const current = useCallback(() => latest.current, []);
 
-  return { notes, save, saveFailed, retry, show, current };
+  /** Read the account again (B3: when the tab comes back after a while, as the trades are), so a change made on another device shows here. The usual rules apply: unsent changes on this browser are sent, not replaced. */
+  const reread = useCallback(() => { const forUser = owner.current; if (forUser) void sync(forUser); }, [sync]);
+
+  return { notes, save, saveFailed, retry, show, current, reread };
 }
