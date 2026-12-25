@@ -46,7 +46,7 @@ function findFire(id: string, want: 'buy' | 'sell'): Found | null {
 }
 
 type Ov = { name: string; points?: Array<{ timestamp: number }>; extendData?: { dir?: string; past?: boolean; forming?: boolean } };
-type Snap = { strategy: string | null; candles: Array<{ timestamp: number }>; overlays: Ov[] };
+type Snap = { strategy: string | null; candles: Array<{ timestamp: number; open?: number; high?: number; low?: number; close?: number; volume?: number }>; overlays: Ov[] };
 const snap = (page: Page) => page.evaluate(() => ((window as unknown as { __LHQ_QA_CHART__?: { get: () => unknown } }).__LHQ_QA_CHART__?.get() ?? null)) as Promise<Snap | null>;
 
 test('A1b: every strategy at a candle where it fires a Buy and a Sell (recorded real candles)', async ({ browser }) => {
@@ -100,6 +100,15 @@ test('A1b: every strategy at a candle where it fires a Buy and a Sell (recorded 
       const marks = s.overlays.filter((o) => o.name === 'strategyMarker');
       /* the HOLLOW mark on the live, still forming candle (from the test price feed) is not the detector's call: counted apart */
       const forming = marks.filter((m) => !m.extendData?.past && m.extendData?.forming).length;
+      if (forming > 0) {
+        /* WHAT IS THE HOLLOW MARK? (PM, 25 Dec) The page's own running candle is appended to the recorded closed candles. Feed the detector those closed candles plus that running candle, as if it had closed: if it fires there, the hollow mark is the rule on the page's data and the expectation was wrong; if it does not, it is an app defect. */
+        const bar = s.candles[s.candles.length - 1]; const lastRec = all[f.k];
+        if (bar && bar.close != null && bar.timestamp > lastRec.time) {
+          const asClosed = [...closed, { time: bar.timestamp, open: bar.open!, high: bar.high!, low: bar.low!, close: bar.close!, volume: bar.volume ?? 0 }];
+          const r2 = def.detect(asClosed, cx);
+          console.log(`[A1b] ${f.id} ${f.dir} ${f.coin} ${f.tf}: running candle ${new Date(bar.timestamp).toISOString()} O ${bar.open} H ${bar.high} L ${bar.low} C ${bar.close}; last recorded candle ${new Date(lastRec.time).toISOString()} close ${lastRec.close} (${Math.round((bar.timestamp - lastRec.time) / tfMs)} candles later, price change ${(((bar.close! / lastRec.close) - 1) * 100).toFixed(2)} percent); the detector on the recorded candles plus that candle as closed says ${r2.verdict}`);
+        }
+      }
       const liveAct = marks.filter((m) => !m.extendData?.past && !m.extendData?.forming).map((m) => `${m.extendData?.dir}:${m.points?.[0]?.timestamp}`);
       const pastAct = marks.filter((m) => m.extendData?.past).map((m) => `${m.extendData?.dir}:${m.points?.[0]?.timestamp}`);
       const boxAct = s.overlays.some((o) => o.name === 'positionBox'); const boxExp = !!strategyCallFrom(read.overlay as never);

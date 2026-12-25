@@ -7,7 +7,6 @@ import { findStrategy } from '../../lib/strategies/index.ts';
 import { candlesWanted } from '../../lib/strategies/types.ts';
 import { strategyUnavailable } from '../../lib/strategies/availability.ts';
 import { recentSignals, withWatchedDrawing } from '../../lib/strategies/chartDrawings.ts';
-import { strategyCallFrom } from '../../lib/readOnChart.ts';
 import { TF_MS, CLOSE_SKEW_MS, dropForming } from '../../lib/candles.ts';
 
 /* ARENA LAUNCH GATE A1 (#1413): SIGNALS ARE RIGHT. For every strategy of the picker, BTC / ETH / SOL, 15m / 1h / 4h / 1d: the marks the chart draws (the live one and the past ones) and the call box equal the DETECTOR'S OWN result on the same candles.
@@ -72,13 +71,13 @@ for (const [coin, sym] of COINS) test(`A1 ${coin}: every strategy against the de
         const marks = s.overlays.filter((o) => o.name === 'strategyMarker');
         const liveAct = marks.filter((m) => !m.extendData?.past).map((m) => `${m.extendData?.dir}:${m.points?.[0]?.timestamp}`);
         const pastAct = marks.filter((m) => m.extendData?.past).map((m) => `${m.extendData?.dir}:${m.points?.[0]?.timestamp}`);
-        const boxAct = s.overlays.some((o) => o.name === 'positionBox'); const boxExp = !!strategyCallFrom(read.overlay as never);   // the chart draws the call box only when the overlay carries an entry and a stop (lib/readOnChart.ts), which not every strategy emits
+        const boxAct = s.overlays.some((o) => o.name === 'positionBox'); const boxExp = read.verdict !== 'wait';
         const problems: string[] = [];
         if (s.strategy !== id) problems.push(`the chart says strategy ${s.strategy}`);
         if (JSON.stringify(liveAct) !== JSON.stringify(liveExp)) problems.push(`live mark ${JSON.stringify(liveAct)} vs detector ${JSON.stringify(liveExp)}`);
         const prefix = pastAct.every((x) => pastAll.includes(x)) && pastAll.slice(0, pastAct.length).join() === pastAct.slice().sort((a, b) => pastAll.indexOf(a) - pastAll.indexOf(b)).join();
         if (!prefix) problems.push(`past marks ${JSON.stringify(pastAct)} are not the detector's newest ${pastAct.length} of ${JSON.stringify(pastAll)}`);
-        if (boxAct !== boxExp) problems.push(`call box ${boxAct ? 'drawn' : 'absent'} but the overlay ${boxExp ? 'carries' : 'carries no'} entry and stop`);
+        if (boxAct !== boxExp) problems.push(`call box ${boxAct ? 'drawn' : 'absent'} but the verdict is ${read.verdict}`);
         compared++;
         console.log(`[A1] ${tag}: verdict ${read.verdict}; live ${liveAct.length}/${liveExp.length}, past ${pastAct.length}/${pastAll.length}, box ${boxAct}/${boxExp}: ${problems.length ? 'DIFF ' + problems.join(' ; ') : 'OK'}`);
         if (problems.length) diffs.push(`${tag}: ${problems.join(' ; ')}`);
