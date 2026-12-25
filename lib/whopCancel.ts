@@ -144,3 +144,25 @@ export async function billingWhopMembershipsByEmail(email: string, env: Env = pr
     return null;
   }
 }
+
+/* #1630 N4: CLOSE THE TWO FOUNDING PLANS ON WHOP once the 50th founding place is taken, so a saved founding checkout link stops selling. Each plan
+   (its id from WHOP_PLAN_ID_FOUNDING_MONTHLY / _ANNUAL) is set to stock 0 and hidden. True only when Whop accepted both; false when there is no
+   API key, no plan id, or Whop refused, and the caller then alerts so a person closes them by hand. It never touches a membership: everyone who
+   already paid keeps their plan. */
+export async function closeFoundingPlans(env: Env = process.env): Promise<boolean> {
+  const key = whopApiKey(env);
+  const ids = [env.WHOP_PLAN_ID_FOUNDING_MONTHLY, env.WHOP_PLAN_ID_FOUNDING_ANNUAL].map(s => (s ?? '').trim());
+  if (!key || ids.some(id => !/^plan_[A-Za-z0-9]+$/.test(id))) return false;
+  try {
+    const results = await Promise.all(ids.map(id => fetch(`${whopApiBase(env)}/plans/${id}`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${key}`, 'Api-Version-Date': API_VERSION_DATE, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ stock: 0, unlimited_stock: false, visibility: 'hidden' }),
+      cache: 'no-store',
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    })));
+    return results.every(r => r.ok);
+  } catch {
+    return false;
+  }
+}

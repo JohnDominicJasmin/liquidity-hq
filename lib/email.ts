@@ -160,6 +160,36 @@ export async function sendAdminAddedEmail(args: AdminAddedArgs): Promise<boolean
   }
 }
 
+/* #1630 N4: sent when a founding place is taken at or past the 50th, to the operations recipients. `closed` says whether the server closed the two
+   founding plans on Whop itself; when it could not, the person reading this closes them by hand. Nobody who paid is refused either way. */
+export async function sendFoundingPlacesAlertEmail(args: { taken: number; seats: number; closed: boolean }): Promise<boolean> {
+  const apiKey = process.env.BREVO_API_KEY;
+  const from = process.env.BREVO_SENDER_EMAIL;
+  const to = spikeAlertRecipients();
+  if (!apiKey || !from || to.length === 0) return false;
+  const what = args.closed
+    ? 'The server closed the two founding plans on Whop. The site sells the standard price.'
+    : 'The server could NOT close the two founding plans on Whop. Close (hide and set stock 0 on) both founding plans in Whop now; the site already sells the standard price.';
+  const html = `
+    <div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5;color:#111;max-width:520px">
+      <h2 style="margin:0 0 12px;font-size:18px">Founding places full</h2>
+      <p style="margin:0 0 12px">Founding places taken: ${args.taken} of ${args.seats}.</p>
+      <p style="margin:0 0 12px">${what}</p>
+      <p style="margin:0 0 12px">Everyone who paid keeps their price and has Pro.</p>
+    </div>`;
+  try {
+    const res = await brevoFetch({
+      method: 'POST',
+      headers: { 'api-key': apiKey, 'Content-Type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({ sender: { name: `${APP_NAME} Ops`, email: from }, to: to.map(email => ({ email })), subject: `${APP_NAME}: founding places full`, htmlContent: html }),
+      signal: AbortSignal.timeout(8000),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 /* Sent by lib/aiCapAlert the first time a day that a site-wide AI cap refuses calls. Same owner recipient list as the other operations notices. */
 export async function sendAiCapAlertEmail(args: { kind: 'global_free' | 'global' | 'fuse'; day: string }): Promise<boolean> {
   const apiKey = process.env.BREVO_API_KEY;

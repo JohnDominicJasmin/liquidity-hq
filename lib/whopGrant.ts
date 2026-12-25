@@ -452,8 +452,18 @@ export async function grantOnce(sb: Admin, paymentId: string, accountId: string,
   if (d.plan.startsWith('founding_')) {
     const place = await takeFoundingPlace(sb, accountId);
     if (place === 'error') apiError('whop/grant', new Error(`payment ${paymentId} granted on a founding plan, but its founding place could not be written: the count is now one short`));
-    // Said once: only when the place just written is the one that makes it FOUNDING_SEATS, never on a renewal or a later switch.
-    if (place === 'new' && (await foundingSeatsTaken(sb)) === FOUNDING_SEATS) apiError('whop/grant', new Error(`FOUNDING PLACES FULL (${FOUNDING_SEATS} of ${FOUNDING_SEATS}): close the two founding plans on Whop now, the site already sells the standard price`));
+    /* N4: on every NEW place at or past FOUNDING_SEATS (two payments at the same moment can both read 51, so not "exactly 50"; a renewal or a
+       switch writes no new place and says nothing): close the two founding plans on Whop, and tell the operations recipients either way. */
+    const taken = place === 'new' ? await foundingSeatsTaken(sb) : null;
+    // A count that cannot be read after a new place is reported too: it may be the one that fills the places.
+    if (place === 'new' && taken === null) apiError('whop/grant', new Error(`payment ${paymentId}: a new founding place was written but the count could not be read - check whether the founding places are full`));
+    if (taken !== null && taken >= FOUNDING_SEATS) {
+      // Loaded here, only on this rare path, so the grant's own imports stay as they were.
+      const [{ closeFoundingPlans }, { sendFoundingPlacesAlertEmail }] = await Promise.all([import('@/lib/whopCancel'), import('@/lib/email')]);
+      const closed = await closeFoundingPlans();
+      apiError('whop/grant', new Error(`FOUNDING PLACES FULL (${taken} of ${FOUNDING_SEATS}): the founding plans were ${closed ? 'closed on Whop' : 'NOT closed on Whop - close them by hand now'}`));
+      await sendFoundingPlacesAlertEmail({ taken, seats: FOUNDING_SEATS, closed });
+    }
   }
   return res;
 }

@@ -24,7 +24,9 @@ export async function GET(req: NextRequest) {
   if (token) {
     try {
       const { data: { user } } = await getUserCompat(token);
-      if (user) foundingRunning = await isRunningFoundingMember(sb, user.id);
+      // A token sent but not matched to a user (expired, signed out elsewhere) is unknown, never "signed out": nothing opens (401, the page renews the sign-in).
+      if (!user) return NextResponse.json({ error: 'sign in again', code: 'SIGN_IN_AGAIN' }, { status: 401, headers: { 'Cache-Control': 'no-store' } });
+      foundingRunning = await isRunningFoundingMember(sb, user.id);
     } catch { foundingRunning = null; }
   }
   // A signed-in person whose plan cannot be read: unknown, so nothing opens (a founding member must not be offered the standard price).
