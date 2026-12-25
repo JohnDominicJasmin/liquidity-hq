@@ -26,7 +26,7 @@ test.beforeEach(({}, ti) => { test.skip(ti.project.name === 'mobile', 'sets its 
 
 const TAG = '[KB3570]';
 const VPS: Array<[number, number]> = [[390, 844], [360, 800]];
-const MODES = ['out', 'pro'] as const;
+const MODES = ['out', 'pro', 'free'] as const;
 type Mode = (typeof MODES)[number];
 const ARENA = '/arena?coin=btc&tf=15m';
 /* the four timeframes behind the arrow, in the order the approved picture lists them */
@@ -52,7 +52,7 @@ async function openPhone(browser: Browser, mode: Mode, w: number, h: number): Pr
     await ctx.addInitScript(init);
     return { ctx, page: await ctx.newPage() };
   }
-  const ctx = await signedInContext(browser, 'a', { viewport: { width: w, height: h }, theme: 'dark', context: { hasTouch: true, isMobile: true } });
+  const ctx = await signedInContext(browser, mode === 'free' ? 'b' : 'a', { viewport: { width: w, height: h }, theme: 'dark', context: { hasTouch: true, isMobile: true } });
   await ctx.addInitScript(init);
   const page = await ctx.newPage();
   await installPaidAiFence(page);
@@ -154,7 +154,7 @@ async function enterOpens(page: Page, opener: Locator, kind: 'tf' | 'layers') {
 for (const mode of MODES) for (const [w, h] of VPS) {
   const vp = `${w}x${h}`;
   test(`KB3570 ${mode} ${vp} dark: K1 Tab reaches the arrow, then Layers, then Fullscreen`, async ({ browser }) => {
-    test.skip(mode === 'pro' && !AUTH_READY, AUTH_SKIP_REASON);
+    test.skip(mode !== 'out' && !AUTH_READY, AUTH_SKIP_REASON);
     test.setTimeout(300_000);
     const { say, info, bad } = checks(`${mode} ${vp} dark`);
     const { ctx, page } = await openPhone(browser, mode, w, h);
@@ -190,7 +190,8 @@ for (const mode of MODES) for (const [w, h] of VPS) {
       const buttons = nodesOf(rest, 'button');
       say('SR the arrow and Layers are buttons with a name in the tree, not expanded at rest', [arrow.name, layers.name].every((n) => buttons.some((b) => b.name === n && !b.expanded)), { buttons: buttons.map((b) => b.name) });
       say('SR aria-expanded is "false" at rest on the arrow and on Layers', (await arrowBtn(page).getAttribute('aria-expanded')) === 'false' && (await layersBtn(page).getAttribute('aria-expanded')) === 'false', { arrow: await arrowBtn(page).getAttribute('aria-expanded'), layers: await layersBtn(page).getAttribute('aria-expanded') });
-      info('SR aria-haspopup on the two buttons (the popup is role=dialog; "true" tells a screen reader a menu opens)', { arrow: await arrowBtn(page).getAttribute('aria-haspopup'), layers: await layersBtn(page).getAttribute('aria-haspopup') });
+      const popA = await arrowBtn(page).getAttribute('aria-haspopup'); const popL = await layersBtn(page).getAttribute('aria-haspopup');
+      say('SR aria-haspopup on the two buttons says "dialog" (the popup is role=dialog; "true" or "menu" tells a screen reader a menu opens)', popA === 'dialog' && popL === 'dialog', { arrow: popA, layers: popL });
       expect(bad, `checks BROKEN (${mode} ${vp}):\n${bad.join('\n')}`).toEqual([]);
     } finally { await ctx.close().catch(() => {}); }
   });
@@ -200,7 +201,7 @@ for (const mode of MODES) for (const [w, h] of VPS) {
 for (const mode of MODES) for (const [w, h] of VPS) {
   const vp = `${w}x${h}`;
   test(`KB3570 ${mode} ${vp} dark: K2 the timeframe list opens with Enter, Tab walks its rows, Escape closes it and gives the focus back to the arrow`, async ({ browser }) => {
-    test.skip(mode === 'pro' && !AUTH_READY, AUTH_SKIP_REASON);
+    test.skip(mode !== 'out' && !AUTH_READY, AUTH_SKIP_REASON);
     test.setTimeout(300_000);
     const { say, info, bad } = checks(`${mode} ${vp} dark`);
     const { ctx, page } = await openPhone(browser, mode, w, h);
@@ -217,6 +218,14 @@ for (const mode of MODES) for (const [w, h] of VPS) {
       expect(opened.shown, 'the timeframe list did not open').toBe(true);
       say('K2 focus moves into the list, onto its first row', opened.inside && opened.stop.menuKind === 'tf' && opened.stop.row === 0, { focus: brief(opened.stop) });
       say('K2 Layers is still "false" while the timeframe list is open (one list at a time)', (await layersBtn(page).getAttribute('aria-expanded')) === 'false', { layers: await layersBtn(page).getAttribute('aria-expanded') });
+      /* Shift+Tab from the first row goes back to the arrow that opened the list (PM: not to the toolbar's last button); the list stays open (no trap, not modal) */
+      await page.keyboard.press('Shift+Tab');
+      const sBack2 = await stopOf(page);
+      say('K2 Shift+Tab from the first row puts the focus back on the arrow, and the list stays open', isArrow(sBack2) && (await menuOf(page).count()) === 1, { focus: brief(sBack2), lists: await menuOf(page).count() });
+      await page.keyboard.press('Escape'); await until(async () => (await menuOf(page).count()) === 0);
+      if (!isArrow(await stopOf(page))) await arrowBtn(page).focus();
+      const reopened2 = await enterOpens(page, arrowBtn(page), 'tf');
+      expect(reopened2.shown, 'the timeframe list did not open again after the Shift+Tab check').toBe(true);
 
       /* the list in the accessibility tree */
       const open = await treeOf(bar(page)); printTree(`${mode} ${vp} dark`, 'the toolbar with the timeframe list open', open);
@@ -273,7 +282,7 @@ for (const mode of MODES) for (const [w, h] of VPS) {
 for (const mode of MODES) for (const [w, h] of VPS) {
   const vp = `${w}x${h}`;
   test(`KB3570 ${mode} ${vp} dark: K3 the Layers list opens with Enter, Tab walks its rows, its switches have names and states, Escape closes it and gives the focus back to Layers`, async ({ browser }) => {
-    test.skip(mode === 'pro' && !AUTH_READY, AUTH_SKIP_REASON);
+    test.skip(mode !== 'out' && !AUTH_READY, AUTH_SKIP_REASON);
     test.setTimeout(300_000);
     const { say, info, bad } = checks(`${mode} ${vp} dark`);
     const { ctx, page } = await openPhone(browser, mode, w, h);
@@ -290,6 +299,13 @@ for (const mode of MODES) for (const [w, h] of VPS) {
       expect(opened.shown, 'the Layers list did not open').toBe(true);
       say('K3 focus moves into the list, onto its first enabled row', opened.inside && opened.stop.menuKind === 'layers' && opened.stop.row === 0, { focus: brief(opened.stop) });
       say('K3 the arrow is still "false" while the Layers list is open (one list at a time)', (await arrowBtn(page).getAttribute('aria-expanded')) === 'false', { arrow: await arrowBtn(page).getAttribute('aria-expanded') });
+      await page.keyboard.press('Shift+Tab');
+      const sBack3 = await stopOf(page);
+      say('K3 Shift+Tab from the first row puts the focus back on Layers, and the list stays open', isLayers(sBack3) && (await menuOf(page).count()) === 1, { focus: brief(sBack3), lists: await menuOf(page).count() });
+      await page.keyboard.press('Escape'); await until(async () => (await menuOf(page).count()) === 0);
+      if (!isLayers(await stopOf(page))) await layersBtn(page).focus();
+      const reopened3 = await enterOpens(page, layersBtn(page), 'layers');
+      expect(reopened3.shown, 'the Layers list did not open again after the Shift+Tab check').toBe(true);
 
       /* what is in the list, read from the page and from the accessibility tree */
       const list = menuOf(page).first();
@@ -310,6 +326,9 @@ for (const mode of MODES) for (const [w, h] of VPS) {
       say('SR no two switches have the same name', new Set(at.map((s) => s.name)).size === at.length, { names: at.map((s) => s.name) });
       say('SR the tree reports each switch on or off as aria-checked says', at.length === dom.length && at.every((s, i) => s.checked === (dom[i].checked === 'true')), { tree: at.map((s) => s.checked), attribute: dom.map((s) => s.checked) });
       say('SR the tree names are the words on the rows', at.length === dom.length && at.every((s, i) => s.name.includes(dom[i].text) && dom[i].text.length > 0), { tree: at.map((s) => s.name), words: dom.map((s) => s.text) });
+      const lockedRows = dom.map((s, i) => ({ name: at[i]?.name ?? s.text, locked: s.locked, says: /\bPro\b/.test(at[i]?.name ?? '') })).filter((x) => x.locked);
+      if (mode === 'free') say('SR a Free account sees at least one locked Layers switch (otherwise the next check proves nothing)', lockedRows.length >= 1, { dom: dom.map((s) => ({ text: s.text, locked: s.locked, disabled: s.disabled })) });
+      say('SR every locked Layers switch says it is Pro in its name (the lock icon is drawn only)', lockedRows.every((x) => x.says), { lockedRows });
       info('SR the rows that are locked or disabled, and what a screen reader hears of it', dom.map((s, i) => ({ name: at[i]?.name ?? s.text, locked: s.locked, disabled: s.disabled, nameSaysPro: /pro|locked|upgrade|plan/i.test(at[i]?.name ?? s.text), checkedInTree: at[i]?.checked ?? null })).filter((x) => x.locked || x.disabled));
 
       /* (3) Tab goes through every enabled row, in DOM order and from top to bottom */
