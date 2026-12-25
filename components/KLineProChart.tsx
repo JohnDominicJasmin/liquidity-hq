@@ -2665,8 +2665,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
                 backfilling = false;
                 const queued = held.sort((a, b) => a.timestamp - b.timestamp); held = [];
                 // C1 (PM's review of #3587): after a coin or timeframe switch this load is cancelled; its held frames belong to the old chart and are dropped.
-                if (cancelled) return;
-                for (const bar of queued) {
+                for (const bar of cancelled ? [] : queued) {
                   if (bar.timestamp < lastBarTsRef.current) continue;
                   lastCloseRef.current = bar.close;
                   lastBarTsRef.current = bar.timestamp;
@@ -2900,8 +2899,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
                 backfilling = false;
                 const queued = held.sort((a, b) => a.timestamp - b.timestamp); held = [];
                 // C1 (PM's review of #3587): after a coin or timeframe switch this load is cancelled; its held frames belong to the old chart and are dropped.
-                if (cancelled) return;
-                for (const bar of queued) {
+                for (const bar of cancelled ? [] : queued) {
                   if (bar.timestamp < lastBarTsRef.current) continue;
                   lastCloseRef.current = bar.close;
                   lastBarTsRef.current = bar.timestamp;
