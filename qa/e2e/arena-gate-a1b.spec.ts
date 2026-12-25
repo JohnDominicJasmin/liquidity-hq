@@ -67,6 +67,17 @@ test('A1b: every strategy at a candle where it fires a Buy and a Sell (recorded 
     else await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(slice) });
   });
   await page.route(/\/api\/price-alerts/, async (r) => (r.request().method() === 'GET' ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ alerts: [] }) }) : r.fallback()));
+  /* the same routes on a page with NO live price feed */
+  const quiet = await ctx.newPage(); await installPaidAiFence(quiet);
+  await quiet.routeWebSocket(/stream\.binance\.com|fstream\.binance\.com/, (ws) => { void ws.close(); });
+  await quiet.route(/\/api\/market\/klines\?/, async (r) => {
+    const q = new URL(r.request().url()).searchParams; const iv = IV[q.get('interval') ?? '']; const symbol = q.get('symbol') ?? ''; const full = iv && REC[symbol] ? REC[symbol][iv] : undefined;
+    if (!full) return r.fallback();
+    const rows = cut && cut.sym === symbol && cut.tf === iv ? full.slice(0, cut.k + 1) : full; const end = q.get('end') ? Number(q.get('end')) : Infinity; const slice = rows.filter((x) => x[0] <= end).slice(-Number(q.get('limit') ?? 500));
+    if (q.get('source') === 'bybit') await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ retCode: 0, retMsg: 'OK', result: { category: 'linear', symbol, list: slice.slice().reverse().map((x) => [String(x[0]), x[1], x[2], x[3], x[4], x[5], '0']) }, retExtInfo: {}, time: Date.now() }) });
+    else await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(slice) });
+  });
+  await quiet.route(/\/api\/price-alerts/, async (r) => (r.request().method() === 'GET' ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ alerts: [] }) }) : r.fallback()));
   const diffs: string[] = []; let compared = 0;
   try {
     for (const f of plan) {
@@ -100,6 +111,17 @@ test('A1b: every strategy at a candle where it fires a Buy and a Sell (recorded 
       compared++;
       console.log(`[A1b] ${tag}: live ${liveAct.length}/${liveExp.length} (hollow forming marks ${forming}), past ${pastAct.length}/${pastAll.length}, box ${boxAct}/${boxExp}: ${problems.length ? 'DIFF ' + problems.join(' ; ') : 'OK'}`);
       if (problems.length) diffs.push(`${tag}: ${problems.join(' ; ')}`);
+      /* PM's proof (25 Dec): a cell that showed a hollow forming mark is run again with the live feed BLOCKED: one live mark, no forming mark, same detector result */
+      if (forming > 0) {
+        await gotoSignedIn(quiet, `/arena?coin=${f.coin}&tf=${f.tf}`); await quiet.waitForTimeout(8000);
+        try { await pickStrategy(quiet, f.id); } catch { diffs.push(`${tag}: could not pick on the page without a feed`); continue; }
+        await quiet.waitForTimeout(3500);
+        const q2 = (await snap(quiet))!; const m2 = q2.overlays.filter((o) => o.name === 'strategyMarker');
+        const live2 = m2.filter((m) => !m.extendData?.past && !m.extendData?.forming).map((m) => `${m.extendData?.dir}:${m.points?.[0]?.timestamp}`); const forming2 = m2.filter((m) => !m.extendData?.past && m.extendData?.forming).length;
+        const ok2 = forming2 === 0 && JSON.stringify(live2) === JSON.stringify(liveExp);
+        console.log(`[A1b] ${tag}: WITH THE FEED BLOCKED: live ${live2.length}, hollow forming marks ${forming2}: ${ok2 ? 'OK' : 'DIFF'}`);
+        if (!ok2) diffs.push(`${tag}: with the live feed blocked: live ${JSON.stringify(live2)}, forming ${forming2}`);
+      }
     }
     console.log(`[A1b] compared ${compared} fired cells, differences ${diffs.length}`);
     expect(compared, 'CONTROL: no fired cell could be compared').toBeGreaterThan(0);
