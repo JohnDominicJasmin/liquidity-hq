@@ -780,7 +780,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       "The Alerts page keeps its one-tap link to our Telegram bot, also right after an update.",
       "The Upgrade page shows how often your plan renews before the payment form, with one clear wording for refunds.",
       "The Terms of Service say more clearly how termination and refunds work.",
-      "What you pick or type on a page stays when you leave and come back, also on the calculators, journal, scanner, funding and backtest pages, and Back closes only the window on top.",
+      "What you pick or type on a page is still there when you go Back to it, also on the calculators, journal, scanner, funding and backtest pages, and Back closes only the window on top.",
       "More of the app is shown in Korean, Chinese and Russian.",
       "On the Arena, Open Interest follows the chart's timeframe and says which window it shows.",
       "The chart's RSI reversal markers show only clear divergences.",
