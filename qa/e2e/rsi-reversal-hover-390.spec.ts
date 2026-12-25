@@ -36,10 +36,11 @@ for (const lang of ['en', 'ru'] as const) test(`T16 hover ${lang}: the reversal 
       for (const o of (await overlays(page)).filter((x) => x.name === 'reversalWarning')) {
         const px = o.pixels[0]; if (!px || px.x == null || px.y == null) continue;
         const dir = o.extendData?.dir ?? 'bearish'; const x = box.x + px.x; const y = box.y + px.y + (dir === 'bearish' ? -24 : 24);   // the marker is drawn 24 px off its anchor
+        console.log(`[T16-MARK] ${lang} ${coin} ${tf}: pixel ${Math.round(px.x)},${Math.round(px.y)} dir ${dir} -> pointer ${Math.round(x)},${Math.round(y)} (canvas x ${Math.round(box.x)}-${Math.round(box.x + box.width)}, y ${Math.round(box.y)}-${Math.round(box.y + box.height)})`);
         if (x < 4 || x > 386 || y < box.y || y > box.y + box.height) continue;
         await page.mouse.move(x, y); await page.waitForTimeout(250);
         const tip = page.locator('div[style*="position: fixed"][style*="translateX(-50%)"]').filter({ hasText: /./ }).last();
-        if (!(await tip.isVisible().catch(() => false))) continue;
+        if (!(await tip.isVisible().catch(() => false))) { const fixedEls = await page.locator('div[style*="position: fixed"]').evaluateAll((els) => els.slice(0, 6).map((e) => `${(e.textContent || '').trim().slice(0, 40)} @${(e as HTMLElement).style.cssText.slice(0, 70)}`)); console.log(`[T16-NOTIP] ${lang} ${coin} ${tf}: no tooltip at the pointer; position-fixed boxes: ${JSON.stringify(fixedEls)}`); continue; }
         const r = (await tip.boundingBox())!; hovered++; found.push(`${coin} ${tf} x=${Math.round(x)}`);
         console.log(`[T16-HOVER] ${lang} ${coin} ${tf}: marker at x ${Math.round(x)}, tooltip ${Math.round(r.x)} to ${Math.round(r.x + r.width)} of 390`);
         if (r.x < 0 || r.x + r.width > 390) bad.push(`${coin} ${tf}: the tooltip spans ${Math.round(r.x)} to ${Math.round(r.x + r.width)} (window 0 to 390)`);
