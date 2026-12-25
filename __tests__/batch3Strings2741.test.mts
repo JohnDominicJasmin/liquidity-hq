@@ -420,16 +420,17 @@ function a3Violations(abs: string, arena: string, grok: string): string[] {
   /* the AI prompt: the real expression from the arena page, run on literal data */
   const a = arena.indexOf('absorptionScore: (() => {'); const b = arena.indexOf('})(),', a);
   if (a < 0 || b < a) { v.push('the absorptionScore prompt expression was not found'); return v; }
-  const iife = arena.slice(a + 'absorptionScore: '.length, b + 4); const run = expr(iife, ['absDataRef']);
-  const ab = (o: Record<string, unknown>) => run({ current: o }) as string;
+  const iife = arena.slice(a + 'absorptionScore: '.length, b + 4); const run = expr(iife, ['absDataRef', 'selectedCoin']);
+  /* RE-ANCHORED for #3580 E2 (the AI read takes absorption only for the selected coin): the ref holds { coin, d }; the prompt reads it only when the stored coin is the selected one. */
+  const ab = (o: Record<string, unknown> | null, stored = 'btc') => run({ current: o ? { coin: stored, d: o } : null }, 'btc') as string;
   const base = { score: 75, label: 'Strong', type: 'accumulation', duration: 3, durationMin: 45, nearLevel: 'at $104,200 bid wall', detail: 'x', mtfConfirmed: true };
-  const want: Array<[string, unknown, string]> = [
+  const want: Array<[string, unknown, string, string?]> = [
     ['all parts', base, 'Strong ACCUMULATION (75/100) · 3 candles (~45m) · at $104,200 bid wall · 1H CONFIRMED'],
-    ['None', { ...base, label: 'None' }, 'None'], ['null data', null, 'None'],
+    ['None', { ...base, label: 'None' }, 'None'], ['null data', null, 'None'], ['another coin\'s result', { ...base }, 'None', 'eth'],
     ['distribution, no extras', { ...base, label: 'Weak', type: 'distribution', score: 22, duration: 0, durationMin: 0, nearLevel: null, mtfConfirmed: false }, 'Weak DISTRIBUTION (22/100)'],
     ['an hour and a half', { ...base, duration: 6, durationMin: 90, nearLevel: null, mtfConfirmed: false }, 'Strong ACCUMULATION (75/100) · 6 candles (~1h 30m)'],
   ];
-  for (const [id, data, w] of want) { let got = ''; try { got = ab(data as Record<string, unknown>); } catch (e) { got = `threw ${(e as Error).message}`; } if (got !== w) v.push(`prompt (${id}): "${got}", expected "${w}"`); }
+  for (const [id, data, w, stored] of want) { let got = ''; try { got = ab(data as Record<string, unknown> | null, stored); } catch (e) { got = `threw ${(e as Error).message}`; } if (got !== w) v.push(`prompt (${id}): "${got}", expected "${w}"`); }
   if (/\bab\.detail\b/.test(iife)) v.push('the prompt now reads ab.detail: rule (2) must then be re-read, the detail would need to stay English there');
   if (!grok.includes('`Absorption Detector (15M):  ${ctx.absorptionScore}`')) v.push('the prompt line that carries absorptionScore moved');
   return v;
