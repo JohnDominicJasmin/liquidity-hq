@@ -66,7 +66,9 @@ test('R1. the resend action: shown only after an unconfirmed failure, sends auth
   assert.ok(LOGIN.includes('setNeedsConfirm(isEmailNotConfirmed(error.message));'), 'the button is not tied to the unconfirmed failure');
   assert.ok(LOGIN.includes('{needsConfirm && ('), 'the button shows without an unconfirmed failure');
   assert.ok(LOGIN.includes("sb.auth.resend({ type: 'signup', email: pwEmail.trim(),"), 'the resend call changed (type, or the address)');
-  assert.ok(LOGIN.includes("disabled={resendState === 'sending' || resendState === 'sent'}"), 'a second click can send a second email');
+  /* RE-ANCHORED for #3583: the resend is also held back until the human check has an answer where the check is on. Both places: under a refused sign-in (the sign-in check's token) and on the "Confirm your email" screen (its own token). Still disabled while sending and after sent. */
+  assert.ok(LOGIN.includes("disabled={resendState === 'sending' || resendState === 'sent' || (!!TURNSTILE_SITE_KEY && !pwCaptchaToken)}"), 'a second click can send a second email, or the resend is not held for the sign-in check');
+  assert.ok(LOGIN.includes("disabled={resendState === 'sending' || resendState === 'sent' || (!!TURNSTILE_SITE_KEY && !confirmCaptchaToken)}"), 'on the Confirm your email screen a second click can send a second email, or the resend is not held for its check');
   assert.ok(LOGIN.includes("setResendState(error ? 'failed' : 'sent');"), 'the result is not reflected');
   assert.ok(LOGIN.includes('data-testid="login-resend-confirmation"'), 'the test id is gone');
   for (const k of ['LOGIN_RESEND_CONFIRM_BUTTON', 'LOGIN_RESEND_CONFIRM_SENT', 'LOGIN_RESEND_CONFIRM_FAILED']) assert.ok(LOGIN.includes(`t('${k}')`), `${k} is not rendered`);
