@@ -1586,7 +1586,7 @@ function Inner() {
                 <select
                   aria-label={ariaName(t, 'TRADE_JOURNAL_RULES_FIELD_ARIA', 'Rule field')}
                   value={ruleField}
-                  onChange={e => { setRuleField(e.target.value as RuleField); setRuleValue(''); }}
+                  onChange={e => { const f = e.target.value as RuleField; setRuleField(f); setRuleValue(''); setRuleOp(f === 'leverage' ? 'lte' : 'is'); /* B2: the operator follows the field (Leverage has max/min, the others is/is not), so "max 20x" is never saved as "is 20x" */ }}
                   style={{ padding: '6px 8px', borderRadius: 6, border: '0.5px solid var(--bdr)', background: 'var(--bg2)', color: 'var(--txt)', fontSize: 'var(--fs-caption)', cursor: 'pointer' }}
                 >
                   {(Object.entries(RULE_FIELD_LABEL_KEYS) as [RuleField, LabelKey][]).map(([k, v]) => (
