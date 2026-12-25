@@ -981,6 +981,17 @@ yes, or asks for changes, on that mockup. Only then does Dev build it, to match 
   changes how things look, it is not a reason to hide content behind a button.
 - Built without an approved mockup: it is reverted, not shipped.
 
+### 31a. NO DESIGN WORK AT ALL UNTIL THE OWNER ASKS FOR IT (SET 2026-12-25)
+
+> *"Put that in your instructions. You have no approval to make a design until I say so."* (owner, 2026-12-25, spoken in Taglish, translated)
+
+He had asked for Buy and Sell signals that are accurate and adapt. PM answered with pictures of a new Arena panel nobody asked for.
+
+- PM, Dev and QA start no design, mockup, picture of a new look or redesign unless the owner has asked for that design in his own words.
+- A request about behaviour, accuracy or a bug is built inside the screen as it looks today. It is not a request for a new look.
+- If the work cannot be done without changing the look, PM says so in one line and waits. No picture is made first.
+- When he does ask for a design, rule 31 above applies: he sees it and says yes before anything is built.
+
 ## 32. RELEASE IN BIG BATCHES, NOT A STREAM OF SMALL ONES (SET 2026-12-09)
 
 > *"To save time, stop doing the multiple small releases. Just put it on batches or groups... So
