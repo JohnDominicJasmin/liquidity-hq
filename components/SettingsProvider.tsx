@@ -89,6 +89,7 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingRef  = useRef<Partial<UserSettings> | null>(null);
+  const saveEpochRef = useRef(0);   // W1: bumped by every edit and save, so a slower re-read can tell it is out of date
   // #1202 core: the last server-confirmed write timestamp per field, as of
   // the most recent DB read (sign-in fetch, refresh(), or a PATCH response).
   // Sent back as `knownAsOf` on the next save so the server can tell "I'm
@@ -133,6 +134,7 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
     lastFailedRef.current = null;
     if (idleTimerRef.current) { clearTimeout(idleTimerRef.current); idleTimerRef.current = null; }
     setSaveStatus('saving');
+    saveEpochRef.current += 1;   // W1: a save in flight makes an older re-read stand down
     /* S4 (PM's review of #3589): ONE ACCOUNT'S SETTINGS ARE NEVER WRITTEN TO ANOTHER. The save remembers whose edit it is; before every attempt it stops when
        the signed-in user, or the token's own subject, is someone else (an account switched while a retry was waiting). */
     const forUser = user.id;
@@ -273,6 +275,7 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
       // stale value until reload; the fix is adopting the server's value
       // immediately (above) and surfacing that a value changed, not
       // silently, but also not as a failure the user would think to retry.
+      saveEpochRef.current += 1;   // W1: and so does a save that has landed
       setSaveStatus(result.rejected.length > 0 ? 'conflict' : 'saved');
       settleToIdle(result.rejected.length > 0 ? 3000 : 2000);
       return true; // saved, or saved with a field the server kept from a newer write (#1285): either way the request landed
@@ -536,11 +539,15 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
     if (!user) return;
     const sb = getSupabase();
     if (!sb) { setSettingsLoadStatus(prev => prev === 'ready' ? prev : 'error'); return; }
+    /* W1 (navigation plan): a re-read that started before an edit or a save answers with the old row. Applied, it put the old value back on screen although
+       the new one was saved. When anything was edited or saved while it ran, its answer is not applied (the screen already holds the newer value). */
+    const epoch = saveEpochRef.current;
     const { data, error } = await sb.from(T.user_settings)
       .select('*')
       .eq('user_id', user.id)
       .maybeSingle();
     if (error) { setSettingsLoadStatus(prev => prev === 'ready' ? prev : 'error'); return; }
+    if (saveEpochRef.current !== epoch) { setSettingsLoadStatus('ready'); return; }
     if (data) {
       const row = data as Record<string, unknown>;
       const s = rowToSettings(row);
@@ -661,6 +668,7 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
 
     // 2. Merge into pending batch and schedule debounced save
     pendingRef.current = { ...(pendingRef.current ?? {}), ...partial };
+    saveEpochRef.current += 1;   // W1: an edit too
     if (user?.id) { const forU = user.id; void getAuthToken().then(tk => { if (tk && currentUserRef.current === forU && tokenSubject(tk) === forU) leaveTokenRef.current = { u: forU, tk }; }).catch(() => {}); }
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => {

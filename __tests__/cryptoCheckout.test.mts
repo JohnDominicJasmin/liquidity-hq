@@ -59,8 +59,9 @@ test('U4. step 2 - the only navigation to a payment page is payWithWhop, to the 
 });
 
 test('U5. the method panel: shows for the picked plan, offers Whop only when that plan has a link, and offers no card button (Polar is not live)', () => {
-  const at = UPGRADE.indexOf('const methodPanel = selectedPlan && (');
-  assert.ok(at >= 0, 'the panel is no longer gated on a selected plan');
+  /* RE-ANCHORED 2026-12-25 (#3590 V2): the panel shows for a picked plan WHILE it is open (`selectedPlan && panelOpen`), so Back can close only the panel and leave the plan picked */
+  const at = UPGRADE.indexOf('const methodPanel = selectedPlan && panelOpen && (');
+  assert.ok(at >= 0, 'the panel is no longer gated on a selected plan that is open');
   const panel = UPGRADE.slice(at, UPGRADE.indexOf('\n  );', at));
   assert.match(panel, /data-testid="checkout-method-panel"\s+data-plan=\{selectedPlan\}/);
   assert.match(panel, /\{whopUrl && \(\s*<button\s+data-testid="checkout-method-whop"\s+onClick=\{payWithWhop\}/, 'the Whop button is not gated on the link, or no longer calls payWithWhop');
@@ -90,17 +91,19 @@ test('U5c. closePanel clears the plan and returns focus to the button that opene
   const at = UPGRADE.indexOf('const closePanel = useCallback(() => {');
   assert.ok(at >= 0, 'closePanel is no longer a useCallback - re-derive this test');
   const body = UPGRADE.slice(at, UPGRADE.indexOf('}, []);', at));
-  assert.match(body, /setSelectedPlan\(null\);/, 'closing does not clear the chosen plan');
+  /* RE-ANCHORED 2026-12-25 (#3590 V2, N1): closing hides the panel and KEEPS the pick (Back closes only the checkout, Yearly stays picked), and does nothing while the payment page is loading */
+  assert.match(body, /setPanelOpen\(false\);/, 'closing does not hide the panel'); assert.equal(/setSelectedPlan\(/.test(body), false, 'closing clears the chosen plan: the pick is lost on Back');
+  assert.match(body, /if \(redirectingRef\.current\) return;/, 'closing works while the payment page is loading');
   assert.match(body, /if \(opener\?\.isConnected\) opener\.focus\(\);/, 'closing does not return focus to the opener (or focuses a detached node)');
-  const choose = UPGRADE.slice(UPGRADE.indexOf('function choosePlan('), UPGRADE.indexOf('setSelectedPlan(plan);'));
+  const choose = UPGRADE.slice(UPGRADE.indexOf('function choosePlan('), UPGRADE.indexOf('setSelectedPlan(plan);')); assert.match(UPGRADE.slice(UPGRADE.indexOf('setSelectedPlan(plan);'), UPGRADE.indexOf('setSelectedPlan(plan);') + 80), /setPanelOpen\(true\);/, 'choosing a plan does not open the panel');
   assert.match(choose, /panelOpener\.current = document\.activeElement;/, 'choosing a plan no longer records which button opened the panel');
   assert.ok(choose.indexOf("router.push('/login?signup=1&next=/upgrade'); return;") < choose.indexOf('panelOpener.current'), 'the opener is recorded before the signed-out return');
 });
 
 test('U5d. Escape closes the panel: the listener exists only while a plan is open and not redirecting, and is removed on cleanup', () => {
-  const m = UPGRADE.match(/useEffect\(\(\) => \{\s*if \(!selectedPlan \|\| isRedirecting\) return;\s*const onKey = \(e: KeyboardEvent\) => \{ if \(e\.key === 'Escape'\) closePanel\(\); \};\s*window\.addEventListener\('keydown', onKey\);\s*return \(\) => window\.removeEventListener\('keydown', onKey\);\s*\}, \[([^\]]*)\]\);/);
-  assert.ok(m, 'the Escape effect changed shape: it must return early with no plan or while redirecting, close on Escape only, and remove its listener');
-  assert.deepEqual(m[1].split(',').map((s) => s.trim()).sort(), ['closePanel', 'isRedirecting', 'selectedPlan']);
+  const m = UPGRADE.match(/useEffect\(\(\) => \{\s*if \(!panelOpen \|\| isRedirecting\) return;\s*const onKey = \(e: KeyboardEvent\) => \{ if \(e\.key === 'Escape'\) closePanel\(\); \};\s*window\.addEventListener\('keydown', onKey\);\s*return \(\) => window\.removeEventListener\('keydown', onKey\);\s*\}, \[([^\]]*)\]\);/);
+  assert.ok(m, 'the Escape effect changed shape: it must return early with the panel shut or while redirecting, close on Escape only, and remove its listener');
+  assert.deepEqual(m[1].split(',').map((s) => s.trim()).sort(), ['closePanel', 'isRedirecting', 'panelOpen']);
   assert.equal((UPGRADE.match(/addEventListener\('keydown'/g) ?? []).length, 1, 'more than one keydown listener on /upgrade');
 });
 

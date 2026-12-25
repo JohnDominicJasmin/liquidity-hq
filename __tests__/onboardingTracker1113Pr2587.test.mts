@@ -276,7 +276,7 @@ async function resetRun(src: string): Promise<string[]> {
         setLoading: (v: boolean) => log.push('loading:' + v), setError: (v: string) => { if (v) log.push('error:' + v); }, setDone: (v: boolean) => log.push('done:' + v),
         updatePassword: async () => { log.push('update'); return { error: upd }; },
         signOutOtherSessions: async () => { log.push('others'); if (others === 'REJECT') throw new Error('boom'); return others; },
-        /* RE-PINNED 2026-11-20 for #2738: the stand-in accepts the second argument the page now passes (t) and ignores it; the text is the same. */ friendlyAuthError: (m: string, _t?: unknown) => 'friendly:' + m, router: { push: (u: string) => log.push('push:' + u) },
+        /* RE-PINNED 2026-11-20 for #2738: the stand-in accepts the second argument the page now passes (t) and ignores it; the text is the same. */ friendlyAuthError: (m: string, _t?: unknown) => 'friendly:' + m, router: { push: (u: string) => log.push('push:' + u), replace: (u: string) => log.push('replace:' + u) } /* RE-ANCHORED 2026-12-25 (#3592 V12): the finished form ends with router.replace, so Back does not show it again; a push would be the old behaviour */,
         setTimeout: (f: () => void) => { f(); }, console: { error: (...a: unknown[]) => log.push('console.error:' + String(a[0]).slice(0, 12)) },
         setup, urlNext: '', endPasswordSetup: () => log.push('end-setup'),
       },
@@ -292,13 +292,13 @@ async function resetRun(src: string): Promise<string[]> {
   m = make(null, null);
   await mod.default(m.d);
   must(m.log.indexOf('update') >= 0 && m.log.indexOf('others') > m.log.indexOf('update'), `order was ${m.log}, expected update before others`, p);
-  must(m.log.includes('done:true') && m.log.includes('push:/dashboard'), 'success did not finish and route to /dashboard', p);
+  must(m.log.includes('done:true') && m.log.includes('replace:/dashboard') && !m.log.some((x) => x.startsWith('push:')), 'success did not finish and route to /dashboard by replacing the entry', p);
   must(m.log.indexOf('loading:false') > m.log.indexOf('others'), 'the spinner stopped before the other sessions were ended', p);
   must(!m.log.some((x) => x.startsWith('error:')), 'a clean success showed an error', p);
   // came from confirming an address: the pass is used up and the visitor goes where they were headed
   m = make(null, null, { userId: 'u1', next: '/arena' });
   await mod.default(m.d);
-  must(m.log.includes('push:/arena') && !m.log.includes('push:/dashboard'), 'the step after confirming did not route to where the visitor was headed', p);
+  must(m.log.includes('replace:/arena') && !m.log.includes('replace:/dashboard'), 'the step after confirming did not route to where the visitor was headed', p);
   must(m.log.includes('end-setup'), 'the one-time pass was not ended after saving', p);
   m = make({ message: 'weak' }, null, { userId: 'u1', next: '/arena' });
   await mod.default(m.d);
@@ -306,10 +306,10 @@ async function resetRun(src: string): Promise<string[]> {
   // #3424: the destination in the address wins, and works with no stored copy at all (a link opened where this tab's storage is not kept)
   m = make(null, null, null); (m.d as { urlNext: string }).urlNext = '/upgrade?plan=annual';
   await mod.default(m.d);
-  must(m.log.includes('push:/upgrade?plan=annual') && !m.log.includes('push:/dashboard'), 'the destination in the address was not used', p);
+  must(m.log.includes('replace:/upgrade?plan=annual') && !m.log.includes('replace:/dashboard'), 'the destination in the address was not used', p);
   m = make(null, null, { userId: 'u1', next: '/arena' }); (m.d as { urlNext: string }).urlNext = '/upgrade?plan=annual';
   await mod.default(m.d);
-  must(m.log.includes('push:/upgrade?plan=annual') && !m.log.includes('push:/arena'), 'the stored copy beat the address', p);
+  must(m.log.includes('replace:/upgrade?plan=annual') && !m.log.includes('replace:/arena'), 'the stored copy beat the address', p);
   // others-call returns an error: logged, not shown, form still finishes
   m = make(null, new Error('403'));
   await mod.default(m.d);

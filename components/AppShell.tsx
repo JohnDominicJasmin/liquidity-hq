@@ -22,7 +22,7 @@
    times because they verified what they CHANGED rather than what the gate
    PROTECTS. That is why this sits here rather than only in a document. #873.
    ───────────────────────────────────────────────────────────────────── */
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { usePathname } from 'next/navigation';
 import MarketProvider from './MarketProvider';
 import NewsProvider from './NewsProvider';
@@ -58,6 +58,7 @@ import PaymentFailedBanner from './PaymentFailedBanner';
 import { ProLockProvider } from './UpgradeGateModal';
 import { useAppConfig } from '@/lib/useAppConfig';
 import { MARKET_DATA_NEEDED_EVENT } from '@/lib/marketDataNeeded';
+import { createPortal } from 'react-dom';
 
 // The admin console (/ops) has its own layout/shell and must NOT inherit any of
 // the consumer chrome - nav drawer, news ticker, risk-disclosure footer, the
@@ -96,7 +97,17 @@ const isDataFree = (pathname: string) => DATA_FREE_ROUTES.includes(pathname.leng
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const shellShownRef = useRef(false);   // W2: the full app has been on screen in this tab
   const config = useAppConfig();
+  const maintenance = !!config?.maintenanceMode;
+  /* P5 (PM's review of #3592): with the app kept under the maintenance screen, windows opened as portals on <body> sat outside the hidden tree and stayed
+     usable. While maintenance shows over a kept page, everything on <body> but the maintenance overlay is inert. */
+  useEffect(() => {
+    if (!maintenance || !shellShownRef.current) return;
+    const others = Array.from(document.body.children).filter(el => el.id !== 'lhq-maintenance-overlay');
+    for (const el of others) el.setAttribute('inert', '');
+    return () => { for (const el of others) el.removeAttribute('inert'); };
+  }, [maintenance]);
   const [marketNeeded, setMarketNeeded] = useState(false);
   /* A TEST-ONLY WAY TO SEE THE SITE-WIDE ERROR SCREEN AFTER THE APP HAS LOADED (QA page 3, #3021): set window.__LHQ_QA_FORCE_GLOBAL_ERROR__ = true on any page, then reload nothing: the shell throws on its next render and
      the error screen is drawn on the client, the case its theme fix is for. Off on the production build. */
@@ -151,7 +162,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   // App-wide kill switch (see /ops/config). /ops itself is exempt (handled by
   // the branch above) so an owner can always reach the toggle to turn it back off.
-  if (config?.maintenanceMode) {
+  /* W2 (navigation plan): maintenance switched on while the app is open keeps the page mounted, hidden and inert, with the feeds off, under the maintenance
+     screen, so typed text without a draft is still there when it is switched off. A fresh load during maintenance gets the maintenance screen alone. */
+  if (maintenance && !shellShownRef.current) {
     return (
       <PostHogProvider>
         <LabelsProvider>
@@ -191,15 +204,19 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     );
   }
 
+  // P5: only once the config has answered and it is not maintenance: a fresh load during maintenance (config still null at first) never counts.
+  if (config && !maintenance) shellShownRef.current = true;
   return (
     <PostHogProvider>
       <LabelsProvider>
         <AuthProvider>
           <SettingsProvider>
-            <MarketProvider enabled={(marketNeeded || !isDataFree(pathname)) && (pathname !== '/' || landingFeedsReady)}>
+            <MarketProvider enabled={!maintenance && (marketNeeded || !isDataFree(pathname)) && (pathname !== '/' || landingFeedsReady)}>
               <NewsProvider>
                 <OnboardingProvider>
                   <GrokUsageProvider>
+                    {maintenance && typeof document !== 'undefined' && createPortal(<div id="lhq-maintenance-overlay" style={{ position: 'fixed', inset: 0, zIndex: 2147483000, background: 'var(--bg0)', overflow: 'auto' }}><MaintenanceScreen /></div>, document.body)}
+                    <div hidden={maintenance} inert={maintenance} style={{ display: maintenance ? 'none' : 'contents' }}>
                     <LanguageSync />
                     <TabTitle />
                     <TimezoneSync />
@@ -222,6 +239,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                     <CookieConsent />
                     <SettingsSaveToast />
                     <OfflineNotice />
+                    </div>
                   </GrokUsageProvider>
                 </OnboardingProvider>
               </NewsProvider>

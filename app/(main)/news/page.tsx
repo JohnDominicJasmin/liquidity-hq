@@ -17,6 +17,7 @@ import type { LabelKey } from '@/lib/labelKeys';
 import PageHint from '@/components/PageHint';
 import { dateLocale } from '@/lib/dateLocale';
 import { sentenceCase } from '@/lib/sentenceCase';
+import { useKeptChoice } from '@/lib/useKeptChoice';
 
 type Tab = 'foryou' | 'breaking' | 'all' | 'geo' | 'crypto' | 'events';
 
@@ -502,7 +503,8 @@ export default function NewsPage() {
   const econFallback = useEconRouteFallback(!providerTrusted && (eventsLoaded || providerGraceOver));
   const econEvents = providerEconEvents.length > 0 ? providerEconEvents : econFallback.events;
   const econEmptyIsTrue = providerTrusted || econFallback.answered;
-  const [tab, setTab] = useState<Tab>('foryou');
+  // V8 (navigation plan): the picked tab stays when the visitor comes back (lib/useKeptChoice.ts).
+  const [tab, setTab] = useKeptChoice<Tab>('news-tab', 'foryou', TABS.map(x => x.id));
   /* ONE MINUTE TICK FOR EVERY AGE AND THE BREAKING RULE ON THE PAGE (path 11 hunt). */
   const nowMs = useNow(60_000);
   const nowSec = nowMs / 1000;
@@ -867,6 +869,9 @@ export default function NewsPage() {
                 {/* Rows */}
                 {g.events.map((e, ei) => {
                   const urgent = e.h >= -0.5 && e.h < 2;
+                  /* NOW only from the event time to 30 minutes after it (it showed from two hours before). Under two hours ahead
+                     the time stays, still red. */
+                  const live = e.h <= 0 && e.h >= -0.5;
                   const soon = e.h < 24;
                   const past = e.h < 0;
                   const timeLocal = e.dt.toLocaleTimeString(dl, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -879,7 +884,7 @@ export default function NewsPage() {
                       alignItems: 'start',
                     }}>
                       <span style={{ fontSize: 'var(--fs-caption)', color: urgent ? 'var(--red)' : soon ? 'var(--amber)' : past ? 'var(--txt3)' : 'var(--txt2)', fontWeight: 600, paddingTop: 1 }}>
-                        {urgent ? t('NEWS_EVENTS_NOW_BADGE') : timeLocal}
+                        {live ? t('NEWS_EVENTS_NOW_BADGE') : timeLocal}
                       </span>
                       <div>
                         <div style={{ fontSize: 'var(--fs-label)', fontWeight: 600, color: 'var(--txt)', marginBottom: note ? 4 : 0 }}>{eventName(decodeEntities(e.name), t)}</div>

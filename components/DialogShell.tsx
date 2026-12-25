@@ -2,6 +2,7 @@
 import { useId, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useDialogFocusTrap } from '@/lib/useDialogFocusTrap';
+import { useBackCloses } from '@/lib/useBackCloses';
 
 /* THE ONE CONFIRMATION DIALOG (page 1 design review, 2026-12-10). A bottom sheet on a phone, a centred modal from 640px up.
  *
@@ -29,7 +30,9 @@ export default function DialogShell({ open, title, children, safeLabel, actionLa
   const titleId = useId();
   const bodyId = useId();
   const close = () => { if (!busy) onSafe(); };
+  // V7 (navigation plan): Back closes this window only; the page behind it does not change (lib/useBackCloses.ts). While busy, Back does not cancel it.
   const ref = useDialogFocusTrap<HTMLDivElement>(open, close);
+  useBackCloses(open, close, `dialog-${titleId}`, { container: ref });
   if (!open) return null;
   return createPortal(
     <>

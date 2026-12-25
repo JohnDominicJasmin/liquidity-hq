@@ -18,6 +18,7 @@ import { parseRatioPair } from '@/lib/ratioPair';
 import { useRefetchOnResume } from '@/lib/useRefetchOnResume';
 import { fmtUsdCompactBody } from '@/lib/fmtUsdCompact';
 import { dateLocale } from '@/lib/dateLocale';
+import { useKeptChoice } from '@/lib/useKeptChoice';
 
 type TimeRange = '12h' | '24h' | '48h' | '3d' | '1w';
 
@@ -213,8 +214,9 @@ export default function LiqTerminal() {
   const { t } = useLabels();
   const graceOver = useGraceElapsed();
   const { store }  = useMarket();
-  const [coin, setCoin]   = useState<CoinId>('btc');
-  const [range, setRange] = useState<TimeRange>('24h');
+  // V9 (navigation plan): the picked coin and range stay when the visitor comes back (lib/useKeptChoice.ts).
+  const [coin, setCoin]   = useKeptChoice<CoinId>('liq-coin', 'btc', COINS);
+  const [range, setRange] = useKeptChoice<TimeRange>('liq-range', '24h', RANGES.map(r => r.key));
   const [realClusters, setRealClusters] = useState<Bucket[]>([]);
   const [histReadAt, setHistReadAt] = useState<number | null>(null);
   const handleClusters = useCallback((c: Bucket[]) => setRealClusters(c), []);
