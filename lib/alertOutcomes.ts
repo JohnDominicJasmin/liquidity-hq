@@ -94,12 +94,14 @@ export async function persistAlertFires(fires: FireForOutcome[]): Promise<FireLo
       if (windowMs > 0) {
         const at = f.firedAt ? Date.parse(f.firedAt) : NaN;
         const cutoff = new Date((Number.isFinite(at) ? at : Date.now()) - windowMs).toISOString();
-        const { data } = await admin
+        const { data, error: dupError } = await admin
           .from(T.alert_fires)
           .select('id')
           .eq('rule_key', f.ruleKey).eq('coin', f.coin).eq('dir', f.dir)
           .gte('fired_at', cutoff)
           .limit(1);
+        /* H6: AN UNREADABLE DUPLICATE CHECK IS NOT "NO DUPLICATE": the fire is not stored this run (it could be a second copy) and is counted failed, so the run is not ok and the next one tries again. */
+        if (dupError) { tally.failed++; continue; }
         if (data && data.length > 0) { tally.deduped++; continue; } // same event already logged within its cooldown window
       }
       toInsert.push(f);
@@ -129,7 +131,7 @@ export async function persistAlertFires(fires: FireForOutcome[]): Promise<FireLo
       ({ error } = await admin.from(T.alert_fires).insert(attemptRows as typeof rows));
     }
     /* THE INSERT'S ERROR IS COUNTED, NOT DROPPED (#1651): a failed insert (or a column that is missing because a migration was not applied first) used to look exactly like a quiet scan. */
-    if (error) tally.failed = toInsert.length; else tally.stored = toInsert.length;
+    if (error) tally.failed += toInsert.length; else tally.stored = toInsert.length;
   } catch { tally.failed = tally.attempted - tally.deduped - tally.stored; /* best-effort: never break the alert cron */ }
   return tally;
 }
