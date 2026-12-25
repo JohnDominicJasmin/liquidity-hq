@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { hlSnapshot } from '@/lib/hlSweep';
 import { bucketHlBands, hlTfParams } from '@/lib/hlLevels';
 import { hlMultiplier } from '@/lib/hyperliquid';
+import { HL_SYMS } from '@/lib/coins';
 import { getClientIp, rateLimit } from '@/lib/rateLimit';
 
 /* The liquidation bands for one coin, from the Hyperliquid positions we track (lib/hlSweep.ts). `bands` is empty and `ready` false until the
@@ -21,10 +22,14 @@ export async function GET(req: Request) {
   /* THE CHART'S TIMEFRAME sets the window, the bucket and how many bands (lib/hlLevels.ts hlTfParams); none or an unknown one keeps the old single setting. */
   const tf = new URL(req.url).searchParams.get('tf');
   const prm = hlTfParams(tf);
-  const mult = hlMultiplier(coin);
+  /* HYPERLIQUID'S OWN NAME (PM's review, 2026-12-25): PEPE and BONK trade there as kPEPE and kBONK, priced per 1,000 tokens, so they were looked up under a name it does not use and were always
+     "not available". The mark, the multiplier and the positions are read under Hyperliquid's name, and every price is divided by the multiplier, so the answer is per token, as the chart draws. */
+  const hlName = HL_SYMS[coin.toLowerCase()] ?? coin;
+  const mult = hlMultiplier(hlName);
   const snap = hlSnapshot();
-  const mark = snap?.marks.get(coin);
+  const hlMark = snap?.marks.get(hlName);
+  const mark = hlMark && mult ? hlMark / mult : 0;
   if (!snap || Date.now() - snap.at > STALE_MS || mult === null || !mark) return NextResponse.json({ ready: false, bands: [] });
-  const bands = bucketHlBands(snap.positions.map(p => ({ ...p, liq: p.liq / mult })), coin, mark, prm.windowPct, prm.max, prm.stepPct);
+  const bands = bucketHlBands(snap.positions.filter(p => p.coin === hlName).map(p => ({ ...p, coin, liq: p.liq / mult })), coin, mark, prm.windowPct, prm.max, prm.stepPct);
   return NextResponse.json({ ready: true, at: snap.at, mark, bands }, { headers: { 'cache-control': 'public, s-maxage=30' } });
 }
