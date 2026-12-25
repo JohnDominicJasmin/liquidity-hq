@@ -1,7 +1,7 @@
-import { getSupabaseAdmin } from './supabase-admin';
-import { T } from './tables';
-import { COINS } from './coins';
-import { FREE_SIGNAL_COINS } from './signalCoinGate';
+import { getSupabaseAdmin } from './supabase-admin.ts';
+import { T } from './tables.ts';
+import { COINS } from './coins.ts';
+import { FREE_SIGNAL_COINS } from './signalCoinGate.ts';
 
 /* THE DEFAULT ALERT MUTES, WRITTEN ON THE SERVER (PM's review, 2026-12-25, Q2/Q8). They were written only by the /alerts page, so a person who turned on push in Settings, or linked Telegram, and
    never opened /alerts got every coin and timeframe. Now they are written at the first push subscribe, at the Telegram link and by the page, all through this one function, in one batch write per
