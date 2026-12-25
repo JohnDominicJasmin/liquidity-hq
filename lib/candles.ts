@@ -181,6 +181,13 @@ export interface Bar {
  * already gave us would rewrite a candle the user watched form, with a version
  * fetched later — same timestamp, different close.
  */
+/** T4 (PM's review, 2026-12-25): the bars FROM `since` inclusive. A gap backfill starts with the candle that was open when the socket dropped, so its final
+ *  high, low and close replace the half-finished copy the chart holds. [] when nothing has streamed yet. */
+export function barsFrom(rows: readonly Bar[], since: number): Bar[] {
+  if (!since) return [];
+  return rows.filter(b => b.timestamp >= since).sort((a, b) => a.timestamp - b.timestamp);
+}
+
 export function barsAfter(rows: readonly Bar[], since: number): Bar[] {
   if (!since) return [];        // nothing streamed yet: getBars owns the series
   return rows.filter(b => b.timestamp > since).sort((a, b) => a.timestamp - b.timestamp);

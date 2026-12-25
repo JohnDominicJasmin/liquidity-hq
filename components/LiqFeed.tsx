@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { BINANCE_SYMS, BYBIT_SYMS, symbolDenominationFactor, venueSymbols } from '@/lib/coins';
 import { storedPerToken } from '@/lib/liqUnits';
+import { liqEventTs } from '@/lib/liqEventTs';
 import { priceText } from '@/lib/numberFormat';
 import { bucketSz } from '@/lib/liqClusters';
 import { getSupabase } from '@/lib/supabase';
@@ -38,7 +39,7 @@ const MIN_ALERT          = 500_000;                // $500K = big hit
 const CASCADE_THRESHOLD  = 3_000_000;              // $3M in 30s = cascade
 const CASCADE_WIN        = 30_000;                 // 30-second window
 const CASCADE_HIDE_MS    = 12_000;                 // show cascade badge 12s
-const STORAGE_KEY        = 'liq-events-v3';        // localStorage key (v3: prices are per-token; v2 held raw contract-unit prices and is ignored)
+const STORAGE_KEY        = 'liq-events-v4';        // localStorage key (v4: live events carry the exchange's event time, so they match the stored rows; v3 held the receipt time, v2 raw contract-unit prices, both ignored)
 const STORAGE_MAX        = 2000;                   // max events to persist locally
 /* How often the raw stream is handed to onEvents consumers. Not a render
    cadence - the heatmap buckets 24h into 34 columns, so ~42 minutes per
@@ -54,6 +55,9 @@ const SB_PAGES_ALL       = 5;
 const SB_PAGES_COIN      = 3;
 /* The in-memory history is trimmed by AGE (the 24 h window in rebuild), not by count; this is only a safety ceiling. A count trim of 5000 would drop the older events of a quiet coin whenever the busy ones filled it, which is the defect above in another place. */
 const HISTORY_MAX        = 20_000;
+/* The heaviest price clusters kept PER COIN. The cap used to be 100 across all coins together, so on a busy day BTC, ETH and SOL filled it
+   and a quieter coin's clusters were cut before its own page or chart ever saw them. */
+const CLUSTERS_PER_COIN  = 100;
 // SB_RETAIN_MS (7 days) lived here while the browser ran the purge. Retention is server-side now -
 // RETAIN_MS in app/api/liq-events/purge/route.ts is the single definition. Not kept as a comment
 // for reference on purpose: two copies of a retention period is how they come to disagree.
@@ -71,6 +75,10 @@ function fmtTime(ts: number): string {
   const d = new Date(ts);
   return [d.getHours(), d.getMinutes(), d.getSeconds()]
     .map(n => String(n).padStart(2, '0')).join(':');
+}
+/** The duplicate key of one liquidation: the same for a live event and its stored row. The time is the exchange's (liqEventTs), the price and the dollar value are rounded so a float that went through the database still matches. */
+function eventKey(e: { ts: number; coin: string; price: number; side: string; source: string; usd: number }): string {
+  return `${e.ts}_${e.coin}_${Number(e.price.toPrecision(10))}_${e.side}_${e.source}_${Math.round(e.usd)}`;
 }
 function coinFromSym(sym: string): string {
   return sym.replace(/^\d+/, '').replace(/USDT$|BUSD$|USDC$/, '');
@@ -117,7 +125,7 @@ function snapBucket(price: number): number {
 function fmtBucket(price: number): string {
   if (price < 0.1) return priceText(price);   // sub-dime prices (per-token 1000x coins): decimals by size, the bucket tier is a fraction of a cent
   const sz  = bucketSz(price);
-  const dec = sz >= 1 ? 0 : sz >= 0.1 ? 1 : 2;
+  const dec = sz >= 1 ? 0 : Math.min(8, Math.ceil(-Math.log10(sz) - 1e-9));   // as many decimals as the step has
   return '$' + price.toLocaleString(undefined, { maximumFractionDigits: dec });
 }
 function fmtEventPrice(price: number): string {
@@ -206,20 +214,26 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
 
     // Price clusters keyed per-coin so callers can filter by selected coin
     const cWin = history.filter(e => now - e.ts < CLUSTER_WIN);
-    const map  = new Map<string, { longUsd: number; shortUsd: number; coin: string; price: number }>();
+    /* A bucket is DRAWN AND LISTED AT ITS DOLLAR-WEIGHTED PRICE (the average of its events' prices, each weighted by its dollar size), not at
+       the rounded step it was grouped by: the step is only how events are grouped, and the weighted price is where the liquidations were. */
+    const map  = new Map<string, { longUsd: number; shortUsd: number; coin: string; pxUsd: number; step: number }>();
     cWin.forEach(e => {
       const bp  = snapBucket(e.price);
       const key = `${e.coin}::${bp}`;
-      const cur = map.get(key) ?? { longUsd: 0, shortUsd: 0, coin: e.coin, price: bp };
+      const cur = map.get(key) ?? { longUsd: 0, shortUsd: 0, coin: e.coin, pxUsd: 0, step: bp };
       if (e.side === 'LONG') cur.longUsd += e.usd; else cur.shortUsd += e.usd;
+      cur.pxUsd += e.price * e.usd;
       map.set(key, cur);
     });
+    const perCoin = new Map<string, number>();
     const buckets: Bucket[] = Array.from(map.values())
-      .map(({ longUsd, shortUsd, coin, price }) => ({
-        label: fmtBucket(price), price, longUsd, shortUsd, total: longUsd + shortUsd, coin,
-      }))
+      .map(({ longUsd, shortUsd, coin, pxUsd, step }) => {
+        const total = longUsd + shortUsd;
+        const price = total > 0 ? pxUsd / total : step;
+        return { label: fmtBucket(price), price, longUsd, shortUsd, total, coin };
+      })
       .sort((a, b) => b.total - a.total)
-      .slice(0, 100);
+      .filter(b => { const n = perCoin.get(b.coin) ?? 0; perCoin.set(b.coin, n + 1); return n < CLUSTERS_PER_COIN; });
     setClusters(buckets);
     onClusters?.(buckets);
   }, [onClusters]);
@@ -235,11 +249,11 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
       setHistOnly(only);
       onHistoryVenues?.(only);   // the /liq ladder and the Arena chart read the same table and say the same thing
     }
-    const seen = new Set(historyRef.current.map(e => `${e.ts}_${e.coin}_${e.price}_${e.side}_${e.source}`));
+    const seen = new Set(historyRef.current.map(eventKey));
     /* A STORED ROW IS PER-TOKEN WHEN MARKED, THE VENUE'S RAW PRICE WHEN NOT: converted to per-token before it is compared with live events or merged (lib/liqUnits.ts). */
     const newEvts = data
       .map(r => ({ ...r, price: storedPerToken(r) }))
-      .filter(r => !seen.has(`${r.ts}_${r.coin}_${r.price}_${r.side}_${r.source}`))
+      .filter(r => !seen.has(eventKey(r)))
       .map(r => ({
         id: ++idCounter,
         symbol: r.coin + 'USDT',
@@ -276,9 +290,7 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
 
   /* The selected coin's own stored events, once per coin (a coin switch on the Arena or /liq reads the new coin's). */
   const loadedCoinsRef = useRef<Set<string>>(new Set());
-  useEffect(() => {
-    const cf = coinFilter;
-    if (cf === 'ALL' || loadedCoinsRef.current.has(cf)) return;
+  const readCoinStored = useCallback((cf: string) => {
     const sb = getSupabase();
     if (!sb) return;
     loadedCoinsRef.current.add(cf);
@@ -286,7 +298,36 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
     readStored(sb, Date.now() - SB_WIN_MS, storedCoinNames(cf), SB_PAGES_COIN, () => { partial = true; })
       .then(rows => { setPartialBy(m => ({ ...m, [cf]: partial })); setReadAtBy(m => ({ ...m, [cf]: Date.now() })); mergeStored(rows, true); setHourBy(m => ({ ...m, [cf]: coversStatsWindow(rows, partial) })); })
       .catch(() => { loadedCoinsRef.current.delete(cf); setHourBy(m => ({ ...m, [cf]: false })); });
-  }, [coinFilter, mergeStored]);
+  }, [mergeStored]);
+  useEffect(() => {
+    const cf = coinFilter;
+    if (cf === 'ALL' || loadedCoinsRef.current.has(cf)) return;
+    readCoinStored(cf);
+  }, [coinFilter, readCoinStored]);
+
+  /* The stored events of all coins (the last 24 h), read on mount and again after a gap. */
+  const readAllStored = useCallback(() => {
+    const sb = getSupabase();
+    if (!sb) return;
+    const since = Date.now() - SB_WIN_MS;
+    let partial = false;
+    readStored(sb, since, null, SB_PAGES_ALL, () => { partial = true; })
+      .then(rows => { setPartialBy(m => ({ ...m, ALL: partial })); setReadAtBy(m => ({ ...m, ALL: Date.now() })); mergeStored(rows, false); setHourBy(m => ({ ...m, ALL: coversStatsWindow(rows, partial) })); })
+      .catch(() => { setPartialBy(m => ({ ...m, ALL: true })); setHourBy(m => ({ ...m, ALL: false })); /* the live feed and the coin read still run */ });
+  }, [mergeStored]);
+
+  /* THE STORED EVENTS, READ AGAIN AFTER A GAP (the resume / back-online kick below). While a socket was down or dead this page received
+     nothing, but the server collector kept storing, so the 1h figures and the clusters would otherwise miss that stretch for good. The
+     all-coins read and the current coin's read run again, and the duplicate key (eventKey) keeps events already held from being added
+     twice. Other coins read earlier are marked unread, so switching to one reads it again. */
+  const rereadStored = useCallback(() => {
+    readAllStored();
+    const cf = coinFilterRef.current;
+    loadedCoinsRef.current = new Set();
+    if (cf !== 'ALL') readCoinStored(cf);
+  }, [readAllStored, readCoinStored]);
+  const rereadStoredRef = useRef(rereadStored);
+  useEffect(() => { rereadStoredRef.current = rereadStored; }, [rereadStored]);
 
   /* ── Sync coinFilter prop → ref and re-derive stats/clusters ── */
   useEffect(() => {
@@ -311,7 +352,7 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
 
   /* ── Common event processor for both exchanges ── */
   const onLiq = useCallback((
-    sym: string, side: 'LONG' | 'SHORT', usd: number, price: number, source: 'BN' | 'BB'
+    sym: string, side: 'LONG' | 'SHORT', usd: number, price: number, source: 'BN' | 'BB', exchangeTs: unknown
   ) => {
     if (usd < MIN_SHOW || !isFinite(usd)) return;
     msgRef.current++;
@@ -319,7 +360,8 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
 
     const ev: LiqEvent = {
       id: ++idCounter, symbol: sym, coin: coinFromSym(sym),
-      side, usd, price: price * symbolDenominationFactor(sym) /* per-token: 1000PEPEUSDT quotes per 1000 tokens (lib/liqUnits.ts) */, ts: Date.now(), source,
+      side, usd, price: price * symbolDenominationFactor(sym) /* per-token: 1000PEPEUSDT quotes per 1000 tokens (lib/liqUnits.ts) */,
+      ts: liqEventTs(exchangeTs, Date.now()) /* the exchange's time, as the collector stores it, so the stored copy of this event is recognised (eventKey) */, source,
     };
     historyRef.current = [...historyRef.current, ev].slice(-HISTORY_MAX);
     rebuild(historyRef.current);
@@ -368,7 +410,7 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
         const price   = priceAp > 0 ? priceAp : priceP;
         const qty     = parseFloat(o.z  ?? o.q ?? '0');
         if (price <= 0 || qty <= 0) return;
-        onLiq(o.s ?? '', o.S === 'SELL' ? 'LONG' : 'SHORT', price * qty, price, 'BN');
+        onLiq(o.s ?? '', o.S === 'SELL' ? 'LONG' : 'SHORT', price * qty, price, 'BN', o.T ?? msg?.data?.E);
       } catch { /* */ }
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -425,7 +467,7 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
           const qty   = parseFloat(d.v ?? '0');
           if (price <= 0 || qty <= 0) return;
           // S:"Buy" = long position was liquidated; S:"Sell" = short position liquidated
-          onLiq(d.s ?? '', d.S === 'Buy' ? 'LONG' : 'SHORT', price * qty, price, 'BB');
+          onLiq(d.s ?? '', d.S === 'Buy' ? 'LONG' : 'SHORT', price * qty, price, 'BB', d.T ?? msg.ts);
         });
       } catch { /* */ }
     };
@@ -442,8 +484,10 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
     const kick = () => {
       if (stoppedRef.current) return;
       const now = Date.now();
-      if (socketNeedsReconnect(bnWsRef.current?.readyState, bnLastMsgRef.current, now)) { dropSocket(bnWsRef.current); bnWsRef.current = null; bnAttemptRef.current = 0; connectBNRef.current(); }
-      if (socketNeedsReconnect(bbWsRef.current?.readyState, bbLastMsgRef.current, now)) { dropSocket(bbWsRef.current); bbWsRef.current = null; bbAttemptRef.current = 0; connectBBRef.current(); }
+      let gap = false;
+      if (socketNeedsReconnect(bnWsRef.current?.readyState, bnLastMsgRef.current, now)) { dropSocket(bnWsRef.current); bnWsRef.current = null; bnAttemptRef.current = 0; connectBNRef.current(); gap = true; }
+      if (socketNeedsReconnect(bbWsRef.current?.readyState, bbLastMsgRef.current, now)) { dropSocket(bbWsRef.current); bbWsRef.current = null; bbAttemptRef.current = 0; connectBBRef.current(); gap = true; }
+      if (gap) rereadStoredRef.current();   // what the collector stored while this page heard nothing
     };
     const offResume = onPageResume(kick);
     const offOnline = onBackOnline(kick);
@@ -474,16 +518,8 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
     const iv = setInterval(() => rebuild(historyRef.current), 30_000);
 
     // ── Load 24h history from Supabase (async, fills clusters on arrival) ─
-    const sb = getSupabase();
-    if (sb) {
-      const since = Date.now() - SB_WIN_MS;
-      let partial = false;
-      readStored(sb, since, null, SB_PAGES_ALL, () => { partial = true; })
-        .then(rows => { setPartialBy(m => ({ ...m, ALL: partial })); setReadAtBy(m => ({ ...m, ALL: Date.now() })); mergeStored(rows, false); setHourBy(m => ({ ...m, ALL: coversStatsWindow(rows, partial) })); })
-        .catch(() => { setPartialBy(m => ({ ...m, ALL: true })); setHourBy(m => ({ ...m, ALL: false })); /* the live feed and the coin read still run */ });
-
-      /* The browser no longer saves liquidations (#1632 item 4): the server process collects them (lib/liqCollector.ts). The tab still READS the last 24 h above and shows its own live events. */
-    }
+    readAllStored();
+    /* The browser no longer saves liquidations (#1632 item 4): the server process collects them (lib/liqCollector.ts). The tab still READS the last 24 h above and shows its own live events. */
 
     return () => {
       clearInterval(iv);
@@ -591,7 +627,7 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
       {/* ── Price clusters ── */}
       {clusters.length > 0 && (() => {
         const filtered = coinFilter === 'ALL'
-          ? clusters
+          ? clusters.slice(0, CLUSTERS_PER_COIN)   // all coins together: the heaviest, as many rows as one coin shows
           : clusters.filter(c => c.coin === coinFilter);
         if (filtered.length === 0) return null;
         const displayMax = Math.max(...filtered.map(c => c.total));

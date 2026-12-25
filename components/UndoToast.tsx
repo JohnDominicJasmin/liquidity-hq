@@ -37,7 +37,7 @@ function usePhone(): boolean {
   return phone;
 }
 
-export function useUndoDelete(): { start: (commit: () => void | Promise<void>, restore: () => void, thing?: UndoThing) => void; node: ReactNode; inlineFor: (thing: UndoThing) => ReactNode; undoNow: () => void } {
+export function useUndoDelete(): { start: (commit: () => void | Promise<void>, restore: () => void, thing?: UndoThing) => void; node: ReactNode; inlineFor: (thing: UndoThing) => ReactNode; undoNow: () => void; commitNow: () => Promise<void> } {
   const { t } = useLabels();
   const [shown, setShown] = useState<UndoThing | 'plain' | null>(null);
   const phone = usePhone();
@@ -51,6 +51,17 @@ export function useUndoDelete(): { start: (commit: () => void | Promise<void>, r
     ref.current = null;
     setShown(null);
     void p.commit();
+  }, []);
+
+  /* J3 (PM's review, 2026-12-25): the pending action is carried out NOW, and the caller can wait for it: an add right after a delete must first let the delete
+     reach the server, or the limit still counts the deleted item and the reload brings it back. */
+  const commitNow = useCallback(async () => {
+    const p = ref.current;
+    if (!p) return;
+    if (p.timer != null) window.clearTimeout(p.timer);
+    ref.current = null;
+    setShown(null);
+    await p.commit();
   }, []);
 
   const arm = useCallback((p: Pending) => {
@@ -109,5 +120,5 @@ export function useUndoDelete(): { start: (commit: () => void | Promise<void>, r
   const inlineFor = (thing: UndoThing): ReactNode => (shown === thing && phone && INLINE_ON_PHONE.includes(thing) ? body('undo-inline', false) : null);
 
   /* The same as tapping Undo, for a control elsewhere on the page that means the same thing (Connect Telegram during the Undo of a disconnect). */
-  return { start, node, inlineFor, undoNow: undo };
+  return { start, node, inlineFor, undoNow: undo, commitNow };
 }

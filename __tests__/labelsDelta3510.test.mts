@@ -220,8 +220,9 @@ test('D9. the trigger migration stamps updated_at on every change of a value, in
   const code = sql.split('\n').filter((l) => !l.trim().startsWith('--')).join('\n');
   for (const [table, fn, trg] of [['lhq_labels', 'lhq_labels_touch_updated_at', 'lhq_labels_touch'], ['lhq_dev_labels', 'lhq_dev_labels_touch_updated_at', 'lhq_dev_labels_touch']]) {
     assert.match(code, new RegExp(`create or replace function ${fn}\\(\\) returns trigger[\\s\\S]*?new\\.updated_at := now\\(\\);[\\s\\S]*?return new;`), `${table}: the function`);
-    assert.match(code, new RegExp(`drop trigger if exists ${trg} on ${table};`), `${table}: idempotent`);
-    assert.match(code, new RegExp(`create trigger ${trg}\\s+before update on ${table}\\s+for each row\\s+when \\(old\\.value is distinct from new\\.value\\)\\s+execute function ${fn}\\(\\);`), `${table}: the trigger must fire before an update, per row, only when the value changes`);
+    /* RE-ANCHORED 2026-12-25 (#3589): idempotent is now ONE statement, `create or replace trigger` (Postgres 14 or later), instead of drop-if-exists plus create; a bare `create trigger` without either is the failure this pins (a second apply would stop) */
+    assert.doesNotMatch(code, new RegExp(`(?<!or replace )create trigger ${trg}`), `${table}: a bare create trigger is not idempotent`);
+    assert.match(code, new RegExp(`create or replace trigger ${trg}\\s+before update on ${table}\\s+for each row\\s+when \\(old\\.value is distinct from new\\.value\\)\\s+execute function ${fn}\\(\\);`), `${table}: the trigger must fire before an update, per row, only when the value changes`);
   }
   assert.doesNotMatch(code, /\b(insert|delete|truncate|alter table)\b|\bupdate\s+\w+\s+set\b/i, 'the migration touches data');
   assert.equal(sql.split('-- ===================== PROD =====================').length, 2); assert.equal(sql.split('-- ===================== DEV =====================').length, 2);

@@ -638,6 +638,13 @@ export function symbolDenominationFactor(symbol: string): number {
  * symbolDenominationFactor in the chart's fetches. */
 /* THE SCALE THE ARENA SHOWS A PRICE IN (PM, 2026-11-20, QA drawings audit: PEPE showed two scales on one screen). A 1000x contract is charted on the exchange's own series (see above), so every price TEXT on the Arena screen (call box, Watching, EMA card entry / stop / target, the AI read) is in that same unit:
  * the multiplier that takes a per-token price to the unit of the coin's PRIMARY venue symbol (Bybit's when it lists the coin, else Binance's), which is also the series the chart draws. 1 for every ordinary coin; 1000 for 1000PEPE, 10000 for Bybit's 10000SATS. Other pages stay per-token. */
+/** T3 (PM's review, 2026-12-25): candles brought to the price the Arena shows (arenaPriceUnit: a 1000x or 10000x contract's price), for every server reader
+ *  that quotes or compares prices with the chart: the AI read's levels and range, its chart summary and the strategies. Unit 1 returns the same array. */
+export function inArenaUnit<T extends { open: number; high: number; low: number; close: number }>(coin: string, candles: readonly T[]): T[] {
+  const u = arenaPriceUnit(coin);
+  return u === 1 ? (candles as T[]) : candles.map(c => ({ ...c, open: c.open * u, high: c.high * u, low: c.low * u, close: c.close * u }));
+}
+
 export function arenaPriceUnit(coin: string): number {
   const v = venueSymbols(coin);
   const sym = v.bybit ?? v.binance;

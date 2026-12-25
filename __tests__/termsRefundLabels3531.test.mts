@@ -18,25 +18,28 @@ const KEY = 'TERMS_SECTION_TERMINATION_BODY';
 const sql = read(FILE);
 const md5 = (s: string) => createHash('md5').update(s, 'utf8').digest('hex');
 const parts = sql.split(/^-- =+ (PROD|DEV) =+$/m);
-const blocks: Record<string, { table: string; rows: Record<string, string>; text: string }> = {};
+/* RE-ANCHORED 2026-12-25 (#3589, PM release review): the file also carries ONE other row per project, REFUND_SECTION_BILLING_ERRORS_BODY2 in ru (`extra`), and the ru and zh TERMINATION rows were corrected; every other key or language is still a failure */
+const KEY2 = 'REFUND_SECTION_BILLING_ERRORS_BODY2';
+const blocks: Record<string, { table: string; rows: Record<string, string>; extra: Record<string, string>; text: string }> = {};
 for (let i = 1; i < parts.length; i += 2) {
   const text = parts[i + 1];
-  const rows: Record<string, string> = {};
-  for (const m of text.matchAll(/\('([A-Z0-9_]+)','([a-z]{2})','((?:[^']|'')*)'\)/g)) { assert.equal(m[1], KEY, `another key in the ${parts[i]} block: ${m[1]}`); rows[m[2]] = m[3].replace(/''/g, "'"); }
-  blocks[parts[i]] = { table: (text.match(/insert into (\w+)/) ?? [])[1], rows, text };
+  const rows: Record<string, string> = {}, extra: Record<string, string> = {};
+  for (const m of text.matchAll(/\('([A-Z0-9_]+)','([a-z]{2})','((?:[^']|'')*)'\)/g)) { assert.ok(m[1] === KEY || m[1] === KEY2, `another key in the ${parts[i]} block: ${m[1]}`); (m[1] === KEY ? rows : extra)[m[2]] = m[3].replace(/''/g, "'"); }
+  blocks[parts[i]] = { table: (text.match(/insert into (\w+)/) ?? [])[1], rows, extra, text };
 }
 const EN_DEFAULT = (JSON.parse(read('lib/labelDefaults.en.json')) as Record<string, string>)[KEY];
 const S1 = 'If we terminate or suspend your account for a breach of these Terms, you are not entitled to a refund of the current billing period.';
 const S2 = 'If we withdraw the service entirely, we will refund the unused portion of any period you have paid for.';
 const LOCALES = ['ar', 'en', 'ko', 'ru', 'zh'];
-const MD5: Record<string, string> = { en: '2db06b0c26992d5a81569e8b9c9abc4f', ar: '10bfea6f7db48bc634be39651ecaf046', ko: '58d36c363e10c0adc4eeefcc10fddca0', ru: '5eb9500646996d62c455b7f2ae6667b0', zh: '16c4650a67245efef62687c87f882912' };
+const MD5: Record<string, string> = { en: '2db06b0c26992d5a81569e8b9c9abc4f', ar: '10bfea6f7db48bc634be39651ecaf046', ko: '58d36c363e10c0adc4eeefcc10fddca0', ru: 'b2b09c574dd50ab3c092aa5ebf9a1af9', zh: '838d537f618f760991434deb076bd397' };
+const MD5_EXTRA_RU = '1d03b60f5efba312b48cda43d1353be3';
 
 test('T1. one insert per project, one key, five languages, nothing else', () => {
   assert.deepEqual(Object.keys(blocks).sort(), ['DEV', 'PROD']);
   assert.equal(blocks.PROD.table, 'lhq_labels');
   assert.equal(blocks.DEV.table, 'lhq_dev_labels');
   for (const b of ['PROD', 'DEV']) {
-    assert.deepEqual(Object.keys(blocks[b].rows).sort(), LOCALES, `${b}: the locales`);
+    assert.deepEqual(Object.keys(blocks[b].rows).sort(), LOCALES, `${b}: the locales`); assert.deepEqual(Object.keys(blocks[b].extra), ['ru'], `${b}: the one extra row is ${KEY2} in ru`);
     assert.match(blocks[b].text, /on conflict \(key, locale\) do update set value = excluded\.value, updated_at = now\(\);\s*$/, `${b}: the upsert clause`);
   }
   const code = sql.split('\n').filter((l) => !l.trim().startsWith('--')).join('\n').replace(/\('[A-Z0-9_]+','[a-z]{2}','(?:[^']|'')*'\)/g, '(row)');
@@ -44,7 +47,7 @@ test('T1. one insert per project, one key, five languages, nothing else', () => 
 });
 
 test('T2. the PROD block and the DEV block carry the same five values', () => {
-  assert.deepEqual(blocks.PROD.rows, blocks.DEV.rows);
+  assert.deepEqual(blocks.PROD.rows, blocks.DEV.rows); assert.deepEqual(blocks.PROD.extra, blocks.DEV.extra);
 });
 
 test('T3. English equals the shipped default, keeps the old text first and ends with the two approved sentences once each', () => {
@@ -57,6 +60,13 @@ test('T3. English equals the shipped default, keeps the old text first and ends 
 
 test('T4. the five values are the ones the PR published (md5)', () => {
   for (const l of LOCALES) assert.equal(md5(blocks.PROD.rows[l]), MD5[l], `${l} differs from the reviewed value`);
+  assert.equal(md5(blocks.PROD.extra.ru), MD5_EXTRA_RU, `${KEY2} ru differs from the reviewed value`);
+});
+
+test('T7. the PM release-review corrections: ru says the unused part of a paid period is paid back as money, zh has no stray space after the full stop, and the ru billing-errors row exists', () => {
+  assert.ok(blocks.PROD.rows.ru.includes('вернём деньги за неиспользованную часть'), 'ru: the unused part is not paid back as money');
+  assert.ok(!/。 /.test(blocks.PROD.rows.zh), 'zh: a stray space after a full stop is back');
+  assert.ok(blocks.PROD.extra.ru.length > 120 && !/TODO|TBD|lorem|XXX|\?\?\?/i.test(blocks.PROD.extra.ru), `${KEY2} ru is a placeholder or too short`);
 });
 
 test('T5. the other four languages keep the old text, add the translation, and are not placeholders', () => {

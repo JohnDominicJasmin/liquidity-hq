@@ -5,6 +5,13 @@ import { useLabels } from '@/lib/labels';
 import { useGraceElapsed } from '@/lib/useGrace';
 import { fmtUsdCompactBody } from '@/lib/fmtUsdCompact';
 
+/** A strike in thousands, for the "$66K"-style rows and the lean reason: whole thousands without decimals, any other strike with one,
+ *  so 65,500 reads 65.5 and not 66. */
+function strikeK(strike: number): string {
+  const k = strike / 1000;
+  return Number.isInteger(k) ? k.toFixed(0) : k.toFixed(1);
+}
+
 function fmtGex(v: number): string {
   const abs = Math.abs(v);
   const sign = v >= 0 ? '+' : '−';
@@ -87,10 +94,10 @@ export default function GexTable() {
           } else if (largestGexLevel && spotPrice > 0) {
             if (largestGexLevel.strike > spotPrice) {
               lean = 'bull';
-              leanReason = t('GEX_TABLE_LEAN_MAGNET_ABOVE', { strike: (largestGexLevel.strike / 1000).toFixed(0) });
+              leanReason = t('GEX_TABLE_LEAN_MAGNET_ABOVE', { strike: strikeK(largestGexLevel.strike) });
             } else {
               lean = 'bear';
-              leanReason = t('GEX_TABLE_LEAN_MAGNET_BELOW', { strike: (largestGexLevel.strike / 1000).toFixed(0) });
+              leanReason = t('GEX_TABLE_LEAN_MAGNET_BELOW', { strike: strikeK(largestGexLevel.strike) });
             }
           }
 
@@ -133,7 +140,7 @@ export default function GexTable() {
             return (
               <div key={strike} className={`gex-row${isAtm ? ' gex-row-atm' : ''}`}>
                 <div className="gex-strike" style={isAtm ? { color: 'var(--txt)' } : {}}>
-                  ${strike >= 1000 ? (strike / 1000).toFixed(0) + 'K' : strike}
+                  ${strike >= 1000 ? strikeK(strike) + 'K' : strike}
                   {isAtm && <span className="gex-atm-marker">{t('GEX_TABLE_CURRENT_PRICE_MARKER')}</span>}
                 </div>
                 <div className="gex-bar-wrap">
