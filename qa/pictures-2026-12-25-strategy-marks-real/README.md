@@ -1,0 +1,2 @@
+# Strategy marks follow the picked strategy, on recorded real BTC candles (QA, 25 Dec 2026)
+BEFORE = dev, run 51783430795. AFTER = #3596 at 5a559b0ab, run 51783232260. Same recording of real BTC futures candles (qa/fixtures/btc-klines-2026-12-25) for both, test price feed starting at the recording's last close, dark, chart area only. Sent to the owner by PM: the 4h Fair value gap pair at 1280 and the 1h VWAP reclaim pair at 390.
