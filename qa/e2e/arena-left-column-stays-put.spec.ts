@@ -15,13 +15,15 @@ test.describe.configure({ retries: 0 });
 test.beforeEach(({}, ti) => { test.skip(ti.project.name === 'mobile', 'sets its own windows'); });
 
 const SIZES: Array<[number, number]> = [[981, 900], [1280, 800], [1440, 900]];
-type Frame = { t: number; tops: number[]; xs: number[]; q: boolean };
+type Frame = { t: number; tops: number[]; xs: number[]; q: boolean; kids: string[][] };
 const SAMPLER = () => {
   const w = window as unknown as { __lc: Frame[] };
   w.__lc = [];
   const loop = () => {
     const els = Array.from(document.querySelectorAll('.strat-sect')).filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; });
-    w.__lc.push({ t: performance.now(), tops: els.map((e) => Math.round((e.getBoundingClientRect().top + window.scrollY) * 10) / 10), xs: els.map((e) => Math.round(e.getBoundingClientRect().left * 10) / 10), q: !!document.querySelector('[data-testid="arena-sound-prompt"]') });
+    /* what is INSIDE each block, so the one that grows can be named: every child and grandchild with its height */
+    const kids = els.map((e) => Array.from(e.querySelectorAll(':scope > *, :scope > * > *')).filter((k) => { const r = k.getBoundingClientRect(); return r.width > 0 && r.height > 0; }).slice(0, 40).map((k) => `${k.tagName.toLowerCase()}.${String((k as HTMLElement).className ?? '').split(/\s+/).filter(Boolean).slice(0, 2).join('.')}${(k as HTMLElement).dataset?.testid ? `[${(k as HTMLElement).dataset.testid}]` : ''}:${Math.round(k.getBoundingClientRect().height * 10) / 10}`));
+    w.__lc.push({ t: performance.now(), tops: els.map((e) => Math.round((e.getBoundingClientRect().top + window.scrollY) * 10) / 10), xs: els.map((e) => Math.round(e.getBoundingClientRect().left * 10) / 10), q: !!document.querySelector('[data-testid="arena-sound-prompt"]'), kids });
     if (w.__lc.length < 3000) requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);
@@ -44,6 +46,8 @@ const analyse = (frames: Frame[]) => {
     movedInTheFrameOfTheQuestion: iq >= 0 && firstMoveAt >= 0 && firstMoveAt >= iq && firstMoveAt <= iq + 2,
     movedBeforeTheQuestion: firstMoveAt >= 0 && (iq < 0 || firstMoveAt < iq),
     topsAtWorst: worstAt >= 0 ? frames[worstAt].tops : null, sections: final,
+    /* THE ELEMENTS WHOSE HEIGHT CHANGED between the first full frame and the frame of the largest move, per block (name:height before -> after) */
+    grew: worstAt >= 0 && base ? base.kids.map((bk, bi) => { const wk = frames[worstAt].kids[bi] ?? []; const pairs: string[] = []; const byName = (s: string) => s.slice(0, s.lastIndexOf(':')); const h = (s: string) => Number(s.slice(s.lastIndexOf(':') + 1)); for (const a of bk) { const b = wk.find((x) => byName(x) === byName(a)); if (b && Math.abs(h(b) - h(a)) > 0.5) pairs.push(`${byName(a)}:${h(a)}->${h(b)}`); } const gone = bk.filter((a) => !wk.some((x) => byName(x) === byName(a))).map((a) => `gone ${a}`); const added = wk.filter((b) => !bk.some((x) => byName(x) === byName(b))).map((b) => `new ${b}`); return { block: bi + 1, changed: pairs.slice(0, 12), gone: gone.slice(0, 8), added: added.slice(0, 8) }; }) : null,
   };
 };
 async function visit(browser: import('@playwright/test').Browser, w: number, h: number, answered: boolean) {
