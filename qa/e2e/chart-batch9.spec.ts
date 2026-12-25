@@ -34,13 +34,18 @@ const canvasBox = async (page: Page) => (await page.locator('.klc-canvas').first
 
 /* ═════════════ T1 ═════════════ */
 const userLines = async (page: Page, name: string) => (await need(page)).overlays.filter((o) => o.groupId === 'user_drawing' && o.name === name);
+async function dump(page: Page, what: string, name: string) {
+  const s = await snapOf(page); const label = ((await page.locator('.klc-draw-btn').first().innerText().catch(() => '')) || '').replace(/\s+/g, ' ').trim();
+  const lines = (s?.overlays ?? []).filter((o) => o.groupId === 'user_drawing').map((o) => `${o.id}:${o.name}:pts=${o.points.length}:${o.points.map((q) => `${q.timestamp ?? '-'}/${q.value == null ? '-' : Number(q.value).toPrecision(5)}`).join(';')}`);
+  console.log(`[B9-T1-DBG] ${name} ${what}: drawBtn="${label}" user overlays(${lines.length}) ${lines.join(' | ')}`);
+}
 async function pickTool(page: Page, label: RegExp) { await page.locator('.klc-draw-btn').first().click(); await page.locator('.klc-draw-item', { hasText: label }).first().click(); await page.waitForTimeout(300); }
 for (const [name, label, clicks] of [['horizontalStraightLine', /H-Line/i, 1], ['straightLine', /Trend/i, 2]] as const) test(`T1 ${name}: pick the tool again, draw a second: both are there, also after a reload`, async ({ browser }) => {
   const { ctx, page } = await open(browser, 'btc', '15m');
   try {
     await ready(page, 'btc', '15m');
     const b = await canvasBox(page);
-    const draw = async (fy: number) => { for (let i = 0; i < clicks; i++) { await page.mouse.move(b.x + b.width * (0.35 + 0.15 * i), b.y + b.height * (fy + 0.06 * i)); await page.mouse.click(b.x + b.width * (0.35 + 0.15 * i), b.y + b.height * (fy + 0.06 * i)); await page.waitForTimeout(300); } await page.waitForTimeout(500); };
+    const draw = async (fy: number) => { for (let i = 0; i < clicks; i++) { const x = b.x + b.width * (0.35 + 0.15 * i), y = b.y + b.height * (fy + 0.06 * i); await page.mouse.move(x, y); await page.mouse.down(); await page.waitForTimeout(60); await page.mouse.up(); await dump(page, `after press ${i + 1} at ${fy}`, name); await page.waitForTimeout(300); } await page.waitForTimeout(500); };
     await pickTool(page, label); await draw(0.30);
     const first = (await userLines(page, name)).length; say(`T1 ${name}: after the first one: ${first}`); expect(first, 'CONTROL: the first line was drawn').toBe(1);
     await pickTool(page, label);                       // the same tool again
