@@ -10,7 +10,7 @@
  *   O  labels the chart draws do not sit on top of each other (anchors closer than a label is wide and tall)
  * A failed check is NOT an exception: it is written as a [MATRIXFAIL] line (coin, tf, strategy, layers, indicators, the check, what was seen) with a screenshot, so one run lists every failure; the test fails at the end. Duplicates are grouped by the check and the symptom in the table. */
 import { test, expect, type Page, type BrowserContext } from '@playwright/test';
-import { signedInContext, gotoSignedIn, openStrategyPanel } from './_auth';
+import { signedInContext, gotoSignedIn, openStrategyPanel, pickStrategy } from './_auth';
 import { stallGuard, STALLED } from './_stall';
 import { allCells, shard, LAYER_PRESETS, type Cell } from './_arenaMatrix';
 
@@ -66,13 +66,15 @@ async function run(page: Page, c: Cell, problems: string[]) {
     if (!locked) { await expect.poll(async () => /\bon\b/.test((await tfBtn.getAttribute('class')) ?? ''), { timeout: 20_000 }).toBe(true).catch(() => problems.push(`T|timeframe button ${c.tf} is not on after opening the page`)); }
     else note(`free-locked-tf:${c.tf}`);
     /* strategy */
-    step = 'strategy'; const sel = page.locator('[data-testid="strategy-set-select"]'); await sel.waitFor({ state: 'visible', timeout: 30_000 });
+    /* THE STRATEGY ROW IS THE ONE PICKER (#3496 / #3498, 22 Dec: the dropdown is gone; this step still waited for it, so every cell of the first final run died here after 30 s, 25 Dec) */
+    step = 'strategy'; const rowBtns = page.locator('[data-arena-part="strategy-picker"] [data-arena-strategy]'); await rowBtns.first().waitFor({ state: 'visible', timeout: 30_000 });
     let strategyLocked = false;
-    /* a strategy the menu greys out for this coin/timeframe carries a reason in its title (StrategyPanel `na`): that is a stated state, not a hang (selectOption waits forever on a disabled option) */
-    const optState = c.strategy === 'auto' ? 'ok' : await sel.evaluate((el, id) => { const o = Array.from((el as HTMLSelectElement).options).find((x) => x.value === id); return o ? (o.disabled ? `disabled:${o.title}` : 'ok') : 'missing'; }, c.strategy).catch(() => 'unknown');
-    if (optState === 'missing') { problems.push(`S|${c.strategy} is not in the strategy menu`); strategyLocked = true; }
-    else if (optState.startsWith('disabled')) { strategyLocked = true; note(`strategy-greyed:${c.strategy}:${c.tf}`); if (optState.length < 12) problems.push(`S|${c.strategy} is greyed out at ${c.tf} on ${c.coin} with no reason shown`); }
-    else if (await sel.isEnabled()) { await sel.selectOption(c.strategy).catch((e) => problems.push(`S|could not pick ${c.strategy}: ${String(e).slice(0, 80)}`)); await page.waitForTimeout(600); } else { strategyLocked = true; note('strategy-menu-disabled'); }
+    if (c.strategy !== 'auto') {
+      const sb = page.locator(`[data-arena-part="strategy-picker"] [data-arena-strategy="${c.strategy}"]`).first();
+      if (!(await sb.count())) { problems.push(`S|${c.strategy} is not in the strategy row`); strategyLocked = true; }
+      else if (await sb.isDisabled()) { strategyLocked = true; note(`strategy-greyed:${c.strategy}:${c.tf}`); const why = `${(await sb.getAttribute('title')) ?? ''} ${(await sb.getAttribute('aria-label')) ?? ''}`.trim(); if (why.length < 12) problems.push(`S|${c.strategy} is greyed out at ${c.tf} on ${c.coin} with no reason shown`); }
+      else { await pickStrategy(page, c.strategy).catch((e) => problems.push(`S|could not pick ${c.strategy}: ${String(e).slice(0, 80)}`)); await page.waitForTimeout(600); }
+    }
     /* layers */
     const L = LAYER_PRESETS[c.layers];
     step = 'layers'; const lockedLayers = new Set<string>();
