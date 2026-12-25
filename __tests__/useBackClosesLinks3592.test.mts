@@ -46,9 +46,9 @@ function browser(startUrl = '/arena?coin=eth&tf=1h') {
   /* the hook, one instance per call; `render` re-runs the effect when its dependencies change, like React */
   const factory = new Function('useEffect', 'useRef', 'useRouter', 'isPlainClick', 'window', 'document', 'Node', 'Element', `${code}\nreturn useBackCloses;`) as (...a: unknown[]) => (open: boolean, close: () => void, id: string, opts?: unknown) => void;
   let cleanup: (() => void) | undefined; let lastDeps: unknown[] | undefined; const refs: Array<{ current: unknown }> = []; let ri = 0;
-  const useBackCloses = factory((fn: () => (() => void) | void, deps: unknown[]) => { if (!lastDeps || deps.some((d, i) => d !== lastDeps![i])) { cleanup?.(); lastDeps = deps; cleanup = fn() || undefined; } },
+  const closesOnBack = factory((fn: () => (() => void) | void, deps: unknown[]) => { if (!lastDeps || deps.some((d, i) => d !== lastDeps![i])) { cleanup?.(); lastDeps = deps; cleanup = fn() || undefined; } },
     (v: unknown) => { const r = (refs[ri] ??= { current: v }); ri++; return r; }, () => router, isPlainClick, window_, document_, FakeNode, FakeNode);
-  const render = (open: boolean, close: () => void, id: string, opts?: unknown) => { ri = 0; useBackCloses(open, close, id, opts); };
+  const render = (open: boolean, close: () => void, id: string, opts?: unknown) => { ri = 0; closesOnBack(open, close, id, opts); };
   const unmount = () => { cleanup?.(); cleanup = undefined; lastDeps = undefined; };
   return { entries, history, flush, render, unmount, click, router, replaced, get idx() { return idx; }, get backCalls() { return backCalls; }, loc, popstate: () => fire('popstate'), back: () => { history.back(); }, FakeNode };
 }
