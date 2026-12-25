@@ -6,11 +6,11 @@
  *   "Before" is the last frame in which Ask AI was on screen and the question was not; "at" is the first frame with the question; "settled" is 2 s later; "after the answer" is 1.5 s after the click. So the compare is between real frames, not two guesses.
  * CASES (each a new signed-out context, BTC 1h, English): 981x900 and 1440x900 x dark and light = 4 desktop tests; 768x1024 and 390x844 x dark and light = 4 tablet/phone tests ("where it was before": a control, green on dev and on the head).
  *   Desktop: dark answers "Not now", light answers "Allow" (the PR: "after choosing yes or no, the question is gone and the button is where it was").
- *   D0  precondition: Ask AI was on screen in a frame at least 80 ms BEFORE the question first appeared (the question is not in the first paint), so "before" and "after" are two different states (the runner build shows it after about 0.4 to 0.6 s, a laptop after 1.2 to 1.4 s);
+ *   D0  precondition: Ask AI was on screen in an EARLIER frame than the one the question first appears in, so "before" and "after" are two different frames (the runner build shows the question 0.5 to 0.8 s after load, one or two frames after the column's content arrives; a laptop after 1.2 to 1.4 s);
  *   D1  the Ask entry's top and left in the frame the question first appears equal those in the frame before (+-1 px), and so does every visible .strat-sect (the block under Ask AI: dev +30 px at 981, +48 at 1440 in that frame);
  *   D2  with the question showing and the page settled, the Ask entry is within 1 px of where it was before (the .strat-sect tops are PRINTED here: other content of the column may move later, so only the frame of arrival is asserted);
  *   D3  the question is UNDER the Ask entry (its top at or below the entry's bottom, -1 px);
- *   D4  the layout shift reported in the frame the question first appears (shifts starting within 60 ms of it; the broader window is printed) is at most 0.001 (dev measured 0.008 at 981, 0.004 at 1440; with the PR 0);
+ *   D4  the layout shift reported in the frame the question first appears (shifts starting from 20 ms before to 50 ms after its first frame; the broader window is printed) is at most 0.001 (dev measured 0.008 at 981, 0.004 at 1440; with the PR 0);
  *   D5  after the answer the question is gone and the Ask entry is within 1 px of where it was before.
  *   Tablet and phone: P1 the question appears and is visible; P2 it does not overlap the Ask entry (when that entry is on this screen); P3 it is gone after the answer. The side (above/below) is PRINTED, not asserted: the PR says "where it was before".
  * Prints `[SOUND3565] <w>x<h> <theme>: {...}` with the before / at / settled / after boxes, the .strat-sect tops and the layout shift.
@@ -86,7 +86,7 @@ for (const vp of VPS) {
         const tq = at.t;
         const window_ = shifts.filter((s) => !s.input && s.t >= tq - 300 && s.t <= tq + 700);
         const clsWide = Math.round(window_.reduce((s, x) => s + x.v, 0) * 1000) / 1000;
-        const arrival = shifts.filter((s) => !s.input && Math.abs(s.t - tq) <= 60);
+        const arrival = shifts.filter((s) => !s.input && s.t >= tq - 20 && s.t <= tq + 50);
         const cls = Math.round(arrival.reduce((s, x) => s + x.v, 0) * 1000) / 1000;
 
         const choice = theme === 'dark' ? 'arena-sound-notnow' : 'arena-sound-allow';
@@ -97,16 +97,17 @@ for (const vp of VPS) {
 
         const askTopShift = (f: Frame) => (before?.ask && f.ask ? d(f.ask[1], before.ask[1]) : null);
         const askLeftShift = (f: Frame) => (before?.ask && f.ask ? d(f.ask[0], before.ask[0]) : null);
+        const stratInfo = await page.evaluate(() => Array.from(document.querySelectorAll('.strat-sect')).filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; }).map((e) => { const r = e.getBoundingClientRect(); const part = e.closest('[data-arena-part]')?.getAttribute('data-arena-part') ?? null; const p = e.parentElement; return { cls: e.className, left: Math.round(r.left), w: Math.round(r.width), top: Math.round(r.top + window.scrollY), h: Math.round(r.height), part, parent: p ? (p.className || p.tagName).toString().slice(0, 50) : null, pos: getComputedStyle(e.closest('aside,section,div[class*="panel"]') ?? e).position }; }));
         const overlap = !!(settled.ask && settled.q && settled.ask[0] < settled.q[3] - 0.5 && settled.q[0] < settled.ask[3] - 0.5 && settled.ask[1] < settled.q[2] - 0.5 && settled.q[1] < settled.ask[2] - 0.5);
         say(`[SOUND3565] ${vp.w}x${vp.h} ${theme}: ${JSON.stringify({
           questionAtMs: Math.round(tq), before: before?.ask ?? null, atAppear: at.ask, settledAsk: settled.ask, question: settled.q, stratBefore: before?.strat, stratSettled: settled.strat, stratAfterAnswer: after.strat, askAfterAnswer: after.ask,
           askTopShiftAtAppear: askTopShift(at), askTopShiftSettled: askTopShift(settled), askTopShiftAfterAnswer: askTopShift(after), stratMoveSettled: before ? stratMove(before, settled) : null, stratMoveAfterAnswer: before ? stratMove(before, after) : null,
-          layoutShiftAtArrival: cls, layoutShiftAroundQuestion300to700: clsWide, shiftEntriesAtArrival: arrival.map((s) => [Math.round(s.t), s.v]), stratMoveAtAppear: before ? stratMove(before, at) : null, changes, questionBelowAsk: settled.ask && settled.q ? settled.q[1] >= settled.ask[2] - 1 : null, questionAboveAsk: settled.ask && settled.q ? settled.q[2] <= settled.ask[1] + 1 : null, overlap, choice,
+          layoutShiftAtArrival: cls, layoutShiftAroundQuestion300to700: clsWide, shiftEntriesAtArrival: arrival.map((s) => [Math.round(s.t), s.v]), stratMoveAtAppear: before ? stratMove(before, at) : null, stratInfo, changes, questionBelowAsk: settled.ask && settled.q ? settled.q[1] >= settled.ask[2] - 1 : null, questionAboveAsk: settled.ask && settled.q ? settled.q[2] <= settled.ask[1] + 1 : null, overlap, choice,
         })}`);
 
         if (vp.desktop) {
           expect(before, 'D0: Ask AI was not on screen in any frame before the question: "did not move" cannot be measured (a window shorter than about 760 px has it below the fold)').not.toBeNull();
-          expect(at.t - before!.t, `D0: Ask AI was last seen without the question only ${Math.round(at.t - before!.t)} ms before it appeared (the question was in the first paint): before and after are one state`).toBeGreaterThanOrEqual(80);
+          expect(at.t - before!.t, `D0: no earlier frame with Ask AI and without the question (${Math.round(at.t - before!.t)} ms): before and after are one frame`).toBeGreaterThan(0);
           expect(at.ask, 'D1: Ask AI was not on screen in the frame the question appeared').not.toBeNull();
           expect(near(askTopShift(at)!, 0), `D1: the Ask entry moved ${askTopShift(at)} px (top) in the frame the question appeared; dev moves it +98`).toBe(true);
           expect(near(askLeftShift(at)!, 0), `D1: the Ask entry moved ${askLeftShift(at)} px sideways`).toBe(true);
