@@ -15,7 +15,7 @@ import { getAuthToken } from '@/lib/supabase';
 import { FREE_PLAN_FEATURES, PRO_PLAN_FEATURES } from '@/lib/planFeatures';
 import EmailLinked from '@/components/EmailLinked';
 import { IconCheck, IconCross } from '@/components/icons';
-import { useBackCloses } from '@/lib/useBackCloses';
+import { currentBackMark, useBackCloses } from '@/lib/useBackCloses';
 import { PICKED_PLAN_KEY } from '@/lib/userDraft';
 
 /* #1606: the embedded Whop checkout. Loaded only when a plan is picked (client only), so the Whop SDK is not part of this page's first load. */
@@ -171,6 +171,8 @@ export default function UpgradePage() {
      clicked mid-navigation. */
   const [redirecting, setRedirecting] = useState<null | CheckoutPlan>(null);
   const isRedirecting = redirecting !== null;
+  const redirectingRef = useRef(false);
+  redirectingRef.current = isRedirecting;
   /* #861: paying is two steps. A plan button no longer navigates - it picks the
      plan, and a panel then asks HOW to pay. One payment method exists today, and
      the panel still shows, so the page does not change shape for the buyer on
@@ -286,6 +288,7 @@ export default function UpgradePage() {
      keyboard user is not dropped at the top of the page. Not while redirecting:
      the payment page is already loading. */
   const closePanel = useCallback(() => {
+    if (redirectingRef.current) return;   // N1: the payment page is already loading
     setPanelOpen(false);   // V2: the plan stays picked
     const opener = panelOpener.current;
     panelOpener.current = null;
@@ -297,7 +300,9 @@ export default function UpgradePage() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [panelOpen, isRedirecting, closePanel]);
-  useBackCloses(panelOpen && !isRedirecting, closePanel, 'upgrade-checkout');   // V2: Back closes only the checkout
+  /* N1 (PM's review of #3590): `panelOpen` alone. With `&& !isRedirecting` the hook's cleanup ran when Pay started its navigation and took its own Back step a moment
+     later, which a browser may treat as cancelling the way to the checkout. While redirecting, closePanel does nothing. */
+  useBackCloses(panelOpen, closePanel, 'upgrade-checkout');   // V2: Back closes only the checkout
 
   const handleCheckout = () => choosePlan('monthly');
   const handleCheckoutAnnual = () => choosePlan('annual');
@@ -412,7 +417,12 @@ export default function UpgradePage() {
     let kept: string | null = null;
     try { kept = sessionStorage.getItem(PICKED_PLAN_KEY); } catch { /* storage blocked */ }
     const plan = parseCheckoutPlan(kept);
-    if (plan && getWhopCheckoutUrl(plan, null)) { setPlansOpen(true); setSelectedPlan(plan); }
+    if (plan && getWhopCheckoutUrl(plan, null)) {
+      setPlansOpen(true);
+      setSelectedPlan(plan);
+      /* N4: back on the checkout's own history step (from the refund policy): the checkout opens again, so Back closes it and a further Back leaves. */
+      if (currentBackMark() === 'lhq-back-upgrade-checkout') setPanelOpen(true);
+    }
   }, [queryRead, planFromLink, user, purchaseReady, isPro]);
   /* 142bb: no plan is offered to an account that has Pro, or while a payment it just made is still being recorded. If the wait ends without Pro the buttons come back under
      the line that says what to do, so nobody is stuck. Signed out, the banner offers sign in and create account instead (142qa2). */

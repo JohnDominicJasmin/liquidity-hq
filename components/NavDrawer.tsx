@@ -20,6 +20,7 @@ import { useDialogFocusTrap } from '@/lib/useDialogFocusTrap';
 import type { LabelKey } from '@/lib/labelKeys';
 import type { ComponentType } from 'react';
 import { useShowFreeUpgrade } from '@/components/UpgradePill';
+import { isPlainClick } from '@/lib/navClick';
 
 /* ── Nav data ──────────────────────────────────────────────────────────────── */
 
@@ -263,7 +264,8 @@ export default function NavDrawer() {
                   href={d.path}
                   className={`nav-tile${on ? ' on' : ''}`}
                   aria-current={on ? 'page' : undefined}
-                  onClick={() => setDrawerOpen(false)}
+                  /* N2: already on that page, the tap closes the menu and nothing else (lib/navClick.ts); a modified click still opens it the browser's way. */
+                  onClick={e => { setDrawerOpen(false); if (pathname === d.path && isPlainClick(e)) e.preventDefault(); }}
                 >
                   {inner}
                 </Link>
