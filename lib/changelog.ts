@@ -754,9 +754,33 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    /* THE NEXT BATCH'S ENTRY (text by Dev at PM's request; date and tag 2026-12-25 / v2026.12.25 set by PM on 2026-12-25; PM gives a new date on the release day if it slips, the date is the tag's UTC date, rule 22). Customer-visible lines only. If the owner says no to a picture, take out its line: the phone verdicts (#3524), the news bar (#3527), the strategy reason numbers (#3526). Left out on purpose (PM 2026-12-24): the Morning Briefing (#3553, a later batch), alert emails (#3536, the mail sender is down: it gets a line when mail works again) and the late welcome email (#3537, internal). */
+    date: '2026-12-25',
+    tag: 'v2026.12.25',
+    items: [
+      "A device clock that runs ahead no longer signs you out.",
+      "The Arena moves less while it loads, on phones and desktop.",
+      "On small phones, all five verdicts fit, also when some say N/A.",
+      "A strategy's reason shows its candle count, funding and open interest change as plain numbers.",
+      "The Arena's perps-versus-spot sentence is in your language, and the structure text names the coin's currency.",
+      "The news bar's pause and hide buttons are whole at every width.",
+      "The Terms of Service say more clearly how termination and refunds work.",
+    ],
+  },
+  {
+    /* THE FIX RELEASE OF 2026-12-24 (text by Dev at PM's request; the date is the tag's UTC date, rule 22, the second release that UTC day). */
+    date: '2026-12-24',
+    tag: 'v2026.12.24.2',
+    items: [
+      "On the Arena, the news bar no longer covers the top of the page.",
+      "The chart's buttons stay inside the chart at every window size.",
+      "VWAP reclaim on the 1-minute chart counts from the start of the UTC day.",
+    ],
+  },
+  {
     /* THE NEW ARENA RELEASE ENTRY (text by Dev at PM's request; PENDING: nothing is tagged yet). WHAT TO CHANGE ON THE DAY: the two lines below, `date` (the tag's UTC date, rule 22) and `tag` (the tag PM cuts; it must sort after v2026.12.22.2). Nothing else in this entry depends on them. Written from the dev branch's merges since v2026.12.22.2 (#3486, #3487, #3489, #3491, #3494, #3496, #3498): only what a user can see. Dropped on purpose: the audit and spec PRs (#3483, #3485, #3488, #3490, #3495, #3499), the comment and back-merge changes (#3484, #3492), and #3486's description wording on hidden pages (nothing a visitor reads). */
-    date: '2026-12-23',
-    tag: 'v2026.12.23',
+    date: '2026-12-24',
+    tag: 'v2026.12.24',
     items: [
       "Arena has a new desktop layout: the five verdicts sit in one header row, with the market line, chart, strategy row and tabs below.",
       "On phones, Arena keeps the chart and verdicts on screen and puts the rest in seven tabs: Read, Strategy, Ribbon, Signals, Times, Market, History.",
