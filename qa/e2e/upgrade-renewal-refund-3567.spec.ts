@@ -11,7 +11,7 @@
  *                              (never "All sales are final" anywhere on the page); which of the two is on screen depends on whether Whop's embedded form loads, so the ones that are present are checked.
  * NO PAYMENT IS SUBMITTED: plan buttons are clicked (they open the panel and nothing else), the pay form is never touched.
  *
- * CASES (3 widths 390 / 768 / 1280 x 2 themes = 6 tests, plus 2 for Settings):
+ * CASES (3 widths 390 / 768 / 1280 x 2 themes = 6 tests, plus 2 Russian, plus 2 for Settings):
  *   R1 each offered plan (monthly, yearly, and every 2 weeks where this build offers it): the renewal sentence is EXACTLY the string above, and its price is the one on that plan's button;
  *   R2 the three sentences are different from each other (they change when the plan changes);
  *   R3 the sentence sits before the pay form (its bottom is above the top of the embedded form, the Pay button or the first checkout note) and is drawn in the page's normal text colour (the panel title's colour, not the grey of the notes);
@@ -19,6 +19,7 @@
  *   R5 the note under the form carries the new refund wording, and "Payments are final" is nowhere on the page;
  *   R6 the checkout note(s) present say "Part-used billing periods aren't generally refunded" in the PR's wording, at least one is present, and "All sales are final" is nowhere on the page;
  *   R7 nothing overflows sideways: document scrollWidth <= innerWidth (all widths; 390 is the one the PR names);
+ *   RU1 (2 tests, dark and light, 390) the Russian renewal sentence per plan and the Russian email line (the PR's migration words), page really in ru, nothing sideways;
  *   S1 (2 tests, dark and light, 1280) Settings still shows the "Cancel subscription" button for a Whop subscriber (the subscription read is answered by a fixture, since fixture B is Free).
  * Prints `[RENEW3567] <w>x<h> <theme> <plan>: {...}` with every text found.
  *
@@ -32,6 +33,7 @@
  *   gh workflow run local-db-e2e.yml --ref <branch> -f spec=upgrade-renewal-refund-3567 -f project=desktop */
 import { test, expect, type Page } from '@playwright/test';
 import { signedInContext, gotoSignedIn, AUTH_READY, AUTH_SKIP_REASON } from './_auth';
+import { answerAccountLanguage } from './_shippedLabels';
 
 test.skip(!AUTH_READY, AUTH_SKIP_REASON);
 test.describe.configure({ retries: 0 });
@@ -141,6 +143,54 @@ for (const theme of THEMES) for (const [w, h] of VPS) {
       // R2 the sentences differ from plan to plan
       const sentences = offered.map((p) => seen[p.id]);
       expect(new Set(sentences).size, `R2: the sentence did not change when the plan changed (${JSON.stringify(sentences)})`).toBe(offered.length);
+    } finally { await ctx.close().catch(() => {}); }
+  });
+}
+
+/* RU1 (2 tests, dark and light, 390x844): the PR says all four sentences exist in Korean, Chinese, Russian and Arabic; Russian is the one that runs here. The words are the Russian rows of the PR's own migration 20261224e (copied here), not read from the page.
+ * The page must really be in Russian (a signed-in account's saved language wins over localStorage, so the page's own settings read is answered with ru: nothing is written) and the renewal sentence per plan, and the email line, must be those words, with nothing sideways. */
+const RU_TAIL = ', пока вы не отмените подписку в настройках. Pro сохраняется до конца оплаченного срока.';
+const RU_PLANS: Array<{ id: 'fortnightly' | 'monthly' | 'annual'; price: string; sentence: string }> = [
+  { id: 'fortnightly', price: '$20', sentence: 'Продлевается за $20 каждые 2 недели' + RU_TAIL },
+  { id: 'monthly', price: '$49', sentence: 'Продлевается за $49 каждый месяц' + RU_TAIL },
+  { id: 'annual', price: '$490', sentence: 'Продлевается за $490 каждый год' + RU_TAIL },
+];
+const RU_EMAIL_LINE = 'Вы платите как {email}: Pro включится автоматически, а Whop использует этот адрес для чеков.';
+for (const theme of THEMES) {
+  test(`RU1 390x844 ${theme}: the renewal sentence per plan and the email line are the migration's Russian words, nothing sideways`, async ({ browser }) => {
+    test.setTimeout(240_000);
+    const ctx = await signedInContext(browser, 'b', { viewport: { width: 390, height: 844 }, theme, context: { hasTouch: true, isMobile: true } });
+    await ctx.addInitScript(() => { try { localStorage.setItem('lhq_lang_v1', 'ru'); localStorage.setItem('lhq_analytics_consent_v1', 'denied'); } catch { /* private */ } });
+    const page = await ctx.newPage();
+    try {
+      await answerAccountLanguage(page, 'ru');
+      await gotoSignedIn(page, '/upgrade');
+      const reveal = page.getByTestId('upgrade-reveal-plans');
+      await expect(reveal, 'no "Get Pro" button: the fixture B account is not Free, or checkout is not configured on this build').toBeEnabled({ timeout: 60_000 });
+      await reveal.click();
+      await expect(page.locator('#billing-choices')).toBeVisible({ timeout: 15_000 });
+      const stored = await page.evaluate(() => { try { return localStorage.getItem('lhq_lang_v1'); } catch { return null; } });
+      expect(stored, 'RU1: the page is not in Russian (stored language ' + stored + ')').toBe('ru');
+      const offered: typeof RU_PLANS = [];
+      for (const p of RU_PLANS) if (await page.getByTestId(`checkout-cta-${p.id}`).count()) offered.push(p);
+      expect(offered.some((p) => p.id === 'monthly') && offered.some((p) => p.id === 'annual'), 'RU1: the monthly and yearly buttons must both be offered').toBe(true);
+      const seen: Array<string | null> = [];
+      for (const p of offered) {
+        await pickPlan(page, p.id);
+        const renewal = await text(page, 'checkout-method-renewal-note');
+        seen.push(renewal);
+        const emailEl = page.locator('p[data-testid="checkout-method-whop-email-note"][data-prefilled="1"]');
+        const emailRaw = (await emailEl.count()) ? norm(await emailEl.first().innerText()) : null;
+        const addr = (await page.getByTestId('checkout-method-whop-email-line').count()) ? norm(await page.getByTestId('checkout-method-whop-email-line').first().innerText()) : '';
+        const emailLine = emailRaw && addr ? emailRaw.split(addr).join('{email}') : emailRaw;
+        const geom = await page.evaluate(() => { const r = document.querySelector('[data-testid="checkout-method-renewal-note"]') as HTMLElement | null; const b = r?.getBoundingClientRect(); return { right: b ? b.right : null, left: b ? b.left : null, scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth }; });
+        say(`[RENEW3567] ru 390x844 ${theme} ${p.id}: ${JSON.stringify({ renewal, emailLine, geom })}`);
+        expect(renewal, `RU1 (${p.id}): the Russian renewal sentence is not the migration's`).toBe(p.sentence);
+        expect(emailLine, `RU1 (${p.id}): the Russian email line is not the migration's`).toBe(RU_EMAIL_LINE);
+        expect(geom.scrollWidth, `RU1 (${p.id}): the page scrolls sideways (${geom.scrollWidth} > ${geom.innerWidth})`).toBeLessThanOrEqual(geom.innerWidth);
+        expect(geom.right ?? 0, `RU1 (${p.id}): the sentence runs past the window`).toBeLessThanOrEqual(geom.innerWidth);
+      }
+      expect(new Set(seen).size, 'RU1: the sentence did not change when the plan changed').toBe(offered.length);
     } finally { await ctx.close().catch(() => {}); }
   });
 }
