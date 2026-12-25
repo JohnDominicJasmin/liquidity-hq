@@ -126,7 +126,9 @@ async function run(page: Page, c: Cell, problems: string[]) {
     if (snap.coin !== c.coin) problems.push(`C|the chart is on ${snap.coin}, not ${c.coin}`);
     if (!locked && snap.tf !== c.tf) problems.push(`T|the chart is on ${snap.tf}, not ${c.tf}`);
     /* L */
-    for (const [k, v] of Object.entries(L)) if (k !== 'liq' && !lockedLayers.has(k) && snap.layers[k] !== v) problems.push(`L|layer ${k} reads ${snap.layers[k]} on the chart, set to ${v}`);
+    /* THE RSI LAYER IS SHOWN WHEN THE PICKED STRATEGY NEEDS IT, whatever the person's own switch says (arena/page.tsx: showRsi={showRsi || pickedStrategyId === 'rsi_divergence'}; the Layers list names the strategy as the reason). So with rsi_divergence picked the chart MUST hold RSI and read the layer as on; with any other strategy it follows the switch (PM, 26 Dec; the first final run read this as a fault in 3 cells). */
+    const rsiForced = c.strategy === 'rsi_divergence'; const wantLayer = (k: string, v: boolean) => (k === 'rsi' ? v || rsiForced : v);
+    for (const [k, v] of Object.entries(L)) if (k !== 'liq' && !lockedLayers.has(k) && snap.layers[k] !== wantLayer(k, v)) problems.push(`L|layer ${k} reads ${snap.layers[k]} on the chart, set to ${v}${k === 'rsi' && rsiForced ? ' (the strategy forces it on)' : ''}`);
     /* what each layer draws: names found by calibration (srLevelLine, structureBreak, emaRibbonLine, the RSI pane); OFF = none of it, ON = some of it (sr, ema ribbon, rsi) */
     const has = (n: string) => snap.overlays.some((o) => o.name === n); const rsiHeld = snap.indicators.some((i) => i.name === 'RSI');
     if (!lockedLayers.has('sr') && !L.sr && has('srLevelLine')) problems.push('L|S/R is off but support/resistance lines are on the chart');
@@ -134,8 +136,8 @@ async function run(page: Page, c: Cell, problems: string[]) {
     if (!L.structure && has('structureBreak')) problems.push('L|Structure is off but structure breaks are on the chart');
     if (!lockedLayers.has('ema') && !L.ema && has('emaRibbonLine')) problems.push('L|EMA ribbon is off but its lines are on the chart');
     if (!lockedLayers.has('ema') && L.ema && !has('emaRibbonLine')) problems.push('L|EMA ribbon is on but its lines are not on the chart');
-    if (!lockedLayers.has('rsi') && !L.rsi && rsiHeld) problems.push('L|RSI is off but the chart still holds the RSI indicator');
-    if (!lockedLayers.has('rsi') && L.rsi && !rsiHeld) problems.push('L|RSI is on but the chart holds no RSI indicator');
+    if (!lockedLayers.has('rsi') && !L.rsi && !rsiForced && rsiHeld) problems.push('L|RSI is off but the chart still holds the RSI indicator');
+    if (!lockedLayers.has('rsi') && (L.rsi || rsiForced) && !rsiHeld) problems.push(rsiForced && !L.rsi ? 'L|the strategy rsi_divergence needs RSI but the chart holds no RSI indicator' : 'L|RSI is on but the chart holds no RSI indicator');
     if (lockedLayers.has('sr') && has('srLevelLine')) problems.push('L|S/R is locked for this plan and coin but its lines are drawn');
     /* I */
     const held = new Map(snap.indicators.map((i) => [i.name, i]));
