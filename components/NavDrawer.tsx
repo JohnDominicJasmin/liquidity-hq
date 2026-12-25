@@ -107,6 +107,8 @@ export default function NavDrawer() {
     if (!drawerOpen) setNavQuery(''); // reopen clean
     return () => { document.body.classList.remove('nav-drawer-open'); };
   }, [drawerOpen]);
+  // G5 (PM's review, 2026-12-25): the menu closes when the page changes, however the page was changed.
+  useEffect(() => { setDrawerOpen(false); }, [pathname]);
 
   /* TerminalNav lives HERE rather than in AppShell because the drawer's
      open state is local to this component; rendering it here means the
@@ -156,7 +158,8 @@ export default function NavDrawer() {
 
   return (
     <>
-      {!onLanding && <TerminalNav onOpenDrawer={() => setDrawerOpen(true)} />}
+      {/* G6: the menu button toggles the menu */}
+      {!onLanding && <TerminalNav onOpenDrawer={() => setDrawerOpen(v => !v)} />}
 
       {/* MOBILE AND TABLET ONLY (#731). Owner: "the side menu on the right
           side, it should be only available on mobile view or tablet."

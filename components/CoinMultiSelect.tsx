@@ -110,15 +110,16 @@ export default function CoinMultiSelect({ value, onChange, previewCount = 3, sin
       closePanel(false);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closePanel();
+      // G4 (PM's review, 2026-12-25): Escape closes only this list. Capture phase + preventDefault, so a window around it (the chat) sees it handled.
+      if (e.key === 'Escape') { e.preventDefault(); closePanel(); }
     };
     document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
+    document.addEventListener('keydown', onKey, true);
     window.addEventListener('resize', positionPanel);
     window.addEventListener('scroll', positionPanel, true);
     return () => {
       document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('keydown', onKey, true);
       window.removeEventListener('resize', positionPanel);
       window.removeEventListener('scroll', positionPanel, true);
     };

@@ -56,13 +56,24 @@ export default function Tip({ text, body, children, width = 230, iconColor = 'va
 
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
 
+  /* G2 (PM's review, 2026-12-25): on a touch screen one tap focuses the icon (which opens it) and then clicks it (which closed it again).
+     The click that belongs to the tap that just opened it is ignored; keyboard and mouse are unchanged. */
+  const touchDown = useRef(false);
+  const openedByTap = useRef(false);
+
   return (
     <>
       <span
         ref={ref}
         onMouseEnter={() => { cancelHide(); show(); }}
         onMouseLeave={scheduleHide}
-        onClick={e => { e.stopPropagation(); open ? setOpen(false) : show(); }}
+        onPointerDown={e => { touchDown.current = e.pointerType === 'touch' || e.pointerType === 'pen'; }}
+        onClick={e => {
+          e.stopPropagation();
+          touchDown.current = false;
+          if (openedByTap.current) { openedByTap.current = false; return; }   // G2: this tap's focus already opened it
+          open ? setOpen(false) : show();
+        }}
         style={{ display: 'inline-flex', alignItems: 'center', gap: 3, cursor: 'default' }}
       >
         {children}
@@ -89,7 +100,7 @@ export default function Tip({ text, body, children, width = 230, iconColor = 'va
           aria-label={text}
           aria-expanded={open}
           aria-describedby={open ? tipId : undefined}
-          onFocus={() => { cancelHide(); show(); }}
+          onFocus={() => { cancelHide(); if (touchDown.current && !open) { openedByTap.current = true; setTimeout(() => { openedByTap.current = false; }, 700); } touchDown.current = false; show(); }}
           onBlur={scheduleHide}
           onKeyDown={e => {
             if (e.key === 'Enter' || e.key === ' ') {
