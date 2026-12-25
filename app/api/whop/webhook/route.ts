@@ -159,7 +159,7 @@ export async function POST(req: NextRequest) {
       let told = false;
       try { told = await sendProWaitingEmail({ to: outcome.tellPayer.email, why: outcome.tellPayer.why }); }
       catch (e) { apiError('whop/webhook', e); }
-      if (!told && !(await markMailOwed(sb, payloadHash, { kind: 'pro_waiting', email: outcome.tellPayer.email, why: outcome.tellPayer.why }))) console.warn('[whop/webhook] waiting-for-account email was not sent and could not be marked owed');
+      if (!told && !(await markMailOwed(sb, payloadHash, { kind: 'pro_waiting', email: outcome.tellPayer.email, why: outcome.tellPayer.why, paymentId: outcome.paymentId }))) console.warn('[whop/webhook] waiting-for-account email was not sent and could not be marked owed');
     }
     return reviewResponse(eventName, outcome.paymentId, outcome.reason);
   }
