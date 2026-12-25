@@ -128,12 +128,16 @@ export function topClustersForCoin<T extends { coin: string; price: number; tota
 export function bucketSz(price: number): number {
   if (price >= 10000) return 200;
   if (price >= 1000)  return 20;
-  if (price >= 100)   return 2;
-  if (price >= 10)    return 0.5;
-  if (price >= 1)     return 0.1;
-  if (price >= 0.1)   return 0.01;
-  /* SUB-DIME PRICES SNAP TO A FRACTION OF THEIR OWN SIZE (#1651, PM 2026-11-20): the fixed 0.01 rounded every price under half a cent to 0, so a coin like PEPE (per-token 0.0000037) never had a cluster at all (a price of 0 is dropped). One decade below the price: 1-10 % of it, continuous with the 0.01 tier at 0.1. */
-  if (price > 0 && Number.isFinite(price)) return Math.pow(10, Math.floor(Math.log10(price)) - 1);
+  /* UNDER $1,000 THE STEP IS AT MOST 0.5% OF THE PRICE: the largest 1, 2 or 5 times a power of ten that fits (a $150 coin steps by $0.50,
+     a $2 coin by $0.01, a per-token 0.0000037 by 0.00000001). The fixed tiers it replaces were up to 10% of the price ($0.1 at $1, $0.01 at
+     $0.10), so one bucket held a whole move and a cluster could be drawn far from where the liquidations were. Never 0 for a positive price
+     (#1651: the old fixed 0.01 rounded every sub-cent price to 0 and such a coin had no cluster at all). */
+  if (price > 0 && Number.isFinite(price)) {
+    const cap = price * 0.005;
+    const p10 = Math.pow(10, Math.floor(Math.log10(cap) + 1e-12));
+    const m = cap / p10;
+    return (m >= 5 - 1e-9 ? 5 : m >= 2 - 1e-9 ? 2 : 1) * p10;
+  }
   return 0.01;
 }
 

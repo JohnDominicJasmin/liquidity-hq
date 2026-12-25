@@ -125,7 +125,7 @@ function snapBucket(price: number): number {
 function fmtBucket(price: number): string {
   if (price < 0.1) return priceText(price);   // sub-dime prices (per-token 1000x coins): decimals by size, the bucket tier is a fraction of a cent
   const sz  = bucketSz(price);
-  const dec = sz >= 1 ? 0 : sz >= 0.1 ? 1 : 2;
+  const dec = sz >= 1 ? 0 : Math.min(8, Math.ceil(-Math.log10(sz) - 1e-9));   // as many decimals as the step has
   return '$' + price.toLocaleString(undefined, { maximumFractionDigits: dec });
 }
 function fmtEventPrice(price: number): string {
@@ -214,19 +214,24 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
 
     // Price clusters keyed per-coin so callers can filter by selected coin
     const cWin = history.filter(e => now - e.ts < CLUSTER_WIN);
-    const map  = new Map<string, { longUsd: number; shortUsd: number; coin: string; price: number }>();
+    /* A bucket is DRAWN AND LISTED AT ITS DOLLAR-WEIGHTED PRICE (the average of its events' prices, each weighted by its dollar size), not at
+       the rounded step it was grouped by: the step is only how events are grouped, and the weighted price is where the liquidations were. */
+    const map  = new Map<string, { longUsd: number; shortUsd: number; coin: string; pxUsd: number; step: number }>();
     cWin.forEach(e => {
       const bp  = snapBucket(e.price);
       const key = `${e.coin}::${bp}`;
-      const cur = map.get(key) ?? { longUsd: 0, shortUsd: 0, coin: e.coin, price: bp };
+      const cur = map.get(key) ?? { longUsd: 0, shortUsd: 0, coin: e.coin, pxUsd: 0, step: bp };
       if (e.side === 'LONG') cur.longUsd += e.usd; else cur.shortUsd += e.usd;
+      cur.pxUsd += e.price * e.usd;
       map.set(key, cur);
     });
     const perCoin = new Map<string, number>();
     const buckets: Bucket[] = Array.from(map.values())
-      .map(({ longUsd, shortUsd, coin, price }) => ({
-        label: fmtBucket(price), price, longUsd, shortUsd, total: longUsd + shortUsd, coin,
-      }))
+      .map(({ longUsd, shortUsd, coin, pxUsd, step }) => {
+        const total = longUsd + shortUsd;
+        const price = total > 0 ? pxUsd / total : step;
+        return { label: fmtBucket(price), price, longUsd, shortUsd, total, coin };
+      })
       .sort((a, b) => b.total - a.total)
       .filter(b => { const n = perCoin.get(b.coin) ?? 0; perCoin.set(b.coin, n + 1); return n < CLUSTERS_PER_COIN; });
     setClusters(buckets);
