@@ -78,6 +78,6 @@ export function useLiqWindow(coin: string, days: number): { buckets: LiqWindowBu
   const cached = CACHE.get(key);
   const fresh = cached && Date.now() - cached.at < TTL_MS ? cached : null;
   const mine = state.key === key ? state : null;
-  const entry = fresh ?? mine?.entry ?? null;
-  return { buckets: entry?.buckets ?? null, partial: entry?.partial ?? false, loading: !fresh && !mine, failed: !entry && mine?.failed === true, at: entry?.at ?? null };
+  const entry = fresh ?? mine?.entry ?? cached ?? null;   // P4: an older cached answer keeps the levels on screen (back from another chart) until the re-read lands
+  return { buckets: entry?.buckets ?? null, partial: entry?.partial ?? false, loading: !entry && !mine, failed: !entry && mine?.failed === true, at: entry?.at ?? null };
 }
