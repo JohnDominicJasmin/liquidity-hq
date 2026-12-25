@@ -1130,8 +1130,8 @@ export function useEMAStrategy(
          * incomplete, not "this is the live bar", so the hollow marker still
          * appears on a signal awaiting confirmation. */
         const nowMs = Date.now();
-        const cRibbon = dropForming(rawRibbon, intervalMs, nowMs);
-        const c1d     = dropForming(raw1d, TF_MS['1d'], nowMs);
+        const cRibbon = dropForming(rawRibbon, intervalMs, nowMs - CLOSE_SKEW_MS);   // closed in the cache too (see lib/useStrategySignal.ts, PM's review 2026-12-25)
+        const c1d     = dropForming(raw1d, TF_MS['1d'], nowMs - CLOSE_SKEW_MS);
         if (cRibbon.length < 55 || c1d.length < 5) {
           /* A stable sentinel, not display text (#1024) - EMASignal.tsx maps
              this to a translated label, the same shape OnChainScore already
@@ -1173,7 +1173,7 @@ export function useEMAStrategy(
     let timer: ReturnType<typeof setTimeout> | null = null;
     const scheduleNext = (ok: boolean) => {
       if (cancelled || !mountedRef.current) return;
-      const untilClose = msUntilNextClose(intervalMs, Date.now()) + CLOSE_SKEW_MS;
+      const untilClose = msUntilNextClose(intervalMs, Date.now()) + CLOSE_SKEW_MS + 1_000;   // one second past the cache turnover, never at it
       timer = setTimeout(tick, ok ? untilClose : Math.min(untilClose, 60_000));
     };
     // Driven by the RESOLVED value, not by a rejection: load() catches its own
