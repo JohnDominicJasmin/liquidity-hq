@@ -191,6 +191,9 @@ export const PROD_READONLY_SPECS: ReadonlyArray<{ spec: string; needs: Needs; no
 /** Every other spec, and why it is kept off production. A spec must appear in exactly one
  *  of the two lists; the unit test enforces it. */
 export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
+  'arena-gate-a1b': 'cuts recorded real candles at a candle where a strategy fires, serves them to a runner build and compares the chart marks and box with the detector run in node; signs in as the A fixture; dispatch-only',
+  'arena-gate-a1': 'picks every strategy on a runner build with recorded real candles served from fixture files and compares the chart marks with the detector run in node; signs in as the A fixture; dispatch-only',
+  'arena-strategy-marks-3596': 'picks every strategy on a runner build with the QA chart seam and synthetic candles, signs in as the A fixture, takes the owner pictures; dispatch-only',
   'calc-live-fill-3595': 'changes the coin and types nothing on the server; drives /calc on a runner build with the synthetic ticker; dispatch-only',
   'whop-no-outbound': 'counts requests to Whop hosts from a runner build with fake checkout links and signs in as the A and B fixtures; dispatch-only, local database',
   'pay3583-d5-checkout-return': 'signs in as the A and B fixtures and stubs the subscription and entitlement reads; local stack only',
