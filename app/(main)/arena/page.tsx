@@ -94,7 +94,8 @@ import { fundingBandOf } from '@/lib/fundingBands';
 import AiDisclaimer from '@/components/AiDisclaimer';
 import ArenaAskEntry from '@/components/ArenaAskEntry';
 import { ArenaStrategyRow, ArenaStrategyLine, ArenaTabs, ARENA_TABS, higherTrend, sideOfStrategy, type ArenaTabId, type ArenaWideTabId } from '@/components/ArenaPhoneControls';
-import { RunIcon } from '@/components/ArenaRunIcons';
+import { RunIcon, RunLock } from '@/components/ArenaRunIcons';
+import { useArenaPriceFit } from '@/components/ArenaPriceFit';
 import { sentenceCase } from '@/lib/sentenceCase';
 
 /* The history badge labels are stored as "▲ BULLISH", "↗ LEAN BULLISH", "- FLAT": the glyph and the capitals are dropped where they are shown, the colour of the badge carries the direction (M6 items 1 and 3). */
@@ -756,6 +757,8 @@ function ArenaContent() {
   useEffect(() => { if (settingsLoadStatus === 'error') setPtabState('strategy'); }, [settingsLoadStatus]);
   useEffect(() => { try { const v = localStorage.getItem('lhq_arena_ptab'); if (v && ARENA_TABS.some(x => x.id === v)) setPtabState(v as ArenaTabId); } catch { /* private mode */ } }, []);
   const [layersOpen, setLayersOpen] = useState(false);
+  /* The phone header's price line takes the largest step that leaves 6 px before the first tap box (components/ArenaPriceFit.tsx); decided per coin, first price and width, never per tick. */
+  useArenaPriceFit(selectedCoin, !!store.coins[selectedCoin]?.price);
   /* A FREE OR SIGNED-OUT VISITOR SEES THE "WITH PRO" CARD OPEN where the Confluence score would be (PM, 2026-12-22); "Not now" closes it and its room. */
   const [proCardOpen, setProCardOpen] = useState(true);
   /* THE LAST KNOWN PLAN, KEPT IN THIS BROWSER (key lhq_plan_hint, 'free' or 'pro'): read before the first paint (RootDocument's session-hint sets html[data-plan]) for the height the Confluence box reserves, and for nothing else. It never decides access; the server's plan read still does. Written when the plan is read, cleared when the visitor is known to be signed out; a wrong hint (just upgraded, trial ended) settles once and is corrected here. */
@@ -2680,7 +2683,8 @@ function ArenaContent() {
             flexShrink: 0,
           }}>
             <CoinIcon coin={selectedCoin} size={16} color="#5aa3ff" bg="color-mix(in srgb, var(--accent-2) 15%, transparent)" />
-            {displayCoin(selectedCoin)}
+            {/* THE NAME AND ITS ARROW ARE ONE LINE ON A PHONE (picture 12, 2026-12-25): the arrow belongs to the name; the name is shortened with an ellipsis before the price is ever cut. The arrow here is shown only up to 980 px; from 981 px the bar's own arrow stays. */}
+            <span className="arena-head-name"><span className="arena-head-sym">{displayCoin(selectedCoin)}</span><span className="arena-head-caret" aria-hidden="true">{scannerOpen ? '▴' : '▾'}</span></span>
           </span>
           {/* The price and the 24 h change, in the header strip from 981 px (approved layout, 2026-12-22); hidden below it. */}
           {(() => {
@@ -3060,7 +3064,7 @@ function ArenaContent() {
       )}
       {/* ── CHART - KLineChart with auto Entry/SL/TP overlays ── */}
       <div data-arena-part="chart" data-strategy={arenaStrategy ?? ''}>
-      <KLineProChart onLiveBars={onLiveBars} coin={selectedCoin} tf={readTf} onTfChange={handleTfChange} result={result} emaSignal={emaSignal} chartAlerts={chartAlerts} onAlertMove={handleAlertMove} gexLevels={selectedCoin === 'btc' ? { flip: store.btcGexFlip, maxPain: store.btcMaxPain } : null} liqClusters={chartLiqClusters} liqLevels={liqLevels} liqHistOnly={liqHistOnly} liqHistPartial={liqHistPartial || liqWin.partial} liqHistStatus={liqHistStatus} liqHistDays={liqProf.days} liqHistReadAt={liqWin.at} onStructure={setChartStructure} indicators={strategySelection} indicatorParams={strategyParams} strategyOverlay={arenaStrategy ? strategyState.result?.overlay ?? null : null} readDrawing={readDrawing} strategyBoxName={strategyBox.name} strategyNoSetup={!!arenaStrategy && strategyState.result?.verdict === 'wait' && !(strategyState.result.overlay && (strategyState.result.overlay.levels.length || strategyState.result.overlay.zones.length || strategyState.result.overlay.lines.length))} showSR={showSRDrawn} onShowSRChange={v => (layersLocked ? openLayersGate() : setShowSR(v))} showLiq={showLiqDrawn} onShowLiqChange={v => (layersLocked ? openLayersGate() : setShowLiq(v))} showEma={showEma} showRsi={showRsi || pickedStrategyId === 'rsi_divergence'} onShowEmaChange={setShowEma} onShowRsiChange={setShowRsi} onUnlock={() => setUpgradeGate(t('ARENA_DRAW_STRUCTURE_GATE_FEATURE_LABEL'))} onOpenLayers={() => setPtab('strategy')} />
+      <KLineProChart onLiveBars={onLiveBars} coin={selectedCoin} tf={readTf} onTfChange={handleTfChange} result={result} emaSignal={emaSignal} chartAlerts={chartAlerts} onAlertMove={handleAlertMove} gexLevels={selectedCoin === 'btc' ? { flip: store.btcGexFlip, maxPain: store.btcMaxPain } : null} liqClusters={chartLiqClusters} liqLevels={liqLevels} liqHistOnly={liqHistOnly} liqHistPartial={liqHistPartial || liqWin.partial} liqHistStatus={liqHistStatus} liqHistDays={liqProf.days} liqHistReadAt={liqWin.at} onStructure={setChartStructure} indicators={strategySelection} indicatorParams={strategyParams} strategyOverlay={arenaStrategy ? strategyState.result?.overlay ?? null : null} readDrawing={readDrawing} strategyBoxName={strategyBox.name} strategyNoSetup={!!arenaStrategy && strategyState.result?.verdict === 'wait' && !(strategyState.result.overlay && (strategyState.result.overlay.levels.length || strategyState.result.overlay.zones.length || strategyState.result.overlay.lines.length))} showSR={showSRDrawn} onShowSRChange={v => (layersLocked ? openLayersGate() : setShowSR(v))} showLiq={showLiqDrawn} onShowLiqChange={v => (layersLocked ? openLayersGate() : setShowLiq(v))} showEma={showEma} showRsi={showRsi || pickedStrategyId === 'rsi_divergence'} onShowEmaChange={setShowEma} onShowRsiChange={setShowRsi} onUnlock={() => setUpgradeGate(t('ARENA_DRAW_STRUCTURE_GATE_FEATURE_LABEL'))} onOpenLayers={() => setPtab('strategy')} layersLocked={layersLocked} rsiByStrategy={pickedStrategyId === 'rsi_divergence' && !showRsi ? t(findStrategy(pickedStrategyId)!.nameKey) : null} />
       </div>
       {/* THE "DRAWN FROM" LINE IS BELOW THE CHART (QA regression on qa 854b4cd19, the owner's phone rule: the chart stays put while strategies are switched). Above the chart it appeared only when the picked strategy had a live call and pushed the chart down 48 px, then back up on the next strategy. Here it can only move what is under the chart. */}
       {(() => {
@@ -3423,7 +3427,7 @@ function ArenaContent() {
           aria-busy={(readLoading && readMode === 'quick') || undefined}
         >
           <RunIcon kind="quick" />
-          {(runGate.quick.locked || (!user && !authLoading) || coinLocked) && <span className="arena-ico-lock" aria-hidden="true"><Lock size={10} /></span>}
+          {(runGate.quick.locked || (!user && !authLoading) || coinLocked) && <span className="arena-ico-lock" aria-hidden="true"><RunLock /></span>}
           {readLoading && readMode === 'quick' ? <span className="arena-btn-txt">{readStep || t('ARENA_WORKING')}</span> : (
             <span className="arena-btn-txt" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
               {((!user && !authLoading) || coinLocked) && (
@@ -3445,7 +3449,7 @@ function ArenaContent() {
           aria-busy={(readLoading && readMode === 'deep') || undefined}
         >
           <RunIcon kind="deep" />
-          {(runGate.deep.locked || (!user && !authLoading) || coinLocked) && <span className="arena-ico-lock" aria-hidden="true"><Lock size={10} /></span>}
+          {(runGate.deep.locked || (!user && !authLoading) || coinLocked) && <span className="arena-ico-lock" aria-hidden="true"><RunLock /></span>}
           {readLoading && readMode === 'deep' ? <span className="arena-btn-txt">{readStep || t('ARENA_WORKING')}</span> : (
             <span className="arena-btn-txt" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
               {((!user && !authLoading) || coinLocked) && (
@@ -3487,7 +3491,7 @@ function ArenaContent() {
         {!user && !authLoading && (
           <button className="arena-ask-grok-btn arena-set-alert-phone-out arena-deep-locked" style={{ width: 'auto', marginBottom: 0 }} aria-disabled="true" onClick={() => runGate.quick.onLocked()} title={t('ARENA_SET_ALERT_TITLE')}>
             <RunIcon kind="alert" />
-            <span className="arena-ico-lock" aria-hidden="true"><Lock size={10} /></span>
+            <span className="arena-ico-lock" aria-hidden="true"><RunLock /></span>
             <span className="arena-btn-txt">{t('ARENA_SET_ALERT_BUTTON')}</span>
           </button>
         )}

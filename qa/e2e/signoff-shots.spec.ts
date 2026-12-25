@@ -136,9 +136,9 @@ test.describe('sign-off shots', () => {
       await gotoSignedIn(p, '/arena');
       await p.waitForTimeout(6_000);
       await tf(p, '1h');
-      /* #3502: up to 640 px the toolbar's own tool buttons are not drawn; More holds the rest of the timeframes and the tools, so open it first (a person does) */
+      /* #3502: up to 640 px the toolbar's own tool buttons are not drawn; the Layers list holds Draw Structure (4h and 1d), so open it first (a person does; #3570) */
       let btn = p.getByRole('button', { name: /Draw Structure/i }).first();
-      if (width <= 640 && !(await btn.count())) { const more = p.locator('.klc-more-btn').first(); if (await more.isVisible().catch(() => false)) { await more.click({ timeout: 8_000 }); await p.waitForTimeout(800); btn = p.getByRole('button', { name: /Draw Structure/i }).first(); console.log(`[draw structure ${width} ${theme}] More opened, Draw Structure count=${await btn.count()} menu=${JSON.stringify(await p.locator('.klc-more-menu, [role=menu]').allInnerTexts().catch(() => []))}`.slice(0, 400)); } }
+      if (width <= 640 && !(await btn.count())) { const more = p.locator('.klc-layers-btn').first(); if (await more.isVisible().catch(() => false)) { await more.click({ timeout: 8_000 }); await p.waitForTimeout(800); btn = p.getByRole('button', { name: /Draw Structure/i }).first(); console.log(`[draw structure ${width} ${theme}] Layers opened, Draw Structure count=${await btn.count()} menu=${JSON.stringify(await p.locator('.klc-more-menu, [role=menu]').allInnerTexts().catch(() => []))}`.slice(0, 400)); } }
       await btn.scrollIntoViewIfNeeded({ timeout: 10_000 }).catch(() => {});
       console.log(`[draw structure ${width} ${theme}] button count=${await btn.count()} tfButtons=${await p.locator('.klc-tf-btn').count()} activeTf=${JSON.stringify(await p.locator('.klc-tf-btn.on').allInnerTexts())}`);
       if (await btn.count()) { await btn.click({ timeout: 10_000 }).catch(() => {}); await p.waitForTimeout(5_000); }
@@ -153,8 +153,11 @@ test.describe('sign-off shots', () => {
          still there (class "on" while proposals exist) and aria-expanded is false. */
       await p.keyboard.press('Escape');
       await expect(p.locator('.klc-draw-menu')).toBeHidden({ timeout: 5_000 });
-      await expect(btn, 'the lines are gone after Escape: the button is no longer "on"').toHaveClass(/\bon\b/);
-      await expect(btn).toHaveAttribute('aria-expanded', 'false');
+      /* #3570: up to 640 px Draw Structure is a row in the Layers list and Escape closes that whole list (focus goes back to Layers), so the row is gone and has no "on" state to read */
+      if (width > 640) {
+        await expect(btn, 'the lines are gone after Escape: the button is no longer "on"').toHaveClass(/\bon\b/);
+        await expect(btn).toHaveAttribute('aria-expanded', 'false');
+      }
       await p.waitForTimeout(1_500);
       await shot(p, `draw-structure-closed${sfx}-${theme}`);
       await ctx.close();
