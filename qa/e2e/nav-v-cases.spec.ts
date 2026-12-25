@@ -203,6 +203,76 @@ for (const [w, h] of WIDTHS) {
   });
 }
 
+
+/* PM's asserts on #3592 (P1, P3, P5): run on the batch 12 head. */
+test('P1 390: Arena on ETH 1h, open the menu, tap Arena inside it: the address and the Back stack do not change', async ({ browser }) => {
+  test.skip(!AUTH_READY, AUTH_SKIP_REASON);
+  const { ctx, page } = await open(browser, 'a', 390, 844);
+  try {
+    await go(page, 'a', '/arena?coin=eth&tf=1h'); await page.waitForTimeout(4000);
+    const h0 = await page.evaluate(() => history.length); const u0 = page.url();
+    await page.getByRole('button', { name: /open navigation menu/i }).first().click(); await page.waitForTimeout(600);
+    const link = page.locator('a[href="/arena"]:visible').first(); await expect(link, 'no visible Arena link in the menu').toBeVisible({ timeout: 10_000 });
+    await link.click(); await page.waitForTimeout(2000);
+    const q = new URL(page.url()); const h1 = await page.evaluate(() => history.length);
+    const ok = q.searchParams.get('coin') === 'eth' && q.searchParams.get('tf') === '1h' && h1 === h0;
+    say('P1', 390, ok, `before ${u0} (${h0}), after ${page.url()} (${h1})`);
+    expect(`${q.searchParams.get('coin')}/${q.searchParams.get('tf')}`, 'tapping Arena in the menu lost the coin and timeframe').toBe('eth/1h'); expect(h1, 'tapping Arena in the menu added a Back step').toBe(h0);
+  } finally { await ctx.close().catch(() => {}); }
+});
+
+test('P3 1280: Ask AI open, a click on Markets in the top bar: the chat stays open and the page goes to Markets by a normal step', async ({ browser }) => {
+  test.skip(!AUTH_READY, AUTH_SKIP_REASON);
+  const { ctx, page } = await open(browser, 'a', 1280, 900);
+  try {
+    await go(page, 'a', '/dashboard'); await page.waitForTimeout(3000);
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('grok-chat', { detail: {} }))); await page.waitForTimeout(1200);
+    const panel = page.locator('[data-testid="grok-panel"]'); await expect(panel.first(), 'the chat did not open').toBeVisible({ timeout: 10_000 });
+    const h0 = await page.evaluate(() => history.length);
+    const link = page.locator('a[href="/markets"]:visible').first();
+    if (!(await link.isVisible().catch(() => false))) { for (const m of [/^Scanners/i, /^Tools/i]) { const b = page.getByRole('button', { name: m }).first(); if (await b.isVisible().catch(() => false)) { await b.click(); await page.waitForTimeout(400); } } }
+    await expect(page.locator('a[href="/markets"]:visible').first(), 'no Markets link in the top bar').toBeVisible({ timeout: 10_000 });
+    await page.locator('a[href="/markets"]:visible').first().click(); await page.waitForTimeout(3000);
+    const stillOpen = await panel.first().isVisible().catch(() => false); const path = new URL(page.url()).pathname; const h1 = await page.evaluate(() => history.length);
+    await page.goBack(); await page.waitForTimeout(2500); const back = new URL(page.url()).pathname;
+    const ok = stillOpen && path === '/markets' && h1 === h0 + 1 && back === '/dashboard';
+    say('P3', 1280, ok, `after the click: ${path}, chat open ${stillOpen}, history ${h0} -> ${h1}; Back: ${back}`);
+    expect(stillOpen, 'a link outside the chat closed the chat').toBe(true); expect(path).toBe('/markets'); expect(h1, 'the click replaced the page\'s entry instead of adding one').toBe(h0 + 1); expect(back, 'Back did not return to the page the chat was opened on').toBe('/dashboard');
+  } finally { await ctx.close().catch(() => {}); }
+});
+
+const MAINT = { maintenanceMode: true, announcementBanner: null, featureFlags: { grok: true, telegram: true } };
+test('P5a 390: a fresh load during maintenance: the maintenance screen shows and the app sends no data requests after the config answer', async ({ browser }) => {
+  const { ctx, page } = await open(browser, 'out', 390, 844);
+  try {
+    let after = false; const late: string[] = [];
+    await page.route('**/api/config', async (r) => { after = true; await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(MAINT) }); });
+    page.on('request', (rq) => { const u = rq.url(); if (after && /\/api\/(?!config)/.test(u)) late.push(u.replace(/^https?:\/\/[^/]+/, '').slice(0, 70)); });
+    await page.goto('/dashboard', { waitUntil: 'domcontentloaded', timeout: 90_000 }); await page.waitForTimeout(8000);
+    const shown = await page.locator('#lhq-maintenance-overlay, [data-testid="maintenance-screen"]').first().isVisible().catch(() => false);
+    const txt = ((await page.locator('body').innerText().catch(() => '')) || '').replace(/\s+/g, ' ').slice(0, 120);
+    say('P5a', 390, shown && late.length === 0, `maintenance visible ${shown}; ${late.length} data request(s) after the config answer: ${late.slice(0, 6).join(' ')} ; text "${txt}"`);
+    expect(shown, 'the maintenance screen is not shown').toBe(true); expect(late, 'the app kept sending data requests after the config said maintenance').toEqual([]);
+  } finally { await ctx.close().catch(() => {}); }
+});
+test('P5b 1280: a window open when maintenance is switched on is covered and cannot be used', async ({ browser }) => {
+  test.skip(!AUTH_READY, AUTH_SKIP_REASON);
+  const { ctx, page } = await open(browser, 'a', 1280, 900);
+  try {
+    let maint = false;
+    await page.route('**/api/config', async (r) => { await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(maint ? MAINT : { ...MAINT, maintenanceMode: false }) }); });
+    await go(page, 'a', '/dashboard'); await page.waitForTimeout(3000);
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('grok-chat', { detail: {} }))); await page.waitForTimeout(1200);
+    const panel = page.locator('[data-testid="grok-panel"]').first(); await expect(panel, 'the chat did not open').toBeVisible({ timeout: 10_000 });
+    maint = true; await page.waitForTimeout(66_000);            // the config is read every 60 seconds
+    const overlay = await page.locator('#lhq-maintenance-overlay').first().isVisible().catch(() => false);
+    const inert = await page.evaluate(() => [...document.body.children].filter((e) => e.id !== 'lhq-maintenance-overlay' && !(e as HTMLElement).hasAttribute('inert')).map((e) => e.tagName + '#' + e.id + '.' + String((e as HTMLElement).className).slice(0, 30)));
+    const top = await page.evaluate(() => { const el = document.elementFromPoint(640, 450); return el ? (el.closest('#lhq-maintenance-overlay') ? 'overlay' : el.tagName + '.' + String((el as HTMLElement).className).slice(0, 30)) : 'none'; });
+    say('P5b', 1280, overlay && inert.length === 0 && top === 'overlay', `overlay ${overlay}; body children not inert: ${inert.join(' ; ') || 'none'}; element at the centre: ${top}`);
+    expect(overlay, 'the maintenance screen is not shown').toBe(true); expect(inert, 'body children that are still usable under the maintenance screen').toEqual([]); expect(top, 'the chat window is on top of the maintenance screen').toBe('overlay');
+  } finally { await ctx.close().catch(() => {}); }
+});
+
 /* probes for the pages the other V cases need (selectors learned from the log, then the cases are added) */
 for (const [path, who] of [['/upgrade', 'b'], ['/alerts', 'a'], ['/news', 'out'], ['/liq', 'out'], ['/learn', 'out'], ['/playbook', 'out'], ['/correlation', 'out'], ['/login', 'out'], ['/faq', 'out'], ['/settings', 'a']] as const) {
   test(`PROBE ${path} 390: what the page offers`, async ({ browser }) => {
