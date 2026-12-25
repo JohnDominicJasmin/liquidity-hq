@@ -502,7 +502,7 @@ test('TR3. CONTROL: 100 calls at $0.11 ($11.00) blocks a Pro account on either i
 
 /* ══ R: when the database cannot answer ════════════════════════════════════════════════════ */
 
-/* "Unknown is not no" (PM, 2026-09-27): Pro fails OPEN, free and trial fail CLOSED (reported as free_daily). Every
+/* "Unknown is not no" (PM, 2026-09-27): Pro fails OPEN, free and trial fail CLOSED. RE-ANCHORED 2026-12-25 (#3594 F4): the reason is now ledger_unreadable (HTTP 503, unavailable), not free_daily, so an outage is not told as a used-up daily allowance. Every
    call is tested on its own, because a Pro decision now has two and a free one has two. */
 
 const failing = (...which: string[]) => (fn: string, args: Record<string, unknown>): Fault =>
@@ -543,29 +543,29 @@ test('R5. Pro: the network itself fails, so the call is let through', async () =
 
 for (const [tier, uid] of [['free', FREE], ['trial', TRIAL]] as const) {
   const s = tier === 'trial' ? 't' : '';
-  test(`R6${s}. ${tier}: the read of the account's own spend fails, so the call is refused as free_daily`, async () => {
+  test(`R6${s}. ${tier}: the read of the account's own spend fails, so the call is refused as ledger_unreadable`, async () => {
     reset();
     world.fault = failing(`user@${DAY_START}`);
-    assert.deepEqual(await spendCapBlock(tier, uid, NOW), { blocked: true, reason: 'free_daily' });
+    assert.deepEqual(await spendCapBlock(tier, uid, NOW), { blocked: true, reason: 'ledger_unreadable' });
   });
 
-  test(`R7${s}. ${tier}: the account is under its cap but the FUSE read fails, so the call is refused as free_daily`, async () => {
+  test(`R7${s}. ${tier}: the account is under its cap but the FUSE read fails, so the call is refused as ledger_unreadable`, async () => {
     reset();
     world.ledger = rows(1, uid, 0.125, TODAY);
     world.fault = failing(`all@${DAY_START}`);
-    assert.deepEqual(await spendCapBlock(tier, uid, NOW), { blocked: true, reason: 'free_daily' });
+    assert.deepEqual(await spendCapBlock(tier, uid, NOW), { blocked: true, reason: 'ledger_unreadable' });
   });
 
-  test(`R8${s}. ${tier}: the functions are missing (migration not applied yet), so the call is refused as free_daily`, async () => {
+  test(`R8${s}. ${tier}: the functions are missing (migration not applied yet), so the call is refused as ledger_unreadable`, async () => {
     reset();
     world.migrationApplied = false;
-    assert.deepEqual(await spendCapBlock(tier, uid, NOW), { blocked: true, reason: 'free_daily' });
+    assert.deepEqual(await spendCapBlock(tier, uid, NOW), { blocked: true, reason: 'ledger_unreadable' });
   });
 
-  test(`R9${s}. ${tier}: the network itself fails, so the call is refused as free_daily`, async () => {
+  test(`R9${s}. ${tier}: the network itself fails, so the call is refused as ledger_unreadable`, async () => {
     reset();
     world.fault = () => 'throw';
-    assert.deepEqual(await spendCapBlock(tier, uid, NOW), { blocked: true, reason: 'free_daily' });
+    assert.deepEqual(await spendCapBlock(tier, uid, NOW), { blocked: true, reason: 'ledger_unreadable' });
   });
 }
 
