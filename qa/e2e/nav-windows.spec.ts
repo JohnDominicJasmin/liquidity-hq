@@ -28,15 +28,17 @@ for (const [w, h, input] of V6) test(`V6 ${w} ${input}: Arena coin picker open, 
   try {
     await go(page, 'a', '/arena?coin=btc&tf=1h'); await page.waitForTimeout(6000);
     const trigger = page.locator('button').filter({ hasText: /^BTC\b.*▾|BTC ▾/ }).first(); await expect(trigger, 'no coin trigger in the Arena header').toBeVisible({ timeout: 20_000 });
-    const u0 = page.url(); const pos0 = await stackPos(page);
+    const flyout = page.locator('.scanner-flyout');   // the picker's own panel: in the page only while the picker is open
+    const isOpen = async () => (await flyout.count()) > 0;
+    const closed0 = !(await isOpen()); const u0 = page.url(); const pos0 = await stackPos(page);
     if (input === 'touch') await trigger.tap(); else await trigger.click(); await page.waitForTimeout(900);
-    const opened = await page.locator('input[placeholder*="earch" i], [role="listbox"]').first().isVisible().catch(() => false); const caretUp0 = await trigger.evaluate((e) => /▴|▲|up/i.test(e.textContent ?? '') || e.getAttribute('aria-expanded') === 'true').catch(() => false);
+    const opened = await isOpen(); const pos1 = await stackPos(page);
     await page.goBack(); await page.waitForTimeout(1500);
-    const closed = !(await page.locator('input[placeholder*="earch" i], [role="listbox"]').first().isVisible().catch(() => false));
-    const same = new URL(page.url()).pathname === '/arena' && (await stackPos(page)) === pos0;
-    const caretUp1 = await trigger.evaluate((e) => /▴|▲|up/i.test(e.textContent ?? '') || e.getAttribute('aria-expanded') === 'true').catch(() => false); const pos1 = await stackPos(page);
-    say(`V6 ${input}`, w, opened && closed && same, `picker opened ${opened} (caret up ${caretUp0}); after Back closed ${closed} (caret up ${caretUp1}); stack position ${pos0} -> ${pos1}; on /arena with the same stack ${same} (${u0} -> ${page.url()})`);
-    expect(opened, 'CONTROL: the coin picker did not open').toBe(true); expect(closed, 'Back did not close the picker').toBe(true); expect(same, 'Back left the Arena or moved the stack (V6)').toBe(true);
+    const closed = !(await isOpen()); const pos2 = await stackPos(page); const same = new URL(page.url()).pathname === '/arena';
+    await page.waitForTimeout(1200); const stillClosed = !(await isOpen()); const pos3 = await stackPos(page);   // the hover timer of the old bug reopens it about a second later
+    say(`V6 ${input}`, w, closed0 && opened && closed && stillClosed && same && pos3 === pos0, `closed before ${closed0}; opened ${opened}; history position ${pos0} -> ${pos1} (open) -> ${pos2} (after Back) -> ${pos3} (1.2 s later); closed after Back ${closed}, still closed 1.2 s later ${stillClosed}; on /arena ${same} (${u0} -> ${page.url()})`);
+    expect(closed0, 'CONTROL: the picker was already open').toBe(true); expect(opened, 'CONTROL: the coin picker did not open').toBe(true);
+    expect(closed, 'Back did not close the picker').toBe(true); expect(stillClosed, 'the picker opened again after Back (hover timer)').toBe(true); expect(same && pos3 === pos0, 'Back left the Arena or left a history step behind (V6)').toBe(true);
   } finally { await ctx.close().catch(() => {}); }
 });
 test('V6h 1280: a real mouse resting on the coin button opens the list after about a second, and leaving closes it', async ({ browser }) => {
