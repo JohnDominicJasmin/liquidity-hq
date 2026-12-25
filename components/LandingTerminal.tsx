@@ -33,6 +33,7 @@ import { interpolate } from '@/lib/labels';
 import { SUPPORT_EMAIL, SUPPORT_MAILTO } from '@/lib/supportContact';
 import { dateLocale } from '@/lib/dateLocale';
 import { isHiddenRoute } from '@/lib/hiddenRoutes';
+import { AVAILABLE_LOCALES } from '@/lib/locales';
 
 interface Props {
   dict: LandingDict;
@@ -403,7 +404,7 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
                 {[dict.hero.stats.coins, dict.hero.stats.scan, dict.hero.stats.languages].map((label, i) => (
                   <div key={label} className="lp-hero-stat" style={{ paddingRight: 38, marginRight: 38, borderRight: i < 2 ? '1px solid var(--bdr)' : undefined }}>
                     <div style={{ fontSize: 26, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)', lineHeight: 1 }}>
-                      {['50', '24/7', '5'][i]}
+                      {['50', '24/7', String(AVAILABLE_LOCALES.length)][i]}
                     </div>
                     <div style={{ fontSize: 9.5, fontFamily: 'var(--font-mono), monospace', color: 'var(--txt3)', marginTop: 8 }}>{label}</div>
                   </div>
@@ -414,7 +415,7 @@ export default function LandingTerminal({ dict, locale, dir, aiAnalysisBody }: P
                 {[dict.hero.stats.coins, dict.hero.stats.scan, dict.hero.stats.languages].map((label, i) => (
                   <div key={label} style={{ background: 'var(--bg0)', padding: '13px 14px' }}>
                     <div style={{ fontSize: 20, fontFamily: 'var(--font-mono), monospace', fontWeight: 700, color: 'var(--txt)', lineHeight: 1 }}>
-                      {['50', '24/7', '5'][i]}
+                      {['50', '24/7', String(AVAILABLE_LOCALES.length)][i]}
                     </div>
                     <div style={{ fontSize: 8.5, fontFamily: 'var(--font-mono), monospace', color: 'var(--txt3)', marginTop: 8 }}>{label}</div>
                   </div>

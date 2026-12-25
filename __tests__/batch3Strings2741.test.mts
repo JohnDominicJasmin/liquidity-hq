@@ -686,7 +686,8 @@ function dCallViolations(src: string): string[] {
   if (plain.length !== 1 || plain[0].length !== 1 || plain[0][0] !== 'lh') v.push(`hToHM is called ${plain.length} time(s): ${JSON.stringify(plain)}, expected once with (lh) for the prompt`);
   if (loc.length !== 1 || loc[0].length !== 2 || loc[0][0] !== 'lh' || loc[0][1] !== 't') v.push(`hToHMt is called ${loc.length} time(s): ${JSON.stringify(loc)}, expected once with (lh, t) for the screen`);
   if (!src.includes('lines.push(`  ${e.type}: ${e.name} in ${hToHM(lh)} (${e.impact} impact)`);')) v.push('the AI-prompt line no longer reads the English hToHM');
-  if (!src.includes("lh < 0.017 ? t('BRIEFING_EVENT_NOW') : t('BRIEFING_EVENT_IN', { time: hToHMt(lh, t) })")) v.push('the event row does not read hToHMt behind the NOW guard');
+  /* RE-ANCHORED 2026-12-25 (#3593 C2): the event row says NOW only at zero (`lh <= 0`), so the row and the countdown card agree; below a minute it reads "in 1m" */
+  if (!src.includes("lh <= 0 ? t('BRIEFING_EVENT_NOW') : t('BRIEFING_EVENT_IN', { time: hToHMt(lh, t) })")) v.push('the event row does not read hToHMt behind the NOW guard');
   if (/hToHMt\([^)]*\)[^\n]*(?:lines\.push|prompt)/.test(src)) v.push('hToHMt reaches the prompt');
   const i = src.indexOf('lines.push(`  ${e.type}'); const at = src.lastIndexOf('function ', i);
   if (/\buseLabels\b|\bt\(/.test(src.slice(at, i))) v.push('the prompt builder reads a label function');
@@ -712,7 +713,7 @@ test('D1-D2 CONTROLS. a localized hToHM, a swapped h / m, a wrong key, a display
   mD(": t('BRIEFING_DUR_H', { h: hrs });", ": `${hrs}h`;", 'hours reverts to English');
   mC("t('BRIEFING_EVENT_IN', { time: hToHMt(lh, t) })", "t('BRIEFING_EVENT_IN', { time: hToHM(lh) })", 'the display on the English function');
   mC('in ${hToHM(lh)} (${e.impact} impact)', 'in ${hToHMt(lh, t)} (${e.impact} impact)', 'the prompt on the localized function');
-  mC("lh < 0.017 ? t('BRIEFING_EVENT_NOW') : ", '', 'the NOW guard removed');
+  mC("lh <= 0 ? t('BRIEFING_EVENT_NOW') : ", '', 'the NOW guard removed');
 });
 
 /* ═════════════════════════ J. GexTable regime word, PlanBadge trial title ═════════════════════════ */

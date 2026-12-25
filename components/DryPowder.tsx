@@ -10,6 +10,7 @@ import { useLabels } from '@/lib/labels';
 import { lastGoodAge, readLastGood, writeLastGood } from '@/lib/lastGoodAge';
 import { dateLocale } from '@/lib/dateLocale';
 import { planWasPro, rememberPlan } from '@/lib/lastKnownPlan';
+import type { LabelKey } from '@/lib/labelKeys';
 
 interface DPData {
   current:   number;
@@ -72,6 +73,8 @@ function Sparkline({ series }: { series: number[] }) {
     </svg>
   );
 }
+
+const DRY_POWDER_SIGNAL_LABEL: Record<string, LabelKey> = { EXPANDING: 'DRY_POWDER_SIGNAL_EXPANDING', CONTRACTING: 'DRY_POWDER_SIGNAL_CONTRACTING', NEUTRAL: 'DRY_POWDER_SIGNAL_NEUTRAL' };
 
 export default function DryPowder() {
   const { t, locale } = useLabels();
@@ -279,7 +282,7 @@ export default function DryPowder() {
               {/* #1200: decorative - signalKey below already carries this in words. */}
               <span aria-hidden="true" style={{ fontSize: 'var(--fs-caption)', color: sm.col }}>{sm.icon}</span>
               <span style={{ fontSize: 'var(--fs-caption)', fontWeight: 700, color: sm.col }}>
-                {signalKey}
+                {t(DRY_POWDER_SIGNAL_LABEL[signalKey] ?? 'DRY_POWDER_SIGNAL_NEUTRAL')}   {/* M6: in the page's language */}
               </span>
             </div>}
 

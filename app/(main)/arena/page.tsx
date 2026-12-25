@@ -1,6 +1,6 @@
 ﻿'use client';
 import { signInWallHref } from '@/lib/signInWall';
-import { BACK_STEP_GONE, currentBackMark } from '@/lib/useBackCloses';
+import { BACK_STEP_GONE, currentBackMark, useBackCloses } from '@/lib/useBackCloses';
 import { CLOSE_SKEW_MS, TF_MS, dropFormingBy } from '@/lib/candles';
 import { useUndoDelete } from '@/components/UndoToast';
 import { useNoticeToast } from '@/components/NoticeToast';
@@ -103,6 +103,7 @@ import { sentenceCase } from '@/lib/sentenceCase';
 /* The history badge labels are stored as "▲ BULLISH", "↗ LEAN BULLISH", "- FLAT": the glyph and the capitals are dropped where they are shown, the colour of the badge carries the direction (M6 items 1 and 3). */
 const histBadgeText = (s: string): string => sentenceCase(s.replace(/^[\s▲▼↗↘\-–]+/, ''));
 import { dateLocale } from '@/lib/dateLocale';
+import { useKeptChoice } from '@/lib/useKeptChoice';
 
 /* Slowest rate at which realized liquidation clusters are handed to the chart.
    Matches LiqFeed's own EVENTS_EMIT_MS for the same reason: the clusters
@@ -775,7 +776,8 @@ function ArenaContent() {
   }, [user, authLoading, entitlementsLoading, entitlementStatus]);
   /* A FAILED SETTINGS READ OPENS THE STRATEGY PANEL BY ITSELF (QA 2026-12-21, arena-failed-settings-read): "Couldn't load your saved indicators" and its Retry live inside the panel, which is closed until Layers is pressed, so after a failed read the user saw nothing and a failed read looked like an empty selection. The `data-layers` attribute below is `layersOpen` OR the read having failed; the Layers button itself still shows only what the user chose. */
   /* DESKTOP B (owner, 2026-12-21; 981 px and up): the tabs under the chart. AI read is the right column there, so the desktop tabs are Signals, Market and History; kept apart from the phone's tab so a resize never leaves a tab empty. */
-  const [dtab, setDtab] = useState<ArenaWideTabId>('signals');
+  // V5: the desktop tab picked stays when the visitor comes back (lib/useKeptChoice.ts).
+  const [dtab, setDtab] = useKeptChoice<ArenaWideTabId>('arena-dtab', 'signals', ['signals', 'market', 'history']);
   const undo = useUndoDelete();
   const [detailIdx, setDetailIdx]     = useState<number | null>(null);
   const [notifEnabled, setNotifEnabled] = useState(false);
@@ -784,6 +786,8 @@ function ArenaContent() {
   // Track last Quick signal per coin so Deep can compare and show an override notice
   const [quickSignals, setQuickSignals] = useState<Partial<Record<CoinId, string>>>({});
   const [scannerOpen, setScannerOpen]   = useState(false);
+  // V6: Back closes only the coin picker; the Arena stays (lib/useBackCloses.ts).
+  useBackCloses(scannerOpen, () => setScannerOpen(false), 'coin-picker');
   const [scannerSearch, setScannerSearch] = useState('');
   const scannerSearchRef = useRef<HTMLInputElement>(null);
   const [coinCat, setCoinCat]           = useState<CoinCategory>('all');

@@ -37,15 +37,23 @@ export function referencePeriodStart(period: 'daily' | 'month' | 'quarter', even
 
 const signed = (n: number, digits: number) => (n >= 0 ? '+' : '') + n.toFixed(digits);
 
-/** The formatted actual, or undefined when FRED does not (yet) hold the row for this release's own period. */
-export function fredActual(rows: [number, number][], eventTs: number, type: string): string | undefined {
+/** The formatted actual, or undefined when FRED does not (yet) hold the row for this release's own period, or the event has not happened.
+ *
+ * DAILY SERIES (FOMC). The old code took the newest row at or before the event time, and the calendar reads events up to 6 hours ahead,
+ * so for six hours before a decision the row shown as "Actual" was the OLD rate, and the AI prompt was handed it as the released result.
+ * Assumption, from FRED's documented dating of DFEDTARU: an observation is dated on the day the target is in effect, and a decision
+ * announced on day D takes effect on D+1, so every row dated on or before the decision day carries the old target. The actual is the
+ * first row dated after the event's UTC day; until FRED holds one, there is no actual. */
+export function fredActual(rows: [number, number][], eventTs: number, type: string, nowMs: number = Date.now()): string | undefined {
   const cfg = FRED_CFG[type];
   if (!cfg || rows.length < 1) return undefined;
+  if (eventTs > nowMs) return undefined;
 
   if (cfg.period === 'daily') {
-    let i = rows.length - 1;
-    while (i >= 0 && rows[i][0] > eventTs) i--;
-    return i >= 0 ? rows[i][1].toFixed(2) + '%' : undefined;
+    const d = new Date(eventTs);
+    const nextDay = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1);
+    const row = rows.find(r => r[0] >= nextDay);
+    return row ? row[1].toFixed(2) + '%' : undefined;
   }
 
   const want = referencePeriodStart(cfg.period, eventTs);

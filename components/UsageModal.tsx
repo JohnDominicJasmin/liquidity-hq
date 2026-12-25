@@ -3,6 +3,7 @@ import { useGrokUsage } from '@/components/GrokUsageProvider';
 import UsageRings from '@/components/UsageRings';
 import { useLabels } from '@/lib/labels';
 import { useDialogFocusTrap } from '@/lib/useDialogFocusTrap';
+import { useBackCloses } from '@/lib/useBackCloses';
 
 interface Props {
   open: boolean;
@@ -16,9 +17,11 @@ interface Props {
 }
 
 export default function UsageModal({ open, onClose, triggerEl }: Props) {
+  // V7 (navigation plan): Back closes this window only; the page behind it does not change (lib/useBackCloses.ts).
   const { t } = useLabels();
   const { usage } = useGrokUsage();
   const dialogRef = useDialogFocusTrap<HTMLDivElement>(open, onClose, triggerEl);
+  useBackCloses(open, onClose, 'usage', { container: dialogRef });
 
   if (!open) return null;
 
