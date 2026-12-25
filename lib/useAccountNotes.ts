@@ -62,11 +62,22 @@ export function useAccountNotes<N extends { id: string }>(kind: NotesKind, cache
   const ready = useRef(false);
   const writes = useRef(0);
 
-  const show = useCallback((next: N[]) => { latest.current = next; setNotes(next); }, []);
+  /* B4 (PM's review, 2026-12-25): the ids this tab has shown. Another tab's entries are the ones not in here; they are kept when this tab saves. */
+  const seen = useRef<Set<string>>(new Set());
+  const show = useCallback((next: N[]) => { latest.current = next; for (const n of next) seen.current.add(n.id); setNotes(next); }, []);
 
   /** Send what is on screen; the mark stays until the newest write has landed. */
   const push = useCallback(async (forUser: string) => {
     const mine = ++writes.current;
+    /* B4: a second tab used to save only its own list and erase what the first tab had saved. The row is read first: entries this tab never saw (added in another
+       tab) are kept; entries it saw and removed stay removed. A failed read saves this tab's list, as before. */
+    try {
+      const db = getSupabase();
+      const { data, error } = db ? await db.from(T.journal_notes).select('data').eq('user_id', forUser).eq('kind', kind).maybeSingle() : { data: null, error: null };
+      const remote = !error && Array.isArray((data as { data?: unknown } | null)?.data) ? (data as { data: N[] }).data : [];
+      const others = remote.filter(n => n && typeof n.id === 'string' && !seen.current.has(n.id));
+      if (others.length && owner.current === forUser && mine === writes.current) show(joinById(latest.current, others));
+    } catch { /* save this tab's list */ }
     const ok = await send(kind, forUser, latest.current);
     if (owner.current !== forUser || mine !== writes.current) return;
     if (ok) { setFlag(flag('unsent', kind, forUser), false); setFlag(flag('synced', kind, forUser), true); }
@@ -131,5 +142,8 @@ export function useAccountNotes<N extends { id: string }>(kind: NotesKind, cache
   /** What is on screen right now, for a delete that is saved only when its Undo time is over. */
   const current = useCallback(() => latest.current, []);
 
-  return { notes, save, saveFailed, retry, show, current };
+  /** Read the account again (B3: when the tab comes back after a while, as the trades are), so a change made on another device shows here. The usual rules apply: unsent changes on this browser are sent, not replaced. */
+  const reread = useCallback(() => { const forUser = owner.current; if (forUser) void sync(forUser); }, [sync]);
+
+  return { notes, save, saveFailed, retry, show, current, reread };
 }

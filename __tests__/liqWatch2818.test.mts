@@ -39,7 +39,12 @@ test('N2. the watch starts with the first open socket and ends with the last', (
 
 test('N3. both sockets are wired, leaving clears it, and the Arena uses the line', () => {
   const s = read('components/MarketProvider.tsx');
-  assert.equal((s.match(/ws\.onopen = \(\) => \{\n\s*watchStarted\(\);/g) ?? []).length, 2, 'both liquidation sockets report open');
+  /* RE-ANCHORED for #3586 P10 (the rule): the Bybit socket's open does not start the watch (the cascade detector is off while parked on Bybit); Binance starts it only while it is the active source, or when the switch back commits; the switch to Bybit clears it. */
+  const bb = s.slice(s.indexOf('function connectBB()')); const bbOpen = bb.slice(0, bb.indexOf('ws.onclose'));
+  assert.ok(bb.length > 50 && !/watchStarted\(\)/.test(bbOpen.replace(/\/\/[^\n]*/g, '')), 'the Bybit socket starts the watch when it opens');
+  assert.match(s, /if \(active !== 'bybit'\) \{ active = 'binance'; watchStarted\(\); return; \}/, 'Binance starts the watch even while parked on Bybit');
+  assert.match(s, /active = 'binance';\n\s*watchStarted\(\);/, 'the switch back to Binance does not start the watch');
+  assert.match(s, /active = 'bybit';\n\s*setStore\(s => \(s\.liqWatchSince == null \? s : \{ \.\.\.s, liqWatchSince: null \}\)\);/, 'the switch to Bybit does not clear the watch');
   assert.equal((s.match(/ws\.onclose = \(\) => \{\n\s*watchMayHaveEnded\(\);/g) ?? []).length, 2, 'both report close');
   assert.match(s, /alive = false;\n\s*setStore\(s => \(s\.liqWatchSince == null \? s : \{ \.\.\.s, liqWatchSince: null \}\)\);/);
   const arena = read('app/(main)/arena/page.tsx');

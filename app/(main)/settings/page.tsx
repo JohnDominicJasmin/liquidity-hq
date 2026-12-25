@@ -242,6 +242,7 @@ export default function SettingsPage() {
   // this the button gave no indication anything was happening, same shape
   // as pwLoading below.
   const [signingOut,   setSigningOut]   = useState(false);
+  const [signOutAllError, setSignOutAllError] = useState('');   // J2: the global sign-out failed; this device is still signed in
 
   // ── Subscription / cancel-a-plan (#1396) ──
   // `provider` and `cancelAtPeriodEnd` are #1630 Step 1: which processor the row is on, and whether it is set to stop renewing.
@@ -251,8 +252,10 @@ export default function SettingsPage() {
      minutes, then every 30 s for ten more, until the plan reads yearly, so the panel changes without a reload. */
   const [subNonce, setSubNonce] = useState(0);
   const [yearlyReturn, setYearlyReturn] = useState(false);
+  const [linkExpired, setLinkExpired] = useState(false);   // J5: back from an expired email-change link (auth callback, ?link=expired)
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
+    setLinkExpired(q.get('link') === 'expired');
     const status = q.get('status');
     setYearlyReturn((q.get('checkout') === 'yearly' && !status) || (status === 'succeeded' && /^pay_[A-Za-z0-9]+$/.test(q.get('payment') ?? '')));
   }, []);
@@ -614,6 +617,7 @@ export default function SettingsPage() {
           <div className="st-field-value">{user?.email}</div>
         </div>
 
+        {linkExpired && <div className="st-note" role="status">{t('SETTINGS_EMAIL_LINK_EXPIRED')}</div>}
         <ChangeEmail />
 
         <div className="st-field">
@@ -706,6 +710,7 @@ export default function SettingsPage() {
         </button>
 
         <div style={{ marginTop: 12 }}>
+          {signOutAllError && <div className="login-error" role="alert" data-testid="login-error">{signOutAllError}</div>}
           {!confirmAll ? (
             <button type="button" className="st-signout-btn" data-testid="sign-out-all" disabled={signingOut} style={{ minHeight: 44 }} onClick={() => setConfirmAll(true)}>
               {t('SETTINGS_SIGN_OUT_ALL_BUTTON')}
@@ -723,8 +728,15 @@ export default function SettingsPage() {
                   onClick={async () => {
                     if (signingOut) return;
                     setSigningOut(true);
+                    setSignOutAllError('');
                     track.signOut();
-                    await signOutAllDevices();
+                    /* J2: only a sign-out that worked goes to /login. A failure stays here and says so: the other devices are still signed in. */
+                    const result = await signOutAllDevices().then(r => r, (e: unknown) => e ?? new Error('sign-out failed'));
+                    if (result === false || (result != null && typeof result === 'object')) {   // an error object of any kind is a failure
+                      setSigningOut(false);
+                      setSignOutAllError(t('SETTINGS_SIGN_OUT_ALL_FAILED'));
+                      return;
+                    }
                     window.location.assign('/login');   // a hard load, as for Sign out (#304)
                   }}
                 >

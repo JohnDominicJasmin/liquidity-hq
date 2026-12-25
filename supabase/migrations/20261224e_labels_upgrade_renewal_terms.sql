@@ -1,5 +1,6 @@
 -- NOT YET APPLIED TO ANY DATABASE. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
 -- PART 2 OF 2 OF THE UPGRADE PAGE WORDS: NEEDS THE NEW UPGRADE CODE (apply before or with its deploy, not alone; PM 2026-12-24). A renewal sentence before the pay form that names the price and period of the chosen plan (3 NEW keys, used only by the new page code) and the Whop email sentence without its cancel sentence (the renewal sentence says it instead: on today's code the cancel words would just vanish). The earlier held file 20261208j carries the old English email sentence; this later file wins once both ran. Part 1 is 20261224d.
+-- ORDER ON PROD (PM, release review 2026-12-25): apply the 15 renewal rows (UPGRADE_RENEWAL_NOTE_MONTHLY, _ANNUAL, _FORTNIGHTLY) BEFORE the deploy, and the 5 UPGRADE_WHOP_EMAIL_SENTENCE rows right AFTER it. Those 5 leave out the cancel words, which only the new page says (in its renewal sentence), so applied early they would leave the page that is still live without its cancel sentence for some minutes.
 -- ko, zh, ru and ar are AI-drafted from each language's existing lines for these keys. md5(value) per row, for the check after applying:
 --   UPGRADE_WHOP_EMAIL_SENTENCE        en df4680d4220187873f34b1a3f636983a
 --   UPGRADE_WHOP_EMAIL_SENTENCE        ko ec35780f12e7ae393f36dba209f7fef3
