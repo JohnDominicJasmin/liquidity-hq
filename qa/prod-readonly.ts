@@ -100,7 +100,10 @@ export const PROD_READONLY_SPECS: ReadonlyArray<{ spec: string; needs: Needs; no
   { spec: 'landing-overflow-sampling', needs: 'none', note: 'signed-out landing at 360-1440 normal and slow 3G sampled at first parse, 5 s and 30 s; GETs only, nothing clicked' },
   // ── anonymous ──
   { spec: 's3g-prod-1185', needs: 'none', note: 'slow 3G (matrix profile) first text, main content and LCP on /, /about, /faq, /liq, /news, signed out; GETs only, nothing written' },
-  { spec: 'site-sweep', needs: 'none', note: 'the whole-site page sweep: every page, state and width as one table of [SWEEP] lines; GETs only, nothing clicked or typed; the signed-in groups (SWEEP_SIGNED_IN=1) skip where the fixture does not exist, the hidden pages are only checked for their redirect' },
+  { spec: 'site-sweep-public', needs: 'none', note: 'the whole-site sweep, the public pages signed out; GETs only, nothing clicked or typed, one [SWEEP] line per page and state' },
+  { spec: 'site-sweep-app-out', needs: 'none', note: 'the whole-site sweep, the app pages signed out; GETs only, nothing clicked or typed, one [SWEEP] line per page and state' },
+  { spec: 'site-sweep-intl', needs: 'none', note: 'the whole-site sweep, the language pages signed out; GETs only, nothing clicked or typed, one [SWEEP] line per page and state' },
+  { spec: 'site-sweep-hidden', needs: 'none', note: 'the hidden pages: only their redirect and that nothing links to them; GETs only, nothing clicked or typed, one [SWEEP] line per page and state' },
   { spec: 'audit-a11y', needs: 'none', note: 'axe critical and serious, keyboard-only and reduced-motion cells; on production only the signed-out persona runs; GETs only, writes stubbed, paid AI fenced' },
   { spec: 'i18n-leftovers-1185', needs: 'none', note: 'prints which English leftovers remain in ru / ko / zh pages, signed out, GETs only' },
   { spec: 'doc-timing-1651', needs: 'none', note: 'document timing of /research, /learn and /faq, cold and warm, six rounds; signed out on production (GETs only); the signed-in cell skips where the fixture does not exist' },
@@ -192,6 +195,9 @@ export const PROD_READONLY_SPECS: ReadonlyArray<{ spec: string; needs: Needs; no
 /** Every other spec, and why it is kept off production. A spec must appear in exactly one
  *  of the two lists; the unit test enforces it. */
 export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
+  'site-sweep-app-free': 'the whole-site sweep as the Free fixture account: there is no such account on production',
+  'site-sweep-app-pro': 'the whole-site sweep as the Pro fixture account: there is no such account on production',
+  'site-sweep-ops': 'turns a normal fixture account away from /ops and /admin: there is no such account on production',
   'arena-phone-lists-keyboard-3570': 'signs in as the A and B fixtures (dev-project accounts that do not exist on production) for its Pro and Free halves; the keyboard and screen-reader check of the two phone chart lists at 390 and 360 px (Tab order, Enter, Escape, focus, aria-expanded, switch names and states); dispatch-only (E2E_BASE_URL or QA_SWEEP).',
   'terms-termination-refund-3531': 'expects the rows of migration 20261223b, which production does not have until PM applies it; read-only GETs, judged on the runner database after apply-label-migrations (#3531)',
   'setup-chip-steady': 'signs in as the A fixture (a dev-project account that does not exist on production); a local-build check (#3439)',
