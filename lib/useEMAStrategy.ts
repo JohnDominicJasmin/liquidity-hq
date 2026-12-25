@@ -474,7 +474,7 @@ export function useEMAStrategy(
         const oiOK = oiPct == null ? null : oiPct > -5;
 
         // Volume on current 4H candle above MA
-        const volAboveMA = volma20 > 0 && lastVol >= volma20 * 0.7;
+        const volAboveMA = volma20 > 0 && lastVol >= volma20;   // R10: "Volume Above MA" passes at the average or more (it was 0.7 x); used only in this checklist row
 
         // Verdict - decided by the ribbon's own direction; the daily 200 SMA only flags it counter-trend (judgeRibbon, strategyCore).
         const judged = judgeRibbon({ ribbonBull, ribbonBear, have200D, above200D, price, ema9, ema20, ema50, inVZoneLong, inVZoneShort, tfLabel: tf.toUpperCase() });
@@ -682,7 +682,7 @@ export function useEMAStrategy(
         }
 
         // Conditions checklist
-        const fmt = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 4 });
+        const fmt = (n: number) => fmtPrice(n, COIN_DEC[coin]);   // R12: the detail lines (SMA, Bollinger, PSAR and MACD included) in the chart's price format, as `money` below; 4 decimals read 0 on small prices
         /* "$" for dollars, "HK$" for a Hong Kong dollar row - see currencyPrefix in lib/coins.ts. */
         const cur = currencyPrefix(coin);
         const money = (n: number) => `${cur}${fmtPrice(n, COIN_DEC[coin])}`;   // the chart's own price format, not 4 decimals
