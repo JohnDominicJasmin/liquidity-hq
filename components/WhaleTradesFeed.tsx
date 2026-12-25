@@ -100,18 +100,17 @@ export default function WhaleTradesFeed() {
   const liveSinceRef = useRef<number | null>(null);
   const nowMin = useNow(60_000);
   /* PM's review of #3614: after a break in the feed of more than two minutes, the trades of that gap were never received, so the covered time starts
-     again and the totals count only the trades since the feed came back. A shorter break keeps the window. */
-  const downSinceRef = useRef<number | null>(null);
+     again and the totals count only the trades since the feed came back. A shorter break keeps the window. The break is measured from the LAST FRAME
+     received (`lastFrameAt`, the socket's lastMsgAt before this open), not from a close event: a sleeping laptop's socket is dropped by kick()
+     without its handlers, so no close is ever seen. */
   const FEED_BREAK_RESET_MS = 2 * 60_000;
-  function markDown() { if (downSinceRef.current == null) downSinceRef.current = Date.now(); }
-  function markLive() {
+  function markLive(lastFrameAt: number | null) {
     const now = Date.now();
-    if (downSinceRef.current != null && now - downSinceRef.current > FEED_BREAK_RESET_MS) {
+    if (lastFrameAt != null && now - lastFrameAt > FEED_BREAK_RESET_MS) {
       liveSinceRef.current = now;
       historyRef.current = [];
       rebuildStats(historyRef.current);
     }
-    downSinceRef.current = null;
     if (liveSinceRef.current == null) liveSinceRef.current = now;
   }
 
@@ -175,8 +174,9 @@ export default function WhaleTradesFeed() {
         clearTimeout(timeoutTimer);
         if (!alive) return;
         bnRetries = 0;
+        const lastFrameAt = lastMsgAt;
         lastMsgAt = Date.now();
-        setStatus('live'); markLive();
+        setStatus('live'); markLive(lastFrameAt);
         if (active !== 'bybit') { active = 'binance'; return; }
         // Recovering from Bybit - don't commit the switch back immediately
         // (PR #1228 hysteresis ask). Bybit keeps running until Binance has
@@ -232,7 +232,7 @@ export default function WhaleTradesFeed() {
 
       function handleFailure() {
         if (!alive) return;
-        setStatus('error'); markDown();
+        setStatus('error');
         if (confirmTimer) { clearTimeout(confirmTimer); confirmTimer = null; }
         bnRetries++;
         // #1059: Binance exhausted its retries - fail over to Bybit for the
@@ -269,9 +269,10 @@ export default function WhaleTradesFeed() {
       bbWs = ws;
       ws.onopen = () => {
         if (!alive) return;
+        const lastFrameAt = lastMsgAt;
         lastMsgAt = Date.now();
         bbAttempt = 0;
-        setStatus('live'); markLive();
+        setStatus('live'); markLive(lastFrameAt);
         ws.send(JSON.stringify({ op: 'subscribe', args: BB_TOPICS }));
       };
       ws.onerror = () => { try { ws.close(); } catch { /* */ } };
@@ -280,7 +281,7 @@ export default function WhaleTradesFeed() {
         // `active` already flipped back before that close(), so this must not
         // reconnect a fallback that is no longer wanted.
         if (!alive || active !== 'bybit') return;
-        setStatus('error'); markDown();
+        setStatus('error');
         bbHostIdx++;
         bbAttempt++;
         bbReconnectTimer = setTimeout(connectBB, reconnectDelayMs(bbAttempt, { ...linkState(), normalMs: 5000 }));
