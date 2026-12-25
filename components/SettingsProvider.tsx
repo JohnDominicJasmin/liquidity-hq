@@ -277,6 +277,8 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
     flushChainRef.current = run.catch(() => false);
     return run;
   }, [flushNow]);
+  const flushRef = useRef(flushToDb);   // S1: the current save for the page-hide effect, which runs once per user
+  useEffect(() => { flushRef.current = flushToDb; }, [flushToDb]);
 
   /* The save toast's "Try again" (#1498): the toast keeps an error on screen
      until the visitor acts, so this re-sends exactly the patch that failed.
@@ -555,6 +557,12 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
   useEffect(() => {
     if (!user?.id) return;
     const forUser = user.id;
+    /* S1 (PM's review of #3589): when that one request fails while the page lives on (only hidden), the keys not edited again since go back to the pending
+       change and the normal save sends them when the page is shown again, so the account does not keep the old value. A refusal (400, 403, 409, 422) is final. */
+    const putBack = (partial: Partial<UserSettings>) => {
+      const back: Partial<UserSettings> = { ...partial, ...(pendingRef.current ?? {}) };
+      pendingRef.current = back;
+    };
     const sendNow = () => {
       const partial = pendingRef.current;
       const token = leaveTokenRef.current;
@@ -568,7 +576,7 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ ...partial, knownAsOf }),
       }).then(async res => {
-        if (!res.ok) return;
+        if (!res.ok) { if (![400, 403, 409, 422].includes(res.status)) putBack(partial); return; }
         const body = await res.json() as { accepted?: string[]; settings?: Record<string, unknown> | null };
         const row = body.settings;
         if (row?.field_updated_at && typeof row.field_updated_at === 'object') fieldUpdatedAtRef.current = row.field_updated_at as Record<string, string>;
@@ -576,9 +584,14 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
         const unconfirmed = loadUnconfirmed(forUser);
         for (const key of body.accepted) if (JSON.stringify(unconfirmed[key]) === JSON.stringify((partial as Record<string, unknown>)[key])) delete unconfirmed[key];
         saveUnconfirmed(forUser, unconfirmed);
-      }).catch(() => { /* not confirmed: the keys stay unconfirmed, so the next read keeps this device's value */ });
+      }).catch(() => { putBack(partial); /* not confirmed: the keys stay unconfirmed, so the next read keeps this device's value; sent again when shown */ });
     };
-    const onHidden = () => { if (document.visibilityState === 'hidden') sendNow(); };
+    const onHidden = () => {
+      if (document.visibilityState === 'hidden') { sendNow(); return; }
+      // Shown again: a change put back after a failed send goes through the normal save, with its retries.
+      const waiting = pendingRef.current;
+      if (waiting && !debounceRef.current) { pendingRef.current = null; void flushRef.current(waiting); }
+    };
     document.addEventListener('visibilitychange', onHidden);
     window.addEventListener('pagehide', sendNow);
     return () => { document.removeEventListener('visibilitychange', onHidden); window.removeEventListener('pagehide', sendNow); };
