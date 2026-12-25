@@ -4147,6 +4147,7 @@ button.mb-brief-btn:disabled:not(.loading) { opacity: 1; background: var(--bg3);
 /* The box = top margin 8 + the call block + gap 4 + the explainer row (one caption line) + gap 4 + the caption (caption x 1.35). The same at every width because the call block is. PROVISIONAL until QA's gate measures it. */
 html[data-strat="1"] .strat-call-host { min-height: calc(8px + var(--strat-call-dyn) + 4px + var(--fs-caption) * 1.2); }
 /* THE "NO STRATEGY PICKED" NOTE'S ROOM (components/StrategyPanel.tsx, `.strat-auto-note`): kept, hidden, from the first paint, so it appears in place when the settings load. Not kept when the cached settings hold a strategy: the note will not come, and the call box above takes that room. */
+html[data-strat="1"] .strat-auto-note[aria-hidden="true"] { display: none; }
 /* The Arena's Set Alert placeholder while the session resolves: drawn (disabled) only for a visitor with a stored session, so the button row has its final shape from the first paint. */
 .arena-set-alert-pending { display: none; }
 html[data-sess="1"] .arena-set-alert-pending { display: revert; }
