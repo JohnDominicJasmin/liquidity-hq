@@ -8,6 +8,8 @@ import { bindingEnabled, verifiedBinding } from '@/lib/whopAccountBinding';
 import { paymentFailureOpen } from '@/lib/paymentFailed';
 import { setWhopCancelAtPeriodEnd, whopMembershipBillingState } from '@/lib/whopCancel';
 import { apiError } from '@/lib/apiError';
+import { foundingSeatsTaken, takeFoundingPlace } from '@/lib/foundingSeats';
+import { FOUNDING_SEATS } from '@/lib/pricing';
 import { extendSubscription } from '@/lib/extendSubscription';
 
 /* The two things the Whop webhook and the sign-up claim both do, in one place so they cannot drift (#1567, recovery for a payer with no
@@ -442,6 +444,15 @@ export async function grantOnce(sb: Admin, paymentId: string, accountId: string,
     if (!link.ok) apiError('whop/grant', new Error(`payment ${paymentId} granted, but its membership ${d.membershipId} could not be linked - the cancel state will be unavailable for this account: ${(link.error as { message?: string })?.message ?? String(link.error)}`));
     // Whop's next charge date, when the payment body carries it: kept on the link for Settings ("Renews ..."). Best effort, display only.
     else if (d.renewsAt) await recordRenewsAt(sb, d.membershipId, d.renewsAt);
+  }
+  /* #1630: A FOUNDING PAYMENT TAKES ITS PERSON'S FOUNDING PLACE, in the step that grants it (security review of 2026-12-26: the cap was never
+     written). One place per person, whatever the plan switches, renewals or repeated deliveries (lib/foundingSeats.ts takeFoundingPlace). A
+     buyer is never refused after paying: past place 50 the payment still grants and keeps its price, and the alert below asks for the two
+     founding plans to be closed on Whop (N4). Best effort like the link above: the grant has already succeeded. */
+  if (d.plan.startsWith('founding_')) {
+    if (!(await takeFoundingPlace(sb, accountId))) apiError('whop/grant', new Error(`payment ${paymentId} granted on a founding plan, but its founding place could not be written: the count is now one short`));
+    const taken = await foundingSeatsTaken(sb);
+    if (taken !== null && taken >= FOUNDING_SEATS) apiError('whop/grant', new Error(`FOUNDING PLACES FULL (${taken} of ${FOUNDING_SEATS}): close the two founding plans on Whop now, the site already sells the standard price`));
   }
   return res;
 }

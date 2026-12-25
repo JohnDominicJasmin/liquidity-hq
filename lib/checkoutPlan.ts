@@ -40,13 +40,15 @@ export function parseBillingPeriod(raw: string | null | undefined): BillingPerio
   return raw === 'monthly' || raw === 'annual' ? raw : null;
 }
 
-/** The plan a purchase of `period` opens now, or null when no plan can be opened. */
-export function checkoutChoiceFor(period: BillingPeriod, quote: PriceQuote, env: Record<string, string | undefined> = process.env): CheckoutChoice | null {
+/** The plan a purchase of `period` opens now, or null when no plan can be opened. THE ONE DECISION (N1 of PM's review): /api/pricing shows the
+ *  price this returns and /api/checkout/plan opens the plan it returns, so the button and the checkout can only differ by the age of the page.
+ *  A running founding member (N2) gets the founding plan whatever the count says. */
+export function checkoutChoiceFor(period: BillingPeriod, quote: PriceQuote, env: Record<string, string | undefined> = process.env, member: { foundingRunning?: boolean } = {}): CheckoutChoice | null {
   const pick = (tier: PriceTier): CheckoutChoice | null => {
     const w = whopPlanOf(env[ENV_KEY[tier][period]]);
     return w ? { plan: planIdFor(tier, period), tier, period, usd: PRICES[tier][period], ...w } : null;
   };
-  return (quote.foundingOpen ? pick('founding') : null) ?? pick('standard');
+  return (quote.foundingOpen || member.foundingRunning ? pick('founding') : null) ?? pick('standard');
 }
 
 /** Whop plan id -> the plan it sells, for the payment webhook. Only the four configured new plans; the legacy ones are read as before. */

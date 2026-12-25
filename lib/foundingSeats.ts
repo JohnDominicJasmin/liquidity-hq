@@ -1,11 +1,12 @@
 /* THE 50 FOUNDING PLACES, COUNTED ON THE SERVER (#1630, PM decision 2026-12-25).
  *
- * - "First 50" is the first 50 people who EVER paid a founding plan. founding_since is set once when such a payment is applied and never cleared
- *   (migration 20261226a), so a place does not open again when somebody leaves.
- * - Test and owner accounts are never counted: their ids come from PRICING_EXCLUDED_ACCOUNT_IDS (comma-separated, set on the service, never in
- *   the repository).
+ * - "First 50" is the first 50 people who EVER paid a founding plan. Each place is one row of an append-only table with no link to the account
+ *   (migration 20261226a, founding_places), so neither leaving nor deleting the account gives a place back.
+ * - Test and owner accounts are never counted: their places are written with excluded = true, from PRICING_EXCLUDED_ACCOUNT_IDS (comma-separated,
+ *   set on the service, never in the repository).
  * - A count that cannot be read is null. The page then shows the standard price (lib/pricing.ts tierFor) and the server refuses a founding
  *   checkout, so nobody sees one price and is charged another. */
+import { createHash } from 'node:crypto';
 import type { getSupabaseAdmin } from './supabase-admin.ts';
 import { T } from './tables.ts';
 import { FOUNDING_SEATS, tierFor, foundingSeatsLeft, type PriceTier } from './pricing.ts';
@@ -14,18 +15,25 @@ type Admin = ReturnType<typeof getSupabaseAdmin>;
 
 /** The account ids never counted (test and owner accounts), from the environment. */
 export function excludedAccountIds(env: Record<string, string | undefined> = process.env): string[] {
-  // Only well-formed account ids (UUIDs) are used: the list goes into a database filter, so nothing else may pass.
+  // Only well-formed account ids (UUIDs) count as excluded.
   return (env.PRICING_EXCLUDED_ACCOUNT_IDS ?? '').split(',').map(s => s.trim()).filter(s => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s));
 }
 
 /** How many founding places are taken, or null when the count cannot be read. */
-export async function foundingSeatsTaken(sb: Admin, env: Record<string, string | undefined> = process.env): Promise<number | null> {
-  const excluded = excludedAccountIds(env);
-  const base = sb.from(T.user_subscriptions).select('user_id', { count: 'exact', head: true }).not('founding_since', 'is', null);
-  // One query either way; the second form leaves out the test and owner accounts.
-  const { count, error } = (await (excluded.length ? base.not('user_id', 'in', `(${excluded.join(',')})`) : base)) as { count: number | null; error: unknown };
+export async function foundingSeatsTaken(sb: Admin): Promise<number | null> {
+  const { count, error } = (await sb.from(T.founding_places).select('place_key', { count: 'exact', head: true }).eq('excluded', false)) as { count: number | null; error: unknown };
   if (error || typeof count !== 'number') return null;
   return count;
+}
+
+/** Takes the founding place of one PERSON (the payment grant calls it when a founding payment is applied; N3 of PM's review). The key is a
+ *  one-way hash of the account id: the row holds no account id and has no link to the account, so deleting the account does not free it, and
+ *  the same person can never hold two places - a switch to yearly, a renewal and a webhook that arrives twice all find the same row and
+ *  change nothing. Test and owner accounts are marked excluded when the place is written, since the count cannot tell them apart later. */
+export async function takeFoundingPlace(sb: Admin, accountId: string, env: Record<string, string | undefined> = process.env): Promise<boolean> {
+  const placeKey = createHash('sha256').update(`founding-place:${accountId}`).digest('hex');
+  const { error } = await sb.from(T.founding_places).upsert({ place_key: placeKey, excluded: excludedAccountIds(env).includes(accountId) }, { onConflict: 'place_key', ignoreDuplicates: true });
+  return !error;
 }
 
 export interface PriceQuote {
@@ -40,4 +48,14 @@ export interface PriceQuote {
 export function quoteFrom(taken: number | null): PriceQuote {
   const tier = tierFor(taken);
   return { tier, seatsLeft: foundingSeatsLeft(taken), foundingOpen: taken !== null && taken < FOUNDING_SEATS };
+}
+
+/** True while the account is a founding member whose subscription is running (N2): Pro, on a founding plan, paid time not over. Such a member
+ *  switching between monthly and yearly keeps the founding price whatever the count says, and uses no second place. */
+export async function isRunningFoundingMember(sb: Admin, accountId: string, now: number = Date.now()): Promise<boolean> {
+  const { data, error } = await sb.from(T.user_subscriptions).select('role, plan, current_period_end').eq('user_id', accountId).maybeSingle();
+  if (error || !data) return false;
+  const row = data as { role?: string | null; plan?: string | null; current_period_end?: string | null };
+  const end = row.current_period_end ? Date.parse(row.current_period_end) : NaN;
+  return row.role === 'pro' && typeof row.plan === 'string' && row.plan.startsWith('founding_') && Number.isFinite(end) && end > now;
 }

@@ -43,10 +43,11 @@
  * Anything refused is { kind: 'review', reason } so the route can report it for a human. Never silently dropped, never guessed. */
 
 import { extendedPeriodEnd } from './subscriptionPeriod.ts';
+import type { PlanId } from './pricing.ts';
 
 export { extendedPeriodEnd };
 
-export type WhopPlan = 'monthly' | 'annual' | 'fortnightly';
+export type WhopPlan = PlanId;   // #1630: the three legacy plans and the four new ones (lib/pricing.ts)
 
 export type WhopPlanTable = Readonly<Record<string, { plan: WhopPlan; add: { months?: number; days?: number } }>>;
 
@@ -55,6 +56,10 @@ const PLAN_PERIODS: Record<WhopPlan, { months?: number; days?: number }> = {
   monthly: { months: 1 },
   annual: { months: 12 },
   fortnightly: { days: 14 },
+  founding_monthly: { months: 1 },
+  founding_annual: { months: 12 },
+  standard_monthly: { months: 1 },
+  standard_annual: { months: 12 },
 };
 
 /** The hidden $1/month plan the owner made to record a real delivery (#1567). Record-only BY DEFAULT in every environment. */
@@ -108,6 +113,11 @@ export function whopPlanTable(env: Record<string, string | undefined> = process.
     [(env.WHOP_PLAN_ID_MONTHLY ?? '').trim(), 'monthly'],
     [(env.WHOP_PLAN_ID_ANNUAL ?? '').trim(), 'annual'],
     [(env.WHOP_PLAN_ID_FORTNIGHTLY ?? '').trim(), 'fortnightly'],
+    // #1630: the four new plans; server-only settings, set on the service, never in the repository
+    [(env.WHOP_PLAN_ID_FOUNDING_MONTHLY ?? '').trim(), 'founding_monthly'],
+    [(env.WHOP_PLAN_ID_FOUNDING_ANNUAL ?? '').trim(), 'founding_annual'],
+    [(env.WHOP_PLAN_ID_STANDARD_MONTHLY ?? '').trim(), 'standard_monthly'],
+    [(env.WHOP_PLAN_ID_STANDARD_ANNUAL ?? '').trim(), 'standard_annual'],
   ];
   const testIds = new Set(whopTestPlanIds(env));
   const table: Record<string, { plan: WhopPlan; add: { months?: number; days?: number } }> = {};

@@ -1,0 +1,25 @@
+-- NOT YET APPLIED TO ANY DATABASE. Apply ONE block per project: PROD on qdpwhnvmhqgzijuwopso; DEV on wdtjhrilakoitfcezxpx.
+-- New prices (#1630, owner decision 2026-12-25): the first 50 people who EVER paid a founding plan hold the 50 founding places, and a place never
+-- opens again. The places are kept in their own APPEND-ONLY table with NO link to the account (no foreign key, no user id), so neither leaving
+-- nor deleting the account can give a place back (security review of 2026-12-26). One row per place, keyed by a hash of the Whop membership id,
+-- written by the payment webhook when a founding payment is applied; a second payment on the same membership finds the row and adds nothing.
+-- `excluded` marks a test or owner account's place (PRICING_EXCLUDED_ACCOUNT_IDS at the time of writing); it is never counted.
+-- RLS on with no policy: only the service role reads or writes it. Additive; apply before the deploy that reads it.
+-- The count the site reads:
+--   select count(*) from lhq_founding_places where not excluded;
+
+-- ===================== PROD =====================
+create table if not exists public.lhq_founding_places (
+  place_key  text primary key,
+  taken_at   timestamptz not null default now(),
+  excluded   boolean not null default false
+);
+alter table public.lhq_founding_places enable row level security;
+
+-- ===================== DEV =====================
+create table if not exists public.lhq_dev_founding_places (
+  place_key  text primary key,
+  taken_at   timestamptz not null default now(),
+  excluded   boolean not null default false
+);
+alter table public.lhq_dev_founding_places enable row level security;
