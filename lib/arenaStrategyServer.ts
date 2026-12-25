@@ -1,6 +1,6 @@
 import labelDefaults from './labelDefaults.en.json';
 import type { LabelKey } from './labelKeys.ts';
-import { binanceFuturesSymbol, coinRow } from './coins.ts';
+import { binanceFuturesSymbol, coinRow, inArenaUnit } from './coins.ts';
 import { deadlineSignal } from './deadlineSignal.ts';
 import { exchangeFetch } from './exchangeGuard.ts';
 import { EMA_SIGNAL_TFS, getClosedCandles, type EMASignalTF } from './ribbonCandles.ts';
@@ -141,7 +141,7 @@ export async function serverStrategyRead(coin: string, tf: string, strategyId: s
       defs.some(d => d.needsTaker) ? takerFor(coin, stf) : Promise.resolve(undefined),
       defs.some(d => d.needsLive) ? liveFor(coin, stf) : Promise.resolve({}),
     ]);
-    const candles = set?.candles ?? null;
+    const candles = set?.candles ? inArenaUnit(coin, set.candles) : null;   // T3: the strategies read and quote prices in the chart's unit
     Object.assign(inputs, { candles, btcCandles, taker, ...(set ? { historyComplete: set.historyEnded } : {}) }, live);
   }
   return arenaStrategyRead(strategyId, selection, inputs, tEn);
