@@ -161,7 +161,7 @@ export async function sendAdminAddedEmail(args: AdminAddedArgs): Promise<boolean
 }
 
 /* Sent by lib/aiCapAlert the first time a day that a site-wide AI cap refuses calls. Same owner recipient list as the other operations notices. */
-export async function sendAiCapAlertEmail(args: { kind: 'global_free' | 'global' | 'fuse'; day: string }): Promise<boolean> {
+export async function sendAiCapAlertEmail(args: { kind: 'global_free' | 'global' | 'fuse' | 'free_monthly'; day: string }): Promise<boolean> {
   const apiKey = process.env.BREVO_API_KEY;
   const from = process.env.BREVO_SENDER_EMAIL;
   const to = spikeAlertRecipients();
@@ -171,6 +171,7 @@ export async function sendAiCapAlertEmail(args: { kind: 'global_free' | 'global'
     global_free: 'Free and trial AI calls reached their share of the daily call cap. Free and trial calls are now refused; Pro calls continue.',
     global: 'The daily AI call cap is reached. All AI calls are now refused.',
     fuse: 'The daily AI spend fuse tripped. Free and trial AI calls are now refused; Pro calls continue under their own limits.',
+    free_monthly: 'Free and trial accounts reached this month\'s AI limit ($100 together). Their AI calls are refused until the 1st (UTC); paying members continue.',
   }[args.kind];
   const html = `
     <div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5;color:#111;max-width:520px">
