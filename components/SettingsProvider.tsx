@@ -5,6 +5,7 @@ import { getSupabase, getAuthToken } from '@/lib/supabase';
 import {
   UserSettings, SettingsContext, SettingsLoadStatus,
   DEFAULT_SETTINGS, loadLocalSettings, saveLocalSettings, forgetCachedArenaStrategy, rowToSettings,
+  clearLocalSettings, localSettingsOwner, markLocalSettingsOwner,
   loadUnconfirmed, saveUnconfirmed, dropLegacyUnconfirmedKey,
 } from '@/lib/settings';
 import { T } from '@/lib/tables';
@@ -318,6 +319,7 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
   // shared-cache dependency entirely.
   const applyDbSettings = useCallback((userId: string, dbSettings: UserSettings) => {
     serverSettingsRef.current = dbSettings;
+    markLocalSettingsOwner(userId);
     const unconfirmed = loadUnconfirmed(userId);
     const keys = Object.keys(unconfirmed);
     if (keys.length === 0) {
@@ -377,9 +379,13 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
       // gating on settingsLoadStatus should not stay blocked forever here.
       // #1263 box 33: the cached Arena strategy belonged to the account that left; it must not tell the pre-paint hint "none" for the next one.
       forgetCachedArenaStrategy();
+      // Settings are reset per account at sign-out.
+      if (localSettingsOwner() !== null) { clearLocalSettings(); setSettings(DEFAULT_SETTINGS); }
       setSettingsLoadStatus('ready');
       return;
     }
+    // Settings are reset per account at sign-out (and on a change of account).
+    { const owner = localSettingsOwner(); if (owner !== null && owner !== user.id) { clearLocalSettings(); setSettings(DEFAULT_SETTINGS); } }
     const sb = getSupabase();
     // #1347 item 8: used to just `return` here, leaving settingsLoadStatus
     // at whatever it already was (permanently 'loading' on a fresh session)
@@ -458,6 +464,10 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
               localStorage.setItem('lhq_anti_chop_migrated', '1');
             }
           } catch { /* ignore */ }
+        } else if (!error) {
+          // No row yet: the defaults, with this account's own unconfirmed choices (those made signed out in this browser included) on top.
+          clearLocalSettings();
+          applyDbSettings(user.id, DEFAULT_SETTINGS);
         }
         if (anonPatch && !error) void flushToDb(anonPatch as Partial<UserSettings>);
         setLoading(false);
