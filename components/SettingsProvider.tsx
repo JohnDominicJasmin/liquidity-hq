@@ -27,6 +27,18 @@ import { retryWithBackoff } from '@/lib/retryWithBackoff';
 const SETTINGS_SAVE_MAX_ATTEMPTS = 3;
 const SETTINGS_SAVE_RETRY_BACKOFF_MS = [1000, 2000];
 
+/** The account a session token belongs to (its JWT `sub`), or null when it cannot be read. Used to keep the page-hide save on its own account. */
+function tokenSubject(token: string): string | null {
+  try {
+    const part = token.split('.')[1];
+    if (!part) return null;
+    const json = JSON.parse(atob(part.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(part.length / 4) * 4, '='))) as { sub?: unknown };
+    return typeof json.sub === 'string' ? json.sub : null;
+  } catch {
+    return null;
+  }
+}
+
 export default function SettingsProvider({ children }: { children: React.ReactNode }) {
   const { user, loading: authLoading } = useAuth();
   const [settings,   setSettings]   = useState<UserSettings>(DEFAULT_SETTINGS);
@@ -572,7 +584,7 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
     const sendNow = () => {
       const partial = pendingRef.current;
       const kept = leaveTokenRef.current;
-      const token = kept && kept.u === forUser ? kept.tk : undefined;
+      const token = kept && kept.u === forUser && tokenSubject(kept.tk) === forUser ? kept.tk : undefined;
       if (!partial || !token) return;
       if (debounceRef.current) { clearTimeout(debounceRef.current); debounceRef.current = null; }
       pendingRef.current = null;
@@ -639,7 +651,7 @@ export default function SettingsProvider({ children }: { children: React.ReactNo
 
     // 2. Merge into pending batch and schedule debounced save
     pendingRef.current = { ...(pendingRef.current ?? {}), ...partial };
-    if (user?.id) { const forU = user.id; void getAuthToken().then(tk => { if (tk && currentUserRef.current === forU) leaveTokenRef.current = { u: forU, tk }; }).catch(() => {}); }
+    if (user?.id) { const forU = user.id; void getAuthToken().then(tk => { if (tk && currentUserRef.current === forU && tokenSubject(tk) === forU) leaveTokenRef.current = { u: forU, tk }; }).catch(() => {}); }
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => {
       if (pendingRef.current) {
