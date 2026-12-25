@@ -59,7 +59,7 @@ export async function signedIn(browser: Browser, who: 'a' | 'b', o: { w: number;
 interface Measured { text: string; over: number; coveredBy: number; loading: string[]; hrefs: string[]; english: string[] }
 /** On a runner build (no E2E_BASE_URL) these own addresses answer an error BY DESIGN: no CoinMarketCap key and a region that blocks Binance. Exact addresses, so any other failed request still fails the cell. */
 const RUNNER = !process.env.E2E_BASE_URL;
-const RUNNER_EXPECTED: RegExp[] = [/^500 \/api\/cmc\?type=(global|altseason)$/, /^502 \/api\/market\/open-interest\?intervalTime=5min&limit=13$/, /^502 \/api\/market\/account-ratio\?period=1h$/];
+const RUNNER_EXPECTED: RegExp[] = [/^500 \/api\/cmc\?type=(global|altseason)$/, /^502 \/api\/market\/open-interest\?intervalTime=5min&limit=13$/, /^502 \/api\/market\/account-ratio\?period=1h$/, /^502 \/api\/forex\/jpy$/, /^503 \/api\/telegram\/bot-info$/, /^503 \/api\/macro-context\?locale=en$/];   // jpy: no forex key on the runner; bot-info: no Telegram token; macro-context: the paid AI is fenced
 export async function measure(page: Page, lang: string): Promise<Measured> {
   return page.evaluate((language) => {
     const vw = innerWidth; const text = (document.body.innerText ?? '');
@@ -90,7 +90,8 @@ async function sweepPage(page: Page, request: APIRequestContext, path: string, c
   const onCon = (m: { type(): string; text(): string }) => { if (m.type() === 'error') consoleErr.push(m.text().slice(0, 120)); };
   const onErr = (e: Error) => consoleErr.push(`PAGEERROR ${String(e.message).slice(0, 120)}`);
   const onFail = (r: { url(): string; failure(): { errorText: string } | null }) => { const u = r.url(); if (u.startsWith(o) && !/ERR_ABORTED/.test(r.failure()?.errorText ?? '')) failed.push(`${r.failure()?.errorText ?? 'failed'} ${u.slice(o.length, o.length + 80)}`); };
-  const onResp = (r: { status(): number; url(): string }) => { if (r.url().startsWith(o) && r.status() >= 400) failed.push(`${r.status()} ${r.url().slice(o.length, o.length + 80)}`); };
+  const foreign: string[] = [];   // failed requests to OTHER hosts: named in the finding, so an unexplained console error says which request it was
+  const onResp = (r: { status(): number; url(): string }) => { if (r.status() < 400) return; if (r.url().startsWith(o)) failed.push(`${r.status()} ${r.url().slice(o.length, o.length + 80)}`); else foreign.push(`${r.status()} ${r.url().slice(0, 90)}`); };
   const expectedOnRunner = (f: string) => RUNNER && RUNNER_EXPECTED.some((re) => re.test(f));
   page.on('console', onCon); page.on('pageerror', onErr); page.on('requestfailed', onFail); page.on('response', onResp);
   try {
@@ -103,8 +104,8 @@ async function sweepPage(page: Page, request: APIRequestContext, path: string, c
     const m = await measure(page, ctx.lang);
     /* on the runner: the listed addresses and the Binance socket fail by design (no key, blocked region); any OTHER failed request, console error or socket still fails the cell */
     const unexpected = failed.filter((f) => !expectedOnRunner(f)); const explained = failed.length - unexpected.length;
-    let allowFailedResource = explained; const consoleLeft = consoleErr.filter((c) => { if (RUNNER && /^WebSocket connection to 'wss:\/\/(stream|fstream)\.binance\.com/.test(c)) return false; if (allowFailedResource > 0 && /^Failed to load resource: the server responded with a status of (500|502)/.test(c)) { allowFailedResource--; return false; } return true; });
-    if (consoleLeft.length) found.push(`console: ${[...new Set(consoleLeft)].slice(0, 2).join(' | ')}`);
+    let allowFailedResource = explained; const consoleLeft = consoleErr.filter((c) => { if (RUNNER && /^WebSocket connection to 'wss:\/\/(stream|fstream)\.binance\.com/.test(c)) return false; if (allowFailedResource > 0 && /^Failed to load resource: the server responded with a status of (500|502|503)/.test(c)) { allowFailedResource--; return false; } return true; });
+    if (consoleLeft.length) found.push(`console: ${[...new Set(consoleLeft)].slice(0, 2).join(' | ')}${foreign.length ? ` (failed requests to other hosts: ${[...new Set(foreign)].slice(0, 3).join(' | ')})` : ''}`);
     if (unexpected.length) found.push(`failed own requests: ${[...new Set(unexpected)].slice(0, 3).join(' | ')}`);
     const keys = [...new Set(m.text.match(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+){2,}\b/g) ?? [])].slice(0, 3); if (keys.length) found.push(`raw label key: ${keys.join(', ')}`);
     const junk = [...new Set(m.text.match(/\b(undefined|NaN|\[object Object\])\b/g) ?? [])]; if (junk.length) found.push(`text shows ${junk.join(', ')}`);
