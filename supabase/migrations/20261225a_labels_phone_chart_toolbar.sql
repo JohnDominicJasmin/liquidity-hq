@@ -5,7 +5,7 @@
 -- ===================== PROD =====================
 insert into lhq_labels (key, locale, value) values
 ('CHART_MORE_TIMEFRAMES','en','More timeframes'),
-('CHART_MORE_TIMEFRAMES','ko','다른 시간 단위'),
+('CHART_MORE_TIMEFRAMES','ko','다른 시간대'),
 ('CHART_MORE_TIMEFRAMES','zh','更多时间周期'),
 ('CHART_MORE_TIMEFRAMES','ru','Другие таймфреймы'),
 ('CHART_MORE_TIMEFRAMES','ar','أطر زمنية أخرى'),
@@ -54,7 +54,7 @@ on conflict (key, locale) do update set value = excluded.value, updated_at = now
 -- ===================== DEV =====================
 insert into lhq_dev_labels (key, locale, value) values
 ('CHART_MORE_TIMEFRAMES','en','More timeframes'),
-('CHART_MORE_TIMEFRAMES','ko','다른 시간 단위'),
+('CHART_MORE_TIMEFRAMES','ko','다른 시간대'),
 ('CHART_MORE_TIMEFRAMES','zh','更多时间周期'),
 ('CHART_MORE_TIMEFRAMES','ru','Другие таймфреймы'),
 ('CHART_MORE_TIMEFRAMES','ar','أطر زمنية أخرى'),

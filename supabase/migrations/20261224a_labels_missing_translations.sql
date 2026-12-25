@@ -12,7 +12,7 @@
 --   TNAV_WORDMARK2                 ko ceab99b30ace388d06700a39adb9cb23
 --   TNAV_WORDMARK2                 zh ceab99b30ace388d06700a39adb9cb23
 --   TNAV_WORDMARK2                 ru ceab99b30ace388d06700a39adb9cb23
---   LEARN_CONTENT_RESULTS_COUNT    zh d146e74bc8e9c37c26c919af9b4779b2
+--   LEARN_CONTENT_RESULTS_COUNT    zh 63ea1e7d8c08132b6197f0131647b27f
 --   LEARN_CONTENT_RESULTS_COUNT    ru 70863f93488186be12fcfc6fc16f9486
 
 -- ===================== PROD =====================
@@ -26,7 +26,7 @@ insert into lhq_labels (key, locale, value) values
   ('TNAV_WORDMARK2','ko','LiquidityHQ'),
   ('TNAV_WORDMARK2','zh','LiquidityHQ'),
   ('TNAV_WORDMARK2','ru','LiquidityHQ'),
-  ('LEARN_CONTENT_RESULTS_COUNT','zh','{total} 个术语中的 {count} 个'),
+  ('LEARN_CONTENT_RESULTS_COUNT','zh','共 {total} 个术语，匹配 {count} 个'),
   ('LEARN_CONTENT_RESULTS_COUNT','ru','{count} из {total} терминов')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
 
@@ -41,6 +41,6 @@ insert into lhq_dev_labels (key, locale, value) values
   ('TNAV_WORDMARK2','ko','LiquidityHQ'),
   ('TNAV_WORDMARK2','zh','LiquidityHQ'),
   ('TNAV_WORDMARK2','ru','LiquidityHQ'),
-  ('LEARN_CONTENT_RESULTS_COUNT','zh','{total} 个术语中的 {count} 个'),
+  ('LEARN_CONTENT_RESULTS_COUNT','zh','共 {total} 个术语，匹配 {count} 个'),
   ('LEARN_CONTENT_RESULTS_COUNT','ru','{count} из {total} терминов')
 on conflict (key, locale) do update set value = excluded.value, updated_at = now();
