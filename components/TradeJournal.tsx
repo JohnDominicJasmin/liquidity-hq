@@ -9,7 +9,7 @@ import { useAccountNotes } from '@/lib/useAccountNotes';
 import { useFormDraft } from '@/lib/useFormDraft';
 import { useState, useEffect, useMemo, useRef, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { COINS, CoinId } from '@/lib/marketStore';
+import { COINS, UNIVERSE_COINS, CoinId } from '@/lib/marketStore';
 import { getLocalNow, getSessionName } from '@/lib/session';
 import { localDateString } from '@/lib/localDate';
 import { trText } from '@/lib/marketReadText';
@@ -418,14 +418,19 @@ function Inner() {
   });
 
   /* Form state - pre-fill from URL params (from Position Sizer) */
-  const [coin,      setCoin]      = useState<CoinId>((sp.get('coin') as CoinId) || 'btc');
+  /* B1: a link from the position sizer (it always carries `entry`) brings its coin, or none when none was picked there: it is never filed under BTC by default. A coin id this app does not know is the same as none. */
+  const [coin,      setCoin]      = useState<CoinId>(() => {
+    const c = (sp.get('coin') || '').toLowerCase();
+    if (c && (UNIVERSE_COINS.includes(c) || COINS.includes(c))) return c;
+    return sp.get('entry') ? '' : 'btc';
+  });
   const [direction, setDirection] = useState<Direction>((sp.get('dir') as Direction) || 'LONG');
   const [setup,     setSetup]     = useState<SetupType>('Squeeze');
   const [entry,     setEntry]     = useState(sp.get('entry') || '');
   // 142ac (PM, 2026-12-10): the entry price box stays EMPTY. The coin's current price is its placeholder, never its value, so a hurried save cannot record a wrong entry price into the stats.
   const [stopLoss,  setStopLoss]  = useState(sp.get('stop') || '');
   const [tpPrice,   setTpPrice]   = useState(sp.get('tp') || '');
-  const [posUSD,    setPosUSD]    = useState('');
+  const [posUSD,    setPosUSD]    = useState(() => { const s = parseFloat(sp.get('size') || ''); return s > 0 ? String(s) : ''; });
   const [leverage,  setLeverage]  = useState(8);
   const entryLive = useLivePrice(coin);
   const notesDraft = useUserDraft('journal-note', user?.id);
@@ -765,6 +770,7 @@ function Inner() {
     const stopNum  = parseFloat(stopLoss);
     /* SAY WHAT IS WRONG, KEEP THE FORM (paying customer bug hunt, PM 2026-12-11): a zero or empty price used to do nothing at all, and a stop on the wrong side of the entry was saved, so its risk and R read as a
        normal trade. The line sits under the fields and the typed numbers stay. */
+    if (!coin) { setLogError('coin'); return; }   // B1: a sizer link without a coin picks none; the trade is never filed under a coin nobody chose
     if (!(entryNum > 0) || !(stopNum > 0)) { setLogError('prices'); return; }
     if (direction === 'LONG' ? stopNum >= entryNum : stopNum <= entryNum) { setLogError(direction === 'LONG' ? 'stopLong' : 'stopShort'); return; }
     setLogError(null);
@@ -856,8 +862,8 @@ function Inner() {
   const [deleteFailed, setDeleteFailed] = useState(false);
   /* J2: a failed save, close or edit used to look like it worked (the form cleared, the list reloaded, the trade silently stayed as it was). Only a write the database confirmed closes the form; a failure says so and keeps what was typed. */
   const [saveFailed, setSaveFailed] = useState(false);
-  const [logError, setLogError] = useState<null | 'prices' | 'stopLong' | 'stopShort'>(null);
-  useEffect(() => { setLogError(null); }, [entry, stopLoss, direction]);
+  const [logError, setLogError] = useState<null | 'coin' | 'prices' | 'stopLong' | 'stopShort'>(null);
+  useEffect(() => { setLogError(null); }, [coin, entry, stopLoss, direction]);
   // Asked first with our own dialog (OWNER-RULES 30); the delete itself runs when it is confirmed.
   const [confirmTradeId, setConfirmTradeId] = useState<string | null>(null);
   const deleteTrade = (id: string) => setConfirmTradeId(id);
@@ -1015,7 +1021,7 @@ function Inner() {
             {/* The search-and-pick dropdown Alerts and Settings use, in single mode (owner, 2026-10-22, #1673 item 4: "too many selections
                 put it into drop down with combination of search field and checkbox of items"). It was a wall of ~45 coin chips. */}
             <div style={{ marginBottom: 10 }}>
-              <CoinMultiSelect single value={[coin]} onChange={([c]) => { if (c) setCoin(c as CoinId); }} />
+              <CoinMultiSelect single value={coin ? [coin] : []} onChange={([c]) => { if (c) setCoin(c as CoinId); }} />
             </div>
             <div className="tj-dir-row">
               <button className={`tj-dir-btn${direction === 'LONG' ? ' tj-long' : ''}`} onClick={() => setDirection('LONG')}>▲ {t('TRADE_JOURNAL_LOG_DIR_LONG_BUTTON')}</button>
@@ -1064,7 +1070,7 @@ function Inner() {
             </div>
             {logError && (
               <div className="tj-autofill" role="alert" data-testid="journal-log-error" style={{ color: 'var(--red-fg)' }}>
-                {t(logError === 'prices' ? 'TRADE_JOURNAL_LOG_ERR_PRICES' : logError === 'stopLong' ? 'TRADE_JOURNAL_LOG_ERR_STOP_LONG' : 'TRADE_JOURNAL_LOG_ERR_STOP_SHORT')}
+                {t(logError === 'coin' ? 'TRADE_JOURNAL_RULES_SELECT_COIN_PLACEHOLDER' : logError === 'prices' ? 'TRADE_JOURNAL_LOG_ERR_PRICES' : logError === 'stopLong' ? 'TRADE_JOURNAL_LOG_ERR_STOP_LONG' : 'TRADE_JOURNAL_LOG_ERR_STOP_SHORT')}
               </div>
             )}
             {riskUsd != null && (

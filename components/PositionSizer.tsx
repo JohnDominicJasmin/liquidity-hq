@@ -106,6 +106,9 @@ export default function PositionSizer({ coin }: { coin: CoinId | '' }) {
   const logTrade = () => {
     const p = new URLSearchParams();
     p.set('dir',  result?.isLong ? 'LONG' : 'SHORT');
+    /* The coin and the position size go too (B1): without them the Journal filed the trade under BTC with an empty size. No coin picked here = none sent. */
+    if (coin) p.set('coin', coin);
+    if (result && result.posUSD > 0) p.set('size', String(Math.round(result.posUSD * 100) / 100));
     p.set('entry', entry);
     p.set('stop',  stop);
     if (tp)      p.set('tp',   tp);
