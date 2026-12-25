@@ -12,6 +12,7 @@ import 'server-only';
 import https from 'node:https';
 import { getSupabaseAdmin } from './supabase-admin.ts';
 import { T } from './tables.ts';
+import { selectAllRows } from './selectAllRows.ts';
 import { HL_INFO_URL, parseHlAssetCtxs } from './hyperliquid.ts';
 import { parseHlPositions, type HlPos } from './hlLevels.ts';
 
@@ -26,6 +27,8 @@ const HOLD_MS = 15 * 60 * 1000;
 /* WITH NO SNAPSHOT AT ALL THE WAIT STARTS SHORT (PM 2026-12-25): a blip right after a deploy must not leave the bands empty for a quarter of an hour. With a snapshot the wait is the full 15 minutes; without one it is 2, then 5, then 15 minutes, and a good sweep resets the steps. */
 const EMPTY_HOLDS_MS = [2 * 60 * 1000, 5 * 60 * 1000, HOLD_MS];
 const OTHER_ENV_ACCOUNTS = 20;
+/* H1: THE SWEEP'S OWN CAP, the richest tracked accounts by balance. The census table is read to the end in pages (one database answer stops at 1,000 rows; production tracks about 3,000), then cut here. */
+const SWEEP_MAX_ACCOUNTS = 3000;
 
 interface Snapshot { at: number; marks: Map<string, number>; positions: HlPos[]; accounts: number }
 
@@ -62,9 +65,9 @@ function post(agent: https.Agent, body: unknown): Promise<unknown> {
 
 async function loadCensus(): Promise<string[]> {
   if (census && Date.now() - census.at < CENSUS_MS) return census.list;
-  const { data, error } = await getSupabaseAdmin().from(T.hl_census).select('address').order('balance_usd', { ascending: false }).limit(3000);
+  const { data, error } = await selectAllRows('hl-sweep:census', 'address', () => getSupabaseAdmin().from(T.hl_census).select('address, balance_usd'));
   if (error) throw new Error(error.message);
-  let list = (data ?? []).map(r => r.address as string);
+  let list = [...(data ?? [])].sort((a, b) => (Number(b.balance_usd) || 0) - (Number(a.balance_usd) || 0)).slice(0, SWEEP_MAX_ACCOUNTS).map(r => r.address as string);
   if (process.env.NEXT_PUBLIC_APP_ENV !== 'prod') list = list.slice(0, OTHER_ENV_ACCOUNTS);
   census = { at: Date.now(), list };
   return list;
