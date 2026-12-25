@@ -3,7 +3,7 @@
  *   R10  "Volume Above MA" passes at the 20-candle average or more and fails just under it (it passed at 0.7 x)
  *   R12  the EMA detail lines show a small price the way the chart does (it read 0)
  * R1 and R2 are in arenaNumbersR1Newest, klinesClosedAnswersR2 and arenaNumbersR2Repeat; the T3 pin in staleSignalKept2678 follows the new retry expression. */
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as nodeModule from 'node:module';
@@ -19,7 +19,7 @@ const run = <R,>(code: string, stubs: Record<string, unknown>): R => new Functio
 
 /* ───────────── R8 ───────────── */
 const H4 = 4 * 3_600_000;
-async function structureTimers(ok: boolean, nowMs: number, t: { mock: { timers: { enable: (o: { apis: string[]; now: number }) => void } } }) {
+async function structureTimers(ok: boolean, nowMs: number, t: TestContext) {
   const src = read('components/MarketStructure.tsx');
   const end = src.indexOf('}, [load]);'); assert.ok(end > 0, 'CONTROL: the load effect was not found');
   const start = src.lastIndexOf('useEffect(() => {', end) + 'useEffect(() => '.length;
