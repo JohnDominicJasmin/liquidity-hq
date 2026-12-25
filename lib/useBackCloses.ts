@@ -9,7 +9,7 @@
    full-size view's step is then the current one again, so it stays open (it used to close as well). And the address: the Arena writes the coin and timeframe into the current entry
    (`replaceState`), keeping this step's mark, so a timeframe picked from the list or changed in the full-size view no longer erases the mark and leaves a dead step behind. The entry under
    the step still holds the old address, so once the step is gone the page is told (BACK_STEP_GONE) and writes the current address again. */
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 import { useRouter } from 'next/navigation';
 import { isPlainClick } from './navClick.ts';
 
@@ -24,9 +24,14 @@ export function currentBackMark(): string | undefined {
   return (window.history.state as { __lhqBack?: string } | null)?.__lhqBack;
 }
 
-export function useBackCloses(open: boolean, close: () => void, id: string): void {
+/** `container`: the window's own element. Only links INSIDE it are handled as a window closed by its link (P3); without one, links are left alone and the
+ *  window keeps its step (the upgrade checkout, whose refund-policy link must come back to it: P2). */
+export function useBackCloses(open: boolean, close: () => void, id: string, opts?: { container?: RefObject<HTMLElement | null> }): void {
   const closeRef = useRef(close);
   closeRef.current = close;
+  const openRef = useRef(open);
+  openRef.current = open;
+  const containerRef = opts?.container;
   const router = useRouter();
   const routerRef = useRef(router);
   routerRef.current = router;
@@ -44,12 +49,15 @@ export function useBackCloses(open: boolean, close: () => void, id: string): voi
     let leaving = false;
     const onLinkClick = (e: MouseEvent) => {
       if (e.defaultPrevented || !isPlainClick(e) || !ours()) return;
+      const box = containerRef?.current;
+      if (!box || !(e.target instanceof Node) || !box.contains(e.target)) return;   // P3: only a link inside this window
       const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
       if (!a || (a.target && a.target !== '_self') || a.hasAttribute('download')) return;
       const url = new URL(a.href, window.location.href);
       if (url.origin !== window.location.origin) return;
       const to = url.pathname + url.search + url.hash;
       if (url.pathname + url.search === window.location.pathname + window.location.search) return;
+      if (url.pathname === window.location.pathname && !url.search) return;   // P1: a link to the page already open (its own guard keeps the address)
       e.preventDefault();
       leaving = true;
       closeRef.current();
@@ -61,7 +69,12 @@ export function useBackCloses(open: boolean, close: () => void, id: string): voi
       if (ours()) return;
       poppedByBack = true;
       closeRef.current();
-      window.dispatchEvent(new Event(BACK_STEP_GONE));
+      /* P4: a window that does not close (busy: a deletion or a payment running) gets its step back, so a second Back does not leave the page under it. */
+      window.setTimeout(() => {
+        if (!openRef.current || ours()) { if (!openRef.current) window.dispatchEvent(new Event(BACK_STEP_GONE)); return; }
+        window.history.pushState({ ...((window.history.state ?? {}) as Record<string, unknown>), __lhqBack: mark }, '');
+        poppedByBack = false;
+      }, 0);
     };
     window.addEventListener('popstate', onPop);
     return () => {
