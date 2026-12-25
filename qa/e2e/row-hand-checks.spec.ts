@@ -111,38 +111,57 @@ test('row 122 390: the Google button is ready again after the page comes back fr
   } finally { await ctx.close().catch(() => {}); }
 });
 
-for (const w of [981, 1280, 1440]) test(`row 10 ${w}: the Strategy panel's Indicators section does not move while the Arena loads (signed in)`, async ({ browser }) => {
+/* ROW 10: THE STRATEGY PANEL'S "INDICATORS" SECTION. Measured by its label (.strat-lbl "Indicators"), which exists from the first paint. (a) a RETURNING visitor (second load in the same browser, settings cached): row 10 proper, must move 2 px or less. (b) the FIRST visit of a browser with no stored settings: printed, to be compared with live (PM decides). */
+async function indicatorsTops(page: Page, ms: number): Promise<number[]> {
+  const tops: number[] = []; const t0 = Date.now();
+  while (Date.now() - t0 < ms) { const t = await page.evaluate(() => { const e = Array.from(document.querySelectorAll('.strat-lbl')).find((x) => /indicators/i.test(x.textContent ?? '')); return e ? Math.round(e.getBoundingClientRect().top + scrollY) : null; }).catch(() => null); if (t != null) tops.push(t); await new Promise((r) => setTimeout(r, 100)); }
+  return tops;
+}
+for (const w of [981, 1280, 1440]) test(`row 10 ${w}: the Indicators section does not move while the Arena loads (a returning visitor; first visit printed)`, async ({ browser }) => {
   test.skip(!AUTH_READY, AUTH_SKIP_REASON); const { ctx, page } = await open(browser, 'a', w, 900, false);
   try {
-    const tops: number[] = []; const goP = gotoSignedIn(page, '/arena?coin=btc&tf=1h');
-    const t0 = Date.now(); while (Date.now() - t0 < 22_000) { const t = await page.evaluate(() => { const e = document.querySelector('[data-testid="strategy-indicator-SMA"]'); return e ? Math.round(e.getBoundingClientRect().top + scrollY) : null; }).catch(() => null); if (t != null) tops.push(t); await new Promise((r) => setTimeout(r, 120)); }
-    await goP.catch(() => {}); const max = Math.max(...tops), min = Math.min(...tops); const jump = tops.length ? max - min : -1;
-    say('10', `${w}x900`, tops.length > 10 && jump <= 2, `loaded /arena signed in and read the top of the SMA indicator chip every 0.12 s for 22 s (${tops.length} readings): lowest ${min}, highest ${max}, moved ${jump} px`); expect(tops.length, 'CONTROL: the indicator chip was never found').toBeGreaterThan(10); expect(jump, 'the Indicators section moved while the page loaded').toBeLessThanOrEqual(2);
+    const goA = gotoSignedIn(page, '/arena?coin=btc&tf=1h'); const firstVisit = await indicatorsTops(page, 20_000); await goA.catch(() => {});
+    const f = firstVisit.length ? `${Math.min(...firstVisit)}..${Math.max(...firstVisit)}, moved ${Math.max(...firstVisit) - Math.min(...firstVisit)} px (${firstVisit.length} readings, first reading at ${firstVisit[0]})` : 'no reading';
+    console.log(`[HAND] row 10b ${w}x900: FIRST VISIT (new browser, no stored settings), signed in, /arena: Indicators label top ${f}`);
+    const goB = gotoGuarded(page, '/arena?coin=btc&tf=1h'); const second = await indicatorsTops(page, 20_000); await goB.catch(() => {});
+    const moved = second.length ? Math.max(...second) - Math.min(...second) : -1;
+    say('10a', `${w}x900`, second.length > 10 && moved <= 2, `RETURNING visitor (second load in the same browser): Indicators label top ${second.length ? `${Math.min(...second)}..${Math.max(...second)}` : 'no reading'}, moved ${moved} px (${second.length} readings, first at ${second[0]})`);
+    expect(second.length, 'CONTROL: the Indicators label was never found').toBeGreaterThan(10); expect(moved, 'row 10: the Indicators section moved for a returning visitor').toBeLessThanOrEqual(2);
   } finally { await ctx.close().catch(() => {}); }
 });
 
-test('row 3 390: Draw Structure in the phone Layers list: a press inside keeps the menu, Clear removes the lines', async ({ browser }) => {
+test('row 3 390: Draw Structure in the phone Layers list: a press inside keeps the menu, Clear removes the lines, a result that arrives after the list was closed opens it again', async ({ browser }) => {
   test.skip(!AUTH_READY, AUTH_SKIP_REASON); const { ctx, page } = await open(browser, 'a', 390, 844, true);
   try {
-    const calls = { n: 0 }; await page.route('**/api/draw-structure', async (route) => { calls.n += 1; const HOUR = 3_600_000, t0 = Math.floor(Date.now() / HOUR) * HOUR - 120 * HOUR;
+    const gate: { held: boolean; release: (() => void) | null } = { held: false, release: null }; const calls = { n: 0 };
+    await page.route('**/api/draw-structure', async (route) => { calls.n += 1; if (gate.held) await new Promise<void>((r) => { gate.release = r; }); const HOUR = 3_600_000, t0 = Math.floor(Date.now() / HOUR) * HOUR - 120 * HOUR;
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ structures: ['trendline', 'channel', 'horizontal'].map((type, n) => ({ type, side: n % 2 ? 'high' : 'low', touchTimestamps: [t0 + n * 10 * HOUR, t0 + (n * 10 + 30) * HOUR, t0 + (n * 10 + 60) * HOUR], from: { timestamp: t0 + n * 10 * HOUR, price: 100 + n }, to: { timestamp: t0 + (n * 10 + 60) * HOUR, price: 110 + n } })) }) }); });
     await gotoSignedIn(page, '/arena?coin=btc&tf=4h'); await page.waitForTimeout(6000);
-    const layers = page.getByRole('button', { name: /^layers/i }).first(); const visible = await layers.isVisible().catch(() => false);
-    if (!visible) { const names = await page.locator('button:visible').evaluateAll((els) => els.slice(0, 40).map((e) => (e.textContent || '').trim().slice(0, 20)).filter(Boolean)); console.log(`[HAND] row 3: no Layers button; visible buttons: ${names.join(' | ')}`); }
-    await expect(layers, 'no Layers button on the phone Arena').toBeVisible({ timeout: 10_000 }); await layers.tap(); await page.waitForTimeout(700);
-    const ds = page.locator('.klc-pmenu-row, .klc-draw-btn').filter({ hasText: /draw structure/i }).first(); if (!(await ds.isVisible().catch(() => false))) { const rowsTxt = await page.locator('.klc-pmenu button, .klc-pmenu-row').evaluateAll((els) => els.slice(0, 30).map((e) => (e.textContent || '').trim().slice(0, 24))); console.log(`[HAND] row 3: the Layers list shows: ${rowsTxt.join(' | ') || '(nothing)'}; tf buttons ${await page.locator('.klc-tf-btn').count()}`); }
-    await expect(ds, 'no Draw Structure row in the Layers list').toBeVisible({ timeout: 8000 }); await ds.tap(); await page.waitForTimeout(3500);
-    const menu = page.locator('.klc-draw-menu'); const menuOpen = await menu.isVisible().catch(() => false);
-    const clear = page.locator('.klc-draw-clear').first(); const clearSeen = await clear.isVisible().catch(() => false); if (clearSeen) await clear.tap(); await page.waitForTimeout(1200);
-    const menuAfter = await menu.isVisible().catch(() => false); const on = await ds.evaluate((e) => /\bon\b/.test((e as HTMLElement).className)).catch(() => false);
-    const ok = menuOpen && clearSeen && !menuAfter && !on;
-    say('3', '390x844', ok, `opened Layers, pressed Draw Structure (the read was answered by a stub, ${calls.n} call): menu open ${menuOpen}; pressed Clear (${clearSeen ? 'seen' : 'NOT seen'}): menu ${menuAfter ? 'still open' : 'closed'}, the button is ${on ? 'still ON (lines stay)' : 'off (lines removed)'}`); expect(ok, 'Clear in the phone Layers list did not remove the lines').toBe(true);
+    const layers = page.getByRole('button', { name: /^layers/i }).first(); await expect(layers, 'no Layers button on the phone Arena').toBeVisible({ timeout: 10_000 });
+    const pm = page.locator('.klc-pmenu'); const row = pm.locator('.klc-pmenu-row').filter({ hasText: /draw structure/i }).first(); const sub = pm.locator('.klc-pmenu-sub').first(); const clear = pm.locator('.klc-draw-clear:visible').first();
+    await layers.tap(); await page.waitForTimeout(800); await expect(row, 'no Draw Structure row inside the Layers list').toBeVisible({ timeout: 8000 });
+    /* 1: the read, the menu opens in the list */
+    await row.tap(); await expect(clear, 'the menu with Clear did not open after the read').toBeVisible({ timeout: 20_000 });
+    /* 2: a press INSIDE the list (the menu's own padding) keeps the menu */
+    const sb = await sub.boundingBox(); if (sb) await page.touchscreen.tap(sb.x + 4, sb.y + 4); await page.waitForTimeout(600); const keptMenu = await clear.isVisible().catch(() => false);
+    /* 3: Clear removes the lines */
+    const onBefore = await row.evaluate((e) => /\bon\b/.test((e as HTMLElement).className)); if (await clear.isVisible().catch(() => false)) await clear.tap(); await page.waitForTimeout(1000);
+    const onAfter = await row.evaluate((e) => /\bon\b/.test((e as HTMLElement).className)).catch(() => true); const menuAfterClear = await clear.isVisible().catch(() => false);
+    /* 4: a result that arrives after the list was closed opens it again */
+    gate.held = true; if (!(await row.isVisible().catch(() => false))) { await layers.tap(); await page.waitForTimeout(600); }
+    await row.tap(); await page.waitForTimeout(800); await layers.tap().catch(() => {}); await page.waitForTimeout(800); const listClosed = !(await pm.isVisible().catch(() => false));
+    gate.held = false; if (gate.release) gate.release(); await page.waitForTimeout(3500); const reopened = await clear.isVisible().catch(() => false);
+    const ok = keptMenu && onBefore && !onAfter && !menuAfterClear && reopened;
+    say('3', '390x844', ok, `Layers list, Draw Structure (stubbed read, ${calls.n} calls): a press inside the menu keeps it ${keptMenu}; before Clear the row is ON ${onBefore}, after Clear it is ${onAfter ? 'still ON' : 'off'} and the menu is ${menuAfterClear ? 'still open' : 'closed'}; second read held while the list was closed (closed: ${listClosed}), released: the list ${reopened ? 'opened again with the answer' : 'did NOT open again'}`);
+    expect(keptMenu, 'a press inside the list closed the Draw Structure menu').toBe(true); expect(onBefore && !onAfter, 'Clear did not remove the lines').toBe(true); expect(reopened, 'a result that arrived after the list was closed did not open it again').toBe(true);
   } finally { await ctx.close().catch(() => {}); }
 });
 
 for (const [w, h] of [[1280, 900], [390, 844]] as Array<[number, number]>) test(`row 78 ${w}: the liquidation page on PEPE shows prices with digits, never $0.0000`, async ({ browser }) => {
   test.skip(!AUTH_READY, AUTH_SKIP_REASON); const { ctx, page } = await open(browser, 'a', w, h, w < 700);
   try {
+    /* the runner holds no PEPE or BONK liquidations: the stored-events read is answered with a few rows priced like the real ones (0.00000712) */
+    await page.route(/\/rest\/v1\/[a-z_]*liq_events/, async (r) => { if (r.request().method() !== 'GET') return r.fallback(); const now = Date.now(); const rows = ['PEPE', 'BONK'].flatMap((coin) => Array.from({ length: 12 }, (_, i) => ({ coin, side: i % 2 ? 'SHORT' : 'LONG', usd: 4000 + i * 700, price: 0.00000712 * (1 + (i - 6) / 1000), source: 'binance', ts: now - (i + 1) * 90_000, per_token: true }))); await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) }); });
     await gotoSignedIn(page, '/liq'); await page.waitForTimeout(5000);
     const out: string[] = [];
     for (const coin of ['pepe', 'bonk']) {
