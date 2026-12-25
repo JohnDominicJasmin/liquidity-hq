@@ -7,7 +7,8 @@ import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as nodeModule from 'node:module';
-import { CLOSE_SKEW_MS, msUntilNextClose } from '../lib/candles.ts';
+import { CLOSE_SKEW_MS, LATE_REPEAT_MS, msUntilNextClose, endsBeforeJustClosed } from '../lib/candles.ts';
+import { pingForSignalChange } from '../lib/arenaSoundTriggers.ts';
 import { COIN_DEC, fmtPrice } from '../lib/marketStore.ts';
 
 const strip = (nodeModule as unknown as { stripTypeScriptTypes: (code: string) => string }).stripTypeScriptTypes;
@@ -19,15 +20,16 @@ const run = <R,>(code: string, stubs: Record<string, unknown>): R => new Functio
 
 /* ───────────── R8 ───────────── */
 const H4 = 4 * 3_600_000;
-async function structureTimers(ok: boolean, nowMs: number, t: TestContext) {
+async function structureTimers(ok: boolean, nowMs: number, t: TestContext, lastOpen: number | null = null) {
   const src = read('components/MarketStructure.tsx');
   const end = src.indexOf('}, [load]);'); assert.ok(end > 0, 'CONTROL: the load effect was not found');
   const start = src.lastIndexOf('useEffect(() => {', end) + 'useEffect(() => '.length;
   const body = strip(`async function effect(): Promise<unknown> ${src.slice(start, end)} }`.replace('async function effect(): Promise<unknown>', 'function effect(): unknown'));
+  try { t.mock.timers.reset(); } catch { /* not enabled yet */ }
   t.mock.timers.enable({ apis: ['Date'], now: nowMs });
   const delays: number[] = []; let loads = 0;
   const cleanup = run<() => (() => void) | void>(`${body}\nreturn effect;`, {
-    load: async () => { loads += 1; return ok; }, runRef: { current: 0 }, msUntilNextClose, CLOSE_SKEW_MS,
+    load: async () => { loads += 1; return ok ? { lastOpen: lastOpen ?? (Math.floor(nowMs / H4) - 1) * H4 } : null; }, runRef: { current: 0 }, msUntilNextClose, CLOSE_SKEW_MS, endsBeforeJustClosed, LATE_REPEAT_MS,
     setTimeout: (_f: unknown, ms: number) => { delays.push(ms); return delays.length; }, clearTimeout() {}, setInterval: (_f: unknown, ms: number) => { delays.push(ms); return delays.length; }, clearInterval() {},
   })();
   for (let i = 0; i < 6; i += 1) await new Promise((r) => setImmediate(r));
@@ -68,4 +70,23 @@ test('R12. the EMA detail lines show a small price the way the chart does', () =
   for (const [coin, v] of [['pepe', 0.0000043], ['bonk', 0.0000234], ['doge', 0.1523]] as const) { const s = fmt(coin, v); if (!readable(s, v)) wrong.push(`${coin} ${v} shows as ${s}`); }
   assert.deepEqual(wrong, []);
   assert.equal(fmt('btc', 64231.5), fmtPrice(64231.5, COIN_DEC.btc), 'CONTROL: a large price is the chart\'s format too');
+});
+
+/* ───────────── S2 (PM's review of #3584) ───────────── */
+test('S2. a read just after a 4h close that ends on the candle before the one that just closed is read again after LATE_REPEAT_MS; one that has the new candle waits for the next close', async (t) => {
+  const boundary = Math.floor(1_900_000_000_000 / H4) * H4;
+  const now = boundary + 10_000;
+  const late = await structureTimers(true, now, t, boundary - 2 * H4);
+  assert.equal(Math.min(...late.delays), LATE_REPEAT_MS, `a late venue: the next read is ${Math.round(Math.min(...late.delays) / 1000)} s away, wanted ${LATE_REPEAT_MS / 1000} s`);
+  const fresh = await structureTimers(true, now, t, boundary - H4);
+  assert.ok(Math.min(...fresh.delays) > 60 * 60_000, `CONTROL: a read that has the new candle waits for the next close (${Math.round(Math.min(...fresh.delays) / 1000)} s)`);
+});
+
+/* ───────────── S1 (PM's review of #3584) ───────────── */
+test('S1. a signal falling back to an older one does not ping; a later one does', () => {
+  const T1 = 1_900_000_000_000, T2 = T1 + 3_600_000, T3 = T2 + 3_600_000;
+  assert.equal(pingForSignalChange(`long:${T2}`, `long:${T1}`, T2), null, 'the newest marker went away and the last signal fell back to an older one: that is not a new signal');
+  assert.equal(pingForSignalChange(`long:${T1}`, `short:${T3}`, T2), 'sell', 'a later signal pings');
+  assert.equal(pingForSignalChange(undefined, `long:${T1}`, null), null, 'CONTROL: no baseline yet, no ping');
+  assert.equal(pingForSignalChange(`short:${T1}`, `long:${T2}`, T1), 'buy', 'CONTROL: a later buy pings');
 });
