@@ -280,6 +280,7 @@ export default function TerminalNav({ onOpenDrawer }: TerminalNavProps) {
                 key={item.path}
                 href={item.path}
                 className={`tnav-item${on ? ' on' : ''}`}
+                onClick={e => { if (pathname === item.path && isPlainClick(e)) e.preventDefault(); }}   // V4: the open page's link changes nothing
                 aria-current={on ? 'page' : undefined}
               >
                 {t(item.labelKey)}
@@ -308,7 +309,7 @@ export default function TerminalNav({ onOpenDrawer }: TerminalNavProps) {
                         key={i.path}
                         href={i.path}
                         className={`tnav-drop-item${isActive(pathname, i.path) ? ' on' : ''}`}
-                        onClick={() => setOpenDrop(null)}
+                        onClick={e => { setOpenDrop(null); if (pathname === i.path && isPlainClick(e)) e.preventDefault(); }}
                       >
                         {t(i.labelKey)}
                       </Link>
@@ -326,6 +327,7 @@ export default function TerminalNav({ onOpenDrawer }: TerminalNavProps) {
                 key={l.path}
                 href={l.path}
                 className={`tnav-item${on ? ' on' : ''}`}
+                onClick={e => { if (pathname === l.path && isPlainClick(e)) e.preventDefault(); }}
                 aria-current={on ? 'page' : undefined}
               >
                 {t(l.labelKey)}
