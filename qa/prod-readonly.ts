@@ -197,6 +197,9 @@ export const PROD_READONLY_SPECS: ReadonlyArray<{ spec: string; needs: Needs; no
  *  of the two lists; the unit test enforces it. */
 export const PROD_EXCLUDED: Readonly<Record<string, string>> = {
   'arena-forming-marks': 're-times recorded real candles so a chosen candle is the running one, serves them to a runner build with no live feed and compares the hollow mark with the detector run in node; signs in as the A fixture; read-only; dispatch-only',
+  'silent-socket-106': 'opens the dashboard signed out on a runner build with stand-in price sockets (one goes silent while open) and counts the sockets the page opens; nothing reaches a venue; dispatch-only',
+  'telegram-disconnect-116-123': 'Alerts page on a runner build as the A fixture with the settings read rewritten to a linked chat and the disconnect request stood in (no Telegram call, nothing written); dispatch-only',
+  'row-hand-checks': 'by-hand checks of release rows on a runner build (chat, tips, menu, upgrade window, onboarding gate, login button, indicator position, liquidation page prices, phone Draw Structure): signs in as the A and B fixtures, every write stubbed; dispatch-only',
   'arena-gate-a1b': 'cuts recorded real candles at a candle where a strategy fires, serves them to a runner build and compares the chart marks and box with the detector run in node; signs in as the A fixture; dispatch-only',
   'arena-gate-a1': 'picks every strategy on a runner build with recorded real candles served from fixture files and compares the chart marks with the detector run in node; signs in as the A fixture; dispatch-only',
   'arena-strategy-marks-3596': 'picks every strategy on a runner build with the QA chart seam and synthetic candles, signs in as the A fixture, takes the owner pictures; dispatch-only',
