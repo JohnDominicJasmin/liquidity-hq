@@ -2915,7 +2915,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
               if (cancelled) return;
               /* T7: the live socket follows the history's market: futures history (binance-futures) gets the futures stream, spot history the spot one. */
               const ws = new WebSocket(histSourceRef.current === 'binance-futures'
-                ? `wss://fstream.binance.com/ws/${bnSym.toLowerCase()}@kline_${iv}`
+                ? `wss://fstream.binance.com/market/ws/${bnSym.toLowerCase()}@kline_${iv}`
                 : `wss://stream.binance.com:9443/ws/${bnSym.toLowerCase()}@kline_${iv}`);
               live = ws;
               lastMsgAt = Date.now();
