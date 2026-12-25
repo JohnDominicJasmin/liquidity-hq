@@ -87,6 +87,12 @@ async function pickLeaveBack(page: Page, w: number, id: string, pick: () => Prom
   expect(d, `${id}: after leaving and Back the page holds different picks: ${d.slice(0, 8).join(' ; ')}`).toEqual([]);
   expect(back.split('?')[0], `${id}: Back did not return to the page (${back})`).toBe(url0.split('?')[0]);
 }
+async function revealPlans(page: Page) {
+  const cta = page.locator('[data-testid="checkout-cta-monthly"]').first();
+  if (await cta.isVisible().catch(() => false)) return;
+  const reveal = page.getByRole('button', { name: /^upgrade to pro$/i }).first();
+  if (await reveal.isVisible().catch(() => false)) { await reveal.click(); await page.waitForTimeout(800); }
+}
 async function probe(page: Page, name: string) {
   const items = await page.evaluate(() => {
     const vis = (e: Element) => { const r = (e as HTMLElement).getBoundingClientRect(); return r.width > 0 && r.height > 0; };
@@ -158,8 +164,8 @@ for (const [w, h] of WIDTHS) {
   test(`V10 ${w}: /learn search, /playbook search+category, /correlation range survive a link and Back`, async ({ browser }) => {
     const { ctx, page } = await open(browser, 'out', w, h);
     try {
-      await go(page, 'out', '/learn'); await pickLeaveBack(page, w, 'V10-learn', async () => { await page.getByPlaceholder(/search glossary/i).first().fill('funding'); });
-      await go(page, 'out', '/playbook'); await pickLeaveBack(page, w, 'V10-playbook', async () => { await page.getByPlaceholder(/search plays/i).first().fill('trap'); await page.getByRole('button', { name: /^Hunt$/ }).first().click(); });
+      await go(page, 'out', '/learn'); await pickLeaveBack(page, w, 'V10-learn', async () => { await page.locator('input[aria-label*="glossary" i], input[placeholder*="glossary" i]').first().fill('funding'); });
+      await go(page, 'out', '/playbook'); await pickLeaveBack(page, w, 'V10-playbook', async () => { await page.locator('input[placeholder*="plays" i], input[aria-label*="plays" i]').first().fill('trap'); await page.getByRole('button', { name: /^Hunt$/ }).first().click(); });
       await go(page, 'out', '/correlation'); await pickLeaveBack(page, w, 'V10-correlation', async () => { await page.getByRole('button', { name: /^7d$/ }).first().click(); });
     } finally { await ctx.close().catch(() => {}); }
   });
@@ -287,7 +293,7 @@ test('V2 390: Free on /upgrade from the Dashboard, pick a plan and open the chec
     await page.goto('/upgrade', { waitUntil: 'domcontentloaded', timeout: 90_000 }); await page.waitForTimeout(3000);
     /* reached from the Dashboard by a client-side step: go there first, then to /upgrade through the menu */
     await page.goBack(); await page.waitForTimeout(1500); await clickNav(page, '/upgrade').catch(async () => { await page.goto('/upgrade', { waitUntil: 'domcontentloaded' }); }); await page.waitForTimeout(3000);
-    const cta = page.locator('[data-testid="checkout-cta-monthly"]').first(); await expect(cta, 'no monthly plan button on /upgrade for the Free fixture').toBeVisible({ timeout: 30_000 });
+    await revealPlans(page); const cta = page.locator('[data-testid="checkout-cta-monthly"]').first(); await expect(cta, 'no monthly plan button on /upgrade for the Free fixture').toBeVisible({ timeout: 30_000 });
     await cta.click(); await page.waitForTimeout(1200);
     const panel = page.locator('[data-testid="checkout-method-panel"]'); await expect(panel.first(), 'the checkout did not open').toBeVisible({ timeout: 10_000 });
     const pos0 = await stackPos(page);
@@ -306,7 +312,7 @@ test('N1 390: the Whop button really sends the browser to the hosted checkout (t
   try {
     let arrived = false; await page.route('https://whop.example.com/**', async (r) => { arrived = true; await r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>hosted checkout (stub)</title><p>arrived</p>' }); });
     await go(page, 'b', '/upgrade'); await page.waitForTimeout(2500);
-    const cta = page.locator('[data-testid="checkout-cta-monthly"]').first(); await expect(cta, 'no monthly plan button').toBeVisible({ timeout: 30_000 }); await cta.click(); await page.waitForTimeout(1200);
+    await revealPlans(page); const cta = page.locator('[data-testid="checkout-cta-monthly"]').first(); await expect(cta, 'no monthly plan button').toBeVisible({ timeout: 30_000 }); await cta.click(); await page.waitForTimeout(1200);
     const pay = page.locator('[data-testid="checkout-method-whop"]').first(); await expect(pay, 'no Whop button in the checkout (is the monthly link set on this build?)').toBeVisible({ timeout: 10_000 });
     await pay.click(); await page.waitForTimeout(6000);
     const url = page.url(); const body = ((await page.locator('body').innerText().catch(() => '')) || '').replace(/\s+/g, ' ').slice(0, 60);
