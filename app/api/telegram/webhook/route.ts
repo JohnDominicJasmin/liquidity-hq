@@ -125,12 +125,12 @@ async function handleMessage(token: string, message: NonNullable<TgUpdate['messa
   /* /stop UNLINKS THIS CHAT FROM WHATEVER ACCOUNT HOLDS IT (PM audit C3). A chat that was linked to someone else's account by a forwarded link
      had no way out except to ask that account's owner. Only the chat itself can say /stop, and it only ever clears its own id. */
   if (/^\/stop(@\w+)?$/i.test(text)) {
+    noteChatRevoked(chat.id);   // BEFORE the clear: an Undo of a disconnect made before this /stop cannot bring the chat back (#3622); either this clear sees a restored row or the restore sees this note
     const { error: stopErr } = await getSupabaseAdmin().from(T.user_settings)
       .update({ telegram_chat_id: null, updated_at: new Date().toISOString() })
       .eq('telegram_chat_id', String(chat.id));
     // A failed write is said so: "Disconnected" while alerts keep arriving was a false reply (PM's review, 2026-12-25, S2).
     if (stopErr) { console.error('[telegram/webhook] /stop could not save', stopErr.message); await say(BOT_SAVE_FAILED); return; }
-    noteChatRevoked(chat.id);   // an Undo of a disconnect made before this /stop cannot bring the chat back (#3622)
     await say('Disconnected. This chat will not receive LiquidityHQ alerts. Open Alerts in the app and press Connect Telegram to link it again.', pageButton('/alerts'));
     return;
   }
@@ -344,6 +344,7 @@ async function handleConfirm(token: string, cb: NonNullable<TgUpdate['callback_q
   /* The chat this account was linked to BEFORE, so it can be told it was replaced (C8). A failed read just means nobody is told; it never blocks the link. */
   const { data: before } = await admin.from(T.user_settings).select('telegram_chat_id').eq('user_id', claimed.user_id).maybeSingle();
   const previousChat = typeof before?.telegram_chat_id === 'string' ? before.telegram_chat_id.trim() : '';
+  noteChatRevoked(chat.id);   // this chat now belongs to the claiming account: an Undo made earlier by any account cannot take it back (#3622, one chat one account)
   const { error } = await admin.from(T.user_settings).upsert(
     { user_id: claimed.user_id, telegram_chat_id: String(chat.id), updated_at: new Date().toISOString() },
     { onConflict: 'user_id' },

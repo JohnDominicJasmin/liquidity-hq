@@ -18,9 +18,9 @@
  * works the Undo works. The raw key never touches the data. No key = no value handed out, and the page's Undo then says it could not undo. */
 import { createCipheriv, createDecipheriv, createHmac, randomBytes } from 'node:crypto';
 
-/* WHAT THE ROW CANNOT SAY, KEPT BY THIS SERVER (security review of #3622). Two facts the guard above cannot see, because signed-in browsers may write `updated_at` themselves
+/* WHAT THE ROW CANNOT SAY, KEPT BY THIS SERVER (security review of #3622). Two facts the guard above cannot see, because the row's timestamp alone is not a once-only guard
  * and because a chat that says /stop is cleared only from rows that still hold it (the disconnected row holds none):
- *   USED   each value carries a random nonce, spent on its first PATCH, so a value cannot be replayed by moving updated_at back;
+ *   USED   each value carries a random nonce, spent on its first PATCH, so a value cannot be replayed;
  *   REVOKED a chat that said /stop, blocked the bot, or can no longer receive (the alert run's dead chats) is noted with the time, and a value made before that is refused.
  * Both live in this process for RESTORE_TTL_MS (the webhook, the alert run and this route are one service). A restart inside that minute forgets them; the row guard
  * (empty chat, same updated_at, same account, no other account holding the chat) still holds then. */

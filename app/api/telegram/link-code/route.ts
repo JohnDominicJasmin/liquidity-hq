@@ -116,6 +116,7 @@ export async function DELETE(req: NextRequest) {
   const auth = { user: await fetchAuthUser(token) };
   if (!auth.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
+  const startedAt = Date.now();   // the value's issue time is the START of the disconnect: a /stop or a new link from then on refuses the Undo
   try {
     const admin = getSupabaseAdmin();
     /* ROW 116 (PM, 2026-12-26): the page sends this AT THE CONFIRM, and its Undo puts the link back through PATCH below. So the chat being removed is read first, the clear only
@@ -154,7 +155,7 @@ export async function DELETE(req: NextRequest) {
       .update({ used_at: new Date().toISOString() })
       .eq('user_id', auth.user.id)
       .is('used_at', null);
-    const restore = chatBefore && clearedAt ? sealRestore({ userId: auth.user.id, chatId: chatBefore, updatedAt: clearedAt }) : null;
+    const restore = chatBefore && clearedAt ? sealRestore({ userId: auth.user.id, chatId: chatBefore, updatedAt: clearedAt }, process.env, startedAt) : null;
     return NextResponse.json({ ok: true, restore });
   } catch (e) {
     return apiError('telegram/link-code', e);
@@ -184,7 +185,7 @@ export async function PATCH(req: NextRequest) {
     const { data: others, error: othersError } = await admin.from(T.user_settings).select('user_id').eq('telegram_chat_id', claim.chatId).neq('user_id', auth.user.id).limit(1);
     if (othersError) return NextResponse.json({ ok: false, error: 'NOT_RESTORABLE' }, { status: 409 });   // not known = not restored (PM)
     if (Array.isArray(others) && others.length > 0) return NextResponse.json({ ok: false, error: 'NOT_RESTORABLE' }, { status: 409 });
-    /* once: the value's nonce is spent here (updated_at alone could be moved back by the browser) */
+    /* once: the value's nonce is spent here (the row's timestamp alone is not a once-only guard) */
     if (!spendRestore(claim)) return NextResponse.json({ ok: false, error: 'NOT_RESTORABLE' }, { status: 409 });
     const { data, error } = await admin.from(T.user_settings)
       .update({ telegram_chat_id: claim.chatId, updated_at: new Date().toISOString() })
@@ -194,6 +195,12 @@ export async function PATCH(req: NextRequest) {
       .select('user_id');
     if (error) return apiError('telegram/link-code', error);
     if (!Array.isArray(data) || data.length !== 1) return NextResponse.json({ ok: false, error: 'NOT_RESTORABLE' }, { status: 409 });
+    /* AFTER THE WRITE, once more: a /stop or a new link that arrived while this ran is not overruled. The webhook notes the chat before its own write, so either its clear saw
+       this row, or this check sees its note; then the restore is taken back here. */
+    if (chatRevokedSince(claim.chatId, claim.issuedAt)) {
+      await admin.from(T.user_settings).update({ telegram_chat_id: '', updated_at: new Date().toISOString() }).eq('user_id', auth.user.id).eq('telegram_chat_id', claim.chatId);
+      return NextResponse.json({ ok: false, error: 'NOT_RESTORABLE' }, { status: 409 });
+    }
     return NextResponse.json({ ok: true });
   } catch (e) {
     return apiError('telegram/link-code', e);
