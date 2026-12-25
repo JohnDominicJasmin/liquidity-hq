@@ -36,6 +36,53 @@ async function internalLink(page: Page, not: RegExp) {
   }
   return null;
 }
+/** what the page holds that a person picked or typed: every visible input/textarea/select value, every pressed/selected/expanded/checked state, a 'on|active|selected' class, keyed by tag, label and its order among the same label. Scroll is read separately. */
+async function snap(page: Page): Promise<Record<string, string>> {
+  return page.evaluate(() => {
+    const vis = (e: Element) => { const r = (e as HTMLElement).getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+    const lab = (e: Element) => ((e.getAttribute('aria-label') || e.getAttribute('placeholder') || e.getAttribute('data-testid') || (e as HTMLElement).innerText || e.getAttribute('name') || '').trim().replace(/\s+/g, ' ')).slice(0, 30);
+    const out: Record<string, string> = {}; const seen: Record<string, number> = {};
+    for (const e of document.querySelectorAll('main input, main textarea, main select, main button, main [role=tab], main [role=switch], main details')) {
+      if (!vis(e) && e.tagName !== 'DETAILS') continue;
+      const tag = e.tagName.toLowerCase(); const type = (e as HTMLInputElement).type;
+      if (/password/.test(type)) continue;                       // a password is never read
+      const k0 = tag + ':' + lab(e); const n = (seen[k0] = (seen[k0] ?? 0) + 1); const k = k0 + '#' + n;
+      const cls = (e as HTMLElement).className && typeof (e as HTMLElement).className === 'string' ? ((e as HTMLElement).className.match(/\b(on|active|selected|open|is-active|pressed)\b/g) ?? []).join('+') : '';
+      const v = [(e as HTMLInputElement).value ?? '', e.getAttribute('aria-pressed') ?? '', e.getAttribute('aria-selected') ?? '', e.getAttribute('aria-expanded') ?? '', e.getAttribute('aria-checked') ?? '', (e as HTMLInputElement).checked ? 'checked' : '', (e as HTMLDetailsElement).open ? 'open' : '', cls].join('|');
+      if (tag === 'button' && !/[a-z0-9]/i.test(v.replace(/\|/g, '')) ) continue;
+      if (tag === 'button' && v.replace(/\|/g, '') === '') continue;
+      out[k] = v;
+    }
+    return out;
+  });
+}
+const diffSnap = (a: Record<string, string>, b: Record<string, string>) => { const d: string[] = []; for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) if ((a[k] ?? '(gone)') !== (b[k] ?? '(gone)')) d.push(`${k}: "${a[k] ?? '(gone)'}" -> "${b[k] ?? '(gone)'}"`); return d; };
+/** open the page's nav (drawer at phone width, 'Scanners'/'Tools' menus on desktop) until a link to `href` is visible, then click it */
+async function clickNav(page: Page, href: string) {
+  const link = page.locator(`a[href="${href}"]`).first();
+  if (!(await link.isVisible().catch(() => false))) {
+    const drawer = page.getByRole('button', { name: /open navigation menu/i }).first();
+    if (await drawer.isVisible().catch(() => false)) await drawer.click();
+    else for (const m of [/^Scanners/i, /^Tools/i, /^More/i]) { const b = page.getByRole('button', { name: m }).first(); if (await b.isVisible().catch(() => false)) { await b.click(); await page.waitForTimeout(400); if (await link.isVisible().catch(() => false)) break; } }
+    await page.waitForTimeout(500);
+  }
+  await expect(link, `no visible nav link to ${href}`).toBeVisible({ timeout: 10_000 });
+  await link.click(); await page.waitForTimeout(2500);
+}
+/** the generic V case: make a pick, leave by a nav link, press Back, compare what the page holds */
+async function pickLeaveBack(page: Page, w: number, id: string, pick: () => Promise<void>, leaveTo = '/about') {
+  await pick(); await page.waitForTimeout(600);
+  const before = await snap(page); const y0 = await page.evaluate(() => Math.round(scrollY));
+  const url0 = new URL(page.url()).pathname + new URL(page.url()).search;
+  await clickNav(page, leaveTo); const left = new URL(page.url()).pathname;
+  await page.goBack(); await page.waitForTimeout(3000);
+  const after = await snap(page); const d = diffSnap(before, after); const y1 = await page.evaluate(() => Math.round(scrollY));
+  const back = new URL(page.url()).pathname + new URL(page.url()).search;
+  const ok = d.length === 0 && back.split('?')[0] === url0.split('?')[0];
+  say(id, w, ok, `left to ${left}, Back at ${back} (was ${url0}); scrollY ${y0} -> ${y1}; changed: ${d.slice(0, 8).join(' ; ') || 'nothing'}`);
+  expect(d, `${id}: after leaving and Back the page holds different picks: ${d.slice(0, 8).join(' ; ')}`).toEqual([]);
+  expect(back.split('?')[0], `${id}: Back did not return to the page (${back})`).toBe(url0.split('?')[0]);
+}
 async function probe(page: Page, name: string) {
   const items = await page.evaluate(() => {
     const vis = (e: Element) => { const r = (e as HTMLElement).getBoundingClientRect(); return r.width > 0 && r.height > 0; };
@@ -73,21 +120,85 @@ for (const [w, h] of WIDTHS) {
       await go(page, 'a', '/arena?coin=eth&tf=1h'); await page.waitForTimeout(4000);
       await expect(page.locator('[data-arena-part="chart-controls"]').first()).toBeVisible({ timeout: 60_000 });
       const before = await page.evaluate(() => history.length);
-      const arenaLink = page.locator('nav a[href^="/arena"]').first();
-      if (await arenaLink.isVisible().catch(() => false)) await arenaLink.click(); else { await probe(page, `arena ${w}`); }
+      await clickNav(page, '/arena');
       await page.waitForTimeout(1500);
       const afterTap = await page.evaluate(() => history.length);
       const urlAfterTap = new URL(page.url());
       const stepAdded = afterTap - before;
-      const mk = page.locator('nav a[href^="/markets"], a[href^="/markets"]').first();
-      expect(await mk.isVisible().catch(() => false), 'no Markets link to open').toBe(true);
-      await mk.click(); await page.waitForTimeout(2500);
+      await clickNav(page, '/markets');
       await page.goBack(); await page.waitForTimeout(4000);
       const u = new URL(page.url()); const coin = u.searchParams.get('coin'), tf = u.searchParams.get('tf');
       const ok = u.pathname.startsWith('/arena') && coin === 'eth' && tf === '1h' && stepAdded === 0;
       say('V4', w, ok, `tap added ${stepAdded} history step(s); after Markets and Back: ${u.pathname}${u.search}`);
       expect(stepAdded, 'tapping Arena while on Arena added a Back step').toBe(0);
       expect(`${coin}/${tf}`, `after Markets and Back the Arena opened on ${coin}/${tf}, not eth/1h (${urlAfterTap.search})`).toBe('eth/1h');
+    } finally { await ctx.close().catch(() => {}); }
+  });
+}
+
+for (const [w, h] of WIDTHS) {
+  test(`V8 ${w}: /news picked tab survives a link and Back`, async ({ browser }) => {
+    const { ctx, page } = await open(browser, 'out', w, h);
+    try { await go(page, 'out', '/news'); await pickLeaveBack(page, w, 'V8', async () => { await page.getByRole('button', { name: /^Crypto$/ }).first().click(); }); } finally { await ctx.close().catch(() => {}); }
+  });
+  test(`V9 ${w}: /liq picked coin and range survive a link and Back`, async ({ browser }) => {
+    const { ctx, page } = await open(browser, 'out', w, h);
+    try {
+      await go(page, 'out', '/liq');
+      await pickLeaveBack(page, w, 'V9', async () => {
+        const sel = page.locator('select').first(); const opts = await sel.locator('option').allTextContents(); const pick = opts.find((o) => /sol/i.test(o)); if (pick) await sel.selectOption({ label: pick });
+        const rng = page.getByRole('button', { name: /±25%|7 ?d|7 days/i }).first(); if (await rng.isVisible().catch(() => false)) await rng.click();
+      });
+    } finally { await ctx.close().catch(() => {}); }
+  });
+  test(`V10 ${w}: /learn search, /playbook search+category, /correlation range survive a link and Back`, async ({ browser }) => {
+    const { ctx, page } = await open(browser, 'out', w, h);
+    try {
+      await go(page, 'out', '/learn'); await pickLeaveBack(page, w, 'V10-learn', async () => { await page.getByPlaceholder(/search glossary/i).first().fill('funding'); });
+      await go(page, 'out', '/playbook'); await pickLeaveBack(page, w, 'V10-playbook', async () => { await page.getByPlaceholder(/search plays/i).first().fill('trap'); await page.getByRole('button', { name: /^Hunt$/ }).first().click(); });
+      await go(page, 'out', '/correlation'); await pickLeaveBack(page, w, 'V10-correlation', async () => { await page.getByRole('button', { name: /^7d$/ }).first().click(); });
+    } finally { await ctx.close().catch(() => {}); }
+  });
+  test(`V11 ${w}: /login password form with an email typed, then 'Forgot password', Back: the email and the form are there (never the password)`, async ({ browser }) => {
+    const { ctx, page } = await open(browser, 'out', w, h);
+    try {
+      await go(page, 'out', '/login');
+      await page.getByRole('button', { name: /use password instead/i }).first().click(); await page.waitForTimeout(600);
+      await page.getByPlaceholder(/your@email\.com/i).first().fill('qa@example.test');
+      await probe(page, `login password form ${w}`);
+      const before = await snap(page);
+      const fg = page.getByRole('button', { name: /forgot/i }).first(); const fgLink = page.getByRole('link', { name: /forgot/i }).first();
+      if (await fg.isVisible().catch(() => false)) await fg.click(); else if (await fgLink.isVisible().catch(() => false)) await fgLink.click(); else throw new Error('no Forgot password control on the password form');
+      await page.waitForTimeout(1500); const left = new URL(page.url()).pathname + new URL(page.url()).search;
+      await page.goBack(); await page.waitForTimeout(2500);
+      const email = await page.getByPlaceholder(/your@email\.com/i).first().inputValue().catch(() => '(no email box)');
+      const pwForm = await page.locator('input[type="password"]').count();
+      const ok = email === 'qa@example.test' && pwForm > 0;
+      say('V11', w, ok, `forgot led to ${left}; after Back the email box holds "${email}" and the password form shows ${pwForm} password box(es); before: ${Object.keys(before).length} controls`);
+      expect(email, `V11: the email was lost (Back at ${page.url()})`).toBe('qa@example.test'); expect(pwForm, 'V11: the password form is not shown after Back').toBeGreaterThan(0);
+    } finally { await ctx.close().catch(() => {}); }
+  });
+  test(`V12 ${w}: /faq and /help an opened answer stays open after a link and Back`, async ({ browser }) => {
+    const { ctx, page } = await open(browser, 'out', w, h);
+    try {
+      for (const path of ['/faq', '/help']) {
+        await go(page, 'out', path);
+        await pickLeaveBack(page, w, `V12${path}`, async () => { const q = page.locator('main button[aria-expanded]').first(); await q.click(); });
+      }
+    } finally { await ctx.close().catch(() => {}); }
+  });
+  test(`V3 ${w}: /alerts Edit on a saved alert with a changed price, open Markets, Back: the edit form is open with the typed price`, async ({ browser }) => {
+    test.skip(!AUTH_READY, AUTH_SKIP_REASON);
+    const { ctx, page } = await open(browser, 'a', w, h);
+    try {
+      await go(page, 'a', '/alerts');
+      const edit = page.getByRole('button', { name: /^edit$/i }).first(); await expect(edit, 'no Edit button on /alerts for the Pro fixture').toBeVisible({ timeout: 30_000 });
+      await edit.click(); await page.waitForTimeout(800); await probe(page, `alerts after Edit ${w}`);
+      const price = page.locator('main input[inputmode="decimal"], main input[type="number"], main input[type="text"]').filter({ has: page.locator(':scope') }).last();
+      let typed = '';
+      await pickLeaveBack(page, w, 'V3', async () => { const inputs = page.locator('main input:visible'); const n = await inputs.count(); const tgt = inputs.nth(Math.max(0, n - 1)); await tgt.fill('12345.67'); typed = await tgt.inputValue(); }, '/markets');
+      const vals = await page.locator('main input:visible').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
+      expect(vals.includes('12345.67'), `V3: the typed price is gone after Back (inputs hold ${JSON.stringify(vals)})`).toBe(true);
     } finally { await ctx.close().catch(() => {}); }
   });
 }
