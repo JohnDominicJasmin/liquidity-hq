@@ -37,14 +37,20 @@ async function open(browser: Parameters<typeof signedInContext>[0], w: number, h
   const page = await ctx.newPage(); await installPaidAiFence(page);
   await installSyntheticSocket(page, { priceOverride: (sym) => (sym === 'BTCUSDT' ? LAST_CLOSE(iv) : undefined) });
   /* the recording answers every candle request the chart and the strategies make: the same rows for any build */
-  const seen = new Set<string>(); page.on('request', (rq) => { const u = rq.url().replace(/^https?:\/\/[^/]+/, ''); if (/kline|candle|ohlc/i.test(u)) { const k = u.replace(/(end|start)=\d+/g, '$1=N').slice(0, 150); if (!seen.has(k) && seen.size < 14) { seen.add(k); console.log(`[PIC] S request ${k}`); } } });
+  const seenStub = new Set<string>(); const seen = new Set<string>(); page.on('request', (rq) => { const u = rq.url().replace(/^https?:\/\/[^/]+/, ''); if (/kline|candle|ohlc/i.test(u)) { const k = u.replace(/(end|start)=\d+/g, '$1=N').slice(0, 150); if (!seen.has(k) && seen.size < 14) { seen.add(k); console.log(`[PIC] S request ${k}`); } } });
+  /* THE CHART ASKS OUR OWN SERVER (/api/market/klines), and mostly for Bybit: source=bybit with numeric intervals (60 = 1h, 240 = 4h, 15, D), the answer shaped as Bybit's own body (result.list, NEWEST FIRST); Binance and Binance futures answer arrays, oldest first. The recording answers both shapes for BTCUSDT. */
+  const IV: Record<string, string> = { '60': '1h', '240': '4h', '15': '15m', D: '1d', '1h': '1h', '4h': '4h', '15m': '15m', '1d': '1d' };
   await page.route(/\/api\/market\/klines\?/, async (r) => {
-    const q = new URL(r.request().url()).searchParams; const iv2 = q.get('interval') ?? '1h'; const rows = REC[iv2];
-    console.log(`[PIC] S klines stub: interval ${iv2} symbol ${q.get('symbol')} source ${q.get('source')} limit ${q.get('limit')} end ${q.get('end')} -> ${rows && (q.get('symbol') ?? '') === 'BTCUSDT' ? 'recording' : 'passed on'}`);
-    if (!rows || (q.get('symbol') ?? '') !== 'BTCUSDT') return r.fallback();
+    const q = new URL(r.request().url()).searchParams; const ivKey = IV[q.get('interval') ?? ''] ?? ''; const rows = REC[ivKey]; const source = q.get('source') ?? '';
+    const ours = !!rows && (q.get('symbol') ?? '') === 'BTCUSDT';
+    if (seenStub.size < 12) { const k = `${source}/${q.get('interval')}/${ours ? 'recording' : 'passed on'}`; if (!seenStub.has(k)) { seenStub.add(k); console.log(`[PIC] S klines stub: ${k} limit ${q.get('limit')} end ${q.get('end')}`); } }
+    if (!ours) return r.fallback();
     const end = q.get('end') ? Number(q.get('end')) : Infinity; const limit = Number(q.get('limit') ?? 500);
-    const body = rows.filter((x) => x[0] <= end).slice(-limit);
-    await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+    const slice = rows.filter((x) => x[0] <= end).slice(-limit);
+    if (source === 'bybit') {
+      const list = slice.slice().reverse().map((x) => [String(x[0]), x[1], x[2], x[3], x[4], x[5], '0']);
+      await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ retCode: 0, retMsg: 'OK', result: { category: 'linear', symbol: 'BTCUSDT', list }, retExtInfo: {}, time: Date.now() }) });
+    } else await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(slice) });
   });
   await page.route(/\/api\/price-alerts/, async (r) => (r.request().method() === 'GET' ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ alerts: [] }) }) : r.fallback()));
   return { ctx, page };
