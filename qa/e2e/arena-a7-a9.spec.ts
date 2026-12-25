@@ -34,9 +34,9 @@ test('A7 1280: coin, timeframe, strategy and layers through Back, Forward, reloa
   try {
     await gotoSignedIn(page, '/arena?coin=eth&tf=4h'); await page.waitForTimeout(6000);
     await pickStrategy(page, 'ema_cross'); await page.waitForTimeout(1500);
-    const setL = await setLayer(page, 'rsi', true); await page.waitForTimeout(800);
-    const base = await readState(page); console.log(`[A7] set: ${JSON.stringify(base)} (layer control on ${setL})`);
-    expect(base.coinTf, 'CONTROL: coin and timeframe not set').toBe('eth/4h'); expect(base.strategy, 'CONTROL: the strategy was not picked').toBe('ema_cross');
+    const setL = await setLayer(page, 'rsi', true); await setLayer(page, 'sr', false); await page.waitForTimeout(800);   /* sr OFF is a change from the default, so the Arena SAVES it (the saved-choices comparison below must have something to compare) */
+    let savedBeforeCheck = ''; const base = await readState(page); console.log(`[A7] set: ${JSON.stringify(base)} (layer control on ${setL})`);
+    expect(base.coinTf, 'CONTROL: coin and timeframe not set').toBe('eth/4h'); expect(base.strategy, 'CONTROL: the strategy was not picked').toBe('ema_cross'); expect(Object.keys(JSON.parse(savedBeforeCheck = await savedArena(page))).length, 'CONTROL: the Arena saved no layer choice, the saved-choices comparison would compare nothing').toBeGreaterThan(0);
     const check = async (name: string) => {
       await page.waitForTimeout(5000); const now = await readState(page); const bad: string[] = [];
       for (const k of ['coinTf', 'strategy', 'layers'] as const) { const ok = now[k] === base[k]; say(`A7 ${name} ${k}`, ok, `${base[k]} -> ${now[k]}`); if (!ok) bad.push(k); }
@@ -93,7 +93,7 @@ test('A7 control: a changed saved layer choice on the return is caught (the comp
   test.skip(!AUTH_READY, AUTH_SKIP_REASON);
   const { ctx, page } = await open(browser, { w: 1280, h: 900, theme: 'dark', touch: false });
   try {
-    await gotoSignedIn(page, '/arena?coin=eth&tf=4h'); await page.waitForTimeout(5000); await setLayer(page, 'rsi', true); await page.waitForTimeout(800);
+    await gotoSignedIn(page, '/arena?coin=eth&tf=4h'); await page.waitForTimeout(5000); await setLayer(page, 'sr', false); await page.waitForTimeout(800);
     const before = await savedArena(page); expect(Object.keys(JSON.parse(before)).length, 'CONTROL: the Arena saved no layer choice at all').toBeGreaterThan(0);
     expect(savedDiff(before, await savedArena(page)), 'CONTROL: an unchanged page must give no difference').toEqual([]);
     /* the planted change: a saved choice is rewritten on the way back */
