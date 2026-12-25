@@ -11,7 +11,7 @@ type BotInfo = { ok: boolean; username: string | null; first_name: string | null
    intermittently, on /alerts loads. Every failure now answers the same 503 shape as a host with no bot token, and the page says the
    Telegram status is unavailable instead of saying nothing.
 
-   webhook_ok stays true on a failure for the reason given below for the missing token: the page turns webhook_ok: false into "the bot is
+   webhook_ok is null (not checked) on a failure, as for the missing token: the page turns webhook_ok: false into "the bot is
    not responding" - a claim about the webhook that a failed read cannot support. The username is kept when getMe answered and only the
    webhook read failed, so the "Open @bot" link still works.
 
@@ -52,14 +52,14 @@ export async function GET(req: NextRequest) {
   // unauthenticated. It only gains a status: `ok: false` with 200 read as
   // success to anything checking res.ok.
   //
-  // The BODY is deliberately unchanged, webhook_ok: true included. The UI
+  // The BODY says webhook_ok: null (not checked), never true. The UI
   // surfaces webhook_ok: false as a warning banner, and an environment with no
   // bot has no webhook to be wrong about - flipping it would raise a fault
   // where there is none.
   const token = process.env.TELEGRAM_BOT_TOKEN;
   if (!token) {
     return NextResponse.json(
-      { ok: false, username: null, first_name: null, webhook_ok: true },
+      { ok: false, username: null, first_name: null, webhook_ok: null },
       { status: 503 },
     );
   }
@@ -84,7 +84,11 @@ export async function GET(req: NextRequest) {
       return NextResponse.json(lastGood.info, { headers: { 'x-data-stale': '1', 'x-data-age-ms': String(Date.now() - lastGood.at) } });
     }
     /* No good status to give: the answer stays a 503, but a name from the store (up to 7 days old) still reaches the page, which builds the one-tap link from it. */
-    const info: BotInfo = { ok: false, username: username ?? storedName?.username ?? (lastGood && Date.now() - lastGood.at < BOT_NAME_MAX_MS ? lastGood.info.username : null), first_name: firstName ?? storedName?.firstName ?? (lastGood && Date.now() - lastGood.at < BOT_NAME_MAX_MS ? lastGood.info.first_name : null), webhook_ok: true };
+    /* THE NEWEST KNOWN NAME WINS (QA X1/X2): the stored name and the in-memory answer are compared by their own times, each good for 7 days; webhook_ok is null here, nothing checked it in this answer. */
+    const known = [storedName && { at: storedName.at, username: storedName.username, first_name: storedName.firstName }, lastGood && { at: lastGood.at, username: lastGood.info.username, first_name: lastGood.info.first_name }]
+      .filter((k): k is { at: number; username: string | null; first_name: string | null } => !!k && !!k.username && Date.now() - k.at < BOT_NAME_MAX_MS)
+      .sort((a, b) => b.at - a.at)[0];
+    const info: BotInfo = { ok: false, username: username ?? known?.username ?? null, first_name: username ? firstName : (known?.first_name ?? null), webhook_ok: null };
     cached = { at: Date.now(), ttl: FAIL_TTL_MS, info };
     return NextResponse.json(info, { status: 503 });
   }
@@ -124,6 +128,7 @@ export async function GET(req: NextRequest) {
   const info: BotInfo = { ok: true, username, first_name: firstName, webhook_ok: webhookOk };
   cached = { at: Date.now(), ttl: OK_TTL_MS, info };
   lastGood = { at: Date.now(), info };
+  storedName = null;   /* a live success is the newest name; an older stored one must not shadow it later */
   if (storesBotInfo() && username) storeBotIfDue(username, firstName);
   return NextResponse.json(info);
 }
