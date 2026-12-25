@@ -30,12 +30,14 @@ function write(name: string, userId: string, value: string): void {
 export const REPORT_DRAFT_KEY = 'lhq_report_draft';
 /** The plan picked on /upgrade (V2), kept for this tab; a sign-out forgets it like every other kept choice. */
 export const PICKED_PLAN_KEY = 'lhq_upgrade_picked_plan';
+/** An unsaved price-alert edit on /alerts (V3), kept for this tab; a sign-out forgets it. */
+export const ALERT_EDIT_DRAFT_KEY = 'lhq_alert_edit_draft';
 
 export function clearUserDrafts(): void {
   try {
     for (const key of Object.keys(localStorage)) if (key.startsWith(PREFIX)) localStorage.removeItem(key);
   } catch { /* storage blocked: there is nothing to clear */ }
-  try { sessionStorage.removeItem(REPORT_DRAFT_KEY); sessionStorage.removeItem(PICKED_PLAN_KEY); } catch { /* storage blocked */ }
+  try { sessionStorage.removeItem(REPORT_DRAFT_KEY); sessionStorage.removeItem(PICKED_PLAN_KEY); sessionStorage.removeItem(ALERT_EDIT_DRAFT_KEY); } catch { /* storage blocked */ }
 }
 
 export interface UserDraft {

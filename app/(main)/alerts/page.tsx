@@ -37,6 +37,7 @@ import { TEXT_LIMITS } from '@/lib/ownRowLimits';
 import CharsLeft from '@/components/CharsLeft';
 import GrowNote from '@/components/GrowNote';
 import { dateLocale } from '@/lib/dateLocale';
+import { ALERT_EDIT_DRAFT_KEY } from '@/lib/userDraft';
 
 interface PriceAlert { id: number; coin: string; target_price: number; direction: string; label: string; created_at: string }
 
@@ -558,6 +559,26 @@ export default function AlertsPage() {
 
   /* 142cc: a saved alert is changed where it is, not deleted and typed again. Only what was changed is sent, so a new note alone does not re-arm it. */
   const [paEdit, setPaEdit] = useState<{ id: number; price: string; dir: 'above' | 'below'; label: string; saving: boolean } | null>(null);
+  /* V3 (navigation plan, 2026-12-25): an edit not saved yet survives leaving the page and coming back. Kept in this tab for the account that typed it,
+     brought back once that alert is in the list again, and forgotten on Save, Cancel and sign-out (lib/userDraft.ts). */
+  const editRestored = useRef(false);
+  useEffect(() => {
+    if (editRestored.current || authLoading || !user?.id || priceAlerts.length === 0) return;
+    editRestored.current = true;
+    try {
+      const kept = JSON.parse(sessionStorage.getItem(ALERT_EDIT_DRAFT_KEY) ?? 'null') as { u?: unknown; e?: { id?: unknown; price?: unknown; dir?: unknown; label?: unknown } } | null;
+      const e = kept?.e;
+      if (!kept || kept.u !== user.id || !e || typeof e.id !== 'number' || !priceAlerts.some(a => a.id === e.id)) { sessionStorage.removeItem(ALERT_EDIT_DRAFT_KEY); return; }
+      setPaEdit({ id: e.id, price: String(e.price ?? ''), dir: e.dir === 'below' ? 'below' : 'above', label: String(e.label ?? ''), saving: false });
+    } catch { /* storage blocked: nothing kept */ }
+  }, [authLoading, user?.id, priceAlerts]);
+  useEffect(() => {
+    if (!editRestored.current || !user?.id) return;
+    try {
+      if (paEdit) sessionStorage.setItem(ALERT_EDIT_DRAFT_KEY, JSON.stringify({ u: user.id, e: { id: paEdit.id, price: paEdit.price, dir: paEdit.dir, label: paEdit.label } }));
+      else sessionStorage.removeItem(ALERT_EDIT_DRAFT_KEY);
+    } catch { /* storage blocked */ }
+  }, [paEdit, user?.id]);
   const savePriceAlertEdit = async () => {
     if (!paEdit || paEdit.saving) return;
     const before = priceAlerts.find(a => a.id === paEdit.id);
