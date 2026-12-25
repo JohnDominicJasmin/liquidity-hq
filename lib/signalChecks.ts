@@ -67,7 +67,9 @@ export interface SignalChecksOutput {
 export const MOST_AGREE_SHARE = 2 / 3;
 export const MOST_DISAGREE_SHARE = 1 / 3;
 /** Strategies that trade AGAINST the trend by design (a reversal or a fade); every check still counts for them. */
-export const REVERSAL_STRATEGIES: ReadonlySet<string> = new Set(['range_bounce', 'rsi_divergence', 'liq_sweep_mss', 'session_sweep', 'supply_demand']);
+/* Only the two the first measurement supports (PM, 25 Dec 2026): range_bounce had the trend checks with it in 0 of 161 signals, session_sweep in 13 of
+   279. liq_sweep_mss agreed in 342 of 353, and rsi_divergence and supply_demand were mixed, so a line saying they trade against the trend would be false. */
+export const REVERSAL_STRATEGIES: ReadonlySet<string> = new Set(['range_bounce', 'session_sweep']);
 
 function vote(dir: Dir, lean: Lean | undefined): CheckVerdict {
   if (lean == null || lean === 'neutral') return 'none';

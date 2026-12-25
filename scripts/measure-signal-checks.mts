@@ -19,6 +19,8 @@ const COINS = arg('coins', 'btc,eth,sol,bnb,xrp').split(',');
 const TFS = arg('tfs', '15m,1h,4h,1d').split(',');
 const BARS = Number(arg('bars', '1000'));
 const H = Number(arg('h', '10'));
+/** Leave out the most recent N candles of each timeframe, so a run can be made on OLDER candles than an earlier one looked at. */
+const SKIP_RECENT = Number(arg('skip-recent', '0'));
 const TF_MS: Record<string, number> = { '15m': 900_000, '1h': 3_600_000, '4h': 14_400_000, '1d': 86_400_000 };
 const SCENARIOS: Array<{ name: string; selection: string[] }> = [
   { name: 'no indicators ticked', selection: [] },
@@ -28,7 +30,7 @@ const SCENARIOS: Array<{ name: string; selection: string[] }> = [
 async function klines(coin: string, tf: string, total: number): Promise<OHLCV[]> {
   const sym = `${coin.toUpperCase()}USDT`;
   const out: OHLCV[] = [];
-  let end = Date.now();
+  let end = Date.now() - SKIP_RECENT * TF_MS[tf];
   while (out.length < total) {
     const limit = Math.min(1000, total - out.length);
     const r = await fetch(`https://data-api.binance.vision/api/v3/klines?symbol=${sym}&interval=${tf}&limit=${limit}&endTime=${end}`, { signal: AbortSignal.timeout(20_000) });
@@ -118,7 +120,7 @@ for (const coin of COINS) {
 
 const pct = (n: number) => `${(n * 100).toFixed(1)}%`;
 const stats = (rows: Row[]) => rows.length ? `${rows.length} sig, ${pct(rows.filter(r => r.move > 0).length / rows.length)} right way, avg ${pct(rows.reduce((a, r) => a + r.move, 0) / rows.length)}` : '0 sig';
-console.log(`Measured ${new Date().toISOString()} | coins ${COINS.join(',')} | timeframes ${TFS.join(',')} | ${BARS} bars | outcome after ${H} bars`);
+console.log(`Measured ${new Date().toISOString()} | coins ${COINS.join(',')} | timeframes ${TFS.join(',')} | ${BARS} bars ending ${SKIP_RECENT} bars before now | outcome after ${H} bars`);
 console.log(`Readings with history: trend, ticked indicators, VWAP, funding. WITHOUT history (absent here): liquidity, AI reads, macro, news.`);
 console.log(`Skipped strategies (need live derivatives or taker data): ${skipped.join(', ') || 'none'}`);
 for (const [key, rows] of [...summary.entries()].sort()) {
