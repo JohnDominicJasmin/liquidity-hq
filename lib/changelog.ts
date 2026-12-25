@@ -754,16 +754,29 @@ const BATCH: Record<'en' | 'ko' | 'zh' | 'ru' | 'ar', ChangelogGroup[]> = {
 /** Newest first, which is the order the page renders. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
-    /* THE NEXT BATCH'S ENTRY (text by Dev at PM's request; date and tag 2026-12-25 / v2026.12.25 set by PM on 2026-12-25; PM gives a new date on the release day if it slips, the date is the tag's UTC date, rule 22). Customer-visible lines only. If the owner says no to a picture, take out its line: the phone verdicts (#3524), the news bar (#3527), the strategy reason numbers (#3526). Left out on purpose (PM 2026-12-24): the Morning Briefing (#3553, a later batch), alert emails (#3536, the mail sender is down: it gets a line when mail works again) and the late welcome email (#3537, internal). */
+    /* THE RELEASE'S ENTRY, batches 2 and 3 as one release (owner via PM, 2026-12-25: everything goes to staging, then one launch). Text by Dev at PM's request; date and tag 2026-12-25 / v2026.12.25 set by PM; PM gives a new date on the release day if it slips (the date is the tag's UTC date, rule 22). Customer-visible lines only: nothing about jobs, tests or labels.
+       ONE LINE PER PR, so a PR that does not make the release takes its line out: device clock #3530; loads with less movement #3548 #3551; taller chart #3566; phone header #3570; phone toolbar #3570; screen readers and keyboard #3575; five verdicts at 320 px #3524; Russian two rows #3572; VWAP call ended #3564; reason numbers #3526; perps sentence and currency #3522; sound question #3565; chart text #3560; news bar buttons #3527; Morning Briefing #3553; Telegram link #3559; Upgrade page #3567; Terms #3531.
+       Left out on purpose: alert emails (#3536; they get a line when the mail sender is proven working), the late welcome email (#3537, internal), and work a visitor cannot see (#3512, #3573, #3574, #3556, #3558, #3557). */
     date: '2026-12-25',
     tag: 'v2026.12.25',
     items: [
       "A device clock that runs ahead no longer signs you out.",
       "The Arena moves less while it loads, on phones and desktop.",
+      "The Arena chart starts taller when the page opens.",
+      "On phones, the Arena header keeps the coin, price and change whole at every width, with clearer button icons.",
+      "On phones, the chart toolbar shows six timeframes, a short list for the others, and one Layers list for what the chart shows.",
+      "On phones, screen readers say which chart layers are Pro, and both chart lists work with a keyboard.",
       "On small phones, all five verdicts fit, also when some say N/A.",
+      "In Russian on small phones, the verdicts sit in two even rows with no empty gap below them.",
+      "When a VWAP reclaim call ends, the strategy card shows Wait and says why.",
       "A strategy's reason shows its candle count, funding and open interest change as plain numbers.",
       "The Arena's perps-versus-spot sentence is in your language, and the structure text names the coin's currency.",
+      "On desktop, the first-visit sound question no longer pushes the Ask AI button down.",
+      "Text drawn on the chart uses one readable style.",
       "The news bar's pause and hide buttons are whole at every width.",
+      "The Morning Briefing opens in your language and keeps its layout while it loads.",
+      "The Alerts page keeps its one-tap link to our Telegram bot, also right after an update.",
+      "The Upgrade page shows when your plan renews before the payment form, with one clear wording for refunds.",
       "The Terms of Service say more clearly how termination and refunds work.",
     ],
   },
