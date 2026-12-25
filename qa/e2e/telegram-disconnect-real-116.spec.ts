@@ -12,7 +12,7 @@ import { LOCAL, KEY, P, LOCAL_ONLY_REASON, rest, tokenOf } from './_pay3583';
 test.skip(!AUTH_READY, AUTH_SKIP_REASON);
 test.skip(!(LOCAL && KEY), LOCAL_ONLY_REASON);
 test.skip(!(process.env.QA_SWEEP || /Local database e2e/i.test(process.env.GITHUB_WORKFLOW ?? '') || process.env.E2E_BASE_URL), 'dispatch-only: runs in the local-database workflow');
-test.describe.configure({ retries: 0, timeout: 240_000, mode: 'serial' });
+test.describe.configure({ retries: 0, timeout: 240_000 });
 const init = () => { try { localStorage.setItem('lhq_analytics_consent_v1', 'denied'); localStorage.setItem('lhq_lang_v1', 'en'); } catch { /* private */ } };
 const CHAT = '424242';
 let uid = ''; let original: string | null = null;
@@ -37,13 +37,12 @@ test('0+a: confirm, the row still holds the chat after 1 s; leave by an address 
     console.log(`[Q4] a: row 1 s after the confirm "${control}", after leaving by address and up to 10 s "${after}"`); expect(control, 'CONTROL: the disconnect was already done 1 s after the confirm').toBe(CHAT); expect(after, 'leaving by an address within the 6 s dropped the disconnect: the chat id is still stored').toBe('');
   } finally { await ctx.close().catch(() => {}); }
 });
-test('b: confirm, close the tab: within 10 s the row is empty (Playwright close, then a real CDP close)', async ({ browser }) => {
-  for (const how of ['playwright', 'cdp'] as const) {
-    const { ctx, page } = await confirmDisconnect(browser);
-    try { const control = await readChat(); if (how === 'playwright') await page.close({ runBeforeUnload: false }); else { const s = await ctx.newCDPSession(page); await s.send('Page.close').catch(() => {}); } const after = await settle();
-      console.log(`[Q4] b (${how}): row before closing "${control}", after closing and up to 10 s "${after}"`); expect(control).toBe(CHAT); expect(after, `closing the tab (${how}) within the 6 s dropped the disconnect`).toBe('');
-    } finally { await ctx.close().catch(() => {}); }
-  }
+for (const how of ['playwright close', 'cdp Page.close', 'window.close()'] as const) test(`b (${how}): confirm, close the tab: within 10 s the row is empty`, async ({ browser }) => {
+  const { ctx, page } = await confirmDisconnect(browser);
+  try { const control = await readChat();
+    if (how === 'playwright close') await page.close({ runBeforeUnload: false }); else if (how === 'cdp Page.close') { const s = await ctx.newCDPSession(page); await s.send('Page.close').catch(() => {}); } else await page.evaluate(() => window.close()).catch(() => {});
+    const after = await settle(); console.log(`[Q4] b (${how}): row before closing "${control}", after closing and up to 10 s "${after}"`); expect(control).toBe(CHAT); expect(after, `closing the tab (${how}) within the 6 s dropped the disconnect`).toBe('');
+  } finally { await ctx.close().catch(() => {}); }
 });
 test('c: confirm, leave by a click on a menu link inside the app: within 10 s the row is empty', async ({ browser }) => {
   const { ctx, page } = await confirmDisconnect(browser);
