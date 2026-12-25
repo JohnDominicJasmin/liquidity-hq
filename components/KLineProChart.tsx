@@ -862,6 +862,17 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
     if (refocus && was) (was === 'tf' ? tfMoreBtnRef : layersBtnRef).current?.focus();
   }, []);
   useBackCloses(phoneMenu !== null, () => closePhoneMenu(true), 'chart-list');
+  /* SHIFT+TAB FROM THE FIRST ROW GOES BACK TO THE LIST'S BUTTON (QA's keyboard check, 2026-12-25). The list is drawn at the end of the toolbar, so the browser's own order went to the toolbar's last button instead. The list
+     stays open, and Tab moves on in the page's order: no focus trap. */
+  const onPhoneMenuKey = useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'Tab' || !e.shiftKey) return;
+    const first = phoneMenuRef.current?.querySelector<HTMLElement>('button:not([disabled])');
+    if (!first || document.activeElement !== first) return;
+    const opener = (phoneMenuNow.current === 'tf' ? tfMoreBtnRef : layersBtnRef).current;
+    if (!opener) return;
+    e.preventDefault();
+    opener.focus();
+  }, []);
   /* THE TIMEFRAME LIST SITS UNDER ITS ARROW (picture 11): 150 px wide, centred on the arrow and kept inside the toolbar; the Layers list is right-aligned (CSS). Measured before paint. */
   useLayoutEffect(() => {
     const m = phoneMenuRef.current;
@@ -4257,8 +4268,9 @@ dsError
   );
   /* THE PHONE LAYERS LIST: one row per layer, a real switch, the same handler as the toolbar button and the Strategy panel's chip. A locked layer shows the lock and its tap opens the plan gate
      (the page's handler does that); a layer the coin has no data for is off and cannot be switched on. */
+  /* A LOCKED SWITCH SAYS IT IS PRO (QA's screen reader check, 2026-12-25): the lock is drawn only, so its name carries the word, the same as a locked timeframe row in the other list. */
   const layerRow = (key: string, name: string, on: boolean, onToggle: () => void, opts: { locked?: boolean; disabled?: boolean } = {}) => (
-    <button key={key} type="button" role="switch" aria-checked={on && !opts.locked} disabled={opts.disabled} className={`klc-pmenu-row klc-pmenu-switch${on && !opts.locked ? ' on' : ''}`} onClick={onToggle}>
+    <button key={key} type="button" role="switch" aria-checked={on && !opts.locked} aria-label={opts.locked ? `${name} ${tl('DRAW_STRUCTURE_PRO_TAG')}` : undefined} disabled={opts.disabled} className={`klc-pmenu-row klc-pmenu-switch${on && !opts.locked ? ' on' : ''}`} onClick={onToggle}>
       <span className="klc-pmenu-name">{opts.locked && <Lock size={12} aria-hidden="true" />}{name}</span>
       <span className="klc-pmenu-knob" aria-hidden="true" />
     </button>
@@ -4315,7 +4327,7 @@ dsError
           ref={tfMoreBtnRef}
           className={`klc-tool-btn klc-more-btn${phoneMenu === 'tf' ? ' on' : ''}`}
           aria-expanded={phoneMenu === 'tf'}
-          aria-haspopup="true"
+          aria-haspopup="dialog"
           aria-label={tl('CHART_MORE_TIMEFRAMES')}
           title={tl('CHART_MORE_TIMEFRAMES')}
           onClick={() => { if (phoneMenu === 'tf') closePhoneMenu(true); else { setPhoneLegend(false); setPhoneMenu('tf'); } }}
@@ -4504,7 +4516,7 @@ dsError
             ref={layersBtnRef}
             className={`klc-tool-btn klc-layers-btn${phoneMenu === 'layers' ? ' on' : ''}`}
             aria-expanded={phoneMenu === 'layers'}
-            aria-haspopup="true"
+            aria-haspopup="dialog"
             aria-label={tl('ARENA_STRATEGY_LAYERS')}
             title={tl('ARENA_STRATEGY_LAYERS')}
             onClick={() => { if (phoneMenu === 'layers') closePhoneMenu(true); else { setPhoneLegend(false); setPhoneMenu('layers'); } }}
@@ -4531,7 +4543,7 @@ dsError
           />
         </span>
         {phoneMenu && (
-          <div ref={phoneMenuRef} className={`klc-pmenu klc-pmenu-${phoneMenu}`} role="dialog" aria-label={phoneMenu === 'tf' ? tl('CHART_MORE_TIMEFRAMES') : tl('CHART_SHOW_ON_CHART')}>
+          <div ref={phoneMenuRef} className={`klc-pmenu klc-pmenu-${phoneMenu}`} role="dialog" aria-label={phoneMenu === 'tf' ? tl('CHART_MORE_TIMEFRAMES') : tl('CHART_SHOW_ON_CHART')} onKeyDown={onPhoneMenuKey}>
             {phoneMenu === 'tf' ? PHONE_EXTRA_TFS.map(t => {
               const locked = isGatedTf(t) && entitlementStatus === 'not_entitled' && !entitlementsLoading;
               return (
