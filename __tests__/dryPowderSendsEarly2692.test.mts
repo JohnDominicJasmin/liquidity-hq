@@ -15,8 +15,11 @@ import { planWasPro, rememberPlan } from '../lib/lastKnownPlan.ts';
 const strip = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '');
 const src = strip('../components/DryPowder.tsx');
 const macroSrc = strip('../components/GlobalMacroContext.tsx');
-const gateOf = (code: string) => { const m = /(if \(authLoading\) return;\s*if \([^\n]*\) return;\s*if \(startedRef\.current\) return;)\s*startedRef\.current = true;/.exec(code); assert.ok(m, 'CONTROL: the effect gate was not found'); return m![1]; };
-const build = (code: string) => new Function('authLoading', 'entitlementsLoading', 'entitlementStatus', 'startedRef', 'planWasPro', `${gateOf(code)} startedRef.current = true; return 'fetch';`) as (a: boolean, e: boolean, s: string, r: { current: boolean }, w: () => boolean) => string | undefined;
+/* RE-ANCHORED 25 Dec (#3615, row 86): the card reads once PER LANGUAGE now (startedForRef.current === locale), so a language change reads again. The gate is cut from the source as before; for the single-language cells below the flag stands for "started for this language". */
+const gateOf = (code: string) => { const m = /(if \(authLoading\) return;\s*if \([^\n]*\) return;\s*if \(startedForRef\.current === locale\) return;)\s*startedForRef\.current = locale;/.exec(code); assert.ok(m, 'CONTROL: the effect gate was not found'); return m![1]; };
+const build = (code: string) => { const gate = gateOf(code); const f = new Function('authLoading', 'entitlementsLoading', 'entitlementStatus', 'startedRef', 'planWasPro', `const locale = 'en'; const startedForRef = { get current() { return startedRef.current ? 'en' : null; }, set current(v) { startedRef.current = v === 'en'; } }; ${gate} startedForRef.current = locale; return 'fetch';`) as (a: boolean, e: boolean, s: string, r: { current: boolean }, w: () => boolean) => string | undefined; return f; };
+/* ONE READ PER LANGUAGE: the same gate with the language as a parameter: a second language reads again, the same language does not */
+const buildByLocale = (code: string) => new Function('authLoading', 'entitlementsLoading', 'entitlementStatus', 'startedForRef', 'planWasPro', 'locale', `${gateOf(code)} startedForRef.current = locale; return 'fetch';`) as (a: boolean, e: boolean, s: string, r: { current: string | null }, w: () => boolean, l: string) => string | undefined;
 const decide = build(src);
 /* the rule, written from the PR text and not from the code */
 const ruled = (authLoading: boolean, entitlementsLoading: boolean, status: string, started: boolean, wasPro: boolean): 'fetch' | undefined => (authLoading ? undefined : (entitlementsLoading ? !wasPro : status !== 'entitled') ? undefined : started ? undefined : 'fetch');
@@ -39,6 +42,16 @@ test('E1. the read goes out before the plan is known only for a browser that las
   assert.deepEqual(run(false, [[true, true, 'not_entitled'], [false, true, 'not_entitled'], [false, false, 'not_entitled']]), [undefined, undefined, undefined], 'a Free visit sends nothing at all');
   assert.deepEqual(run(true, [[false, true, 'not_entitled'], [false, false, 'not_entitled']]), ['fetch', undefined], 'a stale Pro hint on a now-Free account: one read is sent, the server answers 403 PRO_REQUIRED (E2: locked card) and the hint is rewritten by E5');
   assert.deepEqual(run(false, [[false, false, 'not_entitled'], [false, false, 'unknown']]), [undefined, undefined], 'a signed-out or unknown plan never sends');
+});
+test('E1b. one read per language: the same language never reads twice, a changed language reads again (row 86)', () => {
+  const g = buildByLocale(src); const ref = { current: null as string | null };
+  assert.deepEqual(['en', 'en', 'ko', 'ko', 'en'].map((l) => g(false, false, 'entitled', ref, () => true, l)), ['fetch', undefined, 'fetch', undefined, 'fetch']);
+  /* a Free or signed-out visitor: nothing in any language (plan resolved and not entitled, unknown, auth loading; plan loading with no Pro hint) */
+  for (const [auth, loading, status, wasPro] of [[false, false, 'not_entitled', false], [false, false, 'unknown', false], [true, false, 'not_entitled', false], [false, true, 'not_entitled', false]] as const) {
+    const r2 = { current: null as string | null };
+    assert.deepEqual(['en', 'ko', 'zh', 'ru'].map((l) => g(auth, loading, status, r2, () => wasPro, l)), [undefined, undefined, undefined, undefined], `a visitor without a confirmed Pro plan sent a read (${JSON.stringify({ auth, loading, status, wasPro })})`);
+    assert.equal(r2.current, null, 'a skipped run must not mark any language as started');
+  }
 });
 test('E2. a 403 PRO_REQUIRED answer is the locked state and a missing token is the unauth state without a read', () => {
   assert.match(src, /if \(res\.status === 403 && json\.error === 'PRO_REQUIRED'\) \{ setState\('locked'\); return; \}/, 'the 403 no longer becomes the locked card (a Free visitor whose plan was still loading would see a failure or nothing)');
