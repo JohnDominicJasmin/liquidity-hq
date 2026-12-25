@@ -102,7 +102,9 @@ test('C1. the Change email form goes through the route, never asks Auth directly
   assert.ok(s.includes("if (code === 'recent_signin_required') { try { sessionStorage.setItem(REOPEN_KEY, `email:${next}`); }"), 'the typed address is not kept');
   assert.ok(s.includes("kept?.startsWith('email:') && isRecentSignIn(user?.last_sign_in_at)"), 'the address comes back without a fresh sign-in check');
   assert.ok(s.includes("/login?reauth=1&next=${encodeURIComponent('/settings')}") && s.includes('data-testid="email-sign-in-again"'));
-  assert.ok(s.includes("t('ACCOUNT_EMAIL_CHANGE_PENDING', { email: pendingEmail })"), 'a change waiting for its link is not shown after a reload');
+  /* RE-ANCHORED for #3583 (K3): the pending line is ACCOUNT_EMAIL_CHANGE_PENDING2, worded to hold whether "secure email change" is on or off. */
+  assert.ok(s.includes("t('ACCOUNT_EMAIL_CHANGE_PENDING2', { email: pendingEmail })"), 'a change waiting for its link is not shown after a reload');
+  const d2 = JSON.parse(read('lib/labelDefaults.en.json')) as Record<string, string>; assert.ok(d2.ACCOUNT_EMAIL_CHANGE_PENDING2?.includes('{email}'), 'the pending line does not name the address');
 });
 test('C2. the labels the form needs exist in English and the held rows exist for ko, zh and ru', () => {
   const d = JSON.parse(read('lib/labelDefaults.en.json')) as Record<string, string>;

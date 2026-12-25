@@ -94,7 +94,7 @@ async function getBybit(): Promise<{ rates: Record<string, number>; nextMs: Reco
 }
 
 export async function GET(req: NextRequest) {
-  if (!rateLimit(`funding:${getClientIp(req)}`, 20, 60_000)) {
+  if (!rateLimit(`funding:${getClientIp(req)}`, 120, 60_000)) {
     return NextResponse.json({ error: 'Rate limit exceeded' }, { status: 429 });
   }
   try {

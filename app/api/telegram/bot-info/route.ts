@@ -4,13 +4,14 @@ import { telegramCall, readStoredBot, storeBotIfDue, storesBotInfo, BOT_STATUS_M
 
 export const dynamic = 'force-dynamic';
 
-type BotInfo = { ok: boolean; username: string | null; first_name: string | null; webhook_ok: boolean };
+/* webhook_ok: true = checked and right, false = checked and wrong (the page warns), null = not checked (a name restored from the store; the page does not warn). */
+type BotInfo = { ok: boolean; username: string | null; first_name: string | null; webhook_ok: boolean | null };
 
 /* R4 (#1640): a Telegram call that timed out, failed to connect or answered something that is not JSON used to throw out of GET as a 500,
    intermittently, on /alerts loads. Every failure now answers the same 503 shape as a host with no bot token, and the page says the
    Telegram status is unavailable instead of saying nothing.
 
-   webhook_ok stays true on a failure for the reason given below for the missing token: the page turns webhook_ok: false into "the bot is
+   webhook_ok is null (not checked) on a failure, as for the missing token: the page turns webhook_ok: false into "the bot is
    not responding" - a claim about the webhook that a failed read cannot support. The username is kept when getMe answered and only the
    webhook read failed, so the "Open @bot" link still works.
 
@@ -34,8 +35,11 @@ async function restoreFromStore(): Promise<void> {
   storeReadAt = Date.now();
   const st = await readStoredBot();
   if (st === 'error' || st === null) return;
-  /* The status is a claim about the webhook, so it keeps the 24 hours; the name alone (only ever used to build the link) is good for 7 days. */
-  if (Date.now() - st.at < BOT_STATUS_MAX_MS) lastGood = { at: st.at, info: { ok: true, username: st.username, first_name: st.firstName, webhook_ok: true } };
+  /* ONLY A NEWER ROW REPLACES WHAT THIS PROCESS HOLDS: the market ingest stores a fresh name once a day without touching the in-memory answer, so an in-memory answer can be the older of the two. */
+  if (lastGood && st.at <= lastGood.at) return;
+  /* The status is a claim about the webhook, so it keeps the 24 hours; the name alone (only ever used to build the link) is good for 7 days.
+     webhook_ok is null, NOT true: the stored row holds the name only (getMe), nobody checked the webhook. The Alerts page shows its warning only on false, so null neither raises a false alarm nor claims a check that did not happen. */
+  if (Date.now() - st.at < BOT_STATUS_MAX_MS) lastGood = { at: st.at, info: { ok: true, username: st.username, first_name: st.firstName, webhook_ok: null } };
   else storedName = st;
 }
 
@@ -48,14 +52,14 @@ export async function GET(req: NextRequest) {
   // unauthenticated. It only gains a status: `ok: false` with 200 read as
   // success to anything checking res.ok.
   //
-  // The BODY is deliberately unchanged, webhook_ok: true included. The UI
+  // The BODY says webhook_ok: null (not checked), never true. The UI
   // surfaces webhook_ok: false as a warning banner, and an environment with no
   // bot has no webhook to be wrong about - flipping it would raise a fault
   // where there is none.
   const token = process.env.TELEGRAM_BOT_TOKEN;
   if (!token) {
     return NextResponse.json(
-      { ok: false, username: null, first_name: null, webhook_ok: true },
+      { ok: false, username: null, first_name: null, webhook_ok: null },
       { status: 503 },
     );
   }
@@ -73,13 +77,18 @@ export async function GET(req: NextRequest) {
   const firstName = typeof me?.result?.first_name === 'string' ? me.result.first_name : null;
 
   if (!me || !webhookInfo) {
-    if (!lastGood) await restoreFromStore();
+    /* The store is asked when this process has no answer it may serve: none at all, or one older than the 24 hours (the store may hold a newer one). */
+    if (!lastGood || Date.now() - lastGood.at >= LAST_GOOD_MAX_MS) await restoreFromStore();
     if (lastGood && Date.now() - lastGood.at < LAST_GOOD_MAX_MS) {
       cached = { at: Date.now(), info: lastGood.info, ttl: FAIL_TTL_MS };
       return NextResponse.json(lastGood.info, { headers: { 'x-data-stale': '1', 'x-data-age-ms': String(Date.now() - lastGood.at) } });
     }
     /* No good status to give: the answer stays a 503, but a name from the store (up to 7 days old) still reaches the page, which builds the one-tap link from it. */
-    const info: BotInfo = { ok: false, username: username ?? storedName?.username ?? (lastGood && Date.now() - lastGood.at < BOT_NAME_MAX_MS ? lastGood.info.username : null), first_name: firstName ?? storedName?.firstName ?? (lastGood && Date.now() - lastGood.at < BOT_NAME_MAX_MS ? lastGood.info.first_name : null), webhook_ok: true };
+    /* THE NEWEST KNOWN NAME WINS (QA X1/X2): the stored name and the in-memory answer are compared by their own times, each good for 7 days; webhook_ok is null here, nothing checked it in this answer. */
+    const known = [storedName && { at: storedName.at, username: storedName.username, first_name: storedName.firstName }, lastGood && { at: lastGood.at, username: lastGood.info.username, first_name: lastGood.info.first_name }]
+      .filter((k): k is { at: number; username: string | null; first_name: string | null } => !!k && !!k.username && Date.now() - k.at < BOT_NAME_MAX_MS)
+      .sort((a, b) => b.at - a.at)[0];
+    const info: BotInfo = { ok: false, username: username ?? known?.username ?? null, first_name: username ? firstName : (known?.first_name ?? null), webhook_ok: null };
     cached = { at: Date.now(), ttl: FAIL_TTL_MS, info };
     return NextResponse.json(info, { status: 503 });
   }
@@ -119,6 +128,7 @@ export async function GET(req: NextRequest) {
   const info: BotInfo = { ok: true, username, first_name: firstName, webhook_ok: webhookOk };
   cached = { at: Date.now(), ttl: OK_TTL_MS, info };
   lastGood = { at: Date.now(), info };
+  storedName = null;   /* a live success is the newest name; an older stored one must not shadow it later */
   if (storesBotInfo() && username) storeBotIfDue(username, firstName);
   return NextResponse.json(info);
 }

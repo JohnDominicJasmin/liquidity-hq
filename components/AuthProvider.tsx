@@ -29,6 +29,8 @@ interface AuthCtx {
   role: 'free' | 'pro';
   isPro: boolean;          // PAID Pro only - use for "should we sell them Pro" (e.g. /upgrade)
   isTrial: boolean;        // inside the 14-day signup trial (Pro features, Free AI caps)
+  /** The stored role is Pro but the paid period (+48 h) is over: a renewal may still be open at the payment provider. Access is Free. */
+  paidLapsed: boolean;
   // The gate for Pro FEATURES. Replaces the old `entitled: boolean` (#1119) -
   // every call site that read `entitled`/`!entitled` needs a conscious
   // decision for 'unknown', not a type that lets it fall through unnoticed.
@@ -77,6 +79,7 @@ const AuthContext = createContext<AuthCtx>({
   role: 'free',
   isPro: false,
   isTrial: false,
+  paidLapsed: false,
   entitlementStatus: 'not_entitled',
   trialEndsAt: null,
   entitlementsLoading: true,
@@ -238,11 +241,15 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
      reading another field (user_metadata, phone, ...) off `user`, add it
      here, or that field's changes will go unnoticed by anything keyed on
      `[user]` instead of reading it directly in render. */
+  /* `last_sign_in_at` is compared too, as a time (not as text): the sign-in-again steps (delete account, change email, set a password; app/(main)/login with
+     reauth=1, ChangeEmail, DeleteAccount) read it off `user` to see the fresh sign-in. A token refresh does not move it, so a refresh keeps the same object. */
   const setUserStable = useCallback((next: User | null) => {
-    setUser(prev => (prev?.id === next?.id && prev?.email === next?.email) ? prev : next);
+    const signedInAt = (u: User | null | undefined) => { const t = u?.last_sign_in_at ? Date.parse(u.last_sign_in_at) : NaN; return Number.isFinite(t) ? t : null; };
+    setUser(prev => (prev?.id === next?.id && prev?.email === next?.email && signedInAt(prev) === signedInAt(next)) ? prev : next);
   }, []);
   const [loading, setLoading] = useState(true);
   const [role, setRole] = useState<'free' | 'pro'>('free');
+  const [paidLapsed, setPaidLapsed] = useState(false);
   const [trialEndsAt, setTrialEndsAt] = useState<number | null>(null);
   // Starts true, same reasoning as `loading`: unknown until proven otherwise,
   // never a default that happens to read as correct.
@@ -527,7 +534,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
   // Fetch subscription role + trial window whenever the user (by id) changes,
   // or a manual retry is requested.
   useEffect(() => {
-    if (!userId) { setRole('free'); setTrialEndsAt(null); setEntitlementsLoading(false); setEntitlementsError(false); return; }
+    if (!userId) { setRole('free'); setPaidLapsed(false); setTrialEndsAt(null); setEntitlementsLoading(false); setEntitlementsError(false); return; }
     const sb = getSupabase();
     if (!sb) { setEntitlementsLoading(false); return; }
     // Set even though the initial state is already `true` - this effect also
@@ -598,6 +605,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
         /* #1630 GO-LIVE 1: paid Pro ends when the paid time (plus the 48 h grace) ends, not only in the AI routes. A stored role of 'pro' with a
            lapsed period end reads as free here, the same rule every server reader now uses (planKindOfRow). */
         setRole(planKindOfRow(data, serverNow()) === 'pro' ? 'pro' : 'free');
+        setPaidLapsed(data?.role === 'pro' && planKindOfRow(data, serverNow()) !== 'pro');
         const t = data?.trial_ends_at ? new Date(data.trial_ends_at as string).getTime() : null;
         setTrialEndsAt(t);
         setEntitlementsLoading(false);
@@ -700,7 +708,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
   return (
     <AuthContext.Provider value={{
       user, loading, role,
-      isPro, isTrial, entitlementStatus, trialEndsAt,
+      isPro, isTrial, paidLapsed, entitlementStatus, trialEndsAt,
       entitlementsLoading, entitlementsError, retryEntitlements,
       signOut, signOutAllDevices,
     }}>

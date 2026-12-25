@@ -508,7 +508,6 @@ export default function LiqFeed({ onClusters, coinFilter, headless = false, onHi
         if (valid.length > 0) {
           historyRef.current = valid;
           rebuild(valid);
-          setFeed(valid.slice().reverse().slice(0, FEED_SIZE));
         }
       }
     } catch { /* corrupted storage - ignore */ }

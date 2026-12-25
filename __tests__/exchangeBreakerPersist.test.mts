@@ -170,8 +170,8 @@ test('M6b. a short Retry-After 429 that comes back AFTER a 10-minute 418 (either
     net.script = (_h, n) => (order === '418-first' ? (n === 1 ? { status: 418, delay: 1 } : { status: 429, retryAfter: '7', delay: 6 }) : (n === 1 ? { status: 418, delay: 6 } : { status: 429, retryAfter: '7', delay: 1 }));
     await Promise.all([call(BN), call(BN)]); await flush();
     assert.equal(net.binance, 2);
-    /* 418-first: one trip, 10 min. 429-first: the 7 s trip counts as strike 1, so the 418 behind it is strike 2 = 20 min (the pre-existing strike rule, same on dev). Either way the stop is NEVER shorter than the 10-minute ban. */
-    assert.equal(coolMs(), order === '418-first' ? 600_000 : 1_200_000, order);
+    /* O1 (2026-12-25): one ban is ONE strike, so requests in flight do not double the stop: 418-first and 429-first both give 10 min (a 429 with a short Retry-After followed by a 418 while still open gives the ban its full 10 minutes). The stop is never shorter than the 10-minute ban. */
+    assert.equal(coolMs(), 600_000, order);
   }
 });
 

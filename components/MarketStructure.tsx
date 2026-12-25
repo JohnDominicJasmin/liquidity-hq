@@ -1,5 +1,5 @@
 'use client';
-import { CLOSE_SKEW_MS, dropFormingBy } from '@/lib/candles';
+import { CLOSE_SKEW_MS, dropFormingBy, msUntilNextClose, endsBeforeJustClosed, LATE_REPEAT_MS } from '@/lib/candles';
 import { fetchQuiet } from '@/lib/fetchQuiet';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { CoinId, BINANCE_SYMS, BYBIT_SYMS, venueSymbols } from '@/lib/marketStore';
@@ -142,6 +142,8 @@ export default function MarketStructure({ coin, onData }: Props) {
   const runRef = useRef(0);
   const load = useCallback(async () => {
     const run = ++runRef.current;
+    let ok = false;
+    let lastOpen: number | null = null;   // the newest closed candle read (S2: a late venue is read again soon)
     setLoading(true); setErr('');
     try {
       const binSym = BINANCE_SYMS[coin] as string | undefined;
@@ -180,25 +182,38 @@ export default function MarketStructure({ coin, onData }: Props) {
         throw new Error('No data source for ' + coin);
       }
 
-      if (run !== runRef.current) return;
+      if (run !== runRef.current) return null;
       /* closed 4h candles only (PM's review, 2026-12-25): a break on the forming candle can undo itself */
-      const ms = analyzeStructure(dropFormingBy(candles, k => k.t, 4 * 3_600_000, Date.now() - CLOSE_SKEW_MS));
+      const closedBars = dropFormingBy(candles, k => k.t, 4 * 3_600_000, Date.now() - CLOSE_SKEW_MS);
+      const ms = analyzeStructure(closedBars);
+      lastOpen = closedBars.length ? closedBars[closedBars.length - 1].t : null;
       setData(ms);
       cbRef.current?.(ms);
+      ok = true;
     } catch (e) {
-      if (run !== runRef.current) return;
+      if (run !== runRef.current) return null;
       setErr(e instanceof Error ? e.message : 'Failed');
       cbRef.current?.(null);
     } finally {
       if (run === runRef.current) setLoading(false);
     }
+    return ok ? { lastOpen } : null;
   }, [coin]);
 
-  /* fetch on coin change; refresh every 4 hours */
+  /* Fetch on coin change, then again at each 4h CLOSE plus the settle time (R8, PM's review 2026-12-25), not 4 h after the page opened; a failed read is tried
+     again within a minute. An answer of an older run is ignored by runRef in load. */
   useEffect(() => {
-    load();
-    const iv = setInterval(load, 4 * 60 * 60 * 1000);
-    return () => { clearInterval(iv); runRef.current++; };
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tick = async () => {
+      const read = await load();
+      if (stopped) return;
+      // S2 (PM's review of #3584): a read that ended before the 4h candle that just closed (the venue is late) is read again soon, as the two signal hooks do.
+      const late = read != null && endsBeforeJustClosed(read.lastOpen, 4 * 3_600_000, Date.now() - CLOSE_SKEW_MS);
+      timer = setTimeout(tick, read == null ? 60_000 : late ? LATE_REPEAT_MS : msUntilNextClose(4 * 3_600_000, Date.now()) + CLOSE_SKEW_MS + 1_000);
+    };
+    void tick();
+    return () => { stopped = true; if (timer) clearTimeout(timer); runRef.current++; };
   }, [load]);
 
   /* ── Loading skeleton ── */
