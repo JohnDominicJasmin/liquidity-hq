@@ -62,7 +62,11 @@ export async function GET(req: NextRequest) {
     let cancelAtPeriodEnd = false;
     let canceledAt: string | null = null;
     let paymentFailed = false;
-    if (role === 'pro' && provider === 'whop') {
+    /* A Whop row whose stored role is Pro but whose paid period (+48 h) is over is read too: the newest membership may still be open at Whop, with
+       a renewal it is still trying to charge. That account is offered Cancel and the card update while the recorded failure is open; its access
+       stays Free. */
+    const lapsedPaid = role !== 'pro' && data?.role === 'pro';
+    if ((role === 'pro' || lapsedPaid) && provider === 'whop') {
       /* FAILS TO "NOT CANCELLED", NEVER TO A FAILED PANEL. This is a second table, so it is a second thing that can be down - and the
        * subscription panel must not disappear because the cancel STATE could not be read. The reader already turns a returned error
        * into null; this catch covers the read throwing, which is a different failure and the one that would otherwise reach the 503
@@ -74,9 +78,13 @@ export async function GET(req: NextRequest) {
         canceledAt = state?.canceledAt ?? null;
         plan = state?.plan ?? null;
         const linked = state !== null && canCancelHere();
-        canCancel = linked && !cancelAtPeriodEnd;
-        canResume = linked && cancelAtPeriodEnd;
         paymentFailed = !cancelAtPeriodEnd && paymentFailureOpen(state?.paymentFailedAt, currentPeriodEnd);
+        if (lapsedPaid) {
+          canCancel = linked && paymentFailed;
+        } else {
+          canCancel = linked && !cancelAtPeriodEnd;
+          canResume = linked && cancelAtPeriodEnd;
+        }
       } catch (e) {
         console.error('[subscription] cancel state:', e instanceof Error ? e.message : String(e));
       }

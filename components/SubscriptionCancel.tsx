@@ -14,7 +14,9 @@ const TEST_MODE_NOTE = 'Test mode: Whop is not called.';
 
 /* Settings > Subscription for a Whop subscriber this host can cancel for: cancel here, with a confirm step, and undo.
  * The dialog's safe choice comes first in the page, so it takes focus; Escape and the backdrop keep the subscription. */
-export default function SubscriptionCancel({ cancelled, untilDate, testMode, plan, onChanged }: {
+export default function SubscriptionCancel({ cancelled, untilDate, testMode, plan, onChanged, unpaid = false }: {
+  /** Past the paid period with a renewal Whop could not charge: the card update and Cancel, no renewal date, no undo. */
+  unpaid?: boolean;
   /** The plan the account is on (`monthly`, `annual`, ...), or null when unknown. */
   plan: string | null;
   /** A test site without a Whop key: the server answers without calling Whop, and the screen says so. */
@@ -27,6 +29,7 @@ export default function SubscriptionCancel({ cancelled, untilDate, testMode, pla
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [stopped, setStopped] = useState(false);
   const close = () => { if (!busy) setAsking(false); };
   const date = untilDate ? formatPlanDate(untilDate, locale) : null;
   // Whop sends a buyer back to /settings with `status` after the yearly checkout; the line says only that the payment arrived.
@@ -45,7 +48,7 @@ export default function SubscriptionCancel({ cancelled, untilDate, testMode, pla
         signal: deadlineSignal(45_000),
       });
       if (!r.ok) throw new Error(`cancel request failed ${r.status}`);
-      onChanged(!resume);
+      if (unpaid) setStopped(true); else onChanged(!resume);
     } catch (e) {
       reportShownHttp('payments', resume ? 'SUBSCRIPTION_RESUME_FAILED' : 'SUBSCRIPTION_CANCEL_FAILED', shownStatusOf(e));
       setFailed(true);
@@ -53,6 +56,31 @@ export default function SubscriptionCancel({ cancelled, untilDate, testMode, pla
     setBusy(false);
     setAsking(false);
   };
+
+  if (unpaid) {
+    return (
+      <>
+        <div className="st-field-value" role="status">{stopped ? t('SETTINGS_SUB_UNPAID_DONE') : t('PAYMENT_FAILED_BANNER')}</div>
+        {testMode && <div className="st-desc" style={{ marginTop: 4, marginBottom: 0 }}>{TEST_MODE_NOTE}</div>}
+        {!stopped && (
+          <>
+            <a href={WHOP_MANAGE_URL} target="_blank" rel="noopener noreferrer" className="st-save-btn" aria-label={t('PAYMENT_FAILED_LINK_LABEL')} style={{ marginTop: 8, display: 'inline-block' }}>
+              {t('PAYMENT_FAILED_LINK')}
+            </a>
+            <button type="button" className="st-signout-btn" disabled={busy} onClick={() => { setFailed(false); setAsking(true); }} style={{ marginTop: 8 }}>
+              {t('SETTINGS_SUB_CANCEL_BUTTON')}
+            </button>
+          </>
+        )}
+        {failed && <div className="st-desc" role="alert" style={{ marginTop: 8 }}>{t('SETTINGS_SUB_ERROR2')}</div>}
+        <DialogShell open={asking} title={t('SETTINGS_SUB_DIALOG_TITLE')} tone="danger" busy={busy}
+                     safeLabel={t('SETTINGS_SUB_DIALOG_BACK')} actionLabel={t(busy ? 'SETTINGS_SUB_CANCELLING' : 'SETTINGS_SUB_DIALOG_CONFIRM')}
+                     onSafe={close} onAction={() => { void send(false); }}>
+          {t('SETTINGS_SUB_UNPAID_DIALOG_BODY')}
+        </DialogShell>
+      </>
+    );
+  }
 
   return (
     <>

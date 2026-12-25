@@ -728,7 +728,9 @@ export default function SettingsPage() {
         <Section title={t('SETTINGS_SECTION_SUBSCRIPTION')}>
           <div className="st-field">
             <div className="st-field-label">{t('SETTINGS_SUB_PLAN_PRO')}</div>
-            {sub?.provider === 'whop' && (subView.kind === 'cancellable' || (subView.kind === 'cancelled' && sub.canResume)) ? (
+            {subView.kind === 'unpaid' ? (
+              <SubscriptionCancel unpaid cancelled={false} untilDate={null} testMode={sub?.testMode === true} plan={null} onChanged={() => {}} />
+            ) : sub?.provider === 'whop' && (subView.kind === 'cancellable' || (subView.kind === 'cancelled' && sub.canResume)) ? (
               <SubscriptionCancel
                 cancelled={subView.kind === 'cancelled'}
                 untilDate={subView.untilDate}

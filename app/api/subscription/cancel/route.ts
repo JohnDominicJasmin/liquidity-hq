@@ -41,22 +41,29 @@ export async function POST(req: NextRequest) {
     const { data: row, error } = await db.from(T.user_subscriptions)
       .select('role, trial_ends_at, current_period_end, billing_provider').eq('user_id', user.id).maybeSingle();
     if (error) return apiError('subscription/cancel', error);
-    if (planKindOfRow(row, Date.now()) !== 'pro' || row?.billing_provider !== 'whop') {
-      return NextResponse.json({ error: 'not_available' }, { status: 409 });
-    }
+    if (row?.billing_provider !== 'whop') return NextResponse.json({ error: 'not_available' }, { status: 409 });
+    /* The question is whether a membership is still open, not whether the account reads Pro today: a renewal Whop is still trying to charge
+       leaves the account Free after the grace time while the membership goes on. Undo stays for an account inside its paid period. */
+    const paying = planKindOfRow(row, Date.now()) === 'pro';
+    if (!paying && !cancel) return NextResponse.json({ error: 'not_available' }, { status: 409 });
 
     // Newest first: the first is the subscription that paid most recently.
     const memberships = await membershipsForAccount(db, user.id);
     if (!memberships) return apiError('subscription/cancel', new Error('membership link read failed'));
     if (memberships.length === 0) return NextResponse.json({ error: 'not_available' }, { status: 409 });
+    if (!paying && !memberships.some((m) => !m.cancelAtPeriodEnd)) return NextResponse.json({ error: 'not_available' }, { status: 409 });
 
     /* Cancel covers every membership not already cancelled, so "you won't be charged again" holds for somebody who bought twice.
-       An older one that Whop says is over is fine. Undo brings back the newest only. */
-    const targets = cancel ? memberships.filter((m, i) => i === 0 || !m.cancelAtPeriodEnd) : memberships.slice(0, 1);
+       An older one that Whop says is over is fine; past the paid period the newest one too. Undo brings back the newest only. */
+    const targets = cancel ? memberships.filter((m, i) => (paying && i === 0) || !m.cancelAtPeriodEnd) : memberships.slice(0, 1);
     for (const [i, m] of targets.entries()) {
       const r = await setWhopCancelAtPeriodEnd(m.membershipId, cancel);
       if (!r.ok) {
-        if (i > 0 && r.ended) continue;
+        if ((i > 0 || !paying) && r.ended) {
+          // Whop has no renewal left on it: recorded as stopped, so the panel stops offering it.
+          if (!paying) await recordCancelState(db, m.membershipId, true, new Date(), startedAt);
+          continue;
+        }
         /* REPORTED TO THE TEAM, NOT ONLY LOGGED (OWNER-RULES 30): the page tells the customer "we're told and will cancel it for you", so this has to reach the error tracker (apiError logs and captures). The body stays { error: 'whop_failed' }. */
         return apiError('subscription/cancel', new Error(`Whop refused: status=${r.status ?? 'none'} membership=${m.membershipId} cancel=${cancel}`), 502, 'whop_failed');
       }
