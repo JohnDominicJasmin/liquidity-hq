@@ -627,7 +627,8 @@ async function flushSignals(
         && !(e.cooldown && onCooldown(`${e.cooldown.key}:${r.userId}`, e.cooldown.ms)));
       for (const e of eligible) eligibleEntries.add(e);
       if (eligible.length === 0) continue;
-      const sig = eligible.map(e => e.ruleKey + '_' + (e.dir ?? '')).join('|');
+      /* the filter mode is part of an entry's identity (PM's review, 2026-12-25): a default and an Anti-Chop entry with the same rule and side carry different prices, so their recipients never share one message */
+      const sig = eligible.map(e => e.ruleKey + '_' + (e.dir ?? '') + (e.antiChopMode === undefined ? '' : e.antiChopMode ? '_ac' : '_df')).join('|');
       if (!groups.has(sig)) groups.set(sig, { entries: eligible, chatIds: [], userIds: [] });
       groups.get(sig)!.chatIds.push(r.chatId);
       groups.get(sig)!.userIds.push(r.userId);
