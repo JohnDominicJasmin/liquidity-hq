@@ -35,12 +35,14 @@ export const GET = withAdmin(async () => {
         .eq('resolved_24h', true)
         .not('outcome_pct_24h', 'is', null)
         .order('fired_at', { ascending: false })
+        .order('id', { ascending: false })   // a unique tiebreak: many rows share one time, and pages ordered by time alone can repeat or skip them (row 144 sweep)
         .range(from, to)),
     readAll<{ outcome: string; r_multiple: number | string | null; signal_time: string }>((from, to) =>
       admin.from(T.live_signals)
         .select('outcome, r_multiple, signal_time')
         .in('outcome', ['win', 'loss'])
         .order('signal_time', { ascending: false })
+        .order('id', { ascending: false })   // signals of one candle share its time: the id keeps the pages from overlapping or skipping (row 144 sweep)
         .range(from, to)),
   ]);
 
