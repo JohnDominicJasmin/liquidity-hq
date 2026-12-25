@@ -21,10 +21,17 @@ test('Q1. the card CTA: 44 px tall, through useUpgradeHref, solid accent with th
   assert.ok(ratio(hex('#ffffff'), hex(solid![1])) >= 4.5, `white on ${solid![1]} is ${ratio(hex('#ffffff'), hex(solid![1])).toFixed(2)}:1`);
 });
 
-test('Q2. the Quick Research icon button uses the solid accent, in both places that style it', () => {
-  const rules = [...css.matchAll(/(\.arena-ws-rail \.arena-run-row > \.arena-quick-btn[^{]*|\.arena-term-wrap \.arena-run-row > button\.arena-quick-btn)\s*\{([^}]*)\}/g)];
-  assert.ok(rules.length >= 2, 'CONTROL: expected the rail rule and the phone rule for the Quick button');
-  for (const r of rules) { assert.match(r[2], /background: var\(--accent-solid\)/, `the Quick button paints on something other than --accent-solid: ${r[1]}`); assert.doesNotMatch(r[2], /background: var\(--accent\)(?!-)/, 'the Quick button paints on the unscoped --accent'); }
+test('Q2. the Quick Research icon button uses the solid accent in the rail and in the default phone skin; the terminal skin paints the owner\'s amber (#3570: #dba62b dark, #c99212 light, a locked button on its dim twin)', () => {
+  /* RE-ANCHORED 2026-12-25 (#3570): the pattern also matches the terminal-skin rules (they start with [data-design="terminal"] before the same selector); those are told apart by what stands in front of the match. */
+  const all = [...css.matchAll(/(\.arena-ws-rail \.arena-run-row > \.arena-quick-btn[^{]*|\.arena-term-wrap \.arena-run-row > button\.arena-quick-btn[^{]*)\{([^}]*)\}/g)];
+  const skin = (m: RegExpMatchArray) => /\[data-design="terminal"\]\s*$/.test(css.slice(Math.max(0, (m.index ?? 0) - 80), m.index ?? 0));
+  const base = all.filter((m) => !skin(m)), terminal = all.filter(skin);
+  assert.ok(base.length >= 2, 'CONTROL: expected the rail rule and the phone rule for the Quick button outside the terminal skin');
+  for (const r of base) { assert.match(r[2], /background: var\(--accent-solid\)/, `the Quick button paints on something other than --accent-solid: ${r[1]}`); assert.doesNotMatch(r[2], /background: var\(--accent\)(?!-)/, 'the Quick button paints on the unscoped --accent'); }
+  const dark = terminal.find((m) => /button\.arena-quick-btn\s*$/.test(m[1].trim()) && /background: #dba62b/.test(m[2]));
+  assert.ok(dark, 'the terminal skin does not paint the phone Quick button #dba62b');
+  const light = [...css.matchAll(/\[data-theme="light"\]\[data-design="terminal"\] \.arena-term-wrap \.arena-run-row > button\.arena-quick-btn\s*\{([^}]*)\}/g)];
+  assert.ok(light.some((m) => /background: #c99212/.test(m[1])), 'the light terminal skin does not paint the phone Quick button #c99212');
 });
 
 test('Q3. the card links keep a 44 px area', () => {

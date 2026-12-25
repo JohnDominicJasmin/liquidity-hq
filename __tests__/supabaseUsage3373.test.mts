@@ -4,7 +4,7 @@
  *   U3  formatUsage: byte metrics in GB, others as a whole number
  *   U4  parseRequestCount accepts a list of counts (summed), one count, and gives null for anything else
  *   U5  readSupabaseUsage never throws: a refusal, a network failure and an unknown shape each become a spoken problem; the token is never in any problem text
- *   U6  the route is cron-only (401 without or with a wrong secret, and without any secret set) and does nothing when the token is unset
+ *   U6  the route is cron-only (401 without or with a wrong secret, and without any secret set) and needs NO token (#3508): with the secret and no token it still runs
  * WHAT THIS CANNOT PROVE: Supabase's real, undocumented usage endpoint, and the email arriving. */
 import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
@@ -84,14 +84,15 @@ test('U5. the reader never throws; every failure is a spoken problem; the token 
   for (const r of [good, refused, noAnswer, odd, none]) assert.ok(!JSON.stringify(r).includes(TOKEN), 'the token leaked into the reading');
 });
 
-test('U6. the route is cron-only and does nothing without the token', async () => {
+test('U6. the route is cron-only and needs no token', async () => {
   const ask = (secret?: string) => GET(new NextRequest('https://liquidity-hq.com/api/usage-alarm', { headers: secret ? { 'x-cron-secret': secret } : {} }));
   delete process.env.CRON_SECRET; delete process.env.SUPABASE_MGMT_TOKEN;
   assert.equal((await ask('anything')).status, 401, 'with no secret configured the route must refuse everyone');
   process.env.CRON_SECRET = 'right-secret';
   assert.equal((await ask()).status, 401); assert.equal((await ask('wrong-secret')).status, 401);
-  const ok = await ask('right-secret');
-  assert.equal(ok.status, 200);
+  const e = console.warn, er = console.error; console.warn = () => {}; console.error = () => {};
+  let ok: Response; try { ok = await ask('right-secret'); } finally { console.warn = e; console.error = er; }
+  assert.equal(ok.status, 200, 'with the secret and NO token the route must run, not refuse');
   const body = await ok.json() as { ok: boolean; skipped?: string };
-  assert.ok(body.ok && /not set/.test(body.skipped ?? ''), 'with no token the route must report that it skipped and do nothing else');
+  assert.ok(body.ok && body.skipped === undefined, 'it no longer skips for a missing token');
 });

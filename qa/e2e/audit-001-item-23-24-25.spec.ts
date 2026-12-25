@@ -33,8 +33,7 @@ test.describe('Antislop audit 001 - AS-F (#1309 items 23, 24, 25)', () => {
     const page = await ctx.newPage();
     await installSyntheticSocket(page); // deterministic prices with no Binance from a US runner
     try {
-      await page.goto('/', { waitUntil: 'domcontentloaded' });
-      await page.evaluate(([k, v]) => localStorage.setItem(k as string, v as string), [
+      await page.addInitScript(([k, v]) => { try { localStorage.setItem(k as string, v as string); } catch { /* private mode */ } }, [
         `sb-${ref}-auth-token`,
         JSON.stringify({
           access_token: session.access_token, refresh_token: session.refresh_token,
@@ -74,8 +73,7 @@ test.describe('Antislop audit 001 - AS-F (#1309 items 23, 24, 25)', () => {
       if (u.includes('/api/proxy') && u.includes('type=fng')) fngRequests.push(u);
     });
     try {
-      await page.goto('/', { waitUntil: 'domcontentloaded' });
-      await page.evaluate(([k, v]) => localStorage.setItem(k as string, v as string), [
+      await page.addInitScript(([k, v]) => { try { localStorage.setItem(k as string, v as string); } catch { /* private mode */ } }, [
         `sb-${ref}-auth-token`,
         JSON.stringify({
           access_token: session.access_token, refresh_token: session.refresh_token,
@@ -86,7 +84,7 @@ test.describe('Antislop audit 001 - AS-F (#1309 items 23, 24, 25)', () => {
       // Fresh per run - MarketConditionsWidget.tsx's useFngHistory() serves a
       // 6h localStorage cache first, which would hide the network request
       // (and any stale cached history) entirely.
-      await page.evaluate(() => localStorage.removeItem('lhq_fng_history'));
+      await page.addInitScript(() => { try { localStorage.removeItem('lhq_fng_history'); } catch { /* private mode */ } });   /* in an init script: the page is still about:blank here, where localStorage cannot be read */
 
       await gotoGuarded(page, '/dashboard');
       // Polls specifically for the HISTORY request (the "30" is the
@@ -184,8 +182,7 @@ test.describe('Antislop audit 001 - AS-F (#1309 items 23, 24, 25)', () => {
       route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(Array.from({ length: 300 }, (_, i) => fakeCandle(i))) }),
     );
     try {
-      await page.goto('/', { waitUntil: 'domcontentloaded' });
-      await page.evaluate(([k, v]) => localStorage.setItem(k as string, v as string), [
+      await page.addInitScript(([k, v]) => { try { localStorage.setItem(k as string, v as string); } catch { /* private mode */ } }, [
         `sb-${ref}-auth-token`,
         JSON.stringify({
           access_token: session.access_token, refresh_token: session.refresh_token,
@@ -240,7 +237,8 @@ test.describe('Antislop audit 001 - AS-F (#1309 items 23, 24, 25)', () => {
       // Let the in-flight (mocked, 800ms) request resolve, then confirm the
       // button re-enables and the count still hasn't moved from the earlier
       // disabled-click attempt.
-      await expect(quickBtn, 'QUICK must re-enable once the read finishes').toBeEnabled({ timeout: 2_000 });
+      /* 2 s was too tight on a loaded runner: in the 2026-12-22 regression the read was still running (aria-busy) at +2 s once in 16 shards and the button re-enabled on the retry; a button that never re-enables still fails after 10 s */
+      await expect(quickBtn, 'QUICK must re-enable once the read finishes').toBeEnabled({ timeout: 10_000 });
       expect(grokCalls, `expected exactly 1 /api/grok request total, got ${grokCalls} - a ` +
         'click while a read is already running must not start another paid AI call (item 24)').toBe(1);
     } finally {

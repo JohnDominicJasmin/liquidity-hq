@@ -5,6 +5,7 @@
 
 import { getSupabaseAdmin } from './supabase-admin.ts';
 import { T } from './tables.ts';
+import { HEARTBEAT_JOBS } from './scheduledJobs.ts';
 
 export type DataAges = { news_s: number | null; econ_s: number | null; market_s: number | null };
 
@@ -97,4 +98,49 @@ export async function scanAges(now: number = Date.now()): Promise<ScanAges> {
   }
   const age = (at: number | null): number | null => (at === null ? null : Math.max(0, Math.round((Date.now() - at) / 1000)));
   return { alert_s: age(stamps.alert), signals_s: age(stamps.signals) };
+}
+
+/** Is every path that WARNS us working? `true` when the mail sender and the daily usage check have not failed twice in a row, `false` when either has, `null` when it could not be read (never "fine"). Reads
+ *  two api_health rows (sources 'brevo:smtp' and 'usage-alarm'); a source with no row has no evidence against it. A yes or no and nothing else: /api/health is public, so which one failed, and how, is on the admin page.
+ *  Added after 2026-12-23, when the sender had answered 401 since 2026-09-15 and every mail alert was lost (the warning included). One read a minute, one in flight. */
+let watchCached: { at: number; ok: boolean | null } | null = null;
+let watchReading: Promise<boolean | null> | null = null;
+async function readAlerting(): Promise<boolean | null> {
+  const ac = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = new Promise<null>((resolve) => { timer = setTimeout(() => { ac.abort(); resolve(null); }, READ_TIMEOUT_MS); });
+  try {
+    const q = getSupabaseAdmin().from(T.api_health).select('source, ok, consecutive_failures').in('source', ['brevo:smtp', 'usage-alarm']).retry(false).abortSignal(ac.signal);
+    const result = await Promise.race([q, timedOut]);
+    if (!result || result.error) return null;
+    const rows = (result.data ?? []) as { source: string; ok: boolean; consecutive_failures: number | null }[];
+    return !rows.some((r) => r.ok === false && (r.consecutive_failures ?? 0) >= 2);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+export async function alertingOk(now: number = Date.now()): Promise<boolean | null> {
+  if (watchCached && now - watchCached.at < CACHE_MS) return watchCached.ok;
+  watchReading ??= readAlerting()
+    .then((ok) => { watchCached = { at: Date.now(), ok }; return ok; })
+    .finally(() => { watchReading = null; });
+  return watchReading;
+}
+
+/** The age, in seconds, of the last OK run of every job that writes a heartbeat row at each run (lib/scheduledJobs.json), keyed by the job's `ageKey`. `last_ok_at`, not `updated_at`: a job that runs and fails every time must not look fresh.
+ *  ok means "the run did its work" (a quiet run with nothing to do is ok), so a job that only fails goes stale. AGES ONLY: no counts, no job detail. null = no row yet or the read failed (unknown, never 0). Cached for a minute, one read in flight, like the rest;
+ *  /api/health is public. Added so that a job that stops is seen although the site is healthy. */
+let jobsCached: { at: number; stamps: Record<string, number | null> } | null = null;
+let jobsReading: Promise<Record<string, number | null>> | null = null;
+export async function jobAges(now: number = Date.now()): Promise<Record<string, number | null>> {
+  let stamps = jobsCached && now - jobsCached.at < CACHE_MS ? jobsCached.stamps : null;
+  if (!stamps) {
+    jobsReading ??= Promise.all(HEARTBEAT_JOBS.map(async j => [j.ageKey as string, await newest(T.api_health, 'last_ok_at', undefined, j.heartbeat)] as const))
+      .then(rows => { const s = Object.fromEntries(rows); jobsCached = { at: Date.now(), stamps: s }; return s; })
+      .finally(() => { jobsReading = null; });
+    stamps = await jobsReading;
+  }
+  return Object.fromEntries(Object.entries(stamps).map(([k, at]) => [k, at === null ? null : Math.max(0, Math.round((Date.now() - at) / 1000))]));
 }

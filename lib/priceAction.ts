@@ -220,8 +220,8 @@ export function latestStructureSignal(candles: PACandle[]): PASignal | null {
   return all.length ? all[all.length - 1] : null;
 }
 
-/** One-line summary for AI prompts and alert bodies. */
-export function describeStructureSignal(s: PASignal | null): string {
+/** One-line summary for AI prompts and alert bodies. `sign` is the coin's currency sign (currencyPrefix(coin): "HK$" on a Hong Kong listing); the default is the dollar sign every other coin has. */
+export function describeStructureSignal(s: PASignal | null, sign = '$'): string {
   if (!s) return '-';
   /* NAME THE EVENT, DO NOT INTERPRET IT (QA flagged the CHoCH half on #1263; the BOS half is the
      same defect and they had not reached it).
@@ -249,5 +249,5 @@ export function describeStructureSignal(s: PASignal | null): string {
   const vol = s.volumeRatio == null ? ''
     : s.volumeBacked ? ` on ${s.volumeRatio.toFixed(1)}x volume`
     : ` on light ${s.volumeRatio.toFixed(1)}x volume`;
-  return `${what} - closed ${s.dir === 'bull' ? 'above' : 'below'} swing ${s.dir === 'bull' ? 'high' : 'low'} $${Number(s.level.toPrecision(6))}${vol}`;
+  return `${what} - closed ${s.dir === 'bull' ? 'above' : 'below'} swing ${s.dir === 'bull' ? 'high' : 'low'} ${sign}${Number(s.level.toPrecision(6))}${vol}`;
 }

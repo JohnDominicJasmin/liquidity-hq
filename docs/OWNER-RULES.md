@@ -750,24 +750,25 @@ Tracked on #1651.
   deploy), and even then never when he is resting.
 - If a tool blocks the suggestion, do everything else, and do not ask him to click anything.
 
-## 24. NO BACKGROUND HELPERS. EACH SESSION WORKS ALONE, ONE ITEM AT A TIME (SET 2026-11-20)
+## 24. ONE BACKGROUND HELPER PER SESSION (SET 2026-12-24)
 
-**Owner, 2026-11-20, first-hand to PM:** *"stop running multiple bg task after QA finished, my tokens are consumed too fast"*.
+**Owner, 2026-12-24, by voice to PM:** both models can do parallel work in the background, *"see if we can do it"*.
 
-This is the current rule. Dev, QA and PM each work in their own session, one item at a time, with no
-background helpers or subagents. Running helpers finish their current task and are not restarted.
-
-The history, kept because every change was about cost:
+This is the current rule. Dev and QA each work in their own session and may run **one** background helper
+at a time beside it. PM set the number: two each used the tokens too fast in November.
 
 - **2026-11-18:** parallel lanes, no cap; usage limits hit within hours.
 - **2026-11-19:** one item at a time; then two helpers each; then one; then two as the maximum.
 - **2026-11-20:** none. Two helpers each used tokens too fast.
+- **2026-12-24:** one each.
 
 How to apply it:
 
-- **No helpers, no subagents**, in any session. PM applies label migrations inline.
-- **Heavy browser runs still go to GitHub Actions**, which do not use the session's tokens.
-- **Nobody sits idle while tracker boxes are open** (owner, 2026-11-20): one item at a time is not zero items.
+- **Own worktree, own files, a short brief.** Two writers never touch the same files.
+- **The session reads what its helper made** before it goes to the next role. A merge word is never given by a helper.
+- **No builds, full test runs or dev servers in a helper.** Those run on GitHub Actions, which do not use the session's tokens.
+- **PM watches the weekly limit** and goes back to none if it climbs fast.
+- **Nobody sits idle while tracker boxes are open** (owner, 2026-11-20).
 
 ## 25. NO WORDY TEXT. THE APP IS NOT AN ESSAY OR A DIARY.
 

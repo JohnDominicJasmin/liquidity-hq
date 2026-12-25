@@ -67,6 +67,9 @@ function writePending(userId: string, keys: OnboardingKey[]): void {
   } catch { /* storage blocked: the tick is only on screen */ }
 }
 
+/* `loadedFor` for a visitor with no account (a user id is never this). */
+const SIGNED_OUT_KEY = '@signed-out';
+
 export default function OnboardingProvider({ children }: { children: React.ReactNode }) {
   const { user, loading: authLoading } = useAuth();
   /* The Telegram tick is DERIVED, not stored - see `telegram` in the context value below. Safe to
@@ -75,6 +78,11 @@ export default function OnboardingProvider({ children }: { children: React.React
   const { settings, settingsLoadStatus } = useSettings();
   const [state, setState] = useState<OnboardingState>(EMPTY_ONBOARDING);
   const [loaded, setLoaded] = useState(false);
+  /* WHO `loaded` IS TRUE FOR (the setup screen flashed over a finished account, #1263). `loaded` is set by an effect, which runs AFTER the render in which the user arrives: a visitor with no user is "loaded" at once, so on the first
+     render with the user present `loaded` was still true (for nobody) and `profileComplete` still false, and OnboardingGate drew the setup screen for that commit, taking the whole page down and mounting it again afterwards.
+     `loadedFor` is the id the last finished read was for; the exposed `loaded` is true only when it is the CURRENT user's (or the signed-out visitor's), so it is false from the very first render with a new user. */
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  const currentKey = authLoading ? null : (user ? user.id : SIGNED_OUT_KEY);
   const [loadError, setLoadError] = useState(false);
   const [tourPending, setTourPending] = useState(false);
 
@@ -85,10 +93,11 @@ export default function OnboardingProvider({ children }: { children: React.React
        mark it not loaded until THIS user's row has been read (a signed-out visitor has nothing to wait for). */
     setState(EMPTY_ONBOARDING);
     setLoadError(false);   // a failed read for the PREVIOUS user must not follow the next one (also cleared on the early returns below)
+    if (!user) setLoadedFor(SIGNED_OUT_KEY);
     if (!user) { setLoaded(true); return; }
     setLoaded(false);
     const sb = getSupabase();
-    if (!sb) { setLoaded(true); return; }
+    if (!sb) { setLoadedFor(user.id); setLoaded(true); return; }
     setLoadError(false);
     (async () => {
       try {
@@ -128,6 +137,7 @@ export default function OnboardingProvider({ children }: { children: React.React
       } catch {
         setLoadError(true);
       } finally {
+        setLoadedFor(user.id);
         setLoaded(true);
       }
     })();
@@ -195,7 +205,7 @@ export default function OnboardingProvider({ children }: { children: React.React
   const clearTourPending = useCallback(() => setTourPending(false), []);
 
   return (
-    <CTX.Provider value={{ state: derivedState, loaded, loadError, markDone, allDone, tourPending, requestTour, clearTourPending }}>
+    <CTX.Provider value={{ state: derivedState, loaded: loaded && currentKey !== null && loadedFor === currentKey, loadError, markDone, allDone, tourPending, requestTour, clearTourPending }}>
       {children}
     </CTX.Provider>
   );
