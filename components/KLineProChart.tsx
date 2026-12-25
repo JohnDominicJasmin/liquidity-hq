@@ -14,6 +14,7 @@ import type { StrategySignal } from '@/lib/useEMAStrategy';
 import { detectStructureSignals, type PASignal } from '@/lib/priceAction';
 import { Lock, Warn } from '@/components/icons';
 import { isGatedTf } from '@/lib/limits';
+import { useBackCloses } from '@/lib/useBackCloses';
 import { useLabels } from '@/lib/labels';
 import { reportShownError, reportShownHttp } from '@/lib/shownErrors';
 import type { LabelKey } from '@/lib/labelKeys';
@@ -466,6 +467,10 @@ interface Props {
   onShowRsiChange?: (next: boolean) => void;
   /** The phone toolbar's Layers button (up to 980 px): the page opens its Strategy tab, where the layer switches are. */
   onOpenLayers?: () => void;
+  /** The plan lock of the S/R and Liq clusters switches (the Strategy panel's own rule), shown in the phone's Layers list. */
+  layersLocked?: boolean;
+  /** The strategy that draws RSI itself (its switch is then on and cannot be turned off), shown in the phone's Layers list. */
+  rsiByStrategy?: string | null;
   /** The only venue in the stored 24 h liquidation history, when it is just one: the Liq button then says so instead of looking complete. */
   liqHistOnly?: 'BN' | 'BB' | null;
   /** The stored 24 h liquidation history behind the clusters is incomplete. */
@@ -501,6 +506,7 @@ interface Props {
 const TFS: ChartTf[] = ['1m','5m','15m','30m','1h','2h','4h','1d','1w','1M'];
 /** Behind "More" on a phone. */
 const PHONE_EXTRA_TFS: ChartTf[] = ['30m', '2h', '1w', '1M'];
+const TF_LONG_KEYS: Record<string, LabelKey> = { '30m': 'CHART_TF_30M_LONG', '2h': 'CHART_TF_2H_LONG', '1w': 'CHART_TF_1W_LONG', '1M': 'CHART_TF_1MO_LONG' };
 
 let emaSignalOverlayRegistered = false;
 let emaRibbonLineRegistered = false;
@@ -734,7 +740,7 @@ function qaForcedChartFailure(): QaChartFailMode | null {
   return v === 'override-throw' || v === 'create-null' || v === 'create-throw' ? v : null;
 }
 
-export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpenLayers, coin, tf, onTfChange, result, emaSignal, chartAlerts, onAlertMove, gexLevels, liqClusters, liqLevels, liqHistOnly, liqHistPartial, liqHistStatus, liqHistDays, liqHistReadAt, onStructure, onLiveBars, indicators, indicatorParams, showSR, onShowSRChange, showLiq, onShowLiqChange, showEma = true, showRsi = true, onUnlock, strategyOverlay, readDrawing, strategyBoxName, strategyNoSetup }: Props) {
+export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpenLayers, coin, tf, onTfChange, result, emaSignal, chartAlerts, onAlertMove, gexLevels, liqClusters, liqLevels, liqHistOnly, liqHistPartial, liqHistStatus, liqHistDays, liqHistReadAt, onStructure, onLiveBars, indicators, indicatorParams, showSR, onShowSRChange, showLiq, onShowLiqChange, showEma = true, showRsi = true, onUnlock, strategyOverlay, readDrawing, strategyBoxName, strategyNoSetup, layersLocked = false, rsiByStrategy = null }: Props) {
   const showEmaRef = useRef(showEma);
   showEmaRef.current = showEma;
   /* THE ADJUSTABLE LAYER SETTINGS (owner, 2026-11-17): the four EMA ribbon lengths and the RSI length + overbought / oversold lines. Chart only: the strategy signals keep the standard lengths. Clamped here as well as in the panel, so a stale saved value cannot break the chart. */
@@ -824,8 +830,53 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
   /* THE "?" LEGEND (#1113, PM 2026-11-19): one line per label the chart and the scanner bar print in shorthand (R/S, MAX PAIN, γ FLIP, REALIZED, T/E/S, ↑n, ↓n, the A-F grade).
      Same close rules as the Draw menu: Escape (focus back to the button) or a press outside. */
   const [legendOpen, setLegendOpen] = useState(false);
-  /* THE PHONE TOOLBAR'S "More": the four less-used timeframes (30m, 2h, 1w, 1M), Draw structure and the help button show only while it is open (CSS, up to 640 px). */
-  const [tfMore, setTfMore] = useState(false);
+  /* THE PHONE TOOLBAR'S TWO LISTS (picture 11, owner-approved 2026-12-25). The arrow beside the six timeframes opens "More timeframes" (30m, 2h, 1w, 1M with their long names); the stacked
+     sheets open "Show on the chart": a switch per layer (the same handlers, saved settings and plan locks as the Strategy panel's switches), Draw structure (4h and 1d), and the chart labels
+     as the last line. One list at a time, on the chart under the toolbar, never wider than the screen. Both close on a tap outside, Escape and the phone's Back; the timeframe list also on a
+     pick; focus goes into the list and back to its button. */
+  const [phoneMenu, setPhoneMenu] = useState<null | 'tf' | 'layers'>(null);
+  const [phoneLegend, setPhoneLegend] = useState(false);
+  const phoneMenuRef = useRef<HTMLDivElement>(null);
+  const tfMoreBtnRef = useRef<HTMLButtonElement>(null);
+  const layersBtnRef = useRef<HTMLButtonElement>(null);
+  const phoneMenuNow = useRef(phoneMenu);
+  phoneMenuNow.current = phoneMenu;
+  const closePhoneMenu = useCallback((refocus = true) => {
+    const was = phoneMenuNow.current;
+    setPhoneMenu(null);
+    setPhoneLegend(false);
+    if (refocus && was) (was === 'tf' ? tfMoreBtnRef : layersBtnRef).current?.focus();
+  }, []);
+  useBackCloses(phoneMenu !== null, () => closePhoneMenu(true), 'chart-list');
+  /* THE TIMEFRAME LIST SITS UNDER ITS ARROW (picture 11): 150 px wide, centred on the arrow and kept inside the toolbar; the Layers list is right-aligned (CSS). Measured before paint. */
+  useLayoutEffect(() => {
+    const m = phoneMenuRef.current;
+    if (phoneMenu !== 'tf' || !m) return;
+    const place = () => {
+      const btn = tfMoreBtnRef.current; const bar = m.parentElement;
+      if (!btn || !bar) return;
+      const w = m.offsetWidth;
+      const b = btn.getBoundingClientRect(); const t = bar.getBoundingClientRect();
+      const centre = b.left + b.width / 2 - t.left - bar.clientLeft;
+      m.style.left = `${Math.round(Math.max(4, Math.min(bar.clientWidth - 4 - w, centre - w / 2)))}px`;
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [phoneMenu]);
+  useEffect(() => {
+    if (!phoneMenu) return;
+    phoneMenuRef.current?.querySelector<HTMLElement>('button:not([disabled])')?.focus();
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); closePhoneMenu(true); } };
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (phoneMenuRef.current?.contains(t) || tfMoreBtnRef.current?.contains(t) || layersBtnRef.current?.contains(t)) return;
+      closePhoneMenu(false);
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', onDown, true);
+    return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('pointerdown', onDown, true); };
+  }, [phoneMenu, closePhoneMenu]);
   /* The Hyperliquid bands' "not available right now" line is drawn in the chart's top-left stack of notes (it used to sit at the bottom left, over the time labels). */
   const [hlUnavailable, setHlUnavailable] = useState(false);
   const legendWrapRef = useRef<HTMLDivElement>(null);
@@ -3187,6 +3238,13 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
     return () => { window.removeEventListener('keydown', onKey); document.documentElement.style.overflow = prev; };
   }, [fsFallback]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /* THE PHONE'S BACK LEAVES THE CHART'S FULL SCREEN, NOT THE ARENA (QA's button test, PM 2026-12-25): the same one-step mechanism as the chart's two lists, for our own full-size view and for
+     the browser's. Leaving with the button or Escape takes the step away again. */
+  useBackCloses(fullscreen, () => {
+    if (fsFallback) { leaveFallback(); return; }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (document as any).exitFullscreen?.() ?? (document as any).webkitExitFullscreen?.();
+  }, 'chart-full');
   const handleFullscreen = () => {
     if (fsFallback) { leaveFallback(); return; }
     if (!fullscreen) {
@@ -4162,10 +4220,80 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
 
   /* The Liq button exists only when there is something to turn on; the Hyperliquid bands and their "not available" line follow the same rule, so the line can never show with no button to switch it off. */
   const liqButtonShown = !!((liqClusters && liqClusters.length > 0) || (liqLevels && liqLevels.length > 0) || liqHistStatus);
+  /* The Draw structure menu's content and the chart labels' lines, shared by the toolbar's own menus and the phone's Layers list, so the two can never say different things. */
+  const dsMenuBody = (
+dsError
+                  ? <div className="klc-draw-item">{dsError}</div>
+                  : dsNone
+                  /* NO "Discard all" ON THIS BRANCH. There is nothing to discard, and the
+                     message clears itself the way the error does - on the next request, or on
+                     the coin/timeframe effect. Same single-line shape as the error branch
+                     rather than a new one, so this adds no CSS: globals.css is landing-gated. */
+                  ? <div className="klc-draw-item">{tl('DRAW_STRUCTURE_NONE')}</div>
+                  /* NO PER-LINE KEEP/DISCARD. Owner, 2026-11-10: "I don't think this is a good
+                     idea where we ask user about this." The lines are already drawn by the time
+                     this panel opens - dashed, locked, and in PROPOSAL_GROUP, which `saveDrawings`
+                     does not persist - so the trader reads the chart instead of answering a
+                     question per line. One Clear removes them all.
+
+                     WHAT WAS DELIBERATELY KEPT, because it is what stops an AI line quietly
+                     becoming the trader's own: proposals stay in their own unpersisted group with
+                     `lock: true` and a dashed style. Accepting one used to MOVE it into
+                     DRAWING_GROUP, where it became an ordinary saved drawing - that promotion is
+                     gone with the question that justified it, so nothing the model drew can end up
+                     in the user's drawing store at all now.
+
+                     The type list stays: with the Keep/Discard buttons gone it is the only thing
+                     naming what was drawn. */
+                  : (<>
+                      <div className="klc-draw-item">{tl('DRAW_STRUCTURE_PANEL_TITLE')}</div>
+                      {DRAW_STRUCTURE_NOISY_TFS.includes(tf) && (
+                        <div className="klc-draw-item">{tl('DRAW_STRUCTURE_LOWER_TF_NOTE')}</div>
+                      )}
+                      {proposals.map(s => {
+                        /* Same text as the on-chart label beside the line - see structureRowText,
+                           which carries the reasoning for the count, the plural and the zero case. */
+                        const row = structureRowText(s);
+                        return (
+                          <div key={`${s.type}-${s.from.timestamp}-${s.to.timestamp}`} className="klc-draw-item">
+                            {row}
+                          </div>
+                        );
+                      })}
+                      <button className="klc-draw-item klc-draw-clear" onClick={() => { clearProposals(); setDsMenuOpen(false); }}>
+                        {tl('DRAW_STRUCTURE_CLEAR')}
+                      </button>
+                    </>)
+  );
+  const legendRows = (
+([
+                ['R / S', 'CHART_LEGEND_SR'],
+                ['MAX PAIN', 'CHART_LEGEND_MAX_PAIN'],
+                ['γ FLIP', 'CHART_LEGEND_GEX_FLIP'],
+                ['REALIZED', 'CHART_LEGEND_REALIZED2'],
+                ['T · E · S', 'CHART_LEGEND_POSITION'],
+                ['↑ n', 'CHART_LEGEND_SQZ_UP'],
+                ['↓ n', 'CHART_LEGEND_SQZ_DOWN'],
+                ['A–F', 'CHART_LEGEND_GRADE'],
+              ] as const).map(([chip, key]) => (
+                <div key={key} className="klc-draw-item" style={{ whiteSpace: 'normal', cursor: 'default', fontWeight: 400 }}>
+                  <strong style={{ fontFamily: 'var(--font-mono), monospace', color: 'var(--txt)' }}>{chip}</strong> {tl(key)}
+                </div>
+              ))
+  );
+  /* THE PHONE LAYERS LIST: one row per layer, a real switch, the same handler as the toolbar button and the Strategy panel's chip. A locked layer shows the lock and its tap opens the plan gate
+     (the page's handler does that); a layer the coin has no data for is off and cannot be switched on. */
+  const layerRow = (key: string, name: string, on: boolean, onToggle: () => void, opts: { locked?: boolean; disabled?: boolean } = {}) => (
+    <button key={key} type="button" role="switch" aria-checked={on && !opts.locked} disabled={opts.disabled} className={`klc-pmenu-row klc-pmenu-switch${on && !opts.locked ? ' on' : ''}`} onClick={onToggle}>
+      <span className="klc-pmenu-name">{opts.locked && <Lock size={12} aria-hidden="true" />}{name}</span>
+      <span className="klc-pmenu-knob" aria-hidden="true" />
+    </button>
+  );
+  const hasLiqData = !!(liqLevels && liqLevels.length > 0);
   return (
     <div className={`klc-wrap${fsFallback ? ' klc-fs-fallback' : ''}`} ref={wrapRef}>
       {/* Toolbar */}
-      <div className="klc-toolbar" data-arena-part="chart-controls" data-more={tfMore ? '1' : '0'}>
+      <div className="klc-toolbar" data-arena-part="chart-controls">
         {/* Scale badge for the 1000-denominated meme perps (PEPE, BONK).
             Those two plot Bybit's raw 1000-token contract price, because
             klinecharts cannot render a ~2e-8 axis without collapsing it - see
@@ -4208,7 +4336,19 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
           );
         })}
         </div>
-        <button type="button" className={`klc-tool-btn klc-more-btn${tfMore ? ' on' : ''}`} aria-expanded={tfMore} onClick={() => setTfMore(v => !v)}>{tl('ARENA_CHART_MORE')}</button>
+        <button
+          type="button"
+          ref={tfMoreBtnRef}
+          className={`klc-tool-btn klc-more-btn${phoneMenu === 'tf' ? ' on' : ''}`}
+          aria-expanded={phoneMenu === 'tf'}
+          aria-haspopup="true"
+          aria-label={tl('CHART_MORE_TIMEFRAMES')}
+          title={tl('CHART_MORE_TIMEFRAMES')}
+          onClick={() => { if (phoneMenu === 'tf') closePhoneMenu(true); else { setPhoneLegend(false); setPhoneMenu('tf'); } }}
+        >
+          <svg className="klc-ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
+          <span className="klc-btn-txt">{tl('ARENA_CHART_MORE')}</span>
+        </button>
         <div className="klc-sep" />
 
         {/* DRAW STRUCTURE. Offered on 4h and 1d only - from the owner's own answers on 28
@@ -4275,48 +4415,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
             </button>
             {dsMenuShown && (
               <div className="klc-draw-menu">
-                {dsError
-                  ? <div className="klc-draw-item">{dsError}</div>
-                  : dsNone
-                  /* NO "Discard all" ON THIS BRANCH. There is nothing to discard, and the
-                     message clears itself the way the error does - on the next request, or on
-                     the coin/timeframe effect. Same single-line shape as the error branch
-                     rather than a new one, so this adds no CSS: globals.css is landing-gated. */
-                  ? <div className="klc-draw-item">{tl('DRAW_STRUCTURE_NONE')}</div>
-                  /* NO PER-LINE KEEP/DISCARD. Owner, 2026-11-10: "I don't think this is a good
-                     idea where we ask user about this." The lines are already drawn by the time
-                     this panel opens - dashed, locked, and in PROPOSAL_GROUP, which `saveDrawings`
-                     does not persist - so the trader reads the chart instead of answering a
-                     question per line. One Clear removes them all.
-
-                     WHAT WAS DELIBERATELY KEPT, because it is what stops an AI line quietly
-                     becoming the trader's own: proposals stay in their own unpersisted group with
-                     `lock: true` and a dashed style. Accepting one used to MOVE it into
-                     DRAWING_GROUP, where it became an ordinary saved drawing - that promotion is
-                     gone with the question that justified it, so nothing the model drew can end up
-                     in the user's drawing store at all now.
-
-                     The type list stays: with the Keep/Discard buttons gone it is the only thing
-                     naming what was drawn. */
-                  : (<>
-                      <div className="klc-draw-item">{tl('DRAW_STRUCTURE_PANEL_TITLE')}</div>
-                      {DRAW_STRUCTURE_NOISY_TFS.includes(tf) && (
-                        <div className="klc-draw-item">{tl('DRAW_STRUCTURE_LOWER_TF_NOTE')}</div>
-                      )}
-                      {proposals.map(s => {
-                        /* Same text as the on-chart label beside the line - see structureRowText,
-                           which carries the reasoning for the count, the plural and the zero case. */
-                        const row = structureRowText(s);
-                        return (
-                          <div key={`${s.type}-${s.from.timestamp}-${s.to.timestamp}`} className="klc-draw-item">
-                            {row}
-                          </div>
-                        );
-                      })}
-                      <button className="klc-draw-item klc-draw-clear" onClick={() => { clearProposals(); setDsMenuOpen(false); }}>
-                        {tl('DRAW_STRUCTURE_CLEAR')}
-                      </button>
-                    </>)}
+                {dsMenuBody}
               </div>
             )}
           </div>
@@ -4421,24 +4520,25 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
               style={{ left: 'auto', right: 0, width: 'min(320px, calc(100vw - 32px))', cursor: 'default' }}
             >
               <div className="klc-draw-item" style={{ whiteSpace: 'normal', cursor: 'default', color: 'var(--txt)' }}>{tl('CHART_LEGEND_TITLE')}</div>
-              {([
-                ['R / S', 'CHART_LEGEND_SR'],
-                ['MAX PAIN', 'CHART_LEGEND_MAX_PAIN'],
-                ['γ FLIP', 'CHART_LEGEND_GEX_FLIP'],
-                ['REALIZED', 'CHART_LEGEND_REALIZED2'],
-                ['T · E · S', 'CHART_LEGEND_POSITION'],
-                ['↑ n', 'CHART_LEGEND_SQZ_UP'],
-                ['↓ n', 'CHART_LEGEND_SQZ_DOWN'],
-                ['A–F', 'CHART_LEGEND_GRADE'],
-              ] as const).map(([chip, key]) => (
-                <div key={key} className="klc-draw-item" style={{ whiteSpace: 'normal', cursor: 'default', fontWeight: 400 }}>
-                  <strong style={{ fontFamily: 'var(--font-mono), monospace', color: 'var(--txt)' }}>{chip}</strong> {tl(key)}
-                </div>
-              ))}
+              {legendRows}
             </div>
           )}
         </div>
-        {onOpenLayers && <button type="button" className="klc-tool-btn klc-layers-btn" onClick={onOpenLayers}>{tl('ARENA_STRATEGY_LAYERS')}</button>}
+        {onOpenLayers && (
+          <button
+            type="button"
+            ref={layersBtnRef}
+            className={`klc-tool-btn klc-layers-btn${phoneMenu === 'layers' ? ' on' : ''}`}
+            aria-expanded={phoneMenu === 'layers'}
+            aria-haspopup="true"
+            aria-label={tl('ARENA_STRATEGY_LAYERS')}
+            title={tl('ARENA_STRATEGY_LAYERS')}
+            onClick={() => { if (phoneMenu === 'layers') closePhoneMenu(true); else { setPhoneLegend(false); setPhoneMenu('layers'); } }}
+          >
+            <svg className="klc-ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m12 3.5 8.5 4.5-8.5 4.5L3.5 8 12 3.5Z" /><path d="m3.5 12.2 8.5 4.5 8.5-4.5" /><path d="m3.5 16.2 8.5 4.5 8.5-4.5" /></svg>
+            <span className="klc-btn-txt">{tl('ARENA_STRATEGY_LAYERS')}</span>
+          </button>
+        )}
         <span className="klc-fs-wrap">
           <button
             className="klc-tool-btn klc-fullscreen-btn"
@@ -4446,6 +4546,7 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
             title={fullscreen ? tl('CHART_EXIT_FULLSCREEN') : tl('CHART_FULLSCREEN')}
             aria-label={fullscreen ? tl('CHART_EXIT_FULLSCREEN') : tl('CHART_FULLSCREEN')}
           >
+            <svg className="klc-ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">{fullscreen ? <path d="M9 4v5H4M15 4v5h5M20 15h-5v5M4 15h5v5" /> : <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />}</svg>
             <span className="klc-fs-glyph" aria-hidden="true">{fullscreen ? '⊠' : '⛶'}</span><span className="klc-fs-text">{fullscreen ? tl('CHART_EXIT_FULLSCREEN') : tl('CHART_FULLSCREEN')}</span>
           </button>
           <span
@@ -4455,6 +4556,51 @@ export default function KLineProChart({ onShowEmaChange, onShowRsiChange, onOpen
             title={wsStatus === 'live' ? tl('CHART_FEED_LIVE') : wsStatus === 'error' ? tl('CHART_FEED_OFFLINE') : tl('CHART_FEED_CONNECTING')}
           />
         </span>
+        {phoneMenu && (
+          <div ref={phoneMenuRef} className={`klc-pmenu klc-pmenu-${phoneMenu}`} role="dialog" aria-label={phoneMenu === 'tf' ? tl('CHART_MORE_TIMEFRAMES') : tl('CHART_SHOW_ON_CHART')}>
+            {phoneMenu === 'tf' ? PHONE_EXTRA_TFS.map(t => {
+              const locked = isGatedTf(t) && entitlementStatus === 'not_entitled' && !entitlementsLoading;
+              return (
+                <button
+                  key={t}
+                  type="button"
+                  className={`klc-pmenu-row klc-pmenu-tf${tf === t ? ' on' : ''}`}
+                  aria-pressed={tf === t}
+                  aria-label={locked ? `${tl(TF_LONG_KEYS[t])} ${tl('DRAW_STRUCTURE_PRO_TAG')}` : tl(TF_LONG_KEYS[t])}
+                  onClick={() => { onTfChange?.(t); closePhoneMenu(true); }}
+                >
+                  <span className="klc-pmenu-name"><b>{t}</b>{tl(TF_LONG_KEYS[t])}</span>
+                  {locked && <Lock size={12} aria-hidden="true" />}
+                </button>
+              );
+            }) : (<>
+              <div className="klc-pmenu-title">{tl('CHART_SHOW_ON_CHART')}</div>
+              {onShowEmaChange && layerRow('ema', tl('STRATEGY_PANEL_LAYER_EMA_SHORT'), showEma !== false, () => onShowEmaChange(showEma === false))}
+              {onShowRsiChange && layerRow('rsi', rsiByStrategy ? tl('STRATEGY_PANEL_LAYER_RSI_BY_STRATEGY', { strategy: rsiByStrategy }) : tl('STRATEGY_PANEL_LAYER_RSI_SHORT'), showRsi !== false, () => onShowRsiChange(showRsi === false), { disabled: !!rsiByStrategy })}
+              {layerRow('sr', tl('CHART_LAYER_SR_LONG'), showSR, () => onShowSRChange(!showSR), { locked: layersLocked })}
+              {layerRow('structure', tl('CHART_LAYER_STRUCTURE_LONG'), showPA, () => setShowPA(v => !v))}
+              {layerRow('liq', tl('CHART_LAYER_LIQ_LONG'), showLiq && hasLiqData, () => onShowLiqChange(!showLiq), { locked: layersLocked, disabled: !hasLiqData && !layersLocked })}
+              {/* DRAW STRUCTURE: an action, not a layer, so a plain row without a switch (PM 2026-12-25); 4h and 1d only, the same lock and words as the toolbar's button; its proposals open here. */}
+              {drawStructureAvailable(tf) && entitlementStatus === 'not_entitled' && onUnlock && !entitlementsLoading && (
+                <button type="button" className="klc-pmenu-row klc-pmenu-action" aria-label={tl('DRAW_STRUCTURE_LOCKED_ARIA')} onClick={() => { closePhoneMenu(false); onUnlock(); }}>
+                  <span className="klc-pmenu-name"><Lock size={12} aria-hidden="true" />{tl('DRAW_STRUCTURE_BUTTON')}</span>
+                  <span className="klc-pmenu-tag">{tl('DRAW_STRUCTURE_PRO_TAG')}</span>
+                </button>
+              )}
+              {((drawStructureAvailable(tf) && entitlementStatus !== 'not_entitled') || (drawStructureAvailable(tf) && entitlementsLoading)) && (<>
+                <button type="button" className={`klc-pmenu-row klc-pmenu-action${proposals.length ? ' on' : ''}`} aria-expanded={dsMenuShown} disabled={dsLoading || entitlementsLoading} onClick={proposals.length > 0 ? () => setDsMenuOpen(v => !v) : requestStructures}>
+                  <span className="klc-pmenu-name">{dsLoading ? tl('DRAW_STRUCTURE_LOADING') : tl('DRAW_STRUCTURE_BUTTON')}</span>
+                </button>
+                {dsMenuShown && <div className="klc-pmenu-sub">{dsMenuBody}</div>}
+              </>)}
+              <button type="button" className="klc-pmenu-row klc-pmenu-action" aria-expanded={phoneLegend} onClick={() => setPhoneLegend(v => !v)}>
+                <span className="klc-pmenu-name">{tl('CHART_LEGEND_TITLE')}</span>
+                <svg className="klc-pmenu-check" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{phoneLegend ? <path d="m6 15 6-6 6 6" /> : <path d="m6 9 6 6 6-6" />}</svg>
+              </button>
+              {phoneLegend && <div className="klc-pmenu-sub">{legendRows}</div>}
+            </>)}
+          </div>
+        )}
       </div>
 
       {/* Chart canvas */}
