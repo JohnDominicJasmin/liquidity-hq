@@ -3023,10 +3023,6 @@ async function runAlerts(token: string): Promise<NextResponse> {
   ].map(timed));
   const checksDoneAt = Date.now();
 
-  // Persist dedup state so the NEXT process (post-restart or post-deploy)
-  // hydrates from here instead of starting empty - see hydrateEMASignalDedup.
-  await persistEMASignalDedup();
-  await persistStructureDedup();
   // Flush: single signals → send as-is, 2+ same coin → confluence alert.
   // Per-recipient coin:/dir:/ruleKey eligibility is decided inside.
   alertPhase = 'flush';
@@ -3044,6 +3040,10 @@ async function runAlerts(token: string): Promise<NextResponse> {
   // #1278: the committed ledger is persisted so a restart between now and the next tick hydrates from here (this ran BEFORE the flush; it now follows the commit).
   alertPhase = 'persist';
   await persistAlertCooldown();
+  /* Persist the seen marks so the NEXT process (post-restart or post-deploy) hydrates from here instead of starting empty (see hydrateEMASignalDedup). AFTER the flush (PM's review, 2026-12-25), as the
+     cooldown record above: the flush is what marks a delivered signal seen, so saving before it stored the previous run's marks. */
+  await persistEMASignalDedup();
+  await persistStructureDedup();
 
   // Web Push - fire-and-forget, never let it block or throw
   void dispatchPush(signalQueue, mutedByUser, thresholdsByUser, proUserIds).catch(() => {});
