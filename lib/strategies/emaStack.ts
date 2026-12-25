@@ -16,7 +16,12 @@ import { WAIT, type StrategyContext, type StrategyDef, type StrategyOverlay, typ
  *  Signals, not predictions: this says how price sits against the averages, not where it goes next. */
 
 export const FRESH_BARS = 3;
-export const MIN_CANDLES = 230;
+/* THE SAME WINDOW AS THE GOLDEN / DEATH CROSS (PM, 25 Dec 2026): the EMA 200 is seeded at its start, and on the default 300 candles that seed still
+   weighed about 37% after 99 more candles: PM measured the EMA 200 up to 11.9% off (PEPE 1d) and 128 of 309 stack signals on another candle or
+   another side than with 999 candles; the drawn EMA 200 line was wrong too. After 600 candles (3 x its length) the seed has faded, so a shorter
+   view says it needs more candles (the existing line), and the reader asks for 1000. */
+export const MIN_CANDLES = 601;
+export const CANDLE_LIMIT = 1000;
 export const MIN_UNSTACKED = 10;   // candles the stack must have been out of order before its formation candle
 const EMA_BARS = 120; // how many of the latest bars each drawn EMA line covers
 
@@ -77,6 +82,7 @@ export const EMA_STACK: StrategyDef = {
   reasonSellKey: 'STRAT_EMASTACK_SELL',
   reasonWaitKey: 'STRAT_EMASTACK_WAIT',
   minCandles: MIN_CANDLES,
+  candleLimit: CANDLE_LIMIT,
   chips: [],
   lineOnlyPeriods: [20, 50, 100, 200],
   logTfs: ['15m', '1h', '4h'],
