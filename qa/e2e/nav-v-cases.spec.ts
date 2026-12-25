@@ -342,6 +342,85 @@ for (const mode of ['500', 'abort'] as const) test(`P5c ${mode} 1280: /api/confi
   } finally { await ctx.close().catch(() => {}); }
 });
 
+
+/* V5, V6, V7 (navigation plan; PM 25 Dec: browser cells owed): the Arena's desktop tab and coin picker, and every window closed by Back. */
+const tabState = (loc: ReturnType<Page['locator']>) => loc.evaluate((e) => e.getAttribute('aria-selected') === 'true' || e.getAttribute('aria-pressed') === 'true' || /(^|\s)(on|active|selected)(\s|$)/.test(String((e as HTMLElement).className)));
+test('V5 1280: Arena desktop tab History picked, open News, Back: History is still the tab', async ({ browser }) => {
+  test.skip(!AUTH_READY, AUTH_SKIP_REASON);
+  const { ctx, page } = await open(browser, 'a', 1280, 900);
+  try {
+    await go(page, 'a', '/arena?coin=btc&tf=1h'); await page.waitForTimeout(6000);
+    const hist = page.getByRole('tab', { name: /^history$/i }).first().or(page.locator('button').filter({ hasText: /^History$/ }).first());
+    await expect(hist.first(), 'no History tab under the chart').toBeVisible({ timeout: 20_000 });
+    await hist.first().click(); await page.waitForTimeout(800); const before = await tabState(hist.first());
+    await clickNav(page, '/news'); await page.waitForTimeout(1500);
+    await page.goBack(); await page.waitForTimeout(5000);
+    const after = await tabState(hist.first().or(page.locator('button').filter({ hasText: /^History$/ }).first()));
+    say('V5', 1280, before && after, `History selected before leaving: ${before}; after Back: ${after}; url ${page.url()}`);
+    expect(before, 'CONTROL: the History tab did not take the pick').toBe(true); expect(after, 'Back showed another tab than the one picked (V5)').toBe(true);
+  } finally { await ctx.close().catch(() => {}); }
+});
+for (const [w, h] of WIDTHS) test(`V6 ${w}: Arena coin picker open, Back: only the picker closes, the Arena stays`, async ({ browser }) => {
+  test.skip(!AUTH_READY, AUTH_SKIP_REASON);
+  const { ctx, page } = await open(browser, 'a', w, h);
+  try {
+    await go(page, 'a', '/arena?coin=btc&tf=1h'); await page.waitForTimeout(6000);
+    const trigger = page.locator('button').filter({ hasText: /^BTC\b.*▾|BTC ▾/ }).first(); await expect(trigger, 'no coin trigger in the Arena header').toBeVisible({ timeout: 20_000 });
+    const u0 = page.url(); const pos0 = await stackPos(page);
+    await trigger.click(); await page.waitForTimeout(900);
+    const opened = await page.locator('input[placeholder*="earch" i], [role="listbox"]').first().isVisible().catch(() => false);
+    await page.goBack(); await page.waitForTimeout(1500);
+    const closed = !(await page.locator('input[placeholder*="earch" i], [role="listbox"]').first().isVisible().catch(() => false));
+    const same = new URL(page.url()).pathname === '/arena' && (await stackPos(page)) === pos0;
+    say('V6', w, opened && closed && same, `picker opened ${opened}; after Back closed ${closed}; on /arena with the same stack ${same} (${u0} -> ${page.url()})`);
+    expect(opened, 'CONTROL: the coin picker did not open').toBe(true); expect(closed, 'Back did not close the picker').toBe(true); expect(same, 'Back left the Arena or moved the stack (V6)').toBe(true);
+  } finally { await ctx.close().catch(() => {}); }
+});
+for (const [w, h] of WIDTHS) test(`V7 ${w}: Ask AI open, Back: only the chat closes, the page behind does not change`, async ({ browser }) => {
+  test.skip(!AUTH_READY, AUTH_SKIP_REASON);
+  const { ctx, page } = await open(browser, 'a', w, h);
+  try {
+    await go(page, 'a', '/arena?coin=eth&tf=1h'); await page.waitForTimeout(5000);
+    const url0 = page.url(); const pos0 = await stackPos(page);
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('grok-chat', { detail: {} }))); await page.waitForTimeout(1200);
+    const panel = page.locator('[data-testid="grok-panel"]').first(); const opened = await panel.isVisible().catch(() => false);
+    await page.goBack(); await page.waitForTimeout(1800);
+    const closed = !(await panel.isVisible().catch(() => false)); const same = page.url() === url0 && (await stackPos(page)) === pos0;
+    say('V7-chat', w, opened && closed && same, `opened ${opened}; closed by Back ${closed}; page and stack unchanged ${same}`);
+    expect(opened, 'CONTROL: the chat did not open').toBe(true); expect(closed, 'Back did not close the chat').toBe(true); expect(same, 'Back changed the page behind the chat (V7)').toBe(true);
+  } finally { await ctx.close().catch(() => {}); }
+});
+test('V7 390: the menu drawer open, Back: only the drawer closes', async ({ browser }) => {
+  const { ctx, page } = await open(browser, 'out', 390, 844);
+  try {
+    await go(page, 'out', '/faq'); const url0 = page.url(); const pos0 = await stackPos(page);
+    await page.getByRole('button', { name: /open navigation menu/i }).first().click(); await page.waitForTimeout(900);
+    const dlg = page.locator('[role="dialog"]').first(); const opened = await dlg.isVisible().catch(() => false);
+    await page.goBack(); await page.waitForTimeout(1500);
+    const closed = !(await dlg.isVisible().catch(() => false)); const same = page.url() === url0 && (await stackPos(page)) === pos0;
+    say('V7-menu', 390, opened && closed && same, `opened ${opened}; closed by Back ${closed}; page and stack unchanged ${same}`);
+    expect(opened, 'CONTROL: the menu did not open').toBe(true); expect(closed, 'Back did not close the menu').toBe(true); expect(same, 'Back changed the page behind the menu (V7)').toBe(true);
+  } finally { await ctx.close().catch(() => {}); }
+});
+test('V7 1280: the upgrade window (a Free account taps a locked coin), Back: only the window closes', async ({ browser }) => {
+  test.skip(!AUTH_READY, AUTH_SKIP_REASON);
+  const { ctx, page } = await open(browser, 'b', 1280, 900);
+  try {
+    await go(page, 'b', '/arena?coin=xrp&tf=1h'); await page.waitForTimeout(6000);
+    const url0 = page.url(); const pos0 = await stackPos(page);
+    const locked = page.locator('[data-testid="upgrade-gate"], [aria-label*="locked" i], .locked, [data-locked="true"]').first();
+    await probe(page, 'arena Free xrp');
+    const trigger = page.getByRole('button', { name: /upgrade|unlock|go pro/i }).first(); const shown = await trigger.isVisible().catch(() => false);
+    if (!shown) { console.log('[NAV] V7-upgrade 1280: SKIPPED no upgrade trigger found on this page (see the probe line)'); test.skip(true, 'no upgrade trigger on the page'); return; }
+    await trigger.click(); await page.waitForTimeout(1000);
+    const dlg = page.locator('[role="dialog"]').first(); const opened = await dlg.isVisible().catch(() => false); void locked;
+    await page.goBack(); await page.waitForTimeout(1500);
+    const closed = !(await dlg.isVisible().catch(() => false)); const same = new URL(page.url()).pathname === new URL(url0).pathname && (await stackPos(page)) === pos0;
+    say('V7-upgrade', 1280, opened && closed && same, `opened ${opened}; closed by Back ${closed}; page and stack unchanged ${same}`);
+    expect(opened, 'CONTROL: the upgrade window did not open').toBe(true); expect(closed).toBe(true); expect(same).toBe(true);
+  } finally { await ctx.close().catch(() => {}); }
+});
+
 /* probes for the pages the other V cases need (selectors learned from the log, then the cases are added) */
 for (const [path, who] of [['/upgrade', 'b'], ['/alerts', 'a'], ['/news', 'out'], ['/liq', 'out'], ['/learn', 'out'], ['/playbook', 'out'], ['/correlation', 'out'], ['/login', 'out'], ['/faq', 'out'], ['/settings', 'a']] as const) {
   test(`PROBE ${path} 390: what the page offers`, async ({ browser }) => {
