@@ -584,6 +584,8 @@ async function tg(token: string, chatId: string | string[], text: string, replyM
   }));
   /* A CHAT THAT CAN NEVER RECEIVE AGAIN IS UNLINKED (C1). It used to stay linked: Alerts said "connected" and every cron run kept failing the same send. Now the link is cleared (user_settings.telegram_chat_id = null),
      so the Settings status reads not connected and the person can link again; the reason still goes to the send tally. Best effort: a failure here is reported and never aborts the run. */
+  /* PM's review of #3618: a chat lib/telegramDeadChat.ts treats as gone (blocked bot, chat not found) is unlinked below and never owed a message. */
+  if (deadChats.size > 0) result.notReceived = result.notReceived.filter(id => !deadChats.has(id));
   if (deadChats.size > 0) {
     try {
       const { error } = await getSupabaseAdmin().from(T.user_settings).update({ telegram_chat_id: null }).in('telegram_chat_id', [...deadChats]);
@@ -2673,18 +2675,24 @@ async function persistStructureDedup(): Promise<void> {
    A signal or headline marked done once ONE chat received it (EMA and structure seen marks, news) used to be lost for every chat whose send
    failed. The ledger keeps, per signal, the chats that SURELY did not receive it (TgResult.notReceived) until the signal's own age limit; the next
    run sends it to those chats alone, and a delivery takes the chat off. Kept in app_config like the seen marks, so a restart keeps it. */
-const owedLedger = new Map<string, { chats: Set<string>; until: number }>();
+/* `chats` maps each owed chat to the failed attempts so far. A chat that refuses every time is not retried every 5 minutes until the age limit (three days on a
+   1d signal): after OWED_MAX_ATTEMPTS failures it is dropped (PM's review of #3618). */
+const OWED_MAX_ATTEMPTS = 6;
+const owedLedger = new Map<string, { chats: Map<string, number>; until: number }>();
 function owedChats(key: string): ReadonlySet<string> | null {
   const o = owedLedger.get(key);
   if (!o || o.until <= Date.now() || o.chats.size === 0) return null;
-  return o.chats;
+  return new Set(o.chats.keys());
 }
 function addOwed(key: string, chats: readonly string[], until: number): void {
   if (chats.length === 0 || !(until > Date.now())) return;
-  const o = owedLedger.get(key) ?? { chats: new Set<string>(), until };
-  for (const c of chats) o.chats.add(c);
+  const o = owedLedger.get(key) ?? { chats: new Map<string, number>(), until };
+  for (const c of chats) {
+    const n = (o.chats.get(c) ?? 0) + 1;
+    if (n >= OWED_MAX_ATTEMPTS) o.chats.delete(c); else o.chats.set(c, n);   // the first send plus 5 owed retries, then it stops
+  }
   o.until = Math.max(o.until, until);
-  owedLedger.set(key, o);
+  if (o.chats.size === 0) owedLedger.delete(key); else owedLedger.set(key, o);
 }
 function clearOwed(key: string, chats: readonly string[]): void {
   const o = owedLedger.get(key);
@@ -2703,16 +2711,19 @@ async function hydrateOwed(): Promise<void> {
     const saved = data?.value as Record<string, { chats?: unknown; until?: unknown }> | undefined;
     if (saved) for (const [k, v] of Object.entries(saved)) {
       const until = Number(v?.until);
-      const chats = Array.isArray(v?.chats) ? v.chats.filter((c): c is string => typeof c === 'string') : [];
-      if (until > Date.now() && chats.length) owedLedger.set(k, { chats: new Set(chats), until });
+      const chats = new Map<string, number>();
+      if (v?.chats && typeof v.chats === 'object' && !Array.isArray(v.chats)) {
+        for (const [c, n] of Object.entries(v.chats as Record<string, unknown>)) { const a = Number(n); if (Number.isFinite(a) && a > 0 && a < OWED_MAX_ATTEMPTS) chats.set(c, a); }
+      }
+      if (until > Date.now() && chats.size) owedLedger.set(k, { chats, until });
     }
   } catch { /* fail open: a lost ledger means an owed message is not re-sent, never sent twice */ }
 }
 async function persistOwed(): Promise<void> {
   try {
     const now = Date.now();
-    const value: Record<string, { chats: string[]; until: number }> = {};
-    for (const [k, o] of owedLedger) if (o.until > now && o.chats.size) value[k] = { chats: [...o.chats], until: o.until };
+    const value: Record<string, { chats: Record<string, number>; until: number }> = {};
+    for (const [k, o] of owedLedger) if (o.until > now && o.chats.size) value[k] = { chats: Object.fromEntries(o.chats), until: o.until };
     await getSupabaseAdmin().from(T.app_config).upsert({ key: 'telegram_owed', value }, { onConflict: 'key' });
   } catch { /* best effort, like the seen marks */ }
 }
